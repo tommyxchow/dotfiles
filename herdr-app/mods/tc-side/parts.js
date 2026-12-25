@@ -87,7 +87,7 @@ export const needsDot = (t) => div().size(DOT).flex_none().rounded_full().bg(t.n
 export const DOT_PX = DOT + 6;
 
 // A heading like the Agents one. `title` takes `label`, `count` takes `color` and has a red `dot` before it while something needs you, `extra` follows it, and `end` sits at its end.
-// With nothing to fold, `column` keeps the arrow's room, so its words stay where they are when it has.
+// With nothing to fold, `column` keeps the arrow's room, so its words stay where they are when it has, and `lead` is an icon to stand there.
 // `copy` tells one drawn over or under the list from the one in it: each has a highlight of its own, or both would light
 // up, and the list's would stay lit once the copy went away under the pointer.
 export function heading(
@@ -103,6 +103,7 @@ export function heading(
     extra = null,
     end = [],
     column = false,
+    lead = null,
     copy = "",
     dot = false,
     mark = null,
@@ -130,7 +131,8 @@ export function heading(
         div()
           .w(ICON)
           .mr(GAP - BESIDE)
-          .flex_none(),
+          .flex_none()
+          .when(Boolean(lead), (e) => e.child(lead)),
       ),
     )
     .child(div().min_w(0).truncate().text_color(label).child(title))

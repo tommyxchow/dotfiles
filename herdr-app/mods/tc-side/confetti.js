@@ -1,4 +1,4 @@
-// Confetti as the Inbox clears, once a day: it bursts out of the check beside "Nothing needs you", behind the words, and
+// Confetti as the Inbox clears, once a day: it bursts out of the check on the line that says "Nothing needs you", behind the words, and
 // lands on the Inbox's bottom line. There it stays, still, until something needs you again, which sweeps it up for the day.
 // One question that came alone is no pile to be proud of: clearing it leaves the day's confetti for later. Every time, that one too,
 // the light over it turns from red to the day's (lamp.js).

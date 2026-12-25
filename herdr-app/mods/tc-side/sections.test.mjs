@@ -8940,3 +8940,47 @@ test("one you answer among those set aside is still counted while its check show
   assert.match(says, /1 set aside10.*Sent 10A/);
   assert.doesNotMatch(says, /Bring back/);
 });
+
+test("with nothing that needs you and nothing to fold, the check stands where the arrow does, and Inbox stays where it is", async (t) => {
+  const page = await moving(t, { files: { [BOARD]: board, [PICKS]: "# Picks" }, shared: { "tc.docs.needs": [] } }),
+    { inbox } = page.side,
+    head = () => page.row("section-answer"),
+    // What stands before the title, by what it is and the room it takes.
+    first = () => {
+      const all = kids(head()),
+        at = all.findIndex((one) => text(one) === "Inbox"),
+        [lead, title] = [all[at - 1], all[at]];
+      return {
+        check: findAll(lead, (n) => /check-bold/.test(n.arg ?? "")).length,
+        gap: style(lead, "mr"),
+        wide: style(lead, "w"),
+        says: text(title),
+      };
+    },
+    checks = () => findAll(head(), (n) => /check-bold/.test(n.arg ?? "")).length;
+  assert.deepEqual(first(), { check: 0, gap: 2, wide: undefined, says: "Inbox" }, "the arrow, which is 14 wide itself");
+  const { answers } = inbox;
+  const nothing = {
+    ...inbox.answers(),
+    stopped: [],
+    only: undefined,
+    groups: [],
+    shown: [],
+    docs: [],
+    older: 0,
+    waiting: [],
+    aside: new Set(),
+    open: 0,
+  };
+  inbox.answers = () => nothing;
+  assert.deepEqual([first(), checks()], [{ check: 1, gap: 2, wide: 14, says: "Inbox" }, 1]);
+  // Answers that are live already are still listed under it, so it folds.
+  inbox.answers = () => ({ ...nothing, aside: new Set([1]) });
+  assert.deepEqual(
+    [first(), checks()],
+    [{ check: 0, gap: 2, wide: undefined, says: "Inbox" }, 1],
+    "the check is beside the words then",
+  );
+  inbox.answers = answers;
+  t.mock.timers.reset();
+});

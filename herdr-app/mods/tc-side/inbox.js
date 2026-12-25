@@ -303,6 +303,8 @@ const titleLines = (title, room, ends) => {
 // Whether two of what waits ask the same in two places, like in a doc and on HQ's board.
 const asksSame = ({ ask }, one) => Boolean(ask && one.ask) && isAskedOn(ask, one.ask);
 
+const check = (t) => svg(CHECK).size(ICON).flex_none().text_color(t.finished);
+
 export class Inbox {
   constructor(cx, persist, split = new Split(), told = () => {}) {
     this.persist = persist;
@@ -1974,7 +1976,7 @@ export class Inbox {
     const box = {
       width,
       high: HEAD_PX + (this.past.rows || reads ? this.pastLeast() + (reads ? READS_PX : 0) : END_PX - 1),
-      x: SIDES_PX / 2 + TITLE_PX + GAP + ICON / 2,
+      x: SIDES_PX / 2 + ICON / 2 + (this.checkLeads(this.answers()) ? 0 : ICON + GAP + TITLE_PX + 6), // The check's middle, wherever it stands.
       y: 1 + HEADING_TOP + ROW / 2,
     };
     this.split.light = this.known ? reach(width) : 0; // Or it says all is clear while the agents are still being read.
@@ -2003,12 +2005,18 @@ export class Inbox {
     ];
   }
 
+  // Whether the check stands in the fold arrow's place, before the name: only while nothing needs you and there's nothing to fold.
+  checkLeads(answers) {
+    return this.quiet(answers)?.kind === "clear" && !listed(answers);
+  }
+
   // In the card it only names it, with no fold.
   heading(t, width, inCard = false) {
     const answers = this.answers(),
       { groups, open, requests } = answers,
       quiet = inCard && answers.only ? null : this.quiet(answers),
-      closed = !inCard && this.folded();
+      closed = !inCard && this.folded(),
+      leads = !inCard && this.checkLeads(answers);
     const dot = quiet ? quiet.kind === "agent" : open + requests.length > 0 || answers.missed.length > 0,
       mark = inCard ? null : changedDot(t, "inbox"),
       room = width - SIDES_PX - (dot ? DOT_PX : 0) - (mark ? DOT_PX + 1 : 0);
@@ -2032,16 +2040,17 @@ export class Inbox {
       mark: mark && div().flex_none().relative().top(-1).ml(1).child(mark),
       closed: fold && !inCard ? closed : null,
       column: !inCard,
+      lead: leads && check(t),
       onClick: inCard ? null : (fold ?? (quiet?.go ? () => goTo(quiet.go) : null)),
-      extra: quiet && this.quietLine(t, quiet, room),
+      extra: quiet && this.quietLine(t, quiet, room, leads),
       end: closed ? [] : this.headingEnd(t, groups, open, room),
     });
     return inCard ? el : el.mx(8).mt(HEADING_TOP).mb(HEADING_BOTTOM);
   }
 
-  // In the count's place, shorter on a narrow sidebar.
-  quietLine(t, { kind, says, or = [], go, app }, wide) {
-    const clear = kind === "clear",
+  // In the count's place, shorter on a narrow sidebar. `leads` is whether the check is before the name already.
+  quietLine(t, { kind, says, or = [], go, app }, wide, leads) {
+    const clear = kind === "clear" && !leads,
       room = wide - GAP - (clear ? ICON + 4 : app?.icon ? APP_PX : 0);
     const words = [says, ...or].find((some) => !twoLines(`${TITLE} ${some}`, TEXT, room).rest) ?? or.at(-1) ?? says,
       fits = words === says;
@@ -2060,7 +2069,7 @@ export class Inbox {
             goTo(go);
           }),
         )
-        .when(clear, (el) => el.child(svg(CHECK).size(ICON).flex_none().text_color(t.finished)))
+        .when(clear, (el) => el.child(check(t)))
         .children(harnessIcon(t, "inbox-quiet", app, true))
         .child(div().min_w(0).truncate().text_color(underLamp(t)).child(words))
     );
