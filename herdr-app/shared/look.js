@@ -104,9 +104,12 @@ const approved = (t) => {
   const on = `${tint}${dark ? "1b" : "1d"}`,
     field = dark ? mix(t.background, "#000000", 0.45) : step(0.095);
   return {
-    // Under the pointer, then selected or open: far enough apart to tell at a glance. `picked` is a switch's chosen side.
+    // Under the pointer, then selected or open: far enough apart to tell at a glance. Then a selected one with the pointer on
+    // it, and any while it's pressed, which is the strongest. `picked` is a switch's chosen side.
     over: `${tint}10`,
     on,
+    onOver: `${tint}${dark ? "24" : "26"}`,
+    press: `${tint}${dark ? "33" : "39"}`,
     picked: on,
     // The page you're on, at the sidebar's top: a step over what's open in a list, since it's the only fill in its row.
     page: `${tint}${dark ? "26" : "2a"}`,
@@ -167,6 +170,8 @@ const today = (t) => ({
   }, // Only when asked for.
   over: t.hover,
   on: t.selected,
+  onOver: t.selected,
+  press: t.selected,
   picked: t.raised,
   page: t.selected,
   faint: t.dim,
@@ -208,6 +213,8 @@ const original = (t) => {
     ...today(t),
     over,
     on,
+    onOver: `${t.foreground}24`,
+    press: `${t.foreground}33`,
     page: on,
     faint: mix(t.dim, t.muted, 0.5),
     rule: on,
@@ -291,6 +298,6 @@ export const named = (t) =>
 
 // The theme wearing the look, with its roles. Its hover and selected fills are the look's, so all that lights up follows.
 export const dress = (t, look = LOOK(named(t))) =>
-  Object.assign(named(t), { hover: look.over, selected: look.on, look });
+  Object.assign(named(t), { hover: look.over, selected: look.on, pressed: look.press, look });
 export const lookOf = (t) => t.look ?? today(t);
 export const LOOKS = { approved, original, today };

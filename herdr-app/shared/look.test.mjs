@@ -36,3 +36,20 @@ test("every role has a color, in our themes and in one that names none of them",
       for (const role of Object.keys(ROLES)) assert.match(t[role], /^#[0-9a-f]{6}$/, `${name}: ${role}`);
   }
 });
+
+test("a row pointed at, selected, both, and pressed each look different, each clearer than the one before", () => {
+  for (const [name, theme] of themes) {
+    const t = dress(theme),
+      { over, on: selected, onOver, press } = t.look;
+    for (const under of ["background", "chrome", "popover"]) {
+      const steps = [theme[under], ...[over, selected, onOver, press].map((fill) => on(theme[under], fill))].map((c) =>
+        channels(c).reduce((sum, v) => sum + v, 0),
+      );
+      for (let i = 1; i < steps.length; i++) {
+        const more = (steps[i] - steps[i - 1]) * (name === "tidy-dark" ? 1 : -1);
+        assert.ok(more >= 12, `${name}, on ${under}: step ${i} is ${more} of 765`);
+      }
+    }
+    assert.equal(t.pressed, press);
+  }
+});

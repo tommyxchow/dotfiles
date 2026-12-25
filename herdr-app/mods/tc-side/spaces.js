@@ -50,7 +50,7 @@ import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
-import { foldArrow, lights } from "./shared/motion.js";
+import { foldArrow, lights, picked } from "./shared/motion.js";
 import { keysFor } from "./shared/shortcut.js";
 import { DEFAULT_COLOR, PALETTE, markFill } from "./shared/space-colors.js";
 import { watchedPath } from "./shared/watched-path.js";
@@ -1124,7 +1124,7 @@ export class SpaceList {
       .justify_center()
       .rounded(lookOf(t).corner)
       .when(on, (el) => el.bg(t.selected))
-      .when(!on, (el) => el.map(lights(t, `space-${w.id}`)))
+      .map(lights(t, `space-${w.id}`, on ? picked(t) : {}))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) =>
         el.child(
@@ -1213,7 +1213,7 @@ export class SpaceList {
         .items_center()
         .cursor_pointer()
         .when(w.active, (el) => el.bg(t.selected))
-        .when(!w.active, (el) => el.map(lights(t, `space-${w.id}`)))
+        .map(lights(t, `space-${w.id}`, w.active ? picked(t) : {}))
         .on_click(() => run("space.select", { id: w.id }))
         .on_mouse_down("right", (e) => this.menu(w, e, known ? g : undefined))
         .map(tipOn(t, `space-${w.id}`, { title: w.name, keys: keysFor("space.select", nth) }))

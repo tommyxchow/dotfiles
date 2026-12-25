@@ -912,6 +912,8 @@ export class Motion {
 export const NO_FILL = "#00000000";
 // The highlight of something that rests on the hover color, up to the selected one.
 export const more = (t) => ({ color: `${t.foreground}08`, press: `${t.foreground}0d` });
+// The highlight of a row that's selected, over the fill it has: `onOver` and `press` of the look, as a row of a list has them (row.js).
+export const picked = (t) => ({ color: `${t.foreground}0a`, press: `${t.foreground}1c` });
 
 // Something to press that lights up under the pointer: `el` with its id, its highlight and its pressed
 // look. Call it first, since the highlight has to sit behind what comes after. `layer` names the highlight where two things with
@@ -929,7 +931,12 @@ export const lights =
   (
     t,
     id,
-    { radius = lookOf(t).corner, color = t.hover, press = color === NO_FILL ? NO_FILL : t.selected, on = null } = {},
+    {
+      radius = lookOf(t).corner,
+      color = t.hover,
+      press = color === NO_FILL ? NO_FILL : (t.pressed ?? t.selected),
+      on = null,
+    } = {},
   ) =>
   (el) =>
     t.motion instanceof Motion ? el.relative().child(t.motion.layer(id, { radius, color, press, on })) : el;

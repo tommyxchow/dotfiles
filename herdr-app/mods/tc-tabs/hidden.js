@@ -6,7 +6,7 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, panes, props, run, spaces } from "herdr";
 import { TEXT, ROW, ICON, FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, lookOf, nested } from "./shared/look.js";
 import { shaded } from "./shared/open-menu.js";
-import { NO_FILL, lights } from "./shared/motion.js";
+import { lights, picked } from "./shared/motion.js";
 import { closeTab } from "./shared/close-tab.js";
 import { cutName, liveTerminals, picture, tabFace, tabMark } from "./shared/tab.js";
 import { pastes } from "./shared/paste.js";
@@ -118,7 +118,7 @@ export class HiddenTabs {
                           .text_color(t.foreground)
                           .cursor_pointer()
                           .when(on, (el) => el.bg(t.selected))
-                          .map(lights(t, id, { radius: corner, color: on ? NO_FILL : t.hover }))
+                          .map(lights(t, id, { radius: corner, ...(on ? picked(t) : {}) }))
                           .on_click(() => pick(tab))
                           // The middle button closes a tab here as it does in the strip, and the list stays for the next one.
                           .on_mouse_down("middle", () => {

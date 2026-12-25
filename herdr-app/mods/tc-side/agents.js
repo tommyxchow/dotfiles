@@ -72,7 +72,7 @@ import { NAME_GAP } from "./shared/session-line.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { openSession } from "./shared/session-window.js";
 import { Slides } from "./shared/slides.js";
-import { NO_FILL, foldArrow, lights } from "./shared/motion.js";
+import { NO_FILL, foldArrow, lights, picked } from "./shared/motion.js";
 import { agentsNow, isLimited, shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { failureFoot } from "./shared/failure-view.js";
 import { COLUMN, agentCard } from "./shared/agent-card.js";
@@ -1092,7 +1092,7 @@ export class AgentList {
       .rounded(look.corner)
       .flex_none()
       .when(a.focused, (el) => el.bg(t.selected))
-      .map(lights(t, `agent-${a.address}`, { color: a.focused ? NO_FILL : t.hover }))
+      .map(lights(t, `agent-${a.address}`, a.focused ? picked(t) : {}))
       .cursor_pointer()
       .on_hover((over, cx) => {
         if (over) this.hovered = a.address;
@@ -1216,7 +1216,7 @@ export class AgentList {
       .rounded(lookOf(t).corner)
       .flex_none()
       .when(on, (el) => el.bg(t.selected))
-      .map(lights(t, `helper-${parent}-${k.address}`, { color: on ? NO_FILL : t.hover }))
+      .map(lights(t, `helper-${parent}-${k.address}`, on ? picked(t) : {}))
       .cursor_pointer()
       .on_click((_e, cx) =>
         this.go(cx, () =>
