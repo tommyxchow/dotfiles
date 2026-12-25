@@ -1,4 +1,4 @@
-// The part of the sidebar under its top row, for the four page buttons where that row has no room for them: a column with
+// The part of the sidebar under its top row, for the page buttons where that row has no room for them: a column with
 // the sidebar folded, and a line in a very narrow one beside macOS's own buttons. Elsewhere it's only the space before the next part.
 
 import { div } from "gpui-kit";
@@ -8,13 +8,17 @@ import { PAGES_OPEN, PAGES_TOP as TOP, blocksTall } from "./shared/folded.js";
 import { EDGE, buttonTall, pageColumn, pageLine, pagesPlace, sidebarWidth } from "./shared/page-buttons.js";
 import { sidePanel } from "./shared/frame.js";
 import { apart } from "./shared/gaps.js";
-import { SIDEBAR, expanded, findNode, startOf } from "./shared/sidebar.js";
+import { SIDEBAR, expanded, findNode, foldedTall, startOf } from "./shared/sidebar.js";
 
 const ID = "pages",
   UNDER = 6;
 // The line is under the top row, and with gaps first in the panel, as far from its edge as from its sides.
 const lineTop = () => (apart() ? PAGES_OPEN + EDGE : TOP),
-  tallAs = { top: () => PAGES_OPEN, line: () => lineTop() + buttonTall() + UNDER, column: () => blocksTall(true)[ID] };
+  tallAs = {
+    top: () => PAGES_OPEN,
+    line: () => lineTop() + buttonTall() + UNDER,
+    column: () => blocksTall(true, foldedTall())[ID],
+  };
 
 // The part is as tall as what's in it. Herdr keeps the height, so it's asked for only when it's off.
 export function fitPages() {

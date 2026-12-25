@@ -1,7 +1,7 @@
 // Modified by tc from Herdr's sheet-side (version in mod.json), under the Apache
 // License 2.0 (herdr-app/LICENSE in the dotfiles repo). This copy draws all of the sidebar
 // in the `tc` layout; the list of machines its foot opens is still Herdr's own. Changes here: folded, the foot's two icons are one
-// over the other, on the line of everything over them, there are no lines between its groups, and the only space there is isn't drawn (shared/folded.js); the top row is drawn in top.js, with our four pages in place of Herdr's search box,
+// over the other, on the line of everything over them, there are no lines between its groups, and the only space there is isn't drawn (shared/folded.js); the top row is drawn in top.js, with our five pages in place of Herdr's search box,
 // and search as an icon beside the button that folds the sidebar, both with our own tooltips; the agents list gets the sidebar's width and the view's cx, for its
 // status lines and its workers' git, and has under it the work that is no agent's here, and Activity (sections.js), each a cell of its own
 // on the folded sidebar; over it all stays the heading of the section at the list's top edge, the Agents one first (top-heading.js); a part of its own above Spaces,

@@ -240,8 +240,11 @@ async function isCovered() {
 const COLUMNS = 80,
   COLUMN_EM = 0.64,
   AROUND = 12;
+// What a narrow window's sidebar goes back to when that leaves the terminal less than those, while it's at most half the window. The names of
+// the five pages need 90 more, and there the terminal needs that room more than icons need their words.
+const STILL = 386;
 // The width the sidebar goes back to in a window `wide`. Too narrow for all of it, it leaves the terminal its columns, but goes no
-// narrower than the pages' names need while that's at most half the window. A side panel counts for what it starts with, or
+// narrower than STILL. A side panel counts for what it starts with, or
 // one dragged wide would have the same double click give another width.
 export function sidebarStart(wide, panel) {
   const { font_size = 14, terminal_cell_width = 1 } = settings(),

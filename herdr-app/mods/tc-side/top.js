@@ -1,4 +1,4 @@
-// The sidebar's top row: the four pages (shared/page-buttons.js), search, which opens our search (tc-search), and the button
+// The sidebar's top row: the five pages (shared/page-buttons.js), search, which opens our search (tc-search), and the button
 // that folds the sidebar. The pages fill the row up to search, which is an icon beside that button at every width, so those
 // two never move or change as the sidebar is dragged. What's left to move the window by is the strip over them, and the room
 // kept beside the tabs (tc-tabs). On macOS the window's own buttons are on the row too, at its left, so it starts after them.
