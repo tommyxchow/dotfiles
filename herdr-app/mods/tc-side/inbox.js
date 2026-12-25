@@ -18,6 +18,7 @@ import { Rings } from "./rings.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { canGroup, kidStatus, listedAgents, needingYou } from "./agents.js";
 import { OwnWords, keeps, opens } from "./own-words.js";
+import { SECTION_ICONS } from "./section-icons.js";
 import {
   ARROW_PX,
   CARD_AS,
@@ -1671,6 +1672,7 @@ export class Inbox {
       width,
       closed: !open,
       onClick: flip,
+      icon: SECTION_ICONS.decided,
       all: (cx) => this.leave(cx, () => run("tc-docs.activity=decided")),
     });
   }
@@ -2333,7 +2335,7 @@ export class Inbox {
       dot,
       mark: mark && div().flex_none().relative().top(-1).ml(1).child(mark),
       closed: fold && !inCard ? closed : null,
-      column: !inCard,
+      icon: inCard ? null : SECTION_ICONS.inbox,
       lead: leads && check(t, LEAD),
       onClick: inCard ? null : (fold ?? (quiet?.go ? () => goTo(quiet.go) : null)),
       extra: quiet && this.quietLine(t, quiet, room, leads),

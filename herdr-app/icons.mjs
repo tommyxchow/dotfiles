@@ -186,6 +186,7 @@ export const ICONS = {
   "panels-top-left": "layout",
   parentheses: "brackets-round",
   pause: "pause",
+  "paper-plane": "paper-plane-tilt",
   pencil: "pencil-simple",
   pin: "push-pin",
   "pin-fill": { icon: "push-pin", weight: "fill" },
@@ -212,6 +213,7 @@ export const ICONS = {
   "square-terminal": "terminal-window",
   "text-cursor": "cursor-text",
   "text-select": "selection",
+  tray: "tray",
   "triangle-alert": "warning",
   undo: "arrow-u-up-left",
   user: "user",
@@ -247,9 +249,11 @@ export const HERE = {
   "git-branch": { fill: NODES, tone: 0.6 },
 };
 
-const open = (shows) => {
+// The set draws these off the middle, up to a pixel in a row of icons one under another, so what's shown moves as far.
+const ACROSS = { "git-branch": 12, "git-pull-request": 8, "git-pull-request-draft": 8, "paper-plane": -8 };
+const open = (shows, across = 0) => {
   const from = (SET.grid - shows) / 2;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${from} ${from} ${shows} ${shows}" fill="currentColor">`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${from + across} ${from} ${shows} ${shows}" fill="currentColor">`;
 };
 const roomOf = (name) => (SET.whole.test(name) ? SET.grid : SET.bares.test(name) ? SET.bare : SET.shows);
 export const inside = (svg) => svg.replace(/^[\s\S]*?<svg[^>]*>|<\/svg>\s*$/g, "");
@@ -261,9 +265,10 @@ export async function drawn(name, get) {
   const here = name.endsWith("-here") ? name.slice(0, -5) : null,
     one = ICONS[here ?? name],
     { icon = one, weight = "bold", draws, like = "", line = SET.line, room } = typeof one === "string" ? {} : one;
+  const across = ACROSS[here ?? name];
   if (draws) {
     const shows = room ?? (like === "folder-tip" ? SET.grid : /^chevron|-bold$/.test(name) ? SET.bare : SET.shows);
-    return `${open(shows)}${here ? tone(here) : ""}<path d="${draws}" fill="none" stroke="currentColor" stroke-width="${line}" stroke-linecap="round" stroke-linejoin="round"/></svg>\n`;
+    return `${open(shows, across)}${here ? tone(here) : ""}<path d="${draws}" fill="none" stroke="currentColor" stroke-width="${line}" stroke-linecap="round" stroke-linejoin="round"/></svg>\n`;
   }
   const lines = inside(await get(SET.file(icon, weight)));
   const soft = !here
@@ -271,7 +276,7 @@ export async function drawn(name, get) {
     : HERE[here]
       ? tone(here)
       : /<path[^>]*opacity="0?\.2"[^>]*>/.exec(await get(SET.file(icon, "duotone")))[0];
-  return `${open(roomOf(icon))}${soft}${lines}</svg>\n`;
+  return `${open(roomOf(icon), across)}${soft}${lines}</svg>\n`;
 }
 
 const MODS = fileURLToPath(new URL("mods/", import.meta.url));
