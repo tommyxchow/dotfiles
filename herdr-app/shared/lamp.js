@@ -1,6 +1,8 @@
-// The light over Home, Docs and the Inbox: one lamp at the top edge, over the headline. While something waits on you it's red. Otherwise
-// it's the light of the time of day, which turns too slowly to see (day-light.js has the colors and the times). So red means you, and any
-// other color is only the day. The sidebar's Inbox has only the day's: its red is embers along its edge (tc-side/embers.js).
+// The light over Home, Docs and the Inbox: one soft light that hangs from the top edge, brightest over the first words, reaching across most of the
+// width and gone before the far end. The edge it hangs from is lit with it. While something waits on you it's red. Otherwise it's the light of the
+// time of day, which turns too slowly to see (day-light.js has the colors and the times). So red means you, and any other color is only the day.
+//
+// It was a pixel sky for an hour on 12/24, to go with the small town: "it doesn't feel professional enough" (Tommy). Pixels stay in the town.
 //
 // It changes at once, with nothing that moves. A wave of green rings as you finished looked like a radar and lagged (Tommy, 12/24), and
 // so would a slow turn from red to the day: Herdr lays out the whole panel for each step of a fade, and a second of that had three times
@@ -11,7 +13,8 @@
 
 import { View, div, image } from "gpui-kit";
 import { checking, panes, theme, window } from "herdr";
-import { DAY, RED, dayAt } from "./day-light.js";
+import { BRIGHTEST, DAY, RED, dayAt } from "./day-light.js";
+import { apart } from "./gaps.js";
 import { dress, isDark, mix } from "./look.js";
 import { across, at as part, box, down, solid } from "./shapes.js";
 import { hear, tell, told, wake } from "./tell.js";
@@ -20,9 +23,9 @@ import { hear, tell, told, wake } from "./tell.js";
 export const needsHue = (t, needs) => (needs ? t.needs : t.finished);
 
 const themeOf = (t) => (isDark(t) ? "dark" : "light"),
-  colorOf = (t, id) => DAY.find((one) => one.id === id)[themeOf(t)][0];
+  colorOf = (t, id) => [...DAY, RED].find((one) => one.id === id)[themeOf(t)][0];
 // The headline's color, which catches a little of the light over it. A paler shade of it on dark and a darker one on light, or the page's biggest words would be fainter than the rest.
-const CATCHES = { dark: 1 / 3, light: 2 / 5 },
+const CATCHES = { dark: 1 / 5, light: 1 / 5 },
   TOWARD = { dark: ["#ffffff", 3 / 5], light: ["#000000", 3 / 5] };
 export function headlineColor(t, needs, now = Date.now()) {
   const { a, b, part } = dayAt(now),
@@ -41,52 +44,78 @@ export function turnDay() {
   wake(TURN);
 }
 
-// The pictures' shape, and where in one the lamp is, as parts of its width (draw-light.mjs).
-const TALL = 200 / 600,
-  LAMP = 260 / 600;
-// How far down one that wide reaches.
-export const reach = (wide) => Math.round(wide * TALL);
+// The pictures' shape (draw-light.mjs), and how wide one gets: past that it would come down over a page's first cards.
+const TALL = 200 / 1000,
+  MOST = 1500;
+// How far down it reaches over something that wide.
+export const reach = (wide) => Math.round(Math.min(MOST, wide) * TALL);
 // On and off is as a page comes in or is scrolled, and quick.
 const COMES = { duration: 120, easing: "linear" };
-const FADES = 240, // How far from a page's sides it fades, or it would end there in one straight cut.
-  STEPS = 6, // In this many pieces, soft at both ends: one straight fade showed as an edge where it stopped.
-  COVER = 104; // The same from the top, with another pane over the page.
-const soft = (share) => 1 - share * share * (3 - 2 * share);
+// The line it hangs from is lit too, brightest where the light is, or the light would start at nothing. From how far in, as the sidebar's own lines
+// do beside a card's round corner (gaps.js), to which part of its width, and how strong. Paler than the light in the dark, and darker in the light.
+const LINE = {
+    from: 16,
+    to: 0.86,
+    strong: { dark: 0.6, light: 0.6 },
+    toward: { dark: ["#ffffff", 0.25], light: ["#000000", 0.18] },
+  },
+  STEPS = 6; // Each side in this many pieces, soft at both ends: one straight fade showed as an edge where it stopped.
+const soft = (share) => share * share * (3 - 2 * share);
+function litLine(t, color, wide) {
+  const name = themeOf(t),
+    lit = mix(color, ...LINE.toward[name]),
+    [starts, ends] = BRIGHTEST.map((one) => Math.round(wide * one)),
+    strong = LINE.strong[name],
+    piece = (from, to) =>
+      Array.from({ length: STEPS }, (_, i) => {
+        const [x, end] = [i, i + 1].map((n) => Math.round(from + ((to - from) * n) / STEPS)),
+          [here, there] = [i, i + 1].map((n) => part(lit, strong * soft(n / STEPS))),
+          [left, right] = x < end ? [x, end] : [end, x];
+        return div()
+          .absolute()
+          .top(0)
+          .left(left)
+          .w(right - left)
+          .h(1)
+          .child(solid(box(0, 0, right - left, 1, 0), x < end ? across(here, there) : across(there, here)));
+      });
+  return [
+    ...piece(LINE.from, starts),
+    div()
+      .absolute()
+      .top(0)
+      .left(starts)
+      .w(ends - starts)
+      .h(1)
+      .bg(part(lit, strong)),
+    ...piece(wide * LINE.to, ends),
+  ];
+}
 
-// `on` is whether there's a light at all, `needs` whether it's the red, `x` where the lamp is, `wide` how far it reaches from end to end, `up`
-// how far over its box's top it hangs, `room` how wide that box is, and `inside` whether something lies over its top. `ends` is how
-// far from each side it's out, and `fades` over how much more it comes in, over a `ground` in that color.
-export function lamp(
-  t,
-  id,
-  { on, needs, x, wide, up = 0, room, inside = false, ends = 0, fades = FADES, ground, comes = COMES },
-  now = Date.now(),
-) {
+// `on` is whether there's a light at all, `needs` whether it's the red, `wide` how wide what it hangs over is, and `up` how far over its box's top it hangs.
+export function lamp(t, id, { on, needs, wide, up = 0, line = !up, comes = COMES }, now = Date.now()) {
   const { a, b, part: turned } = dayAt(now),
-    tall = reach(wide),
-    clear = part(ground, 0);
+    far = Math.min(MOST, wide),
+    tall = reach(wide);
   // All are drawn from the start, so none has to be made at the moment it shows.
   const light = (name, shown) =>
-    image(`mods/tc-docs/light-${name}-${themeOf(t)}.svg`)
+    div()
       .id(`${id}-${name}`)
       .absolute()
       .top(-up)
-      .left(Math.round(x - wide * LAMP))
-      .w(Math.round(wide))
+      .left(0)
+      .w(far)
       .h(tall)
-      .opacity(shown);
-  const side = (edge) =>
-    Array.from({ length: STEPS }, (_, i) => {
-      const [out, into] = [i, i + 1].map((n) => part(ground, soft(n / STEPS))),
-        piece = fades / STEPS;
-      return div()
-        .absolute()
-        .top(0)
-        .bottom(0)
-        [edge](ends + i * piece)
-        .w(piece)
-        .child(solid(box(0, 0, piece, tall, 0), edge === "left" ? across(out, into) : across(into, out)));
-    });
+      .opacity(shown)
+      .child(
+        image(`mods/tc-docs/light-${name}-${themeOf(t)}.svg`)
+          .absolute()
+          .top(0)
+          .left(0)
+          .w(far)
+          .h(tall),
+      )
+      .children(line ? litLine(t, colorOf(t, name), far) : []);
   return div()
     .id(`${id}-lamp`)
     .absolute()
@@ -97,28 +126,19 @@ export function lamp(
     .overflow_hidden()
     .opacity(on ? 1 : 0)
     .transition("opacity", comes)
-    .children([
-      light(a, needs ? 0 : 1 - turned),
-      light(b, needs ? 0 : turned),
-      light(RED.id, needs ? 1 : 0),
-      ...side("left"),
-      ...side("right"),
-      ...(ends ? ["left", "right"].map((edge) => div().absolute().top(0).bottom(0)[edge](0).w(ends).bg(ground)) : []),
-      ...(inside ? [solid(box(0, -up, room, COVER, 0), down(ground, clear))] : []),
-    ]);
+    .children([light(a, needs ? 0 : 1 - turned), light(b, needs ? 0 : turned), light(RED.id, needs ? 1 : 0)]);
 }
 
 // ---- over a page and the row over it
 
 // They're two mods' views (page-bar.js), so each draws its own part of the one light, in a view of its own that nothing else is in: the page
 // around it isn't drawn for it. The page says what it is, and both hear of it at once.
-export const HEAD = 32, // How tall that row is.
-  LAMP_X = 170; // How far into a headline the lamp is: near its middle, and far enough from the page's side to fade before it.
+export const HEAD = 32; // How tall that row is.
 const LIGHT = "tc.docs.light";
 export const lightIn = (pane) => told(LIGHT)?.[pane] ?? null;
 // For a page that only now learns which pane it's in: after a reload its light was said long ago, so no news of it would come.
 export const drawLight = () => wake(LIGHT);
-// `light` is { on, needs, x, width, inside }, or null for a page with none, whose light goes out where it was. Kept for each pane,
+// `light` is { on, needs, width }, or null for a page with none, whose light goes out where it was. Kept for each pane,
 // since two pages can be side by side.
 export function sayLight(pane, light) {
   const was = lightIn(pane) ?? {},
@@ -129,10 +149,6 @@ export function sayLight(pane, light) {
   tell(LIGHT, { ...Object.fromEntries(others), [pane]: says });
   wake(LIGHT);
 }
-// How wide it is over a page: most of it, or it reads as something in a corner, but not so wide that it comes down over the first card.
-const LEAST = 520,
-  MOST = 1100;
-const wideOver = (width) => Math.max(LEAST, Math.min(MOST, width * 1.15));
 const LOOKS_EVERY = 60_000; // For whether the day's light has turned, which draws only this view.
 // `own` is { pane(), down }: which pane it's over, and how far under this view's top the page starts.
 export class Light extends View {
@@ -147,20 +163,12 @@ export class Light extends View {
     const said = lightIn(this.own.pane()),
       t = dress(theme()),
       frame = div().absolute().inset_0().overflow_hidden();
-    if (said?.x === undefined) return frame;
-    const { on, needs, x, width, inside } = said;
-    return frame.child(
-      lamp(t, "page", {
-        on,
-        needs,
-        x,
-        wide: wideOver(width),
-        up: HEAD - this.own.down,
-        room: width,
-        inside,
-        ground: t.background,
-      }),
-    );
+    if (!said?.width) return frame;
+    const { on, needs, width } = said;
+    // The edge over a page is the pane's own, which nothing in it can draw on. With gaps the lit line lies against it and they look like one. With none there's
+    // a bare pixel between them, and they'd be two lines side by side.
+    const up = HEAD - this.own.down;
+    return frame.child(lamp(t, "page", { on, needs, wide: width, up, line: !up && apart() }));
   }
 }
 

@@ -392,16 +392,7 @@ import {
   shorten,
   sideFrame,
 } from "./docs-skeleton.js";
-import {
-  HEAD as HEAD_TALL,
-  LAMP_X,
-  Light,
-  MELTS,
-  PageEdge,
-  drawLight,
-  headlineColor,
-  sayLight,
-} from "./shared/lamp.js";
+import { HEAD as HEAD_TALL, Light, MELTS, PageEdge, drawLight, headlineColor, sayLight } from "./shared/lamp.js";
 import { SINCE as LOOKED } from "./shared/new-since.js";
 import { quoted } from "./shared/notice.js";
 import { glow } from "./glow.js";
@@ -440,7 +431,6 @@ const TICK = 200,
   AT_END = 5000,
   IDLE = 5000,
   NEAR_END = 160; // Reading, in ms and px.
-const STACKED = 120; // How much shorter than the window a page is, at 100%, with another pane over or under it. The row and the tabs take 86.
 const DOWN = 8; // How far a page is scrolled, in px, for its edge to come and its light to go.
 
 const RESTED = 1000; // How long a page holds still before other sessions are told where in it you are.
@@ -5811,7 +5801,6 @@ export default class Docs extends View {
     this.light = {
       on: known,
       needs: red,
-      x: left - edge + pad + LAMP_X,
     };
     this.sections = ["top", ...parts.map(({ key }) => key)];
     if (some && !searching && !this.error)
@@ -8562,17 +8551,9 @@ export default class Docs extends View {
     sayLight(this.me, says);
   }
   lightNow() {
-    const { on, needs, x } = this.light ?? {};
+    const { on, needs } = this.light ?? {};
     // An enlarged picture covers the page, and the row over it would be lit alone.
-    return on && !this.isDown() && this.zoomed?.phase !== "open"
-      ? { on, needs, x, width: this.width, inside: this.isStacked() }
-      : null;
-  }
-  // Whether something is over or under it in its tab, which only its height says: nothing tells a pane where it is before a pointer is on it.
-  isStacked() {
-    const zoom = settings().zoom ?? 1,
-      all = globalThis.window?.viewport_size?.().height ?? 0;
-    return onHalf(this.at) && this.height > 0 && all / zoom - this.height > STACKED;
+    return on && !this.isDown() && this.zoomed?.phase !== "open" ? { on, needs, width: this.width } : null;
   }
   // An enlarged picture covers the page, so there's nothing under the row then.
   isDown() {

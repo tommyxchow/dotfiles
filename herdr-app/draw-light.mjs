@@ -6,37 +6,57 @@
 // full-color one is drawn once, this small, and stretched.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { DAY, RED } from "./shared/day-light.js";
+import { BRIGHTEST, DAY, RED } from "./shared/day-light.js";
 
-export const WIDE = 600,
-  TALL = 200,
-  LAMP = 260; // Where in it the lamp is, from the left. There's more of its light to the right, where a page has the room.
-// How the light falls off from its middle: slowly at first and with no edge at its end, so the three read as one light.
-const FALLS = [1, 0.95, 0.82, 0.65, 0.47, 0.31, 0.18, 0.09, 0.035, 0.008, 0];
-// Each is an ellipse from the top edge: its color of the three, its middle, how far it reaches, and how strong it is, in the dark and in the light.
-const POOLS = [
-  { color: 2, x: 345, rx: 255, ry: 195, dark: 0.42, light: 0.62 },
-  { color: 1, x: 200, rx: 200, ry: 190, dark: 0.32, light: 0.6 },
-  { color: 0, x: LAMP, rx: 250, ry: 200, dark: 0.46, light: 0.8 },
-];
+const channels = (color) => [1, 3, 5].map((i) => Number.parseInt(color.slice(i, i + 2), 16)),
+  mix = (from, to, share) =>
+    `#${channels(from)
+      .map((one, i) =>
+        Math.round(one + (channels(to)[i] - one) * share)
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")}`;
 
-// How strong all of it is: at 0.5 it's as easy to miss as the first one was (12/23), and at 1 it's the first thing on the page and not the headline.
-const STRONG = 0.8;
+export const WIDE = 1000,
+  TALL = 200;
+// How strong it is along the edge, and how much of that is left on the way down, each in even steps. Both start and end with no corner in them, so
+// nothing shows where it stops. It was three round pools: at the sidebar's width they made one blob, which was the first thing you saw there.
+const LONG_STEPS = 24,
+  DEEP = [1, 0.8, 0.62, 0.47, 0.34, 0.235, 0.15, 0.085, 0.04, 0.012, 0],
+  FAR = 0.94; // Where along it the light is gone.
+const soft = (share) => share * share * (3 - 2 * share);
+const [FROM, TO] = BRIGHTEST;
+export const along = (x) => (x >= FAR ? 0 : soft(Math.min(1, x / FROM, (FAR - x) / (FAR - TO))));
+export const deep = (y) => {
+  const at = Math.min(1, y) * (DEEP.length - 1),
+    i = Math.min(DEEP.length - 2, Math.floor(at));
+  return DEEP[i] + (DEEP[i + 1] - DEEP[i]) * (at - i);
+};
+// Its three colors from the left end through the brightest part to the right.
+export const colorAt = ([core, near, far], x) =>
+  x < TO ? mix(near, core, Math.min(1, x / FROM)) : mix(core, far, Math.min(1, (x - TO) / (0.8 - TO)));
+// How strong the red is where it's brightest: more, and it's the first thing on the page and not the words.
+const STRONG = { dark: 0.36, light: 0.38 },
+  // A light of the day changes the page this much of what the red does, whichever it is. As loud as the red, the red says nothing, and a bright color
+  // like midday's lights a page more than a deep one just as strong.
+  CALM = 0.75,
+  PAGE = { dark: "#0f0f0e", light: "#faf9f7" };
+const changes = (light, theme) => {
+  const page = channels(PAGE[theme]);
+  return Math.max(...channels(light[theme][0]).map((one, i) => Math.abs(one - page[i])));
+};
+export const strength = (light, theme) =>
+  light === RED ? STRONG[theme] : (STRONG[theme] * CALM * changes(RED, theme)) / changes(light, theme);
 
-export function picture(light, theme, strength = STRONG) {
-  const by = strength * (theme === "dark" ? (light.dims ?? 1) : 1);
-  const [stops, pools] = [[], []];
-  POOLS.forEach(({ color, x, rx, ry, ...strong }, i) => {
-    const falls = FALLS.map(
-      (part, k) =>
-        `<stop offset="${k / (FALLS.length - 1)}" stop-color="${light[theme][color]}" stop-opacity="${+(part * strong[theme] * by).toFixed(3)}"/>`,
-    );
-    stops.push(
-      `<radialGradient id="p${i}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(${x} 0) scale(${rx} ${ry})">${falls.join("")}</radialGradient>`,
-    );
-    pools.push(`<rect width="${WIDE}" height="${TALL}" fill="url(#p${i})"/>`);
-  });
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDE}" height="${TALL}" viewBox="0 0 ${WIDE} ${TALL}"><defs>${stops.join("")}</defs>${pools.join("")}</svg>\n`;
+export function picture(light, theme) {
+  const strong = strength(light, theme),
+    stops = Array.from({ length: LONG_STEPS + 1 }, (_, i) => {
+      const x = i / LONG_STEPS;
+      return `<stop offset="${+x.toFixed(4)}" stop-color="${colorAt(light[theme], x)}" stop-opacity="${+(strong * along(x)).toFixed(4)}"/>`;
+    }),
+    fades = DEEP.map((left, i) => `<stop offset="${i / (DEEP.length - 1)}" stop-color="#fff" stop-opacity="${left}"/>`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDE}" height="${TALL}" viewBox="0 0 ${WIDE} ${TALL}"><defs><linearGradient id="a">${stops.join("")}</linearGradient><linearGradient id="d" x2="0" y2="1">${fades.join("")}</linearGradient><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${WIDE}" height="${TALL}"><rect width="${WIDE}" height="${TALL}" fill="url(#d)"/></mask></defs><rect width="${WIDE}" height="${TALL}" fill="url(#a)" mask="url(#m)"/></svg>\n`;
 }
 export const pictures = () =>
   [...DAY, RED].flatMap((light) =>

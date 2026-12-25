@@ -2,16 +2,17 @@ import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findAll, host, nested, style } from "../test/fake-host.mjs";
-import { LAMP, pictures } from "../draw-light.mjs";
-import { DAY, RED, STEPS, dayAt } from "./day-light.js";
+import { along, colorAt, deep, pictures, strength } from "../draw-light.mjs";
+import { BRIGHTEST, DAY, RED, STEPS, dayAt } from "./day-light.js";
 
 const { theme } = await import("herdr"),
   { dress } = await import("./look.js"),
-  { HEAD, Light, PageEdge, headlineColor, lamp, lightIn, sayLight, turnDay, underLamp } = await import("./lamp.js");
+  { HEAD, Light, PageEdge, headlineColor, lamp, lightIn, reach, sayLight, turnDay, underLamp } =
+    await import("./lamp.js");
 
 const at = (month, day, hour, minute = 0) => new Date(2026, month - 1, day, hour, minute).getTime(),
   NOON = at(12, 24, 12);
-const PLACE = { on: true, needs: false, x: 200, wide: 900, room: 1000, ground: "#100f0f" };
+const PLACE = { on: true, needs: false, wide: 1000 };
 // Which pictures show, and how much of each.
 const pics = (el) => findAll(el, (one) => /-(needs|dawn|morning|midday|golden|dusk|night)$/.test(one.elementId ?? "")),
   lit = (el) =>
@@ -91,21 +92,12 @@ const ours = (name) => {
   return { ...dress(theme()), ...colors, background };
 };
 const channels = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-// The color of the page `x` and `y` px from the lamp, with a light over it that's `wide`.
-function shineAt(id, name, x, y, wide, ground) {
-  const { svg } = pictures().find((one) => one.name === `light-${id}-${name}.svg`),
-    px = 600 / wide;
-  return svg
-    .split("<radialGradient")
-    .slice(1)
-    .reduce((ground, pool) => {
-      const [cx, rx, ry] = /translate\((\d+) 0\) scale\((\d+) (\d+)\)/.exec(pool).slice(1).map(Number),
-        stops = [...pool.matchAll(/stop-color="(#\w+)" stop-opacity="([\d.]+)"/g)],
-        off = Math.min(1, Math.hypot((LAMP + x * px - cx) / rx, (y * px) / ry)) * (stops.length - 1),
-        [from, to] = [Math.floor(off), Math.ceil(off)].map((i) => Number(stops[i][2])),
-        much = from + (to - from) * (off % 1);
-      return channels(stops[0][1]).map((one, i) => one * much + ground[i] * (1 - much));
-    }, ground);
+// The color of what's `x` and `y` px into something `wide`, with a light over it.
+function shineAt(light, name, x, y, wide, ground) {
+  const far = Math.min(1500, wide),
+    much = strength(light, name) * along(x / far) * deep(y / reach(wide)),
+    color = channels(colorAt(light[name], x / far));
+  return color.map((one, i) => one * much + ground[i] * (1 - much));
 }
 test("the headline catches some of the light over it, and every word that can stand in it reads well", () => {
   const luminance = (rgb) =>
@@ -124,31 +116,74 @@ test("the headline catches some of the light over it, and every word that can st
         ...hours.map((hour, i) => [DAY[i], headlineColor(t, false, at(12, 24, 0, hour * 60))]),
       ];
     assert.equal(new Set([t.foreground, ...cases.map(([, color]) => color)]).size, cases.length + 1);
-    for (const [light, color] of cases) {
-      // What the picture comes to over the page behind the headline, on a page 1000px wide, where it's stretched to 1100.
-      const least = (words, xs, y) =>
-        Math.min(
-          ...xs.map((x) => contrast(channels(words), shineAt(light.id, name, x, y, 1100, channels(t.background)))),
-        );
-      const ratio = least(color, [-130, -65, 0, 65, 130, 230], 72),
-        small = Math.min(least(t.muted, [160, 230, 300, 400, 500], 76), least(t.muted, [-130, 0, 130, 230], 104));
-      assert.ok(ratio >= 5, `the headline on ${light.id} in ${name}: ${ratio.toFixed(1)}`);
-      assert.ok(small >= 4.5, `the line beside or under it: ${small.toFixed(1)}`);
-      // The project's name and the open docs in the row over a page, and the Inbox's own heading at every width of the sidebar.
-      const steps = (from, to) => Array.from({ length: Math.ceil((to - from) / 20) }, (_, i) => from + i * 20),
-        side = channels(t.chrome),
-        row = least(underLamp(t), steps(-240, 700), 16),
-        inbox = Math.min(
-          ...[240, 268, 320, 480].flatMap((wide) =>
-            steps(-60, wide - 160).map((x) =>
-              contrast(channels(underLamp(t)), shineAt(light.id, name, x, 22, wide * 1.4, side)),
-            ),
+    // Every spot along it, on pages from half a window to a whole one, and in the sidebar at each of its widths.
+    const least = (light, words, wides, y, ground) =>
+      Math.min(
+        ...wides.flatMap((wide) =>
+          Array.from({ length: 40 }, (_, i) =>
+            contrast(channels(words), shineAt(light, name, (i / 40) * wide, y, wide, channels(ground))),
           ),
-        );
-      assert.ok(row >= 4.5, `the row on ${light.id} in ${name}: ${row.toFixed(1)}`);
-      assert.ok(inbox >= 4.5, `the Inbox's heading on ${light.id} in ${name}: ${inbox.toFixed(1)}`);
-    }
+        ),
+      );
+    const PAGES = [600, 1000, 1500, 1900],
+      SIDES = [240, 320, 480];
+    for (const [light, color] of cases)
+      for (const [says, words, wides, y, ground, needs] of [
+        ["the headline", color, PAGES, 72, t.background, 5],
+        ["the line beside or under it", t.muted, PAGES, 90, t.background, 4.5],
+        ["the row over a page", underLamp(t), PAGES, 10, t.background, 4.5],
+        ["the Inbox's heading", underLamp(t), SIDES, 16, t.chrome, 4.5],
+        ["the gray words of its first row", t.muted, SIDES, 66, t.chrome, 4.5],
+      ]) {
+        const ratio = least(light, words, wides, y, ground);
+        assert.ok(ratio >= needs, `${says} on ${light.id} in ${name}: ${ratio.toFixed(2)}`);
+      }
   }
+});
+
+test("a light of the day changes the page clearly less than the red does, and each as much as the others", () => {
+  for (const name of ["dark", "light"]) {
+    const page = channels(ours(name).background),
+      much = (light) =>
+        Math.max(...channels(light[name][0]).map((one, i) => Math.abs(one - page[i]))) * strength(light, name),
+      red = much(RED);
+    for (const light of DAY) assert.ok(much(light) < red * 0.8 && much(light) > red * 0.7, `${light.id} in ${name}`);
+  }
+});
+
+test("the line it hangs from is lit along a page's edge only where the two touch", () => {
+  sayLight("p1", { on: true, needs: true, width: 1000 });
+  const lines = (down) =>
+    findAll(new Light({}).render.call({ own: { pane: () => "p1", down } }), (one) => style(one, "h") === 1).length;
+  host.state.layoutOptions = { pane_gaps: "4" };
+  assert.ok(lines(HEAD) > 0);
+  assert.equal(lines(0), 0, "the page's own part has no edge");
+  host.state.layoutOptions = { pane_gaps: "off" };
+  assert.equal(lines(HEAD), 0, "a bare pixel lies between them");
+});
+
+test("it's brightest over the first words, reaches across most of what it hangs over, and is gone before the far end", () => {
+  const all = Array.from({ length: 101 }, (_, i) => along(i / 100));
+  const top = all.flatMap((one, i) => (one === 1 ? [i / 100] : []));
+  assert.deepEqual([top[0], top.at(-1)], BRIGHTEST, "with no one spot that's the brightest");
+  assert.ok(along(0.7) > 0.2, "still there past the middle");
+  assert.deepEqual([along(0), along(0.94), along(1), deep(1)], [0, 0, 0, 0]);
+  assert.ok(reach(480) < 110 && reach(4000) === reach(1500), "no deeper than the first rows");
+});
+
+test("the edge it hangs from is lit with it, and never as far as a pane's round corner", () => {
+  const t = dress(theme());
+  for (const wide of [240, 480, 1400]) {
+    const line = findAll(lamp(t, "w", { ...PLACE, wide }, NOON), (el) => style(el, "h") === 1 && style(el, "w") > 0),
+      ends = line.map((el) => [style(el, "left"), style(el, "left") + style(el, "w")]);
+    assert.ok(line.length > 0);
+    assert.equal(Math.min(...ends.map(([from]) => from)), 16, "starts where the sidebar's own lines do");
+    assert.ok(Math.max(...ends.map(([, to]) => to)) <= wide - 32);
+    const sorted = ends.slice(0, line.length / 3).sort(([a], [b]) => a - b); // The three lights each have one.
+    sorted.slice(1).forEach(([from], i) => assert.equal(from, sorted[i][1], "no gap and no overlap"));
+  }
+  // The page under its row has only the light, since the edge is over the row.
+  assert.equal(findAll(lamp(t, "w", { ...PLACE, up: HEAD }, NOON), (el) => style(el, "h") === 1).length, 0);
 });
 
 // A page and the row over it, each with its own part of the light, on a clock of the test's own.
@@ -171,9 +206,9 @@ function views(t, pane = "p1") {
   });
   return { clock, page, head, minute: () => ticks.forEach((tick) => tick()) };
 }
-const LIGHT = { on: true, needs: true, x: 200, width: 1000, inside: false };
+const LIGHT = { on: true, needs: true, width: 1000 };
 let news = 0; // What's told outlives a test, so each says something new.
-const says = (more = {}) => ({ ...LIGHT, x: 200 + ++news, ...more });
+const says = (more = {}) => ({ ...LIGHT, width: 1000 + ++news, ...more });
 const settle = () => new Promise((done) => setImmediate(done));
 
 test("a page and the row over it draw one light, at one place, and hear of a change at once", async (t) => {
@@ -197,7 +232,7 @@ test("a page with no light puts out the one that was there, where it was, and ea
   sayLight("p2", says({ needs: false }));
   sayLight("p1", null);
   assert.equal(isOn(page.draw()), false);
-  assert.equal(lightIn("p1").x, one.x);
+  assert.equal(lightIn("p1").width, one.width);
   assert.equal(lightIn("p2").on, true);
 });
 

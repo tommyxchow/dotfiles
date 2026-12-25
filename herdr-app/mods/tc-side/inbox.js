@@ -98,7 +98,7 @@ import {
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
-import { lineInset, sideLine, sidebarLine } from "./shared/gaps.js";
+import { sideLine, sidebarLine } from "./shared/gaps.js";
 import { HOME_ANSWERS, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
 import { isAway, isByItself, sayAway } from "./shared/tell-outside.js";
 import { tell, told } from "./shared/tell.js";
@@ -194,10 +194,6 @@ const HEAD_PX = 1 + HEADING_TOP + ROW + HEADING_BOTTOM,
   END_PX = 8 + 1;
 // How tall an Inbox with nothing in it is.
 const LEAST_PX = HEAD_PX + END_PX;
-// Where its lamp is, over the word Inbox and what it says, and how wide its light is, as a part of the sidebar's width.
-const LAMP_X = 135,
-  LAMP_WIDE = 1.4,
-  LAMP_FADES = 120;
 // Decided closed: the same heading and room, which ends on the part's own line. It has no line over it, so what waits ends right on it.
 const PAST_PX = HEAD_PX + END_PX - 2;
 // Bolder than the icons around it, since it's the one that says you're done.
@@ -1961,24 +1957,19 @@ export class Inbox {
       x: SIDES_PX / 2 + TITLE_PX + GAP + ICON / 2,
       y: 1 + HEADING_TOP + ROW / 2,
     };
-    const lights = this.known && this.embers.out; // Or it says all is clear while the agents are still being read.
-    this.split.light = lights ? reach(width * LAMP_WIDE) : 0;
+    const red = !this.embers.out;
+    this.split.light = this.known ? reach(width) : 0; // Or it says all is clear while the agents are still being read.
     const wide = () => div().absolute().left(0).right(0),
       part = (id, at, look, draw) =>
         this.parts.part(t, id, (t, cx) => div().relative().size_full().children(draw(t, cx)), at, { look });
     return [
-      // The lamp hangs from the Inbox's own line (lamp.js). Not cut at the Inbox's end: its light goes on behind the parts under it.
-      part("light", wide().top(1).h(HEAD_PX), `${lights} ${width} ${lineInset()} ${dayKey()}`, (t) => [
+      // It hangs from the Inbox's own line and lights it (lamp.js). Not cut at the Inbox's end: its light goes on behind the parts under it.
+      part("light", wide().top(0).h(HEAD_PX), `${this.known} ${red} ${width} ${dayKey()}`, (t) => [
         lamp(t, "inbox", {
-          on: lights,
-          needs: false,
-          x: LAMP_X,
-          wide: width * LAMP_WIDE,
-          room: width,
-          ends: lineInset(),
-          fades: LAMP_FADES,
-          ground: t.chrome,
-          comes: AT_ONCE, // At once: it comes and goes with the embers, and a fade would draw the whole sidebar at each step.
+          on: this.known,
+          needs: red,
+          wide: width,
+          comes: AT_ONCE, // A fade would draw the whole sidebar at each step.
         }),
       ]),
       // On the Inbox's own line, so it isn't seen over them.

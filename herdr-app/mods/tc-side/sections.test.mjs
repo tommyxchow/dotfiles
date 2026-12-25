@@ -7485,13 +7485,10 @@ test("the light behind the Inbox is one wash: no list fades into the plain backg
   assert.equal(has("reads-list", scroll, { y: 0, viewport: 8, content: 16 }), 0, "nor with nothing behind it");
   // Scrolled partway, one in the light fades only at the end that's out of it, and any other at both.
   const long = { y: 200, viewport: 400, content: 900 };
-  assert.equal(has("inbox-list", own.scroll, long), 2);
-  assert.equal(split.light, 0, "embers throw no light");
-  Object.assign(own.embers, { stage: 4, goal: 4 });
   row("inbox-list");
-  assert.ok(split.light > 100, `it reaches ${split.light}px down`);
+  assert.ok(split.light > 60, `it reaches ${split.light}px down, red or not`);
   assert.equal(has("inbox-list", own.scroll, long), 1);
-  assert.equal(has("inbox-list", own.scroll, { ...long, viewport: 60 }), 0);
+  assert.equal(has("inbox-list", own.scroll, { ...long, viewport: 20 }), 0);
 });
 
 test("each list under the Inbox knows how far down the light is behind it, also once what's over it folds", async () => {
@@ -7504,9 +7501,9 @@ test("each list under the Inbox knows how far down the light is behind it, also 
   const past = await inbox({ opened: true });
   past.side.inbox.embers.look = () => {};
   Object.assign(past.side.inbox.embers, { stage: 0, goal: 0 });
-  assert.equal(fades(past, "decided-list", past.side.inbox.past.scroll), 2);
-  Object.assign(past.side.inbox.embers, { stage: 4, goal: 4 });
-  assert.equal(fades(past, "decided-list", past.side.inbox.past.scroll), 1, "Decided");
+  assert.equal(fades(past, "decided-list", past.side.inbox.past.scroll), 2, "Decided is under where it ends");
+  past.side.inbox.split.lit = () => 60;
+  assert.equal(fades(past, "decided-list", past.side.inbox.past.scroll), 1, "and in it with a deeper one");
 
   const spaces = await sidebar(400, {}, "spaces"),
     { split } = spaces.side;

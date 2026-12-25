@@ -1,12 +1,15 @@
 // The colors of the light over Home, Docs and the Inbox (lamp.js), all of them here: one for each time of day, and the red for when something
-// waits on you. Each has three, for the lamp itself and what it throws to its left and right, once for a dark window and once for a light
-// one, where the same color has to be paler, or thinned out on cream it's a stain and not a light. `dims` is how much of it a dark window
-// takes, where that isn't all: a bright color like midday's lights the page more, and the words over it have to stand out as well as over the rest.
+// waits on you. Each has three, for its brightest spot and what it throws to its left and right, once for a dark window and once for a light
+// one, where the same color has to be paler, or thinned out on cream it's a stain and not a light. How strong each is, draw-light.mjs works out.
 //
 // To change one: change it here, then run `node herdr-app/draw-light.mjs`, which draws the pictures the window shows. None is near the red,
 // which is the only one that means something.
 
 import { hourOf, sunTimes } from "./sun.js";
+
+// From where to where along it the light is at its brightest, as parts of its width: over the page's first words, and with no one spot that is
+// the brightest, which in the sidebar looked like a line under the wrong tab.
+export const BRIGHTEST = [0.2, 0.42];
 
 // `from` and `to` are when it's wholly that light, in hours from sunrise, noon or sunset. In between, one turns into the next.
 export const DAY = [
@@ -15,7 +18,6 @@ export const DAY = [
     says: "First light",
     from: { rise: -0.5 },
     to: { rise: 0.6 },
-    dims: 0.68,
     dark: ["#ffb277", "#ffcf80", "#4f86ff"],
     light: ["#ffcf98", "#ffe39f", "#a9cbff"],
   },
@@ -24,7 +26,6 @@ export const DAY = [
     says: "Morning",
     from: { rise: 1.8 },
     to: { noon: -1.2 },
-    dims: 0.75,
     dark: ["#6cc3ee", "#8fe0d8", "#4a93e6"],
     light: ["#7fd0ff", "#a5f0e6", "#86b9ff"],
   },
@@ -33,7 +34,6 @@ export const DAY = [
     says: "Midday",
     from: { noon: -0.4 },
     to: { noon: 1.4 },
-    dims: 0.6,
     dark: ["#ffeaa6", "#ffdd80", "#3f9dff"],
     light: ["#fff08a", "#fff6b0", "#c4e8ff"],
   },
@@ -42,7 +42,6 @@ export const DAY = [
     says: "The hour before sunset",
     from: { set: -1.3 },
     to: { set: -0.2 },
-    dims: 0.72,
     dark: ["#ffab2e", "#ffd34d", "#f0902e"],
     light: ["#ffc257", "#ffe07c", "#ffb86b"],
   },
@@ -51,7 +50,6 @@ export const DAY = [
     says: "Dusk",
     from: { set: 0.3 },
     to: { set: 0.9 },
-    dims: 0.95,
     dark: ["#a976ea", "#c78be6", "#4c5be0"],
     light: ["#c493ff", "#dcaeff", "#8f9dff"],
   },
