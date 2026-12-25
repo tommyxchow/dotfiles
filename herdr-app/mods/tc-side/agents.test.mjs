@@ -287,7 +287,7 @@ test("the column with an agent's status and steps is as wide in every row, whate
     { STEPS } = await loadMod("../shared/steps.js"),
     list = new AgentList(context().cx, false),
     steps = STEPS.map((step, i) => ({ ...step, at: i < 1 ? "done" : i === 1 ? "now" : "ahead" }));
-  list.work = { of: () => ({ steps }), look() {}, shippedAt: () => null };
+  list.work = { of: () => ({ steps }), look() {}, shippedAt: () => null, stepBegan: () => null };
   const ids = [...names.map(address), "helped-kid"];
   let drawn = 0;
   // As the sidebar is dragged from its narrowest to its widest.

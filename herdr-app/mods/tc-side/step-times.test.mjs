@@ -37,6 +37,24 @@ test("time it waits for you isn't in it", () => {
   assert.equal(says(times, "review", 48), null, "another step than the one it's known at");
 });
 
+test("when a step began is known only where that was seen, and stays through turns and reloads", () => {
+  const times = fresh(),
+    began = (it, step) => (it.began("a", step) == null ? null : (it.began("a", step) - T0) / MIN);
+  run(times, agent("build"), 0, 5);
+  assert.equal(began(times, "build"), 0);
+  run(times, agent("build", false), 5, 20);
+  run(times, agent("review"), 20, 25);
+  assert.deepEqual([began(times, "review"), began(times, "build")], [20, null]);
+  const again = new StepTimes(true);
+  run(again, agent("review"), 25.2, 27);
+  assert.equal(began(again, "review"), 20);
+  run(again, agent("review"), 90, 92);
+  assert.equal(began(again, "review"), null, "it could have gone on and back meanwhile");
+  const old = fresh();
+  old.look([agent("build", true, T0 - 600 * MIN)], T0);
+  assert.equal(began(old, "build"), null, "at work since before anyone looked");
+});
+
 test("a finished step joins the past ones, and a passing one doesn't", () => {
   const times = fresh(),
     before = times.past.build;

@@ -133,7 +133,7 @@ function line(t, row, columns, table, room, clicks) {
         : statusBlock(
             t,
             row.id,
-            { state: row.state, steps: row.steps, since: sinceOf(row), now: at },
+            { state: row.state, steps: row.steps, since: sinceOf(row), began: row.stepBegan, now: at },
             { width: statusPx(room) },
           ),
     )

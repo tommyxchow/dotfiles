@@ -18,6 +18,7 @@ const { stateColor, workState } = await loadMod("../shared/work-states.js"),
   { Work } = await loadMod("../mods/tc-side/work.js"),
   { storiesOf } = await loadMod("../shared/stories.js"),
   { dress } = await loadMod("../shared/look.js"),
+  { clock } = await import("../../shared/format.js"),
   { setStill } = await import("../../shared/motion.js");
 // A step still ahead and one that's done, as the sidebar's look has them.
 const { next: ahead, done, skipped } = dress(theme()).look.steps;
@@ -519,9 +520,9 @@ test("a session that went back to the start after a push is on the next thing, a
   assert.deepEqual(
     [await look("running"), await look("passed"), await look("failed")],
     [
-      ["Review3 of 5", 0],
-      ["Review3 of 5", 0],
-      ["Review3 of 5", 1],
+      ["Review", 0],
+      ["Review", 0],
+      ["Review", 1],
     ],
   );
 });
@@ -842,7 +843,34 @@ test("a session whose turn is over and whose commits only wait to be pushed says
   assert.equal(slots("nav")[1], done, "Build is behind it");
   assert.equal(slots("nav")[4], stateColor(t, "waiting"));
   const working = await sidebar({ workers: [rested("nav", { status: "working" })], folders: { nav: { ahead: 3 } } });
-  assert.equal(text(working.row("mark-nav")), "Build2 of 5", "one at work again is back to building");
+  assert.equal(text(working.row("mark-nav")), "Build", "one at work again is back to building");
+});
+
+test("a row says when its step began, not its last turn, and nothing where nobody saw that", async () => {
+  const at = Date.now() - 45 * 60_000,
+    kept = (more) => ({
+      localStorageMore: {
+        "step.times": JSON.stringify({
+          on: [
+            [
+              "nav",
+              { step: "build", ms: 0, from: null, began: at, known: true, blind: false, at: Date.now(), ...more },
+            ],
+          ],
+          past: {},
+        }),
+      },
+    }),
+    says = async (more) =>
+      text(
+        (
+          await sidebar({ workers: [rested("nav", { status: "working" })], folders: { nav: { added: "+3" } }, ...more })
+        ).row("mark-nav"),
+      );
+  assert.equal(await says(kept()), `Build${clock(at)}`);
+  assert.equal(await says(kept({ known: false })), "Build");
+  assert.equal(await says(kept({ step: "plan" })), "Build", "the time of another step");
+  assert.equal(await says(), "Build");
 });
 
 test("only a session at rest, with nothing loose and nothing sooner in the way, is ready to push", async () => {
@@ -940,15 +968,15 @@ test("what was in the folder before a session's first turn doesn't put it at Bui
   for (const at of [{ added: "+3" }, { ahead: 2 }]) {
     for (const status of ["idle", null])
       assert.doesNotMatch((await step(at, { turn: 0, status })) ?? "", /Build/, `${status}`);
-    assert.equal(await step(at, { turn: 0, status: "working" }), "Build2 of 5", "its first turn can have made them");
+    assert.equal(await step(at, { turn: 0, status: "working" }), "Build", "its first turn can have made them");
   }
-  assert.equal(await step({ added: "+3" }, {}), "Build2 of 5");
+  assert.equal(await step({ added: "+3" }, {}), "Build");
 });
 
 test("a changed picture, which has no lines, is work left like any other change", async () => {
   for (const at of [{ loose: true }, { loose: true, ahead: 3 }]) {
     const { row, rest } = await sidebar({ workers: [rested("nav")], folders: { nav: at } });
-    assert.deepEqual([text(row("agent-section-status-idle")), text(row("mark-nav"))], ["Nothing new1", "Build2 of 5"]);
+    assert.deepEqual([text(row("agent-section-status-idle")), text(row("mark-nav"))], ["Nothing new1", "Build"]);
     assert.match(text(rest("nav")), /not committed/);
   }
 });
@@ -982,6 +1010,26 @@ test("a step is only trusted once Git and GitHub have answered since the window 
   host.state.window = { visible: true };
   work.time(now + 15_000);
   assert.equal(blind("a"), true, "what it said before is old");
+});
+
+test("a row draws again once the time its step began isn't known any more", async () => {
+  const { side, cx } = await sidebar({
+      workers: [worker("nav", { status: "working" })],
+      window: { visible: true },
+      folders: { nav: { added: "+3" } },
+    }),
+    { work } = side.sections,
+    now = Date.now();
+  side.render(cx);
+  work.time(now);
+  const its = work.times.on.get("nav");
+  its.known = true;
+  // At work this long with nobody able to tell its step, so the next look takes its time away.
+  work.times.on.set("nav", { ...its, step: "build", began: now - 3_600_000, unseen: 5 * 60_000, blind: true });
+  assert.ok(work.times.began("nav", "build"));
+  assert.equal(work.time(now + 5000), true);
+  assert.equal(work.times.began("nav", "build"), null);
+  assert.equal(work.time(now + 10_000), false, "and only then");
 });
 
 test("work with no lines to count, like a renamed file, has no counts on its card, so nothing holds an empty place", async () => {
@@ -1032,11 +1080,11 @@ test("a session nobody planned shows only the steps it does, and one HQ started 
     all = [true, true, true, true, true];
   // The step it's at is a ring of its own, which every one has.
   assert.deepEqual(await marks(own), ["Build", [false, true, false, false, true], true]);
-  assert.deepEqual(await marks({}), ["Build2 of 5", all, true], "HQ's");
-  assert.deepEqual(await marks({ ...own, labels: { "tc.goal": "Fix the nav" } }), ["Build2 of 5", all, true]);
-  assert.deepEqual(await marks({ ...own, labels: { "tc.step": "plan,build" } }), ["Build2 of 5", all, true]);
+  assert.deepEqual(await marks({}), ["Build", all, true], "HQ's");
+  assert.deepEqual(await marks({ ...own, labels: { "tc.goal": "Fix the nav" } }), ["Build", all, true]);
+  assert.deepEqual(await marks({ ...own, labels: { "tc.step": "plan,build" } }), ["Build", all, true]);
   const plans = { shared: { "tc.docs.plans": [{ address: "nav", title: "Nav" }] } };
-  assert.deepEqual(await marks(own, plans), ["Build2 of 5", all, true]);
+  assert.deepEqual(await marks(own, plans), ["Build", all, true]);
   assert.deepEqual(await marks({ ...own, labels: { "tc.step": "build,review" } }), [
     "Review",
     [false, true, true, false, true],

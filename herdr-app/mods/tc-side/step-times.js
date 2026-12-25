@@ -79,7 +79,7 @@ export class StepTimes {
   // `agents` are { address, step, said, sure, busy, born }. `step` is null once the work is live and "" before it has one. It counts
   // when it's `sure`, or when it's what the session's own label says (`said`). Otherwise the agent stays at the step it was at, and
   // whether it's at work is still known. Each one here is { step, ms, from, known, blind, at }: how long it was at work on its step,
-  // since when it is now, whether its start was seen, whether it could have moved on unseen, how long it's been at work like that
+  // since when it is now, when it came to that step (`began`), whether that was seen, whether it could have moved on unseen, how long it's been at work like that
   // (`unseen`), and when it was last looked at.
   look(agents, now = Date.now()) {
     const watching = now - this.seen <= GAP;
@@ -99,13 +99,14 @@ export class StepTimes {
           step: next,
           ms: 0,
           from,
+          began: now,
           known: now - born < GAP || (watching && !address.includes("/")),
           blind: !seen,
         };
       else if (next !== was.step) {
         const saw = !gone && ((seen && !was.blind) || (next === said && stepOf(next) > stepOf(was.step)));
         if (saw && was.known) this.add(was.step, this.spent(was, now));
-        one = { step: next, ms: 0, from, known: saw && (was.step !== "" || was.known), blind: !seen };
+        one = { step: next, ms: 0, from, began: now, known: saw && (was.step !== "" || was.known), blind: !seen };
       } else if (gone) one = { step: next, ms: 0, from, known: false, blind: !seen };
       else one = { ...was, ...(busy !== (was.from != null) && { ms: this.spent(was, now), from }), blind: !seen };
       one.unseen =
@@ -131,6 +132,11 @@ export class StepTimes {
       this.past = { ...this.past, [step]: [...(this.past[step] ?? []), Math.round(ms / MINUTE)].slice(-KEPT) };
   }
 
+  // When it came to `step`, or null where nobody saw that.
+  began(address, step) {
+    const its = this.on.get(address);
+    return its?.known && step && its.step === step ? (its.began ?? null) : null;
+  }
   says(address, step, now = Date.now()) {
     const its = this.on.get(address);
     return its?.known && step && its.step === step ? howLong(step, this.spent(its, now), this.past[step]) : null;

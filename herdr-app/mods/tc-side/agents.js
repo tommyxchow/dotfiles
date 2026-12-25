@@ -622,7 +622,13 @@ export class AgentList {
       ? statusWords(
           t,
           id,
-          { state, steps, since: this.since(k, state, steps), quiet: this.quiet(k, state) },
+          {
+            state,
+            steps,
+            since: this.since(k, state, steps),
+            began: this.work?.stepBegan(k, steps),
+            quiet: this.quiet(k, state),
+          },
           { width: wide, ring },
         )
       : mark(t, state, ring);
@@ -926,6 +932,7 @@ export class AgentList {
                   state,
                   steps: work.steps,
                   since: this.since(k, state, work.steps),
+                  began: this.work?.stepBegan(k, work.steps),
                   now: stepState(status, work.wrong),
                 },
                 { line: CARD_LINE, width: statusPx(0) }, // The names are most of what this card is for.
@@ -1150,11 +1157,11 @@ export class AgentList {
     const k = this.byAddr.get(a.address),
       { steps, wrong } = this.work?.of(k) ?? {},
       state = this.marked(k, a.status),
-      since = this.since(k, state, steps);
+      times = [this.since(k, state, steps), this.work?.stepBegan(k, steps)].map((at) => at && whenOf(at, Date.now()));
     return JSON.stringify([
       [a.status, a.focused, a.pinned, a.pane, a.program, a.space_name, a.tab_name, detail, tab, byPriority],
       [this.width, machineOf(a.address), projectOf(a), this.usual, isMany()],
-      [state, steps, wrong, since && whenOf(since, Date.now()), this.quiet(k, state)],
+      [state, steps, wrong, times, this.quiet(k, state)],
       [k?.parent && this.git[k.cwd], this.waitsOnYou(k, a.status), this.says(k, a.status), modelLine(k)],
       a.status === "idle" && this.unfinished(k),
     ]);
@@ -1471,6 +1478,7 @@ export class AgentList {
           task: this.work?.task(work) ?? null,
           steps: work.steps ?? null,
           time: (k && this.work?.timeOn(k, work.steps)) ?? null,
+          stepBegan: this.work?.stepBegan(k, work.steps) ?? null,
           wrong: Boolean(work.wrong),
           holds: holdsOf(work.row),
           folder: k?.cwd ?? null,

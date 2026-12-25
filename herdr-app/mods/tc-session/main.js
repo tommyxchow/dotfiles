@@ -120,8 +120,8 @@ export default class SessionHead extends View {
       loud = needs || state === "wrong",
       doing = (loud ? says || task : task || says) || "",
       step = whereIn(steps, state),
-      { name: at, count } = (!needs && step) || { name: stateName(state) ?? "", count: "" },
-      stands = ICON + 4 + textPx(at, TEXT) + (count ? GAP + textPx(count, TEXT) : 0) + (needs ? 8 : 2),
+      { name: at } = (!needs && step) || { name: stateName(state) ?? "" },
+      stands = ICON + 4 + textPx(at, TEXT) + (needs ? 8 : 2),
       app = appIcon(k?.program, ICON, t),
       where = [
         k?.cwd && folderPath(k.cwd),
@@ -153,7 +153,7 @@ export default class SessionHead extends View {
       el.map(
         tipOn(t, "session-stands", {
           title: stateSaid(state, { since: from }),
-          under: needs && step ? [step.name, step.count].filter(Boolean).join(" ") : null,
+          under: needs && step ? step.name : null,
         }),
       );
     const keeps = go(() => {

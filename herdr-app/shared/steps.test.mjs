@@ -41,8 +41,13 @@ test("a one-off's small marks leave out what it skipped, with the rest in their 
   const { pieces } = await drawing({ now: null, done: ["build"], oneOff: true }, null);
   assert.equal(pieces.length, 1, "one line, from Build to Shipped");
   assert.ok(pieces[0][0] > 0, "which starts at Build");
-  assert.deepEqual(whereOf(stepsOf(build)), { name: "Build", count: "" });
-  assert.equal(whereOf(stepsOf({ now: "build" })).count, "2 of 5");
+  assert.deepEqual(whereOf(stepsOf(build)), { name: "Build", isOn: true });
+  assert.equal(whereOf(stepsOf({ now: "build" })).isOn, true);
+  assert.equal(
+    whereOf(stepsOf({ now: "shipped", done: ["build"] })).isOn,
+    false,
+    "going out, it says since when that is",
+  );
 });
 
 test("a session's label says where it is, with the steps behind it, and ignores what isn't a step", () => {

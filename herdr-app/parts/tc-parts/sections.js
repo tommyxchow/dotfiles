@@ -1193,7 +1193,12 @@ const WORKERS = {
           [`${says}, less room`, statusPx(0)],
         ].map(([says, width]) => [
           says,
-          statusWords(t, `sw${i}-${width}`, { state, steps, since: Date.now() - 6_480_000, quiet }, { width }),
+          statusWords(
+            t,
+            `sw${i}-${width}`,
+            { state, steps, since: Date.now() - 6_480_000, began: Date.now() - 2_400_000, quiet },
+            { width },
+          ),
         ]),
       ),
     ),
@@ -1209,6 +1214,7 @@ const WORKERS = {
           state,
           steps,
           since: Date.now() - 6_480_000,
+          began: Date.now() - 2_400_000,
           now: stepState(state === "shipped" ? "idle" : state),
         }),
       ]),

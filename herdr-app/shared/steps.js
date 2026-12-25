@@ -52,15 +52,11 @@ export function stepsOf({ now, done = [], expected = [], ci = null, oneOff = fal
 
 // A step's name as the work stands: at the last one it's "To ship", since "Shipped" would say it has.
 export const nameOf = ({ id, name, at }) => (at === "now" && id === "shipped" ? "To ship" : name);
-// Where the work is, in words: { name: "Review", count: "3 of 5" }. "5 of 5" would say it has shipped, so work still to ship
-// has no count, and neither has live work, nor a one-off, whose total would grow if a review did start.
+// Where the work is, in words: { name: "Review", isOn: true }. `isOn` says it's at that step, so a list can say since when. Work that's live or
+// only waits to go out isn't: there a list says when that began.
 export function whereOf(steps) {
   const at = steps.findIndex((step) => step.at === "now"),
     last = steps.length - 1;
-  if (at === last && steps[last].ci?.state === "running") return { name: "Waiting on CI", count: "" };
-  return at < 0
-    ? { name: STEPS[last].name, count: "" }
-    : at === last
-      ? { name: nameOf(steps[at]), count: "" }
-      : { name: steps[at].name, count: steps.some(({ omit }) => omit) ? "" : `${at + 1} of ${steps.length}` };
+  if (at === last && steps[last].ci?.state === "running") return { name: "Waiting on CI", isOn: false };
+  return at < 0 ? { name: STEPS[last].name, isOn: false } : { name: nameOf(steps[at]), isOn: at < last };
 }

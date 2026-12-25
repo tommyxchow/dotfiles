@@ -111,7 +111,7 @@ test("a card says what its agent is for, what it's doing, what it finished and w
   await page.tick();
   assert.equal(
     text(page.at("face-nav")),
-    `navWorking${clock(since)}A calmer menuMoving the menuThe menu has a test12:33amBuild2 of 5`,
+    `navWorking${clock(since)}A calmer menuMoving the menuThe menu has a test12:33amBuild`,
   );
 });
 

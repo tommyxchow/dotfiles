@@ -1,7 +1,7 @@
 // The five steps (steps.js) as one drawing wherever they show: five marks on a line, which fills in up to the step the work is at
 // and stays faint past it. A step that's done is a filled dot in a quiet green. The
-// one it's at is a ring in the work's color, one that went wrong a disc with an ×, and one ahead a faint small dot, planned or not, so "2 of 5"
-// has five to count. What CI came to is the last one's own mark, once the work is live: a disc with a check in it once it passed, a dashed ring while it
+// one it's at is a ring in the work's color, one that went wrong a disc with an ×, and one ahead a faint small dot, planned or not, so there
+// are always five. What CI came to is the last one's own mark, once the work is live: a disc with a check in it once it passed, a dashed ring while it
 // runs and a dash where GitHub had no machine for it. A bare check there ran on from the line, and the two read as one bent line. Where it failed that's an ×, whatever step the work is at. A step it went past without doing is a hollow dot, so it's never taken for done. A list has them small.
 // The hover card and the table on Agents have them large, with a check inside each one that's done, a slash through one it skipped, and each one's name with it. Only the size and
 // the room between them differ, so marks learned in one place read the same in the next. A one-off's small ones
@@ -63,7 +63,7 @@ export const middleOf = (i, room, { box } = SMALL) => Math.round(box / 2 + (i * 
 
 export const isShipped = (steps) => steps.at(-1).at === "done";
 
-// The step as its name and count, or null where its state says more: with none known, and for one at it again after its work
+// The step by its name (`whereOf`), or null where its state says more: with none known, and for one at it again after its work
 // shipped, since "Shipped" isn't what it's doing.
 export const whereIn = (steps, state) =>
   steps && !(isShipped(steps) && state !== "wrong" && LIVE.has(state)) ? whereOf(steps) : null;
@@ -77,9 +77,9 @@ export const sinceOf = ({ state, steps, since, shippedAt }) =>
 // A clock time, and after half a day the day.
 export const whenOf = (at, now) => (now - at < CLOCK_MS ? clock(at) : day(at, { now }));
 
-// Where an agent's work stands, in words, the same wherever it shows: its state's mark, the step it's at and which of the
-// five that is, "Review 3 of 5". With no steps it's the state by name. Where there's no count, its place says since when, "Finished 2:12am",
-// so it's never an empty one, except where the two don't fit.
+// Where an agent's work stands, in words, the same wherever it shows: its state's mark, the step it's at and when that began, "Review 7:40am".
+// With no steps it's the state by name, and since when that is, "Finished 2:12am". `began` is the step's own time and `since` the state's, which
+// moves with every turn, so one is never said for the other: a step nobody saw begin has no time.
 // This goes over the steps, so nobody has to know the marks by heart or point at one, and it reads without color. `width` is what the two share. `ring` false
 // leaves the ring's place empty, for a list that draws it there itself (row-views.js).
 const MARK = 14,
@@ -87,16 +87,17 @@ const MARK = 14,
 export function statusWords(
   t,
   id,
-  { state, steps, since = null, quiet = "" },
+  { state, steps, since = null, began = null, quiet = "" },
   { width = STATUS_PX, now = Date.now(), ring = true } = {},
 ) {
   const byStep = whereIn(steps, state),
-    { name, count } = byStep ?? { name: stateName(state) ?? "", count: "" },
+    { name, isOn } = byStep ?? { name: stateName(state) ?? "", isOn: false },
+    from = isOn ? began : since,
     loud = !byStep && (state === "blocked" || state === "wrong");
-  const when = !count && since ? whenOf(since, now) : "",
+  const when = from ? whenOf(from, now) : "",
     fits = (says) => says && MARK + 2 * APART + textPx(name, TEXT) + textPx(says, TEXT) <= width,
-    // One that gets nowhere says that instead, since its steps have the count under it.
-    end = fits(quiet) ? quiet : count || (fits(when) ? when : "");
+    // One that gets nowhere says that instead.
+    end = fits(quiet) ? quiet : fits(when) ? when : "";
   return (
     h_flex()
       .id(`status-words-${id}`)
@@ -121,7 +122,7 @@ export function statusWords(
           .text_color(loud ? stateWords(t, state) : state === "idle" || state === "shipped" ? lookOf(t).faint : t.muted)
           .child(name),
       )
-      // One that gets nowhere stands out from the times and counts of the others.
+      // One that gets nowhere stands out from the times of the others.
       .when(Boolean(end), (el) =>
         el.child(figures(end, TEXT).text_color(end === quiet ? t.foreground : lookOf(t).faint)),
       )
@@ -129,7 +130,7 @@ export function statusWords(
 }
 
 // Both, one over the other, `line` high each, where a row has them to itself. Without steps it's the words alone.
-export const statusBlock = (t, id, { state, steps, since, now }, { width = STATUS_PX, line = 18 } = {}) =>
+export const statusBlock = (t, id, { state, steps, since, began, now }, { width = STATUS_PX, line = 18 } = {}) =>
   v_flex()
     .id(`status-block-${id}`)
     .w(width)
@@ -138,7 +139,7 @@ export const statusBlock = (t, id, { state, steps, since, now }, { width = STATU
       h_flex()
         .h(line)
         .items_center()
-        .child(statusWords(t, id, { state, steps, since }, { width })),
+        .child(statusWords(t, id, { state, steps, since, began }, { width })),
     )
     .when(Boolean(steps), (el) =>
       el.child(

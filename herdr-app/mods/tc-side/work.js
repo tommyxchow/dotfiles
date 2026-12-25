@@ -300,12 +300,16 @@ export class Work {
   // Which step each agent is at and whether it's at work on it, for how long that takes. A command left running is work too. While the
   // window is hidden nobody asks Git or GitHub, so until they've answered again only a session's own label is news, and so it
   // is for one whose checkout has work that could be another's.
+  // Whether one came to another step, whose time its row then says.
   time(now = Date.now()) {
-    if (!this.did || loading()) return;
+    if (!this.did || loading()) return false;
     const agents = terminals().filter((k) => k.state === "live" && k.program?.agent && !isHq(k));
     this.shownAt = window()?.visible ? (this.shownAt ?? now) : null;
     const fresh = this.shownAt != null && this.pipeline.answered > this.shownAt,
-      shared = new Set(this.loose.flatMap(({ whose }) => whose ?? []));
+      shared = new Set(this.loose.flatMap(({ whose }) => whose ?? [])),
+      begun = () =>
+        agents.map(({ address }) => this.times.began(address, this.times.on.get(address)?.step) ?? "").join(),
+      was = begun();
     this.times.look(
       agents.map((k) => {
         const { steps, row } = this.of(k);
@@ -320,9 +324,15 @@ export class Work {
       }),
       now,
     );
+    return begun() !== was;
   }
   timeOn(k, steps) {
     return steps && LIVE.has(k.status) ? this.times.says(k.address, stepAt(steps)) : null;
+  }
+
+  // When it came to the step it's at, or null where that isn't known.
+  stepBegan(k, steps) {
+    return k && steps ? this.times.began(k.address, stepAt(steps)) : null;
   }
 
   // The one doc it's written up in, for its card, or null.

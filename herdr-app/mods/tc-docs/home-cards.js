@@ -46,7 +46,7 @@ const ARRIVED = { duration: 150, easing: "ease-out", delay: CHECKED_MS + 450 };
 // ---- the agent on its steps
 
 // What it says beside itself with nothing known of its work, where five empty marks would read as none of them done.
-const NOTHING = { name: "", count: "" };
+const NOTHING = { name: "" };
 const BESIDE = 6, // Between it and the words.
   TOOL_ROOM = 0.45; // How far what it holds reaches past it, of its size.
 const CLEAR = 3; // Between its feet and the mark, which can stand a px over the line's box, or an × reads as part of them.
@@ -60,10 +60,10 @@ function walk(t, agent, room, view) {
     at = !steps ? 0 : now < 0 ? steps.length - 1 : now,
     stand = (steps ? STEPS_H + CLEAR : 0) - under,
     middle = middleOf(at, room);
-  const { name, count } = (steps && whereIn(steps, state)) || NOTHING; // At it again after it shipped: its state is at the card's top.
+  const { name } = (steps && whereIn(steps, state)) || NOTHING; // At it again after it shipped: its state is at the card's top.
   // It stands over the middle of its step's mark, and within the card at both ends. Its words go ahead of it on the last step, and wherever they don't fit after it.
   const x = Math.round(Math.max(0, Math.min(room - size, middle - size / 2))),
-    ahead = x + size + BESIDE + size * TOOL_ROOM + textPx(`${name} ${count}`, SMALL) > room,
+    ahead = x + size + BESIDE + size * TOOL_ROOM + textPx(name, SMALL) > room,
     moves = !isStill(),
     id = `${room}-${address}`,
     tool = CHARACTERS[agent.app?.icon] && now >= 0 && !asleep(agent) ? steps[now].id : null, // One past its steps has nothing in hand.
@@ -76,14 +76,7 @@ function walk(t, agent, room, view) {
       .gap(4)
       .text_size(SMALL)
       .whitespace_nowrap()
-      .children(
-        on
-          ? [
-              div().font_medium().text_color(t.foreground).child(name),
-              count && div().text_color(t.muted).child(count),
-            ].filter(Boolean)
-          : [],
-      );
+      .children(on ? [div().font_medium().text_color(t.foreground).child(name)] : []);
   return div()
     .relative()
     .w(room)
