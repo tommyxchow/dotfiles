@@ -66,6 +66,7 @@ export class Editing {
     this.panel = panel;
     this.keeps = keeps;
     this.now = null; // The edit under way: { file, code, base, theirs, lost, dirty, both, saving, thrown, wroteAt }.
+    this.held = null; // The keys typed while a page is read again as code, as { file, keys }. They go into its box once.
     this.writes = 0; // Goes up as a save starts and ends, so words read meanwhile aren't taken for someone else's.
     this.me = {
       build: BUILD,
@@ -90,13 +91,15 @@ export class Editing {
       return;
     }
     file.byItself = false;
+    this.held = null;
     flush(file.abs);
+    const found = !picked && panel.find.open ? panel.find.caret() : null;
     // Words typed in another tab come here too, and that one goes back to reading.
-    if (page || draftOf(file.abs)) panel.showToEdit(cx);
+    if (page || draftOf(file.abs)) panel.showToEdit(cx, found && code.code.placeIn(found.start).line + 1);
     else {
       file.grab = true;
-      const at = picked ? code.selected_range() : panel.find.open ? panel.find.caret() : null;
-      if (panel.find.open) panel.find.close(cx, picked);
+      const at = picked ? code.selected_range() : found;
+      if (panel.find.open) panel.find.close(cx, { isElse: picked, toType: true });
       this.begin({ disk: panel.codeText, at }, cx);
       cx.spawn((cx) => panel.checkCode(cx)); // It may have changed since it was read.
     }
@@ -161,8 +164,12 @@ export class Editing {
       this.keep(cx); // A reload's last letters were nowhere else yet.
       this.soon(cx);
     }
-    if (file.held) {
-      this.panel.place.keys = file.held;
+    const { place } = this.panel,
+      { held } = this;
+    this.held = null;
+    if (place) place.grabs = grab;
+    if (place?.arriving && held?.file === file) {
+      place.keys = held.keys;
       this.keepEarly();
     }
     file.grab = file.takes = false;
@@ -194,18 +201,19 @@ export class Editing {
     cx.notify();
   }
 
-  // A key before the box has the keyboard. The words are kept with it at once, since a reload would take what the place has.
+  // A key before the box has the keyboard, which only the pencil and a double click give it: else it's for whatever has that now. The words are kept with it at once, since a reload would take what the place has.
   early(e) {
     const { place, file, code, page, fileError } = this.panel;
     if (place) {
-      if (!place.key(e)) return false;
+      if (!place.grabs || !place.key(e)) return false;
       this.keepEarly();
       return true;
     }
     // A page has to be read again as code first.
-    const held = file?.grab && !code && !page && !fileError ? keysWith(file.held ?? "", e) : null;
-    if (held !== null) file.held = held;
-    return held !== null;
+    if (!file?.grab || !file.editing || code || page || fileError) return false;
+    const keys = keysWith(this.held?.file === file ? this.held.keys : "", e);
+    if (keys !== null) this.held = { file, keys };
+    return keys !== null;
   }
   keepEarly() {
     const { now } = this,

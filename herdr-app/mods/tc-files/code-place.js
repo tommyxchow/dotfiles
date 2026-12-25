@@ -38,14 +38,16 @@ export class CodePlace {
 
   // ---- in
 
-  // Puts the box where `view` is, then gives it the caret: at `at`, as { start, end }, or where the view has it. `done` is called once it's there.
+  // Puts the box where `view` is, then gives it the caret: at `at`, as { start, end }, or where the view has it. `done` is called once it's there. Says
+  // whether you had typed by then.
   async arrive(view, at, cx, done) {
     const { code } = this,
       pitch = codePitch();
     Object.assign(this, { view, done, at: at ?? caretIn(view) });
     await null; // Who asked for it is still at that.
     if (!this.view) return;
-    if (!view.layout && !(await this.draws(cx))) return; // It has just opened.
+    // It has just opened, or Find's bar has gone from over it, and its place is known only once it's drawn.
+    if ((!view.layout || view.goal) && !(await this.draws(cx))) return;
     Object.assign(this, { y: view.y, height: view.height, fresh: false });
     if (!at) this.at = caretIn(view);
     const lines = view.code.plain();
@@ -64,6 +66,7 @@ export class CodePlace {
     }
     this.hand(code);
     cx.notify();
+    return this.keys !== "";
   }
   // `goes` is false for one that's about to go, which only has to have what you typed.
   hand(code, goes = true) {

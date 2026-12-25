@@ -985,6 +985,55 @@ test("keys typed after the pencil on a page go into its code, which has to be re
   for (const name of ["x", "y", "backspace", "z"]) key(name);
   await settled();
   assert.equal(panel.code.value(), "xz# One\n\ntwo\n");
+  // They went in once, and the next edit starts from what's there.
+  key("s", "ctrl-s");
+  await settled();
+  panel.edit.stop(cx);
+  await settled();
+  draw();
+  panel.edit.start(cx);
+  await settled();
+  assert.equal(panel.code.value(), "xz# One\n\ntwo\n");
+  assert.equal(panel.edit.now.dirty, false);
+  assert.equal(globalThis[STORE].drafts.size, 0);
+});
+
+test("a key while a page that couldn't be read is tried again isn't kept for a later edit", async () => {
+  disk[`${ROOT}/a.md`] = "# One\n";
+  const { panel, cx, settled, draw, key, open } = await filesPanel();
+  await open("a.md");
+  draw();
+  const read = host.state.readTextFile;
+  host.state.readTextFile = async () => Promise.reject(new Error("no"));
+  panel.edit.start(cx);
+  await settled();
+  assert.ok(panel.fileError);
+  host.state.readTextFile = read;
+  panel.show({ ...panel.file }, cx);
+  key("x");
+  await settled();
+  draw();
+  if (!panel.edit.now) panel.edit.start(cx);
+  await settled();
+  assert.equal(panel.code.value(), "# One\n");
+  assert.equal(globalThis[STORE].drafts.size, 0);
+});
+
+test("a file that opens with unsaved words leaves a key to the search box that has the keyboard", async () => {
+  disk[`${ROOT}/a.js`] = "one\n";
+  const { panel, cx, settled, draw, key, open, type, press } = await filesPanel();
+  await open("a.js");
+  await press("edit-file");
+  await type("two\n");
+  panel.show(null, cx);
+  await settled();
+  panel.quickFocused = true;
+  panel.show({ path: "a.js" }, cx);
+  for (let i = 0; i < 200 && !panel.place; i++) await new Promise((done) => setImmediate(done));
+  key("q");
+  await settled();
+  draw();
+  assert.equal(panel.code.value(), "one\ntwo\n");
 });
 
 test("a reload before the box is there keeps the keys typed by then", async () => {

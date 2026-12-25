@@ -77,15 +77,16 @@ export class FindInCode {
   closeCards(cx) {
     for (const one of [this.panel.who, this.panel.names, this.panel.problems]) if (one.card.isUp) one.close(cx);
   }
-  // Leaves the one you were at picked, so it's where you go on from, unless you just picked something else.
-  close(cx, isElse = false) {
+  // Leaves the one you were at picked, so it's where you go on from, unless you just picked something else. As you start typing, the bar for that
+  // comes under the code as this one goes, so its height stays and its middle moves by a whole bar.
+  close(cx, { isElse = false, toType = false } = {}) {
     const { view } = this,
       hit = isElse ? null : this.hits()[this.at];
     if (view && hit) {
       view.anchor = { line: hit.line, at: hit.from };
       view.caret = { line: hit.line, at: hit.to };
     }
-    if (view) view.goTo(view.y - HALF);
+    if (view) view.goTo(view.y - (toType ? BAR : HALF));
     this.gone();
     this.input.blur();
     this.panel.handle.focus();

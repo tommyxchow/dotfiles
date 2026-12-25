@@ -1474,7 +1474,10 @@ export default class Files extends View {
       code = (this.code = this.editorFor(this.file, view.value()));
     this.place = new CodePlace(code, view);
     if (typed) view.release();
-    else cx.spawn((cx) => this.place.arrive(view, at, cx, done));
+    else
+      cx.spawn(async (cx) => {
+        if (await this.place.arrive(view, at, cx, done)) this.edit.typed(code, cx);
+      });
     return code;
   }
   // And back to reading, where the box was scrolled to.
@@ -1740,9 +1743,10 @@ export default class Files extends View {
     this.show({ ...file, line: this.lineFor(view), mark: false, scroll: null, editing: false }, cx);
   }
   // The open file as code to type in, at the same place, with any words that were kept.
-  showToEdit(cx) {
+  showToEdit(cx, found = null) {
+    const line = this.lineFor("code");
     this.show(
-      { ...this.file, line: this.lineFor("code"), mark: false, scroll: null, editing: true, grab: true, takes: true },
+      { ...this.file, line: found ?? line, mark: false, scroll: null, editing: true, grab: true, takes: true },
       cx,
     );
   }
@@ -3240,10 +3244,7 @@ export default class Files extends View {
             cx.stop_propagation();
             return;
           }
-          if (
-            (this.place || !inList) &&
-            (this.edit.early(e) || (!this.place && this.fileShown() && this.code?.key(e, cx)))
-          ) {
+          if (this.edit.early(e) || (!this.place && !inList && this.fileShown() && this.code?.key(e, cx))) {
             cx.stop_propagation();
             return;
           }
