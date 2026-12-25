@@ -458,6 +458,52 @@ test("the draw that folds has the counts as far apart as they stay, however long
   assert.deepEqual([counts.length > 1, ...new Set(counts.map((n) => style(n, "h")))], [true, CELL]);
 });
 
+test("going to another tab draws Spaces, and the Inbox only when a doc it could be about is up there or before", async () => {
+  const page = (tab) => ({ pane: `page-${tab}`, tab, mod: "tc-docs", terminal: null, movable: true }),
+    { cx, side, draw } = await agentsPart([agent("t1", "working"), agent("t2", "working")], {
+      props: { part: "lists" },
+      panes: [page("tab-doc"), page("tab-home")],
+      shared: { "tc.docs.shown": { "page-tab-doc": { path: "/docs/plan.md" }, "page-tab-home": { path: null } } },
+    }),
+    waits = [],
+    told = [],
+    [inbox, spaces] = side.over;
+  cx.timer.after = (_ms, work) => waits.push(work);
+  cx.notify = (one) => [inbox, spaces].includes(one) && told.push(one === inbox ? "inbox" : "spaces");
+  const drawn = (now = {}) => {
+    Object.assign(host.state, now);
+    draw();
+    waits.splice(0).forEach((work) => work(cx));
+    return told.splice(0);
+  };
+  // Herdr also marks the agent you're in.
+  const to = (tab, more) =>
+    drawn({
+      focused: { space: "s1", tab, pane: `p-${tab}` },
+      agents: host.state.agents.map((one) => ({ ...one, focused: one.tab === tab })),
+      ...more,
+    });
+  to("tab-t1");
+  assert.deepEqual(to("tab-t2"), ["spaces"]);
+  assert.deepEqual(to("tab-home"), ["spaces"], "a page with no doc");
+  assert.deepEqual(to("tab-doc"), ["inbox", "spaces"], "to a doc");
+  assert.deepEqual(to("tab-t1"), ["inbox", "spaces"], "and away from it");
+  assert.deepEqual(
+    drawn({ spaces: [...host.state.spaces, OTHER] }),
+    ["inbox", "spaces"],
+    "agents sort another way with two",
+  );
+  assert.deepEqual(
+    to("tab-t2", { window: { ...host.state.window, active: false } }),
+    ["inbox", "spaces"],
+    "with something else new too",
+  );
+  // One that waits for Spaces alone, when something the Inbox shows changes before it's told.
+  Object.assign(host.state, { focused: { space: "s1", tab: "tab-t1", pane: "p-t1" } });
+  draw();
+  assert.deepEqual(drawn({ window: { ...host.state.window, active: true } }), ["inbox", "spaces"]);
+});
+
 test("on a Mac every count and the button under them fit in the shortest window with all three rings", async () => {
   const { BETWEEN, CELL, LETTERS_LEAST, blocksTall } = await import("../../shared/folded.js"),
     was = globalThis.window.viewport_size,

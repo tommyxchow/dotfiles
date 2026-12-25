@@ -120,6 +120,9 @@ const ERRORS_MS = 2000;
 
 const LISTS = ["inbox", "spaces", "agents"];
 
+// What changes as you go to another tab, of all that wakes the parts over the agents.
+const PLACES = new Set(["the focus", "panes", "spaces"]);
+
 export default class SheetSide extends View {
   init(options, cx) {
     this.motion = new Motion();
@@ -1129,23 +1132,30 @@ export default class SheetSide extends View {
             "the window": window(),
             settings: settings(),
             theme: theme(),
-            "the agents": agents(),
+            "the agents": agents().map(({ focused: _in, ...one }) => one), // The one you're in is the focus.
             panes: panes(),
             spaces: spaces(),
             computers: machines(),
             "the layout": layout(),
           }).map(([name, one]) => [name, JSON.stringify(one)]),
           news = rest.flatMap(([name, one], i) => (one === this.toldOf?.[i][1] ? [] : [name])),
-          onlyLists = byLists && !this.asked && !news.length && Date.now() - this.toldAt < 10_000;
+          onlyLists = byLists && !this.asked && !news.length && Date.now() - this.toldAt < 10_000,
+          // Going to another tab is news to Spaces, and to the Inbox only by what it says goes with the tab.
+          inTab = JSON.stringify(this.inside[0]?.inbox?.inTab()),
+          onlySpaces = !this.asked && news.length && news.every((name) => PLACES.has(name)) && inTab === this.toldInTab;
         if (this.toldOf)
           counts(
             `the sidebar's lists, for ${news.join(" and ") || (this.asked ? "a part over them" : byLists ? "a session" : "one of their own")}`,
           );
         this.motion.byLists = this.asked = false;
-        if (!onlyLists) Object.assign(this, { toldOf: rest, toldAt: Date.now() });
+        if (!onlyLists) Object.assign(this, { toldOf: rest, toldInTab: inTab });
+        if (!onlyLists && !onlySpaces) Object.assign(this, { toldAt: Date.now(), owesInbox: true });
         const tells = (cx) => {
+          const [inbox, spaces] = this.over;
+          if (this.owesInbox) cx.notify(inbox);
+          cx.notify(spaces);
           this.telling = null;
-          for (const one of this.over) cx.notify(one);
+          this.owesInbox = false;
         };
         if (!checking()) {
           if (flips) cx.timer.after(0, tells);

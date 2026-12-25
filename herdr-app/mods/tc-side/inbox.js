@@ -16,7 +16,7 @@ import { Answering, idOf, isAskedOn } from "./answering.js";
 import { Confetti } from "./confetti.js";
 import { Rings } from "./rings.js";
 import { RowViews, onView } from "./shared/row-views.js";
-import { kidStatus, listedAgents, needingYou } from "./agents.js";
+import { canGroup, kidStatus, listedAgents, needingYou } from "./agents.js";
 import { OwnWords, keeps, opens } from "./own-words.js";
 import {
   ARROW_PX,
@@ -693,8 +693,8 @@ export class Inbox {
     const late = this.answering.late(groups, asked),
       waitsForDraft = ({ group, since }) => isHeld(group.to.address, since);
     // One you're still writing is no news in the doc you're writing it in.
-    const isUp = (path) => pagesIn(focused()?.tab).some((pane) => docShown(pane)?.path === path),
-      comments = this.answering.commented().filter(({ path, list }) => list.length || !isUp(path));
+    const { docs: up } = this.inTab(),
+      comments = this.answering.commented().filter(({ path, list }) => list.length || !up.includes(path));
     return {
       comments,
       stopped: only ? [] : stopped,
@@ -1860,6 +1860,12 @@ export class Inbox {
     if (!ask) return;
     item.answer = { ...this.answering.shown(group, ask) };
     if (this.drawnOpen === idOf(group, ask)) motion.fold(`choices-${name}`, false, cx);
+  }
+  // All it shows that goes by the tab you're in: the docs that are up there, and whether there are spaces to sort agents by. The sidebar
+  // draws it at a switch only when this changed, so whatever else in here comes to go by the tab or its panes belongs in it.
+  inTab() {
+    const paths = pagesIn(focused()?.tab).map((pane) => docShown(pane)?.path);
+    return { docs: paths.filter(Boolean), sorts: canGroup() };
   }
   looking() {
     return this.look !== null;
