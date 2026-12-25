@@ -262,3 +262,25 @@ test("beside a list it has far more words, and with room on neither side of it i
   assert.ok(of({})[1].includes("…"));
   assert.match(of({ aside: true }, { width: 500, height: 900 })[0], /^(bottom|top)_/);
 });
+
+test("one that's drawn only with the pointer on its row stays until it has faded, and while the row's card is up", () => {
+  const motion = new Motion(),
+    t = motion.on(theme(), null),
+    cx = { notify() {}, timer: { after() {} } },
+    drawn = () =>
+      Boolean(
+        div()
+          .id("pin")
+          .map(tipOn(t, "pin", "Pin", { within: "row" })).tipLayer,
+      );
+  assert.equal(drawn(), false);
+  motion.over.add("row");
+  assert.equal(drawn(), true);
+  motion.tips.now("pin", BOX.pin, cx);
+  motion.over.delete("row");
+  assert.equal(drawn(), true, "it's up as the pointer leaves the row");
+  motion.tips.away();
+  assert.equal(drawn(), false);
+  motion.tips.cards.add({ up: true, on: "one", rows: new Map([["one", { lights: "row" }]]) });
+  assert.equal(drawn(), true, "Herdr can say the pointer left the row as its card opens");
+});

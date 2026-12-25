@@ -145,6 +145,7 @@ export const PARTS = {
     back: "Back",
     forward: "Forward",
     retry: "Try again",
+    "from-*": "Docs' list: go to a doc's session",
     "agents-view-*": "Agents: cards, steps or a table",
     "agents-sort-*": "Agents: sort the table",
     "table-doc-*": "Agents: a session's doc",

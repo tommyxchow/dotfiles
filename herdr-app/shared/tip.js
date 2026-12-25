@@ -79,6 +79,11 @@ export class Tips {
     for (const id of this.over.keys()) if (!this.drawn.has(id)) this.gone(id);
     if ([this.on, this.want].some((id) => id !== null && !this.drawn.has(id))) this.reset();
   }
+  // Whether a control's part that follows the pointer has to be drawn with the pointer off its row: its tooltip is up or fading, or its
+  // row's card is up, where Herdr can say that the pointer left the row it's still on.
+  lives(id, row) {
+    return this.on === id || this.over.has(id) || this.hand.last?.id === id || this.shows(row);
+  }
   // Whether a hover card is up whose row has the highlight with this name.
   shows(id) {
     return [...this.cards].some((cards) => cards.up && cards.rows.get(cards.on)?.lights === id);
@@ -403,7 +408,7 @@ const holds = (box, { x, y }) => x >= box.x && x <= box.x + box.width && y >= bo
 export const tipOn =
   (t, id, words, { below, aside, within, cut, px, draws, adds } = {}) =>
   (el) =>
-    !words || (within && t.motion instanceof Motion && !t.motion.has(within))
+    !words || (within && t.motion instanceof Motion && !t.motion.has(within) && !t.motion.tips?.lives(id, within))
       ? el
       : t.motion instanceof Motion
         ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, { below, aside, cut, px, draws, adds }))

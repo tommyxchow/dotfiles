@@ -6091,3 +6091,19 @@ test("the docs of running agents lead the list, new until you open them, and say
   host.state.shared["tc.docs.plans"] = [];
   assert.ok(!list().includes("In progress"), "its agent closed");
 });
+
+test("in the list of docs a row's tooltips are drawn once the pointer is on it, since those of every row slow each letter typed", async () => {
+  const program = { name: "Claude Code", key: "claude", icon: "claude", agent: true },
+    { draw, cx } = await open(
+      { ...DOCS, "nav/plan.md": "# The nav\n\nn\n" },
+      { ...here, terminals: [session("t9", "nav", { program })] },
+    ),
+    id = key("nav/plan.md"),
+    tips = () => findAll(find(draw(), `doc-${id}`), (one) => one.tip).map((one) => one.elementId),
+    points = (on) => find(draw(), `doc-${id}-lit`).handlers.on_hover(on, cx);
+  assert.deepEqual(tips(), []);
+  points(true);
+  assert.deepEqual(tips().sort(), [`app-${id}`, `mark-${id}`]);
+  points(false);
+  assert.deepEqual(tips(), []);
+});

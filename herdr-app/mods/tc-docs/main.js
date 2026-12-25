@@ -2923,14 +2923,15 @@ export default class Docs extends View {
     keepPlace(doc, y + tall >= scroll.content_size().height - NEAR_END ? null : this.readAt());
   }
   // An element with a time in it, which resting on says in full. Drawing it again as the pointer comes
-  // keeps how long ago it was right.
-  timed(t, el, id, at) {
+  // keeps how long ago it was right. In a list `within` is its row's id, and the tooltip is drawn only with the pointer on that row: those of
+  // every row took a third of each draw, so of each letter you type to find a doc.
+  timed(t, el, id, at, within) {
     return el
       .id(id)
       .on_hover((over, cx) => {
         if (over) cx.notify();
       })
-      .map(tipOn(t, id, momentTip(at)));
+      .map(tipOn(t, id, momentTip(at), { within }));
   }
   // How long a doc is, or how much of it is left once it's begun.
   lasts(doc) {
@@ -3678,7 +3679,7 @@ export default class Docs extends View {
     const read = status === "read";
     return spot
       .cursor_pointer()
-      .map(tipOn(t, `mark-${id}`, markTip(status)))
+      .map(tipOn(t, `mark-${id}`, markTip(status), { within: `doc-${id}` }))
       .on_click((_e, cx) => {
         cx.stop_propagation();
         this.activity.onPage(() => {
@@ -4069,13 +4070,14 @@ export default class Docs extends View {
       carded = false,
       first: lead = [],
       sign = null,
+      row = `doc-${id}`, // What its row lights up as.
     } = {},
   ) {
     const name = called(its, address);
     if ((!words && !name && !app && !lead.length) || (this.short() && !hit)) return [];
     const tight = this.tight(),
       width = this.across().column - less,
-      icon = harnessIcon(t, id, app, Boolean(address)),
+      icon = harnessIcon(t, id, app, Boolean(address), row),
       small = (el) => el.flex_none().text_size(13).text_color(t.dim);
     // Its session, as a way to it while it runs, and only its quiet name once it has closed.
     const from = h_flex()
@@ -4120,7 +4122,9 @@ export default class Docs extends View {
         .id(`says-${id}`)
         .text_size(14)
         .text_color(color)
-        .when(!carded && (this.short() ? Boolean(rest) : cut), (e) => e.map(tipOn(t, `says-${id}`, words)))
+        .when(!carded && (this.short() ? Boolean(rest) : cut), (e) =>
+          e.map(tipOn(t, `says-${id}`, words, { within: row })),
+        )
         .children(own)
         .children(
           lines.map((line, i) =>
@@ -4540,6 +4544,7 @@ export default class Docs extends View {
               ...who,
               carded: true,
               sign,
+              row: `folder-${folder}`,
               first: this.tight() ? [this.chip(t, face, quiet)] : [],
             }),
           ),
@@ -5004,7 +5009,9 @@ export default class Docs extends View {
                   t,
                   doc,
                   `doc-${id}`,
-                  (carded ? this.facts(t) : this.timed(t, this.facts(t), `when-${id}`, doc.at)).child(facts),
+                  (carded ? this.facts(t) : this.timed(t, this.facts(t), `when-${id}`, doc.at, `doc-${id}`)).child(
+                    facts,
+                  ),
                 ),
               ],
             }),
