@@ -4,7 +4,7 @@
 
 import { appHome, exec, window } from "herdr";
 import { warn } from "./tc.js";
-import { agentCard } from "./shared/agent-card.js";
+import { agentCard, goalOf } from "./shared/agent-card.js";
 import { clock, dayAt, duration } from "./shared/format.js";
 import { HARNESSES } from "./shared/harness.js";
 import { ICON } from "./shared/look.js";
@@ -29,8 +29,13 @@ const ago = (at, now) => (now - at < 60_000 ? "just now" : `${duration(now - at,
 // At a row's end: that it needs you, else how long it has run, short so it reads as that. Nothing for one that wasn't started from here.
 export const cloudSays = (row, now = Date.now()) =>
   waitsOnYou(row) ? "Needs you" : row.started ? duration(now - row.started) : "";
-// Under it, once it has pushed anything.
 export const pushSays = ({ push }, now = Date.now()) => (push ? `Pushed ${ago(push.at, now)}` : null);
+// Its second line, where an agent of this computer says what it's doing, which nobody can say of this one: what it pushed last, else what
+// it's for. Null with neither.
+export const underSays = (row, now = Date.now()) =>
+  row.push ? `${pushSays(row, now)}: ${bare(row.push.title)}` : goalOf({ task: row.goal, name: row.name });
+// Why its card has no steps, last words or context, as an agent's here does.
+const SHARES = "This is all Claude shares from the cloud.";
 
 // Its session's own icon, as an agent of this computer has.
 export const cloudMark = () => programMark(HARNESSES.claude, ICON);
@@ -43,8 +48,13 @@ const sawOf = ({ state, seen, opened }) => {
 };
 
 export function cloudCard(t, row, now = Date.now()) {
-  const { id, name, goal, repo, started, push, pr } = row,
-    title = push && bare(push.title);
+  const { id, name, goal, repo, branch, started, push, pr } = row,
+    title = push && bare(push.title),
+    asks = pr && bare(pr.title),
+    // Each title is said once: what it's for leads the card, and a pull request of one commit has its title.
+    isSaid = (title, ...said) => said.some((one) => one && one.trim().toLowerCase() === title.trim().toLowerCase()),
+    // One started from here is on a branch with its name, unless it was told another.
+    isOwn = branch?.split("/").at(-1) === name;
   return agentCard(t, {
     id,
     name,
@@ -59,20 +69,21 @@ export function cloudCard(t, row, now = Date.now()) {
         color: t.muted,
         says: `Started ${dayAt(started, { now })}, ${ago(started, now)}`,
       },
+      branch && !isOwn && { icon: "mods/tc-docs/git-branch.svg", color: t.muted, says: branch, code: branch },
       push && {
         icon: "mods/tc-side/git-commit.svg",
         color: t.muted,
-        // A pull request of one commit has its title, which is said once.
-        says: `${pushSays(row, now)}${pr && bare(pr.title) === title ? "" : `: ${title}`}`,
+        says: `${pushSays(row, now)}${isSaid(title, goal, asks) ? "" : `: ${title}`}`,
         url: push.url,
       },
       pr && {
         icon: `mods/tc-side/git-pull-request${pr.draft ? "-draft" : ""}.svg`,
         color: t.muted,
-        says: `#${pr.number} ${bare(pr.title)}`,
+        says: `#${pr.number}${isSaid(asks, goal) ? "" : ` ${asks}`}`,
         url: pr.url,
       },
     ].filter(Boolean),
+    footnote: SHARES,
   });
 }
 
