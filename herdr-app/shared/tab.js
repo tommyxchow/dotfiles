@@ -109,7 +109,8 @@ const report = (state, k) => {
 
 // Everything a tab draws. The pane it's named after is its first agent's, else its first
 // terminal's, else its first. `panes` and `live`
-// (liveTerminals) are looked up once a draw for all the tabs. `says` is its tooltip, and `about` what a card on it is about:
+// (liveTerminals) are looked up once a draw for all the tabs. What an agent says is read only by the card or tooltip that says it, since a view
+// that read it is drawn at each word of any agent's (lists.js). `says` is its tooltip, and `about` what a card on it is about:
 // the pane its mark is for, else the one it's named after, as { agent }, or null for one with no more to say. The tab that holds
 // Docs goes by the doc it's about (doc-tab.js), and needs you while that one does, as a session's does. `asks` is how many
 // docs need you in all, as the Inbox counts them. A session's with Docs beside it is about the session.
@@ -132,7 +133,7 @@ export function tabFace(tab, panes, live) {
     k = live.get(marked?.terminal);
   const more = asks - (doc?.asks ? 1 : 0),
     other = doc?.asks ? "more " : doc?.path ? "other " : "";
-  const doing = stateName(state) && `${stateName(state)}${report(state, doc?.asks ? { says: doc.says } : k)}`;
+  const doing = () => stateName(state) && `${stateName(state)}${report(state, doc?.asks ? { says: doc.says } : k)}`;
   return {
     name,
     state,
@@ -147,15 +148,19 @@ export function tabFace(tab, panes, live) {
               address: k.address,
               name: nameOf(marked),
               app: marked.program,
-              says: report(state, k).slice(2) || null,
+              get says() {
+                return report(state, k).slice(2) || null;
+              },
             },
           }
         : null,
     says: {
       title: [title || name, ...(given && doc?.asks ? [doc.title] : []), ...others].join(", "),
-      under: [doing, more > 0 && count(more, `${other}doc needs you`, `${other}docs need you`)]
-        .filter(Boolean)
-        .join(", and "),
+      get under() {
+        return [doing(), more > 0 && count(more, `${other}doc needs you`, `${other}docs need you`)]
+          .filter(Boolean)
+          .join(", and ");
+      },
     },
   };
 }

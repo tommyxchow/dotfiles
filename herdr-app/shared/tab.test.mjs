@@ -248,3 +248,20 @@ test("a session at rest that waits on you is marked so, and says what for unless
   };
   assert.deepEqual([paneState({ terminal: "t1", status: "error" }, limited), askedOf(limited)], ["waiting", null]);
 });
+
+test("a tab doesn't read what its agent says until a card or a tooltip says it, or each word would draw the whole row", () => {
+  let read = 0;
+  const report = {
+    app: "claude-code",
+    state: "working",
+    get msg() {
+      read++;
+      return "Reading";
+    },
+  };
+  const it = face([pane({ status: "working" })], { live: [{ address: "k1", status: "working", report }] });
+  assert.deepEqual([it.state, read], ["working", 0]);
+  assert.equal(it.about.agent.says, "Reading");
+  assert.match(heard(it), /Reading$/);
+  assert.ok(read);
+});
