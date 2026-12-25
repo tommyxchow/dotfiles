@@ -2934,6 +2934,7 @@ test("switching to another branch looks for that branch's plan", async () => {
   delete panel.planWant;
   Object.assign(panel, {
     root: "C:/repos/api",
+    options: { compare: "branch" },
     location: () => ({ cwd: "C:/repos/api", on: null, target: null }),
     loading: false,
   });
