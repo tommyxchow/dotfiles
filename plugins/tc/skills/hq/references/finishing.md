@@ -29,7 +29,7 @@ To end one by hand, or when I say to close a session, which covers the session a
 
 ## The day's retro
 
-Start the retro yourself the morning after a busy day, so all I see is its short list. The note at the end of your turn says when one is due. This prints that day, or nothing:
+Start the retro yourself the morning after a busy day. The note at the end of your turn says when one is due. This prints that day, or nothing:
 
 ```sh
 node ~/.claude/skills/retro/day.mjs due
@@ -54,7 +54,7 @@ EOF
 - **The title counts only what is live**, pushed and installed, never a pick I only said yes to. It starts as "Retro for 12/21: found 7 things, 5 waiting on you", then says "agents learned 2 things, 3 waiting on you", and ends as above. Keep the words "agents learned N things", since Home's line under an all clear reads them.
 - **The text has at most five lines, one for each thing that changed and why**, in plain words with no R numbers, then one `Left alone:` line for what was found and not changed.
 
-**Once at a busy day's end, get a second look at the whole day**, since each review sees only its own change. For a repo of mine with about 25 or more commits on `main` today, fill in the repo, date and count in `second-look.txt` from this skill's folder, and start one cloud session with it as `dispatch.md` says. It only reports, so give what it finds to one worker, which reproduces each before it fixes it.
+**Once at a busy day's end, get a second look at the whole day**. For a repo of mine with about 25 or more commits on `main` today, fill in the repo, date and count in `second-look.txt` from this skill's folder, and start one cloud session with it as `dispatch.md` says. It only reports, so give what it finds to one worker, which reproduces each before it fixes it.
 
 **After every seven retros, start a look back yourself.** Once a retro is relayed, this counts the ones no finished look back has covered, and seven or more means it's due, unless one is running:
 
@@ -68,7 +68,7 @@ It is a worker like the retro's, with `--doc "retro/Look back <date>.md"` and th
 
 An `orphan` line names a process a worker started outside `hc` and left running where no live terminal works. Tell me each one with its folder and age, and stop it only on my yes, with `orphans.sh --stop <pid>`, which ends that one and what runs under it if the listing would still name it. Never use `taskkill //T`: Windows gives a parent's number out again, so it can close my own window. A test window's leftover core ends by itself.
 
-**Idle leftovers go without asking (2026-12-13).** Once you have checked it is idle, remove an empty Herdr space a worker left, with no terminal running in it, and a dev server outside `hc` that has run over a day and that no live worker's close or board line names. Say once, in one line, what you removed.
+**Idle leftovers go without asking.** Once you have checked it is idle, remove an empty Herdr space a worker left, with no terminal running in it, and a dev server outside `hc` that has run over a day and that no live worker's close or board line names. Say in a line what you removed.
 
 Never delete a worktree or branch outside a list I picked, except the kind the global Git rule removes: the worker has ended, no other terminal works in the folder, and it passes the no-pick test in section 2 of the `cleanup` skill. Remove that one from the main checkout with `git -c core.longpaths=true worktree remove` (no `--force`), since Windows otherwise fails on a folder that holds a build, then `git branch --set-upstream-to=<default ref> <branch>` and `git branch -d <branch>`. When the remove errors, check `git worktree list` before retrying, since the registration may already be gone.
 

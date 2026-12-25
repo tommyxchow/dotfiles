@@ -10,7 +10,7 @@ Check what would stop while I'm gone, say it in one message, then carry on witho
 
 - **A worker that needs me.** Name each one `hc ls` shows as blocked and what it asks for, like a permission prompt or a sign-in, and run `gh auth status` when work is going to push.
 - **Usage.** Say what your `usage` label leaves and when it resets, by the limits in `dispatch.md`.
-- **Sleep.** Read when the computer sleeps: `powercfg //query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE` on Windows, in seconds written in hex with 0 for never, or `pmset -g` on a Mac. When that comes before the work ends and the computer is plugged in, hold it awake with one background command, which changes no setting and lets the screen turn off. Stop it once I'm back, or when the work is done, as "When the work is done" says. On battery, let it sleep and say so, then read the power again each turn and start the hold once it's plugged in.
+- **Sleep.** Read when the computer sleeps: `powercfg //query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE` on Windows, in seconds written in hex with 0 for never, or `pmset -g` on a Mac. When that comes before the work ends and the computer is plugged in, hold it awake with one background command. Stop it once I'm back, or when the work is done, as "When the work is done" says. On battery, let it sleep and say so, then read the power again each turn and start the hold once it's plugged in.
 
   ```sh
   caffeinate -i -t 28800   # Mac, eight hours
@@ -30,7 +30,7 @@ Check what would stop while I'm gone, say it in one message, then carry on witho
 
   - **On battery:** "Plug it in and keep the lid open."
   - **Plugged in, and it says `Yes`:** "Keep the lid open."
-  - **Plugged in, and it says `No`:** usually a display is connected, but a program can cause it too, so "Keep the lid open, unless your display and power both stay connected."
+  - **Plugged in, and it says `No`:** "Keep the lid open, unless your display and power both stay connected."
 
   On a Windows laptop, say to keep it plugged in with the lid open. Never use `sudo pmset disablesleep`, a changed setting, or an app to get past the lid.
 
