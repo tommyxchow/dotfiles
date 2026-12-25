@@ -252,7 +252,6 @@ export const PARTS = {
     "shipped-*": "Home: something that shipped",
     "review-*": "Home: a review that waits for you",
     "work-*": "Home: a step of the work",
-    "read-*": "Home: a doc",
     "read-mark": "A doc: mark as read",
     "parade-sign": "Home: the parade's sign",
     "activity-find-*": "Activity: find",

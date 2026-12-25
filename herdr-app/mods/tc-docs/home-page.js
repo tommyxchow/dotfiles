@@ -17,7 +17,6 @@ import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
 import { stepOf } from "./home-hq.js";
 import { HomeData } from "./home-facts.js";
-import { canList, docs } from "./home-docs.js";
 import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";
 import { QuestionPictures } from "./question-pictures.js";
@@ -90,7 +89,6 @@ export const SECTIONS = {
     // Activity has the day by the hour.
     wrong,
     // The Inbox and the Docs page have what there is to read.
-    docs,
     // The Inbox and Activity have what you decided.
     // No other place has these.
     repos,
@@ -475,7 +473,7 @@ export class HomePage {
     return [NEEDS, WORK].some((key) => this.fresh(key)?.stale);
   }
 
-  // `id` is its view's name. One out of the activity log or the docs has a skeleton over it until those are read.
+  // `id` is its view's name. One out of the activity log has a skeleton over it until that's read.
   part(t, view, part, cx, id = part.name) {
     const { spare } = view,
       { used } = spare;
@@ -603,7 +601,7 @@ export class HomePage {
   // How many more lines the words in the side column can have before it runs past the page's bottom edge: a cut line over an empty column
   // says less than it could, and in a full one a second line would push the rest out of sight. With one column all of it scrolls, so
   // only a short page has none. `sideAt` is how tall the column is without them, so what they add never changes the answer.
-  // While the log and the docs are read their parts have the room they had last time, second lines and all, so the column says nothing new until then.
+  // While the log is read its parts have the room they had last time, second lines and all, so the column says nothing new until then.
   spareIn({ two: beside, short, board }, room) {
     const two = beside && !board; // Under a board the column is as far down as that is tall, and nothing is pushed out of sight.
     this.sideAt ??= this.skeleton.kept.side;
@@ -617,12 +615,12 @@ export class HomePage {
     return { left: this.isRead ? this.rest.keep("side-lines", left, two) : left, used: 0 };
   }
   get isRead() {
-    return this.log.ready && !this.skeleton.awaitsDocs;
+    return this.log.ready;
   }
   sideIs(tall, used, cx) {
     if (!this.isRead && this.skeleton.kept.side !== undefined) return;
     const at = tall / (settings().zoom ?? 1) - used * WORDS;
-    // Kept while those are still read, it would shut out every size after it.
+    // Kept while it's still read, it would shut out every size after it.
     if (this.isRead) this.skeleton.isSide(Math.round(at));
     if (Math.abs(at - (this.sideAt ?? -Infinity)) <= 1) return; // Sizes come back rounded.
     this.sideAt = at;
@@ -771,30 +769,15 @@ export class HomePage {
       );
   }
 
-  // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, chip, show(id), actionOn(path), follow(link) }, where `top` is
-  // how far under the bar a page starts and `docs` every doc, or null until they've been read, `cheer()` the line under an all clear, `chip(t, doc)` says what kind one is, and `looking` whether the page is on screen in the window in front.
+  // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, show(id), actionOn(path), follow(link) }, where `top` is
+  // how far under the bar a page starts and `docs` every doc, or null until they've been read, `cheer()` the line under an all clear, and `looking` whether the page is on screen in the window in front.
   draw(t, id, page, cx) {
     return this.views.drawing(cx, () => this.round.draw(cx, () => this.whole(t, id, page, cx)));
   }
   whole(
     t,
     id,
-    {
-      width,
-      height,
-      top,
-      motion,
-      docs,
-      chip,
-      show,
-      actionOn,
-      follow,
-      menu,
-      cheer,
-      projectOf: ofDoc = (_doc) => null,
-      looking = false,
-      anchor = null,
-    },
+    { width, height, top, motion, docs, show, actionOn, follow, menu, cheer, looking = false, anchor = null },
     cx,
   ) {
     if (window()?.visible) this.look();
@@ -834,8 +817,7 @@ export class HomePage {
     const none =
         unplaced(id === HOME ? crew.busy : crew.all, projectOf).filter((agent) => !isStuck(agent)).length +
         unplaced(unowned, workIn).length,
-      anyNone =
-        none > 0 || (id === HOME && Boolean(only()) && (scoped.none || canList(docs ?? [], (doc) => !ofDoc(doc)))),
+      anyNone = none > 0 || (id === HOME && Boolean(only()) && scoped.none),
       what = id === HOME ? "what has no project" : loose ? `the ${withNone(none)}` : withNone(none);
     const view = {
       at,
@@ -866,8 +848,6 @@ export class HomePage {
       loose: oursOf(unowned, workIn, loose),
       log,
       docs,
-      chip,
-      projectOf: ofDoc,
       commits: data.commits,
       cx: this.cx,
       cards: this.cards,

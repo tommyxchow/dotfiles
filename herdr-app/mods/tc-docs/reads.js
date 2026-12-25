@@ -1,4 +1,4 @@
-// Which docs are worth reading in a quiet moment, best first, for the Inbox's "Reads" and Home's list. It reads
+// Which docs are worth reading in a quiet moment, best first, for the Inbox's "Reads". It reads
 // what a doc already has, so nobody has to tag one. No host calls, so Node tests it directly.
 
 import { together } from "./shared/carry-on.js";
@@ -94,17 +94,4 @@ export function readsIn(docs, state, isRewritten = (_doc) => false, now = Date.n
     .map((doc) => ({ doc, ...worthOf(doc), score: worthOf(doc).points - (now - doc.at) / (AGES * DAY) }))
     .sort((a, b) => b.score - a.score || b.doc.at - a.doc.at)
     .map(({ doc, pictures, says }) => ({ doc, pictures, says }));
-}
-
-// Home's list in the same order: the unread ones worth a read, the other unread ones, the best two never opened (the
-// Inbox's own), then the newest.
-export const SHOWN = 2;
-export function readFirst(updated, rest, reads) {
-  const order = new Map(reads.map(({ doc }, i) => [doc, i])),
-    good = updated.filter((doc) => order.has(doc)).sort((a, b) => order.get(a) - order.get(b)),
-    next = reads
-      .map(({ doc }) => doc)
-      .filter((doc) => rest.includes(doc))
-      .slice(0, SHOWN);
-  return [...new Set([...good, ...updated, ...next, ...rest])];
 }
