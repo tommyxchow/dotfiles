@@ -108,7 +108,7 @@ test("a panel that's gone isn't kept in memory by what it listened for", async (
   };
   const stays = open("stays"),
     gone = (() => new WeakRef(open("gone")))();
-  await new Promise((resolve) => setTimeout(resolve, 5));
+  await settle(); // A WeakRef holds on to what it's for until then.
   collect();
   assert.equal(gone.deref(), undefined);
   tellKept("never told", 1);

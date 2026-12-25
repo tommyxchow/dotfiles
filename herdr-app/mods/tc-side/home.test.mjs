@@ -107,7 +107,8 @@ async function part(name, { files = {}, pushes = [], prs = [], workers = [], ...
     timer: { every: (_ms, fn) => every.push(fn), after() {} },
     notify() {},
     stop_propagation() {},
-    sleep: () => new Promise(() => {}),
+    // The short ones only let the window draw between two steps. The rest it wakes from by itself, long after.
+    sleep: (ms) => new Promise((done) => ms > 100 || setImmediate(done)),
     spawn: (fn) => tasks.push(fn(cx)),
   };
   const { default: SheetSide } = await loadMod("tc-side/main.js"),
@@ -128,6 +129,15 @@ async function part(name, { files = {}, pushes = [], prs = [], workers = [], ...
   await settle();
   await settle();
   return { side, cx, tick };
+}
+
+// A part's first reads of the activity log each draw it too, and they're of real files, so on a busy computer they come late.
+async function until(there) {
+  for (const end = performance.now() + 30_000; !there();) {
+    assert.ok(performance.now() < end, String(there));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  await new Promise((resolve) => setImmediate(resolve));
 }
 
 test("Home gets every agent but HQ with the state its own row shows, worst first, and the work no agent has", async () => {
@@ -425,8 +435,7 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
         home,
         readTextFile: async (path) => (path.endsWith("board.md") ? board : readFileSync(path, "utf8")),
       });
-      for (const until = Date.now() + 20_000; Date.now() < until && !side.inbox.asks.length;)
-        await new Promise((done) => setTimeout(done, 5));
+      await until(() => side.inbox.heard && side.inbox.asks.length);
       tick();
       const { requests, quiet } = homeData(NEEDS);
       return { requests: requests.length, quiet: quiet?.says ?? null, side, cx };
@@ -491,8 +500,7 @@ test("answering a question settles its request at the press, while the answer is
         ? "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no)\n"
         : readFileSync(path, "utf8"),
   });
-  for (const until = Date.now() + 20_000; Date.now() < until && !side.inbox.asks.length;)
-    await new Promise((done) => setTimeout(done, 5));
+  await until(() => side.inbox.heard && side.inbox.asks.length);
   tick();
   const says = () => {
     const { open, requests } = side.inbox.forHome();
@@ -608,9 +616,9 @@ test("whether you can go is told without a write, which draws every panel, and t
   assert.deepEqual(saidOf(LEAVE).stops, [{ name: "nav" }]);
   assert.equal(host.state.shared[LEAVE], undefined);
 
-  const { cx } = await part("agents");
+  const { side: agents, cx } = await part("agents");
   let drawn = 0;
-  await new Promise((resolve) => setTimeout(resolve, 100)); // Its own first reads draw it too, and on a busy computer they come late.
+  await until(() => agents.sections.log.ready);
   cx.notify = () => drawn++;
   tellKept(LEAVE, { fact: null, clear: true, stops: [] });
   await new Promise((resolve) => setImmediate(resolve));
@@ -1125,10 +1133,9 @@ test("the Inbox's card on a stopped agent says what the sidebar tells of it, and
     { side, cx } = await part("inbox", {
       workers: [worker("nav", { status: "blocked" }), worker("csv", { status: "blocked" })],
       files: { "board.md": "## Needs you\n" },
-    }),
-    settle = () => new Promise((resolve) => setTimeout(resolve, 100)); // Its own first reads draw it too.
+    });
   const { cards } = side.inbox;
-  await settle();
+  await until(() => side.inbox.heard);
   let drawn = 0;
   cx.notify = () => drawn++;
   const says = async (on, task) => {

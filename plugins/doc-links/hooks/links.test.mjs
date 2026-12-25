@@ -75,11 +75,13 @@ test("a stray backtick leaves the links after it alone", () => {
 });
 
 test("a long run of anything takes no time", () => {
-  const start = performance.now();
+  const start = process.cpuUsage(); // The processor's time, since a busy machine makes everything look slow.
   for (const one of ["`", "[", "[a](C:/", "\\", "`a ", "\n", "~", "[a]("])
     drawn(`a ${one.repeat(100_000 / one.length)}`);
   drawn(`${"`".repeat(50_000)}${"x".repeat(50_000)}\``);
-  assert.ok(performance.now() - start < 1500, `${performance.now() - start}ms`);
+  const { user, system } = process.cpuUsage(start),
+    took = (user + system) / 1000;
+  assert.ok(took < 1500, `${took}ms`);
 });
 
 test("the other spelling is another text for the same file", () => {

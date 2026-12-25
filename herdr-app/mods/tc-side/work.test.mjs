@@ -1,3 +1,4 @@
+import "../../test/midday.mjs"; // First: no test here is under way as its day ends.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

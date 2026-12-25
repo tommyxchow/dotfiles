@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { cpuMs } from "../test/cpu-ms.mjs";
 import { literal, splitBlocks } from "./markdown.js";
 import { curly, curlyHeading, exactly } from "./quotes.js";
 
@@ -134,9 +135,9 @@ test("both marks around a bare web address stay straight, since a curly one woul
 test("a long run of marks with no space between them is worked out in time to be drawn", () => {
   const data = (n) => Array.from({ length: n }, (_, i) => `"name${i}":'v${i}'`).join(","),
     time = (text) => {
-      const from = performance.now();
+      const from = cpuMs();
       curly(text);
-      return performance.now() - from;
+      return cpuMs() - from;
     };
   time(data(100));
   // Four times as long takes about four times as long, where it took sixteen. A lot is let by, for a busy PC.

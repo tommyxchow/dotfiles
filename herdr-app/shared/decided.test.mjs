@@ -194,7 +194,7 @@ test("a question answered again is there once, as it stands, and one sent back s
 
 test("a pick changed in chat and written down by its title is the one that shows, and never another session's question", () => {
   const typed = (id, title, by = "hq") =>
-      JSON.stringify({ id, at: new Date(`2026-12-20T11:00:0${id}`).toISOString(), kind: "decided", title, by }),
+      JSON.stringify({ id, at: `2026-12-20T11:00:0${id}Z`, kind: "decided", title, by }),
     gave = line("e1", "09:00", [menu], { m: { pick: "a", note: "for now" } }, { by: "nav" }),
     read = (...lines) =>
       answered(linesIn([lines.join("\n")])).map(({ id, title, pick, says, note, over, entry }) => [

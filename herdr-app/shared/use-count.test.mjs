@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import { host, loadMod } from "../test/fake-host.mjs";
@@ -6,6 +6,7 @@ import { host, loadMod } from "../test/fake-host.mjs";
 const { tellKept } = await loadMod("../shared/tell.js");
 const HOME = "/fake/home",
   T = new Date(2026, 11, 24, 14, 0).getTime();
+mock.timers.enable({ apis: ["Date"], now: T }); // Or a test running at 5am would begin on one day and end on the next.
 // Things a saved count must never have in it, each of them somewhere a press or a page could take it from.
 const PRIVATE = ["~/docs/divorce/plan.md", "t41", "Nav flicker", "what I typed"];
 

@@ -1,11 +1,14 @@
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { cpuMs } from "../test/cpu-ms.mjs";
 import { host, loadMod } from "../test/fake-host.mjs";
 import { LINKS, linkKey, linksIn } from "./links.js";
 import { linesIn } from "./activity.js";
 import { DOC_LIST, NEEDS_DOCS } from "./docs-page.js";
 
 const { tell } = await import("./tell.js");
+// A tooltip says "9:01am" only on the same day, so midnight doesn't come between a push and what's said of it.
+mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 24, 14, 0) });
 const REPO = "https://github.com/me/app",
   now = new Date(),
   at = (minutes) => new Date(now.setHours(9, minutes, 0, 0)).toISOString();
@@ -357,19 +360,24 @@ test("a second rest waits for the first one's answer and asks nothing itself", a
     drawn = 0,
     tell;
   host.state.exec = () => (asked++, new Promise((done) => (tell = () => done(answer({ title: "Slow" })()))));
-  const cx = { notify: () => drawn++, spawn: (task) => task(cx), sleep: () => new Promise((r) => setTimeout(r, 1)) };
-  const all = [linkSays(link).looks(cx, () => true), linkSays(link).looks(cx, () => true)];
-  await new Promise((r) => setTimeout(r, 10));
+  const tasks = [],
+    waits = Promise.withResolvers(),
+    cx = {
+      notify: () => drawn++,
+      spawn: (task) => void tasks.push(task(cx)),
+      sleep: () => (waits.resolve(), new Promise(setImmediate)),
+    };
+  for (let i = 0; i < 2; i++) linkSays(link).looks(cx, () => true);
+  await waits.promise;
   assert.deepEqual([asked, drawn], [1, 0]);
   tell();
-  await Promise.all(all);
-  await new Promise((r) => setTimeout(r, 20));
+  await Promise.all(tasks);
   assert.deepEqual([asked, drawn, linkSays(link).title], [1, 2, "Slow"]);
 });
 
 test("a very long address is cut without measuring it letter by letter", async () => {
   const linkSays = await says([]),
-    from = performance.now();
+    from = cpuMs();
   for (let i = 0; i < 20; i++) linkSays(`http://example.org/${i}${"abcdefgh/".repeat(400)}`);
-  assert.ok(performance.now() - from < 200, `${Math.round(performance.now() - from)} ms`);
+  assert.ok(cpuMs() - from < 200, `${Math.round(cpuMs() - from)} ms`);
 });

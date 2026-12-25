@@ -597,7 +597,7 @@ test("a file found by a look that was already under way comes once the pointer h
   panel.listFolder = () => new Promise((done) => (listed = done));
   panel.loadFolder = async () => placed++;
   const list = () => findAll(draw(), (n) => n.elementId?.endsWith("-rows") && n.handlers.on_mouse_move)[0].handlers,
-    turn = () => new Promise((done) => setTimeout(done, 5));
+    turn = () => new Promise(setImmediate);
   panel.loading = false;
   Object.assign(panel.context, { dirtyAt: Date.now(), touched: undefined, watch: { root: panel.root } });
   const looking = [];
@@ -637,7 +637,7 @@ test("a look at many open folders waits once under the pointer, and one opened a
     panel.fill("f3", file("new.js"));
     assert.equal(panel.entries.get("f19")[0].name, "before.js", "none of it is put in before all of it");
     if (slept === 3) list().on_hover(false, cx);
-    await new Promise((done) => setTimeout(done, 1));
+    await new Promise(setImmediate);
     if (slept < 3) list().on_mouse_move({}, cx);
   };
   panel.loading = false;

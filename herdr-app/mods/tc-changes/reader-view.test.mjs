@@ -1,8 +1,19 @@
 // Reader in the panel, over a real checkout: git and the files are real, Herdr is the fake.
+import "../../test/midday.mjs"; // First: a commit made before midnight says its day, not its time.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync, mkdirSync, unlinkSync, realpathSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+  mkdirSync,
+  unlinkSync,
+  realpathSync,
+} from "node:fs";
 import { join } from "node:path";
 import { host, loadMod, find, findAll, style, text, theme, saidNow } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -68,10 +79,30 @@ after(async () => {
   rmSync(join(root, ".."), { recursive: true, force: true, maxRetries: 5 });
 });
 
+// Every panel opened here asks git the same few questions, and starting it hundreds of times is most of what these tests would wait
+// for. So each is asked for real, and again only once a file git could go by has changed: any in the checkout, and in .git all but
+// the objects, which its refs name by what's in them.
+const answers = new Map();
+const checkout = (dir) =>
+  (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []).flatMap((each) => {
+    const path = join(dir, each.name);
+    if (each.isDirectory()) return each.name === "objects" ? [] : checkout(path);
+    try {
+      return [path, statSync(path).mtimeMs, readFileSync(path, "latin1")];
+    } catch {
+      return [path, performance.now()]; // Git's own lock, gone or shut by now, so nothing is kept for it.
+    }
+  });
 const real = (_cmd, args, { cwd } = {}) => {
+  // A session's words are read through git too, from outside the checkout.
+  const asked = args.includes("tc-tail") ? null : JSON.stringify([args, cwd, checkout(cwd)]);
+  if (answers.has(asked)) return Promise.resolve(answers.get(asked));
   const git = started(args, cwd);
   running.add(git);
-  git.then(() => running.delete(git));
+  git.then((answer) => {
+    running.delete(git);
+    if (asked && JSON.stringify([args, cwd, checkout(cwd)]) === asked) answers.set(asked, answer);
+  });
   return git;
 };
 const started = (args, cwd) =>
@@ -89,15 +120,15 @@ async function open({
   exec,
   ...state
 } = {}) {
-  const asked = [];
-  let busy = 0;
-  const counted = async (work) => {
-    busy++;
-    try {
-      return await work;
-    } finally {
-      busy--;
-    }
+  const asked = [],
+    naps = [], // How long each of its pauses was to be, in ms.
+    out = new Set(); // Its commands and pauses that aren't over.
+  const counted = (its) => {
+    const work = Promise.resolve(its);
+    out.add(work);
+    const over = () => out.delete(work);
+    work.then(over, over);
+    return work;
   };
   host.reset({
     props: { bare: true },
@@ -137,7 +168,11 @@ async function open({
       focus_handle: () => ({ focus() {}, is_focused: () => false }),
       write_to_clipboard() {},
       open_url: (url) => asked.push(`open ${url}`),
-      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms >= 1000 ? ms : Math.min(ms, 5)).unref()),
+      sleep: (ms) => {
+        naps.push(ms);
+        const pause = new Promise((resolve) => setTimeout(resolve, ms >= 1000 ? ms : Math.min(ms, 5)).unref());
+        return ms >= 1000 ? pause : counted(pause);
+      },
       spawn: (job) => {
         let done = false;
         Promise.resolve(job(cx)).finally(() => {
@@ -146,13 +181,15 @@ async function open({
         return { is_done: () => done };
       },
     };
-  // Done once nothing has been out for a few turns: its loops for commands and the folder watch never end.
-  const settle = async () => {
+  // Done once nothing has been out for a few turns: its loops for commands and the folder watch never end. `each` is done all the while.
+  const settle = async (each = () => {}) => {
     // GitHub's Windows machines once took over five seconds to load it.
-    for (let quiet = 0, end = Date.now() + 30_000; quiet < 4;) {
-      assert.ok(Date.now() < end, "the panel never finished loading");
-      quiet = busy || panel.loading || !panel.root ? 0 : quiet + 1;
-      await new Promise((resolve) => setTimeout(resolve, 5));
+    for (let quiet = 0, end = performance.now() + 30_000; quiet < 4;) {
+      assert.ok(performance.now() < end, "the panel never finished loading");
+      each();
+      const isBusy = out.size || panel.loading || !panel.root;
+      quiet = isBusy ? 0 : quiet + 1;
+      await (isBusy ? Promise.race([...out, soon()]) : new Promise((resolve) => setImmediate(resolve)));
     }
   };
   panel.init({ bare: true }, cx);
@@ -173,7 +210,16 @@ async function open({
     after.splice(0).forEach((fn) => fn(cx));
     draw();
   };
-  return { panel, cx, asked, settle, draw, click, items, pieces, measure, over };
+  return { panel, cx, asked, naps, settle, draw, click, items, pieces, measure, over };
+}
+const soon = () => new Promise((resolve) => setTimeout(resolve, 5));
+// Until it's so, however long a busy computer takes.
+async function until(so) {
+  const end = performance.now() + 30_000;
+  while (!so()) {
+    assert.ok(performance.now() < end, String(so));
+    await soon();
+  }
 }
 const lines = (node) => findAll(node, (n) => /^line-.*(?<!-lit)$/.test(n.elementId ?? "")).map(text);
 
@@ -406,8 +452,9 @@ test("a link to a file outside the checkout opens it, and says when it can't", a
     above = root.slice(0, root.lastIndexOf("/"));
   writeFileSync(`${above}/a note.md`, "# Outside\n");
   const press = async (url) => {
-    panel.reader.openLink(url, "guide.md", cx);
-    for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+    const jobs = [];
+    panel.reader.openLink(url, "guide.md", { ...cx, spawn: (job) => jobs.push(job(cx)) });
+    await Promise.all(jobs);
   };
 
   await press("../a%20note.md");
@@ -537,7 +584,8 @@ test("focus moving to another session in the folder tells what that one said, th
       }) + "\n",
     );
   }
-  let slow = null;
+  let slow = null,
+    isAsked = false;
   const { panel, cx, draw, settle, pieces } = await open({
     localStorage: { options: JSON.stringify({ compare: "uncommitted" }) },
     terminals: ["t1", "t2"].map((address) => ({
@@ -549,7 +597,10 @@ test("focus moving to another session in the folder tells what that one said, th
       status: "idle",
     })),
     hc: async ([, address]) => {
-      if (address === "t1") await slow;
+      if (address === "t1" && slow) {
+        isAsked = true;
+        await slow;
+      }
       return { code: 0, stdout: JSON.stringify({ foreground: { pid: Number(address.slice(1)) } }), stderr: "" };
     },
   });
@@ -569,8 +620,9 @@ test("focus moving to another session in the folder tells what that one said, th
     letGo = resolve;
   });
   await focus("t1");
+  isAsked = false;
   panel.refresh(cx, true);
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  await until(() => isAsked);
   host.state.focused = { terminal: "t2", cwd: root };
   draw();
   letGo();
@@ -822,11 +874,7 @@ test("a file added while reading neither breaks a draw nor moves which file gets
   write("a-first.md", "# First\n");
   try {
     panel.refresh(cx);
-    for (let i = 0; i < 40; i++) {
-      draw();
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    await settle();
+    await settle(draw);
     draw();
     assert.ok(panel.files.some((file) => file.path === "a-first.md"));
     assert.equal(panel.reader.place().path, "save.js");
@@ -1048,9 +1096,15 @@ test("a file found by a look that was already under way comes once the pointer h
     }
     return real(cmd, args, options);
   };
-  const { panel, cx, draw, settle } = await open({ exec }),
-    listed = () => panel.files.map((file) => file.path),
-    turns = () => new Promise((done) => setTimeout(done, 300));
+  const { panel, cx, draw, settle, naps } = await open({ exec }),
+    listed = () => panel.files.map((file) => file.path);
+  // Once a look has read all it wanted, and only looks again and again (LOOK_MS) whether the pointer has left.
+  const holds = async () => {
+    naps.length = 0;
+    await until(() => naps.includes(100));
+  };
+  // It holds still for five seconds at most, which a busy computer can take over the reading alone.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const list = () => find(draw(), "file-lines").handlers;
   let goOn;
   slow = new Promise((done) => {
@@ -1060,10 +1114,10 @@ test("a file found by a look that was already under way comes once the pointer h
   t.after(() => rmSync(join(root, "aaa.md"), { force: true }));
   panel.context.dirtyAt = Date.now();
   panel.refresh(cx);
-  while (!began.length) await turns();
+  await until(() => began.length);
   list().on_mouse_move({}, cx);
   goOn();
-  await turns();
+  await holds();
   assert.ok(!listed().includes("aaa.md"), "it would move the row under the pointer");
   // Ticked while it waits, and new to Git, which is what its hash is for.
   const fresh = panel.files.find((file) => file.fresh);
@@ -1086,16 +1140,12 @@ test("a file found by a look that was already under way comes once the pointer h
   slow = Promise.resolve();
   panel.context.dirtyAt = Date.now();
   panel.refresh(cx);
-  while (!began.length) await turns();
+  await until(() => began.length);
   list().on_mouse_move({}, cx);
-  await turns();
+  await holds();
   const { hideWhitespace } = panel.options;
   panel.setOption("hideWhitespace", !hideWhitespace, cx);
-  const from = Date.now();
-  while (panel.loading && Date.now() - from < 4000) {
-    list().on_mouse_move({}, cx);
-    await turns();
-  }
+  await settle(() => list().on_mouse_move({}, cx));
   assert.ok(listed().includes("aab.md"));
   panel.setOption("hideWhitespace", hideWhitespace, cx);
   await settle();
@@ -1146,11 +1196,7 @@ test("a press shows its change, another press the next one, and the end of it wh
     jump = reader.jump.bind(reader);
   reader.jump = (at) => (jumps.push(reader.page.items[at]?.path), jump(at));
   // It's drawn while its files are still on their way, over the page before.
-  for (let i = 0; i < 40; i++) {
-    page.draw();
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-  await page.settle();
+  await page.settle(page.draw);
   page.draw();
   assert.deepEqual(paths(), ["guide.md", "old.js", "save.js"]);
   assert.deepEqual(jumps, ["save.js"], "at the file that was pressed, once that's there");

@@ -747,10 +747,10 @@ test("whether a message arrived is read from what the session wrote down, and is
   assert.equal(await gets(`look at this first\n\n${nine}`), "yes", "Send both now put it under a draft");
   assert.equal(await gets(`look at this first${nine}`), "unknown", "it may have gone in right behind one");
   const log = Array.from({ length: 30_000 }, (_, i) => `line ${i} of a log`).join("\n"),
-    began = performance.now();
+    began = process.cpuUsage(); // Its own work, since a busy computer takes longer over anything.
   assert.equal(await gets(log), "no");
   assert.equal(await gets(`${log}\n${nine}`), "yes");
-  assert.ok(performance.now() - began < 5000, "a long paste is looked through in a moment");
+  assert.ok(process.cpuUsage(began).user < 5_000_000, "a long paste is looked through in a moment");
   const note = "Too close";
   assert.equal(
     await looks([go, line("user", "Too close to the edge", at(11))], note),

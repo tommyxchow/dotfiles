@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { cpuMs } from "../test/cpu-ms.mjs";
 import { githubOf, mayAsk } from "./link-asks.js";
 
 const all = (links, may) => {
@@ -183,9 +184,9 @@ test("a GitHub link is known by its shape, and nothing else gets into what's ask
 
 test("an address made to be slow to judge is judged at once", () => {
   const link = `https://mobbin.com/screens/4acb3a13-ddf8-4b60-9eae-e6ade2cc4dd3?utm_a=${"xutm_utm_utm_a=".repeat(14)}x!`,
-    from = performance.now();
+    from = cpuMs();
   assert.equal(mayAsk(link), false);
-  assert.ok(performance.now() - from < 100, "a pattern that tries every way to split it");
+  assert.ok(cpuMs() - from < 100, "a pattern that tries every way to split it");
 });
 
 test("nor is one that lifts a watch, bans or lets in, whoever it's for", () => {
