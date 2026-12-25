@@ -79,6 +79,8 @@ const logHeld = () => {
     worked: new Map(), // By how many days: { days, said }, the few asked for last.
     under: new Map(), // By how many days: { days, at }, what's being worked out, and when it last got on.
     most: 0, // The most days any of them has read.
+    tries: 0, // How many looks in a row were started again because they never ended, and when the last one was.
+    triedAt: 0,
   };
   weak = new WeakRef(now);
   return now;
@@ -91,6 +93,10 @@ const noneYet = async (error) => {
   if (beside.some((file) => (typeof file === "string" ? file : file.name) === dir().slice(at + 1))) throw error;
   return [];
 };
+
+const textOf = (name) => readTextFile(`${dir()}/${name}`).catch(() => null);
+// A file that's being written can be shut to others for a moment, so its first read has a few more goes, this long after each other.
+const GOES_MS = [100, 300, 900];
 
 // The log's lines, read again as it grows.
 export class LogReader {
@@ -119,7 +125,16 @@ export class LogReader {
     const names = files.slice(-asked - 1),
       before = files.length > asked ? names[0] : null,
       days = [];
-    for (const name of names) days.push(await this.linesOf(name, cx));
+    // Side by side, since on a full PC each read waits its turn. After one that never came, a disk that gives nothing holds up only one more.
+    const texts = this.held.tries ? [] : names.map(textOf);
+    await Promise.all(texts);
+    let since = Date.now();
+    for (const [i, name] of names.entries()) {
+      days.push(await this.linesOf(name, cx, texts[i]));
+      if (!cx || i === names.length - 1 || Date.now() - since < BUSY_MS) continue;
+      await cx.sleep(1);
+      since = Date.now();
+    }
     const kept = new Set(files.slice(-most - 1).map((name) => `${dir()}/${name}`));
     for (const path of read.keys()) if (!kept.has(path)) read.delete(path);
     this.before = before;
@@ -134,11 +149,21 @@ export class LogReader {
   // A day's file only ever grows, so each look reads what was added.
   // A whole day of it takes the engine up to half a second as a panel starts, so that's done a piece at a time. Each piece is kept as it's
   // read, and whoever reads the same day meanwhile goes on from there. Nobody gets a list before it has all of the text they saw.
-  async linesOf(name, cx) {
+  async linesOf(name, cx, reading = textOf(name)) {
     const path = `${dir()}/${name}`,
       { read } = this.held,
-      text = await readTextFile(path).catch(() => null);
-    if (text == null) return read.get(path)?.whole ?? [];
+      isNew = () => !read.get(path)?.whole;
+    let text = await reading;
+    for (const ms of GOES_MS) {
+      if (text != null || !cx || !isNew()) break;
+      await cx.sleep(ms);
+      text = await textOf(name);
+    }
+    if (text == null) {
+      // The other days show without it, and it isn't waited for again.
+      if (isNew()) read.set(path, { text: "", lines: [], ...read.get(path), whole: [] });
+      return read.get(path).whole;
+    }
     const now = text.slice(0, text.lastIndexOf("\n") + 1);
     for (let begun = false; ; begun = true) {
       const was = read.get(path);
@@ -260,6 +285,7 @@ export class LogReader {
 }
 
 export const ENDED_MS = 8000;
+const TRIES_MOST = 5; // Four minutes apart, from then on.
 export const SCREENFUL = 120; // Rows, on the tallest screen, with those drawn past its end.
 export class ActivityLog extends LogReader {
   // `shows` picks what of the log its view lists first. `makes`, where its view makes something of the log, does that as the log is
@@ -315,6 +341,7 @@ export class ActivityLog extends LogReader {
       const began = (this.began = Date.now());
       try {
         await this.load(cx);
+        Object.assign(this.held, { tries: 0, triedAt: 0 });
         this.fails(false, cx);
       } catch (error) {
         this.fails(true, cx);
@@ -347,12 +374,18 @@ export class ActivityLog extends LogReader {
     return summary && day !== today ? { now: summary.now, at: summary.at } : summary;
   }
   // Herdr ends a task that takes its engine half a second, as reading the log can on a busy PC. Nothing says so, and that look
-  // would be the last one. So a draw calls this, and one that has been under way for too long is started again.
+  // would be the last one. So a draw calls this, and one that has been under way for too long is started again. All pages take turns at that,
+  // and each turn waits twice as long as the one before: those before it can be waiting on a disk that gives nothing, and Herdr lets our panels
+  // wait for only so much.
   awake(cx) {
     if (!this.began) return;
+    const { held } = this,
+      from = Math.max(this.began, held.triedAt),
+      ended = Date.now() - from >= ENDED_MS * 2 ** Math.min(held.tries, TRIES_MOST);
+    if (ended) Object.assign(held, { tries: held.tries + 1, triedAt: Date.now() });
     // An empty page has nothing else to draw it again.
     if (!this.ready) this.checking ??= cx.timer.after(ENDED_MS, (cx) => ((this.checking = null), cx.notify()));
-    if (Date.now() - this.began < ENDED_MS) return;
+    if (!ended) return;
     this.began = null;
     cx.spawn((cx) => this.watch(cx));
   }

@@ -111,6 +111,13 @@ test("a look the app ended partway is started again by a later draw, in place of
   assert.equal(later.length, 1, "an empty page looks again by itself");
   for (let i = 0; i < 3; i++) {
     t.mock.timers.tick(8000);
+    log.awake(cx);
+    assert.equal(
+      started.length,
+      i ? 0 : 1,
+      "each waits longer than the one before, or a disk that gives nothing has them pile up",
+    );
+    if (i) t.mock.timers.tick(8000 * (2 ** i - 1));
     later.shift()[1](cx);
     log.awake(cx);
     started.shift()(cx); // Ended as well.
@@ -120,7 +127,7 @@ test("a look the app ended partway is started again by a later draw, in place of
   log.said = said;
   await log.load(cx); // A search's own, which says nothing of the watch.
   started.length = 0;
-  t.mock.timers.tick(8000);
+  t.mock.timers.tick(8000 * 2 ** 3);
   log.awake(cx);
   log.awake(cx);
   assert.equal(started.length, 1, "once");
@@ -136,6 +143,100 @@ test("a look the app ended partway is started again by a later draw, in place of
   t.mock.timers.tick(8000);
   log.awake(cx);
   assert.equal(started.length, 1, "not after one that ended well");
+  log.began = Date.now();
+  t.mock.timers.tick(8000);
+  log.awake(cx);
+  assert.equal(started.length, 2, "which is what the next wait starts over from");
+});
+
+test("the days of the log are read side by side, and a file that can't be read for a moment takes nothing off the list", async () => {
+  const { ActivityLog, folder, add } = await logs(["a"]),
+    cx = { notify() {}, spawn() {}, sleep: async () => {} },
+    log = new ActivityLog(7),
+    { readTextFile } = host.state;
+  for (const day of ["2020-01-01", "2020-01-02"]) writeFileSync(join(folder, dayFile(day)), line(day, new Date(day)));
+  let now = 0,
+    most = 0;
+  host.state.readTextFile = async (path) => {
+    most = Math.max(most, ++now);
+    await soon();
+    now--;
+    return readTextFile(path);
+  };
+  await log.load(cx);
+  assert.equal(most, 3);
+  const ids = () => log.entries.map(({ id }) => id).sort();
+  assert.equal(ids().length, 3);
+  add("b");
+  host.state.readTextFile = async () => {
+    throw new Error("in use");
+  };
+  await log.load(cx);
+  assert.equal(ids().length, 3, "what was there stays up");
+  host.state.readTextFile = readTextFile;
+  await log.load(cx);
+  assert.equal(ids().length, 4);
+
+  // At the first look there's nothing to fall back on, so a file that's shut for a moment has a few more goes.
+  const { ActivityLog: Fresh, folder: at } = await logs(["a"]),
+    read = host.state.readTextFile;
+  let goes = 0;
+  host.state.readTextFile = async (path) => {
+    if (++goes < 3) throw new Error("in use");
+    return read(path);
+  };
+  const first = new Fresh(7);
+  await first.load(cx);
+  assert.equal(first.entries.length, 1);
+
+  // One that stays shut never hides the other days, nor holds up each look after the first.
+  writeFileSync(join(at, dayFile("2020-01-01")), line("old", new Date("2020-01-01")));
+  goes = 0;
+  host.state.readTextFile = async (path) => {
+    if (!path.includes("2020-01-01")) return read(path);
+    goes++;
+    throw new Error("in use");
+  };
+  await first.load(cx);
+  assert.deepEqual([first.ready, first.entries.length, goes], [true, 1, 4]);
+  await first.load(cx);
+  assert.equal(goes, 5);
+});
+
+test("five pages that look again for ten minutes leave few reads waiting on a disk that gives nothing, and all go on once it does", async (t) => {
+  const { ActivityLog, folder } = await logs(["a"]),
+    { readTextFile } = host.state;
+  for (let day = 1; day < 8; day++) writeFileSync(join(folder, dayFile(`2020-01-0${day}`)), "{}\n");
+  let open = 0;
+  const never = () => new Promise(() => open++);
+  Object.assign(host.state, { readTextFile: never, watchFolder: never });
+  const cx = {
+      notify() {},
+      spawn: (work) => void work(cx),
+      sleep: async () => {},
+      timer: { after() {} },
+    },
+    pages = Array.from({ length: 5 }, () => new ActivityLog(7));
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const go = async (seconds) => {
+    for (let i = 0; i < seconds; i++) {
+      t.mock.timers.tick(1000);
+      for (const page of pages) page.awake(cx);
+      await new Promise(setImmediate);
+    }
+  };
+  for (const page of pages) page.watch(cx);
+  await soon();
+  const first = open;
+  await go(600);
+  assert.ok(open - first <= 14, `${open - first} more than the first looks`);
+  host.state.readTextFile = readTextFile;
+  // The clock isn't real and the files are, so each step waits for them.
+  for (let i = 0; i < 300 && !pages.every((page) => page.ready); i++) {
+    await go(10);
+    await soon();
+  }
+  assert.ok(pages.every((page) => page.ready));
 });
 
 test("what was next and what needed you leave a day's few words with the day, though the log wasn't read again", async () => {

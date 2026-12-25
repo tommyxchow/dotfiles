@@ -41,6 +41,7 @@ export const fainter = (el, i) => el.opacity(Math.max(0, 1 - i * FAINTER));
 // `words` how much of what's real.
 export class Wait {
   bars = null;
+  calm = false; // Whether the bars hold still, once they've been up for long.
   // Once, as the page starts. `waits` says whether it still does.
   start(cx, waits) {
     if (checking()) return; // Herdr's check takes a timer still going at its end for a fault.
@@ -101,7 +102,7 @@ export class Wait {
           div()
             .id(`${id}-pulse`)
             .size_full()
-            .when(!isStill(), (e) => e.loop("opacity", PULSE))
+            .when(!isStill() && !this.calm, (e) => e.loop("opacity", PULSE))
             .child(drawn),
         ),
     ];

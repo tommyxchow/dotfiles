@@ -670,7 +670,6 @@ export class ActivityPage {
   // `layout` is { left, column, tight, top, height } and `docs` has what the page does for a doc's
   // pictures: { picture(block, doc, cx), openPicture(image), framed(t, el, picture, doc) }.
   render(t, scroll, layout, docs, cx) {
-    this.log.awake(cx);
     return this.views.drawing(cx, () => this.draw(t, scroll, layout, docs, cx));
   }
   // The page's name, its search and the switch between its views, the same in each so that nothing moves under the pointer.

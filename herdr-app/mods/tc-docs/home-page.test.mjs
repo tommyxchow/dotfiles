@@ -28,6 +28,7 @@ const { mondayOf } = await import("../../shared/usage.js");
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { stepsOf } = await loadMod("../shared/steps.js");
 const { wide } = await loadMod("../shared/lines.js");
+const { Wait } = await loadMod("../shared/skeleton.js");
 const { stateColor } = await loadMod("../shared/work-states.js");
 const { dayOf } = await loadMod("../shared/activity.js");
 const { decisionsOf } = await loadMod("../shared/stories.js");
@@ -1450,11 +1451,34 @@ test("a part that comes late keeps its room and heading from the first draw, wit
   assert.match(text(next.at("late-shipped")), /^Shipped$/);
   skeleton.wait.bars = 1;
   assert.ok(next.at("shipped-loading"));
-  skeleton.over = true;
-  assert.ok(!next.at("late-shipped"), "a read that never came lets go of the room");
+  skeleton.over = true; // Too long for what needs you, and the log can still come.
+  assert.deepEqual(names.map(tall), [100, 100, 100], "bars that are up stay until there's something in their place");
+  assert.ok(next.at("shipped-loading"));
+  next.it.log.failed = true;
+  assert.deepEqual(names.map(tall), [100, 100, 100], "in the same room");
+  const couldnt = () =>
+    assert.match(text(next.at("late-shipped")), /^Couldn't read these\. Trying again soon\.Shipped$/);
+  couldnt();
+  const { round } = next.it,
+    had = round.has;
+  round.has = () => false;
+  couldnt(); // Nor does it blink off in a draw with no time for it.
+  round.has = had;
+  next.it.log.failed = false;
+  next.it.skeleton.wait = Object.assign(new Wait(), { bars: 1, from: 0 });
+
+  // The log comes in the middle of a busy moment, when a draw has no time left for these parts and shows them as they were.
+  next.it.log.ready = true;
+  round.has = () => false;
+  assert.deepEqual(names.map(tall), [100, 100, 100], "nothing yet isn't nothing");
+  assert.ok(next.at("shipped-loading"));
+  assert.ok(!next.it.skeleton.wait.ends, "and the bars don't fade before every part has had its turn");
 
   next.docs.home.skeleton.tick();
   assert.equal(localStorage.getItem("home.shapes"), kept, "and what it had is still kept for the next start");
+  round.has = had;
+  assert.ok(!next.at("late-shipped"), "with its turn it's gone when there's none");
+  assert.ok(next.it.skeleton.wait.ends);
   const narrow = await start(kept);
   narrow.docs.width = 500;
   assert.ok(!narrow.at("late-shipped"), "in a pane of another size its words wrap another way, so nothing is known");
@@ -1527,6 +1551,44 @@ test("the side column says nothing of its spare lines while the log is read, so 
   }
 });
 
+test("a part that never has its turn holds up the others' words for two seconds at most", async () => {
+  const page = await mod(shared(CLEAR, work())),
+    { skeleton } = page.it,
+    timers = [],
+    cx = { notify() {}, timer: { after: (ms, then) => timers.push([ms, then]) } };
+  skeleton.wait.bars = 1;
+  skeleton.wait.from = 0;
+  const draw = () => {
+    skeleton.look(true, true, cx);
+    skeleton.due.add("decided");
+    skeleton.drawn(cx);
+  };
+  draw();
+  draw();
+  assert.deepEqual([timers.map(([ms]) => ms), skeleton.wait.ends], [[2000], undefined]);
+  timers.shift()[1](cx);
+  draw();
+  assert.ok(skeleton.wait.ends);
+});
+
+test("Home starts a read of the log again that Herdr dropped, and one of the docs that failed", async () => {
+  const { docs, it, cx, draw } = await mod(shared(CLEAR, work())),
+    began = [];
+  it.log.ready = false;
+  it.log.watch = () => began.push("log");
+  it.log.began = Date.now();
+  docs.load = () => began.push("docs");
+  Object.assign(docs, { docs: null, error: "in use", askedAt: Date.now() });
+  const look = () => {
+    draw();
+    docs.loadAgain(cx);
+  };
+  look();
+  assert.deepEqual(began, [], "each can still come");
+  later(8000, look);
+  assert.deepEqual(began, ["log", "docs"]);
+});
+
 test("the docs' room is there from the first draw, so nothing under it moves as they come", async () => {
   const { HomeSkeleton } = await loadMod("tc-docs/home-skeleton.js"),
     its = [written("a", "# How a release goes out\n\n## TL;DR\n\n- **Each step waits for the one before it.**\n")],
@@ -1560,7 +1622,10 @@ test("the docs' room is there from the first draw, so nothing under it moves as 
   assert.equal(next.at("late-docs"), null, "with none to show it lets go of the room");
   const gave = await start();
   gave.it.skeleton.over = true;
-  assert.equal(gave.at("late-docs"), null, "and so it does when they never come");
+  assert.equal(style(gave.at("late-docs"), "h"), 120, "and keeps it for as long as they're still to come");
+  gave.docs.error = "in use";
+  assert.equal(style(gave.at("late-docs"), "h"), 120);
+  assert.match(text(gave.at("late-docs")), /Couldn't read these\. Trying again soon\./);
 });
 
 test("a doc's words take a second line only while the side column has the room, and what's still cut is on hover", async () => {

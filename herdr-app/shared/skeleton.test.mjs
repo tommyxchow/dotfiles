@@ -124,3 +124,11 @@ test("Herdr's own check, which counts a timer left going as a fault, gets none",
   assert.equal(timers.length, 0);
   host.reset();
 });
+
+test("bars that have been up for long hold still, since a pulse redraws the page for as long as it runs", () => {
+  const wait = Object.assign(new Wait(), { bars: 1 }),
+    pulse = () => style(find(wait.layer("list", () => "bars")[0], "list-pulse"), "loop");
+  assert.ok(pulse());
+  wait.calm = true;
+  assert.equal(pulse(), undefined);
+});

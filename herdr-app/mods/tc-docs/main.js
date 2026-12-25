@@ -938,7 +938,7 @@ export default class Docs extends View {
     cx.spawn((cx) => this.activity.log.watch(cx));
     this.home.skeleton.start(
       cx,
-      () => this.activity.log.ready,
+      () => this.activity.log.ready || this.activity.log.failed,
       () => Boolean(this.docs || this.error),
       () => Boolean(toldKept(NEEDS)),
     );
@@ -1265,9 +1265,10 @@ export default class Docs extends View {
     );
   }
 
-  // Herdr can drop what a mod had just begun when it's reloaded twice in a row, and the page would stay empty.
+  // Herdr can drop what a mod had just begun when it's reloaded twice in a row, and the page would stay empty. One that ended in an error has
+  // another go as well.
   loadAgain(cx) {
-    if (!this.docs && !this.error && Date.now() - this.askedAt >= DROPPED) cx.spawn((cx) => this.load(cx));
+    if (!this.docs && Date.now() - this.askedAt >= DROPPED) cx.spawn((cx) => this.load(cx));
   }
 
   // The doc its tab was left on, before the list is here, which takes seconds after Herdr starts. It waits to know its tab,
@@ -8687,7 +8688,10 @@ export default class Docs extends View {
     this.sized.drawn = [];
     const el = this.motion.drawing(cx, () => this.draw(cx));
     for (const i of this.sized.drawn.splice(0)) this.sized.pieces.add(i);
-    if (!this.row && !this.sender) this.sayBarSoon(cx);
+    if (!this.row && !this.sender) {
+      this.home.skeleton.drawn(cx);
+      this.sayBarSoon(cx);
+    }
     return el;
   }
   draw(cx) {
@@ -8701,7 +8705,11 @@ export default class Docs extends View {
     // Whichever page is up, so neither shows its skeleton once it's no longer waiting.
     this.wait.look(Boolean(this.docs || this.error), cx);
     this.activity.log.hear();
-    this.home.skeleton.look(this.activity.log.ready, Boolean(this.docs || this.error), cx, this.home.knowsNeeds());
+    this.activity.log.awake(cx);
+    this.home.skeleton.look(this.activity.log.ready, Boolean(this.docs), cx, this.home.knowsNeeds(), {
+      log: this.activity.log.failed,
+      docs: Boolean(this.error),
+    });
     const want = shared(HANDOFF);
     if (want?.at > this.taken && this.isMine(want) !== false) {
       if (this.turnsNow(want)) this.takeHandoff({ notify() {}, timer: cx.timer, spawn: (task) => cx.spawn(task) });

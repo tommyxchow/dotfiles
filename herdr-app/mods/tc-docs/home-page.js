@@ -197,7 +197,7 @@ export class HomePage {
     if (cx) this.views.ahead(cx); // So each part has a draw of its own from the first one on.
     this.round = new Round();
     this.parts = new Map();
-    this.had = new Map(); // By a part's id: whether the last draw of it had anything, and how many of the lines to spare it took.
+    this.had = new Map(); // By a part's id: whether the last draw of it had anything, whether what it's made of had been read, and how many of the lines to spare it took.
     this.lines = new Map(); // How many of the lines to spare each of LISTS has on screen.
     this.clicks = new Clicks();
     this.looked = new LastLook();
@@ -401,17 +401,25 @@ export class HomePage {
     if (!this.round.has(id, view.motion) && !(this.views.isOld(id) && this.round.skips !== id))
       return this.asItWas(t, view, part, id);
     const el = this.drawn(t, view, part, cx, id);
-    this.had.set(id, { any: Boolean(el), used: spare.used - used });
+    this.had.set(id, {
+      any: Boolean(el),
+      used: spare.used - used,
+      knew: !isLate(part.name) || this.skeleton.knows(part.name, view.log.ready),
+    });
     return this.lateIn(t, view, part, el);
   }
   // One this draw has no time for, with the lines to spare it took. One never drawn has only the room it had the last time Herdr ran.
   asItWas(t, view, part, id) {
-    const { any = true, used = 0 } = this.had.get(id) ?? {};
+    const { any = true, used = 0, knew = true } = this.had.get(id) ?? {};
+    // It had nothing while what it's made of was read, which can be there by now. Its bars stay until its turn comes.
+    const waits = () => this.skeleton.part(t, part.name, null, { ready: view.log.ready, holds: true });
+    if (!any && !knew) return waits();
     if (!any) return this.lateIn(t, view, part, null);
     view.spare.used += used;
     view.spare.left -= used;
     const el = this.views.still(id);
     if (el) return this.lateIn(t, view, part, el);
+    if (isLate(part.name)) return waits() ?? div();
     const px = this.skeleton.tall(part.name);
     return px ? div().h(px).flex_none() : div(); // It still counts, as which columns there are goes by what has something.
   }

@@ -17,7 +17,8 @@ const MARK = 14,
   CARD_GAP = 8,
   CARDS_GAP = 10,
   HEAD = ROW + 8, // A heading, and the space under it.
-  GIVES_UP = 8000; // Herdr can drop a read that had just begun, and then these parts aren't coming.
+  TURNS_MOST = 2000, // How long bars wait for every part to have its turn once what they stand for was read.
+  GIVES_UP = 8000; // What needs you then says it can't tell. The log and the docs are read again, so their bars stay, and only stop pulsing.
 
 // A row as it was: { inset, mark, tag, lines, end, up, low, size, under }, `inset` for how far in it starts, `mark` for an icon before its
 // words or `tag` for how wide what's there instead is, how wide each of its `lines` is, the first `titles` of them `size` large, and `end` what ends the first. `under` is a line
@@ -165,6 +166,9 @@ export class HomeSkeleton {
     this.docsWait = new Wait();
     this.needsWait = new Wait(); // The sidebar says what needs you.
     this.hasDocs = this.hasNeeds = false;
+    this.hasLog = false;
+    this.due = new Set(); // The parts on Home that haven't been drawn since what they're made of was read.
+    this.failed = {}; // Whether the last read of the `log` or the `docs` ended in an error. Another one follows.
     this.sizes = new Map();
     this.kept = {};
   }
@@ -190,21 +194,44 @@ export class HomeSkeleton {
     this.docsWait.start(cx, () => !docs());
     this.needsWait.start(cx, () => !this.hasNeeds && !unsure());
     cx.timer.after(GIVES_UP, (cx) => {
-      this.over = true;
+      this.over = this.wait.calm = this.docsWait.calm = true;
       if (!ready() || !docs() || !this.hasNeeds) cx.notify();
     });
   }
   // Each draw, before any of its parts.
-  look(ready, docs, cx, needs = this.hasNeeds) {
+  look(ready, docs, cx, needs = this.hasNeeds, failed = {}) {
+    this.hasLog = ready;
     this.hasDocs = docs;
+    this.failed = failed;
     this.hasNeeds ||= needs; // It can be gone for a moment later on, when what it last said is still up.
-    this.needsWait.look(this.hasNeeds || this.over, cx);
-    this.wait.look(ready || this.over, cx);
-    this.docsWait.look(docs || this.over, cx);
+    this.due.clear();
+  }
+  // And after them. On a busy PC some have their turn a few draws later (Round), and bars that went before it would leave them empty.
+  drawn(cx) {
+    const { due, failed } = this,
+      haveHad = (wait) => {
+        if (wait.isLate || ![...due].some((name) => this.waitOf(name) === wait)) return true;
+        // One that breaks never has its turn, and the others don't stay unseen for it.
+        if (wait.isLate === undefined && wait.bars !== null) {
+          wait.isLate = false;
+          cx.timer.after(TURNS_MOST, (cx) => {
+            wait.isLate = true;
+            cx.notify();
+          });
+        }
+        return false;
+      };
+    this.needsWait.look((this.hasNeeds || this.over) && haveHad(this.needsWait), cx);
+    this.wait.look((this.hasLog && haveHad(this.wait)) || failed.log, cx);
+    this.docsWait.look((this.hasDocs && haveHad(this.docsWait)) || failed.docs, cx);
+  }
+  // Whether what the part `name` is made of has been read. `log` says it for the log.
+  knows(name, log) {
+    return name === "docs" ? this.hasDocs : name === "needs" ? this.hasNeeds : log;
   }
   // Whether the docs' room is only held so far.
   get awaitsDocs() {
-    return !this.hasDocs && !this.over && this.tall("docs") > 0;
+    return !this.hasDocs && this.tall("docs") > 0;
   }
   // How tall a part was, once it's all there. What only today has is nothing to wait for tomorrow.
   note(name, tall) {
@@ -239,12 +266,14 @@ export class HomeSkeleton {
     return !(px > 0) || (["today", "shipped"].includes(name) && day !== dayOf(now)) ? 0 : px;
   }
   // `el` is the part, or null while there's none, and `whole` says no for one opened to show more than it does at first. It's asked as a size
-  // comes, since a press can draw only the part itself.
-  part(t, name, el, { ready: log, whole = () => true }) {
-    const read = name === "docs" ? this.hasDocs : name === "needs" ? this.hasNeeds : log,
+  // comes, since a press can draw only the part itself. One that `holds` hasn't had its turn to be drawn since it was read, and still waits.
+  part(t, name, el, { ready: log, whole = () => true, holds = false }) {
+    const read = !holds && this.knows(name, log),
       wait = this.waitOf(name),
-      ready = read || Boolean(el) || Boolean(this.over),
+      ready = read || Boolean(el) || (!holds && name === "needs" && Boolean(this.over)),
+      fails = !ready && !this.knows(name, log) && name !== "needs" && this.failed[name === "docs" ? "docs" : "log"],
       px = this.tall(name);
+    if (!ready) this.due.add(name);
     if (read && !el && px) this.note(name, 0);
     if (ready ? !el : !px) return null;
     return div()
@@ -254,7 +283,15 @@ export class HomeSkeleton {
       .flex_none()
       .when(!ready, (e) => e.h(px))
       .when(ready, (e) => e.on_size_change((size) => whole() && this.note(name, size.height)))
-      .children(ready ? [wait.real(div().id(`late-${name}-words`)).child(el)] : [])
+      .children(
+        ready || fails
+          ? [
+              wait
+                .real(div().id(`late-${name}-words`))
+                .child(ready ? el : div().pt(HEAD).text_color(t.dim).child("Couldn't read these. Trying again soon.")),
+            ]
+          : [],
+      )
       .children(px ? this.bars(t, name, ready) : []);
   }
   top() {
