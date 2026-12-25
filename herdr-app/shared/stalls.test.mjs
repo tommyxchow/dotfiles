@@ -154,3 +154,47 @@ test("a job says how long it took, and one that was cut off had half a second", 
   assert.match(trace, /saving took 10000ms, looking took 4000ms/);
   assert.equal(tcStood.job, null);
 });
+
+test("each minute says which panels and rows drew, how often and how long, by kind, and an hour or two of them is kept", async () => {
+  let file = null;
+  await watched({ readTextFile: async () => file, writeTextFile: async (_path, text) => (file = text) });
+  const { draws: began, drawsFile, drew, job, saveDraws } = await loadMod("../shared/stalls.js"),
+    lines = () =>
+      (file ?? "")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line));
+  assert.match(drawsFile(), /herdr-draws\.jsonl$/);
+  Object.assign(globalThis.tcStood, { tally: new Map(), talliedAt: START });
+  drew("tc-side agents", 12, "agent-t2k");
+  drew("tc-side agents", 9, "agent-t9z");
+  drew("tc-side agents", 30);
+  job("a page's tick", () => {});
+  // Herdr cut these off, so nothing said they were over.
+  began("tc-docs");
+  began("tc-docs");
+  began("tc-side agents", "agent-t2k");
+  began(null);
+  globalThis.tcStood.job = { name: "a page's tick", from: Date.now() - 700 };
+  job("a page's tick", () => {});
+  await saveDraws(START + 59_000);
+  assert.deepEqual(lines(), [], "not yet");
+  await saveDraws(START + 60_000);
+  const [{ at, draws }] = lines();
+  assert.equal(at, new Date(START + 60_000).toISOString());
+  assert.deepEqual(draws, {
+    "tc-docs cut": [2, 100],
+    "tc-side agents agent cut": [1, 50],
+    "a page's tick cut": [1, 500],
+    "tc-side agents": [1, 30],
+    "tc-side agents agent": [2, 21],
+    "a page's tick": [2, 0],
+  });
+  await saveDraws(START + 120_000);
+  assert.equal(lines().length, 1, "nothing drew");
+  for (let n = 3; n < 200; n++) {
+    drew("tc-tabs", 1);
+    await saveDraws(START + n * 60_000);
+  }
+  assert.equal(lines().length, 120);
+});

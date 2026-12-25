@@ -45,7 +45,7 @@ const plain = (words) =>
     .replace(/\s+/g, " ")
     .slice(0, 160);
 // Only the first word of an id, since a folder's or a file's name can follow it.
-const kindOf = (id) => /^[a-z]+/.exec(String(id ?? ""))?.[0].slice(0, 40) ?? "";
+export const kindOf = (id) => /^[a-z]+/.exec(String(id ?? ""))?.[0].slice(0, 40) ?? "";
 
 export function failed({ panel, drawing, says, stack = "" }, now = Date.now()) {
   const one = { panel, drawing: kindOf(drawing), says: plain(says), trace: traceOf(stack) },

@@ -98,7 +98,7 @@ export class RowViews {
     for (const id of this.keeps) if (!this.views.has(id)) this.make(cx, id, {});
   }
   make(cx, id, now) {
-    const own = { ...now, told: now, kept: this.keeps.has(id) };
+    const own = { ...now, id, told: now, kept: this.keeps.has(id) };
     own.entity = cx.new(Row, { own });
     this.views.set(id, own);
   }

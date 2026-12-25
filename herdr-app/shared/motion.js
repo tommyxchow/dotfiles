@@ -345,7 +345,7 @@ export class Motion {
       });
     }
     this.used = new Set();
-    draws((this.panel ??= panel()));
+    draws((this.panel ??= panel()), this.own?.id);
     let el;
     try {
       el = drawnBy(() => inDraw(draw, this.used));
@@ -355,7 +355,7 @@ export class Motion {
       throw e;
     }
     this.whole = true;
-    drew(this.panel, this.spent);
+    drew(this.panel, this.spent, this.own?.id);
     follow(this, cx);
     if (this.turns) this.turnSoon();
     return el;

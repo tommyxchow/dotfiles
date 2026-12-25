@@ -62,7 +62,7 @@ import { Sections } from "./sections.js";
 import { textPx } from "./shared/lines.js";
 import { Usage } from "./usage-foot.js";
 import { saveErrors } from "./shared/error-log.js";
-import { BEAT_MS, beat, job } from "./shared/stalls.js";
+import { BEAT_MS, beat, job, saveDraws } from "./shared/stalls.js";
 import { tendEngine } from "./shared/fresh-engine.js";
 import { CLEAR_MS, clearBetween } from "./clearing.js";
 import { TOP, TopHeading, UNDER as TOP_UNDER } from "./top-heading.js";
@@ -203,6 +203,7 @@ export default class SheetSide extends View {
         cx.timer.every(BEAT_MS, () => beat());
         cx.timer.every(ERRORS_MS, (cx) => {
           saveErrors();
+          saveDraws();
           tendEngine(cx);
         });
       }

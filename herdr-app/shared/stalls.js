@@ -4,8 +4,11 @@
 // What it can't tell apart: a press, a job of ours that has no name here, Herdr laying out what we drew, and a stall of Herdr's own. They're
 // all "not in what we time".
 
-import { window } from "herdr";
-import { noted } from "./error-log.js";
+// It also says each minute which panels and rows drew and which jobs ran, how often and how long, so what draws with nobody there has a
+// name (`herdr-draws.jsonl`, beside that log). What Herdr itself lays out, like each step of a fade, isn't in it.
+
+import { readTextFile, window, writeTextFile } from "herdr";
+import { errorFile, kindOf, noted } from "./error-log.js";
 
 export const BEAT_MS = 25; // A stall starts somewhere in a beat, so it's measured short by this at most.
 const STOOD_MS = 100 - BEAT_MS, // A shorter one is hardly felt.
@@ -14,9 +17,14 @@ const STOOD_MS = 100 - BEAT_MS, // A shorter one is hardly felt.
   MANY = 20, // In that time. On 12/24, before its causes were fixed, it was that many in two and a half minutes.
   STARTS_MS = 10_000, // Panels that load again after an install stand still for longer, which is no news.
   CUT_MS = 50, // What a draw had when Herdr cut it off, after which nothing of it runs.
-  JOB_CUT_MS = 500; // And a job.
+  JOB_CUT_MS = 500, // And a job.
+  TALLY_MS = 60_000,
+  TALLIES = 120; // Two hours of them.
 
 const all = (globalThis.tcStood ??= { at: 0, draws: null, job: null, drew: new Map(), stalls: [], startedAt: 0 });
+// By panel, and the kind of row where it's a row: how often, and for how many ms. One that was cut off, or threw, says so.
+all.tally ??= new Map();
+all.talliedAt ??= Date.now();
 all.startedAt = Date.now(); // Each panel loads this file again as it starts.
 
 // What was written to Herdr's shared state since the last beat, by name (one-read.js). Each write there has every panel draw, a moment later.
@@ -29,13 +37,38 @@ function written() {
 
 const add = (to, panel, ms) => to.set(panel, (to.get(panel) ?? 0) + ms);
 // A draw begins, and it's over. One that never says it's over was cut off.
-export function draws(panel) {
-  if (all.draws) add(all.drew, all.draws, CUT_MS);
-  all.draws = panel;
+export function draws(panel, row = "") {
+  if (all.draws) {
+    add(all.drew, all.draws, CUT_MS);
+    tallied(all.draws, all.row, CUT_MS, true);
+  }
+  Object.assign(all, { draws: panel, row });
 }
-export function drew(panel, ms) {
+export function drew(panel, ms, row = "") {
   all.draws = null;
   add(all.drew, panel, ms);
+  tallied(panel, row, ms);
+}
+function tallied(panel, row, ms, cut = false) {
+  const name = [panel, kindOf(row), cut && "cut"].filter(Boolean).join(" "),
+    [n, sum] = all.tally.get(name) ?? [0, 0];
+  all.tally.set(name, [n + 1, sum + ms]);
+}
+export const drawsFile = () => errorFile().replace("herdr-errors", "herdr-draws");
+export async function saveDraws(now = Date.now()) {
+  if (now - all.talliedAt < TALLY_MS) return;
+  const { tally } = all;
+  Object.assign(all, { tally: new Map(), talliedAt: now });
+  if (!tally.size) return;
+  try {
+    const path = drawsFile(),
+      was = await readTextFile(path), // Null when there's none.
+      lines = (was ?? "").split("\n").filter(Boolean),
+      line = JSON.stringify({ at: new Date(now).toISOString(), draws: Object.fromEntries(tally) });
+    await writeTextFile(path, `${[...lines, line].slice(-TALLIES).join("\n")}\n`, was);
+  } catch (e) {
+    console.log(`What drew couldn't be saved: ${e?.message ?? e}`); // The next minute has its own.
+  }
 }
 // Runs a job that comes again and again, and gives what it gives. One within another counts as the outer one.
 export function job(name, work) {
@@ -48,11 +81,14 @@ export function job(name, work) {
   } finally {
     all.job = null;
     add(all.drew, name, Date.now() - from);
+    tallied(name, "", Date.now() - from);
   }
 }
 
 function wasCut() {
-  add(all.drew, all.job.name, Math.min(JOB_CUT_MS, Date.now() - all.job.from));
+  const ms = Math.min(JOB_CUT_MS, Date.now() - all.job.from);
+  add(all.drew, all.job.name, ms);
+  tallied(all.job.name, "", ms, true);
   all.job = null;
 }
 
