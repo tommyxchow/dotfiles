@@ -155,7 +155,8 @@ test("a job says how long it took, and one that was cut off had half a second", 
   assert.equal(tcStood.job, null);
 });
 
-test("each minute says which panels and rows drew, how often and how long, by kind, and an hour or two of them is kept", async () => {
+test("each minute says which panels and rows drew, how often and how long, by kind, and an hour or two of them is kept", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: START }); // On a busy computer a job that does nothing can take a millisecond.
   let file = null;
   await watched({ readTextFile: async () => file, writeTextFile: async (_path, text) => (file = text) });
   const { draws: began, drawsFile, drew, job, saveDraws } = await loadMod("../shared/stalls.js"),
