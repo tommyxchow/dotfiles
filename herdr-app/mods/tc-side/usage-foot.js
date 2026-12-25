@@ -29,7 +29,8 @@ import { DRIFT, isStill, lights } from "./shared/motion.js";
 import { at as faint, boxes } from "./shared/shapes.js";
 import { SLOW, Wait, bar as wordBar } from "./shared/skeleton.js";
 import { foldedTall } from "./shared/sidebar.js";
-import { BUDGET, NEARLY, SPENT, budgetLimit, limitsIn, paceOf, timeOf, until, whenSoon } from "./shared/usage.js";
+import { limitBars } from "./shared/limit-bars.js";
+import { BUDGET, NEARLY, SPENT, budgetLimit, budgetOf, limitsIn, spentOf } from "./shared/usage.js";
 import { takeOver } from "./shared/carry-on.js";
 import { tipOn } from "./shared/tip.js";
 import { HALF_OF_IT, WHOLE, columns, remember, seated, speedOf } from "./usage-past.js";
@@ -416,18 +417,17 @@ export class Usage {
   card(t, limits, now) {
     const shown = this.shown(now);
     this.drew = JSON.stringify(shown);
+    const windows = limits.filter(({ says }) => !says), // What has words of its own is the budget.
+      budget = budgetOf(shared(BUDGET)),
+      bars = limitBars(t, CARD_ROOM, { windows, budget, spent: budget && spentOf(budget, shared(SPENT), now) }, now);
     return v_flex()
       .gap(20)
-      .when(limits.length > 0, (el) =>
+      .when(bars.length > 0, (el) =>
         el.child(
           v_flex()
-            .gap(10)
-            .child(title(t, limits[0].says ? "Claude budget" : "Claude limits"))
-            .children(
-              limits.map((one) =>
-                bar(t, { ...one, high: NEARLY }, one.used, { unit: "used", lines: limitLine(t, one, now) }),
-              ),
-            ),
+            .gap(12)
+            .child(title(t, windows.length ? "Claude limits" : "Claude budget"))
+            .children(bars),
         ),
       )
       .child(
@@ -819,30 +819,9 @@ const named = (t, one, { beside = null, number }) =>
     )
     .child(number);
 const title = (t, words) => div().text_color(t.dim).child(words);
-const resets = ({ resets, says = "" }, now) => (resets ? `Resets in ${until(resets, now)}` : says);
-// Only a pace that won't last is worth a line: "On pace to run out 3:40pm".
-function warns(one, now) {
-  const time = one.resets && timeOf(one),
-    out = time && paceOf({ used: one.used, ...time }, now)?.out;
-  return out ? `On pace to run out ${whenSoon(out)}` : "";
-}
-// When it resets, and at the end of that line what's wrong.
-function limitLine(t, one, now) {
-  const says = resets(one, now),
-    warning = warns(one, now);
-  return says || warning
-    ? [
-        h_flex()
-          .justify_between()
-          .gap(8)
-          .child(div().child(says))
-          .children(warning ? [div().text_color(t.nearly_full_words).child(warning)] : []),
-      ]
-    : [];
-}
 const asItIs = (el) => el;
 // How much of it is used. `around` goes around the number.
-function percentOf(t, { id, high }, { used, old = false, says }, around = asItIs, unit = "") {
+function percentOf(t, { id, high }, { used, old = false, says }, around = asItIs) {
   return div()
     .id(`usage-bar-${id}-number`)
     .font_medium()
@@ -853,8 +832,7 @@ function percentOf(t, { id, high }, { used, old = false, says }, around = asItIs
           .gap(4)
           .justify_end()
           .min_w(used === null ? 28 : 0)
-          .child(figures(used !== null ? `${used}%` : says === NONE ? NONE : BLANK, TEXT))
-          .children(unit ? [unit] : []),
+          .child(figures(used !== null ? `${used}%` : says === NONE ? NONE : BLANK, TEXT)),
       ),
     );
 }
@@ -864,16 +842,14 @@ function bar(
   t,
   one,
   used,
-  { beside = null, lines = [], unit = "", width = CARD_ROOM, old = false, missing = false, number = asItIs } = {},
+  { beside = null, lines = [], width = CARD_ROOM, old = false, missing = false, number = asItIs } = {},
 ) {
   const over = !old && used >= one.high;
   return v_flex()
     .id(`usage-bar-${one.id}`)
     .w(width)
     .gap(5)
-    .child(
-      named(t, one, { beside, number: percentOf(t, one, { used, old, says: missing ? NONE : null }, number, unit) }),
-    )
+    .child(named(t, one, { beside, number: percentOf(t, one, { used, old, says: missing ? NONE : null }, number) }))
     .child(
       div()
         .h(4)

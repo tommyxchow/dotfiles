@@ -27,7 +27,7 @@ import { reviews } from "./home-reviews.js";
 import { HomeSkeleton, isLate } from "./home-skeleton.js";
 import { loose, steps } from "./home-steps.js";
 import { table } from "./home-table.js";
-import { commits, daysOf, hasCommits, hasToday, today, usage } from "./home-side.js";
+import { commits, daysOf, hasCommits, hasToday, today } from "./home-side.js";
 import { LEAD, SECTION, SECTION_SHORT, layoutOf } from "./home-style.js";
 import { switchPx, switcher, textButton } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
@@ -73,9 +73,9 @@ export const SECTIONS = {
   main: kept([needs, asked, agents, reviews, loose]),
   // Under those where there are two columns, and at the end where there's one, which keeps Today in sight.
   more: kept([shipped]),
-  side: kept([today, wrong, docs, decided, usage, repos, commits]),
+  side: kept([today, wrong, docs, decided, repos, commits]),
   halves: [
-    [today, wrong, docs, usage],
+    [today, wrong, docs],
     [decided, repos, commits],
   ].map(kept),
 };
@@ -83,7 +83,7 @@ export const SECTIONS = {
 // only once what it's from is another reading of the log or of the commits, or its room or the hour changes.
 const OWN = new Map([
   [today, { from: (view) => numberOf(view.log.entries), any: hasToday }],
-  [commits, { from: (view) => JSON.stringify(view.commits), any: hasCommits }], // By what's in them, since they're read anew with the plan's limits.
+  [commits, { from: (view) => JSON.stringify(view.commits), any: hasCommits }], // By what's in them, since they're read anew every few minutes.
 ]);
 // The rest of what takes long, each a view of its own too, and drawn again with the page. Herdr stops a draw at 50ms and lays an error over
 // the page, so no one draw may be most of it, and what the pointer lights up in one draws that one alone. Presses in them go
@@ -99,7 +99,7 @@ const APART = new Map([
 ]);
 // And the lists. What each says is worked out with the page, by `part(view)`, since those in the side column share how many lines there
 // are to spare. That gives what draws it, with (theme, { show, clicks }), or null with nothing to show.
-const LISTS = new Set([reviews, loose, shipped, wrong, docs, decided, usage, repos]);
+const LISTS = new Set([reviews, loose, shipped, wrong, docs, decided, repos]);
 // What a section is called where its usual name is taken: on Agents, and as wide as a page with nothing else for the side.
 const ON_AGENTS = "loose-agents",
   wideName = (part) => `${part.name}-wide`;
@@ -754,9 +754,6 @@ export class HomePage {
         this.day = day;
         cx.notify();
       },
-      windows: data.windows(now),
-      budget: data.budget,
-      spent: data.spent,
       show,
       actionOn,
       follow,

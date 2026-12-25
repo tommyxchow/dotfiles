@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 // What needs you and the agents always show.
 export const HIDES = {
   sidebar: ["reviews", "prs", "pushes", "folder", "activity"],
-  home: ["asked", "reviews", "loose", "shipped", "today", "wrong", "docs", "decided", "usage", "repos", "commits"],
+  home: ["asked", "reviews", "loose", "shipped", "today", "wrong", "docs", "decided", "repos", "commits"],
 };
 // Each is the theme's own color behind a kind's word, and the bright one for the word. Red means it needs you, and pink looks the same at this size. Blue is unread.
 const COLORS = {

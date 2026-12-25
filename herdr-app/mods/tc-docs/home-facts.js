@@ -1,4 +1,4 @@
-// What Home shows that isn't the sidebar's to tell: the last weeks' commits and the plan's limits.
+// What Home shows that isn't the sidebar's to tell: the last weeks' commits, and what the budget is at, for the ring at the sidebar's foot.
 // It asks only while a page is on screen, and keeps the last answer so the next page draws whole at once.
 
 import { appHome, exec, home, shared } from "herdr";
@@ -82,12 +82,6 @@ export class HomeData {
       ? { days: commits.days, since: firstMonday(now) }
       : null;
   }
-  // What was counted, as { dollars, at }, with `at` when.
-  get spent() {
-    const { every } = this.budget ?? {},
-      it = this.kept[every];
-    return it && it.from === periodOf(every, Date.now()).from ? { dollars: it.dollars, at: it.at } : null;
-  }
   get budget() {
     return budgetOf(shared(BUDGET));
   }
@@ -147,7 +141,7 @@ export class HomeData {
     keep(`${name}-next`, Math.min(Date.now() + SPEND_MS, new Date(now).setHours(24, 0, 0, 0))); // A new day counts right away.
     if (today === null) return;
     this.keepNew(name, { from, day, at: now, before, dollars: before + today }, cx);
-    setShared(SPENT, { every, from, dollars: before + today }); // The ring at the sidebar's foot has it too.
+    setShared(SPENT, { every, from, dollars: before + today, at: now }); // For the ring at the sidebar's foot, which shows it.
   }
 
   keepNew(name, value, cx) {

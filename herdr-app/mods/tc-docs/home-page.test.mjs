@@ -1777,39 +1777,29 @@ test("a pull request no agent has keeps its place under a moving pointer once it
   assert.equal(listed(), 1);
 });
 
-test("the usage bars come from the sessions' labels, and with none from the week's dollars once there's a budget", async () => {
-  const live = (labels) => ({ address: "k1", state: "live", cwd: "/code", labels }),
-    soon = Math.floor(Date.now() / 1000) + 9000;
-  const both = await mod({ ...shared(CLEAR, work()), terminals: [live({ limits: `5h:81:${soon} 7d:12:${soon}` })] });
-  assert.match(text(both.at("limit-5h")), /5 hours81%resets in 2h 30m/);
-  assert.ok(both.at("limit-7d"));
-  // The week is seven parts of the limit: 12% fills most of the first and nothing after it.
-  const parts = [1, 2, 3, 4, 5, 6, 7].map((n) => style(both.at(`limit-7d-bar-${n}`), "w"));
-  assert.ok(parts[0] > 30 && parts.slice(1).every((w) => w === 0), JSON.stringify(parts));
-  assert.equal(both.at("limit-7d-bar-8"), null);
-
-  const none = await mod({ ...shared(CLEAR, work()), terminals: [live({ model: "Opus" })] });
-  none.tick();
-  await none.settle();
-  assert.equal(none.at("section-usage"), null);
-  assert.ok(!none.asked.some(([name]) => name === "token-spend"), "no budget, so nothing is read");
-
-  const budget = await mod({
-    ...shared(CLEAR, work(), { "tc.home.budget": 250 }),
-    terminals: [live({ model: "Opus" })],
-    execs: { "token-spend": { dollars: 200 } },
-  });
-  budget.tick();
-  await budget.settle();
-  assert.match(text(budget.at("section-usage")), /This week80%about \$200 of \$250/);
-});
-
-test("the older label counts only where a session still runs, and where none has the newer one", async () => {
-  const k = (labels, agent = true) => ({ address: "k1", state: "live", cwd: "/code", program: { agent }, labels }),
-    bars = async (...all) => (await mod({ ...shared(CLEAR, work()), terminals: all })).at("section-usage");
-  assert.match(text(await bars(k({ usage: "7d 60%" }))), /7 days60%/);
-  assert.equal(await bars(k({ usage: "5h 82%" }, false)), null, "a shell whose session quit");
-  assert.equal(await bars(k({ usage: "5h 82%" }), k({ limits: "7d:12:1" })), null);
+test("the plan's use isn't on Home, which still counts what a budget is at, for the ring at the sidebar's foot", async () => {
+  const live = (labels) => ({ address: "k1", state: "live", cwd: "/code", program: { agent: true }, labels }),
+    soon = Math.floor(Date.now() / 1000) + 9000,
+    look = async (labels, more = {}) => {
+      const page = await mod({
+        ...shared(CLEAR, work(), more),
+        terminals: [live(labels)],
+        execs: { "token-spend": { dollars: 200 } },
+      });
+      page.tick();
+      await page.settle();
+      assert.equal(page.at("section-usage"), null);
+      return { counted: page.asked.some(([name]) => name === "token-spend"), spent: saidNow["tc.home.spent"] };
+    };
+  assert.equal(
+    (await look({ limits: `5h:81:${soon}` }, { "tc.home.budget": 250 })).counted,
+    false,
+    "its limits say more",
+  );
+  assert.equal((await look({ model: "Opus" })).counted, false, "no budget, so nothing is read");
+  const { spent } = await look({ model: "Opus" }, { "tc.home.budget": 250 });
+  assert.deepEqual([spent.every, spent.dollars], ["week", 200]);
+  assert.ok(Date.now() - spent.at < 10_000, "with when, for a card that says it's from another day");
 });
 
 const DAY = 86_400_000;
@@ -1890,7 +1880,7 @@ test("every color on the page is one Herdr can read, on each day of the week, in
         );
         page.it.data.reload();
         const drawn = page.draw();
-        for (const id of [`day-${dayOf(Date.now())}`, "needs-doc 1-card", "limit-5h", "agent-done-card"])
+        for (const id of [`day-${dayOf(Date.now())}`, "needs-doc 1-card", "agent-done-card"])
           assert.ok(find(drawn, id), id);
         check(drawn);
       });
@@ -3095,7 +3085,6 @@ const PARTS = [
   "wrong",
   "docs",
   "decided",
-  "usage",
   "repos",
   "commits",
 ];
@@ -3388,7 +3377,7 @@ test("the lines the side column has to spare settle as a section comes and goes,
   const settles = () => {
     for (let frames = 1; frames < 40; frames++) {
       const asked = page.pageDraws(),
-        column = findAll(page.draw(), (el) => el.handlers?.on_size_change && find(el, "section-usage")).at(-1),
+        column = findAll(page.draw(), (el) => el.handlers?.on_size_change && find(el, "section-commits")).at(-1),
         now =
           100 * count(column, (el) => /^section-/.test(el.elementId ?? "")) +
           20 * count(column, (el) => style(el, "line_height") === "20px");

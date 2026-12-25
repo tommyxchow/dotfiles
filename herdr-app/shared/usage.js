@@ -1,4 +1,4 @@
-// How much of the Claude plan is used, for the usage chart on Home and the ring at the sidebar's foot: the plan's windows, or the week's or the month's dollars against a budget where a plan has none.
+// How much of the Claude plan is used, for the ring at the sidebar's foot and its card: the plan's windows, or the week's or the month's dollars against a budget where a plan has none.
 // No Herdr imports, so Node can test it.
 
 import { clock, daysAgo, duration, longDay, thousands } from "./format.js";
@@ -172,15 +172,19 @@ export function periodOf(every, now) {
   return { from: from.getTime(), to: to.getTime() };
 }
 
-// Where the budget is kept, and what's been spent of it so far, as Home last counted it: { every, from, dollars }. A plain
+// Where the budget is kept, and what's been spent of it so far, as Home last counted it: { every, from, dollars, at }. A plain
 // number is a week's, from before there were others.
 export const BUDGET = "tc.home.budget",
   SPENT = "tc.home.spent";
 export const budgetOf = (it) => (typeof it === "number" ? { aim: it, limit: null, every: "week" } : (it ?? null));
-// The two as one of the ring's limits, or null with no budget or nothing counted in this week or month yet.
-export function budgetLimit(budget, spent, now) {
-  const it = budgetOf(budget);
-  if (!it || spent?.every !== it.every || spent.from !== periodOf(it.every, now).from) return null;
+// What was spent of a budget, or null with nothing counted in this week or month yet. One from before 12/25 doesn't say when.
+export const spentOf = ({ every }, spent, now) =>
+  spent?.every === every && spent.from === periodOf(every, now).from ? { ...spent, at: spent.at ?? now } : null;
+// The two as one of the ring's limits, or null with no budget or nothing counted.
+export function budgetLimit(budget, all, now) {
+  const it = budgetOf(budget),
+    spent = it && spentOf(it, all, now);
+  if (!spent) return null;
   return {
     id: it.every,
     name: `This ${it.every}`,

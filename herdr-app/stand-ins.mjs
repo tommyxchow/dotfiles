@@ -16,7 +16,8 @@ import { fileURLToPath } from "node:url";
 import { ACTIVITY_DIR, dayFile, dayOf } from "./shared/activity.js";
 
 const here = fileURLToPath(import.meta.url),
-  LIMITS = { limits: "7d:41:" },
+  resetsIn = (hours) => Math.round(Date.now() / 1000 + hours * 3600),
+  LIMITS = { limits: `7d:41:${resetsIn(70)}` },
   OPUS = { model: "Opus 5.6", effort: "high", ctx: "31% 124K/400K", ...LIMITS };
 
 // `says` is every state it reports, in order: its turn ends where "working" does. `under` is who started it: that one has no tab, as
@@ -116,7 +117,7 @@ const PARTS = [
       ctx: "62% 124K/200K",
       model: "Opus 5.6",
       effort: "high",
-      limits: "5h:82: 7d:40:",
+      limits: `5h:82:${resetsIn(2)} 7d:40:${resetsIn(70)}`,
     },
   },
   {

@@ -76,7 +76,8 @@ import { FLOAT_TALL, findSteps, floatBar, floatCorner, floatRow, floatRule, floa
 import { clock, compact, count, day, duration, moment, thousands } from "./shared/format.js";
 import { gistLines } from "./shared/gist-view.js";
 import { NEEDS, WORK } from "./shared/home-data.js";
-import { CARD_ENDS, CARD_SIDE, CardParts, HoverCards } from "./shared/hover-card.js";
+import { CARD_ENDS, CARD_ROOM, CARD_SIDE, CardParts, HoverCards } from "./shared/hover-card.js";
+import { limitBars } from "./shared/limit-bars.js";
 import { answeredCard, docCard, questionCard } from "./shared/inbox-cards.js";
 import { DAY } from "./shared/day-light.js";
 import { headlineColor, lamp, pageEdge } from "./shared/lamp.js";
@@ -1408,6 +1409,30 @@ const WORKERS = {
       },
       { make: (cx) => ({ full: new Usage(cx, false), high: new Usage(cx, false), first: new Usage(cx, false) }) },
     ),
+    part("What the plan has left", (t) => {
+      const now = Date.now(),
+        hours = (many) => now + many * 3_600_000,
+        windows = (used, week) => [
+          { id: "5h", name: "5 hours", used, resets: hours(2) },
+          { id: "7d", name: "7 days", used: week, resets: hours(80) },
+        ],
+        bars = (what) =>
+          surface(
+            t,
+            v_flex()
+              .gap(12)
+              .children(limitBars(t, CARD_ROOM, what, now)),
+          ),
+        budget = { aim: 300, limit: 500, every: "month" };
+      return [
+        ["Room to spare", bars({ windows: windows(22, 31) })],
+        ["On its way to run out, and used up", bars({ windows: windows(100, 78) })],
+        ["No reset known", bars({ windows: [{ id: "7d", name: "7 days", used: 41, resets: null }] })],
+        ["A budget", bars({ windows: [], budget, spent: { dollars: 180, at: now } })],
+        ["Past what you aim for", bars({ windows: [], budget, spent: { dollars: 410, at: now } })],
+        ["Not counted yet", bars({ windows: [], budget })],
+      ];
+    }),
     part("A push that failed", (t) => {
       const at = Date.now(),
         on = failureOf(2),

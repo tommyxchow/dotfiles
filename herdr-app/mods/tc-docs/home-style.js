@@ -4,7 +4,6 @@
 
 import { STEPS } from "./shared/steps.js";
 import { mix } from "./shared/look.js";
-import { NEARLY } from "./shared/usage.js";
 
 // The page's text sizes over the shared 13: the headline, and what a card asks. `SMALL` is under a chart.
 export const HEADLINE = 30,
@@ -140,8 +139,6 @@ export const DOT = 6,
   STACK = 8,
   STACKS = 34,
   STACKS_MOST = 58;
-// How thick a limit's bar is.
-export const LIMIT = 6;
 
 // The commit grid in `room`: { wide, pitch, size, round, tall, left(week), months }. Its squares are as large as fit, in
 // whole pixels so their edges stay sharp, up to 17, past which it outweighs the lists beside it. It ends level with
@@ -168,6 +165,3 @@ export const MONTH = 30;
 const SHADES = [0.4, 0.62, 0.82, 1];
 export const dayFill = (t, strength) => (strength ? mix(t.background, t.finished, SHADES[strength - 1]) : t.selected);
 export const ahead = (t) => mix(t.background, t.dim, 0.4);
-// A limit's bar, amber once it's nearly used up. Red is only for what needs you.
-export const limitFill = (t, used) => (used >= NEARLY ? t.nearly_full : t.dim);
-export const limitText = (t, used) => (used >= NEARLY ? t.nearly_full_words : t.foreground);

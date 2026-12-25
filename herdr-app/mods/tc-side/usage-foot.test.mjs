@@ -326,7 +326,7 @@ test("the card has each limit with its reset, the memory moved to disk, and the 
     words = text(it);
   assert.match(
     words,
-    /Claude limits.*5 hours41%usedResets in 2h.*7 days62%usedResets in 3d.*This computer.*CPU.*23%.*RAM71%.*Swap2\.9 of 22 GB/,
+    /Claude limits.*5 hours41%used, resets in 2h.*of the 5 hours gone.*7 days62%used, resets in 3d.*of the week gone.*This computer.*CPU.*23%.*RAM71%.*Swap2\.9 of 22 GB/,
   );
   assert.deepEqual(rowsOf(it), [
     "t5Finished 3h ago14 GB",
@@ -342,11 +342,38 @@ test("the card has each limit with its reset, the memory moved to disk, and the 
   );
 });
 
+test("the card has the week in seven, a mark at now and where it ends", async (test) => {
+  const noon = new Date().setHours(12, 0, 0, 0),
+    at = (h) => Math.round((noon + h * 3_600_000) / 1000);
+  test.mock.method(Date, "now", () => noon);
+  const live = (labels, more) => [session("t1", { labels, ...more })],
+    bars = async (sessions) => (await foot({ sessions })).card(),
+    it = await bars(live({ limits: `5h:41:${at(2.5)} 7d:36:${at(84)}` })),
+    fills = (id) => [1, 2, 3, 4, 5, 6, 7].map((n) => style(find(it, `limit-${id}-bar-${n}`), "w"));
+  assert.match(
+    text(find(it, "limit-7d")),
+    /^7 days36%used, resets in 3d.*50% of the week gone, on pace to end at 72%$/,
+  );
+  // 36% fills two sevenths and half of the third.
+  const [one, two, three, ...rest] = fills("7d");
+  assert.ok(one > 30 && two > 30 && three > 0.4 * one && three < 0.7 * one, JSON.stringify([one, two, three]));
+  assert.ok(rest.every((w) => w === 0));
+  assert.ok(find(it, "limit-7d-even") && find(it, "limit-5h-even"), "and each has its mark");
+  assert.equal(find(it, "limit-5h-bar-2"), null, "only the week is in days");
+
+  assert.match(text(await bars(live({ usage: "7d 60%" }))), /7 days60%/, "the older label, with no reset");
+  assert.doesNotMatch(
+    text(await bars(live({ usage: "5h 82%" }, { program: {} }))),
+    /5 hours/,
+    "a shell whose session quit",
+  );
+});
+
 test("a limit on its way to run out says when, and one that's used up closes the ring", async (test) => {
   const noon = new Date().setHours(12, 0, 0, 0); // Near midnight the line names the day too.
   test.mock.method(Date, "now", () => noon);
   const { card } = await foot({ sessions: [session("t1", { labels: { limits: `5h:70:${hours(3)}` } })] });
-  assert.match(text(await card()), /5 hours70%usedResets in 3hOn pace to run out \d+:\d\d[ap]m/);
+  assert.match(text(await card()), /5 hours70%used, resets in 3h.*run out/);
   const { partOf } = await loadMod("tc-side/meters.js");
   assert.deepEqual([0, 1, 50, 99, 100, 130].map(partOf), [0, 0.04, 0.5, 0.96, 1, 1]);
 });
@@ -360,7 +387,7 @@ test("with no limits it's a budget's ring, and with neither CPU and RAM alone", 
   };
   assert.match(
     text(await (await foot({ sessions: bare, shared: own })).card()),
-    /Claude budget.*This week25%usedAbout \$20 of \$80/,
+    /Claude budget.*This week25%about \$20 of \$80/,
   );
   assert.doesNotMatch(
     text(
@@ -371,9 +398,11 @@ test("with no limits it's a budget's ring, and with neither CPU and RAM alone", 
         })
       ).card(),
     ),
-    /budget/,
+    /\$20/,
     "last week's says nothing of this one",
   );
+  const old = { ...own, "tc.home.spent": { ...own["tc.home.spent"], at: Date.now() - 86_400_000 } };
+  assert.match(text(await (await foot({ sessions: bare, shared: old })).card()), /This week25%.*Last counted/);
   assert.deepEqual(await metersOf({ sessions: bare }), ["cpu", "memory"]);
 });
 
@@ -402,7 +431,7 @@ test("without Node, or with nothing measured, the ring still stands, and the car
   assert.equal(label(at("usage")), "Claude 62%, CPU not known, RAM not known");
   assert.match(
     text(await card()),
-    /5 hours41%.*This computerCouldn't measure all of itCPU\u00a0––.*Down–Peak in 1m.*RAM–In use–Swap–.*Couldn't measure the sessions.*Leftover programsNone$/,
+    /5 hours41%used.*This computerCouldn't measure all of itCPU\u00a0––.*Down–Peak in 1m.*RAM–In use–Swap–.*Couldn't measure the sessions.*Leftover programsNone$/,
   );
 });
 
