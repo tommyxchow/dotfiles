@@ -58,7 +58,9 @@ export const SMALL_THINGS = {
       ),
     ),
     one("Session in words", 160, 24, (t) =>
-      h_flex().children(named(t, "Send to nav-flicker", [{ name: "nav-flicker", app: CLAUDE }])),
+      h_flex()
+        .line_height("18px") // As every panel draws it. By itself a line is a part of a pixel taller, and the icon falls on the next one.
+        .children(named(t, "Send to nav-flicker", [{ name: "nav-flicker", app: CLAUDE }])),
     ),
   ],
   Marks: [

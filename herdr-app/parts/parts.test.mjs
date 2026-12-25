@@ -460,14 +460,39 @@ test("words with no room are found, unless something shows the rest", () => {
 test("an icon off the middle of its words is found", () => {
   const row = (n, y, top) => [
     leaf(n, "icon", "mods/x/check.svg", [[2, top, 10, 10]], { row: [y] }),
-    leaf(n + 1, "words", "H", [[16, y, 6, 10]], { row: [y] }),
+    leaf(n + 1, "words", "HIK"[n / 2], [[16, y, 6, 10]], { row: [y] }),
   ];
   const leaves = [...row(0, 4, 4), ...row(2, 24, 24), ...row(4, 44, 46)];
   ink(lit(30, 60, leaves), leaves);
   assert.deepEqual(
     offLine(leaves).map(({ says }) => says),
-    ["check.svg is 2.0px lower beside “H” than it is elsewhere"],
+    ["check.svg is 2.0px lower beside “K” than it is elsewhere"],
   );
+});
+
+test("what's usual for an icon is told by different places, not by one that's drawn often", () => {
+  const row = (n, says, by, { part = "p", size = 14 } = {}) => [
+    leaf(n, "icon", "mods/x/bell.svg", [[2, 2 + n * 8 + by, 10, 10]], { part, row: [n] }),
+    leaf(n + 1, "words", says, [[16, 2 + n * 8, 6, 10]], { part, size, row: [n] }),
+  ];
+  const at = (leaves) => (
+      ink(lit(30, 200, leaves), leaves),
+      offLine(leaves).map(({ part, says }) => `${part}: ${says}`)
+    ),
+    right = [...row(0, "H", 0), ...row(2, "I", 0), ...row(4, "K", 0)],
+    many = [6, 8, 10, 12, 14].flatMap((n) => row(n, "D", 1, { part: `page ${n}` }));
+  assert.deepEqual(
+    at([...right, ...many]),
+    ["page 6: bell.svg is 1.0px lower beside “D” than it is elsewhere, and in 4 more places"],
+    "a card's mistake on five pages is no rule, and is one mistake",
+  );
+  assert.deepEqual(
+    at([...right, ...row(6, "D", 1, { part: "small", size: 13 })]),
+    ["small: bell.svg is 1.0px lower beside “D” than it is elsewhere"],
+    "too few of that size",
+  );
+  const low = [6, 8, 10, 12].flatMap((n) => row(n, "DBEP"[n / 2 - 3], 1, { part: "low" }));
+  assert.equal(at([...right, ...low]).length, 1, "what's right in a few places can be in the others");
 });
 
 // Text drawn as blocks of 8px, `at` how far down each of its lines is and `x` how far in.
@@ -567,6 +592,25 @@ test("lines that nearly start or end on one edge are found", () => {
     line(n + 1, "7", y, { x, wide, within: [n + 1, `row ${n}`, "list"] }),
   ];
   assert.deepEqual(found(nearly, [...week(0, 2, 83, 8), ...week(2, 22, 79, 16)]), [], "in the middle of a column");
+  const middle = [line(0, "Nothing here", 2, { x: 10, wide: 100 }), line(1, "Ask for one", 22, { x: 14, wide: 92 })];
+  assert.deepEqual(found(nearly, middle), [], "two lines in the middle");
+  const button = [
+    leaf(0, "icon", "mods/x/check.svg", [[2, 2, 10, 8]]),
+    line(1, "nav-flicker", 2, { x: 16 }),
+    line(2, "Go to", 22, { x: 12 }),
+  ];
+  assert.deepEqual(found(nearly, button), [], "a name after its icon, and a button's words");
+  const under = [button[0], button[1], line(2, "What it does", 22, { x: 20 })];
+  assert.equal(found(nearly, under).length, 1, "what's under it starts further in, which no icon explains");
+});
+
+test("a pixel that only looks like a line of its own is none", () => {
+  const says = "Push to main",
+    push = leaf(0, "words", says, [
+      [2, 2, 70, 8],
+      [2, 24, 1, 1],
+    ]);
+  assert.deepEqual(found(alone, [push]), []);
 });
 
 test("words under what floats over a page aren't over each other, nor is code in its colors", () => {
@@ -582,17 +626,53 @@ test("words under what floats over a page aren't over each other, nor is code in
   assert.equal(pair({ page: true, floats: 7 }, { page: true, floats: null }), 0);
   assert.equal(pair({ page: true, floats: 7 }, { page: true, floats: 7 }), 1, "both in one menu");
   assert.equal(pair({ floats: 7 }, { floats: null }), 1, "a part floats over nothing");
-  assert.equal(pair({ prose: true }, {}), 0);
-  assert.equal(pair({ kind: "icon", ink: undefined }, {}), 0, "one whose place isn't known");
-  assert.equal(pair({ says: "      const to" }, {}), 0);
-  assert.equal(pair({ says: "\n\n  100" }, {}), 0);
+  assert.equal(pair({ prose: true, says: "It waits." }, { says: "11:10pm" }), 1, "a time that runs into a doc's words");
+  const block = (says) => [
+    leaf(0, "words", says, [[2, 4, 40, 10]], { prose: true }),
+    leaf(1, "words", "const", [[39, 4, 12, 10]]),
+  ];
+  const over = (leaves) => overlaps(ink(lit(60, 20, leaves), leaves)).length;
+  assert.deepEqual([over(block("```\nconst to = 2;\n```")), over(block("It waits."))], [0, 1], "code in its colors");
 });
 
-test("an icon a few far pixels were taken for isn't measured by them", () => {
+test("an icon a few far pixels were taken for is measured without them", () => {
   const icon = (more) => leaf(0, "icon", "mods/x/plane.svg", [[4, 4, 10, 10], ...more], { row: ["one"] }),
     count = leaf(1, "words", "1", [[20, 5, 4, 8]], { row: ["one"], size: 13 });
   assert.deepEqual(found(offLine, [icon([]), count]), []);
-  assert.deepEqual(found(offLine, [icon([[4, 140, 2, 2]]), count]), []);
+  const far = [icon([[4, 140, 2, 2]]), count];
+  assert.deepEqual(found(offLine, far), []);
+  assert.deepEqual(far[0].ink.bottom, 14);
+  const under = [icon([[4, 140, 2, 2]]), leaf(1, "words", "11:10pm", [[12, 4, 20, 10]])];
+  assert.equal(overlaps(ink(lit(60, 160, under), under)).length, 1, "and what it lies over is still found");
+});
+
+test("two that only seem to mix where neither stands aren't over each other", () => {
+  const leaves = [leaf(0, "words", "Up here", [[2, 2, 20, 8]]), leaf(1, "words", "Down there", [[2, 60, 20, 8]])],
+    photos = lit(60, 80, leaves),
+    put = (code, x, y) => {
+      for (const [photo, { data }] of photos.entries())
+        for (let light = 0; light < 3; light++)
+          if ((code >> (3 * photo + light)) & 1) data[(y * 60 + x) * 4 + light] = 255;
+    };
+  for (let i = 0; i < 9; i++) {
+    const [x, y] = [40 + (i % 2) * 3, 14 + Math.floor(i / 2) * 5];
+    put(CODES[0], x, y);
+    put(CODES[1], x, y + 2);
+    put(CODES[0] | CODES[1], x, y + 1);
+  }
+  assert.deepEqual(overlaps(ink(photos, leaves)), []);
+});
+
+test("an icon that's only seen far from its own middle has no place, and stops nothing", () => {
+  const leaves = [
+    leaf(0, "icon", "mods/x/plane.svg", [
+      [100, 2, 12, 5],
+      [2, 150, 12, 4],
+    ]),
+    leaf(1, "words", "11:10pm", [[109, 2, 20, 4]]),
+  ];
+  assert.deepEqual(overlaps(ink(lit(140, 160, leaves), leaves)), []);
+  assert.deepEqual(offLine(leaves), []);
 });
 
 test("a button on a picture is found, and what plays a video isn't", () => {
@@ -622,26 +702,143 @@ test("one state or one session with two icons is found, and one name for two thi
   assert.deepEqual(found(twoLooks, session(true, "claude-30")), [], "in another size");
   assert.deepEqual(found(twoLooks, session(true, "file-text")), [], "a doc of that name");
   assert.deepEqual(found(twoLooks, session(false, "opencode-14")), [], "parts have made-up sessions of their own");
+  // What it wears is a drawing of its own over the icon (shared/program-mark.js), by whoever is free on that made-up day.
+  const worn = (n, part, wears, top = 3) => [
+    ...one(n, part, "claude-14", "tax", { page: true, within: [n, `box ${n}`] }),
+    leaf(n + 2, "icon", `mods/x/claude-wears-${wears}-14.svg`, [[1, top + n * 12, 10, 4]], {
+      part,
+      row: [n],
+      page: true,
+      within: [n + 2, `box ${n}`],
+    }),
+  ];
+  assert.deepEqual(found(twoLooks, [...worn(0, "Home", "mask"), ...worn(3, "Hills", "shades")]), []);
+  const hat = worn(1, "Home", "hat", 2);
+  assert.deepEqual(found(offLine, hat), [], "a hat covers the top of what it's on");
+});
+
+test("a session's name under a question that wraps is no next sentence of it", () => {
+  const asks = (last) => [
+    line(0, "Which date goes on an invoice that came back", 2),
+    line(1, "and went out again a week later?", 20),
+    line(2, last, 42),
+  ];
+  assert.deepEqual(found(uneven, asks("Invoice export")), []);
+  assert.equal(found(uneven, asks("It is the second date.")).length, 1);
+});
+
+test("where a capital runs on into a letter with a tail, there's no middle to go by", () => {
+  const icon = leaf(0, "icon", "mods/x/bot.svg", [[2, 3, 10, 8]], { row: ["r"], size: 13 }),
+    words = (gap) =>
+      leaf(
+        1,
+        "words",
+        "Agents",
+        [
+          [16, 3, 8, 9],
+          [24 + gap, 5, 6, 10],
+        ],
+        { row: ["r"], size: 13 },
+      );
+  assert.deepEqual(found(offLine, [icon, words(1)]), []);
+  assert.deepEqual(found(offLine, [icon, words(0)]), []);
 });
 
 test("what a page's own views draw has numbers of its own, kept over all five photos", async () => {
-  const { ink: asked, inkOf, SPARE } = await loadMod("../parts/tc-parts/ink.js"),
+  const { cutOff, drawsSvg, ink: asked, inkOf, SPARE } = await loadMod("../parts/tc-parts/ink.js"),
     was = { ...asked },
-    draws = (view, many) => inkOf("page", view, () => asked.leaves?.push(...Array(many).fill("leaf")));
+    draws = (view, many) =>
+      inkOf("page", view, () => {
+        for (let i = 0; i < many; i++) drawsSvg("mods/tc-docs/check.svg");
+      }),
+    views = () => [...asked.views].map(([view, { first, leaves }]) => [view, first, leaves.length]);
   try {
     draws("one", 3);
-    Object.assign(asked, { photo: 0, views: new Map(), next: 40 });
+    Object.assign(asked, { photo: 0, views: new Map(), next: 40, color() {} });
     draws("one", 3);
     draws("other", 2);
     draws("one", 3);
-    assert.deepEqual(
-      [...asked.views].map(([view, { first, leaves }]) => [view, first, leaves.length]),
-      [
-        ["one", 40, 3],
-        ["other", 43 + SPARE, 2],
-      ],
-    );
+    assert.deepEqual(views(), [
+      ["one", 40, 3],
+      ["other", 43 + SPARE, 2],
+    ]);
     assert.deepEqual([asked.leaves, asked.first], [was.leaves, was.first], "and the part round them goes on");
+    assert.deepEqual(cutOff(), []);
+    // Herdr ends a draw that takes too long there and then, with nothing after it run, not even a `finally`.
+    Object.assign(asked, { views: new Map([["cut", { page: "page", first: 40, leaves: Array(30), isCut: true }]]) });
+    asked.next = 40 + 30 + SPARE;
+    draws("other", 2);
+    assert.deepEqual(cutOff(), ["page"]);
+    draws("cut", 50);
+    assert.deepEqual(views(), [
+      ["cut", 72 + 2 * SPARE, 50],
+      ["other", 70 + SPARE, 2],
+    ]);
+    assert.deepEqual(cutOff(), [], "one that's whole before the first photo is taken");
+    asked.views.get("cut").isCut = true;
+    asked.photo = 2;
+    draws("cut", 50);
+    assert.deepEqual(cutOff(), ["page"], "its numbers aren't the same in every photo");
+  } finally {
+    Object.assign(asked, was);
+  }
+});
+
+test("a view that has nothing at first has numbers of its own all the same", async () => {
+  const { drawsSvg, ink: asked, inkOf, SPARE } = await loadMod("../parts/tc-parts/ink.js"),
+    was = { ...asked },
+    draws = (view, many) =>
+      inkOf("page", view, () => {
+        for (let i = 0; i < many; i++) drawsSvg("mods/tc-docs/check.svg");
+      });
+  try {
+    Object.assign(asked, { photo: 0, views: new Map(), next: 40, color() {} });
+    draws("empty", 0);
+    draws("other", 2);
+    draws("empty", 3);
+    assert.deepEqual(
+      [...asked.views.values()].map(({ first }) => first),
+      [40, 40 + SPARE],
+    );
+  } finally {
+    Object.assign(asked, was);
+  }
+});
+
+test("a draw that's cut off has used the numbers it got to", async () => {
+  const { drawsSvg, ink: asked, inkOf, SPARE } = await loadMod("../parts/tc-parts/ink.js"),
+    was = { ...asked };
+  try {
+    Object.assign(asked, { photo: 0, views: new Map(), next: 40, color() {} });
+    inkOf("page", "one", () => {
+      drawsSvg("mods/tc-docs/check.svg");
+      drawsSvg("mods/tc-docs/check.svg");
+      assert.equal(asked.next, 42 + SPARE);
+    });
+  } finally {
+    Object.assign(asked, was);
+  }
+});
+
+test("what floats is known in the photos too, where nothing is filled", async () => {
+  const { ink: asked, unlights } = await loadMod("../parts/tc-parts/ink.js"),
+    was = { ...asked },
+    ran = [],
+    element = Object.fromEntries(
+      ["absolute", "bg", "shadow_2xl"].map((name) => [
+        name,
+        function () {
+          ran.push(name);
+          return this;
+        },
+      ]),
+    );
+  unlights(element);
+  try {
+    Object.assign(asked, { photo: 0, leaves: [] });
+    const menu = Object.create(element).absolute().bg("#111111");
+    assert.deepEqual([menu.loose, menu.filled, ran], [true, true, ["absolute"]]);
+    assert.equal(Object.create(element).shadow_2xl().raised, true);
   } finally {
     Object.assign(asked, was);
   }

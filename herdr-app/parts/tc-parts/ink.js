@@ -21,7 +21,7 @@ export const codeOf = (number) => codes[number % codes.length];
 const hex = (code, photo) => `#${[0, 1, 2].map((light) => ((code >> (3 * photo + light)) & 1 ? "ff" : "00")).join("")}`;
 
 // `photo` is which of the five, or null while nothing is being asked. `leaves` is what the part now drawing has so far.
-export const ink = (globalThis.sinkInk ??= { photo: null, first: 0, leaves: null });
+export const ink = (globalThis.sinkInk ??= { photo: null, first: 0, leaves: null, views: new Map(), next: 0 });
 // Numbers left free after a part's or a view's, for one that draws a few more the next time.
 export const SPARE = 16;
 const PICTURE = 96;
@@ -31,17 +31,23 @@ const PICTURE = 96;
 export function inkOf(page, view, draw) {
   if (ink.photo === null) return draw();
   const { first, leaves, boxes } = ink;
-  if (!ink.views.has(view)) ink.views.set(view, { page, first: ink.next, leaves: [] });
-  const own = ink.views.get(view);
-  own.leaves = [];
+  let own = ink.views.get(view);
+  // Herdr stops a draw that takes too long there and then, so this one may have got to fewer than it has, and starts on numbers that are free.
+  if (!own || own.isCut) ink.views.set(view, (own = { page, first: ink.next, isLate: Boolean(own && ink.photo) }));
+  ink.next = Math.max(ink.next, own.first + SPARE); // Also for one that has nothing yet.
+  Object.assign(own, { leaves: [], isCut: true });
   Object.assign(ink, { first: own.first, leaves: own.leaves, boxes: null });
   try {
     return draw();
   } finally {
-    ink.next = Math.max(ink.next, own.first + own.leaves.length + SPARE);
+    own.isCut = false;
     Object.assign(ink, { first, leaves, boxes });
   }
 }
+// The pages with a view that isn't whole in every photo, whose numbers say nothing.
+export const cutOff = () => [
+  ...new Set([...ink.views.values()].filter(({ isCut, isLate }) => isCut || isLate).map(({ page }) => page)),
+];
 
 // Herdr keeps a fade by the name of what fades, so two examples of one part each have names of their own.
 const own = (name) => `${ink.at ?? ""}${name} ${STAMP}`;
@@ -63,8 +69,38 @@ function leaf(el, kind, says) {
       boxes.set(at, { says: String(says), px }).set(String(says), { says: String(says), px }),
     );
   }
+  if (ink.photo !== null) ink.next = Math.max(ink.next, number + 1 + SPARE);
   if (ink.photo !== null) ink.color.call(el, (el.lit = hex(codeOf(number), ink.photo)));
   el.leaf = ink.leaves[at];
+}
+
+// For the photos nothing fills, lights or has a color of its own. A border keeps its width, or everything would move. What floats over a page is
+// there to cover it (`floats` in main.js): what has the shadow of a menu (shared/look.js), or its own place and fill. So that's noted, in the photos too.
+export function unlights(element) {
+  for (const name of [
+    "bg",
+    "shadow",
+    "shadow_sm",
+    "shadow_md",
+    "shadow_lg",
+    "shadow_2xl",
+    "text_color",
+    "hover",
+    "active",
+  ]) {
+    const own = element[name];
+    if (own)
+      element[name] = function (...given) {
+        if (name === "bg") this.filled = true;
+        if (name === "shadow_2xl") this.raised = true;
+        return ink.photo === null || !ink.leaves ? own.apply(this, given) : this;
+      };
+  }
+  const { absolute } = element;
+  element.absolute = function () {
+    this.loose = true;
+    return absolute.call(this);
+  };
 }
 
 // Herdr keeps its elements past a reload of a mod, so what an earlier load put on them comes off first, and probe.js goes on again after this.
@@ -91,37 +127,7 @@ function leaf(el, kind, says) {
     }
     return w.call(this, px);
   };
-  const unlit = (name) => {
-    const own = element[name];
-    if (own)
-      element[name] = function (...given) {
-        return ink.photo === null || !ink.leaves ? own.apply(this, given) : this;
-      };
-  };
-  // Whatever fills, lines or lights. A border keeps its width, or everything would move.
-  // What floats over a page with a fill of its own is there to cover it (`floats`).
-  for (const [name, mark] of [
-    ["bg", "filled"],
-    ["absolute", "loose"],
-  ]) {
-    const own = element[name];
-    element[name] = function (...given) {
-      this[mark] = true;
-      return own.apply(this, given);
-    };
-  }
-  for (const name of [
-    "bg",
-    "shadow",
-    "shadow_sm",
-    "shadow_md",
-    "shadow_lg",
-    "shadow_2xl",
-    "text_color",
-    "hover",
-    "active",
-  ])
-    unlit(name);
+  unlights(element);
   const { border_color, opacity, child, children, id, on_size_change } = element;
   for (const name of Object.keys(Object.getOwnPropertyDescriptors(element)).filter((name) =>
     /^border(_[tblrxy])?(_\d+)?$/.test(name),
