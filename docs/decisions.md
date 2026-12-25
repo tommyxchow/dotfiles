@@ -34,6 +34,13 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   both (2.1.357, headless on Windows). Shell ask rules on the folder names
   still let some spellings through. Try again once a `Read` ask rule covers
   shell reads too.
+  Since 2026-12-25 (my pick) the same list holds the files with my sign-ins
+  for GitHub, Cloudflare, Claude, and OpenCode, and any `.env.production`.
+  Read, Grep, `cat`, `cp`, and `Get-Content` are refused there, while `gh` still
+  signs in and `wrangler` still reads its own file, since a program's own
+  reads aren't checked (2.1.358 on Windows). A shell search over a whole folder still reads them.
+  A plain `.env` stays open, because a deny also stops the copy a fresh
+  worktree needs.
 
 - **The `GIT_CONFIG_*` lines in the settings `env` block keep git's manual out
   of my browser (2026-12-22, my pick).** On Windows `git <command> --help`
@@ -207,11 +214,18 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   refuses a repo that holds another one's copy, and a home folder copied to
   another computer sends nothing and shows nothing in Herdr.
 
-- **A new release waits a day in Bun, pnpm and npm, and uv and Homebrew have no
-  wait on purpose.** Most hijacked releases are pulled within hours. A wait in
-  uv's own settings makes `uv lock --check` fail in every project whose lockfile
-  was made without one, and Homebrew has turned the setting down. The skill
-  scanner, the one thing here that uses uv, has its own fixed date.
+- **A new release waits three days in Bun, pnpm and npm, and uv and Homebrew
+  have no wait on purpose (three days is my pick of 2026-12-25, over one).** In
+  a study of the year's hijacks three days would have stopped 95% of the
+  well-known packages, against 87% for one. Those are the ones hijackers go
+  for, so none is always exempt; asking for the newest exempts one version.
+  pnpm checks a lockfile against the wait too, before an install and before each
+  script, `minimumReleaseAgeStrict` on or off. So its flag lets a version in for
+  one run and the next one fails on it (11.29.1), which is why an exception goes
+  in the project's `minimumReleaseAgeExclude`.
+  A wait in uv's own settings makes `uv lock --check` fail in every project whose
+  lockfile was made without one, and Homebrew has turned the setting down. The
+  skill scanner, the one thing here that uses uv, has its own fixed date.
 
 - **The Claude Code sandbox stays off.** It doesn't run on native Windows, where
   I use this setup. On macOS or Linux it would be real OS-level containment

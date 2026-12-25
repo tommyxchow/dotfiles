@@ -238,30 +238,63 @@ for hook in "$DOTFILES"/.claude/hooks/*.sh "$DOTFILES"/.claude/hooks/*.jq; do
   link ".claude/hooks/$name" "$HOME/.claude/hooks/$name"
 done
 
-# npm waits a day before it takes a new release, as Bun and pnpm do. This is a line in the file and not a link, since npm
-# keeps its sign-ins there. A wait set anywhere else, like a work machine's, stays, and an npm before 11.10 can't wait.
+# npm and pnpm wait three days before they take a new release, as Bun does through its linked file. Each is a line in the
+# manager's own file and not a link, since both keep sign-ins there. A wait set anywhere else, like a work machine's,
+# stays, and an npm before 11.10 can't wait.
 wait_with_npm() {
-  local rc="$HOME/.npmrc" now
+  local rc="$HOME/.npmrc" now lines
   command -v npm > /dev/null 2>&1 || return 0
+  # The one day this wrote until 2026-12-25. This step can go in February 2027.
+  if grep -q '^min-release-age=1$' "$rc" 2>/dev/null; then
+    lines="$(sed 's/^min-release-age=1$/min-release-age=3/' "$rc")" && { printf '%s\n' "$lines" > "$rc"; } 2>/dev/null || {
+      printf "  NOTE  %s can't be written, so npm still waits only a day before it takes a new release\n" "$rc"
+      return 0
+    }
+  fi
   if ! grep -q '^ *min-release-age *=' "$rc" 2>/dev/null; then
     now="$(cd "$HOME" && npm config get min-release-age 2>/dev/null)" || return 0
     case "$now" in
       undefined)
-        printf "  NOTE  npm here is too old to wait a day before it takes a new release: npm install -g npm@11 updates it\n"
+        printf "  NOTE  npm here is too old to wait three days before it takes a new release: npm install -g npm@11 updates it\n"
         return ;;
       null)
         # A work machine's can be one you may not write.
-        { { [ ! -s "$rc" ] || [ -z "$(tail -c 1 "$rc")" ] || echo >> "$rc"; } && (umask 077 && echo "min-release-age=1" >> "$rc"); } 2>/dev/null || {
-          printf "  NOTE  %s can't be written, so npm won't wait a day before it takes a new release\n" "$rc"
+        { { [ ! -s "$rc" ] || [ -z "$(tail -c 1 "$rc")" ] || echo >> "$rc"; } && (umask 077 && echo "min-release-age=3" >> "$rc"); } 2>/dev/null || {
+          printf "  NOTE  %s can't be written, so npm won't wait three days before it takes a new release\n" "$rc"
           return 0
         }
-        printf "  SET   %s (npm waits a day)\n" "$rc"
+        printf "  SET   %s (npm waits three days)\n" "$rc"
         return ;;
     esac
   fi
   printf "  OK    npm waits before it takes a new release\n"
 }
 wait_with_npm
+
+# In minutes. pnpm finds its own file, which is in another folder on each system, and says undefined while it's on its
+# default of one day.
+wait_with_pnpm() {
+  local now version
+  command -v pnpm > /dev/null 2>&1 || return 0
+  now="$(cd "$HOME" && pnpm config get minimumReleaseAge 2>/dev/null < /dev/null)" || return 0
+  if [ "$now" = undefined ]; then
+    # One before 10.16 saves the line and never waits.
+    version="$(cd "$HOME" && pnpm --version 2>/dev/null < /dev/null)" || true
+    case "$version" in
+      [0-9].* | 10.[0-9].* | 10.1[0-5].*)
+        printf "  NOTE  pnpm here is too old to wait three days before it takes a new release: pnpm self-update updates it\n"
+        return 0 ;;
+    esac
+    (cd "$HOME" && pnpm config set --global minimumReleaseAge 4320) > /dev/null 2>&1 < /dev/null || {
+      printf "  NOTE  pnpm's settings can't be written, so it won't wait three days before it takes a new release\n"
+      return 0
+    }
+    printf "  SET   pnpm waits three days before it takes a new release\n"
+    return 0
+  fi
+  printf "  OK    pnpm waits before it takes a new release\n"
+}
+wait_with_pnpm
 
 # This repo's own git hooks: pre-commit notes a commit that grows the global
 # file past its budget, and pre-push stops a push to the public repo that

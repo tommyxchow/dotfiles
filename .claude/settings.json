@@ -27,7 +27,15 @@
       "Read(~/Library/Application Support/BraveSoftware/Brave-Browser/**)",
       "Read(~/Library/Application Support/Firefox/**)",
       "Read(~/Library/Safari/**)",
-      "Read(~/Library/Containers/com.apple.Safari/**)"
+      "Read(~/Library/Containers/com.apple.Safari/**)",
+      "Read(~/AppData/Roaming/GitHub CLI/hosts.yml)",
+      "Read(~/.config/gh/hosts.yml)",
+      "Read(~/**/.wrangler/config/**)",
+      "Read(~/.claude/.credentials.json)",
+      "Read(~/.local/share/opencode/*auth.json)",
+      "Read(~/.local/share/opencode/account.json)",
+      "Read(~/**/.env.production)",
+      "Read(~/**/.env.production.local)"
     ],
     "defaultMode": "auto"
   },

@@ -47,7 +47,7 @@ first, then stops without changing anything (`install-turn.pl`; test:
 |-----------|--------|
 | `git/.gitconfig` | `~/.gitconfig` |
 | `git/ignore` | `~/.config/git/ignore` |
-| `bun/.bunfig.toml` | `~/.bunfig.toml` (Bun and `bunx` wait a day before taking a new release; npm gets the same wait as a line in `~/.npmrc`) |
+| `bun/.bunfig.toml` | `~/.bunfig.toml` (Bun and `bunx` wait three days before taking a new release; npm and pnpm get the same wait as a line in their own settings) |
 | `vscode/settings.json` | VS Code user settings, and Cursor's where Cursor is set up |
 | `vscode/keybindings.json` | VS Code user keybindings, and Cursor's where Cursor is set up |
 | `ghostty/config` | `~/.config/ghostty/config` |

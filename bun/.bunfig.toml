@@ -1,5 +1,5 @@
 # Bun's settings for every project on this machine. A project's own bunfig.toml wins over it.
 [install]
-# Bun takes a release the minute it's published, which is when a hijacked package does its harm. A day (in
-# seconds) lets most get caught first. pnpm waits a day by default. bunx reads this file, though not a project's.
-minimumReleaseAge = 86400
+# Bun takes a release the minute it's published, which is when a hijacked package does its harm. Three
+# days (in seconds) let nearly all get caught first. bunx reads this file, though not a project's.
+minimumReleaseAge = 259200

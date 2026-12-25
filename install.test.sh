@@ -24,6 +24,16 @@ git init -q "$repo"
 : > "$tmp/plain.gitconfig"
 # The real one reads every font this machine has, about a second each time. install-fonts.test.sh covers when it's run.
 mkdir "$tmp/stubs" && printf '#!/bin/sh\n' > "$tmp/stubs/fc-cache" && chmod +x "$tmp/stubs/fc-cache"
+# A pnpm that keeps its wait in the fake home. The real one would take a second each time.
+cat > "$tmp/stubs/pnpm" <<'STUB'
+#!/bin/sh
+case "$1 $2" in
+  "config get") cat "$HOME/pnpm-wait" 2>/dev/null || echo undefined ;;
+  "config set") echo "$5" > "$HOME/pnpm-wait" ;;
+  "--version ") cat "$HOME/pnpm-version" 2>/dev/null || echo 11.29.1 ;;
+esac
+STUB
+chmod +x "$tmp/stubs/pnpm"
 PATH="$tmp/stubs:$PATH"
 
 # install <git's machine-wide config file> [what install.sh takes]: a whole run, as this fake home's user.
@@ -95,8 +105,15 @@ out="$(PATH="$tmp/npm:$PATH" install "$tmp/plain.gitconfig")" || fail "an instal
 [ "$(cat "$home/.npmrc")" = '//registry.example.test/:_authToken=FAKE-not-a-token' ] || fail "an old npm's settings are left alone" "$(cat "$home/.npmrc")"
 npm_says null
 for _ in 1 2; do out="$(PATH="$tmp/npm:$PATH" install "$tmp/plain.gitconfig")" || fail "an install that sets npm's wait succeeds" "$out"; done
-[ "$(cat "$home/.npmrc")" = "$(printf '//registry.example.test/:_authToken=FAKE-not-a-token\nmin-release-age=1')" ] ||
+[ "$(cat "$home/.npmrc")" = "$(printf '//registry.example.test/:_authToken=FAKE-not-a-token\nmin-release-age=3')" ] ||
   fail "npm's wait is added once, on a line of its own, beside the sign-in" "$(cat "$home/.npmrc")"
+# The one day an earlier install wrote becomes three, beside whatever else is there, and a wait of his own stays.
+printf 'min-release-age=1\n//registry.example.test/:_authToken=FAKE-not-a-token\n' > "$home/.npmrc"
+out="$(PATH="$tmp/npm:$PATH" install "$tmp/plain.gitconfig")" || fail "an install over the older wait succeeds" "$out"
+[ "$(cat "$home/.npmrc")" = "$(printf 'min-release-age=3\n//registry.example.test/:_authToken=FAKE-not-a-token')" ] ||
+  fail "the older one-day wait becomes three" "$(cat "$home/.npmrc")"
+echo 'min-release-age=14' > "$home/.npmrc"
+out="$(PATH="$tmp/npm:$PATH" install "$tmp/plain.gitconfig")" && [ "$(cat "$home/.npmrc")" = min-release-age=14 ] || fail "a longer wait stays" "$(cat "$home/.npmrc")"
 rm "$home/.npmrc"
 # One that can't be written, here since it's a folder, doesn't end the install.
 mkdir "$home/.npmrc"
@@ -104,6 +121,16 @@ out="$(PATH="$tmp/npm:$PATH" install "$tmp/plain.gitconfig")" && finished "$out"
 rmdir "$home/.npmrc"
 npm_says 7
 out="$(PATH="$tmp/npm:$PATH" install "$tmp/plain.gitconfig")" && [ ! -e "$home/.npmrc" ] || fail "a wait set somewhere else stays" "$out"
+
+# pnpm saves its own wait, once. One set already stays, and a pnpm too old to wait is told.
+[ "$(cat "$home/pnpm-wait")" = 4320 ] || fail "pnpm waits three days" "$(ls -la "$home")"
+echo 10080 > "$home/pnpm-wait"
+out="$(install "$tmp/plain.gitconfig")" && [ "$(cat "$home/pnpm-wait")" = 10080 ] || fail "a wait pnpm has already stays" "$out"
+# One before 10.16 saves the line and then doesn't wait.
+rm "$home/pnpm-wait" && echo 10.15.1 > "$home/pnpm-version"
+out="$(install "$tmp/plain.gitconfig")" && finished "$out" || fail "a pnpm that can't wait doesn't stop the install" "$out"
+case "$out" in *"NOTE  pnpm here"*) ;; *) fail "a pnpm that can't wait is told" "$out" ;; esac
+rm "$home/pnpm-version"
 
 # On Windows, PowerShell opens a "Pick an app" box for a command with no extension, so each one has a
 # .ps1 or .cmd beside it. The box must never open here, so these run by their full .ps1 name.
