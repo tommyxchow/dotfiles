@@ -590,6 +590,12 @@ const FILES_PAGE = {
       ),
     ]),
     part("Finding a file", [
+      files("The files opened last", [336, 420], shop(CHANGED), {
+        later: (it, cx) => {
+          it.recalls = [INVOICE, "index.html"].map((path) => ({ path, hits: [] }));
+          cx.notify();
+        },
+      }),
       files("Go to file", [336, 420], shop(CHANGED), { later: (it, cx) => it.runCommand("quick-open=in", cx) }),
       files("Search", [336, 420], shop(CHANGED), { later: (it, cx) => it.runCommand("search=banner", cx) }),
       files("Search with no match", [336, 420], shop(CHANGED), {

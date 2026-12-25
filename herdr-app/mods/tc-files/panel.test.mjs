@@ -1426,3 +1426,24 @@ test("Ctrl+F finds in the code you read, goes round, and leaves the one it was a
   assert.equal(finder.view, null);
   await run((cx) => panel.edit.stop(cx));
 });
+
+test("Go to file with nothing typed lists the files opened last, but not the open one", async () => {
+  const { panel, run, draw } = await docPanel({
+    "C:/repos/api/a.js": "a;",
+    "C:/repos/api/b.js": "b;",
+    "C:/repos/api/c.js": "c;",
+  });
+  panel.width = 900;
+  for (const path of ["a.js", "b.js", "a.js", "c.js"]) await run((cx) => panel.show({ path }, cx));
+  await run((cx) => panel.openQuick(undefined, cx));
+  assert.deepEqual(
+    panel.matches().map(({ path }) => path),
+    ["a.js", "b.js"],
+  );
+  assert.match(text(draw()), /Opened last/);
+  panel.setQuick("c", cx);
+  assert.equal(panel.recalls, null, "typing looks through all of them");
+  panel.setQuick("", cx);
+  await run((cx) => panel.show({ path: "b.js" }, cx));
+  assert.equal(panel.recalls, null);
+});

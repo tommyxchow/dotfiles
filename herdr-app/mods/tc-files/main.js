@@ -44,6 +44,7 @@
 //   note shows the check's own words. The header says how many there are, and a press on that goes to the next. "Check for problems" in
 //   the "…" menu does it again, and its tooltip says how the last one went.
 // - Ctrl+F, Cmd on a Mac, finds in the code you're reading, in the same bar as Changes' (find-in-code.js).
+// - Ctrl+P with nothing typed lists the files you had open last.
 // - Page or Code: a Markdown file opens as a page, drawn as Docs draws one (shared/page.js), with a
 //   switch to its source, remembered for each file until the panel reloads. A link to another file
 //   opens it here, and Back returns to the page it was on, at the same place. A search's line is
@@ -474,6 +475,25 @@ function leavesOut({ line, mark }, { title, titleLine, blocks, body, above }) {
   return !shown.toLowerCase().includes(mark.toLowerCase());
 }
 
+// The files opened last in each folder, newest first, for Go to file.
+const LAST = "lastOpen",
+  LAST_MOST = 8,
+  LAST_FOLDERS = 30;
+const allOpened = () => {
+  try {
+    const all = JSON.parse(localStorage.getItem(LAST));
+    return Array.isArray(all) ? all : [];
+  } catch {
+    return [];
+  }
+};
+const lastOpen = (root) => allOpened().find((one) => one.root === root)?.paths ?? [];
+function keepOpened(root, path) {
+  if (!root || /^(?:[a-z]:)?[\\/]/i.test(path)) return;
+  const paths = [path, ...lastOpen(root).filter((one) => one !== path)].slice(0, LAST_MOST),
+    others = allOpened().filter((one) => one.root !== root);
+  localStorage.setItem(LAST, JSON.stringify([{ root, paths }, ...others].slice(0, LAST_FOLDERS)));
+}
 const keeps = new KeepTyping("tc-files"); // What's typed stays through a reload.
 
 export default class Files extends View {
@@ -551,6 +571,13 @@ export default class Files extends View {
     this.quickInput.on("blur", (_e, cx) => {
       this.quickFocused = false;
       keeps.off(this.quickInput);
+      // A press on one of them takes the keyboard first.
+      if (this.recalls)
+        cx.timer.after(400, (cx) => {
+          if (this.quickFocused) return;
+          this.recalls = null;
+          cx.notify();
+        });
       cx.notify();
     });
     this.searchInput = InputState.new({ placeholder: "Search in files, Enter to search" });
@@ -798,6 +825,7 @@ export default class Files extends View {
       this.quickInput.set_value(text);
       this.setQuick(text, cx);
     }
+    if (!this.quick && cx) this.recall(cx);
     this.quickInput.focus();
   }
 
@@ -812,7 +840,17 @@ export default class Files extends View {
     this.searchInput.focus();
   }
 
+  // The files you had open last in this folder, before the one that's open, until you type or go elsewhere.
+  recall(cx) {
+    const isThere = this.list?.context === this.context && !this.list.failed ? new Set(this.list.paths) : null,
+      last = lastOpen(this.root).filter((path) => path !== this.file?.path && (isThere?.has(path) ?? true));
+    this.recalls = last.length ? last.map((path) => ({ path, hits: [] })) : null;
+    this.quickAt = 0;
+    cx.notify();
+  }
+
   setQuick(text, cx) {
+    this.recalls = null;
     this.quick = text;
     this.quickAt = 0;
     this.matchScroll.scroll_to_item(0);
@@ -864,6 +902,7 @@ export default class Files extends View {
   }
 
   matches() {
+    if (this.recalls) return this.recalls;
     if (!this.quick.trim() || this.list?.context !== this.context) return [];
     if (this.ranked?.query !== this.quick || this.ranked.list !== this.list) {
       // One past the limit, so the count can tell "50+" from exactly 50.
@@ -1317,6 +1356,7 @@ export default class Files extends View {
     this.names.gone();
     this.problems.gone();
     this.find.gone();
+    this.recalls = null;
     if (this.side.now) this.side.now.front = false;
     // Back comes to the same words at the same height.
     if (this.file && target?.prev === this.file && this.code?.top)
@@ -1357,6 +1397,7 @@ export default class Files extends View {
         }
       : null;
     if (!this.file || !cx) return;
+    if (!this.file.byItself && !this.file.here) keepOpened(this.root, this.file.path);
     const file = this.file,
       context = this.context,
       on = this.onOf(file);
@@ -2781,7 +2822,9 @@ export default class Files extends View {
         ? this.ranked.more
           ? `${thousands(LIMITS.matches)}+ matches`
           : count(matches.length, "match", "matches")
-        : "";
+        : this.recalls
+          ? "Opened last"
+          : "";
     const box =
       (this.boxShown ?? true)
         ? this.box(
@@ -2793,7 +2836,7 @@ export default class Files extends View {
             t,
           )
         : null;
-    if (quick && this.isRepo) {
+    if ((quick || this.recalls) && this.isRepo) {
       return v_flex()
         .flex_1()
         .min_h(0)
@@ -3207,7 +3250,10 @@ export default class Files extends View {
             return;
           }
           if (e.key !== "escape") return;
-          if (this.quickFocused && this.quick) this.clearQuick(cx);
+          if (this.quickFocused && this.recalls) {
+            this.recalls = null;
+            this.quickInput.blur();
+          } else if (this.quickFocused && this.quick) this.clearQuick(cx);
           else if (this.searchFocused && this.searchInput.value()) this.clearSearch(cx);
           else if (this.columned() ? this.file?.prev || this.file?.back : this.fileShown()) this.goBack(cx);
           else {
