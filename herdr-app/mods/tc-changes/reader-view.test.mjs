@@ -3,7 +3,17 @@ import "../../test/midday.mjs"; // First: a commit made before midnight says its
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync, mkdirSync, unlinkSync, realpathSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+  mkdirSync,
+  unlinkSync,
+  realpathSync,
+} from "node:fs";
 import { join } from "node:path";
 import { host, loadMod, find, findAll, style, text, theme, saidNow } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -69,10 +79,30 @@ after(async () => {
   rmSync(join(root, ".."), { recursive: true, force: true, maxRetries: 5 });
 });
 
+// Every panel opened here asks git the same few questions, and starting it hundreds of times is most of what these tests would wait
+// for. So each is asked for real, and again only once a file git could go by has changed: any in the checkout, and in .git all but
+// the objects, which its refs name by what's in them.
+const answers = new Map();
+const checkout = (dir) =>
+  (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []).flatMap((each) => {
+    const path = join(dir, each.name);
+    if (each.isDirectory()) return each.name === "objects" ? [] : checkout(path);
+    try {
+      return [path, statSync(path).mtimeMs, readFileSync(path, "latin1")];
+    } catch {
+      return [path, performance.now()]; // Git's own lock, gone or shut by now, so nothing is kept for it.
+    }
+  });
 const real = (_cmd, args, { cwd } = {}) => {
+  // A session's words are read through git too, from outside the checkout.
+  const asked = args.includes("tc-tail") ? null : JSON.stringify([args, cwd, checkout(cwd)]);
+  if (answers.has(asked)) return Promise.resolve(answers.get(asked));
   const git = started(args, cwd);
   running.add(git);
-  git.then(() => running.delete(git));
+  git.then((answer) => {
+    running.delete(git);
+    if (asked && JSON.stringify([args, cwd, checkout(cwd)]) === asked) answers.set(asked, answer);
+  });
   return git;
 };
 const started = (args, cwd) =>
