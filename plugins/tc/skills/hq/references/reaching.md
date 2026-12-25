@@ -17,15 +17,13 @@ hc keys <t> enter
 
 `MSYS_NO_PATHCONV=1` matters only in Git Bash, which otherwise rewrites the lone `/` into a Windows path. `hc keys` types lowercase letters, digits, and unshifted punctuation like `,`, `.`, `-`, and `'`, and refuses the whole line over a character like `:`, `(`, `?`, `"`, or `_`.
 
-Never type `/effort`, `/model`, or `/autocompact`, which Claude Code saves as my default for every later session. Never type an approval either, like `ship it`, or a decision of mine the worker refused from you: keystrokes look like me, and auto mode blocks the attempt as a bypass. Open it for me instead, as below.
+Never type `/effort`, `/model`, or `/autocompact`, which Claude Code saves as my default for every later session. Never type an approval either, like `ship it`, or a decision of mine the worker refused from you: keystrokes look like me, and auto mode blocks the attempt as a bypass. Start a fresh session with my words in its brief instead, as `dispatch.md` says.
 
 ## When only I can clear it
 
 A worker that stops at a permission, trust, or plan prompt opens beside you by itself, one at a time, and goes once I've answered it, or when I close its pane, which puts it back under you: the wait and `start-worker.sh` run `side.mjs`, which never moves my cursor. Their output says `Open at the right of HQ:` or `under HQ:` with its name, and `Next in line:` for the others. So say in one line which worker it is and what to press, and list it under `## Needs you`.
 
-For anything else only I can clear, like a sign-in or an approval I type, run `node <this skill's folder>/side.mjs open <t>` and say what to type there. When I ask to see a worker, it's `show <t>`, which stays until `side.mjs away`. Never use `terminal.keep`, which moves my cursor into the pane, where what I'm typing to you could answer the prompt. A numbered question goes to my Inbox, not to a pane.
-
-A worker won't take your word for an edit to the global `CLAUDE.md` or settings, so I type the yes in its session, which works from my phone, or a fresh one gets my own words in its brief.
+For anything else only I can clear, like a sign-in, run `node <this skill's folder>/side.mjs open <t>` and say what to type there. When I ask to see a worker, it's `show <t>`, which stays until `side.mjs away`. Never use `terminal.keep`, which moves my cursor into the pane, where what I'm typing to you could answer the prompt. A numbered question goes to my Inbox, not to a pane.
 
 ## Blocked workers
 
