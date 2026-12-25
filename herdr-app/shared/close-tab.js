@@ -16,6 +16,7 @@ import { askedOf, liveTerminals, paneName, tabFace } from "./tab.js";
 import { spoken } from "./titles.js";
 import { isLimited, waitingOn } from "./waiting.js";
 import { YOURS, yoursOf } from "./work-states.js";
+import { dressedAs } from "./who.js";
 
 // The most of a name the title takes, about two lines: a session's own title can be a whole sentence.
 const NAME = 60;
@@ -41,7 +42,7 @@ const agentIn = (pane, k, state) => {
   return {
     pane: pane.pane,
     name: paneName(pane, k),
-    app: pane.program,
+    app: dressedAs(pane.program, pane.terminal),
     state,
     says: typeof says === "string" && says ? spoken(says) : null,
   };

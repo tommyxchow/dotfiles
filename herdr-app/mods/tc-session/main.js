@@ -30,7 +30,7 @@ import { hear, tell, told } from "./shared/tell.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { nameOf, spoken } from "./shared/titles.js";
 import { LIVE, stateColor, stateMark, stateName, stateSaid, stateWords, stepState } from "./shared/work-states.js";
-import { namesOf, whoIs } from "./shared/who.js";
+import { dressedAs, namesOf, whoIs } from "./shared/who.js";
 
 const PAD = 14,
   GAP = 10,
@@ -123,7 +123,7 @@ export default class SessionHead extends View {
       step = whereIn(steps, state),
       { name: at } = (!needs && step) || { name: stateName(state) ?? "" },
       stands = ICON + 4 + textPx(at, TEXT) + (needs ? 8 : 2),
-      app = appIcon(k?.program, ICON, t),
+      app = appIcon(dressedAs(k?.program, k?.address), ICON, t),
       where = [
         k?.cwd && folderPath(k.cwd),
         this.branch && `On ${this.branch}`,

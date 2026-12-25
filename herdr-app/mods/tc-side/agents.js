@@ -59,7 +59,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { focused, machines, hc, run, shared, setAgentOrder, window } from "herdr";
 import { unheard } from "./shared/lists.js";
 import { inDraw, isDrawing, onceADraw, read, terminals, spaces, write } from "./shared/one-read.js";
-import { isNameFirst, namesOf, whoIs } from "./shared/who.js";
+import { dressedAs, isNameFirst, namesOf, whoIs } from "./shared/who.js";
 import { LABEL, WORN, labelOf, wornBy } from "./shared/worn.js";
 import { beingRedone } from "./answering.js";
 import { CalmOrder, RUNS_MS, groupOf, highest } from "./calm-order.js";
@@ -877,7 +877,7 @@ export class AgentList {
           since: this.began(k.address),
           worked: this.changed[k.address]?.worked ?? null,
           quiet: status === "working" ? this.progress.says(k.address) : "",
-          icon: appIcon(k.program, ICON, t),
+          icon: appIcon(dressedAs(k.program, k.address), ICON, t),
           opened: this.cards.openingOf(id),
         },
         t.motion.cx,
@@ -1245,7 +1245,7 @@ export class AgentList {
     const { machine, indent, room } = this.roomIn(a);
     const lead = this.isHq(a),
       look = lookOf(t);
-    const pic = appIcon(a.program, ICON, t);
+    const pic = appIcon(dressedAs(a.program, a.address), ICON, t);
     const full = byPriority || a.pinned || lead;
     const k = this.byAddr.get(a.address);
     const name = detail || a.program?.name || a.tab_name,
@@ -1782,7 +1782,10 @@ export class AgentList {
   // The picture of the first one listed, HQ if it's there, for the folded sidebar when it has nothing to count.
   face(t, { ordered }) {
     const a = ordered[0]?.agent;
-    return a ? (appIcon(a.program, ICON, t) ?? svg("mods/tc-docs/terminal.svg").size(ICON).text_color(t.dim)) : null;
+    return a
+      ? (appIcon(dressedAs(a.program, a.address), ICON, t) ??
+          svg("mods/tc-docs/terminal.svg").size(ICON).text_color(t.dim))
+      : null;
   }
 
   // How many agents are in each state, helpers too, for the folded sidebar, by the mark each has in the list, so one

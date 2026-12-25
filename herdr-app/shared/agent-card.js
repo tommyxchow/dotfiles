@@ -31,7 +31,7 @@ import { namedSteps } from "./steps-view.js";
 import { stateColor, stateMark, stateName, stateWords, stepState, timeSaid } from "./work-states.js";
 import { tipOn } from "./tip.js";
 import { pretty } from "./pretty.js";
-import { besides, inLine, namesOf } from "./who.js";
+import { besides, dressedAs, inLine, namesOf } from "./who.js";
 
 // `LEAD` is the size of what an agent is for, a step over the words around it, and `LINE` how tall a line of a card's words is.
 export const LINE = 19;
@@ -83,7 +83,7 @@ export const cardFacts = (
 ) => ({
   id: address,
   name,
-  icon: app && appIcon(app, ICON, t),
+  icon: app && appIcon(dressedAs(app, address), ICON, t),
   state,
   ...stands(state, { since, worked, shippedAt, quiet: state === "working" ? quiet : "" }),
   task,

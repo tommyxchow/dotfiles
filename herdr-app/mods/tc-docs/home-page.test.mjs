@@ -2117,6 +2117,30 @@ test("a request far down an opened group works as one at its top does", async ()
   assert.equal(rows.views.size, 0);
 });
 
+test("a request that's being worked on is drawn again once its session has something on", async () => {
+  const program = { name: "Claude Code", icon: "icons/claude.svg", agent: true },
+    asked = Array.from({ length: 24 }, (_, i) => want(i + 1, "working", 2 * HOUR, { by: "nav" })),
+    page = await mod({
+      ...shared(CLEAR, work()),
+      asked,
+      height: 900,
+      terminals: [{ address: "nav", name: "nav", state: "live", program, labels: {} }],
+    }),
+    finish = waited(page);
+  page.click("asked-group-working-more");
+  finish();
+  page.draw();
+  const { rows } = page.it.views.views.get("asked").motion,
+    look = () => {
+      page.draw();
+      return rows.draws.get("asked-9").look;
+    },
+    at = look();
+  assert.ok(at);
+  host.state.shared = { ...host.state.shared, "tc.side.worn": { nav: "scarf" } };
+  assert.notEqual(look(), at);
+});
+
 test("a request with a view of its own is drawn again for what it says, and takes the room it has", async () => {
   const asked = Array.from({ length: 24 }, (_, i) => want(i + 1, "next", 2 * HOUR, { copy: "words" })),
     page = await mod({ ...shared(CLEAR, work()), asked, height: 900 }),

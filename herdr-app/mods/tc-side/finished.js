@@ -18,6 +18,7 @@ import { pastes } from "./shared/paste.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { LOOK_MS, ask, plainly, whyWords } from "./shared/session-stands.js";
 import { tipOn } from "./shared/tip.js";
+import { dressedAs } from "./shared/who.js";
 
 const CLOSE = "Close finished",
   SHORT = "Close"; // The short one where the heading has no room for both.
@@ -232,7 +233,7 @@ export class FinishedCard {
           .size(ICON)
           .flex_none()
           .when(Boolean(one.why), (el) => el.opacity(0.6))
-          .children([appIcon(one.program, ICON, t)].filter(Boolean)),
+          .children([appIcon(dressedAs(one.program, one.address), ICON, t)].filter(Boolean)),
       )
       .child(
         div()

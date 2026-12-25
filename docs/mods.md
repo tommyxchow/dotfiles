@@ -265,6 +265,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   session has closed. A running session's comes from Herdr, and a closed one's from the activity log, through `shared/harness.js`.
   Draw a program's icon only through `programMark` in `shared/program-mark.js`, or `appIcon` over it. Herdr's `image()` mixes the edges of a drawing toward black, a gray line around it, and `svg()` in one color doesn't.
   So Claude's and OpenCode's are our own drawings, one a size, with every edge on a whole pixel, and a new size needs a new one: `program-mark.test.mjs` checks them.
+  Beside a name it has on what its session wears, once its program has gone through `dressedAs` in `shared/who.js`. Each outfit is drawn anew at 14,
+  one for either harness (`claude-wears-scarf-14.svg`), since the big one made smaller is a smudge and one band of its color makes most alike. OpenCode's
+  keeps its square frame there, which tells the two apart. Activity has the plain icon, since a character has had many tasks by then.
 - **What Tommy uses is counted by `shared/use-count.js`**, which `tc-tabs` loads for every panel, and `node herdr-app/used.mjs` prints the list
   (`off` and `on` switch it). It listens where Herdr's elements take `on_click`, `on_mouse_down` and `id`, on the prototype they all share, so a new button
   needs only a line in `shared/part-names.js`, and a test fails until it has one. Only names from that file are ever saved, never an id, since an id can have a path or

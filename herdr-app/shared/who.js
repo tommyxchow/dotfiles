@@ -21,6 +21,13 @@ const wornAt = (address) => {
 };
 export const whoIs = (address) => characterOf(wornAt(address));
 
+// Its program with what it wears, for the icon beside its name (program-mark.js), so a session has one icon wherever it's named. What's past is
+// told with the plain one, as in Activity: a character has many tasks over time.
+export function dressedAs(program, address) {
+  const wears = program ? wornAt(address) : null;
+  return wears ? { ...program, wears } : program;
+}
+
 // A session's two names in the order they're read, as { lead, quiet }, and `quiet` null for one with no character. One `written` by hand, as a
 // tab's can be, stays as it is and leads either way round.
 export function namesOf(name, address, written = false) {

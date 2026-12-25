@@ -62,7 +62,7 @@ const stepsOf = (t, row, step, now) =>
 function line(t, row, columns, table, room, clicks) {
   const [stands, color] = nowOf(t, row),
     who = clicks.says(row.id) ?? stands,
-    app = row.app && appIcon(row.app, ICON, t),
+    app = row.app && appIcon({ ...row.app, wears: row.wears }, ICON, t),
     { lead, quiet: beside, isTurned } = namesOf(row.name, row.id),
     says = columns.who > 0 ? row.task : who, // Never the same words twice on a row.
     under = isTurned ? inLine(beside, says) : says;

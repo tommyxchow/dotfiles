@@ -15,6 +15,7 @@ import { TEXT, ICON } from "./look.js";
 import { Menu, MENU_BUTTON_PX } from "./menu.js";
 import { shownStatus } from "./waiting.js";
 import { stateMark } from "./work-states.js";
+import { dressedAs } from "./who.js";
 import { called } from "./hq.js";
 
 export const machineOf = (address) => (address?.includes("/") ? address.split("/")[0] : null);
@@ -104,7 +105,7 @@ export function sessionList(roots) {
       root,
       name: sessionName(t, root),
       status: shownStatus(t) || "idle",
-      app: t.program ?? null,
+      app: dressedAs(t.program, t.address) ?? null,
       started: t.created_ms ?? 0,
     });
   }

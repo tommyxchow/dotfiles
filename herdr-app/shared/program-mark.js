@@ -4,7 +4,7 @@
 // their edges between two pixels there on a screen at 100%. A new size needs a new drawing, on a grid as big as it.
 // The sidebar's usage ring has the one at 12, in gray.
 
-import { image, svg } from "gpui-kit";
+import { div, image, svg } from "gpui-kit";
 
 export const CLAUDE_INK = "#D97757";
 const SIZES = [14, 30, 36],
@@ -27,9 +27,21 @@ const PLAIN = {
   "icons/ssh.svg": "mods/tc-docs/globe.svg",
 };
 
-// `ink` is for one that takes the color of the words beside it (`tint`).
-export function programMark({ icon, tint }, size, ink) {
+// The size of an icon beside words, where a session's has on what it wears (worn.js). Each of those is drawn anew for it, since the big one made
+// smaller is a smudge, and for each of the two, as OpenCode's is a frame here and has no head.
+const WORN_AT = 14;
+
+// `ink` is for one that takes the color of the words beside it (`tint`), and `wears` what the session has on (dressedAs in who.js).
+export function programMark({ icon, tint, wears = null }, size, ink) {
   const { art, color = tint ? ink : null } = OWN[icon] ?? {},
-    file = art && SIZES.includes(size) ? `mods/tc-docs/${art}-${size}.svg` : (PLAIN[icon] ?? icon);
-  return (color ? svg(file).text_color(color) : image(file)).size(size).flex_none();
+    file = art && SIZES.includes(size) ? `mods/tc-docs/${art}-${size}.svg` : (PLAIN[icon] ?? icon),
+    mark = (color ? svg(file).text_color(color) : image(file)).size(size).flex_none();
+  return art && wears && size === WORN_AT
+    ? div()
+        .relative()
+        .size(size)
+        .flex_none()
+        .child(mark)
+        .child(image(`mods/tc-docs/${art}-wears-${wears}-${size}.svg`).absolute().top(0).left(0).size(size))
+    : mark;
 }

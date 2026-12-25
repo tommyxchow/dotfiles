@@ -183,6 +183,7 @@ import { down, staysDown } from "./shared/stays-down.js";
 import { job } from "./shared/stalls.js";
 import { reads, takeOver } from "./shared/carry-on.js";
 import { copiesPlainly, pretty } from "./shared/pretty.js";
+import { dressedAs } from "./shared/who.js";
 
 const TITLE = "Inbox",
   TITLE_PX = textPx(TITLE, TEXT) - 4, // As it's drawn: this short, the guess is that much too wide.
@@ -754,7 +755,7 @@ export class Inbox {
       .filter((k) => needing.has(k.address))
       .map((k) => ({
         address: k.address,
-        app: k.program,
+        app: dressedAs(k.program, k.address),
         own: nameOf(k) || "An agent",
         name: called(nameOf(k), k.address) || "An agent",
         says: (kidStatus(k) !== "blocked" && shared(YOURS)?.[k.address]?.says) || sayOf(k)?.replace(/\s+/g, " "),
@@ -1238,7 +1239,9 @@ export class Inbox {
   // The harness a session runs in, as another mod can draw its icon.
   ran({ app, address }) {
     return {
-      app: app?.icon ? { name: app.name, icon: app.icon, tint: Boolean(app.tint) } : null,
+      app: app?.icon
+        ? { name: app.name, icon: app.icon, tint: Boolean(app.tint), ...(app.wears && { wears: app.wears }) }
+        : null,
       runs: Boolean(address),
     };
   }
@@ -2758,7 +2761,7 @@ export class Inbox {
     if (its.address) this.goals.set(its.name, goalOf(this.sessions.find((k) => k.address === its.address)));
     return {
       ...its,
-      app: its.app ?? this.apps.names.get(its.name.toLowerCase()) ?? null,
+      app: dressedAs(its.app, its.address) ?? this.apps.names.get(its.name.toLowerCase()) ?? null,
       goal: this.goals.get(its.name) ?? "",
       project: projectOf(its),
     };
