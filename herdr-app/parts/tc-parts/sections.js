@@ -2351,7 +2351,7 @@ const HOMES = {
       "Agents",
       (t, v, cx) => [
         [
-          "Three, and an idle one that has only its count",
+          "Three, and an idle one with no steps",
           div()
             .w(HOME_PX)
             .h(420)
