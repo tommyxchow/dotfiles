@@ -502,6 +502,11 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   Replace a default when ours would be better, as `docs/mods.md` says. Don't add
   config or a mod for something I can toggle in the UI.
 
+- **Eleven Bearded themes to pick, and Tidy stays the default (2026-12-25).** Of
+  64, I wanted only the ones I really used in VS Code and a few calm ones
+  beside them, "just only bearded themes, nothing else". The three light ones
+  are HQ's picks until I name mine.
+
 - **Tabs leave 120px of their row to grab the window by (2026-12-21).** With
   15 tabs open there were about 17px left, so the window was hard to move. A
   title line over the tabs would do it too and takes a row from every screen.

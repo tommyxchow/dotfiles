@@ -98,13 +98,16 @@ export const isDark = (t) => {
 
 // What's new since you last read it: one blue behind the words, the same on the page and on any card.
 // Dark takes the deep blue light has for its accent, since its own over near-black turns gray.
-const freshOf = (t) => (isDark(t) ? mix(t.background, "#205ea6", 0.32) : mix(t.background, t.unread ?? t.accent, 0.16));
+const freshOf = (t) =>
+  isDark(t)
+    ? mix(t.background, t.unread_wash ?? "#205ea6", 0.32)
+    : mix(t.background, t.unread_wash ?? t.unread ?? t.accent, 0.16);
 
-// Picked as 185a, with flat buttons since 43b. Fills and lines lean toward the theme's own yellow and the page stays
-// neutral. What you press is a quiet fill, and what you type in is sunk into the page.
+// Picked as 185a, with flat buttons since 43b. Fills and lines lean toward the theme's own yellow, or what it names as `tint`, and the page
+// stays neutral. What you press is a quiet fill, and what you type in is sunk into the page.
 const approved = (t) => {
   const dark = isDark(t),
-    tint = mix(t.foreground, t.working, dark ? 0.26 : 0.36),
+    tint = t.tint ?? mix(t.foreground, t.working, dark ? 0.26 : 0.36),
     step = (part) => mix(t.background, tint, part);
   const on = `${tint}${dark ? "1b" : "1d"}`,
     field = dark ? mix(t.background, "#000000", 0.45) : step(0.095);
@@ -294,6 +297,29 @@ export const ROLES = {
   // A button that ends work for good.
   ends: (t) => t.ansi1,
 };
+// What a theme can also name, and Tidy doesn't: what fills and lines lean toward, what's behind something new, and its own colors for code.
+export const OPTIONAL = [
+  "tint",
+  "unread_wash",
+  "code_keyword",
+  "code_string",
+  "code_function",
+  "code_type",
+  "code_number",
+  "code_constant",
+];
+// The colors of code, one set for Files, Changes and a doc: the theme's own, or else the terminal's. On a tinted line a comment takes the next
+// gray up and a string the deeper green, since theirs drop under 4.5:1 there.
+export const codeColors = (t, tinted = false) => ({
+  keyword: t.code_keyword ?? t.ansi5,
+  string: t.code_string ?? (tinted ? t.added_words : t.ansi2),
+  comment: tinted ? t.muted : t.dim,
+  function: t.code_function ?? t.ansi4,
+  type: t.code_type ?? t.ansi3,
+  number: t.code_number ?? t.ansi1,
+  constant: t.code_constant ?? t.ansi6,
+  plain: t.foreground,
+});
 // The theme with every role in it, for a view that isn't dressed.
 export const named = (t) =>
   Object.assign(

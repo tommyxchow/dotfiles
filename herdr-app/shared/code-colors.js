@@ -6,6 +6,7 @@
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { checking } from "herdr";
+import { codeColors } from "./look.js";
 import { cells, codeOf } from "./markdown.js";
 import { syntaxFor, tokenize } from "./syntax.js";
 
@@ -214,16 +215,7 @@ export class CodeColors {
 }
 
 // The same colors as a diff's and Files', in the shades a diff has on a tinted line, as the code's box is one.
-export const colorOf = (t, kind) =>
-  ({
-    keyword: t.ansi5,
-    string: t.added_words,
-    comment: t.muted,
-    function: t.ansi4,
-    type: t.ansi3,
-    number: t.ansi1,
-    constant: t.ansi6,
-  })[kind] ?? t.foreground;
+export const colorOf = (t, kind) => codeColors(t, true)[kind] ?? t.foreground;
 
 export function drawColors(t, parts) {
   return v_flex().children(

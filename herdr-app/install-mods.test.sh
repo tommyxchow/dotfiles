@@ -375,5 +375,13 @@ font_after '{ "layouts": { "tc": { "pane_gaps": "off" } } }' "$gaps" '{"layouts"
 font_after '{ "layouts": { "tc": { "pane_gaps": true } } }' "$gaps" '{"layouts":{"tc":{"pane_gaps":true}}}' "a yes is left alone"
 case "$said" in *"Pane gaps"*) echo "FAIL  and nothing is said of it; got: $said"; failed=1 ;; esac
 
+# The Bearded themes, which are made on the computer. This stand-in for bearded.mjs only says where it was sent.
+stand_in="$DOTFILES/herdr-app/bearded.mjs"
+printf 'console.log(`  WRITE to ${process.argv[2]}`);\n' > "$stand_in"
+said="$(run)"
+case "$said" in *"  WRITE to "*"/app/themes"*) ;; *) echo "FAIL  the Bearded themes are made in Herdr's themes; got: $said"; failed=1 ;; esac
+printf 'process.exit(1);\n' > "$stand_in"
+said="$(set -e; run)" && case "$said" in *"  WARN  the Bearded themes weren't made"*) ;; *) false ;; esac || { echo "FAIL  an install goes on without them, and warns; got: $said"; failed=1; }
+
 [ "$failed" = 0 ] && echo "ok"
 exit "$failed"

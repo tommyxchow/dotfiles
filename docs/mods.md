@@ -295,7 +295,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Ask for a color by what it's for, never by its hue**: `t.needs`, `t.added` or `t.link`, not `t.ansi1` or `t.accent`. The names are
   `ROLES` in `look.js`, each with the color it takes in a theme that doesn't set it, and our theme files set them all, which
   `check-themes.mjs` checks. A test fails on a hue in a mod. A job with no name yet gets one, there and in each theme file. Only code, spaces,
-  file icons and a doc's kind keep the terminal's colors.
+  file icons and a doc's kind keep the terminal's colors, and a theme can name its own for code (`OPTIONAL` there), which Files, Changes and docs all take from `codeColors`.
+- **The Bearded themes are made on each computer** (`herdr-app/bearded.mjs`), since their GPL-3.0 license keeps them out of this repo. `shared/bearded.js` is the
+  list: swap a line there for another file of the extension, and the next install makes it and takes the old one away. A color that can't be read in our panels is moved
+  lighter or darker there by its contrast, so change how they're mapped in `convert`, never a made file. Settings shows about 13 letters of a name, in the order of the
+  alphabet. The one you use stays when it leaves the list, since Herdr doesn't open a layout whose theme is gone.
 - **A step of the work has one set of names and one drawing.** The names are in `shared/steps.js`, and `shared/steps-view.js`
   draws them wherever they show: five marks on a line that fills in up to the one the work is at. A green dot is done, a ring in the
   state's color is where it's at, a disc with an × is where it went wrong, a small faint dot is ahead, planned or not, and a hollow one was

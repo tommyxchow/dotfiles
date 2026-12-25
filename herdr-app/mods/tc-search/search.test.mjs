@@ -366,3 +366,17 @@ test("what's typed goes on after a reload, on the list it had found", async () =
   assert.equal(again.search.input.value(), "nav");
   assert.deepEqual(again.rows(), found);
 });
+
+test("the Bearded themes are found by that word, which their names leave out", async () => {
+  const { type, rows } = await open({
+    themes: ["graphite", "OLED", "tidy-dark", "Monokai Black"].map((name) => ({ name, light: false })),
+    settings: { dark: true },
+  });
+  type("bearded");
+  assert.deepEqual(
+    rows()
+      .map((row) => /Theme: (OLED|Monokai Black|.*)/.exec(row)?.[1])
+      .sort(),
+    ["Monokai Black", "OLED"],
+  );
+});

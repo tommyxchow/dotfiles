@@ -11,7 +11,7 @@
 import { readFileSync, existsSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ROLES } from "./shared/look.js";
+import { OPTIONAL, ROLES } from "./shared/look.js";
 
 const OURS = Object.keys(ROLES);
 
@@ -36,7 +36,7 @@ export function documentedColors(dts) {
 
 export function themeGaps(documented, extraKnown, theme, ours = OURS) {
   const set = Object.keys(theme.colors ?? {});
-  const known = new Set([...documented, ...extraKnown, ...ours]);
+  const known = new Set([...documented, ...extraKnown, ...ours, ...OPTIONAL]);
   return {
     missing: documented.filter((name) => !TOP_LEVEL.has(name) && !set.includes(name)),
     unknown: set.filter((name) => !known.has(name)),

@@ -168,6 +168,7 @@ import { codeBeside, codeFont, codeWords, codeWordsPx } from "./shared/code-font
 import { imageCopier, pictureIn, sameSize, waits } from "./shared/doc-images.js";
 import { floatBar } from "./shared/float-bar.js";
 import {
+  codeColors,
   WORDS_TALL,
   TEXT,
   ROW,
@@ -297,19 +298,10 @@ const wrapping = () => shared(WRAP_KEY) !== false;
 const HIGHLIGHT_LIMIT = 100000;
 // The theme's colors for code, the same as tc-changes' diff uses.
 // The editor's own colors for the kinds left out are made for a dark page, too pale on a light one.
-const syntaxColors = (t) => ({
-  keyword: t.ansi5,
-  string: t.ansi2,
-  "string.escape": t.ansi2,
-  comment: t.dim,
-  function: t.ansi4,
-  type: t.ansi3,
-  number: t.ansi1,
-  constant: t.ansi6,
-  boolean: t.ansi6,
-  operator: t.foreground,
-  punctuation: t.foreground,
-});
+const syntaxColors = (t) => {
+  const { plain, ...code } = codeColors(t);
+  return { ...code, "string.escape": code.string, boolean: code.constant, operator: plain, punctuation: plain };
+};
 const isMarkdown = (path) => /\.(md|markdown)$/i.test(path);
 const PAGE_LIMIT = 200000;
 // Each draw has the whole page, which takes up to 36ms at this many pieces, and Herdr stops one past about 50ms.

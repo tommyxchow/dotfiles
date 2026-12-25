@@ -10,6 +10,7 @@
 
 import { readdir, readFile } from "fs/promises";
 import { commands, focused, layouts, panes, run, settings, shared, themes, window as win } from "herdr";
+import { BEARDED } from "./shared/bearded.js";
 import { closeHere } from "./shared/close-tab.js";
 import { renameHere } from "./shared/rename.js";
 import { formatShortcut } from "./shared/shortcut.js";
@@ -264,6 +265,8 @@ export function commandList(mods = []) {
   // `app.theme` sets the half of its theme's lightness, so only the themes that can show now are offered: dark ones in a
   // dark window, light ones in a light one. A theme named like a layout is that layout's own (as in Settings).
   const dark = Boolean(settings().dark);
+  // The Bearded ones are found by that word too, which their names leave out.
+  const bearded = BEARDED.map(([name]) => name);
   for (const { name, light } of themes()) {
     if (Boolean(light) === dark || (name !== shared("layout") && shown.includes(name))) continue;
     list.push({
@@ -271,7 +274,7 @@ export function commandList(mods = []) {
       args: { name },
       group: "Look",
       title: `Theme: ${name.replace(/-/g, " ")}`,
-      words: "colors look",
+      words: bearded.includes(name) ? "colors look bearded" : "colors look",
       icon: OWN("palette"),
     });
   }

@@ -4,19 +4,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { changeOf, segments, breakPieces, wrapIndent, tokensOf } from "./diff.js";
-
-// Files' syntax palette, so a diff reads like the file preview beside it.
-// On a tinted line a comment takes the next gray up and a string the deeper green, since theirs drop under 4.5:1 there.
-const tokenColors = (t, tinted, green) => ({
-  keyword: t.ansi5,
-  string: green,
-  comment: tinted ? t.muted : t.dim,
-  function: t.ansi4,
-  type: t.ansi3,
-  number: t.ansi1,
-  constant: t.ansi6,
-  plain: t.foreground,
-});
+import { codeColors } from "./shared/look.js";
 
 // A wrapped row draws each of its lines (`breaks`, for `columns` of room) as a line of its own, cut
 // and colored as one line would be, the later ones after the line's own indent (wrapIndent's `hang` and `least`), drawn as spaces
@@ -48,7 +36,7 @@ export function rowText(
       );
   }
   const tinted = picked || row.kind !== " ",
-    colors = tokenColors(t, tinted, tinted ? t.added_words : t.ansi2); // Once a line, since working it out is slow.
+    colors = codeColors(t, tinted); // Once a line, since working it out is slow.
   const strong = row.kind === "+" ? t.added + "66" : t.removed + "4d";
   // Find matches in the editor's yellow, over any word mark; the current one stronger, with its
   // text in ansi0, the theme's darkest, since the background color reads poorly on it in light.

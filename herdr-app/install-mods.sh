@@ -436,7 +436,11 @@ copy_herdr_app_mods() {
     [ -f "$target" ] || continue
     case " $sums " in *" $(cksum < "$target" | cut -d' ' -f1) "*) rm -f "$target" 2>/dev/null || true ;; esac
   done
+  # The Bearded themes are made here, since their license keeps them out of the repo (bearded.mjs).
   # Under set -e an unguarded node failure would end the whole install here.
+  if [ -f "$MODS_FROM/herdr-app/bearded.mjs" ] && command -v node >/dev/null 2>&1 && ! node "$MODS_FROM/herdr-app/bearded.mjs" "$HERDR_APP_DIR/themes"; then
+    printf "  WARN  the Bearded themes weren't made: bearded.mjs failed\n"
+  fi
   if command -v node >/dev/null 2>&1 && ! node "$MODS_FROM/herdr-app/check-themes.mjs" "$HERDR_APP_DIR" "$app_version" "$MODS_FROM"/herdr-app/themes/*.json; then
     printf "  WARN  herdr-app themes not checked: check-themes.mjs failed\n"
   fi

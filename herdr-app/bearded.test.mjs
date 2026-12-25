@@ -1,0 +1,283 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { apart, contrast, convert, on, put, readable } from "./bearded.mjs";
+import { themeGaps } from "./check-themes.mjs";
+import { BEARDED } from "./shared/bearded.js";
+import { ROLES, dress } from "./shared/look.js";
+import { tempFolder } from "./test/temp-folder.mjs";
+
+const tidy = JSON.parse(readFileSync(new URL("./themes/tidy-dark.json", import.meta.url), "utf8"));
+// Made up, in the shape of the extension's files, since theirs can't be in this repo. Its colors are as weak as theirs get.
+const NAMES = ["Black", "Red", "Green", "Yellow", "Blue", "Magenta", "Cyan", "White"];
+const scopes = [
+  "keyword.control",
+  "string",
+  "entity.name.function",
+  "entity.name.type",
+  "constant.numeric",
+  "constant",
+];
+const made = (dark, hues, accent = hues[3]) => {
+  const page = dark ? "#101214" : "#f4f5f6",
+    ink = dark ? "#c0c4c8" : "#121212";
+  return {
+    colors: {
+      "editor.background": page,
+      "editor.foreground": ink,
+      "sideBar.background": dark ? "#0b0c0d" : "#e8e9ea",
+      "menu.background": dark ? "#1d2023" : "#fafafa",
+      "list.activeSelectionBackground": dark ? "#40454a73" : "#80858a33",
+      "textLink.foreground": accent,
+      "editor.selectionBackground": `${accent}4d`,
+      "editorCursor.foreground": hues[2],
+      ...Object.fromEntries(
+        [page, ...hues, ink].flatMap((color, i) => [
+          [`terminal.ansi${NAMES[i]}`, color],
+          [`terminal.ansiBright${NAMES[i]}`, i ? color : dark ? "#303438" : "#c0c4c8"],
+        ]),
+      ),
+    },
+    // One rule names several in a list, one in a single text, as theirs do.
+    tokenColors: scopes.map((scope, i) => ({
+      scope: i % 2 ? [scope, `${scope}.more`] : `some.other,${scope}`,
+      settings: { foreground: [hues[2], hues[1], hues[3], hues[4], "#e08030", hues[0]][i] },
+    })),
+  };
+};
+const DARK = made(true, ["#a03030", "#40c060", "#d8b840", "#3060c0", "#a050c0", "#40c0b8"]),
+  LIGHT = made(false, ["#e04040", "#48e080", "#e8c020", "#40b0ff", "#e080ff", "#20d0c0"]);
+const asHerdr = ({ background, ansi, colors }) => ({
+  background,
+  ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])),
+  ...colors,
+});
+
+test("one of theirs sets every color Tidy does, and none that nobody asks for", () => {
+  for (const from of [DARK, LIGHT]) {
+    const theme = convert(from);
+    assert.deepEqual(themeGaps(Object.keys(tidy.colors), [], theme), { missing: [], unknown: [], unset: [] });
+    assert.deepEqual(Object.keys(theme), Object.keys(tidy));
+    for (const color of [theme.background, theme.selection, theme.cursor, ...theme.ansi])
+      assert.match(color, /^#[0-9a-f]{6}$/);
+    for (const [name, color] of Object.entries(theme.colors)) assert.match(color, /^#[0-9a-f]{6}([0-9a-f]{2})?$/, name);
+  }
+});
+
+test("everything our panels and a terminal write words in can be read there, and each mark can be seen", () => {
+  for (const [kind, from] of [
+    ["dark", DARK],
+    ["light", LIGHT],
+  ]) {
+    const theme = convert(from),
+      t = dress(asHerdr(theme)),
+      grounds = [t.background, t.chrome, t.popover];
+    const least = (color, on = grounds) => Math.min(...on.map((ground) => contrast(color, ground)));
+    for (const name of [
+      "foreground",
+      "muted",
+      "dim",
+      "accent",
+      "unread",
+      "link",
+      "removed",
+      "wrong",
+      "error",
+      ...Object.keys(ROLES).filter((role) => role.endsWith("_words")),
+    ])
+      assert.ok(least(t[name]) >= 4.5, `${kind}: ${name} ${t[name]} is ${least(t[name])}`);
+    for (const name of ["needs", "working", "finished", "decided", "changed", "match"])
+      assert.ok(least(t[name]) >= 3, `${kind}: ${name} ${t[name]}`);
+    theme.ansi.forEach((color, i) => {
+      if (i) assert.ok(contrast(color, t.background) >= (i === 8 ? 4 : 4.5), `${kind}: terminal color ${i} ${color}`);
+    });
+    const lines = [on(t.background, `${t.added}2e`), on(t.background, `${t.removed}24`)];
+    for (const name of ["keyword", "string", "function", "type", "number", "constant"])
+      assert.ok(least(t[`code_${name}`], [t.background, ...lines]) >= 4.45, `${kind}: ${name} in a diff`);
+  }
+  assert.equal(
+    convert(LIGHT).ansi[0],
+    "#121212",
+    "black is black in a light one, though theirs has it as the page's white",
+  );
+});
+
+test("a color that reads well stays as it is, and one that doesn't only gets lighter or darker", () => {
+  const { colors } = convert(DARK);
+  assert.deepEqual([colors.working, colors.finished], ["#d8b840", "#40c060"]);
+  const blue = (c) => parseInt(c.slice(5), 16) > parseInt(c.slice(1, 3), 16);
+  assert.ok(blue(readable("#3060c0", ["#101214"], 4.5, true)) && blue(readable("#40b0ff", ["#f4f5f6"], 4.5, false)));
+});
+
+test("of two rules for the same thing in code the later one counts, as in VS Code", () => {
+  const from = {
+    ...DARK,
+    tokenColors: [{ scope: "entity.name.type", settings: { foreground: "#ffffff" } }, ...DARK.tokenColors],
+  };
+  assert.equal(convert(from).colors.code_type, convert(DARK).colors.code_type);
+});
+
+test("what's new is never in the color of what needs you, also where that's the theme's own accent", () => {
+  const { colors } = convert(made(true, ["#e05040", "#40c060", "#d8b840", "#40a0e0", "#a050c0", "#40c0b8"], "#d03858"));
+  assert.ok(apart(colors.unread, colors.needs) > 0.2);
+  assert.ok(apart(colors.accent, "#d03858") < 0.1, "while what you pick keeps it");
+  const { colors: violet } = convert(
+    made(true, ["#e05040", "#40c060", "#d8b840", "#40a0e0", "#a050c0", "#40c0b8"], "#b090f0"),
+  );
+  assert.equal(violet.unread, "#b090f0");
+});
+
+// The extension's folder with these in it.
+const extension = (ids) => {
+  const folder = tempFolder("bearded-from-");
+  for (const id of ids) writeFileSync(join(folder, `bearded-theme-${id}.json`), JSON.stringify(DARK));
+  return folder;
+};
+const offline = () => Promise.reject(new Error("fetch failed"));
+const TWO = [
+  ["Bearded One", "one"],
+  ["Bearded A & B", "a-&-b"],
+];
+const themesIn = (dir) =>
+  readdirSync(dir)
+    .filter((name) => name.endsWith(".json"))
+    .sort();
+
+test("they're made from the extension, and need neither it nor GitHub from then on", async () => {
+  const to = join(tempFolder("bearded-"), "themes");
+  const first = await put(to, { themes: TWO, folder: extension(["one", "a-&-b"]), ask: offline, by: "1" });
+  assert.match(first.join("\n"), /^ {2}WRITE 2 Bearded themes/);
+  assert.deepEqual(themesIn(to), ["Bearded A & B.json", "Bearded One.json"]);
+  assert.match((await put(to, { themes: TWO, folder: "gone", ask: offline, by: "1" })).join("\n"), /^ {2}OK /);
+  // Newer code and nowhere to read: the ones from before stay.
+  const later = await put(to, { themes: TWO, folder: "gone", ask: offline, by: "2" });
+  assert.equal(later.length, 1);
+  assert.match(later[0], /^ {2}SKIP .*Any made before stay/);
+  assert.equal(themesIn(to).length, 2);
+});
+
+test("with no extension they come from GitHub at one commit, and with neither it's one plain line", async () => {
+  const asked = [],
+    to = tempFolder("bearded-");
+  const ask = async (url) => (asked.push(url), { ok: true, json: async () => LIGHT });
+  await put(to, { themes: TWO, folder: "gone", ask });
+  assert.equal(themesIn(to).length, 2);
+  for (const url of asked)
+    assert.match(
+      url,
+      /^https:\/\/raw\.githubusercontent\.com\/BeardedBear\/bearded-theme\/[0-9a-f]{40}\/themes\/bearded-theme-/,
+    );
+  assert.ok(asked.some((url) => url.endsWith("/bearded-theme-a-%26-b.json")));
+  const none = tempFolder("bearded-"),
+    said = await put(none, { themes: TWO, folder: "gone", ask: async () => ({ ok: false, status: 404 }) });
+  assert.equal(said.length, 1);
+  assert.match(said[0], /^ {2}SKIP {2}2 Bearded themes, .*GitHub didn't answer .*404/);
+  assert.deepEqual(themesIn(none), []);
+});
+
+test("one taken off the list leaves the picker, unless you changed its file", async () => {
+  const to = tempFolder("bearded-"),
+    folder = extension(["one", "a-&-b"]);
+  await put(to, { themes: TWO, folder, ask: offline, by: "1" });
+  await put(to, { themes: TWO.slice(0, 1), folder, ask: offline, by: "1" });
+  assert.deepEqual(themesIn(to), ["Bearded One.json"]);
+  writeFileSync(join(to, "Bearded One.json"), "{}");
+  await put(to, { themes: [], folder, ask: offline, by: "1" });
+  assert.ok(existsSync(join(to, "Bearded One.json")));
+});
+
+test("a theme file of your own is left alone, also by the same name, and one you changed", async () => {
+  const to = tempFolder("bearded-"),
+    folder = extension(["one", "a-&-b"]);
+  writeFileSync(join(to, "Bearded One.json"), "{}");
+  const said = await put(to, { themes: TWO, folder, ask: offline, by: "1" });
+  assert.match(said.join("\n"), /SKIP {2}Bearded One: that theme file is your own/);
+  assert.equal(readFileSync(join(to, "Bearded One.json"), "utf8"), "{}");
+  writeFileSync(join(to, "Bearded A & B.json"), "{}");
+  await put(to, { themes: TWO, folder, ask: offline, by: "2" });
+  assert.equal(readFileSync(join(to, "Bearded A & B.json"), "utf8"), "{}");
+});
+
+test("each name is a file name on every computer, and there once", () => {
+  for (const [name] of BEARDED) assert.match(name, /^\w[\w &]+\w$/);
+  assert.equal(new Set(BEARDED.flat()).size, 2 * BEARDED.length);
+});
+
+test("one taken off the list stays while it's the theme you use, since Herdr doesn't open a layout whose theme is gone", async () => {
+  const home = tempFolder("bearded-"),
+    to = join(home, "themes"),
+    folder = extension(["one", "a-&-b"]),
+    picks = join(home, "layouts", ".state", "tc.json");
+  await put(to, { themes: TWO, folder, ask: offline, by: "1" });
+  mkdirSync(join(home, "layouts", ".state"), { recursive: true });
+  writeFileSync(picks, JSON.stringify({ theme: { light: "paper", dark: "Bearded A & B" } }));
+  const said = await put(to, { themes: TWO.slice(0, 1), folder, ask: offline, by: "1" });
+  assert.match(said.join("\n"), /NOTE {2}Bearded A & B .*stays until you pick another/);
+  assert.equal(themesIn(to).length, 2);
+  writeFileSync(picks, JSON.stringify({ theme: { light: "paper", dark: "ink" } }));
+  await put(to, { themes: TWO.slice(0, 1), folder, ask: offline, by: "1" });
+  assert.deepEqual(themesIn(to), ["Bearded One.json"], "and goes at the first install after that");
+});
+
+test("the theme you use stays also while one of Herdr's files can't be read", async () => {
+  const home = tempFolder("bearded-"),
+    to = join(home, "themes"),
+    folder = extension(["one", "a-&-b"]),
+    state = join(home, "layouts", ".state");
+  await put(to, { themes: TWO, folder, ask: offline, by: "1" });
+  mkdirSync(join(state, "main.json"), { recursive: true }); // A folder, which no read gets through.
+  writeFileSync(join(state, "tc.json"), JSON.stringify({ theme: { dark: "Bearded A & B" } }));
+  await put(to, { themes: TWO.slice(0, 1), folder, ask: offline, by: "1" });
+  assert.equal(themesIn(to).length, 2);
+});
+
+test("a note that's damaged is made again, and one theme is noted before the next is there", async () => {
+  const folder = extension(["one", "a-&-b"]);
+  for (const damaged of ['"x"', "5", "[]", "null", "{"]) {
+    const to = tempFolder("bearded-");
+    writeFileSync(join(to, "bearded.made"), damaged);
+    await put(to, { themes: TWO, folder, ask: offline, by: "1" });
+    assert.match((await put(to, { themes: TWO, folder, ask: offline, by: "1" })).join(), /^ {2}OK /, damaged);
+  }
+  const to = tempFolder("bearded-");
+  let noted;
+  const ask = async () => {
+    while (!themesIn(to).length) await new Promise((next) => setImmediate(next));
+    noted = JSON.parse(readFileSync(join(to, "bearded.made"), "utf8"));
+    return { ok: false, status: 500 };
+  };
+  await put(to, { themes: TWO, folder: extension(["one"]), ask });
+  assert.deepEqual(Object.keys(noted), ["Bearded One"]);
+});
+
+test("what went wrong is said as it is", async () => {
+  const to = tempFolder("bearded-"),
+    folder = extension(["one", "a-&-b"]);
+  mkdirSync(join(to, "Bearded One.json"));
+  const unwritten = (await put(to, { themes: TWO, folder, ask: offline })).join("\n");
+  assert.match(unwritten, /couldn't be written/);
+  assert.doesNotMatch(unwritten, /GitHub/);
+  const odd = await put(tempFolder("bearded-"), {
+    themes: TWO,
+    folder: "gone",
+    ask: async () => ({ ok: true, json: async () => ({}) }),
+  });
+  assert.match(odd.join("\n"), /isn't the kind of file/);
+  assert.equal(odd.length, 1);
+});
+
+test("a swap waits until the new one is there, and a name in other capitals is the same file", async () => {
+  const to = tempFolder("bearded-"),
+    folder = extension(["one"]);
+  await put(to, { themes: [["Oled", "one"]], folder, ask: offline });
+  await put(to, { themes: [["Other", "other"]], folder, ask: offline });
+  assert.deepEqual(themesIn(to), ["Oled.json"]);
+  await put(to, { themes: [["OLED", "one"]], folder, ask: offline });
+  assert.ok(existsSync(join(to, "OLED.json")));
+});
+
+test("bright white can be read on a color in a light terminal, as a failed test's mark is", () => {
+  const { ansi } = convert({ ...LIGHT, colors: { ...LIGHT.colors, "terminal.ansiBrightWhite": "#555555" } }); // Theirs is a gray.
+  for (const color of ansi.slice(1, 7)) assert.ok(contrast(ansi[15], color) >= 2.7, color);
+});

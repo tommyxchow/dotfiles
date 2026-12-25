@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ROLES, dress } from "./look.js";
+import { ROLES, codeColors, dress } from "./look.js";
 
 // Our themes as Herdr hands them over, and what a see-through color comes out as on a solid one.
 const themes = ["tidy-dark", "tidy-light"].map((name) => {
@@ -51,5 +51,29 @@ test("a row pointed at, selected, both, and pressed each look different, each cl
       }
     }
     assert.equal(t.pressed, press);
+  }
+});
+
+test("a theme that names its own colors for code, for fills and for what's new has them, and Tidy keeps the terminal's", () => {
+  for (const [name, theme] of themes) {
+    const t = dress(theme);
+    assert.deepEqual(
+      [codeColors(t).keyword, codeColors(t).string, codeColors(t, true).string, codeColors(t).comment],
+      [theme.ansi5, theme.ansi2, theme.added_words, theme.dim],
+      name,
+    );
+    const own = dress({
+      ...theme,
+      tint: "#808890",
+      unread_wash: "#604080",
+      code_keyword: "#123456",
+      code_string: "#654321",
+    });
+    assert.deepEqual(
+      [codeColors(own).keyword, codeColors(own).string, codeColors(own, true).string],
+      ["#123456", "#654321", "#654321"],
+    );
+    assert.equal(own.look.over, "#80889010");
+    assert.notEqual(own.look.fresh, t.look.fresh);
   }
 });
