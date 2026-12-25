@@ -443,6 +443,7 @@ export class AgentList {
     this.scrolled = -Infinity; // when the sidebar last scrolled
     this.redraw = (cx) => cx.notify(); // for what a row changes in the list, set by the view
     this.still = null; // what holds the list still under the pointer (sidebar.js), set by the view
+    this.seen = undefined; // When each was last looked at, by its address, from the first look on (`track`).
     this.work = null; // whose work is whose (work.js), set by the view before each draw
     this.git = {}; // folder -> { branch, added, removed }, the pipeline's (pipeline.js), set by the view before each draw
     this.width = Infinity; // the sidebar's, set by the view before each draw
@@ -1467,7 +1468,7 @@ export class AgentList {
   }
   // What the Home page shows of them (shared/home-data.js), worst first.
   // With `helpers` it has every agent's, which only a window opened on one asks for.
-  forHome(some = () => true, how = {}) {
+  forHome(some = (_agent) => true, how = {}) {
     return this.everyone(how)
       .filter(some)
       .map(({ address, status, name }) => {
@@ -1777,7 +1778,7 @@ export class AgentList {
           state: byPriority ? section : null,
         });
     }
-    const isOpen = ({ id, state }) =>
+    const isOpen = ({ id, state = null }) =>
       Boolean(this.within) || // The card is the whole list, so nothing in it is folded.
       (state === "idle"
         ? groups.length === 1
@@ -1896,7 +1897,7 @@ export class AgentList {
       const unfinished = everyone.filter((one) => one.left).length,
         left = unfinished || (open || onlyWait ? 0 : waits),
         word = unfinished ? UNFINISHED : WAITING;
-      if (unfinished) everyone.sort((a, b) => !a.left - !b.left);
+      if (unfinished) everyone.sort((a, b) => Number(!a.left) - Number(!b.left));
       // How wide the heading is with `words` in it, and what it has.
       const needs = (words) => figuresPx(words, TEXT) + ICON + 18,
         room = this.width - SIDES_PX,

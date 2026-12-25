@@ -332,7 +332,7 @@ const check = (t, icon = CHECK) => svg(icon).size(ICON).flex_none().relative().t
 const LEAD = "mods/tc-docs/check.svg";
 
 export class Inbox {
-  constructor(cx, persist, split = new Split(), told = () => {}) {
+  constructor(cx, persist, split = new Split(), told = (_cx) => {}) {
     this.persist = persist;
     this.confetti = new Confetti();
     this.swell = new Swell((cx) => {
@@ -1512,7 +1512,7 @@ export class Inbox {
     return part
       .min_h(LEAST_PX)
       .map(sideLine(t, "bottom"))
-      .child(this.rule(t, cx))
+      .child(this.rule(t))
       .children(this.thrown(t, width))
       .child(this.heading(t, width))
       .child(
@@ -2040,6 +2040,7 @@ export class Inbox {
       ...docs.map((doc) => ({ doc })),
     ];
   }
+  /** @param {{ agent?: object, ask?: { path?: string, who?: string }, talk?: { path: string }, doc?: { path: string }, request?: { by: string } }} of */
   projectOf({ agent, ask, talk, doc, request }) {
     if (request) return askIn(request);
     return agent
@@ -2147,7 +2148,7 @@ export class Inbox {
   tidy(cx) {
     if (this.look === null) return;
     this.look ||= place();
-    if (!(this.over || this.split.still.held || this.cards.warm || this.look === place())) {
+    if (!(this.over || this.split.still.isHeld || this.cards.warm || this.look === place())) {
       this.look = null;
       this.motion?.fold(PAST, false, cx);
       cx.notify();
@@ -2345,7 +2346,7 @@ export class Inbox {
   }
 
   // In the count's place, shorter on a narrow sidebar. `leads` is whether the check is before the name already.
-  quietLine(t, { kind, says, or = [], go, app }, wide, leads) {
+  quietLine(t, { kind, says, or = [], go = undefined, app = undefined }, wide, leads) {
     const clear = kind === "clear" && !leads,
       room = wide - GAP - (clear ? ICON + 4 : app?.icon ? APP_PX : 0);
     const words = [says, ...or].find((some) => !twoLines(`${TITLE} ${some}`, TEXT, room).rest) ?? or.at(-1) ?? says,
@@ -2512,7 +2513,7 @@ export class Inbox {
       .child(label);
   }
   // Once two or more wait to go, one press sends them all, each session its own, with the comments on their docs. Dimmed while they're on their way.
-  sendAll(t, fits = () => true) {
+  sendAll(t, fits = (_label) => true) {
     const waits = this.takes(null, true),
       ready = this.takes(null),
       { along, alone } = this.talks(ready),
@@ -3427,7 +3428,7 @@ export class Inbox {
   // since this is where you choose. Only one that's longer has a tooltip, beside the list, so it covers nothing you weigh it against.
   // Only your pick has a fill and an outline, as in Docs: with a fill of its own the recommended one passes for picked.
   // `inCard` is for one in the card over its row, { column, name }, whose words start `column` in.
-  choice(t, group, ask, option, name, picked, room, answer, gone, inCard = null) {
+  choice(/** @type {Drawn} */ t, group, ask, option, name, picked, room, answer, gone, inCard = null) {
     // As it was sent while it closes, since the check is on the question's number by then.
     const { corner } = lookOf(t),
       its = idOf(group, ask),

@@ -208,9 +208,9 @@ export class Sections {
     this.kept = ""; // What the last draw kept at the bottom edge, to tell when that changes.
     this.faces = new Map(); // A section's id -> how its heading is drawn over the list (top-heading.js).
     this.top = null; // That strip, set by the view.
-    this.shippedOver = (_t, _id, el) => el; // The card on what shipped today, where HQ's row doesn't have it, set by the view.
+    this.shippedOver = (_t, _id, el, _how) => el; // The card on what shipped today, where HQ's row doesn't have it, set by the view.
     this.form = "town"; // What the town under the list is, one of FORMS, and how high as that, which the view knows.
-    this.townHigh = () => 0;
+    this.townHigh = (_form) => 0;
     this.freeAt = null; // Since when there's room nobody has taken.
     this.whole = null; // How high the list is with the town under it, which the view measures: a room measured without it can be one draw old.
     this.pipeline = new Pipeline(cx, persist, nameOf);
@@ -367,7 +367,7 @@ export class Sections {
   // A team can be asked for more than there's room for, and a busy day's Activity would bury the rest. It never folds
   // just one, since the button takes its room. `many` is how many things a row stands for, as the heading counts them.
   // `less` is how many rows' room something else takes.
-  cut(id, rows, many = () => 1, less = 0) {
+  cut(id, rows, many = (_row) => 1, less = 0) {
     const most = (id === "activity" ? (this.fit ?? MOST.activity) : (MOST[id] ?? Infinity)) - less;
     if (rows.length <= most + 1) return { shown: rows, more: null };
     const all = localStorage.getItem(`${id}.all`) === allOf(id);
@@ -849,8 +849,8 @@ export class Sections {
     const newest = newestOf(this.log.entries);
     if (!looked || (now - looked.at < LOOK_MS && newest === looked.newest)) return;
     Object.assign(looked, { at: now, newest });
-    const { active, mouse_position: spot } = window() ?? {};
-    if (!isThere({ active, spot: globalThis.window?.mouse_position?.() ?? spot }, now) || !this.log.ready) return;
+    const active = window()?.active;
+    if (!isThere({ active, spot: globalThis.window?.mouse_position?.() }, now) || !this.log.ready) return;
     if (!(open && this.inView()) && !shownPages().includes("activity")) return;
     const moved = look(now, newest, this.cards.over.size > 0);
     if (moved || now - looked.kept >= KEEP_MS) {
@@ -916,6 +916,7 @@ export class Sections {
     ];
   }
 
+  /** @returns {{ name?: string, says?: string, tip?: string, rows?: { failure: object | null }[] }} */
   saying(id) {
     return this.groups().find((group) => group.id === id) ?? {};
   }

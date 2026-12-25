@@ -151,7 +151,7 @@ const choicesIn = (of) => of?.split("|").slice(1).join("|"),
   saysTheSame = (line, q) => byWords(line, q) && choicesIn(line.of) === choicesIn(sameAs(asBoard(q)));
 // Whether a pick still says there what it did, by the choices it was made from (`sameAs`).
 // Whether an answer is the one that went as `sent`: the same words, or with none the same choice. A letter alone can mean another by now.
-const isWhatWent = (sent, { pick = null, note = null, asked } = {}) =>
+const isWhatWent = (sent, { pick = null, note = null, asked = undefined } = {}) =>
   note?.trim()
     ? sent.note?.trim() === note.trim()
     : Boolean(pick) &&
@@ -215,7 +215,7 @@ export class Answering {
     this.quiet = new Set();
     this.opened = this.carded = null;
     this.seen = {};
-    this.went = () => {};
+    this.went = (_group, _ask) => {};
   }
 
   // The groups of questions, each sent as one message: { id, to, title, asks }, and the paths of
@@ -307,7 +307,7 @@ export class Answering {
     ].filter((group) => !group.again || group.to);
   }
   // { address, name } of a session by its name while it runs, or null, which inbox.js says.
-  reaches = () => null;
+  reaches = (_name) => null;
   // Opens what you picked as `one` in the log has it, to change it as any answer is changed: its choices with the one that went, and the box for
   // your own words. What you send goes to the session that asked, or to HQ once that has ended.
   reopen(one) {
@@ -521,7 +521,7 @@ export class Answering {
     const { said, links, open: before, again: reopened } = own(),
       asked = new Set([...questions.map(boardKeyOf), ...reopened.map(({ ask }) => ask.key)]),
       open = questions.map((q) => q.number),
-      left = (all, or = () => false) =>
+      left = (all, or = (_one) => false) =>
         Object.fromEntries(Object.entries(all).filter(([key, one]) => asked.has(key) || or(one)));
     const isKept = (link) =>
       link.id && !open.includes(link.id) && Date.now() - (link.apart ? link.at : sentIn(link)) < GONE_MS;
@@ -1537,7 +1537,7 @@ export class Answering {
   // Shows that a Send was pressed: `parts` are [group, asks], held from here on, and `typed` whether the box has a question's words,
   // where a last letter still counts. Nothing is kept or sent yet, and it looks sent all the same. What it gives goes to `release` two frames later. A sidebar that reloads before then has them all as answers not sent.
   // `docs` are those whose comments go on their own.
-  hold(parts, typed = () => false, docs = []) {
+  hold(parts, typed = (_id) => false, docs = []) {
     for (const { key } of docs) this.talking.set(key, Date.now());
     for (const { key } of parts.flatMap(([, asks]) => this.commentsWith(asks))) this.along.add(key);
     this.catchUp(); // A pick isn't kept once it's held.
@@ -2116,7 +2116,7 @@ function tellDocs(words) {
 const idIn = (id, doc) => `${id} ${doc.key}`,
   docAt = (path) => ({ key: keyOf(slash(path)) });
 // The part of a message for each doc's comments, with the close-ups of what's pinned on its pictures.
-const wordsOf = (docs, beside = false) =>
+const wordsOf = (docs, /** @type {boolean | "named"} */ beside = false) =>
   Promise.all(
     docs.map(async (doc) => {
       const pins = doc.list.filter(({ on }) => on.spot).map((c) => pinOf(c, doc.path)),

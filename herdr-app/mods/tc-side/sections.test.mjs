@@ -3898,7 +3898,7 @@ test("a sent question holds its place while the pointer is on the Inbox, however
     tick();
     assert.ok(row("question-row-10"), `still there ${(i + 1) / 2}s on`);
   }
-  assert.equal(side.split.still.held, false, "the list itself let go after five seconds");
+  assert.equal(side.split.still.isHeld, false, "the list itself let go after five seconds");
   let drew = 0;
   side.split.still.told = () => {
     drew++;

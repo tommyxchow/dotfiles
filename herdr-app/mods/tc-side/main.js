@@ -187,8 +187,11 @@ export default class SheetSide extends View {
       };
     }
     this.split ??= options?.split ?? new Split(true);
-    this.told = options?.told ?? (() => {});
+    this.told = options?.told ?? ((_cx) => {});
     this.drew = 0;
+    // What the last draw had, for the next one to say what changed: none of it until there's been one.
+    this.narrow = this.drawnFolded = this.moved = this.under = this.shut = this.revealedAt = undefined;
+    this.toldAt = this.toldOf = this.toldInTab = undefined;
     options?.inside?.push(this);
     const persist = !checking();
     this.persist = persist;
@@ -224,7 +227,7 @@ export default class SheetSide extends View {
       let owes = false; // Whether that waits for a page that slides in, whose frames it would take.
       if (persist) {
         this.inbox.turned = () => {
-          owes = hushed();
+          owes = hushed() > 0;
           if (!owes) tellAll(true);
         };
         this.inbox.sharesAhead = () => {
@@ -628,7 +631,7 @@ export default class SheetSide extends View {
     return e.on_hover(on).on_mouse_move(({ bounds }, cx) => on(true, cx, bounds));
   }
   // The column all three are in. One that grows or shrinks moves the ones under it as it does.
-  column(agents, [inbox, spaces], { t, narrow, width }) {
+  column(agents, /** @type {import("gpui-kit").NativeElement[]} */ [inbox, spaces], { t, narrow, width }) {
     return v_flex()
       .id("sheet-lists")
       .size_full()

@@ -24,7 +24,7 @@ export class Still extends Resting {
   of(name) {
     return this.lists.get(name).asks;
   }
-  get held() {
+  get isHeld() {
     return [...this.lists.values()].some((list) => list.asks);
   }
   // Null for one with no rows in sight.
@@ -41,17 +41,17 @@ export class Still extends Resting {
   leaves(name, cx) {
     this.over.delete(name);
     cx.timer.after(NEXT, (cx) => {
-      if (!this.over.size && this.held) this.free(cx);
+      if (!this.over.size && this.isHeld) this.free(cx);
     });
   }
   // What was drawn goes too, or a move before the next draw would hold it again. So does what the pointer is on, since a card
   // that closes under it never says it left.
   free(cx) {
-    const { held } = this;
+    const { isHeld } = this;
     for (const list of this.lists.values()) list.drop();
     this.drawn.clear();
     this.over.clear();
-    if (held && cx) this.told(cx);
+    if (isHeld && cx) this.told(cx);
   }
   tick(cx) {
     if ([...this.lists.values()].filter((list) => list.tick()).length) {
@@ -71,13 +71,14 @@ const AGENTS_ROOM = 148,
 // A saved ceiling of 90 isn't a drag: the part couldn't go under 90px before 2026-12-19, and stopping there was read as
 // one. It counts as no ceiling, so more spaces grow the part again.
 const OLD_LEAST = 90;
-const spacesFitKey = (name = shared("layout")) => JSON.stringify(["spaces.fit", name]);
+/** @returns {`["spaces.fit",${string}`} */
+const spacesFitKey = (name = shared("layout")) => `["spaces.fit",${JSON.stringify(name ?? null)}]`;
 // `alone` is for a list in a block of its own, as an older layout has them: that block says how tall it is, and this only
 // that it's no taller than the window.
 export class Split {
   constructor(alone = false) {
     this.alone = alone;
-    this.asks = () => undefined; // What a session's last words ask you (work.js), for the Inbox, set by the part that reads them.
+    this.asks = (_agent) => undefined; // What a session's last words ask you (work.js), for the Inbox, set by the part that reads them.
     this.total = 0;
     this.spaces = 0;
     this.inbox = 0;

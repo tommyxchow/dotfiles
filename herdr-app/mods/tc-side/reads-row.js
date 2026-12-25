@@ -65,7 +65,7 @@ export class ReadsRow {
     }
     const clear = inbox.quiet(answers)?.kind === "clear";
     if (!clear) this.stays = 0;
-    if (!inbox.split.still.held && now >= this.stays) {
+    if (!inbox.split.still.isHeld && now >= this.stays) {
       this.waved.clear();
       this.docs = clear ? here(toldKept(READS) ?? [], ({ path }) => inbox.owner(path).project).slice(0, SHOWN) : [];
     }
@@ -148,7 +148,7 @@ export class ReadsRow {
       .items_center()
       .child(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(faint));
     const wave = (away, cx) => {
-      if (away && !inbox.split.still.held) this.keep(Date.now(), cx);
+      if (away && !inbox.split.still.isHeld) this.keep(Date.now(), cx);
       if (away) this.waved.add(path);
       else this.waved.delete(path);
       run(`tc-docs.wave-${away ? "off" : "back"}=${path}`);
