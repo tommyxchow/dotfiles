@@ -26,12 +26,25 @@ const DRIVE = `
   if (listeners.size) throw new Error("still listening after dispose");
 `;
 
+// hc's stand-in in `programs`, which answers with `named` or, with none, fails as hc does for a terminal it doesn't know. Without it a test asks
+// the person's own core, and on Linux asking starts one that stays. On Windows it has to be a program, so it's node, which runs a file
+// named for what it's asked, or fails when there's none.
+function standInHc(programs, named) {
+  fs.mkdirSync(programs, { recursive: true });
+  if (process.platform === "win32") nodeAs(path.join(programs, "hc"));
+  else
+    fs.writeFileSync(path.join(programs, "hc"), `#!/bin/sh\n${named ? `echo '${named}'` : "exit 1"}\n`, {
+      mode: 0o755,
+    });
+  return `${programs}${path.delimiter}${process.env.PATH}`;
+}
+
 function turn(t, { type = "session.execution.succeeded", sessionID = "ses_shown", terminal }) {
   const home = tempFolder("tc-context-");
   t.after(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const env = { ...process.env, HOME: home, USERPROFILE: home };
   delete env.HC_TERMINAL_ID;
-  if (terminal) env.HC_TERMINAL_ID = terminal;
+  if (terminal) Object.assign(env, { HC_TERMINAL_ID: terminal, PATH: standInHc(path.join(home, "programs")) });
   const plan = path.join(home, "docs", "nav", "plan.md");
   fs.mkdirSync(path.dirname(plan), { recursive: true });
   fs.writeFileSync(plan, "one\n");
@@ -93,7 +106,7 @@ function told(t, rounds, terminal = "t-none") {
   );
   const env = { ...process.env, HOME: home, USERPROFILE: home };
   delete env.HC_TERMINAL_ID;
-  if (terminal) env.HC_TERMINAL_ID = terminal;
+  if (terminal) Object.assign(env, { HC_TERMINAL_ID: terminal, PATH: standInHc(path.join(home, "programs")) });
   const drive = `
     const fs = await import("node:fs"), { default: plugin } = await import(process.argv[1]);
     const listeners = new Set();
@@ -214,7 +227,7 @@ function records(t, steps, ...args) {
       path.join(bin, name),
       `const fs = require("node:fs"); const { session_id, cwd } = JSON.parse(fs.readFileSync(0, "utf8")); fs.appendFileSync(${JSON.stringify(`${name}.txt`)}, session_id + " in " + cwd + "\\n");`,
     );
-  // Node stands in for OpenCode's own program and for hc, and runs the file named for what it's asked.
+  // Node stands in for OpenCode's own program too, and runs the file named for what it's asked.
   fs.writeFileSync(
     path.join(home, "api"),
     `
@@ -224,15 +237,13 @@ function records(t, steps, ...args) {
   );
   const named = JSON.stringify({ name: "nav" });
   fs.writeFileSync(path.join(home, "get"), `console.log(${JSON.stringify(named)})`);
-  if (process.platform === "win32") nodeAs(path.join(programs, "hc"));
-  else fs.writeFileSync(path.join(programs, "hc"), `#!/bin/sh\necho '${named}'\n`, { mode: 0o755 });
   const env = {
     ...process.env,
     HOME: home,
     USERPROFILE: home,
     HC_TERMINAL_ID: "t1",
     HC_SESSION: "",
-    PATH: `${programs}${path.delimiter}${process.env.PATH}`,
+    PATH: standInHc(programs, named),
   };
   const drive = `
     const { default: plugin } = await import(process.argv[1]);
