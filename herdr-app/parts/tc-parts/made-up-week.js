@@ -245,6 +245,7 @@ const BOARD = `# Board
 
 - 41. invoice-export: which date goes on an invoice that was sent, came back, and went out again a week later? (a, pick: the day it was first sent / b: the day it was sent again).
 - 42. hq: save the rule? (a, pick: yes / b: no).
+- 43. nav-flicker (live now): how fast does the menu open? (a, pick: as built, in 150ms / b: at once).
 
 ## Workers
 

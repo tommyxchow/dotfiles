@@ -27,19 +27,26 @@ export function newsIn(lines) {
     if (by && NEWS.has(kind) && at > (last.get(by.toLowerCase()) ?? 0)) last.set(by.toLowerCase(), at);
   return last;
 }
-// Whether a question is still set aside: until tomorrow, or until its session has something new.
-export function isAside(id, news = new Map(), now = Date.now()) {
-  const one = kept()[id];
-  return Boolean(one) && !isOver(one, now) && !((news.get(one.who?.toLowerCase()) ?? 0) > one.at);
+// Whether a question is still set aside: until tomorrow, or until its session has something new. `ids` are all it goes by: one in a doc has
+// that doc's beside HQ's, since HQ can take it up, or close, meanwhile.
+export function isAside(ids, news = new Map(), now = Date.now()) {
+  const all = kept();
+  return [ids].flat().some((id) => {
+    const one = all[id];
+    return Boolean(one) && !isOver(one, now) && !((news.get(one.who?.toLowerCase()) ?? 0) > one.at);
+  });
 }
-// `who` is the name of the session that asked.
-export function setAside(id, who, now = Date.now()) {
-  const left = Object.entries(kept()).filter(([, one]) => !isOver(one, now));
-  write(ASIDE, { ...Object.fromEntries(left), [id]: { at: now, until: tomorrow(now), who: who ?? null } });
+// `who` is the name of the session that asked. HQ logs something new all day, so one of its own only waits for tomorrow.
+export function setAside(ids, who, now = Date.now()) {
+  const left = Object.entries(kept()).filter(([, one]) => !isOver(one, now)),
+    one = { at: now, until: tomorrow(now), who: /^hq$/i.test(who ?? "") ? null : (who ?? null) };
+  write(ASIDE, Object.fromEntries([...left, ...[ids].flat().map((id) => [id, one])]));
 }
-export function takeBack(id) {
-  const { [id]: was, ...left } = kept();
-  if (was) write(ASIDE, left);
+export function takeBack(ids) {
+  const gone = [ids].flat(),
+    all = Object.entries(kept()),
+    left = all.filter(([id]) => !gone.includes(id));
+  if (left.length < all.length) write(ASIDE, Object.fromEntries(left));
 }
 
 export function sayAtRest(asks) {
@@ -51,5 +58,6 @@ export const restsNow = () => JSON.stringify(read(AT_REST) ?? []);
 export const isResting = (path, { key = null, id, live = false }) =>
   live ||
   (read(AT_REST) ?? []).some(
-    (one) => one.path === slash(path) && (one.key === key || (id != null && String(one.id) === String(id))),
+    (one) =>
+      one.path === slash(path) && ((key !== null && one.key === key) || (id != null && String(one.id) === String(id))),
   );

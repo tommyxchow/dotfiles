@@ -1,0 +1,116 @@
+// A question that no doc asks, on a page of its own, for the walk through them all (shared/tour.js): its words and its choices, with the
+// same bar under them as in a doc. What's pressed goes by the sidebar, which keeps and sends it, as from a card on Home.
+
+import { div } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { answerRows } from "./answer-rows.js";
+import { SEND_ON, onwardArrow, sendOnPx } from "./answers.js";
+import { sendWords, solidButton, textButton } from "./shared/buttons.js";
+import { harnessIcon } from "./shared/app-icon.js";
+import { figures } from "./shared/figures.js";
+import { FLOAT_WORDS, floatBar, floatRow } from "./shared/float-bar.js";
+import { day } from "./shared/format.js";
+import { TEXT } from "./shared/look.js";
+import { scrollBar } from "./shared/scroll-bar.js";
+import { tipOn } from "./shared/tip.js";
+import { ASIDE_TIP, SKIP_TIP, saysPlace } from "./shared/tour.js";
+
+const COLUMN = 620,
+  ASK = 20,
+  ASK_LINE = 28,
+  LINE = 20,
+  BUTTON_PAD = 10; // What textButton has at each side.
+
+// `item` is the question as Home has it (NEEDS in shared/home-data.js), or null for the moment until it's told. `answer` is what's picked, of
+// Pressed (answer-rows.js). `on` has what a press does: { pick, send, skip, aside, open }, where `open` leads to where one with no choices is
+// answered, as { label, go }.
+export function askPage(t, item, answer, place, { width, height, top, scroll }, on) {
+  const pad = width < 700 ? 24 : 40,
+    column = Math.min(COLUMN, width - 2 * pad),
+    left = Math.round((width - column) / 2),
+    picks = answer?.options.length > 0,
+    ready = Boolean(answer?.picked) && !answer.busy && !answer.sending;
+  const from = [item?.from, item?.doc, item?.at && day(item.at)].filter(Boolean).join(" · ");
+  const says = place.last && answer ? sendWords(t, answer.to, ready, answer.app) : SEND_ON;
+  const bar = floatRow()
+    .child(
+      div()
+        .id("tour-place")
+        .px(FLOAT_WORDS)
+        .flex_none()
+        .whitespace_nowrap()
+        .font_medium()
+        .text_color(t.foreground)
+        .child(figures(saysPlace(place), TEXT)),
+    )
+    .child(textButton("skip-question", "Skip", t, on.skip).map(tipOn(t, "skip-question", SKIP_TIP)))
+    .child(textButton("aside-question", "Set aside", t, on.aside).map(tipOn(t, "aside-question", ASIDE_TIP)))
+    .when(picks, (e) =>
+      e.child(
+        solidButton(
+          "answers-send",
+          place.last ? says : h_flex().gap(6).items_center().child(says).child(onwardArrow()),
+          t,
+          on.send,
+          !ready,
+        ).min_w(sendOnPx()),
+      ),
+    );
+  return div()
+    .relative()
+    .size_full()
+    .child(
+      v_flex()
+        .id(`ask-page-${item?.id ?? ""}`)
+        .size_full()
+        .overflow_y_scroll()
+        .track_scroll(scroll)
+        .child(
+          v_flex()
+            .flex_none()
+            .w(column)
+            .ml(left)
+            // About a third down where there's room, since it's all there is on the page.
+            .pt(Math.max(top, Math.round(height * 0.16)))
+            .pb(96)
+            .text_size(TEXT)
+            .children(
+              item
+                ? [
+                    h_flex()
+                      .id("ask-from-row")
+                      .h(LINE)
+                      .flex_none()
+                      .gap(6)
+                      .items_center()
+                      .line_height(`${LINE}px`)
+                      .text_color(t.muted)
+                      .children(harnessIcon(t, "ask-from", item.app, item.runs))
+                      .child(div().min_w(0).truncate().child(from)),
+                    div()
+                      .id("ask-title")
+                      .flex_none()
+                      .mt(6)
+                      .mb(18)
+                      .text_size(ASK)
+                      .line_height(`${ASK_LINE}px`)
+                      .font_semibold()
+                      .text_color(t.foreground)
+                      .child([item.number && `${item.number}.`, item.title].filter(Boolean).join(" ")),
+                    ...(picks ? [answerRows(t, "ask", answer, column, on.pick, false, () => null, false)] : []),
+                    ...(on.open
+                      ? [
+                          h_flex()
+                            .mt(picks ? 12 : 0)
+                            .ml(picks ? -BUTTON_PAD : 0) // With no fill, its words start where the choices do.
+                            .child(textButton("ask-open", on.open.label, t, on.open.go, null, picks)),
+                        ]
+                      : []),
+                  ]
+                : [],
+            ),
+        ),
+    )
+    .children(scrollBar(t, "ask-page", scroll))
+    .child(floatBar(t, "float-ask", [bar], { left, width: column }));
+}

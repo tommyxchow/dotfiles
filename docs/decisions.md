@@ -555,6 +555,17 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   doesn't go brings its doc back with what I wrote. Going on without sending
   stays on Next in the row at the top.
 
+- **A long Inbox is gone through one question at a time (2026-12-24, built as
+  HQ's pick, 250 open).** With three or more to answer, the Inbox has "Go through
+  13". Each question comes up in its doc, or on a page of its own when no doc
+  asks it, and the doc's own button sends it and opens the next. The bar says "4
+  of 13", and has Skip, which brings a question back at the end, and Set aside,
+  which puts it away until tomorrow or until its session logs something new.
+  Quick ones come first, and one doc's stay together. It beat a card for each
+  question where a pick sends at once: that has no room for a note, and a slip
+  sends. A look that's live already is marked `(live now)`, and neither it nor
+  one set aside counts as needing me.
+
 - **A page beside a terminal has no drag handle, and the terminal keeps its own
   (2026-12-22).** Herdr shows the handle over the middle of a pane's top edge
   and takes every press there, which at half a window was the search or the

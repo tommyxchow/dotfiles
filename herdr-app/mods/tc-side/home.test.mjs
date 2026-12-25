@@ -5,9 +5,10 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { host, loadMod, find, findAll, focus_handle, nested, text, theme } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
-const { NEEDS, WORK, homeData } = await loadMod("../shared/home-data.js");
+const { HOME_ANSWERS, NEEDS, TO_SEND, WORK, homeData } = await loadMod("../shared/home-data.js");
+const { tell, told } = await loadMod("../shared/tell.js");
 const { ACTIVITY_DIR, dayOf } = await loadMod("../shared/activity.js");
-const { isAside, newsIn, setAside, takeBack, tomorrow } = await loadMod("../shared/at-rest.js");
+const { isAside, isResting, newsIn, sayAtRest, setAside, takeBack, tomorrow } = await loadMod("../shared/at-rest.js");
 const { cheer } = await loadMod("../shared/cheer.js");
 const REPO = "/code/app/.git",
   claude = { name: "Claude Code", key: "claude", agent: true, icon: "claude.svg", tint: "#d97757" };
@@ -321,6 +322,12 @@ test("one set aside is back tomorrow, once its session has something new, or whe
     late = new Date(2026, 11, 25, 1).getTime(),
     hour = 3_600_000;
   host.reset({});
+  setAside("hq-own", "hq", noon);
+  assert.equal(
+    isAside("hq-own", newsIn([{ kind: "shipped", by: "hq", at: noon + 1 }]), noon + 2),
+    true,
+    "HQ says something new all day",
+  );
   setAside("q", "Nav", noon);
   const is = (now, news) => isAside("q", news, now);
   assert.deepEqual([is(noon + 12 * hour), is(noon + 18 * hour)], [true, false]);
@@ -848,6 +855,26 @@ test("a page that comes back after a while hears what's shared again, though not
   await ticks(300_000);
   assert.equal(heard, 2);
 });
+test("what Home shows is shared for a question on its own page in Docs too, and ahead of a page that's about to open", async () => {
+  const { HomeShare } = await loadMod("tc-side/home.js"),
+    { tell, told } = await loadMod("../shared/tell.js"),
+    { ASKING } = await loadMod("../shared/home-data.js"),
+    share = new HomeShare("test.asking", () => ({ items: [] }));
+  const shows = host.state.shared["tc.docs.shows"];
+  host.state.shared["tc.docs.shows"] = { t9: "docs" };
+  tell(ASKING, { p9: Date.now() - 10 * 60_000 });
+  share.tick(10_000);
+  assert.equal(told("test.asking"), undefined, "a doc has no use for it, and that page closed long ago");
+  tell(ASKING, { p9: Date.now() });
+  share.tick(20_000);
+  assert.equal(told("test.asking").at, 20_000);
+  tell(ASKING, {});
+  share.tick(90_000);
+  assert.equal(told("test.asking").at, 20_000);
+  share.tick(90_000, true, true);
+  assert.equal(told("test.asking").at, 90_000);
+  host.state.shared["tc.docs.shows"] = shows;
+});
 test("a long list of agents doesn't copy a shared list again for each session", async (t) => {
   const workers = Array.from({ length: 24 }, (_, i) =>
     worker(`docs-${i}`, { status: ["blocked", "working", "done", "idle"][i % 4] }),
@@ -899,4 +926,131 @@ test("the sidebar tells what a tab's card and a session's window ask for, and on
   tick();
   assert.deepEqual([names(TAB_AGENTS), names(SESSION_FACTS)], [["nav"], ["nav"]]);
   assert.deepEqual([host.state.shared[TAB_AGENTS], host.state.shared[SESSION_FACTS]], [undefined, undefined]);
+});
+
+// A question that a doc asks, and HQ's line for it.
+const MENU = "/fake/home/docs/nav/plan.md",
+  menuAsked = {
+    "tc.docs.shows": { t9: "home" },
+    "tc.docs.needs": [{ path: MENU, title: "Nav plan", ask: "20", at: Date.now(), asked: Date.now() }],
+    "tc.docs.questions": [
+      {
+        key: "~/docs/nav/plan.md",
+        path: MENU,
+        title: "Nav plan",
+        at: Date.now(),
+        asked: Date.now(),
+        needs: true,
+        whole: true,
+        to: { address: "nav", name: "nav" },
+        questions: [
+          {
+            key: "k20",
+            id: "20",
+            title: "Which menu?",
+            options: [
+              { letter: "a", label: "Sections", recommended: true },
+              { letter: "b", label: "List" },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  MENU_LINE = "## Needs you\n- **20.** nav: which menu? a (pick) sections, tidy / b list. See ~/docs/nav/plan.md\n";
+const asksOf = () =>
+  homeData(NEEDS)
+    .items.filter(({ kind }) => kind === "question")
+    .map(({ number }) => number);
+
+test("one set aside stays so as HQ takes up its doc's question, and as HQ closes, and Bring back takes it back", async () => {
+  const files = { "board.md": "## Needs you\n\n", "nav/plan.md": "# Nav plan" },
+    { side, tick, cx } = await part("inbox", { workers: [worker("nav")], files, shared: menuAsked });
+  const setsAside = () => {
+    const { id } = homeData(NEEDS).items.find(({ kind }) => kind === "question");
+    tell(HOME_ANSWERS, [{ id, aside: true, at: Date.now() }]);
+    tick();
+    tick();
+    assert.deepEqual(asksOf(), []);
+  };
+  tick();
+  assert.deepEqual(asksOf(), ["20"]);
+  setsAside();
+  files["board.md"] = MENU_LINE;
+  await side.inbox.load(cx);
+  tick();
+  tick();
+  assert.deepEqual(asksOf(), [], "HQ lists it too now");
+
+  const drawn = () => ({ children: side.inbox.rows(theme(), 362) });
+  find(drawn(), "set-aside").handlers.on_click({}, cx);
+  const back = findAll(drawn(), (el) => String(el.elementId).startsWith("aside-back-"))[0];
+  assert.equal(text(back), "Bring back");
+  back.handlers.on_click({}, cx);
+  tick();
+  assert.deepEqual(asksOf(), ["20"]);
+
+  setsAside();
+  host.state.terminals = host.state.terminals.filter(({ address }) => address !== "hq");
+  tick();
+  tick();
+  assert.deepEqual(asksOf(), [], "HQ closed");
+
+  // Its page can still be up in Docs then.
+  const id = "question its own words";
+  assert.equal(isAside(id), false);
+  tell(HOME_ANSWERS, [{ id, aside: true, at: Date.now() }]);
+  tick();
+  assert.equal(isAside(id), true);
+  sayAtRest([{ path: MENU, key: null, id: "8" }]);
+  assert.equal(
+    isResting(MENU, { id: "7" }),
+    false,
+    "one that only HQ's board has isn't at rest because another in its doc is",
+  );
+});
+
+test("a Send from a page that has gone on since is taken however late, and one from a card isn't", async () => {
+  const files = { "board.md": "## Needs you\n- **5.** hq: push it? a (pick) yes, it's green / b no.\n" };
+  for (const late of [false, true]) {
+    const { side, tick } = await part("inbox", { files });
+    tick();
+    const { id, answer } = homeData(NEEDS).items[0];
+    tell(HOME_ANSWERS, [
+      { id, letter: "a", name: answer.options[0].name, note: "", send: true, at: Date.now(), ...(late && { late }) },
+    ]);
+    tick(3000);
+    const [group] = side.inbox.answers().groups,
+      { pick = null } = side.inbox.answering.answer(group.asks[0]);
+    assert.equal(pick, late ? "a" : null);
+    assert.equal(told(TO_SEND) ?? null, null, "Docs isn't up");
+  }
+});
+
+test("three questions or more with no pick have a button that goes through them, and through one with a pick you didn't send", async () => {
+  const line = (n) => `- **${n}.** nav: look ${n}? a (pick) one, as built / b two, wider.\n`,
+    says = async (many) => {
+      const { side } = await part("inbox", {
+        files: { "board.md": `## Needs you\n${[1, 2, 3, 4].slice(0, many).map(line).join("")}` },
+      });
+      // As one draw has them.
+      const answers = side.inbox.answers(),
+        { groups } = answers;
+      const button = () => {
+        side.inbox.asOf = { at: Date.now(), answers };
+        return side.inbox.tour(theme(), groups, many, 400);
+      };
+      return { side, groups, says: () => (button() ? text(button().el) : null) };
+    };
+  assert.equal((await says(2)).says(), null);
+  const four = await says(4),
+    pick = (n) =>
+      four.groups.forEach((group) =>
+        group.asks.filter(({ id }) => id === n).forEach((ask) => four.side.inbox.answering.pick(group, ask, "a")),
+      );
+  assert.equal(four.says(), "Go through 4");
+  pick("1");
+  assert.equal(four.says(), "Go through 4");
+  pick("2");
+  assert.equal(four.says(), null);
 });

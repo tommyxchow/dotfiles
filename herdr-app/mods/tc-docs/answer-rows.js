@@ -57,9 +57,10 @@ export class Pressed {
   sent(id) {
     return this.last === id;
   }
-  press(id, answer, letter, send, cx) {
+  // `late` for a page that goes on with the press (home-data.js).
+  press(id, answer, letter, send, cx, late = false) {
     if (send) this.did(id);
-    const one = { letter, send, at: Date.now() },
+    const one = { letter, send, at: Date.now(), ...(late && { late }) },
       name = answer.options.find((option) => option.letter === letter)?.name ?? null;
     this.now.set(id, one);
     tell(HOME_ANSWERS, [...(told(HOME_ANSWERS) ?? []), { id, name, note: answer.note, ...one }]);
@@ -70,14 +71,15 @@ export class Pressed {
 
 // `answer` is one of Pressed's, `room` how wide the rows are, and `press(letter, send, cx)` what a press does, or null while none counts.
 // `done` is once the answer went, when nothing in the card is red any more, and `shows(letter, room)` the picture under an answer, or null.
-export function answerRows(t, name, answer, room, press, done = false, shows = () => null) {
+// `sends` is false on a question's own page, where one Send stands under them all, and they look as a doc's choices do, with no red.
+export function answerRows(t, name, answer, room, press, done = false, shows = () => null, sends = true) {
   const { options, picked, note, to, at, app, failed, busy, sending, comments = 0 } = answer,
-    { corner } = lookOf(t),
-    fill = done ? NO_FILL : mix(t.background, t.needs, 0.03),
+    { corner, card, line } = lookOf(t),
+    fill = done ? NO_FILL : sends ? mix(t.background, t.needs, 0.03) : card,
     inner = room - 2 * PAD - 2 - LETTER.box - 10 - 12,
     named = sendPx(`Send to ${to}`) + iconPx(app),
     names = textPx(to, TEXT) <= WHO && inner - named >= LEAST,
-    plain = names ? named : sendPx("Send"),
+    plain = !sends ? TAG_PX : names ? named : sendPx("Send"),
     // In a narrow pane "Recommended" goes under the answer.
     slim = inner - Math.max(TAG_PX, plain) < LEAST;
   // As much room whether it's picked or not, so a press moves nothing.
@@ -106,7 +108,7 @@ export function answerRows(t, name, answer, room, press, done = false, shows = (
           .id(id)
           .rounded(corner)
           .border_1()
-          .border_color(on ? `${t.foreground}90` : done ? t.border : edgeRed(t))
+          .border_color(on ? `${t.foreground}90` : done ? t.border : sends ? edgeRed(t) : line)
           .bg(fill)
           .when(Boolean(press), (el) => el.map(lights(t, id, { radius: corner - 1, color: on ? NO_FILL : t.hover })))
           .relative()
@@ -151,7 +153,7 @@ export function answerRows(t, name, answer, room, press, done = false, shows = (
                   .children(under.first.map((line) => words(div(), line, t.muted)))
                   .children(under.second.map((line) => words(div(), line, lookOf(t).faint))),
               )
-              .when(on, (el) =>
+              .when(on && sends, (el) =>
                 el.child(
                   solidButton(
                     `${name}-send`,
@@ -166,7 +168,9 @@ export function answerRows(t, name, answer, room, press, done = false, shows = (
                     .map(tipOn(t, `${name}-send`, names ? null : `To ${to}`)),
                 ),
               )
-              .when(!on && recommended && !slim, (el) => el.child(div().flex_none().text_color(t.muted).child(TAG))),
+              .when(!(on && sends) && recommended && !slim, (el) =>
+                el.child(div().flex_none().text_color(t.muted).child(TAG)),
+              ),
           )
           .children(its ? [div().px(PAD).pb(PAD).child(its)] : []);
       }),

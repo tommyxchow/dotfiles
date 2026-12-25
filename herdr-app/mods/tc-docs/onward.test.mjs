@@ -703,3 +703,418 @@ test("a doc deleted while its send was failing gets no tab, and the notice says 
   assert.match(notes[0].body, /“One” was deleted meanwhile\.$/);
   assert.equal(notes[0].action, undefined);
 });
+
+// The walk through every question that needs you, from the Inbox's button (shared/tour.js). `loose` is one that no doc asks.
+const loose = (more = {}) => ({
+  id: "question 5||",
+  doc: null,
+  key: "5",
+  path: null,
+  number: "5",
+  title: "Push it?",
+  to: { name: "HQ", address: "t14", app: "claude-code" },
+  pick: null,
+  note: "",
+  answered: false,
+  sent: false,
+  busy: false,
+  ...more,
+});
+const LOOSE_ITEM = {
+  id: "question 5||",
+  kind: "question",
+  number: "5",
+  title: "Push it?",
+  from: "HQ",
+  answer: {
+    to: "HQ",
+    at: "t14",
+    app: null,
+    picked: null,
+    note: "",
+    busy: false,
+    failed: null,
+    options: [
+      { letter: "a", name: "Yes", why: "It's green.", recommended: true },
+      { letter: "b", name: "No", why: "", recommended: false },
+    ],
+  },
+};
+async function walk({ asks = (all) => [...all, loose()], ...more } = {}) {
+  const page = await open({ asks, ...more }),
+    { tell } = await loadMod("../shared/tell.js"),
+    { NEEDS } = await loadMod("../shared/home-data.js"),
+    item = structuredClone(LOOSE_ITEM);
+  tell(NEEDS, { at: Date.now(), open: 1, items: [item], requests: [], older: 0, went: [], quiet: null });
+  page.sidebar();
+  page.docs.answers.turnedAt = 0;
+  page.docs.takes({ tour: true }, page.cx);
+  return {
+    ...page,
+    item,
+    // Where it says it is, by the bar's first words.
+    place: () => /\d+ of \d+/.exec(text(page.draw()))?.[0],
+    on: () => page.docs.doc()?.title ?? page.docs.asking,
+    at: page.at,
+  };
+}
+
+test("the walk asks one question at a time: the quick ones first, Send opens the next, and it says how far you are", async () => {
+  const box = mailbox(),
+    page = await walk({
+      hc: box.hc,
+      asks: (all) => [...all.map((ask) => ({ ...ask, picture: ask.number !== "30" })), loose()],
+    });
+  assert.deepEqual([page.on(), page.place(), page.says("answers-send")], ["Three", "1 of 5", "Send and next"]);
+  assert.equal(page.at("recommend"), null, "nothing in its bar but the ways on");
+  assert.equal(page.docs.bar().pile, null, "and the row has no second count and Next");
+  const q = async (letter) => {
+    const { questionsIn } = await loadMod("tc-docs/questions.js"),
+      doc = page.docs.doc(),
+      { answersTo } = await loadMod("../shared/doc-answers.js"),
+      asked = questionsIn(doc).find(({ key }) => !answersTo(doc).said[key]?.pick);
+    await page.click(`choice-${asked.key}-${letter}`);
+  };
+  await q("a");
+  await page.click("answers-send");
+  assert.deepEqual([page.on(), page.place()], ["question 5||", "2 of 5"], "one that no doc asks has a page of its own");
+  assert.match(page.says("ask-title"), /5\. Push it\?/);
+  await page.click("ask-answer-a");
+  assert.deepEqual(page.pressed().at(-1).letter, "a");
+  page.item.answer.picked = "a";
+  await page.click("answers-send");
+  assert.equal(page.pressed().at(-1).send, true);
+  assert.deepEqual([page.on(), page.place()], ["One", "3 of 5"]);
+  await q("b");
+  await page.click("answers-send");
+  assert.deepEqual([page.on(), page.place()], ["Two", "4 of 5"]);
+  await q("a");
+  await page.click("answers-send");
+  assert.deepEqual([page.on(), page.place()], ["Two", "5 of 5"], "a doc's second question is next, in the same doc");
+  assert.equal(page.says("answers-send"), "Send to HQ", "the last one only sends");
+  await q("b");
+  await page.click("answers-send");
+  await lands();
+  assert.equal(page.docs.tour, null);
+  assert.equal(box.went.length, 4, "each answer went once");
+});
+
+test("one you skip is back at the end, one set aside is not, and going elsewhere keeps your place", async () => {
+  const page = await walk({ asks: (all) => all });
+  assert.deepEqual([page.on(), page.place()], ["One", "1 of 4"]);
+  await page.click("skip-question");
+  assert.deepEqual([page.on(), page.place()], ["Three", "1 of 4"]);
+  await page.click("aside-question");
+  assert.deepEqual(
+    page.pressed().map(({ id, aside }) => [/three/.test(id), aside]),
+    [[true, true]],
+  );
+  assert.deepEqual([page.on(), page.place()], ["Two", "2 of 4"]);
+  page.docs.show(null, page.cx);
+  assert.equal(page.place(), undefined);
+  page.docs.show(key("two"), page.cx);
+  assert.equal(page.place(), "2 of 4");
+  await page.click("skip-question");
+  await page.click("skip-question");
+  assert.deepEqual([page.on(), page.place()], ["One", "2 of 4"]);
+});
+
+test("a question answered elsewhere while its page is up gives way to the next, and a reload is still at the same one", async () => {
+  let gone = false;
+  const page = await walk({
+    asks: (all) => [...all.map((ask) => ({ ...ask, picture: true })), ...(gone ? [] : [loose()])],
+  });
+  assert.equal(page.on(), "question 5||");
+  const again = await loadMod("tc-docs/main.js"),
+    { default: Docs } = again,
+    after = new Docs();
+  after.init(null, page.cx);
+  assert.equal(after.asking, "question 5||");
+  assert.ok(after.cameAt > 0 && after.askScroll, "and goes on as the one before did");
+
+  gone = true;
+  page.sidebar();
+  page.docs.cameAt = 0;
+  page.docs.answers.turnedAt = 0;
+  page.docs.passGone(page.cx);
+  assert.deepEqual([page.on(), page.place()], ["One", "2 of 5"]);
+  assert.ok(!page.docs.answers.meant(), "a press just then was for the one before");
+});
+
+test("a walk started while the sidebar hasn't told Docs its questions yet waits for them", async () => {
+  const page = await walk({ asks: (all) => [...all.map((ask) => ({ ...ask, picture: true })), loose()] }),
+    { tell, told } = await loadMod("../shared/tell.js"),
+    { ASKING, TO_SEND } = await loadMod("../shared/home-data.js"),
+    has = told(TO_SEND);
+  page.docs.me = "p1";
+  const again = () => {
+    tell(TO_SEND, undefined);
+    page.docs.takes({ tour: true }, page.cx);
+    page.docs.arrivesUntil = 0; // The page has come in.
+    assert.deepEqual([page.on(), page.docs.pageId()], [null, "docs"], "the list, where the sidebar tells it");
+  };
+  again();
+  page.docs.tick(page.cx);
+  assert.deepEqual([page.on(), Object.keys(told(ASKING) ?? {})], [null, []]);
+  tell(TO_SEND, has);
+  page.docs.tick(page.cx);
+  assert.deepEqual([page.on(), page.place()], ["question 5||", "1 of 5"]);
+  assert.deepEqual(Object.keys(told(ASKING)), ["p1"], "so the sidebar goes on sharing what its page shows");
+
+  again();
+  page.docs.show(key("one"), page.cx);
+  page.docs.arrivesUntil = 0;
+  tell(TO_SEND, has);
+  page.docs.tick(page.cx);
+  assert.equal(page.on(), "One", "you went on meanwhile");
+});
+
+const PICTURED = (all) => [...all.map((ask) => ({ ...ask, picture: true })), loose({ onBoard: true })];
+
+test("on the walk only the question it's at goes, and one you picked for and skipped or set aside keeps its pick", async () => {
+  const box = mailbox();
+  let aside = null;
+  const page = await walk({
+      hc: box.hc,
+      asks: (all) =>
+        all.filter(({ doc }) => doc === key("two")).map((ask) => ({ ...ask, aside: ask.number === aside })),
+    }),
+    { questionsIn } = await loadMod("tc-docs/questions.js"),
+    picks = (n, letter) => page.click(`choice-${questionsIn(page.docs.doc())[n].key}-${letter}`),
+    sends = () => page.at("answers-send").handlers.on_click && page.click("answers-send");
+  assert.deepEqual([page.on(), page.place()], ["Two", "1 of 2"]);
+  await picks(0, "a");
+  await page.click("skip-question");
+  assert.equal(page.place(), "1 of 2");
+  await sends();
+  await lands();
+  assert.equal(box.went.length, 0, "nothing is picked for this one yet");
+  await picks(1, "b");
+  await sends();
+  await lands();
+  assert.equal(box.went.length, 1);
+  assert.match(box.went[0], /21b/);
+  assert.doesNotMatch(box.went[0], /20a/);
+  assert.deepEqual(page.said("two").sort(), [
+    ["a", false],
+    ["b", true],
+  ]);
+  assert.deepEqual([page.on(), page.place()], ["Two", "2 of 2"], "the one you skipped is back, with its pick");
+  await sends();
+  await lands();
+  assert.match(box.went[1], /20a/);
+});
+
+test("an answer from a question's own page that the sidebar didn't take is said, and asked again", async () => {
+  let more = {};
+  const page = await walk({ asks: (all) => PICTURED(all).map((ask) => (ask.doc ? ask : { ...ask, ...more })) }),
+    { tell, told } = await loadMod("../shared/tell.js"),
+    { HOME_ANSWERS } = await loadMod("../shared/home-data.js");
+  page.item.answer.picked = "a";
+  await page.click("answers-send");
+  assert.deepEqual([page.on(), page.pressed().at(-1).late], ["One", true]);
+  const looks = (ms) => {
+    const now = Date.now;
+    Date.now = () => now() + ms;
+    try {
+      page.sidebar();
+      page.docs.seeWent(page.cx);
+    } finally {
+      Date.now = now;
+    }
+  };
+  looks(5000);
+  assert.equal(page.docs.wentAlone.size, 1, "the sidebar hasn't looked yet");
+  assert.ok(told(HOME_ANSWERS).length);
+  tell(HOME_ANSWERS, []);
+  looks(5000);
+  assert.ok(!page.docs.tour.left.includes("question 5||"));
+  looks(10_000);
+  assert.equal(page.docs.tour.left.at(-1), "question 5||");
+  assert.equal(page.docs.wentAlone.size, 0);
+
+  // Reworded before the sidebar looked, which drops a press on the one before.
+  page.docs.tour = { ...page.docs.tour, left: ["question 5||"] };
+  page.docs.askAlone("question 5||");
+  page.docs.answers.turnedAt = 0;
+  page.item.answer.picked = "a";
+  page.docs.picks.now.clear();
+  page.docs.sendAlone(page.cx);
+  assert.equal(page.docs.wentAlone.size, 1);
+  more = { id: "question 5 in other words" };
+  tell(HOME_ANSWERS, []);
+  looks(20_000);
+  looks(30_000);
+  assert.equal(page.docs.tour.left.at(-1), "question 5 in other words");
+});
+
+test("two pages with a question of their own up each say so, and Ctrl+Enter sends there", async () => {
+  const page = await walk({ asks: PICTURED }),
+    { tell, told } = await loadMod("../shared/tell.js"),
+    { ASKING } = await loadMod("../shared/home-data.js");
+  tell(ASKING, { p2: Date.now() });
+  page.docs.me = "p1";
+  page.docs.sayAsking();
+  assert.deepEqual(Object.keys(told(ASKING)).sort(), ["p1", "p2"]);
+  page.item.answer.picked = "a";
+  page.docs.answers.turnedAt = 0;
+  page.docs.sendByKey(page.cx);
+  assert.deepEqual([page.on(), page.pressed().at(-1).send], ["One", true]);
+  page.docs.sayAsking();
+  assert.deepEqual(Object.keys(told(ASKING)), ["p2"], "the other one's is still up");
+});
+
+test("the walk stays where it is while HQ is closed or the sidebar can't tell, and follows a question that's reworded", async () => {
+  let hq = true,
+    more = {};
+  const page = await walk({
+      asks: (all) => PICTURED(all).flatMap((ask) => (ask.doc ? [ask] : hq ? [{ ...ask, ...more }] : [])),
+    }),
+    { tell, told } = await loadMod("../shared/tell.js"),
+    { TO_SEND } = await loadMod("../shared/home-data.js"),
+    looks = () => {
+      page.sidebar();
+      tell(TO_SEND, { ...told(TO_SEND), hq });
+      page.docs.cameAt = 0;
+      page.docs.passGone(page.cx);
+      return page.on();
+    };
+  hq = false;
+  assert.equal(looks(), "question 5||");
+  tell(TO_SEND, { ...told(TO_SEND), at: Date.now() - 10 * 60_000 });
+  page.docs.passGone(page.cx);
+  assert.deepEqual([page.docs.asking, page.docs.touring()?.of], ["question 5||", 5]);
+  hq = true;
+  more = { id: "question 5 in other words", title: "Push it now?" };
+  page.docs.answers.turnedAt = 0;
+  assert.equal(looks(), "question 5 in other words");
+  assert.ok(!page.docs.answers.meant());
+});
+
+test("Next never leads to a question that's live already or set aside, and a reload opens the list you went to", async () => {
+  const { outsideDocs } = await loadMod("tc-docs/onward.js");
+  assert.deepEqual(
+    outsideDocs([loose({ live: true }), loose({ aside: true }), loose({ id: "open" })], []).map(({ id }) => id),
+    ["open"],
+  );
+  const page = await walk({ asks: PICTURED });
+  assert.equal(page.docs.asking, "question 5||");
+  page.docs.show(null, page.cx);
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    after = new Docs();
+  after.init(null, page.cx);
+  assert.equal(after.asking ?? null, null);
+});
+
+test("a question answered elsewhere or reworded while its doc is up doesn't stop the walk there", async () => {
+  const { questionsIn } = await loadMod("tc-docs/questions.js");
+  const start = async (asks) => {
+    const change = { of: (ask) => ask },
+      page = await walk({ asks: (all) => asks(all).map((ask) => change.of(ask)) });
+    const looks = () => {
+      page.sidebar();
+      page.docs.cameAt = 0;
+      page.docs.passGone(page.cx);
+      page.docs.answers.turnedAt = 0;
+    };
+    return { ...page, change, looks };
+  };
+  const two = await start((all) => all.filter(({ doc }) => doc !== key("one")));
+  two.docs.show(key("two"), two.cx);
+  two.docs.tour = { ...two.docs.tour, on: key("two"), left: two.docs.walkAsks().map(({ id }) => id) };
+  const mine = two.docs.walkAsks().filter(({ doc }) => doc === key("two")),
+    others = two.docs.walkAsks().filter(({ doc }) => doc !== key("two"));
+  two.docs.tour.left = [mine[0], ...others, mine[1]].map(({ id }) => id);
+  two.change.of = (ask) => (ask.id === mine[0].id ? { ...ask, answered: true, sent: true } : ask);
+  two.looks();
+  assert.deepEqual([two.on(), two.docs.tour.left[0]], ["Two", mine[1].id], "what else this doc asks is next");
+  await two.click(`choice-${questionsIn(two.docs.doc())[1].key}-b`);
+  assert.ok(two.at("answers-send").handlers.on_click, "and it can be sent");
+
+  const one = await start((all) => all);
+  assert.equal(one.on(), "One");
+  const [first] = one.docs.tour.left;
+  one.change.of = (ask) => (ask.id === first ? { ...ask, id: `${first} in other words`, key: "other" } : ask);
+  one.looks();
+  assert.deepEqual([one.on(), one.docs.touring().ask.key, one.place()], ["One", "other", "1 of 4"], "reworded");
+  one.change.of = (ask) => (ask.id === first ? { ...ask, answered: true, sent: true } : ask);
+  one.docs.tour.left[0] = first;
+  one.looks();
+  assert.deepEqual([one.on() === "One", one.place()], [false, "2 of 4"], "with nothing left here, the next doc");
+
+  const later = await start((all) => all);
+  const [at] = later.docs.tour.left;
+  later.docs.show(null, later.cx);
+  later.change.of = (ask) => (ask.id === at ? { ...ask, answered: true, sent: true } : ask);
+  later.sidebar();
+  later.docs.show(key("one"), later.cx);
+  later.looks();
+  assert.deepEqual([later.on(), later.docs.touring()], ["One", null], "one you open later by hand stays open");
+});
+
+test("Back from a doc opened on a question's own page goes to that page, and its place in the walk", async () => {
+  const page = await walk({ asks: PICTURED });
+  page.docs.show(key("two"), page.cx);
+  assert.deepEqual([page.on(), page.docs.touring()], ["Two", null]);
+  page.docs.go("back", page.cx);
+  assert.deepEqual([page.on(), page.place()], ["question 5||", "1 of 5"]);
+  page.docs.show(null, page.cx);
+  page.docs.show(key("two"), page.cx);
+  page.docs.go("back", page.cx);
+  assert.deepEqual([page.docs.doc() ?? null, page.docs.asking], [null, null], "the list is still the list");
+});
+
+test("an answer from a doc on the walk that didn't go is asked again at the end", async () => {
+  const box = mailbox(),
+    page = await walk({ hc: box.hc, asks: (all) => all });
+  const [first] = page.docs.tour.left;
+  box.fails = "10a";
+  await page.click("choice-" + (await loadMod("tc-docs/questions.js")).questionsIn(page.docs.doc())[0].key + "-a");
+  await page.click("answers-send");
+  await lands();
+  assert.equal(page.docs.tour.left.at(-1), first);
+  assert.ok(!page.docs.tour.done.includes(first));
+});
+
+test("on the walk the bar is at the foot of every doc, a short one's too", async () => {
+  const page = await walk({ asks: (all) => all }),
+    doc = page.docs.doc();
+  page.docs.scrolls.get(doc.key).viewport_size = () => ({ width: 1000, height: 5000 });
+  page.docs.endOf = () => 300;
+  assert.deepEqual(page.docs.barAt(doc), { top: null });
+  page.docs.tour = null;
+  assert.ok(page.docs.barAt(doc)?.top !== null);
+});
+
+test("a doc you open yourself stays, also when the sidebar tells only later that its question was answered", async () => {
+  const change = { of: (ask) => ask },
+    page = await walk({ asks: (all) => all.map((ask) => change.of(ask)) }),
+    { tell, told } = await loadMod("../shared/tell.js"),
+    { TO_SEND } = await loadMod("../shared/home-data.js"),
+    [at] = page.docs.tour.left;
+  page.docs.show(null, page.cx);
+  tell(TO_SEND, { ...told(TO_SEND), at: Date.now() - 4 * 60_000 });
+  change.of = (ask) => (ask.id === at ? { ...ask, answered: true, sent: true } : ask);
+  page.docs.show(key("one"), page.cx);
+  page.sidebar();
+  page.docs.cameAt = 0;
+  page.docs.passGone(page.cx);
+  assert.deepEqual([page.on(), page.docs.touring()], ["One", null]);
+});
+
+test("a question whose doc stopped asking it while HQ still does is asked on a page of its own", async () => {
+  const page = await walk({ asks: (all) => all }),
+    { setDone } = await loadMod("tc-docs/store.js"),
+    [at] = page.docs.tour.left;
+  assert.equal(page.on(), "One");
+  setDone(page.docs.doc(), true);
+  page.docs.cameAt = 0;
+  page.docs.passGone(page.cx);
+  assert.equal(page.on(), "One", "a save is told in a moment");
+  page.docs.strays = 1;
+  page.docs.passGone(page.cx);
+  assert.deepEqual([page.docs.asking, page.place()], [at, "1 of 4"]);
+  page.docs.keepTour(null);
+  page.docs.takes({ tour: true }, page.cx);
+  assert.equal(page.docs.asking, at, "and from the start too");
+});

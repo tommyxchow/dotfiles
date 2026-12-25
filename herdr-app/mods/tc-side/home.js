@@ -5,7 +5,7 @@
 // with Herdr, before the sidebar has said anything.
 
 import { shared } from "herdr";
-import { STALE_MS } from "./shared/home-data.js";
+import { ASKING, STALE_MS } from "./shared/home-data.js";
 import { inDraw, setShared } from "./shared/one-read.js";
 import { shownPages } from "./shared/pages.js";
 import { tell, told, wake } from "./shared/tell.js";
@@ -16,7 +16,9 @@ const EVERY_MS = 1000;
 // Often enough that Home never takes a running sidebar for one that stopped (STALE_MS there).
 const AGAIN_MS = 60_000;
 export const docsShown = () => shownPages().includes("docs");
-const homeShown = () => shownPages().some((page) => ["home", "agents"].includes(page));
+const homeShown = () =>
+  shownPages().some((page) => ["home", "agents"].includes(page)) ||
+  (docsShown() && Object.values(told(ASKING) ?? {}).some((at) => Date.now() - at < STALE_MS));
 
 export class HomeShare {
   // `read` gives what `key` holds, or null while that can't be told, which leaves the last of it there. `shown` says whether a page that
@@ -30,9 +32,9 @@ export class HomeShare {
     this.told = 0;
     this.kept = 0; // When it last went in Herdr's shared state.
   }
-  // `soon` for what can't wait for its second.
-  tick(now = Date.now(), soon = false) {
-    if ((!soon && now - this.looked < EVERY_MS) || !this.shown()) return;
+  // `soon` for what can't wait for its second, and `ahead` for a page that's about to open.
+  tick(now = Date.now(), soon = false, ahead = false) {
+    if ((!soon && now - this.looked < EVERY_MS) || !(ahead || this.shown())) return;
     this.looked = now;
     const value = inDraw(this.read),
       said = JSON.stringify(value);

@@ -426,6 +426,8 @@ export function nameTab(pane, page) {
 
 // Docs at its list, whatever it was left on: what needs you leads it.
 export const openList = () => show({ path: null });
+// Where every question that needs you is asked one after the other (tour.js).
+export const openTour = () => show({ tour: true });
 // The tabs that closed at once. A Docs page on screen brings them back by itself, and with none its list opens with them.
 export const openTabsBack = () => {
   const page = pageAt("docs", focused()?.tab);

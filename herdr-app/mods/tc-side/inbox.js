@@ -66,7 +66,7 @@ import {
 import { READS_FOLD, READS_PX, ReadsRow } from "./reads-row.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
 import { BETWEEN, CELL, GLYPH } from "./shared/folded.js";
-import { openList, openPage, slash } from "./shared/docs-open.js";
+import { openList, openPage, openTour, slash } from "./shared/docs-open.js";
 import { CARD_ROOM, HoverCards, ROWS_OVER, ROWS_UNDER } from "./shared/hover-card.js";
 import { asksStill, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
@@ -94,6 +94,7 @@ import { lineInset, sideLine, sidebarLine } from "./shared/gaps.js";
 import { HOME_ANSWERS, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
 import { isAway, isByItself, sayAway } from "./shared/tell-outside.js";
 import { tell, told } from "./shared/tell.js";
+import { TOUR_FROM } from "./shared/tour.js";
 import { isLimited, shownStatus } from "./shared/waiting.js";
 import { appIcon, harnessIcon } from "./shared/app-icon.js";
 import { REASON_LINES, answered, asName, capital, listOf, named, shownLetter } from "./shared/decision.js";
@@ -229,6 +230,8 @@ const LETTER_PX = ICON;
 const CARD_REACH = 8;
 // Over the first doc under the questions, and over what you answered at another time than the one above. A row's measured height leaves it out.
 const APART = 6,
+  HEAD_APART = 10, // More between the heading's two buttons, or the light under one touches the other's words.
+  GROUP_APART = 10, // Over the line that starts what waits on nobody, so it isn't read as the last row's.
   SENT_APART = 8;
 // The rows of the open sidebar and of the folded one's card, for what leaves each (motion.js).
 const LIST = "inbox",
@@ -326,6 +329,7 @@ export class Inbox {
     this.heights = this.sizes = new Map(); // A row's id -> how tall it was laid out.
     this.scroll = ScrollHandle.new();
     this.turned = () => {}; // Told once what needs you has changed, which main.js sets.
+    this.sharesAhead = () => {}; // Tells Docs every question before it's there, so the walk's first is up at once. main.js sets it too.
     this.look = null; // Where you were just after you opened Decided, "" until that's known, or null while it's closed, as it always starts.
     this.on = new Set(); // What of this the pointer is on: its list, or the card you answer in over it.
     this.cardAt = 0; // When it came onto that card.
@@ -620,7 +624,7 @@ export class Inbox {
     const sent = new Set(groups.flatMap((group) => group.asks.filter((ask) => this.answering.shown(group, ask).sent)));
     // Neither what you set aside nor what's live already needs you (shared/at-rest.js).
     const left = groups.flatMap((group) => group.asks.filter((ask) => !sent.has(ask))),
-      aside = new Set(left.filter((ask) => isAside(homeId(ask), this.news))),
+      aside = new Set(left.filter((ask) => isAside(idsKept(ask), this.news))),
       live = new Set(left.filter((ask) => ask.live && !aside.has(ask))),
       waiting = left.filter((ask) => !aside.has(ask) && !live.has(ask));
     const all = loading() ? [] : terminals(),
@@ -830,14 +834,27 @@ export class Inbox {
   // Every question here with its answer, for going on from a doc (TO_SEND), or null while the board isn't read.
   forDocs() {
     if (loading() || this.board === undefined) return null;
-    const { answering } = this;
+    const { answering } = this,
+      { groups, live, aside } = this.answers(),
+      resting = new Set(
+        workers()
+          .filter((k) => !["working", "waiting"].includes(shownStatus(k)))
+          .map((k) => k.address),
+      );
     return {
-      asks: this.answers().groups.flatMap((group) =>
+      hq: Boolean(hqTerminal()), // Without it none of its questions are here.
+      asks: groups.flatMap((group) =>
         group.asks.map((ask) => {
           const { address, name } = group.to,
             answer = answering.answer(ask);
           return {
             id: homeId(ask),
+            // For the walk through them all (shared/tour.js): why it doesn't need you, and what puts it first.
+            live: live.has(ask),
+            aside: aside.has(ask),
+            onBoard: Boolean(ask.boardKey),
+            picture: Boolean(ask.picture),
+            stopped: resting.has(ask.boardKey ? oneNamed(ask.who) : address),
             doc: ask.doc?.key ?? null,
             key: ask.key,
             path: ask.path ?? null,
@@ -902,11 +919,12 @@ export class Inbox {
     tell(HOME_ANSWERS, []);
     const { groups } = this.answers(),
       { answering } = this;
-    for (const { id, name, letter, note, send, show, picture, aside, at } of pressed) {
+    for (const { id, name, letter, note, send, show, picture, aside, late, at } of pressed) {
       if (aside !== undefined) {
         const its = groups.flatMap(({ asks }) => asks).find((ask) => homeId(ask) === id);
-        if (its && aside) setAside(id, its.who);
-        else takeBack(id);
+        // With HQ closed none of its are here, and one can still be up in Docs.
+        if (aside) setAside(its ? idsKept(its) : id, its?.who);
+        else takeBack(its ? idsKept(its) : id);
         this.asOf = null;
         this.sayRests();
         continue;
@@ -914,7 +932,8 @@ export class Inbox {
       const group = groups.find(({ asks }) => asks.some((ask) => homeId(ask) === id)),
         ask = group?.asks.find((one) => homeId(one) === id),
         option = ask?.options.find((one) => one.letter === letter);
-      if (!ask || Date.now() - at > PRESS_LASTS || (letter && (!option || capital(named(option)) !== name))) continue;
+      if (!ask || (!late && Date.now() - at > PRESS_LASTS) || (letter && (!option || capital(named(option)) !== name)))
+        continue;
       if (show) {
         this.openAsk({ group, ask }, cx);
         if (this.narrow && !this.card.open) this.showCard(true, cx);
@@ -1069,10 +1088,13 @@ export class Inbox {
   // Scrolls to the question just opened: to its end and then back to its start, so one taller than
   // the list starts at its top.
   scrollTo(cx, scroll = this.scroll) {
-    const at = this.laid.findIndex((row) => row.id === this.reveal);
+    const find = (id) => this.laid.findIndex((row) => row.id === id),
+      last = find(this.reveal?.last),
+      at = find(this.reveal?.last ? this.reveal.first : this.reveal);
     this.reveal = null;
     if (at < 0) return;
-    scroll.scroll_to_item(at);
+    if (last >= 0) scroll.scroll_to_item(last); // As much of a group as there's room for.
+    else scroll.scroll_to_item(at);
     // A request runs after layout, and only the last one made before it.
     cx.timer.after(50, (cx) => {
       scroll.scroll_to_item(at);
@@ -1093,7 +1115,8 @@ export class Inbox {
   get over() {
     return this.on.size > 0;
   }
-  // The rows as they were when the pointer came on, each saying what's so now. A new one waits, unless you opened it, and
+  // The rows as they were when the pointer came on, each saying what's so now. A new one waits, unless you opened it or what you
+  // set aside, which comes and goes with its line, and
   // one that went without being dealt with stays, as `gone`. What was dealt with goes its own way, with its check (motion.js).
   asHeld(items) {
     const held = this.split.still.of("inbox");
@@ -1101,10 +1124,14 @@ export class Inbox {
     const now = new Map(items.map((item) => [item.key, item])),
       here = new Set(held.map(({ key }) => key));
     const kept = held
-        .map((item) => now.get(item.key) ?? (this.isSettled(item) ? null : { ...item, gone: true }))
+        .map(
+          (item) =>
+            now.get(item.key) ?? (this.isSettled(item) || item.rests === "aside" ? null : { ...item, gone: true }),
+        )
         .filter(Boolean),
       opened = items.filter(
-        ({ key, group, ask }) => ask && !here.has(key) && this.answering.opened === idOf(group, ask),
+        ({ key, group, ask, rests }) =>
+          ask && !here.has(key) && (rests === "aside" || this.answering.opened === idOf(group, ask)),
       );
     const own = kept.filter(({ rests }) => !rests);
     return [
@@ -1593,7 +1620,8 @@ export class Inbox {
     // What you answered shows its check until the pointer is off the sidebar's lists and their cards, however long it rests. Leaving moves
     // everything under it, and a click on the next one's A landed on its B. Anything else that was dealt with waits until the list lets go.
     const { still } = this.split,
-      held = ({ ask }) => {
+      held = ({ ask, rests: its }) => {
+        if (its === "aside" && !this.asides) return 0; // You closed them.
         const rests = ask && still.resting;
         if (rests) still.waits = true;
         return rests || still.of("inbox") ? Infinity : 0;
@@ -1636,7 +1664,13 @@ export class Inbox {
         [...aside].map((ask) => ({ ask })),
         place,
       ).length,
-      asideLine = () => row("set-aside", this.setAsideLine(t, put), { rests: true });
+      // One you answered there is still in sight for a moment, with its check.
+      isAside = new Set(
+        answers.groups.flatMap((group) => group.asks.filter((ask) => aside.has(ask)).map((ask) => rowOf(group, ask))),
+      ),
+      goes = drawn.filter(({ item }) => item.rests === "aside" && !isAside.has(item.key)).length,
+      asideLine = () =>
+        row("set-aside", this.setAsideLine(t, put + goes).mt(GROUP_APART), { rests: true, margin: GROUP_APART });
     return [
       ...(all ? missed : []),
       ...drawn.flatMap(({ item, open, done }, i) => {
@@ -1645,7 +1679,7 @@ export class Inbox {
           apart = i === firstDoc && i > 0;
         const over =
           i === firstLive
-            ? [row("live-now", this.liveLine(t), { rests: true })]
+            ? [row("live-now", this.liveLine(t).mt(GROUP_APART), { rests: true, margin: GROUP_APART })]
             : i === firstAside
               ? [asideLine()]
               : [];
@@ -1660,7 +1694,7 @@ export class Inbox {
             return agent
               ? this.stoppedRow(t, agent, done)
               : ask
-                ? this.question(t, group, ask, room, done && item.answer, item.gone)
+                ? this.question(t, group, ask, room, done && item.answer, item.gone, item.rests === "aside" && !done)
                 : talk
                   ? this.comments(t, talk, room, done)
                   : this.doc(t, doc, now, apart, room - this.lead + ICON + 2, done);
@@ -2082,8 +2116,52 @@ export class Inbox {
         t,
         (label) => !twoLines(`${TITLE} ${open} ${label}`, TEXT, room - ARROW_PX - 2 * GAP - 2 * SEND_X).rest,
       ),
-      left = room - 2 * GAP - ARROW_PX - (all ? all.px + GAP : 0);
-    return [this.recommendAll(t, groups, open, left, Boolean(all)), all?.el].filter(Boolean);
+      free = room - 2 * GAP - ARROW_PX - (all ? all.px + GAP : 0),
+      tour = this.tour(t, groups, open, free),
+      left = free - (tour ? tour.px + 2 * GAP : 0);
+    return [tour?.el, this.recommendAll(t, groups, open, left, Boolean(all || tour)), all?.el].filter(Boolean);
+  }
+  // The way through a long list: one press, and each question comes up by itself in Docs (shared/tour.js).
+  tour(t, groups, open, room) {
+    const { waiting } = this.answers(),
+      asks = groups.flatMap((group) =>
+        group.asks.filter((ask) => waiting.includes(ask) && !this.answering.holds(group, ask)),
+      ),
+      n = asks.length; // One with a pick you didn't send comes up too.
+    if (asks.filter((ask) => !isAnswered(this.answering.answer(ask))).length < TOUR_FROM) return null;
+    const label = [`Go through ${n}`, "Go through"].find(
+      (words) => !twoLines(`${TITLE} ${open} ${words}`, TEXT, room).rest,
+    );
+    if (!label) return null;
+    return {
+      px: textPx(label, TEXT) + HEAD_APART,
+      el: this.headButton(t, "go-through", label, () => {
+        this.sharesAhead();
+        openTour();
+      })
+        .mr(HEAD_APART - 6)
+        .text_color(t.foreground)
+        .map(tipOn(t, "go-through", { title: "One question at a time", under: "Quick ones first" })),
+    };
+  }
+  // Words in the heading that can be pressed, without folding it.
+  headButton(t, id, label, press) {
+    return h_flex()
+      .id(id)
+      .h(ROW - 4)
+      .px(6)
+      .mx(-6)
+      .flex_none()
+      .items_center()
+      .rounded(lookOf(t).corner)
+      .cursor_pointer()
+      .font_normal()
+      .map(lights(t, id, { color: t.selected }))
+      .on_click((e, cx) => {
+        cx.stop_propagation();
+        if (!isTwice(e)) press(cx);
+      })
+      .child(label);
   }
   // Once two or more wait to go, one press sends them all, each session its own, with the comments on their docs. Dimmed while they're on their way.
   sendAll(t, fits = () => true) {
@@ -2162,18 +2240,11 @@ export class Inbox {
     const picks = asks
       .map((ask) => `${ask.id ?? ""}${shownLetter(ask.options.find((o) => o.recommended).letter)}`)
       .join(", ");
-    return h_flex()
-      .id("recommend-all")
-      .h(ROW - 4)
-      .px(6)
-      .mx(-6)
-      .flex_none()
-      .items_center()
-      .rounded(lookOf(t).corner)
-      .cursor_pointer()
-      .font_normal()
+    return this.headButton(t, "recommend-all", label, (cx) => {
+      this.took = true;
+      this.answering.recommend(left, cx);
+    })
       .text_color(t.muted)
-      .map(lights(t, "recommend-all", { color: t.selected }))
       .hover((s) => s.text_color(t.foreground))
       .map(
         tipOn(t, "recommend-all", {
@@ -2185,14 +2256,7 @@ export class Inbox {
             .filter(Boolean)
             .join(". "),
         }),
-      )
-      .on_click((e, cx) => {
-        cx.stop_propagation();
-        if (isTwice(e)) return;
-        this.took = true;
-        this.answering.recommend(left, cx);
-      })
-      .child(label);
+      );
   }
 
   // Opens in place to its choices, one question at a time. One whose choices can't be read opens
@@ -2428,7 +2492,7 @@ export class Inbox {
   }
 
   // `went` is the answer of one on its way out. One that's `gone` was taken back and only keeps its place, so nothing in it answers.
-  question(t, group, ask, wide, went = null, gone = false) {
+  question(t, group, ask, wide, went = null, gone = false, aside = false) {
     const room = wide - (this.lead - ICON - 2); // What a third digit leaves its words.
     const { answering } = this,
       id = idOf(group, ask),
@@ -2580,9 +2644,11 @@ export class Inbox {
                         .my((LINE_PX - ROW_SEND_PX) / 2)
                     : waits && !open && !(answering.carded === id && answer.pick)
                       ? this.sendButton(t, `send-${name}`, id, { sending, tall: ROW_SEND_PX })
-                      : copies
-                        ? copyMark(t, `question-${name}-copy`, forCopy)[0]
-                        : null,
+                      : aside && !open
+                        ? this.backButton(t, name, ask)
+                        : copies
+                          ? copyMark(t, `question-${name}-copy`, forCopy)[0]
+                          : null,
               }),
             ),
         );
@@ -3632,9 +3698,30 @@ export class Inbox {
     return this.quietRow(t, "set-aside", `${many} set aside`, null)
       .on_click((_e, cx) => {
         this.asides = !this.asides;
+        const { groups, aside } = this.answers(),
+          its = here(
+            groups.flatMap((group) =>
+              group.asks.filter((ask) => aside.has(ask)).map((ask) => ({ key: rowOf(group, ask), ask })),
+            ),
+            (item) => this.projectOf(item),
+          );
+        // Its line is often the list's last, with no room under it.
+        if (this.asides && its.length) this.reveal = { first: "set-aside", last: its.at(-1).key };
         cx.notify();
       })
       .child(foldArrow(t, "set-aside-arrow", this.asides));
+  }
+  // Ends a row there.
+  backButton(t, name, ask) {
+    return textButton(`aside-back-${name}`, "Bring back", t, (cx) => {
+      takeBack(idsKept(ask));
+      this.asOf = null;
+      this.sayRests();
+      this.turned();
+      cx.notify();
+    })
+      .h(ROW_SEND_PX)
+      .my((LINE_PX - ROW_SEND_PX) / 2);
   }
   // A way on under the rows, its words in line with theirs.
   quietRow(t, id, words, go) {
@@ -3756,6 +3843,8 @@ export function numbersOf(ids) {
 const motionOf = (t) => (t.motion instanceof Motion ? t.motion : null);
 // Its row in the list, named as the row's element is, which its words aren't in.
 const homeId = (ask) => `question ${ask.boardKey ?? `${ask.path}#${ask.key}`}`;
+// All it's set aside by.
+const idsKept = (ask) => [homeId(ask), ...(ask.boardKey && ask.doc ? [`question ${ask.path}#${ask.key}`] : [])];
 const rowOf = (group, ask) => `question ${nameOfAsk(group, ask)}`;
 // A question's number, or how many wait. On a question it takes an icon's place, where two digits
 // fit, so every question's words start on one column; a third widens it. The widest two run a

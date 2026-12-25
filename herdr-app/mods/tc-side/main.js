@@ -165,11 +165,16 @@ export default class SheetSide extends View {
         for (const one of [yours, leave, home, docs]) one.tick(Date.now(), soon);
       };
       let owes = false; // Whether that waits for a page that slides in, whose frames it would take.
-      if (persist)
+      if (persist) {
         this.inbox.turned = () => {
           owes = hushed();
           if (!owes) tellAll(true);
         };
+        this.inbox.sharesAhead = () => {
+          home.tick(Date.now(), true, true);
+          docs.tick(Date.now(), true, true);
+        };
+      }
       if (persist)
         cx.timer.every(250, (cx) => {
           if (hushed()) return;

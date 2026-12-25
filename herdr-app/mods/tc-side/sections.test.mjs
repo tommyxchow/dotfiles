@@ -3684,7 +3684,7 @@ test("Use all recommended leaves out a question that can't be undone", async (t)
   assert.ok(row("question-row-12"));
   assert.match(row("recommend-all").tip, /^Pick 9A, 10A$/m);
   assert.match(row("recommend-all").tip, /12 can't be undone, so it needs its own answer/);
-  assert.equal(text(row("recommend-all")), "Use 2 recommended", "never all, with one it leaves");
+  assert.equal(text(row("recommend-all")), "Use 2", "never all, with one it leaves");
   assert.doesNotMatch(text(row("question-row-12")), /its own answer/);
   press("recommend-all");
   assert.equal(row("send-all").tip, "Sends 9A, 10A to HQ");
@@ -8469,4 +8469,62 @@ test("an agent that gets nowhere says so on its row, in place of its time", asyn
   const [says] = findAll(draw(), (el) => text(el) === "Quiet 22m" && style(el, "text_color"));
   assert.equal(style(says, "text_color"), theme().foreground, "brighter than the times and counts of the others");
   side.agents.progress.known.clear();
+});
+
+test("opening the ones you set aside shows them at once under the pointer, and closing it or Bring back moves only them", async (t) => {
+  const { setAside } = await loadMod("../shared/at-rest.js"),
+    { row, press, side, over, later, cx } = await pointed(t);
+  over(false);
+  const ask = side.inbox
+    .answers()
+    .groups.flatMap(({ asks }) => asks)
+    .find(({ id }) => id === "10");
+  setAside(`question ${ask.boardKey}`, "nav-menu");
+  for (let i = 0; i < 4; i++) {
+    later(1000);
+    row("inbox-list");
+    cx.frames?.();
+  }
+  over(true);
+  const at = () => text(row("inbox-list"));
+  assert.match(at(), /1 set aside$/);
+  press("set-aside");
+  assert.match(at(), /1 set aside10.*Bring back/);
+  press("set-aside");
+  for (let i = 0; i < 4; i++) {
+    later(500);
+    at();
+    cx.frames?.();
+  }
+  assert.match(at(), /1 set aside$/, "none of it stays as a question no longer asked");
+  press("set-aside", "aside-back-10");
+  assert.doesNotMatch(at(), /set aside|Bring back|No longer asked/);
+  assert.match(at(), /10.*nav-menu/, "back among the rest");
+});
+
+test("one you answer among those set aside is still counted while its check shows, with no Bring back", async (t) => {
+  const { setAside } = await loadMod("../shared/at-rest.js"),
+    { row, press, side, over, later, cx } = await pointed(t);
+  const ten = () =>
+    side.inbox
+      .answers()
+      .groups.flatMap((group) => group.asks.map((ask) => ({ group, ask })))
+      .find(({ ask }) => ask.id === "10");
+  over(false);
+  setAside(`question ${ten().ask.boardKey}`, "nav-menu");
+  for (let i = 0; i < 4; i++) {
+    later(1000);
+    row("inbox-list");
+    cx.frames?.();
+  }
+  over(true);
+  press("set-aside");
+  const { group, ask } = ten();
+  side.inbox.answering.pick(group, ask, "a");
+  assert.match(text(row("inbox-list")), /1 set aside10.*Bring back|1 set aside10.*Send/);
+  side.inbox.letGo([[group, [ask]]], cx);
+  later(300);
+  const says = text(row("inbox-list"));
+  assert.match(says, /1 set aside10.*Sent 10A/);
+  assert.doesNotMatch(says, /Bring back/);
 });

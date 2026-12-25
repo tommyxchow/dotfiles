@@ -32,7 +32,7 @@
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
 //   open=<file name or path>, folder=<name> to open or close one in the list, project=<name, or all> for the one the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, keep=<key> to keep a doc's tab or let it go again, bring-back for the tabs that closed at once, jump=<n>, top, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask-keep for the same with this one's tab kept, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
-//   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo, cancel or whole> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex, source or roboto> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
+//   recommended and send for a doc's questions; tour to go through every question that needs you, then tour=skip, tour=aside, or tour=<letter> on one that's in no doc; comment=<over, open, add, edit, remove, undo, cancel or whole> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex, source or roboto> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   agents=<cards, steps or table>; move=<below, beside, left, above or tab> for where the page goes, this time only.
 //   `to=<pane> <command>` is for the page in that pane. Any other goes to one of the pages on screen (`isFor`).
@@ -158,12 +158,26 @@ import {
 import { nextOf } from "./next.js";
 import { named as naming, programAt } from "./shared/session-line.js";
 import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
-import { inboxAsks, openInInbox, outsideDocs } from "./onward.js";
+import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
 import { SendBar, typeInto } from "./typing.js";
 import { DOC_LIST, PLANS, asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
-import { TO_SEND } from "./shared/home-data.js";
-import { hear, news, saveKept, told } from "./shared/tell.js";
+import { ASKING, HOME_ANSWERS, NEEDS, TO_SEND, homeData } from "./shared/home-data.js";
+import {
+  isOpen,
+  isSame,
+  stillAsked,
+  walkAlong,
+  walkAt,
+  walkBack,
+  walkFrom,
+  walkNow,
+  walkOn,
+  walkPast,
+} from "./shared/tour.js";
+import { Pressed } from "./answer-rows.js";
+import { askPage } from "./ask-page.js";
+import { hear, news, saveKept, tell, told } from "./shared/tell.js";
 import {
   elsewhere as saysElsewhere,
   here,
@@ -186,7 +200,7 @@ import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { RowViews } from "./shared/row-views.js";
 import { AGENTS, HOME, HomePage } from "./home-page.js";
 import { TALL } from "./home-style.js";
-import { signIcon } from "./home-parts.js";
+import { signIcon, goTo as toSession } from "./home-parts.js";
 import { setBudget } from "./home-facts.js";
 import { budgetIn } from "./shared/usage.js";
 import { fitPages, pagesRow } from "./pages-row.js";
@@ -645,6 +659,10 @@ const goesTo = (next) => next?.ask?.id ?? next?.doc.key ?? null;
 const isPage = (key) => [HOME, AGENTS, ACTIVITY].includes(key);
 const VISIT_MS = 2000; // How often a file from outside the docs folders is looked at for a save while it's up. Nothing watches those.
 const ASK_MOST = 160; // The most letters of a question, or of what's recommended, that the list under its doc's tab has.
+const TOUR = "tour"; // The walk through every question, as `keepTour` has it.
+const WENT_LOOKS = 1500; // How long after the sidebar took an answer it's plain whether that went.
+const TOUR_WAITS = 3000; // How long it waits for the sidebar to say what there is to ask.
+const TOUR_SETTLES = 1500; // How long a question that just came up can take to be told, and one you just answered to be told so.
 const LAST = "docs.last"; // The doc Docs showed last, for a tab that comes back to Docs after a reload, or "" for its list. Until then each copy knows its own.
 
 export default class Docs extends View {
@@ -704,6 +722,11 @@ export default class Docs extends View {
       this.askedWho = 0; // How often it asked.
       const active = this.onlyPicture ? alone : localStorage.getItem("active");
       this.active = isPage(active) || this.open.includes(active) ? active : null;
+      this.picks = new Pressed(); // On a question's own page.
+      this.askScroll = ScrollHandle.new();
+      this.walkList = []; // What there is to ask, as `walkAsks` has it.
+      this.wentAlone = new Map(); // The answers sent from there that aren't known to have gone: a question's id -> it, and when it was `taken`.
+      this.walkAgain();
       this.activity = new ActivityPage(cx);
       this.activity.pieces.waits = () => this.comingIn() && !this.activity.aim;
       this.activity.handBack = () => this.handle.focus();
@@ -777,6 +800,7 @@ export default class Docs extends View {
       // The bar says why too, once the doc is open.
       this.answers.cameBack = (doc, failed) => {
         if (this.active !== doc.key) this.comesBack(doc.key);
+        this.walkBackTo(doc, failed.keys);
         if (!this.onScreen() || this.active !== doc.key) this.sayBack(doc, failed);
       };
       this.answers.tellLost = (doc, says) => {
@@ -898,6 +922,7 @@ export default class Docs extends View {
       if (doc && doc === this.doc() && goesTo(oneRead(() => this.nextUp(doc))) !== to) cx.notify();
     });
     hear(this, cx, [LOOKED], (cx) => this.here() === ACTIVITY && cx.notify());
+    hear(this, cx, [NEEDS], (cx) => this.asking && cx.notify()); // A pick there is kept by the sidebar.
     hear(this, cx, [STOOD], (cx) => !this.doc() && cx.notify()); // A list says how much of each is left.
     cx.spawn((cx) => this.activity.log.watch(cx));
     this.home.skeleton.start(
@@ -976,6 +1001,10 @@ export default class Docs extends View {
     this.sayShown();
     for (const menu of this.menus()) menu.closeIfLeft(cx);
     this.arrive(cx);
+    if (this.starts) this.startTour(cx);
+    this.sayAsking();
+    this.seeWent(cx);
+    this.passGone(cx);
     this.followScroll(cx);
     this.followEdge(cx);
     this.reading(cx);
@@ -1471,7 +1500,11 @@ export default class Docs extends View {
         await cx.sleep(60);
         this.goTo("reading", cx);
       });
-    } else if (command === "top" && this.doc()) this.toTop(this.doc(), cx);
+    } else if (command === "tour") this.startTour(cx);
+    else if ((command === "tour=skip" || command === "tour=aside") && this.touring())
+      this.goTour(cx, { [command.slice(5)]: true });
+    else if (/^tour=[a-z]$/.test(command) && this.asking) this.pickAsked(command.slice(5), cx);
+    else if (command === "top" && this.doc()) this.toTop(this.doc(), cx);
     else if (command === "contents") {
       this.contents = !this.contents;
       if (this.contents) this.contentsScroll = ScrollHandle.new(); // It opens at its top.
@@ -1627,6 +1660,11 @@ export default class Docs extends View {
       cx.notify();
       return;
     }
+    if (want.tour) {
+      this.startTour(cx);
+      cx.notify();
+      return;
+    }
     if (want.activity) {
       this.show(ACTIVITY, cx);
       const { id, report, view, from } = want.activity;
@@ -1691,6 +1729,7 @@ export default class Docs extends View {
       !want.path &&
       !want.picture &&
       want.page !== "docs" &&
+      !want.tour &&
       !want.back &&
       !want.activity?.id &&
       !this.doc() &&
@@ -1915,8 +1954,20 @@ export default class Docs extends View {
     if (!moving && this.here() !== to) {
       this.past.push(this.here());
       this.future = [];
+      // The list and a question's own page are both null there, so Back is told which it was.
+      const nth = this.past.length - 1;
+      if (this.asking) this.leftAsk = { places: this.past, nth, id: this.asking };
+      else if (this.leftAsk?.nth === nth) this.leftAsk = null;
     }
     if (this.here() !== to) this.keptUnread = false;
+    if (this.asking) {
+      this.asking = null;
+      this.keepTour(this.tour, this.tour?.on); // A reload opens what's up now.
+    }
+    if (to && to !== this.here() && to === this.tour?.on) {
+      if (this.isGone()) this.keepTour(this.tour); // Dealt with since you left, and you opened this one yourself.
+      else if (!knowsAsks()) this.byHand = to; // It's told soon.
+    }
     if (this.active && !isPage(this.active)) lookedAt(this.active);
     if (to !== this.active) this.goOn();
     if (!isPage(to) || (!isPage(this.active) && !this.settling)) {
@@ -2073,10 +2124,15 @@ export default class Docs extends View {
     const [from, to] = way === "back" ? [this.past, this.future] : [this.future, this.past],
       at = this.ahead(way);
     if (at < 0 && !(way === "back" && this.doc())) return; // From a doc with nowhere behind it, Back goes to all of them.
+    const alone = this.asking,
+      { places, nth, id } = this.leftAsk ?? {},
+      asks = places === from && nth === at && this.tour?.left[0] === id && this.tour.on === null;
     const [key] = at < 0 ? [null] : from.splice(at);
     to.push(this.here());
     if (clicked) this.turn(way === "back" ? -1 : 1, key, cx, true);
     else this.show(key, cx, true);
+    if (alone) this.leftAsk = { places: to, nth: to.length - 1, id: alone };
+    if (asks) this.landTour(cx);
   }
 
   // Notes a doc you go on from while it asks, by closing it too, which its tab goes by (doc-tab.js).
@@ -2134,6 +2190,8 @@ export default class Docs extends View {
   }
   // `ask` is a question that no doc has, which opens in the Inbox, after the docs you haven't been to and before one you skipped.
   nextUp(doc, pile = this.pile()) {
+    const after = this.touring(doc)?.next;
+    if (after) return { ask: after, fresh: true, tour: true }; // It skips the one you're at.
     const asks = inboxAsks(),
       next = this.nextDoc(doc, pile, asks);
     if (next?.fresh) return next;
@@ -2141,7 +2199,8 @@ export default class Docs extends View {
     return ask ? { ask, fresh: true } : next;
   }
   goUp(doc, next, cx, clicked = false) {
-    if (next.doc) this.goNext(doc, next.doc, cx, clicked);
+    if (next.tour) this.goTour(cx, { skip: true });
+    else if (next.doc) this.goNext(doc, next.doc, cx, clicked);
     else {
       this.passed.set(next.ask.id, next.ask.title);
       openInInbox(next.ask);
@@ -2267,6 +2326,8 @@ export default class Docs extends View {
   }
   // The same for its tooltip.
   onward(doc) {
+    const tour = this.touring(doc);
+    if (tour) return tour.next && { title: tour.next.title, under: null };
     const next = this.sendsOnTo(doc),
       closes = (this.cameIn || inPile(doc)) && this.answers.settles(doc) && !isKeptTab(doc.key);
     return (
@@ -2280,9 +2341,18 @@ export default class Docs extends View {
   // Where it goes is worked out now, since you can have typed, or answered another elsewhere, since it was drawn.
   sendOn(doc, cx, keeps = false) {
     if (!this.answers.meant()) return;
+    const tour = this.touring(doc);
     cx.spawn((cx) =>
       this.answers.send(doc, cx, {
+        just: tour && [tour.ask?.key], // One you skipped or set aside keeps its pick, and doesn't go along.
         then: () => {
+          if (this.active === doc.key && this.touring(doc)) {
+            this.answers.turnedAt = Date.now();
+            if (keeps) keepTab(doc.key);
+            this.goTour(cx);
+            this.handle.focus();
+            return;
+          }
           const next =
             this.active === doc.key && this.answers.allAnswered(doc) ? oneRead(() => this.sendsOnTo(doc)) : null;
           if (!next) return;
@@ -2295,11 +2365,228 @@ export default class Docs extends View {
       }),
     );
   }
+
+  // ---- the walk through every question that needs you (shared/tour.js)
+
+  // Goes to the first, from the Inbox's button. With nothing left to ask it's the list, which says so.
+  startTour(cx) {
+    const waits = this.starts;
+    this.starts = 0;
+    if (waits && (this.doc() || this.pageId() !== "docs")) return; // You went on meanwhile.
+    if (!(this.docs && knowsAsks()) && Date.now() < (waits || Infinity)) {
+      if (!waits) this.show(null, cx); // The sidebar tells it to a Docs that's on screen.
+      this.starts = waits || Date.now() + TOUR_WAITS;
+      return;
+    }
+    Object.assign(this, { walkList: [], heardAsks: null });
+    this.keepTour(walkFrom(this.walkAsks()));
+    if (this.tour) this.landTour(cx);
+    else this.show(null, cx);
+  }
+  // Kept, so a reload is still at "4 of 13". `on` is the doc it's at, or null on a question's own page.
+  keepTour(walk, on = null) {
+    this.tour = walk && walkAt(walk).at ? { ...walk, on } : null;
+    if (this.tour) localStorage.setItem(TOUR, JSON.stringify({ ...this.tour, asking: Boolean(this.asking) }));
+    else localStorage.removeItem(TOUR);
+  }
+  walkAgain() {
+    try {
+      const { asking, ...walk } = JSON.parse(localStorage.getItem(TOUR));
+      this.tour = walkAt(walk).at ? walk : null;
+      this.byHand = this.tour?.on ?? null; // A reload moves no page either.
+      if (this.tour && asking && !this.active) this.askAlone(walkAt(walk).at);
+    } catch {
+      this.tour = null; // None, or one of another version.
+    }
+  }
+  // Where the walk is, as { nth, of, last, ask, next }, or null off it: you can go anywhere else meanwhile, and it's there as you come back.
+  touring(doc = this.doc()) {
+    if (!this.tour || !(this.asking ? this.asking === this.tour.left[0] : doc && doc.key === this.tour.on)) return null;
+    const asks = this.walkAsks(),
+      walk = walkNow(this.tour, asks),
+      { at, nth, of } = walkAt(walk),
+      find = (id) => asks.find((ask) => ask.id === id) ?? null;
+    return { nth, of, last: walk.left.length < 2, ask: find(at), next: find(walk.left[1]) };
+  }
+  // On from the one that's up, which was answered, or is skipped or set aside.
+  goTour(cx, { skip = false, aside = false } = {}) {
+    const doc = this.doc(),
+      asks = this.walkAsks(),
+      [at] = this.tour.left,
+      its = doc && asks.find(({ id }) => id === at);
+    if (aside) tell(HOME_ANSWERS, [...(told(HOME_ANSWERS) ?? []), { id: at, aside: true, at: Date.now() }]);
+    if (its && !skip && !aside && !isAnswered(this.answers.seen(doc)[its.key])) return; // Only a comment went, and it still waits.
+    this.keepTour(walkOn(this.tour, asks, { skip }), doc?.key);
+    if (this.tour) this.landTour(cx);
+    else if (!doc || skip || aside) this.turn(1, null, cx); // Answered in its doc, the last one stays, and its bar says it went.
+    cx.notify();
+  }
+  // Shows the one the walk is at: in its doc, or on a page of its own.
+  landTour(cx) {
+    const { at } = walkAt(this.tour),
+      ask = this.walkAsks().find(({ id }) => id === at),
+      from = this.doc(),
+      its = ask?.doc && this.docs?.find(({ key }) => key === ask.doc),
+      doc = its && this.asksIn(its, ask) ? its : null;
+    if (doc) {
+      if (from && from !== doc) this.goNext(from, doc, cx, true);
+      else if (!from) this.turn(1, doc.key, cx);
+      this.arriving = { question: ask.key, until: Date.now() + HANDOFF_MS };
+    } else {
+      const through = from && this.isThrough(from) && !this.holdsMore(from) && !isKeptTab(from.key);
+      this.turn(1, null, cx);
+      if (through) this.close(from.key, cx);
+      this.askAlone(at);
+    }
+    this.cameAt = Date.now();
+    this.byHand = this.strays = null;
+    this.keepTour(this.tour, doc?.key);
+    this.sayAsking();
+    cx.notify();
+  }
+  askAlone(id) {
+    this.asking = id;
+    this.cameAt = Date.now();
+    this.askScroll = ScrollHandle.new();
+  }
+  // Which one is up on its own page, for the sidebar, which goes on sharing what that shows (tc-side/home.js).
+  sayAsking() {
+    if (!this.me) return;
+    const { [this.me]: said, ...others } = told(ASKING) ?? {};
+    if (this.asking ? Date.now() - (said ?? 0) < 60_000 : !said) return;
+    tell(ASKING, { ...others, ...(this.asking && { [this.me]: Date.now() }) });
+  }
+  // Every question there is, for the walk. While the sidebar can't tell, they're the last it told. One that goes by another id now is
+  // followed in the walk, and a press just then is no answer to it.
+  walkAsks() {
+    const has = told(TO_SEND);
+    if (!knowsAsks() || has === this.heardAsks) return this.walkList;
+    const was = this.walkList;
+    this.heardAsks = has;
+    this.walkList = stillAsked(was, has);
+    const walk = this.tour && walkAlong(this.tour, was, this.walkList);
+    if (walk !== this.tour) {
+      if (this.asking === this.tour.left[0]) this.asking = walk.left[0];
+      if (walk.left[0] !== this.tour.left[0]) this.answers.turnedAt = Date.now();
+      this.tour = walk;
+    }
+    return this.walkList;
+  }
+  // The page has gone on from an answer sent on it, so one that the sidebar didn't take, or that didn't arrive, is said and asked again.
+  seeWent(cx) {
+    for (const [id, one] of this.wentAlone) {
+      if ((told(HOME_ANSWERS) ?? []).some((press) => press.id === id && press.send)) continue; // It hasn't looked yet.
+      one.taken ??= Date.now();
+      if (Date.now() - one.taken < WENT_LOOKS || !knowsAsks()) continue;
+      const asks = this.walkAsks(),
+        ask = asks.find((ask) => ask.id === id) ?? asks.find((ask) => isSame(one, ask));
+      if (ask?.busy) continue;
+      this.wentAlone.delete(id);
+      if (!ask || !isOpen(ask)) continue;
+      if (this.tour?.done.includes(id)) this.keepTour(walkBack(this.tour, id, ask.id), this.tour.on);
+      notify({
+        title: `Your answer${one.number ? ` to ${one.number}` : ""} didn’t go`,
+        body: "It’s still in the Inbox.",
+        level: "error",
+      });
+      cx.notify();
+    }
+  }
+  // Whether a doc can take the answer. One marked done, or saved without the question, can't while HQ still asks it, so it's asked on a page
+  // of its own then. A save is told in a moment, which `strays` allows for.
+  asksIn(doc, ask) {
+    return this.answers.asking(doc) && questionsIn(doc).some(({ key }) => key === ask.key);
+  }
+  // Whether the one the walk is at was dealt with anywhere else.
+  isGone() {
+    const ask = this.walkAsks().find(({ id }) => id === this.tour.left[0]);
+    return knowsAsks() && !(ask && isOpen(ask));
+  }
+  // One that has gone while it's up, answered in the Inbox or by its session, gives way to the next.
+  passGone(cx) {
+    const doc = this.doc();
+    if (!this.tour || !(this.asking || doc?.key === this.tour.on) || this.cameAt > Date.now() - TOUR_SETTLES) return;
+    if (doc && this.answers.goes(doc)) return;
+    const asks = this.walkAsks();
+    if (!this.isGone()) {
+      const ask = asks.find(({ id }) => id === this.tour.left[0]);
+      if (knowsAsks()) this.byHand = null;
+      if (!doc || !ask || this.asksIn(doc, ask)) this.strays = null;
+      else if (Date.now() - (this.strays ??= Date.now()) > TOUR_WAITS) this.landTour(cx);
+      return;
+    }
+    if (doc && this.byHand === doc.key) {
+      this.byHand = null;
+      this.keepTour(this.tour);
+      cx.notify();
+      return;
+    }
+    this.answers.turnedAt = Date.now(); // A press meant for that one is no answer to the next.
+    this.keepTour(walkPast(this.tour, asks, doc?.key), doc?.key);
+    if (this.tour) this.landTour(cx);
+    else if (!doc) this.turn(1, null, cx);
+    cx.notify();
+  }
+  // Those of a doc's answers that didn't go are asked again too.
+  walkBackTo(doc, keys) {
+    for (const { id } of this.walkAsks().filter((ask) => ask.doc === doc.key && keys.includes(ask.key)))
+      if (this.tour?.done.includes(id)) this.keepTour(walkBack(this.tour, id), this.tour.on);
+  }
+  // The question on its own page, as the sidebar tells it, and what's picked for it.
+  askedAlone() {
+    const its = ({ id }) => id === this.asking,
+      item = homeData(NEEDS)?.items?.find(its) ?? [this.asked].filter(Boolean).find(its) ?? null; // Or as it was, with HQ closed.
+    this.asked = item;
+    return { item, answer: item?.answer?.options.length ? this.picks.on(item.id, item.answer) : null };
+  }
+  pickAsked(letter, cx) {
+    const { item, answer } = this.askedAlone();
+    if (answer) this.picks.press(item.id, answer, letter, false, cx);
+  }
+  // Sends what's picked on a question's own page, and goes on.
+  sendAlone(cx) {
+    const { item, answer } = this.askedAlone();
+    if (!answer?.picked || answer.busy || answer.sending) return;
+    this.picks.press(item.id, answer, answer.picked, true, cx, true);
+    const ask = this.walkAsks().find(({ id }) => id === item.id);
+    this.wentAlone.set(item.id, { ...ask, number: item.number, taken: null });
+    this.goTour(cx);
+  }
+  askPage(t) {
+    const tour = this.touring(),
+      { item, answer } = this.askedAlone(),
+      turns = (press) => this.answers.turns((cx) => press(cx));
+    const open = item?.there
+      ? { label: "Open its session", go: () => toSession(item.address) }
+      : item?.path
+        ? { label: "Open its doc", go: (cx) => this.show(keyOf(slash(item.path)), cx) }
+        : {
+            label: answer ? "Write your own in the Inbox" : "Answer in the Inbox",
+            go: () => openInInbox({ id: this.asking }),
+          };
+    return askPage(
+      t,
+      item,
+      answer,
+      tour ?? { nth: 1, of: 1, last: true },
+      { width: this.width, height: this.height, top: this.top(), scroll: this.askScroll },
+      {
+        pick: (letter, _send, cx) => this.picks.press(item.id, answer, letter, false, cx),
+        send: turns((cx) => this.sendAlone(cx)),
+        skip: turns((cx) => this.goTour(cx, { skip: true })),
+        aside: turns((cx) => this.goTour(cx, { aside: true })),
+        open: item && open,
+      },
+    );
+  }
+
   // Held down, it would go on through docs you haven't looked at. With the box for a comment on the whole doc open there's no Send to see.
   sendByKey(cx) {
     const held = Date.now() - (this.keyedAt ?? 0) < HELD_MS;
     this.keyedAt = Date.now();
-    if (!this.doc() || this.zoomed || this.comments.onAll(this.doc())) cx.propagate();
+    if (this.asking && !this.zoomed) {
+      if (!held) this.answers.turns((cx) => this.sendAlone(cx))(cx);
+    } else if (!this.doc() || this.zoomed || this.comments.onAll(this.doc())) cx.propagate();
     else if (!held) this.sendOn(this.doc(), cx);
   }
 
@@ -3043,14 +3330,15 @@ export default class Docs extends View {
     return this.tops(doc).at(-1) + (this.heights.get(`${doc.key}|whole`) ?? 0);
   }
   // Where the bar over the page goes, as { top }: right under the last line while that's higher than its own place at the foot, for which
-  // `top` is null. So it never sits a screen away from a short doc, and as one grows it moves down with it until it's at the foot. Null while
+  // `top` is null. So it never sits a screen away from a short doc, and as one grows it moves down with it until it's at the foot. On the walk
+  // it's always at the foot, since the next press is on the same spot whatever doc comes. Null while
   // a doc that has just opened isn't measured as far as the foot yet or still loads a picture, or the bar would show there first and then move.
   barAt(doc) {
     const was = this.floated.key === doc.key ? this.floated : null,
       tall = this.scrolls.get(doc.key).viewport_size().height,
       top = this.endOf(doc) + UNDER_LAST,
       foot = tall - FLOAT_UP - (was?.tall || FLOAT_TALL);
-    if (tall > 0 && top >= foot) return { top: null };
+    if (tall > 0 && (top >= foot || this.tour?.on === doc.key)) return { top: null };
     if (tall > 0 && this.measured(doc) && (!this.loading(doc) || this.waited(was))) return { top };
     return was?.at ?? null;
   }
@@ -5685,11 +5973,12 @@ export default class Docs extends View {
       open = this.tabbed(),
       s = this.kept(),
       keeps = keptTabs(),
-      pile = doc ? this.pile() : [],
+      all = doc ? this.pile() : [],
+      pile = this.touring(doc) ? [] : all, // The walk's own bar says how many there are, and goes on.
       next = pile.length ? this.nextUp(doc, pile) : null,
       { sections, widens } = this.across(doc);
     this.upNext = { doc, to: goesTo(next) };
-    if (pile.some((one) => one.doc === doc)) this.cameIn = true; // It can ask while it's open, and a reload opens it with no `show`.
+    if (all.some((one) => one.doc === doc)) this.cameIn = true; // It can ask while it's open, and a reload opens it with no `show`.
     // A report's tab leaves out the word its title starts with, which would be all a short tab shows. Not when another has that name.
     const short = ({ title }) => title.replace(/^report:\s*(?=\S)/i, ""),
       nameOf = (doc) => (open.some((other) => other !== doc && short(other) === short(doc)) ? doc.title : short(doc));
@@ -7435,7 +7724,8 @@ export default class Docs extends View {
         start,
         go: (stop, cx) => this.goToChange(doc, stop, cx),
       });
-    const asks = this.askSteps.now,
+    const tour = this.touring(doc),
+      asks = this.askSteps.now,
       arrows =
         asks && this.askSteps.arrows(t, "answers", asks, "question", (stop, cx) => this.goToChange(doc, stop, cx));
     const answers = this.answers.bar(
@@ -7445,7 +7735,12 @@ export default class Docs extends View {
         room,
         short,
         tools: now ? null : both,
-        arrows,
+        arrows: tour ? null : arrows,
+        tour: tour && {
+          ...tour,
+          skip: this.answers.turns((cx) => this.goTour(cx, { skip: true })),
+          aside: this.answers.turns((cx) => this.goTour(cx, { aside: true })),
+        },
         next: (room) => this.wayOn(t, doc, room),
         // After a comment on a doc you're still reading, not before its end.
         leave: (answered) => (answered || this.isDoneWith(doc) ? this.wayOut(t, doc, !answered) : null),
@@ -8350,9 +8645,11 @@ export default class Docs extends View {
                 .min_h(0)
                 .w_full()
                 .child(
-                  this.here() === ACTIVITY
-                    ? this.logPage(t, cx)
-                    : this.rowViews.drawing(cx, () => this.list(t, cx), this.rowsInSight()),
+                  this.asking
+                    ? this.askPage(t)
+                    : this.here() === ACTIVITY
+                      ? this.logPage(t, cx)
+                      : this.rowViews.drawing(cx, () => this.list(t, cx), this.rowsInSight()),
                 );
     if (this.here() === HOME) this.light = this.home.light;
     return this.withRow(

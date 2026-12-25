@@ -25,7 +25,10 @@ import NoticeMod from "./notice/main.js";
 import Pane from "./pane/main.js";
 import Search from "./search/main.js";
 import SessionHead from "./session/main.js";
+import { questionsIn } from "./docs/questions.js";
+import { NEEDS, TO_SEND } from "./shared/home-data.js";
 import { addNotice } from "./shared/notices.js";
+import { tell } from "./shared/tell.js";
 import SheetSide from "./side/main.js";
 import Tabs from "./tabs/main.js";
 
@@ -116,7 +119,7 @@ const SIDEBAR = {
 
 // ---- the pages Docs has
 
-const docs = (says, [w, h], { page = null, does = [], world, then, like = () => null, waited, ...more } = {}) =>
+const docs = (says, [w, h], { page = null, does = [], world, then, like = () => null, waited, tells, ...more } = {}) =>
   page_(says, [w, h], {
     world: () => ({
       focused: { space: "shop", tab: "t-docs", pane: "p-docs", terminal: null, cwd: null, shown: null, agent: null },
@@ -144,6 +147,7 @@ const docs = (says, [w, h], { page = null, does = [], world, then, like = () => 
     },
     later: (it, cx) => {
       if (waited) it.home.awake = 0; // It's been up for a while.
+      tells?.(it);
       for (const command of does) it.runCommand(command, cx);
     },
     ...more,
@@ -191,6 +195,34 @@ const HOMES = {
 // The command for it asks whichever page is up, which isn't this one.
 const shows = (view) => (it) => it.activity.calendar.show(view);
 const PLAN = "~/docs/nav-flicker/plan.md";
+// What the sidebar tells for the walk: a question that no doc asks, with `picked` its answer so far, and the plan's two.
+const walks =
+  (picked = null) =>
+  ({ docs }) => {
+    const doc = docs.find(({ path }) => path.endsWith("nav-flicker/plan.md")).key,
+      id = "question 42",
+      title = "Save the rule?",
+      options = [
+        { letter: "a", name: "Yes", why: "It has come up three times.", recommended: true },
+        { letter: "b", name: "No", why: "It's one more thing to keep.", recommended: false },
+      ];
+    const ask = (more) => ({ doc: null, key: null, path: null, pick: null, note: "", ...more });
+    tell(NEEDS, {
+      at: Date.now(),
+      items: [
+        { id, kind: "question", number: "42", title, from: "HQ", answer: { options, picked, note: "", to: "HQ" } },
+      ],
+    });
+    tell(TO_SEND, {
+      at: Date.now(),
+      asks: [
+        ask({ id, number: "42", title }),
+        ...questionsIn(docs.find(({ key }) => key === doc)).map(({ key, id: number, title }) =>
+          ask({ id: `question ${number}`, doc, key, number, title, picture: true }),
+        ),
+      ],
+    });
+  };
 const DOCS = {
   id: "docs-page",
   name: "Docs",
@@ -215,6 +247,11 @@ const DOCS = {
       docs("One answered, and a comment", [900, 900], {
         does: [`open=${PLAN}`, "answer=20a", "comment=whole Does this also hold with no network?"],
       }),
+    ]),
+    part("The walk through every question", [
+      docs("One that's in no doc, picked", [900, 460], { tells: walks("a"), does: ["tour"] }),
+      docs("One in its doc", [900, 700], { tells: walks(), does: ["tour", "tour=skip"], rests: 250 }),
+      docs("Narrow, none picked", [390, 460], { tells: walks(), does: ["tour"] }),
     ]),
     part("A doc, finding your way", [
       docs("Find", [640, 700], { does: [`open=${PLAN}`, "find=session"], rests: 250 }),

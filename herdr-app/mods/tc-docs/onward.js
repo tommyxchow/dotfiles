@@ -12,6 +12,9 @@ export function inboxAsks(now = Date.now()) {
   return has && now - has.at < STALE_MS ? has.asks : [];
 }
 
+// Whether the sidebar has said what it has. It only does while Docs is on screen, so just after that opened it may not have yet.
+export const knowsAsks = (now = Date.now()) => now - (told(TO_SEND)?.at ?? 0) < STALE_MS;
+
 // What's kept is newer than what the sidebar last said. One asked in no doc is kept there alone.
 const answerTo = (ask) => (ask.doc ? answersTo({ key: ask.doc }).said[ask.key] : ask);
 const isGoing = (ask) => Boolean(ask.doc ? goingSince({ key: ask.doc }, ask.key) : ask.busy);
@@ -23,6 +26,8 @@ export const outsideDocs = (asks, pile) =>
       !isAnswered(answerTo(ask)) &&
       !answerTo(ask)?.sent &&
       !isGoing(ask) &&
+      !ask.live &&
+      !ask.aside &&
       !pile.some(({ doc }) => slash(doc.path) === slash(ask.path ?? "")),
   );
 

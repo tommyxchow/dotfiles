@@ -46,6 +46,7 @@ export const NEEDS = "tc.home.needs";
 // that one in the Inbox. `letter` is the pick from now on, or null for none, `name` that choice's words, and `note` your words as the card has them.
 export const HOME_ANSWERS = "tc.home.answers";
 // Or { id, aside, at } to set that question aside, or with `aside` false to take it back (at-rest.js).
+// One with `late` was on a page that has gone on since, so it's taken however late, where a card has said by then that it didn't go.
 // How long a card shows what was pressed before it goes back to what the sidebar says. The sidebar takes none that's nearly as old, so nothing
 // goes once its card has said it didn't.
 export const PRESS_SHOWS = 1500,
@@ -55,3 +56,6 @@ export const PRESS_SHOWS = 1500,
 // and on to a question that's in none (tc-docs/onward.js). Each is { id, doc, key, path, number, title, to, pick, note, answered, sent, busy }, where `doc` and
 // `key` find its answer in what's kept for that doc, and are null for one asked in no doc, whose answer is `pick` and `note`. `to` is who gets it, { name, address, app }.
 export const TO_SEND = "tc.side.to-send";
+// The panes with a question up on a page of its own (tc-docs/ask-page.js), as { [pane]: when it last said so }, which it does again each
+// minute, so one that closed is soon forgotten (STALE_MS). The sidebar goes on sharing NEEDS for them.
+export const ASKING = "tc.docs.asking";
