@@ -9,7 +9,7 @@ import { count } from "./format.js";
 import { textPx } from "./lines.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { foldArrow } from "./motion.js";
-import { changeSays, isFinal, workSays } from "./picked.js";
+import { WORKING, changeSays, isFinal, workSays } from "./picked.js";
 import { tipOn } from "./tip.js";
 
 const CHECK = "mods/tc-docs/check.svg",
@@ -48,13 +48,17 @@ export function asGrouped(picks, before, isHeld) {
   const was = new Map(before.map((pick) => [pick.row, pick.on]));
   return picks.map((pick) => ({ ...pick, on: isHeld && was.has(pick.row) ? was.get(pick.row) : isOn(pick) }));
 }
-// In the order they're shown: one line for several being worked on, those under it while it's open, then the rest.
+// In the order they're shown: one line for several being worked on, those under it while it's open, then the rest. That line says for all of
+// them that they're being worked on, so there only what the work says of itself follows a pick.
 export function pickItems(picks, open) {
   const on = picks.filter((pick) => pick.on ?? isOn(pick)),
     folds = on.length > 1;
   return [
     ...(folds ? [{ key: MANY, many: on.length }] : []),
-    ...(folds && !open ? [] : on).map((pick) => ({ key: pickKey(pick), pick })),
+    ...(folds && !open ? [] : on).map((pick) => ({
+      key: pickKey(pick),
+      pick: folds && pick.says === WORKING ? { ...pick, says: "" } : pick,
+    })),
     ...picks.filter((pick) => !on.includes(pick)).map((pick) => ({ key: pickKey(pick), pick })),
   ];
 }

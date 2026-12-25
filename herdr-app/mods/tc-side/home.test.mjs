@@ -2069,6 +2069,7 @@ test("several being worked on are one line, which opens, and one that's done has
   assert.equal(at("pick-#41"), null);
   click("picks-on");
   assert.ok(at("pick-#41"));
+  assert.doesNotMatch(text(at("pick-#41")), /Working on it/, "the line over it says so");
 });
 
 test("a pick's line hears that its request is done, though the request no longer names the question and no row changed", async () => {

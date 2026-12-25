@@ -108,11 +108,12 @@ export const isFinal = ({ title = "", says = "", why = "" }) =>
     [title, says, why].join(" "),
   );
 // What its quiet line says of its work, and what changing it now means, for the line and for when it's open to change.
+export const WORKING = "Working on it";
 export const workSays = ({ state, says }, who) =>
   says ||
   {
     sent: `Sent${who ? ` to ${who}` : ""}`,
-    working: "Working on it",
+    working: WORKING,
     done: `${who || "Its session"} has finished`,
     none: "",
   }[state];

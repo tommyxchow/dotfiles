@@ -655,16 +655,18 @@ function picked(t, { needs, motion, asks: own, rest }, cards, room, cx) {
   return [
     v_flex()
       .id(PICKS)
-      .pt(cards.length ? 4 : 8)
+      .pt(8)
       .children(
         rows.flatMap(({ item: { key, pick, many }, open }) =>
           motion.folded(`${PICKS}-${key}`, open, () => [
             many
-              ? hung(
-                  manyRow(t, many, own.picksOpen, { high: at.high, lead: 0 }, (cx) => {
-                    own.picksOpen = !own.picksOpen;
-                    cx.notify();
-                  }),
+              ? h_flex().child(
+                  hung(
+                    manyRow(t, many, own.picksOpen, { high: at.high, lead: 0 }, (cx) => {
+                      own.picksOpen = !own.picksOpen;
+                      cx.notify();
+                    }),
+                  ),
                 )
               : pickRow(t, pick, at, {
                   doc: () => openDoc(pick.path, { id: pick.id, key: pick.question }),

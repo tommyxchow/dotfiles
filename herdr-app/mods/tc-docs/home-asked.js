@@ -624,6 +624,7 @@ function drawn(whole, view, rows = null) {
       return outAtEnd(near, leaves, BUTTONS_GAP, BUTTONS_GAP);
     };
     // What came of it is what you opened the row for, so that's the bright part and your own words step back.
+    // What came of one starts with the line that matters. What you have to do is all of it.
     const cameLines = ({ paragraphs }, bright) =>
       paragraphs.flatMap((lines, i) =>
         lines.map((line) =>
@@ -632,7 +633,7 @@ function drawn(whole, view, rows = null) {
             .line_height(`${LINE}px`)
             .whitespace_nowrap()
             .text_size(LEAD)
-            .text_color(gone ? t.dim : bright && !i ? t.foreground : t.muted)
+            .text_color(gone ? t.dim : bright && (!i || isYours) ? t.foreground : t.muted)
             .child(line),
         ),
       );
@@ -726,7 +727,7 @@ function drawn(whole, view, rows = null) {
         .whitespace_nowrap()
         .text_size(LEAD)
         .when(isNew, (e) => e.font_medium())
-        .text_color(gone ? t.dim : open && ask.more ? t.muted : t.foreground)
+        .text_color(gone ? t.dim : open && ask.more && !isYours ? t.muted : t.foreground)
         .child(line),
     );
     const box = h_flex().py(PAD).items_start();
