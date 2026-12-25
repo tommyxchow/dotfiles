@@ -24,7 +24,7 @@ export const WORK = "tc.home.work";
 const LATER_MS = 20 * 60_000;
 export const laterThan = ({ since }, finished) => Boolean(finished && since) && since - finished.at > LATER_MS;
 
-// The agents of WORK that stopped on a prompt, alone and always shared, so the Inbox's card on one says as much as the agents list's.
+// The agents of WORK that stopped on a prompt, alone and always told (tell.js), so the Inbox's card on one says as much as the agents list's.
 export const STOPPED = "tc.side.stopped";
 
 // Whether the pointer rests on an agent's tab, and every agent as WORK has it, shared only while such a card is wanted, so

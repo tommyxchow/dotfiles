@@ -2426,7 +2426,7 @@ export class Inbox {
       name,
       app,
       state: "blocked",
-      ...shared(STOPPED)?.find((one) => one.address === address),
+      ...told(STOPPED)?.find((one) => one.address === address),
       says,
     });
     return this.card.open

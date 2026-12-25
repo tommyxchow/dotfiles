@@ -981,6 +981,48 @@ test("the sidebar tells what a tab's card and a session's window ask for, and on
   assert.deepEqual([host.state.shared[TAB_AGENTS], host.state.shared[SESSION_FACTS]], [undefined, undefined]);
 });
 
+test("the facts of an agent stopped on a prompt, which change each second, draw no other panel", async () => {
+  const { STOPPED } = await loadMod("../shared/home-data.js"),
+    { told } = await loadMod("../shared/tell.js"),
+    { tick } = await part("agents", {
+      workers: [worker("nav", { status: "blocked" }), worker("csv", { status: "working" })],
+    });
+  tick();
+  assert.deepEqual(
+    told(STOPPED)?.map(({ address }) => address),
+    ["nav"],
+  );
+  assert.equal(host.state.shared[STOPPED], undefined);
+});
+
+test("the Inbox's card on a stopped agent says what the sidebar tells of it, and only with that card up is it drawn for it", async () => {
+  const { STOPPED } = await loadMod("../shared/home-data.js"),
+    { tell, wake } = await loadMod("../shared/tell.js"),
+    { side, cx } = await part("inbox", {
+      workers: [worker("nav", { status: "blocked" }), worker("csv", { status: "blocked" })],
+      files: { "board.md": "## Needs you\n" },
+    }),
+    settle = () => new Promise((resolve) => setTimeout(resolve, 100)); // Its own first reads draw it too.
+  const { cards } = side.inbox;
+  await settle();
+  let drawn = 0;
+  cx.notify = () => drawn++;
+  const says = async (on, task) => {
+    cards.on = on;
+    drawn = 0;
+    tell(STOPPED, [{ address: "nav", name: "nav", state: "blocked", task }], { quiet: true });
+    wake(STOPPED);
+    await new Promise((resolve) => setImmediate(resolve));
+    return drawn;
+  };
+  assert.deepEqual([await says(null, "Trim it"), await says("question-9", "Trim the menu")], [0, 0]);
+  assert.equal(await says("stopped-nav", "Trim the footer"), 1);
+  side.render(cx); // Which reads the sessions its rows go by.
+  Object.assign(cards, { on: "stopped-nav", warm: true });
+  const agent = { address: "nav", name: "nav", says: "Push it?", app: claude };
+  assert.match(text(side.inbox.stoppedRow(theme(), agent)), /Trim the footer/);
+});
+
 // A question that a doc asks, and HQ's line for it.
 const MENU = "/fake/home/docs/nav/plan.md",
   menuAsked = {

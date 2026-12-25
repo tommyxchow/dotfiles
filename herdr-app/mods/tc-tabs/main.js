@@ -314,9 +314,7 @@ export default class Tabs extends View {
   // got, so it's asked as the first card is about to open. One that's up before it answers keeps to what the tab knows.
   cardFor(t, id, { state, about: { agent }, others }) {
     if (this.cards.live(id) && this.cards.openingOf(id) !== null) this.wantCards(true);
-    const found = [...(told(TAB_AGENTS) ?? []), ...(shared(STOPPED) ?? [])].find(
-        (one) => one.address === agent.address,
-      ),
+    const found = [...(told(TAB_AGENTS) ?? []), ...(told(STOPPED) ?? [])].find((one) => one.address === agent.address),
       known = this.cards.asOpened(id, "known", Boolean(found)) ? found : null;
     return agentCard(t, {
       ...cardFacts(t, known ?? { ...agent, state: state ?? "idle" }),

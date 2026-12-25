@@ -160,6 +160,8 @@ export default class SheetSide extends View {
     const persist = !checking();
     this.persist = persist;
     if (this.part === "inbox") {
+      // Only on the card of one, and they change each second.
+      hear(this, cx, [STOPPED], (cx) => this.inbox.cards.on?.startsWith("stopped-") && cx.notify());
       this.inbox = new Inbox(cx, persist, this.split, this.told);
       const home = new HomeShare(NEEDS, () => this.inbox.forHome(), { away: true }),
         leave = new MarkShare(() => this.inbox.forLeave(), LEAVE, undefined, { keeps: true }),
@@ -268,7 +270,7 @@ export default class SheetSide extends View {
         ? [
             new MarkShare(() => (this.sections.log.ready ? changesNow(this.sections.log) : null), CHANGED),
             new MarkShare(() => (loading() ? null : this.agents.tabMarks())),
-            new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED),
+            new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED, undefined, { tells: true }),
             new MarkShare(
               () => (loading() ? null : this.agents.forHome()),
               TAB_AGENTS,
