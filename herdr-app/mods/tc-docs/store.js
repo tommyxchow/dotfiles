@@ -1,7 +1,7 @@
 // Where the docs come from, and what this machine remembers about reading them.
 
 import { readNothing } from "./shared/read-words.js";
-import { home, readTextFile, run, shared, appHome } from "herdr";
+import { home, readTextFile, run, shared, appHome, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
 import { aboutOf } from "./about.js";
 import { capital } from "./shared/decision.js";
@@ -757,11 +757,13 @@ function keepLines(key, lines) {
   saving(async () => {
     await loadLines();
     if (!all.here) return console.log(`tc-docs: can't read ${LINES}, so nothing is written over it`);
-    // Again when more came meanwhile, since the other copy's write can end before this one does.
+    // Again when more came meanwhile, since the other copy's write can end before this one does. Herdr's own write puts the file there
+    // in one step: one cut off halfway, as Herdr closed, read as empty at the next start, and the next save wrote over what you'd read.
     for (let wrote; wrote !== all.lines;) {
       wrote = all.lines;
       try {
-        await fs.writeFile(`${slash(all.home)}/${LINES}`, JSON.stringify(wrote));
+        const path = `${slash(all.home)}/${LINES}`;
+        await writeTextFile(path, JSON.stringify(wrote), await readTextFile(path));
       } catch (e) {
         return console.log(`tc-docs: can't save ${LINES}: ${e?.message ?? e}`);
       }

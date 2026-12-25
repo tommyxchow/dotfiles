@@ -19,15 +19,9 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 await loadMod("tc-docs/main.js"); // So the loader knows what `herdr` is.
 
 // Each start has a saved-docs.js of its own, with nothing in it from the one before.
-// Its files are written in one go: a start here can come while the one before still writes, and would find a list cut off.
-const WHOLE = `data:text/javascript,${encodeURIComponent(`import { writeFileSync } from "node:fs";
-export * from "node:fs/promises";
-export const writeFile = async (...args) => writeFileSync(...args);`)}`;
 registerHooks({
   resolve(name, from, next) {
     const start = /\?start=\d+$/.exec(from.parentURL ?? "");
-    if (start && name === "fs/promises" && from.parentURL.includes("/store.js"))
-      return { url: WHOLE, shortCircuit: true };
     const found = next(name, from);
     return start && name === "./saved-docs.js" ? { ...found, url: found.url + start[0] } : found;
   },
@@ -36,7 +30,7 @@ registerHooks({
 // A home whose docs are `files`, { name: { text, at } }, with the panel's own code installed in it.
 let starts = 0;
 function machine(files) {
-  const pc = {}, // `failsOn` is a file that can't be read for now.
+  const pc = {}, // `failsOn` is a file that can't be read for now, and `stops` has Herdr end in the middle of a write.
     home = tempFolder("saved-docs-"),
     code = join(home, "mods/tc-docs");
   mkdirSync(join(code, "shared"), { recursive: true });
@@ -48,6 +42,12 @@ function machine(files) {
       if (path.startsWith(PLANS)) return files[path.slice(PLANS.length + 1)]?.text ?? null;
       if (pc.failsOn && path.endsWith(pc.failsOn)) throw new Error("The file is in use.");
       return existsSync(path) ? readFileSync(path, "utf8") : null;
+    },
+    // Herdr puts the new file in the old one's place in one step, so one that's stopped changes nothing.
+    writeTextFile: async (path, text, expected) => {
+      if (pc.stops) return new Promise(() => {});
+      if (expected !== (existsSync(path) ? readFileSync(path, "utf8") : null)) throw new Error("It changed.");
+      writeFileSync(path, text);
     },
     exec: async () => ({
       code: 0,
@@ -345,6 +345,29 @@ test("what you've read isn't forgotten when the list of it can't be read once", 
   for (const name of ["one.md", "two.md"]) files[name] = { text: files[name].text + "\nSecond.\n", at: OLD + 60_000 };
   const { store, docs } = await again();
   for (const doc of docs) assert.equal(store.marks(doc).parts, 1, `${doc.title} is marked where it changed`);
+});
+
+test("what you've read isn't forgotten when Herdr ends while the list of it is written", async () => {
+  const files = { "one.md": { text: "# One\n\nFirst.\n", at: OLD } },
+    pc = machine(files),
+    reads = async ({ store, docs: [doc] }) => {
+      store.markOpened(doc);
+      store.markRead(doc);
+      for (const until = Date.now() + 2000; !pc.wasRead(doc.key) && Date.now() < until;) await settle();
+    },
+    again = () => {
+      delete globalThis[Symbol.for("tc-docs.read-lines")];
+      return pc.start();
+    };
+  await reads(await again());
+  pc.stops = true;
+  files["one.md"] = { text: "# One\n\nFirst.\n\nSecond.\n", at: OLD + 60_000 };
+  const { store, docs } = await again();
+  store.markOpened(docs[0]);
+  for (let i = 0; i < 20; i++) await settle();
+  pc.stops = false;
+  const next = await again();
+  assert.equal(next.store.marks(next.docs[0]).parts, 1);
 });
 
 test("what you read stays known when the row and a page are on two copies of the code", async () => {
