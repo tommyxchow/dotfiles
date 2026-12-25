@@ -189,9 +189,19 @@ function* decisionsBy(entries, names = new Set()) {
 
 // ---- stories
 
-const DAY = 86_400_000,
-  FINISHED = ["live", "done", "answered"];
+const DAY = 86_400_000;
+const FINISHED = ["live", "done", "answered"];
 export const liveAt = (entry) => entry.took?.live?.at ?? entry.at;
+// Which of its session's `ships` a finished ask came out as, or null. It's marked live a while after its work was, now and then past midnight, so
+// that's the one nearest to then.
+export function shipFor(ask, ships) {
+  if (isHq(ask.by)) return null;
+  const [near] = ships
+    .map((entry) => ({ entry, away: Math.abs(liveAt(entry) - ask.went) }))
+    .filter(({ away }) => away < DAY)
+    .sort((a, b) => a.away - b.away);
+  return near?.entry ?? null;
+}
 // Words that say only that something is live tell nothing of what changed.
 const ONLY_LIVE = /^(?:it's )?(?:on your screen|live|in place|done|takes effect)\b[^,;:]{0,30}$/i;
 const said = new Map(), // What was asked for changes little, and the log is read again at each line, so each is worked out once.
@@ -295,7 +305,6 @@ export function* storiesBy({
     const own = isHq(one.by) ? `question-${one.id || one.key}` : one.by;
     storyOf(own, one.at, isHq(one.by) ? "" : one.by).decisions.push(one);
   }
-  // An ask is marked live a while after its work was, now and then past midnight, so it goes with what its session shipped nearest to then.
   const shipped = Map.groupBy(
     entries.filter(({ kind }) => kind === "shipped"),
     ({ by }) => by,
@@ -303,12 +312,9 @@ export function* storiesBy({
   for (const ask of asks.filter(({ stands }) => FINISHED.includes(stands))) {
     outcome(ask.more);
     yield;
-    const [near] = (isHq(ask.by) ? [] : (shipped.get(ask.by) ?? []))
-      .map((entry) => ({ entry, away: Math.abs(liveAt(entry) - ask.went) }))
-      .filter(({ away }) => away < DAY)
-      .sort((a, b) => a.away - b.away);
+    const near = shipFor(ask, shipped.get(ask.by) ?? []);
     const story = near
-      ? storyIn.get(near.entry)
+      ? storyIn.get(near)
       : storyOf(isHq(ask.by) ? ask.id : ask.by, ask.went, isHq(ask.by) ? "" : ask.by);
     story.asks.push(ask);
   }

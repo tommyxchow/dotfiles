@@ -151,7 +151,8 @@ export function atWorkIn({ needs, rest }) {
 // session isn't has a place of its own, as a pick has a line.
 export function placeIn(ask, atWork, now) {
   if (!ask.settled && isPutAway(ask)) return "later";
-  const id = askGroup(ask, now);
+  const its = askGroup(ask, now),
+    id = its === "answers" ? "today" : its;
   return id === "working" && atWork && !isWorkedOn(atWork, { by: ask.by, at: ask.at }, now) ? "waits" : id;
 }
 

@@ -4,8 +4,8 @@
 //   { id, name, columns: [{ id, name, mark }], cards: [{ id, title, state, person, priority, kind, when, link, picture, note }] }
 //
 // `state` is a column's id and `when` a time in ms, and a card has null for what it doesn't know. One with `isOver` was just settled and isn't counted, and `hasStep`
-// says that there's a button under it (`main`, below). A column's `mark` is one of MARKS, and the order of the two lists is the order on screen. A source can have more, for
-// what a plain card can't say:
+// says that there's a button under it (`main`, below). A column's `mark` is one of MARKS, and the order of the two lists is the order on screen. A column that shows no more
+// than its newest few has them as `most`, and where the rest is as `all`, { says, go }. A source can have more, for what a plain card can't say:
 //   isOpen(card)                whether it's open, for one that keeps that itself
 //   has(card)                   whether it still knows one that has left its cards, which then closes up by the two under this
 //   ends        the ids of columns whose emptiness is said nowhere, as another part of the page says what's in them
@@ -131,9 +131,9 @@ const plainSays = (card, board, of) => ({
   quiet: null,
   link: card.link ?? card.picture,
 });
-// And what it does: { id, press, menu, inside, main, behind, rest }, `main` the button that stays in sight, `behind` what's there instead once it's settled
-// and can still be taken back, and `rest` those under it once it's open. A press
-// opens it in its place, with all it says, and what it links to is a press away with
+// And what it does: { id, press, menu, inside, main, behind, rest, wears }, `main` the button that stays in sight, `behind` what's there instead once it's
+// settled and can still be taken back, `rest` those under it once it's open, and `wears` what else its card needs. A press opens it in its place, with all
+// it says, and what it links to is a press away with
 // it open or shut. `menu` has what a right click asks.
 function plainDoes(card, { t, board, of, words }) {
   const key = keyOf(of, card),
@@ -141,6 +141,8 @@ function plainDoes(card, { t, board, of, words }) {
   return {
     id,
     menu: [],
+    wears: (el) => el,
+    undo: null,
     press: (cx) => {
       const on = !board.open.has(key);
       board.open[on ? "add" : "delete"](key);
@@ -222,7 +224,7 @@ const iconFor = (link) =>
 function drawCard(t, card, its, { mark, each, board, view }) {
   const { x, top, low, titles, foot, gap } = SPOTS,
     { box, card: fill, cardOver, cardPress } = lookOf(t),
-    { id, open, isNew, gone, person, app, quiet, menu, press, inside, main, behind, state } = its,
+    { id, open, isNew, gone, person, app, quiet, menu, press, inside, main, behind, wears, state } = its,
     { loud = false, quiet: isOver = false } = MARKS[mark] ?? {},
     does = gone ? behind?.() : main?.(),
     link = does ? null : its.link, // It's where that goes.
@@ -306,6 +308,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
     .on_mouse_down("left", () => {
       board.strip.onCard = true;
     })
+    .map(wears)
     .when(menu.length > 0 && !gone, (e) => e.on_mouse_down("right", (e, cx) => view.menu(menu, e, cx)))
     .children(
       first.map((line, i) =>
@@ -453,7 +456,7 @@ function emptyLine(t, empty, room) {
 
 // A column as this draw has it: what it shows, how tall that is, and `look`, all of what its view draws from, or null while something in it moves
 // or is open.
-function columnOf(board, view, source, { id: own, name, mark, cards }, { each, rest }) {
+function columnOf(board, view, source, { id: own, name, mark, cards, most = Infinity, all = null }, { each, rest }) {
   const id = `${source.id}-${own}`, // Two lists can both have a "done".
     words = wordsIn(each),
     room = wordsFor(words, MARKS[mark]?.loud),
@@ -473,7 +476,7 @@ function columnOf(board, view, source, { id: own, name, mark, cards }, { each, r
   for (; n < cards.length; n++) {
     board.linesOf(cards[n].title, room);
     const next = guess(cards[n]);
-    if (tall + next > rest && n >= LEAST_SHOWN && cards.length - n > 1) break;
+    if ((tall + next > rest || n >= most) && n >= LEAST_SHOWN && cards.length - n > 1) break;
     tall += next;
   }
   const its = board.column(id),
@@ -500,7 +503,8 @@ function columnOf(board, view, source, { id: own, name, mark, cards }, { each, r
     some,
     left: cards.length - some.length,
     tall,
-    isAll: isAll && cards.length > n,
+    isAll: isAll && cards.length > n && !all,
+    all,
     each,
     held,
     guess,
@@ -650,6 +654,7 @@ function drawColumn(t, view, one) {
           label,
           t,
           () => {
+            if (one.all) return one.all.go();
             board.showsAll(id, all);
             t.motion.forget(list);
             view.onPage?.(() => {}); // What it shows is worked out with the board.
@@ -678,7 +683,7 @@ function drawColumn(t, view, one) {
         t.motion.spread(`${list}-${item.key}`, open, () => [div().pb(UNDER).child(card(item))]),
       ),
       ...(some.length ? [] : [div().h(28).text_color(t.dim).child("Nothing here")]),
-      ...(left > 0 ? [button(`Show all ${one.cards.length}`, true)] : []),
+      ...(left > 0 ? [button(one.all?.says ?? `Show all ${one.cards.length}`, true)] : []),
     );
   }
   return v_flex().w(each).pt(NAMES).children(inside);
