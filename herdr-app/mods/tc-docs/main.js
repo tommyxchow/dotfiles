@@ -4817,7 +4817,10 @@ export default class Docs extends View {
         to?.address && code.trim()
           ? {
               label: `Type into ${called(to.name, to.address)}`,
-              tip: { title: "Types this in there", under: "You read it over and send it yourself" },
+              tip: {
+                title: "Types this in there",
+                lesson: { name: "type-into", under: "You read it over and send it yourself" },
+              },
               click: (cx) => cx.spawn((cx) => typeInto(to, code.trimEnd(), null, cx)),
             }
           : null,

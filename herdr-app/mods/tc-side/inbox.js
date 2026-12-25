@@ -153,6 +153,7 @@ import { keptPage, pagesIn } from "./shared/pages.js";
 import { appsIn } from "./shared/harness.js";
 import { called, toldAs } from "./shared/hq.js";
 import { FACT, readFact } from "./shared/leave.js";
+import { PICKS_WAIT } from "./shared/lessons.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
 import { pastes } from "./shared/paste.js";
@@ -2487,7 +2488,12 @@ export class Inbox {
       })
         .mr(HEAD_APART - 6)
         .text_color(t.foreground)
-        .map(tipOn(t, "go-through", { title: "One question at a time", under: "Quick ones first" })),
+        .map(
+          tipOn(t, "go-through", {
+            title: "One question at a time",
+            lesson: { name: "go-through", under: "Quick ones first" },
+          }),
+        ),
     };
   }
   // Words in the heading that can be pressed, without folding it.
@@ -2603,13 +2609,10 @@ export class Inbox {
       .map(
         tipOn(t, "recommend-all", {
           title: `Pick ${picks}`,
-          under: [
-            own.length && ownAnswers(named(own)),
-            bare.length && wordless(named(bare)),
-            "Nothing goes out until you press Send",
-          ]
+          under: [own.length && ownAnswers(named(own)), bare.length && wordless(named(bare))]
             .filter(Boolean)
             .join(". "),
+          lesson: PICKS_WAIT,
         }),
       );
   }

@@ -90,6 +90,7 @@ import { isResting } from "./shared/at-rest.js";
 import { ASIDE_TIP, SKIP_TIP, saysPlace } from "./shared/tour.js";
 import { called, isHq } from "./shared/hq.js";
 import { clock, count } from "./shared/format.js";
+import { PICKS_WAIT } from "./shared/lessons.js";
 import { textPx } from "./shared/lines.js";
 import { markdown } from "./shared/page.js";
 import { saysIn } from "./shared/link-says.js";
@@ -2727,16 +2728,10 @@ export class Answers {
               .justify_center()
               .when(!one, (b) => b.flex_1())
               .map(
-                tipOn(
-                  t,
-                  "recommend",
-                  theirs.length
-                    ? {
-                        title: ownAnswers(theirs.map(({ id, title }) => id ?? `“${title}”`)),
-                        under: "Nothing goes out until you press Send",
-                      }
-                    : "Nothing goes out until you press Send",
-                ),
+                tipOn(t, "recommend", {
+                  title: theirs.length ? ownAnswers(theirs.map(({ id, title }) => id ?? `“${title}”`)) : null,
+                  lesson: PICKS_WAIT,
+                }),
               ),
           ),
         )
