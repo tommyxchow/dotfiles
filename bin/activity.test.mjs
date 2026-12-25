@@ -1713,6 +1713,74 @@ test("a pick typed to the session that asked is written down once, with its ques
   assert.deepEqual(brief(answersOf(where)).at(-1), ["20", "", "neither", true, "t7", "t7"]);
 });
 
+// Claude Code hands its hook a session's first prompt from the command line as if a person had typed it (2026-12-25).
+test("a brief a session was started with answers nothing, and what the person types there after it does", () => {
+  const notes = `Build R1 and R3, each as its option a. Leave R2 alone: it's question 378 and waits on Tommy.
+
+Notes per pick:
+- R1: reword dispatch.md:9 and trim at least as many bytes from the same file.
+- R3: inside the existing hq-wait.sh, 45 minutes, once per silence, no new script.`,
+    asks = ["R1", "R2", "R3"].map((id) => questionAt(`/d/${id}.md`, id)),
+    startedWith = (said, more = {}) =>
+      asked(asks, { me: { address: "t7", name: "nav", argv: ["claude", "--name", "nav", said], ...more } });
+  for (const said of [notes, `${notes}\n- R2: a`, "R2: a"]) {
+    const where = startedWith(said);
+    type(where, said);
+    type(where, `${said.replaceAll("\n", "\r\n")}\n`);
+    assert.deepEqual(answersOf(where), [], said);
+    type(where, "R2: b");
+    assert.deepEqual(brief(answersOf(where)), [["R2", "b", "", false, "t7", "t7"]]);
+  }
+  // One started in a shell, whose own command says nothing of it.
+  const inShell = startedWith("-l", { foreground: { argv: ["claude", notes] } });
+  type(inShell, notes);
+  assert.deepEqual(answersOf(inShell), []);
+});
+
+test("what the transcript says no person typed answers nothing, and what one typed does, also when it isn't there yet", () => {
+  const said = (text, more) => ({ type: "user", message: { role: "user", content: text }, ...more }),
+    person = { origin: { kind: "human" }, promptSource: "typed" },
+    told = (lines, prompt = "20a") => {
+      const where = asked([questionAt("/d/a.md", "20")]),
+        file = join(where.home, "transcript.jsonl");
+      writeFileSync(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+      type(where, prompt, { transcript_path: file });
+      return answersOf(where).map((one) => one.pick);
+    };
+  const reminder = said("20a", { isMeta: true, promptSource: "system" }),
+    peer = said("20a", { isMeta: true, promptSource: "system", origin: { kind: "peer", name: "hq" } });
+  assert.deepEqual(told([reminder]), [], "a reminder a session set for itself");
+  assert.deepEqual(told([peer]), [], "another session's");
+  assert.deepEqual(told([said("20a", person)]), ["a"]);
+  assert.deepEqual(told([reminder, said("20a", person)]), ["a"], "the person says the same after it");
+  assert.deepEqual(told([said([{ type: "text", text: "20a" }], person)]), ["a"], "with a picture beside it");
+  assert.deepEqual(told([said("thanks", person)]), ["a"], "not written yet");
+  assert.deepEqual(told([said("20a", { promptSource: "sdk" })]), [], "a `claude -p` that a session runs");
+  // Real lines say when, and one typed while a turn runs is kept in another shape.
+  const ago = (ms) => ({ timestamp: new Date(Date.now() - ms).toISOString() }),
+    midTurn = (prompt, kind) => ({
+      type: "attachment",
+      attachment: { type: "queued_command", prompt, origin: { kind } },
+    });
+  assert.deepEqual(told([{ ...reminder, ...ago(3_600_000) }]), ["a"], "an old reminder's words, typed now");
+  assert.deepEqual(told([{ ...reminder, ...ago(2000) }]), []);
+  assert.deepEqual(
+    told([
+      { ...said("20a", person), ...ago(3_600_000) },
+      { ...reminder, ...ago(0) },
+    ]),
+    [],
+  );
+  assert.deepEqual(told([{ ...reminder, ...ago(9000) }, midTurn("20a", "human")]), ["a"]);
+  assert.deepEqual(told([midTurn([{ type: "text", text: "20a" }], "human")]), ["a"]);
+  assert.deepEqual(told([midTurn("20a", "peer")]), []);
+  assert.deepEqual(told([], '<cross-session-message from="x" from-name="hq">\n20a\n</cross-session-message>'), []);
+  assert.deepEqual(
+    told([], 'Another Claude session sent a message:\n<agent-message from="x">\n20a\n</agent-message>'),
+    [],
+  );
+});
+
 test("HQ hears an answer to any agent's question and to its board's, and a plain message writes nothing", () => {
   const where = asked([questionAt("/d/a.md", "20")], {
     board: "## Needs you\n\n- 30. nav: menu look (a, pick: one / b: two)\n",

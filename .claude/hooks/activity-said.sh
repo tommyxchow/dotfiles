@@ -6,6 +6,7 @@
 # digit answers nothing by number, so it ends here, before Node starts. What
 # counts as an answer is in herdr-app/shared/chat-answers.js.
 [ -n "$HC_TERMINAL_ID" ] || exit 0
+[ "$CLAUDE_CODE_ENTRYPOINT" = sdk-cli ] && exit 0 # A `claude -p` that a session runs, where no one types.
 input=$(cat)
 prompt="${input#*\"prompt\":}"
 case "$prompt" in *[0-9]*) ;; *) exit 0 ;; esac

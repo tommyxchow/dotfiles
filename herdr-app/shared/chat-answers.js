@@ -49,7 +49,7 @@ const COMMENTS =
 const PASTED = /<pasted_content id="([^"\n]*)"[^>\n]*>[\s\S]*?<\/pasted_content id="\1">/g;
 // Another session's words, or the harness's own, which come in as a message does.
 const NOT_TYPED =
-  /<(?:hc\s+from=|(?:cross-session-message|task-notification|system-reminder|command-name|local-command|bash-(?:input|stdout))\b)/;
+  /<(?:hc\s+from=|(?:agent-message|cross-session-message|task-notification|system-reminder|command-name|local-command|bash-(?:input|stdout))\b)/;
 
 const NAMED = /(?<![\w.])([A-Z]{0,2}\d{1,4})([a-z])(?![\w'’])/gi;
 const typedIn = (message) => message.replace(/\r/g, "").replace(PASTED, "\n");

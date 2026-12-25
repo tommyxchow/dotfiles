@@ -105,7 +105,7 @@ import { bare, ownTitle } from "../herdr-app/shared/titles.js";
 import { headlineDue, storiesOf } from "../herdr-app/shared/stories.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
 import { UNITS_PER_DOLLAR, report as spent } from "./token-spend.mjs";
-import { firstTyped, landingIn, titleIn, transcriptTail } from "./transcript.mjs";
+import { firstTyped, landingIn, sameWords, titleIn, transcriptTail, typedByPerson } from "./transcript.mjs";
 
 // Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
 process.env.NoDefaultCurrentDirectoryInExePath = "1";
@@ -1076,9 +1076,25 @@ function writeAnswers(found, me, now, how) {
   return asks;
 }
 
+// Whether something else sent the message, though it reads as typed. The first prompt of a session started with one, like HQ's
+// brief to a worker, is told by its command, since Claude Code's transcript calls that typed too. For any other the transcript
+// says who sent it, a moment later at times, and one it doesn't say that of counts, or a real answer would be lost.
+function isSent(message, me, transcript) {
+  const commands = [me.argv, me.foreground?.argv].filter(Array.isArray).flat();
+  if (commands.some((one) => typeof one === "string" && sameWords(one, message))) return true;
+  if (typeof transcript !== "string") return false;
+  const since = Date.now() - 30_000; // An older line can have the same words.
+  for (let tries = 5; tries; tries--) {
+    const isTheirs = typedByPerson(transcriptTail(transcript), message, since);
+    if (isTheirs !== null) return !isTheirs;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+  }
+  return false;
+}
+
 // OpenCode's plugin can only read a message once its turn starts, so it says when it was typed.
 function said(input, now = Date.now()) {
-  const { prompt: message, typed_at: typedAt } = JSON.parse(input);
+  const { prompt: message, typed_at: typedAt, transcript_path: transcript } = JSON.parse(input);
   if (typeof message !== "string" || !process.env.HC_TERMINAL_ID || !isTyped(message)) return;
   const open = questionsNow();
   // Asking who this is takes a program of its own, so only for a message that may answer one. A number two
@@ -1086,6 +1102,7 @@ function said(input, now = Date.now()) {
   if (!open.some((ask) => ask.id && message.toLowerCase().includes(String(ask.id).toLowerCase()))) return;
   const me = myTerminal();
   if (!me) throw new Error("hc didn't say which terminal this is, so what this message answers wasn't written down");
+  if (isSent(message, me, transcript)) return;
   const before = lately(),
     found = answersTyped(message, heardOf(open, me));
   writeAnswers(

@@ -88,3 +88,28 @@ export function firstTyped(file, after = 0) {
   }
   return null;
 }
+
+// Whether a person typed a message since then: false when the last line with these words says something else sent it, like
+// another session, a `claude -p` or a reminder a session set for itself, and null when no line since has them.
+const words = (text) => text.replace(/\s+/g, " ").trim();
+export const sameWords = (one, other) => words(one) === words(other);
+export function typedByPerson(lines, message, since) {
+  for (const line of lines.toReversed()) {
+    // One typed while a turn runs is an attachment.
+    if (!line.includes('"promptSource"') && !line.includes('"queued_command"')) continue;
+    let said;
+    try {
+      said = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (Date.parse(said.timestamp) < since) continue;
+    const { attachment } = said,
+      isQueued = attachment?.type === "queued_command",
+      content = isQueued ? attachment.prompt : said.message?.content,
+      texts = Array.isArray(content) ? content.map((part) => part.text) : [content];
+    if (texts.some((text) => typeof text === "string" && sameWords(text, message)))
+      return (isQueued ? attachment : said).origin?.kind === "human";
+  }
+  return null;
+}

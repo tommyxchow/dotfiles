@@ -7,7 +7,7 @@ tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 mkdir -p "$tmp/.local/bin"
-export HOME="$tmp" HC_TERMINAL_ID=t1
+export HOME="$tmp" HC_TERMINAL_ID=t1 CLAUDE_CODE_ENTRYPOINT=cli
 
 # check <name> <handed over or nothing> <stdin>
 check() {
@@ -27,5 +27,6 @@ STUB
 check "a message with a number, whole" "said $pick" "$pick"
 check "a message with none" "" '{"session_id":"4f2a","prompt":"looks good"}'
 check "no input" "" ""
+CLAUDE_CODE_ENTRYPOINT=sdk-cli check "a claude -p that a session runs" "" "$pick"
 HC_TERMINAL_ID="" check "outside Herdr" "" "$pick"
 exit "$failed"

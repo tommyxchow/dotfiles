@@ -14,7 +14,7 @@ OpenCode runs none of Claude Code's hooks, and its reminders are set another way
 
 - **After a compaction or resume**, do what `session-start.sh` does in Claude Code: Read `SKILL.md` from its path, run `finished-workers.sh --apply` and update the board for what it ended or paused, and check that the session id on the board is still `$OPENCODE_SESSION_ID`.
 - **Before you end any turn** with a child working, blocked, or starting, check that your background `hq-wait.sh` is still running, and read any close file left in `~/.local/state/hq/closes/`, which `wait-guard.sh` checks for a Claude Code HQ. With every child idle, run no wait.
-- **Reminders** go through OpenCode's own scheduler, which wakes you when you're idle: `opencode api experimental.automation.create -d '{"sessionID":"<your id>","name":"<label>","trigger":{"type":"at","at":"in 20 minutes"},"action":{"type":"prompt","prompt":"<what to do>","to":{"session":"<your id>"}}}'`. A recurring one takes `{"type":"every","every":"1 hour"}` as its trigger. Keep each on the board's Reminders list with its `aut_` id, and end one with `opencode api experimental.automation.delete --param automationID=<aut id>`.
+- **Reminders** go through OpenCode's own scheduler, which wakes you when you're idle: `opencode api experimental.automation.create -d '{"sessionID":"<your id>","name":"<label>","trigger":{"type":"at","at":"in 20 minutes"},"action":{"type":"prompt","prompt":"<hc from=\"hq\"><what to do></hc>","to":{"session":"<your id>"}}}'`. A recurring one takes `{"type":"every","every":"1 hour"}` as its trigger. Keep each on the board's Reminders list with its `aut_` id, and end one with `opencode api experimental.automation.delete --param automationID=<aut id>`.
 
 ## A fresh HQ in OpenCode
 
