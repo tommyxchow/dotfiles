@@ -1,4 +1,5 @@
 // Reader in the panel, over a real checkout: git and the files are real, Herdr is the fake.
+import "../../test/midday.mjs"; // First: a commit made before midnight says its day, not its time.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
