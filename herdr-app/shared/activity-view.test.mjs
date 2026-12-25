@@ -29,7 +29,17 @@ async function logs(lines) {
     changed: () => changes.splice(0).forEach((tell) => tell()),
   };
 }
-const soon = () => new Promise((resolve) => setTimeout(resolve, 20));
+// Once all that waits for no disk has run.
+const soon = () => new Promise(setImmediate);
+// A `cx` that stays at its first pause, or the one that's `at`, until `go`, for a look that another overtakes. `paused` says it's there,
+// however long the disk took.
+function held(cx, at = 1) {
+  const paused = Promise.withResolvers(),
+    { promise, resolve: go } = Promise.withResolvers();
+  let pauses = 0;
+  const sleep = (ms) => (++pauses === at ? (paused.resolve(), promise) : cx.sleep(ms));
+  return { cx: { ...cx, sleep }, paused: paused.promise, go };
+}
 
 test("lines that come close together are read once, and those that keep coming after three seconds", async (t) => {
   const { LogReader, changed } = await logs(["a"]);
@@ -201,7 +211,11 @@ test("a look the app ended partway is started again by a later draw, in place of
   log.awake(cx);
   log.awake(cx);
   assert.equal(started.length, 1, "once");
+  const looked = Promise.withResolvers(),
+    { load } = log;
+  log.load = (cx) => load.call(log, cx).finally(looked.resolve);
   started[0](cx);
+  await looked.promise;
   await soon();
   let loads = 0;
   log.load = async () => void loads++;
@@ -322,15 +336,15 @@ test("five pages that look again for ten minutes leave few reads waiting on a di
     }
   };
   for (const page of pages) page.watch(cx);
-  await soon();
-  const first = open;
+  const first = pages.length * 9; // Each watches the folder and reads its eight days, once the disk has listed them.
+  while (open < first) await soon();
   await go(600);
   assert.ok(open - first <= 14, `${open - first} more than the first looks`);
   host.state.readTextFile = readTextFile;
   // The clock isn't real and the files are, so each step waits for them.
   for (let i = 0; i < 300 && !pages.every((page) => page.ready); i++) {
     await go(10);
-    await soon();
+    await new Promise((resolve) => setTimeout(resolve, 20));
   }
   assert.ok(pages.every((page) => page.ready));
 });
@@ -487,10 +501,13 @@ test("a long log is worked out in short steps, once for all who ask meanwhile, a
   assert.ok(drew.has("what the log says"));
   // One that starts before a line is added and one after it, however long the first takes.
   add("newest");
-  const older = one.load({ ...cx, sleep: () => new Promise((go) => setTimeout(go, 20)) });
-  await new Promise((go) => setTimeout(go, 5));
+  const slow = held(cx),
+    older = one.load(slow.cx);
+  await slow.paused;
   add("last");
-  await Promise.all([older, one.load(cx)]);
+  await one.load(cx);
+  slow.go();
+  await older;
   assert.equal(one.entries.length, many.length + 2);
   assert.ok(folder);
 });
@@ -540,21 +557,10 @@ test("a day that's replaced or can't be read while another reads it in pieces is
       return new Promise(setImmediate);
     },
   };
-  // The first reader stops partway until the file has changed, however long that takes the disk.
-  let atPart, goOn;
-  const partway = new Promise((resolve) => (atPart = resolve)),
-    changed = new Promise((resolve) => (goOn = resolve));
-  let parts = 0;
-  const slow = {
-    sleep: async () => {
-      if (++parts === 3) atPart();
-      if (parts >= 3) await changed;
-      return cx.sleep();
-    },
-  };
   const ids = (lines) => lines.map(({ id }) => id);
-  const first = new LogReader(3).lines(slow);
-  await partway;
+  const halfway = held(cx, 3),
+    first = new LogReader(3).lines(halfway.cx);
+  await halfway.paused;
   const { readTextFile } = host.state;
   host.state.readTextFile = async () => {
     throw new Error("busy");
@@ -563,13 +569,10 @@ test("a day that's replaced or can't be read while another reads it in pieces is
   host.state.readTextFile = readTextFile;
   const now = Array.from({ length: 600 }, (_, i) => "new" + i);
   writeFileSync(file, now.map((id) => line(id)).join(""));
-  // It goes on once the second has the new text, or on a slow disk it would be done with the old day before that, whole and rightly so.
-  const second = new LogReader(3).lines({
-    sleep: () => {
-      goOn();
-      return cx.sleep();
-    },
-  });
+  const other = held(cx),
+    second = new LogReader(3).lines(other.cx);
+  await other.paused; // Both are in the middle of it from here.
+  [halfway, other].forEach(({ go }) => go());
   const [a, b] = await Promise.all([first, second]);
   assert.deepEqual([ids(a), ids(b)], [now, now]);
 });
@@ -579,14 +582,14 @@ test("the first look at the log hurries, and a later one, with one on screen alr
     log = new ActivityLog(3);
   let clock = Date.now();
   t.mock.method(Date, "now", () => (clock += 3));
-  const look = async (one = log, rested = () => {}) => {
+  const look = async (one = log, { rested = () => {}, waits = () => {} } = {}) => {
     const rests = [];
     await one.load({
       notify() {},
       spawn() {},
       sleep: async (ms) => {
         await new Promise(setImmediate);
-        if (ms > 12) return; // Waits for another's look.
+        if (ms > 12) return waits(); // For another's look.
         rests.push(ms);
         rested();
       },
@@ -606,17 +609,14 @@ test("the first look at the log hurries, and a later one, with one on screen alr
   );
   add("more");
   const rests = [],
-    slow = log.load({
-      notify() {},
-      spawn() {},
-      sleep: async (ms) => void (await new Promise(setImmediate), rests.push(ms)),
-    });
-  while (rests.length < 2) await new Promise(setImmediate);
-  await Promise.all([slow, look(new ActivityLog(3))]);
+    slow = held({ notify() {}, spawn() {}, sleep: async (ms) => void (await soon(), rests.push(ms)) }, 3),
+    slowly = log.load(slow.cx);
+  await slow.paused;
+  await Promise.all([slowly, look(new ActivityLog(3), { waits: slow.go })]);
   assert.deepEqual([rests[0], rests.at(-1)], [12, 1], "one that joins a slow look has it hurry");
   // On a PC so busy that each rest takes long, it doesn't go on like that.
   add("last");
-  const busy = await look(log, () => (clock += 500));
+  const busy = await look(log, { rested: () => (clock += 500) });
   assert.deepEqual([busy[0], busy.at(-1)], [12, 1], busy.join());
 });
 
@@ -665,19 +665,20 @@ test("a long log with pushes has a pause between its steps, each of a few pushes
 
 test("a clock that was set back doesn't leave a panel waiting for one that closed", async (t) => {
   const { ActivityLog } = await logs(["a", "b"]);
-  const closed = { notify() {}, spawn() {}, sleep: () => new Promise(() => {}) };
+  const closed = held({ notify() {}, spawn() {} });
   let clock = Date.now(),
     waits = 0;
   t.mock.method(Date, "now", () => (clock += 9));
-  new ActivityLog(3).load(closed);
-  await new Promise((go) => setTimeout(go, 20));
+  new ActivityLog(3).load(closed.cx);
+  await closed.paused;
   clock -= 3_600_000;
-  const two = new ActivityLog(3);
+  const two = new ActivityLog(3),
+    stuck = Promise.withResolvers();
   const cx = {
-    ...closed,
-    sleep: () => (++waits > 100 ? new Promise(() => {}) : new Promise((go) => setImmediate(go))),
+    ...closed.cx,
+    sleep: () => (++waits > 100 ? (stuck.resolve(), new Promise(() => {})) : soon()),
   };
-  await Promise.race([two.load(cx), new Promise((go) => setTimeout(go, 2000))]);
+  await Promise.race([two.load(cx), stuck.promise]);
   assert.equal(two.entries.length, 2);
 });
 
@@ -685,16 +686,16 @@ test("an older look that ends last isn't kept over the newer one", async (t) => 
   let clock = Date.now();
   t.mock.method(Date, "now", () => (clock += 3));
   const { ActivityLog, add } = await logs(Array.from({ length: 1200 }, (_, i) => `w${i}`)),
-    quick = { notify() {}, spawn() {}, sleep: () => new Promise((go) => setImmediate(go)) };
-  let let_go;
-  const held = new Promise((go) => (let_go = go));
-  const old = new ActivityLog(3),
-    older = old.said({ ...quick, sleep: () => held });
-  await new Promise((go) => setTimeout(go, 30));
+    quick = { notify() {}, spawn() {}, sleep: soon };
+  const slow = held(quick),
+    old = new ActivityLog(3);
+  await old.lines(quick); // Or it would pause while it still reads, and have the new line as well.
+  const older = old.said(slow.cx);
+  await slow.paused;
   add("newest");
   const fresh = new ActivityLog(3);
   await fresh.load(quick);
-  let_go();
+  slow.go();
   await older;
   const third = new ActivityLog(3);
   await third.load(quick);
@@ -703,13 +704,13 @@ test("an older look that ends last isn't kept over the newer one", async (t) => 
 
 test("what a panel had begun to work out as it closed is done by another", async (t) => {
   const { ActivityLog } = await logs(["a", "b"]);
-  const closed = { notify() {}, spawn() {}, sleep: () => new Promise(() => {}) },
+  const closed = held({ notify() {}, spawn() {} }),
     [one, two] = [new ActivityLog(3), new ActivityLog(3)];
   let clock = Date.now();
   t.mock.method(Date, "now", () => (clock += 100));
-  one.load(closed);
-  await new Promise((go) => setTimeout(go, 20));
-  await two.load({ ...closed, sleep: async () => new Promise((go) => setImmediate(go)) });
+  one.load(closed.cx);
+  await closed.paused;
+  await two.load({ ...closed.cx, sleep: soon });
   assert.equal(two.entries.length, 2);
 });
 
