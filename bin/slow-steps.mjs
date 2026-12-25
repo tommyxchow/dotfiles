@@ -9,7 +9,8 @@
 //
 // Where the times come from: CI from GitHub, finished work that waits from the activity log, and the rest from lines the
 // tools add to ~/.local/state/slow-steps/<month>, each "<seconds since 1970> <seconds it took> <step>". A hook adds one only
-// when it took three seconds or more, since that costs it nothing on any other day.
+// when it took three seconds or more, since that costs it nothing on any other day. What sessions wait for is counted from their
+// transcripts (waits.mjs), as a share of all their time in commands, since a busier day has more of everything.
 import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -18,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { landingOf, partsOf } from "../herdr-app/shared/ship-times.js";
 import { allEntries } from "./activity.mjs";
+import { waitedDays } from "./waits.mjs";
 
 const MINUTE = 60_000,
   DAY = 86400_000;
@@ -34,12 +36,20 @@ export const LIMITS = {
   hooks: { most: 0.05, lost: 15, says: "Hooks that took 3 seconds or more" },
 };
 const OTHER = { most: 5, lost: 30 };
+// The most of a day's time in commands that may go to each kind of waiting, in percent. On 12/24 they were 20, 10, 4 and 3.
+const WAITS = { "a job they started": 14, "a private Herdr window": 5, "CI or a push": 5, "something else": 5 };
+const WAITING = "waiting for ",
+  WAIT_LOST = 60,
+  FULL_DAY = 5 * 3600; // Under this many seconds in commands, a day says little.
 const FEWEST = 5,
   LATEST = 8,
   SLOWER = 1.4,
   BACK = 7;
 const RETELL = 3 * DAY; // A slow step nobody fixed is told of again.
-export const limitOf = (step) => LIMITS[step.startsWith("CI ") ? "ci" : step] ?? OTHER;
+export const limitOf = (step) =>
+  step.startsWith(WAITING)
+    ? { most: WAITS[step.slice(WAITING.length)] ?? 5, lost: WAIT_LOST, says: `Sessions ${step}` }
+    : (LIMITS[step.startsWith("CI ") ? "ci" : step] ?? OTHER);
 
 // A day runs from 5am, as the retro's does.
 const dayStart = (at) => {
@@ -58,9 +68,9 @@ const sum = (values) => values.reduce((n, one) => n + one, 0);
 
 // `times` are { step, at, minutes }. The usual is the best day of the last week, so a step that gets a little slower each
 // day can't make that its usual. How long it takes today goes by its latest runs, so one that was fixed goes quiet at once.
-function today(now, times) {
+function today(now, times, waited = {}) {
   const today = dayStart(now),
-    steps = [];
+    steps = waitsToday(today, waited);
   for (const [step, all] of Map.groupBy(
     times.filter(({ at }) => at <= now && at >= daysBefore(today, BACK)),
     ({ step }) => step,
@@ -81,14 +91,37 @@ function today(now, times) {
   }
   return steps;
 }
-export const slowOn = (now, times) =>
-  today(now, times)
+// The same for each kind of waiting, where `took` and `usual` are percent. `waited` is waitedDays', by day.
+function waitsToday(today, waited) {
+  const share = ({ all, waits }, kind) => (100 * (waits[kind] ?? 0)) / all,
+    day = waited[today];
+  if (!day || day.all < FULL_DAY) return [];
+  const before = Object.entries(waited)
+    .filter(([at, { all }]) => Number(at) < today && Number(at) >= daysBefore(today, BACK) && all >= FULL_DAY)
+    .map(([, one]) => one);
+  return Object.keys(day.waits).map((kind) => {
+    const step = `${WAITING}${kind}`,
+      shares = before.map((one) => share(one, kind)),
+      usual = Math.min(limitOf(step).most, ...shares),
+      took = share(day, kind);
+    return {
+      step,
+      took,
+      usual,
+      lost: ((took - usual) / 100) * (day.all / 60),
+      known: shares.includes(usual),
+      share: true,
+    };
+  });
+}
+export const slowOn = (now, times, waited) =>
+  today(now, times, waited)
     .filter(({ step, took, usual, lost }) => took >= usual * SLOWER && lost >= limitOf(step).lost)
     .sort((a, b) => b.lost - a.lost);
 // Without the steps that took their usual time again on a later day, so one that gets slow once more is news.
-export const stillTold = (told, now, times) => {
+export const stillTold = (told, now, times, waited) => {
   const fixed = new Set(
-    today(now, times)
+    today(now, times, waited)
       .filter(({ took, usual }) => took < usual * SLOWER)
       .map(({ step }) => step),
   );
@@ -110,8 +143,10 @@ const length = (minutes) =>
     : minutes < 60
       ? `${+minutes.toFixed(1)} min`
       : `${Math.floor(minutes / 60)}h ${Math.round(minutes % 60)}m`;
-export const sayOf = ({ step, took, usual, lost, runs, known }) =>
-  `${limitOf(step).says ?? step}: ${length(took)} now, ${known ? "usually" : "and should be at most"} ${length(usual)}, so ${length(lost)} lost over ${runs} times since 5am.`;
+export const sayOf = ({ step, took, usual, lost, runs, known, share }) =>
+  share
+    ? `${limitOf(step).says}: ${Math.round(took)}% of their time in commands today, ${known ? "usually" : "and should be at most"} ${Math.round(usual)}%, so ${length(lost)} lost since 5am.`
+    : `${limitOf(step).says ?? step}: ${length(took)} now, ${known ? "usually" : "and should be at most"} ${length(usual)}, so ${length(lost)} lost over ${runs} times since 5am.`;
 
 // ---- where the times come from
 
@@ -245,6 +280,28 @@ async function allTimes(now) {
   return [...ciTimes(repos), ...waits(), ...noted()];
 }
 
+// What the sessions waited for, by day. It reads what was added to their transcripts since the last look, so a tool never asks it.
+const waitedFor = (now) => {
+  try {
+    return waitedDays({
+      cache: path.join(DIR, "waits.json"),
+      since: daysBefore(dayStart(now), 13),
+      first: dayStart(now),
+      dayStart,
+    });
+  } catch {
+    return {};
+  }
+};
+const asTimes = (waited) =>
+  Object.entries(waited).flatMap(([day, { waits }]) =>
+    Object.entries(waits).map(([kind, seconds]) => ({
+      step: `${WAITING}${kind}`,
+      at: Number(day),
+      minutes: seconds / 60,
+    })),
+  );
+
 // ---- who hears it
 
 const TOLD = path.join(DIR, "told.json");
@@ -265,9 +322,9 @@ function hqRuns() {
     return false;
   }
 }
-function tell(slow, now, times) {
+function tell(slow, now, times, waited) {
   const before = read(TOLD, {}),
-    told = stillTold(before, now, times),
+    told = stillTold(before, now, times, waited),
     fresh = unheard(slow, told, now);
   const after = { ...told, ...Object.fromEntries(fresh.map(({ step, took }) => [step, { at: now, took }])) };
   if (JSON.stringify(after) !== JSON.stringify(before)) write(TOLD, after);
@@ -288,7 +345,7 @@ export function week(times, end) {
     if (now.length)
       rows.push([
         sum(now),
-        `${limitOf(step).says ?? step}: ${length(sum(now))} in ${now.length}, usually ${length(middle(now))}, ${then.length ? `and ${length(middle(then))} the week before` : "with nothing from the week before"}`,
+        `${limitOf(step).says ?? step}: ${length(sum(now))} in ${now.length}${step.startsWith(WAITING) ? " days" : ""}, usually ${length(middle(now))}, ${then.length ? `and ${length(middle(then))} the week before` : "with nothing from the week before"}`,
       ]);
   }
   return rows.sort(([a], [b]) => b - a).map(([, line]) => line);
@@ -301,7 +358,10 @@ async function main([what, ...args], now = Date.now()) {
   if (what === "note" && args.length === 2 && args[0].trim() && /^\d+(\.\d+)?$/.test(args[1]))
     note(args[0], args[1], now);
   else if (what === "week" && args.length < 2 && (!args[0] || Date.parse(`${args[0]}T12:00`))) {
-    const lines = week(await allTimes(now), dayStart(args[0] ? new Date(`${args[0]}T12:00`).getTime() : now));
+    const lines = week(
+      [...(await allTimes(now)), ...asTimes(waitedFor(now))],
+      dayStart(args[0] ? new Date(`${args[0]}T12:00`).getTime() : now),
+    );
     console.log(lines.join("\n") || "No step has a time that week.");
     return 0;
   } else if (what === "ci" && args.length === 1 && /^[^/\s]+\/[^/\s]+\/[^/\s]+$/.test(args[0])) pushed(args[0], now);
@@ -313,8 +373,9 @@ async function main([what, ...args], now = Date.now()) {
   // Under HQ its own wait hears it, so a worker has nothing to do with it.
   if (tool && hqRuns()) return 0;
   const times = await allTimes(now),
-    slow = slowOn(now, times),
-    fresh = what ? tell(slow, now, times) : [];
+    waited = tool ? {} : waitedFor(now),
+    slow = slowOn(now, times, waited),
+    fresh = what ? tell(slow, now, times, waited) : [];
   for (const one of what && !args.includes("all") ? fresh : slow)
     console.log(!tool ? sayOf(one) : `Slower than usual: ${sayOf(one)} Tell the person, with a fix.`);
   return 0;

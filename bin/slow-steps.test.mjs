@@ -169,3 +169,16 @@ test("a tool that ran says what is slow once, stays quiet under HQ, and writes n
   assert.match(cli(["week"])[1], /^The installer: /);
   assert.ok(JSON.parse(readFileSync(path.join(dir, "told.json"), "utf8")).install);
 });
+
+test("a day with a bigger share of waiting is told, and a busier day with the same share isn't", () => {
+  const day = (n, hours, share) => [
+      at(n, 5),
+      { all: hours * 3600, waits: { "a private Herdr window": hours * 36 * share } },
+    ],
+    told = (...days) => slowOn(at(19, 20), [], Object.fromEntries(days));
+  assert.deepEqual(told(day(18, 20, 3), day(19, 60, 3)), []);
+  assert.deepEqual(told(day(18, 20, 3), day(19, 2, 40)), [], "too little of a day to say");
+  const [rose] = told(day(18, 20, 3), day(19, 30, 9));
+  assert.match(sayOf(rose), /private Herdr window: 9% of their time in commands today, usually 3%, so 1h 48m lost/);
+  assert.match(sayOf(told(day(18, 20, 12), day(19, 30, 12))[0]), /should be at most 5%/, "one that was always slow");
+});
