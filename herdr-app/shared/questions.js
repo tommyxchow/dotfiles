@@ -6,7 +6,8 @@
 // Docs draws them (tc-docs/questions.js), and bin/phone-doc.mjs puts them in a phone's PDF.
 
 import { together } from "./carry-on.js";
-import { hash, isFiller, plain } from "./markdown.js";
+import { capital } from "./decision.js";
+import { hash, isFiller, joining, plain } from "./markdown.js";
 
 // "a" has to be marked as a letter, with a stop after it or "(recommended)", or "a day later" would count.
 const CHOICE =
@@ -73,8 +74,14 @@ function choice(block) {
   // The lines under a choice are set in as far as its bullet, which would make them code here.
   for (const line of source.matchAll(/\n( {1,3})(?=\S)/g))
     if (line.index >= from) cuts.push([line.index + 1, line.index + 1 + line[1].length]);
+  // The words after a name go on a line of their own, so the mark that joined them goes: "**b. A review first**, then live".
+  // CHOICE has taken a colon or a dash there already.
+  const joins = label.trim() ? joining(source.slice(from)) : 0,
+    joined = joins || (label.trim() && /[,;:–—-][ \t]*(?:\*\*)?[ \t]*$/.test(m[0]));
+  if (joins) cuts.push([from, from + joins]);
   cuts.sort((a, b) => a[0] - b[0]);
   const body = part(source, from, source.length, cuts);
+  if (joined) body.text = capital(body.text);
   if (said && !said[2]) {
     const at = body.range(0, cuts.find(([a]) => a >= from + said.index)[1])?.[1] ?? 0;
     if (!/[,–—-]\s*$/.test(said[1]))

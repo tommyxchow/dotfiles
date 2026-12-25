@@ -97,6 +97,26 @@ test("a choice gives its label and its words as the page draws them", () => {
   assert.deepEqual([retro.label.text, retro.body.text], ["", "a small script."]);
 });
 
+test("the words after a choice's name start a line of their own, without the mark that joined them", () => {
+  const said = (line) => questionsIn(doc(`## 3. Which?\n\n- ${line}\n- **b. No.**`))[0].options[0].body;
+  assert.equal(
+    said("**a. One more review first**, then live if it finds nothing.").text,
+    "Then live if it finds nothing.",
+  );
+  assert.equal(said("**a. Yes**, recommended: it's quick.").text, "It's quick.");
+  assert.equal(said("**a. Yes,** then live.").text, "Then live.");
+  for (const joined of ["** (recommended), ", "**: ", "** - ", "** \u2014 ", " (recommended)**, "])
+    assert.equal(said(`**a. Yes${joined}then live.`).text, "Then live.", joined);
+  assert.equal(said("**a. Yes** then live.").text, "then live.", "it goes on with no mark, so it's as written");
+  assert.equal(said("**a. Yes**.").text, "");
+  assert.equal(said("**a. Narrower** .5px on each side.").text, ".5px on each side.");
+  assert.equal(said("**a.** , as it was.").text, ", as it was.", "with no name it's the only line there is");
+  const source = "- **a. Yes**, then live.",
+    body = said(source.slice(2)),
+    at = source.indexOf("live");
+  assert.deepEqual(body.range(at, at + 4), [5, 9], "what's marked in it stays on its word");
+});
+
 test("a question is the same one after its answer's wording changes, and a new one when its choices do", () => {
   const key = (text) => questionsIn(doc(text))[0].key;
   assert.equal(key(PICKS), key(PICKS.replace("Files fold away.", "Files fold.")));

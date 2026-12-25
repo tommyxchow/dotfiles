@@ -14,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { lengthOf } from "../herdr-app/mods/tc-docs/clip-size.js";
 import { shownLetter } from "../herdr-app/shared/decision.js";
-import { codeOf, headless, imagesIn, isVideo, pageOf, resolvePath } from "../herdr-app/shared/markdown.js";
+import { codeOf, headless, imagesIn, isVideo, joining, pageOf, resolvePath } from "../herdr-app/shared/markdown.js";
 import { questionsIn } from "../herdr-app/shared/questions.js";
 import { fontCss } from "../plugins/tc/skills/uat/picture.mjs";
 import { isMain, launchChrome } from "../plugins/tc/skills/uat/walk.mjs";
@@ -325,7 +325,7 @@ export function pageFor(file, { docs = path.join(os.homedir(), "docs"), fonts = 
       return `<p class="verdict">${state ? `<b class="${/^good/i.test(state) ? "good" : "needs"}">${capital(state)}</b>${inline(rest)}` : inline(capital(says[1]))}</p>`;
     }
     // A picture in the middle of a sentence leaves the mark that followed it, like a full stop, on a line of its own.
-    const text = blocks[i - 1]?.kind === "image" ? capital(block.text.replace(/^[).,;:]+\s*/, "")) : block.text;
+    const text = blocks[i - 1]?.kind === "image" ? capital(block.text.slice(joining(block.text))) : block.text;
     return prose(text);
   });
   // Lists come as one piece an item, so items that follow each other make one list.

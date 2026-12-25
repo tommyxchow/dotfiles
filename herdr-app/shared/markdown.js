@@ -8,6 +8,10 @@ export function hash(text) {
   return (h >>> 0).toString(36);
 }
 
+// How much of the start of some words is only the mark that joined them to what came before, as in ", then live", for where
+// they start a line of their own. ".5px" is a word.
+export const joining = (text) => /^[).,;:]+(?:\s+|$)/.exec(text)?.[0].length ?? 0;
+
 // `text.split(pattern)` for a long one, with a pattern that has `g` and no groups. Herdr's script engine tries a split's pattern
 // again at each letter, which takes about seven times as long as finding them all at once.
 export const splitAt = (text, pattern) =>
