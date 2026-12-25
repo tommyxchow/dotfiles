@@ -1855,6 +1855,7 @@ export class Inbox {
       dot,
       mark: mark && div().flex_none().relative().top(-1).ml(1).child(mark),
       closed: fold && !inCard ? closed : null,
+      column: !inCard,
       onClick: inCard ? null : (fold ?? (quiet?.go ? () => goTo(quiet.go) : null)),
       extra: quiet && this.quietLine(t, quiet, room),
       end: closed ? [] : this.headingEnd(t, groups, open, room),
@@ -2141,7 +2142,9 @@ export class Inbox {
         this.start(
           t,
           `stopped-${address}`,
-          svg("mods/tc-docs/message-square.svg").size(ICON).text_color(t.muted),
+          // Whose it is, before both lines as in the agents list. Beside the name it would push that off their edge.
+          harnessIcon(t, `stopped-${address}`, app, true)[0] ??
+            svg("mods/tc-docs/message-square.svg").size(ICON).text_color(t.muted),
           done,
         ),
       )
@@ -2153,7 +2156,6 @@ export class Inbox {
             h_flex()
               .gap(NAME_GAP)
               .items_center()
-              .children(harnessIcon(t, `stopped-${address}`, app, true))
               .child(
                 line(name)
                   .id(`stopped-name-${address}`)

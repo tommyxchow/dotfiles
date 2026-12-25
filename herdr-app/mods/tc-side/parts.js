@@ -71,17 +71,23 @@ export const sized = (id, tell) => (el) =>
 
 export const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).truncate().child(text);
 
-// Between the parts of a heading. A button that's always at its end stands further from the arrow, or the two would read as a
-// menu's own button.
-const BESIDE = 6,
-  APART = 14;
-export const ARROW_PX = APART + ICON;
+// Between the parts of a heading.
+const BESIDE = 6;
+export const ARROW_PX = GAP + ICON;
+// A heading's fold arrow, first in it, in the column its rows have their icons in, so its words start where theirs do. A row that has
+// a mark of its own there has its arrow at its end.
+export const headArrow = (t, id, open) =>
+  div()
+    .flex_none()
+    .mr(GAP - BESIDE)
+    .child(foldArrow(t, id, open));
 // The red dot in a heading, and what it takes of the line with the gap beside it.
 const DOT = 8;
 export const needsDot = (t) => div().size(DOT).flex_none().rounded_full().bg(t.needs);
 export const DOT_PX = DOT + 6;
 
 // A heading like the Agents one. `title` takes `label`, `count` takes `color` and has a red `dot` before it while something needs you, `extra` follows it, and `end` sits at its end.
+// With nothing to fold, `column` keeps the arrow's room, so its words stay where they are when it has.
 // `copy` tells one drawn over or under the list from the one in it: each has a highlight of its own, or both would light
 // up, and the list's would stay lit once the copy went away under the pointer.
 export function heading(
@@ -96,7 +102,7 @@ export function heading(
     onClick = null,
     extra = null,
     end = [],
-    apart = APART,
+    column = false,
     copy = "",
     dot = false,
     mark = null,
@@ -118,19 +124,25 @@ export function heading(
         .cursor_pointer()
         .on_click((e, cx) => onClick(cx, e)),
     )
+    .when(closed !== null, (el) => el.child(headArrow(t, `arrow-${id}${copy}`, !closed)))
+    .when(closed === null && column, (el) =>
+      el.child(
+        div()
+          .w(ICON)
+          .mr(GAP - BESIDE)
+          .flex_none(),
+      ),
+    )
     .child(div().min_w(0).truncate().text_color(label).child(title))
     .when(dot, (el) => el.child(needsDot(t)))
     .when(count > 0, (el) => el.child(div().flex_none().text_color(color).child(figures(count, TEXT))))
     .when(Boolean(extra), (el) => el.child(extra))
     .when(Boolean(mark), (el) => el.child(mark))
     .child(div().flex_1())
-    .children(end.filter(Boolean))
-    .when(closed !== null, (el) =>
-      el.child(foldArrow(t, `arrow-${id}${copy}`, !closed).ml(end.some(Boolean) ? apart - BESIDE : 0)),
-    );
+    .children(end.filter(Boolean));
 }
 // One whose count is today's, which says so where there's room, with the way to all of them at its end while it's open,
-// which shows while the pointer is on the heading, right beside the arrow. Too narrow for both, the count and that way share a spot.
+// which shows while the pointer is on the heading. Too narrow for both, the count and that way share a spot.
 // Without `all` that's only drawn, for a copy that takes no presses.
 export const SEE_ALL = "See all";
 // `note` is what to say in place of the count, longest first, for a while.
@@ -174,7 +186,6 @@ export function dayHeading(t, id, title, { today, width, closed, onClick, copy =
     closed,
     onClick,
     copy,
-    apart: BESIDE,
     extra: shares
       ? shy(t, by, div().id(`${id}-today`).flex_none().child(figures(today, TEXT)), { gives: true })
       : whole && (said || today > 0) && div().id(`${id}-today`).font_normal().child(says),

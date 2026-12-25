@@ -23,6 +23,7 @@
 // centered where the header's text is. The lists' own changes are listed in spaces.js and
 // agents.js.
 
+import { COLUMN } from "./shared/agent-card.js";
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import {
@@ -54,7 +55,7 @@ import { tellKept } from "./shared/tell.js";
 import { testedAgain } from "./pipeline.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
-import { CARD_AS, HEADING_TOP, HOLDING, isHq, loading, nameOf, sized } from "./parts.js";
+import { CARD_AS, HEADING_TOP, HOLDING, headArrow, isHq, loading, nameOf, sized } from "./parts.js";
 import { Rail } from "./rail.js";
 import { EVERY_MS } from "./step-times.js";
 import { Sections } from "./sections.js";
@@ -85,7 +86,7 @@ import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK } from "./shared/ho
 import { LEAVE } from "./shared/leave.js";
 import { TEXT, ROW, ICON, RAIL_W, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
-import { Motion, afterScroll, foldArrow, lights, swap } from "./shared/motion.js";
+import { Motion, afterScroll, lights, swap } from "./shared/motion.js";
 import { keysFor } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { YOURS, rowMark } from "./shared/work-states.js";
@@ -315,7 +316,7 @@ export default class SheetSide extends View {
     return this.button(t, id, glyph, label, action, GLYPH, keys).w(RAIL_W).h(CELL);
   }
 
-  // A list heading's button, beside its arrow.
+  // A list heading's button, at its end.
   headingButton(t, id, glyph, label, action, keys) {
     const press = (e, cx) => {
       cx?.stop_propagation();
@@ -367,28 +368,38 @@ export default class SheetSide extends View {
   // `press` is null for its look alone, where nothing can be pressed.
   heading(t, title, button, press = (cx) => this.fold(cx)) {
     const closed = this.folded();
-    return h_flex()
-      .id(`section-${this.part}`)
-      .h(ROW)
-      .mb(2)
-      .flex_none()
-      .px(8)
-      .gap(6)
-      .items_center()
-      .rounded(lookOf(t).corner)
-      .font_medium()
-      .text_color(t.dim)
-      .when(Boolean(press), (el) =>
-        el
-          .map(lights(t, `section-${this.part}`))
-          .cursor_pointer()
-          .on_click((_e, cx) => press(cx)),
-      )
-      .child(title)
-      .children([changedDot(t, this.part, !press)].filter(Boolean))
-      .child(div().flex_1())
-      .when(Boolean(button), (el) => el.child(button))
-      .child(foldArrow(t, `arrow-${this.part}`, !closed));
+    return (
+      h_flex()
+        .id(`section-${this.part}`)
+        .h(ROW)
+        .mb(2)
+        .flex_none()
+        .px(8)
+        .gap(6)
+        .items_center()
+        .rounded(lookOf(t).corner)
+        .font_medium()
+        .text_color(t.dim)
+        .when(Boolean(press), (el) =>
+          el
+            .map(lights(t, `section-${this.part}`))
+            .cursor_pointer()
+            .on_click((_e, cx) => press(cx)),
+        )
+        .child(headArrow(t, `arrow-${this.part}`, !closed))
+        .child(title)
+        .children([changedDot(t, this.part, !press)].filter(Boolean))
+        .child(div().flex_1())
+        // Its glyph ends where the rows under it do, and the room round it goes past.
+        .when(Boolean(button), (el) =>
+          el.child(
+            div()
+              .flex_none()
+              .mr((ICON - ROW) / 2)
+              .child(button),
+          ),
+        )
+    );
   }
 
   footer(t, narrow, width) {
@@ -930,7 +941,8 @@ export default class SheetSide extends View {
                                   div()
                                     .mt(4)
                                     .py(5)
-                                    .px(8)
+                                    .pl(8 + COLUMN)
+                                    .pr(8)
                                     .line_height("18px")
                                     .text_color(t.dim)
                                     .map(

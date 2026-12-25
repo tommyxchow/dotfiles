@@ -46,45 +46,36 @@ export function reasonOf(text) {
 // It says that to you, since "Drops the preview" with a dash before it read as a stray mark and a word for the ones who write these.
 export const givesUp = (drops) => `You give up ${drops}.`;
 
-// Whose it is with its project, which the row can leave out, and the doc it's in, then when. A doc's name that would be cut goes on a line of its own, whole.
-function from(t, { name: own, address, app, project }, { doc, when } = {}, room = ROOM - COLUMN) {
+// Whose it is with its project, which the row can leave out, then when, and under it the doc it's in. Their icons stand in the column
+// the card's number or icon is in, `column` wide, so every line of words starts where the title does.
+function from(t, { name: own, address, app, project }, { doc, when } = {}, column = COLUMN) {
   const name = own && withProject(called(own, address), project, true),
-    icon = harnessIcon(t, "card-from", app, Boolean(address)),
-    end = when ? div().flex_none().text_color(lookOf(t).faint).child(when) : null;
+    end = when ? div().flex_none().text_color(lookOf(t).faint).child(when) : null,
+    beside = (icon) => h_flex().absolute().left(-column).h(LINE).items_center().child(icon);
   const who =
     name &&
-    h_flex()
+    div()
+      .relative()
+      .flex_1()
       .min_w(0)
-      .gap(5)
-      .items_start()
-      .children(icon.length ? [h_flex().h(LINE).flex_none().items_center().children(icon)] : [])
-      .child(div().min_w(0).child(name));
-  const its =
-    doc &&
-    h_flex()
-      .min_w(0)
-      .gap(5)
-      .items_start()
-      .child(h_flex().h(LINE).flex_none().items_center().child(svg(DOC).size(ICON)))
-      .child(div().flex_1().min_w(0).child(doc));
-  const beside =
-    !who ||
-    !its ||
-    textPx(name, TEXT) + textPx(doc, TEXT) + (when ? textPx(when, TEXT) + 14 : 0) + 2 * (ICON + 5) + 14 <= room;
-  const first = [who, beside && its].filter(Boolean);
-  if (!first.length && !end) return null;
-  return v_flex()
-    .id("card-from")
-    .text_color(t.muted)
-    .child(
-      h_flex()
-        .gap(14)
-        .items_start()
-        .children(first)
-        // Alone it starts where the title does, since at the far end it would be by nothing.
-        .when(Boolean(end), (el) => el.children(first.length ? [div().flex_1(), end] : [end])),
-    )
-    .when(!beside, (el) => el.child(its));
+      .children(harnessIcon(t, "card-from", app, Boolean(address)).map(beside))
+      .child(name);
+  if (!who && !doc && !end) return null;
+  return (
+    v_flex()
+      .id("card-from")
+      .text_color(t.muted)
+      // Alone, when it was starts where the title does, since at the far end it would be by nothing.
+      .when(Boolean(who || end), (el) => el.child(h_flex().gap(14).items_start().children([who, end].filter(Boolean))))
+      .when(Boolean(doc), (el) =>
+        el.child(
+          div()
+            .relative()
+            .child(beside(svg(DOC).size(ICON)))
+            .child(doc),
+        ),
+      )
+  );
 }
 
 // The same with what the session is for under it, in plain words, where the caller knows.
@@ -309,7 +300,7 @@ export function questionCard(
         .text_color(sent ? faint : t.foreground)
         .child(ask.id ? String(ask.id) : "?"),
       ask.title,
-      under ?? forWhat(t, task, from(t, owner, { doc, when }, ROOM - column)),
+      under ?? forWhat(t, task, from(t, owner, { doc, when }, column)),
       column,
     ),
     foot,
@@ -364,7 +355,7 @@ export function answeredCard(
       t,
       lead,
       titled(mark && one.id ? `${one.id}. ${one.title}` : one.title),
-      under ?? from(t, owner, { doc, when }, ROOM - column),
+      under ?? from(t, owner, { doc, when }, column),
       column,
     ),
     body: [

@@ -935,7 +935,9 @@ export class Sections {
         ...(answered
           ? answered.body
           : [
-              ...(failure ? failureStory(t, id, failure, entry) : story(t, id, entry, gist, { room, past: title })),
+              ...(failure
+                ? failureStory(t, id, failure, entry)
+                : story(t, id, entry, gist, { room, past: title, column: COLUMN })),
               ...tookLine(t, id, entry, room),
             ].map((el) => inset(div().child(el)))),
         ...(last ? [] : [...links, does].filter(Boolean)),

@@ -37,30 +37,42 @@ function pointWords(t, id, { lead, words }, size, room) {
     : div().font_semibold().text_color(t.muted).child(all);
 }
 
-// Its lines as elements, `room` px wide. `past` is what already stands over them, so nothing is said twice.
-export function gistLines(t, id, gist, { size = TEXT, high = Math.round(TEXT * 1.45), room, past = "" }) {
+// Its lines as elements, `room` px wide. A dot or an icon before one stands in a column of its own, so all the words start on one edge:
+// the card's, `column` wide and left of these, or one in here where the page has something else in its own. `past` is what already stands over them, so nothing is said twice.
+export function gistLines(t, id, gist, { size = TEXT, high = Math.round(TEXT * 1.45), room, past = "", column = 0 }) {
   // Words with no report have nowhere else to be read, so only a line that is the title itself goes.
   const flat = (words) => words.toLowerCase().replace(/\.$/, ""),
     over = past.toLowerCase(),
     stands = (words) => (gist.own ? flat(words) === flat(past) : over.includes(words.toLowerCase().slice(0, 40))),
     says = gist.says.filter((words) => !stands(words));
-  const mark = (el) => h_flex().h(high).w(DOT).flex_none().items_center().child(el);
+  const wide = column > 0 || Boolean(gist.state), // An icon stands among the dots.
+    inner = column || (wide ? ICON + 6 : DOT + BESIDE),
+    beside = (el, words) =>
+      h_flex()
+        .items_start()
+        .when(column > 0, (row) => row.ml(-column))
+        .child(
+          h_flex()
+            .w(inner)
+            .h(high)
+            .flex_none()
+            .items_center()
+            .child(
+              h_flex()
+                .w(wide ? ICON : DOT)
+                .justify_center()
+                .child(el),
+            ),
+        )
+        .child(div().flex_1().min_w(0).child(words)),
+    left = room - (column ? 0 : inner);
   const points = gist.points.map((point, i) =>
-    h_flex()
-      .gap(BESIDE)
-      .items_start()
-      .child(mark(div().size(DOT).rounded_full().bg(lookOf(t).faint)))
-      .child(
-        div()
-          .flex_1()
-          .min_w(0)
-          .child(pointWords(t, `${id}-point-${i}`, point, size, room - DOT - BESIDE)),
-      ),
+    beside(div().size(DOT).rounded_full().bg(lookOf(t).faint), pointWords(t, `${id}-point-${i}`, point, size, left)),
   );
   if (gist.state && gist.more)
     points.push(
       div()
-        .pl(DOT + BESIDE)
+        .pl(column ? 0 : inner)
         .text_color(lookOf(t).faint)
         .child(`and ${gist.more} more`),
     );
@@ -75,17 +87,13 @@ export function gistLines(t, id, gist, { size = TEXT, high = Math.round(TEXT * 1
     ...(points.length ? [v_flex().gap(6).children(points)] : []),
     ...(gist.state
       ? [
-          h_flex()
-            .gap(6)
-            .items_center()
-            .text_color(t.muted)
-            .child(
-              svg(gist.state.good ? CHECK : ALERT)
-                .size(ICON)
-                .flex_none()
-                .text_color(gist.state.good ? t.finished : t.wrong),
-            )
-            .child(gist.state.words),
+          beside(
+            svg(gist.state.good ? CHECK : ALERT)
+              .size(ICON)
+              .flex_none()
+              .text_color(gist.state.good ? t.finished : t.wrong),
+            gist.state.words,
+          ).text_color(t.muted),
         ]
       : []),
   ];

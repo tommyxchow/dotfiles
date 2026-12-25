@@ -117,6 +117,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   comes and goes. The list of docs (`docs-skeleton.js`) and Home's parts out of the activity log (`home-skeleton.js`) use it, sized from what they showed last,
   which each keeps as sizes only, Home's for each of the last few sizes of its pane. Everything else loads within half a second or in a narrow panel, and keeps its words.
 - **A row in Activity has its card's headline**, out of the log alone (`atFirst` in `shared/gist.js`), so it's there at once.
+- **Icons have a gutter**: a list or a card with some has them in one narrow column at the left, a heading's fold arrow too (`headArrow` in
+  `tc-side/parts.js`, `COLUMN` in `shared/agent-card.js`), and all words start beside it. A row with a mark of its own there has its arrow at its end.
 - **What an Activity entry says at a glance is picked by `shared/gist.js` and drawn by `shared/gist-view.js`**, for the sidebar's card and
   the Activity page alike: a short headline, then one sentence or up to three points.
   Under them `shared/took-view.js` draws how long it took, to scale.

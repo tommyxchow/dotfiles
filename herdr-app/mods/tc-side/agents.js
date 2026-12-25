@@ -58,7 +58,8 @@ import { focused, machines, hc, run, shared, setAgentOrder, window } from "herdr
 import { isDrawing, onceADraw, terminals, spaces } from "./shared/one-read.js";
 import { beingRedone } from "./answering.js";
 import { Finished, closePx } from "./finished.js";
-import { GROUP_H, GROUP_TOP, HELD, HOLDING, SHOW, SIDES_PX, isHq, nameOf, spoken } from "./parts.js";
+import { Progress } from "./progress.js";
+import { GROUP_H, GROUP_TOP, HELD, HOLDING, SHOW, SIDES_PX, headArrow, isHq, nameOf, spoken } from "./parts.js";
 import { ownTitle } from "./shared/titles.js";
 import { codeWords } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -1674,6 +1675,7 @@ export class AgentList {
         .items_center()
         .rounded(lookOf(t).corner)
         .text_color(t.dim)
+        .when(!all, (el) => el.child(headArrow(t, `agent-section-arrow-${id}`, open)))
         .child(div().font_medium().truncate().child(label))
         // Quiet, since the rows' marks have the color. Only a count of what's yours to act on takes it.
         .when(!open && state === "blocked", (el) => el.child(rowMark(t, state)))
@@ -1695,8 +1697,7 @@ export class AgentList {
         .when(says && !whole, (el) => el.child(says.when(close.length > 0, (one) => one.mr(CLEAR))))
         .children(close)
         // A space's name doesn't say how its agents are, as a state's does.
-        .when(!open && !byPriority && top && top !== "idle", (el) => el.child(mark(t, top)))
-        .when(!all, (el) => el.child(foldArrow(t, `agent-section-arrow-${id}`, open)));
+        .when(!open && !byPriority && top && top !== "idle", (el) => el.child(mark(t, top)));
       return [
         ...placed(id, [
           (everyone.length

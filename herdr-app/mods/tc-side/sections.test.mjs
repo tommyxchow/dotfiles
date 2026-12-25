@@ -5127,9 +5127,16 @@ test("with nothing to answer and an agent stopped on you, Inbox says which, besi
   );
 
   // More than one have a row each, as everything else in Inbox does.
-  const two = await at({ ...agent("t8", "csv"), report: { msg: "Which name?" } }, agent("t9", "nav-menu"));
+  const two = await at(
+    { ...agent("t8", "csv"), program: { ...claude, icon: "claude.svg" }, report: { msg: "Which name?" } },
+    agent("t9", "nav-menu"),
+  );
   assert.equal(text(two.row("section-answer")), "Inbox2");
   assert.deepEqual([text(two.row("stopped-t8")), text(two.row("stopped-t9"))], ["csvWhich name?", "nav-menuNeeds you"]);
+  // Its own icon stands before both lines, so its name starts where what it says does.
+  const [mark, words] = kids(two.row("stopped-t8"));
+  assert.ok(find(mark, "app-stopped-t8"));
+  assert.equal(find(words, "app-stopped-t8"), null);
   assert.ok(
     findAll(two.row("stopped-t8"), (el) => text(el) === "Which name?" && style(el, "text_color") === theme().muted)
       .length,

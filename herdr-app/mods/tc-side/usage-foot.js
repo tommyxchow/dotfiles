@@ -313,7 +313,7 @@ export class Usage {
         el.child(
           v_flex()
             .gap(10)
-            .child(title(t, limits[0].says ? "Claude budget" : "Claude limits", LIMIT.icon))
+            .child(title(t, limits[0].says ? "Claude budget" : "Claude limits"))
             .children(
               limits.map((one) =>
                 bar(t, { ...one, high: NEARLY }, one.used, resets(one, now), warns(one, now), "used"),
