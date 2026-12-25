@@ -90,6 +90,7 @@ import { isResting } from "./shared/at-rest.js";
 import { ASIDE_TIP, SKIP_TIP, saysPlace } from "./shared/tour.js";
 import { called, isHq } from "./shared/hq.js";
 import { clock, count } from "./shared/format.js";
+import { PICKS_WAIT } from "./shared/lessons.js";
 import { textPx } from "./shared/lines.js";
 import { markdown } from "./shared/page.js";
 import { saysIn } from "./shared/link-says.js";
@@ -2740,8 +2741,8 @@ export class Answers {
                   title:
                     [way && takesAll[0], theirs.length && ownAnswers(theirs.map(({ id, title }) => id ?? `“${title}”`))]
                       .filter(Boolean)
-                      .join(". ") || "Nothing goes out until you press Send",
-                  under: way || theirs.length ? "Nothing goes out until you press Send" : null,
+                      .join(". ") || null,
+                  lesson: PICKS_WAIT,
                 }),
               ),
           ),

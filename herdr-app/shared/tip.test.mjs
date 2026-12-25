@@ -4,6 +4,8 @@ import { find, findAll, host, loadMod, screen, text } from "../test/fake-host.mj
 
 const { Tips, tipOn } = await loadMod("../shared/tip.js");
 const { Motion } = await import("./motion.js");
+const { AGAIN, LESSONS } = await import("./lessons.js");
+const { tellKept, toldKept } = await import("./tell.js");
 const { div } = await import("gpui-kit");
 const { theme } = await import("herdr");
 
@@ -72,7 +74,7 @@ function view({ boxes = BOX, ...more } = {}) {
     findAll(up, (n) => n.handlers?.on_mouse_move)[0].handlers.on_mouse_move({ position: { x, y } }, cx);
   };
   r.scroll = (id) => hears(id, "on_scroll_wheel", {});
-  r.press = (id) => hears(id, "on_mouse_down left", {});
+  r.press = (id, e = {}) => hears(id, "on_mouse_down left", e);
   r.pass = (ms) => {
     const until = now + ms;
     for (;;) {
@@ -304,4 +306,73 @@ test("one that's drawn only with the pointer on its row stays until it has faded
   assert.equal(drawn(), false);
   motion.tips.cards.add({ up: true, on: "one", rows: new Map([["one", { lights: "row" }]]) });
   assert.equal(drawn(), true, "Herdr can say the pointer left the row as its card opens");
+});
+
+const LESSON = { title: "Edit", keys: ["E"], lesson: { name: "test-edit", under: "Or double-click the code" } };
+const untaught = () => tellKept(LESSONS, null);
+
+test("what a tooltip teaches stops once its button was used twice, and its name and keys stay", () => {
+  untaught();
+  const r = view();
+  r.words.pin = { ...LESSON, under: "Changed just now" };
+  const shows = () => {
+    r.at(210, 410);
+    r.pass(600);
+    return r.says();
+  };
+  const uses = (e) => {
+    r.press("pin", e);
+    r.at(0, 0);
+    r.pass(1000);
+  };
+  assert.match(shows(), /double-click/);
+  r.at(0, 0);
+  r.pass(1000);
+  assert.match(shows(), /double-click/, "reading it isn't knowing it");
+  uses();
+  assert.match(shows(), /double-click/);
+  uses({ click_count: 2 });
+  assert.match(shows(), /double-click/, "the second press of a double click is the same use");
+  uses();
+  const known = shows();
+  assert.doesNotMatch(known, /double-click/);
+  for (const words of ["Edit", "E", "Changed just now"]) assert.ok(known.includes(words), `${words} still shows`);
+  assert.match(r.heard("pin"), /double-click/, "a screen reader hears all of it");
+  assert.deepEqual(toldKept(LESSONS), { "test-edit": 2 }, "and it's kept for the next start");
+});
+
+test("a lesson you know comes back for a pointer that stays, and is short again the next time", () => {
+  tellKept(LESSONS, { "test-edit": 2 });
+  const r = view();
+  r.words.pin = LESSON;
+  r.at(210, 410);
+  r.pass(600 + AGAIN - 1);
+  assert.doesNotMatch(r.says(), /double-click/);
+  r.pass(1);
+  assert.match(r.says(), /double-click/);
+  r.at(0, 0);
+  r.pass(1000);
+  r.at(210, 410);
+  r.pass(600);
+  assert.doesNotMatch(r.says(), /double-click/);
+  // Going on to the next button before that, it's that one's own time.
+  r.pass(AGAIN - 100);
+  r.at(250, 410);
+  r.pass(200);
+  assert.equal(r.says(), "copy words");
+  r.at(210, 410);
+  assert.doesNotMatch(r.says(), /double-click/);
+  untaught();
+});
+
+test("one that has only a lesson says nothing once it's known, until the pointer stays", () => {
+  tellKept(LESSONS, { "test-only": 2 });
+  const r = view();
+  r.words.pin = { lesson: { name: "test-only", under: "Nothing goes out until you press Send" } };
+  r.at(210, 410);
+  r.pass(600);
+  assert.equal(r.says(), "");
+  r.pass(AGAIN);
+  assert.equal(r.says(), "Nothing goes out until you press Send");
+  untaught();
 });

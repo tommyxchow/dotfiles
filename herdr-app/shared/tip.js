@@ -1,12 +1,14 @@
 // The tooltip every mod draws: when it opens, where, and how one takes another's place. `.map(tipOn(t, id, words))` puts one on
 // anything drawn with its id, where Herdr's `.tooltip(words)` would go. `words` is a short phrase, like an icon's name, or
 // for anything longer an object with the parts tip-face.js lists, like { title: "Search or run", keys: ["Ctrl", "P"] }.
+// What it teaches goes in its `lesson`, which stops once you know it (lessons.js).
 // Herdr's own can't be given our look, so it's left for the rows of a virtual list, which take no handlers.
 
 import { div } from "gpui-kit";
 import { Popup } from "gpui-base";
 import { rested } from "./counted.js";
 import { HandOver } from "./hand-over.js";
+import { AGAIN, isLearned, taught, used } from "./lessons.js";
 import { textEm } from "./lines.js";
 import { GONE_MS, Motion, NEXT, drawRow, pop } from "./motion.js";
 import { OPENS_AT } from "./sidebar.js";
@@ -38,6 +40,7 @@ export class Tips {
   // `rooms` are the boxes that hold controls (`tipRoom`), as the pointer last went over each, at `at`, and `spot` the ones around the one that shows.
   // `looks` has what asks for the words a control doesn't have yet, and `steady` the ones drawn at full width since they
   // opened, so that nothing moves as those words come.
+  // `lessons` has the ones whose lesson is learned and left out (lessons.js), and `again` is the one that was rested on until it came back.
   // `group` is shared by the rows of one list, each of which has tooltips of its own (row-views.js): the last of them to show one, in
   // `group.shows`. `own` is the row's view, and `stays` whether this one was about to go when another row's asked it to wait.
   constructor() {
@@ -55,6 +58,8 @@ export class Tips {
     this.needs = new Map();
     this.looks = new Map();
     this.steady = new Set();
+    this.lessons = new Set();
+    this.again = null;
     this.want = null;
     this.on = null;
     this.warm = false;
@@ -217,6 +222,7 @@ export class Tips {
       this.group.shows = this;
       this.on = next;
       this.warm = this.up = true;
+      this.rests(cx, next, later);
       this.redraws(cx);
     } else if (next !== null && this.warm) {
       const { last } = this.hand;
@@ -227,6 +233,7 @@ export class Tips {
         this.hand.begin({ id: this.on, spot: this.spot, up: this.up }, cx, (_last, cx) => this.redraws(cx));
       this.on = next;
       this.up = true;
+      this.rests(cx, next, later);
       this.redraws(cx);
     } else if (next !== null) {
       const show = (cx) => {
@@ -239,6 +246,7 @@ export class Tips {
         this.group.shows = this;
         rested(next);
         this.asks(next, cx);
+        this.rests(cx, next, later);
         cx.timer.after(NEXT, (cx) => {
           if (this.on !== null && this.want !== null) {
             this.up = true;
@@ -248,6 +256,12 @@ export class Tips {
       };
       later(cx, [...this.cards].map((cards) => cards.clears()).find((ms) => ms !== null) ?? OPEN, show);
     } else if (this.warm) this.ends(cx, later);
+  }
+
+  // A lesson you know comes back for a pointer that stays.
+  rests(cx, id, later) {
+    if (this.again === id) this.again = null;
+    if (this.lessons.has(id)) later(cx, AGAIN, () => (this.again = id));
   }
 
   asks(id, cx) {
@@ -292,7 +306,12 @@ export class Tips {
     else this.needs.delete(id);
     if (words.looks) this.looks.set(id, words.looks);
     else this.looks.delete(id);
-    const on = this.on === id || this.hand.last?.id === id,
+    const { lesson } = words,
+      learned = Boolean(lesson) && isLearned(lesson);
+    if (learned) this.lessons.add(id);
+    else this.lessons.delete(id);
+    const says = taught(words, !learned || this.again === id),
+      on = Boolean(says) && (this.on === id || this.hand.last?.id === id),
       hide = (_e, cx) => this.hide(cx);
     // A page left by a key and come back to says nothing of a pointer that left it meanwhile, nor does a row that moved away.
     const follows = ({ position }, cx) => {
@@ -309,11 +328,14 @@ export class Tips {
         if (!over) this.leave(id, cx);
       })
       .on_mouse_move((e, cx) => this.move(id, e, cx))
-      .on_mouse_down("left", hide)
+      .on_mouse_down("left", (e, cx) => {
+        if (lesson && !(e?.click_count > 1)) used(lesson); // A double click is one use.
+        hide(e, cx);
+      })
       .on_mouse_down("right", hide)
       .on_scroll_wheel(hide)
       .when(this.over.has(id), (el) => el.on_window_mouse_move(follows))
-      .when(on, (el) => el.child(this.shown(t, id, words, side)));
+      .when(on, (el) => el.child(this.shown(t, id, says, side)));
   }
 
   // The boxes around a control, smallest first. They're read once for each time it shows, while the pointer is on it: a box

@@ -284,7 +284,7 @@ export default class SessionHead extends View {
                     : iconButton("session-keep", "mods/tc-docs/app-window.svg", true, t, keeps, keep)),
                 iconButton("session-close", "mods/tc-docs/x.svg", true, t, close, {
                   title: "Close this window",
-                  under: k?.state === "live" ? "The session keeps running" : null,
+                  ...(k?.state === "live" && { lesson: { name: "session-close", under: "The session keeps running" } }),
                 }),
               ].filter(Boolean),
             ),

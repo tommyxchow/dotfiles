@@ -11,6 +11,7 @@
 //                  `icon` in that color before the value
 //   looks          what asks for a title that isn't known yet, `(cx, still)`, once the pointer has rested on it (tip.js)
 //   picture        { wide, tall, draw(t, up) }, over the words, for what moving explains better than they do
+//   lesson         { name, under, picture }, what it teaches, which shows until you've used its button a few times (lessons.js)
 //
 // It ends where a hover card begins (hover-card.js). A tooltip is about one control, has nothing to press in it and goes with the
 // pointer. What has more than about four facts, or a link, is a card. Both have the same type, edge and
@@ -21,6 +22,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { CODE_TEXT, codeWords, codeWordsPx } from "./code-font.js";
 import { figures, figuresPx } from "./figures.js";
+import { taught } from "./lessons.js";
 import { evenLines, textPx } from "./lines.js";
 import { ICON, ROW, TEXT, UI_FONT, inkOn, lookOf, nested, raised, tipFill } from "./look.js";
 
@@ -69,10 +71,10 @@ function parted(tip) {
 // Words as an object, whatever they came as. A list's empty lines are left out, so a caller can put a condition in one.
 const given = (tip) => (typeof tip === "object" && tip ? tip : { title: tip });
 const listOf = (some) => [some].flat().filter(Boolean);
-// All of it as text, for a screen reader and a test.
+// All of it as text, for a screen reader and a test. A lesson stays in it: heard, it covers nothing.
 export function saysOf(tip) {
   if (typeof tip === "string") return tip;
-  const { title, keys = [], ends = [], under, code, rows = [] } = given(tip);
+  const { title, keys = [], ends = [], under, code, rows = [] } = given(taught(tip, true));
   return [
     [title, ...ends.map(({ text }) => text), keys.length && `(${keys.join(" ")})`].filter(Boolean).join(" "),
     ...listOf(code),

@@ -99,4 +99,7 @@ export function walkAlong(walk, was, asks) {
 
 // What its two ways past a question do, for their tooltips.
 export const SKIP_TIP = "Asks it again at the end";
-export const ASIDE_TIP = { title: "Back tomorrow", under: "Or sooner, when its session has news" };
+export const ASIDE_TIP = {
+  title: "Back tomorrow",
+  lesson: { name: "set-aside", under: "Or sooner, when its session has news" },
+};

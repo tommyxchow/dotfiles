@@ -82,6 +82,7 @@ import { answeredCard, docCard, questionCard } from "./shared/inbox-cards.js";
 import { DAY } from "./shared/day-light.js";
 import { headlineColor, lamp, pageEdge } from "./shared/lamp.js";
 import { CARD_RADIUS, ICON, RADIUS, TEXT, WORDS_TALL, isDark, lookOf, nested, raised } from "./shared/look.js";
+import { taught } from "./shared/lessons.js";
 import { pageOf as docOf } from "./shared/markdown.js";
 import { Menu } from "./shared/menu.js";
 import { checkOver, foldArrow, folderIcon, gapArrow, lifted, lit, swap } from "./shared/motion.js";
@@ -172,6 +173,7 @@ const words = (says) => div().child(pretty(says)),
   wide = (px, el) => div().w(px).child(el);
 // What a card floats on, with the room and the line a hover card has.
 // A tooltip as it is over a control and without one, since only one shows at a time.
+const LESSON = { title: "Read later", lesson: { name: "parts-lesson", under: "It waits at the end of the list" } };
 const face = (t, words, opts) => div().map(faceOf(t, words, opts).boxed(true));
 const surface = (t, el, w = 340) =>
   v_flex()
@@ -694,6 +696,8 @@ const FLOATS = {
           under: "No such file. This session named it as its plan.",
         }),
       ],
+      ["What it teaches", face(t, taught(LESSON, true))],
+      ["Once learned", face(t, taught(LESSON, false))],
     ]),
     part("Tooltip, a link", (t) => {
       const says = (link, how) => face(t, linkTip(t, link, "C:/docs/one/plan.md", how)),
