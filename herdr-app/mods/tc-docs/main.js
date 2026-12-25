@@ -1071,7 +1071,6 @@ export default class Docs extends View {
     this.home.skeleton.start(
       cx,
       () => this.activity.log.ready || this.activity.log.failed,
-      () => Boolean(this.docs || this.error),
       () => Boolean(toldKept(NEEDS)),
     );
     cx.spawn((cx) => this.activity.gists.watch(cx));
@@ -9753,10 +9752,7 @@ export default class Docs extends View {
     this.wait.look(Boolean(this.docs || this.error), cx);
     this.activity.log.hear();
     this.activity.log.awake(cx);
-    this.home.skeleton.look(this.activity.log.ready, Boolean(this.docs), cx, this.home.knowsNeeds(), {
-      log: this.activity.log.failed,
-      docs: Boolean(this.error),
-    });
+    this.home.skeleton.look(this.activity.log.ready, cx, this.home.knowsNeeds(), this.activity.log.failed);
     const want = request();
     if (want?.at > this.taken && this.isMine(want) !== false) {
       if (this.turnsNow(want)) this.takeHandoff({ notify() {}, timer: cx.timer, spawn: (task) => cx.spawn(task) });
@@ -9805,7 +9801,6 @@ export default class Docs extends View {
                         top: this.top(),
                         motion: this.motion,
                         docs: this.docs,
-                        chip: (t, doc) => this.chip(t, doc),
                         show: (id, cx) => this.show(id, cx),
                         actionOn: (path) => {
                           const doc = this.docs?.find((doc) => doc.path === path);
@@ -9814,7 +9809,6 @@ export default class Docs extends View {
                         follow: (link, cx) => this.openLink(link, NOWHERE)(cx),
                         menu: (rows, e, cx) => this.rowMenu.ask(rows, e, cx),
                         cheer: () => this.cheer(),
-                        projectOf: (doc) => this.projectOf(doc),
                         looking: this.looking(),
                         anchor: this.glide.anchor(this.scrollOf(this.here())),
                       },

@@ -2318,7 +2318,6 @@ const home = (t, v, cx, sections, given) => {
         top: 12,
         motion: v.motion,
         docs: DOCS,
-        chip: (t, doc) => DocsMod.prototype.chip.call(null, t, doc),
         show: none,
         actionOn: () => null,
         follow: none,
