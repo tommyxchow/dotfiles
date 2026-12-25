@@ -39,6 +39,10 @@ min_free=25
 # uses twice, which errs toward starting one later.
 worker_mb=1600
 settles=20
+# Windows refuses memory once programs have reserved all of it and the page file, used or not, and
+# then it stops things: on 12/25 a Blender render had reserved 19 GB, 0.9 of 55 GB was left, and
+# HQ's background jobs went, while a quarter of the memory was still free.
+min_reservable_mb=10000
 
 usage() { sed -n '/^#   start-worker/,/^# Prints/p' "$here/start-worker.sh" | sed '$d; s/^# \{0,3\}//' >&2; exit 2; }
 stop() { echo "start-worker: $1" >&2; exit "${2:-1}"; }
@@ -47,15 +51,16 @@ windows=
 case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) windows=1 ;; esac
 
 # Reads the processor over five seconds into $busy and the memory left into
-# $free, as whole percentages, empty when they can't be read, and all the memory
-# there is into $total, in MB.
+# $free, as whole percentages, empty when they can't be read, all the memory
+# there is into $total, in MB, and what can still be reserved into $reservable.
+# That's empty on a Mac, which has no such limit: the level read there is what it goes by itself.
 sample() {
-  busy="" free="" total=""
+  busy="" free="" total="" reservable=""
   if [ -n "$windows" ]; then
-    read -r busy free total <<<"$(powershell.exe -NoProfile -NonInteractive -Command '
+    read -r busy free total reservable <<<"$(powershell.exe -NoProfile -NonInteractive -Command '
       $busy = (Get-Counter "\Processor(_Total)\% Processor Time" -SampleInterval 5).CounterSamples[0].CookedValue
       $os = Get-CimInstance Win32_OperatingSystem
-      "{0:0} {1:0} {2:0}" -f $busy, (100 * $os.FreePhysicalMemory / $os.TotalVisibleMemorySize), ($os.TotalVisibleMemorySize / 1024)' </dev/null 2>/dev/null | tr -d '\r')"
+      "{0:0} {1:0} {2:0} {3:0}" -f $busy, (100 * $os.FreePhysicalMemory / $os.TotalVisibleMemorySize), ($os.TotalVisibleMemorySize / 1024), ($os.FreeVirtualMemory / 1024)' </dev/null 2>/dev/null | tr -d '\r')"
   else
     # The first reading covers the time since the Mac started.
     busy=$(LC_ALL=C top -l 2 -s 5 -n 0 2>/dev/null | awk '/^CPU usage/ { idle = $(NF - 1) } END { if (idle != "") printf "%.0f", 100 - idle }')
@@ -65,6 +70,7 @@ sample() {
   case "$busy" in *[!0-9]*) busy="" ;; esac
   case "$free" in *[!0-9]*) free="" ;; esac
   case "$total" in "" | 0 | *[!0-9]*) total=16384 ;; esac
+  case "$reservable" in *[!0-9]*) reservable="" ;; esac
 }
 # Every live Claude Code session, as JSON, empty when Claude Code doesn't answer.
 list_sessions() { listed=$(claude agents --json 2>/dev/null </dev/null | tr -d '\r'); }
@@ -84,6 +90,10 @@ has_room() {
     free=$((free - (count * worker_mb * 100 + total - 1) / total))
     [ "$free" -ge 0 ] || free=0
     load="$load, $free% once room is left for what started in the last $settles minutes ($names)"
+  fi
+  if [ -n "$reservable" ] && [ "$reservable" -lt "$min_reservable_mb" ]; then
+    load="$load, but programs can still reserve $((reservable / 1000)) GB and a worker needs $((min_reservable_mb / 1000))"
+    return 1
   fi
   [ -n "$busy" ] && [ "$busy" -lt "$max_busy" ] && [ "${free:-100}" -ge "$min_free" ]
 }
@@ -172,7 +182,11 @@ fi
 
 if [ -z "$folder" ]; then
   if [ -z "$branch" ]; then
-    user=$(gh api user -q .login 2>/dev/null </dev/null | tr -d '\r')
+    # From gh's own settings, which asks nobody. An older sign-in may not have it there, and `gh api` puts GitHub's error where the
+    # answer goes: with the hour's requests used up, that became a branch's name (2026-12-24).
+    user=$(gh config get -h github.com user 2>/dev/null </dev/null) || user=$(gh api user -q .login 2>/dev/null </dev/null) || user=
+    user=${user%$'\r'}
+    case "$user" in *[!A-Za-z0-9_-]*) user= ;; esac
     [ -n "$user" ] || stop "GitHub didn't say who you are; name the branch with --branch"
     branch="$user/$name"
   fi

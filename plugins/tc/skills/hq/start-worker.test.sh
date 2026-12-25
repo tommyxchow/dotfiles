@@ -37,16 +37,20 @@ fake claude <<'EOF'
 [ ! -f "$FAKE/sessions" ] || { cat "$FAKE/sessions"; exit 0; }
 echo '[{"pid": 1, "name": "renamed", "cwd": "/x/other"}, {"pid": 2, "cwd": "/x/none"}]'
 EOF
+# Signed in as me, which its settings say, but not with $FAKE/gh.old. GitHub's error comes where the answer would, with $FAKE/gh.full.
 fake gh <<'EOF'
 #!/bin/bash
+[ "$1" != config ] || { [ ! -f "$FAKE/gh.old" ] && echo me; exit; }
+[ ! -f "$FAKE/gh.full" ] || { echo '{"message":"API rate limit exceeded for user ID 1."}'; exit 1; }
 echo me
 EOF
-# The load comes from $FAKE/load, as "<busy> <free>", in each system's own shape, on
+# The load comes from $FAKE/load, as "<busy> <free>", and what can still be reserved from $FAKE/reservable, in each system's own shape, on
 # a computer with 32000 MB, where each worker's room is 5%.
 echo "20 60" >"$tmp/load"
+echo 30000 >"$tmp/reservable"
 fake powershell.exe <<'EOF'
 #!/bin/bash
-case "$*" in *Get-Counter*) read -r load <"$FAKE/load"; echo "$load${load:+ 32000}" ;; *) echo "$*" >>"$FAKE/priority" ;; esac
+case "$*" in *Get-Counter*) read -r load <"$FAKE/load"; echo "$load${load:+ 32000 $(cat "$FAKE/reservable")}" ;; *) echo "$*" >>"$FAKE/priority" ;; esac
 EOF
 fake top <<'EOF'
 #!/bin/bash
@@ -233,8 +237,20 @@ refused() {
   [ "$before" = "$(git -C "$tmp/app" worktree list; git -C "$tmp/app" branch)" ] || fail "$shows: it left a worktree or branch"
   [ -f "$HOME/.local/state/hq/closes/seen/new.md" ] || fail "$shows: it took a close"
 }
+touch "$tmp/gh.old" "$tmp/gh.full"
+refused 1 "GitHub didn't say who you are" "GitHub's error in place of a name" new "$tmp/brief.md" high g
+rm "$tmp/gh.old"
+start --anyway no-call "$tmp/brief.md" high g
+[ "$code" = 0 ] && git -C "$tmp/app" show-ref -q --verify refs/heads/me/no-call || fail "gh's own settings say who you are when GitHub answers nobody: $said"
+rm "$tmp/gh.full"
 echo "80 60" >"$tmp/load"
 refused 3 "80% busy" "a busy processor" new "$tmp/brief.md" high g
+# A Mac has no such limit.
+if [ -n "$WINDIR" ]; then
+  echo "20 60" >"$tmp/load"; echo 9999 >"$tmp/reservable"
+  refused 3 "still reserve 9 GB" "nearly all memory reserved, though much of it is free" new "$tmp/brief.md" high g
+  echo 10000 >"$tmp/reservable"
+fi
 echo "20 24" >"$tmp/load"
 refused 3 "24% of the memory" "little memory" new "$tmp/brief.md" high g
 echo "" >"$tmp/load"
