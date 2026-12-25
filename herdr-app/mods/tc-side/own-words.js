@@ -25,6 +25,7 @@ export class OwnWords {
     this.at = null; // The question it's for: { id, group, ask }.
     this.resumes = null; // The id of the one its box was in as the sidebar was started over, until it closes.
     this.typed = 0; // When its words last changed from what's kept, or 0.
+    this.read = null; // What its question said as you last typed in it, which a reload keeps too (`reading`).
     this.focused = false;
     this.words = this.before = ""; // What it had after the last change, and before it.
     this.had = ""; // What was last kept of it, or taken from there.
@@ -44,7 +45,13 @@ export class OwnWords {
     this.focused = true;
     keeps.on(this.input, () => {
       this.keep();
-      return { id: this.at?.id, ask: this.at && briefly(this.at.ask), words: this.input.value(), ...this.where() };
+      return {
+        id: this.at?.id,
+        ask: this.at && briefly(this.at.ask),
+        words: this.input.value(),
+        read: this.read,
+        ...this.where(),
+      };
     });
     cx.notify();
   }
@@ -82,6 +89,7 @@ export class OwnWords {
     if (!this.at || (!this.typed && words === this.kept())) return;
     const first = !this.typed;
     this.typed = Date.now();
+    this.read = this.answering.reading(this.at.ask);
     // The box draws its own words, so the rest is drawn again only when they change what it says.
     if (first || !words.trim() !== !this.before.trim() || this.answering.fails().length) {
       this.answering.unfail([this.at.ask]);
@@ -112,7 +120,7 @@ export class OwnWords {
     this.renew(this.groups());
     const words = this.input.value();
     this.typed = 0;
-    this.answering.note(this.at.ask, words, this.had);
+    this.answering.note(this.at.ask, words, this.had, this.read);
     this.had = words;
   }
   // Whether what it shows isn't what's kept, as for the moment after its doc or another window changed that.
@@ -206,6 +214,7 @@ export class OwnWords {
       (words) => {
         this.words = words;
         if (words !== this.kept()) this.typed = Date.now();
+        this.read = back.was.read; // What it says was typed before the reload.
       },
       () => this.keep(),
     );

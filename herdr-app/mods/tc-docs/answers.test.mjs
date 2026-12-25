@@ -1387,6 +1387,46 @@ test("what you wrote for a question that's gone shows under the last one, and wh
   assert.equal(page.at(`left-${last}`), null, "until that's answered");
 });
 
+test("each answer keeps what its doc said as you gave it, also as its note goes on to other choices, and through a reload", async () => {
+  const page = await open();
+  page.type(0, "Neither.");
+  page.docs.answers.keepNotes(page.docs.doc());
+  await page.click(page.choice(1, "b"));
+  const [, choice] = PICKS.match(/## 20[\s\S]*?\*\*b\. (.+?)\*\*/),
+    { read } = kept()[page.q[0]],
+    says = choice.toLowerCase().replace(/\W+$/, "");
+  for (const key of page.q.slice(0, 2)) {
+    assert.equal(kept()[key].read.hq, null);
+    assert.equal(kept()[key].read.doc.title, kept()[key].asked.title);
+  }
+  assert.ok(read.shown.includes(says), read.shown);
+  await saved(page, `**b. ${choice}**`, "**b. Something else.**");
+  const [first] = await keysNow(page);
+  assert.deepEqual([kept()[first].note, kept()[first].read], ["Neither.", read]);
+  (await loadMod("tc-docs/store.js")).setDone(page.docs.doc(), true);
+  const { say } = await loadMod("../shared/doc-answers.js");
+  say({ key: KEY }, { key: page.q[1] }, { sent: Date.now() });
+  (await loadMod("tc-docs/store.js")).setDone(page.docs.doc(), false);
+  assert.deepEqual(kept()[first].read, read, "nor after Undo");
+  // One that went, and is asked again.
+  const went = await open();
+  went.type(0, "Neither.");
+  await went.click(went.choice(1, "b"));
+  await went.click("answers-send");
+  (await loadMod("tc-docs/store.js")).setDone(went.docs.doc(), false);
+  await saved(went, `**b. ${choice}**`, "**b. Something else.**");
+  const [undone] = await keysNow(went);
+  assert.deepEqual([kept()[undone].note, kept()[undone].read], ["Neither.", read], "sent, and then Undo");
+  // The same while it's still being typed.
+  const typing = await open();
+  typing.type(0, "Neither.");
+  await saved(typing, `**b. ${choice}**`, "**b. Something else.**");
+  typing.docs.answers.catchUp(typing.docs.doc());
+  typing.docs.answers.keepNotes(typing.docs.doc());
+  const [now] = await keysNow(typing);
+  assert.deepEqual([kept()[now].note, kept()[now].read], ["Neither.", read]);
+});
+
 test("a pick asked again with Undo goes along when its question is worded another way", async () => {
   const page = await open();
   for (const nth of [0, 1]) await page.click(page.choice(nth, "b"));

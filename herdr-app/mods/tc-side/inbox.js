@@ -2998,7 +2998,8 @@ export class Inbox {
   }
 
   // What a Send sends, as [group, its questions]: the one it's on, or with none all of them in sight. `held` counts those that
-  // can't go now too, like while Docs sends for the same session.
+  // can't go now too, like while Docs sends for the same session. One whose question has other words than you answered waits for its own
+  // Send (`isUnseen`), since a press for all of them is no look at each.
   takes(of = null, held = false) {
     return this.answers()
       .groups.map((group) => [
@@ -3008,7 +3009,7 @@ export class Inbox {
           .filter(
             (ask) =>
               (held ? !this.answering.shown(group, ask).sent : !this.answering.holds(group, ask)) &&
-              (of ? idOf(group, ask) === of : this.inSight.has(rowOf(group, ask))),
+              (of ? idOf(group, ask) === of : this.inSight.has(rowOf(group, ask)) && !this.answering.isUnseen(ask)),
           ),
       ])
       .filter(([, asks]) => asks.length);
@@ -3075,7 +3076,7 @@ export class Inbox {
           group,
           this.answering.waiting(group).filter((ask) => {
             const since = this.answering.since(group, ask);
-            return since ? !isLate(since) : this.inSight.has(rowOf(group, ask));
+            return since ? !isLate(since) : this.inSight.has(rowOf(group, ask)) && !this.answering.isUnseen(ask);
           }),
         ])
         .filter(([, asks]) => asks.length),

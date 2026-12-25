@@ -745,6 +745,377 @@ test("HQ rewording a question keeps a pick whose choice still says the same with
   }
 });
 
+// Send all is no look at each answer, so one whose question has other words by now waits for its own Send.
+const HOURS = 3600e3,
+  deletes = "now that search is in it, delete the old menu? (a, pick: three sections / b: one list)",
+  askedIn = (doc, line, n = 10) =>
+    `## Needs you\n- ${n}. nav-menu: ${line}.${doc ? " In ~/.claude/plans/picks.md." : ""}\n`;
+// A page with question 10, its doc's or not, and `press`: Send all, as if there was another to go with it. It gives how many it takes
+// and how many messages went.
+async function allSent(inDoc, first = "menu look (a, pick: three sections / b: one list)", shared) {
+  const files = { [BOARD]: askedIn(inDoc, first), [PICKS]: "# Picks" },
+    page = await answerHQ({
+      files,
+      ...(inDoc && { shared: shared ?? worded("three sections", "one list", "Menu look") }),
+    }),
+    { row, cx, sections, sent } = page,
+    { inbox } = sections;
+  const read = async (text) => {
+    files[BOARD] = text;
+    await sections.load(cx);
+    redraw(inbox, cx);
+  };
+  const said = (change, id = "k1") => {
+    const key = asking().key,
+      all = host.state.shared["tc.docs.answers"];
+    const kept = all[key] ?? { from: null, said: {} };
+    host.state.shared["tc.docs.answers"] = {
+      ...all,
+      [key]: { ...kept, said: { [id]: { ...kept.said[id], ...change } } },
+    };
+    redraw(inbox, cx);
+  };
+  // The doc's question becomes another, or gets other choices, as its session saves it.
+  const turns = (key, title, a = "three sections", b = "one list") => {
+    const now = worded(a, b, title)["tc.docs.questions"];
+    now[0].questions[0].key = key;
+    host.state.shared["tc.docs.questions"] = now;
+    page.tick();
+    redraw(inbox, cx);
+  };
+  return {
+    ...page,
+    files,
+    inbox,
+    read,
+    said,
+    turns,
+    says: (line) => read(line ? askedIn(inDoc, line) : GONE),
+    write(words) {
+      unfold(row, "10", cx);
+      type(words, cx);
+      unfold(row, "10", cx);
+      redraw(inbox, cx);
+    },
+    picks(letter) {
+      unfold(row, "10", cx);
+      click(row(`choice-10-${letter}`), cx);
+      redraw(inbox, cx);
+      if (row(`choice-10-${letter}`)) unfold(row, "10", cx);
+    },
+    async press() {
+      redraw(inbox, cx);
+      const all = inbox.takes().flatMap(([, asks]) => asks);
+      inbox.saysIt.set(null, inbox.saysOf(inbox.takes()));
+      inbox.send(null, cx);
+      redraw(inbox, cx);
+      await settle();
+      await settle();
+      return [all.length, sent.length];
+    },
+  };
+}
+// What an answer picked or written on a doc's own page keeps of what it said there.
+const docsRead = async (title = "Menu look", a = "three sections", b = "one list") =>
+  (await loadMod("../shared/read-words.js")).readInDoc({
+    title,
+    options: [
+      { letter: "a", label: a },
+      { letter: "b", label: b },
+    ],
+  });
+for (const [what, lines, goes] of [
+  ["another question", [deletes], false],
+  ["another question, which was worded again", [deletes, `should we ${deletes}`], false],
+  ["another question, which was gone for a while", [deletes, null, deletes], false],
+  ["another question while it was gone", [null, deletes], false],
+  ["other choices", ["menu look (a, pick: one list / b: three sections)"], false],
+  ["the same in other words", ["the menu look? (a, pick: three sections / b: one list)"], true],
+])
+  for (const inDoc of [false, true])
+    test(`Send all ${goes ? "takes" : "leaves"} an answer whose line became ${what}, ${inDoc ? "with its doc" : "in no doc"}`, async () => {
+      const { says, write, press, sent } = await allSent(inDoc);
+      write("Yes, all of it");
+      for (const line of lines) await says(line);
+      assert.deepEqual(await press(), goes ? [1, 1] : [0, 0]);
+      if (goes) return;
+      // Answered again under the new words, it goes with the rest.
+      write("Yes, but keep a copy");
+      assert.deepEqual(await press(), [1, 1]);
+      assert.match(sent[0][2], /^10: Yes, but keep a copy\n/);
+    });
+
+test("an answer that Send all leaves goes with its own Send, where you read the question", async () => {
+  const more =
+      "- 11. fonts: which font? (a, pick: serif / b: sans).\n- 12. icons: which icons? (a, pick: thin / b: bold).\n",
+    { write, read, row, cx, inbox, sent } = await allSent(false);
+  await read(askedIn(false, "menu look (a, pick: three sections / b: one list)") + more);
+  write("Yes, all of it");
+  click(row("recommend-all"), cx);
+  redraw(inbox, cx);
+  assert.equal(text(row("send-all")), "Send 3");
+  await read(askedIn(false, deletes) + more);
+  redraw(inbox, cx);
+  assert.deepEqual([text(row("send-all")), row("send-all").tip], ["Send 2", "Sends 11A, 12A to HQ"]);
+  click(row("send-all"), cx);
+  await settle();
+  await settle();
+  redraw(inbox, cx);
+  assert.deepEqual([sent.length, /Yes, all of it/.test(sent[0][2])], [1, false]);
+  click(row("send-10"), cx);
+  await settle();
+  await settle();
+  assert.match(sent[1][2], /^10: Yes, all of it/);
+});
+
+test("Send all leaves a yes whose line came back as the opposite, and takes one that only has a new number", async () => {
+  const yes = (line) => `${line} (a, pick: yes / b: no)`,
+    page = await allSent(true, yes("keep the old menu"), worded("yes", "no", "Keep the old menu"));
+  page.picks("a");
+  await page.says(null);
+  await page.says(yes("delete the old menu"));
+  assert.deepEqual(await page.press(), [0, 0]);
+  for (const inDoc of [false, true]) {
+    const { write, read, press } = await allSent(inDoc);
+    write("Yes, all of it");
+    await read(askedIn(inDoc, "menu look (a, pick: three sections / b: one list)", 12));
+    assert.deepEqual(await press(), [1, 1], `${inDoc}`);
+  }
+});
+
+test("Send all still leaves an old answer that something other than you changed", async () => {
+  const named = worded("drop it", "one list", "Now that search is in it, delete the old menu?");
+  const joins = async (page, answers = {}) => {
+    Object.assign(host.state.shared, { ...named, "tc.docs.answers": answers });
+    await page.read(askedIn(true, deletes));
+  };
+  const other = await allSent(false);
+  other.picks("a");
+  other.write("Yes, all of it");
+  await other.says(deletes);
+  await joins(other);
+  assert.deepEqual(await other.press(), [0, 0], "its doc has another choice a");
+  const noted = await allSent(false);
+  noted.write("Yes, all of it");
+  await noted.says(deletes);
+  await joins(noted, {
+    [asking().key]: {
+      from: null,
+      said: { k1: { pick: null, note: "from the doc", read: await docsRead() } },
+    },
+  });
+  assert.deepEqual(await noted.press(), [0, 0], "its doc has a note of its own");
+  const typed = await allSent(false);
+  typed.picks("a");
+  typed.write("Yes, all of it");
+  await typed.says(deletes);
+  const { groups } = typed.inbox.answers(),
+    [{ title }] = groups[0].asks;
+  typed.inbox.answering.hear(
+    [
+      {
+        at: Date.now() + 5,
+        typed: "t1",
+        id: "10",
+        key: "board-10",
+        title,
+        pick: "b",
+        says: "one list",
+        note: "",
+        who: "nav-menu",
+      },
+    ],
+    groups,
+  );
+  assert.deepEqual(await typed.press(), [0, 0], "it was answered in chat");
+  const redone = await allSent(true);
+  redone.picks("a");
+  redone.write("Yes, all of it");
+  await redone.says(deletes);
+  redone.said({ pick: null });
+  assert.deepEqual(await redone.press(), [0, 0], "its doc took the pick off");
+});
+
+test("Send all leaves what you were typing as another window read the line's new words first", async () => {
+  const { Inbox } = await loadMod("tc-side/inbox.js");
+  for (const early of ["", "Yes"])
+    for (const late of [false, true]) {
+      const { row, cx, files, inbox, press, says, sections } = await allSent(false),
+        other = new Inbox(cx, true);
+      await other.load(cx);
+      unfold(row, "10", cx);
+      if (early) {
+        type(early, cx);
+        inbox.own.keep();
+      }
+      if (!late) type("Yes, all of it", cx);
+      files[BOARD] = askedIn(false, deletes);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      await other.load(cx);
+      if (late) type("Yes, all of it", cx); // This window still has the old words up.
+      assert.deepEqual(await press(), [0, 0], `${early} ${late}, before it reads them`);
+      await says(deletes);
+      assert.equal(sections.answering.answer(inbox.answers().groups[0].asks[0]).note, "Yes, all of it");
+      assert.deepEqual(await press(), [0, 0], `${early} ${late}`);
+    }
+});
+
+test("Send all leaves an old answer however long its line was gone", async (t) => {
+  const now = Date.now;
+  t.after(() => (Date.now = now));
+  for (const inDoc of [false, true]) {
+    let later = 0;
+    Date.now = () => now() + later;
+    const { write, says, read, press } = await allSent(inDoc);
+    write("Yes, all of it");
+    await says(deletes);
+    await says(null);
+    later = 25 * HOURS;
+    await read(GONE.replace("yes", "yes, now"));
+    await says(deletes);
+    assert.deepEqual(await press(), [0, 0], `${inDoc}`);
+  }
+});
+
+test("Send all never takes an answer from HQ's words to its doc's, or from its doc's to HQ's", async (t) => {
+  const now = Date.now;
+  t.after(() => (Date.now = now));
+  let later = 0;
+  Date.now = () => now() + later;
+  const yes = (line) => `${line} (a, pick: yes / b: no)`,
+    keeps = () => allSent(true, yes("delete the old menu"), worded("yes", "no", "Keep the old menu")),
+    picked = { pick: "a", note: null, read: await docsRead() };
+  // Its line goes, and the doc still asks, so the answer would go to the doc's session.
+  const page = await keeps();
+  page.picks("a");
+  await page.says(null);
+  assert.deepEqual(await page.press(), [0, 0], "a yes to HQ's words");
+  const held = await keeps();
+  held.write("Yes, and the icons too");
+  await held.says(yes("rename the old menu"));
+  await held.says(null);
+  assert.deepEqual(await held.press(), [0, 0], "one that was held already");
+  // What HQ first calls a doc's question asks what the doc does.
+  const short = await allSent(true, "menu (a, pick: three sections / b: one list)");
+  short.said(picked);
+  assert.deepEqual(await short.press(), [1, 1]);
+  // Once that had other words, it no longer does, however it comes back.
+  const gone = await allSent(true);
+  await gone.says(deletes);
+  await gone.says(null);
+  later += 25 * HOURS;
+  await gone.read(GONE.replace("yes", "yes, now"));
+  await gone.says(deletes);
+  gone.said(picked);
+  assert.deepEqual(await gone.press(), [0, 0], "it was gone for a day");
+  const other = await allSent(true);
+  await other.read(askedIn(true, deletes).replace("nav-menu", "fonts"));
+  other.said(picked);
+  assert.deepEqual(await other.press(), [0, 0], "it's another worker's");
+});
+
+test("Send all leaves an answer that's part to its doc's words and part to HQ's", async () => {
+  const page = await allSent(false, "delete the old menu? (a, pick: three sections / b: one list)");
+  page.write("Yes, delete it");
+  Object.assign(host.state.shared, {
+    ...worded("three sections", "one list", "Menu look"),
+    "tc.docs.answers": {
+      [asking().key]: {
+        from: null,
+        said: { k1: { pick: "a", note: null, read: await docsRead() } },
+      },
+    },
+  });
+  await page.read(askedIn(true, "menu look (a, pick: three sections / b: one list)"));
+  assert.deepEqual(await page.press(), [0, 0]);
+});
+
+test("Send all leaves an answer whose doc became another question, whatever HQ's line says", async () => {
+  const menu = "menu look (a, pick: three sections / b: one list)",
+    turned = "Now that search is in it, delete the old menu?";
+  // HQ's line first and the doc after it, and the other way around.
+  for (const [first, then] of [
+    ["line", "doc"],
+    ["doc", "line"],
+  ]) {
+    const page = await allSent(true),
+      turn = { line: () => page.says(deletes), doc: () => page.turns("k2", turned) };
+    page.write("Yes, all of it");
+    await turn[first]();
+    assert.deepEqual(await page.press(), [0, 0], `the ${first} alone`);
+    await turn[then]();
+    assert.deepEqual(await page.press(), [0, 0], `the ${then} too`);
+  }
+  const both = await allSent(true);
+  both.write("Yes, all of it");
+  await both.says(deletes);
+  both.said({ pick: "a", read: await docsRead() });
+  both.turns("k2", turned);
+  assert.deepEqual(await both.press(), [0, 0], "with a pick made in the doc before it turned");
+  // HQ's line says it shorter, so only that was on screen.
+  const short = await allSent(true, "menu (a, pick: three sections / b: one list)");
+  short.write("Yes, all of it");
+  short.turns("k2", turned);
+  assert.deepEqual(await short.press(), [0, 0], "and HQ's line, in words of its own, doesn't");
+  const typing = await allSent(true, "menu (a, pick: three sections / b: one list)");
+  unfold(typing.row, "10", typing.cx);
+  type("Yes, all of it", typing.cx);
+  typing.turns("k2", turned);
+  assert.deepEqual(await typing.press(), [0, 0], "while it was still being typed");
+  const same = await allSent(true, "menu (a, pick: three sections / b: one list)");
+  same.write("Yes, all of it");
+  assert.deepEqual(await same.press(), [1, 1], "nor does the doc");
+  const gone = await allSent(true);
+  gone.write("Yes, all of it");
+  gone.turns("k2", turned);
+  await gone.says(null);
+  assert.deepEqual(await gone.press(), [0, 0], "and HQ's line went");
+  const swapped = await allSent(true);
+  swapped.picks("a");
+  swapped.write("Yes, all of it");
+  swapped.turns("k2", "Menu look", "one list", "three sections");
+  assert.deepEqual(await swapped.press(), [0, 0], "its a and b are swapped");
+  const late = await allSent(true);
+  late.tick();
+  late.turns("k2", turned);
+  late.said({ pick: "a", note: null, read: await docsRead(turned) }, "k2");
+  assert.deepEqual(await late.press(), [0, 0], "picked in the doc, while HQ's line still asks what the doc did");
+  await late.says(deletes);
+  assert.deepEqual(await late.press(), [1, 1], "until HQ's line asks that too");
+  // Another worker's line stood in for it, and was answered.
+  const stood = await allSent(true);
+  await stood.read(askedIn(true, deletes).replace("nav-menu", "fonts"));
+  stood.write("Yes, delete it");
+  await stood.says(menu);
+  assert.deepEqual(await stood.press(), [0, 0], "the first line is back");
+});
+
+test("Send all leaves what you were typing as HQ's line went", async () => {
+  const went = await allSent(
+    true,
+    "delete the old menu (a, pick: yes / b: no)",
+    worded("yes", "no", "Keep the old menu"),
+  );
+  unfold(went.row, "10", went.cx);
+  type("Yes, please do", went.cx);
+  await went.says(null);
+  assert.deepEqual(await went.press(), [0, 0], "typed to HQ's words, and only the doc asks now");
+});
+
+test("an answer picked in a doc goes with Send all while HQ's line asks what it did as you picked", async () => {
+  const picked = { pick: "a", note: null, read: await docsRead() };
+  const page = await allSent(true);
+  page.said(picked);
+  assert.deepEqual(await page.press(), [1, 1]);
+  const turned = await allSent(true);
+  await turned.says(deletes);
+  turned.said(picked);
+  assert.deepEqual(await turned.press(), [0, 0], "the doc still has the old words, so you saw only those");
+  // Once HQ's line has the doc's words again, the doc has shown you what it asks.
+  await turned.says("menu look? (a, pick: three sections / b: one list)");
+  assert.deepEqual(await turned.press(), [1, 1]);
+});
+
 test("words typed stay through a new number, a reload while HQ rewords, and a line that was off the board for a while", async () => {
   const other = "## Needs you\n- 12. nav-menu: which menu, then? (a, pick: three sections / b: one list).\n",
     renumbered = plain.replace("- 10.", "- 12.");

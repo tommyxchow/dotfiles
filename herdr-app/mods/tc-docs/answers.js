@@ -9,6 +9,7 @@ import { isFinished, needsYou, taskName, whenIn } from "./docs.js";
 import { questionsIn, missedSome, pictureOf, picturesOf, isAnswered, leavesOut, answerText } from "./questions.js";
 import { commentsText } from "./comment-store.js";
 import { caretInSight, setWords } from "./shared/caret-in-sight.js";
+import { readForAll, readInDoc } from "./shared/read-words.js";
 import { COMMENTED, COMMENTS, commentsOn, commentsWent, countOf, unsentOn, wayOf } from "./shared/doc-comments.js";
 import { lookClose } from "./pins.js";
 import { copyImage, state, setDone, askAgain, followSends, keyNow, stillAsRead } from "./store.js";
@@ -712,7 +713,13 @@ function keepUnsent(doc, questions, unsent) {
         said: {
           ...rest,
           ...(pick && { [key]: { ...answer, note: "" } }),
-          [q.key]: { ...said[q.key], note, ...(told && { told }), asked: knownBy(asSidebar(q)) },
+          [q.key]: {
+            ...said[q.key],
+            note,
+            read: readForAll(said[q.key], { note, read: answer.read }),
+            ...(told && { told }),
+            asked: knownBy(asSidebar(q)),
+          },
         },
       });
   }
@@ -1172,7 +1179,14 @@ export class Answers {
       const typing = () =>
         keeps.on(input, () => {
           this.keepNote(note.doc, note.q, note);
-          return { page: note.doc.key, box: "note", key: note.q.key, words: input.value(), held: this.stands?.() };
+          return {
+            page: note.doc.key,
+            box: "note",
+            key: note.q.key,
+            words: input.value(),
+            read: note.read,
+            held: this.stands?.(),
+          };
         });
       input.on("change", (_e, cx) => {
         caretInSight(input, cx);
@@ -1184,7 +1198,7 @@ export class Answers {
           note.filled = Boolean(kept.trim());
           if (value === kept) return;
         }
-        note.typed = Date.now();
+        Object.assign(note, { typed: Date.now(), read: readInDoc(asSidebar(note.q)) });
         // The box draws its own words, and drawing a long doc again takes several frames, so a key does that
         // only when it changes something else: the first one, or whether there's a note at all.
         if (this.writing?.key === note.key && filled === note.filled && !this.failed) return;
@@ -1228,7 +1242,11 @@ export class Answers {
       note?.input,
       (words) => {
         if (words !== this.boxed(note.doc, { key }))
-          Object.assign(note, { typed: Date.now(), filled: Boolean(words.trim()) });
+          Object.assign(note, {
+            typed: Date.now(),
+            read: typed.was.read, // Its question can have other words since the reload.
+            filled: Boolean(words.trim()),
+          });
       },
       () => {
         note.focused = false;
@@ -1289,14 +1307,15 @@ export class Answers {
   }
   keepNote(doc, q, note) {
     if (!note.typed) return;
+    const { read } = note;
     note.typed = 0;
     const value = note.input.value(),
       kept = answersTo(doc).said[q.key];
-    if (this.adds(doc, q, { note: value })) return;
-    if (!kept?.sent) say(doc, q, { note: value, returned: false, asked: this.about(doc, q) });
+    if (this.adds(doc, q, { note: value, read })) return;
+    if (!kept?.sent) say(doc, q, { note: value, read, returned: false, asked: this.about(doc, q) });
     // The sidebar sent the answer while this was being typed, so the note still has to go.
     else if (value.trim() !== (kept.note ?? "").trim()) {
-      say(doc, q, { note: value, words: null, sent: null, back: false });
+      say(doc, q, { note: value, read, words: null, sent: null, back: false });
       askAgain(doc);
     }
   }
@@ -1323,7 +1342,7 @@ export class Answers {
       said: {
         ...said,
         ...(answer.pick && { [key]: { ...answer, note: "" } }),
-        [q.key]: { ...said[q.key], note, returned: false, asked: this.about(doc, q) },
+        [q.key]: { ...said[q.key], note, read: readInDoc(asSidebar(q)), returned: false, asked: this.about(doc, q) },
       },
     });
     const box = this.notes.get(this.noteKey(doc, q));
@@ -1366,9 +1385,10 @@ export class Answers {
     )
       return;
     this.failed = null;
-    if (this.adds(doc, q, { pick })) return;
+    if (this.adds(doc, q, { pick, read: readInDoc(asSidebar(q)) })) return;
     say(doc, q, {
       pick,
+      read: readInDoc(asSidebar(q)),
       returned: false,
       asked: this.about(doc, q),
     });
@@ -1600,13 +1620,15 @@ export class Answers {
     };
     const keys = [...list.map((q) => q.key), ...comments.map(wayOf)],
       goesAs = Object.fromEntries(keys.map((key) => [key, began])),
-      asSent = (q, at) =>
-        sentNow(asSidebar(q), went[q.key], {
+      asSent = (q, at) => ({
+        read: went[q.key].read, // For Undo.
+        ...sentNow(asSidebar(q), went[q.key], {
           at,
           to: to.address,
           copied: !to.address,
           ...(to.instead && { who: asker(doc).name, via: true }),
         }),
+      }),
       // As they'll be kept once they're there, for a reload to say so by.
       wentAs = () =>
         Object.fromEntries(
@@ -1805,7 +1827,13 @@ export class Answers {
     keepAnswers(doc, {
       said: {
         ...answersTo(doc).said,
-        [q.key]: { pick, note, asked: this.about(doc, q), corrects: { sent, note, copied } },
+        [q.key]: {
+          pick,
+          note,
+          read: readInDoc(asSidebar(q)),
+          asked: this.about(doc, q),
+          corrects: { sent, note, copied },
+        },
       },
     });
   }

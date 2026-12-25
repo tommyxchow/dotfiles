@@ -2,6 +2,7 @@
 // Inbox show the same answer and never send it twice.
 
 import { read, write } from "./one-read.js";
+import { readForAll } from "./read-words.js";
 
 // By doc, and the session that asked, if it said:
 // { [doc's key]: { from: { address, name }, said: { [question's key]: { pick, note, sent, copied } } } }.
@@ -101,7 +102,13 @@ export function merged(there, early) {
   const words = (note) => (note ?? "").trim(),
     went = (answer) => (answer?.copied || answer?.corrects?.copied ? 0 : answer?.sent || correctsAt(answer));
   if (!went(there) && !went(early))
-    return { ...early, ...there, pick: there?.pick ?? early.pick, note: both(there?.note, early.note) };
+    return {
+      ...early,
+      ...there,
+      pick: there?.pick ?? early.pick,
+      note: both(there?.note, early.note),
+      read: readForAll(there, early),
+    };
   if (went(early) <= went(there)) return went(early) === went(there) && isChanged(early) && there.sent ? early : there;
   // One it was changed from went with that answer, unless that was only copied.
   if (
@@ -114,6 +121,7 @@ export function merged(there, early) {
   return {
     ...early,
     note: there.note,
+    read: there.read,
     words: null,
     sent: null,
     was: sent ? { pick, note, words: said, sent } : early.was,
@@ -126,7 +134,8 @@ export function merged(there, early) {
 export function landed(now, went, sent, from) {
   const words = (note) => (note ?? "").trim(),
     heard = now?.sent || now?.was?.sent;
-  if (heard && heard !== went.was?.sent && heard < from) return merged({ note: now.sent ? "" : now.note }, sent);
+  if (heard && heard !== went.was?.sent && heard < from)
+    return merged({ read: now.read, note: now.sent ? "" : now.note }, sent);
   return now &&
     !now.sent &&
     now.was?.sent >= from &&

@@ -1,5 +1,6 @@
 // Where the docs come from, and what this machine remembers about reading them.
 
+import { readNothing } from "./shared/read-words.js";
 import { home, readTextFile, run, shared, appHome } from "herdr";
 import * as fs from "fs/promises";
 import { aboutOf } from "./about.js";
@@ -646,7 +647,7 @@ function reopen(doc) {
         Object.entries(said)
           .filter(([key, answer]) => here.has(key) || !answer.sent)
           .map(([key, answer]) => {
-            const { pick, note, asked } = answer,
+            const { pick, note, asked, read } = answer,
               went = answer.sent ? answer : (answer.was ?? answer.corrects);
             return [
               key,
@@ -654,6 +655,7 @@ function reopen(doc) {
                 pick,
                 note,
                 asked,
+                read: read ?? readNothing, // One from chat doesn't say what was read.
                 ...(went?.sent && { corrects: { sent: went.sent, note: went.note, copied: went.copied } }),
               },
             ];
