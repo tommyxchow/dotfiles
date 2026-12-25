@@ -3406,7 +3406,7 @@ test("the last of two answers throws the confetti once both have gone and left t
     let told = 0;
     side.inbox.turned = () => told++;
     row("inbox-list");
-    assert.ok(side.inbox.embers.lit, "its edge glows while something needs you");
+    assert.equal(side.inbox.red, true);
     if (lies) press("recommend-all");
     else press("question-row-10", "choice-10-b");
     press(lies ? "send-all" : "send-10");
@@ -3428,34 +3428,8 @@ test("the last of two answers throws the confetti once both have gone and left t
     }
     assert.equal(row("question-row-10"), null);
     assert.deepEqual(there(), [lies, false]);
-    assert.ok(side.inbox.embers.out, "and has gone out");
     t.mock.timers.reset();
   }
-});
-
-test("the embers that glow are in the sidebar's own view, only while something needs you and it isn't folded, and a step of going out draws only them", async (t) => {
-  const { div } = await import("gpui-kit");
-  const { side } = await sidebar(399, { window: { visible: true, active: true } }, "lists"),
-    { embers } = side.inside[0].inbox,
-    glows = (narrow) =>
-      findAll(side.column(div(), [div(), div()], { t: theme(), narrow, width: narrow ? 48 : 399 }), (el) =>
-        String(el.arg).endsWith("ember.svg"),
-      ).length;
-  Object.assign(embers, { stage: 0, goal: 0 });
-  assert.ok(glows(false) > 15);
-  assert.equal(glows(true), 0);
-  Object.assign(embers, { stage: 4, goal: 4 });
-  assert.equal(glows(false), 0);
-
-  const page = await moving(t),
-    { inbox } = page.side,
-    told = [];
-  host.state.window = { visible: true, active: true };
-  page.row("inbox-list");
-  inbox.embers.paint({ notify: (one) => told.push(one) });
-  assert.ok(inbox.parts.views.get("embers").entity);
-  assert.deepEqual(told, [inbox.parts.views.get("embers").entity]);
-  t.mock.timers.reset();
 });
 
 test("the light of the day comes back over the Inbox at once, since a fade there draws the whole sidebar at each step", async (t) => {
@@ -7477,12 +7451,8 @@ test("the light behind the Inbox is one wash: no list fades into the plain backg
     };
   row("reads-list");
   const { scroll } = own.reads;
-  own.embers.look = () => {}; // Lit or out as this says.
   // As Herdr says it of a closed one: the room under its rows, twice.
-  Object.assign(own.embers, { stage: 4, goal: 4 });
   assert.equal(has("reads-list", scroll, { y: 0, viewport: 8, content: 16 }), 0);
-  Object.assign(own.embers, { stage: 0, goal: 0 });
-  assert.equal(has("reads-list", scroll, { y: 0, viewport: 8, content: 16 }), 0, "nor with nothing behind it");
   // Scrolled partway, one in the light fades only at the end that's out of it, and any other at both.
   const long = { y: 200, viewport: 400, content: 900 };
   row("inbox-list");
@@ -7499,8 +7469,6 @@ test("each list under the Inbox knows how far down the light is behind it, also 
     return findAll(list, (el) => style(el, "h") === 22).length;
   };
   const past = await inbox({ opened: true });
-  past.side.inbox.embers.look = () => {};
-  Object.assign(past.side.inbox.embers, { stage: 0, goal: 0 });
   assert.equal(fades(past, "decided-list", past.side.inbox.past.scroll), 2, "Decided is under where it ends");
   past.side.inbox.split.lit = () => 60;
   assert.equal(fades(past, "decided-list", past.side.inbox.past.scroll), 1, "and in it with a deeper one");

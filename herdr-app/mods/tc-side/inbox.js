@@ -13,7 +13,6 @@ import { onceADraw, oneRead, read as shared, TIMER, write as setShared } from ".
 import { AskPictures } from "./ask-picture.js";
 import { heldOn, questionsOn, unreadable } from "./asks.js";
 import { Answering, idOf, isAskedOn } from "./answering.js";
-import { Embers } from "./embers.js";
 import { Confetti } from "./confetti.js";
 import { Rings } from "./rings.js";
 import { RowViews, onView } from "./shared/row-views.js";
@@ -307,7 +306,6 @@ export class Inbox {
     this.parts = new RowViews(); // Its rows too, so what the pointer does to one draws that one.
     this.onList = onView(cx);
     this.inParts = false; // Whether this draw's rows can be views of their own.
-    this.embers = new Embers(told, (cx) => cx.notify(this.parts.views.get("embers")?.entity));
     this.told = told; // Says that how they share it changed.
     this.split = split; // What it, Spaces and Agents share (sidebar.js).
     this.cards = new HoverCards();
@@ -1940,7 +1938,6 @@ export class Inbox {
     });
     this.known = !loading() && this.board !== undefined;
     this.red = needs;
-    if (this.known) this.embers.look(needs, !this.narrow, cx);
     // Home, Docs and the line that says who's stuck until you answer hear of it at once, so none still says what this no longer does.
     const stands = [needs, answers.requests.length, ...items.map(({ key }) => key)].join("|");
     if (stands === this.stands) return;
@@ -1957,23 +1954,20 @@ export class Inbox {
       x: SIDES_PX / 2 + TITLE_PX + GAP + ICON / 2,
       y: 1 + HEADING_TOP + ROW / 2,
     };
-    const red = !this.embers.out;
     this.split.light = this.known ? reach(width) : 0; // Or it says all is clear while the agents are still being read.
     const wide = () => div().absolute().left(0).right(0),
       part = (id, at, look, draw) =>
         this.parts.part(t, id, (t, cx) => div().relative().size_full().children(draw(t, cx)), at, { look });
     return [
       // It hangs from the Inbox's own line and lights it (lamp.js). Not cut at the Inbox's end: its light goes on behind the parts under it.
-      part("light", wide().top(0).h(HEAD_PX), `${this.known} ${red} ${width} ${dayKey()}`, (t) => [
+      part("light", wide().top(0).h(HEAD_PX), `${this.known} ${this.red} ${width} ${dayKey()}`, (t) => [
         lamp(t, "inbox", {
           on: this.known,
-          needs: red,
+          needs: this.red,
           wide: width,
           comes: AT_ONCE, // A fade would draw the whole sidebar at each step.
         }),
       ]),
-      // On the Inbox's own line, so it isn't seen over them.
-      part("embers", wide().top(0).h(HEAD_PX), `${this.embers.stage} ${width}`, (t) => [this.embers.bank(t, width)]),
       part("confetti", wide().bottom(0).h(box.high), this.confetti.looks(box), (t, cx) =>
         this.confetti.draw(t, box, Date.now(), cx),
       ),

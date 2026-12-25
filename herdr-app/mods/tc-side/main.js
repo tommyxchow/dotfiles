@@ -224,11 +224,6 @@ export default class SheetSide extends View {
       this.split.asks = (k) => this.sections.work.asks(k);
       for (const { cards } of [this.agents, this.sections]) this.split.still.cards.add(cards);
       this.views = this.agents.views = this.sections.views = new RowViews();
-      // While the Inbox's embers come or go, which takes a second. Lit ones hold still while the town moves (`column`), so the two never move at once.
-      this.agents.strip.others = () => {
-        const embers = this.inside[0]?.inbox?.embers;
-        return Boolean(embers) && !embers.lit && !embers.out;
-      };
       onList = onView(cx);
       this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = redraw;
       this.rail = new Rail(this.split);
@@ -543,9 +538,7 @@ export default class SheetSide extends View {
     return e.on_hover(on).on_mouse_move(({ bounds }, cx) => on(true, cx, bounds));
   }
   // The column all three are in. One that grows or shrinks moves the ones under it as it does.
-  // The embers that glow are drawn over the Inbox here and not in it, since what spins in a view in a view draws the whole sidebar (embers.js).
   column(agents, [inbox, spaces], { t, narrow, width }) {
-    const embers = narrow ? [] : (this.inside[0]?.inbox.embers.glowing(t, width, this.agents.strip.moves.on) ?? []);
     return v_flex()
       .id("sheet-lists")
       .size_full()
@@ -558,7 +551,7 @@ export default class SheetSide extends View {
         this.split.total = tall;
         cx.notify();
       }) // Not for its width, which each step of a drag changes.
-      .child(div().relative().w_full().flex_none().child(inbox).child(div().absolute().top(0).left(0).children(embers)))
+      .child(div().w_full().flex_none().child(inbox))
       .child(div().w_full().flex_none().child(spaces))
       .child(v_flex().w_full().flex_1().min_h(0).child(agents));
   }
