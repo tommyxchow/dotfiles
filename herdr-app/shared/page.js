@@ -730,7 +730,7 @@ const newDot = (t, id, says, top, big) =>
 //   (its `id` says which), after `pressPicture` hears where on screen it is. `away` hides one that is flying,
 //   and `framed(el, { id, path, src, wide, high, opens })` adds to the box it's in, like a button. `high` is null where the file's size can't be read
 // - `group`, for a picture that shares its room with others (tc-docs/groups.js): { id, wide, out, high } of that room, `stage(picture, ground)`, which puts it there, on the page's color, and
-//   `foot(caption)` for what's under it
+//   `foot(caption)` for what's under it, and `over` for the pointer on either
 // - `fresh` puts the blue of what's new behind the whole piece, as freshFill has it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
 // - `copy`, { on, done, over, click } draws a heading's copy button, and `says`, as { el, wide }, goes right after its words.
 //   `newSince` is what resting on the blue dot before it says, which is there where all of its section is new
@@ -894,30 +894,40 @@ export function drawPiece(
     const under =
       caption &&
       copyable(`${id}-caption`, caption, fresh ? t.muted : t.dim, exactly(onSelect, said, caption, literal(caption)));
-    return div()
-      .id(`image-${group?.id ?? id}`)
-      .ml(-out)
-      .w(Math.max(group ? wide : shown + 2, out + width)) // Or a press beside it, like on the outline, would enlarge it.
-      .py(12)
-      .map(
-        behind(12, 12, {
-          wide: group ? wide : Math.max(shown + 2, caption ? Math.min(width, textPx(caption, 13)) : 0),
-          out,
-        }),
-      )
-      .on_mouse_down("left", fromPicture)
-      .when(Boolean(openPicture && path && !clip), (e) =>
-        e.cursor_pointer().on_click((_e, cx) => {
-          if (onWords.began) return;
-          openPicture({ path, size, alt: block.alt, id }, cx);
-          cx.notify();
-        }),
-      )
-      .child(group ? group.stage(shows, fresh?.lit ? seenOver(page, lookOf(t).over) : page) : shows)
-      .when(Boolean(group), (e) => e.child(asWords(group.foot(under))))
-      .when(Boolean(under && !group), (e) =>
-        e.child(asWords(div().mt(8).w(width).text_size(13).line_height(1.45).child(under))),
-      );
+    return (
+      div()
+        .id(`image-${group?.id ?? id}`)
+        .ml(-out)
+        .w(Math.max(group ? wide : shown + 2, out + width)) // Or a press beside it, like on the outline, would enlarge it.
+        .py(12)
+        .map(
+          behind(12, 12, {
+            wide: group ? wide : Math.max(shown + 2, caption ? Math.min(width, textPx(caption, 13)) : 0),
+            out,
+          }),
+        )
+        .on_mouse_down("left", fromPicture)
+        .when(Boolean(openPicture && path && !clip), (e) =>
+          e.cursor_pointer().on_click((_e, cx) => {
+            if (onWords.began) return;
+            openPicture({ path, size, alt: block.alt, id }, cx);
+            cx.notify();
+          }),
+        )
+        // The pointer counts as gone from a box that takes presses for as long as the button is down, so this one is its own.
+        .child(
+          group
+            ? div()
+                .id(`around-${group.id}`)
+                .when(Boolean(group.over), (e) => e.on_hover(group.over))
+                .child(group.stage(shows, fresh?.lit ? seenOver(page, lookOf(t).over) : page))
+                .child(asWords(group.foot(under)))
+            : shows,
+        )
+        .when(Boolean(under && !group), (e) =>
+          e.child(asWords(div().mt(8).w(width).text_size(13).line_height(1.45).child(under))),
+        )
+    );
   }
   const step =
     block.kind === "code" && code?.step && stepRow(t, id, block, width, code, [...marks, ...found], onSelect);

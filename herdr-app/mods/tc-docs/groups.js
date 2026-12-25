@@ -1,4 +1,5 @@
-// Pictures of one thing in the room of one: arrows on the picture, and under it, on one line, its words and a small picture of each.
+// Pictures of one thing in the room of one, with nothing over it: under it, on one line, are its words, the arrows with which one it is, and
+// a small picture of each.
 // A doc says it with the pictures on touching lines (`nth` in shared/markdown.js). All of a group is drawn where its first picture is, and
 // the others take no room of their own, so everything that goes to a picture first asks `groupAt` where that is.
 //
@@ -12,7 +13,7 @@ import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { TEXT, lookOf, raised, seenOver } from "./shared/look.js";
+import { TEXT, lookOf, seenOver } from "./shared/look.js";
 import { HELD, isStill } from "./shared/motion.js";
 import { AROUND_IMAGE, captionOf, imageBox, within } from "./shared/page.js";
 import { tipOn } from "./shared/tip.js";
@@ -23,7 +24,6 @@ const GOES = { duration: 240, easing: "ease-out" },
 const APART = 12, // Between two pictures on the track.
   ROUND = 8, // The room's corner, and that of a picture's edge.
   RIM = 4, // Enough to reach the tip of such a corner.
-  ARROW = 40,
   INSET = 12;
 const SMALL = 36, // How tall a small picture is, and how wide at least and at most.
   LEAST = 24,
@@ -31,8 +31,9 @@ const SMALL = 36, // How tall a small picture is, and how wide at least and at m
   RING = 3, // What the ring of the one you're on takes on each side.
   TIGHT = 2,
   UNDER = 8;
-const MARK = 20, // A mark beside the count, with its gap.
-  WORDS = 220, // What a picture's words keep beside the small ones.
+const ARROW = 32,
+  MARK = 20, // A mark beside the arrows, with its gap.
+  WORDS = 220, // What a picture's words keep at most beside the small ones.
   LINE = 19;
 const LEAST_HIGH = 240,
   OVER = 1.25,
@@ -277,7 +278,6 @@ export class Groups {
       slide = this.slide(key, index),
       far = room.wide + APART;
     this.drawn(doc, group, index);
-    const turn = (by) => (cx) => this.step(doc, index, by, cx);
     const uneven = all.some((i) => {
       const { size } = picture(i),
         fits = size && within(size, room.wide - 2, room.high - 2);
@@ -352,11 +352,6 @@ export class Groups {
           .rounded(ROUND)
           .overflow_hidden()
           .when(tinted, (e) => e.bg(lookOf(t).over))
-          .on_hover((on, cx) => {
-            if (on) this.near = key;
-            else if (this.near === key) this.near = null;
-            cx.notify();
-          })
           // Herdr opens a picture that's out of sight, and hands it to the graphics card only as it comes in, which stops the window for 50 to 70ms
           // with a 4K one (2026-12-25). A dot of each nobody can see has that over with before the press.
           .children(
@@ -384,88 +379,63 @@ export class Groups {
           .children(
             slide.left.length && tinted ? [corners(`round-${key}`, room, room.high, ground, [false, true])] : [],
           )
-          .children([
-            this.arrow(t, `group-prev-${key}`, -1, nth > 0, room, turn(-1)),
-            this.arrow(t, `group-next-${key}`, 1, nth < all.length - 1, room, turn(1)),
-          ])
       );
     };
     return {
       id: key,
       ...room,
       stage,
-      foot: (words) => this.foot(t, key, words, { doc, group, nth, room, column, picture, marks }, cx),
+      // On its words and arrows too, since a press there moves the picture.
+      over: (on, cx) => {
+        if (on) this.near = key;
+        else if (this.near === key) this.near = null;
+        cx.notify();
+      },
+      foot: (words) => this.foot(t, key, words, { doc, group, index, nth, room, column, picture, marks }, cx),
     };
   }
-  // With nowhere to go it can't be seen, and still takes the press, or one too many at the last picture would enlarge it.
-  arrow(t, id, by, on, room, press) {
-    const chevron = () =>
-      svg(`mods/tc-docs/chevron-${by < 0 ? "left" : "right"}.svg`)
-        .size(ARROW / 2)
-        .flex_none();
-    return div()
-      .id(`${id}-at`)
-      .absolute()
-      .top(Math.round((room.high - ARROW) / 2))
-      .map((e) => (by < 0 ? e.left(INSET) : e.right(INSET)))
-      .rounded_full()
-      .border_1()
-      .border_color(t.foreground + "33") // It has to be found on a picture as dark as it is.
-      .bg(t.popover)
-      .map(raised.tip)
-      .opacity(on ? 1 : 0)
-      .transition("opacity", 120)
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .child(
-        on
-          ? iconButton(
-              id,
-              chevron(),
-              true,
-              t,
-              (cx) => {
-                cx.stop_propagation();
-                press(cx);
-              },
-              by < 0 ? "Previous image" : "Next image",
-              ARROW / 2,
-            )
-              .size(ARROW - 2)
-              .text_color(t.foreground)
-          : h_flex()
-              .size(ARROW - 2)
-              .items_center()
-              .justify_center()
-              .child(chevron().text_color(t.dim)),
-      );
-  }
-  // The words of the one that shows, which one it is, and the small ones, from one edge of the picture to the other. It's as tall as the longest words need, so nothing under it moves.
-  foot(t, key, words, { doc, group, nth, room, column, picture, marks }, cx) {
+  // The words of the one that shows, the arrows with which one it is, and the small ones, from one edge of the picture to the other. It's as
+  // tall as the longest words need, and the room over it as the tallest picture, so an arrow stays under the pointer from press to press.
+  foot(t, key, words, { doc, group, index, nth, room, column, picture, marks }, cx) {
     const { all } = group,
       said = all.map((i) => captionOf(doc.blocks, i, picture(i).size)),
       count = `${nth + 1} of ${all.length}`,
-      figured = figuresPx(`${all.length} of ${all.length}`, TEXT);
+      turns = figuresPx(`${all.length} of ${all.length}`, TEXT) + 2 * (ARROW + TIGHT);
     const sizes = all.map((i) => smallSize(picture(i).size)),
       starts = [0];
     for (const { wide } of sizes) starts.push(starts.at(-1) + wide + 2 * RING + TIGHT);
     const whole = starts.at(-1) - TIGHT,
-      space = room.wide - figured - 2 * INSET - (said.some(Boolean) ? WORDS : 0),
+      space =
+        room.wide -
+        turns -
+        3 * INSET - // As `wide` takes off beside the small ones.
+        Math.min(WORDS, Math.ceil(Math.max(...said.map((one) => (one ? textPx(one, TEXT) * 1.05 : 0))))),
       strip = whole <= space ? whole : space >= 3 * (MOST / 1.5) ? space : 0;
     // It moves only as far as brings the one after or before in, so the small ones stay under the pointer as long as they can.
     const from = starts[Math.max(0, nth - 1)],
       to = starts[Math.min(all.length, nth + 2)] - TIGHT,
       start = Math.min(Math.max(0, whole - strip), Math.max(Math.min(this.starts.get(key) ?? 0, from), to - strip));
     if (strip) this.starts.set(key, start);
-    // With no small ones to be on, what's marked on another picture shows beside the count, which always has the room for it.
+    // With no small ones to be on, what's marked on another picture shows beside the arrows, which always have the room for it.
     const others = strip ? [] : all.filter((_i, k) => k !== nth).map(marks),
-      counted = figured + (strip ? 0 : MARK),
+      counted = turns + (strip ? 0 : MARK),
       mark = others.some(({ comment }) => comment)
         ? svg("mods/tc-docs/message-square-fill.svg").size(12).text_color(t.foreground)
         : others.some(({ fresh }) => fresh)
           ? div().size(8).rounded(4).bg(t.unread)
           : null;
     const wide = Math.min(column, room.wide - counted - (strip ? strip + INSET : 0) - 2 * INSET),
-      lines = Math.max(1, ...said.map((one) => (one ? Math.ceil((textPx(one, TEXT) * 1.05) / wide) : 1)));
+      lines = Math.max(1, ...said.map((one) => (one ? Math.ceil((textPx(one, TEXT) * 1.05) / wide) : 1))),
+      row = strip ? SMALL + 2 * RING : ARROW;
+    const arrow = (by, id, tip) =>
+      iconButton(
+        `${id}-${key}`,
+        `mods/tc-docs/arrow-${by < 0 ? "left" : "right"}.svg`,
+        nth + by in all,
+        t,
+        (cx) => this.step(doc, index, by, cx),
+        tip,
+      ).size(ARROW);
     const small = (i, k) => {
       const { path, size, clip } = picture(i),
         { wide, high } = sizes[k],
@@ -541,7 +511,7 @@ export class Groups {
     return h_flex()
       .id(`foot-${key}`)
       .w(room.wide)
-      .h(Math.max(SMALL + 2 * RING, lines * LINE))
+      .h(Math.max(row, lines * LINE))
       .mt(UNDER)
       .items_start()
       .cursor_default()
@@ -549,29 +519,38 @@ export class Groups {
         div()
           .flex_1()
           .min_w(0)
+          .pt(Math.max(0, Math.floor((row - lines * LINE) / 2))) // One line is level with the count.
           .text_size(TEXT)
           .line_height(`${LINE}px`)
           .children(words ? [div().w(wide).child(words)] : []),
       )
       .child(
         h_flex()
-          .h(strip ? SMALL + 2 * RING : LINE)
+          .h(row)
           .flex_none()
           .gap(INSET)
-          .items_start()
+          .items_center()
           .text_size(TEXT)
           .text_color(t.dim)
           .child(
-            div()
+            h_flex()
               .w(counted)
-              .h(LINE)
+              .h(row)
               .flex_none()
-              .flex()
               .items_center()
               .justify_end()
-              .gap(6)
-              .children(mark ? [mark] : [])
-              .child(figures(count, TEXT)),
+              .gap(TIGHT)
+              .children(mark ? [div().mr(4).child(mark)] : [])
+              .child(arrow(-1, "group-prev", "Previous image"))
+              .child(
+                div()
+                  .flex_1()
+                  .max_w(turns - 2 * (ARROW + TIGHT))
+                  .flex()
+                  .justify_center()
+                  .child(figures(count, TEXT)),
+              )
+              .child(arrow(1, "group-next", "Next image")),
           )
           .children(
             strip

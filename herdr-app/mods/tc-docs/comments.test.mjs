@@ -2004,7 +2004,17 @@ async function gallery(body = GROUP) {
     key = `${KEY}|${first}`;
   const foot = () => text(page.at(`foot-${key}`)),
     high = () => [style(page.at(`stage-${key}`), "h"), style(page.at(`foot-${key}`), "h")];
-  return { ...page, know, first, key, foot, high, next: `group-next-${key}`, prev: `group-prev-${key}` };
+  return {
+    ...page,
+    know,
+    first,
+    key,
+    footId: `foot-${key}`,
+    foot,
+    high,
+    next: `group-next-${key}`,
+    prev: `group-prev-${key}`,
+  };
 }
 
 test("pictures on touching lines are one group: an arrow or a small one goes to its picture and words, in the same room", async () => {
@@ -2017,13 +2027,48 @@ test("pictures on touching lines are one group: an arrow or a small one goes to 
   await page.click(`group-to-${page.key}-2`);
   assert.match(page.foot(), /A close look.*3 of 3/);
   assert.deepEqual(page.high(), was);
-  assert.equal(page.at(page.next), null); // Nothing after the last one, but its place still takes a press meant for it.
-  let stopped = 0;
-  page.at(`${page.next}-at`).handlers.on_mouse_down({}, { stop_propagation: () => stopped++ });
-  assert.equal(stopped, 1, "or one press too many would enlarge it");
+  await page.click(page.next); // One press too many.
+  assert.match(page.foot(), /3 of 3/);
+  assert.equal(page.docs.zoomed, null);
+  assert.equal(find(page.at(`stage-${page.key}`), page.next), null, "nothing lies over a picture");
   await page.click(page.prev);
   assert.match(page.foot(), /2 of 3/);
   assert.equal(find(page.draw(), `stage-${KEY}|${page.part("Words under") + 1}`), null); // One alone is no group.
+});
+
+test("a group that opens its doc goes back to its first picture too", async () => {
+  const { docs, at, click } = await gallery("# Plan\n\n![From the road](wide.png)\n![The tower](tall.png)\n\nWords.\n"),
+    first = docs.doc().blocks.findIndex(({ kind }) => kind === "image"),
+    key = `${KEY}|${first}`;
+  assert.equal(first, 0, "its title is drawn apart from its pieces");
+  await click(`group-next-${key}`);
+  await click(`group-prev-${key}`);
+  assert.match(text(at(`foot-${key}`)), /From the road.*1 of 2/);
+});
+
+test("beside twenty small pictures, short words still have room for one line", async () => {
+  const page = await gallery(
+      `# Plan\n\nIntro.\n\n## One\n\n${Array.from({ length: 20 }, (_, i) => `![Take ${i + 1}](wide.png)`).join("\n")}\n\nEnd.\n`,
+    ),
+    { textPx } = await loadMod("../shared/lines.js"),
+    [words] = findAll(page.at(page.footId), (e) => style(e, "w") && text(e) === "Take 1");
+  assert.ok(page.at(`strip-${page.key}`));
+  assert.ok(style(words, "w") >= textPx("Take 20", 13));
+});
+
+test("the pictures beside the one that shows are ready while the pointer is on it or its line, also as a press there ends", async () => {
+  const page = await gallery(),
+    beside = () => findAll(page.at(`stage-${page.key}`), (e) => style(e, "w") === 1).length,
+    around = page.at(`around-${page.key}`);
+  assert.equal(beside(), 0);
+  assert.ok(
+    find(around, `foot-${page.key}`) && !around.handlers.on_click,
+    "Herdr has one that takes presses left for as long as the button is down",
+  );
+  around.handlers.on_hover(true, page.cx);
+  assert.equal(beside(), 1);
+  page.at(`around-${page.key}`).handlers.on_hover(false, page.cx);
+  assert.equal(beside(), 0);
 });
 
 test("a picture keeps round corners where the room cuts it as it slides, at its own height and in the color around it", async () => {
