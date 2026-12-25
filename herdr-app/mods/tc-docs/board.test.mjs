@@ -98,13 +98,7 @@ test("each request is under where it stands, with what's new on top, and a colum
     want(5, "live", 0.2 * HOUR),
     want(6, "answered", 2 * HOUR),
   ]);
-  assert.deepEqual(columns(page), [
-    "Needs you1",
-    "Being worked on2",
-    "Not started1",
-    "Finished today1",
-    "Answered today1",
-  ]);
+  assert.deepEqual(columns(page), ["Needs you1", "Being worked on2", "Not started1", "Finished today2"]);
   assert.deepEqual(cards(page, "working"), ["asked-3", "asked-2"]);
   assert.equal(text(page.at("board-empty")), "Nothing in Waits for a date");
 });
@@ -364,6 +358,106 @@ test("a column and its cards are drawn again when what they say changes", async 
     page.held.list = list;
     assert.deepEqual(stale(), [], JSON.stringify(list.map(({ title, more, stands }) => [title, more, stands])));
   }
+});
+
+// ---- what went live today besides
+
+const live = (id, by, title, ago = HOUR, more = {}) => ({
+  id,
+  kind: "shipped",
+  at: Date.now() - ago,
+  by,
+  title,
+  change: null,
+  repo: "shop",
+  links: [],
+  ...more,
+});
+const today = (page) => [
+  ...new Set(
+    findAll(page.at("section-asked"), (n) => /^(asked-\d+|landed-s\d+)$/.test(n.elementId ?? "")).map(
+      (n) => n.elementId,
+    ),
+  ),
+];
+
+test("what came of a request is said once, as that request, and the rest that went live is beside it", async () => {
+  const { aloneIn } = await loadMod("tc-docs/asked-landed.js"),
+    entries = [
+      live("s1", "nav", "The menu stays", HOUR),
+      live("s2", "nav", "A test for it", 4 * HOUR),
+      live("s3", "pay", "Refunds go out", 2 * HOUR),
+      live("s4", "hq", "The board landed", 3 * HOUR),
+    ],
+    alone = (...asks) => aloneIn(entries, asks).map(({ entry }) => entry.id);
+  assert.deepEqual(alone(), ["s1", "s2", "s3", "s4"]);
+  assert.deepEqual(alone(want(1, "live", 0.9 * HOUR, { by: "nav", went: Date.now() - 0.9 * HOUR })), [
+    "s2",
+    "s3",
+    "s4",
+  ]);
+  assert.deepEqual(alone(want(1, "live", 9 * HOUR, { by: null, title: "refunds go out" })), ["s1", "s2", "s4"]);
+  assert.deepEqual(alone(want(1, "working", HOUR, { by: "nav", went: Date.now() - HOUR })), ["s1", "s2", "s3", "s4"]);
+  assert.deepEqual(alone(want(1, "live", HOUR, { by: "hq", went: Date.now() - HOUR })), ["s1", "s2", "s3", "s4"]);
+});
+
+test("only a request that went live today takes what went live today", async () => {
+  const { aloneIn } = await loadMod("tc-docs/asked-landed.js"),
+    // Noon is the hour here (test/midday.mjs).
+    entries = [live("s1", "nav", "Update the packages", 2 * HOUR)],
+    alone = (stands, ago, more = {}) =>
+      aloneIn(entries, [want(1, stands, ago, { by: "nav", went: Date.now() - ago, ...more })]).map(
+        ({ entry }) => entry.id,
+      );
+  assert.deepEqual(alone("live", 1 * HOUR), [], "marked live an hour after its work was");
+  assert.deepEqual(alone("live", 16 * HOUR), ["s1"], "yesterday's stands under Finished earlier");
+  assert.deepEqual(
+    alone("done", 30 * 24 * HOUR, { by: "", title: "Update the packages" }),
+    ["s1"],
+    "so does last month's",
+  );
+  assert.deepEqual(alone("answered", 1 * HOUR), ["s1"], "an answer isn't something that went live");
+  assert.deepEqual(alone("live", 5 * HOUR), ["s1"], "it was live before this was");
+});
+
+test("a change two sessions closed on is the request's all the same", async () => {
+  const { aloneIn } = await loadMod("tc-docs/asked-landed.js"),
+    entries = [live("s1", "hq", "The menu stays", HOUR), live("s2", "nav", "The menu stays", 2 * HOUR)];
+  assert.deepEqual(aloneIn(entries, [want(1, "live", HOUR, { by: "nav", went: Date.now() - HOUR })]), []);
+});
+
+test("Finished today has the newest few of all that went live, and the rest is in Activity", async () => {
+  const entries = Array.from({ length: 12 }, (_, i) => live(`s${i}`, `one-${i}`, `Change ${i}`, (i + 1) * 60_000)),
+    asks = [want(1, "live", 90_000, { went: Date.now() - 90_000 }), want(2, "next")],
+    page = await mod(asks, { height: 2100 });
+  Object.defineProperty(page.it.log, "entries", { get: () => entries, set() {} });
+  assert.deepEqual(columns(page), ["Not started1", "Finished today13"]);
+  assert.deepEqual(
+    today(page),
+    ["asked-2", "asked-1", ...[0, 1, 2, 3, 4, 5].map((n) => `landed-s${n}`)],
+    "one you haven't seen is on top",
+  );
+  assert.equal(text(page.at("board-requests-today-all")), "See all in Activity");
+  assert.match(text(page.at("landed-s0")), /^Change 0\S+$/, "one nobody asked for says only what it is and when");
+  page.click("asked-as-list");
+  assert.match(text(page.at("section-asked")), /New since you looked1Ask 1.*Not started1Finished today12$/);
+  page.click("asked-group-today");
+  assert.ok(page.at("landed-s0"));
+});
+
+test("nothing that lands moves the list while the pointer is on it", async () => {
+  const entries = [live("s1", "nav", "The menu stays")],
+    page = await mod([want(1, "live", 2 * HOUR), want(2, "next")]);
+  let now = entries;
+  Object.defineProperty(page.it.log, "entries", { get: () => now, set() {} });
+  assert.deepEqual(columns(page), ["Not started1", "Finished today2"]);
+  const { handlers } = page.at("section-asked");
+  handlers.on_mouse_move({}, page.cx);
+  page.draw();
+  now = [live("s2", "pay", "Refunds go out", 1000), ...entries];
+  assert.deepEqual(columns(page), ["Not started1", "Finished today2"]);
+  handlers.on_hover(false, page.cx);
+  assert.deepEqual(columns(page), ["Not started1", "Finished today3"]);
 });
 
 // ---- another list of work

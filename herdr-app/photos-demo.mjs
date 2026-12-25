@@ -504,7 +504,21 @@ function addBoard(home) {
       };
     });
   });
-  logged(home, all);
+  // And what went live that nobody asked for: one session's by itself, and HQ's own.
+  const shipped = (id, minutes, by, title) => ({
+    id,
+    at: new Date(now - minutes * 60_000).toISOString(),
+    kind: "shipped",
+    title,
+    by,
+    repo: "shop",
+    links: [],
+  });
+  logged(home, [
+    ...all,
+    shipped("b1", 31, "Faster tests", "The tests take half as long"),
+    shipped("b2", 58, "hq", "A newer list of countries"),
+  ]);
   // And a second list of work beside them, as docs/mods.md has it.
   const at = (hours) => new Date(now - hours * 3_600_000).toISOString(),
     ticket = (id, state, title, rest = {}) => ({ id, state, title, ...rest }),
