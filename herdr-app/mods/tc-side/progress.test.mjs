@@ -20,6 +20,7 @@ test("one that gets nowhere for a while says so, and stops once it does", () => 
   assert.equal(it.look([agent()], T + QUIET_MS - 1), false);
   assert.equal(it.says("t1", T + QUIET_MS - 1), "");
   assert.equal(it.look([agent()], T + QUIET_MS), true);
+  assert.equal(it.look([agent()], T + QUIET_MS + 60_000), false, "its next minute waits for the half minute");
   assert.equal(it.says("t1", T + QUIET_MS), "Quiet 20m");
   assert.equal(it.look([agent({}, { ctx: "41% 164K/400K" })], T + QUIET_MS + 1000), true);
   assert.equal(it.says("t1", T + QUIET_MS + 1000), "");

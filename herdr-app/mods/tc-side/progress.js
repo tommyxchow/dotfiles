@@ -23,7 +23,7 @@ export class Progress {
     this.known = known;
     this.said = "";
   }
-  // One look at them all. Says whether what a row says of it is another now.
+  // One look at them all. Says whether another one is quiet now, or one no longer. Its minutes go along with the draw each half minute (agents.js).
   look(terminals, now = Date.now()) {
     const { known } = this,
       here = new Set();
@@ -35,7 +35,7 @@ export class Progress {
       if (known.get(k.address)?.done !== done) known.set(k.address, { done, at: now });
     }
     for (const address of [...known.keys()]) if (!here.has(address)) known.delete(address);
-    const said = [...known.keys()].map((address) => this.says(address, now)).join("|"),
+    const said = [...known.keys()].filter((address) => this.says(address, now)).join("|"),
       changed = said !== this.said;
     this.said = said;
     return changed;
