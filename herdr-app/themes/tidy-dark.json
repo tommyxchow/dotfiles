@@ -23,8 +23,9 @@
   ],
   "colors": {
     "surface": "#100f0f",
-    "canvas": "#0b0a0a",
+    "canvas": "#050505",
     "chrome": "#0b0a0a",
+    "pane_edge": "#100f0f",
     "popover": "#222120",
     "raised": "#2e2d2b",
     "hover": "#fffcf00d",

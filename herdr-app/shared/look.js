@@ -303,6 +303,8 @@ export const ROLES = {
   error_words: (t) => t.ansi9,
   // A button that ends work for good.
   ends: (t) => t.ansi1,
+  // The edge of a pane in the window's frame, which the layout takes (make-layout.mjs): a line only where the frame can't be darker.
+  pane_edge: (t) => t.background,
 };
 // What a theme can also name, and Tidy doesn't: what fills and lines lean toward, what's behind something new, and its own colors for code.
 export const OPTIONAL = [

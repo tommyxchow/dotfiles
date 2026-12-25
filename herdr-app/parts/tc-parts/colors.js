@@ -7,6 +7,7 @@ export const JOBS = [
       ["background", "the page"],
       ["surface", "the page, by Herdr's name"],
       ["canvas", "behind the panels"],
+      ["pane_edge", "around a pane, with gaps"],
       ["chrome", "the sidebar and the tabs"],
       ["popover", "what floats"],
       ["raised", "a step over the page"],

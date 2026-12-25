@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { apart, contrast, convert, on, put, readable } from "./bearded.mjs";
+import { apart, calmed, contrast, convert, on, put, readable, trueRed } from "./bearded.mjs";
 import { themeGaps } from "./check-themes.mjs";
 import { BEARDED } from "./shared/bearded.js";
 import { ROLES, dress } from "./shared/look.js";
@@ -113,6 +113,27 @@ test("a color that reads well stays as it is, and one that doesn't only gets lig
   assert.deepEqual([colors.working, colors.finished], ["#d8b840", "#40c060"]);
   const blue = (c) => parseInt(c.slice(5), 16) > parseInt(c.slice(1, 3), 16);
   assert.ok(blue(readable("#3060c0", ["#101214"], 4.5, true)) && blue(readable("#40b0ff", ["#f4f5f6"], 4.5, false)));
+});
+
+test("a dark one stays dark with only a hint of its color, and in each the window's frame is behind the panels", () => {
+  const blue = (c) => parseInt(c.slice(5), 16) - parseInt(c.slice(1, 3), 16),
+    arc = "#1c2433"; // Arc Reversed's page.
+  assert.ok(contrast(calmed(arc), "#000000") < contrast(arc, "#000000"));
+  assert.ok(blue(calmed(arc)) > 0 && blue(calmed(arc)) <= 8, calmed(arc));
+  assert.equal(calmed("#0f0f0f"), "#0f0f0f", "one that's dark and gray already is left alone");
+  for (const from of [DARK, LIGHT]) {
+    const { background, colors } = convert(from),
+      over = (color) => contrast(color, "#000000");
+    assert.ok(over(colors.canvas) < over(colors.chrome) && over(colors.canvas) < over(background));
+    if (from === DARK) assert.ok(over(colors.chrome) <= over(background));
+  }
+});
+
+test("what needs you is red in every theme, never its orange", () => {
+  const green = (c) => parseInt(c.slice(3, 5), 16) - parseInt(c.slice(5), 16);
+  assert.ok(green("#e35535") > 20);
+  assert.ok(green(trueRed("#e35535")) < 12, trueRed("#e35535"));
+  assert.equal(trueRed("#c62f52"), "#c62f52", "a red one is as it was");
 });
 
 test("of two rules for the same thing in code the later one counts, as in VS Code", () => {

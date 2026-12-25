@@ -79,6 +79,42 @@ function nearest(color, isGood, lighter) {
 export const readable = (color, grounds, least, dark) =>
   nearest(color, (one) => grounds.every((ground) => contrast(one, ground) >= least), dark);
 
+// The panels say things with color, so in a dark theme what they stand on has only a hint of its own: a strong one makes a mud of the red light,
+// and a light one takes the darkness you picked a dark theme for (Tommy on Arc Reversed, 12/25: "we still keep most of the darkish background").
+const HINT = 0.009, // How colorful it is at most, in OKLab.
+  DEEP = 0.17; // As light as Tidy's page. What's lighter comes most of the way down to it.
+export const calmed = (color) => {
+  const [L, a, b] = lab(color),
+    strong = Math.hypot(a, b),
+    keeps = strong > HINT ? HINT / strong : 1,
+    rgb = rgbOf([L > DEEP ? DEEP + (L - DEEP) * 0.4 : L, a * keeps, b * keeps]);
+  return hex(rgb.map((v) => 255 * curved(Math.min(1, Math.max(0, v)))));
+};
+// What the panes and the sidebar's panel stand in (frame.js). In dark it's darker than both. In light it's a step darker than the page, and the
+// panel is halfway from it to white.
+export function backdrop(page, side, dark) {
+  if (dark) {
+    const low = light(side) < light(page) ? side : page;
+    return { chrome: low, canvas: mix(low, "#000000", 0.5) };
+  }
+  let canvas = side;
+  while (lab(page)[0] - lab(canvas)[0] < 0.045) canvas = mix(canvas, "#000000", 0.01);
+  return { chrome: mix(canvas, "#ffffff", 0.5), canvas };
+}
+// The red of what needs you, a theme's own unless that's an orange, which is brown over a dark page and too near its amber.
+const ORANGE = [30, 90],
+  RED = 23; // The hue of the light's own red (light-colors.js), in degrees.
+export function trueRed(color) {
+  const [L, a, b] = lab(color),
+    hue = (Math.atan2(b, a) * 180) / Math.PI,
+    strong = Math.hypot(a, b),
+    at = (RED * Math.PI) / 180;
+  if (hue < ORANGE[0] || hue > ORANGE[1]) return color;
+  return hex(
+    rgbOf([L, strong * Math.cos(at), strong * Math.sin(at)]).map((v) => 255 * curved(Math.min(1, Math.max(0, v)))),
+  );
+}
+
 // ---- One of theirs as one of ours (themes/tidy-dark.json has every name Herdr and our panels ask for)
 
 const WORDS = 4.5,
@@ -86,12 +122,17 @@ const WORDS = 4.5,
 const NAMES = ["Black", "Red", "Green", "Yellow", "Blue", "Magenta", "Cyan", "White"];
 
 export function convert({ colors: ui, tokenColors }) {
-  const page = on("#000000", ui["editor.background"]),
-    ink = on(page, ui["editor.foreground"]),
-    side = on(page, ui["sideBar.background"]),
-    dark = light(page) < light(ink),
+  const theirs = on("#000000", ui["editor.background"]),
+    ink = on(theirs, ui["editor.foreground"]),
+    dark = light(theirs) < light(ink),
+    page = dark ? calmed(theirs) : theirs,
+    { chrome: side, canvas } = backdrop(
+      page,
+      dark ? calmed(on(theirs, ui["sideBar.background"])) : on(theirs, ui["sideBar.background"]),
+      dark,
+    ),
     // A step past their own in dark, where a shadow hardly shows, so what floats stands clear of what lies flat.
-    menu = on(page, ui["menu.background"]),
+    menu = dark ? calmed(on(page, ui["menu.background"])) : on(page, ui["menu.background"]),
     float = dark ? mix(menu, ink, 0.03) : menu,
     raised = on(float, ui["list.activeSelectionBackground"]),
     grounds = [page, side, float];
@@ -105,6 +146,7 @@ export function convert({ colors: ui, tokenColors }) {
     mark = (color) => readable(color, grounds, MARKS, dark);
   const terminal = (bright) => NAMES.map((name) => on(page, ui[`terminal.ansi${bright}${name}`])),
     [, red, green, yellow, blue, magenta, cyan] = terminal(""),
+    needs = trueRed(red),
     accent = on(page, ui["textLink.foreground"]),
     clear = (color, from) => from.every((one) => apart(mark(color), mark(one)) >= APART);
   // What's new to you and a link are in the theme's own accent, unless that's too near a color that already means something, as ruby is
@@ -143,7 +185,8 @@ export function convert({ colors: ui, tokenColors }) {
     ansi,
     colors: {
       surface: page,
-      canvas: side,
+      canvas,
+      pane_edge: contrast(page, canvas) < 1.02 ? mix(page, ink, 0.16) : page,
       chrome: side,
       popover: float,
       raised,
@@ -160,13 +203,13 @@ export function convert({ colors: ui, tokenColors }) {
       solid: ink,
       solid_foreground: page,
       working: mark(yellow),
-      blocked: mark(red),
+      blocked: mark(needs),
       done: word(fresh),
       idle: dim,
       unknown: dim,
-      needs: mark(red),
-      needs_words: word(red),
-      needs_count: word(red, [mix(side, red, 0.2)]),
+      needs: mark(needs),
+      needs_words: word(needs),
+      needs_count: word(needs, [mix(side, needs, 0.2)]),
       wrong: word(inCode("constant.numeric")),
       working_words: word(yellow),
       finished: mark(green),
