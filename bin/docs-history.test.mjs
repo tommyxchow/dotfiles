@@ -280,7 +280,7 @@ test("videos, a phone's copies, files over 10 MB, and a git repo inside ~/docs a
 });
 
 test("twelve sessions at once lose no doc, mix up no names, and leave no lock", async (t) => {
-  const h = started(t);
+  const h = patient(started(t));
   const input = (i) =>
     JSON.stringify({
       session_id: `id-${i}`,
@@ -318,23 +318,46 @@ test("twelve sessions at once lose no doc, mix up no names, and leave no lock", 
   h.git("fsck", "--strict");
 });
 
-// Gives up on a lock after half a second, for a test where nothing lets go of it.
+// Lets the script's own waits pass at once: its clock stands still but for them. Each one also runs `code`, which can go by how long
+// it has `waited`.
+function waitsPass(h, code = "") {
+  const file = path.join(h.dir, "waits.mjs");
+  fs.writeFileSync(
+    file,
+    `
+import fs from "node:fs";
+const start = Date.now();
+let waited = 0;
+Date.now = () => start + waited;
+Atomics.wait = (array, index, value, ms) => { waited += ms; ${code} };
+`,
+  );
+  h.env.NODE_OPTIONS = `--import=${pathToFileURL(file).href}`;
+}
+// Gives up on a lock after half a second of that clock, for a test where nothing lets go of it.
 const hurried = (h) => {
   h.env.DOCS_HISTORY_WAIT_MS = "500";
+  waitsPass(h);
+  return h;
+};
+// Never gives up on it, for saves that wait for each other, however slow the computer is.
+const patient = (h) => {
+  h.env.DOCS_HISTORY_WAIT_MS = "120000";
   return h;
 };
 
-test("a locked index: waits for a git command that finishes", async (t) => {
+test("a locked index: waits for a git command that finishes", (t) => {
   const h = started(t);
-  const lock = path.join(h.history, "index.lock");
+  const lock = path.join(h.history, "index.lock"),
+    ended = path.join(h.dir, "ended");
   fs.writeFileSync(lock, "");
   h.write("nav/plan.md", "two\n");
-  const child = spawn(process.execPath, [script, "save"], { env: h.env, stdio: "inherit" });
-  const ended = new Promise((resolve) => child.on("exit", resolve));
-  await new Promise((resolve) => setTimeout(resolve, 1500));
-  assert.equal(child.exitCode, null, "it gave up, or went around the lock");
-  fs.rmSync(lock);
-  assert.equal(await ended, 0);
+  // The git command ends once the save has waited for it for 1.5 seconds. Its lock is moved then, which only works while it's there.
+  const [from, to] = [lock, ended].map((file) => JSON.stringify(file));
+  waitsPass(h, `if (waited - ms < 1500 && waited >= 1500) fs.renameSync(${from}, ${to});`);
+  const result = h.run("save");
+  assert.equal(result.status, 0, `it gave up: ${result.stderr}`);
+  assert.ok(fs.existsSync(ended), "it went around the lock");
   assert.equal(h.git("show", "HEAD:nav/plan.md"), "two\n");
 });
 
@@ -366,25 +389,42 @@ test("locks a killed save left behind are cleared once they are old", (t) => {
   );
 });
 
-// Loaded ahead of the script: pauses it after it sees an old lock and inside its first git command
-// under the lock, and writes down when each happens, so two saves meet at the worst moment.
+// Loaded ahead of the script: writes down when it sees an old lock, when it's refused the lock after that, and when its first git
+// command under the lock runs. At the moments in UNTIL it holds still until one of those there has happened, so two saves
+// meet at the worst moment.
 const SLOW = `
 import fs from "node:fs";
 import child from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
-const { WHO, EVENTS, SEEN_MS, RESET_MS } = process.env;
-const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(ms));
-const note = (what) => fs.appendFileSync(EVENTS, WHO + " " + what + "\\n");
-const { statSync } = fs, { execFileSync } = child;
-let seen = false;
+const { WHO, EVENTS } = process.env;
+const UNTIL = { "late saw": ["quick in"], "quick in": ["late refused", "late in"] };
+const { statSync, writeFileSync } = fs, { execFileSync } = child;
+const isLock = (file) => String(file).endsWith("docs-history.lock");
+const note = (what) => {
+  fs.appendFileSync(EVENTS, WHO + " " + what + "\\n");
+  const until = UNTIL[WHO + " " + what],
+    seen = () => fs.readFileSync(EVENTS, "utf8").split("\\n");
+  if (until)
+    for (const end = Date.now() + 60_000; Date.now() < end && !seen().some((one) => until.includes(one));)
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+};
+let saw = false;
 fs.statSync = (file, ...rest) => {
   const stat = statSync(file, ...rest);
-  if (!seen && String(file).endsWith("docs-history.lock") && Date.now() - stat.mtimeMs > 300_000) { seen = true; note("saw"); pause(SEEN_MS); }
+  if (!saw && isLock(file) && Date.now() - stat.mtimeMs > 300_000) { saw = true; note("saw"); }
   return stat;
+};
+fs.writeFileSync = (file, ...rest) => {
+  try {
+    return writeFileSync(file, ...rest);
+  } catch (err) {
+    if (saw && isLock(file)) note("refused");
+    throw err;
+  }
 };
 child.execFileSync = (command, args, options) => {
   if (args[0] !== "reset") return execFileSync(command, args, options);
-  note("in"); pause(RESET_MS); note("out");
+  note("in"); note("out");
   return execFileSync(command, args, options);
 };
 syncBuiltinESMExports();
@@ -392,7 +432,7 @@ syncBuiltinESMExports();
 
 test("several saves at once recover from a killed save's locks", async (t) => {
   for (let round = 0; round < 3; round++) {
-    const h = started(t);
+    const h = patient(started(t));
     for (const name of ["docs-history.lock", "index.lock"]) {
       fs.writeFileSync(path.join(h.history, name), "");
       old(path.join(h.history, name));
@@ -467,7 +507,7 @@ syncBuiltinESMExports();
 });
 
 test("two saves that find the same old lock still run one after the other", async (t) => {
-  const h = started(t);
+  const h = patient(started(t));
   const lock = path.join(h.history, "docs-history.lock"),
     events = path.join(h.dir, "events"),
     slow = path.join(h.dir, "slow.mjs");
@@ -477,17 +517,17 @@ test("two saves that find the same old lock still run one after the other", asyn
   old(lock);
   h.write("nav/plan.md", "two\n");
   const seen = () => fs.readFileSync(events, "utf8").trim().split("\n");
-  const save = (who, seenMs, resetMs) =>
+  const save = (who) =>
     new Promise((resolve) => {
-      const env = { ...h.env, WHO: who, EVENTS: events, SEEN_MS: seenMs, RESET_MS: resetMs };
+      const env = { ...h.env, WHO: who, EVENTS: events };
       spawn(process.execPath, ["--import", pathToFileURL(slow).href, script, "save"], { env, stdio: "inherit" }).on(
         "exit",
         resolve,
       );
     });
-  const late = save("late", 2000, 0);
+  const late = save("late");
   while (!seen().includes("late saw")) await new Promise((resolve) => setTimeout(resolve, 20));
-  const quick = save("quick", 0, 4000);
+  const quick = save("quick");
   assert.deepEqual(await Promise.all([late, quick]), [0, 0]);
   const order = seen().filter((line) => / (in|out)$/.test(line));
   assert.deepEqual(order, ["quick in", "quick out", "late in", "late out"]);
