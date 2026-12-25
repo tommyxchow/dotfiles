@@ -924,7 +924,8 @@ export default class Tabs extends View {
           openMenu(e?.position, { width: 200, height: menuTall(2) }, { tab: "tab", target: { id } });
         });
       const card = `card-${id}`,
-        tipped = el.map(tipOn(t, `tab-${id}`, says));
+        nth = ids.indexOf(id) + 1,
+        tipped = el.map(tipOn(t, `tab-${id}`, says && { ...says, keys: keysFor("tab.select", nth) }));
       const inside = this.slot(
         t,
         face.about

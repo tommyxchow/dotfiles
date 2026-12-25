@@ -51,6 +51,7 @@ import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { foldArrow, lights } from "./shared/motion.js";
+import { keysFor } from "./shared/shortcut.js";
 import { DEFAULT_COLOR, PALETTE, markFill } from "./shared/space-colors.js";
 import { watchedPath } from "./shared/watched-path.js";
 import { DRAWN, tipOn } from "./shared/tip.js";
@@ -1199,6 +1200,7 @@ export class SpaceList {
   // agents are is in the counts under it.
   compact({ w, g, known }, t, fill) {
     const emoji = EMOJI.exec(w.name)?.[0],
+      nth = spaces().findIndex((one) => one.id === w.id) + 1,
       { corner } = lookOf(t);
     return railCell(
       h_flex()
@@ -1214,7 +1216,7 @@ export class SpaceList {
         .when(!w.active, (el) => el.map(lights(t, `space-${w.id}`)))
         .on_click(() => run("space.select", { id: w.id }))
         .on_mouse_down("right", (e) => this.menu(w, e, known ? g : undefined))
-        .map(tipOn(t, `space-${w.id}`, w.name))
+        .map(tipOn(t, `space-${w.id}`, { title: w.name, keys: keysFor("space.select", nth) }))
         .child(emoji ? div().text_size(14).child(emoji) : letterMark(w.name, fill)),
     );
   }

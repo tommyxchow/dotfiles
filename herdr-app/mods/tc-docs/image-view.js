@@ -714,7 +714,7 @@ export class ImageView {
               .border_color(line)
               .bg(t.popover)
               .p(1),
-          ).child(button("zoomed-x", "x", "Close", close)),
+          ).child(button("zoomed-x", "x", { title: "Close", keys: ["Esc"] }, close)),
         )
         // The zoom stays there, dimmed, for a picture that can't be shown, so the arrows hold still.
         .when(Boolean(size || among), (e) =>
@@ -809,7 +809,7 @@ export class ImageView {
     const step = (id, glyph, tip, by, on) => button(id, glyph, tip, (cx) => among.step(by, cx), on);
     const parts = [
       has.steps && [
-        step("zoomed-prev", "arrow-left", "Previous image (Left)", -1, among.at > 1),
+        step("zoomed-prev", "arrow-left", { title: "Previous image", keys: ["←"] }, -1, among.at > 1),
         has.count &&
           div()
             .id("zoomed-at")
@@ -821,10 +821,16 @@ export class ImageView {
             .font_medium()
             .text_color(t.foreground)
             .child(figures(`${among.at} of ${among.of}`, TEXT)),
-        step("zoomed-next", "arrow-right", "Next image (Right)", 1, among.at < among.of),
+        step("zoomed-next", "arrow-right", { title: "Next image", keys: ["→"] }, 1, among.at < among.of),
       ],
       has.zoom && [
-        button("zoomed-out", "minus", "Zoom out", (cx) => this.zoom(1 / STEP, this.middle(), cx), Boolean(inside)),
+        button(
+          "zoomed-out",
+          "minus",
+          { title: "Zoom out", keys: ["−"] },
+          (cx) => this.zoom(1 / STEP, this.middle(), cx),
+          Boolean(inside),
+        ),
         word(
           "zoomed-real",
           div()
@@ -835,9 +841,23 @@ export class ImageView {
           "Actual size",
           (cx) => this.real(cx),
         ),
-        button("zoomed-in", "plus", "Zoom in", (cx) => this.zoom(STEP, this.middle(), cx), Boolean(size)),
+        button(
+          "zoomed-in",
+          "plus",
+          { title: "Zoom in", keys: ["+"] },
+          (cx) => this.zoom(STEP, this.middle(), cx),
+          Boolean(size),
+        ),
       ],
-      has.fit && [word("zoomed-fit", "Fit", "Fit to the window", (cx) => this.go(this.fit(), cx), Boolean(inside))],
+      has.fit && [
+        word(
+          "zoomed-fit",
+          "Fit",
+          { title: "Fit to the window", keys: ["0"] },
+          (cx) => this.go(this.fit(), cx),
+          Boolean(inside),
+        ),
+      ],
       [has.copy && copy],
       [
         ...buttons,
