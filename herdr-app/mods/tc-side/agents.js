@@ -463,8 +463,9 @@ export class AgentList {
     });
   }
 
-  // With the window hidden the small town has nothing that moves, and no tick of its own to see it.
+  // With the window hidden the two towns have nothing that moves, and no tick of their own to see it.
   holdStill(cx) {
+    this.town.sees(cx);
     this.strip.sees(cx);
   }
 
@@ -976,7 +977,7 @@ export class AgentList {
           picture,
           scene: this.town.scene(picture),
           day: cards.asOpened(id, "day", this.town.asked?.day),
-          falling: () => this.town.falling(picture, cards.openingOf(id), () => cards.on === id, t.motion.cx),
+          alive: () => this.town.alive(picture, cards.openingOf(id), () => cards.on === id),
           unlit: () => this.town.unlit(picture, cards.openingOf(id), () => cards.on === id, t.motion.cx),
         },
         open,

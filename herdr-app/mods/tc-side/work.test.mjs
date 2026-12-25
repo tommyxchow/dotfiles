@@ -74,6 +74,7 @@ async function sidebar({
   const asked = [],
     tasks = [],
     timers = [],
+    clock = { at: 0 },
     ticks = [], // What it does again and again, each with how often.
     all = [hq, ...workers],
     found = {
@@ -131,8 +132,8 @@ async function sidebar({
       every: (ms, fn) => {
         ticks.push([ms, fn]);
       },
-      after: (_ms, fn) => {
-        timers.push(fn);
+      after: (ms, fn) => {
+        timers.push(Object.assign((cx) => fn(cx), { at: clock.at + ms }));
       },
     },
     notify() {
@@ -193,6 +194,18 @@ async function sidebar({
     markOf,
     fire: () => {
       for (const fn of timers.splice(0)) fn(cx);
+    },
+    // Only the ones whose time comes in the next `ms`, one after the other, with what they start.
+    pass: (ms) => {
+      const until = clock.at + ms;
+      for (;;) {
+        const next = timers.reduce((a, b) => (b.at <= until && !(a?.at <= b.at) ? b : a), null);
+        if (!next) break;
+        timers.splice(timers.indexOf(next), 1);
+        clock.at = next.at;
+        next(cx);
+      }
+      clock.at = until;
     },
     // What it does four times a second.
     beat: () => {
@@ -1436,9 +1449,9 @@ test("on a day with nothing yet an empty town is drawn for the sidebar, with onl
   assert.equal(row("town-strip-drawn"), null);
 });
 
-test("snow comes down for a few seconds as the card opens, never over its words, and with less motion asked for not at all", async (t) => {
+test("snow comes down for as long as the card is open, never over its words, and with less motion asked for not at all", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date(2027, 0, 15, 13).getTime() });
-  const { restOn, row, fire, side, cx, settle } = await sidebar(town({ fresh: [] })),
+  const { restOn, row, pass, side, cx, settle } = await sidebar(town({ fresh: [] })),
     has = (name) => (node) => node.calls?.some(([its]) => its === name),
     falls = () => findAll(row("town-falls"), has("spin")),
     openings = () => findAll(row("town-falls"), has("overflow_hidden"));
@@ -1457,13 +1470,29 @@ test("snow comes down for a few seconds as the card opens, never over its words,
     0,
     "a slide draws the whole sidebar at every frame",
   );
-  fire();
-  assert.equal(falls().length, 0, "then it's over");
+  const many = falls().length;
+  pass(60_000);
+  assert.equal(falls().length, many);
   side.agents.cards.reset();
   setStill(true);
-  t.after(() => setStill(false));
   restOn("hq-shipped");
   assert.equal(falls().length, 0);
+  setStill(false);
+  assert.ok(falls().length > 0);
+  // Behind another window it's still, and what beats four times a second is what sees it go and come.
+  const real = globalThis.window;
+  let isFront = false;
+  globalThis.window = { ...real, is_window_active: () => isFront };
+  t.after(() => (globalThis.window = real));
+  let draws = 0;
+  side.agents.town.redraw = () => draws++;
+  side.agents.town.tick(cx);
+  side.agents.town.tick(cx);
+  assert.deepEqual([falls().length, draws], [0, 1]);
+  isFront = true;
+  side.agents.town.tick(cx);
+  assert.equal(draws, 2);
+  assert.ok(falls().length > 0);
 });
 
 test("the town is drawn a while after the last thing shipped, once, with nothing said of what it was, and later when the computer can't now", async (t) => {

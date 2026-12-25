@@ -4,27 +4,14 @@
 
 import { appHome, exec, readTextFile } from "herdr";
 import { warn } from "./tc.js";
-import { columnsOf, halfOf } from "./town-wheels.js";
+import { fallsOn } from "./card-moves.js";
 import { dayOf } from "./shared/activity.js";
 import { appOf } from "./shared/activity-view.js";
 import { isTyping } from "./shared/keep-typing.js";
 import { isDark } from "./shared/look.js";
 import { NEXT, isStill } from "./shared/motion.js";
 import { shippedOn } from "./shared/shipped.js";
-import {
-  BLOCK,
-  DRAWING,
-  SAYS,
-  WIDE,
-  floorsOf,
-  happens,
-  hoursOf,
-  keyOf,
-  launchOf,
-  saysOf,
-  stripsOf,
-  townOf,
-} from "./town.js";
+import { DRAWING, floorsOf, happens, hoursOf, keyOf, launchOf, saysOf, stripsOf, townOf } from "./town.js";
 
 const FOLDER = "shipped-town",
   LIST = `${FOLDER}/town.json`;
@@ -40,12 +27,6 @@ const SOON_MS = 15_000,
   LATER_MS = 3 * 60_000,
   FAILED_MS = 30 * 60_000,
   NEVER_MS = 24 * 3600_000;
-// When half of what falls in the card is gone, and when all of it is. The card is round for this many blocks.
-const FALLS_UNTIL = [
-    [6500, 1],
-    [7000, 0],
-  ],
-  CORNER = 7;
 // The windows are dark until the card has come in.
 const LIGHTS_MS = 240;
 const LEFT_MS = 1000; // From then until the rocket has left its pad, however many windows were new.
@@ -81,8 +62,9 @@ export class TownPicture {
     this.power = null; // Whether it ran on its battery, as { battery, at }.
     this.asksPower = false;
     this.nth = null;
-    this.falls = null;
     this.night = null;
+    this.open = null; // The card that was opened last, as { nth, isUp }.
+    this.isFront = true;
     this.scenes = new WeakMap();
     this.redraw = (cx) => cx.notify();
   }
@@ -112,8 +94,15 @@ export class TownPicture {
     return { ...asked, key: keyOf(asked), day };
   }
 
+  // Nothing else draws the card as the window goes behind another, or comes back.
+  sees(cx) {
+    if (inFront() === this.isFront) return;
+    this.isFront = !this.isFront;
+    if (this.open?.isUp()) this.redraw(cx);
+  }
   // Four times a second while the sidebar can be seen and nothing slides, so nearly every one of these ends at once.
   tick(cx, now = Date.now()) {
+    this.sees(cx);
     if (!this.wants || now < this.lookAt) return;
     const { rows, at } = this.wants;
     // With the sidebar folded there's nothing to draw for. Right past midnight the rows are still yesterday's.
@@ -282,28 +271,11 @@ export class TownPicture {
       });
     return this.night;
   }
-  // What comes down in the card's `nth` opening (town-wheels.js, `columnsOf`), for a few seconds: never over the words or past the card's round
-  // corner. The long photo of the best day has none.
-  falling(picture, nth, isUp, cx) {
-    if (nth !== null && nth !== this.falls?.nth) {
-      const { high, ground, most } = this.scene(picture).town,
-        top = (left, right) =>
-          left * BLOCK < SAYS.left + SAYS.wide
-            ? high - (SAYS.top + SAYS.high) / BLOCK
-            : high - (right < WIDE ? 0 : CORNER);
-      const falls = (this.falls = {
-        nth,
-        halves: isStill() || most ? 0 : 2,
-        all: columnsOf(picture.now, { nth, ground, top }),
-      });
-      if (falls.halves && falls.all.length)
-        for (const [ms, halves] of FALLS_UNTIL)
-          cx.timer.after(ms, (cx) => {
-            falls.halves = halves;
-            if (this.falls === falls && isUp()) this.redraw(cx);
-          });
-    }
-    return this.falls ? halfOf(this.falls.all, this.falls.halves) : [];
+  // What moves in the card's `nth` opening (card-moves.js), as { falls }.
+  alive(picture, nth, isUp) {
+    if (nth !== null && nth !== this.open?.nth) this.open = { nth, isUp };
+    if (isStill() || !inFront() || !this.open) return { falls: [] };
+    return { falls: fallsOn(picture, this.scene(picture).town, this.open.nth) };
   }
   saw(now, picture, launch) {
     const seen = this.seen(now),

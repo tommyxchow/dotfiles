@@ -68,8 +68,8 @@ const GOES_UP = { duration: 1300, easing: "ease-in-out" },
 
 // The town as the top of the card (hover-card.js, `head`). `scene` is what lies over `picture`, `day` what the words say of it, and
 // `unlit` says how what's new lights up, or null with nothing to light (`TownPicture.unlit`), and
-// `falling` the snow, petals or leaves that come down.
-export function shippedTown(t, rows, { picture, scene, day, unlit, falling }, open) {
+// `alive` what moves (`TownPicture.alive`).
+export function shippedTown(t, rows, { picture, scene, day, unlit, alive }, open) {
   const wide = WIDE * BLOCK,
     high = picture.high * BLOCK,
     curve = lookOf(t).box - 1,
@@ -188,7 +188,7 @@ export function shippedTown(t, rows, { picture, scene, day, unlit, falling }, op
             .left(0)
             .w(wide)
             .h(high)
-            .children(falling().map((one) => turning(one, { left: 0, bottom: 0, px: BLOCK }))),
+            .children(alive().falls.map((one) => turning(one, { left: 0, bottom: 0, px: BLOCK }))),
         )
         .child(
           h_flex()

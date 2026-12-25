@@ -72,8 +72,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   memory is short, and the card then has today's last one, or only its list. For a launch you haven't seen it also draws the town before it
   and the rocket alone, and the card moves that one (`launched` in `shipped-card.js`), once a day for passing yesterday and once for the
   most in a week. The month picks the season, and what stands beside the houses is `standsOn` in `town.js`: one thing for each season, and a lit tree from
-  December 1 through January 6. Snow, petals and leaves lie in the picture, and for seven seconds as the card opens some still come down,
-  on wheels that turn (`tc-side/town-wheels.js`). After a change to how it's laid out or drawn, raise `DRAWING` in `town.js`.
+  December 1 through January 6. Snow, petals and leaves lie in the picture, and for as long as the card is open in the window in front some still come down,
+  on wheels that turn (`tc-side/card-moves.js`, `town-wheels.js`). After a change to how it's laid out or drawn, raise `DRAWING` in `town.js`.
 - **The small town at the sidebar's bottom** (`tc-side/town-strip.js`) is drawn with every picture, on a day with nothing yet too, as the
   card's place in a wide, low room: the same moon, bridge, water and light by the hour. Its sky fades out at the top (`MELTS` in `town.js`), so it has no edge in
   either theme. The sessions that stand there come from one more picture, `pets-*.webp`, kept until the holiday, the
