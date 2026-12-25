@@ -187,3 +187,29 @@ test("an address made to be slow to judge is judged at once", () => {
   assert.equal(mayAsk(link), false);
   assert.ok(performance.now() - from < 100, "a pattern that tries every way to split it");
 });
+
+test("nor is one that lifts a watch, bans or lets in, whoever it's for", () => {
+  all(
+    [
+      "https://example.org/unwatch/42",
+      "https://example.org/users/42/ban",
+      "https://example.org/otp/123456",
+      "https://example.org/users/42/kick",
+      "https://example.org/posts/7/unpublish",
+      "https://example.org/members/9/promote",
+      "https://example.org/accounts/9/suspend",
+      "https://example.org/cache/purge",
+    ],
+    false,
+  );
+  all(
+    [
+      "https://example.org/blog/why-we-ban-one-letter-names",
+      "https://example.org/wiki/Urban_planning",
+      "https://example.org/docs/otp",
+      "https://example.org/docs/purge",
+      "https://example.org/wiki/Travel_ban",
+    ],
+    true,
+  );
+});

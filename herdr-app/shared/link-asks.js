@@ -6,13 +6,13 @@
 // that opens with one. In a longer one, like `how-to-delete-a-branch-in-git`, they're a title's, unless who or what it's for stands beside it.
 const ACTS = new Set(
   (
-    "abbestellen abmelden accept account accounts acknowledge activate admin allow apply approve archive auth authenticate authorize build buy callback cancel cart challenge checkin checkout " +
-    "claim click close complete confirm confirmation connect consent create deactivate decline delete deny deploy destroy disable dismiss " +
-    "do donate download enable enroll execute exec export follow grant invitation invitations invite invites join key leave like login logoff logon logout " +
-    "magic mark merge mute oauth off onboarding open optin optout order password pay payment ping preferences publish purchase rate recover redeem redirect " +
+    "abbestellen abmelden accept account accounts acknowledge activate admin allow apply approve archive auth authenticate authorize ban build buy callback cancel cart challenge checkin checkout " +
+    "claim click close complete confirm confirmation connect consent create deactivate decline delete demote deny deploy destroy disable dismiss " +
+    "do donate download enable enroll execute exec export follow grant invitation invitations invite invites join key kick leave like login logoff logon logout " +
+    "magic mark merge mute oauth off onboarding open optin optout order otp password pay payment ping preferences promote publish purchase purge rate recover redeem redirect " +
     "register registration reject remove renew reply report reset respond resend restart restore resume revoke rsvp run saml save secret send session sessions share " +
-    "signin signoff signon signout signup snooze sso start stop submit subscribe subscription subscriptions token tokens track transfer trigger unblock undo unfollow unlock " +
-    "unsub unsubscribe unsubscribes update upgrade upload validate verification verify vote webhook webhooks withdraw yes"
+    "signin signoff signon signout signup snooze sso start stop submit subscribe subscription subscriptions suspend token tokens track transfer trigger unban unblock undo unfollow unlock unmute " +
+    "unpublish unsub unsubscribe unsubscribes unsuspend unwatch update upgrade upload validate verification verify vote webhook webhooks withdraw yes"
   ).split(" "),
 );
 const ACT_WORDS = 3;
@@ -32,12 +32,12 @@ const SHORT =
 // Public pages with a random part in their address all the same: a screen in Mobbin's library.
 const KNOWN =
   /^https:\/\/mobbin\.com\/(?:screens|flows|sites\/sections)\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\?utm_[a-z_]+=[\w-]{1,30}(?:&utm_[a-z_]+=[\w-]{1,30})*)?$/;
-// Under one of these a word like `sessions` can be what the page is about, where nothing says whose. A verb never is.
+// Under one of these a word like `sessions` can be what the page is about, where nothing says whose. So can a few verbs that are just as often a topic, like `purge`.
 const ABOUT = new Set("articles blog docs documentation guide guides wiki".split(" ")),
   TOPICS = new Set(
     (
-      "account accounts admin auth connect invitations key order payment preferences registration report session sessions " +
-      "subscription subscriptions verification"
+      "account accounts admin auth ban connect invitations key kick order otp payment preferences promote purge registration report session " +
+      "sessions subscription subscriptions suspend verification"
     ).split(" "),
   );
 const YEAR = /^(?:19|20)\d\d$/,
