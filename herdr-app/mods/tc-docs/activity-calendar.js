@@ -1,6 +1,6 @@
-// Activity by the week, beside its days (activity-page.js). A week has a row a day with the hours across: who worked when, side by
-// side, with dots for what shipped, went wrong and was decided.
-// activity-week.js works it out. A day's bars are one drawing with nothing to press in it, and what follows the pointer is a small view over it.
+// Activity by the week and by the month, beside its days (activity-page.js). A week has a row a day with the hours across: who worked when, side by
+// side, with dots for what shipped, went wrong and was decided. A month has how much shipped each day and its one big thing.
+// activity-week.js and month-days.js work them out. A day's bars are one drawing with nothing to press in it, and what follows the pointer is a small view over it.
 
 import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
@@ -18,12 +18,15 @@ import { scrollBar } from "./shared/scroll-bar.js";
 import { boxes } from "./shared/shapes.js";
 import { shownStatus } from "./shared/waiting.js";
 import { capital } from "./shared/decision.js";
+import { MONTH_MOST, Month } from "./activity-month.js";
+import { monthStart, monthWords } from "./month-days.js";
 import { BAR, DAYS, DOT, dayIn, later, midnight, under, weekOf, weekWords } from "./activity-week.js";
 
 // How Activity shows what happened. It opens on the days, and what you picked stays until Docs is loaded again.
 const VIEWS = [
   { id: "day", label: "Day" },
   { id: "week", label: "Week" },
+  { id: "month", label: "Month" },
 ];
 export const isView = (id) => VIEWS.some((view) => view.id === id);
 // Whether the title, the search's icon and the switch have room side by side on a page this narrow.
@@ -41,6 +44,7 @@ const LABEL = 96,
   NARROW = 700; // Less than this, and a day's name is short and has no count.
 const NAME_LEAST = 52; // Less of a name that's cut than this says nothing, and the card has it.
 const HOUR_LEAST = 40; // How much room an hour's name needs.
+const KEY_ROOM = 290; // What the arrows, the month's key and a gap between them take beside the month's name.
 const HEAD = 24; // The hours, or the names of the weekdays.
 const LINES_MOST = 6; // In a card.
 // One dot for those that would lie over each other, since where a drawing covers itself it's left empty.
@@ -57,6 +61,7 @@ export class Calendar {
     this.page = page;
     this.view = "day";
     this.end = null; // Midnight the last day of the week starts at, or null for today.
+    this.month = new Month(this);
     this.scroll = ScrollHandle.new();
     this.cards = new HoverCards();
     this.cards.redraw = () => page.onPage(() => {});
@@ -80,14 +85,18 @@ export class Calendar {
     this.scroll.scroll_to_item(0);
     if (this.page.log.ready) this.work();
   }
-  // For a page that moved: the view it had, at the week it was on.
+  // For a page that moved: the view it had, at the week or the month it was on.
   goOn(view, from, cx) {
     this.show(view);
-    if (from !== null) this.turnTo(from, cx);
+    if (from === null) return;
+    if (view === "week") return this.turnTo(from, cx);
+    this.month.start = from;
+    this.work();
   }
   // Works out what the view shows, at the press or in a timer of its own and never in a draw: Herdr cuts a draw off at 50ms, and one that
   // had this to do on a busy PC would never be whole.
   work() {
+    if (this.view === "month") this.month.days();
     if (this.view !== "week") return;
     const { days, hours } = this.week();
     if (this.at) for (const day of days) this.lay(day, hours, this.at);
@@ -210,6 +219,13 @@ export class Calendar {
     await log.load(cx);
   }
   turn(by, cx) {
+    if (this.view === "month") {
+      this.month.turn(by);
+      this.cards.reset();
+      this.work();
+      cx.notify();
+      return;
+    }
     this.turnTo(later(this.end ?? midnight(Date.now()), by * DAYS), cx);
   }
   turnTo(end, cx) {
@@ -264,10 +280,12 @@ export class Calendar {
   }
   draw(t, layout, { shows, away }, cx) {
     const { left, column, tight, top } = layout,
-      { at } = this,
+      month = this.view === "month",
+      at = month ? this.sized(layout, MONTH_MOST) : this.at,
       { room } = at;
-    this.tick(cx, () => shows() && !away);
-    const { over, rows } = this.drawWeek(t, at, cx);
+    if (month) this.month.fill(cx);
+    else this.tick(cx, () => shows() && !away);
+    const { over, rows } = month ? this.month.draw(t, at, cx) : this.drawWeek(t, at, cx);
     return v_flex()
       .size_full()
       .child(
@@ -332,12 +350,14 @@ export class Calendar {
 
   // Which days they are, a step to those before and after, and what the dots mean.
   bar(t, { room }) {
-    const { log } = this.page,
+    const month = this.view === "month",
+      { log } = this.page,
       now = Date.now(),
-      start = later(this.end ?? midnight(now), 1 - DAYS),
-      first = this.earliest(),
-      latest = this.end === null,
-      words = weekWords(this.end ?? midnight(now));
+      start = month ? (this.month.start ?? monthStart(now)) : later(this.end ?? midnight(now), 1 - DAYS),
+      first = this.earliest(month),
+      latest = (month ? this.month.start : this.end) === null,
+      words = month ? monthWords(start) : weekWords(this.end ?? midnight(now)),
+      name = month ? "month" : "week";
     const dots = [
       ["shipped", "Shipped"],
       ["wrong", "Went wrong"],
@@ -355,11 +375,12 @@ export class Calendar {
           .gap(2)
           .ml(-7) // So the arrow, and not its button's edge, stands over the grid's.
           .items_center()
-          .child(step("before", "arrow-left", first < start || log.more, -1, "The week before"))
-          .child(step("after", "arrow-right", !latest, 1, "The week after"))
+          .child(step("before", "arrow-left", first < start || (!month && log.more), -1, `The ${name} before`))
+          .child(step("after", "arrow-right", !latest, 1, `The ${name} after`))
           .child(div().ml(6).text_size(14).font_medium().text_color(t.foreground).child(words)),
       )
-      .when(room >= legend + 220, (el) =>
+      .when(month && room >= textPx(words, 14) + KEY_ROOM, (el) => el.children(this.month.key(t)))
+      .when(!month && room >= legend + 220, (el) =>
         el.child(
           h_flex()
             .gap(16)
@@ -378,8 +399,12 @@ export class Calendar {
       );
   }
   // When the first thing it could show happened.
-  earliest() {
-    return this.page.log.closes.reduce((first, { at }) => Math.min(first, at), Infinity);
+  earliest(month) {
+    if (!month) return this.page.log.closes.reduce((first, { at }) => Math.min(first, at), Infinity);
+    let first = null;
+    for (const days of [this.month.commits(), this.month.came?.days ?? []])
+      for (const [day] of days) if (first === null || day < first) first = day;
+    return first ? new Date(`${first}T00:00`).getTime() : Infinity;
   }
 
   drawWeek(t, at, cx) {

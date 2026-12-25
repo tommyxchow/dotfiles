@@ -1,0 +1,337 @@
+// Activity by the month (activity-calendar.js): how much shipped each day and its one big thing, on the green of Home's commit squares. A press goes to the day.
+
+import { div } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { home, readTextFile } from "herdr";
+import * as fs from "fs/promises";
+import { ACTIVITY_DIR, dayIn as dayOfFile, dayOf, entriesInSteps, linesIn, summariesOf } from "./shared/activity.js";
+import { ENDED_MS } from "./shared/activity-view.js";
+import { figures } from "./shared/figures.js";
+import { longDay } from "./shared/format.js";
+import { textPx, wordLines } from "./shared/lines.js";
+import { TEXT, lookOf, mix } from "./shared/look.js";
+import { lights } from "./shared/motion.js";
+import { only, projectIn } from "./shared/projects.js";
+import { tipOn } from "./shared/tip.js";
+import { stateWords } from "./shared/work-states.js";
+import { strengths } from "./home-grid.js";
+import { byDay, digestOf, monthStart, oneSentence, weeksIn } from "./month-days.js";
+
+const SMALL = 12;
+export const MONTH_MOST = 1720; // Past this a day's few words are one long line.
+const CELL_LEAST = 92,
+  CELL_MOST = 176,
+  WORDS_AT = 96; // From how wide a day has words, and not only a number.
+const TINTS = [0, 0.08, 0.13, 0.18, 0.24]; // A day's fill, weaker than a commit square's, since words stand on it.
+const KEPT = "activity.days"; // What each older day came to, which doesn't change any more.
+const KEPT_AS = 1; // Another number has them all worked out again.
+
+const read = (key) => {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? null;
+  } catch {
+    return null;
+  }
+};
+
+export class Month {
+  constructor(calendar) {
+    this.calendar = calendar;
+    this.start = null; // Midnight the month starts at, or null for this one.
+    this.older = null;
+  }
+  // By whole months, as far as this one.
+  turn(by) {
+    const start = monthStart(this.start ?? Date.now(), by);
+    this.start = start >= monthStart(Date.now()) ? null : start;
+  }
+
+  // What each day came to: from the log for those it has read, and as it was kept for the older ones.
+  daysFrom() {
+    const { log, looseIn } = this.calendar.page;
+    return [log.entries, log.summaries, this.older, only(), looseIn];
+  }
+  isMade(from = this.daysFrom()) {
+    return Boolean(this.came?.from.every((one, i) => one === from[i]));
+  }
+  days() {
+    const { log } = this.calendar.page,
+      project = only(),
+      from = this.daysFrom();
+    if (this.isMade(from)) return this.came.days;
+    const days = new Map();
+    for (const [day, { all, by }] of Object.entries(this.older?.days ?? {})) {
+      const said = project ? by[project] : all;
+      if (said) days.set(day, said);
+    }
+    for (const [day, entries] of byDay(this.calendar.page.ours(log.entries))) {
+      const said = digestOf(entries);
+      days.set(day, { ...said, says: oneSentence((!project && log.summaryOf(day)?.now) || said.says) });
+    }
+    this.came = { from, days };
+    return days;
+  }
+  // Works out the days before those the log has read, one at a time, since a month of them at once is longer than Herdr lets anything take.
+  // It does so again once the log has moved on, since a page left open for days would miss the day that fell out of it.
+  fill(cx) {
+    const { log } = this.calendar.page,
+      first = log.since ? dayOf(log.since) : null;
+    if (!this.older) {
+      const kept = read(KEPT);
+      this.older = kept?.as === KEPT_AS && kept.days ? kept : { as: KEPT_AS, days: {} };
+    }
+    if (this.filled === first || (this.filling && Date.now() - this.filling.at < ENDED_MS)) return;
+    const began = (this.filling = { at: Date.now() });
+    cx.spawn(async (cx) => {
+      try {
+        await this.fillTo(first, began, cx);
+        this.filled = first;
+      } finally {
+        if (this.filling === began) this.filling = null;
+      }
+    });
+  }
+  // `alive.at` is when it last got somewhere, so a long one isn't taken for one Herdr ended.
+  async fillTo(first, alive, cx) {
+    if (!first) return; // The log has read all there is.
+    const dir = `${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`,
+      files = (await fs.readdir(dir).catch(() => []))
+        .map((file) => (typeof file === "string" ? file : file.name))
+        .filter((name) => name.endsWith(".jsonl") && dayOfFile(name))
+        .sort(),
+      held = new Map(),
+      // A file's lines, or null where it couldn't be read. Each is asked for by the days on both its sides.
+      linesOf = async (at) => {
+        if (!held.has(at)) {
+          const text = files[at] ? await readTextFile(`${dir}/${files[at]}`).catch(() => null) : "";
+          await cx.sleep(1);
+          held.set(at, typeof text === "string" ? linesIn([text]) : null);
+        }
+        return held.get(at);
+      };
+    let shown = Date.now();
+    for (const [at, file] of files.entries()) {
+      const day = dayOfFile(file);
+      if (day >= first) break;
+      if (this.older.days[day]) continue;
+      // A push in the night can be about the day before's work.
+      const before = await linesOf(at - 1),
+        own = await linesOf(at),
+        after = await linesOf(at + 1); // HQ can sum a day up after midnight.
+      held.delete(at - 1);
+      if (!before || !own || !after) continue; // Kept as it is, it would be wrong for good, so the next look tries again.
+      const steps = entriesInSteps([...before, ...own]);
+      let step;
+      // A busy day is a quarter of a second of work, so it's in short steps, as the log's own is.
+      do {
+        await cx.sleep(1);
+        step = steps.next();
+      } while (!step.done);
+      const entries = step.value.filter((entry) => dayOf(entry.at) === day),
+        all = digestOf(entries);
+      all.says = oneSentence(summariesOf([...own, ...after]).get(day)?.now ?? all.says);
+      const by = Object.fromEntries(
+        [...Map.groupBy(entries, projectIn)].flatMap(([name, some]) => (name ? [[name, digestOf(some)]] : [])),
+      );
+      this.older = { as: KEPT_AS, days: { ...this.older.days, [day]: { all, by } } };
+      localStorage.setItem(KEPT, JSON.stringify(this.older)); // Each as it's done, so a window closed midway keeps the rest.
+      alive.at = Date.now();
+      if (alive.at - shown > 1000) {
+        shown = alive.at;
+        cx.notify();
+      }
+      await cx.sleep(1);
+    }
+    cx.notify();
+  }
+  // How many commits each day has, as Home last counted them, for the days before there was a log too.
+  commits() {
+    const text = localStorage.getItem("commits");
+    if (!this.counted || this.counted.text !== text || this.counted.project !== only()) {
+      const project = only(),
+        days = Object.entries(read("commits")?.days ?? {}).map(([day, repos]) => [
+          day,
+          project ? (repos[project] ?? 0) : Object.values(repos).reduce((sum, n) => sum + n, 0),
+        ]);
+      this.counted = { text, project, days: new Map(days) };
+    }
+    return this.counted.days;
+  }
+
+  // What the green stands for, since the number on it is what shipped.
+  key(t) {
+    if (!this.commits().size) return [];
+    return [
+      h_flex()
+        .gap(4)
+        .items_center()
+        .text_size(SMALL)
+        .text_color(t.dim)
+        .child(div().mr(4).child("Fewer commits"))
+        .children(
+          TINTS.map((tint) =>
+            div()
+              .size(11)
+              .rounded(2)
+              .bg(mix(t.background, t.finished, tint || 0.03)),
+          ),
+        )
+        .child(div().ml(4).child("More")),
+    ];
+  }
+  draw(t, { narrow, room, height, top }, cx) {
+    const now = Date.now(),
+      weeks = weeksIn(this.start ?? monthStart(now), now),
+      days = this.calendar.worked(cx, this.came?.days ?? new Map(), this.isMade()),
+      commits = this.commits(),
+      by = commits.size ? (day) => commits.get(day) ?? 0 : (day) => days.get(day)?.shipped ?? 0,
+      strength = strengths(
+        weeks.map((week) => ({ days: week.map(({ day, is }) => ({ count: is === "ahead" ? 0 : by(day) })) })),
+      ),
+      // Where each day starts, so the last one ends at the page's edge whatever is left over.
+      starts = Array.from({ length: 8 }, (_, i) => Math.round((i * (room - 1)) / 7)),
+      from = [...days.keys()].reduce((first, day) => (day < first ? day : first), "9"), // Nobody wrote down what was done before.
+      tall =
+        narrow || room / 7 < WORDS_AT
+          ? Math.max(56, Math.min(CELL_LEAST, (room / 7) * 0.9))
+          : Math.max(CELL_LEAST, Math.min(CELL_MOST, Math.floor((height - top - 180) / weeks.length)));
+    const over = weeks[0].map(({ at }, i) =>
+      div()
+        .absolute()
+        .left(starts[i] + 10)
+        .top(4)
+        .text_size(SMALL)
+        .line_height("16px")
+        .text_color(t.dim)
+        .child(longDay(at).slice(0, 3)),
+    );
+    const rows = weeks.map((week, w) => {
+      const cells = week.map((one) => ({
+        ...one,
+        ...(one.is === "ahead" ? {} : days.get(one.day)),
+        commits: one.is === "ahead" ? 0 : (commits.get(one.day) ?? 0),
+        strong: one.is === "ahead" ? 0 : strength(by(one.day)),
+        known: one.is !== "ahead" && (one.day >= from || by(one.day) > 0),
+      }));
+      return this.calendar.page.views.row(
+        t,
+        `month-${week[0].day}`,
+        (t) =>
+          h_flex()
+            .w(room)
+            .children(
+              cells.map((one, i) =>
+                this.cell(t, one, {
+                  wide: starts[i + 1] - starts[i],
+                  tall,
+                  last: i === 6,
+                  foot: w === weeks.length - 1,
+                }),
+              ),
+            ),
+        { look: JSON.stringify([cells, room, tall]), tall },
+      );
+    });
+    return { over, rows };
+  }
+  cell(t, one, { wide, tall, last, foot }) {
+    const { at, day, number, is, out, shipped = 0, wrong = 0, says = "", commits, strong, known } = one,
+      id = `activity-in-${day}`,
+      { rule } = lookOf(t),
+      words = wide >= WORDS_AT,
+      room = wide - 20,
+      went = [`${wrong} went wrong`, `${wrong} wrong`].find((one) => textPx(one, SMALL) <= room),
+      // A color on the green needs more of the text's own to be read.
+      on = (color) => (strong > 0 ? mix(color, t.foreground, 0.3) : color),
+      any = shipped + wrong > 0 || Boolean(says),
+      many = shipped || commits,
+      unit = shipped ? "shipped" : commits === 1 ? "commit" : "commits",
+      most = Math.max(1, Math.floor((tall - 40 - (wrong ? 18 : 0)) / 18)),
+      lines = words && says ? wordLines(says, TEXT, room, most) : [],
+      cut = says && (!words || lines.at(-1)?.endsWith("…"));
+    const face = div()
+      .id(id)
+      .relative()
+      .w(wide + (last ? 1 : 0))
+      .h(tall + (foot ? 1 : 0))
+      .flex_none()
+      .overflow_hidden()
+      .border_l(1)
+      .border_t(1)
+      .when(last, (el) => el.border_r(1))
+      .when(foot, (el) => el.border_b(1))
+      .border_color(rule)
+      .when(strong > 0, (el) => el.bg(mix(t.background, t.finished, TINTS[strong])))
+      .when(out, (el) => el.opacity(0.55));
+    const el = any
+      ? face
+          .cursor_pointer()
+          .map(lights(t, id, { radius: 0, color: `${t.foreground}0d`, press: `${t.foreground}1a` }))
+          .on_click(() => this.calendar.page.onPage((cx) => this.calendar.open(at, cx)))
+          .when(Boolean(cut), (el) => el.map(tipOn(t, id, { title: longDay(at), under: says })))
+      : face;
+    return el.child(
+      v_flex()
+        .size_full()
+        .px(10)
+        .py(8)
+        .gap(5)
+        .child(
+          h_flex()
+            .h(20)
+            .flex_none()
+            .justify_between()
+            .items_center()
+            .child(
+              h_flex()
+                .h(20)
+                .text_size(TEXT)
+                .map((el) =>
+                  is === "today"
+                    ? el
+                        .px(7)
+                        .ml(-7)
+                        .items_center()
+                        .rounded(10)
+                        .bg(t.foreground)
+                        .text_color(t.background)
+                        .font_semibold()
+                    : el
+                        .items_center()
+                        .text_color(known && !out ? t.foreground : t.dim)
+                        .when(known, (el) => el.font_semibold()),
+                )
+                .child(number),
+            )
+            .when(many > 0 && wide >= 60, (el) =>
+              el.child(
+                h_flex()
+                  .gap(4)
+                  .text_size(SMALL)
+                  .text_color(on(shipped ? t.finished_words : t.dim))
+                  .child(figures(many, SMALL))
+                  .when(wide >= 128, (el) => el.child(unit)),
+              ),
+            ),
+        )
+        .when(lines.length > 0, (el) =>
+          el.child(
+            v_flex()
+              .text_size(TEXT)
+              .line_height("18px")
+              .text_color(t.foreground)
+              .children(lines.map((line) => div().whitespace_nowrap().child(line))),
+          ),
+        )
+        .when(wrong > 0 && Boolean(went), (el) =>
+          el.child(div().flex_1()).child(
+            div()
+              .text_size(SMALL)
+              .line_height("16px")
+              .text_color(on(stateWords(t, "wrong")))
+              .child(went),
+          ),
+        ),
+    );
+  }
+}

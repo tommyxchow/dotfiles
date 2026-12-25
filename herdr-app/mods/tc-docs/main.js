@@ -43,7 +43,7 @@
 //   `read=<path>` opens a doc right away where pages open,
 //   for a click elsewhere or when you ask a session to see it, and `read=<path>#<question or section>` at that place.
 //   `activity` opens Activity there, `activity=<id>` with that entry open, `activity=<kind>` with only those, like decided,
-//   `activity=week` its week,
+//   `activity=week` and `activity=month` those views of it,
 //   `activity=<kind>/<id>` with one of those open, and `report=<id>` with its whole report.
 //   `mark-read=<path>` and `mark-done=<path>` mark a doc without showing it, several at once with a |
 //   between them; Herdr's log says which paths aren't docs, or fit more than one.

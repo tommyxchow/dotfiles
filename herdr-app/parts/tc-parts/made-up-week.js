@@ -306,7 +306,7 @@ export const entries = () => {
     },
   ];
 };
-// The same with sessions at work on each of the last days, `many` a day, for the week: some short, some for hours, and one over midnight.
+// The same with sessions at work on each of the last days, `many` a day, for the week and the month: some short, some for hours, and one over midnight.
 const JOBS = ["nav-flicker", "invoice-export", "tax", LONG, "saved-cards", "help-pages", "x"];
 export const worked = (many = 8, days = 12) => [
   ...entries(),

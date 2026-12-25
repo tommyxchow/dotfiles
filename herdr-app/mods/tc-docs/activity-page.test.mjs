@@ -153,7 +153,7 @@ test("Activity has each day's entries under its date, the newest first", async (
   assert.deepEqual(lines(page), [day(1), "Work c12:02pmin app", "Work b12:01pm", day(2), "Work a12:00pmnav"]);
   assert.equal(
     text(kids(page.at("activity-list"))[1]),
-    "ActivityDayWeekAll3Shipped2Decided1",
+    "ActivityDayWeekMonthAll3Shipped2Decided1",
     "a kind with nothing in it has no chip",
   );
   await page.click("activity-kind-decided");
@@ -1073,7 +1073,7 @@ test("on its page the line goes over what you've seen, stays while you read, and
   globalThis.tcSince.state = null;
 });
 
-// ---- the week
+// ---- the week and the month
 
 const dayName = (days) => {
   const d = noon(days);
@@ -1133,6 +1133,32 @@ test("a day's name in the week shows that day at the top", async () => {
     lines(page).find((line) => !/Latest/.test(line)),
     new RegExp(String(noon(3).getDate())),
   );
+});
+
+test("the month has how much shipped and the day's one big thing, for days before the week that's read too", async () => {
+  const some = Array.from({ length: 12 }, (_, i) => ({
+      id: `d${i}`,
+      days: i + 1,
+      title: `Thing ${i + 1}`,
+      areas: ["nav"],
+    })),
+    page = await open(some);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-month");
+  page.draw(); // Which starts on the older days.
+  await settle();
+  const { calendar } = page.docs.activity,
+    days = calendar.month.days();
+  assert.equal(days.size, 12, "every day is there, whatever the page has read");
+  assert.deepEqual(days.get(dayName(12)), { shipped: 1, wrong: 0, says: "Thing 12" });
+  assert.ok(
+    JSON.parse(host.storage?.["activity.days"] ?? globalThis.localStorage.getItem("activity.days")).days[dayName(12)],
+  );
+  // The month is this one or the one before, by the day the test runs on.
+  if (noon(12).getMonth() !== new Date().getMonth()) await page.click("activity-before");
+  assert.match(text(page.at(`activity-in-${dayName(12)}`)), /Thing 12/);
+  await page.click(`activity-in-${dayName(12)}`);
+  assert.match(text(page.at("activity-list")), /Thing 12/, "a press reads back to that day");
 });
 
 test("a search from the week shows what it finds as a list", async () => {
@@ -1228,6 +1254,24 @@ test("a week that Herdr stopped reading can be asked for again", async () => {
   assert.notEqual(calendar.end, null);
 });
 
+test("a day that falls out of what the page has read stays in the month", async () => {
+  const page = await open(
+    Array.from({ length: 12 }, (_, i) => ({ id: `d${i}`, days: i + 3, title: `Thing ${i + 3}` })),
+  );
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-month");
+  page.draw();
+  await settle();
+  write(page.home, [
+    { id: "n2", days: 2, title: "Thing 2" },
+    { id: "n1", days: 1, title: "Thing 1" },
+  ]);
+  await page.docs.activity.log.load(page.cx);
+  page.draw();
+  await settle();
+  assert.equal(page.docs.activity.calendar.month.days().size, 14);
+});
+
 test("a session that closes with nothing to show for it is still in the week", async () => {
   const page = await open([worked("glow", 1, -60, 0)]),
     { log } = page.docs.activity,
@@ -1265,6 +1309,30 @@ test("who's at work now in the week is who the terminals say, however old what H
   );
 });
 
+test("a day in the month keeps what HQ said of it after midnight, and one that couldn't be read is tried again", async () => {
+  const page = await open(
+      Array.from({ length: 12 }, (_, i) => ({ id: `d${i}`, days: i + 1, title: `Thing ${i + 1}` })),
+    ),
+    { log, calendar } = page.docs.activity,
+    { month } = calendar,
+    { readTextFile } = host.state,
+    old = dayName(10);
+  writeFileSync(
+    join(page.home, ".local/state/activity", `${dayName(9)}.jsonl`),
+    `${JSON.stringify({ id: "s", day: old, at: noon(9, -700).toISOString(), summary: { now: "HQ's own words" } })}\n`,
+    { flag: "a" },
+  );
+  host.state.readTextFile = async (path) => (path.includes(dayName(12)) ? null : readTextFile(path));
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-month");
+  page.draw();
+  await settle();
+  assert.ok(log.since, "older days are left for the month");
+  assert.equal(month.older.days[old].all.says, "HQ's own words");
+  assert.equal(month.older.days[dayName(12)], undefined);
+  host.state.readTextFile = readTextFile;
+});
+
 test("the switch is there on an empty week, so there's a way back to the days", async () => {
   const page = await open([]);
   page.docs.showPage("activity", page.cx);
@@ -1296,4 +1364,45 @@ test("a press opens the story as it is now, though the log went on since the poi
   await settle();
   assert.equal(seen.length, 1);
   assert.ok(activity.told().stories.includes(seen[0]));
+});
+
+test("the month's key is there only where the row has room for it", async () => {
+  const commits = JSON.stringify({ days: { [dayName(1)]: { app: 4 } } }),
+    says = async (width) => {
+      const page = await open([{ id: "a", days: 1 }], { width });
+      localStorage.setItem("commits", commits);
+      page.docs.showPage("activity", page.cx);
+      await page.click("activity-view-month");
+      const all = text(page.draw());
+      localStorage.removeItem("commits");
+      return /Fewer commits/.test(all);
+    };
+  assert.deepEqual([await says(1400), await says(390)], [true, false]);
+});
+
+test("each older day of the month is kept as soon as it's worked out, and a long look isn't begun twice", async () => {
+  const page = await open(
+      Array.from({ length: 12 }, (_, i) => ({ id: `d${i}`, days: i + 1, title: `Thing ${i + 1}` })),
+    ),
+    { month } = page.docs.activity.calendar,
+    kept = [],
+    { setItem } = localStorage;
+  localStorage.setItem = (key, value) => {
+    if (key === "activity.days") kept.push(Object.keys(JSON.parse(value).days).length);
+    return setItem.call(localStorage, key, value);
+  };
+  try {
+    page.docs.showPage("activity", page.cx);
+    await page.click("activity-view-month");
+    page.draw();
+    await settle();
+  } finally {
+    localStorage.setItem = setItem;
+  }
+  assert.ok(kept.length > 1, "a window closed midway loses only the day it was on");
+  assert.deepEqual(
+    kept,
+    kept.toSorted((a, b) => a - b),
+  );
+  assert.equal(kept.length, Object.keys(month.older.days).length);
 });

@@ -266,7 +266,7 @@ export class ActivityPage {
     return this.log.entries.length > 0;
   }
 
-  // Opens one entry, or only the entries of one kind, or the "week", or as "shipped/<id>" one among those, for a press in a list that has only them.
+  // Opens one entry, or only the entries of one kind, or the "week" or "month", or as "shipped/<id>" one among those, for a press in a list that has only them.
   ask(id, report, cx) {
     if (isView(id)) {
       this.calendar.show(id);
@@ -320,11 +320,11 @@ export class ActivityPage {
   }
   // What's open, for the page to take along when it moves.
   place() {
-    const { view, end } = this.calendar;
+    const { view, month, end } = this.calendar;
     return {
       id: this.opened,
       report: Boolean(this.opened) && this.reading === this.opened,
-      ...(view !== "day" && { view, from: end }),
+      ...(view !== "day" && { view, from: view === "month" ? month.start : end }),
     };
   }
   open(id) {
@@ -462,7 +462,7 @@ export class ActivityPage {
       else cx.notify();
     });
   }
-  // From the week: a day at the top of the page, or one of its stories, open.
+  // From the week or the month: a day at the top of the page, or one of its stories, open.
   toDay(at, cx) {
     this.latest();
     this.pick(null);

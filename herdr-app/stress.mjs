@@ -618,7 +618,7 @@ async function docs({ steps, command, again }) {
 const HOME = { name: "", what: "run", args: ["tc-docs.page=home"], key: "home" };
 const PAGES = {
   home: /^mods\/tc-docs\/(home-|asked-)/,
-  activity: /^mods\/tc-docs\/activity-/,
+  activity: /^mods\/tc-docs\/(activity-|month-)/,
   marks: /^mods\/tc-docs\/(pins|ink|pen)\./,
 };
 const SWEEPS = [
@@ -649,6 +649,17 @@ const SWEEPS = [
     first: [
       { name: "", what: "run", args: ["tc-docs.page=activity"], key: "activity" },
       { name: "", what: "run", args: ["tc-docs.activity=week"], key: "activity" },
+    ],
+  },
+  {
+    name: "Over a month",
+    page: "activity",
+    x: [470, 1880],
+    y: [120, 1000],
+    of: ["tc-docs", "tc-docs rows"],
+    first: [
+      { name: "", what: "run", args: ["tc-docs.page=activity"], key: "activity" },
+      { name: "", what: "run", args: ["tc-docs.activity=month"], key: "activity" },
     ],
   },
   {

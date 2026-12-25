@@ -233,6 +233,10 @@ const ACTIVITY = {
     part("A week, far more than fits", [
       docs("Week", [1060, 900], { page: "activity", then: shows("week"), world: { log: worked(60) } }),
     ]),
+    part("A month", [
+      docs("Month", [1060, 900], { page: "activity", then: shows("month"), world: { log: worked() } }),
+      docs("Narrow", [390, 640], { page: "activity", then: shows("month"), world: { log: worked() } }),
+    ]),
   ],
 };
 

@@ -84,8 +84,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   one and picks which do, the sidebar shares them, and `shared/changed.js` draws the dot. Resting on it says what changed, and a press opens its
   picture, or else its entry in Activity, and takes the dot off. After 7 days it goes by itself. A new heading takes `changedDot` and a line in
   that list, and a test fails when a part in the list is no longer drawn.
-- **Activity's week**: `activity-calendar.js` draws it and the switch. What it says is worked
-  out in `activity-week.js` and `shared/spans.js`, which Node tests. That happens at a press or in a timer and never in a draw,
+- **Activity's week and month**: `activity-calendar.js` draws the switch and the week, and `activity-month.js` the month. What they say is worked
+  out in `activity-week.js`, `month-days.js` and `shared/spans.js`, which Node tests. That happens at a press or in a timer and never in a draw,
   since a day can have sixty sessions. To take a view out, drop its line in `VIEWS`.
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the two ways Agents has, cards or steps,
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
