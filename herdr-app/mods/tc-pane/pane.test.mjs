@@ -98,6 +98,32 @@ test("over a page it's the page's own row, and a press gives the page the keyboa
   assert.match(text(pane.render(at)), /^Docs$/, "until the page says more, its name");
 });
 
+test("after an update a page's row has its names from the first draw, as wide as its own pane was", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const bar = { page: "home", back: false, forward: false, docs: [], tools: null, pile: null, split: null };
+  host.reset({
+    panes: ["p", "q"].map((pane) => ({ pane, tab: "t", mod: "tc-docs", name: "Docs" })),
+    spaces: [{ id: "s", tabs: [{ id: "t" }] }],
+    shared: { "tc.docs.bar": { p: bar, q: bar } },
+  });
+  const { default: Pane } = await loadMod("tc-pane/main.js"),
+    drawn = (pane) => {
+      const one = new Pane();
+      host.state.props = { pane };
+      one.init(null, cx());
+      return { one, row: one.render(cx()) };
+    };
+  for (const [pane, width] of [
+    ["p", 1200],
+    ["q", 300],
+  ])
+    find(drawn(pane).row, "page-bar").handlers.on_size_change({ width, height: 40 }, cx());
+  assert.equal(drawn("p").one.bar.width, 1200);
+  assert.equal(drawn("q").one.bar.width, 300);
+  assert.match(text(drawn("p").row), /Home/);
+});
+
 test("one press opens a doc's tab while the pointer has been on a tab with questions, and a middle press closes it", async () => {
   const doc = (name, more) => ({ key: `~/docs/${name}.md`, title: name, name, on: false, asks: false, ...more }),
     asking = doc("asks", { asks: true, questions: [{ key: "q", id: "1", title: "Which one?" }] }),

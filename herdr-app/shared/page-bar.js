@@ -11,6 +11,7 @@ import { iconButton, toggleButton } from "./buttons.js";
 import { changeKey, changedDot, switchMark, switchTip } from "./changed.js";
 import { PLACES, amongMany, closeHalf, onHalf, placeOf, usual, whyNot } from "./docs-open.js";
 import { figures, figuresPx } from "./figures.js";
+import { earlier, sizeAs } from "./carry-on.js";
 import { agoShort, count } from "./format.js";
 import { textPx } from "./lines.js";
 import { ICON, ROW, TEXT, UI_FONT, dress, hereIcon, liftedTab, lookOf, nested, raised } from "./look.js";
@@ -179,6 +180,7 @@ export class PageBar {
     this.openedAt = null; // When the menu of pages opened, while it's open.
     this.width = 0;
     this.room = 0;
+    this.before = earlier("page bar", this, 24); // One in every pane.
   }
 
   // As a click in the page does, it gives the page the keyboard. It names its page, since every one on screen hears it.
@@ -191,6 +193,9 @@ export class PageBar {
   // `pane` is Herdr's, with the page in it, and `bar` what the page says.
   draw(t, { pane, tab, zoomed, focused = true }, bar, cx) {
     this.pane = pane;
+    // As wide as the last copy had it, or an update folds its names to icons until it's laid out.
+    if (!this.width) sizeAs(this, { width: this.before.findLast((bar) => bar.pane === pane)?.width });
+    this.before = [];
     this.watching ??= cx.timer.every(200, (cx) => {
       this.settlePin(cx);
       this.drag.look(LATE_MS, cx);
