@@ -1,8 +1,8 @@
 // Today's town at the sidebar's bottom, small, in a place of its own that's always as high: the houses are what shipped (draw-town.mjs draws
 // them with the card's), and before them stand the sessions that run now. One at work is in a lit stall, one at rest is asleep, one that
 // finished stands there, and one that needs you waves. The list over it gives way (`gives` in sections.js), and where that's too short only
-// they're there, on their bit of ground. Under a sky there's always something, with nothing shipped and no session either. It never moves by
-// itself: a new picture fades in as something ships, and that's all.
+// they're there, on their bit of ground. There's always something, with nothing shipped and no session either. It never moves by itself: a new
+// picture fades in as something ships, and that's all.
 //
 // Now and then one of them says a few words, one at a time and each thing once a day (SAYINGS). To stop that, empty the list.
 
@@ -16,13 +16,14 @@ import { shippedIn } from "./shared/shipped.js";
 import { tipOn } from "./shared/tip.js";
 import { at, box, down, solid } from "./shared/shapes.js";
 import { stateSaid, urgency } from "./shared/work-states.js";
-import { BLOCK, GROUND, PETS, SLOPE, WIDE, skyAt } from "./town.js";
+import { BLOCK, GROUND, MELTS, PETS, SHORE, SLOPE, STRIP_HIGH, WIDE, skyAt } from "./town.js";
 
 const PICTURE = WIDE * BLOCK,
   CELL = PETS.cell * BLOCK,
   FEET = Math.round((GROUND + SLOPE[1] * PETS.z) * BLOCK), // Up to here there's nothing of them in their picture.
   TALL = PETS.high * BLOCK - FEET,
-  QUAY = (GROUND + 1) * BLOCK; // The edge of the quay under the town, which is cut off: the sidebar has a line there.
+  // What's cut off at the picture's bottom, in px: the last row of the water, and where only the ground is wanted all of it with the quay's edge.
+  CUT = { town: BLOCK, pets: (SHORE + GROUND + 1) * BLOCK };
 // On most days the houses stand in this much of the picture's middle. A sidebar as wide as that or wider shows the picture at its own size, up to all
 // of it. On a day that takes more room than the sidebar has, the picture is smaller in the same place (`fitOf`).
 const HOUSES = 268;
@@ -31,27 +32,13 @@ const MOST = 6,
   EDGE = 8,
   ASIDE = [-3, 4, -5, 3, -2, 5]; // Each place is a little off its middle, or they'd stand there like buttons.
 const placesIn = (wide) => Math.min(MOST, Math.floor((wide - 2 * EDGE) / ROOM));
-// Blocks of the picture its place has room for: ten floors in one hour, under their roof. Only a busier hour makes it higher.
-const ROOF = 75;
 const GROUND_TALL = 14; // How much of the picture's bottom is ground, before the first house.
-// The sky behind it, from nothing at the top, by the hour its picture was drawn for, and on a dark page at night some stars, each { x, y, big } as
-// parts of its room.
+// The sky and the ground while no picture is drawn yet. Every picture has its own.
 const SKY = {
     dark: { night: "#3d4f7d", dawn: "#946c8c", day: "#4a80ad", dusk: "#a85a48" },
     light: { night: "#6a7fb8", dawn: "#efb3a4", day: "#9cc3e6", dusk: "#f0a172" },
   },
-  EARTH = { dark: "#5b6377", light: "#c9d3dc" }; // The ground where no picture is drawn yet.
-const STARS = [
-  [0.05, 0.42, 1],
-  [0.14, 0.16, 2],
-  [0.27, 0.34, 1],
-  [0.38, 0.1, 1],
-  [0.52, 0.24, 1],
-  [0.63, 0.08, 2],
-  [0.74, 0.3, 1],
-  [0.86, 0.14, 1],
-  [0.95, 0.38, 2],
-];
+  EARTH = { dark: "#5b6377", light: "#c9d3dc" };
 const COMES = { duration: 480, easing: "ease-out" };
 const SAYS_TEXT = 12,
   SAYS_PAD = 8,
@@ -72,10 +59,15 @@ const POSES = {
 
 // How high its place is as the "town", as only the "pets" on their ground, or as nothing. `high` is its picture's.
 export const placeOf = (form, wide, high = 0) =>
-  form === "town" ? tallIn(Math.max(ROOF, high), wide) : form === "pets" ? ALONE + upIn("working", wide) : 0;
+  form === "town"
+    ? tallIn(Math.max(STRIP_HIGH, high), wide)
+    : form === "pets"
+      ? ALONE + upIn("working", form, scaleOf(wide))
+      : 0;
 // How far up one in this state stands: the furthest back is who's at work.
-const upIn = (state, wide) => Math.round(((GROUND + SLOPE[1] * POSES[state].back) * BLOCK - QUAY) * scaleOf(wide));
-const tallIn = (high, wide) => Math.ceil((high * BLOCK - QUAY) * scaleOf(wide));
+const upIn = (state, form, its) =>
+  Math.round(((SHORE + GROUND + SLOPE[1] * POSES[state].back) * BLOCK - CUT[form]) * its);
+const tallIn = (high, wide) => Math.ceil((high * BLOCK - CUT.town) * scaleOf(wide));
 export const fitOf = (wide, { stripSpans }) => Math.min(scaleOf(wide), wide / (stripSpans * BLOCK));
 export const scaleOf = (wide) => (wide > PICTURE ? wide / PICTURE : wide < HOUSES ? wide / HOUSES : 1);
 
@@ -292,77 +284,68 @@ export class TownStrip {
   // `menu(pet, e, cx)` opens that row's menu.
   draw(t, { wide, card, open, answer, shipped, who = () => null, menu = () => {} }) {
     if (!this.form) return div();
-    const scale = scaleOf(wide),
-      high = this.high(wide),
+    const high = this.high(wide),
       hasShipped = this.shown?.rows.length > 0,
       theme = isDark(t) ? "dark" : "light",
-      skyOf = (picture) => skyAt(picture?.now ?? Date.now()),
-      hour = skyOf(this.shown);
-    // Where only its ground is wanted there's nothing to be cut off.
-    const sizeOf = (picture) => (this.form === "pets" || wide > PICTURE ? scale : fitOf(wide, picture));
-    const layer = (picture, isIn) => {
-      const its = sizeOf(picture);
+      cut = CUT[this.form];
+    const drawing = (picture, name = "") => {
+      const its = this.sizeOf(picture, wide);
       return image(`shipped-town/${picture.strip}`)
-        .id(`town-strip-${picture.key}`)
+        .id(`town-strip${name}-${picture.key}`)
         .absolute()
         .left(Math.round((wide - PICTURE * its) / 2))
-        .bottom(-QUAY * its)
+        .bottom(-cut * its)
         .w(PICTURE * its)
-        .h(picture.stripHigh * BLOCK * its)
-        .opacity(isIn ? 1 : 0)
-        .transition("opacity", COMES);
+        .h(picture.stripHigh * BLOCK * its);
     };
-    // One of another size would stick out from behind the new one until it goes, so it fades as that comes in.
-    const isSame = this.under && this.shown && sizeOf(this.under) === sizeOf(this.shown);
-    const layers = [
-      this.under && layer(this.under, isSame || !this.isIn),
-      this.shown && layer(this.shown, this.isIn),
-    ].filter(Boolean);
-    const skyIn = (its, isIn) =>
-      div()
-        .id(`town-sky-${its}`)
-        .absolute()
-        .inset_0()
-        .opacity(isIn ? 1 : 0)
-        .transition("opacity", COMES)
-        .child(
-          solid(
-            box(0, 0, wide, high, 0),
-            down(at(SKY[theme][its], 0), at(SKY[theme][its], theme === "dark" ? 0.5 : 0.55)),
-          ),
-        )
-        .children(
-          (theme === "dark" && its === "night" ? STARS : []).map(([x, y, size]) =>
-            div()
-              .absolute()
-              .left(Math.round(x * wide))
-              .top(Math.round(y * high))
-              .size(size)
-              .bg("#ffffff")
-              .opacity(size > 1 ? 0.55 : 0.4),
-          ),
-        );
-    // Another hour's comes in with its picture.
-    const was = this.under && skyOf(this.under) !== hour ? skyOf(this.under) : null;
-    const behind = [
-      ...(was ? [skyIn(was, !this.isIn)] : []),
-      skyIn(hour, !was || this.isIn),
-      // The ground: the picture's own where only that is wanted, and a plain one until a picture is all the way in.
-      ...(this.form === "pets" || !this.shown || !this.isUp
-        ? [
-            div()
-              .id("town-ground")
-              .absolute()
-              .left(0)
-              .right(0)
-              .bottom(0)
-              .h(Math.round(GROUND_TALL * scale))
-              .overflow_hidden()
-              .bg(EARTH[theme])
-              .children(this.form === "pets" ? layers : []),
-          ]
-        : []),
-    ];
+    const comes = (el, isIn) => el.opacity(isIn ? 1 : 0).transition("opacity", COMES);
+    // The one before stays under the new one, or both would be faint halfway. All but the top of its sky, where the page shows through: that
+    // goes as the new one's comes, or the two would add up there and drop at the end. One of another size would stick out, so that goes whole.
+    const { under, shown } = this,
+      isSame =
+        under &&
+        shown &&
+        under.stripHigh === shown.stripHigh &&
+        this.sizeOf(under, wide) === this.sizeOf(shown, wide) &&
+        this.form === "town";
+    const before = () => {
+      if (!isSame) return [comes(drawing(under), !this.isIn)];
+      const its = this.sizeOf(under, wide),
+        melts = Math.max(0, Math.round(high - (under.stripHigh * BLOCK - cut - MELTS * BLOCK) * its));
+      const piece = (id, top, tall, name) =>
+        div()
+          .id(id)
+          .absolute()
+          .left(0)
+          .top(top)
+          .w(wide)
+          .h(tall)
+          .overflow_hidden()
+          .child(drawing(under, name).bottom(top + tall - high - cut * its));
+      return [
+        piece("town-under", melts, high - melts, ""),
+        comes(piece("town-under-sky", 0, melts, "-sky"), !this.isIn),
+      ];
+    };
+    const layers = [...(under ? before() : []), ...(shown ? [comes(drawing(shown), this.isIn)] : [])];
+    // Where only its ground is wanted, and until the first picture is all the way in, there's a plain sky with a ground.
+    const isPlain = this.form === "pets" || !shown || (!this.isUp && !under),
+      sky = SKY[theme][skyAt(shown?.now ?? Date.now())];
+    const behind = isPlain
+      ? [
+          solid(box(0, 0, wide, high, 0), down(at(sky, 0), at(sky, theme === "dark" ? 0.5 : 0.55))),
+          div()
+            .id("town-ground")
+            .absolute()
+            .left(0)
+            .right(0)
+            .bottom(0)
+            .h(Math.round((CUT.pets - cut + GROUND_TALL) * scaleOf(wide)))
+            .overflow_hidden()
+            .bg(EARTH[theme])
+            .children(this.form === "pets" ? layers : []),
+        ]
+      : [];
     const houses =
       this.form === "town" &&
       div()
@@ -402,7 +385,14 @@ export class TownStrip {
   spot({ address, state }, wide) {
     const step = (wide - 2 * EDGE) / placesIn(wide),
       place = this.places.get(address);
-    return { x: Math.round(EDGE + step * (place + 0.5) + ASIDE[place]), up: upIn(state, wide) };
+    return { x: Math.round(EDGE + step * (place + 0.5) + ASIDE[place]), up: this.upAt(state, wide) };
+  }
+  upAt(state, wide) {
+    return upIn(state, this.form, this.sizeOf(this.shown, wide));
+  }
+  // How large a picture is shown. Where only its ground is wanted there's nothing to be cut off.
+  sizeOf(picture, wide) {
+    return !picture || this.form === "pets" || wide > PICTURE ? scaleOf(wide) : fitOf(wide, picture);
   }
   pet(t, pet, wide, { open, who, menu, onHouses }) {
     const { address, name, app, state, since } = pet,
@@ -415,16 +405,16 @@ export class TownStrip {
       isInStall = pose === "works",
       wideAt = isInStall ? 36 : 22,
       // Up to where what one says starts, or pointing at that would point at who's behind it too. A stall is higher than that.
-      high = isInStall && !this.bubble ? TALL : upIn("blocked", wide) + HEAD - up;
+      high = isInStall && !this.bubble ? TALL : this.upAt("blocked", wide) + HEAD - up;
     // What keeps it on the ground, which its own picture knows nothing of.
     const shade = div()
       .absolute()
       .left(x - wideAt / 2)
       .bottom(up - 1)
       .w(wideAt)
-      .h(4)
-      .bg("#000000")
-      .opacity(isDark(t) ? 0.3 : 0.14);
+      .h(3)
+      .bg("#1a2a50")
+      .opacity(isDark(t) ? 0.34 : 0.2);
     const left = x - CELL / 2;
     // In another hour's light they come in with their town, over how they were.
     const was = this.under?.pets,

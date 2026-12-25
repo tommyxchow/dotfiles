@@ -39,8 +39,8 @@ function drawer(more = {}) {
     ...more,
   };
 }
-// What it drew for the card, without the sidebar's, whose glow is left out.
-const forCard = ({ asked }) => asked.filter(({ told }) => told.glow);
+// What it drew for the card, without the sidebar's, which has no words in its sky.
+const forCard = ({ asked }) => asked.filter(({ told }) => told.says);
 const PETS = `pets-${DRAWING}-dark-day-0.webp`;
 const ask = (folder, more = {}) => ({
   folder,
@@ -127,15 +127,20 @@ test("the sidebar's small town comes with each picture, by itself on a day with 
   const { rows, now } = ask(folder);
   assert.equal(picture.stripSpans, townOf({ rows, now, isStrip: true }).spans, "what a narrow sidebar goes by");
   assert.equal(how.asked.length, 4, "the card's and the sidebar's, with the ones who stand there kept from before");
-  assert.ok(
-    how.asked.filter((one) => !forCard({ asked: [one] }).length).every(({ told }) => told.alone === 1),
-    "with nothing behind it",
+  assert.deepEqual(
+    how.asked.filter(({ told }) => !told.says).map(({ told }) => [told.alone, told.melts > 0]),
+    [
+      [1, false],
+      [0, true],
+      [0, true],
+    ],
+    "who stands there is cut out, and the town's own sky ends in the sidebar",
   );
   // Its light goes by the hour in both themes.
   await drawTown(ask(folder, { key: "light", theme: "light", now: now + 7 * 3_600_000 }), how);
   assert.equal(listIn(folder)[0].pets, PETS.replace("dark-day", "light-night"));
   const beams = how.asked.filter(({ told }) => told.alone).map(({ told }) => told.beam[0] > 1);
-  assert.deepEqual(beams, [true, true, true, false, false], "by day in the dark theme, and at night in the light one");
+  assert.deepEqual(beams, [true, false], "by day in the dark theme, and at night in the light one");
 });
 
 test("the last empty town is kept however many are drawn after it, for the next morning's first minutes", async () => {
@@ -163,7 +168,7 @@ test("a small town that can't be drawn leaves the card's as it is, and on a day 
         { evaluate } = page.cdp;
       page.cdp.evaluate = async (script) => {
         const drawn = await evaluate(script);
-        return how.asked.at(-1).told.glow ? drawn : { fails: "the card was lost" };
+        return how.asked.at(-1).told.says ? drawn : { fails: "the card was lost" };
       };
       return { newPage: async () => page, close: async () => {} };
     };

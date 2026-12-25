@@ -7,7 +7,6 @@ import {
   SAYS,
   SLOPE,
   WIDE,
-  fallsOf,
   floorsOf,
   happens,
   hoursOf,
@@ -20,6 +19,7 @@ import {
   standsOn,
   stripsOf,
   townOf,
+  fallsOf,
 } from "./town.js";
 import { build, petsOf, rocketOf } from "./town-blocks.mjs";
 import { BOX, KIND } from "./town-box.mjs";
@@ -330,15 +330,34 @@ test("smoke goes up from the chimneys from November to February, over the roofs 
 });
 
 const SEASONS = ["winter", "spring", "summer", "fall"];
-test("the small town has a light of its own for each part of the day, in both themes, and in light never one as dark as the card's", () => {
-  const scene = townOf({ rows: DAYS["a slow one"], now: at(12), isStrip: true }),
-    of = (sky, theme, isSmall) => setting(scene, { deep: 1, flame: null }, sky, theme, 1, isSmall),
-    lit = ({ beam, over, bright }) => [...beam, ...over].reduce((a, b) => a + b, 0) * bright,
-    SKIES = ["night", "dawn", "day", "dusk"];
+test("the sidebar's town has the card's light and sky at each part of the day, and by day it's calmer", () => {
+  const of = (sky, theme, isStrip) =>
+      setting(townOf({ rows: DAYS["a slow one"], now: at(12), isStrip }), { deep: 1, flame: null }, sky, theme, 1),
+    light = ({ sun, beam, over, under, sky, haze }) => ({ sun, beam, over, under, sky, haze });
   for (const theme of ["dark", "light"])
-    assert.equal(new Set(SKIES.map((sky) => JSON.stringify(of(sky, theme, true)))).size, 4, theme);
-  assert.ok(lit(of("night", "light", true)) > lit(of("night", "light")));
-  assert.ok(lit(of("day", "dark", true)) < lit(of("day", "dark")), "nor in dark as bright");
+    for (const sky of ["night", "dawn", "day", "dusk"]) {
+      const [small, card] = [of(sky, theme, true), of(sky, theme, false)];
+      assert.deepEqual(light(small), light(card));
+      assert.ok(small.bright <= card.bright && small.bright > card.bright / 2);
+      assert.deepEqual([small.melts > 0, card.melts], [true, 0], "and only its sky turns into what's over it");
+    }
+  assert.ok(of("day", "dark", true).bright < of("day", "dark", false).bright);
+});
+
+test("the moon in the sidebar's town is clear of every tall house, and in sight in a narrow sidebar", () => {
+  for (const [name, rows] of Object.entries(DAYS)) {
+    const now = at(23, 30),
+      scene = townOf({ rows, now, isStrip: true }),
+      { orb } = setting(scene, build(scene), "night", "dark", 1),
+      [x, y, r] = orb,
+      over = scene.buildings.filter(
+        (one) => scene.ground + one.top > y - r && one.x < x + r && one.x + one.wide > x - r,
+      ),
+      free = scene.buildings.every((one) => scene.ground + one.top > y - r); // Then there's nowhere else for it.
+    assert.ok(!over.length || free || over.length < scene.buildings.length / 4, `${name}: ${over.length} before it`);
+    assert.ok(x - r > (WIDE - 134) / 2 && x + r < (WIDE + 134) / 2, name);
+    assert.ok(y + r <= scene.high - 6, "and under where the sky ends");
+  }
 });
 
 test("the season goes by the month, and what falls in it never crosses the words", () => {

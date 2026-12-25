@@ -26,11 +26,12 @@ function cloudy(x, y, z) {
 }
 
 // The water, the quay before the houses, and low hills with trees behind them.
-function land(b, { front, water, most }, { paving, hills }) {
+function land(b, { front, water, most, isStrip }, { paving, hills }) {
   const all = (z, deep, color, kind, y = -1, tall = 1) => b.box([-BOX.left, y, z], [BOX.wide, tall, deep], color, kind),
     HILLS = 14,
     BACK = 46;
-  all(0, b.deep, "#1b2c36", KIND.water, -BOX.under);
+  // In the sidebar's low picture it's a block higher, or what shows there would be the quay's wall and its reflection.
+  all(0, b.deep, "#1b2c36", KIND.water, -BOX.under, isStrip ? 2 : 1);
   all(water, front + BACK - water, "#6b6d6b", KIND.solid, 1 - BOX.under, BOX.under - 1);
   all(water, 1, "#9a9a92");
   all(water + 1, front + HILLS - water - 1, (i, _j, k) =>
@@ -55,10 +56,11 @@ function lamp(b, x, z) {
 // Far behind the town: a long red bridge, small and pale for how far it is, with low fog around its feet.
 const TOWERS = [112, 172];
 
-function bridge(b, front) {
+// It's lower in the sidebar's picture, with houses under all of its sky.
+function bridge(b, { front, isStrip }) {
   const z = front + 52,
-    deck = 18,
-    top = 39,
+    deck = isStrip ? 15 : 18,
+    top = isStrip ? 33 : 39,
     [one, two] = TOWERS,
     middle = (one + two) / 2,
     steel = (by = 1) => shade(STEEL, by);
@@ -382,9 +384,9 @@ export function build(
     fires = [];
   land(b, scene, its);
   b.settle();
-  if (!scene.isStrip) bridge(b, front);
+  bridge(b, scene);
   const luck = (i, n) => chance(i + scene.seed * 74, n);
-  for (let i = 0; i < (scene.isStrip ? 50 : 74); i++)
+  for (let i = 0; i < 74; i++)
     its.far[i % its.far.length](
       b,
       Math.round(-24 + luck(i, 80) * 246),

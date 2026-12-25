@@ -42,17 +42,14 @@ test("its place is as high whatever shipped, and only a busier hour than most ma
 
 test("it's never a blank gap: with no session, nothing shipped or no picture yet there's still ground under a sky", () => {
   const empty = standing([], { small: picture({ rows: [] }) });
-  for (const form of ["town", "pets"]) assert.ok(find(empty.draw(form), "town-sky-day"));
   assert.ok(find(empty.draw("town"), "town-strip-one"), "the empty town's trees and snow");
+  assert.equal(find(empty.draw("town"), "town-ground"), null, "with a sky and a ground of its own");
   assert.ok(find(find(empty.draw("pets"), "town-ground"), "town-strip-one"), "or only its ground");
   const wide = find(find(empty.draw("pets", 430), "town-ground"), "town-strip-one");
   assert.ok(style(wide, "left") <= 0 && style(wide, "left") + style(wide, "w") >= 430, "from edge to edge");
   const none = standing([pet("a")], { small: null });
   for (const form of ["town", "pets"]) {
-    assert.ok(
-      findAll(none.draw(form), (n) => /^town-sky-/.test(n.elementId ?? "")).length &&
-        find(none.draw(form), "town-ground"),
-    );
+    assert.ok(find(none.draw(form), "town-ground"));
     assert.equal(find(none.draw(form), "town-pet-a"), null, "who stands there comes with the picture");
   }
   assert.equal(style(none.draw("town"), "h"), style(empty.draw("town"), "h"), "so a new day moves nothing");
@@ -95,19 +92,43 @@ test("all of the houses and what stands beside them is in sight however narrow t
   assert.equal(heights[0], heights[1]);
 });
 
-test("the town before one of another size fades as that comes in, and one of the same size stays under it", () => {
-  for (const [stripSpans, left] of [
-    [134, 1],
-    [160, 0],
+test("the town before one of another size fades as that comes in, and one of the same size stays under it, all but the end of its sky", () => {
+  for (const [stripSpans, left, sky] of [
+    [134, undefined, 0],
+    [160, 0, null],
   ]) {
     const small = picture(),
       one = standing([], { small }),
-      old = () => style(find(one.draw("town", 268), "town-strip-one"), "opacity");
+      old = () => style(find(one.draw("town", 268), "town-strip-one"), "opacity"),
+      itsSky = () => {
+        const el = find(one.draw("town", 268), "town-under-sky");
+        return el && style(el, "opacity");
+      };
     assert.equal(old(), 1);
     one.strip.town.small = () => ({ ...small, key: "two", strip: "two-strip.webp", stripSpans });
-    assert.equal(old(), 1);
+    assert.ok([1, undefined].includes(old()));
+    assert.equal(itsSky(), sky === null ? null : 1);
     one.fire();
-    assert.equal(old(), left);
+    assert.deepEqual([old(), itsSky()], [left, sky]);
+    one.fire();
+    assert.equal(find(one.draw("town", 268), "town-strip-one"), null);
+  }
+});
+
+test("while one picture gives way to another of the same size, the old one lies where it lay", () => {
+  const small = picture({ stripHigh: 73 }),
+    one = standing([], { small }),
+    from = (el, high) => high - style(el, "h") - style(el, "bottom");
+  const drawn = one.draw("town", 300),
+    top = from(find(drawn, "town-strip-one"), style(drawn, "h"));
+  one.strip.town.small = () => ({ ...small, key: "two" });
+  const during = one.draw("town", 300);
+  for (const [piece, name] of [
+    ["town-under", "town-strip-one"],
+    ["town-under-sky", "town-strip-sky-one"],
+  ]) {
+    const its = find(during, piece);
+    assert.equal(style(its, "top") + from(find(its, name), style(its, "h")), top, piece);
   }
 });
 
@@ -129,40 +150,6 @@ test("in another hour's light the sessions come in with their town, over how the
   assert.deepEqual(sheets()[1], ["pets-night.webp", 1]);
   one.fire();
   assert.deepEqual(sheets(), [["pets-night.webp", 1]]);
-});
-
-test("the sky behind it is of the hour its picture was drawn for, comes in with that picture, and has stars only on a dark page at night", () => {
-  const drawn = (hour, minute = 0) => picture({ key: `${hour}`, now: new Date(2026, 11, 22, hour, minute).getTime() }),
-    one = standing([], { small: drawn(12) }),
-    skies = () =>
-      findAll(one.draw(), (n) => /^town-sky-/.test(n.elementId ?? "")).map((n) => [
-        n.elementId.slice(9),
-        style(n, "opacity"),
-      ]);
-  one.draw();
-  one.fire();
-  one.fire();
-  assert.deepEqual(skies(), [["day", 1]]);
-  one.strip.town.small = () => drawn(20);
-  assert.deepEqual(skies(), [
-    ["day", 1],
-    ["night", 0],
-  ]);
-  one.fire();
-  assert.deepEqual(skies(), [
-    ["day", 0],
-    ["night", 1],
-  ]);
-  one.fire();
-  assert.deepEqual(skies(), [["night", 1]]);
-  const DARK = { background: "#100f0f", foreground: "#e6e4d9" },
-    stars = (colors) => findAll(one.draw("town", 300, colors), (n) => style(n, "bg") === "#ffffff").length;
-  assert.deepEqual([stars(DARK) > 5, stars({ background: "#f0f0ed", foreground: "#100f0f" })], [true, 0]);
-  one.strip.town.small = () => drawn(16, 30);
-  assert.ok(stars(DARK), "they go with the night's sky");
-  one.fire();
-  one.fire();
-  assert.equal(stars(DARK), 0);
 });
 
 test("each keeps its place, and new ones start in the middle", () => {

@@ -137,11 +137,11 @@ export async function drawTown(
       how = { fresh: new Set(fresh), crew, wears, season: seasonOf(now), isDay: sky === "day" };
     browser = await launch({ width: 800, height: 600, waits: 20_000 });
     const { cdp } = await browser.newPage();
-    const shoot = async (scene, built, more = {}, as = (told) => told, isSmall = false) => {
+    const shoot = async (scene, built, more = {}, as = (told) => told) => {
       const all = {
         shader,
         heaven,
-        told: as(setting(scene, built, sky, theme, SHARP, isSmall)),
+        told: as(setting(scene, built, sky, theme, SHARP)),
         rounds,
         quality: 0.92,
         sliceMs: SLICE_MS,
@@ -204,9 +204,9 @@ export async function drawTown(
           high: PETS.high,
           wide: PETS.wide,
         };
-        put(folder, pets, Buffer.from((await shoot(box, petsOf(how), clear, cut, true)).shots[0], "base64"));
+        put(folder, pets, Buffer.from((await shoot(box, petsOf(how), clear, cut)).shots[0], "base64"));
       }
-      const { shots, ...rest } = await shoot(small, build(small, how), clear, cut, true);
+      const { shots, ...rest } = await shoot(small, build(small, how), clear);
       files.strip = shots[0];
       took = scene ? took : rest;
     };

@@ -12,7 +12,7 @@ import {
   focus_handle,
   nested,
 } from "../../test/fake-host.mjs";
-import { DRAWING, saysOf, skyAt } from "./town.js";
+import { DRAWING, saysOf } from "./town.js";
 
 const { stateColor, workState } = await loadMod("../shared/work-states.js"),
   { Work } = await loadMod("../mods/tc-side/work.js"),
@@ -1336,7 +1336,7 @@ test("on a day with nothing yet an empty town is drawn for the sidebar, with onl
     asked.map(({ rows }) => rows),
     [[]],
   );
-  assert.ok(row("town-ground") && row(`town-sky-${skyAt(Date.now())}`));
+  assert.ok(row("town-ground"));
   assert.equal(row("town-strip-drawn"), null);
 });
 

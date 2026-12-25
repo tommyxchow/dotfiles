@@ -6,7 +6,7 @@
 // drawn meanwhile hardly waits for it.
 
 import { deflateRawSync } from "node:zlib";
-import { SLOPE, WIDE, streakTo } from "./town.js";
+import { MELTS, SLOPE, WIDE, streakTo } from "./town.js";
 import { BOX, KIND } from "./town-box.mjs";
 
 // The light at each time, by theme. `sun` is where the sun or the moon stands and `beam` its light, `over` and `under` what comes from
@@ -128,58 +128,6 @@ const LOOKS = {
     },
   },
 };
-// The small town's (town-strip.js), whose sky is the sidebar. In dark none is as bright as the card's, since it's always there: at night its windows
-// and lamps are what lights it. In light it's never as dark as the card's, or it would look like a hole in the page, and by day its snow
-// has to be told from a page that's nearly white.
-const SMALL = {
-  night: {
-    dark: { ...LOOKS.night.dark, beam: [0.2, 0.29, 0.44], over: [0.024, 0.038, 0.066], bright: 1.3, own: 0.2 },
-    light: {
-      ...LOOKS.night.light,
-      beam: [0.62, 0.78, 1.1],
-      over: [0.15, 0.21, 0.36],
-      under: [0.2, 0.21, 0.28],
-      bright: 0.98,
-      own: 0.14,
-    },
-  },
-  dawn: {
-    dark: {
-      ...LOOKS.dawn.dark,
-      beam: [0.95, 0.52, 0.42],
-      over: [0.05, 0.066, 0.12],
-      under: [0.09, 0.075, 0.1],
-      own: 0.1,
-    },
-    light: { ...LOOKS.dawn.light, beam: [1.55, 1, 0.8], over: [0.22, 0.27, 0.42], under: [0.3, 0.27, 0.3] },
-  },
-  day: {
-    dark: {
-      ...LOOKS.day.dark,
-      beam: [1.05, 0.93, 0.72],
-      over: [0.1, 0.145, 0.22],
-      under: [0.12, 0.13, 0.14],
-      bright: 0.6,
-    },
-    light: {
-      ...LOOKS.day.light,
-      beam: [1.66, 1.5, 1.24],
-      over: [0.2, 0.29, 0.44],
-      under: [0.2, 0.22, 0.26],
-      bright: 0.98,
-    },
-  },
-  dusk: {
-    dark: {
-      ...LOOKS.dusk.dark,
-      beam: [1.1, 0.46, 0.2],
-      over: [0.05, 0.05, 0.11],
-      under: [0.09, 0.055, 0.07],
-      own: 0.1,
-    },
-    light: { ...LOOKS.dusk.light, beam: [1.75, 0.95, 0.52], over: [0.2, 0.21, 0.38], under: [0.3, 0.23, 0.26] },
-  },
-};
 const HORIZON = 24; // Over the ground line, where the trees end.
 const linear = (color) =>
   [1, 3, 5].map((at) => {
@@ -195,21 +143,38 @@ function between(those, least, most, usual) {
   for (let x = least; x <= most; x++) if (room(x) > room(best)) best = x;
   return best;
 }
+// The sidebar's picture has houses under all of its sky, so there the moon is over the lowest of them, and where a narrow sidebar still has it.
+function stripOrb({ buildings, stands, ground }, y, r) {
+  const over = [
+    ...buildings.map(({ x, wide, top }) => ({ x, wide, top })),
+    ...stands.map(({ x, wide, tall, back }) => ({ x, wide, top: tall + SLOPE[1] * back })),
+  ].filter(({ top }) => ground + top > y - r - 2);
+  return [between(over, 42, 98, 70), y, r];
+}
+// How bright the sidebar's is beside the card's. It's always there, so by day it's never the brightest thing in a dark window.
+const CALM = {
+  dark: { night: 1, dawn: 0.85, day: 0.62, dusk: 0.85 },
+  light: { night: 1, dawn: 0.95, day: 0.84, dusk: 0.95 },
+};
+
 // What the shader is told about one picture. `built` is what `build` made of `scene`, and the small town and who stands in it are `isSmall`.
-export function setting(scene, built, sky, theme, scale, isSmall = false) {
-  const look = (isSmall ? SMALL : LOOKS)[sky][theme],
+export function setting(scene, built, sky, theme, scale) {
+  const look = LOOKS[sky][theme],
     { ground, high, pad, most, front, wide = WIDE } = scene,
     long = Math.hypot(...look.sun),
     horizon = ground + HORIZON,
     isLow = sky === "dusk" || sky === "dawn",
+    isStrip = Boolean(scene.isStrip),
     rocket = [...(pad === null ? [] : [{ x: pad - 8, wide: 16 }]), ...(scene.stands ?? [])],
-    orb = isLow
-      ? [between([...scene.buildings, ...rocket], ...(sky === "dusk" ? [126, 176] : [120, 166])), horizon + 5, 8.5]
-      : [
-          between([...(scene.crowned ? [scene.crowned] : []), ...rocket], 132, 180, 152),
-          high - 16,
-          sky === "day" ? 6.5 : 7.5,
-        ];
+    orb = isStrip
+      ? stripOrb(scene, isLow ? horizon + 8 : high - 12, isLow ? 7.5 : 6)
+      : isLow
+        ? [between([...scene.buildings, ...rocket], ...(sky === "dusk" ? [126, 176] : [120, 166])), horizon + 5, 8.5]
+        : [
+            between([...(scene.crowned ? [scene.crowned] : []), ...rocket], 132, 180, 152),
+            high - 16,
+            sky === "day" ? 6.5 : 7.5,
+          ];
   return {
     front,
     deep: built.deep,
@@ -234,13 +199,15 @@ export function setting(scene, built, sky, theme, scale, isSmall = false) {
     reach: built.flame?.long ?? 0,
     streak: most && built.flame ? [pad, 0, ...streakTo(scene)] : [0, 0, 0, 0],
     trails: most && sky === "night" ? 1 : 0,
-    bright: look.bright,
+    bright: look.bright * (isStrip ? CALM[theme][sky] : 1),
     alone: 0,
     glow: 1,
+    says: isStrip ? 0 : 1,
+    melts: isStrip ? MELTS : 0,
   };
 }
 // The same for what stands alone, with neither air nor sky around it. Its `glow` reaches past it, which is wrong for what's cut out of the picture.
-export const alone = (told, glow = 1) => ({ ...told, fog: 0, alone: 1, glow });
+export const alone = (told, glow = 1) => ({ ...told, fog: 0, alone: 1, melts: 0, glow });
 
 const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler3D;
@@ -252,7 +219,7 @@ uniform vec2 size, blocks;
 uniform vec3 sun, beam, over, under, flame, haze, orb;
 uniform vec3 sky[4];
 uniform vec4 streak;
-uniform float soft, fog, burns, reach, front, own, time, horizon, stars, trails, deep, alone;
+uniform float soft, fog, burns, reach, front, own, time, horizon, stars, trails, deep, alone, says;
 uniform int one; // It is 1. A loop that counts by it is compiled once, where a plain number has each round of it written out, which takes seconds.
 #define BOX vec3(${BOX.wide}., ${BOX.tall}., deep)
 `;
@@ -272,7 +239,7 @@ float cloudy(vec2 p) {
   return sum;
 }
 // 0 behind the words over the sky, and 1 a little way off them.
-float clearOfWords(vec2 s) { return max(smoothstep(112., 130., s.x), smoothstep(23., 40., blocks.y - s.y)); }
+float clearOfWords(vec2 s) { return says < .5 ? 1. : max(smoothstep(112., 130., s.x), smoothstep(23., 40., blocks.y - s.y)); }
 
 // The sky behind it all, with its stars, a thin cloud, and the sun or the moon, which is made of blocks too.
 vec3 heaven(vec2 s) {
@@ -458,7 +425,8 @@ void main() {
             got += through * line(vec2(at.x - ${BOX.left}., at.y - 1. + ${SLOPE[1]} * (front + 6.5)));
           }
         }
-        if (!on && isFirst && alone > .5) { missed += 1.; break; }
+        if (!on && isFirst) missed += 1.;
+        if (!on && isFirst && alone > .5) break;
         if (!on) { got += through * (isFirst ? texelFetch(SKY, ivec2(gl_FragCoord.xy), 0).rgb : mix(under, over, smoothstep(-.1, .7, d.y))); break; }
         bool isWindow = kind == ${KIND.window} || kind == ${KIND.fresh};
         if (isWindow || kind == ${KIND.flame} || kind == ${KIND.lamp}) {
@@ -686,7 +654,7 @@ export async function photograph({
         color = vec4(sum / all, 1);
       }`),
     ending =
-      program(`${ENDS}uniform sampler2D from, less, near, wide; uniform float rounds, minus, bright, shade, alone, glow; uniform vec2 size, blocks;
+      program(`${ENDS}uniform sampler2D from, less, near, wide; uniform float rounds, minus, bright, shade, alone, glow, melts; uniform vec2 size, blocks; uniform vec3 orb;
       float rough(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
         ivec2 at = ivec2(gl_FragCoord.xy);
@@ -701,6 +669,12 @@ export async function photograph({
         x += (rough(gl_FragCoord.xy) + rough(gl_FragCoord.yx + 9.) - 1.) / 255.;
         // Around what stands alone, its glow is as clear as it's faint.
         float seen = alone > .5 ? clamp(max(texelFetch(from, at, 0).a / rounds, glow * max(x.r, max(x.g, x.b)) - .02), 0., 1.) : 1.;
+        // Where there's only sky, that goes before the picture ends, all but the moon or the sun in it.
+        if (melts > 0.) {
+          float sky = 1. - texelFetch(from, at, 0).a / rounds, stays = max(smoothstep(0., melts, blocks.y - s.y), smoothstep(orb.z + 1., orb.z, length(s - orb.xy)));
+          seen = 1. - sky * (1. - stays);
+          x *= seen;
+        }
         color = vec4(min(x, vec3(seen)), seen);
       }`);
   const run = (into) => {
@@ -744,6 +718,8 @@ export async function photograph({
           bright: told.bright,
           alone: told.alone,
           glow: told.glow,
+          melts: told.melts ?? 0,
+          orb: told.orb,
           shade,
           size: told.size,
           blocks: told.blocks,

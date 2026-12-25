@@ -103,8 +103,12 @@ const crownTall = (wide) => STEP.first + STEP.tall * (Math.floor((wide - STEP.le
 const APART_FROM = 3; // Between the houses and what stands beside them.
 const PARK = 15; // The most room each hour with nothing in it gets, three at most in a row.
 
-// The same town small, for the sidebar's bottom (town-strip.js): no sky, no water and no bridge, and a deep quay for the sessions that run now.
-const STRIP = { side: 30, tall: 40, quay: 27, trees: 34 };
+// The same place wide and low, for the sidebar's bottom (town-strip.js): less water and lower houses, and a deep quay for the sessions that run now.
+// Its sky is as `high` as the bridge and the moon need, and more only over a busier hour.
+const STRIP = { side: 30, tall: 33, water: 17, quay: 27, high: 72 };
+export const STRIP_HIGH = STRIP.high;
+export const SHORE = SLOPE[1] * STRIP.water; // How far up the picture its water goes.
+export const MELTS = 15; // Blocks at the top of its sky in which that turns into the sidebar.
 // Those, in one picture beside each other, each in a `cell` this wide and `high`, with its feet `z` back: every pose of the one, then of the other.
 export const PETS = {
   cell: 22,
@@ -159,7 +163,7 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
   }
   const { buildings, parks, stands, pad } = street;
   // The quay is deeper with the crew on it, so nobody stands before a window, and there's still water before it.
-  const water = isStrip ? 0 : most ? 38 : 46,
+  const water = isStrip ? STRIP.water : most ? 38 : 46,
     front = water + (isStrip ? STRIP.quay : most ? 30 : 7),
     ground = GROUND + SLOPE[1] * front;
   // The day's tallest has a roof in steps with a mast, which is never one under the words.
@@ -174,7 +178,7 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
     roof = (one) => ground + one.base + one.items.length * floor + over(one),
     high = Math.ceil(
       Math.max(
-        ground + (isStrip ? STRIP.trees : TREES + WORDS.high - 8),
+        isStrip ? STRIP.high : ground + TREES + WORDS.high - 8,
         beats ? LAUNCHED + 14 : 0,
         ...beside.map(({ back, tall }) => ground + SLOPE[1] * back + tall + 3),
         ...buildings.map((one) => roof(one) + (isStrip ? 2 : one.x < WORDS.wide ? WORDS.high : 9)),
@@ -377,7 +381,7 @@ export function hoursOf({ buildings }) {
 }
 
 // What makes a picture another one, the day's holiday with its date. Raise DRAWING when the drawing itself changes, or the old one stays.
-export const DRAWING = 12;
+export const DRAWING = 13;
 export const keyOf = ({ rows, now, theme, beats, most }) => {
   const words = [
     DRAWING,

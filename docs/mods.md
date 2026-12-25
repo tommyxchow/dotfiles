@@ -71,10 +71,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   most in a week. The month picks the season, and what stands beside the houses is `standsOn` in `town.js`: one thing for each season, and a lit tree from
   December 1 through January 6. Snow, petals and leaves lie in the picture, and what still falls is three layers the panel
   moves once as the card opens (`fallsOf` in `town.js`). After a change to how it's laid out or drawn, raise `DRAWING` in `town.js`.
-- **The small town at the sidebar's bottom** (`tc-side/town-strip.js`) is drawn with every picture, on a day with nothing yet too, as a
-  strip with nothing behind it, and the sessions that stand there come from one more picture, `pets-*.webp`, kept until the holiday, the
-  hour's light or `DRAWING` changes. Its light goes by the hour like the card's, but gentler (`SMALL` in `town-light.mjs`), and the sky behind it
-  follows (`SKY`). Resting on a session there opens the card of its row in the list, and a right click that row's menu. It has a place of its own under the list, always as high, so what ships moves nothing. On a day
+- **The small town at the sidebar's bottom** (`tc-side/town-strip.js`) is drawn with every picture, on a day with nothing yet too, as the
+  card's place in a wide, low room: the same moon, bridge, water and light by the hour. Its sky fades out at the top (`MELTS` in `town.js`), so it has no edge in
+  either theme. The sessions that stand there come from one more picture, `pets-*.webp`, kept until the holiday, the
+  hour's light or `DRAWING` changes. By day it's a little darker than the card, so it stays calm beside the list (`CALM` in `town-light.mjs`).
+  Resting on a session there opens the card of its row in the list, and a right click that row's menu. It has a place of its own under the list, always as high, so what ships moves nothing. On a day
   that takes more room than the sidebar has, the picture is shown smaller in it (`fitOf`), so what stands beside the houses is never cut off. `gives()` in `sections.js` gives
   out the room: Activity has fewer rows for the town, and where that would leave it fewer than seven, only the sessions stand there on a bit
   of ground. Nothing stands there once the agents don't fit over that. Until the day's first picture there's the last empty one, or a plain
