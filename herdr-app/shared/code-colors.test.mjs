@@ -154,6 +154,48 @@ test("a block's colors come between draws, once, and in the order the page drew 
   assert.equal(colors.at(first, 4), null, "made again for a width it wraps in");
 });
 
+test("blocks that come up one after another share a draw, and take one that comes by itself", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 100_000 });
+  const colors = new CodeColors(),
+    { cx, due, step } = page(),
+    comesUp = (code) => {
+      colors.draws(cx);
+      assert.equal(colors.at(block(code), 40), null);
+      step();
+    };
+  comesUp("let a = 1;");
+  assert.equal(cx.draws, 1, "the first ones show at once");
+  t.mock.timers.tick(50);
+  comesUp("let b = 1;");
+  assert.equal(cx.draws, 1);
+  assert.equal(due.length, 1);
+  t.mock.timers.tick(200);
+  step();
+  assert.equal(cx.draws, 2);
+  t.mock.timers.tick(50);
+  comesUp("let c = 1;");
+  colors.draws(cx); // The page was drawn for something else, with those in it.
+  t.mock.timers.tick(200);
+  while (due.length) step();
+  assert.equal(cx.draws, 2);
+});
+
+test("colors that have to wait show at once where Herdr has no room for another timer", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 100_000 });
+  const colors = new CodeColors(),
+    { cx, step } = page();
+  for (const code of ["let a = 1;", "let b = 1;"]) {
+    colors.draws(cx);
+    colors.at(block(code), 40);
+    if (code.includes("b"))
+      cx.timer.after = () => {
+        throw new Error("too many");
+      };
+    step();
+  }
+  assert.equal(cx.draws, 2);
+});
+
 test("after an update a block has the last copy's colors until its own are made, at the width they're for", () => {
   const was = new CodeColors(),
     { cx, due, step } = page(),

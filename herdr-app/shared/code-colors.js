@@ -158,6 +158,7 @@ export class Colored {
 // little at a time between draws, in the order the page drew the blocks: what's on screen comes first.
 const WORKS = 6,
   STARTS_MS = 3000,
+  OFTEN = 250, // The whole page is drawn for them, and one that has just opened gets its blocks a few at a time.
   LONGEST = 5000; // One step makes a line at the least, and Herdr cuts off a long step, so a block with a longer one stays plain.
 // A pane that turns wider or narrower changes nothing in one whose lines all fit both ways.
 const fits = (has, columns) => has.columns === columns || has.needs <= Math.min(columns, has.columns);
@@ -168,6 +169,9 @@ export class CodeColors {
     this.wanted = new Set();
     this.drew = false;
     this.waits = false;
+    this.shown = 0; // When it last had the page draw, and `late` while it's to do so again.
+    this.late = false;
+    this.fresh = false; // Whether some were made since the last draw, whoever asked for that.
     this.before = null; // What the copy before an update had `kept`, shown until this one has made its own.
   }
   at(block, columns) {
@@ -186,6 +190,7 @@ export class CodeColors {
   // Called within each draw, before or after it asks for any.
   draws(cx) {
     this.drew = true;
+    this.fresh = false;
     if (!this.waits && cx?.timer?.after && !checking()) this.wait(cx);
   }
   wait(cx) {
@@ -207,10 +212,29 @@ export class CodeColors {
       this.wanted.delete(one);
       done = true;
     }
+    if (done) this.show(cx);
     if (this.wanted.size) this.wait(cx);
     // It asks for a page's blocks over a few draws, and past those the last copy's would only take memory.
     else if (this.before && Date.now() > (this.until ??= Date.now() + STARTS_MS)) this.before = null;
-    if (done) cx.notify();
+  }
+  show(cx) {
+    this.fresh = true;
+    if (this.late) return;
+    const since = Date.now() - this.shown;
+    if (since >= OFTEN || since < 0) return this.shows(cx);
+    try {
+      cx.timer.after(OFTEN - since, (cx) => {
+        this.late = false;
+        if (this.fresh) this.shows(cx);
+      });
+      this.late = true;
+    } catch {
+      this.shows(cx); // Herdr can refuse one, and nothing else may draw the page by then.
+    }
+  }
+  shows(cx) {
+    this.shown = Date.now();
+    cx.notify();
   }
 }
 
