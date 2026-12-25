@@ -1035,7 +1035,7 @@ export const SWEEPS = [
   {
     name: "Opening a row in Activity",
     page: "activity",
-    presses: [340, 340, 390, 390].map((y) => [930, y]),
+    presses: [340, 340, 400, 400].map((y) => [930, y]),
     of: ["tc-docs", "tc-docs rows"],
     first: [
       { name: "", what: "run", args: ["tc-docs.page=activity"], key: "activity" },

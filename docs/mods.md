@@ -115,6 +115,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   since a day can have sixty sessions. A day says the same in both: `digestOf` in `month-days.js` picks its biggest stories. In the week a press on a day
   unfolds its sessions. The month keeps its older days in local storage, so raise `KEPT_AS` when a day's words are picked another way. To take a view
   out, drop its line in `VIEWS`.
+- **Activity's Day is one whole day**, today until I go to another: `dayAt` in `activity-page.js`, where null is today, so it's right past midnight too.
+  `activity-dates.js` draws the one control for it, the week and the month, with the small month under its date. A search is the one list over several
+  days. A day the log hasn't read shows the page's skeleton (`bring`), and the week before the oldest one read comes in ahead of you. A list of every
+  day had yesterday at the end of today's 111 rows, and its counts were only the newest day's. What one day costs is one kind over a whole week, so
+  the line at a day's end goes to the last day that has any of the kind that's picked.
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the three ways Agents has, cards, steps or a table (`home-table.js`),
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
   charts' colors, and `home-needs.js`, `home-cards.js`, `home-hq.js`, `home-steps.js`, `home-day.js` (what shipped, was decided and
