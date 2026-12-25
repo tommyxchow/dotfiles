@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { cpuMs } from "../test/cpu-ms.mjs";
 import { findAll, host, loadMod, style, theme } from "../test/fake-host.mjs";
 
 const { linkTips, runsOf, spotsOf } = await loadMod("../shared/link-spots.js");
@@ -122,9 +123,9 @@ test("a list of contents, with a link in each line, is never laid out many times
 
 test("a list is read once, however many links are in it", async () => {
   const list = `- Top${Array.from({ length: 24000 }, (_, i) => `\n  - ${i % 100 ? "a" : "[b](#b)"}`).join("")}`,
-    from = performance.now();
+    from = cpuMs();
   await spotsOf(list, async (asks) => asks.map(() => ({ width: 10, height: 24 })));
-  const took = performance.now() - from;
+  const took = cpuMs() - from;
   assert.ok(took < 1200, `${Math.round(took)}ms`);
 });
 

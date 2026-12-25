@@ -105,8 +105,9 @@ test("a few in a while, a computer that slept, panels that start and a window ou
 
 test("a panel that loads says so, and each draw says how long it took, one that throws too", async () => {
   await watched();
+  const before = Date.now();
   await loadMod("../shared/stalls.js");
-  assert.ok(Date.now() - globalThis.tcStood.startedAt < 5000);
+  assert.ok(globalThis.tcStood.startedAt >= before);
   const { Motion } = await import("./motion.js"),
     { beat } = await import("./stalls.js"),
     cx = { timer: { after() {}, every() {} }, notify() {}, spawn() {} };

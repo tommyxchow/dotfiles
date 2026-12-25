@@ -1,5 +1,6 @@
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { cpuMs } from "../test/cpu-ms.mjs";
 import { host, loadMod } from "../test/fake-host.mjs";
 import { LINKS, linkKey, linksIn } from "./links.js";
 import { linesIn } from "./activity.js";
@@ -376,7 +377,7 @@ test("a second rest waits for the first one's answer and asks nothing itself", a
 
 test("a very long address is cut without measuring it letter by letter", async () => {
   const linkSays = await says([]),
-    from = performance.now();
+    from = cpuMs();
   for (let i = 0; i < 20; i++) linkSays(`http://example.org/${i}${"abcdefgh/".repeat(400)}`);
-  assert.ok(performance.now() - from < 200, `${Math.round(performance.now() - from)} ms`);
+  assert.ok(cpuMs() - from < 200, `${Math.round(cpuMs() - from)} ms`);
 });
