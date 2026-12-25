@@ -1,6 +1,4 @@
-163 herdr-app/try.test.sh
 162 plugins/tc/skills/hq/hq-wait.test.sh
-149 herdr-app/photos.test.sh
 130 plugins/tc/skills/hq/hooks.test.sh
 128 bin/docs-backup-state.test.mjs
 125 bin/activity.test.mjs
@@ -12,15 +10,20 @@
 78 install.test.sh
 75 bin/docs-history.test.mjs
 75 plugins/tc/skills/hq/restart.test.sh
+75 herdr-app/try-ends.test.sh
 73 bin/push-watch-others.test.sh
 72 bin/push-watch-not-run.test.sh
 69 plugins/tc/skills/hq/finished-workers.test.sh
 60 .claude/hooks/merge-guard.test.sh
+60 herdr-app/photos.test.sh
 58 .claude/hooks/push-guard.test.sh
+57 herdr-app/try.test.sh
 52 .github/run-tests.test.sh
 51 bin/push-watch-asks.test.sh
 48 plugins/tc/skills/hq/finished-workers-closes.test.sh
+46 herdr-app/photos-saves.test.sh
 45 plugins/tc/skills/hq/finished-workers-shared.test.sh
+43 herdr-app/photos-runs.test.sh
 41 herdr-app/mods/tc-docs/panel.test.mjs
 41 plugins/tc/skills/hq/save-close.test.sh
 41 plugins/tc/skills/uat/picture.test.mjs
@@ -29,6 +32,7 @@
 36 bin/push-watch-no-ci.test.sh
 35 bin/phone-picks.test.mjs
 35 plugins/tc/skills/hq/finished-workers-asks.test.sh
+31 herdr-app/try-starts.test.sh
 29 herdr-app/install-mods.test.sh
 28 herdr-app/mods/tc-side/sections.test.mjs
 26 herdr-app/mods/tc-changes/reader-view.test.mjs
