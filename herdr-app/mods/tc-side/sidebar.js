@@ -162,7 +162,10 @@ export class Split {
 const ROW_TOP = 45,
   CLEAR = 16;
 export const grownRoom = () =>
-  windowTall() - (findNode(layout(), "sidebar-top")?.size?.px ?? ROW_TOP) - blocksTall(true).pages - CLEAR;
+  windowTall() -
+  (findNode(layout(), "sidebar-top")?.size?.px ?? ROW_TOP) -
+  blocksTall(true, foldedTall()).pages -
+  CLEAR;
 
 // Any other list there isn't joined to its cell, so it moves up as far as the tabs where it needs the room.
 export const listRoom = () => windowTall() - ROW_TOP - CLEAR;

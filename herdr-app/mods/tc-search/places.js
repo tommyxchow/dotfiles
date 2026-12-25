@@ -1,4 +1,4 @@
-// What the search finds besides commands: the four pages, the agents running now, the docs, and what else is open.
+// What the search finds besides commands: the five pages, the agents running now, the docs, and what else is open.
 // Each is { id, kind, title, more, go } and any of `note` (quiet words after its name), `icon` (an svg's path) or `lead`
 // (a drawn one), `state` (an agent's) and `at` (when a doc was saved).
 
@@ -26,6 +26,7 @@ const PAGE_WORDS = {
   agents: "pipeline steps cards sessions",
   docs: "plans reports briefing read",
   activity: "log timeline shipped decided went wrong",
+  analytics: "numbers charts usage spend week month normal faster slow waits stats",
 };
 export const pageItems = () =>
   PAGES.map(({ id, name, icon }) => ({

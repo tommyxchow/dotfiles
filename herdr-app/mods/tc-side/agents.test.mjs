@@ -1031,7 +1031,7 @@ test("on a Mac every count and the button under them fit in the shortest window 
   globalThis.window.viewport_size = () => ({ width: 1000, height: window });
   try {
     while (blocksTall(true, foldedTall())["sidebar-footer"] < three) window++;
-    const total = window - 45 - blocksTall(true).pages - three;
+    const total = window - 45 - blocksTall(true, foldedTall()).pages - three;
     Object.assign(side.split, { alone: false, total, inbox: CELL + BETWEEN, spaces: 200 });
     const cells = findAll(at("agents-counts"), (n) => /^count-/.test(n.elementId ?? "")),
       tall = cells.length * (style(cells[0], "h") + BETWEEN) - BETWEEN;

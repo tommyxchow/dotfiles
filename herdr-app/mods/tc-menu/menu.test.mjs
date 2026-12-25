@@ -190,7 +190,7 @@ test("a space's color is picked by hand or by the arrow keys, and Escape folds t
   assert.equal(host.state.shared["space.colors"].s1, "ansi3");
 });
 
-const PAGES = ["Home", "Agents", "Docs", "Activity", "Files", "Changes"];
+const PAGES = ["Home", "Agents", "Docs", "Activity", "Analytics", "Files", "Changes"];
 test("the + menu offers only Claude Code and OpenCode, by click or by number, whatever else is installed", async () => {
   const known = [agent("claude"), agent("gemini"), agent("codex", false), agent("opencode"), agent("pi", false)];
   const menu = await open({ tab: "new" }, { shared: { "new-menu.agents": { "": known } }, knownAgents: known });

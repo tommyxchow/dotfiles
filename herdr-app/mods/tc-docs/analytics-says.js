@@ -1,0 +1,273 @@
+// What the Analytics page says of its numbers: the line under each question, what one day had, and each value in words. All of it is worked out
+// from what bin/analytics.mjs left (its `spanOf`), so none is ever untrue of a quiet week, an empty one, or one that went worse than most. No
+// Herdr imports, so Node can test it.
+
+import { capital } from "./shared/decision.js";
+import { count, daysAgo, duration, longDay, thousands } from "./shared/format.js";
+
+const MIN = 60_000,
+  WEEK = 7;
+const sum = (list) => list.reduce((all, n) => all + n, 0);
+export const mins = (n) => (n > 0 && n < 1 ? "1m" : duration(Math.round(n) * MIN));
+export const usd = (n) => (n > 0 && n < 0.5 ? "under $1" : "$" + thousands(Math.round(n)));
+const listed = (all) => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`);
+
+// "week" or "month", as the page's switch has it.
+export const periodOf = ({ days }) => (days.length > WEEK ? "month" : "week");
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const date = (at) => longDay(at).split(", ")[1];
+// A day by its shortest name that's clear in the span: "Friday" in a week, "December 5" in a month.
+const dayName = (at, { days, at: now }) =>
+  daysAgo(at, now) === 0 ? "today" : days.length > WEEK ? date(at) : DAYS[new Date(at).getDay()];
+const onDay = (at, span) => (daysAgo(at, span.at) === 0 ? "today" : `on ${dayName(at, span)}`);
+// Under a chart, and in the line over it while the pointer is on that day.
+export const namesUnder = ({ days, at }) =>
+  days.map((day) => {
+    const d = new Date(day);
+    if (daysAgo(day, at) === 0) return "Today";
+    return days.length > WEEK ? `${d.getMonth() + 1}/${d.getDate()}` : DAYS[d.getDay()].slice(0, 3);
+  });
+export const fullName = (day, { at }) => (daysAgo(day, at) === 0 ? `Today, ${date(day)}` : longDay(day));
+
+// ---- is it normal
+
+const some = (n) => (n < 100 ? String(Math.round(n * 10) / 10) : thousands(Math.round(n)));
+// Each number by its id: its name, how it's written, and what to say of it over or under what most weeks have.
+export const NORMAL = {
+  usage: { name: "Usage", says: usd, more: "more usage", less: "less usage" },
+  shipped: { name: "Shipped", says: (n) => thousands(Math.round(n)), more: "more shipped", less: "less shipped" },
+  live: { name: "Asked to live", says: mins, more: "it took longer to go live", less: "it went live sooner" },
+  answer: { name: "You answer in", says: mins, more: "your answers took longer", less: "your answers came sooner" },
+  wrong: {
+    name: "Went wrong",
+    says: some,
+    more: "more went wrong",
+    less: "less went wrong",
+    tip: "How many entries Activity has for what went wrong, like a failed check or work a limit stopped",
+  },
+  full: {
+    name: "Computer full",
+    says: mins,
+    more: "the computer was full for longer",
+    less: "the computer was full for less time",
+    tip: "How long the CPU was over 80% or the memory over 85%, while Herdr was in sight",
+  },
+  limits: {
+    name: "Near a limit",
+    says: some,
+    more: "a limit ran high more often",
+    less: "a limit ran high less often",
+    tip: "How many times one of the plan's limits went over 75%",
+  },
+};
+// How far one is from the band of most weeks, by how many times.
+const apart = ({ value, usual, stands }) => {
+  const [over, under] = stands === "more" ? [value, usual.high] : [usual.low, value];
+  return under > 0 ? over / under : Infinity;
+};
+const SAID = 3; // Any more in one line, and it's the chart again.
+export function normalSays(span) {
+  const held = span.normal.filter(({ value, usual }) => value !== null && usual),
+    off = held.filter(({ stands }) => stands !== "usual").sort((a, b) => apart(b) - apart(a));
+  if (!held.length) {
+    if (span.normal.some(({ waits }) => waits === "reading"))
+      return "The weeks before are still being read, so there's nothing to hold it against yet.";
+    const from = Math.min(...span.normal.map(({ waits }) => (typeof waits === "number" ? waits : Infinity)));
+    return Number.isFinite(from)
+      ? `That takes four weeks before this ${periodOf(span)} to hold it against. There will be on ${longDay(from)}.`
+      : "Too little happened in the weeks before to say.";
+  }
+  if (!off.length) return "Yes, like most weeks.";
+  const said = off.slice(0, SAID).map(({ id, stands }) => NORMAL[id][stands]),
+    more = off.length - said.length,
+    rest = held.length > off.length ? " The rest is as usual." : "";
+  return `${off.length * 2 > held.length ? "No" : "Not all of it"}: ${listed(more ? [...said, `${more} more`] : said)}.${rest}`;
+}
+// What stands at the end of a row: what most weeks had, or when there will be something to go by.
+export function mostWeeks({ id, usual, waits }) {
+  const { says } = NORMAL[id];
+  if (usual) {
+    const [low, high] = [says(usual.low), says(usual.high)];
+    return low === high ? low : `${low} to ${high}`;
+  }
+  if (waits === "reading") return "Still being read";
+  return typeof waits === "number" ? `Known from ${date(waits)}` : "Too few to say";
+}
+
+// ---- the usage
+
+const WHO = {
+  workers: { name: "Workers", within: "workers" },
+  helpers: { name: "Helpers", within: "helpers" },
+  hq: { name: "HQ", within: "HQ" },
+  own: { name: "Your chats", within: "your chats" },
+};
+// The parts of each day's column, the first at the bottom: by who used it, or by project.
+export const usageParts = ({ parts, projects }, split) =>
+  split === "project"
+    ? projects.map(({ name, values }) => ({ name: name || "Other", within: name || "the rest", values }))
+    : parts.map(({ id, values }) => ({ ...WHO[id], values }));
+export const totalsOf = (parts, days) => days.map((_, i) => sum(parts.map(({ values }) => values[i])));
+const shareOf = (share) =>
+  share >= 0.95 ? "nearly all of it" : share > 0.5 ? "more than half of it" : "the biggest part";
+
+export function usageSays(span, split) {
+  const { usage } = span;
+  if (usage.waits) return "Claude Code's files are still being read, the newest first.";
+  const parts = usageParts(usage, split),
+    byDay = totalsOf(parts, span.days),
+    all = sum(byDay),
+    unknown = usage.unpriced ? " A model with no known price was used too, and isn't in here." : "";
+  if (!all) return `Nothing was used this ${periodOf(span)}.${unknown}`;
+  const [top] = parts.map((part) => ({ ...part, all: sum(part.values) })).sort((a, b) => b.all - a.all),
+    most = byDay.indexOf(Math.max(...byDay)),
+    by = parts.length > 1 ? `, ${shareOf(top.all / all)} ${split === "project" ? "in" : "by"} ${top.within}` : "";
+  let then =
+    byDay.filter(Boolean).length < 2
+      ? `All of it was ${onDay(span.days[most], span)}.`
+      : `The biggest day was ${dayName(span.days[most], span)}.`;
+  const [ships] =
+    split === "project" ? usage.projects.filter(({ shipped }) => shipped).sort((a, b) => b.shipped - a.shipped) : [];
+  if (ships) {
+    const where = ships.name === top.name ? "The most shipped there too" : `The most shipped in ${ships.name}`;
+    then = `${where}, ${thousands(ships.shipped)} of ${thousands(sum(span.ships.shipped))}.`;
+  }
+  return `${usd(all)} at API prices${by}. ${then}${unknown}`;
+}
+export function usageOn(span, split, i) {
+  const parts = usageParts(span.usage, split).filter(({ values }) => values[i] > 0),
+    all = usd(sum(parts.map(({ values }) => values[i])));
+  if (!parts.length) return "Nothing used.";
+  return parts.length < 2
+    ? `${capital(all)}.`
+    : `${all}: ${parts.map(({ within, values }) => `${within} ${usd(values[i])}`).join(", ")}.`;
+}
+
+// ---- how fast
+
+const middleOf = (list) => {
+  const sorted = [...list].sort((a, b) => a - b),
+    half = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+};
+export const middles = ({ days }) => days.map((list) => (list.length ? middleOf(list) : null));
+// Within this much of each other two stretches took as long, and under so many things it's chance.
+const SAME = 0.1,
+  LEAST = 5;
+export function fasterSays(span) {
+  const { shipped, days, mid, before } = span.ships,
+    period = periodOf(span),
+    many = sum(shipped),
+    timed = sum(days.map((list) => list.length)),
+    // In a month a day's dots can be more than fit beside each other.
+    each = period === "week" && timed > 1 ? " Each dot is one thing." : "";
+  if (!many) return `Nothing shipped this ${period}.`;
+  if (!timed) return `${count(many, "thing")} shipped, and when ${many === 1 ? "it" : "each"} began isn't known.`;
+  const took = timed === 1 ? `The one that shipped took ${mins(mid)}` : `Half was live within ${mins(mid)} of asking`;
+  if (before === null) return `${took}. The ${period} before had too little to compare it with.${each}`;
+  if (timed < LEAST) return `Too few to say. ${took}, and within ${mins(before)} the ${period} before.${each}`;
+  const how = mid / before - 1,
+    than =
+      mins(mid) === mins(before)
+        ? `the same as the ${period} before`
+        : `and within ${mins(before)} the ${period} before`;
+  return `${how < -SAME ? "Yes" : how > SAME ? "No, slower" : "About the same"}. ${took}, ${than}.${each}`;
+}
+export function fasterOn({ ships }, i) {
+  const many = ships.shipped[i],
+    list = ships.days[i],
+    has = `${thousands(many)} shipped`;
+  if (!many) return "Nothing shipped.";
+  if (!list.length) return `${has}, with no known start.`;
+  if (many === 1) return `${has}, in ${mins(list[0])}.`;
+  if (list.length === 1) return `${has}, one of them with a known start, in ${mins(list[0])}.`;
+  const half = list.length < many ? `half of the ${thousands(list.length)} with a known start` : "half of them";
+  return `${has}, ${half} within ${mins(middleOf(list))}. The slowest took ${mins(Math.max(...list))}.`;
+}
+
+// ---- what takes the longest
+
+// In the order a thing goes through them. `kind` is its color, and `slow` what a thing in the list of slow ones was kept by.
+export const STEPS = {
+  start: { name: "Waiting to start", kind: "wait", slow: "waiting to start" },
+  build: { name: "Building", kind: "work", slow: "building" },
+  "build-review": { name: "Building and review", kind: "work", slow: "building and in review" },
+  review: { name: "Review and fixes", kind: "work", slow: "in review" },
+  "start-build": { name: "Until it was ready", kind: "work", slow: "until it was ready" },
+  held: { name: "Waiting for a go", kind: "you", slow: "waiting for a go" },
+  land: { name: "Going live", kind: "wait", slow: "going live" },
+};
+export const slowSays = (slow) => (slow && STEPS[slow[0]] ? `${mins(slow[1])} ${STEPS[slow[0]].slow}` : "");
+export const stepsIn = ({ steps }) =>
+  Object.keys(STEPS).flatMap((id) => steps.parts.filter((part) => part.id === id && (part.value >= 0.5 || part.usual)));
+// The one that changed the most is said when it's by half and by some minutes, since from 1m to 2m is no news.
+const NEWS = { times: 1.5, minutes: 5 };
+export function longestSays(span) {
+  if (!span.steps) return `Too few things shipped this ${periodOf(span)} with all their times known.`;
+  const parts = stepsIn(span),
+    [top] = [...parts].sort((a, b) => b.value - a.value),
+    by = ({ value, usual }) => Math.abs(value - usual),
+    [moved] = parts
+      .filter(
+        ({ value, usual }) =>
+          usual !== null &&
+          Math.abs(value - usual) >= NEWS.minutes &&
+          Math.max(value, usual) >= NEWS.times * Math.min(value, usual),
+      )
+      .sort((a, b) => by(b) - by(a));
+  const news = moved
+    ? ` ${STEPS[moved.id].name} went ${moved.value > moved.usual ? "up" : "down"} from ${mins(moved.usual)} to ${mins(moved.value)}.`
+    : "";
+  const line = parts.some(({ usual }) => usual !== null) ? " The thin line is the usual time." : "";
+  return `${STEPS[top.id].name}, mostly ${mins(top.value)}.${news}${line}`;
+}
+
+// ---- when agents wait
+
+// From 8am in twos, as `HOURS` in bin/analytics.mjs.
+const FROM = 8;
+const hourName = (h) => `${h % 12 || 12}${h % 24 < 12 ? "am" : "pm"}`;
+const stretch = (k, long = 1) => `from ${hourName(FROM + 2 * k)} to ${hourName(FROM + 2 * (k + long))}`;
+export const hourNames = (n) => Array.from({ length: n }, (_, k) => hourName(FROM + 2 * k));
+// The shortest stretch of up to six hours that had half of it, or the six hours that had clearly more than their share.
+const CLEARLY = 1.25;
+function mostly(by) {
+  const all = sum(by);
+  for (let long = 1; long <= 3; long++) {
+    const parts = by.slice(0, by.length - long + 1).map((_, k) => sum(by.slice(k, k + long))),
+      most = Math.max(...parts),
+      when = stretch(parts.indexOf(most), long);
+    if (most * 2 >= all) return `Mostly ${when}`;
+    if (long === 3 && most / all >= (CLEARLY * long) / by.length) return `The most ${when}`;
+  }
+  return "All through the day";
+}
+export function waitsSay(span) {
+  const { rows, since, longest = [] } = span.waits,
+    all = sum(rows.map(sum)),
+    // The list beside it has requests too, and what waited at night.
+    top = longest.length ? `The longest wait was ${mins(longest[0].minutes)}.` : "";
+  if (since === null) return `${top} How long sessions stand waiting for you is counted from now on.`.trim();
+  // The first day it's counted from can be one of these.
+  const isNew = daysAgo(span.days[0], since) > 0,
+    first = daysAgo(since, span.at) === 0 ? "today" : dayName(since, span),
+    counted = isNew ? ` It's counted since ${first}.` : "";
+  if (!all && top) return `No session stood waiting in these hours${isNew ? `, counted since ${first}` : ""}. ${top}`;
+  if (!all) return `They didn't: no session stood waiting for you${isNew ? "" : ` this ${periodOf(span)}`}.${counted}`;
+  const when = mostly(rows.map(sum)),
+    answer = span.normal.find(({ id }) => id === "answer")?.value;
+  return `${when}. Sessions stood ${mins(all)} in all${answer ? `, and half of your answers came within ${mins(answer)}` : ""}.${counted}`;
+}
+export function waitsOn({ waits }, i) {
+  const all = waits.rows.map((row) => row[i]),
+    most = Math.max(...all),
+    when = stretch(all.indexOf(most));
+  if (!sum(all)) return "No session stood waiting.";
+  return most === sum(all)
+    ? `Sessions stood ${mins(most)}, all of it ${when}.`
+    : `Sessions stood ${mins(sum(all))} in all, the most ${when}: ${mins(most)}.`;
+}
+
+// How much of Claude Code's files was read, while there's more.
+export const readSays = ({ left, all }) =>
+  `Reading what was used, ${Math.min(99, Math.floor((100 * (all - left)) / (all || 1)))}% so far`;

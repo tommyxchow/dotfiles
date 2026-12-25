@@ -33,12 +33,14 @@ test("with gaps the pages and the two tools float in boxes of their own, as high
     assert.equal(boxes.length, 2, `at ${width}`);
     assert.deepEqual([pages.left, tools.right], [0, inside], "from one edge of the panel to the other");
     assert.equal(tools.left - pages.right, 8, "as far apart as the frame is wide");
+    // In the narrowest sidebar the five pages have a little less room each, and the tools go along.
+    const high = width === 240 ? 26 : 28;
     for (const id of ["page-home", "sheet-search", "sheet-sidebar-toggle"]) {
-      assert.equal(style(find(row, id), "h"), 28, id);
+      assert.equal(style(find(row, id), "h"), high, `${id} at ${width}`);
       assert.equal(style(find(row, id), "rounded"), 14, `${id}: 5 in from an end of 19`);
     }
     // The last page ends as far from its box's end as the first begins.
-    const last = find(row, "page-activity");
+    const last = find(row, `page-${PAGES.at(-1).id}`);
     const end = style(last, "left") + style(last, "w");
     assert.ok(Math.abs(end + 10 - (pages.right - pages.left)) <= 1, `${end} in ${pages.right} at ${width}`);
   }

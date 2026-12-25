@@ -1,12 +1,12 @@
-// One page in Herdr that changes in place: Home, Agents, Docs or Activity (shared/pages.js), in a tab of its own or in a
+// One page in Herdr that changes in place: Home, Agents, Docs, Activity or Analytics (shared/pages.js), in a tab of its own or in a
 // split beside a session. This file is what holds them, and Docs itself: the plans and reports agents write. The list opens with the docs that need you, each with what it asks, then what is
 // unread, then the rest by day, each task a row that opens on its docs, or by kind (about.js). A doc opens as a page
 // of its own, with a blue dot before each section that's new since you read it, blue behind what's new among older words,
 // and a small one at the bottom that steps through those (changes.js).
 //
-// - `{ part: "row" }` is the sidebar's place for the four page buttons where its top row has no room for them (pages-row.js). Anything else is the page.
+// - `{ part: "row" }` is the sidebar's place for the page buttons where its top row has no room for them (pages-row.js). Anything else is the page.
 // - Home and Agents are home-page.js, and Activity, the log of what agents shipped and what was decided, activity-page.js.
-//   Each is drawn in place of a doc, so Back, Forward and a reload treat it as one.
+//   Analytics, how the week or the month went in charts, is analytics-page.js. Each is drawn in place of a doc, so Back, Forward and a reload treat it as one.
 // - It reads the folders in shared/docs-page.js and never edits a doc.
 // - docs.js holds what a doc says and where it goes, tested in docs.test.mjs.
 // - Herdr's markdown text can't draw images or jump to a heading, so a doc is drawn in
@@ -36,7 +36,7 @@
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   agents=<cards, steps or table>; move=<below, beside, left, above or tab> for where the page goes, this time only.
 //   `to=<pane> <command>` is for the page in that pane. Any other goes to one of the pages on screen (`isFor`).
-//   `page=<home, agents, docs or activity>` opens one of the four, and `budget=<dollars>` sets the week's on a plan with no
+//   `page=<home, agents, docs, activity or analytics>` opens one of the pages, and `budget=<dollars>` sets the week's on a plan with no
 //   windows, for the usage bars. `budget=300 month` is a month's, `budget=300 500 month` one with a limit past what you aim for, and `budget=0` takes it away.
 //   `wait=<path> from <terminal>` is how a session says a doc is finished, and its answers go to that terminal's session.
 //   It opens nothing: one that needs you joins those that do, and any other is unread in the list.
@@ -214,6 +214,7 @@ import {
 import { findPlaces, isDue as isPlacingDue } from "./placing.js";
 import { SERIFS } from "./shared/serifs.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
+import { ANALYTICS, AnalyticsPage } from "./analytics-page.js";
 import { docPath, loggedIn } from "./logged-in.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { AGENTS, HOME, HomePage, unfold, unfoldedOn } from "./home-page.js";
@@ -718,7 +719,7 @@ const SENDS = "tc-docs-send", // Its key, also from a text box.
   HELD_MS = 2500; // A key held down comes again within this, on the slowest a Mac can be set to. Letting go of it ends that sooner.
 const goesTo = (next) => next?.ask?.id ?? next?.doc.key ?? null;
 // What isn't a doc or their list: a page of its own, which `active` names.
-const isPage = (key) => [HOME, AGENTS, ACTIVITY].includes(key);
+const isPage = (key) => [HOME, AGENTS, ACTIVITY, ANALYTICS].includes(key);
 const VISIT_MS = 2000; // How often a file from outside the docs folders is looked at for a save while it's up. Nothing watches those.
 const ASKS_MS = 5000; // How long what's told of the docs is left alone while nothing changes.
 const ASK_MOST = 160; // The most letters of a question, or of what's recommended, that the list under its doc's tab has.
@@ -813,6 +814,7 @@ export default class Docs extends View {
       this.activity = new ActivityPage(cx);
       this.activity.pieces.waits = () => this.comingIn() && !this.activity.aim;
       this.activity.handBack = () => this.handle.focus();
+      this.analytics = new AnalyticsPage();
       this.home = new HomePage(this.activity.log, this.activity.onPage, this.onlyPicture ? null : cx, () =>
         this.handle.focus(),
       );
@@ -828,7 +830,7 @@ export default class Docs extends View {
       });
       this.topRow = cx.new(PageRow, { own: this }); // For when it's alone in its tab, with no header over it.
       // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
-      this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
+      this.scrolls = new Map(["list", ACTIVITY, ANALYTICS, ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.savedAt = new Map(); // Where docs saved while another was up go on from, by key.
       this.sideways = ScrollHandle.new();
       this.sideAt = null; // The block of code find last went to, which may scroll sideways.
@@ -1078,6 +1080,9 @@ export default class Docs extends View {
     cx.timer.every(1000, (cx) => {
       if (this.onScreen() && [HOME, AGENTS].includes(this.active))
         job("Home's tick", () => this.home.tick(cx, this.active, this.motion, this.looking()));
+    });
+    cx.timer.every(1000, (cx) => {
+      job("Analytics' tick", () => this.analytics.tick(cx, this.onScreen() && this.here() === ANALYTICS));
     });
     cx.timer.every(VISIT_MS, (cx) => {
       if (this.doc()?.visits && this.onScreen()) cx.spawn((cx) => this.visitAgain(cx));
@@ -2336,7 +2341,7 @@ export default class Docs extends View {
     return el.id(`page-${this.here() ?? "list"}`);
   }
 
-  // One of the four pages. For Docs that's the doc it was left on, which only a tab that comes back after a reload wants: a
+  // One of the five pages. For Docs that's the doc it was left on, which only a tab that comes back after a reload wants: a
   // press on Docs goes to its list.
   pageId() {
     return isPage(this.active) ? this.active : "docs";
@@ -3285,7 +3290,7 @@ export default class Docs extends View {
     const doc = this.doc(),
       at = doc && standsAt(this.scrolls.get(doc.key)),
       // Activity starts on its latest days again, and how far down it was among older ones says nothing there.
-      pages = ["list", ...(this.activity.before === null ? [ACTIVITY] : [])];
+      pages = ["list", ANALYTICS, ...(this.activity.before === null ? [ACTIVITY] : [])];
     // Null for a page from before the last copy, whose scrolls Herdr let go of.
     if (!standsAt(this.scrolls.get("list"))) return null;
     return {
@@ -6976,6 +6981,24 @@ export default class Docs extends View {
     );
   }
 
+  numbersPage(t, cx) {
+    const scroll = this.scrolls.get(ANALYTICS);
+    return div()
+      .relative()
+      .size_full()
+      .child(
+        v_flex()
+          .id("analytics")
+          .size_full()
+          .overflow_y_scroll()
+          .track_scroll(scroll)
+          .child(
+            this.analytics.render(t, { width: this.width, top: this.top(), tight: this.tight() || this.short() }, cx),
+          ),
+      )
+      .children(scrollBar(t, "analytics", scroll));
+  }
+
   // ---- a doc
 
   // What the row over the page holds, which the pane's header draws (shared/page-bar.js).
@@ -9805,7 +9828,9 @@ export default class Docs extends View {
                     ? this.askPage(t, cx)
                     : this.here() === ACTIVITY
                       ? this.logPage(t, cx)
-                      : this.rowViews.drawing(cx, () => this.list(t, cx), this.rowsInSight()),
+                      : this.here() === ANALYTICS
+                        ? this.numbersPage(t, cx)
+                        : this.rowViews.drawing(cx, () => this.list(t, cx), this.rowsInSight()),
                 );
     if (shows || covered) this.followEdge(cx);
     if (this.pairs.views.views.size && (!doc || covered)) this.pairs.views.leave(cx);

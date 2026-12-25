@@ -1,0 +1,224 @@
+// A made-up week and month for the Analytics page, in the shape bin/analytics.mjs leaves them (its `spanOf`), for the kitchen sink, the page's
+// test and the private windows (stand-ins.mjs). The same numbers each time, on the days up to `now`. No Herdr imports, so Node can read it.
+
+const DAY = 24,
+  HOUR = 60;
+const sum = (list) => list.reduce((all, n) => all + n, 0);
+const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1] ?? null;
+const midnight = (now, back) => {
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime();
+};
+function chances(seed) {
+  let n = seed;
+  const next = () => (n = (n * 16807) % 2147483647) / 2147483647;
+  return { next, bell: () => (next() + next() + next() + next() - 2) / 1.2 };
+}
+
+const USED = {
+  workers: [212, 268, 158, 176, 231, 305, 174],
+  helpers: [96, 131, 62, 71, 108, 166, 83],
+  hq: [71, 88, 40, 44, 69, 92, 51],
+  own: [18, 22, 31, 27, 14, 20, 11],
+};
+// How much of each day went to each project, the last to none that has a name.
+const PROJECTS = [
+  ["shop", 0.46],
+  ["billing", 0.27],
+  ["notes", 0.13],
+  ["site", 0.09],
+  ["", 0.05],
+];
+const SHIPPED = [84, 107, 61, 58, 96, 118, 88],
+  TOOK = [74, 68, 66, 57, 49, 52, 44];
+// Minutes sessions stood waiting, from 8am in twos.
+const STOOD = [
+  [40, 22, 10, 8, 12, 30, 26],
+  [12, 8, 96, 88, 74, 10, 14],
+  [18, 10, 142, 120, 131, 22, 9],
+  [9, 14, 118, 134, 92, 16, 21],
+  [22, 6, 84, 71, 66, 9, 6],
+  [48, 57, 61, 52, 70, 44, 0],
+  [10, 12, 14, 8, 16, 21, 0],
+  [6, 9, 5, 11, 7, 12, 0],
+  [90, 64, 24, 31, 58, 102, 0],
+];
+const usual = (low, mid, high) => ({ low, mid, high });
+
+export function numbers(now, many = 7) {
+  const { next, bell } = chances(7),
+    days = Array.from({ length: many }, (_, i) => midnight(now, many - 1 - i)),
+    // The weeks before the last had a little less each.
+    week = (i) => Math.floor((many - 1 - i) / 7),
+    spread = (list, drop = 0.12) =>
+      days.map((_, i) =>
+        Math.round(list[(i + 7 * many - many) % 7] * (1 - drop * week(i)) * (week(i) ? 0.8 + next() * 0.4 : 1)),
+      ),
+    parts = Object.entries(USED).map(([id, list]) => ({ id, values: spread(list) })),
+    byDay = days.map((_, i) => sum(parts.map(({ values }) => values[i]))),
+    shipped = spread(SHIPPED),
+    took = shipped.map((n, i) => {
+      const mid = TOOK[i % 7] * (1 + 0.18 * week(i));
+      return Array.from({ length: n }, () =>
+        Math.round(Math.min(1400, Math.max(4, mid * Math.exp(bell() * 0.95 + (next() < 0.07 ? 1.7 : 0))))),
+      );
+    }),
+    all = sum(shipped),
+    weeks = many / 7,
+    dollars = sum(byDay);
+  return {
+    v: 1,
+    at: now,
+    days,
+    reading: null,
+    normal: [
+      {
+        id: "usage",
+        value: dollars / weeks,
+        usual: usual(2300, 2620, 2890),
+        stands: dollars / weeks > 2890 ? "more" : "usual",
+      },
+      { id: "shipped", value: all / weeks, usual: usual(390, 455, 540), stands: all / weeks > 540 ? "more" : "usual" },
+      {
+        id: "live",
+        value: middle(took.flat()),
+        usual: usual(66, 78, 95),
+        stands: middle(took.flat()) < 66 ? "less" : "usual",
+      },
+      { id: "answer", value: 11, usual: usual(8, 12, 19), stands: "usual" },
+      { id: "wrong", value: 9, usual: usual(7, 11, 14), stands: "usual" },
+      { id: "full", value: 42, usual: null, stands: null, waits: midnight(now, -25) },
+      { id: "limits", value: 2, usual: null, stands: null, waits: midnight(now, -25) },
+    ],
+    usage: {
+      parts,
+      projects: PROJECTS.map(([name, share], k) => ({
+        name,
+        values: byDay.map((n, i) => n * Math.max(0.01, share + (k === 1 ? 0.08 : k ? 0 : -0.08) * Math.sin(i * 2))),
+        ...(name && { shipped: Math.round(all * [0.31, 0.38, 0.14, 0.08][k]) }),
+      })),
+      sessions: [
+        ["hq", 455],
+        ["invoice-export", 268],
+        ["search-speed", 221],
+        ["tax-rules", 164],
+        ["parcel-dates", 118],
+      ].map(([name, n]) => ({ name, dollars: n * Math.sqrt(weeks) })),
+      others: { many: 38 * weeks, dollars: dollars - 1226 * Math.sqrt(weeks) },
+      unpriced: false,
+    },
+    ships: {
+      days: took,
+      shipped,
+      mid: middle(took.flat()),
+      before: 81,
+      slowest: [
+        { title: "Say when a parcel left on the order page", minutes: 19 * HOUR + 20, slow: ["start", 17 * HOUR] },
+        { title: "Refunds show in the monthly total", minutes: 11 * HOUR + 8, slow: ["held", 9 * HOUR + 10] },
+        { title: "Search finds an order by its street", minutes: 9 * HOUR + 2, slow: ["build", 5 * HOUR] },
+        { title: "The help pages open beside the cart", minutes: 7 * HOUR + 35, slow: ["start", 6 * HOUR] },
+        { title: "Every country rounds its own tax", minutes: 6 * HOUR + 50, slow: ["review", 3 * HOUR + 40] },
+      ],
+    },
+    steps: {
+      all: 56,
+      parts: [
+        { id: "start", value: 17, usual: 30 },
+        { id: "build", value: 21, usual: 24 },
+        { id: "review", value: 9, usual: 11 },
+        { id: "held", value: 6, usual: 8 },
+        { id: "land", value: 3, usual: 3 },
+      ],
+    },
+    waits: {
+      since: midnight(now, 40),
+      rows: STOOD.map((row) => spread(row, 0.05)),
+      longest: [
+        { name: "Which date goes on a resent invoice?", by: "invoice-export", minutes: 3 * HOUR + 12 },
+        { name: "Push the new tax rounding to main?", by: "tax-rules", minutes: 2 * HOUR + 41, isOpen: true },
+        { name: "Can the old export page go?", by: "invoice-export", minutes: 2 * HOUR + 5 },
+        { name: "receipts", isSession: true, minutes: 96 },
+        { name: "One footer or two?", by: "help-pages", minutes: 71 },
+      ],
+    },
+  };
+}
+
+// ---- the same page with less, or more, to go by
+
+const none = (n) => Array.from({ length: n }, () => 0);
+// The first days: nothing usual yet, what's used still being read, and too few things for their steps.
+export function first(now) {
+  const all = numbers(now);
+  return {
+    ...all,
+    reading: { left: 62, all: 100, isDue: true },
+    normal: all.normal.map(({ id, value }) =>
+      id === "usage"
+        ? { id, value: null, usual: null, waits: "reading" }
+        : { id, value, usual: null, stands: null, waits: midnight(now, -25) },
+    ),
+    usage: { waits: "reading" },
+    ships: {
+      days: [[], [], [], [], [], [40], [75, 31]],
+      shipped: [0, 0, 0, 0, 0, 1, 2],
+      mid: 40,
+      before: null,
+      slowest: [],
+    },
+    steps: null,
+    waits: { since: midnight(now, 1), rows: STOOD.map(() => none(7)), longest: [] },
+  };
+}
+// No HQ, and nothing done in the week.
+export function empty(now) {
+  const { v, at, days } = numbers(now);
+  return {
+    v,
+    at,
+    days,
+    reading: null,
+    normal: [{ id: "usage", value: 0, usual: usual(20, 40, 90), stands: "less" }],
+    usage: { parts: [], projects: [], sessions: [], others: { many: 0, dollars: 0 }, unpriced: false },
+    ships: null,
+    waits: null,
+  };
+}
+// Ten times what's usual, with the longest names, and slow.
+export function heavy(now) {
+  const LONG =
+      "Say when a parcel left on the order page, and which carrier has it, for every country the shop sends to",
+    all = numbers(now),
+    ten = (list) => list.map((n) => n * 40);
+  return {
+    ...all,
+    normal: all.normal.map((one) =>
+      one.usual ? { ...one, value: one.usual.high * 6, stands: "more" } : { ...one, value: DAY * HOUR },
+    ),
+    usage: {
+      ...all.usage,
+      parts: all.usage.parts.map((one) => ({ ...one, values: ten(one.values) })),
+      projects: all.usage.projects.map((one, i) => ({
+        ...one,
+        name: one.name && (i ? one.name : "a-project-with-a-very-long-name"),
+        values: ten(one.values),
+      })),
+      sessions: all.usage.sessions.map((one, i) => ({ name: i ? one.name : LONG, dollars: one.dollars * 40 })),
+      others: { many: 1204, dollars: all.usage.others.dollars * 40 },
+      unpriced: true,
+    },
+    ships: {
+      ...all.ships,
+      days: all.ships.days.map((list) =>
+        Array.from({ length: 6 }, () => list.map((n) => Math.min(1400, n * 4))).flat(),
+      ),
+      shipped: all.ships.shipped.map((n) => n * 6),
+      mid: 260,
+      slowest: all.ships.slowest.map((one) => ({ ...one, title: LONG, minutes: one.minutes * 9 })),
+    },
+    waits: {
+      ...all.waits,
+      longest: all.waits.longest.map((one) => ({ ...one, name: LONG, minutes: one.minutes * 9 })),
+    },
+  };
+}

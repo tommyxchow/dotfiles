@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
+import { empty, heavy, numbers } from "./parts/tc-parts/made-up-numbers.js";
 
 const plan = `# Stop the nav flicker on sign-in
 
@@ -243,7 +244,21 @@ function swatch(w, h) {
   ]);
 }
 
+// What Analytics opens with, and in place of the program that works it out one that has nothing left to do.
+function analytics(home, make) {
+  const now = Date.now();
+  for (const [file, text] of [
+    [".local/state/analytics/week.json", JSON.stringify(make(now, 7))],
+    [".local/state/analytics/month.json", JSON.stringify(make(now, 28))],
+    [".local/bin/token-spend", `console.log('{"left":0,"all":0}');\n`],
+  ]) {
+    mkdirSync(dirname(join(home, file)), { recursive: true });
+    writeFileSync(join(home, file), text);
+  }
+}
+
 function build(home) {
+  analytics(home, numbers);
   const put = (file, text) => {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, text);
@@ -391,6 +406,7 @@ function addParts(home) {
 // What `photos.sh heavy` adds: far more of everything than fits, and every word as long as a real one gets.
 function addHeavy(home) {
   addParts(home);
+  analytics(home, heavy);
   const put = (name, text) => {
     mkdirSync(dirname(join(home, name)), { recursive: true });
     writeFileSync(join(home, name), text);
@@ -463,6 +479,7 @@ function addHeavy(home) {
 // What `photos.sh few` has: one session with no HQ and then none, an empty board, one doc with a line in it and one worth a read, and a repo with
 // nothing changed.
 function addFew(home) {
+  analytics(home, empty);
   for (const name of ["docs/invoice-export", "docs/releases"]) rmSync(join(home, name), { recursive: true });
   writeFileSync(join(home, "docs/nav-flicker/plan.md"), "# Nav\n\nOk.\n");
   mkdirSync(join(home, ".local/state/hq"), { recursive: true });
