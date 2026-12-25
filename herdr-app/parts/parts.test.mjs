@@ -268,6 +268,30 @@ test("each page in the kitchen sink draws from its made-up facts", async () => {
   assert.deepEqual(failed, []);
 });
 
+// One copy of each shared value serves every real panel, and those run in the same engine as the kitchen sink.
+test("what a made-up page reads is its own, and no real panel gets it", async () => {
+  const made = await import("./tc-parts/sink-world.js"),
+    world = new URL("./tc-parts/sink-world.js", import.meta.url).href,
+    file = new URL("../shared/one-read.js", import.meta.url),
+    // As kitchen-sink.mjs has it, with the made-up Herdr in the real one's place.
+    code = readFileSync(file, "utf8")
+      .replaceAll('from "herdr"', `from "${world}"`)
+      .replace(/from "(\.[^"]+)"/g, (_all, path) => `from "${new URL(path, file).href}"`),
+    { read } = await import(`data:text/javascript,${encodeURIComponent(code)}`),
+    key = "tc.test.made-up",
+    seen = [];
+  try {
+    for (const pick of ["a", "b"]) {
+      made.enter(made.worldOf({ shared: { [key]: { pick } } }));
+      seen.push(read(key).pick);
+    }
+  } finally {
+    made.enter(made.base);
+  }
+  assert.deepEqual(seen, ["a", "b"]);
+  assert.equal(globalThis.tcWrote.copies.has(key), false);
+});
+
 // Or the same code gives another picture on a busy computer, and the page says that something changed.
 test("a made-up page's time goes by its rounds, and what one page read is gone in the next", async () => {
   const made = await import("./tc-parts/sink-world.js"),

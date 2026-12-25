@@ -138,3 +138,54 @@ test("what several parts of a draw each work out is worked out once for it, and 
   const ask = () => onceADraw(key, () => ++made);
   assert.deepEqual([inDraw(() => [ask(), ask()]), inDraw(ask), ask(), oneRead(ask)], [[1, 1], 2, 3, 4]);
 });
+
+test("a copy of what's shared serves every panel until something is written, or for two seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  let copied = 0;
+  const all = { "tc.a": { n: 1 }, "tc.b": { n: 1 }, layout: "tc" };
+  const start = async () => {
+    host.reset({
+      copies: true,
+      shared: new Proxy(all, { get: (all, key) => (copied++, structuredClone(all[key])) }),
+    });
+    return loadMod("../shared/one-read.js");
+  };
+  const one = await start(),
+    other = await start(),
+    times = (work) => {
+      copied = 0;
+      work();
+      return copied;
+    };
+  one.write("tc.a", { n: 2 });
+  const looks = () => {
+    for (const { read, oneRead, inDraw } of [one, other]) {
+      assert.equal(read("tc.a").n, all["tc.a"].n);
+      oneRead(() => assert.equal(read("tc.a").n, all["tc.a"].n));
+      inDraw(() => assert.equal(read("tc.a").n, all["tc.a"].n));
+    }
+  };
+  assert.equal(times(looks), 1);
+  // A write anywhere, of anything, and the next look has it, also in the middle of a stretch.
+  other.write("tc.a", { n: 3 });
+  assert.equal(times(looks), 1);
+  one.setShared("tc.b", { n: 2 });
+  assert.equal(times(looks), 1);
+  one.oneRead(() => {
+    one.read("tc.a");
+    one.write("tc.a", { n: 4 });
+    assert.equal(one.read("tc.a").n, 4);
+  });
+  // One that nobody counted.
+  all["tc.a"] = { n: 5 };
+  t.mock.timers.tick(2000);
+  assert.equal(times(looks), 1);
+  // A clock that was set back.
+  all["tc.a"] = { n: 6 };
+  t.mock.timers.setTime(0);
+  assert.equal(times(looks), 1);
+  // What Herdr writes by itself is asked for each time.
+  one.read("layout");
+  all.layout = "wide";
+  assert.equal(one.read("layout"), "wide");
+});

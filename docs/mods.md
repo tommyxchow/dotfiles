@@ -350,6 +350,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     used what's new (`shared/lists.js`). So read a session's facts in the draw, and only those you show: a view that reads
     `labels.ctx` is drawn at each change of it. A panel that reads them as it starts waits a moment for that row (`soon`).
     `node herdr-app/stress.mjs --talk` (a minute) fails when one such change costs over 25 ms.
+  - **What `read` in `shared/one-read.js` gives is everyone's, so never change it.** One copy of each shared value serves every panel until one
+    of them writes anything, since a copy of all your answers takes 3 ms and a window at rest made fifteen a second. Make a new object and
+    `write` that. To check a change to who reads what, run the tests once with the value frozen in `copyOf`.
   - **In a list of rows in views of their own, give each a `look`** (`shared/row-views.js`): one string of everything the row is drawn from.
     While it stays the same the row isn't drawn again with the list. What's missing from it goes stale without an error, so the list
     gets a test with `keepRows` (`test/kept-rows.mjs`), which compares every kept row with a fresh one after each change you list.
@@ -371,6 +374,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     since the real one is somewhere else, and Herdr then lays out every panel. So how busy a private window gets while the pointer moves
     says nothing about the panel under it. Time our own draws, as `stress.mjs` does, or hop once every half second and compare two versions
     of the code in turns, with a stretch of no pointer at all that has to come out the same for both.
+  - **Dragging the window draws every panel at each step**, which is Herdr's own doing (`Window::bounds_changed` in its gpui, 0.1.21): 44 to
+    47 ms a step with Home open, and 2 to 3 with a terminal alone. No script of ours runs meanwhile, so only fewer boxes on screen help.
+  - **To time a piece of code in Herdr's own engine you need no window.** A folder with a `mod.json` and a `main.js` that times it at the top
+    of the file and throws an `Error` with the numbers, run with `herdr-app check <folder>`. Node is far faster, so its numbers
+    say little. Shared state is empty there and never saved, and what runs over 50 ms in one go is cut off, so put an `await null` between.
   - **Every load of a panel's code stays in memory, and all it keeps at the top of a file.** All panels share one script engine of 256 MB.
     Past about 171 in use it stops clearing rubbish, and then every panel fails at once ("could not be re-rendered", as on 12/24). An
     install of a shared file loads every panel again and leaves about 15 MB, nearly all of it code. So a global list holds a panel only

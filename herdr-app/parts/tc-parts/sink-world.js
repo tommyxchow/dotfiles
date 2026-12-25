@@ -235,6 +235,7 @@ export const focused = () => world.now.focused,
   window = () => ({ ...herdr.window(), visible: true, active: true, fullscreen: false, ...world.now.window }),
   updates = () => ({ app: {} }),
   home = () => world.now.home ?? "/home";
+shared.isItself = true; // Not a copy of it, so each world has its own (one-read.js).
 const answer = (asked) =>
   asked === undefined ? never() : Promise.resolve({ code: 0, stdout: "", stderr: "", ...asked });
 export const exec = (program, args, more) => (

@@ -14,14 +14,28 @@ const under = () => held && Date.now() - since < most;
 
 // What's under `key`, to read and never to change. A change goes through `write`.
 export function read(key) {
-  if (!under()) return shared(key);
-  if (!held.has(key)) held.set(key, shared(key));
+  if (!under()) return copyOf(key);
+  if (!held.has(key)) held.set(key, copyOf(key));
   return held.get(key);
 }
 // Every panel's writes go through here, and `writes` says how many there have been. Each has Herdr draw every panel, which one that was only
 // woken for the list of terminals has to tell from that (tc-side/main.js).
 const wrote = (globalThis.tcWrote ??= { times: 0 });
 export const writes = () => wrote.times;
+// One copy of each of ours does for every panel until one of them writes anything, which is every ten seconds or so. A copy of all your
+// answers takes 3ms, and a window nobody touched made fifteen of them a second (2026-12-24). So what's read is never to be changed: it's
+// everyone's. Two seconds at most, for a write that wasn't counted. The tests and the kitchen sink hand out the value itself.
+const COPY_MS = 2000,
+  copies = (wrote.copies ??= new Map());
+function copyOf(key) {
+  if (shared.isItself || !key.startsWith("tc.")) return shared(key);
+  const now = Date.now(),
+    kept = copies.get(key);
+  if (kept?.times === wrote.times && now >= kept.at && now - kept.at < COPY_MS) return kept.value;
+  const value = shared(key);
+  copies.set(key, { value, times: wrote.times, at: now });
+  return value;
+}
 export function setShared(key, value) {
   wrote.times++;
   // For the lag watch, which empties it (stalls.js). Only the kind, since that goes in a log, and a folder's path or a layout's name can follow.
@@ -57,7 +71,7 @@ export function oneRead(work, longest = LONGEST) {
 // got far slower still (2026-12-24).
 export function readSteady(key) {
   if (!held?.drawn || Date.now() - since >= TIMER) return read(key);
-  if (!held.has(key)) held.set(key, shared(key));
+  if (!held.has(key)) held.set(key, copyOf(key));
   return held.get(key);
 }
 

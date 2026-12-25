@@ -106,6 +106,8 @@ export const layout = () =>
   host.state.layout ?? { id: "root", children: [{ id: "sidebar", size: { px: host.state.sidebarWidth } }] };
 export const layouts = () => host.state.layouts ?? [];
 export const shared = (key) => host.state.shared[key];
+// What's here is the value itself, which a test changes as it likes, so nobody keeps it (one-read.js). `copies: true` is as Herdr does it.
+Object.defineProperty(shared, "isItself", { get: () => !host.state.copies });
 export const setShared = (key, value) => {
   host.state.shared[key] = value;
 };
