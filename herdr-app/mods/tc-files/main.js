@@ -45,6 +45,7 @@
 //   the "…" menu does it again, and its tooltip says how the last one went.
 // - Ctrl+F, Cmd on a Mac, finds in the code you're reading, in the same bar as Changes' (find-in-code.js).
 // - Ctrl+P with nothing typed lists the files you had open last.
+// - Ctrl+L types where the lines you picked are into this folder's session, unsent, for you to go on from.
 // - Page or Code: a Markdown file opens as a page, drawn as Docs draws one (shared/page.js), with a
 //   switch to its source, remembered for each file until the panel reloads. A link to another file
 //   opens it here, and Back returns to the page it was on, at the same place. A search's line is
@@ -206,6 +207,7 @@ import { changeFrom, openChange } from "./shared/open-changes.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { findKey } from "./shared/shortcut.js";
+import { find as sessionAt, typeInto } from "./shared/type-into.js";
 import { ROWS } from "./shared/skeleton.js";
 import { Waits, codeBars, pageBars, rowBars } from "./shared/waits.js";
 import { Widths } from "./shared/widths.js";
@@ -2656,6 +2658,7 @@ export default class Files extends View {
                   : { action: (cx) => this.openInEditor(cx) }),
               },
               { id: "copy-path", label: "Copy path", action: (cx) => cx.write_to_clipboard(file.path) },
+              ...(this.code ? [this.pointRow()] : []),
               ...(this.find.view
                 ? [{ id: "find-in-file", label: "Find", note: findKey(), action: (cx) => this.find.start(cx) }]
                 : []),
@@ -2797,6 +2800,26 @@ export default class Files extends View {
           read,
         ),
       );
+  }
+  // Types where the lines you picked are into this folder's session, and leaves them there for you to go on from.
+  pointAt(cx) {
+    const to = sessionAt(this.location().target);
+    if (to && this.code) cx.spawn((cx) => typeInto(to, this.linesPicked(), null, cx));
+  }
+  linesPicked() {
+    const { start, end } = this.code.selected_range(),
+      text = this.code.value(),
+      lineOf = (at) => text.slice(0, at).split("\n").length,
+      first = lineOf(start),
+      // One picked down to the start of a line leaves that line out.
+      last = lineOf(end > start && text[end - 1] === "\n" ? end - 1 : end);
+    return `${this.file.path}:${first}${last > first ? `-${last}` : ""} `;
+  }
+  pointRow() {
+    const row = { id: "point-at", label: "Point session here" };
+    return sessionAt(this.location().target)
+      ? { ...row, note: this.isMac() ? "⌘L" : "Ctrl+L", action: (cx) => this.pointAt(cx) }
+      : { ...row, tip: "No session is open here" };
   }
   pressCode(e, cx) {
     this.names.close(cx);
@@ -3197,6 +3220,11 @@ export default class Files extends View {
             mod = /^(?:ctrl|cmd)-(\w)$/.exec(e.keystroke)?.[1];
           if (mod === "f" && this.fileShown() && this.find.view) {
             this.find.start(cx);
+            cx.stop_propagation();
+            return;
+          }
+          if (mod === "l" && this.fileShown() && this.code && !inList) {
+            this.pointAt(cx);
             cx.stop_propagation();
             return;
           }

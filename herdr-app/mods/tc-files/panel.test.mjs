@@ -1447,3 +1447,22 @@ test("Go to file with nothing typed lists the files opened last, but not the ope
   await run((cx) => panel.show({ path: "b.js" }, cx));
   assert.equal(panel.recalls, null);
 });
+
+test("the lines a session is pointed at are the ones you picked, and with none open the menu says so", async () => {
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/a.js": "one\ntwo\nthree\nfour\n" }),
+    { terminals } = host.state;
+  await run((cx) => panel.show({ path: "a.js" }, cx));
+  draw();
+  const where = (start, end) => {
+    panel.code.set_selected_range({ start, end });
+    return panel.linesPicked();
+  };
+  assert.equal(where(0, 0), "a.js:1 ");
+  assert.equal(where(5, 5), "a.js:2 ");
+  assert.equal(where(4, 13), "a.js:2-3 ");
+  assert.equal(where(4, 14), "a.js:2-3 ", "down to the start of the next leaves that one out");
+  host.state.terminals = [];
+  panel.pinned = null;
+  assert.match(panel.pointRow().tip ?? "", /No session/);
+  host.state.terminals = terminals;
+});
