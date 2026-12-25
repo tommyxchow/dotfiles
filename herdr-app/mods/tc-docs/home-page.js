@@ -12,6 +12,7 @@ import { Settled } from "./asked-settled.js";
 import { LastLook, asked } from "./home-asked.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
+import { stepOf } from "./home-hq.js";
 import { decided, shipped, wrong } from "./home-day.js";
 import { canList, docs } from "./home-docs.js";
 import { HomeData } from "./home-facts.js";
@@ -315,7 +316,7 @@ export class HomePage {
     this.heldRows.drop();
     // Drawn again only for what changed meanwhile, since the pointer goes on and off the page all through a drag of its edge.
     const work = this.fresh(WORK),
-      places = (agents = []) => agents.map((agent) => [agent.address, busy(agent)]),
+      places = (agents = []) => agents.map((agent) => [agent.address, busy(agent), stepOf(agent), agent.name]),
       turns = (needs = []) => needs.map(({ address }) => address);
     if (
       JSON.stringify([held.reviews, places(held.agents), held.loose, held.listed, turns(held.needs)]) !==

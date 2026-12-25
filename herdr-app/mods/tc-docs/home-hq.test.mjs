@@ -6,9 +6,10 @@ import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
   { stepsOf } = await loadMod("../shared/steps.js"),
+  { textPx } = await loadMod("../shared/lines.js"),
   { CHARACTERS, overhead, reaches } = await loadMod("tc-docs/characters.js"),
   { HOLIDAYS } = await loadMod("tc-docs/holidays.js"),
-  { countOf, lineOf } = await loadMod("tc-docs/home-hq.js");
+  { laidIn, lineOf, standsAt } = await loadMod("tc-docs/home-hq.js");
 const agent = (name, state = "working", more = {}) => ({
   address: name,
   name,
@@ -58,19 +59,29 @@ const home = (agents, { hq = true, ...state } = {}) =>
 const line = (page) =>
   findAll(page.draw(), (n) => /^crew-.*-place$/.test(n.elementId ?? "")).map((n) => n.elementId.slice(5, -6));
 
-test("HQ's card counts how it all stands, has the sessions in line with the one that needs you in front, and isn't there with no HQ", async () => {
+const at = (now, state = "working") => ({ state, steps: stepsOf({ now, done: [] }) });
+const LIVE = { steps: stepsOf({ now: null, done: ["plan", "build", "review", "uat"] }) };
+
+test("everyone stands at the step their work is at, each step says how many, and it's all there with no HQ once the cards don't say it", async () => {
   const agents = [
       agent("asks", "blocked"),
       agent("one"),
-      agent("two", "waiting"),
+      agent("reads", "working", at("review")),
+      agent("live", "shipped", LIVE),
       agent("rests", "idle", { steps: null }),
     ],
     page = await home(agents);
-  assert.match(text(find(page.draw(), "agent-hq-card")), /^HQ1needs youasks/);
-  assert.deepEqual(line(page), ["asks", "one", "two", "rests"]);
-  const none = await home(agents, { hq: false });
+  assert.equal(text(find(page.draw(), "agent-hq-card")), "HQPlanBuild2Review1UATShipped1Other1asksonereadsliverests");
+  assert.deepEqual(line(page), ["asks", "one", "reads", "live", "rests"]);
+  const none = await home(agents.slice(0, 2), { hq: false });
   assert.equal(find(none.draw(), "agent-hq-card"), null);
-  assert.ok(find(none.draw(), "face-asks"), "the others are there all the same");
+  assert.equal(find(none.draw(), "hq-line"), null, "two cards say as much as a line of two would");
+  const many = await home(
+    Array.from({ length: 12 }, (_, i) => agent(`busy-${i}`)),
+    { hq: false },
+  );
+  assert.ok(find(many.draw(), "agent-line"));
+  assert.equal(line(many).length, 12);
   const plain = await home([agent("one", "working", { app: null })]);
   assert.ok(find(plain.draw(), "crew-one"), "a program with no icon still has its name there");
   assert.equal(find((await home([])).draw(), "agent-hq-card"), null, "an HQ alone has nobody to stand in line");
@@ -113,89 +124,128 @@ test("a right click on one in HQ's line offers its session and its doc, with the
   assert.deepEqual(labels("none"), ["Go to session"]);
 });
 
-test("with more sessions than fit, those with nothing new are the first left out, and the last place says how many and opens them all", async () => {
-  const agents = [
-      ...Array.from({ length: 9 }, (_, i) => agent(`busy-${i}`)),
-      ...Array.from({ length: 9 }, (_, i) => agent(`rests-${i}`, "idle", { steps: null })),
-    ],
-    page = await home(agents),
-    shown = line(page);
-  assert.ok(shown.length > 2 && shown.every((name) => name.startsWith("busy")), shown.join());
-  const more = find(page.draw(), "crew-more");
-  assert.match(text(more), new RegExp(`^\\+${18 - shown.length}`));
-  more.handlers.on_click({}, page.cx);
-  assert.equal(page.docs.here(), "agents");
-});
-
-test("ten sessions all stand on the usual page, and where some don't fit the button is never for one alone", async () => {
-  for (const [width, many, stand] of [
-    [1490, 5, 5],
-    [1490, 10, 10],
-    [1490, 14, 9],
-    [1280, 8, 8],
-    [1280, 9, 7],
-    [1230, 8, 8], // Seven and a "+1" would fit, so all eight stand a little closer.
-  ]) {
-    const page = await home(
-      Array.from({ length: many }, (_, i) => agent(`busy-${i}`)),
-      { width },
-    );
-    assert.deepEqual(
-      [line(page).length, Boolean(find(page.draw(), "crew-more"))],
-      [stand, stand < many],
-      `${many} at ${width}`,
-    );
-  }
-});
-
-test("where the line beside HQ would hold fewer, it goes under it with all its room", async () => {
-  for (const width of [540, 600, 900, 940]) {
-    const page = await home(
-      Array.from({ length: 7 }, (_, i) => agent(`busy-${i}`)),
-      { width },
-    );
-    assert.equal(line(page).length, 7, `at ${width}`);
-  }
-});
-
-test("where some don't fit, those with nothing new take the places that are left", async () => {
-  const page = await home(
-    Array.from({ length: 14 }, (_, i) =>
-      i === 3 || i === 12 ? agent(`one-${i}`) : agent(`one-${i}`, "idle", { steps: null }),
-    ),
-    { width: 1490 },
+// `n` of them, spread over the five steps as a busy evening has them.
+const NAMES = [
+  "look-bugs",
+  "open-changes",
+  "own-words",
+  "smooth-window",
+  "customer-email-verification-run",
+  "Fix the year in the footer",
+  "a",
+  "docs",
+];
+const crowd = (n, name = (i) => `${NAMES[i % NAMES.length]}${i < NAMES.length ? "" : `-${i}`}`) =>
+  Array.from({ length: n }, (_, i) =>
+    agent(name(i), "working", at(["build", "plan", "build", "review", "build", "uat", "shipped"][i % 7])),
   );
-  assert.deepEqual(line(page), ["one-0", "one-1", "one-2", "one-3", "one-4", "one-5", "one-6", "one-7", "one-12"]);
+
+test("nobody is left out and no name is cut or on another, with one or forty of them, on a wide pane or a narrow one", () => {
+  const row = lineOf(),
+    px = (name) => Math.ceil(textPx(name, 12));
+  for (const n of [1, 2, 5, 10, 14, 20, 40])
+    for (const room of [240, 300, 420, 560, 700, 850]) {
+      const all = crowd(n),
+        { tall, places, floors, titles } = laidIn(standsAt(all), room, row),
+        says = `${n} in ${room}px`;
+      assert.equal(places.length, n, says);
+      for (const { agent, x, y, w } of places) {
+        assert.ok(w - 14 >= Math.min(px(agent.name), room - 14), `${agent.name} of ${says} is whole`);
+        assert.ok(x >= 0 && x + w <= room && y + row.tall <= tall, `${agent.name} of ${says} is inside`);
+        assert.ok(
+          floors.some((floor) => floor.y === y + row.top + 25 && x >= floor.x && x + w <= floor.x + floor.w),
+          `${agent.name} of ${says} stands on a line, with the 5 its drawing has under the feet past it`,
+        );
+        for (const other of places)
+          if (other.agent !== agent && other.y === y) assert.ok(other.x >= x + w || other.x + other.w <= x, says);
+      }
+      assert.equal(
+        titles.reduce((sum, { all }) => sum + all.length, 0),
+        n,
+      );
+    }
 });
 
-test("one count is under HQ's name: what needs you, or else what works, and never what only waits", async () => {
-  const waits = agent("w", "waiting"),
-    needs = agent("a", "blocked");
-  assert.deepEqual(countOf([needs, agent("b", "blocked"), agent("c"), waits]), ["blocked", 2, "need you"]);
-  assert.deepEqual(countOf([needs, agent("c")]), ["blocked", 1, "needs you"]);
-  assert.deepEqual(countOf([agent("c"), waits]), ["working", 1, "working"]);
-  assert.equal(countOf([waits, agent("i", "idle")]), null);
-  for (const width of [1490, 900]) {
-    const on = async (agents) =>
-      findAll((await home(agents, { width })).draw(), (n) => /^hq-count-/.test(n.elementId ?? ""));
-    assert.equal((await on([needs, agent("c"), waits])).length, 1);
-    assert.equal((await on([waits])).length, 0, "the name stands alone");
+test("a full step stands in rows and takes the most room, and where the five don't fit beside each other they wrap", () => {
+  const laid = (all, room) => laidIn(standsAt(all), room, lineOf()),
+    rows = ({ places }) => new Set(places.map(({ y }) => y)).size;
+  const six = Array.from({ length: 6 }, (_, i) => agent(`open-changes-${i}`));
+  assert.equal(rows(laid(six.slice(0, 2), 730)), 1);
+  const full = laid(six, 730);
+  assert.equal(rows(full), 2);
+  const wide = Object.fromEntries(full.floors.map(({ id, w }) => [id, w]));
+  assert.ok(wide["build-0"] > 2 * wide["plan-0"]);
+  assert.equal(full.floors.at(-1).x + full.floors.at(-1).w, 730, "the last line ends at the card's edge");
+  const mixed = [agent("nav", "working", at("plan")), agent("docs", "working", at("review")), ...six],
+    narrow = laid(mixed, 280);
+  assert.deepEqual(
+    narrow.titles.map(({ id }) => id),
+    ["plan", "build", "review", "uat", "shipped"],
+    "a step with nobody is still on the way",
+  );
+  assert.ok(narrow.titles[0].y < narrow.titles[1].y && narrow.titles[1].y < narrow.titles[2].y);
+  const idle = six.map((one) => ({ ...one, steps: null })),
+    under = laid([mixed[0], mixed[1], ...idle], 480);
+  assert.deepEqual(
+    under.titles.map(({ id, y }) => [id, y > 0]),
+    [
+      ["plan", false],
+      ["build", false],
+      ["review", false],
+      ["uat", false],
+      ["shipped", false],
+      ["none", true],
+    ],
+    "those with no steps don't break up the five",
+  );
+  const few = laid([mixed[0], mixed[1]], 240);
+  assert.equal(few.titles[0].y, few.titles[1].y, "two that fit are beside each other");
+});
+
+test("in a narrow pane HQ is over the line, which has all the room", async () => {
+  for (const [width, beside] of [
+    [1490, true],
+    [420, false],
+  ]) {
+    const page = await home(crowd(7), { width });
+    assert.equal(line(page).length, 7, `at ${width}`);
+    const room = style(find(page.draw(), "agent-hq-card"), "w") - 32;
+    assert.equal(style(find(page.draw(), "hq-line"), "w"), beside ? room - 72 : room, `at ${width}`);
   }
+});
+
+test("one walks to its next step when its work moves on, and not while your pointer is on the page", () => {
+  const was = [agent("nav"), agent("docs")],
+    now = [agent("nav", "working", at("review")), agent("docs")],
+    stepIn = (steps, name) => steps.find(({ all }) => all.some((one) => one.name === name)).id;
+  assert.equal(stepIn(standsAt(now), "nav"), "review");
+  assert.equal(stepIn(standsAt(now, was), "nav"), "build");
+  assert.equal(
+    standsAt(now, was)
+      .flatMap(({ all }) => all)
+      .find(({ name }) => name === "nav"),
+    now[0],
+    "how it stands is said all the same",
+  );
 });
 
 test("on any day the highlight in HQ's line clears the tallest hat, a tool and a name by the same room, and the card's edge", async () => {
   for (const on of [null, ...HOLIDAYS]) {
     const { top, tall } = lineOf(on);
     for (const icon of Object.keys(CHARACTERS))
-      assert.ok(top - reaches({ app: { icon } }, 30, on) >= 8, `${icon} on ${on?.name}`);
-    assert.ok(top - overhead(30, on) >= 8 && overhead(30, on) >= 5, "and what it holds, which reaches 5 over it");
-    assert.equal(tall - top - 30 - 16, 6, "a name's own line has 2 more under its descenders");
+      assert.ok(top - reaches({ app: { icon } }, 30, on) >= 6, `${icon} on ${on?.name}`);
+    assert.ok(top - overhead(30, on) >= 6 && overhead(30, on) >= 5, "and what it holds, which reaches 5 over it");
+    assert.equal(tall - top - 25 - 5 - 16, 4, "a name's own line has 2 more under its descenders");
   }
   const page = (await home([agent("one"), agent("asks", "blocked")])).draw(),
     { top, tall } = lineOf();
   for (const id of ["crew-one-face", "crew-asks-face"])
     assert.deepEqual([style(find(page, id), "h"), style(find(page, id), "pt")], [tall, top]);
-  assert.equal(style(find(page, "hq-line"), "h"), tall, "the same at rest, so nothing moves");
+  assert.equal(
+    style(find(page, "hq-line"), "h"),
+    16 + tall,
+    "under the steps' names, and the same at rest, so nothing moves",
+  );
 });
 
 test("those that need you stand as the cards that ask you have them, and the agents' cards go to the others first", async () => {
@@ -217,7 +267,11 @@ test("those that need you stand as the cards that ask you have them, and the age
   const faces = (page) =>
     findAll(page.draw(), (n) => /^face-/.test(n.elementId ?? "")).map((n) => n.elementId.slice(5));
   assert.equal(faces(await home(agents))[0], "a");
-  assert.equal(faces(await home(agents, { hq: false }))[0], "first", "with no HQ there's no line that has them");
+  assert.equal(
+    faces(await home(agents.slice(0, 3), { hq: false }))[0],
+    "first",
+    "with no HQ and all of them on cards there's no line that has them",
+  );
 });
 
 test("resting on any in HQ's line has its picture, also one with no card of its own", async () => {
@@ -241,4 +295,62 @@ test("under the pointer those that need you keep their places in the line when o
   assert.deepEqual(line(page), ["second", "first", "c"]);
   handlers.on_hover(false, page.cx);
   assert.deepEqual(line(page), ["first", "second", "c"], "once the pointer has gone, they do");
+});
+
+test("a step or a name that's new under the pointer moves nobody till it's gone, and then the page draws it at once", async () => {
+  const works = (...agents) => (host.state.shared[WORK] = { at: Date.now() + 60_000, agents, loose: [] }),
+    fresh = agent("quick", "working", { steps: null }),
+    page = await home([agent("nav", "working", at("plan")), fresh, agent("docs")]),
+    laid = () =>
+      findAll(page.draw(), (n) => /^crew-.*-place$/.test(n.elementId ?? "")).map((n) => [
+        n.elementId,
+        style(n, "left"),
+        style(n, "top"),
+      ]),
+    { handlers } = page.at("page-rows"),
+    first = laid();
+  later(5000, () => handlers.on_mouse_move({}, page.cx));
+  works(
+    agent("nav", "working", { ...at("build"), name: "Fix the year in the footer of the invoice" }),
+    { ...fresh, ...at("plan") },
+    agent("docs"),
+  );
+  assert.deepEqual(laid(), first);
+  const drawings = findAll(page.draw(), (n) => n.kind === "image").map((n) => n.arg);
+  assert.deepEqual(
+    drawings.filter((path) => /undefined/.test(path)),
+    [],
+    "one with no step yet holds nothing",
+  );
+  let drew = 0;
+  const { notify } = page.cx;
+  page.cx.notify = () => drew++;
+  handlers.on_hover(false, page.cx);
+  page.cx.notify = notify;
+  assert.ok(drew > 0, "a step alone is worth a draw");
+  assert.notDeepEqual(laid(), first);
+});
+
+test('what waits to be pushed stands under "To ship", and isn\'t counted as shipped', () => {
+  const steps = standsAt([agent("ready", "working", at("shipped")), agent("live", "shipped", LIVE)]);
+  assert.deepEqual(
+    steps.slice(-2).map(({ name, all }) => [name, all.map((one) => one.name)]),
+    [
+      ["To ship", ["ready"]],
+      ["Shipped", ["live"]],
+    ],
+  );
+  assert.ok(
+    !standsAt([agent("one")]).some(({ name }) => name === "To ship"),
+    "with none to ship there's no such place",
+  );
+});
+
+test("the steps are as wide as each other where the names allow it, and one alone is in the middle of its line", () => {
+  const { floors, places } = laidIn(standsAt([agent("nav")]), 730, lineOf()),
+    widths = floors.map(({ w }) => w);
+  assert.ok(Math.max(...widths) - Math.min(...widths) <= 1, widths.join(" "));
+  const [{ x, w }] = places,
+    floor = floors.find(({ id }) => id === "build-0");
+  assert.ok(Math.abs(x + w / 2 - (floor.x + floor.w / 2)) <= 1);
 });

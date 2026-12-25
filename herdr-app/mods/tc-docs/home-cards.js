@@ -2,7 +2,7 @@
 // it finished, and the agent itself standing on the step its work is at. It walks to the next one when the work moves on.
 // Every card has its steps the same way, across its bottom from edge to edge, whatever else it says. Beside its words is the picture
 // the agent saved of its work, when it has one (home-pictures.js).
-// Resting on one opens the sidebar's own card with the rest (home-opened.js). On Home, HQ's own card is over them (home-hq.js).
+// Resting on one opens the sidebar's own card with the rest (home-opened.js). On Home, the line of the five steps with everyone on it is over them (home-hq.js).
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -404,7 +404,7 @@ function grid(t, view, shown, beside = []) {
 export function agents(t, view) {
   const { all, busy, cards } = view.crew,
     across = acrossOf(view.at),
-    hq = hqLine(view, view.at.main),
+    hq = hqLine(view, view.at.main, across * rowsOn(view.at, across, null)),
     shown = (hq ? cards : busy).slice(0, across * rowsOn(view.at, across, hq));
   if (!shown.length) return null;
   return section(

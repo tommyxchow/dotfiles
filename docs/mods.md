@@ -112,8 +112,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   and in `halves` for where they sit two abreast. `commits.mjs` reads
   your commits by day and repo, and `home-grid.js` turns them into the weeks of squares. An agent's card there says
   what it's for, what it's doing, what it finished last and its step, and is as tall as that takes or as the one beside it. Its character
-  holds what the step takes (`TOOLS` in `characters.js`, drawn in `tool-*.svg`). With HQ running, `home-hq.js` draws HQ's own card over them,
-  with every session in line, whoever needs you first, and then the cards under it go to the others first (`crewOf`). `home-opened.js` is the card that opens from either. The card that opens on it, and every hover card about an agent,
+  holds what the step takes (`TOOLS` in `characters.js`, drawn in `tool-*.svg`). Over them `home-hq.js` draws the five steps as one line,
+  with every session at the step its work is at, HQ at its head, what's ready but not pushed under "To ship", and those with no known steps under "Other". With no HQ it's
+  there once there are more sessions than cards. The cards under it go to those that don't need you first (`crewOf`). `home-opened.js` is the card that opens from either. The card that opens on it, and every hover card about an agent,
   holds only whole things: whole sentences of what it said last, the whole of the picture it saved, and no code. `home-looks.js` keeps the CI
   run an agent waits on for that card, and `look.mjs` asks GitHub for it only while the card is open. A press on the picture opens the one it
   was saved with, big (`opens` in `shared/saved-picture.js`).
