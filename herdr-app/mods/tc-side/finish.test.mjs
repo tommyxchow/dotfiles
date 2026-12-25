@@ -737,6 +737,27 @@ test("whether a message arrived is read from what the session wrote down, and is
   assert.equal(await looks([go, said(words, at(11))]), "no", "the session saying it isn't getting it");
   assert.equal(await looks([line("user", "go", at(11))]), "unknown", "begun since, as /clear does");
   assert.equal(await looks([go, line("user", "20b\nand another note", at(11))]), "unknown", "one that begins the same");
+  const nine = "9a\n\nAnswered in the sidebar.",
+    gets = (text) => looks([go, line("user", text, at(11))], nine);
+  assert.equal(
+    await gets("19a\n\nAnswered in the sidebar."),
+    "unknown",
+    "19's answer, or 9's right behind a draft of 1",
+  );
+  assert.equal(await gets(`look at this first\n\n${nine}`), "yes", "Send both now put it under a draft");
+  assert.equal(await gets(`look at this first${nine}`), "unknown", "it may have gone in right behind one");
+  const log = Array.from({ length: 30_000 }, (_, i) => `line ${i} of a log`).join("\n"),
+    began = performance.now();
+  assert.equal(await gets(log), "no");
+  assert.equal(await gets(`${log}\n${nine}`), "yes");
+  assert.ok(performance.now() - began < 5000, "a long paste is looked through in a moment");
+  const note = "Too close";
+  assert.equal(
+    await looks([go, line("user", "Too close to the edge", at(11))], note),
+    "unknown",
+    "it's how another begins",
+  );
+  assert.equal(await looks([go, line("user", `${note}\n\nToo close to the edge`, at(11))], note), "yes");
   const pinned = "On the picture\nClose-up: C:\\shots\\one.png\n\nToo close.";
   assert.equal(
     await looks([go, line("user", "On the picture\nClose-up: [Image #1]\n\nToo close.", at(11))], pinned),

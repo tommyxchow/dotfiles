@@ -510,6 +510,25 @@ const transcriptOf = (id) => {
   }
   return null;
 };
+// How a message is among the lines of what a session got, both without their spaces: "whole" when it has lines of its own there, also
+// under a draft it was sent with, "part" where it may have gone in right behind other words, or null. "9a" in "19a" is "part": it's the answer to
+// 19, or to 9 behind a draft of "1".
+function among(wanted, lines) {
+  const all = lines.join(""),
+    starts = new Set();
+  let its = null,
+    length = 0;
+  for (const line of lines) {
+    starts.add(length);
+    length += line.length;
+  }
+  for (let at = all.indexOf(wanted); at >= 0; at = all.indexOf(wanted, at + 1)) {
+    const end = at + wanted.length;
+    if (starts.has(at) && (end === all.length || starts.has(end))) return "whole";
+    its = "part";
+  }
+  return its;
+}
 // Whether `words` have reached a session since `since`: "yes", "no", or "unknown" where nothing here can tell. Claude Code writes down
 // each message as it gets it, also one that waits behind the turn it's in. Spaces are left out, since a terminal can change those,
 // and so are pictures, which Claude Code takes out of a message it's pasted in. One that only begins the same can't be told apart.
@@ -546,12 +565,20 @@ export async function arrived(address, since, words) {
       one.type === "user"
         ? parts(one)
             .filter(({ type }) => type === "text")
-            .map(({ text }) => bare(text))
+            .map(({ text }) => text)
         : one.type === "queue-operation" && one.operation === "enqueue"
-          ? [bare(one.content)]
+          ? [one.content]
           : [];
-    if (got.some((text) => text.includes(wanted))) return "yes";
-    if (opens && got.some((text) => text.startsWith(opens))) close = true;
+    for (const text of got) {
+      const its = among(
+        wanted,
+        String(text ?? "")
+          .split("\n")
+          .map(bare),
+      );
+      if (its === "whole") return "yes";
+      if (its || (opens && bare(text).startsWith(opens))) close = true;
+    }
   }
   return whole && !close ? "no" : "unknown";
 }
