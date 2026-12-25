@@ -547,6 +547,23 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   and what resync diffs against. A badge change goes in
   `herdr-app/badge.mjs`, which `tc-side`'s spaces list and its agents' work run.
 
+## The type check
+
+**`.github/type-check.sh` checks the code of every panel and `shared/` against each other and against Herdr**, in under a second. It finds a name nobody has, an
+argument left out, words compared with a number. `run-tests.sh changed` and GitHub run it too, and every file is clean, so an error is new, or came with an
+update of Herdr.
+
+- **Herdr's types come from the Herdr that's installed**, written again each time, into `herdr-app/types/`, which git ignores. With none installed it's the
+  newest release, on Linux only. What those types leave out or get wrong is in `herdr-app/own.d.ts`, and so is what each key of the shared state holds.
+- **A class says what it holds in its constructor**, one plain line each, also for what only comes later: `this.dayFacts = undefined; // Made with the first draw.`
+  `Object.assign(this, { … })` hides it from the check. `undefined` is what an unset one was anyway, while `null` can differ, since a default only stands in for
+  `undefined`. Don't declare it as a class field: that runs after the parent's constructor and wipes what it set.
+- **Types are JSDoc, where the check can't work it out**: `/** @type {Map<string, number>} */` over a line, or before one parameter. An option that can be left
+  out has a default in the braces, `{ note = "", clear = null }`, and a default callback names what it's given: `moved = (_cx) => {}`.
+- **Never quiet an error** with `any`, a cast or a comment that ignores it. Each is a mistake, or something the code doesn't say yet.
+- **A new panel goes in `rootDirs` of `herdr-app/tsconfig.json`**, or its `./shared/` isn't found.
+- `parts/tc-parts` isn't checked, since its imports are of folders it only has while its pictures are taken. Tests and scripts (`.mjs`) aren't either.
+
 ## In a cloud session
 
 A cloud session has no screen and no graphics card, and Herdr draws there all the same (0.1.21, tried 2026-12-25). `herdr-app/cloud.sh` gets it ready:
