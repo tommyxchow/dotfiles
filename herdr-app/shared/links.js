@@ -8,18 +8,16 @@ import { beganIn, pushOf, weighed } from "./activity.js";
 export const LINKS = "tc.links";
 
 // Names a commit, a run or a pull request the same however its address is written, or null for any other link. Docs shorten a commit to
-// seven letters and up.
+// seven letters and up. The site is part of the name, since any site can have an address that ends like one of ours.
+const siteOf = (url) => /^https?:\/\/([^/]+)\//i.exec(url ?? "")?.[1].toLowerCase() ?? "github.com";
+const commitKey = (site, sha) => `${site} commit ${sha.slice(0, 7).toLowerCase()}`;
 export function linkKey(url) {
   const [, repo, kind, id] =
-    /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/(commit|actions\/runs|pull)\/([0-9a-f]+)/i.exec(url ?? "") ?? [];
+      /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/(commit|actions\/runs|pull)\/([0-9a-f]+)/i.exec(url ?? "") ?? [],
+    site = siteOf(url);
   if (!repo) return null;
-  return kind === "commit"
-    ? id.length >= 7
-      ? `commit ${id.slice(0, 7).toLowerCase()}`
-      : null
-    : kind === "pull"
-      ? `${repo.toLowerCase()}#${id}`
-      : `run ${id}`;
+  if (kind === "commit") return id.length >= 7 ? commitKey(site, id) : null;
+  return kind === "pull" ? `${site}/${repo.toLowerCase()}#${id}` : `${site} run ${id}`;
 }
 
 const PASSED = { icon: "mods/tc-side/check-bold.svg", color: "finished", says: "CI passed" },
@@ -50,12 +48,20 @@ export function linksIn(given) {
       stands = { ...(push === "passed" ? PASSED : FAILED), at };
     if (push === "passed") if (!(passes.get(where)?.since > since)) passes.set(where, { since, at });
     for (const [key, what, its] of [
-      ...(commits?.length ? commits : [{ sha, title }]).map((one) => [one.sha?.slice(0, 7), COMMIT, one.title]),
-      ...(links ?? []).map((link) => [linkKey(link), "CI run on GitHub", title]),
+      // A push names its runs, on the site its commits are on too, and maybe a deploy that's somewhere else. A check with no
+      // page of its own has the commit's.
+      ...(commits?.length ? commits : [{ sha, title }]).map((one) => [
+        one.sha && commitKey(siteOf(links?.find((link) => linkKey(link))), one.sha),
+        COMMIT,
+        one.title,
+      ]),
+      ...(links ?? [])
+        .filter((link) => link.includes("/actions/runs/"))
+        .map((link) => [linkKey(link), "CI run on GitHub", title]),
     ]) {
       if (!key || !its) continue;
       const fact = { what, title: its, ...stands };
-      known.set(what === COMMIT ? `commit ${key}` : key, fact);
+      known.set(key, fact);
       if (push === "failed") failed.push([fact, where, since]);
     }
   }

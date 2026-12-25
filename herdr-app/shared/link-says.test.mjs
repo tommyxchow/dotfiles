@@ -45,6 +45,24 @@ test("a commit, a run and a pull request are the same however their address is w
     assert.equal(linkKey(other), null);
 });
 
+test("a link that only looks like one to GitHub says nothing of ours, and a company's own GitHub is told apart", async () => {
+  const linkSays = await says([failed]);
+  for (const site of ["evil.test", "github.com.evil.test", "github.com@evil.test", "github.com:8443"])
+    for (const page of ["commit/bbbbbbb", "actions/runs/71"]) {
+      const said = linkSays(`https://${site}/me/app/${page}`);
+      assert.doesNotMatch(JSON.stringify(said), /passed|failed|a gap|two things/i, site);
+    }
+  const theirs = failed.replaceAll("github.com", "git.quillmark.test"),
+    says2 = await says([theirs]);
+  assert.match(says2("https://git.quillmark.test/me/app/commit/bbbbbbb").under, /CI failed/);
+  assert.match(says2("https://git.quillmark.test/me/app/actions/runs/71").under, /failed/);
+  assert.doesNotMatch(JSON.stringify(says2(`${REPO}/commit/bbbbbbb`)), /A gap/);
+  // A deploy's own page can come first, and a check with no page of its own has the commit's.
+  const at = "https://git.quillmark.test/me/app",
+    one = { ...JSON.parse(theirs), links: ["https://deploys.test/1", `${at}/commit/bbbbbbb`] };
+  assert.match((await says([JSON.stringify(one)]))(`${at}/commit/bbbbbbb`).under, /CI failed/);
+});
+
 test("a commit and a run say how their push went, each by its own title", async () => {
   const linkSays = await says([failed]);
   const commit = linkSays(`${REPO}/commit/bbbbbbb`);
