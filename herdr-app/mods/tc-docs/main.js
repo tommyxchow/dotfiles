@@ -608,7 +608,7 @@ const tint = (t, current) => mix(t.background, t.match, current ? 0.46 : 0.3);
 
 // A kind's color, and the one its word is in: with a tenth of the text color, amber on its own tint reads
 // at 4.5:1 in light. A quiet one is half gray, and still reads at that.
-const hueOf = (t, names) => {
+const hueOf = (/** @type {Theme} */ t, names) => {
   const [one, two] = [names].flat().map((name) => t[name]);
   return two ? mix(one, two, 0.5) : one;
 };
@@ -744,6 +744,11 @@ export default class Docs extends View {
       this.open = this.onlyPicture ? [alone].filter(Boolean) : openDocs();
       // The pane it's in, and the tab that's in, once it can tell. Until then it's on what any page showed last.
       this.me = this.seems = null;
+      this.wasIn = undefined; // The pane the page before an update was in, for its light (`goOnFrom`).
+      this.stayedOn = this.stays = undefined; // The page it's on, and for how many draws.
+      this.origins = undefined; // Each doc's project, as it's found.
+      this.lastShape = undefined; // How the list was drawn last, for its bars.
+      this.pen = undefined; // What draws wet ink, from the first time you draw.
       this.at = null;
       this.askedWho = 0; // How often it asked.
       const active = this.onlyPicture ? alone : localStorage.getItem("active");
@@ -2985,12 +2990,11 @@ export default class Docs extends View {
     const { width, height } = page;
     if (!this.width) sizeAs(this, { width, height });
     if (!same || this.heights.size) return;
-    const sizes = [...page.sizes].map(([key, { as, varies, pieces }]) => [
-      key,
-      { as, varies, pieces: new Set(pieces), drawn: [] },
-    ]);
+    const sizes = new Map();
+    for (const [key, { as, varies, pieces }] of page.sizes)
+      sizes.set(key, { as, varies, pieces: new Set(pieces), drawn: [] });
     sizeAs(this, { heights: new Counted(page.heights) });
-    lendTo(this, { images: new Counted(page.images), sizes: new Map(sizes) });
+    lendTo(this, { images: new Counted(page.images), sizes });
     sizeAs(this.activity, { heights: new Counted(page.activity.heights) });
     lendTo(this.activity, { drawnAs: new Map(page.activity.drawnAs) });
     // Herdr goes on from how strong it drew what had the same name, which is this page's box in the last copy. In any other the page would
@@ -4701,6 +4705,7 @@ export default class Docs extends View {
   }
   // What a doc's main button does, here and on Home: { kind, label, does, now, press }, for actionButton. With no next step it opens
   // the doc. `ask`, `asks` and `pick` are the doc's words, its first question's key and what that recommends, for a card drawn from an older list.
+  /** @returns {{ kind: string, press: (cx) => void, label?: string, does?: string, who?: object[], now?: string | null, ask: string, asks?: string, pick?: string }} */
   actionOf(doc) {
     const next = this.nextOf(doc),
       of = {
@@ -4724,7 +4729,7 @@ export default class Docs extends View {
       press: (cx) => this.doNext(doc, next, cx),
     };
   }
-  mainButton(t, doc, { kind, label, does, now, press, who }, off = false) {
+  mainButton(t, doc, /** @type {ReturnType<Docs["actionOf"]>} */ { kind, label, does, now, press, who }, off = false) {
     return actionButton(
       t,
       `act-${doc.key}`,
@@ -5161,6 +5166,7 @@ export default class Docs extends View {
       docsOf = (docs) => docs.map((doc) => ({ docs: [doc] })),
       counted = (name, many, size) => drawnPx(name, size) + (many ? 8 + figuresPx(many, size) : 0),
       opened = (key, rows) => (this.isOpen(key) ? rows : []);
+    /** @type {(Omit<ReturnType<Docs["byDays"]>[number], "body"> & { over?: object | null })[]} */
     const parts = [
       {
         key: "pinned",
@@ -5289,7 +5295,7 @@ export default class Docs extends View {
   }
 
   // What kind of doc it is. A finished doc's is as quiet as its title, so the ones to read lead.
-  chip(t, doc, quiet = false) {
+  chip(/** @type {Drawn} */ t, doc, quiet = false) {
     const { kind } = aboutOf(doc);
     return div()
       .flex_none()
@@ -5712,6 +5718,7 @@ export default class Docs extends View {
   // Everything that isn't already above, as { key, name, many, body }: a day at a time with each task as one
   // row, or by what kind of doc it is. Either way recent docs show and older ones are folded with their count.
   // None of those needs anyone or is unread, since such a doc leads the page however old it is.
+  /** @returns {{ key: string, name: string, many: number, first: object[], body: import("gpui-kit").NativeElement[], asks?: boolean, works?: boolean, top?: boolean, over?: unknown, kind?: object, older?: number }[]} */
   byDays(t, docs) {
     return byDay(byTask(docs)).map(([name, rows]) => {
       const key = `day:${name}`,
@@ -5742,6 +5749,7 @@ export default class Docs extends View {
       .child(div().child(name))
       .child(div().child(figures(many, 13)));
   }
+  /** @returns {ReturnType<Docs["byDays"]>} */
   byKinds(t, docs) {
     const sorted = [...docs].sort((a, b) => b.at - a.at),
       line = (d) => this.line(t, d, { chip: false });
@@ -5859,6 +5867,7 @@ export default class Docs extends View {
   line(t, doc, how = {}) {
     // What a search finds is drawn in the list while it's typed, since every letter changes all of it.
     if (how.hit && this.query !== this.typedOut) return this.lineIn(t, doc, how);
+    /** @type {{ asks?: boolean, hit?: object | null, day?: string, works?: boolean }} */
     const { asks = false, hit = null, ...rest } = how,
       id = `doc-${doc.key}`,
       kept = this.keptNow;
@@ -6196,7 +6205,7 @@ export default class Docs extends View {
         words: this.query,
         tip: { title: "Search docs", keys: findKeys() },
         note: searching && found.length ? String(found.length) : "",
-        clear: this.query ? (cx) => this.clearSearch(cx) : undefined,
+        clear: this.query ? () => this.clearSearch() : undefined,
       });
     const above = (key, name, docs, draw, count, many = docs.length, tool = null, dot = false) =>
       v_flex()
@@ -6615,7 +6624,7 @@ export default class Docs extends View {
                       .child(
                         h_flex()
                           .pt(12)
-                          .child(this.button(t, "none-found", "Clear", (cx) => this.clearSearch(cx))),
+                          .child(this.button(t, "none-found", "Clear", () => this.clearSearch())),
                       ),
                   ),
                 ),
@@ -7335,7 +7344,7 @@ export default class Docs extends View {
     });
   }
 
-  copyDoc(t, doc, at, { on = true, tip = "Copy a link to this doc", id = doc.key, below, ...sized } = {}) {
+  copyDoc(t, doc, at, { on = true, tip = "Copy a link to this doc", id = doc.key, below = undefined, ...sized } = {}) {
     return copyButton(
       t,
       `copy-${at}-${id}`,

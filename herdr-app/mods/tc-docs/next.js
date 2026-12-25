@@ -53,7 +53,7 @@ const said = (words) => `“${words.trim().replace(/\s+/g, " ")}”`;
 // is open the doc. `sessions` is doc-session.js's finder, `own` the doc's session and `to` the one its answers go to, each
 // { name, address } or null. `left` is which questions "Use recommended" would still answer, and `comments` how many of yours go with an answer.
 // `isDone` says whether a question has its answer.
-export function nextOf(doc, state, { sessions, own, to, left, comments = 0, isDone = () => false }) {
+export function nextOf(doc, state, { sessions, own, to, left, comments = 0, isDone = (_question) => false }) {
   if (!needsYou(doc, state)) return null;
   const { step } = doc;
   if (step?.kind === "run") return { kind: "copy", words: step.words, does: `Copies ${said(step.words)}` };

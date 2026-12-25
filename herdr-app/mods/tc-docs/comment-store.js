@@ -168,17 +168,19 @@ function seek(doc, on) {
   const keys = keysOf(doc),
     all = (key) => withKey(doc, key);
   if (!keys.length && doc.verdict) return { index: VERDICT, changed: true };
-  const near = (some, score = () => 0) =>
+  const near = (some, score = /** @returns {number} */ (_i) => 0) =>
     some.sort((a, b) => score(b) - score(a) || Math.abs(a - on.index) - Math.abs(b - on.index))[0];
   const fits = (i) =>
-    2 * (sectionAt(doc, i) === on.section) + (keyAt(doc, i - 1) === on.above) + (keyAt(doc, i + 1) === on.below);
+    2 * Number(sectionAt(doc, i) === on.section) +
+    Number(keyAt(doc, i - 1) === on.above) +
+    Number(keyAt(doc, i + 1) === on.below);
   const same = on.twins ? twinAt(doc, on) : near(all(on.key), fits);
   // The same few words in another place can be another part that says them now. It's still this one next to a part it was
   // next to, in its own section while nothing else is right where it was, or anywhere once its old place closed up. While
   // its section is still there, one in another section has to have a real neighbor of it, not a divider or the doc's end,
   // and nothing else where it was.
   const over = (i) => (keyAt(doc, i - 1) !== on.above && i > 1 && isHeading(doc.blocks[i - 1]) ? i - 2 : i - 1); // Past a heading put right above it.
-  const by = (i, counts = () => true) =>
+  const by = (i, counts = (_i) => true) =>
       (keyAt(doc, over(i)) === on.above && counts(over(i))) || (keyAt(doc, i + 1) === on.below && counts(i + 1)),
     closed = () => keys.some((key, i) => key === on.above && keyAt(doc, i + 1) === on.below);
   const real = (i) => keyAt(doc, i) !== null && !RULE.test(doc.blocks[i]?.text ?? ""),
@@ -193,10 +195,10 @@ function seek(doc, on) {
     );
   const stays = (i) => (left || home(i) ? by(i) : by(i, real) && !replaced()) || (home(i) && !replaced());
   if (same !== undefined && (on.text.length >= LONG || closed() || stays(same))) return { index: same, changed: false };
-  const above = near(all(on.above), (i) => home(i + 1)),
+  const above = near(all(on.above), (i) => Number(home(i + 1))),
     below = near(
       all(on.below).filter((i) => above === undefined || i > above),
-      (i) => home(i - 1),
+      (i) => Number(home(i - 1)),
     );
   if (above !== undefined)
     return { index: Math.min(above + 1 === below ? above : above + 1, keys.length - 1), changed: true };

@@ -66,7 +66,7 @@ export function sectionsLeft(blocks, stops, words) {
 // block is one further on), and `card`, which says where a block of the TL;DR is, as { top, tall }. One drawn
 // with no height, like a choice in a folded question, can't be gone to. A picture of a group is where that is, which `seat` says,
 // and `hidden` says of a stop whether another picture shows there.
-export const placed = (stops, tops, card = () => null, seat = (i) => i, hidden = () => false) =>
+export const placed = (stops, tops, card = (_at) => null, seat = (i) => i, hidden = (_stop) => false) =>
   stops
     .map((stop) => {
       const first = card(stop.at),

@@ -55,7 +55,7 @@ export function whyOf({ name, is, asked }) {
 // you've passed them all, simply the first. `passed` has when each one you passed had asked, so one that asks something new since
 // counts again. `back` is a skipped one from before this doc in the row it's in. One that's `answered`, and only has to be sent, comes after
 // all the others. `fresh` says whether it's neither. Null with nowhere to go.
-export function nextIn(pile, key, passed, tabs = [], answered = () => false) {
+export function nextIn(pile, key, passed, tabs = [], answered = (_doc) => false) {
   const from = (list, here) => {
     const at = list.indexOf(here);
     return [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))];

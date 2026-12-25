@@ -81,7 +81,7 @@ function weighed(doc) {
 
 // Those worth a read, best first, as { doc, pictures, says }. One that was opened is back only once `isRewritten` says most
 // of it is new, and one that was waved off never is. One that needs an answer has a place of its own.
-export function readsIn(docs, state, isRewritten = () => false, now = Date.now()) {
+export function readsIn(docs, state, isRewritten = (_doc) => false, now = Date.now()) {
   return docs
     .filter(
       (doc) =>

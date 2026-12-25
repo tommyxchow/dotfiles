@@ -756,6 +756,7 @@ export function withoutLead(text) {
 }
 // What that emoji said, for the ones that say how something came out: "wrong", "careful" or "good", or null. A row draws it as
 // an icon of ours, in the color that has everywhere else.
+/** @type {[string, RegExp][]} */
 const SIGNS = [
   ["wrong", /^[*_`]*(?:❌|✖|⛔|🚫|🔴)/u],
   ["careful", /^[*_`]*(?:⚠|🟠|🟡)/u],
@@ -791,6 +792,7 @@ export function brief(text, max = 150) {
 }
 
 // Docs under the day they were saved, as [name, docs] for each name that has any, keeping their order.
+/** @type {[string, number][]} */
 const SPANS = [
   ["Today", 0],
   ["Yesterday", 1],
@@ -803,6 +805,7 @@ const startOf = (now, daysBack) => {
   day.setDate(day.getDate() - daysBack);
   return day.setHours(0, 0, 0, 0);
 };
+/** @returns {[string, object[]][]} */
 export function byDay(docs, now = Date.now()) {
   // Where each span starts is worked out once, since a list of a thousand docs asks on every draw and the calendar is slow.
   const spans = SPANS.map(([name, days]) => ({ name, from: days < Infinity ? startOf(now, days) : -Infinity, of: [] }));
