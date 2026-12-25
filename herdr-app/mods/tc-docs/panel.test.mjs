@@ -4079,6 +4079,30 @@ test("a link Claude Code passes on is followed with no page up, and one to a doc
   assert.deepEqual(said, ["Couldn't find gone/plan.md"]);
 });
 
+test("a session's finished pull request opens in Changes only while that session is in front, and stays open", async () => {
+  await row(DOCS);
+  const { tellKept } = await loadMod("../shared/tell.js"),
+    pull = "https://github.com/ada/shop/pull/12",
+    shown = () => host.state.shared["tc-changes.shown"]?.s1?.pull ?? null,
+    say = async (command) => {
+      host.command(`tc-docs.${command}`);
+      await settle();
+    };
+  tellKept("tc.checkouts", { "github.com/ada/shop": { folder: "/code/shop", on: null } });
+  Object.assign(host.state, {
+    layout: { children: [{ id: "panel", hidden: false, children: [{ id: "panel-body", active: "changes" }] }] },
+    spaces: [{ id: "s1", active: true, tabs: [] }],
+    focused: { tab: "tb1", terminal: "t1" },
+    panes: [{ pane: "p1", tab: "tb1", terminal: "t1" }],
+  });
+  await say(`pull=${pull} from t2`);
+  assert.equal(shown(), null);
+  await say(`pull=${pull} from t1`);
+  assert.equal(shown(), pull);
+  await say(`pull=${pull} from t1`);
+  assert.equal(shown(), pull, "saying it twice doesn't close it");
+});
+
 test("a doc that asks opens no tab, and is one of those that need you", async () => {
   const w = await row({ "asks.md": DOCS["asks.md"] });
   await w.wait("asks.md");

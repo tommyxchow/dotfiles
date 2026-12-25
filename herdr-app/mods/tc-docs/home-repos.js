@@ -11,7 +11,7 @@ import { textPx } from "./shared/lines.js";
 import { ICON, TEXT } from "./shared/look.js";
 import { active, isMany, projectOf, spaceOf } from "./shared/projects.js";
 import { stateMark } from "./shared/work-states.js";
-import { OUT_PX, isOut, openOut, outArrow } from "./shared/outward.js";
+import { OUT_PX, isOut, isWeb, openOut, outArrow } from "./shared/outward.js";
 import { LINE, LINE_PAD, heading, line, rows, section } from "./home-parts.js";
 import { tipOn } from "./shared/tip.js";
 import { SMALL } from "./home-style.js";
@@ -124,7 +124,11 @@ function projects(view) {
           const { repo, push } = one,
             id = `project-${repo}`,
             space = spaceOf(repo),
-            go = space ? () => run("space.select", { id: space }) : leaves(one) ? (cx) => openOut(push.link, cx) : null;
+            go = space
+              ? () => run("space.select", { id: space })
+              : isWeb(push?.link)
+                ? (cx) => openOut(push.link, cx)
+                : null;
           return (go ? line(t, id, go).gap(GAP) : h_flex().id(id).h(LINE).flex_none().gap(GAP).items_center())
             .child(
               div()
@@ -204,7 +208,6 @@ export function repos(view) {
         ...shown.map((one) => {
           const { repo, commits, push } = one,
             id = `repo-${repo}`,
-            open = leaves(one),
             parts = [
               div()
                 .id(`name-${id}`)
@@ -224,12 +227,12 @@ export function repos(view) {
             ].filter(Boolean);
           // Its last run on GitHub is the way on. One with no run known has nothing to open.
           return (
-            open
+            isWeb(push?.link)
               ? line(t, id, (cx) => openOut(push.link, cx)).gap(GAP)
               : h_flex().id(id).h(LINE).flex_none().gap(GAP).items_center()
           )
             .children(parts)
-            .children(outCell(t, out, open));
+            .children(outCell(t, out, leaves(one)));
         }),
       ),
     );

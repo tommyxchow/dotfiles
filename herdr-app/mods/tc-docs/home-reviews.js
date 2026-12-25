@@ -8,7 +8,7 @@ import { hung, textButton } from "./shared/buttons.js";
 import { ROW } from "./shared/look.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
 import { heading, icon, pressable, rows, section } from "./home-parts.js";
-import { outArrow } from "./shared/outward.js";
+import { isOut, outArrow } from "./shared/outward.js";
 import { LEAD } from "./home-style.js";
 
 // Whether they all show, kept on this computer.
@@ -56,7 +56,7 @@ function drawn(t, { list, at, cards, clicks }) {
                 .child(clicks.says(review.id) ?? waitSays(review)),
             ),
         )
-        .child(outArrow(t)),
+        .child(isOut(review.url) ? outArrow(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12)),
       () => reviewCard(t, review),
     );
   return section(
