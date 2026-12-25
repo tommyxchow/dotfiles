@@ -248,7 +248,7 @@ export default class SheetSide extends View {
       this.usage = new Usage(cx, persist);
       this.spent = new Spent(cx, persist);
       if (persist) {
-        cx.timer.every(CLEAR_MS, () => job("clearing memory", clearBetween));
+        cx.timer.every(CLEAR_MS, clearBetween);
         cx.timer.every(BEAT_MS, () => beat());
         cx.timer.every(ERRORS_MS, (cx) => {
           saveErrors();

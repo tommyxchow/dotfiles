@@ -142,3 +142,14 @@ test("an engine too full to clear is left to the guard, with nothing of ours kep
   own.look();
   assert.equal(own.pieces.length, tried, "it isn't tried again");
 });
+
+test("the minute's line says how often it cleared, and not how often it looked", (t) => {
+  const own = engine(t, 92),
+    { tally } = globalThis.tcStood;
+  tally.clear();
+  let ours = 0;
+  for (let i = 0; i < 200; i++) ours += own.look({ waste: 1 }).ours;
+  assert.ok(ours > 1 && ours < 20, `${ours}`);
+  assert.equal(tally.get("clearing memory")[0], ours);
+  assert.equal(tally.get("memory in use, about 90MB")[0], ours);
+});

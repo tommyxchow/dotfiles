@@ -6,6 +6,8 @@
 // Herdr has no call for it, so this makes rubbish until the engine clears. It leaves the point where the engine does that by itself alone:
 // one that ends up past the 256MB there are would never come, and then every panel fails (fresh-engine.js).
 
+import { counts, job } from "./shared/stalls.js";
+
 const MB = 1 << 20,
   ALL = 256, // MB, what Herdr gives the engine.
   // How much it may hold, of what was left the last time, once the pointer rests and at the latest. The engine does it at 1.5.
@@ -76,10 +78,14 @@ export function clearBetween() {
     return;
   }
   all.waited = 0;
-  if (!clear()) {
-    all.over = true;
-    return;
-  }
-  all.left = held();
-  all.mark = rubbish();
+  // Named only when it does clear, so the minute's line says how often that was and how long it stood still for it (stalls.js).
+  job("clearing memory", () => {
+    if (!clear()) {
+      all.over = true;
+      return;
+    }
+    all.left = held();
+    all.mark = rubbish();
+  });
+  if (!all.over) counts(`memory in use, about ${Math.round(all.left / 10) * 10}MB`);
 }
