@@ -23,6 +23,7 @@ import {
   stays,
 } from "./shared/notices.js";
 import { wake } from "./shared/tell.js";
+import { pretty } from "./shared/pretty.js";
 
 export const LOOKS_MS = 100;
 const LASTS = 8000,
@@ -126,8 +127,14 @@ export class NoticeCard {
           .min_w(0)
           .py(5)
           .gap(2)
-          .child(div().font_medium().child(title))
-          .when(Boolean(body), (el) => el.child(div().text_color(t.muted).child(short(body))))
+          .child(div().font_medium().child(pretty(title)))
+          .when(Boolean(body), (el) =>
+            el.child(
+              div()
+                .text_color(t.muted)
+                .child(pretty(short(body))),
+            ),
+          )
           .when(Boolean(command), (el) =>
             el.child(
               h_flex()

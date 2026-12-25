@@ -8,12 +8,21 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { TEXT, ROW } from "./look.js";
+import { pretty } from "./pretty.js";
 
 export function notice(text, color, way = null) {
   return div()
     .flex_none()
     .p(6)
-    .child(h_flex().min_h(ROW).px(8).items_center().text_size(TEXT).text_color(color).child(div().min_w(0).child(text)))
+    .child(
+      h_flex()
+        .min_h(ROW)
+        .px(8)
+        .items_center()
+        .text_size(TEXT)
+        .text_color(color)
+        .child(div().min_w(0).child(pretty(text))),
+    )
     .when(Boolean(way), (el) => el.child(h_flex().px(8).pt(4).child(way)));
 }
 

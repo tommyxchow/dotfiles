@@ -35,6 +35,7 @@ import { ICON, TEXT, lookOf } from "./shared/look.js";
 import { textPx, wide } from "./shared/lines.js";
 import { Motion, lit } from "./shared/motion.js";
 import { keeps } from "./keeps.js";
+import { pretty } from "./shared/pretty.js";
 
 export const BUTTON = 24,
   BESIDE = 14; // The button in the margin, and how far it is from the text, past the fill behind that.
@@ -802,7 +803,7 @@ export class Comments {
                   .min_w(0)
                   .text_color(t.foreground)
                   .when(long && !all, (e) => e.max_h(LINES * LINE).overflow_hidden())
-                  .child(c.text),
+                  .child(pretty(c.text)),
               )
               .when(!stacked, (e) => e.child(stands)),
           )

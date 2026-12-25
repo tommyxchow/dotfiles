@@ -10,7 +10,7 @@ import { clock, count, daysAgo, longDay, momentTip } from "./shared/format.js";
 import { RADIUS, TEXT, lookOf, mix } from "./shared/look.js";
 import { capital } from "./shared/decision.js";
 import { lit, more } from "./shared/motion.js";
-import { noLoneWord, textPx, twoLines, wide, wordLines } from "./shared/lines.js";
+import { textPx, twoLines, wide, wordLines } from "./shared/lines.js";
 import {
   headlineOf,
   eventsOf,
@@ -21,6 +21,7 @@ import {
   under as underPlace,
 } from "./shared/stories.js";
 import { tipOn } from "./shared/tip.js";
+import { pretty } from "./shared/pretty.js";
 
 export const UNDER = 18; // A line under a row's title.
 const LINE = 20,
@@ -33,10 +34,7 @@ const LINE = 20,
 const HEADLINE = 22,
   REST = 15,
   AHEAD = { next: "Next", you: "Needs you" };
-const settled = (words, size, room) => {
-  const lines = wordLines(words, size, room, 20);
-  return [...lines.slice(0, -2), ...noLoneWord(lines.slice(-2), size, room)];
-};
+const settled = (words, size, room) => wordLines(words, size, room, 20);
 // The day in a few words, as patch notes open: its first sentence as the headline, the rest of them under it, and what's ahead quieter still.
 export function dayHeadline(t, { at, now, ...said }, column) {
   const { title, rest } = headlineOf(now),
@@ -78,7 +76,7 @@ export function dayHeadline(t, { at, now, ...said }, column) {
               .text_color(name === "you" ? t.needs_words : lookOf(t).faint)
               .child(AHEAD[name]),
           )
-          .child(div().flex_1().min_w(0).text_color(t.muted).child(said[name])),
+          .child(div().flex_1().min_w(0).text_color(t.muted).child(pretty(said[name]))),
       ),
     )
     .map(tipOn(t, `headline-${at}`, momentTip(at, { did: "Written" })));
@@ -101,9 +99,8 @@ const cut = (el) => el.min_w(0).truncate();
 // The first line under a title: whose it is, then what came of it, which goes on under the name where it's longer. `who` is the name as
 // { el, px }, or null.
 export function quietLine(t, who, words, room) {
-  if (!who) return words ? [under().text_color(t.muted).child(words)] : [];
-  const { first: whole, rest: left } = twoLines(words, TEXT, room, who.px + WHO_GAP),
-    [first, rest] = left && whole ? noLoneWord([whole, left], TEXT, room) : [whole, left];
+  if (!who) return words ? [under().text_color(t.muted).child(pretty(words))] : [];
+  const { first, rest } = twoLines(words, TEXT, room, who.px + WHO_GAP);
   return [
     h_flex()
       .gap(WHO_GAP)
@@ -172,7 +169,7 @@ export function storyUnder(t, story, { who = null, heading = null, room, slim = 
       repeats = says && why && capital(says).startsWith(capital(why.replace(/[\s.\u2026]+$/, ""))); // The pick's own words, cut short.
     return [
       ...answerLines(t, who, decisions[0], room),
-      ...(why && !repeats ? [under().text_color(t.muted).child(why)] : []),
+      ...(why && !repeats ? [under().text_color(t.muted).child(pretty(why))] : []),
     ];
   }
   const trouble = troubleIn(story),
@@ -297,12 +294,12 @@ export function storyEvents(t, id, story, main, under, onEntry) {
                       .flex_1()
                       .min_w(0)
                       .text_color(outcome ? t.muted : t.foreground)
-                      .child(words),
+                      .child(pretty(words)),
                   ),
                 ),
             )
             .children(told)
-            .when(Boolean(outcome), (el) => el.child(div().text_color(t.foreground).child(outcome)))
+            .when(Boolean(outcome), (el) => el.child(div().text_color(t.foreground).child(pretty(outcome))))
             .children(ask ? under({ ask }) : [])
             .children(choices ?? [])
             .when(Boolean(decision?.why), (el) =>
@@ -310,7 +307,7 @@ export function storyEvents(t, id, story, main, under, onEntry) {
                 div()
                   .pl(CHECK + CHECK_GAP)
                   .text_color(t.muted)
-                  .child(decision.why),
+                  .child(pretty(decision.why)),
               ),
             ),
         );

@@ -120,6 +120,11 @@ export const AGENT = {
       says: "not committed",
       counts: { added: "+1,204", removed: "−40" },
     },
+    {
+      icon: "mods/tc-side/git-pull-request.svg",
+      color: "#878580",
+      says: "#231 Show every old invoice that a customer has",
+    },
   ],
   did: [{ id: 1, kind: "shipped", title: "The banner asks customers to check their email", at: "3:40pm" }],
 };

@@ -5,11 +5,13 @@
 // line only (its kit has no line clamp), so the break is made here and the second line is
 // drawn as a one-line text that Herdr cuts.
 
+import { plainly, pretty } from "./pretty.js";
+
 // Allo's letter widths in em at Regular, rounded up, as [width, the letters that wide]. The
 // rounding covers Medium too, which runs under 2% wider.
 const WIDTHS = [
   [0.25, "ijl’"],
-  [0.3, " !',.:;I`|·"],
+  [0.3, " \u00a0!',.:;I`|·"],
   [0.35, "t{}"],
   [0.4, "()/1[\\]fr"],
   [0.45, '"-_“”'],
@@ -78,7 +80,7 @@ export function twoLines(text, size, room, lead = 0) {
   const key = `${size}|${room}|${lead}|${text}`;
   if (!known.has(key)) {
     if (known.size >= KEPT) known.clear();
-    known.set(key, split(text, size, room, lead));
+    known.set(key, split(text, size, room, lead, true));
   }
   return known.get(key);
 }
@@ -91,7 +93,7 @@ export function wordLines(text, size, room, most) {
     out.push(first);
     left = rest;
     if (!left || out.length < most) continue;
-    const short = twoLines(`${first} ${left}`, size, room - textPx("…", size)).first.replace(/[\s,.;:]+$/, "");
+    const short = split(`${first} ${left}`, size, room - textPx("…", size), 0).first.replace(/[\s,.;:]+$/, "");
     out[out.length - 1] = `${short}…`;
   }
   return out;
@@ -190,17 +192,15 @@ function level(all, room, px) {
   return out;
 }
 
-// The same lines, with the word before it taken along where a word would end up alone on the last of two.
-export function noLoneWord(lines, size, room) {
-  const [first, last, more] = lines,
-    space = first.lastIndexOf(" ");
-  if (!last || more !== undefined || space <= 0 || /\s/.test(last.trim())) return lines;
-  const under = `${first.slice(space + 1)} ${last}`;
-  return wide(under, size) <= room ? [first.slice(0, space), under] : lines;
+// With `isWhole` the words after the break are drawn too, and the last line never holds one of them alone (pretty.js). What's cut with "…"
+// is cut where it always was.
+function split(text, size, room, lead, isWhole = false) {
+  const plain = text.replace(/\s+/g, " ").trim();
+  if (!isWhole) return broken(plain, size, room, lead);
+  const said = broken(pretty(plain, room / (size * SLACK)), size, room, lead);
+  return { ...said, first: plainly(said.first), rest: plainly(said.rest) };
 }
-
-function split(text, size, room, lead) {
-  const all = text.replace(/\s+/g, " ").trim();
+function broken(all, size, room, lead) {
   if (!all || wide(all, size) <= room - lead) return { first: all, rest: "", cut: false };
   let used = 0,
     end = 0,

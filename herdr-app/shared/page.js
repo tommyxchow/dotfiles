@@ -13,7 +13,8 @@ import { codeBeside, codeFont, codeWords, codeWordsPx } from "./code-font.js";
 import { folderIn, textPx } from "./lines.js";
 import { readingFont } from "./reading-font.js";
 import { dollars } from "./dollars.js";
-import { curly, curlyHeading, exactly } from "./quotes.js";
+import { END_MOST, hearsPlainly, pretty } from "./pretty.js";
+import { curly, curlyHeading, exactly, heldWords, neat } from "./quotes.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { linkTips } from "./link-spots.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
@@ -258,18 +259,18 @@ const fromPicture = () => {
 
 // Plain words that can be selected, copied and swept over along with the text around them, as Markdown can.
 // Herdr draws them in the page's text color, whatever is set around them, so another one is given here.
-// `onSelect(selection, cx)` hears what's selected in them, as it does for drawPiece.
-export const copyable = (id, text, color = null, onSelect = null) =>
-  TextView.markdown(id, literal(text))
+// `onSelect(selection, cx)` hears what's selected in them, as it does for drawPiece. `drawn` is for a place that holds less of its end together.
+export const copyable = (id, text, color = null, onSelect = null, drawn = pretty(text)) =>
+  TextView.markdown(id, literal(drawn))
     .selectable(true)
     .when(Boolean(color), (e) => e.text_color(color))
-    .when(Boolean(onSelect), (e) => e.on_selection_change(onSelect));
+    .when(Boolean(onSelect), (e) => e.on_selection_change(hearsPlainly(onSelect, text, drawn, literal(drawn))));
 // A title or heading, with find's matches marked.
-export const markedWords = (id, text, found, onSelect = null) =>
+export const markedWords = (id, text, found, onSelect = null, drawn = undefined) =>
   found.reduce(
     (el, [from, to, color]) =>
       el.highlight_range(literal(text.slice(0, from)).length, literal(text.slice(0, to)).length, color),
-    copyable(`${id}-words`, text, null, onSelect),
+    copyable(`${id}-words`, text, null, onSelect, drawn),
   );
 
 // A title or heading with its copy button right after its last letter, on whichever line that is. Only Herdr
@@ -288,7 +289,7 @@ export const BESIDE_WORDS = BUTTON + AFTER_WORDS; // What the button takes of it
 // beside a Chinese or Japanese letter or an emoji.
 const WIDE_LETTER = "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Emoji_Presentation}";
 const BREAKS = new RegExp(
-  `(?<=\\s)(?=\\S)|(?<=[-/])(?=\\p{L})|(?<=[!?}|–—…])(?=[\\p{L}\\p{N}])|(?<=[\\p{L}\\p{N}])(?=—)|(?<=[\\p{L}\\p{N}${WIDE_LETTER}])(?=[${WIDE_LETTER}])|(?<=[${WIDE_LETTER}])(?=[\\p{L}\\p{N}])`,
+  `(?<=[^\\S\u00a0])(?=\\S)|(?<=[-/])(?=\\p{L})|(?<=[!?}|–—…])(?=[\\p{L}\\p{N}])|(?<=[\\p{L}\\p{N}])(?=—)|(?<=[\\p{L}\\p{N}${WIDE_LETTER}])(?=[${WIDE_LETTER}])|(?<=[${WIDE_LETTER}])(?=[\\p{L}\\p{N}])`,
   "u",
 );
 // How tall each came out, by what's drawn and how wide, for the newest few hundred: more than a page shows, and
@@ -311,12 +312,14 @@ export function lettersOf(parts, tall, size) {
   return tall[at] - (tall[at - 1] ?? 0) > 1.9 * size ? parts.toSpliced(at, 1, ...parts[at]) : null;
 }
 // `fixed` is for a title that's pressed as a whole, like a row's, so its words can't be selected.
-export function withButton(id, text, found, { width, size, onSelect, fixed = false, on = true, box = BUTTON }, button) {
+export function withButton(id, says, found, { width, size, onSelect, fixed = false, on = true, box = BUTTON }, button) {
   const room = width - box - AFTER_WORDS,
+    // As it's drawn, or it would be measured with other lines than it has. A narrow one holds less together, by letters in bold.
+    text = pretty(says, Math.min(END_MOST, Math.floor((1.8 * room) / size) / 2)),
     words = div()
       .relative()
       .w(room)
-      .child(fixed ? div().child(text) : markedWords(id, text, found, onSelect));
+      .child(fixed ? div().child(text) : markedWords(id, says, found, onSelect, text));
   if (!on && !ends.has(`${id}|${text}`)) return words;
   const heights = (key) => keep(laid, key, laid.get(key) ?? []),
     whole = `${id}|${size}|${room}|${text}`,
@@ -735,7 +738,7 @@ const newDot = (t, id, says, top, big) =>
 // - `copy`, { on, done, over, click } draws a heading's copy button, and `says`, as { el, wide }, goes right after its words.
 //   `newSince` is what resting on the blue dot before it says, which is there where all of its section is new
 // - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is. Only a page that has it draws quote marks curly,
-//   since it's how a copy gets the doc's own (quotes.js)
+//   since it's how a copy gets the doc's own (quotes.js). `picks` hears the same on any other page
 // - `code`, what codeBox takes, with `step` on one stepRow draws, puts buttons on a block of code; without it the block has only its name
 export function drawPiece(
   t,
@@ -760,13 +763,15 @@ export function drawPiece(
     says = null,
     code = null,
     onSelect = null,
+    picks = null,
     linkSays = null,
   },
 ) {
   const block = blocks[index],
     { column: width, reach = 0, left = reach, bleed = left } = across,
     box = blockBox(block, across),
-    neat = onSelect ? curly : (text) => text;
+    hears = onSelect ?? picks,
+    drawnAs = onSelect ? neat : heldWords;
   const behind = (top, bottom, at) => (e) =>
       fresh ? freshFill(t, fresh, top, bottom, { column: width, ...at })(e) : e,
     page = fresh ? lookOf(t).fresh : t.background;
@@ -781,7 +786,7 @@ export function drawPiece(
   if (block.kind === "h2" || block.kind === "h3") {
     const big = block.kind === "h2",
       words = onSelect ? curlyHeading(block) : block.text,
-      heard = exactly(onSelect, block.text, words, literal(words)),
+      heard = exactly(hears, block.text, words, literal(words)),
       [top, bottom] = spaceAround(blocks, index);
     const el = div()
       .w(width)
@@ -838,10 +843,10 @@ export function drawPiece(
         .map(behind(8, 8))
         .text_size(16)
         .text_color(t.dim)
-        .child(noPicture(block.alt, block.src));
+        .child(pretty(noPicture(block.alt, block.src)));
     const { wide, out } = group ?? imageBox(size, across),
       said = captionOf(blocks, index, size),
-      caption = said && plain(neat(block.alt)),
+      caption = said && plain(onSelect ? curly(block.alt) : block.alt),
       room = group && size ? within(size, wide - 2, group.high - 2) : null,
       shown = room?.wide ?? (size ? Math.min(size.width, wide - 2) : loading || group ? wide - 2 : wide),
       high =
@@ -890,10 +895,14 @@ export function drawPiece(
       ? drawnIn()
       : loading
         ? h_flex().child(pictureBlock(t, id, shown + 2, high + 2, slow))
-        : div().px(16).text_size(16).text_color(t.dim).child(noPicture(block.alt, block.src));
+        : div()
+            .px(16)
+            .text_size(16)
+            .text_color(t.dim)
+            .child(pretty(noPicture(block.alt, block.src)));
     const under =
       caption &&
-      copyable(`${id}-caption`, caption, fresh ? t.muted : t.dim, exactly(onSelect, said, caption, literal(caption)));
+      copyable(`${id}-caption`, caption, fresh ? t.muted : t.dim, exactly(hears, said, caption, literal(caption)));
     return (
       div()
         .id(`image-${group?.id ?? id}`)
@@ -929,8 +938,7 @@ export function drawPiece(
         )
     );
   }
-  const step =
-    block.kind === "code" && code?.step && stepRow(t, id, block, width, code, [...marks, ...found], onSelect);
+  const step = block.kind === "code" && code?.step && stepRow(t, id, block, width, code, [...marks, ...found], hears);
   if (step) return div().w(width).pt(6).pb(14).map(behind(6, 14)).text_color(t.foreground).child(step); // Nearer the line it belongs to.
   if (block.kind === "code")
     return div()
@@ -940,9 +948,9 @@ export function drawPiece(
       .text_size(14)
       .line_height(1.6)
       .text_color(t.foreground)
-      .child(codeBox(t, id, block, width, page, code ?? {}, [...marks, ...found], onLink, onSelect));
-  const words = neat(block.text);
-  const text = markdown(id, words, [...marks, ...found], onSelect && exactly(onSelect, block.text, words))
+      .child(codeBox(t, id, block, width, page, code ?? {}, [...marks, ...found], onLink, hears));
+  const said = drawnAs(block.text);
+  const text = markdown(id, said, [...marks, ...found], hears && exactly(hears, block.text, said))
     .selectable(true)
     .on_link_click(onLink);
   const wide = block.kind !== "text";
@@ -991,7 +999,7 @@ export function drawPiece(
           ? rounded(t, text, 1, page)
           : div()
               .child(text)
-              .map(linkTips(t, id, words, linkSays)),
+              .map(linkTips(t, id, said, linkSays)),
     );
 }
 

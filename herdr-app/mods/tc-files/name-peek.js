@@ -17,6 +17,7 @@ import { CodeLines } from "./code-lines.js";
 import { indentOf } from "./edit.js";
 import { LIMITS, grepPlan, parseGrep } from "./files.js";
 import * as names from "./names.js";
+import { pretty } from "./shared/pretty.js";
 
 const WIDTH = 500, // Or as far as its code goes, up to WIDEST.
   WIDEST = 760,
@@ -150,7 +151,15 @@ export class NamePeek {
   // Only for a click, since a card for each name without one would be in the way.
   say(name, view, cx) {
     const where = this.panel.isRepo ? "this project" : "this file";
-    this.open(name, view, (t) => div().text_color(t.muted).child(`Nothing in ${where} defines it`), cx);
+    this.open(
+      name,
+      view,
+      (t) =>
+        div()
+          .text_color(t.muted)
+          .child(pretty(`Nothing in ${where} defines it`)),
+      cx,
+    );
   }
 
   // What the click with it held does. Says whether it was one.

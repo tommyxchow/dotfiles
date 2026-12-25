@@ -19,6 +19,7 @@ import { scrollBar } from "./shared/scroll-bar.js";
 import { openSession } from "./shared/session-window.js";
 import { Motion, NEXT, lights } from "./shared/motion.js";
 import { stateMark } from "./shared/work-states.js";
+import { pretty } from "./shared/pretty.js";
 
 // Agents before the list scrolls. Half of the next one shows, which says there's more.
 const MOST = 5.5;
@@ -132,7 +133,10 @@ export default class Ask extends View {
         else return false;
         return true;
       },
-      body: [div().mt(6).text_color(t.muted).child(it.says), ...(rows.length ? [this.list(t, rows, it.name)] : [])],
+      body: [
+        div().mt(6).text_color(t.muted).child(pretty(it.says)),
+        ...(rows.length ? [this.list(t, rows, it.name)] : []),
+      ],
       buttons: [
         ringed(t, this.on === "cancel", textButton("ask-cancel", "Cancel", t, shut)),
         ringed(t, this.on === "close", solidButton("ask-close", it.action, t, go, false, busy)),
@@ -246,7 +250,7 @@ export default class Ask extends View {
         div()
           .mt(12)
           .child(field(t, "ask-name", this.input, typing, { search: false })),
-        ...(hint ? [div().mt(8).text_color(t.muted).child(hint)] : []),
+        ...(hint ? [div().mt(8).text_color(t.muted).child(pretty(hint))] : []),
       ],
       buttons: [
         ringed(t, this.on === "cancel", textButton("ask-cancel", "Cancel", t, shut)),

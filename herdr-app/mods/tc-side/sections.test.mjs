@@ -719,6 +719,7 @@ for (const [what, line] of [
       sections.inbox.part(theme(), false, 480, cx);
       sections.inbox.write(cx);
       assert.match(text(row("left-over-0")), /^Menu look\s*No longer asked, never sent\s*Two lists\s*Send to HQCopy$/);
+      assert.ok(row("left-over-0").handlers.on_key_up, "what's copied from it has its own spaces (shared/pretty.js)");
       assert.equal(ownBox().value(), "", "never an answer to what's asked now");
       assert.doesNotMatch(text(row("question-10") ?? row("question-9")), /Two lists/);
       assert.match(sections.inbox.answers().missed.join(), /Two lists/, "the folded sidebar says it too");

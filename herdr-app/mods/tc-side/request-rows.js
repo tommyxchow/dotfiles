@@ -19,6 +19,7 @@ import { textPx } from "./shared/lines.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
 import { foldArrow, lights } from "./shared/motion.js";
 import { isOut, outArrow } from "./shared/outward.js";
+import { pretty } from "./shared/pretty.js";
 import { linkLabels } from "./shared/request-links.js";
 import { tipOn } from "./shared/tip.js";
 import { GAP, LINE_PX } from "./parts.js";
@@ -143,7 +144,7 @@ function body(inbox, t, ask, presses) {
       .pb(8)
       .children(
         sentences(ask.more).map((one, i) =>
-          div().id(`${name}-says-${i}`).line_height(`${LINE_PX}px`).text_color(t.foreground).child(one),
+          div().id(`${name}-says-${i}`).line_height(`${LINE_PX}px`).text_color(t.foreground).child(pretty(one)),
         ),
       )
       .children(ask.copy ? [pasted(t, name, ask.copy)] : [])
@@ -263,7 +264,7 @@ export function requestRow(inbox, t, ask, room, { done = false, gone = false, le
               ),
           )
           .when(Boolean(rest), (el) =>
-            el.child(open ? div().line_height(`${LINE_PX}px`).child(rest) : inbox.oneLine(rest)),
+            el.child(open ? div().line_height(`${LINE_PX}px`).child(pretty(rest)) : inbox.oneLine(rest)),
           )
           .child(
             // Shut, what to do comes before who asked, which its card says.

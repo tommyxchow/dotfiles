@@ -7,7 +7,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { GAP } from "./parts.js";
 import { clock } from "./shared/format.js";
 import { CARD_SIDE } from "./shared/hover-card.js";
-import { noLoneWord, textPx, wordLines } from "./shared/lines.js";
+import { textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, isDark, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
@@ -152,7 +152,7 @@ export function shippedCard(t, rows, open) {
           place = inRepo(entry, true, usual),
           hidden = leftOut(projectIn(entry), true, usual),
           room = WIDTH - 2 * CARD_SIDE - GAP - timePx - placePx(place),
-          lines = noLoneWord(wordLines(words, TEXT, room, 2), TEXT, room),
+          lines = wordLines(words, TEXT, room, 2),
           isCut = lines.at(-1).endsWith("…") && !words.endsWith("…");
         return pressed(id, `shipped/${entry.id}`)
           .items_start()

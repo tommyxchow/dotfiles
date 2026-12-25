@@ -28,6 +28,7 @@ import { isOnlyHere, onHome, saysOf, whyOf } from "./only-here.js";
 import { Work, hueName, hueOf, linesOf, ofToday } from "./work.js";
 import { dayOf } from "./shared/activity.js";
 import { allSays, dayRows, moreSays, tellDay, titleIn } from "./day-rows.js";
+import { pretty } from "./shared/pretty.js";
 import { kindsOn, manyIn } from "./shared/today.js";
 import { asksFor } from "./shared/stalls.js";
 import { pickedOf, shippedAs } from "./shared/stories.js";
@@ -1351,7 +1352,7 @@ export class Sections {
                 ? failureStory(t, id, failure, entry)
                 : [
                     // What went live, where the title is what came of what was asked for.
-                    ...(own && own !== title ? [div().text_color(t.foreground).child(own)] : []),
+                    ...(own && own !== title ? [div().text_color(t.foreground).child(pretty(own))] : []),
                     ...story(t, id, entry, gist, { room, past: `${title}\n${own}`, column: COLUMN }),
                   ]),
               ...tookLine(t, id, entry, room),

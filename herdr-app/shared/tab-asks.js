@@ -9,6 +9,7 @@ import { askLine, asksColumn } from "./inbox-cards.js";
 import { TEXT, lookOf } from "./look.js";
 import { NEXT, NO_FILL, lit } from "./motion.js";
 import { pastes } from "./paste.js";
+import { pretty } from "./pretty.js";
 
 // How long a pointer rests on a tab first: past what a press on it takes, and under what a tooltip waits.
 const REST = 450,
@@ -49,8 +50,8 @@ export class TabAsks {
     const { faint, line, box } = lookOf(t),
       column = asksColumn(rows.map(({ ask }) => ask)),
       corner = box - REACH + 1,
-      title = heading ? div().font_semibold().child(heading) : null;
-    const words = (_part, words, color = t.foreground) => div().text_color(color).child(words);
+      title = heading ? div().font_semibold().child(pretty(heading)) : null;
+    const words = (_part, words, color = t.foreground) => div().text_color(color).child(pretty(words));
     // Each row's fill keeps its own room over its words, so the first is nearly at the heading.
     return new CardParts({
       gap: 0,

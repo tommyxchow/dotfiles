@@ -5423,7 +5423,7 @@ test("quote marks are drawn curly, and a copy of them, by Ctrl+C or the button, 
   const drawn = (words) => findAll(draw(), (e) => e.kind === "text_view" && e.arg.text.includes(words))[0];
   assert.ok(drawn("Tom’s “plan”"));
   const words = drawn("“quick”");
-  assert.equal(words.arg.text, 'It’s “quick” and `it\'s "code"`.');
+  assert.equal(text(words), 'It’s “quick” and `it\'s "code"`.');
   assert.equal(
     docs.doc().blocks.some((b) => b.text === body),
     true,

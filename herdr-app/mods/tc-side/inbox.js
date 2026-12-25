@@ -179,6 +179,7 @@ import { scrollBar } from "./shared/scroll-bar.js";
 import { down, staysDown } from "./shared/stays-down.js";
 import { job } from "./shared/stalls.js";
 import { reads, takeOver } from "./shared/carry-on.js";
+import { copiesPlainly, pretty } from "./shared/pretty.js";
 
 const TITLE = "Inbox",
   TITLE_PX = textPx(TITLE, TEXT) - 4, // As it's drawn: this short, the guess is that much too wide.
@@ -2962,7 +2963,9 @@ export class Inbox {
                   ),
                 ),
             )
-            .when(Boolean(rest), (el) => el.child(open ? div().line_height(`${LINE_PX}px`).child(rest) : line(rest))) // All of it on the one you're answering.
+            .when(Boolean(rest), (el) =>
+              el.child(open ? div().line_height(`${LINE_PX}px`).child(pretty(rest)) : line(rest)),
+            ) // All of it on the one you're answering.
             .child(
               this.says(t, name, owner, says, room, {
                 color: state && !gone && !late && (done || answer.sent) ? t.foreground : t.muted,
@@ -3202,7 +3205,12 @@ export class Inbox {
   // The choices are its doc's, which can ask it the other way around, as "disable" for "enable".
   docAsks(t, ask, name) {
     return ask.inDoc && !sameQuestion(ask.title, ask.inDoc)
-      ? [div().id(`in-doc-${name}`).line_height(`${LINE_PX}px`).child(`Its doc asks: ${ask.inDoc}`)]
+      ? [
+          div()
+            .id(`in-doc-${name}`)
+            .line_height(`${LINE_PX}px`)
+            .child(pretty(`Its doc asks: ${ask.inDoc}`)),
+        ]
       : [];
   }
 
@@ -3306,7 +3314,9 @@ export class Inbox {
         ),
       )
       .when(Boolean(last), (box) =>
-        box.child(div().id(`told-${name}`).px(8).pt(2).line_height(`${LINE_PX}px`).text_color(t.muted).child(last)),
+        box.child(
+          div().id(`told-${name}`).px(8).pt(2).line_height(`${LINE_PX}px`).text_color(t.muted).child(pretty(last)),
+        ),
       )
       .child(this.words(t, group, ask, name, answer, gone));
   }
@@ -3713,6 +3723,7 @@ export class Inbox {
       `left-${i}`,
       h_flex()
         .id(`left-over-${i}`)
+        .map(copiesPlainly)
         .px(8)
         .py(6)
         .gap(6)
@@ -3731,7 +3742,11 @@ export class Inbox {
           v_flex()
             .flex_1()
             .min_w(0)
-            .child(div().text_color(t.muted).child(capital(one.title)))
+            .child(
+              div()
+                .text_color(t.muted)
+                .child(pretty(capital(one.title))),
+            )
             .child(
               div()
                 .text_color(lookOf(t).faint)
@@ -3739,7 +3754,7 @@ export class Inbox {
                   namedLines(t, says, [who ?? { name: one.why === "hq" ? "HQ" : one.to, app: programAt(one.at) }]),
                 ),
             )
-            .child(selectable(`left-over-${i}-says`, one.note.trim(), t.foreground))
+            .child(selectable(`left-over-${i}-says`, one.note.trim(), t.foreground, true))
             .when(actions.length > 0, (el) => el.child(h_flex().mt(6).gap(6).children(actions))),
         )
         .child(

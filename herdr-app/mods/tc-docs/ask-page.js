@@ -14,6 +14,7 @@ import { TEXT } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { tipOn } from "./shared/tip.js";
 import { ASIDE_TIP, SKIP_TIP, saysPlace } from "./shared/tour.js";
+import { pretty } from "./shared/pretty.js";
 
 const COLUMN = 620,
   ASK = 20,
@@ -95,7 +96,7 @@ export function askPage(t, item, answer, place, { width, height, top, scroll, bo
                       .line_height(`${ASK_LINE}px`)
                       .font_semibold()
                       .text_color(t.foreground)
-                      .child([item.number && `${item.number}.`, item.title].filter(Boolean).join(" ")),
+                      .child(pretty([item.number && `${item.number}.`, item.title].filter(Boolean).join(" "))),
                     ...(answer ? [answerRows(t, "ask", answer, column, on.pick, { sends: false, box })] : []),
                     ...(on.open
                       ? [

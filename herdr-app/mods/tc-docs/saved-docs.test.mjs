@@ -313,7 +313,14 @@ test("a second save in the same second, at the same size, is read however late t
 test("all the code that reads a doc is known to the saved copy", () => {
   // What these say comes from Herdr's state and the clock, never from a doc's text alone.
   // And a change to the list itself changes what's read by it.
-  const APART = ["shared/doc-answers.js", "shared/docs-open.js", "shared/carry-on.js", "own-code.js"];
+  // How the end of a line is drawn is never saved.
+  const APART = [
+    "shared/pretty.js",
+    "shared/doc-answers.js",
+    "shared/docs-open.js",
+    "shared/carry-on.js",
+    "own-code.js",
+  ];
   const at = (name) => join(here, name.startsWith("shared/") ? `../../${name}` : name);
   for (const name of READERS)
     for (const [, from] of readFileSync(at(name), "utf8").matchAll(/ from "\.\/([^"]+)";/g)) {

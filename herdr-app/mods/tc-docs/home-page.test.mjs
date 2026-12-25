@@ -2317,7 +2317,7 @@ test("a request's fact gives way where it has no room, and is said whole once it
   for (const width of [300, 360]) {
     const page = await mod({ ...shared(CLEAR, work()), asked: asks, width, height: 2100 });
     if (!page.at("asked-1")) page.click("asked-group-next");
-    assert.match(text(page.at("asked-1")), /^Let the sidebar ?remember\d/, "its title keeps its words whole");
+    assert.match(text(page.at("asked-1")), /^Let the ?sidebar ?remember\d/, "its title keeps its words whole");
     page.click("asked-1");
     assert.match(text(page.at("asked-1")), /after questions 41 and 42/i);
   }

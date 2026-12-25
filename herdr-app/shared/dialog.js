@@ -10,6 +10,7 @@ import { pop } from "./motion.js";
 import { pastes } from "./paste.js";
 import { SHADE, shaded } from "./open-menu.js";
 import { tipRoom } from "./tip.js";
+import { pretty } from "./pretty.js";
 
 // How wide it is, and the room inside its edge. Its words are about 55 letters a line.
 const WIDE = 400,
@@ -84,7 +85,7 @@ export function dialog(t, { title, shown, handle, keys, pressed, body = [], butt
             cx.stop_propagation();
             cx.notify();
           })
-          .child(div().text_size(15).line_height("21px").font_semibold().child(title))
+          .child(div().text_size(15).line_height("21px").font_semibold().child(pretty(title)))
           .children(body)
           .child(h_flex().mt(PAD).gap(12).justify_end().children(buttons)),
         shut,

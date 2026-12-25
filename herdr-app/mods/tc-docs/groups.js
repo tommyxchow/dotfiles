@@ -18,6 +18,7 @@ import { HELD, isStill } from "./shared/motion.js";
 import { AROUND_IMAGE, captionOf, imageBox, within } from "./shared/page.js";
 import { tipOn } from "./shared/tip.js";
 import { questionsIn, startOf } from "./questions.js";
+import { pretty } from "./shared/pretty.js";
 
 const GOES = { duration: 240, easing: "ease-out" },
   GONE_MS = GOES.duration + 80; // When the one that left isn't drawn any more, with room for a late frame.
@@ -522,7 +523,7 @@ export class Groups {
           .pt(Math.max(0, Math.floor((row - lines * LINE) / 2))) // One line is level with the count.
           .text_size(TEXT)
           .line_height(`${LINE}px`)
-          .children(words ? [div().w(wide).child(words)] : []),
+          .children(words ? [div().w(wide).child(pretty(words))] : []),
       )
       .child(
         h_flex()

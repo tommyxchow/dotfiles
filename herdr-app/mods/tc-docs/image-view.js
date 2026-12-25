@@ -46,6 +46,7 @@ import {
 } from "./pins.js";
 import { Stroke, inkArea, pointsOf, strokeOf } from "./ink.js";
 import { Wet, marksOf } from "./pen.js";
+import { pretty } from "./shared/pretty.js";
 
 const STEP = 1.5,
   ARROW = 80;
@@ -680,7 +681,7 @@ export class ImageView {
                   .text_color(t.muted)
                   .opacity(inside || (written && !written.at) || said ? 0 : 1)
                   .transition("opacity", 120)
-                  .child(caption.words),
+                  .child(pretty(caption.words)),
               ),
           ),
         )

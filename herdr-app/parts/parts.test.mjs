@@ -9,6 +9,7 @@ import { focus_handle, host, loadMod, nested, theme } from "../test/fake-host.mj
 import { drawnTwice, still } from "../kitchen-sink.mjs";
 import { decodePng, encodePng } from "../settle.mjs";
 import { CODES, PHOTOS, cuts, offLine, overlaps, read as ink } from "./ink.mjs";
+import { looseIn } from "../test/loose-ends.mjs";
 import { JOBS } from "./tc-parts/colors.js";
 import { PAGE_STATES, STATES } from "./tc-parts/states.js";
 import { SAME, SCENES, boxesIn, colorOf } from "./same.mjs";
@@ -130,6 +131,7 @@ test("each color of a theme is in the kitchen sink with its job", () => {
   );
 });
 
+const LOOSE = "draw these through `pretty` or, as Markdown, `heldWords` (shared/pretty.js), or keep them on one line";
 // Herdr itself is what draws them for real; this is so a part that stopped taking what it's given is known in CI.
 test("each part in the kitchen sink draws, in each state its code has", async () => {
   const { SECTIONS } = await loadMod("../parts/tc-parts/sections.js"),
@@ -145,6 +147,7 @@ test("each part in the kitchen sink draws, in each state its code has", async ()
     new: (View) => new View(),
   };
   const failed = [],
+    loose = [],
     drawn = [];
   for (const { id, parts } of SECTIONS)
     for (const { name, make, draw, pages, not = {} } of parts) {
@@ -160,7 +163,11 @@ test("each part in the kitchen sink draws, in each state its code has", async ()
         motion.drawing(cx, () => {
           const t = dress(motion.on(theme(), cx));
           const cells = draw(t, v, cx);
-          for (const [, el] of cells) assert.ok(typeof el === "function" ? el() : el);
+          for (const [, el] of cells) {
+            const one = typeof el === "function" ? el() : el;
+            assert.ok(one);
+            loose.push(...looseIn(one).map((words) => `${id}: ${name}: ${words}`));
+          }
           drawn.push({ name, not, code: `${draw} ${make}`, captions: cells.map(([says]) => says) });
         });
       } catch (error) {
@@ -168,6 +175,7 @@ test("each part in the kitchen sink draws, in each state its code has", async ()
       }
     }
   assert.deepEqual(failed, []);
+  assert.deepEqual([...new Set(loose)], [], LOOSE);
   const missing = all.flatMap(({ name, code }) => {
     const on = drawn.filter((part) => new RegExp(`\\b${name}\\b`).test(part.code));
     return on.length // One only inside others is in NOT_ALONE.
@@ -241,7 +249,8 @@ test("each page in the kitchen sink draws from its made-up facts", async () => {
     settle = async () => {
       for (let i = 0; i < 12; i++) await new Promise((done) => setImmediate(done));
     },
-    failed = [];
+    failed = [],
+    loose = [];
   try {
     for (const { id, parts } of SECTIONS)
       for (const { name, pages } of parts)
@@ -257,7 +266,9 @@ test("each page in the kitchen sink draws from its made-up facts", async () => {
             await settle();
             page.later?.(cx);
             await settle();
-            assert.ok(view.render(quiet()));
+            const one = view.render(quiet());
+            assert.ok(one);
+            loose.push(...looseIn(one).map((words) => `${id}: ${name}: ${words}`));
           } catch (error) {
             page.error = error;
           }
@@ -271,6 +282,7 @@ test("each page in the kitchen sink draws from its made-up facts", async () => {
     rmSync(home, { recursive: true, force: true });
   }
   assert.deepEqual(failed, []);
+  assert.deepEqual([...new Set(loose)], [], LOOSE);
 });
 
 // One copy of each shared value serves every real panel, and those run in the same engine as the kitchen sink.

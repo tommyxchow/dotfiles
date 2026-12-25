@@ -12,6 +12,7 @@ import { textPx } from "./lines.js";
 import { FLOAT_PAD, TEXT, lookOf, raised } from "./look.js";
 import { pop, GONE_MS, Motion, NEXT, drawRow } from "./motion.js";
 import { Placing, anchorOf, gapTo, slideFrom, unzoomed } from "./place.js";
+import { copiesPlainly, forgetCards } from "./pretty.js";
 import { moreAt, scrollBar } from "./scroll-bar.js";
 import { Tips, tipRoom } from "./tip.js";
 
@@ -281,6 +282,7 @@ export class HoverCards {
             onCard();
           })
           .when(Boolean(keys), (el) => keys(el))
+          .map(copiesPlainly)
           .when(Boolean(outside), (el) =>
             el.on_mouse_down_out((_e, cx) => {
               if (this.on === id && this.keeps()) outside(cx);
@@ -636,6 +638,7 @@ export class HoverCards {
           ? { id: on, at: this.place.now, up: this.up, had: this.had, count: this.opening.count, scroll }
           : null;
       this.on = id;
+      forgetCards();
       if (this.warm) cameUp(id);
       if (on !== null && this.homeOf(on) !== this.homeOf(id)) this.tell(cx, on); // Its row isn't lit any more.
       this.tips = this.rows.get(id)?.tips ?? this.tips;

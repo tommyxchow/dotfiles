@@ -6,6 +6,7 @@ import { v_flex } from "gpui-base";
 import { settings } from "herdr";
 import { TEXT, lookOf, raised } from "./shared/look.js";
 import { GONE_MS, NEXT, pop } from "./shared/motion.js";
+import { copiesPlainly } from "./shared/pretty.js";
 
 const WIDTH = 360,
   OFF = 4, // From its line, as a card is from its row.
@@ -82,6 +83,7 @@ export class CodeCard {
             .max_h(Math.max(80, isOver ? over : under))
             .overflow_y_scroll()
             .cursor_default()
+            .map(copiesPlainly)
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_scroll_wheel((_e, cx) => cx.stop_propagation())
             .px(PAD)

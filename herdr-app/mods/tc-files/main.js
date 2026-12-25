@@ -226,6 +226,7 @@ import { FindInCode } from "./find-in-code.js";
 import { NamePeek } from "./name-peek.js";
 import { SideList } from "./side-list.js";
 import { WhoWrote } from "./who-wrote.js";
+import { chooses, copiesPlainly } from "./shared/pretty.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = (globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map());
@@ -1965,6 +1966,7 @@ export default class Files extends View {
             `${file.abs}|title`,
             page.title ?? "",
             marked === -1 && page.title ? [[0, page.title.length, t.match + "55"]] : [],
+            chooses(`${file.abs}|title`, true),
           ),
         );
     const piece = (block, i) =>
@@ -1974,6 +1976,7 @@ export default class Files extends View {
         picture: (b) => this.picture(b, cx),
         found: marked === i ? this.markIn(block, i, t) : [],
         copy: this.links.at(`${file.abs}|${i}`, block),
+        picks: chooses(`${file.abs}|${i}`, true),
         code: block.kind === "code" ? this.codeButtons.at(file.abs, block) : null,
       });
     return div()
@@ -1984,6 +1987,7 @@ export default class Files extends View {
       .child(
         v_flex()
           .id(`page-${file.abs}`)
+          .map(copiesPlainly)
           .size_full()
           .font_family(UI_FONT)
           .overflow_y_scroll()
