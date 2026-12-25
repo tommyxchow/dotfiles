@@ -877,6 +877,7 @@ export class HomePage {
       usual: usualIn(this, id, ours(crew.all).map(projectOf)),
       scope: `${only() ?? ""} ${loose}`, // What's held under the pointer is held only for the same projects.
       isShown,
+      drawsAgents: SECTIONS.main.includes(agents) && ours(crew.busy).length > 0,
       ours,
       loose: oursOf(unowned, workIn, loose),
       log,

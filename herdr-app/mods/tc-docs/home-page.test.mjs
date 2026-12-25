@@ -128,7 +128,7 @@ test("whether you can go takes the counts' place only while Home agrees and it's
     return says;
   };
   assert.match(await line(CLEAR), /You can go\.Nav finishes alone, then this PC sleeps\./);
-  assert.match(await line(CLEAR, { fact: null }), /1 agent working/);
+  assert.doesNotMatch(await line(CLEAR, { fact: null }), /working/, "each stands right under it");
   assert.doesNotMatch(await line(asks([doc(1)])), /You can go/, "Home knows of something the Inbox hasn't told of yet");
   assert.match(
     await line(asks([doc(1)]), { clear: false, stops: [{ name: "nav", number: "7" }] }),
@@ -1287,6 +1287,19 @@ test("a failed push is there until one passes, and anything else that went wrong
   );
 });
 
+test("how many agents work is beside the headline only where a copy of this repo hides the agents", async () => {
+  const { SECTIONS } = await import("./home-page.js"),
+    { main } = SECTIONS,
+    said = async () => text((await mod(shared(CLEAR, work([agent("nav", "working")])))).at("section-needs"));
+  assert.doesNotMatch(await said(), /working/);
+  SECTIONS.main = main.filter(({ name }) => name !== "agents");
+  try {
+    assert.match(await said(), /1 agent working/);
+  } finally {
+    SECTIONS.main = main;
+  }
+});
+
 test("until it knows what needs you, Home says none of it, and only once it gives up that it can't tell", async () => {
   const size = { width: 1490, height: 1000 };
   // As Herdr starts, what needed you last time can be settled by now, so its room waits for the sidebar to say it again.
@@ -1587,20 +1600,40 @@ test("under a pointer, no card comes out from behind the button and the button s
   }
 });
 
-test("under a pointer, the words over the cards change without the agents' line going under them or away", async () => {
+// A pull request that waits for your review.
+const review = (n, more = {}) => ({
+  id: `review-${n}`,
+  title: `feat: part ${n}`,
+  name: `Part ${n}`,
+  number: n,
+  url: `https://x/pull/${n}`,
+  repo: "shop",
+  by: "Ada",
+  added: 3,
+  removed: 1,
+  files: 2,
+  mine: true,
+  team: null,
+  asked: Date.now() - 50 * 3_600_000,
+  ci: { icon: "check.svg", hue: "finished", says: "CI passed" },
+  ...more,
+});
+
+test("under a pointer, the words over the cards change without the line beside them going under them or away", async () => {
   // How many lines are over the cards. One beside the headline takes none.
   const place = (page) => kids(kids(page.at("section-needs"))[0]).length;
-  const working = work([agent("a", "working"), agent("b", "working")]),
+  const agents = work([agent("a", "working")]),
+    waits = { ...agents, reviews: [review(1), review(2)] },
     say = (needs, its) =>
       Object.assign(host.state.shared, { [NEEDS]: { at: Date.now(), ...needs }, [WORK]: { at: Date.now(), ...its } });
-  // A longer headline, and an agents' line that's over: the ones that need you have a card each.
+  // A longer headline, and a line that's over, since both were reviewed.
   for (const [needs, its] of [
-    [asks([], { older: 3, went: ["question 1"] }), working],
-    [asks([question("1")]), work([agent("a", "blocked"), agent("b", "blocked")])],
+    [asks([], { older: 3, went: ["question 1"] }), waits],
+    [asks([question("1")]), agents],
   ]) {
     let moved = 0;
     for (let width = 340; width <= 700; width += 10) {
-      const page = await mod({ width, ...shared(asks([question("1")]), working) }),
+      const page = await mod({ width, ...shared(asks([question("1")]), waits) }),
         first = place(page),
         under = () =>
           kids(kids(page.at("section-needs"))[0]).filter((n) => n.elementId === "older-docs" || find(n, "older-docs"))
@@ -1721,23 +1754,6 @@ test("work no agent has is a line under the agents, on Home and on Agents, and o
 });
 
 test("pull requests that wait for your review come over your own on Home, say what the sidebar's do, and aren't there with none", async () => {
-  const review = (n, more = {}) => ({
-    id: `review-${n}`,
-    title: `feat: part ${n}`,
-    name: `Part ${n}`,
-    number: n,
-    url: `https://x/pull/${n}`,
-    repo: "shop",
-    by: "Ada",
-    added: 3,
-    removed: 1,
-    files: 2,
-    mine: true,
-    team: null,
-    asked: Date.now() - 50 * 3_600_000,
-    ci: { icon: "check.svg", hue: "finished", says: "CI passed" },
-    ...more,
-  });
   const on = (reviews, more = {}) =>
     mod({ page: "home", ...shared(CLEAR, { ...work([agent("nav", "working")], [PR]), reviews }), ...more });
   for (const none of [[], undefined]) {
@@ -1750,7 +1766,7 @@ test("pull requests that wait for your review come over your own on Home, say wh
   assert.equal(text(page.at("section-reviews")), "Reviews1Part 12 days");
   assert.equal(page.at("reviews-heading").tip, "Pull requests waiting for your review");
   assert.ok(whole.indexOf("Reviews") < whole.indexOf("PRs"));
-  assert.match(whole, /1 agent working, 1 to review/, "or Home says all is clear over them");
+  assert.match(whole, /Nothing needs you1 to review/, "or Home says all is clear over them");
   page.click("review-1");
   assert.deepEqual(page.opened, ["https://x/pull/1"]);
   assert.match(text(page.at("review-1")), /Opening…/);
