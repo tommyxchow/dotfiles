@@ -9,7 +9,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle, Textarea } from "gpui-base";
 import { focused, machines, readTextFile, run, settings, watchFolder, window } from "herdr";
 import { terminals } from "./shared/one-read.js";
-import { read as shared, write as setShared } from "./shared/one-read.js"; // Herdr copies a value whole at each look.
+import { oneRead, read as shared, TIMER, write as setShared } from "./shared/one-read.js"; // Herdr copies a value whole at each look.
 import { AskPictures } from "./ask-picture.js";
 import { heldOn, questionsOn, unreadable } from "./asks.js";
 import { Answering, idOf, isAskedOn } from "./answering.js";
@@ -321,16 +321,18 @@ export class Inbox {
     if (!persist) return;
     this.rings = new Rings();
     cx.timer.every(TICK_MS, () =>
-      job("the Inbox's questions", () => {
-        this.answering.renew();
-        if (hqTerminal() && this.answering.waitsToHear()) this.hear();
-        const { groups } = this.answers();
-        this.answering.link(groups);
-        this.answering.follow(groups);
-        this.answering.bringBack(groups);
-        this.holds();
-        if (!loading() && this.board !== undefined) this.ring();
-      }),
+      job("the Inbox's questions", () =>
+        oneRead(() => {
+          this.answering.renew();
+          if (hqTerminal() && this.answering.waitsToHear()) this.hear();
+          const { groups } = this.answers();
+          this.answering.link(groups);
+          this.answering.follow(groups);
+          this.answering.bringBack(groups);
+          this.holds();
+          if (!loading() && this.board !== undefined) this.ring();
+        }, TIMER),
+      ),
     );
     cx.timer.every(TICK_MS, (cx) => this.answering.resume(cx));
     cx.timer.every(NOTICED, (cx) => {
