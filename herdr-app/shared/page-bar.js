@@ -446,7 +446,8 @@ export class PageBar {
       end: doc.left,
       action: () => this.press(`open=${doc.key}`),
     }));
-    if (together > 1) {
+    // Until the docs are read there's no telling which of them are still there.
+    if (closed.length && together > 1) {
       back.at(-1).line = true;
       back.push({
         id: "bring-back",

@@ -3543,6 +3543,25 @@ test("a doc left with words in it that haven't gone keeps its tab", async () => 
   assert.deepEqual(p.names(), ["one.md", "three.md", "two.md"]);
 });
 
+test("the row over a page draws while the docs it closed together aren't read yet, and brings them back once they are", async () => {
+  const { PageBar } = await loadMod("../shared/page-bar.js");
+  host.reset({});
+  const cx = context(),
+    row = new PageBar(cx),
+    draw = (closed) =>
+      row.draw(
+        row.motion.on(theme(), cx),
+        { pane: "p2", tab: "t1" },
+        { page: "home", tools: null, closed, together: 3 },
+        cx,
+      );
+  row.width = 1200;
+  assert.ok(find(draw([]), "page-name"));
+  row.pages.open = true;
+  assert.ok(!find(draw([]), "bring-back"));
+  assert.ok(find(draw([{ key: "a", title: "Nav", left: null }]), "bring-back"));
+});
+
 test("the open docs' tabs are one width whatever they say, and closing one changes none while the pointer is on the row", async () => {
   const { TAB_MOST } = await loadMod("../shared/tab-strip.js"),
     { PageBar } = await loadMod("../shared/page-bar.js"),
