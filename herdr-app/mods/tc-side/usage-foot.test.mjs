@@ -1193,3 +1193,34 @@ test("a computer's first opening has room for one leftover program, and none it 
   at("leftovers-more").handlers.on_click({}, cx);
   assert.match(text(at("leftover-all")), /End all 2/);
 });
+
+test("each limit is noted for Analytics as it changes, and by one window only", async () => {
+  const written = [],
+    resets = [hours(2), hours(80)],
+    // What a window left behind is there for the next one.
+    at = (first) =>
+      foot({
+        localStorage: { "limits-noted": globalThis.localStorage?.getItem("limits-noted") ?? "null" },
+        sessions: [session("t1", { labels: { limits: `5h:${first}:${resets[0]} 7d:62:${resets[1]}` } })],
+        writeTextFile: async (path, text) => {
+          if (path.includes("/analytics/limits/")) written.push(JSON.parse(text));
+        },
+      });
+  globalThis.localStorage?.removeItem("limits-noted");
+  const { later } = await at(41);
+  await later(11_000);
+  assert.deepEqual(
+    written.map(({ window, used }) => [window, used]),
+    [
+      ["5h", 41],
+      ["7d", 62],
+    ],
+  );
+  await at(41);
+  assert.equal(written.length, 2, "another window");
+  await at(43);
+  assert.deepEqual(
+    written.slice(2).map(({ window, used }) => [window, used]),
+    [["5h", 43]],
+  );
+});

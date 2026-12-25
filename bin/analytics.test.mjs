@@ -1,0 +1,431 @@
+// Tests for analytics.mjs, which works out what the Analytics page shows. Run: node --test bin/analytics.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { dayOf } from "../herdr-app/shared/activity.js";
+import { noteFile } from "../herdr-app/shared/day-notes.js";
+import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
+import { HOURS, analyze, partsOfThing, spanOf, stepsOf, waitedIn } from "./analytics.mjs";
+import { UNITS_PER_DOLLAR } from "./token-spend.mjs";
+
+// A Friday, at 3pm.
+const NOW = new Date(2026, 11, 25, 15, 0).getTime(),
+  MINUTE = 60_000,
+  HOUR = 60 * MINUTE;
+const on = (daysAgo, hour = 12, minute = 0) => new Date(2026, 11, 25 - daysAgo, hour, minute).getTime();
+const rowOf = (it, id) => it.normal.find((row) => row.id === id);
+const shipped = (title, at, minutes, parts = [["build", minutes]]) => ({
+  title,
+  at,
+  ...(minutes && { from: at - minutes * MINUTE, minutes, parts, whole: true }),
+});
+const log = (more = {}) => ({ things: [], wrong: [], waited: [], first: on(80), ...more });
+// What a reading of the files gives, with `byDay` as { "days ago": { session: [own, helpers] } } in dollars, all of it at `hour`.
+function usageOf(byDay, { hour = 10, left = 0, unread = [], whole = on(89, 0), sessions = {}, workers = [] } = {}) {
+  const days = Object.fromEntries(
+    Object.entries(byDay).map(([ago, by]) => {
+      const hours = Array(24).fill(0);
+      hours[hour] =
+        Object.values(by)
+          .flat()
+          .reduce((all, n) => all + n, 0) * UNITS_PER_DOLLAR;
+      return [
+        dayOf(on(Number(ago))),
+        {
+          hours,
+          by: Object.fromEntries(Object.entries(by).map(([id, two]) => [id, two.map((n) => n * UNITS_PER_DOLLAR)])),
+        },
+      ];
+    }),
+  );
+  return { state: { days, sessions, whole }, left, unread, all: 100, any: true, workers: new Set(workers) };
+}
+
+test("a week is held against the ones before it, each up to the same time of its last day", () => {
+  // Three a day, and one more late on each Friday, which this one hasn't come to.
+  const things = Array.from({ length: 63 }, (_, day) =>
+    [1, 2, 3].map((n) => shipped(`${day} ${n}`, on(day, 9, n))),
+  ).flat();
+  for (let week = 1; week < 9; week++) things.push(shipped(`late ${week}`, on(7 * week, 22)));
+  const row = rowOf(spanOf(7, { now: NOW, log: log({ things }) }), "shipped");
+  assert.equal(row.value, 21);
+  assert.deepEqual(
+    row.usual,
+    { low: 21, mid: 21, high: 21 },
+    "without the late ones, which a Friday at 3pm can't have yet",
+  );
+  assert.equal(row.stands, "usual");
+});
+
+test("with under four weeks before it nothing is usual, and the day there will be is said", () => {
+  const it = spanOf(7, { now: NOW, log: log({ first: on(20), things: [shipped("one", on(1))] }) }),
+    row = rowOf(it, "shipped");
+  assert.deepEqual([row.value, row.usual, row.stands], [1, null, null]);
+  assert.equal(dayOf(row.waits), dayOf(on(20 - 34)));
+  // On that day there is one.
+  const then = on(20 - 34, 15);
+  assert.ok(rowOf(spanOf(7, { now: then, log: log({ first: on(20) }) }), "shipped").usual);
+  assert.equal(rowOf(spanOf(7, { now: then - 24 * HOUR, log: log({ first: on(20) }) }), "shipped").usual, null);
+});
+
+test("a month says what a week of it had", () => {
+  const things = Array.from({ length: 28 }, (_, day) => shipped(`${day}`, on(day, 9)));
+  const it = spanOf(28, { now: NOW, log: log({ things }) });
+  assert.equal(rowOf(it, "shipped").value, 7);
+  assert.equal(it.days.length, 28);
+});
+
+test("a computer that has none of it has an empty page, and each source that's missing is left out", () => {
+  const none = spanOf(7, { now: NOW });
+  assert.deepEqual([none.normal, none.usage, none.ships, none.waits], [[], null, null, null]);
+  const noUsage = spanOf(7, { now: NOW, log: log({ things: [shipped("one", on(1), 30)] }) });
+  assert.equal(noUsage.usage, null);
+  assert.deepEqual(
+    noUsage.normal.map(({ id }) => id),
+    ["shipped", "live", "wrong"],
+  );
+  const noLog = spanOf(7, { now: NOW, usage: usageOf({ 0: { a: [2, 1] } }) });
+  assert.equal(noLog.ships, null);
+  assert.deepEqual(
+    noLog.normal.map(({ id }) => id),
+    ["usage"],
+  );
+});
+
+test("usage goes by who used it, and the sessions that used the most come first", () => {
+  const usage = usageOf(
+    { 0: { a: [2, 1], b: [4, 0], h: [1, 0] }, 1: { b: [3, 3], w: [1, 0] }, 9: { a: [50, 0] } },
+    {
+      sessions: { a: { name: "nav" }, b: { name: "worker-one" }, h: { name: "hq" }, w: { name: "w", worker: true } },
+      workers: ["worker-one"],
+    },
+  );
+  const { usage: it } = spanOf(7, { now: NOW, usage });
+  assert.deepEqual(Object.fromEntries(it.parts.map(({ id, values }) => [id, values.slice(-2)])), {
+    workers: [4, 4],
+    helpers: [3, 1],
+    hq: [0, 1],
+    own: [0, 2],
+  });
+  assert.deepEqual(it.sessions.slice(0, 2), [
+    { name: "worker-one", dollars: 10 },
+    { name: "nav", dollars: 3 },
+  ]);
+  assert.deepEqual(it.others, { many: 0, dollars: 0 });
+});
+
+test("the same usage goes by project too, with what shipped there, and past four the rest is one", () => {
+  const by = Object.fromEntries(["a", "b", "c", "d", "e", "f"].map((id, i) => [id, [10 - i, 0]])),
+    project = { a: "shop", b: "billing", c: "docs", d: "shop", e: "site", f: "" },
+    usage = usageOf(
+      { 0: { ...by, g: [1, 1] } },
+      {
+        sessions: {
+          ...Object.fromEntries(Object.entries(project).map(([id, name]) => [id, { project: name }])),
+          g: { project: "tools" },
+        },
+      },
+    );
+  const things = [
+    { ...shipped("one", on(1)), repo: "shop" },
+    { ...shipped("two", on(1)), repo: "shop" },
+    { ...shipped("three", on(9)), repo: "shop" },
+  ];
+  const { projects } = spanOf(7, { now: NOW, usage, log: log({ things }) }).usage;
+  assert.deepEqual(
+    projects.map(({ name, values, shipped }) => [name, values.at(-1), shipped]),
+    [
+      ["shop", 17, 2],
+      ["billing", 9, 0],
+      ["docs", 8, 0],
+      ["site", 6, 0],
+      ["", 7, undefined],
+    ],
+  );
+});
+
+test("days that aren't read yet never look like days with little usage", () => {
+  const first = spanOf(7, { now: NOW, usage: usageOf({ 0: { a: [2, 0] } }, { whole: on(3, 0), left: 1e9 }) });
+  assert.deepEqual(first.usage, { waits: "reading" });
+  assert.equal(rowOf(first, "usage").value, null);
+  assert.equal(first.reading.isDue, true);
+  // This week is all there, and the ones before it aren't.
+  const next = spanOf(7, {
+    now: NOW,
+    usage: usageOf({ 0: { a: [2, 0] }, 60: { a: [1, 0] } }, { whole: on(7, 0), left: 1000 }),
+  });
+  assert.equal(rowOf(next, "usage").value, 2);
+  assert.equal(rowOf(next, "usage").waits, "reading");
+});
+
+test("the parts of a thing are those between the times that are known, and the two around one that isn't are one", () => {
+  const at = (minute) => ({ at: NOW + minute * MINUTE });
+  assert.deepEqual(
+    partsOfThing({ asked: at(0), started: at(5), reviewed: at(45), ready: at(60), go: at(90), live: at(97) }),
+    [
+      ["start", 5],
+      ["build", 40],
+      ["review", 15],
+      ["held", 30],
+      ["land", 7],
+    ],
+  );
+  assert.deepEqual(partsOfThing({ started: at(0), live: at(30) }), [["build-land", 30]]);
+  assert.deepEqual(
+    partsOfThing({ asked: at(0), started: at(0), ready: at(20), reviewed: at(25), live: at(30) }),
+    [
+      ["build-review", 20],
+      ["land", 10],
+    ],
+    "a review after it was ready isn't one of what it waited for before",
+  );
+});
+
+test("the usual thing's parts add up to how long it took, and one that sat for days counts as one", () => {
+  const it = stepsOf([
+    shipped("a", NOW, 100, [
+      ["build", 80],
+      ["land", 20],
+    ]),
+    shipped("b", NOW, 50, [
+      ["build", 40],
+      ["land", 10],
+    ]),
+    shipped("c", NOW, 5000, [
+      ["build", 500],
+      ["held", 4500],
+    ]),
+  ]);
+  assert.equal(it.all, 100);
+  assert.equal(Math.round(Object.values(it.parts).reduce((all, n) => all + n)), 100);
+  assert.ok(it.parts["build-review"] > it.parts.held);
+  assert.equal(stepsOf([shipped("a", NOW, 100)]), null, "under three nothing is usual");
+});
+
+test("where most had no review, building and it are one part", () => {
+  const reviewed = shipped("a", NOW, 60, [
+      ["build", 40],
+      ["review", 20],
+    ]),
+    not = shipped("b", NOW, 60, [["build-review", 60]]);
+  assert.deepEqual(stepsOf([reviewed, not, not, not]).parts, { "build-review": 60 });
+  assert.deepEqual(Object.keys(stepsOf([reviewed, reviewed, reviewed, not]).parts), ["build", "review"]);
+});
+
+test("the slowest say which part it was, and a week is faster than the one before only with enough in both", () => {
+  const things = [
+    shipped("one", on(1), 60, [
+      ["build", 20],
+      ["held", 40],
+    ]),
+    shipped("two", on(1), 600, [
+      ["start", 150],
+      ["build", 150],
+      ["review", 150],
+      ["land", 150],
+    ]),
+    ...[8, 9, 10, 11].map((ago) => shipped(`${ago}`, on(ago), 90)),
+    { title: "no start known", at: on(1) },
+  ];
+  const { ships } = spanOf(7, { now: NOW, log: log({ things }) });
+  assert.deepEqual(ships.slowest, [
+    { title: "two", minutes: 600, slow: null },
+    { title: "one", minutes: 60, slow: ["held", 40] },
+  ]);
+  assert.deepEqual([ships.shipped.at(-2), ships.days.at(-2), ships.before], [3, [60, 600], null]);
+  things.push(shipped("12", on(12), 90));
+  assert.equal(spanOf(7, { now: NOW, log: log({ things }) }).ships.before, 90);
+});
+
+test("an ask waited from when it came to need you until it no longer did, also over a line written again and one taken back", () => {
+  const ask = (at, more) => ({ id: "ask-4", asked: 1, at, ...more });
+  assert.deepEqual(
+    waitedIn([
+      ask(10, { ask: "next", title: "Push it?" }),
+      ask(20, { ask: "needs-you", by: "nav" }),
+      ask(25, { ask: "needs-you" }),
+      ask(30, { ask: "working" }),
+      ask(40, { ask: "needs-you" }),
+    ]),
+    [
+      { from: 20, to: 30, title: "Push it?", by: "nav" },
+      { from: 40, title: "Push it?", by: "nav" },
+    ],
+  );
+});
+
+test("a session's wait falls in the hours it was in, and one that ran over another of its own counts once", () => {
+  const stood = (address, from, to) => ({ address, name: address, from, to });
+  const { waits } = spanOf(7, {
+    now: NOW,
+    log: log(),
+    notes: {
+      stood: [
+        stood("t1", on(0, 9), on(0, 11)),
+        stood("t1", on(0, 10), on(0, 10, 30)),
+        stood("t2", on(1, 23), on(1, 27)),
+      ],
+    },
+  });
+  assert.deepEqual(
+    waits.rows.map((row) => row.slice(-2)),
+    [
+      [0, 60],
+      [0, 60],
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [60, 0],
+      [120, 0],
+    ],
+  );
+  assert.equal(waits.rows.length, HOURS.length);
+  assert.deepEqual(waits.longest[0], { name: "t2", isSession: true, minutes: 240 });
+});
+
+test("the notes count from the day they began, and a limit near its end counts once for its window", () => {
+  const notes = {
+    machine: [
+      { at: on(2), busy: 95, memory: 60 },
+      { at: on(1), busy: 20, memory: 90 },
+      { at: on(0), busy: 20, memory: 60 },
+    ],
+    limits: [
+      { at: on(1), window: "5h", used: 80, resets: 5 },
+      { at: on(1, 13), window: "5h", used: 90, resets: 5 },
+      { at: on(1, 14), window: "7d", used: 40, resets: 9 },
+    ],
+  };
+  const it = spanOf(7, { now: NOW, notes });
+  assert.equal(rowOf(it, "full").value, 2);
+  assert.equal(rowOf(it, "limits").value, 1);
+  assert.equal(dayOf(rowOf(it, "full").waits), dayOf(on(2 - 34)));
+});
+
+test("days stay days where the clocks change", () => {
+  const was = process.env.TZ;
+  process.env.TZ = "America/New_York"; // 1 November 2026 has 25 hours there.
+  try {
+    const now = new Date(2026, 10, 3, 15).getTime(),
+      { days } = spanOf(7, { now });
+    assert.deepEqual(
+      days.map((at) => new Date(at).getHours()),
+      Array(7).fill(0),
+    );
+    assert.deepEqual(
+      days.map((at) => new Date(at).getDate()),
+      [28, 29, 30, 31, 1, 2, 3],
+    );
+  } finally {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  }
+});
+
+test("it leaves both files done, reads the log again only once it has more, and no two do it at once", () => {
+  const home = tempFolder("analytics-"),
+    put = (path, text, at = NOW) => {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, text);
+      utimesSync(path, at / 1000, at / 1000);
+    },
+    dir = join(home, ".local/state/analytics"),
+    week = () => JSON.parse(readFileSync(join(dir, "week.json"), "utf8")),
+    day = join(home, ".local/state/activity", `${dayOf(NOW)}.jsonl`),
+    line = (id, title) => `${JSON.stringify({ id, kind: "shipped", title, at: new Date(NOW - HOUR), repo: "shop" })}\n`;
+  put(day, line("a", "The banner is live"));
+  put(noteFile(home, "machine", NOW), `${JSON.stringify({ at: NOW - HOUR, busy: 90, memory: 10 })}\n{"at":`);
+  assert.deepEqual(analyze({ home, now: NOW }), { left: 0, all: 0 });
+  assert.equal(rowOf(week(), "shipped").value, 1);
+  assert.equal(rowOf(week(), "full").value, 1, "with a line cut off at its end");
+  assert.ok(existsSync(join(dir, "month.json")));
+  put(day, line("a", "The banner is live") + line("b", "Invoices export"), NOW + 1000);
+  analyze({ home, now: NOW });
+  assert.equal(rowOf(week(), "shipped").value, 2);
+  writeFileSync(join(dir, "page.lock"), "");
+  utimesSync(join(dir, "page.lock"), NOW / 1000, NOW / 1000);
+  assert.equal(analyze({ home, now: NOW }), null);
+});
+
+test("a week that's read shows while the older files still are", () => {
+  const left = 900 << 20,
+    usage = usageOf({ 0: { a: [2, 1] } }, { left, whole: on(20, 0), unread: [{ at: on(21), left }] }),
+    it = spanOf(7, { now: NOW, usage });
+  assert.ok(it.usage.parts.length);
+  assert.equal(it.reading.isDue, false);
+  assert.equal(spanOf(28, { now: NOW, usage }).usage.waits, "reading");
+});
+
+test("a month in the morning is held against mornings", () => {
+  const morning = on(0, 9, 30),
+    // Ten every day, one an hour from 8am.
+    things = Array.from({ length: 80 }, (_, day) =>
+      Array.from({ length: 10 }, (_, i) => shipped(`${day} ${i}`, on(day, 8 + i))),
+    ).flat(),
+    row = rowOf(spanOf(28, { now: morning, log: log({ things }) }), "shipped");
+  assert.deepEqual([row.value, row.usual.mid, row.stands], [62, 62, "usual"]);
+});
+
+test("this hour's usage counts whole, since it's only what was used so far", () => {
+  const usage = usageOf({ 0: { a: [100, 0] } }, { hour: 14 });
+  assert.equal(rowOf(spanOf(7, { now: on(0, 14, 6), usage }), "usage").value, 100);
+});
+
+test("a week with no reviews isn't held against ones that had them as if building had begun", () => {
+  const review = [
+      ["build", 40],
+      ["review", 20],
+    ],
+    week = (k, parts) => [1, 2, 3].map((n) => shipped(`${k} ${n}`, on(7 * k + n), 60, parts)),
+    joined = [["build-review", 60]];
+  const { steps } = spanOf(7, {
+    now: NOW,
+    log: log({ things: [week(0, review), ...[1, 2, 3, 4, 5].map((k) => week(k, joined))].flat() }),
+  });
+  assert.deepEqual(
+    steps.parts.map(({ id, usual }) => [id, usual]),
+    [
+      ["build", null],
+      ["review", null],
+    ],
+  );
+  const other = spanOf(7, {
+    now: NOW,
+    log: log({ things: [week(0, joined), ...[1, 2, 3, 4, 5].map((k) => week(k, review))].flat() }),
+  });
+  assert.deepEqual(other.steps.parts, [{ id: "build-review", value: 60, usual: 60 }]);
+});
+
+test("one window's reset read a moment apart is one window", () => {
+  const note = (at, resets, window = "5h") => ({ at, window, used: 80, resets }),
+    limits = [
+      note(on(1), 5_000_000),
+      note(on(1) + 1, 5_001_000),
+      note(on(1) + 2, 5_000_000, "7d"),
+      note(on(0), 23_000_000),
+    ];
+  assert.equal(rowOf(spanOf(7, { now: NOW, notes: { limits } }), "limits").value, 3);
+});
+
+test("a question you answered waits no more, though nobody has written what came of it", () => {
+  const ask = { id: "ask-4", asked: 1, ask: "needs-you", title: "Which date?", by: "nav", questions: ["41"] },
+    said = { id: "41", doc: "/docs/nav/plan.md", answer: "A" };
+  const lines = [
+    { ...ask, at: on(0, 8) },
+    { id: "d1", kind: "decided", title: "The first", by: "nav", at: on(0, 9), answers: [said] },
+  ];
+  assert.deepEqual(waitedIn(lines), [{ from: on(0, 8), to: on(0, 9), title: "Which date?", by: "nav" }]);
+  // Its session says so later, and then it was still your answer that ended it.
+  assert.equal(waitedIn([...lines, { id: "ask-4", asked: 1, ask: "working", at: on(0, 11) }])[0].to, on(0, 9));
+  // One sent back is no answer.
+  assert.equal(waitedIn([lines[0], { ...lines[1], answers: [{ ...said, back: true }] }])[0].to, undefined);
+});
+
+test("waits are counted from the day the notes began, also once there is one", () => {
+  const machine = [{ at: on(40), busy: 1, memory: 1 }],
+    one = { address: "t", name: "t", from: on(1, 9), to: on(1, 10) };
+  assert.equal(spanOf(7, { now: NOW, notes: { machine, stood: [one] } }).waits.since, on(40));
+});

@@ -19,6 +19,8 @@ import { HeavySessions, OLD_MS, gigabytes } from "./heavy-sessions.js";
 import { LeftoverRows } from "./leftover-rows.js";
 import { Easing, RING, meter } from "./meters.js";
 import { warn } from "./tc.js";
+import { addNote } from "./shared/add-note.js";
+import { FULL as NEARLY_FULL } from "./shared/day-notes.js";
 import { figureWidth, figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, RING_CELL, ringsFit } from "./shared/folded.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
@@ -44,10 +46,11 @@ const EVERY_MS = 10_000,
 export const FULL = "tc.cpu.full";
 const FULL_AT = 95,
   EASED = 88;
-// From where each runs high. HQ starts nothing over the first. The system still has room to work in under the second.
-const HIGH = { cpu: 80, memory: 85, limit: NEARLY };
+// From where each runs high.
+const HIGH = { ...NEARLY_FULL, limit: NEARLY };
 export const FILE = () => `${home().replace(/\\/g, "/")}/.local/state/herdr-machine.json`;
 const KEPT = "limits",
+  NOTED = "limits-noted", // What Analytics was told of them last, by any window.
   ID = "usage";
 // Each part of the computer has a color, the same in its ring, its icon, its bar and its graph, near the ones Windows' Task Manager has for
 // them. They're the terminal's, or two of those mixed, as a doc's kinds are: none is the amber of what's nearly full, the red of what needs
@@ -179,8 +182,21 @@ export class Usage {
     return found.length ? found : [budgetLimit(shared(BUDGET), shared(SPENT), now)].filter(Boolean);
   }
 
+  // Each limit as it changes, for Analytics (day-notes.js).
+  note(now = Date.now()) {
+    const found = limitsIn(terminals(), this.kept, now).found.filter(({ resets }) => resets),
+      said = JSON.stringify(found.map(({ id, used, resets }) => [id, used, resets]));
+    if (!found.length || localStorage.getItem(NOTED) === said) return;
+    const before = new Set((JSON.parse(localStorage.getItem(NOTED) ?? "[]") ?? []).map(String));
+    localStorage.setItem(NOTED, said);
+    for (const { id, used, resets } of found)
+      if (!before.has(String([id, used, resets])))
+        addNote("limits", { id: `${id}-${resets}-${used}`, at: now, window: id, used, resets }, now);
+  }
+
   // Another window can have read it already, and then this one starts nothing.
   async look(cx) {
+    this.note();
     let it = null;
     try {
       it = JSON.parse(await readTextFile(FILE()));
