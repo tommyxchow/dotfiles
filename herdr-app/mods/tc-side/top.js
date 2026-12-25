@@ -26,7 +26,7 @@ export function topRow(t, { narrow, width }) {
     // The row's middle, in its 45 or 44 (make-layout.mjs), meets the tab labels' (46 - 35/2), one line across the top.
     down = apart() ? 12 : 13;
   const toggle = pressed(
-    iconButton("sheet-sidebar-toggle", "mods/workspace-chrome/sidebar.svg", true, t, () => toggleSidebar(), {
+    iconButton("sheet-sidebar-toggle", "mods/tc-docs/sidebar.svg", true, t, () => toggleSidebar(), {
       title: label,
       keys: keysFor("layout.toggle", "sidebar"),
     }),

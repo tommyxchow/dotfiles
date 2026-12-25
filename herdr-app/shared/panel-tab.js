@@ -6,8 +6,8 @@ import { setShared } from "./one-read.js";
 import { SEND_LIMIT } from "./doc-answers.js";
 
 export const PANELS = [
-  { id: "files", name: "Files", icon: "mods/files/file.svg", mod: "tc-files" },
-  { id: "changes", name: "Changes", icon: "mods/tc-tabs/git-branch.svg", mod: "tc-changes" },
+  { id: "files", name: "Files", icon: "mods/tc-docs/file.svg", mod: "tc-files" },
+  { id: "changes", name: "Changes", icon: "mods/tc-docs/git-branch.svg", mod: "tc-changes" },
 ];
 
 // When each checkout's send still under way was last known to be, by its comments' key. Shared, since a copy that closes or

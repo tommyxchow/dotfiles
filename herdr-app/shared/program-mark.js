@@ -13,10 +13,23 @@ const SIZES = [14, 30, 36],
     "icons/opencode.svg": { art: "opencode" },
     "icons/amp.svg": { color: "#F34E3F" },
   };
+// What Herdr has only a plain drawing for, since it's no product with a logo of its own. Those are in the icon set of the rest.
+const PLAIN = {
+  "icons/agent.svg": "mods/tc-docs/bot.svg",
+  "icons/htop.svg": "mods/tc-docs/activity.svg",
+  "icons/lazygit.svg": "mods/tc-docs/git-branch.svg",
+  "icons/less.svg": "mods/tc-docs/file-text.svg",
+  "icons/make.svg": "mods/tc-docs/hammer.svg",
+  "icons/nano.svg": "mods/tc-docs/file-text.svg",
+  "icons/program.svg": "mods/tc-docs/square-terminal.svg",
+  "icons/rg.svg": "mods/tc-docs/search.svg",
+  "icons/shell.svg": "mods/tc-docs/terminal.svg",
+  "icons/ssh.svg": "mods/tc-docs/globe.svg",
+};
 
 // `ink` is for one that takes the color of the words beside it (`tint`).
 export function programMark({ icon, tint }, size, ink) {
   const { art, color = tint ? ink : null } = OWN[icon] ?? {},
-    file = art && SIZES.includes(size) ? `mods/tc-docs/${art}-${size}.svg` : icon;
+    file = art && SIZES.includes(size) ? `mods/tc-docs/${art}-${size}.svg` : (PLAIN[icon] ?? icon);
   return (color ? svg(file).text_color(color) : image(file)).size(size).flex_none();
 }

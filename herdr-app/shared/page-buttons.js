@@ -14,7 +14,7 @@ import { PLACES, pressPage } from "./docs-open.js";
 import { figures } from "./figures.js";
 import { BETWEEN, CELL, GLYPH } from "./folded.js";
 import { count } from "./format.js";
-import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./look.js";
+import { ICON, RAIL_W, ROW, TEXT, hereIcon, lookOf } from "./look.js";
 import { LIT, NO_FILL, isStill, lit, more } from "./motion.js";
 import { menuTall, openMenu } from "./open-menu.js";
 import { PAGES, shownPage, shownPages } from "./pages.js";
@@ -75,14 +75,14 @@ function shares(held, room) {
 }
 
 // What a name's button holds, by what's drawn and not by its boxes, since an icon has some room of its own in its box and
-// each has more or less of it. `blank` is that at its left, in the icon's own 24ths: where its leftmost line starts, less
-// half of the line. `em` is how wide its name draws at Medium, which lines.test.mjs checks, since the table in lines.js
-// runs up to 2px over and that shows here.
+// each has more or less of it. `blank` is that at its left, in 24ths of its box: where its leftmost line starts. `em` is how
+// wide its name draws at Medium, which lines.test.mjs checks, since the table in lines.js runs up to 2px over and that shows
+// here.
 export const DRAWN = {
   home: { blank: 2, em: 2.773 },
-  agents: { blank: 1, em: 3.337 },
-  docs: { blank: 3, em: 2.404 },
-  activity: { blank: 2, em: 3.526 },
+  agents: { blank: 2, em: 3.337 },
+  docs: { blank: 2.8, em: 2.404 },
+  activity: { blank: 1.2, em: 3.526 },
 };
 // A tabular digit at Medium, and what a last letter or digit leaves blank after it.
 export const DIGIT_EM = 0.618,
@@ -213,7 +213,11 @@ function pageButton(
         moves(div().id(`${id}-face`).absolute().top(0).left(icon).h(tall), "left")
           .flex()
           .items_center()
-          .child(svg(page.icon).size(glyph).flex_none())
+          .child(
+            svg(here ? hereIcon(page.icon) : page.icon)
+              .size(glyph)
+              .flex_none(),
+          )
           .when(Boolean(fades), (e) =>
             e.child(
               fades(h_flex().id(`${id}-name`))

@@ -31,7 +31,7 @@ export const HEADING_TOP = 8,
 // A heading inside a list, like Needs you: lower than a section's and nearer its own rows than the ones above.
 export const GROUP_TOP = 10,
   GROUP_H = 24;
-export const CHROME = "mods/workspace-chrome";
+export const DOCS_ICONS = "mods/tc-docs";
 
 export const userHome = () => home().replace(/\\/g, "/");
 export const hqDir = () => `${userHome()}/.local/state/hq`;

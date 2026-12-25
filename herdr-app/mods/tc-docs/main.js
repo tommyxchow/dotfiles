@@ -51,7 +51,7 @@
 //   between them; Herdr's log says which paths aren't docs, or fit more than one.
 //   `wave-off=<path>` keeps one out of the Inbox's "Reads" for good, and `wave-back=<path>` lets it in again.
 //   `read-worth=<path>` is a press there: `read`, and it won't be back.
-// - Icons are Lucide's (ISC).
+// - Every icon is in the list all our panels share (herdr-app/icons.mjs), and this folder has any that more than one of them draws.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, InputState } from "gpui-base";

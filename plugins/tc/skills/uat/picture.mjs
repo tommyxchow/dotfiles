@@ -244,9 +244,11 @@ h2+.row{margin-top:20px}
 .diagram .card.gone{fill:none;stroke:var(--gone);stroke-dasharray:5 4}
 .diagram .card.main{fill:var(--edge)}
 .diagram .group{fill:var(--group);stroke:var(--edge)}
-.diagram .icon{fill:none;stroke:var(--dim);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.diagram .icon.main,.diagram .line.main{stroke:var(--main)}
-.diagram .icon.new,.diagram .line.new{stroke:var(--new)}
+.diagram .icon{fill:currentColor;color:var(--dim)}
+.diagram .icon.main{color:var(--main)}
+.diagram .icon.new{color:var(--new)}
+.diagram .line.main{stroke:var(--main)}
+.diagram .line.new{stroke:var(--new)}
 .diagram .line{fill:none;stroke:var(--soft);stroke-width:1.5}
 .diagram .line.main{stroke-width:2}
 .diagram .line.back,.diagram .line.gone{stroke-dasharray:5 4}

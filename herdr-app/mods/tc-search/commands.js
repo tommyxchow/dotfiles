@@ -16,8 +16,7 @@ import { formatShortcut } from "./shared/shortcut.js";
 import { HERDRS } from "./shared/search.js";
 import { MOD as PAGES_MOD } from "./shared/pages.js";
 
-const CHROME = (name) => `mods/workspace-chrome/${name}.svg`,
-  DOCS = (name) => `mods/tc-docs/${name}.svg`,
+const DOCS = (name) => `mods/tc-docs/${name}.svg`,
   OWN = (name) => `mods/tc-search/${name}.svg`;
 
 // The order the groups stand in while nothing is typed. "More" has what a mod adds under a group of its own name.
@@ -45,13 +44,13 @@ const SIDES = ["left", "right", "up", "down"];
 // [command, arguments, group, name, words that find it too, icon]. An icon says what the command does, so the ones that do
 // the same thing to a tab, a pane and a space share one, and no two that do different things do.
 const NAMED = [
-  ["tab.new", {}, "Tab commands", "New tab", "agent task", CHROME("plus")],
-  ["tab.rename", {}, "Tab commands", "Rename tab", "", CHROME("square-pen")],
-  ["tab.close", {}, "Tab commands", "Close tab", "kill", CHROME("x")],
-  ["pane.split", { direction: "right" }, "Pane commands", "Split right", "pane vertical", CHROME("panel-right")],
-  ["pane.split", { direction: "down" }, "Pane commands", "Split down", "pane horizontal", CHROME("panel-bottom")],
+  ["tab.new", {}, "Tab commands", "New tab", "agent task", DOCS("plus")],
+  ["tab.rename", {}, "Tab commands", "Rename tab", "", DOCS("square-pen")],
+  ["tab.close", {}, "Tab commands", "Close tab", "kill", DOCS("x")],
+  ["pane.split", { direction: "right" }, "Pane commands", "Split right", "pane vertical", DOCS("panel-right")],
+  ["pane.split", { direction: "down" }, "Pane commands", "Split down", "pane horizontal", DOCS("panel-bottom")],
   ["pane.zoom", {}, "Pane commands", "Zoom pane", "maximize fullscreen", OWN("expand")],
-  ["pane.rename", {}, "Pane commands", "Rename pane", "", CHROME("square-pen")],
+  ["pane.rename", {}, "Pane commands", "Rename pane", "", DOCS("square-pen")],
   ...SIDES.map((side) => [
     "pane.swap",
     { direction: side },
@@ -60,11 +59,11 @@ const NAMED = [
     "move",
     OWN(side === "left" || side === "right" ? "arrow-left-right" : "arrow-up-down"),
   ]),
-  ["pane.close", {}, "Pane commands", "Close pane", "kill", CHROME("x")],
-  ["space.new", {}, "Space commands", "New space", "workspace", CHROME("plus")],
-  ["space.rename", {}, "Space commands", "Rename space", "workspace", CHROME("square-pen")],
-  ["space.close", {}, "Space commands", "Close space", "workspace kill", CHROME("x")],
-  ["mod.open", { name: "picker" }, "Move around", "Go to space or tab…", "switch jump find", CHROME("layers")],
+  ["pane.close", {}, "Pane commands", "Close pane", "kill", DOCS("x")],
+  ["space.new", {}, "Space commands", "New space", "workspace", DOCS("plus")],
+  ["space.rename", {}, "Space commands", "Rename space", "workspace", DOCS("square-pen")],
+  ["space.close", {}, "Space commands", "Close space", "workspace kill", DOCS("x")],
+  ["mod.open", { name: "picker" }, "Move around", "Go to space or tab…", "switch jump find", DOCS("layers")],
   ["agent.next", {}, "Move around", "Next agent", "", DOCS("arrow-down")],
   ["agent.prev", {}, "Move around", "Previous agent", "", DOCS("arrow-up")],
   ["tab.next", {}, "Move around", "Next tab", "", DOCS("arrow-right")],
@@ -79,8 +78,8 @@ const NAMED = [
     "move go",
     OWN(`square-arrow-${side}`),
   ]),
-  ["terminal.open", {}, "Terminal commands", "New terminal", "shell", CHROME("terminal")],
-  ["terminal.search", {}, "Terminal commands", "Find in terminal", "search", CHROME("search")],
+  ["terminal.open", {}, "Terminal commands", "New terminal", "shell", DOCS("terminal")],
+  ["terminal.search", {}, "Terminal commands", "Find in terminal", "search", DOCS("search")],
   ["terminal.copy", {}, "Terminal commands", "Copy", "clipboard terminal", DOCS("copy")],
   ["terminal.paste", {}, "Terminal commands", "Paste", "clipboard terminal", OWN("clipboard")],
   [
@@ -107,7 +106,7 @@ const NAMED = [
   ["app.zoom_out", {}, "Look", "Zoom out", "smaller font size", OWN("zoom-out")],
   ["app.zoom_reset", {}, "Look", "Reset zoom", "font size", OWN("rotate-ccw")],
   ["layout.reset", {}, "Look", "Reset layout", "new version default restore herdr's", OWN("rotate-ccw")],
-  ["app.settings", {}, "Herdr", "Settings", "preferences options config look font theme sound", CHROME("settings")],
+  ["app.settings", {}, "Herdr", "Settings", "preferences options config look font theme sound", DOCS("settings")],
   ["app.help", {}, "Herdr", "Keyboard shortcuts", "keys keybindings help", OWN("keyboard")],
   [HERDRS.name, HERDRS.args, "Herdr", "Herdr's own command list", "palette original", OWN("command")],
   ["app.whats_new", {}, "Herdr", "What's new", "release changes news update", OWN("gift")],
@@ -118,10 +117,10 @@ const NAMED = [
   ["app.update", {}, "Herdr", "Restart to update", "version app", OWN("power")],
   ["app.update_core", {}, "Herdr", "Update herdr-core", "version hc", OWN("circle-arrow-up")],
   ["app.restart", {}, "Herdr", "Restart Herdr", "app", OWN("power")],
-  ["window.minimize", {}, "Herdr", "Minimize window", "", CHROME("minus")],
-  ["window.maximize", {}, "Herdr", "Maximize window", "restore", CHROME("square")],
+  ["window.minimize", {}, "Herdr", "Minimize window", "", DOCS("minus")],
+  ["window.maximize", {}, "Herdr", "Maximize window", "restore", DOCS("square")],
   ["app.reset", {}, "Herdr", "Reset to the default screen", "escape hatch broken restore", OWN("rotate-ccw")],
-  ["window.close", {}, "Herdr", "Close window", "quit", CHROME("x")],
+  ["window.close", {}, "Herdr", "Close window", "quit", DOCS("x")],
   ["app.quit", {}, "Herdr", "Quit Herdr", "exit", OWN("log-out")],
 ];
 
@@ -233,7 +232,7 @@ function modEntry(p, known) {
     group: "More",
     title: p.title,
     words: `${typeof p.words === "string" ? p.words : ""} ${p.mod} ${own}`,
-    icon: CHROME("layers"),
+    icon: DOCS("layers"),
     given: c?.args,
   };
 }
@@ -287,7 +286,7 @@ export function commandList(mods = []) {
       group: GROUP_OF[noun] ?? "Herdr",
       title: capital(`${verb.replace(/_/g, " ")} ${noun}`),
       words: c.about,
-      icon: CHROME("terminal"),
+      icon: DOCS("terminal"),
     });
   }
   const all = list.map((e) => ({ ...e, id: idOf(e.name, e.args) })),

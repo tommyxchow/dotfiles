@@ -147,6 +147,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   they were picked from. The keys go by the same order.
 - **"Quiet 22m" on an agent at work** is `tc-side/progress.js`. Its message, step, turn and context count as progress, never its screen, and
   `QUIET_MS` says how it was picked. An agent that doesn't say how full its context is never gets it.
+- **Every icon is Phosphor's, in bold, and `herdr-app/icons.mjs` is the one list of them**: our name for each beside its name there. The code
+  uses only our names, so another set goes in by changing that list. For a new icon, add its line and run `node herdr-app/icons.mjs
+  tc-docs/<name>.svg`, which draws it from Phosphor's own files. Never draw one of Herdr's (`mods/workspace-chrome` and the like), which are
+  another set, and a test fails for it. Only the page or panel you're on has the soft fill, through `hereIcon` in `shared/look.js`.
 - **Icons have a gutter**: a list or a card with some has them in one narrow column at the left, a heading's fold arrow too (`headArrow` in
   `tc-side/parts.js`, `COLUMN` in `shared/agent-card.js`), and all words start beside it. A row with a mark of its own there has its arrow at its end.
 - **What an Activity entry says at a glance is picked by `shared/gist.js` and drawn by `shared/gist-view.js`**, for the sidebar's card and

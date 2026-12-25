@@ -6,6 +6,7 @@
 
 // The recorded data behind an element, for the test helpers: `children` and `id`
 // read through the element itself are the builder methods.
+import { existsSync } from "node:fs";
 import { pressable } from "../named-parts.mjs";
 import { presses, tipped } from "../needless-tips.mjs";
 
@@ -140,7 +141,17 @@ export function element(kind, arg) {
 
 export class View {}
 export const div = () => element("div");
-export const svg = (path) => element("svg", path);
+// Real Herdr draws nothing for a path with no file and says nothing, so a mistyped icon would be an empty spot that passes every test.
+const there = new Map();
+const isThere = (path) => {
+  if (!there.has(path)) there.set(path, existsSync(new URL(`../../${path}`, import.meta.url)));
+  return there.get(path);
+};
+export const svg = (path) => {
+  if (/^mods\/tc-/.test(path) && !isThere(path))
+    throw new Error(`no icon at ${path}: herdr-app/icons.mjs has the list`);
+  return element("svg", path);
+};
 export const image = (path) => element("image", path);
 
 // Stand-ins for the painting helpers the color washes use. A path is only chained; a

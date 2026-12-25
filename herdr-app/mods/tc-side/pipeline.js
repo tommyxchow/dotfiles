@@ -9,7 +9,7 @@
 import { exec, readTextFile, window } from "herdr";
 import { terminals } from "./shared/one-read.js";
 import { soon } from "./shared/lists.js";
-import { CHROME, loading, userHome } from "./parts.js";
+import { DOCS_ICONS, loading, userHome } from "./parts.js";
 import { badgeScript, warn } from "./tc.js";
 import { count, thousands } from "./shared/format.js";
 import { bare } from "./shared/titles.js";
@@ -54,7 +54,7 @@ export const STATES = [
     id: "approved",
     says: "approved",
     step: "review",
-    icon: `${CHROME}/circle-check.svg`,
+    icon: `${DOCS_ICONS}/circle-check.svg`,
     color: "finished",
     folded: true,
   },
@@ -72,8 +72,8 @@ export const STATES = [
   { id: "draft", says: "draft", step: "review", icon: `${OWN}/git-pull-request-draft.svg`, color: "muted" },
   { id: "push", says: "to push", step: "build", icon: `${OWN}/arrow-up.svg`, color: "muted" },
   // Taken by the session that lands several branches together, which has it from here.
-  { id: "joined", says: "in another branch", step: "shipped", icon: `${CHROME}/circle-check.svg`, color: "muted" },
-  { id: "lines", says: "not committed", step: "build", icon: `${CHROME}/square-pen.svg`, color: "muted" },
+  { id: "joined", says: "in another branch", step: "shipped", icon: `${DOCS_ICONS}/circle-check.svg`, color: "muted" },
+  { id: "lines", says: "not committed", step: "build", icon: `${DOCS_ICONS}/square-pen.svg`, color: "muted" },
   // Live on the main branch already, so CI there is news and nothing waits on it. New work in its folder says more.
   { id: "checking", says: "CI running", step: "shipped", icon: `${OWN}/circle-dashed.svg`, color: "muted" },
   // GitHub had no machine for it, like none of its Macs, and nothing failed.
@@ -86,7 +86,7 @@ export const STATES = [
   },
   // Someone's next push took its place, and CI there says how both are.
   { id: "replaced", says: "CI went to a newer push", step: "shipped", icon: "mods/tc-docs/minus.svg", color: "muted" },
-  { id: "passed", says: "CI passed", step: "shipped", icon: `${CHROME}/circle-check.svg`, color: "finished" },
+  { id: "passed", says: "CI passed", step: "shipped", icon: `${DOCS_ICONS}/circle-check.svg`, color: "finished" },
 ];
 // Long enough to be seen between two looks at the sidebar; after that Activity tells it.
 const PASSED_MS = 60 * 60_000;

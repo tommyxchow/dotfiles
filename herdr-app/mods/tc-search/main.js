@@ -55,7 +55,7 @@ const ORDER = ["Pages", "Agents", "Docs", "Spaces and tabs", "Commands"];
 const RECENT = "recent",
   TALL = "tall",
   MORE = "more:";
-const CHEVRON = "mods/workspace-chrome/chevron-down.svg";
+const CHEVRON = "mods/tc-docs/chevron-down.svg";
 
 const keeps = new KeepTyping("tc-search"); // What's typed stays through a reload.
 

@@ -12,8 +12,8 @@ const RUNS = { color: "ansi6" },
   LOOKED_AT = { color: "ansi5", gray: 0.5 };
 // A file takes the kind with its whole name in `names`, else the one with its longest ending in
 // `ends`, so package-lock.json is a lock before it's JSON, and shop.min.css is made before it's CSS.
-// Adding a kind is a line here and its Lucide icon in this folder. The shapes stand alone, not inside
-// a page or a box as Lucide's file-code does, since at 14px what's inside one is a smudge.
+// Adding a kind is a line here and its icon in this folder (herdr-app/icons.mjs). The shapes stand alone, not inside
+// a page or a box, since at 14px what's inside one is a smudge.
 export const KINDS = [
   // Made by a tool, so not for editing by hand.
   {

@@ -27,7 +27,7 @@ const CLOSER_MS = 20_000,
   LATE_MS = 7000;
 // How long what was found out stands. A merge or a commit doesn't show in a terminal.
 export const OLD_MS = 60_000;
-export const ENDS = "mods/workspace-chrome/x.svg";
+export const ENDS = "mods/tc-docs/x.svg";
 const CHECK = "mods/tc-side/check-bold.svg";
 
 const GB = 2 ** 30;

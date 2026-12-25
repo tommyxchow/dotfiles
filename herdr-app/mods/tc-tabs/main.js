@@ -33,8 +33,7 @@
 //   the bottom right corner).
 // - A double click on an edge you can drag, the sidebar's, the side panel's or one between panes, puts it back to its first size
 //   (shared/edges.js). It's heard here since this row is always there.
-// - Colors, corners, text and icons are the look our mods share (shared/look.js), and Changes has a branch for its
-//   icon, which is Lucide's (ISC).
+// - Colors, corners, text and icons are the look our mods share (shared/look.js), and Changes has a branch for its icon.
 
 import { View, div, svg } from "gpui-kit";
 import { Button, h_flex } from "gpui-base";
@@ -58,7 +57,7 @@ import { textPx } from "./shared/lines.js";
 import { codeBeside, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
-import { TEXT, ROW, ICON, dress, isDark, lookOf, mix, raised } from "./shared/look.js";
+import { TEXT, ROW, ICON, dress, hereIcon, isDark, lookOf, mix, raised } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, PICK, isStill, lights, lit } from "./shared/motion.js";
 import { NOTICES } from "./shared/notices.js";
 import { keysFor } from "./shared/shortcut.js";
@@ -77,8 +76,8 @@ const TAB_HEIGHT = 35;
 
 // Files and Changes at the row's end, and how wide each is, with its name or as an icon alone.
 const PANEL_SIDES = [
-    ["files", "Files", "mods/files/file.svg"],
-    ["changes", "Changes", "mods/tc-tabs/git-branch.svg"],
+    ["files", "Files", "mods/tc-docs/file.svg"],
+    ["changes", "Changes", "mods/tc-docs/git-branch.svg"],
   ],
   PANEL_GAP = 2;
 const sidePx = ([, label], named) => 18 + ICON + (named ? 6 + textPx(label, TEXT) : 0);
@@ -634,7 +633,7 @@ export default class Tabs extends View {
                   cx.notify();
                 })
                 .child(
-                  svg("mods/pane/close.svg")
+                  svg("mods/tc-docs/x.svg")
                     .size(12)
                     .text_color(
                       // Red can be lost on a program's own background, so there it's that program's ink.
@@ -679,7 +678,7 @@ export default class Tabs extends View {
       needs = !open && !lifted && face.state === "blocked",
       ink = open ? (sheet?.ink ?? t.foreground) : lifted || needs ? t.foreground : t.muted;
     const ends = this.hasEnd(t, tab, face, open);
-    const pic = picture(face, ink),
+    const pic = picture(face, ink, open),
       full = !open && tall === TAB_HEIGHT;
     return (
       this.strip
@@ -729,7 +728,7 @@ export default class Tabs extends View {
           }),
         )
         .when(!squeeze && Boolean(tab.zoomed), (el) =>
-          el.child(svg("mods/pane/unzoom.svg").size(UNZOOM).ml(GAP).flex_none().text_color(t.picked)),
+          el.child(svg("mods/tc-docs/minimize-2.svg").size(UNZOOM).ml(GAP).flex_none().text_color(t.picked)),
         )
         // With no room to spare only a mark stays.
         .when(!squeeze || Boolean(tabMark(t, face)), (el) =>
@@ -1029,7 +1028,7 @@ export default class Tabs extends View {
         .hover((s) => s.text_color(t.foreground))
         .on_mouse_down("left", (_e, cx) => this.down(cx))
         .on_click((_e, cx) => this.choosePanel(space, on ? null : id, cx))
-        .child(svg(icon).size(ICON))
+        .child(svg(on ? hereIcon(icon) : icon).size(ICON))
         .when(labelled, (el) => el.child(label));
       return el.map(tipOn(t, `panel-${id}`, labelled ? null : label));
     };
@@ -1038,7 +1037,9 @@ export default class Tabs extends View {
     // Its words are back beside a notice that leaves room for both, since a failure can be there for long.
     const beside = Math.max(MORE, noticeRoom + MORE - this.notice.takes - 2 * APART),
       strap = strapped && this.strap(t, alone, faces.get(selected)?.name, notice ? beside : rest + lent);
-    const windowIcon = (name) => svg(`mods/tabs/win-${name}.svg`).size(windows && !compact ? 16 : 14);
+    // The square fills its frame, where the line and the cross leave room around them, so it's drawn smaller to be as big as they look.
+    const windowIcon = (name, fills = false) =>
+      svg(`mods/tc-docs/${name}.svg`).size((windows && !compact ? 16 : 14) - (fills ? 4 : 0));
     const caption = { size: compact ? 20 : windows ? 28 : 22, round: !windows };
     return (
       h_flex()
@@ -1095,7 +1096,7 @@ export default class Tabs extends View {
                   .accessibility_label("Show sidebar")
                   .on_mouse_down("left", (_e, cx) => this.down(cx))
                   .on_click(toggleSidebar)
-                  .child(svg("mods/workspace-chrome/sidebar.svg").size(ICON))
+                  .child(svg("mods/tc-docs/sidebar.svg").size(ICON))
                   .map(
                     tipOn(t, "restore-sidebar", { title: "Show sidebar", keys: keysFor("layout.toggle", "sidebar") }),
                   ),
@@ -1136,7 +1137,7 @@ export default class Tabs extends View {
               this.button(
                 t,
                 "tab-new",
-                svg("mods/workspace-chrome/plus.svg").size(ICON),
+                svg("mods/tc-docs/plus.svg").size(ICON),
                 "New tab",
                 () => this.hang({ width: 250, height: 640 }, { tab: "new" }),
                 { keys: keysFor("tab.new") },
@@ -1172,27 +1173,20 @@ export default class Tabs extends View {
                   .gap(compact ? 4 : 8)
                   .flex_none()
                   .child(
-                    this.button(t, "minimize", windowIcon("min"), "Minimize", () => run("window.minimize"), caption),
+                    this.button(t, "minimize", windowIcon("minus"), "Minimize", () => run("window.minimize"), caption),
                   )
                   .child(
                     this.button(
                       t,
                       "maximize",
-                      windowIcon(w.maximized ? "restore" : "max"),
+                      windowIcon(w.maximized ? "window-restore" : "square", true),
                       w.maximized ? "Restore" : "Maximize",
                       () => run("window.maximize"),
                       caption,
                     ),
                   )
                   .child(
-                    this.button(
-                      t,
-                      "close-window",
-                      windowIcon("close"),
-                      "Close window",
-                      () => run("window.close"),
-                      caption,
-                    ),
+                    this.button(t, "close-window", windowIcon("x"), "Close window", () => run("window.close"), caption),
                   ),
               ),
             ),

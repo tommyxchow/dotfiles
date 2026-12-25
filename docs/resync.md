@@ -480,7 +480,7 @@ failure or any warning it prints into a `WARN`; `herdr-app status` with no
 errors confirms they load in the window. Switching to `main` shows Herdr's own
 lists and panels again.
 
-When Herdr ships a redesign or a design update, check the Herdr-defaults rule in `docs/mods.md` the same day, since it decides whether our icons and look stay as they are or move to the new design. The mods' icons are Lucide's (ISC): all but 8 match the current Lucide files, 7 are slightly different Lucide drawings, and `tc-docs/search.svg` is a thinner redraw whose file names no source, so it is not Lucide's file.
+When Herdr ships a redesign or a design update, check the Herdr-defaults rule in `docs/mods.md` the same day, since it decides whether our icons and look stay as they are or move to the new design. Every icon in our panels is Phosphor's (MIT), from the list in `herdr-app/icons.mjs`.
 
 ## The stack page
 

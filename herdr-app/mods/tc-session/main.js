@@ -253,7 +253,7 @@ export default class SessionHead extends View {
                 holds?.length > 0 &&
                   iconButton(
                     "session-changes",
-                    "mods/tc-tabs/git-branch.svg",
+                    "mods/tc-docs/git-branch.svg",
                     true,
                     t,
                     go(() => openChangesOf({ cwd: k?.cwd, on: machineOf(terminal), target: terminal })),

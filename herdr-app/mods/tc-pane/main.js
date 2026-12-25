@@ -89,7 +89,7 @@ export default class Pane extends View {
         cx.stop_propagation();
         act(command, args, cx);
       })
-      .child(svg(`mods/pane/${icon}.svg`).size(14))
+      .child(svg(`mods/tc-docs/${icon}.svg`).size(14))
       .map(tipOn(this.dressed, id, { title: says, keys: keysFor(command, args?.direction) })); // In the theme's colors, whatever a program draws under the strip.
   }
 
@@ -104,7 +104,7 @@ export default class Pane extends View {
     return this.button(
       t,
       id,
-      "close",
+      "x",
       armed ?? "Close pane",
       armed ? null : "pane.close",
       null,
@@ -187,7 +187,7 @@ export default class Pane extends View {
                 cx.stop_propagation();
                 run("pane.zoom", { pane });
               })
-              .child(svg("mods/pane/unzoom.svg").size(12))
+              .child(svg("mods/tc-docs/minimize-2.svg").size(12))
               .child(`Zoomed · ${all.filter((o) => o.tab === p.tab).length} panes`),
           ),
         )
@@ -223,16 +223,16 @@ export default class Pane extends View {
         .when(this.hovered, (el) =>
           el
             .child(
-              this.button(t, `ph-r-${pane}`, "split-right", "Split right", "pane.split", { direction: "right", pane }),
+              this.button(t, `ph-r-${pane}`, "panel-right", "Split right", "pane.split", { direction: "right", pane }),
             )
             .child(
-              this.button(t, `ph-d-${pane}`, "split-down", "Split down", "pane.split", { direction: "down", pane }),
+              this.button(t, `ph-d-${pane}`, "panel-bottom", "Split down", "pane.split", { direction: "down", pane }),
             )
             .child(
               this.button(
                 t,
                 `ph-z-${pane}`,
-                p.zoomed ? "unzoom" : "zoom",
+                p.zoomed ? "minimize-2" : "maximize-2",
                 p.zoomed ? "Show all panes" : "Zoom",
                 "pane.zoom",
                 { pane },

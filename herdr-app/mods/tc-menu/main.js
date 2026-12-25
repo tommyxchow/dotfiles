@@ -42,7 +42,7 @@ const MOST = 640; // How tall before it scrolls.
 const SWATCH = 26;
 const HERDRS = 9; // The corners of the frame Herdr puts around a terminal's menu, which a layout's own can't leave off.
 const chrome = (name) =>
-  svg(name.includes("/") ? name : `mods/workspace-chrome/${name}.svg`)
+  svg(name.includes("/") ? name : `mods/tc-docs/${name}.svg`)
     .size(ICON)
     .flex_none();
 

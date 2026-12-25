@@ -1143,7 +1143,7 @@ export class AgentList {
           : null,
         {
           id: `pin-${a.address}`,
-          icon: `mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`,
+          icon: `mods/tc-docs/${a.pinned ? "pin-off" : "pin"}.svg`,
           tip: a.pinned ? UNPIN : PIN,
           line: LINE_PX,
           does: (cx) => {
@@ -1632,9 +1632,7 @@ export class AgentList {
   // The picture of the first one listed, HQ if it's there, for the folded sidebar when it has nothing to count.
   face(t, { ordered }) {
     const a = ordered[0]?.agent;
-    return a
-      ? (appIcon(a.program, ICON, t) ?? svg("mods/workspace-chrome/terminal.svg").size(ICON).text_color(t.dim))
-      : null;
+    return a ? (appIcon(a.program, ICON, t) ?? svg("mods/tc-docs/terminal.svg").size(ICON).text_color(t.dim)) : null;
   }
 
   // How many agents are in each state, helpers too, for the folded sidebar, by the mark each has in the list, so one

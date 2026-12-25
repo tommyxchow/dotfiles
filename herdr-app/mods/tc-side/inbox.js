@@ -303,7 +303,11 @@ const titleLines = (title, room, ends) => {
 // Whether two of what waits ask the same in two places, like in a doc and on HQ's board.
 const asksSame = ({ ask }, one) => Boolean(ask && one.ask) && isAskedOn(ask, one.ask);
 
-const check = (t) => svg(CHECK).size(ICON).flex_none().text_color(t.finished);
+// A pixel over the row's middle, which is the middle of the word's capital. An arrow is even and looks right in the row's own, but a check
+// has its weight at its foot and reads as sunk there.
+const check = (t, icon = CHECK) => svg(icon).size(ICON).flex_none().relative().top(-1).text_color(t.finished);
+// In the fold arrow's place it's as thin as the arrows under it and 10 wide, since the bold one stuck out past them.
+const LEAD = "mods/tc-docs/check.svg";
 
 export class Inbox {
   constructor(cx, persist, split = new Split(), told = () => {}) {
@@ -2040,7 +2044,7 @@ export class Inbox {
       mark: mark && div().flex_none().relative().top(-1).ml(1).child(mark),
       closed: fold && !inCard ? closed : null,
       column: !inCard,
-      lead: leads && check(t),
+      lead: leads && check(t, LEAD),
       onClick: inCard ? null : (fold ?? (quiet?.go ? () => goTo(quiet.go) : null)),
       extra: quiet && this.quietLine(t, quiet, room, leads),
       end: closed ? [] : this.headingEnd(t, groups, open, room),

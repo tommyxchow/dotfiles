@@ -1,8 +1,1 @@
-<svg class="lucide lucide-bot" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M12 8V4H8" />
-  <rect width="16" height="12" x="4" y="8" rx="2" />
-  <path d="M2 14h2" />
-  <path d="M20 14h2" />
-  <path d="M15 13v2" />
-  <path d="M9 13v2" />
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 8 240 240" fill="currentColor"><path d="M56 80H200a16 16 0 0 1 16 16V200a16 16 0 0 1-16 16H56a16 16 0 0 1-16-16V96a16 16 0 0 1 16-16ZM128 80V40M96 132V152M160 132V152" fill="none" stroke="currentColor" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/></svg>

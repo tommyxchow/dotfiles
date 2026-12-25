@@ -85,7 +85,7 @@
 //   hold the rest: side by side, wrapping, the whole file around the changes, and whitespace
 //   changes (`git diff -w` while off), off unless saved on, since formatters own whitespace.
 // - Review: previous/next change buttons in the file header, wrapping within
-//   the file, drawn as Lucide's double chevrons so they don't read as the find bar's
+//   the file, drawn as double chevrons so they don't read as the find bar's
 //   arrows one row below; a Viewed checkbox per file, remembered per repo and compare option
 //   until the file's diff changes (its counts, or an untracked file's blob hash),
 //   with viewed files dimmed and "n of N viewed" in the header. Ticking Viewed opens the
@@ -133,7 +133,7 @@
 //   old numbers and a deleted one no new numbers, so those draw one column, an empty
 //   one too.
 // - Hunk headers drop git's "@@ -12,7 +12,9 @@" numbers for an inset band whose text starts
-//   where the code starts: "Show 23 lines" in the accent color, with Lucide's chevrons
+//   where the code starts: "Show 23 lines" in the accent color, with the chevrons
 //   (pointing in once open) in the number margin, then the function git names, in code. A file's
 //   first lines have none when nothing is hidden over them. Clicking one shows
 //   the unchanged lines between it and the hunk above,
@@ -168,7 +168,7 @@
 //   loading and error lines sit in the slot of the first row of the list they stand in for, so
 //   each starts and centers where that row would (shared/notice.js). Every icon and box has an
 //   even size and every bar an even height inside its bottom line, since an odd one centers
-//   half a pixel up and left; the prev and next file buttons are Lucide's chevrons, which center where
+//   half a pixel up and left; the prev and next file buttons are chevrons, which center where
 //   the ‹ › glyphs sat 1px left. The header, the file header, the find bar and the comment box
 //   are padded 6px, not Herdr's 14 or 10, so their chips, buttons and boxes share the edges
 //   of the rows below; a file row's counts sit in right-aligned columns as wide as the
@@ -185,7 +185,7 @@
 //   toggle-whitespace, toggle-whole-file, toggle-split, toggle-wrap, toggle-wide, open-tab,
 //   open-plan, open-files, toggle-gap=<n> (the nth row that
 //   shows or hides lines, counting the end row; the click's keyboard path).
-//   The tab icons are Lucide's (ISC) too.
+//   Every icon is in the list all our panels share (herdr-app/icons.mjs).
 // - Open in Files: a file header button shows the file in tc-files, on the same
 //   session, at the first line on screen (handed over through shared state); its
 //   "Back to changes" hands the session and file back the same way. From a Changes
@@ -4564,15 +4564,7 @@ export default class Changes extends View {
             .w(ICON)
             .flex_none()
             .text_color(viewed ? dim : open && f.status === "M" ? t.changed_words : statusColor(f.status, t))
-            .child(
-              swap(
-                t,
-                `seen-${f.path}`,
-                viewed,
-                div().child(f.status),
-                svg("mods/workspace-chrome/check.svg").size(ICON),
-              ),
-            ),
+            .child(swap(t, `seen-${f.path}`, viewed, div().child(f.status), svg("mods/tc-docs/check.svg").size(ICON))),
         )
         .child(
           h_flex()
@@ -4722,7 +4714,7 @@ export default class Changes extends View {
                 .justify_center()
                 .opacity(file.viewed ? 1 : 0)
                 .transition("opacity", PICK)
-                .child(svg("mods/workspace-chrome/check.svg").size(10).text_color(t.solid_foreground)),
+                .child(svg("mods/tc-docs/check.svg").size(10).text_color(t.solid_foreground)),
             ),
         )
         .when(labeled, (e) => e.child("Viewed"))
@@ -4783,7 +4775,7 @@ export default class Changes extends View {
             .child(
               iconButton(
                 "file-prev",
-                "mods/workspace-chrome/chevron-left.svg",
+                "mods/tc-docs/chevron-left.svg",
                 at > 0,
                 t,
                 (cx) => this.stepFile(-1, cx),
@@ -4803,7 +4795,7 @@ export default class Changes extends View {
             .child(
               iconButton(
                 "file-next",
-                "mods/workspace-chrome/chevron-right.svg",
+                "mods/tc-docs/chevron-right.svg",
                 at >= 0 && at < shown.length - 1,
                 t,
                 (cx) => this.stepFile(1, cx),
@@ -4827,18 +4819,9 @@ export default class Changes extends View {
       )
       .when(parts.tools, (e) =>
         e
+          .child(iconButton("open-files", "mods/tc-docs/file-text.svg", !gone, t, () => this.openInFiles(), openTip))
           .child(
-            iconButton(
-              "open-files",
-              "mods/workspace-chrome/file-text.svg",
-              !gone,
-              t,
-              () => this.openInFiles(),
-              openTip,
-            ),
-          )
-          .child(
-            iconButton("find-open", "mods/workspace-chrome/search.svg", true, t, () => this.openFind(), {
+            iconButton("find-open", "mods/tc-docs/search.svg", true, t, () => this.openFind(), {
               title: "Find in changes",
               keys: findKeys(),
             }),
@@ -4914,7 +4897,7 @@ export default class Changes extends View {
           ),
           iconButton(
             "find-next",
-            "mods/workspace-chrome/chevron-down.svg",
+            "mods/tc-docs/chevron-down.svg",
             count > 0,
             t,
             (cx) => {
@@ -4923,7 +4906,7 @@ export default class Changes extends View {
             },
             { title: "Next match", keys: ["Enter"] },
           ),
-          iconButton("find-close", "mods/workspace-chrome/x.svg", true, t, (cx) => this.closeFind(cx), {
+          iconButton("find-close", "mods/tc-docs/x.svg", true, t, (cx) => this.closeFind(cx), {
             title: "Close",
             keys: ["Esc"],
           }),
@@ -4984,7 +4967,7 @@ export default class Changes extends View {
         .when(Boolean(count), (e) =>
           e
             .when(count.finished, (e) =>
-              e.child(svg("mods/workspace-chrome/check.svg").size(PLAN_CHECK).flex_none().text_color(t.finished_words)),
+              e.child(svg("mods/tc-docs/check.svg").size(PLAN_CHECK).flex_none().text_color(t.finished_words)),
             )
             .child(div().text_color(t.muted).child(figures(count.text, TEXT))),
         ),
@@ -5491,7 +5474,7 @@ export default class Changes extends View {
                                     cx.stop_propagation();
                                     this.removeComment(c.id, "list", cx);
                                   })
-                                  .child(svg("mods/workspace-chrome/x.svg").size(ICON)),
+                                  .child(svg("mods/tc-docs/x.svg").size(ICON)),
                               ),
                       ),
                     ),

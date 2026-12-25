@@ -13,11 +13,11 @@ import { PLACES, amongMany, closeHalf, onHalf, placeOf, usual, whyNot } from "./
 import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
 import { textPx } from "./lines.js";
-import { ICON, ROW, TEXT, UI_FONT, dress, lookOf, nested } from "./look.js";
+import { ICON, ROW, TEXT, UI_FONT, dress, hereIcon, lookOf, nested } from "./look.js";
 import { HEAD, Light, underLamp } from "./lamp.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit, swap } from "./motion.js";
-import { BAR, PAGES, aloneShown, pageIn, pageOf, stillThere } from "./pages.js";
+import { BAR, PAGES, aloneShown, pageIn, pageOf, stillThere, usedIn } from "./pages.js";
 import { active, isMany, only, showOnly } from "./projects.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { at } from "./shapes.js";
@@ -197,7 +197,7 @@ export class PageBar {
       .child(tool("back", glyph("arrow-left"), toList ? "Back to all docs" : "Back", "back", { off: !back }))
       // There with nowhere to go too, dimmed as Back is, so the row never shifts under the pointer.
       .child(tool("forward", glyph("arrow-right"), "Forward", "forward", { off: !forward }))
-      .child(this.name(t, page, Boolean(doc), width < ROOMY, bar))
+      .child(this.name(t, page, Boolean(doc), width < ROOMY, { ...bar, here: usedIn(tab) === pane }))
       .children(
         [changedDot(t, PAGE_PARTS[page.id] ?? page.id)].filter(Boolean).map((dot) =>
           div()
@@ -264,7 +264,14 @@ export class PageBar {
         .child(row)
         .when(Boolean(zoomed), (e) =>
           e.child(
-            iconButton("unzoom", "mods/pane/unzoom.svg", true, t, () => run("pane.zoom", { pane }), "Show all panes"),
+            iconButton(
+              "unzoom",
+              "mods/tc-docs/minimize-2.svg",
+              true,
+              t,
+              () => run("pane.zoom", { pane }),
+              "Show all panes",
+            ),
           ),
         )
         // At the end, where every × of a pane or a window is, and apart from the rest, so what runs over in a sliver never
@@ -427,18 +434,23 @@ export class PageBar {
     return docs.filter(stays).map((doc) => (doc.on === (doc === next) ? doc : { ...doc, on: doc === next }));
   }
 
-  // Which page it is, and the menu that goes to the others and to the docs whose tab closed, the last one first.
-  name(t, page, reading, short, { closed = [], together = 0 }) {
+  // Which page it is, and the menu that goes to the others and to the docs whose tab closed, the last one first. `here` is whether you're in
+  // this one, by its pane: which page that has is told to the others only after its slide.
+  name(t, page, reading, short, { closed = [], together = 0, here = false }) {
     const face = (el) =>
       el
         .gap(7)
         .items_center()
-        .child(svg(page.icon).size(ICON).flex_none())
+        .child(
+          svg(here ? hereIcon(page.icon) : page.icon)
+            .size(ICON)
+            .flex_none(),
+        )
         .when(!(reading && short), (e) => e.child(page.name));
     const rows = PAGES.map(({ id, name, icon }) => ({
       id: `page-${id}`,
       label: name,
-      lead: svg(icon).size(ICON),
+      lead: svg(id === page.id ? hereIcon(icon) : icon).size(ICON),
       checked: id === page.id,
       action: () => {
         if (reading || id !== page.id) this.press(`page=${id}`);

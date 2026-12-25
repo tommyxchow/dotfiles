@@ -201,9 +201,9 @@ export const checkOver = (t, id, under, on, check = "mods/tc-docs/check.svg", si
 
 // Icons that become another through drawings in between, first to last, since Herdr can fade an icon but not turn one.
 // Each step moves the lines about half a pixel at the 14px we draw them, too little to see as a jump.
-const CHROME = "mods/workspace-chrome",
+const DOCS = "mods/tc-docs",
   between = (name, n, mod = "tc-docs") => Array.from({ length: n }, (_, i) => `mods/${mod}/${name}-${i + 1}.svg`);
-export const TURN = [`${CHROME}/chevron-right.svg`, ...between("chevron-turn", 11), `${CHROME}/chevron-down.svg`];
+export const TURN = [`${DOCS}/chevron-right.svg`, ...between("chevron-turn", 11), `${DOCS}/chevron-down.svg`];
 export const FLIP = [
   "mods/tc-changes/chevrons-up-down.svg",
   ...between("chevrons-flip", 5),

@@ -1,6 +1,6 @@
 // What each menu lists, as data. A row is { id, label, icon, go } and any of: `hint` (dim words at its end), `line` (a
 // divider over it), `title` (a small heading over it), `off` (there to be read, not picked), and `digit` (the number
-// key that picks it). `icon` is a workspace-chrome icon's name, an icon's path or a drawn one. `copies` are words it copies
+// key that picks it). `icon` is the name of one in tc-docs, an icon's path or a drawn one. `copies` are words it copies
 // instead of doing anything.
 
 import { svg } from "gpui-kit";
@@ -53,7 +53,10 @@ export function paneRows({ pane, terminal }) {
     inTab && command("Rename", "square-pen", "pane.rename", { pane }, { go: () => rename("pane", pane) }),
     inTab && command("Split right", "panel-right", "pane.split", { direction: "right", pane }),
     inTab && command("Split down", "panel-bottom", "pane.split", { direction: "down", pane }),
-    split && command(here.zoomed ? "Show all panes" : "Zoom", "square", "pane.zoom", { pane }),
+    split &&
+      command(here.zoomed ? "Show all panes" : "Zoom", here.zoomed ? "minimize-2" : "maximize-2", "pane.zoom", {
+        pane,
+      }),
     // Only to turn it off, once it's on. With no other row it's here too, since the menu would open empty.
     term &&
       (toProgram || (!inTab && !parent)) &&
@@ -245,7 +248,7 @@ export function newRows(t, known, failed) {
     {
       id: "terminal",
       label: "Terminal",
-      icon: svg("icons/shell.svg").size(ICON),
+      icon: svg("mods/tc-docs/terminal.svg").size(ICON),
       hint: shortcutFor("tab.new"),
       go: () => run("tab.new", { space }),
     },

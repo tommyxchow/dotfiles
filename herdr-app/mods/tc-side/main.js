@@ -13,8 +13,8 @@
 // text, rows, corners and icons take our mods' shared sizes (shared/look.js), and counts draw
 // tabular digits (shared/figures.js); the Spaces and Agents headings' buttons draw a
 // glyph the size of the rows' chevrons, centered on the column of the rows' marks and chevrons
-// (Herdr's 15px glyph sits 7px left of it), and the sort button's Priority glyph is Lucide's
-// (ISC) arrow-down-wide-narrow, not Herdr's clock, which reads as history; the sort menu is
+// (Herdr's 15px glyph sits 7px left of it), and the sort button's Priority glyph is
+// arrow-down-wide-narrow, not Herdr's clock, which reads as history; the sort menu is
 // the one our panels' headers open (shared/menu.js), with the button's glyphs, under its button
 // with their right edges lined up (Herdr's agents mod draws it at the pointer, across the
 // terminals); the folded sidebar has no headings, and a count for each state in place of an icon for each agent (rail.js); all of it is drawn in our look (shared/look.js); Inbox, Spaces and Agents are one block of the
@@ -340,7 +340,7 @@ export default class SheetSide extends View {
     });
   }
 
-  // `glyph` is a workspace-chrome icon's name, or the path of one of this mod's own svgs.
+  // `glyph` is the name of an icon in tc-docs, or the path of one of this mod's own svgs.
   button(t, id, glyph, label, action, size = ICON, keys = []) {
     return h_flex()
       .id(id)

@@ -1276,7 +1276,7 @@ export class Reader {
                 .child(narrow ? "" : note),
             )
             .when(Boolean(file.viewed), (e) =>
-              e.child(svg("mods/workspace-chrome/check.svg").size(ICON).flex_none().text_color(t.muted)),
+              e.child(svg("mods/tc-docs/check.svg").size(ICON).flex_none().text_color(t.muted)),
             )
             .child(this.counts(file, t, slots));
         }),
@@ -1586,7 +1586,7 @@ export class Reader {
         ),
         iconButton(
           "reader-next",
-          "mods/workspace-chrome/chevron-down.svg",
+          "mods/tc-docs/chevron-down.svg",
           changes.length > 1,
           t,
           (cx) => {

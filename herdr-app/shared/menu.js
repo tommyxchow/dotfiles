@@ -146,9 +146,7 @@ export class Menu {
       .hover((s) => s.text_color(t.foreground))
       .when(Boolean(tip) && !this.open, (e) => e.map(tipOn(t, `${this.id}-button`, tip)))
       .child(face)
-      .when(!icon, (e) =>
-        e.child(svg("mods/workspace-chrome/chevron-down.svg").size(ICON).flex_none().text_color(t.dim)),
-      );
+      .when(!icon, (e) => e.child(svg("mods/tc-docs/chevron-down.svg").size(ICON).flex_none().text_color(t.dim)));
     // Under its button, or over it where there's more room, with their edges lined up (place.js).
     const { drop } = lookOf(t),
       most = (rows.some((row) => row.under) ? TALL_MAX : LIST_MAX) + 2 * (FLOAT_CLEAR + FLOAT_ENDS + 1);
@@ -300,7 +298,7 @@ export class Menu {
                               .w(ICON)
                               .flex_none()
                               .when(Boolean(row.checked), (slot) =>
-                                slot.child(svg("mods/workspace-chrome/check.svg").size(ICON)),
+                                slot.child(svg("mods/tc-docs/check.svg").size(ICON)),
                               ),
                           ),
                         ),

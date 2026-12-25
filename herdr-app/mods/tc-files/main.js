@@ -58,7 +58,7 @@
 //   or fill); elsewhere, as a tab, a filled background without
 //   the old card's border. One text size, so a name and its details differ by color; empty,
 //   loading and error lines sit in the slot of the first row of the list they stand in for
-//   (shared/notice.js). The back button is Lucide's chevron, as in tc-changes; a
+//   (shared/notice.js). The back button is the chevron, as in tc-changes; a
 //   pressed control takes the selected color, a press response that moves nothing; a file's
 //   change mark sits in a fixed 14px slot, so names don't shift when one comes or goes. The
 //   header is padded 6px, not Herdr's 14, and so is the file header, so their chips and
@@ -72,7 +72,7 @@
 //   show-page, show-code, next-session, prev-session; and debug-delay=<ms>, a test tool that holds each
 //   folder listing and file read that long so the loading state can be shot (send it
 //   while the panel shows: a hidden one drops it).
-//   The refresh icon and the file kinds' are Lucide's (ISC), like Herdr's own.
+//   The refresh icon and the file kinds' are in the list all our panels share (herdr-app/icons.mjs).
 // - A file's icon says what kind it is, in the tree, Go to file and Search (KINDS in files.js), and an
 //   open folder's is drawn open, tipping there as its files slide in. On Windows a listing has what's in
 //   its folders too (AHEAD), so a press on one has them at once.
@@ -2158,7 +2158,7 @@ export default class Files extends View {
           e.child(
             iconButton(
               "file-back",
-              "mods/workspace-chrome/chevron-left.svg",
+              "mods/tc-docs/chevron-left.svg",
               true,
               t,
               (cx) => {

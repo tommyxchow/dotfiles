@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, host, loadMod, style, text, theme } from "../test/fake-host.mjs";
+import { find, focus_handle, host, icons, loadMod, style, text, theme } from "../test/fake-host.mjs";
 import { hush, hushed } from "./quiet.js";
 
 const { pageRow } = await loadMod("../shared/page-buttons.js"),
   { Motion } = await loadMod("../shared/motion.js"),
   { sidebarStart } = await loadMod("../shared/edges.js"),
   { NAMES_ROOM, lightsRoom } = await loadMod("../shared/sidebar.js"),
+  { PageBar } = await loadMod("../shared/page-bar.js"),
   { PAGES, sayPage } = await loadMod("../shared/pages.js");
 
 test("the width a double click keeps for the pages' names is the least that shows them", () => {
@@ -43,4 +44,22 @@ test("the button of the page you go to is filled in the first draw, where it is,
   }
   host.state.focused = { tab: "other", pane: "q" };
   assert.deepEqual(filled(), []);
+});
+
+test("the row over a page has the two-tone icon from its first draw there, and with two pages up only the one you're in", () => {
+  const panes = (...ids) => ids.map((pane) => ({ pane, tab: "t", mod: "tc-docs" })),
+    spaces = [{ id: "s", active: true, tabs: [{ id: "t", name: "Home", active: true }] }],
+    cx = { focus_handle, notify() {}, spawn() {}, new: () => ({}), timer: { after() {}, every() {} } };
+  const drawn = (pane, page) => {
+    const row = new PageBar(cx);
+    row.width = 1200;
+    return icons(row.draw(theme(), { pane, tab: "t" }, { page, docs: [], tools: null }, cx));
+  };
+  host.reset({ spaces, panes: panes("p"), focused: { tab: "t", pane: "p" } });
+  // The page tells its row where it went before the others hear of it.
+  sayPage("p", "docs");
+  assert.ok(drawn("p", "activity").includes("history-here.svg"));
+  host.reset({ spaces, panes: panes("p", "q"), focused: { tab: "t", pane: "p" } });
+  assert.ok(drawn("p", "docs").includes("file-text-here.svg"));
+  assert.ok(drawn("q", "home").includes("house.svg"));
 });

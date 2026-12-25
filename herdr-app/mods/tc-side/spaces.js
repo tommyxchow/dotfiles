@@ -714,7 +714,7 @@ export class SpaceList {
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null;
       const folded = this.folded.has(m),
         under = `machine-under-${m ?? "local"}`;
-      const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`)
+      const icon = svg(`mods/tc-docs/${m ? "server" : "monitor"}.svg`)
         .size(ICON)
         .flex_none();
       const badge = div()
@@ -864,7 +864,7 @@ export class SpaceList {
                     cx.stop_propagation();
                     run("space.new", { machine: m ?? "" });
                   })
-                  .child(svg("mods/workspace-chrome/plus.svg").size(ICON)),
+                  .child(svg("mods/tc-docs/plus.svg").size(ICON)),
               ),
             )
             .child(
@@ -901,10 +901,10 @@ export class SpaceList {
                 .border_color(t.dim)
                 .items_center()
                 .justify_center()
-                .child(svg("mods/workspace-chrome/plus.svg").size(10)),
+                .child(svg("mods/tc-docs/plus.svg").size(10)),
             ),
         )
-        .when(!collapsed, (el) => el.child(svg("mods/workspace-chrome/plus.svg").size(ICON)).child("New space there"));
+        .when(!collapsed, (el) => el.child(svg("mods/tc-docs/plus.svg").size(ICON)).child("New space there"));
       this.keys.push(`machine-${m ?? "local"}`);
       if (!collapsed && rebuilt) {
         before += 1;
@@ -1173,7 +1173,7 @@ export class SpaceList {
           .gap(GAP)
           .items_center()
           .when(Boolean(tree), (el) =>
-            el.pl(ICON + GAP).child(svg("mods/workspace-chrome/branch.svg").size(ICON).flex_none().text_color(t.dim)),
+            el.pl(ICON + GAP).child(svg("mods/tc-docs/git-branch.svg").size(ICON).flex_none().text_color(t.dim)),
           )
           .when(!tree, (el) =>
             el.child(

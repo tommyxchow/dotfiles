@@ -37,6 +37,13 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Why:** "i still kinda like prefer today though in terms of style/colors. it feels like everything else takes away too much from color". On the old red: "why does that red feel so harsh tho".
 - **Source:** 12/21, question 43 (`theme`). Live.
 
+### Icons are Phosphor's, in bold
+
+- **Won:** 332a, Phosphor's bold weight for every icon, and a soft second tone only on the page you're on.
+- **Lost:** Phosphor's regular weight, which is fainter than the words beside it, two tones on every icon, which look like a smudge this small, and Lucide, the set before. Tabler, Hugeicons and Heroicons lost in the round before.
+- **Why:** "How come the icons aren't consistent", and then "Yeah, let's go recommended then".
+- **Source:** 12/24, question 332 (`icon-sets`). Live.
+
 ### Emphasis that looks cheap comes off
 
 ![A card with a red outline, and the same card without it, with the corners zoomed in](design-picks/no-outline.webp)

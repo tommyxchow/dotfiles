@@ -102,7 +102,7 @@ export const AGENT = {
   work: [
     { icon: "mods/tc-docs/check.svg", color: "#66800b", says: "3 commits to push" },
     {
-      icon: "mods/workspace-chrome/square-pen.svg",
+      icon: "mods/tc-docs/square-pen.svg",
       color: "#878580",
       says: "not committed",
       counts: { added: "+1,204", removed: "−40" },

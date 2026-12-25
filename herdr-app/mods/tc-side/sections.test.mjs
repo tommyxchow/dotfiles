@@ -5253,7 +5253,7 @@ test("with nothing to answer, one line says so, in green only when nothing anywh
   assert.equal(cx.redraws, 2, "drawn again once that's known, and once the log is read");
   assert.deepEqual(ids(), EMPTY);
   assert.equal(text(row("section-answer")), "InboxNothing needs you");
-  assert.deepEqual(check(row("section-answer")), [["mods/tc-side/check-bold.svg", theme().finished]]);
+  assert.deepEqual(check(row("section-answer")), [["mods/tc-docs/check.svg", theme().finished]]);
   assert.equal(row("section-answer").handlers.on_click, undefined, "there is nothing to fold");
 
   const { row: starting } = await open({ ...none, machines: [{ name: null, layout: "loading" }] });
@@ -8951,13 +8951,13 @@ test("with nothing that needs you and nothing to fold, the check stands where th
         at = all.findIndex((one) => text(one) === "Inbox"),
         [lead, title] = [all[at - 1], all[at]];
       return {
-        check: findAll(lead, (n) => /check-bold/.test(n.arg ?? "")).length,
+        check: findAll(lead, (n) => /\/check(-bold)?\./.test(n.arg ?? "")).length,
         gap: style(lead, "mr"),
         wide: style(lead, "w"),
         says: text(title),
       };
     },
-    checks = () => findAll(head(), (n) => /check-bold/.test(n.arg ?? "")).length;
+    checks = () => findAll(head(), (n) => /\/check(-bold)?\./.test(n.arg ?? "")).length;
   assert.deepEqual(first(), { check: 0, gap: 2, wide: undefined, says: "Inbox" }, "the arrow, which is 14 wide itself");
   const { answers } = inbox;
   const nothing = {
