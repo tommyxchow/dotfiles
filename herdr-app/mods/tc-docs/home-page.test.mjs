@@ -1269,32 +1269,6 @@ test("a failed push is there until one passes, and anything else that went wrong
   assert.equal(old.at("section-wrong"), null, "anything else is over with its day");
 });
 
-test("the docs to read are the unread ones and then the newest, without the ones a card has or a report says again", async () => {
-  const day = 24 * HOUR,
-    page = await mod(
-      shared(asks([doc(1)]), work(), { "tc.docs": { since: Date.now() - day / 2, seen: {}, done: {}, opened: {} } }),
-    );
-  page.docs.docs = [
-    asking(1, 2),
-    written("plan", "# A plan\n\n## TL;DR\n\n- **It works.** The rest is detail.\n", Date.now() - day),
-    written("new", "# Something new\n\nWords.\n", Date.now() - 1000),
-    written("report-nav", "# Report: nav\n\nDone.\n", Date.now() - day),
-  ];
-  const rows = findAll(page.at("section-docs"), (n) => /^read-/.test(n.elementId ?? "")).map((n) => n.elementId);
-  assert.deepEqual(
-    [...new Set(rows)].filter((id) => !/-(lit|tip)$/.test(id)),
-    ["read-~/docs/new.md", "read-~/docs/plan.md"],
-  );
-  assert.match(text(page.at("section-docs")), /^Docs1 unreadSee all/);
-  const isNew = (id) => Boolean(page.at(`new-read-~/docs/${id}.md`));
-  assert.deepEqual([isNew("new"), isNew("plan")], [true, false], "the unread one's dot is in its row");
-  page.click("read-~/docs/plan.md");
-  assert.equal(page.docs.active, "~/docs/plan.md");
-  page.docs.show("home", page.cx);
-  page.click("docs-more");
-  assert.equal(page.docs.active, null, "and the heading goes to all of them");
-});
-
 test("until it knows what needs you, Home says none of it, and only once it gives up that it can't tell", async () => {
   const size = { width: 1490, height: 1000 };
   // As Herdr starts, what needed you last time can be settled by now, so its room waits for the sidebar to say it again.
@@ -1369,7 +1343,7 @@ test("a part that never has its turn holds up the others' words for two seconds 
   skeleton.wait.bars = 1;
   skeleton.wait.from = 0;
   const draw = () => {
-    skeleton.look(true, true, cx);
+    skeleton.look(true, cx);
     skeleton.due.add("asked");
     skeleton.drawn(cx);
   };
@@ -1627,25 +1601,6 @@ test("a doc's card doesn't take in the question whose own card is on its way out
   pointer(page)(true);
   need([doc(1)], { went: ["question 9"] });
   assert.equal(rows(), first);
-});
-
-test("under a pointer, Home's own list of docs keeps its rows when one is deleted or read elsewhere", async () => {
-  const note = (n) => written(n, `# Note ${n}\n\nText.\n`, Date.now() - n * 1000),
-    page = await mod(shared(CLEAR, work())),
-    all = Array.from({ length: 9 }, (_, i) => note(i + 1));
-  page.docs.docs = all;
-  const listed = () =>
-      findAll(page.at("section-docs"), (n) => /^read-/.test(n.elementId ?? ""))
-        .map((n) => n.elementId)
-        .join(),
-    first = listed();
-  pointer(page)(true);
-  page.docs.docs = all.slice(1);
-  assert.equal(listed(), first);
-  page.docs.docs = [all[2], all[1], ...all.slice(3)];
-  assert.equal(listed(), first, "nor in another order");
-  pointer(page)(false);
-  assert.notEqual(listed(), first);
 });
 
 test("a card asked again from behind the button comes out once the pointer has gone", async () => {
@@ -3745,7 +3700,6 @@ const PARTS = [
   "shipped",
   "asked",
   "agents",
-  "docs",
   "reviews",
   "loose",
   "wrong",
@@ -4028,39 +3982,6 @@ for (const [width, more] of [
       host.slow = false;
     }
   });
-
-test("the lines the side column has to spare settle as a section comes and goes, at any height", async () => {
-  const page = await everySection(),
-    { docs } = page.docs,
-    count = (el, accept) => findAll(el, accept).length;
-  // One frame after another as Herdr has them: the page, with its views as they last were, then what it measures, then the views.
-  let tall = 0;
-  const settles = () => {
-    for (let frames = 1; frames < 40; frames++) {
-      const asked = page.pageDraws(),
-        column = findAll(page.draw(), (el) => el.handlers?.on_size_change && find(el, "section-commits")).at(-1),
-        now =
-          100 * count(column, (el) => /^section-/.test(el.elementId ?? "")) +
-          20 * count(column, (el) => style(el, "line_height") === "20px");
-      if (now !== tall) column.handlers.on_size_change({ height: now }, page.cx);
-      tall = now;
-      page.moment();
-      if (page.pageDraws() === asked) return frames;
-    }
-    return Infinity;
-  };
-  let spread = 0;
-  for (let height = 700; height <= 1700; height += 20) {
-    page.docs.height = height;
-    for (const some of [docs, [], docs]) {
-      page.docs.docs = some;
-      const frames = settles();
-      assert.ok(frames <= 4, `${frames} frames at ${height} with ${some.length} docs`);
-    }
-    spread = Math.max(spread, page.it.linesShown());
-  }
-  assert.ok(spread > 2, "there were lines to share out");
-});
 
 test("the agents' table sorts by the heading that's pressed, keeps that, and has what needs you on top", async () => {
   const facts = {

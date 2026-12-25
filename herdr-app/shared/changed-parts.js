@@ -14,7 +14,6 @@ export const PARTS = {
   "home-shipped": "Shipped, on Home",
   "home-asked": "Your requests, on Home",
   "home-agents": "Agents on Home",
-  "home-docs": "Docs on Home",
   "home-wrong": "Went wrong, on Home",
   "home-repos": "Repos, on Home",
   "home-commits": "Commits, on Home",

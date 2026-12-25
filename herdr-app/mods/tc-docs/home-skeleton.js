@@ -1,4 +1,4 @@
-// Home's parts that come out of the activity log or the docs, which take a second to read after a start. Each keeps the room it had last
+// Home's parts that come out of the activity log, which takes a second to read after a start. Each keeps the room it had last
 // time from the first draw, so nothing under it jumps, and shows bars for its words if the wait is long enough to see.
 
 import { div } from "gpui-kit";
@@ -19,7 +19,7 @@ const MARK = 14,
   CARDS_GAP = 10,
   HEAD = ROW + 8, // A heading, and the space under it.
   TURNS_MOST = 2000, // How long bars wait for every part to have its turn once what they stand for was read.
-  GIVES_UP = 8000; // What needs you then says it can't tell. The log and the docs are read again, so their bars stay, and only stop pulsing.
+  GIVES_UP = 8000; // What needs you then says it can't tell. The log is read again, so its bars stay, and only stop pulsing.
 
 // A row as it was: { inset, mark, tag, lines, end, up, low, size, under }, `inset` for how far in it starts, `mark` for an icon before its
 // words or `tag` for how wide what's there instead is, how wide each of its `lines` is, the first `titles` of them `size` large, and `end` what ends the first. `under` is a line
@@ -126,13 +126,12 @@ const headed = (t, { px, rows: [top] }) => {
 };
 
 // By the name of the part's function: what it's headed, what stands for its rows, and whether it's only ever about today, so tomorrow it has no
-// room to hold. All but the docs and what needs you come out of the log.
+// room to hold. All but what needs you come out of the log.
 const LATE = {
   shipped: ["Shipped", listOf(LINE_PAD), true],
   needs: [null, headed], // Its headline is what it waits for.
   asked: ["Your requests", listOf(8)],
   board: ["Your requests", boardBars],
-  docs: ["Docs", listOf(6)],
   wrong: ["Went wrong", listOf(LINE_PAD)],
 };
 // `was` with the lengths of what came, in the same bars: one goes to another length, never to another place. What only one of them has stays.
@@ -160,13 +159,12 @@ function keptPanes() {
 
 export class HomeSkeleton {
   constructor() {
-    this.wait = new Wait(); // For the log, and one for the docs, since either can be there first.
-    this.docsWait = new Wait();
+    this.wait = new Wait(); // For the log.
     this.needsWait = new Wait(); // The sidebar says what needs you.
-    this.hasDocs = this.hasNeeds = false;
+    this.hasNeeds = false;
     this.hasLog = false;
     this.due = new Set(); // The parts on Home that haven't been drawn since what they're made of was read.
-    this.failed = {}; // Whether the last read of the `log` or the `docs` ended in an error. Another one follows.
+    this.failed = false; // Whether the last read of the log ended in an error. Another one follows.
     this.sizes = new Map();
     this.high = new Map(); // How tall each part's words are, once they've been drawn.
     this.held = new Map(); // The room each part had as the bars came up, and what they stood for.
@@ -197,21 +195,19 @@ export class HomeSkeleton {
     this.kept = { ...this.kept, side: px };
     this.changed = true;
   }
-  // `ready` says whether the log has been read, and `docs` whether they have. `unsure` says that something is kept of what needs you, which
+  // `ready` says whether the log has been read. `unsure` says that something is kept of what needs you, which
   // the sidebar only has to look at again: its room waits empty for that moment, with no bars to come and go.
-  start(cx, ready, docs, unsure = () => false) {
+  start(cx, ready, unsure = () => false) {
     this.wait.start(cx, () => !ready());
-    this.docsWait.start(cx, () => !docs());
     this.needsWait.start(cx, () => !this.hasNeeds && !unsure());
     cx.timer.after(GIVES_UP, (cx) => {
-      this.over = this.wait.calm = this.docsWait.calm = true;
-      if (!ready() || !docs() || !this.hasNeeds) cx.notify();
+      this.over = this.wait.calm = true;
+      if (!ready() || !this.hasNeeds) cx.notify();
     });
   }
   // Each draw, before any of its parts.
-  look(ready, docs, cx, needs = this.hasNeeds, failed = {}) {
+  look(ready, cx, needs = this.hasNeeds, failed = false) {
     this.hasLog = ready;
-    this.hasDocs = docs;
     this.failed = failed;
     this.hasNeeds ||= needs; // It can be gone for a moment later on, when what it last said is still up.
     this.due.clear();
@@ -232,16 +228,11 @@ export class HomeSkeleton {
         return false;
       };
     this.needsWait.look((this.hasNeeds || this.over) && haveHad(this.needsWait), cx);
-    this.wait.look((this.hasLog && haveHad(this.wait)) || failed.log, cx);
-    this.docsWait.look((this.hasDocs && haveHad(this.docsWait)) || failed.docs, cx);
+    this.wait.look((this.hasLog && haveHad(this.wait)) || failed, cx);
   }
   // Whether what the part `name` is made of has been read. `log` says it for the log.
   knows(name, log) {
-    return name === "docs" ? this.hasDocs : name === "needs" ? this.hasNeeds : log;
-  }
-  // Whether the docs' room is only held so far.
-  get awaitsDocs() {
-    return !this.hasDocs && this.tall("docs") > 0;
+    return name === "needs" ? this.hasNeeds : log;
   }
   // How tall a part was, once it's all there. What only today has is nothing to wait for tomorrow.
   note(name, tall) {
@@ -281,7 +272,7 @@ export class HomeSkeleton {
     const read = !holds && this.knows(name, log),
       wait = this.waitOf(name),
       ready = read || Boolean(el) || (!holds && name === "needs" && Boolean(this.over)),
-      fails = !ready && !this.knows(name, log) && name !== "needs" && this.failed[name === "docs" ? "docs" : "log"],
+      fails = !ready && !this.knows(name, log) && name !== "needs" && this.failed,
       hasBars = wait.bars !== null,
       { px } = this.room(name, wait);
     if (!ready) this.due.add(name);
@@ -332,7 +323,7 @@ export class HomeSkeleton {
     return { px, rows: [{ ...top, size: this.headline }] };
   }
   waitOf(name) {
-    return { docs: this.docsWait, needs: this.needsWait }[name] ?? this.wait;
+    return name === "needs" ? this.needsWait : this.wait;
   }
   // Its heading is known, so that's there from the first draw and never fades.
   bars(t, name, ready) {

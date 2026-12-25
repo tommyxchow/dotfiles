@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
 const { parseDoc } = await loadMod("tc-docs/docs.js");
-const { readsIn, readFirst } = await loadMod("tc-docs/reads.js");
+const { readsIn } = await loadMod("tc-docs/reads.js");
 
 const NOW = Date.parse("2026-12-23T21:00:00"),
   DAY = 86_400_000,
@@ -73,13 +73,4 @@ test("its session can say it's worth a read, and why, in a line the page leaves 
 test("the reason is what the doc found, not where its work stands", () => {
   const parts = ["**TL;DR**\n\n- Live on this PC since 12/21, as 8331a6ef.\n- One page wins.", LESSON, PICTURES];
   assert.equal(readsIn([doc("nav/plan.md", { parts })], NEW, undefined, NOW)[0].says, "One page wins.");
-});
-
-test("Home has the unread ones worth a read first, then the other unread ones, two never opened, and the rest", () => {
-  const [a, b, c, d, e, f] = "abcdef".split("").map((task) => ({ task })),
-    reads = [e, b, d, f].map((one) => ({ doc: one }));
-  assert.deepEqual(
-    readFirst([a, b], [c, d, e, f], reads).map(({ task }) => task),
-    ["b", "a", "e", "d", "c", "f"],
-  );
 });

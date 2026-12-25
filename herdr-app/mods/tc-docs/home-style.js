@@ -42,7 +42,6 @@ const ROWS = {
   ],
   shipped: [3, 12, 18],
   reviews: [2, 5, 8],
-  docs: [2, 3, 8],
   repos: [2, 3, 5],
 };
 // The table of steps on Agents: a step's column, the one that says how it stands now, and from how much room each fits.
@@ -97,8 +96,6 @@ export function columnsOf(room) {
 // row's highlight reaches past the words it lines up.
 export const TABLE_ROW = 50,
   REACH = 8;
-// From how much room a doc's row has its kind beside its title.
-export const KIND_AT = 480;
 // A card's padding, tighter on a short page, and from how much room its buttons sit beside the words.
 export const CARD_X = 13,
   CARD_Y = 10,
