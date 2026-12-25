@@ -941,8 +941,15 @@ export const lights =
   (el) =>
     t.motion instanceof Motion ? el.relative().child(t.motion.layer(id, { radius, color, press, on })) : el;
 
+// For a right click that opens a menu, which takes the pointer without Herdr saying it left: puts out the row, or it stays lit
+// with its buttons there until the pointer is back on it.
+export const putOut = (t, cx) => {
+  if (!(t.motion instanceof Motion)) return;
+  t.motion.away();
+  cx.notify();
+};
 // A quiet link that only goes to a page, unseen until the pointer is on `by`, the name of the highlight or the part around it
-// (`hovering`). It keeps its room, so nothing moves as it comes. One that does something stays in sight instead.
+// (`hovering`). It keeps its room, so nothing moves as it comes. One that does something with its row is `trade` (row-end.js), or stays in sight.
 // With `gives`, what goes as the link comes, where the two have only one spot.
 export const shy = (t, by, el, { gives = false } = {}) => {
   if (!(t.motion instanceof Motion)) return el;

@@ -4,16 +4,19 @@
 // instead of doing anything.
 
 import { svg } from "gpui-kit";
-import { exec, focused, openOverlay, panes, run, spaces } from "herdr";
-import { terminals } from "./shared/one-read.js";
+import { exec, focused, openOverlay, panes, readTextFile, run, spaces } from "herdr";
+import { setShared, terminals } from "./shared/one-read.js";
 import { closePane, closeSpace, closeTab, removeWorktree } from "./shared/close-tab.js";
 import { PLACES, besideWhat, isThere, openAt, openDoc, openPageTab, whyNot } from "./shared/docs-open.js";
 import { goToSession } from "./shared/doc-session.js";
+import { dismiss } from "./shared/failures.js";
 import { called } from "./shared/hq.js";
 import { PAGES, pageAt, pageOf } from "./shared/pages.js";
+import { openOut, outArrow } from "./shared/outward.js";
 import { PANELS, openPanelTab } from "./shared/panel-tab.js";
 import { programMark } from "./shared/program-mark.js";
 import { rename } from "./shared/rename.js";
+import { PIN, REVISIT, UNPIN, WAVED, WAVE_OFF } from "./shared/row-end.js";
 import { STARTS } from "./shared/start-agent.js";
 import { shortcutFor } from "./shared/shortcut.js";
 import { ICON } from "./shared/look.js";
@@ -81,7 +84,7 @@ export function strapRows({ pane }) {
 }
 
 // An agent's row in the sidebar.
-export const agentRows = ({ address, doc }) => [
+export const agentRows = ({ address, doc, pinned = null }) => [
   { id: "agent-session", label: "Go to session", icon: "terminal", go: () => goToSession(address) },
   {
     id: "agent-doc",
@@ -89,6 +92,64 @@ export const agentRows = ({ address, doc }) => [
     icon: "mods/tc-docs/file-text.svg",
     go: () => openDoc(doc),
     ...(!doc && { off: true, hint: "none yet" }),
+  },
+  ...(pinned === null
+    ? []
+    : [
+        {
+          id: "agent-pin",
+          label: pinned ? UNPIN : PIN,
+          icon: pinned ? "pin-off" : "pin",
+          go: () => run("terminal.pin", { terminal: address, pinned: !pinned }),
+        },
+      ]),
+];
+
+// A push that CI failed, in the sidebar and on Home, and `stays` once it's dismissed, when its row has Undo. `go` is given the menu's own `cx`.
+export const failureRows = (t, { failure, stays = false }) => [
+  {
+    id: "failure-open",
+    label: /\/\/github\.com\//.test(failure.url) ? "Open on GitHub" : "Open its page",
+    icon: outArrow(t, t.muted).size(ICON),
+    go: (cx) => openOut(failure.url, cx),
+  },
+  ...(stays ? [] : [{ id: "failure-dismiss", label: "Dismiss", icon: "x", go: (cx) => dismiss(failure, cx) }]),
+];
+
+// A question you answered, in the sidebar: its doc, there, or its entry in Activity when the doc has gone since, as a press on its row does.
+export const decidedRows = ({ path, id, entry }) => [
+  {
+    id: "decided-doc",
+    label: REVISIT,
+    icon: "mods/tc-docs/file-text.svg",
+    // It has no owner, since the menu closes first.
+    go: (cx) =>
+      cx.spawn(
+        async () => {
+          const there = (await readTextFile(path).catch(() => null)) != null;
+          run(there ? `tc-docs.read=${path}#${id}` : `tc-docs.activity=decided/${entry}`);
+        },
+        { owner: null },
+      ),
+  },
+];
+
+// A doc under Reads.
+export const readRows = ({ path }) => [
+  {
+    id: "read-open",
+    label: "Open it",
+    icon: "mods/tc-docs/file-text.svg",
+    go: () => run(`tc-docs.read-worth=${path}`),
+  },
+  {
+    id: "read-off",
+    label: WAVE_OFF,
+    icon: "x",
+    go: () => {
+      setShared(WAVED, { path, at: Date.now() });
+      run(`tc-docs.wave-off=${path}`);
+    },
   },
 ];
 

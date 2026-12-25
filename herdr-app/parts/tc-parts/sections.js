@@ -76,7 +76,7 @@ import { headlineColor, lamp, pageEdge } from "./shared/lamp.js";
 import { CARD_RADIUS, ICON, RADIUS, TEXT, WORDS_TALL, isDark, lookOf, nested, raised } from "./shared/look.js";
 import { pageOf as docOf } from "./shared/markdown.js";
 import { Menu } from "./shared/menu.js";
-import { checkOver, foldArrow, folderIcon, gapArrow, lifted, swap } from "./shared/motion.js";
+import { checkOver, foldArrow, folderIcon, gapArrow, lifted, lit, swap } from "./shared/motion.js";
 import { outArrow } from "./shared/outward.js";
 import { failed, notice, quoted } from "./shared/notice.js";
 import { CodeButtons, SectionLinks, copyButton, drawPiece } from "./shared/page.js";
@@ -89,6 +89,7 @@ import { dismissMark, failureCard, failureFoot, failureLine, failureStory, rowBu
 import { tellKept } from "./shared/tell.js";
 import { reviewCard } from "./shared/review-card.js";
 import { row } from "./shared/row.js";
+import { PIN, trade } from "./shared/row-end.js";
 import { copyMark } from "./shared/select.js";
 import { sendFailure } from "./shared/send.js";
 import { named, namedLines, tipNaming } from "./shared/session-line.js";
@@ -784,6 +785,34 @@ const ROWS = {
         ["Selected", one("", true)],
         ["Selected, pointed at", one("@over", true)],
         ["Long", one("-long", false, LONG)],
+      ];
+    }),
+    part("The end of a row", (t, v) => {
+      const one = (end, icon, rest, more) => {
+        const id = `end-${icon}${end}`;
+        return lit(t, id, h_flex())
+          .w(240)
+          .h(30)
+          .px(8)
+          .gap(8)
+          .items_center()
+          .child(div().flex_1().min_w(0).truncate().child("nav-flicker"))
+          .child(
+            trade(t, id, rest && div().h(18).line_height("18px").text_color(t.dim).child(rest), {
+              id: `${id}-does`,
+              icon: own(icon),
+              tip: PIN,
+              line: 18,
+              does: none,
+              ...more,
+            }),
+          );
+      };
+      return [
+        ...v.held((end) => one(end, "x", clock(NOW))),
+        ["With nothing there at rest", one("", "pin", null)],
+        ["With nothing there, pointed at", one("@over", "pin", null)],
+        ["Kept there", one("", "check", clock(NOW), { keeps: true })],
       ];
     }),
     part("Heading in the sidebar", (t) => {

@@ -7,8 +7,8 @@
 // - Closing a pane, a tab or a space asks first while an agent in it is working or waits on you, and so does removing a worktree (shared/close-tab.js).
 // - A space's menu is told by the sidebar whether it's a worktree, so its rows don't come in after it opens.
 //
-// props: { tab: "pane" | "tab" | "space" | "new" | "copy" | "page" | "strap" | "agent", target }, as Herdr gives a terminal's. "copy" is ours, for what a
-// tooltip can only show (offersCopy in shared/open-menu.js), and "page" for where one of our pages goes (shared/page-buttons.js), and "strap" for a session alone in its tab (tc-tabs), and "agent" for an agent's row in the sidebar.
+// props: { tab: "pane" | "tab" | "space" | "new" | "copy" | "page" | "strap" | "agent" | "failure" | "read" | "decided", target }, as Herdr gives a terminal's. "copy" is ours, for what a
+// tooltip can only show (offersCopy in shared/open-menu.js), and "page" for where one of our pages goes (shared/page-buttons.js), and "strap" for a session alone in its tab (tc-tabs), and "agent", "failure", "read" and "decided" for an agent's row in the sidebar, a failed push's, a doc's under Reads and an answered question's.
 
 import { View, div, svg } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
@@ -18,9 +18,12 @@ import {
   agentRows,
   checkoutOf,
   copyRows,
+  failureRows,
   newRows,
   paneRows,
   placeRows,
+  readRows,
+  decidedRows,
   spaceRows,
   strapRows,
   tabRows,
@@ -91,7 +94,13 @@ export default class Menu extends View {
                 ? strapRows(target)
                 : tab === "agent"
                   ? agentRows(target)
-                  : paneRows(target);
+                  : tab === "failure"
+                    ? failureRows(t, target)
+                    : tab === "read"
+                      ? readRows(target)
+                      : tab === "decided"
+                        ? decidedRows(target)
+                        : paneRows(target);
   }
 
   choose(row, cx) {
@@ -102,7 +111,7 @@ export default class Menu extends View {
     }
     if (row.copies) cx.write_to_clipboard(row.copies);
     closeOverlay(props().overlay);
-    row.go?.();
+    row.go?.(cx);
   }
   paint(color) {
     const id = props().target.id;
@@ -198,7 +207,7 @@ export default class Menu extends View {
     const t = dress(this.motion.on(theme(), cx)),
       rows = this.rows(t),
       { box, line, faint } = lookOf(t),
-      framed = !["tab", "space", "new", "copy", "page", "strap", "agent"].includes(props()?.tab);
+      framed = (props()?.tab ?? "pane") === "pane"; // Herdr opens that one, and `openMenu` every other, with no frame.
     const corner = nested(framed ? HERDRS : box, FLOAT_PAD + 1); // Its padding and the line around it in from the edge.
     const menu = v_flex()
       .id("tc-menu")

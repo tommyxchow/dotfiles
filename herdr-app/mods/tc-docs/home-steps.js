@@ -18,7 +18,7 @@ import { stateMark, stateName, stateWords, stepState } from "./shared/work-state
 import { byline, grouped, shareline } from "./shared/work-rows.js";
 import { named as naming, namedPx, tipNaming, whoAre } from "./shared/session-line.js";
 import { whoHas } from "./shared/failures.js";
-import { failureCard, failureLine, rowButton } from "./shared/failure-view.js";
+import { failureCard, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
 import { goTo, heading, icon, pressable, rows, section } from "./home-parts.js";
 import { OUT_GAP, outArrow } from "./shared/outward.js";
 import { LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
@@ -204,6 +204,7 @@ function failed(t, row, clicks, cards) {
     leaving(cx);
     clicks.press(row, cx, goTo);
   })
+    .map(failureMenu(t, failure, leaving))
     .h(ROW)
     .gap(8)
     .items_center()

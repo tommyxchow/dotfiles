@@ -70,6 +70,7 @@ import { TEXT, ICON, lookOf, nested } from "./shared/look.js";
 import { inProject, isMany, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
+import { PIN, UNPIN, trade } from "./shared/row-end.js";
 import { openSession } from "./shared/session-window.js";
 import { Slides } from "./shared/slides.js";
 import { NO_FILL, foldArrow, lights, picked } from "./shared/motion.js";
@@ -731,6 +732,9 @@ export class AgentList {
   // A right click on an agent's row: its session, and its doc.
   menuOf(t, k, e, cx) {
     if (!k) return;
+    // Null for one that can't be pinned: HQ, and a helper, which has no row of its own.
+    const row = isHq(k) ? null : this.current(terminals()).list.find(({ address }) => address === k.address),
+      pins = row ? Boolean(row.pinned) : null;
     cx.stop_propagation();
     t.motion.away();
     this.hovered = null;
@@ -738,8 +742,8 @@ export class AgentList {
     cx.notify();
     openMenu(
       e.position,
-      { width: 190, height: menuTall(2) },
-      { tab: "agent", target: { address: k.address, doc: this.work?.of(k).plan?.path ?? null } },
+      { width: 190, height: menuTall(pins === null ? 2 : 3) },
+      { tab: "agent", target: { address: k.address, doc: this.work?.of(k).plan?.path ?? null, pinned: pins } },
     );
   }
 
@@ -1066,22 +1070,30 @@ export class AgentList {
     });
     const under = lead ? this.holding(t, room) : null,
       inWords = !lead && room - beside >= WORDS_FROM_PX && statusPx(room - beside);
+    // Whether it's pinned shows at rest, and pinning it comes under the pointer in the same spot.
     const pin = () =>
-      div()
-        .id(`pin-${a.address}`)
-        .p(2)
-        .rounded(4)
-        .flex_none()
-        .text_color(look.faint)
-        .cursor_pointer()
-        .map(lights(t, `pin-${a.address}`, { radius: 4 }))
-        .hover((s) => s.text_color(t.foreground))
-        .map(tipOn(t, `pin-${a.address}`, a.pinned ? "Unpin" : "Pin to the top"))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          this.togglePin(a, cx);
-        })
-        .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(ICON));
+      trade(
+        t,
+        `agent-${a.address}`,
+        a.pinned
+          ? h_flex()
+              .w(ICON)
+              .h(LINE_PX)
+              .items_center()
+              .justify_center()
+              .child(svg("mods/tc-docs/pin-fill.svg").size(12).text_color(look.faint))
+          : null,
+        {
+          id: `pin-${a.address}`,
+          icon: `mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`,
+          tip: a.pinned ? UNPIN : PIN,
+          line: LINE_PX,
+          does: (cx) => {
+            t.motion.away();
+            this.togglePin(a, cx);
+          },
+        },
+      );
     const row = v_flex()
       .id(`agent-${a.address}`)
       .px(ROW_X)
@@ -1171,16 +1183,7 @@ export class AgentList {
           )
           // The fold sits beside the name, so the free width comes after it.
           .when(members.length > 0, (el) => el.child(div().flex_1()))
-          .when(!lead, (el) =>
-            el.child(
-              h_flex()
-                .id(`pin-slot-${a.address}`)
-                .w(PIN_PX)
-                .flex_none()
-                .justify_end()
-                .children(hovered ? [pin()] : []),
-            ),
-          )
+          .when(!lead, (el) => el.child(h_flex().id(`pin-slot-${a.address}`).w(PIN_PX).flex_none().child(pin())))
           // HQ has no steps, so its state is the mark alone and its line has the room.
           .child(
             (lead ? mark(t, this.marked(k, a.status), ring) : this.stands(t, k, a.status, { room, beside, ring })).id(
@@ -1522,7 +1525,7 @@ export class AgentList {
     this.finishes.keep(new Set(ordered.map(({ agent }) => agent.address)));
     const missed = window()?.active === false || t.motion.catchingUp();
     for (const { agent: a } of ordered) this.finishes.see(a.address, this.ended(a), t.motion.cx, missed);
-    // HQ and pinned agents lead with no heading over them: their place says it, and so does the pin on hover.
+    // HQ and pinned agents lead with no heading over them: their place says it, and so does a pinned one's pin.
     const choices = helperChoices();
     const foldedOf = (a) => helpersFolded(a.address, helpers.get(a.address), choices);
     const groups = leads.length ? [{ id: "leads", members: leads }] : [];

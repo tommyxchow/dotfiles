@@ -337,3 +337,46 @@ test("a right click on an agent goes to its session or its doc, and says when it
   assert.ok(text(find(none.draw(), "menu-agent-doc")).includes("none yet"));
   assert.equal(find(none.draw(), "menu-agent-doc").handlers?.on_click, undefined);
 });
+
+test("what comes on a sidebar row under the pointer is in its menu too, for a touch screen", async () => {
+  const names = async (tab, target) => (await open({ tab, target })).names();
+  for (const [pinned, says] of [
+    [false, "Pin to the top"],
+    [true, "Unpin"],
+  ]) {
+    const menu = await open({ tab: "agent", target: { address: "k1", doc: null, pinned } });
+    assert.ok(menu.names().includes(says));
+    menu.click("menu-agent-pin");
+    assert.deepEqual(host.ran.find(([name]) => name === "terminal.pin")[1], { terminal: "k1", pinned: !pinned });
+    host.ran.length = 0;
+  }
+  const failure = { url: "https://github.com/a/b/actions/runs/1" };
+  const target = { path: "/docs/nav/plan.md", id: "20", entry: "e1" };
+  for (const [readTextFile, goes] of [
+    [async () => "# Nav", "tc-docs.read=/docs/nav/plan.md#20"],
+    [() => Promise.reject(new Error("gone")), "tc-docs.activity=decided/e1"],
+  ]) {
+    const decided = await open({ tab: "decided", target }, { readTextFile });
+    assert.deepEqual(decided.names(), ["Open its doc at this question"]);
+    decided.click("menu-decided-doc");
+    await new Promise(setImmediate);
+    assert.deepEqual(host.ran.at(-1)[0], goes);
+  }
+  // Ours have a box and a shadow of their own, and close on a press beside them: only a terminal's is in Herdr's frame.
+  for (const [tab, target] of [
+    ["agent", { address: "k1", doc: null }],
+    ["failure", { failure }],
+    ["read", { path: "/docs/nav/plan.md" }],
+    ["decided", { path: "/docs/nav/plan.md", id: "20" }],
+  ])
+    assert.ok(find((await open({ tab, target })).draw(), "menu-shade"), tab);
+  assert.equal(find((await open({ tab: "pane", target: { id: "p1" } })).draw(), "menu-shade"), null);
+  assert.deepEqual(await names("failure", { failure }), ["Open on GitHub", "Dismiss"]);
+  assert.deepEqual(await names("failure", { failure, stays: true }), ["Open on GitHub"]);
+  assert.deepEqual(await names("failure", { failure: { url: "https://ci.example/1" } }), ["Open its page", "Dismiss"]);
+  const read = await open({ tab: "read", target: { path: "/docs/nav/plan.md" } });
+  assert.deepEqual(read.names(), ["Open it", "Don't show this here again"]);
+  read.click("menu-read-off");
+  assert.equal(host.state.shared["tc.reads.waved"].path, "/docs/nav/plan.md");
+  assert.ok(host.ran.some(([name]) => name === "tc-docs.wave-off=/docs/nav/plan.md"));
+});

@@ -9,11 +9,13 @@ import { GAP, HEADING_BOTTOM, HEADING_TOP, LINE_PX, heading, line } from "./part
 import { READS } from "./shared/docs-page.js";
 import { textButton } from "./shared/buttons.js";
 import { docCard } from "./shared/inbox-cards.js";
-import { ICON, ROW, lookOf, nested } from "./shared/look.js";
-import { lights, shy } from "./shared/motion.js";
+import { ICON, ROW, lookOf } from "./shared/look.js";
+import { lights, putOut } from "./shared/motion.js";
+import { menuTall, openMenu } from "./shared/open-menu.js";
 import { here } from "./shared/projects.js";
-import { scrollBar } from "./shared/scroll-bar.js";
+import { WAVED, WAVE_OFF, trade } from "./shared/row-end.js";
 import { tipOn } from "./shared/tip.js";
+import { scrollBar } from "./shared/scroll-bar.js";
 
 const TITLE = "Reads",
   SAYS = "Docs worth a read when nothing waits on you",
@@ -23,6 +25,7 @@ const TITLE = "Reads",
 export const READS_FOLD = "reads";
 export const READS_PX = HEADING_TOP + ROW + HEADING_BOTTOM + UNDER;
 
+const STAYS_MS = 6000; // How long one waved off from its menu keeps its place, as long as other Undos do.
 const LINES = 2; // A row's: its title with how long it takes, and why it's worth it.
 const lengthOf = ({ minutes, pictures }) =>
   `${minutes} min read${pictures ? ` with ${pictures > 1 ? "images" : "an image"}` : ""}`;
@@ -30,6 +33,8 @@ const lengthOf = ({ minutes, pictures }) =>
 export class ReadsRow {
   docs = [];
   waved = new Set(); // Those waved off that still hold their place, with an Undo, until the pointer is off the lists.
+  asked = shared(WAVED)?.at ?? null; // The last one waved off from its menu, and until when it keeps its place.
+  stays = 0;
   rows = [];
   laid = []; // As the Inbox's own rows are noted, for how tall they are.
   scroll = ScrollHandle.new();
@@ -46,18 +51,31 @@ export class ReadsRow {
   // What it has for this draw. It holds still under the pointer with the rest of the list, so a question that comes in then
   // doesn't take the row you're about to press.
   look(t, answers) {
-    const { inbox } = this;
-    if (!inbox.split.still.held) {
+    const { inbox } = this,
+      asked = shared(WAVED),
+      now = Date.now();
+    if (asked && asked.at !== this.asked) {
+      this.asked = asked.at;
+      if (now - asked.at < STAYS_MS && this.docs.some(({ path }) => path === asked.path)) {
+        this.waved.add(asked.path);
+        this.keep(asked.at, inbox.motion?.cx);
+      }
+    }
+    const clear = inbox.quiet(answers)?.kind === "clear";
+    if (!clear) this.stays = 0;
+    if (!inbox.split.still.held && now >= this.stays) {
       this.waved.clear();
-      this.docs =
-        inbox.quiet(answers)?.kind === "clear"
-          ? here(shared(READS) ?? [], ({ path }) => inbox.owner(path).project).slice(0, SHOWN)
-          : [];
+      this.docs = clear ? here(shared(READS) ?? [], ({ path }) => inbox.owner(path).project).slice(0, SHOWN) : [];
     }
     const { laid } = inbox;
     this.laid = inbox.laid = [];
     this.rows = this.open || this.folding ? this.docs.map((doc) => this.row(t, doc)) : [];
     inbox.laid = laid;
+  }
+  // One waved off with the pointer elsewhere, from its menu or by the keyboard, keeps its place and its Undo until then.
+  keep(since, cx) {
+    this.stays = since + STAYS_MS;
+    cx?.timer.after(this.stays - Date.now(), (cx) => cx.notify());
   }
   // How much of the Inbox's height it takes.
   tall() {
@@ -122,6 +140,7 @@ export class ReadsRow {
       .items_center()
       .child(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(faint));
     const wave = (away, cx) => {
+      if (away && !inbox.split.still.held) this.keep(Date.now(), cx);
       if (away) this.waved.add(path);
       else this.waved.delete(path);
       run(`tc-docs.wave-${away ? "off" : "back"}=${path}`);
@@ -144,6 +163,12 @@ export class ReadsRow {
       .cursor_pointer()
       .map(lights(t, id))
       .on_click((_e, cx) => inbox.leave(cx, () => run(`tc-docs.read-worth=${path}`)))
+      .on_mouse_down("right", (e, cx) => {
+        cx.stop_propagation();
+        inbox.cards.reset();
+        putOut(t, cx);
+        openMenu(e.position, { width: 230, height: menuTall(2) }, { tab: "read", target: { path } });
+      })
       .child(
         v_flex()
           .flex_1()
@@ -154,23 +179,13 @@ export class ReadsRow {
               .child(line(title).flex_1().min_w(0))
               // How long it takes gives its place to the way to wave it off while the pointer is here, so neither moves the title.
               .child(
-                div()
-                  .relative()
-                  .flex_none()
-                  .child(shy(t, id, this.length(t, doc), { gives: true }))
-                  .child(
-                    div()
-                      .absolute()
-                      .top(0)
-                      .right(0)
-                      .child(
-                        shy(
-                          t,
-                          id,
-                          this.waveOff(t, `${id}-off`, (cx) => wave(true, cx)),
-                        ),
-                      ),
-                  ),
+                trade(t, id, this.length(t, doc), {
+                  id: `${id}-off`,
+                  icon: "mods/tc-docs/x.svg",
+                  tip: WAVE_OFF,
+                  line: LINE_PX,
+                  does: (cx) => wave(true, cx),
+                }),
               ),
           )
           .child(line(says).text_color(t.muted)),
@@ -195,27 +210,5 @@ export class ReadsRow {
       .text_color(lookOf(t).faint)
       .children(pictures ? [svg("mods/tc-docs/image.svg").size(ICON).flex_none()] : [])
       .child(line(`${minutes} min read`));
-  }
-  // It takes no more height than its line.
-  waveOff(t, id, go) {
-    const radius = nested(lookOf(t).corner, 4);
-    return h_flex()
-      .id(id)
-      .size(LINE_PX + 6)
-      .m(-3)
-      .flex_none()
-      .items_center()
-      .justify_center()
-      .rounded(radius)
-      .cursor_pointer()
-      .text_color(t.muted)
-      .map(tipOn(t, id, "Don't show this here again"))
-      .map(lights(t, id, { radius, color: t.selected }))
-      .hover((s) => s.text_color(t.foreground))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        go(cx);
-      })
-      .child(svg("mods/tc-docs/x.svg").size(ICON));
   }
 }

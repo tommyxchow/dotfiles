@@ -12,7 +12,9 @@ import { goToSession } from "./doc-session.js";
 import { dismiss, isAsked, startFix, takerOf, undismiss, whatFailed, whoHas, whyOf } from "./failures.js";
 import { CARD_ROOM, CardParts, tooLong } from "./hover-card.js";
 import { textPx } from "./lines.js";
+import { putOut } from "./motion.js";
 import { ICON, TEXT, lookOf } from "./look.js";
+import { menuTall, openMenu } from "./open-menu.js";
 import { openOut } from "./outward.js";
 import { selectable } from "./select.js";
 import { inProject } from "./projects.js";
@@ -64,6 +66,22 @@ export const dismissMark = (t, id, failure) =>
   whoHas(failure).undo
     ? null
     : iconButton(`${id}-dismiss`, "mods/tc-docs/x.svg", true, t, (cx) => dismiss(failure, cx), "Dismiss");
+
+// A right click on its row, on any page: where it's read, and Dismiss until it is. `leaving` is done before the menu opens.
+export const failureMenu =
+  (t, failure, leaving = () => {}) =>
+  (el) =>
+    el.on_mouse_down("right", (e, cx) => {
+      cx.stop_propagation();
+      leaving(cx);
+      putOut(t, cx);
+      const stays = Boolean(whoHas(failure).undo);
+      openMenu(
+        e.position,
+        { width: 190, height: menuTall(stays ? 1 : 2) },
+        { tab: "failure", target: { failure, stays } },
+      );
+    });
 
 // To where it's read: a run of GitHub's, the pull request itself, or the page of another service that checks it.
 function runLink(t, id, { url }) {

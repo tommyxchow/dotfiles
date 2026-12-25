@@ -1207,7 +1207,7 @@ test("a session in the small town has the card of its row on a rest, its doc in 
   assert.equal(went, JSON.stringify(host.ran), "where a click on its row goes");
   row("town-pet-nav").handlers.on_mouse_down({ position: { x: 5, y: 5 } }, { ...cx, stop_propagation() {} });
   const [, menu] = host.ran.findLast(([name]) => name === "openOverlay");
-  assert.deepEqual(menu.props.target, { address: "nav", doc: "C:/docs/nav/plan.md" });
+  assert.deepEqual(menu.props.target, { address: "nav", doc: "C:/docs/nav/plan.md", pinned: false });
   assert.equal(row("town-nav-inside"), null, "the menu takes the card's place");
   // One nothing is known of yet still says who it is.
   assert.equal(row("town-pet-nav-face").tip, undefined);

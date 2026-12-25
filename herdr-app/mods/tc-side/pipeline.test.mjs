@@ -708,6 +708,21 @@ test("a failure knows its run, its folder here, and whether a newer push is bein
   assert.deepEqual([one.failure.url, one.failure.number, one.failure.main], ["https://ci/run-1", 1, false]);
 });
 
+test("a right click on a failed push offers what its row does, with Dismiss gone once it's dismissed", async () => {
+  const { row, cx } = await sidebar(() => answer([fresh("a", "failed")])),
+    id = "work-push-/code/app/.git-main-a",
+    offers = () => {
+      row(id).handlers["on_mouse_down right"]({ position: { x: 90, y: 400 } }, cx);
+      const { tab, target } = host.ran.at(-1)[1].props;
+      return [tab, target.stays, target.failure.url];
+    },
+    [, , url] = offers();
+  assert.deepEqual(offers(), ["failure", false, url]);
+  const { dismiss } = await import("../../shared/failures.js");
+  dismiss(host.ran.at(-1)[1].props.target.failure, cx);
+  assert.deepEqual(offers(), ["failure", true, url], "its row has Undo then");
+});
+
 test("a session that closed is still named as the one that pushed it", async () => {
   const { row, minute, settle } = await sidebar(() => answer([fresh("a", "failed")])),
     id = "work-push-/code/app/.git-main-a";

@@ -7254,6 +7254,49 @@ test("Reads stays as you left it, opens a doc, and isn't there while something w
   assert.equal(row("section-reads"), null, "nothing worth reading");
 });
 
+test("a right click on a doc under Reads puts its row out, and one waved off from that menu keeps its place with Undo", async () => {
+  const { row, cx, side } = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),
+    id = `read-${READS[0].path}`,
+    lit = () => side.inbox.motion.over.has(id);
+  click(row("section-reads"), cx);
+  cx.after.splice(0).forEach((fn) => fn(cx));
+  find(row(id), `${id}-lit`).handlers.on_hover(true, cx);
+  assert.ok(lit());
+  row(id).handlers["on_mouse_down right"]({ position: { x: 90, y: 400 } }, cx);
+  assert.equal(lit(), false, "or it stays lit, with its button there, once the menu has closed");
+  const [did, { props }] = host.ran.at(-1);
+  assert.deepEqual([did, props.tab, props.target], ["openOverlay", "read", { path: READS[0].path }]);
+  // As the menu does it (tc-menu/items.js), and Docs then says what's left.
+  const wave = (ago) => {
+      host.state.shared["tc.docs.reads"] = READS;
+      Object.assign(side.inbox.reads, { stays: 0 });
+      row(id);
+      host.state.shared["tc.reads.waved"] = { path: READS[0].path, at: atNoonNow(() => Date.now()) - ago };
+      host.state.shared["tc.docs.reads"] = READS.slice(1);
+      cx.after.length = 0;
+      assert.match(text(row(id)), /Won't show here again/);
+    },
+    ending = () => cx.after.filter(({ ms }) => ms > 5900 && ms <= 6000);
+  wave(20);
+  click(row(`${id}-undo`), cx);
+  assert.deepEqual(host.ran.at(-1)[0], `tc-docs.wave-back=${READS[0].path}`);
+  wave(10);
+  assert.equal(ending().length, 1, "it's drawn again when its time is up, however quiet the window is");
+  // A question that comes in meanwhile takes all of Reads away, as ever, and the rest is back once it's dealt with.
+  host.state.shared["tc.docs.needs"] = [{ path: "/home/docs/a.md", title: "A", ask: "Choose.", at: Date.now() }];
+  assert.equal(row("section-reads"), null);
+  host.state.shared["tc.docs.needs"] = [];
+  assert.equal(row(id), null);
+  assert.ok(row(`read-${READS[1].path}`));
+  // By the keyboard, with the pointer elsewhere.
+  host.state.shared["tc.docs.reads"] = READS;
+  cx.after.length = 0;
+  row(`${id}-off-stop`).handlers.on_key_down({ key: "enter" }, cx);
+  host.state.shared["tc.docs.reads"] = READS.slice(1);
+  assert.match(text(row(id)), /Won't show here again/);
+  assert.equal(ending().length, 1);
+});
+
 test("the confetti bursts from the check in the heading, whatever closed lines are under it", async () => {
   for (const [name, more] of [
     ["nothing under it", { entries: () => [] }],

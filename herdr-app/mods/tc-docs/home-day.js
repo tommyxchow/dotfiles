@@ -4,7 +4,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { dayOf } from "./shared/activity.js";
-import { kindIcon } from "./shared/activity-view.js";
+import { entryMenu, kindIcon } from "./shared/activity-view.js";
 import { idPx } from "./shared/decided-view.js";
 import { answered, capital, flat, shownLetter } from "./shared/decision.js";
 import { openActivity } from "./shared/docs-open.js";
@@ -13,9 +13,10 @@ import { drawnPx, textPx, wide } from "./shared/lines.js";
 import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
 import { TEXT, lookOf } from "./shared/look.js";
 import { failureIn, isDismissed, whoHas } from "./shared/failures.js";
-import { FIX_PX, FIX_TALL, failureLine, rowButton } from "./shared/failure-view.js";
+import { FIX_PX, FIX_TALL, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
 import { shippedIn } from "./shared/shipped.js";
 import { tipOn } from "./shared/tip.js";
+import { putOut } from "./shared/motion.js";
 import { tookSays } from "./shared/ship-times.js";
 import { LINE_PAD, WORDS, heading, line, pressable, rows, section, spread, spreadOut } from "./home-parts.js";
 
@@ -65,6 +66,7 @@ export function shipped(view) {
       .filter(Boolean)
       .join(", ");
     return line(t, id, () => openActivity(`shipped/${entry.id}`))
+      .map(entryMenu(entry, (cx) => putOut(t, cx)))
       .map(
         tipOn(
           t,
@@ -187,6 +189,7 @@ export function decided(view) {
         ...words.map(({ one, entry, says, ask, pick, cut, hidden }) => {
           const id = `decided-${one.row}`;
           return pressable(t, id, h_flex().py(6).gap(10).items_start(), () => openActivity(`decided/${one.entry}`))
+            .map(entry.id ? entryMenu(entry, (cx) => putOut(t, cx)) : (el) => el)
             .map(tipOn(t, id, (cut || hidden) && { title: one.title, under: [says, hidden].filter(Boolean) }))
             .child(div().w(wideId).flex_none().whitespace_nowrap().text_color(t.dim).child(tagOf(one)))
             .child(
@@ -277,6 +280,7 @@ export function wrong(view) {
 // Under it who has it and what was pushed, in line with its words, and Fix it.
 const withFix = (t, id, row, failure) =>
   v_flex()
+    .map(failureMenu(t, failure))
     .child(row)
     .child(
       h_flex()

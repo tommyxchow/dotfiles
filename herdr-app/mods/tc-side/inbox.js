@@ -125,7 +125,7 @@ import {
 } from "./shared/ask-picture.js";
 import { faced, iconButton, isTwice, textButton } from "./shared/buttons.js";
 import { forChat } from "./shared/for-chat.js";
-import { offersCopy } from "./shared/open-menu.js";
+import { menuTall, offersCopy, openMenu } from "./shared/open-menu.js";
 import { COPY_PX, copyMark } from "./shared/select.js";
 import { sidebarWidth } from "./shared/page-buttons.js";
 import { pagesIn } from "./shared/pages.js";
@@ -137,11 +137,23 @@ import { ownerOf } from "./shared/owner.js";
 import { pastes } from "./shared/paste.js";
 import { goalOf } from "./work.js";
 import { TEXT, ROW, ICON, lookOf, nested } from "./shared/look.js";
-import { Motion, NEXT, NO_FILL, PICK, SEEN_IN_A_ROW, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
+import {
+  Motion,
+  NEXT,
+  NO_FILL,
+  PICK,
+  SEEN_IN_A_ROW,
+  checkOver,
+  foldArrow,
+  lights,
+  pop,
+  putOut,
+} from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { YOURS } from "./shared/work-states.js";
 import { dayKey, lamp, needsHue, turnDay, underLamp } from "./shared/lamp.js";
 import { metal } from "./shared/metal.js";
+import { REVISIT, trade } from "./shared/row-end.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { job } from "./shared/stalls.js";
 
@@ -1900,7 +1912,9 @@ export class Inbox {
       time = day(one.at, { now }),
       faint = lookOf(t).faint,
       at = { wide: this.lead, high: LINE_PX, gap: 6 };
-    const { first, rest } = titleLines(title, room, (doc ? ICON + GAP : 0) + (timed ? textPx(time, TEXT) + GAP : 0));
+    // Its doc's button comes in the time's place, so the title has room beside the wider of the two.
+    const ends = Math.max(doc ? ICON : 0, timed ? textPx(time, TEXT) : 0),
+      { first, rest } = titleLines(title, room, ends && ends + GAP);
     const cut = (words) => this.card.open && textPx(words, TEXT) > (room - letterPx() - at.gap) * MEDIUM,
       told = (words) =>
         line(words).when(cut(words), (el) =>
@@ -1914,6 +1928,18 @@ export class Inbox {
       .cursor_pointer()
       .map(lights(t, `decided-${key}`))
       .on_click((_e, cx) => this.revisit(one, cx))
+      .when(Boolean(doc), (el) =>
+        el.on_mouse_down("right", (e, cx) => {
+          cx.stop_propagation();
+          this.cards.hide(cx);
+          putOut(t, cx);
+          openMenu(
+            e.position,
+            { width: 222, height: menuTall(1) },
+            { tab: "decided", target: { path: slash(doc), id: one.id ?? one.key, entry: one.entry } },
+          );
+        }),
+      )
       .child(
         h_flex()
           .mb(2)
@@ -1930,23 +1956,20 @@ export class Inbox {
                 h_flex()
                   .gap(8)
                   .child(line(first).flex_1().min_w(0))
-                  .child(
-                    h_flex()
-                      .h(LINE_PX)
-                      .gap(GAP)
-                      .flex_none()
-                      .items_center()
-                      .text_color(faint)
-                      .children(
-                        doc
-                          ? [
-                              this.docButton(t, `decided-open-${key}`, "Open its doc at this question", (cx) =>
-                                this.revisit(one, cx),
-                              ),
-                            ]
-                          : [],
-                      )
-                      .children(timed ? [line(time)] : []),
+                  .children(
+                    doc
+                      ? [
+                          trade(t, `decided-${key}`, timed ? line(time).text_color(faint) : null, {
+                            id: `decided-open-${key}`,
+                            icon: "mods/tc-docs/file-text.svg",
+                            tip: REVISIT,
+                            line: LINE_PX,
+                            does: (cx) => this.leave(cx, () => this.revisit(one, cx)),
+                          }),
+                        ]
+                      : timed
+                        ? [line(time).flex_none().text_color(faint)]
+                        : [],
                   ),
               )
               .when(Boolean(rest), (el) => el.child(line(rest))),
@@ -2410,7 +2433,14 @@ export class Inbox {
         .map(lights(t, `question-row-${name}`))
         .when(cut && !open && this.card.open, (el) => el.map(tipOn(t, `question-row-${name}`, ask.title)))
         .on_click((_e, cx) => this.pressed(t, cx, click))
-        .map(offersCopy("Copy question", forCopy, { leaving: (cx) => this.cards.hide(cx) }))
+        .map(
+          offersCopy("Copy question", forCopy, {
+            leaving: (cx) => {
+              this.cards.hide(cx);
+              putOut(t, cx);
+            },
+          }),
+        )
         .child(
           this.start(
             t,

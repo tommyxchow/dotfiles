@@ -62,13 +62,21 @@ import { tell, wake } from "./shared/tell.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
-import { NEXT, lights } from "./shared/motion.js";
+import { NEXT, lights, putOut } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { Clicks, byline, grouped } from "./shared/work-rows.js";
 import { whoAre } from "./shared/session-line.js";
 import { TOP } from "./top-heading.js";
 import { failureIn, whoHas } from "./shared/failures.js";
-import { dismissMark, failureCard, failureFoot, failureLine, failureStory, rowButton } from "./shared/failure-view.js";
+import {
+  dismissMark,
+  failureCard,
+  failureFoot,
+  failureLine,
+  failureMenu,
+  failureStory,
+  rowButton,
+} from "./shared/failure-view.js";
 import { inRepo, projectIn, usualIn } from "./shared/projects.js";
 
 // From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
@@ -415,6 +423,7 @@ export class Sections {
         this.cards.redraw(cx);
         if (goes) this.within?.hide(cx);
       })
+      .map(failureMenu(t, failure, (cx) => this.cards.hide(cx)))
       .child(
         h_flex()
           .h(ROW + 2)
@@ -867,7 +876,12 @@ export class Sections {
         this.cards.hide(cx);
         run(`tc-docs.activity=${entry.id}`);
       })
-      .map(entryMenu(entry, (cx) => this.cards.hide(cx)))
+      .map(
+        entryMenu(entry, (cx) => {
+          this.cards.hide(cx);
+          putOut(t, cx);
+        }),
+      )
       .child(
         h_flex()
           .relative()

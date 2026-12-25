@@ -297,13 +297,19 @@ test("pointing at the folded counts opens the whole list, and a click there goes
   );
   over(true);
   assert.ok(find(list(), "agent-t1") && find(list(), "agent-t2"), "Idle too, which is folded in the open sidebar");
-  find(list(), "agent-t2").handlers.on_hover(true, cx);
-  assert.ok(find(list(), "pin-t2"));
+  const on = (row, over) => {
+      find(row, "agent-t2").handlers.on_hover(over, cx);
+      find(row, "agent-t2-lit").handlers.on_hover(over, cx);
+    },
+    pinShows = () => style(find(list(), "pin-t2-spot"), "opacity") === 1;
+  assert.ok(!pinShows());
+  on(list(), true);
+  assert.ok(pinShows());
   find(list(), "agent-t2").handlers.on_click({}, cx);
   assert.deepEqual(host.ran.at(-1)[0], "pane.focus");
   assert.equal(list(), null);
   over(true);
-  assert.equal(find(list(), "pin-t2"), null, "no pin is left on the row that was pressed");
+  assert.ok(!pinShows(), "no pin is left on the row that was pressed");
 });
 
 test("folded, the counts are as far apart as the page icons over them, and the card starts where they do", async () => {

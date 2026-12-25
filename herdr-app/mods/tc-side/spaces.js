@@ -50,7 +50,7 @@ import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
-import { foldArrow, lights, picked } from "./shared/motion.js";
+import { foldArrow, lights, picked, putOut } from "./shared/motion.js";
 import { keysFor } from "./shared/shortcut.js";
 import { DEFAULT_COLOR, PALETTE, markFill } from "./shared/space-colors.js";
 import { watchedPath } from "./shared/watched-path.js";
@@ -1162,7 +1162,10 @@ export class SpaceList {
         } else if (from === w.id) run("space.select", { id: w.id });
         cx.notify();
       })
-      .on_mouse_down("right", (e) => this.menu(w, e, known ? g : undefined))
+      .on_mouse_down("right", (e, cx) => {
+        putOut(t, cx);
+        this.menu(w, e, known ? g : undefined);
+      })
       .child(
         h_flex()
           // As an agent row's: both mark columns center on the same x, so the names start on
@@ -1215,7 +1218,10 @@ export class SpaceList {
         .when(w.active, (el) => el.bg(t.selected))
         .map(lights(t, `space-${w.id}`, w.active ? picked(t) : {}))
         .on_click(() => run("space.select", { id: w.id }))
-        .on_mouse_down("right", (e) => this.menu(w, e, known ? g : undefined))
+        .on_mouse_down("right", (e, cx) => {
+          putOut(t, cx);
+          this.menu(w, e, known ? g : undefined);
+        })
         .map(tipOn(t, `space-${w.id}`, { title: w.name, keys: keysFor("space.select", nth) }))
         .child(emoji ? div().text_size(14).child(emoji) : letterMark(w.name, fill)),
     );
