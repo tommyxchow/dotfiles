@@ -1,4 +1,5 @@
 // Home and Agents, drawn whole through Docs.
+import "../../test/midday.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -2079,6 +2080,7 @@ test("an unfolded request says a day again only when it's another one", async (t
   t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 24, 15, 0) });
   const yesterday = Date.now() - 24 * HOUR,
     page = await mod({
+      now: Date.now(),
       ...shared(CLEAR, work()),
       asked: [
         want(1, "live", HOUR, { asked: yesterday, went: yesterday + HOUR }),
@@ -2148,6 +2150,7 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
     long = `${"It opens when it's pressed and folds when it's empty. ".repeat(3)}The end.`,
     asked = Date.now() - 9 * HOUR,
     page = await mod({
+      now: Date.now(),
       ...shared(CLEAR, work()),
       terminals: [nav, { ...nav, address: "t9", name: "hq", labels: { "tc.agent": "hq" } }],
       localStorage: { "home.looked": JSON.stringify({ since: Date.now() - 3 * HOUR, at: Date.now() }) },

@@ -108,8 +108,9 @@ const CHANGED = {
 
 const BOARD =
   "# Board\n\n## Needs you\n\n- 41. invoice-export: which date goes on a resent invoice? (a, pick: the day it was first sent / b: the day it was sent again). See ~/docs/invoice-export/report-failed-invoices.md.\n";
-// Writes a day of the activity log, the day its last entry is from.
+// Writes a day of the activity log, the day its last entry is from. Just after midnight there can be none yet.
 function logged(home, entries) {
+  if (!entries.length) return;
   const day = new Date(entries.at(-1).at),
     two = (n) => String(n).padStart(2, "0"),
     file = join(

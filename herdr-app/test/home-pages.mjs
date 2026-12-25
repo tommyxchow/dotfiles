@@ -28,9 +28,9 @@ export function later(ms, fn) {
   return ran;
 }
 
-// `state` is the window's: its panes, sessions and what the sidebar shared.
-export async function homePage({ page = "home", width = 1490, height = 1000, ...state } = {}) {
-  const at = (began = Math.max(real(), began)),
+// `state` is the window's: its panes, sessions and what the sidebar shared. `now` is for a test whose words depend on the day.
+export async function homePage({ page = "home", width = 1490, height = 1000, now, ...state } = {}) {
+  const at = (began = now ?? Math.max(real(), began)),
     every = [],
     opened = [],
     counts = { drew: 0 };
