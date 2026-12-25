@@ -11,30 +11,45 @@
 //   host.reset({ agents: [...], terminals: [...] });
 //   const { AgentList } = await loadMod("tc-side/agents.js");
 
-import { register } from "node:module";
+import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 
 const fakes = new URL("./fake-modules/", import.meta.url).href;
 const modsDir = new URL("../mods/", import.meta.url).href,
   partsDir = new URL("../parts/", import.meta.url).href;
 const sharedDir = new URL("../shared/", import.meta.url).href;
-const resolver = `
-const map = { "gpui-kit": "${fakes}gpui-kit.mjs", "gpui-base": "${fakes}gpui-base.mjs", "herdr": "${fakes}herdr.mjs" };
-export async function resolve(specifier, context, next) {
-  if (specifier in map) return { url: map[specifier], shortCircuit: true };
-  if (specifier === "fs/promises" && /\\/tc-docs\\/(saved-docs|clip)\\.js/.test(context.parentURL)) {
-    return { url: "${fakes}fs-at-once.mjs", shortCircuit: true };
-  }
-  if (specifier.startsWith("./shared/") && ["${modsDir}", "${partsDir}"].some((dir) => context.parentURL?.startsWith(dir))) {
-    return { url: new URL(specifier.slice("./shared/".length), "${sharedDir}").href, shortCircuit: true };
-  }
-  // The kitchen sink has its own copy of each panel beside it (parts/tc-parts, ../kitchen-sink.mjs).
-  const beside = /^\\.\\/([a-z]+)\\/(.+)$/.exec(specifier);
-  if (beside && context.parentURL?.startsWith("${partsDir}")) {
-    return { url: new URL("tc-" + beside[1] + "/" + beside[2], "${modsDir}").href, shortCircuit: true };
-  }
-  return next(specifier, context);
-}`;
-register(`data:text/javascript,${encodeURIComponent(resolver)}`);
+const map = {
+  "gpui-kit": `${fakes}gpui-kit.mjs`,
+  "gpui-base": `${fakes}gpui-base.mjs`,
+  herdr: `${fakes}herdr.mjs`,
+};
+// In this thread, since a test loads a panel hundreds of times and each of its imports would wait on another one.
+const app = new URL("../", import.meta.url).href,
+  sources = new Map();
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier in map) return { url: map[specifier], shortCircuit: true };
+    if (specifier === "fs/promises" && /\/tc-docs\/(saved-docs|clip)\.js/.test(context.parentURL)) {
+      return { url: `${fakes}fs-at-once.mjs`, shortCircuit: true };
+    }
+    if (specifier.startsWith("./shared/") && [modsDir, partsDir].some((dir) => context.parentURL?.startsWith(dir))) {
+      return { url: new URL(specifier.slice("./shared/".length), sharedDir).href, shortCircuit: true };
+    }
+    // The kitchen sink has its own copy of each panel beside it (parts/tc-parts, ../kitchen-sink.mjs).
+    const beside = /^\.\/([a-z]+)\/(.+)$/.exec(specifier);
+    if (beside && context.parentURL?.startsWith(partsDir)) {
+      return { url: new URL(`tc-${beside[1]}/${beside[2]}`, modsDir).href, shortCircuit: true };
+    }
+    return next(specifier, context);
+  },
+  // Each file of ours is read once, however many copies a test has of it.
+  load(url, context, next) {
+    if (!url.startsWith(app) || !/\.js(?:\?|$)/.test(url)) return next(url, context);
+    const [file] = url.split("?");
+    if (!sources.has(file)) sources.set(file, readFileSync(new URL(file)));
+    return { format: "module", source: sources.get(file), shortCircuit: true };
+  },
+});
 
 const { host } = await import(`${fakes}herdr.mjs`);
 const { RAW } = await import(`${fakes}gpui-kit.mjs`);
