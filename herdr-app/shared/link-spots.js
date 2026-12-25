@@ -11,7 +11,7 @@ import { settings, shared } from "herdr";
 import { breaksIn } from "./code-colors.js";
 import { dollars } from "./dollars.js";
 import { within } from "./hover-card.js";
-import { NEXT, Motion } from "./motion.js";
+import { NEXT, Motion, drawRow } from "./motion.js";
 import { Row } from "./row-views.js";
 import { tipOn } from "./tip.js";
 
@@ -305,7 +305,7 @@ class LinkSpots {
       shows = (cx, spots) => {
         own.spots = spots;
         if (spots) this.shows(own, says);
-        cx.notify(own.entity);
+        if (!drawRow(cx, own)) return;
         cx.timer.after(NEXT, (cx) => this.rests(own, on, cx));
       };
     own.laid = laid;
@@ -362,7 +362,7 @@ class LinkSpots {
 
 // A page's `cx` as the small view's own, so what its tooltip starts draws that and not the page.
 const asIts = (cx, own) => ({
-  notify: () => own.gone || cx.notify(own.entity),
+  notify: () => drawRow(cx, own),
   timer: { after: (ms, then) => cx.timer.after(ms, (cx) => own.gone || then(asIts(cx, own))) },
   spawn: (task) => cx.spawn((cx) => task(asIts(cx, own))),
   sleep: (ms) => cx.sleep(ms),

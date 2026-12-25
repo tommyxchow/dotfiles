@@ -8,7 +8,7 @@ import { Popup } from "gpui-base";
 import { rested } from "./counted.js";
 import { HandOver } from "./hand-over.js";
 import { textEm } from "./lines.js";
-import { GONE_MS, Motion, NEXT, pop } from "./motion.js";
+import { GONE_MS, Motion, NEXT, drawRow, pop } from "./motion.js";
 import { OPENS_AT } from "./sidebar.js";
 import { EDGE, along, gapTo, placed, sideOf, slideFrom, unzoomed, windowRoom } from "./place.js";
 import { LINE, faceOf, saysOf } from "./tip-face.js";
@@ -198,14 +198,14 @@ export class Tips {
       shows.reset();
       this.group.shows = this;
       this.stays = false;
-      if (!shows.own.gone) cx.notify(shows.own.entity);
+      drawRow(cx, shows.own);
     }
     if (other) {
       other.stays = true;
       this.hand.begin({ id: null, by: other }, cx, (_last, cx) => {
         other.hand.now(cx);
         other.reset();
-        if (!other.own.gone) cx.notify(other.own.entity);
+        drawRow(cx, other.own);
         cx.notify();
       });
       this.group.shows = this;

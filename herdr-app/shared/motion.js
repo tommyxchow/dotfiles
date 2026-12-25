@@ -278,6 +278,18 @@ const letGo = (key) => {
   key.view = null;
 };
 
+// Draws a row that's a view of its own (row-views.js) again, and says whether it could. A page that closes takes its rows with it, and Herdr
+// tells nobody: it only refuses the next one that's asked for, and thrown on, that ends the timer that asked.
+export function drawRow(cx, own) {
+  if (own.gone) return false;
+  try {
+    cx.notify(own.entity);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // What one view has moving: what the pointer is on, what is folding, what just arrived. A view makes
 // one in init() and draws with `const t = this.motion.on(theme(), cx)`, which carries it to every
 // shared piece, so a button needs no state of its own.

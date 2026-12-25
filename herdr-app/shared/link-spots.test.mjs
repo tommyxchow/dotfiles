@@ -134,14 +134,14 @@ test("a paragraph that is very long up to its last link is left alone", async ()
 });
 
 // A page with one paragraph, drawn and rested on in a window that answers each timer at once.
-async function rested({ sizes = () => true, words = "See [the plan](a.md) now." } = {}) {
+async function rested({ sizes = () => true, words = "See [the plan](a.md) now.", notify = () => {} } = {}) {
   host.reset({ shared: {}, settings: { zoom: 1 } });
   const { Motion } = await import("./motion.js"),
     { div } = await import("../test/fake-modules/gpui-kit.mjs"),
     t = { ...theme(), motion: new Motion() },
     asked = [];
   const cx = {
-    notify() {},
+    notify,
     timer: { after: (_ms, then) => then(cx) },
     spawn: (run) => void run(cx),
     new: (_view, { own }) => ({ own, release() {} }),
@@ -210,4 +210,20 @@ test("a paragraph whose sizes never came is tried again when the pointer moves o
   come = true;
   await rest();
   assert.equal(own().spots?.length, 1);
+});
+
+test("a page that closes while its links are being found ends that without an error", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const failed = [],
+    hears = (e) => failed.push(e.message);
+  process.on("unhandledRejection", hears);
+  t.after(() => process.off("unhandledRejection", hears));
+  const { rest } = await rested({
+    // As Herdr has it: it takes no view that went with its page.
+    notify: (view) => {
+      if (view) throw new Error("cx.notify(entity) expects a live Entity");
+    },
+  });
+  await rest();
+  assert.deepEqual(failed, []);
 });

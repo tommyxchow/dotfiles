@@ -10,7 +10,7 @@ import { onCard } from "./edges.js";
 import { HandOver, LATE } from "./hand-over.js";
 import { textPx } from "./lines.js";
 import { FLOAT_PAD, TEXT, lookOf, raised } from "./look.js";
-import { pop, GONE_MS, Motion, NEXT } from "./motion.js";
+import { pop, GONE_MS, Motion, NEXT, drawRow } from "./motion.js";
 import { Placing, anchorOf, gapTo, slideFrom, unzoomed } from "./place.js";
 import { moreAt, scrollBar } from "./scroll-bar.js";
 import { Tips, tipRoom } from "./tip.js";
@@ -581,8 +581,7 @@ export class HoverCards {
   }
   tell(cx, id = this.on) {
     const own = this.homeOf(id);
-    if (own) cx.notify(own.entity);
-    else this.redraw(cx);
+    if (!own || !drawRow(cx, own)) this.redraw(cx); // A row in a row goes with it, and all of them with their page.
   }
   // For a row's own view that's going, whose id can come back. Where a card still shows that waited for
   // this one's, it says which view that's in, or null for the list, which has to draw it again.

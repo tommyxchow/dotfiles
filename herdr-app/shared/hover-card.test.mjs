@@ -168,6 +168,27 @@ test("a card goes once the pointer is off it and its row, though Herdr never sai
 for (const ends of ["hide", "finish"]) {
 }
 
+for (const [how, own] of Object.entries({
+  "was let go": { entity: "gone", gone: true },
+  "closed with its page, which nobody is told": { entity: "gone" },
+}))
+  test(`a card whose row ${how} goes down, and the list is drawn instead`, () => {
+    const r = rows(),
+      drawn = [];
+    r.to("a");
+    r.pass(600);
+    r.up();
+    // As Herdr has it: it takes no view that's been let go.
+    r.cx.notify = (view) => {
+      if (view === "gone") throw new Error("cx.notify(entity) expects a live Entity");
+      drawn.push(view ?? "list");
+    };
+    r.cards.redraw = (cx) => cx.notify();
+    r.cards.rows.set("a", { ...r.cards.rows.get("a"), own });
+    r.cards.hide(r.cx);
+    assert.deepEqual(drawn.slice(-1), ["list"]);
+  });
+
 test("a card with something unfinished in it outlasts the pointer, and gives way only to a row it rests on", () => {
   const r = rows();
   let why = true;

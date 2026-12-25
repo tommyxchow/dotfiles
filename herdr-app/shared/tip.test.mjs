@@ -232,6 +232,27 @@ test("a title in the next paragraph is asked for too, though its words were ther
   assert.deepEqual(asked, ["one", "other"]);
 });
 
+test("a title that takes over from one whose page has closed still comes up", () => {
+  const waits = [],
+    drawn = [],
+    cx = {
+      // As Herdr has it: it takes no view that went with its page.
+      notify: (view) => {
+        if (view === "went") throw new Error("cx.notify(entity) expects a live Entity");
+        drawn.push(view ?? "this");
+      },
+      timer: { after: (_ms, fn) => waits.push(fn) },
+    },
+    group = { shows: null },
+    shared = { group, cards: new Set(), rooms: new Map() },
+    [went, here] = ["went", "here"].map((entity) => Object.assign(new Tips(), shared, { own: { entity } }));
+  group.shows = went;
+  went.hand.last = { by: here };
+  here.move("a", { position: { x: 5, y: 5 }, bounds: { x: 0, y: 0, width: 50, height: 16 } }, cx);
+  assert.equal(group.shows, here);
+  assert.ok(waits.length, "and it still counts to when it opens");
+});
+
 test("one of a list you read down has it beside the list, and on the side with room for it", () => {
   const row = { x: 20, y: 400, width: 380, height: 60 },
     r = view({ boxes: { row }, aside: true });
