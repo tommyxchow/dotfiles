@@ -1,13 +1,13 @@
 // What moves on the card behind "48 shipped today" (shipped-card.js) for as long as it's open and its window is in front. The rocket leads: it flies
 // round and round over the town, up from behind the roofs, behind the moon and down again. The rest is quiet, each at its own pace: smoke from the
-// chimneys, a few windows, and what falls in this season.
+// chimneys, a few windows, cars on the bridge and what falls in this season.
 //
 // All of it turns (town-wheels.js), so it's drawn without laying anything out, and the rocket is on the rim of a wheel too, which is why it always
 // flies nose first. What flies lies between the picture and its `front`, the same picture with no sky, so it goes behind the roofs, the bridge and the moon,
 // and smoke behind whoever sits on a roof. To take one out, take its line out of `behind` or `over`.
 
 import { fallColors, SAYS, BLOCK, WIDE, skyAt } from "./town.js";
-import { darkIn, smokeOver } from "./town-marks.js";
+import { carsOn, darkIn, smokeOver } from "./town-marks.js";
 import { columnsOf } from "./town-wheels.js";
 
 const CHIMNEYS = 8,
@@ -49,11 +49,11 @@ const all = (high) => ({ left: 0, bottom: 0, wide: WIDE, high });
 // The wheels in the card's `nth` opening: `behind` what stands before the sky, and `over` all of it. `flies` is
 // whether the picture has no rocket of its own, and `town` what `townOf` made of the day.
 export function wheelsOn(picture, town, nth, { flies }) {
-  const { smoke = [], panes = [], orb = [0, 0, 0] } = picture.moves ?? {},
+  const { smoke = [], panes = [], road = [], orb = [0, 0, 0] } = picture.moves ?? {},
     { high } = town,
     sky = skyAt(picture.now),
     how = { nth, sky, high },
-    over = darkIn(panes, { ...how, most: PANES });
+    over = [...carsOn(road, how), ...darkIn(panes, { ...how, most: PANES })];
   if (!picture.front) return { behind: [], over };
   return {
     behind: [...(flies ? flightOf(orb, high, sky) : []), ...smokeOver(smoke, { ...how, most: CHIMNEYS })],

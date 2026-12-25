@@ -1,5 +1,5 @@
 // What moves in the small town at the sidebar's bottom (town-strip.js, which has when). Smoke rises from the chimneys for as long as a session is at
-// work. For a few seconds at a time, and for as long as the pointer rests there, snow, petals or leaves come down too,
+// work. For a few seconds at a time, and for as long as the pointer rests there, cars go over the bridge too, snow, petals or leaves come down,
 // and in a few windows the light goes out and on again.
 //
 // All of it turns (town-marks.js, town-wheels.js), in the sidebar's own view, beside the ring of a session at work, which is drawn anew at
@@ -8,7 +8,7 @@
 import { NEXT } from "./shared/motion.js";
 import { hushed } from "./shared/quiet.js";
 import { GROUND, BLOCK, MELTS, skyAt } from "./town.js";
-import { darkIn, smokeOver } from "./town-marks.js";
+import { carsOn, darkIn, smokeOver } from "./town-marks.js";
 import { HALVES, columnsOf, halfOf, turning } from "./town-wheels.js";
 
 // Half of it comes first, then all of it, and it goes the same way. The sidebar is drawn once for each, which is all that a moment takes.
@@ -22,6 +22,7 @@ const howOf = (nth, { now, stripHigh }) => ({ nth, sky: skyAt(now), high: stripH
 export const wheelsOf = (nth, picture) =>
   picture.spots
     ? [
+        ...carsOn(picture.spots.road, howOf(nth, picture)),
         ...darkIn(picture.spots.panes, { ...howOf(nth, picture), most: PANES }),
         ...columnsOf(picture.now, { nth, ground: GROUND, top: () => picture.stripHigh - MELTS / 2 }),
       ]

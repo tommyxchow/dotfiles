@@ -55,11 +55,11 @@ function lamp(b, x, z) {
 
 // Far behind the town: a long red bridge, small and pale for how far it is, with low fog around its feet.
 const TOWERS = [112, 172];
+const deckOf = ({ front, isStrip }) => ({ y: isStrip ? 15 : 18, z: front + 52 });
 
 // It's lower in the sidebar's picture, with houses under all of its sky.
 function bridge(b, { front, isStrip }) {
-  const z = front + 52,
-    deck = isStrip ? 15 : 18,
+  const { y: deck, z } = deckOf({ front, isStrip }),
     top = isStrip ? 33 : 39,
     [one, two] = TOWERS,
     middle = (one + two) / 2,
@@ -475,7 +475,15 @@ export function build(
   }
   // Small, its windows are a few blocks each, and it's their light on the ground that makes it a town at night.
   const lights = scene.isStrip ? b.lights.map((one) => one.map((v, i) => (i > 4 && i < 8 ? v * 3 : v))) : b.lights;
-  return { blocks: b.all, deep: b.deep, lights, flame, fires: scene.isCold ? fires : [] };
+  const { y, z } = deckOf(scene);
+  return {
+    blocks: b.all,
+    deep: b.deep,
+    lights,
+    flame,
+    fires: scene.isCold ? fires : [],
+    road: { y: y + 1, z, towers: TOWERS },
+  };
 }
 
 // The rocket by itself, where `built` has it, for the card to move.

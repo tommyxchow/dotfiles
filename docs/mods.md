@@ -73,7 +73,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   and the rocket alone, and the card moves that one (`launched` in `shipped-card.js`), once a day for passing yesterday and once for the
   most in a week, and again at a press on the sky. The month picks the season, and what stands beside the houses is `standsOn` in `town.js`: one thing for each season, and a lit tree from
   December 1 through January 6. For as long as the card is open in the window in front, the rocket flies round over the town, smoke rises, a few windows go
-  dark and on again, and snow, petals or leaves come down. All of it is on wheels that turn (`tc-side/card-moves.js`, `town-marks.js`, `town-wheels.js`), and what flies lies under `*-front.webp`, the
+  dark and on again, cars go over the bridge, and snow, petals or leaves come down. All of it is on wheels that turn (`tc-side/card-moves.js`, `town-marks.js`, `town-wheels.js`), and what flies lies under `*-front.webp`, the
   same picture with no sky, so it goes behind the roofs, the bridge and the moon. Taking one out is taking its line out of `wheelsOn`. After a change to how it's laid out or drawn, raise `DRAWING` in `town.js`,
   and `FITS` too when the pictures from before no longer fit the card.
 - **The small town at the sidebar's bottom** (`tc-side/town-strip.js`) is drawn with every picture, on a day with nothing yet too, as the
@@ -87,7 +87,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   ground. What they say is the `SAYINGS` list, once a day each. To stop that, empty the list, and to take the whole strip out, have
   `gives()` say `form: null`.
   Its chimneys smoke for as long as a session is at work, whose ring draws the sidebar at each step anyway. For six seconds as something ships or a session
-  finishes, and for as long as the pointer rests on it, snow falls too and a few windows go dark and on again (`tc-side/town-moves.js`).
+  finishes, and for as long as the pointer rests on it, cars go over its bridge too, snow falls and a few windows go dark and on again (`tc-side/town-moves.js`).
   News does that every two minutes at most. `canMove` in `town-strip.js` says when it's still: with less motion asked for, behind another window, and while a session
   there says something or something else in the sidebar moves. None starts during a scroll or a slide, and on battery only the pointer moves it. Memory and
   unsent words don't hold it still, since it takes about a thirtieth of a core. The Inbox's embers stay lit and hold still during those seconds, and go

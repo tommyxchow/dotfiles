@@ -40,6 +40,22 @@ test("what can move is where the picture has it: smoke over the roofs, and windo
   assert.deepEqual(drawn(day(6)).picture.spots.smoke, [], "no fire in summer");
 });
 
+test("a car is only where nothing stands before the bridge's road", () => {
+  for (const isStrip of [true, false]) {
+    const now = day(11),
+      town = townOf({ rows: rowsAt(now), now, isStrip }),
+      { road } = spotsOf(town, build(town));
+    assert.ok(road.length > 1 && road.every(([left, , wide]) => left >= 0 && wide >= 4 && left + wide <= WIDE));
+    const [, y] = road[0],
+      isOpen = (x) => road.some(([left, , wide]) => x >= left && x < left + wide);
+    for (const one of town.buildings) {
+      const middle = Math.floor(one.x + one.wide / 2),
+        wall = town.ground + one.base + one.items.length * town.floor;
+      if (wall > y + 1) assert.ok(!isOpen(middle), `${middle} is behind a house`);
+    }
+  }
+});
+
 const settledIn = (moves, picture) => moves.draw(picture, false, { left: 0, bottom: 0, its: 1 });
 
 test("each opening is over what it's for and inside the picture, and shows the side of its wheel that comes down, or rises for smoke", () => {
@@ -75,6 +91,12 @@ test("each opening is over what it's for and inside the picture, and shows the s
         Math.hypot(left + wide / 2 - x, bottom + high / 2 - y) === wheel.at,
         "the pane is where the dark passes",
       );
+    for (const { x, y, left, bottom, wide, high, wheel } of of("town-cars")) {
+      const isOver = y < bottom,
+        rim = (at) => y + (isOver ? 1 : -1) * Math.sqrt(wheel.at ** 2 - (at - x) ** 2);
+      for (const at of [left, left + wide / 2, left + wide])
+        assert.ok(rim(at) - 1 >= bottom && rim(at) + 1 <= bottom + high, `a car at ${at} stays in its lane`);
+    }
   }
   const { picture } = drawn(day(11));
   assert.deepEqual(wheelsOf(1, picture), wheelsOf(1, picture), "a second draw of it is the same");

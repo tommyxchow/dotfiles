@@ -1220,7 +1220,7 @@ test("the rocket flies round behind the town for as long as the card is open in 
     "it isn't in the picture",
   );
   const all = () => [spinning(row("town-flies")), spinning(row("town-lives"))];
-  assert.deepEqual(all(), [6 + 1, 1], "with the smoke of its chimney, and a window");
+  assert.deepEqual(all(), [6 + 1, 1], "with the smoke of its chimney, and a window, and by day no cars");
   pass(10 * 60_000);
   assert.ok(all()[0] >= 6 + 1, "for as long as you look");
   setStill(true);
