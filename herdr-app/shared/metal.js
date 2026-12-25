@@ -18,7 +18,9 @@ import { at, box, down, lit, stretched } from "./shapes.js";
 // as a spring would lift it.
 const FEEL = {
   sinks: 1,
+  /** @type {Transition} */
   press: { duration: 50, easing: "ease-out" },
+  /** @type {Transition} */
   back: { duration: 170, easing: "ease-out" },
   reach: 34,
 };

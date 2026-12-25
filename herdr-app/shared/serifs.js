@@ -36,7 +36,7 @@ export const SERIFS = [
 ];
 
 // The family for each part of a page, by the name this system knows it by.
-export function facesOf({ family, headings = family, title = headings, twice }, windows) {
+export function facesOf({ family, headings = family, title = headings, twice = false }, windows) {
   const named = (name) => (twice && windows ? `${name} ${name.split(" ").at(-1)}` : name);
   return { text: named(family), headings: named(headings), title: named(title) };
 }

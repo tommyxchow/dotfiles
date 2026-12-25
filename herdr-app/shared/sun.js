@@ -8,7 +8,7 @@ const LATITUDE = (38 * Math.PI) / 180,
 export function sunTimes(at) {
   const d = new Date(at),
     year = d.getFullYear(),
-    day = Math.round((new Date(year, d.getMonth(), d.getDate(), 12) - new Date(year, 0, 1, 12)) / (24 * HOUR)),
+    day = Math.round((+new Date(year, d.getMonth(), d.getDate(), 12) - +new Date(year, 0, 1, 12)) / (24 * HOUR)),
     tilt = -0.409 * Math.cos(((2 * Math.PI) / 365) * (day + 10)),
     half = (12 / Math.PI) * Math.acos(-Math.tan(LATITUDE) * Math.tan(tilt)),
     usual = Math.max(new Date(year, 0, 1).getTimezoneOffset(), new Date(year, 6, 1).getTimezoneOffset()),

@@ -12,6 +12,7 @@ export const SLOW = 400,
   LEAST = 300;
 // It gives its place to the words in one crossfade. On the same clock each bar goes to the length of its own words, where the page says how
 // long those are, and a box that turns out another size goes to that.
+/** @type {Transition} */
 export const OVER = { duration: 200, easing: "ease-out" },
   LATE = 100; // Herdr can start one late on a busy computer.
 // One slow pulse for all of a page, there and back. It redraws the page as long as it runs, which is fine only because a

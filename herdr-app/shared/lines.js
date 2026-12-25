@@ -9,6 +9,7 @@ import { plainly, pretty } from "./pretty.js";
 
 // Allo's letter widths in em at Regular, rounded up, as [width, the letters that wide]. The
 // rounding covers Medium too, which runs under 2% wider.
+/** @type {[number, string][]} */
 const WIDTHS = [
   [0.25, "ijl’"],
   [0.3, " \u00a0!',.:;I`|·"],
@@ -28,7 +29,9 @@ const WIDTHS = [
   [1, "@W"],
   [1.05, "—"],
 ];
-const EM = new Map(WIDTHS.flatMap(([em, letters]) => [...letters].map((c) => [c, em])));
+/** @type {Map<string, number>} */
+const EM = new Map();
+for (const [em, letters] of WIDTHS) for (const c of letters) EM.set(c, em);
 // Latin letters with accents and dashes run like the rest; anything past them is drawn wide.
 // The rest go by kind: emoji, which Windows draws widest, then Chinese, Japanese and Korean, then
 // the capitals and the small letters of other alphabets.

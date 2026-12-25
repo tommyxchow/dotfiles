@@ -180,6 +180,7 @@ export function goesOn(text, family, inBlock) {
 // A change shows pieces of a file, where nobody can say whether a lone ` starts a string or ends one. A file read from its top can (the
 // reading view in Files), so there a string over many lines keeps its color. What each language starts and ends one with; in Go's no
 // backslash keeps it open.
+/** @type {[RegExp, { marks: string[], js?: boolean, raw?: boolean }][]} */
 const LONG = [
   [/\.(?:[cm]?[jt]sx?)$/i, { marks: ["`"], js: true }],
   [/\.go$/i, { marks: ["`"], raw: true }],

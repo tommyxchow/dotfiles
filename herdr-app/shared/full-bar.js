@@ -5,7 +5,7 @@ import { div } from "gpui-kit";
 const METER_PX = 48;
 const LEAST = 2; // Some of it is never drawn as none.
 
-export function fullBar(t, { percent, high, width = METER_PX }) {
+export function fullBar(t, { percent, high = false, width = METER_PX }) {
   const px = Math.round((width * Math.min(percent, 100)) / 100);
   return div()
     .w(width)

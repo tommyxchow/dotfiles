@@ -74,12 +74,13 @@ export function followCodeFont(cx) {
 // set_theme wants every color, and Herdr hands them out without how see-through they are, which would turn a
 // code block white. Its own theme() has the same ones whole.
 const WHOLE = { accent: "hover", secondary: "raised", muted: "raised", muted_foreground: "muted", primary: "accent" };
+/** @param {import("gpui-base").ColorTokens} colors */
 export function windowColors(colors) {
-  const t = theme();
-  return Object.fromEntries(
-    Object.entries(colors).map(([role, color]) => {
-      const whole = t[WHOLE[role] ?? role];
-      return [role, whole?.startsWith(color) ? whole : color];
-    }),
-  );
+  const t = theme(),
+    all = { ...colors };
+  for (const role in all) {
+    const whole = t[WHOLE[role] ?? role];
+    if (whole?.startsWith(all[role])) all[role] = whole;
+  }
+  return all;
 }

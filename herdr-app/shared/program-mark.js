@@ -28,7 +28,7 @@ const PLAIN = {
 };
 
 // `ink` is for one that takes the color of the words beside it (`tint`).
-export function programMark({ icon, tint }, size, ink) {
+export function programMark({ icon, tint = false }, size, ink) {
   const { art, color = tint ? ink : null } = OWN[icon] ?? {},
     file = art && SIZES.includes(size) ? `mods/tc-docs/${art}-${size}.svg` : (PLAIN[icon] ?? icon);
   return (color ? svg(file).text_color(color) : image(file)).size(size).flex_none();

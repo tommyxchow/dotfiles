@@ -197,7 +197,7 @@ export const heldWords = (text) => (text?.includes(" ") ? holds(text) : text);
 // A paragraph of Markdown as a page draws it.
 export const neat = (text) => heldWords(curly(text));
 // A heading's words as a page draws them, without its Markdown. One with code in it is curled first, while it's known what the code is.
-export const curlyHeading = ({ text, written }) => (written ? plain(curly(written)) : curly(text));
+export const curlyHeading = ({ text = undefined, written }) => (written ? plain(curly(written)) : curly(text));
 
 // What's selected in words drawn as `shown`, out of `drawn`, hands on the marks of `source`, which has the same letters otherwise, with
 // the words as they're drawn as `drawn`. The marks come in the same order in all of them, so each is found by how many were drawn before it.

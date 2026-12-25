@@ -103,7 +103,12 @@ const fade = (id, scroll, color, round, lit) =>
 // `fades` is the color of what the list is on, for one in something that floats: it fades into that where there's more.
 // `stays` has the bar there without the pointer on the list, for a card, which gives no other sign at a glance that it goes on.
 // `lit()` is how far down from its top the lamp's light is behind it, for a list in the sidebar: a fade there would lie over it as a gray band.
-export function scrollBar(t, id, scroll, { ends = 0, right = 0, fades = null, stays = false, lit = () => 0 } = {}) {
+export function scrollBar(
+  t,
+  id,
+  scroll,
+  { ends = 0, right = 0, fades = null, stays = false, lit = /** @returns {number} */ () => 0 } = {},
+) {
   const over = () => div().absolute().top(ends).bottom(ends).left(0).right(right);
   // One row in a list of its own: Herdr asks for it on each frame, once the list has its place, so it's never a step behind.
   const thumb = (color, { wide, right }, name, drawn = (el) => el) =>
