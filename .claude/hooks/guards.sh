@@ -49,7 +49,7 @@ checks='(--test|[.]test[.]sh|vitest|jest|pytest|mocha|playwright|tsc|lint|biome|
 [[ $input =~ $checks ]] && guard pipe-guard
 case "$input" in *git*push*) guard push-guard ;; esac
 # Only a session in the desktop app can be a worker.
-[ -z "$HC_TERMINAL_ID" ] || case "$input" in *'herdr-app do '*) guard window-guard ;; esac
+[ -z "$HC_TERMINAL_ID" ] || case "$input" in *herdr-app*' do '*) guard window-guard ;; esac
 [ "$code" = 2 ] || case "$input" in *gh*merge*) guard merge-guard ;; esac
 # For slow-steps, which says when hooks got slow.
 [ "$SECONDS" -lt 3 ] || [ "${HC_SESSION#try-}" != "${HC_SESSION-}" ] || [ ! -d "$HOME/.local/state/slow-steps" ] || date "+%s $SECONDS hooks" >>"$HOME/.local/state/slow-steps/$(date +%Y-%m)"

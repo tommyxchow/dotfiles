@@ -15,10 +15,11 @@
 include "shell-words";
 
 # The arguments of a `gh pr merge`, from the words after gh, or nothing for
-# another command. gh takes a --repo between `pr` and `merge` too.
+# another command. gh takes a --repo before `pr` and between it and `merge` too.
 def pr_merge:
-  select(.[0] == "pr")
-  | {flags: [], rest: .[1:]}
+  (until(length == 0 or (.[0] | startswith("-") | not); .[(if .[0] | IN("-R", "--repo") then 2 else 1 end):])) as $w
+  | select($w[0] == "pr")
+  | {flags: .[:length - ($w | length)], rest: $w[1:]}
   | until(.rest[0] // "" | startswith("-") | not;
       (if .rest[0] | IN("-R", "--repo") then 2 else 1 end) as $n
       | .flags += .rest[:$n] | .rest = .rest[$n:])

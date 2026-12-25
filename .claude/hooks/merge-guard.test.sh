@@ -179,7 +179,7 @@ grep -q -- "pr view 7 --repo someone/app" "$tmp/log" || { echo "FAIL  --repo is 
 : >"$tmp/log"
 run 'GH_REPO=someone/app; gh pr merge 7' >/dev/null
 grep -q -- "--repo" "$tmp/log" && { echo "FAIL  a GH_REPO that isn't exported doesn't reach gh: $(cat "$tmp/log")"; failed=1; }
-for command in 'gh pr merge 7 -Rsomeone/app' 'GH_REPO=someone/app gh pr merge 7' 'export GH_REPO=someone/app && gh pr merge 7' 'export GH_REPO=someone/app && bash -c "gh pr merge 7"'; do
+for command in 'gh pr merge 7 -Rsomeone/app' 'gh -R someone/app pr merge 7' 'gh --repo=someone/app pr merge 7' 'env -u X GH_REPO=someone/app gh pr merge 7' 'GH_REPO=someone/app gh pr merge 7' 'export GH_REPO=someone/app && gh pr merge 7' 'export GH_REPO=someone/app && bash -c "gh pr merge 7"'; do
   : >"$tmp/log"
   run "$command" >/dev/null
   grep -q -- "pr view 7 --repo someone/app" "$tmp/log" || { echo "FAIL  the repo in \`$command\` is passed to gh pr view: $(cat "$tmp/log")"; failed=1; }

@@ -77,7 +77,7 @@ def unwrap($cap):
   # `command -v npm` only asks whether npm is there.
   elif .[0] == "command" and (.[1] // "" | test("^-p?[vV]")) then {w: ., cap: $cap}
   elif .[0] | IN("env", "command", "exec", "nohup", "time", "builtin", "sudo") then
-    .[1:] | until(length == 0 or (.[0] | test("^-") | not); .[1:]) | unwrap($cap)
+    .[1:] | until(length == 0 or (.[0] | test("^-") | not); if .[0] | IN("-u", "--unset") then .[2:] else .[1:] end) | unwrap($cap)
   else {w: ., cap: $cap} end;
 
 def command_name: .[0] // "" | sub("^.*[/\\\\]"; "") | sub("\\.exe$"; "");

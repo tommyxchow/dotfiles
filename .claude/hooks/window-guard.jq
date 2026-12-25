@@ -17,7 +17,7 @@ def allowed: test("^tc-docs\\.(wait|read|open|mark-read|mark-done)(=|$)");
 | [commands({cd: "", lost: false, env: [], vars: {}})[]]
 | (map(.w[0] // "" | IN(".", "source", "eval")) | index(true) // length) as $known
 | .[:$known]
-| map(select((.w | command_name) == "herdr-app" and .w[1] == "do" and (.w | index("--help") | not))
+| map(select((.w[:1] | map(unquote) | command_name) == "herdr-app" and .w[1] == "do" and (.w | index("--help") | not))
     | select(any(.env[]; test("^HERDR_APP_HOME=.")) or (.vars | has("HERDR_APP_HOME")) | not)
     | .w[2] // "" | unquote
     | select(test("^[a-z]") and (allowed | not)))

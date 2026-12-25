@@ -10,7 +10,7 @@
 # macOS.
 
 input=$(cat)
-case "$input" in *'herdr-app do '*) ;; *) exit 0 ;; esac
+case "$input" in *herdr-app*' do '*) ;; *) exit 0 ;; esac
 [ -n "$HC_TERMINAL_ID" ] || exit 0
 command -v jq >/dev/null 2>&1 || exit 0
 here="${BASH_SOURCE[0]%/*}"

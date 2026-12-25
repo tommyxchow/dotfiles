@@ -39,6 +39,8 @@ passes() {
 }
 
 stops '`herdr-app do tab.close`' 'herdr-app do tab.close --id tb1; sleep 1; herdr-app ls'
+stops '`herdr-app do tab.close`' '"/c/Program Files/Herdr/herdr-app.exe" do tab.close; herdr-app  do  sidebar.toggle'
+stops '`herdr-app do sidebar.toggle`' 'herdr-app  do  sidebar.toggle'
 stops '`herdr-app do sidebar.toggle`' 'cd herdr-app && herdr-app do "sidebar.toggle" >/dev/null 2>&1'
 stops '`herdr-app do tc-docs.page=home`' 'herdr-app do tc-docs.page=home'
 stops '`herdr-app do app.theme`' 'HERDR_APP_HOME=/tmp/try/home herdr-app do tc-docs.home; herdr-app do app.theme --name x'
