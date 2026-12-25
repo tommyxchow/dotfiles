@@ -27,6 +27,9 @@ stops '`node --test docs.test.mjs`' 'node --test docs.test.mjs 2>&1 | grep -E "^
 stops 'set -o pipefail; ' 'node --test mods/*.test.mjs </dev/null 2>&1 | grep -E "✖|ℹ (pass|fail)" && git add mods'
 stops '`timeout 110 bash hq/save-close.test.sh`' 'timeout 110 bash hq/save-close.test.sh 2>&1 | tail -8; echo "exit $?"'
 stops '`bash photos.test.sh`' "cd x; bash photos.test.sh | grep -v '^ok'; echo \"t=\$?\""
+stops '`.github/linux-tests.sh changed`' '.github/linux-tests.sh changed | tail -5 && push-watch main'
+stops '`bash .github/run-tests.sh node 1/2`' 'bash .github/run-tests.sh node 1/2 2>&1 | tail -5; echo "exit $?"'
+stops '`./photos.test.sh`' './photos.test.sh | tail -3 && git push'
 stops '`node --test --test-name-pattern="$n" a.test.mjs`' 'for n in a b; do node --test --test-name-pattern="$n" a.test.mjs 2>&1 | grep -E "✔|✖|message" | head -8; echo "[$n] $?"; done'
 stops '`pnpm run typecheck`' 'pnpm run typecheck | tail -20 && git push origin HEAD'
 stops '`pnpm exec tsc --noEmit`' 'pnpm exec tsc --noEmit | head && echo clean'
@@ -75,6 +78,8 @@ passes 'jest --listTests | wc -l && ls'
 # Not a check, or only written about.
 passes 'grep -n "x" a.test.mjs | head -5 && git diff'
 passes 'node build.mjs | tail -3 && echo done'
+passes './latest.sh | tail -3 && echo done'
+passes 'bash start-worker.sh --load | tail -3 && echo done'
 passes 'git commit -m "pnpm test | tail && push"'
 passes 'cat > notes.md <<EOF
 pnpm test | tail -5 && git push

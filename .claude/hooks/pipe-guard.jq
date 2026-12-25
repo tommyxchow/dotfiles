@@ -13,6 +13,9 @@ include "shell-words";
 
 def past_flags: until(length == 0 or (.[0] | startswith("-") | not); .[1:]);
 
+# A script named for the tests it is or runs, like photos.test.sh or run-tests.sh.
+def test_script: test("(^|[./\\\\_-])tests?\\.sh$");
+
 # Whether a command is a test run, a lint, or a type check, and not a question
 # about the tool, like --version.
 def is_check:
@@ -21,7 +24,8 @@ def is_check:
   | if any($args[]; IN("--help", "-h", "--version", "--list", "--listTests", "--showConfig", "--collect-only", "--co", "--print-config", "--init", "-list"))
       or ($name | IN("tsc", "eslint")) and any($args[]; . == "-v") or $name == "vitest" and $first == "list" then false
     elif $name == "node" then any($args[]; . == "--test")
-    elif $name | shell_name then $first | test("\\.test\\.sh$")
+    elif $name | shell_name then $first | test_script
+    elif $name | test_script then true
     elif $name | IN("vitest", "jest", "pytest", "mocha", "tsc", "eslint", "oxlint") then true
     elif $name == "biome" then $first | IN("check", "lint", "ci")
     elif $name == "prettier" then any($args[]; IN("--check", "-c"))
