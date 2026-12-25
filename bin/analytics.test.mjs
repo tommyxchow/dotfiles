@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { dayOf } from "../herdr-app/shared/activity.js";
 import { noteFile } from "../herdr-app/shared/day-notes.js";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
-import { HOURS, analyze, partsOfThing, spanOf, stepsOf, waitedIn } from "./analytics.mjs";
+import { HOURS, analyze, partsOfThing, spanOf, stepsOf, thingsOf, waitedIn } from "./analytics.mjs";
 import { UNITS_PER_DOLLAR } from "./token-spend.mjs";
 
 // A Friday, at 3pm.
@@ -230,10 +230,17 @@ test("the slowest say which part it was, and a week is faster than the one befor
   ];
   const { ships } = spanOf(7, { now: NOW, log: log({ things }) });
   assert.deepEqual(ships.slowest, [
-    { title: "two", minutes: 600, slow: null },
-    { title: "one", minutes: 60, slow: ["held", 40] },
+    { title: "two", minutes: 600, slow: null, day: 5, nth: 1 },
+    { title: "one", minutes: 60, slow: ["held", 40], day: 5, nth: 0 },
   ]);
   assert.deepEqual([ships.shipped.at(-2), ships.days.at(-2), ships.before], [3, [60, 600], null]);
+  // The file of the things themselves has each at the same place, for the page to find one by.
+  const { days } = thingsOf(7, { now: NOW, log: log({ things }) });
+  for (const { title, day, nth } of ships.slowest) assert.equal(days[day][nth].title, title);
+  assert.deepEqual(
+    days.map((some) => some.map(({ minutes }) => minutes)),
+    ships.days,
+  );
   things.push(shipped("12", on(12), 90));
   assert.equal(spanOf(7, { now: NOW, log: log({ things }) }).ships.before, 90);
 });
@@ -325,7 +332,7 @@ test("days stay days where the clocks change", () => {
   }
 });
 
-test("it leaves both files done, reads the log again only once it has more, and no two do it at once", () => {
+test("it leaves its files done, reads the log again only once it has more, and no two do it at once", () => {
   const home = tempFolder("analytics-"),
     put = (path, text, at = NOW) => {
       mkdirSync(dirname(path), { recursive: true });
@@ -341,13 +348,31 @@ test("it leaves both files done, reads the log again only once it has more, and 
   assert.deepEqual(analyze({ home, now: NOW }), { left: 0, all: 0 });
   assert.equal(rowOf(week(), "shipped").value, 1);
   assert.equal(rowOf(week(), "full").value, 1, "with a line cut off at its end");
-  assert.ok(existsSync(join(dir, "month.json")));
+  for (const name of ["month", "week-things", "month-things"]) assert.ok(existsSync(join(dir, `${name}.json`)), name);
   put(day, line("a", "The banner is live") + line("b", "Invoices export"), NOW + 1000);
   analyze({ home, now: NOW });
   assert.equal(rowOf(week(), "shipped").value, 2);
   writeFileSync(join(dir, "page.lock"), "");
   utimesSync(join(dir, "page.lock"), NOW / 1000, NOW / 1000);
   assert.equal(analyze({ home, now: NOW }), null);
+});
+
+test("a day's things are in the order they went live, so one more that ships moves none of them", () => {
+  const one = (id, at) => shipped(id, at, 30),
+    // The log gives the newest first.
+    old = [one("b", on(0, 10)), one("a", on(0, 9))],
+    hours = (things) =>
+      spanOf(7, { now: NOW, log: log({ things }) })
+        .ships.at.at(-1)
+        .map((at) => new Date(at).getHours());
+  assert.deepEqual(hours(old), [9, 10]);
+  assert.deepEqual(hours([one("c", on(0, 11)), ...old]), [9, 10, 11]);
+  assert.deepEqual(
+    thingsOf(7, { now: NOW, log: log({ things: old }) })
+      .days.at(-1)
+      .map(({ title }) => title),
+    ["a", "b"],
+  );
 });
 
 test("a week that's read shows while the older files still are", () => {

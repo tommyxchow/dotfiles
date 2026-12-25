@@ -8,7 +8,7 @@ import Docs from "./docs/main.js";
 import Files from "./files/main.js";
 import { keepDraft } from "./files/drafts.js";
 import { LONG } from "./made-up.js";
-import { empty, first, heavy, numbers } from "./made-up-numbers.js";
+import { empty, first, heavy, numbers, things } from "./made-up-numbers.js";
 import {
   CHANGED,
   CHANGED_A_LOT,
@@ -305,10 +305,17 @@ const kept = (make) => ({
       [
         ["week", 7],
         ["month", 28],
-      ].map(([name, many]) => [`${HOME}/.local/state/analytics/${name}.json`, JSON.stringify(make(Date.now(), many))]),
+      ].flatMap(([name, many]) => {
+        const span = make(Date.now(), many),
+          at = `${HOME}/.local/state/analytics/${name}`;
+        return [
+          [`${at}.json`, JSON.stringify(span)],
+          [`${at}-things.json`, JSON.stringify(things(span))],
+        ];
+      }),
     ),
   }),
-  analytics = (says, size, { make = numbers, exec: run = () => undefined, month = false, split = "who" } = {}) =>
+  analytics = (says, size, { make = numbers, exec: run = () => undefined, month = false, split = "who", later } = {}) =>
     docs(says, size, {
       page: "analytics",
       world: () => ({
@@ -321,18 +328,21 @@ const kept = (make) => ({
         it.analytics.tick(cx, true);
       },
       rests: 250,
+      ...(later && { later: (it, cx) => void it.analytics.pick(later, cx) }),
     });
 const ANALYTICS = {
   id: "analytics-page",
   name: "Analytics",
   parts: [
-    part("A week", [analytics("A normal week", [900, 1700]), analytics("Narrow", [390, 2300])]),
-    part("By project, and a month", [
-      analytics("By project", [900, 700], { split: "project" }),
-      analytics("A month", [900, 1700], { month: true }),
+    part("A week", [analytics("A normal week", [900, 1560])]),
+    part("Narrow", [analytics("Narrow, beside a session and the side panel", [390, 2040])]),
+    part("By project", [analytics("By project", [900, 700], { split: "project" })]),
+    part("A month", [analytics("A month", [900, 1560], { month: true })]),
+    part("One thing's own time, with its dot picked", [
+      analytics("One of them open", [900, 1560], { later: { day: 3, nth: 4 } }),
     ]),
-    part("Less to go by", [
-      analytics("The first days, with the usage still being read", [900, 1300], { make: first }),
+    part("Less to go by", [analytics("The first days, with the usage still being read", [900, 1300], { make: first })]),
+    part("Nothing to go by", [
       analytics("Nothing done, and no HQ", [900, 520], { make: empty }),
       analytics("Still reading, for the first time", [900, 520], { make: null }),
       analytics("Couldn't work them out", [900, 300], {
@@ -340,7 +350,7 @@ const ANALYTICS = {
         exec: () => ({ code: 1, stderr: "The activity log couldn't be read: EACCES" }),
       }),
     ]),
-    part("More than fits", [analytics("Far more than fits, the longest names", [900, 1700], { make: heavy })]),
+    part("More than fits", [analytics("Far more than fits, the longest names", [900, 1560], { make: heavy })]),
   ],
 };
 
