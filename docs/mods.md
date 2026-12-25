@@ -134,6 +134,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **What shows while a page is first read is `shared/skeleton.js`**: the bars and blocks, the pulse, the fade down the rows, and `Wait`, which says when it
   comes and goes. The list of docs (`docs-skeleton.js`) and Home's parts out of the activity log (`home-skeleton.js`) use it, sized from what they showed last,
   which each keeps as sizes only, Home's for each of the last few sizes of its pane. The card at the sidebar's foot has them for each number of its own (`Wait.around`).
+  A place that waits again and again, like Files' folder or the file that's open, takes `shared/waits.js`: `Waits`, looked at on each draw, and its `rowBars`, `codeBars` and
+  `pageBars`. A new list, file or card that reads something starts there, never with "Loading…". Changes' list, the sidebar's Activity and the filters over Activity's
+  page take the room they had last time, kept in `localStorage`, so the first draw after a start is as tall as what comes.
+- **A picture in a doc has its room before it's there**: `pictureIn` in `shared/doc-images.js` says how big it is once its file is read, before its copy is made, and
+  remembers that for the next time, and `pictureBlock` in `shared/page.js` draws the block. One never seen before is taken for 16 by 9.
   To see what a panel shows while it loads, `hold 3` in `win.mjs` makes every `exec`, `hc` and `readTextFile` take 3 seconds longer, right after a start too. What a mod reads
   through `fs/promises` can't be held, so read it in the code: the list of docs, the activity log, the pictures.
 - **A picture in a doc has its room before it's there**: `pictureIn` in `shared/doc-images.js` says how big it is once its file is read, before its copy is made, and

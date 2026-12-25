@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { find, host, loadMod, style, text } from "../test/fake-host.mjs";
 
 host.reset({ window: { platform: "macos", visible: true } });
-const { Wait } = await loadMod("../shared/skeleton.js");
+const { Wait } = await loadMod("../shared/skeleton.js"),
+  { Waits } = await loadMod("../shared/waits.js");
 
 // A page whose words are there after `ms`, or never, and what it showed at each of `looks`.
 function showed(ms, looks) {
@@ -60,4 +61,66 @@ test("a piece that waited fades in over its bars, and can be drawn the whole tim
   assert.deepEqual(shows(), ["wordsbars", 1]);
   next();
   assert.deepEqual(shows(), ["words", 1]);
+});
+
+test("a place that waits again shows bars each time, and none for a quick read between", () => {
+  const timers = [],
+    cx = { notify() {}, timer: { after: (_ms, fn) => timers.push(fn) } },
+    waits = new Waits(),
+    drawn = (waiting) => text(waits.look(waiting, cx).over("list", "rows", () => "bars")),
+    next = () => timers.shift()(cx);
+  for (const time of ["first", "second"]) {
+    assert.equal(drawn(true), "rows", time);
+    next();
+    next();
+    assert.equal(drawn(true), "rowsbars", time);
+    drawn(false);
+    next();
+    assert.equal(
+      style(
+        find(
+          waits.over("list", "rows", () => "bars"),
+          "list-words",
+        ),
+        "opacity",
+      ),
+      1,
+    );
+    next();
+    assert.equal(drawn(false), "rows", time);
+  }
+  drawn(true);
+  drawn(false); // It came before the bars did.
+  next();
+  assert.equal(drawn(false), "rows");
+  assert.equal(timers.length, 0, "and nothing goes on after it");
+});
+
+test("bars that came up while their place was off screen aren't what it starts with later", () => {
+  const real = Date.now,
+    timers = [],
+    cx = { notify() {}, timer: { after: (_ms, fn) => timers.push(fn) } },
+    drawn = (waits, waiting) => text(waits.look(waiting, cx).over("list", "rows", () => "bars"));
+  let now = 1000;
+  Date.now = () => now;
+  try {
+    const waits = new Waits();
+    assert.equal(drawn(waits, true), "rows");
+    now += 400;
+    for (const due of timers.splice(0)) due(cx); // Nothing draws it from here on.
+    for (const due of timers.splice(0)) due(cx);
+    now += 5000;
+    assert.equal(drawn(waits, false), "rows", "what's there now is there at once");
+    assert.equal(waits.wait, null);
+  } finally {
+    Date.now = real;
+  }
+});
+
+test("Herdr's own check, which counts a timer left going as a fault, gets none", () => {
+  host.reset({ checking: true });
+  const timers = [];
+  new Wait().start({ timer: { after: (...one) => timers.push(one) } }, () => true);
+  assert.equal(timers.length, 0);
+  host.reset();
 });

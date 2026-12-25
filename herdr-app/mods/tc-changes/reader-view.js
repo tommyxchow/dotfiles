@@ -48,7 +48,8 @@ import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
 import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { floatBar, floatCorner, floatSteps } from "./shared/float-bar.js";
-import { TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
+import { CARD_RADIUS, TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
+import { bar, block, fainter } from "./shared/skeleton.js";
 import { foldArrow, gapArrow, lights, putOut } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { goesTo, isFolder, isOtherAddress, mayBeFolder, openOrSay, partsOf } from "./shared/open-file.js";
@@ -68,6 +69,7 @@ const AFTER = 96; // Under the last item, so the floating bar never covers it.
 const ABOVE = 72; // What a step to a change leaves above it, about two lines of what leads up to it.
 const PULL_WAIT = 1500,
   PULL_AGAIN = 10 * 60000; // GitHub answers in under a second, and its text rarely changes.
+const PATIENCE = 2000; // How long the words over a page wait for what is under them.
 const TAIL = 400000; // The end of a session's transcript: its last message, past a long run of tool output.
 const COMMAND_MOST = 8000; // Characters of paths in one git command. Windows stops at 32,767.
 const FAILS = 20; // Failed answers split before giving up. One bad file among a hundred takes seven.
@@ -149,6 +151,12 @@ export class Reader {
     } while (this.quotesAnother(summary));
     this.askedOf = null; // Answered, by whichever session was the one shown by then.
     if (known && JSON.stringify(summary) === JSON.stringify(page.summary)) return;
+    // The first time, the files' own changes come with the words over them, so a page that's up doesn't fill in under your eyes. Past
+    // PATIENCE the words are worth having alone.
+    if (!page && reading) {
+      await Promise.race([reading.catch(() => {}), cx.sleep(PATIENCE)]);
+      if (!still()) return;
+    }
     // Herdr reports a size only when it isn't what that id's last was, so a new page needs ids of its own.
     if (!page)
       page = this.page = {
@@ -1067,6 +1075,48 @@ export class Reader {
       (cx) => this.panel.toList(item.path, item.line, cx),
       10,
     );
+  }
+
+  // The page before it's read: its title and what that's from, the list of its files, and the first one's change.
+  bars(t) {
+    const { left, column } = this.across(),
+      size = titleSize(column);
+    return v_flex()
+      .pl(left)
+      .w(left + column)
+      .child(div().h(32))
+      .child(bar(t, Math.min(column * 0.6, 340), size, Math.round(size * 1.15)))
+      .child(div().h(8))
+      .child(bar(t, Math.min(column * 0.5, 270), TEXT, Math.round(TEXT * 1.5)))
+      .child(div().h(38))
+      .child(
+        h_flex()
+          .justify_between()
+          .child(bar(t, 58, 18, 26))
+          .child(bar(t, 60, TEXT, 26)),
+      )
+      .child(div().h(4))
+      .children(
+        [220, 96, 64, 140, 88].map((wide, i) =>
+          fainter(h_flex(), i * 0.7)
+            .h(32)
+            .gap(8)
+            .items_center()
+            .child(block(t, 12, 12, 3))
+            .child(
+              div()
+                .flex_1()
+                .min_w(0)
+                .child(bar(t, wide, TEXT, 32)),
+            )
+            .child(bar(t, 44, TEXT, 32).flex_none()),
+        ),
+      )
+      .child(div().h(44))
+      .child(fainter(div(), 3).child(block(t, column, 36, CARD_RADIUS)))
+      .child(div().h(14))
+      .child(fainter(div(), 4).child(bar(t, 120, TEXT, 26)))
+      .child(fainter(div(), 5).child(block(t, column, 150, CARD_RADIUS)));
   }
 
   title(t, column) {

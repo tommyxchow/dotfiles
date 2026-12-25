@@ -79,7 +79,8 @@ import { Menu } from "./shared/menu.js";
 import { checkOver, foldArrow, folderIcon, gapArrow, lifted, lit, swap } from "./shared/motion.js";
 import { outArrow } from "./shared/outward.js";
 import { failed, notice, quoted } from "./shared/notice.js";
-import { CodeButtons, SectionLinks, copyButton, drawPiece } from "./shared/page.js";
+import { CodeButtons, SectionLinks, copyButton, drawPiece, pictureBlock } from "./shared/page.js";
+import { codeBars, pageBars, rowBars } from "./shared/waits.js";
 import { PageBar } from "./shared/page-bar.js";
 import { wordsBox } from "./shared/own-words.js";
 import { pageColumn, pageLine, pageRow } from "./shared/page-buttons.js";
@@ -1096,8 +1097,18 @@ const ROWS = {
       ["Keys, Windows", words(formatShortcut("ctrl-shift-p", false))],
       ["Keys, macOS", words(formatShortcut("cmd-shift-p", true))],
     ]),
+    part(
+      "Still loading",
+      (t) => [
+        ["Loading a list", wide(280, rowBars(t))],
+        ["Loading a list with counts", wide(280, rowBars(t, { gap: 8, end: 44 }))],
+        ["Loading code", wide(280, codeBars(t, { left: 40, line: 20, size: TEXT, top: 6 }))],
+        ["Loading a page", wide(280, pageBars(t, { column: 252, left: 14 }))],
+        ["Loading a picture", pictureBlock(t, "sample", 280, 158, true)],
+      ],
+      { not: { chosen: "its gray is a picked row's" } },
+    ),
     part("A list with none", (t) => [
-      ["Loading", wide(280, notice("Loading changes…", t.dim))],
       ["Empty", wide(280, notice("No files here", t.dim))],
       [
         "Nothing matches",

@@ -2,6 +2,7 @@
 // for each button, as tall and in the same places as the real ones, so nothing moves when they come. Its ideas are from
 // Skullet (github.com/lochie/skullet), which does this on the web.
 
+import { checking } from "herdr";
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { isStill, NEXT } from "./motion.js";
@@ -14,7 +15,7 @@ export const OVER = { duration: 200, easing: "ease-out" },
   LATE = 100; // Herdr can start one late on a busy computer.
 // One slow pulse for all of a page, there and back. It redraws the page as long as it runs, which is fine only because a
 // skeleton is up for a moment.
-export const PULSE = { from: 1, to: 0.55, period: 2400 };
+export const PULSE = { from: 1, to: 0.7, period: 2400 }; // Any lower, and a dark theme shows nothing at its low point.
 // Each row is this much fainter than the one over it, which leaves room for so many.
 const FAINTER = 0.14;
 export const ROWS = 7;
@@ -42,6 +43,7 @@ export class Wait {
   bars = null;
   // Once, as the page starts. `waits` says whether it still does.
   start(cx, waits) {
+    if (checking()) return; // Herdr's check takes a timer still going at its end for a fault.
     cx.timer.after(SLOW, (cx) => {
       if (!waits()) return;
       this.from = Date.now();

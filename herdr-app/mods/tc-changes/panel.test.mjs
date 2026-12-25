@@ -3190,3 +3190,191 @@ test("a long dictation into a comment ends with its last words in sight, and one
   assert.ok(paste(panel.comment, "word ".repeat(700), cx) > 0);
   assert.ok(paste(panel.comment, "word ".repeat(700), cx, "focus") > 0);
 });
+
+test("the list and the file's own row have the room they had last time from the first draw after a start", async () => {
+  const files = manyFiles.slice(0, 4),
+    before = await panelOnRepo(files, { localStorage: { options: JSON.stringify({ reader: false }) } });
+  Object.assign(before, { width: 480, open: files[0].path });
+  before.options.reader = false;
+  before.render(cx);
+  const kept = localStorage.getItem("layout");
+  assert.ok(kept, "it's written down");
+  const roomOf = (panel) => {
+    const drawn = panel.render(cx);
+    return findAll(drawn, (n) => style(n, "border_b") && (style(n, "min_h") ?? style(n, "h")) > 100).map(
+      (n) => style(n, "min_h") ?? style(n, "h"),
+    )[0];
+  };
+  const had = roomOf(before);
+  assert.ok(had > 100);
+  host.reset({ props: { bare: true }, localStorage: { layout: kept } });
+  const { default: Panel } = await loadMod("tc-changes/main.js"),
+    panel = new Panel();
+  panel.init({ bare: true }, cx);
+  panel.options.reader = false;
+  Object.assign(panel, { width: 480, loading: true });
+  assert.equal(roomOf(panel), had);
+});
+
+test("a branch's plan is on its button at once when the panel opens again", async () => {
+  const panel = await panelOnRepo(bigChange, {
+      terminals: [{ address: "t1", labels: { "tc.plan": "C:/Users/me/plan.md" } }],
+      focused: { tab: "t", pane: "p", terminal: "t1" },
+    }),
+    key = panel.planWant()?.key;
+  assert.ok(key);
+  globalThis.tcPlansFound.set(key, { path: "C:/Users/me/plan.md", guessed: false, progress: { done: 1, total: 2 } });
+  panel.plan = null;
+  panel.loadPlan(cx);
+  assert.equal(panel.plan?.path, "C:/Users/me/plan.md");
+  globalThis.tcPlansFound.clear();
+});
+
+test("a file still being read in the folder before doesn't hide the one shown now", async () => {
+  const files = [{ path: "a.txt", status: "M", add: 1, del: 0 }],
+    panel = await panelOnRepo(files),
+    barsUp = () => {
+      let waited = null;
+      const { diff } = panel.waits,
+        look = diff.look;
+      diff.look = (waiting, cx) => {
+        waited = waiting;
+        return look.call(diff, waiting, cx);
+      };
+      panel.render(cx);
+      diff.look = look;
+      return waited;
+    };
+  panel.width = 480;
+  panel.pick("a.txt", cx); // Its read never ends, since this cx runs nothing.
+  assert.equal(barsUp(), true);
+  panel.context = { key: "another folder" };
+  panel.setLines(["@@ -1 +1 @@", "-one", "+two"]);
+  assert.equal(barsUp(), false, "the new folder's is loaded");
+  panel.setLines([]);
+  panel.open = "b.txt";
+  panel.files = [];
+  panel.loading = true;
+  assert.equal(barsUp(), true, "and one that isn't yet has its bars");
+});
+
+test("a folder with nothing changed keeps saying so while it's looked at again", async () => {
+  for (const view of ["list", "reader"]) {
+    const panel = await panelOnRepo([], {
+      exec: async (_cmd, args) => ({
+        code: 0,
+        stdout: args.includes("--show-toplevel") ? "C:/repos/api\n" : args.includes("HEAD") ? "abc\nmain\n" : "",
+        stderr: "",
+      }),
+    });
+    panel.view = () => view;
+    panel.context = null;
+    panel.location = () => ({ cwd: "C:/repos/api", on: null });
+    const tasks = [],
+      live = {
+        ...cx,
+        sleep: async () => {},
+        spawn: (task) => {
+          tasks.push(task(live));
+          return { is_done: () => false };
+        },
+      };
+    panel.refresh(live);
+    assert.equal(panel.isFirst(), true, view);
+    await tasks[0];
+    assert.equal(panel.loading, false);
+    const said = text(panel.render(cx));
+    assert.match(said, /No changes on this branch/);
+    panel.loading = true; // As a look every ten seconds does.
+    assert.equal(panel.isFirst(), false);
+    assert.equal(text(panel.render(cx)), said);
+    panel.options = { ...panel.options, compare: "unpushed" };
+    assert.equal(panel.isFirst(), true, "another comparison isn't known yet");
+  }
+});
+
+test("a kept room that isn't one is as if none were kept", async () => {
+  for (const layout of ["{}", "5", "not json"]) {
+    host.reset({ props: { bare: true }, localStorage: { layout } });
+    const { default: Panel } = await loadMod("tc-changes/main.js");
+    const panel = new Panel();
+    panel.init({ bare: true }, cx);
+    assert.equal(panel.layout, null, layout);
+  }
+});
+
+test("words that came while the panel was out of sight are there in the first draw after", async () => {
+  const files = [{ path: "a.txt", status: "M", add: 1, del: 0 }],
+    real = Date.now,
+    due = [],
+    live = { ...cx, timer: { every() {}, after: (_ms, fn) => due.push(fn) } };
+  let now = real();
+  Date.now = () => now;
+  try {
+    const panel = await panelOnRepo([]);
+    Object.assign(panel, { width: 480, loading: true });
+    panel.context.answers = undefined;
+    panel.reads = null;
+    panel.render(live);
+    now += 400;
+    for (let i = 0; i < 2; i++) for (const fn of due.splice(0)) fn(live); // Nothing draws it from here on.
+    assert.equal(panel.waits.list.wait?.bars, 1);
+    Object.assign(panel, { files, open: "a.txt", loading: false });
+    panel.setLines(["@@ -1 +1 @@", "-one", "+two"]);
+    now += 5000;
+    const drawn = panel.render(live);
+    for (const id of ["changes-rows", "changes-diff-x"]) assert.notEqual(style(find(drawn, id), "opacity"), 0, id);
+  } finally {
+    Date.now = real;
+  }
+});
+
+test("a look that showed nothing leaves its place to the next one's bars", async () => {
+  const git = { fails: false },
+    panel = await panelOnRepo([], {
+      exec: async (_cmd, args) =>
+        git.fails && !args.includes("--show-toplevel")
+          ? { code: 128, stdout: "", stderr: "fatal: no" }
+          : {
+              code: 0,
+              stdout: args.includes("--show-toplevel") ? "C:/repos/api\n" : args.includes("HEAD") ? "abc\nmain\n" : "",
+              stderr: "",
+            },
+    });
+  panel.context = null;
+  panel.location = () => ({ cwd: "C:/repos/api", on: null });
+  const turn = () => new Promise((resolve) => setImmediate(resolve)),
+    live = {
+      ...cx,
+      sleep: turn,
+      spawn: (task) => {
+        const run = { is_done: () => Boolean(run.over) };
+        Promise.resolve(task(live)).finally(() => {
+          run.over = true;
+        });
+        return run;
+      },
+    },
+    firsts = [],
+    { refresh } = panel;
+  panel.refresh = (...args) => {
+    refresh.apply(panel, args);
+    firsts.push(panel.isFirst());
+  };
+  const done = async () => {
+    for (let i = 0; i < 60; i++) await turn();
+  };
+  panel.refresh(live);
+  panel.options = { ...panel.options, wholeFile: true }; // Pressed during the folder's first look.
+  await done();
+  assert.deepEqual(firsts, [true, true]);
+  assert.equal(panel.isFirst(), false);
+  firsts.length = 0;
+  git.fails = true;
+  panel.options = { ...panel.options, compare: "unpushed" };
+  panel.refresh(live, true);
+  await done();
+  assert.ok(firsts.length > 1, "it tries once more by itself");
+  assert.ok(firsts.every(Boolean), "and says nothing it doesn't know meanwhile");
+  assert.match(text(panel.render(cx)), /Couldn't load the changes/);
+});

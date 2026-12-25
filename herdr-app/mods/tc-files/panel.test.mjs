@@ -1142,3 +1142,42 @@ test("a file opened from a press's change keeps its own folder's tree, until the
   assert.equal(panel.picked(), "t1");
   assert.deepEqual([panel.location().cwd, panel.pinned], ["C:/repos/api", "t1"]);
 });
+
+test("Code, pressed while a Markdown file is still being read, is how it opens", async () => {
+  const { panel, run } = await docPanel({ "C:/repos/api/README.md": "# One\n\nWords.\n" });
+  panel.show({ abs: "C:/repos/api/README.md", path: "README.md" }, cx); // Its read never ends, since this cx runs nothing.
+  assert.equal(panel.isPage(), true);
+  await run((cx) => panel.showAs("code", cx));
+  assert.equal(panel.isPage(), false);
+  assert.equal(panel.page, null);
+  await run((cx) => panel.showAs("page", cx));
+  assert.ok(panel.page);
+});
+
+test("a picture's piece is drawn again when its size turns out to be another, and its height is never forgotten", async () => {
+  // Herdr says a piece's height only when it changes, so one forgotten here may never be known again, and the page would draw for good.
+  const dir = tempFolder("tc-files-picture-").replaceAll("\\", "/"),
+    png = Buffer.alloc(41);
+  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  png.writeUInt32BE(1920, 16);
+  png.writeUInt32BE(1080, 20);
+  writeFileSync(join(dir, "a.png"), png);
+  const { panel, run } = await docPanel({ [`${dir}/a.md`]: "# One\n\n![](a.png)\n\n![](none.svg)\n" });
+  host.state.appHome = `${dir}/app`;
+  await run((cx) => panel.show({ abs: `${dir}/a.md`, path: "a.md" }, cx));
+  const { page } = panel,
+    at = (src) => page.blocks.findIndex((b) => b.src === src),
+    again = async (src) => {
+      page.images.clear();
+      page.heights.set(at(src) + 1, 246);
+      panel.drawnAt = { pieces: new Set([at(src) + 1]), drawn: [] };
+      await run((cx) => panel.picture(page.blocks[at(src)], cx));
+      assert.equal(page.heights.get(at(src) + 1), 246);
+      return !panel.drawnAt.pieces.has(at(src) + 1);
+    };
+  globalThis.tcPictureSizes.clear();
+  assert.equal(await again("a.png"), true, "its size wasn't known");
+  assert.ok(page.images.get("a.png").path);
+  assert.equal(await again("a.png"), false, "it's as it was");
+  assert.equal(await again("none.svg"), true, "one with no size shows it only once it's there");
+});

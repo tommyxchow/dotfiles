@@ -379,12 +379,17 @@ import { HeldList } from "./shared/held-list.js";
 import { watchedPath } from "./shared/watched-path.js";
 import { Widths } from "./shared/widths.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { ROWS, bar } from "./shared/skeleton.js";
+import { Waits, codeBars, rowBars } from "./shared/waits.js";
 
 // No gap open, in a file's diff (or none yet).
 const closedGaps = (path = null) => ({ path, base: null, old: [], keys: new Set() });
 
 // A path under a root, without doubling the slash a root like "C:/" or "/" already ends in.
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
+// The plan each session's branch had when a copy of this panel last looked, by `planWant`'s key.
+const plansFound = (globalThis.tcPlansFound ??= new Map()),
+  PLANS_KEPT = 100;
 // A test tool: `herdr-app do tc-changes.debug-delay=3000` holds each file list, diff and plan
 // read that long, so a screenshot can catch the loading state; `debug-delay=0` ends it.
 const debugDelay = () => Number(localStorage.getItem("tc.debug.delay")) || 0;
@@ -533,6 +538,18 @@ async function measured(rows, columns, cx) {
 const LIST_ROWS = 10,
   OPEN_LIST_ROWS = 5,
   FILTER_AFTER = 8;
+// The room its parts took the last time, for the first draw after a start, before the files are known.
+const LAYOUT_KEPT = "layout";
+const lastLayout = () => {
+  try {
+    const kept = JSON.parse(localStorage.getItem(LAYOUT_KEPT));
+    return Number.isFinite(kept?.listHeight) ? kept : null;
+  } catch {
+    return null;
+  }
+};
+// What a look at a folder answers.
+const asks = ({ compare, hideWhitespace }) => `${compare} ${Boolean(hideWhitespace)}`;
 const listHeight = (count, most) => (count <= most ? Math.max(count, 1) * ROW + 12 : 6 + (most + 0.5) * ROW);
 
 // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie):
@@ -843,6 +860,8 @@ const DRAFT_RESTS = 500; // How long typing rests before it's kept as a draft to
 export default class Changes extends View {
   init(_props, cx) {
     this.motion = new Motion();
+    this.waits = { page: new Waits(), list: new Waits(), diff: new Waits() };
+    this.reads = null; // The file whose changes are being read since it was picked, as { path, context }.
     this.still = new HeldList();
     this.codeFont = codeFont();
     this.files = [];
@@ -892,6 +911,7 @@ export default class Changes extends View {
     this.lent = false; // Whether a tab compares as what it was opened from did, which isn't saved until you pick one there.
     this.staysOn = null; // The folder a press opened a tab on, as { folder, on, target }, which it stays on until you pick another there.
     this.wantOpen = wantedBy(visit); // A press can be what makes this copy.
+    this.layout = lastLayout();
     this.plan = null;
     this.reader = new Reader(this);
     this.wantLine = null;
@@ -2797,7 +2817,8 @@ export default class Changes extends View {
       return;
     }
     // A reload of the same plan keeps its button as it was until the new count arrives.
-    const same = last?.key === want.key ? last : null;
+    // So does one found before for this session and branch, since the button comes into the header beside others.
+    const same = last?.key === want.key ? last : (plansFound.get(want.key) ?? null);
     const state = {
       key: want.key,
       on: want.on,
@@ -2866,6 +2887,9 @@ export default class Changes extends View {
           progress: text === null ? null : planProgress(text),
           error: path && text === null ? `Couldn't read ${path}` : null,
         });
+        plansFound.delete(want.key);
+        if (path && text !== null) plansFound.set(want.key, { path, guessed, progress: state.progress });
+        if (plansFound.size > PLANS_KEPT) plansFound.delete(plansFound.keys().next().value);
         // Only this computer's folders can be watched; another machine's plan is polled. A labelled
         // plan's folder can be busy, so its watch reacts to the plan file alone; a guess watches the
         // whole plans folder.
@@ -3121,7 +3145,8 @@ export default class Changes extends View {
     this.loading = true;
     const options = this.options,
       wanting = this.wantOpen;
-    let same = false;
+    let same = false,
+      told = false; // Whether the panel now shows what this look found.
     // A folder's checkout is looked up once per visit, so a repo made inside the folder shows on
     // the next visit. A failed reload on the kept root looks it up again at once, so a repo that
     // went away reads as no repo, not git's own error.
@@ -3184,6 +3209,7 @@ export default class Changes extends View {
           started - context.seen.at < FULL_AGAIN &&
           !this.wantOpen;
         if (same) {
+          told = true;
           if (this.view() === "reader") await this.reader.load(context, cx, true);
           return;
         }
@@ -3267,6 +3293,7 @@ export default class Changes extends View {
         this.hasHead = hasHead;
         this.base = base;
         this.files = files;
+        told = true;
         this.loose = entries.length;
         this.limited = all.length > LIMITS.maxFiles;
         this.error = null;
@@ -3309,6 +3336,7 @@ export default class Changes extends View {
         else if (this.current(context)) this.error = String(e);
       } finally {
         if (this.context === context) this.loading = false;
+        if ((told || this.error) && !lookAgain && this.options === options) context.answers = asks(options);
         if (lookAgain) this.refresh(cx, true);
         // An option changed at any point in this load (setOption's own refresh found it busy): run again under the new one.
         // The same for a file asked for meanwhile, though not one this load failed to get to.
@@ -3712,11 +3740,12 @@ export default class Changes extends View {
     this.setLines([]);
     this.note = null;
     this.newFile = true;
+    const { context } = this,
+      reads = (this.reads = { path, context });
     this.stale = false;
     this.gaps = closedGaps(path);
     this.diffScroll.scroll_to_item(0);
     this.revealOpen();
-    const context = this.context;
     cx.spawn(async (cx) => {
       try {
         if (debugDelay()) await cx.sleep(debugDelay());
@@ -3725,6 +3754,7 @@ export default class Changes extends View {
       } catch (e) {
         if (this.current(context) && this.open === path) this.note = failed("Couldn't show these changes", e);
       }
+      if (this.reads === reads) this.reads = null;
       cx.notify();
     });
     cx.notify();
@@ -3744,6 +3774,10 @@ export default class Changes extends View {
             ? `${count(this.base.ahead, "commit", "commits")} to push, with no changes of ${this.base.ahead > 1 ? "their" : "its"} own` // Like a merge.
             : EMPTY_TEXT[compare];
   }
+  // Whether it's reading what it knows nothing of yet. A later look at the same leaves up what the last one found.
+  isFirst() {
+    return Boolean(this.loading && this.context?.answers !== asks(this.options));
+  }
   // What the list says with no rows: loading, an error, no folder, or nothing changed, with the one way on from it.
   stateLine(t) {
     if (this.error)
@@ -3754,7 +3788,7 @@ export default class Changes extends View {
             t.error,
             textButton("state-way", "Try again", t, (cx) => this.refresh(cx, true)),
           );
-    if (this.loading) return notice("Loading changes…", t.dim);
+    if (this.isFirst()) return div().id("changes-wait"); // Its bars are drawn over it (Waits).
     if (!this.root) return notice("No folder to show changes for", t.muted);
     const [to, label] = this.onlySpace
       ? [null, "Show whitespace changes"]
@@ -5235,7 +5269,11 @@ export default class Changes extends View {
     // Roots are saved under terminals' folders, which use forward slashes; a Windows pane's
     // folder uses backslashes.
     const { cwd, on } = this.location();
-    const knownCheckout = counting && Boolean(cwd && this.roots.get(rootKey(on, cwd.replace(/\\/g, "/")))?.root);
+    // Herdr says itself which branch a terminal's folder is on, for one it never looked in.
+    const at = cwd?.replace(/\\/g, "/"),
+      onBranch = () =>
+        panes().some((pane) => pane.branch && pane.cwd?.replace(/\\/g, "/") === at && machineOf(pane.terminal) === on);
+    const knownCheckout = counting && Boolean(at && (this.roots.get(rootKey(on, at))?.root || onBranch()));
     const layout = settling
       ? { ...this.layout, options: this.layout.options || knownCheckout }
       : {
@@ -5244,7 +5282,11 @@ export default class Changes extends View {
           listHeight: listHeight(shown.length, this.open ? OPEN_LIST_ROWS : LIST_ROWS),
           header: Boolean(this.open),
         };
-    if (!settling) this.layout = layout;
+    if (!settling) {
+      const kept = JSON.stringify(layout);
+      if (kept !== this.layoutKept && !this.loading) localStorage.setItem(LAYOUT_KEPT, (this.layoutKept = kept));
+      this.layout = layout;
+    }
     // Bare in the layout's sheet, as Herdr's own panels are; as a tab of its own, on a filled background.
     const bare = props()?.bare === true;
     // The file count's digits are tabular and its width follows its length, so the base beside
@@ -5731,16 +5773,31 @@ export default class Changes extends View {
             ),
           ),
     ].filter(Boolean);
+    const paged = Boolean(this.reader.page?.items.length && this.files.length);
     if (reading)
       return panel.children([
-        this.reader.page?.items.length && this.files.length
-          ? this.reader.render(t, cx)
-          : div()
-              .flex_1()
-              .min_h(0)
-              .child(stateLine || (this.error ? this.stateLine(t) : notice("Loading changes…", t.dim))),
+        this.waits.page.look(!paged && !this.error && (!stateLine || this.isFirst()), cx).over(
+          "changes-page-wait",
+          paged
+            ? this.reader.render(t, cx)
+            : div()
+                .flex_1()
+                .min_h(0)
+                .children(stateLine ? [stateLine] : this.error ? [this.stateLine(t)] : []),
+          () => this.reader.bars(t),
+        ),
         ...sendBar,
       ]);
+    // Before anything below asks how much of its bars and words show.
+    this.waits.list.look(this.isFirst() && !this.files.length && !this.error, cx);
+    this.waits.diff.look(
+      !this.error &&
+        !this.note &&
+        !this.hidden &&
+        !this.rows.length &&
+        (this.reads?.context === this.context ? this.reads.path === this.open : this.isFirst()),
+      cx,
+    );
     const listSide = [
       // Like Files' Go to file and search boxes: the count inside at the right,
       // its icon and count 14px in, on the rows' inset.
@@ -5781,7 +5838,7 @@ export default class Changes extends View {
                 .id("changes-rows")
                 .absolute()
                 .inset_0()
-                .map((el) => this.still.on(el))
+                .map((el) => this.still.on(this.waits.list.fade(el)))
                 .child(
                   v_virtual_list(
                     "changes-list",
@@ -5811,6 +5868,15 @@ export default class Changes extends View {
               textButton("filter-none", "Clear", t, (cx) => this.clearFilter(cx)),
             ),
           ),
+        )
+        .children(
+          this.waits.list.bars("changes-list", () =>
+            rowBars(t, {
+              gap: 8,
+              end: 44,
+              rows: columned ? ROWS : Math.max(1, Math.floor((layout.listHeight - 12) / ROW)),
+            }),
+          ),
         ),
       // At the column's foot it gets the line the list's own bottom border draws in the stack.
       this.limited &&
@@ -5824,7 +5890,32 @@ export default class Changes extends View {
     ].filter(Boolean);
     const diffSide = [
       this.open && this.fileHeader(shown, t),
-      settling && layout.header && !this.open && div().h(BAR).flex_none().border_b(1).border_color(t.border),
+      settling &&
+        layout.header &&
+        !this.open &&
+        h_flex()
+          .relative()
+          .h(BAR)
+          .flex_none()
+          .border_b(1)
+          .border_color(t.border)
+          .children(
+            // Its name comes after the two arrows and "3 of 27", and Viewed ends the row.
+            this.waits.diff.bars("changes-file", () =>
+              h_flex()
+                .h(BAR)
+                .pl(columned ? 14 : 106)
+                .pr(14)
+                .items_center()
+                .child(
+                  div()
+                    .flex_1()
+                    .min_w(0)
+                    .child(bar(t, 180, TEXT, BAR)),
+                )
+                .child(bar(t, VIEWED_WIDTH - 20, TEXT, BAR).flex_none()),
+            ),
+          ),
       this.open && this.findOpen && this.findBar(t),
       this.hidden && this.open && this.hiddenNotice(t),
       // The code font goes on each line's row, so the inline comments and the hint keep the panel's.
@@ -5837,6 +5928,7 @@ export default class Changes extends View {
           .child(
             div()
               .id("changes-diff-x")
+              .map((el) => this.waits.diff.fade(el))
               .size_full()
               .overflow_x_scrollbar()
               .text_size(size)
@@ -5902,7 +5994,19 @@ export default class Changes extends View {
           .when(!this.open && this.files.length > 0, (e) =>
             e.child(div().absolute().top(0).left(0).right(0).child(notice("Select a file to view its changes", t.dim))),
           )
-          .when(columned && stateLine, (e) => e.child(div().absolute().top(0).left(0).right(0).child(stateLine))),
+          .when(columned && stateLine, (e) => e.child(div().absolute().top(0).left(0).right(0).child(stateLine)))
+          .children(
+            this.waits.diff.bars("changes-diff", () =>
+              codeBars(t, {
+                // As most files are, with hundreds of lines.
+                left: this.codeInset(this.split ? 1 : 2, size, 3),
+                numbers: this.codeInset(this.split ? 1 : 2, size, 3) - Math.ceil(charWidth(size)) - 10,
+                line: rowHeight(size),
+                size,
+                top: rowHeight(size), // Under the line that says where the change is.
+              }),
+            ),
+          ),
       this.truncated &&
         div()
           .px(14)
@@ -5912,7 +6016,12 @@ export default class Changes extends View {
           .border_t(1)
           .border_color(t.border)
           .child(`Showing the first ${thousands(LIMITS.maxRows)} lines of these changes`),
-      this.note && div().px(14).py(6).text_size(TEXT).text_color(t.error).child(this.note),
+      this.note &&
+        notice(
+          this.note,
+          t.error,
+          textButton("diff-again", "Try again", t, (cx) => this.pick(this.open, cx)),
+        ),
     ].filter(Boolean);
     if (!columned) return panel.children(listSide).children(diffSide).children(sendBar);
     // h_flex centers its children, so each side takes the full height itself.

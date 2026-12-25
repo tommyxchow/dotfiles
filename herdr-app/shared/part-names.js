@@ -322,6 +322,7 @@ export const PARTS = {
     "open-files": "Open in Files",
     "selection-copy": "Copy the words you picked",
     "state-way": "Try again",
+    "diff-again": "Read a file's changes again",
     "changes-list": "A file in the list",
     "filter-none": "Clear the filter",
     "show-diff": "Show a large file's changes",
