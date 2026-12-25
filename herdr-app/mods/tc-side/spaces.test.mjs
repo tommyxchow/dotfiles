@@ -364,3 +364,30 @@ test("a click on the Spaces heading folds its rows, remembered, and a second one
   press();
   assert.deepEqual([style(fold(), "h"), rows().length], [0, 3], "and opens from nothing");
 });
+
+test("a look at git, the badges or the computers that finds nothing new draws nothing", async () => {
+  host.reset({
+    spaces: [{ id: "s1", name: "api", folder: FOLDER, active: true, tabs: [] }],
+    exec: checkout(),
+    window: { visible: true, active: true },
+  });
+  const { SpaceList } = await loadMod("tc-side/spaces.js");
+  const { cx, settle } = context();
+  const list = new SpaceList(cx, false),
+    key = JSON.stringify([null, FOLDER]);
+  await settle();
+  let drawn = 0;
+  cx.notify = () => drawn++;
+  const look = async () => {
+    list.badgeAt = {};
+    list.refreshGit([key], cx);
+    list.refreshMachines(cx);
+    await settle();
+    return drawn;
+  };
+  assert.ok(await look(), "the first says something");
+  const first = drawn;
+  assert.equal(await look(), first);
+  host.state.exec = checkout({ badge: { pr: "#12 merged", added: "", removed: "" } });
+  assert.equal(await look(), first + 1, "and only the badge is new here");
+});

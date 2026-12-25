@@ -351,6 +351,8 @@ export class SpaceList {
   }
 
   refreshMachines(cx) {
+    const says = () => JSON.stringify([this.machinesLoaded, this.machines, this.reconnecting]),
+      was = says();
     cx.spawn(async (cx) => {
       try {
         const known = await coreMachines();
@@ -368,7 +370,7 @@ export class SpaceList {
           if (repaired) this.save("machines.reconnecting", this.reconnecting);
         }
       } catch {}
-      cx.notify();
+      if (says() !== was) cx.notify();
     });
   }
 
@@ -426,6 +428,7 @@ export class SpaceList {
     for (const k of keys) this.pending.add(k);
     if (this.refreshing) return;
     this.refreshing = true;
+    const was = JSON.stringify(this.git);
     cx.spawn(async (cx) => {
       while (this.pending.size) {
         const keys = [...this.pending];
@@ -438,6 +441,7 @@ export class SpaceList {
         );
       }
       this.refreshing = false;
+      if (JSON.stringify(this.git) === was) return;
       this.save("git", recent(this.git));
       cx.notify();
     });
@@ -527,8 +531,9 @@ export class SpaceList {
         for (const key of this.badgeQueue) {
           this.badgeQueue.delete(key);
           this.badgeAt[key] = Date.now();
+          const was = JSON.stringify(this.badge[key]);
           await this.runBadge(key);
-          cx.notify();
+          if (JSON.stringify(this.badge[key]) !== was) cx.notify();
         }
       } finally {
         this.badgesRunning--;
