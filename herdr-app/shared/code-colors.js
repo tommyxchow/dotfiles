@@ -208,7 +208,7 @@ export class CodeColors {
 }
 
 // The same colors as a diff's and Files', in the shades a diff has on a tinted line, as the code's box is one.
-const colorOf = (t, kind) =>
+export const colorOf = (t, kind) =>
   ({
     keyword: t.ansi5,
     string: t.added_words,

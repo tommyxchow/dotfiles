@@ -2,7 +2,9 @@
 // finder that reads a marked photo of a real screen.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { focus_handle, host, loadMod, nested, theme } from "../test/fake-host.mjs";
 import { drawnTwice, still } from "../kitchen-sink.mjs";
 import { decodePng, encodePng } from "../settle.mjs";
@@ -218,7 +220,8 @@ test("each panel is in the kitchen sink, in each state a page can be in", async 
 test("each page in the kitchen sink draws from its made-up facts", async () => {
   const { SECTIONS } = await loadMod("../parts/tc-parts/pages.js"),
     made = await import("./tc-parts/sink-world.js");
-  host.reset();
+  const home = mkdtempSync(join(tmpdir(), "herdr-sink-")); // In the app a made-up page writes nothing (sink-fs.js).
+  host.reset({ appHome: home });
   const plain = host.state,
     { exec, readTextFile } = made;
   globalThis.sinkHost = (one) => {
@@ -265,6 +268,7 @@ test("each page in the kitchen sink draws from its made-up facts", async () => {
   } finally {
     delete globalThis.sinkHost;
     host.state = plain;
+    rmSync(home, { recursive: true, force: true });
   }
   assert.deepEqual(failed, []);
 });

@@ -6,6 +6,7 @@ import { quiet } from "./sink-world.js";
 import Changes from "./changes/main.js";
 import Docs from "./docs/main.js";
 import Files from "./files/main.js";
+import { keepDraft } from "./files/drafts.js";
 import { LONG } from "./made-up.js";
 import {
   CHANGED,
@@ -350,6 +351,29 @@ const opens = (path) => ({
     it.runCommand(`open=${path}`, cx);
   },
 });
+// A file with words typed in it: `from` is the file as it was when that began, and what's on disk is the made-up one.
+const INVOICE = "src/invoice.js";
+const typedIn = ({ from = (text) => text, to = null, path = INVOICE, both = false, opens = true } = {}) => ({
+  later: (it, cx) => {
+    const abs = `${HOME}/Developer/shop/${path}`,
+      text = checkedOut()[abs];
+    if (to) keepDraft(abs, from(text), to(text));
+    if (opens) it.show({ path, editing: true, takes: true }, cx);
+    if (both)
+      cx.spawn(async (cx) => {
+        while (!it.edit.now) await cx.sleep(20);
+        it.edit.showBoth(cx);
+      });
+    cx.notify();
+  },
+});
+const lineOf = (text, n) => text.split("\n")[n];
+const without = (n) => (text) => text.split("\n").toSpliced(n, 1).join("\n"),
+  adds = (n) => (text) =>
+    text
+      .split("\n")
+      .toSpliced(n, 1, `${lineOf(text, n)} // Rounds down`)
+      .join("\n");
 const FILES_PAGE = {
   id: "files-page",
   name: "Files",
@@ -363,6 +387,16 @@ const FILES_PAGE = {
         files: checkedOut(Object.fromEntries(Array.from({ length: 90 }, (_, i) => [`part-${i + 1}.js`, ""]))),
       }),
       files("Beside a page", [900, 560], shop(CHANGED), opens("README.md")),
+    ]),
+    part("A small edit", [
+      files("Nothing typed yet", [336, 420], shop(CHANGED), typedIn()),
+      files("Unsaved", [336, 420], shop(CHANGED), typedIn({ to: adds(4) })),
+      files("Changed on disk too", [336, 420], shop(CHANGED), typedIn({ from: without(8), to: adds(4) })),
+      files("Unsaved in a file you left", [336, 420], shop(CHANGED), typedIn({ to: adds(4), opens: false })),
+    ]),
+    part("Both versions", [
+      files("In lines apart", [336, 420], shop(CHANGED), typedIn({ from: without(8), to: adds(4), both: true })),
+      files("In the same line", [900, 420], shop(CHANGED), typedIn({ from: without(4), to: adds(4), both: true })),
     ]),
     part("Finding a file", [
       files("Go to file", [336, 420], shop(CHANGED), { later: (it, cx) => it.runCommand("quick-open=in", cx) }),

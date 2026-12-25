@@ -1,5 +1,5 @@
 // A lazy file browser for a session's folder, with go-to-file, search in files and
-// read-only previews that open in VS Code.
+// files you can read and make a small edit in.
 //
 // Modified by tc from Herdr's shipped `files` mod (version in mod.json), under
 // the Apache License 2.0 (herdr-app/LICENSE in the dotfiles repo). Changes:
@@ -21,8 +21,10 @@
 //   with hits grouped by file, the query tinted, and a cap with a note; a file with
 //   more hits than the 20 it lists reads "20+"; clicking a hit opens the file with
 //   that line selected.
-// - The preview has a file header with a back button and "Open in VS Code" at the
-//   line; editing happens there. A long name cuts before it reaches the button.
+// - The preview has a file header with a back button, a pencil and a "…" menu with "Open in VS Code" at the
+//   line. A long name cuts before it reaches them.
+// - A small edit in place: the pencil or a double click turns the open file into one you can type in, and Ctrl/Cmd+S saves
+//   it (editing.js, which is all of it but where it's drawn; drafts.js keeps what isn't saved, edit.js works out the words).
 //   Files over 100,000 characters preview whole as plain text, not highlighted and
 //   cut at 400,000, since highlighting held the window for seconds. The preview has
 //   no fold column and a 10px inset, so line numbers sit close to the code and off
@@ -35,7 +37,7 @@
 //   tinted on the page, or opens as code when the page leaves its words out, like ones in a comment.
 //   A page follows its file as it changes, and says so when the file goes away. Pictures on the web are links,
 //   so opening a file fetches nothing. A file over PAGE_LIMIT characters or PAGE_BLOCKS pieces opens as Code.
-// - Code whose file changes keeps its words, under a "Reload" button that brings in the new ones at
+// - Code you're reading keeps its words when its file changes, under a "Reload" button that brings in the new ones at
 //   the same place. It never reloads by itself, since an editor can't be asked how far it's scrolled.
 // - Wrap lines: a switch in View wraps lines too long for the preview instead of
 //   scrolling sideways, through the editor's own soft wrap, so line numbers and selection follow
@@ -68,7 +70,7 @@
 //   doesn't jump when git answers.
 // - Commands for keys.json or `herdr-app do tc-files.<command>`: quick-open,
 //   quick-open=<text>, search, search=<text>, show-files, show-search,
-//   toggle-ignored, toggle-wrap, open=<path>[:line], back, open-editor,
+//   toggle-ignored, toggle-wrap, open=<path>[:line], back, edit, save, open-editor,
 //   show-page, show-code, next-session, prev-session; and debug-delay=<ms>, a test tool that holds each
 //   folder listing and file read that long so the loading state can be shot (send it
 //   while the panel shows: a hidden one drops it).
@@ -142,7 +144,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { count, thousands } from "./shared/format.js";
 import { folderIn, textPx, overflows } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
-import { iconButton, textButton, switcher, switchPx } from "./shared/buttons.js";
+import { iconButton, textButton, toggleButton, switcher, switchPx } from "./shared/buttons.js";
 import { pressed } from "./shared/counted.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
@@ -187,7 +189,7 @@ import { HeldList } from "./shared/held-list.js";
 import { Motion, NEXT, foldArrow, folderIcon, lights, pop } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { goesTo, isFolder, isOtherAddress, mayBeFolder, openFile, partsOf } from "./shared/open-file.js";
-import { OUT_GAP, OUT_PX, openOut, outArrow } from "./shared/outward.js";
+import { openOut, outArrow } from "./shared/outward.js";
 import { changeFrom, openChange } from "./shared/open-changes.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
@@ -197,6 +199,9 @@ import { watchedPath } from "./shared/watched-path.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { nameTabPane, openedOn } from "./shared/panel-tab.js";
 import { pastes } from "./shared/paste.js";
+import { draftOf, drafts, loadDrafts, samePath } from "./drafts.js";
+import { lastChanged, stretch } from "./edit.js";
+import { Editing, unsavedDot, wasOpen } from "./editing.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = (globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map());
@@ -328,10 +333,9 @@ const FOLDER_MIN = 40;
 // The gap between a name and its folder, as there.
 const FOLDER_GAP = 8;
 const TREE_PAD = 6; // Around the rows, inside their scroll.
+const UNSAVED_MAX = 4; // Rows for files with unsaved words before those scroll.
 // The VS Code button: 8px padding each side, its words, a gap and the arrow.
-const EDITOR_WIDTH = 16 + OUT_PX + OUT_GAP + textPx("VS Code", TEXT);
 const SWITCH_WIDTH = switchPx(["Page", "Code"]);
-const NAME_MIN = 100; // About "README.md" with its padding.
 // What a text box's line, padding, icon, x and gaps take of the panel, and the least it leaves for the words.
 const BOX_TAKES = 79,
   QUERY_MIN = 100;
@@ -471,6 +475,8 @@ export default class Files extends View {
     this.roots = savedRoots();
     this.picker = new SessionPicker(cx);
     this.viewMenu = new Menu("view-menu", cx);
+    this.fileMenu = new Menu("file-menu", cx);
+    this.edit = new Editing(this, keeps);
     this.pinned = null;
     this.pressAt = null; // When the press was whose folder it stays on, or null.
     this.handle = cx.focus_handle();
@@ -547,6 +553,9 @@ export default class Files extends View {
       cx.notify();
     });
     if (props()?.bare !== true) this.lastFocus = openedOn("tc-files");
+    // A reload in the middle of an edit opens its file again, in the folder it was open in.
+    const left = checking() ? null : wasOpen();
+    if (left) this.saved.set(left.key, { folders: [], file: { ...left.file, editing: true, takes: true } });
     this.takeHandoff();
     this.wasTyping = checking() ? null : keeps.back();
     if (this.wasTyping && keeps.mine(this.wasTyping)) this.typeOn(cx);
@@ -554,11 +563,17 @@ export default class Files extends View {
     // herdr-app check tears the view down after its first render and reports a timer or
     // command loop still waiting as stranded, so a check renders the first load only.
     if (checking()) return;
+    cx.spawn(async (cx) => {
+      await loadDrafts((ms) => cx.sleep(ms));
+      if (drafts().length) cx.notify();
+    });
     cx.timer.every(500, (cx) => {
       resolveRoots(this, cx);
+      this.edit.tick(cx);
       this.refreshIfDue(cx);
       this.picker.menu.closeIfLeft(cx);
       this.viewMenu.closeIfLeft(cx);
+      this.fileMenu.closeIfLeft(cx);
       if (props()?.bare !== true && this.root) nameTabPane("tc-files", basename(this.root));
     });
     cx.spawn(async (cx) => {
@@ -591,6 +606,8 @@ export default class Files extends View {
       this.show({ path, line: line ? Number(line) : null }, cx);
     } else if (command === "show-page" || command === "show-code") this.showAs(command.slice(5), cx);
     else if (command === "back") this.goBack(cx);
+    else if (command === "edit") this.edit.start(cx);
+    else if (command === "save") cx.spawn((cx) => this.edit.save(cx));
     else if (command === "open-editor") this.openInEditor(cx);
     else if (command.startsWith("debug-delay="))
       localStorage.setItem("tc.debug.delay", String(Number(command.slice(12)) || 0));
@@ -600,15 +617,28 @@ export default class Files extends View {
   typeOn(cx) {
     const typed = this.wasTyping;
     if (!typed || typed.to) return;
+    if (typed.waits) {
+      const { file } = this;
+      // Its file never came, or another was opened meanwhile. The words are kept, for when it opens again.
+      if (keeps.overdue(typed) || !file || !samePath(file.abs, typed.was.editing.abs)) {
+        this.edit.keepCut(typed, cx);
+        keeps.give(typed);
+      }
+      return;
+    }
     if (!keeps.claim(typed)) {
       this.wasTyping = null;
       return;
     } // It was in another tab.
-    const { view, pinned, lastFocus, searched } = typed.was;
+    const { view, pinned, lastFocus, searched, editing } = typed.was;
     Object.assign(this, { view, pinned, lastFocus });
     if (view === "search" && searched) this.query = typed.input.value(); // Its results were up, so the folder is searched again.
     this.refresh(cx);
-    if (view === "search")
+    if (editing) {
+      typed.waits = true; // For its file to be read (show).
+      if (!this.file || !samePath(this.file.abs, editing.abs))
+        this.show({ ...editing, editing: true, takes: true }, cx);
+    } else if (view === "search")
       keeps.give(typed, this.searchInput, (words) => {
         this.query = words;
       });
@@ -1247,6 +1277,8 @@ export default class Files extends View {
 
   // Opens a file ({path} under the shown folder, or {abs, path} from tc-changes), with an optional line to select.
   show(target, cx) {
+    this.letOldGo(cx);
+    this.edit.leave(cx); // What's typed is kept before its editor goes.
     this.code?.release();
     this.code = null;
     this.page = null;
@@ -1271,6 +1303,9 @@ export default class Files extends View {
           was: target.was,
           byItself: target.byItself ?? false,
           here: target.here ?? target.prev?.here ?? false, // On this computer, though the folder shown is another's.
+          editing: target.editing ?? false, // Opens to type in, and `grab` puts the keyboard there. `takes` is for words typed in another tab.
+          grab: target.grab ?? false,
+          takes: target.takes ?? false,
         }
       : null;
     if (!this.file || !cx) return;
@@ -1281,47 +1316,59 @@ export default class Files extends View {
     cx.spawn(async (cx) => {
       try {
         if (debugDelay()) await cx.sleep(debugDelay());
-        const text = await readTextFile(file.abs, { on });
+        const [{ text, error }] = await Promise.all([
+          readTextFile(file.abs, { on }).then(
+            (text) => ({ text, error: whyNot(text) }),
+            () => ({ text: null, error: UNREADABLE }),
+          ),
+          loadDrafts((ms) => cx.sleep(ms)),
+        ]);
         if (this.file !== file || !this.current(context)) return;
-        this.fileError = whyNot(text);
+        // Words you typed and never saved open with it, even where the file itself can't be read any more.
+        const typed = this.wasTyping,
+          isBack = typed?.waits && !typed.to && samePath(typed.was.editing.abs, file.abs), // From a reload in the middle of it.
+          draft = isBack ? this.edit.cutOff(typed) : this.edit.draftFor(file);
+        this.fileError = draft ? null : error;
+        file.editing = !this.fileError && (Boolean(draft) || (file.editing && !this.edit.isTaken(file)));
         if (this.fileError) return;
-        const page = this.pageFrom(file, text);
-        if (page && !(file.mark && leavesOut(file, page))) {
+        const page = this.pageFrom(file, text ?? draft.text);
+        if (page && !file.editing && !(file.mark && leavesOut(file, page))) {
           this.showPage(file, text, page);
           if (target.section) await this.goToSection(target.section, cx);
           else if (file.line && !target.scroll) await this.goToPiece(this.pieceOf(file.line), cx);
           return;
         }
-        const t = theme(),
-          name = basename(file.path),
-          ext = name.includes(".") ? name.split(".").pop() : "txt";
-        // Past the highlight limit the whole file shows as plain text (readTextFile stops at 1 MiB).
-        const value = text,
-          language = text.length > HIGHLIGHT_LIMIT ? "txt" : (LANG[ext] ?? ext);
-        const syntax = syntaxColors(t),
-          font = settings();
-        this.codeColors = JSON.stringify(syntax);
+        const value = draft?.text ?? text,
+          code = (this.code = this.editorFor(file, value)),
+          // Words that were kept open where they were last typed.
+          typedAt = draft && !isBack && !file.line ? lastChanged(draft.base, value) : null,
+          line = file.line ?? (typedAt === null ? null : value.slice(0, typedAt).split("\n").length),
+          place = file.line ? lineRange(value, file.line) : { start: typedAt, end: typedAt },
+          grab = file.grab;
         this.codeText = value;
-        // No fold column: in a read-only preview it only put three characters of gap
-        // between the line numbers and the code.
-        this.codeWrap = wrapping();
-        this.code = EditorState.new({
-          language,
-          readonly: true,
-          folding: false,
-          value,
-          font_family: font.font_family,
-          font_size: font.font_size,
-          syntax,
-          soft_wrap: this.codeWrap,
-        });
+        if (file.editing) {
+          const lost = !error
+            ? null
+            : text === null && error !== UNREADABLE
+              ? "Deleted from disk"
+              : "Can't be read from disk";
+          file.grab = grab && !line; // Else once it's at its line, since a key before that would go elsewhere.
+          this.edit.begin({ disk: error ? null : text, draft, lost }, cx);
+          if (isBack) {
+            keeps.give(typed, code, () => this.edit.typed(code, cx)); // Its caret is where it was.
+            return;
+          }
+        }
         // The editor scrolls a selection only to the nearer edge, which would leave the line on
         // the bottom row: select a line further down first, then this one, now already in view.
-        if (file.line) {
-          this.code.set_selected_range(lineRange(value, file.line + 20));
+        if (line) {
+          const { now } = this.edit;
+          code.set_selected_range(lineRange(value, line + 20));
           cx.notify();
           await cx.sleep(50);
-          if (this.file === file && this.code) this.code.set_selected_range(lineRange(value, file.line));
+          if (this.code !== code || this.edit.now !== now) return;
+          code.set_selected_range(now ? { start: place.start, end: place.start } : place);
+          if (now && grab) this.edit.handOver(code);
         }
       } catch {
         if (this.file === file && this.current(context)) this.fileError = UNREADABLE;
@@ -1329,6 +1376,83 @@ export default class Files extends View {
         cx.notify();
       }
     });
+  }
+
+  // The box the code is in, to read and to type in.
+  editorFor(file, value) {
+    const syntax = syntaxColors(theme()),
+      name = basename(file.path),
+      ext = name.includes(".") ? name.split(".").pop() : "txt",
+      font = settings();
+    this.codeColors = JSON.stringify(syntax);
+    // No fold column: it only put three characters of gap between the line numbers and the code.
+    this.codeWrap = wrapping();
+    const code = EditorState.new({
+      // Past the highlight limit the whole file shows as plain text (readTextFile stops at 1 MiB).
+      language: value.length > HIGHLIGHT_LIMIT ? "txt" : (LANG[ext] ?? ext),
+      folding: false,
+      value,
+      font_family: font.font_family,
+      font_size: font.font_size,
+      syntax,
+      soft_wrap: this.codeWrap,
+    });
+    code.on("change", (_e, cx) => this.edit.typed(code, cx));
+    code.on("focus", () => this.edit.focus(code));
+    code.on("blur", () => this.edit.blur(code));
+    return code;
+  }
+
+  // An editor of its own for other words of the open file, so Ctrl+Z never goes back to the ones before. `range` is what's selected in it, or
+  // the caret stays at its line and its place in that.
+  putEditor(old, value, cx, range = null) {
+    this.letOldGo(cx);
+    const before = old.value(),
+      { end } = old.selected_range(),
+      start = end && before.lastIndexOf("\n", end - 1) + 1, // From -1 it looks at the first letter.
+      line = lineRange(value, lineNow(before, value, before.slice(0, end).split("\n").length)),
+      at = Math.min(line.start + end - start, line.end),
+      place = range ?? { start: at, end: at },
+      code = (this.code = this.editorFor(this.file, value));
+    this.edit.swap(old, code);
+    code.set_selected_range(place);
+    this.retire(old, before, code, cx);
+    // It scrolls there only once it has been drawn.
+    cx.spawn(async (cx) => {
+      await cx.sleep(50);
+      if (this.code !== code) return;
+      const now = code.selected_range();
+      if (now.start === place.start && now.end === place.end && code.value() === value) code.set_selected_range(place);
+    });
+  }
+
+  // Until the new editor has been drawn a letter still goes to the old one, so that one's let go only after. What came to it once `before` was
+  // read goes into the new one, ahead of anything typed there since: then, or as soon as that one goes too.
+  retire(old, before, code, cx) {
+    const leaving = (this.leaving = { old, before, code, fresh: code.value() });
+    cx.spawn(async (cx) => {
+      for (let i = 0; i < 20 && this.drawnCode !== code && this.leaving === leaving; i++) await cx.sleep(50);
+      await cx.sleep(50);
+      if (this.leaving === leaving) this.letOldGo(cx);
+    });
+  }
+  letOldGo(cx) {
+    if (!this.leaving) return;
+    const { old, before, code, fresh } = this.leaving,
+      { words } = stretch(before, old.value());
+    this.leaving = null;
+    old.release();
+    if (!words || this.code !== code || this.edit.now?.code !== code) return;
+    const now = code.value();
+    if (now === fresh) code.replace(words);
+    else {
+      const { start, end } = code.selected_range(),
+        at = Math.min(start, stretch(fresh, now).start);
+      code.set_selected_range({ start: at, end: at });
+      code.replace(words);
+      code.set_selected_range({ start: start + words.length, end: end + words.length });
+    }
+    if (cx) this.edit.typed(code, cx); // Without, the edit is being left, which keeps them.
   }
 
   // The space beside the tree starts on the folder's README, as a repo's front page does.
@@ -1403,6 +1527,10 @@ export default class Files extends View {
   // shown is tried again, and one that can't be any more says why. One too long for a page is one again once it fits.
   async followPage(cx) {
     const { file, page, context, fileError } = this;
+    if (this.edit.now) {
+      await this.checkCode(cx);
+      return;
+    }
     const long = !page && !fileError && isMarkdown(file?.path ?? "") && file.long;
     if (!page && !fileError && !long) {
       await this.checkCode(cx);
@@ -1445,7 +1573,8 @@ export default class Files extends View {
   // Code whose file changed keeps the words it has, with a button for the new ones: an editor's scroll can't be read, so
   // new words put in by themselves could move what's being read.
   async checkCode(cx) {
-    const { file, code, context } = this;
+    const { file, code, context } = this,
+      { writes, now } = this.edit;
     if (!code) return;
     let text;
     try {
@@ -1454,6 +1583,12 @@ export default class Files extends View {
       return;
     } // Couldn't look, so nothing is known to have changed.
     if (this.file !== file || this.code !== code || !this.current(context)) return;
+    if (this.edit.now !== now || (now && (now.saving || this.edit.writes !== writes))) return; // It read the file halfway through a save.
+    if (now) {
+      this.edit.seen(text, cx);
+      cx.notify();
+      return;
+    }
     await this.offer(file, text !== this.codeText, cx); // Put back as it was, there's nothing to load.
   }
 
@@ -1482,6 +1617,7 @@ export default class Files extends View {
     } // The words stay, and so does the button, to try again.
     // A second press on a slow read finds the first one's words in already.
     if (this.file !== file || this.code !== code || this.codeText !== before || !this.current(context)) return;
+    if (this.edit.now) return;
     const line = this.selectedLine();
     if (whyNot(text) || text.length > HIGHLIGHT_LIMIT !== before.length > HIGHLIGHT_LIMIT) {
       this.show({ ...file, line, scroll: null }, cx);
@@ -1490,32 +1626,38 @@ export default class Files extends View {
     file.changed = false;
     this.codeText = text;
     this.pageFrom(file, text); // Whether it's too long for a page may have changed too.
-    code.set_value(text);
-    if (line) {
-      file.line = file.line && lineNow(before, text, file.line);
-      code.set_selected_range(lineRange(text, lineNow(before, text, line)));
-    }
+    if (line) file.line = file.line && lineNow(before, text, file.line);
+    this.putEditor(code, text, cx, line ? lineRange(text, lineNow(before, text, line)) : null);
     cx.notify();
   }
 
   // Page or Code, at the same place: the piece at the top of the page, or the line selected in the code.
   showAs(view, cx) {
-    const file = this.file,
-      page = this.page;
+    const { file } = this;
     if (!file || !isMarkdown(file.path) || file.long || (view === "page") === this.isPage()) return;
+    if (this.edit.now?.dirty) return; // A page is of the file as it's saved.
+    this.show({ ...file, line: this.lineFor(view), mark: false, scroll: null, editing: false }, cx);
+  }
+  // The open file as code to type in, at the same place, with any words that were kept.
+  showToEdit(cx) {
+    this.show(
+      { ...this.file, line: this.lineFor("code"), mark: false, scroll: null, editing: true, grab: true, takes: true },
+      cx,
+    );
+  }
+  // The line the open file is at, for when it's shown as `view` instead.
+  lineFor(view) {
+    const { file, page } = this;
     let line = file.line ?? null; // Before it's read, there's no other place to keep.
-    if (view === "code" && !page) this.asCode.add(file.abs);
-    else if (page) {
+    if (page) {
       const y = file.scroll.offset().y,
         tops = this.tops(),
         at = tops.findLastIndex((top) => top <= y + 1) - 1;
       line = y > 0 && at >= 0 ? page.starts[Math.min(at, page.starts.length - 1)] : null;
-      this.asCode.add(file.abs);
-    } else {
-      if (this.code) line = this.selectedLine();
-      this.asCode.delete(file.abs);
-    }
-    this.show({ ...file, line, mark: false, scroll: null }, cx);
+    } else if (this.code) line = this.selectedLine();
+    if (view === "code") this.asCode.add(file.abs);
+    else this.asCode.delete(file.abs);
+    return line;
   }
 
   // The piece a line of the file is in, or -1 for the title.
@@ -1673,7 +1815,10 @@ export default class Files extends View {
   // Whether the open file shows as a page, or will once it's read.
   isPage() {
     const { file } = this;
-    return Boolean(this.page || (!this.code && !this.fileError && isMarkdown(file.path) && !this.asCode.has(file.abs)));
+    return Boolean(
+      this.page ||
+      (!this.code && !this.fileError && !file.editing && isMarkdown(file.path) && !this.asCode.has(file.abs)),
+    );
   }
   // Wide enough, a page has Docs' margins; in a narrow panel its text starts where the rows' does.
   pageRoom() {
@@ -1818,14 +1963,36 @@ export default class Files extends View {
 
   selectedLine() {
     const start = this.code?.selected_range().start ?? 0;
-    return start > 0 ? this.codeText.slice(0, start).split("\n").length : null;
+    return start > 0 ? this.code.value().slice(0, start).split("\n").length : null;
   }
 
-  // An editor's syntax colors are fixed when it's made, so after a switch between light
-  // and dark the file opens again at its selected line, as a fresh open places it.
+  // An editor's syntax colors are fixed when it's made, so a switch between light and dark takes a new one, with the words, the selection and
+  // the keyboard of the old one. Herdr makes none while it draws, so that comes right after.
   recolorCode(t, cx) {
-    if (!this.code || this.codeColors === JSON.stringify(syntaxColors(t))) return;
-    this.show({ ...this.file, line: this.selectedLine() }, cx);
+    const { file, code } = this,
+      colors = JSON.stringify(syntaxColors(t));
+    if (!code || this.codeColors === colors) return;
+    this.codeColors = colors;
+    cx.timer.after(0, async (cx) => {
+      if (this.code !== code) return;
+      this.letOldGo(cx);
+      const value = code.value(),
+        range = code.selected_range(),
+        line = this.selectedLine(),
+        next = (this.code = this.editorFor(file, value)),
+        { now } = this.edit;
+      this.edit.swap(code, next);
+      this.retire(code, value, next, cx);
+      cx.notify();
+      // Read, it's put where a fresh open puts its line. Typed in, the next key can come at any time, so the caret only goes where it was.
+      if (line && !now) {
+        next.set_selected_range(lineRange(value, line + 20));
+        await cx.sleep(50);
+        if (this.code !== next || this.edit.now) return;
+      }
+      next.set_selected_range(range);
+      cx.notify();
+    });
   }
 
   // What isn't committed of the open file, at the line you're on, where Changes is told to go by any press (shared/open-changes.js). Its ×
@@ -1871,7 +2038,7 @@ export default class Files extends View {
   openInEditor(cx) {
     const file = this.file;
     if (!file || this.onOf(file)) return;
-    const { cmd, args } = editorCommand(file.abs, file.line, onWindows());
+    const { cmd, args } = editorCommand(file.abs, this.selectedLine() ?? file.line, onWindows());
     this.launchError = null;
     cx.spawn(async (cx) => {
       try {
@@ -1936,7 +2103,43 @@ export default class Files extends View {
             : fileIcon(row.name, t, here),
         )
         .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(row.name))
+        .when(!row.dir && !this.on && Boolean(this.root) && Boolean(draftOf(under(this.root, row.path))), (el) =>
+          el.child(unsavedDot(t)),
+        )
     );
+  }
+
+  // What isn't saved in files that aren't open, over the tree.
+  unsaved(t) {
+    if (!this.root || !drafts().length) return null;
+    // One whose own row is in the tree has its dot there.
+    const seen = new Set(this.treeRows().map((row) => row.path)),
+      rows = this.edit.others(this.root, this.fileShown()?.abs).filter((one) => !(one.inside && seen.has(one.path)));
+    if (!rows.length) return null;
+    return v_flex()
+      .id("unsaved-files")
+      .flex_none()
+      .max_h(UNSAVED_MAX * ROW + 2 * TREE_PAD)
+      .overflow_y_scroll()
+      .p(TREE_PAD)
+      .border_t(1)
+      .border_color(t.border)
+      .children(
+        rows.map(({ abs, path, inside }) => {
+          const folder = folderOf(path).replace(/\/$/, "");
+          return listRow(t)
+            .id(`unsaved-${abs}`)
+            .map(tipOn(t, `unsaved-${abs}`, path, { cut: TEXT }))
+            .on_click((_e, cx) => {
+              this.show(inside ? { path, abs } : { path, abs, here: true }, cx);
+              cx.notify();
+            })
+            .child(fileIcon(basename(path), t))
+            .child(div().flex_none().max_w_full().truncate().child(basename(path)))
+            .child(div().flex_1().min_w(0).truncate().text_ellipsis_start().text_color(t.dim).child(folder))
+            .child(unsavedDot(t));
+        }),
+      );
   }
 
   // Unlike the tree's own, these take their own presses.
@@ -2175,25 +2378,22 @@ export default class Files extends View {
       path = folderOf(file.path),
       name = file.path.slice(path.length),
       remote = Boolean(this.onOf(file));
-    // The path's room: the row less its padding, the back button, the VS Code button and the gaps. As in Changes, a folder left under FOLDER_MIN drops rather than showing a stub "d…/".
+    // The path's room: the row less its padding, the buttons and the gaps. As in Changes, a folder left under FOLDER_MIN drops rather than showing a stub "d…/".
     // Beside the list, Back only returns to what led here: a page's link or Changes.
     const goesBack = !this.columned() || Boolean(file.prev || file.back),
       pages = isMarkdown(file.path),
       line = file.line > 1 && !this.page ? `:${file.line}` : "",
-      changes = this.changesOf(file);
-    const full =
+      changes = this.changesOf(file),
+      edits = this.edit.now,
+      canEdit = !remote && Boolean(this.code || this.page);
+    const room =
       this.fileWidth() -
       12 -
       2 * (goesBack ? 6 : 8) -
       (goesBack ? ROW + 2 : 0) -
       (pages ? SWITCH_WIDTH + 2 + 2 : 0) -
       (changes ? ROW + 2 : 0) -
-      EDITOR_WIDTH -
-      2;
-    // Beside the Page and Code switch a narrow panel keeps VS Code's icon alone, since its words left
-    // the file's name two letters.
-    const iconOnly = pages && this.width > 0 && full < NAME_MIN,
-      room = full + (iconOnly ? EDITOR_WIDTH - ROW : 0);
+      2 * (ROW + 2);
     const folder =
       !this.width ||
       room - codeWordsPx(name) - codeWordsPx(line) - FOLDER_GAP >= Math.min(FOLDER_MIN, codeWordsPx(path))
@@ -2236,7 +2436,7 @@ export default class Files extends View {
           ),
         )
         // The folder gives way first; then, at the panel's narrowest, the name cuts rather than
-        // drawing over the VS Code button.
+        // drawing over the buttons.
         .child(
           h_flex()
             .id("file-path")
@@ -2284,12 +2484,20 @@ export default class Files extends View {
             div()
               .flex_none()
               .mr(2)
-              .when(Boolean(file.long), (e) => e.opacity(0.5))
+              .when(Boolean(file.long || edits?.dirty), (e) => e.opacity(0.5))
               .child(
                 switcher(
                   "as",
                   [
-                    { id: "page", label: "Page", tip: file.long ? "Too long to show as a page" : undefined },
+                    {
+                      id: "page",
+                      label: "Page",
+                      tip: file.long
+                        ? "Too long to show as a page"
+                        : edits?.dirty
+                          ? "Save or discard your edits first"
+                          : undefined,
+                    },
                     { id: "code", label: "Code" },
                   ],
                   this.isPage() ? "page" : "code",
@@ -2308,38 +2516,41 @@ export default class Files extends View {
           ),
         )
         .child(
-          h_flex()
-            .id("open-editor")
-            .flex_none()
-            .h(ROW)
-            .px(iconOnly ? (ROW - ICON) / 2 : 8)
-            .gap(OUT_GAP)
-            .items_center()
-            .rounded(lookOf(t).corner)
-            .text_size(TEXT)
-            .text_color(remote ? t.dim + "80" : t.muted)
-            .when(!remote, (e) =>
-              e
-                .cursor_pointer()
-                .map(lights(t, "open-editor"))
-                .hover((s) => s.text_color(t.foreground)),
-            )
-            .map(
-              tipOn(
+          canEdit
+            ? toggleButton(
+                "edit-file",
+                "mods/tc-docs/pencil.svg",
+                Boolean(edits),
+                edits ? null : { title: "Edit", under: "Or double-click the code" },
                 t,
-                "open-editor",
-                remote
-                  ? { title: "Can't open this in VS Code", under: "It works only for files on this computer" }
-                  : file.line
-                    ? `Opens at line ${file.line}`
-                    : iconOnly
-                      ? "Open in VS Code"
-                      : null, // Its own words say it.
+                (cx) => (edits && !edits.dirty ? this.edit.stop(cx) : this.edit.start(cx)),
+              )
+            : iconButton(
+                "edit-file",
+                "mods/tc-docs/pencil.svg",
+                false,
+                t,
+                () => {},
+                remote ? { title: "Can't edit this", under: "It works only for files on this computer" } : null,
               ),
-            )
-            .on_click((_e, cx) => this.openInEditor(cx))
-            .when(!iconOnly, (e) => e.child("VS Code"))
-            .child(outArrow(t, remote ? `${t.dim}80` : iconOnly ? t.muted : t.dim).when(iconOnly, (e) => e.size(ICON))),
+        )
+        .child(
+          this.fileMenu.render(
+            t,
+            svg("mods/tc-docs/ellipsis.svg").size(ICON),
+            [
+              {
+                id: "open-editor",
+                label: "Open in VS Code",
+                mark: outArrow(t, t.dim),
+                ...(remote
+                  ? { tip: "It works only for files on this computer" }
+                  : { action: (cx) => this.openInEditor(cx) }),
+              },
+              { id: "copy-path", label: "Copy path", action: (cx) => cx.write_to_clipboard(file.path) },
+            ],
+            { width: 200, align: "right", icon: true, tip: "More" },
+          ),
         )
     );
   }
@@ -2373,6 +2584,8 @@ export default class Files extends View {
       this.codeWrap = wrapping();
       this.code.set_soft_wrap(this.codeWrap);
     }
+    const both = this.edit.now?.both,
+      strip = this.edit.strip(t);
     return v_flex()
       .flex_1()
       .min_h(0)
@@ -2396,35 +2609,41 @@ export default class Files extends View {
             ? this.width
               ? this.pageView(t, cx)
               : div()
-            : this.code
-              ? // The inset keeps four-digit line numbers off the panel's edge and starts them
-                // where tc-changes' diff numbers start.
-                v_flex()
-                  .flex_1()
-                  .min_h(0)
-                  .relative()
-                  .child(
-                    Editor.new(this.code)
-                      .map(codeFont())
-                      .text_size(font.font_size)
-                      .line_height(`${codePitch()}px`)
-                      .flex_1()
-                      .min_h(0)
-                      .pl(10)
-                      .pt(6),
-                  )
-                  .when(Boolean(this.file.changed), (e) => e.child(this.reloadBar(t)))
-              : this.fileError
-                ? notice(
-                    this.fileError,
-                    t.muted,
-                    this.fileError === UNREADABLE &&
-                      textButton("file-again", "Try again", t, (cx) => {
-                        this.show(this.file, cx);
-                        cx.notify();
-                      }),
-                  )
-                : v_flex().flex_1(),
+            : both
+              ? this.edit.bothView(t, this.fileWidth())
+              : this.code
+                ? // The inset keeps four-digit line numbers off the panel's edge and starts them
+                  // where tc-changes' diff numbers start.
+                  v_flex()
+                    .flex_1()
+                    .min_h(0)
+                    .relative()
+                    .on_mouse_down("left", (e, cx) => {
+                      if (e.click_count === 2) this.edit.start(cx, true);
+                      if (this.edit.now) cx.stop_propagation(); // Or the panel would take the keyboard from it.
+                    })
+                    .child(
+                      Editor.new((this.drawnCode = this.code))
+                        .map(codeFont())
+                        .text_size(font.font_size)
+                        .line_height(`${codePitch()}px`)
+                        .flex_1()
+                        .min_h(0)
+                        .pl(10)
+                        .pt(6),
+                    )
+                    .when(Boolean(this.file.changed) && !this.edit.now, (e) => e.child(this.reloadBar(t)))
+                : this.fileError
+                  ? notice(
+                      this.fileError,
+                      t.muted,
+                      this.fileError === UNREADABLE &&
+                        textButton("file-again", "Try again", t, (cx) => {
+                          this.show(this.file, cx);
+                          cx.notify();
+                        }),
+                    )
+                  : v_flex().flex_1(),
           () =>
             this.isPage()
               ? pageBars(t, this.pageRoom())
@@ -2436,7 +2655,8 @@ export default class Files extends View {
                   top: 6,
                 }),
         ),
-      );
+      )
+      .children(strip ? [strip] : []);
   }
 
   filesView(t) {
@@ -2553,6 +2773,7 @@ export default class Files extends View {
           () => rowBars(t),
         ),
       )
+      .children([this.unsaved(t)].filter(Boolean)) // At the foot, so no row moves under the pointer.
       .when(this.limited, (e) =>
         e.child(
           div()
@@ -2814,6 +3035,16 @@ export default class Files extends View {
         .on_scroll_wheel(() => {}) // Heard as a sign that you're reading (shared/use-count.js).
         .on_key_down((e, cx) => {
           if (pastes(e, cx)) return;
+          if (this.edit.now && (e.keystroke === "ctrl-s" || e.keystroke === "cmd-s")) {
+            cx.spawn((cx) => this.edit.save(cx));
+            cx.stop_propagation();
+            return;
+          }
+          if (e.key === "escape" && this.edit.now && (this.edit.focused || this.edit.now.both)) {
+            this.edit.escape(cx);
+            cx.stop_propagation();
+            return;
+          }
           if (e.keystroke === "ctrl-p" || e.keystroke === "cmd-p") {
             this.openQuick(undefined, cx);
             cx.stop_propagation();

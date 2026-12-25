@@ -237,8 +237,9 @@ test("a file from a link is read from this computer, whatever folder is shown, a
   Object.assign(panel, { root: "/srv/api", on: "mini", context: { key: panel.key() } });
   const link = { root: "C:/repos/api/src", path: "a.js", line: 2, from: "link" };
   host.state.shared["tc-files.open"] = { ...link, at: Date.now() };
-  panel.takeHandoff({ ...cx, spawn: (run) => void run({ ...cx, sleep: async () => {} }) });
-  await new Promise((done) => setTimeout(done, 5));
+  const jobs = [];
+  panel.takeHandoff({ ...cx, spawn: (run) => void jobs.push(run({ ...cx, sleep: async () => {} })) });
+  await Promise.all(jobs);
   assert.deepEqual(reads[0], ["C:/repos/api/src/a.js", null]);
   assert.deepEqual([panel.pinned, panel.file.path, panel.file.line], ["mini:t1", "C:/repos/api/src/a.js", 2]);
   const { exec } = host.state;
@@ -266,8 +267,9 @@ test("a file from Changes opens at the heading its link names", async () => {
     from: "changes",
     at: Date.now(),
   };
-  panel.takeHandoff({ ...cx, spawn: (run) => void run({ ...cx, sleep: async () => {} }) });
-  await new Promise((done) => setTimeout(done, 5));
+  const jobs = [];
+  panel.takeHandoff({ ...cx, spawn: (run) => void jobs.push(run({ ...cx, sleep: async () => {} })) });
+  await Promise.all(jobs);
   assert.deepEqual(went, ["#steps"]);
 });
 
@@ -958,10 +960,11 @@ test("code whose file changed keeps its words until the button brings the new on
     on_click({}, cx);
   });
   assert.deepEqual(
-    [panel.code, code.options.value, panel.selectedLine()],
-    [code, files[path], 151],
+    [panel.code.value(), panel.selectedLine()],
+    [files[path], 151],
     "pressed twice, it still moves the place once",
   );
+  assert.notEqual(panel.code, code, "in an editor of its own, whose Ctrl+Z can't go back to the old words");
   assert.ok(!find(draw(), "reload-file"));
 
   host.state.readTextFile = async () => {

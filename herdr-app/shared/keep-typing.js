@@ -14,7 +14,7 @@
 //   `says(words)` is for what else follows them, and `left()` for a box that didn't get the keyboard, since it was elsewhere by
 //   then. What it waits for may never come, so once `overdue(back)` it goes on without.
 
-import { Input, InputState, Textarea, TextareaState } from "gpui-base";
+import { Editor, EditorState, Input, InputState, Textarea, TextareaState } from "gpui-base";
 import { div } from "gpui-kit";
 import { focused, panes, props } from "herdr";
 
@@ -25,7 +25,17 @@ const FRESH_MS = 5000;
 export const OVERDUE_MS = 10_000;
 const copy = () => JSON.stringify(props() ?? null),
   pane = () => focused()?.pane ?? null;
-const several = (input) => typeof input.set_auto_grow === "function"; // Whether it's a box of several lines.
+// Which kind of box it is, for a stand-in that takes the same letters: one line, several, or code, which never wraps in the sliver it's drawn in.
+const KINDS = {
+  line: { make: (value) => InputState.new({ value }), draw: (state) => Input.new(state) },
+  lines: { make: (value) => TextareaState.new({ value }), draw: (state) => Textarea.new(state) },
+  code: {
+    make: (value) => EditorState.new({ value, language: "txt", folding: false, line_numbers: false }),
+    draw: (state) => Editor.new(state),
+  },
+};
+const kindOf = (input) =>
+  typeof input.set_auto_grow === "function" ? "lines" : typeof input.set_tab_size === "function" ? "code" : "line";
 const windowIsActive = () => globalThis.window?.is_window_active?.() !== false;
 
 const read = (input) => ({ words: input.value(), caret: input.selected_range() });
@@ -95,7 +105,7 @@ export class KeepTyping {
         was: box.left ? box.left.was : box.what(),
         copy: box.copy,
         pane: box.pane,
-        several: several(box.input),
+        kind: kindOf(box.input),
         at: Date.now(),
         turns: 0,
         by: 0,
@@ -128,7 +138,7 @@ export class KeepTyping {
     this.standIn(left, alive(left.input) ? read(left.input) : left.had, this.has(back));
   }
   standIn(left, had, holds) {
-    const input = (left.several ? TextareaState : InputState).new({ value: had.words });
+    const input = KINDS[left.kind].make(had.words);
     input.set_selected_range(had.caret);
     Object.assign(left, { input, had, lost: !holds, away: awayNow(had.words) });
     input.on("change", () => {
@@ -200,7 +210,7 @@ export class KeepTyping {
       .h(1)
       .overflow_hidden()
       .opacity(0)
-      .children(alive(input) ? [(left.several ? Textarea : Input).new(input)] : []);
+      .children(alive(input) ? [KINDS[left.kind].draw(input)] : []);
   }
   give(back, input = null, says = () => {}, left = () => {}) {
     back.to = { input, says, left };

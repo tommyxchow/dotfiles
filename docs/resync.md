@@ -426,8 +426,8 @@ worker's worktree is two clicks away. Its diff runs from where the branch left
 the default branch, so committed slices show too, and comments left on diff
 lines go to that session as one `hc send` message. And it copies `tc-files`,
 Herdr's Files panel with the same session picker, gitignored entries dimmed, a
-Go to file box, search in files through `git grep`, and an "Open in VS Code"
-button. `tc-tabs` is our copy of `sheet-tabs`, the row of tabs: a dragged tab shows where it lands, the middle
+Go to file box, search in files through `git grep`, and small edits in place: what you type and haven't saved is kept in
+`~/.config/herdr-app/unsaved-edits` on that machine, so look there before clearing that folder. `tc-tabs` is our copy of `sheet-tabs`, the row of tabs: a dragged tab shows where it lands, the middle
 button closes one, and each says what is open with the mark its agent's row has. `tc-menu` is our copy of `menu`
 and `new-menu`, the small menus for a right-click and the + beside the tabs. `tc-search` is our copy of the
 command list, `tc-pane` of `sheet-pane`, the strip over each terminal, and `tc-notice` of `toast`, which hands every notice on. `tc-ask` is our own box for a question or a name. `tc-search` also finds pages, agents, docs, spaces and tabs. Last, it copies `tc-docs`, our own page, which is Home, Agents, Docs or Activity. Docs has the plans and reports in

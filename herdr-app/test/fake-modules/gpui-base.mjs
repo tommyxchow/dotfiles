@@ -101,13 +101,28 @@ export class EditorState {
   }
   constructor(options) {
     this.options = options;
+    this.listeners = {};
   }
   set_soft_wrap(wrap) {
     this.options.soft_wrap = wrap;
   }
+  set_tab_size(size, hard = false) {
+    this.tabs = { size, hard };
+  }
+  value() {
+    if (this.released) throw new Error("released");
+    return this.options.value ?? "";
+  }
   set_value(value) {
     this.options.value = value;
     this.range = undefined;
+  }
+  // As typing over what's selected would.
+  replace(words) {
+    const { start, end } = this.selected_range(),
+      value = this.value();
+    this.options.value = value.slice(0, start) + words + value.slice(end);
+    this.range = { start: start + words.length, end: start + words.length };
   }
   set_selected_range(range) {
     this.range = range;
@@ -115,6 +130,14 @@ export class EditorState {
   selected_range() {
     return this.range ?? { start: 0, end: 0 };
   }
+  on(event, fn) {
+    this.listeners[event] = fn;
+    return true;
+  }
+  focus() {
+    InputState.focused = this;
+  }
+  blur() {}
   release() {
     this.released = true;
   }
