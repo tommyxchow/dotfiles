@@ -574,7 +574,7 @@ const asSidebar = (q) => ({ id: q.id, title: plain(q.title), options: choices(q)
 // - A question sent back asks again once that session has closed.
 // - One the doc didn't have when it went quiet asks at once. `settled` is what it had: { text, keys }.
 export function follow(docs, now = Date.now()) {
-  const all = shared(ANSWERS) ?? {};
+  const all = read(ANSWERS) ?? {}; // The copy the rest of this goes by, since one more of it took 3ms each second.
   // One doc that can't be followed never keeps the rest from asking.
   for (const doc of docs)
     if (all[doc.key]?.said && !sendUnderWay(doc))
@@ -669,15 +669,18 @@ function noteOut(doc, questions) {
       },
     });
 }
-// Each doc's answers as they were gone through last, as JSON. For 200 of them that took most of 54ms a time (2026-12-24).
+// Each doc's answers as they were gone through last, as JSON. For 200 of them that took most of 54ms a time (2026-12-24). `said` is the
+// copy that was of: while there's no newer one, nothing in it can be another, and writing 300 docs' out each second took 5ms.
 const reworded = new WeakMap();
 function reword(doc) {
   const { said } = answersTo(doc),
-    was = JSON.stringify(said);
-  if (reworded.get(doc) === was) return;
+    last = reworded.get(doc);
+  if (last?.said === said) return;
+  const was = JSON.stringify(said);
+  if (last?.was === was) return void (last.said = said);
   rewordNow(doc, said);
   // Only once nothing's left to change, since a page with an older copy of the doc can change it back.
-  if (JSON.stringify(answersTo(doc).said) === was) reworded.set(doc, was);
+  if (JSON.stringify(answersTo(doc).said) === was) reworded.set(doc, { was, said });
 }
 function rewordNow(doc, said) {
   const questions = questionsIn(doc),
