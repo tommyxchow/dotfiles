@@ -351,7 +351,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   - **In a list of rows in views of their own, give each a `look`** (`shared/row-views.js`): one string of everything the row is drawn from.
     While it stays the same the row isn't drawn again with the list. What's missing from it goes stale without an error, so the list
     gets a test with `keepRows` (`test/kept-rows.mjs`), which compares every kept row with a fresh one after each change you list.
-    The Inbox, the agents and the list of docs all have one.
+    The Inbox, the agents, the rows under them and the list of docs all have one.
   - **A press, a file being read or a timer has about 500ms too, and the draw's 50ms starts over each time it's cut.** So what goes through
     every line of a long diff or every doc runs before the draw, a few milliseconds at a time (`measured` in tc-changes), and is kept.
     Work that only the draw does, and that takes longer, never finishes: a diff of 19,900 lines stayed blank until 12/24.

@@ -45,7 +45,7 @@ import {
   sinceLine,
   story,
 } from "./shared/activity-view.js";
-import { shortTitleOf } from "./shared/gist.js";
+import { keyOf, shortTitleOf } from "./shared/gist.js";
 import { Gists } from "./shared/gist-view.js";
 import { SINCE, divided, isNews, isThere, keepSince, look, newestOf, since } from "./shared/new-since.js";
 import { shownPages } from "./shared/pages.js";
@@ -268,7 +268,13 @@ export class Sections {
           { shown, more } = this.cut(id, rows);
         return [
           ...shown.map((row) =>
-            this.own(t, `work-${row.id}`, (t) => this.loosely(t, row, fits), row.failure ? FAILED_TALL : ROW),
+            this.own(t, `work-${row.id}`, (t) => this.loosely(t, row, fits), {
+              tall: row.failure ? FAILED_TALL : ROW,
+              // One that failed says who's on it, which changes with no word of it in the row.
+              look: row.failure
+                ? null
+                : this.lookOfRow(`work-${row.id}`, [row, standsOf(row), this.clicks.says(row.id), fits]),
+            }),
           ),
           ...(more ? [this.moreRow(t, id, more)] : []),
         ];
@@ -329,8 +335,14 @@ export class Sections {
   }
 
   // A row as a view of its own, where the view has set that up (shared/row-views.js).
-  own(t, id, draw, tall = ROW) {
-    return this.views ? this.views.row(t, id, draw, { tall }) : draw(t);
+  own(t, id, draw, { tall = ROW, look = null } = {}) {
+    return this.views ? this.views.row(t, id, draw, { tall, look }) : draw(t);
+  }
+  // What the row called `id` is drawn from, as one string, or null while its card is up, which is drawn with it. The list draws two or
+  // three times a second while sessions work, and without this each row did too: 3 seconds of every minute (2026-12-24).
+  lookOfRow(id, from) {
+    const { on, hand } = this.cards;
+    return on === id || hand.last?.id === id ? null : JSON.stringify(from);
   }
 
   // One line, as Activity's rows are and an agent's isn't: its mark, what it is, how it stands, and an arrow for where a
@@ -539,20 +551,23 @@ export class Sections {
       groups.map(([entry]) => projectIn(entry)),
     );
     return this.section(t, "activity", entries.length > 0 && !hides("activity"), today.length, () => [
-      ...shown.flatMap(([entry, ...more], i) => [
-        this.own(t, `activity-${entry.id}`, (t) =>
-          this.entry(t, entry, more, {
-            now,
-            room,
-            time: room >= TIMES_FROM && timeOf(shown[i]) !== timeOf(shown[i - 1]) ? timeOf(shown[i]) : null,
+      ...shown.flatMap(([entry, ...more], i) => {
+        const id = `activity-${entry.id}`,
+          time = room >= TIMES_FROM && timeOf(shown[i]) !== timeOf(shown[i - 1]) ? timeOf(shown[i]) : null,
+          has = {
+            says: this.entrySays(entry, more, { room, time, usual }),
+            time,
             address: live.get(entry.by)?.address,
             app: appOf(this.log.apps, entry, live),
             last: i === shown.length - 1 || i === under,
-            usual,
+          };
+        return [
+          this.own(t, id, (t) => this.entry(t, entry, more, { now, ...has }), {
+            look: this.lookOfRow(id, [keyOf(entry), has]),
           }),
-        ),
-        ...(i === under ? [sinceLine(t, since().line, { now }).h(ROW).px(8)] : []),
-      ]),
+          ...(i === under ? [sinceLine(t, since().line, { now }).h(ROW).px(8)] : []),
+        ];
+      }),
       ...(rest ? [this.moreRow(t, "activity", rest)] : []),
     ]);
   }
@@ -853,16 +868,20 @@ export class Sections {
     cx.timer.after(50, follow);
   }
 
-  // One line: what kind, what a session did last in as many words as fit whole (short-title.js), how much more it did today, and when. It starts at the heading's edge and
-  // has its time at the end, as every other list here does. The icons sit on a line that joins the day, so it
-  // reads down as one. Whose it was is in the card. A click opens it on the Docs page.
-  entry(t, entry, more, { now, room, time, address, app, last, usual }) {
-    const id = `activity-${entry.id}`,
-      place = inRepo(entry, true, usual),
+  // The words of one of Activity's rows with this much room, which its look goes by too.
+  entrySays(entry, more, { room, time, usual }) {
+    const place = inRepo(entry, true, usual),
       count = more.length > 0 && `+${more.length}`,
       // What its title has beside the rest of the line.
       left = [place, count].filter(Boolean).reduce((left, says) => left - COUNT_GAP - textPx(says, TEXT), room),
       wide = time ? left - GAP * (count ? 2 : 1) - textPx(time, TEXT) : left;
+    return { place, count, title: shortTitleOf(entry, wide) };
+  }
+  // One line: what kind, what a session did last in as many words as fit whole (short-title.js), how much more it did today, and when. It starts at the heading's edge and
+  // has its time at the end, as every other list here does. The icons sit on a line that joins the day, so it
+  // reads down as one. Whose it was is in the card. A click opens it on the Docs page.
+  entry(t, entry, more, { now, says: { place, count, title: short }, time, address, app, last }) {
+    const id = `activity-${entry.id}`;
     const row = h_flex()
       .id(id)
       .h(ROW)
@@ -900,7 +919,7 @@ export class Sections {
           .min_w(0)
           .gap(COUNT_GAP)
           .items_center()
-          .child(line(shortTitleOf(entry, wide)).min_w(0))
+          .child(line(short).min_w(0))
           .when(Boolean(place), (el) => el.child(line(place).flex_none().text_color(lookOf(t).faint)))
           .when(Boolean(count), (el) =>
             el.child(line(figures(count, TEXT)).id(`${id}-more`).flex_none().text_color(lookOf(t).faint)),

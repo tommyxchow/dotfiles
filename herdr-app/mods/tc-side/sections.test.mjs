@@ -8550,6 +8550,130 @@ test("on a slow computer an Inbox row that waits for its draw keeps the room it 
   }
 });
 
+test("a row under the agents is drawn again only when it says something else, and is never behind", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const home = tempFolder("side-test-"),
+    some = [
+      { id: "a", minutes: 5, title: "The menu opens at once", by: "nav", repo: "web" },
+      { id: "b", minutes: 5, title: "Totals add up again", by: "totals", repo: "web" },
+      { id: "c", minutes: 60, title: "Prices load", by: "prices", repo: "web", kind: "wrong" },
+    ],
+    { side, cx } = await sidebar(420, { ...UNDER, ...logged(some, home), window: { visible: true, active: true } }),
+    { state } = host,
+    { views, log, cards } = side.sections,
+    told = [],
+    { notify } = cx;
+  cx.notify = (one) => {
+    if (one) told.push([...views.views].find(([, own]) => own.entity === one)?.[0]);
+    return notify?.call(cx, one);
+  };
+  const draw = () => {
+      side.render(cx);
+      for (const fn of cx.after.filter(({ ms }) => ms === 0)) {
+        cx.after.splice(cx.after.indexOf(fn), 1);
+        fn(cx);
+      }
+    },
+    stale = keepRows(cx, views, draw),
+    rows = () => [...views.views.keys()].filter((id) => /^(activity|work)-/.test(id));
+  assert.deepEqual(stale(), []);
+  assert.equal(rows().length, 4, rows().join(", "));
+  told.length = 0;
+  draw();
+  draw();
+  assert.deepEqual(
+    told.filter((id) => rows().includes(id)),
+    [],
+    "nothing changed",
+  );
+
+  const more = async (...entries) => {
+      logged(entries, home);
+      await log.load(cx);
+    },
+    folder = (now) => {
+      const { folders } = side.sections.pipeline;
+      Object.assign(folders["/code/nav"], now);
+    },
+    changes = {
+      "its session did something else": () =>
+        more({ id: "d", minutes: 2, title: "The menu closes too", by: "nav", repo: "web" }),
+      "what it's called": () => more({ id: "b", minutes: 5, title: "Totals add up, with tax" }),
+      "its session is back": () =>
+        (state.terminals = [...state.terminals, { address: "t9", state: "live", name: "totals", program: claude }]),
+      "more lines": () => folder({ added: "+40" }),
+      "the sidebar gets narrower": () => (state.sidebarWidth = 260),
+      "and wider": () => (state.sidebarWidth = 520),
+      "it was something else": () => more({ id: "b", minutes: 5, kind: "decided" }),
+      "only its mark is another": () => more({ id: "c", minutes: 60, title: "Prices load", kind: "read" }),
+      "two more go live": () =>
+        more({ id: "d", minutes: 2 }, { id: "e", minutes: 1, title: "Fields line up", by: "fields", repo: "web" }),
+      "one comes under the last": () =>
+        more({ id: "f", minutes: 90, title: "Dates in full", by: "dates", repo: "web", kind: "wrong" }),
+      "its card is open": () => {
+        cards.over.add("activity-d");
+        Object.assign(cards, { on: "activity-d", warm: true, up: true });
+      },
+      "what the open card tells of the day": () => more({ id: "a", minutes: 5, title: "The menu opens on hover" }),
+      "and its other words": () => more({ id: "d", minutes: 2, more: "It waits for nothing now." }),
+      "the pointer leaves": () => {
+        cards.over.clear();
+        Object.assign(cards, { on: null, warm: false, up: false });
+      },
+      "projects have names": () =>
+        (state.shared["tc.projects"] = { active: ["web", "shop"], of: {}, names: {}, spaces: {} }),
+      "a day goes by": () => t.mock.timers.tick(86_400_000),
+    };
+  for (const [what, make] of Object.entries(changes)) {
+    await make();
+    assert.deepEqual(stale(), [], what);
+  }
+
+  // Work of every kind, in one list of its own.
+  const [{ rows: loose, ...group }] = side.sections.groups(),
+    [lines] = loose,
+    pr = { ...lines, id: "pr-web-7", name: "Menu", state: "open", number: 7, url: "https://example.com/7", also: [] },
+    review = { ...pr, id: "review-web-8", number: 8, asked: Date.now() - 3_600_000, mine: true },
+    failure = {
+      url: "https://example.com/9",
+      runs: ["https://example.com/9"],
+      by: ["nav"],
+      from: [],
+      state: "failed",
+      branch: "main",
+    },
+    failed = { ...pr, id: "push-web-main-9", number: 9, failure };
+  let list = [pr, review, failed];
+  side.sections.groups = () => [{ ...group, rows: list }];
+  const change = (id, now) => (list = list.map((row) => (row.id === id ? { ...row, ...now } : row))),
+    stands = {
+      "they're there": () => {},
+      "it's called something else": () => change("pr-web-7", { name: "The menu" }),
+      "CI failed it": () => change("pr-web-7", { state: "failed" }),
+      "it's approved": () => change("pr-web-7", { state: "approved" }),
+      "it has no page": () => change("pr-web-7", { url: null }),
+      "a review waited longer": () => t.mock.timers.tick(5 * 3_600_000),
+      "a review is the whole team's": () => change("review-web-8", { mine: false }),
+      "a press on one says so": () => (side.sections.clicks.last = { id: "pr-web-7", words: "Opening…" }),
+      "and stops": () => (side.sections.clicks.last = null),
+      "there's no room for how they stand": () => (state.sidebarWidth = 200),
+      "a session is on the failed one": () =>
+        (state.shared["tc.failures"] = {
+          "https://example.com/9": { at: Date.now(), state: "gone", to: { address: "t2", name: "nav" } },
+        }),
+      "a card is open": () => {
+        cards.over.add("work-pr-web-7");
+        Object.assign(cards, { on: "work-pr-web-7", warm: true, up: true });
+      },
+      "with more in it": () => change("pr-web-7", { also: [{ ...lines, id: "more", added: "+9" }] }),
+    };
+  for (const [what, make] of Object.entries(stands)) {
+    make();
+    assert.deepEqual(stale(), [], what);
+    assert.ok(views.views.has("work-pr-web-7") && views.views.has("work-push-web-main-9"), what);
+  }
+});
+
 // ---- what came to Activity since you looked, and titles that fit
 
 const lookedAt = (minutes) => {

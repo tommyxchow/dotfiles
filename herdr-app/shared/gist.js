@@ -349,7 +349,7 @@ const SPARE = 500,
   kept = new Map(),
   lengths = new WeakMap(), // Of each headline kept, how short it can be said (short-title.js).
   keys = new WeakMap();
-const keyOf = (entry) => {
+export const keyOf = (entry) => {
   if (!keys.has(entry)) keys.set(entry, JSON.stringify(entry));
   return keys.get(entry);
 };
