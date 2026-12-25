@@ -14,12 +14,13 @@ import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
 import { textPx } from "./lines.js";
 import { ICON, ROW, TEXT, UI_FONT, dress, lookOf, nested } from "./look.js";
-import { HEAD, Wave } from "./lamp.js";
+import { HEAD, Light, underLamp } from "./lamp.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit, swap } from "./motion.js";
 import { BAR, PAGES, aloneShown, pageIn, pageOf, stillThere } from "./pages.js";
 import { active, isMany, only, showOnly } from "./projects.js";
 import { SERIFS, facesOf } from "./serifs.js";
+import { at } from "./shapes.js";
 import { findKeys, isKept } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
 import { isCut, tabName } from "./tab-name.js";
@@ -127,11 +128,12 @@ export const rowKey = (pane) =>
 // How long a tab stays gone with no word from the page that its doc closed.
 const CLOSES_MS = 3000;
 
+const VEIL = 0.15;
 export class PageBar {
   constructor(cx) {
     this.closing = new Map(); // The docs whose tab was just closed here, by key, as { at, on }: when, and whether it was the one up.
     this.motion = new Motion();
-    this.wave = checking() ? div() : cx.new(Wave, { own: { pane: () => this.pane, down: HEAD } });
+    this.light = checking() ? div() : cx.new(Light, { own: { pane: () => this.pane, down: HEAD } });
     this.pages = new Menu("pages", cx);
     this.places = new Menu("place", cx);
     this.projects = new Menu("projects", cx);
@@ -153,7 +155,7 @@ export class PageBar {
   }
 
   // `pane` is Herdr's, with the page in it, and `bar` what the page says.
-  draw(t, { pane, tab, zoomed }, bar, cx) {
+  draw(t, { pane, tab, zoomed, focused = true }, bar, cx) {
     this.pane = pane;
     this.watching ??= cx.timer.every(200, (cx) => {
       for (const one of [this.pages, this.places, this.projects, this.look, this.list, this.pile, this.asks])
@@ -250,7 +252,9 @@ export class PageBar {
           this.width = size.width / (settings().zoom ?? 1);
           cx.notify();
         })
-        .child(this.wave)
+        .child(this.light)
+        // Herdr fades a pane you aren't in by its layout's `veil`, and not the row over it, so the light would be cut in two there.
+        .when(!focused && !zoomed, (e) => e.child(div().absolute().inset_0().bg(at(t.background, VEIL))))
         .child(row)
         .when(Boolean(zoomed), (e) =>
           e.child(
@@ -391,6 +395,7 @@ export class PageBar {
       div()
         .max_w(PROJECT)
         .truncate()
+        .text_color(this.projects.open ? t.foreground : underLamp(t))
         .child(name ?? ALL),
       [{ ...row("all", ALL, null), line: true }, ...active().map((one) => row(one, one, one))],
       { width: 210, tint: name && t.selected, tip: "Which project the pages and the Inbox show" },
@@ -515,7 +520,7 @@ export class PageBar {
         .cursor_pointer()
         .text_size(TEXT)
         .font_medium()
-        .text_color(doc.on || doc.asks ? t.foreground : t.muted)
+        .text_color(doc.on || doc.asks ? t.foreground : underLamp(t))
         .when(!title, (e) => e.bg(boxed ? lookOf(t).page : lookOf(t).tab.rest))
         .hover((s) => s.text_color(t.foreground))
         .when(!fits && !solo && !strip.moving && !strip.shows(i), (e) => e.invisible())
@@ -718,7 +723,7 @@ export class PageBar {
         .gap(6)
         .items_center()
         .when(asking, (e) => e.child(rowMark(t, "blocked")))
-        .when(!asking, (e) => e.text_color(t.muted))
+        .when(!asking, (e) => e.text_color(underLamp(t)))
         .child(`+${out.length}`),
       rows.map((doc) => ({
         id: `tab-list-${doc.key}`,

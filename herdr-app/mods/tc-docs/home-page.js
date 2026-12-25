@@ -19,8 +19,9 @@ import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";
 import { QuestionPictures } from "./question-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
-import { LEAVING, agentsLine, needs, checkAt, headlineOf } from "./home-needs.js";
+import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
 import { HIDDEN, WORDS } from "./home-parts.js";
+import { LAMP_X } from "./shared/lamp.js";
 import { repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
 import { HomeSkeleton, isLate } from "./home-skeleton.js";
@@ -703,8 +704,15 @@ export class HomePage {
       },
     };
     const said = headlineOf(view.needs);
-    // Where the check beside "Nothing needs you" is, for the wave that goes out from it as the last thing is dealt with (lamp.js).
-    this.light = id === HOME && said.clear ? { last: view.needs.last, ...checkAt(t, at, top) } : null;
+    // What the lamp over it says (lamp.js).
+    this.light =
+      id === HOME && view.needs
+        ? {
+            on: true,
+            needs: said.needs,
+            x: at.left + LAMP_X,
+          }
+        : null;
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) this.forgetLeaving(motion);
     // In the room over the headline, which a short page doesn't have. A view of its own, since what turns there would redraw the page.

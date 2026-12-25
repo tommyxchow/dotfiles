@@ -78,18 +78,15 @@ test("the headline counts what waits by its kind, and says so when nothing can b
   );
 });
 
-test("only a Home with nothing for you has a check for the wave of light to leave from, and it's where that check is drawn", async () => {
-  const last = { at: Date.now(), many: 3 },
-    light = async (needs) => {
-      const page = await mod(shared({ ...needs, last }, work()));
-      page.draw();
-      return page.it.light;
-    };
-  assert.equal(await light(asks([doc(1)])), null);
-  assert.equal(await light({ ...CLEAR, quiet: { kind: "unknown", says: "Couldn't read HQ's questions" } }), null);
-  const clear = await light(CLEAR);
-  assert.deepEqual(clear.last, last);
-  assert.ok(clear.x > 0 && clear.y > 0);
+test("Home's lamp is red while something needs you and the day's otherwise, and off until that's known", async () => {
+  const light = async (needs) => {
+    const page = await mod(needs ? shared(needs, work()) : {});
+    page.draw();
+    return page.it.light && [page.it.light.on, page.it.light.needs];
+  };
+  assert.deepEqual(await light(asks([doc(1)])), [true, true]);
+  assert.deepEqual(await light(CLEAR), [true, false]);
+  assert.equal(await light(null), null);
 });
 
 test("whether you can go takes the counts' place only while Home agrees and it's true", async () => {

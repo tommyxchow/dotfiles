@@ -368,7 +368,16 @@ import { drawnPx, textPx, twoLines, wide } from "./shared/lines.js";
 import { Wait } from "./shared/skeleton.js";
 import { freshSink } from "./kitchen-sink.js";
 import { docsSkeleton, headFrame, rowFrame, saysFrame, shapeFrom, shorten, sideFrame } from "./docs-skeleton.js";
-import { HEAD as HEAD_TALL, MELTS, PageEdge, Wave, sayWave } from "./shared/lamp.js";
+import {
+  HEAD as HEAD_TALL,
+  LAMP_X,
+  Light,
+  MELTS,
+  PageEdge,
+  drawLight,
+  headlineColor,
+  sayLight,
+} from "./shared/lamp.js";
 import { quoted } from "./shared/notice.js";
 import { glow } from "./glow.js";
 import { newSections, outlineOf, readingAt, standsFor } from "./outline.js";
@@ -406,8 +415,9 @@ const TICK = 200,
   AT_END = 5000,
   IDLE = 5000,
   NEAR_END = 160; // Reading, in ms and px.
-const DOWN = 8; // How far a page is scrolled, in px, for its edge to come.
-const WAVE_WAITS = 4000; // How long its wave waits for a page's check, in ms: the list keeps a doc's card for a moment first, or you're on your way back from it.
+const STACKED = 120; // How much shorter than the window a page is, at 100%, with another pane over or under it. The row and the tabs take 86.
+const DOWN = 8; // How far a page is scrolled, in px, for its edge to come and its light to go.
+
 const RESTED = 1000; // How long a page holds still before other sessions are told where in it you are.
 const HOUR = 3_600_000; // How often tabs that have grown old are looked for.
 const DROPPED = 8000; // A first read that takes this long isn't coming. On a full PC a good one took 4.9 seconds.
@@ -681,7 +691,7 @@ export default class Docs extends View {
       this.activity.handBack = () => this.handle.focus();
       this.home = new HomePage(this.activity.log, this.activity.onPage, this.onlyPicture ? null : cx);
       this.rowViews = new RowViews(); // The list's.
-      this.wave = cx.new(Wave, { own: { pane: () => this.me, down: 0 } });
+      this.lamp = cx.new(Light, { own: { pane: () => this.me, down: 0 } });
       const page = this;
       this.edge = cx.new(PageEdge, {
         own: {
@@ -862,7 +872,6 @@ export default class Docs extends View {
     hear(this, cx, [WHY, TESTING], (cx) => cx.notify());
     // Your answer in the Inbox can change where the bar goes on to, or how many it sends.
     hear(this, cx, [TO_SEND], (cx) => {
-      if (told(TO_SEND)?.last?.at !== this.waved && this.here() === null) cx.notify(); // The last thing was dealt with.
       const { doc, how, says } = this.on ?? {};
       if (doc && doc === this.doc() && saysOn(oneRead(() => this.onward(doc, how))) !== says) cx.notify();
     });
@@ -2821,6 +2830,7 @@ export default class Docs extends View {
     if (this.docs) nameTab(this.me, this.pageId());
   }
   isIn(pane) {
+    if (pane !== this.me) drawLight();
     this.me = pane;
     this.at = tabOf(pane);
   }
@@ -5466,8 +5476,12 @@ export default class Docs extends View {
             .w(column + edge + pad)
             .child(el),
         );
-    this.light =
-      known && !asked ? { last: told(TO_SEND)?.last, x: left - edge + pad + 4, y: this.top() + big * 0.575 } : null;
+    const red = all.needs.length > 0;
+    this.light = {
+      on: known,
+      needs: red,
+      x: left - edge + pad + LAMP_X,
+    };
     this.sections = ["top", ...parts.map(({ key }) => key)];
     if (some && !searching && !this.error)
       this.lastList = {
@@ -5516,7 +5530,7 @@ export default class Docs extends View {
                       .text_size(big)
                       .line_height(1.15)
                       .font_semibold()
-                      .text_color(t.foreground)
+                      .text_color(known ? headlineColor(t, red) : t.foreground)
                       .child(title)
                       // In the column the list's marks hang in.
                       .when(known, (e) =>
@@ -8207,18 +8221,33 @@ export default class Docs extends View {
     return view?.from ? view.id : null;
   }
 
-  // Behind all of the page, the green wave as the last thing that waited on you is dealt with (lamp.js), from the check this page has for that,
-  // and over it the edge by which a scrolled page melts into its row. Each is a view of its own.
+  // Behind all of the page its light (lamp.js), and over it the edge by which a scrolled page melts into its row. Each is a view of its own.
   behind(cx) {
-    const { last, x, y } = this.light ?? {},
-      now = Date.now();
-    if (last && last.at !== this.waved && this.me) {
-      this.waved = last.at;
-      // An older one never plays on coming back to a page.
-      if (now - last.at < WAVE_WAITS && !this.isDown()) cx.timer.after(0, () => sayWave(this.me, { ...last, x, y }));
-    }
+    // Not in a draw, and only when it's another, since the page is drawn a lot more often than its light turns.
+    const says = this.lightNow();
+    if (this.me && JSON.stringify(says) !== this.lightSaid) cx.timer.after(0, () => this.followLight());
     this.followEdge(cx);
-    return this.wave;
+    return this.lamp;
+  }
+  // Goes out as the page is scrolled, since the row over it can't scroll along, and words would come under it there. Saying it draws the light alone.
+  followLight() {
+    if (!this.me) return;
+    const says = this.lightNow();
+    this.lightSaid = JSON.stringify(says);
+    sayLight(this.me, says);
+  }
+  lightNow() {
+    const { on, needs, x } = this.light ?? {};
+    // An enlarged picture covers the page, and the row over it would be lit alone.
+    return on && !this.isDown() && this.zoomed?.phase !== "open"
+      ? { on, needs, x, width: this.width, inside: this.isStacked() }
+      : null;
+  }
+  // Whether something is over or under it in its tab, which only its height says: nothing tells a pane where it is before a pointer is on it.
+  isStacked() {
+    const zoom = settings().zoom ?? 1,
+      all = globalThis.window?.viewport_size?.().height ?? 0;
+    return onHalf(this.at) && this.height > 0 && all / zoom - this.height > STACKED;
   }
   // An enlarged picture covers the page, so there's nothing under the row then.
   isDown() {
@@ -8227,10 +8256,11 @@ export default class Docs extends View {
   }
   // Drawn again only as the page leaves its top or is back there, or gets another width or theme.
   followEdge(cx) {
-    const key = JSON.stringify([this.isDown(), this.width, theme()]);
+    const key = JSON.stringify([this.isDown(), this.zoomed?.phase === "open", this.width, theme()]);
     if (key === this.edgeKey) return;
     this.edgeKey = key;
     cx.timer.after(0, (cx) => {
+      this.followLight();
       cx.notify(this.edge);
       if (this.doc()) cx.notify(); // Its "Back to the top" comes and goes at the same place.
     });
@@ -8285,8 +8315,9 @@ export default class Docs extends View {
     this.resting.waits = false;
     const doc = this.doc();
     const menu = () => this.menus().find((one) => one.open);
-    // First, since each page that can say all is clear says where, as it's drawn.
-    if (!covered) this.light = null;
+    // First, since each page that has a light says so as it's drawn.
+    if (covered) this.followEdge(cx);
+    else this.light = null;
     const shows =
       this.width <= 0 || this.unsure()
         ? null

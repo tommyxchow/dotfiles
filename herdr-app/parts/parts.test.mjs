@@ -54,10 +54,10 @@ const NOT_ALONE = {
   tabName: "in the row over a page",
   stepLight: "in the steps of one that works",
   // Only how something moves, waits or is put in its place.
-  "Glide, Finishes, Shine, Plays, HandOver, Placing, RowViews, Slides, KeepTyping, lights, shaded, tipRoom, scrollAnchor, Wait":
+  "Glide, Finishes, Shine, HandOver, Placing, RowViews, Slides, KeepTyping, lights, shaded, tipRoom, scrollAnchor, Wait":
     "nothing to see",
   "TabStrip, Counted, Gists, ActivityLog, LogReader, ChatCopy": "keeps what the parts draw",
-  "Wave, PageEdge": "the light and the edge on the board, each as a page's own view",
+  "Light, PageEdge": "the light and the edge on the board, each as a page's own view",
   PageRow: "the row over a page, drawn as the page's own",
   enlarges: "over a picture, only while a pointer is on it",
   "sideLine, sidebarLine": "the lines between the sidebar's parts, which go by the window's layout",

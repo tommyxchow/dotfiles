@@ -50,7 +50,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 
 ![The tint behind a doc's title, red and green, in dark and light](design-picks/tint.webp)
 
-- **Won:** 1a, a short tint behind the title, red when the doc needs me and green when it's good. It scrolls away with the title. From 12/23 to 12/24 the tint was [a lamp](#four-parts-are-drawn-like-real-objects), and now a doc has none.
+- **Won:** 1a, a short tint behind the title, red when the doc needs me and green when it's good. It scrolls away with the title. From 12/23 to 12/24 the tint was [a lamp](#four-parts-are-drawn-like-real-objects), and now an open doc has none.
 - **Lost:** a stronger box with no tint, and the first tint, which was twice as tall and stayed behind the text.
 - **Why:** the tall one was "a tad bit too much", and with none "i lowkey missed the red color like some of it at least. i like colors just not overdoing".
 - **Source:** 12/19, `docs-reader`. Live.
@@ -342,6 +342,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **One look goes everywhere it's true.** On the button: "Is it weird that it's a one-off". It's on every main button now, one to a group, and the ones beside it are flat. The lamp is only where something can wait on me.
 - **Since:** later on 12/23 the lamp stands over the middle of a page and not over its headline: "It's only like in a corner. Before it was like the whole area". With another pane over the page it fades in from nothing under that edge, and the line around the pane you're in is gray and not blue: "I feel like it cuts off the green thing". A steeper fade, which kept more light, lost, since it ended in a band.
 - **Since 12/24 the lamp is gone**, for one wave of green as the last thing that waited on me is dealt with (281a, built before I picked). "It feels like it should be better... It just feels random and it's just like... I don't feel anything out of it other than it just being green." A lamp that's truly over the words (281b) and a window with the time of day (281c) were drawn beside it.
+- **Later on 12/24 the lamp is back**, with the color of the time of day at rest and red while something needs me: 281b and 281c as one, HQ's mix from my note on 281. On the wave: "It looks like a radius or a radio thing". On the time of day: "I love it when things are like dynamic". On the old lamp: it "maybe needs to be more a bit more prominent". On anything that moves there: "the pulse thing, since the UI is still kind of laggy, it doesn't really do it for me", so red gives way to the day at once, and the check no longer glows. It's built and not picked yet (291): a weaker one, a stronger one, and one that crosses the page with the sun are drawn beside it.
 - **Source:** 12/23, questions 164 to 167 (`real-feel`). The cells, and which pages have the lamp, are a session's reading of my answers.
 
 ### Closing asks only when something would be lost

@@ -260,7 +260,6 @@ test("with nothing open Home gets Inbox's own words, which don't call an HQ it c
     open: 0,
     requests: [],
     older: 0,
-    last: null,
     quiet: { kind: "clear", says: "Nothing needs you" },
     items: [],
   });

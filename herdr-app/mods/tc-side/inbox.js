@@ -89,7 +89,7 @@ import { OWN_ANSWER, isAnswered, ownAnswers, sameQuestion, useWords } from "./sh
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
-import { sideLine, sidebarLine } from "./shared/gaps.js";
+import { lineInset, sideLine, sidebarLine } from "./shared/gaps.js";
 import { HOME_ANSWERS, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
 import { isAway, isByItself, sayAway } from "./shared/tell-outside.js";
 import { tell, told } from "./shared/tell.js";
@@ -141,7 +141,7 @@ import { TEXT, ROW, ICON, lookOf, nested } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, PICK, SEEN_IN_A_ROW, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { YOURS } from "./shared/work-states.js";
-import { needsHue } from "./shared/lamp.js";
+import { dayKey, lamp, needsHue, turnDay, underLamp } from "./shared/lamp.js";
 import { metal } from "./shared/metal.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { job } from "./shared/stalls.js";
@@ -171,6 +171,10 @@ const HEAD_PX = 1 + HEADING_TOP + ROW + HEADING_BOTTOM,
   END_PX = 8 + 1;
 // How tall an Inbox with nothing in it is.
 const LEAST_PX = HEAD_PX + END_PX;
+// Where its lamp is, over the word Inbox and what it says, and how wide its light is, as a part of the sidebar's width.
+const LAMP_X = 135,
+  LAMP_WIDE = 1.4,
+  LAMP_FADES = 120;
 // Decided closed: the same heading and room, which ends on the part's own line. It has no line over it, so what waits ends right on it.
 const PAST_PX = HEAD_PX + END_PX - 2;
 // Bolder than the icons around it, since it's the one that says you're done.
@@ -784,7 +788,6 @@ export class Inbox {
       requests: requests.map((ask) => ({ project: askIn(ask) })),
       older,
       went,
-      last: this.confetti.last,
       quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says } : null,
       items,
     };
@@ -795,7 +798,6 @@ export class Inbox {
     if (loading() || this.board === undefined) return null;
     const { answering } = this;
     return {
-      last: this.confetti.last,
       asks: this.answers().groups.flatMap((group) =>
         group.asks.map((ask) => {
           const { address, name } = group.to,
@@ -1300,6 +1302,11 @@ export class Inbox {
   }
   // Between draws only words that are due to be kept need it. Everything else that moves the box comes with a draw.
   tick(cx) {
+    turnDay();
+    const day = dayKey(),
+      light = this.parts.views.get("light")?.entity;
+    if (day !== this.day && light) cx.notify(light);
+    this.day = day;
     if (this.wasTyping || this.own.rested) this.write(cx);
     const asked = this.shows();
     if (asked) this.openAsk(asked, cx);
@@ -1812,14 +1819,14 @@ export class Inbox {
       isSame: ({ ask }, one) => Boolean(ask && one.ask) && isAskedOn(ask, one.ask),
       going: this.answering.onWay(),
       needs,
-      done: this.quiet(answers)?.kind === "clear",
       clear: this.allGone(answers),
       shows: !this.narrow,
     });
-    // Home and Docs hear of it at once, so their wave of light leaves with this one.
-    const stands = [needs, this.confetti.last?.at].join();
-    if (stands === this.stands) return;
-    this.stands = stands;
+    this.known = !loading() && this.board !== undefined;
+    this.red = needs;
+    // Home and Docs hear of it at once, so their light turns with this one.
+    if (needs === this.stands) return;
+    this.stands = needs;
     cx.timer.after(0, () => this.turned());
   }
   // In views of their own, there also before anything plays, so what the pointer pushes draws the confetti and not the Inbox. The
@@ -1832,15 +1839,23 @@ export class Inbox {
       x: SIDES_PX / 2 + TITLE_PX + GAP + ICON / 2,
       y: 1 + HEADING_TOP + ROW / 2,
     };
-    const { last } = this.confetti,
-      wide = () => div().absolute().left(0).right(0),
+    const wide = () => div().absolute().left(0).right(0),
       part = (id, at, look, draw) =>
         this.parts.part(t, id, (t, cx) => div().relative().size_full().children(draw(t, cx)), at, { look });
     return [
-      // Not cut at the Inbox's end: it goes on over the parts under it (lamp.js).
-      part("wave", wide().top(0).h(HEAD_PX), `${last?.at} ${box.x}`, (t, cx) =>
-        this.confetti.wave.draw(t, "inbox", last && { ...last, x: box.x, y: box.y }, cx),
-      ),
+      // The lamp hangs from the Inbox's own line (lamp.js). Not cut at the Inbox's end: its light goes on behind the parts under it.
+      part("light", wide().top(1).h(HEAD_PX), `${this.known} ${this.red} ${width} ${lineInset()} ${dayKey()}`, (t) => [
+        lamp(t, "inbox", {
+          on: this.known, // Or it says all is clear while the agents are still being read.
+          needs: this.red,
+          x: LAMP_X,
+          wide: width * LAMP_WIDE,
+          room: width,
+          ends: lineInset(),
+          fades: LAMP_FADES,
+          ground: t.chrome,
+        }),
+      ]),
       part("confetti", wide().bottom(0).h(box.high), this.confetti.looks(box), (t, cx) =>
         this.confetti.draw(t, box, Date.now(), cx),
       ),
@@ -1905,13 +1920,7 @@ export class Inbox {
         )
         .when(clear, (el) => el.child(svg(CHECK).size(ICON).flex_none().text_color(t.finished)))
         .children(harnessIcon(t, "inbox-quiet", app, true))
-        .child(
-          div()
-            .min_w(0)
-            .truncate()
-            .text_color(clear || kind === "agent" ? t.muted : t.dim)
-            .child(words),
-        )
+        .child(div().min_w(0).truncate().text_color(underLamp(t)).child(words))
     );
   }
 
@@ -2332,7 +2341,7 @@ export class Inbox {
           line(after ? `\u00a0${says}` : says)
             .flex_none()
             .max_w("40%")
-            .text_color(lookOf(t).faint),
+            .text_color(t.muted), // It can stand in the light, where a fainter gray is lost.
         ]
       : [];
   }

@@ -2965,7 +2965,7 @@ test("one Send stands out: a row's own is flat beside the heading's, which sends
   );
 });
 
-test("the last of two answers throws the confetti once both have gone and left the list, as the wave of light goes out from the check, and one alone has only the wave", async (t) => {
+test("the last of two answers throws the confetti once both have gone and left the list, and the lamp is no longer red from the moment nothing needs you", async (t) => {
   for (const [asked, lies] of [
     [board, true],
     [board.replace(/- 9.*\n/, ""), false],
@@ -2981,10 +2981,7 @@ test("the last of two answers throws the confetti once both have gone and left t
       }),
       { row, press, later, side } = page;
     host.state.window = { visible: true, active: true };
-    const there = () => [
-      Boolean(JSON.parse(localStorage.getItem("confetti") ?? "null")),
-      side.inbox.confetti.last?.many ?? 0,
-    ];
+    const there = () => [Boolean(JSON.parse(localStorage.getItem("confetti") ?? "null")), side.inbox.red];
     let told = 0;
     side.inbox.turned = () => told++;
     row("inbox-list");
@@ -2993,24 +2990,22 @@ test("the last of two answers throws the confetti once both have gone and left t
     press(lies ? "send-all" : "send-10");
     await settle();
     row("inbox-list");
-    assert.deepEqual(there(), [false, 0], "it's only on its way");
+    assert.deepEqual(
+      there(),
+      [false, false],
+      "it's only on its way, and the lamp goes by the words, which say nothing needs you",
+    );
     ends.forEach((end) => end({ code: 0, stdout: "", stderr: "" }));
     await settle();
     await settle();
     row("inbox-list");
-    assert.deepEqual(
-      there(),
-      [false, lies ? 2 : 1],
-      "the light comes with the checks, while they're still in the list",
-    );
     assert.ok(told, "Home and Docs hear of it at once");
     for (let i = 0; i < 6; i++) {
       later(1000);
       row("inbox-list");
     }
     assert.equal(row("question-row-10"), null);
-    assert.deepEqual(there(), [lies, lies ? 2 : 1]);
-    for (const says of [side.inbox.forHome(), side.inbox.forDocs()]) assert.equal(says.last.many, lies ? 2 : 1);
+    assert.deepEqual(there(), [lies, false]);
     t.mock.timers.reset();
   }
 });

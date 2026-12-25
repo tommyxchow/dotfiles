@@ -1,7 +1,7 @@
 // Confetti as the Inbox clears, once a day: it bursts out of the check beside "Nothing needs you", behind the words, and
 // lands on the Inbox's bottom line. There it stays, still, until something needs you again, which sweeps it up for the day.
-// One question that came alone is no pile to be proud of: clearing it leaves the day's confetti for later. Every time, that one too, a
-// wave of light goes out from the check, further the more you dealt with (lamp.js).
+// One question that came alone is no pile to be proud of: clearing it leaves the day's confetti for later. Every time, that one too,
+// the lamp over it goes from red to the light of the day (lamp.js).
 // It isn't thrown while an agent's work has gone wrong. With the sidebar folded, another app in front or less motion asked for,
 // it's just lying there.
 //
@@ -13,7 +13,6 @@
 import { div, svg } from "gpui-kit";
 import { shared, window } from "herdr";
 import { dayOf } from "./shared/activity.js";
-import { LEADS, Plays } from "./shared/lamp.js";
 import { DRIFT, HELD, NEXT, isStill } from "./shared/motion.js";
 import { MARKS } from "./shared/work-states.js";
 
@@ -91,9 +90,6 @@ function placeOf(one, { left, top, high }, flown) {
 }
 const floorOf = (one, high) => high - 1 - one.high - one.lies;
 
-// Nothing left this long after you dealt with something is no longer your doing: what else held the check back went by itself.
-const SOON = 3000;
-
 export class Confetti {
   constructor() {
     this.kept = saved();
@@ -105,10 +101,6 @@ export class Confetti {
     this.pointer = this.laid = null;
     this.here = new Map();
     this.gone = new Map(); // What asks for you, and what stopped without it being known yet whether you dealt with it, by key.
-    this.wave = new Plays();
-    this.last = null; // The last time you dealt with everything in front of this window, as { at, many }: when its wave of light starts, and how far it goes (lamp.js).
-    this.lit = false; // Whether what you've dealt with since something last asked for you has had its wave.
-    this.yours = -Infinity; // When you dealt with what went last, or never if that went by itself.
     this.went = new Set(); // Whose answer is known to have gone, since its question can be off the board by then with nothing left to ask.
     this.dealt = new Map(kept(DEALT) ?? []); // What you have since the Inbox was last empty, as key -> its doc's path. It outlives a reload.
   }
@@ -122,7 +114,7 @@ export class Confetti {
   }
   // What of `items`, all that asks for you now, is no longer there and was dealt with. While an answer is `going` it may still come back.
   // One that's now asked in another row, as `isSame` says, is counted as that one goes.
-  count(items, isDealtWith, going, isSame = () => false, now = Date.now()) {
+  count(items, isDealtWith, going, isSame = () => false) {
     const before = [...this.dealt.keys()].join("\n"),
       asks = new Map(items.map((item) => [item.key, item]));
     for (const [key, item] of this.here) if (!asks.has(key)) this.gone.set(key, item);
@@ -135,7 +127,6 @@ export class Confetti {
     if (!going) {
       const dealt = [...this.gone].filter(([key, item]) => this.went.has(key) || isDealtWith(item));
       for (const [key, item] of dealt) this.dealt.set(key, item.path ?? null);
-      if (this.gone.size) this.yours = dealt.length ? now : -Infinity;
       this.gone.clear();
       this.went.clear();
     }
@@ -151,31 +142,24 @@ export class Confetti {
   }
 
   // Called with every draw. `items` are what asks for you, each with a `key`, and a `path` where it's in a doc, `isDealtWith(item)` says it of
-  // one that's gone, `isSame(item, one)` that a gone one is asked on as `one`, and `going` whether an answer is still on its way. `needs` is whether anything asks for you, `done` whether it's known that nothing does, `clear` whether
+  // one that's gone, `isSame(item, one)` that a gone one is asked on as `one`, and `going` whether an answer is still on its way. `needs` is whether anything asks for you, `clear` whether
   // the last of it has left the list as well, and `shows` whether there's a place to throw it.
-  look({ items, isDealtWith, isSame, going, needs, done, clear, shows }, now = Date.now()) {
+  look({ items, isDealtWith, isSame, going, needs, clear, shows }, now = Date.now()) {
     const day = dayOf(now);
-    this.count(items, isDealtWith, going, isSame, now);
+    this.count(items, isDealtWith, going, isSame);
     if (needs) {
       this.asked = true;
-      this.lit = false;
       if (this.kept?.day === day && !this.kept.swept) {
         this.keep({ day, swept: true });
         this.sweptAt = now;
       }
       return;
     }
-    if (going) return;
+    if (going || !clear) return;
     const { many, asked } = this,
       { visible, active } = window() ?? {},
       there = visible && active !== false,
       wrong = () => Object.values(shared(MARKS) ?? {}).includes("wrong");
-    // With the check, a moment before the list has folded: later, the light would seem to come from nothing.
-    if (done && asked && many && !this.lit) {
-      this.lit = true;
-      if (there && now - this.yours < SOON && !wrong()) this.last = { at: now + LEADS, many };
-    }
-    if (!clear) return;
     this.asked = false;
     if (this.dealt.size) {
       this.dealt.clear();

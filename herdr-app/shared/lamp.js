@@ -1,153 +1,164 @@
-// The light over Home, Docs and the Inbox: one wave of green from the check, as the last thing that waited on you is dealt with. It goes out
-// over the page and is over in under two seconds. At any other time there's no light: what needs you has its own red (glow.js), and a page
-// with nothing waiting is only a page. Tommy found the lamp that stood there before, red or green all day, random (12/24).
+// The light over Home, Docs and the Inbox: one lamp at the top edge, over the headline. While something waits on you it's red. Otherwise
+// it's the light of the time of day, which turns too slowly to see (day-light.js has the colors and the times). So red means you, and any
+// other color is only the day.
 //
-// Herdr has no shaders, so the wave is soft rings, each wider than the last and lit a moment after it, which the eye takes for one that
-// grows. Each is filled a little inside, or they'd read as a target. They're full-color pictures (wave-near-dark.svg and its like), since Herdr makes those once, small, and stretches them. A
-// one-color `svg` is made anew at each size, and the big ones held the window still for 430ms the first time. So their colors are in
-// the files, and lamp.test.mjs checks them against the themes. Herdr plays all of it from two draws, as in finish.js, and nothing is drawn again at its end.
+// It changes at once, with nothing that moves. A wave of green rings as you finished looked like a radar and lagged (Tommy, 12/24), and
+// so would a slow turn from red to the day: Herdr lays out the whole panel for each step of a fade, and a second of that had three times
+// as many long frames on a busy PC as a change at once (55 to 17 over 34ms, in the same 15 seconds).
+//
+// Herdr has no shaders and draws a one-color svg anew at each size, which stopped the window for 430ms. So each light is a full-color
+// picture, made once and stretched (draw-light.mjs), and all that ever changes is how much of each one shows. Herdr plays that by itself.
 
-import { View, div, image, svg } from "gpui-kit";
-import { theme } from "herdr";
+import { View, div, image } from "gpui-kit";
+import { checking, panes, theme, window } from "herdr";
+import { DAY, RED, dayAt } from "./day-light.js";
 import { dress, isDark, mix } from "./look.js";
-import { NEXT, isStill } from "./motion.js";
-import { at as part, box, down, solid } from "./shapes.js";
+import { across, at as part, box, down, solid } from "./shapes.js";
 import { hear, tell, told, wake } from "./tell.js";
 
 // The color of a small mark that says whether something waits on you. Words in red take t.needs_words, which reads better as text.
 export const needsHue = (t, needs) => (needs ? t.needs : t.finished);
 
-// Each ring: how far from the check it's brightest, when it's lit, and how bright. They thin out as they widen, as light does.
-const RINGS = [
-  { far: 60, starts: 30, bright: 0.36 },
-  { far: 115, starts: 100, bright: 0.32 },
-  { far: 185, starts: 180, bright: 0.27 },
-  { far: 275, starts: 275, bright: 0.22 },
-  { far: 385, starts: 385, bright: 0.17 },
-  { far: 520, starts: 510, bright: 0.12 },
-];
-const PEAK = 0.56, // Where in its picture a ring is brightest, as a part of its radius.
-  SPARK = { size: 64, bright: 0.85, starts: 0, rises: 80 }, // The check itself lights up first, and sends the rest off.
-  HEART = { size: 170, bright: 0.42, starts: 30 }, // The glow around it, there until the last ring has left, so the check is never the darkest spot.
-  RISES = 200,
-  FADES = 520;
-// How many of them go out: a single thing dealt with is a short one around the headline, and from three on it crosses the page.
-const REACH = [3, 5, RINGS.length];
-export const ringsOf = (many = 1) => REACH[Math.min(REACH.length, Math.max(1, many)) - 1];
-export const PLAYS = RINGS.at(-1).starts + RISES + FADES;
-
-// Lit and then out, from one change: the box around it fades out after what's in it has faded in.
-// `phase` is "before", "after", or "lit" for one that's held up to be looked at, as on the board.
-const lit = (id, phase, { starts, wait, rises = RISES, goes = starts + rises }, what) =>
-  div()
-    .id(`${id}-out`)
-    .absolute()
-    .inset_0()
-    .opacity(phase === "after" ? 0 : 1)
-    .transition("opacity", { duration: FADES, delay: wait + goes, easing: "ease-out" })
-    .child(
-      div()
-        .id(`${id}-in`)
-        .absolute()
-        .inset_0()
-        .opacity(phase === "before" ? 0 : 1)
-        .transition("opacity", { duration: rises, delay: wait + starts, easing: "ease-out" })
-        .child(what),
-    );
-const placed = (el, size, x, y) =>
-  el
-    .absolute()
-    .left(Math.round(x - size / 2))
-    .top(Math.round(y - size / 2))
-    .size(size);
-// The same color, as light has it. On cream the theme's own green is darker than the page, so thinned out it's a gray stain and not a light.
-const PALE = 1.6;
-const asLight = (color) =>
-  `#${[1, 3, 5]
-    .map((i) =>
-      Math.min(255, Math.round(parseInt(color.slice(i, i + 2), 16) * PALE))
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
-// The color of the rings near the check and far from it, as their pictures have it.
-export const ringColor = (t, isFar) => {
-  const [green, teal] = [t.finished, t.decided].map(isDark(t) ? (color) => color : asLight);
-  return mix(green, teal, isFar ? 1 / 2 : 1 / 8);
-};
-const NEAR = 3; // How many are near.
-const ON_CREAM = 0.7; // How much of it a light page takes, where the same amount is a stripe of lime.
-// `x` and `y` are the check's middle, `many` how many things were dealt with, and `wait` how long until it starts.
-export function wave(t, id, { x, y, many }, phase, wait = 0) {
-  const rings = phase !== "lit" && isStill() ? 0 : ringsOf(many),
-    much = isDark(t) ? 1 : ON_CREAM,
-    goes = RINGS[Math.max(0, rings - 1)].starts + RISES,
-    glow = ({ size, bright }) =>
-      placed(svg("mods/tc-side/bead.svg").text_color(part(ringColor(t, false), bright * much)), size, x, y);
-  return [
-    lit(`${id}-heart`, phase, { starts: HEART.starts, goes, wait }, glow(HEART)),
-    lit(`${id}-spark`, phase, { ...SPARK, wait }, glow(SPARK)),
-    ...RINGS.slice(0, rings).map(({ far, starts, bright }, i) => {
-      const ring = image(`mods/tc-docs/wave-${i < NEAR ? "near" : "far"}-${isDark(t) ? "dark" : "light"}.svg`);
-      return lit(
-        `${id}-ring-${i}`,
-        phase,
-        { starts, wait },
-        placed(ring.opacity(bright * much), Math.round((2 * far) / PEAK), x, y),
-      );
-    }),
-  ];
+const themeOf = (t) => (isDark(t) ? "dark" : "light"),
+  colorOf = (t, id) => DAY.find((one) => one.id === id)[themeOf(t)][0];
+// The headline's color, which catches a little of the light over it. A paler shade of it on dark and a darker one on light, or the page's biggest words would be fainter than the rest.
+const CATCHES = { dark: 1 / 3, light: 2 / 5 },
+  TOWARD = { dark: ["#ffffff", 3 / 5], light: ["#000000", 3 / 5] };
+export function headlineColor(t, needs, now = Date.now()) {
+  const { a, b, part } = dayAt(now),
+    light = needs ? RED[themeOf(t)][0] : mix(colorOf(t, a), colorOf(t, b), part);
+  return mix(t.foreground, mix(light, ...TOWARD[themeOf(t)]), CATCHES[themeOf(t)]);
+}
+// Small gray words that can stand right under the lamp, in the Inbox's heading and in the row over a page, where the usual gray is too faint.
+export const underLamp = (t) => mix(t.muted, t.foreground, 0.7);
+// While it's the same, so is the day's light.
+export const dayKey = (now = Date.now()) => JSON.stringify(dayAt(now));
+// Whoever looks first tells all the others, or a page and the row over it would turn at two moments, with a cut between them.
+const TURN = "tc.day.light";
+export function turnDay() {
+  if (window()?.visible === false || told(TURN) === dayKey()) return;
+  tell(TURN, dayKey());
+  wake(TURN);
 }
 
-// One view's wave. `draw` it on every draw, with what's said of the last one, { at, x, y, many }, and the view's own `cx`.
-export const LEADS = 300; // How long after it's dealt with its wave starts, which is time for each page to hear of it, so all of them start as one.
-const LATE = 1500; // A busy computer draws a page that much later, and its wave starts then. One nobody drew by then never plays as you come back.
-export class Plays {
-  constructor() {
-    this.one = null;
-  }
-  draw(t, id, said, cx, now = Date.now()) {
-    if (!said) return [];
-    if (this.one?.at !== said.at) {
-      if (now > said.at + LATE) return [];
-      const one = (this.one = { at: said.at, starts: Math.max(said.at, now), phase: "before" });
-      cx.timer.after(NEXT, (cx) => {
-        one.phase = "after";
-        one.starts = Math.max(one.starts, Date.now()); // The lights go on from this draw, however late it is.
-        cx.notify();
-      });
-    }
-    const { starts, phase } = this.one;
-    // Pieces of its own each time: Herdr only moves what it drew before, so with the last one's, which have gone out, nothing would come.
-    return now > starts + PLAYS ? [] : wave(t, `${id}-${said.at}`, said, phase, Math.max(0, starts - now));
-  }
+// The pictures' shape, and where in one the lamp is, as parts of its width (draw-light.mjs).
+const TALL = 200 / 600,
+  LAMP = 260 / 600;
+// On and off is as a page comes in or is scrolled, and quick.
+const COMES = { duration: 120, easing: "linear" };
+const FADES = 240, // How far from a page's sides it fades, or it would end there in one straight cut.
+  STEPS = 6, // In this many pieces, soft at both ends: one straight fade showed as an edge where it stopped.
+  COVER = 104; // The same from the top, with another pane over the page.
+const soft = (share) => 1 - share * share * (3 - 2 * share);
+
+// `on` is whether there's a light at all, `needs` whether it's the red, `x` where the lamp is, `wide` how far it reaches from end to end, `up`
+// how far over its box's top it hangs, `room` how wide that box is, and `inside` whether something lies over its top. `ends` is how
+// far from each side it's out, and `fades` over how much more it comes in, over a `ground` in that color.
+export function lamp(
+  t,
+  id,
+  { on, needs, x, wide, up = 0, room, inside = false, ends = 0, fades = FADES, ground },
+  now = Date.now(),
+) {
+  const { a, b, part: turned } = dayAt(now),
+    tall = Math.round(wide * TALL),
+    clear = part(ground, 0);
+  // All are drawn from the start, so none has to be made at the moment it shows.
+  const light = (name, shown) =>
+    image(`mods/tc-docs/light-${name}-${themeOf(t)}.svg`)
+      .id(`${id}-${name}`)
+      .absolute()
+      .top(-up)
+      .left(Math.round(x - wide * LAMP))
+      .w(Math.round(wide))
+      .h(tall)
+      .opacity(shown);
+  const side = (edge) =>
+    Array.from({ length: STEPS }, (_, i) => {
+      const [out, into] = [i, i + 1].map((n) => part(ground, soft(n / STEPS))),
+        piece = fades / STEPS;
+      return div()
+        .absolute()
+        .top(0)
+        .bottom(0)
+        [edge](ends + i * piece)
+        .w(piece)
+        .child(solid(box(0, 0, piece, tall, 0), edge === "left" ? across(out, into) : across(into, out)));
+    });
+  return div()
+    .id(`${id}-lamp`)
+    .absolute()
+    .top(0)
+    .left(0)
+    .right(0)
+    .h(tall - up)
+    .overflow_hidden()
+    .opacity(on ? 1 : 0)
+    .transition("opacity", COMES)
+    .children([
+      light(a, needs ? 0 : 1 - turned),
+      light(b, needs ? 0 : turned),
+      light(RED.id, needs ? 1 : 0),
+      ...side("left"),
+      ...side("right"),
+      ...(ends ? ["left", "right"].map((edge) => div().absolute().top(0).bottom(0)[edge](0).w(ends).bg(ground)) : []),
+      ...(inside ? [solid(box(0, -up, room, COVER, 0), down(ground, clear))] : []),
+    ]);
 }
 
 // ---- over a page and the row over it
 
-// They're two mods' views (page-bar.js), so each draws its own part of the one wave, in a view of its own that nothing else is in: the page
-// around it isn't drawn for it. The page says where and when, far enough ahead that a slow draw is there in time, and both wait for that.
-export const HEAD = 32; // How tall that row is.
-const AHEAD = 120;
-const WAVE = "tc.docs.wave";
-// Kept for each pane, since two pages can be side by side, and only while it can still be drawn.
-export function sayWave(pane, from, now = Date.now()) {
-  const others = Object.entries(told(WAVE) ?? {}).filter(([, { at }]) => now < at + LATE + PLAYS);
-  tell(WAVE, { ...Object.fromEntries(others), [pane]: { ...from, at: Math.max(from.at ?? 0, now + AHEAD) } });
-  wake(WAVE);
+// They're two mods' views (page-bar.js), so each draws its own part of the one light, in a view of its own that nothing else is in: the page
+// around it isn't drawn for it. The page says what it is, and both hear of it at once.
+export const HEAD = 32, // How tall that row is.
+  LAMP_X = 170; // How far into a headline the lamp is: near its middle, and far enough from the page's side to fade before it.
+const LIGHT = "tc.docs.light";
+export const lightIn = (pane) => told(LIGHT)?.[pane] ?? null;
+// For a page that only now learns which pane it's in: after a reload its light was said long ago, so no news of it would come.
+export const drawLight = () => wake(LIGHT);
+// `light` is { on, needs, x, width, inside }, or null for a page with none, whose light goes out where it was. Kept for each pane,
+// since two pages can be side by side.
+export function sayLight(pane, light) {
+  const was = lightIn(pane) ?? {},
+    says = light ?? { ...was, on: false };
+  if (JSON.stringify(says) === JSON.stringify(was)) return;
+  const there = new Set(panes().map((one) => one.pane)),
+    others = Object.entries(told(LIGHT) ?? {}).filter(([other]) => there.has(other));
+  tell(LIGHT, { ...Object.fromEntries(others), [pane]: says });
+  wake(LIGHT);
 }
+// How wide it is over a page: most of it, or it reads as something in a corner, but not so wide that it comes down over the first card.
+const LEAST = 520,
+  MOST = 1100;
+const wideOver = (width) => Math.max(LEAST, Math.min(MOST, width * 1.15));
+const LOOKS_EVERY = 60_000; // For whether the day's light has turned, which draws only this view.
 // `own` is { pane(), down }: which pane it's over, and how far under this view's top the page starts.
-export class Wave extends View {
+export class Light extends View {
   init({ own }, cx) {
     this.own = own;
-    this.plays = new Plays();
-    hear(this, cx, [WAVE], (cx) => cx.notify());
+    hear(this, cx, [LIGHT], (cx) => cx.notify());
+    hear(this, cx, [TURN], (cx) => lightIn(this.own.pane())?.on && cx.notify());
+    if (checking()) return; // Herdr's check takes a timer still going at its end for a fault.
+    cx.timer.every(LOOKS_EVERY, turnDay);
   }
-  render(cx) {
-    const said = told(WAVE)?.[this.own.pane()],
-      box = div().absolute().inset_0().overflow_hidden();
-    if (!said) return box;
-    return box.children(this.plays.draw(dress(theme()), "wave", { ...said, y: said.y + this.own.down }, cx));
+  render() {
+    const said = lightIn(this.own.pane()),
+      t = dress(theme()),
+      frame = div().absolute().inset_0().overflow_hidden();
+    if (said?.x === undefined) return frame;
+    const { on, needs, x, width, inside } = said;
+    return frame.child(
+      lamp(t, "page", {
+        on,
+        needs,
+        x,
+        wide: wideOver(width),
+        up: HEAD - this.own.down,
+        room: width,
+        inside,
+        ground: t.background,
+      }),
+    );
   }
 }
 

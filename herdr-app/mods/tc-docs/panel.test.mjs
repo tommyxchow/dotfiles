@@ -2056,7 +2056,7 @@ test("a link to a part of another doc goes there as soon as that doc is measured
   draw();
   for (let i = 0; i < 12; i++) docs.heights.set(`${key("asks.md")}|${i}`, 100);
   assert.ok(docs.comingIn());
-  cx.ticks[0](cx);
+  for (const tick of cx.ticks) tick(cx);
   assert.deepEqual(jumps, ["Two"]);
 });
 
@@ -2684,17 +2684,17 @@ test("the title and the bar count only what was asked today or yesterday, and ol
     "read.md": "# Read\n",
   };
   const { docs, draw, cx } = await waiting(files),
-    clear = () => (draw(), Boolean(docs.light)); // Whether it has a check for the wave of light to leave from.
+    red = () => (draw(), docs.light.needs); // Whether its lamp is red.
   docs.doc(key("new.md")).at = docs.doc(key("read.md")).at = Date.now();
   askedThen(docs);
   assert.ok(says(draw(), "1 doc needs you"));
-  assert.equal(clear(), false);
+  assert.equal(red(), true);
   assert.ok(find(draw(), "day-needs"));
   hurry(cx);
   markDone(draw, key("new.md"), cx);
   over(draw);
   assert.ok(says(draw(), "2 older docs are waiting"));
-  assert.equal(clear(), false);
+  assert.equal(red(), false);
   docs.finding = true;
   const box = () => style(find(draw(), "find-fold"), "w"),
     at = (width) => {
@@ -2709,7 +2709,7 @@ test("the title and the bar count only what was asked today or yesterday, and ol
   docs.width = 1400;
   for (const name of ["old.md", "older.md"]) docs.docs = docs.docs.filter((doc) => doc.key !== key(name));
   assert.ok(says(draw(), "Nothing needs you"));
-  assert.equal(clear(), true);
+  assert.equal(red(), false);
 });
 
 test("the search on the list is an icon that opens where it is, and folds once it's left empty, cleared or escaped", async () => {
@@ -2772,31 +2772,47 @@ test("the search on the list is an icon that opens where it is, and folds once i
   assert.equal(docs.zoomed, null);
 });
 
-test("the last thing dealt with sends one wave from the list's check, and none from a doc, a scrolled page, or on coming back later", async () => {
+test("a page draws its light as it learns which pane it's in, since after a reload nothing new is said of it", async () => {
+  const { docs } = await open(DOCS, here);
+  let draws = 0;
+  const ear = { wake: () => draws++ };
+  globalThis.tcKept.hears.get("tc.docs.light").add({ deref: () => ear });
+  docs.isIn("p9");
+  assert.equal(draws, 1);
+  docs.isIn("p9");
+  assert.equal(draws, 1);
+});
+
+test("the list has its lamp, red or the day's, and a doc, a scrolled page and one under an enlarged picture have none", async () => {
   const { docs, draw, cx } = await open(
-      { "good.md": "# Good\n\nVerdict: good, nothing for you.\n" },
+      { "good.md": "# Good\n\nVerdict: good, nothing for you.\n", "ask.md": "# Ask\n\nVerdict: needs you: pick.\n" },
       { ...here, panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }] },
     ),
-    { tell, told } = await loadMod("../shared/tell.js"),
-    says = () => told("tc.docs.wave")?.p2,
-    deals = (at) => {
-      tell("tc.side.to-send", { asks: [], last: { at, many: 3 } });
-      hurry(cx);
+    { told } = await loadMod("../shared/tell.js"),
+    says = () => {
       draw();
-      return says()?.at;
+      return told("tc.docs.light").p2;
     };
-  const first = deals(Date.now());
-  assert.ok(first);
-  assert.equal(says().many, 3);
-  draw();
-  assert.equal(says().at, first, "drawn again, it isn't sent again");
-  assert.equal(deals(Date.now() - 60_000), first, "that one was over before the page was looked at");
-  docs.scrolls.get("list").y = 300;
-  assert.equal(deals(Date.now() + 1), first, "its check is out of sight");
-  docs.scrolls.get("list").y = 0;
+  docs.doc(key("ask.md")).at = Date.now();
+  hurry(cx);
+  for (const tick of cx.ticks) tick(cx); // It learns which pane it's in.
+  assert.deepEqual([says().on, says().needs], [true, true]);
+  markDone(draw, key("ask.md"), cx);
+  over(draw);
+  assert.deepEqual([says().on, says().needs], [true, false]);
+  const list = docs.scrolls.get("list");
+  list.y = 300;
+  assert.equal(says().on, false, "words come under the row there");
+  for (const y of [300, 0]) {
+    list.y = y;
+    docs.zoomed = { phase: "open" };
+    docs.followLight();
+    assert.equal(told("tc.docs.light").p2.on, false, "the row would be lit alone");
+    docs.zoomed = null;
+  }
+  assert.equal(says().on, true);
   docs.show(key("good.md"), cx);
-  assert.equal(deals(Date.now() + 2), first);
-  tell("tc.side.to-send", undefined);
+  assert.equal(says().on, false);
 });
 
 test("a page's edge comes as it leaves its top, which draws the edge and not the list, and a doc too, for its way back to the top", async () => {

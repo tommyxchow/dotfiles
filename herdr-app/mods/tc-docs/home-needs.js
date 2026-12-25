@@ -13,6 +13,7 @@ import { openList } from "./shared/docs-open.js";
 import { NAME_GAP, iconPx, named as naming } from "./shared/session-line.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
+import { headlineColor } from "./shared/lamp.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leavePx, leaveWords } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { DRIFT, NO_FILL, PICK, checkOver, lifted, lit } from "./shared/motion.js";
@@ -61,12 +62,6 @@ function checkIn(t, { headline, left }) {
   const tick = Math.round(headline * lookOf(dress(t)).clear.of);
   return { tick, hangs: left >= tick + 8 };
 }
-// The check's middle on a page whose headline starts `top` px down.
-export function checkAt(t, at, top) {
-  const { tick, hangs } = checkIn(t, at);
-  return { x: at.left + (hangs ? -tick - 4 : 0) + tick / 2, y: top + at.headline * 0.6 };
-}
-
 // How the agents stand, in one line, in the order they matter in. Beside Home's headline the ones that need you are
 // left out, since it has just counted them; `all` counts those too.
 const STANDS = [
@@ -768,7 +763,7 @@ export function needs(t, view, cx) {
                 .text_size(headline)
                 .line_height(1.2)
                 .font_semibold()
-                .text_color(t.foreground)
+                .text_color(needs ? headlineColor(t, said.needs) : t.foreground)
                 .relative()
                 .when(Boolean(said.clear), (e) =>
                   e.child(

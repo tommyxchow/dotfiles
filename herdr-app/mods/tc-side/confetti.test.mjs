@@ -4,7 +4,6 @@ import { test } from "node:test";
 import { findAll, host, loadMod, style, theme } from "../../test/fake-host.mjs";
 
 const { Confetti, pieces } = await loadMod("tc-side/confetti.js");
-const { LEADS } = await loadMod("../shared/lamp.js");
 const { setStill } = await import("../../shared/motion.js");
 const NOON = new Date(2026, 11, 22, 12).getTime(),
   DAY = 86_400_000;
@@ -18,7 +17,6 @@ const waits = (...keys) => ({
   isDealtWith: () => true,
   going: false,
   needs: keys.length > 0,
-  done: !keys.length,
   clear: !keys.length,
   shows: true,
 });
@@ -211,61 +209,4 @@ test("it's drawn in the check before it flies, and what's drawn with the Inbox s
   one.look(asks, NOON + 70_000);
   assert.notEqual(one.looks(box, NOON + 70_001), thrown, "swept up");
   assert.equal(one.looks(box, NOON + 80_000), none);
-});
-
-test("a wave of light goes out each time you deal with everything, with how many that was, and never for what went by itself or out of sight", () => {
-  const clears = (one, items, now, more = {}) => {
-    one.look({ ...items, ...more }, now);
-    one.look({ ...clear, ...more }, now);
-    return one.last;
-  };
-  const one = fresh();
-  assert.deepEqual(clears(one, waits("question a"), NOON), { at: NOON + LEADS, many: 1 });
-  assert.equal(lies(one), false, "and the day's confetti is still to come");
-  assert.deepEqual(clears(one, asks, NOON + 6000), { at: NOON + 6000 + LEADS, many: 2 });
-  assert.equal(lies(one), true, "the two go together");
-  assert.deepEqual(clears(one, asks, NOON + 9000), { at: NOON + 9000 + LEADS, many: 2 }, "the day's second time too");
-
-  assert.equal(clears(fresh(), asks, NOON, { isDealtWith: () => false }), null);
-  const back = fresh(),
-    isDealtWith = ({ key }) => key === "question a";
-  for (const left of [asks, waits("question b"), clear]) back.look({ ...left, isDealtWith }, NOON);
-  assert.equal(back.last, null, "the last one was taken back");
-  assert.equal(clears(fresh({ window: { visible: true, active: false } }), asks, NOON), null);
-  assert.equal(clears(fresh({ shared: { "tc.marks": { k1: "wrong" } } }), asks, NOON), null);
-  assert.ok(clears(fresh(), asks, NOON, { shows: false }), "with the sidebar folded it's Home's and Docs's");
-});
-
-test("no wave for the last thing that went by itself, long after you dealt with the rest", () => {
-  const rest = { ...clear, done: false, clear: false }; // Like an older doc that still waits.
-  for (const [ms, plays] of [
-    [1500, true],
-    [3600_000, false],
-  ]) {
-    const one = fresh();
-    one.look(waits("question a"), NOON);
-    one.look(rest, NOON + 1000);
-    one.look(clear, NOON + 1000 + ms);
-    assert.equal(Boolean(one.last), plays, `${ms}ms later`);
-  }
-});
-
-test("the wave goes with the check, not once the list has folded, and only when the answer has arrived", () => {
-  const one = fresh(),
-    folding = { ...clear, clear: false };
-  one.look(asks, NOON);
-  one.look({ ...folding, going: true }, NOON + 100);
-  assert.equal(one.last, null, "it's still on its way");
-  one.look(folding, NOON + 200);
-  const { last } = one;
-  assert.deepEqual(last, { at: NOON + 200 + LEADS, many: 2 });
-  assert.equal(lies(one), false);
-  one.look(folding, NOON + 300);
-  one.look(clear, NOON + 1500);
-  assert.equal(one.last, last, "once");
-  assert.equal(lies(one), true, "and the confetti as the list has folded");
-  const unsure = fresh();
-  unsure.look(asks, NOON);
-  unsure.look({ ...folding, done: false }, NOON);
-  assert.equal(unsure.last, null, "HQ's list can't be read, so nobody knows");
 });

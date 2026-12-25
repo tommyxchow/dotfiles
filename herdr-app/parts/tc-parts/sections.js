@@ -71,7 +71,8 @@ import { gistLines } from "./shared/gist-view.js";
 import { NEEDS, WORK } from "./shared/home-data.js";
 import { CARD_ENDS, CARD_SIDE, CardParts, HoverCards } from "./shared/hover-card.js";
 import { answeredCard, docCard, questionCard } from "./shared/inbox-cards.js";
-import { pageEdge, wave } from "./shared/lamp.js";
+import { DAY } from "./shared/day-light.js";
+import { headlineColor, lamp, pageEdge } from "./shared/lamp.js";
 import { CARD_RADIUS, ICON, RADIUS, TEXT, WORDS_TALL, isDark, lookOf, nested, raised } from "./shared/look.js";
 import { pageOf as docOf } from "./shared/markdown.js";
 import { Menu } from "./shared/menu.js";
@@ -1592,23 +1593,33 @@ const LIGHT = {
   name: "Light, and a page to read",
   parts: [
     part(
-      "The wave of light as the last thing is dealt with, all of it at once",
+      "The lamp: red while something needs you, else the light of the time of day",
       (t) => {
-        const light = (id, many) =>
-          div()
-            .relative()
-            .w(270)
-            .h(150)
-            .overflow_hidden()
-            .rounded(lookOf(t).corner)
-            .border_1()
-            .border_color(lookOf(t).rule)
-            .children(wave(t, id, { x: 22, y: 24, many }, "lit"))
-            .child(div().pl(36).pt(14).child("Nothing needs you"));
+        // On the shortest day, when each of these hours is wholly its light.
+        const HOURS = [7.3, 10, 12.5, 16, 17.3, 23],
+          at = (hour) => new Date(2026, 11, 21, 0, hour * 60).getTime(),
+          light = (id, says, { needs = false, now = at(12.5) } = {}, over = []) =>
+            div()
+              .relative()
+              .w(270)
+              .h(110)
+              .overflow_hidden()
+              .rounded(lookOf(t).corner)
+              .border_1()
+              .border_color(lookOf(t).rule)
+              .child(lamp(t, id, { on: true, needs, x: 90, wide: 330, room: 268, ground: t.background }, now))
+              .children(over)
+              .child(
+                div()
+                  .pl(36)
+                  .pt(14)
+                  .font_semibold()
+                  .text_color(headlineColor(t, needs, now))
+                  .child(says),
+              );
         return [
-          ["One was dealt with", light("wave-one", 1)],
-          ["Two", light("wave-two", 2)],
-          ["Three or more", light("wave-three", 3)],
+          ...DAY.map(({ id, says }, i) => [says, light(`lamp-${id}`, "Nothing needs you", { now: at(HOURS[i]) })]),
+          ["Something needs you", light("lamp-needs", "2 things need you", { needs: true })],
           [
             "The top of a scrolled page",
             div()
@@ -1621,7 +1632,7 @@ const LIGHT = {
           ],
         ];
       },
-      { not: { chosen: "its reach is its state" } },
+      { not: { chosen: "its color is its state" } },
     ),
     part(
       "A doc",
