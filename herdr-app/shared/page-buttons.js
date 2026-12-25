@@ -188,7 +188,6 @@ function pageButton(
         icon: page.icon,
         name: page.name,
         left: icon,
-        on: here,
         glyph,
         tall,
         named,

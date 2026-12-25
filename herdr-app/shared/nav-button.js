@@ -4,7 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { figures } from "./figures.js";
-import { ICON, TEXT, hereIcon, lookOf } from "./look.js";
+import { ICON, TEXT, lookOf } from "./look.js";
 import { LIT, NO_FILL, lit, more } from "./motion.js";
 
 // How tall one is, a step over every other button in the row, since these are pressed all day, and the row has the room.
@@ -67,7 +67,6 @@ export const navFace = (
     icon,
     name,
     left,
-    on,
     glyph = ICON,
     tall = TALL,
     named = true,
@@ -82,11 +81,7 @@ export const navFace = (
   moves(div().id(`${id}-face`).absolute().top(0).left(left).h(tall), "left")
     .flex()
     .items_center()
-    .child(
-      svg(on ? hereIcon(icon) : icon)
-        .size(glyph)
-        .flex_none(),
-    )
+    .child(svg(icon).size(glyph).flex_none())
     .when(Boolean(fades), (e) =>
       e.child(
         fades(h_flex().id(`${id}-name`))

@@ -41,9 +41,6 @@ export const edge = (t) => `${t.dim}cc`;
 // Every icon, in a button or a row. Even, like every size here: an odd one centers half a pixel
 // off, which blurs it at my 4K screen's scale of 1, and 16 outweighs the text beside it.
 export const ICON = 14;
-// The same icon with a soft fill, for the page or panel you're on and nothing else. It's one drawing and takes one color, so it costs what the
-// plain one does and nothing moves as one takes the other's place. icons.mjs has which ones there are (HERE).
-export const hereIcon = (path) => path.replace(/\.svg$/, "-here.svg");
 // Smaller on purpose: a comment card's buttons are 24px squares, since their row sets the card's
 // height, and the marks inside a chip's 14px status slot.
 

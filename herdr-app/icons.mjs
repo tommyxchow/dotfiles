@@ -3,8 +3,7 @@
 // icon set. `node herdr-app/icons.mjs` fetches those from the set's own release and writes them into the mods' folders, so another set is
 // swapped in by changing SET and the names at the right. icons.test.mjs fails while a file and this list differ.
 //
-// The set is Phosphor (MIT, herdr-app/LICENSE-Phosphor), in its bold weight for every icon. Only the page you're on has a second tone, a
-// soft fill under the same lines, in one drawing whose fill is see-through, so it takes the words' color like any other.
+// The set is Phosphor (MIT, herdr-app/LICENSE-Phosphor), in its bold weight for every icon, the page's you're on too.
 //
 // Not here, and not the set's: the agents' and tools' logos, the characters and what they hold, the confetti, and
 // the marks that are a state and no icon, like the ring that turns.
@@ -233,27 +232,6 @@ export const ICONS = {
   "zoom-in": "magnifying-glass-plus",
   "zoom-out": "magnifying-glass-minus",
 };
-// Those that also come in two tones, as `<name>-here.svg`, for the page or panel you're on (hereIcon in shared/look.js), each with its fill
-// where the set's own isn't it: that fills only a page's folded corner, which can't be seen this small.
-const PAPER = "M208 88V216a8 8 0 0 1-8 8H56a8 8 0 0 1-8-8V40a8 8 0 0 1 8-8H152Z";
-// A branch has only its three small circles to fill, which at the others' faint tone don't show at 14px.
-const NODES = [
-  [80, 64],
-  [200, 64],
-  [80, 192],
-]
-  .map(([x, y]) => `M${x - 24} ${y}a24 24 0 1 0 48 0a24 24 0 1 0 -48 0`)
-  .join("");
-const SOFT = 0.2;
-export const HERE = {
-  house: null,
-  bot: FACE,
-  "file-text": PAPER,
-  history: null,
-  file: PAPER,
-  "git-branch": { fill: NODES, tone: 0.6 },
-};
-
 // The set draws these off the middle, up to a pixel in a row of icons one under another, so what's shown moves as far.
 const ACROSS = { "git-branch": 12, "git-pull-request": 8, "git-pull-request-draft": 8, "paper-plane": -8 };
 const open = (shows, across = 0) => {
@@ -263,12 +241,9 @@ const open = (shows, across = 0) => {
 const roomOf = (name) => (SET.whole.test(name) ? SET.grid : SET.bares.test(name) ? SET.bare : SET.shows);
 export const inside = (svg) => svg.replace(/^[\s\S]*?<svg[^>]*>|<\/svg>\s*$/g, "");
 
-const tone = (name) => `<path d="${HERE[name].fill ?? HERE[name]}" opacity="${HERE[name].tone ?? SOFT}"/>`;
-
 // The drawing of one icon. `get` reads a file of the set's.
 export async function drawn(name, get) {
-  const here = name.endsWith("-here") ? name.slice(0, -5) : null,
-    one = ICONS[here ?? name],
+  const one = ICONS[name],
     {
       icon = one,
       weight = "bold",
@@ -278,23 +253,17 @@ export async function drawn(name, get) {
       line = SET.line,
       room,
     } = typeof one === "string" ? {} : one;
-  const across = ACROSS[here ?? name];
+  const across = ACROSS[name];
   if (draws) {
     const shows = room ?? (like === "folder-tip" ? SET.grid : /^chevron|-bold$/.test(name) ? SET.bare : SET.shows);
-    return `${open(shows, across)}${here ? tone(here) : ""}${fills ? `<path d="${fills}"/>` : ""}<path d="${draws}" fill="none" stroke="currentColor" stroke-width="${line}" stroke-linecap="round" stroke-linejoin="round"/></svg>\n`;
+    return `${open(shows, across)}${fills ? `<path d="${fills}"/>` : ""}<path d="${draws}" fill="none" stroke="currentColor" stroke-width="${line}" stroke-linecap="round" stroke-linejoin="round"/></svg>\n`;
   }
-  const lines = inside(await get(SET.file(icon, weight)));
-  const soft = !here
-    ? ""
-    : HERE[here]
-      ? tone(here)
-      : /<path[^>]*opacity="0?\.2"[^>]*>/.exec(await get(SET.file(icon, "duotone")))[0];
-  return `${open(roomOf(icon), across)}${soft}${lines}</svg>\n`;
+  return `${open(roomOf(icon), across)}${inside(await get(SET.file(icon, weight)))}</svg>\n`;
 }
 
 const MODS = fileURLToPath(new URL("mods/", import.meta.url));
 const nameOf = (file) => path.basename(file, ".svg");
-export const isListed = (name) => name in ICONS || (name.endsWith("-here") && name.slice(0, -5) in HERE);
+export const isListed = (name) => name in ICONS;
 // Every icon file there is, as mod/file.svg. One name can be in more than one mod's folder, and is one drawing.
 export const files = () =>
   readdirSync(MODS)

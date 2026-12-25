@@ -14,11 +14,11 @@ import { figures, figuresPx } from "./figures.js";
 import { earlier, sizeAs } from "./carry-on.js";
 import { agoShort, count } from "./format.js";
 import { textPx } from "./lines.js";
-import { ICON, ROW, TEXT, UI_FONT, dress, hereIcon, liftedTab, lookOf, nested, raised } from "./look.js";
+import { ICON, ROW, TEXT, UI_FONT, dress, liftedTab, lookOf, nested, raised } from "./look.js";
 import { HEAD, Light, underLamp } from "./lamp.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit, swap } from "./motion.js";
-import { BAR, PAGES, aloneShown, pageIn, pageOf, stillThere, usedIn } from "./pages.js";
+import { BAR, PAGES, aloneShown, pageIn, pageOf, stillThere } from "./pages.js";
 import { menuTall, openMenu } from "./open-menu.js";
 import { active, isMany, only, showOnly } from "./projects.js";
 import { SERIFS, facesOf } from "./serifs.js";
@@ -235,7 +235,7 @@ export class PageBar {
       .child(tool("back", glyph("arrow-left"), toList ? "Back to all docs" : "Back", "back", { off: !back }))
       // There with nowhere to go too, dimmed as Back is, so the row never shifts under the pointer.
       .child(tool("forward", glyph("arrow-right"), "Forward", "forward", { off: !forward }))
-      .child(this.name(t, page, Boolean(doc), width < ROOMY, { ...bar, here: usedIn(tab) === pane }))
+      .child(this.name(t, page, Boolean(doc), width < ROOMY, bar))
       .children(
         [changedDot(t, PAGE_PARTS[page.id] ?? page.id)].filter(Boolean).map((dot) =>
           div()
@@ -457,24 +457,19 @@ export class PageBar {
     return docs.filter(stays).map((doc) => (doc.on === (doc === next) ? doc : { ...doc, on: doc === next }));
   }
 
-  // Which page it is, and the menu that goes to the others and to the docs whose tab closed, the last one first. `here` is whether you're in
-  // this one, by its pane: which page that has is told to the others only after its slide.
-  name(t, page, reading, short, { closed = [], together = 0, here = false }) {
+  // Which page it is, and the menu that goes to the others and to the docs whose tab closed, the last one first.
+  name(t, page, reading, short, { closed = [], together = 0 }) {
     const face = (el) =>
       el
         .gap(7)
         .items_center()
-        .child(
-          svg(here ? hereIcon(page.icon) : page.icon)
-            .size(ICON)
-            .flex_none(),
-        )
+        .child(svg(page.icon).size(ICON).flex_none())
         .when(!(reading && short), (e) => e.child(page.name));
     /** @type {MenuRow[]} */
     const rows = PAGES.map(({ id, name, icon }) => ({
       id: `page-${id}`,
       label: name,
-      lead: svg(id === page.id ? hereIcon(icon) : icon).size(ICON),
+      lead: svg(icon).size(ICON),
       checked: id === page.id,
       action: () => {
         if (reading || id !== page.id) this.press(`page=${id}`);

@@ -5,7 +5,7 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home } from "herdr";
 import { read, terminals } from "./one-read.js";
-import { ICON, hereIcon } from "./look.js";
+import { ICON } from "./look.js";
 import { docIn, shortTitle } from "./doc-tab.js";
 import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
@@ -153,7 +153,6 @@ export function tabFace(tab, panes, live) {
     icon: program?.icon ?? (pageOn(lead) ?? PANELS.find(({ mod }) => mod === lead?.mod))?.icon ?? null,
     tint: program ? Boolean(program.tint) : true,
     wears: program?.agent ? (dressedAs(program, lead.terminal).wears ?? null) : null,
-    ours: !program?.icon,
     about:
       marked?.program?.agent && k
         ? {
@@ -197,9 +196,8 @@ export const tabMark = (t, face, still = false) => {
 // The room it takes, in a slot that otherwise is as wide for every tab.
 export const markPx = (face) => (both(face) ? ICON - 4 + BESIDE + figuresPx(face.asks, COUNT) : ICON);
 
-// Its picture: its program's own icon, or one of ours in the color of the words beside it, with its soft fill in the tab you're on.
-export const picture = (face, ink, here = false) =>
-  face.icon ? programMark(here && face.ours ? { ...face, icon: hereIcon(face.icon) } : face, ICON, ink) : null;
+// Its picture: its program's own icon, or one of ours in the color of the words beside it.
+export const picture = (face, ink) => (face.icon ? programMark(face, ICON, ink) : null);
 
 // Where its name is cut when it's too long. Sessions on one task start alike, so theirs keeps both ends, as one word does. Any other, like a
 // doc's title, is a phrase, which reads on from its start and loses its end.

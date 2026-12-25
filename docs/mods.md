@@ -179,7 +179,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Every icon is Phosphor's, in bold, and `herdr-app/icons.mjs` is the one list of them**: our name for each beside its name there. The code
   uses only our names, so another set goes in by changing that list. For a new icon, add its line and run `node herdr-app/icons.mjs
   tc-docs/<name>.svg`, which draws it from Phosphor's own files. Never draw one of Herdr's (`mods/workspace-chrome` and the like), which are
-  another set, and a test fails for it. Only the page or panel you're on has the soft fill, through `hereIcon` in `shared/look.js`.
+  another set, and a test fails for it. None is filled for being where you are, since its button
+  has a background for that; only a mark whose fill means something is, like a pinned pin.
 - **Icons have a gutter**: a list or a card with some has them in one narrow column at the left, a heading's fold arrow too (`headArrow` in
   `tc-side/parts.js`, `COLUMN` in `shared/agent-card.js`), and all words start beside it. A row with a mark of its own there has its arrow at its end.
   A section of the sidebar has its icon there instead (`SECTION_ICONS` in `tc-side/section-icons.js`, one per meaning), and the arrow only while it's folded or the pointer or the keyboard is on the heading (`headMark`). A heading inside a section has the arrow alone.

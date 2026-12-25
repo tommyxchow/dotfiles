@@ -532,7 +532,7 @@ export default class Tabs extends View {
       needs = !open && !lifted && face.state === "blocked",
       ink = open ? (sheet?.ink ?? t.foreground) : lifted || needs ? t.foreground : t.muted;
     const ends = this.hasEnd(t, tab, face, open);
-    const pic = picture(face, ink, open),
+    const pic = picture(face, ink),
       full = !open && tall === TAB_HEIGHT;
     return (
       this.strip
@@ -876,7 +876,6 @@ export default class Tabs extends View {
                 icon,
                 name: label,
                 left: labelled ? SIDE_PAD - 1 : (width - ICON) / 2,
-                on,
                 fades: labelled ? undefined : null,
               }),
             )

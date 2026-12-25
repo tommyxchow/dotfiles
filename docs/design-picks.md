@@ -39,9 +39,10 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 
 ### Icons are Phosphor's, in bold
 
-- **Won:** 332a, Phosphor's bold weight for every icon, and a soft second tone only on the page you're on.
+- **Won:** 332a, Phosphor's bold weight for every icon.
 - **Lost:** Phosphor's regular weight, which is fainter than the words beside it, two tones on every icon, which look like a smudge this small, and Lucide, the set before. Tabler, Hugeicons and Heroicons lost in the round before.
 - **Why:** "How come the icons aren't consistent", and then "Yeah, let's go recommended then".
+- **Since:** 12/25, the soft second tone on the page you're on is gone too ("I thought we had someone on the non-filled version"). Its button's background and brighter words say it already, and in Home's small house it read as a gray smudge.
 - **Source:** 12/24, question 332 (`icon-sets`). Live.
 
 ### Emphasis that looks cheap comes off

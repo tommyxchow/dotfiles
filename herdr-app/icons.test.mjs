@@ -4,7 +4,7 @@ import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadMod } from "./test/fake-host.mjs";
-import { HERE, ICONS, INLINE, SCRIPTS, drawn, files, inside, isListed } from "./icons.mjs";
+import { ICONS, INLINE, SCRIPTS, drawn, files, inside, isListed } from "./icons.mjs";
 
 const cwd = fileURLToPath(new URL(".", import.meta.url));
 const read = (file) => readFileSync(path.join(cwd, file), "utf8");
@@ -49,20 +49,6 @@ test("our panels draw icons from our own folders, and each one they name is ther
     );
     for (const [icon] of code.matchAll(/mods\/tc-[a-z]+\/[a-z0-9-]+\.svg/g))
       assert.ok(there.has(icon), `${file} draws ${icon}`);
-  }
-});
-
-test("an icon with a second tone has the same lines at the same place, so nothing moves as it changes", async () => {
-  const soft = /<path[^>]* opacity="0\.\d"\/>/;
-  const { hereIcon } = await loadMod("../shared/look.js"),
-    { PAGES } = await loadMod("../shared/pages.js"),
-    { PANELS } = await loadMod("../shared/panel-tab.js");
-  for (const { icon } of [...PAGES, ...PANELS])
-    assert.ok(files().includes(hereIcon(icon).slice(5)), `no two-tone ${icon}: add it to HERE`);
-  for (const name of Object.keys(HERE)) {
-    const here = read(`mods/tc-docs/${name}-here.svg`);
-    assert.match(here, soft, name);
-    assert.equal(here.replace(soft, ""), read(`mods/tc-docs/${name}.svg`), name);
   }
 });
 

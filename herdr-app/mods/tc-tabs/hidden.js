@@ -135,7 +135,7 @@ export class HiddenTabs {
                             h_flex()
                               .size(ICON)
                               .flex_none()
-                              .children([picture(face, t.foreground, tab.active)].filter(Boolean)),
+                              .children([picture(face, t.foreground)].filter(Boolean)),
                           )
                           .child(cutName(div().flex_1().min_w(0), face).child(face.name))
                           // In words, as a check here is finished work.
