@@ -6,10 +6,11 @@ import { KINDS } from "./shared/activity.js";
 import { clock, thousands } from "./shared/format.js";
 import { kindColor, kindIcon } from "./shared/activity-view.js";
 import { openActivity } from "./shared/docs-open.js";
-import { figures } from "./shared/figures.js";
+import { figures, figuresPx } from "./shared/figures.js";
 import { shownTitle } from "./shared/decision.js";
 import { CardParts } from "./shared/hover-card.js";
-import { TEXT, lookOf } from "./shared/look.js";
+import { textPx } from "./shared/lines.js";
+import { ICON, TEXT, lookOf } from "./shared/look.js";
 import { NO_FILL } from "./shared/motion.js";
 import { only } from "./shared/projects.js";
 import { shippedOn } from "./shared/shipped.js";
@@ -23,10 +24,10 @@ import { dayIndex } from "./shared/usage.js";
 
 // What went wrong and has all passed again since says so, or the count would worry you over nothing.
 const WORDS = {
-  shipped: () => "shipped",
-  decided: () => "decided",
-  wrong: (all) => (all.every((entry) => entry.fixed) ? "failed, fixed" : "went wrong"),
-  read: (_all, n) => (n === 1 ? "doc" : "docs"),
+  shipped: () => "Shipped",
+  decided: () => "Decided",
+  wrong: (all) => (all.every((entry) => entry.fixed) ? "Failed, fixed" : "Went wrong"),
+  read: () => "Docs",
 };
 // How many of a kind there were, where that isn't how many entries: a decision can be written down twice, and twenty at once.
 const MANY = {
@@ -38,6 +39,27 @@ const MANY = {
 // ---- today
 
 const HOUR = 3_600_000;
+// How wide each count is: all in one line where they fit, or else two side by side, or one under another. Its number is at its own right edge,
+// so a full line ends where the chart under it does. `COUNT_MOST` keeps a number near its word, so one alone, or two on a wide page, end before that.
+const COUNT_GAP = 10,
+  COUNT_MOST = 288,
+  APART = 40, // Between two of them, or a number reads as the next one's. In little room it's `APART_LEAST`.
+  APART_LEAST = 24;
+export function countWidths(counts, width) {
+  const room = Math.floor(width),
+    many = counts.length,
+    least = Math.max(...counts.map(({ says, n }) => ICON + 2 * COUNT_GAP + textPx(says, TEXT) + figuresPx(n, TEXT))),
+    fits = (columns) => columns * least + (columns - 1) * APART_LEAST <= room,
+    columns = many > 2 && fits(many) ? many : fits(2) ? 2 : 1,
+    apart = columns > 1 ? Math.min(APART, Math.floor((room - columns * least) / (columns - 1))) : 0,
+    free = room - (columns - 1) * apart,
+    wide = Math.min(COUNT_MOST, Math.floor(free / columns));
+  // The last in a line has the pixels that are left over.
+  const widths = counts.map((_, i) =>
+    i % columns === columns - 1 ? Math.min(COUNT_MOST, free - (columns - 1) * wide) : wide,
+  );
+  return { widths, columns, apart, least };
+}
 // The hours the strip runs over: from the day's first entry to now, and never fewer than four, so one entry isn't a whole axis.
 export function hoursOf(entries, now) {
   const first = Math.min(...entries.map((entry) => entry.at)),
@@ -81,9 +103,10 @@ export function today(t, view) {
       open = said.filter((entry) => !entry.fixed),
       all = id === "wrong" && open.length ? open : said, // One that passed again isn't wrong any more.
       n = MANY[id]?.(view.log, now) ?? all.length;
-    return { id, n, says: WORDS[id](all, n) };
+    return { id, n, says: WORDS[id](all) };
   }).filter(({ n }) => n);
-  const hours = hoursOf(entries, now),
+  const { widths, apart } = countWidths(counts, room),
+    hours = hoursOf(entries, now),
     { dots, tallest } = dotsOf(entries, hours, room),
     tall = Math.min(STACKS_MOST, Math.max(STACKS, tallest * STACK)),
     step = tallest > 1 ? Math.min(STACK, (tall - DOT) / (tallest - 1)) : STACK;
@@ -99,22 +122,19 @@ export function today(t, view) {
       .mt(3)
       .mb(6)
       .flex_wrap()
-      .gap(4)
+      .gap_x(apart)
+      .gap_y(4)
       .children(
-        counts.map(({ id, n, says }) =>
+        counts.map(({ id, n, says }, i) =>
           h_flex()
-            .w(Math.floor((room - 4) / 2))
+            .w(widths[i])
             .flex_none()
             .h(22)
-            .gap(10)
+            .gap(COUNT_GAP)
             .items_center()
             .child(kindIcon(t, id))
-            .child(
-              h_flex()
-                .gap(4)
-                .child(div().font_semibold().text_color(t.foreground).child(figures(n, TEXT)))
-                .child(div().text_color(t.muted).child(says)),
-            ),
+            .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(says))
+            .child(div().flex_none().font_semibold().text_color(t.foreground).child(figures(n, TEXT))),
         ),
       ),
     div()

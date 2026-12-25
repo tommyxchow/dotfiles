@@ -1073,7 +1073,7 @@ test("what shipped reads as the change and not as its CI run, once each, and ope
     /^Shipped2 todaySee allNavAdd a menu\d+:\d\d[ap]mSiteThe banner is live\d+:\d\d[ap]m$/,
   );
   assert.equal(page.at("shipped-b"), null, "two sessions that closed on one commit are one change");
-  assert.match(text(page.at("section-today")), /2shipped/, "and Today counts what the list has");
+  assert.match(text(page.at("section-today")), /Shipped2/, "and Today counts what the list has");
   const took = { started: { at: noon, by: "typed" }, live: { at: noon + 90 * 60_000, by: "push" } },
     timed = await mod({ ...shared(CLEAR, work()), entries: [ship("a", noon + 3, "feat(nav): add a menu", { took })] });
   assert.doesNotMatch(text(timed.at("section-shipped")), /Live in/, "a row at rest is as it was");
@@ -1116,7 +1116,7 @@ test("how many you decided today is one number, beside its heading and in Today"
     { entries, count } = decidedLog(noon);
   const page = await mod({ ...shared(CLEAR, work()), now: noon, entries });
   assert.match(text(page.at("section-decided")), new RegExp(`^You decided${count} today`));
-  assert.match(text(page.at("section-today")), new RegExp(`(?<!\\d)${count}decided`));
+  assert.match(text(page.at("section-today")), new RegExp(`Decided${count}9am`)); // The chart's first hour is right after it.
   const old = await mod({ ...shared(CLEAR, work()), now: noon + 86_400_000, entries });
   assert.match(text(old.at("section-decided")), /^You decidedSee all/, "none yet says nothing");
 });
@@ -1183,10 +1183,10 @@ test("a failed push is there until one passes, and Today says so once all have",
   assert.equal(open.at("wrong-failed-two"), null);
   const now = Date.now(),
     counts = async (...entries) => text((await mod({ ...shared(CLEAR, work()), entries })).at("section-today"));
-  assert.match(await counts(fail("a", { at: now, fixed: now }), fail("b", { at: now, fixed: now })), /2failed, fixed/);
+  assert.match(await counts(fail("a", { at: now, fixed: now }), fail("b", { at: now, fixed: now })), /Failed, fixed2/);
   assert.match(
     await counts(fail("a", { at: now, fixed: now }), fail("b", { at: now })),
-    /1went wrong/,
+    /Went wrong1/,
     "one that passed again is over",
   );
   const old = await mod({
@@ -3484,4 +3484,23 @@ test("the count on a card that asks to push opens that code beside it, and doesn
     .handlers.on_click({}, { ...page.cx, stop_propagation: () => (stopped = true), notify() {} });
   assert.deepEqual(host.ran.at(-1), ["layout.show", { id: "panel" }]);
   assert.deepEqual([changeShown().folder, changeShown().compare, stopped], ["/code/nav", "unpushed", true]);
+});
+
+test("Today's counts end where its chart does, and none is narrower than its words", async () => {
+  const { countWidths } = await loadMod("tc-docs/home-side.js");
+  const says = ["Shipped", "Decided", "Failed, fixed", "Docs"];
+  for (const n of [1, 29, 200])
+    for (let many = 1; many <= 4; many++)
+      for (let room = 280; room <= 900; room += 20.3) {
+        const counts = says.slice(0, many).map((one) => ({ says: one, n })),
+          { widths, columns, apart, least } = countWidths(counts, room),
+          line = widths.slice(0, columns).reduce((sum, px) => sum + px, 0) + (columns - 1) * apart,
+          where = `${many} of ${n} in ${room}`;
+        assert.ok(
+          widths.every((px) => px >= least),
+          where,
+        );
+        assert.ok(line <= room, where);
+        if (many > 2 && columns > 1) assert.equal(line, Math.floor(room), where);
+      }
 });
