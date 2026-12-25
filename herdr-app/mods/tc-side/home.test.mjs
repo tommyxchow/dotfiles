@@ -350,6 +350,18 @@ test("what's live already or set aside needs nobody: not in the count or on Home
   );
 });
 
+test("a sidebar that starts keeps the last run's marks and projects until the log is read, and not for good", async () => {
+  const { MARKS } = await loadMod("../shared/work-states.js"),
+    { PROJECTS } = await loadMod("../shared/projects.js"),
+    was = { [MARKS]: { nav: "shipped" }, [PROJECTS]: { of: "the last run" } },
+    { side, tick } = await part("agents", { workers: [worker("nav", { status: "idle" })], shared: { ...was } });
+  side.sections.log.ready = false;
+  tick();
+  assert.deepEqual([host.state.shared[MARKS], host.state.shared[PROJECTS]], [was[MARKS], was[PROJECTS]]);
+  tick(6000);
+  assert.notDeepEqual(host.state.shared[PROJECTS], was[PROJECTS], "a log nobody can read doesn't hold them");
+});
+
 test("one set aside is back tomorrow, once its session has something new, or when it's asked in other words", () => {
   const noon = new Date(2026, 11, 24, 12).getTime(),
     late = new Date(2026, 11, 25, 1).getTime(),
@@ -806,6 +818,7 @@ test("with two projects on the go the Inbox says whose each row is, and with one
     "## Needs you\n- 10. export: which date? (a, pick: today / b: none)\n- 11. docs: which menu? (a, pick: sections / b: list)\n";
   const state = { workers, files: { "board.md": board }, localStorage: { pipeline: JSON.stringify(found) } };
   const agents = await part("agents", state);
+  agents.side.sections.log.ready = true;
   agents.tick();
   const known = host.state.shared["tc.projects"];
   assert.deepEqual(

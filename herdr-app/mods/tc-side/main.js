@@ -102,6 +102,7 @@ import { PAGE_COUNTS, sayNews, sayStuck } from "./shared/page-buttons.js";
 // scrolls with the rows and a cut list runs right to the edge, with no empty strip under it. As
 // padding on the list, scrolling to the last row would stop short of it.
 // Spaces folded to its heading has no rows, so its part holds it.
+const UNREAD_MS = 5000; // How long the log may take to be read before what goes by it is told without.
 const LIST_END = HEADING_TOP;
 // Folded, each space has what's between two under it, the last one too, and so has the Inbox's cell over them.
 const UNDER = GROUP - BETWEEN;
@@ -281,10 +282,13 @@ export default class SheetSide extends View {
                   ].join("|"),
           },
         );
+      // What shipped is only known with the log read. Until then the last run's marks stay, or they'd go and come back two seconds later.
+      const began = Date.now(),
+        unread = () => loading() || (!this.sections.log.ready && Date.now() - began < UNREAD_MS);
       const marks = this.agents
         ? [
             new MarkShare(() => (this.sections.log.ready ? changesNow(this.sections.log) : null), CHANGED),
-            new MarkShare(() => (loading() ? null : this.agents.tabMarks())),
+            new MarkShare(() => (unread() ? null : this.agents.tabMarks())),
             new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED, undefined, { tells: true }),
             new MarkShare(
               () => (loading() ? null : this.agents.forHome()),
@@ -301,7 +305,7 @@ export default class SheetSide extends View {
               () => (Date.now() - (told(SESSION_SHOWN)?.at ?? 0) < SHOWN_LASTS ? told(SESSION_SHOWN).terminal : null),
               { tells: true },
             ),
-            new MarkShare(() => (loading() ? null : this.projects()), PROJECTS),
+            new MarkShare(() => (unread() ? null : this.projects()), PROJECTS),
           ]
         : [];
       if (persist && this.agents)
