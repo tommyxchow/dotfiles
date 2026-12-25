@@ -226,7 +226,6 @@ const SAYS_PX = 200;
 const SHIPPED = "hq-shipped",
   PRESS_X = 4,
   PRESS_Y = 4;
-const STRIP = "town-shipped"; // The same card, over the town at the list's bottom.
 // The pin's room at the end of a name, kept while there's none: its icon and 2px around it.
 const PIN_PX = ICON + 4;
 // The arrow that folds an agent's helpers, with how many there are.
@@ -411,6 +410,7 @@ export class AgentList {
       places = JSON.parse(localStorage.getItem(PLACES) ?? "[]");
     } catch {}
     this.order = new CalmOrder(Array.isArray(places) ? places : []);
+    this.isFolded = false; // Whether the view shows only their heading.
     this.wakesAt = null; // When the list is drawn next for a row that moves then.
     this.lined = new Set(); // Rows that have had a line under their name.
     this.cards = new HoverCards();
@@ -1027,6 +1027,13 @@ export class AgentList {
       ...how,
     });
   }
+  // The same over the words in Activity's heading, for when no row of HQ's in sight has it (`shippedToday`).
+  shippedAlone(t, id, el, how) {
+    const hasHq = this.current(terminals()).list.some(
+      (a) => this.isHq(a) && !this.isFolded && this.roomIn(a).room >= STEPS_FROM_PX,
+    );
+    return hasHq || this.within || !this.work?.shipped?.length ? el : this.shippedOver(t, id, el, how);
+  }
   // The town under the list (town-strip.js) as this `form`, as { high, points } and what's drawn in it from the back to the front, or null with none.
   townAt(t, form, wide) {
     if (form && this.work?.shipped) this.town.today(t, this.work.shipped, this.work.log);
@@ -1035,12 +1042,7 @@ export class AgentList {
     return {
       high: this.strip.high(wide),
       points: (over, cx) => this.strip.points(over, cx),
-      draw: (t) =>
-        this.strip.draw(t, {
-          wide,
-          card: (el) => this.shippedOver(t, STRIP, el),
-          shipped: (cx) => this.openShipped("shipped", cx),
-        }),
+      draw: (t) => this.strip.draw(t, { wide, shipped: (cx) => this.openShipped("shipped", cx) }),
       air: (t) => this.strip.air(t, wide),
       people: (t) =>
         this.strip.people(t, {
@@ -1055,7 +1057,7 @@ export class AgentList {
               name: pet.name,
               status: pet.status,
               id: `town-${pet.address}`,
-              how: { past, inside: STRIP, lights: `town-pet-${pet.address}` },
+              how: { past, lights: `town-pet-${pet.address}` },
             });
           },
           menu: ({ address }, e, cx) => this.menuOf(t, this.byAddr.get(address), e, cx),

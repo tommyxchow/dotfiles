@@ -175,6 +175,7 @@ export class Sections {
     this.kept = ""; // What the last draw kept at the bottom edge, to tell when that changes.
     this.faces = new Map(); // A section's id -> how its heading is drawn over the list (top-heading.js).
     this.top = null; // That strip, set by the view.
+    this.shippedOver = (_t, _id, el) => el; // The card on what shipped today, where HQ's row doesn't have it, set by the view.
     this.form = "town"; // What the town under the list is, one of FORMS, and how high as that, which the view knows.
     this.townHigh = () => 0;
     this.freeAt = null; // Since when there's room nobody has taken.
@@ -752,6 +753,7 @@ export class Sections {
       onClick,
       copy,
       all: live ? () => run("tc-docs.activity=all") : null,
+      over: live ? (el, past) => this.shippedOver(t, `shipped-today${copy}`, el, { past }) : undefined,
     });
   }
 

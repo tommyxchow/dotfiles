@@ -1291,7 +1291,7 @@ const measured = ({ side, cx }, tall) => {
   ])
     find(side.render(cx), `${id}-size`).handlers.on_size_change({ height }, cx);
 };
-test("the small town stands at the sidebar's bottom however long the list is, with who runs now but HQ, and its houses open the card", async (t) => {
+test("the small town stands at the sidebar's bottom however long the list is, with who runs now but HQ, and its houses open no card of the same town", async (t) => {
   atOne(t);
   const list = town({ strip: "drawn-strip.webp", pets: "pets.webp", stripHigh: 50, stripSpans: 134 }),
     one = await sidebar({
@@ -1319,10 +1319,42 @@ test("the small town stands at the sidebar's bottom however long the list is, wi
   t.mock.timers.tick(3000);
   one.beat();
   assert.equal(text(row("town-says")), "1 shipped while you were away");
-  restOn("town-shipped");
-  assert.match(text(row("town-shipped-inside")), /shipped today/);
-  assert.equal(row("hq-shipped-inside"), null);
+  const { on_hover, on_click } = row("town-strip").handlers;
+  assert.deepEqual([on_hover, row("row-town-shipped"), typeof on_click], [undefined, null, "function"]);
+  assert.equal(row("shipped-today"), null, "HQ's row says it, so Activity's heading has no card");
   assert.equal(style(find(side.render(cx), "town-strip-all"), "h"), 142);
+});
+
+test("with no HQ running, the card on what shipped is on Activity's words", async (t) => {
+  atOne(t);
+  const one = await sidebar({
+      ...town({ strip: "drawn-strip.webp", pets: "pets.webp", stripHigh: 50, stripSpans: 134 }),
+      terminals: [rested("menu")],
+      agents: [{ ...rested("menu"), pane: "p2", tab: "t2", space: "s1", space_name: "app", tab_name: "2", seq: 2 }],
+    }),
+    { row, restOn } = one;
+  measured(one, 900);
+  one.side.agents.town.tick(one.cx);
+  await one.settle();
+  assert.equal(row("hq-shipped"), null);
+  assert.match(text(row("activity-today")), /today/);
+  restOn("shipped-today");
+  assert.match(text(row("shipped-today-inside")), /shipped today/);
+});
+
+test("with HQ running but Agents folded, so its count is out of sight, the card is on Activity's words too", async (t) => {
+  atOne(t);
+  const one = await sidebar({
+    ...town({ strip: "drawn-strip.webp", pets: "pets.webp", stripHigh: 50, stripSpans: 134 }),
+  });
+  measured(one, 900);
+  one.side.agents.town.tick(one.cx);
+  await one.settle();
+  one.row("hq-shipped");
+  assert.equal(one.row("shipped-today"), null, "HQ's row has it");
+  one.side.fold(one.cx);
+  one.restOn("shipped-today");
+  assert.match(text(one.row("shipped-today-inside")), /shipped today/);
 });
 
 test("a session Herdr says has an error, or is in no state we know, stands in the small town like any other", async (t) => {
@@ -1358,18 +1390,6 @@ test("a session in the small town has the card of its row on a rest, its doc in 
     ...of.call(side.agents.work, k),
     plan: { path: "C:/docs/nav/plan.md", title: "Fix the nav" },
   }))(side.agents.work.of);
-  // The houses are under the pointer too, and their card gives way to it and is back after it.
-  restOn("town-shipped");
-  assert.ok(row("town-shipped-inside"));
-  row("row-town-nav").handlers.on_hover(true, cx);
-  one.fire();
-  assert.deepEqual([Boolean(row("town-nav-inside")), row("town-shipped-inside")], [true, null]);
-  row("row-town-nav").handlers.on_hover(false, cx);
-  row("row-town-shipped").handlers.on_mouse_move({ position: { x: 5, y: 5 } }, cx);
-  one.fire();
-  assert.deepEqual([row("town-nav-inside"), Boolean(row("town-shipped-inside"))], [null, true]);
-  row("row-town-shipped").handlers.on_hover(false, cx);
-  one.fire();
   restOn("agent-nav");
   const usual = text(row("agent-nav-inside"));
   assert.match(usual, /Fix the nav/);

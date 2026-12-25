@@ -353,7 +353,7 @@ export class TownStrip {
   }
 
   // The houses. `shipped(cx)` goes to all of what shipped.
-  draw(t, { wide, shipped, card = (el) => el }) {
+  draw(t, { wide, shipped }) {
     if (!this.form) return div();
     const high = this.high(wide),
       hasShipped = this.shown?.rows.length > 0,
@@ -433,7 +433,7 @@ export class TownStrip {
       .h(high)
       .overflow_hidden()
       .children(behind)
-      .when(Boolean(houses), (el) => el.child(hasShipped ? card(houses) : houses));
+      .when(Boolean(houses), (el) => el.child(houses));
   }
   // What's in the air over them, still or not, and behind whoever stands there.
   air(t, wide) {

@@ -147,8 +147,14 @@ export function heading(
 // which shows while the pointer is on the heading. Too narrow for both, the count and that way share a spot.
 // Without `all` that's only drawn, for a copy that takes no presses.
 export const SEE_ALL = "See all";
-// `note` is what to say in place of the count, longest first, for a while.
-export function dayHeading(t, id, title, { today, width, closed, onClick, copy = "", all, note = [] }) {
+// `note` is what to say in place of the count, longest first, for a while. `over(el, past)` puts a card on the count's words, which end `past` px
+// before the sidebar's edge.
+export function dayHeading(
+  t,
+  id,
+  title,
+  { today, width, closed, onClick, copy = "", all, note = [], over = (el) => el },
+) {
   const fits = (count) => textPx(`${title} ${count} ${SEE_ALL}`, TEXT) + 2 * GAP + BESIDE + ICON <= width - SIDES_PX;
   const said = note.find(fits) ?? note.at(-1),
     says = said ?? `${today} today`,
@@ -190,7 +196,12 @@ export function dayHeading(t, id, title, { today, width, closed, onClick, copy =
     copy,
     extra: shares
       ? shy(t, by, div().id(`${id}-today`).flex_none().child(figures(today, TEXT)), { gives: true })
-      : whole && (said || today > 0) && div().id(`${id}-today`).font_normal().child(says),
+      : whole &&
+        (said || today > 0) &&
+        over(
+          div().id(`${id}-today`).font_normal().child(says),
+          width - SIDES_PX / 2 - ICON - BESIDE - textPx(`${title}${says}`, TEXT) - BESIDE,
+        ),
     end: closed ? [] : [seeAll()],
   });
 }
