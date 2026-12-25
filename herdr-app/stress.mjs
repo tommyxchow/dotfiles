@@ -1295,8 +1295,7 @@ export async function talking(its, code, older, left) {
   const mine = [],
     theirs = [],
     again = [],
-    least = (a, b) => (b && b.drawing / b.times < a.drawing / a.times ? b : a),
-    lines = () => mine.map((one, i) => talkOf(least(one, again[i]), theirs[i])),
+    lines = () => mine.map((one, i) => talkOf(leastOf(one, again[i]), theirs[i])),
     isOver = () => lines().some(({ over }) => over);
   let isMain = Boolean(left);
   try {
@@ -1489,7 +1488,11 @@ export function waitsOf([{ waits: from }, { waits: to }]) {
 // two. Now only what shows it does (shared/lists.js).
 const TALK_MS = 8000,
   EVERY_MS = 400,
-  A_CHANGE_MS = 25;
+  A_CHANGE_MS = 25,
+  // What a change may leave in memory. The engine frees what nothing holds at once, but not things that hold each other, like a function
+  // made in a draw that calls itself: those stay until it clears, which stands the window still for 50ms or more. On 12/25 a draw left all it
+  // had read of every session that way, and the engine cleared twice a minute.
+  A_CHANGE_KB = 40;
 async function talk({ app, steps }, results) {
   const hc = coreOf(dirname(app)),
     { terminals } = JSON.parse(await hc("ls", "--json"));
@@ -1502,6 +1505,7 @@ async function talk({ app, steps }, results) {
         await sleep(EVERY_MS);
       }
     };
+    await steps([{ name, what: "left" }]);
     // Together, or one that fails while the other goes on would end this with the window still open.
     const [[step]] = await Promise.all([
       steps([{ name, what: "rest", wait: TALK_MS, whole: true, atOnce: true }]).finally(() => {
@@ -1509,7 +1513,8 @@ async function talk({ app, steps }, results) {
       }),
       saying(),
     ]);
-    results.push({ ...step, times });
+    const [{ left }] = await steps([{ name, what: "left", args: ["last"] }]);
+    results.push({ ...step, times, left: step.clears.length ? null : left });
   };
   await steps([{ name: "Settling", what: "rest", wait: 4000, whole: true }]);
   await whileThey("how full a session is", (i) =>
@@ -1524,14 +1529,28 @@ async function talk({ app, steps }, results) {
   await whileThey("what a session does", () => {});
   await hc("kill", one.address); // Or it would go on in the next one's time.
 }
+// The better of two runs, for how long the panels drew and for what they left, each by itself.
+export const leastOf = (a, b) => {
+  if (!b) return a;
+  const lefts = [a, b].filter(({ left }) => left !== null).sort((x, y) => x.left / x.times - y.left / y.times),
+    fast = b.drawing / b.times < a.drawing / a.times ? b : a;
+  return lefts.length ? { ...fast, left: (lefts[0].left / lefts[0].times) * fast.times } : fast;
+};
 // Beside `main`'s, over is only what's worse than that, as for the pointer (`beside`).
-export function talkOf({ name, drawing, times, panels = {} }, main) {
+export function talkOf({ name, drawing, times, panels = {}, left = null }, main) {
   // The row of docs draws for each, so a run in which nothing did has measured nothing.
   const each = drawing / times,
     theirs = main && main.drawing / main.times,
     much = !(each > 0 && each <= A_CHANGE_MS),
-    asMain = much && each > 0 && theirs > A_CHANGE_MS && each <= theirs * DIFFERS,
-    over = much && !asMain,
+    // Null where the engine cleared meanwhile.
+    kbOf = (one) => (typeof one?.left === "number" && one.times ? one.left / one.times / 1024 : null),
+    leaves = kbOf({ left, times }),
+    theirKb = kbOf(main),
+    piles = leaves > A_CHANGE_KB,
+    over =
+      (much && !(each > 0 && theirs > A_CHANGE_MS && each <= theirs * DIFFERS)) ||
+      (piles && !(theirKb > A_CHANGE_KB && leaves <= theirKb * DIFFERS)),
+    asMain = !over && (much || piles),
     most = Object.entries(panels)
       .sort(([, a], [, b]) => b.ms - a.ms)
       .slice(0, 3)
@@ -1539,7 +1558,7 @@ export function talkOf({ name, drawing, times, panels = {} }, main) {
   return {
     over,
     asMain,
-    says: `${over ? "OVER" : asMain ? "main" : "ok  "}  a change to ${name} has our panels draw for ${each.toFixed(1)}ms (at most ${A_CHANGE_MS}); ${most.length ? `most went to ${most.join(", ")}` : "none of them drew, so this says nothing: run it again"}${main ? `; main's: ${theirs.toFixed(1)}ms` : ""}`,
+    says: `${over ? "OVER" : asMain ? "main" : "ok  "}  a change to ${name} has our panels draw for ${each.toFixed(1)}ms (at most ${A_CHANGE_MS})${leaves === null ? "" : ` and leaves ${Math.round(leaves)} KB in memory until the engine clears (at most ${A_CHANGE_KB})`}; ${most.length ? `most went to ${most.join(", ")}` : "none of them drew, so this says nothing: run it again"}${main ? `; main's: ${theirs.toFixed(1)}ms${theirKb === null ? "" : `, ${Math.round(theirKb)} KB`}` : ""}`,
   };
 }
 

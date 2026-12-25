@@ -46,6 +46,65 @@ export function mark() {
   all.markedAt = now;
 }
 
+// How much memory the engine has in use, in bytes and within 1 KB. Herdr doesn't say, but the most that still fits does.
+const ALL = 256 << 20;
+const fits = (bytes) => {
+  try {
+    new ArrayBuffer(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+};
+function inUse() {
+  let least = 0,
+    most = ALL;
+  while (most - least > 1024) {
+    const half = (least + most) >> 1;
+    if (fits(half)) least = half;
+    else most = half;
+  }
+  return ALL - least;
+}
+
+// Has the engine clear, and says whether it did. A piece the clearing left lets go of itself. Each is made and let go in a function of its own:
+// the engine keeps what's in a function's variables until that returns, and would count the last piece as in use.
+const piece = () => {
+  const one = { held: new ArrayBuffer(4 << 20) };
+  one.self = one;
+  return new WeakRef(one);
+};
+const letGo = (ref) => {
+  const one = ref.deref();
+  if (one) one.self = null;
+};
+function cleared() {
+  const one = rubbish(),
+    made = [];
+  try {
+    while (one.deref() && made.length < 64) made.push(piece());
+  } catch {
+    // No room to get there.
+  }
+  made.forEach(letGo);
+  return !one.deref();
+}
+// What was left in memory that only a clearing frees, in bytes, by having the engine clear: what that takes is what there was. Null where it
+// wouldn't. From one of these to the next the sidebar's own clearings wait, unless this one is the `last`.
+function leftBehind(last) {
+  const was = inUse(),
+    did = cleared(),
+    is = inUse(),
+    ours = globalThis.tcClearing;
+  if (ours) {
+    if (!last) all.held ??= { over: ours.over };
+    ours.over = last ? (all.held?.over ?? ours.over) : true;
+    if (last) all.held = null;
+  }
+  all.mark = null;
+  return did ? Math.max(0, was - is) : null;
+}
+
 // Counts the draws of a view, under the name it has by then.
 export function counts(view, mod, name = () => ` ${view.part ?? "rows"}`, key = () => undefined) {
   if (checking()) return;
@@ -202,6 +261,7 @@ async function timed(
     all.most = 0;
     return { name, now: waitedFor(cx), most };
   }
+  if (what === "left") return { name, left: leftBehind(args[0] === "last") };
   if (what === "engine") return { name, engine: engine() };
   const counts = (one) => whole || one.mod === mod,
     its = () => all.draws.filter(counts),

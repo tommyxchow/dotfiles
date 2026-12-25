@@ -29,6 +29,7 @@ import {
   sweeper,
   sweepsFor,
   tableOf,
+  leastOf,
   talkOf,
   talking,
   talksIn,
@@ -104,6 +105,29 @@ test("what sessions say fails when each change has the panels draw for too long,
   assert.equal(beside(760, 700).over, false);
   assert.equal(beside(760, 500).over, true);
   assert.equal(beside(0, 700).over, true);
+  const leaving = (kb) => talkOf({ name: "it", drawing: 100, times: 20, left: kb === null ? null : kb * 1024 * 20 });
+  assert.deepEqual(
+    [leaving(12), leaving(300), leaving(null)].map(({ over }) => over),
+    [false, true, false],
+  );
+  assert.match(leaving(12).says, /and leaves 12 KB in memory until the engine clears/);
+  const both = (kb, main) =>
+    talkOf(...[kb, main].map((one) => ({ name: "it", drawing: 100, times: 20, left: one * 1024 * 20 })));
+  assert.deepEqual(
+    [both(300, 290), both(300, 20)].map(({ over, asMain }) => [over, asMain]),
+    [
+      [false, true],
+      [true, false],
+    ],
+  );
+  assert.match(both(300, 290).says, /^main .*main's: 5.0ms, 290 KB/);
+  const [first, second] = [
+    { name: "it", drawing: 100, times: 20, left: 9000 },
+    { name: "it", drawing: 200, times: 20, left: 0 },
+  ];
+  assert.deepEqual(leastOf(first, second), { ...first, left: 0 }, "each by itself, over two runs");
+  assert.deepEqual(leastOf(first, { ...second, left: null }), first);
+  assert.equal(leastOf(first), first);
 });
 
 test("installs fail when the panels wait for too much as they start, or for more after each one", () => {
