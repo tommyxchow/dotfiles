@@ -793,7 +793,7 @@ export class Inbox {
     };
   }
 
-  // Every question here with its answer, for a doc's bar (TO_SEND), or null while the board isn't read.
+  // Every question here with its answer, for going on from a doc (TO_SEND), or null while the board isn't read.
   forDocs() {
     if (loading() || this.board === undefined) return null;
     const { answering } = this;
@@ -815,7 +815,6 @@ export class Inbox {
             answered: isAnswered(answer),
             sent: Boolean(answer.sent),
             busy: answering.holds(group, ask),
-            failed: answering.failure(group, ask),
           };
         }),
       ),
@@ -869,11 +868,7 @@ export class Inbox {
     tell(HOME_ANSWERS, []);
     const { groups } = this.answers(),
       { answering } = this;
-    for (const { id, name, letter, note, send, show, picture, all, talks, at } of pressed) {
-      if (all) {
-        if (Date.now() - at <= PRESS_LASTS) this.sendThese(all, talks, cx);
-        continue;
-      }
+    for (const { id, name, letter, note, send, show, picture, at } of pressed) {
       const group = groups.find(({ asks }) => asks.some((ask) => homeId(ask) === id)),
         ask = group?.asks.find((one) => homeId(one) === id),
         option = ask?.options.find((one) => one.letter === letter);
@@ -893,35 +888,6 @@ export class Inbox {
     this.asOf = null;
     cx.notify();
     this.turned();
-  }
-
-  // Send all, pressed in a doc's bar: `all` are { id, pick }, and `talks` the comments on docs, as { path, ways }. An answer or a
-  // comment that has changed since stays, and its doc says so.
-  sendThese(all, talks, cx) {
-    const { answering } = this,
-      goes = (ask) => {
-        const { pick } = answering.answer(ask);
-        // With its note as it is now, since that's what you typed last.
-        return all.some((one) => one.id === homeId(ask) && one.pick === (pick ?? null));
-      };
-    const parts = this.answers()
-        .groups.map((group) => [
-          group,
-          answering.waiting(group).filter((ask) => !answering.holds(group, ask) && goes(ask)),
-        ])
-        .filter(([, asks]) => asks.length),
-      along = answering.commentsWith(parts.flatMap(([, asks]) => asks)),
-      alone = answering
-        .commented()
-        .filter(
-          (one) =>
-            one.to &&
-            !along.some(({ key }) => key === one.key) &&
-            talks.some(
-              ({ path, ways }) => slash(path) === slash(one.path) && String(ways) === String(one.list.map(wayOf)),
-            ),
-        );
-    if (parts.length || alone.length) this.letGo(parts, cx, alone);
   }
 
   // What says whether you can leave (shared/leave.js). A question only stops its session once that has nothing else to do.

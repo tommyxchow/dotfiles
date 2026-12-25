@@ -247,8 +247,6 @@ export const PARTS = {
     "changes-*": "What changed: go through it",
     recommend: "Questions: take every recommended pick",
     "answers-send": "Questions: send",
-    "answers-on": "Questions: on to the next doc",
-    "answers-all": "Questions: send all",
     "answers-back": "Questions: the one before",
     "answers-next": "Questions: the next one",
     "answer-both": "Questions: send both, the draft and the answer",

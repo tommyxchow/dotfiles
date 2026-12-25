@@ -157,7 +157,7 @@ import {
 import { nextOf } from "./next.js";
 import { named as naming, programAt } from "./shared/session-line.js";
 import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
-import { allSays, byWho, inboxAsks, openInInbox, outsideDocs, talksWith, toSend } from "./onward.js";
+import { inboxAsks, openInInbox, outsideDocs } from "./onward.js";
 import { SendBar, typeInto } from "./typing.js";
 import { DOC_LIST, PLANS, asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
@@ -230,7 +230,7 @@ import { isUp, pictureGone, sayUnsent, shutForPaste, shutPicture, strayed, takes
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, startsIn, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, WHOLE, anchorOf, placeOf } from "./comment-store.js";
-import { commentsOn, countOf, unsentOn } from "./shared/doc-comments.js";
+import { commentsOn, unsentOn } from "./shared/doc-comments.js";
 import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Pictures } from "./pictures.js";
 import { DRAGGED, PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
@@ -338,7 +338,7 @@ import { field } from "./shared/field.js";
 import { FoldField } from "./shared/fold-field.js";
 import { findKeys, isKept, keepKey } from "./shared/shortcut.js";
 import { BLANK, cheer, seeing } from "./shared/cheer.js";
-import { bindCopy, copiesExactly, curly, curlyHeading, exactly } from "./shared/quotes.js";
+import { PAGE, bindCopy, copiesExactly, curly, curlyHeading, exactly } from "./shared/quotes.js";
 import { selectable } from "./shared/select.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { CardParts, HoverCards, tooLong } from "./shared/hover-card.js";
@@ -629,7 +629,9 @@ const markTip = (status) =>
   status === "read"
     ? TO_UNREAD
     : { title: TO_READ, under: { new: "It's new", changed: "Changed since you read it" }[status] };
-const saysOn = (on) => on && JSON.stringify([on.sends, on.wide, on.tip]);
+const SENDS = "tc-docs-send", // Its key, also from a text box.
+  HELD_MS = 2500; // A key held down comes again within this, on the slowest a Mac can be set to. Letting go of it ends that sooner.
+const goesTo = (next) => next?.ask?.id ?? next?.doc.key ?? null;
 // What isn't a doc or their list: a page of its own, which `active` names.
 const isPage = (key) => [HOME, AGENTS, ACTIVITY].includes(key);
 const VISIT_MS = 2000; // How often a file from outside the docs folders is looked at for a save while it's up. Nothing watches those.
@@ -641,7 +643,14 @@ export default class Docs extends View {
     this.row = props()?.part === "row";
     this.onlyPicture = props()?.part === "picture" ? props() : null;
     if (!checking()) {
-      if (!this.row) bindCopy(cx);
+      if (!this.row) {
+        bindCopy(cx);
+        cx.bind_keys(
+          ["ctrl-enter", "cmd-enter"].flatMap((keystroke) =>
+            [PAGE, `${PAGE} > Input`].map((context) => ({ keystroke, action: SENDS, context })),
+          ),
+        );
+      }
       takeOverFont();
       takeOverPlace();
       let life = lives();
@@ -758,9 +767,13 @@ export default class Docs extends View {
       }; // A picture on its own has no page to move.
       // The bar says why too, once the doc is open.
       this.answers.cameBack = (doc, failed) => {
+        if (this.active !== doc.key) this.comesBack(doc.key);
         if (!this.onScreen() || this.active !== doc.key) this.sayBack(doc, failed);
       };
-      this.answers.tellLost = (doc, says) => this.sayLost(doc, says);
+      this.answers.tellLost = (doc, says) => {
+        if (this.active !== doc.key) this.comesBack(doc.key);
+        this.sayLost(doc, says);
+      };
       this.answers.grew = (cx) => this.keepClear(cx, (doc) => this.answers.typingAt(doc));
       this.answers.took = (at, cx) => this.keepClear(cx, () => at, true);
       this.answers.stands = this.comments.stands = () => this.stands();
@@ -870,10 +883,10 @@ export default class Docs extends View {
       this.takeHandoff(cx);
     } // The row's list is here already, so no other doc flashes by.
     hear(this, cx, [WHY, TESTING], (cx) => cx.notify());
-    // Your answer in the Inbox can change where the bar goes on to, or how many it sends.
+    // Your answer in the Inbox can change where Next goes.
     hear(this, cx, [TO_SEND], (cx) => {
-      const { doc, how, says } = this.on ?? {};
-      if (doc && doc === this.doc() && saysOn(oneRead(() => this.onward(doc, how))) !== says) cx.notify();
+      const { doc, to } = this.upNext ?? {};
+      if (doc && doc === this.doc() && goesTo(oneRead(() => this.nextUp(doc))) !== to) cx.notify();
     });
     hear(this, cx, [STOOD], (cx) => !this.doc() && cx.notify()); // A list says how much of each is left.
     cx.spawn((cx) => this.activity.log.watch(cx));
@@ -990,17 +1003,24 @@ export default class Docs extends View {
     return doc && !doc.stale ? doc : null;
   }
   sayBack(doc, { to, why }) {
+    const gone = this.docs && !this.doc(doc.key);
     notify({
       title: `Couldn't send to ${to}`,
-      body: `${why}. What you sent is back on “${doc.title}”.`,
+      body: `${capital(why)}. ${gone ? `“${doc.title}” was deleted meanwhile.` : `What you wrote is still on “${doc.title}”.`}`,
       level: "error",
+      ...(!gone && { action: { name: `tc-docs.read=${doc.path}` } }),
     });
   }
   // A page that has the doc up says it itself.
   sayLost(doc, says) {
     const up = pagesIn(focused()?.tab).map((pane) => docShown(pane)?.path);
     if (!up.includes(doc.path))
-      notify({ title: "Docs closed while it was sending", body: `${says} It's on “${doc.title}”.`, level: "error" });
+      notify({
+        title: "Docs closed while it was sending",
+        body: `${says} It's on “${doc.title}”.`,
+        level: "error",
+        action: { name: `tc-docs.read=${doc.path}` },
+      });
   }
   // The row is always on screen, so it does what no page may be there for.
   keepUp(cx) {
@@ -1490,7 +1510,7 @@ export default class Docs extends View {
         at = doc.blocks.map((b, i) => (b.kind === "code" ? i : -1)).filter((i) => i >= 0)[n - 1],
         code = at >= 0 && this.codeAt(doc, at);
       if (code) (act === "type" ? code.act : code[act])?.click(cx);
-    } else if (command === "send" && this.doc()) cx.spawn((cx) => this.answers.send(this.doc(), cx));
+    } else if (command === "send" && this.doc()) this.sendOn(this.doc(), cx);
     // `comment=<act> <part, counted from 1, or the verdict at 0> <words>`, or `comment=whole <words>`, for what the pointer does to a comment.
     else if (command.startsWith("comment=") && this.doc()) {
       const [, act, part, words] = /^comment=(\w+)(?: (\d+))?(?: (.*))?$/s.exec(command) ?? [];
@@ -1793,6 +1813,16 @@ export default class Docs extends View {
     }
     this.sync();
   }
+  // Puts back the tab of a doc you went on from as it was sent, once that didn't go: beside the one you're on, and asking again.
+  comesBack(key) {
+    this.passed.delete(key);
+    this.sync();
+    if (!this.doc(key) || this.open.includes(key)) return;
+    this.open.splice(Math.max(this.open.indexOf(this.active), 0), 0, key);
+    this.save();
+    sayOpened(key);
+    this.sync();
+  }
   // Says so when what you wrote in it hasn't gone, since a tab that closes over it looks as if it took it along.
   closeByHand(key, cx) {
     this.close(key, cx);
@@ -2084,19 +2114,22 @@ export default class Docs extends View {
   pile() {
     return this.docs ? oneRead(() => pileOf(this.docs, this.sessions, this.kept())) : [];
   }
+  // Another doc that needs you, or null.
+  nextDoc(doc, pile = this.pile(), asks = inboxAsks()) {
+    // One whose answers are all on their way needs nothing more, though it's kept as sent only once they're there.
+    const left = pile.filter((one) => one.doc === doc || !this.answers.allGone(one.doc));
+    return nextIn(left, doc.key, this.passed, this.open, (one) => this.answers.carried(one, asks));
+  }
   // `ask` is a question that no doc has, which opens in the Inbox, after the docs you haven't been to and before one you skipped.
   nextUp(doc, pile = this.pile()) {
     const asks = inboxAsks(),
-      // One whose answers are all on their way needs nothing more, though it's kept as sent only once they're there.
-      left = pile.filter((one) => one.doc === doc || !this.answers.allGone(one.doc)),
-      next = nextIn(left, doc.key, this.passed, this.open, (one) => this.answers.carried(one, asks));
+      next = this.nextDoc(doc, pile, asks);
     if (next?.fresh) return next;
     const ask = outsideDocs(asks, pile).find(({ id, title }) => this.passed.get(id) !== title);
     return ask ? { ask, fresh: true } : next;
   }
-  // `keep` leaves this doc's tab open, whatever became of it.
-  goUp(doc, next, cx, clicked = false, keep = false) {
-    if (next.doc) this.goNext(doc, next.doc, cx, clicked, keep);
+  goUp(doc, next, cx, clicked = false) {
+    if (next.doc) this.goNext(doc, next.doc, cx, clicked);
     else {
       this.passed.set(next.ask.id, next.ask.title);
       openInInbox(next.ask);
@@ -2121,7 +2154,7 @@ export default class Docs extends View {
       (key) => this.answers.since(doc, key) || (picked && said[key]?.pick && !said[key].note?.trim()),
     );
   }
-  goNext(doc, to, cx, clicked = false, keep = false) {
+  goNext(doc, to, cx, clicked = false) {
     const at = this.open.indexOf(doc.key),
       known = this.open.includes(to.key),
       through = this.isThrough(doc);
@@ -2136,7 +2169,7 @@ export default class Docs extends View {
     const first = questionsIn(to).find(({ key }) => !isAnswered(answersTo(to).said[key]));
     if (first) this.arriving = { question: first.key, until: Date.now() + HANDOFF_MS };
     // Looked at now, since what was in an open box is kept as you leave.
-    if (!keep && through && !this.holdsMore(doc) && !isKeptTab(doc.key)) {
+    if (through && !this.holdsMore(doc) && !isKeptTab(doc.key)) {
       this.close(doc.key, cx);
       if (!known && at >= 0) {
         this.open.splice(this.open.indexOf(to.key), 1);
@@ -2149,12 +2182,6 @@ export default class Docs extends View {
   // Beside what was just sent, where your hand is by then: the way on, saying where it goes in the room there is. Null with
   // nowhere to go, and `last` once no doc at all is left that needs you.
   wayOn(t, doc, room) {
-    const on = this.onward(doc);
-    if (on?.sends)
-      return {
-        wide: on.wide,
-        el: solidButton("answers-all", on.label, t, on.press).map(tipOn(t, "answers-all", on.tip)),
-      };
     const next = this.nextUp(doc),
       to = next?.doc ?? next?.ask,
       kept = this.kept();
@@ -2221,92 +2248,47 @@ export default class Docs extends View {
     return this.ended === id;
   }
 
-  // As the bar draws it, kept to see when it would say something else.
-  drawsOn(doc, about) {
-    const how = { ...about, kept: isKeptTab(doc.key) },
-      on = this.onward(doc, how);
-    this.on = { doc, how, says: saysOn(on) };
-    return on;
+  // Where the bar's Send goes on to once nothing in the doc is left to answer: another that needs you, also one you went past, or null on the
+  // last. Not from one that never asked, like a doc you comment on as you read it, since you aren't through with that.
+  sendsOnTo(doc) {
+    return this.cameIn || needsYou(doc, state()) ? this.nextDoc(doc) : null;
   }
-  // The way on from a doc whose questions all have an answer, for its bar: to the next one that asks, or, past the last, to send all
-  // the answers there are. Null when only this doc's own are left to send. One whose answers the Inbox can't send, or that `failed`,
-  // has to send them from here, so its way on is the quieter button (`aside`) and it keeps its tab. So has one whose bar has nothing
-  // to take, like something to try (`open`).
-  // `kept` says whether you keep its tab, for what another panel wakes, whose storage isn't this page's.
-  onward(doc, { failed = false, open = false, kept = isKeptTab(doc.key) } = {}) {
-    const asks = inboxAsks(),
-      its = needsYou(doc, state()) && this.answers.asking(doc),
-      aside = failed || open || (its && !this.answers.carried(doc, asks));
-    const next = this.nextUp(doc);
-    if (next?.fresh) {
-      const { ask } = next,
-        label = ask ? `Next: ${ask.number ?? "in the Inbox"}` : "Next";
-      return {
-        label: h_flex()
-          .gap(6)
-          .items_center()
-          .child(label)
-          .child(svg("mods/tc-docs/arrow-right.svg").size(ICON_PX).flex_none()),
-        wide: Math.ceil(textPx(label, TEXT_PX) * 1.04) + 26 + 6 + ICON_PX,
-        tip: ask
-          ? {
-              title: `${ask.number ? `${ask.number}. ` : ""}${ask.title}`,
-              under: ask.path ? "It opens in the Inbox" : "It's in no doc, so it opens in the Inbox",
-            }
-          : {
-              title: next.doc.title,
-              under: aside
-                ? its && !failed && !open
-                  ? "Send this one from here: it can't go with the others"
-                  : null
-                : this.isThrough(doc) && !this.holdsMore(doc) && !kept
-                  ? `Closes this one. ${keepKey()} keeps it open.`
-                  : null,
-            },
-        aside,
-        press: this.answers.turns((cx, e) => {
-          if (isKept(e)) keepTab(doc.key);
-          this.goUp(doc, next, cx, true, aside);
-        }),
-      };
-    }
-    if ((aside && !open) || this.answers.sendsAll) return null;
-    const all = toSend(asks),
-      own = its ? this.answers.waiting(doc).length : 0,
-      talks = talksWith(all, this.docs ?? [], sendsTo),
-      others = all.length - own + talks.filter(({ key }) => key !== doc.key).length;
-    if (!all.length || others < 1 || (!its && all.length < 2)) return null;
-    const who = byWho(all, talks),
-      skipped = this.pile().filter((one) => one.doc !== doc && !this.answers.carried(one.doc, asks)).length,
-      left = skipped ? count(skipped, "doc still asks", "docs still ask") : null,
-      name = ({ name, address }) => called(name, address);
-    return {
-      sends: true,
-      label: allSays(all, talks),
-      wide: Math.ceil(textPx(allSays(all, talks), TEXT_PX) * 1.04) + 26,
-      tip:
-        who.length > 1
-          ? {
-              title: `Sends ${count(all.length, "answer")}${talks.length ? ` and ${count(countOf(talks), "comment")}` : ""}`,
-              rows: who.map(({ to, tags }) => ({ label: name(to), value: tags.join(", ") })),
-              under: left,
-            }
-          : { title: `Sends ${who[0].tags.join(", ")} to ${name(who[0].to)}`, under: left },
-      // Worked out again at the press, since words can have been typed since this was drawn.
-      press: (cx) =>
-        cx.spawn((cx) =>
-          this.answers.sendEvery(
-            doc,
-            () =>
-              oneRead(() => {
-                publishComments(this.docs ?? []); // The Inbox sends those it knows of, and it hears of new ones once a second.
-                const asks = toSend(inboxAsks());
-                return { asks, talks: talksWith(asks, this.docs ?? [], sendsTo) };
-              }),
-            cx,
-          ),
-        ),
-    };
+  // The same for its tooltip.
+  onward(doc) {
+    const next = this.sendsOnTo(doc),
+      closes = (this.cameIn || inPile(doc)) && this.answers.settles(doc) && !isKeptTab(doc.key);
+    return (
+      next && {
+        title: next.doc.title,
+        under: closes ? `Closes this one. ${keepKey()} keeps it open.` : null,
+      }
+    );
+  }
+  // What a press on it does, and its key: sends what's here, and opens the next doc at once. One that doesn't go comes back (`comesBack`).
+  // Where it goes is worked out now, since you can have typed, or answered another elsewhere, since it was drawn.
+  sendOn(doc, cx, keeps = false) {
+    if (!this.answers.meant()) return;
+    cx.spawn((cx) =>
+      this.answers.send(doc, cx, {
+        then: () => {
+          const next =
+            this.active === doc.key && this.answers.allAnswered(doc) ? oneRead(() => this.sendsOnTo(doc)) : null;
+          if (!next) return;
+          this.answers.turnedAt = Date.now();
+          if (keeps) keepTab(doc.key);
+          this.goNext(doc, next.doc, cx, true);
+          this.handle.focus(); // The box you typed in goes with its doc, and the keyboard with it.
+          cx.notify();
+        },
+      }),
+    );
+  }
+  // Held down, it would go on through docs you haven't looked at. With the box for a comment on the whole doc open there's no Send to see.
+  sendByKey(cx) {
+    const held = Date.now() - (this.keyedAt ?? 0) < HELD_MS;
+    this.keyedAt = Date.now();
+    if (!this.doc() || this.zoomed || this.comments.onAll(this.doc())) cx.propagate();
+    else if (!held) this.sendOn(this.doc(), cx);
   }
 
   // Text keeps a readable line length unless the doc asks to be wide or the button says so. One that's mostly pictures and
@@ -3421,6 +3403,7 @@ export default class Docs extends View {
     return false;
   }
   keyUp(e, cx) {
+    if (e.key === "enter") this.keyedAt = 0;
     const view = this.zoomed;
     if (e.key !== "space" || !view?.hand) return;
     const { seen } = view.hand;
@@ -5682,6 +5665,7 @@ export default class Docs extends View {
       pile = doc ? this.pile() : [],
       next = pile.length ? this.nextUp(doc, pile) : null,
       { sections, widens } = this.across(doc);
+    this.upNext = { doc, to: goesTo(next) };
     if (pile.some((one) => one.doc === doc)) this.cameIn = true; // It can ask while it's open, and a reload opens it with no `show`.
     // A report's tab leaves out the word its title starts with, which would be all a short tab shows. Not when another has that name.
     const short = ({ title }) => title.replace(/^report:\s*(?=\S)/i, ""),
@@ -7452,29 +7436,19 @@ export default class Docs extends View {
         next: (room) => this.wayOn(t, doc, room),
         // After a comment on a doc you're still reading, not before its end.
         leave: (answered) => (answered || this.isDoneWith(doc) ? this.wayOut(t, doc, !answered) : null),
-        onward: (failed) => this.drawsOn(doc, { failed }),
+        onward: () => this.onward(doc),
+        send: (cx, e) => this.sendOn(doc, cx, isKept(e)),
         closed: this.whose(doc).app,
       },
       (id, label, onClick) => this.button(t, id, label, onClick),
     );
-    const on = answers || !inPile(doc) ? null : this.drawsOn(doc, { open: true }),
-      out = answers || on || !this.isDoneWith(doc) || this.answers.goes(doc) ? null : this.wayOut(t, doc, true),
-      goesOn = (el) =>
-        !on
-          ? el.children(out ? [out.el] : [])
-          : el.child(
-              (on.sends
-                ? solidButton("answers-all", on.label, t, on.press)
-                : textButton("answers-on", on.label, t, on.press).justify_center()
-              )
-                .min_w(on.wide)
-                .map(tipOn(t, "answers-on", on.tip)),
-            );
+    const out = answers || !this.isDoneWith(doc) || this.answers.goes(doc) ? null : this.wayOut(t, doc, true),
+      goesOut = (el) => el.children(out ? [out.el] : []);
     if (!now)
       return bar(
         answers
           ? [...answers.rows, ...(answers.led || short ? [] : [floatRule(t, true), alone()])]
-          : [goesOn(floatRow().w_full().child(alone().flex_1()))],
+          : [goesOut(floatRow().w_full().child(alone().flex_1()))],
       );
     const beside = steps(room - both.wide, Boolean(asks)),
       led = beside.wide + both.wide <= room,
@@ -7495,10 +7469,10 @@ export default class Docs extends View {
       first(),
       ...(answers ? [floatRule(t, true), ...answers.rows] : []),
       ...(led || short
-        ? on || out
-          ? [floatRule(t, true), goesOn(floatRow().w_full().justify_end())]
+        ? out
+          ? [floatRule(t, true), goesOut(floatRow().w_full().justify_end())]
           : []
-        : [floatRule(t, true), goesOn(floatRow().w_full().child(alone().flex_1()))]),
+        : [floatRule(t, true), goesOut(floatRow().w_full().child(alone().flex_1()))]),
     ]);
   }
 
@@ -8381,6 +8355,7 @@ export default class Docs extends View {
         .map(copiesExactly(() => this.copied()))
         .on_key_down((e, cx) => this.key(e, cx))
         .on_key_up((e, cx) => this.keyUp(e, cx))
+        .on_action(SENDS, (_e, cx) => this.sendByKey(cx))
         .on_action(UNINK, (_e, cx) => this.unInk(cx))
         .on_mouse_down("left", (e) => {
           // A press that gets here isn't on the button by a selection. Herdr doesn't say so when that scrolled away from under the pointer.

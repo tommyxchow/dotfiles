@@ -45,13 +45,12 @@ export const NEEDS = "tc.home.needs";
 // What was pressed on those cards, for the sidebar to take, which keeps and sends every answer: [{ id, name, letter, note, send, at }], or { id, show, at } to open
 // that one in the Inbox. `letter` is the pick from now on, or null for none, `name` that choice's words, and `note` your words as the card has them.
 export const HOME_ANSWERS = "tc.home.answers";
-// Or { all: [{ id, pick, note }], talks: [{ path, ways }], at } to send all of those and the comments on those docs, each only as it says here.
 // How long a card shows what was pressed before it goes back to what the sidebar says. The sidebar takes none that's nearly as old, so nothing
 // goes once its card has said it didn't.
 export const PRESS_SHOWS = 1500,
   PRESS_LASTS = 1200;
 
-// { at, asks }: every question the Inbox has, told while Docs is on screen, so a doc's bar can go on past it with its answer still to
-// send, and send them all after the last (tc-docs/onward.js). Each is { id, doc, key, path, number, title, to, pick, note, answered, sent, busy, failed }, where `doc` and
+// { at, asks }: every question the Inbox has, told while Docs is on screen, so Next goes past the docs with an answer
+// and on to a question that's in none (tc-docs/onward.js). Each is { id, doc, key, path, number, title, to, pick, note, answered, sent, busy }, where `doc` and
 // `key` find its answer in what's kept for that doc, and are null for one asked in no doc, whose answer is `pick` and `note`. `to` is who gets it, { name, address, app }.
 export const TO_SEND = "tc.side.to-send";

@@ -206,8 +206,8 @@ export const exactly = (onSelect, source, drawn, shown = drawn) =>
 
 // Ctrl+C and ⌘C over a page copy what `words()` gives, or, where that's null, what Herdr copies by itself: the words as they're drawn.
 // `bindCopy` is called once for a panel, as it starts.
-const PAGE = "TcPage",
-  COPY = "tc-copy-exact";
+export const PAGE = "TcPage";
+const COPY = "tc-copy-exact";
 export const bindCopy = (cx) =>
   cx.bind_keys(
     ["ctrl-c", "cmd-c"].flatMap((keystroke) =>

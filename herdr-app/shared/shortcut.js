@@ -81,6 +81,9 @@ export const keepKey = () => (window()?.platform === "macos" ? "⌘-click" : "Ct
 export const findKey = () => (window()?.platform === "macos" ? "⌘F" : "Ctrl+F");
 export const findKeys = () => (window()?.platform === "macos" ? ["⌘", "F"] : ["Ctrl", "F"]);
 
+// The key that sends what a page holds.
+export const sendKeys = () => (window()?.platform === "macos" ? ["⌘", "Enter"] : ["Ctrl", "Enter"]);
+
 // The keys for a command, or "" with none. A binding can name its first argument too, as `pane.split:right` does.
 export const shortcutFor = (name, value) => formatShortcut(boundTo(name, value), window()?.platform === "macos");
 const boundTo = (name, value) =>

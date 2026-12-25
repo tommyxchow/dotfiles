@@ -10,7 +10,7 @@ import { questionsIn, missedSome, pictureOf, picturesOf, isAnswered, leavesOut, 
 import { commentsText } from "./comment-store.js";
 import { caretInSight, setWords } from "./shared/caret-in-sight.js";
 import { readForAll, readInDoc } from "./shared/read-words.js";
-import { COMMENTED, COMMENTS, commentsOn, commentsWent, countOf, unsentOn, wayOf } from "./shared/doc-comments.js";
+import { COMMENTED, COMMENTS, commentsOn, commentsWent, unsentOn, wayOf } from "./shared/doc-comments.js";
 import { lookClose } from "./pins.js";
 import { copyImage, state, setDone, askAgain, followSends, keyNow, stillAsRead } from "./store.js";
 import { plain, resolvePath } from "./shared/markdown.js";
@@ -72,8 +72,7 @@ import {
   waitsIn,
 } from "./shared/deliver.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { PRESS_SHOWS } from "./shared/home-data.js";
-import { inboxAsks, isGoing, isGone, sendAll, toSend } from "./onward.js";
+import { inboxAsks } from "./onward.js";
 import { called, isHq } from "./shared/hq.js";
 import { clock, count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
@@ -97,6 +96,7 @@ import { Shine } from "./shared/finish.js";
 import { ICON, ROW, TEXT, WORDS_TALL, lookOf, nested } from "./shared/look.js";
 import { sendWords, solidButton, textButton } from "./shared/buttons.js";
 import { goingTo, iconPx, named as naming, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
+import { sendKeys } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { keeps } from "./keeps.js";
 import { hushed } from "./shared/quiet.js";
@@ -105,7 +105,8 @@ import { hushed } from "./shared/quiet.js";
 const pickedFill = (t, sent) => (sent ? lookOf(t).on : lookOf(t).over);
 const CHECK = "mods/tc-docs/check.svg",
   CLOCK = "mods/tc-side/clock.svg",
-  ALERT = "mods/tc-docs/triangle-alert.svg";
+  ONWARD = "mods/tc-docs/arrow-right.svg";
+const SEND_ON = "Send and next";
 export const SEND_OVER = 92,
   COPY_OVER = 132; // As wide as "Sending…" and "Copy comments" need, whatever it says.
 const LETTER_GAP = 10; // Between a choice's letter and its words.
@@ -796,12 +797,6 @@ const waitsThere = (told) => isSlow(told) && isHeld(told.to.address, told.at);
 const turnOf = (address) => terminals().find((k) => address && k.address === address)?.turn ?? null;
 const begun = (told) => (told.begun ||= told.turn != null && turnOf(told.to.address) > told.turn);
 
-// Whether some of a doc's comments, as `talksWith` gives them, are still to send.
-const isUnsaid = ({ key, list }) => {
-  const kept = commentsOn({ key }).list.filter(({ sent }) => !sent);
-  return list.some((one) => kept.some((c) => wayOf(c) === wayOf(one)));
-};
-
 export class Answers {
   // `latest` reads the doc again and gives it back, or null once it's gone or when it can't be read.
   // `comments` are the ones on the doc's other parts (comments.js), which go in the same message.
@@ -822,7 +817,7 @@ export class Answers {
     this.busy = 0;
     this.pane = () => null; // The page's own.
     this.notes = new Map();
-    this.failed = null;
+    this.failures = new Map(); // Why what was sent from a doc is back, by its key. You can be on another by then, and have sent that.
     this.told = null;
     this.shine = new Shine(); // Behind the check that says so, once more than one answer has really gone and nothing is left to ask.
     this.turnedAt = 0; // When a press in the bar last put another button under the pointer.
@@ -1201,9 +1196,9 @@ export class Answers {
         Object.assign(note, { typed: Date.now(), read: readInDoc(asSidebar(note.q)) });
         // The box draws its own words, and drawing a long doc again takes several frames, so a key does that
         // only when it changes something else: the first one, or whether there's a note at all.
-        if (this.writing?.key === note.key && filled === note.filled && !this.failed) return;
+        if (this.writing?.key === note.key && filled === note.filled && !this.failures.has(note.doc.key)) return;
         note.filled = filled;
-        this.failed = null;
+        this.failures.delete(note.doc.key);
         if (this.writing?.key !== note.key) this.writing = { key: note.key, question: note.q.key };
         cx.notify();
       });
@@ -1384,7 +1379,7 @@ export class Answers {
       (kept?.sent && !this.takesMore(doc, kept))
     )
       return;
-    this.failed = null;
+    this.failures.delete(doc.key);
     if (this.adds(doc, q, { pick, read: readInDoc(asSidebar(q)) })) return;
     say(doc, q, {
       pick,
@@ -1423,6 +1418,15 @@ export class Answers {
       board.every((id) => has((ask) => ask.answered && String(ask.number) === id))
     );
   }
+  allAnswered(doc) {
+    const said = this.seen(doc);
+    return !missedSome(doc) && questionsIn(doc).every(({ key }) => isAnswered(said[key]));
+  }
+  // Whether the doc asks for nothing more once its own questions have gone.
+  settles(doc) {
+    const { board, missed } = leftIn(doc);
+    return questionsIn(doc).length > 0 && !board.length && !missed;
+  }
   // Whether a press in the bar is one on what stands there now, and not the end of a double click on what stood there before.
   meant() {
     return Date.now() - this.turnedAt > SLIP;
@@ -1437,132 +1441,13 @@ export class Answers {
     };
   }
 
-  // Has the Inbox send all there is, with the comments, which is one message for each session, from the bar of `doc`. `gather` gives them, as
-  // { asks, talks } (onward.js), once what's still being typed is kept. As with `send`, it shows as sent from the press.
-  async sendEvery(doc, gather, cx) {
-    if (this.sendsAll) return;
-    this.keepNotes(doc);
-    this.comments.take(doc);
-    const { asks, talks } = gather();
-    if (!asks.length) return;
-    this.sendsAll = true;
-    this.busy++;
-    const began = Date.now(),
-      n = asks.length,
-      who = new Map(asks.map(({ to }) => [to.address, to])),
-      to = who.size === 1 ? [...who.values()][0] : {},
-      name = to.name && called(to.name, to.address),
-      own = asks.filter((ask) => ask.doc === doc.key).map(({ key }) => key),
-      docs = new Set([...asks.map((ask) => ask.doc), ...talks.map(({ key }) => key)].filter(Boolean)),
-      ways = [...docs].map((key) => [`all-${began}-${key}`, key]);
-    const told = {
-      key: doc.key,
-      text: `${n === 1 ? "Sent" : n === 2 ? "Both sent" : `All ${n} sent`}${name ? ` to ${name}` : ""}`,
-      at: began,
-      to,
-      turn: to.address && !isOnIt({ to: to.address }) ? turnOf(to.address) : null,
-      going: true,
-      went: true,
-    };
-    this.failed = null;
-    this.told = told;
-    for (const [id, key] of ways) {
-      const keys = asks.filter((ask) => ask.doc === key).map((ask) => ask.key),
-        said = talks.filter((one) => one.key === key).flatMap(({ list }) => list.map(wayOf));
-      this.onWay.set(id, { key, keys: [...keys, ...said], at: began, answers: keys.length > 0 });
-    }
-    this.pressing.set(doc.key, own);
-    sendAll(asks, talks);
-    cx.notify();
-    await cx.sleep(2 * NEXT);
-    this.pressing.delete(doc.key);
-    goes = Date.now() + GOES_MS;
-    cx.notify();
-    // The sidebar has each on its way, sent, or back here with why.
-    let left = asks,
-      unsaid = talks,
-      back = [], // Those that are back while others are still out, like with a session that has a draft in its box.
-      still = 0; // Since when none of them is on its way.
-    for (;;) {
-      await cx.sleep(100);
-      const now = new Map(inboxAsks().map((ask) => [ask.id, ask]));
-      left = left.map((ask) => ({ ...(now.get(ask.id) ?? { ...ask, sent: !ask.doc }) })).filter((ask) => !isGone(ask));
-      unsaid = unsaid.filter(isUnsaid);
-      const out = left.filter(isGoing),
-        going = out.length > 0 || unsaid.some(({ key, list }) => list.some((c) => goingSince({ key }, wayOf(c)))),
-        shown = Date.now() - began > PRESS_SHOWS;
-      still = going ? 0 : still || Date.now();
-      // Why one didn't go comes a moment after it's back, and until the sidebar has heard the press it still has the last time's.
-      if (
-        !(left.length || unsaid.length) ||
-        (still && (left.some((ask) => ask.failed) ? shown : Date.now() - still > PRESS_SHOWS))
-      )
-        break;
-      const lost = shown ? left.filter((ask) => ask.failed && !isGoing(ask)) : [];
-      if (lost.length > back.length) {
-        back = lost;
-        // They ask again here at once, and the rest is still waited for.
-        for (const [id, key] of ways) {
-          const way = this.onWay.get(id);
-          way.keys = way.keys.filter((one) => !lost.some((ask) => ask.doc === key && ask.key === one));
-        }
-        if (this.told === told) this.told = null;
-        this.failed = this.lostOf(doc, { left: lost, n });
-        cx.notify();
-      } else if (who.size > 1 && out.length && isLate(began) && told.to !== out[0].to) {
-        told.to = out[0].to; // The one that keeps it waiting, which the bar then says.
-        cx.notify();
-      }
-    }
-    told.to = to;
-    // A doc is done once what it asked has gone. Until then its answers count as on their way, or it would ask again for a moment.
-    for (const [id, key] of ways) {
-      if (asks.some((ask) => ask.doc === key) && !left.some((ask) => ask.doc === key))
-        try {
-          settle(await this.latest(key, cx));
-        } catch (e) {
-          console.log(`tc-docs: couldn't mark ${key} answered: ${e?.message ?? e}`);
-        }
-      this.onWay.delete(id);
-    }
-    this.busy--;
-    this.sendsAll = false;
-    told.going = false;
-    if (left.length || unsaid.length) {
-      if (this.told === told) this.told = null;
-      this.failed = this.lostOf(doc, { left, unsaid, n });
-    } else {
-      told.at = Date.now();
-      if (this.told === told) this.shine.starts();
-    }
-    cx.notify();
-  }
-  // What the bar of `doc` says of the answers and comments that didn't go, of the `n` answers it sent.
-  lostOf(doc, { left, unsaid = [], n }) {
-    const lost = [
-        left.length &&
-          (left.length < n ? `${left.length} of the ${n} answers` : n > 1 ? "your answers" : "your answer"),
-        unsaid.length && (countOf(unsaid) > 1 ? "your comments" : "your comment"),
-      ].filter(Boolean),
-      why =
-        left.find((ask) => ask.failed)?.failed ??
-        `Couldn't send ${lost.join(" and ")}. ${left.length + countOf(unsaid) > 1 ? "They're" : "It's"} still here.`,
-      here = left.some((ask) => ask.doc === doc.key) || unsaid.some(({ key }) => key === doc.key);
-    // The Inbox says it under the question too, for when another doc is up by now.
-    return {
-      key: doc.key,
-      // For a bar with nothing left of its own, until those have gone some other way.
-      others: () => toSend(inboxAsks()).some(({ id }) => left.some((ask) => ask.id === id)) || unsaid.some(isUnsaid),
-      text: here ? why : why.replace(/(?:It's|They're|Your [^.]* (?:is|are)) still here\.$/, "Still in the Inbox."),
-    };
-  }
-
   // One message with every answer not sent yet, or a copy of it when nobody is there to get it.
   // The doc stops asking once nothing in it is left to answer. `only` leaves a comment that's still open in its box.
   // Gives { to, said } once it went, `said` being each pick with its words, and null when it didn't.
   // It shows as sent right after the press. More of the doc sent meanwhile goes right behind it, since they're kept in the same place.
-  // `again` has the keys of what a reload cut off (`takeUp`), which is all that goes.
-  async send(doc, cx, { only = false, again = null } = {}) {
+  // `again` has the keys of what a reload cut off (`takeUp`), which is all that goes. `then` is called in the press itself, once your words
+  // are taken and it shows as sent, for the page to go on without waiting for it. Not for a copy, which you paste next.
+  async send(doc, cx, { only = false, again = null, then = null } = {}) {
     if (this.blocked(doc) || this.pressing.has(doc.key)) return null;
     const asks = needsYou(doc, state());
     if (asks) {
@@ -1601,7 +1486,7 @@ export class Answers {
       this.busy--;
       cx.notify();
     };
-    this.failed = null;
+    this.failures.delete(doc.key);
     this.told = null;
     this.busy++;
     this.pressing.set(
@@ -1672,6 +1557,11 @@ export class Answers {
         await cx.sleep(LATE_MS + NEXT);
         if (told.going) cx.notify();
       });
+    try {
+      if (to.address) then?.();
+    } catch (e) {
+      console.log(`tc-docs: couldn't go on from ${doc.key}: ${e?.message ?? e}`); // It still has to go.
+    }
     if (before) await before;
     while (this.sending((doc = whereNow(doc)))) await cx.sleep(NEXT); // The sidebar, or another page, has some of it on its way.
     // What waited its turn goes only as it was when it was sent, from wherever its doc is by then.
@@ -1742,12 +1632,13 @@ export class Answers {
       if (this.told === told) this.told = null;
       const failed = {
         key: doc.key,
+        keys,
         to: called(to.name, to.address),
         why: e?.message ?? String(e),
         text: `Couldn't send to ${called(to.name, to.address)}: ${e?.message ?? e}. Your ${list.length ? `answers${comments.length ? " and comments" : ""}` : "comments"} are still here.`,
       };
       if (again && !this.pane()) lostTo(whereNow(doc), keys, { to: failed.to, maybe: false }); // The row shows none of it itself.
-      else this.failed = failed;
+      else this.failures.set(doc.key, failed);
       followSends(true);
       ends();
       this.cameBack?.(doc, failed);
@@ -2404,13 +2295,11 @@ export class Answers {
         ),
       );
   }
-  // Why answers of other docs, sent from this one's bar, didn't go.
-  othersLost(doc) {
-    return this.failed?.key === doc.key && this.failed.others?.() ? this.failed.text : null;
-  }
   failedOn(doc) {
-    const its = this.failed?.key === doc.key && !this.failed.others ? this.failed.text : this.othersLost(doc);
-    return its ?? this.lostOn(doc);
+    const failed = this.failures.get(doc.key),
+      isLeft = (key) =>
+        this.waiting(doc).some((q) => q.key === key) || this.comments.waiting(doc).some((c) => wayOf(c) === key);
+    return (failed?.keys.some(isLeft) && failed.text) || this.lostOn(doc); // Or it went another way since.
   }
   // Only while some of it is still here to send.
   lostOn(doc) {
@@ -2434,7 +2323,6 @@ export class Answers {
   shows(doc) {
     return (
       this.told?.key === doc.key ||
-      Boolean(this.othersLost(doc)) ||
       (questionsIn(doc).length > 0 && this.asking(doc)) ||
       this.comments.waiting(doc).length > 0
     );
@@ -2447,10 +2335,8 @@ export class Answers {
   // the arrows out before it gives up its one row, and so does one too narrow for them beside the count. `steps` says
   // whether they're there. `tools` are the buttons that lead the bar, as { el, wide }, at the start of its first row of buttons. They're left
   // out where that row has no room for them, or a short pane would need a second one, and `led` says whether they're there.
-  // `onward` gives the way on once every question has an answer, comments or not: { label, wide, tip, press } to go to the next doc, with
-  // `sends` for one that sends every doc's answers, or null for only this doc's own Send. It stands where Use recommended was, and Send goes
-  // quiet beside it in its own place, or gives that up too to the one that sends them all, so nothing in the bar moves. With `aside` it's
-  // Send that comes first, and the way on is the quiet one.
+  // `onward` gives the doc that Send goes on to once every question has an answer, as { title, under }, or null on the last one, and `send` is what
+  // a press does. The button is as wide as the longer of what it says, so a pick moves nothing.
   bar(
     t,
     doc,
@@ -2462,6 +2348,7 @@ export class Answers {
       next = () => ({}),
       leave = () => null,
       onward = () => null,
+      send = (cx) => cx.spawn((cx) => this.send(doc, cx)),
       closed = null,
     },
     button,
@@ -2469,9 +2356,7 @@ export class Answers {
     if (!this.shows(doc)) return null;
     const questions = questionsIn(doc),
       asks = questions.length > 0 && this.asking(doc),
-      // Of answers it sent for other docs, when all of its own went.
-      lost = !asks && !this.comments.waiting(doc).length && this.othersLost(doc),
-      told = lost ? { text: lost, to: {}, went: true } : this.told?.key === doc.key ? this.told : null,
+      told = this.told?.key === doc.key ? this.told : null,
       late = waitsThere(told),
       slow = isSlow(told) && !late,
       comments = this.comments.waiting(doc).length;
@@ -2493,10 +2378,10 @@ export class Answers {
             : begun(told)
               ? `${its[0].name} is on it`
               : told.text,
-        when = late || slow || lost ? "" : begun(told) ? `, sent at ${clock(told.at)}` : ` at ${clock(told.at)}`,
+        when = late || slow ? "" : begun(told) ? `, sent at ${clock(told.at)}` : ` at ${clock(told.at)}`,
         // As wide as the longer of the two, so nothing moves as one takes the other's place.
         least =
-          late || slow || lost || told.turn == null
+          late || slow || told.turn == null
             ? 0
             : Math.max(
                 px(`${told.text} at ${clock(told.at)}`),
@@ -2506,10 +2391,10 @@ export class Answers {
         led = Boolean(tools) && Math.max(px(says + when), least) + both + tools.wide <= room,
         free = room - both - (led ? tools.wide : 0),
         way = told.went ? next(Math.max(free - px(says + when) - FLOAT_GAP, NEXT_LEAST)) : {},
-        leaves = !way.el && !told.going && !lost ? leave(told.went) : null,
+        leaves = !way.el && !told.going ? leave(told.went) : null,
         on = leaves ?? (way.el && !(late && px(says) + FLOAT_GAP + way.wide > free) ? way : null);
       const most = free - (on ? on.wide + FLOAT_GAP : 0),
-        after = when + (way.last && !leaves && !late && !slow && !lost ? ". No other doc needs you." : ""),
+        after = when + (way.last && !leaves && !late && !slow ? ". No other doc needs you." : ""),
         whole = says + after,
         full = Math.max(px(whole), least),
         wide = Math.min(full, most);
@@ -2531,11 +2416,8 @@ export class Answers {
                   .gap(6)
                   .items_center()
                   .child(
-                    late || slow || lost
-                      ? svg(lost ? ALERT : CLOCK)
-                          .size(ICON)
-                          .flex_none()
-                          .text_color(lost ? t.needs : t.muted)
+                    late || slow
+                      ? svg(CLOCK).size(ICON).flex_none().text_color(t.muted)
                       : div()
                           .relative()
                           .size(ICON)
@@ -2611,9 +2493,15 @@ export class Answers {
           .filter(Boolean)
           .join(", "),
       counts = counted(sent && sent === answered ? "sent" : "answered");
+    const on = to.address ? onward() : null, // The next doc, whether or not this one is ready to go on from.
+      goesOn = Boolean(on) && this.allAnswered(doc);
     const named = to.address && `Send to ${who}`,
       long = named && textPx(named, TEXT) + iconPx(app) > SEND_MOST - 26,
-      name = long ? "Send" : named || (!comments ? "Copy answers" : picked ? "Copy both" : "Copy comments");
+      name = goesOn
+        ? SEND_ON
+        : long
+          ? "Send"
+          : named || (!comments ? "Copy answers" : picked ? "Copy both" : "Copy comments");
     const alone = leavesOut(questions),
       skips = alone.length > 0,
       theirs = alone.filter((q) => !isAnswered(this.seen(doc)[q.key]));
@@ -2622,19 +2510,22 @@ export class Answers {
       !sending &&
       this.leftToRecommend(doc).length > 0 &&
       useWords(skips ? this.leftToRecommend(doc).length : questions.length, skips);
-    const on = asks && !sending && answered === questions.length ? onward(Boolean(failed)) : null,
-      takes = questions.filter((q) => !q.alone && q.options.some((o) => o.recommended)).length,
+    const takes = questions.filter((q) => !q.alone && q.options.some((o) => o.recommended)).length,
       took = takes ? textPx(useWords(skips ? takes : questions.length, skips), TEXT) + 22 : 0,
-      beforePx = recommends ? took : on ? (on.sends ? took : Math.max(took, on.wide)) : 0;
-    const sendPx = (label) =>
+      beforePx = recommends ? took : 0;
+    const onPx = Math.ceil(textPx(SEND_ON, TEXT) * BOLDER) + 6 + ICON + 26,
+      wordsPx = (label) =>
+        label === named
+          ? Math.ceil(textPx("Send", TEXT) * BOLDER) + textPx(` to ${who}`, TEXT) + iconPx(app)
+          : Math.ceil(textPx(label, TEXT) * BOLDER) + (goesOn ? 6 + ICON : 0),
+      sendPx = (label) =>
         Math.max(
           72,
-          (label === named
-            ? Math.ceil(textPx("Send", TEXT) * BOLDER) + textPx(` to ${who}`, TEXT) + iconPx(app)
-            : Math.ceil(textPx(label, TEXT) * BOLDER)) + 26,
+          wordsPx(label) + 26,
+          on && label !== "Send" ? Math.max(onPx, wordsPx(long ? "Send" : named) + 26) : 0,
         ),
       sayPx = figuresPx(counted("answered"), TEXT) + 2 * FLOAT_WORDS,
-      px = (label) => Math.max(sendPx(label) + (beforePx ? beforePx + FLOAT_GAP : 0), on?.sends ? on.wide : 0);
+      px = (label) => sendPx(label) + (beforePx ? beforePx + FLOAT_GAP : 0);
     const laid = (ahead) => {
       const stepped = sayPx + STEPS_ROOM - 2 * FLOAT_WORDS,
         over = sayPx + 2 * ROW + 4,
@@ -2670,19 +2561,22 @@ export class Answers {
         ? "Sent"
         : label === named
           ? sendWords(t, who, ready, app)
-          : label;
-    const press = (cx) => cx.spawn((cx) => this.send(doc, cx));
-    const go = (
-      on && !on.aside
-        ? textButton("answers-send", label === named ? sendWords(t, who, null, app) : label, t, press).justify_center()
-        : solidButton("answers-send", face, t, press, !ready)
-    )
+          : goesOn
+            ? h_flex().gap(6).items_center().child(label).child(svg(ONWARD).size(ICON).flex_none())
+            : label;
+    const go = solidButton("answers-send", face, t, send, !ready)
       .min_w(sendPx(label))
       .map(
         tipOn(
           t,
           "answers-send",
-          label === "Send" && named ? { title: named, under: gone } : gone,
+          named && (ready || label === "Send")
+            ? {
+                title: goesOn ? `${named}, then open “${on.title}”` : named,
+                keys: ready ? sendKeys() : [],
+                under: [gone, goesOn && on.under].filter(Boolean),
+              }
+            : gone,
           tipNaming(
             t,
             [
@@ -2719,27 +2613,7 @@ export class Answers {
               ),
           ),
         )
-        .when(Boolean(on), (e) =>
-          e.child(
-            (on.aside
-              ? textButton("answers-on", on.label, t, on.press).justify_center()
-              : solidButton(
-                  on.sends ? "answers-all" : "answers-on",
-                  on.label,
-                  t,
-                  on.press,
-                  false,
-                  false,
-                  undefined,
-                  !on.sends,
-                )
-            )
-              .min_w(on.sends ? px(label) : beforePx)
-              .when(!one, (b) => b.flex_1())
-              .map(tipOn(t, "answers-on", on.tip)),
-          ),
-        )
-        .when(!on?.sends, (e) => e.child(go));
+        .child(go);
     return {
       wide,
       steps,

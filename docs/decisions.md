@@ -543,8 +543,17 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   Next goes to the one after. An agent that stopped to wait for me comes first,
   then the oldest ask, by when it asked and not when it was last saved. Next
   never clears anything, so it's also how I skip, and a skipped one comes round
-  at the end. It never moves on by itself after I send. It beat a button that
-  only says where it goes, and a list that stays open beside the doc.
+  at the end. It beat a button that only says where it goes, and a list that
+  stays open beside the doc.
+
+- **Send in a doc also opens the next one (2026-12-24, my pick 295a).** With
+  another doc that needs me, the bar's one button sends this doc's answers and
+  comments and opens that doc, without waiting for the send. On the last one it
+  says Send. It beat Next and Send side by side with one Send for all at the
+  end, since that's one press per doc and work starts on each answer at once.
+  It stays while a question is open, and on a doc I only comment on. One that
+  doesn't go brings its doc back with what I wrote. Going on without sending
+  stays on Next in the row at the top.
 
 - **A page beside a terminal has no drag handle, and the terminal keeps its own
   (2026-12-22).** Herdr shows the handle over the middle of a pane's top edge

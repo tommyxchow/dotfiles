@@ -8091,33 +8091,16 @@ test("a note on its own that a reload cut off is over by itself, whether its ses
   }
 });
 
-// ---- a doc's bar: every question, and Send all
+// ---- every question, for going on from a doc
 
-test("a doc's bar hears every question with its answer, and one Send takes just what the bar showed", async (t) => {
-  const { side, cx, press, later, sent, kept } = await commented(t, {
-      picks: { list: [commentOn("c1", "More room, please.")] },
-      report: { list: [commentOn("c2", "Say when."), commentOn("c3", "And why.")] },
-    }),
-    { inbox } = side,
-    rows = () => Object.fromEntries(inbox.forDocs().asks.map((one) => [one.number, one])),
-    goes = async (all, talks) => {
-      inbox.sendThese(all, talks, cx);
-      later(20);
-      for (let i = 0; i < 6; i++) await settle();
-    };
+test("Docs hears every question the Inbox has with its answer", async (t) => {
+  const { side, press } = await commented(t, {});
   press("question-row-10", "choice-10-b", "question-row-10");
-  const { 10: ten } = rows();
+  const { 10: ten } = Object.fromEntries(side.inbox.forDocs().asks.map((one) => [one.number, one]));
   assert.deepEqual(
     [ten.pick, ten.answered, ten.sent, ten.to.address, ten.doc, ten.path],
     ["b", true, false, "t1", null, PICKS],
   );
-  await goes([{ id: ten.id, pick: "a" }], [{ path: REPORT, ways: ["c2 Say when."] }]);
-  assert.deepEqual(sent, [], "neither is what the bar showed any more");
-  await goes([{ id: ten.id, pick: "b" }], [{ path: REPORT, ways: ["c2 Say when.", "c3 And why."] }]);
-  assert.deepEqual(sent.map(([, to]) => to).sort(), ["t1", "t2"]);
-  assert.match(sent.find(([, to]) => to === "t1")[2], /^10b[^]*More room, please/, "with the comment on its doc");
-  assert.notEqual(rows()[10]?.sent, false);
-  assert.ok(kept(REPORT).list.every((one) => one.sent));
 });
 
 test("a long dictation into the box under a question ends with its last words in sight", async () => {

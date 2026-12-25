@@ -84,7 +84,9 @@ async function open({
     (await loadMod("tc-docs/questions.js")).questionsIn(docs.doc()).map((found) => found.key);
   const draw = () => docs.render(cx),
     at = (id) => find(draw(), id),
+    // As far apart as two presses that are both meant.
     click = async (id) => {
+      docs.answers.turnedAt = 0;
       at(id).handlers.on_click({}, cx);
       await settle();
     };
@@ -802,7 +804,7 @@ test("a send that comes back once you're on another doc says so, and its doc ask
   assert.deepEqual(said, [
     [
       "Couldn't send to HQ",
-      "it's waiting on a prompt. Answer it there, then send again. What you sent is back on “Picks”.",
+      "It's waiting on a prompt. Answer it there, then send again. What you wrote is still on “Picks”.",
     ],
   ]);
   page.docs.show(KEY, page.cx);
