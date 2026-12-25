@@ -499,7 +499,7 @@ export class TownStrip {
             .justify_center()
             .rounded(lookOf(t).corner)
             .border_1()
-            .border_color(lookOf(t).line)
+            .border_color(lookOf(t).rim)
             .bg(t.popover)
             .map(raised.tip)
             .text_size(SAYS_TEXT)
@@ -527,7 +527,7 @@ export class TownStrip {
                   .w(side)
                   .h(3 - i)
                   .bg(t.popover)
-                  .border_color(lookOf(t).line)
+                  .border_color(lookOf(t).rim)
                   .border_l(1)
                   .border_r(1)
                   .when(i === 1, (el) => el.border_b(1)),

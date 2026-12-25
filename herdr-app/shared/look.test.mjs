@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ROLES, codeColors, dress, nameColor } from "./look.js";
+import { ROLES, codeColors, dress, inkOn, nameColor } from "./look.js";
 
 // Our themes as Herdr hands them over, and what a see-through color comes out as on a solid one.
 const themes = ["tidy-dark", "tidy-light"].map((name) => {
@@ -68,6 +68,32 @@ test("a row pointed at, selected, both, and pressed each look different, each cl
       }
     }
     assert.equal(t.pressed, press);
+  }
+});
+
+test("code can be read on the lighter card it's peeked at in, with its colors made to", () => {
+  for (const [name, theme] of themes) {
+    const t = dress(theme);
+    for (const [kind, color] of Object.entries(codeColors(t))) {
+      const seen = contrast(inkOn(t, color, t.popover), t.popover);
+      assert.ok(seen >= 4.5, `${name}: ${kind} is ${seen}`);
+    }
+  }
+});
+
+test("the colors that words have can be read in the sidebar, on a page and on what floats", () => {
+  for (const [name, theme] of themes) {
+    const t = dress(theme);
+    for (const role of [
+      "foreground",
+      "muted",
+      "dim",
+      "link",
+      "removed",
+      ...Object.keys(ROLES).filter((role) => role.endsWith("_words")),
+    ])
+      for (const under of ["chrome", "background", "popover"])
+        assert.ok(contrast(t[role], t[under]) >= 4.5, `${name}: ${role} on ${under} is ${contrast(t[role], t[under])}`);
   }
 });
 

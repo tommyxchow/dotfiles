@@ -29,7 +29,7 @@ export class AskPictures extends AskCopies {
     if (!size || gone) return [];
     const id = `ask-picture-${name}`,
       up = bigPicture() === of,
-      { corner, line } = lookOf(t),
+      { corner, line, rim } = lookOf(t),
       tall = (globalThis.window?.viewport_size?.().height ?? 1080) / (settings().zoom ?? 1);
     const scale = Math.min(1, (room - 2) / size.width, Math.max(LEAST, Math.min(MOST, tall * PART)) / size.height),
       wide = Math.round(size.width * scale),
@@ -84,7 +84,7 @@ export class AskPictures extends AskCopies {
               .justify_center()
               .rounded(corner - 2)
               .border_1()
-              .border_color(line)
+              .border_color(rim)
               .bg(t.popover)
               .map(raised.tip)
               .child(

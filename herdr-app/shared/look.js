@@ -20,7 +20,7 @@ export const BAR = ROW + 8 + 1;
 export const raised = {
   card: (el) => el.shadow_sm(), // On the page, lifted by the pointer.
   tip: (el) => el.shadow_md(), // Just over it: a tooltip, a button on a picture, a tab being dragged.
-  menu: (el) => el.shadow_lg(), // Over everything: a menu, a card, a dialog, search and a floating bar.
+  menu: (el) => el.shadow_2xl(), // Over everything: a menu, a card, a dialog, search and a floating bar.
 };
 // Corners: a control or a row, then a card or anything that floats.
 export const RADIUS = 7,
@@ -127,8 +127,10 @@ const approved = (t) => {
     page: `${tint}${dark ? "26" : "2a"}`,
     // A gray detail on any of these, where the theme's dim is too faint to read.
     faint: mix(t.dim, t.muted, 0.5),
-    // The edge of what floats, and a fine line on the page, which is also a step still ahead.
+    // A fine line on the page, which is also a step still ahead. Then the edge of what floats, clearer in dark, where it does more than the
+    // shadow. What lies flat never has it.
     line: `${tint}2e`,
+    rim: `${tint}${dark ? "3a" : "2e"}`,
     rule: step(dark ? 0.2 : 0.22),
     // The line a timeline's icons sit on: a detail this thin needs more than a rule across the page does.
     thread: step(dark ? 0.34 : 0.36),
@@ -190,6 +192,7 @@ const today = (t) => ({
   page: t.selected,
   faint: t.dim,
   line: t.border,
+  rim: t.border,
   rule: t.border,
   thread: `${t.dim}80`,
   card: t.hover,

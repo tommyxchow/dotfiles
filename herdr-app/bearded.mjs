@@ -89,8 +89,10 @@ export function convert({ colors: ui, tokenColors }) {
   const page = on("#000000", ui["editor.background"]),
     ink = on(page, ui["editor.foreground"]),
     side = on(page, ui["sideBar.background"]),
-    float = on(page, ui["menu.background"]),
     dark = light(page) < light(ink),
+    // A step past their own in dark, where a shadow hardly shows, so what floats stands clear of what lies flat.
+    menu = on(page, ui["menu.background"]),
+    float = dark ? mix(menu, ink, 0.03) : menu,
     raised = on(float, ui["list.activeSelectionBackground"]),
     grounds = [page, side, float];
   // Where two rules name the same thing the later one counts, as in VS Code.

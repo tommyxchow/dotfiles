@@ -299,7 +299,7 @@ export class HoverCards {
           .when(at.side === "below", (el) => el.mt(gap))
           .rounded(lookOf(t).box)
           .border_1()
-          .border_color(lookOf(t).line)
+          .border_color(lookOf(t).rim)
           .bg(t.popover)
           .map(raised.menu)
           .text_size(TEXT)

@@ -524,7 +524,7 @@ export class ImageView {
       inside = view && this.zoomedIn();
     // Closer to its picture than to the bar. Over the picture, it's right above the bar.
     const under = (e) => (short ? e.bottom(EDGE + BAR + GAP) : e.top(this.room.height - GAP));
-    const { corner, box, line } = lookOf(t); // The corners and edge every menu has.
+    const { corner, box, rim } = lookOf(t); // The corners and edge every menu has.
     const shape = (phase !== "back" && size && marks?.shape) || null,
       holds = this.drag?.kind ? this.drag : null,
       hand = phase !== "back" && Boolean(size) && ((this.handOn() && this.hand.seen) || Boolean(this.drag?.grasped));
@@ -731,7 +731,7 @@ export class ImageView {
               .right(12)
               .rounded(corner + 2)
               .border_1()
-              .border_color(line)
+              .border_color(rim)
               .bg(t.popover)
               .p(1),
           ).child(button("zoomed-x", "x", { title: "Close", keys: ["Esc"] }, close)),
@@ -753,7 +753,7 @@ export class ImageView {
                     .p(FLOAT_PAD)
                     .rounded(box)
                     .border_1()
-                    .border_color(line)
+                    .border_color(rim)
                     .bg(t.popover)
                     .map(raised.menu),
                 ).children(bar.parts),
@@ -776,7 +776,7 @@ export class ImageView {
                     .max_w(Math.min(SAID, room.width - 2 * EDGE))
                     .rounded(box)
                     .border_1()
-                    .border_color(line)
+                    .border_color(rim)
                     .bg(t.popover)
                     .map(raised.menu),
                 ).child(said),

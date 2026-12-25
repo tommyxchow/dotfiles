@@ -284,7 +284,7 @@ export function faceOf(
             .child(fact(row)),
         ),
       );
-  const { corner, line: rim } = lookOf(t);
+  const { corner, rim } = lookOf(t);
   const boxed = (up) => (el) =>
     el
       .min_h(ROW)

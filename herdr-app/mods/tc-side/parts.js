@@ -326,12 +326,12 @@ export const grown = (t) =>
     .border_t(1)
     .border_l(1)
     .border_b(1)
-    .border_color(lookOf(t).line)
+    .border_color(lookOf(t).rim)
     .rounded_tl(lookOf(t).corner)
     .rounded_bl(lookOf(t).corner);
 export function grownCard(t, el) {
-  const { box, line } = lookOf(t),
-    edge = () => div().absolute().left(0).right(0).border_r(1).border_color(line);
+  const { box, rim } = lookOf(t),
+    edge = () => div().absolute().left(0).right(0).border_r(1).border_color(rim);
   return floats(
     t,
     el
@@ -365,7 +365,7 @@ const floats = (t, el, line = 0) =>
     .px(CARD_PAD + line)
     .pt(CARD_PAD + line)
     .pb(FLOAT_CLEAR + line)
-    .border_color(lookOf(t).line)
+    .border_color(lookOf(t).rim)
     .bg(t.popover)
     .map(raised.menu)
     .map(tipRoom(t, "beside-card", CARD_PAD))

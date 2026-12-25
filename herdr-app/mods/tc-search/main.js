@@ -373,7 +373,7 @@ export default class Search extends View {
   }
   draw(cx) {
     const t = dress(this.motion.on(theme(), cx)),
-      { box, line, faint } = lookOf(t),
+      { box, rim, faint } = lookOf(t),
       groups = this.groups(t),
       typed = this.query.trim();
     this.keep(groups.flatMap((group) => group.items));
@@ -469,7 +469,7 @@ export default class Search extends View {
               ),
       )
       // The box's line, over the list, whose bottom corners meet it.
-      .child(div().absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(box).border_1().border_color(line));
+      .child(div().absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(box).border_1().border_color(rim));
     return div()
       .id("search-window")
       .relative()

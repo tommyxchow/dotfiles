@@ -4082,7 +4082,7 @@ export default class Docs extends View {
       .line_height(WORDS_TALL)
       .rounded(lookOf(t).corner + 4)
       .border_1()
-      .border_color(t.border)
+      .border_color(lookOf(t).rim)
       .bg(t.popover)
       .map(raised.menu)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -7785,7 +7785,7 @@ export default class Docs extends View {
             .gap(2)
             .rounded(lookOf(t).corner + 1)
             .border_1()
-            .border_color(t.border)
+            .border_color(lookOf(t).rim)
             .bg(t.popover)
             .map(raised.menu)
             .child(
@@ -8001,7 +8001,7 @@ export default class Docs extends View {
               .max_h(Math.max(60, this.height - 72))
               .rounded(lookOf(t).box)
               .border_1()
-              .border_color(lookOf(t).line)
+              .border_color(lookOf(t).rim)
               .bg(t.popover)
               .map(raised.menu)
               .child(

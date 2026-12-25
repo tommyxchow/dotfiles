@@ -53,7 +53,7 @@ export const nextStop = (stops, on, step) => stops[(stops.indexOf(on) + step + s
 // `shown` is false for its first draw, so it can fade in. `keys` is told of each key, and answers whether it was for it. A press on
 // the box itself takes the keyboard, and `pressed` can put it back where it was.
 export function dialog(t, { title, shown, handle, keys, pressed = null, body = [], buttons }) {
-  const { box, line } = lookOf(t);
+  const { box, rim } = lookOf(t);
   return pop(div(), shown)
     .id("dialog")
     .w_full()
@@ -69,7 +69,7 @@ export function dialog(t, { title, shown, handle, keys, pressed = null, body = [
           .p(PAD)
           .rounded(box)
           .border_1()
-          .border_color(line)
+          .border_color(rim)
           .bg(t.popover)
           .text_size(TEXT)
           .line_height("19px")

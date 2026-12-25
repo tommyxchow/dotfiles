@@ -180,7 +180,7 @@ export class Menu {
   list(t, rows, width, at = { side: "below", sure: true }) {
     // Only a group with an icon in it has a column for those, or its words would stand in from their heading for nothing.
     const led = new Set(grouped(rows).flatMap((group) => (group.some((row) => row.lead) ? group : [])));
-    const { box, line, faint, drop } = lookOf(t),
+    const { box, line, rim, faint, drop } = lookOf(t),
       over = at.side === "above",
       corner = nested(box, FLOAT_PAD + 1); // Its padding and its own line in from the edge.
     // It holds the focus the popover hands over on opening, so the arrow keys reach it.
@@ -200,7 +200,7 @@ export class Menu {
       .py(FLOAT_CLEAR)
       .rounded(box)
       .border_1()
-      .border_color(line)
+      .border_color(rim)
       .bg(t.popover)
       .map(raised.menu)
       .text_size(TEXT)

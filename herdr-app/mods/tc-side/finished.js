@@ -265,7 +265,7 @@ export class FinishedCard {
             .filter((one) => (going ? this.going.includes(one.address) : !one.why))
             .map((one) => ({ ...one, why: null })),
       staying = all.filter((one) => !leaving.some(({ address }) => address === one.address));
-    const { box, line, faint } = lookOf(t),
+    const { box, rim, faint } = lookOf(t),
       n = leaving.length,
       stay = staying.length,
       closed = all.filter((one) => one.closed && (over || this.going?.includes(one.address))).length;
@@ -290,7 +290,7 @@ export class FinishedCard {
         .p(PAD)
         .rounded(box)
         .border_1()
-        .border_color(line)
+        .border_color(rim)
         .bg(t.popover)
         .text_size(TEXT)
         .line_height(`${LINE}px`)

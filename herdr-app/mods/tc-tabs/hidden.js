@@ -58,7 +58,7 @@ export class HiddenTabs {
       run("tab.select", { id: tab.id });
     };
     // The shape of the menus our panels open (shared/menu.js), its rows' corners level with its own.
-    const { box, line } = lookOf(t),
+    const { box, rim } = lookOf(t),
       corner = nested(box, FLOAT_PAD + 1);
     return shaded(
       v_flex()
@@ -70,7 +70,7 @@ export class HiddenTabs {
         .py(FLOAT_CLEAR)
         .rounded(box)
         .border_1()
-        .border_color(line)
+        .border_color(rim)
         .bg(t.popover)
         .text_size(TEXT)
         .when(long, (el) => el.h(hiddenHeight(tabs.length)))

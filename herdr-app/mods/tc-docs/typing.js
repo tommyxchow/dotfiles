@@ -87,7 +87,7 @@ export class SendBar {
   }
 
   render(t) {
-    const { box, line } = lookOf(t);
+    const { box, rim } = lookOf(t);
     return h_flex()
       .id("send-bar")
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // Or a press anywhere on it would drag it.
@@ -99,7 +99,7 @@ export class SendBar {
       .items_center()
       .rounded(box)
       .border_1()
-      .border_color(line)
+      .border_color(rim)
       .bg(t.popover)
       .text_size(TEXT)
       .line_height(WORDS_TALL)

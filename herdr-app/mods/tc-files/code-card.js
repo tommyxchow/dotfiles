@@ -90,7 +90,7 @@ export class CodeCard {
             .py(10)
             .rounded(lookOf(t).box)
             .border_1()
-            .border_color(lookOf(t).line)
+            .border_color(lookOf(t).rim)
             .bg(t.popover)
             .map(raised.menu)
             .text_size(TEXT)

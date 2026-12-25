@@ -572,7 +572,7 @@ export class PageBar {
         ended = title || boxed || Boolean(doc.asks || doc.unsent || this.pinSpot(doc)),
         ends = ended || over,
         named = wide(doc) - (ends ? TAB : PLAIN) - (doc.on && listed ? ARROW : 0) - marked(doc);
-      const { corner, line, page } = lookOf(t);
+      const { corner, rim, page } = lookOf(t);
       const el = (
         plain
           ? h_flex().id(id).relative().rounded(corner)
@@ -592,7 +592,7 @@ export class PageBar {
         .text_color(doc.on || doc.asks || lifted ? t.foreground : underLamp(t))
         .when(!title, (e) => e.bg(boxed ? page : lifted ? liftedTab(t) : lookOf(t).tab.rest))
         // Off the row, it has the edge of everything that floats.
-        .when(lifted, (e) => e.child(div().absolute().inset_0().rounded(corner).border_1().border_color(line)))
+        .when(lifted, (e) => e.child(div().absolute().inset_0().rounded(corner).border_1().border_color(rim)))
         .when(!plain, (e) => e.hover((s) => s.text_color(t.foreground)))
         .when(!lifted && !fits && !solo && !strip.moving && !strip.shows(i), (e) => e.invisible())
         .accessibility_label(doc.title)

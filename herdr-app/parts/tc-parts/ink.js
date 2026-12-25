@@ -68,7 +68,17 @@ function leaf(el, kind, says) {
       };
   };
   // Whatever fills, lines or lights. A border keeps its width, or everything would move.
-  for (const name of ["bg", "shadow", "shadow_sm", "shadow_md", "shadow_lg", "text_color", "hover", "active"])
+  for (const name of [
+    "bg",
+    "shadow",
+    "shadow_sm",
+    "shadow_md",
+    "shadow_lg",
+    "shadow_2xl",
+    "text_color",
+    "hover",
+    "active",
+  ])
     unlit(name);
   const { border_color, opacity, child, children, id, on_size_change } = element;
   for (const name of Object.keys(Object.getOwnPropertyDescriptors(element)).filter((name) =>

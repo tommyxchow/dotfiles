@@ -287,6 +287,16 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Since:** later on 12/23 the page no longer fades out under it (183a): "is that gradient effect at the bottom of docs really needed?". Text runs right up to the bar, which is solid. And hiding what changed is the blue square from under the title and not an ×, since "that's pretty misleading... Why not make it the same blue icon thingy?". It's filled while the changes show and an outline while they're hidden, and the row at the top has it too. On 12/24 it left the bar (286a), since the same switch was there three times over: "do we have too many duplicates of that?", and on 12/25 the row (365a), so it's only under the title. Hidden, the arrows and the count leave the bar with it.
 - **Source:** 12/23, comments 5 and 6 (`doc-bar`). Which mode shows what is a session's reading of them.
 
+### A newer look for the whole window, mixed from three
+
+![Today's window beside the three directions that were drawn](design-picks/new-look.webp)
+
+- **Won:** 363, a mix of all three. From A, what you press floats and what you read lies flat. From C, one light that says how things stand. From B, a sidebar that rests until something needs me.
+- **Lost:** any one of them alone, and glass everywhere, which makes words harder to read.
+- **Why:** "a hybrid mashup best of all worlds solution", and "i like the quiet style still for the minimalism too".
+- **Built so far** (12/25): no lines between the sidebar's sections, names there a step dimmer unless they need me, and one lighter material with a clearer edge and a deeper shadow for all that floats. The light, the sidebar as a panel and the tabs in one capsule aren't built.
+- **Source:** 12/25, `new-look`. Being built.
+
 ## Character and motion
 
 ### More of its own, not a plainer kit

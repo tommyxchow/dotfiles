@@ -67,7 +67,7 @@ export function opens(t, id, saved, el, before = (_cx) => {}) {
 }
 // The same for one that `press(cx)` opens another way.
 export function enlarges(t, id, el, press) {
-  const { corner, line } = lookOf(t);
+  const { corner, rim } = lookOf(t);
   return div()
     .id(id)
     .relative()
@@ -90,7 +90,7 @@ export function enlarges(t, id, el, press) {
           .right(6)
           .rounded(corner)
           .border_1()
-          .border_color(line)
+          .border_color(rim)
           .bg(t.popover)
           .map(raised.tip)
           .child(iconButton(`enlarge-${id}`, "mods/tc-docs/maximize-2.svg", true, t, () => {}, "Enlarge", corner - 1)),

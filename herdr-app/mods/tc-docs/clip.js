@@ -66,7 +66,7 @@ export class Clips {
   frame(t, el, { id, path, wide, high, clip }, menu) {
     const on = this.now?.file === clip.file;
     if (on) Object.assign(this.now.own, { wide, high });
-    const { line } = lookOf(t);
+    const { rim } = lookOf(t);
     return el
       .relative()
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // The picture under it would be enlarged.
@@ -91,7 +91,7 @@ export class Clips {
                   .size(PLAY)
                   .rounded_full()
                   .border_1()
-                  .border_color(line)
+                  .border_color(rim)
                   .bg(t.popover)
                   .map(raised.tip)
                   .items_center()

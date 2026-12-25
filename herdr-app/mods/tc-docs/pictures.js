@@ -112,7 +112,7 @@ export class Pictures {
   // and `run(press)` does a copy where the view it's drawn in can go before that's done.
   frame(theme, el, picture, { wide, high, opens = false, over: on = picture.id, ask = null, name = null, run = null }) {
     const t = dress(theme),
-      { corner, line } = lookOf(t),
+      { corner, rim } = lookOf(t),
       { id } = picture,
       big = Math.min(wide, high ?? wide) >= LEAST,
       button = big && this.button(t, picture, corner - 1, name, run);
@@ -135,7 +135,7 @@ export class Pictures {
             .right(INSET)
             .rounded(corner)
             .border_1()
-            .border_color(line)
+            .border_color(rim)
             .bg(t.popover)
             .map(raised.tip)
             .opacity(shows ? 1 : 0)

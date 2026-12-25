@@ -10,7 +10,7 @@ import { checking, readTextFile, settings } from "herdr";
 import { hung, textButton } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
 import { count, thousands } from "./shared/format.js";
-import { ROW, TEXT, WORDS_TALL, codeColors } from "./shared/look.js";
+import { ROW, TEXT, WORDS_TALL, codeColors, inkOn } from "./shared/look.js";
 import { basename } from "./shared/sessions.js";
 import { CodeCard, EDGES, wordsIn } from "./code-card.js";
 import { CodeLines } from "./code-lines.js";
@@ -519,7 +519,10 @@ export class NamePeek {
       letter = (view.letter * size) / settings().font_size,
       columns = Math.max(20, Math.floor(wordsIn(view, found.width ?? WIDTH) / letter)),
       pitch = Math.round(size * 1.45),
-      colors = codeColors(t);
+      // The card is lighter than the page, so a color of code that's only just clear there is a little brighter here.
+      colors = Object.fromEntries(
+        Object.entries(codeColors(t)).map(([kind, color]) => [kind, inkOn(t, color, t.popover)]),
+      );
     if (found.shown?.columns !== columns) {
       const { said, lines } = names.linesOf(found.code, found, LINES),
         laid = (lines) => {

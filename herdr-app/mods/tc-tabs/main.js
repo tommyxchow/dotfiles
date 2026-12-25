@@ -514,7 +514,7 @@ export default class Tabs extends View {
   tab(t, tab, face, { open, sheet, squeeze, wide, names }, lifted = false) {
     const {
         corner,
-        line,
+        rim,
         tab: { tall, icon, rest, over },
       } = lookOf(t),
       needs = !open && !lifted && face.state === "blocked",
@@ -551,7 +551,7 @@ export default class Tabs extends View {
           el
             .bg(liftedTab(t))
             .map(raised.tip)
-            .child(div().absolute().inset_0().rounded(corner).border_1().border_color(line)),
+            .child(div().absolute().inset_0().rounded(corner).border_1().border_color(rim)),
         )
         .when(Boolean(pic), (el) =>
           el.child(

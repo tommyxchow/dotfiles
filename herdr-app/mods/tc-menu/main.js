@@ -212,7 +212,7 @@ export default class Menu extends View {
   draw(cx) {
     const t = dress(this.motion.on(theme(), cx)),
       rows = this.rows(t),
-      { box, line, faint } = lookOf(t),
+      { box, line, rim, faint } = lookOf(t),
       framed = (props()?.tab ?? "pane") === "pane"; // Herdr opens that one, and `openMenu` every other, with no frame.
     const corner = nested(framed ? HERDRS : box, FLOAT_PAD + 1); // Its padding and the line around it in from the edge.
     const menu = v_flex()
@@ -223,7 +223,7 @@ export default class Menu extends View {
       .max_h(MOST)
       .px(FLOAT_PAD)
       .py(FLOAT_CLEAR)
-      .when(!framed, (el) => el.rounded(box).border_1().border_color(line))
+      .when(!framed, (el) => el.rounded(box).border_1().border_color(rim))
       .bg(t.popover)
       .text_size(TEXT)
       .text_color(t.foreground)

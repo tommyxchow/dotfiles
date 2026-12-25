@@ -97,7 +97,7 @@ export function floatBar(
     least = 0,
   } = {},
 ) {
-  const { box, line } = lookOf(t),
+  const { box, rim } = lookOf(t),
     at = h_flex()
       .id(id)
       .absolute()
@@ -112,7 +112,7 @@ export function floatBar(
       .max_w_full()
       .when(least > 0, (e) => e.min_w(least))
       .rounded(box)
-      .when(!bare, (e) => e.p(FLOAT_PAD).border_1().border_color(line).bg(t.popover))
+      .when(!bare, (e) => e.p(FLOAT_PAD).border_1().border_color(rim).bg(t.popover))
       .map(raised.menu)
       .text_size(TEXT)
       .line_height(WORDS_TALL)

@@ -180,7 +180,7 @@ const surface = (t, el, w = 340) =>
     .py(CARD_ENDS)
     .rounded(lookOf(t).box)
     .border_1()
-    .border_color(lookOf(t).line)
+    .border_color(lookOf(t).rim)
     .bg(t.popover)
     .map(raised.menu)
     .line_height(1.45)
@@ -264,7 +264,7 @@ const TOKENS = {
     part("How high it stands", (t) =>
       Object.entries(raised).map(([name, lift]) => [
         name,
-        div().m(8).w(96).h(44).rounded(lookOf(t).box).bg(t.popover).border_1().border_color(lookOf(t).line).map(lift),
+        div().m(8).w(96).h(44).rounded(lookOf(t).box).bg(t.popover).border_1().border_color(lookOf(t).rim).map(lift),
       ]),
     ),
   ],

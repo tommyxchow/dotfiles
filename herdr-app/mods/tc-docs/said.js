@@ -47,7 +47,7 @@ export class Said {
   // Over the pointer, or under it at the top of the page, and always inside the page.
   draw(t, room) {
     const { words, at, done, up } = this.now,
-      { corner, line } = lookOf(t),
+      { corner, rim } = lookOf(t),
       most = Math.min(WIDE, room.width - 2 * EDGE);
     const wide = Math.min(most, Math.ceil(textPx(words, TEXT) * 1.05) + 2 * PAD + 2 + (done ? ICON + GAP : 0)),
       { x, y } = at ?? { x: (room.width - wide) / 2 + OFF, y: room.height / 2 },
@@ -69,7 +69,7 @@ export class Said {
           .items_center()
           .rounded(corner)
           .border_1()
-          .border_color(line)
+          .border_color(rim)
           .bg(t.popover)
           .map(raised.tip)
           .font_family(UI_FONT)

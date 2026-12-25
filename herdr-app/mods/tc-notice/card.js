@@ -96,7 +96,7 @@ export class NoticeCard {
         .py(6)
         .rounded(box)
         .border_1()
-        .border_color(t.border)
+        .border_color(lookOf(t).rim)
         .bg(t.popover)
         .map(raised.menu)
         .text_size(TEXT)
