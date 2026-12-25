@@ -343,12 +343,21 @@ test("a day that's replaced or can't be read while another reads it in pieces is
       return new Promise(setImmediate);
     },
   };
-  const rested = async (n) => {
-    while (rests < n) await new Promise(setImmediate);
+  // The first reader stops partway until the file has changed, however long that takes the disk.
+  let atPart, goOn;
+  const partway = new Promise((resolve) => (atPart = resolve)),
+    changed = new Promise((resolve) => (goOn = resolve));
+  let parts = 0;
+  const slow = {
+    sleep: async () => {
+      if (++parts === 3) atPart();
+      if (parts >= 3) await changed;
+      return cx.sleep();
+    },
   };
   const ids = (lines) => lines.map(({ id }) => id);
-  const first = new LogReader(3).lines(cx);
-  await rested(3);
+  const first = new LogReader(3).lines(slow);
+  await partway;
   const { readTextFile } = host.state;
   host.state.readTextFile = async () => {
     throw new Error("busy");
@@ -357,6 +366,7 @@ test("a day that's replaced or can't be read while another reads it in pieces is
   host.state.readTextFile = readTextFile;
   const now = Array.from({ length: 600 }, (_, i) => "new" + i);
   writeFileSync(file, now.map((id) => line(id)).join(""));
+  goOn();
   const [a, b] = await Promise.all([first, new LogReader(3).lines(cx)]);
   assert.deepEqual([ids(a), ids(b)], [now, now]);
 });
