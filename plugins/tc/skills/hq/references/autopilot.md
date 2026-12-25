@@ -17,7 +17,7 @@ Check what would stop while I'm gone, say it in one message, then carry on witho
   # Windows, eight hours
   powershell.exe -NoProfile -NonInteractive -Command - <<'PS'
   $power = Add-Type -PassThru -Namespace HQ -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);'
-  1..480 | ForEach-Object { [void]$power::SetThreadExecutionState(1); Start-Sleep 60 }
+  [void]$power::SetThreadExecutionState(2147483649); Start-Sleep 28800 # Held until this ends. A call a minute let the PC sleep on 12/25.
   PS
   ```
 
