@@ -137,10 +137,12 @@ const PIN_SLIP = 1;
 const LATE_MS = 1000;
 
 const VEIL = 0.15;
+/** @import { MenuRow } from "./menu.js" */
 export class PageBar {
   constructor(cx) {
     this.closing = new Map(); // The docs whose tab was just closed here, by key, as { at, on }: when, and whether it was the one up.
     this.motion = new Motion();
+    this.watching = null; // The timer that looks after it.
     this.light = checking() ? div() : cx.new(Light, { own: { pane: () => this.pane, down: HEAD } });
     this.pages = new Menu("pages", cx);
     this.places = new Menu("place", cx);
@@ -468,6 +470,7 @@ export class PageBar {
             .flex_none(),
         )
         .when(!(reading && short), (e) => e.child(page.name));
+    /** @type {MenuRow[]} */
     const rows = PAGES.map(({ id, name, icon }) => ({
       id: `page-${id}`,
       label: name,
@@ -486,6 +489,7 @@ export class PageBar {
             .gap(8)
             .children([left, div().text_color(lookOf(t).faint).child(agoShort(at, this.openedAt))].filter(Boolean))
         : left;
+    /** @type {MenuRow[]} */
     const back = closed.map((doc, i) => ({
       id: `closed-${doc.key}`,
       title: i ? null : together > closed.length ? `Last ${closed.length} closed` : "Recently closed",

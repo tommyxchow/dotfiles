@@ -27,6 +27,7 @@ export class TabAsks {
     this.at = -1;
     this.handle = cx.focus_handle();
     this.had = false; // The row the arrow keys are on, and whether the list has had them.
+    this.back = null; // Called as Escape or a second press closes it, for the keyboard to go back.
   }
 
   // Puts the list on `trigger`, a tab drawn with `lit` under `id`. `list` is { heading, rows, more, others }: a row is

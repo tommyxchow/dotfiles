@@ -244,7 +244,7 @@ function waitsFor(motion) {
   if (was?.page && now.page && was.page !== now.page && was.tab === now.tab && !isStill()) hush(SLIDES);
 }
 // The four in a row, each at its own place.
-function pagesAt(t, all, { slides, named = false, fades } = {}) {
+function pagesAt(t, all, { slides = null, named = false, fades = null } = {}) {
   waitsFor(t.motion);
   const moves = isStill() ? undefined : (el, side) => el.transition(side, slides ?? { duration: 1 });
   const lefts = all.map((_, i) => all.slice(0, i).reduce((sum, { width }) => sum + width + GAP, 0)),

@@ -8,6 +8,7 @@ import { field } from "./field.js";
 import { ICON, ROW } from "./look.js";
 import { isStill } from "./motion.js";
 
+/** @type {Transition} */
 const OPENS = { duration: 160, easing: "ease-out" };
 const LOOK_MS = 500; // How often it looks whether this window is back in front.
 const isAway = () => globalThis.window?.is_window_active?.() === false;

@@ -17,6 +17,7 @@ export const CHANGES_SENDING = "tc.changes.sending";
 export const changesSending = () =>
   Object.values(shared(CHANGES_SENDING) ?? {}).some((at) => Date.now() - at < SEND_LIMIT);
 
+/** @type {(mod: string) => `${string}.tabFrom`} */
 const fromOf = (mod) => `${mod}.tabFrom`,
   FROM_MS = 10000;
 

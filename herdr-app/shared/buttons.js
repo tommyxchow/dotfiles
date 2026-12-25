@@ -216,7 +216,7 @@ const CHOICE_PAD = 9,
   CHOICE_ICON = 28;
 const TRACK = 2; // Around the choices, so the whole thing is a row tall like its neighbors.
 export const iconSwitchPx = (count) => 2 * TRACK + count * CHOICE_ICON;
-const choicePx = ({ label, icon }) => (icon ? CHOICE_ICON : 2 * CHOICE_PAD + textPx(label, TEXT));
+const choicePx = ({ label, icon = null }) => (icon ? CHOICE_ICON : 2 * CHOICE_PAD + textPx(label, TEXT));
 export const switchPx = (labels) => 2 * TRACK + labels.reduce((sum, label) => sum + choicePx({ label }), 0);
 // The picked one has a chip, and a press sends it to the next one like a real switch: it slides there as wide as that one is,
 // turns around when another is pressed on the way, and the words it passes over light up only where it is. So the words are there
