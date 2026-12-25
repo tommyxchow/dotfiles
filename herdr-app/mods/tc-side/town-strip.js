@@ -1,21 +1,23 @@
 // Today's town at the sidebar's bottom, small, in a place of its own that's always as high: the houses are what shipped (draw-town.mjs draws
 // them with the card's), and before them stand the sessions that run now. One at work is in a lit stall, one at rest is asleep, one that
 // finished stands there, and one that needs you waves. The list over it gives way (`gives` in sections.js), and where that's too short only
-// they're there, on their bit of ground. There's always something, with nothing shipped and no session either. It never moves by itself: a new
-// picture fades in as something ships, and that's all.
+// they're there, on their bit of ground. There's always something, with nothing shipped and no session either. A new picture fades in as something ships,
+// and now and then something moves in it for a few seconds (town-moves.js, `mayMove`). Otherwise it's still.
 //
 // Now and then one of them says a few words, one at a time and each thing once a day (SAYINGS). To stop that, empty the list.
 
 import { div, image } from "gpui-kit";
 import { dayOf } from "./shared/activity.js";
 import { isTyping } from "./shared/keep-typing.js";
+import { hushed } from "./shared/quiet.js";
 import { textPx } from "./shared/lines.js";
 import { isDark, lookOf, raised } from "./shared/look.js";
-import { NEXT, pop } from "./shared/motion.js";
+import { NEXT, isStill, pop } from "./shared/motion.js";
 import { shippedIn } from "./shared/shipped.js";
 import { tipOn } from "./shared/tip.js";
 import { at, box, down, solid } from "./shared/shapes.js";
 import { stateSaid, urgency } from "./shared/work-states.js";
+import { TownMoves } from "./town-moves.js";
 import { BLOCK, GROUND, MELTS, PETS, SHORE, SLOPE, STRIP_HIGH, WIDE, skyAt } from "./town.js";
 
 const PICTURE = WIDE * BLOCK,
@@ -149,11 +151,23 @@ export function sayingOf(told, said, rested) {
   return null;
 }
 
+// When something moves in it (town-moves.js): as something ships, as a session finishes, and with the pointer at rest there for a moment. The
+// first two come many times an hour with several sessions at work, so there's a while between any two.
+const RESTS_FOR_MS = 400,
+  APART_MS = { news: 2 * 60_000, pointer: 10_000 };
+const ENDED = ["done", "shipped"],
+  RAN = ["working", "waiting"];
+
 const SAID = "town.said";
 export class TownStrip {
-  // `town` keeps the pictures (town-picture.js).
-  constructor(town) {
+  // `town` keeps the pictures (town-picture.js), and `paint(cx)` draws the sidebar's own view, for what moves (town-moves.js).
+  constructor(town, paint = () => {}) {
     this.town = town;
+    this.moves = new TownMoves(paint);
+    this.others = () => false; // Whether something else in the sidebar moves, set by the view.
+    this.movedAt = -Infinity;
+    this.scrolled = 0;
+    this.states = new Map(); // How each session stood at the last draw.
     this.places = new Map();
     this.pets = [];
     this.form = null;
@@ -173,10 +187,13 @@ export class TownStrip {
   leave() {
     this.form = this.shown = this.under = this.bubble = null;
     this.over = false;
+    this.states = new Map();
   }
 
   // Four times a second while the sidebar can be seen. `log` is the sidebar's, and `scrolled` when the list last was.
   tick(cx, { log, scrolled }, now = Date.now()) {
+    this.scrolled = scrolled;
+    this.moves.check(cx);
     if (this.tickedAt !== null && now - this.tickedAt > GAP_MS) this.leftAt ??= this.tickedAt;
     this.tickedAt = now;
     const isBehind = globalThis.window?.is_window_active?.() === false;
@@ -245,6 +262,31 @@ export class TownStrip {
     localStorage.setItem(SAID, JSON.stringify({ day: dayOf(now), keys: [...keys] }));
   }
 
+  // Whether something may move in it now. Asked again at each step, so what comes up in the middle ends it.
+  mayMove(now = Date.now()) {
+    return (
+      this.form === "town" &&
+      this.isUp &&
+      Boolean(this.shown?.spots) &&
+      !isStill() &&
+      globalThis.window?.is_window_active?.() !== false &&
+      !hushed() &&
+      !isTyping() &&
+      !this.bubble && // Or it would fall over what one of them says.
+      now - this.scrolled > SETTLES_MS &&
+      !this.others()
+    );
+  }
+  // `why` is one of APART_MS.
+  wakes(cx, why) {
+    const isFree = () => Date.now() - this.movedAt >= APART_MS[why] && !this.moves.on && this.mayMove();
+    if (!isFree()) return;
+    cx.spawn(async (cx) => {
+      if (!(await this.town.isCalm()) || !isFree() || (why === "pointer" && !this.over)) return;
+      if (this.moves.start(cx, () => this.mayMove())) this.movedAt = Date.now();
+    });
+  }
+
   // How high its place is.
   high(wide, form = this.form) {
     return placeOf(form, wide, Math.max(this.shown?.stripHigh ?? 0, this.under?.stripHigh ?? 0));
@@ -260,7 +302,12 @@ export class TownStrip {
     this.form = form;
     this.pets = picture ? pets : [];
     this.places = placesOf(this.places, this.pets, placesIn(wide));
+    const states = new Map(pets.map(({ address, state }) => [address, state])),
+      isEnd = [...states].some(([one, state]) => ENDED.includes(state) && RAN.includes(this.states.get(one)));
+    this.states = states;
+    if (isEnd) cx.timer.after(NEXT, (cx) => this.wakes(cx, "news"));
     if (picture?.key !== this.shown?.key) {
+      const isNews = this.shown && picture?.rows.length > this.shown.rows.length;
       this.under = this.shown;
       this.shown = picture;
       this.isIn = this.isUp = false;
@@ -274,6 +321,7 @@ export class TownStrip {
           this.under = null;
           this.isUp = true;
           cx.notify();
+          if (isNews) this.wakes(cx, "news");
         });
       });
     }
@@ -362,8 +410,10 @@ export class TownStrip {
         .relative()
         .w(wide)
         .h(high)
-        .on_hover((over) => {
+        .on_hover((over, cx) => {
           this.over = over;
+          const rest = (this.rest = over ? {} : null);
+          if (over) cx.timer.after(RESTS_FOR_MS, (cx) => this.rest === rest && this.wakes(cx, "pointer"));
         })
         .overflow_hidden()
         .children(behind)
@@ -380,6 +430,16 @@ export class TownStrip {
             : [],
         )
     );
+  }
+  // What moves in it, over all of it.
+  moving(wide) {
+    const picture = this.shown,
+      its = this.sizeOf(picture, wide);
+    return this.moves.draw(this.form === "town" ? picture : null, {
+      left: Math.round((wide - PICTURE * its) / 2),
+      bottom: -CUT.town * its,
+      its,
+    });
   }
   // Where a place is, in px: its middle, and how far up.
   spot({ address, state }, wide) {

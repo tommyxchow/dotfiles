@@ -1,5 +1,6 @@
 // Draws the town on the card behind "48 shipped today" (shipped-card.js), which town-picture.js runs with Node as something ships:
 //
+//   node draw-town.mjs battery      says { battery }, whether this computer runs on it, for what moves in the sidebar's town
 //   node draw-town.mjs '{ "folder", "key", "theme", "now", "beats", "most", "rows": [{ "id", "at", "app" }], "fresh": [id], "launches", "crew": [app] }'
 //
 // It says { drawn }, with what it `lacks` when a launch had to do without its parts, { waits: <why> } for what passes by itself, `soon` or not, or { fails: <why> }, `never` to be tried again today. The folder ends up with the last few pictures and
@@ -27,6 +28,7 @@ import { memoryNow } from "./machine.mjs";
 import { BLOCK, DRAWING, GROUND, PETS, SAYS, SLOPE, WIDE, seasonOf, skyAt, townOf } from "./town.js";
 import { build, petsOf, rocketOf } from "./town-blocks.mjs";
 import { BOX } from "./town-box.mjs";
+import { spotsOf } from "./town-spots.mjs";
 import { alone, heaven, packed, photograph, setting, shader } from "./town-light.mjs";
 
 export const LIST = "town.json";
@@ -192,6 +194,7 @@ export async function drawTown(
     // The sidebar's, with nothing behind it, and the ones who stand in it, which only look different by the light and what they wear.
     const small = townOf({ rows, now, isStrip: true }),
       pets = `pets-${[DRAWING, theme, sky, holiday + 1].join("-")}.webp`;
+    let spots = null; // What can move in it (town-moves.js).
     const strip = async () => {
       const clear = { words: [0, 0, 1, 1], mostBehind: 1, mostMs: BRIEF_MS },
         cut = (told) => alone(told, 0);
@@ -206,7 +209,9 @@ export async function drawTown(
         };
         put(folder, pets, Buffer.from((await shoot(box, petsOf(how), clear, cut)).shots[0], "base64"));
       }
-      const { shots, ...rest } = await shoot(small, build(small, how), clear);
+      const town = build(small, how),
+        { shots, ...rest } = await shoot(small, town, clear);
+      spots = spotsOf(small, town.fires);
       files.strip = shots[0];
       took = scene ? took : rest;
     };
@@ -226,6 +231,7 @@ export async function drawTown(
           pets: names.strip && pets,
           stripHigh: small.high,
           stripSpans: small.spans,
+          spots,
           theme,
           now,
           beats,
@@ -261,6 +267,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(new URL(im
   try {
     setPriority(constants.priority.PRIORITY_BELOW_NORMAL);
   } catch {}
+  if (process.argv[2] === "battery") {
+    console.log(JSON.stringify({ battery: await onBattery() }));
+    process.exit();
+  }
   const launch = async (size) =>
     (await import(pathToFileURL(join(homedir(), ".claude/skills/uat/walk.mjs")).href)).launchChrome(size);
   console.log(JSON.stringify(await drawTown(JSON.parse(process.argv[2]), { launch })));

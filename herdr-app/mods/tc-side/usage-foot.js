@@ -32,7 +32,7 @@ const EVERY_MS = 10_000,
   READ_MS = 8000;
 // From where each runs high. HQ starts nothing over the first. The system still has room to work in under the second.
 const HIGH = { cpu: 80, memory: 85, limit: NEARLY };
-const FILE = () => `${home().replace(/\\/g, "/")}/.local/state/herdr-machine.json`;
+export const FILE = () => `${home().replace(/\\/g, "/")}/.local/state/herdr-machine.json`;
 const KEPT = "limits",
   ID = "usage";
 // In the order they stand in. The limit's is there only for a plan that has one.

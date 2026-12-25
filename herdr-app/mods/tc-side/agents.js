@@ -398,7 +398,7 @@ export class AgentList {
     this.cards = new HoverCards();
     this.finished = new Finished();
     this.town = new TownPicture(); // Today as a small town, for the card on what shipped.
-    this.strip = new TownStrip(this.town); // The same at the list's bottom.
+    this.strip = new TownStrip(this.town, (cx) => this.redraw(cx)); // The same at the list's bottom.
     this.town.redraw = (cx) => this.redraw(cx);
     this.views = null; // each row's own (shared/row-views.js), set by the view
     this.finishes = new Finishes(); // which just finished

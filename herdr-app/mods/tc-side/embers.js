@@ -98,7 +98,8 @@ export class Embers {
       );
   }
   // The live ones, for over that in the sidebar's own view. With less motion asked for, or nobody to see it, they rest.
-  glowing(t, wide) {
+  // `isHeld` keeps them lit and still, for while the small town moves (town-moves.js).
+  glowing(t, wide, isHeld = false) {
     if (!this.lit || isStill() || window()?.visible === false) return [];
     const { px, left } = placed(wide),
       color = GLOWS[themeOf(t)],
@@ -122,7 +123,7 @@ export class Embers {
               .top(px / 2 - WHEEL / 2 - far * Math.sin(turned))
               .size(WHEEL)
               .text_color(color)
-              .spin(round),
+              .when(!isHeld, (el) => el.spin(round)),
           );
       });
   }

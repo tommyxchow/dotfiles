@@ -7,6 +7,7 @@ import { warn } from "./tc.js";
 import { columnsOf, halfOf } from "./town-wheels.js";
 import { dayOf } from "./shared/activity.js";
 import { appOf } from "./shared/activity-view.js";
+import { FILE } from "./usage-foot.js";
 import { isTyping } from "./shared/keep-typing.js";
 import { isDark } from "./shared/look.js";
 import { NEXT, isStill } from "./shared/motion.js";
@@ -49,6 +50,11 @@ const FALLS_UNTIL = [
 // The windows are dark until the card has come in.
 const LIGHTS_MS = 240;
 const LEFT_MS = 1000; // From then until the rocket has left its pad, however many windows were new.
+// What moves in the sidebar's town asks for the battery no more often than this, and a drawing tells it for free. From this much memory on, as the
+// drawing has it, nothing moves, and neither with a reading older than that.
+const PLUGGED_MS = 10 * 60_000,
+  FULL = 85,
+  READING_MS = 60_000;
 const SEEN = "town.seen";
 // Passing yesterday launches a rocket, and the most in a week one more, each shown going up once.
 const launchIn = ({ beats, most }) => (most ? 2 : beats ? 1 : 0);
@@ -74,6 +80,7 @@ export class TownPicture {
     this.asked = null; // What a picture of now would show, and what the words over it say.
     this.lookAt = this.after = 0;
     this.began = -Infinity; // When what runs now did.
+    this.power = null; // Whether it ran on its battery, as { battery, at }.
     this.nth = null;
     this.falls = null;
     this.night = null;
@@ -148,6 +155,7 @@ export class TownPicture {
         if (this.has(asked.key)) return;
         const said = await this.ask(asked);
         this.after = Date.now() + this.waits(said);
+        if (said.drawn || said.waits === "on battery") this.power = { battery: !said.drawn, at: Date.now() };
         if (said.fails ?? said.lacks) warn("town", said.fails ?? said.lacks);
         if (!said.drawn) return;
         await this.load(cx);
@@ -177,17 +185,32 @@ export class TownPicture {
     }
     if (this.pictures[0]?.key !== newest?.key) this.redraw(cx);
   }
+  // Whether this computer has room to spare for something that only looks nice: it's plugged in and its memory isn't short. What can't be told is no.
+  async isCalm() {
+    try {
+      const { at, memory } = JSON.parse(await readTextFile(FILE()));
+      if (Date.now() - at > READING_MS || typeof memory !== "number" || memory >= FULL) return false;
+    } catch {
+      return false;
+    }
+    if (!this.power || Date.now() - this.power.at > PLUGGED_MS) {
+      const said = await this.script("battery", LIMIT_MS);
+      this.power = { battery: said.battery ?? true, at: Date.now() };
+    }
+    return !this.power.battery;
+  }
   // Only ids, times and programs go to the script, since a command's words can be read by anything on this computer.
-  async ask({ day: _day, ...asked }) {
+  ask({ day: _day, ...asked }) {
     const seen = this.seen(asked.now),
       fresh = asked.rows.map(({ id }) => id).filter((id) => !seen.ids.has(id)),
       launches = !isStill() && launchIn(asked) > seen.launch,
       told = JSON.stringify({ ...asked, fresh, launches, folder: `${appHome().replace(/\\/g, "/")}/${FOLDER}` });
-    const r = await exec("node", [`${appHome()}/mods/tc-side/draw-town.mjs`, told], { timeout: LIMIT_MS }).catch(
-      (err) => ({
-        stderr: String(err?.message ?? err),
-      }),
-    );
+    return this.script(told, LIMIT_MS);
+  }
+  async script(what, timeout) {
+    const r = await exec("node", [`${appHome()}/mods/tc-side/draw-town.mjs`, what], { timeout }).catch((err) => ({
+      stderr: String(err?.message ?? err),
+    }));
     try {
       return JSON.parse(r.stdout);
     } catch {

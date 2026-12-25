@@ -39,6 +39,17 @@ function fresh(state = {}) {
 }
 const glows = (embers, wide = 399) => embers.glowing(theme(), wide).length;
 
+test("held still while the small town moves, the same blocks are lit and none turns", () => {
+  const { embers, all, cx } = fresh();
+  embers.look(true, true, cx);
+  all();
+  const drawnWith = (isHeld) => embers.glowing(theme(), 399, isHeld),
+    turning = (isHeld) =>
+      findAll({ children: drawnWith(isHeld) }, (el) => el.calls?.some(([name]) => name === "spin")).length;
+  assert.equal(drawnWith(true).length, drawnWith(false).length);
+  assert.deepEqual([turning(false), turning(true)], [drawnWith(false).length, 0]);
+});
+
 test("they're lit while something needs you, and go out a step at a time once nothing does, in under a second and a half", () => {
   const { embers, drawn, cx, all, next } = fresh();
   assert.equal(glows(embers), 0, "nothing is known yet");

@@ -167,6 +167,7 @@ function building(b, one, { size, floor, isCold }, front, { fresh, isTallest, it
             [x + (wide > 10 ? 2 : 1), 3],
             [x + wide - (wide > 10 ? 5 : 4), 3],
           ];
+  one.panes = [];
   const sill = (left, y, across) =>
     b.box([left, y, front - 1], [across, 1, 1], (i) => sillOf(year, shade(wall, 1.3), left + i, y));
   items.forEach(({ id }, j) => {
@@ -177,6 +178,7 @@ function building(b, one, { size, floor, isCold }, front, { fresh, isTallest, it
     panes.forEach(([left, across], n) => {
       const its = chance(hour * 31 + j, n + 20),
         glass = newest ? "#ffe2ae" : its > 0.6 ? "#ff9340" : "#ffab52";
+      one.panes.push([left, y, across, high]);
       b.box([left, y, front], [across, high, 1], null, KIND.air);
       b.box([left, y, front + 1], [across, high, 1], glass, isFresh ? KIND.fresh : KIND.window);
       b.light(
@@ -473,7 +475,7 @@ export function build(
   }
   // Small, its windows are a few blocks each, and it's their light on the ground that makes it a town at night.
   const lights = scene.isStrip ? b.lights.map((one) => one.map((v, i) => (i > 4 && i < 8 ? v * 3 : v))) : b.lights;
-  return { blocks: b.all, deep: b.deep, lights, flame };
+  return { blocks: b.all, deep: b.deep, lights, flame, fires: scene.isCold ? fires : [] };
 }
 
 // The rocket by itself, where `built` has it, for the card to move.
