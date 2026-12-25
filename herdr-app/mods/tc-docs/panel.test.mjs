@@ -508,11 +508,17 @@ test("a listing that fails says so and can be tried again", async () => {
   assert.ok(find(draw(), "retry"));
 });
 
-// Time passing on the page, in seconds, with the pointer moving over it or not.
+// Time passing on the page, in seconds, with the pointer moving over it or not. It's drawn each second and whenever it asks for that.
 function pass(seconds, { docs, draw, cx }, moving = true) {
+  let drawn = null;
+  const its = { ...cx, notify: () => (drawn = null) };
   for (let i = 0; i < seconds * 5; i++) {
-    if (moving) find(draw(), "docs").handlers.on_mouse_move({}, cx);
-    docs.reading(cx);
+    if (moving) {
+      if (i % 5 === 0) drawn = null;
+      drawn ??= find(draw(), "docs");
+      drawn.handlers.on_mouse_move({}, its);
+    }
+    docs.reading(its);
   }
 }
 const statusOf = (page, name) => {
