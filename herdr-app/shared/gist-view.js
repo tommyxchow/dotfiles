@@ -117,10 +117,10 @@ const keyOf = ({ id, report, at, change }) => [id, report, at, change].join("\n"
   whole = ({ kind }) => kind === "decided" || kind === "wrong"; // Which have no report to read.
 
 // The entries a view draws, each read once, ahead of its card: one that grew under the pointer would move what's being read.
-// `find` looks for an entry's picture (saved-picture.js).
+// `find` looks for an entry's picture (saved-picture.js), and `found(picture, cx)` hears of each, once the entry can be drawn.
 export class Gists {
-  constructor({ read, find }) {
-    Object.assign(this, { read, find, known: new Map(), asked: new Map(), landed: 0, wake: null });
+  constructor({ read, find, found = null }) {
+    Object.assign(this, { read, find, found, known: new Map(), asked: new Map(), landed: 0, wake: null });
   }
 
   // Asked for in a draw, where nothing can be read, and read by `watch`.
@@ -173,6 +173,7 @@ export class Gists {
     const turn = ++this.landed;
     if (this.asked.size) await cx.sleep(50);
     if (turn === this.landed) cx.notify();
+    if (picture) await this.found?.(picture, cx);
   }
 
   // False until its first report is read, for a view that would rather wait a frame than change its words. One that takes longer isn't worth waiting for.

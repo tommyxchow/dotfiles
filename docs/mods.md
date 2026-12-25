@@ -180,7 +180,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   The words are out of the whole report, without how the work got there (`HOW`), what was checked (`CHECKED`) and lists meant for the next
   builder (`ASIDE`). When a card says something odd, print what it picks for every report on this machine before changing one of those
   lists, since a word that fixes one hides another.
-  The picture on top is the one its agent saved for its card on Home, and `shared/saved-picture.js` finds it.
+  The card's title comes first, and the picture its agent saved for its card on Home (`shared/saved-picture.js` finds it) is a thumbnail beside it, in one size
+  on every card (`shared/thumbs.js`). `small-picture.mjs` cuts it once, outside a draw: the busiest part of a tall or a wide one, and a tiny one whole.
 - **The three rings at the sidebar's foot are `usage-foot.js` in `tc-side`, and `machine.mjs` reads the computer for them.** `meters.js` draws one: a ring around a 12px icon,
   a pixel to a line. The first is the Claude limit nearest its end, off the sessions' labels, and with no limits the budget as Home last counted it, or not there with neither. CPU is the share of
   time the cores weren't idle, never Windows' "Processor Utility", which reads near 100% on a PC that only runs fast. Every window shares one reading in

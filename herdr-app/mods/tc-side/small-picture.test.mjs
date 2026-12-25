@@ -5,17 +5,42 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { launchChrome } from "../../../plugins/tc/skills/uat/walk.mjs";
 import { ownTemp, tempFolder } from "../../test/temp-folder.mjs";
-import { smaller } from "./small-picture.mjs";
+import { cutPng, openPng } from "../tc-docs/png.mjs";
+import { busiest, smaller } from "./small-picture.mjs";
+
+// One gray pixel.
+const dot = Buffer.from(
+  "89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b550000000a49444154789c636800000082008177cd72b60000000049454e44ae426082",
+  "hex",
+);
+// A picture `width` by `height`, black but where `color(x, y)` says.
+const painted = (width, height, color) =>
+  cutPng(openPng(dot), {
+    crop: [0, 0, 1, 1],
+    of: 1,
+    size: [width, height],
+    paint: (pixels) => {
+      for (let i = 0; i < width * height; i++)
+        pixels.set([...(color(i % width, Math.floor(i / width)) ?? [0, 0, 0]), 255], i * 4);
+    },
+  });
+const seen = (bytes) => {
+  const png = openPng(bytes);
+  let all;
+  cutPng(png, {
+    crop: [0, 0, png.width, png.height],
+    of: png.width,
+    size: [png.width, png.height],
+    paint: (pixels) => (all = Buffer.from(pixels)),
+  });
+  return { ...png, at: (x, y) => [...all.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 3)] };
+};
 
 test("a PNG is made small with no browser, and one too big to open is left to the Inbox", async () => {
   const dir = tempFolder("small-png-"),
     at = (name) => join(dir, name),
     noBrowser = () => assert.fail("it opened a browser");
-  // One gray pixel, and the same file saying it's 16,000 across and down.
-  const dot = Buffer.from(
-    "89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b550000000a49444154789c636800000082008177cd72b60000000049454e44ae426082",
-    "hex",
-  );
+  // One gray pixel saying it's 16,000 across and down.
   const huge = Buffer.from(dot);
   huge.writeUInt32BE(16_000, 16);
   huge.writeUInt32BE(16_000, 20);
@@ -30,6 +55,55 @@ test("a PNG is made small with no browser, and one too big to open is left to th
   );
   const bytes = await readFile(at("dot-small.png"));
   assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20), existsSync(at("huge-small.png"))], [4, 2, false]);
+});
+
+test("a thumbnail is the busiest part of a tall or a wide picture, in its own proportions, and starts between two lines", async () => {
+  const dir = tempFolder("thumb-"),
+    at = (name) => join(dir, name),
+    noBrowser = () => assert.fail("it opened a browser"),
+    red = [255, 0, 0],
+    blue = [0, 0, 255];
+  // Lines of words 6 tall and 14 apart, only far down it, under a lone blue mark at its top.
+  const words = (along, across) => along >= 300 && along < 420 && along % 20 < 6 && across % 4 < 2;
+  await writeFile(
+    at("tall.png"),
+    painted(100, 500, (x, y) => (words(y, x) ? red : x < 3 && y < 3 ? blue : null)),
+  );
+  await writeFile(
+    at("wide.png"),
+    painted(500, 100, (x, y) => (words(x, y) ? red : x < 3 && y < 3 ? blue : null)),
+  );
+  await smaller(
+    ["tall", "wide"].map((name) => ({
+      from: at(`${name}.png`),
+      to: at(`${name}-thumb.png`),
+      width: 100,
+      height: 100,
+      part: true,
+    })),
+    noBrowser,
+  );
+  for (const name of ["tall", "wide"]) {
+    const it = seen(await readFile(at(`${name}-thumb.png`))),
+      lit = (along) => Array.from({ length: 100 }, (_, i) => (name === "tall" ? it.at(i, along) : it.at(along, i)));
+    const rows = Array.from({ length: 100 }, (_, i) => lit(i).some(([r]) => r > 200));
+    assert.deepEqual([it.width, it.height], [100, 100], name);
+    assert.ok(rows.filter(Boolean).length >= 5 * 6, `${name}: it has the words`);
+    assert.ok(!rows[0] && !rows[99], `${name}: no line of words is cut at its edge`);
+  }
+});
+
+test("a thumbnail starts where its picture does, with the heading there, unless that part has far less in it", async () => {
+  const at = join(tempFolder("thumb-top-"), "page.png"),
+    red = [255, 0, 0];
+  // A heading alone at the top, then lines close together down to the end.
+  const page = (x, y) => (y >= 4 && y < 12 ? x % 4 < 2 && x < 60 : y >= 30 && y % 10 < 5 && x % 4 < 2) && red;
+  await writeFile(
+    at,
+    painted(100, 400, (x, y) => page(x, y) || null),
+  );
+  const [, top] = busiest(openPng(await readFile(at)), { width: 100, height: 100 });
+  assert.equal(top, 0);
 });
 
 // Opens a real headless Chrome, which both CI runners have.

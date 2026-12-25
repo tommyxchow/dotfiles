@@ -1168,6 +1168,52 @@ test("the card on what shipped has the hills with the count over them, and each 
   );
 });
 
+test("an entry's card has its picture as a thumbnail beside its title, in one size whatever its shape, and a press opens it big", async (t) => {
+  atOne(t);
+  const noon = new Date().setHours(12, 0, 0, 0),
+    entry = shippedAt("p", noon, "fix(nav): keep the menu still"),
+    { side, row, restOn, cx } = await sidebar({ log: [entry] });
+  const theme = (wide, high) => ({
+    big: { image: "side-images/big.png", width: wide, height: high, ground: null },
+    small: { image: "side-images/small.png", width: wide / 4, height: high / 4, ground: null },
+  });
+  const known = { gist: side.sections.gists.of(entry), again: Infinity, tries: 1 },
+    has = (picture) => side.sections.gists.known.set("p", { ...known, picture });
+  has(null);
+  restOn("activity-p");
+  assert.equal(row("opened-activity-p"), null, "with no picture there's no room for one");
+  const sizes = [
+    [398, 90],
+    [170, 224],
+    [40, 20],
+  ].map(([width, height]) => {
+    side.sections.cards.hide(cx);
+    has({ dark: theme(width, height), light: null, full: "/home/me/docs/nav/after.png" });
+    const card = restOn("activity-p"),
+      [frame] = findAll(row("opened-activity-p"), (n) => style(n, "overflow_hidden") !== undefined);
+    return [style(card, "w"), ...["w", "h"].map((side) => style(frame, side))];
+  });
+  assert.deepEqual(new Set(sizes.map(String)).size, 1);
+  const shown = () => findAll(row("opened-activity-p"), (n) => n.kind === "image")[0].arg,
+    was = shown();
+  side.sections.gists.picture(entry).dark.thumb = { image: "side-images/cut.png", part: true, width: 94, height: 50 };
+  assert.equal(shown(), was, "one cut while you look is in the next card");
+  row("opened-activity-p").handlers.on_click({}, cx);
+  const [, opened] = host.ran.findLast(([name]) => name === "openOverlay");
+  assert.equal(opened.props.file, "/home/me/docs/nav/after.png");
+  assert.equal(row("opened-activity-p"), null, "and its card is gone");
+});
+test("a picture the sidebar finds for an entry has its thumbnail cut before its card opens", async () => {
+  const entry = shippedAt("p", new Date().setHours(12, 0, 0, 0), "fix(nav): keep the menu still"),
+    { side, cx } = await sidebar({ log: [entry] }),
+    { gists, thumbs } = side.sections,
+    cut = [];
+  const saved = { dark: { big: { image: "side-images/big.png", width: 398, height: 90 } }, light: null };
+  gists.find = async () => saved;
+  thumbs.make = async (all) => (cut.push(...all), true);
+  await gists.look({ entry, key: "p" }, { ...cx, sleep: async () => {} });
+  assert.deepEqual(cut, [saved.dark]);
+});
 test("past yesterday's count a rocket goes up as the card opens, and again on a press, and with less motion asked for it's just there", async (t) => {
   atOne(t);
   const { log } = town(),
