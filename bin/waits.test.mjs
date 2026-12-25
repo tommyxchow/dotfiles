@@ -19,6 +19,21 @@ test("a loop round a sleep is a wait for as long as it took, and a sleep in a co
   });
   assert.equal(waitOf("sleep 60", 12).seconds, 12, "one that was stopped");
   assert.equal(waitOf("node --test bin/x.test.mjs", 90), null);
+  for (const written of [
+    `git commit -m "fix: sleep 30 is gone"`,
+    "grep -c 'sleep 30' try.sh # don't sleep 5",
+    "cat > a.sh <<'E'\nwhile true; do sleep 9; done\nE\nbash -n a.sh",
+  ])
+    assert.equal(waitOf(written, 90), null, written);
+  for (const run of [
+    `grep -c "x" a; timeout 9 bash -c 'sleep 5; ls'`,
+    `pwsh -NoProfile -c "Start-Sleep 5"`,
+    "bash <<'E'\necho 'sleep 9'\nsleep 5\nE",
+    `out="$(sleep 5; grep -c 'sleep 9' f)"`,
+    "echo it\\'s; sleep 5; echo 'x'",
+  ])
+    assert.equal(waitOf(run, 90)?.seconds, 5, run);
+  assert.equal(waitOf('out="$(until grep -q GREEN f; do sleep 5; done; cat f)"', 90).seconds, 90);
 });
 
 test("each look adds only what's new, over a day's end and a command still running at the last one", () => {

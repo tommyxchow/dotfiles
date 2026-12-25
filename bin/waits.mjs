@@ -14,12 +14,30 @@ const KINDS = [
   ["a private Herdr window", /HERDR_APP_HOME|try\.sh|herdr-app (?:do|shot|status)|\bshot\b|\.png\b/],
   ["a job they started", /tasks[\\/]+\w+\.output|\b(?:grep|tail|cat)\b[^|;&]*(?:\.(?:txt|log|out|output)\b|\$\w+)/],
 ];
+// A command without what it only writes, looks for or says: a heredoc, a comment, and text in quotes. What a shell is told to run stays, and
+// so does what runs inside a text.
+const TO_A_SHELL = /(?:^|[\n;&|(])\s*(?:\S*\/)?(?:ba|z|da)?sh(?:\.exe)?(?:\s+-\S+)*\s*$/;
+const ran = (command) =>
+  command
+    .replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n([\s\S]*?)\n\s*\2(?=\n|$)/g, (_, _quote, _end, rest, script, at) =>
+      TO_A_SHELL.test(command.slice(0, at)) ? `${rest}\n${script}` : rest,
+    )
+    .replace(
+      /\\[\s\S]|(\b(?:(?:ba|z|da|pw)?sh|powershell)(?:\.exe)?\s+(?:-\w+\s+)*-\w*c\s+|-Command\s+)?("(?:\\[\s\S]|[^"\\])*"|'[^']*')|(?<!\S)#.*/g,
+      (all, shell, text) => {
+        if (all.startsWith("\\")) return all;
+        if (shell) return ` ${text.slice(1, -1)} `;
+        const inside = text?.startsWith('"') ? [...text.matchAll(/\$\(((?:[^()]|\([^()]*\))*)\)/g)] : [];
+        return ['""', ...inside.map(([, runs]) => ran(runs))].join("; ");
+      },
+    );
 // What a command waits for and for how many seconds, or null seconds for as long as it takes. Null when it doesn't wait.
 function planOf(command) {
-  const sleeps = [...command.matchAll(SLEEP)].map(([, a, b]) => Number(a ?? b));
+  const runs = ran(command),
+    sleeps = [...runs.matchAll(SLEEP)].map(([, a, b]) => Number(a ?? b));
   if (!sleeps.length) return null;
   const loops =
-    /\b(?:for|while|until)\b[\s\S]*\bdo\b[\s\S]*\bsleep\b[\s\S]*\bdone\b|\bwhile\s*\([\s\S]*Start-Sleep/.test(command);
+    /\b(?:for|while|until)\b[\s\S]*\bdo\b[\s\S]*\bsleep\b[\s\S]*\bdone\b|\bwhile\s*\([\s\S]*Start-Sleep/.test(runs);
   return {
     kind: KINDS.find(([, words]) => words.test(command))?.[0] ?? "something else",
     seconds: loops ? null : sleeps.reduce((sum, one) => sum + one, 0),
