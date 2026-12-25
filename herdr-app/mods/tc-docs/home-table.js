@@ -124,6 +124,10 @@ const words = (t, id, says, { wide }, tip = cut(says, TEXT, wide)) =>
     .map(tipOn(t, id, tip))
     .child(says);
 
+// How far smaller words go down to stand on the line of a name before them, both in a line as tall: letters stand 0.36 of their size under its
+// middle. Herdr's items_baseline() puts the boxes' ends together, not the words.
+const LOWER = 0.36 * (LEAD - TEXT);
+
 const CELLS = {
   name: (t, row, column, { under, usual }) => {
     const place = inProject(projectOf(row), false, usual),
@@ -149,7 +153,7 @@ const CELLS = {
               .min_w(0)
               .h(20)
               .gap(6)
-              .items_center()
+              .items_start()
               .child(
                 div()
                   .id(`name-${row.id}`)
@@ -169,7 +173,9 @@ const CELLS = {
                   )
                   .child(row.name),
               )
-              .when(fits, (el) => el.child(div().flex_none().text_color(t.dim).child(place))),
+              .when(fits, (el) =>
+                el.child(div().flex_none().mt(LOWER).line_height("20px").text_color(t.dim).child(place)),
+              ),
           )
           .when(Boolean(under), (el) =>
             el.child(

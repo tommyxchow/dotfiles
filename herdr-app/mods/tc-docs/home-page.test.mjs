@@ -3369,3 +3369,19 @@ test("the agents' table sorts by the heading that's pressed, keeps that, and has
   assert.equal(localStorage.getItem("agents.sort"), "name up");
   assert.match(text(page.at("work-docs")), /Pick a red.*Needs you/);
 });
+
+test("in the agents' table a name and its project stand on one line, where a name alone has it", async () => {
+  const page = await mod({ page: "agents", ...inTwo() });
+  page.click("agents-view-table");
+  const [line] = findAll(page.draw(), (n) => kids(n).some((one) => one.elementId === "name-export")),
+    [name, place] = kids(line);
+  assert.equal(text(place), "in billing");
+  assert.equal(style(line, "items_start"), true);
+  assert.deepEqual(
+    [name, place].map((el) => style(el, "line_height")),
+    ["20px", "20px"],
+  );
+  // Where the letters stand from the top of the line, by the font's own ascent and descent.
+  const stands = (el, size) => (style(el, "mt") ?? 0) + 10 + ((1984 - 494) / 2048 / 2) * size;
+  assert.ok(Math.abs(stands(name, 14) - stands(place, 13)) < 0.05);
+});
