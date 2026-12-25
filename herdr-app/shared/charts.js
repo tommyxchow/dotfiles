@@ -1,0 +1,425 @@
+// The charts our pages and cards draw, out of Herdr's own shapes: columns by the day, a dot for each thing, hours as cells, a value against
+// what's usual, and bars in a list. All of them follow the same few rules, so a page of them reads as one:
+//
+//   - Charts by the day share their columns to the pixel (`slotsIn`), and one `Pointed`: the day under the pointer is lit in all of them. What
+//     that day had goes in the line of words a page has over each chart, so nothing ever covers one.
+//   - A part is named beside its mark, never in a key. Parts of one chart are steps of one color, from strong to faint, so they tell apart
+//     in gray too, and no chart needs red told from green.
+//   - Red isn't a chart's color. It means something needs you now, and a chart is about what was.
+//   - Bars start at zero. A scale that doesn't says so beside it.
+//
+// The numbers come already read and summed, since a draw has no time for that. Everything of one color in a chart by the day is one drawing, and
+// it's kept for as long as the list it's of (`once`), so hold on to that from one draw to the next, and make a new one when the numbers change.
+// Give each chart a view of its own (row-views.js), and have `Pointed` draw those that follow it.
+
+import { div } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { dotsIn, namedOf, onLog, stackOf, strengthOf } from "./chart-math.js";
+import { figures } from "./figures.js";
+import { textPx } from "./lines.js";
+import { TEXT, lookOf, mix } from "./look.js";
+import { boxes, paint, pathOf } from "./shapes.js";
+import { tipOn } from "./tip.js";
+
+export const SMALL = 12, // The words under and beside a chart.
+  AXIS = 22; // The room the days' names take under one.
+const ROUND = 2;
+
+// What color a chart has says what it's about, the same as that has elsewhere: usage is the gray of the plan's ring, what shipped is green, and
+// what you did is the blue-green of a decision. `steps` are for its parts, the strongest first.
+const HUES = { usage: "foreground", shipped: "finished", you: "decided", work: "muted" };
+// Usage is a step fainter all through. It's nearly white, and at full strength its columns outshone every word on the page.
+const STEPS = [0.92, 0.6, 0.38, 0.22],
+  FAINTER = { usage: 0.66 };
+export const hue = (t, name, step = 0) =>
+  mix(t.background, t[HUES[name]], STEPS[Math.min(step, STEPS.length - 1)] * (FAINTER[name] ?? 1));
+
+// Which day the pointer is on, for every chart of a page. `draw(cx)` draws what follows it.
+export class Pointed {
+  constructor(draw) {
+    this.at = null;
+    this.over = null; // The chart it's on, by its id.
+    this.draw = draw;
+  }
+  to(i, cx, chart) {
+    this.over = chart;
+    if (this.at === i) return;
+    this.at = i;
+    this.draw(cx);
+  }
+  // Herdr says a column was left after the next one was entered, and that can be the same day in the chart below, so only the one it's on puts
+  // it out.
+  leave(i, cx, chart) {
+    if (this.at !== i || this.over !== chart) return;
+    this.at = this.over = null;
+    this.draw(cx);
+  }
+}
+
+// What hears the pointer over a chart by the day: a strip for each, as wide as its column and half the gaps beside it, so it's always on one.
+function dayZones(t, id, { slots, tall, pointed }) {
+  const edge = (i) =>
+    i <= 0
+      ? 0
+      : i >= slots.length
+        ? slots.at(-1).x + slots.at(-1).w
+        : Math.round((slots[i - 1].x + slots[i - 1].w + slots[i].x) / 2);
+  return slots.map((_, i) =>
+    div()
+      .id(`${id}-day-${i}`)
+      .absolute()
+      .top(0)
+      .left(edge(i))
+      .w(edge(i + 1) - edge(i))
+      .h(tall)
+      .when(pointed.at === i, (el) => el.bg(lookOf(t).over).rounded(4))
+      .on_hover((over, cx) => (over ? pointed.to(i, cx, id) : pointed.leave(i, cx, id))),
+  );
+}
+
+// Something `room` wide and `tall` to draw a chart in, with the line it stands on.
+const plot = (t, id, room, tall, floor = true) =>
+  div()
+    .id(id)
+    .relative()
+    .flex_none()
+    .w(room)
+    .h(tall)
+    .when(floor, (el) => el.child(div().absolute().left(0).right(0).top(tall).h(1).bg(lookOf(t).rule)));
+const word = (color, words, size = SMALL) =>
+  div().absolute().whitespace_nowrap().text_size(size).line_height("16px").text_color(color).child(words);
+
+// Under the last chart of a set, or each: the days' names, the last one and the one pointed at in ink.
+export function dayNames(t, { slots, names, pointed }) {
+  const widest = Math.max(...names.map((name) => textPx(name, SMALL))) + 8,
+    slot = slots.length > 1 ? slots[1].x - slots[0].x : widest,
+    shown = namedOf(slots.length, slot, widest);
+  return div()
+    .relative()
+    .flex_none()
+    .h(AXIS)
+    .w(slots.at(-1).x + slots.at(-1).w)
+    .children(
+      names.flatMap((name, i) =>
+        shown[i] || pointed.at === i
+          ? [
+              h_flex()
+                .absolute()
+                .top(5)
+                .left(Math.round(slots[i].x + slots[i].w / 2 - widest / 2))
+                .w(widest)
+                .justify_center()
+                .whitespace_nowrap()
+                .text_size(SMALL)
+                .line_height("16px")
+                .text_color(pointed.at === i || i === slots.length - 1 ? t.foreground : t.dim)
+                .when(pointed.at !== null && pointed.at !== i && Math.abs(pointed.at - i) * slot < widest, (el) =>
+                  el.opacity(0),
+                )
+                .child(name),
+            ]
+          : [],
+      ),
+    );
+}
+
+// What a chart works out from `data`, kept with it. The pointer has a chart drawn again at each step, and a month's dots alone are some ten
+// thousand calls into Herdr.
+const worked = new WeakMap();
+function once(data, { slots, tall, more = "" }, make) {
+  const key = [slots.length, slots[0].w, slots.at(-1).x, tall, more].join(" ");
+  if (worked.get(data)?.key !== key) worked.set(data, { key, it: make() });
+  return worked.get(data).it;
+}
+
+// How much each day had, in parts. `parts` are { name, values, color }, the first at the bottom, and a page's gap is left between two of them. `tops`
+// are the words over each column, left out where they don't fit.
+export function dayColumns(t, id, { room, tall, slots, parts, tops = [], most, pointed }) {
+  const over = 18, // For the words over the tallest.
+    high = tall - (tops.length ? over : 0),
+    apart = slots.length > 1 ? slots[1].x - slots[0].x : room;
+  const { heights, paths } = once(parts, { slots, tall, more: `${high} ${most}` }, () => {
+    const stacks = slots.map((_, i) =>
+        stackOf(
+          parts.map(({ values }) => values[i]),
+          high,
+          most,
+        ),
+      ),
+      from = (i, k) => stacks[i].slice(0, k).reduce((all, h) => all + h, 0);
+    return {
+      heights: slots.map((_, i) => from(i, parts.length)),
+      paths: parts.map((_, k) =>
+        pathOf(
+          slots.flatMap(({ x, w }, i) => {
+            const h = stacks[i][k],
+              gap = k && h > 2 ? 1 : 0;
+            return h ? [{ x, w, y: tall - from(i, k) - h, h: h - gap, r: ROUND }] : [];
+          }),
+        ),
+      ),
+    };
+  });
+  return plot(t, id, room, tall)
+    .children(dayZones(t, id, { slots, tall, pointed }))
+    .children(parts.map(({ color }, k) => paint(paths[k], color)))
+    .children(
+      tops.flatMap((words, i) => {
+        const { x, w } = slots[i],
+          px = textPx(words, SMALL);
+        return px > apart - 4
+          ? []
+          : [
+              word(pointed.at === i ? t.foreground : t.muted, words)
+                .left(Math.round(x + (w - px) / 2))
+                .top(tall - heights[i] - over),
+            ];
+      }),
+    );
+}
+// The parts' names, each level with its own part of the last column, pushed apart where two would touch. `room` is the same for all that stand
+// at the right of a chart, or what's beside them would start at another place in each.
+export function partNames(t, { room, tall, parts, most, over = 18 }) {
+  const heights = stackOf(
+    parts.map(({ values }) => values.at(-1)),
+    tall - over,
+    most,
+  );
+  let low = tall + 4;
+  const tops = heights.map((h, k) => {
+    const middle = tall - heights.slice(0, k).reduce((all, h) => all + h, 0) - h / 2;
+    return (low = Math.round(Math.min(low - 16, middle - 8)));
+  });
+  // Small parts on a big one would climb out over the chart, so the top one stops there and presses those under it down.
+  for (let k = tops.length - 1, high = 0; k >= 0; k--, high += 16) tops[k] = Math.max(tops[k], high);
+  return div()
+    .relative()
+    .flex_none()
+    .h(tall)
+    .w(room)
+    .children(
+      parts.map(({ name, color }, k) =>
+        h_flex()
+          .absolute()
+          .left(0)
+          .top(tops[k])
+          .h(16)
+          .gap(6)
+          .items_center()
+          .child(div().w(6).h(2).bg(color))
+          .child(div().text_size(SMALL).line_height("16px").whitespace_nowrap().text_color(t.muted).child(name)),
+      ),
+    );
+}
+
+// A dot for each thing of a day, by how long it took, with a line at the day's middle one. `days` are { shares, middle }, each from 0 at the
+// bottom to 1, and `ticks` are { at, says } on the same scale. A row of dots is as wide as its day at most, so where a day is narrow, as in a
+// month, the busiest rows are full and no longer show how many there were.
+export function dayDots(t, id, { room, tall, slots, days, ticks, color, pointed }) {
+  const DOT = 4,
+    y = (share) => Math.round((1 - share) * (tall - DOT)) + DOT / 2,
+    path = once(days, { slots, tall }, () =>
+      pathOf(
+        days.flatMap(({ shares }, i) =>
+          dotsIn(shares, { w: slots[i].w, tall, dot: DOT }).map(({ x, y }) => ({
+            x: slots[i].x + x,
+            y,
+            w: DOT,
+            h: DOT,
+            r: DOT / 2,
+          })),
+        ),
+      ),
+    );
+  return plot(t, id, room, tall)
+    .children(ticks.map(({ at }) => div().absolute().left(0).right(0).top(y(at)).h(1).bg(lookOf(t).over)))
+    .children(dayZones(t, id, { slots, tall, pointed }))
+    .child(paint(path, color))
+    .children(
+      days.flatMap(({ middle }, i) =>
+        middle === null
+          ? []
+          : [
+              div()
+                .absolute()
+                .left(slots[i].x)
+                .w(slots[i].w)
+                .top(y(middle) - 1)
+                .h(2)
+                .rounded(1)
+                .bg(t.foreground),
+            ],
+      ),
+    );
+}
+// The scale's names at the right of a chart, each level with its line.
+export const tickNames = (t, { room, tall, ticks, inset = 4 }) =>
+  div()
+    .relative()
+    .flex_none()
+    .h(tall)
+    .w(room)
+    .children(
+      ticks.map(({ at, says }) =>
+        word(t.dim, says)
+          .left(0)
+          .top(Math.round((1 - at) * (tall - inset)) + inset / 2 - 8),
+      ),
+    );
+
+// What was going on at which hour: a row for each stretch of the day, a cell for each day. `rows` are lists by the day.
+const CELL_STEPS = [0.06, 0.24, 0.42, 0.66, 0.95];
+export function dayCells(t, id, { room, tall, slots, rows, most, color, pointed }) {
+  const gap = 2,
+    high = Math.floor((tall + gap) / rows.length) - gap,
+    paths = once(rows, { slots, tall, more: most }, () => {
+      const cells = rows.flatMap((values, row) =>
+        values.map((value, i) => ({
+          level: strengthOf(value, most, CELL_STEPS.length - 1),
+          at: { x: slots[i].x, w: slots[i].w, y: row * (high + gap), h: high, r: ROUND },
+        })),
+      );
+      return [...Map.groupBy(cells, ({ level }) => level)].map(([level, some]) => [
+        level,
+        pathOf(some.map(({ at }) => at)),
+      ]);
+    });
+  return plot(t, id, room, tall, false)
+    .children(dayZones(t, id, { slots, tall, pointed }))
+    .children(paths.map(([level, path]) => paint(path, mix(t.background, level ? color : t.muted, CELL_STEPS[level]))));
+}
+
+// A value against what's usual: the band is the middle half of the weeks before, the thin line their middle one, and the dot is now. Only one
+// outside the band is in ink, so the eye goes to what's different. The scale is times the usual one, from half to double, so dollars and minutes
+// can stand under each other: every line's middle is at the same place, and how far a dot is from it means the same in each. With nothing usual
+// yet it's only the line, since a dot's place would say something nobody knows.
+export function usualLine(t, { room, value, usual, stands }) {
+  const TALL = 20,
+    middle = TALL / 2,
+    line = div().relative().flex_none().w(room).h(TALL);
+  const flat = div().absolute().left(0).w(room).top(middle).h(1).bg(lookOf(t).rule);
+  if (!usual) return line.child(flat);
+  // Where the middle week had none, any at all is far more than usual.
+  const times = (n) => (usual.mid ? n / usual.mid : n ? 2 : 1),
+    x = (n) => Math.round(onLog(times(n), 0.5, 2) * (room - 10)) + 5,
+    low = x(usual.low);
+  return line
+    .child(flat)
+    .child(
+      div()
+        .absolute()
+        .left(low)
+        .w(Math.max(6, x(usual.high) - low))
+        .top(middle - 4)
+        .h(9)
+        .rounded(4)
+        .bg(lookOf(t).steps.ahead),
+    )
+    .child(
+      div()
+        .absolute()
+        .left(x(usual.mid))
+        .w(1)
+        .top(middle - 4)
+        .h(9)
+        .bg(t.dim),
+    )
+    .child(
+      div()
+        .absolute()
+        .left(x(value) - 5)
+        .top(middle - 4)
+        .size(9)
+        .rounded_full()
+        .bg(stands === "usual" ? t.muted : t.foreground),
+    );
+}
+
+// Bars in a list, the longest first: names, bars and values each in a column, so every bar starts on one line. A row's `parts` are
+// { value, color }, and `usual` is a thin line where it mostly is. One that's `isQuiet` is what's left, like "38 others", and has no bar: it would be the longest by far, and the ones it's under would all look the same.
+export function barRows(t, id, { room, rows, most, label, value = 56, tall = 28, thick = 10 }) {
+  const wide = room - label - value - 20;
+  return v_flex()
+    .id(id)
+    .w(room)
+    .flex_none()
+    .children(
+      rows.map(({ name, says, parts, usual = null, isQuiet = false }, i) => {
+        let x = 0;
+        const all = stackOf(
+          parts.map((part) => part.value),
+          wide,
+          most,
+        ).flatMap((w, k) => {
+          const it = { x, w: w - (k < parts.length - 1 && w > 2 ? 1 : 0), color: parts[k].color };
+          x += w;
+          return w ? [it] : [];
+        });
+        return h_flex()
+          .id(`${id}-${i}`)
+          .h(tall)
+          .gap(10)
+          .items_center()
+          .text_size(TEXT)
+          .child(
+            div()
+              .w(label)
+              .flex_none()
+              .truncate()
+              .text_color(isQuiet ? t.dim : t.foreground)
+              .child(name)
+              .map(tipOn(t, `${id}-${i}-name`, name, { cut: TEXT })),
+          )
+          .child(
+            div()
+              .relative()
+              .w(wide)
+              .h(thick)
+              .flex_none()
+              .children(
+                (isQuiet ? [] : all).map((it) => boxes([{ x: it.x, y: 0, w: it.w, h: thick, r: ROUND }], it.color)),
+              )
+              .when(usual !== null && most > 0, (el) =>
+                el.child(
+                  div()
+                    .absolute()
+                    .left(Math.max(0, Math.round(Math.min(1, usual / most) * wide) - 2))
+                    .top(-4)
+                    .w(2)
+                    .h(thick + 8)
+                    .rounded(1)
+                    .bg(t.foreground),
+                ),
+              ),
+          )
+          .child(
+            h_flex()
+              .w(value)
+              .flex_none()
+              .justify_end()
+              .text_color(isQuiet ? t.dim : t.muted)
+              .child(figures(says, TEXT)),
+          );
+      }),
+    );
+}
+
+// A chart that hasn't been read yet: its columns as faint blocks, in their places.
+export const waitingColumns = (t, { room, tall, slots }) =>
+  plot(t, "chart-waits", room, tall).child(
+    boxes(
+      slots.map(({ x, w }, i) => ({
+        x,
+        w,
+        y: tall - Math.round(tall * [0.4, 0.55, 0.35, 0.6, 0.5][i % 5]),
+        h: Math.round(tall * [0.4, 0.55, 0.35, 0.6, 0.5][i % 5]),
+        r: ROUND,
+      })),
+      t.selected,
+    ),
+  );
+// One with nothing in it keeps its height and says why in a line, so what's under it doesn't move once it has something.
+export const emptyChart = (t, { room, tall, words }) =>
+  plot(t, "chart-empty", room, tall).child(
+    h_flex().absolute().inset_0().items_center().justify_center().text_size(TEXT).text_color(t.dim).child(words),
+  );

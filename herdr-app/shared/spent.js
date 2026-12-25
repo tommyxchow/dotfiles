@@ -6,6 +6,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { slotsIn } from "./chart-math.js";
 import { figures, figuresPx } from "./figures.js";
 import { clock, day, daysAgo, duration } from "./format.js";
 import { fullBar } from "./full-bar.js";
@@ -52,11 +53,9 @@ export const ranked = ({ by, others }) =>
 // Where the columns go in `room` px, each { x, w, h }. All are as wide, on whole pixels, and the last ends where the room does. One with
 // nothing in it has no height, and the least there is still shows.
 export function columnsIn(cost, room, top = Math.max(...cost)) {
-  const n = Math.max(FEWEST, cost.length),
-    w = Math.floor((room + APART) / n) - APART;
+  const slots = slotsIn(Math.max(FEWEST, cost.length), room, APART);
   return cost.map((one, i) => ({
-    x: Math.round((i * (room - w)) / (n - 1)),
-    w,
+    ...slots[i],
     h: one > 0 ? Math.max(1, Math.round((TALL * one) / top)) : 0,
   }));
 }
