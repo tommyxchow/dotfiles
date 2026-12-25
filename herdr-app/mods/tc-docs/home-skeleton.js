@@ -80,22 +80,6 @@ const listOf =
   (pad) =>
   (t, { rows: its = [] }) =>
     rows(pad, ...its.slice(0, ROWS).map((row, i) => rowOf(t, row, i)));
-// The counts, and the line the day's dots stand on, 24 over the bottom.
-const dayOfDots = (t, { px }) =>
-  div()
-    .relative()
-    .h(px - HEAD)
-    .child(
-      h_flex()
-        .mt(3)
-        .h(22)
-        .gap(10)
-        .items_center()
-        .child(block(t, 14, 14, 4))
-        .child(bar(t, 70, TEXT, 22)),
-    )
-    .child(div().absolute().left(0).right(0).bottom(23).h(1).bg(lookOf(t).rule));
-
 // The headline with what's beside or under it, and a box for each card that needed you: { size, wide, beside, under, cards, more }. The first
 // is open, so it's as tall as what the others leave. With nothing kept yet there's only the headline.
 const headed = (t, { px, rows: [top] }) => {
@@ -146,7 +130,6 @@ const headed = (t, { px, rows: [top] }) => {
 const LATE = {
   shipped: ["Shipped", listOf(LINE_PAD), true],
   needs: [null, headed], // Its headline is what it waits for.
-  today: ["Today", dayOfDots, true],
   asked: ["Your requests", listOf(8)],
   board: ["Your requests", boardBars],
   docs: ["Docs", listOf(6)],

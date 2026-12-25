@@ -26,7 +26,7 @@ import {
 
 const isPush = ({ id }) => id.startsWith("failed-");
 
-// One that passed again is over, and Today's count says so, so this is only there when something is left to look at: a push CI
+// One that passed again is over, and Activity says so, so this is only there when something is left to look at: a push CI
 // failed until one passes, and anything else, which nothing says the end of, for its day.
 // One the page lists as a failed push already isn't said twice.
 export function wrong(view) {
