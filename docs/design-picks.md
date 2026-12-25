@@ -211,6 +211,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Why:** "it doesn't need to go that crazy, just do whatever's recommended, good, optimal, consistent." The gap under the red number felt weird: lists with nothing in them still took their space, so now one that's empty takes none.
 - **Since:** 12/24, "doesn't the gaps feel a bit weird here". The check was 44 under the pages and 42 over the counts, so it belonged to neither. The Inbox's number or check, the counts and the reviews are one group now, 33 apart like the page icons, with 50 over it. 46 read as a slip and 56 made the check float again.
 - **Since:** 12/24, "show all the icons like how I was expecting to". The foot has all three rings folded too, each with its number under it, in place of one that took turns. Bare rings on the 33 step lost: the numbers read well at 48 wide, and "it shouldn't be only icons".
+- **Since:** 12/25, "it should be just as capable about being able to see all the information too". Every section has a cell with the icon it has open, the agents' counts are only agents, and any row in a card opens its own card beside it. A number stands only at what failed, needs you, or waits for a review or in the cloud. The agents and the sections are two groups now, with the one gap between them. A gap of 8 there lost, as another in-between one.
 - **Source:** 12/22, `folded-side`. Live.
 
 ### Home shows a bit of everything

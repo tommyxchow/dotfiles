@@ -788,6 +788,7 @@ function cardInCard(tt) {
     holder,
     cards,
     cx,
+    deaf: null, // What Herdr says no more of the pointer to.
     frame: screen(() => div().children(["strip", "other"].map(cell)), cx),
     up: () => [holder.up && holder.on, holder.up && cards.up && cards.on].filter(Boolean).join(" "),
     to: (x, y) => {
@@ -812,9 +813,9 @@ function cardInCard(tt) {
       };
       const before = over;
       over = on;
-      for (const id of before) if (!on.has(id) && of[id]()) hears(id, of[id], false);
+      for (const id of before) if (!on.has(id) && of[id]() && id !== r.deaf) hears(id, of[id], false);
       for (const id of on) {
-        if (!before.has(id)) hears(id, of[id], true);
+        if (!before.has(id) && id !== r.deaf) hears(id, of[id], true);
         if (!["list", "about"].includes(id)) of[id]().handlers.on_mouse_move({ position, bounds: boxes[id] }, cx);
       }
     },
@@ -883,6 +884,30 @@ test("off both, a card and the one it stands in go together", (tt) => {
   r.pass(100);
   assert.equal(r.up(), "");
   assert.deepEqual([r.holder.warm, r.cards.warm], [false, false]);
+});
+
+test("a list that Herdr stops telling of the pointer, as after a right click in it, still goes once the pointer is off it", (tt) => {
+  const r = cardInCard(tt);
+  r.open();
+  r.deaf = "list";
+  r.to(600, 600);
+  r.pass(100);
+  r.to(200, 200);
+  r.pass(3000);
+  assert.equal(r.up(), "strip", "and it stays for one that came back in time");
+  r.to(600, 600);
+  r.pass(1000);
+  assert.equal(r.up(), "");
+});
+
+test("what a press opens in place of a row's card has the list it's in gone too, or it would be under it", (tt) => {
+  const r = cardInCard(tt);
+  r.open();
+  r.cards.hide(r.cx);
+  assert.equal(r.up(), "strip", "a press that stays on the page leaves the list");
+  r.pass(3000);
+  r.cards.goes(r.cx);
+  assert.equal(r.up(), "");
 });
 
 test("another cell of the strip takes the row's card down with the list it was in", (tt) => {

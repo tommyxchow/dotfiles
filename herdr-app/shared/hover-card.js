@@ -185,6 +185,7 @@ export class HoverCards {
     this.still = false;
     this.quiet = false; // Whether a row the pointer only crosses isn't drawn for it: for a list whose rows don't show which one it's on.
     this.ending = false;
+    this.deaf = false; // Whether the pointer is off the card though Herdr never said so (`moved`).
     this.holder = null; // The cards its rows are in one of (`standIn`), and the other way round.
     this.inner = new Set();
     this.beside = new Set(); // Those of other views next to it, and it (`nextTo`).
@@ -635,7 +636,7 @@ export class HoverCards {
     this.up = false;
     this.coming = null; // The row whose card is on its way up.
     this.next = this.box = null;
-    this.pressed = this.ending = false;
+    this.pressed = this.ending = this.deaf = false;
     this.place.clear();
     this.turn++;
     this.empties();
@@ -673,6 +674,13 @@ export class HoverCards {
     this.reset();
     this.hand.now(cx);
     this.tell(cx, on);
+  }
+
+  // The same for one in a list that's a card itself: a menu that opens there or the page you go to would be under that list, since Herdr
+  // draws every card over its menus.
+  goes(cx) {
+    this.hide(cx);
+    this.holder?.hide(cx);
   }
 
   enter(id, part, cx, takes = false) {
@@ -735,6 +743,7 @@ export class HoverCards {
       }
       if (draws) this.tell(cx);
     }
+    if (part === "card") this.deaf = false;
     this.over.add(part);
     this.rest(cx);
     this.staysOver(cx);
@@ -788,6 +797,12 @@ export class HoverCards {
       this.leave(id, "row", cx);
       this.lost.add(id);
     }
+    // Nor does it say that of the card itself after a right click in it, nor that the pointer came back then.
+    const off = bounds && !within(position, bounds);
+    if (off && !this.pressed && this.over.has("card")) {
+      this.leave(id, "card", cx);
+      this.deaf = true;
+    } else if (!off && this.deaf) this.enter(id, "card", cx);
     if (!this.aim.to(position, Date.now()) || (this.over.size && !this.pressed)) return;
     // Selecting words in it, the pointer can run past its edge, and it stays until the button is let go.
     if (this.pressed && pressed_button === "left") {

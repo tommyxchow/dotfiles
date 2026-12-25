@@ -448,7 +448,7 @@ export class Sections {
       clicked = this.clicks.says(row.id),
       plain = plainly(row, width),
       code = showsCode(row),
-      leaving = (cx) => this.cards.hide(cx);
+      leaving = (cx) => this.cards.goes(cx);
     const el = h_flex()
       .id(`work-${row.id}`)
       .h(ROW)
@@ -643,7 +643,7 @@ export class Sections {
         this.cards.redraw(cx);
         if (goes) this.within?.hide(cx);
       })
-      .map(failureMenu(t, failure, (cx) => this.cards.hide(cx)))
+      .map(failureMenu(t, failure, (cx) => this.cards.goes(cx)))
       .child(
         h_flex()
           .h(ROW + 2)
@@ -704,7 +704,7 @@ export class Sections {
                 failure,
                 rest: row.also.flatMap((one) => linesOf(t, { ...one, also: [] }, null)),
               },
-              (cx) => this.cards.hide(cx),
+              (cx) => this.cards.goes(cx),
             ),
           { beside: true },
         ),
@@ -715,7 +715,7 @@ export class Sections {
     return agentCard(t, {
       id: row.id,
       name: row.name,
-      leaving: (cx) => this.cards.hide(cx),
+      leaving: (cx) => this.cards.goes(cx),
       icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)),
       who: whoAre(row.by),
       note:
@@ -1269,13 +1269,13 @@ export class Sections {
         .cursor_pointer()
         .map(lights(t, id))
         .on_click((_e, cx) => {
-          this.cards.hide(cx);
+          this.cards.goes(cx);
           run(`tc-docs.activity=${entry ? entry.id : "decided"}`);
         })
         .when(Boolean(entry), (el) =>
           el.map(
             entryMenu(entry, (cx) => {
-              this.cards.hide(cx);
+              this.cards.goes(cx);
               putOut(t, cx);
             }),
           ),
@@ -1348,7 +1348,7 @@ export class Sections {
   // The last few things you decided, each as the question and what you picked.
   decidedCard(t, decided, now) {
     const open = (what) => (_e, cx) => {
-      this.cards.hide(cx);
+      this.cards.goes(cx);
       run(`tc-docs.activity=${what}`);
     };
     return new CardParts({
@@ -1397,13 +1397,13 @@ export class Sections {
   entryCard(t, entry, more, { now, address, app, gist, title, own = "", saved, scrolls }) {
     const id = `card-${entry.id}`,
       leave = (go) => (_e, cx) => {
-        this.cards.hide(cx);
+        this.cards.goes(cx);
         go();
       };
     const report =
       entry.report &&
       linkTo(t, `${id}-report`, "Report", "Open it in Docs", (cx) => {
-        this.cards.hide(cx);
+        this.cards.goes(cx);
         run(`tc-docs.report=${entry.id}`);
       }).flex_none();
     // One answer alone has its choices as the Inbox's card does, under its kind's icon as every card here.
@@ -1428,14 +1428,14 @@ export class Sections {
         }),
       room = (saved ? PICTURED : CARD) - 2 * CARD_SIDE - COLUMN;
     // Its picture is beside its title and never over it, since the words say what it's of.
-    const picture = thumbnail(t, `opened-activity-${entry.id}`, saved, (cx) => this.cards.hide(cx)),
+    const picture = thumbnail(t, `opened-activity-${entry.id}`, saved, (cx) => this.cards.goes(cx)),
       beside = room - (picture ? THUMB.wide + THUMB_GAP : 0);
     const failure = failureIn(entry, address),
-      does = failure && inset(failureFoot(t, id, failure, { leaving: (cx) => this.cards.hide(cx), reads: false }));
+      does = failure && inset(failureFoot(t, id, failure, { leaving: (cx) => this.cards.goes(cx), reads: false }));
     const answered = alone && answeredCard(t, one, { under: by, mark: kindIcon(t, entry.kind), titled }),
       links = linkRow(
         report,
-        linksOf(t, id, entry, address, (cx) => this.cards.hide(cx)),
+        linksOf(t, id, entry, address, (cx) => this.cards.goes(cx)),
       ).map(
         (row) => inset(row).my(-LINK_PAD), // As far off what's around them as words are.
       ),

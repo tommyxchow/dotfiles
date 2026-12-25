@@ -3,8 +3,8 @@
 // in the `tc` layout; the list of machines its foot opens is still Herdr's own. Changes here: folded, the foot's two icons are one
 // over the other, on the line of everything over them, there are no lines between its groups, and the only space there is isn't drawn (shared/folded.js); the top row is drawn in top.js, with our four pages in place of Herdr's search box,
 // and search as an icon beside the button that folds the sidebar, both with our own tooltips; the agents list gets the sidebar's width and the view's cx, for its
-// status lines and its workers' git, and has under it the work that is no agent's here, which the folded
-// sidebar counts with them, and Activity (sections.js); over it all stays the heading of the section at the list's top edge, the Agents one first (top-heading.js); a part of its own above Spaces,
+// status lines and its workers' git, and has under it the work that is no agent's here, and Activity (sections.js), each a cell of its own
+// on the folded sidebar; over it all stays the heading of the section at the list's top edge, the Agents one first (top-heading.js); a part of its own above Spaces,
 // Inbox (inbox.js), has what waits on the person; the Agents heading counts every agent, helpers
 // included, folded or not, the same in both views, and grouped by space its "need you"
 // counts each Needs you mark, helpers' too (Herdr's counts top-level agents only); the
@@ -17,7 +17,7 @@
 // arrow-down-wide-narrow, not Herdr's clock, which reads as history; the sort menu is
 // the one our panels' headers open (shared/menu.js), with the button's glyphs, under its button
 // with their right edges lined up (Herdr's agents mod draws it at the pointer, across the
-// terminals); the folded sidebar has no headings, and a count for each state in place of an icon for each agent (rail.js); all of it is drawn in our look (shared/look.js); Inbox, Spaces and Agents are one block of the
+// terminals); the folded sidebar has no headings, a count for each state in place of an icon for each agent, and an icon for each section, and pointing at any opens its rows (rail.js); all of it is drawn in our look (shared/look.js); Inbox, Spaces and Agents are one block of the
 // layout, so that what is under a fold moves with it (Herdr has a block for each), with the line that drags Spaces
 // drawn here, and Spaces takes the height its rows need, up to where a drag left it (sidebar.js); no row of Inbox or Agents moves while the pointer is on either (sidebar.js); what the agents list and Inbox know is shared with the Home page (home.js); the line shown with no agents sits in a status header's slot, its first line
 // centered where the header's text is. The lists' own changes are listed in spaces.js and

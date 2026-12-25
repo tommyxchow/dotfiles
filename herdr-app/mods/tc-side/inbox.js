@@ -1917,6 +1917,11 @@ export class Inbox {
     go();
     if (this.card.open) this.showCard(false, cx);
   }
+  // Nor does a menu show over either.
+  clears(t, cx) {
+    this.leave(cx, () => {});
+    putOut(t, cx);
+  }
 
   // `over` hears the pointer on it while that alone has it open, and `up` is whether it's all the way in.
   answerCard(t, rows, cx, { over = null, up = this.card.up } = {}) {
@@ -2481,8 +2486,7 @@ export class Inbox {
       .when(Boolean(doc), (el) =>
         el.on_mouse_down("right", (e, cx) => {
           cx.stop_propagation();
-          this.cards.hide(cx);
-          putOut(t, cx);
+          this.clears(t, cx);
           openMenu(
             e.position,
             { width: 222, height: menuTall(1) },
@@ -2796,7 +2800,7 @@ export class Inbox {
         return agentCard(t, {
           ...it,
           doc: this.cards.asOpened(`stopped-${address}`, "doc", it.doc),
-          leaving: (cx) => this.cards.hide(cx),
+          leaving: (cx) => this.leave(cx, () => {}),
         });
       },
       { beside: true },
@@ -3001,10 +3005,7 @@ export class Inbox {
         })
         .map(
           offersCopy("Copy question", forCopy, {
-            leaving: (cx) => {
-              this.cards.hide(cx);
-              putOut(t, cx);
-            },
+            leaving: (cx) => this.clears(t, cx),
           }),
         )
         .child(

@@ -785,7 +785,7 @@ export class AgentList {
           .map(lightsWords(t, `lines-${id}`, { x: 2, inside: true })) // As on a space's row, so it stays clear of what's beside it.
           .on_click((_e, cx) => {
             cx.stop_propagation(); // The rest of the row goes to the session.
-            this.cards.hide(cx);
+            this.cards.goes(cx);
             openChange({ id: `lines-${id}`, folder: k.cwd, target: k.address, compare: "uncommitted" });
             cx.notify();
           })
@@ -885,7 +885,7 @@ export class AgentList {
     cx.stop_propagation();
     t.motion.away();
     this.hovered = null;
-    this.cards.hide(cx);
+    this.cards.goes(cx);
     cx.notify();
     openMenu(
       e.position,
@@ -922,7 +922,7 @@ export class AgentList {
           ...it,
           said: asOpened("said"),
           doc: asOpened("doc"),
-          leaving: (cx) => this.cards.hide(cx),
+          leaving: (cx) => this.cards.goes(cx),
         }),
         { failure } = this.work.of(k).row ?? {};
       // At rest with its push still failing, who has that. At work it does itself.
@@ -934,7 +934,7 @@ export class AgentList {
               div()
                 .pl(COLUMN)
                 .child(
-                  failureFoot(t, `agent-${k.address}`, failure, { leaving: (cx) => this.cards.hide(cx), reads: false }),
+                  failureFoot(t, `agent-${k.address}`, failure, { leaving: (cx) => this.cards.goes(cx), reads: false }),
                 ),
               parts.foot,
             ].filter(Boolean),
@@ -1020,10 +1020,9 @@ export class AgentList {
   }
   // Shows an agent, and closes its row's card, or the one the row is in, which would cover it.
   go(cx, show) {
-    this.cards.hide(cx);
+    this.cards.goes(cx);
     show();
     if (this.within) this.hovered = null;
-    this.within?.hide(cx);
   } // Herdr won't say the pointer left a row that went.
 
   // What HQ shipped today, at the end of its status line, where the rows under it have their steps. It says "today" where

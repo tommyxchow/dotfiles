@@ -186,8 +186,7 @@ export class ReadsRow {
       .on_click((_e, cx) => inbox.leave(cx, () => run(`tc-docs.read-worth=${path}`)))
       .on_mouse_down("right", (e, cx) => {
         cx.stop_propagation();
-        inbox.cards.reset();
-        putOut(t, cx);
+        inbox.clears(t, cx);
         openMenu(e.position, { width: 230, height: menuTall(2) }, { tab: "read", target: { path } });
       })
       .child(
