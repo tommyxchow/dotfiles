@@ -739,7 +739,8 @@ export class AgentList {
   }
 
   // A row with the card that resting on it opens.
-  carded(t, k, row, { name, status, since = null }) {
+  // `id` is for one that isn't the agent's row, with `how` its card is placed.
+  carded(t, k, row, { name, status, since = null, id = `agent-${k?.address}`, how = {} }) {
     if (!k || !this.work || this.within) return row; // A card in a card would cover it.
     const facts = () =>
       this.work.facts(
@@ -752,13 +753,13 @@ export class AgentList {
           asks: this.waitsOnYou(k, status)?.says,
           since: since == null ? null : Date.now() - since,
           icon: appIcon(k.program, ICON, t),
-          opened: this.cards.openingOf(`agent-${k.address}`),
+          opened: this.cards.openingOf(id),
         },
         t.motion.cx,
       );
     const card = () => {
       const it = facts(),
-        asOpened = (name) => this.cards.asOpened(`agent-${k.address}`, name, it[name]);
+        asOpened = (name) => this.cards.asOpened(id, name, it[name]);
       const parts = agentCard(t, {
           ...it,
           said: asOpened("said"),
@@ -782,7 +783,7 @@ export class AgentList {
           );
       return parts;
     };
-    return this.cards.card(`agent-${k.address}`, t, row, card, { beside: true });
+    return this.cards.card(id, t, row, card, { beside: true, ...how });
   }
 
   // What a folded group holds: who, and what each says, as its row would have it.
@@ -950,6 +951,18 @@ export class AgentList {
           answer: ({ address, yours }, cx) =>
             this.go(cx, () => (yours?.path || yours?.question ? this.answer(cx, yours) : this.openAt(address))),
           shipped: (cx) => this.openShipped("shipped", cx),
+          who: (pet, el, { past, onHouses }) => {
+            const k = this.byAddr.get(pet.address);
+            if (!k || !this.work || this.within) return null;
+            return this.carded(t, k, el, {
+              name: pet.name,
+              status: pet.status,
+              since: pet.since ? Date.now() - pet.since : null,
+              id: `town-${pet.address}`,
+              how: { past, inside: onHouses ? STRIP : null, lights: `town-pet-${pet.address}` },
+            });
+          },
+          menu: ({ address }, e, cx) => this.menuOf(t, this.byAddr.get(address), e, cx),
         }),
     };
   }
@@ -963,6 +976,7 @@ export class AgentList {
       return {
         address,
         name,
+        status,
         app: k?.program?.name === "OpenCode" ? "opencode" : "claude",
         state: isOver && this.work?.of(k).wrong ? "wrong" : state,
         yours,

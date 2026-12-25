@@ -24,6 +24,7 @@ import {
 import { build, petsOf, rocketOf } from "./town-blocks.mjs";
 import { BOX, KIND } from "./town-box.mjs";
 import { setting } from "./town-light.mjs";
+import { sunTimes } from "../../shared/sun.js";
 import { HOLIDAYS } from "../tc-docs/holidays.js";
 
 const at = (hour, minute = 0, day = 22) => new Date(2026, 11, day, hour, minute).getTime();
@@ -205,6 +206,18 @@ test("the sky goes from night to dawn, day, dusk and back, later in winter than 
   assert.ok(lit(5) > lit(11) + 3);
 });
 
+test("the town's day has the same sunrise and sunset as the lamp over Home", () => {
+  for (const month of [0, 3, 5, 8, 11]) {
+    const sky = (hour) => skyAt(new Date(2026, month, 21, 0, Math.round(hour * 60)).getTime()),
+      { rise, set } = sunTimes(new Date(2026, month, 21, 12).getTime());
+    assert.deepEqual(
+      [rise - 0.65, rise - 0.55, rise + 1.25, set - 1.15, set + 0.65, set + 0.75].map(sky),
+      ["night", "dawn", "day", "dusk", "dusk", "night"],
+      `${month}`,
+    );
+  }
+});
+
 test("a lit tree stands beside the houses from the first of December until the sixth of January, and never on one or on the pad", () => {
   const on = (month, day) => standsOn(new Date(2026, month, day, 12)).map(({ name }) => name);
   assert.deepEqual(
@@ -232,6 +245,22 @@ test("each season has one thing of its own beside the houses, at Christmas the s
           if (pad !== null) assert.ok(pad + 8 <= x || x + wide <= pad - 8, `${why}: on the pad`);
         }
       }
+});
+
+test("however many hours had something in them, all of the small town is in its picture", () => {
+  for (const month of [0, 3, 6, 9, 11])
+    for (let count = 1; count <= 24; count++) {
+      const now = new Date(2026, month, 22, 23, 50).getTime(),
+        rows = dayOf(...Array(count).fill(1)).map((row, i) => ({
+          ...row,
+          at: new Date(2026, month, 22, i, 5).getTime(),
+        })),
+        { buildings, stands, spans } = townOf({ rows, now, isStrip: true });
+      for (const { x, wide } of [...buildings, ...stands]) {
+        assert.ok(x >= 0 && x + wide <= WIDE, `${count} hours in ${month}: ${x} to ${x + wide}`);
+        assert.ok(Math.max(WIDE / 2 - x, x + wide - WIDE / 2) <= spans / 2, `${count} in ${month}: past ${spans}`);
+      }
+    }
 });
 
 test("what stands beside the houses is whole in the picture, and in its own room", () => {
@@ -301,6 +330,17 @@ test("smoke goes up from the chimneys from November to February, over the roofs 
 });
 
 const SEASONS = ["winter", "spring", "summer", "fall"];
+test("the small town has a light of its own for each part of the day, in both themes, and in light never one as dark as the card's", () => {
+  const scene = townOf({ rows: DAYS["a slow one"], now: at(12), isStrip: true }),
+    of = (sky, theme, isSmall) => setting(scene, { deep: 1, flame: null }, sky, theme, 1, isSmall),
+    lit = ({ beam, over, bright }) => [...beam, ...over].reduce((a, b) => a + b, 0) * bright,
+    SKIES = ["night", "dawn", "day", "dusk"];
+  for (const theme of ["dark", "light"])
+    assert.equal(new Set(SKIES.map((sky) => JSON.stringify(of(sky, theme, true)))).size, 4, theme);
+  assert.ok(lit(of("night", "light", true)) > lit(of("night", "light")));
+  assert.ok(lit(of("day", "dark", true)) < lit(of("day", "dark")), "nor in dark as bright");
+});
+
 test("the season goes by the month, and what falls in it never crosses the words", () => {
   assert.deepEqual(
     Array.from({ length: 12 }, (_, month) => SEASONS.indexOf(seasonOf(new Date(2027, month, 1)))),

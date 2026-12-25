@@ -20,9 +20,9 @@ export const chance = (a, b = 0) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
-// Where the sun is, by the clock and the date alone, since nothing here knows where you are: as it is halfway to the pole, in the
-// middle of a time zone.
-const LATITUDE = Math.PI / 4;
+// Where the sun is, by the clock and the date alone. It's `sunTimes` of shared/sun.js over again, since this file imports nothing, so the lamp and
+// the town turn with the same sun, and a test holds them together.
+const LATITUDE = (38 * Math.PI) / 180;
 function sunTimes(at) {
   const d = new Date(at),
     year = d.getFullYear(),
@@ -136,7 +136,9 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
     if (spare - (beats ? 26 : 0) - (isStrip ? 0 : side) < taken) break;
     beside.push(one);
   }
-  const [right, left] = [0, 1].map((i) => Math.max(side, beside[i] ? beside[i].wide + APART_FROM : 0));
+  const [right, kept] = [0, 1].map((i) => Math.max(side, beside[i] ? beside[i].wide + APART_FROM : 0)),
+    // What stands to the right can need more than its side, which is then taken from an empty one.
+    left = beside[1] || !isStrip ? kept : Math.max(0, Math.min(kept, spare - right));
   // All of them get lower floors before one would make the card too tall.
   const floor = Math.max(
     3,
@@ -178,9 +180,13 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
         ...buildings.map((one) => roof(one) + (isStrip ? 2 : one.x < WORDS.wide ? WORDS.high : 9)),
       ),
     );
+  // How much of the picture's middle has all of the houses and what stands beside them, which a narrow sidebar has to show.
+  const ends = [...buildings, ...stands].flatMap(({ x, wide }) => [x, x + wide]),
+    spans = Math.min(WIDE, 2 * Math.ceil(Math.max(0, ...ends.map((x) => Math.abs(x - WIDE / 2))) + 1));
   return {
     size,
     floor,
+    spans,
     buildings,
     crowned,
     parks,
@@ -370,7 +376,7 @@ export function hoursOf({ buildings }) {
 }
 
 // What makes a picture another one, the day's holiday with its date. Raise DRAWING when the drawing itself changes, or the old one stays.
-export const DRAWING = 10;
+export const DRAWING = 12;
 export const keyOf = ({ rows, now, theme, beats, most }) => {
   const words = [
     DRAWING,

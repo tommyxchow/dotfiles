@@ -1,6 +1,6 @@
 // When the sun is up, by the clock and the date alone, since nothing here knows where you are: as it is in the middle of a time zone, as
 // far north as San Francisco, Washington, Lisbon, Athens and Seoul. From Los Angeles to New York that's within half an hour of the real one.
-// The town has a rougher one of its own (tc-side/town.js), since Node draws it with nothing imported.
+// The town has the same one again (tc-side/town.js), since Node draws it with nothing imported.
 
 const LATITUDE = (38 * Math.PI) / 180,
   HOUR = 3_600_000;

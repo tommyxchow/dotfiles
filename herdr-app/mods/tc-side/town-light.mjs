@@ -128,16 +128,56 @@ const LOOKS = {
     },
   },
 };
-// The small town's (town-strip.js), whose sky is the sidebar: at night its windows and lamps are what lights it, and by day its snow has to
-// be told from a page that's nearly white.
-LOOKS.small = {
-  dark: { ...LOOKS.night.dark, beam: [0.2, 0.29, 0.44], over: [0.024, 0.038, 0.066], bright: 1.3, own: 0.2 },
-  light: {
-    ...LOOKS.day.light,
-    beam: [1.66, 1.5, 1.24],
-    over: [0.2, 0.29, 0.44],
-    under: [0.2, 0.22, 0.26],
-    bright: 0.98,
+// The small town's (town-strip.js), whose sky is the sidebar. In dark none is as bright as the card's, since it's always there: at night its windows
+// and lamps are what lights it. In light it's never as dark as the card's, or it would look like a hole in the page, and by day its snow
+// has to be told from a page that's nearly white.
+const SMALL = {
+  night: {
+    dark: { ...LOOKS.night.dark, beam: [0.2, 0.29, 0.44], over: [0.024, 0.038, 0.066], bright: 1.3, own: 0.2 },
+    light: {
+      ...LOOKS.night.light,
+      beam: [0.62, 0.78, 1.1],
+      over: [0.15, 0.21, 0.36],
+      under: [0.2, 0.21, 0.28],
+      bright: 0.98,
+      own: 0.14,
+    },
+  },
+  dawn: {
+    dark: {
+      ...LOOKS.dawn.dark,
+      beam: [0.95, 0.52, 0.42],
+      over: [0.05, 0.066, 0.12],
+      under: [0.09, 0.075, 0.1],
+      own: 0.1,
+    },
+    light: { ...LOOKS.dawn.light, beam: [1.55, 1, 0.8], over: [0.22, 0.27, 0.42], under: [0.3, 0.27, 0.3] },
+  },
+  day: {
+    dark: {
+      ...LOOKS.day.dark,
+      beam: [1.05, 0.93, 0.72],
+      over: [0.1, 0.145, 0.22],
+      under: [0.12, 0.13, 0.14],
+      bright: 0.6,
+    },
+    light: {
+      ...LOOKS.day.light,
+      beam: [1.66, 1.5, 1.24],
+      over: [0.2, 0.29, 0.44],
+      under: [0.2, 0.22, 0.26],
+      bright: 0.98,
+    },
+  },
+  dusk: {
+    dark: {
+      ...LOOKS.dusk.dark,
+      beam: [1.1, 0.46, 0.2],
+      over: [0.05, 0.05, 0.11],
+      under: [0.09, 0.055, 0.07],
+      own: 0.1,
+    },
+    light: { ...LOOKS.dusk.light, beam: [1.75, 0.95, 0.52], over: [0.2, 0.21, 0.38], under: [0.3, 0.23, 0.26] },
   },
 };
 const HORIZON = 24; // Over the ground line, where the trees end.
@@ -155,9 +195,9 @@ function between(those, least, most, usual) {
   for (let x = least; x <= most; x++) if (room(x) > room(best)) best = x;
   return best;
 }
-// What the shader is told about one picture. `built` is what `build` made of `scene`.
-export function setting(scene, built, sky, theme, scale) {
-  const look = LOOKS[sky][theme],
+// What the shader is told about one picture. `built` is what `build` made of `scene`, and the small town and who stands in it are `isSmall`.
+export function setting(scene, built, sky, theme, scale, isSmall = false) {
+  const look = (isSmall ? SMALL : LOOKS)[sky][theme],
     { ground, high, pad, most, front, wide = WIDE } = scene,
     long = Math.hypot(...look.sun),
     horizon = ground + HORIZON,

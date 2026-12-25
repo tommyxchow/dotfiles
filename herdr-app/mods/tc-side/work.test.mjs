@@ -12,7 +12,7 @@ import {
   focus_handle,
   nested,
 } from "../../test/fake-host.mjs";
-import { DRAWING, saysOf } from "./town.js";
+import { DRAWING, saysOf, skyAt } from "./town.js";
 
 const { stateColor, workState } = await loadMod("../shared/work-states.js"),
   { Work } = await loadMod("../mods/tc-side/work.js"),
@@ -1127,7 +1127,7 @@ const measured = ({ side, cx }, tall) => {
 };
 test("the small town stands at the sidebar's bottom however long the list is, with who runs now but HQ, and its houses open the card", async (t) => {
   atOne(t);
-  const list = town({ strip: "drawn-strip.webp", pets: "pets.webp", stripHigh: 50 }),
+  const list = town({ strip: "drawn-strip.webp", pets: "pets.webp", stripHigh: 50, stripSpans: 134 }),
     one = await sidebar({
       ...list,
       terminals: [hq, worker("nav"), rested("menu")],
@@ -1159,6 +1159,62 @@ test("the small town stands at the sidebar's bottom however long the list is, wi
   assert.equal(style(find(side.render(cx), "town-strip-all"), "h"), 142);
 });
 
+test("a session in the small town has the card of its row on a rest, its doc in it, the row's menu on a right click, and a click goes to it", async (t) => {
+  atOne(t);
+  const one = await sidebar({
+      ...town({ strip: "drawn-strip.webp", pets: "pets.webp", stripHigh: 50, stripSpans: 134 }),
+      terminals: [hq, worker("nav"), rested("menu")],
+    }),
+    { row, side, cx, settle, restOn } = one;
+  measured(one, 900);
+  row("hq-shipped");
+  side.agents.town.tick(cx);
+  await settle();
+  side.agents.work.of = ((of) => (k) => ({
+    ...of.call(side.agents.work, k),
+    plan: { path: "C:/docs/nav/plan.md", title: "Fix the nav" },
+  }))(side.agents.work.of);
+  // The houses are under the pointer too, and their card gives way to it and is back after it.
+  restOn("town-shipped");
+  assert.ok(row("town-shipped-inside"));
+  row("row-town-nav").handlers.on_hover(true, cx);
+  one.fire();
+  assert.deepEqual([Boolean(row("town-nav-inside")), row("town-shipped-inside")], [true, null]);
+  row("row-town-nav").handlers.on_hover(false, cx);
+  row("row-town-shipped").handlers.on_mouse_move({ position: { x: 5, y: 5 } }, cx);
+  one.fire();
+  assert.deepEqual([row("town-nav-inside"), Boolean(row("town-shipped-inside"))], [null, true]);
+  row("row-town-shipped").handlers.on_hover(false, cx);
+  one.fire();
+  restOn("agent-nav");
+  const usual = text(row("agent-nav-inside"));
+  assert.match(usual, /Fix the nav/);
+  restOn("town-nav");
+  assert.equal(text(row("town-nav-inside")), usual);
+  assert.equal(row("agent-nav-inside"), null, "one card at a time");
+  // Beside the sidebar and not beside whoever it's about, which would cover the others.
+  const at = row("town-pet-nav"),
+    past = style(find(side.render(cx), "town-strip-all"), "w") - style(at, "left") - style(at, "w");
+  assert.ok(past > 20);
+  assert.ok(style(row("town-nav-inside"), "ml") >= past, `${style(row("town-nav-inside"), "ml")} past ${past}`);
+  assert.equal(side.agents.cards.rows.get("town-nav").lights, "town-pet-nav", "counted as the character's");
+  host.ran.length = 0;
+  row("town-pet-nav").handlers.on_click({}, { ...cx, stop_propagation() {} });
+  const went = JSON.stringify(host.ran);
+  host.ran.length = 0;
+  row("agent-nav").handlers.on_click({}, { ...cx, stop_propagation() {} });
+  assert.ok(went.includes("nav"));
+  assert.equal(went, JSON.stringify(host.ran), "where a click on its row goes");
+  row("town-pet-nav").handlers.on_mouse_down({ position: { x: 5, y: 5 } }, { ...cx, stop_propagation() {} });
+  const [, menu] = host.ran.findLast(([name]) => name === "openOverlay");
+  assert.deepEqual(menu.props.target, { address: "nav", doc: "C:/docs/nav/plan.md" });
+  assert.equal(row("town-nav-inside"), null, "the menu takes the card's place");
+  // One nothing is known of yet still says who it is.
+  assert.equal(row("town-pet-nav-face").tip, undefined);
+  side.agents.carded = () => null;
+  assert.match(row("town-pet-nav-face").tip ?? "", /^nav/);
+});
+
 // Lays the sidebar out in `total` px, under `agents` px of agents, until nothing moves any more: the town takes its place first, and the list
 // has the rest. Says how high the town is, and how many rows of Activity there are over it.
 const placeIn = (one, total, agents) => {
@@ -1183,7 +1239,7 @@ const { TOP } = await loadMod("tc-side/top-heading.js");
 const busyDay = () => {
   const now = Date.now(),
     log = Array.from({ length: 90 }, (_, i) => shippedAt(`s${i}`, now - (i + 1) * 60_000, `feat: thing ${i}`));
-  return { ...town({ strip: "drawn-strip.webp", pets: "pets.webp", stripHigh: 68 }), log };
+  return { ...town({ strip: "drawn-strip.webp", pets: "pets.webp", stripHigh: 68, stripSpans: 134 }), log };
 };
 
 test("the town keeps its place under a long Activity, which has fewer rows for it, and pressing for all of them doesn't push it out", async (t) => {
@@ -1258,7 +1314,7 @@ test("on a day with nothing yet an empty town is drawn for the sidebar, with onl
   const asked = [],
     yesterday = new Date().setHours(-3, 0, 0, 0),
     one = await sidebar({
-      ...town({ strip: "drawn-strip.webp", pets: "pets.webp", stripHigh: 50, now: yesterday }),
+      ...town({ strip: "drawn-strip.webp", pets: "pets.webp", stripHigh: 50, stripSpans: 134, now: yesterday }),
       log: [],
       exec: async (_command, [script, told]) => {
         if (!script.endsWith("draw-town.mjs")) return new Promise(() => {});
@@ -1280,7 +1336,7 @@ test("on a day with nothing yet an empty town is drawn for the sidebar, with onl
     asked.map(({ rows }) => rows),
     [[]],
   );
-  assert.ok(row("town-ground") && row("town-sky"));
+  assert.ok(row("town-ground") && row(`town-sky-${skyAt(Date.now())}`));
   assert.equal(row("town-strip-drawn"), null);
 });
 

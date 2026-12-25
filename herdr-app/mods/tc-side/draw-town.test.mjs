@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { drawTown, listIn, locked, onBattery } from "./draw-town.mjs";
-import { DRAWING } from "./town.js";
+import { DRAWING, townOf } from "./town.js";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const now = new Date(2026, 11, 22, 15).getTime(),
@@ -41,7 +41,7 @@ function drawer(more = {}) {
 }
 // What it drew for the card, without the sidebar's, whose glow is left out.
 const forCard = ({ asked }) => asked.filter(({ told }) => told.glow);
-const PETS = `pets-${DRAWING}-dark-0.webp`;
+const PETS = `pets-${DRAWING}-dark-day-0.webp`;
 const ask = (folder, more = {}) => ({
   folder,
   key: "one",
@@ -124,16 +124,18 @@ test("the sidebar's small town comes with each picture, by itself on a day with 
   await drawTown(ask(folder), how);
   const [picture] = listIn(folder);
   assert.deepEqual([picture.file, picture.strip, picture.pets], ["one.webp", "one-strip.webp", PETS]);
+  const { rows, now } = ask(folder);
+  assert.equal(picture.stripSpans, townOf({ rows, now, isStrip: true }).spans, "what a narrow sidebar goes by");
   assert.equal(how.asked.length, 4, "the card's and the sidebar's, with the ones who stand there kept from before");
   assert.ok(
     how.asked.filter((one) => !forCard({ asked: [one] }).length).every(({ told }) => told.alone === 1),
     "with nothing behind it",
   );
-  // As bright as the sidebar around it, whatever the hour.
+  // Its light goes by the hour in both themes.
   await drawTown(ask(folder, { key: "light", theme: "light", now: now + 7 * 3_600_000 }), how);
-  assert.equal(listIn(folder)[0].pets, PETS.replace("dark", "light"));
+  assert.equal(listIn(folder)[0].pets, PETS.replace("dark-day", "light-night"));
   const beams = how.asked.filter(({ told }) => told.alone).map(({ told }) => told.beam[0] > 1);
-  assert.deepEqual(beams, [false, false, false, true, true], "at night in the dark theme, and by day in the light one");
+  assert.deepEqual(beams, [true, true, true, false, false], "by day in the dark theme, and at night in the light one");
 });
 
 test("the last empty town is kept however many are drawn after it, for the next morning's first minutes", async () => {

@@ -137,11 +137,11 @@ export async function drawTown(
       how = { fresh: new Set(fresh), crew, wears, season: seasonOf(now), isDay: sky === "day" };
     browser = await launch({ width: 800, height: 600, waits: 20_000 });
     const { cdp } = await browser.newPage();
-    const shoot = async (scene, built, more = {}, as = (told) => told, light = sky) => {
+    const shoot = async (scene, built, more = {}, as = (told) => told, isSmall = false) => {
       const all = {
         shader,
         heaven,
-        told: as(setting(scene, built, light, theme, SHARP)),
+        told: as(setting(scene, built, sky, theme, SHARP, isSmall)),
         rounds,
         quality: 0.92,
         sliceMs: SLICE_MS,
@@ -189,11 +189,9 @@ export async function drawTown(
       Object.assign(files, { ready, before, rocket });
     };
     if (goesUp) await more(launchMs, readyToGo);
-    // The sidebar's, with nothing behind it, and the ones who stand in it, which only look different by the light and what they wear. It's always
-    // there, so it's as bright as the sidebar around it, whatever the hour.
+    // The sidebar's, with nothing behind it, and the ones who stand in it, which only look different by the light and what they wear.
     const small = townOf({ rows, now, isStrip: true }),
-      its = { ...how, isDay: theme === "light" },
-      pets = `pets-${[DRAWING, theme, holiday + 1].join("-")}.webp`;
+      pets = `pets-${[DRAWING, theme, sky, holiday + 1].join("-")}.webp`;
     const strip = async () => {
       const clear = { words: [0, 0, 1, 1], mostBehind: 1, mostMs: BRIEF_MS },
         cut = (told) => alone(told, 0);
@@ -206,9 +204,9 @@ export async function drawTown(
           high: PETS.high,
           wide: PETS.wide,
         };
-        put(folder, pets, Buffer.from((await shoot(box, petsOf(its), clear, cut, "small")).shots[0], "base64"));
+        put(folder, pets, Buffer.from((await shoot(box, petsOf(how), clear, cut, true)).shots[0], "base64"));
       }
-      const { shots, ...rest } = await shoot(small, build(small, its), clear, cut, "small");
+      const { shots, ...rest } = await shoot(small, build(small, how), clear, cut, true);
       files.strip = shots[0];
       took = scene ? took : rest;
     };
@@ -227,6 +225,7 @@ export async function drawTown(
           high: scene?.high ?? 0,
           pets: names.strip && pets,
           stripHigh: small.high,
+          stripSpans: small.spans,
           theme,
           now,
           beats,
