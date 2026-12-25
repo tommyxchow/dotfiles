@@ -334,7 +334,6 @@ const FALLS = {
   fall: ["#d8702f", "#e2a03a", "#b5432c"],
 };
 export const fallColors = (now) => FALLS[seasonOf(now)] ?? null;
-
 // The hours under it, each as { at, wide, words } with its middle and its width in px. The newest, the first, and the first after noon say
 // which half of the day they're in. The rest are only a number, left out where there's no room.
 const DIGIT = 7.5,
@@ -357,7 +356,9 @@ export function hoursOf({ buildings }) {
 }
 
 // What makes a picture another one, the day's holiday with its date. Raise DRAWING when the drawing itself changes, or the old one stays.
-export const DRAWING = 13;
+export const DRAWING = 14;
+// The oldest one laid out as this code has it, so its picture stands there until the new one is drawn.
+export const FITS = 13;
 export const keyOf = ({ rows, now, theme, beats, most }) => {
   const words = [
     DRAWING,

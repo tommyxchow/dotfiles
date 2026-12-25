@@ -4,14 +4,15 @@
 
 import { appHome, exec, readTextFile } from "herdr";
 import { warn } from "./tc.js";
-import { fallsOn } from "./card-moves.js";
+import { fallsOn, wheelsOn } from "./card-moves.js";
 import { dayOf } from "./shared/activity.js";
 import { appOf } from "./shared/activity-view.js";
 import { isTyping } from "./shared/keep-typing.js";
 import { isDark } from "./shared/look.js";
 import { NEXT, isStill } from "./shared/motion.js";
 import { shippedOn } from "./shared/shipped.js";
-import { DRAWING, floorsOf, happens, hoursOf, keyOf, launchOf, saysOf, stripsOf, townOf } from "./town.js";
+import { LAUNCH, litMs } from "./shipped-card.js";
+import { FITS, floorsOf, happens, hoursOf, keyOf, launchOf, saysOf, stripsOf, townOf } from "./town.js";
 
 const FOLDER = "shipped-town",
   LIST = `${FOLDER}/town.json`;
@@ -35,7 +36,7 @@ const PLUGGED_MS = 10 * 60_000;
 const SEEN = "town.seen";
 // Passing yesterday launches a rocket, and the most in a week one more, each shown going up once.
 const launchIn = ({ beats, most }) => (most ? 2 : beats ? 1 : 0);
-// Whether it's the window you're in. Nothing here moves behind another.
+// Nothing on the card moves with less motion asked for, or behind another window.
 export const inFront = () => globalThis.window?.is_window_active?.() !== false;
 const NOBODY = new Map(); // The log knows them all, so none that runs is asked.
 
@@ -167,7 +168,7 @@ export class TownPicture {
     const [newest] = this.pictures;
     const text = await readTextFile(`${appHome()}/${LIST}`).catch(() => null);
     try {
-      this.pictures = JSON.parse(text).pictures.filter((one) => one.drawing === DRAWING);
+      this.pictures = JSON.parse(text).pictures.filter((one) => one.drawing >= FITS);
     } catch {
       this.pictures = []; // None yet.
     }
@@ -196,7 +197,13 @@ export class TownPicture {
     const seen = this.seen(asked.now),
       fresh = asked.rows.map(({ id }) => id).filter((id) => !seen.ids.has(id)),
       launches = !isStill() && launchIn(asked) > seen.launch,
-      told = JSON.stringify({ ...asked, fresh, launches, folder: `${appHome().replace(/\\/g, "/")}/${FOLDER}` });
+      told = JSON.stringify({
+        ...asked,
+        fresh,
+        launches,
+        flies: !isStill(),
+        folder: `${appHome().replace(/\\/g, "/")}/${FOLDER}`,
+      });
     return this.script(told, LIMIT_MS);
   }
   async script(what, timeout) {
@@ -250,7 +257,7 @@ export class TownPicture {
     return this.scenes.get(picture);
   }
   // How its new windows come on in the card's `nth` opening: whether they're still dark, with how the rocket goes up when you haven't seen
-  // that yet. Null when nothing was new. One with a launch has no rocket in its dark picture, so once that's been seen it's only shown.
+  // that yet. Null when nothing was new, and once it's over.
   unlit(picture, nth, isUp, cx, now = Date.now()) {
     if (nth === this.nth || nth === null) return this.night;
     this.nth = nth;
@@ -258,24 +265,59 @@ export class TownPicture {
       its = launchIn(picture),
       isDrawn = Boolean(picture.before) && !isStill(),
       launch = isDrawn && picture.ready && its > seen.launch ? this.scene(picture).launch : null,
-      isNew = isDrawn && !picture.ready && picture.fresh.some((id) => !seen.ids.has(id));
-    this.night = launch || isNew ? { isDark: true, launch } : null;
+      // The best day's has a dark town for its launch only, which is the one with no line of light yet.
+      isNew = isDrawn && !(picture.ready && picture.most) && picture.fresh.some((id) => !seen.ids.has(id));
+    this.night = null;
     this.saw(now, picture, launch ? 0 : its);
-    if (this.night)
-      cx.timer.after(LIGHTS_MS, (cx) => {
-        if (this.nth !== nth) return;
-        this.night = { isDark: false, launch };
-        this.redraw(cx);
-        // A pointer that only passed over HQ's row leaves the launch for the next time.
-        if (launch) cx.timer.after(LEFT_MS, () => this.nth === nth && isUp() && this.saw(now, picture, its));
-      });
+    if (launch || isNew) this.play(picture, launch, { nth, isUp, cx });
+    // A pointer that only passed over HQ's row leaves the launch for the next time.
+    if (launch) cx.timer.after(LIGHTS_MS + LEFT_MS, () => this.nth === nth && isUp() && this.saw(now, picture, its));
     return this.night;
   }
-  // What moves in the card's `nth` opening (card-moves.js), as { falls }.
+  // The launch once more, for a press on the sky of a card that's open.
+  again(picture, cx) {
+    if (this.night || !this.open?.isUp()) return;
+    this.play(picture, this.scene(picture).launch, { ...this.open, cx, isAgain: true });
+    this.redraw(cx);
+  }
+  // One step after the other, for as long as that card is up. A rocket that flies stands over the town for a moment and then leaves the picture.
+  play(picture, launch, { nth, isUp, cx, isAgain = false }) {
+    const night = (this.night = { isDark: true, launch, isAgain, leaves: null }),
+      lit = litMs(isAgain ? [] : this.scene(picture).strips),
+      up = LIGHTS_MS + lit + LAUNCH.up,
+      steps = [[LIGHTS_MS, { isDark: false }]];
+    if (launch && this.flies(picture))
+      steps.push([up + LAUNCH.stands, { leaves: "stands" }], [up + LAUNCH.stands + 2 * NEXT, { leaves: "goes" }]);
+    steps.push([launch ? up + LAUNCH.stands + LAUNCH.leaves + 3 * NEXT : LIGHTS_MS + lit + LAUNCH.stands, null]);
+    for (const [ms, step] of steps)
+      cx.timer.after(ms, (cx) => {
+        if (this.night !== night) return;
+        if (step) Object.assign(night, step);
+        else this.night = null;
+        if (this.nth === nth && isUp()) this.redraw(cx);
+      });
+  }
+  // Whether the picture has a town without its rocket, for that to fly over.
+  flies(picture) {
+    return Boolean(picture.ready && picture.rocket && picture.front) && !picture.most;
+  }
+  // What moves in the card's `nth` opening (card-moves.js), as { flies, isIn, isGoing, behind, over, falls }. The rest waits until the lights are on.
   alive(picture, nth, isUp) {
-    if (nth !== null && nth !== this.open?.nth) this.open = { nth, isUp };
-    if (isStill() || !inFront() || !this.open) return { falls: [] };
-    return { falls: fallsOn(picture, this.scene(picture).town, this.open.nth) };
+    if (nth !== null && nth !== this.open?.nth) {
+      this.open = { nth, isUp };
+    }
+    const { town } = this.scene(picture);
+    // With less motion asked for the rocket stands in the sky.
+    const flies = this.flies(picture) && !isStill();
+    const none = { flies, isIn: false, isGoing: false, behind: [], over: [], falls: [] };
+    if (isStill() || !inFront() || !this.open) return none;
+    const { nth: which } = this.open,
+      falls = fallsOn(picture, town, which),
+      isGoing = Boolean(this.night);
+    if (isGoing && !this.night.isAgain) return { ...none, falls };
+    // While one goes up again there's nothing else in the sky, and the town goes on under it.
+    const wheels = wheelsOn(isGoing ? { ...picture, front: null } : picture, town, which, { flies });
+    return { flies, isIn: true, isGoing, falls, ...wheels };
   }
   saw(now, picture, launch) {
     const seen = this.seen(now),

@@ -27,7 +27,11 @@ function drawer(more = {}) {
           evaluate: async (script) => {
             asked.push(JSON.parse(script.slice(script.lastIndexOf(")({") + 2, -1)));
             return {
-              shots: [picture("lit"), ...(asked.at(-1).twice ? [picture("unlit")] : [])],
+              shots: [
+                picture("lit"),
+                ...(asked.at(-1).twice ? [picture("unlit")] : []),
+                ...(asked.at(-1).cut ? [picture("front")] : []),
+              ],
               rounds: 64,
               shade: 0.5,
             };
@@ -72,17 +76,19 @@ test("a drawing is kept with what it shows, and once it's there nobody draws it 
   assert.deepEqual([forCard(how).length, how.closed.length], [1, 1], "and its browser is closed");
   assert.deepEqual(
     readdirSync(folder).sort(),
-    ["one-before.webp", "one-strip.webp", "one.webp", PETS, "town.json"],
+    ["one-before.webp", "one-front.webp", "one-strip.webp", "one.webp", PETS, "town.json"],
     "with nothing left behind",
   );
 });
 
-test("a launch you haven't seen also gets the town before it and the rocket alone, and the best day's line of light has no rocket", async () => {
+test("a rocket that flies, or a launch you haven't seen, also gets the town before it and the rocket alone, and the best day's line of light has no rocket", async () => {
   const folder = join(tempFolder("town-"), "town");
   for (const [key, more, parts] of [
     ["up", { beats: true }, ["before", "ready", "rocket"]],
     ["line", { beats: true, most: true }, ["before", "ready"]],
     ["seen", { beats: true, launches: false }, ["before"]],
+    ["seen, and it flies", { beats: true, launches: false, flies: true }, ["before", "ready", "rocket"]],
+    ["the line was seen", { beats: true, most: true, launches: false, flies: true }, ["before"]],
     ["none", {}, ["before"]],
     ["passed over", { beats: true, fresh: [] }, ["before", "ready", "rocket"]],
   ]) {
@@ -93,6 +99,14 @@ test("a launch you haven't seen also gets the town before it and the rocket alon
       ["before", "ready", "rocket"].filter((part) => picture[part] && existsSync(join(folder, picture[part]))),
       parts,
       key,
+    );
+    assert.equal(readFileSync(join(folder, picture.front), "utf8"), "front");
+    // What flies goes behind that, so it's the one without the rocket.
+    assert.deepEqual(
+      forCard(how)
+        .filter(({ cut }) => cut)
+        .map(({ told }) => told.burns),
+      [more.beats && !parts.includes("rocket") ? 1 : 0],
     );
     if (!picture.ready) continue;
     assert.equal(readFileSync(join(folder, picture.before), "utf8"), "unlit");
@@ -201,7 +215,10 @@ test("a town whose launch can't be drawn, or takes too long, is kept without one
     assert.equal(said.drawn, key);
     assert.ok(said.lacks);
     const [picture] = listIn(folder);
-    assert.deepEqual([picture.key, picture.before, picture.ready, picture.rocket], [key, null, null, null]);
+    assert.deepEqual(
+      [picture.key, picture.before, picture.ready, picture.rocket, picture.front],
+      [key, null, null, null, null],
+    );
     assert.equal(readFileSync(join(folder, picture.file), "utf8"), "lit");
   }
 });
@@ -251,7 +268,14 @@ test("only the last few pictures stay, and one that goes wrong takes none of the
   writeFileSync(join(folder, "town.json"), '{"pictures": [');
   writeFileSync(join(folder, "n7.webp.4242"), "half");
   await drawTown(ask(folder, { key: "n8" }), drawer());
-  assert.deepEqual(readdirSync(folder).sort(), ["n8-strip.webp", "n8.webp", PETS, "town.json", "yours.txt"]);
+  assert.deepEqual(readdirSync(folder).sort(), [
+    "n8-front.webp",
+    "n8-strip.webp",
+    "n8.webp",
+    PETS,
+    "town.json",
+    "yours.txt",
+  ]);
 });
 
 test("a browser that never answers is closed, and says so", async () => {

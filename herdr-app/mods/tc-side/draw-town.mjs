@@ -1,7 +1,7 @@
 // Draws the town on the card behind "48 shipped today" (shipped-card.js), which town-picture.js runs with Node as something ships:
 //
 //   node draw-town.mjs battery      says { battery }, whether this computer runs on it, for what moves in the sidebar's town
-//   node draw-town.mjs '{ "folder", "key", "theme", "now", "beats", "most", "rows": [{ "id", "at", "app" }], "fresh": [id], "launches", "crew": [app] }'
+//   node draw-town.mjs '{ "folder", "key", "theme", "now", "beats", "most", "rows": [{ "id", "at", "app" }], "fresh": [id], "launches", "flies", "crew": [app] }'
 //
 // It says { drawn }, with what it `lacks` when a launch had to do without its parts, { waits: <why> } for what passes by itself, `soon` or not, or { fails: <why> }, `never` to be tried again today. The folder ends up with the last few pictures and
 // town.json, which says what each of them shows. It runs beside your work, so it takes the graphics card a few milliseconds at a time,
@@ -39,7 +39,8 @@ const ROUNDS = 64, // How many times light is followed through all of it. Fewer 
   SLICE_MS = 4, // Of the graphics card at a time, a quarter of a frame, so anything else that draws gets its turn.
   IN_A_ROW = 6, // Of those before it rests.
   MOST_MS = 25_000, // Then it makes do with the rounds it has.
-  BRIEF_MS = 10_000; // For what's only seen for a second, until the launch is over, with half the rounds.
+  BRIEF_MS = 10_000, // For what's only seen for a second, until the launch is over, with half the rounds.
+  READY_MS = 11_000; // For the town a rocket flies over, so that one's own picture still fits in LAUNCH_MS.
 const BEHIND = 0.17; // How bright the sky can be behind white words, so they stand out 4.7 to 1.
 const LAUNCH_MS = 22_000, // For a launch's own pictures together.
   STRIP_MS = 15_000, // For the sidebar's.
@@ -122,7 +123,7 @@ export async function drawTown(
     deadline = DEADLINE_MS,
   },
 ) {
-  const { folder, key, theme, now, beats, most, rows, fresh = [], launches = false, crew = [] } = asked;
+  const { folder, key, theme, now, beats, most, rows, fresh = [], launches = false, flies = false, crew = [] } = asked;
   mkdirSync(folder, { recursive: true });
   const has = () => listIn(folder).some((one) => one.key === key);
   if (has()) return { drawn: key };
@@ -153,6 +154,7 @@ export async function drawTown(
         blocks: packed(built.blocks),
         lights: built.lights,
         twice: false,
+        cut: false,
         words: [SAYS.left, SAYS.top, SAYS.wide, SAYS.high].map((px) => (px * SHARP) / BLOCK),
         mostBehind: BEHIND,
         ...more,
@@ -161,7 +163,7 @@ export async function drawTown(
       if (fails) throw Object.assign(new Error(fails), took);
       return took;
     };
-    const files = { file: null, before: null, ready: null, rocket: null, strip: null },
+    const files = { file: null, before: null, ready: null, rocket: null, front: null, strip: null },
       lacks = [],
       // Without these the town is whole all the same, so it's kept.
       more = async (ms, work) => {
@@ -173,22 +175,31 @@ export async function drawTown(
       };
     const scene = rows.length ? townOf({ rows, now, beats, most }) : null,
       built = scene && build(scene, how),
-      goesUp = Boolean(scene) && launches && scene.pad !== null;
-    let took = {};
+      goesUp = Boolean(scene) && scene.pad !== null && (launches || (flies && !most)),
+      // Which of them the card shows while things move in it. A rocket that flies isn't in the picture, and the long photo of the best day has none.
+      isOff = goesUp && !most,
+      isNew = fresh.length > 0;
+    let took = {},
+      moves = null; // What can move on the card (card-moves.js).
     // The card's. A day with nothing yet has none.
     if (scene) {
-      const { shots, ...its } = await shoot(scene, built, { twice: fresh.length > 0 && !goesUp });
+      const twice = isNew && !goesUp,
+        { shots, ...its } = await shoot(scene, built, { twice, cut: !isOff });
       took = its;
-      [files.file, files.before = null] = shots;
+      files.file = shots[0];
+      files.before = twice ? shots[1] : null;
+      files.front = isOff ? null : shots.at(-1);
+      moves = { ...spotsOf(scene, built), orb: setting(scene, built, sky, theme, SHARP).orb };
     }
     // The town right before the launch, whose new windows are the dark ones then, and the rocket alone.
     const readyToGo = async () => {
       const brief = { rounds: rounds / 2, mostMs: BRIEF_MS, shaded: took.shade },
-        [ready, before] = (await shoot(scene, build(scene, { ...how, isReady: true }), { ...brief, twice: true }))
+        its = most ? brief : { mostMs: READY_MS, shaded: took.shade, cut: true },
+        [ready, before, front] = (await shoot(scene, build(scene, { ...how, isReady: true }), { ...its, twice: true }))
           .shots,
         one = rocketOf(scene, built),
         [rocket] = most ? [null] : (await shoot(scene, one, brief, (told) => alone(told))).shots;
-      Object.assign(files, { ready, before, rocket });
+      Object.assign(files, { ready, before, rocket, front: front ?? files.front });
     };
     if (goesUp) await more(launchMs, readyToGo);
     // The sidebar's, with nothing behind it, and the ones who stand in it, which only look different by the light and what they wear.
@@ -232,6 +243,7 @@ export async function drawTown(
           stripHigh: small.high,
           stripSpans: small.spans,
           spots,
+          moves,
           theme,
           now,
           beats,
@@ -246,7 +258,9 @@ export async function drawTown(
       kept = all.filter((one, i) => i < KEPT || empty.has(one));
     put(folder, LIST, JSON.stringify({ pictures: kept }));
     // Whatever else of its own is there, like what a stopped one left. A card can still have an old one up, and Herdr keeps what it has drawn.
-    const stays = new Set(kept.flatMap((one) => [one.file, one.before, one.ready, one.rocket, one.strip, one.pets]));
+    const stays = new Set(
+      kept.flatMap((one) => [one.file, one.before, one.ready, one.rocket, one.front, one.strip, one.pets]),
+    );
     for (const name of readdirSync(folder))
       if (/\.(webp|\d+)$/.test(name) && !stays.has(name)) rmSync(join(folder, name), { force: true });
     return { drawn: key, lacks: lacks.join("; ") || undefined, ...took };

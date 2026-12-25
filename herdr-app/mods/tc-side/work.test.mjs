@@ -12,7 +12,7 @@ import {
   focus_handle,
   nested,
 } from "../../test/fake-host.mjs";
-import { DRAWING, saysOf } from "./town.js";
+import { DRAWING, FITS, saysOf } from "./town.js";
 
 const { stateColor, workState } = await loadMod("../shared/work-states.js"),
   { Work } = await loadMod("../mods/tc-side/work.js"),
@@ -1103,7 +1103,7 @@ const town = (more = {}) => {
 const shownIn = (card) => findAll(card, (n) => n.kind === "image").map(({ arg }) => arg);
 
 test("what shipped today is a town once it's drawn, each floor of it opens its own, and what's new lights up only the first time", async () => {
-  const { row, restOn, side, cx, settle, fire } = await sidebar(town());
+  const { row, restOn, side, cx, settle, pass } = await sidebar(town());
   row("hq-shipped");
   side.agents.town.tick(cx);
   await settle();
@@ -1111,8 +1111,10 @@ test("what shipped today is a town once it's drawn, each floor of it opens its o
   assert.deepEqual(shownIn(card), ["shipped-town/drawn.webp", ...Array(2).fill("shipped-town/drawn-before.webp")]);
   assert.match(text(card), /^3shipped today11am12pmAdd a menu12:00pmKeep the row11:00am/);
   assert.equal(style(find(card, "town-unlit-0"), "opacity"), 1, "dark as the card opens");
-  fire();
+  pass(500);
   assert.equal(style(row("town-unlit-0"), "opacity"), 0);
+  pass(3000);
+  assert.deepEqual(shownIn(row("hq-shipped-inside")), ["shipped-town/drawn.webp"], "and all lit it's only the town");
   row("floor-b").handlers.on_click({}, cx);
   assert.deepEqual(
     host.ran.map(([command]) => command),
@@ -1124,13 +1126,23 @@ test("what shipped today is a town once it's drawn, each floor of it opens its o
   );
 });
 
-test("the rocket goes up the first time the card opens past yesterday's count, and stands in the sky from then on", async () => {
+// The picture of a day whose rocket flies, with all its parts, once you've seen it go up.
+const flying = {
+  beats: true,
+  ready: "drawn-ready.webp",
+  rocket: "drawn-rocket.webp",
+  front: "drawn-front.webp",
+  moves: { smoke: [[40, 50]], panes: [[30, 20, 2, 3]], road: [[100, 38, 40]], orb: [130, 74, 8] },
+};
+const spinning = (el) => findAll(el, (n) => n.calls?.some?.(([name]) => name === "spin")).length;
+
+test("the rocket goes up the first time the card opens past yesterday's count, and flies from then on", async () => {
   const told = [],
-    launch = { beats: true, ready: "drawn-ready.webp", rocket: "drawn-rocket.webp" };
+    launch = { beats: true, ready: "drawn-ready.webp", rocket: "drawn-rocket.webp", front: "drawn-front.webp" };
   const { log, readTextFile } = town(launch),
     noon = new Date().setHours(12, 0, 0, 0),
     before = [24, 25, 48].map((hours) => shippedAt(`y${hours}`, noon - hours * 3_600_000, `fix: a ${hours}`)),
-    { row, restOn, side, cx, settle, fire } = await sidebar({
+    { row, restOn, side, cx, settle, fire, pass } = await sidebar({
       log: [...log, ...before],
       readTextFile,
       exec: async (_command, [script, asked]) => {
@@ -1157,14 +1169,22 @@ test("the rocket goes up the first time the card opens past yesterday's count, a
   restOn("hq-shipped");
   const [low, tall] = [topOf(), skyOf()];
   assert.ok(low > 80, "it waits on its pad, under where the picture has it");
-  fire();
+  pass(500);
   assert.equal(topOf(), 0);
   assert.equal(tall - skyOf(), low, "the sky without its smoke ends where it is, all the way up");
   const [goes, clears] = ["town-rocket-up", "town-sky-3"].map((id) => style(row(id), "transition")[1]);
   assert.ok(goes.duration > 1000 && goes.delay > 0, "slowly, once its windows are lit");
   assert.deepEqual(clears, goes, "and the two together");
   await its.ask(its.asked);
-  fire();
+  for (let i = 0; i < 300 && !row("town-stood"); i++) pass(10);
+  assert.equal(row("town-rocket-up"), null);
+  assert.equal(style(row("town-stood"), "opacity"), 1, "at the top it stands there for a moment");
+  pass(200);
+  assert.equal(style(row("town-stood"), "opacity"), 0);
+  assert.ok(style(row("town-leaves"), "top") < -40, "then its smoke goes and it leaves out of the top");
+  pass(1200);
+  assert.equal(row("town-leaves"), null);
+  assert.ok(spinning(row("town-flies")) >= 6, "and comes by again, flying round");
   await its.ask(its.asked);
   assert.deepEqual(told, [true, false], "it counts as seen once it has left, and once is enough");
   // Another one was being drawn while you watched, so it has its own.
@@ -1174,14 +1194,58 @@ test("the rocket goes up the first time the card opens past yesterday's count, a
     fresh: ["d"],
     rows: [...one.rows, { id: "d", at: noon, app: "claude" }],
   }));
-  assert.equal(
-    its.unlit(its.pictures[0], 99, () => true, cx),
-    null,
-    "which doesn't go up again",
-  );
+  assert.equal(its.unlit(its.pictures[0], 99, () => true, cx).launch, null, "which doesn't go up again");
   its.asked.most = true;
   await its.ask(its.asked);
   assert.equal(told.at(-1), true, "the most in a week is another one");
+});
+
+test("the rocket flies round behind the town for as long as the card is open in the window in front, and a press on the sky has it go up again", async () => {
+  const one = await sidebar(town(flying)),
+    { row, restOn, side, cx, settle, pass } = one,
+    its = side.agents.town;
+  row("hq-shipped");
+  its.tick(cx);
+  await settle();
+  // The windows of what's new come on first, and nothing moves over them but the snow.
+  its.saw(Date.now(), { ...its.pictures[0], fresh: [], rows: its.pictures[0].rows.slice(1) }, 3);
+  const card = restOn("hq-shipped");
+  assert.equal(find(card, "town-again"), null);
+  assert.equal(spinning(find(card, "town-lives")), 0);
+  pass(4000);
+  const images = shownIn(row("hq-shipped-inside"));
+  assert.deepEqual(
+    images,
+    ["shipped-town/drawn-ready.webp", "shipped-town/drawn-front.webp"],
+    "it isn't in the picture",
+  );
+  const all = () => [spinning(row("town-flies")), spinning(row("town-lives"))];
+  assert.deepEqual(all(), [6, 0]);
+  pass(10 * 60_000);
+  assert.ok(all()[0] >= 6, "for as long as you look");
+  setStill(true);
+  assert.deepEqual([...all(), spinning(row("town-falls"))], [0, 0, 0]);
+  assert.deepEqual(shownIn(row("hq-shipped-inside")), ["shipped-town/drawn.webp"], "the rocket stands in the sky then");
+  setStill(false);
+  row("town-again").handlers.on_click({}, cx);
+  assert.ok(row("town-rocket-up"));
+  assert.equal(row("town-unlit-0"), null, "its windows stay lit");
+  assert.deepEqual([...all(), row("town-again")], [0, 0, null], "the town goes on, with one rocket");
+  pass(7000);
+  assert.equal(row("town-rocket-up"), null);
+  assert.ok(all()[0] >= 6, "and flies on");
+});
+
+test("the best day's picture keeps its line of light, with no rocket to fly", async () => {
+  const { row, restOn, side, cx, settle } = await sidebar(
+    town({ ...flying, most: true, rocket: null, fresh: [], ready: null }),
+  );
+  row("hq-shipped");
+  side.agents.town.tick(cx);
+  await settle();
+  const card = restOn("hq-shipped");
+  assert.equal(shownIn(card)[0], "shipped-town/drawn.webp");
+  assert.equal(find(card, "town-again"), null);
 });
 
 test("with less motion asked for, what's new in the town is lit from the start", async () => {
@@ -1195,6 +1259,14 @@ test("with less motion asked for, what's new in the town is lit from the start",
   } finally {
     setStill(false);
   }
+});
+
+test("a picture from before what's on it could move is still there until the new one is drawn, with its snow", async () => {
+  const { row, restOn, side, cx, settle } = await sidebar(town({ drawing: FITS, fresh: [] }));
+  row("hq-shipped");
+  side.agents.town.tick(cx);
+  await settle();
+  assert.deepEqual(shownIn(restOn("hq-shipped")), ["shipped-town/drawn.webp"]);
 });
 
 test("yesterday's town never stands for today's, and until today's is drawn the card is the list", async () => {

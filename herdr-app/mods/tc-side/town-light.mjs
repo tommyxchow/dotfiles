@@ -478,8 +478,9 @@ void main() {
   fresh = vec4(min(sumNew, sum) / float(RAYS), 1);
 }`;
 
-// Runs in the browser's page, so it can use nothing of this file. It gives each picture as a webp, in base64: the town as it is, and with
-// `twice` the same before what's new was lit. The sky behind `words`, as [x, y, wide, high] in its pixels, comes out no brighter than `mostBehind`,
+// Runs in the browser's page, so it can use nothing of this file. It gives each picture as a webp, in base64: the town as it is, with
+// `twice` the same before what's new was lit, and with `cut` the first again with no sky, only what stands before it and the moon or the sun,
+// for what flies behind those. The sky behind `words`, as [x, y, wide, high] in its pixels, comes out no brighter than `mostBehind`,
 // or as dark as another picture's `shaded`.
 export async function photograph({
   shader,
@@ -490,6 +491,7 @@ export async function photograph({
   told,
   rounds,
   twice,
+  cut = false,
   sliceMs,
   inARow,
   mostMs,
@@ -654,7 +656,7 @@ export async function photograph({
         color = vec4(sum / all, 1);
       }`),
     ending =
-      program(`${ENDS}uniform sampler2D from, less, near, wide; uniform float rounds, minus, bright, shade, alone, glow, melts; uniform vec2 size, blocks; uniform vec3 orb;
+      program(`${ENDS}uniform sampler2D from, less, near, wide; uniform float rounds, minus, bright, shade, alone, glow, melts, cut; uniform vec2 size, blocks; uniform vec3 orb;
       float rough(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
         ivec2 at = ivec2(gl_FragCoord.xy);
@@ -673,6 +675,10 @@ export async function photograph({
         if (melts > 0.) {
           float sky = 1. - texelFetch(from, at, 0).a / rounds, stays = max(smoothstep(0., melts, blocks.y - s.y), smoothstep(orb.z + 1., orb.z, length(s - orb.xy)));
           seen = 1. - sky * (1. - stays);
+          x *= seen;
+        }
+        if (cut > .5) {
+          seen = max(texelFetch(from, at, 0).a / rounds, smoothstep(orb.z + 1., orb.z, length(s - orb.xy)));
           x *= seen;
         }
         color = vec4(min(x, vec3(seen)), seen);
@@ -697,7 +703,7 @@ export async function photograph({
     return all.sort((a, b) => a - b)[Math.floor(all.length * 0.98)];
   };
   let shade = shaded ?? 1;
-  for (const minus of twice ? [0, 1] : [0]) {
+  for (const [minus, isCut] of [[0, 0], ...(twice ? [[1, 0]] : []), ...(cut ? [[0, 1]] : [])]) {
     const its = { rounds: done, minus };
     // Each glow goes across first and then up.
     for (const [into, reach] of [
@@ -719,6 +725,7 @@ export async function photograph({
           alone: told.alone,
           glow: told.glow,
           melts: told.melts ?? 0,
+          cut: isCut,
           orb: told.orb,
           shade,
           size: told.size,
@@ -729,7 +736,7 @@ export async function photograph({
     };
     end();
     // Shaded no more than white words need to be read, and both pictures the same.
-    for (let tries = 0; !minus && shaded === null && tries < 8; tries++) {
+    for (let tries = 0; !minus && !isCut && shaded === null && tries < 8; tries++) {
       const is = behind();
       if (is <= mostBehind) break;
       shade *= Math.max(0.6, Math.min(0.97, mostBehind / is));

@@ -59,17 +59,30 @@ const rowId = (id) => `shipped-card-${id}`;
 const LIGHTS_UP = { duration: 380, easing: "ease-out" },
   APART = 60,
   ALL_LIT = 700; // The last one starts no later than this.
+// How long that takes for a building in each of `strips`, until about half of the last one is lit.
+export const litMs = (strips) => {
+  const news = strips.filter(({ isNew }) => isNew).length;
+  return Math.round(Math.max(0, news - 1) * apartOf(news)) + LIGHTS_UP.duration / 2;
+};
+const apartOf = (news) => Math.min(APART, ALL_LIT / Math.max(1, news));
 // Then the rocket goes up, and at the top gives way to the one in the picture. The smoke on the ground is there as it leaves.
 const GOES_UP = { duration: 1300, easing: "ease-in-out" },
   SMOKES = { duration: 450, easing: "ease-out" },
   IS_UP = { duration: 180, easing: "ease-out" },
   SOFT = 4,
   SOFT_PX = 7;
+// One that flies stands there for a moment and leaves out of the top, as its smoke goes. How long each takes, for who counts it (town-picture.js).
+const LEAVES = { duration: 950, easing: "ease-in" },
+  GOES = { duration: 600, easing: "ease-out" };
+export const LAUNCH = { up: GOES_UP.duration, stands: 650, leaves: LEAVES.duration };
+// What moves comes in as softly once the lights are on, and what flies a while after the one that left, so it reads as that one coming by.
+const COMES = { duration: 700, easing: "ease-out" },
+  COMES_BY = { duration: 900, easing: "ease-out", delay: 900 };
 
 // The town as the top of the card (hover-card.js, `head`). `scene` is what lies over `picture`, `day` what the words say of it, and
-// `unlit` says how what's new lights up, or null with nothing to light (`TownPicture.unlit`), and
-// `alive` what moves (`TownPicture.alive`).
-export function shippedTown(t, rows, { picture, scene, day, unlit, alive }, open) {
+// `unlit` says how what's new lights up, or null with nothing to light (`TownPicture.unlit`),
+// `alive` what moves (`TownPicture.alive`), and `again(cx)` plays the launch once more.
+export function shippedTown(t, rows, { picture, scene, day, unlit, alive, again }, open) {
   const wide = WIDE * BLOCK,
     high = picture.high * BLOCK,
     curve = lookOf(t).box - 1,
@@ -99,15 +112,14 @@ export function shippedTown(t, rows, { picture, scene, day, unlit, alive }, open
       .map(tipOn(t, name, { title: words, under: [clock(entry.at), place].filter(Boolean).join(" · ") }));
   };
   // The town before that, over it, in a strip for each building, so each can go by itself.
-  const unlitTown = () => {
-    const night = unlit();
+  const unlitTown = (night) => {
     if (!night) return [];
-    const { isDark, launch } = night,
+    const { isDark, launch, isAgain, leaves } = night,
       ends = [...scene.strips.slice(1).map(({ x }) => x), wide],
-      news = scene.strips.filter(({ isNew }) => isNew).length,
-      later = Math.min(APART, ALL_LIT / Math.max(1, news));
+      later = apartOf(scene.strips.filter(({ isNew }) => isNew).length);
+    if (leaves) return leaving(leaves === "goes", launch);
     let nth = -1;
-    const strips = scene.strips.map(({ x, isNew }, i) => {
+    const strips = (isAgain ? [] : scene.strips).map(({ x, isNew }, i) => {
       if (isNew) nth++;
       return div()
         .id(`town-unlit-${i}`)
@@ -121,9 +133,26 @@ export function shippedTown(t, rows, { picture, scene, day, unlit, alive }, open
         .transition("opacity", { ...LIGHTS_UP, delay: Math.round(Math.max(0, nth) * later) })
         .child(div().absolute().left(-x).top(0).child(drawing(picture.before)));
     });
-    const lit = Math.round(Math.max(0, news - 1) * later) + LIGHTS_UP.duration / 2;
-    return launch ? launched(launch, isDark, lit, strips) : strips;
+    return launch ? launched(launch, isDark, litMs(isAgain ? [] : scene.strips), strips) : strips;
   };
+  // Over the town without it: the picture it stood in goes, and the rocket by itself goes up out of the top.
+  const leaving = (isGone, { to }) => [
+    div()
+      .id("town-stood")
+      .absolute()
+      .top(0)
+      .left(0)
+      .opacity(isGone ? 0 : 1)
+      .transition("opacity", GOES)
+      .child(drawing(picture.file)),
+    div()
+      .id("town-leaves")
+      .absolute()
+      .left(0)
+      .top(isGone ? -to - SOFT_PX : 0)
+      .transition("top", LEAVES)
+      .child(drawing(picture.rocket)),
+  ];
   // The town with its lights on and nothing on the pad lies between the picture and the dark one. All of it goes as the rocket leaves, but
   // for the sky the rocket has yet to go through, which ends where its flame is. The long line of light has no rocket, and is its own.
   const launched = ({ x, wide: across, from, to, ground }, isWaiting, delay, strips) => {
@@ -173,22 +202,49 @@ export function shippedTown(t, rows, { picture, scene, day, unlit, alive }, open
     high: high + HOURS,
     // Only the card that's up asks for it.
     get el() {
+      const night = unlit(),
+        { flies, isIn, isGoing, behind, over, falls } = alive(),
+        isStanding = Boolean(night?.launch) && !night.leaves,
+        every = (id) => div().id(id).absolute().top(0).left(0).w(wide).h(high),
+        turn = (one) => turning(one, { left: 0, bottom: 0, px: BLOCK });
       return div()
         .relative()
         .w(wide)
         .h(high + HOURS)
         .flex_none()
-        .child(drawing(picture.file))
-        .children(unlitTown())
+        .child(drawing(flies && !isStanding ? picture.ready : picture.file))
+        .children(unlitTown(night))
         .child(
-          div()
-            .id("town-falls")
-            .absolute()
-            .top(0)
-            .left(0)
-            .w(wide)
-            .h(high)
-            .children(alive().falls.map((one) => turning(one, { left: 0, bottom: 0, px: BLOCK }))),
+          every("town-flies")
+            .child(
+              every("town-comes-by")
+                .opacity(isIn && !isGoing ? 1 : 0)
+                .transition("opacity", COMES_BY)
+                .children(behind.map(turn)),
+            )
+            // What stands before the sky once more, so what flies goes behind it. It doesn't fade in with that, or it would be seen through it.
+            .children(behind.length ? [div().absolute().top(0).left(0).child(drawing(picture.front))] : []),
+        )
+        .child(
+          every("town-lives")
+            .opacity(isIn ? 1 : 0)
+            .transition("opacity", COMES)
+            .children(over.map(turn)),
+        )
+        .child(every("town-falls").children(falls.map(turn)))
+        .when(flies && isIn && !isGoing, (el) =>
+          el.child(
+            div()
+              .id("town-again")
+              .absolute()
+              .top(0)
+              .left(SAYS.left + SAYS.wide)
+              .right(0)
+              .h(high)
+              .cursor_pointer()
+              .map(tipOn(t, "town-again", "Launch it again"))
+              .on_click((_e, cx) => again(cx)),
+          ),
         )
         .child(
           h_flex()
