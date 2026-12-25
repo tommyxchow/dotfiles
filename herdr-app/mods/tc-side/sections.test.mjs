@@ -5437,6 +5437,34 @@ test("a click on a section's heading folds it to its count, and the choice is ke
   assert.equal((await panel(cx, false)).rows(theme(), 362).length, 1);
 });
 
+test("a folded Inbox opens again only for something that wasn't in it when you folded it", async () => {
+  const { ids, row, cx, sections } = await open(),
+    { inbox } = sections,
+    needs = () => host.state.shared["tc.docs.needs"],
+    isShut = () => ids().length === 1,
+    look = () => inbox.lookAtPicks(cx);
+  look();
+  click(row("section-answer"), cx);
+  look();
+  assert.ok(isShut(), "what was in it is no news");
+  const was = needs();
+  host.state.shared["tc.docs.needs"] = was.slice(1);
+  look();
+  assert.ok(isShut(), "nor is one that has gone");
+
+  host.state.shared["tc.docs.needs"] = [
+    { ...was[0], path: `${was[0].path}.new.md`, title: "Another one" },
+    ...was.slice(1),
+  ];
+  // The pointer is on it.
+  inbox.split.still.over.add("inbox");
+  look();
+  assert.ok(isShut(), "not under the pointer");
+  inbox.split.still.over.clear();
+  look();
+  assert.ok(!isShut());
+});
+
 // A whole part of the sidebar, as the layout draws it, at a width.
 // Which way each arrow in `el` points.
 const arrowsOf = (el) => icons(el).filter((icon) => icon.startsWith("chevron"));

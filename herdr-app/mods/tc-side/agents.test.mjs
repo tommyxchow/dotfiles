@@ -977,26 +977,48 @@ test("a status section counts only the agents in its state, so helpers in anothe
   assert.equal(rows.length, 5);
 });
 
-test("a folded group is still folded after a restart, except the two not to miss", async () => {
+test("a folded group is still folded after a restart, and opens again only for one that wasn't in it", async () => {
   const state = {
-    agents: [agent("t1", "blocked"), agent("t2", "done")],
-    terminals: ["t1", "t2"].map((address) => ({ address, state: "live" })),
-    spaces: space(["tab-t1", "tab-t2"]),
+    agents: [agent("t1", "blocked"), agent("t2", "done"), agent("t3", "working")],
+    terminals: ["t1", "t2", "t3"].map((address) => ({ address, state: "live" })),
+    spaces: space(["tab-t1", "tab-t2", "tab-t3"]),
   };
   reset(state);
   const { AgentList } = await loadMod("tc-side/agents.js"),
     { cx } = context(),
     list = new AgentList(cx, true),
-    ids = (from) => from.rows(theme()).map((r) => r.elementId.replace(/^row-/, ""));
-  assert.deepEqual(ids(list), ["agent-section-status-blocked", "agent-t1", "agent-section-status-done", "agent-t2"]);
-  for (const id of ["blocked", "done"])
-    find({ children: list.rows(theme()) }, `agent-section-status-${id}`).handlers.on_click(null, cx);
-  assert.deepEqual(ids(list), ["agent-section-status-blocked", "agent-section-status-done"]);
-  assert.deepEqual(ids(new AgentList(cx, true)), [
-    "agent-section-status-blocked",
-    "agent-t1",
-    "agent-section-status-done",
-  ]);
+    ids = (from) => from.rows(theme()).map((r) => r.elementId.replace(/^(?:row|agent)-(?=agent|t)/, "")),
+    stand = (address, status) =>
+      reset({
+        ...state,
+        agents: (state.agents = state.agents.map((one) => (one.address === address ? agent(address, status) : one))),
+      }),
+    NEEDS = "agent-section-status-blocked",
+    isShut = (from = list) => {
+      const all = ids(from);
+      assert.ok(all.includes(NEEDS), `the heading is there: ${all}`);
+      return !all.some((id) => id.endsWith("t1"));
+    },
+    press = () => find({ children: list.rows(theme()) }, NEEDS).handlers.on_click(null, cx);
+  assert.equal(isShut(), false);
+  press();
+  assert.equal(isShut(), true);
+  assert.equal(isShut(new AgentList(cx, true)), true, "also after a restart");
+
+  stand("t2", "working");
+  assert.equal(isShut(), true, "nothing landed in it");
+  stand("t3", "blocked");
+  list.still = { over: new Set(["agents"]), drew() {}, of: () => null };
+  assert.equal(isShut(), true, "not under the pointer");
+  list.still = null;
+  assert.equal(isShut(), false, "another one needs you");
+
+  press();
+  assert.equal(isShut(), true);
+  stand("t3", "working");
+  assert.equal(isShut(), true, "one that's done with it");
+  stand("t3", "blocked");
+  assert.equal(isShut(), false, "and needs you again");
 });
 
 test("a session with only a command running that waits on you counts as its row says", async () => {
