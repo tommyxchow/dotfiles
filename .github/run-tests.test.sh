@@ -109,6 +109,8 @@ until [ -e hanging ]; do sleep 0.2; done
 # The run itself, which the function above only starts.
 at=$(ls "$tmp/temp"); pid=${at#tc-tests-}; node -e 'process.kill(+process.argv[1], "SIGKILL")' "${pid%-*}"; wait "$killed" 2>/dev/null
 rm hang; out=$(in_temp); [ "$(ls "$tmp/temp")" = "$at" ] || fail "a run killed just now keeps its folder, since what it started can still be going"
+# The suite it had started still writes there as it ends, which would make the folder new again.
+until grep -q '^::endgroup::' "$tmp/temp/$at/suite-leaves.test.sh.said" 2>/dev/null; do sleep 0.2; done
 touch -t 202601010000 "$tmp/temp/$at"
 out=$(in_temp); [ -z "$(ls "$tmp/temp")" ] || fail "and a later run clears it: $(ls "$tmp/temp")"
 rm leaves.test.sh
