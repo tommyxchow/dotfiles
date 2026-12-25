@@ -20,6 +20,47 @@ export const PROJECT = "C--Users-me-app";
 // Made up, and put together here so that no scanner takes this file for one that holds a key.
 export const KEY = ["ghp", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"].join("_");
 
+// GitHub's own folder, and a home folder that docs-history and docs-backup's `on` have set up. The real commands make it once for
+// each test file and each test gets a copy, since they start 20 programs, which was half of what a short test took.
+let ready;
+function readyMade() {
+  if (ready) return ready;
+  const dir = tempFolder("docs-backup-"),
+    env = homeIn(dir),
+    init = spawnSync(process.execPath, [HISTORY, "init"], { encoding: "utf8", env });
+  assert.equal(init.status, 0, init.stdout + init.stderr);
+  execFileSync("git", [
+    "init",
+    "--quiet",
+    "--bare",
+    "--initial-branch=docs",
+    path.join(dir, "github", "me", "copy.git"),
+  ]);
+  standIn(dir, "true");
+  const on = spawnSync(process.execPath, [BACKUP, "on", "me/copy"], { encoding: "utf8", env });
+  assert.deepEqual(
+    [on.status, on.stdout + on.stderr],
+    [0, "On: this computer sends its docs, its memory notes, its activity log and HQ's notes to me/copy once a day.\n"],
+  );
+  return (ready = dir);
+}
+const homeIn = (dir) => ({
+  ...process.env,
+  HOME: path.join(dir, "home"),
+  USERPROFILE: path.join(dir, "home"),
+  HC_TERMINAL_ID: "",
+  DOCS_BACKUP_TEST: path.join(dir, "github"),
+});
+// What answers for `gh`. It writes down that it was asked.
+const standIn = (dir, says) =>
+  fs.writeFileSync(
+    path.join(dir, "github", "gh.cjs"),
+    `module.exports = (args) => {
+  require("node:fs").appendFileSync(require("node:path").join(__dirname, "asked"), args.join(" ") + "\\n");
+  return ${JSON.stringify(says)};
+};\n`,
+  );
+
 export function computer(
   t,
   { on = true, docs = { "nav/plan.md": "one\n" }, notes = { "MEMORY.md": "- a note\n" } } = {},
@@ -31,14 +72,17 @@ export function computer(
   });
   const github = path.join(dir, "github"),
     remote = path.join(github, "me", "copy.git"),
-    state = path.join(dir, "home", ".local", "state");
-  const env = {
-    ...process.env,
-    HOME: path.join(dir, "home"),
-    USERPROFILE: path.join(dir, "home"),
-    HC_TERMINAL_ID: "",
-    DOCS_BACKUP_TEST: github,
-  };
+    state = path.join(dir, "home", ".local", "state"),
+    env = homeIn(dir);
+  fs.cpSync(readyMade(), dir, { recursive: true });
+  // The one thing in there that names where it is, in Git's own spelling.
+  const points = fs.realpathSync.native(path.join(state, "docs-history")).replaceAll("\\", "/");
+  const pointer = path.join(dir, "home", "docs", ".git");
+  fs.rmSync(pointer); // Git hides it on Windows, which lets nobody write over it.
+  fs.writeFileSync(pointer, `gitdir: ${points}\n`);
+  if (!on)
+    for (const made of [path.join(state, "docs-backup"), path.join(github, "asked")])
+      fs.rmSync(made, { recursive: true });
   const put = (file, text) => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text);
@@ -55,11 +99,7 @@ export function computer(
     note: (file, text, project = PROJECT) =>
       put(path.join(dir, "home", ".claude", "projects", project, "memory", file), text),
     noteFile: (file) => path.join(dir, "home", ".claude", "projects", PROJECT, "memory", file),
-    github: (says) =>
-      put(
-        path.join(github, "gh.mjs"),
-        `import fs from "node:fs"; fs.appendFileSync(${JSON.stringify(path.join(github, "asked"))}, process.argv.slice(2).join(" ") + "\\n"); console.log(${JSON.stringify(says)});`,
-      ),
+    github: (says) => standIn(dir, says),
     asked: () => fs.existsSync(path.join(github, "asked")),
     run: (...args) => {
       const r = spawnSync(process.execPath, [BACKUP, ...args], { encoding: "utf8", env });
@@ -106,14 +146,6 @@ export function computer(
   for (const [file, text] of Object.entries(docs)) c.doc(file, text);
   for (const [file, text] of Object.entries(notes)) c.note(file, text);
   put(path.join(dir, "home", ".claude", "projects", PROJECT, "session.jsonl"), "a transcript\n");
-  execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=docs", remote]);
-  c.github("true");
-  assert.equal(spawnSync(process.execPath, [HISTORY, "init"], { env }).status, 0);
-  if (on)
-    assert.deepEqual(c.run("on", "me/copy"), {
-      code: 0,
-      out: "On: this computer sends its docs, its memory notes, its activity log and HQ's notes to me/copy once a day.\n",
-    });
   return c;
 }
 export const until = async (seen, what) => {
@@ -140,8 +172,9 @@ export const stillThere = (c) => {
 };
 
 // What HQ and the activity log keep, with the kinds of file beside them that stay here.
-// The days are recent ones, since the log lets go of old ones.
-export const [DAY, NEXT_DAY, LAST_DAY] = [3, 2, 1].map((ago) => dayOf(Date.now() - ago * 24 * 60 * 60_000));
+// The days are recent ones, since the log lets go of old ones. Counted from noon, since a day can be 23 or 25 hours long.
+const noon = new Date().setHours(12, 0, 0, 0);
+export const [DAY, NEXT_DAY, LAST_DAY] = [3, 2, 1].map((ago) => dayOf(noon - ago * 24 * 60 * 60_000));
 export const line = (one) => `\n${JSON.stringify(one)}\n`;
 export function history(c) {
   c.put(`activity/${DAY}.jsonl`, line({ id: "a", title: "one", report: "a.md" }) + line({ id: "b", title: "two" }));
@@ -173,8 +206,9 @@ export const HISTORY_FILES = [
   "retro/trend.md",
 ];
 
-// But for today's log, which only the backup itself writes in here.
-export const historyOf = (c) => c.files("state").filter((file) => file !== `activity/${dayOf(Date.now())}.jsonl`);
+// Only the backup itself writes in the log of the days after those, which are two when a test runs past midnight.
+export const isOwnLog = (name) => /^\d.*\.jsonl$/.test(name) && name > `${LAST_DAY}.jsonl`;
+export const historyOf = (c) => c.files("state").filter((file) => !isOwnLog(path.posix.relative("activity", file)));
 
 export const day = (...entries) => entries.map(line).join("");
 export const lastOf = (c, file) => c.git("show", `state:${file}`);
