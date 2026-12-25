@@ -163,6 +163,8 @@ const approved = (t) => {
       // The light that runs over what's done, to the last step. On a light page amber is as dark as that green, so there it's a brighter one.
       glint: dark ? t.working : "#ffc31f",
     },
+    // A name in the sidebar that asks nothing of you, a step back from one that does (`nameColor`). The line under it is `faint`.
+    rest: mix(t.muted, t.foreground, 0.5),
     // The dot that says something needs you.
     dot: 10,
     // A closed tab: how tall its fill is, how strong its icon, the fill it has at rest, so a row of names reads as tabs, and what the
@@ -201,6 +203,7 @@ const today = (t) => ({
   fieldLine: edge(t),
   fieldLineOver: edge(t),
   corner: RADIUS,
+  rest: t.foreground,
   box: CARD_RADIUS,
   apart: 0,
   drop: 8,
@@ -377,4 +380,7 @@ export const named = (t) =>
 export const dress = (t, look = LOOK(named(t))) =>
   Object.assign(named(t), { hover: look.over, selected: look.on, pressed: look.press, look });
 export const lookOf = (t) => t.look ?? today(t);
+// A name in the sidebar: as bright as anything when it needs you, went wrong or is the one you're on (`calls`), and else a step back, so
+// what your eye lands on first is what matters now.
+export const nameColor = (t, calls) => (calls ? t.foreground : lookOf(t).rest);
 export const LOOKS = { approved, original, today };

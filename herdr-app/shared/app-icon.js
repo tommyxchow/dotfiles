@@ -1,14 +1,14 @@
 // A program's icon as the sidebar's agents list draws it, so one harness has one icon everywhere.
-// `program` is what Herdr says of a terminal: a one-color icon takes the text color, and any other
-// keeps its own. Null for one with no icon.
+// `program` is what Herdr says of a terminal: a one-color icon takes the text color, `ink` for one beside a dimmer
+// name, and any other keeps its own. Null for one with no icon.
 
 import { div } from "gpui-kit";
 import { ICON } from "./look.js";
 import { programMark } from "./program-mark.js";
 import { tipOn } from "./tip.js";
 
-export function appIcon(program, size, t) {
-  return program?.icon ? programMark(program, size, t.foreground) : null;
+export function appIcon(program, size, t, ink = t.foreground) {
+  return program?.icon ? programMark(program, size, ink) : null;
 }
 
 // The same beside a session's name, whose `id` it is named after, with the harness's name on hover. It's faded once the

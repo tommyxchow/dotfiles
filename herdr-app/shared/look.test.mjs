@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ROLES, codeColors, dress } from "./look.js";
+import { ROLES, codeColors, dress, nameColor } from "./look.js";
 
 // Our themes as Herdr hands them over, and what a see-through color comes out as on a solid one.
 const themes = ["tidy-dark", "tidy-light"].map((name) => {
@@ -27,6 +27,11 @@ const light = (c) =>
     .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
     .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
 
+const contrast = (a, b) => {
+  const [low, high] = [light(a), light(b)].sort((x, y) => x - y);
+  return (high + 0.05) / (low + 0.05);
+};
+
 test("every role has a color, in our themes and in one that names none of them", () => {
   for (const [name, theme] of themes) {
     const { ansi } = JSON.parse(readFileSync(new URL(`../themes/${name}.json`, import.meta.url), "utf8")),
@@ -34,6 +39,18 @@ test("every role has a color, in our themes and in one that names none of them",
     for (const role of Object.keys(ROLES)) delete plain[role];
     for (const t of [dress(theme), dress(plain)])
       for (const role of Object.keys(ROLES)) assert.match(t[role], /^#[0-9a-f]{6}$/, `${name}: ${role}`);
+  }
+});
+
+// Bearded's are held to the same in bearded.test.mjs, where one is made.
+test("a name at rest and the line under it can be read in the sidebar, each a step quieter than the one before", () => {
+  for (const [name, theme] of themes) {
+    const t = dress(theme),
+      steps = [t.foreground, nameColor(t, false), t.muted, t.look.faint].map((color) => contrast(color, t.chrome));
+    // `muted` is the name of one that's idle.
+    assert.ok(steps[0] > 1.2 * steps[1] && steps[1] > 1.2 * steps[2] && steps[2] > steps[3], `${name}: ${steps}`);
+    assert.ok(steps[3] >= 4.5, `${name}: ${steps}`);
+    assert.equal(nameColor(t, true), t.foreground);
   }
 });
 

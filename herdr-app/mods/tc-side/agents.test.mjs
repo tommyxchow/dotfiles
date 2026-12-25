@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   host,
   loadMod,
@@ -16,6 +17,11 @@ import {
 } from "../../test/fake-host.mjs";
 import { dear, turning } from "../../test/turning.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
+
+// A real theme, for a test about which color is which: the stand-in's are only names.
+const TIDY = (({ colors, ...rest }) => ({ ...rest, ...colors }))(
+  JSON.parse(readFileSync(new URL("../../themes/tidy-dark.json", import.meta.url), "utf8")),
+);
 
 // Runs each task a list spawns, so a test can wait for the badge script.
 function context() {
@@ -72,6 +78,41 @@ test("a session you stopped partway is idle in the list, where Herdr says it fin
   };
   const { listedAgents } = await loadMod("tc-side/agents.js");
   assert.deepEqual([list("done"), list("idle")], ["done", "idle"]);
+});
+
+test("a name is bright where it needs you, went wrong or is the one you're in, and a step back everywhere else", async () => {
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    { dress } = await loadMod("../shared/look.js"),
+    t = Object.assign(dress(TIDY), { motion: theme().motion }),
+    bright = t.foreground,
+    { rest } = t.look,
+    ink = (el, name) =>
+      findAll(el, (n) => text(n) === name && style(n, "text_color")).map((n) => style(n, "text_color"))[0];
+  for (const [status, focused, color] of [
+    ["blocked", false, bright],
+    ["wrong", false, bright],
+    ["working", true, bright],
+    ["idle", true, bright],
+    ["working", false, rest],
+    ["done", false, rest],
+    ["idle", false, t.muted],
+  ]) {
+    reset({
+      theme: TIDY,
+      agents: [agent("t1", status, { title: "nav", focused })],
+      terminals: [
+        { address: "t1", state: "live", status },
+        { address: "t2", state: "live", status, parent: "t1", name: "helper", program: claude },
+      ],
+      spaces: space(["tab-t1"]),
+    });
+    const rows = new AgentList(context().cx, false).rows(t),
+      at = (id) => rows.map((row) => find(row, id)).find(Boolean);
+    assert.equal(ink(at("agent-t1"), "nav"), color, `${status}${focused ? ", the one you're in" : ""}`);
+    // One that's done has nothing to read, so it's idle.
+    if (!focused && status !== "done")
+      assert.equal(ink(at("helper-t1-t2"), "helper"), color, `a helper that's ${status}`);
+  }
 });
 
 test("rows are grouped by status, most urgent first, and that order drives agent navigation", async () => {

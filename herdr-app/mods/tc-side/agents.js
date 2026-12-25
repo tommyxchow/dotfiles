@@ -82,7 +82,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { Finishes, bead } from "./shared/finish.js";
-import { TEXT, ICON, lookOf, nested } from "./shared/look.js";
+import { TEXT, ICON, lookOf, nameColor, nested } from "./shared/look.js";
 import { inProject, isMany, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { openChange } from "./shared/open-changes.js";
@@ -125,6 +125,8 @@ const statusText = (t, status) =>
   ({ blocked: t.foreground, wrong: stateColor(t, "wrong"), working: t.working_words, done: t.finished_words })[
     status
   ] ?? t[status];
+// Those that need you or stopped with something wrong.
+const ASKS = new Set(["blocked", "wrong"]);
 // With one space there's nothing to group by, so the sort button hides and the list is by priority, whichever was picked.
 export const canGroup = () => spaces().length > 1;
 export const groupedBySpace = () => canGroup() && shared("agents.sort") === "grouped";
@@ -762,7 +764,7 @@ export class AgentList {
       yours = this.waitsOnYou(k, status),
       left = status === "idle" ? this.unfinished(k) : null, // Why it's still here.
       own = [left, this.says(k, status)].filter(Boolean),
-      asks = status === "blocked" || status === "wrong", // Then the machine's name is what's cut.
+      asks = ASKS.has(status), // Then the machine's name is what's cut.
       says = can
         ? `${can.lead} ${can.rest}`
         : (own.length ? (asks ? [...own, machine] : [machine, ...own]) : []).filter(Boolean).join(" · ") || null,
@@ -787,7 +789,7 @@ export class AgentList {
       .line_height(`${STATUS_LINE_PX}px`)
       .gap(GAP)
       .items_center()
-      .text_color(status === "wrong" ? stateColor(t, "wrong") : says || focused ? t.muted : lookOf(t).faint)
+      .text_color(status === "wrong" ? stateColor(t, "wrong") : focused || asks ? t.muted : lookOf(t).faint)
       .child(
         h_flex()
           .flex_1()
@@ -801,7 +803,13 @@ export class AgentList {
                     .id("hq-leave")
                     .min_w(0)
                     .gap(LEAVE_GAP)
-                    .child(div().flex_none().font_medium().text_color(t.foreground).child(can.lead))
+                    .child(
+                      div()
+                        .flex_none()
+                        .font_medium()
+                        .text_color(nameColor(t, focused || !leave.go))
+                        .child(can.lead),
+                    )
                     .child(div().min_w(0).truncate().child(can.rest)),
                 ]
               : words
@@ -1187,7 +1195,8 @@ export class AgentList {
     const { machine, indent, room } = this.roomIn(a);
     const lead = this.isHq(a),
       look = lookOf(t);
-    const pic = appIcon(a.program, ICON, t);
+    const ink = a.status === "idle" && !a.focused ? t.muted : nameColor(t, a.focused || ASKS.has(a.status));
+    const pic = appIcon(a.program, ICON, t, ink);
     const full = byPriority || a.pinned || lead;
     const k = this.byAddr.get(a.address);
     const title = detail || a.program?.name || a.tab_name;
@@ -1283,13 +1292,7 @@ export class AgentList {
                     .child(name)
                     .child(div().flex_none().text_color(look.faint).child(says))
                 : name
-              ).when(!members.length, (el) => el.flex_1()))(
-              div()
-                .min_w(0)
-                .truncate()
-                .text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground)
-                .child(title),
-            ),
+              ).when(!members.length, (el) => el.flex_1()))(div().min_w(0).truncate().text_color(ink).child(title)),
           )
           .when(far, (el) =>
             el.child(
@@ -1349,14 +1352,15 @@ export class AgentList {
   // A helper row: its icon sits under its parent's name, one step in per level. Past two
   // steps it goes no further, so a deep one still has room for words.
   subRow(t, parent, { terminal: k, status, depth }, shown, listed) {
-    const pic = appIcon(k.program, ICON, t);
-    const on = k.address === shown;
+    const on = k.address === shown,
+      plain = isPlain(k),
+      ink = (status === "idle" || plain) && !on ? t.muted : nameColor(t, on || ASKS.has(status));
+    const pic = appIcon(k.program, ICON, t, ink);
     const left = 8 + INDENT_PX * (1 + Math.min(depth, 2)),
       indent = pic ? INDENT_PX : 0;
     // 24: the row's 8 on the right, and the list's 8 on each side.
     const room = this.width - 24 - left - indent;
-    const plain = isPlain(k),
-      says = plain ? null : this.status(t, k, status, { room, focused: on });
+    const says = plain ? null : this.status(t, k, status, { room, focused: on });
     const row = v_flex()
       .id(`helper-${parent}-${k.address}`)
       .pl(left)
@@ -1382,14 +1386,7 @@ export class AgentList {
           .gap(GAP)
           .items_center()
           .when(Boolean(pic), (el) => el.child(div().w(ICON).flex_none().child(pic)))
-          .child(
-            div()
-              .flex_1()
-              .min_w(0)
-              .truncate()
-              .text_color((status === "idle" || plain) && !on ? t.muted : t.foreground)
-              .child(helperName(k)),
-          )
+          .child(div().flex_1().min_w(0).truncate().text_color(ink).child(helperName(k)))
           // With no mark to come, the name has the whole line.
           .when(!plain, (el) => el.child(this.stands(t, k, status))),
       )

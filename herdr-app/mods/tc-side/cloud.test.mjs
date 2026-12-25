@@ -1,6 +1,7 @@
 // The sessions that run in the cloud, as the sidebar lists them. What's known of them is bin/cloud-sessions.mjs's, with tests of its own.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { host, loadMod, find, findAll, kids, text, focus_handle, nested, style } from "../../test/fake-host.mjs";
 
 const MIN = 60_000;
@@ -125,6 +126,24 @@ test("the card says no title that's what the session is for already, and no bran
   assert.equal(said.match(/keep the place/gi).length, 1, said);
   assert.match(said, /Pushed 12 minutes ago#7/);
   assert.doesNotMatch(said, /me\/lists/);
+});
+
+test("one that needs you is bright with the line under it, and the others are a step back", async () => {
+  const { colors, ...rest } = JSON.parse(readFileSync(new URL("../../themes/tidy-dark.json", import.meta.url), "utf8")),
+    tidy = { ...rest, ...colors },
+    { row } = await sidebar({ kept: [session("lists", 5), session("types", 5, { state: "needs" })] }),
+    { dress } = await loadMod("../shared/look.js"),
+    t = dress(tidy),
+    inks = (name) =>
+      [name, "The list keeps its place"].map(
+        (says) =>
+          findAll(row(`work-cloud-session_${name}`), (n) => text(n) === says && style(n, "text_color")).map((n) =>
+            style(n, "text_color"),
+          )[0],
+      );
+  host.state.theme = tidy;
+  assert.deepEqual(inks("types"), [t.foreground, t.muted]);
+  assert.deepEqual(inks("lists"), [t.look.rest, t.look.faint]);
 });
 
 test("a row is told to be as tall as it's drawn, so nothing under it moves once it's there", async () => {

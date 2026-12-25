@@ -70,7 +70,7 @@ import { OUT_PX, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
-import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
+import { TEXT, ROW, ICON, lookOf, nameColor } from "./shared/look.js";
 import { ROWS } from "./shared/skeleton.js";
 import { Waits, rowBars } from "./shared/waits.js";
 import { NEXT, lights, putOut } from "./shared/motion.js";
@@ -445,7 +445,8 @@ export class Sections {
       .child(
         line((!clicked && plain) || row.name)
           .flex_1()
-          .min_w(0),
+          .min_w(0)
+          .text_color(nameColor(t, loud || isShown(row))),
       )
       // Where there's no room for it, the mark's color and the card say it, and only what a click did takes the name's.
       .when((fits && !plain) || clicked, (e) =>
@@ -558,7 +559,7 @@ export class Sections {
               .flex_1()
               .min_w(0)
               .gap(4)
-              .child(line(row.name).min_w(0))
+              .child(line(row.name).min_w(0).text_color(nameColor(t, needs)))
               .when(fits.place && !clicked, (e) => e.child(line(place).flex_none().text_color(lookOf(t).faint))),
           )
           .when((needs || fits.says) && !clicked, (e) =>
@@ -588,7 +589,7 @@ export class Sections {
           line(says)
             .h(status)
             .pl(ICON + GAP)
-            .text_color(t.muted),
+            .text_color(needs ? t.muted : lookOf(t).faint),
         ),
       );
     return div()
@@ -637,7 +638,7 @@ export class Sections {
               .flex_none()
               .text_color(has.on ? t.muted : hueOf(t, row)),
           )
-          .child(line(row.name).flex_1().min_w(0))
+          .child(line(row.name).flex_1().min_w(0).text_color(nameColor(t, !has.on)))
           .children(does)
           .children(
             does.length && !goes
@@ -658,7 +659,7 @@ export class Sections {
           .pl(ICON + GAP)
           .gap(GAP)
           .items_center()
-          .text_color(t.muted)
+          .text_color(has.on ? lookOf(t).faint : t.muted)
           .child(
             h_flex()
               .flex_1()
@@ -1232,7 +1233,7 @@ export class Sections {
             .min_w(0)
             .gap(COUNT_GAP)
             .items_center()
-            .child(line(short).min_w(0))
+            .child(line(short).min_w(0).text_color(nameColor(t, false)))
             .when(Boolean(place), (el) => el.child(line(place).flex_none().text_color(lookOf(t).faint)))
             .when(Boolean(count), (el) =>
               el.child(line(figures(count, TEXT)).id(`${id}-more`).flex_none().text_color(lookOf(t).faint)),
