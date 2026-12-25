@@ -20,7 +20,7 @@ import {
   sized,
 } from "./parts.js";
 import { COLUMN, answeredCard, cardIcon, cardTop } from "./shared/inbox-cards.js";
-import { Pipeline, countsOf, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
+import { Pipeline, countsOf, isPending, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Reviews } from "./reviews.js";
 import { Work, hueName, hueOf, linesOf, ofToday } from "./work.js";
 import { dayOf } from "./shared/activity.js";
@@ -138,11 +138,11 @@ const isOn = ({ failure }) => Boolean(failure) && whoHas(failure).on;
 const standing = (row) => {
   const { state } = row;
   if (isOn(row)) return "waiting";
-  return stateOf(state).loud ? "wrong" : state === "running" || state === "rereview" ? "waiting" : "idle";
+  return stateOf(state).loud ? "wrong" : isPending(state) ? "waiting" : "idle";
 };
 
 // How it stands at its step, for the mark there in its card.
-const nowOf = ({ state }) => stepState(state === "running" ? "waiting" : null, stateOf(state).loud);
+const nowOf = ({ state }) => stepState(isPending(state) ? "waiting" : null, stateOf(state).loud);
 
 // A pull request's number is in its card. One that waits for you says for how long.
 const isReview = (row) => Boolean(row.asked);

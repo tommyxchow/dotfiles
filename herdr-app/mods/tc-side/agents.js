@@ -107,7 +107,7 @@ import { tipOn } from "./shared/tip.js";
 import { goToSession } from "./shared/doc-session.js";
 import { tell } from "./shared/tell.js";
 import { YOURS, rowMark, stateColor, stateMark, stateName, stepState, urgency, yoursOf } from "./shared/work-states.js";
-import { holdsOf, spelled, wordsOf } from "./pipeline.js";
+import { holdsOf, isPending, spelled, wordsOf } from "./pipeline.js";
 import { standsSince } from "./status-times.js";
 import { shippedCard, shippedTown, shippedWidth } from "./shipped-card.js";
 import { TownPicture } from "./town-picture.js";
@@ -526,11 +526,7 @@ export class AgentList {
     if (!this.work || !["done", "idle", "waiting"].includes(status)) return status;
     const { row, steps, wrong, seenTo, ready } = this.work.of(k);
     if (status === "waiting") return !steps || !isShipped(steps) ? status : wrong ? "wrong" : "idle";
-    return wrong
-      ? "wrong"
-      : ready || seenTo || ["running", "open", "rereview", "approved"].includes(row?.state)
-        ? "waiting"
-        : status;
+    return wrong ? "wrong" : ready || seenTo || isPending(row?.state) ? "waiting" : status;
   }
   // What it stopped for, where that isn't a prompt of its own: { says, path, question }, or null.
   waitsOnYou(k, status) {

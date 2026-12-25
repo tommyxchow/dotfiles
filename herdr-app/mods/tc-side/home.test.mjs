@@ -44,7 +44,7 @@ const push = (sha, state, more) => ({
 });
 
 // One part of the sidebar with its timers in hand: `tick` is a second going by.
-async function part(name, { files = {}, pushes = [], workers = [], ...state } = {}) {
+async function part(name, { files = {}, pushes = [], prs = [], workers = [], ...state } = {}) {
   const every = [],
     tasks = [],
     all = [hq, ...workers];
@@ -55,7 +55,7 @@ async function part(name, { files = {}, pushes = [], workers = [], ...state } = 
         { checkout: k.cwd, repo: REPO, branch: k.name, ahead: 0, made: [[k.name, Date.now() / 1000]] },
       ]),
     ),
-    repos: { [REPO]: { pushes, prs: [] } },
+    repos: { [REPO]: { pushes, prs } },
   };
   globalThis.tcTold.by.clear();
   host.reset({
@@ -145,6 +145,38 @@ test("Home gets every agent but HQ with the state its own row shows, worst first
   );
   for (const { address } of agents)
     assert.ok(find(side.render(cx), `mark-${address}`), `${address} has a row in the sidebar too`);
+});
+
+test("a pull request that waits says so on Home with a session on it and without", async () => {
+  const pr = (branch, review, ci, number) => ({
+    number,
+    title: "feat: the menu",
+    url: `https://x/pull/${number}`,
+    branch,
+    review,
+    ci,
+    at: Date.now(),
+  });
+  for (const [review, ci, state] of [
+    ["open", "passed", "waiting"],
+    ["approved", "passed", "waiting"],
+    ["rereview", "passed", "waiting"],
+    ["open", "running", "waiting"],
+    ["changes", "passed", "wrong"],
+    ["open", "failed", "wrong"],
+  ]) {
+    const { tick } = await part("agents", {
+      workers: [worker("nav")],
+      prs: [pr("nav", review, ci, 7), pr("gone", review, ci, 8)],
+    });
+    tick();
+    const { agents, loose } = homeData(WORK);
+    assert.deepEqual(
+      [agents.map((a) => a.state), loose.map((one) => one.state)],
+      [[state], [state]],
+      `${review} ${ci}`,
+    );
+  }
 });
 
 test("Home is told which rows the sidebar has in sight: whole sections, wherever it's scrolled, and none folded, too far down, or on the rail", async () => {

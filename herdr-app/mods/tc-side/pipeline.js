@@ -121,6 +121,10 @@ function prStateOf(pr, now) {
   return "running";
 }
 
+// Work that waits for CI, a review or its merge, whether or not a session has it.
+const WAITS = new Set(["running", "open", "rereview", "approved"]);
+export const isPending = (state) => WAITS.has(state);
+
 // The failed runs with a newer push of their branch in CI, by address. Each repo's pushes are the newest first.
 export const testedAgain = ({ repos = {} } = {}) =>
   Object.values(repos).flatMap(({ pushes = [] }) => {
