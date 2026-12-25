@@ -63,7 +63,7 @@
 //   buttons, and a commented line's number is bold blue. A picked line is filled blue. Edit opens the comment's text in the box in
 //   place of its card, with Cancel and Save; a comment being written meanwhile is set aside and
 //   comes back after. An open box stays on its lines through a switch to side by side and back, and
-//   through a save. What's half-written is kept in Herdr's shared state too (<comments key>#drafts), so it outlasts a
+//   through a save. What's half-written is kept in Herdr's shared state too (<comments key>#drafts, or one for each pull request), so it outlasts a
 //   reload and a closed tab. List rows can't hold handlers or a text field, so the cards are
 //   extra height on their line's row with the buttons found by where they sit, and the box
 //   floats over its place there, moved with each scroll and measured as it grows. Removing a
@@ -352,6 +352,8 @@ import { Motion, foldArrow, gapArrow, lights, swap } from "./shared/motion.js";
 import { forChat } from "./shared/for-chat.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { linesNow } from "./line-now.js";
+import { pullBase } from "./pull.js";
+import { pullOf } from "./shared/pull-address.js";
 import { reviewMessage } from "./review-message.js";
 import {
   BUBBLE,
@@ -387,7 +389,7 @@ import {
   SessionPicker,
   PICKER_FLOOR,
 } from "./shared/sessions.js";
-import { closeChange, leaveChange, shownChange } from "./shared/open-changes.js";
+import { closeChange, leaveChange, openChange, shownChange } from "./shared/open-changes.js";
 import { CHANGES_SENDING as SENDING, changesSending, nameTabPane, openedOn } from "./shared/panel-tab.js";
 import { pastes } from "./shared/paste.js";
 import { findKey, findKeys } from "./shared/shortcut.js";
@@ -568,8 +570,8 @@ const lastLayout = () => {
   }
 };
 // What a look at a folder answers.
-const asks = ({ compare, commit = null, hideWhitespace }) =>
-  `${compare} ${compare === "commit" ? commit : ""} ${Boolean(hideWhitespace)}`;
+const asks = ({ compare, commit = null, pull = null, hideWhitespace }) =>
+  `${compare} ${{ commit, pull }[compare] ?? ""} ${Boolean(hideWhitespace)}`;
 const listHeight = (count, most) => (count <= most ? Math.max(count, 1) * ROW + 12 : 6 + (most + 0.5) * ROW);
 
 // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie):
@@ -741,7 +743,25 @@ async function treeOf(git, [first, ...rest]) {
 }
 
 // What the diff runs against, by the Compare option.
-async function compareBase(git, { compare, commit = null }, head, memo) {
+// GitHub is asked again this often while a pull request is up, so a push to it shows within a few minutes.
+const PULL_AGAIN = 2 * 60000,
+  FETCH_MOST = 3 * 60000, // A big repo on a slow line.
+  GH_MOST = 4 * 60000; // Long enough to renew your sign-in, since one stopped halfway signs you out.
+async function pullOn(git, gh, link, memo) {
+  const known = memo.pull?.link === link ? memo.pull : null;
+  if (known && Date.now() - known.at < PULL_AGAIN) return known.base;
+  let base;
+  try {
+    base = await pullBase(git, gh, pullOf(link), known?.base);
+  } catch (error) {
+    if (!known) throw error;
+    base = known.base; // Offline for a while: what's here still stands.
+  }
+  memo.pull = { link, at: Date.now(), base };
+  return base;
+}
+async function compareBase({ git, fetching, gh }, { compare, commit = null, pull = null }, head, memo) {
+  if (compare === "pull") return pullOn(fetching, gh, pull, memo);
   if (compare === "branch") return branchBase(git, head, memo);
   if (compare === "unpushed") return unpushedBase(git, head, memo);
   if (compare === "uncommitted") return { sha: "HEAD" };
@@ -752,9 +772,12 @@ async function compareBase(git, { compare, commit = null }, head, memo) {
 
 const COMPARE_LABELS = { branch: "Branch", unpushed: "Unpushed", uncommitted: "Uncommitted", last: "Last commit" };
 // One commit by its name, which only a press elsewhere asks for, like the card of a line in Files. None of those choices is it.
-const ONE_COMMIT = "One commit";
-const canShow = ({ compare = null, commit = null }) =>
-  COMPARE.includes(compare) || (compare === "commit" && /^[0-9a-f]{7,64}$/.test(commit ?? ""));
+// Nor is a pull request, which is compared as it is on GitHub whatever is checked out here.
+const PRESSED = { commit: "One commit", pull: "Pull request" };
+const canShow = ({ compare = null, commit = null, pull = null }) =>
+  COMPARE.includes(compare) ||
+  (compare === "commit" && /^[0-9a-f]{7,64}$/.test(commit ?? "")) ||
+  (compare === "pull" && pullOf(pull) !== null);
 const COMPARE_TIPS = { unpushed: "Commits that aren't on GitHub yet" };
 const staysOn = ({ cwd, on, target = undefined }) => ({ folder: cwd, on, target });
 // The file and line a press asked for, as the next load opens it, or null.
@@ -797,6 +820,7 @@ const EMPTY_TEXT = {
   uncommitted: "No uncommitted changes",
   last: "The last commit changed no files",
   commit: "This commit changed no files",
+  pull: "This pull request changes no files",
 };
 // Where else to look when there's nothing in the picked one.
 const EMPTY_WAY = {
@@ -984,6 +1008,7 @@ export default class Changes extends View {
     // Each comment's marks as this panel last placed or saw them, by id. Stored marks that differ
     // were moved by another panel on the same list, against a diff this panel never drew.
     this.placedMarks = new Map();
+    this.pullAt = undefined; // The pull request `root` was read for.
     // Comments removed here that Undo can still bring back, oldest first, as { c, before, key, from }:
     // `before` is the ids of the comments ahead of it, which place it again whatever else was removed
     // or brought back, and `from` is "card" or "list", since Undo shows where it was removed.
@@ -1022,6 +1047,7 @@ export default class Changes extends View {
         findAt: this.findAt,
         root: this.root,
         machine: this.on,
+        pullAt: this.pullAt,
       }));
     this.comment.on("focus", (_e, cx) => {
       caretInSight(this.comment, cx);
@@ -1071,6 +1097,17 @@ export default class Changes extends View {
     this.filterInput.on("blur", (_e, cx) => {
       this.filtering = false;
       keeps.off(this.filterInput);
+      cx.notify();
+    });
+    this.isLooking = false;
+    this.focusInput = InputState.new({ placeholder: "Find, like “reconnect”" });
+    this.focusInput.on("change", (_e, cx) => this.reader.look(this.focusInput.value(), cx));
+    this.focusInput.on("focus", (_e, cx) => {
+      this.isLooking = true;
+      cx.notify();
+    });
+    this.focusInput.on("blur", (_e, cx) => {
+      this.isLooking = false;
       cx.notify();
     });
     this.wasTyping = checking() ? null : keeps.back();
@@ -1155,12 +1192,14 @@ export default class Changes extends View {
   // As saved, but comparing as that press asked, which is never saved.
   optionsOf(visit) {
     const saved = readOptions(localStorage.getItem("options"));
-    return visit && canShow(visit) ? { ...saved, compare: visit.compare, commit: visit.commit } : saved;
+    return visit && canShow(visit)
+      ? { ...saved, compare: visit.compare, commit: visit.commit, pull: visit.pull }
+      : saved;
   }
-  borrow({ compare = undefined, commit = undefined }) {
-    if (!canShow({ compare, commit })) return;
+  borrow({ compare = undefined, commit = undefined, pull = undefined }) {
+    if (!canShow({ compare, commit, pull })) return;
     this.lent = true;
-    this.options = { ...this.options, compare, commit };
+    this.options = { ...this.options, compare, commit, pull };
   }
   // Another press, or the end of one. The folder it's in is `location`'s, so this is about what of it shows.
   followVisit(cx) {
@@ -1168,11 +1207,17 @@ export default class Changes extends View {
       at = visit?.at ?? null;
     if (at === this.visitAt) return;
     this.visitAt = at;
+    this.giveWhole();
     const options = this.optionsOf(visit),
       sameFolder = this.key() === this.context?.key,
       changed = asks(options) !== asks(this.options);
     if (changed) this.options = options;
     if (visit?.path) this.wantOpen = wantedBy(visit);
+    // The same change again, which opens in Reader whatever this was left in.
+    if (this.key() === this.context?.key && this.view() === "reader") {
+      if (this.typedAt) this.settleDraft();
+      this.leaveLines();
+    }
     // A new folder's load starts in this same draw.
     if (sameFolder && (changed || this.wantOpen)) this.refresh(cx, true);
   }
@@ -1224,12 +1269,17 @@ export default class Changes extends View {
 
   // Reader or List, as last picked for this session. A folder with no session keeps it while the panel is open.
   view() {
+    const visit = this.visit();
+    if (visit?.compare === "pull") return this.listedAt === visit.at ? "list" : "reader"; // It opens on what to read first.
     const { target } = this.location();
     return target ? ((shared(VIEW_KEY) ?? []).includes(target) ? "list" : "reader") : (this.looseView ?? "reader");
   }
-  setView(view) {
-    const { target } = this.location();
+  setView(view, target = this.location().target, isPull = this.visit()?.compare === "pull") {
     this.shownView = view;
+    if (isPull) {
+      this.listedAt = view === "list" ? this.visit().at : null;
+      return;
+    }
     if (!target) {
       this.looseView = view;
       return;
@@ -1291,6 +1341,46 @@ export default class Changes extends View {
     });
   }
 
+  // The box in Focus, emptied.
+  clearLooking(cx) {
+    this.focusInput.set_value("");
+    this.reader.look("", cx);
+  }
+  // Another pull request of the same stack, in the same place.
+  stepPull(number, cx) {
+    const pull =
+        this.options.pull?.replace(/\d+$/, String(number)) ??
+        this.reader.page?.summary?.url?.replace(/\d+$/, String(number)),
+      visit = this.visit();
+    if (!pullOf(pull)) return;
+    if (visit || props()?.bare === true) {
+      const { cwd, on, target } = this.location();
+      openChange({ id: visit?.id ?? `pull-${pull}`, folder: cwd, on, target, compare: "pull", pull });
+    } else {
+      this.staysOn ??= staysOn(this.location());
+      this.borrow({ compare: "pull", pull });
+      this.refresh(cx, true);
+    }
+    cx.notify();
+  }
+  // All of a file, in List, at a line of it. Reader has it back where you were.
+  wholeFile(path, line, cx) {
+    if (!this.options.wholeFile) {
+      this.lentWhole = { target: this.location().target, isPull: this.visit()?.compare === "pull" }; // Only for this look, so it isn't saved.
+      this.options = { ...this.options, wholeFile: true };
+    }
+    this.toList(path, line, cx);
+  }
+
+  // The end of that look, also when it ends by going to another change.
+  giveWhole() {
+    if (!this.lentWhole) return;
+    const { target, isPull } = this.lentWhole;
+    this.lentWhole = null;
+    this.options = { ...this.options, wholeFile: false };
+    this.setView("reader", target, isPull);
+  }
+
   // List, at a file and a line of it as it is now, or as List was left.
   toList(path, line, cx) {
     this.setView("list");
@@ -1316,6 +1406,13 @@ export default class Changes extends View {
   // Reader, at the lines List shows. At the top of the first file that's the page's own top, unless what was
   // being read in that file shows there too, as it does after only a look at List.
   toReader(cx) {
+    if (this.lentWhole) {
+      this.giveWhole();
+      this.leaveLines();
+      this.loadReader(this.context, cx);
+      cx.notify();
+      return;
+    }
     if (this.view() === "reader") return;
     const [first, last] = this.visibleRows(),
       line =
@@ -1325,11 +1422,15 @@ export default class Changes extends View {
     this.setView("reader");
     if (this.open && (line !== null || this.open !== this.files[0]?.path)) this.reader.goTo(this.open, line);
     else if (read?.path !== this.open || at > last) this.reader.goToTop();
-    this.sel = null;
-    this.dropStashedSelection();
-    this.comment.blur(); // Words typed for a comment stay.
+    this.leaveLines();
     this.loadReader(this.context, cx);
     cx.notify();
+  }
+  // Reader has no box, and the words typed for a comment stay.
+  leaveLines() {
+    this.sel = null;
+    this.dropStashedSelection();
+    this.comment.blur();
   }
   loadReader(context, cx) {
     if (!this.root) return;
@@ -1345,9 +1446,15 @@ export default class Changes extends View {
     });
   }
 
+  // A pull request is a place of its own, like another folder: nothing of one may stay up under another's name, not even while that one
+  // is asked for or can't be had, and what's typed on its lines waits there.
   key() {
     const { cwd, on } = this.location();
-    return JSON.stringify({ cwd, on });
+    return JSON.stringify({ cwd, on, pull: this.pullOf() });
+  }
+  pullOf() {
+    const { compare, pull } = this.options;
+    return (compare === "pull" && pull) || undefined;
   }
 
   sessions() {
@@ -1906,9 +2013,9 @@ export default class Changes extends View {
       return;
     }
     if (typed.to || (this.loading && !keeps.overdue(typed))) return;
-    const { box, path, lines, editing, stash, query, findAt, root, machine, typedId, on } = typed.was;
+    const { box, path, lines, editing, stash, query, findAt, root, machine, pullAt, typedId, on } = typed.was;
     // Another checkout was gone to while it loaded, so the words wait in theirs, as `keepTyped` leaves them.
-    if (root !== this.root || machine !== this.on) {
+    if (root !== this.root || machine !== this.on || pullAt !== this.pullAt) {
       const words = box === "comment" ? typed.input.value() : typed.was.draft,
         list = this.pending(root, machine),
         edits = words.trim() && list.some((c) => c.id === editing);
@@ -1919,12 +2026,13 @@ export default class Changes extends View {
           machine,
         );
       const rest = [stash?.draft, edits ? "" : words].filter((part) => part?.trim()).join("\n\n"),
-        others = this.drafts(root, machine).filter((d) => d.id !== typedId);
+        others = this.drafts(root, machine, pullAt).filter((d) => d.id !== typedId);
       if (root)
         this.setDrafts(
           rest ? [...others, { id: typedId ?? commentId(), words: rest, on, edit: null }] : others,
           root,
           machine,
+          pullAt,
         );
       keeps.give(typed);
       cx.notify();
@@ -2003,11 +2111,16 @@ export default class Changes extends View {
 
   // The drafts of a checkout, { id, words, on, edit }, one for each panel something is typed in. They're in Herdr's shared state,
   // so they outlast a reload and a closed tab.
-  drafts(root = this.root, on = this.on) {
-    return shared(`${this.commentsKey(root, on)}#drafts`) ?? [];
+  drafts(root = this.root, on = this.on, pull = this.pullAt) {
+    return shared(this.draftsKey(root, on, pull)) ?? [];
   }
-  setDrafts(list, root = this.root, on = this.on) {
-    setShared(`${this.commentsKey(root, on)}#drafts`, list.length ? list : null);
+  setDrafts(list, root = this.root, on = this.on, pull = this.pullAt) {
+    setShared(this.draftsKey(root, on, pull), list.length ? list : null);
+  }
+  // A pull request's are its own, since the same words can stand on another line in the next one.
+  /** @returns {`comments:${string}`} */
+  draftsKey(root, on, pull) {
+    return `${this.commentsKey(root, on)}${pull ? `#${pull}` : ""}#drafts`;
   }
   // What's typed here and nowhere else yet: a new comment's words with the lines they're on, and an open edit's. Or null.
   typedNow() {
@@ -2167,6 +2280,7 @@ export default class Changes extends View {
       path: this.sel.path,
       side: sideOf(this.sel),
       lines: lineLabel(rows, sideOf(this.sel)),
+      ...(this.pullAt && { pull: this.pullAt }), // Its lines are looked for there only.
       ...(this.base?.to && { at: this.base.to }), // The commit those are counted in, or none for the file as it is.
       quote: quoteRows(rows),
       marks,
@@ -2401,6 +2515,7 @@ export default class Changes extends View {
   pin(address, cx) {
     if (this.visit()) leaveChange();
     this.staysOn = null;
+    this.giveWhole();
     if (this.lent) this.options = this.optionsOf(null);
     this.lent = false;
     this.pinned = address;
@@ -2533,20 +2648,20 @@ export default class Changes extends View {
     if (row) this.revealSpan(match.row, drawnOffset(row, match.from), drawnOffset(row, match.to));
   }
 
-  viewedKey(root = this.root, on = this.on, compare = this.options.compare) {
-    return `viewed:${on ?? ""}:${root}:${compare}`;
+  viewedKey(root = this.root, on = this.on, { compare, pull } = this.options) {
+    return `viewed:${on ?? ""}:${root}:${compare === "pull" ? pull : compare}`;
   }
 
-  viewedStore(root = this.root, on = this.on, compare = this.options.compare) {
+  viewedStore(root = this.root, on = this.on, options = this.options) {
     try {
-      return JSON.parse(localStorage.getItem(this.viewedKey(root, on, compare)) ?? "{}") ?? {};
+      return JSON.parse(localStorage.getItem(this.viewedKey(root, on, options)) ?? "{}") ?? {};
     } catch {
       return {};
     }
   }
 
-  setViewedStore(store, root = this.root, on = this.on, compare = this.options.compare) {
-    const key = this.viewedKey(root, on, compare);
+  setViewedStore(store, root = this.root, on = this.on, options = this.options) {
+    const key = this.viewedKey(root, on, options);
     if (Object.keys(store).length) localStorage.setItem(key, JSON.stringify(store));
     else localStorage.removeItem(key);
   }
@@ -2556,7 +2671,7 @@ export default class Changes extends View {
     const root = this.root,
       on = this.on,
       context = this.context,
-      { compare } = this.options;
+      { options } = this;
     if (!file || !root) return;
     if (file.viewed) {
       const store = this.viewedStore(root, on);
@@ -2567,10 +2682,10 @@ export default class Changes extends View {
       return;
     }
     const mark = (sig, cx) => {
-      const store = this.viewedStore(root, on, compare);
+      const store = this.viewedStore(root, on, options);
       store[file.path] = sig;
-      this.setViewedStore(store, root, on, compare);
-      if (this.options.compare !== compare) return; // The file is another change there, with a tick of its own.
+      this.setViewedStore(store, root, on, options);
+      if (this.viewedKey(root, on) !== this.viewedKey(root, on, options)) return; // The file is another change there, with a tick of its own.
       // The list can have been read again since the page was, and the file changed: what you haven't seen isn't ticked.
       const listed = this.files.find((f) => f.path === file.path && f.fresh === file.fresh && (f.sig ?? sig) === sig);
       for (const one of [file, listed]) if (one) Object.assign(one, { sig, viewed: true });
@@ -2762,6 +2877,7 @@ export default class Changes extends View {
       location: this.location(),
       compare: visit ? this.options.compare : null,
       commit: visit ? this.options.commit : null,
+      pull: visit ? this.options.pull : null,
       view,
       open,
       line: place?.line ?? null,
@@ -3030,10 +3146,15 @@ export default class Changes extends View {
   // out under the old options throws its result away and starts this one when it ends.
   setOption(name, value, cx) {
     if (this.options[name] === value) return;
+    if (name === "compare") {
+      this.giveWhole();
+      this.lent = false;
+    }
     this.options = { ...this.options, [name]: value };
-    if (name === "compare") this.lent = false;
-    const { compare } = this.visit() || this.lent ? readOptions(localStorage.getItem("options")) : this.options;
-    localStorage.setItem("options", JSON.stringify({ ...this.options, compare, v: OPTIONS_VERSION }));
+    if (name === "wholeFile") this.lentWhole = null;
+    const { compare } = this.visit() || this.lent ? readOptions(localStorage.getItem("options")) : this.options,
+      wholeFile = this.options.wholeFile && !this.lentWhole;
+    localStorage.setItem("options", JSON.stringify({ ...this.options, compare, wholeFile, v: OPTIONS_VERSION }));
     this.refresh(cx, true);
     cx.notify();
   }
@@ -3173,6 +3294,7 @@ export default class Changes extends View {
       this.gaps = closedGaps();
       this.jump = null;
       this.loading = false;
+      this.focusInput.set_value("");
       this.reader.clear();
       this.wantLine = null;
       this.loose = 0;
@@ -3224,7 +3346,9 @@ export default class Changes extends View {
         }
         context.top = top;
         const root = top.stdout.trim(),
-          git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
+          git = (args) => exec("git", [...READ, ...args], { cwd: root, on }),
+          fetching = (args) => exec("git", [...READ, ...args], { cwd: root, on, timeout: FETCH_MOST }),
+          gh = (args) => exec("gh", args, { cwd: root, on, timeout: GH_MOST }).catch(() => ({ code: 1 }));
         this.watch(root, context, cx);
         const dirtyFrom = context.dirtyAt; // What changes from here on may be missing from the branch and base.
         const asked = git(["rev-parse", "HEAD", "--abbrev-ref", "HEAD"]).then(async (head) => {
@@ -3234,7 +3358,9 @@ export default class Changes extends View {
             hasHead,
             commit,
             branch,
-            base: hasHead ? await compareBase(git, options, commit, (context.branchBase ??= {})) : null,
+            base: hasHead
+              ? await compareBase({ git, fetching, gh }, options, commit, (context.branchBase ??= {}))
+              : null,
           };
         });
         asked.catch(() => {}); // Thrown where it's awaited, if this look gets that far.
@@ -3255,7 +3381,7 @@ export default class Changes extends View {
           { hasHead, commit, branch, base } = await asked;
         // Git says what it said last time, and so do the marks and options: the files and their changes still stand.
         // Asked in full at least once a minute, in case the watch missed something.
-        const viewedKey = this.viewedKey(root, on, options.compare),
+        const viewedKey = this.viewedKey(root, on, options),
           says = () => JSON.stringify([status.stdout, commit, branch, base, localStorage.getItem(viewedKey)]);
         same =
           quiet &&
@@ -3346,6 +3472,7 @@ export default class Changes extends View {
         reads(this);
         this.root = root;
         this.on = on;
+        this.pullAt = this.pullOf();
         this.branch = branch;
         this.hasHead = hasHead;
         this.base = base;
@@ -3422,9 +3549,9 @@ export default class Changes extends View {
       const was = this.view() === "reader" && goesOn.findLast(fits);
       if (!was) return;
       was.goneOn = true; // Two tabs may have had the same folder up, each at its own place.
-      const { root, on, branch, hasHead, base, open, loose, limited, onlySpace } = was,
+      const { root, on, pullAt, branch, hasHead, base, open, loose, limited, onlySpace } = was,
         files = was.files.map((file) => ({ ...file }));
-      lendTo(this, { root, on, branch, hasHead, base, open, loose, limited, onlySpace, files, stale: true });
+      lendTo(this, { root, on, pullAt, branch, hasHead, base, open, loose, limited, onlySpace, files, stale: true });
       this.reader.goOnFrom(was.reader, files);
     });
   }
@@ -3649,7 +3776,7 @@ export default class Changes extends View {
     const after = lineView(this.diffLines, this.viewLines),
       beforeView = before?.view();
     const follow = (c) => {
-      if (this.commentFile(c) !== path) return c;
+      if (this.commentFile(c) !== path || c.pull !== this.pullAt) return c;
       // Followed from this panel's last view only when that's where its marks were placed.
       const placedHere = this.placedMarks.get(c.id) === c.marks.join(",");
       const { marks, lines, found } = followMarks(
@@ -5408,8 +5535,11 @@ export default class Changes extends View {
       visit = this.visit(),
       pinned = visit ? null : this.pinned,
       following = { target: here.target, folder: this.root ?? here.cwd };
-    const picked = COMPARE_LABELS[this.options.compare] ?? ONE_COMMIT,
+    const picked = COMPARE_LABELS[this.options.compare] ?? PRESSED[this.options.compare],
       pickerPx = this.picker.px(sessions, pinned, following);
+    // The usual ones, and the one that's shown when that's none of them, like a pull request.
+    const compares = Object.entries(COMPARE_LABELS);
+    if (PRESSED[this.options.compare]) compares.unshift([this.options.compare, PRESSED[this.options.compare]]);
     // A part with nothing to say, like the base on a branch with nothing ahead, is 0 wide.
     const viewPx = switchPx(VIEWS.map(({ label }) => label));
     const widening = layout.options && !empty && this.canWiden();
@@ -5424,7 +5554,7 @@ export default class Changes extends View {
         count: reading ? 0 : figuresPx(countLabel, TEXT),
         view: layout.options ? viewPx : 0,
         viewWords: layout.options ? viewPx - iconSwitchPx(VIEWS.length) : 0,
-        compare: layout.options ? switchPx(Object.values(COMPARE_LABELS)) : 0,
+        compare: layout.options ? switchPx(compares.map(([, label]) => label)) : 0,
         ...this.planPx(),
       },
       pickerPx,
@@ -5509,6 +5639,17 @@ export default class Changes extends View {
           this.filterInput.blur();
           this.handle.focus();
           cx.stop_propagation();
+        } else if (this.isLooking) {
+          this.clearLooking(cx);
+          this.focusInput.blur();
+          this.handle.focus();
+          cx.stop_propagation();
+        } else if (reading && this.reader.deeper.isUp) {
+          this.reader.deeper.close(cx);
+          cx.stop_propagation();
+        } else if (this.lentWhole) {
+          this.toReader(cx);
+          cx.stop_propagation();
         } else if (visit) {
           closeChange();
           cx.stop_propagation();
@@ -5547,9 +5688,9 @@ export default class Changes extends View {
                 e.child(
                   switcher(
                     "compare",
-                    COMPARE.map((value) => ({
+                    compares.map(([value, label]) => ({
                       id: value,
-                      label: COMPARE_LABELS[value],
+                      label,
                       tip: value === "branch" && baseLabel ? sinceTip(baseLabel) : COMPARE_TIPS[value],
                     })),
                     this.options.compare,

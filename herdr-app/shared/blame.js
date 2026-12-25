@@ -1,14 +1,15 @@
 // Who wrote a line and a file's history, as Git tells them, and the words for it. Nothing here is of Herdr's, so Node tests it directly.
 
-import { subject } from "./shared/gist.js";
-import { day } from "./shared/format.js";
-import { called } from "./shared/hq.js";
+import { subject } from "./gist.js";
+import { day } from "./format.js";
+import { called } from "./hq.js";
 
 // Reads write nothing under .git, which the folder's watch would see.
 export const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
 
-// A line that was only set in further is still whose it was. The file is as it is on disk, so what isn't committed says so.
-export const blameArgs = (path, line) => [
+// A line that was only set in further is still whose it was. The file is as it is on disk, so what isn't committed says so, or as it was in
+// the commit `at`.
+export const blameArgs = (path, line, at = null) => [
   ...READ,
   "--literal-pathspecs",
   "blame",
@@ -16,6 +17,7 @@ export const blameArgs = (path, line) => [
   "--porcelain",
   "-L",
   `${line},${line}`,
+  ...(at ? [at] : []),
   "--",
   path,
 ];

@@ -26,7 +26,13 @@ import {
   UNREAD,
 } from "./reader.js";
 import { charWidth, diffFlags, nextUnviewed, rowPitch, syntaxFor, colorRows, rowBreaks } from "./diff.js";
-import { rowText, rowTint } from "./row-text.js";
+import { rowLit, rowText, rowTint } from "./row-text.js";
+import { Deeper } from "./deeper.js";
+import { bodyOf, findIn, focusOf, knownOf, piecesBeside, viewOf, warningsOf, withFiles, wordsOf } from "./focus.js";
+import { drawFocus, focusTall, modePx, modeSwitch, stacksUp } from "./focus-view.js";
+import { askPull, commitsAfter, commitsSince } from "./pull.js";
+import { listIn } from "./shared/focus-list.js";
+import { pullOf, reviewedAt, splitPath } from "./shared/pull-address.js";
 import { isCss } from "./shared/color-spots.js";
 import { Counted, drawPiece, pageFont, reading, titled, titleSize, topsOf } from "./shared/page.js";
 import { hash, resolvePath, sectionOf } from "./shared/markdown.js";
@@ -46,7 +52,7 @@ import { bar, block, fainter } from "./shared/skeleton.js";
 import { foldArrow, gapArrow, lights, putOut } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { goesTo, isFolder, isOtherAddress, mayBeFolder, openOrSay, partsOf } from "./shared/open-file.js";
-import { openOut, outArrow } from "./shared/outward.js";
+import { OUT_GAP, openOut, openPage, outArrow } from "./shared/outward.js";
 import { saysIn } from "./shared/link-says.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
@@ -89,6 +95,9 @@ const NARROW = 460; // Narrower than this, a row keeps only its name, its counts
 const gapOver = ({ close }) => (close ? CLOSE_GAP : FILE_GAP);
 // A way to more, quieter than what it's under, with its words level with the column's.
 const quiet = (id, label, t, onClick) => hung(textButton(id, label, t, onClick, null, true));
+// What of a pull request shows: `all` for every file, the part picked, what's searched for with what it found, and the files opened from a row.
+const freshView = () => ({ all: false, part: null, words: "", hits: null, extra: new Set() });
+const LOOK_MS = 180; // After the last letter typed.
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
 let pagesMade = 0;
 
@@ -111,6 +120,9 @@ export class Reader {
     this.missed = false; // Whether a file couldn't be read, so the next look has to try again.
     this.tokens = new WeakSet();
     this.height = 0;
+    this.view = freshView();
+    this.deeper = new Deeper(this);
+    this.looked = 0;
   }
 
   // Another folder's page.
@@ -119,6 +131,10 @@ export class Reader {
     this.held = null;
     this.landed = null;
     this.moving = null;
+    this.view = freshView();
+    this.deeper.clear();
+    this.known = null;
+    this.looked++;
   }
 
   // The page the last copy had up before an update, at the same place, until this one has read the change itself.
@@ -130,9 +146,11 @@ export class Reader {
       lent: true,
       // Or the words over it would come without their pull request first. The last copy hears no answer any more, so what it still asked is asked again.
       pulls: new Map([...pulls].map(([key, pull]) => [key, pull.answered ? pull : { ...pull, at: 0 }])),
+      view: { ...reader.view },
       page: {
         ...page,
         files,
+        focus: page.focus && withFiles(page.focus, files),
         scroll: this.spare, // The old one went with its view.
         heights: new Counted(page.heights),
         measured: new Set(page.measured),
@@ -165,7 +183,15 @@ export class Reader {
     // Beside the words, which take a program or two of their own.
     // What older code made of a file isn't kept, even where the file is the same.
     const before = (!this.lent && page?.sections) || new Map(),
-      reading = known ? null : this.readSections(files, before, options, still, cx);
+      isPull = options.compare === "pull";
+    // Which files a pull request opens on is worked out first, so only those are read. A branch's own files are read meanwhile, since most
+    // have no list.
+    const focusing = isPull && !known ? this.readFocus(files, panel.base?.facts, options.pull, cx) : null,
+      reading = known
+        ? null
+        : isPull
+          ? focusing.then((its) => still() && this.readSections(this.wanted(its, files), before, options, still, cx))
+          : this.readSections(files, before, options, still, cx);
     reading?.catch(() => {}); // Thrown where it's awaited, if this look gets that far.
     // Focus can move to another session here while this one's words are read, so then they're read again.
     do {
@@ -175,6 +201,13 @@ export class Reader {
     } while (this.quotesAnother(summary));
     this.askedOf = null; // Answered, by whichever session was the one shown by then.
     if (known && JSON.stringify(summary) === JSON.stringify(page.summary)) return;
+    const about = isPull
+      ? known
+        ? page
+        : await focusing
+      : await this.readFocus(files, { body: summary.raw }, summary.url, cx, true);
+    if (!still()) return;
+    const { focus = null, notes = [], stack = null } = about ?? {};
     // The first time, the files' own changes come with the words over them, so a page that's up doesn't fill in under your eyes. Past
     // PATIENCE the words are worth having alone.
     if (!page && reading) {
@@ -195,7 +228,7 @@ export class Reader {
           images: new Map(),
           items: [],
         }),
-        { summary, files },
+        { summary, files, focus, notes, stack },
       );
     for (const picture of its().images.values()) picture.old = true;
     this.holdPlace();
@@ -208,6 +241,150 @@ export class Reader {
     reads(this);
     this.holdPlace();
     this.compose();
+    this.fill(cx);
+    if (this.view.words) this.look(this.view.words, cx, 0);
+  }
+
+  // Which files to read, as { focus, notes, stack }: by the pull request's own list, or a review's one on this computer, or the rules. With
+  // `listed`, only where one of the first two is there.
+  async readFocus(files, facts, link, cx, listed = false) {
+    const { root, on, base } = this.panel,
+      pull = pullOf(link);
+    if (!pull || !base || !files.length) return null;
+    const git = this.git(),
+      ends = { sha: base.sha, to: base.to ?? null };
+    try {
+      const review = (await readTextFile(splitPath(pull, home())).catch(() => null)) ?? null,
+        description = facts?.body ?? "";
+      if (listed && ![review, description].some((text) => listIn(text, files)?.items.length)) return null;
+      const signed = JSON.stringify([
+        root,
+        on,
+        ends,
+        files.map(({ path, status, add, del }) => [path, status, add, del]),
+      ]);
+      if (this.known?.signed !== signed) this.known = { signed, files: await knownOf(git, files, ends) };
+      await cx.sleep(0);
+      const focus = focusOf(files, this.known.files, { description, review });
+      // A branch's page asked only for its words, and the rest is wanted once it has a list.
+      const more = listed
+        ? await askPull(
+            (args) => exec("gh", args, { cwd: root, on, timeout: 4 * 60_000 }).catch(() => ({ code: 1 })),
+            pull,
+          )
+        : facts;
+      const range = { ...ends, to: ends.to ?? "HEAD" };
+      let late = 0,
+        isSure = true;
+      if (focus.from === "review") {
+        const last = reviewedAt(review);
+        late = last ? await commitsSince(git, range, last) : 0;
+      } else if (focus.from === "list" && (more?.editedAt ?? more?.openedAt)) {
+        isSure = more.editedAt !== null;
+        late = await commitsAfter(git, range, more.editedAt ?? more.openedAt);
+      }
+      const { below = null, above = [] } = more ?? {};
+      return {
+        focus,
+        notes: warningsOf(focus, { late, isSure }),
+        stack: below || above.length ? { below, above } : null,
+      };
+    } catch (error) {
+      console.log(`tc-changes: couldn't sort the files: ${error?.message ?? error}`);
+      return null; // All of them show then.
+    }
+  }
+  git() {
+    const { root, on } = this.panel;
+    return (args) =>
+      exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false", ...args], {
+        cwd: root,
+        on,
+      });
+  }
+  // The files whose changes are on the page.
+  wanted(about, files) {
+    if (!about?.focus || this.view.all) return files;
+    return viewOf(about.focus, { ...this.view, opened: this.page?.opened }).bands.map(({ file }) => file);
+  }
+  // Reads the changes of files that came onto the page after it was read, like ones opened from a row.
+  fill(cx) {
+    const { page, panel } = this;
+    if (!page?.focus || this.lent || page.filling) return;
+    const { files } = page,
+      missing = shownHere(this.view.all ? files : page.shown).filter(({ path }) => !page.sections.has(path));
+    if (!missing.length || files !== panel.files) return;
+    page.filling = true;
+    const { options } = panel,
+      still = () => this.page === page && page.files === files && panel.options === options;
+    cx.spawn(async (cx) => {
+      let more = null;
+      try {
+        more = await this.readSections(missing, new Map(), options, still, cx);
+      } finally {
+        page.filling = false;
+      }
+      if (!more || !still()) return;
+      page.sections = new Map([...page.sections, ...more]);
+      this.holdPlace();
+      this.compose();
+      cx.notify();
+      this.fill(cx);
+    });
+  }
+
+  // ---- what of it shows
+
+  // Changes that and keeps the section's head where it was, so what was pressed stays under the pointer.
+  show(change, cx) {
+    const { page } = this,
+      headAt = () => page.items.findIndex(({ kind }) => kind === "fhead" || kind === "files"),
+      was = headAt(),
+      down = was < 0 ? 0 : this.tops()[was] - page.scroll.offset().y;
+    this.deeper.clear();
+    Object.assign(this.view, change);
+    this.landed = null;
+    this.compose();
+    const at = headAt();
+    if (at >= 0) this.hold(page.items[at], 0, down >= 0 && down < this.height ? down : 12);
+    cx.notify();
+    this.fill(cx);
+  }
+  showAll(all, cx) {
+    if (all !== this.view.all) this.show({ all }, cx);
+  }
+  pickPart(part, cx) {
+    this.looked++;
+    this.panel.focusInput.set_value("");
+    this.show({ part, words: "", hits: null }, cx);
+  }
+  openRow(file, cx) {
+    if (!this.page.shown.includes(file)) {
+      this.view.extra.add(file.path);
+      this.compose();
+      this.fill(cx);
+    }
+    this.goTo(file.path);
+    cx.notify();
+  }
+  // Finds files by your own words, a moment after the last letter.
+  look(words, cx, wait = LOOK_MS) {
+    const turn = ++this.looked,
+      { page } = this;
+    if (!page?.focus) return;
+    if (!wordsOf(words).length) {
+      if (this.view.words) this.show({ words: "", hits: null }, cx);
+      return;
+    }
+    cx.spawn(async (cx) => {
+      if (wait) await cx.sleep(wait);
+      const { focus } = page,
+        still = () => this.looked === turn && this.page === page && page.focus === focus;
+      if (!still()) return;
+      const { sha, to } = this.panel.base,
+        hits = await findIn(this.git(), focus, { sha, to }, words);
+      if (still() && hits) this.show({ words, hits, part: null }, cx);
+    });
   }
 
   // Whether what a summary was read for, one session's last words, is about another than the one shown.
@@ -335,6 +512,7 @@ export class Reader {
     const { panel } = this,
       { root, on, base, branch, hasHead, options } = panel,
       { compare } = options;
+    if (compare === "pull") return this.pullSummary(base, options.pull);
     const unpushed = compare === "unpushed",
       isOne = compare === "commit",
       ahead = (unpushed || compare === "branch") && base?.ahead > 0;
@@ -371,7 +549,18 @@ export class Reader {
       }),
       compare,
       of: commits.length || pull ? undefined : target,
+      ...(pull && { raw: String(pull.body ?? "") }), // As it was written, for the list it may have.
     };
+  }
+  // A pull request's own words, or what its commits say where GitHub couldn't be asked.
+  async pullSummary({ sha, to, facts }, link) {
+    const { number, url } = pullOf(link),
+      compare = "pull";
+    if (facts) return { ...summaryOf({ compare, pull: { ...facts, number, url } }), compare };
+    const said = await this.git()(["log", `--format=${COMMIT_FORMAT}`, `${sha}..${to}`]).catch(() => null),
+      commits = said?.code === 0 ? parseCommits(said.stdout) : [],
+      its = summaryOf({ compare, commits });
+    return { ...its, ...(commits.length !== 1 && { title: `Pull request #${number}` }), compare, url };
   }
 
   // The branch's pull request, or null. Only a branch pushed somewhere can have one. The first page
@@ -453,20 +642,26 @@ export class Reader {
       used.set(key, nth + 1);
       items.push({ ...item, key: nth ? `${key}~${nth}` : key });
     };
-    const body = (key, text) => {
+    const body = (key, text, isBrief = false) => {
       if (!text) return;
       const { blocks } = piecesOf(text),
+        // To its first words, past a heading over them.
+        most = isBrief ? blocks.findIndex(({ kind }) => !/^h\d$/.test(kind)) + 1 || blocks.length : SUMMARY_PIECES,
         foldKey = `${key}|rest`,
-        long = blocks.length > SUMMARY_PIECES + 1,
+        long = blocks.length > most + 1,
         open = opened.has(foldKey);
       blocks.forEach((block, index) => {
-        if (!long || open || index < SUMMARY_PIECES)
+        if (!long || open || index < most)
           add(`${key}|${index}`, { kind: "piece", blocks, index, marks: [], path: null });
       });
       if (long) add(foldKey, { kind: "rest", foldKey, open });
     };
     add("title", { kind: "title" });
-    body("summary", summary.body);
+    const { focus } = page,
+      inFocus = Boolean(focus) && !this.view.all;
+    // The list is drawn as rows, so the words over it leave it out. Only the first of them stay open, so the files are on the first screen.
+    if (inFocus) body("summary", focus.from === "list" ? bodyOf(summary.body, files).trim() : summary.body, true);
+    else body("summary", summary.body);
     const commits =
       summary.commits.length <= CAPS.commits + 1 || opened.has("commits")
         ? summary.commits
@@ -479,22 +674,31 @@ export class Reader {
     }
     if (summary.commits.length > CAPS.commits + 1)
       add("commits", { kind: "commits", count: summary.commits.length - commits.length });
-    if (files.length) add("files", { kind: "files" });
+    if (page.stack) add("stack", { kind: "fstack", ...page.stack });
+    if (files.length && !inFocus) add("files", { kind: "files" });
     page.biggest = biggestFirst(files).slice(0, CAPS.listed); // Here and not as it draws, since there can be thousands.
     const here = new Set(shownHere(files)),
       names = shortNames(files.map((file) => file.path));
     this.names = new Map(files.map((file, i) => [file.path, names[i]]));
-    const onPage = (page.shown = files.filter((file) => here.has(file) || oneLine(file)).slice(0, CAPS.files));
+    const shown = inFocus ? viewOf(focus, { ...this.view, opened }) : null;
+    if (shown) this.focusItems(shown, add);
+    const onPage = (page.shown = (
+      shown ? shown.bands.map(({ file }) => file) : files.filter((file) => here.has(file) || oneLine(file))
+    ).slice(0, CAPS.files));
     let before = false;
-    for (const file of onPage) {
+    for (const [i, file] of onPage.entries()) {
       const { path } = file,
         section = sections.get(path),
         note = oneLine(file) ?? (section && !section.page && !section.items ? section.note : null),
-        alone = note !== null;
+        alone = note !== null,
+        its = shown?.bands[i];
       // Files with nothing under them sit together, like a list.
       add(`${path}|file`, { kind: "file", path, file, alone, close: alone && before, note, change: alone });
-      before = alone;
-      for (const part of section?.page ? pageItems(section.page, { opened, path }) : (section?.items ?? [])) {
+      before = alone && !its?.why;
+      if (its?.why) add(`${path}|why`, { kind: "fwhy", path, why: its.why });
+      const parts = section?.page ? pageItems(section.page, { opened, path }) : (section?.items ?? []),
+        beside = its && section?.items ? piecesBeside(parts, its) : new Set();
+      const put = (part) => {
         const block = part.kind === "piece" ? part.blocks[part.index] : null;
         add(`${path}|${part.kind}|${block ? block.kind + hash(block.text) : (part.key ?? part.id ?? part.line)}`, {
           ...part,
@@ -502,11 +706,38 @@ export class Reader {
           path,
           file,
         });
+      };
+      for (const part of parts) if (!beside.has(part.id)) put(part);
+      // What's in the file and about something else, under one row, in the order it has there.
+      if (beside.size) {
+        const foldKey = `${path}|beside`,
+          open = opened.has(foldKey);
+        add(foldKey, { kind: "fbeside", path, count: beside.size, foldKey, open });
+        if (open) for (const part of parts) if (beside.has(part.id)) put(part);
       }
     }
-    if (onPage.length < files.length) add("past", { kind: "past", count: files.length - onPage.length });
+    if (shown) {
+      if (files.length > onPage.length) add("end", { kind: "fend", count: files.length });
+    } else if (onPage.length < files.length) add("past", { kind: "past", count: files.length - onPage.length });
     page.items = items;
     page.changes = items.flatMap((item, i) => (item.change ? [i] : []));
+  }
+
+  // The rows over the files: how much there is, and each with why.
+  focusItems({ rows, sum, left = undefined }, add) {
+    const { page } = this,
+      { words, hits, part } = this.view,
+      said = words && hits ? (sum.count ? count(sum.count, "file matches", "files match") : "Nothing matches") : null;
+    add("files", { kind: "fhead", sum, left, all: page.files.length, said, notes: said || part ? [] : page.notes });
+    if (!said && !sum.count) add("none", { kind: "fnone", label: "Nothing here needs a close look" });
+    for (const row of rows) add(row.key, row);
+  }
+  // Whether the rows' whys have a line of their own at this width.
+  stacksAt(column) {
+    const { items } = this.page;
+    if (this.stacks?.items !== items || this.stacks.column !== column)
+      this.stacks = { items, column, is: stacksUp(items, this.names, column) };
+    return this.stacks.is;
   }
 
   // Opens or folds the page's list of files or commits. Folded, its button stays where it was, or a long list would
@@ -574,6 +805,8 @@ export class Reader {
   heightOf(item) {
     const known = this.page.heights.get(item.key);
     if (known !== undefined) return known;
+    if (/^f[a-z]/.test(item.kind) && !["file", "files", "fold"].includes(item.kind))
+      return focusTall({ ...item, stacked: this.stacks?.is });
     if (item.kind === "code") return 52 + item.rows.length * 18;
     if (item.kind === "gone" && !item.open && !isShort(item)) return ROW + 20;
     const text = item.kind === "piece" ? item.blocks[item.index].text : item.text;
@@ -659,6 +892,15 @@ export class Reader {
     const { path, line } = this.want,
       { sections, files } = this.page;
     if (files !== this.panel.files) return; // Still the page of what was compared before, which may not have it.
+    // One that Focus leaves out comes onto the page once it's asked for.
+    if (this.page.focus && !this.view.all && !this.page.shown.some((file) => file.path === path)) {
+      const file = files.find((each) => each.path === path);
+      if (file && !this.view.extra.has(path)) {
+        this.view.extra.add(path);
+        this.compose();
+        this.unread = true; // Its changes, which this draw asks for.
+      }
+    }
     if (line !== null && !sections.has(path) && shownHere(files).some((file) => file.path === path)) return;
     this.want = null;
     this.jump(this.nearest(path, line));
@@ -936,6 +1178,10 @@ export class Reader {
       across = this.across(),
       anchor = this.anchor(),
       near = this.nearby(across.column, anchor?.top ?? page.scroll.offset().y);
+    if (this.unread) {
+      this.unread = false;
+      this.fill(cx);
+    }
     this.drawnBar = this.barState();
     // Neighbors that aren't drawn share one empty child, since even that many empty ones take too long.
     const all = [],
@@ -1043,6 +1289,19 @@ export class Reader {
       box = () => div().w(column),
       { kind } = item;
     if (kind === "title") return this.title(t, column);
+    const inFocus = drawFocus(this, kind === "frow" ? { ...item, stacked: this.stacksAt(column) } : item, t, column);
+    if (inFocus) return inFocus;
+    if (kind === "fbeside")
+      return box()
+        .pt(12)
+        .child(
+          this.band(
+            `beside-${item.key}`,
+            `${item.open ? "Hide" : "Show"} ${count(item.count, "other change", "other changes")}`,
+            item,
+            t,
+          ),
+        );
     if (kind === "commit") return this.commit(item, t, column);
     if (kind === "files") return this.fileLines(t, column);
     if (kind === "file") return this.fileBand(item, t, column);
@@ -1188,9 +1447,11 @@ export class Reader {
           .line_height(1.5)
           .text_color(t.dim)
           .child(
-            div()
+            h_flex()
               .id("summary-source")
               .min_w(0)
+              .gap(OUT_GAP)
+              .items_center()
               .when(Boolean(url || at), (e) =>
                 e.map(tipOn(t, "summary-source", url ? "Open on GitHub" : momentTip(at))),
               )
@@ -1198,9 +1459,13 @@ export class Reader {
                 e
                   .cursor_pointer()
                   .hover((s) => s.text_color(t.foreground))
-                  .on_click((_e, cx) => openOut(url, cx)),
+                  .on_click((_e, cx) => openPage(url, cx)),
               )
-              .child(pretty(this.sourceOf(this.page.summary)))
+              .child(
+                div()
+                  .min_w(0)
+                  .child(pretty(this.sourceOf(this.page.summary))),
+              )
               .children(url ? [outArrow(t)] : []),
           ),
       );
@@ -1312,6 +1577,8 @@ export class Reader {
         8 +
         2 * 10 <=
       column; // 18 is semibold, a little wider.
+    const switches = Boolean(this.page.focus);
+    if (switches) notes.splice(0); // Its switch takes their room, and is where Focus has it.
     while (notes.length && !roomy()) notes.pop();
     return div()
       .id("file-lines")
@@ -1326,8 +1593,11 @@ export class Reader {
           .items_center()
           .child(div().text_size(18).font_semibold().child(label))
           .children(notes.map((note) => div().flex_none().text_size(TEXT).text_color(t.dim).child(note)))
+          .when(switches && textPx(label, 18) * 1.06 + slots.add + slots.del + modePx + 40 <= column, (e) =>
+            e.child(this.counts(total, t)),
+          )
           .child(div().flex_1())
-          .child(this.counts(total, t, slots)),
+          .child(switches ? modeSwitch(this, t) : this.counts(total, t, slots)),
       )
       .children(
         listed.map((file) => {
@@ -1574,23 +1844,65 @@ export class Reader {
       .children(this.panel.motion.folded(`reader-${item.foldKey}`, Boolean(item.open), () => [words]));
   }
 
-  // A run of changed lines in a box, under where it is. Its caption opens the same lines in List.
-  code(item, t, column) {
+  // Lines of code in a box. `press` makes each one pressable, `under` gives what's open under one, and `lit` is the number of one that stands out.
+  codeBox(rows, path, t, column, { press = null, under = null, lit = null } = {}) {
     const size = settings().font_size,
       height = rowPitch(size, Number(settings().terminal_line_height) || 1),
       wide = charWidth(size);
     // The indent every line shares is cut, so code deep in a function gets the width back.
-    const insets = item.rows
-        .filter((row) => row.text.trim())
-        .map((row) => row.text.length - row.text.trimStart().length),
+    const insets = rows.filter((row) => row.text.trim()).map((row) => row.text.length - row.text.trimStart().length),
       inset = insets.length ? Math.min(...insets) : 0,
       columns = Math.max(8, Math.floor((column - 24) / wide)) + inset;
-    const open = (cx) => this.panel.toList(item.path, item.line, cx);
-    if (!this.tokens.has(item.rows)) {
-      const family = syntaxFor(item.path);
-      if (family) colorRows(item.rows, family, isCss(item.path));
-      this.tokens.add(item.rows); // After, since a draw can be cut off halfway.
+    if (!this.tokens.has(rows)) {
+      const family = syntaxFor(path);
+      if (family) colorRows(rows, family, isCss(path));
+      this.tokens.add(rows); // After, since a draw can be cut off halfway.
     }
+    return v_flex()
+      .mt(2)
+      .py(5)
+      .rounded(lookOf(t).corner)
+      .border_1()
+      .border_color(lookOf(t).line)
+      .overflow_hidden()
+      .map(this.panel.codeFont)
+      .text_size(size)
+      .line_height(`${height}px`)
+      .children(
+        rows.flatMap((row, at) => {
+          const breaks = rowBreaks(row, columns, HANG, inset),
+            tint = rowTint(row.kind, t) ?? (lit !== null && row.number === lit ? t.hover : null);
+          const line = h_flex()
+            .min_h(height)
+            .flex_none()
+            .px(11)
+            .items_start()
+            .when(Boolean(tint), (e) => e.bg(tint))
+            .map((e) => press?.(e, row, at) ?? e)
+            .child(
+              rowText(row, t, height, { breaks: breaks.length ? breaks : null, columns, hang: HANG, least: inset }).ml(
+                -inset * wide,
+              ),
+            );
+          return [line, ...(under?.(row, at) ?? [])];
+        }),
+      );
+  }
+
+  // A run of changed lines in a box, under where it is. Its caption opens the same lines in List.
+  code(item, t, column) {
+    const open = (cx) => this.panel.toList(item.path, item.line, cx);
+    // A line opens what's behind it, right under it (deeper.js).
+    const { deeper } = this,
+      press = (el, row, at) => {
+        const id = `code-${item.key}|${at}`;
+        return el
+          .id(id)
+          .cursor_pointer()
+          .hover((s) => s.bg(rowLit(row.kind, t)))
+          .on_click((_e, cx) => deeper.press(item, row, at, cx));
+      },
+      under = (_row, at) => (deeper.isAt(item.key, at) ? deeper.draw(t, column) : []);
     return div()
       .w(column)
       .pt(14)
@@ -1616,38 +1928,7 @@ export class Reader {
             .when(Boolean(item.name), (e) => e.child(div().min_w(0).truncate().text_color(t.muted).child(item.name))),
         ),
       )
-      .child(
-        v_flex()
-          .mt(2)
-          .py(5)
-          .rounded(lookOf(t).corner)
-          .border_1()
-          .border_color(lookOf(t).line)
-          .overflow_hidden()
-          .map(this.panel.codeFont)
-          .text_size(size)
-          .line_height(`${height}px`)
-          .children(
-            item.rows.map((row) => {
-              const breaks = rowBreaks(row, columns, HANG, inset),
-                tint = rowTint(row.kind, t);
-              return h_flex()
-                .min_h(height)
-                .flex_none()
-                .px(11)
-                .items_start()
-                .when(Boolean(tint), (e) => e.bg(tint))
-                .child(
-                  rowText(row, t, height, {
-                    breaks: breaks.length ? breaks : null,
-                    columns,
-                    hang: HANG,
-                    least: inset,
-                  }).ml(-inset * wide),
-                );
-            }),
-          ),
-      )
+      .child(this.codeBox(item.rows, item.path, t, column, { press, under }))
       .when(item.cut > 0, (e) =>
         e.child(
           h_flex()
@@ -1671,7 +1952,8 @@ export class Reader {
       path = this.place()?.path,
       file = files.find((each) => each.path === path),
       left = shown.some((each) => !each.viewed && each !== file),
-      past = files.some((each) => !each.viewed && !shown.includes(each));
+      inFocus = Boolean(this.page.focus) && !this.view.all,
+      past = !inFocus && files.some((each) => !each.viewed && !shown.includes(each));
     const corner = floatCorner(t);
     const total = thousands(changes.length),
       next = file?.viewed

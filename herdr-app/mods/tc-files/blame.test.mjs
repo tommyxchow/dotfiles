@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { findAll, host, loadMod, theme } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 const { blameArgs, byLine, historyArgs, isNew, parseBlame, parseHistory, shortened, titleOf, whyOf } =
-  await import("./blame.js");
+  await import("../../shared/blame.js");
 const { whoAsked } = await import("./who-asked.mjs");
 
 const root = tempFolder("blame-"),

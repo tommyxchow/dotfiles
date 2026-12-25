@@ -18,6 +18,8 @@ const isWhole = (link) => /^(?:[a-z]:|file:|~?[\\/])/i.test(link);
 export const isOut = (link) =>
   isWeb(link) || (isWhole(link ?? "") && (usesProgram(link.replace(/#[^/]*$/, "")) || /[\\/]$/.test(link)));
 export const openOut = (url, cx) => cx.open_url(url);
+// Its page itself, from where it's shown here already.
+export const openPage = (url, cx) => cx.open_url(url);
 
 // A row of things to press, given those that stay in Herdr and those that leave it. What leaves stands at the row's far end, the way its
 // arrow points. With only one of the two kinds they stay where they are, since nothing is there to tell them from. Those that don't fit on
