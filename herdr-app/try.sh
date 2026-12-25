@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tries a mod from this repo in a private Herdr window, so a check never
-# touches the person's own window, settings, layout or terminals. Its test is
-# try.test.sh.
+# touches the person's own window, settings, layout or terminals. Its tests are
+# the try*.test.sh suites.
 #
 #   try.sh up <dir> [mod folder...]   build <dir>/home from ~/.config/herdr-app
 #                                     once, copy each mod folder over its
