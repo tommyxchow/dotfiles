@@ -297,6 +297,7 @@ import { Reader } from "./reader-view.js";
 import { DIFF_FORMAT, isLink, shortNames, splitDiff } from "./reader.js";
 import { rowText, rowTint } from "./row-text.js";
 import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
+import { earlier, giveBack, lendTo, reads, trying } from "./shared/carry-on.js";
 import { caretInSight, setWords } from "./shared/caret-in-sight.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
@@ -857,6 +858,9 @@ const sideOf = (sel) => sel.side ?? sel.whole?.side;
 const keeps = new KeepTyping("tc-changes"); // What's typed stays through a reload.
 const DRAFT_RESTS = 500; // How long typing rests before it's kept as a draft too, in ms, as in Docs.
 
+const CODE = {}; // Tells a copy made by this code from one before an update.
+const GOES_ON_MS = 10_000; // How long the copies before an update are held for one with no folder yet.
+
 export default class Changes extends View {
   init(_props, cx) {
     this.motion = new Motion();
@@ -914,6 +918,10 @@ export default class Changes extends View {
     this.layout = lastLayout();
     this.plan = null;
     this.reader = new Reader(this);
+    this.code = CODE;
+    this.isSide = props()?.bare === true;
+    this.began = Date.now();
+    this.goesOn = checking() ? [] : earlier("changes", this).filter(({ code }) => code !== CODE); // Those an update puts this one in the place of.
     this.wantLine = null;
     this.width = shared(this.widthKey()) ?? 0;
     this.widening = new Widths();
@@ -3130,8 +3138,10 @@ export default class Changes extends View {
       context.catchUp = false;
       context.dirtyAt = 0;
       context.pollAt = now + 10000;
+      if (now - this.began > GOES_ON_MS) this.goesOn = [];
       return;
     }
+    if (visiting) this.goOn();
     if (this.loading) return;
     if (force || (context.catchUp && !context.dirtyAt)) context.dirtyAt = now + 1;
     const request = {
@@ -3287,6 +3297,7 @@ export default class Changes extends View {
           this.setViewedStore(kept, root, on);
         // Whether whitespace is all that changed, which an empty list has to say.
         this.onlySpace = !files.length && unhidden?.code === 0 && Boolean(unhidden.stdout);
+        reads(this);
         this.root = root;
         this.on = on;
         this.branch = branch;
@@ -3336,6 +3347,8 @@ export default class Changes extends View {
         else if (this.current(context)) this.error = String(e);
       } finally {
         if (this.context === context) this.loading = false;
+        // An error shows where there's no page, and the one the last copy lent would hide that nothing was read since.
+        if (this.error && this.reader.lent && this.context === context) giveBack(this, this.reader);
         if ((told || this.error) && !lookAgain && this.options === options) context.answers = asks(options);
         if (lookAgain) this.refresh(cx, true);
         // An option changed at any point in this load (setOption's own refresh found it busy): run again under the new one.
@@ -3344,6 +3357,29 @@ export default class Changes extends View {
           this.refresh(cx, true);
         if (!same) cx.notify();
       }
+    });
+  }
+
+  // An update starts this over, and it was empty for a second and then back at its top (2026-12-25). Now it has up what the copy before it
+  // had of the same folder, until git has said what's there.
+  goOn() {
+    const { goesOn } = this;
+    this.goesOn = [];
+    const fits = ({ context, options, reader, root, goneOn, isSide }) =>
+      !goneOn &&
+      root &&
+      reader.page &&
+      isSide === this.isSide &&
+      context.key === this.context.key &&
+      asks(options) === asks(this.options);
+    trying(() => {
+      const was = this.view() === "reader" && goesOn.findLast(fits);
+      if (!was) return;
+      was.goneOn = true; // Two tabs may have had the same folder up, each at its own place.
+      const { root, on, branch, hasHead, base, open, loose, limited, onlySpace } = was,
+        files = was.files.map((file) => ({ ...file }));
+      lendTo(this, { root, on, branch, hasHead, base, open, loose, limited, onlySpace, files, stale: true });
+      this.reader.goOnFrom(was.reader, files);
     });
   }
 

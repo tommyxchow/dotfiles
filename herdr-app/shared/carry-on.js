@@ -24,9 +24,9 @@ let lent = [], // Those that were lent something, each since when: a tab can sta
   gaveAt = -Infinity;
 const marks = new WeakMap(); // Each one's fields: what each was lent, and what it had.
 const lately = () => lent.filter(({ ref, at }) => ref.deref() && Date.now() - at < FIRST_MS);
-// Whether there was anything to give back.
-export function giveBack() {
-  const from = lately().map(({ ref }) => ref.deref());
+// What `owners` were lent, or all of them lately. Gives whether there was anything.
+export function giveBack(...owners) {
+  const from = owners.length ? owners : lately().map(({ ref }) => ref.deref());
   let any = false;
   for (const owner of from) {
     for (const [field, { value, was }] of marks.get(owner) ?? []) {
@@ -35,7 +35,7 @@ export function giveBack() {
     }
     marks.delete(owner);
   }
-  lent = [];
+  lent = lent.filter(({ ref }) => !from.includes(ref.deref()));
   if (any) gaveAt = Date.now();
   return any;
 }

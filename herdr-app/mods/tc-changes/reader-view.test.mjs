@@ -187,6 +187,166 @@ test("Changes opens in Reader, saying what the branch does and giving each file 
   assert.deepEqual(lines(page), ["Mguide.mdSetup+1−1", "Anotes.mdNew+3", "Dold.jsDeleted−1", "Msave.jssave+1−1"]);
 });
 
+// Another copy of the panel over the same folder, as after an update, which brings new code.
+async function updated({ panel, cx }, { sameCode = false, bare = true } = {}) {
+  const { default: Newer } = await loadMod("tc-changes/main.js"),
+    next = new (sameCode ? panel.constructor : Newer)();
+  host.state.props = { bare };
+  next.init({ bare }, cx);
+  next.width = panel.width;
+  return next;
+}
+const carriesOn = (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+};
+
+test("after an update the page is up at once, where it was, and then what git says now", async (t) => {
+  carriesOn(t);
+  const { panel, cx, measure } = await open();
+  measure();
+  panel.reader.page.opened.add("a fold");
+  const { page } = panel.reader;
+  page.scroll.offset = () => ({ x: 0, y: 250 });
+  assert.equal(find(panel.render(cx), "scroll-anchor"), null);
+  // Herdr lets go of a view's handles with the view.
+  page.scroll.offset = page.scroll.viewport_size = () => assert.fail("released");
+  write("late.md", "# Late\n");
+  t.after(() => unlinkSync(join(root, "late.md")));
+
+  const next = await updated({ panel, cx }),
+    reader = () => text(find(next.render(cx), "reader")),
+    first = find(next.render(cx), "reader");
+  assert.match(text(first), /Quick save/, "its first draw has it");
+  assert.equal(style(find(first, "scroll-anchor"), "top"), 250, "as far down as it was");
+  assert.ok(next.reader.page.opened.has("a fold"));
+  assert.notEqual(next.reader.page, page);
+  const lent = next.reader.page.sections.get("save.js");
+  while (next.loading) await new Promise((done) => setTimeout(done, 5));
+  assert.match(reader(), /late\.md/);
+  assert.notEqual(next.reader.page.sections.get("save.js"), lent, "this code read each file for itself");
+  assert.equal(next.reader.held?.anchor.top, 250, "and it stays there");
+});
+
+test("another tab on the same folder, and one that compares something else, start on their own", async (t) => {
+  carriesOn(t);
+  const was = await open();
+  const tab = await updated(was, { sameCode: true });
+  tab.render(was.cx);
+  assert.equal(tab.reader.page, null);
+  while (tab.loading) await new Promise((done) => setTimeout(done, 5));
+
+  was.panel.options = { ...was.panel.options, compare: "last" };
+  tab.options = { ...tab.options, compare: "last" };
+  const next = await updated(was);
+  next.render(was.cx);
+  assert.equal(next.reader.page, null);
+  while (next.loading) await new Promise((done) => setTimeout(done, 5));
+});
+
+test("a page from the last copy that can't be drawn is given back, and the panel's own comes", async (t) => {
+  carriesOn(t);
+  const { panel, cx } = await open();
+  const next = await updated({ panel, cx });
+  next.refresh(cx);
+  assert.ok(next.reader.page);
+  next.reader.page.items = [{ kind: "file", key: "broken" }];
+  next.render(cx);
+  assert.equal(next.reader.page, null);
+  while (next.loading) await new Promise((done) => setTimeout(done, 5));
+  assert.match(text(next.render(cx)), /Quick save/);
+});
+
+const loaded = async (panel) => {
+  while (panel.loading) await new Promise((done) => setTimeout(done, 5));
+};
+
+test("a first look that fails after an update says so instead of keeping the last copy's page up", async (t) => {
+  carriesOn(t);
+  const was = await open(),
+    next = await updated(was);
+  next.reader.load = async () => {
+    throw new Error("index file corrupt");
+  };
+  next.refresh(was.cx);
+  assert.ok(next.reader.page);
+  await loaded(next);
+  assert.equal(next.reader.page, null);
+  assert.match(text(next.render(was.cx)), /index file corrupt/);
+});
+
+test("a page given back while the files are being read is built again from what was read", async (t) => {
+  carriesOn(t);
+  const was = await open(),
+    next = await updated(was),
+    { compose } = next.reader;
+  let gone = false;
+  next.refresh(was.cx);
+  // The words are in and the files aren't when a draw fails on it.
+  next.reader.readSections = async (...args) => {
+    const sections = await Object.getPrototypeOf(next.reader).readSections.apply(next.reader, args);
+    while (!gone) await new Promise((done) => setTimeout(done, 5));
+    return sections;
+  };
+  next.reader.compose = () => {
+    compose.call(next.reader);
+    if (gone) return;
+    gone = true;
+    next.reader.page.items = [{ kind: "file", key: "broken" }];
+    next.render(was.cx);
+    assert.equal(next.reader.page, null);
+  };
+  await loaded(next);
+  assert.ok(next.reader.page?.sections.get("save.js"));
+  assert.match(text(find(next.render(was.cx), "reader")), /guide\.md/);
+});
+
+test("a tab doesn't take the side panel's page in an update", async (t) => {
+  carriesOn(t);
+  t.after(() => (host.state.props = { bare: true }));
+  const was = await open(),
+    tab = await updated(was, { bare: false });
+  tab.lastFocus = was.panel.lastFocus;
+  tab.refresh(was.cx);
+  assert.equal(tab.reader.page, null);
+  await loaded(tab);
+});
+
+test("a copy nobody has seen yet hands on the place it was given", async (t) => {
+  carriesOn(t);
+  const was = await open();
+  was.measure();
+  was.panel.reader.page.at = 250;
+  const next = await updated(was);
+  next.refresh(was.cx);
+  next.reader.moved(); // What its timer asks, on screen or not.
+  assert.equal(next.reader.page.at, 250);
+  await loaded(next);
+});
+
+test("a pull request that was still being asked for is asked for again after an update", async (t) => {
+  carriesOn(t);
+  const was = await open(),
+    pull = { title: "Quick save" };
+  was.panel.reader.pulls = new Map([
+    ["asking", { at: Date.now(), pull: null }],
+    ["again", { at: Date.now(), pull }],
+    ["knows", { at: Date.now(), pull, answered: true }],
+  ]);
+  const next = await updated(was);
+  next.refresh(was.cx);
+  const { pulls } = next.reader;
+  assert.deepEqual(
+    ["asking", "again", "knows"].map((key) => [pulls.get(key).at > 0, pulls.get(key).pull]),
+    [
+      [false, null],
+      [false, pull],
+      [true, pull],
+    ],
+  );
+  await loaded(next);
+});
+
 test("a commit is lit by Herdr alone, so its row is dark once the menu a right click opened has closed", async () => {
   const { draw, cx } = await open(),
     row = () =>

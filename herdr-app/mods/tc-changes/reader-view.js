@@ -43,6 +43,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { count, day, momentTip, thousands } from "./shared/format.js";
 import { drawnPx, folderIn, textPx } from "./shared/lines.js";
 import { hung, iconButton, textButton } from "./shared/buttons.js";
+import { lendTo, reads, sizeAs } from "./shared/carry-on.js";
 import { columnOf } from "./shared/width-switch.js";
 import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
@@ -110,6 +111,8 @@ export class Reader {
     this.heads = new WeakMap();
     this.learning = false;
     this.pulls = new Map();
+    this.lent = false; // Whether the page is still the last copy's (goOnFrom).
+    this.spare = ScrollHandle.new(); // For that page: it can come as a draw starts, where none can be made.
     this.missed = false; // Whether a file couldn't be read, so the next look has to try again.
     this.tokens = new WeakSet();
     this.height = 0;
@@ -121,6 +124,29 @@ export class Reader {
     this.held = null;
     this.landed = null;
     this.moving = null;
+  }
+
+  // The page the last copy had up before an update, at the same place, until this one has read the change itself.
+  goOnFrom(reader, files) {
+    const { page, height, pulls } = reader;
+    pagesMade = Math.max(pagesMade, page.id + 1);
+    sizeAs(this, { height });
+    lendTo(this, {
+      lent: true,
+      // Or the words over it would come without their pull request first. The last copy hears no answer any more, so what it still asked is asked again.
+      pulls: new Map([...pulls].map(([key, pull]) => [key, pull.answered ? pull : { ...pull, at: 0 }])),
+      page: {
+        ...page,
+        files,
+        scroll: this.spare, // The old one went with its view.
+        heights: new Counted(page.heights),
+        measured: new Set(page.measured),
+        opened: new Set(page.opened),
+        images: new Map(page.images),
+      },
+    });
+    this.compose();
+    if (page.at > 0) this.holdAt(page.at, height / 3);
   }
 
   // ---- reading the change
@@ -141,7 +167,9 @@ export class Reader {
     for (const file of files)
       if (file.fresh) file.add ||= page?.files?.find((each) => each.path === file.path)?.add ?? 0;
     // Beside the words, which take a program or two of their own.
-    const reading = known ? null : this.readSections(files, page?.sections ?? new Map(), options, still, cx);
+    // What older code made of a file isn't kept, even where the file is the same.
+    const before = (!this.lent && page?.sections) || new Map(),
+      reading = known ? null : this.readSections(files, before, options, still, cx);
     reading?.catch(() => {}); // Thrown where it's awaited, if this look gets that far.
     // Focus can move to another session here while this one's words are read, so then they're read again.
     do {
@@ -157,27 +185,31 @@ export class Reader {
       await Promise.race([reading.catch(() => {}), cx.sleep(PATIENCE)]);
       if (!still()) return;
     }
+    // One the last copy lent may have been given back meanwhile, here or while the files are read.
     // Herdr reports a size only when it isn't what that id's last was, so a new page needs ids of its own.
-    if (!page)
-      page = this.page = {
-        id: pagesMade++,
-        scroll: ScrollHandle.new(),
-        heights: new Counted(),
-        measured: new Set(),
-        opened: new Set(),
-        sections: new Map(),
-        images: new Map(),
-        items: [],
-      };
-    for (const picture of page.images.values()) picture.old = true;
-    page.summary = summary;
-    page.files = files;
+    const its = () =>
+      Object.assign(
+        (this.page ??= {
+          id: pagesMade++,
+          scroll: ScrollHandle.new(),
+          heights: new Counted(),
+          measured: new Set(),
+          opened: new Set(),
+          sections: new Map(),
+          images: new Map(),
+          items: [],
+        }),
+        { summary, files },
+      );
+    for (const picture of its().images.values()) picture.old = true;
     this.holdPlace();
     this.compose();
     cx.notify();
     const sections = await reading;
     if (!sections) return;
-    page.sections = sections;
+    its().sections = sections;
+    this.lent = false;
+    reads(this);
     this.holdPlace();
     this.compose();
   }
@@ -368,7 +400,7 @@ export class Reader {
         /* Not an answer. */
       }
       asked.pull = pull?.title ? pull : null;
-    })();
+    })().finally(() => (asked.answered = true));
     if (first) await Promise.race([ask, cx.sleep(PULL_WAIT)]);
     return asked.pull;
   }
@@ -569,8 +601,12 @@ export class Reader {
     if (!page?.items.length) return;
     const y = page.scroll.offset().y,
       down = page.scroll.viewport_size().height / 3;
-    if (y <= 0 || !down) return;
-    const tops = this.tops(),
+    if (y > 0 && down) this.holdAt(y, down);
+  }
+  // Holds what's `down` from the top of the view while it's scrolled to `y`.
+  holdAt(y, down) {
+    const { page } = this,
+      tops = this.tops(),
       at = Math.min(
         page.items.length - 1,
         tops.findLastIndex((top) => top <= y + down),
@@ -586,7 +622,7 @@ export class Reader {
     if (!held) return null;
     if (held.moved) {
       const at = this.find(held),
-        tall = page.scroll.viewport_size().height;
+        tall = page.scroll.viewport_size().height || this.height; // A new handle knows no size before its first frame.
       if (at < 0) {
         this.held = null;
         return null;
@@ -742,7 +778,10 @@ export class Reader {
   // Whether the page was scrolled past what's drawn, or the floating bar is out of date.
   moved() {
     if (!this.page?.files.length) return false; // Nothing of it is drawn.
-    return Math.abs(this.page.scroll.offset().y - this.drawnAt) > this.ahead() / 2 || this.barState() !== this.drawnBar;
+    const at = this.page.scroll.offset().y;
+    // For the next copy, which can't ask the handle any more. One not drawn yet, or still on its way to its place, is at 0.
+    if (this.drawnAt !== undefined && !this.held) this.page.at = at;
+    return Math.abs(at - this.drawnAt) > this.ahead() / 2 || this.barState() !== this.drawnBar;
   }
   barState() {
     const at = this.changeAt(),
@@ -883,7 +922,7 @@ export class Reader {
       page.size = size;
       page.measured.clear();
     }
-    this.drawnAt = at;
+    this.drawnAt = page.at = at;
     // What's under a fold is near for where it is while that's shut, too, but not what's in it, which can be a whole file.
     let shut = 0;
     return page.items.map((item, i) => {
