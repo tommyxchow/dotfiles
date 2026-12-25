@@ -299,6 +299,8 @@ export class ActivityLog extends LogReader {
 
 // ---- an entry
 
+// A request that ended with nothing of its own to go live has no kind of the log's (stories.js).
+const saysKind = (kind) => kindOf(kind)?.says ?? "Done";
 export const kindColor = (t, kind) => t[kindOf(kind).color];
 export const kindIcon = (t, kind) => svg(kindOf(kind).icon).size(ICON).flex_none().text_color(kindColor(t, kind));
 
@@ -458,7 +460,7 @@ export function entryForChat(entry) {
     rest = entry.report ? [] : [...paragraphs(entry), ...entry.links];
   return forChat(
     [entry.title, ...rest].join("\n"),
-    `${entry.by ? `${called(entry.by)}, ` : ""}${kindOf(entry.kind).says.toLowerCase()} ${d.getMonth() + 1}/${d.getDate()} at ${clock(entry.at)}${entry.report ? `. Full report: ${reportPath(entry)}` : ""}`,
+    `${entry.by ? `${called(entry.by)}, ` : ""}${saysKind(entry.kind).toLowerCase()} ${d.getMonth() + 1}/${d.getDate()} at ${clock(entry.at)}${entry.report ? `. Full report: ${reportPath(entry)}` : ""}`,
   );
 }
 // A right click on an entry copies it, asks HQ about it, or types it to the session it's from while that runs. HQ's own have Ask HQ for that.
@@ -514,7 +516,7 @@ export const credit = (t, entry, now, app = null, runs = false) =>
       div()
         .flex_none()
         .child(
-          `${kindOf(entry.kind).says}${!entry.took ? ` ${since(entry.at, now)}` : daysAgo(entry.at, now) > 0 ? ` ${day(entry.at, { now, spelled: true })}` : ""}${entry.by ? ` ${entry.kind === "decided" ? "for" : "by"}\u00a0` : entry.repo ? ` in ${entry.repo}` : ""}`,
+          `${saysKind(entry.kind)}${!entry.took ? ` ${since(entry.at, now)}` : daysAgo(entry.at, now) > 0 ? ` ${day(entry.at, { now, spelled: true })}` : ""}${entry.by ? ` ${entry.kind === "decided" ? "for" : "by"}\u00a0` : entry.repo ? ` in ${entry.repo}` : ""}`,
         ),
     )
     .children(

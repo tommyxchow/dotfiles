@@ -802,6 +802,29 @@ test("how much more there is to a story goes before its line wraps", async () =>
   assert.ok(!(await rows(long)).includes("1 more request"));
 });
 
+test("a request that ended with nothing shipped is copied for a chat as one that's done", async () => {
+  const asked = noon(1).toISOString(),
+    { docs, cx, draw, at, click, went } = await open([
+      { id: "ask-1", kind: undefined, title: "Read the font docs", ask: "working", minutes: 1, asked, by: "nav" },
+      {
+        ...{ id: "ask-1", kind: undefined, title: undefined, ask: "done", asked, minutes: 5 },
+        more: "The new one has no italics",
+      },
+    ]);
+  docs.showPage("activity", cx);
+  const [{ elementId: row }] = findAll(draw(), (n) => /^entry-[^/]*\/nav$/.test(n.elementId ?? ""));
+  await click(row);
+  // The button goes after the title's last word, once Herdr has said where that is.
+  for (let i = 0; i < 3; i++)
+    for (const part of findAll(draw(), (n) => n.elementId?.startsWith(`${row}-copy|`) && n.handlers.on_size_change))
+      part.handlers.on_size_change({ width: 100, height: 20 }, cx);
+  at(`${row}-copy`).handlers.on_click({}, { ...cx, spawn() {} }); // It says "Copied" for a while after, which no test waits for.
+  const [[how, words]] = went;
+  assert.equal(how, "copy");
+  assert.match(words, /^Read the font docs\nThe new one has no italics/);
+  assert.match(words, /nav, done \d+\/\d+ at 12:05pm/);
+});
+
 test("a decision written down with no question wraps, since it's a pick, and is never cut", async () => {
   const title =
       "Pictures are shown by reading them, and sent as a file only while you're on your phone or ask for one by name",
