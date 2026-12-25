@@ -2311,7 +2311,7 @@ test("a first read of the docs that Herdr dropped is asked for again, by a page 
   }
 });
 
-test("a dropped read of what was read before holds up no later one", async () => {
+test("a dropped read of what was read before holds up no later one", async (t) => {
   let asked = 0;
   await open(DOCS, {
     readTextFile: async (path) =>
@@ -2321,10 +2321,12 @@ test("a dropped read of what was read before holds up no later one", async () =>
           : new Promise(() => {})
         : (DOCS[path.slice(PLANS.length + 1)] ?? null),
   });
-  const { loadDocs } = await loadMod("tc-docs/store.js");
+  const { load, finish } = await loads(t); // On its own clock, or the second would wait out the first for five real seconds.
   asked = 0;
-  loadDocs();
-  assert.equal((await loadDocs()).length, 2);
+  load(undefined, false);
+  const second = load(undefined, false);
+  await finish(second);
+  assert.equal((await second.done).length, 2);
 });
 
 // A task with three finished docs, one of each kind but the plan, which is two.
