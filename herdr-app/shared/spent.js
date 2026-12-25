@@ -28,7 +28,7 @@ export const SPENT = "tc.side.spent";
 const LINE = 19,
   GAP = 8,
   WORD = 4, // Between a number and its words, which are drawn apart.
-  OVER = 4; // Around it, so it reads as neither the end of the list over it nor one with how full the agent is.
+  OVER = 4; // So it doesn't read as the end of the list over it. Under it is how full the agent is, one more row of the same.
 // How tall the busiest column is, and between two of them.
 const TALL = 36,
   APART = 2;
@@ -185,7 +185,7 @@ const said = (t, words) => div().flex_none().text_color(t.dim).child(words);
 export function spentLine(t, address, room, own = spentOf(address), now = Date.now()) {
   if (!own) return null;
   const id = `card-spent-${address}`,
-    whole = (...parts) => v_flex().id(id).w(room).py(OVER).gap(4).children(parts);
+    whole = (...parts) => v_flex().id(id).w(room).pt(OVER).gap(4).children(parts);
   if (own === "waits")
     return whole(
       chart(t, `${id}-chart`, room, Array(FEWEST * 2).fill(1), t.selected, { top: 2 }),

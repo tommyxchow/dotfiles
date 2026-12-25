@@ -34,7 +34,7 @@ import { tipOn } from "./tip.js";
 // `LEAD` is the size of what an agent is for, a step over the words around it, and `LINE` how tall a line of a card's words is.
 export const LINE = 19;
 const GAP = 8,
-  FOOT_GAP = 4, // Its lines of facts read as one group.
+  FOOT_GAP = 4, // Between its lines of facts, as between those of what it used (spent.js), so they read as one group.
   LEAD = 14;
 // Icons stand in a column of their own, on every card, and all its words start past it. One with no icon at its top has none.
 export const COLUMN = ICON + GAP;
@@ -170,6 +170,7 @@ export function cardHead(t, { id, name, icon, state, says, when, task, note, who
 export const cardMeter = (t, { id, context, model }) =>
   h_flex()
     .id(`card-meter-${id}`)
+    .h(LINE)
     .gap(GAP)
     .items_center()
     .text_color(t.dim)

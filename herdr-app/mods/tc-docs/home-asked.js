@@ -180,7 +180,6 @@ const MARK = 14,
   LINE = 20,
   PAD = 4, // Over and under a row, which makes it as tall as every other list's.
   APART = 8, // Between two groups.
-  SENTENCE = 4, // Between two sentences of what came of one.
   COPIED_MS = 2000,
   WHOLE = Infinity, // As many lines as it takes.
   BUTTON_MOST = 220,
@@ -195,7 +194,8 @@ const MARK = 14,
   LINES_MOST = 4, // What came of one shows whole up to here, which the longest so far (12/24) needs beside a picture in a narrow pane.
   MEDIUM = 1.06; // How much wider a new one's title is than the weight the lines are measured in.
 
-// What came of it, a sentence to a paragraph, each in the lines it takes, and whether that's all of it.
+// What came of it, each sentence from a line of its own, in the lines it takes, and whether that's all of it. Every line is as far from the
+// next, or one that starts a sentence reads as further away than one that wraps.
 function cameOf(more, room, whole, most = LINES_MOST) {
   const all = sentences(more).map((one) => wordLines(one, LEAD, room, WHOLE));
   if (whole || all.flat().length <= most) return { paragraphs: all, all: true };
@@ -395,9 +395,8 @@ function drawn(whole, view, rows = null) {
     // What came of it is what you opened the row for, so that's the bright part and your own words step back.
     const cameLines = ({ paragraphs }, bright) =>
       paragraphs.flatMap((lines, i) =>
-        lines.map((line, j) =>
+        lines.map((line) =>
           div()
-            .when(i > 0 && !j, (e) => e.mt(SENTENCE))
             .h(LINE)
             .line_height(`${LINE}px`)
             .whitespace_nowrap()
@@ -483,7 +482,6 @@ function drawn(whole, view, rows = null) {
         titles: lines.length,
         end: drawnPx(when, TEXT) + (hasPx ? hasPx + 8 : 0),
         up: PAD,
-        low: PAD + SENTENCE * Math.max(0, todo.paragraphs.length - 1),
         size: LEAD,
       });
     const title = titled.map((line) =>

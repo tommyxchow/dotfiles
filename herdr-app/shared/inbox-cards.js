@@ -163,7 +163,6 @@ export function choiceWords(
       .when(on && picked && Boolean(note?.trim()), (el) =>
         el.child(
           div()
-            .mt(4)
             .text_color(t.foreground)
             .child(words("note", `Your note: ${note.trim()}`, t.foreground)),
         ),
@@ -242,7 +241,7 @@ export function pickWords(
       )
       // With what it came with.
       .when(on && picked && Boolean(note?.trim()), (el) =>
-        el.child(div().mt(4).text_color(t.foreground).child(`Your note: ${note.trim()}`)),
+        el.child(div().text_color(t.foreground).child(`Your note: ${note.trim()}`)),
       )
   );
 }
