@@ -80,9 +80,13 @@ cat >> "$tmp/bin/mv" <<'S'
 [ ! -f "$LOG.no-move" ] || case "${!#}" in *"$(cat "$LOG.no-move")") rm "$LOG.no-move"; exit 1 ;; esac
 exec "$real" "$@"
 S
-# And a run slowed down between its look for others and its first folder.
+# And a run that waits, between its look for others and its first folder, until the other one is there too or over.
 cat >> "$tmp/bin/mkdir" <<'S'
-[ ! -f "$LOG.slow" ] || case "${!#}" in /tmp/photos-*/home) sleep 1.5 ;; esac
+[ -z "${RUN:-}" ] || case "${!#}" in /tmp/photos-*/home)
+  other=a; [ "$RUN" = b ] || other=b
+  : > "$LOG.there-$RUN"
+  end=$((SECONDS + 60)); until [ -e "$LOG.there-$other" ] || [ -e "$LOG.over-$other" ] || [ "$SECONDS" -ge "$end" ]; do sleep 0.05; done ;;
+esac
 exec "$real" "$@"
 S
 chmod +x "$repo/herdr-app/try.sh" "$tmp/bin"/*
@@ -149,15 +153,19 @@ rm "$work.run-$$"; : > "$work.run-999999"
 photos after files >/dev/null && [ ! -e "$work.run-999999" ] && pass "what a run that was killed left is cleared" || fail "a killed run's folder blocks the next one"
 
 # Started together, neither can see the other's window yet.
-: > "$LOG"; touch "$LOG.slow"
-for run in a b; do RUN="$run" bash "$repo/herdr-app/photos.sh" after files > "$tmp/$run.out" 2>&1 & done
+: > "$LOG"
+for run in a b; do
+  { RUN="$run" bash "$repo/herdr-app/photos.sh" after files > "$tmp/$run.out" 2>&1; : > "$LOG.over-$run"; } &
+done
 wait
-if [ ! -e "$LOG.crossed" ] && grep -q '^4 photos' "$tmp/a.out" "$tmp/b.out"; then
+# One that broke off in the other's way would look the same as one that waited, so each says it's done or that it's the second.
+if [ ! -e "$LOG.crossed" ] && grep -q '^4 photos' "$tmp/a.out" "$tmp/b.out" &&
+  [ "$(grep -l -e '^4 photos' -e 'another run is taking' "$tmp/a.out" "$tmp/b.out" | wc -l)" -eq 2 ]; then
   pass "of two runs started together, neither touches the other's window"
 else
   fail "two runs at once: $(cat "$LOG.crossed" "$tmp/a.out" "$tmp/b.out" 2>&1 | head -n 6 | tr '\n' ' ')"
 fi
-rm -f "$LOG.crossed" "$LOG.slow"
+rm -f "$LOG.crossed"
 
 # What down needs to end a window is in the folder.
 touch "$LOG.no-down"
