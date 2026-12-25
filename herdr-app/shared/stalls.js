@@ -6,13 +6,16 @@
 
 // It also says each minute which panels and rows drew and which jobs ran, how often and how long, so what draws with nobody there has a
 // name (`herdr-draws.jsonl`, beside that log), and with it what was written to Herdr's shared state, since each write has every panel draw,
-// and what the sidebar's lists drew for. What Herdr itself lays out, like each step of a fade, isn't in it.
+// and what the sidebar's lists drew for. What Herdr itself lays out, like each step of a fade, isn't in it. `stood` in that line has each
+// time the window stood still for about 50ms or more, too short for the other log: when, how long, and what of ours ran in it.
 
 import { readTextFile, window, writeTextFile } from "herdr";
 import { errorFile, kindOf, noted } from "./error-log.js";
 
 export const BEAT_MS = 25; // A stall starts somewhere in a beat, so it's measured short by this at most.
 const STOOD_MS = 100 - BEAT_MS, // A shorter one is hardly felt.
+  SHORT_MS = 60 - BEAT_MS, // From here it's in the minute's line.
+  SHORTS = 60, // In one of those lines.
   ASLEEP_MS = 20_000, // The computer slept, or somebody held the window by its edge.
   WITHIN_MS = 10 * 60_000,
   MANY = 20, // In that time. On 12/24, before its causes were fixed, it was that many in two and a half minutes.
@@ -25,6 +28,7 @@ const STOOD_MS = 100 - BEAT_MS, // A shorter one is hardly felt.
 const all = (globalThis.tcStood ??= { at: 0, draws: null, job: null, drew: new Map(), stalls: [], startedAt: 0 });
 // By panel, and the kind of row where it's a row: how often, and for how many ms. One that was cut off, or threw, says so.
 all.tally ??= new Map();
+all.shorts ??= [];
 all.talliedAt ??= Date.now();
 all.startedAt = Date.now(); // Each panel loads this file again as it starts.
 
@@ -60,14 +64,14 @@ export const counts = (name) => tallied(name, "", 0);
 export const drawsFile = () => errorFile().replace("herdr-errors", "herdr-draws");
 export async function saveDraws(now = Date.now()) {
   if (now - all.talliedAt < TALLY_MS) return;
-  const { tally } = all;
-  Object.assign(all, { tally: new Map(), talliedAt: now });
+  const { tally, shorts } = all;
+  Object.assign(all, { tally: new Map(), shorts: [], talliedAt: now });
   if (!tally.size) return;
   try {
     const path = drawsFile(),
       was = await readTextFile(path), // Null when there's none.
       lines = (was ?? "").split("\n").filter(Boolean),
-      line = JSON.stringify({ at: new Date(now).toISOString(), draws: Object.fromEntries(tally) });
+      line = JSON.stringify({ at: new Date(now).toISOString(), draws: Object.fromEntries(tally), stood: shorts });
     await writeTextFile(path, `${[...lines, line].slice(-TALLIES).join("\n")}\n`, was);
   } catch (e) {
     console.log(`What drew couldn't be saved: ${e?.message ?? e}`); // The next minute has its own.
@@ -107,6 +111,8 @@ export function beat(now = Date.now()) {
   const wrote = new Set([...before, ...all.wrote]);
   all.at = now;
   all.drew = new Map();
+  if (!first && late >= SHORT_MS && late <= ASLEEP_MS && all.shorts.length < SHORTS)
+    all.shorts.push([new Date(now).toISOString().slice(11, 23), late, Object.fromEntries(drawn), ...wrote]);
   if (first || late < STOOD_MS || late > ASLEEP_MS || now - all.startedAt < STARTS_MS || !window()?.visible) return;
   all.stalls = all.stalls.filter(({ at }) => now - at < WITHIN_MS);
   all.stalls.push({ at: now, ms: late, drawn, wrote });
