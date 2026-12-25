@@ -24,6 +24,14 @@ export const MENU_BUTTON_PX = 2 * 8 + 4 + ICON;
 const tells = (row) => Boolean(row.action) && typeof row.label === "string" && !row.tip,
   both = (row) => typeof row.note === "string" && row.note !== "" && !row.end;
 
+// The rows in their groups: a heading starts one, and so does what's under a divider.
+const grouped = (rows) =>
+  rows.reduce((all, row, i) => {
+    if (!i || row.title || rows[i - 1].line) all.push([]);
+    all.at(-1).push(row);
+    return all;
+  }, []);
+
 // An on or off switch, drawn only: the whole row it sits in is what's pressed. Drawn as Herdr's
 // own settings draw one, at a row's size, with an outline so one that's off still reads as a switch.
 function onOff(on, t) {
@@ -114,7 +122,7 @@ export class Menu {
   }
 
   // `face` is what the button shows before its chevron, or on its own in a square when `icon` is true, or as wide as it says. Each row is { id, label, action } and any
-  // of: `lead` (drawn in a 14px slot before every label), `note` (dim words after it), `mark` (its state, in a slot at the end), `count`,
+  // of: `lead` (drawn in a 14px slot before every label of its group), `note` (dim words after it), `mark` (its state, in a slot at the end), `count`,
   // `checked` (the one picked), `on` (a switch, true or false), `stays` (the menu stays open once it is picked, to try the next one), `title` (a heading over it),
   // `line` (a divider under it) and `tip`. For a row that needs two lines, `under` is what's under its label, `end` a few dim words at the label's end, and `here` fills it, for the one you're at, which the list opens at. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's, and `tint` fills the button.
   render(t, face, rows, { width, tip, align = "left", icon = false, tint = null }) {
@@ -163,8 +171,10 @@ export class Menu {
   }
 
   list(t, rows, width, at = { side: "below", sure: true }) {
-    const led = rows.some((row) => row.lead),
-      picks = rows.some((row) => row.checked !== undefined);
+    // Only a group with an icon or a check in it has a column for those, or its words would stand in from their heading for nothing.
+    const having = (has) => new Set(grouped(rows).flatMap((group) => (group.some(has) ? group : []))),
+      led = having((row) => row.lead),
+      picks = having((row) => row.checked !== undefined);
     const { box, line, faint, drop } = lookOf(t),
       over = at.side === "above",
       corner = nested(box, FLOAT_PAD + 1); // Its padding and its own line in from the edge.
@@ -226,7 +236,7 @@ export class Menu {
                         .when(Boolean(row.action), (e) => e.cursor_pointer().on_click((_e, cx) => this.choose(row, cx)))
                         .when(!row.action, (e) => e.text_color(faint))
                         .when(Boolean(row.tip), (e) => e.map(tipOn(t, row.id, row.tip)))
-                        .when(led, (e) =>
+                        .when(led.has(row), (e) =>
                           e.child(
                             h_flex()
                               .w(14)
@@ -292,7 +302,7 @@ export class Menu {
                           e.child(h_flex().w(14).flex_none().items_center().justify_center().child(row.mark)),
                         )
                         .when(row.on !== undefined, (e) => e.child(onOff(row.on, t)))
-                        .when(picks && row.on === undefined, (e) =>
+                        .when(picks.has(row) && row.on === undefined, (e) =>
                           e.child(
                             div()
                               .w(ICON)
