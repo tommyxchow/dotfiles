@@ -54,12 +54,12 @@ const shipsIn = ({ entries }) => entries.filter(({ kind }) => kind === "shipped"
 const sizeOf = (story) => ASK * story.asks.length + new Set(story.areas).size + shipsIn(story).length;
 function newsOf(story) {
   const ships = shipsIn(story).map((entry) => oneSentence(shippedAs(entry))),
-    came = oneSentence(story.says);
+    came = oneSentence(story.came);
   if (story.kind === "wrong") return ships.find(isNews) ?? ""; // Only what it shipped before that.
   return story.asks.length && isAlone(came) ? came : (ships.find(isNews) ?? "");
 }
-const askOf = ({ kind, asks, title }) =>
-  kind !== "wrong" && asks.length && isNews(title) && !title.includes("?") ? title : "";
+const askOf = ({ kind, asks: [ask] }) =>
+  kind !== "wrong" && ask && isNews(ask.title) && !ask.title.includes("?") ? ask.title : "";
 const bare = (words) => words.replace(/(?<!\.)\.$/, ""); // Some end in a full stop and some don't.
 const titleOf = (story) => oneSentence(story.kind === "wrong" ? shippedAs(shipsIn(story)[0]) : story.title);
 export function digestOf(entries, stories = [], said = "") {

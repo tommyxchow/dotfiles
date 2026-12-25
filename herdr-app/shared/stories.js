@@ -5,6 +5,7 @@
 import { dayOf } from "./activity.js";
 import { sameQuestion } from "./answer-text.js";
 import { askersOf, capital, flat, isHq, isShared, isTheirs, pickedByTitle, toldIn } from "./decision.js";
+import { count } from "./format.js";
 import { isStatus } from "./gist.js";
 import { areaName } from "./shipped.js";
 import { shippedAs } from "./short-title.js";
@@ -17,7 +18,7 @@ export const PLACES = [
   { name: "Sidebar", scopes: ["sidebar", "side", "usage"], words: /\bsidebar\b|\busage\b/i },
   { name: "Agents", scopes: ["agents", "steps"], words: /\bagents?\b|\bsteps?\b/i },
   { name: "Docs", scopes: ["docs", "comments", "pictures", "reads"], words: /\bdocs?\b|\bdiagrams?\b/i },
-  { name: "Files and Changes", scopes: ["changes", "files", "search"], words: /\bdiffs?\b|\bchanges\b|\bfiles\b/i },
+  { name: "Files and Changes", scopes: ["changes", "files", "search"], words: /\b[Dd]iffs?\b|\bChanges\b|\bFiles\b/ },
   { name: "Activity", scopes: ["activity"], words: /\bactivity\b/i },
   {
     name: "Look and feel",
@@ -62,6 +63,8 @@ export const PLACES = [
   },
 ];
 export const ELSE = "Everything else";
+// What was only answered, after all that changed: a question about the Inbox changed nothing there.
+export const ASKED = "You asked";
 // Scopes that only say it's the app, so what was asked says more of where than one of these does.
 const VAGUE = new Set(["herdr", "app", "panels", "ui"]);
 
@@ -201,10 +204,23 @@ function outcome(words) {
   return said.get(words);
 }
 export { shippedAs };
+// The first of some sentences, and what's left. A sentence ends at a mark before a capital or a digit, so "e.g. this" and "v2.1" don't end one.
+const SENTENCE_END = /(?<=[.!?]["”’')\]]*)\s+(?=["“'(]?[\p{Lu}\d])/u,
+  bare = (words) => words.replace(/\s*https?:\/\/\S+/g, "").trim(); // Its links have a row of their own.
+const parted = (words) => {
+  const [first = "", ...rest] = bare(words).split(SENTENCE_END);
+  return [first, rest.join(" ")];
+};
+// An answer as far as it takes to say it: "Yes." and "No." go on to why.
+const SAYS_LITTLE = 24;
+function answerOf(words) {
+  const [first, rest] = parted(words);
+  return first.length < SAYS_LITTLE && rest ? `${first} ${parted(rest)[0]}` : first;
+}
 
 // The day's stories, the newest first, from its log: `entries` the newest first, and `asks`, what you asked for (activity.js). `decisions` are
 // the log's where that has worked them out. Each is
-// { id, day, at, place, title, says, by, repo, entries, asks, decisions }. A session's work on one day is one story, with what you asked of it and
+// { id, day, at, place, title, says, came, by, repo, entries, asks, decisions }, `came` the whole of what came of what you asked. A session's work on one day is one story, with what you asked of it and
 // what you decided on the way. What HQ did itself is a story for each thing, since it has a hand in all of them, and a session that worked in two
 // repos has one in each, so a page with one project shows what it did there. `since` leaves out days older than the entries go, which would be half told.
 export const storiesOf = (given) => done(storiesBy(given)).stories;
@@ -290,25 +306,34 @@ function* storiesBy({ entries, asks = [], decisions: known = null, since = null,
   }
   const main = mostOf(all.map(projectOf)),
     placed = [];
+  // Work with no commit, like a setting, can still name the project it was for.
+  const others = [...new Set(all.map(projectOf))].filter((name) => name && name !== main),
+    projectNamed = (words) =>
+      others.find((name) => new RegExp(`(?<![\\w.-])${escaped(name)}(?![\\w-])`, "i").test(words));
   // What a session worked on another day says where a day with none of its commits belongs.
   const before = new Map(
     all.filter(({ by, areas }) => by && named(areas).length).map((story) => [story.by, story.areas]),
   );
-  for (const { areas, ...story } of all) {
+  for (const { areas, about, ...story } of all) {
     yield;
-    const project = projectOf(story);
-    const place =
-      project && project !== main
+    const words = [about || story.title, story.title, story.says].join("\n"),
+      project = projectOf(story) || projectNamed(words);
+    const place = isAnswer(story)
+      ? ASKED
+      : project && project !== main
         ? project
         : (placeByScopes(named(areas)) ??
           placeByScopes(named(before.get(story.by) ?? [])) ??
-          placeByWords([story.title, story.says].join("\n")) ??
+          placeByWords(words) ??
           placeByScopes(areas) ??
           ELSE);
     placed.push({ ...story, place });
   }
   return { stories: placed.reverse().sort((a, b) => b.at - a.at), decided: decisions.map(byItself) };
 }
+// Asked, and only looked into: nothing went live, and nothing was decided on the way.
+export const isAnswer = ({ kind, entries, decisions }) => kind === "done" && !entries.length && !decisions.length;
+const escaped = (words) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const awayFrom = ({ entries }, at) => Math.min(Infinity, ...entries.map((entry) => Math.abs(entry.at - at)));
 const mostOf = (all) => {
   const many = new Map();
@@ -330,16 +355,20 @@ function told(story) {
     ship = entries.find(({ kind }) => kind === "shipped") ?? entries.find(({ kind }) => kind === "read"),
     [ask] = asks.sort((a, b) => a.number - b.number),
     [first] = decisions,
-    title = ask?.title ?? (ship ? shippedAs(ship) : (first?.title ?? entries[0].title));
-  const says = ask ? outcome(ask.more) || (ship ? shippedAs(ship) : "") : "";
+    isLive = Boolean(ship) || asks.some(({ stands }) => stands === "live"),
+    came = asks.map(({ more }) => outcome(more)).find(Boolean) ?? "",
+    title = ask?.title ?? (ship ? shippedAs(ship) : (first?.title ?? entries[0].title)),
+    says = !ask ? "" : came ? (isLive ? bare(came) : answerOf(came)) : ship ? shippedAs(ship) : "";
   return {
     ...story,
+    about: ask?.title ?? "",
+    came,
     at: Math.max(
       ...entries.map(when),
       ...decisions.map(({ at }) => at),
       ...(entries.length ? [] : asks.map(({ went }) => went)),
     ),
-    title: capital(title),
+    title: /^\S+[./]\S/.test(title) ? title : capital(title), // "tommychow.com runs on Bun" and "testflight/ branches".
     says: says === title ? "" : says,
     kind: trouble
       ? "wrong"
@@ -356,23 +385,21 @@ function told(story) {
   };
 }
 
-// Some stories under their places, in the places' own order and then by how many, as [{ name, stories }], each place's the newest first.
-const FEW = 2;
+// Some stories under their places, in the places' own order and then by how many, as [{ name, stories }], each place's in the order they're read.
+const FEW = 2,
+  LAST = [ELSE, ASKED];
 export function placesOf(stories) {
   const groups = Map.groupBy(stories, ({ place }) => place),
     order = new Map(PLACES.map(({ name }, i) => [name, i]));
   // A place nobody named that has only one story is a heading over a single row.
   for (const [name, some] of groups)
-    if (name !== ELSE && !order.has(name) && some.length < FEW) {
+    if (!LAST.includes(name) && !order.has(name) && some.length < FEW) {
       groups.delete(name);
       groups.set(ELSE, [...(groups.get(ELSE) ?? []), ...some]);
     }
-  const rank = (name) => (name === ELSE ? Infinity : (order.get(name) ?? order.size));
+  const rank = (name) => order.get(name) ?? order.size + 1 + LAST.indexOf(name);
   return [...groups]
-    .map(([name, some]) => ({
-      name,
-      stories: some.sort((a, b) => b.at - a.at),
-    }))
+    .map(([name, some]) => ({ name, stories: ranked(some) }))
     .sort((a, b) => rank(a.name) - rank(b.name) || b.stories.length - a.stories.length);
 }
 
@@ -380,11 +407,28 @@ export function placesOf(stories) {
 export const under = (place, words) =>
   place && words.toLowerCase().startsWith(`${place.toLowerCase()}: `) ? capital(words.slice(place.length + 2)) : words;
 
-// The few of a place's stories to show first: what went wrong, then what you asked for, then the newest, in the order they had.
-const weight = ({ kind, asks }) => (kind === "wrong" ? 2 : asks.length ? 1 : 0);
-export function firstOf(stories, most) {
-  const first = new Set([...stories].sort((a, b) => weight(b) - weight(a)).slice(0, most)); // Equal ones keep their order.
-  return stories.filter((one) => first.has(one));
+// What a place opens with: what went wrong and still stands, then the one that did the most of what you asked for, then the others you asked
+// for, then the rest, the newest first among equals. So a place's first few are its first few with the others shown too, and none moves.
+const askedFor = ({ kind, asks }) => (kind !== "done" && asks.length ? 1 : 0),
+  isWrong = ({ kind }) => (kind === "wrong" ? 1 : 0);
+function ranked(stories) {
+  const all = [...stories].sort((a, b) => isWrong(b) - isWrong(a) || askedFor(b) - askedFor(a) || b.at - a.at),
+    from = all.findIndex((one) => !isWrong(one)),
+    most = Math.max(0, ...all.slice(from).map((one) => (askedFor(one) ? one.asks.length : 0))),
+    big = most > 1 ? all.findIndex((one, i) => i >= from && one.asks.length === most) : -1;
+  if (from >= 0 && big > from) all.splice(from, 0, ...all.splice(big, 1));
+  return all;
+}
+// How many more a place has, and of what where they're all of a kind or nearly: "6 more", "4 more fixes", "9 more, mostly small fixes".
+const isFix = ({ asks, decisions, entries }) =>
+  !asks.length && !decisions.length && entries.length > 0 && entries.every(({ change }) => /^fix\b/.test(change ?? ""));
+export function restSays(stories) {
+  const many = stories.length,
+    fixes = stories.filter(isFix).length;
+  if (fixes === many) return count(many, "more fix", "more fixes");
+  if (stories.every(({ kind }) => kind === "decided")) return count(many, "more pick");
+  if (stories.every(isAnswer)) return count(many, "more answer");
+  return fixes > many / 2 ? `${many} more, mostly small fixes` : `${many} more`;
 }
 
 // Whether some words, or an id, are of a story: its own id, or an entry's in it.

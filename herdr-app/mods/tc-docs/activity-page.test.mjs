@@ -685,17 +685,20 @@ test("a busy day has its stories by the part of the app, with the day in a few w
   assert.deepEqual(rows, [
     "Inbox5",
     "Answer without leaving the Inbox12:20pmin-0Each question has its own SendWhere does Send go?Below",
-    "The Inbox does 412:04pmin-4",
-    "The Inbox does 312:03pmin-3",
+    // Only the first says whose it is.
+    "The Inbox does 412:04pm",
+    "The Inbox does 312:03pm",
     "2 more",
     "Docs7",
-    ...[6, 5, 4].map((i) => `A doc shows ${i}12:${10 + i}pmdoc-${i}`),
+    "A doc shows 612:16pmdoc-6",
+    "A doc shows 512:15pm",
+    "A doc shows 412:14pm",
     "4 more",
   ]);
   const [more] = findAll(page.at("activity-list"), (n) => /^activity-more-.*Inbox$/.test(n.elementId ?? ""));
   more.handlers.on_click({}, page.cx);
   await settle();
-  const shown = () => lines(page).filter((line) => /Inbox/.test(line) && /pm/.test(line)).length;
+  const shown = () => lines(page).filter((line) => /The Inbox does|leaving the Inbox/.test(line)).length;
   assert.equal(shown(), 5);
   const [fewer] = findAll(page.at("activity-list"), (n) => /^activity-more-.*Inbox$/.test(n.elementId ?? ""));
   assert.equal(text(fewer), "Show fewer");
@@ -956,7 +959,7 @@ test("a place with one more than it shows at first shows that one, since a butto
   page.docs.showPage("activity", page.cx);
   const rows = lines(page);
   assert.deepEqual(rows.slice(rows.indexOf("Inbox4") + 4, rows.indexOf("Inbox4") + 6), [
-    "The Inbox does 112:01pmin-1",
+    "The Inbox does 112:01pm",
     "Docs7",
   ]);
 });

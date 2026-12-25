@@ -25,7 +25,11 @@ test("a month has whole weeks from Monday, with the days around it marked", () =
   assert.equal(monthStart(start, -12), new Date(2025, 11, 1).getTime());
 });
 
-const story = (title, more = {}) => ({ kind: "shipped", title, says: "", entries: [], asks: [], areas: [], ...more });
+// One that was asked for has `title` as the request, and `says` as what came of it.
+const story = (title, { says = "", asks = [], ...more } = {}) => ({
+  ...{ kind: "shipped", title, came: says, asks: asks.map(() => ({ title })), entries: [], areas: [] },
+  ...more,
+});
 
 test("a day keeps how much shipped, and is told by its biggest story, with what was only asked for last", () => {
   const entries = [

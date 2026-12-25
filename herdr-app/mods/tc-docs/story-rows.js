@@ -11,7 +11,7 @@ import { RADIUS, TEXT, lookOf } from "./shared/look.js";
 import { capital } from "./shared/decision.js";
 import { lit, more } from "./shared/motion.js";
 import { noLoneWord, textPx, twoLines, wide } from "./shared/lines.js";
-import { eventsOf, pickedOf, shippedAs, troubleIn, under as underPlace } from "./shared/stories.js";
+import { eventsOf, isAnswer, pickedOf, shippedAs, troubleIn, under as underPlace } from "./shared/stories.js";
 import { tipOn } from "./shared/tip.js";
 
 export const UNDER = 18; // A line under a row's title.
@@ -138,8 +138,9 @@ function answerLines(t, who, one, room) {
   ];
 }
 const PICKS_MOST = 2;
-// `heading` is the place it's under, where it has one, and `room` how wide its lines are.
-export function storyUnder(t, story, { who = null, heading = null, room }) {
+// `heading` is the place it's under, where it has one, and `room` how wide its lines are. A `slim` one is a title and a time, unless it's what
+// you picked, what you were told, or what still stands wrong, since its title says none of those.
+export function storyUnder(t, story, { who = null, heading = null, room, slim = false }) {
   const { asks, decisions, says } = story,
     alone = decisions.length === 1 && !asks.length && !story.entries.length;
   if (alone) {
@@ -150,6 +151,16 @@ export function storyUnder(t, story, { who = null, heading = null, room }) {
       ...(why && !repeats ? [under().text_color(t.muted).child(why)] : []),
     ];
   }
+  const trouble = troubleIn(story),
+    wrong =
+      trouble && capital(shippedAs(trouble)) !== story.title
+        ? [
+            line()
+              .child(svg(kindOf("wrong").icon).size(CHECK).flex_none().text_color(t.wrong))
+              .child(cut(div()).text_color(t.foreground).child(shippedAs(trouble))),
+          ]
+        : [];
+  if (slim && !isAnswer(story)) return wrong;
   // A question asked again has one line, as it was answered last.
   const picks = new Map();
   for (const one of decisions) {
@@ -164,17 +175,10 @@ export function storyUnder(t, story, { who = null, heading = null, room }) {
     both = [came, also.join(", ")].filter(Boolean).join(came ? ", and " : ""),
     fits = wide(both, TEXT) + (who ? who.px + WHO_GAP : 0) <= room,
     // What came of it, and how much more there is to it where that fits on the line. An open row lists all of it.
-    words = came && !fits ? came : capital(both),
-    trouble = troubleIn(story);
+    words = came && !fits ? came : capital(both);
   return [
     ...quietLine(t, who, words, room),
-    ...(trouble && capital(shippedAs(trouble)) !== story.title
-      ? [
-          line()
-            .child(svg(kindOf("wrong").icon).size(CHECK).flex_none().text_color(t.wrong))
-            .child(cut(div()).text_color(t.foreground).child(shippedAs(trouble))),
-        ]
-      : []),
+    ...wrong,
     ...[...picks].slice(0, PICKS_MOST).flatMap(([asked, one]) => pickLines(t, one, asked, room)),
   ];
 }

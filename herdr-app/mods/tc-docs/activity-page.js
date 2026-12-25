@@ -68,7 +68,7 @@ import { failureIn, needsWhy, takerOf, wantWhy, whoHas, whyOf } from "./shared/f
 import { failureFoot, failureStory } from "./shared/failure-view.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
-import { firstOf, holds, placesOf, shippedAs, storiesSoon, under as underPlace } from "./shared/stories.js";
+import { holds, placesOf, restSays, shippedAs, storiesSoon, under as underPlace } from "./shared/stories.js";
 import { EVENT_IN, UNDER, placeHead, quietLine, storyEvents, storyKey, storyUnder, summaryBox } from "./story-rows.js";
 import { keeps } from "./keeps.js";
 import { Calendar, VIEWS_PX, titleFits, isView } from "./activity-calendar.js";
@@ -612,11 +612,13 @@ export class ActivityPage {
     return placesOf(stories).flatMap(({ name, stories: some }) => {
       const key = wideOf({ day, place: name }),
         few = some.length <= FIRST + 1, // A button for one row would take its room.
-        shown = few || this.wide.has(key) ? some : firstOf(some, FIRST);
+        shown = few || this.wide.has(key) ? some : some.slice(0, FIRST);
       return [
         { key: `place-${key}`, place: { name, many: some.length } },
-        ...shown.map((row) => ({ ...rowPart(row), lined: false, heading: name })),
-        ...(few ? [] : [{ key: `more-${key}`, folded: { key, count: some.length - shown.length } }]),
+        ...shown.map((row, i) => ({ ...rowPart(row), lined: false, heading: name, slim: i > 0 })),
+        ...(few
+          ? []
+          : [{ key: `more-${key}`, folded: { key, says: restSays(some.slice(shown.length)), all: !shown[FIRST] } }]),
       ];
     });
   }
@@ -932,15 +934,18 @@ export class ActivityPage {
       this.sizedAs = size;
       drawnAs.clear();
     }
-    const as = ({ key, row, summary, heading }) => {
+    const as = ({ key, row, summary, heading, slim }) => {
         if (summary) return JSON.stringify(summary);
         if (!row) return key;
         const entry = isStory(row) ? mainOf(row, this.opened) : row,
           open = this.isOpen(row),
           whom = [whose(row, this.usual), Boolean(appOf(this.log.apps, row, this.live))], // Whether it has a line for them, and where that breaks.
-          said = [heading, ...whom, isStory(row) ? storyKey(row) : `${row.change}|${titleOf(row)}|${row.more}`].join(
-            "|",
-          );
+          said = [
+            heading,
+            slim,
+            ...whom,
+            isStory(row) ? storyKey(row) : `${row.change}|${titleOf(row)}|${row.more}`,
+          ].join("|");
         return open
           ? `${this.opened}|${this.reading === entry?.id}|${entry && this.gists.ready(entry)}|open|${said}|${this.failing(row)}`
           : said;
@@ -1031,9 +1036,9 @@ export class ActivityPage {
     const { parts } = this.listed(),
       list = [];
     // What a row's looks come from, or null for the open one, whose copy button changes by itself.
-    const look = ({ key, row, last, place, folded, heading }) =>
+    const look = ({ key, row, last, place, folded, heading, slim }) =>
       !row
-        ? [key, place?.many, folded?.count].join("|")
+        ? [key, place?.many, folded?.all && folded.says].join("|")
         : this.isOpen(row)
           ? null
           : [
@@ -1046,6 +1051,7 @@ export class ActivityPage {
               this.live.has(row.by),
               last,
               heading,
+              slim,
             ].join("|");
     for (const i of [...wanted]) for (const j of parts[i].block ?? []) wanted.add(j);
     for (let i = 0, from = 0; i <= parts.length; i++) {
@@ -1136,7 +1142,7 @@ export class ActivityPage {
       .child(div().text_size(14).text_color(t.dim).child(date));
   }
 
-  folded(t, { key, count }, column) {
+  folded(t, { key, says, all }, column) {
     return h_flex()
       .w(column)
       .pl(ICON + GAP)
@@ -1144,11 +1150,11 @@ export class ActivityPage {
         hung(
           textButton(
             `activity-more-${key}`,
-            count ? `${count} more` : "Show fewer",
+            all ? says : "Show fewer",
             t,
             () =>
               this.onPage((cx) => {
-                if (count) this.wide.add(key);
+                if (all) this.wide.add(key);
                 else this.wide.delete(key);
                 cx.notify();
               }),
@@ -1161,18 +1167,20 @@ export class ActivityPage {
   isOpen(row) {
     return Boolean(this.opened) && (isStory(row) ? holds(row, this.opened) : row.id === this.opened);
   }
-  row(t, { row, last, heading }, layout, docs, cx) {
+  row(t, { row, last, heading, slim }, layout, docs, cx) {
     if (!isStory(row)) return this.entry(t, row, last, layout, docs, cx);
     const entry = alone(row);
     return this.entry(t, entry ?? row, last, layout, docs, cx, {
       tale: entry ? null : row,
       brief: Boolean(entry),
       heading,
+      slim,
     });
   }
   // Its hover and its open fill reach past the column, so the text inside keeps the page's edge. `tale` is the story of a row that's one, `brief` is for one among them,
-  // whose title leaves out how many more changes it has, and `heading` the place it stands under. Whose it is starts the line under the title, never a column of its own.
-  entry(t, entry, last, layout, docs, cx, { tale = null, brief = false, heading = null } = {}) {
+  // whose title leaves out how many more changes it has, `heading` the place it stands under, and `slim` one after the place's first, which is
+  // its title and its time until it's opened. Whose it is starts the line under the title, never a column of its own.
+  entry(t, entry, last, layout, docs, cx, { tale = null, brief = false, heading = null, slim = false } = {}) {
     const { column, tight } = layout,
       open = this.isOpen(entry),
       name = whose(entry, this.usual),
@@ -1264,7 +1272,7 @@ export class ActivityPage {
     const who = name
         ? { el: by(), px: iconPx(icon.length ? app : null) + Math.min(textPx(name, TEXT), nameMax) }
         : null,
-      closed = tale && !open ? { heading, room } : null,
+      closed = tale && !open ? { heading, room, slim } : null,
       lines = tight
         ? [
             h_flex()
@@ -1274,8 +1282,8 @@ export class ActivityPage {
             ...(closed ? storyUnder(t, tale, closed) : []),
           ]
         : closed
-          ? storyUnder(t, tale, { ...closed, who })
-          : quietLine(t, who, "", room);
+          ? storyUnder(t, tale, { ...closed, who: slim ? null : who })
+          : quietLine(t, slim && !open ? null : who, "", room);
     if (lines.length)
       row
         .flex_wrap()

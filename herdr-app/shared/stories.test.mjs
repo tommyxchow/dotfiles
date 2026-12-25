@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { asksOf, entriesOf, linesIn, summariesOf } from "./activity.js";
 import { decision, recorded } from "./decision.js";
-import { decisionsOf, eventsOf, firstOf, holds, pickedOf, placesOf, storiesOf, storiesSoon } from "./stories.js";
+import { decisionsOf, eventsOf, holds, pickedOf, placesOf, restSays, storiesOf, storiesSoon } from "./stories.js";
 
 // Lines as the log has them, so what reads them is the log's own reader.
 const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).toISOString();
@@ -98,11 +98,6 @@ test("what failed and still stands marks its story, and what was asked and only 
       ["Docs open fast", "shipped"],
       ["Tabs fade in", "wrong"],
     ],
-  );
-  assert.deepEqual(
-    firstOf(stories, 2).map(({ title }) => title),
-    ["Which font is newest?", "Tabs fade in"],
-    "the few shown first are what failed and what was asked, still in the order of time",
   );
 });
 
@@ -365,4 +360,57 @@ test("a day has its last summary, without what an answer or midnight made untrue
   ]);
   assert.deepEqual(read(said, at(25, 0, 1))[1], ["2026-12-24", { now: "The card is live" }]);
   assert.deepEqual(logOf(...said).entries, [], "and it's no entry of the day");
+});
+
+test("a place opens with what went wrong, then with the most of what you asked for, and shows the rest in one order", () => {
+  const log = logOf(
+    shipped("small", at(23, 20), "The Inbox's dot is round", { by: "dot" }),
+    asked(1, at(23, 8), "A calmer Inbox", "calm"),
+    asked(2, at(23, 8), "Fewer lines in the Inbox", "calm"),
+    asked(3, at(23, 8), "Skip a question in the Inbox", "skip"),
+    shipped("big", at(23, 10), "The Inbox is calm", { by: "calm" }),
+    shipped("skip", at(23, 12), "Skip is there", { by: "skip" }),
+    live(1, at(23, 8), at(23, 10), "The Inbox is calm"),
+    live(2, at(23, 8), at(23, 10), "The Inbox has half the lines"),
+    live(3, at(23, 8), at(23, 12), "Skip is in the Inbox"),
+    { id: "bad", at: at(23, 9), kind: "wrong", title: "The Inbox test failed", by: "bad" },
+  );
+  const [{ name, stories }] = placesOf(storiesOf(log));
+  assert.equal(name, "Inbox");
+  assert.deepEqual(
+    stories.map(({ by }) => by),
+    ["bad", "calm", "skip", "dot"],
+  );
+});
+
+test("a question that was only answered stands with the others at the end, not under what it's about", () => {
+  const done = (number, first, when, more) => ({ ...live(number, first, when, more), ask: "done" }),
+    log = logOf(
+      asked(1, at(23, 8), "What is the Inbox for?"),
+      asked(2, at(23, 8), "Can the Inbox talk?"),
+      done(1, at(23, 8), at(23, 9), "What needs you"),
+      { ...done(2, at(23, 8), at(23, 10), "Not yet"), ask: "answered" },
+      shipped("a", at(23, 11), "The Inbox is calm", { by: "calm" }),
+      shipped("b", at(23, 12), "Something", { by: "some" }),
+    );
+  assert.deepEqual(
+    placesOf(storiesOf(log)).map(({ name, stories }) => [name, stories.map(({ title }) => title)]),
+    [
+      ["Inbox", ["The Inbox is calm"]],
+      ["Everything else", ["Something"]],
+      ["You asked", ["Can the Inbox talk?", "What is the Inbox for?"]],
+    ],
+  );
+});
+
+test("what a place folds away says what it is only where that's known", () => {
+  const story = (kind, change) => ({ kind, asks: [], decisions: [], entries: change ? [{ change }] : [] }),
+    fix = story("shipped", "fix(inbox): the dot is round"),
+    made = story("shipped", "feat(inbox): a dot"),
+    pick = { ...story("decided"), decisions: [{}] };
+  assert.equal(restSays([fix, fix]), "2 more fixes");
+  assert.equal(restSays([fix, fix, made]), "3 more, mostly small fixes");
+  assert.equal(restSays([fix, made]), "2 more");
+  assert.equal(restSays([pick, pick]), "2 more picks");
+  assert.equal(restSays([story("done"), story("done")]), "2 more answers");
 });
