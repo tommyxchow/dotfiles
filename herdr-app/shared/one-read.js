@@ -37,14 +37,26 @@ export const TIMER = 400;
 // since what another mod writes meanwhile wouldn't be seen. `longest` is what's left of a timer's step.
 export function oneRead(work, longest = LONGEST) {
   if (under()) return work();
+  // A slow draw this is in goes on with its own copies after it (`readSteady`), by the time that one began.
+  const draw = held?.drawn && Date.now() - since < TIMER ? { held, since, most } : null;
   held = new Map();
   since = Date.now();
   most = longest;
   try {
     return work();
   } finally {
-    held = null;
+    if (draw) ({ held, since, most } = draw);
+    else held = null;
   }
+}
+
+// `read` for what no press ever changes, like the list of projects. Where a draw goes on past `LONGEST` this keeps its one copy, since
+// there's nothing a press could write over with it. Without that a slow draw copied such a list again for each row, up to 200 times, and
+// got far slower still (2026-12-24).
+export function readSteady(key) {
+  if (!held?.drawn || Date.now() - since >= TIMER) return read(key);
+  if (!held.has(key)) held.set(key, shared(key));
+  return held.get(key);
 }
 
 // The same for the lists Herdr hands out whole at each asking, over a tenth of a millisecond apiece with a few sessions open: in

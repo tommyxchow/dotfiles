@@ -4,7 +4,7 @@
 // a list leaves out the one most of its rows share (`usualIn`), Docs always says it, and so does every hover card. One switch over the
 // pages (page-bar.js) shows all of them or one.
 
-import { oneRead, read, write } from "./one-read.js";
+import { oneRead, read, readSteady, write } from "./one-read.js";
 
 // { active, of, names, spaces }: the projects on the go, each session's by its address and by its name, and the space to go to for each.
 export const PROJECTS = "tc.projects";
@@ -12,7 +12,7 @@ export const PROJECTS = "tc.projects";
 export const ONLY = "tc.projects.only";
 
 const NONE = { active: [], of: {}, names: {}, spaces: {} };
-const known = () => read(PROJECTS) ?? NONE;
+const known = () => readSteady(PROJECTS) ?? NONE;
 export const active = () => known().active;
 export const isMany = () => active().length > 1;
 // One that's no longer on the go isn't held to, or its switch would be gone with the rest still hidden.

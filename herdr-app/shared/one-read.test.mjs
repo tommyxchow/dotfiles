@@ -54,6 +54,40 @@ test("a stretch Herdr cut off leaves nothing read for a click after it", async (
   });
 });
 
+test("a draw that goes on too long still copies once what no press changes, and the next one afresh", async (t) => {
+  const { read, readSteady, inDraw, state, copies } = await counting({ a: 1, projects: 1 });
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  inDraw(() => {
+    for (let i = 0; i < 20; i++) {
+      readSteady("projects");
+      t.mock.timers.tick(10);
+    }
+    assert.equal(copies(), 1);
+    state.a = 2;
+    assert.equal(read("a"), 2, "what a press can change is read afresh by then");
+  });
+  state.projects = 2;
+  assert.equal(readSteady("projects"), 2);
+  inDraw(() => assert.equal(readSteady("projects"), 2));
+});
+
+test("a slow draw's rows ask for their projects from one copy, also after a list that was gone through in one reading", async (t) => {
+  const { projectOf, here, PROJECTS } = await import("./projects.js"),
+    { inDraw } = await import("./one-read.js"), // The copy that projects.js has.
+    { copies } = await counting({
+      [PROJECTS]: { active: ["shop", "blog"], of: { t1: "shop" }, names: {}, spaces: {} },
+    });
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  inDraw(() => {
+    projectOf({ address: "t1" });
+    t.mock.timers.tick(45);
+    here(["t1"], (address) => projectOf({ address }));
+    const before = copies();
+    for (let i = 0; i < 20; i++) assert.equal(projectOf({ address: "t1" }), "shop");
+    assert.equal(copies(), before);
+  });
+});
+
 test("a timer's longer stretch still copies each thing once, and ends before Herdr would cut it off", async (t) => {
   const { read, oneRead, TIMER, copies } = await counting({ a: 1 });
   t.mock.timers.enable({ apis: ["Date"], now: 1000 });
