@@ -68,6 +68,11 @@ const HEARD = "tc.side.heard",
   WAITING = "tc.side.unheard",
   TAKEN = "tc.side.taken",
   TAKEN_DAYS = 3;
+const againId = ({ again }) => `again ${again.row}`;
+// Which of those a window has open, and when it last said so (`closeAgain`), and how long one is left alone after that.
+const openAgain = (globalThis.tcAgain ??= new Map()),
+  OPEN_MS = 10_000,
+  LEFT_MS = 10 * 60_000;
 const nameOf = ({ at, key }) => `${at} ${key}`,
   lineOf = (one) => `${nameOf(one)} ${one.doc ?? ""}`;
 // How long one waits for its question while HQ is there: a board just saved takes a moment to be read, and
@@ -89,7 +94,11 @@ const SENT_SHOWN_MS = 60000;
 // A link's `title` is the doc's, and `asked` is the board's line as an answer keeps it. One with `apart` and no doc
 // is a line HQ turned into another question, `apart` being the key of the doc's old one, whose answer isn't this one's.
 // A line has `turned`, whether it, or another with its number and doc, had other words before, and `first`, its doc's question as it was then (`isUnseen`).
-const own = () => ({ said: {}, links: {}, sending: {}, out: {}, lost: [], wrote: [], ...shared(OWN) });
+// `again` has the questions opened again to change what you picked, once nothing asks them any more: [{ ask, by, at }] (`reopen`). Each is known
+// by its answer's own place in the log, since a key in there can be another question's too, like "Ship it?" under the same number in two docs.
+const own = () => ({ again: [], said: {}, links: {}, sending: {}, out: {}, lost: [], wrote: [], ...shared(OWN) });
+// Without those opened again, which no line of the board's is told by.
+const onBoard = (said) => own().again.reduce((all, { ask }) => without(all, ask.key), said);
 const keepOwn = (change) => setShared(OWN, { ...own(), ...change });
 // How long a line HQ took off its board is known by, in case its number comes back as another question. One with a doc is remembered
 // for longer, only to tell that its number had other words in that doc before (`turned`).
@@ -150,7 +159,7 @@ const isWhatWent = (sent, { pick = null, note = null, asked } = {}) =>
       !sent.note?.trim() &&
       (!asked?.of || pickStays(pick, asked, sent.options));
 // Whether a pick still means the same under other words. "Yes" says nothing without what it was to, so it goes only with those.
-const holdsUp = (pick, options, was, now) =>
+export const holdsUp = (pick, options, was, now) =>
   sameQuestion(was, now) || !/^(?:yes|no|ok|go|skip)\b/i.test(options.find((o) => o.letter === pick)?.label ?? "");
 const pickStays = (pick, asked, options) => {
   const option = options.find((o) => o.letter === pick);
@@ -288,7 +297,86 @@ export class Answering {
         title: doc.title,
         asks: doc.questions.map((q) => ({ ...q, who: doc.to.name, doc, path: doc.path })),
       })),
-    ];
+      ...own().again.map(({ ask, by }) => ({
+        id: againId(ask),
+        to: this.reaches(by) ?? hq,
+        title: null,
+        again: true,
+        asks: [ask],
+      })),
+    ].filter((group) => !group.again || group.to);
+  }
+  // { address, name } of a session by its name while it runs, or null, which inbox.js says.
+  reaches = () => null;
+  // Opens what you picked as `one` in the log has it, to change it as any answer is changed: its choices with the one that went, and the box for
+  // your own words. What you send goes to the session that asked, or to HQ once that has ended.
+  reopen(one) {
+    const { id, key, title, pick, says: said, over = [], note, at, by, doc, gone, row } = one,
+      options = [
+        ...(pick ? [{ letter: pick, label: said ?? "" }] : []),
+        ...over.map(({ letter, says }) => ({ letter, label: says ?? "" })),
+      ]
+        .sort((a, b) => a.letter.localeCompare(b.letter))
+        .map((option) => ({ why: "", ...option })),
+      // `apart`, since its doc has moved on and must not take this for an answer to what it asks now.
+      ask = {
+        id,
+        key: `again ${row}`,
+        title,
+        options,
+        who: by,
+        path: doc ? slash(doc) : null,
+        doc: null,
+        apart: true,
+        alone: false,
+        // What the log knows it by, so the change takes the place of what was picked, also where its doc is gone.
+        again: { row, pick, says: said ?? "", key, path: doc || gone ? slash(doc || gone) : null },
+      };
+    const { again, said: all } = own(),
+      had = again.find((other) => againId(other.ask) === againId(ask)),
+      its = all[ask.key];
+    // One left from before says an older pick, unless something in it still waits for its Send.
+    if (!had || (its?.sent && its.sent < at))
+      keepOwn({
+        again: [...again.filter((other) => other !== had), { ask, by, at: Date.now() }],
+        said: { ...all, [ask.key]: { pick, note: note ?? "", words: null, sent: at, asked: asAsked(ask), told: null } },
+      });
+    this.opened = `${againId(ask)}|${ask.key}`;
+    openAgain.set(ask.key, Date.now());
+    this.wasOpen = ask.key;
+  }
+  // Those you closed with nothing changed, or whose change went, are only in the log again. Another window can have one open, which says so
+  // here, or in shared state only that it was opened lately.
+  closeAgain() {
+    let isOpen = false; // Here, for so long that a window of another Herdr has to hear it again.
+    const now = Date.now(),
+      { again, said, out } = own(),
+      done = again.filter(({ ask, at = 0 }) => {
+        const id = againId(ask),
+          heard = openAgain.get(ask.key);
+        if (this.opened === `${id}|${ask.key}`) {
+          openAgain.set(ask.key, now);
+          isOpen ||= now - at > LEFT_MS / 2;
+          return false;
+        }
+        if (this.wasOpen === ask.key) openAgain.set(ask.key, 0); // Closed right here.
+        else if (now - (heard ?? at) < (heard === undefined ? LEFT_MS : OPEN_MS)) return false;
+        return (
+          !this.outgoing.has(id) &&
+          !out[id] &&
+          !this.pressing.has(`${id}|${ask.key}`) &&
+          !(said[ask.key] && isChanged(said[ask.key]) && !said[ask.key].sent)
+        );
+      });
+    this.wasOpen = again.find(({ ask }) => this.opened === `${againId(ask)}|${ask.key}`)?.ask.key ?? null;
+    if (!done.length && !isOpen) return;
+    for (const { ask } of done) openAgain.delete(ask.key);
+    keepOwn({
+      again: again
+        .filter((one) => !done.includes(one))
+        .map((one) => (one.ask.key === this.wasOpen ? { ...one, at: now } : one)),
+      said: done.reduce((all, { ask }) => without(all, ask.key), said),
+    });
   }
 
   // Whether the doc at `path` asks something, not answered yet, that none of these groups does.
@@ -430,9 +518,9 @@ export class Answering {
     if (ahead && this.opened === from) this.typing.keep();
     this.reword(questions, went);
     this.part(questions, went);
-    const asked = new Set(questions.map(boardKeyOf)),
+    const { said, links, open: before, again: reopened } = own(),
+      asked = new Set([...questions.map(boardKeyOf), ...reopened.map(({ ask }) => ask.key)]),
       open = questions.map((q) => q.number),
-      { said, links, open: before } = own(),
       left = (all, or = () => false) =>
         Object.fromEntries(Object.entries(all).filter(([key, one]) => asked.has(key) || or(one)));
     const isKept = (link) =>
@@ -490,7 +578,7 @@ export class Answering {
   isUnseen(ask) {
     const answer = this.answer(ask),
       { read, pick } = answer;
-    if (!isUnsent(answer)) return false;
+    if (!isUnsent(answer) || ask.again) return false; // Nobody words one from the log anew.
     if (this.isBehind(ask)) return true;
     const line = (own().lines ?? []).find(({ key }) => key === ask.boardKey);
     if (!read) return Boolean(line?.turned); // From before this was kept.
@@ -513,7 +601,7 @@ export class Answering {
       keys = new Set(questions.map(boardKeyOf)),
       known = new Map(lines.map((line) => [line.key, line]));
     // Answers from before lines were kept.
-    for (const [key, { asked, id }] of [...Object.entries(said), ...Object.entries(links)])
+    for (const [key, { asked, id }] of [...Object.entries(onBoard(said)), ...Object.entries(links)])
       if (asked?.who && !known.has(key) && !lines.some((line) => line.was.includes(key)))
         known.set(key, {
           key,
@@ -788,6 +876,7 @@ export class Answering {
   // Who can still take those words: HQ for its own questions, and the session a doc's are for. Null with that one closed, or its agent.
   takes({ ask }) {
     if (ask.boardKey) return this.hq();
+    if (ask.again) return this.reaches(ask.who) ?? this.hq();
     const to =
       (toldKept(DOC_QUESTIONS) ?? []).find(({ key }) => key === ask.doc?.key)?.to ?? answersTo(ask.doc ?? {}).from;
     return to?.address && !to.guessed && terminals().some((k) => k.address === to.address && isAgent(k)) ? to : null;
@@ -861,7 +950,7 @@ export class Answering {
   // are the same. So it does with the doc question it was joined to, where the answer can be.
   reword(questions, went = new Map()) {
     const { said, links } = own(),
-      kept = Object.values(said).filter((answer) => (answer.sent || isUnsent(answer)) && answer.asked?.of),
+      kept = Object.values(onBoard(said)).filter((answer) => (answer.sent || isUnsent(answer)) && answer.asked?.of),
       joined = Object.values(links).filter((link) => link.doc && link.asked);
     const again = (all, find) =>
       Object.fromEntries(
@@ -1197,6 +1286,13 @@ export class Answering {
   }
   // HQ reads a letter by its board, so where the doc's is another choice the answer says which.
   spelled(ask, { pick }) {
+    if (ask.again) {
+      const { pick: old, says: meant } = ask.again,
+        now = says(ask.options, pick);
+      return pick && old && pick !== old
+        ? { ...ask, says: `${now ? `${now}, ` : ""}instead of ${old}${meant ? `: ${meant}` : ""}` }
+        : ask;
+    }
     return ask.board && ask.doc && pick && !sameChoice(pick, ask.board, ask.options)
       ? { ...ask, says: says(ask.options, pick) }
       : ask;
@@ -1533,7 +1629,7 @@ export class Answering {
     this.unfail(list);
     let why = null;
     const words = answerText(
-        group.title,
+        group.title ?? (group.again ? list[0].title : null), // It has left the board, so its number alone may say nothing.
         list.map((ask) => this.spelled(ask, went[ask.key])),
         went,
         "in the sidebar",
@@ -1622,9 +1718,11 @@ export class Answering {
             );
             tellDocs(`changed=${place.key}`);
           }
-      const paths = new Set(list.map((ask) => ask.path).filter(Boolean));
+      const logged = list.map(asLogged),
+        paths = new Set(logged.map((ask) => ask.path).filter(Boolean)),
+        answers = Object.fromEntries(list.map((ask, i) => [logged[i].key, went[ask.key]]));
       cx.spawn(() =>
-        logDecision(list.map(asLogged), went, {
+        logDecision(logged, answers, {
           by: list.every((ask) => ask.who === list[0].who) ? list[0].who : group.to.name,
           to: group.to.address,
           path: paths.size === 1 ? [...paths][0] : null,
@@ -1807,7 +1905,7 @@ export class Answering {
 // A question by the group it's in, since two docs can ask the same one.
 export const idOf = (group, ask) => `${group.id}|${ask.boardKey ?? ask.key}`;
 // The same from the question alone: the board's are in one group, and each doc's in the doc's own.
-const askId = (ask) => idOf({ id: ask.boardKey ? "hq" : ask.path }, ask);
+const askId = (ask) => idOf({ id: ask.boardKey ? "hq" : ask.again ? againId(ask) : ask.path }, ask);
 // An answer with `words` as what you wrote. What went stays as `was`, as in `pick`, and is the answer again once the words are.
 function noted(ask, answer, words, read) {
   const { pick = null, note, words: went, sent, was: before, asked, told } = answer,
@@ -1834,12 +1932,14 @@ function noted(ask, answer, words, read) {
 // Whether two are the same question, the one rule for it from the press until it has gone. HQ or a doc can have worded it
 // another way since, and one a doc asks can have come onto HQ's board. The doc's own question is the same whatever HQ's line says.
 const isOne = (a, b) =>
-  a.boardKey && b.boardKey
-    ? a.boardKey === b.boardKey ||
-      isSameInDoc(a, b) ||
-      (isReworded(knownBy({ ...a, options: a.board }), { ...b, options: b.board }) && isTheirs(a, b))
-    : isSameInDoc(a, b) ||
-      (Boolean(a.doc && b.doc) && a.doc.key === b.doc.key && isReworded(knownBy(asAsked(a)), asAsked(b)));
+  a.again || b.again
+    ? a.again?.row === b.again?.row
+    : a.boardKey && b.boardKey
+      ? a.boardKey === b.boardKey ||
+        isSameInDoc(a, b) ||
+        (isReworded(knownBy({ ...a, options: a.board }), { ...b, options: b.board }) && isTheirs(a, b))
+      : isSameInDoc(a, b) ||
+        (Boolean(a.doc && b.doc) && a.doc.key === b.doc.key && isReworded(knownBy(asAsked(a)), asAsked(b)));
 // The same one still open under the same id, whatever its words are now.
 const isSameAsk = (a, b) => askId(a) === askId(b) || isOne(a, b);
 // Whether one goes on as the other for an answer in words, which no choice can change the meaning of. A doc that moved is known by its
@@ -1914,7 +2014,7 @@ function inDocs(wrote) {
 export const isAskedOn = (a, b) => follows(a, b) || (isInDoc(a, b) && a.key === b.key);
 const isInDoc = (a, b) => Boolean(a.doc && b.doc) && a.doc.key === b.doc.key;
 // A question as far as it's needed to know it by later.
-export const briefly = ({ id, key, boardKey, title, inDoc, options, board, doc, path, who, apart }) => ({
+export const briefly = ({ id, key, boardKey, title, inDoc, options, board, doc, path, who, apart, again }) => ({
   id,
   key,
   boardKey,
@@ -1926,6 +2026,7 @@ export const briefly = ({ id, key, boardKey, title, inDoc, options, board, doc, 
   path,
   who,
   apart,
+  ...(again && { again }),
 });
 const isSameInDoc = (a, b) => Boolean(a.doc && b.doc) && a.doc.key === b.doc.key && a.key === b.key;
 // Whether it's the same question with other choices.
@@ -1953,7 +2054,12 @@ const wordsFor = (ask) => ({
 });
 // The log's words for one: its choices' own question. A line on the board that names only letters has the doc's choices, so
 // under the board's title it could say something nobody picked.
-const asLogged = (ask) => (ask.board && !ask.board.some((one) => one.label) ? asAsked(ask) : ask);
+const asLogged = (ask) =>
+  ask.again
+    ? { ...ask, key: ask.again.key, path: ask.again.path }
+    : ask.board && !ask.board.some((one) => one.label)
+      ? asAsked(ask)
+      : ask;
 // Whether one of the board's questions is still what an answer in the log was given to: its number, whose it is, what it
 // asks, and the choice its letter stood for.
 const isStill = (ask, { id, title, pick, says: meant, who, doc }) =>

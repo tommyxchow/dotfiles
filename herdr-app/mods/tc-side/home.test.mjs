@@ -1,7 +1,7 @@
 // What the sidebar shares with the Home page (shared/home-data.js), out of the real parts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import {
   style,
   heldView,
@@ -502,10 +502,12 @@ async function requested(
       id: `ask-${i + 1}`,
       at: asked,
       asked,
-      ask: "needs-you",
-      title: `Ask ${i + 1}`,
+      ...(more.kind ? null : { ask: "needs-you", title: `Ask ${i + 1}` }),
       ...more,
     }));
+  globalThis.tcKept?.facts.delete("tc.side.picks"); // What another test remembered of its picks.
+  globalThis.tcAgain?.clear();
+  if (state.shared) state.shared = { ...state.shared };
   mkdirSync(dir, { recursive: true });
   writeFileSync(`${dir}/${dayOf(at)}.jsonl`, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
   const its = await part("inbox", {
@@ -524,11 +526,12 @@ async function requested(
   cx.timer.after = (ms, fn) => after.push([ms, fn]);
   cx.write_to_clipboard = (words) => copied.push(words);
   cx.open_url = (url) => opened.push(url);
-  await until(() => side.inbox.heard && (side.inbox.asks.length || !asks.length));
+  await until(() => side.inbox.heard && (side.inbox.asks.length || side.inbox.today.length || !asks.length));
   tick();
   const at_ = (id) => find(side.render(cx), id);
   return {
     ...its,
+    home,
     calls,
     copied,
     opened,
@@ -1732,4 +1735,272 @@ test("the minute's line says which facts had Home draw, by name and never what t
     ["items.title"],
     "two questions of one session",
   );
+});
+
+// One answer in the log, a minute old, of what `nav` asked.
+const decided = (more = {}, over = "") => ({
+    kind: "decided",
+    id: `d-${more.id ?? "41"}`,
+    title: "41a: Yes",
+    by: "nav",
+    more: `${more.id ?? 41}. ${more.title ?? "Push it to main?"} Picked a, yes, push it.${over}`,
+    answers: [{ id: "41", key: "board-41", title: "Push it to main?", pick: "a", says: "yes, push it", ...more }],
+  }),
+  SINCE = { "tc.side.picks": { from: Date.now() - 3600_000, its: {} } },
+  NAV = () => worker("nav", { status: "working" });
+
+test("what you picked keeps a quiet row while its session works, with where its request stands, and needs nobody", async () => {
+  const { side, cx, at } = await requested([decided()], { shared: SINCE, workers: [NAV()] }),
+    row = () => text(at("pick-#41"))?.replaceAll("\u00a0", " ");
+  assert.match(row(), /Push it to main\?.*Yes, push it · Working on it.*Change/);
+  const answers = side.inbox.answers();
+  assert.equal(answers.open + answers.requests.length, 0);
+  assert.equal(side.inbox.decided(answers).length, 0, "not in Decided as well");
+  assert.deepEqual(
+    side.inbox.forHome().picks.map(({ title, words, state }) => [title, words, state]),
+    [["Push it to main?", "Yes, push it", "working"]],
+  );
+  // Its turn ends, and its line says so.
+  host.state.terminals.find(({ address }) => address === "nav").status = "done";
+  side.inbox.lookAtPicks(cx);
+  assert.match(row(), /nav has finished/);
+});
+
+test("several being worked on are one line, which opens, and one that's done has its own", async () => {
+  const { at, click } = await requested(
+    [
+      decided({ id: "41" }),
+      decided({ id: "42", key: "board-42", title: "Which color?" }),
+      decided({ id: "43", key: "board-43", title: "Close the threads?" }),
+      { id: "ask-9", ask: "live", title: "Close them", more: "All 114 are closed.", by: "nav", questions: ["43"] },
+    ],
+    { shared: SINCE, workers: [NAV()] },
+  );
+  assert.match(text(at("picks-on")), /2 picks being worked on/);
+  assert.ok(at("pick-#43"));
+  assert.equal(at("pick-#41"), null);
+  click("picks-on");
+  assert.ok(at("pick-#41"));
+});
+
+test("a pick's line hears that its request is done, though the request no longer names the question and no row changed", async () => {
+  const saves = [],
+    ask = { id: "ask-2", ask: "working", title: "Close them", by: "nav", questions: ["41"] },
+    { home, at } = await requested([decided(), ask], {
+      shared: SINCE,
+      workers: [NAV()],
+      watchFolder: () => new Promise((resolve) => saves.push(resolve)),
+    }),
+    dir = `${home}/${ACTIVITY_DIR}`,
+    file = `${dir}/${readdirSync(dir)[0]}`,
+    { asked } = JSON.parse(readFileSync(file, "utf8").trim().split("\n").at(-1));
+  assert.match(text(at("pick-#41")), /Working on it/);
+  const now = new Date().toISOString();
+  appendFileSync(
+    file,
+    `${JSON.stringify({ id: "ask-2", at: now, asked, ask: "live", more: "All 114 are closed." })}\n`,
+  );
+  await until(() => {
+    saves.splice(0).forEach((save) => save());
+    return /All 114 are closed/.test(text(at("pick-#41")));
+  });
+});
+
+test("a pick whose question has left the board is changed as any answer is, and goes to its session, or to HQ once that has ended", async () => {
+  for (const [workers, to] of [
+    [[NAV()], "nav"],
+    [[], "hq"],
+  ]) {
+    const sent = [],
+      { side, at, click, later } = await requested([decided({}, " Over b, wait for Monday.")], {
+        shared: SINCE,
+        workers,
+        hc: async (args) => {
+          sent.push(args);
+          return { code: 0, stdout: "", stderr: "" };
+        },
+      }),
+      row = "pick-#41",
+      name = "again #41-again #41";
+    if (!workers.length) side.inbox.picks.shown.length || assert.fail("it still shows for ten seconds");
+    click(`${row}-change`);
+    assert.deepEqual(side.inbox.pickRows(side.inbox.answers().shown), [], "the question stands in its place");
+    if (workers.length)
+      assert.match(text(at(`question-${name}`)), /nav has started on it already, and hears of your change/);
+    click(`choice-${name}-b`);
+    assert.equal(side.inbox.answers().waiting.length, 1, "it waits for its Send, as any changed answer does");
+    click(`send-${name}`);
+    later(); // It goes a moment after its press.
+    await until(() => sent.length);
+    assert.deepEqual(sent, [
+      [
+        "send",
+        to,
+        '41b (wait for Monday, instead of a: yes, push it)\n\nAnswered in the sidebar, on "Push it to main?".',
+      ],
+    ]);
+  }
+});
+
+test("a pick opened to change and closed again is as it was", async () => {
+  const { side, cx, at, click } = await requested([decided({}, " Over b, wait for Monday.")], {
+      shared: SINCE,
+      workers: [NAV()],
+    }),
+    row = "pick-#41";
+  click(`${row}-change`);
+  assert.equal(side.inbox.answers().waiting.length, 0);
+  side.inbox.answering.opened = null;
+  side.inbox.lookAtPicks(cx);
+  assert.ok(at(row));
+  assert.deepEqual(host.state.shared["tc.side.answers"]?.again ?? [], []);
+});
+
+// Two sessions' answers in the log, each to a question 1 with the same words, so the log has one key for both.
+const TWINS = ["nav", "web"].map((by) =>
+  decided({ id: "1", key: "k1", title: "Ship it?", doc: `/gone/${by}.md` }, " Over b, wait."),
+);
+TWINS.forEach((one, i) =>
+  Object.assign(one, { id: `twin-${i}`, by: ["nav", "web"][i], more: one.more.replace("41.", "1.") }),
+);
+
+test("two picks with the same words and number are each changed by themselves, and go to their own session", async () => {
+  const sent = [],
+    { side, cx, at, click, later } = await requested(TWINS, {
+      shared: SINCE,
+      workers: [NAV(), worker("web", { status: "working" })],
+      hc: async (args) => {
+        sent.push(args);
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    }),
+    [nav, web] = ["nav", "web"].map((by) => side.inbox.picks.list.find(({ one }) => one.by === by).one.row),
+    id = (row) => `again ${row}-again ${row}`;
+  side.inbox.changePick(nav, cx);
+  click(`choice-${id(nav)}-b`);
+  side.inbox.changePick(web, cx);
+  const waiting = () => side.inbox.answers().waiting.map((ask) => [ask.who, side.inbox.answering.answer(ask).pick]);
+  assert.deepEqual(waiting(), [["nav", "b"]], "opening one leaves the other's change");
+  assert.ok(at(`choice-${id(web)}-b`));
+  click(`choice-${id(web)}-b`);
+  assert.equal(waiting().length, 2);
+  assert.ok(
+    side.inbox.answers().waiting.every((ask) => !side.inbox.answering.isUnseen(ask)),
+    "Send for all has both",
+  );
+  click(`send-${id(web)}`);
+  later();
+  await until(() => sent.length);
+  assert.equal(sent[0][1], "web");
+  assert.deepEqual(waiting(), [["nav", "b"]]);
+});
+
+test("a change is logged in the place of what was picked, though its doc is gone", async () => {
+  const { side, cx } = await requested([TWINS[0]], { shared: SINCE, workers: [NAV()] }),
+    { one } = side.inbox.picks.list[0];
+  assert.equal(one.doc, null, "gone");
+  side.inbox.changePick(one.row, cx);
+  const [{ ask }] = host.state.shared["tc.side.answers"].again,
+    { recorded } = await loadMod("../shared/decision.js"),
+    { answered } = await loadMod("../shared/decision.js"),
+    logged = { ...ask, key: ask.again.key, path: ask.again.path },
+    [row] = answered([
+      {
+        at: 1,
+        answers: recorded([logged], { [logged.key]: { pick: "b", note: "" } }, { to: "nav", path: logged.path }),
+      },
+    ]);
+  assert.equal(row.row, one.row);
+});
+
+test("opening and closing a change keeps what the board's own question was answered with, and another window's stays open", async () => {
+  const { side, cx } = await requested([decided({}, " Over b, wait for Monday.")], { shared: SINCE, workers: [NAV()] }),
+    kept = () => host.state.shared["tc.side.answers"],
+    { answering } = side.inbox;
+  host.state.shared["tc.side.answers"] = { ...kept(), said: { "board-41": { pick: "a", sent: 5, to: "nav" } } };
+  side.inbox.changePick("#41", cx);
+  const other = new answering.constructor();
+  other.closeAgain();
+  assert.equal(kept().again.length, 1, "it's open in the first");
+  answering.opened = null;
+  answering.closeAgain();
+  assert.equal(kept().again.length, 0);
+  assert.deepEqual(kept().said, { "board-41": { pick: "a", sent: 5, to: "nav" } });
+});
+
+test("words sent to change one with no number aren't left over after", async () => {
+  const sent = [],
+    { side, cx, click, later } = await requested(
+      [
+        {
+          ...decided({ id: "", key: "k9", title: "Which color?" }, " Over b, red."),
+          more: "Which color? Picked a, yes, push it. Over b, red.",
+        },
+      ],
+      {
+        shared: SINCE,
+        workers: [NAV()],
+        hc: async (args) => {
+          sent.push(args);
+          return { code: 0, stdout: "", stderr: "" };
+        },
+      },
+    ),
+    { row } = side.inbox.picks.list[0].one,
+    { answering } = side.inbox;
+  side.inbox.changePick(row, cx);
+  const ask = () => side.inbox.answers().groups.at(-1).asks[0];
+  answering.note(ask(), "wait");
+  answering.note(ask(), "wait for Monday");
+  assert.deepEqual(answering.left(side.inbox.answers().groups, { hq: true, board: true, docs: true }), []);
+  click(`send-again ${row}-again ${row}`);
+  later();
+  await until(() => sent.length && !answering.outgoing.size);
+  assert.match(sent[0][2], /wait for Monday/);
+  assert.deepEqual(host.state.shared["tc.side.answers"].wrote, []);
+});
+
+test("one that finishes under the pointer stays in the folded line till the pointer is off", async () => {
+  const { side, cx, at } = await requested(
+    [decided({ id: "41" }), decided({ id: "42", key: "board-42", title: "Which color?", who: "web" })],
+    {
+      shared: SINCE,
+      workers: [NAV(), worker("web", { status: "working" })],
+    },
+  );
+  assert.match(text(at("picks-on")), /2 picks/);
+  side.inbox.on.add("list");
+  host.state.terminals.find(({ address }) => address === "web").status = "done";
+  side.inbox.lookAtPicks(cx);
+  assert.match(text(at("picks-on")), /2 picks/);
+  side.inbox.on.clear();
+  side.inbox.lookAtPicks(cx);
+  assert.equal(side.inbox.picks.shown.filter(({ on }) => on).length, 1);
+  assert.match(text(at("pick-#42")), /web has finished/, "by who asked, though another's name is on the message");
+});
+
+test("Change opens the doc while the doc still has the question, though HQ worded it shorter", async () => {
+  const doc = "/docs/menu.md",
+    one = decided({ id: "41", title: "Which menu?", doc, says: "list" }, " Over b, sections."),
+    kept = (questions) => [{ path: doc, title: "Menu", at: 1, needs: true, questions }],
+    asks = { id: "41", key: "q41", title: "Which menu should the settings page have?" };
+  for (const [options, opens] of [
+    [["List", "Sections"], true],
+    [["something else", "and another"], false],
+  ]) {
+    const { side, cx } = await requested([one], {
+      shared: {
+        ...SINCE,
+        "tc.docs.questions": kept([
+          { ...asks, options: options.map((label, i) => ({ letter: "ab"[i], label, why: "" })) },
+        ]),
+      },
+      workers: [NAV()],
+    });
+    side.inbox.picks.list[0].one.doc = doc; // This one is on the disk.
+    host.ran.length = 0;
+    side.inbox.changePick(side.inbox.picks.list[0].one.row, cx);
+    assert.equal(JSON.stringify(host.ran).includes("tc-docs.read"), opens);
+    assert.equal(host.state.shared["tc.side.answers"]?.again?.length ?? 0, opens ? 0 : 1);
+  }
 });

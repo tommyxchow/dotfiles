@@ -121,6 +121,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   so it's this computer's Claude Code at list prices, and its pace counts Monday to Friday. `home-facts.js` still counts it while a page is on screen, for the ring.
   `shared/usage.js` works out how each bar stands and what it says.
   Your requests leaves out one a card at the top asks already: the Inbox says which those are (`carded` in `inbox.js`), so the headline's number and the list go by one answer. The rest that need you are rows there too (`request-rows.js`), and what you settle in either place goes through `shared/asked-settled.js`, so both show it at once with the same Undo.
+  What you picked keeps a line in the Inbox and on Home while its work runs. `shared/picked.js` says how that's known and when the line goes, `shared/pick-rows.js` draws it, and the Inbox alone works it out (`picks.js`) and tells Home.
 - **A day in Activity is its stories**, and `shared/stories.js` alone says what one is: a session's work in a day with what I asked of it and what
   I picked, titled with what came of the first thing I asked, or my own words where nothing says. The sidebar's rows are the same stories (`day-rows.js`). `PLACES` there lists the parts of the app a busy day is sorted by, by commit scope and then by word, so a
   new part gets a line there. A part opens with its biggest story, by how much I asked for in it, and only that one says more than a line. Every count

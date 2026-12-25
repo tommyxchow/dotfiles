@@ -12,7 +12,7 @@ import { terminals } from "./shared/one-read.js";
 import { onceADraw, oneRead, read as shared, TIMER, write as setShared } from "./shared/one-read.js"; // Herdr copies a value whole at each look.
 import { AskPictures } from "./ask-picture.js";
 import { heldOn, questionsOn, unreadable } from "./asks.js";
-import { Answering, briefly, idOf, isAskedOn } from "./answering.js";
+import { Answering, briefly, holdsUp, idOf, isAskedOn } from "./answering.js";
 import { Confetti } from "./confetti.js";
 import { Rings } from "./rings.js";
 import { RowViews, onView } from "./shared/row-views.js";
@@ -65,6 +65,8 @@ import {
 import { wordsBox } from "./shared/own-words.js";
 import { READS_FOLD, READS_PX, ReadsRow } from "./reads-row.js";
 import { requestKey, requestRow } from "./request-rows.js";
+import { Picks } from "./picks.js";
+import { CHANGE, MANY, manyRow, pickItems, pickRow } from "./shared/pick-rows.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
 import { BETWEEN, CELL, GLYPH } from "./shared/folded.js";
 import { openList, openTour, slash } from "./shared/docs-open.js";
@@ -93,6 +95,7 @@ import {
   OWN_ANSWER,
   isAnswered,
   ownAnswers,
+  sameChoice,
   sameQuestion,
   useWords,
   wordless,
@@ -143,7 +146,7 @@ import { forChat } from "./shared/for-chat.js";
 import { menuTall, offersCopy, openMenu } from "./shared/open-menu.js";
 import { COPY_PX, copyMark } from "./shared/select.js";
 import { sidebarWidth } from "./shared/page-buttons.js";
-import { pagesIn } from "./shared/pages.js";
+import { keptPage, pagesIn } from "./shared/pages.js";
 import { appsIn } from "./shared/harness.js";
 import { called } from "./shared/hq.js";
 import { FACT, readFact } from "./shared/leave.js";
@@ -181,6 +184,8 @@ const TITLE = "Inbox",
   TITLE_PX = textPx(TITLE, TEXT) - 4, // As it's drawn: this short, the guess is that much too wide.
   FOLDED = "answer.folded";
 // What you answered lately, as Activity calls it: how many it lists, and from how many days, as Activity's page looks back.
+const PICKS_MS = 2000,
+  DAY_MS = 86_400_000;
 const DECIDED = "Decided",
   LATELY = 7,
   LATELY_DAYS = 7;
@@ -339,6 +344,8 @@ export class Inbox {
     this.cards.redraw = () => this.onList(() => {});
     this.pictures = new AskPictures();
     this.questions = [];
+    this.today = []; // Each answer of the last day, and every request there is, for what became of a pick (picks.js).
+    this.every = [];
     this.lately = []; // The last few answered (shared/decision.js).
     this.asks = []; // Your requests that need you, which Home lists (`activity ask`).
     this.requested = new Heard();
@@ -367,6 +374,12 @@ export class Inbox {
     this.on = new Set(); // What of this the pointer is on: its list, or the card you answer in over it.
     this.cardAt = 0; // When it came onto that card.
     this.answering = new Answering(() => this.answers().groups);
+    this.answering.reaches = (name) => {
+      const address = oneNamed(name);
+      return address ? { address, name } : null;
+    };
+    this.picks = new Picks();
+    this.picks.hq = hqTerminal;
     this.answering.hq = () => {
       const hq = hqTerminal();
       return hq ? { address: hq.address, name: nameOf(hq) } : null;
@@ -440,6 +453,7 @@ export class Inbox {
     );
     cx.timer.every(TICK_MS, (cx) => this.answering.resume(cx));
     cx.timer.every(TICK_MS, (cx) => this.settled.save(cx));
+    cx.timer.every(PICKS_MS, (cx) => step("your picks", () => this.lookAtPicks(cx)));
     cx.timer.every(NOTICED, (cx) =>
       step("the Inbox's pictures", () => {
         this.readPictures(cx);
@@ -479,7 +493,11 @@ export class Inbox {
           return n < LATELY;
         });
         // A doc that's gone since leaves the entry in Activity to open.
-        for (const one of lately)
+        // By the session that asked, also where several sessions' answers went in one message.
+        const today = all
+          .filter(({ at }) => Date.now() - at < DAY_MS)
+          .map((one) => ({ ...one, by: one.who || one.by }));
+        for (const one of new Set([...lately, ...today]))
           if (one.doc && !(await this.onDocsPage(slash(one.doc))))
             Object.assign(one, { gone: slash(one.doc), doc: null });
         const news = job("the Inbox's asks", () => {
@@ -499,6 +517,9 @@ export class Inbox {
           );
           return said === this.said ? null : { apps, asks, dealt, given, said };
         });
+        // Before the rest, since a request that's done now changes no row but its pick's.
+        Object.assign(this, { today, every });
+        this.lookAtPicks(cx);
         if (!news) return;
         Object.assign(this, { ...news, lately, answered: all, allDecided: decisions });
         reads(this, "apps", "asks", "given", "lately", "answered", "allDecided");
@@ -587,7 +608,7 @@ export class Inbox {
             says: `Answer${ask.id ? ` ${ask.id}` : ""}: ${ask.title}`,
             id: ask.id ?? null,
             path: ask.path ?? null,
-            question: ask.path ? String(ask.id ?? ask.key) : (ask.boardKey ?? null),
+            question: ask.path ? String(ask.id ?? ask.again?.key ?? ask.key) : (ask.boardKey ?? null),
           };
     const all = groups.flatMap((group) => group.asks.map((ask) => ({ group, ask }))),
       asks = all.filter(({ ask }) => waiting.includes(ask));
@@ -706,7 +727,8 @@ export class Inbox {
     const hq = hqTerminal(),
       questions = hq ? this.questions : [];
     const groups = this.answering.groups(questions, hq && { address: hq.address, name: nameOf(hq) });
-    const asked = new Set(groups.flatMap((group) => group.asks.map((ask) => ask.path)));
+    // One opened again to change it has left its doc, so that isn't asked here.
+    const asked = new Set(groups.filter(({ again }) => !again).flatMap((group) => group.asks.map((ask) => ask.path)));
     const needs = toldKept(NEEDS_DOCS) ?? [], // With when each was saved last.
       docs = needs.filter(
         (doc) => asksStill(doc) && (!asked.has(doc.path) || this.answering.asksMore(doc.path, groups)),
@@ -830,6 +852,49 @@ export class Inbox {
     cx.notify();
   }
 
+  // What you picked while its work runs (picks.js), at a tick and as the log changes.
+  lookAtPicks(cx) {
+    if (loading()) return;
+    this.answering.closeAgain();
+    const { docs } = this.inTab(),
+      onHome = pagesIn(focused()?.tab).some((pane) => keptPage(pane) === "home");
+    const isNew = this.picks.look(this.today, this.every, {
+      place: place(),
+      isSeen: window()?.active !== false && (onHome || (!this.narrow && !this.folded())),
+      pointed: this.over || Boolean(this.split.still.of("inbox")),
+      read: docs,
+    });
+    if (isNew) cx.notify();
+  }
+  // Those with a row of their own now: the question's own, which still shows its check or is open to be changed, comes first.
+  pickRows(shown) {
+    const asks = [...shown.flatMap((group) => group.asks), ...this.leaves.map(({ ask }) => ask).filter(Boolean)];
+    return this.picks.shown.filter(({ row }) => {
+      const one = this.picks.of(row);
+      return !asks.some((ask) => one && isAsk(one, ask) && !isAnothers(one, ask));
+    });
+  }
+  changePick(row, cx) {
+    const one = this.picks.of(row);
+    if (!one) return;
+    if (this.narrow && !this.card.open) this.showCard(true, cx);
+    const found = this.answers()
+      .groups.flatMap((group) => group.asks.map((ask) => ({ group, ask })))
+      .find(({ ask }) => opens(ask) && isAsk(one, ask) && !isAnothers(one, ask));
+    if (found) return this.openAsk(found, cx);
+    // One its doc still has is changed there, or the doc would go on saying the old pick.
+    const path = one.doc && slash(one.doc),
+      inDoc = (toldKept(DOC_QUESTIONS) ?? []).find((doc) => doc.path === path)?.questions;
+    if (inDoc?.some((q) => isInDoc(one, q))) return this.leave(cx, () => openDoc(path, one));
+    this.answering.reopen(one);
+    this.asOf = null;
+    const again = this.answers()
+      .groups.filter((group) => group.again)
+      .map((group) => ({ group, ask: group.asks[0] }))
+      .find(({ ask }) => ask.again.row === row);
+    if (again) this.openAsk(again, cx);
+  }
+
   // The questions you answered lately, whatever else waits. One that's still in the list, on its way out or open to be
   // changed, isn't here yet.
   decided({ shown }) {
@@ -837,7 +902,7 @@ export class Inbox {
     const asks = [...shown.flatMap((group) => group.asks), ...this.leaves.map(({ ask }) => ask).filter(Boolean)];
     return here(this.lately, projectIn)
       .slice(0, LATELY)
-      .filter((one) => !asks.some((ask) => isAsk(one, ask)));
+      .filter((one) => !asks.some((ask) => isAsk(one, ask)) && !this.picks.shown.some(({ row }) => row === one.row));
   }
 
   // What Inbox says beside its name instead of a count: { kind, says, or, go }, where `or` has shorter
@@ -882,7 +947,7 @@ export class Inbox {
     if (loading() || this.board === undefined) return null;
     this.sessions = this.agents(); // Home can ask before this has drawn.
     const answers = this.answersOnce(),
-      { stopped, only, waiting, docs, open, requests, carded, older } = answers,
+      { stopped, only, waiting, docs, open, requests, carded, older, shown } = answers,
       titles = new Map(
         [...(toldKept(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].map((doc) => [doc.path, doc.title]),
       );
@@ -898,6 +963,10 @@ export class Inbox {
           .map(homeId),
       ];
     const threads = this.threadsOf(waiting);
+    // One that's open here to be changed has that row alone.
+    const picks = this.picks.shown.filter(
+      ({ row }) => !shown.some((group) => group.asks.some((ask) => ask.again?.row === row)),
+    );
     const items = [
       ...[only, ...stopped].filter(Boolean).map(({ address, name, says, app }) => ({
         id: `agent ${address}`,
@@ -919,7 +988,7 @@ export class Inbox {
         ...this.ran(this.owner(ask.path, ask.who)),
         doc: titles.get(ask.path) ?? null,
         path: ask.path ?? null,
-        question: ask.path ? String(ask.id ?? ask.key) : null,
+        question: ask.path ? String(ask.id ?? ask.again?.key ?? ask.key) : null,
         onBoard: Boolean(ask.boardKey),
         asks: ask.key ?? null,
         ...recommends(ask),
@@ -944,6 +1013,7 @@ export class Inbox {
       carded,
       older,
       went,
+      ...(picks.length > 0 && { picks }),
       quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says } : null,
       heard: this.keptUpTo,
       held: this.wordsWait,
@@ -1294,19 +1364,23 @@ export class Inbox {
     const kept = held
         .map(
           (item) =>
-            now.get(item.key) ?? (this.isSettled(item) || item.rests === "aside" ? null : { ...item, gone: true }),
+            now.get(item.key) ??
+            (this.isSettled(item) || item.rests === "aside" || item.rests === "pick" ? null : { ...item, gone: true }),
         )
         .filter(Boolean),
       opened = items.filter(
         ({ key, group, ask, rests }) =>
           ask && !here.has(key) && (rests === "aside" || this.answering.opened === idOf(group, ask)),
-      );
+      ),
+      // They stay as they are under the pointer by a rule of their own, so all that comes or goes meanwhile is by your press.
+      picks = items.filter(({ rests }) => rests === "pick");
     const own = kept.filter(({ rests }) => !rests);
     return [
       ...own.filter(({ doc }) => !doc),
       ...opened.filter(({ rests }) => !rests),
       ...own.filter(({ doc }) => doc),
-      ...[...kept, ...opened].filter(({ rests }) => rests),
+      ...picks,
+      ...[...kept, ...opened].filter(({ rests }) => rests && rests !== "pick"),
     ];
   }
 
@@ -1537,6 +1611,11 @@ export class Inbox {
     if (this.wasTyping || this.own.rested) this.write(cx);
     const asked = this.shows();
     if (asked) this.openAsk(asked, cx);
+    const change = told(CHANGE);
+    if (change && change.at !== this.changedAt) {
+      this.changedAt = change.at;
+      if (Date.now() - change.at < 5000) this.changePick(change.row, cx);
+    }
   }
   // Decided's rows, none while it's closed, or null with nothing in it.
   pastRows(t, width) {
@@ -1792,12 +1871,15 @@ export class Inbox {
       here(
         [
           ...stopped.map((agent) => ({ key: `stopped ${agent.address}`, agent })),
-          ...are(null),
+          ...are(null).filter(({ group }) => !group.again),
           ...[...requests, ...settled]
             .sort((a, b) => a.number - b.number) // One you settle stays where it was.
             .map((request) => ({ key: requestKey(request), request })),
           ...comments.map((talk) => ({ key: talkOf(talk), talk })),
           ...docs.map((doc) => ({ key: `doc ${doc.path}`, doc })),
+          // What you picked, while its work runs, in the place of which one opens to be changed.
+          ...are(null).filter(({ group }) => group.again),
+          ...pickItems(this.pickRows(shown), this.picks.open).map((item) => ({ ...item, rests: "pick" })),
           // What waits on nobody, under a line of its own.
           ...are("live"),
           ...are("aside"),
@@ -1811,6 +1893,7 @@ export class Inbox {
     const { still } = this.split,
       held = ({ ask, rests: its }) => {
         if (its === "aside" && !this.asides) return 0; // You closed them.
+        if (its === "pick") return 0; // Those hold by themselves (picks.js).
         const rests = ask && still.resting;
         if (rests) still.waits = true;
         return rests || still.of("inbox") ? Infinity : 0;
@@ -1823,6 +1906,7 @@ export class Inbox {
       "inbox",
       drawn.filter(({ open }) => open).map(({ item }) => item),
     );
+    const firstPick = drawn.findIndex(({ item }) => item.rests === "pick" || item.group?.again);
     const before = new Set(this.leaves.map(({ key }) => key));
     this.leaves = drawn.filter(({ going }) => going).map(({ item }) => item);
     for (const item of this.leaves) if (!before.has(item.key)) this.left(item, motion, cx);
@@ -1865,7 +1949,7 @@ export class Inbox {
       ...drawn.flatMap(({ item, open, done }, i) => {
         const { agent, group, ask, request, talk, doc } = item,
           rests = Boolean(item.rests),
-          apart = i === firstDoc && i > 0;
+          apart = (i === firstDoc || i === firstPick) && i > 0;
         const over =
           i === firstLive
             ? [row("live-now", this.liveLine(t).mt(GROUP_APART), { rests: true, margin: GROUP_APART })]
@@ -1880,15 +1964,21 @@ export class Inbox {
             const tall = this.heights.get(item.key);
             const isOpen = ask ? this.answering.opened === idOf(group, ask) : request && this.todo === request.number;
             this.standing = tall && !isOpen ? tall - (apart ? APART : 0) : null;
-            return agent
-              ? this.stoppedRow(t, agent, done)
-              : ask
-                ? this.question(t, group, ask, room, done && item.answer, item.gone, item.rests === "aside" && !done)
-                : request
-                  ? requestRow(this, t, request, room - this.lead + ICON + 2, { done, gone: item.gone, leaves: !open })
-                  : talk
-                    ? this.comments(t, talk, room, done)
-                    : this.doc(t, doc, now, apart, room - this.lead + ICON + 2, done);
+            return item.rests === "pick"
+              ? this.pickedRow(t, item, room).when(apart, (el) => el.mt(APART))
+              : agent
+                ? this.stoppedRow(t, agent, done)
+                : ask
+                  ? this.question(t, group, ask, room, done && item.answer, item.gone, item.rests === "aside" && !done)
+                  : request
+                    ? requestRow(this, t, request, room - this.lead + ICON + 2, {
+                        done,
+                        gone: item.gone,
+                        leaves: !open,
+                      })
+                    : talk
+                      ? this.comments(t, talk, room, done)
+                      : this.doc(t, doc, now, apart, room - this.lead + ICON + 2, done);
           },
           { margin: apart ? APART : 0, rests },
         );
@@ -1977,7 +2067,8 @@ export class Inbox {
     return rows;
   }
   // Whether something that left the list was dealt with, rather than taken back or put elsewhere in it.
-  isSettled({ agent, group, ask, request, talk, doc }) {
+  isSettled({ agent, group, ask, request, talk, doc, rests }) {
+    if (rests === "pick") return false; // It has its check already.
     if (request) {
       const { press } = this.settled.it.get(request.number) ?? {};
       return press?.as ? press.as === "done" : !press && this.dealt.has(request.number);
@@ -2001,6 +2092,7 @@ export class Inbox {
   // As a row starts to leave: what was sent is kept with it, since the board can drop the question while it's still in sight,
   // and its choices close with it.
   left(item, motion, cx) {
+    if (item.rests === "pick") return;
     const { group, ask } = item,
       name = item.agent
         ? `stopped-${item.agent.address}`
@@ -2908,7 +3000,23 @@ export class Inbox {
             });
       return open || this.card.open ? row : card();
     };
-    const body = () => [this.choices(t, group, ask, name, answer, room, gone)];
+    // What a change means by now, where its work has begun or can't be undone.
+    const warns = open ? this.picks.warns((one) => isAsk(one, ask) && !isAnothers(one, ask)) : "";
+    const body = () => [
+      ...(warns
+        ? [
+            div()
+              .id(`warns-${name}`)
+              .pl(8 + this.lead + 6)
+              .pr(8)
+              .pb(6)
+              .line_height(`${LINE_PX}px`)
+              .text_color(t.muted)
+              .child(warns),
+          ]
+        : []),
+      this.choices(t, group, ask, name, answer, room, gone),
+    ];
     // Its Send goes by the words it was drawn for (`send`), so it's drawn again where those are gone too.
     const looks = [
       ask,
@@ -3937,6 +4045,24 @@ export class Inbox {
     return this.quietRow(t, "older-docs", `${count} older waiting`, () => openList());
   }
   // Over the looks that are live already, which are last, since nothing waits on them.
+  pickedRow(t, { pick, many }, room) {
+    const at = { lead: this.lead, high: LINE_PX };
+    if (many)
+      return manyRow(t, many, this.picks.open, at, (cx) => {
+        this.picks.open = !this.picks.open;
+        if (this.picks.open) this.reveal = { first: MANY, last: pickItems(this.picks.shown, true)[many].key };
+        cx.notify();
+      });
+    return pickRow(
+      t,
+      pick,
+      { ...at, room: room - (this.lead - ICON - 2) },
+      {
+        doc: (cx) => this.leave(cx, () => openDoc(pick.path, this.picks.of(pick.row) ?? {})),
+        change: (cx) => this.changePick(pick.row, cx),
+      },
+    );
+  }
   liveLine(t) {
     return h_flex()
       .id("live-now")
@@ -4068,6 +4194,7 @@ const docMark = (t) => h_flex().w(ICON).justify_center().child(div().size(6).rou
 // enough until the doc's own words are known. `gone` is the doc of one whose file isn't there anymore. The words come last,
 // since they cost the most and this runs for every answer of the week on every draw.
 const isAsk = (one, ask) => {
+  if (ask.again) return ask.again.row === one.row; // It's that very answer, opened again.
   if (one.id ? String(ask.id) !== String(one.id) : ask.key !== one.key) return false;
   const path = one.doc ? slash(one.doc) : one.gone;
   if (path && ask.path) {
@@ -4076,6 +4203,22 @@ const isAsk = (one, ask) => {
   }
   return [ask.title, ask.inDoc].some((title) => sameQuestion(one.title, title));
 };
+// Whether a doc still has the question an answer was for. HQ words some its own way, so then it goes by the same choice under the same number.
+function isInDoc({ id, key, title, pick, says, over = [] }, q) {
+  if (id ? String(q.id) !== String(id) : q.key !== key) return false;
+  if (sameQuestion(q.title, title)) return true;
+  const was = [
+    { letter: pick, label: says ?? "" },
+    ...over.map((one) => ({ letter: one.letter, label: one.says ?? "" })),
+  ];
+  return Boolean(id && pick) && sameChoice(pick, was, q.options ?? []) && holdsUp(pick, was, title, q.title);
+}
+// Two sessions can each have asked the same under one number, and with a doc gone only who asked tells them apart.
+const isAnothers = (one, ask) =>
+  !(one.doc && ask.path) &&
+  Boolean(ask.who && one.by) &&
+  ![ask.who, one.by].some((name) => /^hq$/i.test(name)) &&
+  ask.who.toLowerCase() !== one.by.toLowerCase();
 // The numbers of the questions a doc still asks.
 const idsOf = (doc) =>
   stillAsked((toldKept(DOC_QUESTIONS) ?? []).find((one) => one.path === doc.path))
@@ -4123,4 +4266,5 @@ const number = (t, n, color = t.muted) =>
     .child(String(n));
 // The Docs sidebar row opens it, where the person has the page set to open.
 // At one question, for a row that has one.
-const openDoc = (path, ask = null) => run(`tc-docs.read=${path}${ask ? `#${ask.id ?? ask.key}` : ""}`);
+const openDoc = (path, ask = null) =>
+  run(`tc-docs.read=${path}${ask ? `#${ask.id ?? ask.again?.key ?? ask.key}` : ""}`);

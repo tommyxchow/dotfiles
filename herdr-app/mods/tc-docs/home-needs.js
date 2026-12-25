@@ -10,7 +10,8 @@ import { openChange } from "./shared/open-changes.js";
 import { actionButton, labelWidth } from "./shared/actions.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { BLANK } from "./shared/cheer.js";
-import { openList } from "./shared/docs-open.js";
+import { openDoc, openList } from "./shared/docs-open.js";
+import { CHANGE, asGrouped, manyRow, pickItems, pickRow } from "./shared/pick-rows.js";
 import { NAME_GAP, iconPx, named as naming } from "./shared/session-line.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
@@ -638,6 +639,43 @@ function keyed(items, was = new Map()) {
   return out;
 }
 
+// What you picked, while its work runs, under what still needs you, as the Inbox has it. A card that still shows its check comes first.
+const PICKS = "home-picks";
+function picked(t, { needs, motion, asks: own, rest }, cards, room, cx) {
+  const shown = new Set(cards.map(({ item }) => `${item.path ?? ""} ${item.number ?? item.title}`)),
+    picks = (needs?.picks ?? []).filter(({ path, id, title }) => !shown.has(`${path ?? ""} ${id ?? title}`)),
+    at = { lead: 14, gap: 9, px: CARD_X - 3, high: 20, room: room - 2 * CARD_X - 20 }, // Its check is where a card has its dot.
+    grouped = (own.picks = asGrouped(picks, own.picks ?? [], rest.resting)),
+    rows = motion.leaving(PICKS, pickItems(grouped, own.picksOpen), cx, {
+      done: () => false,
+      held: ({ many }) => (many ? 0 : rest.held()),
+      all: true,
+    });
+  if (!rows.length) return [];
+  return [
+    v_flex()
+      .id(PICKS)
+      .pt(cards.length ? 4 : 8)
+      .children(
+        rows.flatMap(({ item: { key, pick, many }, open }) =>
+          motion.folded(`${PICKS}-${key}`, open, () => [
+            many
+              ? hung(
+                  manyRow(t, many, own.picksOpen, { high: at.high, lead: 0 }, (cx) => {
+                    own.picksOpen = !own.picksOpen;
+                    cx.notify();
+                  }),
+                )
+              : pickRow(t, pick, at, {
+                  doc: () => openDoc(pick.path, { id: pick.id, key: pick.question }),
+                  change: () => tell(CHANGE, { row: pick.row, at: Date.now() }),
+                }),
+          ]),
+        ),
+      ),
+  ];
+}
+
 // Another card's answers come under the pointer as one opens, and a second press that quick was meant for the line.
 export const SETTLES = 400;
 
@@ -906,5 +944,6 @@ export function needs(t, view, cx) {
             ),
           ),
       ),
-    );
+    )
+    .children(picked(t, view, cards, room, cx));
 }

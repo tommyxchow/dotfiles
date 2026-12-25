@@ -1,0 +1,128 @@
+// What became of a pick after you made it, so its line stays in the Inbox and on Home while its work runs and goes by itself after. No Herdr
+// imports, so Node can test it.
+//
+// A pick is known to be worked on by the request tied to its question (`activity ask <n> --question 41`), where that stands, or else by the
+// session that asked, while that is at work. With neither, it only settled something.
+
+import { isFrom } from "./activity.js";
+import { sentences } from "./gist.js";
+import { isHq } from "./decision.js";
+
+const MINUTE = 60_000,
+  DAY = 24 * 60 * MINUTE;
+// A session begins on an answer within moments. One that hasn't by then had nothing to do for it.
+const BEGINS_MS = MINUTE,
+  LEAST_MS = 10_000, // A pick with no work behind it stays at least this long.
+  SEEN_MS = 20_000; // It stays this long once you've been there to see it.
+
+// The request a pick is for: the newest of those tied to its question that was still open when you answered.
+export const askFor = (one, asks) =>
+  asks
+    .filter(
+      (ask) =>
+        // Numbers are used again, so one nobody touched for a day is about another question, unless it still waits on this one.
+        (Math.abs(ask.at - one.at) < DAY ||
+          (ask.stands === "needs-you" && ask.at < one.at && ask.questions?.length > 0)) &&
+        (["next", "working", "needs-you"].includes(ask.stands) || ask.went >= one.at - MINUTE) &&
+        isFrom(ask, one),
+    )
+    .sort((a, b) => b.at - a.at)[0] ?? null;
+
+// Where it stands: { state, says, by }, `state` one of
+//   sent      its session has it and hasn't begun
+//   working   it's being worked on, `says` in the session's own words where it said some since
+//   done      that work is finished, `says` what came of it
+//   none      nothing works on it, so it only settled something
+// `run` is the session that asked, { name, address, atWork }, or null when it has ended, and `kept` what's remembered of this pick, { worked, done }.
+export function standsAt(one, { asks = [], run = null, kept = {}, now = Date.now() }) {
+  const ask = askFor(one, asks);
+  if (ask) {
+    const said = ask.at >= one.at ? (sentences(ask.more ?? "")[0] ?? "") : "";
+    if (["live", "done", "answered"].includes(ask.stands)) return { state: "done", says: said, by: ask.by };
+    if (ask.stands === "not-doing") return { state: "none", says: "", by: ask.by };
+    if (ask.stands === "working") return { state: "working", says: said, by: ask.by };
+  }
+  // HQ works on many things at once, so that it's busy says nothing of this one.
+  if (isHq(one.by)) return { state: ask ? "sent" : "none", says: "", by: one.by };
+  if (run?.atWork) return { state: "working", says: "", by: one.by };
+  if (kept.worked) return { state: "done", says: "", by: one.by };
+  return { state: run && now - one.at < BEGINS_MS ? "sent" : "none", says: "", by: one.by };
+}
+
+// The picks whose line still shows, the newest first. `kept` is { from, its: { [row]: { at, worked, done, seen, place, gone } } }, which outlives Herdr:
+// `from` is when this was first looked at, since what you answered before that is in Decided already. Gives { picks, kept }, with `kept` the same
+// object while nothing in it changed. `place` is where in the window you are, `inSight(row)` whether its line is on screen in the window you use,
+// `pointed` whether the pointer is on the list, which then stays as it is, and `read` the docs open now.
+export function picksNow(
+  answers,
+  before,
+  { asks, runOf, place, inSight, pointed = false, read = [], now = Date.now() },
+) {
+  const from = before?.from ?? now,
+    was = before?.its ?? {},
+    its = {},
+    picks = [];
+  for (const one of answers) {
+    if (one.at < from || now - one.at > DAY) continue;
+    const old = was[one.row]?.at === one.at ? was[one.row] : { at: one.at, place };
+    if (old.gone) {
+      its[one.row] = old;
+      continue;
+    }
+    const at = standsAt(one, { asks, run: runOf(one), kept: old, now }),
+      next = { ...old };
+    if (at.state === "working") {
+      next.worked = true;
+      delete next.done;
+      delete next.seen;
+      delete next.then;
+    }
+    if (at.state === "done") {
+      next.done ??= now;
+      // The window can be in front with nobody at the computer, so it takes a sign of you since: the pointer here, or somewhere else opened.
+      next.then ??= place ?? null;
+      if (inSight(one.row) && (pointed || next.then !== (place ?? null))) next.seen ??= now;
+      const isRead = one.doc && read.includes(one.doc);
+      if (!pointed && !isRead && next.seen && now - next.seen >= SEEN_MS) next.gone = true;
+      if (isRead) next.seen = Math.min(next.seen ?? now, now - SEEN_MS); // Gone as soon as you leave its doc.
+    }
+    if (at.state === "none") {
+      // You went on to something else since, after it had its moment.
+      if (next.place !== place) next.moved = true;
+      if (!pointed && next.moved && now - one.at >= LEAST_MS) next.gone = true;
+    }
+    const isSame = JSON.stringify(old) === JSON.stringify(next) && was[one.row] === old;
+    its[one.row] = isSame ? old : next;
+    if (!next.gone) picks.push({ one, ...at });
+  }
+  const isSame =
+    before &&
+    Object.keys(was).length === Object.keys(its).length &&
+    Object.keys(its).every((row) => was[row] === its[row]);
+  return { picks, kept: isSame ? before : { from, its } };
+}
+
+// Whether its own words say it can't be undone, so its line doesn't suggest that it can.
+export const isFinal = ({ title = "", says = "", why = "" }) =>
+  /\b(?:can(?:'|\u2019)?t|cannot|can not) be (?:undone|taken back|reversed)\b|\bno (?:undo|way back)\b/i.test(
+    [title, says, why].join(" "),
+  );
+// What its quiet line says of its work, and what changing it now means, for the line and for when it's open to change.
+export const workSays = ({ state, says }, who) =>
+  says ||
+  {
+    sent: `Sent${who ? ` to ${who}` : ""}`,
+    working: "Working on it",
+    done: `${who || "Its session"} has finished`,
+    none: "",
+  }[state];
+export function changeSays({ one, state }, who) {
+  const its = who || "Its session";
+  if (isFinal(one))
+    return state === "sent"
+      ? "Once it has begun, this can't be undone."
+      : "This can't be undone, but your words still reach the session.";
+  if (state === "working") return `${its} has started on it already, and hears of your change right away.`;
+  if (state === "done") return `The work is done already. ${its} gets your change and undoes what it can.`;
+  return "";
+}

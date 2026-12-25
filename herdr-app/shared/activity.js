@@ -185,6 +185,7 @@ const FIELDS = {
   on: oneLine,
   copy: text,
   questions: (v) => (Array.isArray(v) && v.length ? v.map(oneLine).filter(Boolean) : null),
+  came: (v) => (Array.isArray(v) && v.length ? v.map(oneLine).filter(Boolean) : null),
   own: (v) => v === true,
   back: (v) => v === true,
   asked: (v) => (typeof v === "string" && Date.parse(v)) || 0,
@@ -280,6 +281,10 @@ export function* asksInSteps(lines, all = false) {
       on = line.on ?? was?.on,
       copy = line.copy ?? (stays ? was.copy : ""),
       questions = line.questions ?? (stays ? was.questions : null),
+      // Those it once waited on, which its work still comes from.
+      came = [...new Set([...(line.came ?? was?.came ?? []), ...(was?.questions ?? [])])].filter(
+        (id) => !questions?.includes(id),
+      ),
       own = line.own ? was : stays && was.before;
     asks.set(number, {
       id: line.id,
@@ -295,6 +300,7 @@ export function* asksInSteps(lines, all = false) {
       ...(on && { on }),
       ...(copy && { copy }),
       ...(questions && { questions }),
+      ...(came.length && { came }),
       ...(own && { before: own }),
     });
   }
@@ -324,6 +330,18 @@ function isAbout(ask, { id, doc, by, onBoard }) {
   // Its words can only say which card it stands beside. To be answered by one takes `questions`, since a number in words can be a count.
   if (!ask.questions && docs.length && isIts) return true;
   return numbers.has(number) && (isIts || !doc || (onBoard && !docs.length) || parseInt(number, 10) >= COUNTED_ON);
+}
+// Whether the work an ask stands for is what came of your answer `one`, by the questions it waits on or once did. A small number with no doc
+// can be anyone's, so that takes the same session, or HQ on either side.
+export function isFrom(ask, { id, doc, by, key, who }) {
+  const questions = [...(ask.questions ?? []), ...(ask.came ?? [])],
+    isHqs = (name) => /^hq$/i.test(name || "hq");
+  return (
+    questions.length > 0 &&
+    Boolean(id) &&
+    isAbout({ ...ask, questions }, { id, doc, by, onBoard: Boolean(who) || /^board-/.test(key ?? "") }) &&
+    (Boolean(doc) || parseInt(id, 10) >= COUNTED_ON || isSame(ask.by, by) || isHqs(ask.by) || isHqs(by))
+  );
 }
 // Whether an answer can be all it needs: it has no words to paste, and says which questions it's about or links to nothing but docs.
 const isAnswerable = (ask) => !ask.copy && Boolean(ask.questions || docsOf(ask).length === ask.links.length);
@@ -491,7 +509,7 @@ export class Heard {
     return this.now;
   }
 }
-export const askLine = ({ id, stands, title, more, by, links, on, copy, questions, asked, at }) => ({
+export const askLine = ({ id, stands, title, more, by, links, on, copy, questions, came, asked, at }) => ({
   id,
   kept: true,
   ask: stands,
@@ -503,6 +521,7 @@ export const askLine = ({ id, stands, title, more, by, links, on, copy, question
   ...(on && { on }),
   ...(copy && { copy }),
   ...(questions && { questions }),
+  ...(came && { came }),
   at: new Date(at).toISOString(),
 });
 export const ASK_LINKS_MOST = 4; // A row on Home has a button for each.

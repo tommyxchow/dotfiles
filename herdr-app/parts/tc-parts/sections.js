@@ -93,6 +93,7 @@ import { PageBar } from "./shared/page-bar.js";
 import { wordsBox } from "./shared/own-words.js";
 import { pageColumn, pageLine, pageRow } from "./shared/page-buttons.js";
 import { PAGES } from "./shared/pages.js";
+import { manyRow, pickRow } from "./shared/pick-rows.js";
 import { askIn } from "./shared/red-card.js";
 import { DONE, WHY } from "./shared/failures.js";
 import { dismissMark, failureCard, failureFoot, failureLine, failureStory, rowButton } from "./shared/failure-view.js";
@@ -1074,6 +1075,34 @@ const ROWS = {
           .child(lineCounts(t, { added: "+1,204", removed: "−40" }, TEXT)),
       ],
     ]),
+    part(
+      "What you picked",
+      (t) => {
+        const at = { lead: 14, gap: 8, room: 380, high: 18 },
+          pick = (row, more) =>
+            div()
+              .w(420)
+              .child(
+                pickRow(
+                  t,
+                  { row, title: SHORT.title, words: "The day it was sent", path: "/d.md", change: "Change", ...more },
+                  at,
+                  { doc: none, change: none },
+                ),
+              );
+        return [
+          ["Being worked on", pick("p1", { state: "working", says: "Closing the threads, 40 of 114" })],
+          ["Done", pick("p2", { state: "done", says: "nav-flicker has finished" })],
+          [
+            "With no doc, and can't be undone",
+            pick("p3", { state: "sent", says: "Sent", path: null, change: "Comment" }),
+          ],
+          ["Long", pick("p4", { title: SENTENCE, words: SENTENCE, state: "working", says: SENTENCE })],
+          ["Several", manyRow(t, 3, false, at, none)],
+        ];
+      },
+      { not: { over: "its doc and Change light up as every icon and link does, and the folded line as a row" } },
+    ),
     part("Session in words", (t) => {
       const who = (app) => [{ name: "nav-flicker", app }];
       return [

@@ -1,0 +1,152 @@
+// How long the line of an answered question stays, and what it says meanwhile.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { loadMod } from "../test/fake-host.mjs";
+
+const { changeSays, picksNow, standsAt } = await loadMod("../shared/picked.js");
+const AT = 1_800_000_000_000,
+  S = 1000,
+  MIN = 60 * S,
+  HOUR = 60 * MIN;
+const pick = (id, more = {}) => ({
+    row: `d#${id}`,
+    id: String(id),
+    title: `Q${id}?`,
+    says: "Yes",
+    at: AT,
+    by: "nav",
+    doc: null,
+    ...more,
+  }),
+  ask = (stands, more = {}) => ({
+    number: 1,
+    stands,
+    asked: AT - HOUR,
+    went: AT,
+    at: AT,
+    more: "",
+    by: "nav",
+    questions: ["41"],
+    links: [],
+    ...more,
+  });
+
+// Looks at these picks as time goes on, `see({ ... })` with what holds at that moment. Gives what each line says of its work, by id.
+function look(answers) {
+  let kept = { from: AT - MIN, its: {} };
+  return (after, { asks = [], run = null, place = "home", seen = false, pointed = false, read = [] } = {}) => {
+    const said = picksNow(answers, kept, {
+      asks,
+      runOf: () => run,
+      place,
+      inSight: () => seen,
+      pointed,
+      read,
+      now: AT + after,
+    });
+    kept = JSON.parse(JSON.stringify(said.kept)); // As a restart of Herdr has it.
+    return Object.fromEntries(said.picks.map(({ one, state }) => [one.id, state]));
+  };
+}
+const busy = { name: "nav", address: "t1", atWork: true },
+  idle = { ...busy, atWork: false };
+
+test("a pick stays while its session works on it, and once that's done until you've seen it", () => {
+  const see = look([pick(41)]);
+  assert.deepEqual(see(2 * S, { run: idle }), { 41: "sent" });
+  assert.deepEqual(see(5 * S, { run: busy, place: "chat" }), { 41: "working" });
+  assert.deepEqual(see(3 * HOUR, { run: busy, seen: true }), { 41: "working" }, "however long, and seen or not");
+  assert.deepEqual(see(4 * HOUR, { run: idle }), { 41: "done" });
+  assert.deepEqual(see(9 * HOUR, { run: null }), { 41: "done" }, "nobody was there");
+  assert.deepEqual(see(9.5 * HOUR, { seen: true }), { 41: "done" }, "a window in front with nobody at it");
+  assert.deepEqual(see(9.5 * HOUR + S, { seen: true, place: "chat" }), { 41: "done" });
+  assert.deepEqual(
+    see(9.5 * HOUR + 40 * S, { seen: true, pointed: true }),
+    { 41: "done" },
+    "not from under the pointer",
+  );
+  assert.deepEqual(see(9.5 * HOUR + 41 * S, { seen: true }), {});
+  assert.deepEqual(see(9.5 * HOUR + 42 * S, { run: busy }), {}, "and it doesn't come back");
+});
+
+test("one that's done and never seen goes after a day", () => {
+  const see = look([pick(41)]);
+  see(S, { run: busy });
+  assert.deepEqual(see(23 * HOUR), { 41: "done" });
+  assert.deepEqual(see(25 * HOUR), {});
+});
+
+test("a pick that only settles something goes once you're somewhere else, ten seconds after it at the least", () => {
+  const see = look([pick(41, { by: "hq" })]);
+  assert.deepEqual(see(S), { 41: "none" });
+  assert.deepEqual(see(4 * S, { place: "chat" }), { 41: "none" });
+  assert.deepEqual(see(11 * S), {}, "back again counts too");
+  const stays = look([pick(41, { by: "hq" })]);
+  stays(S);
+  assert.deepEqual(stays(HOUR), { 41: "none" }, "you're still where you picked it");
+  const none = look([pick(41)]);
+  assert.deepEqual(none(2 * S, { run: idle }), { 41: "sent" });
+  assert.deepEqual(none(2 * MIN, { run: idle }), { 41: "none" }, "a session that never began on it");
+});
+
+test("the request tied to its question says where the work stands before the session does", () => {
+  const working = ask("working", { at: AT + MIN, more: "Closing the threads, 40 of 114" });
+  assert.deepEqual(standsAt(pick(41), { asks: [working], run: idle }), {
+    state: "working",
+    says: "Closing the threads, 40 of 114",
+    by: "nav",
+  });
+  assert.equal(standsAt(pick(41), { asks: [ask("live")], run: busy }).state, "done");
+  assert.equal(standsAt(pick(41, { by: "hq" }), { asks: [ask("working")] }).state, "working");
+  assert.equal(standsAt(pick(41), { asks: [ask("not-doing")], run: null }).state, "none");
+  const later = ask("live", { questions: undefined, came: ["41", "57"], asked: AT - 30 * HOUR });
+  assert.equal(
+    standsAt(pick(41), { asks: [later], run: busy }).state,
+    "done",
+    "asked long before, and no more waiting on it",
+  );
+  const waited = ask("needs-you", { asked: AT - 40 * HOUR, went: AT - 30 * HOUR, at: AT - 30 * HOUR });
+  assert.equal(standsAt(pick(41, { by: "hq" }), { asks: [waited] }).state, "sent", "it waited more than a day for you");
+  const hqs = ask("working", { by: "hq", links: ["/other.md"] }),
+    sent = pick(41, { doc: "/nav.md", by: "nav", who: "nav", key: "41|nav|x" });
+  assert.equal(standsAt(sent, { asks: [{ ...hqs, links: [] }], run: null }).state, "working", "HQ's own request on it");
+  const webs = ask("live", { by: "web", questions: ["1"], links: ["/web.md"] });
+  assert.equal(
+    standsAt(pick(1, { doc: "/nav.md" }), { asks: [webs], run: busy }).state,
+    "working",
+    "another doc's question 1",
+  );
+  assert.equal(standsAt(pick(1), { asks: [{ ...webs, links: [] }], run: busy }).state, "working", "another session's");
+  const old = ask("live", { asked: AT - 90 * HOUR, went: AT - 80 * HOUR, at: AT - 80 * HOUR });
+  assert.equal(
+    standsAt(pick(41), { asks: [old], run: busy }).state,
+    "working",
+    "another question had that number before",
+  );
+});
+
+test("an open doc keeps its line, which goes as you leave the doc", () => {
+  const see = look([pick(41, { doc: "/d" })]);
+  see(S, { run: busy });
+  assert.deepEqual(see(MIN, { read: ["/d"] }), { 41: "done" });
+  assert.deepEqual(see(HOUR, { read: ["/d"], seen: true }), { 41: "done" });
+  assert.deepEqual(see(HOUR + S), {});
+});
+
+test("what you answered before this was ever here has no line", () => {
+  const { picks, kept } = picksNow([pick(41)], null, {
+    asks: [],
+    runOf: () => busy,
+    place: "",
+    inSight: () => false,
+    now: AT + S,
+  });
+  assert.deepEqual([picks, kept], [[], { from: AT + S, its: {} }]);
+});
+
+test("one that can't be undone never says that it can", () => {
+  const final = pick(41, { title: "Close these 114? The emails can't be undone" });
+  assert.match(changeSays({ one: final, state: "working" }, "nav"), /can't be undone/);
+  assert.match(changeSays({ one: pick(41), state: "done" }, "nav"), /undoes what it can/);
+  assert.match(changeSays({ one: pick(41), state: "working" }, "nav"), /has started on it already/);
+});

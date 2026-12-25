@@ -182,6 +182,7 @@ export function answered(lines) {
         at,
         entry,
         by,
+        ...(one.who && { who: one.who }), // Whose question it was, where that isn't who the answers went to.
         doc: one.doc || null,
         back: one.back,
         askers: [by, ...askersOf(one)],
