@@ -158,7 +158,7 @@ cat >"$shared" <<JSON
 JSON
 out=$(run)
 has '"Old choice" asks in the Inbox' "a doc only another section names is listed"
-has "tc-docs.mark-done=$native/docs/old/plan.md" "its line has the command that clears it"
+has "herdr-app do 'tc-docs.mark-done=$native/docs/old/plan.md'." "its line has the command that clears it"
 lacks '"The menu" asks in the Inbox' "a doc a Needs you line names is not listed"
 has 'Question 4 on the board names ~/docs/login/My picks.md' "a line whose doc no longer asks is listed, with a space in its name and a bold number"
 lacks 'Question 3 on the board names' "a line whose doc still asks is not listed"

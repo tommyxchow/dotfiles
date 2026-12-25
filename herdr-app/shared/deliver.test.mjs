@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod } from "../test/fake-host.mjs";
+import { keyless } from "./send.js";
 
 const { bothFailed, deliver, isHeld, sendBoth } = await loadMod("../shared/deliver.js");
 const after = async (said, ms) => {
@@ -276,4 +277,10 @@ test("a press that failed is told of the answer it was for, and not of one sent 
   await both({ reply: { code: 1, stdout: "", stderr: '{"error":{"message":"t1 has finished"}}' } });
   assert.equal(bothFailed("t1", 1), "Couldn't send both: t1 has finished.");
   assert.equal(bothFailed("t1", Date.now() + 1), null);
+});
+
+test("what a key would send never reaches a terminal with the words", () => {
+  assert.equal(keyless("one\r\ntwo\n\tthree é 🙂"), "one\ntwo\n\tthree é 🙂");
+  const esc = String.fromCharCode(27);
+  assert.equal(keyless(`a${esc}[201~\rrm -rf x\u0003b\u009b`), "a [201~\nrm -rf x b ");
 });

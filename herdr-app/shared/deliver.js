@@ -9,7 +9,7 @@ import { setShared, terminals } from "./one-read.js";
 import { textButton } from "./buttons.js";
 import { textPx } from "./lines.js";
 import { TEXT } from "./look.js";
-import { sendFailure } from "./send.js";
+import { keyless, sendFailure } from "./send.js";
 import { tipOn } from "./tip.js";
 
 const LONGEST_MS = 600_000;
@@ -175,7 +175,7 @@ export async function hasArrived(address, { text, since, last, until = 0 }, cx) 
     try {
       const { code, stdout } = await exec(
         "node",
-        [`${appHome()}/mods/tc-side/finish.mjs`, "arrived", address, String(since), text],
+        [`${appHome()}/mods/tc-side/finish.mjs`, "arrived", address, String(since), keyless(text)],
         { timeout: LOOK_MS },
       );
       if (code === 0) got = stdout.trim();
@@ -244,7 +244,7 @@ async function draftEnds(address, began, cx) {
 const HELD_TOO_LONG = "words of yours were waiting there for ten minutes. Send or clear those, then send again";
 // Whether it went. Where the box can be read it's stopped before herdr-core would paste it behind a draft begun since.
 async function send(address, words, isReadable, seen, cx) {
-  const args = ["send", address, words],
+  const args = ["send", address, keyless(words)],
     began = Date.now(),
     timeout = isReadable ? BEHIND_MS : LONGEST_MS,
     turn = sessionAt(address)?.turn;

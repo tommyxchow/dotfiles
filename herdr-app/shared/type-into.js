@@ -9,6 +9,7 @@ import { goToSession } from "./doc-session.js";
 import { called } from "./hq.js";
 import { textPx } from "./lines.js";
 import { TEXT } from "./look.js";
+import { keyless } from "./send.js";
 import { iconPx, programAt } from "./session-line.js";
 import { isAgent } from "./sessions.js";
 import { findNode } from "./sidebar.js";
@@ -42,7 +43,7 @@ export async function typeInto(to, words, doc, cx) {
   if (typing) return false;
   typing = true;
   try {
-    return await type(to, words, doc, cx);
+    return await type(to, keyless(words), doc, cx);
   } finally {
     typing = false;
   }

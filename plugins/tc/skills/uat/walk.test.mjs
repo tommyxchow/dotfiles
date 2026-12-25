@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
+import http from "node:http";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -12,6 +13,7 @@ import {
   parseDetect,
   pickScenes,
   planCut,
+  serveOutput,
   toSrt,
 } from "./walk.mjs";
 import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
@@ -169,4 +171,30 @@ test("loadPlaywright uses the project's own Playwright", async (t) => {
   await writeFile(path.join(pkg, "index.js"), "module.exports = { chromium: 'the project copy' };");
 
   assert.equal(loadPlaywright(path.join(project, "src")).chromium, "the project copy");
+});
+
+test("only the recorder's own page can read a frame or send it one", async () => {
+  const dir = tempFolder("walk-serve-");
+  await mkdir(path.join(dir, "raw"), { recursive: true });
+  await writeFile(path.join(dir, "raw", "1.jpg"), "a frame");
+  const { url, close } = await serveOutput(dir),
+    { port } = new URL(url);
+  const ask = (method, at, headers) =>
+    new Promise((done, failed) => {
+      const req = http.request({ host: "127.0.0.1", port, method, path: at, headers }, (res) => {
+        res.resume();
+        res.on("end", () => done(res.statusCode));
+      });
+      req.on("error", failed);
+      req.end();
+    });
+  const own = `127.0.0.1:${port}`;
+  try {
+    assert.equal(await ask("GET", "/files/raw/1.jpg", { host: own }), 200);
+    assert.equal(await ask("POST", "/upload/contact-sheet.png", { host: own, origin: `http://${own}` }), 204);
+    assert.equal(await ask("POST", "/upload/contact-sheet.png", { host: own, origin: "https://evil.example" }), 403);
+    assert.equal(await ask("GET", "/files/raw/1.jpg", { host: `evil.example:${port}` }), 403);
+  } finally {
+    close();
+  }
 });

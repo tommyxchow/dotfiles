@@ -88,6 +88,7 @@ out_old="$sets/$checkout/.$set_name.old"
 # A fixed place, since its path shows in a photo, and a short one, since macOS
 # caps a socket's path at 104 characters.
 work="/tmp/photos-$checkout"
+[ ! -e "$work" ] || [ -O "$work" ] || die "$work belongs to another account on this computer"
 started=$SECONDS
 # The person's own Herdr settings and state folder, named before HOME changes.
 export TRY_SOURCE_HOME="${TRY_SOURCE_HOME:-$HOME/.config/herdr-app}" XDG_STATE_HOME="$state"

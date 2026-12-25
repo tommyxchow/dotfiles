@@ -30,7 +30,7 @@ const CHECKS =
     "(?:ci|checks?|tests?|suites?|reviews?|reviewers?|(?:ci|tests?|review|suite|check) (?:runs?|jobs?|watch))",
   ASKS = "(?:prs?|pull requests?|drafts?|issues?|tickets?|questions?|picks?|choices?)";
 const ABOUT =
-  "(?: (?:in|on|for|of|by|and|now|again|just|agent|round|the|a|its|my|this|that|it|them|background|fresh|main|windows|macos|mac|last|latest|final|whole|full|both|each|commits?|machines|push|diff|branch|branches|changes?|ci|prs?|github|#?[0-9]+|[0-9a-f]{7,40}))*";
+  "(?: (?:in|on|for|of|by|and|now|again|just|agent|round|the|a|its|my|this|that|it|them|background|fresh|main|windows|macos|mac|last|latest|final|whole|full|both|each|commits?|machines|push|diff|branch|branches|changes?|ci|prs?|github|#?[0-9]+|(?=[0-9]*[a-f])[0-9a-f]{7,40}))*";
 const LEAD = "(?:(?:with|while|only|just|now|and|so) )*";
 const CHECK = new RegExp(`^${LEAD}${WHICH}(?:${CHECKS}|${ASKS})${ABOUT}$`);
 const CHECK_RUNS = new RegExp(

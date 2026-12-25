@@ -148,3 +148,9 @@ test("a close that leaves something running is told from one where only CI, a te
   );
   assert.deepEqual(NOTHING.filter(saysRunning), [], "these say nothing of mine runs");
 });
+
+test("a close with many long numbers in it is read at once", () => {
+  const began = performance.now();
+  saysRunning(`CI is still running on ${"1234567 ".repeat(24)}zebra.`);
+  assert.ok(performance.now() - began < 1000);
+});

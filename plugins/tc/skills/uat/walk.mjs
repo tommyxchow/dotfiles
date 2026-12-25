@@ -794,8 +794,14 @@ const UPLOADS = new Set(["contact-sheet.png", "walk.webm"]);
 const COMPOSED_FRAME = /^frames\/\d{6}\.jpg$/;
 
 // Serves the frames to the processing page and takes its uploads, on loopback only.
-async function serveOutput(outDir) {
+export async function serveOutput(outDir) {
   const server = http.createServer(async (req, res) => {
+    // Any site open in a browser can send requests here, so only this page's own count.
+    const own = `127.0.0.1:${server.address().port}`;
+    if (req.headers.host !== own || (req.headers.origin ?? `http://${own}`) !== `http://${own}`) {
+      res.writeHead(403).end();
+      return;
+    }
     const url = new URL(req.url, "http://127.0.0.1");
     if (req.method === "GET" && url.pathname === "/") {
       res.writeHead(200, { "content-type": "text/html" }).end(PROCESS_PAGE);

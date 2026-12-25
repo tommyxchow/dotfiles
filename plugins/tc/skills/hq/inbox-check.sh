@@ -45,7 +45,7 @@ found=$(needs_you=$(section "Needs you" | tr -d '\r') jq -r --arg home "$home" '
   | ($docs[] | select((.asked // .at) >= $since) | "\t\(.path)\t\(.title)",
       ((.path | short) as $path
       | select(any($lines[]; contains($path)) | not)
-      | "\"\(.title)\" asks in the Inbox, but no Needs you line names it. If its choice is settled, run: herdr-app do \"tc-docs.mark-done=\(.path)\". If it is still open, name \($path) on its line there; if it is another session'"'"'s, leave it.")),
+      | "\"\(.title)\" asks in the Inbox, but no Needs you line names it. If its choice is settled, run: herdr-app do \("tc-docs.mark-done=\(.path)" | @sh). If it is still open, name \($path) on its line there; if it is another session'"'"'s, leave it.")),
     ($lines[] | . as $line
       | (capture("^- (?:\\*\\*)?(?<number>[0-9]+)(?:\\.|\\*\\*|(?= \\())") // empty).number as $number
       | (select(any($asking[]; . as $path | $line | contains($path)) | not)
