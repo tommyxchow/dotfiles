@@ -167,6 +167,22 @@ test("what lights up under the pointer does it at once, since Herdr lays out the
   }
 });
 
+test("what passes under the pointer on a long page lights up once the page has stopped", () => {
+  const m = moving(),
+    draws = [];
+  let moves = true;
+  m.motion.scrolling = () => moves;
+  m.cx.notify = () => draws.push(1);
+  m.motion.lights(m.cx);
+  m.motion.lights(m.cx);
+  assert.deepEqual([m.waiting(), draws.length], [1, 0], "all the rows that pass share one wait");
+  m.next();
+  assert.deepEqual([m.waiting(), draws.length], [1, 0]);
+  moves = false;
+  m.next();
+  assert.deepEqual([m.waiting(), draws.length], [0, 1]);
+});
+
 test("a pointer over what only lights up draws nothing again, and over what more hangs on it does", () => {
   const { cx, on: draw } = moving();
   let draws = 0;

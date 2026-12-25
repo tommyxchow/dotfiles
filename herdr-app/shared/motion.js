@@ -496,10 +496,10 @@ export class Motion {
       cx.notify();
       return;
     }
-    if (this.waits) return;
-    this.waits = true;
+    if (this.lightsSoon) return;
+    this.lightsSoon = true;
     cx.timer.after(NEXT, (cx) => {
-      this.waits = false;
+      this.lightsSoon = false;
       this.lights(cx);
     });
   }
