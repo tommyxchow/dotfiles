@@ -8,7 +8,7 @@ import { giveBack, justGave } from "./carry-on.js";
 import { ICON, lookOf, raised } from "./look.js";
 import { inDraw } from "./one-read.js";
 import { follow } from "./lists.js";
-import { draws, drew } from "./stalls.js";
+import { asksFor, draws, drew } from "./stalls.js";
 import { followCodeFont } from "./code-font.js";
 import { drawnBy } from "./counted.js";
 import { CUT, failed, kindOf } from "./error-log.js";
@@ -453,7 +453,7 @@ export class Motion {
     this.drawsAgain = true;
     this.cx.timer.after(ms + LATE_MS + NEXT, (cx) => {
       this.drawsAgain = false;
-      cx.notify();
+      this.asks("what goes on moving", cx);
     });
   }
 
@@ -535,7 +535,7 @@ export class Motion {
       this.cx.timer.after(NEXT, (cx) => {
         this.coming.delete(id);
         this.settled.add(id);
-        cx.notify();
+        this.asks("something new coming in", cx);
       });
     }
     return false;
@@ -558,7 +558,7 @@ export class Motion {
       this.cx?.timer.after(on ? (was.up ? 0 : NEXT) : AWAY.duration + NEXT, (cx) => {
         if (was.on === on) {
           was.up = on;
-          cx.notify();
+          this.asks("what comes with the pointer", cx);
         }
       });
     }
@@ -584,7 +584,11 @@ export class Motion {
   // next try, less and less often. The rows of a virtual list are drawn after that, so theirs ask by themselves.
   turnSoon() {
     this.turns = !this.whole;
-    if (this.whole) this.cx?.timer.after(NEXT, (cx) => cx.notify());
+    if (this.whole) this.cx?.timer.after(NEXT, (cx) => this.asks("icons ready to turn", cx));
+  }
+  // For the minute's line in the log, with whose view it is.
+  asks(why, cx) {
+    asksFor(`${why}: ${this.panel}`, cx);
   }
 
   // Where an icon that turns is, or null while it holds still, which is one drawing and not all of them. It takes as long
@@ -711,7 +715,7 @@ export class Motion {
       cx.timer.after(ms, (cx) => {
         if (this.folds.get(id)?.turn === turn) {
           then();
-          cx.notify();
+          this.asks("a fold", cx);
         }
       });
     if (held?.ready && !open && cx) {
@@ -773,7 +777,7 @@ export class Motion {
       now = Date.now();
     const look = (one, ms) => {
       one.until = now + ms;
-      cx?.timer.after(ms, (cx) => cx.notify());
+      cx?.timer.after(ms, (cx) => this.asks("rows that go", cx));
     };
     for (const item of was)
       if (!here.has(item.key) && !going.has(item.key)) {
@@ -806,7 +810,7 @@ export class Motion {
     for (const [key, one] of going)
       if (!one.open && !this.folds.has(`${name}-${key}`)) {
         going.delete(key);
-        cx?.timer.after(0, (cx) => cx.notify());
+        cx?.timer.after(0, (cx) => this.asks("rows that went", cx));
       }
     const drawn = items.map((item) => ({ item, going: false, open: true, done: false }));
     // Each after what was drawn right above it, so one that finishes leaving never moves another that hasn't.

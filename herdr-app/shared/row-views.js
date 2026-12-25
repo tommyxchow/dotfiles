@@ -8,6 +8,7 @@ import { checking, theme } from "herdr";
 import { takeOver } from "./carry-on.js";
 import { dress } from "./look.js";
 import { Motion, NEXT } from "./motion.js";
+import { asksFor } from "./stalls.js";
 import { Tips } from "./tip.js";
 
 // The rows of a long list that is itself in a row, like your requests on Home, each a view of its own too. They go when that one does.
@@ -281,7 +282,7 @@ export class RowViews {
       own.entity.release();
       this.views.delete(id);
     }
-    if (made) cx.notify();
+    if (made) asksFor("rows that are new", cx);
   }
 }
 

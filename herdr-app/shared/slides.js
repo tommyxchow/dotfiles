@@ -9,6 +9,7 @@
 import { div } from "gpui-kit";
 import { settings } from "herdr";
 import { GLIDE, HELD, NEXT, isStill, sprung, windowTall } from "./motion.js";
+import { asksFor } from "./stalls.js";
 
 // How long the spring takes to settle, with room for a draw that comes late.
 const SETTLES_MS = 400;
@@ -121,12 +122,12 @@ export class Slides {
     cx.timer.after(NEXT, (cx) => {
       if (this.turn !== turn) return;
       this.left = Date.now();
-      cx.notify();
+      asksFor("rows that slide", cx);
     });
     cx.timer.after(NEXT + SETTLES_MS, (cx) => {
       if (this.turn !== turn) return;
       this.rest();
-      cx.notify();
+      asksFor("rows that slide", cx);
     });
   }
   // The list was out of sight, so whatever changed meanwhile isn't news.
