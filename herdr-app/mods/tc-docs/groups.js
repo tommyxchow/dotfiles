@@ -1,0 +1,540 @@
+// Pictures of one thing in the room of one: arrows on the picture, and under it, on one line, its words and a small picture of each.
+// A doc says it with the pictures on touching lines (`nth` in shared/markdown.js). All of a group is drawn where its first picture is, and
+// the others take no room of their own, so everything that goes to a picture first asks `groupAt` where that is.
+//
+// Herdr moves the slide by itself: every picture has a place on one long track, and only the track's `left` changes. The one before
+// and the one after are drawn too while the pointer is on the group, outside what shows, so a press never waits for a file.
+
+import { appHome, exec } from "herdr";
+import * as fs from "fs/promises";
+import { div, image, svg } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { iconButton } from "./shared/buttons.js";
+import { figures, figuresPx } from "./shared/figures.js";
+import { textPx } from "./shared/lines.js";
+import { TEXT, lookOf, raised } from "./shared/look.js";
+import { HELD, isStill } from "./shared/motion.js";
+import { AROUND_IMAGE, captionOf, imageBox, within } from "./shared/page.js";
+import { tipOn } from "./shared/tip.js";
+import { questionsIn, startOf } from "./questions.js";
+
+const GOES = { duration: 240, easing: "ease-out" },
+  GONE_MS = GOES.duration + 80; // When the one that left isn't drawn any more, with room for a late frame.
+const APART = 12, // Between two pictures on the track.
+  ARROW = 40,
+  INSET = 12;
+const SMALL = 36, // How tall a small picture is, and how wide at least and at most.
+  LEAST = 24,
+  MOST = 96,
+  RING = 3, // What the ring of the one you're on takes on each side.
+  TIGHT = 2,
+  UNDER = 8;
+const MARK = 20, // A mark beside the count, with its gap.
+  WORDS = 220, // What a picture's words keep beside the small ones.
+  LINE = 19;
+const LEAST_HIGH = 240,
+  OVER = 1.25,
+  WINDOW = 9 / 16;
+const LIMIT_MS = 20_000,
+  FEW = 12; // How many small copies are made in one go.
+
+const known = new WeakMap(); // Every draw asks, for every piece.
+// The group a doc's piece is in, as { first, all, names }, or null. The pictures of a question never are, from the ones right above it to
+// the next heading, since you choose by seeing them all at once.
+export function groupAt(doc, index) {
+  if (!known.has(doc)) {
+    const { blocks } = doc,
+      groups = new Map(),
+      times = new Map(),
+      asked = new Set();
+    for (const q of questionsIn(doc))
+      for (let i = startOf(doc, q); i < blocks.length && (i <= q.at || !/^h\d$/.test(blocks[i].kind)); i++)
+        asked.add(i);
+    blocks.forEach(({ nth, src }, i) => {
+      if (nth === undefined) return;
+      const first = i - nth;
+      if (asked.has(first)) return;
+      groups.set(i, nth ? groups.get(first) : { first, all: [], names: new Map() });
+      const { all, names } = groups.get(i),
+        time = times.get(src) ?? 0;
+      all.push(i);
+      names.set(i, `${doc.key}|${src}|${time}`); // A file can be in several groups, and each remembers its own.
+      times.set(src, time + 1);
+    });
+    known.set(doc, groups);
+  }
+  return known.get(doc).get(index) ?? null;
+}
+// Where a piece is in the page: its own place, or its group's.
+export const seatOf = (doc, index) => groupAt(doc, index)?.first ?? index;
+
+// A group's room, the same for each of its pictures: as wide as the widest has alone, and as tall as the tallest, but only a little over
+// what the wide ones need, so one upright picture fits in and doesn't put a gap around all of those. `sizes` has the ones known so far.
+export function roomOf(sizes, across) {
+  const boxes = sizes.map((size) => imageBox(size, across)),
+    box = boxes.reduce((most, one) => (one.wide > most.wide ? one : most), boxes[0] ?? { wide: across.column, out: 0 });
+  const tall = Math.max(LEAST_HIGH, across.height - AROUND_IMAGE, Math.round((across.least ?? 0) * WINDOW)),
+    highs = sizes.map((size) => within(size, box.wide - 2, Infinity).high + 2),
+    flat = sizes.flatMap(({ width, height }, i) => (width >= height ? [highs[i]] : [])),
+    most = flat.length ? Math.round(OVER * Math.max(box.wide * WINDOW, ...flat)) : Infinity;
+  return { ...box, high: highs.length ? Math.min(tall, most, Math.max(...highs)) : Math.round(box.wide * WINDOW) };
+}
+const smallSize = (size) => {
+  if (!size) return { wide: 64, high: SMALL };
+  const wide = Math.min(MOST, Math.max(LEAST, Math.round((SMALL * size.width) / size.height)));
+  return { wide, high: Math.min(SMALL, Math.max(8, Math.round((wide * size.height) / size.width))) };
+};
+
+export class Groups {
+  constructor() {
+    this.seen = new Map(); // Each picture someone went to, by its doc, file and which one of them it is in the doc's groups -> when, as a count.
+    this.count = 0;
+    this.slides = new Map(); // Each group's track, by its place in its doc.
+    this.starts = new Map(); // The first small picture that shows, where they don't all fit.
+    this.near = null; // The group under the pointer.
+    this.small = new Map(); // A picture's copy -> its small one, or null while that's made.
+    this.waiting = [];
+  }
+  // The one that shows: the last you went to that's still there, also once the doc was saved.
+  shown(doc, group) {
+    let at = group.first,
+      last = 0;
+    for (const i of group.all) {
+      const when = this.seen.get(group.names.get(i)) ?? 0;
+      if (when > last) [at, last] = [i, when];
+    }
+    return at;
+  }
+  // The one that's drawn while you went to none counts for less than any you go to, and stays too when one is put before it.
+  drawn(doc, group, index) {
+    if (!group.all.some((i) => this.seen.has(group.names.get(i)))) this.seen.set(group.names.get(index), 0.5);
+  }
+  // Without a slide, for whatever goes to that picture from elsewhere.
+  show(doc, index) {
+    const group = groupAt(doc, index);
+    if (group) this.seen.set(group.names.get(index), ++this.count);
+  }
+  slide(key, index) {
+    const now = this.slides.get(key);
+    if (now?.at === index) return now;
+    const fresh = { id: ++this.count, at: index, pos: 0, left: [], run: null };
+    this.slides.set(key, fresh);
+    return fresh;
+  }
+  // The way it goes is the way of the press, also from the first small picture to the last. A press halfway goes on from there.
+  go(doc, group, to, cx) {
+    const from = this.shown(doc, group),
+      key = `${doc.key}|${group.first}`;
+    if (to === from || !group.all.includes(to)) return;
+    const slide = this.slide(key, from);
+    this.show(doc, to);
+    if (!isStill()) {
+      const pos = slide.pos + Math.sign(to - from),
+        run = {};
+      Object.assign(slide, {
+        left: [...slide.left, { pos: slide.pos, index: from }].filter((one) => one.pos !== pos).slice(-2),
+        pos,
+        at: to,
+        run,
+      });
+      cx.timer.after(GONE_MS, (cx) => {
+        if (slide.run !== run) return;
+        slide.left = [];
+        cx.notify();
+      });
+    }
+    cx.notify();
+  }
+  // Where another picture of the group is in the pane, for one that flies back there: `from` is where the one that was pressed is.
+  placeIn({ from, room }, size) {
+    if (!room) return null;
+    const { wide, high } = within(size, room.wide - 2, room.high - 2);
+    return {
+      x: from.x + (from.width - wide) / 2,
+      y: from.y + (from.height - high) / 2,
+      width: wide,
+      height: high,
+    };
+  }
+  step(doc, index, by, cx) {
+    const group = groupAt(doc, index);
+    if (group) this.go(doc, group, this.shown(doc, group) + by, cx);
+  }
+
+  // The small copy of a picture, or null until there is one. Drawn from the whole file, eleven 4K pictures would hold 360 MB.
+  smallOf(path, size, cx) {
+    if (!path) return null;
+    if (!this.small.has(path)) {
+      const { wide, high } = smallSize(size),
+        make = size && size.width > 3 * wide;
+      this.small.set(path, make ? null : path);
+      if (make) {
+        this.waiting.push({ path, width: 2 * wide, height: 2 * high });
+        this.make(cx);
+      }
+    }
+    return this.small.get(path);
+  }
+  make(cx) {
+    if (this.making) return;
+    this.making = true;
+    cx.spawn(async (cx) => {
+      const home = appHome().replace(/\\/g, "/"),
+        folder = this.waiting[0].path.split("/")[0],
+        there = async () => new Set(await fs.readdir(`${home}/${folder}`).catch(() => [])),
+        nameOf = (path) => path.replace(/\.\w+$/, "-small.png");
+      await cx.sleep(0); // The rest of the group is asked for in the same draw.
+      while (this.waiting.length) {
+        const some = this.waiting.splice(0, FEW),
+          before = await there(),
+          jobs = some.filter(({ path }) => !before.has(nameOf(path).split("/").at(-1)));
+        if (jobs.length)
+          await exec(
+            "node",
+            [
+              `${home}/mods/tc-side/small-picture.mjs`,
+              JSON.stringify(
+                jobs.map(({ path, width, height }) => ({
+                  from: `${home}/${path}`,
+                  to: `${home}/${nameOf(path)}`,
+                  width,
+                  height,
+                })),
+              ),
+            ],
+            { timeout: LIMIT_MS },
+          ).catch((e) => console.log(`tc-docs: no small pictures: ${e?.message ?? e}`));
+        const now = await there();
+        // One that couldn't be made is drawn as it is.
+        for (const { path } of some)
+          this.small.set(path, now.has(nameOf(path).split("/").at(-1)) ? nameOf(path) : path);
+        cx.notify();
+      }
+      this.making = false;
+    });
+  }
+
+  // What drawPiece takes as `group`, for the picture that shows. `picture(i)` is what's known of one, and `marks(i)` says whether a comment is
+  // on it and whether it's new.
+  parts(t, { doc, group, index, room, column, picture, marks }, cx) {
+    const key = `${doc.key}|${group.first}`,
+      { all } = group,
+      nth = all.indexOf(index),
+      slide = this.slide(key, index),
+      far = room.wide + APART;
+    this.drawn(doc, group, index);
+    const turn = (by) => (cx) => this.step(doc, index, by, cx);
+    const uneven = all.some((i) => {
+      const { size } = picture(i),
+        fits = size && within(size, room.wide - 2, room.high - 2);
+      return fits && (fits.wide < room.wide - 4 || fits.high < room.high - 4);
+    });
+    const plainly = (i, path) => {
+      const { size } = picture(i),
+        { wide, high } = size
+          ? within(size, room.wide - 2, room.high - 2)
+          : { wide: room.wide - 2, high: room.high - 2 };
+      return div()
+        .flex_none()
+        .rounded(8)
+        .border_1()
+        .border_color(t.border)
+        .child(image(path).w(wide).h(high).rounded(7));
+    };
+    const cell = (pos, name) =>
+      h_flex()
+        .id(`cell-${name}`)
+        .absolute()
+        .top(0)
+        .left(pos * far)
+        .w(room.wide)
+        .h(room.high)
+        .items_center()
+        .justify_center();
+    const stage = (el) => {
+      const beside = this.near === key || slide.left.length ? [-1, 1] : [],
+        others = [
+          ...slide.left.filter((one) => all.includes(one.index)), // A save can have taken it out.
+          ...beside
+            .map((by) => ({ pos: slide.pos + by, index: all[nth + by] }))
+            .filter((one) => one.index !== undefined && !slide.left.some(({ pos }) => pos === one.pos)),
+        ];
+      const { path, size, loading } = picture(index),
+        gone = !path && !loading, // Its words say so in the middle of the room.
+        soft = slide.left.length && size ? this.smallOf(path, size, cx) : null; // Under one that Herdr is still opening.
+      return (
+        div()
+          .id(`stage-${key}`)
+          .relative()
+          .flex_none()
+          .w(room.wide)
+          .h(room.high)
+          .rounded(8)
+          .overflow_hidden()
+          .when(uneven || gone, (e) => e.bg(lookOf(t).over))
+          .on_hover((on, cx) => {
+            if (on) this.near = key;
+            else if (this.near === key) this.near = null;
+            cx.notify();
+          })
+          // Herdr opens a picture that's out of sight, and hands it to the graphics card only as it comes in, which stops the window for 50 to 70ms
+          // with a 4K one (2026-12-25). A dot of each nobody can see has that over with before the press.
+          .children(
+            others.flatMap(({ index }) => {
+              const { path } = picture(index);
+              return path ? [image(path).absolute().top(1).left(1).w(1).h(1).opacity(0)] : [];
+            }),
+          )
+          .child(
+            div()
+              .id(`track-${key}-${slide.id}`)
+              .absolute()
+              .top(0)
+              .left(-slide.pos * far)
+              .transition("left", slide.left.length ? GOES : HELD)
+              .children(
+                others.flatMap(({ pos, index }) => {
+                  const { path } = picture(index);
+                  return path ? [cell(pos, pos).child(plainly(index, path))] : [];
+                }),
+              )
+              .children(soft ? [cell(slide.pos, "soft").child(plainly(index, soft))] : [])
+              .child(cell(slide.pos, slide.pos).child(el)),
+          )
+          .children([
+            this.arrow(t, `group-prev-${key}`, -1, nth > 0, room, turn(-1)),
+            this.arrow(t, `group-next-${key}`, 1, nth < all.length - 1, room, turn(1)),
+          ])
+      );
+    };
+    return {
+      id: key,
+      ...room,
+      stage,
+      foot: (words) => this.foot(t, key, words, { doc, group, nth, room, column, picture, marks }, cx),
+    };
+  }
+  // With nowhere to go it can't be seen, and still takes the press, or one too many at the last picture would enlarge it.
+  arrow(t, id, by, on, room, press) {
+    const chevron = () =>
+      svg(`mods/tc-docs/chevron-${by < 0 ? "left" : "right"}.svg`)
+        .size(ARROW / 2)
+        .flex_none();
+    return div()
+      .id(`${id}-at`)
+      .absolute()
+      .top(Math.round((room.high - ARROW) / 2))
+      .map((e) => (by < 0 ? e.left(INSET) : e.right(INSET)))
+      .rounded_full()
+      .border_1()
+      .border_color(t.foreground + "33") // It has to be found on a picture as dark as it is.
+      .bg(t.popover)
+      .map(raised.tip)
+      .opacity(on ? 1 : 0)
+      .transition("opacity", 120)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .child(
+        on
+          ? iconButton(
+              id,
+              chevron(),
+              true,
+              t,
+              (cx) => {
+                cx.stop_propagation();
+                press(cx);
+              },
+              by < 0 ? "Previous image" : "Next image",
+              ARROW / 2,
+            )
+              .size(ARROW - 2)
+              .text_color(t.foreground)
+          : h_flex()
+              .size(ARROW - 2)
+              .items_center()
+              .justify_center()
+              .child(chevron().text_color(t.dim)),
+      );
+  }
+  // The words of the one that shows, which one it is, and the small ones. It's as tall as the longest words need, so nothing under it moves.
+  foot(t, key, words, { doc, group, nth, room, column, picture, marks }, cx) {
+    const { all } = group,
+      said = all.map((i) => captionOf(doc.blocks, i, picture(i).size)),
+      count = `${nth + 1} of ${all.length}`,
+      figured = figuresPx(`${all.length} of ${all.length}`, TEXT),
+      left = Math.max(0, room.out);
+    const sizes = all.map((i) => smallSize(picture(i).size)),
+      starts = [0];
+    for (const { wide } of sizes) starts.push(starts.at(-1) + wide + 2 * RING + TIGHT);
+    const whole = starts.at(-1) - TIGHT,
+      space = room.wide - left - figured - 2 * INSET - (said.some(Boolean) ? WORDS : 0),
+      strip = whole <= space ? whole : space >= 3 * (MOST / 1.5) ? space : 0;
+    // It moves only as far as brings the one after or before in, so the small ones stay under the pointer as long as they can.
+    const from = starts[Math.max(0, nth - 1)],
+      to = starts[Math.min(all.length, nth + 2)] - TIGHT,
+      start = Math.min(Math.max(0, whole - strip), Math.max(Math.min(this.starts.get(key) ?? 0, from), to - strip));
+    if (strip) this.starts.set(key, start);
+    // With no small ones to be on, what's marked on another picture shows beside the count, which always has the room for it.
+    const others = strip ? [] : all.filter((_i, k) => k !== nth).map(marks),
+      counted = figured + (strip ? 0 : MARK),
+      mark = others.some(({ comment }) => comment)
+        ? svg("mods/tc-docs/message-square-fill.svg").size(12).text_color(t.foreground)
+        : others.some(({ fresh }) => fresh)
+          ? div().size(8).rounded(4).bg(t.unread)
+          : null;
+    const wide = Math.min(column, room.wide - left - counted - (strip ? strip + INSET : 0) - 2 * INSET),
+      lines = Math.max(1, ...said.map((one) => (one ? Math.ceil((textPx(one, TEXT) * 1.05) / wide) : 1)));
+    const small = (i, k) => {
+      const { path, size } = picture(i),
+        { wide, high } = sizes[k],
+        copy = this.smallOf(path, size, cx),
+        on = k === nth,
+        { comment, fresh } = marks(i);
+      const id = `group-to-${key}-${k}`;
+      return h_flex()
+        .id(id)
+        .absolute()
+        .top(0)
+        .left(starts[k])
+        .w(wide + 2 * RING)
+        .h(SMALL + 2 * RING)
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .accessibility_label(said[k] ?? `Image ${k + 1}`)
+        .map(tipOn(t, id, said[k] ?? `Image ${k + 1}`))
+        .on_click((_e, cx) => this.go(doc, group, i, cx))
+        .child(
+          div()
+            .relative()
+            .flex_none()
+            .p(1)
+            .rounded(6)
+            .border(2)
+            .border_color(on ? t.foreground : "#00000000")
+            .hover((s) => (on ? s : s.border_color(t.dim)))
+            .child(
+              // At its full colors, since the light is often what they differ in, with an edge so a dark one doesn't run into the page.
+              div()
+                .rounded(4)
+                .border_1()
+                .border_color(t.border)
+                .bg(t.selected)
+                .child((copy ? image(copy).rounded(3) : div()).w(wide - 2).h(high - 2)),
+            )
+            .children(
+              comment ? [badge(t, svg("mods/tc-docs/message-square-fill.svg").size(10).text_color(t.foreground))] : [],
+            )
+            .children(
+              fresh
+                ? [
+                    div()
+                      .absolute()
+                      .top(-1)
+                      .right(-1)
+                      .size(8)
+                      .rounded(4)
+                      .border_1()
+                      .border_color(t.background)
+                      .bg(t.unread),
+                  ]
+                : [],
+            ),
+        );
+    };
+    return h_flex()
+      .id(`foot-${key}`)
+      .w(room.wide)
+      .h(Math.max(SMALL + 2 * RING, lines * LINE))
+      .mt(UNDER)
+      .items_start()
+      .cursor_default()
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // Or a press beside a small one would enlarge the picture.
+      .child(
+        div()
+          .pl(left)
+          .flex_1()
+          .min_w(0)
+          .text_size(TEXT)
+          .line_height(`${LINE}px`)
+          .children(words ? [div().w(wide).child(words)] : []),
+      )
+      .child(
+        h_flex()
+          .h(strip ? SMALL + 2 * RING : LINE)
+          .flex_none()
+          .gap(INSET)
+          .items_start()
+          .text_size(TEXT)
+          .text_color(t.dim)
+          .child(
+            div()
+              .w(counted)
+              .h(LINE)
+              .flex_none()
+              .flex()
+              .items_center()
+              .justify_end()
+              .gap(6)
+              .children(mark ? [mark] : [])
+              .child(figures(count, TEXT)),
+          )
+          .children(
+            strip
+              ? [
+                  div()
+                    .id(`strip-${key}`)
+                    .relative()
+                    .w(strip)
+                    .h(SMALL + 2 * RING)
+                    .overflow_hidden()
+                    .child(
+                      div()
+                        .id(`strip-track-${key}`)
+                        .absolute()
+                        .top(0)
+                        .left(-start)
+                        .transition("left", isStill() ? HELD : GOES)
+                        .children(all.map(small)),
+                    ),
+                ]
+              : [],
+          ),
+      );
+  }
+  // Over a comment on one of them, which says whose it is and goes there. It's as tall either way, so nothing moves.
+  label(t, doc, group, { of, c, box }) {
+    const nth = group.all.indexOf(of),
+      words = `On image ${nth + 1} of ${group.all.length}`;
+    return h_flex()
+      .h(20)
+      .items_center()
+      .child(
+        this.shown(doc, group) === of
+          ? div().text_size(TEXT).text_color(t.dim).child(words)
+          : div()
+              .id(`group-comment-${box ? "box" : c.id}`)
+              .text_size(TEXT)
+              .text_color(t.muted)
+              .underline()
+              .cursor_pointer()
+              .hover((s) => s.text_color(t.foreground))
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                this.go(doc, group, of, cx);
+              })
+              .child(words),
+      );
+  }
+}
+const badge = (t, icon) =>
+  h_flex()
+    .absolute()
+    .bottom(-1)
+    .right(-1)
+    .size(16)
+    .items_center()
+    .justify_center()
+    .rounded(5)
+    .bg(t.background)
+    .child(icon);

@@ -64,15 +64,22 @@ export function sectionsLeft(blocks, stops, words) {
 
 // Where each stop is on the page, given where its pieces start (`tops` has the doc's header first, so a
 // block is one further on), and `card`, which says where a block of the TL;DR is, as { top, tall }. One drawn
-// with no height, like a choice in a folded question, can't be gone to.
-export const placed = (stops, tops, card = () => null) =>
+// with no height, like a choice in a folded question, can't be gone to. A picture of a group is where that is, which `seat` says,
+// and `hidden` says of a stop whether another picture shows there.
+export const placed = (stops, tops, card = () => null, seat = (i) => i, hidden = () => false) =>
   stops
     .map((stop) => {
       const first = card(stop.at),
         last = card(stop.end);
       return first
         ? { ...stop, top: first.top, from: first.top, bottom: last.top + last.tall }
-        : { ...stop, top: tops[stop.at + 1], from: tops[stop.lead + 1], bottom: tops[stop.end + 2] };
+        : {
+            ...stop,
+            top: tops[seat(stop.at) + 1],
+            from: tops[seat(stop.lead) + 1],
+            bottom: tops[seat(stop.end) + 2],
+            hidden: hidden(stop),
+          };
     })
     .filter((stop) => stop.bottom > stop.top);
 
@@ -83,15 +90,17 @@ const shows = ({ top, bottom }, y, tall) =>
 
 // Where the arrows go with the page at `y`, as { at, next, back }. `at` is the stop it was stepped to, or -1, and
 // `next` and `back` are stops too, or -1. With none stepped to, the ones on the screen have been seen, so they go to the
-// first that runs on below it and the last above. With all of them on the screen, down starts at the first.
+// first that runs on below it and the last above. A picture that isn't the one its group shows hasn't been seen. With all of them on the screen, down starts at the first.
 export function barAt(stops, at, y, tall) {
   if (at >= 0) return { at, next: at + 1 < stops.length ? at + 1 : -1, back: at - 1 };
-  const away = stops.map((stop) => !shows(stop, y, tall));
+  const here = stops.map((stop) => shows(stop, y, tall)),
+    away = stops.map((stop, i) => !here[i] || stop.hidden),
+    under = stops.map((stop, i) => (here[i] && stop.hidden) || stop.top >= y);
   if (!away.some(Boolean)) return { at, next: 0, back: -1 };
   return {
     at,
-    next: stops.findIndex((stop, i) => stop.top >= y && (away[i] || stop.bottom > y + tall)),
-    back: stops.findLastIndex((stop, i) => away[i] && stop.top < y),
+    next: stops.findIndex((stop, i) => under[i] && (away[i] || stop.bottom > y + tall)),
+    back: stops.findLastIndex((stop, i) => away[i] && !under[i]),
   };
 }
 
@@ -172,14 +181,14 @@ export class ChangesBar extends Stepper {
   }
 
   // Every stop, or once the page is measured (`tops`) the ones that can be gone to.
-  stops(doc, pieces, tops = null, card = undefined) {
+  stops(doc, pieces, tops = null, card = undefined, seat = undefined, hidden = undefined) {
     let stops = this.kept.get(pieces);
     if (!stops) this.kept.set(pieces, (stops = stopsIn(doc.blocks, pieces, doc.tldr)));
-    return tops ? placed(stops, tops, card) : stops;
+    return tops ? placed(stops, tops, card, seat, hidden) : stops;
   }
   // The same as among(), of what changed. `view` has the page's `tops` and `card` too.
   look(doc, pieces, view, going) {
-    return this.among(pieces, this.stops(doc, pieces, view?.tops, view?.card), view, going);
+    return this.among(pieces, this.stops(doc, pieces, view?.tops, view?.card, view?.seat, view?.hidden), view, going);
   }
   // Its row in the bar that floats over the page, as { el, wide }, the same alone and over the answers' row. `read` is when
   // the doc was read, `start` as for floatSteps, and `now` what it says, which stays as it fades out.

@@ -549,6 +549,8 @@ function paragraphs(text) {
 // and up to 3 more. Its lines, and the item's lines after it, lose that, or alone they'd read as plain code. One set in
 // further is an example of a fence, and it and the lines as far in under it lose only what their item is set in by, so
 // it stays one. One that starts on its item's own line stays with the item, since only Herdr can draw it there.
+// Pictures on lines of their own with no empty line between them are a group, and each has its place in it as `nth`, from 0. Several on
+// one line aren't, since those are meant to be seen side by side.
 const DEEP = /^( {4,})(`{3,}|~{3,})/,
   LIST_ITEM = /^(\s*(?:[-*+]|\d{1,9}[.)])\s+)\S/;
 const lead = (line) => /^ */.exec(line)[0].length;
@@ -562,7 +564,9 @@ export function splitBlocks(body) {
     items = [],
     inset = 0,
     example = false,
-    resumed = false;
+    resumed = false,
+    lines = 0,
+    pictured = -1; // The last line that was only a picture.
   const push = () => {
     const text = buf
       .join("\n")
@@ -574,6 +578,7 @@ export function splitBlocks(body) {
     kind = "text";
   };
   for (const whole of body.split("\n")) {
+    lines++;
     if (itemFence && pastItem(whole, edge, !buf.at(-1).trim())) itemFence = null;
     const inCode = fence || itemFence,
       deep = !inCode && DEEP.exec(whole),
@@ -650,6 +655,10 @@ export function splitBlocks(body) {
       buf.push(line);
       continue;
     }
+    const alone = images.length === 1 && line.trim() === images[0][0].trim(),
+      above = alone && pictured === lines - 1 ? blocks.at(-1) : null;
+    if (above) above.nth ??= 0;
+    if (alone) pictured = lines;
     let from = 0;
     for (const m of images) {
       const before = line.slice(from, m.index).trim();
@@ -660,6 +669,7 @@ export function splitBlocks(body) {
         alt: m[1],
         src: (m[2] ?? m[3]).trim(),
         text: line.slice(m.index, m.index + m[0].length),
+        ...(above && { nth: above.nth + 1 }),
       });
       from = m.index + m[0].length;
     }

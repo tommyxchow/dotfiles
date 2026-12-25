@@ -39,6 +39,7 @@ import { SMALL_THINGS } from "./small.js";
 import { ROOM, placed } from "./zoom.js";
 import DocsMod from "./docs/main.js";
 import { aboutOf } from "./docs/about.js";
+import { Groups, groupAt, roomOf } from "./docs/groups.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
 import { Inbox } from "./side/inbox.js";
 import { Usage } from "./side/usage-foot.js";
@@ -118,6 +119,18 @@ import { tookLine } from "./shared/took-view.js";
 import { widthButton } from "./shared/width-switch.js";
 import { WORK_STATES, rowMark, stateMark, stepState } from "./shared/work-states.js";
 
+// A group's pictures, out of what the lamp is painted with: three wide ones and a tall one.
+const SKIES = [
+  ["dawn-dark", 1600, 900, "The sky before the sun is up"],
+  ["midday-dark", 1600, 900, "At noon, with nothing in it"],
+  ["golden-dark", 700, 1200, "The last hour of sun, taller than the others"],
+  [
+    "dusk-dark",
+    1600,
+    900,
+    "Just after it went down, with the first lights on along the shore and the hills behind them",
+  ],
+];
 // What `hc send` says of a session at a permission prompt.
 const BLOCKED = { stderr: '{"error":{"kind":"blocked"}}', stdout: "" };
 // A push that CI failed, each with a run of its own, since that's what it's known by.
@@ -1810,8 +1823,74 @@ const LIGHT = {
         ];
       },
       {
-        make: () => ({ blocks: docOf(DOC).blocks, codes: new CodeButtons(new SectionLinks(() => "")) }),
+        make: () => {
+          return {
+            blocks: docOf(DOC).blocks,
+            codes: new CodeButtons(new SectionLinks(() => "")),
+          };
+        },
         not: { chosen: "its button for long lines is the icon that stays lit" },
+      },
+    ),
+    part(
+      "A group of pictures in a doc",
+      (t, v, cx) => {
+        const at = { column: READING, left: 40, height: 1000 };
+        return [
+          ["The first one", 0, []],
+          ["The last one, with a comment on the first and news on the next", 3, [{ comment: true }, { fresh: true }]],
+        ].map(([says, nth, marks]) => {
+          const { doc, groups, pictures } = v.made(nth),
+            group = groupAt(doc, 0),
+            room = roomOf(
+              pictures.map(({ size }) => size),
+              at,
+            );
+          return [
+            says,
+            div()
+              .w(READING)
+              .ml(40)
+              .child(
+                drawPiece(t, `doc-group-${nth}`, doc.blocks, nth, at, {
+                  onLink: none,
+                  picture: () => pictures[nth],
+                  group: groups.parts(
+                    t,
+                    {
+                      doc,
+                      group,
+                      index: nth,
+                      room,
+                      column: READING,
+                      picture: (i) => pictures[i],
+                      marks: (i) => marks[i] ?? {},
+                    },
+                    cx,
+                  ),
+                }),
+              ),
+          ];
+        });
+      },
+      {
+        make: () => {
+          const group = [0, 3].map((nth) => {
+            const groups = new Groups(),
+              pictures = SKIES.map(([name, width, height]) => ({
+                path: `mods/tc-docs/light-${name}.svg`,
+                size: { width, height },
+              }));
+            for (const { path } of pictures) groups.small.set(path, path);
+            const doc = {
+              key: `skies-${nth}`,
+              blocks: docOf(SKIES.map(([name, , , says]) => `![${says}](${name}.svg)`).join("\n")).blocks,
+            };
+            groups.show(doc, nth);
+            return { doc, groups, pictures };
+          });
+          return (nth) => group[nth ? 1 : 0];
+        },
       },
     ),
   ],

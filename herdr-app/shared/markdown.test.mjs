@@ -272,3 +272,13 @@ test("a link to a section goes to its heading, the top or an anchor in the text"
     [1, -1, -1, -1, 2, null],
   );
 });
+
+test("pictures on lines that touch are a group, and any others are each their own", () => {
+  const groups = (text) =>
+    pageOf(`# A\n\n${text}\n`).blocks.flatMap((b) => (b.kind === "image" ? [b.nth ?? "own"] : []));
+  assert.deepEqual(groups("![a](a.png)\n![b](b.png)\n![c](c.png)"), [0, 1, 2]);
+  assert.deepEqual(groups("Words over it:\n![a](a.png)\n![b](b.png)\nWords under it."), [0, 1]);
+  assert.deepEqual(groups("![a](a.png)\n\n![b](b.png)"), ["own", "own"]);
+  assert.deepEqual(groups("![a](a.png) ![b](b.png)"), ["own", "own"], "side by side, as before and after are");
+  assert.deepEqual(groups("![a](a.png)\nWords.\n![b](b.png)"), ["own", "own"]);
+});

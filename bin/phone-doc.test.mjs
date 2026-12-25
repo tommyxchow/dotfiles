@@ -146,6 +146,16 @@ test("a picture goes in from ~/docs and from beside the doc, and nowhere else", 
   assert.ok(body("![Shown](nope.png)").html.includes("A picture is missing here: Shown"));
 });
 
+test("every picture of a group is in the PDF with its own words, since nothing can be pressed there", () => {
+  for (const name of ["one", "two", "three"]) write(`docs/a task/${name}.bmp`, dots(2));
+  const { html, warnings } = body("![First](one.bmp)\n![Second](two.bmp)\n![Third](three.bmp)");
+  assert.deepEqual(
+    [...html.matchAll(/<img [^>]*><figcaption>(.*?)<\/figcaption>/g)].map((m) => m[1]),
+    ["First", "Second", "Third"],
+  );
+  assert.deepEqual(warnings, []);
+});
+
 test("a web picture is only a link, so nothing is fetched", () => {
   const { html } = body("![Chart](https://example.com/x.png)");
   assert.ok(html.includes('<a href="https://example.com/x.png">Chart</a>') && !html.includes("<img"));

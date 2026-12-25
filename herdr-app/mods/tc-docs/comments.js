@@ -476,10 +476,10 @@ export class Comments {
     return this.onAll() ? null : placeOf(doc, box.on).index;
   }
 
-  // Whether a part shows that a comment is on it, or would be.
-  marks(t, index) {
+  // Whether a part shows that a comment is on it, or would be. `seat` is the place it shares, which is what the pointer is on.
+  marks(t, index, seat = index) {
     return Boolean(
-      this.now.get(index)?.some((entry) => entry.box) || (this.pointed === index && t.motion?.has(`comment-${index}`)),
+      this.now.get(index)?.some((entry) => entry.box) || (this.pointed === seat && t.motion?.has(`comment-${index}`)),
     );
   }
 
@@ -507,25 +507,28 @@ export class Comments {
       tint = true,
       covers = false,
       button = true,
+      group = null, // The pictures `index` shares its place with (groups.js): what's on any of them is under it, each with its `label`.
     },
   ) {
     if (doc.visits) button = false;
-    const under = this.now.get(index),
+    const all = group && group.all.flatMap((i) => (this.now.get(i) ?? []).map((entry) => ({ ...entry, of: i }))),
+      under = group ? (all.length ? all : undefined) : this.now.get(index),
+      seat = group?.first ?? index,
       id = `comment-${index}`,
       writes = under?.some((entry) => entry.box),
-      on = this.pointed === index,
-      over = (on, cx) => this.point(on, index, cx);
+      on = this.pointed === seat, // The pointer stays on a group's place while the picture there changes.
+      over = (on, cx) => this.point(on, seat, cx);
     // Which part a comment would be on shows once the pointer is on the button, and not at every one it passes. While one
     // is written the fill holds the box too, as far past it as past the text, so the two are one thing. The top card is one box
     // already, so there the fill goes while you write, and the box stands under its line on the card.
-    const marked = tint && !(edge && writes) && this.marks(t, index),
+    const marked = tint && !(edge && writes) && this.marks(t, index, seat),
       foot = under ? UNDER.foot - ROOM : bottom - Math.min(ROOM - 4, bottom + 2);
     const row = div()
-      .id(`part-${doc.key}|${index}`)
+      .id(`part-${doc.key}|${seat}`)
       .relative()
       .when(button && !edge, (e) => e.on_hover(over))
       .when(button && edge > 0, (e) =>
-        e.child(div().id(`near-${doc.key}|${index}`).absolute().top(0).bottom(0).left(0).right(-edge).on_hover(over)),
+        e.child(div().id(`near-${doc.key}|${seat}`).absolute().top(0).bottom(0).left(0).right(-edge).on_hover(over)),
       )
       .child(el)
       .when(on && button, (e) =>
@@ -551,7 +554,9 @@ export class Comments {
     // Room a box left behind closes. One that said something leaves a line to undo that in its place.
     const { left: gone } = this,
       closing =
-        gone?.index === index && gone.key === doc.key && t.motion?.folds.has(gone.id)
+        (group ? group.all.includes(gone?.index) : gone?.index === index) &&
+        gone.key === doc.key &&
+        t.motion?.folds.has(gone.id)
           ? t.motion.folded(gone.id, false, () => [])
           : [];
     if (!under)
@@ -575,13 +580,14 @@ export class Comments {
             .pb(inset ? 4 : UNDER.foot)
             .gap(APART)
             .children(
-              under.map((entry) =>
-                entry.box
-                  ? ((el) => (alone ? el : this.coming(t, el, room, APART)))(this.writer(t, doc, entry, room, tint))
-                  : entry.removed
-                    ? this.gone(t, doc, entry.c)
-                    : this.card(t, doc, entry, room),
-              ),
+              under.map((entry) => {
+                const named = (el) => (group ? v_flex().gap(4).child(group.label(entry)).child(el) : el);
+                return entry.box
+                  ? ((el) => (alone ? el : this.coming(t, el, room, APART)))(
+                      named(this.writer(t, doc, entry, room, tint)),
+                    )
+                  : named(entry.removed ? this.gone(t, doc, entry.c) : this.card(t, doc, entry, room));
+              }),
             ),
         ),
       )

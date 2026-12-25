@@ -1976,3 +1976,285 @@ test("a comment opened again goes on at the end of its words", async () => {
   assert.ok(paste(input, "word ".repeat(700), page.cx, "focus") > 0);
   assert.equal(paste(input, "", page.cx, "focus"), 0, "not as the window comes back");
 });
+
+// ---- a group of pictures, which is what pictures on touching lines are
+
+const GROUP =
+  "# Plan\n\nVerdict: good, nothing for you.\n\n## One\n\n![From the road](wide.png)\n![The tower](tall.png)\n![A close look](small.png)\n\nWords under it.\n\n![By itself](alone.png)\n";
+const SHAPES = {
+  wide: { width: 3840, height: 2160 },
+  tall: { width: 900, height: 2400 },
+  small: { width: 300, height: 200 },
+  alone: { width: 1600, height: 900 },
+};
+async function gallery(body = GROUP) {
+  const page = await open({ body }),
+    { docs } = page;
+  const know = () => {
+    for (const [name, size] of Object.entries(SHAPES))
+      docs.images.set(`${KEY}|${name}.png`, { hash: docs.doc().hash, path: `docs-images/${name}.png`, size });
+  };
+  docs.height = 900;
+  know();
+  page.draw();
+  await settle();
+  const first = page.part("One") + 1,
+    key = `${KEY}|${first}`;
+  const foot = () => text(page.at(`foot-${key}`)),
+    high = () => [style(page.at(`stage-${key}`), "h"), style(page.at(`foot-${key}`), "h")];
+  return { ...page, know, first, key, foot, high, next: `group-next-${key}`, prev: `group-prev-${key}` };
+}
+
+test("pictures on touching lines are one group: an arrow or a small one goes to its picture and words, in the same room", async () => {
+  const page = await gallery(),
+    was = page.high();
+  assert.match(page.foot(), /From the road.*1 of 3/);
+  await page.click(page.next);
+  assert.match(page.foot(), /The tower.*2 of 3/);
+  assert.deepEqual(page.high(), was);
+  await page.click(`group-to-${page.key}-2`);
+  assert.match(page.foot(), /A close look.*3 of 3/);
+  assert.deepEqual(page.high(), was);
+  assert.equal(page.at(page.next), null); // Nothing after the last one, but its place still takes a press meant for it.
+  let stopped = 0;
+  page.at(`${page.next}-at`).handlers.on_mouse_down({}, { stop_propagation: () => stopped++ });
+  assert.equal(stopped, 1, "or one press too many would enlarge it");
+  await page.click(page.prev);
+  assert.match(page.foot(), /2 of 3/);
+  assert.equal(find(page.draw(), `stage-${KEY}|${page.part("Words under") + 1}`), null); // One alone is no group.
+});
+
+test("a doc saved while you look stays at the picture you were on, also with one more before it, and at the first once it's gone", async () => {
+  const page = await gallery();
+  await page.click(page.next);
+  await page.save(GROUP.replace("![From the road]", "![New](alone.png)\n![From the road]"));
+  page.know();
+  assert.match(page.foot(), /The tower.*3 of 4/);
+  await page.save(GROUP.replace("![The tower](tall.png)\n", ""));
+  page.know();
+  assert.match(page.foot(), /From the road.*1 of 2/);
+});
+
+test("the options of a question are never a group, since each has to be seen beside the others", async () => {
+  const pictures = "![From the road](wide.png)\n![The tower](tall.png)\n",
+    page = await gallery(
+      `${ASKS.replace("## 20", `${pictures}\n## 20`).replace("way?\n\n", `way?\n\n${pictures}\n`).replace("Nicest.\n", `Nicest.\n\n${pictures}`)}\n## One\n\n${pictures}`,
+    );
+  const { groupAt } = await loadMod("tc-docs/groups.js"),
+    doc = page.docs.doc(),
+    at = doc.blocks.flatMap((b, i) => (b.kind === "image" ? [i] : []));
+  assert.deepEqual(
+    at.map((i) => groupAt(doc, i)?.all.length ?? 0),
+    [0, 0, 0, 0, 0, 0, 2, 2], // Right above the question, above its options, under them, and in a section of its own.
+  );
+});
+
+test("a large picture goes on through the page, and closing it leaves the group at the one last seen", async () => {
+  const page = await gallery(),
+    { docs, cx } = page;
+  docs.enlarge(docs.doc());
+  page.draw();
+  docs.stepImage(1, cx);
+  assert.equal(docs.zoomed.alt, "The tower");
+  docs.zoomed = null;
+  assert.match(page.foot(), /The tower.*2 of 3/);
+});
+
+test("a comment on a picture of a group stays with that one, says which, and its label goes there", async () => {
+  const page = await gallery(),
+    tall = page.first + 1;
+  await page.click(page.next);
+  page.docs.comments.open(page.docs.doc(), tall);
+  page.type("Too dark");
+  await page.click("comment-add");
+  assert.equal(kept().list.length + kept().drafts.length, 1);
+  await page.click(page.prev);
+  assert.match(under(page, page.first), /On image 2 of 3.*Too dark/);
+  const labels = () => findAll(page.draw(), (e) => text(e) === "On image 2 of 3").flatMap((e) => style(e, "h") ?? []),
+    was = labels();
+  await page.click(`group-comment-${ids()[0]}`);
+  assert.deepEqual(labels()[0], was[0], "or what's under it would move");
+  assert.match(page.foot(), /The tower.*2 of 3/);
+});
+
+// Every piece's height, as the window says once it has drawn them. A group's pictures but the first have none.
+async function laid(page, at) {
+  const { groupAt } = await loadMod("tc-docs/groups.js"),
+    { docs } = page,
+    doc = docs.doc(),
+    scroll = docs.scrolls.get(KEY);
+  [null, ...doc.blocks].forEach((_b, i) => {
+    const group = i ? groupAt(doc, i - 1) : null;
+    docs.heights.set(`${KEY}|${i}`, group ? (group.first === i - 1 ? 500 : 0) : 100);
+  });
+  docs.heights.set(`${KEY}|whole`, 20);
+  Object.assign(scroll, { viewport: 600, content: 5000 });
+  docs.laidOut = KEY;
+  if (at !== undefined) {
+    docs.held = null;
+    docs.glide.stop();
+    scroll.offset = () => ({ x: 0, y: at });
+  }
+}
+const NEW_FIRST = GROUP.replace("![From", "![New](alone.png)\n![From");
+
+test("the button for a comment stays under the pointer as you go to another picture, and goes with it", async () => {
+  const page = await gallery();
+  page.hover(page.first);
+  assert.ok(page.at(`comment-${page.first}`));
+  await page.click(page.next);
+  assert.ok(page.at(`comment-${page.first + 1}`), "and it's for the one that shows");
+  page.hover(page.first, false);
+  await page.click(page.prev);
+  assert.equal(page.at(`comment-${page.first}`), null);
+});
+
+test("a new picture that doesn't show is one of the changes to step through, and that goes to it", async () => {
+  const page = await gallery(),
+    { docs, cx } = page,
+    last = page.first + 2;
+  await laid(page);
+  const pieces = [];
+  pieces[last] = [];
+  docs.tintedIn = () => pieces;
+  const { stops } = docs.changesAt(docs.doc());
+  assert.deepEqual(
+    stops.map(({ at }) => at),
+    [last],
+  );
+  assert.equal(docs.placesOf(docs.doc(), pieces).length, 1, "and it's counted at the top");
+  docs.goToChange(docs.doc(), stops[0], cx);
+  assert.match(page.foot(), /A close look.*3 of 3/);
+});
+
+test("a picture put before the one you look at moves neither it nor the page, whether you pressed an arrow or not", async () => {
+  const { seatOf } = await loadMod("tc-docs/groups.js");
+  for (const press of [false, true]) {
+    const page = await gallery(),
+      { docs } = page;
+    if (press) await page.click(page.next);
+    await laid(page);
+    const top = docs.tops(docs.doc())[page.first + 1];
+    await laid(page, top);
+    await page.save(NEW_FIRST);
+    page.know();
+    assert.match(page.foot(), press ? /The tower.*3 of 4/ : /From the road.*2 of 4/);
+    const { held } = docs;
+    assert.equal(held.piece - 1, seatOf(docs.doc(), held.piece - 1));
+    await laid(page);
+    assert.equal(docs.heldAt(docs.doc(), held).top, top);
+  }
+});
+
+test("words being written on a picture stay where they are when the one before it is taken out", async () => {
+  const page = await gallery(),
+    { docs } = page;
+  await page.click(`group-to-${page.key}-2`);
+  docs.comments.open(docs.doc(), page.first + 2);
+  docs.comments.focused = true;
+  page.type("Too dark");
+  await laid(page);
+  const top = docs.tops(docs.doc())[page.first + 1];
+  await laid(page, top);
+  await page.save(GROUP.replace("![From the road](wide.png)\n", ""));
+  const { held } = docs;
+  await laid(page);
+  assert.equal(docs.heldAt(docs.doc(), held).top, top);
+});
+
+test("words being written stay where they are through two saves before the page is drawn again", async () => {
+  const page = await gallery(),
+    { docs } = page,
+    at = () => page.part("Words under it");
+  docs.comments.open(docs.doc(), at());
+  docs.comments.focused = true;
+  page.type("Too dark");
+  await laid(page);
+  const top = docs.tops(docs.doc())[at() + 1];
+  await laid(page, top);
+  const once = GROUP.replace("## One\n", "One more.\n\nAnd another.\n\n## One\n");
+  await page.save(once);
+  await page.save(`${once}\nAnd an end.\n`);
+  assert.equal(docs.held.piece - 1, at());
+});
+
+test("words being written are held where they are after their part was taken out and put back", async () => {
+  const page = await gallery(),
+    { docs } = page,
+    at = () => page.part("Words under it");
+  docs.comments.open(docs.doc(), at());
+  docs.comments.focused = true;
+  page.type("Too dark");
+  await laid(page);
+  await laid(page, docs.tops(docs.doc())[at() + 1]);
+  await page.save(GROUP.replace("Words under it.\n\n", ""));
+  await page.save(GROUP);
+  assert.equal(docs.held.piece - 1, at());
+});
+
+test("two groups with the same picture in both each stay on their own", async () => {
+  const page = await gallery(GROUP.replace("![By itself](alone.png)", "![Alone](alone.png)\n![Again](wide.png)")),
+    second = page.docs.doc().blocks.findIndex((b) => b.alt === "Alone"),
+    foot = () => text(page.at(`foot-${KEY}|${second}`));
+  assert.match(foot(), /1 of 2/);
+  await page.click(page.next);
+  await page.click(`group-next-${KEY}|${second}`);
+  assert.match(foot(), /2 of 2/);
+  assert.match(page.foot(), /The tower.*2 of 3/);
+});
+
+test("the room is as tall as the wide ones need, so a small or flat one never shrinks a large one", async () => {
+  const { roomOf } = await loadMod("tc-docs/groups.js"),
+    across = { column: 720, reach: 200, past: 200, height: 900 },
+    high = (...sizes) =>
+      roomOf(
+        sizes.map(([width, height]) => ({ width, height })),
+        across,
+      ).high;
+  const alone = high([1600, 900]);
+  assert.equal(high([1600, 900], [1200, 100]), alone);
+  assert.equal(high([1600, 900], [1400, 40], [1400, 40]), alone);
+  assert.ok(high([1600, 900], [900, 2400]) <= 1.26 * alone);
+});
+
+test("Next goes to a changed picture that doesn't show before one further down", async () => {
+  const page = await gallery(),
+    { docs } = page,
+    last = page.first + 2,
+    pieces = [];
+  await laid(page);
+  await laid(page, docs.tops(docs.doc())[page.first + 1] - 20);
+  pieces[last] = [];
+  pieces[page.part("Words under it") + 1] = [];
+  docs.tintedIn = () => pieces;
+  const next = () => {
+    const now = docs.changesAt(docs.doc());
+    return now.stops[now.next]?.at;
+  };
+  assert.equal(next(), last);
+  docs.groups.show(docs.doc(), last);
+  assert.notEqual(next(), last, "seen now");
+});
+
+test("the blue of a picture deepens under its comment button, whichever of the group shows", async () => {
+  const page = await gallery(),
+    t = { motion: { has: () => true } };
+  page.hover(page.first);
+  await page.click(page.next);
+  assert.ok(page.docs.comments.marks(t, page.first + 1, page.first));
+  assert.ok(!page.docs.comments.marks(t, page.first + 4, page.first + 4));
+});
+
+test("the pictures that don't show are still read after the docs were looked at again halfway", async () => {
+  const page = await gallery(),
+    { docs } = page,
+    id = (name) => `${KEY}|${name}.png`;
+  docs.images.set(id("tall"), { loading: true, hash: docs.doc().hash, reading: true });
+  docs.images.delete(id("small"));
+  docs.lookAgain(id("tall"));
+  for (let i = 0; i < 5; i++) {
+    page.draw();
+    await settle();
+  }
+  assert.ok([id("tall"), id("small")].every((one) => docs.images.has(one) && !docs.images.get(one)?.loading));
+});

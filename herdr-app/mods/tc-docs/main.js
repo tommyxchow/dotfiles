@@ -212,7 +212,7 @@ import { budgetIn } from "./shared/usage.js";
 import { fitPages, pagesRow } from "./pages-row.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Said } from "./said.js";
-import { pictureIn, pictureKind, sameSize, waits } from "./shared/doc-images.js";
+import { forTheme, pictureIn, pictureKind, sameSize, sizeOf, waits } from "./shared/doc-images.js";
 import {
   Answers,
   bringBack,
@@ -254,6 +254,7 @@ import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, WHOLE, anchorOf, placeOf } from "./comment-store.js";
 import { commentsOn, openOn, unsentOn } from "./shared/doc-comments.js";
 import { BUBBLE, FILLED } from "./shared/comments.js";
+import { Groups, groupAt, roomOf, seatOf } from "./groups.js";
 import { Pictures } from "./pictures.js";
 import { DRAGGED, PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
 import { inkArea, isBeside } from "./ink.js";
@@ -778,6 +779,7 @@ export default class Docs extends View {
       this.height = 0;
       trying(() => this.goOnFrom(earlier("page", this).findLast((page) => page.active === this.active)));
       this.arrivesUntil = 0; // When the page that's coming in is there.
+      this.groups = new Groups();
       this.zoomed = null;
       this.marking = { on: false, shape: "box" };
       this.leaving = null;
@@ -2747,13 +2749,18 @@ export default class Docs extends View {
   changesIn(doc) {
     return this.stopsIn(doc).length;
   }
+  placesOf(doc, pieces) {
+    return this.changed.stops(
+      doc,
+      pieces,
+      this.laidOut === doc.key && this.measured(doc) ? this.tops(doc) : null,
+      (i) => this.inCard(doc, i),
+      (i) => seatOf(doc, i),
+    );
+  }
   stopsIn(doc) {
     const { parts, pieces } = marks(doc);
-    return parts
-      ? this.changed.stops(doc, pieces, this.laidOut === doc.key && this.measured(doc) ? this.tops(doc) : null, (i) =>
-          this.inCard(doc, i),
-        )
-      : NOTHING;
+    return parts ? this.placesOf(doc, pieces) : NOTHING;
   }
   // The changes to step through and what the bar for it says now, or null when there's none to show.
   tintedIn(doc) {
@@ -2780,7 +2787,18 @@ export default class Docs extends View {
     const scroll = this.scrolls.get(doc.key),
       there = this.laidOut === doc.key && scroll.viewport_size().height > 0 && this.measured(doc);
     return there
-      ? { tops: this.tops(doc), card: (i) => this.inCard(doc, i), y: scroll.offset().y, tall: this.overBar(doc) }
+      ? {
+          tops: this.tops(doc),
+          card: (i) => this.inCard(doc, i),
+          seat: (i) => seatOf(doc, i),
+          hidden: ({ at, end }) => {
+            const group = groupAt(doc, at),
+              shown = group && this.groups.shown(doc, group);
+            return Boolean(group) && (shown < at || shown > end);
+          },
+          y: scroll.offset().y,
+          tall: this.overBar(doc),
+        }
       : null;
   }
   going(doc) {
@@ -2933,16 +2951,13 @@ export default class Docs extends View {
       known = this.wides.get(doc);
     if (known?.as === as) return known;
     const wides = doc.blocks.flatMap((b, i) => {
-      if (!WIDENS.has(b.kind)) return [];
-      const { wide, out, full } =
-        b.kind === "image"
-          ? imageBox(this.images.get(`${doc.key}|${b.src}`)?.size, { ...across, height: this.height })
-          : blockBox(b, across);
+      if (!WIDENS.has(b.kind) || seatOf(doc, i) !== i) return [];
+      const { wide, out, full } = b.kind === "image" ? this.pictureBox(doc, i, across) : blockBox(b, across);
       return full || wide - out - clear > OUTLINE_GAP / 2 ? [i] : [];
     });
     const unread = doc.blocks.flatMap((b, i) => {
       const image = b.kind === "image" && (this.images.get(`${doc.key}|${b.src}`) ?? { loading: true });
-      return image?.loading && !image.size ? [i] : [];
+      return image?.loading && !image.size ? [seatOf(doc, i)] : [];
     });
     // As sectionLinks draws them: a heading takes as many lines as it wraps to, and a little more is counted for the words
     // that don't fill theirs.
@@ -2988,6 +3003,9 @@ export default class Docs extends View {
   // down the view that lands. It stays there while pictures above come in, which make the page longer.
   jump(doc, index, cx, from = index, down = isClose(doc, from) ? MELTS : 0) {
     if (from >= doc.blocks.length) return;
+    this.groups.show(doc, index);
+    const { kind, text } = doc.blocks[from] ?? {}; // The header, at -1, is always there.
+    from = seatOf(doc, from);
     this.changed.at = this.askSteps.at = -1;
     const card = from < 0 ? index : -1; // Asked where it is each time, as the header wraps again at another width.
     const held = {
@@ -3004,13 +3022,17 @@ export default class Docs extends View {
     this.jumpedTo = index;
     this.held = held;
     // A save on the way there can move the section, or take it out, and then it stops where it is.
-    const { kind, text } = doc.blocks[from] ?? {}; // The header, at -1, is always there.
     const place = () => {
       const now = this.doc(doc.key),
         at =
           from < 0 || now?.hash === doc.hash
             ? from
-            : (now?.blocks.findIndex((b) => b.kind === kind && b.text === text) ?? -1);
+            : now
+              ? seatOf(
+                  now,
+                  now.blocks.findIndex((b) => b.kind === kind && b.text === text),
+                )
+              : -1;
       return (
         now && {
           item: ANCHOR,
@@ -3098,7 +3120,8 @@ export default class Docs extends View {
   typedAt(doc) {
     const scroll = this.scrolls.get(doc.key),
       y = scroll.offset().y,
-      comment = Math.max(-1, this.comments.onAll(doc) ? -1 : (this.comments.typingAt(doc) ?? -1)),
+      written = this.comments.onAll(doc) ? -1 : (this.comments.typingAt(doc) ?? -1),
+      comment = Math.max(-1, seatOf(doc, written)),
       at = Math.max(this.answers.typingAt(doc), comment);
     if (at < 0) return null;
     const line = this.inCard(doc, at),
@@ -3106,7 +3129,7 @@ export default class Docs extends View {
       top = line?.top ?? tops[at + 1],
       bottom = line ? line.top + line.tall : (tops[at + 2] ?? top + (this.heights.get(`${doc.key}|whole`) ?? 0));
     return bottom > y && top < y + scroll.viewport_size().height
-      ? { piece: line ? 0 : at + 1, card: line ? at : -1, share: 0, down: top - y, box: comment >= 0 }
+      ? { piece: line ? 0 : at + 1, card: line ? at : -1, share: 0, down: top - y, box: comment >= 0 && written }
       : null;
   }
   // The same as the page is reloaded, or where someone is in the doc.
@@ -3124,8 +3147,16 @@ export default class Docs extends View {
       return this.inCard(now, index) ? { ...place, card: index } : null;
     }
     if (!place.piece) return null; // The header is always first.
-    const at = place.piece - 1;
-    if (place.box) return { ...place, piece: (at === was.blocks.length ? now.blocks.length : find(at).index) + 1 };
+    const at = place.piece - 1,
+      group = groupAt(was, at),
+      own = group ? this.groups.shown(was, group) : at,
+      seat = (i) => seatOf(now, find(i).index) + 1; // Of what's written on, or read, which in a group is any of its pictures.
+    if (Number.isInteger(place.box)) {
+      if (at === was.blocks.length) return { ...place, piece: now.blocks.length + 1 };
+      // Where the box itself goes, since that comes back with a part that was taken out and put in again.
+      const box = this.comments.typingAt(now) ?? find(place.box).index;
+      return { ...place, piece: seatOf(now, box) + 1, box };
+    }
     // A divider or a fence says nothing about where it is.
     const same = (i) => /[\p{L}\p{N}]/u.test(was.blocks[i]?.text ?? "") && !find(i).changed;
     // Above it first, up to its heading: text is mostly added under what someone reads, and a part below would go with it.
@@ -3134,17 +3165,20 @@ export default class Docs extends View {
         0,
         was.blocks.findLastIndex((b, i) => i <= at && /^h\d$/.test(b.kind)),
       );
-    const near = [...all.slice(top, at + 1).reverse(), ...all.slice(at + 1), ...all.slice(0, top).reverse()].find(same);
+    const beside = [own, ...(group?.all ?? [])],
+      near = [...beside, ...all.slice(top, at).reverse(), ...all.slice(at + 1), ...all.slice(0, top).reverse()].find(
+        same,
+      );
     if (near === undefined) return null;
-    if (near === at) return { ...place, piece: find(at).index + 1 };
+    if (beside.includes(near)) return { ...place, piece: seat(near) };
     const tops = this.tops(was),
       tall = this.scrolls.get(was.key).viewport_size().height,
       share = place.share * (this.heights.get(`${was.key}|${place.piece}`) ?? 0);
     return {
       ...place,
-      piece: find(near).index + 1,
+      piece: seat(near),
       share: 0,
-      down: (place.down ?? tall / 3) - (tops[place.piece] + share - tops[near + 1]),
+      down: (place.down ?? tall / 3) - (tops[place.piece] + share - tops[seatOf(was, near) + 1]),
     };
   }
   // Every page shares one place for each doc, so a page only takes it as it opens the doc: one it hasn't
@@ -4025,7 +4059,7 @@ export default class Docs extends View {
 
   // The file may be there now, or redrawn. What is drawn stays until the answer.
   lookAgain(id) {
-    this.images.set(id, { ...this.images.get(id), hash: null });
+    this.images.set(id, { ...this.images.get(id), hash: null, reading: false });
   }
 
   // Asks for an image's copy once for each version of its doc; the render after it arrives
@@ -4035,14 +4069,18 @@ export default class Docs extends View {
     const id = `${doc.key}|${block.src}`,
       known = this.images.get(id);
     if (known?.hash === doc.hash) return known;
-    const waiting = known ? { ...known, hash: doc.hash } : { hash: doc.hash, ...waits(block.src, doc.path) };
+    const waiting = {
+      ...(known ?? waits(block.src, doc.path)),
+      hash: doc.hash,
+      reading: true,
+    };
     this.images.set(id, waiting);
     cx.spawn(async (cx) => {
       // How tall its piece is changes with its size.
       const forget = () => {
         const now = this.doc()?.key === doc.key ? this.doc() : doc;
         now.blocks.forEach((b, i) => {
-          if (b.src === block.src) this.sizes.get(doc.key)?.pieces.delete(i + 1);
+          if (b.src === block.src) this.sizes.get(doc.key)?.pieces.delete(seatOf(now, i) + 1);
         });
       };
       const copy = await pictureIn(
@@ -4068,8 +4106,10 @@ export default class Docs extends View {
       if (
         known?.path &&
         JSON.stringify([known.path, known.light, known.size]) === JSON.stringify([copy?.path, copy?.light, copy?.size])
-      )
+      ) {
+        if (block.nth !== undefined) cx.notify(); // The next one of its group is read after it.
         return; // As it was, so nothing changes.
+      }
       if (waiting.loading) this.motion.arrive(`picture-${id}`, cx);
       forget();
       if (held) held.until = Math.max(held.until, Date.now() + HOLD); // Its height comes with the next draw.
@@ -4078,9 +4118,75 @@ export default class Docs extends View {
     return waiting;
   }
 
+  // Where a picture starts and how wide it is, or its group.
+  pictureBox(doc, index, across) {
+    const group = groupAt(doc, index),
+      within = { ...across, height: this.height };
+    return group
+      ? this.groupRoom(doc, group, within)
+      : imageBox(this.images.get(`${doc.key}|${doc.blocks[index].src}`)?.size, within);
+  }
+  groupRoom(doc, group, across) {
+    return roomOf(group.all.map((i) => this.heldImage(doc, i).size).filter(Boolean), across);
+  }
+  // What's known of a picture without asking for it.
+  heldImage(doc, index) {
+    const { src } = doc.blocks[index];
+    return (
+      this.images.get(`${doc.key}|${src}`) ?? { loading: true, slow: false, size: sizeOf(resolvePath(src, doc.path)) }
+    );
+  }
+  // What drawPiece needs to draw a group's picture. The ones that don't show are read too, one at a time and the nearest first, since a
+  // file is whole in memory while it's copied.
+  grouped(t, doc, group, index, across, cx) {
+    const rest = group.all.filter((i) => i !== index).sort((a, b) => Math.abs(a - index) - Math.abs(b - index));
+    this.imageOf(doc.blocks[index], doc, cx);
+    if (!group.all.some((i) => this.heldImage(doc, i).reading)) {
+      const next = rest.find((i) => this.heldImage(doc, i).hash !== doc.hash);
+      if (next !== undefined) this.imageOf(doc.blocks[next], doc, cx);
+    }
+    return this.groups.parts(
+      t,
+      {
+        doc,
+        group,
+        index,
+        room: this.groupRoom(doc, group, across),
+        column: across.column,
+        picture: (i) => forTheme(this.heldImage(doc, i), t),
+        marks: (i) => ({
+          comment: this.comments.now.get(i)?.some(({ removed }) => !removed),
+          fresh: i !== index && this.tinted[i] !== undefined,
+        }),
+      },
+      cx,
+    );
+  }
+  // A piece in its place. A group's others are nothing there.
+  seated(t, doc, at, across, cx) {
+    const group = groupAt(doc, at);
+    if (!group) return this.commented(t, doc, at, across, this.piece(t, doc, doc.blocks[at], at, across, cx));
+    if (at !== group.first) return div();
+    const index = this.groups.shown(doc, group);
+    return this.commented(
+      t,
+      doc,
+      index,
+      across,
+      this.piece(t, doc, doc.blocks[index], index, across, cx, group),
+      group,
+    );
+  }
+
+  // The first one there is to see, or -1.
+  firstPicture(doc) {
+    const first = doc.blocks.findIndex((b) => b.kind === "image"),
+      group = first < 0 ? null : groupAt(doc, first);
+    return group ? this.groups.shown(doc, group) : first;
+  }
   // The doc's first image, as a click on it would, or at a scale.
   enlarge(doc, scale) {
-    const index = doc?.blocks.findIndex((b) => b.kind === "image") ?? -1,
+    const index = doc ? this.firstPicture(doc) : -1,
       block = doc?.blocks[index],
       copy = block && this.images.get(`${doc.key}|${block.src}`);
     if (!copy?.path) return;
@@ -6775,12 +6881,7 @@ export default class Docs extends View {
   sinceRead(t, doc, shows) {
     const { pieces } = marks(doc),
       read = lastRead(doc);
-    const stops = this.changed.stops(
-      doc,
-      pieces,
-      this.laidOut === doc.key && this.measured(doc) ? this.tops(doc) : null,
-      (i) => this.inCard(doc, i),
-    );
+    const stops = this.placesOf(doc, pieces);
     const go = (i) => (_e, cx) => {
       this.cards.hide(cx);
       this.setHighlighted(doc, true);
@@ -6848,16 +6949,13 @@ export default class Docs extends View {
 
   // A piece with its comments under it, and the button for one in the margin. The choices of a question have a note
   // of their own under them, so they get no button.
-  commented(t, doc, index, across, el) {
+  commented(t, doc, index, across, el, group = null) {
     if (index >= doc.tldr?.at && index < doc.tldr.to) return el; // In the card at the top, with its comments.
     const block = doc.blocks[index],
       { column } = across,
       [top, bottom] = spaceAround(doc.blocks, index),
       button = !this.answers.at(doc, index, this.asks);
-    const { wide, out, full } =
-      block.kind === "image"
-        ? imageBox(this.images.get(`${doc.key}|${block.src}`)?.size, { ...across, height: this.height })
-        : blockBox(block, across);
+    const { wide, out, full } = block.kind === "image" ? this.pictureBox(doc, index, across) : blockBox(block, across);
     // A table that scrolls runs to the pane's edges and leaves no margin, so the button sits over it.
     if (full)
       return this.comments.part(t, doc, index, div().pt(BUTTON_ROOM).child(el), {
@@ -6880,6 +6978,7 @@ export default class Docs extends View {
       width: column,
       indent: itemAt(block, 16),
       button,
+      group: group && { ...group, label: (entry) => this.groups.label(t, doc, group, entry) },
       tint: block.kind === "text" || /^h\d$/.test(block.kind),
     });
   }
@@ -6896,7 +6995,8 @@ export default class Docs extends View {
       // Once it has opened.
       const doc = this.doc(),
         scroll = doc && this.scrolls.get(doc.key),
-        index = doc && find(doc);
+        found = doc && find(doc),
+        index = found == null ? found : seatOf(doc, found);
       if (index == null || index < 0 || index >= doc.blocks.length || this.inCard(doc, index) || !this.measured(doc))
         return;
       const y = scroll.offset().y,
@@ -6997,21 +7097,24 @@ export default class Docs extends View {
       wide: STANDS + 4,
     };
   }
-  piece(t, doc, block, index, across, cx) {
+  piece(t, doc, block, index, across, cx, group = null) {
     const inCard = (i) => i >= doc.tldr?.at && i < doc.tldr.to;
     if (inCard(index)) return div(); // At the top, with the verdict.
     const id = `${doc.key}|${index + 1}`,
       width = across.column,
       parts = this.tinted[index];
+    const blue = (i) => {
+      const its = groupAt(doc, i);
+      return this.isBlue(its ? this.groups.shown(doc, its) : i);
+    };
     const runs = (i) =>
-        this.isBlue(i - 1) &&
-        !inCard(i - 1) &&
-        this.isBlue(i) &&
-        !inCard(i) &&
-        !breaksIn(doc).has(i) &&
-        !this.lineBetween(doc, i),
+        blue(i - 1) && !inCard(i - 1) && blue(i) && !inCard(i) && !breaksIn(doc).has(i) && !this.lineBetween(doc, i),
       fresh = this.isBlue(index)
-        ? { above: runs(index), below: runs(index + 1), lit: this.comments.marks(t, index) }
+        ? {
+            above: runs(group?.first ?? index),
+            below: runs((group?.all.at(-1) ?? index) + 1),
+            lit: this.comments.marks(t, index, group?.first),
+          }
         : null;
     const changed = (parts ?? []).map(([from, to]) => [from, to, lookOf(t).fresh]);
     const found = this.found(t, doc, index + 1),
@@ -7022,9 +7125,7 @@ export default class Docs extends View {
       open = !question || this.search.open || !this.answers.folded(doc, question);
     // What hangs out past the text, like a wide picture or the blue of what's new, isn't cut as it folds.
     const { wide, out } =
-      within && block.kind === "image"
-        ? imageBox(this.images.get(`${doc.key}|${block.src}`)?.size, { ...across, height: this.height })
-        : { wide: width, out: 0 };
+      within && block.kind === "image" ? this.pictureBox(doc, index, across) : { wide: width, out: 0 };
     const folds = (rows) =>
       this.motion.folded(choiceAt(doc, index), open, rows, 0, {
         left: Math.max(out, HANG),
@@ -7065,6 +7166,7 @@ export default class Docs extends View {
             this.pressed = bounds;
           },
           away: this.away() === id,
+          group: group && this.grouped(t, doc, group, index, { ...across, height: this.height }, cx),
           framed: (el, picture) =>
             this.pinnedIn(t, this.framed(t, el, picture, doc), picture, { doc, blocks: doc.blocks, index }),
         },
@@ -7548,7 +7650,7 @@ export default class Docs extends View {
         add(i + 1, !this.search.open && this.answers.folded(doc, q));
     const comments = this.comments.shape(doc);
     for (const at of this.comments.now.keys())
-      if (at !== WHOLE) add(at === VERDICT || (at >= tldr?.at && at < tldr.to) ? 0 : at + 1, comments);
+      if (at !== WHOLE) add(at === VERDICT || (at >= tldr?.at && at < tldr.to) ? 0 : seatOf(doc, at) + 1, comments);
     return now;
   }
 
@@ -7604,7 +7706,7 @@ export default class Docs extends View {
         ...(noted < 0 ? [] : [noted + 1]),
         ...(written === null || written === WHOLE
           ? []
-          : [written === VERDICT || this.inCard(doc, written) ? 0 : written + 1]),
+          : [written === VERDICT || this.inCard(doc, written) ? 0 : seatOf(doc, written) + 1]),
       ];
     // Neither does a question that's folding go, or one of its choices could stay a gap as tall as it was.
     const folding = this.asks
@@ -7613,7 +7715,9 @@ export default class Docs extends View {
         Array.from({ length: q.options.at(-1).at - q.options[0].at + 1 }, (_, i) => q.options[0].at + i + 1),
       );
     const picked =
-      this.picked?.doc.key === doc.key ? [...this.picked.parts.keys()].map((piece) => (piece < 1 ? 0 : piece)) : [];
+      this.picked?.doc.key === doc.key
+        ? [...this.picked.parts.keys()].map((piece) => (piece < 1 ? 0 : seatOf(doc, piece - 1) + 1))
+        : [];
     const sweeping = this.sweeping?.hash === doc.hash ? this.sweeping.pieces : null;
     const { rows, unseen } = this.pieces.draw(
       cx,
@@ -7733,15 +7837,7 @@ export default class Docs extends View {
           .child(this.header(t, doc, column)),
       );
     const pieces = this.inTime(doc, cx, (i) =>
-        i
-          ? child(
-              i,
-              apart(
-                i - 1,
-                this.commented(t, doc, i - 1, across, this.piece(t, doc, doc.blocks[i - 1], i - 1, across, cx)),
-              ),
-            )
-          : header(),
+        i ? child(i, apart(i - 1, this.seated(t, doc, i - 1, across, cx))) : header(),
       ),
       [anchor] = this.anchors(doc);
     return v_flex()
@@ -8092,7 +8188,11 @@ export default class Docs extends View {
       () => this.handle.focus(),
     );
     this.zoomed.opened = `${this.width}x${this.height} ${this.doc()?.hash}`;
-    if (set) this.zoomed.set = { ...set, first: { index: set.index, id: this.zoomed.id, from: this.zoomed.from } };
+    if (set) {
+      const { doc, index } = set,
+        room = groupAt(doc, index) && this.pictureBox(doc, index, this.across(doc));
+      this.zoomed.set = { ...set, first: { index, room, id: this.zoomed.id, from: this.zoomed.from } };
+    }
     this.pressed = null;
     this.handle.focus();
   }
@@ -8502,7 +8602,7 @@ export default class Docs extends View {
   }
   // What a pointer would do to the enlarged picture, or the doc's first.
   onPicture(doc, act, cx) {
-    const index = doc.blocks.findIndex((b) => b.kind === "image"),
+    const index = this.firstPicture(doc),
       src = doc.blocks[index]?.src,
       path = this.images.get(`${doc.key}|${src}`)?.path;
     const one = this.zoomed
@@ -8523,7 +8623,7 @@ export default class Docs extends View {
     const { comments } = this,
       last = commentsOn(doc).list.findLast((c) => Number.isNaN(index) || placeOf(doc, c.on).index === index);
     if (act === "whole" && !this.zoomed) comments.open(doc, WHOLE);
-    else if (act === "over") comments.point(true, index, cx);
+    else if (act === "over") comments.point(true, seatOf(doc, index), cx);
     else if (
       act === "open" &&
       !this.zoomed &&
@@ -8550,13 +8650,16 @@ export default class Docs extends View {
     if (this.writesOn(view)) this.comments.shut(true); // Each picture keeps its own.
     view.closed = true;
     const back = next.index === set.first.index;
+    this.groups.show(set.doc, next.index); // The page has it there too, under this one.
+    const beside = groupAt(set.doc, next.index)?.all.includes(set.first.index),
+      size = this.images.get(`${set.doc.key}|${next.block.src}`)?.size;
     this.zoomed = new ImageView(
       {
         path: null,
         size: null,
         alt: next.block.alt,
-        id: back ? set.first.id : null,
-        from: back ? set.first.from : null,
+        id: back ? set.first.id : beside ? `${set.doc.key}|${next.index + 1}` : null,
+        from: back ? set.first.from : beside && set.first.from && size ? this.groups.placeIn(set.first, size) : null,
       },
       () => this.handle.focus(),
     );
@@ -8596,9 +8699,10 @@ export default class Docs extends View {
       at >= 0 && all.length > 1 ? { at: at + 1, of: all.length, step: (by, cx) => this.stepImage(by, cx) } : null;
   }
   // Leaves the page at the picture last looked at, unless it's in view already.
-  showPicture({ doc, index, first }) {
-    const here = this.doc();
-    if (index === first.index || here?.key !== doc.key || here.hash !== doc.hash) return;
+  showPicture({ doc, index: shown, first }) {
+    const here = this.doc(),
+      index = seatOf(doc, shown);
+    if (index === seatOf(doc, first.index) || here?.key !== doc.key || here.hash !== doc.hash) return;
     const scroll = this.scrolls.get(doc.key),
       tall = scroll.viewport_size().height,
       tops = this.tops(here),

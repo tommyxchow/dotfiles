@@ -48,6 +48,7 @@ These are the parts in their order, not a call for bullets. Leave out a section 
 - Fix what it warns about, look at it at full size, and put a sentence above it that says what to see. Keep its spec beside it in the doc's folder, so it's redrawn when the facts change.
 - On GitHub, where Mermaid draws, use Mermaid.
 - **Each photo, render, or other picture I look at for itself stands alone at the column's full width**, at least 1,900 pixels wide so it's sharp in my widest pane, with its caption as text under it. Never put several small ones on one sheet, since I can't see them there: a sheet is for comparing.
+- **Several pictures of one thing are a group**, like one room from four sides: put their lines right under each other with no empty line between, each with its own caption, and Docs shows them in the room of one, to go through left and right. A group hides all but one, so what I compare at a glance, like before and after or a question's options, keeps an empty line between, or goes on one sheet.
 
 ## Markdown
 

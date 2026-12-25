@@ -55,7 +55,7 @@ const CELL_MOST = 420,
 // the comparison sheets and whole-window shots, from 1868 up; the rest, up to 1200, read well inside it.
 const WIDE_IMAGE = 1200;
 const SMALL_IMAGE = 200; // A badge or an icon, which a line under it would only crowd.
-const AROUND_IMAGE = 150; // What a wide picture leaves of the page's height: the toolbar, the answers bar and some air.
+export const AROUND_IMAGE = 150; // What a wide picture leaves of the page's height: the toolbar, the answers bar and some air.
 
 // Herdr draws a table and a code block with square corners and has no setting for it, so each
 // corner is painted over with the page's color and a rounded edge goes on top, in place of the square
@@ -147,6 +147,12 @@ const drawn = (path, size, width) => {
   return image(path)
     .w(w)
     .h(Math.round((w * size.height) / size.width));
+};
+
+// The size a picture has inside a box, all of it, and never larger than it is.
+export const within = (size, wide, high) => {
+  const scale = Math.min(1, wide / size.width, high / size.height);
+  return { wide: Math.round(size.width * scale), high: Math.round(size.height * scale) };
 };
 
 // How wide an image's box is, and how far it starts before the text. A wide one goes up to its real
@@ -711,6 +717,8 @@ const newDot = (t, id, says, top, big) =>
 // - `onLink(url, cx)`, and `picture(block)` with an image's { path, light, size, loading, slow } (pictureIn in doc-images.js), which a click opens with `openPicture`. It fades in as its `came` turns true
 //   (its `id` says which), after `pressPicture` hears where on screen it is. `away` hides one that is flying,
 //   and `framed(el, { id, path, src, wide, high, opens })` adds to the box it's in, like a button. `high` is null where the file's size can't be read
+// - `group`, for a picture that shares its room with others (tc-docs/groups.js): { id, wide, out, high } of that room, `stage(picture)`, which puts it there, and
+//   `foot(caption)` for what's under it
 // - `fresh` puts the blue of what's new behind the whole piece, as freshFill has it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
 // - `copy`, { on, done, over, click } draws a heading's copy button, and `says`, as { el, wide }, goes right after its words.
 //   `newSince` is what resting on the blue dot before it says, which is there where all of its section is new
@@ -729,6 +737,7 @@ export function drawPiece(
     openPicture,
     pressPicture = null,
     away = false,
+    group = null,
     framed = (el) => el,
     fresh = null,
     freshNames = [],
@@ -810,7 +819,7 @@ export function drawPiece(
   }
   if (block.kind === "image") {
     const { path, size, loading, slow = false, came = true } = forTheme(picture(block), t);
-    if (!path && !loading)
+    if (!path && !loading && !group)
       return div()
         .w(width)
         .py(8)
@@ -818,83 +827,82 @@ export function drawPiece(
         .text_size(16)
         .text_color(t.dim)
         .child(noPicture(block.alt, block.src));
-    const { wide, out } = imageBox(size, across),
+    const { wide, out } = group ?? imageBox(size, across),
       said = captionOf(blocks, index, size),
       caption = said && plain(neat(block.alt)),
-      shown = size ? Math.min(size.width, wide - 2) : loading ? wide - 2 : wide,
-      high = size ? Math.round((shown * size.height) / size.width) : Math.round(shown * WINDOWED);
-    return (
-      div()
-        .id(`image-${id}`)
-        .ml(-out)
-        .py(12)
-        .map(behind(12, 12, { wide: Math.max(shown + 2, caption ? Math.min(width, textPx(caption, 13)) : 0), out }))
-        .when(Boolean(openPicture && path), (e) =>
-          e.cursor_pointer().on_click((_e, cx) => {
-            openPicture({ path, size, alt: block.alt, id }, cx);
-            cx.notify();
-          }),
+      room = group && size ? within(size, wide - 2, group.high - 2) : null,
+      shown = room?.wide ?? (size ? Math.min(size.width, wide - 2) : loading || group ? wide - 2 : wide),
+      high =
+        room?.high ??
+        (group ? group.high - 2 : Math.round(size ? (shown * size.height) / size.width : shown * WINDOWED));
+    // The edge keeps a dark screenshot from melting into a dark page.
+    const drawnIn = () =>
+      h_flex()
+        .relative()
+        .children(
+          slow
+            ? [
+                div()
+                  .absolute()
+                  .top(0)
+                  .left(0)
+                  .child(pictureBlock(t, id, shown + 2, high + 2, !came)),
+              ]
+            : [],
         )
-        // The edge keeps a dark screenshot from melting into a dark page.
         .child(
-          !path
-            ? h_flex().child(pictureBlock(t, id, shown + 2, high + 2, slow))
-            : h_flex()
-                .relative()
-                .children(
-                  slow
-                    ? [
-                        div()
-                          .absolute()
-                          .top(0)
-                          .left(0)
-                          .child(pictureBlock(t, id, shown + 2, high + 2, !came)),
-                      ]
-                    : [],
-                )
-                .child(
-                  loadedIn(h_flex(), `came-${id}`, came).child(
-                    framed(
-                      div()
-                        .id(`frame-${id}`)
-                        .flex_none()
-                        .rounded(8)
-                        .border_1()
-                        .border_color(t.border)
-                        .when(away, (e) => e.opacity(0))
-                        .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds)))
-                        .child(drawn(path, size, wide - 2).rounded(7)),
-                      {
-                        id,
-                        path,
-                        src: block.src,
-                        wide: shown,
-                        high: size && (shown * size.height) / size.width,
-                        opens: Boolean(openPicture),
-                      },
-                    ),
-                  ),
-                ),
-        )
-        .when(Boolean(caption), (e) =>
-          e.child(
-            div()
-              .ml(out)
-              .mt(8)
-              .w(width)
-              .text_size(13)
-              .line_height(1.45)
-              .child(
-                copyable(
-                  `${id}-caption`,
-                  caption,
-                  fresh ? t.muted : t.dim,
-                  exactly(onSelect, said, caption, literal(caption)),
-                ),
-              ),
+          loadedIn(h_flex(), `came-${id}`, came).child(
+            framed(
+              div()
+                .id(`frame-${id}`)
+                .flex_none()
+                .rounded(8)
+                .border_1()
+                .border_color(t.border)
+                .when(away, (e) => e.opacity(0))
+                .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds)))
+                .child(drawn(path, size, size ? shown : wide - 2).rounded(7)),
+              {
+                id,
+                path,
+                src: block.src,
+                wide: shown,
+                high: size && (room?.high ?? (shown * size.height) / size.width),
+                opens: Boolean(openPicture),
+              },
+            ),
           ),
-        )
-    );
+        );
+    const shows = path
+      ? drawnIn()
+      : loading
+        ? h_flex().child(pictureBlock(t, id, shown + 2, high + 2, slow))
+        : div().px(16).text_size(16).text_color(t.dim).child(noPicture(block.alt, block.src));
+    const under =
+      caption &&
+      copyable(`${id}-caption`, caption, fresh ? t.muted : t.dim, exactly(onSelect, said, caption, literal(caption)));
+    return div()
+      .id(`image-${group?.id ?? id}`)
+      .ml(-out)
+      .w(Math.max(group ? wide : shown + 2, out + width)) // Or a press beside it, like on the outline, would enlarge it.
+      .py(12)
+      .map(
+        behind(12, 12, {
+          wide: group ? wide : Math.max(shown + 2, caption ? Math.min(width, textPx(caption, 13)) : 0),
+          out,
+        }),
+      )
+      .when(Boolean(openPicture && path), (e) =>
+        e.cursor_pointer().on_click((_e, cx) => {
+          openPicture({ path, size, alt: block.alt, id }, cx);
+          cx.notify();
+        }),
+      )
+      .child(group ? group.stage(shows) : shows)
+      .when(Boolean(group), (e) => e.child(group.foot(under)))
+      .when(Boolean(under && !group), (e) =>
+        e.child(div().ml(out).mt(8).w(width).text_size(13).line_height(1.45).child(under)),
+      );
   }
   const step =
     block.kind === "code" && code?.step && stepRow(t, id, block, width, code, [...marks, ...found], onSelect);
