@@ -39,6 +39,7 @@ const MOST_OAKS = 60; // More than that would hide the hills, and the card has t
 const INK = "#10141c"; // By day a dark sidebar has it all this much calmer, or it would glare there.
 
 const rgb = (c) => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16));
+/** @type {(all: number[]) => Color} */
 const hex = (all) => `#${all.map((n) => Math.round(Math.min(255, n)).toString(16).padStart(2, "0")).join("")}`;
 export const mix = (a, b, part) => {
   const to = rgb(b);
@@ -66,7 +67,9 @@ const asideIn = (wide) => Math.max(0, Math.round(SEEN_TO - wide / 2));
 // Cells of one color, each only once, however much of what's put there overlaps: Herdr leaves out what a path covers twice.
 export class Cells {
   constructor(from = -Infinity, to = Infinity) {
-    Object.assign(this, { from, to, rows: new Map() });
+    this.from = from;
+    this.to = to;
+    this.rows = new Map();
   }
   put(x, y, wide = 1, high = 1) {
     const [a, b] = [Math.max(this.from, Math.round(x)), Math.min(this.to, Math.round(x) + wide)];
@@ -320,10 +323,12 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
   const byRoad = (x) => x > ROAD.from && x < ROAD.low;
   let roadAt = 0;
   yield;
-  for (const [name, top, away] of [
+  /** @type {[string, (x: number) => number, number][]} */
+  const lands = [
     ["domes", domes, 0.17],
     ["front", hills, 0.05],
-  ]) {
+  ];
+  for (const [name, top, away] of lands) {
     yield* hill(top, away, away * 100, name === "domes" && ((x) => ROAD.at(x + aside) + 6));
     yield;
     const [body, bright, trunk] = [cells(), cells(), cells()];

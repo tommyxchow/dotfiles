@@ -118,7 +118,7 @@ export class Confetti {
   }
   // What of `items`, all that asks for you now, is no longer there and was dealt with. While an answer is `going` it may still come back.
   // One that's now asked in another row, as `isSame` says, is counted as that one goes.
-  count(items, isDealtWith, going, isSame = () => false) {
+  count(items, isDealtWith, going, isSame = (_item, _one) => false) {
     const before = [...this.dealt.keys()].join("\n"),
       asks = new Map(items.map((item) => [item.key, item]));
     for (const [key, item] of this.here) if (!asks.has(key)) this.gone.set(key, item);

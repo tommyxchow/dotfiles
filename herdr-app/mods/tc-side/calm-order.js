@@ -104,7 +104,7 @@ export class CalmOrder {
   }
 
   // For the next load, without those `gone`.
-  keeps(gone = () => false) {
+  keeps(gone = (_address) => false) {
     for (const address of this.places.keys()) if (gone(address)) this.places.delete(address);
     return [...this.places].map(([address, { in: group, at }]) => [address, { in: group, at }]);
   }

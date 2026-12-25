@@ -233,7 +233,7 @@ export function dayHeading(
   t,
   id,
   title,
-  { today, width, closed, folded = closed, onClick, copy = "", icon = null, all, note = [], over = (el) => el },
+  { today, width, closed, folded = closed, onClick, copy = "", icon = null, all, note = [], over = (el, _past) => el },
 ) {
   const fits = (count) => textPx(`${title} ${count} ${SEE_ALL}`, TEXT) + 2 * GAP + BESIDE + ICON <= width - SIDES_PX;
   const said = note.find(fits) ?? note.at(-1),

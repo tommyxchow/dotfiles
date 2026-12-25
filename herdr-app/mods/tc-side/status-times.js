@@ -10,7 +10,7 @@
 export function standsSince(was, { status, own = null, stopped = null, turn = 0, born = 0, unsure = false }, now, gap) {
   const s = status === "done" ? "idle" : status;
   if (was && !(was.at >= born)) was = null; // Another session had this address.
-  const entry = (at, { late = false, worked } = {}) => ({
+  const entry = (at, { late = false, worked = undefined } = {}) => ({
     s,
     at,
     turn,

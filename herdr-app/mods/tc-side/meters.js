@@ -19,6 +19,7 @@ export function arc(size, thick, part) {
     r = (size - thick) / 2,
     c = size / 2;
   if (!paths.has(key)) {
+    /** @type {(turn: number) => [number, number]} */
     const spot = (turn) => [c + r * Math.sin(turn * 2 * Math.PI), c - r * Math.cos(turn * 2 * Math.PI)],
       path = PathBuilder.stroke(thick).move_to(...spot(0));
     for (const end of [0.25, 0.5, 0.75, 1]) {

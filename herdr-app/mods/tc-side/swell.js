@@ -19,7 +19,8 @@ export const levelAt = (ms) =>
 export class Swell {
   // `paint(cx)` draws the view the light is in, and `told()` says that it began or ended.
   constructor(paint, told) {
-    Object.assign(this, { paint, told });
+    this.paint = paint;
+    this.told = told;
     this.from = Date.now() + SETTLES_MS; // What's read before then was there already, as for the bell.
     this.news = new News();
     this.gone = new Map(); // When each that can come back was last there, by its key.

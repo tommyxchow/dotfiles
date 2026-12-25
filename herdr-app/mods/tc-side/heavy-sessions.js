@@ -85,7 +85,9 @@ export const barRows = (t, n, icon = true, real = []) =>
 export class HeavySessions {
   // `cards` has the card `id` this is in, and `run` starts machine.mjs.
   constructor(cards, id, run) {
-    Object.assign(this, { cards, id, run });
+    this.cards = cards;
+    this.id = id;
+    this.run = run;
     this.held = null;
     this.pids = new Map();
     this.said = new Map();

@@ -40,7 +40,9 @@ function stands({ ends, maybe, at }, now) {
 export class LeftoverRows {
   // `cards` has the card `id` this is in, and `run` starts leftovers.mjs.
   constructor(cards, id, run) {
-    Object.assign(this, { cards, id, run });
+    this.cards = cards;
+    this.id = id;
+    this.run = run;
     this.found = null; // Null before the first look, or { at, all }, where `all` is null when it couldn't look.
     this.wait = new Wait();
     this.whole = false; // Whether all of them show, past the room the card opened with.
