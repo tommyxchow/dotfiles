@@ -15,6 +15,7 @@ import {
   HOME,
   BOARD_FILE,
   NOTHING,
+  busy,
   checkedOut,
   gitOf,
   manyDocs,
@@ -163,6 +164,18 @@ const HOMES = {
   name: "Home and Agents",
   parts: [
     part("Home", [HOME_WEEK, docs("Still reading", [900, 900], { page: "home", world: WAITS, like: () => HOME_WEEK })]),
+    // With few cards over it, so Today is on it too, and not only the first screen of it.
+    part("Home, down to its foot", [
+      docs("A busy day, two requests open", [900, 1140], {
+        page: "home",
+        side: true,
+        world: { ...NONE, log: busy() },
+        then: ({ home: { list } }) => {
+          for (const id of ["working", "today", "answers"]) list.hand.open(id, { all: true });
+          for (const number of [4, 6]) list.turn(number, true);
+        },
+      }),
+    ]),
     part("Home, narrow and empty", [
       docs("Narrow", [400, 900], { page: "home", side: true }),
       docs("Nothing yet", [620, 420], { page: "home", side: true, world: NONE }),

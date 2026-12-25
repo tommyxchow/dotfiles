@@ -39,6 +39,7 @@ import {
 import { JOBS } from "./colors.js";
 import { SECTIONS as PAGE_SECTIONS } from "./pages.js";
 import { SMALL_THINGS } from "./small.js";
+import { base, within } from "./sink-world.js";
 import { ROOM, placed } from "./zoom.js";
 import DocsMod from "./docs/main.js";
 import { aboutOf } from "./docs/about.js";
@@ -61,7 +62,7 @@ import { credit, joint, kindIcon, linkRow, linkTo, sinceLine, story } from "./sh
 import { KINDS } from "./shared/activity.js";
 import { agentCard, cardMeter } from "./shared/agent-card.js";
 import { fullBar } from "./shared/full-bar.js";
-import { spentLine } from "./shared/spent.js";
+import { SPENT, spentLine } from "./shared/spent.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { hung, iconButton, sendWords, solidButton, switcher, textButton, toggleButton } from "./shared/buttons.js";
 import { CHANGED, changedDot, switchMark } from "./shared/changed.js";
@@ -104,7 +105,7 @@ import { pasted, stepList } from "./shared/request-parts.js";
 import { askIn } from "./shared/red-card.js";
 import { DONE, WHY } from "./shared/failures.js";
 import { dismissMark, failureCard, failureFoot, failureLine, failureStory, rowButton } from "./shared/failure-view.js";
-import { tellKept } from "./shared/tell.js";
+import { tell, tellKept } from "./shared/tell.js";
 import { reviewCard } from "./shared/review-card.js";
 import { row } from "./shared/row.js";
 import { foldedSays } from "./shared/folded-says.js";
@@ -1327,6 +1328,18 @@ const ROWS = {
 
 // ---- the five steps, and agents
 
+const MINUTE = 60_000,
+  USED = "used",
+  // What a real session used by quarter hours, and what `cost` makes of its life, up to `ago` minutes ago.
+  QUARTERS = [
+    4.58, 4.54, 4.71, 7.17, 5.79, 10.71, 6.48, 9.45, 5.28, 1.66, 8.05, 7.86, 7.09, 6.58, 5.84, 7.57, 7.15, 3.32, 2.83,
+    1.92, 6.73, 7.27, 2.72, 1.05, 0.22, 2.19, 3.15, 4.53, 0.2, 0, 0, 0, 0, 0, 0, 0, 2.72, 2.82, 3.81, 6.59, 7.28, 2.55,
+  ],
+  life = (step, cost, ago = 0) => {
+    const until = Date.now() - ago * MINUTE,
+      start = Math.floor(until / step - cost.length + 1) * step;
+    return { from: start, until, start, step, cost, helpers: cost.map((one) => one / 5) };
+  };
 const WORKERS = {
   id: "agents",
   name: "Steps and agents",
@@ -1433,6 +1446,13 @@ const WORKERS = {
             ),
           ],
           ["Only a name", surface(t, agentCard(t, { id: "bare", name: "nav-flicker" }))],
+          [
+            "What it used, over how full it is",
+            surface(
+              t,
+              agentCard(t, { ...facts, icon: picture(CLAUDE), id: USED, steps: null, work: [], did: [], said: null }),
+            ),
+          ],
           ...[
             [
               "With its doc",
@@ -1492,7 +1512,29 @@ const WORKERS = {
           ],
         ];
       },
-      { real: [1 / 3, "one at a time"], not: { over: "only its links answer, as the ones above do" } },
+      {
+        // As the sidebar tells it (tc-side/spent.js).
+        make: () =>
+          within(base, () =>
+            tell(SPENT, {
+              by: {
+                [USED]: {
+                  name: "nav-flicker",
+                  all: 52,
+                  today: 51.6,
+                  helpers: 4.6,
+                  worked: 12_600_000,
+                  when: life(15 * MINUTE, QUARTERS),
+                },
+              },
+              others: [37.4, 35.9, 8.6],
+              due: [],
+              total: 133.5,
+            }),
+          ),
+        real: [1 / 3, "one at a time"],
+        not: { over: "only its links answer, as the ones above do" },
+      },
     ),
     part(
       "What an agent used",
@@ -1503,23 +1545,12 @@ const WORKERS = {
           ),
           total = sessions.reduce((sum, { today }) => sum + today, 0),
           now = Date.now(),
-          MINUTE = 60_000,
-          // What two real sessions used, by quarter hours and by half minutes.
-          long = [
-            4.58, 4.54, 4.71, 7.17, 5.79, 10.71, 6.48, 9.45, 5.28, 1.66, 8.05, 7.86, 7.09, 6.58, 5.84, 7.57, 7.15, 3.32,
-            2.83, 1.92, 6.73, 7.27, 2.72, 1.05, 0.22, 2.19, 3.15, 4.53, 0.2, 0, 0, 0, 0, 0, 0, 0, 2.72, 2.82, 3.81,
-            6.59, 7.28, 2.55,
-          ],
+          // And another by half minutes.
           quick = [
             0.32, 0.6, 0.34, 0.22, 0, 0.08, 0.32, 0.25, 0.11, 0, 0.16, 0.51, 0.21, 0.3, 0.15, 0.11, 0.2, 0.09, 0.32,
             0.09, 0, 0.08, 0.26, 0.19, 0.35, 0.21, 0.05, 0.26, 0.26, 0.44, 0.55, 0.11, 0.9, 0.04, 0.32, 0.55, 0, 0.45,
             0.12, 0, 0.06,
           ],
-          life = (step, cost, ago = 0) => {
-            const until = now - ago * MINUTE,
-              start = Math.floor(until / step - cost.length + 1) * step;
-            return { from: start, until, start, step, cost, helpers: cost.map((one) => one / 5) };
-          },
           used = (i, more) => ({
             ...sessions[i],
             all: sessions[i].today,
@@ -1527,7 +1558,7 @@ const WORKERS = {
             worked: 12_600_000,
             total,
             sessions,
-            when: life(15 * MINUTE, long),
+            when: life(15 * MINUTE, QUARTERS),
             ...more,
           }),
           draw = (id, own) => spentLine(t, id, room, own, now);
@@ -1536,7 +1567,7 @@ const WORKERS = {
           ["Twenty minutes old", draw("s9", used(9, { when: life(MINUTE / 2, quick) }))],
           [
             "In the middle, days old",
-            draw("s3", used(3, { all: 1284, when: life(120 * MINUTE, [...long, ...long.slice(0, 5)]) })),
+            draw("s3", used(3, { all: 1284, when: life(120 * MINUTE, [...QUARTERS, ...QUARTERS.slice(0, 5)]) })),
           ],
           ["Next to nothing, just begun", draw("s15", used(15, { when: life(MINUTE / 6, [0.2, 0, 0.7]) }))],
           [
@@ -1547,7 +1578,11 @@ const WORKERS = {
             "The only one",
             draw(
               "s0",
-              used(0, { sessions: sessions.slice(0, 1), total: 51.6, when: life(60 * MINUTE, long.slice(0, 27), 60) }),
+              used(0, {
+                sessions: sessions.slice(0, 1),
+                total: 51.6,
+                when: life(60 * MINUTE, QUARTERS.slice(0, 27), 60),
+              }),
             ),
           ],
           ["Nothing used yet", draw("s1", used(1, { when: null }))],

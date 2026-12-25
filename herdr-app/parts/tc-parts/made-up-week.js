@@ -251,6 +251,7 @@ const BOARD = `# Board
 
 - nav-flicker: ready to push.
 `;
+const JOBS = ["nav-flicker", "invoice-export", "tax", LONG, "saved-cards", "help-pages", "x"];
 export const entries = () => {
   const at = (minutes) => new Date(now() - minutes * MIN).toISOString(),
     doc = `${HOME}/docs/invoice-export/report-failed-invoices.md`;
@@ -307,8 +308,56 @@ export const entries = () => {
     },
   ];
 };
+// A day with a few of each kind in it, and what you asked for, with a few lines of what came of it.
+export const busy = () => {
+  const at = (minutes) => new Date(now() - minutes * MIN).toISOString(),
+    many = (kind, n, first) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `${kind}-${i}`,
+        at: at(first + i * 47),
+        kind,
+        title: ["The menu holds still while a page loads", "An invoice keeps its first date", "Totals round once"][
+          i % 3
+        ],
+        by: JOBS[i % JOBS.length],
+        repo: "shop",
+        links: [`https://github.com/example/shop/commit/${i}ab30c7f417ed`],
+      })),
+    ask = (n, stands, title, more, minutes) => ({
+      id: `ask-${n}`,
+      kind: "ask",
+      ask: stands,
+      title,
+      more,
+      by: "nav-flicker",
+      repo: "shop",
+      links: [],
+      asked: at(minutes + 200),
+      at: at(minutes),
+    });
+  return [
+    ...entries(),
+    ...many("shipped", 8, 20),
+    ...many("decided", 3, 31),
+    ask(
+      4,
+      "working",
+      "Stop the menu from jumping when I sign in",
+      "The nav keeps its own shape, in gray, until the sign-in check has answered, so nothing jumps any more. It waits two seconds at most. The test that opens it twice is next.",
+      50,
+    ),
+    ask(5, "next", "Say when a parcel left on the order page", "", 90),
+    ask(
+      6,
+      "live",
+      "Find out why some invoices don't export",
+      "Six of them had no email address, and the check read it before it knew there was one. They went out at 3pm. The export says now which ones it left out, and why.",
+      40,
+    ),
+    ask(7, "done", "Make the help pages open in the shop", "They open in the same tab.", 120),
+  ];
+};
 // The same with sessions at work on each of the last days, `many` a day, for the week and the month: some short, some for hours, and one over midnight.
-const JOBS = ["nav-flicker", "invoice-export", "tax", LONG, "saved-cards", "help-pages", "x"];
 export const worked = (many = 8, days = 12) => [
   ...entries(),
   ...Array.from({ length: days * many }, (_, i) => {
