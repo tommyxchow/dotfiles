@@ -322,10 +322,43 @@ function toPush(checkout, branch, hasRemote) {
   return { ahead, sending: starts.length === 1 ? linesIn(checkout, starts[0].slice(1), "HEAD") : null };
 }
 
+// A checkout's remotes with an address, by name, asked once a run, since the sidebar runs this every minute and starting git is
+// most of what a question to it costs. `picked` is whether gh was told which of them to go by. With
+// an `insteadOf` in the settings an address isn't the one written there, and an empty one clears those before it, so then git gives each.
+const remotesKnown = new Map();
+function remotesOf(checkout) {
+  if (!remotesKnown.has(checkout)) {
+    const wanted = "^(remote\\..*\\.(url|gh-resolved)|url\\..*\\.insteadof)$",
+      said =
+        spawnSync("git", ["-C", checkout, "config", "-z", "--get-regexp", wanted], { encoding: "utf8" }).stdout ?? "",
+      urls = new Map();
+    let picked = false,
+      rewritten = false;
+    for (const one of said.split("\0").filter(Boolean)) {
+      const [key, ...value] = one.split("\n"),
+        name = /^remote\.(.*)\.url$/s.exec(key)?.[1];
+      if (name === undefined) key.startsWith("url.") ? (rewritten = true) : (picked = true);
+      else {
+        rewritten ||= !value.join("");
+        // One can have several, and git goes by the first.
+        if (!urls.has(name)) urls.set(name, value.join("\n"));
+      }
+    }
+    if (rewritten)
+      for (const name of [...urls.keys()]) {
+        const url = spawnSync("git", ["-C", checkout, "remote", "get-url", name], { encoding: "utf8" }).stdout?.trim();
+        // For one with no address left, git fails or gives its name back.
+        url && url !== name ? urls.set(name, url) : urls.delete(name);
+      }
+    remotesKnown.set(checkout, { urls, picked });
+  }
+  return remotesKnown.get(checkout);
+}
+
 // Where a repo is on its server, so two clones of one are one repo, however each was cloned, and
 // its own folder with no origin.
 function repoOf(checkout, gitFolder) {
-  const url = spawnSync("git", ["-C", checkout, "remote", "get-url", "origin"], { encoding: "utf8" }).stdout?.trim();
+  const url = remotesOf(checkout).urls.get("origin");
   return url ? placeOf(url) : gitFolder;
 }
 
@@ -353,11 +386,13 @@ export function folderState(folder, repos = new Map()) {
   const at = placeAt(folder);
   if (!at) return null;
   const { checkout, gitFolder, branch, sha } = at;
-  if (!repos.has(gitFolder))
+  if (!repos.has(gitFolder)) {
+    remotesKnown.delete(checkout); // Fresh `repos` are a look of their own, which reads the addresses again.
     repos.set(gitFolder, {
       repo: repoOf(checkout, gitFolder),
-      hasRemote: run("git", ["-C", checkout, "remote"]) !== "",
+      hasRemote: remotesOf(checkout).urls.size > 0,
     });
+  }
   const { repo, hasRemote } = repos.get(gitFolder);
   const { ahead, sending } = toPush(checkout, branch, hasRemote),
     joined = ahead ? joinedInto(checkout, sha, branch) : null;
@@ -377,10 +412,21 @@ export function folderState(folder, repos = new Map()) {
   };
 }
 
+// Told which repo it's in, gh doesn't start four gits to find out. Only where there's one answer: a single remote, on github.com.
+function ghEnv(checkout) {
+  const { urls, picked } = remotesOf(checkout),
+    [url] = urls.values();
+  const named = /^(?:https:\/\/(?:[^@/]+@)?|(?:ssh:\/\/)?git@)github\.com[:/]([^/:]+\/[^/]+?)(?:\.git)?\/?$/i.exec(
+    url ?? "",
+  )?.[1];
+  if (!named || urls.size > 1 || picked || process.env.GH_REPO || process.env.GH_HOST) return process.env;
+  return { ...process.env, GH_REPO: `github.com/${named}` };
+}
+
 // A network that drops packets can hold a call for minutes, and the line counts wait with it, as do
 // the spaces waiting their turn for a badge. So past ten seconds this answers without it.
 const ask = (args, cwd) =>
-  letFinish("gh", args, { cwd }).then(
+  letFinish("gh", args, { cwd, env: ghEnv(cwd) }).then(
     (said) => said.trim(),
     (error) => {
       throw new Error(`gh ${args.slice(0, 2).join(" ")} failed: ${error.message}`);
@@ -390,7 +436,7 @@ const ask = (args, cwd) =>
 // gh keeps the name it signed in with, so this rarely asks GitHub; a token in the environment
 // has none kept.
 async function me(checkout) {
-  const url = spawnSync("git", ["-C", checkout, "remote", "get-url", "origin"], { encoding: "utf8" }).stdout ?? "";
+  const url = remotesOf(checkout).urls.get("origin") ?? "";
   const server = /^(?:\w+:\/\/)?(?:[^@/]+@)?([^:/\s]+)/.exec(url)?.[1] ?? "github.com";
   return (
     (await ask(["config", "get", "user", "-h", server], checkout).catch(() => "")) ||
@@ -545,13 +591,7 @@ async function stillThere(checkout, all) {
 
 // The remote for a repo, or the only one there is, since an SSH alias hides the server's name.
 function remoteAt(checkout, place) {
-  // One that is only a setting, like a fetch rule in the global config, has no address: git fails, or gives its name back.
-  const remotes = lines(run("git", ["-C", checkout, "remote"]))
-    .map((name) => [
-      name,
-      spawnSync("git", ["-C", checkout, "remote", "get-url", name], { encoding: "utf8" }).stdout?.trim(),
-    ])
-    .filter(([name, url]) => url && url !== name);
+  const remotes = [...remotesOf(checkout).urls];
   return (remotes.find(([, url]) => placeOf(url) === place) ?? (remotes.length === 1 ? remotes[0] : [null]))[0];
 }
 
@@ -721,7 +761,7 @@ async function printPipeline(folders) {
   }
   await Promise.all(
     [...byCheckout].map(async ([repo, checkout]) => {
-      if (!run("git", ["-C", checkout, "remote"])) {
+      if (!remotesOf(checkout).urls.size) {
         out.repos[repo] = { pushes: [], prs: [], merged: [] };
         return;
       }

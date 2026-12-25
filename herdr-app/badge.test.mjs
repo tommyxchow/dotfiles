@@ -415,15 +415,18 @@ function withGh(name, answers, waits = false) {
   const bin = join(root, `${name}-bin`),
     log = join(bin, "log"),
     go = join(bin, "go"),
+    told = join(bin, "told"),
     fake = join(bin, "fake.cjs");
   mkdirSync(bin);
   nodeAs(join(bin, "gh"));
   writeFileSync(log, "");
+  writeFileSync(told, "");
   writeFileSync(
     fake,
     `if (/(^|[\\\\/])gh(\\.exe)?$/.test(process.argv0)) {
     const args = process.execArgv.concat(process.argv.slice(1)).map((a, i) => (i ? a : require("path").basename(a)));
     require("fs").appendFileSync(${JSON.stringify(log)}, args.join(" ") + "\\n");
+    require("fs").appendFileSync(${JSON.stringify(told)}, (process.env.GH_REPO ?? "") + "\\n");
     if (${waits}) {
       // Its log goes with the whole folder, and then nobody is left to let it go. A test that was stopped leaves both.
       while (!require("fs").existsSync(${JSON.stringify(go)}) && require("fs").existsSync(${JSON.stringify(log)}) && performance.now() < 300_000)
@@ -442,12 +445,16 @@ function withGh(name, answers, waits = false) {
     NODE_OPTIONS: `--require=${JSON.stringify(fake.replaceAll("\\", "/"))}`,
   };
   delete env.Path;
+  delete env.GH_REPO;
+  delete env.GH_HOST;
   return {
     look: (...folders) => printed(["--pipeline", ...folders], env),
     says: (folder) => printed([folder], env),
     badge: async (folder) => (await printed([folder], env)).pr,
     letGo: () => writeFileSync(go, ""),
     asked: () => readFileSync(log, "utf8").trim().split("\n"),
+    // The repo each was told to go by, or "" where it finds that out by itself.
+    toldRepos: () => [...new Set(readFileSync(told, "utf8").split("\n").slice(0, -1))],
   };
 }
 
@@ -517,6 +524,47 @@ test("GitHub is asked for my pushes and my open and merged pull requests only, o
     "--author @me --state open",
   ]);
   assert.match(runs[0], /--user someone --event push/);
+});
+
+test("gh is told its repo where only one is possible, and finds it by itself where there's a choice", async () => {
+  const { mine } = repos("told"),
+    answers = { "config get": "someone", "pr list": "[]", "run list": "[]" };
+  const told = async (name, url) => {
+    git(mine, "remote", "set-url", "origin", url);
+    const gh = withGh(name, answers);
+    const { repos: found } = await gh.look(mine);
+    assert.deepEqual(Object.values(found), [{ pushes: [], prs: [], merged: [] }], name);
+    return gh.toldRepos();
+  };
+  assert.deepEqual(await told("told-https", "https://github.com/me/app.git"), ["github.com/me/app"]);
+  assert.deepEqual(await told("told-ssh", "git@github.com:me/app.git"), ["github.com/me/app"]);
+  assert.deepEqual(await told("told-alias", "git@work:me/app.git"), [""], "an SSH alias hides the server");
+  git(mine, "config", "remote.origin.gh-resolved", "base");
+  assert.deepEqual(await told("told-picked", "https://github.com/me/app"), [""], "gh was told which one before");
+  git(mine, "config", "--unset", "remote.origin.gh-resolved");
+  git(mine, "remote", "add", "upstream", "https://github.com/them/app");
+  assert.deepEqual(await told("told-fork", "https://github.com/me/app"), [""], "a fork's checkout has two");
+});
+
+test("an address that git rewrites is the one it goes to", () => {
+  const { mine } = repos("rewritten");
+  git(mine, "remote", "set-url", "origin", "gh:me/app");
+  git(mine, "config", "url.https://github.com/.insteadOf", "gh:");
+  assert.equal(folderState(mine).repo, "github.com/me/app");
+});
+
+test("an empty address clears the ones before it, and a remote with none doesn't count", () => {
+  const { mine } = repos("cleared");
+  git(mine, "remote", "set-url", "origin", "https://github.com/me/one");
+  git(mine, "config", "--add", "remote.origin.url", "");
+  git(mine, "config", "--add", "remote.origin.url", "https://github.com/me/two");
+  assert.equal(folderState(mine).repo, "github.com/me/two");
+  git(mine, "remote", "remove", "origin");
+  git(mine, "config", "remote.origin.url", "");
+  assert.equal(folderState(mine).ahead, 0);
+  git(mine, "config", "--unset", "remote.origin.url");
+  git(mine, "config", "remote.origin.fetch", "+refs/pull/*:refs/pull/*");
+  assert.equal(folderState(mine).ahead, 0, "a remote that's only a fetch rule is nowhere to push to");
 });
 
 // Started before the other tests, since it takes the ten seconds badge.mjs gives a gh, and awaited in its own.
