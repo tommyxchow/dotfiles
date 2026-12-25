@@ -27,7 +27,7 @@ The references sit in `references/` in this skill's folder, and the board is `~/
 | I ask for status or to see a worker | `status.md` |
 | Your first message to me in a day, or I say "upstream" | "What has waited" in `board.md` |
 | A worker's job is over, a PR merges, or I say yes to marking ready, merging, a deletion, or a post | `finishing.md` |
-| A retro is due, or I ask for one | "The day's retro" in `finishing.md` |
+| A retro, or a busy day's end | "The day's retro" in `finishing.md` |
 | You run in OpenCode, or start, reach, or read an OpenCode worker | `opencode.md` |
 
 ## Stay hands-off

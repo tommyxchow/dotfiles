@@ -10,14 +10,14 @@
 
 `finished-workers.sh --apply` ends every worker whose job is over, stops what it left in its own worktree (unless a live session works there), archives its close, marks its asks on Home when it can prove the work landed or that there was none to land, and prints the reason for each. An ask it leaves at `working` is yours to mark. Remove an ended worker's board line and name it in your message.
 
-**End a worker in the same turn you hear the lander has joined its branch**, rather than keeping it up in case the lander asks something. `--apply` does it once the lander's note names the worker's last commit, its close is read, its checkout is clean, and nothing it left for me still runs. When it can't be sure, it keeps the session and says why. The worktree and branch stay until the batch is on `main`, and a later question goes to the worker's report in Activity and its doc, or to a fresh session.
+**End a worker in the same turn you hear the lander has joined its branch**, rather than keeping it up in case the lander asks something. `--apply` does it once it's sure the work is the lander's, and otherwise says why it kept the session. The worktree and branch stay until the batch is on `main`, and a later question goes to the worker's report in Activity and its doc, or to a fresh session.
 
-**Whoever lands a batch marks its asks live in the same turn**, with `activity ask <number> live "<what came of it>"` for each. When one changed something I look at in Herdr, add `--on <part>`, so a dot stands there until I've seen it; `activity ask` with a wrong part lists them. When a worker lands it, its brief names the numbers.
+**Whoever lands a batch marks its asks live in the same turn**, with `activity ask <number> live "<what came of it>"` for each. When one changed something I look at in Herdr, add `--on <part>`, so a dot stands there until I've seen it. When a worker lands it, its brief names the numbers.
 
 The other hints:
 
 - **`keep`** waits on what its line names; end one whose question I've answered.
-- **`pause`** ended a worker that only an open PR of its own kept. One it only reviewed doesn't keep it. Keep its board line, mark it paused with the archive path the script printed, and when the wait ends, start a fresh worker in the same checkout with that close as its brief.
+- **`pause`** ended a worker that only an open PR of its own kept. Keep its board line, mark it paused with the archive path the script printed, and when the wait ends, start a fresh worker in the same checkout with that close as its brief.
 - **`check`** is yours to judge. End the worker when its PR merged, I dropped the task, or its result is pushed or saved and nothing routes back to it. Ask me first when its checkout holds uncommitted work that isn't a live session's, when its board line waits on me, or when you picked it up.
 
 To end one by hand, or when I say to close a session, which covers the session and nothing more, even when its worktree is clean:
@@ -25,7 +25,7 @@ To end one by hand, or when I say to close a session, which covers the session a
 1. Run `quit.sh --look <t>` from this skill's folder on it and on each agent it started. When one prints `typed`, words wait unsent in that input, or it can't be read, so stop here and tell me. Then read its close for anything it left running for someone else, like an editor or a server. Its own shell's processes die with it, so have it restart those with `hc run --bg --outlive-parent` first.
 2. Stop its child terminals (their `parent` in `hc ls --json` is the worker) and, in its own worktree with no live session in it, run `orphans.sh --end <its folder> <its pid> <its address> <the terminals you stopped>` from this skill's folder, with the `pid` from `hc get <t> --json`.
 3. Note its address, like `t7n`, never its name, so your wait doesn't wake for its exit: `echo "<address> $(date +%s)" >>~/.local/state/hq/ended`.
-4. Run `quit.sh <t>`, which types `/exit` so the session leaves my claude.ai list, and falls back to `hc kill` and then takes it off that list itself, then `hc rm <t>`, and move its close file to `closes-archive/<name>-<when>.md` (`mkdir -p` that folder first). When it prints `typed`, someone has typed there since and it was left open: take its line back out of `ended` and tell me.
+4. Run `quit.sh <t>`, then `hc rm <t>`, and move its close file to `closes-archive/<name>-<when>.md`. When it prints `typed`, someone has typed there since and it was left open: take its line back out of `ended` and tell me.
 
 ## The day's retro
 
@@ -41,7 +41,7 @@ It is a worker named `retro` in the dotfiles main checkout, started as `dispatch
 
 **Its `cut` and `dispatch` picks go straight to one worker, without asking me**, each as a commit of its own. The worker's close opens with a plain line for each, like "Cut Mac runs to once a night. They took hours and caught two bugs.", with how to undo it, since Activity shows that. Once a cut is live it runs `node ~/.claude/skills/retro/overkill.mjs cut <number> <commit> "<that line>"`, so later retros check that it held. Relay only the `ask` picks, and dispatch the ones I choose.
 
-**Keep one Activity entry for it, so I can see what the setup learned without opening the doc.** The retro's close has made one already, so change that one, by the id the first command prints, or `retro-<date>` when it prints nothing. Write it when you relay the picks, and again as each fix goes live or I turn one down:
+**Keep one Activity entry for it.** The retro's close has made one already, so change that one, by the id the first command prints, or `retro-<date>` when it prints nothing. Write it when you relay the picks, and again as each fix goes live or I turn one down:
 
 ```sh
 jq -r 'select(.by == "retro" and any(.links[]?; endswith("/Retro 2026-12-21.md"))) | .id' ~/.local/state/activity/*.jsonl | head -1
@@ -54,7 +54,9 @@ EOF
 - **The title counts only what is live**, pushed and installed, never a pick I only said yes to. It starts as "Retro for 12/21: found 7 things, 5 waiting on you", then says "agents learned 2 things, 3 waiting on you", and ends as above. Keep the words "agents learned N things", since Home's line under an all clear reads them.
 - **The text has at most five lines, one for each thing that changed and why**, in plain words with no R numbers, then one `Left alone:` line for what was found and not changed.
 
-**After every seven retros, start a look back yourself**, since I picked that on 12/22 so the setup keeps learning over weeks too. Once a retro is relayed, this counts the ones no look back has covered, and seven or more means it's due:
+**Once at a busy day's end, get a second look at the whole day**, since each review sees only its own change. For a repo of mine with about 25 or more commits on `main` today, fill in the repo, date and count in `second-look.txt` from this skill's folder, and start one cloud session with it as `dispatch.md` says. It only reports, so give what it finds to one worker, which reproduces each before it fixes it.
+
+**After every seven retros, start a look back yourself.** Once a retro is relayed, this counts the ones no look back has covered, and seven or more means it's due:
 
 ```sh
 ls ~/docs/retro | awk 'BEGIN { last = "2026-12-22.md" } /^Look back / && $3 > last { last = $3 } /^Retro / { day[$2] } END { for (one in day) n += (one > last); print n + 0 }'
