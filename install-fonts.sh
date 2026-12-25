@@ -10,10 +10,15 @@
 # key, so a test run never touches the real one.
 FONT_REG_KEY="${FONT_REG_KEY:-HKCU\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts}"
 
+# On a Mac the bold cut Literata lost would still be the one a doc's bold words get, since Herdr takes what's nearest to 700. These very
+# files came from here, but you can have installed the same ones, so they're set aside rather than deleted. The test adds its own.
+SET_ASIDE_FONTS="Literata-Bold.ttf 1988607164
+Literata-BoldItalic.ttf 1952097599"
+
 # install_fonts <macos|windows|other>: copy each font into the user's font
 # folder when it differs, then do what that platform needs to load it.
 install_fonts() {
-  local platform=$1 dest src name stem ext sum kind target copied=0 file size sums="|" was="|" on_windows known
+  local platform=$1 dest aside src name stem ext sum kind target copied=0 file size sums="|" was="|" on_windows known
   local srcs=() targets=() there=()
   case "$platform" in
     macos) dest="$HOME/Library/Fonts" ;;
@@ -84,7 +89,7 @@ install_fonts() {
   done
   # The serifs and the cuts of them dropped in December 2026. Only a name that ends in the file's
   # own checksum is one this script gave. macOS and Linux keep theirs, since a
-  # copy there can be your own.
+  # copy there can be your own, but for SET_ASIDE_FONTS.
   if [ "$platform" = windows ]; then
     for old in "$dest"/Libron_H-*-[0-9]*.ttf "$dest"/Platypi-*-[0-9]*.ttf \
       "$dest"/Literata-Bold{,Italic}-[0-9]*.ttf "$dest"/SourceSerif4-{Regular,Italic,BoldItalic}-[0-9]*.ttf; do
@@ -95,6 +100,18 @@ install_fonts() {
       MSYS_NO_PATHCONV=1 reg delete "$FONT_REG_KEY" /v "${stem%-*} (TrueType)" /f >/dev/null 2>&1 || true
       rm -f "$old" 2>/dev/null || true
     done
+  fi
+  if [ "$platform" = macos ]; then
+    aside="$HOME/.local/state/dotfiles/fonts"
+    while read -r name sum; do
+      target="$dest/$name"
+      [ -f "$target" ] && [ "$(cksum < "$target" | cut -d' ' -f1)" = "$sum" ] || continue
+      if mkdir -p "$aside" && mv "$target" "$aside/$name"; then
+        printf "  BAK   %s -> %s\n" "$target" "$aside/$name"
+      else
+        printf "  WARN  %s not set aside, so bold words in docs stay heavier\n" "$target"
+      fi
+    done <<< "$SET_ASIDE_FONTS"
   fi
   if [ "$copied" = 1 ]; then
     case "$platform" in

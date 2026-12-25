@@ -93,6 +93,16 @@ mac="$(run macos)"
 printf '%s\n' "$mac" | grep -qF "COPY  $tmp/home/Library/Fonts/Demo-Regular.otf"
 check $? "macOS installs into the user's Library/Fonts" "$mac"
 
+fonts="$tmp/home/Library/Fonts" aside="$tmp/home/.local/state/dotfiles/fonts"
+printf 'ours\n' > "$fonts/Left-Bold.ttf"
+printf 'your own\n' > "$fonts/Left-BoldItalic.ttf"
+ours="$(cksum < "$fonts/Left-Bold.ttf" | cut -d' ' -f1)"
+mac="$(SET_ASIDE_FONTS="Left-Bold.ttf $ours"$'\n'"Left-BoldItalic.ttf $ours"$'\n'"Left-Gone.ttf $ours"; run macos)"
+[ ! -e "$fonts/Left-Bold.ttf" ] && [ "$(cat "$aside/Left-Bold.ttf")" = ours ] && [ -f "$fonts/Left-BoldItalic.ttf" ]
+check $? "a cut that left is set aside on a Mac when it's the very file from here, and one of your own stays" "$mac"
+printf '%s\n' "$mac" | grep -qxF "  BAK   $fonts/Left-Bold.ttf -> $aside/Left-Bold.ttf"
+check $? "and the install says where it went" "$mac"
+
 if [ "$platform" = windows ]; then
   win_dir="$tmp/local/Microsoft/Windows/Fonts"
   # The file name Windows gets for the repo's current version of a font.
