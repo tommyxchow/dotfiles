@@ -13,9 +13,9 @@ import { ByHand, LastLook, asked } from "./home-asked.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
 import { stepOf } from "./home-hq.js";
-import { decided, shipped, wrong } from "./home-day.js";
-import { canList, docs } from "./home-docs.js";
+import { decided } from "./home-decided.js";
 import { HomeData } from "./home-facts.js";
+import { canList, docs } from "./home-docs.js";
 import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";
 import { QuestionPictures } from "./question-pictures.js";
@@ -24,10 +24,13 @@ import { LEAVING, SETTLES, agentsLine, needs, headlineOf } from "./home-needs.js
 import { HIDDEN, WORDS } from "./home-parts.js";
 import { repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
+import { shipped } from "./home-shipped.js";
 import { HomeSkeleton, isLate } from "./home-skeleton.js";
 import { loose, steps } from "./home-steps.js";
 import { table } from "./home-table.js";
-import { commits, daysOf, hasCommits, hasToday, today } from "./home-side.js";
+import { hasToday, today } from "./home-today.js";
+import { commits, daysOf, hasCommits } from "./home-side.js";
+import { wrong } from "./home-wrong.js";
 import { LEAD, SECTION, SECTION_SHORT, layoutOf } from "./home-style.js";
 import { switchPx, switcher, textButton } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
@@ -66,19 +69,33 @@ import { pretty } from "./shared/pretty.js";
 
 export const HOME = "home",
   AGENTS = "agents";
-// Home's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show, but for LISTS. `main` is
-// the wide column and `side` the one beside it. On a narrower page that one comes after it, as the two of `halves` while
-// both fit, which are about as tall as each other. One a copy of this repo hides is left out of all of them.
+// Home's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show, but for the lists (`isList`). `main` is
+// the wide column and `side` the one beside it. On a narrower page that one comes after it, as two halves while both fit. One a copy of
+// this repo hides is left out. Each says something no other place does: what's told elsewhere is a page away and not here too.
 const kept = (parts) => parts.filter((part) => !CUSTOM.hide.home.includes(part.name));
 export const SECTIONS = {
-  main: kept([needs, asked, agents, reviews, loose]),
-  // Under those where there are two columns, and at the end where there's one, which keeps Today in sight.
+  main: kept([
+    needs,
+    // Then what's going on, and what's left over.
+    asked,
+    agents,
+    reviews,
+    loose,
+  ]),
+  // Under those where there are two columns, and at the end where there's one.
   more: kept([shipped]),
-  side: kept([today, wrong, docs, decided, repos, commits]),
-  halves: [
-    [today, wrong, docs],
-    [decided, repos, commits],
-  ].map(kept),
+  side: kept([
+    today,
+    // Activity has the day by the hour.
+    wrong,
+    // The Inbox and the Docs page have what there is to read.
+    docs,
+    // The Inbox and Activity have what you decided.
+    decided,
+    // No other place has these.
+    repos,
+    commits,
+  ]),
 };
 // The two that take longest to draw, for their many dots and squares, and seldom change. Each is a view of its own, drawn again
 // only once what it's from is another reading of the log or of the commits, or its room or the hour changes.
@@ -98,9 +115,9 @@ const APART = new Map([
   [steps, (view) => view.crew.all.length > 0],
   [table, (view) => view.crew.all.length > 0],
 ]);
-// And the lists. What each says is worked out with the page, by `part(view)`, since those in the side column share how many lines there
-// are to spare. That gives what draws it, with (theme, { show, clicks }), or null with nothing to show.
-const LISTS = new Set([reviews, loose, shipped, wrong, docs, decided, repos]);
+// And the rest are lists. What each says is worked out with the page, by `part(view)`, since those in the side column share how many lines
+// there are to spare. That gives what draws it, with (theme, { show, clicks }), or null with nothing to show.
+const isList = (part) => !OWN.has(part) && !APART.has(part);
 // What a section is called where its usual name is taken: on Agents, and as wide as a page with nothing else for the side.
 const ON_AGENTS = "loose-agents",
   wideName = (part) => `${part.name}-wide`;
@@ -209,16 +226,16 @@ export class HomePage {
     this.cards = new HoverCards();
     this.cards.quiet = true; // Herdr lights its rows, and a card asks for a draw as it comes up.
     this.views = new RowViews(
-      [...OWN.keys(), ...APART.keys(), ...LISTS]
+      [...new Set([...OWN.keys(), ...APART.keys(), ...Object.values(SECTIONS).flat()])]
         .map((part) => part.name)
-        .concat(SECTIONS.halves.flat().map(wideName), ON_AGENTS)
+        .concat(SECTIONS.side.map(wideName), ON_AGENTS)
         .concat([HOME, AGENTS].flatMap((id) => [`bar-${id}`, `unplaced-${id}`])),
     );
     if (cx) this.views.ahead(cx); // So each part has a draw of its own from the first one on.
     this.round = new Round();
     this.parts = new Map();
     this.had = new Map(); // By a part's id: whether the last draw of it had anything, whether what it's made of had been read, and how many of the lines to spare it took.
-    this.lines = new Map(); // How many of the lines to spare each of LISTS has on screen.
+    this.lines = new Map(); // How many of the lines to spare each list has on screen.
     this.clicks = new Clicks();
     this.looked = new LastLook();
     this.held = new HeldList();
@@ -460,13 +477,9 @@ export class HomePage {
     });
   }
   drawn(t, view, part, cx, id) {
-    if (LISTS.has(part)) return this.listed(t, view, part, id);
+    if (isList(part)) return this.listed(t, view, part, id);
     const own = OWN.get(part);
-    if (!own) {
-      const any = APART.get(part);
-      if (!any) return part(t, view, cx);
-      return any(view) ? this.views.row(t, id, (t) => this.apart(t, view, part, cx)) : null;
-    }
+    if (!own) return APART.get(part)(view) ? this.views.row(t, id, (t) => this.apart(t, view, part, cx)) : null;
     const look = [
       view.at.side,
       dayOf(Date.now()),
@@ -480,7 +493,7 @@ export class HomePage {
     return this.parts.get(id).any ? this.views.row(t, id, (t) => part(t, view, cx), { look }) : null;
   }
 
-  // One of LISTS. Its view draws a moment after the page, so what it has of the lines to spare counts from then.
+  // One of the lists. Its view draws a moment after the page, so what it has of the lines to spare counts from then.
   listed(t, view, part, id) {
     const { used } = view.spare,
       draw = part(view),
@@ -581,24 +594,21 @@ export class HomePage {
         .children(parts);
     const main = draw(SECTIONS.main),
       more = draw(SECTIONS.more),
-      sides = (at.abreast ? SECTIONS.halves : [SECTIONS.side]).map(draw).filter((parts) => parts.length);
-    // With nothing for the other half, what there is takes both, so no half stands empty beside cut words.
-    if (at.abreast && sides.length === 1) {
-      const [all] = sides,
-        half = Math.ceil(all.length / 2);
-      if (all.length > 1) sides.splice(0, 1, all.slice(0, half), all.slice(half));
-      else
-        return column(
-          [
-            ...main,
-            ...SECTIONS.halves
-              .flat()
-              .map((part) => this.part(t, { ...view, at: { ...at, side: at.main } }, part, cx, wideName(part)))
-              .filter(Boolean),
-            ...more,
-          ],
-          at.main,
-        );
+      all = draw(SECTIONS.side),
+      half = at.abreast ? Math.ceil(all.length / 2) : all.length,
+      sides = [all.slice(0, half), all.slice(half)].filter((parts) => parts.length);
+    // With one alone it takes both, so no half stands empty beside cut words.
+    if (at.abreast && all.length === 1) {
+      return column(
+        [
+          ...main,
+          ...SECTIONS.side
+            .map((part) => this.part(t, { ...view, at: { ...at, side: at.main } }, part, cx, wideName(part)))
+            .filter(Boolean),
+          ...more,
+        ],
+        at.main,
+      );
     }
     const side = sides.map((parts) => column(parts, at.side));
     if (at.two)
@@ -762,7 +772,6 @@ export class HomePage {
       },
       team: crew.all,
       usual: usualIn(this, id, ours(id === HOME ? crew.busy : crew.all).map(projectOf)),
-      projectOf: ofDoc,
       scope: `${only() ?? ""} ${loose}`, // What's held under the pointer is held only for the same projects.
       isShown,
       ours,
@@ -770,6 +779,7 @@ export class HomePage {
       log,
       docs,
       chip,
+      projectOf: ofDoc,
       commits: data.commits,
       cx: this.cx,
       cards: this.cards,
