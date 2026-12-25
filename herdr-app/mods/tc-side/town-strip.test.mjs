@@ -185,20 +185,28 @@ test("one who speaks and loses the place leaves the others as they are", () => {
       pet("e", "idle"),
     ],
     one = standing(pets);
-  one.strip.bubble = { who: "b", says: "I need you", name: "b" };
+  one.strip.bubble = { who: "e", says: "done", name: "e" };
   one.draw();
   pets.push(pet("f", "working", { steps: [{ id: "shipped", at: "now" }] }));
   const drawn = one.draw();
-  assert.equal(find(drawn, "town-pet-b"), null);
+  assert.equal(find(drawn, "town-pet-e"), null);
   assert.ok(style(find(drawn, "town-pet-a"), "h") > 0);
 });
 
-test("with more of them than places there's one of each kind, and then the most urgent", () => {
+test("with more of them than places each that needs you has one, then there's one of each kind, and then the most urgent", () => {
   const asks = [..."abcdef"].map((id) => pet(id, "blocked")),
-    all = [pet("works"), pet("works-too"), ...asks, pet("rests", "idle"), pet("ended", "done")];
-  assert.deepEqual([...placesOf(new Map(), all, 5).keys()].sort(), ["a", "b", "ended", "rests", "works"]);
-  assert.deepEqual([...placesOf(new Map(), all, 2).keys()].sort(), ["a", "ended"], "the most urgent kinds");
-  assert.deepEqual([...placesOf(new Map(), asks, 5).keys()], [..."abcde"]);
+    others = [pet("works"), pet("works-too"), pet("rests", "idle"), pet("ended", "done")],
+    who = (all, places, was = new Map()) => [...placesOf(was, all, places).keys()].sort();
+  assert.deepEqual(who([...others, asks[0], asks[1]], 5), ["a", "b", "ended", "rests", "works"]);
+  assert.deepEqual(
+    who([...others, ...asks], 7),
+    ["a", "b", "c", "d", "e", "ended", "f"],
+    "all who need you, and one more",
+  );
+  assert.deepEqual(who([...others, ...asks, { ...pet("hq"), hq: true }], 7), [..."abcdef", "hq"]);
+  assert.deepEqual(who([...others, ...asks], 2), ["a", "b"]);
+  const was = placesOf(new Map(), others, 4);
+  assert.ok(who([...others, asks[0]], 4, was).includes("a"), "also once all the places are taken");
 });
 
 test("what's most urgent is said first, each thing once a day, and what can wait leaves a long time between", () => {

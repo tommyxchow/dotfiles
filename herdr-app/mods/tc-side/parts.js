@@ -27,7 +27,8 @@ export const GAP = 8,
 export const LINE_PX = 18;
 // The space around a heading, which a row's measured height leaves out.
 export const HEADING_TOP = 8,
-  HEADING_BOTTOM = 2;
+  HEADING_BOTTOM = 2,
+  LIST_END = HEADING_TOP; // Under the last thing in the sidebar.
 // A heading inside a list, like Needs you: lower than a section's and nearer its own rows than the ones above.
 export const GROUP_TOP = 10,
   GROUP_H = 24;

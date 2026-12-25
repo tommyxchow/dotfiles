@@ -4,7 +4,7 @@
 //
 // To change what a step looks like, change its line in WORKS, or its tool in shared/figure.js.
 
-import { div, image } from "gpui-kit";
+import { div, image, svg } from "gpui-kit";
 import { appIcon } from "./shared/app-icon.js";
 import { CHARACTERS, TOOLS, asleep, dressed, inHand, toolOf, zs } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
@@ -130,9 +130,26 @@ export function figure(t, pet, { does, tool }, beat = null) {
     works = does === "works" && tool !== "box",
     left = -Math.round(((who.slim ?? 0) * size) / 24),
     held = Object.keys(TOOLS).find((step) => TOOLS[step] === tool);
+  // With a thin dark edge, or a hammer's handle is lost in the grass.
   const hand = () => {
     const { left, top, el } = inHand(held, who, size);
-    return el.absolute().left(left).top(top);
+    return div()
+      .absolute()
+      .left(left)
+      .top(top)
+      .w(1.5 * size)
+      .h((28 * size) / 24)
+      .children(
+        [
+          [-1, 0],
+          [1, 0],
+          [0, -1],
+          [0, 1],
+        ].map(([x, y]) =>
+          svg(`mods/tc-docs/tool-${tool}.svg`).absolute().left(x).top(y).size_full().text_color("#1d211c").opacity(0.5),
+        ),
+      )
+      .child(el.absolute().left(0).top(0));
   };
   return box
     .children(works ? [placed(`bench-${tool}`, left, -BENCH.up, BENCH)] : [])

@@ -1435,6 +1435,54 @@ test("a sidebar that opens again has the whole town at once where it fits, and n
   assert.equal(placeIn(one, fits, 440).town, 168);
 });
 
+test("the hills fold away to a heading, Activity gets their room, folded they cost nothing, and one press brings them back", async (t) => {
+  atOne(t);
+  const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
+    { side, cx } = one,
+    { strip } = side.agents,
+    has = (id) => Boolean(find(side.render(cx), id)),
+    ends = () => {
+      for (let i = 0; i < 8; i++) {
+        t.mock.timers.tick(300);
+        one.fire();
+        side.render(cx);
+      }
+    };
+  const open = placeIn(one, 1700, 520);
+  assert.ok(has("town-strip-all") && !has("town-shut"));
+  side.sections.foldTown(cx);
+  assert.equal(localStorage.getItem("hills.folded"), "true");
+  assert.ok(has("town-strip-all") && has("town-shut"), "one goes over into the other");
+  ends();
+  assert.ok(!has("town-strip-all") && has("town-shut"));
+  assert.ok(!has("town-sky-room"));
+  assert.equal(strip.shown, null);
+  assert.ok(!strip.mayIdle(), "nothing there moves");
+  const shut = placeIn(one, 1700, 520);
+  assert.ok(shut.rows > open.rows + 3, `${shut.rows} rows after ${open.rows}`);
+  // One press, turned around halfway and pressed again.
+  const press = () => find(side.render(cx), "section-hills").handlers.on_click({}, cx);
+  press();
+  assert.ok(has("town-strip-all"));
+  side.sections.foldTown(cx);
+  side.sections.foldTown(cx);
+  ends();
+  assert.ok(has("town-strip-all") && !has("town-shut"));
+  assert.equal(localStorage.getItem("hills.folded"), "false");
+  // Started again while they're folded, the first draw has only the heading.
+  const again = await sidebar({
+      ...busyDay(),
+      terminals: [hq, worker("nav")],
+      localStorageMore: { "hills.folded": "true" },
+    }),
+    first = again.side.render(again.cx);
+  assert.ok(!find(first, "town-strip-all") && find(first, "town-shut"));
+  localStorage.setItem("hills.folded", "false");
+  // In a sidebar too short for them there's no heading either.
+  assert.equal(placeIn(one, 520, 520).town, 0);
+  assert.ok(!has("town-shut"));
+});
+
 test("a short sidebar with no town has none in the first draw after an update either", async (t) => {
   atOne(t);
   t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));

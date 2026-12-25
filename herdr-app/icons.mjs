@@ -182,6 +182,7 @@ export const ICONS = {
     draws:
       "M44 44H212a12 12 0 0 1 12 12V164a12 12 0 0 1-12 12H44a12 12 0 0 1-12-12V56a12 12 0 0 1 12-12ZM128 176V212M88 216H168",
   },
+  mountains: "mountains",
   "move-horizontal": "arrows-horizontal",
   palette: "palette",
   "panel-bottom": { draws: `${PANEL}M40 148H216` },

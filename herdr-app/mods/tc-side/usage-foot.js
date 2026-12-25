@@ -32,6 +32,7 @@ import { foldedTall } from "./shared/sidebar.js";
 import { limitBars } from "./shared/limit-bars.js";
 import { BUDGET, NEARLY, SPENT, budgetLimit, budgetOf, limitsIn, spentOf } from "./shared/usage.js";
 import { takeOver } from "./shared/carry-on.js";
+import { tell, told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
 import { HALF_OF_IT, WHOLE, columns, remember, seated, speedOf } from "./usage-past.js";
 
@@ -39,6 +40,10 @@ import { HALF_OF_IT, WHOLE, columns, remember, seated, speedOf } from "./usage-p
 const EVERY_MS = 10_000,
   TICK_MS = 1000,
   READ_MS = 8000;
+// Whether the processor is nearly full, told to what's only nice to look at, which then waits: from where, and how far it comes down first.
+export const FULL = "tc.cpu.full";
+const FULL_AT = 95,
+  EASED = 88;
 // From where each runs high. HQ starts nothing over the first. The system still has room to work in under the second.
 const HIGH = { cpu: 80, memory: 85, limit: NEARLY };
 export const FILE = () => `${home().replace(/\\/g, "/")}/.local/state/herdr-machine.json`;
@@ -191,6 +196,7 @@ export class Usage {
       this.past = remember(this.past, { from: it.at - EVERY_MS, at: it.at, cpu: it.busy, rough: true }, Date.now());
     if (it) this.read = it.at;
     this.machine = it && { busy: it.busy, memory: it.memory };
+    tell(FULL, it?.busy >= (told(FULL) ? EASED : FULL_AT), { quiet: true });
     this.tell(cx);
   }
 

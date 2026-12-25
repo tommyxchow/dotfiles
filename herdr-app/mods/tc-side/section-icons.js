@@ -21,4 +21,5 @@ export const SECTION_ICONS = {
   pushes: stateOf("failed").icon,
   folder: stateOf("push").icon,
   activity: by(PAGES, "activity"),
+  hills: "mods/tc-side/mountains.svg",
 };

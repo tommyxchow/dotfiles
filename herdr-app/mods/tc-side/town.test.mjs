@@ -5,7 +5,8 @@ import { findAll, loadMod, theme } from "../../test/fake-host.mjs";
 
 const { dayIn, happens, isTree, saysOf, seasonOf, skyAt } = await loadMod("tc-side/town.js");
 const { CITY, SEA, fogAt, groundAt } = await loadMod("tc-side/town-bay.js");
-const { HIGH, carsAt, oaksFor, outline, scene, sceneOf } = await loadMod("tc-side/town-scene.js");
+const { HIGH, carsAt, carsOut, oaksFor, outline, scene, sceneOf, trafficAt, windowsAt } =
+  await loadMod("tc-side/town-scene.js");
 const { ROCKET, WORKS, beatOf, figure, poseOf, shapesOf } = await loadMod("tc-side/town-crew.js");
 const { TOOLS } = await import("../../shared/figure.js");
 const { STEPS } = await import("../../shared/steps.js");
@@ -129,8 +130,11 @@ test("the cars are on the highway at rest, and each goes on from there by a cell
       for (const shipped of [0, 60]) {
         const its = sceneOf({ wide, now: at(11, hour), dark: true, shipped }),
           cells = (now) =>
+            // The lamps, and not what they shed.
             carsAt(its, now).flatMap(({ fill, runs }) =>
-              runs.flatMap(({ x, y, wide }) => Array.from({ length: wide }, (_, i) => ({ fill, x: x + i, y }))),
+              (fill.length === 7 ? runs : []).flatMap(({ x, y, wide }) =>
+                Array.from({ length: wide }, (_, i) => ({ fill, x: x + i, y })),
+              ),
             ),
           edges = its.road.flatMap(({ at }) =>
             [...at.keys()].filter((x) => !at.has(x - 1) || !at.has(x + 1) || !at.has(x + 2) || !at.has(x - 2)),
@@ -140,12 +144,19 @@ test("the cars are on the highway at rest, and each goes on from there by a cell
               [...at].flatMap(([x, { y, high }]) => Array.from({ length: high }, (_, i) => `${x} ${y + i}`)),
             ),
           );
-        // All that's painted over the road, which is the first shape that has every cell of it that's in sight.
+        // All that's painted over the road, of which each lane is the first shape that has every cell of it that's in sight.
         const covers = its.front.map(
             ({ runs = [] }) =>
               new Set(runs.flatMap(({ x, y, wide }) => Array.from({ length: wide }, (_, i) => `${x + i} ${y}`))),
           ),
-          over = covers.slice(covers.findIndex((all) => [...lanes].every((cell) => all.has(cell))) + 1);
+          over = covers.slice(
+            1 +
+              Math.max(
+                ...its.road.map(({ at }) =>
+                  covers.findIndex((all) => [...at].every(([x, { y, high }]) => all.has(`${x} ${y + high - 1}`))),
+                ),
+              ),
+          );
         assert.ok(over.length > 3 && over.length < covers.length);
         assert.ok(
           [...lanes].every(
@@ -163,6 +174,41 @@ test("the cars are on the highway at rest, and each goes on from there by a cell
             );
         }
       }
+});
+
+test("the evening has more cars than the day and late at night has hardly any, and one only comes or goes where nobody sees it", () => {
+  const count = (hour) => trafficAt(at(11, hour));
+  assert.ok(count(19) > count(12) && count(12) > count(2) && count(2) > 0);
+  const its = sceneOf({ wide: 240, now: at(11, 21), dark: true }),
+    seen = (clock, out) =>
+      carsAt(its, clock, out)
+        .filter(({ fill }) => fill.length === 7)
+        .flatMap(({ runs }) => runs).length;
+  let out = carsOut(its, 0, null, at(11, 21));
+  assert.equal(out.size, 2 * count(21));
+  const before = seen(0, out);
+  assert.equal(seen(0, carsOut(its, 0, out, at(11, 23))), before, "late now, and all of them still on their way");
+  for (let clock = 0; clock < 160 * 140; clock += 140) out = carsOut(its, clock, out, at(11, 23));
+  assert.equal(out.size, 2 * count(23));
+});
+
+test("only at night the city has windows, and now and then one goes on or off", () => {
+  assert.equal(sceneOf({ wide: 240, now: at(11, 12), dark: true }).windows.length, 0);
+  const its = sceneOf({ wide: 240, now: at(11, 22), dark: true }),
+    lit = (lived) =>
+      new Set(
+        windowsAt(its, lived).flatMap(({ runs }) =>
+          runs.flatMap(({ x, y, wide }) => Array.from({ length: wide }, (_, i) => `${x + i} ${y}`)),
+        ),
+      ),
+    changes = Array.from({ length: 600 }, (_, i) => {
+      const [was, is] = [lit(i * 1000), lit((i + 1) * 1000)];
+      return [...was.symmetricDifference(is)].length;
+    });
+  const all = changes.reduce((a, b) => a + b);
+  assert.ok(all > 30 && all < 150, `${all} in ten minutes`);
+  assert.ok(Math.max(...changes) <= 3, "never many at once");
+  assert.ok(lit(0).size > 8);
 });
 
 test("each thing that shipped is one more oak, and none of the others moves for it", () => {

@@ -231,12 +231,22 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
   });
   yield;
   if (hour === "night") {
-    one(back, CITY.lights, (its) => {
-      for (const [x, wide, high] of CITY.towers)
-        for (let i = 0; i < wide; i++)
-          for (let up = 0; up < high - 1 || up < 1; up++)
-            if (chance(x + i, up + 17) > 0.58) its.put(x + i - aside, SEA + up);
-    });
+    // On the water under each tower, in short dashes that get wider apart and fade toward here.
+    for (const [part, from, to, least] of [
+      [0.24, 2, 6, 0.35],
+      [0.15, 6, 11, 0.5],
+      [0.08, 11, 17, 0.6],
+    ])
+      one(back, clear(CITY.lights, part), (its) => {
+        for (const [x, wide, high] of CITY.towers)
+          for (let down = from; down < Math.min(to, 3 + 1.7 * high); down += 2)
+            if (chance(x, down + 40) > least)
+              its.put(
+                x - aside + Math.round(chance(down, x) * 2 - 1),
+                SEA - down,
+                wide + Math.round(chance(down, x + 1)),
+              );
+      });
     one(back, CITY.red, (its) => {
       const { x, over, rows } = CITY.mast;
       its.put(x - aside, SEA + over + rows.length - 1).put(x + 4 - aside, SEA + over + rows.length - 1);
@@ -258,9 +268,10 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
   });
 
   // A bare hill, brighter at its crest and with a fine lit edge, and in the shade where it turns away from the light.
+  const falls = dark ? 0.55 : 0.15; // How much the ground darkens toward its foot: in a light sidebar that would be a dark band at the edge.
   const hill = function* (top, away, seed, foot = null) {
     const slope = (x) => top(x + 4) - top(x - 4);
-    land(front, top, [seen(season.dry, away), mix(seen(season.grass, away), seen(season.grass, away, false), 0.55)]);
+    land(front, top, [seen(season.dry, away), mix(seen(season.grass, away), seen(season.grass, away, false), falls)]);
     yield;
     one(
       front,
@@ -339,11 +350,18 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
       if (its.rows.size) front.push({ fill, runs: its.runs });
     if (name !== "domes") continue;
     yield;
-    // With the sun low it's half in the shade, or it would outshine the cars' lights.
-    const paved = seen(hour === "night" ? ROAD.moonlit : ROAD.pale, 0.12);
-    one(front, hour === "dawn" || hour === "dusk" ? mix(paved, seen(ROAD.pale, 0.12, false), 0.4) : paved, (its) => {
-      for (const lane of lanes) for (const [x, y, high] of lane.at) its.put(x, y, 1, high);
-    });
+    // With the sun low it's half in the shade, or it would outshine the cars' lights. From dusk until dawn those have it glow a little, each lane
+    // in its own, as it does from far away.
+    const lit = seen(hour === "night" ? ROAD.moonlit : ROAD.pale, 0.12),
+      paved = hour === "dawn" || hour === "dusk" ? mix(lit, seen(ROAD.pale, 0.12, false), 0.4) : lit;
+    for (const { goes, at } of lanes)
+      one(
+        front,
+        hour === "day" ? paved : mix(paved, LAMPS[goes].color, LAMPS[goes].glows * (hour === "night" ? 1 : 0.6)),
+        (its) => {
+          for (const [x, y, high] of at) its.put(x, y, 1, high);
+        },
+      );
     roadAt = front.length;
   }
 
@@ -407,17 +425,29 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
         .map(([x, y, high]) => [x, { y, high }]),
     ),
   }));
+  yield;
+  // Each window over there that no hill hides. They go on and off by themselves, so they're drawn with the cars.
+  const windows = new Map();
+  if (hour === "night")
+    for (const [x, wide, high] of CITY.towers)
+      for (let i = 0; i < wide; i++)
+        for (let up = 0; up < high - 1 || up < 1; up++) {
+          const [at, y] = [x + i - aside, SEA + up];
+          if (at >= from && at < to && y >= Math.round(Math.max(far(at), ridge(at), domes(at), hills(at))))
+            windows.set(`${at} ${y}`, { x: at, y, seed: 100 * (x + i) + up });
+        }
   return {
     from,
     to,
     aside,
     road,
+    windows: [...windows.values()],
     isLit: hour !== "day",
     ridge,
     back,
     front,
     fog: calm(light.fog),
-    foot: mix(seen(season.grass, 0), seen(season.grass, 0, false), 0.55), // The ground's last color, which goes on under it.
+    foot: mix(seen(season.grass, 0), seen(season.grass, 0, false), falls), // The ground's last color, which goes on under it.
     tint: (color) => (hour === "day" ? color : mix(color, light.sky[1], hour === "night" ? 0.2 : 0.1)),
   };
 }
@@ -461,32 +491,84 @@ export const fogOf = ({ from, aside, ridge, fog }, at) =>
     { from },
   );
 
-// The cars, each a cell further at every step: how far it is until the same ones come again, and where each lane's start. They're unevenly apart
-// and stay so, or one would run into another.
+// The cars, each a cell further at every step: how far it is until the same ones come again, and where each lane's start, the ones that also go late
+// at night first and the ones that only go in the evening last. They're unevenly apart and stay so, or one would run into another.
 const AGAIN = 156,
   CARS = [
-    [12, 58, 71, 118],
-    [31, 76, 104, 149],
+    [12, 118, 58, 71, 34, 95, 141],
+    [31, 104, 76, 149, 11, 57, 128],
   ],
   PAINTS = ["#fbfaf5", "#2c3440", "#3f6a94", "#c0402f"],
-  GOES = "#ff6a55", // From dusk until dawn a car is only its lights, red from behind
-  COMES = "#ffe9bd"; // and white from the front.
-// Where they are as the town's clock has it.
-export function carsAt({ road, aside, isLit }, at) {
-  const sheet = new Map(),
-    went = Math.floor(at / STEP);
+  // From dusk until dawn a car is only its lights, white from the front and red from behind, and what they shed on the road: how much on each
+  // cell toward here, which is ahead of the one and behind the other.
+  LAMPS = {
+    1: { color: "#ff6a55", glows: 0.12, sheds: [0.5, 0.3, 0.16, 0.08] },
+    "-1": { color: "#ffe9bd", glows: 0.26, sheds: [0.6, 0.42, 0.26, 0.14, 0.07] },
+  };
+// How many go in each lane at `now`: the evening's traffic, and hardly any late at night.
+export const trafficAt = (now) => {
+  const hour = new Date(now).getHours();
+  return hour >= 17 && hour < 22 ? 7 : hour >= 23 || hour < 5 ? 2 : 4;
+};
+// Which go, as a Set of "lane nth", from `was`: one only comes or goes where nobody sees it.
+export function carsOut({ road, aside }, at, was, now) {
+  const many = trafficAt(now);
+  return new Set(
+    road.flatMap(({ goes, at: seen }, i) =>
+      CARS[i].flatMap((start, n) => {
+        const id = `${i} ${n}`,
+          inSight = was && seen.has(whereAt(start, goes, at) - aside);
+        return (inSight ? was.has(id) : n < many) ? [id] : [];
+      }),
+    ),
+  );
+}
+const whereAt = (start, goes, at) => ROAD.from + ((((start + goes * Math.floor(at / STEP)) % AGAIN) + AGAIN) % AGAIN);
+// Where they are as their clock has it. `out` are those that go, or all.
+export function carsAt({ road, aside, isLit }, at, out = null) {
+  const lamps = new Map(),
+    shed = new Map(), // By cell, the most any of them sheds there.
+    sheet = new Map(),
+    put = (color, ...cell) => {
+      if (!sheet.has(color)) sheet.set(color, new Cells());
+      sheet.get(color).put(...cell);
+    };
   for (const [i, { goes, at: seen }] of road.entries())
     for (const [n, start] of CARS[i].entries()) {
-      const on = ROAD.from + ((((start + goes * went) % AGAIN) + AGAIN) % AGAIN),
-        color = isLit ? (goes > 0 ? GOES : COMES) : PAINTS[(n + i) % PAINTS.length],
-        its = sheet.get(color) ?? new Cells();
-      sheet.set(color, its);
-      for (let x = on - aside; x < on - aside + (isLit ? 1 : Math.round(ROAD.lane(on)) + 1); x++)
-        if (seen.has(x)) its.put(x, seen.get(x).y, 1, isLit ? 1 : seen.get(x).high);
+      if (out ? !out.has(`${i} ${n}`) : n > 3) continue;
+      const x = whereAt(start, goes, at) - aside;
+      if (!isLit) {
+        for (let on = x; on < x + Math.round(ROAD.lane(x + aside)) + 1; on++)
+          if (seen.has(on)) put(PAINTS[(n + i) % PAINTS.length], on, seen.get(on).y, 1, seen.get(on).high);
+        continue;
+      }
+      const { color, sheds } = LAMPS[goes];
+      if (seen.has(x)) lamps.set(`${i} ${n}`, { cell: `${x} ${seen.get(x).y}`, color, x, y: seen.get(x).y });
+      for (const [k, part] of [sheds[0], ...sheds].entries()) {
+        const on = seen.get(x - k);
+        if (!on) continue;
+        for (let y = on.y; y < on.y + on.high; y++) {
+          const cell = `${x - k} ${y}`;
+          if (!(shed.get(cell)?.part >= part)) shed.set(cell, { x: x - k, y, part, color });
+        }
+      }
     }
+  const under = new Set([...lamps.values()].map(({ cell }) => cell));
+  for (const [cell, { x, y, part, color }] of shed) if (!under.has(cell)) put(clear(color, part), x, y);
+  for (const { color, x, y } of lamps.values()) put(color, x, y);
   return [...sheet].map(([fill, { runs }]) => ({ fill, runs }));
 }
-export const carsOf = (its, at) => pathsOf(carsAt(its, at), its);
+// The windows that are lit after `lived` ms. Each may change every couple of minutes and at a time of its own, so there's one now and then.
+const TURNS_MS = 170_000;
+export function windowsAt({ windows }, lived) {
+  const its = new Cells();
+  for (const { x, y, seed } of windows)
+    if (chance(seed, 17 + Math.floor(lived / TURNS_MS + chance(seed, 18))) > 0.58) its.put(x, y);
+  return its.runs.length ? [{ fill: CITY.lights, runs: its.runs }] : [];
+}
+// All that also moves with nobody pointing at it.
+export const carsOf = (its, at, { out = null, lived = 0 } = {}) =>
+  pathsOf([...windowsAt(its, lived), ...carsAt(its, at, out)], its);
 
 // A panel has 50 ms to draw itself, and all of this takes longer in Herdr's engine. So it's made ahead, a slice of a few ms at a time, once for an
 // hour's light, a season, a width and a count, and until then a place shows the one it had.

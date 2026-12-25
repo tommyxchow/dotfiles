@@ -1,29 +1,34 @@
 // The Bay's hills at the sidebar's bottom (town-scene.js), in a place of their own that's always as high, and on them the sessions that run now
 // (town-crew.js), HQ first, as they are on Home: one at work does what its step is, one that needs you waves, one long at rest is asleep. Each thing
 // that shipped today is an oak. The list over it gives way (`gives` in sections.js), and where that's too short only the ground with whoever is on it
-// is there. It holds still, and the fog, the cars and those at work go on while the pointer rests there, and for a few seconds on news (town-moves.js).
+// is there. The cars go on slowly by themselves, and all of it goes while the pointer rests there, and for a few seconds on news (town-moves.js).
 //
 // Now and then one of them says a few words, one at a time and each thing once a day (SAYINGS). To stop that, empty the list.
 
 import { div, image } from "gpui-kit";
+import { window } from "herdr";
 import { dayOf } from "./shared/activity.js";
 import { isTyping } from "./shared/keep-typing.js";
 import { hushed } from "./shared/quiet.js";
 import { box, down, solid } from "./shared/shapes.js";
 import { within } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
-import { isDark, lookOf, raised } from "./shared/look.js";
+import { ICON, ROW, isDark, lookOf, raised } from "./shared/look.js";
+import { trade } from "./shared/row-end.js";
+import { LIST_END } from "./parts.js";
 import { reaches } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
 import { NEXT, isStill, pop } from "./shared/motion.js";
 import { shippedIn } from "./shared/shipped.js";
+import { told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
+import { FULL } from "./usage-foot.js";
 import { stateSaid, urgency } from "./shared/work-states.js";
 import { called } from "./shared/hq.js";
 import { airOf, beatOf, figure, poseOf, sizeOf, wideOf } from "./town-crew.js";
 import { STEP, TownMoves } from "./town-moves.js";
 import { SEA, groundAt } from "./town-bay.js";
-import { CELL, HIGH, carsOf, cellsIn, fogOf, layer, scene } from "./town-scene.js";
+import { CELL, HIGH, carsOf, carsOut, cellsIn, fogOf, layer, scene } from "./town-scene.js";
 import { skyFile } from "./town-sky.js";
 import { chance } from "./town.js";
 
@@ -49,7 +54,8 @@ const headOf = (pet) => {
 const inFront = () => globalThis.window?.is_window_active?.() !== false;
 
 // How high its place is as the "town", as only the "pets" on their ground, or as nothing.
-export const placeOf = (form) => (form === "town" ? HIGH * CELL : form === "pets" ? ALONE : 0);
+export const placeOf = (form) =>
+  form === "town" ? HIGH * CELL : form === "pets" ? ALONE : form === "shut" ? ROW + LIST_END : 0;
 
 // Where the sky over it starts: a little under the water's far edge, which covers its last row (draw-sky.mjs).
 export const HORIZON = SEA * CELL - 24;
@@ -68,14 +74,23 @@ const faded = (from, to, wide, tall) =>
     .w(wide)
     .h(tall)
     .child(solid(box(0, 0, wide, tall, 0), down(from, to)));
-// That ground in the foot: it goes into the sidebar's own color as the words there start.
-export const groundUnder = (color, wide) => (color ? [faded(color, `${color}00`, wide, GROUND_TALL)] : []);
+// That ground in the foot: it goes into the sidebar's own color as the words there start. It fades in once the hills are there and out as they
+// fold, for which it's `last` what it was.
+export const groundUnder = (color, last, wide) =>
+  last
+    ? [
+        faded(last, `${last}00`, wide, GROUND_TALL)
+          .id("town-grass")
+          .opacity(color ? 1 : 0)
+          .transition("opacity", { duration: 160, easing: "ease-out" }),
+      ]
+    : [];
 // Where there's room for the ground alone, the hills behind it are cut off, so that color goes over the cut.
 export const cutLand = (color, wide) => faded(color, `${color}00`, wide, 30);
 
 // Which place each has, as a Map from address to place. Whoever had one keeps it, or a session that ends would move all the others. New ones
-// start in the middle, and HQ is at their head, as on Home, but for a place too narrow for more than two. With more of them than places, there's one in each pose first, or several who need you would leave nobody at work and
-// nobody asleep, and then the most urgent.
+// start in the middle, and HQ is at their head, as on Home, but for a place too narrow for more than two. With more of them than places, each
+// that needs you has one before anybody else. Then there's one in each pose, or several at work would leave nobody asleep, and then the most urgent.
 export function placesOf(was, all, places) {
   const lead = places > 2 ? all.find(({ hq }) => hq) : null,
     pets = all.filter(({ hq }) => !hq),
@@ -84,7 +99,10 @@ export function placesOf(was, all, places) {
       .sort((a, b) => urgency(b.state) - urgency(a.state) || a.isNew - b.isNew || a.i - b.i),
     kindOf = (pet) => Object.values(poseOf(pet)).join(" "),
     ofEach = new Set(new Map(ranked.toReversed().map((pet) => [kindOf(pet), pet])).values()),
-    picked = [...ranked.filter((pet) => ofEach.has(pet)), ...ranked.filter((pet) => !ofEach.has(pet))]
+    asks = ({ state }) => state === "blocked",
+    order = (pet) => (asks(pet) ? 0 : ofEach.has(pet) ? 1 : 2),
+    picked = ranked
+      .toSorted((a, b) => order(a) - order(b))
       .slice(0, places - (lead ? 1 : 0))
       .map(({ address }) => address),
     has = new Map(
@@ -173,6 +191,10 @@ export class TownStrip {
   constructor() {
     this.moves = new TownMoves();
     this.others = () => false; // Whether something else in the sidebar moves, set by the view.
+    this.turned = (_cx) => {}; // As the pointer comes or goes, set by the view, for the fold button.
+    this.outs = {}; // The cars on the road, here and on the card.
+    this.card = () => false; // Whether the card on what shipped is open.
+    this.onCard = new Map(); // Who stands where on it.
     this.movedAt = -Infinity;
     this.scrolled = 0;
     this.states = new Map(); // How each session stood at the last draw.
@@ -199,6 +221,7 @@ export class TownStrip {
     this.over = false;
     this.rest = null; // Nothing says that the pointer left what's no longer there.
     this.moves.rest();
+    this.moves.forgets("fog", "cars", "crew");
     this.states = new Map();
   }
 
@@ -206,6 +229,7 @@ export class TownStrip {
   tick(cx, { log, scrolled }, now = Date.now()) {
     this.scrolled = scrolled;
     this.checks(cx);
+    this.moves.idles(cx, () => this.mayIdle());
     // It may not have been able to start as the pointer came, right after a scroll, say, or was stopped since.
     if (this.rest?.isLong) this.wakes(cx, "pointer");
     if (this.tickedAt !== null && now - this.tickedAt > GAP_MS) this.leftAt ??= this.tickedAt;
@@ -279,6 +303,16 @@ export class TownStrip {
   canMove() {
     return this.form === "town" && !isStill() && inFront();
   }
+  // The cars go on by themselves wherever the hills can be seen, also behind the window you're in.
+  mayIdle() {
+    return (
+      (this.form === "town" || this.card()) &&
+      !isStill() &&
+      window()?.visible !== false &&
+      !told(FULL) &&
+      Date.now() - this.scrolled > SETTLES_MS
+    );
+  }
   // Its first steps would be felt in a slide or a scroll.
   mayStart(now = Date.now()) {
     return this.canMove() && !this.others() && !hushed() && now - this.scrolled > SETTLES_MS;
@@ -306,6 +340,7 @@ export class TownStrip {
   // The pointer is over it, or left.
   points(over, cx) {
     this.over = over;
+    this.turned(cx);
     const rest = (this.rest = over ? {} : null);
     if (!over) return this.rests();
     cx.timer.after(RESTS_FOR_MS, (cx) => {
@@ -443,43 +478,80 @@ export class TownStrip {
         .child(comes(this.shown.its, this.isIn))
     );
   }
-  // The cars on the highway and whoever stands there, as a picture alone.
-  crew(t, wide) {
+  // The cars on the highway, and the far city's windows.
+  cars(t, wide) {
     if (!this.shown) return div();
-    const at = this.moves.seenBy("crew", t, STEP, true),
-      { its } = this.shown;
+    const { its } = this.shown;
     return div()
       .size_full()
       .overflow_hidden()
       .child(
-        layer(its, carsOf(its, at), wide)
+        this.traffic(t, its, wide, "cars")
           .id("town-cars")
           .opacity(this.isIn || this.under ? 1 : 0)
           .transition("opacity", COMES),
-      )
-      .children(
-        this.standing().flatMap((pet) => {
-          const { left, up, across, pose, late } = this.spot(pet, wide);
-          return [
-            // What keeps it on the ground.
-            div()
-              .absolute()
-              .left(left + 2)
-              .bottom(up - 1)
-              .w(across - 4)
-              .h(3)
-              .bg("#1a2a50")
-              .opacity(isDark(t) ? 0.34 : 0.2),
-            // At rest a tool is on its work, wherever the clock stopped.
-            div()
-              .id(`town-crew-${pet.address}`)
-              .absolute()
-              .left(left)
-              .bottom(up - airOf(pet))
-              .child(
-                figure(t, pet, pose, pose.does === "works" ? beatOf(pose.tool, this.moves.on ? at : null, late) : null),
-              ),
-          ];
+      );
+  }
+  traffic(t, its, wide, name, there) {
+    const at = this.moves.seenBy(name, t, STEP, { by: "road", there });
+    this.outs[name] = carsOut(its, at, this.outs[name], Date.now());
+    return layer(its, carsOf(its, at, { out: this.outs[name], lived: this.moves.lived }), wide);
+  }
+  // Whoever stands there, as a picture alone.
+  crew(t, wide) {
+    if (!this.shown) return div();
+    const at = this.moves.seenBy("crew", t, STEP, { rests: true });
+    return div()
+      .size_full()
+      .overflow_hidden()
+      .children(this.standing().flatMap((pet) => this.stands(t, pet, this.spot(pet, wide), this.moves.on ? at : null)));
+  }
+  stands(t, pet, { left, up, across, pose, late }, at, id = "town-crew") {
+    return [
+      // What keeps it on the ground.
+      div()
+        .absolute()
+        .left(left + 2)
+        .bottom(up - 1)
+        .w(across - 4)
+        .h(3)
+        .bg("#1a2a50")
+        .opacity(isDark(t) ? 0.34 : 0.2),
+      // At rest a tool is on its work, wherever the clock stopped.
+      div()
+        .id(`${id}-${pet.address}`)
+        .absolute()
+        .left(left)
+        .bottom(up - airOf(pet))
+        .child(figure(t, pet, pose, pose.does === "works" ? beatOf(pose.tool, at, late) : null)),
+    ];
+  }
+  // The same on the card's hills for whoever of `pets` is at work now, with the cars, while the card is `there()`.
+  onCardAs(t, its, wide, pets, there) {
+    this.card = there;
+    const now = pets.filter(({ state }) => state === "working");
+    this.onCard = placesOf(this.onCard, now, placesIn(wide));
+    return [
+      this.traffic(t, its, wide, "card", there),
+      ...now
+        .filter(({ address }) => this.onCard.has(address))
+        .flatMap((pet) => this.stands(t, pet, this.spot(pet, wide, this.onCard), null, "card-crew")),
+    ];
+  }
+  // Folds the hills away. It's there only while the pointer is on them, or the keyboard is on its stop, up in the sky and so over nobody.
+  foldButton(t, does) {
+    return div()
+      .absolute()
+      .top(8)
+      .right(17) // Over the gear in the foot.
+      .child(
+        trade(t, "town-fold", null, {
+          id: "town-fold",
+          icon: "mods/tc-docs/chevron-down.svg",
+          tip: "Hide the hills",
+          does,
+          line: ICON,
+          keeps: this.over,
         }),
       );
   }
@@ -502,11 +574,11 @@ export class TownStrip {
     );
   }
   // Where one stands, in px: its middle `x`, its `left`, how far `up`, and how much it takes `across` with what it works on.
-  spot(pet, wide) {
+  spot(pet, wide, places = this.places) {
     const pose = poseOf(pet),
       size = sizeOf(pet),
       across = Math.max(size, wideOf(pose)),
-      place = this.places.get(pet.address),
+      place = places.get(pet.address),
       step = (wide - 2 * EDGE) / placesIn(wide),
       // By its own body, so it stays where it is as it starts and ends. What it works on stands to its right.
       left = CELL * Math.round((EDGE + step * (place + 0.5) - ROOM / 2) / CELL + ASIDE[place]),

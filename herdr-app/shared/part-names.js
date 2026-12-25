@@ -160,6 +160,7 @@ export const PARTS = {
     "town-again": "What shipped: the sky, for the launch again",
     "town-strip": "The town at the bottom",
     "town-pet-*": "The town at the bottom: a session",
+    "town-fold": "Fold the hills away",
     "town-says-in": "The town at the bottom: what one says",
     usage: "Usage rings",
     "usage-*-close": "Usage: close a session",

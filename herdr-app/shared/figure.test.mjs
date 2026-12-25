@@ -48,10 +48,11 @@ test("on Home and on the hills an agent is the same figure, in the same clothes 
               }),
               pose = poseOf(agent, day.getTime()),
               hills = figure(th, agent, pose, pose.does === "works" ? [0, 0] : null);
-            // What it works on is only on the hills, where its tool lies on that.
+            // What it works on is only on the hills, where its tool lies on that, and so is a tool's dark edge: that tool four times more.
             const there = filesOf(hills)
               .filter((name) => !name.startsWith("bench-"))
-              .map((name) => name.replace(/^uses-/, "tool-"));
+              .map((name) => name.replace(/^uses-/, "tool-"))
+              .filter((name, i, all) => !(name.startsWith("tool-") && name === all[i - 1]));
             assert.deepEqual(there, filesOf(home), `${icon} ${wears} ${id} ${state} on ${day.toDateString()}`);
             compared++;
           }

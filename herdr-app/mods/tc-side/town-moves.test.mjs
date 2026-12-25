@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findAll, host, loadMod, theme } from "../../test/fake-host.mjs";
 
-const { EASES, STEP, TownMoves } = await loadMod("tc-side/town-moves.js");
+const { EASES, SLOW, STEP, TownMoves } = await loadMod("tc-side/town-moves.js");
 const { TownStrip } = await loadMod("tc-side/town-strip.js");
 const { Motion, setStill } = await import("../../shared/motion.js");
 const { hush } = await import("../../shared/quiet.js");
@@ -42,7 +42,7 @@ test("it eases into its pace from where it stood and to a stop where it is, turn
   const { cx, timers, pass } = clocked(t),
     moves = new TownMoves(),
     goes = [];
-  moves.views.fog = { view: {}, every: STEP };
+  moves.views.fog = { view: {}, every: STEP, by: "at", there: () => true };
   const steps = (n) => {
     for (let i = 0; i < n; i++) {
       const was = moves.at;
@@ -77,11 +77,90 @@ test("it eases into its pace from where it stood and to a stop where it is, turn
   assert.ok(moves.at - stood < STEP / 4, "and on from there");
 });
 
+test("with nobody pointing at it only the cars go on, a step every two seconds, and that goes over into all of it and back with no jump", (t) => {
+  const { cx, timers, pass } = clocked(t),
+    moves = new TownMoves(),
+    drawn = { cars: 0, fog: 0 };
+  let may = true;
+  for (const [name, by] of Object.entries({ cars: "road", fog: "at" }))
+    moves.views[name] = { view: name, every: STEP, by, there: () => true };
+  cx.notify = (view) => drawn[view]++;
+  moves.idles(cx, () => may);
+  moves.idles(cx, () => may);
+  assert.equal(timers.length, 1);
+  pass(10 * SLOW);
+  assert.deepEqual([drawn, moves.at, moves.road], [{ cars: 10, fog: 0 }, 0, 10 * STEP]);
+  // The pointer comes in the middle of a slow step.
+  pass(SLOW / 2);
+  moves.go(cx, () => true);
+  const went = [];
+  const steps = (n) => {
+    for (let i = 0; i < n; i++) {
+      const was = moves.road;
+      pass(STEP);
+      went.push(moves.road - was);
+    }
+  };
+  steps(12);
+  assert.ok(Math.abs(went.at(-1) - STEP) < 1 && moves.at > 0);
+  moves.rest();
+  steps(EASES / STEP + 1);
+  assert.ok(
+    went.every((one, i) => one >= 0 && (!i || Math.abs(one - went[i - 1]) < STEP / 4)),
+    `never a jump: ${went}`,
+  );
+  const { at, road } = moves,
+    { fog } = drawn;
+  pass(5 * SLOW);
+  assert.equal(moves.at, at);
+  assert.equal(drawn.fog, fog);
+  assert.ok(moves.road - road >= 4 * STEP && moves.road - road <= 5 * STEP);
+  assert.ok(timers.length <= 1 + 1, "the slow step it broke off is all that's left over");
+  // Hidden, say, and back.
+  may = false;
+  pass(2 * SLOW);
+  const stood = moves.road;
+  pass(60_000);
+  assert.deepEqual([timers.length, moves.road], [0, stood]);
+  may = true;
+  moves.idles(cx, () => may);
+  pass(SLOW);
+  assert.equal(moves.road, stood + STEP);
+});
+
+test("a view that has gone stops nothing else, and one that rests is drawn at rest also when a slide cut it short", (t) => {
+  const { cx, timers, pass } = clocked(t),
+    moves = new TownMoves(),
+    drawn = [];
+  const put = (name, more) => (moves.views[name] = { view: name, every: STEP, by: "at", there: () => true, ...more });
+  put("cars", { by: "road" });
+  put("card", { by: "road" });
+  put("crew", { rests: true });
+  cx.notify = (view) => {
+    if (view === "cars") throw new Error("released");
+    drawn.push(view);
+  };
+  moves.idles(cx, () => true);
+  pass(3 * SLOW);
+  assert.deepEqual(drawn, ["card", "card", "card"]);
+  assert.ok(!moves.views.cars);
+  moves.go(cx, () => true);
+  pass(EASES);
+  moves.rest();
+  pass(2 * STEP);
+  hush(300);
+  drawn.length = 0;
+  pass(3 * SLOW);
+  assert.equal(drawn.filter((view) => view === "crew").length, 1);
+  assert.ok(timers.length >= 1);
+  hush(0);
+});
+
 test("a slide has it wait where it is with no draw, and once it may not move it stands still there", (t) => {
   const { cx, timers, pass } = clocked(t),
     moves = new TownMoves();
   let may = true;
-  moves.views.fog = { view: {}, every: STEP };
+  moves.views.fog = { view: {}, every: STEP, by: "at", there: () => true };
   moves.go(cx, () => may);
   pass(2000);
   const { at } = moves,
@@ -112,7 +191,7 @@ test("a clock whose timer went with its view starts again", (t) => {
 test("asked again after a freeze, before its late step has come, it still has one clock", (t) => {
   const { cx, timers, pass } = clocked(t),
     moves = new TownMoves();
-  moves.views.fog = { view: {}, every: STEP };
+  moves.views.fog = { view: {}, every: STEP, by: "at", there: () => true };
   moves.go(cx, () => true);
   pass(1000);
   const late = timers.splice(0);

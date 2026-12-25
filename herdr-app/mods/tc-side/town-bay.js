@@ -94,7 +94,7 @@ export const ROAD = {
 // The city beyond the water: how high it is over the sea, as [x, wide, high]. First the hill, with its mast on it: three prongs over a crossbar,
 // on legs that lean in, as rows from the top down. Then the towers, with one that's thin and pointed and one that's tall and round.
 export const CITY = {
-  lights: "#ffd9a0a0",
+  lights: "#ffd48ccc",
   red: "#ff6a5590",
   mast: { x: 76, over: 2, rows: ["#.#.#", "#.#.#", "#####", ".#.#.", ".###.", ".#.#.", "#...#"] },
   hill: [

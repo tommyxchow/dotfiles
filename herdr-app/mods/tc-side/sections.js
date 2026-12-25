@@ -104,7 +104,9 @@ const hides = (id) => CUSTOM.hide.sidebar.includes(id);
 // How long the sidebar holds still before Activity takes its room or gives it back.
 const SETTLE_MS = 150;
 // What the town under the list can be, the highest first.
-const FORMS = ["town", "pets", null];
+const FORMS = ["town", "pets", null],
+  SHUT = ["shut", null]; // And folded away, as its heading alone.
+const HILLS = "hills";
 // How many more rows there has to be room for before Activity has more again, or the town is higher again: more than a session takes with the
 // heading of a group it's alone in, so one that ends and one that starts change neither.
 const SPARE = 4;
@@ -210,7 +212,7 @@ export class Sections {
     this.faces = new Map(); // A section's id -> how its heading is drawn over the list (top-heading.js).
     this.top = null; // That strip, set by the view.
     this.shippedOver = (_t, _id, el, _how) => el; // The card on what shipped today, where HQ's row doesn't have it, set by the view.
-    this.form = "town"; // What the town under the list is, one of FORMS, and how high as that, which the view knows.
+    this.form = isFolded(HILLS) ? "shut" : "town"; // What the town under the list is, one of FORMS, and how high as that, which the view knows.
     this.townHigh = (_form) => 0;
     this.airIn = (_whole) => 0; // How much of a list so high Activity leaves the sky over the town, which the view knows as well.
     this.skyIn = (_form, _whole, _free) => null; // How high that is with so much free under the list, or null where there's none.
@@ -876,6 +878,17 @@ export class Sections {
     return Boolean(rows) && start + SEEN * ROW <= top + room && rows.end - SEEN * ROW >= top;
   }
 
+  // Folds the hills under the list away to a heading, or brings them back, at once and not once the list has held still.
+  foldTown(cx) {
+    const opens = isFolded(HILLS);
+    localStorage.setItem(`${HILLS}.folded`, String(!opens));
+    if (!opens) this.wasTown = this.form;
+    this.cameAt = Date.now();
+    this.form = this.gives()?.form ?? null;
+    if (opens) this.sky = this.skyNow(); // With them, and not once the list has held still.
+    this.motion.fold(HILLS, opens, cx);
+    cx.notify();
+  }
   // A heading that folds its rows.
   section(t, id, any, count, rows) {
     if (!any) return [];
@@ -1083,14 +1096,18 @@ export class Sections {
         town: others + Math.min(tall, (MOST.activity + 1) * ROW),
         pets: Math.min(others, above + keptTall(placed.filter((row) => row.heading).length)),
       };
+    takes.shut = takes.pets;
+    const forms = isFolded(HILLS) ? SHUT : FORMS;
     const given = (spare) => {
-      const form = FORMS.find((form) => {
+      const form = forms.find((form) => {
           if (!form) return true;
-          const more = FORMS.indexOf(form) < FORMS.indexOf(this.form) ? spare * ROW : 0;
+          const more = forms.indexOf(form) < forms.indexOf(this.form) ? spare * ROW : 0;
           return whole - this.townHigh(form) >= takes[form] + more;
         }),
         room = whole - this.townHigh(form),
-        fit = start ? Math.max(MOST.activity, Math.floor((room - this.airIn(whole) - start) / ROW) - 1) : null;
+        fit = start
+          ? Math.max(MOST.activity, Math.floor((room - (form === "shut" ? 0 : this.airIn(whole)) - start) / ROW) - 1)
+          : null;
       return { form, fit: fit > this.fit && fit <= this.fit + spare ? this.fit : fit };
     };
     const calm = given(SPARE),

@@ -13,7 +13,7 @@ import { lights } from "./shared/motion.js";
 import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 import { ROCKET, drawnRows } from "./town-crew.js";
-import { CELL, HIGH, carsOf, fogOf, layer, scene, skyOver } from "./town-scene.js";
+import { CELL, HIGH, fogOf, layer, scene, skyOver } from "./town-scene.js";
 import { saysOf } from "./town.js";
 
 // Wide enough that a title of about 45 letters takes one line, and most of the rest two.
@@ -59,8 +59,8 @@ export const shippedHills = (t, rows, redraw) =>
     redraw,
   );
 // They're the top of the card (hover-card.js, `head`). `day` is what the words say of it (`dayIn` in town.js), `isUp` whether the rocket has
-// gone up, and `again(cx)` sends it up once more.
-export function shippedTown(/** @type {Drawn} */ t, rows, { day, isUp, again }, its) {
+// gone up, and `again(cx)` sends it up once more. `on(its, wide)` is what moves and stands on the hills (`onCardAs` in town-strip.js).
+export function shippedTown(/** @type {Drawn} */ t, rows, { day, isUp, again, on }, its) {
   const wide = WIDTH - 2,
     high = HIGH * CELL,
     part = (paths) => (its ? [layer(its, paths(its), wide)] : []),
@@ -90,7 +90,7 @@ export function shippedTown(/** @type {Drawn} */ t, rows, { day, isUp, again }, 
         )
         .children(part(() => fogOf(its, 0)))
         .children(part(({ front }) => front))
-        .children(part(() => carsOf(its, 0)))
+        .children(its ? on(its, wide) : [])
         .when(Boolean(day?.beats), (el) =>
           el.child(
             div()

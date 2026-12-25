@@ -1053,6 +1053,20 @@ export class AgentList {
             this.launch(this.rocket.nth, cx);
             this.redraw(cx);
           },
+          // In a view of its own where the card isn't in a row's, or a step of the cars would draw the whole list.
+          on: (its, wide) => {
+            const all = (t) => this.strip.onCardAs(t, its, wide, this.pets(), () => cards.on === id);
+            return t.motion.own || !this.views
+              ? all(t)
+              : [
+                  this.views.part(
+                    t,
+                    "town-card",
+                    (t) => div().size_full().children(all(t)),
+                    div().absolute().inset_0(),
+                  ),
+                ];
+          },
         },
         shippedHills(t, rows, this.redraw),
       );
@@ -1117,6 +1131,7 @@ export class AgentList {
       back: (t) => strip.back(t, wide),
       fog: (t) => strip.fog(t, wide),
       front: (t) => strip.front(t, wide, (cx) => this.openShipped("shipped", cx)),
+      cars: (t) => strip.cars(t, wide),
       crew: (t) => strip.crew(t, wide),
       people: (t) =>
         strip.people(t, {
