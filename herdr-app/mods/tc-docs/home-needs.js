@@ -90,8 +90,8 @@ export function agentsLine(work, all = false, headed = "blocked") {
     : said.join(", ").replace(/^(\d+) /, (_all, n) => `${n} ${n === "1" ? "agent" : "agents"} `);
 }
 
-// The same beside the headline, and how many pull requests wait for your review: that isn't in its number, since no work
-// of yours is stuck on them, and without it Home would say all is clear over a list of them.
+// The same beside the headline, but for a page that draws each agent under it (no `work`), and how many pull requests wait for your
+// review: that isn't in its number, since no work of yours is stuck on them, and without it Home would say all is clear over a list of them.
 const standsIn = (work, toReview, headed) =>
   [agentsLine(work, false, headed), toReview > 0 && `${toReview} to review`].filter(Boolean).join(", ");
 
@@ -708,7 +708,7 @@ export function needs(t, view, cx) {
     : can
       ? [can.lead, can.rest].filter(Boolean).join(" ")
       : standsIn(
-          work && { ...work, agents: view.ours(work.agents) },
+          !view.drawsAgents && work && { ...work, agents: view.ours(work.agents) },
           view.toReview,
           needs?.quiet?.kind === "wrong" ? "wrong" : "blocked",
         );
