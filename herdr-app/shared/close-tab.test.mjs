@@ -2,8 +2,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod } from "../test/fake-host.mjs";
 
-const { closing, closeTab, closePane, closeSession, closeSpace, closeHere, removeWorktree, look, LOOK } =
-  await loadMod("../shared/close-tab.js");
+const {
+  closing,
+  closeTab,
+  closePane,
+  closeSession,
+  closeSpace,
+  closeHere,
+  removeWorktree,
+  look,
+  LOOK,
+  tabAsks,
+  paneAsks,
+  sessionAsks,
+} = await loadMod("../shared/close-tab.js");
 const claude = { name: "Claude Code", agent: true };
 // Each space is { id: { tab: "k0 k1" } }, the terminals in each of its tabs. The first one of the first space is in front, and `at` are the agents at work.
 const setUp = (spaces, at = "") => {
@@ -118,6 +130,37 @@ test("one whose agent waits on your answer asks too, however it's closed", () =>
     did(() => closePane("p-k2")),
     [["pane.close", { pane: "p-k2" }]],
     "the one beside it has nothing to lose",
+  );
+});
+
+test("one whose turn ended on a question for you asks too, and a × that has already said so doesn't ask twice", () => {
+  setUp(two);
+  host.state.shared = { "tc.yours": { k0: { says: "Should I merge it?" }, k1: { says: "Try it on your phone" } } };
+  for (const close of [() => closeTab("t1"), () => closePane("p-k0"), () => closeHere("tab.close")])
+    assert.deepEqual(did(close), [{ close: "tab", id: "t1" }]);
+  assert.deepEqual(
+    did(() => closeSession("k1")),
+    [{ close: "pane", id: "p-k1" }],
+  );
+  const { says, agents } = closing("tab", "t1");
+  assert.deepEqual(
+    [says, agents.map((one) => [one.state, one.says])],
+    ["Its agent needs you, and this ends it.", [["blocked", "Should I merge it?"]]],
+  );
+  assert.deepEqual([tabAsks("t1"), paneAsks("p-k1"), sessionAsks("k1")], [null, null, null], "a × says it in place");
+  assert.deepEqual(
+    did(() => closeTab("t1", true)),
+    [["tab.close", { id: "t1" }]],
+  );
+  assert.deepEqual(
+    did(() => closeSession("k1", true)),
+    [["pane.close", { pane: "p-k1" }]],
+  );
+  host.state.terminals.find((k) => k.address === "k0").status = "working";
+  assert.deepEqual(
+    did(() => closeTab("t1", true)),
+    [{ close: "tab", id: "t1" }],
+    "at work again by the second press, it still asks",
   );
 });
 

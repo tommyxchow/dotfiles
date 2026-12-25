@@ -76,7 +76,7 @@ export class CloseTwice extends Twice {
       return false;
     }
     const was = this.press(id, cx, now);
-    if (was === "second") go(id);
+    if (was === "second") go(id, true);
     if (was === "first") this.look(own, cx);
     return was !== "second";
   }

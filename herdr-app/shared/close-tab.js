@@ -3,7 +3,7 @@
 // or an agent never asks. The question is ours (tc-ask), and stays true while it's open, so it's worked out here on each draw.
 // A space that holds only idle shells and our own pages is the exception, and closes at once.
 
-import { notify, openOverlay, panes, run, spaces } from "herdr";
+import { notify, openOverlay, panes, run, shared, spaces } from "herdr";
 import { terminals } from "./one-read.js";
 import { openDialog } from "./dialog.js";
 import { pageSending } from "./doc-answers.js";
@@ -12,9 +12,10 @@ import { idleShells } from "./idle-shells.js";
 import { LISTENS } from "./own-keys.js";
 import { MOD } from "./pages.js";
 import { PANELS, changesSending } from "./panel-tab.js";
-import { liveTerminals, paneName, tabFace } from "./tab.js";
+import { askedOf, liveTerminals, paneName, tabFace } from "./tab.js";
 import { spoken } from "./titles.js";
 import { isLimited, waitingOn } from "./waiting.js";
+import { YOURS, yoursOf } from "./work-states.js";
 
 // The most of a name the title takes, about two lines: a session's own title can be a whole sentence.
 const NAME = 60;
@@ -30,9 +31,13 @@ export const short = (name) => {
 
 const STATE = { working: "working", blocked: "blocked", error: "blocked" };
 // One at its usage limit stopped partway, so closing it ends work too. It says that and not that it needs you.
-const stateOf = (k, status) => (isLimited(k) ? "waiting" : STATE[status]);
+// One at rest that asked you something needs you too, as its tab says, unless a × has just `warned` of it (close-twice.js).
+const stateOf = (k, status, warned) =>
+  isLimited(k)
+    ? "waiting"
+    : (STATE[status] ?? (!warned && yoursOf(shared(YOURS), k?.address, status) ? "blocked" : undefined));
 const agentIn = (pane, k, state) => {
-  const says = isLimited(k) ? waitingOn(k) : (k?.report?.msg ?? k?.report);
+  const says = isLimited(k) ? waitingOn(k) : ((state === "blocked" ? askedOf(k) : null) ?? k?.report?.msg ?? k?.report);
   return {
     pane: pane.pane,
     name: paneName(pane, k),
@@ -46,9 +51,9 @@ const isLive = (k) => (k.state ?? "live") === "live";
 
 // What closing it would come to, as { title, says, name, action, asks, panes, agents, command }, or null once it's gone. `agents` is
 // each one it would end in the middle of something, at work or waiting on you, and any of those makes it ask.
-export function closing(what, id) {
+export function closing(what, id, warned = false) {
   if (what === "worktree") {
-    const it = closing("space", id);
+    const it = closing("space", id, warned);
     return (
       it && {
         ...it,
@@ -60,7 +65,7 @@ export function closing(what, id) {
       }
     );
   }
-  if (what === "session") return closingSession(id);
+  if (what === "session") return closingSession(id, warned);
   const all = panes(),
     live = liveTerminals(),
     pane = what === "pane" ? all.find((one) => one.pane === id) : null;
@@ -75,7 +80,7 @@ export function closing(what, id) {
   const ends = own.filter((one) => one.terminal).length,
     agents = own.flatMap((one) => {
       const k = live.get(one.terminal),
-        state = stateOf(k, k?.told ?? one.status);
+        state = stateOf(k, k?.told ?? one.status, warned);
       return state ? [agentIn(one, k, state)] : [];
     });
   const n = agents.filter(({ state }) => state === "working").length,
@@ -122,11 +127,11 @@ export function closing(what, id) {
 
 // The same for a session with no pane, like what HQ runs. What was started under it can go with it or outlast it, by how it was
 // started, which nothing here tells, so it says both.
-function closingSession(address) {
+function closingSession(address, warned) {
   const k = liveTerminals().get(address);
   if (!k || !isLive(k)) return null;
   const bare = { pane: address, terminal: address, program: k.program },
-    state = stateOf(k, k.told ?? k.status),
+    state = stateOf(k, k.told ?? k.status, warned),
     others = terminals().some((one) => one.parent === address && isLive(one)),
     name = paneName(bare, k);
   return {
@@ -170,21 +175,22 @@ function shellsIn({ space, panes: ids }) {
     : [...here];
 }
 // A session by its own address. One in a pane closes as its × there does.
-export function closeSession(address) {
+export function closeSession(address, warned) {
   const pane = panes().find((one) => one.terminal === address);
-  if (pane && !goesBack(pane.pane)) closePane(pane.pane);
-  else close("session", address);
+  if (pane && !goesBack(pane.pane)) closePane(pane.pane, warned);
+  else close("session", address, { warned });
 }
-// Whether that puts a question first: "now", "maybe" where a look at its shells decides (see `close`), or null.
+// Whether that puts a question before a ×: "now", "maybe" where a look at its shells decides (see `close`), or null. What one at rest
+// asks isn't in it, since the × says that itself.
 const asksOf = (it) => (!it?.asks ? null : it.whole && !it.agents.length && shellsIn(it) ? "maybe" : "now");
-export const tabAsks = (id) => asksOf(closing("tab", id));
+export const tabAsks = (id) => asksOf(closing("tab", id, true));
 export function paneAsks(id) {
   const pane = panes().find((one) => one.pane === id);
-  return pane && aloneIn(pane) ? tabAsks(pane.tab) : asksOf(closing("pane", id));
+  return pane && aloneIn(pane) ? tabAsks(pane.tab) : asksOf(closing("pane", id, true));
 }
 export function sessionAsks(address) {
   const pane = panes().find((one) => one.terminal === address);
-  return pane && !goesBack(pane.pane) ? paneAsks(pane.pane) : asksOf(closingSession(address));
+  return pane && !goesBack(pane.pane) ? paneAsks(pane.pane) : asksOf(closingSession(address, true));
 }
 
 // The look takes about a second, and a menu or a list that closed has stopped by then, so tc-tabs does it, which stays. Without
@@ -207,12 +213,12 @@ export async function look(asked, timer) {
   looking.set(id, Date.now());
   const idle = Boolean(shells) && (await idleShells(shells, timer));
   looking.delete(id);
-  close(what, id, { idle, shells: shells?.join() });
+  close(what, id, { looked: { idle, shells: shells?.join() } });
 }
 
-// `looked` is what the look just found. By then it can hold something else, and that is asked about.
-const close = (what, id, looked = null) => {
-  const it = closing(what, id);
+// `looked` is what the look just found. By then it can hold something else, and that is asked about. `warned` is a ×'s second press.
+const close = (what, id, { looked = null, warned = false } = {}) => {
+  const it = closing(what, id, warned);
   if (!it && (looked || what === "session")) return;
   const busy =
     it &&
@@ -231,7 +237,7 @@ const close = (what, id, looked = null) => {
   else if (what === "session") run(it.command.name, it.command.args);
   else run(`${what}.close`, what === "pane" ? { pane: id } : { id });
 };
-export const closeTab = (id) => close("tab", id);
+export const closeTab = (id, warned) => close("tab", id, { warned });
 export const closeSpace = (id) => close("space", id);
 // Herdr's own box asks before it removes a worktree, and says nothing of the agents that ends. So ours comes first where there
 // are any, and leads on to that one, which still warns of changes that would be lost.
@@ -250,12 +256,12 @@ export const goesBack = (id) =>
   `${id}`.startsWith(OPENED_ITSELF) && panes().some((one) => one.pane === id && one.terminal);
 const aloneIn = (pane, all = panes()) => all.filter((one) => one.tab === pane.tab).length < 2;
 // Alone in its tab, a pane takes the tab with it, so that's what is asked about.
-export function closePane(id) {
+export function closePane(id, warned) {
   const all = panes(),
     pane = all.find((one) => one.pane === id);
   if (goesBack(id)) run("terminal.park", { terminal: pane.terminal });
-  else if (pane && aloneIn(pane, all) && closing("tab", pane.tab)?.asks) closeTab(pane.tab);
-  else close("pane", id);
+  else if (pane && aloneIn(pane, all) && closing("tab", pane.tab, warned)?.asks) closeTab(pane.tab, warned);
+  else close("pane", id, { warned });
 }
 
 // The same for what's in front of you, by Herdr's command.

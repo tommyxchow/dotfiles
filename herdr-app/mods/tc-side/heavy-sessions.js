@@ -164,7 +164,7 @@ export class HeavySessions {
     if (asks === "now" || this.twice.press(address, cx, now) === "second") {
       this.twice.armed = null;
       if (asks) this.cards.hide(cx);
-      closeSession(address);
+      closeSession(address, asks !== "now");
     }
     cx.notify();
   }
