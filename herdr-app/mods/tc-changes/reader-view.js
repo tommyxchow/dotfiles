@@ -1528,7 +1528,7 @@ export class Reader {
   }
 
   // Text taken out with nothing in its place: a line or two as it was, more as one line to open.
-  gone(item, t, column) {
+  gone(item, /** @type {Drawn} */ t, column) {
     const words = div()
       .map(reading)
       .pt(6)

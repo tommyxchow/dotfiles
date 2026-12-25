@@ -98,4 +98,5 @@ export function rowText(
 }
 
 // The green or red behind a changed line.
-export const rowTint = (kind, t) => (kind === "+" ? t.added + "2e" : kind === "-" ? t.removed + "24" : null);
+/** @type {(kind: string, t: Theme) => Color | null} */
+export const rowTint = (kind, t) => (kind === "+" ? `${t.added}2e` : kind === "-" ? `${t.removed}24` : null);
