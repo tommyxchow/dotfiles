@@ -21,7 +21,7 @@ import { DRIFT, NO_FILL, PICK, checkOver, lifted, lit } from "./shared/motion.js
 import { askIn, cardsUnder } from "./shared/red-card.js";
 import { tipOn } from "./shared/tip.js";
 import { count, day } from "./shared/format.js";
-import { HOME_ANSWERS } from "./shared/home-data.js";
+import { HOME_ANSWERS, heardOf } from "./shared/home-data.js";
 import { tell, told, toldKept } from "./shared/tell.js";
 import { CHECK, HIDDEN, goTo } from "./home-parts.js";
 import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, SMALL } from "./home-style.js";
@@ -741,7 +741,7 @@ export function needs(t, view, cx) {
   );
   // Its box follows the open one. One that's on its way out has nothing more to say.
   own.items = items;
-  view.typing.look(items, own.open, cx, needs?.heard);
+  view.typing.look(items, own.open, cx, needs && ((id) => heardOf(needs, id)));
   // It can come a while after its card, once Git was asked, and that's no time for the ones under it to move. The words are always as they are now.
   const holdsIn = (item) => ({
     ...heldBy(item.kind === "agent" && work?.agents.find(({ address }) => address === item.address)),

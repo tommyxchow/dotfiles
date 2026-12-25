@@ -859,6 +859,24 @@ test("a second Enter sends nothing on the question that just came up, and the pa
   assert.equal(sends().length, 2);
 });
 
+test("what's typed on Home or a question's own page reaches the sidebar though its tab closes right after the last key", async () => {
+  const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+    { told } = await loadMod("../shared/tell.js");
+  for (const on of ["home", "alone"]) {
+    const { docs, cx, item, draw } = await walk({ asks: () => [loose()] });
+    draw();
+    const words = on === "home" ? docs.home.typing : docs.writing,
+      { input } = words.own;
+    if (on === "home") words.look([{ ...item, key: item.id }], item.id, cx);
+    words.follow(cx);
+    input.listeners.focus({}, cx);
+    input.set_value(`Not yet, ${on}`);
+    input.listeners.change({}, cx);
+    docs.close(undefined, cx);
+    assert.equal(told(HOME_ANSWERS).at(-1)?.words, `Not yet, ${on}`);
+  }
+});
+
 test("a question reworded on its own page keeps what you're typing in its box, and another with its number doesn't get it", async () => {
   let line = loose();
   const page = await walk({ asks: () => [line] }),

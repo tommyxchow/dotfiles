@@ -6,7 +6,7 @@
 // (shared/home-data.js), and shows what it says is kept. That's the note the Inbox's box and the doc's have too, so there's one draft.
 // Until the sidebar has said it took them, a moment later, the words here are the ones handed over (`handed`).
 
-import { HOME_ANSWERS, NEEDS, homeData } from "./shared/home-data.js";
+import { HOME_ANSWERS, NEEDS, heardOf, homeData } from "./shared/home-data.js";
 import { OwnWords, REST_MS } from "./shared/own-words.js";
 import { tell, told } from "./shared/tell.js";
 import { keeps } from "./keeps.js";
@@ -78,18 +78,20 @@ export class HomeWords {
   }
   note(ask, words, had, read) {
     const at = (last = Math.max(Date.now(), last + 1));
-    const heard = homeData(NEEDS)?.heard ?? 0;
-    for (const [name, one] of handed) if (one.at <= heard && at - one.at > HANDED_MS) handed.delete(name);
+    const needs = homeData(NEEDS);
+    for (const [name, one] of handed)
+      if (one.at <= heardOf(needs, name) && at - one.at > HANDED_MS) handed.delete(name);
     handed.set(ask.name, { words, at });
     tell(HOME_ANSWERS, [...(told(HOME_ANSWERS) ?? []), { id: ask.name, words, had, read, ask: ask.ask, at }]);
   }
 
   // ---- what the page does with it
 
-  // `items` are as NEEDS has them, each with the `key` it keeps, `open` is that of the open one, and `heard` is NEEDS's with those items. Called as the page is drawn, when Herdr
+  // `items` are as NEEDS has them, each with the `key` it keeps, `open` is that of the open one, and `heard(id)` says how far NEEDS had heard of
+  // each, with those items (`heardOf`). Called as the page is drawn, when Herdr
   // takes no words for a box, so the box follows right after.
   look(items, open, cx, heard) {
-    if (heard !== undefined) for (const { id } of items) this.heard.set(id, heard);
+    if (heard) for (const { id } of items) this.heard.set(id, heard(id) ?? this.heard.get(id));
     this.asks = items
       .filter(({ answer }) => answer)
       .map(({ id, key, answer: { draft, note, busy, ask = null, read = null } }) => ({

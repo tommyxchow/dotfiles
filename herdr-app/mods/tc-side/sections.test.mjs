@@ -3517,7 +3517,7 @@ test("a question keeps its thread on Home where the Inbox goes on with its words
 });
 
 test("words typed on Home wait while their question's answer is on its way, with what was pressed after them", async (t) => {
-  const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+  const { HOME_ANSWERS, heardOf } = await loadMod("../shared/home-data.js"),
     { tell, told } = await loadMod("../shared/tell.js"),
     files = { [BOARD]: board, [PICKS]: "# Picks" },
     { side, cx } = await moving(t, {
@@ -3533,8 +3533,8 @@ test("words typed on Home wait while their question's answer is on its way, with
   tell(HOME_ANSWERS, [words, pick]);
   inbox.fromHome(cx);
   assert.deepEqual(told(HOME_ANSWERS), [words, pick]);
-  assert.equal(inbox.forHome().heard, words.at - 1, "so Home goes on showing them");
-  // Another's, later, is kept meanwhile, and once both are, Home hears of that one too.
+  assert.ok(heardOf(inbox.forHome(), id) < words.at, "so Home goes on showing them");
+  // Another's, later, is kept meanwhile.
   const other = inbox.forHome().items.find((item) => item.answer && item.id !== id);
   inbox.answering.holds = (_group, ask) => ask.id === "10";
   tell(HOME_ANSWERS, [
@@ -3542,11 +3542,15 @@ test("words typed on Home wait while their question's answer is on its way, with
     { id: other.id, words: "Now", had: "", ask: other.answer.ask, read: null, at: words.at + 9 },
   ]);
   inbox.fromHome(cx);
-  assert.deepEqual([told(HOME_ANSWERS), inbox.forHome().heard], [[words], words.at - 1]);
+  assert.deepEqual(
+    [told(HOME_ANSWERS), inbox.forHome().heard, inbox.forHome().held],
+    [[words], words.at + 9, { [id]: words.at - 1 }],
+    "which it hears of at once",
+  );
   delete inbox.answering.holds;
   inbox.fromHome(cx);
   assert.deepEqual(told(HOME_ANSWERS), []);
-  assert.equal(inbox.forHome().heard, words.at + 9);
+  assert.deepEqual([inbox.forHome().heard, inbox.forHome().held], [words.at + 9, {}]);
   assert.equal(inbox.forHome().items.find(({ number }) => number === "10").answer.note, "Later");
 });
 

@@ -301,11 +301,14 @@ const titleLines = (title, room, ends) => {
 // Whether two of what waits ask the same in two places, like in a doc and on HQ's board.
 const asksSame = ({ ask }, one) => Boolean(ask && one.ask) && isAskedOn(ask, one.ask);
 
-// The moment before the first words from Home that still wait to be kept, or null with none.
-const beforeWaiting = () => {
-  const first = told(HOME_ANSWERS)?.find(({ words }) => words !== undefined);
-  return first ? first.at - 1 : null;
-};
+// The questions with words from Home that still wait to be kept, each with the moment before the first of them.
+const beforeWaiting = () =>
+  Object.fromEntries(
+    (told(HOME_ANSWERS) ?? [])
+      .filter(({ words }) => words !== undefined)
+      .toReversed()
+      .map(({ id, at }) => [id, at - 1]),
+  );
 
 // A pixel over the row's middle, which is the middle of the word's capital. An arrow is even and looks right in the row's own, but a check
 // has its weight at its foot and reads as sunk there.
@@ -378,7 +381,7 @@ export class Inbox {
     // When the last words typed on Home that are kept by now were handed over (tc-docs/home-words.js). The one before a reload kept what
     // isn't waiting still, and may not have said so.
     this.keptUpTo = Date.now() - 1;
-    this.heardWords = beforeWaiting() ?? this.keptUpTo;
+    this.wordsWait = beforeWaiting();
     this.wasTyping = persist ? keeps.back() : null; // What was being typed as the sidebar was started over.
     if (!persist) return;
     this.rings = new Rings();
@@ -872,7 +875,8 @@ export class Inbox {
       older,
       went,
       quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says } : null,
-      heard: this.heardWords,
+      heard: this.keptUpTo,
+      held: this.wordsWait,
       items,
     };
   }
@@ -1034,7 +1038,7 @@ export class Inbox {
       const goes = send && !answering.holds(group, ask) && answering.waiting(group).includes(ask);
       if (goes && (words?.trim() ?? "") === note) this.letGo([[group, [ask]]], cx);
     }
-    this.heardWords = beforeWaiting() ?? this.keptUpTo;
+    this.wordsWait = beforeWaiting();
     this.asOf = null;
     cx.notify();
     this.turned();

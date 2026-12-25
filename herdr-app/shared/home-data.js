@@ -41,9 +41,12 @@ export const TAB_AGENTS = "tc.side.tab-agents";
 // { options, picked, note, draft, ask, read, busy, to, at, app, failed }, where `options` are { letter, name, why, gives, recommended }, and none for one that
 // only your own words answer, `to`, `at` and `app` who gets the answer, by name, address and program, `busy` while another one is on its way there, and `failed` why this one didn't go.
 // `draft` is the note as it was typed, and `ask` and `read` the question and its words as the sidebar knows them, which go back with what's typed.
-// `heard` beside `items` is the `at` of the last such words it has kept.
+// `heard` beside `items` is the `at` of the last such words it has kept, and `held` has the questions with some that still wait, each with the
+// last moment before those (`heardOf`).
 // One that's about a picture in its doc has `picture`, { file, index, at }, and in `pictures` one like it for each `letter` where every choice has its own.
 export const NEEDS = "tc.home.needs";
+// Up to when words typed for the question `id` are in the draft it's told with.
+export const heardOf = (needs, id) => needs?.held?.[id] ?? needs?.heard;
 // What was pressed on those cards, for the sidebar to take, which keeps and sends every answer: [{ id, name, letter, note, send, at }], or { id, show, at } to open
 // that one in the Inbox. `letter` is the pick from now on, or null for none, `name` that choice's words, and `note` your words as the card has them.
 export const HOME_ANSWERS = "tc.home.answers";

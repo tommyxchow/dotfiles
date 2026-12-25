@@ -166,7 +166,7 @@ import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
 import { SendBar, typeInto } from "./typing.js";
 import { DOC_LIST, PLANS, asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
-import { ASKING, HOME_ANSWERS, NEEDS, TO_SEND, homeData } from "./shared/home-data.js";
+import { ASKING, HOME_ANSWERS, NEEDS, TO_SEND, heardOf, homeData } from "./shared/home-data.js";
 import { LEAVE } from "./shared/leave.js";
 import {
   isOpen,
@@ -2206,6 +2206,13 @@ export default class Docs extends View {
     if (doc && needsYou(doc, state())) this.wentOn = { path: doc.path, asked: askedAt(doc) };
   }
 
+  // What was typed a moment ago in any box, before this page goes. Behind another app Herdr doesn't say that a box lost the keyboard, which
+  // would keep it too.
+  keepTyped() {
+    if (this.doc()) this.answers.keepNotes(this.doc());
+    this.comments.keep();
+    for (const { own } of [this.home.typing, this.writing]) own.keep();
+  }
   // Back opens a closed doc again.
   close(key, cx) {
     saveKept(true);
@@ -2215,7 +2222,7 @@ export default class Docs extends View {
       pictureGone(props()?.overlay);
     }
     if (this.sender || this.row || this.onlyPicture) return;
-    if (this.active === key && this.doc()) this.answers.keepNotes(this.doc()); // What was typed a moment ago too.
+    this.keepTyped();
     this.sync();
     const at = this.open.indexOf(key),
       next = this.open[at + 1] ?? this.open[at - 1] ?? null;
@@ -2619,7 +2626,7 @@ export default class Docs extends View {
     // In other words it goes on with its key, and so with what's being typed.
     if (now) {
       const goesOn = was && (was.id === now.id || (was.thread && was.thread === now.thread));
-      this.asked = { ...now, key: goesOn ? was.key : now.id, heard: needing.heard };
+      this.asked = { ...now, key: goesOn ? was.key : now.id, heard: heardOf(needing, now.id) };
     }
     const item = [this.asked].find((one) => one && its(one)) ?? null; // Or as it was, with HQ closed.
     return {
@@ -2644,7 +2651,7 @@ export default class Docs extends View {
     const tour = this.touring(),
       { item, answer } = this.askedAlone(),
       turns = (press) => this.answers.turns((cx) => press(cx));
-    this.writing.look(item ? [item] : [], item?.key ?? null, cx, item?.heard);
+    this.writing.look(item ? [item] : [], item?.key ?? null, cx, () => item.heard);
     const open = item?.there
       ? { label: "Open its session", go: () => toSession(item.address) }
       : item?.path
@@ -3344,10 +3351,9 @@ export default class Docs extends View {
       notify({ title: "Docs is still sending", body: "Move it once that's done.", level: "info" });
       return;
     }
-    const doc = this.doc();
-    if (doc) this.answers.keepNotes(doc);
-    this.comments.keep();
-    const here = this.here(),
+    this.keepTyped();
+    const doc = this.doc(),
+      here = this.here(),
       scroll = this.scrollOf(here),
       y = scroll?.offset().y ?? 0,
       { past, future } = this,

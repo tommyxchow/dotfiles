@@ -931,6 +931,17 @@ test("a pick or a send in the sidebar shows on the page, and one made on the pag
   );
 });
 
+test("a note and a comment still being typed are kept as their pane closes, which names no doc", async () => {
+  const page = await open(),
+    { docs } = page;
+  let kept = 0;
+  docs.comments.keep = () => kept++;
+  page.type(0, "The last words");
+  docs.close(undefined, page.cx);
+  assert.equal(host.state.shared["tc.docs.answers"][KEY].said[page.q[0]].note, "The last words");
+  assert.equal(kept, 1);
+});
+
 test("a note still being typed as the sidebar's send lands is kept, and waits to be sent", async () => {
   const page = await open(),
     { settle: finish } = await loadMod("tc-docs/answers.js"),

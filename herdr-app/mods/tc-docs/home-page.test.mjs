@@ -532,7 +532,7 @@ test("what was handed over is what a card goes by until it's drawn with it, also
     redraw: () => {},
     page: () => "home",
   });
-  again.look([{ ...answered("7", { note: "Red", draft: "Red" }), key: "question 7" }], "question 7", page.cx, at);
+  again.look([{ ...answered("7", { note: "Red", draft: "Red" }), key: "question 7" }], "question 7", page.cx, () => at);
   again.follow(page.cx);
   assert.equal(again.own.input.value(), "Blue two");
   const { InputState } = await import("../../test/fake-modules/gpui-base.mjs"),
@@ -542,6 +542,29 @@ test("what was handed over is what a card goes by until it's drawn with it, also
   again.typeOn({ was: { name: "question 7", words: "Blue two", ask: null, read: null }, input }, false, cx);
   assert.equal(again.own.input.value(), "Blue two");
   assert.equal(waits.length, 1, "and what came during it is handed over with no other key");
+});
+
+test("words that wait for one question's send don't have another's show an older draft, or its Send would do nothing", async () => {
+  const page = await writing([answered("7"), answered("8")]);
+  page.type("Mine");
+  page.typing.own.keep();
+  const { at } = toldOf(HANDED).at(-1);
+  // Changed in the Inbox since, with something for 8 still held back.
+  need([answered("7", { note: "The Inbox's", draft: "The Inbox's" }), answered("8")], {
+    heard: at + 5,
+    held: { "question 8": at - 1 },
+  });
+  page.follow();
+  assert.equal(page.box.value(), "The Inbox's");
+  page.type("Mine again");
+  page.typing.own.keep();
+  const now = toldOf(HANDED).at(-1).at;
+  need([answered("7", { note: "The Inbox's", draft: "The Inbox's" }), answered("8")], {
+    heard: now + 5,
+    held: { "question 7": now - 1 },
+  });
+  page.follow();
+  assert.equal(page.box.value(), "Mine again", "and the ones that wait stay on screen");
 });
 
 test("what's typed on Home goes on after an install, or goes to the sidebar where its question is gone", async () => {
