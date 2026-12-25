@@ -72,7 +72,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   memory is short, and the card then has today's last one, or only its list. On a day with a launch it also draws the town before it
   and the rocket alone, and the card moves that one (`launched` in `shipped-card.js`), once a day for passing yesterday and once for the
   most in a week, and again at a press on the sky. The month picks the season, and what stands beside the houses is `standsOn` in `town.js`: one thing for each season, and a lit tree from
-  December 1 through January 6. For as long as the card is open in the window in front, the rocket flies round over the town, smoke rises, a few windows go
+  December 1 through January 6. Before the houses are a pavement, a road a step lower and the quay's edge, and a side street goes back between two of them
+  (`road` in `townOf`, `streets` in `town-blocks.mjs`). For as long as the card is open in the window in front, the rocket flies round over the town, smoke rises, a few windows go
   dark and on again, cars go over the bridge, and snow, petals or leaves come down, with a shooting star now and then at night, or Santa's sleigh on December
   24 and 25. All of it is on wheels that turn (`tc-side/card-moves.js`, `town-marks.js`, `town-wheels.js`), and what flies lies under `*-front.webp`, the
   same picture with no sky, so it goes behind the roofs, the bridge and the moon. Taking one out is taking its line out of `wheelsOn`. After a change to how it's laid out or drawn, raise `DRAWING` in `town.js`,
@@ -81,7 +82,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   card's place in a wide, low room: the same moon, bridge, water and light by the hour. Its sky fades out at the top (`MELTS` in `town.js`), so it has no edge in
   either theme. The sessions that stand there come from one more picture, `pets-*.webp`, kept until the holiday, the
   hour's light or `DRAWING` changes. By day it's a little darker than the card, so it stays calm beside the list (`CALM` in `town-light.mjs`).
-  Resting on a session there opens the card of its row in the list, and a right click that row's menu. It has a place of its own under the list, always as high, so what ships moves nothing. On a day
+  The sessions stand on the pavement (`POSES` in `town-strip.js`). Resting on a session there opens the card of its row in the list, and a right click that row's menu. It has a place of its own under the list, always as high, so what ships moves nothing. On a day
   that takes more room than the sidebar has, the picture is shown smaller in it (`fitOf`), so what stands beside the houses is never cut off. `gives()` in `sections.js` gives
   out the room: Activity has fewer rows for the town, and where that would leave it fewer than seven, only the sessions stand there on a bit
   of ground. Nothing stands there once the agents don't fit over that. Until the day's first picture there's the last empty one, or a plain

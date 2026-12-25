@@ -115,23 +115,28 @@ export const sillOf = ({ covers, lies }, own, x, y) => {
   return lies && luck < ON_SILLS ? lies.colors[Math.floor((luck / ON_SILLS) * lies.colors.length)] : own;
 };
 
-// Petals and leaves lie where they fell, more of them under the trees.
-export function litter(b, { front, water }, { colors, much }) {
+// Petals and leaves lie where they fell, more of them under the trees, and few on the roads, where they're driven off.
+export function litter(b, { front, water }, { colors, much }, isRoad) {
   for (let z = water + 1; z < front + 18; z++)
     for (let x = -BOX.left; x < BOX.wide - BOX.left; x++) {
       const luck = chance(x * 3 + 1, z * 5 + 2);
-      if (luck > much) continue;
+      if (luck > (isRoad(x, z) ? much / 4 : much)) continue;
       let y = 110;
       while (y > -BOX.under && !b.kindAt(x, y, z)) y--;
       if (b.kindAt(x, y, z) === KIND.solid) b.put(x, y + 1, z, colors[Math.floor((luck / much) * colors.length)]);
     }
 }
 
-// Snow lies on whatever faces the sky.
-export function snow(b, { front, water, buildings }) {
+// Snow lies on whatever faces the sky. The roads are cleared, with some left at their sides.
+export function snow(b, { front, water, buildings, road }, isRoad) {
   const lies = [];
+  const isLeft = (x, z) => {
+    const isSide = z === road.from || z === road.to - 1 || !isRoad(x - 1, z) || !isRoad(x + 1, z);
+    return isSide && chance(x >> 2, z >> 2) > 0.7;
+  };
   for (let z = water; z < front + 46; z++)
     for (let x = -BOX.left; x < BOX.wide - BOX.left; x++) {
+      if (isRoad(x, z) && !isLeft(x, z)) continue;
       let y = 110;
       while (y > -BOX.under && !b.kindAt(x, y, z)) y--;
       if (b.kindAt(x, y, z) === KIND.solid) lies.push([x, y + 1, z, z > front + 13 && chance(x, z) > 0.6 ? 2 : 1]);

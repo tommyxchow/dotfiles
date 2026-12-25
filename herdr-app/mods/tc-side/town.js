@@ -103,9 +103,15 @@ const crownTall = (wide) => STEP.first + STEP.tall * (Math.floor((wide - STEP.le
 const APART_FROM = 3; // Between the houses and what stands beside them.
 const PARK = 15; // The most room each hour with nothing in it gets, three at most in a row.
 
+// The street before the houses, in blocks from the front to the back: the quay's edge, a road and the pavement (`walk`), all of it in the depth
+// between the water and the houses. One side street goes back between two of them, with its curbs.
+const ROAD = 12,
+  WALK = 7;
+export const LANE = 9;
+
 // The same place wide and low, for the sidebar's bottom (town-strip.js): less water and lower houses, and a deep quay for the sessions that run now.
 // Its sky is as `high` as the bridge and the moon need, and more only over a busier hour.
-const STRIP = { side: 30, tall: 33, water: 17, quay: 27, high: 72 };
+const STRIP = { side: 30, tall: 33, water: 17, quay: 27, walk: 12, high: 72 };
 export const STRIP_HIGH = STRIP.high;
 export const SHORE = SLOPE[1] * STRIP.water; // How far up the picture its water goes.
 export const MELTS = 15; // Blocks at the top of its sky in which that turns into the sidebar.
@@ -130,7 +136,7 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
     size = isStrip ? (count <= 6 ? "M" : "S") : count <= 4 && tallest <= 3 ? "L" : count <= 13 ? "M" : "S",
     { base } = SIZES[size],
     // With something in nearly every hour the houses need some of the room beside them.
-    spare = WIDE - count * (LEAST_WIDE + 1),
+    spare = WIDE - LANE - count * (LEAST_WIDE + 1),
     side = isStrip ? Math.min(STRIP.side, Math.floor(spare / 2)) : SIZES[size].side,
     // The first goes to the right of the houses, clear of the words over the town, and in the small one the next to the left. A day that needs
     // the room for houses goes without.
@@ -161,10 +167,11 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
     street = placed(pad);
     if (pad === null || street.pad - CLEARS >= WORDS.wide) break;
   }
-  const { buildings, parks, stands, pad } = street;
+  const { buildings, parks, stands, pad, lane } = street;
   // The quay is deeper with the crew on it, so nobody stands before a window, and there's still water before it.
-  const water = isStrip ? STRIP.water : most ? 38 : 46,
-    front = water + (isStrip ? STRIP.quay : most ? 30 : 7),
+  const water = isStrip ? STRIP.water : most ? 38 : 32,
+    front = water + (isStrip ? STRIP.quay : most ? 30 : 21),
+    walk = front - (isStrip ? STRIP.walk : WALK),
     ground = GROUND + SLOPE[1] * front;
   // The day's tallest has a roof in steps with a mast, which is never one under the words.
   const crowned =
@@ -195,6 +202,7 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
     crowned,
     parks,
     stands,
+    road: { from: walk - ROAD, to: walk, lane },
     isCold: isCold(now),
     pad,
     water,
@@ -212,8 +220,19 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
   function placed(pad) {
     const padLeast = size === "S" ? 20 : 26,
       alley = size === "L" ? 0 : 1,
-      alleys = alley * empty.filter((gap, i) => i && !gap && i !== pad).length,
-      room = WIDE - left - right - alleys - (pad === null ? 0 : padLeast);
+      apart = alley * empty.filter((gap, i) => i && !gap && i !== pad).length,
+      whole = WIDE - left - right - apart - (pad === null ? 0 : padLeast),
+      // The side street is between the two houses nearest the middle, before the only one, and nowhere once the houses need its room.
+      laneAt =
+        whole - LANE < count * LEAST_WIDE
+          ? null
+          : !count
+            ? 0
+            : (hours
+                .map((_hour, i) => i)
+                .filter((i) => i !== pad && (i || count === 1))
+                .sort((a, b) => Math.abs(a - count / 2) - Math.abs(b - count / 2))[0] ?? null),
+      room = whole - (laneAt === null ? 0 : LANE);
     const usual = Math.max(
       LEAST_WIDE,
       Math.min(size === "M" && count > 9 ? 10 : SIZES[size].wide, Math.floor(room / count)),
@@ -239,13 +258,18 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
       start = left + Math.floor(Math.max(0, over - idle * share) / 2),
       parks = [];
     let x = start,
-      padAt = null;
+      padAt = null,
+      laneX = null;
     const newest = rows.reduce((a, b) => (b.at > a.at ? b : a), rows[0])?.id;
     const buildings = hours.map((hour, i) => {
       const gap = !i ? 0 : i === pad ? padWide : open[i] ? Math.floor(open[i] * share) : alley;
       if (i === pad) padAt = x + gap / 2;
       else if (gap > 2) parks.push({ x, wide: gap });
       x += gap;
+      if (i === laneAt) {
+        laneX = x;
+        x += LANE;
+      }
       const items = byHour.get(hour).slice(-MOST_FLOORS),
         clock = new Date(hour).getHours(),
         last = items.at(-1);
@@ -264,6 +288,10 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
       x += wide[i];
       return one;
     });
+    if (!count) {
+      laneX = x;
+      x += LANE;
+    }
     // The rocket goes up between the houses and what stands beside them, which is else right next to the last one.
     const stands = beside.map((one, i) => ({
       ...one,
@@ -276,7 +304,7 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
     else if (WIDE - ends > 4) parks.push({ x: ends, wide: WIDE - ends });
     if (begins > 6) parks.push({ x: 0, wide: begins });
 
-    return { buildings, parks, stands, pad: padAt };
+    return { buildings, parks, stands, pad: padAt, lane: laneX };
   }
 }
 // How far the ground stands over the water, in the picture.
@@ -363,9 +391,9 @@ export function hoursOf({ buildings }) {
 }
 
 // What makes a picture another one, the day's holiday with its date. Raise DRAWING when the drawing itself changes, or the old one stays.
-export const DRAWING = 14;
+export const DRAWING = 15;
 // The oldest one laid out as this code has it, so its picture stands there until the new one is drawn.
-export const FITS = 13;
+export const FITS = 15;
 export const keyOf = ({ rows, now, theme, beats, most }) => {
   const words = [
     DRAWING,

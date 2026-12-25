@@ -49,15 +49,15 @@ const SAYS_TEXT = 12,
   HEAD = 28, // How far over its feet it says so, clear of its hand and its hat.
   ALONE = HEAD + SAYS_HIGH + 2; // All of them, and one that says something, over where they stand.
 
-// How each state stands there, and how far back, in blocks: who needs you is out in front, and the stalls are behind everyone.
+// How each state stands there, and how far back, in blocks: all of them on the pavement, a step before the houses.
 const POSES = {
-  blocked: { pose: "waves", back: 5 },
-  wrong: { pose: "stands", back: 5 },
+  blocked: { pose: "waves", back: 15 },
+  wrong: { pose: "stands", back: 15 },
   working: { pose: "works", back: 15 },
-  waiting: { pose: "stands", back: 10 },
-  shipped: { pose: "stands", back: 10 },
-  done: { pose: "stands", back: 10 },
-  idle: { pose: "naps", back: 10 },
+  waiting: { pose: "stands", back: 16 },
+  shipped: { pose: "stands", back: 16 },
+  done: { pose: "stands", back: 16 },
+  idle: { pose: "naps", back: 16 },
 };
 
 // How high its place is as the "town", as only the "pets" on their ground, or as nothing. `high` is its picture's.
@@ -67,7 +67,7 @@ export const placeOf = (form, wide, high = 0) =>
     : form === "pets"
       ? ALONE + upIn("working", form, scaleOf(wide))
       : 0;
-// How far up one in this state stands: the furthest back is who's at work.
+// How far up one in this state stands.
 const upIn = (state, form, its) =>
   Math.round(((SHORE + GROUND + SLOPE[1] * POSES[state].back) * BLOCK - CUT[form]) * its);
 const tallIn = (high, wide) => Math.ceil((high * BLOCK - CUT.town) * scaleOf(wide));

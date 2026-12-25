@@ -5,7 +5,7 @@ import { BOX, Blocks, KIND, shade, times, warm } from "./town-box.mjs";
 import { character } from "./town-crew.mjs";
 import { SEASONS, litter, parasol, sillOf, snow } from "./town-seasons.mjs";
 import { CHIMNEY, STANDS, chimney, plume, strung } from "./town-stands.mjs";
-import { GROUND, PETS, ROCKET_BASE, SLOPE, STEP, chance } from "./town.js";
+import { GROUND, LANE, PETS, ROCKET_BASE, SLOPE, STEP, chance } from "./town.js";
 
 const PLASTER = ["#a8604a", "#c7a478", "#6f8798", "#7f9a7d", "#d6c6a4", "#8a6f7d"],
   ROOFS = ["#7d4638", "#4d5a68", "#5e4a48"],
@@ -46,11 +46,60 @@ function land(b, { front, water, most, isStrip }, { paving, hills }) {
     }
 }
 
+// The road before the houses, a block lower than their pavement, with its curb, and the street that goes back between two of them. Its crossing is
+// where that one comes out.
+const ASPHALT = "#45484c",
+  CURB = "#a9a8a0",
+  STRIPE = "#dcd9ce",
+  LINE = "#b8984a";
+function streets(b, { road: { from, to, lane }, front, water }) {
+  const right = BOX.wide - BOX.left,
+    asphalt = (x, z) => shade(ASPHALT, 0.92 + chance(x >> 1, z >> 1) * 0.14),
+    middle = Math.floor((from + to) / 2) - 1,
+    isCrossing = (x) => lane !== null && x > lane && x < lane + LANE - 1;
+  for (let x = -BOX.left; x < right; x++) {
+    b.box([x, -1, water], [1, 1, to - water], null, KIND.air);
+    for (let z = from; z < to; z++) {
+      const paint = isCrossing(x)
+        ? (z - from) % 4 > 1 && STRIPE
+        : (z - middle) >> 1 === 0 && (x + 500) % 11 < 6 && LINE;
+      b.put(x, -2, z, paint || asphalt(x, z));
+    }
+    b.put(x, -2, from - 1, shade(CURB, 0.86));
+    if (!isCrossing(x)) b.put(x, -1, to, CURB);
+  }
+  if (lane === null) return;
+  // It goes on up the hills behind the houses.
+  for (let z = to; z < front + 44; z++)
+    for (let i = 0; i < LANE; i++) {
+      const x = lane + i,
+        isEdge = i === 0 || i === LANE - 1;
+      if (isEdge && z > front + 13) continue;
+      b.put(x, b.topAt(x, z), z, isEdge ? CURB : asphalt(x, z));
+    }
+}
+// Whether that's road, where no snow stays and nothing grows.
+const isRoad = ({ road: { from, to, lane }, front }, x, z) =>
+  (z >= from && z < to) || (lane !== null && z >= to && z < front + 44 && x > lane && x < lane + LANE - 1);
+
 function lamp(b, x, z) {
   b.box([x, 0, z], [1, 11, 1], "#2a2d30");
   b.box([x - 1, 11, z - 1], [3, 2, 3], b.isDay ? "#cfd3cf" : "#ffd48a", b.isDay ? KIND.solid : KIND.lamp);
   b.box([x - 1, 13, z - 1], [3, 1, 3], "#2a2d30");
   if (!b.isDay) b.light([x - 1, 11, z - 1.05], [3, 2], times(warm(0), 13));
+}
+
+// Between two houses, so none stands before a window: at the side street's corner, and then no two close together, the parks' own among them.
+const LAMPS_APART = 40;
+function lampsOf({ buildings, parks, road: { lane } }) {
+  const at = lane === null ? [] : [lane + LANE - 1],
+    others = parks.filter(({ wide }) => wide > 11).map(({ x, wide }) => x + wide / 2);
+  for (const [i, { x }] of buildings.entries()) {
+    const before = buildings[i - 1];
+    if (before && before.x + before.wide === x) continue;
+    if ([...at, ...others].every((one) => Math.abs(one - x) >= LAMPS_APART)) at.push(x);
+  }
+  return at;
 }
 
 // Far behind the town: a long red bridge, small and pale for how far it is, with low fog around its feet.
@@ -385,20 +434,21 @@ export function build(
     { near } = its,
     fires = [];
   land(b, scene, its);
+  streets(b, scene);
   b.settle();
   bridge(b, scene);
   const luck = (i, n) => chance(i + scene.seed * 74, n);
-  for (let i = 0; i < 74; i++)
-    its.far[i % its.far.length](
-      b,
-      Math.round(-24 + luck(i, 80) * 246),
-      Math.round(front + 19 + luck(i, 81) * 24),
-      // Lower ones where the bridge and a low sun stand behind them.
-      (luck(i, 80) > 0.45 ? 4 : 6) + Math.floor(luck(i, 82) * 5),
-    );
+  for (let i = 0; i < 74; i++) {
+    const x = Math.round(-24 + luck(i, 80) * 246),
+      z = Math.round(front + 19 + luck(i, 81) * 24);
+    if ([-3, 0, 3].some((by) => isRoad(scene, x + by, z))) continue;
+    // Lower ones where the bridge and a low sun stand behind them.
+    its.far[i % its.far.length](b, x, z, (luck(i, 80) > 0.45 ? 4 : 6) + Math.floor(luck(i, 82) * 5));
+  }
   for (const one of buildings)
     one.top = building(b, one, scene, front, { fresh, isTallest: one === crowned, its, fires });
 
+  for (const x of lampsOf(scene)) lamp(b, x, front - 3);
   parks.forEach(({ x, wide }, i) => {
     const middle = Math.round(x + wide / 2),
       by = front - 3;
@@ -414,9 +464,9 @@ export function build(
     } else if (wide > 5) near(b, middle, front + 5, 11 + Math.floor(chance(i, 90) * 3), 0);
   });
 
-  if (its.lies) litter(b, scene, its.lies);
+  if (its.lies) litter(b, scene, its.lies, (x, z) => isRoad(scene, x, z));
   if (isSnowy) {
-    snow(b, scene);
+    snow(b, scene, (x, z) => isRoad(scene, x, z));
     for (const one of buildings) one.top += 1;
   }
   // Over the snow, which would lie on every branch and bulb.
@@ -452,7 +502,7 @@ export function build(
         pose: mood > 0.84 ? "turned" : mood < 0.3 ? "cheers" : "stands",
         size: "M",
         x: 14 + i * 20.8 + (chance(i, 42) - 0.5) * 6 + (front - z) * SLOPE[0],
-        y: isSnowy ? 1 : 0,
+        y: (isSnowy && !isRoad(scene, 0, z) ? 1 : 0) - (z < scene.road.to ? 1 : 0),
         z,
         wears,
       });

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   BLOCK,
   GROUND,
+  LANE,
   PETS,
   SAYS,
   SLOPE,
@@ -99,6 +100,48 @@ test("no roof, mast or character is behind the words, or over the top of the pic
             );
           }
         }
+    }
+});
+
+test("whatever the day, a road goes along the water before the pavement, and a side street back between two houses", () => {
+  for (const [name, rows] of Object.entries({ none: [], ...DAYS }))
+    for (const more of [{ isStrip: true }, { beats: true }, {}]) {
+      if (!rows.length && !more.isStrip) continue;
+      const { road, water, front, buildings, stands, pad } = townOf({ rows, now: at(23, 50), ...more });
+      assert.ok(water < road.from && road.from < road.to && road.to < front - 5, name);
+      if (name === "every hour") continue; // Its houses have all of the room.
+      const [left, right] = [road.lane, road.lane + LANE];
+      assert.ok(road.lane !== null && left > 0 && right < WIDE, `${name}: it's in the picture`);
+      for (const { x, wide } of [...buildings, ...stands])
+        assert.ok(x + wide <= left || x >= right, `${name}: nothing stands on it`);
+      assert.ok(pad === null || pad < left - 8 || pad > right + 8, `${name}: and no rocket`);
+      if (buildings.length > 1)
+        assert.ok(buildings[0].x < left && buildings.at(-1).x >= right, `${name}: there are houses to both sides`);
+    }
+});
+
+test("the road is a step lower than its curb, with no tree or lamp on it, and in winter it's cleared but for a little at its sides", () => {
+  for (const season of ["winter", "spring", "summer", "fall"])
+    for (const isStrip of [true, false]) {
+      const scene = townOf({ rows: DAYS["a slow one"], now: at(21), isStrip }),
+        { road, front } = scene,
+        { blocks } = build(scene, { season }),
+        cell = (x, y, z) => ((z * BOX.tall + y + BOX.under) * BOX.wide + x + BOX.left) * 4,
+        kindAt = (x, y, z) => blocks[cell(x, y, z) + 3],
+        isWhite = (x, y, z) => Math.min(...blocks.subarray(cell(x, y, z), cell(x, y, z) + 3)) > 215;
+      let snowy = 0;
+      for (let x = 0; x < WIDE; x++) {
+        assert.equal(kindAt(x, -1, road.to), KIND.solid, "the curb");
+        for (let z = road.from; z < road.to; z++) {
+          assert.equal(kindAt(x, -2, z), KIND.solid);
+          assert.equal(kindAt(x, 0, z), KIND.air, `${season}: nothing stands on it at ${x}, ${z}`);
+          if (kindAt(x, -1, z) && isWhite(x, -1, z)) snowy++;
+        }
+      }
+      const part = snowy / (WIDE * (road.to - road.from));
+      assert.ok(season === "winter" ? part > 0.01 && part < 0.12 : part < 0.01, `${season}: ${part} of it is white`);
+      for (let x = road.lane + 3; x < road.lane + LANE - 3; x++)
+        for (let z = road.to; z < front + 14; z++) assert.equal(kindAt(x, 2, z), KIND.air, "the side street is open");
     }
 });
 
@@ -432,19 +475,25 @@ test("snow covers the roofs and the ground, petals and leaves lie about on both,
   );
 });
 
-test("a tree or a parasol beside a house leaves its windows clear, as the town is looked at", () => {
+test("a tree, a parasol or a lamp beside a house leaves its windows clear, as the town is looked at", () => {
   // Between two of these hours there's just enough room for a lamp and trees.
   const tight = dayOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 1, 0, 0, 3, 0, 3);
   for (const season of SEASONS)
-    for (const [name, rows] of Object.entries({ "a slow one": DAYS["a slow one"], tight })) {
-      const scene = townOf({ rows, now: at(23, 59) }),
+    for (const [name, isStrip] of [
+      ["a slow one", false],
+      ["tight", false],
+      ["a busy one", false],
+      ["a busy one", true],
+    ]) {
+      const scene = townOf({ rows: name === "tight" ? tight : DAYS[name], now: at(23, 59), isStrip }),
         { blocks } = build(scene, { season }),
         kindAt = (x, y, z) => blocks[((z * BOX.tall + y) * BOX.wide + x) * 4 + 3],
         glass = scene.front + 1;
       for (let x = BOX.left; x < BOX.wide; x++)
         for (let y = 0; y < BOX.tall; y++) {
           if (kindAt(x, y, glass) !== KIND.window) continue;
-          for (let z = scene.water; z < scene.front; z++) {
+          // In the small town the snow on a roof's edge hangs a little over the highest windows.
+          for (let z = scene.water; z < scene.front - (isStrip ? 2 : 0); z++) {
             const back = glass - z,
               before = kindAt(Math.floor(x + 0.5 + SLOPE[0] * back), Math.floor(y + 0.5 + SLOPE[1] * back), z);
             assert.equal(before, KIND.air, `${season}, ${name}: ${x}, ${y} behind ${z}`);
