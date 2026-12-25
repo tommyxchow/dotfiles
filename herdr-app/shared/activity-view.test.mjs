@@ -366,8 +366,14 @@ test("a day that's replaced or can't be read while another reads it in pieces is
   host.state.readTextFile = readTextFile;
   const now = Array.from({ length: 600 }, (_, i) => "new" + i);
   writeFileSync(file, now.map((id) => line(id)).join(""));
-  goOn();
-  const [a, b] = await Promise.all([first, new LogReader(3).lines(cx)]);
+  // It goes on once the second has the new text, or on a slow disk it would be done with the old day before that, whole and rightly so.
+  const second = new LogReader(3).lines({
+    sleep: () => {
+      goOn();
+      return cx.sleep();
+    },
+  });
+  const [a, b] = await Promise.all([first, second]);
   assert.deepEqual([ids(a), ids(b)], [now, now]);
 });
 
