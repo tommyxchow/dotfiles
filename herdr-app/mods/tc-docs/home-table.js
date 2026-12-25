@@ -39,6 +39,7 @@ const standing = ({ steps, state }) =>
 
 // `by` is what a column sorts by, null where a row has nothing there, and `down` whether its most comes first. `px` is how wide it is, and the
 // ones with `grow` share what's left. `from` is the least room it's there from, and `lead` stands off a number before it.
+/** @type {{ id: string, label: string, px: number, by: (row, now?) => unknown, grow?: number, most?: number, roomy?: number, right?: boolean, from?: number, down?: boolean, lead?: number }[]} */
 const COLUMNS = [
   { id: "name", label: "Session", px: 150, grow: 1, most: 270, by: ({ name }) => name.toLowerCase() },
   { id: "doing", label: "Doing", px: 180, grow: 3, from: UNDER_AT, by: (row) => doing(row).toLowerCase() || null },
@@ -100,7 +101,7 @@ export function sorted(rows, { id, down }, now) {
   return rows.toSorted((a, b) => {
     const [x, y] = [values.get(a), values.get(b)];
     if (first(a) !== first(b)) return first(a) - first(b);
-    if (x === null || y === null) return (x === null) - (y === null);
+    if (x === null || y === null) return Number(x === null) - Number(y === null);
     return (x < y ? -1 : x > y ? 1 : 0) * (down ? -1 : 1);
   });
 }
@@ -108,7 +109,7 @@ export function sorted(rows, { id, down }, now) {
 // ---- drawing
 
 const cut = (words, size, room) => (textPx(words, size) > room ? words : null);
-const cell = ({ wide, right, lead = 0 }) =>
+const cell = ({ wide, right = undefined, lead = 0 }) =>
   h_flex()
     .w(wide)
     .pl(lead)
