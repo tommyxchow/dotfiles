@@ -19,10 +19,16 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 await loadMod("tc-docs/main.js"); // So the loader knows what `herdr` is.
 
 // Each start has a saved-docs.js of its own, with nothing in it from the one before.
+// Its files are written in one go: a start here can come while the one before still writes, and would find a list cut off.
+const WHOLE = `data:text/javascript,${encodeURIComponent(`import { writeFileSync } from "node:fs";
+export * from "node:fs/promises";
+export const writeFile = async (...args) => writeFileSync(...args);`)}`;
 registerHooks({
   resolve(name, from, next) {
-    const found = next(name, from),
-      start = /\?start=\d+$/.exec(from.parentURL ?? "");
+    const start = /\?start=\d+$/.exec(from.parentURL ?? "");
+    if (start && name === "fs/promises" && from.parentURL.includes("/store.js"))
+      return { url: WHOLE, shortCircuit: true };
+    const found = next(name, from);
     return start && name === "./saved-docs.js" ? { ...found, url: found.url + start[0] } : found;
   },
 });
