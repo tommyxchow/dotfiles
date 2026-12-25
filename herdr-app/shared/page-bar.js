@@ -23,7 +23,7 @@ import { menuTall, openMenu } from "./open-menu.js";
 import { active, isMany, only, showOnly } from "./projects.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { at } from "./shapes.js";
-import { findKeys, isKept } from "./shortcut.js";
+import { findKey, isKept } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
 import { TabDrag } from "./tab-drag.js";
 import { isCut, tabName } from "./tab-name.js";
@@ -86,7 +86,7 @@ export const keepsKeys = (command) => command !== "find" && command !== "wide" &
 const PAGE_PARTS = { agents: "agents-page" };
 const ALL = "All projects",
   PROJECT = 160; // The most of a project's name the header has.
-// How far the end of the button for a doc's sections is from the row's, so their list opens under it: Find, where the page is and the doc's menu are after it.
+// How far the end of the button for a doc's sections is from the row's, so their list opens under it: where the page is and the doc's menu are after it.
 const HALF = TOOL + APART; // The × of a half.
 const PAGES_WIDE = 168, // The menu of pages,
   CLOSED_WIDE = 320; // and with the docs you closed under them: about 40 letters of a title, how much is left, and when it closed.
@@ -95,7 +95,7 @@ const nextStays = ({ pile, docs }) => Boolean(pile?.next) || docs.length > 1;
 export const pastContents = ({ pile, docs }, half, width, zoomed) =>
   END +
   (zoomed ? TOOL : 0) +
-  3 * TOOL +
+  2 * TOOL +
   (pile ? pilePx(pile.rows.length, nextStays({ pile, docs }), width - (half ? HALF : 0), half) : 0) +
   (half ? HALF : 0);
 
@@ -222,7 +222,7 @@ export class PageBar {
     const least =
       !doc || width < TIGHT || open.length < 2
         ? 0
-        : (bar.marked ? 5 : 4) * TOOL - 2 + (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
+        : (bar.marked ? 4 : 3) * TOOL - 2 + (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
     const row = h_flex()
       .flex_1()
       .min_w(0)
@@ -265,13 +265,6 @@ export class PageBar {
           // Not while the list is beside the text.
           .when(doc?.contents != null && !doc.beside, (e) =>
             e.child(tool("contents", glyph("list"), "On this page", "contents", { on: doc.contents })),
-          )
-          .when(Boolean(doc), (e) =>
-            e.child(
-              tool("find-open", glyph("search"), { title: "Find in this doc", keys: findKeys() }, "find", {
-                on: doc.find,
-              }),
-            ),
           )
           .child(this.place(t, split ?? "beside"))
           .when(Boolean(doc), (e) => e.child(this.more(t, doc)))
@@ -971,9 +964,15 @@ export class PageBar {
     );
   }
 
-  // How the doc looks, in one menu, and the way out for one that still asks for what you did elsewhere. Each font's name is in that
+  // What's wanted now and then in a doc: finding words in it, how it looks, and the marks it otherwise gives itself. Each font's name is in that
   // font, and picking one or the width leaves it open, so one press after another compares them on the doc under it. Its button was "Aa", which read as the font alone.
-  more(t, { font: family, wide, done }) {
+  more(t, { font: family, wide, read = null, done }) {
+    const find = {
+      id: "find-open",
+      label: "Find in this doc",
+      end: findKey(),
+      action: () => this.press("find"),
+    };
     const windows = app()?.platform === "windows",
       faces = FONTS.map((font) => facesOf(font, windows).text);
     const fonts = FONTS.map((font, i) => ({
@@ -998,17 +997,28 @@ export class PageBar {
         ? { end: div().text_color(lookOf(t).faint).child("Needs a wider pane") }
         : { on: wide, action: () => this.press("wide") }),
     };
-    const mark =
-      done == null
-        ? []
-        : [{ id: "mark-done", label: done ? "Mark as not done" : "Mark as done", action: () => this.press("done") }];
+    const mark = [
+      read != null && {
+        id: "read-mark",
+        label: read ? "Mark as unread" : "Mark as read",
+        line: done == null,
+        action: () => this.press("unread"),
+      },
+      done != null && {
+        id: "mark-done",
+        label: done ? "Mark as not done" : "Mark as done",
+        line: true,
+        action: () => this.press("done"),
+      },
+    ].filter(Boolean);
     return this.look.render(
       t,
       svg(`${OWN}/ellipsis.svg`).size(ICON),
-      [...fonts, { ...width, line: mark.length > 0 }, ...mark],
+      // What's done to the doc comes before how it looks, which is rarely changed.
+      [{ ...find, line: !mark.length }, ...mark, ...fonts, width],
       {
         width: 260,
-        tip: mark.length ? "Font, width and more" : "Font and width",
+        tip: "Find, font and more",
         align: "right",
         icon: true,
       },

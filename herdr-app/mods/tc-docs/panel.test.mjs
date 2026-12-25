@@ -617,7 +617,7 @@ test("a doc marked unread by hand stays unread until it's left and read again", 
   pass(31, page);
   assert.equal(statusOf(page, name), "read");
 
-  click(find(page.draw(), "read-mark"), cx);
+  click(find(inDocMenu(page), "read-mark"), cx);
   pass(90, page);
   assert.equal(statusOf(page, name), "unread");
   click(find(page.draw(), `tab-${key(name)}`), cx);
@@ -642,10 +642,10 @@ test("a doc marked unread by hand stays unread until it's left and read again", 
   assert.equal(statusOf(page, name), "unread");
   pass(6, page);
   assert.equal(statusOf(page, name), "read");
-  click(find(page.draw(), "read-mark"), cx);
+  click(find(inDocMenu(page), "read-mark"), cx);
   pass(90, page);
   assert.equal(statusOf(page, name), "unread", "marked again in the visit that read it");
-  click(find(page.draw(), "read-mark"), cx);
+  click(find(inDocMenu(page), "read-mark"), cx);
   assert.equal(statusOf(page, name), "read", "the button goes both ways");
 });
 
@@ -662,7 +662,7 @@ test("a doc marked unread in one page isn't read by another page that had read i
   await settle();
   waiting.width = 1400;
   waiting.show(key(name), cx);
-  click(find(waiting.render(cx), "read-mark"), cx);
+  waiting.runCommand("press=unread", cx);
   pass(90, first);
   assert.equal(statusOf(first, name), "unread");
 });
@@ -1253,7 +1253,8 @@ const openedIn = (menu, draw) => {
     menu.open = false;
     return tree;
   },
-  places = ({ row, draw }) => openedIn(row.places, draw);
+  places = ({ row, draw }) => openedIn(row.places, draw),
+  inDocMenu = ({ row, draw }) => openedIn(row.look, draw);
 const moveTo = async (page, place) => {
   const row = find(places(page), `place-${place}`);
   click(row, page.cx);
@@ -3910,7 +3911,7 @@ async function finding(words, files = WORDY) {
   const opened = await open(files),
     { docs, draw, cx } = opened;
   click(find(draw(), `doc-${key("long.md")}`), cx);
-  click(find(draw(), "find-open"), cx);
+  click(find(inDocMenu(opened), "find-open"), cx);
   docs.search.input.set_value(words);
   docs.search.input.listeners.change({}, cx);
   return opened;
@@ -3918,6 +3919,13 @@ async function finding(words, files = WORDY) {
 const counted = (draw) => text(find(draw(), "find-count"));
 const press = (draw, keystroke, cx) =>
   find(draw(), "docs").handlers.on_key_down({ keystroke, key: keystroke.split("-").at(-1) }, cx);
+
+test("Find in the menu keeps the words of a search that's already open", async () => {
+  const opened = await finding("needle");
+  click(find(inDocMenu(opened), "find-open"), opened.cx);
+  assert.equal(opened.docs.search.open, true);
+  assert.match(counted(opened.draw), /1 of/);
+});
 
 test("find counts the matches in the open doc and steps through them, around the ends", async () => {
   const { docs, draw, cx } = await finding("needle");
@@ -6471,7 +6479,7 @@ test("a doc's top line is why you have it, until it changes after you read it, a
     "the card comes last in [the order](#the-order).",
     "never both, and the section it links to isn't named again",
   );
-  click(find(page.draw(), "read-mark"), page.cx);
+  click(find(inDocMenu(page), "read-mark"), page.cx);
   page.docs.close(key("one.md"), page.cx);
   page.docs.show(key("one.md"), page.cx);
   assert.match(
@@ -7337,6 +7345,24 @@ test("the menu at the end of a doc's row marks it done and not done, and a doc t
   }
   docs.show(key("good.md"), cx);
   assert.equal(line(), null);
+});
+
+test("marking a doc read is in the menu at the end of its row, and not on the page", async () => {
+  const page = await open(DOCS, here),
+    { docs, draw, cx } = page,
+    line = () => text(find(inDocMenu(page), "read-mark")).trim();
+  docs.show(key("report.md"), cx);
+  assert.equal(find(draw(), "read-mark"), null);
+  assert.equal(line(), "Mark as read");
+  click(find(inDocMenu(page), "read-mark"), cx);
+  assert.deepEqual([statusOf(page, "report.md"), line()], ["read", "Mark as unread"]);
+});
+
+test("finding words in a doc is in that menu too, with its key", async () => {
+  const page = await open(DOCS, here);
+  page.docs.show(key("report.md"), page.cx);
+  assert.equal(find(page.draw(), "find-open"), null);
+  assert.match(text(find(inDocMenu(page), "find-open")), /^Find in this doc\s*⌘F$/);
 });
 
 test("a doc's row starts the line under its title with whose it is, before what it says", async () => {

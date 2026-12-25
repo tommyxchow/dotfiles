@@ -62,7 +62,7 @@ test("over a page it's the page's own row, and a press gives the page the keyboa
       back: true,
       forward: false,
       docs: [doc],
-      tools: { changes: null, find: false, contents: null, beside: false, wide: null, serif: null },
+      tools: { changes: null, contents: null, beside: false, wide: null, serif: null },
       next: null,
       waits: 0,
       split: "beside",
@@ -79,19 +79,21 @@ test("over a page it's the page's own row, and a press gives the page the keyboa
     at = cx();
   pane.init(null, at);
   pane.bar.width = 1200;
-  const row = pane.render(at),
-    press = async (id) => {
-      host.ran = [];
-      find(row, id).handlers.on_click({}, { ...at, stop_propagation() {} });
-      await settle();
-      return host.ran;
-    };
+  let row = pane.render(at);
+  const press = async (id) => {
+    host.ran = [];
+    find(row, id).handlers.on_click({}, { ...at, stop_propagation() {} });
+    await settle();
+    return host.ran;
+  };
   assert.match(text(row), /Docs.*The plan/);
   assert.equal(find(row, "ph-x-p"), null, "none of the buttons over a terminal");
   assert.deepEqual(await press("back"), [
     ["pane.focus", { pane: "p" }],
     ["tc-docs.to=p press=back", undefined],
   ]);
+  pane.bar.look.open = true;
+  row = pane.render(at);
   assert.deepEqual(await press("find-open"), [["tc-docs.to=p press=find", undefined]]);
   assert.deepEqual((await press(`close-${doc.key}`)).at(-1), [`tc-docs.to=p press=close=${doc.key}`, undefined]);
   host.state.shared = {};
@@ -138,7 +140,7 @@ test("one press opens a doc's tab while the pointer has been on a tab with quest
         p: {
           page: "docs",
           docs: [doc("open", { on: true }), asking, other],
-          tools: { changes: null, find: false, contents: null, beside: false, wide: null, serif: null },
+          tools: { changes: null, contents: null, beside: false, wide: null, serif: null },
           split: "beside",
         },
       },

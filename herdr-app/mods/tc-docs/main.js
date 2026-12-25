@@ -1641,8 +1641,7 @@ export default class Docs extends View {
       this.query = command.slice(7);
       this.readySearch(cx);
     } else if (command === "find" && this.doc()) {
-      if (clicked && this.search.open) this.closeFind();
-      else this.openFind();
+      this.openFind();
     } else if (command.startsWith("close=")) {
       const doc = this.doc(command.slice(6)) ?? this.named(command.slice(6));
       if (doc) this.closeByHand(doc.key, cx);
@@ -6680,11 +6679,11 @@ export default class Docs extends View {
         ? null
         : {
             changes: this.changesIn(doc) > 0 ? this.highlighted(doc) : null,
-            find: this.search.open,
             contents: sections ? this.contents && !this.outlineShows(doc) : null,
             beside: sections && this.outlineShows(doc),
             wide: widens ? this.isWide(doc) : null,
             font: pageFont(),
+            read: doc.visits ? null : looksOf(doc, s) === "read", // Null for one from outside the docs folders.
             done: doc.verdict?.kind === "needs" ? !needsYou(doc, s) : null, // Null for one that asked nothing.
           },
       pile: !pile.length
@@ -7132,28 +7131,27 @@ export default class Docs extends View {
   ownOf(doc) {
     return answersTo(doc).from ? asker(doc, this.sessions) : this.sessionOf(doc);
   }
-  // What's known about the doc, as one line under its title: whose it is, when it was saved, how long it is, whether it's
-  // been read, and what changed since. Room for the last is kept in a doc with no changes too, so the Read button never moves
-  // when a press on it brings them. As the line narrows the length goes first, then the word "Updated", then the end of the
+  // What's known about the doc, as one line under its title: whose it is, when it was saved, how long it is,
+  // and what changed since you read it. It marks itself read, and by hand that's in the doc's menu. Room for what changed is kept in
+  // a doc with no changes too, so nothing moves as they come. As the line narrows the length goes first, then the word "Updated", then the end of the
   // session's name, and "since you read it", which the card on those words says as well. The time goes last, for a doc saved
   // on another day. Resting on the day says it in full.
   about(t, doc, width, says, stops) {
-    // One from outside the docs folders is nobody's and isn't read or unread, so where it is says the most.
+    // One from outside the docs folders is nobody's, so where it is says the most.
     if (doc.visits)
       return div().text_size(13).font_medium().text_color(t.dim).truncate().text_ellipsis_middle().child(doc.key);
     const own = this.sessionOf(doc),
       px = factPx,
       length = `${doc.minutes} min read`,
       named = own ? px(own.name) + 20 : 0;
-    const read = px(TO_UNREAD) + PILL + 1.5 * APART,
-      rest = width - read - (px("88 changes") + PILL);
+    const rest = width - (px("88 changes") + PILL) - APART;
     const fits = (words, name) => rest - px(words) - APART >= Math.min(named, name);
     const said = fits(updatedAt(doc), OWNER) ? updatedAt(doc) : fits(when(doc.at), NAMED) ? when(doc.at) : day(doc.at),
       saved = px(said) + (own ? APART : 0),
       long = rest - saved - px(length) - APART >= Math.min(named, OWNER) && said === updatedAt(doc);
     const room = rest - saved - (long ? px(length) + APART : 0),
       left = Math.min(named, room) + saved + (long ? px(length) + APART : 0);
-    const brief = says && left + read + px(says) + PILL > width ? says.replace(/ since you read it$/, "") : says;
+    const brief = says && left + APART + px(says) + PILL > width ? says.replace(/ since you read it$/, "") : says;
     return h_flex()
       .flex_wrap()
       .items_center()
@@ -7175,7 +7173,6 @@ export default class Docs extends View {
           )
           .when(long, (e) => e.child(copyable(`length-${doc.key}`, length, t.dim, this.selects(doc, HEAD.length)))),
       )
-      .child(this.readMark(t, doc))
       .when(Boolean(says), (e) =>
         e.child(
           div()
@@ -7216,36 +7213,6 @@ export default class Docs extends View {
       .cursor_pointer()
       .on_click(() => goToSession(address));
   }
-  // The button that settles whether it's been read. It says what a press does, since "Unread" beside the plain facts read
-  // as one more of them, and its dot is the one the list has: blue until it's read.
-  readMark(t, doc) {
-    const read = statusOf(doc, state()) === "read";
-    return lit(t, "read-mark", h_flex(), more(t))
-      .flex_none()
-      .gap(7)
-      .items_center()
-      .px(8)
-      .py(4)
-      .my(-4)
-      .line_height(20 / 13)
-      .cursor_pointer()
-      .bg(t.hover)
-      .text_color(read ? t.muted : t.foreground)
-      .hover((s) => s.text_color(t.foreground))
-      .on_click((_e, cx) => {
-        this.toggleRead(doc);
-        cx.notify();
-      })
-      .child(
-        div()
-          .size(8)
-          .rounded(4)
-          .flex_none()
-          .bg(read ? `${t.dim}80` : t.unread),
-      )
-      .child(div().child(read ? TO_UNREAD : TO_READ));
-  }
-
   // What changed since it was read, as the switch for showing it. An even line height keeps it level with the letters, with no half pixel to round.
   changes(t, doc, says) {
     const shows = this.highlighted(doc);

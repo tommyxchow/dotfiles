@@ -460,5 +460,11 @@ test("every line names something, and the longest that fits wins", async () => {
   assert.equal(partOf("tc-tabs", "session-t3"), "tc-tabs session-t*");
   assert.equal(partOf("tc-side", "card-e1-reply"), "tc-side card-*-reply");
   assert.equal(partOf("tc-docs", "entry-e1-link-0"), "tc-docs entry-*-link-*");
+  // The page draws a doc's menu, and so does the bar over it in a split.
+  for (const [id, words] of [
+    ["read-mark", "A doc: mark as read"],
+    ["mark-done", "A doc: mark as done"],
+  ])
+    for (const panel of ["tc-docs", "tc-pane"]) assert.ok(wordsOf(partOf(panel, id)).endsWith(words), panel);
   assert.equal(partOf("tc-side", "whatever"), null);
 });
