@@ -59,9 +59,10 @@ import { TESTING, wantWhy } from "./shared/failures.js";
 import { testedAgain } from "./pipeline.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
-import { CARD_AS, HEADING_TOP, HOLDING, headArrow, isHq, loading, nameOf, sized } from "./parts.js";
+import { CARD_AS, HEADING_TOP, HOLDING, headMark, isHq, loading, nameOf, sized } from "./parts.js";
 import { Rail } from "./rail.js";
 import { EVERY_MS } from "./step-times.js";
+import { SECTION_ICONS } from "./section-icons.js";
 import { Sections } from "./sections.js";
 import { textPx } from "./shared/lines.js";
 import { Usage } from "./usage-foot.js";
@@ -497,6 +498,7 @@ export default class SheetSide extends View {
         .items_center()
         .rounded(lookOf(t).corner)
         .font_medium()
+        .relative()
         .text_color(t.dim)
         .when(Boolean(press), (el) =>
           el
@@ -504,7 +506,13 @@ export default class SheetSide extends View {
             .cursor_pointer()
             .on_click((_e, cx) => press(cx)),
         )
-        .child(headArrow(t, `arrow-${this.part}`, !closed))
+        .children(
+          headMark(t, `arrow-${this.part}`, !closed, {
+            icon: SECTION_ICONS[this.part],
+            press,
+            says: this.part === "spaces" ? "Spaces" : "Agents",
+          }),
+        )
         .child(title)
         .children([changedDot(t, this.part, !press)].filter(Boolean))
         .child(div().flex_1())

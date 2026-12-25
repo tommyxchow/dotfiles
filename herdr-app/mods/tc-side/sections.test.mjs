@@ -5640,6 +5640,39 @@ test("a heading over the list can still be drawn once the last of its rows is go
   }
 });
 
+test("a heading kept at the bottom has its icon while its section is open, and the arrow while it's folded", async () => {
+  const seen = async (folded) => {
+    const { lay } = await short(300, {
+      ...UNDER,
+      localStorage: { ...UNDER.localStorage, "activity.folded": String(folded) },
+    });
+    const at = find(find(lay(), "sections-below"), "section-activity"),
+      arrow = find(at, "arrow-activity-kept-arrow");
+    return [icons(at), arrow.hoverStyle && style(arrow.hoverStyle, "opacity")];
+  };
+  assert.deepEqual(await seen(false), [["history.svg"], 1]);
+  assert.deepEqual(await seen(true), [["chevron-right.svg"], null]);
+});
+
+test("a failure nobody has is told by one mark over its rows out of sight: Failed's own icon, or one after the count", async () => {
+  const at = Date.now(),
+    push = { sha: "abc", branch: "x", state: "failed", title: "T", url: "https://ci/1", at, pushed: at };
+  const folder = { checkout: "/code/nav", repo: "/code/.git", branch: "main", ahead: 0, made: [] };
+  const { side, lay } = await short(300, {
+    ...only("activity"),
+    localStorage: {
+      pipeline: JSON.stringify({
+        folders: { "/code/nav": folder },
+        repos: { "/code/.git": { pushes: [push], prs: [], merged: [] } },
+      }),
+    },
+  });
+  lay();
+  const marks = (folded) =>
+    icons(side.sections.heading(theme(), "pushes", 1, true, () => {}, "-kept", true, undefined, folded));
+  assert.deepEqual([marks(false), marks(true)], [["circle-x.svg"], ["chevron-right.svg", "circle-x.svg"]]);
+});
+
 test("a click on a heading kept at the bottom opens its section and scrolls there", async () => {
   const { side, cx, lay, draw } = await short(300, { ...UNDER, localStorage: { "activity.folded": "true" } });
   click(find(find(lay(), "sections-below"), "section-activity"), cx);
@@ -7470,7 +7503,8 @@ test("Decided opens what you last answered, with every choice on its own line an
     over = () => cx.after.splice(0).forEach((fn) => fn(cx));
   assert.deepEqual([rows(), arrows()], [[], ["chevron-right.svg"]], "closed until you ask");
   click(row("section-decided"), cx);
-  assert.deepEqual(arrows(), ["chevron-down.svg"], "and there to close it by");
+  assert.deepEqual(arrows(), [], "open, its icon is back in the arrow's place");
+  assert.equal(style(find(row("section-decided"), "arrow-decided-arrow").hoverStyle, "opacity"), 1);
   assert.deepEqual(rows(), [`${doc}#10`, `${doc}#11`, "#7"]);
   const ten = row(`decided-${doc}#10`);
   assert.match(text(ten), /^10Question 10\d+:\d\d[ap]mAThreeBOne listCNone$/, "in the order they were asked");

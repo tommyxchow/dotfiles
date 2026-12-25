@@ -24,6 +24,7 @@ import { COLUMN, answeredCard, cardIcon, cardTop } from "./shared/inbox-cards.js
 import { Pipeline, countsOf, isPending, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Reviews } from "./reviews.js";
 import { CLOUD, Cloud, cloudCard, cloudMark, cloudSays, isCloud, underSays, waitsOnYou } from "./cloud.js";
+import { SECTION_ICONS } from "./section-icons.js";
 import { AGENT_ROW } from "./agents.js";
 import { isOnlyHere, onHome, saysOf, whyOf } from "./only-here.js";
 import { Work, hueName, hueOf, linesOf, ofToday } from "./work.js";
@@ -97,6 +98,7 @@ const COUNT_GAP = 5;
 // The space over a section's line, which its measured height leaves out.
 const RULE_TOP = 10;
 const ACTIVITY = "Activity";
+const isFolded = (id) => localStorage.getItem(`${id}.folded`) === "true";
 const hides = (id) => CUSTOM.hide.sidebar.includes(id);
 // How long the sidebar holds still before Activity takes its room or gives it back.
 const SETTLE_MS = 150;
@@ -352,7 +354,7 @@ export class Sections {
         fits = roomFor(rows, width);
       return [
         ...(first ? [] : [div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border)]),
-        heading(t, id, name, { label: t.muted, count: rows.length })
+        heading(t, id, name, { label: t.muted, count: rows.length, icon: SECTION_ICONS[id] })
           .mt(first ? 0 : HEADING_TOP)
           .mb(HEADING_BOTTOM),
         ...shown.map((row) => this.loosely(t, row, fits, width)),
@@ -877,7 +879,7 @@ export class Sections {
   section(t, id, any, count, rows) {
     if (!any) return [];
     const key = `${id}.folded`,
-      folded = localStorage.getItem(key) === "true";
+      folded = isFolded(id);
     const line = div()
       .id(`rule-${id}`)
       .flex_none()
@@ -917,25 +919,49 @@ export class Sections {
     return this.groups().find((group) => group.id === id) ?? {};
   }
   // `live` is false for its look alone, where nothing can be pressed.
-  heading(t, id, count, closed, onClick, copy = "", live = true, { name, says, tip } = this.saying(id)) {
+  // One at the list's bottom is `closed`, since its rows are out of sight, and has the arrow at rest only if it's `folded` too.
+  heading(
+    t,
+    id,
+    count,
+    closed,
+    onClick,
+    copy = "",
+    live = true,
+    { name, says, tip } = this.saying(id),
+    folded = closed,
+  ) {
     if (id !== "activity") {
       // One nobody has is still told while its row is out of sight.
       const isLeft = (closed || copy) && this.saying(id).rows?.some((row) => row.failure && !isOn(row)),
-        mark = isLeft ? svg(stateOf("failed").icon).size(ICON).flex_none().text_color(t.wrong) : null,
+        icon = SECTION_ICONS[id],
+        // Failed has the same icon of its own, which takes the color while it's there.
+        own = isLeft && !folded && icon === stateOf("failed").icon,
+        mark = isLeft && !own ? svg(stateOf("failed").icon).size(ICON).flex_none().text_color(t.wrong) : null,
         // Out of sight it counts only those that need you, as the Inbox's red number does.
         needs =
           closed || copy ? (this.saying(id).rows ?? []).filter((row) => isCloud(row) && waitsOnYou(row)).length : 0,
         counts = needs ? { count: needs, color: t.foreground, dot: true } : { count };
-      return heading(t, id, name, { label: t.muted, ...counts, closed, onClick, copy, mark }).map(
-        tipOn(t, `section-${id}${copy}`, live && (tip ? { title: says, under: tip } : says)),
-      ); // It can be in the list too.
+      return heading(t, id, name, {
+        label: t.muted,
+        ...counts,
+        closed,
+        folded,
+        onClick,
+        copy,
+        mark,
+        icon,
+        iconColor: own ? t.wrong : null,
+      }).map(tipOn(t, `section-${id}${copy}`, live && (tip ? { title: says, under: tip } : says))); // It can be in the list too.
     }
     return dayHeading(t, id, ACTIVITY, {
       today: count,
       width: this.width,
       closed,
+      folded,
       onClick,
       copy,
+      icon: SECTION_ICONS.activity,
       all: live ? () => run("tc-docs.activity=all") : null,
       over: live ? (el, past) => this.shippedOver(t, `shipped-today${copy}`, el, { past }) : undefined,
     });
@@ -1033,6 +1059,9 @@ export class Sections {
               cx.notify();
             },
             "-kept",
+            true,
+            undefined,
+            isFolded(id),
           ),
         ),
       );

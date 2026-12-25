@@ -6,6 +6,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { run, shared } from "herdr";
 import { toldKept } from "./shared/tell.js";
+import { SECTION_ICONS } from "./section-icons.js";
 import { GAP, HEADING_BOTTOM, HEADING_TOP, LINE_PX, heading, line } from "./parts.js";
 import { READS } from "./shared/docs-page.js";
 import { textButton } from "./shared/buttons.js";
@@ -102,7 +103,12 @@ export class ReadsRow {
         .max_h(most)
         .overflow_hidden()
         .child(
-          heading(t, "reads", TITLE, { label: t.muted, closed: !open, onClick: flip })
+          heading(t, "reads", TITLE, {
+            label: t.muted,
+            closed: !open,
+            onClick: flip,
+            icon: SECTION_ICONS.reads,
+          })
             .mx(8)
             .mt(HEADING_TOP)
             .mb(HEADING_BOTTOM)

@@ -171,6 +171,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   another set, and a test fails for it. Only the page or panel you're on has the soft fill, through `hereIcon` in `shared/look.js`.
 - **Icons have a gutter**: a list or a card with some has them in one narrow column at the left, a heading's fold arrow too (`headArrow` in
   `tc-side/parts.js`, `COLUMN` in `shared/agent-card.js`), and all words start beside it. A row with a mark of its own there has its arrow at its end.
+  A section of the sidebar has its icon there instead (`SECTION_ICONS` in `tc-side/section-icons.js`, one per meaning), and the arrow only while it's folded or the pointer or the keyboard is on the heading (`headMark`). A heading inside a section has the arrow alone.
+  A drawing that isn't in the middle of its frame stands off that column's line, which `ACROSS` in `icons.mjs` puts right.
 - **What an Activity entry says at a glance is picked by `shared/gist.js` and drawn by `shared/gist-view.js`**, for the sidebar's card and
   the Activity page alike: a short headline, then one sentence or up to three points.
   Under them `shared/took-view.js` draws how long it took, to scale.

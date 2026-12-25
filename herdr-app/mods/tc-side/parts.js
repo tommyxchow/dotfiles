@@ -1,13 +1,13 @@
 // What the sidebar's Inbox (inbox.js) and the sections under the agents (sections.js) are both drawn
 // with, so their headings and rows line up.
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { home, machines, settings } from "herdr";
 import { figures } from "./shared/figures.js";
 import { CELL } from "./shared/folded.js";
 import { railWidth } from "./sidebar.js";
-import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, lookOf, raised } from "./shared/look.js";
+import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, lookOf, nested, raised } from "./shared/look.js";
 import { textPx } from "./shared/lines.js";
 import { foldArrow, lights, shy } from "./shared/motion.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
@@ -81,12 +81,76 @@ export const headArrow = (t, id, open) =>
     .flex_none()
     .mr(GAP - BESIDE)
     .child(foldArrow(t, id, open));
+// The same column in a heading that has an icon: the icon at rest, and the fold arrow in its place while the pointer is on the heading, or
+// the keyboard on its stop here, and all the while it's folded. Each is a layer over the whole heading, which Herdr shows and hides by
+// itself, so a pointer passing by draws nothing of ours. `press` is null for its look alone, with nothing to press. `says` is its name, and `words`
+// what color that has, which both take, or `color` for the icon. One that's closed only since its rows are out of sight isn't `folded`.
+export function headMark(t, id, open, { icon, color, words = t.muted, folded = !open, press, says }) {
+  const layer = (name, shown) =>
+      div()
+        .id(`${id}-${name}`)
+        .absolute()
+        .inset_0()
+        .pl(8)
+        .flex()
+        .items_center()
+        .opacity(shown ? 1 : 0),
+    glyph = (path) => svg(path).size(ICON).flex_none();
+  // As in row-end.js: it has no size until the keyboard is on it, since a press on it would take the keyboard from your terminal.
+  const stop = () =>
+    div()
+      .id(`${id}-stop`)
+      .absolute()
+      .top(-STOP_PAST)
+      .left(-STOP_PAST)
+      .size(0)
+      .flex()
+      .items_center()
+      .justify_center()
+      .overflow_hidden()
+      .rounded(nested(lookOf(t).corner, STOP_PAST))
+      .role("button")
+      .accessibility_label(`${open ? "Hide" : "Show"} ${says}`)
+      .tab_index(0)
+      .focus((s) =>
+        s
+          .size(ICON + 2 * STOP_PAST)
+          .border(2)
+          .border_color(t.focus)
+          .bg(t.raised),
+      )
+      .on_key_down((e, cx) => {
+        if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
+        cx.stop_propagation();
+        press(cx);
+      })
+      .child(glyph(open ? CHEVRONS.open : CHEVRONS.closed).text_color(t.foreground));
+  return [
+    layer("icon", !folded)
+      .text_color(color ?? words)
+      .when(!folded && Boolean(press), (el) => el.hover((s) => s.opacity(0)))
+      .child(glyph(icon)),
+    layer("arrow", folded)
+      .text_color(words)
+      .when(!folded && Boolean(press), (el) => el.hover((s) => s.opacity(1)))
+      .child(foldArrow(t, id, open)),
+    div()
+      .relative()
+      .size(ICON)
+      .mr(GAP - BESIDE)
+      .flex_none()
+      .children(press ? [stop()] : []),
+  ];
+}
+const STOP_PAST = 4, // Its ring is this far past the arrow, as a button at a row's end is past its icon.
+  CHEVRONS = { open: "mods/tc-docs/chevron-down.svg", closed: "mods/tc-docs/chevron-right.svg" };
 // The red dot in a heading, and what it takes of the line with the gap beside it.
 const DOT = 8;
 export const needsDot = (t) => div().size(DOT).flex_none().rounded_full().bg(t.needs);
 export const DOT_PX = DOT + 6;
 
 // A heading like the Agents one. `title` takes `label`, `count` takes `color` and has a red `dot` before it while something needs you, when it counts only that, `extra` follows it, and `end` sits at its end.
+// `icon` is the section's own, in the arrow's column (`headMark`), and `iconColor` what it takes in place of the title's color.
 // With nothing to fold, `column` keeps the arrow's room, so its words stay where they are when it has, and `lead` is an icon to stand there.
 // `copy` tells one drawn over or under the list from the one in it: each has a highlight of its own, or both would light
 // up, and the list's would stay lit once the copy went away under the pointer.
@@ -99,11 +163,14 @@ export function heading(
     label = t.dim,
     color = t.dim,
     closed = null,
+    folded = closed,
     onClick = null,
     extra = null,
     end = [],
     column = false,
     lead = null,
+    icon = null,
+    iconColor = null,
     copy = "",
     dot = false,
     mark = null,
@@ -125,14 +192,27 @@ export function heading(
         .cursor_pointer()
         .on_click((e, cx) => onClick(cx, e)),
     )
-    .when(closed !== null, (el) => el.child(headArrow(t, `arrow-${id}${copy}`, !closed)))
-    .when(closed === null && column, (el) =>
+    .when(closed !== null, (el) =>
+      el.relative().children(
+        icon
+          ? headMark(t, `arrow-${id}${copy}`, !closed, {
+              icon,
+              color: iconColor,
+              words: label,
+              folded,
+              press: onClick,
+              says: title,
+            })
+          : [headArrow(t, `arrow-${id}${copy}`, !closed)],
+      ),
+    )
+    .when(closed === null && (column || Boolean(icon)), (el) =>
       el.child(
         div()
           .w(ICON)
           .mr(GAP - BESIDE)
           .flex_none()
-          .when(Boolean(lead), (e) => e.child(lead)),
+          .children([lead ?? (icon && svg(icon).size(ICON).flex_none().text_color(label))].filter(Boolean)),
       ),
     )
     .child(div().min_w(0).truncate().text_color(label).child(title))
@@ -153,7 +233,7 @@ export function dayHeading(
   t,
   id,
   title,
-  { today, width, closed, onClick, copy = "", all, note = [], over = (el) => el },
+  { today, width, closed, folded = closed, onClick, copy = "", icon = null, all, note = [], over = (el) => el },
 ) {
   const fits = (count) => textPx(`${title} ${count} ${SEE_ALL}`, TEXT) + 2 * GAP + BESIDE + ICON <= width - SIDES_PX;
   const said = note.find(fits) ?? note.at(-1),
@@ -192,8 +272,10 @@ export function dayHeading(
     label: t.muted,
     count: whole || shares ? 0 : today,
     closed,
+    folded,
     onClick,
     copy,
+    icon,
     extra: shares
       ? shy(t, by, div().id(`${id}-today`).flex_none().child(figures(today, TEXT)), { gives: true })
       : whole &&
