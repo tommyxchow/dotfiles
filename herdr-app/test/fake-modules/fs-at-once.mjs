@@ -2,6 +2,11 @@
 // counts the turns a load takes would otherwise wait on the disk.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
-export const readFile = async (...args) => readFileSync(...args);
+// A folder a mod may not read is said at once by Herdr, and not as a promise.
+export const outside = { is: false };
+export const readFile = (...args) => {
+  if (outside.is) throw new Error("outside every granted read root");
+  return new Promise((done) => done(readFileSync(...args)));
+};
 export const writeFile = async (...args) => writeFileSync(...args);
 export const mkdir = async (...args) => mkdirSync(...args);

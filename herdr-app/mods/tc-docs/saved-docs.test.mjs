@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
 import { host, loadMod } from "../../test/fake-host.mjs";
+import { outside } from "../../test/fake-modules/fs-at-once.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)),
@@ -214,6 +215,13 @@ test("other code, a file cut short and one that's gone only mean the docs are re
   for (const until = Date.now() + 4000; readFileSync(madeBy, "utf8") === was && Date.now() < until;) await settle();
   await new Promise((done) => setTimeout(done, 20));
   assert.deepEqual(titles((await pc.start()).docs), all);
+});
+
+test("a folder it may not read, which Herdr says at once and not as a promise, only means the docs are read again", async (t) => {
+  const pc = machine({ "ask.md": { text: ASKS, at: OLD } });
+  outside.is = true;
+  t.after(() => (outside.is = false));
+  assert.deepEqual(titles((await pc.start()).docs), ["Pick a font"]);
 });
 
 test("a saved file that's damaged is left out, and written again", async () => {

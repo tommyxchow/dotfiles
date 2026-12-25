@@ -34,7 +34,14 @@ const PARTS = 32,
   MADE_BY = "made-by.txt";
 const partOf = (path) => parseInt(hash(path), 36) % PARTS || 0;
 const fileOf = (name) => `${slash(appHome())}/${FOLDER}/${name}`;
-const read = (name) => fs.readFile(fileOf(name), "utf8").catch(() => ""); // None yet.
+// "" when there's none yet, or none it may read, which Herdr throws at once and not as a promise.
+const read = async (name) => {
+  try {
+    return await fs.readFile(fileOf(name), "utf8");
+  } catch {
+    return "";
+  }
+};
 // A file is pieces with a letter between them that no text has: its code's name, what it holds, and then for each doc the few things a
 // list shows, its text, and the rest. Cutting it there takes no time, and the rest, which is most of it, is taken apart only for a doc
 // that's opened or searched.
