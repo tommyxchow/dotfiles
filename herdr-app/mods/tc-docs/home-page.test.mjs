@@ -18,7 +18,6 @@ import {
   saidNow,
 } from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
-import { decidedLog } from "../../test/decided-log.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { looseIn } from "../../test/loose-ends.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -1158,6 +1157,18 @@ test("a doc that lost its verdict line, or is read half written, keeps its card 
 
 const HOUR = 3_600_000;
 const at = (ago, hour) => new Date(Date.now()).setHours(hour, 0, 0, 0) - ago * 24 * HOUR;
+// Something that went wrong today and is no push.
+const broke = (id, more = {}) => ({
+  id,
+  at: Date.now(),
+  kind: "wrong",
+  title: `It broke ${id}`,
+  more: "",
+  by: "nav-menu",
+  repo: "site",
+  links: [],
+  ...more,
+});
 const ship = (id, when, change, more = {}) => ({
   id,
   at: when,
@@ -1186,7 +1197,6 @@ test("what shipped reads as the change and not as its CI run, once each, and ope
     /^Shipped2 todaySee allNavAdd a menu\d+:\d\d[ap]mSiteThe banner is live\d+:\d\d[ap]m$/,
   );
   assert.equal(page.at("shipped-b"), null, "two sessions that closed on one commit are one change");
-  assert.match(text(page.at("section-today")), /Shipped2/, "and Today counts what the list has");
   const took = { started: { at: noon, by: "typed" }, live: { at: noon + 90 * 60_000, by: "push" } },
     timed = await mod({ ...shared(CLEAR, work()), entries: [ship("a", noon + 3, "feat(nav): add a menu", { took })] });
   assert.doesNotMatch(text(timed.at("section-shipped")), /Live in/, "a row at rest is as it was");
@@ -1205,33 +1215,12 @@ test("what shipped reads as the change and not as its CI run, once each, and ope
   }
 });
 
-test("what you decided says the question and then the pick, and a note alone stands for one", async () => {
-  const answers = [
-    { id: "4", key: "k4", title: "Which font?", pick: "a", says: "keep the serif", doc: "~/docs/f.md" },
-    { id: "5", key: "k5", title: "Which color?", pick: "", note: "something\nwarmer", doc: "~/docs/f.md" },
-  ];
-  const page = await mod({
-    ...shared(CLEAR, work()),
-    entries: [
-      { id: "d", at: Date.now(), kind: "decided", title: "4a and 5", more: "", by: "hq", repo: "", links: [], answers },
-    ],
-  });
-  assert.equal(
-    text(page.at("section-decided")),
-    "You decided2 todaySee all4AWhich font?Keep the serif5Which color?Something warmer",
-  );
-  page.click("decided-~/docs/f.md#4");
-  assert.equal(saidNow["tc.docs.open"].activity.id, "decided/d");
-});
-
-test("how many you decided today is one number, beside its heading and in Today", async () => {
-  const noon = new Date(2026, 11, 24, 12).getTime(),
-    { entries, count } = decidedLog(noon);
-  const page = await mod({ ...shared(CLEAR, work()), now: noon, entries });
-  assert.match(text(page.at("section-decided")), new RegExp(`^You decided${count} today`));
-  assert.match(text(page.at("section-today")), new RegExp(`Decided${count}9am`)); // The chart's first hour is right after it.
-  const old = await mod({ ...shared(CLEAR, work()), now: noon + 86_400_000, entries });
-  assert.match(text(old.at("section-decided")), /^You decidedSee all/, "none yet says nothing");
+test("a shipped row under its project's name doesn't say it twice", async () => {
+  const row = async (title) =>
+    text((await mod({ entries: [ship("a", Date.now(), title, { repo: "billing" })], ...inTwo() })).at("shipped-a"));
+  assert.match(await row("feat(billing): retry"), /^Billing/);
+  assert.doesNotMatch(await row("feat(billing): retry"), /in billing/);
+  assert.match(await row("feat(theme): go dark"), /in billing/);
 });
 
 test("Your requests says how many are open in all, once more than one group has them", async () => {
@@ -1258,28 +1247,7 @@ test("Your requests leaves out what a card asks already, and lists the ones no c
   );
 });
 
-test("a question answered twice shows the last answer, and one sent back since isn't decided", async () => {
-  const day = (id, ago, one) => ({
-    id,
-    at: Date.now() - ago,
-    kind: "decided",
-    title: "4",
-    more: "",
-    by: "hq",
-    repo: "",
-    links: [],
-    answers: [{ id: "4", key: "k4", title: "Which font?", doc: "~/docs/f.md", ...one }],
-  });
-  const first = day("d1", 9000, { pick: "a", says: "keep the serif" }),
-    later = async (one) => mod({ ...shared(CLEAR, work()), entries: [day("d2", 1000, one), first] });
-  assert.match(
-    text((await later({ pick: "b", says: "use the sans" })).at("section-decided")),
-    /4BWhich font\?Use the sans$/,
-  );
-  assert.equal((await later({ pick: "", note: "show me more", back: true })).at("section-decided"), null);
-});
-
-test("a failed push is there until one passes, and Today says so once all have", async () => {
+test("a failed push is there until one passes, and anything else that went wrong for its day", async () => {
   const fail = (id, more) => ({
     id: `failed-${id}`,
     at: at(2, 9),
@@ -1294,14 +1262,6 @@ test("a failed push is there until one passes, and Today says so once all have",
   const open = await mod({ ...shared(CLEAR, work()), entries: [fail("one"), fail("two", { fixed: Date.now() })] });
   assert.match(text(open.at("section-wrong")), /^Went wrong1See allCI failed on one/);
   assert.equal(open.at("wrong-failed-two"), null);
-  const now = Date.now(),
-    counts = async (...entries) => text((await mod({ ...shared(CLEAR, work()), entries })).at("section-today"));
-  assert.match(await counts(fail("a", { at: now, fixed: now }), fail("b", { at: now, fixed: now })), /Failed, fixed2/);
-  assert.match(
-    await counts(fail("a", { at: now, fixed: now }), fail("b", { at: now })),
-    /Went wrong1/,
-    "one that passed again is over",
-  );
   const old = await mod({
     ...shared(CLEAR, work()),
     entries: [{ ...fail("x"), id: "limit-1", title: "The usage limit stopped work" }],
@@ -1333,6 +1293,56 @@ test("the docs to read are the unread ones and then the newest, without the ones
   page.docs.show("home", page.cx);
   page.click("docs-more");
   assert.equal(page.docs.active, null, "and the heading goes to all of them");
+});
+
+test("what you decided says the question and then the pick, and a note alone stands for one", async () => {
+  const answers = [
+    { id: "4", key: "k4", title: "Which font?", pick: "a", says: "keep the serif", doc: "~/docs/f.md" },
+    { id: "5", key: "k5", title: "Which color?", pick: "", note: "something\nwarmer", doc: "~/docs/f.md" },
+  ];
+  const page = await mod({
+    ...shared(CLEAR, work()),
+    entries: [
+      { id: "d", at: Date.now(), kind: "decided", title: "4a and 5", more: "", by: "hq", repo: "", links: [], answers },
+    ],
+  });
+  assert.equal(
+    text(page.at("section-decided")),
+    "You decided2 todaySee all4AWhich font?Keep the serif5Which color?Something warmer",
+  );
+  page.click("decided-~/docs/f.md#4");
+  assert.equal(saidNow["tc.docs.open"].activity.id, "decided/d");
+});
+
+test("how many you decided today is beside its heading", async () => {
+  const { decidedLog } = await import("../../test/decided-log.mjs");
+  const noon = new Date(2026, 11, 24, 12).getTime(),
+    { entries, count } = decidedLog(noon);
+  const page = await mod({ ...shared(CLEAR, work()), now: noon, entries });
+  assert.match(text(page.at("section-decided")), new RegExp(`^You decided${count} today`));
+  const old = await mod({ ...shared(CLEAR, work()), now: noon + 86_400_000, entries });
+  assert.match(text(old.at("section-decided")), /^You decidedSee all/, "none yet says nothing");
+});
+
+test("a question answered twice shows the last answer, and one sent back since isn't decided", async () => {
+  const day = (id, ago, one) => ({
+    id,
+    at: Date.now() - ago,
+    kind: "decided",
+    title: "4",
+    more: "",
+    by: "hq",
+    repo: "",
+    links: [],
+    answers: [{ id: "4", key: "k4", title: "Which font?", doc: "~/docs/f.md", ...one }],
+  });
+  const first = day("d1", 9000, { pick: "a", says: "keep the serif" }),
+    later = async (one) => mod({ ...shared(CLEAR, work()), entries: [day("d2", 1000, one), first] });
+  assert.match(
+    text((await later({ pick: "b", says: "use the sans" })).at("section-decided")),
+    /4BWhich font\?Use the sans$/,
+  );
+  assert.equal((await later({ pick: "", note: "show me more", back: true })).at("section-decided"), null);
 });
 
 test("until it knows what needs you, Home says none of it, and only once it gives up that it can't tell", async () => {
@@ -1375,19 +1385,19 @@ test("until it knows what needs you, Home says none of it, and only once it give
 
 test("what's kept of a late part for the next start has none of its words, and never stops the page", async () => {
   const at = Date.now(),
-    entry = { id: "a", at, kind: "shipped", title: "Invoice export", more: "", by: "", repo: "site", links: [] },
+    entry = { id: "a", at, kind: "wrong", title: "Invoice export", more: "", by: "", repo: "site", links: [] },
     ask = { number: 1, at, title: "Move the invoices", more: "Tomorrow", stands: "working", by: "", links: [] },
     page = await mod({ ...shared(CLEAR, work()), entries: [entry], asked: [ask] });
   page.it.log.ready = true;
-  page.docs.docs = [written("a", "# How a release goes out\n\nEach step waits.\n")];
   page.draw();
-  for (const name of ["asked", "shipped", "docs"])
+  // What comes out of the log.
+  for (const name of ["asked", "wrong"])
     page.at(`late-${name}-words`).handlers.on_size_change({ height: 100 }, page.cx);
   page.docs.home.skeleton.tick();
   const kept = localStorage.getItem("home.shapes"),
     shapes = JSON.parse(kept);
-  assert.ok(shapes[0][1].asked.rows.length && shapes[0][1].shipped.rows.length, "both are in it");
-  assert.doesNotMatch(kept, /invoice|tomorrow|site|release|step/i);
+  assert.ok(shapes[0][1].asked.rows.length && shapes[0][1].wrong.rows.length, "both are in it");
+  assert.doesNotMatch(kept, /invoice|tomorrow|site/i);
 
   shapes[0][1].asked.rows = [null];
   const { HomeSkeleton } = await loadMod("tc-docs/home-skeleton.js"),
@@ -1398,9 +1408,7 @@ test("what's kept of a late part for the next start has none of its words, and n
   next.docs.home.skeleton.wait.bars = 1;
   assert.ok(next.at("late-asked"), "what another version kept");
   next.it.log.failed = true;
-  Object.assign(next.docs, { docs: null, error: "in use" });
-  for (const name of ["shipped", "docs"])
-    assert.match(text(next.at(`late-${name}`)), /Couldn't read these\. Trying again soon\./, name);
+  assert.match(text(next.at("late-asked")), /Couldn't read these\. Trying again soon\./);
 });
 
 test("a part that never has its turn holds up the others' words for two seconds at most", async () => {
@@ -1412,7 +1420,7 @@ test("a part that never has its turn holds up the others' words for two seconds 
   skeleton.wait.from = 0;
   const draw = () => {
     skeleton.look(true, true, cx);
-    skeleton.due.add("decided");
+    skeleton.due.add("asked");
     skeleton.drawn(cx);
   };
   draw();
@@ -2292,7 +2300,7 @@ test("a thousand requests are sorted into their groups without reading their wor
 });
 
 test("whether there's anything today is told without writing out the date of all the log has", async () => {
-  const { hasToday } = await loadMod("tc-docs/home-side.js"),
+  const { hasToday } = await loadMod("tc-docs/home-today.js"),
     midnight = new Date().setHours(0, 0, 0, 0),
     entries = Array.from({ length: 2000 }, (_, i) => ({ at: midnight - 1 - i })),
     { getDate } = Date.prototype;
@@ -3440,14 +3448,12 @@ const inTwo = (only) =>
     projects(["shop", "billing"], only),
   );
 
-test("with two projects on the go a card, an agent and a row that shipped each say theirs, and with one nothing does", async () => {
-  const entries = [ship("dark", Date.now(), "feat(theme): go dark", { repo: "billing" })],
-    page = await mod({ entries, ...inTwo() });
+test("with two projects on the go a card and an agent each say theirs, and with one nothing does", async () => {
+  const page = await mod(inTwo());
   assert.match(text(page.at("needs-question 1-card")), /export.*in billing/);
+  page.show("agents");
   assert.match(text(page.at("face-export")), /^in billing/, "its name is the title here");
-  assert.match(text(page.at("shipped-dark")), /in billing/);
   const alone = await mod({
-    entries,
     ...shared(
       asks([{ ...question("1"), from: "export", project: "billing" }]),
       work([agent("export", "working")]),
@@ -3473,7 +3479,7 @@ test("with one project shown, a request whose card is another's is listed and co
 
 test("with one project shown, Home has its cards, agents and rows, still counts everything that needs you, and a press brings the rest back", async () => {
   const page = await mod({
-    entries: [ship("a", Date.now(), null, { repo: "shop" }), ship("b", Date.now(), null, { repo: "billing" })],
+    entries: [broke("a", { repo: "shop" }), broke("b", { repo: "billing" })],
     ...inTwo("shop"),
   });
   assert.equal(cardsOf(page), "23", "one of no known project is never hidden");
@@ -3483,7 +3489,8 @@ test("with one project shown, Home has its cards, agents and rows, still counts 
     "its number is of what's under it, and the line below has the rest",
   );
   assert.equal(page.at("face-export"), null);
-  assert.equal(page.at("shipped-b"), null);
+  assert.ok(page.at("wrong-a"));
+  assert.equal(page.at("wrong-b"), null);
   assert.equal(text(page.at("needs-elsewhere")), "1 more in billing");
   page.click("needs-elsewhere");
   assert.equal(host.state.shared["tc.projects.only"], null);
@@ -3522,7 +3529,7 @@ test("with one project shown, what has none waits behind one line, but an ask or
   );
   const page = await mod({
     localStorage: opened("next"),
-    entries: [ship("a", Date.now(), null, { repo: "shop" }), ship("b", Date.now(), null, { repo: null, by: null })],
+    entries: [broke("a", { repo: "shop" }), broke("b", { repo: null, by: null })],
     asked: [want(1, "needs-you", HOUR, { by: "hq" }), want(2, "next", HOUR), want(3, "working", HOUR, { by: "nav" })],
     shared: {
       ...shared(CLEAR, on).shared,
@@ -3530,12 +3537,11 @@ test("with one project shown, what has none waits behind one line, but an ask or
     },
   });
   const there = () =>
-    ["asked-1", "asked-2", "asked-3", "face-lost", "face-free", "face-nav", "shipped-a", "shipped-b"].filter((id) =>
+    ["asked-1", "asked-2", "asked-3", "face-lost", "face-free", "face-nav", "wrong-a", "wrong-b"].filter((id) =>
       page.at(id),
     );
-  assert.deepEqual(there(), ["asked-1", "asked-3", "face-lost", "face-nav", "shipped-a"]);
+  assert.deepEqual(there(), ["asked-1", "asked-3", "face-lost", "face-nav", "wrong-a"]);
   assert.match(text(page.at("asked-1")), /no project/);
-  assert.match(text(page.at("face-lost")), /no project/);
   assert.match(text(page.draw()), /Pull w1/);
   assert.doesNotMatch(text(page.draw()), /Pull w[23]/);
   assert.equal(text(page.at("page-unplaced")), "Show what has no project");
@@ -3547,19 +3553,22 @@ test("with one project shown, what has none waits behind one line, but an ask or
     "face-lost",
     "face-free",
     "face-nav",
-    "shipped-a",
-    "shipped-b",
+    "wrong-a",
+    "wrong-b",
   ]);
   assert.match(text(page.draw()), /Pull w3/);
   assert.doesNotMatch(text(page.draw()), /Pull w2/);
   assert.equal(text(page.at("page-unplaced")), "Hide what has no project");
+  page.show("agents");
+  assert.match(text(page.at("face-lost")), /no project/);
+  page.show("home");
   host.state.shared["tc.projects.only"] = null;
   assert.equal(page.at("page-unplaced"), null);
 });
 
 test("what has no project still shows after an update, as the sidebar counts it", async () => {
   const its = {
-    entries: [ship("b", Date.now(), null, { repo: null, by: null })],
+    entries: [broke("b", { repo: null, by: null })],
     shared: { ...shared(CLEAR, work([])).shared, ...projects(["shop", "billing"], "shop", { names: {} }) },
   };
   tellOf(LOOSE, null);
@@ -3575,20 +3584,20 @@ test("what has no project goes again at the press, under the pointer too, and a 
       ...shared(CLEAR, work([agent("nav", "working")])).shared,
       ...projects(["shop", "billing"], "shop", { names: { nav: "shop" } }),
     },
-    note = (n) => written(n, `# Note ${n}\n\nText.\n`, Date.now() - n * 1000),
-    page = await mod({ shared: its });
-  page.docs.docs = [note(1), note(2), note(3)];
-  page.docs.origins = new Map([[note(1).path.replaceAll("\\", "/").toLowerCase(), "shop"]]);
-  const many = () =>
-    new Set(findAll(page.draw(), (n) => /^read-[^ ]*\.md$/.test(n.elementId ?? "")).map((n) => n.elementId)).size;
-  assert.equal(many(), 1);
+    page = await mod({
+      localStorage: opened("next"),
+      shared: its,
+      asked: [want(1, "working", HOUR, { by: "nav" }), want(2, "next", HOUR), want(3, "next", HOUR)],
+    });
+  assert.deepEqual(titles(page), [1]);
   pointer(page)(true);
   page.click("page-unplaced");
-  assert.equal(many(), 3);
+  assert.deepEqual(titles(page), [1, 2, 3]);
   page.click("page-unplaced");
-  assert.equal(many(), 1);
-  page.docs.docs = [asking(1, 2)];
-  assert.equal(page.at("page-unplaced"), null);
+  assert.deepEqual(titles(page), [1]);
+  const none = await mod({ shared: its });
+  none.docs.docs = [asking(1, 2)];
+  assert.equal(none.at("page-unplaced"), null);
 });
 
 test("Home goes by the agents it shows, so a few busy ones each say theirs beside many idle ones", async () => {
@@ -3619,7 +3628,7 @@ test("Home's agents leave out the project most of them share", async () => {
   assert.doesNotMatch(text(page.draw()), /in shop/);
 });
 
-test("with one project shown, Commits has only its own, and a shipped row under its project's name doesn't say it twice", async () => {
+test("with one project shown, Commits has only its own", async () => {
   const days = { [dayOf(Date.now())]: { shop: 2, billing: 5 } },
     page = async (only) => {
       const its = await withCommits(days, {
@@ -3629,10 +3638,6 @@ test("with one project shown, Commits has only its own, and a shipped row under 
     };
   assert.match(await page(null), /7 in 7 days/);
   assert.match(await page("shop"), /2 in 7 days/);
-  const row = async (title) =>
-    text((await mod({ entries: [ship("a", Date.now(), title, { repo: "billing" })], ...inTwo() })).at("shipped-a"));
-  assert.match(await row("feat(billing): retry"), /^Billing/);
-  assert.doesNotMatch(await row("feat(billing): retry"), /in billing/);
 });
 
 test("Repos is the projects while there are two, with what needs you and what's working in each, and a press goes to its space", async () => {
@@ -3794,7 +3799,7 @@ async function everySection(more = {}) {
       entry("push", "shipped"),
       entry("broke", "wrong", { title: `It broke ${long}` }),
       entry("pick", "decided", { answers }),
-      entry("lost", "shipped", { repo: null, by: null }),
+      entry("lost", "wrong", { repo: null, by: null }),
     ],
     asked: [want(1, "working", HOUR, { by: "nav" })],
     execs: { "commits.mjs": { days: { [dayOf(at)]: { shop: 3 } } } },
@@ -3822,16 +3827,17 @@ async function everySection(more = {}) {
   return { ...page, stale, moment, pageDraws: () => pageDraws, views: page.it.views.views };
 }
 const PARTS = [
+  // What SECTIONS in home-page.js has.
   "needs",
-  "asked",
-  "agents",
-  "reviews",
-  "loose",
   "shipped",
+  "asked",
   "today",
-  "wrong",
+  "agents",
   "docs",
+  "reviews",
   "decided",
+  "loose",
+  "wrong",
   "repos",
   "commits",
 ];
@@ -3986,14 +3992,12 @@ test("a section drawn again on its own says the same, and one whose facts change
     were = says();
   for (const id of PARTS) page.stale.cxOf(id).notify();
   assert.deepEqual(says(), were, "the lines there are to spare are shared out once");
-  page.docs.docs = page.docs.docs.slice(1);
   host.state.shared[WORK] = {
     ...host.state.shared[WORK],
     loose: [{ ...host.state.shared[WORK].loose[0], name: "Renamed" }],
   };
   assert.deepEqual(page.stale(), []);
   assert.match(text(page.at("section-loose")), /Renamed/);
-  assert.equal(findAll(page.at("section-docs"), (el) => /^read-[^ ]*\.md$/.test(el.elementId ?? "")).length, 2);
 });
 
 test("what a click on Home says goes from the row clicked before, in another section too", async () => {
@@ -4013,7 +4017,6 @@ test("what a click on Home says goes from the row clicked before, in another sec
 
 // Herdr stops a draw at about 50ms, and shows an error over the page until one makes it. Here each look at the clock and at a doc takes a
 // while, so the page's draws are several times that long in all, as they are on a full processor.
-// The narrower page has its docs in one of two halves, with nothing for the other.
 for (const [width, more] of [
   [1490, true],
   [800, false],
@@ -4032,7 +4035,7 @@ for (const [width, more] of [
           more && {
             id: "s",
             at: Date.now(),
-            kind: "shipped",
+            kind: "wrong",
             title: "The list is live",
             more: "",
             by: "hq",
@@ -4107,7 +4110,7 @@ for (const [width, more] of [
       assert.deepEqual(stopped, []);
       assert.ok(!asked, "and it comes to rest");
       const says = text(whole);
-      for (const words of ["Doc 0", ...(more ? ["The list is live", "Pick 1"] : [])])
+      for (const words of ["Ada", ...(more ? ["The list is live", "Pick 1"] : [])])
         assert.ok(says.includes(words), words);
     } finally {
       Date.now = clock;
@@ -4202,8 +4205,36 @@ test("the count on a card that asks to push opens that code beside it, and doesn
   assert.deepEqual([changeShown().folder, changeShown().compare, stopped], ["/code/nav", "unpushed", true]);
 });
 
+test("Today counts each change that shipped and each question decided once, and says when all that failed is fixed", async () => {
+  const { decidedLog } = await import("../../test/decided-log.mjs");
+  const noon = new Date(2026, 11, 24, 12).getTime(),
+    counts = async (entries) => text((await mod({ ...shared(CLEAR, work()), now: noon, entries })).at("section-today")),
+    ship = (id, at, change) => ({ id, at, kind: "shipped", title: id, more: "", by: "", links: [], change }),
+    fail = (id, more) => ({
+      id: `failed-${id}`,
+      kind: "wrong",
+      title: `CI failed on ${id}`,
+      more: "",
+      links: [],
+      ...more,
+    }),
+    { entries, count } = decidedLog(noon);
+  assert.match(
+    await counts([ship("a", noon - 3, "feat(nav): add a menu"), ship("b", noon - 4, "feat(nav): add a menu")]),
+    /Shipped1/,
+  );
+  assert.match(await counts(entries), new RegExp(`Decided${count}9am`)); // The chart's first hour is right after it.
+  const over = { at: noon, fixed: noon };
+  assert.match(await counts([fail("a", over), fail("b", over)]), /Failed, fixed2/);
+  assert.match(
+    await counts([fail("a", over), fail("b", { at: noon })]),
+    /Went wrong1/,
+    "one that passed again is over",
+  );
+});
+
 test("Today's counts end where its chart does, and none is narrower than its words", async () => {
-  const { countWidths } = await loadMod("tc-docs/home-side.js");
+  const { countWidths } = await loadMod("tc-docs/home-today.js");
   const says = ["Shipped", "Decided", "Failed, fixed", "Docs"];
   for (const n of [1, 29, 200])
     for (let many = 1; many <= 4; many++)

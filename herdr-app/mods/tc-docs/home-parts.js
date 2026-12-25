@@ -4,9 +4,10 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { changedDot } from "./shared/changed.js";
 import { figures } from "./shared/figures.js";
-import { twoLines, wordLines } from "./shared/lines.js";
+import { textPx, twoLines, wordLines } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights, lit, shy } from "./shared/motion.js";
+import { inRepo } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 import { GROUPS, groupOf, headColor, stateName } from "./shared/work-states.js";
 import { LEAD, REACH } from "./home-style.js";
@@ -157,6 +158,15 @@ export const whenAt = (t, id, at, isNew, widest) =>
     .child(at);
 // The room a row's background has past its words.
 export const reaching = (t, el) => el.mx(-REACH).px(REACH).rounded(lookOf(t).corner);
+// The project a row is from, before its time, but for the `usual` one of its list.
+export const placeIn = (t, entry, usual) => {
+    const place = inRepo(entry, false, usual);
+    return place ? [div().flex_none().text_color(t.dim).child(place)] : [];
+  },
+  placePx = (entry, usual) => {
+    const place = inRepo(entry, false, usual);
+    return place ? textPx(place, TEXT) + 10 : 0;
+  };
 // Something to press as wide as its section.
 export const pressable = (t, id, el, onClick) =>
   reaching(t, el.id(id))
