@@ -1,0 +1,143 @@
+// The button of the window's top row that goes to a part of it and stays filled while that's up: Home, Agents, Docs and Activity at its
+// left (page-buttons.js), and Files and Changes at its right (tc-tabs). One size, one look and one way to light up for all six.
+
+import { div, svg } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { figures } from "./figures.js";
+import { ICON, TEXT, hereIcon, lookOf } from "./look.js";
+import { LIT, NO_FILL, lit, more } from "./motion.js";
+
+// How tall one is, a step over every other button in the row, since these are pressed all day, and the row has the room.
+export const TALL = 32;
+// What's between two of them, and between the last and the button of another kind beside it. They're closer to each other, so they read as one set.
+export const GAP = 2,
+  BREAK = 4;
+// What's between an icon, a name and a number.
+export const BESIDE = 5;
+
+// A name comes in this way, and so does the number after it where the row makes room for it.
+export const NAME_IN = { duration: 100, delay: 120, easing: "ease-out" };
+const comes = (t, el, room) => {
+  const here = t.motion?.here?.("page-count") ?? true;
+  return el.opacity(here || !room ? 1 : 0).transition("opacity", NAME_IN);
+};
+
+// The button, `width` wide. `on` is the part you're in, and `up` one that shows but isn't that. `moves` is how it gets from one width to the next, and
+// `down` hears each press with its button.
+export const navButton = (t, id, { width, tall = TALL, on, up = on, moves = (el) => el, down }) =>
+  // Held down it's filled as it will be once its part is there, so the press shows at once, and where it is. A fill that went over from
+  // the one before came late, on top of the one under the pointer.
+  lit(t, id, h_flex(), on ? more(t) : { press: lookOf(t).page })
+    .relative()
+    .h(tall)
+    .w(width)
+    .flex_none()
+    .items_center()
+    .cursor_pointer()
+    // A press on one isn't the start of a drag of the window, and none gets to the stop under it, which would take the keyboard.
+    .map((el) =>
+      ["left", "right", "middle"].reduce(
+        (el, button) =>
+          el.on_mouse_down(button, (e, cx) => {
+            cx.stop_propagation();
+            down?.(button, e, cx);
+          }),
+        el,
+      ),
+    )
+    .map((el) => moves(el, "width"))
+    .text_size(TEXT)
+    .font_medium()
+    .text_color(up ? t.foreground : t.muted)
+    .hover((s) => s.text_color(t.foreground))
+    .when(on, (e) => e.bg(lookOf(t).page))
+    .when(up && !on, (e) =>
+      e.child(
+        // Its own, since a border on the button would push the icon in by its width.
+        div().absolute().top(0).left(0).size_full().rounded(lookOf(t).corner).border(1).border_color(lookOf(t).line),
+      ),
+    );
+
+// What's in it: an icon that starts at `left`, and with `fades`, which says how it's drawn while it comes and goes, its name. `count` is a number in
+// `color` after the name, and a dot in `dot` on the icon where there's no name. `makesRoom` says the row makes room for that number.
+export const navFace = (
+  t,
+  id,
+  {
+    icon,
+    name,
+    left,
+    on,
+    glyph = ICON,
+    tall = TALL,
+    named = true,
+    fades = (el) => el,
+    count = 0,
+    color,
+    dot,
+    makesRoom = false,
+    moves = (el) => el,
+  },
+) =>
+  moves(div().id(`${id}-face`).absolute().top(0).left(left).h(tall), "left")
+    .flex()
+    .items_center()
+    .child(
+      svg(on ? hereIcon(icon) : icon)
+        .size(glyph)
+        .flex_none(),
+    )
+    .when(Boolean(fades), (e) =>
+      e.child(
+        fades(h_flex().id(`${id}-name`))
+          .absolute()
+          .top(0)
+          .bottom(0)
+          .left(ICON + BESIDE)
+          .gap(BESIDE)
+          .items_center()
+          .whitespace_nowrap()
+          .child(name)
+          .when(count > 0, (e) =>
+            e.child(
+              comes(t, div().id(`${id}-count`), makesRoom)
+                .flex_none()
+                .text_color(color)
+                .child(figures(count, TEXT)),
+            ),
+          ),
+      ),
+    )
+    .when(count > 0, (e) =>
+      e.child(
+        div()
+          .id(`${id}-dot`)
+          .absolute()
+          .top((tall - glyph) / 2 - 2)
+          .left(glyph / 2 + 5)
+          .size(6)
+          .rounded(3)
+          .bg(dot)
+          .opacity(named ? 0 : 1)
+          .transition("opacity", LIT),
+      ),
+    );
+
+// Where Tab stops for one, `el` in its button's place and size: a ring while it has the keyboard, and Enter or Space does what a press does.
+// It's drawn before the button, so a press gets to the button first and leaves the keyboard where it was.
+export const navStop = (t, id, el, { label, press }) =>
+  el
+    .id(`${id}-stop`)
+    .rounded(lookOf(t).corner)
+    .border(2)
+    .border_color(NO_FILL)
+    .role("button")
+    .accessibility_label(label)
+    .tab_index(0)
+    .focus((s) => s.border_color(t.focus))
+    .on_key_down((e, cx) => {
+      if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
+      cx.stop_propagation();
+      press(cx);
+      cx.notify();
+    });

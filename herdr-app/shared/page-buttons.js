@@ -11,11 +11,11 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { focused, layout, run } from "herdr";
 import { PLACES, pressPage } from "./docs-open.js";
-import { figures } from "./figures.js";
 import { BETWEEN, CELL, GLYPH } from "./folded.js";
 import { count } from "./format.js";
-import { ICON, RAIL_W, ROW, TEXT, hereIcon, lookOf } from "./look.js";
-import { LIT, NO_FILL, isStill, lit, more } from "./motion.js";
+import { BESIDE, BREAK, GAP, NAME_IN, TALL, navButton, navFace, navStop } from "./nav-button.js";
+import { ICON, RAIL_W, ROW, TEXT } from "./look.js";
+import { isStill, lit } from "./motion.js";
 import { menuTall, openMenu } from "./open-menu.js";
 import { PAGES, shownPage, shownPages } from "./pages.js";
 import { SEARCH } from "./search.js";
@@ -29,12 +29,8 @@ import { saysOf } from "./tip-face.js";
 export const EDGE = 8;
 // Search and the fold button, right beside each other after the four, and what's between them and the last page. The four are
 // closer than that, so they read as one set with two tools after it.
-export const ENDS = 2,
-  BREAK = 4;
-const GAP = 2;
-// How tall a button in a row is, search and the fold button too: a step over every other one, since these are pressed all
-// day, and the row they're in has the room.
-export const TALL = 32;
+export const ENDS = 2;
+export { BREAK, TALL };
 // All six give way together in the narrowest sidebar, down to this. On Windows that's enough at every width it has, so the
 // four never leave the row.
 const LEAST_BUTTON = 22;
@@ -87,7 +83,6 @@ export const DRAWN = {
 // A tabular digit at Medium, and what a last letter or digit leaves blank after it.
 export const DIGIT_EM = 0.618,
   AFTER = 0.5;
-const BESIDE = 5;
 const blankPx = (page) => (DRAWN[page.id].blank / 24) * ICON;
 const digits = (unread) => (unread > 0 ? String(unread).length : 0);
 const heldPx = (page, many) =>
@@ -122,24 +117,8 @@ const unreadOn = (page) => (page.id === "docs" ? unreadNow() : 0),
   unreadSays = (unread) => count(unread, "unread doc");
 const wholeName = (page) => (unreadOn(page) ? `${page.name}, ${unreadSays(unreadOn(page))}` : page.name);
 
-// Where Tab stops for one page, `el` in its button's place and size: a ring while it has the keyboard, and Enter or Space
-// opens the page. It's drawn before the button, so a press gets to the button first and leaves the keyboard where it was.
 const pageStop = (t, page, el) =>
-  el
-    .id(`page-${page.id}-stop`)
-    .rounded(lookOf(t).corner)
-    .border(2)
-    .border_color(NO_FILL)
-    .role("button")
-    .accessibility_label(wholeName(page))
-    .tab_index(0)
-    .focus((s) => s.border_color(t.focus))
-    .on_key_down((e, cx) => {
-      if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
-      cx.stop_propagation();
-      pressPage(page.id);
-      cx.notify();
-    });
+  navStop(t, `page-${page.id}`, el, { label: wholeName(page), press: () => pressPage(page.id) });
 
 // Where a page can go, at the pointer.
 const openPlaces = (page, at) =>
@@ -169,102 +148,41 @@ function pageButton(
     unread = unreadOn(page),
     says = unreadSays(unread),
     whole = wholeName(page);
-  return (
-    // Held down it's filled as it will be once its page is there, so the press shows at once, and where it is. A fill that went over from
-    // the page before came late, on top of the one under the pointer.
-    lit(t, id, h_flex(), here ? more(t) : { press: lookOf(t).page })
-      .relative()
-      .h(tall)
-      .w(width)
-      .flex_none()
-      .items_center()
-      .cursor_pointer()
-      .map((el) => moves(el, "width"))
-      .text_size(TEXT)
-      .font_medium()
-      .text_color(up ? t.foreground : t.muted)
-      .hover((s) => s.text_color(t.foreground))
-      .when(here, (e) => e.bg(lookOf(t).page))
-      // Up in this tab too, but not the one you're in or used last.
-      .when(up && !here, (e) =>
-        e.child(
-          // Its own, since a border on the button would push the icon in by its width.
-          div().absolute().top(0).left(0).size_full().rounded(lookOf(t).corner).border(1).border_color(lookOf(t).line),
-        ),
-      )
-      // A press on one isn't the start of a drag of the window, and none gets to the stop under it, which would take the keyboard.
-      .map((el) =>
-        ["left", "right", "middle"].reduce(
-          (el, button) =>
-            el.on_mouse_down(button, (e, cx) => {
-              cx.stop_propagation();
-              if (button === "right") openPlaces(page, e.position);
-            }),
-          el,
-        ),
-      )
-      .on_click((_e, cx) => {
-        pressPage(page.id);
-        cx.notify();
-      })
-      .map(tipOn(t, id, !named ? whole : unread ? says : null))
-      .accessibility_label(whole)
-      .child(
-        moves(div().id(`${id}-face`).absolute().top(0).left(icon).h(tall), "left")
-          .flex()
-          .items_center()
-          .child(
-            svg(here ? hereIcon(page.icon) : page.icon)
-              .size(glyph)
-              .flex_none(),
-          )
-          .when(Boolean(fades), (e) =>
-            e.child(
-              fades(h_flex().id(`${id}-name`))
-                .absolute()
-                .top(0)
-                .bottom(0)
-                .left(ICON + BESIDE)
-                .gap(BESIDE)
-                .items_center()
-                .whitespace_nowrap()
-                .child(page.name)
-                .when(unread > 0, (e) =>
-                  e.child(
-                    comes(t, div().id(`${id}-count`), makesRoom)
-                      .flex_none()
-                      .text_color(t.unread_words)
-                      .child(figures(unread, TEXT)),
-                  ),
-                ),
-            ),
-          )
-          .when(unread > 0, (e) =>
-            e.child(
-              div()
-                .id(`${id}-dot`)
-                .absolute()
-                .top((tall - glyph) / 2 - 2)
-                .left(glyph / 2 + 5)
-                .size(6)
-                .rounded(3)
-                .bg(t.unread)
-                .opacity(named ? 0 : 1)
-                .transition("opacity", LIT),
-            ),
-          ),
-      )
-  );
+  return navButton(t, id, {
+    width,
+    tall,
+    on: here,
+    up,
+    moves,
+    down: (button, e) => button === "right" && openPlaces(page, e.position),
+  })
+    .on_click((_e, cx) => {
+      pressPage(page.id);
+      cx.notify();
+    })
+    .map(tipOn(t, id, !named ? whole : unread ? says : null))
+    .accessibility_label(whole)
+    .child(
+      navFace(t, id, {
+        icon: page.icon,
+        name: page.name,
+        left: icon,
+        on: here,
+        glyph,
+        tall,
+        named,
+        fades,
+        count: unread,
+        color: t.unread_words,
+        dot: t.unread,
+        makesRoom,
+        moves,
+      }),
+    );
 }
 
 // A name has faded before its icon slides far, and comes once the icon is there, so none is read over the next button.
-const NAME_OUT = { duration: 80, easing: "ease-out" },
-  NAME_IN = { duration: 100, delay: 120, easing: "ease-out" };
-// So does the number, once Docs has made room for it. Where the row makes none, like in a sidebar just opened, it's there at once.
-const comes = (t, el, room) => {
-  const here = t.motion?.here?.("page-count") ?? true;
-  return el.opacity(here || !room ? 1 : 0).transition("opacity", NAME_IN);
-};
+const NAME_OUT = { duration: 80, easing: "ease-out" };
 
 // The column under the folded top row, search first as it's over everything there is, and the line under a very narrow one.
 const searchCell = (t) =>

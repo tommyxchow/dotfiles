@@ -51,6 +51,7 @@ const NOT_ALONE = {
   "Pieces, withButton, freshFill, Colored, CodeColors, drawColors, linkTips": "in a doc",
   "programMark, centered, faced, metal": "in the buttons and the icons",
   tabName: "in the row over a page",
+  "navButton, navFace": "in the pages' row, and Files and Changes are the same",
   stepLight: "in the steps of one that works",
   // Only how something moves, waits or is put in its place.
   "Glide, Finishes, Shine, HandOver, Placing, RowViews, Slides, KeepTyping, lights, shaded, tipRoom, scrollAnchor, Wait":

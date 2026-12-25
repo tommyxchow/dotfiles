@@ -52,12 +52,13 @@ import { COUNT, setCounting, startCounting } from "./shared/use-count.js";
 import { count } from "./shared/format.js";
 import { edgePressed, edgeReleased } from "./shared/edges.js";
 import { apart } from "./shared/gaps.js";
-import { textPx } from "./shared/lines.js";
+import { drawnPx, textPx } from "./shared/lines.js";
 import { codeBeside, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
-import { TEXT, ROW, ICON, dress, hereIcon, isDark, liftedTab, lookOf, mix, raised } from "./shared/look.js";
+import { TEXT, ROW, ICON, dress, isDark, liftedTab, lookOf, mix, raised } from "./shared/look.js";
 import { Motion, NO_FILL, PICK, lights, lit } from "./shared/motion.js";
+import { BESIDE, BREAK, GAP as NAV_GAP, TALL, navButton, navFace, navStop } from "./shared/nav-button.js";
 import { NOTICES } from "./shared/notices.js";
 import { keysFor } from "./shared/shortcut.js";
 import { hear, tell, told } from "./shared/tell.js";
@@ -79,8 +80,9 @@ const PANEL_SIDES = [
     ["files", "Files", "mods/tc-docs/file.svg"],
     ["changes", "Changes", "mods/tc-docs/git-branch.svg"],
   ],
-  PANEL_GAP = 2;
-const sidePx = ([, label], named) => 18 + ICON + (named ? 6 + textPx(label, TEXT) : 0);
+  // Beside what one holds: what a page's button has in a sidebar as wide as Tommy keeps it, where they share all of its room.
+  SIDE_PAD = 12;
+const sidePx = ([, label], named) => (named ? 2 * SIDE_PAD + ICON - 1 + BESIDE + drawnPx(label, TEXT) : TALL);
 // The free stretch that moves the window, about as wide as a tab so it's hit without aiming, and what's left of it where
 // the row is too narrow for that, after one tab at `NARROW`, the button that lists them all and the panels' icons.
 const GRAB = 120,
@@ -598,7 +600,7 @@ export default class Tabs extends View {
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / zoom;
-    const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
+    const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + BREAK : 0;
     const restore = sidebar?.hidden ? 28 : 0;
     const compact = rowWidth - Math.max(11, lightsPadding) - 12 - captions - restore - 28 < 90;
     // With the sidebar there, nothing is before the first tab, and it stands where the pane does.
@@ -609,7 +611,7 @@ export default class Tabs extends View {
     const allRoom = rowWidth - left - right - restore - captionWidth - 28;
     // Keep room for the active tab before giving any of it to the panels.
     const mySides = PANEL_SIDES.filter(([id]) => enabled.includes(id)),
-      sidesPx = (named) => mySides.reduce((sum, side) => sum + sidePx(side, named) + PANEL_GAP, 0);
+      sidesPx = (named) => mySides.reduce((sum, side) => sum + sidePx(side, named) + NAV_GAP, 0);
     const panelWidths = sidesPx(true),
       iconWidths = sidesPx(false);
     const ends = compact || !shown.length ? 0 : ENDS,
@@ -817,26 +819,30 @@ export default class Tabs extends View {
     const sides = panelIcons ? mySides : [],
       openSide = sides.findIndex(([id]) => panel && !panel.hidden && body?.active === id);
     const panelButton = (side) => {
-      const [id, label, icon] = side,
-        on = sides[openSide]?.[0] === id;
-      const el = lit(t, `panel-${id}`, h_flex(), { color: on ? NO_FILL : t.hover })
-        .when(on, (el) => el.bg(t.selected)) // Its own, so it's there with the press (shared/page-buttons.js).
-        .h(ROW)
-        .w(sidePx(side, labelled))
-        .gap(6)
+      const [name, label, icon] = side,
+        id = `panel-${name}`,
+        on = sides[openSide]?.[0] === name,
+        width = sidePx(side, labelled),
+        press = (cx) => this.choosePanel(space, on ? null : name, cx);
+      return div()
+        .relative()
         .flex_none()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .accessibility_label(label)
-        .text_size(TEXT)
-        .text_color(on ? t.foreground : t.muted)
-        .hover((s) => s.text_color(t.foreground))
-        .on_mouse_down("left", (_e, cx) => this.down(cx))
-        .on_click((_e, cx) => this.choosePanel(space, on ? null : id, cx))
-        .child(svg(on ? hereIcon(icon) : icon).size(ICON))
-        .when(labelled, (el) => el.child(label));
-      return el.map(tipOn(t, `panel-${id}`, labelled ? null : label));
+        .child(navStop(t, id, div().absolute().inset_0(), { label, press }))
+        .child(
+          navButton(t, id, { width, on, down: (_button, _e, cx) => this.down(cx) })
+            .accessibility_label(label)
+            .on_click((_e, cx) => press(cx))
+            .child(
+              navFace(t, id, {
+                icon,
+                name: label,
+                left: labelled ? SIDE_PAD - 1 : (width - ICON) / 2,
+                on,
+                fades: labelled ? undefined : null,
+              }),
+            )
+            .map(tipOn(t, id, labelled ? null : label)),
+        );
     };
     // Its button stays however many tabs there are, on room lent by the stretch beside it, and only its words give way to a notice.
     const lent = Math.max(0, Math.min(MORE - rest, grab - grabLeast));
@@ -970,13 +976,11 @@ export default class Tabs extends View {
             .flex_none()
             .items_center()
             .gap(2)
-            .when(sides.length > 0, (el) =>
-              el.child(h_flex().relative().gap(PANEL_GAP).children(sides.map(panelButton))),
-            )
+            .when(sides.length > 0, (el) => el.child(h_flex().relative().gap(NAV_GAP).children(sides.map(panelButton))))
             .when(w?.buttons, (el) =>
               el.child(
                 h_flex()
-                  .ml(compact ? 0 : 14)
+                  .ml(compact ? 0 : BREAK - 2)
                   .gap(compact ? 4 : 8)
                   .flex_none()
                   .child(

@@ -740,3 +740,31 @@ test("the row is drawn as the sidebar says what a tab's agent does, and only wit
   await settle();
   assert.equal(drawn, 1);
 });
+
+test("Files and Changes open and close from the keyboard as a press does, and are as wide as what they say", async () => {
+  const { row, draw, cx, ran } = await open({
+    layout: {
+      id: "root",
+      children: [{ id: "panel", hidden: true, children: [{ id: "panel-body", active: "files" }] }],
+    },
+  });
+  row.rowWidth = 1400;
+  const key = () => find(draw(), "panel-files-stop").handlers.on_key_down({ key: "enter" }, cx);
+  key();
+  assert.deepEqual(ran("layout.show"), [{ id: "panel" }]);
+  host.state.layout.children[0].hidden = false;
+  row.pending = null;
+  key();
+  assert.deepEqual(ran("layout.hide").at(-1), { id: "panel" });
+  assert.ok(style(find(draw(), "panel-changes"), "w") > style(find(draw(), "panel-files"), "w"));
+});
+
+test("a press on Files or Changes with any button doesn't get to the stop under it, which would take the keyboard from the terminal", async () => {
+  const { draw } = await open();
+  for (const id of ["panel-files", "panel-changes"])
+    for (const button of ["left", "right", "middle"]) {
+      let stopped = 0;
+      find(draw(), id).handlers[`on_mouse_down ${button}`]?.({}, { stop_propagation: () => stopped++ });
+      assert.ok(stopped, `${id}, ${button}`);
+    }
+});

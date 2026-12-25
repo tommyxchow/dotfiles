@@ -20,7 +20,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - `try.sh down` doesn't delete the scratch folder, only the private space's state and the core files, so clean that folder up yourself.
 - **`tc-docs` is ours from scratch, so nothing in Herdr replaces it.** It is Home,
   Agents, Docs and Activity, each up at most once in a tab, on any side of a session or of each other, and one alone changes in place.
-  `shared/pages.js` lists the four and knows which one each pane shows, `page-buttons.js` draws the four buttons that open them, in the sidebar's top row
+  `shared/pages.js` lists the four and knows which one each pane shows, `page-buttons.js` draws the four buttons that open them (`nav-button.js` is the button, for Files and Changes too), in the sidebar's top row
   or, folded or very narrow, under it, and `docs-open.js` opens a page or a doc from
   anywhere, moves it, and closes it. The one row over a page is `shared/page-bar.js`: the page says what's in it (`bar()`),
   `tc-pane` draws it in the header Herdr puts over each pane of a split, the page itself where it's alone in its tab (`PageRow`), and its buttons send that page `tc-docs.to=<pane> press=<command>`.
