@@ -144,7 +144,10 @@ export function cardHead(
                     .flex_wrap()
                     .gap_x(6)
                     .child(
+                      // Or a long one is one line past the card's edge.
                       div()
+                        .min_w(0)
+                        .max_w_full()
                         .font_semibold()
                         .child(words("name", lead, null)),
                     )
