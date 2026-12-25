@@ -32,11 +32,13 @@ export function dropNotice(id) {
   all.short.delete(id);
 }
 
+/** @type {Record<string, [string, (t: Theme) => Color]>} */
 const MARKS = {
   error: ["mods/tc-side/triangle-alert.svg", (t) => t.error],
   warning: ["mods/tc-side/triangle-alert.svg", (t) => t.wrong],
   success: ["mods/tc-docs/check.svg", (t) => t.finished],
 };
+/** @returns {[string, (t: Theme) => Color]} */
 export const markOf = ({ level }) => MARKS[level] ?? ["mods/tc-search/info.svg", (t) => t.muted];
 // Herdr words this one for a terminal, so its command gets a button that copies it.
 const LOGIN = /^([a-z0-9][a-z0-9_.-]{0,31}) needs login; run hc machine login \1$/;

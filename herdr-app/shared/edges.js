@@ -50,7 +50,9 @@ function apartBy(panes, [from, to]) {
   }
   return groups;
 }
+/** @type {[string, string]} */
 const X = ["left", "right"],
+  /** @type {[string, string]} */
   Y = ["top", "bottom"];
 
 // The split whose edge is at `spot`, as its groups in order, or null. `along` is X for an edge between two panes side by side.
@@ -165,6 +167,7 @@ export function stripSays(id, { click_count, bounds }) {
   if (click_count === 2 && heard.at && bounds) heard.strips.push({ id, box: bounds });
 }
 // The release itself, heard by the row of tabs, whose left end is the sidebar's edge. The strips hear it in the same moment.
+/** @param {import("gpui-kit").MouseButtonEvent} event */
 export function edgeReleased({ click_count, position, bounds }, cx) {
   const { at, strips } = heard;
   if (click_count !== 2 || !at || !bounds) return;

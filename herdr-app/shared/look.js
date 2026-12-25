@@ -81,6 +81,7 @@ export const RAIL_W = 40;
 const parts = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
 // The fill of a tab off its row: a step over the ones it passes, which white is in light and the fill of what floats isn't in dark.
 export const liftedTab = (t) => (isDark(t) ? mix(t.popover, t.foreground, 0.08) : t.popover);
+/** @returns {Color} */
 export const mix = (under, over, part) => {
   const top = parts(over);
   return `#${parts(under)
@@ -360,6 +361,7 @@ export function inkOn(t, color, fill, under = fill) {
   return t.foreground;
 }
 // The theme with every role in it, for a view that isn't dressed.
+/** @type {<T extends object>(t: T) => T} */
 export const named = (t) =>
   Object.assign(
     Object.create(t),
@@ -367,6 +369,11 @@ export const named = (t) =>
   );
 
 // The theme wearing the look, with its roles. Its hover and selected fills are the look's, so all that lights up follows.
+/**
+ * @template {object} T
+ * @param {T} t
+ * @returns {T}
+ */
 export const dress = (t, look = LOOK(named(t))) =>
   Object.assign(named(t), { hover: look.over, selected: look.on, pressed: look.press, look });
 export const lookOf = (t) => t.look ?? today(t);

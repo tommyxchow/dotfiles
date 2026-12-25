@@ -46,8 +46,9 @@ export const down = (from, to) => Background.linear_gradient(180, Background.sto
 export const across = (from, to, start = 0, end = 1) =>
   Background.linear_gradient(90, Background.stop(from, start), Background.stop(to, end));
 // A color at `part` of its strength.
+/** @returns {Color} */
 export const at = (color, part) =>
-  `${color.slice(0, 7)}${Math.round(Math.max(0, Math.min(1, part)) * 255)
+  `#${color.slice(1, 7)}${Math.round(Math.max(0, Math.min(1, part)) * 255)
     .toString(16)
     .padStart(2, "0")}`;
 

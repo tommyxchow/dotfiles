@@ -173,6 +173,7 @@ export class CodeColors {
     this.late = false;
     this.fresh = false; // Whether some were made since the last draw, whoever asked for that.
     this.before = null; // What the copy before an update had `kept`, shown until this one has made its own.
+    this.until = null; // And at most until then.
   }
   at(block, columns) {
     let has = this.kept.get(block);
