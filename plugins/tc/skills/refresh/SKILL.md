@@ -109,7 +109,7 @@ Don't delete unused starter dependencies or hunt for dead files; that is out of 
 
 ### 5. Verify
 
-The gate and any extra CI jobs must be green. If the gate was already red before the bump, say so and don't blame the bump. A new failure means you fix or revert **that** bump. Re-run the stack's security audit, but not a second outdated check. Any remaining high or critical advisories stay in the report.
+The gate must be green. Name any CI job it doesn't cover as not run. If the gate was already red before the bump, say so and don't blame the bump. A new failure means you fix or revert **that** bump. Re-run the stack's security audit, but not a second outdated check. Any remaining high or critical advisories stay in the report.
 
 ### 6. Report
 

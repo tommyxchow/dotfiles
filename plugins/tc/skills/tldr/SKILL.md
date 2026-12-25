@@ -19,7 +19,7 @@ Bare `/tldr` summarizes the last few messages: what was just asked, just done, a
 With an argument, summarize whatever it names. Route it by what kind of thing it is, not by a keyword:
 
 - The **code changes** (`changes`, or any phrasing like "what changed", "the diff", "what we did to the code"): read `git status`, the diff against the merge base or the uncommitted diff, and recent commits. What the repo shows wins over what the chat claims.
-- A **PR** (`pr <number|url>`, or a PR URL): read the title, body, and review comments with `gh pr view`, plus the diff with `gh pr diff`. A conversation *about* PRs, such as why one was or wasn't opened, is still a topic.
+- A **PR** (`pr <number|url>`, or a PR URL): read the title and body with `gh pr view`, the comments with `gh pr view --comments`, the inline ones with `gh api --paginate repos/<its owner>/<its repo>/pulls/<n>/comments`, and the diff with `gh pr diff`. A conversation *about* PRs, such as why one was or wasn't opened, is still a topic.
 - A **PR walkthrough** (`walk pr <number|url>`): Read [references/walk.md](references/walk.md) and follow it. It writes a note rather than a summary in chat.
 - The **whole session** (`session`): summarize everything since the session started, with the same structure as the default. It is opt-in because it is expensive.
 - A **file path** that exists on disk, a **URL**, or **pasted text**: read or fetch it and summarize that. Treat a short word that could be a file or a topic as a file first, and as a topic when no such file is found.

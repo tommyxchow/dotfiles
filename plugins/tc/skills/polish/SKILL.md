@@ -39,7 +39,7 @@ Build the pool, the set of files this run covers, by following [references/scope
 - Prefer derived state or event handlers over effect+setState when the two are equivalent.
 - Don't default to `useMemo` / `useCallback` / `memo` when React Compiler is on.
 - Prefer semantic tokens and `cn`-style helpers when the repo has them.
-- **No Prettier and no ESLint:** formatting, import order, and class order stay **out of scope**. Add at most one summary note suggesting the repo adopt them, and don't hand-fix style.
+- **No Prettier and no ESLint:** formatting, import order, and class order stay **out of scope**. Add at most one summary note suggesting a formatter and a linter, and don't hand-fix style.
 - **Outside React/TS** (Dart/Flutter, etc.): skip the React-specific taste (Compiler, `useMemo`, JSX nesting, `import type`). Still run the reuse, dead-code, and altitude checks. Don't invent dartfmt.
 
 **Size gate.** With `quick`, whether it comes from the user or is handed down by `pass`, run inline whatever the size, with no fan-out to subagents, and make removal-shaped cleanups only (dead code, unused params, redundant state, needless guards). Don't extract, move, or split. Without `quick`, size the pool:

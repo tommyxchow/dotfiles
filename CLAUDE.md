@@ -7,7 +7,7 @@ every platform. See `README.md` for the full mapping.
 
 **`./install.sh` is this repo's own check.** Run it from the permanent checkout
 before calling a change here verified, and read its output: a `WARN` line is a
-failing check, and a `NOTE` only says what this machine goes without. It
+failing check, and a `NOTE` fails nothing. It
 repoints the machine's live links, so never run it from a worktree: wait until
 the changes reach the permanent checkout, then install there. A session that
 pushed from a worktree does both itself: `git -C ~/Developer/dotfiles pull --ff-only`,
