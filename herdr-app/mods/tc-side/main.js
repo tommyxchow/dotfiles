@@ -51,6 +51,7 @@ import { HomeShare, MarkShare, docsShown } from "./home.js";
 import { REACH } from "./shared/edges.js";
 import { CHANGED, changedDot, changesNow } from "./shared/changed.js";
 import { projectsIn } from "./projects.js";
+import { shownPages } from "./shared/pages.js";
 import { PROJECTS } from "./shared/projects.js";
 import { TESTING, wantWhy } from "./shared/failures.js";
 import { testedAgain } from "./pipeline.js";
@@ -299,6 +300,11 @@ export default class SheetSide extends View {
                     ...this.sections.reviews.rows.map(({ id, state }) => `${id} ${state}`),
                     ...(this.sections.work.all ?? []).map(({ row, owner }) => `${row.id} ${row.state} ${owner}`),
                   ].join("|"),
+            // How full a session's context is moves every few seconds. Only the agents' table has it, and Home's cards once you rest on one.
+            shows: (value, said) =>
+              shownPages().includes("agents")
+                ? said
+                : JSON.stringify(value, (key, one) => (key === "context" ? undefined : one)),
           },
         );
       // What shipped is only known with the log read. Until then the last run's marks stay, or they'd go and come back two seconds later.

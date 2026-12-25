@@ -24,14 +24,16 @@ const homeShown = () =>
 export class HomeShare {
   // `read` gives what `key` holds, or null while that can't be told, which leaves the last of it there. `shown` says whether a page that
   // wants it is up, which none is behind another app. With none up it's told as well: `away` gives what of it can't be old when one comes up, and it's read only once that's
-  // another, or with `true` each time, for what's quick to read. Without `keeps` it's never in Herdr's shared state, for what no page needs
+  // another, or with `true` each time, for what's quick to read. `shows` gives what of it is on a page, and with that as it was the page
+  // isn't drawn for it. Without `keeps` it's never in Herdr's shared state, for what no page needs
   // before the sidebar has said it.
-  constructor(key, read, { shown = homeShown, keeps = true, away = null } = {}) {
+  constructor(key, read, { shown = homeShown, keeps = true, away = null, shows = (_value, said) => said } = {}) {
     this.key = key;
     this.read = read;
     this.shown = shown;
     this.keeps = keeps;
     this.away = away;
+    this.shows = shows;
     this.looked = 0;
     this.told = 0;
     this.kept = 0; // When it last went in Herdr's shared state.
@@ -52,7 +54,9 @@ export class HomeShare {
       said = JSON.stringify(value);
     if (value === null || (said === this.said && now - this.told < AGAIN_MS)) return;
     const all = { at: now, ...JSON.parse(said) };
-    tell(this.key, all);
+    const shows = this.shows(value, said);
+    tell(this.key, all, { quiet: shows === this.drawn });
+    this.drawn = shows;
     // Also for one that comes back to a page that took the last for too old to go by.
     if (said !== this.said || now - this.told >= STALE_MS) wake(this.key);
     this.said = said;

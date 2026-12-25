@@ -1006,6 +1006,25 @@ test("the Inbox and Spaces aren't drawn again as the list of agents draws itself
   assert.equal(draw(), 0);
 });
 
+test("what no page shows is told without drawing Home, and what one shows draws it", async () => {
+  const { HomeShare } = await loadMod("tc-side/home.js"),
+    { news, told } = await loadMod("../shared/tell.js");
+  let agent = { name: "nav", context: 41 };
+  const share = new HomeShare("test.quiet", () => ({ agents: [agent] }), {
+      shown: () => true,
+      keeps: false,
+      shows: ({ agents }) => agents.map(({ name }) => name).join(),
+    }),
+    from = news();
+  share.tick(10_000);
+  assert.equal(news(), from + 1);
+  agent = { name: "nav", context: 42 };
+  share.tick(12_000);
+  assert.deepEqual([news(), told("test.quiet").agents[0].context], [from + 1, 42]);
+  agent = { name: "menu", context: 42 };
+  share.tick(14_000);
+  assert.equal(news(), from + 2);
+});
 test("a long list of agents doesn't copy a shared list again for each session", async (t) => {
   const workers = Array.from({ length: 24 }, (_, i) =>
     worker(`docs-${i}`, { status: ["blocked", "working", "done", "idle"][i % 4] }),
