@@ -109,10 +109,19 @@ export function failureFoot(t, id, failure, { leaving = () => {}, reads = true }
           cx.notify();
         }).map(tipOn(t, `${id}-fix`, goesTo(failure)))
       : go
-        ? textButton(`${id}-go`, "Go to session", t, (cx) => {
-            leaving(cx);
-            goToSession(has.to.address);
-          })
+        ? hung(
+            textButton(
+              `${id}-go`,
+              "Go to session",
+              t,
+              (cx) => {
+                leaving(cx);
+                goToSession(has.to.address);
+              },
+              null,
+              true,
+            ),
+          )
         : null;
   const dismissal = textButton(`${id}-dismiss`, "Dismiss", t, (cx) => dismiss(failure, cx), null, true);
   const read = reads && runLink(t, id, failure);

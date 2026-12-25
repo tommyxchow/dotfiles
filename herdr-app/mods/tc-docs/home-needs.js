@@ -838,7 +838,7 @@ export function needs(t, view, cx) {
           e.child(
             h_flex()
               .pt(6)
-              .child(textButton("older-docs", "Open Docs", t, () => openList())),
+              .child(hung(textButton("older-docs", "Open Docs", t, () => openList(), null, true))),
           ),
         ),
     )

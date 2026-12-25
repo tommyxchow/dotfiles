@@ -364,7 +364,16 @@ import {
   CodeButtons,
 } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton, labelWidth } from "./shared/actions.js";
-import { iconButton, isTwice, solidButton, textButton, toggleButton, switcher, switchPx } from "./shared/buttons.js";
+import {
+  hung,
+  iconButton,
+  isTwice,
+  solidButton,
+  textButton,
+  toggleButton,
+  switcher,
+  switchPx,
+} from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
 import { TESTING, WHY } from "./shared/failures.js";
 import { field } from "./shared/field.js";
@@ -6328,9 +6337,18 @@ export default class Docs extends View {
                     .pl(edge)
                     .pt(10)
                     .child(
-                      this.button(t, "all-found", `Show ${others.length} more`, () => {
-                        this.allFound = true;
-                      }),
+                      hung(
+                        this.button(
+                          t,
+                          "all-found",
+                          `Show ${others.length} more`,
+                          () => {
+                            this.allFound = true;
+                          },
+                          null,
+                          true,
+                        ),
+                      ),
                     ),
                 ),
               ),

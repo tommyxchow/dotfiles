@@ -308,7 +308,16 @@ import { codeBeside, codeFont, codeWords, codeWordsPx } from "./shared/code-font
 import { drawnPx, folderIn, textEm, textPx } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
 import { goingTo, iconPx, namedLines, programAt, tipNaming } from "./shared/session-line.js";
-import { iconButton, sendWords, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
+import {
+  hung,
+  iconButton,
+  sendWords,
+  textButton,
+  solidButton,
+  switcher,
+  switchPx,
+  iconSwitchPx,
+} from "./shared/buttons.js";
 import { pressed } from "./shared/counted.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
@@ -3836,8 +3845,15 @@ export default class Changes extends View {
       this.emptyText(),
       t.muted,
       label &&
-        textButton("state-way", label, t, (cx) =>
-          to ? this.setOption("compare", to, cx) : this.setOption("hideWhitespace", false, cx),
+        hung(
+          textButton(
+            "state-way",
+            label,
+            t,
+            (cx) => (to ? this.setOption("compare", to, cx) : this.setOption("hideWhitespace", false, cx)),
+            null,
+            true,
+          ),
         ),
     );
   }
@@ -5166,7 +5182,7 @@ export default class Changes extends View {
         div()
           .flex_none()
           .py(6)
-          .child(textButton("show-diff", "Show", t, (cx) => this.reveal(cx))),
+          .child(textButton("show-diff", "Show", t, (cx) => this.reveal(cx), null, true)),
       );
   }
 
@@ -5202,6 +5218,8 @@ export default class Changes extends View {
         ),
       t,
       () => this.openPlan(),
+      null,
+      true,
     ).map(tipOn(t, "plan-missing", this.planTip()));
   }
   planPx() {
@@ -5210,7 +5228,7 @@ export default class Changes extends View {
     if (!path) return { plan: 0, planCount: 0 };
     const planCountPx = !error && count ? 5 + figuresPx(count.text, TEXT) + (count.finished ? PLAN_CHECK + 5 : 0) : 0;
     return {
-      plan: error ? textPx(PLAN_MISSING, TEXT) : 22 + textPx("Plan", TEXT) + planCountPx,
+      plan: error ? textPx(PLAN_MISSING, TEXT) : 20 + textPx("Plan", TEXT) + planCountPx,
       planCount: planCountPx,
     };
   }

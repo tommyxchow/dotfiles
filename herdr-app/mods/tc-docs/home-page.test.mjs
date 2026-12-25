@@ -2898,7 +2898,7 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
   for (const n of [1, 2, 3, 4, 5]) page.click(`asked-${n}`);
   assert.equal(host.ran.length, before, "a press takes you nowhere");
   assert.equal(page.at("new-asked-3"), null, "it's been read");
-  assert.match(row(1), /^Ask 1nav1:00pmIt opens.*The end\.Asked today at 6:00amSession$/);
+  assert.match(row(1), /^Ask 1nav1:00pmIt opens.*The end\.Asked today at 6:00amGo to session$/);
   assert.equal(row(2), "Ask 26:00amNot needed");
   assert.equal(
     row(3),
@@ -2917,7 +2917,7 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
   page.docs.width = 1490;
   page.click("asked-1-session");
   assert.equal(windowOf(said().at(-1)), "t7");
-  assert.match(row(1), /Session$/, "and its button leaves it open");
+  assert.match(row(1), /Go to session$/, "and its button leaves it open");
   page.click("asked-1");
   assert.ok(!page.it.list.open.has(1), "a second press folds it");
 });
@@ -2962,6 +2962,36 @@ test("a request that needs you always has something to press: its words to copy,
   assert.match(text(page.at("asked-2")), /CopyNot needed$/);
   assert.equal(page.at("asked-3-session"), null);
   assert.ok(page.at("asked-3-link-0"));
+});
+
+test("a request's first button starts where the words above it do, unless it has a fill", async () => {
+  const pr = "https://github.com/a/b/pull/12",
+    needs = (number, more) => want(number, "needs-you", HOUR, more),
+    nav = {
+      address: "t7",
+      name: "nav",
+      state: "live",
+      labels: {},
+      program: { agent: true },
+      status: { app: "claude-code" },
+    },
+    page = await mod({
+      ...shared(CLEAR, work()),
+      terminals: [nav],
+      height: 2100,
+      asked: [
+        needs(1, { by: "nav", links: [pr] }),
+        needs(2, { links: [pr, "/docs/a.md"] }),
+        needs(3, { links: ["/docs/a.md"] }),
+        needs(4, { copy: "Words" }),
+        want(5, "working", HOUR, { by: "nav", links: ["/docs/a.md"] }),
+      ],
+    }),
+    isHung = (id) => page.at(id).calls.some(([name, by]) => name === "ml" && by[0] === -8);
+  for (const n of [1, 2, 3, 4, 5]) page.click(`asked-${n}`);
+  for (const id of ["asked-1-session", "asked-2-link-1", "asked-5-link-0"]) assert.ok(isHung(id), id);
+  for (const id of ["asked-1-link-0", "asked-2-link-0", "asked-3-link-0", "asked-4-copy", "asked-5-session"])
+    assert.ok(!isHung(id), id);
 });
 
 test("a request you don't need goes at once with an Undo, and is saved, in the order you pressed", async () => {

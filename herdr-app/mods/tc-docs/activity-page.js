@@ -846,7 +846,7 @@ export class ActivityPage {
         .when(this.before !== null, (el) =>
           el.child(
             h_flex().child(
-              textButton("activity-latest", "Latest", t, (cx) => this.goTo(null, cx)).map(
+              hung(textButton("activity-latest", "Latest", t, (cx) => this.goTo(null, cx), null, true)).map(
                 tipOn(t, "activity-latest", "Back to the newest day"),
               ),
             ),
@@ -876,9 +876,9 @@ export class ActivityPage {
         })
         .when(more, (el) =>
           el.child(
-            textButton("activity-earlier", "Earlier", t, (cx) => this.earlier(cx)).map(
-              tipOn(t, "activity-earlier", searching ? "Show older matches" : "Show the week before"),
-            ),
+            (loose > 0 ? (one) => one : hung)(
+              textButton("activity-earlier", "Earlier", t, (cx) => this.earlier(cx), null, true),
+            ).map(tipOn(t, "activity-earlier", searching ? "Show older matches" : "Show the week before")),
           ),
         );
     const make = (t, part) =>

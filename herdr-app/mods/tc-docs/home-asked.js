@@ -343,22 +343,26 @@ function drawn(whole, view, rows = null) {
         if (link === shown) return []; // It's in sight.
         const name = `${id}-link-${i}`,
           says = linkTip(t, link),
-          out = isOut(link);
+          out = isOut(link),
+          // Only where one that needs you is settled, its first link, has a fill.
+          filled = isYours && !i && !ask.copy;
         const button = textButton(
           name,
           div().min_w(0).truncate().text_ellipsis_middle().child(labels[i]),
           t,
           (cx) => view.follow(link, cx),
           null,
-          (i > 0 || Boolean(ask.copy)) && isYours, // Where one that needs you is settled is its first link, so the others stand back.
+          !filled,
         )
           .max_w(Math.min(words, BUTTON_MOST))
           .children(out ? [outArrow(t)] : [])
           .map(tipOn(t, name, says));
-        return [{ button, out }];
+        return [{ button, out, filled }];
       });
-      const buttonsTo = (away) => to.filter(({ out }) => out === away).map(({ button }) => button),
-        leaves = buttonsTo(true);
+      const here = to.filter(({ out }) => !out),
+        away = to.filter(({ out }) => out),
+        leaves = away.map(({ button }) => button),
+        isOwnFilled = isYours && !links.length && !ask.copy;
       const stays = [
         ...(ask.copy
           ? [
@@ -368,24 +372,25 @@ function drawn(whole, view, rows = null) {
                 .justify_center(),
             ]
           : []),
-        ...buttonsTo(false),
+        ...here.map(({ button }) => button),
         ...(own
           ? [
-              textButton(
-                `${id}-session`,
-                "Session",
-                t,
-                () => goTo(own.address),
-                null,
-                isYours && Boolean(links.length || ask.copy),
-              ).map(tipOn(t, `${id}-session`, `Go to ${whom ?? called(ask.by, own.address)}`)),
+              textButton(`${id}-session`, "Go to session", t, () => goTo(own.address), null, !isOwnFilled).map(
+                tipOn(t, `${id}-session`, `Go to ${whom ?? called(ask.by, own.address)}`),
+              ),
             ]
           : []),
         ...(hq ? [textButton(`${id}-session`, "Go to HQ", t, () => goTo(hq.address))] : []),
       ];
-      // Alone, or first on the row, its words start where the row's do.
-      const drop = settles.slice(0, 1).map(({ id, label, action }) => textButton(id, label, t, action, null, true));
-      return outAtEnd([...stays, ...(stays.length ? drop : drop.map(hung))], leaves, BUTTONS_GAP, BUTTONS_GAP);
+      // First on the row with no fill, its words start where the row's do.
+      const drop = settles.slice(0, 1).map(({ id, label, action }) => textButton(id, label, t, action, null, true)),
+        near = [...stays, ...drop],
+        lead = near.length ? near : leaves,
+        isFilled = near.length
+          ? Boolean(ask.copy || hq || (here.length ? here[0].filled : own && isOwnFilled))
+          : away[0]?.filled;
+      if (lead.length && !isFilled) lead[0] = hung(lead[0]);
+      return outAtEnd(near, leaves, BUTTONS_GAP, BUTTONS_GAP);
     };
     // What came of it is what you opened the row for, so that's the bright part and your own words step back.
     const cameLines = ({ paragraphs }, bright) =>
@@ -451,7 +456,14 @@ function drawn(whole, view, rows = null) {
               )
               .when(Boolean(see) && !beside, (e) => e.child(h_flex().pt(12).child(see)))
               .when(all.length > 0, (e) =>
-                e.child(h_flex().w_full().flex_wrap().gap(BUTTONS_GAP).pt(12).children(all)),
+                e.child(
+                  h_flex()
+                    .w_full()
+                    .flex_wrap()
+                    .gap(BUTTONS_GAP)
+                    .pt(isYours || ask.copy ? 12 : 4) // Words with no fill have a button's height around them already.
+                    .children(all),
+                ),
               ),
           )
           .when(beside, (e) => e.child(see)),
