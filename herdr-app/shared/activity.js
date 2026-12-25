@@ -357,21 +357,31 @@ export function heardIn(asks, answers, needing, { items = null } = {}) {
 // one was for another of that name.
 const DAY_MS = 86_400_000;
 export const isForRun = (ask, since) => ask.at > since - DAY_MS;
-// The same asks, with one nobody had marked as begun being worked on while the session it's for runs, unless it waits for a day. `runs` is when
-// each began, by its name in lowercase. It's up next again if that one goes and nobody said what came of it.
-export const begunIn = (asks, runs, now = Date.now()) =>
+// The questions an ask comes after that have no answer yet: none since the ask was written down, or the last one only sent it back.
+export const unanswered = (ask, answers) =>
+  (ask.questions ?? []).filter((id) => {
+    const last = answers.findLast(
+      (one) => one.at > (ask.went ?? ask.at) && isSame(String(one.id ?? ""), id) && isAbout(ask, one),
+    );
+    return !last || last.back;
+  });
+// The same asks, with one nobody had marked as begun being worked on while the session it's for runs, unless it waits for a day or for an
+// answer. `runs` is when each began, by its name in lowercase. It's up next again if that one goes and nobody said what came of it.
+export const begunIn = (asks, runs, answers = [], now = Date.now()) =>
   asks.map((ask) => {
     const since = ask.stands === "next" && ask.by ? runs.get(ask.by.toLowerCase()) : undefined;
-    if (since === undefined || !isForRun(ask, since) || waitsFor(ask, now)) return ask;
+    if (since === undefined || !isForRun(ask, since) || waitsFor(ask, now) || unanswered(ask, answers).length)
+      return ask;
     return { ...ask, stands: "working", went: Math.max(ask.at, since) };
   });
 // When an ask can be begun, where what's said of it has a day still to come, like "After a week of counting, on 12/31". Null for any other. A
-// day that has been this year is next year's only when that's soon, or "You asked on 6/20" would wait for June.
+// day that has been this year is next year's only when that's soon, or "You asked on 6/20" would wait for June. In January the same goes for
+// "You saw it on 12/20", which was last year's.
 const SOON_MS = 120 * DAY_MS,
   MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"],
   WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const A_DATE = [
-    String.raw`(?<month>\d{1,2})\/(?<date>\d{1,2})(?:\/(?<year>\d{4}|\d{2}))?(?![\/\d])`,
+    String.raw`(?<month>\d{1,2})\/(?<date>\d{1,2})(?:\/(?<year>\d{4}|\d{2}))?(?![\/\d]|rds?\b|\s+(?:of|times)\b)`, // Not "2/3 of the screens".
     String.raw`(?<isoYear>\d{4})-(?<isoMonth>\d{2})-(?<isoDate>\d{2})`,
     String.raw`(?<named>${MONTHS.join("|")})[a-z]*\.? (?<namedDate>\d{1,2})(?:st|nd|rd|th)?(?:,? (?<namedYear>\d{4}))?\b`,
     String.raw`(?<tomorrow>tomorrow)\b`,
@@ -381,14 +391,14 @@ const A_DATE = [
 // "The flicker I saw on Monday" is about the last one, so a weekday counts only after words that wait for it, and "tomorrow's docs" are no wait either.
 const FROM_A_DAY = new RegExp(
     [
-      String.raw`(?:\b(?:on|after|from|${WAITS_FOR})\s+|(?=tomorrow(?!['’]s)))(?:${A_DATE})(?!\s+to\b)`,
+      String.raw`(?:\b(?:(?<ahead>${WAITS_FOR})\s+(?:(?:on|after|from)\s+)?|(?:on|after|from)\s+)|(?=tomorrow(?!['’]s)))(?:${A_DATE})(?!\s+to\b)`,
       String.raw`\b(?:${WAITS_FOR})\s+(?:(?:on|after|from)\s+)?${A_WEEKDAY}(?!\s+to\b)`,
     ].join("|"),
     "gi",
   ),
   // Any day at all that isn't when it has to be done by.
   NAMES_A_DAY = new RegExp(String.raw`(?<!\b(?:by|(?<!not )before|due)\s+)(?<![\w/-])(?:${A_DATE}|${A_WEEKDAY})`, "gi");
-function dayFrom({ groups: said }, at) {
+function dayFrom({ groups: said }, at, canBePast) {
   const asked = new Date(at),
     inDays = (days) => new Date(asked.getFullYear(), asked.getMonth(), asked.getDate() + days).getTime();
   if (said.tomorrow) return inDays(1);
@@ -401,7 +411,9 @@ function dayFrom({ groups: said }, at) {
   if (given) return day(given.length === 2 ? `20${given}` : given).getTime();
   const next = day(asked.getFullYear() + 1).getTime(),
     first = day(asked.getFullYear()).getTime();
-  return first < at - DAY_MS && next - at < SOON_MS ? next : first;
+  if (first < at - DAY_MS && next - at < SOON_MS) return next;
+  const last = day(asked.getFullYear() - 1).getTime();
+  return canBePast && !said.ahead && at - last < SOON_MS ? last : first;
 }
 // Every day an ask's words name, in turn, kept by its number till they change: a draw asks for them, and in Herdr's script engine running
 // this pattern over each ask took a draw of Home past the 50ms it has (2026-12-24, with 45 not started). One pattern for each of `named`.
@@ -414,7 +426,7 @@ function daysIn({ number, title, more, at }, days) {
   for (const words of [title, more]) {
     if (!words) continue;
     days.lastIndex = 0;
-    for (let one; (one = days.exec(words));) found.push(dayFrom(one, at));
+    for (let one; (one = days.exec(words));) found.push(dayFrom(one, at, days === FROM_A_DAY)); // The other list is the careful one.
   }
   kept.set(number, { title, more, at, found });
   return found;
@@ -432,7 +444,12 @@ export class Heard {
     const on = items.filter(({ number }) => number).map(({ number, path, onBoard }) => ({ number, path, onBoard })),
       key = JSON.stringify([dayOf(Date.now()), needing?.map(({ path }) => path), on, ...runs]);
     if (this.asks !== asks || this.answers !== answers || this.key !== key)
-      Object.assign(this, { asks, answers, key, now: begunIn(heardIn(asks, answers, needing, { items: on }), runs) });
+      Object.assign(this, {
+        asks,
+        answers,
+        key,
+        now: begunIn(heardIn(asks, answers, needing, { items: on }), runs, answers),
+      });
     return this.now;
   }
 }

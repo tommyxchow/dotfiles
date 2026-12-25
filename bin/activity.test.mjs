@@ -12,6 +12,7 @@ import {
   answersIn,
   asksOf,
   begunIn,
+  mayWaitFor,
   heardIn,
   waitsFor,
   uncarded,
@@ -2487,6 +2488,12 @@ test("a request the session may not have been about keeps where it stands as tha
     ]),
     more,
   );
+  assert.match(
+    left([["Fix it", "next", "--question", "41"]]),
+    /^ask 1 still says next, since it waits for their answer to 41/,
+    "whatever else the session did",
+  );
+  assert.match(left([["Fix it on 2/3 of the screens", "next"]]), /^ask 1 is live now/);
   const later = ["--since", String(Date.now() + 5 * 86_400_000)];
   assert.match(left([["Fix it", "next"]], later), /^ask 1 still says next, since it's older than this nav/);
   assert.match(left([["Fix it", "next"]], ["--since", String(Date.now())]), /^ask 1 is live now/);
@@ -2518,10 +2525,19 @@ test("a request is being worked on while the session it's for runs, and one that
   assert.equal(begunIn([ask("")], runs("nav"))[0].went, at + 5);
   assert.equal(stands(ask(""), "tabs"), "next");
   assert.equal(stands(ask("", "")), "next", "nobody has it");
-  assert.equal(begunIn([ask("On 12/31")], runs("nav"), at)[0].stands, "next", "it waits for its day");
+  assert.equal(begunIn([ask("On 12/31")], runs("nav"), [], at)[0].stands, "next", "it waits for its day");
   const days = 86_400_000;
-  assert.equal(begunIn([{ ...ask(""), at: at - 5 * days }], runs("nav"), at)[0].stands, "next", "another nav's");
+  assert.equal(begunIn([{ ...ask(""), at: at - 5 * days }], runs("nav"), [], at)[0].stands, "next", "another nav's");
   for (const other of ["live", "needs-you", "not-doing"]) assert.equal(stands(ask("", "nav", other), "nav"), other);
+  // One that comes after a question waits until that has its answer, and one you only sent back has none.
+  const after = { ...ask(""), questions: ["41"] },
+    gave = { id: "41", doc: null, at: at + 1 },
+    given = (...answers) => begunIn([after], runs("nav"), answers, at)[0].stands;
+  assert.deepEqual(
+    [given(), given({ ...gave, id: "42" }), given({ ...gave, back: true }), given(gave)],
+    ["next", "next", "next", "working"],
+  );
+  assert.equal(given(gave, { ...gave, at: at + 2, back: true }), "next", "it was asked again");
 
   const day = (m, d, y = 2026) => new Date(y, m - 1, d).getTime();
   assert.equal(waitsFor(ask("After a week of counting, on 12/31"), at), day(12, 31));
@@ -2532,6 +2548,23 @@ test("a request is being worked on while the session it's for runs, and one that
   assert.equal(waitsFor(ask("You asked for it on 6/20"), at), null, "that was this year's");
   assert.equal(waitsFor(ask("Down from 3/4 to 1/2"), at), null);
   assert.equal(waitsFor(ask("After 20/30 runs"), at), null);
+  // In January, December is the one that was, unless the words can only be about one to come.
+  const january = (more) => waitsFor({ ...ask(more), at: day(1, 5, 2027) }, day(1, 5, 2027));
+  assert.deepEqual(["The flicker you saw on 12/20", "From 11/30"].map(january), [null, null]);
+  assert.deepEqual(["Wait until 12/20", "Wait until after 12/20", "On 3/1", "On 7/1"].map(january), [
+    day(12, 20, 2027),
+    day(12, 20, 2027),
+    day(3, 1, 2027),
+    day(7, 1, 2027),
+  ]);
+  const mayWait = (more) => mayWaitFor({ ...ask(more), at: day(1, 5, 2027) }, day(1, 5, 2027));
+  assert.deepEqual(
+    ["Wait until 12/20", "Ship it 12/20", "Fix it"].map(mayWait),
+    [true, true, false],
+    "rather one too many",
+  );
+  for (const words of ["It draws on 2/3 of the screens", "On 2/3rds of them", "It fails on 9/10 times"])
+    assert.equal(waitsFor(ask(words), at), null, words);
   assert.equal(waitsFor({ ...ask(""), title: "Count again on Dec 31" }, at), day(12, 31), "said in its title");
   assert.equal(waitsFor(ask("After 1/5/2027"), at), day(1, 5, 2027));
   assert.equal(waitsFor(ask("Starts 2026-12-31"), at), day(12, 31));

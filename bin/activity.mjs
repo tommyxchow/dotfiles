@@ -79,6 +79,7 @@ import {
   heardIn,
   isForRun,
   mayWaitFor,
+  unanswered,
   dayFile,
   dayIn,
   dayOf,
@@ -414,9 +415,8 @@ function ended(args, now = Date.now()) {
     more = storyIn(fs.readFileSync(values.close, "utf8")).title;
   const lines = linesIn(dayTexts(logDir()));
   // One they've answered is being worked on too, though the log still says it needs them, as Home has it (heardIn).
-  const its = heardIn(asksOf(lines), answersOf(lines), needingDocs()).filter(
-      (ask) => ask.by?.toLowerCase() === by.toLowerCase(),
-    ),
+  const answers = answersOf(lines),
+    its = heardIn(asksOf(lines), answers, needingDocs()).filter((ask) => ask.by?.toLowerCase() === by.toLowerCase()),
     isDue = ({ stands }) => stands === "working" || stands === "next",
     since = Number(values.since) || saved,
     work = its.filter((ask) => !["answered", "dropped"].includes(ask.stands)),
@@ -427,9 +427,11 @@ function ended(args, now = Date.now()) {
         ? `${by} had more than one`
         : mayWaitFor(one, now)
           ? "it waits for a day"
-          : isForRun(one, since)
-            ? null
-            : `it's older than this ${by}`;
+          : unanswered(one, answers).length
+            ? `it waits for their answer to ${unanswered(one, answers).join(" and ")}`
+            : isForRun(one, since)
+              ? null
+              : `it's older than this ${by}`;
   for (const one of its.filter(isDue)) {
     const left = one.stands === "next" && why(one);
     if (left) {
