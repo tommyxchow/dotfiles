@@ -1,7 +1,7 @@
 // Confetti as the Inbox clears, once a day: it bursts out of the check beside "Nothing needs you", behind the words, and
 // lands on the Inbox's bottom line. There it stays, still, until something needs you again, which sweeps it up for the day.
 // One question that came alone is no pile to be proud of: clearing it leaves the day's confetti for later. Every time, that one too,
-// the lamp over it goes from red to the light of the day (lamp.js).
+// the embers over it go out and the light of the day comes back (embers.js).
 // It isn't thrown while an agent's work has gone wrong. With the sidebar folded, another app in front or less motion asked for,
 // it's just lying there.
 //

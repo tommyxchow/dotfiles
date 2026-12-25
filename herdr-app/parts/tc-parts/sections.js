@@ -40,6 +40,7 @@ import { ROOM, placed } from "./zoom.js";
 import DocsMod from "./docs/main.js";
 import { aboutOf } from "./docs/about.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
+import { Embers } from "./side/embers.js";
 import { Inbox } from "./side/inbox.js";
 import { Usage } from "./side/usage-foot.js";
 import { agents } from "./docs/home-cards.js";
@@ -1673,6 +1674,32 @@ const LIGHT = {
         ];
       },
       { not: { chosen: "its color is its state" } },
+    ),
+    part(
+      "The embers along the Inbox's top edge, while something needs you",
+      (t) => {
+        const at = (stage, wide = 399) => {
+          const one = Object.assign(new Embers(none, none), { stage, goal: stage && 4 });
+          return div()
+            .relative()
+            .w(wide)
+            .h(44)
+            .overflow_hidden()
+            .bg(t.chrome)
+            .child(one.bank(t, wide))
+            .child(div().absolute().top(0).left(0).children(one.glowing(t, wide)))
+            .child(div().absolute().left(16).top(15).font_semibold().child("Inbox"));
+        };
+        return [
+          ["Lit", at(0)],
+          ["Lit, in a narrow sidebar", at(0, 268)],
+          ["Lit, in a wide one", at(0, 480)],
+          ["Going out, the first step", at(1)],
+          ["The second", at(2)],
+          ["The last", at(3)],
+        ];
+      },
+      { not: { over: "not something to press", down: "not something to press", chosen: "its color is its state" } },
     ),
     part(
       "A doc",

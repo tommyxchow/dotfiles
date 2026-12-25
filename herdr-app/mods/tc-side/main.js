@@ -500,7 +500,9 @@ export default class SheetSide extends View {
     return e.on_hover(on).on_mouse_move(({ bounds }, cx) => on(true, cx, bounds));
   }
   // The column all three are in. One that grows or shrinks moves the ones under it as it does.
-  column(agents, [inbox, spaces], cx) {
+  // The embers that glow are drawn over the Inbox here and not in it, since what spins in a view in a view draws the whole sidebar (embers.js).
+  column(agents, [inbox, spaces], { t, narrow, width }) {
+    const embers = narrow ? [] : (this.inside[0]?.inbox.embers.glowing(t, width) ?? []);
     return v_flex()
       .id("sheet-lists")
       .size_full()
@@ -513,7 +515,7 @@ export default class SheetSide extends View {
         this.split.total = tall;
         cx.notify();
       }) // Not for its width, which each step of a drag changes.
-      .child(div().w_full().flex_none().child(inbox))
+      .child(div().relative().w_full().flex_none().child(inbox).child(div().absolute().top(0).left(0).children(embers)))
       .child(div().w_full().flex_none().child(spaces))
       .child(v_flex().w_full().flex_1().min_h(0).child(agents));
   }
@@ -1073,7 +1075,7 @@ export default class SheetSide extends View {
           if (flips) cx.timer.after(0, tells);
           else if (!onlyLists) this.telling ??= cx.timer.after(hushed(), tells);
         }
-        return this.column(list, over, cx);
+        return this.column(list, over, { t, narrow, width });
       }
       default:
         return this.spaces ? this.spaceList(t, narrow, width, cx) : div().size_full();

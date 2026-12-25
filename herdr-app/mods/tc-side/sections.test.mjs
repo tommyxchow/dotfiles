@@ -3355,6 +3355,7 @@ test("the last of two answers throws the confetti once both have gone and left t
     let told = 0;
     side.inbox.turned = () => told++;
     row("inbox-list");
+    assert.ok(side.inbox.embers.lit, "its edge glows while something needs you");
     if (lies) press("recommend-all");
     else press("question-row-10", "choice-10-b");
     press(lies ? "send-all" : "send-10");
@@ -3376,8 +3377,41 @@ test("the last of two answers throws the confetti once both have gone and left t
     }
     assert.equal(row("question-row-10"), null);
     assert.deepEqual(there(), [lies, false]);
+    assert.ok(side.inbox.embers.out, "and has gone out");
     t.mock.timers.reset();
   }
+});
+
+test("the embers that glow are in the sidebar's own view, only while something needs you and it isn't folded, and a step of going out draws only them", async (t) => {
+  const { div } = await import("gpui-kit");
+  const { side } = await sidebar(399, { window: { visible: true, active: true } }, "lists"),
+    { embers } = side.inside[0].inbox,
+    glows = (narrow) =>
+      findAll(side.column(div(), [div(), div()], { t: theme(), narrow, width: narrow ? 48 : 399 }), (el) =>
+        String(el.arg).endsWith("ember.svg"),
+      ).length;
+  Object.assign(embers, { stage: 0, goal: 0 });
+  assert.ok(glows(false) > 15);
+  assert.equal(glows(true), 0);
+  Object.assign(embers, { stage: 4, goal: 4 });
+  assert.equal(glows(false), 0);
+
+  const page = await moving(t),
+    { inbox } = page.side,
+    told = [];
+  host.state.window = { visible: true, active: true };
+  page.row("inbox-list");
+  inbox.embers.paint({ notify: (one) => told.push(one) });
+  assert.ok(inbox.parts.views.get("embers").entity);
+  assert.deepEqual(told, [inbox.parts.views.get("embers").entity]);
+  t.mock.timers.reset();
+});
+
+test("the light of the day comes back over the Inbox at once, since a fade there draws the whole sidebar at each step", async (t) => {
+  const { row } = await moving(t);
+  row("inbox-list");
+  assert.equal(style(row("inbox-lamp"), "transition")[1].duration, 1);
+  t.mock.timers.reset();
 });
 
 test("two answers throw the confetti also when HQ drops their questions before they're known to have gone", async (t) => {

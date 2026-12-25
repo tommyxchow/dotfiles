@@ -1,6 +1,6 @@
 // The light over Home, Docs and the Inbox: one lamp at the top edge, over the headline. While something waits on you it's red. Otherwise
 // it's the light of the time of day, which turns too slowly to see (day-light.js has the colors and the times). So red means you, and any
-// other color is only the day.
+// other color is only the day. The sidebar's Inbox has only the day's: its red is embers along its edge (tc-side/embers.js).
 //
 // It changes at once, with nothing that moves. A wave of green rings as you finished looked like a radar and lagged (Tommy, 12/24), and
 // so would a slow turn from red to the day: Herdr lays out the whole panel for each step of a fade, and a second of that had three times
@@ -57,7 +57,7 @@ const soft = (share) => 1 - share * share * (3 - 2 * share);
 export function lamp(
   t,
   id,
-  { on, needs, x, wide, up = 0, room, inside = false, ends = 0, fades = FADES, ground },
+  { on, needs, x, wide, up = 0, room, inside = false, ends = 0, fades = FADES, ground, comes = COMES },
   now = Date.now(),
 ) {
   const { a, b, part: turned } = dayAt(now),
@@ -94,7 +94,7 @@ export function lamp(
     .h(tall - up)
     .overflow_hidden()
     .opacity(on ? 1 : 0)
-    .transition("opacity", COMES)
+    .transition("opacity", comes)
     .children([
       light(a, needs ? 0 : 1 - turned),
       light(b, needs ? 0 : turned),
