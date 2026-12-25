@@ -634,6 +634,24 @@ test("the tab bar is given the marks only the sidebar knows, and none for an age
   );
 });
 
+test("an agent's card says what it asks once, however its program spells it", async () => {
+  const said = (words) => ({ code: 0, stdout: `● ${words}\n\n> \n` }),
+    card = async (words) => {
+      const page = await sidebar({
+        workers: [worker("nav", { status: "blocked", report: { msg: "approve Bash: git push" } })],
+        reads: { nav: said(words) },
+      });
+      page.rest("nav");
+      await page.settle();
+      page.away("nav");
+      return text(page.rest("nav"));
+    };
+  const same = await card("Approve Bash: git push.");
+  assert.match(same, /Approve Bash: git push/);
+  assert.doesNotMatch(same, /Last said/);
+  assert.match(await card("The nav is ready."), /Last saidThe nav is ready\./);
+});
+
 test("resting on an agent shows its task, steps, last words, what it did today and how full it is", async () => {
   const screen = { code: 0, stdout: "● Bash(ls)\n  ⎿  a\n\n● The nav waits now.\n  Next is its test.\n\n> \n" },
     at = Date.now();

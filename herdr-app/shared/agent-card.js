@@ -94,6 +94,11 @@ export const cardFacts = (
   said,
   ...drawn(t, { work, context, did }),
 });
+// A program's own line starts with a small letter that ours has as a capital, and may go without the full stop.
+const sameWords = (...both) => {
+  const [one, other] = both.map((words) => words?.replace(/[.…\s]+$/, "").toLowerCase());
+  return one === other;
+};
 const label = (t, words) => div().text_color(t.dim).child(words);
 
 // What it's for leads where that's known, with whose it is small above it, since that's what tells one agent from the
@@ -392,7 +397,7 @@ export function agentCard(t, facts) {
             ),
           ),
       said &&
-        said !== doing &&
+        !sameWords(said, doing) &&
         past(
           cardWords(t, `card-said-${id}`, "Last said", wholeSentences(said), {
             copies: forChat(said, `${called(name, id)} (${id}), the last thing it said`),
