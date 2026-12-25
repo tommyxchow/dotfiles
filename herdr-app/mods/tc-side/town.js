@@ -54,13 +54,20 @@ const NAPS = 2.5 * HOUR;
 export const seasonOf = (at) =>
   ["winter", "spring", "summer", "fall"][Math.floor(((new Date(at).getMonth() + 1) % 12) / 3)];
 
-// What stands beside the houses for a part of the year (STANDS in town-stands.mjs), the most wanted first: its room and how tall it is, in
-// blocks. The tree is there from the first of December until the twelfth day of Christmas is over.
-const TREE = { name: "christmas", wide: 26, tall: 40 };
+// What stands beside the houses for a part of the year (STANDS in town-stands.mjs), the most wanted first: its room, how tall it is and how far
+// behind the houses' fronts its middle is, in blocks. Each season has one, and the tree is there too from the first of December until the twelfth
+// day of Christmas is over. To change what a season has, change its line here.
+const TREE = { name: "christmas", wide: 26, tall: 40, back: 13 };
+const OF_SEASON = {
+  winter: { name: "snowman", wide: 27, tall: 41, back: 11 },
+  spring: { name: "windmill", wide: 28, tall: 43, back: 9 },
+  summer: { name: "wheel", wide: 37, tall: 44, back: 6 },
+  fall: { name: "pumpkin", wide: 32, tall: 30, back: 12 },
+};
 export function standsOn(at) {
   const d = new Date(at),
     isTree = d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
-  return isTree ? [TREE] : [];
+  return [...(isTree ? [TREE] : []), OF_SEASON[seasonOf(at)]];
 }
 // The months with a fire in the houses.
 export const isCold = (at) => [10, 11, 0, 1].includes(new Date(at).getMonth());
@@ -121,11 +128,15 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
     // With something in nearly every hour the houses need some of the room beside them.
     spare = WIDE - count * (LEAST_WIDE + 1),
     side = isStrip ? Math.min(STRIP.side, Math.floor(spare / 2)) : SIZES[size].side,
-    // The one goes to the right of the houses, clear of the words over the town. A day that needs its room for houses goes without.
-    beside = standsOn(now)
-      .slice(0, 1)
-      .filter(({ wide }) => spare - (beats ? 26 : 0) - (isStrip ? 0 : side) >= wide + APART_FROM),
-    right = Math.max(side, ...beside.map(({ wide }) => wide + APART_FROM));
+    // The first goes to the right of the houses, clear of the words over the town, and in the small one the next to the left. A day that needs
+    // the room for houses goes without.
+    beside = [];
+  for (const one of standsOn(now).slice(0, isStrip ? 2 : 1)) {
+    const taken = beside.reduce((sum, { wide }) => sum + wide + APART_FROM, one.wide + APART_FROM);
+    if (spare - (beats ? 26 : 0) - (isStrip ? 0 : side) < taken) break;
+    beside.push(one);
+  }
+  const [right, left] = [0, 1].map((i) => Math.max(side, beside[i] ? beside[i].wide + APART_FROM : 0));
   // All of them get lower floors before one would make the card too tall.
   const floor = Math.max(
     3,
@@ -163,7 +174,7 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
       Math.max(
         ground + (isStrip ? STRIP.trees : TREES + WORDS.high - 8),
         beats ? LAUNCHED + 14 : 0,
-        ...beside.map(({ wide, tall }) => ground + (SLOPE[1] * wide) / 2 + tall + 4),
+        ...beside.map(({ back, tall }) => ground + SLOPE[1] * back + tall + 3),
         ...buildings.map((one) => roof(one) + (isStrip ? 2 : one.x < WORDS.wide ? WORDS.high : 9)),
       ),
     );
@@ -192,7 +203,7 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
     const padLeast = size === "S" ? 20 : 26,
       alley = size === "L" ? 0 : 1,
       alleys = alley * empty.filter((gap, i) => i && !gap && i !== pad).length,
-      room = WIDE - side - right - alleys - (pad === null ? 0 : padLeast);
+      room = WIDE - left - right - alleys - (pad === null ? 0 : padLeast);
     const usual = Math.max(
       LEAST_WIDE,
       Math.min(size === "M" && count > 9 ? 10 : SIZES[size].wide, Math.floor(room / count)),
@@ -206,16 +217,16 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
     while (wide.reduce((a, b) => a + b, 0) > room && Math.max(...wide) > LEAST_WIDE)
       wide[wide.indexOf(Math.max(...wide))]--;
 
-    let left = room - wide.reduce((a, b) => a + b, 0);
+    let over = room - wide.reduce((a, b) => a + b, 0);
     const open = empty.map((gap, i) => (i === pad ? 0 : Math.min(gap, 3))),
       opens = open.filter(Boolean).length,
-      padWide = pad === null ? 0 : padLeast + Math.max(0, Math.min(8, left - 7 * opens));
-    if (pad !== null) left -= padWide - padLeast;
-    left = Math.max(0, left);
+      padWide = pad === null ? 0 : padLeast + Math.max(0, Math.min(8, over - 7 * opens));
+    if (pad !== null) over -= padWide - padLeast;
+    over = Math.max(0, over);
     // On a slow day it's a small town with trees to both sides of it, not two houses at the ends of the picture.
     const idle = open.reduce((a, b) => a + b, 0),
-      share = Math.min(PARK, left / Math.max(1, idle)),
-      start = side + Math.floor(Math.max(0, left - idle * share) / 2),
+      share = Math.min(PARK, over / Math.max(1, idle)),
+      start = left + Math.floor(Math.max(0, over - idle * share) / 2),
       parks = [];
     let x = start,
       padAt = null;
@@ -244,16 +255,16 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
       return one;
     });
     // The rocket goes up between the houses and what stands beside them, which is else right next to the last one.
-    const stands = beside.map((one) => {
-      const from = pad === count ? WIDE - one.wide : x + APART_FROM;
-      return { ...one, x: from };
-    });
-    if (pad === count) padAt = x + ((stands[0]?.x ?? WIDE) - x) / 2;
-    else {
-      const from = stands.length ? stands[0].x + stands[0].wide : x;
-      if (WIDE - from > 4) parks.push({ x: from, wide: WIDE - from });
-    }
-    if (start > 6) parks.push({ x: 0, wide: start });
+    const stands = beside.map((one, i) => ({
+      ...one,
+      x: i ? start - APART_FROM - one.wide : pad === count ? WIDE - one.wide : x + APART_FROM,
+    }));
+    const [first, second] = stands,
+      ends = first ? first.x + first.wide : x,
+      begins = second?.x ?? start;
+    if (pad === count) padAt = x + ((first?.x ?? WIDE) - x) / 2;
+    else if (WIDE - ends > 4) parks.push({ x: ends, wide: WIDE - ends });
+    if (begins > 6) parks.push({ x: 0, wide: begins });
 
     return { buildings, parks, stands, pad: padAt };
   }
@@ -359,7 +370,7 @@ export function hoursOf({ buildings }) {
 }
 
 // What makes a picture another one, the day's holiday with its date. Raise DRAWING when the drawing itself changes, or the old one stays.
-export const DRAWING = 9;
+export const DRAWING = 10;
 export const keyOf = ({ rows, now, theme, beats, most }) => {
   const words = [
     DRAWING,

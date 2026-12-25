@@ -417,7 +417,14 @@ export function build(
   }
   // Over the snow, which would lie on every branch and bulb.
   for (const one of scene.stands)
-    STANDS[one.name](b, Math.round(one.x + one.wide / 2) - 2, front + Math.round(one.wide / 2), isSnowy ? 1 : 0, one);
+    STANDS[one.name](
+      b,
+      Math.round(one.x + (one.wide - SLOPE[0] * one.back) / 2),
+      front + one.back,
+      isSnowy ? 1 : 0,
+      one,
+      fires,
+    );
   if (scene.stands.some(({ name }) => name === "christmas")) for (const one of buildings) strung(b, one, front);
   fires.forEach(([x, y, z], i) => scene.isCold && plume(b, x, y + (isSnowy ? 1 : 0), z, CHIMNEY - 4, i + scene.seed));
   for (const { x, wide, top, items, isLast, naps, hasWho } of buildings)

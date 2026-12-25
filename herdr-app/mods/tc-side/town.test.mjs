@@ -211,18 +211,57 @@ test("a lit tree stands beside the houses from the first of December until the s
     [on(10, 30), on(11, 1), on(11, 31), on(0, 6), on(0, 7)].map((all) => all.includes("christmas")),
     [false, true, true, true, false],
   );
-  for (const [name, rows] of Object.entries({ none: [], ...DAYS }))
+});
+
+test("each season has one thing of its own beside the houses, at Christmas the small town has the tree too, and none is on a house or on the pad", () => {
+  const months = [0, 3, 6, 9, 11];
+  assert.equal(new Set(months.slice(0, 4).map((month) => standsOn(new Date(2026, month, 20))[0].name)).size, 4);
+  for (const [name, rows, month] of Object.entries({ none: [], ...DAYS }).flatMap((day) =>
+    months.map((m) => [...day, m]),
+  ))
     for (const isStrip of rows.length ? [false, true] : [true])
       for (const beats of isStrip ? [false] : [false, true]) {
-        const { stands, buildings, pad } = townOf({ rows, now: at(23, 50), beats, isStrip }),
-          why = `${name}${isStrip ? ", small" : ""}${beats ? ", beaten" : ""}`;
-        if (name !== "every hour") assert.equal(stands[0]?.name, "christmas", why);
+        const now = new Date(2026, month, 22, 23, 50).getTime(),
+          { stands, buildings, pad } = townOf({ rows, now, beats, isStrip }),
+          why = `${name} in ${month}${isStrip ? ", small" : ""}${beats ? ", beaten" : ""}`;
+        // Only a day with something in every hour has no room for one.
+        if (name !== "every hour") assert.equal(stands.length, isStrip && month === 11 ? 2 : 1, why);
         for (const { x, wide } of stands) {
           assert.ok(x >= 0 && x + wide <= WIDE, `${why}: ${x}`);
           for (const one of buildings) assert.ok(one.x + one.wide <= x || x + wide <= one.x, `${why}: on a house`);
           if (pad !== null) assert.ok(pad + 8 <= x || x + wide <= pad - 8, `${why}: on the pad`);
         }
       }
+});
+
+test("what stands beside the houses is whole in the picture, and in its own room", () => {
+  const cells = (month, stands) => {
+    const now = new Date(2026, month, 20, 12).getTime(),
+      scene = { ...townOf({ rows: [], now, isStrip: true }), isCold: false };
+    return { scene, ...build({ ...scene, stands: stands ?? scene.stands }, { season: "summer" }) };
+  };
+  for (const month of [0, 3, 6, 9, 11])
+    for (const one of cells(month).scene.stands) {
+      const { scene, blocks, deep } = cells(month, [one]),
+        bare = cells(month, []).blocks;
+      let parts = 0;
+      for (let z = 0; z < deep; z++)
+        for (let y = 0; y < BOX.tall; y++)
+          for (let i = 0; i < BOX.wide; i++) {
+            const cell = ((z * BOX.tall + y) * BOX.wide + i) * 4;
+            if ([0, 1, 2, 3].every((c) => blocks[cell + c] === bare[cell + c])) continue;
+            const x = i - BOX.left,
+              left = x + SLOPE[0] * (z - scene.front),
+              up = GROUND + y - BOX.under + SLOPE[1] * z;
+            parts++;
+            assert.ok(
+              left >= one.x - 1 && left <= one.x + one.wide,
+              `${one.name}: ${left} of ${one.x} and ${one.wide}`,
+            );
+            assert.ok(up + 1 <= scene.high, `${one.name}: ${up} of ${scene.high} up`);
+          }
+      assert.ok(parts > 500, one.name);
+    }
 });
 
 test("at Christmas there are lights on the tree and along the roofs, and they shine by day too", () => {
