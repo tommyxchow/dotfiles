@@ -25,7 +25,8 @@ all.loadedAt = Date.now();
 const BEAT = 8,
   STOOD = 34,
   QUIET = 220,
-  MOST = 30_000; // Then the step counts as never done, and the table has a dash for it.
+  MOST = 30_000, // Then the step counts as never done.
+  CUT = 2000; // As long after a draw that was cut off: Herdr shows its error there, and most often draws no more.
 
 // When the engine clears its memory, which stops everything, and one in the middle of a draw gets that cut off however short it is
 // (tc-side/clearing.js). Herdr doesn't say when, so this keeps something only a clearing throws away, and looks for it at each `div` a draw
@@ -228,7 +229,11 @@ async function timed(
   else DO[what]?.(args);
   if (wait) await cx.sleep(wait);
   else {
-    while (!hit() && Date.now() - from < MOST) await cx.sleep(16);
+    const cutOff = () => {
+      const last = pressed === null ? null : its().findLast((one) => one.at >= pressed);
+      return last?.cut && Date.now() - last.at > CUT;
+    };
+    while (!hit() && !cutOff() && Date.now() - from < MOST) await cx.sleep(16);
     await quiet(cx, from, counts);
   }
   if (act) all.todo[on] = null; // One that never got to its page isn't done in the middle of a later step.

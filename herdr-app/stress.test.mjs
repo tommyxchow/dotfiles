@@ -1,17 +1,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
+  NoAnswer,
+  SWEEPS,
+  askWindow,
   beside,
   clearedIn,
   counted,
   cutOff,
   doc,
+  heldFor,
+  inTurns,
   installsOf,
   neverShown,
+  onlyThese,
   sweepOf,
+  sweeper,
   sweepsFor,
   tableOf,
   talkOf,
+  talking,
   talksIn,
   typedIn,
   waitsOf,
@@ -118,6 +131,8 @@ test("typing is one try of every letter's draws, and one that never showed a let
   assert.equal(word(...Array(9).fill(step(9)), step(30)).over, false);
   assert.match(word(step(9), step(22), step(22), step(30)).says, /^OVER .*within 22ms/);
   assert.match(word(step(9), step(9, { never: true })).says, /^MISS/);
+  const cut = { panels: { "tc-docs": took([9], { cut: 1 }) }, never: true, cut: 1 };
+  assert.match(word(step(9), cut).says, /^OVER .*one cut off/, "a letter that was cut off is the panel's fault");
 });
 
 test("beside main, a sweep fails only for what's worse there, and one no longer over is fine", () => {
@@ -186,5 +201,159 @@ test("a clearing of the engine's memory in the middle of a draw is told with the
   assert.equal(
     clearedIn([[step({ ms: 30, inside: null }), step({ ms: 91, inside: "tc-docs" })], [step()]]),
     "The engine cleared its memory 2 times, 1 in the middle of a draw (tc-docs, 91ms).",
+  );
+});
+
+// A window as far as a run can tell: which space it's on, whether the panel at the side and the search are up, and whose code is in it.
+// A step for a page that isn't on screen gets no answer, as in the real one, and every draw is slow, so each screen has its second round.
+const here = dirname(fileURLToPath(import.meta.url));
+function aWindow({ answers = () => true } = {}) {
+  const its = { space: 0, panel: null, search: false, main: false, asked: [], swaps: 0 };
+  const sees = (mod) =>
+    mod === "tc-search"
+      ? its.search
+      : !its.search &&
+        (mod === "tc-docs" ? !its.space && !its.panel : !["tc-changes", "tc-files"].includes(mod) || its.panel === mod);
+  const does = ({ name, what, args = [], mod = "tc-docs", wait, whole }) => {
+    its.asked.push({ name, what, args, main: its.main });
+    if (what === "space") its.space = args[0];
+    const [command, more] = args;
+    if (command === "mod.open") its.search = !its.search;
+    if (command === "layout.show") its.panel = "tc-changes";
+    if (command === "layout.hide") its.panel = null;
+    if (command === "layout.select") its.panel = `tc-${more.child}`;
+    if ((!wait && !whole && !sees(mod)) || !answers(its)) throw new NoAnswer(`${name}: ${what} ${args[0]}`);
+    // A sweep is over whatever is on screen, and what isn't there never draws.
+    const slow = Array(6).fill(its.main ? 20 : 30);
+    return {
+      moved: 90,
+      panels: Object.fromEntries(
+        SWEEPS.flatMap(({ of }) => of)
+          .filter((panel) => sees(panel.split(" ")[0]))
+          .map((panel) => [panel, took(slow)]),
+      ),
+    };
+  };
+  return {
+    its,
+    run: (sweeps) =>
+      inTurns({
+        sweeps,
+        code: "mine",
+        older: here,
+        swap: async (from) => {
+          its.main = from === here;
+          its.swaps++;
+        },
+        sweep: sweeper({ steps: async (list) => list.map(does), say: async () => {}, to: async () => {}, zoom: 1 }),
+      }),
+  };
+}
+
+test("every screen is on screen again when it's timed with main's code, whichever came before it", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const { its, run } = aWindow(),
+    { out, stopped } = await run(SWEEPS);
+  assert.equal(stopped, undefined);
+  assert.equal(its.swaps, 2, "main's, and this code's once more");
+  assert.equal(out.length, SWEEPS.length);
+  for (const { says } of out) assert.match(says, /within 30ms.*main's: 20ms/);
+  assert.equal(its.search, false, "the search is closed again");
+  // A page that has more than one look keeps the last one, so each says which it's about.
+  for (const page of ["agents", "activity"])
+    for (const { name, first } of SWEEPS.filter(({ first = [] }) =>
+      first.some(({ args }) => args?.[0] === `tc-docs.page=${page}`),
+    ))
+      assert.ok(
+        first.some(({ args }) => args[0].startsWith(`tc-docs.${page}=`)),
+        name,
+      );
+});
+
+test("a step that gets no answer ends the run there, and says which it was and with whose code", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const typing = SWEEPS.find(({ name }) => name === "Typing in the list of docs"),
+    list = SWEEPS.find(({ name }) => name === "Over the list of docs");
+  const { its, run } = aWindow({ answers: ({ main, asked }) => !(main && asked.at(-1).args[0] === "in") }),
+    { out, stopped } = await run([typing, list]);
+  assert.equal(stopped, "Typing in the list of docs: type in, with main's code in the window");
+  assert.equal(its.asked.at(-1).args[0], "in", "nothing is asked after it");
+  assert.equal(out.length, 2, "what was timed before it is kept");
+  t.mock.method(console, "error", () => {});
+  const broken = inTurns({
+    sweeps: [list, typing],
+    tell: (says) => told.push(says),
+    sweep: {
+      first: async ({ name }) => {
+        if (name === typing.name) throw new Error("spawn hc ETIMEDOUT\n  at once");
+      },
+      once: async () => ({ moved: 90, panels: { "tc-docs": took([5]) } }),
+      last: async () => {},
+    },
+  });
+  const told = [];
+  assert.equal((await broken).stopped, "Typing in the list of docs: spawn hc ETIMEDOUT", "whatever it was that broke");
+  assert.match(told.join(), /^ok .*Over the list of docs[^,]*,/, "each line is told when it's known");
+  const first = await aWindow({ answers: () => false }).run([typing]);
+  assert.deepEqual([first.out, /main/.test(first.stopped)], [[], false]);
+});
+
+test("a step the window says nothing came of, or says nothing of at all, throws with the step's name", async () => {
+  const app = mkdtempSync(join(tmpdir(), "stress-test-")),
+    says = (n, one) => writeFileSync(join(app, `stress-out-${n}.json`), JSON.stringify([one])),
+    step = { name: "Typing in the list of docs", what: "type", args: ["inv"] };
+  try {
+    says(1, { name: step.name, never: false });
+    assert.equal((await askWindow(app, 1, step))[0].name, step.name);
+    says(2, { name: step.name, never: true, cut: 0 });
+    await assert.rejects(
+      askWindow(app, 2, step),
+      (error) => error instanceof NoAnswer && /list of docs: typing "inv" never showed$/.test(error.message),
+    );
+    says(4, { name: step.name, never: true, cut: 1 });
+    assert.equal((await askWindow(app, 4, step))[0].cut, 1, "one that was cut off did answer");
+    const began = Date.now();
+    await assert.rejects(askWindow(app, 3, { ...step, args: [""] }, 200), /clearing what was typed got no answer/);
+    assert.ok(Date.now() - began < 10_000);
+  } finally {
+    rmSync(app, { recursive: true, force: true });
+  }
+});
+
+test("--only keeps the screens it names, by panel or words, and refuses words that name none", () => {
+  const names = (words) => onlyThese(SWEEPS, words)?.map(({ name }) => name) ?? null;
+  assert.deepEqual(names("typing in the LIST, tc-changes"), ["Typing in the list of docs", "Over Changes"]);
+  assert.equal(names("tc-changes, nothing"), null);
+  assert.equal(names(" , "), null);
+});
+
+test("a run says how long it held the window and what for", () => {
+  assert.equal(
+    heldFor({ from: 0, ready: 40_000, over: 170_000, closed: 185_000 }),
+    "This held the timing window for 3:05 minutes: 40 seconds to open it, 130 to time, 15 to close it.",
+  );
+});
+
+test("only screens, with other options that don't go with them, are refused before anything is opened", () => {
+  const says = (...args) =>
+    spawnSync(process.execPath, [join(here, "stress.mjs"), ...args], { encoding: "utf8" }).status;
+  assert.equal(says("--only"), 2);
+  assert.equal(says("--only", "tc-changes", "5"), 2);
+  assert.equal(says("--only", "tc-changes", "--json", "x.json"), 2);
+  assert.equal(says("--only", "no such screen", "--code", here), 2, "and with --code it's the screens still");
+});
+
+test("sessions at work that can't be timed stop the run by that name, with main's code when it's in", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const its = { app: join(tmpdir(), "no-window", "home"), steps: async () => [], swap: async () => {} };
+  const { out, stopped } = await talking(its, "mine", here);
+  assert.deepEqual(out, []);
+  assert.match(stopped, /^Sessions at work: .*ENOENT/);
+  const stuck = async () => {
+    throw new NoAnswer("the swap");
+  };
+  assert.equal(
+    (await talking({ ...its, swap: stuck }, "mine", here, ["tc-docs"])).stopped,
+    "Sessions at work: the swap, with main's code in the window",
   );
 });

@@ -193,7 +193,7 @@ export function coreOf(dir) {
   if (!/^try-\d+-\d+$/.test(env.HC_SESSION)) throw new Error("the window has no core of its own");
   return (...args) =>
     new Promise((done, fail) =>
-      execFile("hc", args, { env, encoding: "utf8" }, (error, out, err) =>
+      execFile("hc", args, { env, encoding: "utf8", timeout: 60_000 }, (error, out, err) =>
         error ? fail(new Error(`hc ${args[0]}: ${err || error.message}`)) : done(out),
       ),
     );
