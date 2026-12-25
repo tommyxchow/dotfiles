@@ -133,6 +133,7 @@ import {
 } from "./shared/work-states.js";
 import { holdsOf, isPending, spelled, wordsOf } from "./pipeline.js";
 import { standsSince } from "./status-times.js";
+import { addNote } from "./shared/add-note.js";
 import { SHIPPED_WIDTH, shippedCard, shippedHills, shippedTown } from "./shipped-card.js";
 import { TownStrip, placeOf } from "./town-strip.js";
 import { dayIn } from "./town.js";
@@ -440,7 +441,8 @@ function statusesOf(list, all) {
 // When the statuses were last looked at, for the next copy of the sidebar, and how long a gap leaves the start of one unknown.
 const LOOKED = "agents.looked",
   PLACES = "agents.places", // Where each stands in the list (calm-order.js), for that copy too.
-  UNSEEN_MS = 60_000;
+  UNSEEN_MS = 60_000,
+  STOOD_LEAST = 10_000; // Any shorter, and it was let through by itself or you were right there.
 export class AgentList {
   constructor(cx, persist) {
     this.persist = persist;
@@ -567,6 +569,9 @@ export class AgentList {
         next = standsSince(was, one, now, now - last > UNSEEN_MS);
       this.seen.set(address, now);
       if (!next) continue;
+      // One that wasn't there at the last look can be another session by now, whose wait it never was.
+      const isSame = last === looked && now - last <= UNSEEN_MS && !(one.born > was?.at);
+      if (this.persist && isSame) this.noteStood(address, was, next, now);
       this.changed[address] = next;
       dirty = true;
     }
@@ -587,6 +592,17 @@ export class AgentList {
       }
     }
     if (this.persist) localStorage.setItem("agents.changed", JSON.stringify(this.changed));
+  }
+
+  // How long one stood waiting for you, for Analytics (day-notes.js), once it no longer does. With either end unknown it's left out.
+  noteStood(address, was, next, now) {
+    if (was?.s !== "blocked" || was.late || next.late || next.at - was.at < STOOD_LEAST) return;
+    const k = this.byAddr?.get(address);
+    addNote(
+      "stood",
+      { id: `${address}-${was.at}`, address, name: k ? nameOf(k) : address, from: was.at, to: next.at },
+      now,
+    );
   }
 
   isHq(a) {

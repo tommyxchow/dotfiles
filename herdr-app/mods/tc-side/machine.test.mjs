@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { busyFrom, counted, now, readMacSwap, readUnixList, readWindowsList, since, sums } from "./machine.mjs";
+import { KEEP_DAYS, dayOf } from "../../shared/activity.js";
+import { KINDS, noteFile, notesIn } from "../../shared/day-notes.js";
+import { busyFrom, counted, note, now, readMacSwap, readUnixList, readWindowsList, since, sums } from "./machine.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const NOW = 1_800_000_000_000;
@@ -133,4 +135,45 @@ test("a file it can't write, as while another window has it open, costs it nothi
   });
   assert.deepEqual([it.busy, it.memory], [50, 71]);
   assert.deepEqual(readdirSync(join(file, "..")), ["machine.json"]);
+});
+
+test("one reading a minute is noted for Analytics, in the file and the days its page reads", async () => {
+  const home = tempFolder("machine-"),
+    file = join(home, ".local", "state", "herdr-machine.json"),
+    read = (at) => notesIn(readFileSync(noteFile(home, "machine", at), "utf8"));
+  let time = NOW;
+  const look = () =>
+    now(9000, file, {
+      clock: () => time,
+      count: () => ({ idle: (time - NOW) / 2, total: time - NOW }),
+      wait: async (ms) => {
+        time += ms;
+      },
+      memory: async () => 71,
+    });
+  for (let i = 0; i < 13; i++) {
+    await look();
+    time += 10_000;
+  }
+  assert.deepEqual(
+    read(NOW).map(({ at, ...more }) => [Math.round((at - NOW) / 60_000), more]),
+    [0, 1, 2].map((minute) => [minute, { busy: 50, memory: 71 }]),
+  );
+});
+
+test("as a day begins, the notes that are older than what's kept go, of every kind", () => {
+  const home = tempFolder("machine-"),
+    folder = join(home, ".local", "state", "analytics"),
+    ago = (days) => new Date(NOW).setDate(new Date(NOW).getDate() - days);
+  for (const kind of KINDS)
+    for (const days of [KEEP_DAYS, KEEP_DAYS - 1, 1]) {
+      mkdirSync(join(folder, kind), { recursive: true });
+      writeFileSync(noteFile(home, kind, ago(days)), "{}\n");
+    }
+  writeFileSync(join(folder, "limits", "other.txt"), "");
+  note(folder, { at: NOW, busy: 1, memory: 2 });
+  const left = [KEEP_DAYS - 1, 1].map((days) => `${dayOf(ago(days))}.jsonl`);
+  assert.deepEqual(readdirSync(join(folder, "stood")), left);
+  assert.deepEqual(readdirSync(join(folder, "machine")), [...left, `${dayOf(NOW)}.jsonl`]);
+  assert.deepEqual(readdirSync(join(folder, "limits")), [...left, "other.txt"]);
 });
