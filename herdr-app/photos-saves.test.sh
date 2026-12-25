@@ -25,6 +25,10 @@ touch "$LOG.no-shot"
 if out="$(photos after changes)"; then fail "a photo that fails stops the run"; fi
 check "$(ls "$mine/after" | sed 's/-.*//' | sort -u)" files "a run that fails keeps the last set"
 rm "$LOG.no-shot"
+touch "$LOG.no-light"; mkdir "$tmp/also"
+if out="$(PHOTOS_ALSO="$tmp/also" photos after changes)"; then fail "a second photo that fails stops the run"; fi
+check "$(ls "$tmp/also")" changes-1920x1080-dark.png "PHOTOS_ALSO gets the photos a run took before it failed"
+rm "$LOG.no-light"
 
 mkdir -p "$sets/gone/before"; printf '%s\n' "$tmp/no-such-worktree" > "$sets/gone/checkout"
 photos after files >/dev/null

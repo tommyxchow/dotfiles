@@ -55,6 +55,7 @@ case "$cmd" in
       printf '%s\n' "${TRY_SIZE#*x}" > "$dir/tall"
       for mod in "$@"; do cat "$mod/main.js" >> "$LOG"; mkdir -p "$dir/home/mods/$(basename "$mod")/shared"; cp "$mod/main.js" "$dir/home/mods/$(basename "$mod")/"; done ;;
   shot) [ ! -f "$LOG.no-shot" ] || exit 1
+        [ ! -f "$LOG.no-light" ] || case "$1" in *-light.png) exit 1 ;; esac
         read -r look < "$dir/home/themes/ours.json"; printf 'theme %s\n' "$look" >> "$LOG"
         [ ! -f "$dir/home/mods/tc-side/own.js" ] || printf 'probed %s\n' "$(cat "$dir/home/mods/tc-side/own.js")" >> "$LOG"
         # A PNG's first bytes, 1920 wide and as tall as asked unless the screen is short.

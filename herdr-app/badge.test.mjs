@@ -430,7 +430,9 @@ function withGh(name, answers, waits = false) {
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
       require("fs").appendFileSync(${JSON.stringify(log)}, "finished\\n");
     }
-    process.stdout.write(${JSON.stringify(answers)}[args.includes("schedule") ? "nights" : args.slice(0, 2).join(" ")] ?? (args.includes("schedule") ? "[]" : ""));
+    const answers = ${JSON.stringify(answers)};
+    if (args.includes("schedule")) process.stdout.write(JSON.stringify(JSON.parse(answers.nights ?? "[]").slice(0, Number(args[args.indexOf("--limit") + 1]))));
+    else process.stdout.write(answers[args.slice(0, 2).join(" ")] ?? "");
     process.exit(0);
   }`,
   );
@@ -709,6 +711,27 @@ test("a nightly run that failed counts against the push it tested, and one that 
       ["called-off", "cancelled"],
       ["passed", "success"],
     ].map(([name, conclusion]) => sayThat(said(name, conclusion, jobs("CANCELLED", 0)), [`passed feat: ${sha}`], name)),
+  ]);
+});
+
+test("each nightly workflow counts by its own last run, and a push of another one doesn't clear it", async () => {
+  const { mine } = repos("two-nights"),
+    sha = git(mine, "rev-parse", "HEAD"),
+    night = (workflowName, conclusion, at) => run(sha, "completed", conclusion, at, { workflowName });
+  const said = async (name, ...nights) =>
+    Object.values(
+      (
+        await withGh(`two-nights-${name}`, {
+          "config get": "someone",
+          "run list": JSON.stringify([run(sha, "completed", "success", 9, { workflowName: "mac" })]),
+          "pr list": "[]",
+          nights: JSON.stringify(nights),
+        }).look(mine)
+      ).repos,
+    )[0].pushes.map((push) => push.state);
+  await Promise.all([
+    sayThat(said("window", night("mac", "success", 7), night("mac window", "failure", 6)), ["failed"]),
+    sayThat(said("fixed", night("mac window", "success", 7), night("mac window", "failure", 6)), ["passed"]),
   ]);
 });
 

@@ -1,0 +1,44 @@
+name: mac window
+
+# Our panels in the real Herdr window on a Mac, as pictures. A session starts it for a screen change with
+# `herdr-app/photos.sh mac <screen>`, which waits and brings them home, and it takes them all once a night.
+# Never on a push, since GitHub has few Macs. When none is free at night, the sidebar knows that isn't a failure. A name that starts with "mac" is one github-tests.mjs doesn't take for a line.
+on:
+  workflow_dispatch:
+    inputs:
+      screens:
+        description: What photos.sh takes, like "home docs"
+        type: string
+        default: all
+  schedule:
+    - cron: '53 10 * * *' # Before mac.yml, in the middle of the night.
+
+permissions:
+  contents: read
+
+jobs:
+  window:
+    name: window (macos)
+    runs-on: macos-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # photos.sh looks for the commit in common with main.
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # Several screens are several words.
+      - run: .github/mac-window.sh pictures $SCREENS
+        env:
+          SCREENS: ${{ inputs.screens || 'all' }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: mac-window
+          path: pictures
+          retention-days: 3

@@ -398,7 +398,7 @@ async function me(checkout) {
   );
 }
 
-// A run for a pull request isn't a push's. The last scheduled one, like a nightly run, counts against the push it tested, and only when it
+// A run for a pull request isn't a push's. The last scheduled one of each workflow, like a nightly run, counts against the push it tested, and only when it
 // failed and the same workflow hasn't passed on a push since.
 async function pushes(checkout) {
   const fields = "headSha,headBranch,status,conclusion,displayTitle,createdAt,updatedAt,url,workflowName",
@@ -407,7 +407,7 @@ async function pushes(checkout) {
     JSON.parse(
       await ask(["run", "list", "--user", who, "--event", event, "--limit", String(limit), "--json", fields], checkout),
     );
-  const [runs, nights] = await Promise.all([list("push", RUNS), list("schedule", 1).catch(() => [])]),
+  const [runs, nights] = await Promise.all([list("push", RUNS), list("schedule", 8).catch(() => [])]),
     titled = (night) => runs.find((one) => one.headSha === night.headSha)?.displayTitle ?? night.displayTitle;
   const since = (night) =>
     runs.some(
@@ -418,6 +418,7 @@ async function pushes(checkout) {
         one.createdAt > night.createdAt,
     );
   const failed = nights
+    .filter((one, i) => nights.findIndex((other) => other.workflowName === one.workflowName) === i)
     .filter((one) => one.conclusion === "failure" && !since(one))
     .map((one) => ({ ...one, displayTitle: titled(one), nightly: true }));
   return stillThere(

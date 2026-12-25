@@ -15,6 +15,9 @@
 #   photos.sh heavy [scene]...     our screens with far too much in them, and
 #   photos.sh few [scene]...       with next to nothing, for what grows without
 #                                  end or looks lost.
+#   photos.sh mac <screen>...      the last commit here on GitHub's Mac, at a
+#                                  MacBook's size, with nothing opened here
+#                                  (mac-photos.sh).
 #
 # Screens: sidebar home docs changes files search, or all. Photos go to
 # ~/.local/state/herdr-photos/<checkout>/<before or after>/, named
@@ -25,7 +28,7 @@ set -u
 
 # The first two sizes "Before a screen is done" in ui.md asks for: a quarter of
 # the 4K screen, and its left half.
-SIZES="1920x1080 1920x2160"
+SIZES="${PHOTOS_SIZES:-1920x1080 1920x2160}" # A MacBook's, on GitHub's Mac (.github/mac-window.sh).
 THEMES="dark light"
 # Each scene with the screens it shows. The setups: rail-home has the sidebar
 # folded, HQ, and Home on a half; the docs, changes and files scenes have the
@@ -53,12 +56,13 @@ die() {
 }
 
 usage() {
-  sed -n '6,22p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '6,25p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
 set_name="${1:-}"
 case "$set_name" in
+  mac) shift; exec bash "$here/mac-photos.sh" "$@" ;;
   before | after) shift; [ $# -gt 0 ] || usage ;;
   parts | heavy | few) shift; parts_wanted="$*"; set --; SIZES="1920x2160" ;; # The tall one, so whole lists are on it.
   *) usage ;;
@@ -148,6 +152,8 @@ clean() {
 }
 leave() {
   local code=$?
+  # What there is of a set that failed too, for GitHub's Mac, which nobody can look at after.
+  [ -z "${PHOTOS_ALSO:-}" ] || cp "$work/photos"/*.png "$PHOTOS_ALSO/"
   clean || code=1
   rm -f "$run$$"
   exit "$code"
@@ -325,7 +331,7 @@ arrange() {
     split-doc) docs_tab off; side_panel off; sidebar "$OPEN"; home_half on "$2" tc-docs.open=nav-flicker/plan.md ;;
     docs) home_half off; side_panel off; sidebar "$OPEN"; docs_tab on; app tc-docs.home ;;
     doc) home_half off; side_panel off; sidebar "$OPEN"; docs_tab on; app tc-docs.open=nav-flicker/plan.md ;;
-    changes) docs_tab off; home_half off; app tab.select --id "$repo_tab"; sidebar "$OPEN"; side_panel changes ;;
+    changes) docs_tab off; home_half off; app tab.select --id "$repo_tab"; sidebar "$OPEN"; side_panel changes; pause 2 ;; # It reads the repo with Git first, and gray bars hold as still as a page.
     files) docs_tab off; home_half off; app tab.select --id "$repo_tab"; sidebar "$OPEN"; side_panel files; app tc-files.open=src/nav.js; pause 1.2 ;; # The tree opens to it once it has listed src.
     search) docs_tab off; home_half off; side_panel off; sidebar "$OPEN"; open_search ;;
     page) home_half off; side_panel off; sidebar "$OPEN"; docs_tab on ;;
@@ -423,6 +429,8 @@ for size in $SIZES; do
       checked=1
       count=$((count + 1))
     done
+    # What the window's own frame leaves out, like a Mac's window buttons and menu bar.
+    [ -z "${PHOTOS_SCREEN:-}" ] || screencapture -x "$work/photos/$scene-$size-screen.png" || die "no photo of the screen for $scene"
   done
 done
 
