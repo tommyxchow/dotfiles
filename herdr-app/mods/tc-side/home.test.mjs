@@ -954,6 +954,23 @@ test("what Home shows is shared for a question on its own page in Docs too, and 
   assert.equal(told("test.asking").at, 90_000);
   host.state.shared["tc.docs.shows"] = shows;
 });
+test("the Inbox and Spaces aren't drawn again as the list of agents draws itself, only as it leaves them another height", async () => {
+  const { side, cx } = await part("lists"),
+    told = [];
+  cx.timer.after = (_ms, run) => void run(cx);
+  cx.notify = (one) => told.push(one);
+  const draw = () => {
+    told.length = 0;
+    side.render(cx);
+    return told.filter((one) => side.over.includes(one)).length;
+  };
+  draw();
+  assert.equal(draw(), 0, "as when the pointer goes over a heading");
+  side.split.total = 555;
+  assert.equal(draw(), 2);
+  assert.equal(draw(), 0);
+});
+
 test("a long list of agents doesn't copy a shared list again for each session", async (t) => {
   const workers = Array.from({ length: 24 }, (_, i) =>
     worker(`docs-${i}`, { status: ["blocked", "working", "done", "idle"][i % 4] }),

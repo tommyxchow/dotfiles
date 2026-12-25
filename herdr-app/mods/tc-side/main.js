@@ -1155,12 +1155,13 @@ export default class SheetSide extends View {
         // Herdr draws only the views it placed when a doc, a session or anything shared changes, so the ones in here are told.
         // Not in the middle of a slide, which another draw of the window would take a frame from. A fold can't wait for that: the
         // next draw would show the lists as they were.
-        // News of the terminals alone wakes them by itself, where they show any of it (shared/lists.js), so with nothing else new they're
-        // left alone. Ten seconds is for what this can't see.
+        // News of the terminals alone wakes them by itself, where they show any of it (shared/lists.js), and what the pointer does to a group's
+        // heading is nothing to them, so with nothing else new they're left alone. Ten seconds is for what this can't see.
         const { byLists } = this.motion,
           rest = Object.entries({
             "a write": writes(),
             "its width": width,
+            "its height": this.split.total,
             "the focus": focused(),
             "the window": window(),
             settings: settings(),
@@ -1172,7 +1173,7 @@ export default class SheetSide extends View {
             "the layout": layout(),
           }).map(([name, one]) => [name, JSON.stringify(one)]),
           news = rest.flatMap(([name, one], i) => (one === this.toldOf?.[i][1] ? [] : [name])),
-          onlyLists = byLists && !this.asked && !news.length && Date.now() - this.toldAt < 10_000,
+          onlyLists = !this.asked && !news.length && Date.now() - this.toldAt < 10_000,
           // Going to another tab is news to Spaces, and to the Inbox only by what it says goes with the tab.
           inTab = JSON.stringify(this.inside[0]?.inbox?.inTab()),
           onlySpaces = !this.asked && news.length && news.every((name) => PLACES.has(name)) && inTab === this.toldInTab;
