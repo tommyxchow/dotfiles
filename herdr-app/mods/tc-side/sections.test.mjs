@@ -1836,12 +1836,18 @@ test("a note its doc turns out to have is shown before it's sent, and never take
   assert.match(other.sent[0][2], /my own words/);
 });
 
+// As if the sidebar that was sending has said nothing for so long, in shared state or in the memory it had.
+function quietFor(kept, ms) {
+  kept.sending = Object.fromEntries(Object.keys(kept.sending).map((id) => [id, Date.now() - ms]));
+  globalThis.tcBeats?.clear();
+}
 // The Inbox of a copy that starts now. What keeps the typing goes by when its copy began, and here every copy shares the
 // one made as this file was loaded, which is long ago on a busy computer.
 async function startedOver(name) {
   const { Inbox } = await loadMod(`tc-side/inbox.js?${name}`),
     { keeps } = await import("./own-words.js");
   keeps.born = Date.now();
+  globalThis.tcBeats?.clear(); // The last copy's memory is gone, so only what it left in shared state says how long it's quiet.
   return Inbox;
 }
 test("words being typed go on after a reload, on the same question, once it's read", async () => {
@@ -3912,7 +3918,7 @@ async function reloaded(quiet) {
   const { BOARD_ANSWERS } = await import("../../shared/doc-answers.js"),
     kept = structuredClone(host.state.shared[BOARD_ANSWERS]),
     ran = [];
-  kept.sending = Object.fromEntries(Object.keys(kept.sending).map((id) => [id, Date.now() - quiet]));
+  quietFor(kept, quiet);
   const again = async () => {
       const next = await open({
         files: { [BOARD]: THREE, [PICKS]: "# Picks" },
@@ -4004,11 +4010,13 @@ for (const [has, sent] of [
     assert.deepEqual([out, lost, sending], [{}, [], {}]);
   });
 test("a message that isn't there yet is waited for as long as it can still arrive", async () => {
-  const page = await reloaded(20_000);
-  host.state.arrived = () => "no";
+  const page = await reloaded(45_000);
+  let looked = 0;
+  host.state.arrived = () => (looked++, "no");
   page.looks();
   page.looks();
   for (let i = 0; i < 8; i++) await settle();
+  assert.ok(looked > 0);
   assert.deepEqual([page.ran, page.failed("10"), page.row("question-10")], [[], null, null]);
 });
 test("a send another window is still at is left to it", async () => {
@@ -4023,6 +4031,107 @@ test("a send another window is still at is left to it", async () => {
   woke.keep({ sending: { hq: Date.now() - 61_000 } });
   woke.looks();
   assert.equal(woke.failed("10"), null, "it was heard of in between");
+});
+
+test("a send that takes minutes draws the window again for it only every 20 seconds, and still says it's on its way", async (t) => {
+  const page = await slowly();
+  page.press("recommend-all", "send-10");
+  await settle();
+  const { answering } = page.sections,
+    { writes } = await import("../../shared/one-read.js"),
+    stamp = () => host.state.shared["tc.side.answers"].sending.hq;
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const before = writes();
+  let oldest = 0;
+  for (let i = 0; i < 24; i++) {
+    now += 5000;
+    answering.renew();
+    oldest = Math.max(oldest, now - stamp());
+  }
+  assert.ok(writes() - before <= 6 * 2, `${writes() - before} writes in two minutes`);
+  assert.ok(oldest <= 25_000, `${oldest} ms without a word`);
+});
+test("a doc that loses its mark during a send, as one that's moved onto its path takes, has it back at the next look", async (t) => {
+  const page = await slowly(),
+    { sendUnderWay, ANSWERS } = await import("../../shared/doc-answers.js"),
+    { answering } = page.sections,
+    doc = { key: "~/.claude/plans/picks.md" };
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const ask = { id: "1", boardKey: "1|x", title: "look", options: [], board: [], path: PICKS },
+    going = {
+      group: { id: "hq", to: { address: "t1", name: "HQ" }, asks: [ask] },
+      id: "side-1-1",
+      asks: [ask],
+      comments: [],
+    };
+  answering.outgoing.set("hq", going);
+  answering.remember("hq", { id: going.id, to: "HQ", at: "t1", asks: [ask], next: [], words: "1a" });
+  answering.markSending(going, now);
+  assert.equal(sendUnderWay(doc), true);
+  for (const lost of [{}, { [doc.key]: { from: null, said: {} } }]) {
+    host.state.shared[ANSWERS] = lost;
+    assert.equal(sendUnderWay(doc), false);
+    now += 5000;
+    answering.renew();
+    assert.equal(sendUnderWay(doc), true, "Docs could send the same answer meanwhile");
+  }
+  // One Docs is sending from that doc is left alone, and it's held again as soon as that is over.
+  host.state.shared[ANSWERS] = { [doc.key]: { from: null, said: {}, sending: now, sendId: "page-1" } };
+  now += 5000;
+  answering.renew();
+  assert.equal(host.state.shared[ANSWERS][doc.key].sendId, "page-1");
+  host.state.shared[ANSWERS] = { [doc.key]: { from: null, said: {}, sending: null, sendId: null } };
+  now += 5000;
+  answering.renew();
+  assert.equal(sendUnderWay(doc), true);
+});
+test("a clock that's set back during a send doesn't keep a sidebar that reloads from taking it over", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const page = await slowly();
+  host.state.boxes = () => "empty";
+  page.press("recommend-all", "send-10");
+  await settle();
+  now -= 3_600_000;
+  for (let i = 0; i < 6; i++) {
+    now += 5000;
+    page.sections.answering.renew();
+  }
+  const next = await open({
+    files: { [BOARD]: THREE, [PICKS]: "# Picks" },
+    shared: { ...host.state.shared },
+    hc: async () => ({ code: 0, stdout: "", stderr: "" }),
+  });
+  host.state.arrived = () => "yes";
+  let quiet = 0;
+  while (quiet < 120 && !next.sections.answering.outgoing.has("hq")) {
+    quiet += 5;
+    now += 5000;
+    next.sections.answering.resume(next.cx);
+  }
+  assert.ok(quiet <= 60, `${quiet} s`);
+});
+test("a sidebar that reloads takes a send over once the one that sent it is quiet, and never while another is at it", async (t) => {
+  const page = await reloaded(0),
+    { out } = page.shared(),
+    beats = globalThis.tcBeats;
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const isLeft = (stamp, beat) => {
+    page.keep({ sending: { hq: now - stamp } });
+    beats.clear();
+    if (beat !== null) beats.set(out.hq.id, now - beat);
+    page.sections.answering.quiet.clear();
+    page.looks();
+    page.looks();
+    return !page.sections.answering.outgoing.has("hq");
+  };
+  assert.equal(isLeft(24_000, 4000), true, "the last sidebar was there a moment ago");
+  assert.equal(isLeft(24_000, null), true, "one in another engine says so only every 25 seconds");
+  assert.equal(isLeft(24_000, 60_000), true, "one in another engine took it over since");
+  assert.equal(isLeft(24_000, 13_000), false, "the last sidebar is gone");
 });
 
 test("a question HQ words another way while its answer is on the way isn't sent twice, and counts as sent", async () => {
@@ -7527,7 +7636,7 @@ test("an answer that arrived is over once HQ has taken its question off, note an
     await settle();
     const kept = structuredClone(host.state.shared["tc.side.answers"]),
       ran = [];
-    kept.sending = Object.fromEntries(Object.keys(kept.sending).map((id) => [id, Date.now() - 66_000]));
+    quietFor(kept, 66_000);
     const next = await open({
         files: { [BOARD]: `## Needs you\n${others}`, [PICKS]: "# Picks" },
         shared: { ...host.state.shared, "tc.side.answers": kept },
@@ -7595,7 +7704,7 @@ test("a note on its own that a reload cut off is over by itself, whether its ses
     const kept = structuredClone(host.state.shared["tc.side.answers"]),
       ran = [];
     assert.equal(Object.keys(kept.out).length, 1);
-    kept.sending = Object.fromEntries(Object.keys(kept.sending).map((id) => [id, Date.now() - 66_000]));
+    quietFor(kept, 66_000);
     const next = await open({
         files: { [BOARD]: "## Needs you\n- 10. nav-menu: menu look (a, pick: three sections / b: one list).\n" },
         shared: { ...host.state.shared, "tc.side.answers": kept },

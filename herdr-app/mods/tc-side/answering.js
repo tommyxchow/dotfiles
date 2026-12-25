@@ -52,7 +52,7 @@ import {
   sameAs,
   went as sentNow,
 } from "./shared/sent-back.js";
-import { deliver, hasArrived, isLate, lostSays } from "./shared/deliver.js";
+import { deliver, hasArrived, isLate, lostSays, SAID_MS } from "./shared/deliver.js";
 import { NEXT } from "./shared/motion.js";
 
 // When the newest answer typed in chat that was looked at here was given, so none is taken twice, and the ones
@@ -88,7 +88,15 @@ const keepOwn = (change) => setShared(OWN, { ...own(), ...change });
 // How long a line HQ took off its board is known by, in case its number comes back as another question.
 const GONE_MS = 86400_000;
 // A send says it's under way every few seconds (`renew`), so one this long without a word has lost the sidebar that sent it.
-const LOST_MS = 12_000;
+const LOST_MS = 12_000,
+  RENEW_MS = SEND_LIMIT / 3;
+// It says so here, by the send's name, which a sidebar that reloads finds in the same script engine. Shared state has it only every
+// `RENEW_MS`: each write there draws every panel, and an answer can wait minutes for its session (2026-12-24, every five seconds then).
+const beats = (globalThis.tcBeats ??= new Map());
+// How long since a send was heard of, for certain. A word in shared state that's newer than ours is from another engine, which says so
+// only that often, so it can be at it still.
+const quietFor = (id, last) =>
+  Date.now() - (beats.get(id) >= last ? beats.get(id) : Math.min(Date.now(), last + SAID_MS));
 const without = (all, key) => {
   const { [key]: _gone, ...rest } = all;
   return rest;
@@ -975,7 +983,16 @@ export class Answering {
   // question's doc is held by its path too, since Docs may read the doc for the first time during
   // the send, and could then send the same pick. `id` names the send, so a doc moved during it is found, and each doc's
   // part has a name of its own, so one's answers are never left in another that is held with it.
-  markSending({ group, id, comments = [] }, at) {
+  markSending(going, at) {
+    const { group, id } = going;
+    if (at) beats.set(id, at);
+    else beats.delete(id);
+    const marks = this.marksOf(going, at);
+    keepOwn({ sending: at ? { ...own().sending, [group.id]: at } : without(own().sending, group.id) });
+    for (const { place, sendId, goes } of marks) keepAnswers(place, { sending: at, sendId: at && sendId, goes });
+  }
+  // The marks a send has in what Docs keeps, as { place, sendId, goes }: those to leave while it's under way, or those to take off.
+  marksOf({ group, id, comments = [] }, at) {
     const { asks = [], next = [] } = own().out[group.id] ?? {},
       mine = (doc) =>
         [...asks, ...next].filter((ask) => (ask.doc?.key ?? (ask.path && docAt(ask.path).key)) === doc.key);
@@ -986,21 +1003,32 @@ export class Answering {
       at && mine(doc).every((ask) => ask.doc)
         ? Object.fromEntries([...mine(doc).map((ask) => [ask.key, ask.pressed ?? ask.at]), ...ways(doc)])
         : null;
-    keepOwn({ sending: at ? { ...own().sending, [group.id]: at } : without(own().sending, group.id) });
-    for (const doc of [
-      ...docsOf(group),
-      ...comments.filter(({ key }) => !docsOf(group).some((doc) => doc.key === key)),
-    ])
-      for (const place of sentAs(doc, idIn(id, doc)))
-        if (
-          at
-            ? (mine(doc).length || ways(doc).length) && !isAnothers(place, idIn(id, doc))
-            : answersTo(place).sendId === idIn(id, doc)
-        )
-          keepAnswers(place, { sending: at, sendId: at && idIn(id, doc), goes: goes(doc) });
+    return [...docsOf(group), ...comments.filter(({ key }) => !docsOf(group).some((doc) => doc.key === key))].flatMap(
+      (doc) => {
+        const sendId = idIn(id, doc);
+        return sentAs(doc, sendId)
+          .filter((place) =>
+            at
+              ? (mine(doc).length || ways(doc).length) && !isAnothers(place, sendId)
+              : answersTo(place).sendId === sendId,
+          )
+          .map((place) => ({ place, sendId, goes: goes(doc) }));
+      },
+    );
   }
+  // Every mark is looked at each time, since one can be lost, as with a doc that's moved onto its path. Only then, or once one is
+  // old or from before the clock was set back, are they written.
   renew() {
-    for (const going of this.outgoing.values()) this.markSending(going, Date.now());
+    const now = Date.now(),
+      isFresh = (at) => at <= now && now - at < RENEW_MS;
+    for (const going of this.outgoing.values()) {
+      beats.set(going.id, now);
+      const isHeld = this.marksOf(going, now).every(({ place, sendId }) => {
+        const kept = answersTo(place);
+        return kept.sendId === sendId && isFresh(kept.sending);
+      });
+      if (!isHeld || !isFresh(own().sending[going.group.id])) this.markSending(going, now);
+    }
   }
 
   // What has been on its way for long enough to say so, as { group, asks } by the session it's for.
@@ -1255,7 +1283,7 @@ export class Answering {
   resume(cx) {
     for (const [id, was] of Object.entries(own().out)) {
       const last = own().sending[id] ?? 0;
-      if (this.outgoing.has(id) || Date.now() - last < LOST_MS) {
+      if (this.outgoing.has(id) || quietFor(was.id, last) < LOST_MS) {
         this.quiet.delete(was.id);
         continue;
       }

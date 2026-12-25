@@ -158,8 +158,8 @@ export function lostSays(ones) {
 // given, so only past that does none there mean it never will. `text` is the message, `since` when its Send was pressed, `last` when
 // its panel last said it was sending, and `until` when that limit is over where it's a longer one. Where nothing can tell it fails
 // with `maybe`, and you're asked.
-const SAID_MS = 25_000, // A panel says it's sending at least this often.
-  LOOKS = 3; // One can fail on a busy computer.
+export const SAID_MS = 25_000; // A panel says it's sending at least this often.
+const LOOKS = 3; // One can fail on a busy computer.
 export async function hasArrived(address, { text, since, last, until = 0 }, cx) {
   const over = Math.max(until, last + SAID_MS + BEHIND_MS);
   for (let wait = STEP_MS, failed = 0; ;) {
