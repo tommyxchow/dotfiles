@@ -551,6 +551,8 @@ A cloud session has no screen and no graphics card, and Herdr draws there all th
   screen; and builds a Herdr home from this checkout's panels in `~/.local/state/herdr-cloud`, a new one after each edit to them. It never touches `~/.config/herdr-app`, a core of yours, or a
   screen it didn't start.
 - **It needs the network** to `releases.herdr.dev`, for Herdr and its core, and to Ubuntu's `archive.ubuntu.com` and `security.ubuntu.com`. Nothing comes from GitHub.
+  The environment has to allow the first one by name: a session on 2026-12-25 was refused it (403), and `cloud.sh` then stops with `herdr failed`. Say so in
+  the report and don't look for a way around it, since only the owner can add it in the environment's settings.
 - **To have it ready before a session starts**, the environment's setup script can run `herdr-app/cloud.sh` in its clone of this repo, about 12 seconds. Nobody
   has tried that yet. The screen wouldn't outlive it, and the next call starts one in under a second.
 - **Trust there**: layout, colors, fonts, icons, words, light and dark, clicks, hovering, scrolling, typing, sizes, and nearly every test.
@@ -560,8 +562,8 @@ A cloud session has no screen and no graphics card, and Herdr draws there all th
 - **Don't trust there**: how smooth or fast it feels, since the processor draws what a graphics card does on a PC. `stress.mjs` runs there and its
   comparison with main holds, since both are timed in the same window. Its limits don't: `--pointer` called three screens over on code no
   panel of which had changed, and main's came out the same.
-- **What isn't there**: the town in the sidebar, since the hidden Chrome that draws it doesn't start for root, which a cloud session is. The time is UTC. And how
-  Windows or a Mac does something, like the title bar, the clipboard or a notification, is still looked at on one.
+- **What is still looked at on a PC**: the hills at the sidebar's bottom, which nobody has seen in a cloud session, and how Windows or a Mac does something,
+  like the title bar, the clipboard or a notification. The time there is UTC.
 
 ## Customizing
 

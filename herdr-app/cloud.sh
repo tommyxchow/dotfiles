@@ -30,13 +30,27 @@ mkdir -p "$state"
 export PATH="$HOME/.local/bin:$PATH"
 
 # Runs one part and says how long it took, with what it wrote only when it failed.
+running=""
 part() {
   local name="$1" began="$SECONDS"
   shift
-  # Without the lock below, or the screen it starts would hold that for good.
-  "$@" > "$state/$name.log" 2>&1 </dev/null 9>&- || { tail -n 20 "$state/$name.log" >&2; die "$name failed (all of it: $state/$name.log)"; }
+  # In the background, since a shell that waits for a program hears of a stop only once that's done.
+  "$@" > "$state/$name.log" 2>&1 </dev/null &
+  running=$!
+  wait "$running" || { tail -n 20 "$state/$name.log" >&2; die "$name failed (all of it: $state/$name.log)"; }
+  running=""
   printf '%s: %ss\n' "$name" "$((SECONDS - began))"
 }
+# Stopped halfway, it goes only once the part has cleaned up after itself, so the lock below isn't free before that.
+stopped() {
+  trap '' INT TERM HUP # A second one would cut that short.
+  [ -z "$running" ] || { kill "$running" 2>/dev/null || true; wait "$running" || true; }
+  exit 1
+}
+trap stopped INT TERM HUP
+# What can stay up, or start something that does, goes without that lock, or it would hold it for good.
+herdr-app() { command herdr-app "$@" 9>&-; }
+hc() { command hc "$@" 9>&-; }
 
 has_packages() { [ "$(dpkg-query -W -f '${db:Status-Status}\n' $packages 2>/dev/null | grep -cx installed)" = "$(set -- $packages; echo $#)" ]; }
 get_packages() {
@@ -45,7 +59,7 @@ get_packages() {
   $sudo apt-get update -qq && $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $packages
 }
 # Read before it runs, so half a download is never run.
-get_herdr() { curl -fsSL "$installer" -o "$state/install.sh" && sh "$state/install.sh"; }
+get_herdr() { curl -fsSL "$installer" -o "$state/install.sh" && sh "$state/install.sh" 9>&-; }
 
 # Every window and core started from here on is a test one: it draws on the processor, counts nothing and updates nothing.
 windows_env() {
@@ -66,14 +80,18 @@ screen_up() {
 start_screen() {
   # It picks a free number itself. Room for a window as large as a 4K screen, since a larger one is cut to it.
   rm -f "$state/display.new"
-  setsid nohup Xvfb $screen_options 3>"$state/display.new" >"$state/xvfb.log" 2>&1 </dev/null &
-  local pid=$! tries=0
+  setsid nohup Xvfb $screen_options 3>"$state/display.new" >"$state/xvfb.log" 2>&1 </dev/null 9>&- &
+  local pid=$!
+  screen_comes_up "$pid" || { kill "$pid" 2>/dev/null || true; return 1; }
+}
+screen_comes_up() {
+  local tries=0
   until [ -s "$state/display.new" ]; do
     tries=$((tries + 1))
     [ "$tries" -lt 100 ] || return 1
     sleep 0.1
   done
-  printf ':%s %s\n' "$(cat "$state/display.new")" "$pid" > "$state/display"
+  printf ':%s %s\n' "$(cat "$state/display.new")" "$1" > "$state/display"
   # Its pointer starts in the middle, where it would light up a row in every picture. With no -noreset it's back there once xdotool is done.
   DISPLAY=":$(cat "$state/display.new")" xdotool mousemove 9999 9999
   screen_up
@@ -86,8 +104,8 @@ home_for_now() {
     cd "$repo" && find herdr-app/mods herdr-app/shared herdr-app/themes herdr-app/*.* fonts -type f -exec cksum {} + | sort
   } | cksum | sed "s|^\([0-9]*\).*|$state/home-\1|"
 }
-# In a shell of its own, so the name of its core is gone from the command's surroundings.
-make_home() (
+# As a part it has a shell of its own, so the name of its core is gone from the command's surroundings.
+make_home() {
   made=1
   window=""
   export HC_SESSION="cloud-first-$$"
@@ -99,7 +117,7 @@ make_home() (
   trap 'exit 1' INT TERM HUP
   ! fill_home || made=0
   exit "$made"
-)
+}
 clean_up() {
   [ -z "$window" ] || kill "$window" 2>/dev/null || true
   hc server stop || true
@@ -111,7 +129,7 @@ fill_home() {
   rm -rf "${home:?}"
   mkdir -p "$home"
   # Herdr writes its own layouts, keys and settings as it first opens, and ours are made from those.
-  HERDR_APP_HOME="$home" setsid nohup herdr-app >"$state/first.log" 2>&1 </dev/null &
+  HERDR_APP_HOME="$home" setsid nohup herdr-app >"$state/first.log" 2>&1 </dev/null 9>&- &
   window=$!
   until HERDR_APP_HOME="$home" herdr-app status >/dev/null 2>&1; do
     tries=$((tries + 1))
@@ -143,15 +161,21 @@ began=$SECONDS
 exec 9>"$state/lock"
 flock 9
 has_packages || part packages get_packages
-command -v herdr-app >/dev/null 2>&1 && command -v hc >/dev/null 2>&1 || part herdr get_herdr
+# As programs, since the two have a function by their name here.
+type -P herdr-app >/dev/null && type -P hc >/dev/null || part herdr get_herdr
 home="$(home_for_now)"
 windows_env
 screen_up || part screen start_screen
 read -r DISPLAY _ < "$state/display"
 export DISPLAY HERDR_CLOUD_SCREEN="$DISPLAY"
-[ -f "$home.made" ] || part panels make_home
-# The mark says it's whole, and when it was last used, so the ones a day old can go.
+# The mark says it's whole, and when it was last used, so the ones a day old can go. In it is each panel that this Herdr is too old for, which
+# the home then lacks, and every call says so.
+if [ ! -f "$home.made" ] || [ ! -d "$home" ]; then
+  part panels make_home
+  grep 'WARN.*update Herdr' "$state/panels.log" > "$home.made" || true
+fi
 touch "$home.made"
+cat "$home.made" >&2
 find "$state" -maxdepth 1 -name 'home-*.made' -mmin +1440 | while read -r mark; do rm -rf "$mark" "${mark%.made}"; done
 exec 9>&-
 [ $# -gt 0 ] || { printf '%s is ready in %ss: cloud.sh <command...> runs one with it\n' "$(herdr-app --version)" "$((SECONDS - began))"; exit 0; }

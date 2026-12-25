@@ -104,7 +104,7 @@ export function reaches(command, home, unsaid = true) {
   // One in the temp folder has another name there: /tmp/look in Git Bash, and /private/tmp/look or /var/folders/x/look on a Mac.
   for (const [path] of said.matchAll(/\/(?:tmp|var)\/[^\s"';&|)]+/g))
     if (`${path}/`.includes(`/${basename(dir)}/`)) return true;
-  if (!/herdr_app_home|pointer\.ps1|try-safe/.test(said)) return false;
+  if (!/herdr_app_home|pointer\.(?:ps1|sh)|try-safe/.test(said)) return false;
   const named = set.get("HERDR_APP_HOME");
   return unsaid && (!named || named.includes("$") || !/^([a-z]:)?[\\/]/i.test(named));
 }

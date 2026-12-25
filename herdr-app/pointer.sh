@@ -9,10 +9,15 @@ set -u
 }
 window="$(xdotool search --onlyvisible --pid "$1" 2>/dev/null | tail -n 1)"
 [ -n "$window" ] || { echo "pointer.sh: that program has no window" >&2; exit 1; }
-to() { xdotool mousemove --window "$window" "$@"; }
+# The two dashes are for a spot left of the window, whose minus would be an option.
+to() { xdotool mousemove --window "$window" -- "$@"; }
 # Ctrl stays down until the next line, or what it lights up would be gone before a photo of it.
 ctrl=""
 let_go() { [ -z "$ctrl" ] || xdotool keyup ctrl; ctrl=""; }
+# The screen lives on after this, and win.mjs and stress.mjs stop it with a kill. So no key or button stays down for the next window, and the
+# pointer goes out of the way, or it would light up a row there.
+trap 'xdotool keyup ctrl mousemove 9999 9999 mouseup 1 mouseup 3' EXIT
+trap 'exit 0' TERM INT HUP
 echo ready
 while IFS= read -r line; do
   let_go
@@ -47,6 +52,3 @@ while IFS= read -r line; do
   esac
   echo ok
 done
-let_go
-# Out of the way once its program is done, or it would still light up a row of the next window.
-xdotool mousemove 9999 9999
