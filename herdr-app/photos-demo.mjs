@@ -2,7 +2,7 @@
 // and nothing real is ever in one. Run: node photos-demo.mjs <empty folder>
 //
 // It holds docs of each kind, and a repo with a change of each kind in it. With
-// `parts`, `heavy` or `few` and the same folder it adds what those sets of photos.sh need. With `reviews <set>`, `cloud <set>`, `pushes <set>` or `why` it prints a stand-in
+// `parts`, `heavy`, `board` or `few` and the same folder it adds what those sets of photos.sh need. With `reviews <set>`, `cloud <set>`, `pushes <set>` or `why` it prints a stand-in
 // for tc-side's reviews.mjs, cloud.mjs, badge.mjs or failure.mjs, whose answer is made up, so your own pull requests are never asked for or in a photo. The sessions in it
 // are stand-ins.mjs.
 
@@ -414,6 +414,143 @@ function addHeavy(home) {
     );
 }
 
+// Your requests as they are after a few busy days, about 90 in every place one can stand, with 40 not started.
+const REQUESTS = {
+  "needs-you": [
+    "Pick the plan for new accounts|The first sign-in asks for it, and waits on you.",
+    "Try the parcel page on your phone|Open two orders and swipe between them.",
+    "Say if the old export page can go|Nobody has opened it for 40 days.",
+  ],
+  working: [
+    "Search finds an order by its street|Typing half a street finds it too; the speed is left|search-speed",
+    "Every country rounds its own tax|Twelve of 27 countries are done|tax-rules",
+    "Receipts say who paid||receipts",
+    "Make the refund page twice as fast|It took 2.1 seconds and takes 1.4 now|refund-speed",
+    "Move the help pages beside the cart||help-pages",
+    "Say which parcel is late before the customer asks us about it|It reads the carrier's times every ten minutes|late-parcels",
+    "One color for a warning everywhere||warning-color",
+  ],
+  next: [
+    "Sort orders by when they leave",
+    "A dark theme for the invoice PDF",
+    "Remember the last filter on Orders",
+    "Show the week's returns as a chart",
+    "Tell me when a card is about to expire",
+    "Print two labels on one page",
+    "Undo for a deleted note",
+    "A shortcut for the next order",
+    "Shorter words on the empty cart",
+    "Copy a whole address with one press",
+    "Group the parcels by carrier",
+    "Keep my place when I go back to a long list of orders, and mark the one I was reading",
+    "Warn before two people edit one order",
+    "Bigger buttons on the packing screen",
+    "Show who changed a price",
+    "Import last year's customers",
+    "A page for a carrier's own times",
+    "Let a customer change their address after paying",
+    "Say how long a refund takes",
+    "One search for orders and customers",
+  ],
+  later: [
+    "Look at the new tax rules|From DAY on",
+    "Renew the shop's certificate|From DAY on",
+    "Count the stock again|After the sale, on DAY",
+  ],
+  live: [
+    "The date and time under a parcel's number",
+    "The banner asks customers to check their email",
+    "Orders load twice as fast",
+    "Round the totals in billing",
+    "A check before the receipts go out again",
+    "Empty rows are gone from the export",
+    "The cart keeps its things after a restart",
+    "The size chart opens in place",
+    "A price with no cents has no dot",
+    "The search box keeps the last words",
+    "Late parcels are at the top",
+    "Two taps less to refund",
+    "The phone number is a link",
+  ],
+  answered: [
+    "How many orders came in this week?|412, which is 38 more than last week.",
+    "Which carrier is the slowest?|The one for the islands, by two days.",
+    "Why was the shop slow on Monday?|A backup ran at noon.",
+    "Can a customer pay in two parts?|Not yet. The card form takes one payment.",
+  ],
+};
+function addBoard(home) {
+  const now = Date.now(),
+    docs = `${home.replaceAll("\\", "/")}/docs`;
+  const dayIn = (days) => {
+    const day = new Date(now + days * 86_400_000);
+    return `${day.getMonth() + 1}/${day.getDate()}`;
+  };
+  let n = 200;
+  const all = Object.entries(REQUESTS).flatMap(([stands, titles]) => {
+    const some = stands === "next" ? [...titles, ...titles.map((title) => `${title}, on a phone too`)] : titles;
+    return some.map((it, i) => {
+      const [title, more = "", by = ""] = it.split("|");
+      n++;
+      return {
+        id: `ask-${n}`,
+        at: new Date(now - (i + 1) * 23 * 60_000).toISOString(),
+        ask: stands === "later" ? "next" : stands,
+        asked: new Date(now - (i + 5) * 5 * 3_600_000).toISOString(),
+        title,
+        more: more.replace("DAY", dayIn(i + 9)),
+        by,
+        links: i % 3 ? [] : [`${docs}/${i % 2 ? "nav-flicker/before-after.png" : "nav-flicker/plan.md"}`],
+      };
+    });
+  });
+  logged(home, all);
+  // And a second list of work beside them, as docs/mods.md has it.
+  const at = (hours) => new Date(now - hours * 3_600_000).toISOString(),
+    ticket = (id, state, title, rest = {}) => ({ id, state, title, ...rest }),
+    tickets = {
+      columns: [
+        { id: "todo", name: "To do", mark: "next" },
+        { id: "doing", name: "In progress", mark: "working" },
+        { id: "review", name: "In review", mark: "waiting" },
+        { id: "done", name: "Done", mark: "done" },
+      ],
+      cards: [
+        ticket("41", "todo", "Search finds nothing after a space at the end", {
+          priority: "Urgent",
+          kind: "Bug",
+          note: "Two customers wrote about it this week.",
+          when: at(2),
+          link: "https://tickets.example.com/41",
+        }),
+        ticket("44", "todo", "Offer a second address at checkout", {
+          kind: "Feature",
+          when: at(50),
+          link: "https://tickets.example.com/44",
+        }),
+        ticket("38", "doing", "Totals differ by a cent between the cart and the receipt", {
+          person: "Sam",
+          priority: "High",
+          note: "The cart rounds each line and the receipt rounds the sum.",
+          when: at(1),
+          link: "https://tickets.example.com/38",
+        }),
+        ticket("35", "review", "Show the carrier's own times", {
+          person: "Robin",
+          when: at(5),
+          link: "https://tickets.example.com/35",
+        }),
+        ticket("30", "done", "The export takes every country", { person: "Sam", when: at(26) }),
+      ],
+    };
+  mkdirSync(join(home, ".config/tc"), { recursive: true });
+  writeFileSync(join(home, "tickets.mjs"), `console.log(${JSON.stringify(JSON.stringify(tickets))});\n`);
+  writeFileSync(
+    join(home, ".config/tc/board.json"),
+    JSON.stringify({ name: "Tickets", command: ["node", `${home.replaceAll("\\", "/")}/tickets.mjs`] }),
+  );
+}
+
 // What `photos.sh few` has: one session with no HQ and then none, an empty board, one doc with a line in it, and a repo with
 // nothing changed.
 function addFew(home) {
@@ -596,4 +733,5 @@ else if (first === "why") whyFailed();
 else if (first === "parts") addParts(state);
 else if (first === "heavy") addHeavy(state);
 else if (first === "few") addFew(state);
+else if (first === "board") addBoard(state);
 else build(first);

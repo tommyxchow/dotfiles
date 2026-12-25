@@ -1,0 +1,141 @@
+// How a board goes sideways: which columns show and how wide they are, what a swipe, Shift with the wheel, a drag on the empty board and the two
+// arrows do, and where it was left. A row of tabs moves the same way (shared/tab-strip.js), resting on whole ones, so only what a board does
+// besides is here.
+//
+// To change it: LEAST and MOST are how wide a column gets, GAP is between two, and PEEK how much of the next one shows at the page's edge.
+
+import { HELD } from "./shared/motion.js";
+import { TabStrip } from "./shared/tab-strip.js";
+
+// Under LEAST a title takes a fourth line too often. Four fit beside each other on half of a 4K screen. Past MOST a card is mostly air.
+export const LEAST = 232,
+  MOST = 320,
+  GAP = 16;
+const PEEK = 36,
+  MOVES = 4, // How far a press goes before it's a drag.
+  PLACE = "home.board.at",
+  AT_ONCE = { ...HELD, easing: "ease-out" };
+
+// How many whole columns of `many` stand in `room`, and how wide each is. `beyond` is the page past the room's right edge, where the next one
+// shows a little, so columns are narrower where that's too little to see one by.
+export function columnsIn(room, beyond, many) {
+  const share = (whole, less = 0) => Math.floor((room - less + GAP) / whole) - GAP;
+  if (many <= 1 || share(many) >= LEAST)
+    return { fits: true, whole: many, each: Math.max(1, Math.min(MOST, share(Math.max(1, many)))) };
+  const less = Math.max(0, GAP + PEEK - beyond),
+    whole = Math.max(1, Math.floor((room - less + GAP) / (LEAST + GAP)));
+  return { fits: false, whole, each: Math.max(1, share(whole, less)) };
+}
+
+const places = () => {
+  try {
+    return JSON.parse(localStorage.getItem(PLACE)) ?? {};
+  } catch {
+    return {}; // Not as this version keeps it.
+  }
+};
+
+export class BoardStrip extends TabStrip {
+  constructor() {
+    super(null);
+    this.of = null;
+    this.ids = [];
+    this.first = null; // The id of the column at the left, by which its place is kept when others come and go.
+    /** @type {{ x: number, at: number, moved: boolean } | null} */
+    this.drag = null;
+    this.onCard = false;
+    this.ends = "";
+    /** @type {Map<string, { entity: any }> | null} */
+    this.views = null; // The board's own, by which only what moves is drawn again.
+  }
+  // Said in each draw of the board: the columns of the board called `of`, `whole` of them showing.
+  stands(of, ids, { whole, pitch }) {
+    if (of !== this.of) {
+      this.of = of;
+      this.at = 0;
+      this.first = places()[of] ?? null;
+    }
+    if (pitch !== this.pitch) this.policy = AT_ONCE;
+    this.ids = ids;
+    this.lay({ all: ids.length, whole, pitch });
+    if (!this.isStill) return;
+    const at = ids.indexOf(this.first),
+      to = at < 0 ? this.at : this.within(at);
+    if (to === this.at) return;
+    this.policy = AT_ONCE; // One came or went left of it, so what's in sight stays where it is.
+    this.at = to;
+  }
+  get isStill() {
+    return !this.moving && !this.drag;
+  }
+  get fits() {
+    return this.all <= this.whole;
+  }
+  get atStart() {
+    return this.at <= 0;
+  }
+  get atEnd() {
+    return this.at >= this.all - this.whole;
+  }
+
+  go(at, cx) {
+    super.go(at, cx);
+    this.first = this.ids[Math.round(this.at)] ?? null;
+    localStorage.setItem(PLACE, JSON.stringify({ ...places(), [this.of]: this.first }));
+  }
+  // A press on an arrow goes on by all but one of the columns in sight, so one you know stays.
+  step(way, cx) {
+    this.go(this.at + way * Math.max(1, this.whole - 1), cx);
+    this.said(cx);
+  }
+  // Draws only the columns' own view, and the arrows' as one of them starts or stops having somewhere to go.
+  said(cx) {
+    const ends = `${this.atStart} ${this.atEnd}`,
+      draw = (id) => {
+        const own = this.views?.get(id);
+        if (own) cx.notify(own.entity);
+        else cx.notify();
+      };
+    draw("board-strip");
+    if (ends !== this.ends) draw("board-arrows");
+    this.ends = ends;
+  }
+  // The page under it hears nothing of a sideways one, or Shift with the wheel would take that up and down as well.
+  wheel(e, cx, zoom = 1) {
+    if (this.fits || !super.wheel(e, cx, zoom)) return false;
+    cx.stop_propagation();
+    return true;
+  }
+
+  // The left button goes down on the board. A card says before this that it was on it, since cards are pressed and never dragged.
+  down(e, cx) {
+    const { onCard } = this;
+    this.onCard = false;
+    if (onCard || this.fits) return;
+    this.moving?.cancel?.();
+    this.moving = null;
+    this.drag = { x: e.position.x, at: this.at, moved: false };
+    cx.notify();
+  }
+  drags(e, cx, zoom = 1) {
+    const { drag } = this;
+    if (!drag) return;
+    if (e.pressed_button !== "left") return this.up(cx); // It was let go outside the window.
+    const by = (e.position.x - drag.x) / zoom;
+    if (!drag.moved && Math.abs(by) < MOVES) return;
+    drag.moved = true;
+    const to = this.within(drag.at - by / this.pitch);
+    if (to === this.at) return;
+    this.way = Math.sign(to - this.at);
+    this.policy = AT_ONCE;
+    this.at = to;
+    this.said(cx);
+  }
+  up(cx) {
+    const { drag } = this;
+    if (!drag) return;
+    this.drag = null;
+    if (drag.moved) this.rest(cx);
+    this.said(cx);
+  }
+}

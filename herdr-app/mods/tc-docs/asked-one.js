@@ -74,12 +74,13 @@ export const sinceOf = ({ stands, asked, went }) => (stands === "next" ? asked :
 // the board the corner says how long it has been, so `card` says both times whole.
 function datesOf(ask, card) {
   const { stands, asked: from, went } = ask,
+    now = Date.now(),
     says = `Asked ${dayAt(from)}`,
     { came } = STANDS.get(stands),
-    isToday = !card && daysAgo(sinceOf(ask), Date.now()) <= 0;
+    isToday = !card && daysAgo(sinceOf(ask), now) <= 0;
   if (stands === "next" || !(went - from > 60_000)) return isToday ? [] : [says];
   if (isToday) return [says];
-  const sameDay = daysAgo(went, from) === 0;
+  const sameDay = daysAgo(went, from) === 0 && !(card && daysAgo(went, now) > 0); // On a card they're a line each.
   return [says, `${sameDay ? came : came.replace(/ at$/, "")} ${sameDay ? clock(went) : dayAt(went)}`];
 }
 
@@ -164,6 +165,10 @@ export function standsNow(ask, view, sessions) {
   };
 }
 
+// Whether there's a button for what you do about one, which is known before it's drawn.
+export const hasStep = (ask, sessions) =>
+  Boolean(ask.copy || ask.links.length || sessions.has(ask.by) || [...sessions.values()].some(isHq));
+
 // What `ask` does and shows past its title. `t` is of the view it's drawn in and `whole` the list's or the board's, where one that's settled
 // goes on from. `words` is how wide its words can be, `facts` are from `standsNow` with `isWhole`, whether its edge had room for all it says,
 // and `folds(ask)` gives what starts it on its way out. With `paged` a press that changes the list runs on the page.
@@ -232,6 +237,7 @@ export function oneOf(
   // What you do about one that needs you, the likeliest first, as in the Inbox (tc-side/request-rows.js): one press starts it, and then it's
   // the one that says you did it.
   const first = isYours && !gone ? startOf(ask) : null,
+    begins = card ? first?.short : first?.label, // A card has no room for the address too.
     isOn = Boolean(first) && isStarted(ask);
   const begin = onList((cx) => {
     start(ask);
@@ -257,9 +263,9 @@ export function oneOf(
         ? [
             {
               id: `${id}-start`,
-              label: wasCopied ? "Copied" : first.label,
-              usual: first.label,
-              tip: first.tip,
+              label: wasCopied ? "Copied" : begins,
+              usual: begins,
+              tip: first.tip ?? (card ? first.label : null),
               out: Boolean(first.page),
               action: begin,
             },
