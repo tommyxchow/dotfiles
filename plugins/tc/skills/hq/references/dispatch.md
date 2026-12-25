@@ -60,4 +60,4 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
 
 **Each branch goes out by itself as soon as it's done**, even when another one changes the same files: it rebases on `main` and reruns the tests its conflicts touch. One session lands several only when they can't work apart, and then each writes down what must survive in the files they share.
 
-Unrelated work is a new task for a new worker, never a finished worker's next one. To give a running task more effort, start a fresh session in its folder at the higher level, with the plan path and the last report as its brief, and move the board line to its name.
+Unrelated work is a new task for a new worker, never a finished worker's next one. To give a running task more effort, have its worker commit, write what's left in its plan, and stop. Once `hc ls` shows it done or idle, end it by hand as `finishing.md` says, and only then start a fresh session in its folder at the higher level, with the plan path and the last report as its brief, and move the board line to its name.
