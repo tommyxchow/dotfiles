@@ -19,9 +19,11 @@ export const news = () => all.news;
 
 // ---- facts that outlive Herdr, and that only a panel or two draw
 
-// Told to those panels at once (`hear`), and put in shared state, where the next start finds them, only once someone looks at another
-// app, or after a minute: a doc's place is kept each time its page stops moving.
-const LATER = 60_000;
+// Told to those panels at once (`hear`), and put in shared state, where the next start finds them, only as someone goes to another
+// app, or after a minute: a doc's place is kept each time its page stops moving. While they're there it's done more often, since that's
+// when Herdr gets closed. Doing it each second had every panel draw up to twelve times a minute with nothing new to see (2026-12-25).
+const LATER = 60_000,
+  AWAY = 20_000;
 // `facts` is what shared state doesn't have yet, the first of them since `since`, and `hears` who listens for a key.
 // Those are held weakly: Herdr never says that a panel is gone, and one held here stayed in memory with every doc it had read.
 const kept = (globalThis.tcKept ??= { facts: new Map(), since: 0 });
@@ -87,7 +89,10 @@ export function hear(view, cx, keys, heard) {
 }
 // Every second or so from a panel that's always there, and `now` as one closes.
 export function saveKept(now = false) {
-  if (!kept.facts.size || !(now || window()?.active === false || Date.now() - kept.since >= LATER)) return;
+  const away = window()?.active === false,
+    left = away && !kept.away;
+  kept.away = away;
+  if (!kept.facts.size || !(now || left || Date.now() - kept.since >= (away ? AWAY : LATER))) return;
   const facts = [...kept.facts];
   kept.facts.clear();
   for (const [key, value] of facts) write(key, value);

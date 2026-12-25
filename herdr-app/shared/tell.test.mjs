@@ -128,3 +128,28 @@ test("a panel that's gone isn't kept in memory by what it listened for", async (
   assert.deepEqual(heard, ["stays"], "one that's still there hears of it");
   assert.ok(stays);
 });
+
+test("while you're in another app what's kept is saved as you leave, and then every so often instead of each second", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1.7e12 });
+  host.reset({ window: { active: true, visible: true } });
+  saveKept(true);
+  saveKept();
+  let saves = 0,
+    last;
+  const pass = (seconds) => {
+    for (let i = 0; i < seconds; i++) {
+      t.mock.timers.tick(1000);
+      tellKept("counted", (last = Date.now())); // A session at work changes one of them all the time.
+      const was = host.state.shared.counted;
+      saveKept();
+      if (host.state.shared.counted !== was) saves++;
+    }
+  };
+  pass(10);
+  assert.equal(saves, 0, "at the window it waits its minute");
+  host.state.window.active = false;
+  pass(1);
+  assert.deepEqual([saves, host.state.shared.counted], [1, last], "as you leave");
+  pass(60);
+  assert.equal(saves, 3);
+});
