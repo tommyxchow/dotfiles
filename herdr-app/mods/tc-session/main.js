@@ -55,7 +55,7 @@ export default class SessionHead extends View {
       const cwd = this.session()?.cwd;
       if (!cwd) return;
       const { code, stdout } = await exec("git", ["branch", "--show-current"], { cwd, on: machineOf(terminal) }).catch(
-        () => ({ code: 1 }),
+        () => ({ code: 1, stdout: "" }),
       );
       if (code === 0) this.branch = stdout.trim();
       cx.notify();
@@ -136,7 +136,7 @@ export default class SessionHead extends View {
         act();
       };
     const keep = home ? "Go to its tab" : "Keep as tab",
-      icons = 28 * (1 + Boolean(plan) + Boolean(holds?.length)) + 2 * 3;
+      icons = 28 * (1 + Number(Boolean(plan)) + Number(Boolean(holds?.length))) + 2 * 3;
     // What's left for the name and its words as each part joins, the most useful first.
     let room = (this.width ?? Infinity) - 2 * PAD - icons - 28 - WORDS;
     const fits = (px) => room >= px + GAP && ((room -= px + GAP), true);

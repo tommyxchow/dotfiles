@@ -57,6 +57,10 @@ const GROUP_OF = {
 const SIDES = ["left", "right", "up", "down"];
 // [command, arguments, group, name, words that find it too, icon]. An icon says what the command does, so the ones that do
 // the same thing to a tab, a pane and a space share one, and no two that do different things do.
+/**
+ * @typedef {[string, object, string, string, string, string]} Named
+ * @type {Named[]}
+ */
 const NAMED = [
   ["tab.new", {}, "Tab commands", "New tab", "agent task", DOCS("plus")],
   ["tab.rename", {}, "Tab commands", "Rename tab", "", DOCS("square-pen")],
@@ -65,14 +69,16 @@ const NAMED = [
   ["pane.split", { direction: "down" }, "Pane commands", "Split down", "pane horizontal", DOCS("panel-bottom")],
   ["pane.zoom", {}, "Pane commands", "Zoom pane", "maximize fullscreen", OWN("expand")],
   ["pane.rename", {}, "Pane commands", "Rename pane", "", DOCS("square-pen")],
-  ...SIDES.map((side) => [
-    "pane.swap",
-    { direction: side },
-    "Pane commands",
-    `Swap pane ${side}`,
-    "move",
-    OWN(side === "left" || side === "right" ? "arrow-left-right" : "arrow-up-down"),
-  ]),
+  ...SIDES.map(
+    /** @returns {Named} */ (side) => [
+      "pane.swap",
+      { direction: side },
+      "Pane commands",
+      `Swap pane ${side}`,
+      "move",
+      OWN(side === "left" || side === "right" ? "arrow-left-right" : "arrow-up-down"),
+    ],
+  ),
   ["pane.close", {}, "Pane commands", "Close pane", "kill", DOCS("x")],
   ["space.new", {}, "Space commands", "New space", "workspace", DOCS("plus")],
   ["space.rename", {}, "Space commands", "Rename space", "workspace", DOCS("square-pen")],
@@ -84,14 +90,16 @@ const NAMED = [
   ["tab.prev", {}, "Move around", "Previous tab", "", DOCS("arrow-left")],
   ["space.next", {}, "Move around", "Next space", "workspace", DOCS("arrow-down")],
   ["space.prev", {}, "Move around", "Previous space", "workspace", DOCS("arrow-up")],
-  ...SIDES.map((side) => [
-    "pane.go",
-    { direction: side },
-    "Move around",
-    `Focus pane ${side}`,
-    "move go",
-    OWN(`square-arrow-${side}`),
-  ]),
+  ...SIDES.map(
+    /** @returns {Named} */ (side) => [
+      "pane.go",
+      { direction: side },
+      "Move around",
+      `Focus pane ${side}`,
+      "move go",
+      OWN(`square-arrow-${side}`),
+    ],
+  ),
   ["terminal.open", {}, "Terminal commands", "New terminal", "shell", DOCS("terminal")],
   ["terminal.search", {}, "Terminal commands", "Find in terminal", "search", DOCS("search")],
   ["terminal.copy", {}, "Terminal commands", "Copy", "clipboard terminal", DOCS("copy")],
@@ -139,10 +147,12 @@ const NAMED = [
 ];
 
 // Herdr's box for a worktree, as a space's menu opens it (tc-menu/items.js), for the project of the terminal you're in. Outside one it says so.
-const WORKTREES = [
+/** @type {[string, string, string, { width: number, height: number }][]} */
+const DIALOGS = [
   ["new", "New worktree", "branch checkout git", { width: 440, height: 260 }],
   ["open", "Open worktree", "branch checkout git", { width: 560, height: 480 }],
-].map(([action, title, words, size]) => ({
+];
+const WORKTREES = DIALOGS.map(([action, title, words, size]) => ({
   name: `worktree.${action}`,
   args: {},
   group: "Space commands",
@@ -357,7 +367,7 @@ export function keysOf(e, bound) {
   if (typeof value === "string" || typeof value === "number") {
     const index = e.given?.some((a) => a.name === "index") && /^\+?\d+$/.test(String(value));
     const short = index
-      ? first === "index" && Number.isSafeInteger(value) && value >= 0
+      ? first === "index" && typeof value === "number" && Number.isSafeInteger(value) && value >= 0
       : first === e.given?.[0]?.name && typeof value === "string";
     if (!e.given || (!other.length && short)) want = `${e.name}:${value}`;
   }

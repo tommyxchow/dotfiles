@@ -49,6 +49,7 @@ const lasts = (one) => {
   const { title, body } = saysOf(one);
   return Math.max(WHOLE_MS, LOOK_UP_MS + LETTER_MS * Math.min(MOST / 7, title.length + body.length));
 };
+/** @type {Transition} */
 const NARROWS = { duration: 260, easing: "ease-in-out" };
 
 export const LOOKS_MS = 100;
