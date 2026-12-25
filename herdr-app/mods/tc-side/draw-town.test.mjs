@@ -136,6 +136,18 @@ test("the sidebar's small town comes with each picture, by itself on a day with 
   assert.deepEqual(beams, [false, false, false, true, true], "at night in the dark theme, and by day in the light one");
 });
 
+test("the last empty town is kept however many are drawn after it, for the next morning's first minutes", async () => {
+  const folder = join(tempFolder("town-"), "town"),
+    how = drawer();
+  await drawTown(ask(folder, { key: "none", rows: [] }), how);
+  for (const key of ["one", "two", "three", "four", "five", "six"]) await drawTown(ask(folder, { key }), how);
+  assert.deepEqual(
+    listIn(folder).map(({ key }) => key),
+    ["six", "five", "four", "three", "none"],
+  );
+  assert.ok(existsSync(join(folder, "none-strip.webp")));
+});
+
 test("a small town that can't be drawn leaves the card's as it is, and on a day with nothing else it's tried again", async () => {
   const folder = join(tempFolder("town-"), "town");
   for (const [key, its, more] of [

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { find, findAll, host, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 import { DRAWING } from "./town.js";
 
-const { TownStrip, formOf, placesOf, sayingOf, scaleOf } = await loadMod("tc-side/town-strip.js");
+const { TownStrip, placeOf, placesOf, sayingOf, scaleOf } = await loadMod("tc-side/town-strip.js");
 const { Motion } = await import("../../shared/motion.js");
 const NOON = new Date(2026, 11, 22, 12).getTime(),
   MINUTE = 60_000;
@@ -28,16 +28,29 @@ const picture = (more = {}) => ({
   ...more,
 });
 
-test("it takes only room that's left: the town, with less of it the ones who stand there, and then nothing", () => {
-  assert.equal(formOf(null, 60, 300), null, "before the list has been measured");
-  assert.deepEqual(
-    [400, 124, 123, 66, 65, 0, -40].map((free) => formOf(free, 60, 300)),
-    ["town", "town", "pets", "pets", null, null, null],
-  );
-  assert.equal(formOf(124, null, 300), "pets", "none drawn yet");
+test("its place is as high whatever shipped, and only a busier hour than most makes it higher", () => {
+  assert.equal(placeOf("town", 300), placeOf("town", 300, 60));
+  assert.equal(placeOf("town", 300), 142);
+  assert.ok(placeOf("town", 300, 93) > 142);
+  assert.ok(placeOf("pets", 300) < 80, "about two rows");
+  assert.equal(placeOf(null, 300), 0);
   assert.deepEqual([134, 268, 300, 388].map(scaleOf), [0.5, 1, 1, 1], "a narrow sidebar has all the houses, smaller");
-  assert.ok(scaleOf(485) > 1.2, "and a wide one is filled");
-  assert.equal(formOf(140, 60, 485), "pets", "for which it's taller");
+  assert.ok(placeOf("town", 485) > 142 * 1.2, "and a wide one is filled, for which it's taller");
+});
+
+test("it's never a blank gap: with no session, nothing shipped or no picture yet there's still ground under a sky", () => {
+  const empty = standing([], { small: picture({ rows: [] }) });
+  for (const form of ["town", "pets"]) assert.ok(find(empty.draw(form), "town-sky"));
+  assert.ok(find(empty.draw("town"), "town-strip-one"), "the empty town's trees and snow");
+  assert.ok(find(find(empty.draw("pets"), "town-ground"), "town-strip-one"), "or only its ground");
+  const wide = find(find(empty.draw("pets", 430), "town-ground"), "town-strip-one");
+  assert.ok(style(wide, "left") <= 0 && style(wide, "left") + style(wide, "w") >= 430, "from edge to edge");
+  const none = standing([pet("a")], { small: null });
+  for (const form of ["town", "pets"]) {
+    assert.ok(find(none.draw(form), "town-sky") && find(none.draw(form), "town-ground"));
+    assert.equal(find(none.draw(form), "town-pet-a"), null, "who stands there comes with the picture");
+  }
+  assert.equal(style(none.draw("town"), "h"), style(empty.draw("town"), "h"), "so a new day moves nothing");
 });
 
 test("each keeps its place, and new ones start in the middle", () => {
@@ -95,15 +108,15 @@ function standing(pets, { log = [], small = picture(), day = null } = {}) {
   localStorage.removeItem("town.said");
   let active = true,
     now = NOON;
-  globalThis.window = { is_window_active: () => active };
+  globalThis.window = { ...globalThis.window, is_window_active: () => active };
   const timers = [],
     cx = { notify() {}, spawn() {}, stop_propagation() {}, timer: { after: (_ms, fn) => timers.push(fn) } },
     strip = new TownStrip({ small: () => small, asked: { day }, wants: { at: 0 } }),
     motion = new Motion(),
     // Drawn as the list draws it, with what it started by then over.
-    draw = (free = 400, wide = 300) => {
+    draw = (form = "town", wide = 300) => {
       const t = motion.on(theme(), cx);
-      strip.set(t, { free, wide, pets, cx });
+      strip.set(t, { form, wide, pets, cx });
       const how = { wide, card: (el) => el, open: (address) => went.push(address), answer: (one) => went.push(one) };
       return strip.draw(t, { ...how, shipped: () => went.push("shipped") });
     },
@@ -198,9 +211,9 @@ test("what one says is over nobody's place to press, and says who it is on a res
     box = (drawn, id) => ["bottom", "h"].map((name) => style(find(drawn, id), name));
   assert.ok(box(one.draw(), "town-pet-b")[1] > 36, "the whole of a stall, with nothing over it");
   assert.equal(one.says(3000), "a here, I need you");
-  for (const free of [400, 100])
+  for (const form of ["town", "pets"])
     for (const wide of [200, 300, 485]) {
-      const drawn = one.draw(free, wide),
+      const drawn = one.draw(form, wide),
         [from] = box(drawn, "town-says");
       for (const address of one.strip.places.keys()) {
         const [bottom, high] = box(drawn, `town-pet-${address}`);
@@ -220,11 +233,11 @@ test("a long name is cut, and what it says is whole", () => {
   );
   assert.equal(style(its, "min_w"), 0);
   assert.equal(style(says, "min_w"), undefined);
-  const narrow = findAll(find(one.draw(400, 160), "town-says"), (n) => text(n) === "\u00a0here, I need you")[0];
+  const narrow = findAll(find(one.draw("town", 160), "town-says"), (n) => text(n) === "\u00a0here, I need you")[0];
   assert.equal(style(narrow, "min_w"), undefined);
   // In the narrowest sidebar the town's own words don't fit by themselves.
   one.strip.bubble = { key: "missed", who: null, says: "27 shipped while you were away", at: NOON, up: true };
-  const words = (wide) => findAll(find(one.draw(400, wide), "town-says"), (n) => text(n).startsWith("27")).at(-1);
+  const words = (wide) => findAll(find(one.draw("town", wide), "town-says"), (n) => text(n).startsWith("27")).at(-1);
   assert.deepEqual(
     [300, 160].map((wide) => style(words(wide), "min_w")),
     [undefined, 0],
@@ -258,13 +271,13 @@ test("only what shipped while you were away counts, not what did while there was
   const log = [120, 30].map((min) => shipped(NOON + min * MINUTE, min)),
     one = standing([], { log }),
     tick = () => one.strip.tick(one.cx, { log, scrolled: 0 }, one.now(0));
-  one.draw(20);
+  one.draw(null);
   one.gone(10 * MINUTE);
   for (const end = one.now(0) + 180 * MINUTE; one.now(0) < end; one.gone(4000)) tick();
   one.draw();
   assert.equal(one.says(MINUTE), null);
   // Back in the morning, before there's a picture of the new day.
-  one.draw(20);
+  one.draw(null);
   log.unshift(shipped(one.now(0) + 60 * MINUTE, 300));
   one.gone(8 * 60 * MINUTE);
   tick();
@@ -303,9 +316,9 @@ test("a press on one goes to its session, and only a town with something shipped
   assert.notEqual(shows("a"), shows("b"));
   const none = standing([pet("a")], { small: picture({ rows: [] }) });
   assert.equal(find(none.draw(), "town-strip").handlers.on_click, undefined);
-  assert.equal(find(one.draw(100), "town-strip"), null, "with less room only they are there");
-  assert.ok(find(one.draw(100), "town-pet-a"));
-  assert.equal(find(one.draw(20), "town-pet-a"), null);
+  assert.equal(find(one.draw("pets"), "town-strip"), null, "where it's too short only they are there");
+  assert.ok(find(one.draw("pets"), "town-pet-a"));
+  assert.equal(find(one.draw(null), "town-pet-a"), null);
 });
 
 test("a new picture comes in over the one before, which then goes", () => {
@@ -324,4 +337,24 @@ test("a new picture comes in over the one before, which then goes", () => {
   assert.equal(style(find(one.draw(), "town-strip-two"), "opacity"), 1);
   one.fire();
   assert.equal(find(one.draw(), "town-strip-one"), null);
+});
+
+test("the first picture comes in over the plain ground, which stays until it's all there", () => {
+  const strip = { now: null },
+    one = standing([], { small: null });
+  assert.ok(find(one.draw(), "town-ground"));
+  one.strip.town.small = () => strip.now ?? (strip.now = picture());
+  assert.ok(find(one.draw(), "town-ground"), "before it's in");
+  one.fire();
+  assert.ok(find(one.draw(), "town-ground"), "while it comes in");
+  one.fire();
+  assert.equal(find(one.draw(), "town-ground"), null);
+  // Past midnight, with none of the new day yet.
+  one.strip.town.small = () => null;
+  one.draw();
+  one.fire();
+  one.fire();
+  assert.ok(find(one.draw(), "town-ground"));
+  one.draw(null);
+  assert.ok(find(one.draw(), "town-ground"), "and as the sidebar is opened again");
 });

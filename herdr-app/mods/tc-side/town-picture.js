@@ -190,9 +190,13 @@ export class TownPicture {
       theme = isDark(t) ? "dark" : "light";
     return today.find((one) => one.theme === theme) ?? today[0] ?? null;
   }
-  // The small one's, the same way. Yesterday's never stands there, since a new day starts with an empty town.
+  // The small one's, the same way. Yesterday's houses never stand there, since a new day starts with an empty town: until today's is drawn it's
+  // the last empty one, whatever its day.
   small(dark = this.wants?.dark, now = Date.now()) {
-    const today = this.pictures.filter((one) => one.strip && dayOf(one.now) === dayOf(now));
+    const strips = this.pictures.filter((one) => one.strip),
+      today = strips.some((one) => dayOf(one.now) === dayOf(now))
+        ? strips.filter((one) => dayOf(one.now) === dayOf(now))
+        : strips.filter((one) => !one.rows.length);
     return today.find((one) => one.theme === (dark ? "dark" : "light")) ?? today[0] ?? null;
   }
   // What it shows, for what lies over it, worked out once: its `floors`, its `hours`, and `strips`, one for each building with whether

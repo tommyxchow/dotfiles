@@ -97,7 +97,7 @@ import { YOURS, rowMark, stateColor, stateMark, stateName, stepState, urgency, y
 import { holdsOf, spelled, wordsOf } from "./pipeline.js";
 import { shippedCard, shippedTown, shippedWidth } from "./shipped-card.js";
 import { TownPicture } from "./town-picture.js";
-import { TownStrip, hasRoom } from "./town-strip.js";
+import { TownStrip } from "./town-strip.js";
 
 // A status's color as text: the darker amber, which reads at this size, and none for what needs you, which has a dot: on
 // its row, or in the group's heading while that's folded.
@@ -935,14 +935,11 @@ export class AgentList {
       ...how,
     });
   }
-  // The town at the list's bottom (town-strip.js), with `free` px under the last row, as { high, draw }, or null.
-  townAt(t, free, wide) {
-    if (!this.work?.shipped || !hasRoom(free)) {
-      this.strip.leave();
-      return null;
-    }
-    this.town.today(t, this.work.shipped, this.work.log);
-    if (!this.strip.set(t, { free, wide, pets: this.pets(), cx: t.motion.cx })) return null;
+  // The town under the list (town-strip.js) as this `form`, as { high, draw }, or null with none.
+  townAt(t, form, wide) {
+    if (form && this.work?.shipped) this.town.today(t, this.work.shipped, this.work.log);
+    this.strip.set(t, { form, wide, pets: this.pets(), cx: t.motion.cx });
+    if (!form) return null;
     return {
       high: this.strip.high(wide),
       draw: (t) =>

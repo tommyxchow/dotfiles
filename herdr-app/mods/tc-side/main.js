@@ -835,8 +835,8 @@ export default class SheetSide extends View {
     this.sections.scrollTo(this.scroll, 2, cx);
     const folded = this.folded(),
       below = this.sections.bottom(t, this.scroll, this.agentsHeight, this.listHeight);
-    this.sections.stands = (free) => this.agents.strip.look(free, width);
-    const stands = this.agents.townAt(t, this.sections.free(), width);
+    const town = this.agents.townAt(t, this.sections.form, width);
+    this.sections.townHigh = (form) => this.agents.strip.high(width, form);
     const empty = !at.ordered.length, // One that closed under the pointer still has its row.
       says = this.agentsSays(folded);
     // Its look alone has the sort button's glyph where the button has it.
@@ -872,6 +872,12 @@ export default class SheetSide extends View {
         .min_h(0)
         .pt(TOP)
         .text_size(TEXT)
+        .map(
+          sized("sheet-agents-part", (tall, cx) => {
+            this.sections.whole = tall - TOP - LIST_END;
+            this.sections.moved(cx);
+          }),
+        )
         .child(
           v_flex()
             .id("sheet-agents-room")
@@ -890,19 +896,6 @@ export default class SheetSide extends View {
                 .relative()
                 .min_h(0)
                 .flex_1()
-                // Under the list, so nothing it says is ever covered.
-                .children(
-                  stands
-                    ? [
-                        this.views.part(
-                          t,
-                          "town",
-                          stands.draw,
-                          div().absolute().left(0).bottom(0).w(width).h(stands.high),
-                        ),
-                      ]
-                    : [],
-                )
                 .child(
                   v_flex()
                     .id("sheet-agents")
@@ -975,6 +968,10 @@ export default class SheetSide extends View {
                 ),
             )
             .when(Boolean(below), (el) => el.child(below)),
+        )
+        // Under the list and what's kept there, and never of its room, so it's there however long the list is.
+        .when(Boolean(town), (el) =>
+          el.child(this.views.part(t, "town", town.draw, div().flex_none().w(width).h(town.high))),
         )
         // After the list, since Herdr then places it once the list has moved, or it'd be a step behind.
         .child(

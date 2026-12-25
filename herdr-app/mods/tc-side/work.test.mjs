@@ -1119,12 +1119,13 @@ test("yesterday's town never stands for today's, and until today's is drawn the 
 // The list once it's been measured, with `tall` px for all of it, of which the agents take 200.
 const measured = ({ side, cx }, tall) => {
   for (const [id, height] of [
+    ["sheet-agents-part", tall],
     ["sheet-agents-room", tall],
     ["agents-block", 200],
   ])
     find(side.render(cx), `${id}-size`).handlers.on_size_change({ height }, cx);
 };
-test("the small town stands at the sidebar's bottom while there's room, with who runs now but HQ, and its houses open the card", async (t) => {
+test("the small town stands at the sidebar's bottom however long the list is, with who runs now but HQ, and its houses open the card", async (t) => {
   atOne(t);
   const list = town({ strip: "drawn-strip.webp", pets: "pets.webp", stripHigh: 50 }),
     one = await sidebar({
@@ -1155,12 +1156,104 @@ test("the small town stands at the sidebar's bottom while there's room, with who
   restOn("town-shipped");
   assert.match(text(row("town-shipped-inside")), /shipped today/);
   assert.equal(row("hq-shipped-inside"), null);
-  measured(one, 260);
-  assert.equal(row("town-strip-all"), null, "the rows come first");
-  assert.equal(row("town-pet-nav"), null);
+  assert.equal(style(find(side.render(cx), "town-strip-all"), "h"), 142);
 });
 
-test("on a day with nothing yet an empty town is drawn for the sidebar, and yesterday's never stands there", async (t) => {
+// Lays the sidebar out in `total` px, under `agents` px of agents, until nothing moves any more: the town takes its place first, and the list
+// has the rest. Says how high the town is, and how many rows of Activity there are over it.
+const placeIn = (one, total, agents) => {
+  const { side, cx, fire } = one,
+    townTall = (root) => style(find(root, "town-strip-all"), "h") ?? 0;
+  let root;
+  for (let i = 0; i < 6; i++) {
+    root = side.render(cx);
+    const size = (id, height) => find(root, `${id}-size`)?.handlers.on_size_change({ height }, cx);
+    size("sheet-agents-part", total + TOP);
+    size("sheet-agents-room", total - townTall(root));
+    size("agents-block", agents);
+    for (const { id, heading } of side.sections.laid) if (heading) size(id.replace(" ", "-"), 28);
+    size("rows-activity", 28 * (side.sections.fit === undefined ? 8 : side.sections.fit + 1));
+    side.sections.moved(cx);
+    fire();
+  }
+  root = side.render(cx);
+  return { town: townTall(root), rows: side.sections.fit };
+};
+const { TOP } = await loadMod("tc-side/top-heading.js");
+const busyDay = () => {
+  const now = Date.now(),
+    log = Array.from({ length: 90 }, (_, i) => shippedAt(`s${i}`, now - (i + 1) * 60_000, `feat: thing ${i}`));
+  return { ...town({ strip: "drawn-strip.webp", pets: "pets.webp", stripHigh: 68 }), log };
+};
+
+test("the town keeps its place under a long Activity, which has fewer rows for it, and pressing for all of them doesn't push it out", async (t) => {
+  atOne(t);
+  const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
+    tall = placeIn(one, 1700, 520);
+  assert.equal(tall.town, 142);
+  const list = 520 + 28 * (tall.rows + 1);
+  assert.ok(list < 1700 - 142 && list > 1700 - 142 - 3 * 28, `${tall.rows} rows end right over it`);
+  assert.equal(text(one.row("activity-more")), `Show ${90 - tall.rows} more`);
+  one.row("activity-more").handlers.on_click(null, one.cx);
+  assert.equal(text(one.row("activity-more")), "Show fewer");
+  assert.equal(style(one.row("town-strip-all"), "h"), 142);
+});
+
+test("a short sidebar has the small town while Activity can't keep its rows, and none only once the agents don't fit over that", async (t) => {
+  atOne(t);
+  const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] });
+  assert.equal(placeIn(one, 900, 440).town, 142);
+  const short = placeIn(one, 760, 440);
+  assert.ok(short.town > 50 && short.town < 80, `${short.town}`);
+  assert.equal(short.rows, 7, "Activity's rows don't go below what it always had");
+  assert.equal(placeIn(one, 550, 440).town, short.town, "with every agent in sight over what's kept of the rest");
+  assert.equal(placeIn(one, 500, 440).town, 0);
+});
+
+test("a session that ends and one that starts change neither the town nor Activity's rows", async (t) => {
+  atOne(t);
+  const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] });
+  // A row, and one alone in its group, whose heading goes with it. At every height round where the town gets small, and further up.
+  for (const session of [55, 89])
+    for (const total of [770, 800, 830, 860, 890, 920, 1300, 1700]) {
+      placeIn(one, total, 440);
+      const more = placeIn(one, total, 440 + session),
+        after = [440, 440 + session, 440, 440 + session].map((agents) => placeIn(one, total, agents));
+      for (const { town, rows } of after)
+        assert.deepEqual([town, rows], [more.town, more.rows], `${session}px in ${total}px`);
+    }
+});
+
+test("room a session left is taken once it has been free for two minutes, so no gap stays over the town", async (t) => {
+  atOne(t);
+  const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
+    before = placeIn(one, 1700, 440),
+    during = placeIn(one, 1700, 440 + 89);
+  assert.ok(during.rows < before.rows);
+  assert.equal(placeIn(one, 1700, 440).rows, during.rows);
+  t.mock.timers.tick(60_000);
+  assert.equal(placeIn(one, 1700, 440).rows, during.rows);
+  t.mock.timers.tick(61_000);
+  assert.equal(placeIn(one, 1700, 440).rows, before.rows);
+});
+
+test("a draw that comes late doesn't take the town out", async (t) => {
+  atOne(t);
+  const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
+    { side, cx, fire } = one;
+  placeIn(one, 1000, 440);
+  const root = side.render(cx);
+  find(root, "sheet-agents-part-size").handlers.on_size_change({ height: 600 + TOP }, cx);
+  find(root, "sheet-agents-room-size").handlers.on_size_change({ height: 600 - 142 }, cx);
+  for (let i = 0; i < 6; i++) {
+    side.sections.moved(cx);
+    fire();
+  }
+  const { town } = placeIn(one, 600, 440);
+  assert.ok(town > 50 && town < 80, `${town}`);
+});
+
+test("on a day with nothing yet an empty town is drawn for the sidebar, with only the ground until then, and yesterday's never stands there", async (t) => {
   atOne(t);
   const asked = [],
     yesterday = new Date().setHours(-3, 0, 0, 0),
@@ -1180,10 +1273,6 @@ test("on a day with nothing yet an empty town is drawn for the sidebar, and yest
       await settle();
       await settle();
     };
-  measured(one, 260);
-  await tick(0);
-  await tick(30_000);
-  assert.equal(asked.length, 0, "with no room for it nothing is drawn");
   measured(one, 900);
   await tick(31_000);
   await tick(60_000);
@@ -1191,7 +1280,8 @@ test("on a day with nothing yet an empty town is drawn for the sidebar, and yest
     asked.map(({ rows }) => rows),
     [[]],
   );
-  assert.equal(row("town-strip-all"), null);
+  assert.ok(row("town-ground") && row("town-sky"));
+  assert.equal(row("town-strip-drawn"), null);
 });
 
 test("snow comes down once as the card opens, and with less motion asked for it only lies there", async (t) => {

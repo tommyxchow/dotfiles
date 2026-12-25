@@ -71,9 +71,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   moves once as the card opens (`fallsOf` in `town.js`). After a change to how it's laid out or drawn, raise `DRAWING` in `town.js`.
 - **The small town at the sidebar's bottom** (`tc-side/town-strip.js`) is drawn with every picture, on a day with nothing yet too, as a
   strip with nothing behind it, and the sessions that stand there come from one more picture, `pets-*.webp`, kept until the holiday or
-  `DRAWING` changes. It only takes what `free()` in `sections.js` says is left under the last row: the town, with less room only the
-  sessions, then nothing. What they say is the `SAYINGS` list there, once a day each. To stop that, empty the list, and to take the whole
-  strip out, have `townAt` in `agents.js` return null.
+  `DRAWING` changes. It has a place of its own under the list, always as high, so what ships moves nothing. `gives()` in `sections.js` gives
+  out the room: Activity has fewer rows for the town, and where that would leave it fewer than seven, only the sessions stand there on a bit
+  of ground. Nothing stands there once the agents don't fit over that. Until the day's first picture there's the last empty one, or a plain
+  ground. What they say is the `SAYINGS` list, once a day each. To stop that, empty the list, and to take the whole strip out, have
+  `gives()` say `form: null`.
 - **The dot on a part that changed** comes from `activity ask <number> live "…" --on <part>`. `shared/changed-parts.js` lists the parts that can have
   one and picks which do, the sidebar shares them, and `shared/changed.js` draws the dot. Resting on it says what changed, and a press opens its
   picture, or else its entry in Activity, and takes the dot off. After 7 days it goes by itself. A new heading takes `changedDot` and a line in

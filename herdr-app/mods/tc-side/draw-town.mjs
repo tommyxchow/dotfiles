@@ -236,7 +236,9 @@ export async function drawTown(
         },
         ...listIn(folder),
       ],
-      kept = all.slice(0, KEPT);
+      // The last empty one of each theme too, for the sidebar's bottom while a new day has none yet.
+      empty = new Set(["dark", "light"].map((theme) => all.find((one) => one.theme === theme && !one.rows.length))),
+      kept = all.filter((one, i) => i < KEPT || empty.has(one));
     put(folder, LIST, JSON.stringify({ pictures: kept }));
     // Whatever else of its own is there, like what a stopped one left. A card can still have an old one up, and Herdr keeps what it has drawn.
     const stays = new Set(kept.flatMap((one) => [one.file, one.before, one.ready, one.rocket, one.strip, one.pets]));

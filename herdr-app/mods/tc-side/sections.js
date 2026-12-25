@@ -75,6 +75,13 @@ const ACTIVITY = "Activity";
 const hides = (id) => CUSTOM.hide.sidebar.includes(id);
 // How long the sidebar holds still before Activity takes its room or gives it back.
 const SETTLE_MS = 150;
+// What the town under the list can be, the highest first.
+const FORMS = ["town", "pets", null];
+// How many more rows there has to be room for before Activity has more again, or the town is higher again: more than a session takes with the
+// heading of a group it's alone in, so one that ends and one that starts change neither.
+const SPARE = 4;
+// Less than that is taken too once it has been free this long, or a gap would stay over the town.
+const FREE_MS = 2 * 60_000;
 // How many from before today a day with nothing yet shows, and how many of a session's earlier ones its card lists.
 const BEFORE = 3,
   EARLIER = 6;
@@ -138,6 +145,10 @@ export class Sections {
     this.kept = ""; // What the last draw kept at the bottom edge, to tell when that changes.
     this.faces = new Map(); // A section's id -> how its heading is drawn over the list (top-heading.js).
     this.top = null; // That strip, set by the view.
+    this.form = "town"; // What the town under the list is, one of FORMS, and how high as that, which the view knows.
+    this.townHigh = () => 0;
+    this.freeAt = null; // Since when there's room nobody has taken.
+    this.whole = null; // How high the list is with the town under it, which the view measures: a room measured without it can be one draw old.
     this.pipeline = new Pipeline(cx, persist, nameOf);
     this.work = new Work(this.pipeline, this.log, persist);
     this.reviews = new Reviews(
@@ -682,50 +693,75 @@ export class Sections {
       );
   }
 
-  // How much is left empty under the last row, in px, or null before that's known.
-  free() {
-    const { above, room } = this.look ?? {};
-    return above === undefined || !room ? null : room - (this.placed(above).at(-1)?.end ?? above);
-  }
-  // What's at the list's bottom: the headings kept there, or what stands in the room that's left (`stands`, which the view sets).
+  // What's at the list's bottom: the headings kept there.
   edge() {
     const { scroll, above, room } = this.look;
-    return [...this.below(scroll, above, room), this.stands?.(this.free())].join("|");
+    return this.below(scroll, above, room).join("|");
   }
 
-  // How many rows of Activity fill what's left of the list under everything over it, less the one that shows the rest.
-  fits() {
-    const { above, room } = this.look ?? {},
-      start =
-        above !== undefined && room && this.placed(above).find((row) => row.heading && row.section === "activity")?.end;
-    return start ? Math.max(MOST.activity, Math.floor((room - start) / ROW) - 1) : null;
+  // How the room is given out: what the town under the list is (`placeOf` in town-strip.js), and how many rows of Activity fill what that
+  // leaves under everything over them, less the one that shows the rest. The town is whole while Activity keeps the rows it has at least,
+  // and small while every agent is in sight, over the headings kept for the rest. Null before anything was measured, as `fit` is with no
+  // Activity. Room that comes free is only taken at once when it's more than SPARE, and else when it has been free for a while.
+  gives(now = Date.now()) {
+    const { above } = this.look ?? {},
+      { whole } = this;
+    if (above === undefined || !whole) return null;
+    const placed = this.placed(above),
+      tall = placed.some(({ id }) => id === "rows activity") ? (this.heights.get("rows activity") ?? 0) : 0,
+      others = (placed.at(-1)?.end ?? above) - tall,
+      start = placed.find((row) => row.heading && row.section === "activity")?.end,
+      takes = {
+        town: others + Math.min(tall, (MOST.activity + 1) * ROW),
+        pets: Math.min(others, above + keptTall(placed.filter((row) => row.heading).length)),
+      };
+    const given = (spare) => {
+      const form = FORMS.find((form) => {
+          if (!form) return true;
+          const more = FORMS.indexOf(form) < FORMS.indexOf(this.form) ? spare * ROW : 0;
+          return whole - this.townHigh(form) >= takes[form] + more;
+        }),
+        fit = start ? Math.max(MOST.activity, Math.floor((whole - this.townHigh(form) - start) / ROW) - 1) : null;
+      return { form, fit: fit > this.fit && fit <= this.fit + spare ? this.fit : fit };
+    };
+    const calm = given(SPARE),
+      all = given(0);
+    this.freeAt = calm.form === all.form && calm.fit === all.fit ? null : (this.freeAt ?? now);
+    return this.freeAt !== null && now - this.freeAt >= FREE_MS ? all : calm;
+  }
+  has({ form, fit }) {
+    return form === this.form && (fit === null || fit === this.fit);
   }
   // Takes that on once it has held for a moment, so a fold or a drag over it adds no rows on the way, and never while the
   // pointer is on Activity.
   settle(cx) {
-    const start = this.fits();
-    if (start === null || start === this.fit || this.settling) return;
-    if (this.fit === undefined) {
-      this.fit = start;
-      if (start !== MOST.activity) cx.notify();
+    const start = this.gives();
+    if (!start || this.has(start) || this.settling) return;
+    if (this.fit === undefined && start.fit !== null) {
+      const isNew = start.fit !== MOST.activity || start.form !== this.form;
+      Object.assign(this, start);
+      if (isNew) cx.notify();
       return;
     }
     this.settling = true;
     const look = (cx, last) =>
       cx.timer.after(SETTLE_MS, (cx) => {
         // Each look goes on from its own `cx`, since the one before is over.
-        const now = this.fits();
+        const now = this.gives(),
+          isNew = Boolean(now) && !this.has(now);
         if (
-          now !== null &&
-          now !== this.fit &&
-          (now !== last || this.motion?.has("activity-more") || this.cards.over.size > 0)
+          isNew &&
+          (now.form !== last.form ||
+            now.fit !== last.fit ||
+            this.motion?.has("activity-more") ||
+            this.cards.over.size > 0)
         )
           return look(cx, now);
         this.settling = false;
-        if (now !== null && now !== this.fit) {
-          this.fit = now;
-          cx.notify();
-        }
+        if (!isNew) return;
+        this.form = now.form;
+        this.fit = now.fit ?? this.fit;
+        cx.notify();
       });
     look(cx, start);
   }
