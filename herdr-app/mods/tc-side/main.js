@@ -1140,7 +1140,9 @@ export default class SheetSide extends View {
               .children(
                 // Each in a view of its own, so a step draws the fog and the crew, and neither the hills nor what can be pointed at.
                 ["back", "fog", "front", "crew", "people"].map((layer) =>
-                  this.views.part(t, `town-${layer}`, town[layer], div().absolute().inset_0()),
+                  this.views.part(t, `town-${layer}`, town[layer], div().absolute().inset_0(), {
+                    look: town.look(layer),
+                  }),
                 ),
               ),
           ),

@@ -1,7 +1,7 @@
 // Tests for town-strip.js. Run: node --test herdr-app/mods/tc-side/town-strip.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { find, findAll, host, loadMod, style, text, theme } from "../../test/fake-host.mjs";
+import { find, findAll, host, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
 const { TownStrip, placeOf, placesOf, sayingOf } = await loadMod("tc-side/town-strip.js");
 const { figure } = await loadMod("tc-side/town-crew.js");
@@ -18,6 +18,11 @@ const pet = (address, state = "working", more = {}) => ({
   since: NOON,
   ...more,
 });
+// All an element is, but for what it does.
+const whole = (el) =>
+  el && typeof el === "object"
+    ? [el.kind, el.elementId, el.calls.filter(([name]) => !name.startsWith("on_")), kids(el).map(whole)]
+    : el;
 const inFull = ({ name = "", says }) => (name + says).replace("\u00a0", " ");
 
 test("its place is as high whatever shipped, and only the ground with who's on it takes about three rows", () => {
@@ -58,6 +63,58 @@ test("one more that shipped comes in over what was there, and a new width shows 
   one.draw("town", 310);
   one.fire();
   assert.equal(one.strip.shown.its, its, "an edge that's dragged a little shows more of the same");
+});
+
+test("a layer that says it looks the same draws the same, whatever happens meanwhile, and at rest each says so", () => {
+  const pets = [pet("a"), pet("b", "idle")],
+    one = standing(pets),
+    LAYERS = ["back", "fog", "front", "crew"],
+    seen = new Map();
+  let wide = 300;
+  const look = () => {
+    one.draw("town", wide);
+    return LAYERS.map((layer) => one.strip.look(layer, wide));
+  };
+  const check = () => {
+    one.draw("town", wide);
+    LAYERS.forEach((layer) => {
+      const said = `${layer} ${one.strip.look(layer, wide)}`,
+        el = one.layer(layer, wide),
+        its = JSON.stringify(whole(el));
+      if (seen.has(said)) assert.equal(its, seen.get(said), said);
+      seen.set(said, its);
+    });
+  };
+  const rests = look();
+  check();
+  assert.deepEqual(look(), rests, "nothing happened");
+  assert.equal(one.strip.look("people", wide), null);
+  const crewOnly = (change) => {
+    const was = look();
+    change();
+    const now = look();
+    assert.deepEqual(
+      LAYERS.filter((_layer, i) => was[i] !== now[i]),
+      ["crew"],
+    );
+    check();
+  };
+  crewOnly(() => (pets[1].state = "blocked"));
+  crewOnly(() => pets.push(pet("c")));
+  one.told.shipped = 0;
+  check();
+  one.told.shipped = 3;
+  for (let i = 0; i < 300; i++) {
+    one.fire();
+    check();
+  }
+  assert.notEqual(look()[0], rests[0], "another land");
+  wide = 340;
+  for (let i = 0; i < 300; i++) {
+    one.fire();
+    check();
+  }
+  assert.ok(seen.size > 8, `${seen.size}`);
 });
 
 test("two at work side by side don't look the same way, and each keeps what it does while its step stays", () => {
@@ -200,6 +257,7 @@ function standing(pets, { log = [], shipped = 1, day = null } = {}) {
     strip,
     told,
     draw,
+    layer: (name, wide) => strip[name](motion.on(theme(), cx), wide, () => {}),
     went,
     fire,
     cx,

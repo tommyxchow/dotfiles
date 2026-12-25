@@ -140,6 +140,7 @@ export class TownStrip {
     this.day = null; // What `dayIn` in town.js made of today.
     this.shown = null; // The hills as they are, null until the first are made, and `under` them the ones they come in over.
     this.under = null;
+    this.nth = 0; // Which ones they are.
     this.isIn = true;
     this.over = false;
     this.box = null; // Where it is in the window, once the pointer has moved over it.
@@ -294,6 +295,7 @@ export class TownStrip {
     // Another hour's light and one more oak come in over what was there.
     this.under = was;
     this.shown = { its, shipped };
+    this.nth++;
     this.isIn = false;
     const isMine = () => this.shown?.its === its;
     cx.timer.after(NEXT, (cx) => {
@@ -308,6 +310,19 @@ export class TownStrip {
     });
   }
 
+  // All that `part` comes from but its clock, which has it drawn itself (town-moves.js), so it isn't drawn again with every draw of the list
+  // over it: a press on a section drew all of it twice, 18 ms each time. `people` has no such thing, since a card is never to say what was.
+  look(part, wide) {
+    if (part === "people") return null;
+    return JSON.stringify([
+      this.shown && this.nth,
+      this.isIn,
+      Boolean(this.under),
+      wide,
+      part === "front" && this.shown?.shipped > 0,
+      part === "crew" && this.standing().map((pet) => [pet.address, pet.app, this.spot(pet, wide)]),
+    ]);
+  }
   // Its layers from the back to the front, each for a view of its own, so a step of the clock draws only the fog and the crew.
   back(_t, wide) {
     return this.land("back", wide);

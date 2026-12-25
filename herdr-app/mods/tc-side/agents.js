@@ -1069,6 +1069,7 @@ export class AgentList {
     return {
       high: placeOf(form),
       points: (over, cx) => strip.points(over, cx),
+      look: (layer) => strip.look(layer, wide),
       back: (t) => strip.back(t, wide),
       fog: (t) => strip.fog(t, wide),
       front: (t) => strip.front(t, wide, (cx) => this.openShipped("shipped", cx)),
