@@ -240,7 +240,8 @@ async function timed(
   for (const one of all.draws) {
     one.told = true;
     by[one.mod] = (by[one.mod] ?? 0) + one.ms;
-    const its = (panels[one.mod] ??= { draws: 0, ms: 0, longest: 0, cut: 0 });
+    const its = (panels[one.mod] ??= { draws: 0, ms: 0, longest: 0, cut: 0, all: [] });
+    its.all.push(one.ms);
     its.draws++;
     its.ms += one.ms;
     its.longest = Math.max(its.longest, one.ms);

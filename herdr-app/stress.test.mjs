@@ -9,8 +9,11 @@ import {
   installsOf,
   neverShown,
   sweepOf,
+  sweepsFor,
   tableOf,
   talkOf,
+  talksIn,
+  typedIn,
   waitsOf,
 } from "./stress.mjs";
 
@@ -59,6 +62,11 @@ test("what sessions say fails when each change has the panels draw for too long,
   assert.equal(over(100, 20), false);
   assert.equal(over(1160, 20), true);
   for (const times of [0, 20]) assert.equal(over(0, times), true, "nothing drew, so nothing was measured");
+  const beside = (mine, main) => talkOf({ name: "it", drawing: mine, times: 20 }, { drawing: main, times: 20 });
+  assert.match(beside(760, 700).says, /^main .*38.0ms.*main's: 35.0ms/, "a full PC, not the change");
+  assert.equal(beside(760, 700).over, false);
+  assert.equal(beside(760, 500).over, true);
+  assert.equal(beside(0, 700).over, true);
 });
 
 test("installs fail when the panels wait for too much as they start, or for more after each one", () => {
@@ -69,62 +77,93 @@ test("installs fail when the panels wait for too much as they start, or for more
   assert.equal(over(at(150), at(230, 290)), true);
 });
 
-test("a sweep fails on a long draw or a cut-off one in every try, on a panel drawn whole in any, and when the pointer never got there", () => {
-  const draws = (longest, more) => ({ draws: 6, ms: 40, longest, cut: 0, ...more }),
-    of = ["tc-side inbox", "tc-side rows"],
+// What a try says of a panel whose draws took this long.
+const took = (all, more) => ({ draws: all.length, ms: 40, longest: Math.max(...all), cut: 0, all, ...more });
+const aTry = (panels, moved = 90) => ({ moved, panels });
+
+test("a sweep fails when draws are slow in every try, on one cut off, a panel drawn whole too often, and when the pointer never got there", () => {
+  const of = ["tc-side inbox", "tc-side rows"],
     sweep = (...tries) =>
       sweepOf(
         { name: "Over it", of },
-        tries.map((panels) => ({ moved: 90, panels })),
+        tries.map((panels) => aTry(panels)),
       ),
-    fine = { "tc-side inbox": draws(9) };
+    fine = { "tc-side inbox": took([7, 8, 9, 9]) },
+    slow = { "tc-side inbox": took([7, 20, 24, 30]) };
   assert.equal(sweep(fine).over, false);
-  assert.equal(sweep({ ...fine, "tc-side spaces": draws(30) }).over, false, "another's is not its doing");
-  assert.equal(sweep({ "tc-side inbox": draws(30) }, fine).over, false, "the computer was at something else");
-  assert.match(sweep({ "tc-side rows": draws(9), "tc-side inbox": draws(30) }).says, /^OVER .*30ms \(tc-side inbox\)/);
-  assert.match(sweep({ "tc-side inbox": draws(9, { cut: 1 }) }).says, /^OVER .*one cut off/);
-  assert.match(sweep(fine, { "tc-side inbox": draws(9, { draws: 24 }) }).says, /^OVER .*whole 8.0 times/);
-  assert.equal(sweep({ "tc-side rows": draws(9, { draws: 90 }) }).over, false, "only its small views are");
-  assert.match(sweepOf({ name: "Over it", of }, [{ moved: 0, panels: fine }]).says, /^MISS/);
+  const most = Array(9).fill(8);
+  assert.equal(
+    sweep({ "tc-side inbox": took([...most, 40], { draws: 6 }) }).over,
+    false,
+    "a full PC makes one draw long",
+  );
+  assert.equal(sweep({ "tc-side inbox": took([...most, 40, 40], { draws: 6 }) }).over, true, "but not several");
+  assert.match(
+    sweep({ "tc-side inbox": took([...most, 60], { draws: 6 }) }).says,
+    /^OVER .*the longest 60ms/,
+    "but not that long",
+  );
+  assert.equal(sweep({ ...fine, "tc-side spaces": took([30, 30]) }).over, false, "another's is not its doing");
+  assert.equal(sweep(slow, fine).over, false, "the computer was at something else");
+  assert.match(sweep({ "tc-side rows": took([2, 3]), ...slow }, slow).says, /^OVER .*within 24ms \(tc-side inbox/);
+  assert.match(sweep({ "tc-side inbox": took([9], { cut: 1 }) }).says, /^OVER .*one cut off/);
+  assert.match(sweep(fine, { "tc-side inbox": took(Array(24).fill(9)) }).says, /^OVER .*whole 8.0 times/);
+  assert.equal(sweep({ "tc-side rows": took(Array(90).fill(9)) }).over, false, "only its small views are");
+  assert.match(sweepOf({ name: "Over it", of }, [aTry(fine, 0)]).says, /^MISS/);
+});
+
+test("typing is one try of every letter's draws, and one that never showed a letter says nothing", () => {
+  const step = (ms, more) => ({ panels: { "tc-docs": took([ms]) }, ...more }),
+    word = (...steps) => sweepOf({ name: "Typing", of: ["tc-docs"], types: "type" }, [typedIn(steps)]);
+  assert.equal(word(...Array(9).fill(step(9)), step(30)).over, false);
+  assert.match(word(step(9), step(22), step(22), step(30)).says, /^OVER .*within 22ms/);
+  assert.match(word(step(9), step(9, { never: true })).says, /^MISS/);
 });
 
 test("beside main, a sweep fails only for what's worse there, and one no longer over is fine", () => {
   const of = ["tc-docs"],
-    tries = (...longest) =>
-      longest.map(([ms, draws = 6, cut = 0]) => ({
-        moved: 90,
-        panels: { "tc-docs": { draws, ms: 40, longest: ms, cut } },
-      })),
+    // Each is how long every draw took, how many there were, and how many were cut off.
+    tries = (...all) =>
+      all.map(([ms, draws = 6, cut = 0]) => aTry({ "tc-docs": took(Array(draws).fill(ms), { cut }) })),
     over = (mine, main, more) => beside({ name: "Over it", of, ...more }, tries(...mine), tries(...main));
   assert.match(over([[30], [28]], [[12]]).says, /^OVER .*28ms.*main's: 12ms/);
   assert.equal(over([[30], [28]], [[12]]).over, true);
-  assert.equal(over([[30], [28]], [[26]]).over, false);
   assert.match(over([[30], [28]], [[26]]).says, /^main .*28ms.*main's: 26ms/);
+  assert.equal(over([[30], [28]], [[26]]).over, false);
   assert.equal(over([[30], [28]], [[18]]).over, true, "both over, and the change made it a lot worse");
   assert.equal(over([[30], [9]], [[30]]).over, false);
   assert.equal(over([[9, 15]], [[9, 15]]).over, false, "as often drawn whole");
   assert.equal(over([[9, 15]], [[9, 6]]).over, true);
   assert.equal(over([[9, 15]], [[30, 6]]).over, true, "main being over for something else is no excuse");
   assert.equal(over([[9, 6, 1]], [[9]]).over, true, "a draw cut off");
-  const two = (page, rows, cut = 0) => [
-      {
-        moved: 90,
-        panels: {
-          "tc-docs": { draws: 6, ms: 40, longest: page, cut: 0 },
-          "tc-docs rows": { draws: 6, ms: 40, longest: rows, cut },
-        },
-      },
-    ],
+  const late = (many) => [aTry({ "tc-docs": took([...Array(20 - many).fill(9), ...Array(many).fill(45)]) })],
+    lateThan = (mine, main) => beside({ name: "Over it", of }, late(mine), late(main));
+  assert.equal(lateThan(5, 0).over, true, "one draw in four is late, and none of main's");
+  assert.equal(lateThan(4, 3).over, false, "that's the computer");
+  const two = (page, rows, cut = 0) => [aTry({ "tc-docs": took([page]), "tc-docs rows": took([rows], { cut }) })],
     both = { name: "Over it", of: ["tc-docs", "tc-docs rows"] };
   const slower = beside(both, two(20, 24), two(20, 3));
   assert.equal(slower.over, true, "one panel being slow on main doesn't hide another");
-  assert.match(slower.says, /24ms \(tc-docs rows\).*main's: 3ms/);
+  assert.match(slower.says, /24ms \(tc-docs rows.*main's: 3ms/);
   assert.equal(beside(both, two(20, 9, 1), two(20, 9)).over, true, "nor one that's cut off");
   const turns = [...two(40, 9), ...two(9, 40)];
   assert.equal(beside(both, turns, two(9, 9)).over, true, "taking turns at it is no good try");
   assert.equal(beside(both, turns, turns).asMain, true);
-  const never = [{ moved: 0, panels: {} }];
-  assert.equal(beside({ name: "Over it", of }, tries([30]), never).over, true, "with no time of main's it stands");
+  assert.equal(
+    beside({ name: "Over it", of }, tries([30]), [aTry({}, 0)]).over,
+    true,
+    "with no time of main's it stands",
+  );
+});
+
+test("only the screens a change draws are timed, and none for a test or a script", () => {
+  const names = (...files) => sweepsFor(files).map(({ name }) => name);
+  assert.deepEqual(names("stress.mjs", "mods/tc-docs/panel.test.mjs", "mods/tc-side/badge.mjs"), []);
+  assert.deepEqual(names("mods/tc-files/main.js"), ["Over Files"]);
+  assert.deepEqual(names("mods/tc-docs/home-hq.js"), ["Over Home", "Over the Agents page"]);
+  assert.ok(names("mods/tc-docs/main.js").includes("Typing in the list of docs"));
+  assert.ok(talksIn(["shared/one-read.js"]) && talksIn(["mods/tc-side/agents.js"]));
+  assert.ok(!talksIn(["shared/look.js", "mods/tc-side/badge.mjs", "mods/tc-docs/main.js"]));
 });
 
 test("a panel with a draw cut off is named with the steps it was at, whatever page the step was about", () => {
