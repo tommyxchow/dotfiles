@@ -267,6 +267,16 @@ test("a command left running has nobody on a failed push", async () => {
   }
 });
 
+test("a worker of HQ's you stopped partway hasn't finished, on its row or its card", async () => {
+  const says = async (state) => {
+    const nav = worker("nav", { status: "done", turn: 1, report: { app: "claude-code", state } }),
+      { side, row } = await sidebar({ workers: [nav] });
+    row("agent-nav");
+    return side.agents.ended({ address: "nav", tab: null, status: "idle" });
+  };
+  assert.deepEqual([await says("done"), await says("idle")], ["done", "idle"]);
+});
+
 test("a row that isn't drawn with the list each time still says when it goes quiet, and when it moves on", async () => {
   const { side } = await sidebar({ workers: [worker("nav", { status: "working" })] }),
     { agents } = side,

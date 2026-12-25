@@ -86,7 +86,7 @@ import { PIN, UNPIN, trade } from "./shared/row-end.js";
 import { openSession } from "./shared/session-window.js";
 import { Slides } from "./shared/slides.js";
 import { NO_FILL, foldArrow, lights, picked } from "./shared/motion.js";
-import { agentsNow, isLimited, shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
+import { agentsNow, cutOff, isLimited, shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { failureFoot } from "./shared/failure-view.js";
 import { COLUMN, agentCard } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
@@ -547,7 +547,8 @@ export class AgentList {
     return !a.tab &&
       focused()?.terminal !== a.address &&
       a.status === "idle" &&
-      shownStatus(this.byAddr.get(a.address)) === "done"
+      shownStatus(this.byAddr.get(a.address)) === "done" &&
+      !cutOff(this.byAddr.get(a.address))
       ? "done"
       : a.status;
   }

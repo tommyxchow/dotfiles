@@ -30,7 +30,7 @@ export const isHelped = (k) => running(k).some((one) => !isShell(one));
 
 // One you stopped partway says it's idle, where one that finished says done, and Herdr calls both done until you've looked. So a
 // turn you cut off yourself would get the check of finished work. OpenCode says idle after every turn, so there it can't be told.
-const cutOff = (k) => k?.report?.app === "claude-code" && k.report.state === "idle";
+export const cutOff = (k) => k?.report?.app === "claude-code" && k.report.state === "idle";
 
 // One that stopped at a limit of its plan: "You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)". It's an error to Claude Code,
 // but nothing you answer gets it going before that resets, so it waits. Any other error needs you, and so does a limit on what you spend,
