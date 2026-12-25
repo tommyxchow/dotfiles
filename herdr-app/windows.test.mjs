@@ -45,12 +45,13 @@ test("two have a window at once, the next waits, and the one who came first gets
   assert.equal(d(), null);
 });
 
-test("a third is only for one that says why, and there's no fourth", () => {
+test("one that says why it needs its own gets the third and only that, so nobody who only looks waits for it", () => {
   const { comes } = pc();
-  for (const name of ["a", "b"]) comes(name)();
-  comes("c")();
   assert.equal(comes("timing", FOR)(), "3");
-  assert.equal(comes("timing too", FOR)(), null);
+  const next = comes("timing too", FOR);
+  assert.equal(next(), null);
+  assert.deepEqual([comes("a")(), comes("b")(), comes("c")()], ["1", "2", null]);
+  assert.equal(next(), null);
 });
 
 test("one in line that was stopped holds up nobody, and one that was only held up keeps its place", () => {

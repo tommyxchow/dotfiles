@@ -22,7 +22,7 @@ const here = dirname(fileURLToPath(import.meta.url)),
   STALE_MS = 10_000,
   GONE_MS = 30_000, // One in line that said nothing for this long was stopped.
   UNUSED_MS = 2 * 60_000,
-  WAIT_MS = 15 * 60_000;
+  WAIT_MS = 30 * 60_000; // A few timings in a row take that.
 // TRY_LINE is for the tests, whose windows are stand-ins.
 export const folder = () =>
   process.env.TRY_LINE || join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "herdr-windows");
@@ -151,9 +151,9 @@ export function lending({ at = folder(), now = Date.now, alive = inUse } = {}) {
           (a, b) => a.since - b.since || (a.id < b.id ? -1 : 1),
         );
         all.turns = all.turns.filter((turn) => alive(turn, now()));
-        const ahead = all.line.slice(0, all.line.indexOf(mine)),
-          may = [...(ahead.length ? [] : TURNS), ...(why && !ahead.some((one) => one.why) ? [THIRD] : [])],
-          turn = may.find((turn) => !all.turns.some((one) => one.turn === turn));
+        // Those with a reason have a line and a window of their own: a timing goes on for minutes, and one look for seconds.
+        const isNext = all.line.find((one) => Boolean(one.why) === Boolean(why)) === mine,
+          turn = isNext && (why ? [THIRD] : TURNS).find((turn) => !all.turns.some((one) => one.turn === turn));
         if (!turn) return null;
         const got = { turn, dir: dirOf(turn), at: now(), state: "open", why, name, ...more };
         all.turns.push(got);
@@ -254,7 +254,9 @@ export async function take(
         .map(({ dir, since }) => `${dir} ${since}`)
         .join();
       if (has !== said)
-        console.error(`Waiting for a private window, of which there are two for the whole PC. ${lent.says()}`);
+        console.error(
+          `Waiting for ${why ? "the one private window for a check that needs its own" : "a private window, of which there are two for the whole PC"}. ${lent.says()}`,
+        );
       said = has || "nobody";
       await new Promise((done) => setTimeout(done, 500));
     }
