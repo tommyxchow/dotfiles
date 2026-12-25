@@ -454,7 +454,7 @@ import {
 } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, goesFree, isOnItsWay, standsAt, staysAt } from "./shared/stays-down.js";
-import { job } from "./shared/stalls.js";
+import { counts as inLog, job } from "./shared/stalls.js";
 import { earlier, lasting, lendTo, sizeAs, trying } from "./shared/carry-on.js";
 
 const TICK = 200,
@@ -9219,8 +9219,26 @@ export default class Docs extends View {
     if (!this.row && !this.sender) {
       this.home.skeleton.drawn(cx);
       this.sayBarSoon(cx);
+      this.sayDrawn();
     }
     return el;
+  }
+  // Which page drew and what was new on it, for the minute's line (stalls.js), since a page drawn whole at each frame of a scroll or a slide
+  // is what lags.
+  sayDrawn() {
+    const at = this.here(),
+      news = {
+        "another page": at,
+        "another width": this.width,
+        scrolled: Math.round(this.scrollOf(at)?.offset().y ?? 0),
+        "the window": JSON.stringify(window()),
+        "something shared": writes(),
+      },
+      was = this.drawnFor ?? news,
+      why = Object.keys(news).filter((name) => news[name] !== was[name]);
+    this.drawnFor = news;
+    if (!checking())
+      inLog(`Docs, ${at === null ? "the list" : isPage(at) ? at : "a doc"}, for ${why.join(" and ") || "its own"}`);
   }
   // Which page is open, and of a doc how much there is and how far the draw came, but not which doc: its name can be about anything.
   showsNow() {

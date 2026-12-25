@@ -2987,6 +2987,26 @@ test("what's open is said by counts and kinds, and never by a doc's name", async
   assert.doesNotMatch(docs.showsNow(), /report/);
 });
 
+test("the minute's line says which page drew and what was new on it, and never a doc's name", async () => {
+  const { docs, draw, cx } = await open(DOCS, { ...here, panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }] }),
+    { tally } = globalThis.tcStood;
+  docs.show("home", cx);
+  draw();
+  tally.clear();
+  const said = () => [...tally.keys()].filter((name) => name.startsWith("Docs, "));
+  docs.show(key("report.md"), cx);
+  draw();
+  assert.match(said()[0], /^Docs, a doc, for another page/);
+  docs.render(cx);
+  tally.clear();
+  docs.render(cx);
+  assert.deepEqual(said(), ["Docs, a doc, for its own"]);
+  docs.scrolls.get(docs.active).y = -300;
+  tally.clear();
+  docs.render(cx);
+  assert.deepEqual(said(), ["Docs, a doc, for scrolled"]);
+});
+
 test("an update from code that never noted a place keeps it too, and all else it hands on", async (t) => {
   t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
   globalThis.TC_CARRIES_ON = true;
