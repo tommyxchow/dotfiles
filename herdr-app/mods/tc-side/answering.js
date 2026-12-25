@@ -26,6 +26,7 @@ import {
   pageSending,
   say,
   sendUnderWay,
+  unsettled,
   sentAs,
   unchanged,
   SEND_LIMIT,
@@ -1686,14 +1687,17 @@ export class Answering {
       for (const place of sentAs({ key }, idIn(id, { key }))) commentsWent(place, list, { at, to: group.to.address });
   }
   // Sends a doc's comments on their own, once nothing else of it is on its way. Of two that wait, the first takes all there is.
-  // `ways` are the only ones to send, where a reload cut those off.
+  // `ways` are the only ones to send, where a reload cut those off. One that something else had on its way at the press isn't taken along
+  // if it comes back, since it can have arrived: that's said, and it goes with a press of its own.
   async sendComments({ key }, cx, ways = null) {
-    const at = this.talking.get(key) ?? Date.now();
+    const at = this.talking.get(key) ?? Date.now(),
+      { goes, next } = answersTo({ key }),
+      theirs = { ...goes, ...next?.goes };
     this.talking.set(key, at);
-    while (sendUnderWay({ key })) await cx.sleep(NEXT);
+    while (unsettled({ key })) await cx.sleep(NEXT);
     this.talking.delete(key);
     const doc = this.commented().find((one) => one.key === key),
-      list = (doc?.list ?? []).filter((c) => !ways || ways.includes(wayOf(c)));
+      list = (doc?.list ?? []).filter((c) => (ways ? ways.includes(wayOf(c)) : !theirs[wayOf(c)]));
     if (!list.length || !doc.to) {
       cx.notify();
       return;

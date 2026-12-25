@@ -172,13 +172,25 @@ export const anySending = () =>
     ...Object.values(read(ANSWERS) ?? {}).map(({ sending }) => sending),
     ...Object.values(read(BOARD_ANSWERS)?.sending ?? {}),
   ].some((at) => Date.now() - (at ?? 0) < SEND_LIMIT);
-export const sendUnderWay = (doc) => Date.now() - (answersTo(doc).sending ?? 0) < SEND_LIMIT;
+// One of a page that closed during it is still under way until the sidebar's row has found out whether it arrived, which it begins a few
+// seconds after that limit (`bringBack` in tc-docs). Taken for over before that, it would be sent again, or its mark written over.
+const FOUND_OUT = 15_000;
+const underWay = (at, isPages) => Date.now() - (at ?? 0) < SEND_LIMIT + (isPages ? FOUND_OUT : 0);
+const isPages = ({ sendId, goes, goesTo }) => Boolean(goes && goesTo && sendId?.startsWith("page-"));
+export const unsettled = (doc) => {
+  const kept = answersTo(doc);
+  return underWay(kept.sending, isPages(kept));
+};
+// Docs itself goes on once the limit is over, since it says of a cut-off one that it may have arrived before it sends its own.
+export const sendUnderWay = (doc) => underWay(answersTo(doc).sending);
 // An answer looks sent from the press, while what's kept says so only once it has arrived. So each place that shows one asks
 // `goingSince` too, which is when its Send was pressed, or 0.
 export const goingSince = (doc, key) => {
-  const { sending, goes, next } = answersTo(doc),
-    isFresh = (at) => Date.now() - (at ?? 0) < SEND_LIMIT;
-  return (isFresh(sending) && goes?.[key]) || (isFresh(next?.at) && next.goes[key]) || 0;
+  const kept = answersTo(doc),
+    { sending, goes, next } = kept;
+  return (
+    (underWay(sending, isPages(kept)) && goes?.[key]) || (underWay(next?.at, isPages(kept)) && next.goes[key]) || 0
+  );
 };
 // Whether a Docs page is sending anything now, or has more waiting its turn, which closing the page would cut short. With `pane`,
 // not one known to be another page's, whose id ends in "@" and its pane. What waits behind a send doesn't say whose it is.
@@ -189,7 +201,7 @@ export const pageSending = (pane = null) =>
     return [mine && sending, next?.at].some((at) => Date.now() - (at || 0) < SEND_LIMIT);
   });
 // Whether the send a doc is held by is another than `id`. That one's mark is its own, so nobody else writes over it or ends it.
-export const isAnothers = (doc, id) => sendUnderWay(doc) && answersTo(doc).sendId !== id;
+export const isAnothers = (doc, id) => unsettled(doc) && answersTo(doc).sendId !== id;
 // Every place a doc's send is kept: its own, and where it was moved during the send, since the
 // answers and the send still under way go with it.
 export const sentAs = (doc, id) =>

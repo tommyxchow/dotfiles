@@ -8167,6 +8167,39 @@ for (const [what, next] of [
     assert.doesNotMatch(text(row(`comments-${REPORT}`) ?? ""), /not sent/, "at most its way out");
   });
 
+test("a comment Docs was sending as it closed isn't sent again with one you send from here meanwhile", async (t) => {
+  const key = REPORT.replace(HOME, "~"),
+    first = commentOn("c1", "More room."),
+    { go, sent, kept, later } = await commented(t, { report: { list: [first, commentOn("c2", "Say when.")] } }),
+    said = (now) => {
+      host.state.shared["tc.docs.answers"] = { [key]: { said: {}, ...now } };
+    };
+  said({
+    sending: Date.now(),
+    sendId: "page-1-0@p9",
+    goes: { "c1 More room.": Date.now() },
+    goesTo: { address: "t2", name: "report" },
+    words: "My comments",
+    went: {},
+  });
+  await go(`send-comments-${REPORT}`);
+  later(62_000);
+  await settle();
+  assert.deepEqual(sent, [], "the row first finds out whether it arrived");
+  said({ lost: { "c1 More room.": { to: "report", maybe: true } } }); // As it says where nothing can tell.
+  for (let i = 0; i < 6; i++) {
+    later(100);
+    await settle();
+  }
+  assert.equal(sent.length, 1);
+  assert.match(sent[0][2], /Say when\.$/);
+  assert.doesNotMatch(sent[0][2], /More room/);
+  assert.deepEqual(
+    kept(REPORT).list.map((c) => Boolean(c.sent)),
+    [false, true],
+  );
+});
+
 test("a comment that waits for your draft says so, with the button to send both", async (t) => {
   const { go, row, later, side } = await commented(t, {
     report: { list: [commentOn("c2", "Say when.")] },
