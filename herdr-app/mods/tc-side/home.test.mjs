@@ -559,6 +559,7 @@ test("whether you can go is told without a write, which draws every panel, and t
 
   const { cx } = await part("agents");
   let drawn = 0;
+  await new Promise((resolve) => setTimeout(resolve, 100)); // Its own first reads draw it too, and on a busy computer they come late.
   cx.notify = () => drawn++;
   tellKept(LEAVE, { fact: null, clear: true, stops: [] });
   await new Promise((resolve) => setImmediate(resolve));
