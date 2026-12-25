@@ -267,6 +267,21 @@ test("a command left running has nobody on a failed push", async () => {
   }
 });
 
+test("a row that isn't drawn with the list each time still says when it goes quiet, and when it moves on", async () => {
+  const { side } = await sidebar({ workers: [worker("nav", { status: "working" })] }),
+    { agents } = side,
+    a = agents.everyone().find(({ address }) => address === "nav"),
+    looks = (quiet) => {
+      agents.progress.says = () => quiet;
+      return agents.lookOfRow(a, { detail: "nav", tab: null }, true);
+    };
+  const before = looks("");
+  assert.ok(before);
+  assert.notEqual(looks("Quiet 20m"), before);
+  assert.notEqual(looks("Quiet 21m"), looks("Quiet 20m"));
+  assert.equal(looks(""), before);
+});
+
 test("a failed push in HQ's folder is said to be who pushed it's, also once that has closed", async () => {
   const at = Date.now(),
     failed = push("shared", "failed", { at }),

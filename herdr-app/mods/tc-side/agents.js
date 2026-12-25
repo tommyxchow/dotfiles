@@ -1064,7 +1064,7 @@ export class AgentList {
     return JSON.stringify([
       [a.status, a.focused, a.pinned, a.pane, a.program, a.space_name, a.tab_name, detail, tab, byPriority],
       [this.width, machineOf(a.address), projectOf(a), this.usual, isMany()],
-      [state, steps, wrong, since && whenOf(since, Date.now())],
+      [state, steps, wrong, since && whenOf(since, Date.now()), this.quiet(k, state)],
       [k?.parent && this.git[k.cwd], this.waitsOnYou(k, a.status), this.says(k, a.status), modelLine(k)],
       a.status === "idle" && this.unfinished(k),
     ]);
