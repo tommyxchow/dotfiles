@@ -149,7 +149,7 @@ const CELLS = {
           .w(ICON)
           .flex_none()
           .items_center()
-          .children([row.app && appIcon(row.app, ICON, t)].filter(Boolean)),
+          .children([row.app && appIcon({ ...row.app, wears: row.wears }, ICON, t)].filter(Boolean)),
       )
       .child(
         v_flex()

@@ -47,6 +47,7 @@ import { PEEK, forget, peek, pictureOf } from "./asked-pictures.js";
 import { docLink } from "./docs.js";
 import { NEW, goTo, heading, pressable, section, unreadDot } from "./home-parts.js";
 import { LEAD } from "./home-style.js";
+import { dressedAs } from "./shared/who.js";
 
 // Where an ask can stand, the ones still open first and in the order they matter: its mark, as every session's
 // (work-states.js), what the row says, and `came`, how it says when it came to stand there.
@@ -355,7 +356,9 @@ function drawn(whole, view, rows = null) {
         ask.questions?.length > 0 &&
         `after question${ask.questions.length > 1 ? "s" : ""} ${ask.questions.join(" and ")}`,
       where = inProject(project),
-      who = whom ? [{ name: whom, app: its?.program ?? view.log.apps?.names.get(ask.by.toLowerCase()) }] : [],
+      who = whom
+        ? [{ name: whom, app: dressedAs(its?.program, its?.address) ?? view.log.apps?.names.get(ask.by.toLowerCase()) }]
+        : [],
       has = check ? checkSays(check) : whom ? [whom, where].filter(Boolean).join(" ") : waits && capital(waits),
       // At the edge too, right before since when.
       fits = has && words >= WHOM_AT,

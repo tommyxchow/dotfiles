@@ -769,6 +769,21 @@ test("the card over a tab keeps the doc it opened with, so a save meanwhile does
   cx.notify();
 });
 
+test("the card over a tab has the icon with what its session wears, as its row does", async () => {
+  const { row, draw } = await open();
+  const { tell } = await loadMod("../shared/tell.js"),
+    { TAB_AGENTS } = await loadMod("../shared/home-data.js"),
+    { write } = await loadMod("../shared/one-read.js"),
+    { WORN } = await loadMod("../shared/worn.js");
+  write(WORN, { t1: "scarf" });
+  draw();
+  Object.assign(row.cards, { on: "a", warm: true });
+  const app = { ...claude, icon: "icons/claude.svg" };
+  tell(TAB_AGENTS, [{ address: "t1", name: "nav", state: "working", app }]);
+  const card = row.cardFor(theme(), "a", { about: { agent: { address: "t1", name: "nav", app } }, others: [] });
+  assert.ok(findAll(card.whole(), (n) => /claude-wears-scarf-14/.test(n.arg)).length);
+});
+
 test("a tab's ring turns where a step of it is cheap", async () => {
   const at = NAMES.map((name) => `k-${name}`),
     { draw } = await open({

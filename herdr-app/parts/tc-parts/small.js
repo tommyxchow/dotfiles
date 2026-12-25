@@ -2,7 +2,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { CLAUDE, STEPS } from "./made-up.js";
+import { CLAUDE, OPENCODE, STEPS } from "./made-up.js";
 import { meter } from "./side/meters.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { iconButton, sendWords, solidButton, switcher, textButton } from "./shared/buttons.js";
@@ -11,10 +11,12 @@ import { letterBox, SMALL_LETTER } from "./shared/choice-letter.js";
 import { colorSquare } from "./shared/color-square.js";
 import { bead } from "./shared/finish.js";
 import { ICON } from "./shared/look.js";
+import { programMark } from "./shared/program-mark.js";
 import { copyMark } from "./shared/select.js";
 import { named } from "./shared/session-line.js";
 import { STATUS_PX, stepLine } from "./shared/steps-view.js";
 import { WORK_STATES, stateMark, stepState } from "./shared/work-states.js";
+import { CREW } from "./shared/worn.js";
 
 const none = () => {};
 const one = (says, w, h, draw) => ({ says, w, h, draw });
@@ -73,6 +75,10 @@ export const SMALL_THINGS = {
     one("Changes", 28, 28, (t) => iconButton("z-mark", switchMark(t, true), true, t, none)),
     one("Copy", 28, 28, (t) => h_flex().children(copyMark(t, "z-copy", ""))),
   ],
+  // Every one of them, so two that look alike at this size show.
+  Characters: [CLAUDE, OPENCODE].flatMap((app) =>
+    CREW.map(({ name, thing }) => one(name, 20, 20, (t) => programMark({ ...app, wears: thing }, ICON, t.foreground))),
+  ),
   Icons: [
     one("Claude", 20, 20, (t) => h_flex().children(harnessIcon(t, "z-app", CLAUDE, true))),
     icon("tc-docs/check", "finished"),

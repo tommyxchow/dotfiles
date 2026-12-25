@@ -27,6 +27,7 @@ import { keysFor } from "./shared/shortcut.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { hear } from "./shared/tell.js";
 import { stateMark, stateName } from "./shared/work-states.js";
+import { dressedAs } from "./shared/who.js";
 
 function icon(p, size, color) {
   return p?.icon ? programMark(p, size, color) : null;
@@ -136,7 +137,11 @@ export default class Pane extends View {
     const background = p.program_background;
     const t = background ? programInk(base, background) : base;
     const name = stripName(p);
-    const pic = icon(p.program, 14, p.focused ? t.foreground : t.dim);
+    const pic = icon(
+      p.program?.agent ? dressedAs(p.program, p.terminal) : p.program,
+      14,
+      p.focused ? t.foreground : t.dim,
+    );
     const st = markOf(p, liveTerminals().get(p.terminal));
     // Its tab right above has the same mark, so it's here only where the tab holds another terminal it could be of.
     const shares = all.some((one) => one !== p && one.tab === p.tab && one.terminal);

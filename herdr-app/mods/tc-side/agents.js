@@ -59,7 +59,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { focused, machines, hc, run, shared, setAgentOrder, window } from "herdr";
 import { unheard } from "./shared/lists.js";
 import { inDraw, isDrawing, onceADraw, read, terminals, spaces, write } from "./shared/one-read.js";
-import { isNameFirst, namesOf, whoIs } from "./shared/who.js";
+import { dressedAs, isNameFirst, namesOf, whoIs } from "./shared/who.js";
 import { LABEL, WORN, labelOf, wornBy } from "./shared/worn.js";
 import { beingRedone } from "./answering.js";
 import { CalmOrder, RUNS_MS, groupOf, highest } from "./calm-order.js";
@@ -891,7 +891,7 @@ export class AgentList {
           since: this.began(k.address),
           worked: this.changed[k.address]?.worked ?? null,
           quiet: status === "working" ? this.progress.says(k.address) : "",
-          icon: appIcon(k.program, ICON, t),
+          icon: appIcon(dressedAs(k.program, k.address), ICON, t),
           opened: this.cards.openingOf(id),
         },
         t.motion.cx,
@@ -954,13 +954,13 @@ export class AgentList {
               .h(CARD_LINE)
               .flex_none()
               .items_center()
-              .children([appIcon(program, ICON, t)].filter(Boolean)),
+              .children([appIcon(dressedAs(program, address), ICON, t)].filter(Boolean)),
           )
           .child(
             v_flex()
               .flex_1()
               .min_w(0)
-              .child(div().truncate().child(name))
+              .child(div().truncate().child(called(name, address)))
               .when(Boolean(says), (el) => el.child(div().truncate().text_color(t.muted).child(says))),
           )
           .when(Boolean(work.steps) || state !== "idle", (el) =>
@@ -1260,7 +1260,7 @@ export class AgentList {
     const lead = this.isHq(a),
       look = lookOf(t);
     const ink = a.status === "idle" && !a.focused ? t.muted : nameColor(t, a.focused || ASKS.has(a.status));
-    const pic = appIcon(a.program, ICON, t, ink);
+    const pic = appIcon(dressedAs(a.program, a.address), ICON, t, ink);
     const full = byPriority || a.pinned || lead;
     const k = this.byAddr.get(a.address);
     const name = detail || a.program?.name || a.tab_name,
@@ -1459,7 +1459,14 @@ export class AgentList {
           .gap(GAP)
           .items_center()
           .when(Boolean(pic), (el) => el.child(div().w(ICON).flex_none().child(pic)))
-          .child(div().flex_1().min_w(0).truncate().text_color(ink).child(called(helperName(k), k.address)))
+          .child(
+            div()
+              .flex_1()
+              .min_w(0)
+              .truncate()
+              .text_color(ink)
+              .child(called(helperName(k), k.address)),
+          )
           // With no mark to come, the name has the whole line.
           .when(!plain, (el) => el.child(this.stands(t, k, status))),
       )
@@ -1785,7 +1792,10 @@ export class AgentList {
   // The picture of the first one listed, HQ if it's there, for the folded sidebar when it has nothing to count.
   face(t, { ordered }) {
     const a = ordered[0]?.agent;
-    return a ? (appIcon(a.program, ICON, t) ?? svg("mods/tc-docs/terminal.svg").size(ICON).text_color(t.dim)) : null;
+    return a
+      ? (appIcon(dressedAs(a.program, a.address), ICON, t) ??
+          svg("mods/tc-docs/terminal.svg").size(ICON).text_color(t.dim))
+      : null;
   }
 
   // How many agents are in each state, helpers too, for the folded sidebar, by the mark each has in the list, so one

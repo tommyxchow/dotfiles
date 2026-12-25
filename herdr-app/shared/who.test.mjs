@@ -6,7 +6,7 @@ import { host, loadMod } from "../test/fake-host.mjs";
 const { WORN } = await loadMod("../shared/worn.js"),
   { plainly } = await loadMod("../shared/titles.js"),
   { called, toldAs } = await loadMod("../shared/hq.js"),
-  { besides, namesOf, putFirst, whoIs } = await loadMod("../shared/who.js"),
+  { besides, dressedAs, namesOf, putFirst, whoIs } = await loadMod("../shared/who.js"),
   agent = { name: "Claude Code", key: "claude", agent: true },
   here = (...terminals) => {
     host.state.terminals = terminals.map((k) => ({ state: "live", program: agent, labels: {}, ...k }));
@@ -61,6 +61,7 @@ test("HQ is nobody else, also when it was somebody before it said it's HQ", () =
   here({ address: "t1", name: "hq", labels: { "tc.agent": "hq" } });
   host.state.shared = { [WORN]: { t1: "flower" } };
   assert.equal(whoIs("t1"), null);
+  assert.equal(dressedAs(agent, "t1"), agent);
   assert.deepEqual(namesOf("hq", "t1"), { lead: "HQ", quiet: null, isTurned: false });
 });
 

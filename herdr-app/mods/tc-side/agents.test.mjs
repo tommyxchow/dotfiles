@@ -346,6 +346,20 @@ test("the column with an agent's status and steps is as wide in every row, whate
   assert.equal(drawn, ids.length, "each was there to compare");
 });
 
+test("the card over a folded group names each session and dresses its icon as its row does", async () => {
+  const program = { name: "Claude Code", icon: "icons/claude.svg", agent: true },
+    k = { address: "t1", state: "live", name: "calm-antivirus", program };
+  reset({ agents: [], terminals: [k], spaces: [] });
+  host.state.shared["tc.side.worn"] = { t1: "scarf" };
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    card = new AgentList(context().cx, false).groupCard(theme(), "Nothing new", [
+      { k, address: "t1", program, status: "idle", name: "calm-antivirus" },
+    ]),
+    [row] = card.body;
+  assert.match(text(row), /^Calm antivirus/);
+  assert.equal(findAll(row, (el) => String(el.arg).endsWith("claude-wears-scarf-14.svg")).length, 1);
+});
+
 test("a crowded row keeps room for its name: the project goes, and the machine moves to the line under it", async () => {
   const far = "studio-mac/far";
   reset({

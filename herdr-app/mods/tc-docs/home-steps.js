@@ -16,7 +16,7 @@ import { columnNames, sinceOf, statusBlock, statusPx, stepColumns } from "./shar
 import { tipOn } from "./shared/tip.js";
 import { stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { called } from "./shared/hq.js";
-import { besides, inLine, namesOf } from "./shared/who.js";
+import { inLine, namesOf } from "./shared/who.js";
 import { trade } from "./shared/row-end.js";
 import { TO_SESSION, byline, changeMenu, grouped, isShown, shareline, showsCode } from "./shared/work-rows.js";
 import { named as naming, namedPx, tipNaming, whoAre } from "./shared/session-line.js";
@@ -62,7 +62,7 @@ const stepsOf = (t, row, step, now) =>
 function line(t, row, columns, table, room, clicks) {
   const [stands, color] = nowOf(t, row),
     who = clicks.says(row.id) ?? stands,
-    app = row.app && appIcon(row.app, ICON, t),
+    app = row.app && appIcon({ ...row.app, wears: row.wears }, ICON, t),
     { lead, quiet: beside, isTurned } = namesOf(row.name, row.id),
     says = columns.who > 0 ? row.task : who, // Never the same words twice on a row.
     under = isTurned ? inLine(beside, says) : says;
