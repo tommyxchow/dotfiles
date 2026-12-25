@@ -29,7 +29,8 @@ registerHooks({
 // A home whose docs are `files`, { name: { text, at } }, with the panel's own code installed in it.
 let starts = 0;
 function machine(files) {
-  const home = tempFolder("saved-docs-"),
+  const pc = {}, // `failsOn` is a file that can't be read for now.
+    home = tempFolder("saved-docs-"),
     code = join(home, "mods/tc-docs");
   mkdirSync(join(code, "shared"), { recursive: true });
   for (const name of READERS) writeFileSync(join(code, name), `// ${name}\n`);
@@ -38,6 +39,7 @@ function machine(files) {
     window: { platform: "macos", visible: true },
     readTextFile: async (path) => {
       if (path.startsWith(PLANS)) return files[path.slice(PLANS.length + 1)]?.text ?? null;
+      if (pc.failsOn && path.endsWith(pc.failsOn)) throw new Error("The file is in use.");
       return existsSync(path) ? readFileSync(path, "utf8") : null;
     },
     exec: async () => ({
@@ -49,7 +51,7 @@ function machine(files) {
     }),
   });
   const saved = join(home, "docs-saved");
-  return {
+  Object.assign(pc, {
     code,
     saved,
     // Herdr started again: the panel's code as new, with nothing in memory.
@@ -75,7 +77,8 @@ function machine(files) {
         writeFileSync(file, text.replaceAll(`"title":"${title}"`, `"title":"${title} (saved)"`));
       }
     },
-  };
+  });
+  return pc;
 }
 const titles = (docs) =>
   docs
@@ -294,4 +297,46 @@ test("all the code that reads a doc is known to the saved copy", () => {
       const file = name.startsWith("shared/") ? `shared/${from}` : from;
       assert.ok(READERS.includes(file) || APART.includes(file), `${name} reads by ${file}`);
     }
+});
+
+test("what you've read isn't forgotten when the list of it can't be read once", async () => {
+  const files = { "one.md": { text: "# One\n\nFirst.\n", at: OLD }, "two.md": { text: "# Two\n\nFirst.\n", at: OLD } },
+    pc = machine(files),
+    again = async () => {
+      delete globalThis[Symbol.for("tc-docs.read-lines")];
+      return pc.start();
+    },
+    reads = async ({ store, docs }, title) => {
+      const doc = docs.find((one) => one.title === title);
+      store.markOpened(doc);
+      store.markRead(doc);
+      await new Promise((done) => setTimeout(done, 200));
+    };
+  await reads(await again(), "One");
+  pc.failsOn = "docs-read.json";
+  const started = await again();
+  pc.failsOn = null;
+  await reads(started, "Two");
+  for (const name of ["one.md", "two.md"]) files[name] = { text: files[name].text + "\nSecond.\n", at: OLD + 60_000 };
+  const { store, docs } = await again();
+  for (const doc of docs) assert.equal(store.marks(doc).parts, 1, `${doc.title} is marked where it changed`);
+});
+
+test("what you read stays known when the row and a page are on two copies of the code", async () => {
+  const files = { "one.md": { text: "# One\n\nFirst.\n", at: OLD }, "two.md": { text: "# Two\n\nFirst.\n", at: OLD } },
+    pc = machine(files),
+    [row, page] = [await pc.start(), await pc.start()],
+    reads = ({ store, docs }, title) => {
+      const doc = docs.find((one) => one.title === title);
+      store.markOpened(doc);
+      store.markRead(doc);
+    };
+  reads(row, "One");
+  reads(page, "Two");
+  await new Promise((done) => setTimeout(done, 200)); // Both write the file, and it's a real one.
+  // Herdr starts again, and both docs have changed.
+  delete globalThis[Symbol.for("tc-docs.read-lines")];
+  for (const name of ["one.md", "two.md"]) files[name] = { text: files[name].text + "\nSecond.\n", at: OLD + 60_000 };
+  const { store, docs } = await pc.start();
+  for (const doc of docs) assert.equal(store.marks(doc).parts, 1, `${doc.title} is marked where it changed`);
 });

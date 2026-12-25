@@ -461,7 +461,7 @@ function followMoves(docs) {
       waved: carry(s.waved),
     });
     for (const key of [ANSWERS, COMMENTS]) if (readShared(key)) write(key, carry(readShared(key)));
-    for (const [to, from] of moved) if (readLines[from]) keepLines(to, readLines[from]);
+    for (const [to, from] of moved) if (linesOf(from)) keepLines(to, linesOf(from));
   }
   if (JSON.stringify(now) !== JSON.stringify(was)) setShared(LISTED, now);
 }
@@ -569,7 +569,7 @@ function publishList() {
 const MOST_READS = 20;
 const rewritten = new WeakMap();
 function isRewritten(doc) {
-  const { saw, lines } = readLines[doc.key] ?? {},
+  const { saw, lines } = linesOf(doc.key) ?? {},
     before = saw ?? lines, // One opened before `saw` was kept has only what was read.
     known = rewritten.get(doc);
   if (known && known.before === before) return known.is;
@@ -580,7 +580,7 @@ function isRewritten(doc) {
 // How many of its pictures you haven't had on screen, for the row of a doc that's still being worked on.
 const pictured = new WeakMap();
 export function picturesNew(doc) {
-  const { saw, lines } = readLines[doc.key] ?? {},
+  const { saw, lines } = linesOf(doc.key) ?? {},
     before = saw ?? lines,
     known = pictured.get(doc);
   if (known && known.before === before) return known.many;
@@ -594,7 +594,7 @@ const HOUR = DAY / 24,
   worked = new Map(); // By what works it out: { now, made }.
 function keptWhile(make) {
   return (docs) => {
-    const now = [docs, JSON.stringify(readShared(STATE) ?? null), readLines, Math.floor(Date.now() / HOUR)],
+    const now = [docs, JSON.stringify(readShared(STATE) ?? null), kept().lines, Math.floor(Date.now() / HOUR)],
       was = worked.get(make);
     if (was && now.every((one, i) => one === was.now[i])) return was.made;
     const made = make(docs, state());
@@ -665,24 +665,39 @@ function reopen(doc) {
 // The lines each doc had when it was read (`lines`, at `at`) and the time before that (`before`, at `beforeAt`). They are
 // too long for the shared state, which every mod reads, and a page's own storage is kept by its
 // props, so a doc read in one page would look unread in another: they get a file.
-const LINES = "docs-read.json";
-let readLines = {},
-  linesHere = false;
+// The row's copy of the code and a page's can both run (COPIES), and each writes the whole file, so they share what's in it: with a list of
+// its own, the last to write took out what the other had read since.
+const LINES = "docs-read.json",
+  READ_LINES = Symbol.for("tc-docs.read-lines");
+// { home, lines, here }, `here` once the file was read, for the one app folder it's from.
+function kept() {
+  const home = appHome();
+  if (globalThis[READ_LINES]?.home !== home) globalThis[READ_LINES] = { home, lines: {}, here: false };
+  return globalThis[READ_LINES];
+}
+const linesOf = (key) => kept().lines[key];
 // Herdr can drop a read when the mod starts over right after it began, and that one never ends. So every load asks for
 // itself until one has it, or all of them would wait for the first.
 const loadLines = async () => {
-  if (linesHere) return;
+  const all = kept();
+  if (all.here) return;
+  let text;
   try {
-    const kept = JSON.parse((await readTextFile(`${slash(appHome())}/${LINES}`)) ?? "{}");
-    if (!linesHere)
-      readLines = Object.fromEntries(
-        [...new Set([...Object.keys(kept), ...Object.keys(readLines)])].map((key) => [
+    text = await readTextFile(`${slash(all.home)}/${LINES}`);
+  } catch {
+    return; // It's there and can't be read now, so the next load tries again, and nothing is written over it till then.
+  }
+  try {
+    const saved = JSON.parse(text ?? "{}");
+    if (!all.here)
+      all.lines = Object.fromEntries(
+        [...new Set([...Object.keys(saved), ...Object.keys(all.lines)])].map((key) => [
           key,
-          { ...kept[key], ...readLines[key] },
+          { ...saved[key], ...all.lines[key] },
         ]),
       );
-  } catch {} // None yet.
-  linesHere = true;
+  } catch {} // Cut off as it was written.
+  all.here = true;
 };
 // One write at a time, each with everything so far, so of those that queue only the last is made. A page that
 // closes stops its script midway, so its write never ends, and the next one waits for it only this long. Herdr has
@@ -717,14 +732,22 @@ const saving = inTurn();
 export const saveNext = () => saving.next();
 // `saw` is the version last on screen, which a glance is enough for, so it's apart from those the change marks go by.
 function keepLines(key, lines) {
-  const saw = readLines[key]?.saw;
-  readLines = { ...readLines, [key]: { ...(saw != null && { saw }), ...lines } };
-  const text = JSON.stringify(readLines);
-  saving(() =>
-    fs
-      .writeFile(`${slash(appHome())}/${LINES}`, text)
-      .catch((e) => console.log(`tc-docs: can't save ${LINES}: ${e?.message ?? e}`)),
-  );
+  const all = kept(),
+    saw = all.lines[key]?.saw;
+  all.lines = { ...all.lines, [key]: { ...(saw != null && { saw }), ...lines } };
+  saving(async () => {
+    await loadLines();
+    if (!all.here) return console.log(`tc-docs: can't read ${LINES}, so nothing is written over it`);
+    // Again when more came meanwhile, since the other copy's write can end before this one does.
+    for (let wrote; wrote !== all.lines;) {
+      wrote = all.lines;
+      try {
+        await fs.writeFile(`${slash(all.home)}/${LINES}`, JSON.stringify(wrote));
+      } catch (e) {
+        return console.log(`tc-docs: can't save ${LINES}: ${e?.message ?? e}`);
+      }
+    }
+  });
 }
 // Someone had the doc on screen. Its dot or Done in the list can mark it read before that, and
 // then nothing in it has been seen, so there's nothing for a change to be marked against.
@@ -732,7 +755,7 @@ export function markOpened(doc) {
   const s = state();
   if (s.opened[doc.key]) {
     if (s.opened[doc.key] !== doc.hash) {
-      keepLines(doc.key, { ...readLines[doc.key], saw: keysOf(doc) });
+      keepLines(doc.key, { ...linesOf(doc.key), saw: keysOf(doc) });
       write(STATE, { ...s, opened: { ...s.opened, [doc.key]: doc.hash } });
       publishReads();
     }
@@ -744,7 +767,7 @@ export function markOpened(doc) {
   // Marked read as a version that has since been replaced, so this one is new, not changed.
   else if (seen[doc.key] != null && seen[doc.key] !== doc.hash) delete seen[doc.key];
   write(STATE, { ...s, seen, opened: { ...s.opened, [doc.key]: doc.hash } });
-  keepLines(doc.key, { ...readLines[doc.key], saw: keysOf(doc) });
+  keepLines(doc.key, { ...linesOf(doc.key), saw: keysOf(doc) });
   publishReads();
   if (seen[doc.key] === doc.hash) keepLines(doc.key, { lines: keysOf(doc), at: Date.now() });
 }
@@ -760,8 +783,8 @@ function markAllRead(all) {
       keepLines(doc.key, {
         lines: keysOf(doc),
         at: Date.now(),
-        before: readLines[doc.key]?.lines,
-        beforeAt: readLines[doc.key]?.at,
+        before: linesOf(doc.key)?.lines,
+        beforeAt: linesOf(doc.key)?.at,
       });
   const sent = { ...s.sent };
   for (const doc of docs) delete sent[doc.key];
@@ -779,14 +802,14 @@ const keysOf = (doc) => lineKeys(`${doc.body}\n${doc.news}`);
 // Undoes markRead, so what had changed is marked again too.
 export function markUnread(doc) {
   const s = state(),
-    read = readLines[doc.key],
+    read = linesOf(doc.key),
     before = read?.before ?? read?.seenBefore;
   if (before != null) keepLines(doc.key, { lines: before, at: read.beforeAt });
   write(STATE, { ...s, seen: { ...s.seen, [doc.key]: null } });
 }
 // Opened again with nothing new: last time's marks have been seen. They're kept aside for markUnread.
 export const forgetMarks = (doc) => {
-  const read = readLines[doc.key];
+  const read = linesOf(doc.key);
   if (read?.before != null)
     keepLines(doc.key, { lines: read.lines, at: read.at, seenBefore: read.before, beforeAt: read.beforeAt });
 };
@@ -797,7 +820,7 @@ const marked = new WeakMap(),
   seenAsIs = (doc) => state().seen[doc.key] === doc.hash;
 export function marks(doc) {
   const read = seenAsIs(doc);
-  const before = readLines[doc.key]?.[read ? "before" : "lines"];
+  const before = linesOf(doc.key)?.[read ? "before" : "lines"];
   const known = marked.get(doc.blocks);
   // The hash leaves out a header block, and adding one moves every piece.
   if (known && known.hash === doc.hash && known.before === before) return known.marks;
@@ -808,12 +831,12 @@ export function marks(doc) {
   return found;
 }
 // When the version that marks() compares with was read, or undefined for one read before times were kept.
-export const lastRead = (doc) => readLines[doc.key]?.[seenAsIs(doc) ? "beforeAt" : "at"];
+export const lastRead = (doc) => linesOf(doc.key)?.[seenAsIs(doc) ? "beforeAt" : "at"];
 
 // When you read the doc as it is now, or undefined while it's unread, or was marked read without this version being opened.
 // One opened before versions were kept is `true`.
 export const readAt = (doc, s = state()) =>
-  s.seen[doc.key] === doc.hash && [true, doc.hash].includes(s.opened[doc.key]) ? readLines[doc.key]?.at : undefined;
+  s.seen[doc.key] === doc.hash && [true, doc.hash].includes(s.opened[doc.key]) ? linesOf(doc.key)?.at : undefined;
 
 // Which docs are open as tabs in the page. Herdr keeps a page's storage by its props, so a tab
 // that waits with one doc has a list of its own.
