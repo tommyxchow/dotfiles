@@ -4163,6 +4163,25 @@ test("questions that can't be read are never called clear", async () => {
   );
 });
 
+test("what HQ holds is known only together with its questions, never while their docs are looked up", async () => {
+  const { sections, cx } = await answerHQ({
+      files: {
+        [BOARD]: "## Needs you\n- 10. fonts: the serif font? In ~/.claude/plans/picks.md.\n",
+        [PICKS]: "# Picks",
+      },
+    }),
+    { inbox } = sections,
+    during = [];
+  inbox.held = undefined;
+  inbox.onDocsPage = async () => {
+    during.push(inbox.held);
+    return true;
+  };
+  await inbox.load(cx);
+  assert.deepEqual(during, [undefined]);
+  assert.ok(inbox.held);
+});
+
 test("a board that can't be read for a moment keeps its questions, and is read again soon", async () => {
   const { sections, cx, row } = await open({ shared: {} }),
     read = host.state.readTextFile;
@@ -7865,11 +7884,22 @@ test("each session at rest hears what's open for it, from HQ's board or its own 
     kept = () => ({ localStorage: { "inbox.behind": localStorage.getItem("inbox.behind") } });
   own.answering.shown = (...of) => ({ ...shown.apply(own.answering, of), sent: true });
   assert.deepEqual(own.forYou(), {}, "answered");
+  const behind = localStorage.getItem("inbox.behind");
   const after = async (text, more = kept()) =>
     (await answerHQ({ files: { [BOARD]: text }, terminals: [hq, fix], ...more })).sections.inbox.forYou();
   assert.deepEqual(await after(files[BOARD]), {});
   assert.deepEqual(await after(board("", "- fix-sign-in (t5): building · worker\n")), {});
   assert.equal((await after(files[BOARD])).t5.says, "Waits on you", "the same words, for a second round");
+
+  // The first read of the board after a reload can fail, which says nothing of what's behind.
+  await after(board("", "- fix-sign-in (t5): Plan approval · me\n"), {});
+  localStorage.setItem("inbox.behind", behind);
+  const unread = (await answerHQ({ files, terminals: [hq, fix], ...kept() })).sections.inbox,
+    { held } = unread;
+  Object.assign(unread, { board: null, held: undefined, questions: [] });
+  assert.equal(unread.forYou(), null, "it can't be told yet");
+  Object.assign(unread, { board: { found: true }, held });
+  assert.deepEqual(unread.forYou(), {}, "and what you answered stays answered");
 
   // HQ can write what's next while the question you answered is still on the board, and a second window reads the same.
   const phoneNext = "- nav (t7): built, for you: try it on your phone · me\n",

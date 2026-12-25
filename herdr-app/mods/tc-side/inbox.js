@@ -450,10 +450,10 @@ export class Inbox {
     if (stale()) return;
     this.fact = fact;
     if (holding !== (shared(HOLDING) ?? null)) setShared(HOLDING, holding); // HQ's row says it (agents.js).
-    this.held = heldOn(board);
     // A question opens its doc only when the Docs page has it.
     for (const q of questions) if (q.doc && !(await this.onDocsPage(q.doc))) q.doc = null;
     if (stale()) return;
+    this.held = heldOn(board); // With its questions, since `forYou` goes by both.
     const read = { found: board != null, unreadable: unreadable(board) };
     if (JSON.stringify([questions, read]) === JSON.stringify([this.questions, this.board])) return;
     this.questions = questions;
@@ -482,7 +482,7 @@ export class Inbox {
   // or ask it again (218 of a week's turns). One at its usage limit can't go on with an answer yet, so its question is only its own row in the Inbox.
   // Null while that can't be told.
   forYou() {
-    if (loading() || (hqTerminal() && this.board === undefined)) return null;
+    if (loading() || (hqTerminal() && !this.held)) return null; // Only a board that was read, or that isn't there, says what is held.
     const { groups, waiting, docs, live, aside } = this.answers(),
       running = workers(),
       out = {};
