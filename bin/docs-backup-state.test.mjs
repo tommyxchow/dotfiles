@@ -12,7 +12,6 @@ import {
   KEY,
   LAST_DAY,
   NEXT_DAY,
-  ON_RUNNER,
   at,
   computer,
   day,
@@ -359,7 +358,7 @@ test("what the backup itself says in the log stays here", (t) => {
 
 test(
   "what an unreadable day or report would say is waited for, and the days before stay as they were",
-  { skip: process.getuid?.() === 0 && "root reads everything", todo: ON_RUNNER },
+  { skip: process.getuid?.() === 0 && "root reads everything" },
   (t) => {
     const c = computer(t);
     history(c);

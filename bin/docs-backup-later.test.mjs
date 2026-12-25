@@ -10,7 +10,6 @@ import {
   KEY,
   LAST_DAY,
   NEXT_DAY,
-  ON_RUNNER,
   at,
   computer,
   day,
@@ -74,7 +73,7 @@ test("a send that failed right after its commit is looked through again by the n
   assert.equal(c.git("log", "-p", "state").includes("for quill feather"), false);
 });
 
-test("a day that can't be read when a work word is new doesn't stay on GitHub with it", { todo: ON_RUNNER }, (t) => {
+test("a day that can't be read when a work word is new doesn't stay on GitHub with it", (t) => {
   const c = computer(t);
   history(c);
   c.put(`activity/${DAY}.jsonl`, day({ id: "a", title: "quill feather" }, { id: "z", title: "fine" }));
@@ -202,31 +201,27 @@ test("a list written another way still knows what moved and which days are gone"
   assert.deepEqual(c.files("docs"), ["client a/b.md", "nav/plan.md"]);
 });
 
-test(
-  "a report on the list since it was rewritten, and a day that grew before it couldn't be read, keep their entries here",
-  { todo: ON_RUNNER },
-  (t) => {
-    const c = computer(t);
-    history(c);
-    c.words("quill feather");
-    c.put(`activity/${DAY}.jsonl`, day({ id: "a", title: "a here", report: "a.md" }));
-    c.put("activity/reports/a.md", "as it was\n");
-    sent(c);
-    c.put("activity/reports/a.md", "written over\n");
-    c.put(`activity/${NEXT_DAY}.jsonl`, day({ id: "a", more: "a's later line" }));
-    fs.writeFileSync(c.state("left-out"), "state/activity/reports/a.md\n");
-    sent(c);
-    assert.equal(/a's later line/.test(c.everything()), false);
-    if (process.getuid?.() === 0) return;
-    const grown = c.state(`../activity/${NEXT_DAY}.jsonl`);
-    fs.appendFileSync(grown, day({ id: "g", title: "for quill feather" }));
-    unreadable(grown);
-    c.put(`activity/${LAST_DAY}.jsonl`, day({ id: "g", more: "g's later line" }));
-    sent(c);
-    unreadable(grown, false);
-    assert.equal(/g's later line/.test(c.everything()), false);
-  },
-);
+test("a report on the list since it was rewritten, and a day that grew before it couldn't be read, keep their entries here", (t) => {
+  const c = computer(t);
+  history(c);
+  c.words("quill feather");
+  c.put(`activity/${DAY}.jsonl`, day({ id: "a", title: "a here", report: "a.md" }));
+  c.put("activity/reports/a.md", "as it was\n");
+  sent(c);
+  c.put("activity/reports/a.md", "written over\n");
+  c.put(`activity/${NEXT_DAY}.jsonl`, day({ id: "a", more: "a's later line" }));
+  fs.writeFileSync(c.state("left-out"), "state/activity/reports/a.md\n");
+  sent(c);
+  assert.equal(/a's later line/.test(c.everything()), false);
+  if (process.getuid?.() === 0) return;
+  const grown = c.state(`../activity/${NEXT_DAY}.jsonl`);
+  fs.appendFileSync(grown, day({ id: "g", title: "for quill feather" }));
+  unreadable(grown);
+  c.put(`activity/${LAST_DAY}.jsonl`, day({ id: "g", more: "g's later line" }));
+  sent(c);
+  unreadable(grown, false);
+  assert.equal(/g's later line/.test(c.everything()), false);
+});
 
 test("an entry that went while its file was off the list goes from the history, even after a send that failed", (t) => {
   const c = computer(t);

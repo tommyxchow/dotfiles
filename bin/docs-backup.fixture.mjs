@@ -168,11 +168,8 @@ export const day = (...entries) => entries.map(line).join("");
 export const lastOf = (c, file) => c.git("show", `state:${file}`);
 
 // On Windows another program holds the file for itself, since an administrator, as GitHub's runner is, reads one whose rights
-// say no.
+// say no. It locks the bytes too: GitHub's runner still read a file that was only opened for itself.
 export const holders = new Map();
-// GitHub's runner still reads it, and what the holder said there is in the failure. Linux and a PC run these in full.
-export const ON_RUNNER =
-  process.platform === "win32" && process.env.CI ? "GitHub's Windows runner reads a file that's held" : false;
 export function unreadable(file, yes = true) {
   if (process.platform !== "win32") return fs.chmodSync(file, yes ? 0 : 0o644);
   if (yes) {
