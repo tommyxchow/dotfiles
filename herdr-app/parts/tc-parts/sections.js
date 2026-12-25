@@ -28,6 +28,8 @@ import {
   SHORT,
   STEPS,
   TASK,
+  LONG_PARTS,
+  PARTS,
   VITALS,
   WRONG,
   ago,
@@ -1483,7 +1485,7 @@ const WORKERS = {
         const now = Date.now();
         const { full, high, first } = v.made,
           limits = limitsAt(now);
-        Object.assign(full, { vitals: { ...VITALS, at: now }, tried: true, past: pastAt(now) });
+        Object.assign(full, { vitals: { ...VITALS, at: now }, tried: true, past: pastAt(now), parts: PARTS });
         Object.assign(high, {
           vitals: {
             ...VITALS,
@@ -1492,8 +1494,15 @@ const WORKERS = {
             network: { down: 118_000_000, up: 910_000 },
             ram: { used: 29.4 * 2 ** 30, total: 32 * 2 ** 30 },
             disk: { free: 88 * 2 ** 30, total: 1862 * 2 ** 30 },
-            programs: [LONG, "node", "chrome", "Code"].map((name, i) => ({ name, cpu: [62, 12, 9, 5][i] })),
+            own: { cpu: 41, of: [LONG, "node", "powershell"].map((name) => ({ name, cpu: 9 })) },
+            programs: [
+              { name: "Taskbar and File Explorer", file: "explorer", cpu: 22 },
+              { name: "Commands that just ended", cpu: 16 },
+              { name: `${LONG} by a maker with a long name`, file: LONG, cpu: 9 },
+            ],
+            most: [{ name: LONG, bytes: 12.4 * 2 ** 30 }],
           },
+          parts: LONG_PARTS,
           tried: true,
           past: pastAt(now, true),
         });

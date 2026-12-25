@@ -18,6 +18,7 @@ on:
       - 'herdr-app/mods/tc-docs/pictures.js'
       - 'herdr-app/mods/tc-side/let-finish.mjs'
       - 'herdr-app/mods/tc-side/leftovers.mjs'
+      - 'herdr-app/mods/tc-side/parts.mjs'
       - 'herdr-app/mods/tc-side/vitals.mjs'
       - 'herdr-app/shared/clip-image.js'
       - 'herdr-app/shared/idle-shells.js'

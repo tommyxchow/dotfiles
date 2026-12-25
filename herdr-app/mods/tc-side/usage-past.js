@@ -72,19 +72,27 @@ export function speedOf(bytes, held = null) {
 // What a newcomer has to use to take a place from one that's still at work: this many times as much, and this much more.
 const TIMES = 2,
   MORE = 3;
-// Who's in each of `n` places, as { name, cpu } or null. `was` is who had them, and `programs` the busiest now, the most first. One stays
+// Who's in each of `n` places, as { name, cpu } with whatever else it came with, or null. `was` is who had them, and `programs` the busiest now, the most first. One stays
 // where it is while it's among them, and at 0% until somebody needs its place, so the names hold still and only their numbers change.
 export function seated(was, programs, n) {
   const cpu = new Map(programs.map((one) => [one.name, one.cpu])),
-    seats = Array.from({ length: n }, (_, i) => was[i] && { name: was[i].name, cpu: cpu.get(was[i].name) ?? 0 }).map(
+    seats = Array.from({ length: n }, (_, i) => was[i] && { ...was[i], cpu: cpu.get(was[i].name) ?? 0 }).map(
       (one) => one || null,
     ),
     had = new Set(seats.map((one) => one?.name));
-  for (const { name, cpu } of programs) {
+  for (const one of programs) {
+    const { name, cpu } = one;
     if (had.has(name)) continue;
     const least = seats.reduce((low, one, i) => ((one?.cpu ?? -1) < (seats[low]?.cpu ?? -1) ? i : low), 0),
       its = seats[least]?.cpu ?? 0;
-    if (its === 0 || (cpu >= TIMES * its && cpu - its >= MORE)) seats[least] = { name, cpu };
+    if (its === 0 || (cpu >= TIMES * its && cpu - its >= MORE)) seats[least] = one;
   }
   return seats;
+}
+// What holds the most memory, the most first in `all`. The one that was shown stays while it's nearly the first, so two that hold about as
+// much don't take turns.
+const NEARLY_FIRST = 0.8;
+export function holdsMost(was, all) {
+  const its = all.find(({ name }) => name === was?.name);
+  return its && its.bytes >= NEARLY_FIRST * all[0].bytes ? its : (all[0] ?? null);
 }

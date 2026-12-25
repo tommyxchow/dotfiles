@@ -24,12 +24,19 @@ const hours = (n) => Math.round((Date.now() + n * 3_600_000) / 1000);
 const GB = 2 ** 30;
 const VITALS = {
   cpu: 34,
-  count: 614,
+  own: {
+    cpu: 9,
+    of: [
+      { name: "git", cpu: 5 },
+      { name: "bash", cpu: 2 },
+    ],
+  },
   programs: [
-    { name: "node", cpu: 12 },
-    { name: "chrome", cpu: 4 },
-    { name: "Code", cpu: 3 },
+    { name: "Windows antivirus", file: "MsMpEng", cpu: 12 },
+    { name: "Google Chrome", file: "chrome", cpu: 4 },
+    { name: "Spotify", file: "Spotify", cpu: 3 },
   ],
+  most: [{ name: "Google Chrome", bytes: 3.2 * GB }],
   ram: { used: 20 * GB, total: 32 * GB },
   disk: { free: 521 * GB, total: 1862 * GB },
   network: { down: 1_240_000, up: 40_000 },
@@ -47,6 +54,7 @@ async function foot({
   shells = "",
   sessions = [session("t1", { labels: { limits: `5h:41:${hours(2)} 7d:62:${hours(80)}` } })],
   vitals = null,
+  parts = {},
   left = [],
   ended = [],
   ends = (which) => which,
@@ -56,6 +64,7 @@ async function foot({
 } = {}) {
   const every = [],
     looks = [],
+    named = [],
     ran = [],
     tasks = [];
   host.reset({
@@ -77,6 +86,10 @@ async function foot({
         return says(
           vitals && { at: Date.now(), ...VITALS, ...(typeof vitals === "function" ? vitals(looks.length) : vitals) },
         );
+      }
+      if (path.endsWith("/parts.mjs")) {
+        named.push(what);
+        return says(parts);
       }
       if (path.endsWith("/token-spend")) return says({ at: Date.now(), total: 0, by: {}, others: [] }); // spent.test.mjs has it.
       if (path.endsWith("/leftovers.mjs")) {
@@ -148,7 +161,7 @@ async function foot({
     draw();
     return card();
   };
-  return { side, draw, at, card, again, ran, looks, tasks, later, cx };
+  return { side, draw, at, card, again, ran, looks, named, tasks, later, cx };
 }
 // Each meter's id and color: "high" once it's amber, "none" where nothing is known.
 async function metersOf(more) {
@@ -431,7 +444,7 @@ test("without Node, or with nothing measured, the ring still stands, and the car
   assert.equal(label(at("usage")), "Claude 62%, CPU not known, RAM not known");
   assert.match(
     text(await card()),
-    /5 hours41%used.*This computerCouldn't measure all of itCPU\u00a0––.*Down–Peak in 1m.*RAM–In use–Swap–.*Couldn't measure the sessions.*Leftover programsNone$/,
+    /5 hours41%used.*This computerCouldn't measure all of itCPU––\u00a0+.*Down–Peak in 1m.*RAM–In use––Swap–.*Couldn't measure the sessions.*Leftover programsNone$/,
   );
 });
 
@@ -727,7 +740,7 @@ test("the card says what the whole computer is doing, two bars a row, and leaves
     words = text(await all.card());
   assert.match(
     words,
-    /This computerCPU614 processes34%node12%chrome4%Code3%\u00a0Down1\.2MB\/sPeak in 1m1\.2MB\/sUp40KB\/sPeak in 1m40KB\/sRAM63%In use20 of 32 GBSwap2\.9 of 22 GBGPU9%Memory6\.4 of 32 GBHeat39°C56 WDisk521 GB free72%/,
+    /This computerCPU34%Your sessionsgit, bash9%Windows antivirusMsMpEng12%Google Chrome4%Spotify3%Everything else6%Down1\.2MB\/sPeak in 1m1\.2MB\/sUp40KB\/sPeak in 1m40KB\/sRAM63%In use20 of 32 GBGoogle Chrome3\.2 GBSwap2\.9 of 22 GBGPU9%Memory6\.4 of 32 GBHeat39°C56 WDisk521 GB free72%/,
   );
   const wide = (it, id) => style(find(it.at("usage-inside"), `usage-bar-${id}`), "w");
   assert.equal(wide(all, "memory"), wide(all, "gpu"));
@@ -800,14 +813,14 @@ test("before the first reading everything has its room, a graphics card too", as
   at("usage").handlers.on_click({}, cx);
   assert.match(
     text(at("usage-inside")),
-    /CPU\u00a023%\u00a0+Down\u00a0Peak in 1m\u00a0Up\u00a0Peak in 1m\u00a0RAM71%In use\u00a0Swap\u00a0GPU\u00a0Memory\u00a0\u00a0Disk\u00a0\u00a0/,
+    /CPU23%\u00a0+Down\u00a0Peak in 1m\u00a0Up\u00a0Peak in 1m\u00a0RAM71%In use\u00a0\u00a0Swap\u00a0GPU\u00a0\u00a0Memory\u00a0\u00a0Disk\u00a0\u00a0/,
   );
 });
 
 test("opened again soon, the card has its last numbers at once, dimmed, and an hour later it has bars", async (test) => {
   const { dress } = await loadMod("../shared/look.js"),
     dim = dress(theme()).dim,
-    last = (ago) => ({ vitals: JSON.stringify({ at: Date.now() - ago, ...VITALS }) });
+    last = (ago) => ({ "vitals-2": JSON.stringify({ at: Date.now() - ago, ...VITALS }) });
   const opened = async (ago) => {
     const it = await foot({ vitals: {}, localStorage: last(ago) });
     it.at("usage").handlers.on_click({}, it.cx);
@@ -815,7 +828,7 @@ test("opened again soon, the card has its last numbers at once, dimmed, and an h
   };
   const soon = await opened(120_000),
     number = () => find(soon.at("usage-inside"), "usage-bar-gpu-number");
-  assert.match(text(soon.at("usage-inside")), /CPU.*node12%.*Down1\.2MB.*GPU9%Memory6\.4 of 32 GB/);
+  assert.match(text(soon.at("usage-inside")), /CPU.*MsMpEng12%.*Down1\.2MB.*GPU9%\u00a0Memory6\.4 of 32 GB/);
   assert.equal(style(number(), "text_color"), dim);
   for (const fn of soon.tasks.splice(0)) fn(soon.cx);
   assert.match(text(soon.at("usage-inside")), /This computer2m ago/);
@@ -826,7 +839,7 @@ test("opened again soon, the card has its last numbers at once, dimmed, and an h
   const later = await opened(3_600_000);
   assert.match(
     text(later.at("usage-inside")),
-    /GPU\u00a0Memory\u00a0\u00a0Disk521 GB free72%/,
+    /GPU\u00a0\u00a0Memory\u00a0\u00a0Disk521 GB free72%/,
     "but a disk's room holds for a day",
   );
   for (const fn of later.tasks.splice(0)) fn(later.cx);
@@ -1055,9 +1068,9 @@ test("reading after reading, a speed keeps its unit and a program its place, and
     ],
     network = { down: 700_000, up: 40_000 };
   const said = await next({ programs, network });
-  assert.match(said, /node2%chrome9%Code5%/);
+  assert.match(said, /sessions.*%node2%chrome9%Code5%/);
   assert.match(said, /Down0\.7MB\/sPeak in 1m1\.2MB\/s/);
-  assert.match(text(await again()), /chrome9%Code5%node2%\u00a0Down700KB\/s/);
+  assert.match(text(await again()), /chrome9%Code5%node2%Everything else9%Down700KB\/s/);
 });
 
 test("the last minute's CPU is there as the card opens, from what the rings read, and nothing is read for it", async () => {
@@ -1115,13 +1128,13 @@ test("a part has one color in its ring, icon and bar or graph, no two the same, 
   assert.ok(high.painted.filter((fill) => fill === t.nearly_full).length > 1);
 });
 
-test("a last reading without its RAM or its count leaves neither out nor says undefined", async () => {
-  const last = JSON.stringify({ at: Date.now() - 120_000, ...VITALS, ram: null, count: null }),
-    { at, cx, card } = await foot({ vitals: {}, localStorage: { vitals: last } });
+test("a last reading without its RAM or its list of programs leaves neither out nor says undefined", async () => {
+  const last = JSON.stringify({ at: Date.now() - 120_000, ...VITALS, ram: null, most: null }),
+    { at, cx, card } = await foot({ vitals: {}, localStorage: { "vitals-2": last } });
   at("usage").handlers.on_click({}, cx);
   assert.doesNotMatch(text(at("usage-inside")), /undefined/);
   await card();
-  assert.match(text(at("usage-inside")), /CPU614 processes.*In use20 of 32 GB/);
+  assert.match(text(at("usage-inside")), /In use20 of 32 GB/);
 });
 
 test("the most in the last minute is said in the speed's own unit, and the rings' reading moves no network graph", async () => {
@@ -1142,22 +1155,22 @@ test("a graphics card that doesn't tell its memory has no line for it, and a cut
   const { side, card } = await foot({
     vitals: {
       gpu: { ...VITALS.gpu, memory: null },
-      programs: [{ name: "Microsoft Defender Antivirus Service", cpu: 9 }],
+      programs: [{ name: "Microsoft Defender Antivirus Service for the whole computer", file: "x", cpu: 9 }],
     },
   });
   assert.match(text(await card()), /GPU9%Heat39°C/);
-  assert.ok(side.motion.tips.needs.get("usage-program-0") > 145);
+  assert.ok(side.motion.tips.needs.get("usage-program-0") > 300);
 });
 
 test("with only the list of programs failing, the card says so once the last one is old", async () => {
   let more = {};
   const { side, card, at, tasks, cx } = await foot({ vitals: () => more });
   await card();
-  more = { programs: null, network: null, count: null };
+  more = { programs: null, network: null, own: null, most: null };
   side.usage.vitals.at -= 60_000;
   for (const fn of tasks.splice(0)) fn(cx);
   await settle();
-  assert.match(text(at("usage-inside")), /This computerCouldn't measure all of it.*node12%/);
+  assert.match(text(at("usage-inside")), /This computerCouldn't measure all of it.*MsMpEng12%/);
 });
 
 test("an open card lists a session that started since under the ones it had, and keeps those dimmed when it can't measure", async () => {
@@ -1192,4 +1205,59 @@ test("a computer's first opening has room for one leftover program, and none it 
   assert.equal(text(at("leftovers-more")), "Show 2");
   at("leftovers-more").handlers.on_click({}, cx);
   assert.match(text(at("leftover-all")), /End all 2/);
+});
+
+test("each part's name is beside it, read once a day as the card opens, and one that's missing says nothing", async () => {
+  const parts = { cpu: "Ryzen 7 7800X3D", gpu: "RTX 5090", ram: "32 GB", disk: "990 PRO 2TB" },
+    { named, card, again, at } = await foot({ vitals: {}, parts });
+  assert.equal(named.length, 0, "nothing before it's opened");
+  await card();
+  const says = text(at("usage-inside"));
+  assert.match(says, /CPURyzen 7 7800X3D34%/);
+  assert.match(says, /RAM32 GB63%In use20 GBGoogle/, "how much there is isn't said twice");
+  assert.match(says, /GPU9%RTX 5090Memory6\.4 of 32 GB.*Disk990 PRO 2TB,521 GB free72%/);
+  await again();
+  assert.equal(named.length, 1);
+
+  const kept = JSON.stringify({ ...parts, at: Date.now() - 25 * 3_600_000 }),
+    later = await foot({ vitals: {}, parts: { cpu: "Core Ultra 9 285K" }, localStorage: { parts: kept } });
+  assert.match(
+    text(await later.card()),
+    /CPUCore Ultra 9 285K34%.*GPU9%RTX 5090/,
+    "a new one, and what it didn't find stays",
+  );
+
+  const none = await foot({ vitals: {}, parts: null });
+  assert.match(text(await none.card()), /CPU34%.*RAM63%In use20 of 32 GB.*GPU9%\u00a0Memory.*Disk521 GB free/);
+  await none.again();
+  assert.equal(none.named.length, 2, "a try that failed is made again");
+});
+
+test("a long part's name has a line of its own, whole", async () => {
+  const { card } = await foot({ vitals: {}, parts: { gpu: "RTX 4070 Ti SUPER" } });
+  assert.match(text(await card()), /GPU9%RTX 4070 Ti SUPERMemory6\.4/);
+});
+
+test("with nothing at work but the sessions, the card says that", async () => {
+  const { card } = await foot({ vitals: { programs: [] } });
+  assert.match(text(await card()), /Your sessionsgit, bash9%Nothing else over 1%\u00a0*Everything else25%/);
+});
+
+test("the sessions' line names as many of their programs as fit", async () => {
+  const of = ["customer-email-verification-runner", "node", "git"].map((name) => ({ name, cpu: 3 })),
+    { card } = await foot({ vitals: { own: { cpu: 9, of: [of[1], of[0], of[2]] } } });
+  assert.match(text(await card()), /Your sessionsnode9%/);
+});
+
+test("the busiest line is brighter wherever it stands, and none is while nothing uses much", async () => {
+  const { dress } = await loadMod("../shared/look.js"),
+    bright = dress(theme()).foreground;
+  const lit = async (vitals) => {
+    const { card, at } = await foot({ vitals });
+    await card();
+    return ["own", 0, 1, 2, "rest"].filter((id) => style(at(`usage-program-${id}`), "text_color") === bright);
+  };
+  assert.deepEqual(await lit({}), [0]);
+  assert.deepEqual(await lit({ own: { cpu: 30, of: [] }, cpu: 90 }), ["own"]);
+  assert.deepEqual(await lit({ programs: [{ name: "Spotify", file: "Spotify", cpu: 4 }] }), []);
 });

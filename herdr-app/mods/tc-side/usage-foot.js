@@ -6,6 +6,9 @@
 // What goes up and down by the second, CPU and the network, is a graph of the last minute on the card, and what fills up is a bar. Each
 // number that changes has a place of its own, up against an edge or as wide as it gets, so only digits change (usage-past.js).
 //
+// Beside each part is which one it is, "Ryzen 7 7800X3D" (parts.mjs), and under CPU what's at work: your sessions as one, then the other
+// programs by what they are (program-names.mjs).
+//
 // The limits are read off the sessions' own labels, so they cost nothing. The rings' other two are machine.mjs's, every EVERY_MS
 // while the window can be seen and not at all while it can't. Every window shares one reading. All the rest is read only while the
 // card is up: the vitals again and again, and the two lists as it opens.
@@ -23,7 +26,7 @@ import { figureWidth, figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, RING_CELL, ringsFit } from "./shared/folded.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
 import { RAIL_W, ROW, TEXT, lookOf, mix } from "./shared/look.js";
-import { count, duration } from "./shared/format.js";
+import { duration } from "./shared/format.js";
 import { drawnPx, textPx } from "./shared/lines.js";
 import { DRIFT, isStill, lights } from "./shared/motion.js";
 import { at as faint, boxes } from "./shared/shapes.js";
@@ -34,7 +37,7 @@ import { BUDGET, NEARLY, SPENT, budgetLimit, budgetOf, limitsIn, spentOf } from 
 import { takeOver } from "./shared/carry-on.js";
 import { tell, told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
-import { HALF_OF_IT, WHOLE, columns, remember, seated, speedOf } from "./usage-past.js";
+import { HALF_OF_IT, WHOLE, columns, holdsMost, remember, seated, speedOf } from "./usage-past.js";
 
 // How often this computer is read, and how often it's checked whether that's due, so a window that comes back asks soon.
 const EVERY_MS = 10_000,
@@ -71,9 +74,10 @@ const GPU = { id: "gpu", icon: "mods/tc-side/gpu.svg", name: "GPU", high: Infini
   UP = { ...DOWN, id: "up", icon: "mods/tc-side/arrow-up.svg", name: "Up" };
 const colorOf = (t, { color }) =>
   !color ? t.muted : color.length > 1 ? mix(t[color[0]], t[color[1]], color[2]) : t[color[0]];
-// Two rows of two, on the same edges as the bars. How tall a graph is across the card and across half of it, and the least its top
+// How many programs CPU has under it. How tall a graph is across the card and across half of it, and the least its top
 // stands for on the network, in bytes a second: what's always going on there stays at its foot.
-const PROGRAMS = 4,
+const PROGRAMS = 3, // Under the sessions' own line.
+  NAMED = 3, // How many of the sessions' programs that line names.
   TALL_GRAPH = 40,
   LOW_GRAPH = 28,
   QUIET = 100_000;
@@ -83,11 +87,14 @@ const REST_MS = 1500,
   VITALS_MS = 12_000;
 // The last reading is kept, so a card that opens again soon has its numbers at once, dimmed until the new ones are there. What
 // programs, the network and the graphics card do changes with what's being done, so it's of use for a few minutes. A disk's room is for a day.
-const LAST = "vitals",
+const LAST = "vitals-2", // One of before the sessions had a line of their own would leave that out.
   MINUTE = 60_000,
   LAST_MS = 5 * MINUTE,
   DISK_MS = 24 * 3_600_000;
-const RINGED = new Set(["count", "ram"]); // What says more about a ring.
+// Which parts there are changes only with the computer open on a table, so that's asked again a day later, as the card opens.
+const PARTS = "parts",
+  PARTS_MS = 24 * 3_600_000,
+  PARTS_LATE_MS = 20_000;
 // As tall as the card gets: all of it, with three limits and a few leftover programs.
 const TALL = 1000;
 const [LIMIT, CPU, MEMORY] = METERS;
@@ -132,11 +139,17 @@ export class Usage {
     this.once = new Set();
     this.past = []; // The last minute's readings.
     this.units = {}; // What each speed was last said in.
-    this.seats = { of: null, all: [] }; // Which program has which place, and by which reading.
+    this.seats = { of: null, all: [], own: [] }; // Which program has which place, and by which reading.
+    this.hog = null; // What was said to hold the most memory.
     try {
       this.last = JSON.parse(localStorage.getItem(LAST));
     } catch {
       this.last = null;
+    }
+    try {
+      this.parts = JSON.parse(localStorage.getItem(PARTS)) ?? {};
+    } catch {
+      this.parts = {};
     }
     this.shows = RINGS;
     try {
@@ -232,6 +245,18 @@ export class Usage {
     });
   }
 
+  // What's there stays until the new one is in, and so does a part that one didn't find.
+  async name(cx, now) {
+    if (this.naming || now - (this.parts.at ?? 0) < PARTS_MS) return;
+    this.naming = true;
+    const it = await this.run("now", [], PARTS_LATE_MS, "parts");
+    this.naming = false;
+    if (!it) return;
+    this.parts = { ...this.parts, ...it, at: now };
+    localStorage.setItem(PARTS, JSON.stringify(this.parts));
+    cx.notify();
+  }
+
   saw(it) {
     this.vitals = it;
     if (it.cpu == null && !it.network) return;
@@ -291,7 +316,8 @@ export class Usage {
   waits(cx, now) {
     this.mute = this.late = false;
     this.once = new Set(); // The parts that could be read since it opened, or the last time.
-    this.seats = { of: null, all: [] }; // It opens with the busiest first.
+    this.seats = { of: null, all: [], own: [] }; // It opens with the busiest first.
+    this.hog = null;
     this.units = {};
     this.rates = new Wait();
     this.first = new Wait();
@@ -332,6 +358,7 @@ export class Usage {
       if (this.opened !== null) {
         this.waits(t.motion?.cx, now);
         this.watch(t.motion?.cx);
+        t.motion?.cx?.spawn((cx) => this.name(cx, now));
         this.heavy.opened(t.motion?.cx, now);
         this.leftovers.opened(t.motion?.cx, now);
       }
@@ -473,8 +500,8 @@ export class Usage {
         now_ = fresh && of(fresh),
         it = now_ || (old && of(old));
       if (could || it) this.once.add(name);
-      // The rings always have CPU and RAM, whatever the last reading lacked.
-      if (!RINGED.has(name) && !this.cards.asOpened(ID, `line-${name}`, !this.last || could)) return null;
+      // The rings always have RAM, whatever the last reading lacked.
+      if (name !== "ram" && !this.cards.asOpened(ID, `line-${name}`, !this.last || could)) return null;
       if (it) return { used: used(it), says: words(it), old: !now_, failed: Boolean(fresh && !now_) };
       if (fresh) return { used: null, says: NONE, failed: this.once.has(name) }; // Never could: then only this once.
       return this.failed || this.mute ? { used: null, says: NONE, failed: true } : { used: null, says: null, on };
@@ -488,26 +515,24 @@ export class Usage {
       }),
       total = this.last?.ram?.total,
       ram = it ?? (total && memory !== null ? { ram: { used: (total * memory) / 100, total } } : null);
-    const counted = it?.count ? it : null;
+    const listed = it?.most ? it : null; // One with a list of the programs in it.
     const parts = {
-      cpu: ringed(
-        busy,
-        part(
-          "count",
-          "rates",
-          counted,
-          last,
-          (r) => r.count,
-          (n) => count(n, "process", "processes"),
-        ),
-      ),
+      cpu: ringed(busy, { says: busy === null && this.tried ? NONE : null }),
       programs: part(
         "programs",
         "rates",
         whole,
         last,
-        (r) => r.programs,
-        (all) => this.places(all),
+        (r) => r.programs && r.own && r,
+        (r) => this.places(r),
+      ),
+      most: part(
+        "most",
+        "rates",
+        listed,
+        last,
+        (r) => r.most?.length && r.most,
+        (all) => (this.hog = holdsMost(this.hog, all)),
       ),
       network: part(
         "network",
@@ -519,7 +544,15 @@ export class Usage {
       ),
       ram: ringed(
         memory,
-        part("ram", "first", ram, null, (r) => r.ram, ofAll),
+        part(
+          "ram",
+          "first",
+          ram,
+          null,
+          (r) => r.ram,
+          // How much there is is in its name, once that's known.
+          ({ used, total }) => ofAll({ used, total: this.parts.ram ? null : total }),
+        ),
       ),
       swap: held ? { says: swapOf(held), old: this.heavy.isOld, failed: held.failed } : { says: null, on: "sessions" },
       gpu: part(
@@ -547,6 +580,7 @@ export class Usage {
     return {
       ...parts,
       graphs: this.graphs(now),
+      names: this.parts,
       waits: { first: waits("first"), rates: waits("rates") },
       // With numbers of a moment ago it's too soon to say so.
       failed: all.some((one) => one.failed) || (this.mute && !whole) || (!it && this.failed),
@@ -567,12 +601,19 @@ export class Usage {
     return { cpu: of("cpu", WHOLE), down, up, tops, peaks: { down: peak("down", down), up: peak("up", up) } };
   }
   // Worked out once for each reading, since each draw asks.
-  places(programs) {
-    if (this.seats.of !== programs) this.seats = { of: programs, all: seated(this.seats.all, programs, PROGRAMS) };
-    return this.seats.all;
+  places(it) {
+    const { of, all, own } = this.seats;
+    if (of !== it) this.seats = { of: it, all: seated(all, it.programs, PROGRAMS), own: seated(own, it.own.of, NAMED) };
+    const shown = this.seats.all.reduce((sum, one) => sum + (one?.cpu ?? 0), it.own.cpu);
+    return {
+      own: it.own.cpu,
+      ours: this.seats.own.filter(Boolean).map(({ name }) => name),
+      all: this.seats.all,
+      rest: Math.max(0, (it.cpu ?? shown) - shown),
+    };
   }
   // CPU with its graph and who uses it, then the network's two, then what fills up, two by two.
-  computer(t, { cpu, programs, network, ram, swap, gpu, heat, disk, graphs, waits }) {
+  computer(t, { cpu, programs, network, ram, most, swap, gpu, heat, disk, graphs, names, waits }) {
     const cx = t.motion?.cx,
       on = { first: this.first, rates: this.rates, sessions: this.heavy.wait };
     if (cx) for (const name of ["first", "rates"]) on[name].look(!waits[name], cx);
@@ -613,7 +654,12 @@ export class Usage {
       );
     // What fills up, each with its lines: a word at one edge and what changes at the other.
     const fills = [
-      [MEMORY, ram, "In use", [pair("Swap", words("swap", swap, 76, true))]],
+      [
+        MEMORY,
+        ram,
+        "In use",
+        [...(most ? [this.most(t, most, over)] : []), pair("Swap", words("swap", swap, 76, true))],
+      ],
       [GPU, gpu, "Memory", heat ? [this.heat(heat, over)] : []],
       [DISK, disk, "Free", []],
     ].filter(([, part]) => part);
@@ -622,7 +668,7 @@ export class Usage {
         .gap(5)
         .child(
           named(t, CPU, {
-            beside: words("cpu-says", cpu, 92, false),
+            beside: names.cpu,
             number: percentOf(t, CPU, cpu, number("cpu", cpu)),
           }),
         )
@@ -644,56 +690,128 @@ export class Usage {
           fills.map(([one, part, label, more], i) => {
             // One with a row to itself says it beside its name.
             const whole = i === fills.length - 1 && i % 2 === 0,
-              id = `${one.id}-says`;
+              id = `${one.id}-says`,
+              // Before the first look the graphics card's line is kept free, so its name pushes nothing down.
+              name = names[one.id === "memory" ? "ram" : one.id] ?? (one === GPU && !names.at ? BLANK : null),
+              // A long one has a line of its own under the bar, since what tells two of them apart is at its end.
+              fits = !name || (name !== BLANK && textPx(name, TEXT) <= besideRoom(one, HALF));
             return bar(t, one, part.used, {
               old: part.old,
               missing: part.says === NONE,
               width: whole ? CARD_ROOM : HALF,
               number: number(one.id, part),
               ...(whole
-                ? { beside: words(id, part, 92, false, (says) => `${says} ${label.toLowerCase()}`), lines: more }
-                : { lines: [...(part.says === "" ? [] : [pair(label, words(id, part, 76, true))]), ...more] }),
+                ? {
+                    beside: h_flex()
+                      .gap(APART_BY / 2)
+                      .children(
+                        name ? [cutLine(t, `usage-name-${one.id}`, `${name},`, besideRoom(one, CARD_ROOM) - FREE)] : [],
+                      )
+                      .child(words(id, part, 92, false, (says) => `${says} ${label.toLowerCase()}`)),
+                    lines: more,
+                  }
+                : {
+                    beside: fits ? name : null,
+                    lines: [
+                      ...(fits ? [] : [cutLine(t, `usage-name-${one.id}`, name, HALF)]),
+                      ...(part.says === "" ? [] : [pair(label, words(id, part, 76, true))]),
+                      ...more,
+                    ],
+                  }),
             });
           }),
         ),
     ];
   }
-  // The busiest programs, each with a place it keeps.
+  // What's at work: your sessions with all they run, and then the other programs, each with a place it keeps. Quiet beside a name is its
+  // file, as Task Manager has it, and beside the sessions the programs that is. The last line is what's left of the number over the graph, so they add up to it, and the
+  // one that uses the most is brighter, since none may change its place for it.
   programs(t, part, over) {
     const { says, old } = part,
-      seats = Array.isArray(says) ? says : [],
-      none = Array.isArray(says) && !seats.some(Boolean);
-    const cell = (one, i) =>
-      h_flex()
-        .id(`usage-program-${i}`)
-        .w(HALF)
+      known = Boolean(says) && says !== NONE,
+      { own = 0, ours = [], all = [], rest = 0 } = known ? says : {},
+      most = Math.max(own, ...all.map((one) => one?.cpu ?? 0)),
+      none = known && !all.some(Boolean);
+    const named = known ? ["Your sessions", ...all.map((one) => one?.name), "Everything else"] : [];
+    // `quiets` are the most to the least it can say beside the name, of which it says the first that fits.
+    const row = (id, name, quiets, cpu = null) => {
+      const room = CARD_ROOM - NAME_GAP - figuresPx("100%", TEXT),
+        quiet = quiets.find((one) => one && textPx(name, TEXT) + NAME_GAP + textPx(one, TEXT) <= room);
+      return h_flex()
+        .id(`usage-program-${id}`)
+        .w(CARD_ROOM)
         .h(WORDS)
-        .gap(8)
+        .gap(NAME_GAP)
         .justify_between()
-        .children(
-          one
-            ? [
-                div()
-                  .min_w(0)
-                  .truncate()
-                  .child(one.name)
-                  .map(tipOn(t, `usage-program-${i}`, one.name, { cut: TEXT })),
-                figures(`${one.cpu}%`, TEXT),
-              ]
-            : [i === 0 && none ? "Nothing over 1%" : says === NONE && i === 0 ? NONE : BLANK],
-        );
-    const all = Array.from({ length: PROGRAMS }, (_, i) => cell(seats[i], i)),
-      grid = (cells) => h_flex().w(CARD_ROOM).flex_wrap().gap_x(APART).children(cells);
-    return over("programs", part, grid(all).text_color(old ? t.dim : t.muted), 0, false, (come) =>
-      grid(
-        PROGRAM_BARS.map((wide, i) =>
+        .when(!old && cpu >= STANDS_OUT && cpu === most && id !== "rest", (el) => el.text_color(t.foreground))
+        .child(
           h_flex()
-            .w(HALF)
-            .justify_between()
-            .child(wordBar(t, come && seats[i] ? drawnPx(seats[i].name, TEXT) : wide, TEXT, WORDS))
-            .child(wordBar(t, 22, TEXT, WORDS)),
-        ),
+            .min_w(0)
+            .gap(NAME_GAP)
+            .child(
+              div()
+                .min_w(0)
+                .truncate()
+                .child(name)
+                .map(tipOn(t, `usage-program-${id}`, name, { cut: TEXT })),
+            )
+            .children(quiet ? [div().flex_none().text_color(t.dim).child(quiet)] : []),
+        )
+        .child(figures(cpu === null ? "" : `${cpu}%`, TEXT));
+    };
+    const rows = [
+      row(
+        "own",
+        known ? "Your sessions" : says === NONE ? NONE : BLANK,
+        ours.map((_, i) => ours.slice(0, ours.length - i).join(", ")),
+        known ? own : null,
       ),
+      ...Array.from({ length: PROGRAMS }, (_, i) => {
+        const one = all[i];
+        return one
+          ? row(i, one.name, saysMore(one) ? [one.file] : [], one.cpu)
+          : row(i, i === 0 && none ? "Nothing else over 1%" : BLANK, []);
+      }),
+      row("rest", known ? "Everything else" : BLANK, [], known ? rest : null),
+    ];
+    return over(
+      "programs",
+      part,
+      v_flex()
+        .children(rows)
+        .text_color(old ? t.dim : t.muted),
+      0,
+      false,
+      (come) =>
+        v_flex().children(
+          PROGRAM_BARS.map((wide, i) =>
+            h_flex()
+              .w(CARD_ROOM)
+              .justify_between()
+              .child(wordBar(t, come && named[i] ? drawnPx(named[i], TEXT) : wide, TEXT, WORDS))
+              .child(wordBar(t, 22, TEXT, WORDS)),
+          ),
+        ),
+    );
+  }
+  // The program that holds the most memory. The sessions have a list of their own further down, so they aren't in it.
+  most(t, part, over) {
+    const { says } = part,
+      known = says && says !== NONE,
+      size = known ? `${gigabytes(says.bytes)} GB` : "";
+    return over(
+      "most",
+      { ...part, says: known ? says.name : says },
+      known
+        ? h_flex()
+            .h(WORDS)
+            .gap(NAME_GAP)
+            .justify_between()
+            // Brighter than the words around it, or it reads as one more kind of memory.
+            .child(cutLine(t, "usage-most", says.name, HALF - NAME_GAP - figuresPx(size, TEXT)).text_color(t.muted))
+            .child(figures(size, TEXT))
+        : pair(says ?? BLANK, null),
+      96,
     );
   }
   // One way of the network: how fast it goes, the last minute, and the most in it.
@@ -755,7 +873,15 @@ const NONE = "–", // What couldn't be measured. The heading says so, once for 
   BLANK = "\u00a0", // Holds the line of what isn't known yet.
   WORDS = 20; // How tall a line of words is here.
 // How long a program's name usually is, for the bar that stands for it.
-const PROGRAM_BARS = [64, 48, 56, 72];
+const PROGRAM_BARS = [84, 112, 72, 96, 88];
+// From how many percent the busiest one is worth noticing.
+const STANDS_OUT = 10;
+// Whether a program's file says anything its name doesn't: MsMpEng does, chrome and herdr-app don't.
+const saysMore = ({ name, file }) =>
+  Boolean(file) &&
+  !name.toLowerCase().includes(file.toLowerCase()) &&
+  !file.toLowerCase().startsWith(name.toLowerCase().split(" ")[0]);
+const NAME_GAP = 8;
 const percent = ({ used, total }) => (100 * used) / total;
 const filled = ({ free, total }) => Math.floor(percent({ used: total - free, total }));
 const heatOf = ({ gpu }) => {
@@ -811,6 +937,18 @@ function graph(t, one, all, { width, tall, top }) {
     .children([...Map.groupBy(drawn, colorAt)].map(([fill, its]) => boxes(its, fill)));
 }
 
+// What's left for which part it is, between its word and a full number, and what a disk's free room takes of that.
+const FREE = APART_BY / 2 + figuresPx("8888 GB", TEXT) + textPx(" free", TEXT);
+const besideRoom = ({ name }, width) => width - 12 - 6 - textPx(name, TEXT) - 8 - 6 - figuresPx("100%", TEXT);
+const cutLine = (t, id, words, room) =>
+  div()
+    .id(id)
+    .h(WORDS)
+    .max_w(room)
+    .min_w(0)
+    .truncate()
+    .child(words)
+    .map(tipOn(t, id, words, { cut: TEXT }));
 // A part's name with its icon, in its color, as in the row, so the card says what each ring is. Then what's quietly beside it, and its number.
 const named = (t, one, { beside = null, number }) =>
   h_flex()

@@ -11,16 +11,33 @@ export const ago = (minutes) => NOW - minutes * 60_000;
 const GB = 2 ** 30;
 export const VITALS = {
   cpu: 34,
-  count: 614,
+  own: {
+    cpu: 12,
+    of: [
+      { name: "node", cpu: 9 },
+      { name: "git", cpu: 2 },
+      { name: "claude", cpu: 1 },
+    ],
+  },
   programs: [
-    { name: "node", cpu: 12 },
-    { name: "chrome", cpu: 4 },
+    { name: "Windows antivirus", file: "MsMpEng", cpu: 11 },
+    { name: "Google Chrome", file: "chrome", cpu: 4 },
+    { name: "Spotify", file: "Spotify", cpu: 3 },
   ],
+  most: [{ name: "Google Chrome", bytes: 3.2 * GB }],
   ram: { used: 20 * GB, total: 32 * GB },
   disk: { free: 521 * GB, total: 1862 * GB },
   network: { down: 1_240_000, up: 40_000 },
   gpu: { used: 9, memory: { used: 6.4 * GB, total: 32 * GB }, heat: 39.4, watts: 56.2 },
 };
+// Which parts it's made of (tc-side/parts.mjs), and ones with names as long as they get.
+export const PARTS = { cpu: "Ryzen 7 7800X3D", gpu: "RTX 5090", ram: "32 GB", disk: "990 PRO 2TB" },
+  LONG_PARTS = {
+    cpu: "Ryzen Threadripper PRO 7995WX",
+    gpu: "RTX 4070 Ti SUPER",
+    ram: "128 GB",
+    disk: "WD_BLACK SN850X HS 8000GB",
+  };
 // A minute of readings before it, with a build and a download in it. `high` has both take all there is by now.
 export const pastAt = (now, high = false) =>
   Array.from({ length: 24 }, (_, i) => {

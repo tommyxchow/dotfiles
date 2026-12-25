@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { columns, remember, seated, speedOf } from "./usage-past.js";
+import { columns, holdsMost, remember, seated, speedOf } from "./usage-past.js";
 
 const STEP = 2500;
 
@@ -112,4 +112,13 @@ test("the rings' own reading fills in only where the card had none", () => {
     "until the next would be in",
   );
   assert.equal(remember(past, { from: T, at: T + 60 * STEP, cpu: 1 }, T + 60 * STEP).length, 1, "and what's old goes");
+});
+
+test("what holds the most memory stays said while it's nearly the first", () => {
+  const of = (...all) => all.map(([name, bytes]) => ({ name, bytes }));
+  const first = holdsMost(null, of(["chrome", 100], ["game", 90]));
+  assert.equal(first.name, "chrome");
+  assert.deepEqual(holdsMost(first, of(["game", 110], ["chrome", 100])), { name: "chrome", bytes: 100 });
+  assert.equal(holdsMost(first, of(["game", 200], ["chrome", 100])).name, "game");
+  assert.equal(holdsMost(first, []), null);
 });
