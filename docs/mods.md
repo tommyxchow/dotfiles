@@ -43,11 +43,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   message are in `shared/comments.js`, since Changes draws its comments the same way.
   A picture that `picture.mjs` drew has a light copy beside it, `<name>-light.png`. `shared/doc-images.js` finds it by the note in the file, so a photo
   a session saved under such a name is never taken for one, and `forTheme` picks between the two at each draw. A new place that draws a doc's picture goes through it.
-  A comment on one spot of a picture is a pin, and one on a part of it an area, a box or ink from the marker, drawn while commenting is on:
+  A comment on one spot of a picture is a pin, and one on a part of it an area, a box or red ink. The picture's bar has a button for each way of saying something, Comment and Draw, one press each and never a second row:
   `pins.js` has how they look, where their box goes and what's asked of `close-up.mjs`,
   which cuts the close-up in headless Chrome as it's sent and reads the panels and marks `picture.mjs` notes in a picture it draws.
   `ink.js` turns a hand's moves into a line, for the page and for the close-up alike, and `pen.js` draws it. While the button is down only `Pen`
-  is drawn again, a small view that holds just the ink, so keep anything that follows the marker in there and out of the page's own draw.
+  is drawn again, a small view that holds just the ink, so keep anything that follows the pen in there and out of the page's own draw.
 - **Which questions need me is `answers().waiting` in `tc-side/inbox.js`**, and every count, notice and dot follows it. It leaves out what's live
   already and what's set aside (`shared/at-rest.js`). The walk through the rest is plain data in `shared/tour.js`: the Docs page keeps where
   it is, and the sidebar still keeps and sends every answer. `herdr-app do tc-docs.tour` starts it.

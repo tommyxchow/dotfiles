@@ -1048,7 +1048,8 @@ test("on the walk, Send over an enlarged picture leaves behind what you set asid
   await page.click("aside-question");
   assert.equal(page.place(), "2 of 2");
   const says = async (words) => {
-    await page.click("zoomed-whole");
+    if (docs.marking.on) await page.click("zoomed-comment"); // Still on after the last one, so this ends it.
+    await page.click("zoomed-comment");
     docs.comments.input.set_value(words);
     docs.comments.input.listeners.change({}, page.cx);
     await page.click("comment-add");
@@ -1061,7 +1062,6 @@ test("on the walk, Send over an enlarged picture leaves behind what you set asid
     index: image,
   });
   page.draw();
-  await page.click("zoomed-draw");
   await says("Too dark");
   assert.equal(page.at("zoomed-send").tip, "Send 1 comment to HQ");
   await page.click("zoomed-send");
