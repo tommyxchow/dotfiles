@@ -1111,7 +1111,7 @@ test("pieces put back together are the line, cut exactly at the word mark and th
       if (marks.length) marks[r.int(marks.length)].current = true;
       return {
         text,
-        family: r.pick(["slash", "hash", null]),
+        family: r.pick(["slash", "hash", "html", "sql", "lua", "markdown", null]),
         change: r.chance(0.7) ? [Math.min(a, b), Math.max(a, b)] : null,
         marks,
       };

@@ -1,7 +1,7 @@
 // The Changes panel's pure diff logic: no Herdr imports, so Node can test it (diff.test.mjs).
 
 import { count, thousands } from "./shared/format.js";
-import { TOKEN_CHARS, tokenize } from "./shared/syntax.js";
+import { goesOn, tokenize } from "./shared/syntax.js";
 
 export { syntaxFor, tokenize } from "./shared/syntax.js";
 
@@ -539,17 +539,8 @@ export function colorRows(rows, family) {
     }
     row.tokens = undefined;
     row.colors = { family, inBlock };
-    if (family === "slash") inBlock = goesOn(row.text, inBlock);
+    inBlock = goesOn(row.text, family, inBlock);
   }
-}
-// tokenize's inBlock for a line, read without cutting the line up unless a comment's start might be inside a string.
-function goesOn(text, inBlock) {
-  if (text.length > TOKEN_CHARS) return false;
-  const open = text.lastIndexOf("/*");
-  // Whatever opened has closed by the last end, when no start comes after it.
-  if (text.indexOf("*/", open < 0 ? 0 : open + 2) >= 0) return false;
-  if (open < 0 || (inBlock && !text.includes("*/"))) return inBlock;
-  return tokenize(text, "slash", inBlock).inBlock;
 }
 export function tokensOf(row) {
   const { family, inBlock } = row.colors ?? {};

@@ -57,6 +57,10 @@ const FAMILY = {
     "exs",
   ],
   json: ["json", "jsonc", "json5"],
+  html: ["html", "htm", "xml", "svg", "vue", "svelte"],
+  sql: ["sql"],
+  lua: ["lua"],
+  markdown: ["md", "markdown", "mdx"],
 };
 export function syntaxFor(path) {
   const base = path.split("/").pop().toLowerCase();
@@ -74,37 +78,64 @@ const KEYWORDS = new Set(
     "done esac echo local begin end unless until module require self"
   ).split(" "),
 );
+// These two have words of their own, and SQL's are the same in capitals.
+const OWN_WORDS = {
+  sql: new Set(
+    (
+      "add all alter and as asc begin between by cascade case check collate column commit conflict constraint create cross database default delete " +
+      "desc distinct do drop else end except exists explain filter for foreign from full function grant group having if ilike in index inner insert " +
+      "intersect into is join key language lateral left like limit materialized natural not nothing of offset on only or order outer over partition " +
+      "policy primary procedure recursive references replace restrict returning returns revoke right rollback row rows schema select sequence set " +
+      "table temporary then to transaction trigger truncate union unique update using values view when where window with " +
+      "bigint bigserial blob boolean bytea char date decimal double int integer interval json jsonb numeric real serial smallint text time " +
+      "timestamp timestamptz uuid varchar"
+    ).split(" "),
+  ),
+  lua: new Set(
+    "and break do else elseif end for function goto if in local not or repeat return then until while".split(" "),
+  ),
+};
 const CONSTANTS = new Set("true false null nil none undefined True False None NaN Infinity".split(" "));
 
 // One pattern finds each piece where the last one ended, since cutting off the rest of the line for every word took
 // longer the longer the line was. Its groups: a comment that ends, one that goes on, a string, a number, a word, and
 // what makes the word a call.
-const pieces = (comment, open, quotes, rest) => {
-  const strings = [...quotes].map((q) => `${q}(?:[^${q}\\\\]|\\\\[^]?)*${q}?`).join("|");
-  const number = "0x[0-9a-fA-F_]+|\\d[\\d_]*(?:\\.\\d+)?(?:e[+-]?\\d+)?",
-    word = "([A-Za-z_$][\\w$]*)(?=(\\s*\\()?)";
-  return new RegExp(`(${comment})|(${open})|(${strings})|(${number})|${word}|[^${rest}${quotes}\\w$]+|[^]`, "y");
-};
-const NEVER = "$^";
+const quoted = (quotes) => [...quotes].map((q) => `${q}(?:[^${q}\\\\]|\\\\[^]?)*${q}?`).join("|");
+const NEVER = "$^",
+  NUMBER = "0x[0-9a-fA-F_]+|\\d[\\d_]*(?:\\.\\d+)?(?:e[+-]?\\d+)?";
+const pieces = (comment, open, strings, starts, number = NUMBER) =>
+  new RegExp(
+    `(${comment})|(${open})|(${strings})|(${number})|([A-Za-z_$][\\w$]*)(?=(\\s*\\()?)|[^${starts}\\w$]+|[^]`,
+    "y",
+  );
 const PIECES = {
-  slash: pieces("//[^]*|/\\*[^]*?\\*/", "/\\*[^]*", "\"'`", "/"),
-  hash: pieces("#[^]*", NEVER, "\"'", "#"),
-  json: pieces(NEVER, NEVER, "\"'", ""),
+  slash: pieces("//[^]*|/\\*[^]*?\\*/", "/\\*[^]*", quoted("\"'`"), "/\"'`"),
+  hash: pieces("#[^]*", NEVER, quoted("\"'"), "#\"'"),
+  json: pieces(NEVER, NEVER, quoted("\"'"), "\"'"),
+  // Only a value is a string here, since the words between tags have apostrophes and quotes of their own.
+  html: pieces("<!--[^]*?-->", "<!--[^]*", "(?<==)(?:\"[^\"]*\"?|'[^']*'?)", "<\"'", NEVER),
+  // A backslash is only a letter in a string, and '' is one quote.
+  sql: pieces("--[^]*|/\\*[^]*?\\*/", "/\\*[^]*", "'[^']*'?", "/'\\-"),
+  lua: pieces("--\\[\\[[^]*?\\]\\]|--(?!\\[\\[)[^]*", "--\\[\\[[^]*", quoted("\"'"), "\"'\\-"),
 };
+// What starts a comment that can go on over lines, and what ends it.
+const BLOCKS = { slash: ["/*", "*/"], sql: ["/*", "*/"], html: ["<!--", "-->"], lua: ["--[[", "]]"] };
 
 // One line's tokens, carrying "inside a block comment" from the line before.
 // Returns { tokens: [{ text, kind }], inBlock } with kind one of plain, keyword,
 // string, comment, number, type, function, constant.
 export function tokenize(text, family, inBlock = false) {
   if (!family || text.length > TOKEN_CHARS) return { tokens: [{ text, kind: "plain" }], inBlock: false };
+  if (family === "markdown") return markdown(text, inBlock);
   const tokens = [],
     pattern = PIECES[family];
   let last = null,
     at = 0;
   if (inBlock) {
-    const close = text.indexOf("*/");
+    const [, end] = BLOCKS[family],
+      close = text.indexOf(end);
     if (close < 0) return { tokens: [{ text, kind: "comment" }], inBlock: true };
-    at = close + 2;
+    at = close + end.length;
     tokens.push((last = { text: text.slice(0, at), kind: "comment" }));
   }
   while (at < text.length) {
@@ -118,7 +149,11 @@ export function tokenize(text, family, inBlock = false) {
           : number
             ? "number"
             : word
-              ? wordKind(word, call, family, () => inName(text, at, at + part.length, family))
+              ? family === "html"
+                ? text[at - 1] === "&" && text[at + part.length] === ";"
+                  ? "constant"
+                  : "plain"
+                : wordKind(word, call, family, () => inName(text, at, at + part.length, family))
               : "plain";
     if (last?.kind === kind) last.text += part;
     else tokens.push((last = { text: part, kind }));
@@ -126,6 +161,48 @@ export function tokenize(text, family, inBlock = false) {
     at += part.length;
   }
   return { tokens, inBlock: false };
+}
+// tokenize's inBlock for a line, read without cutting the line up unless a comment's start might be inside a string.
+export function goesOn(text, family, inBlock) {
+  if (text.length > TOKEN_CHARS) return false;
+  if (family === "markdown") return FENCE.test(text) ? markdown(text, inBlock).inBlock : inBlock;
+  if (!BLOCKS[family]) return false;
+  const [start, end] = BLOCKS[family],
+    open = text.lastIndexOf(start);
+  // Whatever opened has closed by the last end, when no start comes after it.
+  if (text.indexOf(end, open < 0 ? 0 : open + start.length) >= 0) return false;
+  if (open < 0 || (inBlock && !text.includes(end))) return inBlock;
+  return tokenize(text, family, inBlock).inBlock;
+}
+
+const FENCE = /^\s*(?:```+|~~~+)/;
+const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*|__[^_]+__)|(?<=\]\()([^)\s]+)|(https?:\/\/[^\s)>\]]+)/g;
+// Markdown goes by where a line starts. In a change that starts within a block of code, the fence that ends it would look like one that
+// starts, and turn the rest of the page around, so only one that names its language starts a block.
+function markdown(text, inBlock) {
+  const fence = FENCE.exec(text)?.[0],
+    after = fence ? text.slice(fence.length) : "";
+  if (inBlock) return { tokens: [{ text, kind: "string" }], inBlock: !(fence && !after.trim()) };
+  if (fence) {
+    const tokens = [{ text: fence, kind: "string" }];
+    if (after) tokens.push({ text: after, kind: "constant" });
+    return { tokens, inBlock: Boolean(after.trim()) && !after.includes("`") };
+  }
+  const whole = /^\s{0,3}#{1,6}\s/.test(text) ? "keyword" : /^\s*>/.test(text) ? "comment" : null;
+  if (whole) return { tokens: [{ text, kind: whole }], inBlock: false };
+  const tokens = [],
+    put = (words, kind) => words && tokens.push({ text: words, kind }),
+    mark = /^\s*(?:[-*+]|\d+[.)])(?=\s)/.exec(text)?.[0] ?? "";
+  put(mark, "keyword");
+  let at = mark.length;
+  for (const found of text.matchAll(INLINE)) {
+    if (found.index < at) continue;
+    put(text.slice(at, found.index), "plain");
+    put(found[0], found[1] ? "string" : found[2] ? "keyword" : "function");
+    at = found.index + found[0].length;
+  }
+  put(text.slice(at), "plain");
+  return { tokens: tokens.length ? tokens : [{ text, kind: "plain" }], inBlock: false };
 }
 // Whether a word is a piece of a longer name, as in `wait-for`, `--default`, `/dev/null` and `flex-end`. After a minus only a
 // word that starts a value is the language's own, as in `a-this.b`, `--this.left` and `x-new Date()`.
@@ -140,6 +217,9 @@ function inName(text, from, to, family) {
   return !(family === "slash" ? /^(?:(?:this|super)[.[]|(?:new|typeof|await) [A-Za-z_$(])/ : /^self\./).test(rest);
 }
 function wordKind(word, call, family, inName) {
+  const own = OWN_WORDS[family],
+    low = family === "sql" ? word.toLowerCase() : word;
+  if (own) return CONSTANTS.has(low) ? "constant" : own.has(low) ? "keyword" : call ? "function" : "plain";
   if (CONSTANTS.has(word)) return inName() ? "plain" : "constant";
   if (family === "json") return "plain";
   if (KEYWORDS.has(word) && !inName()) return "keyword";
