@@ -17,6 +17,7 @@ const {
   parseNumstat,
   splitRaw,
   changedFiles,
+  gitSays,
   defaultBranch,
   withGaps,
   untab,
@@ -188,6 +189,39 @@ test("a file git rm --cached took out of the index but left on disk is listed on
       ["notes.md", "A", true, false],
     ],
   );
+});
+
+test("changed files are in the order you'd count them, each folder's together", () => {
+  const paths = [
+    "part-10.md",
+    "part-2.md",
+    "a01/y.js",
+    "a1/x.js",
+    "a01/x.js",
+    "src/Zoo.js",
+    "src/app.js",
+    "src-old/a.js",
+  ];
+  assert.deepEqual(
+    changedFiles(
+      paths.map((path) => ({ letter: "M", path })),
+      [],
+    ).map(({ path }) => path),
+    ["a01/x.js", "a01/y.js", "a1/x.js", "part-2.md", "part-10.md", "src/app.js", "src/Zoo.js", "src-old/a.js"],
+  );
+});
+
+test("what Git couldn't do is said in plain words", () => {
+  assert.equal(
+    gitSays("error: bad signature 0x00000000\nfatal: index file corrupt\n"),
+    "Git's index for this repository is damaged",
+  );
+  assert.equal(
+    gitSays("fatal: Unable to create 'C:/x/.git/index.lock': File exists.\n\nAnother git process seems to be running"),
+    "Another Git command is still busy in this repository",
+  );
+  assert.equal(gitSays("warning: a\nfatal: bad revision 'x'\n"), "Git says: bad revision 'x'");
+  assert.equal(gitSays(""), "Git didn't say why");
 });
 
 test("files and their counts asked for at once are the ones git gives apart, moved ones and odd names too", (t) => {

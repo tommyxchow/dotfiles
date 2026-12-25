@@ -1,6 +1,6 @@
 // The Changes panel's pure diff logic: no Herdr imports, so Node can test it (diff.test.mjs).
 
-import { count, thousands } from "./shared/format.js";
+import { byPath, count, thousands } from "./shared/format.js";
 import { goesOn, tokenize } from "./shared/syntax.js";
 
 export { syntaxFor, tokenize } from "./shared/syntax.js";
@@ -702,6 +702,20 @@ export function splitRaw(stdout) {
   return { names: names.map((part) => `${part}\0`).join(""), counts: parts.slice(i).join("\0") };
 }
 
+// Why Git couldn't say what changed, in plain words where it's one of the usual reasons.
+export function gitSays(stderr) {
+  if (/index file (corrupt|smaller)|bad (index|signature)/i.test(stderr))
+    return "Git's index for this repository is damaged";
+  if (/index\.lock/.test(stderr)) return "Another Git command is still busy in this repository";
+  if (/dubious ownership/.test(stderr)) return "This folder belongs to another user, so Git won't read it";
+  const said = stderr
+    .trim()
+    .split(/\r?\n/)
+    .at(-1)
+    .replace(/^(fatal|error): /, "");
+  return said ? `Git says: ${said}` : "Git didn't say why";
+}
+
 // The file list: the tracked diff's entries (parseNameStatus) and the untracked files from
 // `git status --porcelain=v1 -z --no-renames` (its entries, split on NUL), sorted by path. After
 // `git rm --cached`, a file is both a deletion and untracked: it's listed once, as the deletion a
@@ -722,7 +736,7 @@ export function changedFiles(tracked, statusEntries) {
   });
   const listed = new Set(files.map((f) => f.path));
   for (const path of untracked) if (!listed.has(path)) files.push({ path, status: "A", fresh: true });
-  return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return files.sort((a, b) => byPath(a.path, b.path));
 }
 
 // `git diff --numstat -z`: "add\tdel\tpath\0", and for a rename "add\tdel\t\0old\0new\0",

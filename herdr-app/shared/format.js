@@ -120,3 +120,22 @@ export function compact(n) {
   const [of, unit] = n < 999_500 ? [n / 1000, "K"] : [n / 1_000_000, "M"];
   return `${of < 9.95 ? Math.round(of * 10) / 10 : Math.round(of)}${unit}`;
 }
+
+// The order of two paths, folder by folder, with "part-2" before "part-10".
+export function byPath(a, b) {
+  const [one, other] = [a.split("/"), b.split("/")],
+    at = one.findIndex((name, i) => name !== other[i]);
+  if (at < 0) return one.length - other.length;
+  return other[at] === undefined ? 1 : byName(one[at], other[at]);
+}
+// Of two names, capitals aside. Two that read the same, like "a1" and "a01", still have an order, or their folders' files would mix.
+export function byName(a, b) {
+  const [one, other] = [a, b].map((name) => name.toLowerCase().match(/\d+|\D+/g) ?? []);
+  for (let i = 0; i < Math.min(one.length, other.length); i++) {
+    const [x, y] = [one[i], other[i]],
+      numbers = /^\d/.test(x) && /^\d/.test(y),
+      apart = numbers ? Number(x) - Number(y) : x < y ? -1 : x > y ? 1 : 0;
+    if (apart) return apart;
+  }
+  return one.length - other.length || (a < b ? -1 : a > b ? 1 : 0);
+}

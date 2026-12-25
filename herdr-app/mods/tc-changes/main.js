@@ -292,6 +292,7 @@ import {
   lineView,
   followMarks,
   readsAs,
+  gitSays,
 } from "./diff.js";
 import { Reader } from "./reader-view.js";
 import { DIFF_FORMAT, isLink, shortNames, splitDiff } from "./reader.js";
@@ -680,7 +681,7 @@ async function unpushedBase(git, head, memo) {
     git(["rev-list", "--boundary", "HEAD", "--not", "--remotes"]),
     git(["for-each-ref", "--format=%(HEAD)%(upstream:track)", "refs/heads"]),
   ]);
-  if (listed.code !== 0) throw new Error(listed.stderr);
+  if (listed.code !== 0) throw new Error(gitSays(listed.stderr));
   const found = listed.stdout.split(/\r?\n/).filter(Boolean),
     starts = found.filter((sha) => sha.startsWith("-")).map((sha) => sha.slice(1)),
     ahead = found.length - starts.length;
@@ -3203,7 +3204,7 @@ export default class Changes extends View {
         // A failed scan still answers the edit that asked for it: retrying at once would spin.
         if (context.dirtyAt <= Math.min(dirtyFrom, started)) context.dirtyAt = 0;
         if (scan.error) throw scan.error;
-        if (status.code !== 0) throw new Error(status.stderr);
+        if (status.code !== 0) throw new Error(gitSays(status.stderr));
         if (request.urgent && request.after > started) context.catchUp = true;
         const entries = status.stdout.split("\0").filter(Boolean),
           { hasHead, commit, branch, base } = await asked;
@@ -3230,7 +3231,7 @@ export default class Changes extends View {
           stats = {};
         if (base) {
           const listed = await git(["diff", ...between(base), "--raw", "--numstat", "-z", ...flags]);
-          if (listed.code !== 0) throw new Error(listed.stderr);
+          if (listed.code !== 0) throw new Error(gitSays(listed.stderr));
           const { names, counts } = splitRaw(listed.stdout);
           tracked.push(...parseNameStatus(names));
           parseNumstat(counts, stats);
@@ -3240,7 +3241,7 @@ export default class Changes extends View {
               tracked.push({ letter: entry.slice(0, 2).includes("D") ? "D" : "A", path: entry.slice(3) });
           for (const side of tracked.length ? [["--cached"], []] : []) {
             const result = await git(["diff", ...side, "--numstat", "-z", "--no-renames", ...flags]);
-            if (result.code !== 0) throw new Error(result.stderr);
+            if (result.code !== 0) throw new Error(gitSays(result.stderr));
             parseNumstat(result.stdout, stats);
           }
         }

@@ -10,7 +10,7 @@ import { exec, props, readTextFile, run, settings, window, writeTextFile } from 
 import { solidButton, textButton } from "./shared/buttons.js";
 import { colorOf } from "./shared/code-colors.js";
 import { codeFont } from "./shared/code-font.js";
-import { agoShort, count } from "./shared/format.js";
+import { agoShort, byPath, count } from "./shared/format.js";
 import { BAR, TEXT, WORDS_TALL, lookOf } from "./shared/look.js";
 import { failed } from "./shared/notice.js";
 import { PASTE } from "./shared/paste.js";
@@ -762,6 +762,6 @@ export class Editing {
     return drafts()
       .filter(({ path }) => !(open && samePath(open, path)))
       .map(({ path }) => ({ abs: path, inside: isIn(path), path: isIn(path) ? path.slice(under.length) : path }))
-      .sort((a, b) => Number(b.inside) - Number(a.inside) || a.path.localeCompare(b.path));
+      .sort((a, b) => Number(b.inside) - Number(a.inside) || byPath(a.path, b.path));
   }
 }

@@ -141,7 +141,7 @@ import {
   PICKER_FLOOR,
 } from "./shared/sessions.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { count, thousands } from "./shared/format.js";
+import { byName, count, thousands } from "./shared/format.js";
 import { drawnPx, folderIn, textPx, overflows } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
 import { iconButton, textButton, toggleButton, switcher, switchPx } from "./shared/buttons.js";
@@ -973,7 +973,7 @@ export default class Files extends View {
     const used = [...this.entries.entries()].filter(([p]) => p !== path).reduce((n, [, e]) => n + e.length, 0);
     const shown = entries
       .slice(0, Math.max(0, Math.min(PER_FOLDER, TOTAL - used)))
-      .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));
+      .sort((a, b) => Number(b.dir) - Number(a.dir) || byName(a.name, b.name));
     this.entries.set(path, shown);
     if (shown.length < entries.length) this.cutOff.add(shown);
   }
