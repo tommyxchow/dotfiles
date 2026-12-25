@@ -187,9 +187,11 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   disk and older versions go back only by the day. Sending the docs history
   itself lost: its commit messages name every file and session, the ones left
   out too, and its daily trim gives commits new ids, which made Git send nearly
-  every picture again (measured 2026-12-23). Leaving out a file that was sent
-  before starts its branch over, which drops the older days there and sends all
-  of it once more. A failed send is one line in the
+  every picture again (measured 2026-12-23). A file that's left out after it
+  was sent goes from the copy, while the days before still have it. `status`
+  names it until I run `docs-backup start-over <branch>`, which drops every older
+  day of that branch and can't be undone. It did that by itself until 2026-12-24,
+  so one new word on the list could erase them all. A failed send is one line in the
   Activity log, and it tries again two hours later.
 
 - **The activity log and HQ's notes go to that repo too, with work kept out by

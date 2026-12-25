@@ -8,6 +8,8 @@
 //   docs-backup send              sends what's new now
 //   docs-backup status            where it goes, when it last saved, and what stays off GitHub
 //   docs-backup allow <file>      what looks like a secret in this file isn't one, so send it: docs/nav/plan.md
+//   docs-backup start-over <branch>  sends docs, memory or state as it is now and drops that branch's older days on GitHub, which
+//                                 is how something goes from them too. That can't be undone, so nothing else ever does it
 //
 // It's off on every computer until `on` is run there, since these dotfiles are on machines whose docs must
 // never leave them. `on` writes down which computer it was run on, and so does each git folder it keeps, so a home
@@ -33,8 +35,8 @@
 //               it or in its name stays here. The log holds many entries in a file, so there only the entry stays, with
 //               its later changes and its report. So does an entry that names a file on the left-out list, there or in its
 //               report. HQ's notes aren't looked through for those names.
-// What was sent before any of that was known goes from GitHub's history too, by starting that branch over, which drops its
-// older days and sends every file in it again. `state` also holds back what leak-check takes for an employer's, like a
+// What was sent before any of that was known is out of the copy from the next send on, but not out of its older days on GitHub,
+// which by then can be the only place that has a day of the log. `status` names what is still in them. `state` also holds back what leak-check takes for an employer's, like a
 // ticket's number, and what it can't check, like a picture; of those, GitHub keeps the version it had. An entry of the log
 // with a ticket in it adds nothing more to what GitHub has of it, and one with a secret in a line only leaves that line out.
 import { execFileSync, spawn } from "node:child_process";
@@ -59,6 +61,7 @@ const LEFT_OUT = at("left-out"),
   CHECKED = at("checked.json"),
   LOG_SEEN = at("log-seen.json"),
   LEFT_OUT_IDS = at("left-out-ids.json"),
+  STILL = at("still-there.json"),
   HELD = at("held.json");
 
 // What goes of ~/.local/state: the activity log, what a new HQ needs, and the retro's trend. Old copies, locks and logs don't,
@@ -396,7 +399,7 @@ function stage(part, files) {
 
 // Commits the files as they are now, but for what is left out or held back. Nothing is written in their own folder. A
 // preview does all of it but the commit. Gives back what would change on GitHub, what goes in all, and what stays here.
-async function commit(part, copies, { preview = false } = {}) {
+async function commit(part, copies, { preview = false, startOver = false } = {}) {
   if (!fs.existsSync(path.join(part.dir, "HEAD")))
     run("git", ["init", "--quiet", "--template=", "--bare", "--initial-branch=main", part.dir]);
   if (!fs.existsSync(madeOn(part))) fs.writeFileSync(madeOn(part), idHere());
@@ -448,19 +451,19 @@ async function commit(part, copies, { preview = false } = {}) {
   git(part, ["update-index", "--force-remove", "-z", "--stdin"], { input: inIndex.filter(gone).join("\0") });
   kept.push(...log.kept, ...(await holdBack(part, main, { judge, log })));
   const stays = kept.filter(({ file }) => !isOut(file)).map((one) => ({ ...one, name: `${part.branch}/${one.file}` }));
-  if (!preview) report(part, stays);
-
-  // What must stay here and was sent before is in the older commits too, so the copy starts over from this one.
-  const again = Boolean(main) && wasSent(part, main, { rules, copies, isOut, log }),
+  // What must stay here and was sent before is in the older commits too, until somebody has the copy start over from this one.
+  const again = startOver && Boolean(main),
+    old = main && !again ? sentBefore(part, main, { rules, copies, isOut, log }) : [],
     changed = staged(part);
   const done = {
-    again,
+    old,
     stays,
     changed: changed.map(({ file }) => file),
     files: list(git(part, ["ls-files", "-z"])),
     out: here.filter(isOut),
   };
   if (preview) return done;
+  report(part, stays, old);
   if (changed.length || again) {
     const tree = git(part, ["write-tree"]).trim();
     if (list(git(part, ["ls-tree", "-r", "-z", "--name-only", tree])).some(isOut))
@@ -481,6 +484,8 @@ async function commit(part, copies, { preview = false } = {}) {
     log.saveSeen();
     saveHeld(log);
   }
+  // One that starts over has none of it only once it's on GitHub, and `sendNow` says so then.
+  if (!again) save(STILL, { ...mustRead(STILL), [part.branch]: old });
   save(CHECKED, { ...mustRead(CHECKED), [part.branch]: rules.id });
   return done;
 }
@@ -897,27 +902,33 @@ const holdsEntry = (bytes, ids) =>
       }
     });
 
-// Whether what must stay here is in what was sent before.
-function wasSent(part, main, { rules, copies, isOut, log }) {
+// The files that hold what must stay here in what was sent before, by the names they had.
+function sentBefore(part, main, { rules, copies, isOut, log }) {
   const sent = history(part, main),
-    isReport = (file) => part.strict && file.startsWith(REPORTS) && log.workReports.has(path.basename(file));
-  if (sent.some(({ id, file }) => isOut(file) || copies.has(id) || isReport(file))) return true;
-  const once = [
-    ...new Map(sent.filter(({ id, file }) => id && !PICTURE.test(file)).map((blob) => [blob.id, blob])).values(),
-  ];
-  // With other rules, or after a send that failed, what went by the old ones is looked at again.
-  const anew = mustRead(CHECKED)?.[part.branch] !== rules.id,
+    isReport = (file) => part.strict && file.startsWith(REPORTS) && log.workReports.has(path.basename(file)),
+    old = new Set(
+      sent.filter(({ id, file }) => isOut(file) || copies.has(id) || isReport(file)).map(({ file }) => file),
+    ),
+    once = [
+      ...new Map(
+        sent.filter(({ id, file }) => id && !PICTURE.test(file)).map((blob) => [`${blob.id} ${blob.file}`, blob]),
+      ).values(),
+    ];
+  // With other rules, after a send that failed, or while something is still in there, what went is looked at again.
+  const anew = mustRead(CHECKED)?.[part.branch] !== rules.id || mustRead(STILL)?.[part.branch]?.length > 0,
     entries = anew ? log.work : log.news;
   if (entries.size)
-    for (const { bytes } of bytesOf(
+    for (const { file, bytes } of bytesOf(
       part,
       once.filter(({ file }) => LOG.test(file)),
     ))
-      if (holdsEntry(bytes, entries)) return true;
-  if (!anew) return false;
-  if (sent.some(({ file }) => wordsIn(file, rules).length)) return true;
-  for (const { bytes } of bytesOf(part, once)) if (wordsIn(bytes.toString("utf8"), rules).length) return true;
-  return false;
+      if (holdsEntry(bytes, entries)) old.add(file);
+  if (anew) {
+    for (const { file } of sent) if (!old.has(file) && wordsIn(file, rules).length) old.add(file);
+    for (const { file, bytes } of bytesOf(part, once))
+      if (!old.has(file) && wordsIn(bytes.toString("utf8"), rules).length) old.add(file);
+  }
+  return [...old].sort();
 }
 
 // Takes what must stay here back out of the next commit. What's about work goes from it whether it changed or not. Of
@@ -976,27 +987,36 @@ async function holdBack(part, main, { judge, log }) {
 }
 
 // Writes down what stays off GitHub without being asked to, and puts what's new of it in the Activity log, once, but for a
-// `quiet` one, which stays as it should and is only in `status`.
-function report(part, kept) {
+// `quiet` one, which stays as it should and is only in `status`. `old` is what the older days on GitHub still have of it.
+function report(part, kept, old) {
   const before = json(KEPT) ?? [],
     same = (why) => why.replace(/\d+/g, ""), // The same thing on another line, or on more of them, is no news.
     news = kept.filter(
       (one) =>
         !one.quiet &&
         !before.some((was) => was.name === one.name && same(was.why) === same(one.why) && was.secret === one.secret),
-    );
-  const secret = news.find((one) => one.secret);
-  if (news.length)
+    ),
+    secret = news.find((one) => one.secret),
+    known = mustRead(STILL)?.[part.branch] ?? [],
+    oldNews = old.filter((file) => !known.includes(file)),
+    // The first few by name.
+    named = (names) =>
+      `${names.slice(0, 8).join(", ")}${names.length > 8 ? ` and ${names.length - 8} more, which \`docs-backup status\` lists` : ""}`,
+    more = [
+      news.length && `${named(news.map(({ name, why }) => `${name} (${why})`))}. The rest is sent.`,
+      secret &&
+        `If ${secret.name} holds a real secret, change it and take it out of the file. If it doesn't, \`docs-backup allow ${secret.name}\` sends the file.`,
+      oldNews.length &&
+        `The older days on GitHub still have what now stays here: ${named(oldNews.map((file) => `${part.branch}/${file}`))}. ${takesOut(part.branch)}`,
+    ].filter(Boolean);
+  if (more.length)
     tell(
-      news.length === 1
-        ? "A file stays out of the copy on GitHub"
-        : `${news.length} files stay out of the copy on GitHub`,
-      `${news
-        .slice(0, 8)
-        .map(({ name, why }) => `${name} (${why})`)
-        .join(
-          ", ",
-        )}${news.length > 8 ? ` and ${news.length - 8} more, which \`docs-backup status\` lists` : ""}. The rest is sent.${secret ? ` If ${secret.name} holds a real secret, change it and take it out of the file. If it doesn't, \`docs-backup allow ${secret.name}\` sends the file.` : ""}`,
+      !news.length
+        ? "What stays off GitHub now is still in its older days there"
+        : news.length === 1
+          ? "A file stays out of the copy on GitHub"
+          : `${news.length} files stay out of the copy on GitHub`,
+      more.join(" "),
     );
   save(KEPT, [
     ...before.filter(({ name }) => !name.startsWith(`${part.branch}/`)),
@@ -1004,12 +1024,23 @@ function report(part, kept) {
   ]);
 }
 
-function push(part, repo, there = "") {
+const takesOut = (branch) =>
+  `\`docs-backup start-over ${branch}\` takes that out, and drops every older day of ${branch} with it, which can't be undone.`;
+
+function push(part, repo, there = "", startOver = false) {
   mustBePrivate(repo);
   const url = urlOf(repo),
     branch = `refs/heads/${part.branch}`,
     main = git(part, ["rev-parse", "main"]).trim();
-  // It can only replace what this computer sent, which it does when the copy started over.
+  // It can only replace what this computer sent, and only when it's told to start over does it leave out what's there.
+  if (there && !startOver)
+    try {
+      git(part, ["merge-base", "--is-ancestor", there, main]);
+    } catch {
+      throw new Error(
+        `the copy of ${part.branch} here doesn't have its older days on GitHub, so they were left alone; \`docs-backup start-over ${part.branch}\` drops them`,
+      );
+    }
   if (there !== main)
     git(
       part,
@@ -1090,13 +1121,14 @@ async function preview() {
     mustHaveDocs();
     const copies = checkLeftOut({ preview: true });
     for (const part of PARTS_HERE()) {
-      const { again, stays, changed, files, out } = await commit(part, copies, { preview: true });
+      const { old, stays, changed, files, out } = await commit(part, copies, { preview: true });
       console.log(
-        `${part.branch}: ${files.length} files on GitHub after the next send, ${changed.length} of them new, changed or deleted${again ? ", and its older days go" : ""}`,
+        `${part.branch}: ${files.length} files on GitHub after the next send, ${changed.length} of them new, changed or deleted`,
       );
       for (const file of changed) console.log(`  goes: ${part.branch}/${file}`);
       for (const file of out) console.log(`  stays: ${part.branch}/${file} (on the left-out list)`);
       for (const { name, why } of stays) console.log(`  stays: ${name} (${why})`);
+      for (const file of old) console.log(`  still in the older days: ${part.branch}/${file}`);
     }
   });
 }
@@ -1104,11 +1136,31 @@ async function preview() {
 const says = ({ docs = 0, memory = 0, state = 0 }) =>
   `${docs} docs files, ${memory} memory notes, and ${state} files of the activity log and HQ's notes`;
 
-async function send() {
-  if (mustRead(ON)) await alone(sendNow);
+async function send(startOver) {
+  if (mustRead(ON)) await alone(() => sendNow(startOver));
   else onHere();
 }
-async function sendNow() {
+// Has a copy go on from what GitHub has: one whose own branch is lost or half written, and one that was starting over when it was cut off,
+// which would leave the older days out. What GitHub has from anywhere else isn't here, and `push` leaves that alone.
+function goOnFrom(part, there) {
+  if (!fs.existsSync(path.join(part.dir, "HEAD"))) return;
+  const main = mainOf(part);
+  if (!main) fs.rmSync(path.join(part.dir, "refs", "heads", "main"), { force: true });
+  if (!there || there === main) return;
+  try {
+    git(part, ["cat-file", "-e", `${there}^{commit}`]);
+  } catch {
+    if (main) return;
+  }
+  if (main)
+    try {
+      git(part, ["merge-base", "--is-ancestor", there, main]);
+      return;
+    } catch {}
+  save(CHECKED, { ...mustRead(CHECKED), [part.branch]: null });
+  git(part, ["update-ref", "refs/heads/main", there]);
+}
+async function sendNow(startOver) {
   try {
     const { repo } = onHere();
     fs.writeFileSync(TRIED, "");
@@ -1117,16 +1169,25 @@ async function sendNow() {
     const copies = checkLeftOut(),
       heads = headsOn(repo),
       counts = {};
+    for (const part of PARTS_HERE()) goOnFrom(part, heads[part.branch]);
     // All of them before the first goes, so one that can't be checked stops the others too.
-    for (const part of PARTS_HERE()) await commit(part, copies);
+    for (const part of PARTS_HERE()) await commit(part, copies, { startOver: part.branch === startOver });
     save(CHECKED, { ...mustRead(CHECKED), hadWords: fs.existsSync(WORDS) });
+    let failed = null; // One that can't go now doesn't hold up the others.
     for (const part of PARTS_HERE()) {
       if (!mainOf(part)) continue;
-      counts[part.branch] = push(part, repo, heads[part.branch]);
+      try {
+        counts[part.branch] = push(part, repo, heads[part.branch], part.branch === startOver);
+        if (part.branch === startOver) save(STILL, { ...mustRead(STILL), [startOver]: [] });
+      } catch (err) {
+        failed ??= err;
+        continue;
+      }
       try {
         git(part, ["-c", "gc.autoDetach=false", "gc", "--quiet", "--auto"], { timeout: PUSH_MS });
       } catch {} // Only tidying, which the next one makes up for.
     }
+    if (failed) throw failed;
     save(LAST, { at: new Date().toISOString(), ...counts });
     const trouble = json(TROUBLE);
     if (trouble)
@@ -1136,11 +1197,15 @@ async function sendNow() {
         trouble.id,
       );
     fs.rmSync(TROUBLE, { force: true });
-    console.log(`Sent to ${repo}: ${says(counts)}.`);
+    console.log(
+      `Sent to ${repo}: ${says(counts)}.${startOver ? ` The copy of ${startOver} started over, without its older days.` : ""}`,
+    );
   } catch (err) {
-    const why = whyOf(err);
-    // Told once, however often it fails until one goes through.
-    if (!err.elsewhere && !fs.existsSync(TROUBLE))
+    const why = whyOf(err),
+      trouble = json(TROUBLE);
+    // Told once, however often it fails until one goes through, and `status` has the last reason.
+    if (trouble) save(TROUBLE, { ...trouble, why });
+    else if (!err.elsewhere && !fs.existsSync(TROUBLE))
       save(TROUBLE, {
         since: new Date().toISOString(),
         why,
@@ -1156,7 +1221,11 @@ async function sendNow() {
 function whyOf(err) {
   if (err.code === "ENOENT" && err.syscall?.startsWith("spawn")) return `${err.path} is missing`;
   if (err.code === "ETIMEDOUT") return "GitHub took too long";
-  return ((err.stderr && String(err.stderr)) || err.message).trim().split("\n")[0].replace(/[.:]$/, "");
+  const lines = ((err.stderr && String(err.stderr)) || err.message).trim().split("\n");
+  // A push that's refused says where it was going first.
+  return (lines.find((line) => /^\s*(?:fatal|error|remote|!)\b|^\s*!/.test(line)) ?? lines[0])
+    .trim()
+    .replace(/[.:]$/, "");
 }
 
 function isMine(on) {
@@ -1188,6 +1257,10 @@ function status() {
       .join(" "),
   );
   for (const name of names) console.log(`  ${name}`);
+  for (const [branch, files] of Object.entries((mine && json(STILL)) || {}).filter(([, files]) => files.length)) {
+    console.log(`${files.length} of them still in the older days of ${branch} on GitHub. ${takesOut(branch)}`);
+    for (const file of files) console.log(`  ${branch}/${file}`);
+  }
 }
 
 async function allow(name) {
@@ -1233,9 +1306,12 @@ async function main([command, repo, ...rest]) {
   } else if (command === "send" && repo === undefined) await send();
   else if (command === "preview" && repo === undefined) await preview();
   else if (command === "status" && repo === undefined) status();
+  else if (command === "start-over" && PARTS.some(({ branch }) => branch === repo) && !rest.length) await send(repo);
   else if (command === "allow" && repo && !rest.length) await allow(repo.replaceAll("\\", "/"));
   else {
-    console.error("usage: docs-backup on <owner/repo> | off | preview | send | status | allow <file>");
+    console.error(
+      "usage: docs-backup on <owner/repo> | off | preview | send | status | allow <file> | start-over <docs|memory|state>",
+    );
     process.exitCode = 64;
   }
 }

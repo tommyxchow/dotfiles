@@ -20,6 +20,8 @@ import {
   lastOf,
   line,
   sent,
+  startedOver,
+  stillThere,
   unreadable,
 } from "./docs-backup.fixture.mjs";
 
@@ -132,7 +134,7 @@ test("a file held back by name stays here after it's filed away under another", 
   );
 });
 
-test("a new work word takes what was sent before out of GitHub's history, and leaves the other branches' alone", (t) => {
+test("a new work word never erases an older day on GitHub, which only starting over does, and only for that branch", (t) => {
   const c = computer(t);
   history(c);
   c.put("hq/notes/later.md", "quill feather\n");
@@ -144,10 +146,23 @@ test("a new work word takes what was sent before out of GitHub's history, and le
   c.doc("nav/plan.md", "two\n");
   c.words("quill feather");
   const seen = c.run("preview").out;
-  assert.match(seen, /^state: .+, and its older days go$/m);
+  assert.match(seen, /^ {2}still in the older days: state\/hq\/board\.md$/m);
   assert.match(seen, /^docs: 1 files on GitHub after the next send, 1 of them new, changed or deleted$/m);
   sent(c);
-  assert.deepEqual([c.git("rev-list", "--count", "state"), c.git("rev-list", "--count", "docs")], ["1", "2"]);
+  const days = () => ["state", "docs"].map((branch) => c.git("rev-list", "--count", branch)),
+    old = [`state/activity/${DAY}.jsonl`, "state/hq/board.md", "state/hq/notes/later.md"],
+    told = () => c.log().filter(({ by, more }) => by === "docs-backup" && /start-over state/.test(more));
+  assert.deepEqual([days(), stillThere(c)], [["3", "2"], old]);
+  c.doc("nav/plan.md", "three\n");
+  sent(c);
+  // The line that told of it is in the log, so that's one more.
+  assert.deepEqual(
+    [days(), stillThere(c), told().length],
+    [["4", "3"], old, 1],
+    "it's told once and stays in the status",
+  );
+  startedOver(c, "state");
+  assert.deepEqual([days(), stillThere(c)], [["1", "3"], []]);
   assert.equal(/quill feather/.test(c.git("log", "-p", "state")), false);
   assert.ok(!c.files("state").includes("hq/board.md"));
   // The list going missing would let all of it out, and so would a line that matches nothing or everything.
@@ -200,9 +215,12 @@ test("an entry and its report stay together, whichever of the two is about work 
   sent(c);
   assert.equal(c.everything().includes("calm words"), false, "its report is about work");
   assert.ok(c.files("state").includes("activity/reports/b.md"));
-  // A later line says what b was about, so all of it goes from GitHub, the older days too.
+  // A later line says what b was about, so all of it goes from the copy, and from the older days once they do.
   c.put(`activity/${NEXT_DAY}.jsonl`, day({ id: "b", more: "for quill feather" }));
   sent(c);
+  assert.equal(lastOf(c, `activity/${DAY}.jsonl`).includes('"later"'), false);
+  assert.deepEqual(stillThere(c), [`state/activity/${DAY}.jsonl`, "state/activity/reports/b.md"]);
+  startedOver(c, "state");
   const log = c.git("log", "-p", "state");
   for (const gone of ["b's whole story", '"later"']) assert.equal(log.includes(gone), false, gone);
   assert.match(c.run("status").out, /state\/activity\/reports\/b\.md \(the report of a line that stays here\)/);
@@ -313,6 +331,15 @@ test("a file left out goes from GitHub with every copy of it, whatever it was ca
   fs.renameSync(c.state("../hq/closes/seen/theirs.md"), c.state("../hq/closes-archive/theirs-2026.md"));
   fs.writeFileSync(c.state("left-out"), "state/hq/closes-archive/theirs-2026.md\ndocs/client\n");
   sent(c);
+  assert.deepEqual(stillThere(c), [
+    "docs/client/plan.md",
+    `state/activity/${DAY}.jsonl`,
+    `state/activity/${NEXT_DAY}.jsonl`,
+    "state/activity/reports/r.md",
+    "state/hq/closes/seen/theirs.md",
+    "state/hq/notes/twin.md",
+  ]);
+  startedOver(c, "state");
   const work = /a note from there|read this|later line|calm words|its twin|client%2F/;
   assert.equal(work.test(c.git("log", "-p", "state")), false);
   // The day that named it is let go of, and its entry stays all the same.
@@ -401,7 +428,8 @@ test(
     unreadable(first);
     c.put(`activity/${NEXT_DAY}.jsonl`, day({ id: "p", more: "for quill feather" }));
     sent(c);
-    assert.equal(c.git("log", "-p", "state").includes("old p"), false);
+    assert.equal(c.files("state").includes(`activity/${DAY}.jsonl`), false);
+    assert.deepEqual(stillThere(c), [`state/activity/${DAY}.jsonl`]);
     unreadable(first, false);
   },
 );

@@ -126,6 +126,18 @@ export const sent = (c) => {
   assert.match(r.out, /^Sent to /m);
   return r.out;
 };
+// What nobody but a person asks for: GitHub's older days of a branch go.
+export const startedOver = (c, branch) => {
+  const r = c.run("start-over", branch);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, new RegExp(`The copy of ${branch} started over, without its older days\\.`));
+  assert.equal(c.git("rev-list", "--count", branch), "1");
+};
+// Which files `status` says are still in the older days there.
+export const stillThere = (c) => {
+  const [, ...after] = c.run("status").out.split(/^.* still in the older days of .*$/m);
+  return [...after.join("").matchAll(/^ {2}(.+)$/gm)].map(([, file]) => file);
+};
 
 // What HQ and the activity log keep, with the kinds of file beside them that stay here.
 // The days are recent ones, since the log lets go of old ones.

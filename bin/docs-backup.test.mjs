@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { KEY, PROJECT, computer, sent, until } from "./docs-backup.fixture.mjs";
+import { KEY, PROJECT, computer, sent, startedOver, stillThere, until } from "./docs-backup.fixture.mjs";
 
 test("a computer it wasn't switched on for sends nothing, by a turn's end or by hand", (t) => {
   const c = computer(t, { on: false });
@@ -166,7 +166,7 @@ test("each send adds one commit that names no file, and a deleted note stays in 
   ]);
 });
 
-test("a file or folder on the left-out list is nowhere in what's sent, however it's written, and goes from what was", (t) => {
+test("a file or folder on the left-out list is nowhere in what's sent, however it's written, and goes from what was once it's told to start over", (t) => {
   const c = computer(t, {
     docs: {
       "nav/plan.md": "one\n",
@@ -184,18 +184,18 @@ test("a file or folder on the left-out list is nowhere in what's sent, however i
   const everything = () => c.git("cat-file", "--batch-all-objects", "--batch", "--buffer");
   assert.deepEqual([c.files("docs"), c.files("memory")], [["nav/plan.md"], [`${PROJECT}/memory/MEMORY.md`]]);
   for (const word of ["theirs", "Acme", "[a] note", "tude"]) assert.equal(everything().includes(word), false, word);
-  // Put on the list after it was sent, it goes from the older commits too.
+  // Put on the list after it was sent, it goes from the older commits only when somebody says so.
   fs.appendFileSync(c.state("left-out"), "docs/nav/plan.md\n");
   c.doc("other.md", "x");
   sent(c);
+  assert.deepEqual([c.files("docs"), stillThere(c)], [["other.md"], ["docs/nav/plan.md"]]);
+  assert.equal(c.git("show", "docs~1:nav/plan.md"), "one");
+  startedOver(c, "docs");
   assert.deepEqual(c.git("log", "--format=", "--name-only", "docs").split("\n"), ["other.md"]);
   fs.appendFileSync(c.state("left-out"), "docs/other.md\n");
   fs.rmSync(path.join(c.docs, "work"), { recursive: true }); // A line about a file that is gone since is no typo.
-  assert.equal(
-    sent(c),
-    "Sent to me/copy: 0 docs files, 1 memory notes, and 0 files of the activity log and HQ's notes.\n",
-  );
-  assert.equal(c.git("log", "--format=", "--name-only", "docs"), "");
+  assert.match(sent(c), /^Sent to me\/copy: 0 docs files, 1 memory notes, /);
+  assert.deepEqual([c.files("docs"), stillThere(c)], [[], ["docs/other.md"]]);
 });
 
 test("a left-out list that can't be understood or read sends nothing", (t) => {
@@ -313,7 +313,7 @@ test("starting over keeps the version GitHub had of a file that holds a key now"
   sent(c);
   c.doc("keys/a.md", `${KEY}\n`);
   fs.writeFileSync(c.state("left-out"), "docs/work.md\n");
-  sent(c);
+  startedOver(c, "docs");
   assert.deepEqual(
     [c.git("show", "docs:keys/a.md"), c.files("docs"), c.git("rev-list", "--count", "docs")],
     ["clean", ["keys/a.md", "nav/plan.md"], "1"],
@@ -364,6 +364,69 @@ test("a send that was killed at any point is made up for by the next, but anothe
   c.git("update-ref", "refs/heads/docs", theirs);
   assert.match(c.run("send").out, /isn't from this computer/);
   assert.equal(c.git("rev-parse", "docs"), theirs);
+});
+
+test("a copy that lost its own branch goes on from GitHub's, and one without the older days never writes over them", (t) => {
+  const c = computer(t),
+    here = (...args) =>
+      execFileSync("git", ["--git-dir", c.state("docs.git"), ...args], { encoding: "utf8", env: c.env });
+  sent(c);
+  c.doc("nav/plan.md", "two\n");
+  sent(c);
+  here("update-ref", "-d", "refs/heads/main");
+  c.doc("nav/plan.md", "three\n");
+  sent(c);
+  assert.deepEqual([c.git("rev-list", "--count", "docs"), c.git("show", "docs~2:nav/plan.md")], ["3", "one"]);
+  // Half written, as a power cut can leave it.
+  fs.writeFileSync(c.state("docs.git/refs/heads/main"), "");
+  c.doc("nav/plan.md", "four\n");
+  sent(c);
+  assert.deepEqual([c.git("rev-list", "--count", "docs"), c.git("show", "docs~3:nav/plan.md")], ["4", "one"]);
+  // As one that was stopped halfway through starting over.
+  const alone = here(
+      "-c",
+      "user.name=x",
+      "-c",
+      "user.email=x@localhost",
+      "commit-tree",
+      "-m",
+      "x",
+      "main^{tree}",
+    ).trim(),
+    head = c.git("rev-parse", "docs");
+  here("update-ref", "refs/heads/main", alone);
+  c.doc("nav/plan.md", "five\n");
+  sent(c);
+  assert.equal(c.git("rev-parse", "docs~1"), head);
+  startedOver(c, "docs");
+});
+
+test("starting over that doesn't reach GitHub changes nothing, and holds up no other part", (t) => {
+  const c = computer(t, { docs: { "nav/plan.md": "one\n", "work.md": "theirs\n" } });
+  sent(c);
+  fs.writeFileSync(c.state("left-out"), "docs/work.md\n");
+  sent(c);
+  assert.deepEqual(stillThere(c), ["docs/work.md"]);
+  const head = c.git("rev-parse", "docs"),
+    hook = path.join(c.remote, "hooks", "update");
+  fs.mkdirSync(path.dirname(hook), { recursive: true });
+  fs.writeFileSync(hook, '#!/bin/sh\n[ "$1" != refs/heads/docs ]\n', { mode: 0o755 });
+  c.note("new.md", "x\n");
+  assert.notEqual(c.run("start-over", "docs").code, 0);
+  assert.equal(c.git("rev-parse", "docs"), head);
+  assert.ok(
+    c.files("memory").some((file) => file.endsWith("new.md")),
+    "the notes went",
+  );
+  const status = c.run("status").out;
+  assert.match(status, /Failing since .+: .*(?:rejected|hook declined|refused|failed)/);
+  assert.deepEqual(stillThere(c), ["docs/work.md"]);
+  fs.rmSync(hook);
+  c.doc("nav/plan.md", "two\n");
+  sent(c);
+  assert.deepEqual([c.git("rev-parse", "docs~1"), stillThere(c)], [head, ["docs/work.md"]]);
+  startedOver(c, "docs");
+  assert.deepEqual(stillThere(c), []);
 });
 
 test("a ~/docs that is gone is a failure, and empties nothing on GitHub", (t) => {
@@ -429,6 +492,14 @@ test("status names what stays off GitHub, and a wrong command says how it's used
     /^On: sends to me\/copy once a day\. Last saved .+: 1 docs files, 1 memory notes, and 1 files of the activity log and HQ's notes\. 3 stay off GitHub:\n {2}docs\/work\.md\n {2}docs\/big\.zip \(over 50 MB\)\n {2}state\/activity\/[\d-]+\.jsonl \(1 of its 1 lines\)\n$/,
   );
   assert.match(c.log()[0].more, /docs\/big\.zip \(over 50 MB\)/);
-  for (const args of [[], ["on"], ["on", "https://github.com/me/copy"], ["send", "x"], ["allow"]])
+  for (const args of [
+    [],
+    ["on"],
+    ["on", "https://github.com/me/copy"],
+    ["send", "x"],
+    ["allow"],
+    ["start-over"],
+    ["start-over", "x"],
+  ])
     assert.equal(c.run(...args).code, 64);
 });

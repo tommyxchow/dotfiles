@@ -17,10 +17,12 @@ import {
   lastOf,
   line,
   sent,
+  startedOver,
+  stillThere,
   unreadable,
 } from "./docs-backup.fixture.mjs";
 
-test("a report and a name that turn out to be about work go from GitHub's history too", (t) => {
+test("a report and a name that turn out to be about work go from the copy, and from GitHub's history once it's told to start over", (t) => {
   const c = computer(t);
   history(c);
   c.words("quill feather");
@@ -31,10 +33,16 @@ test("a report and a name that turn out to be about work go from GitHub's histor
   assert.ok(c.files("state").includes("activity/reports/a.md"));
   c.put(`activity/${NEXT_DAY}.jsonl`, day({ id: "a", more: "for quill feather" }));
   sent(c);
+  assert.equal(c.files("state").includes("activity/reports/a.md"), false);
+  assert.deepEqual(stillThere(c), ["state/activity/reports/a.md"]);
+  startedOver(c, "state");
   assert.equal(c.git("log", "--format=", "--name-only", "state").includes("reports/a.md"), false);
+  assert.deepEqual(stillThere(c), []);
   fs.rmSync(c.state("../hq/notes/zebra.md"));
   c.words("quill feather", "zebra");
   sent(c);
+  assert.deepEqual(stillThere(c), ["state/hq/notes/zebra.md"]);
+  startedOver(c, "state");
   assert.equal(c.git("log", "--format=", "--name-only", "state").includes("zebra"), false);
 });
 
@@ -70,10 +78,12 @@ test("a send that failed right after its commit is looked through again by the n
   fs.rmdirSync(c.state("seen-state.json"));
   c.words("quill feather");
   sent(c);
+  assert.deepEqual(stillThere(c), ["state/hq/notes/later.md"]);
+  startedOver(c, "state");
   assert.equal(c.git("log", "-p", "state").includes("for quill feather"), false);
 });
 
-test("a day that can't be read when a work word is new doesn't stay on GitHub with it", (t) => {
+test("a day that can't be read when a work word is new doesn't stay in the copy with it", (t) => {
   const c = computer(t);
   history(c);
   c.put(`activity/${DAY}.jsonl`, day({ id: "a", title: "quill feather" }, { id: "z", title: "fine" }));
@@ -82,7 +92,8 @@ test("a day that can't be read when a work word is new doesn't stay on GitHub wi
   unreadable(c.state(`../activity/${DAY}.jsonl`));
   sent(c);
   if (process.getuid?.() !== 0) assert.match(c.run("status").out, /\.jsonl \(can't be read\)/);
-  assert.equal(c.git("log", "-p", "state").includes("quill feather"), false);
+  assert.deepEqual(stillThere(c), [`state/activity/${DAY}.jsonl`]);
+  assert.equal(c.files("state").includes(`activity/${DAY}.jsonl`), false);
 });
 
 test("a board that stops being saved is told of, once", (t) => {
@@ -223,7 +234,7 @@ test("a report on the list since it was rewritten, and a day that grew before it
   assert.equal(/g's later line/.test(c.everything()), false);
 });
 
-test("an entry that went while its file was off the list goes from the history, even after a send that failed", (t) => {
+test("an entry that went while its file was off the list is known to be in the older days, even after a send that failed", (t) => {
   const c = computer(t);
   history(c);
   c.doc("client/plan.md", "x\n");
@@ -237,7 +248,8 @@ test("an entry that went while its file was off the list goes from the history, 
   fs.rmdirSync(c.state("seen-state.json"));
   fs.writeFileSync(c.state("left-out"), "docs/client/plan.md\n");
   sent(c);
-  assert.equal(c.git("log", "-p", "state").includes("see docs/client"), false);
+  assert.deepEqual(stillThere(c), ["docs/client/plan.md", `state/activity/${DAY}.jsonl`]);
+  assert.equal(lastOf(c, `activity/${DAY}.jsonl`).includes("see docs/client"), false);
 });
 
 test("a change to what looks for work words has everything looked through again", (t) => {
