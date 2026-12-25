@@ -6409,6 +6409,37 @@ test("with nothing in the log there is no section, and its first entry brings on
   assert.deepEqual(log.entries.map((entry) => entry.title).sort(), ["More of it", "Work b"], "and every one after it");
 });
 
+test("a question sent back settles its request in the Inbox too, once the log says so", async () => {
+  const home = tempFolder("side-test-"),
+    asked = new Date(NOW - 9 * 60_000).toISOString(),
+    saves = [];
+  const state = {
+    terminals: [],
+    agents: [],
+    shared: {},
+    ...logged(
+      [{ id: "ask-1", kind: undefined, ask: "needs-you", asked, title: "Pick a menu", questions: ["140"], minutes: 9 }],
+      home,
+    ),
+    watchFolder: () => new Promise((resolve) => saves.push(resolve)),
+  };
+  const { side, cx } = await atNoon(() => sidebar(362, state, "inbox"));
+  cx.sleep = () => new Promise((resolve) => setImmediate(resolve));
+  for (let i = 0; i < 300 && !side.inbox.asks.length; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  const needing = () => atNoonNow(() => side.inbox.requested.in(side.inbox.asks, side.inbox.given, []));
+  assert.deepEqual(
+    needing().map(({ stands }) => stands),
+    ["needs-you"],
+  );
+  logged([{ id: "d", kind: "decided", answers: [{ id: "140", note: "Show me both", back: true }] }], home);
+  for (const saved of saves.splice(0)) saved();
+  for (let i = 0; i < 300 && !side.inbox.given.length; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(
+    needing().map(({ stands }) => stands),
+    ["working"],
+  );
+});
+
 test("a click opens the entry on the Docs page, its card's name goes to its session while it's live, and See all opens the page", async () => {
   const sessions = [
     { address: "t2", state: "live", program: claude, name: "nav", created_ms: 1 },

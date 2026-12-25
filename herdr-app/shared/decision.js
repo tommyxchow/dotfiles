@@ -115,6 +115,7 @@ export const recorded = (asks, answers, { to = null, path = null }) =>
       ...(note?.trim() && { note: note.trim() }),
       ...(isSentBack(ask, answers[ask.key]) && { back: true }),
       ...(doc && { doc }),
+      ...(ask.board && ask.who && { who: ask.who }), // One on HQ's board, which has HQ's own number.
       ...(to && { to }),
     };
   });

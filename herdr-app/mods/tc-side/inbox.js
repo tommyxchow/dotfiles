@@ -320,7 +320,7 @@ export class Inbox {
     this.past = { rows: [], laid: [], scroll: ScrollHandle.new() }; // What the last draw had under Decided: none while it's closed, and null for `rows` with nothing in it at all.
     this.reads = new ReadsRow(this);
     this.apps = appsIn([]);
-    this.said = JSON.stringify([[], [], [], []]);
+    this.said = JSON.stringify([[], [], [], [], 0, null]);
     this.goals = new Map(); // What each session a row names is for, by its name.
     this.leaves = []; // What the last draw had on its way out.
     this.inSight = new Set(); // And every row it had, by key.
@@ -413,8 +413,10 @@ export class Inbox {
         const news = job("the Inbox's asks", () => {
           const apps = appsIn(lines),
             asks = asksOf(lines).filter(({ stands }) => stands === "needs-you"),
-            said = JSON.stringify([lately, [...apps.names], rows, asks]);
-          return said === this.said ? null : { apps, asks, given: answersOf(lines), said };
+            given = answersOf(lines),
+            // One sent back is in no row, and can be all that's new.
+            said = JSON.stringify([lately, [...apps.names], rows, asks, given.length, given.at(-1)]);
+          return said === this.said ? null : { apps, asks, given, said };
         });
         if (!news) return;
         Object.assign(this, { ...news, lately, answered: all });

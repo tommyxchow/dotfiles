@@ -120,7 +120,7 @@ export function append(line, now = Date.now(), dir = logDir(), { day = dayOf(now
   if (!fs.existsSync(file)) {
     // What they've answered goes along as that, since the answer is in a day that's read no more after a while.
     const lines = linesIn(dayTexts(dir)),
-      open = heardIn(asksOf(lines), answersOf(lines)).filter(isOpen);
+      open = heardIn(asksOf(lines), answersOf(lines), needingDocs()).filter(isOpen);
     if (open.length) fs.appendFileSync(file, `\n${open.map((one) => JSON.stringify(askLine(one))).join("\n")}\n`);
     prune(dir, now);
   }
@@ -1018,7 +1018,6 @@ const asAnswers = (fresh, me, typedAt) =>
     {},
   ).map((answer, i) => ({
     ...answer,
-    ...(fresh[i].ask.board && fresh[i].ask.who && { who: fresh[i].ask.who }),
     ...(fresh[i].ask.to && { to: fresh[i].ask.to }),
     typed: me.address,
     ...(typedAt && { typedAt }),

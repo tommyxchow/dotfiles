@@ -241,3 +241,13 @@ test("an entry's answers read back with what each beat, and one whose story says
     assert.equal(told("e1", "09:00", [menu], { m: { pick: "a" } }, { more }), null);
   assert.equal(toldIn({ more: "No answers here." }), null);
 });
+
+test("the log has whose question on HQ's board each answer was to, for a request that waits on it", () => {
+  const line = (key, who) => ({ key, id: key, title: "Which?", options: [{ letter: "a", label: "One" }], who }),
+    [nav, own] = recorded(
+      [{ ...line("4", "nav"), board: [{ letter: "a", label: "One" }], path: "/docs/nav.md" }, line("5", "menu")],
+      { 4: { pick: "a" }, 5: { pick: "a" } },
+      {},
+    );
+  assert.deepEqual([nav.who, own.who], ["nav", undefined], "one in a doc has that doc's own number");
+});

@@ -278,7 +278,7 @@ export function asksOf(lines, all = false) {
       links: line.links ?? was?.links ?? [],
       asked: line.asked,
       at: line.at,
-      went: stays ? was.went : line.at,
+      went: stays && line.ask !== "needs-you" ? was.went : line.at, // Put back to them, it asks anew.
       ...(on && { on }),
       ...(copy && { copy }),
       ...(questions && { questions }),
@@ -319,20 +319,35 @@ export const uncarded = (asks, items) =>
   );
 // The same asks, with one whose questions you have all answered since being worked on, since whoever asked has it now. `needing` is the docs that
 // still ask something (NEEDS_DOCS in docs-page.js), or undefined where that isn't known: one that only links to docs is answered once those ask no more.
-// One with words to paste is never answered by an answer.
-export function heardIn(asks, answers, needing) {
-  const open = needing && new Set(needing.map(({ path }) => slashed(path)));
+// One with words to paste is never answered by an answer. A question you sent back isn't answered either. With `items`, what's on your list now
+// (NEEDS in home-data.js), one is with its session all the same until it's asked again.
+export function heardIn(asks, answers, needing, { items = null } = {}) {
+  const open = needing && new Set(needing.map(({ path }) => slashed(path))),
+    isAgain = ({ id, doc }) =>
+      open?.has(slashed(doc || "")) ||
+      items.some(
+        (item) =>
+          isSame(String(item.number ?? ""), id) &&
+          (item.onBoard || isSame(slashed(item.path ?? ""), slashed(doc ?? ""))),
+      ),
+    // One a doc asked again under another number has its answer there.
+    isOver = (one, heard) => counts(one) || heard.some(({ doc, at, back }) => !back && doc === one.doc && at > one.at),
+    counts = (one) => Boolean(one) && (!one.back || (Boolean(items) && !isAgain(one)));
   return asks.map((ask) => {
     if (ask.stands !== "needs-you" || ask.copy) return ask;
-    const heard = answers.filter((one) => one.at > ask.at && isAbout(ask, one)),
+    // Since it came to need you, as its words can change after that.
+    const heard = answers.filter((one) => one.at > (ask.went ?? ask.at) && isAbout(ask, one)),
       docs = docsOf(ask),
       isAll = ask.questions
-        ? ask.questions.every((id) => heard.some((one) => one.id?.toLowerCase() === id.toLowerCase()))
+        ? ask.questions.every((id) => counts(heard.findLast((one) => isSame(one.id, id))))
         : docs.length > 0 &&
           docs.length === ask.links.length &&
           Boolean(open) &&
           !docs.some((doc) => open.has(doc)) &&
-          heard.some(({ doc }) => doc && docs.includes(slashed(doc)));
+          heard.some(({ doc }) => doc && docs.includes(slashed(doc))) &&
+          heard.every((one) =>
+            isOver(heard.findLast(({ id, doc }) => isSame(id, one.id) && doc === one.doc) ?? one, heard),
+          );
     return isAll
       ? { ...ask, stands: "working", more: "You've answered it", went: Math.max(...heard.map(({ at }) => at)) }
       : ask;
@@ -397,10 +412,11 @@ export const mayWaitFor = (ask, now = Date.now()) =>
   Boolean(dayLeft(ask, NAMES_A_DAY, now)) || [ask.title, ask.more].some((words) => SOME_DAY.test(words ?? ""));
 // The last of those, kept until the log, what still asks or who runs is another, since a draw and each second ask for it.
 export class Heard {
-  in(asks, answers, needing, runs = new Map()) {
-    const key = JSON.stringify([dayOf(Date.now()), needing?.map(({ path }) => path), ...runs]);
+  in(asks, answers, needing, { runs = new Map(), items = [] } = {}) {
+    const on = items.filter(({ number }) => number).map(({ number, path, onBoard }) => ({ number, path, onBoard })),
+      key = JSON.stringify([dayOf(Date.now()), needing?.map(({ path }) => path), on, ...runs]);
     if (this.asks !== asks || this.answers !== answers || this.key !== key)
-      Object.assign(this, { asks, answers, key, now: begunIn(heardIn(asks, answers, needing), runs) });
+      Object.assign(this, { asks, answers, key, now: begunIn(heardIn(asks, answers, needing, { items: on }), runs) });
     return this.now;
   }
 }

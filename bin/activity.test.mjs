@@ -2224,6 +2224,42 @@ test("a request they've answered stays answered once the day of the answer is re
   assert.equal(last()[0].stands, "working");
 });
 
+test("a request that only links a doc is carried to a new day as answered once that doc asks no more", () => {
+  const dir = temp(),
+    home = temp(),
+    at = Date.parse("2026-12-01T12:00:00"),
+    doc = "C:/docs/nav/plan.md",
+    needs = (...paths) =>
+      writeFileSync(join(home, "shared.json"), JSON.stringify({ "tc.docs.needs": paths.map((path) => ({ path })) })),
+    was = process.env.HERDR_APP_HOME;
+  process.env.HERDR_APP_HOME = home;
+  try {
+    const last = () => {
+      const day = readdirSync(dir)
+        .filter((name) => name.endsWith(".jsonl"))
+        .sort()
+        .at(-1);
+      return asksOf(linesIn([readFileSync(join(dir, day), "utf8")]))[0].stands;
+    };
+    needs(doc);
+    const asked = new Date(at).toISOString();
+    append({ id: "ask-1", asked, ask: "needs-you", title: "Read the nav plan", links: [doc] }, at, dir);
+    append(
+      { id: "d1", kind: "decided", title: "1a", answers: [{ id: "1", title: "Which?", pick: "a", doc }] },
+      at + 60_000,
+      dir,
+    );
+    append({ kind: "shipped", title: "x" }, at + 86_400_000, dir);
+    assert.equal(last(), "needs-you", "it asks more");
+    needs();
+    append({ kind: "shipped", title: "y" }, at + 2 * 86_400_000, dir);
+    assert.equal(last(), "working");
+  } finally {
+    if (was === undefined) delete process.env.HERDR_APP_HOME;
+    else process.env.HERDR_APP_HOME = was;
+  }
+});
+
 test("a request is answered once all it asks of them is, and a question's card stands for the request that names it", () => {
   const ask = (title, ...links) => ({ id: "ask-1", at: 10, stands: "needs-you", title, more: "", by: "hq", links }),
     gave = (id, doc = null) => ({ id, doc, at: 20 }),
@@ -2236,6 +2272,34 @@ test("a request is answered once all it asks of them is, and a question's card s
   assert.ok(!isHeard({ ...on(ask("Pick a mood"), "227"), at: 30 }, [gave("227")]), "it was asked after that");
 
   const [nav, cards] = ["C:/docs/nav/plan.md", "C:/docs/cards/plan.md"];
+  // Reworded or given a link after that, it still asks the same. One that needs you anew counts from then.
+  const edited = { ...on(ask("Pick a mood, by Friday"), "227"), at: 30, went: 10 };
+  assert.ok(isHeard(edited, [gave("227")]));
+  assert.ok(!isHeard({ ...edited, went: 30 }, [gave("227")]));
+  assert.ok(!isHeard({ ...edited, questions: ["228"] }, [gave("227")]), "or asks something else");
+  const said = (...lines) => asksOf(lines.map((line, i) => ({ id: "ask-1", asked: 1, at: 10 * (i + 1), ...line })))[0];
+  const first = { ask: "needs-you", title: "Pick a mood", questions: ["227"] };
+  assert.ok(isHeard(said(first, {}, { title: "Pick a mood, by Friday" }), [gave("227")]));
+  assert.ok(!isHeard(said(first, {}, { ask: "needs-you", more: "Round two is in" }), [gave("227")]), "put back to you");
+  // One you sent back has no answer yet: it's off your list only while its session has it, and nothing is done with it.
+  const back = (id, doc = null, at = 20) => ({ ...gave(id, doc), at, back: true }),
+    pick = on(ask("Pick a mood"), "227"),
+    isWith = (one, answers, needing, items) => heardIn([one], answers, needing, { items })[0].stands === "working";
+  assert.ok(!isHeard(pick, [back("227")]), "for the log");
+  assert.ok(!isHeard(pick, [gave("227"), back("227", null, 25)]), "nor once it was answered before");
+  assert.ok(isHeard(pick, [back("227"), { ...gave("227"), at: 25 }]), "but it does after");
+  assert.ok(isWith(pick, [back("227")], [], []), "on screen it's with its session");
+  assert.ok(
+    !isWith(pick, [back("227")], [], [{ kind: "question", number: "227", onBoard: true }]),
+    "until it's asked again",
+  );
+  const two = on(ask("Pick a menu", nav), "2");
+  assert.ok(isWith(two, [back("2", nav)], [{ path: cards }], []));
+  assert.ok(!isWith(two, [back("2", nav)], [{ path: nav }], []), "in its doc too");
+  const linked = ask("Pick what you like in the nav plan", nav);
+  assert.ok(!isHeard(linked, [gave("1", nav), back("2", nav)], []), "one of a doc's is enough");
+  assert.ok(isWith(linked, [gave("1", nav), back("2", nav)], [], []));
+  assert.ok(isHeard(linked, [back("2", nav), { ...gave("3", nav), at: 30 }], []), "asked again under another number");
   assert.ok(!isHeard(on(ask("Pick a menu", nav), "2"), [gave("2", cards)]), "each doc counts its own from 1");
   assert.ok(isHeard(on(ask("Pick a menu", nav), "2"), [gave("2", nav)]));
   // One that links no doc says whose it is only by who asked, which the log has with each answer.
