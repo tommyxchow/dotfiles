@@ -2813,7 +2813,7 @@ export default class Docs extends View {
   }
 
   // Whether what changed is showing: tinted, with the bar that steps through it. It is unless most of the doc
-  // changed. The button under the doc's title and the row over the page have its switch, and it holds until the doc is closed.
+  // changed. The button under the doc's title is its switch, and it holds until the doc is closed.
   // Once it has shown for what's new since one reading, a save that rewrites the doc doesn't hide it either.
   highlighted(doc) {
     const set = localStorage.getItem(`highlights:${doc.key}`);
@@ -6686,12 +6686,10 @@ export default class Docs extends View {
         unsent: one.hash ? unsentOn(one).length + openOn(one).length : 0,
         ...(one.hash && needsYou(one, s) ? { asks: true, ...this.toAnswer(one) } : { asks: false }),
       })),
-      marked: open.some((one) => one.hash && marks(one).parts > 0), // Whether some open doc has the button for what changed.
       // Each tool is there or not, on or not. The list of sections is off while it's beside the text.
       tools: !doc
         ? null
         : {
-            changes: this.changesIn(doc) > 0 ? this.highlighted(doc) : null,
             contents: sections ? this.contents && !this.outlineShows(doc) : null,
             beside: sections && this.outlineShows(doc),
             wide: widens ? this.isWide(doc) : null,

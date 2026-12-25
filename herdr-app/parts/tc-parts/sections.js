@@ -924,7 +924,7 @@ const ROWS = {
           ],
           kept = [doc("a", "Which date goes on an invoice", { on: true }), doc("b", TASK, { kept: true })],
           held = [doc("a", "Words for the banner", { on: true, kept: true }), doc("b", TASK, { unsent: true })],
-          tools = { changes: true, find: false, contents: false, beside: false, wide: false, font: null },
+          tools = { find: false, contents: false, beside: false, wide: false, font: null },
           pile = {
             rows: open.slice(0, 2).map(({ key, title, on }) => ({ key, title, name: LONG, why: "2 questions", on })),
             unread: 4,

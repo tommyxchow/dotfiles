@@ -8,7 +8,7 @@ import { h_flex } from "gpui-base";
 import { checking, run, settings, theme, window as app } from "herdr";
 import { panes, spaces } from "./one-read.js";
 import { iconButton, toggleButton } from "./buttons.js";
-import { changeKey, changedDot, switchMark, switchTip } from "./changed.js";
+import { changeKey, changedDot } from "./changed.js";
 import { PLACES, amongMany, closeHalf, onHalf, placeOf, usual, whyNot } from "./docs-open.js";
 import { figures, figuresPx } from "./figures.js";
 import { earlier, sizeAs } from "./carry-on.js";
@@ -222,7 +222,7 @@ export class PageBar {
     const least =
       !doc || width < TIGHT || open.length < 2
         ? 0
-        : (bar.marked ? 4 : 3) * TOOL - 2 + (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
+        : 3 * TOOL - 2 + (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
     const row = h_flex()
       .flex_1()
       .min_w(0)
@@ -254,14 +254,6 @@ export class PageBar {
           .items_center()
           .justify_end()
           .min_w(least)
-          // First, so nothing beside it moves as it comes and goes.
-          .when(doc?.changes != null, (e) =>
-            e.child(
-              tool("changes", switchMark(t, doc.changes), switchTip(doc.changes), "highlights", {
-                on: doc.changes,
-              }),
-            ),
-          )
           // Not while the list is beside the text.
           .when(doc?.contents != null && !doc.beside, (e) =>
             e.child(tool("contents", glyph("list"), "On this page", "contents", { on: doc.contents })),
