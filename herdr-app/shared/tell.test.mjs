@@ -55,6 +55,17 @@ test("a kept fact is saved as someone turns to another app, and as its panel clo
   assert.equal(host.state.shared.place, 2);
 });
 
+test("a fact that's saved in a step that had read it is what the rest of that step reads", async () => {
+  const { oneRead } = await import("./one-read.js"); // The copy that tell.js has.
+  host.reset({ window: { active: true, visible: true }, shared: { place: 1 } });
+  oneRead(() => {
+    assert.equal(toldKept("place"), 1);
+    tellKept("place", 2);
+    saveKept(true);
+    assert.equal(toldKept("place"), 2);
+  });
+});
+
 test("a panel that's gone isn't kept in memory by what it listened for", async () => {
   setFlagsFromString("--expose-gc");
   const collect = runInNewContext("gc"),

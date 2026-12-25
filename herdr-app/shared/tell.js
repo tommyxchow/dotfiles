@@ -4,7 +4,7 @@
 // state as well.
 
 import { window } from "herdr";
-import { read, setShared } from "./one-read.js";
+import { read, write } from "./one-read.js";
 
 const all = (globalThis.tcTold ??= { news: 0, by: new Map() });
 
@@ -69,5 +69,5 @@ export function saveKept(now = false) {
   if (!kept.facts.size || !(now || window()?.active === false || Date.now() - kept.since >= LATER)) return;
   const facts = [...kept.facts];
   kept.facts.clear();
-  for (const [key, value] of facts) setShared(key, value);
+  for (const [key, value] of facts) write(key, value);
 }

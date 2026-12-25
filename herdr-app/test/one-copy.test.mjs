@@ -98,3 +98,73 @@ test("each of the Inbox's steps copies each list once, also as HQ writes to its 
   await spawned.find((task) => /typed\.watch/.test(task))(cx);
   assert.deepEqual(order, ["read", "pause", "hear"]);
 });
+
+// Counts the looks during one job of a panel, which stands in the middle of what waits here and there, and puts each job in `order`.
+function looksIn(name, order) {
+  let now = null,
+    by = null;
+  const seen = {};
+  Object.defineProperty(globalThis.tcStood, "job", {
+    configurable: true,
+    get: () => now,
+    set(next) {
+      by = next?.name === name ? seen : null;
+      if (next) order.push(next.name);
+      now = next;
+    },
+  });
+  host.state.shared = new Proxy(host.state.shared, {
+    get(all, key) {
+      if (by) by[key] = (by[key] ?? 0) + 1;
+      return all[key];
+    },
+  });
+  const done = () =>
+    Object.defineProperty(globalThis.tcStood, "job", { configurable: true, writable: true, value: null });
+  return { seen, done };
+}
+for (const [who, props] of [
+  ["an open page", null],
+  ["the sidebar's row", { part: "row" }],
+])
+  test(`docs that come in to ${who} copy each list once`, async () => {
+    let saves = 0;
+    const says = (path) =>
+        `# ${path}\n\nVerdict: needs you: which one\n\n**1. Which one?** A or B\n\n${"Words.\n\n".repeat(saves)}`,
+      keys = paths.map((path) => path.replace("/fake/home", "~"));
+    host.reset({
+      appHome: tempFolder("one-copy-"),
+      window: { platform: "macos", visible: true },
+      props,
+      shared: {
+        "tc.docs.answers": Object.fromEntries(
+          keys.map((key) => [key, { from: null, said: { a: { pick: "A", sent: 1 } } }]),
+        ),
+      },
+      readTextFile: async (path) => (paths.includes(path) ? says(path) : null),
+      exec: async () => ({
+        code: 0,
+        stdout: paths.map((path) => `${Date.now() + saves} ${says(path).length} ${path}`).join("\n"),
+      }),
+    });
+    const { default: Docs } = await loadMod("tc-docs/main.js"),
+      { cx, order } = panel(),
+      page = new Docs();
+    page.init(props, cx);
+    await page.load(cx);
+    assert.equal(page.docs?.length, DOCS);
+    if (!props) Object.assign(page, { open: [...keys], past: [...keys], future: [...keys] });
+    saves++;
+    order.length = 0;
+    const { seen, done } = looksIn("docs coming in", order);
+    try {
+      await page.load(cx);
+    } finally {
+      done();
+    }
+    assert.ok(Object.keys(seen).length, "it looked at something");
+    few(seen);
+    // Else the half second Herdr gives a step could end while what it read is still kept, and a press after that would write over what
+    // another panel saved since.
+    assert.deepEqual(order.slice(-3), ["the list of docs", "pause", "docs coming in"]);
+  });

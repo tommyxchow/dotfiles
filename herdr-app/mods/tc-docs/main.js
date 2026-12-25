@@ -1227,31 +1227,36 @@ export default class Docs extends View {
         this.askedAt = Date.now(); // One that still waits its turn is coming, and trying again beside it would pile them up.
         return cx.sleep(this.motion.scrolling() ? SCROLLED : 1);
       };
-      const docs = await loadDocs(wait, {
+      let docs = await loadDocs(wait, {
         opens,
         meanwhile: (docs) => this.firstList(docs, cx),
       });
-      if (playing()) await cx.sleep(playing());
-      job("docs coming in", () => {
-        if (!this.row) this.holdOver(docs);
-        // The bar that's up in the open doc stays up through the save, even one that rewrites the doc after it was read.
-        const open = this.row ? null : this.doc(),
-          up = open && this.changed.now && this.changed.on === marks(open).pieces,
-          first = !this.docs;
-        this.docs = docs;
-        if (!this.row && !this.onlyPicture) this.followMoved(); // Before what's typed is looked after, which is by the open doc.
-        // A box being typed in goes over to its question as it is now before the next draw, which would leave it out and take its keyboard.
-        if (open && this.answers.typingAt(open) >= 0 && this.doc()) this.answers.tick(this.doc());
-        if (up && this.doc()) this.keepShown(this.doc());
-        this.error = null;
-        read = true;
-        if (this.row) follow(this.docs); // Here too, so an answered doc its session edits doesn't ask for a second first.
-        if (!this.row && !this.onlyPicture) {
-          this.tidyOpen(cx);
-          if (first) this.listIn(cx);
-          this.typeOn(cx);
-        }
-      });
+      // A step of its own from here, or the half second Herdr gives one could end while what this read is still kept, and a press after that
+      // would write over an answer from the Inbox.
+      await cx.sleep(Math.max(1, playing()));
+      docs = lastDocs() ?? docs; // Two loads can wait for the same moment, and the older one can come out last.
+      job("docs coming in", () =>
+        oneRead(() => {
+          if (!this.row) this.holdOver(docs);
+          // The bar that's up in the open doc stays up through the save, even one that rewrites the doc after it was read.
+          const open = this.row ? null : this.doc(),
+            up = open && this.changed.now && this.changed.on === marks(open).pieces,
+            first = !this.docs;
+          this.docs = docs;
+          if (!this.row && !this.onlyPicture) this.followMoved(); // Before what's typed is looked after, which is by the open doc.
+          // A box being typed in goes over to its question as it is now before the next draw, which would leave it out and take its keyboard.
+          if (open && this.answers.typingAt(open) >= 0 && this.doc()) this.answers.tick(this.doc());
+          if (up && this.doc()) this.keepShown(this.doc());
+          this.error = null;
+          read = true;
+          if (this.row) follow(this.docs); // Here too, so an answered doc its session edits doesn't ask for a second first.
+          if (!this.row && !this.onlyPicture) {
+            this.tidyOpen(cx);
+            if (first) this.listIn(cx);
+            this.typeOn(cx);
+          }
+        }, TIMER),
+      );
       if (!this.row)
         cx.spawn(async (cx) => {
           const sessions = sessionFinder();
