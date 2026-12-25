@@ -463,6 +463,11 @@ export class AgentList {
     });
   }
 
+  // With the window hidden the small town has nothing that moves, and no tick of its own to see it.
+  holdStill(cx) {
+    this.strip.sees(cx);
+  }
+
   // Every few seconds, also while the window is hidden and nothing is drawn, so a status is known from when it began.
   watch(now = Date.now()) {
     if (!loading()) inDraw(() => this.trackAll(this.current(terminals()), now));

@@ -211,7 +211,7 @@ export async function drawTown(
       }
       const town = build(small, how),
         { shots, ...rest } = await shoot(small, town, clear);
-      spots = spotsOf(small, town.fires);
+      spots = spotsOf(small, town);
       files.strip = shots[0];
       took = scene ? took : rest;
     };

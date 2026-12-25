@@ -289,7 +289,10 @@ export default class SheetSide extends View {
         });
       if (persist)
         cx.timer.every(250, (cx) => {
-          if (!window()?.visible) return void job("the agents, behind another app", () => home?.tick());
+          if (!window()?.visible) {
+            this.agents?.holdStill(cx);
+            return void job("the agents, behind another app", () => home?.tick());
+          }
           this.motion.seen();
           if (hushed()) return;
           this.split.still.tick(cx);

@@ -7,7 +7,6 @@ import { warn } from "./tc.js";
 import { columnsOf, halfOf } from "./town-wheels.js";
 import { dayOf } from "./shared/activity.js";
 import { appOf } from "./shared/activity-view.js";
-import { FILE } from "./usage-foot.js";
 import { isTyping } from "./shared/keep-typing.js";
 import { isDark } from "./shared/look.js";
 import { NEXT, isStill } from "./shared/motion.js";
@@ -50,14 +49,13 @@ const FALLS_UNTIL = [
 // The windows are dark until the card has come in.
 const LIGHTS_MS = 240;
 const LEFT_MS = 1000; // From then until the rocket has left its pad, however many windows were new.
-// What moves in the sidebar's town asks for the battery no more often than this, and a drawing tells it for free. From this much memory on, as the
-// drawing has it, nothing moves, and neither with a reading older than that.
-const PLUGGED_MS = 10 * 60_000,
-  FULL = 85,
-  READING_MS = 60_000;
+// What moves in the sidebar's town by itself asks for the battery no more often than this, and a drawing tells it for free.
+const PLUGGED_MS = 10 * 60_000;
 const SEEN = "town.seen";
 // Passing yesterday launches a rocket, and the most in a week one more, each shown going up once.
 const launchIn = ({ beats, most }) => (most ? 2 : beats ? 1 : 0);
+// Whether it's the window you're in. Nothing here moves behind another.
+export const inFront = () => globalThis.window?.is_window_active?.() !== false;
 const NOBODY = new Map(); // The log knows them all, so none that runs is asked.
 
 // How many shipped on each of the six days before `now`'s, the newest first, as far back as the log has whole days.
@@ -81,6 +79,7 @@ export class TownPicture {
     this.lookAt = this.after = 0;
     this.began = -Infinity; // When what runs now did.
     this.power = null; // Whether it ran on its battery, as { battery, at }.
+    this.asksPower = false;
     this.nth = null;
     this.falls = null;
     this.night = null;
@@ -185,19 +184,23 @@ export class TownPicture {
     }
     if (this.pictures[0]?.key !== newest?.key) this.redraw(cx);
   }
-  // Whether this computer has room to spare for something that only looks nice: it's plugged in and its memory isn't short. What can't be told is no.
-  async isCalm() {
-    try {
-      const { at, memory } = JSON.parse(await readTextFile(FILE()));
-      if (Date.now() - at > READING_MS || typeof memory !== "number" || memory >= FULL) return false;
-    } catch {
-      return false;
-    }
-    if (!this.power || Date.now() - this.power.at > PLUGGED_MS) {
-      const said = await this.script("battery", LIMIT_MS);
-      this.power = { battery: said.battery ?? true, at: Date.now() };
-    }
-    return !this.power.battery;
+  // Whether it's plugged in, for what moves with nobody asking for it, or null until that's known. What can't be told is no. One known for a while is asked
+  // again, and holds until then.
+  isPlugged(cx) {
+    if (!this.power || Date.now() - this.power.at > PLUGGED_MS) this.askPower(cx);
+    return this.power && !this.power.battery;
+  }
+  askPower(cx) {
+    if (this.asksPower) return;
+    this.asksPower = true;
+    cx.spawn(async (cx) => {
+      try {
+        const said = await this.script("battery", LIMIT_MS);
+        this.power = { battery: said.battery ?? true, at: Date.now() };
+      } finally {
+        this.asksPower = false;
+      }
+    });
   }
   // Only ids, times and programs go to the script, since a command's words can be read by anything on this computer.
   ask({ day: _day, ...asked }) {

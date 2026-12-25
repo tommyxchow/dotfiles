@@ -7,7 +7,7 @@ import { DRAWING, GROUND, STRIP_HIGH, WIDE, townOf } from "./town.js";
 import { build } from "./town-blocks.mjs";
 import { spotsOf } from "./town-spots.mjs";
 
-const { STAGES, wheelsOf, TownMoves } = await loadMod("tc-side/town-moves.js");
+const { APART, LASTS, wheelsOf, TownMoves } = await loadMod("tc-side/town-moves.js");
 const { TownStrip } = await loadMod("tc-side/town-strip.js");
 const { TownPicture } = await loadMod("tc-side/town-picture.js");
 const { Motion, setStill } = await import("../../shared/motion.js");
@@ -18,8 +18,8 @@ const rowsAt = (now) =>
   Array.from({ length: 60 }, (_, i) => ({ id: `${i}`, at: now - (i % 10) * HOUR, app: "claude" }));
 const drawn = (now) => {
   const small = townOf({ rows: rowsAt(now), now, isStrip: true }),
-    { fires } = build(small);
-  return { small, picture: { now, stripHigh: small.high, spots: spotsOf(small, fires) } };
+    built = build(small);
+  return { small, built, picture: { now, stripHigh: small.high, spots: spotsOf(small, built) } };
 };
 const settle = async () => {
   for (let i = 0; i < 6; i++) await new Promise((done) => setImmediate(done));
@@ -93,40 +93,79 @@ test("the files have on them what the openings count on", () => {
   }
 });
 
-test("it comes in and goes half at a time, draws the sidebar once for each, and ends in the middle as soon as it may not go on", () => {
+// Timers that run by hand, in the order of their time.
+function clocked() {
+  let now = 0;
+  const timers = [],
+    cx = { timer: { after: (ms, fn) => timers.push({ at: now + ms, fn }) } };
+  return {
+    cx,
+    timers,
+    until(ms) {
+      for (;;) {
+        timers.sort((a, b) => a.at - b.at);
+        if (!timers.length || timers[0].at > ms) break;
+        const { at, fn } = timers.shift();
+        now = at;
+        fn(cx);
+      }
+      now = ms;
+    },
+  };
+}
+
+test("it comes in and goes half at a time, draws the sidebar once for each, and lasts for as long as the pointer stays", () => {
   const { picture } = drawn(day(11)),
-    shown = STAGES.map(([, halves]) => halves);
-  for (const [until, expected] of [
-    [Infinity, shown],
-    [3, [1, 2, 0]],
-  ]) {
-    let now = 0;
-    const timers = [],
-      seen = [],
-      cx = { timer: { after: (ms, fn) => timers.push({ ms, fn }) } };
-    const all = wheelsOf(1, picture).length,
-      moves = new TownMoves(() => seen.push(Math.round((settledIn(moves, picture).length / all) * 2)));
-    assert.ok(moves.start(cx, () => now <= until));
-    assert.equal(
-      moves.start(cx, () => true),
-      false,
-      "one at a time",
+    clock = clocked(),
+    all = wheelsOf(1, picture).length,
+    seen = [];
+  let isOver = true;
+  const moves = new TownMoves(() => {
+    const still = settledIn(moves, picture).length;
+    seen.push(moves.on ? Math.round((still / all) * 2) : 0);
+  });
+  const go = () =>
+    moves.start(
+      clock.cx,
+      () => true,
+      () => isOver,
     );
-    for (const { ms, fn } of timers.sort((a, b) => a.ms - b.ms)) {
-      now += until === 3 ? 2 : 1;
-      fn(cx);
-    }
-    assert.deepEqual([seen, moves.on, settledIn(moves, picture)], [expected, false, []]);
-  }
-  const moves = new TownMoves(() => assert.fail("nothing to draw"));
+  assert.ok(go());
+  assert.equal(go(), false, "one at a time");
+  clock.until(LASTS + 20_000);
+  assert.deepEqual([seen, moves.on], [[1, 2], true], "still there, with no more draws");
+  isOver = false;
+  clock.until(LASTS + 20_000 + 2 * APART);
+  assert.deepEqual([seen, moves.on, settledIn(moves, picture)], [[1, 2, 1, 0], false, []]);
+  go();
+  clock.until(2 * LASTS + 20_000 + 4 * APART);
+  assert.deepEqual([seen.length, moves.on], [8, false], "with nobody there it's over by itself");
+});
+
+test("whatever comes up in the middle ends it", () => {
+  const { picture } = drawn(day(11)),
+    clock = clocked();
+  let may = true,
+    paints = 0;
+  const moves = new TownMoves(() => paints++);
+  moves.start(
+    clock.cx,
+    () => may,
+    () => true,
+  );
+  clock.until(LASTS + 1000);
+  may = false;
+  clock.until(LASTS + 2000);
+  assert.deepEqual([paints, moves.on, settledIn(moves, picture)], [3, false, []]);
   assert.equal(
-    moves.start({}, () => false),
+    moves.start(clock.cx, () => false),
     false,
   );
+  assert.equal(paints, 3, "nothing to draw");
 });
 
 // The strip with a picture all the way in, whose timers run by hand.
-function town({ pets = [], isCalm = async () => true } = {}) {
+function town({ pets = [], isPlugged = () => true } = {}) {
   host.reset({ window: { visible: true } });
   let active = true;
   globalThis.window = { ...globalThis.window, is_window_active: () => active };
@@ -149,7 +188,7 @@ function town({ pets = [], isCalm = async () => true } = {}) {
       stop_propagation() {},
       timer: { after: (ms, fn) => timers.push({ ms, fn }) },
     },
-    its = { small: () => its.now, now: small, isCalm, wants: { at: 0 }, asked: {} },
+    its = { small: () => its.now, now: small, isPlugged, wants: { at: 0 }, asked: {} },
     strip = new TownStrip(its),
     motion = new Motion();
   const draw = (form = "town") => {
@@ -220,90 +259,123 @@ test("it moves once the pointer rests there, and not as it only passes", async (
   assert.ok(one.strip.moves.on);
 });
 
-test("a slide in the middle of it ends it right after, with no draw of the sidebar while it lasts", () => {
-  const timers = [],
-    cx = { timer: { after: (ms, fn) => timers.push({ ms, fn }) } };
-  let paints = 0;
-  const moves = new TownMoves(() => paints++);
-  moves.start(cx, () => true);
-  assert.equal(paints, 1);
-  hush(800);
-  timers.shift().fn(cx);
-  assert.deepEqual([paints, moves.on], [1, true]);
-  const later = timers.pop();
-  assert.ok(later.ms > 600 && later.ms <= 900, `${later.ms}`);
-  hush(0);
-  later.fn(cx);
-  assert.deepEqual([paints, moves.on], [2, false]);
-  for (const { fn } of timers.splice(0)) fn(cx);
-  assert.equal(paints, 2);
+test("it goes on for as long as the pointer is there, on battery too", async () => {
+  const one = await town({ isPlugged: () => false }).ready(),
+    over = (is) => find(one.draw(), "town-strip-all").handlers.on_hover(is, one.cx);
+  one.strip.wakes(one.cx, "news");
+  assert.equal(one.strip.moves.on, false, "by itself it doesn't move on battery");
+  over(true);
+  await one.fire();
+  for (let i = 0; i < 5; i++) await one.fire();
+  assert.ok(one.strip.moves.on);
+  over(false);
+  for (let i = 0; i < 3; i++) await one.fire();
+  assert.equal(one.strip.moves.on, false);
 });
+
+test("a slide at any point of it ends it right after, with no draw of the sidebar while it lasts", () => {
+  for (const [why, from, stays] of [
+    ["as it comes in", 100, false],
+    ["as it goes out by itself", LASTS + 100, false],
+    ["with the pointer there for long", 3 * LASTS, true],
+  ]) {
+    const { picture } = drawn(day(11)),
+      clock = clocked();
+    let paints = 0;
+    const moves = new TownMoves(() => paints++);
+    moves.start(
+      clock.cx,
+      () => true,
+      () => stays,
+    );
+    clock.until(from);
+    const before = paints;
+    hush(800);
+    clock.until(from + 600);
+    assert.deepEqual([paints, moves.on], [before, true], why);
+    hush(0);
+    clock.until(from + 2000);
+    assert.deepEqual([paints, moves.on, settledIn(moves, picture)], [before + 1, false, []], why);
+  }
+});
+
+test("with the pointer resting there it starts as soon as it may, and again after something stopped it", async () => {
+  const one = await town().ready(),
+    tick = () => one.strip.tick(one.cx, { log: [], scrolled: one.scrolled ?? 0 });
+  one.scrolled = one.strip.scrolled = Date.now();
+  find(one.draw(), "town-strip-all").handlers.on_hover(true, one.cx);
+  await one.fire();
+  tick();
+  assert.equal(one.strip.moves.on, false, "not right after a scroll");
+  one.scrolled = 0;
+  tick();
+  assert.ok(one.strip.moves.on);
+  one.front(false);
+  tick();
+  assert.equal(one.strip.moves.on, false);
+  one.front(true);
+  one.strip.movedAt = 0;
+  tick();
+  assert.ok(one.strip.moves.on, "back in the window with the pointer still there");
+});
+
+const spins = (turning) =>
+  turning.every((el) => findAll(el, (node) => node.calls?.some?.(([name]) => name === "spin")).length === 1);
 
 test("a tick ends what moves once it may not, and the wheels are drawn only in the town's own place", async () => {
   const one = await town().ready();
   one.strip.wakes(one.cx, "news");
-  await settle();
   const turning = one.strip.moving(480);
-  assert.ok(
-    turning.length > 0 &&
-      turning.every((el) => findAll(el, (node) => node.calls?.some?.(([name]) => name === "spin")).length === 1),
-  );
+  assert.ok(turning.length > 0 && spins(turning));
   one.front(false);
   one.strip.tick(one.cx, { log: [], scrolled: 0 });
   assert.deepEqual([one.strip.moves.on, one.strip.moving(480)], [false, []]);
 });
 
-test("nothing moves with less motion asked for, behind another window, in a slide, while you scroll, where only the ground shows, or beside something else that does", async () => {
+test("nothing moves with less motion asked for, behind another window, where only the ground shows, or beside something else that does, and none starts in a slide or a scroll", async () => {
   const one = await town().ready(),
     { strip } = one;
-  assert.ok(strip.mayMove());
-  for (const [why, set, back] of [
-    ["less motion", () => setStill(true), () => setStill(false)],
-    ["behind", () => one.front(false), () => one.front(true)],
-    ["a slide", () => hush(300), () => hush(0)],
-    ["a scroll", () => (strip.scrolled = Date.now()), () => (strip.scrolled = 0)],
-    ["the ground alone", () => one.draw("pets"), () => one.draw()],
-    ["one that talks", () => (strip.bubble = { up: true }), () => (strip.bubble = null)],
-    ["another", () => (strip.others = () => true), () => (strip.others = () => false)],
+  assert.ok(strip.canMove() && strip.mayStart());
+  for (const [why, can, set, back] of [
+    ["less motion", false, () => setStill(true), () => setStill(false)],
+    ["behind", false, () => one.front(false), () => one.front(true)],
+    ["a slide", true, () => hush(300), () => hush(0)],
+    ["a scroll", true, () => (strip.scrolled = Date.now()), () => (strip.scrolled = 0)],
+    ["the ground alone", false, () => one.draw("pets"), () => one.draw()],
+    ["one that talks", false, () => (strip.bubble = { up: true }), () => (strip.bubble = null)],
+    ["another", false, () => (strip.others = () => true), () => (strip.others = () => false)],
   ]) {
     set();
-    assert.equal(strip.mayMove(), false, why);
+    assert.deepEqual([strip.canMove(), strip.mayStart()], [can, false], why);
     back();
-    assert.ok(strip.mayMove(), why);
+    assert.ok(strip.mayStart(), why);
   }
-  const short = await town({ isCalm: async () => false }).ready();
-  short.strip.wakes(short.cx, "news");
-  await settle();
-  assert.equal(short.strip.moves.on, false, "on battery, or with memory short");
 });
 
-test("it counts as calm only when plugged in with memory to spare, and asks for the battery once in a while", async () => {
-  let machine = { at: Date.now(), memory: 60 },
-    battery = false,
+test("the battery is asked for once in a while, what's known holds meanwhile, and what can't be told is no", async () => {
+  let battery = false,
     asked = 0;
-  const calm = (picture) => picture.isCalm();
   host.reset({
-    readTextFile: async () => (machine ? JSON.stringify(machine) : Promise.reject(new Error("no file"))),
     exec: async (_command, args) => {
       asked++;
       assert.equal(args[1], "battery");
       return { code: 0, stdout: JSON.stringify({ battery }) };
     },
   });
-  const picture = new TownPicture();
-  assert.deepEqual([await calm(picture), await calm(picture), asked], [true, true, 1]);
-  for (const its of [
-    { at: Date.now(), memory: 85 },
-    { at: Date.now(), memory: null },
-    { at: Date.now() - HOUR, memory: 20 },
-    null,
-  ]) {
-    machine = its;
-    assert.equal(await calm(picture), false, JSON.stringify(its));
-  }
-  machine = { at: Date.now(), memory: 60 };
+  const cx = { spawn: (work) => work(cx) },
+    picture = new TownPicture();
+  assert.equal(picture.isPlugged(cx), null);
+  assert.equal(picture.isPlugged(cx), null);
+  await settle();
+  assert.deepEqual([picture.isPlugged(cx), asked], [true, 1]);
   battery = true;
-  assert.equal(await calm(new TownPicture()), false);
+  picture.power.at -= HOUR;
+  assert.equal(picture.isPlugged(cx), true, "until it's known better");
+  await settle();
+  assert.deepEqual([picture.isPlugged(cx), asked], [false, 2]);
   host.state.exec = async () => ({ code: 1, stdout: "", stderr: "no node" });
-  assert.equal(await calm(new TownPicture()), false, "what can't be told is no");
+  const lost = new TownPicture();
+  lost.isPlugged(cx);
+  await settle();
+  assert.equal(lost.isPlugged(cx), false);
 });

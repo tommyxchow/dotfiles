@@ -2,7 +2,7 @@
 // them with the card's), and before them stand the sessions that run now. One at work is in a lit stall, one at rest is asleep, one that
 // finished stands there, and one that needs you waves. The list over it gives way (`gives` in sections.js), and where that's too short only
 // they're there, on their bit of ground. There's always something, with nothing shipped and no session either. A new picture fades in as something ships,
-// and now and then something moves in it for a few seconds (town-moves.js, `mayMove`). Otherwise it's still.
+// and now and then something moves in it for a few seconds (town-moves.js). Otherwise it's still.
 //
 // Now and then one of them says a few words, one at a time and each thing once a day (SAYINGS). To stop that, empty the list.
 
@@ -18,6 +18,7 @@ import { tipOn } from "./shared/tip.js";
 import { at, box, down, solid } from "./shared/shapes.js";
 import { stateSaid, urgency } from "./shared/work-states.js";
 import { TownMoves } from "./town-moves.js";
+import { inFront } from "./town-picture.js";
 import { BLOCK, GROUND, MELTS, PETS, SHORE, SLOPE, STRIP_HIGH, WIDE, skyAt } from "./town.js";
 
 const PICTURE = WIDE * BLOCK,
@@ -151,10 +152,10 @@ export function sayingOf(told, said, rested) {
   return null;
 }
 
-// When something moves in it (town-moves.js): as something ships, as a session finishes, and with the pointer at rest there for a moment. The
-// first two come many times an hour with several sessions at work, so there's a while between any two.
+// When something moves in it (town-moves.js): as something ships, as a session finishes, and for as long as the pointer rests there. The first two come
+// many times an hour with several sessions at work, so there's a while between any two.
 const RESTS_FOR_MS = 400,
-  APART_MS = { news: 2 * 60_000, pointer: 10_000 };
+  APART_MS = { news: 2 * 60_000, pointer: 1500 };
 const ENDED = ["done", "shipped"],
   RAN = ["working", "waiting"];
 
@@ -190,13 +191,19 @@ export class TownStrip {
     this.states = new Map();
   }
 
+  // What moves goes out here too, since nothing else draws the sidebar as the window goes behind another, say.
+  sees(cx) {
+    this.moves.check(cx);
+  }
   // Four times a second while the sidebar can be seen. `log` is the sidebar's, and `scrolled` when the list last was.
   tick(cx, { log, scrolled }, now = Date.now()) {
     this.scrolled = scrolled;
-    this.moves.check(cx);
+    this.sees(cx);
+    // It may not have been able to start as the pointer came, right after a scroll, say, or was stopped since.
+    if (this.rest?.isLong) this.wakes(cx, "pointer");
     if (this.tickedAt !== null && now - this.tickedAt > GAP_MS) this.leftAt ??= this.tickedAt;
     this.tickedAt = now;
-    const isBehind = globalThis.window?.is_window_active?.() === false;
+    const isBehind = !inFront();
     // Kept whether it stands there or not, or it would count all the hours it didn't as ones you were away.
     if (isBehind) this.leftAt ??= now;
     else if (this.leftAt !== null) {
@@ -262,29 +269,35 @@ export class TownStrip {
     localStorage.setItem(SAID, JSON.stringify({ day: dayOf(now), keys: [...keys] }));
   }
 
-  // Whether something may move in it now. Asked again at each step, so what comes up in the middle ends it.
-  mayMove(now = Date.now()) {
+  // Whether anything may move in it. What moves takes next to nothing, so memory that's short or words in a box don't hold it still (12/24).
+  canMove() {
     return (
       this.form === "town" &&
       this.isUp &&
       Boolean(this.shown?.spots) &&
       !isStill() &&
-      globalThis.window?.is_window_active?.() !== false &&
-      !hushed() &&
-      !isTyping() &&
+      inFront() &&
       !this.bubble && // Or it would fall over what one of them says.
-      now - this.scrolled > SETTLES_MS &&
       !this.others()
     );
   }
-  // `why` is one of APART_MS.
+  // Coming and going draws the sidebar, which would be felt in a slide or a scroll.
+  mayStart(now = Date.now()) {
+    return this.canMove() && !hushed() && now - this.scrolled > SETTLES_MS;
+  }
+  // `why` is one of APART_MS. What you ask for with the pointer comes on battery too.
   wakes(cx, why) {
-    const isFree = () => Date.now() - this.movedAt >= APART_MS[why] && !this.moves.on && this.mayMove();
+    const isFree = () => Date.now() - this.movedAt >= APART_MS[why] && !this.moves.on && this.mayStart();
     if (!isFree()) return;
-    cx.spawn(async (cx) => {
-      if (!(await this.town.isCalm()) || !isFree() || (why === "pointer" && !this.over)) return;
-      if (this.moves.start(cx, () => this.mayMove())) this.movedAt = Date.now();
-    });
+    if (why === "news" && !this.town.isPlugged(cx)) return;
+    if (
+      this.moves.start(
+        cx,
+        () => this.canMove(),
+        () => this.over,
+      )
+    )
+      this.movedAt = Date.now();
   }
 
   // How high its place is.
@@ -413,7 +426,12 @@ export class TownStrip {
         .on_hover((over, cx) => {
           this.over = over;
           const rest = (this.rest = over ? {} : null);
-          if (over) cx.timer.after(RESTS_FOR_MS, (cx) => this.rest === rest && this.wakes(cx, "pointer"));
+          if (!over) return;
+          cx.timer.after(RESTS_FOR_MS, (cx) => {
+            if (this.rest !== rest) return;
+            rest.isLong = true;
+            this.wakes(cx, "pointer");
+          });
         })
         .overflow_hidden()
         .children(behind)
