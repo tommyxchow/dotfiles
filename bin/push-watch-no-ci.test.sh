@@ -10,7 +10,7 @@ expect 0 'GREEN: *Cloudflare / site passed*' "a deploy that passed is green with
 ci_passes no-ci; others 1 fail
 expect 0 "NO CI: *couldn't be read*" "with no workflow, unreadable checks still say NO CI"
 noted ''  # An earlier failure in the log would read as fixed.
-mkdir "$tmp/no-gh"; cp "$tmp/bin/"{ssh,sleep,activity} "$tmp/no-gh/"
+mkdir "$tmp/no-gh"; cp "$tmp/bin/"{ssh,activity} "$tmp/no-gh/"
 # This PATH without the folders that have a gh, since where git is differs by machine.
 no_gh=$tmp/no-gh
 while IFS= read -r -d : dir; do
