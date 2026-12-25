@@ -35,6 +35,10 @@ jobs:
           persist-credentials: false
           # All of it, so the commit below is there however far back it is.
           fetch-depth: 0
+        env:
+          # One download stood still for 110 seconds on 2026-12-24. Git gives up after 10 like that, and this step tries again.
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000
+          GIT_HTTP_LOW_SPEED_TIME: 10
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
