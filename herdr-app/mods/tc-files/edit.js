@@ -66,18 +66,6 @@ export function indentOf(text) {
   return tabs > spaces ? { size: 4, hard: true } : { size, hard: false };
 }
 
-// Whether `clip` was put into `was` somewhere to make `words`, over a selection or not. The one stretch that changed doesn't say so by itself: a
-// paste that starts or ends with the letters beside it makes that shorter, or moves it. One letter more is a key.
-export function isPasted(was, words, clip) {
-  if (!clip) return false;
-  const [from, to, put] = [was, words, clip].map(plain),
-    { start, words: typed } = stretch(from, to);
-  if (typed.length < 2 || to.length - put.length > from.length) return false;
-  const foot = most(Math.min(from.length, to.length), (n) => from.endsWith(to.slice(to.length - n)));
-  for (let at = Math.max(0, to.length - put.length - foot); at <= start; at++) if (to.startsWith(put, at)) return true;
-  return false;
-}
-
 // ---- when the file changed underneath
 
 const linesOf = (text) => text.split("\n");

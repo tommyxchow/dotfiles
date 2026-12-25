@@ -111,16 +111,26 @@ async function filesPanel(state = {}) {
     await panel.followPage(cx);
     await settled();
   };
+  const key = (name, keystroke = name) =>
+    draw().handlers.on_key_down(
+      {
+        key: name,
+        keystroke,
+        key_char: name.length === 1 ? name : undefined,
+        modifiers: { control: keystroke.startsWith("ctrl-") },
+      },
+      cx,
+    );
   const save = async () => {
-    draw().handlers.on_key_down({ key: "s", keystroke: "ctrl-s" }, cx);
+    key("s", "ctrl-s");
     await settled();
   };
-  return { panel, cx, settled, draw, open, type, press, strip, look, save };
+  return { panel, cx, settled, draw, key, open, type, press, strip, look, save };
 }
 
 test("the pencil makes the file one you can type in, and Ctrl+S saves it with the line endings it had", async () => {
   disk[`${ROOT}/a.js`] = "\uFEFFone\r\ntwo\r\n";
-  const { panel, open, type, press, strip, save } = await filesPanel();
+  const { panel, settled, key, open, type, press, strip, save } = await filesPanel();
   await open("a.js");
   assert.equal(strip(), "");
   await press("edit-file");
@@ -133,28 +143,36 @@ test("the pencil makes the file one you can type in, and Ctrl+S saves it with th
   assert.ok(strip().startsWith("Editing"), strip());
   assert.deepEqual(kept(), []);
 
-  // Reading again, a stray key is put back, and the line endings the editor has aren't taken for one.
   await press("edit-done");
-  const was = panel.code.value();
-  await type("x", 3);
-  assert.equal(panel.code.value(), was);
+  key("x");
+  await settled();
+  assert.ok(panel.code.value().includes("three"));
   assert.equal(disk[`${ROOT}/a.js`], "\uFEFFone\r\ntwo\r\nthree\r\n");
 });
 
 test("while you only read, a key changes nothing, and a dictation goes to the chat", async () => {
   disk[`${ROOT}/a.js`] = "one\ntwo\n";
-  const { panel, open, type } = await filesPanel();
+  const { panel, open, key } = await filesPanel();
   await open("a.js");
+  panel.code.set_selected_range({ start: 0, end: 3 });
   host.ran.length = 0;
-  await type("x", 2);
-  await type("", { start: 0, end: 3 });
-  assert.equal(panel.code.value(), "one\ntwo\n");
-  assert.deepEqual(host.ran, []);
-  clipboard = "say\r\nthis";
-  await type("say\nthis", 2);
-  assert.equal(panel.code.value(), "one\ntwo\n");
-  assert.deepEqual(host.ran, [["tc-tabs.paste", undefined]]);
-  assert.deepEqual(kept(), []);
+  for (const name of ["x", "backspace", "enter"]) key(name);
+  assert.deepEqual([panel.code.value(), host.ran, kept()], ["one\ntwo\n", [], []]);
+  key("v", "ctrl-v");
+  assert.deepEqual([panel.code.value(), host.ran], ["one\ntwo\n", [["tc-tabs.paste", undefined]]]);
+});
+
+test("what's typed right after the pencil, before the box is in its place, is in it", async () => {
+  disk[`${ROOT}/a.js`] = "one\ntwo\n";
+  const { panel, cx, settled, draw, key, open } = await filesPanel();
+  await open("a.js");
+  draw();
+  panel.code.set_selected_range({ start: 4, end: 7 });
+  panel.edit.start(cx, true);
+  for (const name of ["x", "s", "backspace", "y"]) key(name);
+  key("s", "ctrl-s");
+  await settled();
+  assert.equal(panel.code.value(), "one\nxy\n");
 });
 
 test("what you typed is there after you go elsewhere, and after a restart", async () => {
@@ -483,29 +501,6 @@ test("the pencil never leaves a line selected for the first key to take, and a d
   assert.deepEqual(panel.code.selected_range(), { start: 4, end: 7 });
 });
 
-test("a dictation while you read reaches the chat wherever it lands, and a key never does", async () => {
-  disk[`${ROOT}/a.js`] = "one\ntwo\n";
-  const { panel, open, type } = await filesPanel();
-  await open("a.js");
-  for (const [clip, at, typed] of [
-    ["open the door", 0],
-    ["use one", { start: 0, end: 3 }],
-    ["a\r\nb", 3],
-    ["a\r\nb", 3, "a\nb"],
-  ]) {
-    clipboard = clip;
-    host.ran.length = 0;
-    await type(typed ?? clip, at);
-    assert.equal(panel.code.value(), "one\ntwo\n");
-    assert.equal(host.ran.length, 1, JSON.stringify(clip));
-  }
-  clipboard = "one";
-  host.ran.length = 0;
-  await type("o", 0);
-  await type("", { start: 0, end: 3 });
-  assert.deepEqual(host.ran, []);
-});
-
 test("a switch between light and dark keeps the words, the caret and the keyboard", async () => {
   disk[`${ROOT}/a.js`] = "one\n";
   const { panel, cx, settled, open, type, press, strip } = await filesPanel();
@@ -557,14 +552,13 @@ test("Ctrl+Z can't go back past newer words, since each time they come in the co
     const { code } = panel;
     await does();
     assert.notEqual(panel.code, code);
-    assert.ok(code.released);
+    assert.ok(code.released ?? code.gone);
     assert.equal(panel.code.value(), words);
   };
   await open("a.js");
   disk[path] = "zero\none\n";
   await anew(async () => {
-    await panel.reloadCode(cx);
-    await settled();
+    await look();
   }, "zero\none\n");
   await press("edit-file");
   panel.code.set_selected_range({ start: 7, end: 7 });

@@ -175,6 +175,130 @@ export function goesOn(text, family, inBlock) {
   return tokenize(text, family, inBlock).inBlock;
 }
 
+// ---- a file read from its top
+
+// A change shows pieces of a file, where nobody can say whether a lone ` starts a string or ends one. A file read from its top can (the
+// reading view in Files), so there a string over many lines keeps its color. What each language starts and ends one with; in Go's no
+// backslash keeps it open.
+const LONG = [
+  [/\.(?:[cm]?[jt]sx?)$/i, { marks: ["`"], js: true }],
+  [/\.go$/i, { marks: ["`"], raw: true }],
+  [/\.(?:pyi?|toml|dart)$/i, { marks: ['"""', "'''"] }],
+  [/\.(?:java|kts?|swift|scala|cs)$/i, { marks: ['"""'] }],
+];
+export const longStrings = (path) => LONG.find(([ext]) => ext.test(path))?.[1] ?? null;
+
+const SHORT = "\"(?:[^\"\\\\]|\\\\.)*\"?|'(?:[^'\\\\]|\\\\.)*'?";
+// All that can hold such a mark without it being one. A pattern like /`/ is told from a division by what's before it.
+const HIDES = {
+  slash: `//.*|/\\*.*?\\*/|/\\*.*|${SHORT}|(?<=(?:^|[=(,:[!&|?{};]|\\breturn)\\s*)/(?![*/])(?:[^/\\\\[]|\\\\.|\\[(?:[^\\]\\\\]|\\\\.)*\\])+/`,
+  hash: `#.*|${SHORT}`,
+};
+const scans = new Map();
+function scanOf(family, long) {
+  const key = `${family} ${long.marks}`;
+  if (!scans.has(key)) scans.set(key, new RegExp(`(${long.marks.join("|")})|${HIDES[family]}`, "g"));
+  return scans.get(key);
+}
+function endOf(text, mark, from, { raw, js }) {
+  if (js) return endOfTemplate(text, from);
+  for (let at = text.indexOf(mark, from); at >= 0; at = text.indexOf(mark, at + 1)) {
+    let slashes = 0;
+    while (!raw && text[at - 1 - slashes] === "\\") slashes++;
+    if (slashes % 2 === 0) return at + mark.length;
+  }
+  return -1;
+}
+// One of JavaScript's can have more of them inside its ${}. Where that goes on past the line, its marks count as they come.
+function endOfTemplate(text, from) {
+  for (let at = from; at < text.length; at++) {
+    if (text[at] === "\\") at++;
+    else if (text[at] === "`") return at + 1;
+    else if (text[at] === "$" && text[at + 1] === "{") {
+      const end = endOfHole(text, at + 2);
+      if (end > 0) at = end - 1;
+    }
+  }
+  return -1;
+}
+function endOfHole(text, from) {
+  for (let at = from, deep = 1; at < text.length; at++) {
+    const letter = text[at];
+    if (letter === "{") deep++;
+    else if (letter === "}") {
+      if (--deep === 0) return at + 1;
+    } else if (letter === "`") {
+      const end = endOfTemplate(text, at + 1);
+      if (end < 0) return -1;
+      at = end - 1;
+    } else if (letter === '"' || letter === "'") {
+      const end = endOfQuote(text, at);
+      if (end > 0) at = end;
+    }
+  }
+  return -1;
+}
+function endOfQuote(text, from) {
+  for (let at = from + 1; at < text.length; at++) {
+    if (text[at] === "\\") at++;
+    else if (text[at] === text[from]) return at;
+  }
+  return -1;
+}
+// A line's pieces as [text, whether it's such a string], and what the next line starts within: false, true for a comment, or the mark
+// that ends the string.
+function cutLong(text, family, within, long) {
+  const out = [];
+  let at = 0;
+  if (typeof within === "string") {
+    const end = endOf(text, within, 0, long);
+    if (end < 0) return { out: [[text, true]], within };
+    out.push([text.slice(0, end), true]);
+    at = end;
+  }
+  const scan = scanOf(family, long);
+  scan.lastIndex = at;
+  if (within === true) {
+    const close = text.indexOf(BLOCKS[family]?.[1]);
+    if (close < 0) return { out: [[text, false]], within };
+    scan.lastIndex = close + BLOCKS[family][1].length;
+  }
+  for (let found; (found = scan.exec(text));) {
+    const [part, mark] = found;
+    if (!mark) {
+      if (part.startsWith("/*") && !(part.length > 3 && part.endsWith("*/")))
+        return { out: [...out, [text.slice(at), false]], within: true };
+      // A pattern is a string too, or a quote in one would color what's after it.
+      if (!/^\/[^/*]/.test(part)) continue;
+      if (found.index > at) out.push([text.slice(at, found.index), false]);
+      out.push([part, true]);
+      at = scan.lastIndex;
+      continue;
+    }
+    const end = endOf(text, mark, found.index + mark.length, long);
+    if (found.index > at) out.push([text.slice(at, found.index), false]);
+    if (end < 0) return { out: [...out, [text.slice(found.index), true]], within: mark };
+    out.push([text.slice(found.index, end), true]);
+    scan.lastIndex = at = end;
+  }
+  if (at < text.length || !out.length) out.push([text.slice(at), false]);
+  return { out, within: false };
+}
+const hasLong = (text, within, long) =>
+  long &&
+  (typeof within === "string" ||
+    (text.length <= TOKEN_CHARS &&
+      (long.marks.some((mark) => text.includes(mark)) || (long.js && text.includes("/")))));
+// What the line after this one starts within, and this one's colored pieces, each with `long` from `longStrings`.
+export const goesOnIn = (text, family, within, long) =>
+  hasLong(text, within, long) ? cutLong(text, family, within, long).within : goesOn(text, family, within);
+export function tokensIn(text, family, within, long) {
+  if (!hasLong(text, within, long)) return tokenize(text, family, within).tokens;
+  return cutLong(text, family, within, long).out.flatMap(([part, isLong], i) =>
+    isLong ? [{ text: part, kind: "string" }] : tokenize(part, family, i === 0 && within === true).tokens,
+  );
+}
+
 const FENCE = /^\s*(?:```+|~~~+)/;
 const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*|__[^_]+__)|(?<=\]\()([^)\s]+)|(https?:\/\/[^\s)>\]]+)/g;
 // Markdown goes by where a line starts. In a change that starts within a block of code, the fence that ends it would look like one that

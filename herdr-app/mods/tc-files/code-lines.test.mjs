@@ -1,0 +1,144 @@
+// Where the reading view in Files breaks a line, what's under a spot, and how your place is kept as you start and stop typing.
+// node --test herdr-app/mods/tc-files/code-lines.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import "../../test/fake-host.mjs";
+
+const { CodeLines, Layout, wrapsOf } = await import("./code-lines.js"),
+  { CodePlace, follow } = await import("./code-place.js"),
+  { TOP, codePitch } = await import("./code-view.js");
+
+const read = (text, { path = "a.js", columns = 0, tab = 2 } = {}) => {
+  const code = new CodeLines(text, path, tab);
+  while (!code.reads());
+  code.wrap(columns);
+  return code;
+};
+const rowsOf = (text, columns) => {
+  const cuts = [0, ...wrapsOf(text, columns), text.length];
+  return cuts.slice(1).map((to, i) => text.slice(cuts[i], to));
+};
+
+test("a line breaks between words, as Herdr's code box does, and later rows have less room by the line's own indent", () => {
+  assert.deepEqual(rowsOf("one two three", 13), ["one two three"]);
+  assert.deepEqual(rowsOf("one two three", 12), ["one two ", "three"]);
+  // A blank can't hang over the edge there.
+  assert.deepEqual(rowsOf("one two three", 7), ["one ", "two ", "three"]);
+  assert.deepEqual(rowsOf("    call(first, second, third)", 16), ["    call(first, ", "second, ", "third)"]);
+  assert.deepEqual(rowsOf("abcdefghij", 4), ["abcd", "efgh", "ij"], "a word with no break in it is cut");
+  assert.equal(
+    rowsOf("        abcdefgh", 6).join(""),
+    "        abcdefgh",
+    "an indent wider than the view loses nothing",
+  );
+});
+
+test("every letter of a file is found again where it's drawn, with tabs, emoji and wrapped lines", () => {
+  const text =
+      "a\n\tif (x) {\n\t\treturn one, two, three, four;\n日本 a 🎉 b\n    indented and long enough to wrap twice over\n",
+    code = read(text, { columns: 18, tab: 4 });
+  for (let offset = 0; offset <= text.length; offset++) {
+    if (/[\udc00-\udfff]/.test(text[offset] ?? "")) continue; // Between the two halves of the emoji.
+    const at = code.placeIn(offset);
+    assert.equal(code.offsetOf(at), offset);
+    const { row, across } = code.placeOf(at.line, code.drawnAt(at.line, at.at)),
+      back = code.letterAt(row, across);
+    assert.deepEqual({ line: back.line, at: code.rawAt(back.line, back.at) }, at, `letter ${offset}`);
+  }
+});
+
+test("copied words are the file's own, tabs and all, without Windows line endings", () => {
+  const code = read("one\r\n\ttwo\r\nthree\r\n");
+  assert.equal(code.words({ line: 2, at: 2 }, { line: 0, at: 1 }), "ne\n\ttwo\nth");
+  assert.equal(code.words({ line: 0, at: 0 }, code.end()), "one\n\ttwo\nthree\n");
+});
+
+test("a string over many lines keeps its color, and what only looks like one doesn't start it", () => {
+  const kinds = (text, path) => {
+    const code = read(text, { path });
+    return code.lines.map((_line, i) =>
+      [
+        ...new Set(
+          code
+            .tokensOf(i)
+            .filter((one) => one.text.trim())
+            .map((one) => one.kind),
+        ),
+      ].join(),
+    );
+  };
+  assert.deepEqual(kinds("x = `a\nif ${b}\nc`\nif", "a.js"), ["plain,string", "string", "string", "keyword"]);
+  assert.deepEqual(kinds("x = `${a ? `b` : `c`}`\nif", "a.ts"), ["plain,string", "keyword"]);
+  assert.deepEqual(
+    kinds("/[`/*]/.test(y)\nif\nz = 4 / 2 // `\nif", "a.js").filter((_k, i) => i % 2),
+    ["keyword", "keyword"],
+  );
+  assert.deepEqual(kinds('"""doc\nif\n"""\nif', "a.py"), ["string", "string", "string", "keyword"]);
+  assert.deepEqual(kinds("x := `\\`\nif", "a.go").at(-1), "keyword");
+  assert.deepEqual(kinds("/* `\nif */\nif", "a.js"), ["comment", "comment", "keyword"]);
+});
+
+test("the pieces the list is drawn in cover all of it once, with a small one at the very place to scroll to", () => {
+  const code = read("x\n".repeat(500)),
+    layout = new Layout(code, 21, {
+      under: [
+        { line: 10, height: 60 },
+        { line: 300, height: 33 },
+      ],
+      top: 6,
+      foot: 200,
+    });
+  assert.equal(layout.total, 6 + 501 * 21 + 93 + 200);
+  for (const middle of [null, 0, 1, 7, 341, 342, 343, 5000, layout.total - 1, layout.total + 50]) {
+    const { sizes, starts, target } = layout.pieces(middle);
+    assert.equal(
+      sizes.reduce((a, b) => a + b, 0),
+      layout.total,
+    );
+    assert.ok(sizes.every((size) => size > 0));
+    if (middle > 1 && middle < layout.total)
+      assert.ok(Math.abs(starts[target] + sizes[target] / 2 - middle) <= 1, `${middle}`);
+  }
+});
+
+test("a row is found at its height, and so is what stands under a line", () => {
+  const layout = new Layout(read("a\nb\nc\nd"), 20, { under: [{ line: 1, height: 50 }], top: 6 });
+  assert.deepEqual(
+    [0, 1, 2, 3].map((row) => layout.topOf(row)),
+    [6, 26, 96, 116],
+  );
+  assert.deepEqual([layout.at(45).row, layout.at(45).under], [1, null]);
+  assert.deepEqual([layout.at(46).row, layout.at(46).under.line, layout.at(95).down], [1, 1, 49]);
+  assert.deepEqual([layout.at(96).row, layout.at(500).row, layout.at(500).past], [2, 3, true]);
+});
+
+// ---- where Herdr's code box has scrolled to
+
+const lines = read(Array.from({ length: 200 }, (_, i) => `line ${i}`).join("\n")),
+  at = (line) => lines.offsetOf({ line, at: 0 }),
+  size = { height: 600, pitch: 20 },
+  gone = (ops, y = 1005, more = {}) => follow({ y, ...more }, ops, lines, size);
+
+test("your place is followed through the wheel and stops at both ends", () => {
+  assert.equal(gone([{ at: at(60) }]), 1005, "nothing moved");
+  const turns = (...by) => by.map((by) => ({ at: at(60), by }));
+  assert.equal(gone(turns(63, -21)), 1047);
+  assert.equal(gone(turns(-5000)), 0);
+  assert.equal(gone(turns(90_000)), 200 * 20 - 600 + 300);
+});
+
+test("a caret that leaves the view brings it along with three rows to spare, and a press moves nothing", () => {
+  assert.equal(gone([{ at: at(79) }]), 1005, "still in view");
+  assert.equal(gone([{ at: at(90) }]), 90 * 20 + 60 - 600);
+  assert.equal(gone([{ at: at(20) }]), 20 * 20 - 60);
+  assert.equal(gone([{ at: at(90) }], 1005, { fresh: true }), 91 * 20 - 600, "none to spare for the first one");
+  assert.equal(gone([{ at: at(52), y: TOP + 52 * 20 - 1005 + 3 }]), 1005);
+  assert.equal(gone([{ at: at(53), y: TOP + 52 * 20 - 1005 + 3 }]), 1025, "a press says where the box really was");
+});
+
+test("a mouse's wheel counts in the code box's own lines, and a trackpad's in pixels", () => {
+  const place = new CodePlace({ selected_range: () => ({ start: 0, end: 0 }) });
+  place.wheel({ delta: { y: -63 }, delta_lines: { y: -3 } });
+  place.wheel({ delta: { y: -10 } });
+  assert.deepEqual(place.ops, [{ at: 0, by: 3 * codePitch() + 10 }]);
+});

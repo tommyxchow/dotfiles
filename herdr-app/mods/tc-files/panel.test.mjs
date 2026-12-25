@@ -328,18 +328,14 @@ test("the preview wraps long lines by default, and the View menu turns it off fo
   panel.viewMenu.open = true;
   const row = () => find(panel.render(cx), "wrap-lines");
 
-  assert.equal(panel.code.options.soft_wrap, true, "a new preview starts wrapped");
+  assert.equal(panel.code.wraps, true, "a new preview starts wrapped");
   assert.equal(isOn(row()), true);
 
   row().handlers.on_click({}, cx);
 
   assert.equal(host.state.shared["tc.wrapLines"], false, "the setting Changes reads too");
   assert.equal(isOn(row()), false);
-  assert.equal(
-    panel.code.options.soft_wrap,
-    false,
-    "the open preview stops wrapping on the draw a shared change brings",
-  );
+  assert.equal(panel.code.wraps, false, "the open preview stops wrapping on the draw a shared change brings");
 });
 
 test("the path over a file has a tooltip only where it's cut", async () => {
@@ -920,7 +916,7 @@ test("a page whose file goes away, or turns into something else, says so, and is
   assert.equal(panel.codeText, files[path], "too long for a page now, so it's code");
 });
 
-test("code whose file changed keeps its words until the button brings the new ones in, at the same line", async () => {
+test("code follows its file as it changes, at the line you're on, and says so once it's gone", async () => {
   const path = "C:/repos/api/a.js",
     lines = Array.from({ length: 200 }, (_, i) => `let a${i + 1};`),
     old = lines.join("\n"),
@@ -928,56 +924,35 @@ test("code whose file changed keeps its words until the button brings the new on
   const { panel, run, draw } = await docPanel(files),
     follow = () => run((cx) => cx.spawn((cx) => panel.followPage(cx)));
   await run((cx) => panel.show({ path: "a.js" }, cx));
-  await follow();
-  assert.ok(!find(draw(), "reload-file"));
+  draw();
+  const word = { start: old.indexOf("a150"), end: old.indexOf("a150") + 4 };
+  panel.code.set_selected_range(word);
+  draw();
+  panel.code.scroll.y = panel.code.layout.topOfLine(140) + 5;
+  panel.code.goal = null;
 
-  files[path] = ["// new", ...lines, "// end"].join("\n");
-  await follow();
-  assert.equal(panel.codeText, old);
-  assert.ok(text(find(draw(), "reload-file")).includes("Reload"));
-  files[path] = old;
-  await follow();
-  assert.ok(!find(draw(), "reload-file"), "put back as it was");
-
-  files[path] = ["// new", ...lines, "// end"].join("\n");
-  await follow();
-  const { code } = panel;
-  code.set_selected_range({ start: old.indexOf("let a150;"), end: old.indexOf("let a150;") });
   const { readTextFile } = host.state;
   host.state.readTextFile = async () => {
     throw new Error("timed out");
   };
-  await run((cx) => find(draw(), "reload-file").handlers.on_click({}, cx));
-  assert.deepEqual(
-    [panel.code, panel.codeText, Boolean(find(draw(), "reload-file"))],
-    [code, old, true],
-    "a press whose read failed keeps the words and the button",
-  );
-  host.state.readTextFile = readTextFile;
-  await run((cx) => {
-    const { on_click } = find(draw(), "reload-file").handlers;
-    on_click({}, cx);
-    on_click({}, cx);
-  });
-  assert.deepEqual(
-    [panel.code.value(), panel.selectedLine()],
-    [files[path], 151],
-    "pressed twice, it still moves the place once",
-  );
-  assert.notEqual(panel.code, code, "in an editor of its own, whose Ctrl+Z can't go back to the old words");
-  assert.ok(!find(draw(), "reload-file"));
-
-  host.state.readTextFile = async () => {
-    throw new Error("timed out");
-  };
   await follow();
-  assert.ok(!find(draw(), "reload-file"), "a read that failed says nothing about the file");
+  assert.equal(panel.code.value(), old, "a read that failed says nothing about the file");
   host.state.readTextFile = readTextFile;
+
+  files[path] = ["// new", ...lines, "// end"].join("\n");
+  await follow();
+  assert.equal(panel.code.value(), files[path]);
+  assert.equal(panel.code.words(), "a150");
+  const { code } = panel;
+  code.lay();
+  assert.deepEqual([code.settleGoal(), panel.selectedLine()], [code.layout.topOfLine(141) + 5, 151]);
 
   files[path] = null;
   await follow();
-  await run((cx) => find(draw(), "reload-file").handlers.on_click({}, cx));
   assert.equal(panel.fileError, "This file is no longer available");
+  files[path] = old;
+  await follow();
+  assert.equal(panel.code.value(), old);
 });
 
 test("a search hit a page leaves out opens as code at its line, and one it shows opens the page", async () => {

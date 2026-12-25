@@ -1,23 +1,22 @@
 // A small edit to the file open in Files, for one copy of the panel: what's typed, how it's saved, and the strip under the code that
 // says where it stands. The words are kept as they're typed (drafts.js), and nothing is saved until you press Save.
 //
-// One editor does for reading and typing, since an editor can't say how far it's scrolled and a second one would lose your place. So while you
-// only read, a stray key is put back at once.
+// The code box is there only while you type, and else the file is drawn as code to read (code-view.js). Your place is kept from one to the other
+// (code-place.js).
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, props, readTextFile, run, settings, window, writeTextFile } from "herdr";
+import { exec, props, readTextFile, settings, window, writeTextFile } from "herdr";
 import { solidButton, textButton } from "./shared/buttons.js";
 import { colorOf } from "./shared/code-colors.js";
 import { codeFont } from "./shared/code-font.js";
 import { agoShort, byPath, count } from "./shared/format.js";
 import { BAR, TEXT, WORDS_TALL, lookOf } from "./shared/look.js";
 import { failed } from "./shared/notice.js";
-import { PASTE } from "./shared/paste.js";
 import { sessionList } from "./shared/sessions.js";
 import { TOKEN_CHARS, syntaxFor, tokenize } from "./shared/syntax.js";
 import { tipOn } from "./shared/tip.js";
-import { asSaved, bothIn, byWord, differs, indentOf, isPasted, stretch, versus } from "./edit.js";
+import { asSaved, bothIn, byWord, differs, indentOf, stretch, versus } from "./edit.js";
 import {
   BUILD,
   beat,
@@ -67,7 +66,6 @@ export class Editing {
     this.keeps = keeps;
     this.now = null; // The edit under way: { file, code, base, theirs, lost, dirty, both, saving, thrown, wroteAt }.
     this.writes = 0; // Goes up as a save starts and ends, so words read meanwhile aren't taken for someone else's.
-    this.plain = null; // What the editor says after an edit, whose line endings can differ from the file's.
     this.me = { build: BUILD, copy: copyOf(), at: 0, file: null, key: null, flush: () => this.late && this.keep() };
   }
 
@@ -88,11 +86,8 @@ export class Editing {
     // Words typed in another tab come here too, and that one goes back to reading.
     if (page || draftOf(file.abs)) panel.showToEdit(cx);
     else {
-      file.changed = false;
       file.grab = true;
-      const { start, end } = code.selected_range();
-      if (start !== end && !picked) code.set_selected_range({ start, end: start });
-      this.begin({ disk: panel.codeText }, cx);
+      this.begin({ disk: panel.codeText, at: picked ? code.selected_range() : null }, cx);
       cx.spawn((cx) => panel.checkCode(cx)); // It may have changed since it was read.
     }
     cx.notify();
@@ -122,9 +117,14 @@ export class Editing {
     cx.spawn((cx) => write(cx));
   }
 
-  // `disk` is what the file says now, or null with `lost` for why it can't be read, and `draft` the words that were kept.
-  begin({ disk, draft = null, lost = null }, cx) {
-    const { file, code, context } = this.panel,
+  // `disk` is what the file says now, or null with `lost` for why it can't be read, and `draft` the words that were kept. `at` is where the
+  // caret goes, and `typed` what a reload cut off, which has its own.
+  begin({ disk, draft = null, lost = null, at = null, typed = null }, cx) {
+    const { file, context } = this.panel,
+      { grab } = file,
+      code = this.panel.typeIn(at, typed, cx, () => {
+        if (grab && this.now?.file === file) this.handOver(this.now.code);
+      }),
       same = draft && disk !== null && draft.text === disk; // Somebody saved the very same words.
     const base = draft && !same ? draft.base : disk;
     file.editing = true;
@@ -141,7 +141,6 @@ export class Editing {
       back: null, // The words Put back brought last.
       wroteAt: null,
     };
-    this.plain = null;
     this.panel.codeText = base;
     const { size, hard } = indentOf(base);
     code.set_tab_size(size, hard);
@@ -152,8 +151,8 @@ export class Editing {
       this.keep(cx); // A reload's last letters were nowhere else yet.
       this.soon(cx);
     }
-    if (file.grab) this.handOver(code);
     file.grab = file.takes = false;
+    if (typed) this.keeps.give(typed, code, () => this.typed(code, cx)); // Its caret is where it was.
     this.lookWho(cx);
     cx.notify();
   }
@@ -167,13 +166,14 @@ export class Editing {
   stop(cx) {
     const { now, panel } = this;
     if (!now || now.dirty) return;
+    const { theirs } = now;
     this.leave(cx);
     now.file.editing = false;
     now.file.thrown = now.thrown; // The pencil has them again.
-    if (now.theirs === null) panel.show({ ...now.file }, cx); // It says why there's nothing to read.
+    if (theirs === null) panel.show({ ...now.file }, cx); // It says why there's nothing to read.
     else {
-      this.plain = { of: panel.codeText, text: now.code.value() };
-      if (now.theirs !== undefined) cx.spawn((cx) => panel.offer(now.file, true, cx));
+      panel.readAgain();
+      if (theirs !== undefined) cx.spawn((cx) => panel.checkCode(cx));
     }
     panel.handle.focus();
     cx.notify();
@@ -240,30 +240,14 @@ export class Editing {
 
   typed(code, cx) {
     const { now, panel } = this;
-    if (panel.code !== code) return;
-    if (now && !holds(now.file.abs, this.me)) return; // Another tab has just taken it over (tick).
-    if (!now) this.putBack(code, cx);
-    else if (code.value().length <= AT_ONCE) this.keep(cx);
+    if (panel.code !== code || !now) return;
+    if (!holds(now.file.abs, this.me)) return; // Another tab has just taken it over (tick).
+    if (code.value().length <= AT_ONCE) this.keep(cx);
     else {
       this.mark(true, cx);
       this.late = true;
     }
-    if (now) this.soon(cx);
-  }
-
-  putBack(code, cx) {
-    const words = code.value(),
-      { codeText } = this.panel,
-      was = this.plain?.of === codeText ? this.plain.text : codeText;
-    if (words === was) return;
-    const back = stretch(words, was),
-      typed = words.slice(back.start, back.end);
-    code.set_selected_range({ start: back.start, end: back.end });
-    code.replace(back.words);
-    const at = back.start + back.words.length;
-    code.set_selected_range({ start: at, end: at });
-    // A paste, like a dictation, is for the chat, as it is on any page of ours (paste.js).
-    if (typed.length > 1 && isPasted(was, words, cx.read_from_clipboard?.())) run(PASTE);
+    this.soon(cx);
   }
 
   mark(dirty, cx) {
@@ -303,7 +287,6 @@ export class Editing {
       { code: old } = now,
       disk = now.theirs === undefined ? now.base : now.theirs;
     Object.assign(now, { base, theirs: disk === base ? undefined : disk, both: null });
-    now.file.changed = false;
     panel.codeText = base;
     panel.putEditor(old, text, cx);
     this.keep(cx);
@@ -377,7 +360,6 @@ export class Editing {
       noteSave(abs);
       if (this.now === now) {
         Object.assign(now, { base: text, theirs: undefined, both: null, wroteAt: null });
-        now.file.changed = false;
         panel.codeText = text;
         this.keep(cx); // What was typed since is still to save.
       } else {

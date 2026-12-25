@@ -25,23 +25,20 @@
 //   line. A long name cuts before it reaches them.
 // - A small edit in place: the pencil or a double click turns the open file into one you can type in, and Ctrl/Cmd+S saves
 //   it (editing.js, which is all of it but where it's drawn; drafts.js keeps what isn't saved, edit.js works out the words).
-//   Files over 100,000 characters preview whole as plain text, not highlighted and
-//   cut at 400,000, since highlighting held the window for seconds. The preview has
-//   no fold column and a 10px inset, so line numbers sit close to the code and off
-//   the panel's edge, as in tc-changes' diff. A switch between light and dark opens the
-//   file again at its selected line, since an editor keeps the code colors it was made
-//   with.
+// - Code you read is drawn line by line (code-view.js), not in Herdr's code box, which shows nothing between or beside its
+//   lines and never says how far it's scrolled. It looks the same, down to where a line wraps (code-lines.js). The box takes
+//   its place only while you type, at the same spot, and gives it back there (code-place.js).
+//   A file is cut at 400,000 characters. Over 100,000 the box has no colors, since they held the window for seconds. The line
+//   numbers sit close to the code and off the panel's edge, as in tc-changes' diff.
 // - Page or Code: a Markdown file opens as a page, drawn as Docs draws one (shared/page.js), with a
 //   switch to its source, remembered for each file until the panel reloads. A link to another file
 //   opens it here, and Back returns to the page it was on, at the same place. A search's line is
 //   tinted on the page, or opens as code when the page leaves its words out, like ones in a comment.
 //   A page follows its file as it changes, and says so when the file goes away. Pictures on the web are links,
 //   so opening a file fetches nothing. A file over PAGE_LIMIT characters or PAGE_BLOCKS pieces opens as Code.
-// - Code you're reading keeps its words when its file changes, under a "Reload" button that brings in the new ones at
-//   the same place. It never reloads by itself, since an editor can't be asked how far it's scrolled.
+// - Code you're reading follows its file as it changes, with the line at the top and what you picked where they were.
 // - Wrap lines: a switch in View wraps lines too long for the preview instead of
-//   scrolling sideways, through the editor's own soft wrap, so line numbers and selection follow
-//   it. One setting with tc-changes' diff and every copy of either panel, kept in Herdr's shared
+//   scrolling sideways. One setting with tc-changes' diff and every copy of either panel, kept in Herdr's shared
 //   state, and on unless turned off.
 // - The tree is a virtual list, and its padding sits inside the scroll.
 // - A refresh due only to the timer, while the folder watch is live, reruns git
@@ -166,7 +163,6 @@ import {
 import { atMost } from "./shared/at-most.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { imageCopier, pictureIn, sameSize, waits } from "./shared/doc-images.js";
-import { floatBar } from "./shared/float-bar.js";
 import {
   codeColors,
   WORDS_TALL,
@@ -187,7 +183,7 @@ import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { KeepTyping } from "./shared/keep-typing.js";
 import { HeldList } from "./shared/held-list.js";
-import { Motion, NEXT, foldArrow, folderIcon, lights, pop } from "./shared/motion.js";
+import { Motion, NEXT, foldArrow, folderIcon, lights } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { goesTo, isFolder, isOtherAddress, mayBeFolder, openFile, partsOf } from "./shared/open-file.js";
 import { openOut, outArrow } from "./shared/outward.js";
@@ -202,6 +198,8 @@ import { scrollBar } from "./shared/scroll-bar.js";
 import { nameTabPane, openedOn } from "./shared/panel-tab.js";
 import { pastes } from "./shared/paste.js";
 import { draftOf, drafts, loadDrafts, samePath } from "./drafts.js";
+import { CodePlace } from "./code-place.js";
+import { CodeView, LEFT, TOP, codePitch } from "./code-view.js";
 import { lastChanged, stretch } from "./edit.js";
 import { Editing, unsavedDot, wasOpen } from "./editing.js";
 
@@ -286,7 +284,6 @@ const onWindows = () => window()?.platform === "windows" || /^[a-z]:[\\/]/i.test
 
 // Code lines sit as close as the terminal's rows and tc-changes' diff rows: 18px for 14px
 // text at terminal_line_height 1 (the pitch tc-changes measured).
-const codePitch = () => Math.round(settings().font_size * (18 / 14) * (Number(settings().terminal_line_height) || 1));
 
 // Wrapping long lines is one setting with tc-changes' diff, kept in Herdr's shared state so every
 // copy of both panels follows it; on unless turned off, as there (WRAP_KEY in its diff.js).
@@ -1272,6 +1269,8 @@ export default class Files extends View {
   show(target, cx) {
     this.letOldGo(cx);
     this.edit.leave(cx); // What's typed is kept before its editor goes.
+    this.place?.leave();
+    this.place = null;
     this.code?.release();
     this.code = null;
     this.page = null;
@@ -1332,36 +1331,22 @@ export default class Files extends View {
           return;
         }
         const value = draft?.text ?? text,
-          code = (this.code = this.editorFor(file, value)),
-          // Words that were kept open where they were last typed.
+          code = this.readerFor(file, value);
+        if (!(await code.ready(cx, () => this.file === file && this.current(context)))) return;
+        this.code = code;
+        const // Words that were kept open where they were last typed.
           typedAt = draft && !isBack && !file.line ? lastChanged(draft.base, value) : null,
           line = file.line ?? (typedAt === null ? null : value.slice(0, typedAt).split("\n").length),
-          place = file.line ? lineRange(value, file.line) : { start: typedAt, end: typedAt },
-          grab = file.grab;
+          place = file.line ? lineRange(value, file.line) : { start: typedAt, end: typedAt };
         this.codeText = value;
+        if (line) code.set_selected_range(place);
         if (file.editing) {
           const lost = !error
             ? null
             : text === null && error !== UNREADABLE
               ? "Deleted from disk"
               : "Can't be read from disk";
-          file.grab = grab && !line; // Else once it's at its line, since a key before that would go elsewhere.
-          this.edit.begin({ disk: error ? null : text, draft, lost }, cx);
-          if (isBack) {
-            keeps.give(typed, code, () => this.edit.typed(code, cx)); // Its caret is where it was.
-            return;
-          }
-        }
-        // The editor scrolls a selection only to the nearer edge, which would leave the line on
-        // the bottom row: select a line further down first, then this one, now already in view.
-        if (line) {
-          const { now } = this.edit;
-          code.set_selected_range(lineRange(value, line + 20));
-          cx.notify();
-          await cx.sleep(50);
-          if (this.code !== code || this.edit.now !== now) return;
-          code.set_selected_range(now ? { start: place.start, end: place.start } : place);
-          if (now && grab) this.edit.handOver(code);
+          this.edit.begin({ disk: error ? null : text, draft, lost, typed: isBack ? typed : null }, cx);
         }
       } catch {
         if (this.file === file && this.current(context)) this.fileError = UNREADABLE;
@@ -1371,7 +1356,36 @@ export default class Files extends View {
     });
   }
 
-  // The box the code is in, to read and to type in.
+  // The open file as you read it (code-view.js), which stands in for the box you type in.
+  readerFor(file, value) {
+    this.codeWrap = wrapping();
+    return new CodeView(value, file.path, { wraps: this.codeWrap, width: this.fileWidth() });
+  }
+  // The box takes its place, at the same line and with the caret at `at`, or where you last pressed. `done` is for when it's there. One
+  // that goes on after a reload, with `typed`, has its caret from there.
+  typeIn(at, typed, cx, done) {
+    const view = this.code,
+      code = (this.code = this.editorFor(this.file, view.value()));
+    this.place = new CodePlace(code, view);
+    if (typed) view.release();
+    else cx.spawn((cx) => this.place.arrive(view, at, cx, done));
+    return code;
+  }
+  // And back to reading, where the box was scrolled to.
+  readAgain() {
+    const { code, place } = this,
+      view = this.readerFor(this.file, code.value());
+    view.room = place.height + BAR;
+    view.lay();
+    view.goTo(place.now(view.code));
+    view.pick(code.selected_range());
+    this.code = view;
+    this.place.leave();
+    this.place = null;
+    code.release();
+  }
+
+  // The box to type in.
   editorFor(file, value) {
     const syntax = syntaxColors(theme()),
       name = basename(file.path),
@@ -1407,6 +1421,7 @@ export default class Files extends View {
       at = Math.min(line.start + end - start, line.end),
       place = range ?? { start: at, end: at },
       code = (this.code = this.editorFor(this.file, value));
+    this.place = this.place.next(code);
     this.edit.swap(old, code);
     code.set_selected_range(place);
     this.retire(old, before, code, cx);
@@ -1540,14 +1555,13 @@ export default class Files extends View {
     } // Code keeps its words then, as in checkCode.
     if (this.file !== file || this.page !== page || this.fileError !== fileError || !this.current(context)) return;
     if (error ? error === fileError : text === (long ? this.codeText : page?.text)) {
-      await this.offer(file, false, cx);
       return;
     }
     file.mark = false; // The line a search found may be another one now.
     const next = error ? null : this.pageFrom(file, text);
-    // Still too long, it keeps the words it has and offers the new ones, as any code does (checkCode).
+    // Still too long, it's code, and that follows its file too (checkCode).
     if (long && !error && !next) {
-      await this.offer(file, true, cx);
+      await this.renewCode(text, cx);
       return;
     }
     if (long && error) file.line = this.selectedLine() ?? file.line; // For when it can be read again.
@@ -1563,8 +1577,7 @@ export default class Files extends View {
     cx.notify();
   }
 
-  // Code whose file changed keeps the words it has, with a button for the new ones: an editor's scroll can't be read, so
-  // new words put in by themselves could move what's being read.
+  // Code whose file changed. While you type, the strip under it says so, and else the new words come in.
   async checkCode(cx) {
     const { file, code, context } = this,
       { writes, now } = this.edit;
@@ -1580,47 +1593,33 @@ export default class Files extends View {
     if (now) {
       this.edit.seen(text, cx);
       cx.notify();
-      return;
-    }
-    await this.offer(file, text !== this.codeText, cx); // Put back as it was, there's nothing to load.
+    } else if (text !== this.codeText) await this.renewCode(text, cx);
   }
 
-  // Shows or takes away the button for a file's new words. It's drawn a step away first, then rises into place.
-  async offer(file, changed, cx) {
-    if (changed === Boolean(file.changed)) return;
-    file.changed = changed;
-    file.offered = false;
-    cx.notify();
-    if (!changed) return;
-    await cx.sleep(NEXT);
-    file.offered = true;
-    cx.notify();
-  }
-
-  // The new words, at the same place. An editor given new words goes back to its top and never says how far down it was,
-  // but the press on the button reaches it too, so by now it has selected the line under the button (reloadBar). Picking
-  // that line again in the new words brings it back into view from below, which is where the button is.
-  async reloadCode(cx) {
-    const { file, code, context, codeText: before } = this;
-    let text;
-    try {
-      text = await readTextFile(file.abs, { on: this.onOf(file) });
-    } catch {
-      return;
-    } // The words stay, and so does the button, to try again.
-    // A second press on a slow read finds the first one's words in already.
-    if (this.file !== file || this.code !== code || this.codeText !== before || !this.current(context)) return;
-    if (this.edit.now) return;
-    const line = this.selectedLine();
-    if (whyNot(text) || text.length > HIGHLIGHT_LIMIT !== before.length > HIGHLIGHT_LIMIT) {
-      this.show({ ...file, line, scroll: null }, cx);
+  // The new words, with the line at the top and what you picked where they were.
+  async renewCode(text, cx) {
+    const { file, code, context, codeText: before } = this,
+      holds = () => this.file === file && this.code === code && !this.edit.now && this.current(context);
+    if (whyNot(text)) {
+      this.show({ ...file, line: this.selectedLine(), scroll: null }, cx); // It says why there's nothing to read.
       return;
     }
-    file.changed = false;
+    const view = this.readerFor(file, text);
+    if (!(await view.ready(cx, holds))) {
+      view.release();
+      return;
+    }
+    while (code.drags && holds()) await cx.sleep(100); // Not under your hand.
+    if (!holds()) {
+      view.release();
+      return;
+    }
+    view.follow(code, (line) => lineNow(before, text, line));
+    if (file.line) file.line = lineNow(before, text, file.line);
+    this.code = view;
     this.codeText = text;
     this.pageFrom(file, text); // Whether it's too long for a page may have changed too.
-    if (line) file.line = file.line && lineNow(before, text, file.line);
-    this.putEditor(code, text, cx, line ? lineRange(text, lineNow(before, text, line)) : null);
+    code.release();
     cx.notify();
   }
 
@@ -1954,36 +1953,23 @@ export default class Files extends View {
     ];
   }
 
+  // The line you're on in the code.
   selectedLine() {
+    if (this.code && !this.place) return this.code.line;
     const start = this.code?.selected_range().start ?? 0;
     return start > 0 ? this.code.value().slice(0, start).split("\n").length : null;
   }
 
-  // An editor's syntax colors are fixed when it's made, so a switch between light and dark takes a new one, with the words, the selection and
-  // the keyboard of the old one. Herdr makes none while it draws, so that comes right after.
+  // An editor's syntax colors are fixed when it's made, so a switch between light and dark while you type takes a new one, with the words, the
+  // selection and the keyboard of the old one. Herdr makes none while it draws, so that comes right after.
   recolorCode(t, cx) {
-    const { file, code } = this,
+    const { code } = this,
       colors = JSON.stringify(syntaxColors(t));
-    if (!code || this.codeColors === colors) return;
+    if (!code || !this.place || this.codeColors === colors) return;
     this.codeColors = colors;
-    cx.timer.after(0, async (cx) => {
-      if (this.code !== code) return;
-      this.letOldGo(cx);
-      const value = code.value(),
-        range = code.selected_range(),
-        line = this.selectedLine(),
-        next = (this.code = this.editorFor(file, value)),
-        { now } = this.edit;
-      this.edit.swap(code, next);
-      this.retire(code, value, next, cx);
-      cx.notify();
-      // Read, it's put where a fresh open puts its line. Typed in, the next key can come at any time, so the caret only goes where it was.
-      if (line && !now) {
-        next.set_selected_range(lineRange(value, line + 20));
-        await cx.sleep(50);
-        if (this.code !== next || this.edit.now) return;
-      }
-      next.set_selected_range(range);
+    cx.timer.after(0, (cx) => {
+      if (this.code !== code || !this.place) return;
+      this.putEditor(code, code.value(), cx, code.selected_range());
       cx.notify();
     });
   }
@@ -2548,28 +2534,6 @@ export default class Files extends View {
     );
   }
 
-  // Over the code, so nothing under it moves when it comes or goes. It lets its press through to the code on purpose, and
-  // sits at the foot, for reloadCode.
-  reloadBar(t) {
-    return floatBar(
-      t,
-      "file-changed",
-      [
-        h_flex().child(
-          textButton(
-            "reload-file",
-            "Reload",
-            t,
-            (cx) => cx.spawn((cx) => this.reloadCode(cx)),
-            "mods/tc-files/refresh-cw.svg",
-            true,
-          ).map(tipOn(t, "reload-file", "The file has changed since you opened it")),
-        ),
-      ],
-      { put: (el) => pop(el, this.file.offered), through: true },
-    );
-  }
-
   preview(t, cx) {
     const font = settings();
     // The setting may have changed in tc-changes or another copy since the editor was made.
@@ -2605,27 +2569,7 @@ export default class Files extends View {
             : both
               ? this.edit.bothView(t, this.fileWidth())
               : this.code
-                ? // The inset keeps four-digit line numbers off the panel's edge and starts them
-                  // where tc-changes' diff numbers start.
-                  v_flex()
-                    .flex_1()
-                    .min_h(0)
-                    .relative()
-                    .on_mouse_down("left", (e, cx) => {
-                      if (e.click_count === 2) this.edit.start(cx, true);
-                      if (this.edit.now) cx.stop_propagation(); // Or the panel would take the keyboard from it.
-                    })
-                    .child(
-                      Editor.new((this.drawnCode = this.code))
-                        .map(codeFont())
-                        .text_size(font.font_size)
-                        .line_height(`${codePitch()}px`)
-                        .flex_1()
-                        .min_h(0)
-                        .pl(10)
-                        .pt(6),
-                    )
-                    .when(Boolean(this.file.changed) && !this.edit.now, (e) => e.child(this.reloadBar(t)))
+                ? this.codeBox(t, cx)
                 : this.fileError
                   ? notice(
                       this.fileError,
@@ -2656,6 +2600,35 @@ export default class Files extends View {
         ),
       )
       .children(strip ? [strip] : []);
+  }
+
+  // The code, to read or to type in.
+  codeBox(t, cx) {
+    const read = (view) => view.draw(t, cx, { width: this.fileWidth(), press: (e, cx) => this.pressCode(e, cx) });
+    if (!this.place) return read(this.code);
+    const size = settings().font_size;
+    return v_flex()
+      .flex_1()
+      .min_h(0)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // Or the panel would take the keyboard from it.
+      .child(
+        this.place.draw(
+          t,
+          cx,
+          Editor.new((this.drawnCode = this.code))
+            .map(codeFont())
+            .text_size(size)
+            .line_height(`${codePitch()}px`)
+            .flex_1()
+            .min_h(0)
+            .pl(LEFT)
+            .pt(TOP),
+          read,
+        ),
+      );
+  }
+  pressCode(e, cx) {
+    if (e.click_count === 2) this.edit.start(cx, true);
   }
 
   filesView(t) {
@@ -3043,6 +3016,11 @@ export default class Files extends View {
         .on_scroll_wheel(() => {}) // Heard as a sign that you're reading (shared/use-count.js).
         .on_key_down((e, cx) => {
           if (pastes(e, cx)) return;
+          const inList = this.quickFocused || this.searchFocused;
+          if (this.place ? this.place.key(e) : !inList && this.fileShown() && this.code?.key(e, cx)) {
+            cx.stop_propagation();
+            return;
+          }
           if (this.edit.now && (e.keystroke === "ctrl-s" || e.keystroke === "cmd-s")) {
             cx.spawn((cx) => this.edit.save(cx));
             cx.stop_propagation();

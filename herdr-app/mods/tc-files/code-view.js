@@ -1,0 +1,556 @@
+// The open file as you read it in Files, drawn line by line, since nothing can stand on or between the lines of Herdr's own code box. That
+// one is only there while you type (code-place.js). To the rest of the panel this is a box too: it has the same words, selection and end.
+//
+// Herdr's list draws what's near the view, 16 rows at a time as one text a color, so a long file costs what a short one does.
+
+import { div } from "gpui-kit";
+import { VirtualListScrollHandle, h_flex, v_flex, v_virtual_list } from "gpui-base";
+import { checking, settings } from "herdr";
+import { codeFont } from "./shared/code-font.js";
+import { codeColors } from "./shared/look.js";
+import { NEXT } from "./shared/motion.js";
+import { scrollBar } from "./shared/scroll-bar.js";
+import { indentOf } from "./edit.js";
+import { CodeLines, Layout, inOrder } from "./code-lines.js";
+
+// Where Herdr's box has its numbers and its code, so nothing moves as it takes this one's place: `LEFT` and `TOP` are the room we give both.
+export const LEFT = 10,
+  TOP = 6;
+const GAP = 6, // Between the numbers and the code.
+  RIGHT = 10; // Kept free at the end of a line that wraps.
+// How long one go at the line breaks of a long file takes, between two draws.
+const WRAP_MS = 8;
+// While you drag past an edge, a step this often.
+const PULL_MS = 40;
+
+export const codePitch = () =>
+  Math.round(settings().font_size * (18 / 14) * (Number(settings().terminal_line_height) || 1));
+// How wide a letter is, once the first file has been drawn. Herdr says it only when it changes, so the next file has to be told.
+let measured = { font: "", letter: 0 };
+const fontNow = () => {
+  const { font_family, font_weight, font_size } = settings();
+  return [font_family, font_weight, font_size].join();
+};
+const RULER = "0".repeat(100);
+const zoom = () => settings().zoom ?? 1;
+
+export class CodeView {
+  constructor(text, path, { wraps = true, width = 0 } = {}) {
+    this.text = text;
+    this.wraps = wraps;
+    this.indent = indentOf(text).size;
+    this.code = new CodeLines(text, path, this.indent);
+    this.scroll = VirtualListScrollHandle.new();
+    this.letter = measured.font === fontNow() ? measured.letter : settings().font_size * 0.6;
+    this.anchor = this.caret = { line: 0, at: 0 }; // What's picked, from one to the other.
+    this.goal = null; // Where the next draw goes: { y } or { line }.
+    this.middle = null;
+    this.room = 0;
+    this.left = 0; // How far it's scrolled sideways, where lines don't wrap.
+    this.width = width;
+    this.under = [];
+  }
+
+  // ---- what Herdr's box can be asked too
+
+  value() {
+    return this.text;
+  }
+  selected_range() {
+    const [from, to] = inOrder(this.anchor, this.caret);
+    return { start: this.code.offsetOf(from), end: this.code.offsetOf(to) };
+  }
+  // Picks these letters, and brings them into view if they aren't.
+  set_selected_range(range) {
+    this.pick(range);
+    if (!this.sees(this.anchor.line)) this.goal = { line: this.anchor.line };
+  }
+  pick({ start, end }) {
+    this.anchor = this.code.placeIn(start);
+    this.caret = this.code.placeIn(end);
+  }
+  set_soft_wrap(wraps) {
+    this.wraps = wraps;
+    this.left = 0;
+  }
+  release() {
+    this.gone = true;
+    this.scroll.release();
+  }
+
+  // Reads the words and lays them out before the first draw, a few milliseconds at a time. False once `goes` says nobody waits any more.
+  async ready(cx, goes = () => true) {
+    if (!(await this.code.ready(cx, goes))) return false;
+    while (!this.code.wrap(this.columns(), WRAP_MS)) {
+      await cx.sleep(1);
+      if (!goes()) return false;
+    }
+    return true;
+  }
+
+  // ---- its place
+
+  get y() {
+    return this.goal?.y ?? this.scroll.offset().y;
+  }
+  get height() {
+    return this.scroll.viewport_size().height || this.room;
+  }
+  // Whether a line's first row is whole on screen, with `less` of the view's foot covered.
+  sees(line, less = 0) {
+    if (!this.layout || this.goal) return false;
+    const top = this.layout.topOfLine(line);
+    return top >= this.y && top + this.layout.pitch <= this.y + this.height - less;
+  }
+  // The line you're on, from 1: the one you picked while it's in view, else the first one that is. Null at the top of a file with none picked.
+  get line() {
+    const { line, at } = inOrder(this.anchor, this.caret)[0],
+      isPicked = line > 0 || at > 0;
+    if (!this.layout || this.goal || (isPicked && this.sees(line))) return isPicked ? line + 1 : null;
+    return this.y > TOP ? this.firstSeen() + 1 : null;
+  }
+  firstSeen() {
+    const { row } = this.layout.at(this.y + this.layout.pitch - 1),
+      line = this.code.lineAt(row);
+    return this.code.rowOf(line) < row && line < this.code.count - 1 ? line + 1 : line;
+  }
+  goTo(y) {
+    this.goal = { y: Math.max(0, y) };
+  }
+  // The line at the top and how much of it is past the edge, which holds when the width or the words change.
+  top() {
+    if (!this.layout) return null;
+    const { row, under, down } = this.layout.at(Math.max(TOP, this.y)),
+      line = this.code.lineAt(row),
+      { from } = this.code.part(line, row - this.code.rowOf(line));
+    return { line, at: from, past: under ? this.layout.pitch + down : this.y - this.layout.topOf(row) };
+  }
+  // `line` is for when that one is another by now.
+  stayAt(place, line = place?.line) {
+    if (place) this.goal = { top: { ...place, line } };
+  }
+  // Takes the place of `old`, whose words were others: `now` says which line of these one of those is, both from 1.
+  follow(old, now) {
+    const there = ({ line, at }) => {
+      const next = Math.min(this.code.count, now(line + 1) ?? 1) - 1;
+      return { line: next, at: Math.min(at, this.code.raw(next).length) };
+    };
+    this.left = old.left;
+    this.room = old.height;
+    this.anchor = there(old.anchor);
+    this.caret = there(old.caret);
+    const top = old.top();
+    if (top) this.stayAt(top, there({ line: top.line, at: 0 }).line);
+  }
+  settleGoal() {
+    const { goal, layout, code } = this;
+    if (!goal) return null;
+    if (goal.y !== undefined) return goal.y;
+    if (goal.top) {
+      const line = Math.min(goal.top.line, code.count - 1),
+        { row } = code.placeOf(line, line === goal.top.line ? Math.min(goal.top.at, code.line(line).length) : 0);
+      return layout.topOf(row) + goal.top.past;
+    }
+    return layout.topOfLine(Math.min(goal.line, code.count - 1)) - (this.height - layout.pitch) / 2;
+  }
+
+  // ---- drawing
+
+  get codeLeft() {
+    return LEFT + this.code.digits * this.letter + GAP;
+  }
+  columns() {
+    if (!this.wraps || !this.width) return 0;
+    return Math.max(8, Math.floor((this.width - this.codeLeft - RIGHT) / this.letter + 0.001));
+  }
+  // The rows for this width. A long file's come a few milliseconds at a time, and until then it stands as it did.
+  lay(cx) {
+    const { code } = this,
+      pitch = codePitch(),
+      columns = this.columns();
+    while (!code.reads());
+    if (code.wraps?.columns !== columns) {
+      const top = this.goal ? null : this.top();
+      if (!code.wrap(columns, code.wraps && !checking() ? WRAP_MS : Infinity)) cx.timer.after(1, (cx) => cx.notify());
+      else {
+        if (top) this.stayAt(top);
+        this.layout = null;
+      }
+    }
+    if (this.layout?.pitch === pitch && this.laid === this.under) return;
+    const top = this.layout && !this.goal ? this.top() : null;
+    // Herdr's box scrolls on for half its height past the end, and so does this.
+    this.layout = new Layout(code, pitch, {
+      under: this.under,
+      top: TOP,
+      foot: Math.max(3 * pitch, Math.round((this.height - TOP) / 2)),
+    });
+    this.laid = this.under;
+    if (top) this.stayAt(top);
+  }
+  // What stands under some of the lines, as [{ line, height, draw }], in order.
+  setUnder(under) {
+    this.under = under;
+  }
+
+  // `heard` is what the panel does with a press.
+  draw(t, cx, { width, press = () => {}, moved = () => {} }) {
+    this.width = width;
+    this.lay(cx);
+    const { layout } = this,
+      font = codeFont(),
+      size = settings().font_size,
+      colors = codeColors(t),
+      { goal } = this,
+      y = this.settleGoal();
+    if (y !== null) {
+      this.middle = y + this.height / 2;
+      this.pieces = null;
+    }
+    if (!this.pieces || this.pieces.of !== layout)
+      this.pieces = Object.assign(layout.pieces(this.middle), { of: layout });
+    const { sizes, starts, target } = this.pieces;
+    if (y !== null && target !== null) this.scroll.scroll_to_item(target, "center");
+    this.goal = null;
+    const look = { t, colors, font, size, pitch: layout.pitch };
+    return v_flex()
+      .id("code")
+      .flex_1()
+      .min_h(0)
+      .relative()
+      .overflow_hidden()
+      .cursor_text()
+      .on_size_change((now, cx) => {
+        const room = now.height / zoom();
+        if (Math.abs(room - this.room) < 0.5) return;
+        const first = !this.room;
+        this.room = room;
+        if (first) this.goal ??= goal; // Without its height nobody knew where that is.
+        cx.notify();
+      })
+      .on_mouse_down("left", (e, cx) => {
+        this.press(e, cx);
+        press(e, cx);
+      })
+      .on_window_mouse_move((e, cx) => {
+        this.drag(e, cx);
+        moved(e, cx);
+      })
+      .on_window_mouse_up("left", (e, cx) => this.drop(cx))
+      .on_scroll_wheel((e, cx) => this.sideways(e.delta.x / zoom(), cx))
+      .child(this.ruler(font, size))
+      .child(
+        v_virtual_list(
+          "code-lines",
+          sizes.length,
+          sizes,
+          (i) => `${i}`,
+          ({ start, end }) => {
+            const out = [];
+            for (let i = start; i < end; i++) out.push(this.piece(look, starts[i], sizes[i]));
+            return out;
+          },
+        )
+          .size_full()
+          .track_scroll(this.scroll)
+          .overflow_y_scroll(),
+      )
+      .children(scrollBar(t, "code-lines", this.scroll))
+      .children(this.sideBar(t));
+  }
+
+  // How wide a letter is, which only drawing some says. It's out of sight.
+  ruler(font, size) {
+    return div()
+      .absolute()
+      .top(0)
+      .left(0)
+      .size(1)
+      .overflow_hidden()
+      .opacity(0)
+      .child(
+        div()
+          .absolute()
+          .top(0)
+          .left(0)
+          .whitespace_nowrap()
+          .map(font)
+          .text_size(size)
+          .on_size_change((now, cx) => {
+            const letter = now.width / zoom() / RULER.length;
+            measured = { font: fontNow(), letter };
+            if (Math.abs(letter - this.letter) < 0.001) return;
+            this.letter = letter;
+            cx.notify();
+          })
+          .child(RULER),
+      );
+  }
+
+  // Everything from `y` on, `tall` px of it.
+  piece(look, y, tall) {
+    const { layout, code } = this,
+      { pitch, t } = look,
+      box = div().relative().w_full().h(tall).overflow_hidden(),
+      words = [],
+      numbers = [];
+    let row = layout.at(y).row;
+    for (const last = layout.at(y + tall - 1).row; row <= last;) {
+      // The rows up to the next thing that stands between two of them.
+      const under = layout.under.find((one) => one.row >= row),
+        to = Math.min(last, under?.row ?? last) + 1,
+        top = layout.topOf(row) - y;
+      const { texts, odd, numbers: said } = code.texts(row, to);
+      const put = (el, text) => el.absolute().top(top).left(0).whitespace_nowrap().child(text);
+      numbers.push(put(div(), said).left(LEFT).text_color(t.muted));
+      words.push(...this.picked(look, row, to, top), ...this.guides(look, row, to, top));
+      for (const [kind, text] of texts) words.push(put(div(), text).text_color(look.colors[kind]));
+      for (const one of odd)
+        words.push(
+          h_flex()
+            .absolute()
+            .top(top + one.row * pitch)
+            .left(one.indent * this.letter)
+            .h(pitch)
+            .whitespace_nowrap()
+            .children(one.pieces.map(({ text, kind }) => div().flex_none().text_color(look.colors[kind]).child(text))),
+        );
+      if (under && under.row < to)
+        box.child(
+          div()
+            .absolute()
+            .top(under.at - y)
+            .left(0)
+            .right(0)
+            .h(under.height)
+            .child(under.draw(look, this)),
+        );
+      row = to;
+    }
+    return box
+      .map(look.font)
+      .text_size(look.size)
+      .line_height(`${pitch}px`)
+      .children(numbers)
+      .child(
+        div()
+          .absolute()
+          .top(0)
+          .bottom(0)
+          .left(this.codeLeft)
+          .right(0)
+          .overflow_hidden()
+          .child(div().absolute().top(0).bottom(0).left(-this.left).w(100_000).children(words)),
+      );
+  }
+  // What's picked, behind the words.
+  picked({ t, pitch }, from, to, top) {
+    const [a, b] = inOrder(this.anchor, this.caret);
+    if (a.line === b.line && a.at === b.at) return [];
+    const { code } = this,
+      first = code.placeOf(a.line, code.drawnAt(a.line, a.at)),
+      last = code.placeOf(b.line, code.drawnAt(b.line, b.at)),
+      out = [];
+    for (let row = Math.max(from, first.row); row < Math.min(to, last.row + 1); row++) {
+      const line = code.lineAt(row),
+        nth = row - code.rowOf(line),
+        part = code.part(line, nth),
+        end = code.placeOf(
+          line,
+          Math.min(part.to === Infinity ? code.line(line).length : part.to - 1, code.line(line).length),
+        ),
+        left = row === first.row ? first.across : part.indent,
+        // A line that goes on into the next is lit a little past its end, so an empty one shows too.
+        right = row === last.row ? last.across : end.across + (part.to === Infinity ? 0.6 : 1);
+      if (right > left)
+        out.push(
+          div()
+            .absolute()
+            .top(top + (row - from) * pitch)
+            .left(left * this.letter)
+            .w((right - left) * this.letter)
+            .h(pitch)
+            .bg(t.selection),
+        );
+    }
+    return out;
+  }
+  // The thin lines at each step in, as Herdr's box has them.
+  guides({ t, pitch }, from, to, top) {
+    const { code, indent } = this,
+      out = [],
+      open = [];
+    const close = (depth, row) => {
+      while (open.length > depth) {
+        const began = open.pop();
+        // The first would stand right beside the numbers.
+        if (!open.length) continue;
+        out.push(
+          div()
+            .absolute()
+            .top(top + (began - from) * pitch)
+            .left(open.length * indent * this.letter)
+            .w(1)
+            .h((row - began) * pitch)
+            .opacity(0.7)
+            .bg(t.border),
+        );
+      }
+    };
+    let row = from;
+    for (let line = code.lineAt(from); row < to; line++) {
+      const deep = code.deepAt(line, indent);
+      close(deep, row);
+      while (open.length < deep) open.push(row);
+      row = code.rowOf(line + 1);
+    }
+    close(0, to);
+    return out;
+  }
+
+  // ---- sideways, where lines don't wrap
+
+  furthest() {
+    if (this.wraps || !this.width) return 0;
+    return Math.max(0, Math.ceil(this.code.most * this.letter + RIGHT - (this.width - this.codeLeft)));
+  }
+  sideways(by, cx) {
+    const next = Math.max(0, Math.min(this.furthest(), Math.round(this.left - by)));
+    if (!by || next === this.left) return;
+    this.left = next;
+    cx.notify();
+  }
+  sideBar(t) {
+    const most = this.furthest();
+    if (!most) return [];
+    const run = this.width - this.codeLeft - 12,
+      long = Math.max(48, (run * run) / (run + most));
+    return [
+      div()
+        .id("code-sideways")
+        .absolute()
+        .bottom(1)
+        .left(this.codeLeft + ((run - long) * Math.min(most, this.left)) / most)
+        .w(long)
+        .h(12)
+        .cursor_pointer()
+        .on_mouse_down("left", (e, cx) => {
+          this.pulls = { x: e.position.x, from: this.left, by: most / Math.max(1, run - long) };
+          cx.stop_propagation();
+        })
+        .child(div().absolute().bottom(1).left(0).right(0).h(4).rounded(2).bg(`${t.dim}99`)),
+    ];
+  }
+
+  // ---- picking words
+
+  // Where in the file the pointer is, as { line, at }, with `row` and `under` as the layout has them. `on` is whether it's on a letter.
+  spot(e) {
+    if (!e.local_position || !this.layout) return null;
+    const { x, y } = e.local_position,
+      found = this.layout.at(y / zoom() + this.y),
+      across = (x / zoom() - this.codeLeft + this.left) / this.letter,
+      { line, at, over } = this.code.letterAt(found.row, across);
+    return { ...found, line, at: this.code.rawAt(line, at), over: over && !found.past, across };
+  }
+  press(e, cx) {
+    const spot = this.spot(e);
+    if (!spot || spot.under || e.local_position.x / zoom() > this.width - 14) return;
+    const at = { line: spot.line, at: spot.at };
+    if (e.click_count === 2) {
+      const word = this.code.wordAt(at);
+      this.anchor = word ? { line: word.line, at: word.from } : at;
+      this.caret = word ? { line: word.line, at: word.to } : at;
+      this.drags = null;
+    } else {
+      this.caret = at;
+      if (!e.modifiers?.shift) this.anchor = at;
+      this.drags = {};
+    }
+    cx.notify();
+  }
+  drag(e, cx) {
+    if (this.pulls) {
+      const { x, from, by } = this.pulls;
+      if (e.pressed_button !== "left") this.pulls = null;
+      else this.sideways(this.left - from - ((e.position.x - x) / zoom()) * by, cx);
+      return;
+    }
+    if (!this.drags) return;
+    // Let go outside the window, Herdr says nothing until the pointer is back.
+    if (e.pressed_button !== "left") {
+      this.drop(cx);
+      return;
+    }
+    this.drags.last = e;
+    this.reach(e, cx);
+    const past = this.pastEdge(e);
+    if (past && !this.drags.pulling) this.pull(cx);
+  }
+  drop(cx) {
+    this.pulls = null;
+    if (!this.drags) return;
+    this.drags = null;
+    cx.notify();
+  }
+  reach(e, cx) {
+    const spot = this.spot(e);
+    if (!spot || (spot.line === this.caret.line && spot.at === this.caret.at)) return;
+    this.caret = { line: spot.line, at: spot.at };
+    cx.notify();
+  }
+  pastEdge(e) {
+    const y = (e.local_position?.y ?? 0) / zoom();
+    return y < 0 ? y : Math.max(0, y - this.height);
+  }
+  // The further past the edge, the faster it goes.
+  pull(cx) {
+    const { drags } = this;
+    drags.pulling = true;
+    cx.timer.after(PULL_MS, (cx) => {
+      drags.pulling = false;
+      if (this.drags !== drags || this.gone) return;
+      const past = this.pastEdge(drags.last);
+      if (!past) return;
+      this.by(Math.sign(past) * this.layout.pitch * Math.min(6, 1 + Math.floor(Math.abs(past) / 24)), cx);
+      this.reach(drags.last, cx);
+      this.pull(cx);
+    });
+  }
+  by(px, cx) {
+    const most = Math.max(0, this.layout.total - this.height);
+    this.goTo(Math.min(most, this.y + px));
+    cx.notify();
+  }
+
+  // The keys a page has. Says whether it was one of them.
+  key(e, cx) {
+    if (!this.layout) return false;
+    const mod = /^(?:ctrl|cmd)-(\w)$/.exec(e.keystroke)?.[1],
+      page = Math.max(this.layout.pitch, this.height - 2 * this.layout.pitch);
+    if (mod === "a") {
+      this.anchor = { line: 0, at: 0 };
+      this.caret = this.code.end();
+    } else if (mod === "c") {
+      const words = this.words();
+      if (!words) return false;
+      cx.write_to_clipboard(words);
+    } else {
+      const by = {
+        down: 3 * this.layout.pitch,
+        up: -3 * this.layout.pitch,
+        pagedown: page,
+        pageup: -page,
+        home: -Infinity,
+        end: Infinity,
+      }[e.keystroke];
+      if (!by) return false;
+      this.by(by, cx);
+    }
+    cx.notify();
+    return true;
+  }
+  words() {
+    return this.code.words(this.anchor, this.caret);
+  }
+}

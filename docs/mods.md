@@ -381,6 +381,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   Herdr's letters see-through and draws colored ones in the same places, so selecting, finding and commenting still work on Herdr's. It wraps lines
   by the same rules as Herdr, and at every zoom, as Herdr's code doesn't grow with the window. After a Herdr update, compare a wrapped block with and
   without the colors: letters that moved mean its rules or spacing changed. `shared/syntax.js` finds the words, for Files and Changes too.
+- **Code you read in Files is drawn by us, and Herdr's code box is there only while you type** (`mods/tc-files/code-view.js`), since that box shows
+  nothing between or beside its lines and never says how far it's scrolled. Anything beside a letter goes in `piece` there, and anything under a line in
+  `setUnder`. It breaks lines where the box does (`code-lines.js`), and `code-place.js` works out where the box has scrolled to from what it hears of the
+  wheel, presses and the caret. After a Herdr update, scroll halfway down a wrapped file, press the pencil and Done, and compare the three photos: a row that
+  moved means one of the box's rules changed. A mouse's wheel counts in lines, `delta_lines`, and the pixels beside it aren't the box's.
 - **What a drawing costs.** Read this before you design a change to a panel (Herdr 0.1.21, its source and private windows, 2026-12-24):
   - **A redraw runs a view's whole script, and then Herdr lays out the whole panel around it**, about 11ms for the sidebar. So what
     follows the pointer, a scroll or typing gets the smallest view that can redraw by itself (`RowViews.part` or `row`), and asks for a

@@ -376,6 +376,7 @@ export const PARTS = {
     "search-none": "Clear the search",
     "as-code": "Show as code",
     "as-page": "Show as a page",
+    "code-lines": "Code you read",
     "file-back": "Back to the list",
     "file-changes": "See what changed in the file",
     "edit-file": "Edit the file",
