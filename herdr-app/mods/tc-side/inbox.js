@@ -183,7 +183,7 @@ import { down, staysDown } from "./shared/stays-down.js";
 import { job } from "./shared/stalls.js";
 import { reads, takeOver } from "./shared/carry-on.js";
 import { copiesPlainly, pretty } from "./shared/pretty.js";
-import { dressedAs } from "./shared/who.js";
+import { dressedAs, wornIn } from "./shared/who.js";
 
 const TITLE = "Inbox",
   TITLE_PX = textPx(TITLE, TEXT) - 4, // As it's drawn: this short, the guess is that much too wide.
@@ -2756,7 +2756,7 @@ export class Inbox {
     if (its.address) this.goals.set(its.name, goalOf(this.sessions.find((k) => k.address === its.address)));
     return {
       ...its,
-      app: dressedAs(its.app, its.address) ?? this.apps.names.get(its.name.toLowerCase()) ?? null,
+      app: dressedAs(its.app, its.address) ?? wornIn(this.apps.names.get(its.name.toLowerCase()), its.name) ?? null,
       goal: this.goals.get(its.name) ?? "",
       project: projectOf(its),
     };

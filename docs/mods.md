@@ -83,8 +83,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Who each one is** comes from `CREW` in `shared/worn.js`: what it wears and its name always go together, so Heron is the one with the scarf. The
   first eight come round again and again, and the other eight only stand in while more run at once, so no two on screen are ever the same. A session
   keeps its own for as long as it exists: the sidebar shares it (`tc.side.worn`) and puts it on the session as the label `tc.character`, which is also
-  how a terminal finds it, with `hc ls --label tc.character=heron`. To change a name, change it there. HQ is HQ, and one that another agent started
-  to help it has none.
+  how a terminal finds it, with `hc ls --label tc.character=heron`. To change a name, change it there. HQ is HQ and has a captain's
+  cap nobody else has (`HQ_WEARS`), with the day's hat on top of it, and one that another agent started to help it has none.
 - **A session's name is in plain words wherever a person reads it**, `calm-antivirus` as "Calm antivirus", through `called` in `shared/hq.js`. The name
   itself stays in all that is sent, matched or searched, and `toldAs` is for words to an agent. `shared/who.js` puts the two names together: the task
   first with the character quiet beside it, where none of the task's words go for it. `do tc-docs.names=first` turns that round, and `names=task` puts it back.
@@ -270,7 +270,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   So Claude's and OpenCode's are our own drawings, one a size, with every edge on a whole pixel, and a new size needs a new one: `program-mark.test.mjs` checks them.
   Beside a name it has on what its session wears, once its program has gone through `dressedAs` in `shared/who.js`. Each outfit is drawn anew at 14,
   one for either harness (`claude-wears-scarf-14.svg`), since the big one made smaller is a smudge and one band of its color makes most alike. OpenCode's
-  keeps its square frame there, which tells the two apart. Activity has the plain icon, since a character has had many tasks by then.
+  keeps its square frame there, which tells the two apart. Activity has the plain icon, since a character has had many tasks by then,
+  but for HQ, which is always the same one (`wornIn`).
 - **What Tommy uses is counted by `shared/use-count.js`**, which `tc-tabs` loads for every panel, and `node herdr-app/used.mjs` prints the list
   (`off` and `on` switch it). It listens where Herdr's elements take `on_click`, `on_mouse_down` and `id`, on the prototype they all share, so a new button
   needs only a line in `shared/part-names.js`, and a test fails until it has one. Only names from that file are ever saved, never an id, since an id can have a path or

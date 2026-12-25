@@ -23,6 +23,7 @@ test("a closed session takes its icon from the history, and with no history it h
     });
     const known = new Harnesses();
     await known.learn([doc], () => own);
+    assert.equal(known.of(doc, { ...own, name: "hq" })?.wears, known.saves.has("hq") ? "cap" : undefined);
     return known.of(doc, own)?.name ?? null;
   };
   const saved = async () => ({ code: 0, stdout: line("nav/plan.md added by nav", "OpenCode"), stderr: "" });
@@ -30,6 +31,8 @@ test("a closed session takes its icon from the history, and with no history it h
     assert.deepEqual([await ask(saved), asked], [null, 0]);
     mkdirSync(join(home, ".local/state/docs-history"), { recursive: true });
     assert.equal(await ask(saved), "OpenCode");
+    const hqs = async () => ({ code: 0, stdout: line("nav/plan.md added by hq", "OpenCode"), stderr: "" });
+    assert.equal(await ask(hqs), null, "HQ's has its cap on, also once it has closed");
     assert.equal(await ask(async () => ({ code: 128, stdout: "", stderr: "not a git repository" })), null);
     assert.equal(
       await ask(async () => {

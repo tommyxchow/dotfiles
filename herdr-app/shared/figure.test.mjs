@@ -2,12 +2,12 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { findAll, loadMod, theme } from "../test/fake-host.mjs";
+import { findAll, loadMod, style, theme } from "../test/fake-host.mjs";
 
-const { CHARACTERS, TOOLS, asleep, toolOf } = await import("./figure.js"),
+const { CHARACTERS, TOOLS, asleep, reaches, toolOf } = await import("./figure.js"),
   { HOLIDAYS } = await import("./holidays.js"),
   { STEPS } = await import("./steps.js"),
-  { THINGS } = await import("./worn.js"),
+  { HQ_WEARS, THINGS } = await import("./worn.js"),
   { Motion } = await import("./motion.js"),
   { appIcon } = await import("./app-icon.js"),
   { character } = await loadMod("tc-docs/characters.js"),
@@ -58,6 +58,49 @@ test("on Home and on the hills an agent is the same figure, in the same clothes 
   }
   assert.ok(compared > 1000);
 });
+test("HQ is the same on both too, with its cap on, also over a ghost's sheet, and the day's hat on top of that", (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  for (const day of [new Date(2026, 5, 9, 12), ...HOLIDAYS.map(({ name }) => dayOf(name))])
+    for (const icon of Object.keys(CHARACTERS)) {
+      t.mock.timers.setTime(day.getTime());
+      const hq = { address: "a", name: "hq", app: { icon }, state: "working", hq: true, wears: HQ_WEARS },
+        th = new Motion().on(theme(), null),
+        how = { size: 36, id: "hq", card: "c", turn: 0, entries: [], tool: toolOf(hq) },
+        home = character(th, hq, () => appIcon(hq.app, 36, th), how),
+        at = `${icon} on ${day.toDateString()}`;
+      assert.deepEqual(filesOf(figure(th, hq, poseOf(hq))), filesOf(home), at);
+      assert.ok(filesOf(home).includes("claude-wears-cap"), at);
+      // What's over it is clear of the badge, which is 15 to 21 across and 3 to 8 down on the 36 the cap is drawn on.
+      const { wears = [] } = HOLIDAYS.find((one) => one.on(day)) ?? {},
+        { left = 0, top = 0 } = CHARACTERS[icon].things?.[HQ_WEARS] ?? {},
+        boxes = findAll({ children: [home] }, (n) => n.kind === "div");
+      for (const { art } of wears.filter(({ behind }) => !behind)) {
+        const its = boxes.findLast((n) => filesOf(n).includes(art)),
+          px = 36 / 24;
+        for (const [x, y, w, h] of SOLID[art])
+          assert.ok(
+            style(its, "left") + (x + w) * px <= 15 + left * 1.2 ||
+              style(its, "left") + x * px >= 21 + left * 1.2 ||
+              style(its, "top") + (y + h) * px <= 3 + top * 1.2 ||
+              style(its, "top") + y * px >= 8 + top * 1.2,
+            `${art} on ${at}`,
+          );
+      }
+    }
+});
+// What of each is drawn, on its own drawing: { left, top, wide, tall }, the lantern as its pole, its paper and its tassel.
+const SOLID = {
+  "party-hat": [[9.8, 0, 10.4, 17]],
+  lantern: [
+    [0.7, 0.4, 1.6, 22.6],
+    [5.2, 0.4, 11.6, 12.5],
+    [10.1, 12.5, 1.8, 3.3],
+  ],
+  "green-hat": [[1, 0, 16, 11.6]],
+  "star-hat": [[1, 0, 16, 12.5]],
+  beak: [[0, 0, 6, 5]],
+  "santa-hat": [[0.6, 1, 15, 11.2]],
+};
 const dayOf = (name) =>
   Array.from({ length: 366 }, (_, i) => new Date(2027, 0, 1 + i, 12)).find((d) =>
     HOLIDAYS.find((one) => one.name === name).on(d),

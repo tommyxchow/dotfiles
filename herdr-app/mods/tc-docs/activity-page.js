@@ -1107,6 +1107,7 @@ export class ActivityPage {
               isStory(row) ? storyKey(row) : titleOf(row),
               whose(row, this.usual),
               appOf(this.log.apps, row, this.live)?.name,
+              appOf(this.log.apps, row, this.live)?.wears,
               this.live.has(row.by),
               last,
               heading,

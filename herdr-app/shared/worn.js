@@ -30,6 +30,9 @@ export const CREW = [
 ];
 export const REGULARS = 8;
 export const THINGS = CREW.map(({ thing }) => thing);
+// HQ is none of them, so what it wears is no character's and stays out of that list: a captain's cap, since it's the one in charge. Its big
+// drawing is on a square of 36, the only size HQ stands at.
+export const HQ_WEARS = "cap";
 
 // Its character is on its terminal too, as this label with the name in small letters, so `hc ls --label tc.character=heron` finds it, and it
 // has the same one after Herdr starts again.
