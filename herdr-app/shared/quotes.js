@@ -204,8 +204,8 @@ export const exactly = (onSelect, source, drawn, shown = drawn) =>
         onSelect({ ...found, drawn: found.text, text: found.text.replace(CURLY, own) }, cx);
       };
 
-// Ctrl+C and ⌘C over a page copy what `words()` gives, or, where that's null, what Herdr copies by itself: the words as they're drawn.
-// `bindCopy` is called once for a panel, as it starts.
+// Ctrl+C and ⌘C over a page copy what `words()` gives, and nothing where that's null. All of it has to come from there, since Herdr
+// doesn't go on to its own copy once a press of ours was heard, even with `propagate` (0.1.21). `bindCopy` is called once for a panel, as it starts.
 export const PAGE = "TcPage";
 const COPY = "tc-copy-exact";
 export const bindCopy = (cx) =>
@@ -217,6 +217,5 @@ export const bindCopy = (cx) =>
 export const copiesExactly = (words) => (el) =>
   el.key_context(PAGE).on_action(COPY, (_e, cx) => {
     const exact = words();
-    if (exact === null) cx.propagate();
-    else cx.write_to_clipboard(exact);
+    if (exact !== null) cx.write_to_clipboard(exact);
   });

@@ -5429,15 +5429,13 @@ test("quote marks are drawn curly, and a copy of them, by Ctrl+C or the button, 
     true,
     "the doc itself is as it was",
   );
-  let copied = null,
-    passed = 0;
+  let copied = null;
   const press = () =>
     find(draw(), "docs").handlers["on_action tc-copy-exact"](null, {
       ...cx,
       write_to_clipboard: (words) => {
         copied = words;
       },
-      propagate: () => passed++,
     });
   const select = (el, words) => {
     const start = el.arg.text.indexOf(words);
@@ -5459,8 +5457,9 @@ test("quote marks are drawn curly, and a copy of them, by Ctrl+C or the button, 
   assert.equal(copied, '"quick" and', "it's still selected after an agent saves the doc");
   files["a.md"] = files["a.md"].replace("quick", "slow");
   await docs.load(cx);
+  copied = null;
   press();
-  assert.equal(passed--, 1, "what was selected isn't there any more, so Herdr says what to copy");
+  assert.equal(copied, null, "what was selected isn't there any more");
   select(words, "");
   select(drawn("Tom’s “plan”"), "Tom");
   select(drawn("Tom’s “plan”"), drawn("Tom’s “plan”").arg.text);
@@ -5469,11 +5468,14 @@ test("quote marks are drawn curly, and a copy of them, by Ctrl+C or the button, 
   press();
   assert.equal(copied, `Tom's "plan"`, "the title is as it was");
   select(drawn("Tom’s “plan”"), "");
-  assert.equal(passed, 0);
   select(words, "");
   select(drawn("Plain."), "Plain");
   press();
-  assert.equal(passed, 1, "with no such mark in it, Herdr copies it by itself");
+  assert.equal(copied, "Plain", "with no such mark in it too");
+  select(drawn("Plain."), "");
+  copied = null;
+  press();
+  assert.equal(copied, null, "with nothing selected the clipboard stays as it is");
 });
 
 test("two prices leave find's marks and a copied quote mark where they are in the doc", async () => {
