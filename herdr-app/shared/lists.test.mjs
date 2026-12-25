@@ -73,6 +73,28 @@ test("a view is drawn for what it shows, and not for what changes all the time o
   assert.equal(names.terminals().length, 1);
 });
 
+test("the plan's limits, which move on every session at once, draw only who shows them", async () => {
+  const says = (left, used = 82) =>
+    one("t1", { labels: { ctx: "10% 40K/400K", usage: `5h 82% ${left}`, limits: `5h:${used}:1` } });
+  reset(says("1h 48m"));
+  const row = await panel(),
+    names = await panel(),
+    foot = await panel(),
+    hq = await panel();
+  row.lend();
+  names.draw((list) => list.map((k) => k.name));
+  foot.draw((list) => list.map((k) => k.labels.usage));
+  hq.draw((list) => list.map((k) => k.labels.limits));
+  const news = async (now) => {
+    host.state.terminals = [now];
+    row.draw(() => {});
+    await tick();
+    return [names, foot, hq].map(({ drawn }) => drawn.splice(0).length);
+  };
+  assert.deepEqual(await news(says("1h 47m")), [0, 1, 0]);
+  assert.deepEqual(await news(says("1h 47m", 83)), [0, 0, 1]);
+});
+
 test("what only a row in a list shows draws that row", async () => {
   reset(one("t1"), one("t2"));
   const row = await panel(),

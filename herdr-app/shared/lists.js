@@ -42,7 +42,15 @@ export const soon = (cx, work) => (kept() || checking() ? work(cx) : cx.timer.af
 const LIST = "terminals";
 // What changes all the time and is on few panels: whoever draws one of these for a session is woken for it, and for that session only.
 // Anything else in the list wakes everyone who used the list.
-const OFTEN = [["labels", "ctx"], ["labels", "ctxhigh"], ["report", "msg"], ["status_ms"]];
+// The plan's limits come from every session at once, each time one of them moves by a percent or counts down a minute.
+const OFTEN = [
+  ["labels", "ctx"],
+  ["labels", "ctxhigh"],
+  ["labels", "usage"],
+  ["labels", "limits"],
+  ["report", "msg"],
+  ["status_ms"],
+];
 const nameOf = (path, address) => `${path.join(".")} ${address}`;
 const isPlain = (it) => it !== null && typeof it === "object";
 
