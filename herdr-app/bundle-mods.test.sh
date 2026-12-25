@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Tests for bundle-mods.mjs and what install-mods.sh does with it. Run: bash herdr-app/bundle-mods.test.sh
+# Each case installs a fake repo's panels into a scratch folder, with a stub herdr-app on PATH and the real Bun.
+here="$(cd "$(dirname "$0")" && pwd)"
+tmp="$(mktemp -d)" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+failed=0
+fail() { echo "FAIL  $1"; failed=1; }
+
+DOTFILES="$tmp/repo"
+HERDR_APP_DIR="$tmp/app"
+link() { :; }
+. "$here/install-mods.sh"
+
+from="$DOTFILES/herdr-app" to="$HERDR_APP_DIR/mods"
+mkdir -p "$DOTFILES/.github" "$from/shared" "$from/mods/tc-one" "$from/mods/tc-two" "$from/themes" "$tmp/bin"
+cp "$here/../.github/bun.sh" "$DOTFILES/.github/" && cp "$here/../.bun-version" "$DOTFILES/"
+cp "$here/bundle-mods.mjs" "$here/shared/serifs.js" "$from/" && mv "$from/serifs.js" "$from/shared/"
+for name in tc-one tc-two; do printf '{ "name": "%s", "version": "0.1.21" }\n' "$name" > "$from/mods/$name/mod.json"; done
+printf '#!/bin/bash\n[ "$1" != --version ] || echo "herdr-app 0.1.21"\n' > "$tmp/bin/herdr-app"
+chmod +x "$tmp/bin/herdr-app"
+run() { (PATH="$tmp/bin:$PATH" copy_herdr_app_mods 2>&1); }
+
+# tc-one has a file for a press in a terminal, a script of its own that uses a shared file, and one that uses tc-two's.
+printf 'export const used = "used by both";\nexport const spare = "used by one";\n' > "$from/shared/both.js"
+printf 'export const told = 1;\n' > "$from/shared/told.js"
+printf 'import { told } from "./told.js";\nexport const asks = told;\n' > "$from/shared/asks.js"
+printf 'export const inside = "inside";\n' > "$from/mods/tc-one/inside.js"
+printf 'import { View } from "gpui-kit";\nimport { used, spare } from "./shared/both.js";\nimport { inside } from "./inside.js";\nexport default class extends View { a = [used, spare, inside]; }\n' > "$from/mods/tc-one/main.js"
+printf 'import { used } from "./shared/both.js";\nexport const handleLink = () => used;\n' > "$from/mods/tc-one/link.js"
+printf 'import { asks } from "./shared/asks.js";\nimport { day } from "../tc-two/days.js";\nconsole.log(asks, day);\n' > "$from/mods/tc-one/script.mjs"
+printf '<svg/>\n' > "$from/mods/tc-one/icon.svg"
+printf 'export const day = "Monday";\n' > "$from/mods/tc-two/days.js"
+printf 'import { used } from "./shared/both.js";\nexport default class { a = used; }\n' > "$from/mods/tc-two/main.js"
+printf 'test\n' > "$from/mods/tc-two/main.test.mjs"
+# And tc-two reads two files of its own code as it runs, whatever they import.
+printf 'export const READERS = ["read.js", "shared/both.js"];\n' > "$from/mods/tc-two/own-code.js"
+printf 'import "./shared/told.js";\n' > "$from/mods/tc-two/read.js"
+
+installed() { (cd "$to" && find . -type f | sort | tr '\n' ' '); }
+all="./tc-one/icon.svg ./tc-one/link.js ./tc-one/main.js ./tc-one/mod.json ./tc-one/script.mjs ./tc-one/shared/asks.js ./tc-one/shared/told.js ./tc-two/days.js ./tc-two/main.js ./tc-two/mod.json ./tc-two/read.js ./tc-two/shared/both.js "
+
+# A computer that had them as many files, with one of its own among them.
+without="$(bundle_herdr_mods() { :; }; run)"
+[ -f "$to/tc-one/inside.js" ] && [ -f "$to/tc-one/shared/both.js" ] || fail "with no Bun the panels go in as the files they are; got: $without"
+printf 'mine\n' > "$to/tc-one/mine.js"
+first="$(run)"
+[ "$(installed)" = "${all/.\/tc-one\/mod.json/./tc-one/mine.js ./tc-one/mod.json}" ] || fail "each panel's code is in one file, with only what's still read by name beside it, and a file of yours stays; got: $(installed) $first"
+rm -f "$to/tc-one/mine.js"
+grep -q 'from "gpui-kit"' "$to/tc-one/main.js" && grep -q '"inside"' "$to/tc-one/main.js" && ! grep -q '"\./' "$to/tc-one/main.js" "$to/tc-one/link.js" ||
+  fail "a panel's file holds all it uses, and Herdr's own parts are still asked of Herdr; got: $(cat "$to/tc-one/main.js")"
+[ "$(node "$to/tc-one/script.mjs")" = "1 Monday" ] || fail "a script still finds what it imports, another panel's too"
+printf 'require("fs").appendFileSync("%s", process.argv[2] + "\\n");\n' "$(cygpath -m "$tmp/asked" 2>/dev/null || echo "$tmp/asked")" > "$from/fresh-engine.mjs"
+sed -i.bak 's/require("fs")/(await import("node:fs"))/' "$from/fresh-engine.mjs" && rm "$from/fresh-engine.mjs.bak"
+printf 'old\n' > "$to/tc-one/shared/gone.js"
+again="$(run)"
+case "$again" in *COPY*mods/*) fail "with nothing new, nothing is copied; got: $again" ;; esac
+[ ! -f "$tmp/asked" ] || fail "and nobody waits for an answer on its way; got: $(cat "$tmp/asked")"
+case "$again" in *"PRUNE $to/tc-one/shared/gone.js (no longer imported)"*) ;; *) fail "a file the repo no longer has is named as it goes; got: $again" ;; esac
+
+# What a panel doesn't use doesn't load it again.
+printf '// Says more.\nexport const used = "used by both";\nexport const spare = "changed";\n' > "$from/shared/both.js"
+changed="$(run | awk '/COPY/ && /main\.js/ { print $4 }')"
+[ "$changed" = herdr-app/mods/tc-one/main.js ] || fail "only the panel whose code came out different is copied; got: $changed"
+
+# A fork's own custom.js takes the place of ours for a shared file that asks for it too, wherever each install has it.
+fork="$tmp/fork" && cp -r "$from" "$fork"
+printf 'export const CUSTOM = "ours";\n' > "$fork/shared/custom.js"
+printf 'import { CUSTOM } from "./custom.js";\nexport const asks = CUSTOM;\n' > "$fork/shared/asks.js"
+printf 'import { asks } from "./shared/asks.js";\nexport default asks;\n' > "$fork/mods/tc-two/main.js"
+for at in a "b c"; do
+  mkdir -p "$tmp/$at" && printf 'export const CUSTOM = "a fork'"'"'s";\n' > "$tmp/$at/custom.js"
+  "$DOTFILES/.github/bun.sh" "$from/bundle-mods.mjs" "$fork" "$tmp/$at/out" "$tmp/$at/custom.js" || fail "a fork's panels are bundled"
+done
+grep -q "a fork's" "$tmp/a/out/tc-two/main.js" || fail "a fork's settings reach a shared file; got: $(cat "$tmp/a/out/tc-two/main.js")"
+cmp -s "$tmp/a/out/tc-two/main.js" "$tmp/b c/out/tc-two/main.js" || fail "and the panel is the same from any folder"
+
+# One that Bun can't read leaves no panel half done.
+printf 'export const used = ;\n' > "$from/shared/both.js"
+broken="$(run)"
+case "$broken" in *"WARN  the panels go in as many files"*"both.js:1:"*) ;; *) fail "code Bun can't read is a warning that names the file; got: $broken" ;; esac
+[ -f "$to/tc-two/shared/both.js" ] || fail "and the panels go in as the files they are; got: $(installed)"
+
+[ "$failed" = 1 ] || echo ok
+exit "$failed"

@@ -6,28 +6,11 @@ import { appHome, readTextFile } from "herdr";
 import * as fs from "fs/promises";
 import { aboutToSave, recallAbout } from "./about.js";
 import { questionsToSave, recallQuestions } from "./questions.js";
+import { READERS } from "./own-code.js";
 import { recallWorth, worthToSave } from "./reads.js";
 import { hash } from "./shared/markdown.js";
 import { slash } from "./shared/docs-open.js";
 
-// The code that says what's read from a doc, and how it's saved. What it worked out before one of these changed doesn't count.
-// saved-docs.test.mjs fails when one is missing.
-export const READERS = [
-  "docs.js",
-  "about.js",
-  "tldr.js",
-  "questions.js",
-  "reads.js",
-  "saved-docs.js",
-  "shared/markdown.js",
-  "shared/quotes.js",
-  "shared/questions.js",
-  "shared/answer-text.js",
-  "shared/custom.js",
-  "shared/decision.js",
-  "shared/docs-page.js",
-  "shared/format.js",
-];
 // Docs keep to the same one of these files by their path, so a doc that's saved again writes a small part of it all.
 const PARTS = 32,
   FOLDER = "docs-saved",

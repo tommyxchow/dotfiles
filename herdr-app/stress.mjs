@@ -640,8 +640,9 @@ export async function measure({
         copy(join(code, "shared"), shared);
         countIn(shared, "..");
       }
-      const has = readied.get(code).names;
-      for (const name of names.filter((name) => !has.has(name))) {
+      const has = readied.get(code).names,
+        fresh = names.filter((name) => !has.has(name));
+      for (const name of fresh) {
         has.add(name);
         const at = join(made, name);
         copy(join(code, "mods", name), at);
@@ -655,6 +656,22 @@ export async function measure({
           ["stress-kit.js", KIT(name)],
         ])
           writeFileSync(join(at, file), text);
+      }
+      // Each in one file, as that checkout's installer puts them in (bundle-mods.mjs), or a first press would take as long as it never does.
+      if (fresh.length && existsSync(join(code, "bundle-mods.mjs"))) {
+        execFileSync(
+          bash,
+          [
+            slash(join(here, "../.github/bun.sh")),
+            "build",
+            ...fresh.map((name) => `./${name}/own.js`),
+            "--packages=external",
+            "--root=.",
+            "--outdir=one",
+          ],
+          { cwd: made, stdio: ["ignore", "ignore", "inherit"], windowsHide: true },
+        );
+        for (const name of fresh) cpSync(join(made, "one", name, "own.js"), join(made, name, "own.js"));
       }
       return made;
     };

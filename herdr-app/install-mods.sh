@@ -16,7 +16,7 @@ wait_for_pause() {
     was="" held=""
     { read -r was held < "$HERDR_APP_DIR/panels.commit"; } 2>/dev/null || true
     [ -z "$held" ] || [ "$held" = "$(herdr_app_version)" ] || was=""
-    if [ -n "$was" ] && git -C "$DOTFILES" diff --quiet "$was" HEAD -- herdr-app/mods herdr-app/shared ':(exclude,glob)**/*.test.*' 2>/dev/null; then return 0; fi
+    if [ -n "$was" ] && git -C "$DOTFILES" diff --quiet "$was" HEAD -- herdr-app/mods herdr-app/shared herdr-app/bundle-mods.mjs .bun-version ':(exclude,glob)**/*.test.*' 2>/dev/null; then return 0; fi
     if [ "$was" != "$noted" ]; then noted="$was" until=$((SECONDS + 300)); fi
     still="$(node "$DOTFILES/herdr-app/fresh-engine.mjs" --untouched 2>/dev/null | tr -d '\r')" || still=""
     case "$still" in '' | *[!0-9]*) return 0 ;; esac
@@ -86,6 +86,33 @@ find_shared_file() {
   SHARED_FROM="$MODS_FROM/herdr-app/shared/$1"
   if [ "$1" = custom.js ] && [ -n "$CUSTOM_FROM" ]; then SHARED_FROM="$CUSTOM_FROM"; fi
 }
+# Puts each panel's code in one file, in folder $1, and sets BUNDLED_FROM to that (bundle-mods.mjs says why). With no Bun here, or a
+# panel it can't do, that stays empty and the panels go in as the files they are, which only makes them slower to open.
+BUNDLED_FROM=""
+bundle_herdr_mods() {
+  local bun="$DOTFILES/.github/bun.sh" to="$1" problems
+  BUNDLED_FROM=""
+  [ -f "$bun" ] && [ -f "$MODS_FROM/herdr-app/bundle-mods.mjs" ] || return 0
+  # One try, since with no network pnpm would go on for over a minute.
+  if ! pnpm_config_fetch_retries=0 bash "$bun" --version >/dev/null 2>&1; then
+    printf "  NOTE  the panels go in as many files, so each opens slower the first time: no Bun here, and pnpm couldn't fetch it\n"
+    return 0
+  fi
+  mkdir -p "$to"
+  # From that folder, since each file is named in there by its way from here, and a panel that came out the same isn't loaded again.
+  if problems="$(cd "$MODS_FROM" && bash "$bun" herdr-app/bundle-mods.mjs herdr-app "$to" ${CUSTOM_FROM:+"$CUSTOM_FROM"} 2>&1)"; then
+    BUNDLED_FROM="$to"
+  else
+    printf "  WARN  the panels go in as many files, so each opens slower the first time: Bun couldn't put them in one\n"
+    printf '%s\n' "$problems" | tr -d '\r' | head -n 5 | sed 's/^/          /'
+  fi
+}
+# Sets MOD_FILE_FROM to where the file $2 of mod $1 is copied from.
+MOD_FILE_FROM=""
+find_mod_file() {
+  MOD_FILE_FROM="$MODS_FROM/herdr-app/mods/$1/$2"
+  if [ -n "$BUNDLED_FROM" ] && [ -f "$BUNDLED_FROM/$1/$2" ]; then MOD_FILE_FROM="$BUNDLED_FROM/$1/$2"; fi
+}
 # Reads pairs of files on stdin, as from|to, and prints the second of each pair that are the same, as |one|another|.
 same_files() {
   printf '|'
@@ -98,10 +125,10 @@ read_into() { [ -f "$2" ] || return 1; IFS= read -r -d '' "$1" < "$2" || true; }
 # $shared and $files. One perl for the whole mod, since a cmp for each file was half of an install on Windows. With no
 # perl none is listed, so every file is copied again.
 same_herdr_files() {
-  local from="$MODS_FROM/herdr-app" file
+  local file
   {
     for file in $shared; do find_shared_file "$file" && printf '%s|%s\n' "$SHARED_FROM" "$2/shared/$file"; done
-    for file in $files; do printf '%s|%s\n' "$from/mods/$1/$file" "$2/$file"; done
+    for file in $files; do find_mod_file "$1" "$file" && printf '%s|%s\n' "$MOD_FILE_FROM" "$2/$file"; done
   } | same_files
 }
 # Copies one mod file to where the app reads it, unless the caller's $same lists it; $3 names its source in the COPY
@@ -235,7 +262,7 @@ themes/flexoki-dark.json 4081657417 1916941499 2289847291 377687208 1579376970 9
 themes/flexoki-light.json 1569632043 3919537162 1107047421 2618492813 213507001 278398452 4227824129 3520637226"
 copy_herdr_app_mods() {
   local dir name file files from to src target shared same app_version mod_version dropped held="" ready=""
-  local folder folders json version='"version": *"([^"]*)"'
+  local inside=0 folder folders json version='"version": *"([^"]*)"'
   if ! command -v herdr-app >/dev/null 2>&1; then
     printf "  SKIP  herdr-app mods (herdr-app not on PATH)\n"
     # Still repoint the badge link in tc-side's folder if an earlier run made it, so
@@ -255,6 +282,7 @@ copy_herdr_app_mods() {
   mkdir -p "$HERDR_APP_DIR"
   aside="$(mktemp -d "$HERDR_APP_DIR/.install.XXXXXX")"
   use_herdr_custom "$aside"
+  bundle_herdr_mods "$aside/.one"
   # What each mod is made of, all worked out at once and read below, and at the end every mod's check: one after the
   # other, both took half of an install on Windows.
   from="$MODS_FROM/herdr-app"
@@ -262,8 +290,13 @@ copy_herdr_app_mods() {
     [ -f "${dir}mod.json" ] || continue
     name="${dir%/}" name="${name##*/}"
     (
-      shared="$(herdr_shared_imports "$from/mods/$name")"
-      files="$(herdr_mod_files "$dir")"
+      if [ -n "$BUNDLED_FROM" ]; then
+        read_into shared "$BUNDLED_FROM/$name.shared"
+        read_into files "$BUNDLED_FROM/$name.files"
+      else
+        shared="$(herdr_shared_imports "$from/mods/$name")"
+        files="$(herdr_mod_files "$dir")"
+      fi
       printf '%s\n' "$shared" > "$aside/$name.shared"
       printf '%s\n' "$files" > "$aside/$name.files"
       same_herdr_files "$name" "$HERDR_APP_DIR/mods/$name" > "$aside/$name.same"
@@ -309,12 +342,14 @@ copy_herdr_app_mods() {
       copy_herdr_file "$SHARED_FROM" "$to/shared/$file" "herdr-app/shared/$file" "$aside/$name/shared/$file"
     done
     for file in $files; do
-      [ "$file" = mod.json ] || copy_herdr_file "$from/mods/$name/$file" "$to/$file" "herdr-app/mods/$name/$file" "$aside/$name/$file"
+      [ "$file" != mod.json ] || continue
+      find_mod_file "$name" "$file"
+      copy_herdr_file "$MOD_FILE_FROM" "$to/$file" "herdr-app/mods/$name/$file" "$aside/$name/$file"
     done
     ready="$ready $name"
   done
   # An answer on its way from Docs or the Inbox gets there first, since loading their code again would cut it off.
-  if [ -n "$(find "$aside" -mindepth 2 -type f -name '*.js' 2>/dev/null | head -n 1)" ] && command -v node >/dev/null 2>&1; then
+  if [ -n "$(find "$aside" -mindepth 2 -type f -name '*.js' ! -path "$aside/.one/*" 2>/dev/null | head -n 1)" ] && command -v node >/dev/null 2>&1; then
     node "$DOTFILES/herdr-app/fresh-engine.mjs" --sent "$HERDR_APP_DIR" || true
   fi
   # Only now, and all of them together, or Herdr's window stops once for each panel in turn.
@@ -333,8 +368,20 @@ copy_herdr_app_mods() {
       [ -f "$target" ] || continue
       case "$shared" in *" ${target##*/} "*) continue ;; esac
       rm -f "$target"
-      printf "  PRUNE %s (no longer imported)\n" "$target"
+      if [ -n "$BUNDLED_FROM" ] && [ -f "$from/shared/${target##*/}" ]; then inside=$((inside + 1)); else printf "  PRUNE %s (no longer imported)\n" "$target"; fi
     done
+    # The same for its own files, of which only those that are the repo's go.
+    if [ -n "$BUNDLED_FROM" ]; then
+      read_into files "$aside/$name.files"
+      files=" ${files//$'\n'/ } "
+      for target in "$to"/*.js; do
+        file="${target##*/}"
+        [ -f "$target" ] && [ -f "$from/mods/$name/$file" ] || continue
+        case "$files" in *" $file "*) continue ;; esac
+        rm -f "$target"
+        inside=$((inside + 1))
+      done
+    fi
     prune_herdr_mod_files "$name" "$dropped"
     link_herdr_badge "$name"
     check_herdr_mod "$name" > "$aside/$name.check" &
@@ -343,6 +390,7 @@ copy_herdr_app_mods() {
   for name in $ready; do
     if [ -s "$aside/$name.check" ]; then cat "$aside/$name.check"; fi
   done
+  [ "$inside" = 0 ] || printf "  PRUNE %s files of the panels, whose code is in each one's main.js now\n" "$inside"
   # An older Herdr kept some of its panels, so the rest of the commit goes in once Herdr is newer.
   [ -z "$held" ] || PANELS_HELD="$app_version"
   # Themes are copied like the mods; a linked theme reloading is untested.

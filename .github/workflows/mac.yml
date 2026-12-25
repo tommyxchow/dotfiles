@@ -52,6 +52,11 @@ jobs:
         with:
           node-version: 24
 
+      # For the test of the panels' one file each (herdr-app/bundle-mods.test.sh).
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
       - run: .github/run-tests.sh node
         timeout-minutes: 12
 

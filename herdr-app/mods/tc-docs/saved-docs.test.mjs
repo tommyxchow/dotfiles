@@ -10,13 +10,13 @@ import { fileURLToPath } from "node:url";
 import { host, loadMod } from "../../test/fake-host.mjs";
 import { outside } from "../../test/fake-modules/fs-at-once.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { READERS } from "./own-code.js";
 
 const here = dirname(fileURLToPath(import.meta.url)),
   PLANS = "/fake/home/.claude/plans",
   OLD = 1_700_000_000_000;
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 await loadMod("tc-docs/main.js"); // So the loader knows what `herdr` is.
-const { READERS } = await import("./saved-docs.js");
 
 // Each start has a saved-docs.js of its own, with nothing in it from the one before.
 registerHooks({
@@ -306,7 +306,8 @@ test("a second save in the same second, at the same size, is read however late t
 // A file these import and that isn't in READERS could change what's read of a doc, and the old reading would stay up.
 test("all the code that reads a doc is known to the saved copy", () => {
   // What these say comes from Herdr's state and the clock, never from a doc's text alone.
-  const APART = ["shared/doc-answers.js", "shared/docs-open.js"];
+  // And a change to the list itself changes what's read by it.
+  const APART = ["shared/doc-answers.js", "shared/docs-open.js", "own-code.js"];
   const at = (name) => join(here, name.startsWith("shared/") ? `../../${name}` : name);
   for (const name of READERS)
     for (const [, from] of readFileSync(at(name), "utf8").matchAll(/ from "\.\/([^"]+)";/g)) {

@@ -421,6 +421,12 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     it is, so `tc-side/clearing.js` has it clear from a timer, between draws, and an install makes it start over with that. `stress.mjs` says how many came in the middle of one. Less
     made in each draw and each quick timer still means fewer of them: what comes from the whole log is kept until the log changes, as
     `ofToday` in `tc-side/work.js` does.
+  - **Each panel goes in as one file**, which `herdr-app/bundle-mods.mjs` makes of it at an install with the Bun that `.bun-version` pins, and
+    without one it goes in as the files it is. Herdr reads, hashes and looks up a file again at every line that imports it, while the
+    window waits, and a panel has 400 to 1,500 of those: the first press on Changes took 1.1 to 1.8 seconds and now takes 0.09 (12/25).
+    Only a panel whose own code came out different is loaded again. A trace names a line of the installed `main.js`, and the nearest
+    `// herdr-app/…` over that line is the file it's from. The installed folder has beside it only what's read by name: pictures,
+    `link.js`, and the scripts Node runs with what they import. `win.mjs` and `try.sh` still put in every file, and `stress.mjs` one.
   - **An install stops the window for about a second**, since each panel with a changed file loads all its code again. So while someone is
     at the computer `./install.sh` waits for 20 seconds without a key or the pointer, five minutes at most, and puts every panel in at
     once, along with what other sessions pulled meanwhile. `./install.sh --now` doesn't wait, for a fix to something that's broken.
