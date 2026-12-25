@@ -92,6 +92,11 @@ export function findAll(node, accept, out = []) {
 
 // The arguments of the last call to a style method, like style(row, "h") -> 30;
 // true for one called with none, like border_1(), and undefined for one never called.
+// A view for `hear` (shared/tell.js), which listens only as long as its view lives: one nobody holds goes at any clean-up of memory, and
+// what's told after that is heard by no one.
+const views = [];
+export const heldView = () => views[views.push({}) - 1];
+
 export function style(node, method) {
   const call = node?.calls?.findLast(([name]) => name === method);
   if (!call) return undefined;

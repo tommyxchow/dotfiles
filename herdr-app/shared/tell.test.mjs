@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { host, loadMod } from "../test/fake-host.mjs";
+import { heldView, host, loadMod } from "../test/fake-host.mjs";
 
 const { hear, saveKept, tellKept, tellOrWrite, tellSame, toldKept, withoutTime } = await loadMod("../shared/tell.js");
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -16,7 +16,7 @@ test("a kept fact is there at once, reaches the panels that draw it alone, and s
   const heard = [],
     panel = (name, keys) => {
       const cx = { spawn: (task) => void task(cx) };
-      hear({}, cx, keys, () => heard.push(name));
+      hear(heldView(), cx, keys, () => heard.push(name));
     };
   panel("strip", ["bar", "lamp"]);
   panel("page", ["lamp"]);

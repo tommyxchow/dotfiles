@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import {
   style,
+  heldView,
   host,
   loadMod,
   find,
@@ -1029,7 +1030,7 @@ test("a page that comes back after a while hears what's shared again, though not
       share.tick(at);
       await settle();
     };
-  hear({}, { spawn: (run) => run({}) }, ["test.back"], () => heard++);
+  hear(heldView(), { spawn: (run) => run({}) }, ["test.back"], () => heard++);
   await ticks(10_000);
   await ticks(12_000);
   assert.equal(heard, 1);
@@ -1117,7 +1118,7 @@ test("what a tab's card or a session's window shows is told to that alone, not w
     () => true,
     { tells: true },
   );
-  hear({}, { spawn: (run) => run({}) }, ["test.card"], () => heard++);
+  hear(heldView(), { spawn: (run) => run({}) }, ["test.card"], () => heard++);
   const was = news();
   for (const [at, now] of [
     [1000, "Reading"],

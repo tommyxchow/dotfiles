@@ -125,8 +125,14 @@ async function filesPanel(state = {}) {
     key("s", "ctrl-s");
     await settled();
   };
-  return { panel, cx, settled, draw, key, open, type, press, strip, look, save };
+  return { panel, cx, settled, draw, drawing, key, open, type, press, strip, look, save };
 }
+
+test("the pencil says what it is before the file has loaded too", async () => {
+  const { panel, draw, drawing } = await filesPanel();
+  panel.show({ path: "a.js" }, drawing);
+  assert.equal(find(draw(), "edit-file").tip, "Edit");
+});
 
 test("the pencil makes the file one you can type in, and Ctrl+S saves it with the line endings it had", async () => {
   disk[`${ROOT}/a.js`] = "\uFEFFone\r\ntwo\r\n";

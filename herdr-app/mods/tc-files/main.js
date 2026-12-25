@@ -2651,7 +2651,7 @@ export default class Files extends View {
                 false,
                 t,
                 () => {},
-                remote ? { title: "Can't edit this", under: "It works only for files on this computer" } : null,
+                remote ? { title: "Can't edit this", under: "It works only for files on this computer" } : "Edit",
               ),
         )
         .child(

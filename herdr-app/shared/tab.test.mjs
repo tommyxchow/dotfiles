@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod } from "../test/fake-host.mjs";
+import { heldView, host, loadMod } from "../test/fake-host.mjs";
 
 // Its tooltip on one line.
 const heard = ({ says }) => [says.title, says.under].filter(Boolean).join(" · ");
@@ -288,7 +288,7 @@ test("going to and from a doc's tab writes nothing, which would draw every panel
   host.reset({ panes: [{ pane: "p1", tab: "t1", mod: "tc-docs" }] });
   globalThis.tcKept.facts.clear();
   let heard = 0;
-  hear({}, { spawn: (run) => run({}) }, [SHOWN], () => heard++);
+  hear(heldView(), { spawn: (run) => run({}) }, [SHOWN], () => heard++);
   const said = { path: "C:/a.md", title: "A" };
   sayDoc("p1", said);
   const written = host.state.shared[SHOWN];
