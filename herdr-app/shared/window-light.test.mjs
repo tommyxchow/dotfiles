@@ -2,13 +2,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { findAll, style } from "../test/fake-host.mjs";
+import { findAll, host, style } from "../test/fake-host.mjs";
 import { CORNER, pictures } from "../draw-light.mjs";
 import { COVERS, LIGHTS, strengthAt } from "./light-colors.js";
 
 const { theme } = await import("herdr"),
   { contrast, dress, mix } = await import("./look.js"),
   { LIGHT, brightLine, lineColor, onLight, sayLight, windowLight } = await import("./window-light.js"),
+  { sidePanel } = await import("./frame.js"),
+  { div } = await import("gpui-kit"),
   { hear } = await import("./tell.js");
 
 // Dark and light as they are, since the fakes' colors are only names.
@@ -120,14 +122,32 @@ test("the bright line is about as easy to see in red, green and calm", () => {
 test("one of the three shows, whole and at once, and all are there before they're needed", () => {
   const t = dress(theme());
   for (const stands of [...STANDS, null]) {
-    const pics = findAll(windowLight(t, { x: 480, y: 0 }, stands), (n) => style(n, "opacity") !== undefined);
+    const drawn = windowLight(t, { x: 480, y: 0 }, stands),
+      pics = findAll(drawn, (n) => style(n, "opacity") !== undefined);
+    assert.equal(findAll(drawn, (n) => style(n, "left") === -480).length, 1, "at its place in the window");
     assert.equal(pics.length, STANDS.length);
     assert.equal(pics.filter((n) => style(n, "opacity") === 1).length, stands ? 1 : 0);
-    for (const one of pics) {
-      assert.equal(style(one, "left"), -480, "at its place in the window");
-      assert.equal(style(one, "transition"), undefined);
+    for (const one of pics) assert.equal(style(one, "transition"), undefined);
+  }
+});
+
+// A piece ends on a whole pixel of the screen, or the next one starts a pixel later and the line has a hole there (Linux at 120%, 12/25).
+test("the pieces of the light meet on whole pixels however large the screen or the window draws them", () => {
+  const t = ours("dark"),
+    whole = (px, scale) => assert.ok(Math.abs(px * scale - Math.round(px * scale)) < 1e-6, `${px} at ${scale}`);
+  for (const zoom of [1, 1.1, 1.2, 1.5]) {
+    host.reset({ settings: { zoom } });
+    sayLight("needs");
+    const line = brightLine(t, { from: 8, to: 472, y: 8, ground: t.canvas, round: 16 }, "needs"),
+      panel = sidePanel(t, { y: 54, width: 480 }, div());
+    for (const scale of [1, 1.2, 1.25, 1.5, 1.75, 2, 2.25]) {
+      for (const piece of findAll(line, (n) => style(n, "h") === 1 && style(n, "left") !== undefined).slice(1))
+        whole(style(piece, "left"), scale * zoom);
+      for (const slice of findAll(panel, (n) => style(n, "overflow") === "hidden" && style(n, "top") > 0))
+        whole(style(slice, "top") + 54, scale * zoom);
     }
   }
+  host.reset();
 });
 
 test("the bright line runs along a box in pieces that meet, and isn't there before the light is", () => {

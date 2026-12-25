@@ -6,6 +6,7 @@
 // its own part of it, at its place in the window: the sidebar's and the row of tabs. What stands before it is in frame.js.
 
 import { div, image, svg } from "gpui-kit";
+import { settings } from "herdr";
 import { FRAME } from "./folded.js";
 import { isDark, mix, contrast } from "./look.js";
 import { across, at as part, box, down, solid } from "./shapes.js";
@@ -24,23 +25,33 @@ export function sayLight(stands) {
 
 const themeOf = (t) => (isDark(t) ? "dark" : "light");
 
-// The part of it a block has, whose top left corner is at `x`, `y` in the window.
+// The part of it a block has, whose top left corner is at `x`, `y` in the window. The picture's last rows are cut off: the light is gone by then,
+// and at some zooms its last one is a faint gray line.
 export const windowLight = (t, { x = 0, y = 0 } = {}, stands = lightNow()) =>
   div()
     .absolute()
     .inset_0()
     .overflow_hidden()
-    // All three are there from the start, so none has to be made at the moment it shows.
-    .children(
-      Object.keys(LIGHTS).map((id) =>
-        image(`mods/tc-docs/light-${id}-${themeOf(t)}.svg`)
-          .absolute()
-          .top(-y)
-          .left(-x)
-          .w(WIDE)
-          .h(TALL)
-          .opacity(id === stands ? 1 : 0),
-      ),
+    .child(
+      div()
+        .absolute()
+        .top(-y)
+        .left(-x)
+        .w(WIDE - 2)
+        .h(TALL - 2)
+        .overflow_hidden()
+        // All three are there from the start, so none has to be made at the moment it shows.
+        .children(
+          Object.keys(LIGHTS).map((id) =>
+            image(`mods/tc-docs/light-${id}-${themeOf(t)}.svg`)
+              .absolute()
+              .top(0)
+              .left(0)
+              .w(WIDE)
+              .h(TALL)
+              .opacity(id === stands ? 1 : 0),
+          ),
+        ),
     );
 
 // Small gray words that stand in it, in the Inbox's heading, where the usual gray is too faint.
@@ -71,6 +82,14 @@ export function shadeBeside(t, y) {
         .h(tall)
         .child(solid(box(0, 0, FRAME, tall, 0), across(part(t.canvas, 0), t.canvas))),
     );
+}
+
+// Where two pieces of it may meet: the nearest spot that's a whole pixel of the screen at the zoom you have, or one piece ends a pixel before
+// the next begins. A screen draws at 125, 150 or 175 percent and tells no panel, and 20 is a whole number of pixels at all of those.
+const MEET = 20;
+export function meets(px) {
+  const step = MEET / (settings()?.zoom ?? 1);
+  return Math.round(px / step) * step;
 }
 
 // ---- the bright line
@@ -114,14 +133,14 @@ export function brightLine(t, { from, to, y = 0, x = 0, ground, round = 0, cover
       ...new Set(
         [
           from,
-          ...[0.25, 0.5, 0.75, 1].map((s) => from + round / 2 + CORNER * s),
+          ...[1, 2, 3, 4].map((n) => from + n * MEET),
           ...Array.from({ length: STEPS + 1 }, (_, i) => from + ((end - from) * i) / STEPS),
-          ...[1, 0.75, 0.5, 0.25, 0].map((s) => to - round / 2 - CORNER * s),
-          to,
-        ].map(Math.round),
+          ...[4, 3, 2, 1].map((n) => to - n * MEET),
+        ].map((at) => from + meets(at - from)),
       ),
+      end, // Nothing goes on after it.
     ]
-      .filter((at) => at >= from && at <= end)
+      .filter((at, i, all) => (at === end ? i === all.length - 1 : at >= from && at < end))
       .sort((a, b) => a - b);
   return div()
     .absolute()

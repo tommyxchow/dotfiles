@@ -12,7 +12,7 @@ import { COVERS } from "./light-colors.js";
 import { floats, insideOf } from "./sidebar.js";
 import { apart } from "./gaps.js";
 import { at as part, box, down, solid } from "./shapes.js";
-import { brightLine, shadeBeside, windowLight } from "./window-light.js";
+import { brightLine, meets, shadeBeside, windowLight } from "./window-light.js";
 import { windowTall } from "./motion.js";
 
 export { FRAME, floats, insideOf };
@@ -51,7 +51,9 @@ export function sidePanel(t, { y, width, narrow }, el) {
             .h(high)
             .child(solid(it, fill, ring)),
         );
-  const steps = [...COVERS, [high, 1]].filter(([from]) => from <= high);
+  const steps = [...COVERS.map(([at, some]) => [at && meets(edge + at) - edge, some]), [high, 1]].filter(
+    ([from]) => from <= high,
+  );
   return (
     div()
       .relative()
