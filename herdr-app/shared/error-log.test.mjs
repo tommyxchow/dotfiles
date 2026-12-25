@@ -73,14 +73,12 @@ test("each part of a panel that's cut off has its own line, so HQ hears of a sec
   for (const id of ["asked", "asked", "today", null]) cuts(id);
   await saveErrors();
   const lines = at.all().filter(({ says }) => says === CUT);
-  assert.deepEqual(
-    lines.map(({ panel, count }) => [panel.split(" ").at(-1), count]),
-    [
-      ["asked", 2],
-      ["today", 1],
-      [panelIn(""), 1],
-    ],
-  );
+  // The newest is first, and which that is depends on whether the clock ticked in between.
+  assert.deepEqual(Object.fromEntries(lines.map(({ panel, count }) => [panel.split(" ").at(-1), count])), {
+    asked: 2,
+    today: 1,
+    [panelIn("")]: 1,
+  });
   assert.equal(new Set(lines.map(({ key }) => key)).size, 3);
 });
 
