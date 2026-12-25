@@ -127,7 +127,6 @@ const headed = (t, { px, rows: [top] }) => {
 // By the name of the part's function: what it's headed, what stands for its rows, and whether it's only ever about today, so tomorrow it has no
 // room to hold. All but what needs you come out of the log.
 const LATE = {
-  shipped: ["Shipped", listOf(LINE_PAD), true],
   needs: [null, headed], // Its headline is what it waits for.
   asked: ["Your requests", listOf(8)],
   wrong: ["Went wrong", listOf(LINE_PAD)],

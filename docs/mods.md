@@ -72,8 +72,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **"You can go"** on Home and in HQ's row is one rule, `shared/leave.js`. HQ's `hq-wait.sh` writes which sessions it listens
   for to `~/.local/state/hq/can-go.json`, and each draw holds that against the live ones, so whatever the file didn't expect takes the
   words away. With no HQ nothing is said. To see it in a private window, write that file there with the sessions' addresses.
-- **What shipped** is one list, `shared/shipped.js`, for the count in HQ's row and its card (`tc-side/shipped-card.js`), Home's list and its count for
-  today, and the parade, so no two can disagree. It counts a change once however many sessions closed on it, and Activity's filter for what shipped lists the same.
+- **What shipped** is one list, `shared/shipped.js`, for the count in HQ's row and its card (`tc-side/shipped-card.js`)
+  and the parade, so no two can disagree. It counts a change once however many sessions closed on it, and Activity's filter for what shipped lists the same.
 - **The Bay's hills** are one drawing in two places: at the sidebar's bottom (`tc-side/town-strip.js`), and on the card behind the count of what
   shipped (`shipped-card.js`), which is on "N shipped today" in HQ's row, or on "N today" in Activity's heading while no row of HQ's in sight has it.
   `town-scene.js` paints it, as shapes: no picture, no file and no other program. What makes it the Bay is all in `town-bay.js`: `HOURS` and

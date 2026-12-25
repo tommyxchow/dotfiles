@@ -22,7 +22,6 @@ import { LEAVING, SETTLES, agentsLine, needs, headlineOf } from "./home-needs.js
 import { HIDDEN, WORDS } from "./home-parts.js";
 import { repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
-import { shipped } from "./home-shipped.js";
 import { HomeSkeleton, isLate } from "./home-skeleton.js";
 import { loose, steps } from "./home-steps.js";
 import { table } from "./home-table.js";
@@ -80,8 +79,6 @@ export const SECTIONS = {
     reviews,
     loose,
   ]),
-  // Under those where there are two columns, and at the end where there's one.
-  more: kept([shipped]),
   side: kept([
     // Activity has the day by the hour.
     // The Inbox and the Docs page have what there is to read.
@@ -580,7 +577,6 @@ export class HomePage {
         .gap(at.short ? SECTION_SHORT : SECTION)
         .children(parts);
     const main = draw(SECTIONS.main),
-      more = draw(SECTIONS.more),
       all = draw(SECTIONS.side),
       half = at.abreast ? Math.ceil(all.length / 2) : all.length,
       sides = [all.slice(0, half), all.slice(half)].filter((parts) => parts.length);
@@ -592,7 +588,6 @@ export class HomePage {
           ...SECTIONS.side
             .map((part) => this.part(t, { ...view, at: { ...at, side: at.main } }, part, cx, wideName(part)))
             .filter(Boolean),
-          ...more,
         ],
         at.main,
       );
@@ -602,14 +597,11 @@ export class HomePage {
       return h_flex()
         .items_start()
         .gap(at.gap)
-        .child(column([...main, ...more], at.main))
+        .child(column(main, at.main))
         .children(
           side.map((one) => one.pt(4).on_size_change((size, cx) => this.sideIs(size.height, this.linesShown(), cx))),
         );
-    return column(
-      [...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : []), ...more],
-      at.main,
-    );
+    return column([...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : [])], at.main);
   }
 
   // Every agent, one way or the other, under how they stand. The switch isn't there with nothing to switch, and until the
