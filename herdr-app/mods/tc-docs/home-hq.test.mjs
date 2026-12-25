@@ -1,12 +1,14 @@
 // HQ's card over the agents on Home, through the whole page.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, findAll, host, loadMod, text, focus_handle } from "../../test/fake-host.mjs";
+import { find, findAll, host, loadMod, style, text, focus_handle } from "../../test/fake-host.mjs";
 import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
   { stepsOf } = await loadMod("../shared/steps.js"),
-  { countOf } = await loadMod("tc-docs/home-hq.js");
+  { CHARACTERS, overhead, reaches } = await loadMod("tc-docs/characters.js"),
+  { HOLIDAYS } = await loadMod("tc-docs/holidays.js"),
+  { countOf, lineOf } = await loadMod("tc-docs/home-hq.js");
 const agent = (name, state = "working", more = {}) => ({
   address: name,
   name,
@@ -171,6 +173,21 @@ test("one count is under HQ's name: what needs you, or else what works, and neve
     assert.equal((await on([needs, agent("c"), waits])).length, 1);
     assert.equal((await on([waits])).length, 0, "the name stands alone");
   }
+});
+
+test("on any day the highlight in HQ's line clears the tallest hat, a tool and a name by the same room, and the card's edge", async () => {
+  for (const on of [null, ...HOLIDAYS]) {
+    const { top, tall } = lineOf(on);
+    for (const icon of Object.keys(CHARACTERS))
+      assert.ok(top - reaches({ app: { icon } }, 30, on) >= 8, `${icon} on ${on?.name}`);
+    assert.ok(top - overhead(30, on) >= 8 && overhead(30, on) >= 5, "and what it holds, which reaches 5 over it");
+    assert.equal(tall - top - 30 - 16, 6, "a name's own line has 2 more under its descenders");
+  }
+  const page = (await home([agent("one"), agent("asks", "blocked")])).draw(),
+    { top, tall } = lineOf();
+  for (const id of ["crew-one-face", "crew-asks-face"])
+    assert.deepEqual([style(find(page, id), "h"), style(find(page, id), "pt")], [tall, top]);
+  assert.equal(style(find(page, "hq-line"), "h"), tall, "the same at rest, so nothing moves");
 });
 
 test("those that need you stand as the cards that ask you have them, and the agents' cards go to the others first", async () => {

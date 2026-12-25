@@ -5,7 +5,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { WALK, character } from "./characters.js";
+import { WALK, character, overhead, reaches } from "./characters.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { goTo } from "./home-parts.js";
 import { AGENT_X, AGENT_Y, GOAL, SMALL, WALKER, WALKERS } from "./home-style.js";
@@ -25,8 +25,13 @@ const BIG = 36,
   PLACE = 64,
   PLACE_MOST = 120,
   NAME = 16,
-  MARK = 12,
-  HAT = 6; // Over their heads, for what they wear on a holiday.
+  MARK = 12;
+// The highlight of one: the room it has over the tallest hat of the day, under its name, whose line has 2 more under its descenders, and
+// beside a name that's cut. Then how far it stays from the card's own edge.
+const OVER = 8,
+  UNDER = 6,
+  ASIDE = 6,
+  EDGE = 8;
 // The room HQ has beside the line, for two digits of "need you", how far that is from it, or the first one's red dot would read as one more
 // count, how tall its name is with the count, and the least of it a line beside them is worth.
 const WORDS = 164,
@@ -37,7 +42,12 @@ const WORDS = 164,
 const MORE = 44,
   MORE_GAP = 8,
   MORE_NAMED = 8;
-export const LINE_TALL = HAT + WALKERS["icons/claude.svg"].size + NAME;
+// Where they stand in the line, from its top, and how tall it is, `on` a holiday or not.
+const TALL = WALKERS["icons/claude.svg"].size;
+export function lineOf(on) {
+  const top = OVER + overhead(TALL, on);
+  return { top, tall: top + TALL + NAME + UNDER };
+}
 
 // The one count under its name: "3 need you", or else "9 working", or null, when the name says enough. More than one stuck out past
 // the name with nothing over it, and one that only waits needs nothing of you.
@@ -64,24 +74,23 @@ const stands = (t, agent, how) =>
   agent.app?.icon ? [character(t, agent, () => appIcon(agent.app, how.size, t), how)] : [];
 
 // One of the line, the `i`th from its start. Its state is at its shoulder, clear of what it holds and wears, and only where that asks something of you.
-function one(t, view, agent, i, wide) {
+function one(t, view, agent, i, wide, { top, tall }) {
   const { address, name, state, steps } = agent,
     { size } = WALKERS[agent.app?.icon] ?? WALKER,
     id = `crew-${address}`,
     pace = t.motion?.walks?.(id, i, WALK) ?? HELD,
     now = steps?.find(({ at }) => at === "now"),
-    loud = ["blocked", "wrong"].includes(state),
-    tall = WALKERS["icons/claude.svg"].size;
+    loud = ["blocked", "wrong"].includes(state);
   const face = v_flex()
     .id(`${id}-face`)
     .w(wide)
-    .h(LINE_TALL)
+    .h(tall)
     .items_center()
-    .pt(HAT)
+    .pt(top)
     .child(
       h_flex()
         .relative()
-        .h(tall)
+        .h(TALL)
         .flex_none()
         .items_end()
         .children(stands(t, agent, { size, id, card: id, turn: i, entries: view.log.entries, tool: now?.id ?? null }))
@@ -89,7 +98,7 @@ function one(t, view, agent, i, wide) {
     )
     .child(
       div()
-        .w(wide - 8)
+        .w(wide - 2 * ASIDE)
         .h(NAME)
         .line_height(`${NAME}px`)
         .text_size(SMALL)
@@ -124,17 +133,17 @@ function one(t, view, agent, i, wide) {
 }
 
 // Those with no place, as tall as the ones that stand: "+2", with their names on a tooltip, and a press opens the page with every one.
-function rest(t, view, left) {
+function rest(t, view, left, { top }) {
   const { key, keyOver, keyPress } = lookOf(t),
     names = left.slice(0, MORE_NAMED).map(({ name }) => name),
     more = left.length - names.length;
   return div()
     .absolute()
-    .top(HAT)
+    .top(top)
     .child(
       faced(t, "crew-more", h_flex().id("crew-more"), { face: key, over: keyOver, press: keyPress })
         .w(MORE)
-        .h(WALKERS["icons/claude.svg"].size)
+        .h(TALL)
         .items_center()
         .justify_center()
         .text_size(TEXT)
@@ -174,6 +183,7 @@ export function hqLine(view, room) {
 }
 export function hqCard(t, view, { hq, room, inside, beside, wide, shown, left }) {
   const said = countOf(view.crew.all),
+    line = lineOf(),
     { box, card: fill, cardOver, cardPress } = lookOf(t),
     go = () => goTo(hq.address);
   const who = h_flex()
@@ -201,11 +211,11 @@ export function hqCard(t, view, { hq, room, inside, beside, wide, shown, left })
     .id("hq-line")
     .relative()
     .w(wide * shown.length + (left.length ? MORE_GAP + MORE : 0))
-    .h(LINE_TALL)
+    .h(line.tall)
     .flex_none()
-    .when(!beside, (e) => e.ml(-4)) // Its first name starts where the card's words do.
-    .children(shown.map((agent, i) => one(t, view, agent, i, wide)))
-    .when(left.length > 0, (e) => e.child(rest(t, view, left).left(shown.length * wide + MORE_GAP)));
+    .when(!beside, (e) => e.ml(-ASIDE)) // Its first name starts where the card's words do.
+    .children(shown.map((agent, i) => one(t, view, agent, i, wide, line)))
+    .when(left.length > 0, (e) => e.child(rest(t, view, left, line).left(shown.length * wide + MORE_GAP)));
   const id = "agent-hq";
   return lifted(
     t,
@@ -225,7 +235,9 @@ export function hqCard(t, view, { hq, room, inside, beside, wide, shown, left })
       .child(
         (beside ? h_flex().items_center().justify_between() : v_flex().gap(8))
           .px(AGENT_X)
-          .py(AGENT_Y)
+          .pb(EDGE)
+          // Alone on top, HQ has its own hat clear of the edge too.
+          .pt(beside ? EDGE : Math.max(AGENT_Y, Math.ceil(reaches({ app: hq.program }, BIG)) + EDGE / 2))
           .child(who)
           .child(others),
       ),

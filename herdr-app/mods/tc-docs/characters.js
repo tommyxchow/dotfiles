@@ -102,6 +102,17 @@ export function reaches({ app }, size, on = holiday()) {
   return (-Math.min(who.head, POINTER_TOP, ...tops) * size) / 24;
 }
 
+// The most any of them comes up over its square on such a day, in whole px, so a line of them stays as tall whoever stands in it: a hat, a
+// tool, or the zs of one asleep, which start higher over a hat.
+export const overhead = (size, on = holiday()) =>
+  Math.ceil(
+    Math.max(
+      (TOOL_UP * size) / 24,
+      on ? 8 : 6,
+      ...Object.keys(CHARACTERS).map((icon) => reaches({ app: { icon } }, size, on)),
+    ),
+  );
+
 // One of its poses, or how it `stands`, with what it wears today over and behind it.
 function dressed(t, who, name, body, size, today) {
   const { is, wears = [] } = today ?? {},
