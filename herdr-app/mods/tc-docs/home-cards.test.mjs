@@ -155,6 +155,56 @@ test("a card that's open says what's true now, of which the page is told without
   }
 });
 
+test("what an agent at work says next is on its card without the page being drawn", async () => {
+  const { tell } = await loadMod("../shared/tell.js"),
+    [menu, asks] = [agent("menu", "working", { says: "Reading" }), agent("asks", "blocked", { says: "Which one?" })],
+    page = await home([menu, asks]),
+    told = (...agents) => tell(WORK, { at: Date.now() + 1000, agents, loose: [] }, { quiet: true }),
+    part = () => page.it.views.views.get("agents").entity,
+    asked = [],
+    tick = () => {
+      asked.length = 0;
+      page.it.followCard({ notify: (view) => asked.push(view === part() ? "the agents" : "all") });
+      return asked.join();
+    };
+  try {
+    told(menu, asks);
+    page.draw();
+    assert.match(text(part()), /Reading/);
+    told({ ...menu, says: "Building it" }, asks);
+    assert.equal(tick(), "the agents");
+    const now = text(part());
+    assert.match(now, /Building it/);
+    assert.doesNotMatch(now, /Reading/);
+    assert.match(now, /Which one\?/);
+    assert.equal(tick(), "", "and only once");
+    told({ ...menu, says: "Building it", context: { percent: 40 } }, asks);
+    assert.equal(tick(), "", "nor for what only an opened card has");
+    told({ ...menu, says: "While Agents is open" }, asks);
+    page.it.followCard({ notify: () => assert.fail("its cards aren't on screen") }, "agents");
+    page.it.had.set("agents", { any: false });
+    told({ ...menu, says: "In a project that isn't shown" }, asks);
+    assert.equal(tick(), "", "nor with no cards there");
+  } finally {
+    globalThis.tcTold.by.delete(WORK);
+  }
+});
+
+test("an agent that says something new stays one and the same in every list of them", async () => {
+  const { sayingNow } = await loadMod("../shared/home-data.js"),
+    [menu, asks] = [agent("menu", "working", { says: "Reading" }), agent("asks", "blocked", { says: "Which one?" })],
+    saying = sayingNow({
+      agents: [
+        { ...menu, says: "Building" },
+        { ...asks, says: "Another" },
+      ],
+    }),
+    [all, line] = [[menu, asks].map(saying), [asks, menu].map(saying)];
+  assert.equal(all[0].says, "Building");
+  assert.equal(all[0], line[1], "or its pictures would be looked up twice");
+  assert.equal(all[1], asks, "one that waits for you comes with the page");
+});
+
 test("a card opened after a turn has that turn's last words, which the page wasn't drawn for", async () => {
   const { tell } = await loadMod("../shared/tell.js"),
     was = agent("ended", "done", { said: "Of the turn before." }),

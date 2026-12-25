@@ -33,7 +33,7 @@ import { switchPx, switcher, textButton } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
 import { dayFacts } from "./shared/day-facts.js";
 import { dayOf, uncarded } from "./shared/activity.js";
-import { LOOSE, NEEDS, STALE_MS, WORK, homeData } from "./shared/home-data.js";
+import { LOOSE, NEEDS, STALE_MS, WORK, homeData, sayingNow, saysNow } from "./shared/home-data.js";
 import { quiets, tell, told, wake } from "./shared/tell.js";
 import { Pressed } from "./answer-rows.js";
 import { HomeWords } from "./home-words.js";
@@ -274,7 +274,7 @@ export class HomePage {
     if (id === HOME) this.looked.tick();
     if (id === HOME && this.parade.waits && this.atTop(looking)) cx.notify();
     if ([this.held, this.heldRows].filter((list) => list.tick()).length) cx.notify();
-    this.followCard(cx);
+    this.followCard(cx, id);
     this.data.tick(cx);
     this.skeleton.tick();
     this.looks.tick(cx);
@@ -286,11 +286,14 @@ export class HomePage {
       cx.notify();
     }
   }
-  // An agent's card that's open goes on saying what's true now, which the page isn't drawn for. Only the part that has it is.
-  followCard(cx) {
+  // What the agents at work say, and all that an open card of one has, goes on being what's true now, which the page isn't drawn for (`onHome`).
+  // Only the part that has them is.
+  followCard(cx, id = HOME) {
+    if (id !== HOME) return; // Agents is drawn for all of it.
     const { on, heard } = this.cards,
-      part = /^(home|crew)-/.test(on ?? "") && this.views.views.get(agents.name)?.entity;
-    if (part && heard !== quiets()) cx.notify(part);
+      part = this.had.get(agents.name)?.any && this.views.views.get(agents.name)?.entity,
+      isOld = /^(home|crew)-/.test(on ?? "") && heard !== quiets();
+    if (part && (isOld || (this.saysDrawn && this.saysDrawn !== saysNow(homeData(WORK))))) cx.notify(part);
   }
   // Whether someone sees the room over Home's headline.
   atTop(looking) {
@@ -503,7 +506,14 @@ export class HomePage {
       view.motion.forget(LEAVING); // From before it had a view.
     }
     this.looks.cx = this.cx;
-    return part(t, this.within(t, view), motion.cx);
+    const its = this.within(t, view);
+    if (part !== agents) return part(t, its, motion.cx);
+    // The page's copy of them is from its own last draw.
+    const work = homeData(WORK);
+    this.saysDrawn = saysNow(work);
+    const saying = sayingNow(work),
+      crew = Object.entries(view.crew).map(([name, them]) => [name, Array.isArray(them) ? them.map(saying) : them]);
+    return part(t, { ...its, crew: Object.fromEntries(crew) }, motion.cx);
   }
   // The page's `view` for what `t` draws, whose presses go through `onPage` where that has a view of its own.
   within({ motion }, view) {

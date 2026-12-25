@@ -20,17 +20,29 @@ export const homeData = (key) => told(key) ?? shared(key) ?? null;
 // `context`, `work` and `did` as shared/agent-card.js's `drawn` takes them. `finished` is the last thing it finished since it started, { title, at, kind }, or null, with `kind` "shipped" or "read", a doc. `loose` is work none of these agents has, a helper's too: { id, name, number, icon, hue, state, says, counts, url, address, by }, where `counts` are the lines one not committed has and `by` names the sessions it could be from, like a helper or the agents sharing a folder (work-rows.js).
 export const WORK = "tc.home.work";
 // What of an agent only the card that opens on it has, and the Agents page. Nearly every other piece of news is of one of these, and each had
-// all of Home draw (2026-12-25). What one that asks you has in hand is on its card in the Inbox's list, so only one at work leaves that out.
+// all of Home draw (2026-12-25). What one that asks you says and has in hand is on its card in the Inbox's list, so only one at work leaves those
+// out: Home's own cards draw what that one says by themselves (`followCard` in home-page.js).
 const OPENED = new Set(["context", "time", "stepBegan", "worked", "quiet", "model", "did", "said"]),
-  IN_HAND = new Set(["holds", "work"]);
+  IN_HAND = new Set(["holds", "work", "says"]);
+const isAtWork = ({ state }) => state === "working";
+// What the ones at work say now, as one string, and what gives an agent of an older list with that.
+export const saysNow = (value) =>
+  JSON.stringify(value?.agents?.filter(isAtWork).map(({ address, says }) => [address, says]) ?? []);
+export function sayingNow(value) {
+  const says = new Map(value?.agents?.filter(isAtWork).map((agent) => [agent.address, agent.says])),
+    made = new Map(); // One copy of each, since a page takes two for two agents.
+  return (agent) => {
+    if (!isAtWork(agent) || !says.has(agent.address) || says.get(agent.address) === agent.says) return agent;
+    if (!made.has(agent)) made.set(agent, { ...agent, says: says.get(agent.address) });
+    return made.get(agent);
+  };
+}
 export const onHome = (value) =>
   value && {
     ...value,
     agents: value.agents?.map((agent) =>
       Object.fromEntries(
-        Object.entries(agent).filter(
-          ([name]) => !OPENED.has(name) && !(agent.state === "working" && IN_HAND.has(name)),
-        ),
+        Object.entries(agent).filter(([name]) => !OPENED.has(name) && !(isAtWork(agent) && IN_HAND.has(name))),
       ),
     ),
   };

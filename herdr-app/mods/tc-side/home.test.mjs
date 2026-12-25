@@ -1650,15 +1650,22 @@ test("what only an agent's opened card has doesn't draw Home, unless it asks you
     nav = { address: "nav", state: "working", says: "On it", time: "3m", holds: [], work: [], context: null, did: [] },
     drawsFor = (more, was = nav) =>
       JSON.stringify(onHome({ agents: [was] })) !== JSON.stringify(onHome({ agents: [{ ...was, ...more }] }));
-  for (const more of [{ time: "4m" }, { context: { percent: 40 } }, { did: ["a"] }, { holds: ["+2"], work: [{}] }])
+  for (const more of [
+    { time: "4m" },
+    { context: { percent: 40 } },
+    { did: ["a"] },
+    { holds: ["+2"], work: [{}] },
+    { says: "Next" },
+  ])
     assert.equal(drawsFor(more), false, Object.keys(more).join());
-  for (const more of [{ says: "Done" }, { state: "done" }, { steps: [] }, { doc: { path: "a" } }])
+  for (const more of [{ state: "done" }, { steps: [] }, { doc: { path: "a" } }])
     assert.equal(drawsFor(more), true, Object.keys(more).join());
   assert.equal(
     drawsFor({ holds: ["+2"] }, { ...nav, state: "blocked" }),
     true,
     "its card at the top says what it holds",
   );
+  assert.equal(drawsFor({ says: "Which one?" }, { ...nav, state: "blocked" }), true, "and what it asks");
   assert.equal(onHome(null), null);
 });
 test("a long list of agents doesn't copy a shared list again for each session", async (t) => {
