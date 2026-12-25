@@ -34,7 +34,9 @@ export function projectsIn({ agents, folders, entries, spaces, panes }, now = Da
     if (daysAgo(at, now) > 0) break;
     if (repo) live.add(asLive(repo));
   }
-  for (const { repo, by } of entries) if (repo && by) names[by.toLowerCase()] ??= asLive(repo);
+  // HQ has a hand in all of them, so one thing it did in a repo doesn't make the rest that one's.
+  for (const { repo, by } of entries)
+    if (repo && by && by.toLowerCase() !== "hq") names[by.toLowerCase()] ??= asLive(repo);
   const hqs = new Set(agents.filter(({ isHq }) => isHq).map(({ folder }) => folder)),
     tabs = new Map(spaces.flatMap((space) => (space.tabs ?? []).map((tab) => [tab.id, space.id]))),
     to = {};

@@ -25,7 +25,7 @@ import { Reviews } from "./reviews.js";
 import { isOnlyHere, onHome, saysOf, whyOf } from "./only-here.js";
 import { Work, hueName, hueOf, linesOf, ofToday } from "./work.js";
 import { dayOf } from "./shared/activity.js";
-import { dayRows, moreSays, tellDay, titleIn } from "./day-rows.js";
+import { allSays, dayRows, moreSays, tellDay, titleIn } from "./day-rows.js";
 import { kindsOn, manyIn } from "./shared/today.js";
 import { pickedOf, shippedAs } from "./shared/stories.js";
 import { CUSTOM } from "./shared/custom.js";
@@ -64,7 +64,7 @@ import { LINKS, linkKey } from "./shared/links.js";
 import { OUT_PX, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
-import { textPx } from "./shared/lines.js";
+import { textPx, wordLines } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { ROWS } from "./shared/skeleton.js";
 import { Waits, rowBars } from "./shared/waits.js";
@@ -978,17 +978,13 @@ export class Sections {
   entrySays({ entry, title, more }, { room, time, usual }) {
     if (!entry) return { place: "", count: "", title };
     const place = inRepo(entry, true, usual);
-    const beside = (count) => {
-      // What its title has beside the rest of the line.
-      const left = [place, count].filter(Boolean).reduce((left, says) => left - COUNT_GAP - textPx(says, TEXT), room),
-        wide = time ? left - GAP * (count ? 2 : 1) - textPx(time, TEXT) : left;
-      return { place, count, title: title ? titleIn(entry, title, wide) : shortTitleOf(entry, wide) };
-    };
-    // Of what there's more, where the title has as many words beside that as beside the number alone.
-    const [says, least = says] = moreSays(more).map(beside);
-    return !says ? beside("") : says.title === least.title ? says : least;
+    // What its title has beside the rest of the line.
+    const count = allSays([entry, ...more]),
+      left = [place, count].filter(Boolean).reduce((left, says) => left - COUNT_GAP - textPx(says, TEXT), room),
+      wide = time ? left - GAP * (count ? 2 : 1) - textPx(time, TEXT) : left;
+    return { place, count, title: title ? titleIn(entry, title, wide) : shortTitleOf(entry, wide) };
   }
-  // One line: what kind, what came of a piece of work in as many words as fit whole (short-title.js), how much more of it there is, and when. It starts at the heading's edge and
+  // One line: what kind, what came of a piece of work in as many words as fit whole (short-title.js), how much it all comes to, and when. It starts at the heading's edge and
   // has its time at the end, as every other list here does. The icons sit on a line that joins the day, so it
   // reads down as one. Whose it was is in the card. A click opens it on the Docs page.
   entry(t, row, has) {
@@ -1055,7 +1051,7 @@ export class Sections {
         )
         .when(Boolean(time), (el) =>
           el.child(
-            line(time)
+            line(figures(time, TEXT))
               .when(Boolean(count), (one) => one.ml(GAP))
               .flex_none()
               .text_color(lookOf(t).faint),
@@ -1126,7 +1122,11 @@ export class Sections {
                   v_flex()
                     .flex_1()
                     .min_w(0)
-                    .child(line(capital(one.title)).text_color(won ? t.dim : t.foreground))
+                    .children(
+                      wordLines(capital(one.title), TEXT, CARD - 2 * CARD_SIDE - COLUMN - GAP - 60, 2).map((words) =>
+                        line(words).text_color(won ? t.dim : t.foreground),
+                      ),
+                    )
                     .children(won ? [line(won).text_color(t.foreground)] : []),
                 )
                 .child(line(day(one.at, { now })).flex_none().text_color(t.dim));
@@ -1137,7 +1137,7 @@ export class Sections {
               div()
                 .pl(COLUMN)
                 .text_color(t.dim)
-                .child(`and ${decided.length - EARLIER} more in Activity`),
+                .child(`${decided.length - EARLIER} more in Activity`),
             ),
           ),
       ],
@@ -1218,7 +1218,7 @@ export class Sections {
             .pt(8)
             .border_t(1)
             .border_color(t.border)
-            .child(div().text_color(t.dim).child(moreSays(more)[0]))
+            .child(div().text_color(t.dim).child(moreSays(more)))
             .children(
               more.slice(0, EARLIER).map((one) =>
                 h_flex()
@@ -1239,7 +1239,7 @@ export class Sections {
                 div()
                   .pl(INDENT_PX)
                   .text_color(t.dim)
-                  .child(`and ${more.length - EARLIER} more in Activity`),
+                  .child(`${more.length - EARLIER} more in Activity`),
               ),
             ),
       ],

@@ -44,6 +44,15 @@ test("a worker with no tab is in its repo's project, wherever its worktree is, a
   assert.deepEqual(found.of, { "t-nav": "shop", "t-export": "billing" });
 });
 
+test("something HQ did in a repo doesn't put all it did there", () => {
+  const entries = [
+      { by: "hq", repo: "shop", at: NOW },
+      { by: "nav", repo: "shop", at: NOW },
+    ],
+    { names } = projectsIn({ ...base, agents: [], entries }, NOW);
+  assert.deepEqual([names.hq, names.nav], [undefined, "shop"]);
+});
+
 test("HQ alone in a repo doesn't put that one on the go beside the one its worker is in", () => {
   const found = projectsIn(
     { ...base, agents: [agent("hq", main("shop"), { isHq: true }), agent("export", tree("billing", "export"))] },

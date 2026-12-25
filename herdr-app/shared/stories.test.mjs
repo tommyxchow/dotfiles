@@ -390,13 +390,18 @@ test("the day's few words step aside once two big things went live after them, a
       at: when,
       kind,
       day,
-      asks: Array(many).fill({}),
+      asks: Array(many).fill({ stands: kind === "shipped" ? "live" : "done", went: when }),
+      entries: [],
     }),
     said = { now: "Frosty reaches your iPhone. The town has seasons.", at: 100 },
     small = [1, 2, 3, 4].map((n) => story(100 + n, 2));
   assert.ok(stillSays(said, [story(90, 9), story(95, 9), ...small]), "big ones it could know of, and small ones");
   assert.ok(stillSays(said, [story(120, 3), ...small]), "one more leaves it true");
   assert.ok(stillSays(said, [story(120, 3), story(130, 5, "wrong")]));
+  const answered = [story(90, 3), story(95, 4)].map((one) => ({ ...one, at: 140 }));
+  assert.ok(stillSays(said, [...answered, ...small]), "an answer or a small fix after it isn't big");
+  const marked = [story(110, 3), story(120, 4)].map((one) => ({ ...one, entries: [{ kind: "shipped", at: 95 }] }));
+  assert.ok(stillSays(said, marked), "nor is one that was live before it and only marked so after");
   const later = [story(120, 3), story(130, 5), ...small];
   assert.ok(!stillSays(said, later));
   assert.deepEqual(headlineOf(said.now), { title: "Frosty reaches your iPhone", rest: "The town has seasons." });
@@ -433,7 +438,26 @@ test("a place opens with what went wrong, then with the most of what you asked f
   assert.equal(name, "Inbox");
   assert.deepEqual(
     stories.map(({ by }) => by),
-    ["bad", "calm", "skip", "dot"],
+    ["bad", "calm", "dot", "skip"],
+  );
+});
+
+test("a big place's first few are its most asked for, by their time after the first", () => {
+  const story = (id, at, asks = 0) => ({ id, at, place: "Inbox", kind: "shipped", asks: Array(asks).fill({}) }),
+    [{ stories }] = placesOf([
+      ...[story("fix1", 90), story("big", 10, 3), story("one", 20, 1), story("two", 80, 1), story("fix2", 70)],
+      story("three", 5, 1),
+    ]);
+  assert.deepEqual(
+    stories.map(({ id }) => id),
+    ["big", "two", "one", "fix1", "fix2", "three"],
+  );
+});
+
+test("an old and a new number stay in one sentence", () => {
+  assert.equal(
+    headlineOf("A doc opens in 40 ms vs. 120 ms before. The rest waits.").title,
+    "A doc opens in 40 ms vs. 120 ms before",
   );
 });
 
@@ -480,5 +504,7 @@ test("what a place folds away says what it is only where that's known", () => {
   assert.equal(restSays([fix, fix, made]), "3 more, mostly small fixes");
   assert.equal(restSays([fix, made]), "2 more");
   assert.equal(restSays([pick, pick]), "2 more picks");
-  assert.equal(restSays([story("done"), story("done")]), "2 more answers");
+  const ended = (stands) => ({ ...story("done"), asks: [{ stands }] });
+  assert.equal(restSays([ended("answered"), ended("answered")]), "2 more answers");
+  assert.equal(restSays([ended("answered"), ended("done")]), "2 more", "a job done is no answer");
 });

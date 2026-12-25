@@ -204,8 +204,8 @@ function outcome(words) {
   return said.get(words);
 }
 export { shippedAs };
-// The first of some sentences, and what's left. A sentence ends at a mark before a capital or a digit, so "e.g. this" and "v2.1" don't end one.
-const SENTENCE_END = /(?<=[.!?]["”’')\]]*)\s+(?=["“'(]?[\p{Lu}\d])/u,
+// The first of some sentences, and what's left. A sentence ends at a mark before a capital or a digit, so "e.g. this" and "v2.1" don't end one, and neither does "40 ms vs. 120 ms".
+const SENTENCE_END = /(?<!\b(?:vs|approx|ca|e\.g|i\.e)\.)(?<=[.!?]["”’')\]]*)\s+(?=["“'(]?[\p{Lu}\d])/u,
   bare = (words) => words.replace(/\s*https?:\/\/\S+/g, "").trim(); // Its links have a row of their own.
 const parted = (words) => {
   const [first = "", ...rest] = bare(words).split(SENTENCE_END);
@@ -395,26 +395,24 @@ function told(story) {
     asIs: title === ask?.title, // Which says nothing of what came of it.
     kind: trouble
       ? "wrong"
-      : (ship?.kind ??
-        (asks.length
-          ? asks.some(({ stands }) => stands === "live")
-            ? "shipped"
-            : "done"
-          : first
-            ? "decided"
-            : entries[0].kind)),
+      : (ship?.kind ?? (asks.length ? (went.length ? "shipped" : "done") : first ? "decided" : entries[0].kind)),
     repo: [...entries, ...decisions.flatMap((one) => one.entries)].find(({ repo }) => repo)?.repo ?? "",
     areas: entries.flatMap(({ areas = [] }) => areas),
   };
 }
 
 // Whether HQ's few words on a day still say what it was about: one more big thing leaves them true, and with a second the day has moved on.
-// `stories` are all of that day's, and a big one did this many of the things you asked for.
+// `stories` are all of that day's, and a big one put this many of the things you asked for live since: an answer or a small fix after them changes nothing.
 const BIG = 3,
   MOVED_ON = 2;
 export const SUMS_UP = 5; // How many stories make a day that a few words help with.
 export const stillSays = ({ at }, stories) =>
-  stories.filter((one) => one.at > at && one.kind === "shipped" && one.asks.length >= BIG).length < MOVED_ON;
+  stories.filter(({ asks, entries }) => {
+    // HQ marks a request minutes after its work went live, so that has to be later too, where there is any.
+    const ships = entries.filter(({ kind }) => kind === "shipped"),
+      isLater = !ships.length || ships.some((entry) => liveAt(entry) > at);
+    return isLater && asks.filter((ask) => ask.stands === "live" && ask.went > at).length >= BIG;
+  }).length < MOVED_ON;
 // What HQ hears as a session closes, or "" while the day's words are there and still say it. `stories` are all of the log's.
 export function headlineDue(summary, stories, day) {
   const its = stories.filter((one) => one.day === day);
@@ -452,7 +450,9 @@ export const under = (place, words) =>
   place && words.toLowerCase().startsWith(`${place.toLowerCase()}: `) ? capital(words.slice(place.length + 2)) : words;
 
 // What a place opens with: what went wrong and still stands, then the one that did the most of what you asked for, then the others you asked
-// for, then the rest, the newest first among equals. So a place's first few are its first few with the others shown too, and none moves.
+// for, then the rest, the newest first among equals. So a place's first few are its first few with the others shown too, and none moves. Those
+// few go by their time after the big one, as do the ones a press adds, or the times beside them would read as badly sorted.
+export const FIRST = 3;
 const askedFor = ({ kind, asks }) => (kind !== "done" && asks.length ? 1 : 0),
   isWrong = ({ kind }) => (kind === "wrong" ? 1 : 0);
 function ranked(stories) {
@@ -461,7 +461,10 @@ function ranked(stories) {
     most = Math.max(0, ...all.slice(from).map((one) => (askedFor(one) ? one.asks.length : 0))),
     big = most > 1 ? all.findIndex((one, i) => i >= from && one.asks.length === most) : -1;
   if (from >= 0 && big > from) all.splice(from, 0, ...all.splice(big, 1));
-  return all;
+  const head = from < 0 ? all.length : from + (big >= 0 ? 1 : 0),
+    few = all.length <= FIRST + 1 ? all.length : Math.max(head, FIRST),
+    timed = (some) => some.sort((a, b) => b.at - a.at);
+  return [...all.slice(0, head), ...timed(all.slice(head, few)), ...timed(all.slice(few))];
 }
 // How many more a place has, and of what where they're all of a kind or nearly: "6 more", "4 more fixes", "9 more, mostly small fixes".
 const isFix = ({ asks, decisions, entries }) =>
@@ -471,7 +474,8 @@ export function restSays(stories) {
     fixes = stories.filter(isFix).length;
   if (fixes === many) return count(many, "more fix", "more fixes");
   if (stories.every(({ kind }) => kind === "decided")) return count(many, "more pick");
-  if (stories.every(isAnswer)) return count(many, "more answer");
+  if (stories.every((one) => isAnswer(one) && one.asks.every(({ stands }) => stands === "answered")))
+    return count(many, "more answer");
   return fixes > many / 2 ? `${many} more, mostly small fixes` : `${many} more`;
 }
 

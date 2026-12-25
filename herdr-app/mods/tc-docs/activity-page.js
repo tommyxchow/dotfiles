@@ -70,6 +70,7 @@ import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { kindsOn, manyIn } from "./shared/today.js";
 import {
+  FIRST,
   SUMS_UP,
   holds,
   placesOf,
@@ -88,9 +89,8 @@ export const ACTIVITY = "activity";
 // A week at a time, and fewer of its days once they come to this many entries.
 const DAYS = 7,
   MOST = 400;
-// How many stories make a day busy enough to sort by place, and how many each place shows until you ask for the rest.
-const BUSY = 10,
-  FIRST = 3;
+// How many stories make a day busy enough to sort by place.
+const BUSY = 10;
 const LOADED = Date.now(); // In each row's id, as in a doc's page: Herdr doesn't say the size of one it knew before a reload.
 const ENOUGH = 20, // How far into a draw it still measures more, as a row there waits (row-views.js).
   MEASURED = 24; // Rows measured out of sight in one draw. They're drawn after they're picked, so the time that takes can't stop it.
@@ -324,17 +324,27 @@ export class ActivityPage {
     this.latest();
     if (isElsewhere(projectIn(entry))) showOnly(null); // The sidebar lists every project's.
     if (!isOurs(projectIn(entry))) this.looseIn = only();
-    const story = kind !== entry.kind && this.told().stories.find((one) => holds(one, id));
+    // Its kind's list has each thing once, so one another session's row stands for, or a question sent back, is only among all of them.
+    const among = kind === entry.kind && this.isListed(entry) ? kind : null;
+    const story = !among && this.told().stories.find((one) => holds(one, id));
     if (story) {
       const day = this.ours(this.told().stories).filter((one) => one.day === story.day),
         place = placesOf(day).find(({ stories }) => stories.includes(story))?.name;
       if (place) this.wide.add(wideOf({ day: story.day, place }));
     }
-    this.pick(kind === entry.kind ? kind : null);
+    this.pick(among);
     this.open(id);
     if (report) this.read(entry, cx);
     this.scrollTo = id;
     cx.notify();
+  }
+  isListed({ id, kind, at }) {
+    const on = kindsOn(
+      this.ours(this.log.entries),
+      this.ours(this.told().single).filter((row) => row.kind === "decided"),
+      at,
+    );
+    return on[kind].some((row) => (isStory(row) ? holds(row, id) : row.id === id));
   }
   showKind(kind, cx) {
     this.latest();
@@ -598,7 +608,7 @@ export class ActivityPage {
       const summary = byStory && those.length >= SUMS_UP && this.saysOf(day, today);
       const { fresh, seen: some } = divided(those, day === lined ? line : null);
       return [
-        { key: `day-${day}`, day: those[0].at, many: kind ? those.length : 0 },
+        { key: `day-${day}`, day: those[0].at, many: kind ? those.length : 0, over: Boolean(summary) },
         ...(summary ? [{ key: `summary-${day}`, summary }] : []),
         ...(day === lined ? [...fresh.map(rowPart), { key: `since-${line}`, since: line }] : []),
         ...(byStory && some.length >= BUSY ? this.placed(day, some) : some.map(rowPart)),
@@ -1165,17 +1175,23 @@ export class ActivityPage {
   }
 
   // `many` is how many rows a list of one kind has under it.
-  day(t, { day: at, many }, column) {
+  // Over a headline it's only the date of it, so the news is the largest thing in the day.
+  day(t, { day: at, many, over }, column) {
     const near = ["Today", "Yesterday"][daysAgo(at, Date.now())],
       [name, date] = near ? [near, longDay(at)] : longDay(at).split(", ");
     return h_flex()
       .w(column)
       .pt(28)
-      .pb(10)
+      .pb(over ? 6 : 10)
       .gap(8)
       .items_baseline()
-      .text_size(18)
-      .child(div().font_semibold().text_color(t.foreground).child(name))
+      .text_size(over ? 14 : 18)
+      .child(
+        div()
+          .font_semibold()
+          .text_color(over ? t.muted : t.foreground)
+          .child(name),
+      )
       .child(div().text_size(14).text_color(t.dim).child(date))
       .when(many > 0, (el) => el.child(div().text_size(14).text_color(t.dim).child(figures(many, TEXT))));
   }
@@ -1188,7 +1204,7 @@ export class ActivityPage {
         hung(
           textButton(
             `activity-more-${key}`,
-            all ? says : "Show fewer",
+            all ? `Show ${says}` : "Show fewer",
             t,
             () =>
               this.onPage((cx) => {

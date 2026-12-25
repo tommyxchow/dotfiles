@@ -7,7 +7,7 @@ import { kindOf } from "./shared/activity.js";
 import { checkMark, choiceRows } from "./shared/decided-view.js";
 import { figures } from "./shared/figures.js";
 import { clock, count, daysAgo, longDay, momentTip } from "./shared/format.js";
-import { RADIUS, TEXT, lookOf } from "./shared/look.js";
+import { RADIUS, TEXT, lookOf, mix } from "./shared/look.js";
 import { capital } from "./shared/decision.js";
 import { lit, more } from "./shared/motion.js";
 import { noLoneWord, textPx, twoLines, wide, wordLines } from "./shared/lines.js";
@@ -30,8 +30,13 @@ const LINE = 20,
 
 // ---- the day
 
-const HEADLINE = 20,
+const HEADLINE = 22,
+  REST = 15,
   AHEAD = { next: "Next", you: "Needs you" };
+const settled = (words, size, room) => {
+  const lines = wordLines(words, size, room, 20);
+  return [...lines.slice(0, -2), ...noLoneWord(lines.slice(-2), size, room)];
+};
 // The day in a few words, as patch notes open: its first sentence as the headline, the rest of them under it, and what's ahead quieter still.
 export function dayHeadline(t, { at, now, ...said }, column) {
   const { title, rest } = headlineOf(now),
@@ -46,13 +51,19 @@ export function dayHeadline(t, { at, now, ...said }, column) {
       v_flex()
         .text_size(HEADLINE)
         .line_height(1.3)
-        .font_medium()
+        .font_semibold()
         .text_color(t.foreground)
-        .children(
-          noLoneWord(wordLines(title, HEADLINE, column, 9), HEADLINE, column).map((words) => div().child(words)),
-        ),
+        .children(settled(title, HEADLINE, column).map((words) => div().child(words))),
     )
-    .when(Boolean(rest), (el) => el.child(div().text_size(15).line_height(1.5).text_color(t.foreground).child(rest)))
+    .when(Boolean(rest), (el) =>
+      el.child(
+        v_flex()
+          .text_size(REST)
+          .line_height(1.5)
+          .text_color(mix(t.background, t.foreground, 0.86))
+          .children(settled(rest, REST, column).map((words) => div().child(words))),
+      ),
+    )
     .children(
       ahead.map((name, i) =>
         h_flex()
@@ -181,12 +192,9 @@ export function storyUnder(t, story, { who = null, heading = null, room, slim = 
     const asked = underPlace(heading, capital(one.title));
     if (!picks.has(asked)) picks.set(asked, one);
   }
-  const also = [
-      asks.length > 1 && `${count(asks.length - 1, "more request")} done`,
-      picks.size > PICKS_MOST && `${count(picks.size - PICKS_MOST, "more pick")}`,
-    ].filter(Boolean),
+  const also = asks.length > 1 ? `${count(asks.length - 1, "more request")} done` : "",
     came = capital(says.replace(/\.$/, "")),
-    both = [came, also.join(", ")].filter(Boolean).join(came ? ", and " : ""),
+    both = [came, also].filter(Boolean).join(", and "),
     fits = wide(both, TEXT) + (who ? who.px + WHO_GAP : 0) <= room,
     // What came of it, and how much more there is to it where that fits on the line. An open row lists all of it.
     words = came && !fits ? came : capital(both);
@@ -194,6 +202,14 @@ export function storyUnder(t, story, { who = null, heading = null, room, slim = 
     ...quietLine(t, who, words, room),
     ...wrong,
     ...[...picks].slice(0, PICKS_MOST).flatMap(([asked, one]) => pickLines(t, one, asked, room)),
+    // After the ones it's more than.
+    ...(picks.size > PICKS_MOST
+      ? [
+          under()
+            .text_color(lookOf(t).faint)
+            .child(count(picks.size - PICKS_MOST, "more pick")),
+        ]
+      : []),
   ];
 }
 // What its look comes from.
@@ -220,8 +236,10 @@ const shortDay = (at, now) => {
 // nothing there that isn't the `main` entry can be pressed to read that one instead.
 export function storyEvents(t, id, story, main, under, onEntry) {
   const events = eventsOf(story);
+  // A day or a time stands beside the first it's true of.
+  const whenOf = ({ at }) => (daysAgo(at, story.at) > 0 ? shortDay(at, story.at) : clock(at));
   return v_flex()
-    .gap(8)
+    .gap(12)
     .children(
       events.map(({ at, what, words, ask, left, decision, entry }, i) => {
         const key = `${id}-event-${i}`,
@@ -245,7 +263,13 @@ export function storyEvents(t, id, story, main, under, onEntry) {
               .line_height(`${LINE}px`)
               .text_color(lookOf(t).faint)
               .map(tipOn(t, `${key}-at`, momentTip(at), { within: key }))
-              .child(daysAgo(at, story.at) > 0 ? shortDay(at, story.at) : figures(clock(at), TEXT)),
+              .child(
+                i > 0 && whenOf(events[i - 1]) === whenOf(events[i])
+                  ? ""
+                  : daysAgo(at, story.at) > 0
+                    ? whenOf(events[i])
+                    : figures(whenOf(events[i]), TEXT),
+              ),
           );
         const same = capital(words) === story.title, // Its title, right above.
           outcome = left,
@@ -266,10 +290,19 @@ export function storyEvents(t, id, story, main, under, onEntry) {
                     .text_color(lookOf(t).faint)
                     .child(same && ask ? "You asked for this" : what),
                 )
-                .when(!same, (el) => el.child(div().flex_1().min_w(0).text_color(t.foreground).child(words))),
+                .when(!same, (el) =>
+                  // What came of an ask is what you came to read, so the ask steps back for it.
+                  el.child(
+                    div()
+                      .flex_1()
+                      .min_w(0)
+                      .text_color(outcome ? t.muted : t.foreground)
+                      .child(words),
+                  ),
+                ),
             )
             .children(told)
-            .when(Boolean(outcome), (el) => el.child(div().text_color(t.muted).child(outcome)))
+            .when(Boolean(outcome), (el) => el.child(div().text_color(t.foreground).child(outcome)))
             .children(ask ? under({ ask }) : [])
             .children(choices ?? [])
             .when(Boolean(decision?.why), (el) =>

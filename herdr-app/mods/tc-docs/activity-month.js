@@ -34,7 +34,7 @@ const CELL_LEAST = 92,
   WORDS_AT = 96; // From how wide a day has words, and not only a number.
 const TINTS = [0, 0.08, 0.13, 0.18, 0.24]; // A day's fill, weaker than a commit square's, since words stand on it.
 const KEPT = "activity.days"; // What each older day came to, which doesn't change any more.
-const KEPT_AS = 2; // Another number has them all worked out again.
+const KEPT_AS = 3; // Another number has them all worked out again.
 const AGAIN_MS = 60_000; // From a file that couldn't be read to the next try.
 
 const read = (key) => {

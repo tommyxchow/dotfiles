@@ -42,5 +42,9 @@ test("a doc handed over twice is one doc", () => {
     read("c", 3, []),
     read("d", 26 * 60, ["/docs/old/plan.md"]),
   ];
-  assert.equal(docsOn(entries, NOON).length, 2);
+  assert.deepEqual(
+    docsOn(entries, NOON).map(({ id }) => id),
+    ["a", "c"],
+    "as it was handed over last",
+  );
 });

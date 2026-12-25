@@ -711,12 +711,12 @@ test("a busy day has its stories by the part of the app, with the day in a few w
     // Only the first says whose it is.
     "The Inbox does 412:04pm",
     "The Inbox does 312:03pm",
-    "2 more",
+    "Show 2 more",
     "Docs7",
     "A doc shows 612:16pmdoc-6",
     "A doc shows 512:15pm",
     "A doc shows 412:14pm",
-    "4 more",
+    "Show 4 more",
   ]);
   const [more] = findAll(page.at("activity-list"), (n) => /^activity-more-.*Inbox$/.test(n.elementId ?? ""));
   more.handlers.on_click({}, page.cx);
@@ -862,6 +862,24 @@ test("a decision written down with no question wraps, since it's a pick, and is 
   const [held] = findAll(page.at("activity-list"), (n) => kids(n)[0] === title);
   assert.ok(held);
   assert.ok(!style(held, "truncate"));
+});
+
+test("a press on something its kind's list leaves out opens it among all of them", async () => {
+  const page = await open([
+    {
+      ...{ id: "back", by: "nav", kind: "decided", title: "Which strip?", minutes: 2 },
+      answers: [{ id: "9", key: "k9", title: "Which strip?", back: true, note: "bigger" }],
+    },
+    { id: "one", by: "nav", title: "The strip on top", minutes: 5, links: ["https://github.com/a/b/commit/abcdef1"] },
+    { id: "won", by: "nav", kind: "wrong", title: "The build failed", minutes: 6 },
+  ]);
+  page.docs.showPage("activity", page.cx);
+  const { activity } = page.docs;
+  activity.ask("decided/back", false, page.cx);
+  assert.equal(activity.kind, null, "a question sent back isn't among those you decided");
+  assert.match(lines(page).join(), /Which strip\?/);
+  activity.ask("wrong/won", false, page.cx);
+  assert.equal(activity.kind, "wrong");
 });
 
 test("a row with nobody's name and nothing more to say is one line", async () => {

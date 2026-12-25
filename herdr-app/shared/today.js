@@ -22,15 +22,15 @@ export function askGroup(ask, now = Date.now(), from = new Date(now).setHours(0,
   return ask.stands === "answered" ? "answers" : "today";
 }
 
-// The docs that were ready to read on that day, each once, however often its session handed it over.
-export const docsOn = (entries, now = Date.now()) => [
-  ...new Map(
-    entries
-      .filter(({ kind }) => kind === "read")
-      .filter(isOn(now))
-      .map((entry) => [entry.links?.find((link) => /\.md$/i.test(link)) ?? entry.id, entry]),
-  ).values(),
-];
+// The docs that were ready to read on that day, each once, as its session handed it over last. `entries` are the newest first.
+export function docsOn(entries, now = Date.now()) {
+  const docs = new Map();
+  for (const entry of entries.filter(({ kind }) => kind === "read").filter(isOn(now))) {
+    const doc = entry.links?.find((link) => /\.md$/i.test(link)) ?? entry.id;
+    if (!docs.has(doc)) docs.set(doc, entry);
+  }
+  return [...docs.values()];
+}
 
 // All that day has in Activity, by its kind and each thing once, the newest first. `decisions` as decidedOn takes them.
 export const kindsOn = (entries, decisions, now = Date.now()) => ({

@@ -8991,13 +8991,13 @@ test("a title too long for its row is a short one that ends whole, and its card 
   assert.match(text(rest("activity-a")), /rest of that day/);
 });
 
-test("how much more there is to a piece of work stands on its title's line, in words", async () => {
+test("how much a piece of work comes to stands on its title's line, in words", async () => {
   const { row } = await activity([
     { id: "a", title: "The menu opens", by: "nav", minutes: 1 },
     { id: "b", title: "The menu closes", by: "nav", minutes: 2 },
   ]);
   const more = row("activity-a-more");
-  assert.equal(text(more), "1 more");
+  assert.equal(text(more), "2 changes");
   // Centered in the row, two lines of different heights round to baselines a pixel apart.
   assert.deepEqual([style(more, "h"), style(more, "line_height")], [18, "18px"]);
 });
@@ -9010,7 +9010,7 @@ test("Activity's rows are pieces of work, each titled with what came of it, and 
     }),
     asked = new Date(NOW - 50 * 60_000).toISOString(),
     { row, rest, ids, cx } = await activity([
-      { id: "ask-1", kind: undefined, title: "Put edges back", by: "nav", ask: "live", asked, more: "Edges go back" },
+      { id: "ask-1", kind: undefined, title: "Edges go back", by: "nav", ask: "live", asked, more: "Edges go back" },
       { id: "s1", title: "The button is the same as the rest", by: "nav", minutes: 2 },
       { id: "s2", title: "The menu closes", by: "nav", minutes: 3 },
       { id: "h1", title: "The PC sleeps at night", by: "hq", minutes: 4 },
@@ -9025,7 +9025,7 @@ test("Activity's rows are pieces of work, each titled with what came of it, and 
       .filter((id) => /^activity-row/.test(id))
       .map((id) => text(row(id))),
     [
-      "Edges go back1 more11:58am",
+      "Edges go back2 changes11:58am",
       "The PC sleeps at night11:56am",
       "The fan is quiet11:55am",
       "You decided 3 things11:54am",

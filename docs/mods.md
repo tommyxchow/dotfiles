@@ -63,7 +63,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   for to `~/.local/state/hq/can-go.json`, and each draw holds that against the live ones, so whatever the file didn't expect takes the
   words away. With no HQ nothing is said. To see it in a private window, write that file there with the sessions' addresses.
 - **What shipped** is one list, `shared/shipped.js`, for the count in HQ's row and its card (`tc-side/shipped-card.js`), Home's list and its count for
-  today, and the parade, so no two can disagree. It counts a change once however many sessions closed on it, where Activity lists each close.
+  today, and the parade, so no two can disagree. It counts a change once however many sessions closed on it, and Activity's filter for what shipped lists the same.
 - **The town on that card** is a picture, since a panel can't run a shader. `tc-side/town.js` says where everything stands, for the picture
   and for what you point at over it. `tc-side/town-picture.js` runs `draw-town.mjs` with Node some seconds after something ships, which
   draws it in a hidden Chrome, from blocks (`town-blocks.mjs`, with the characters in `town-crew.mjs` and the seasons in `town-seasons.mjs`,
@@ -129,7 +129,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **A day in Activity is its stories**, and `shared/stories.js` alone says what one is: a session's work in a day with what I asked of it and what
   I picked, titled with what came of the first thing I asked, or my own words where nothing says. The sidebar's rows are the same stories (`day-rows.js`). `PLACES` there lists the parts of the app a busy day is sorted by, by commit scope and then by word, so a
   new part gets a line there. A part opens with its biggest story, by how much I asked for in it, and only that one says more than a line. Every count
-  over a day comes from `shared/today.js`, so Activity, Home, the sidebar and HQ's row can't disagree. It's worked out as the log is read and in slices (`storiesSoon`), since all of it at once is over Herdr's limit and the
+  over a day comes from `shared/today.js`, so Activity, Home, the sidebar and HQ's row can't disagree. What went wrong is the exception: Activity counts all of it, and Home what still is. It's worked out as the log is read and in slices (`storiesSoon`), since all of it at once is over Herdr's limit and the
   page would stay empty. One kind, or a search, is a plain list, with each question in it once. The retro's `day.mjs` reads the same stories.
 - **The day in a few words** on top is what HQ wrote with `activity summary`, and `summariesOf` in `shared/activity.js` reads it for any page
   that says what happened while I was away. Its first sentence is the day's headline. With none written, on a day with under five stories, or once two

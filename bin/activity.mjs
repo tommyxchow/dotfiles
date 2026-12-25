@@ -447,11 +447,18 @@ function ended(args, now = Date.now()) {
     appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ask: stands, ...(more && { more }) }, now, one);
     console.log(`ask ${one.number} is ${stands} now: ${one.title}`);
   }
-  if (stands === "live") remind(now);
+  if (stands !== "live") return;
+  // The close is written down by now, whatever becomes of a reminder.
+  try {
+    remind(now);
+  } catch (e) {
+    console.error(`activity: can't tell if the day's headline still fits: ${e.message}`);
+  }
 }
 // HQ writes the day's words, and the page hides them once they're behind.
+const RECENT = 3; // Days, since a request of today's can be from before it, and all of the log takes seconds.
 function remind(now) {
-  const lines = linesIn(dayTexts(logDir())),
+  const lines = linesIn(dayTexts(logDir()).slice(-RECENT)),
     today = dayOf(now),
     due = headlineDue(
       summariesOf(lines, now).get(today),
