@@ -28,7 +28,7 @@ export class Checks {
     this.gone = new Map(); // Since when the session that was told isn't there.
   }
   // `asks` are all there are, and `isTakenBack` whether you pressed Undo on one. Gives whether anything shows another way.
-  look(asks, hq, cx, isTakenBack = () => false, now = Date.now()) {
+  look(asks, hq, cx, isTakenBack = (_ask) => false, now = Date.now()) {
     const mine = asks.filter(isChecked),
       sessions = sessionsByName(),
       alive = new Set(

@@ -85,7 +85,7 @@ export const headArrow = (t, id, open) =>
 // the keyboard on its stop here, and all the while it's folded. Each is a layer over the whole heading, which Herdr shows and hides by
 // itself, so a pointer passing by draws nothing of ours. `press` is null for its look alone, with nothing to press. `says` is its name, and `words`
 // what color that has, which both take, or `color` for the icon. One that's closed only since its rows are out of sight isn't `folded`.
-export function headMark(t, id, open, { icon, color, words = t.muted, folded = !open, press, says }) {
+export function headMark(t, id, open, { icon, color = null, words = t.muted, folded = !open, press, says }) {
   const layer = (name, shown) =>
       div()
         .id(`${id}-${name}`)
