@@ -10,9 +10,10 @@ import { day, duration } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
 import { lightsWords, lit } from "./shared/motion.js";
-import { inProject, projectOf } from "./shared/projects.js";
+import { projectOf } from "./shared/projects.js";
 import { sinceOf, whereIn } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
+import { besides, inLine, namesOf } from "./shared/who.js";
 import { stateMark, stateName, stateWords } from "./shared/work-states.js";
 import { goTo, pressable, section } from "./home-parts.js";
 import { LEAD, SMALL } from "./home-style.js";
@@ -130,10 +131,14 @@ const words = (t, id, says, { wide }, tip = cut(says, TEXT, wide)) =>
 const LOWER = 0.36 * (LEAD - TEXT);
 
 const CELLS = {
-  name: (t, row, column, { under, usual }) => {
-    const place = inProject(projectOf(row), false, usual),
+  name: (t, row, column, { under: says, usual }) => {
+    const { lead, quiet, isTurned } = namesOf(row.name, row.id),
+      who = isTurned ? null : quiet,
+      whole = besides(who, projectOf(row), false, usual),
+      under = says && isTurned ? inLine(quiet, says) : says,
       room = column.wide - ICON - 8,
-      fits = Boolean(place) && textPx(row.name, LEAD) + 6 + textPx(place, TEXT) <= room;
+      // All of it, or who it is alone.
+      place = [whole, who].find((one) => one && textPx(lead, LEAD) + 6 + textPx(one, TEXT) <= room);
     return h_flex()
       .min_w(0)
       .gap(8)
@@ -169,12 +174,12 @@ const CELLS = {
                     tipOn(
                       t,
                       `name-${row.id}`,
-                      ((place && !fits) || cut(row.name, LEAD, room)) && [row.name, place].filter(Boolean).join(" "),
+                      (whole !== (place ?? "") || cut(lead, LEAD, room)) && inLine(lead, whole),
                     ),
                   )
-                  .child(row.name),
+                  .child(lead),
               )
-              .when(fits, (el) =>
+              .when(Boolean(place), (el) =>
                 el.child(div().flex_none().mt(LOWER).line_height("20px").text_color(t.dim).child(place)),
               ),
           )

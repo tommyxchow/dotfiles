@@ -244,7 +244,7 @@ test("work in a checkout two agents share is neither's, and has a row that goes 
   const id = `work-push-${REPO}-main-shared`;
   assert.equal(text(row(id)), "Add sharedFix itNobody's on it · CI failed on main");
   assert.ok(icons(row(id)).includes("arrow-up-right.svg"), "a press opens GitHub, so it has the arrow");
-  assert.match(text(restOn(id)), /^Add sharedPushed to main in app by (nav or menu|menu or nav)/);
+  assert.match(text(restOn(id)), /^Add sharedPushed to main in app by (Nav or Menu|Menu or Nav)/);
   assert.equal(
     text(find(side.render(cx), "agents-block")).includes("Add shared"),
     false,
@@ -261,7 +261,7 @@ test("the card of an agent that stopped while its push fails can give it that ag
     });
     return text(rest("nav"));
   };
-  assert.match(await card("done"), /nav\spushed\sit\sand\shas\sstoppedFix itDismiss/);
+  assert.match(await card("done"), /Nav\spushed\sit\sand\shas\sstoppedFix itDismiss/);
   assert.doesNotMatch(await card("working"), /Fix it/);
 });
 
@@ -1321,7 +1321,7 @@ test("a session in the small town has the card of its row on a rest, its doc in 
   // One nothing is known of yet still says who it is.
   assert.equal(row("town-pet-nav-face").tip, undefined);
   side.agents.carded = () => null;
-  assert.match(row("town-pet-nav-face").tip ?? "", /^nav/);
+  assert.match(row("town-pet-nav-face").tip ?? "", /^Nav/);
 });
 
 // Lays the sidebar out in `total` px, under `agents` px of agents, until nothing moves any more: the town takes its place first, and the list

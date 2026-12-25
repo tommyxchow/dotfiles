@@ -111,7 +111,7 @@ test("a name is bright where it needs you, went wrong or is the one you're in, a
     assert.equal(ink(at("agent-t1"), "nav"), color, `${status}${focused ? ", the one you're in" : ""}`);
     // One that's done has nothing to read, so it's idle.
     if (!focused && status !== "done")
-      assert.equal(ink(at("helper-t1-t2"), "helper"), color, `a helper that's ${status}`);
+      assert.equal(ink(at("helper-t1-t2"), "Helper"), color, `a helper that's ${status}`);
   }
 });
 
@@ -384,9 +384,9 @@ test("a crowded row keeps room for its name: the project goes, and the machine m
   }
   assert.equal(seen.size, 2, "both were there to compare");
   // The project's words come last.
-  const beside = (width, more) => {
+  const beside = (width, { title = "Nav flicker", ...more }) => {
     list.width = width;
-    return list.besideName("Nav flicker", {
+    return list.besideName(title, {
       room: width - 54,
       project: "in dotfiles",
       machine: null,
@@ -394,9 +394,18 @@ test("a crowded row keeps room for its name: the project goes, and the machine m
       ...more,
     });
   };
-  assert.deepEqual(beside(429, {}), { far: false, near: true });
-  assert.deepEqual(beside(340, { folds: true }), { far: false, near: false });
-  assert.deepEqual(beside(380, { machine: "studio-mac" }), { far: true, near: false });
+  assert.deepEqual(beside(429, {}), { far: false, beside: "in dotfiles" });
+  assert.deepEqual(beside(340, { folds: true }), { far: false, beside: "" });
+  assert.deepEqual(beside(380, { machine: "studio-mac" }), { far: true, beside: "" });
+  // Who it is comes before that, once the name has enough to be read.
+  assert.deepEqual(beside(480, { who: "Heron" }), { far: false, beside: "Heron in dotfiles" });
+  assert.deepEqual(beside(360, { who: "Heron", project: "in customer-emails" }), { far: false, beside: "Heron" });
+  assert.deepEqual(beside(340, { who: "Heron", folds: true }), { far: false, beside: "" });
+  // The task is what's looked for, so none of its words go for who does it. The icon says that too.
+  assert.deepEqual(beside(480, { title: "Send the receipts again", who: "Lizard" }), {
+    far: false,
+    beside: "in dotfiles",
+  });
 });
 
 test("a helper that needs you is said whole before its steps are drawn beside it", async () => {
@@ -825,7 +834,7 @@ test("a session whose parent has closed gets a row of its own, says what it did,
   const list = new AgentList(context().cx, false);
 
   const row = list.rows(theme()).find((r) => r.elementId === "agent-t9");
-  assert.match(text(row), /^edits.*Pushed the fix/);
+  assert.match(text(row), /^Edits.*Pushed the fix/);
   assert.equal(agentCount(listedAgents(), host.state.terminals), 2);
   assert.deepEqual(host.order, ["t1"], "the keys that move between agents' panes skip it");
   row.handlers.on_click();

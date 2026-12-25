@@ -51,7 +51,7 @@ test("nothing is typed into a shell its agent left behind, and a bar still up ov
   Object.assign(host.state.terminals[0], QUIT);
   assert.equal(await typeInto(NAV, "git push", null, cx), false);
   assert.deepEqual([ran(), clip.text], [["pane.focus"], "git push"]);
-  assert.match(notes[0].title, /Couldn't type into nav/);
+  assert.match(notes[0].title, /Couldn't type into Nav/);
   host.state.props = { to: NAV, doc: DOC, said: null, overlay: 1 };
   const { SendBar } = await loadMod("tc-docs/typing.js"),
     bar = new SendBar(cx);
@@ -223,7 +223,7 @@ const press = async (page) => {
 test("Send presses Enter and marks the doc done, but not for the second half of a double click", async () => {
   const page = await bar();
   try {
-    assert.match(text(page.draw()), /Typed “yes” into.*nav.*Send.*Enter/);
+    assert.match(text(page.draw()), /Typed “yes” into.*Nav.*Send.*Enter/);
     await press(page);
     assert.deepEqual(host.ran, []);
     page.later(600);

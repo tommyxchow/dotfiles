@@ -26,6 +26,22 @@ export const spoken = (says) =>
     capital,
   ) ?? null;
 
+// A session's name in plain words, for people: "calm-antivirus" reads "Calm antivirus". Only one in small letters with dashes is a name
+// for commands; anything someone wrote as words, a ticket's number and a terminal's address stay as they are. The name itself is still what's sent, searched
+// and matched, so this is only ever for showing it. WRITTEN are the words with capitals of their own.
+const WRITTEN = new Map(
+  "AI API CI CLI CSS CSV DB DNS FAQ GitHub HQ HTML ID iOS JSON macOS MCP OAuth PDF PR PRs SEO SQL SVG UAT UI URL UX"
+    .split(" ")
+    .map((word) => [word.toLowerCase(), word]),
+);
+const FOR_COMMANDS = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/,
+  NO_WORDS = /^(?:[a-z]\d+$|[a-z]{2,}-\d{2,}(?:-|$))/;
+export function plainly(name) {
+  if (!name || !FOR_COMMANDS.test(name) || NO_WORDS.test(name)) return name;
+  const words = name.split("-").map((word) => WRITTEN.get(word) ?? word);
+  return [WRITTEN.has(name.split("-")[0]) ? words[0] : capital(words[0]), ...words.slice(1)].join(" ");
+}
+
 // What a session is called: its own name, else HQ's for it, else what its title says it does.
 export const nameOf = (k) => k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address);
 

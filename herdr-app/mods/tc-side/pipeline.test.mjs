@@ -471,7 +471,7 @@ test("a title or a name that starts with a dash reaches the log as words", () =>
 
 test("work of a session with no row of its own has one after the agents, and a click opens the run, or the code while the work is only here", async () => {
   const { row, cx } = await sidebar(() => answer([fresh("a", "failed")]));
-  assert.equal(text(row("work-push-/code/app/.git-main-a")), "Add anav is on it · CI failed on main");
+  assert.equal(text(row("work-push-/code/app/.git-main-a")), "Add aNav is on it · CI failed on main");
   row("work-push-/code/app/.git-main-a").handlers.on_click({}, cx);
   assert.deepEqual(cx.opened, []);
   assert.match(JSON.stringify(host.ran.at(-1)), /"terminal":"t2"/, "to the session that has it");
@@ -588,7 +588,7 @@ test("while GitHub can't be asked, what it said last stays beside the new counts
   says = answer(null, { added: "+9" });
   minute();
   await settle();
-  assert.equal(text(row("work-push-/code/app/.git-main-a")), "Add anav is on it · CI failed on main");
+  assert.equal(text(row("work-push-/code/app/.git-main-a")), "Add aNav is on it · CI failed on main");
   assert.match(text(rest(page, "work-push-/code/app/.git-main-a")), /\+9not committed/);
 });
 

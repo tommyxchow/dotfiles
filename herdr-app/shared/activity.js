@@ -7,7 +7,7 @@
 
 import { clock, daysAgo, longDay } from "./format.js";
 import { tookOf } from "./ship-times.js";
-import { bare } from "./titles.js";
+import { bare, plainly } from "./titles.js";
 import { isStatus, newsIn } from "./gist.js";
 
 // `color` is a role in look.js. Red is only for what needs you, so what went wrong has its own.
@@ -337,7 +337,7 @@ const tellsOf = (ask) => {
 // the doc the ask links to, or with none linked, of a doc whose session is on the ask. One on HQ's board has HQ's own number, whatever doc it names.
 function isAbout(ask, { id, doc, by, onBoard }) {
   const { docs, numbers } = tellsOf(ask),
-    isIts = Boolean(doc) && (docs.length ? docs.includes(slashed(doc)) : isSame(ask.by, by)),
+    isIts = Boolean(doc) && (docs.length ? docs.includes(slashed(doc)) : isSame(plainly(ask.by), plainly(by))), // A card has the name as it reads.
     number = String(id ?? "").toLowerCase();
   if (!number) return docs.length > 0 && isIts;
   // Its words can only say which card it stands beside. To be answered by one takes `questions`, since a number in words can be a count.
@@ -370,7 +370,9 @@ export const uncarded = (asks, items) =>
       !(
         isAnswerable(ask) &&
         items.some((item) =>
-          item.kind === "agent" ? item.from === ask.by && !ask.questions && !ask.links.length : isOn(ask, item),
+          item.kind === "agent"
+            ? plainly(item.from) === plainly(ask.by) && !ask.questions && !ask.links.length
+            : isOn(ask, item),
         )
       ),
   );

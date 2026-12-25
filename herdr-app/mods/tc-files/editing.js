@@ -37,6 +37,7 @@ import {
   take,
   writeDrafts,
 } from "./drafts.js";
+import { called } from "./shared/hq.js";
 
 // Up to this many letters each key's words are kept at once. Reading more takes longer than a key may, so those wait for a pause.
 const AT_ONCE = 200_000,
@@ -555,7 +556,7 @@ export class Editing {
           !one.on && one.status === "working" && under.startsWith(`${one.root.replace(/\\/g, "/").toLowerCase()}/`),
       );
     if (!busy.length) return null;
-    return `${busy.length === 1 ? `${busy[0].name} is` : `${busy.length} sessions are`} at work here`;
+    return `${busy.length === 1 ? `${called(busy[0].name, busy[0].address)} is` : `${busy.length} sessions are`} at work here`;
   }
 
   // ---- how it looks

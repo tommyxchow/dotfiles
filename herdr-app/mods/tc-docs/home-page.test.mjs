@@ -115,12 +115,12 @@ test("whether you can go takes the counts' place only while Home agrees and it's
     });
     return text(page.at("section-needs"));
   };
-  assert.match(await line(CLEAR), /You can go\.nav finishes alone, then this PC sleeps\./);
+  assert.match(await line(CLEAR), /You can go\.Nav finishes alone, then this PC sleeps\./);
   assert.match(await line(CLEAR, { fact: null }), /1 agent working/);
   assert.doesNotMatch(await line(asks([doc(1)])), /You can go/, "Home knows of something the Inbox hasn't told of yet");
   assert.match(
     await line(asks([doc(1)]), { clear: false, stops: [{ name: "nav", number: "7" }] }),
-    /Stay a minute\.nav is stuck until you answer 7\./,
+    /Stay a minute\.Nav is stuck until you answer 7\./,
   );
   host.state.layout = { id: "root", children: [{ id: "sidebar", size: { px: 268 } }] };
   assert.match(
@@ -831,7 +831,7 @@ test("an answer that didn't go says so on its line, and a line has a tooltip onl
 
 test("the session a failed send names is a link to it on the open card, while it runs", async () => {
   const program = { name: "Claude Code", key: "claude", agent: true },
-    failed = "Couldn't send to nav: it's waiting on a prompt. Answer it there first.",
+    failed = "Couldn't send to Nav: it's waiting on a prompt. Answer it there first.",
     items = [answered("7", { to: "nav", at: "nav", app: program, failed })],
     page = await mod({
       ...shared(asks(items), work()),
@@ -1653,8 +1653,8 @@ test("work a helper has, or agents that share a folder, says whose it could be, 
     page: "home",
     ...shared(CLEAR, work([agent("nav", "working")], [{ ...PR, by: ["fix"] }, here])),
   });
-  assert.equal(text(page.at("section-prs")), "PRs1Fix uploads#3 in review, by fix");
-  assert.equal(text(page.at("section-folder")), "Unpushed1app+3−1not committed, shared by nav, menu and 2 more");
+  assert.equal(text(page.at("section-prs")), "PRs1Fix uploads#3 in review, by Fix");
+  assert.equal(text(page.at("section-folder")), "Unpushed1app+3−1not committed, shared by Nav, Menu and 2 more");
   page.click("loose-app");
   assert.equal(windowOf(said().at(-1)), "nav");
 });
@@ -2072,7 +2072,7 @@ test("a closed request is one line, and one that needs you says what to do witho
     }),
     row = (n) => text(page.at(`asked-${n}`));
   assert.match(row(1), /^Ask 1\d+:\d\d[ap]mPick a or b\.Then it goes live$/);
-  assert.match(row(2), /^Ask 2nav\d+:\d\d[ap]m$/, "its heading says the rest");
+  assert.match(row(2), /^Ask 2Nav\d+:\d\d[ap]m$/, "its heading says the rest");
   page.click("asked-group-earlier");
   assert.match(row(3), /^Ask 3Not doing/);
   assert.match(row(4), /^Ask 4Answered/);
@@ -2379,7 +2379,7 @@ test("every request has its fact at the right edge, the one that helps where it 
     page = await at(1490),
     row = (n, on = page) => text(on.at(`asked-${n}`));
   assert.match(row(1), /2:00pm$/, "since when it waits for you");
-  assert.match(row(2), /^Ask 2nav-flicker1:00pm$/, "who has it, and since when");
+  assert.match(row(2), /^Ask 2Nav flicker1:00pm$/, "who has it, and since when");
   assert.match(row(3), /^Ask 310:00am$/, "when you asked, not when it was put in line");
   assert.match(row(4), /^Ask 4Yesterday$/);
   assert.match(row(5), /^Ask 5After question 416:00am$/, "what it waits on first");
@@ -2391,7 +2391,7 @@ test("every request has its fact at the right edge, the one that helps where it 
   const narrow = await at(420);
   assert.match(row(2, narrow), /^Ask 21:00pm$/, "with little room its name waits for a press");
   narrow.click("asked-2");
-  assert.match(row(2, narrow), /with nav-flicker$/);
+  assert.match(row(2, narrow), /with Nav flicker$/);
 });
 
 test("a request's fact gives way where it has no room, and is said whole once it's unfolded", async () => {
@@ -2409,7 +2409,11 @@ test("a request's fact gives way where it has no room, and is said whole once it
   }
   const page = await mod({ ...shared(CLEAR, work()), asked: asks, height: 2100 });
   page.click("asked-2");
-  assert.match(text(page.at("asked-2")), new RegExp(`with ${name}`), "its name is cut at the edge");
+  assert.match(
+    text(page.at("asked-2")),
+    /with Sidebar keeps every folded section where it was/,
+    "its name is cut at the edge",
+  );
 });
 
 test("a long answer shows its first sentences and the rest on a press", async () => {
@@ -2501,7 +2505,7 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
   for (const n of [1, 2, 3, 4, 5]) page.click(`asked-${n}`);
   assert.equal(host.ran.length, before, "a press takes you nowhere");
   assert.equal(page.at("new-asked-3"), null, "it's been read");
-  assert.match(row(1), /^Ask 1nav1:00pmIt opens.*The end\.Asked today at 6:00amGo to session$/);
+  assert.match(row(1), /^Ask 1Nav1:00pmIt opens.*The end\.Asked today at 6:00amGo to session$/);
   assert.equal(row(2), "Ask 26:00amNot needed");
   assert.equal(
     row(3),
@@ -2514,7 +2518,7 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
   assert.match(row(1), /Show allAsked/);
   assert.match(
     row(5),
-    /^Ask 52:00pmAsked today at 6:00amWith a-session-whose-name-is-longHow the sidebar keeps its folded sections 1How the sidebar keeps its folded sections 2$/,
+    /^Ask 52:00pmAsked today at 6:00amWith A session whose name is longHow the sidebar keeps its folded sections 1How the sidebar keeps its folded sections 2$/,
     "two lines where one has no room",
   );
   page.docs.width = 1490;
@@ -3107,7 +3111,7 @@ test("a request says the project its session is in", async () => {
       ...projects(["shop", "billing"], null, { names: { export: "billing" } }),
     },
     page = await mod({ shared: its, asked: [want(1, "working", 2 * HOUR, { by: "export" })] });
-  assert.match(text(page.at("asked-1")), /^Ask 1export in billing\d/);
+  assert.match(text(page.at("asked-1")), /^Ask 1Export in billing\d/);
 });
 
 test("with a project shown that has no agents, Home says it's only there that none run", async () => {
@@ -3620,13 +3624,13 @@ test("the agents' table sorts by the heading that's pressed, keeps that, and has
     order = (it) =>
       [...new Set(findAll(it.draw(), (n) => /^name-/.test(n.elementId ?? "")).map((n) => text(n)))].join(" ");
   page.click("agents-view-table");
-  assert.equal(order(page), "docs nav app");
+  assert.equal(order(page), "Docs Nav App");
   page.click("agents-sort-context");
-  assert.equal(order(page), "docs app nav");
+  assert.equal(order(page), "Docs App Nav");
   page.click("agents-sort-context");
-  assert.equal(order(page), "docs nav app");
+  assert.equal(order(page), "Docs Nav App");
   page.click("agents-sort-name");
-  assert.equal(order(page), "docs app nav");
+  assert.equal(order(page), "Docs App Nav");
   assert.equal(localStorage.getItem("agents.sort"), "name up");
   assert.match(text(page.at("work-docs")), /Pick a red.*Needs you/);
 });

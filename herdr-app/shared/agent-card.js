@@ -18,20 +18,21 @@ import { CARD_ROOM, CardParts, tooLong } from "./hover-card.js";
 import { ICON, TEXT } from "./look.js";
 import { forChat } from "./for-chat.js";
 import { fullBar } from "./full-bar.js";
-import { called } from "./hq.js";
+import { called, toldAs } from "./hq.js";
 import { wholeSentences } from "./last-words.js";
 import { openDoc } from "./docs-open.js";
 import { day } from "./format.js";
 import { lights, lightsWords } from "./motion.js";
 import { openChange } from "./open-changes.js";
 import { openOut, outArrow } from "./outward.js";
-import { projectOf, withProject } from "./projects.js";
+import { projectOf } from "./projects.js";
 import { copyMark, selectable } from "./select.js";
 import { spentLine } from "./spent.js";
 import { namedSteps } from "./steps-view.js";
 import { stateColor, stateMark, stateName, stateWords, stepState, timeSaid } from "./work-states.js";
 import { tipOn } from "./tip.js";
 import { pretty } from "./pretty.js";
+import { besides, inLine, namesOf } from "./who.js";
 
 // `LEAD` is the size of what an agent is for, a step over the words around it, and `LINE` how tall a line of a card's words is.
 export const LINE = 19;
@@ -108,7 +109,7 @@ const label = (t, words) => div().text_color(t.dim).child(words);
 // What it's for leads where that's known, with whose it is small above it, since that's what tells one agent from the
 // next to someone who doesn't follow them. Without it the name leads.
 export const goalOf = ({ task, name }) =>
-  task && task.trim().toLowerCase() !== name.trim().toLowerCase() ? task : null;
+  task && ![name, called(name)].some((own) => own.trim().toLowerCase() === task.trim().toLowerCase()) ? task : null;
 // In a card that opens, `picks` lets the words be selected, and its project is always said, since the row it opens from can leave that out. A card on the page is one button, which that would take the press from.
 export function cardHead(
   t,
@@ -117,7 +118,9 @@ export function cardHead(
 ) {
   const goal = goalOf({ task, name }),
     column = icon ? COLUMN : 0,
-    whose = picks ? withProject(name, projectOf({ address: id, name }), true) : name,
+    { lead, quiet, isTurned } = namesOf(name, id),
+    beside = besides(isTurned ? null : quiet, picks ? projectOf({ address: id, name }) : null, true),
+    under = isTurned ? (goal ?? quiet) : goal,
     words = (what, said, color) => (picks ? selectable(`card-${what}-${id}`, said, color) : pretty(said));
   return v_flex()
     .id(`card-head-${id}`)
@@ -132,9 +135,27 @@ export function cardHead(
           div()
             .flex_1()
             .min_w(0)
-            .when(Boolean(goal), (el) => el.text_color(t.muted))
-            .when(!goal, (el) => el.font_semibold())
-            .child(words("name", whose, goal ? t.muted : null)),
+            .map((el) =>
+              // One line of quiet words over what it's for, or its name as the title with those beside it, on the next line where there's no room.
+              goal && !isTurned
+                ? el.text_color(t.muted).child(words("name", inLine(lead, beside), t.muted))
+                : el
+                    .flex()
+                    .flex_wrap()
+                    .gap_x(6)
+                    .child(
+                      div()
+                        .font_semibold()
+                        .child(words("name", lead, null)),
+                    )
+                    .when(Boolean(beside), (el) =>
+                      el.child(
+                        div()
+                          .text_color(t.muted)
+                          .child(words("beside", beside, t.muted)),
+                      ),
+                    ),
+            ),
         )
         .when(Boolean(says), (el) =>
           el.child(
@@ -147,7 +168,15 @@ export function cardHead(
           ),
         ),
     )
-    .when(Boolean(goal), (el) => el.child(div().pl(column).text_size(LEAD).font_semibold().child(words("goal", goal))))
+    .when(Boolean(under), (el) =>
+      el.child(
+        div()
+          .pl(column)
+          .text_size(LEAD)
+          .when(!isTurned, (el) => el.font_semibold())
+          .child(words("goal", under)),
+      ),
+    )
     .when(Boolean(when), (el) =>
       el.child(
         h_flex()
@@ -338,7 +367,7 @@ export function agentCard(t, facts) {
   // Who it is stays at the top, and what it used and how full it is at the foot, while the rest scrolls.
   return new CardParts({
     top: cardHead(t, facts, true),
-    long: tooLong(goalOf(facts) ?? name, LEAD, wide),
+    long: tooLong(goalOf(facts) ?? called(name, id), LEAD, wide),
     foot: foot.length > 0 && past(v_flex().gap(FOOT_GAP).children(foot), column),
     body: [
       doc && docPart(t, facts),
@@ -385,7 +414,7 @@ export function agentCard(t, facts) {
         !sameWords(said, doing) &&
         past(
           cardWords(t, `card-said-${id}`, "Last said", wholeSentences(said), {
-            copies: forChat(said, `${called(name, id)} (${id}), the last thing it said`),
+            copies: forChat(said, `${toldAs(name, id)} (${id}), the last thing it said`),
           }),
           column,
         ),

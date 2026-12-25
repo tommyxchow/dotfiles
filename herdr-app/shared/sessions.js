@@ -15,6 +15,7 @@ import { TEXT, ICON } from "./look.js";
 import { Menu, MENU_BUTTON_PX } from "./menu.js";
 import { shownStatus } from "./waiting.js";
 import { stateMark } from "./work-states.js";
+import { called } from "./hq.js";
 
 export const machineOf = (address) => (address?.includes("/") ? address.split("/")[0] : null);
 export const basename = (path) =>
@@ -88,7 +89,7 @@ export function resolveRoots(panel, cx) {
 }
 
 // The sessions the picker lists, in the order they started, each with the label its row
-// reads: a name two sessions share gets each one's address after it. Start order holds a
+// reads: a name two sessions share gets each one's address after it. `label` is by its own name, and `says` in plain words, for people. Start order holds a
 // row in place when a session is retitled or changes status, and a new one joins at the end.
 export function sessionList(roots) {
   const list = [];
@@ -110,7 +111,10 @@ export function sessionList(roots) {
   list.sort((a, b) => a.started - b.started);
   const uses = {};
   for (const s of list) uses[s.name] = (uses[s.name] ?? 0) + 1;
-  for (const s of list) s.label = uses[s.name] > 1 ? `${s.name} · ${s.address}` : s.name;
+  for (const s of list) {
+    s.label = uses[s.name] > 1 ? `${s.name} · ${s.address}` : s.name;
+    s.says = uses[s.name] > 1 ? `${called(s.name, s.address)} · ${s.address}` : called(s.name, s.address);
+  }
   return list;
 }
 
@@ -134,7 +138,7 @@ export class SessionPicker {
   // What the button shows: the picked session, else the focused pane's, else its folder.
   shown(sessions, pinned, { target, folder }) {
     const session = sessions.find((s) => s.address === (pinned ?? target)) ?? null;
-    return { session, name: session?.label ?? (folder ? basename(folder) : "No folder") };
+    return { session, name: session?.says ?? (folder ? basename(folder) : "No folder") };
   }
 
   // How wide the button draws when nothing cuts it.
@@ -190,7 +194,7 @@ export class SessionPicker {
       },
       ...sessions.map((s) => ({
         id: `session-${s.address}`,
-        label: s.label,
+        label: s.says,
         lead: appIcon(s.app, ICON, t),
         mark: stateMark(t, s.status, true),
         checked: pinned === s.address,

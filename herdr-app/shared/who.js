@@ -1,0 +1,37 @@
+// Which character an agent is (worn.js), as the sidebar has written it down, and how that stands with its task's name wherever a session is
+// named: the task first, since that's what's looked for, with the character quiet beside it. "Round the totals  Heron in billing".
+//
+// NAME_FIRST turns that round, so the two can be compared: `herdr-app do tc-docs.names=first`, and `names=task` puts it back. It goes with
+// everything under `isNameFirst` once one of them is picked.
+
+import { called, isHq } from "./hq.js";
+import { inProject } from "./projects.js";
+import { read, terminals, write } from "./one-read.js";
+import { WORN, characterOf } from "./worn.js";
+
+const NAME_FIRST = "tc.names.first";
+export const isNameFirst = () => Boolean(read(NAME_FIRST));
+export const putFirst = (first) => write(NAME_FIRST, first);
+
+// "Heron", or null for one that isn't any of them: HQ, a program with no figure, and one that has closed.
+// HQ runs like any other session for a moment before it says it's HQ, so what's written down can still have it as one of them.
+const wornAt = (address) => {
+  const thing = address && read(WORN)?.[address];
+  return thing && !isHq(terminals().find((k) => k.address === address)) ? thing : null;
+};
+export const whoIs = (address) => characterOf(wornAt(address));
+
+// A session's two names in the order they're read, as { lead, quiet }, and `quiet` null for one with no character. One `written` by hand, as a
+// tab's can be, stays as it is and leads either way round.
+export function namesOf(name, address, written = false) {
+  const task = written ? name : called(name, address),
+    who = whoIs(address);
+  return who && !written && isNameFirst()
+    ? { lead: who, quiet: task, isTurned: true }
+    : { lead: task, quiet: who, isTurned: false };
+}
+// The quiet words after it: "Heron in billing". `whole` and `usual` are as `inProject` has them.
+export const besides = (quiet, project, whole = false, usual = null) =>
+  [quiet, inProject(project, whole, usual)].filter(Boolean).join(" ");
+// Both names in one line of quiet words, where they can't have a color each: "Nav flicker · Heron in billing".
+export const inLine = (...words) => words.filter(Boolean).join(" \u00b7 ");

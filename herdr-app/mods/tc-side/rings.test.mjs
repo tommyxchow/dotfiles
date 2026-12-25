@@ -36,7 +36,7 @@ test("a question that comes in rings once, and none that was there as Herdr star
   assert.deepEqual(look([one("a")], START + 5000), [0, 0]);
   assert.deepEqual(look([one("a")]), [0, 0]);
   assert.deepEqual(look([one("a"), one("b")]), [1, 1]);
-  assert.deepEqual(host.said, ["nav has a question", "b?"]);
+  assert.deepEqual(host.said, ["Nav has a question", "b?"]);
   assert.deepEqual(look([one("a")]), [0, 0]);
   assert.deepEqual(look([one("a"), one("b")]), [0, 0], "one taken back and put again");
   assert.deepEqual(look([one("c"), one("d")]), [1, 1], "two at once are one ring");
@@ -72,7 +72,7 @@ test("a question that comes in within a minute of a reload rings once that's ove
   assert.equal(after([one("a"), one("b"), one("c"), one("d")], RELOAD + 30_000), 0, "the minute stays quiet");
   assert.equal(after([one("a"), one("b"), one("c")], RELOAD + 59_000), 0);
   assert.equal(after([one("a"), one("b"), one("c")], RELOAD + 61_000), 1);
-  assert.deepEqual(host.said, ["nav has a question", "c?"], "the other was answered meanwhile");
+  assert.deepEqual(host.said, ["Nav has a question", "c?"], "the other was answered meanwhile");
   assert.equal(after([one("a"), one("b"), one("c")], RELOAD + 62_000), 0, "once");
   // Herdr was closed for an hour, so what came in then is only in the Inbox, as it was.
   const START2 = RELOAD + 3_600_000,

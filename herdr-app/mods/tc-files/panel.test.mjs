@@ -992,7 +992,7 @@ test("a press on a line says who wrote it and leads to its commit, and dragging,
   );
   assert.ok(card().handlers.on_key_up, "what's copied from it has its own spaces (shared/pretty.js)");
   const words = text(card());
-  for (const said of [/It holds still/, /nav, /, /Stop the nav jumping/]) assert.match(words, said);
+  for (const said of [/It holds still/, /Nav, /, /Stop the nav jumping/]) assert.match(words, said);
   assert.doesNotMatch(words, /It jumped/, "what was asked says why already");
 
   await run((cx) => find(draw(), "who-commit").handlers.on_click({}, cx));

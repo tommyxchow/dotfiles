@@ -213,8 +213,8 @@ test("what's most urgent is said first, each thing once a day, and what can wait
   for (let next; (next = sayingOf(told, said, 30 * MINUTE)); said.add(next.key)) all.push([next.who, inFull(next)]);
   assert.deepEqual(all.slice(0, 4), [
     ["b", "I need you: 205"],
-    ["c", "c here, I need you"],
-    ["a", "a here, something went wrong"],
+    ["c", "C here, I need you"],
+    ["a", "A here, something went wrong"],
     [null, "3 shipped while you were away"],
   ]);
   assert.deepEqual(all.slice(4), [[null, "4 more shipped than yesterday"]]);
@@ -327,12 +327,12 @@ test("one of them says it for a few seconds and never again that day, not while 
   assert.equal(one.says(60 * MINUTE), null);
   pets.push(pet("b", "blocked"), pet("c", "blocked"));
   one.draw();
-  assert.equal(one.says(3000), "b here, I need you");
+  assert.equal(one.says(3000), "B here, I need you");
   one.front(false);
   assert.equal(one.after(1000), null, "Herdr is behind another window");
   one.front(true);
   assert.equal(one.says(50_000), null, "two of them don't talk at once");
-  assert.equal(one.says(15_000), "c here, I need you");
+  assert.equal(one.says(15_000), "C here, I need you");
   find(one.draw(), "town-pet-b").handlers.on_hover(true, one.cx);
   assert.equal(one.strip.bubble.up, true, "it's another's");
   find(one.draw(), "town-pet-c").handlers.on_hover(true, one.cx);
@@ -357,7 +357,7 @@ test("what one says is over nobody's place to press, and says who it is on a res
     one = standing(pets),
     box = (drawn, id) => ["bottom", "h"].map((name) => style(find(drawn, id), name));
   assert.ok(box(one.draw(), "town-pet-b")[1] >= 30, "the whole of it with its tool, and nothing over it");
-  assert.equal(one.says(3000), "a here, I need you");
+  assert.equal(one.says(3000), "A here, I need you");
   for (const form of ["town", "pets"])
     for (const wide of [200, 300, 485]) {
       const drawn = one.draw(form, wide),
@@ -367,7 +367,7 @@ test("what one says is over nobody's place to press, and says who it is on a res
         assert.ok(bottom + high <= from, `${address}: ${high} from ${bottom} up, and what's said starts at ${from}`);
         assert.ok(high >= 20, `${address} is still easy to press`);
       }
-      assert.match(find(drawn, "town-says").tip ?? "none", /^a\nNeeds you/);
+      assert.match(find(drawn, "town-says").tip ?? "none", /^A\nNeeds you/);
     }
 });
 

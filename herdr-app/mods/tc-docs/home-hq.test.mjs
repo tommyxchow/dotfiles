@@ -9,6 +9,7 @@ const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
   { textPx } = await loadMod("../shared/lines.js"),
   { CHARACTERS, overhead, reaches } = await import("../../shared/figure.js"),
   { HOLIDAYS } = await import("../../shared/holidays.js"),
+  { plainly } = await import("../../shared/titles.js"),
   { laidIn, lineOf, standsAt } = await loadMod("tc-docs/home-hq.js");
 const agent = (name, state = "working", more = {}) => ({
   address: name,
@@ -150,7 +151,7 @@ test("nobody is left out and no name is cut or on another, with one or forty of 
         says = `${n} in ${room}px`;
       assert.equal(places.length, n, says);
       for (const { agent, x, y, w } of places) {
-        assert.ok(w - 14 >= Math.min(px(agent.name), room - 14), `${agent.name} of ${says} is whole`);
+        assert.ok(w - 14 >= Math.min(px(plainly(agent.name)), room - 14), `${agent.name} of ${says} is whole`);
         assert.ok(x >= 0 && x + w <= room && y + row.tall <= tall, `${agent.name} of ${says} is inside`);
         assert.ok(
           floors.some((floor) => floor.y === y + row.top + 25 && x >= floor.x && x + w <= floor.x + floor.w),

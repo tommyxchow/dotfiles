@@ -1033,7 +1033,7 @@ test("a session named like its doc's folder gets the answers, but no one-click o
   });
   const { asker } = await loadMod("tc-docs/answers.js");
   assert.deepEqual(asker(page.docs.doc()), { name: "nav", address: "t3", guessed: true });
-  assert.match(bar(page), /answered.*Send to nav$/, "the button says who gets it, and nothing asks you to check");
+  assert.match(bar(page), /answered.*Send to Nav$/, "the button says who gets it, and nothing asks you to check");
   assert.equal(page.docs.nextOf(page.docs.doc()), null);
   const kept = await open({
     body,
@@ -1044,7 +1044,7 @@ test("a session named like its doc's folder gets the answers, but no one-click o
       { ...HQ, address: "t1", name: "hq", labels: { "tc.agent": "hq" } },
     ],
   });
-  assert.match(bar(kept), /answered.*Send to nav$/, "with HQ here too");
+  assert.match(bar(kept), /answered.*Send to Nav$/, "with HQ here too");
   const since = await open({
     body,
     from: null,
@@ -1058,17 +1058,17 @@ test("with its session gone, or never known, a doc's answers go to HQ while that
   const keeper = { ...HQ, address: "t1", name: "keeper", labels: { "tc.agent": "hq" } },
     words = '20b\n\nAnswered in Docs, on "Picks".';
   const gone = await open({ from: { address: "t14", name: "nav" }, terminals: [keeper] });
-  assert.match(bar(gone), /Send to keeper/);
+  assert.match(bar(gone), /Send to Keeper/);
   await gone.click(gone.choice(0, "b"));
   await gone.click("answers-send");
   assert.deepEqual([gone.sent, gone.copied], [[["send", "t1", words]], []]);
   const never = await open({ from: null, terminals: [keeper] });
-  assert.match(bar(never), /^0 of 2.*Send to keeper$/, "with nothing said about a session nobody knows");
+  assert.match(bar(never), /^0 of 2.*Send to Keeper$/, "with nothing said about a session nobody knows");
   const asked = await open({
     from: { address: "t2", name: "nav" },
     terminals: [keeper, { ...HQ, address: "t2", name: "nav" }],
   });
-  assert.match(bar(asked), /Send to nav/, "one that's still here gets its own");
+  assert.match(bar(asked), /Send to Nav/, "one that's still here gets its own");
   for (const no of [{ address: "far-away/t1" }, { state: "finished" }])
     assert.match(
       bar(await open({ from: null, terminals: [{ ...keeper, ...no }] })),

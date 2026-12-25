@@ -30,6 +30,7 @@ import { hear, tell, told } from "./shared/tell.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { nameOf, spoken } from "./shared/titles.js";
 import { LIVE, stateColor, stateMark, stateName, stateSaid, stateWords, stepState } from "./shared/work-states.js";
+import { namesOf, whoIs } from "./shared/who.js";
 
 const PAD = 14,
   GAP = 10,
@@ -129,7 +130,7 @@ export default class SessionHead extends View {
         parent && `Started by ${called(nameOf(parent) || parent.address, parent.address)}`,
       ].filter(Boolean),
       // The row's own words come first only where they're cut.
-      whole = `${called(name, terminal)}${doing ? `: ${doing}` : ""}`;
+      whole = `${called(name, terminal)}${whoIs(terminal) ? ` (${whoIs(terminal)})` : ""}${doing ? `: ${doing}` : ""}`;
     const close = () => closeOverlay(overlay),
       go = (act) => () => {
         close();
@@ -144,10 +145,12 @@ export default class SessionHead extends View {
       label = (home || space) && fits(textPx(keep, TEXT)),
       timed = Boolean(time) && fits(TIME),
       line = Boolean(steps) && !needs && status && fits(STEPS);
-    const named = called(name, terminal),
+    const { lead: named, quiet } = namesOf(name, terminal),
       nameMost = Math.min(NAME_MOST, (this.width ?? Infinity) * 0.36),
       nameWide = textPx(named, TEXT) * 1.06, // It's semibold.
-      isCut = nameWide > nameMost || nameWide + GAP + textPx(doing, TEXT) > room + WORDS - 8;
+      // Who it is comes after what it's called, and before what it's doing takes the rest.
+      beside = quiet && nameWide <= nameMost && fits(textPx(quiet, TEXT)) ? quiet : null,
+      isCut = nameWide > nameMost || beside !== quiet || nameWide + GAP + textPx(doing, TEXT) > room + WORDS - 8;
     // What the step it's at was before it gave way to that.
     const standing = (el) =>
       el.map(
@@ -188,6 +191,15 @@ export default class SessionHead extends View {
             .gap(GAP)
             .items_center()
             .child(div().flex_none().max_w(nameMost).truncate().font_semibold().text_color(t.foreground).child(named))
+            .when(Boolean(beside), (el) =>
+              el.child(
+                div()
+                  .flex_none()
+                  .ml(6 - GAP)
+                  .text_color(lookOf(t).faint)
+                  .child(beside),
+              ),
+            )
             .when(needs, (el) =>
               el.child(
                 h_flex()

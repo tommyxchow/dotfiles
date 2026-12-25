@@ -27,7 +27,7 @@ import { forget, ready } from "./gist.js";
 import { gistLines } from "./gist-view.js";
 import { answersStory } from "./decided-view.js";
 import { goToSession, sessionFinder } from "./doc-session.js";
-import { called, isHq } from "./hq.js";
+import { called, isHq, toldAs } from "./hq.js";
 import { linkTip } from "./link-says.js";
 import { linksInSteps } from "./links.js";
 import { codeWords } from "./code-font.js";
@@ -618,7 +618,7 @@ export function entryForChat(entry) {
     rest = entry.report ? [] : [...paragraphs(entry), ...entry.links];
   return forChat(
     [entry.title, ...rest].join("\n"),
-    `${entry.by ? `${called(entry.by)}, ` : ""}${saysKind(entry.kind).toLowerCase()} ${d.getMonth() + 1}/${d.getDate()} at ${clock(entry.at)}${entry.report ? `. Full report: ${reportPath(entry)}` : ""}`,
+    `${entry.by ? `${toldAs(entry.by)}, ` : ""}${saysKind(entry.kind).toLowerCase()} ${d.getMonth() + 1}/${d.getDate()} at ${clock(entry.at)}${entry.report ? `. Full report: ${reportPath(entry)}` : ""}`,
   );
 }
 // Who a reply about it goes to: the session it's from, or HQ once that has closed. Null with neither.
@@ -688,7 +688,7 @@ export const credit = (t, entry, now, app = null, runs = false) =>
 // Whose a row is: the session, or the repo for one no session is known for. `usual` is the project its list leaves out.
 export const whose = (entry, usual = null) =>
   entry.by
-    ? [entry.by, inRepo(entry, false, usual)].filter(Boolean).join(" ")
+    ? [called(entry.by), inRepo(entry, false, usual)].filter(Boolean).join(" ")
     : entry.repo && !(usual && projectIn(entry) === usual)
       ? `in ${entry.repo}`
       : "";

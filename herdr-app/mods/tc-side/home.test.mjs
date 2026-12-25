@@ -24,7 +24,8 @@ const { HOME_ANSWERS, NEEDS, TO_SEND, WORK, homeData } = await loadMod("../share
 const { saveKept, tell, tellKept, told } = await loadMod("../shared/tell.js");
 const { ACTIVITY_DIR, dayOf } = await loadMod("../shared/activity.js");
 const { isAside, isResting, newsIn, sayAtRest, setAside, takeBack, tomorrow } = await loadMod("../shared/at-rest.js");
-const { cheer } = await loadMod("../shared/cheer.js");
+const { cheer } = await loadMod("../shared/cheer.js"),
+  { labelOf } = await loadMod("../shared/worn.js");
 const REPO = "/code/app/.git",
   claude = { name: "Claude Code", key: "claude", agent: true, icon: "claude.svg", tint: "#d97757" };
 const hq = {
@@ -320,7 +321,7 @@ test("Home gets what Inbox lists: the stopped agent, HQ's question with its doc,
   assert.deepEqual(
     items.map(({ kind, title, path = null, question = null }) => [kind, title, path, question]),
     [
-      ["agent", "docs needs you", null, null],
+      ["agent", "Docs needs you", null, null],
       ["question", "Menu look", "/fake/home/docs/nav/plan.md", "10"],
       ["doc", "pick a width", "/fake/home/docs/cards/plan.md", null],
     ],
@@ -622,10 +623,10 @@ test("its circle says you did it, the words Copy takes are in sight once it's op
   ]);
   assert.match(says(1), /Paste the record/);
   assert.doesNotMatch(says(1), /gone-one|v=spf1/);
-  assert.match(says(2), /gone-one/);
+  assert.match(says(2), /Gone one/);
   click("request-1-row");
   assert.match(text(at("request-1-pasted")), /TXT mail.*v=spf1/s);
-  assert.match(says(1), /gone-one/);
+  assert.match(says(1), /Gone one/);
   click("request-1-tick");
   await settle();
   assert.deepEqual(calls, ["1 working --did --own"]);
@@ -839,7 +840,7 @@ test("who asked is told once that you did your part, HQ when that one has ended,
   assert.match(sent[0][2], /my part of request 1, "Allow the sites".*activity ask 1 live.*no yes to anything else/s);
   await there.settle();
   look(there);
-  assert.match(there.says(1), /nav is checking it/);
+  assert.match(there.says(1), /Nav is checking it/);
   assert.equal(there.side.inbox.forHome().requests.length, 0, "it needs you no more");
   assert.equal(sent.length, 1);
   host.state.terminals = host.state.terminals.filter(({ address }) => address !== "nav");
@@ -914,7 +915,7 @@ test("it's said once with a second session of the same name, and with two that a
     if (by === "nav") add(other);
     for (let i = 0; i < 4; i++) await look();
     assert.deepEqual(sent, [by]);
-    assert.match(says(1), by === "hq" ? /HQ is checking it/ : /nav is checking it/);
+    assert.match(says(1), by === "hq" ? /HQ is checking it/ : /Nav is checking it/);
   }
 });
 
@@ -1264,8 +1265,8 @@ test("HQ's row and Home say you can go from HQ's file, and stay while a session 
     return [leaveOf(leave), text(find(side.render(cx), "hq-leave") ?? "")];
   };
   assert.deepEqual(await said({ "board.md": clear, "can-go.json": fact }, "working"), [
-    { go: true, names: ["nav"], sleeps: true },
-    "You can go.nav finishes alone.",
+    { go: true, names: ["Nav"], sleeps: true },
+    "You can go.Nav finishes alone.",
   ]);
   assert.deepEqual(await said({ "board.md": clear }, "working"), [null, ""], "HQ wrote nothing");
   const asks = {
@@ -1274,8 +1275,8 @@ test("HQ's row and Home say you can go from HQ's file, and stay while a session 
     "can-go.json": fact,
   };
   assert.deepEqual(await said(asks, "idle"), [
-    { go: false, names: ["nav"], number: "10" },
-    "Stay a minute.nav is stuck until you answer 10.",
+    { go: false, names: ["Nav"], number: "10" },
+    "Stay a minute.Nav is stuck until you answer 10.",
   ]);
   const two = {
     ...asks,
@@ -1286,14 +1287,14 @@ test("HQ's row and Home say you can go from HQ's file, and stay while a session 
   };
   assert.deepEqual(
     await said(two, "idle"),
-    [{ go: false, names: ["nav"], number: null }, "Stay a minute.nav is stuck until you answer."],
+    [{ go: false, names: ["Nav"], number: null }, "Stay a minute.Nav is stuck until you answer."],
     "either answer alone leaves it stuck",
   );
   assert.deepEqual(await said(asks, "working"), [null, ""], "it has other work meanwhile");
   const stopped = (says) => said({ "board.md": clear, "can-go.json": fact }, "error", { says });
   assert.equal(
     (await stopped("API Error: Connection lost mid-response."))[1],
-    "Stay a minute.nav is stuck until you answer.",
+    "Stay a minute.Nav is stuck until you answer.",
   );
   assert.deepEqual(
     await stopped("You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)"),
@@ -1468,8 +1469,8 @@ test("with two projects on the go the Inbox says whose each row is, and with one
     return { ...its, words: () => text(its.side.render(its.cx)).replaceAll("\u00a0", " ") };
   };
   const all = await inbox(null);
-  assert.match(all.words(), /export in billing · /);
-  assert.match(all.words(), /docs in app · /);
+  assert.match(all.words(), /Export in billing · /);
+  assert.match(all.words(), /Docs in app · /);
   assert.deepEqual(
     homeData(NEEDS)
       .items.map(({ project }) => project)
@@ -1951,7 +1952,7 @@ test("what needs you is told as it changes also while no Home is on screen, so t
   assert.deepEqual(told(TO_SEND).asks, [], "nor does Next on a doc offer one");
 });
 
-test("each Claude has one thing it wears, nobody else has the same, and it keeps it as others come", async () => {
+test("each has one thing it wears, nobody else has the same, and it keeps it as others come", async () => {
   const runs = (icon) => ({ program: { agent: true, icon: `icons/${icon}.svg` } }),
     own = runs("claude"),
     { side, tick } = await part("agents", {
@@ -1961,7 +1962,7 @@ test("each Claude has one thing it wears, nobody else has the same, and it keeps
   tick();
   const first = wears();
   assert.ok(first.nav && first.docs && first.nav !== first.docs, JSON.stringify(first));
-  assert.equal(first.open, null, "another program's character is told from those by itself");
+  assert.ok(first.open && ![first.nav, first.docs].includes(first.open), "OpenCode's too");
   host.state.terminals = [...host.state.terminals, worker("late", own)];
   side.agents.current(host.state.terminals);
   tick(60_000);
@@ -2051,7 +2052,7 @@ test("what you picked keeps a quiet row while its session works, with where its 
   // Its turn ends, and its line says so.
   host.state.terminals.find(({ address }) => address === "nav").status = "done";
   side.inbox.lookAtPicks(cx);
-  assert.match(row(), /nav has finished/);
+  assert.match(row(), /Nav has finished/);
 });
 
 test("several being worked on are one line, which opens, and one that's done has its own", async () => {
@@ -2115,7 +2116,7 @@ test("a pick whose question has left the board is changed as any answer is, and 
     click(`${row}-change`);
     assert.deepEqual(side.inbox.pickRows(side.inbox.answers().shown), [], "the question stands in its place");
     if (workers.length)
-      assert.match(text(at(`question-${name}`)), /nav has started on it already, and hears of your change/);
+      assert.match(text(at(`question-${name}`)), /Nav has started on it already, and hears of your change/);
     click(`choice-${name}-b`);
     assert.equal(side.inbox.answers().waiting.length, 1, "it waits for its Send, as any changed answer does");
     click(`send-${name}`);
@@ -2265,7 +2266,7 @@ test("one that finishes under the pointer stays in the folded line till the poin
   side.inbox.on.clear();
   side.inbox.lookAtPicks(cx);
   assert.equal(side.inbox.picks.shown.filter(({ on }) => on).length, 1);
-  assert.match(text(at("pick-#42")), /web has finished/, "by who asked, though another's name is on the message");
+  assert.match(text(at("pick-#42")), /Web has finished/, "by who asked, though another's name is on the message");
 });
 
 test("Change opens the doc while the doc still has the question, though HQ worded it shorter", async () => {
@@ -2292,4 +2293,58 @@ test("Change opens the doc while the doc still has the question, though HQ worde
     assert.equal(JSON.stringify(host.ran).includes("tc-docs.read"), opens);
     assert.equal(host.state.shared["tc.side.answers"]?.again?.length ?? 0, opens ? 0 : 1);
   }
+});
+
+const own = { program: { agent: true, icon: "icons/claude.svg" } };
+test("each is labeled with who it is once, so a terminal finds it, and with nothing new there's no write", async () => {
+  const { side, tick } = await part("agents", { workers: [worker("nav", own), worker("docs", own)] }),
+    labels = [];
+  host.state.hc = async (args) => {
+    labels.push(args);
+    const [, address, label] = args,
+      [key, value] = label.split("=");
+    host.state.terminals = host.state.terminals.map((k) =>
+      k.address === address ? { ...k, labels: { ...k.labels, [key]: value } } : k,
+    );
+    return { code: 0, stdout: "", stderr: "" };
+  };
+  side.agents.labelled.clear();
+  tick(60_000);
+  const worn = host.state.shared["tc.side.worn"];
+  assert.deepEqual(
+    labels.map(([what, address, label]) => [what, address, label]).sort(),
+    ["docs", "nav"].map((name) => ["label", name, `tc.character=${labelOf(worn[name])}`]),
+    "and HQ, which stays HQ, has none",
+  );
+  tick(60_000);
+  tick(600_000);
+  assert.equal(labels.length, 2, "it reads its own label back");
+  assert.equal(host.state.shared["tc.side.worn"], worn, "the same object, so no panel is drawn for it");
+});
+
+test("a session keeps who it is through a sidebar that starts with nothing kept", async () => {
+  const labels = { "tc.character": "clover" },
+    { tick } = await part("agents", { workers: [worker("nav", { ...own, labels }), worker("docs", own)] });
+  tick();
+  assert.equal(host.state.shared["tc.side.worn"].nav, "flower");
+  assert.notEqual(host.state.shared["tc.side.worn"].docs, "flower");
+});
+
+test("one that turns out to be HQ gives its character back, on its terminal too", async () => {
+  const { side, tick } = await part("agents", { workers: [worker("nav", own)] }),
+    labels = [],
+    worn = () => host.state.shared["tc.side.worn"];
+  host.state.hc = async (args) => (labels.push(args), { code: 0, stdout: "", stderr: "" });
+  side.agents.labelled.clear();
+  const hqAt = host.state.terminals.find((k) => k.labels?.["tc.agent"] === "hq").address;
+  host.state.shared["tc.side.worn"] = { [hqAt]: "flower" };
+  host.state.terminals = host.state.terminals.map((k) =>
+    k.address === hqAt ? { ...k, labels: { ...k.labels, "tc.character": "clover" } } : k,
+  );
+  tick(60_000);
+  assert.deepEqual(Object.keys(worn()), ["nav"]);
+  assert.ok(labels.some(([, address, label]) => address === hqAt && label === "tc.character="));
+  const kept = worn();
+  tick(60_000);
+  assert.equal(worn(), kept, "and then it's left as it is");
 });

@@ -19,6 +19,7 @@ import { lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { terminals } from "./shared/one-read.js";
 import { STEPS, nameOf } from "./shared/steps.js";
+import { namesOf, whoIs } from "./shared/who.js";
 import { stateMark } from "./shared/work-states.js";
 
 // HQ's own size, the room it has at the line's head, and how far that is from the first step.
@@ -34,7 +35,8 @@ const TITLE = 16,
 // The line under their feet, how far their names are under it, and how tall a name is.
 const FLOOR = 2,
   UNDER_FLOOR = 3,
-  NAME = 16;
+  NAME = 16,
+  QUIET = 14; // Its other name's line, under that.
 // The highlight of one: the room it has over the tallest hat of the day, under its name, whose line has 2 more under its descenders, and
 // beside the name. Then how far it stays from the card's own edge.
 const OVER = 6,
@@ -49,9 +51,10 @@ const BETWEEN = 8;
 const TALL = WALKERS["icons/claude.svg"].size,
   FEET = WALKERS["icons/claude.svg"].under; // The air a drawing has under its feet, which the line is moved up by, so they stand on it.
 const BIG_FEET = Math.round((FEET * BIG) / TALL);
-export function lineOf(on) {
+// `two` is whether anybody there has a second name to show.
+export function lineOf(on, two = false) {
   const top = OVER + overhead(TALL, on);
-  return { top, tall: top + TALL - FEET + FLOOR + UNDER_FLOOR + NAME + UNDER };
+  return { top, tall: top + TALL - FEET + FLOOR + UNDER_FLOOR + NAME + (two ? QUIET : 0) + UNDER };
 }
 
 // Where each one's work is: the step it's at, the last once that's live, and none while nothing is known of its work. Those stand
@@ -78,7 +81,10 @@ export function standsAt(agents, was = agents) {
     .map(({ id, name }) => ({ id, name, all: by.get(id) ?? [] }))
     .filter(({ id, all }) => all.length || ![NONE.id, TO_SHIP.id].includes(id));
 }
-const roomOf = ({ name }) => Math.max(PLACE, Math.ceil(textPx(name, SMALL)) + 2 * ASIDE);
+const roomOf = ({ name, address }) => {
+  const { lead, quiet } = namesOf(name, address);
+  return Math.max(PLACE, Math.ceil(Math.max(textPx(lead, SMALL), textPx(quiet ?? "", SMALL))) + 2 * ASIDE);
+};
 const titleOf = ({ name, all }) =>
   Math.ceil(textPx(name, SMALL) + (all.length ? 6 + figuresPx(String(all.length), SMALL) : 0));
 
@@ -189,6 +195,7 @@ const drawn = (t, agent, how) =>
 // One in its place. Its state is at its shoulder, clear of what it holds and wears, and only where that asks something of you.
 function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }) {
   const { address, name, state } = agent,
+    { lead, quiet } = namesOf(name, address),
     { size, under } = WALKERS[agent.app?.icon] ?? WALKER,
     id = `crew-${address}`,
     // Once it's live it holds nothing, and neither does one that came to its first step under your pointer, till it goes there.
@@ -229,7 +236,20 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }) {
         .text_center()
         .truncate()
         .text_color(loud ? t.foreground : t.muted)
-        .child(name),
+        .child(lead),
+    )
+    .when(Boolean(quiet), (e) =>
+      e.child(
+        div()
+          .w(w - 2 * ASIDE + 2)
+          .h(QUIET)
+          .line_height(`${QUIET}px`)
+          .text_size(SMALL)
+          .text_center()
+          .truncate()
+          .text_color(lookOf(t).faint)
+          .child(quiet),
+      ),
     );
   const card = openedCard(t, agent, view, id, Infinity); // As wide as it goes, since a place is narrow.
   return div()
@@ -279,7 +299,10 @@ export function hqLine(view, room, cards = 0) {
   if (!all.length || (!hq && all.length <= cards)) return null;
   const inside = room - 2 * AGENT_X,
     steps = standsAt(every, was),
-    row = lineOf(),
+    row = lineOf(
+      undefined,
+      every.some(({ address }) => whoIs(address)),
+    ),
     wide = laidIn(steps, inside - (hq ? HEAD + HEAD_GAP : 0), row),
     beside = Boolean(hq) && wide.titles.filter(({ y }) => !y).length >= STEPS.length,
     line = hq && !beside ? laidIn(steps, inside, row) : wide;

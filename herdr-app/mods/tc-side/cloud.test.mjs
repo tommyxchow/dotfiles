@@ -91,8 +91,8 @@ test("a row says what it is, how long it has run and what it pushed last or is f
     kept: [session("lists", 42, { push, branch: "me/list-order" }), session("types", 7)],
   });
   assert.equal(text(row("section-cloud")), "Cloud2");
-  assert.equal(text(row("work-cloud-session_lists")), "lists42mPushed 12 minutes ago: Keep the place");
-  assert.equal(text(row("work-cloud-session_types")), "types7mThe list keeps its place", "nothing pushed yet");
+  assert.equal(text(row("work-cloud-session_lists")), "Lists42mPushed 12 minutes ago: Keep the place");
+  assert.equal(text(row("work-cloud-session_types")), "Types7mThe list keeps its place", "nothing pushed yet");
   const said = card("cloud-session_lists");
   for (const words of [
     "The list keeps its place",
@@ -113,7 +113,7 @@ test("the card says a title once when the pull request has the commit's, and tha
     alone = session("web", 0, { id: null, ref: "a1", goal: null, started: null, repo: null });
   const { card, row } = await sidebar({ kept: [session("lists", 42, { push, pr }), alone] });
   assert.match(card("cloud-session_lists"), /Pushed 12 minutes ago#7 Keep the place/);
-  assert.equal(text(row("work-cloud-a1")), "web", "nobody knows how long it has run");
+  assert.equal(text(row("work-cloud-a1")), "Web", "nobody knows how long it has run");
   assert.match(card("cloud-a1"), /Not started from here/);
 });
 
@@ -134,16 +134,16 @@ test("one that needs you is bright with the line under it, and the others are a 
     { row } = await sidebar({ kept: [session("lists", 5), session("types", 5, { state: "needs" })] }),
     { dress } = await loadMod("../shared/look.js"),
     t = dress(tidy),
-    inks = (name) =>
-      [name, "The list keeps its place"].map(
+    inks = (name, shown) =>
+      [shown, "The list keeps its place"].map(
         (says) =>
           findAll(row(`work-cloud-session_${name}`), (n) => text(n) === says && style(n, "text_color")).map((n) =>
             style(n, "text_color"),
           )[0],
       );
   host.state.theme = tidy;
-  assert.deepEqual(inks("types"), [t.foreground, t.muted]);
-  assert.deepEqual(inks("lists"), [t.look.rest, t.look.faint]);
+  assert.deepEqual(inks("types", "Types"), [t.foreground, t.muted]);
+  assert.deepEqual(inks("lists", "Lists"), [t.look.rest, t.look.faint]);
 });
 
 test("a row is told to be as tall as it's drawn, so nothing under it moves once it's there", async () => {
@@ -170,8 +170,8 @@ test("a row is told to be as tall as it's drawn, so nothing under it moves once 
 test("one with nothing more to say than its name has no second line", async () => {
   const kept = [session("lists", 42, { goal: "Lists" }), session("types", 7, { goal: "" })],
     { row } = await sidebar({ kept });
-  assert.equal(text(row("work-cloud-session_lists")), "lists42m");
-  assert.equal(text(row("work-cloud-session_types")), "types7m");
+  assert.equal(text(row("work-cloud-session_lists")), "Lists42m");
+  assert.equal(text(row("work-cloud-session_types")), "Types7m");
 });
 
 test("every time takes the room of the longest, so the names beside them end on one line", async () => {
@@ -190,17 +190,21 @@ test("with none there's no group", async () => {
 test("one that waits on you has its dot however narrow it is, and over its folded heading", async () => {
   const kept = [session("a-name-that-is-long", 42, { state: "needs", goal: "" }), session("types", 7, { goal: "" })],
     narrow = await sidebar({ kept, width: 170 });
-  assert.equal(text(narrow.row("work-cloud-session_a-name-that-is-long")), "a-name-that-is-long");
-  assert.equal(text(narrow.row("work-cloud-session_types")), "types7m", "a short name leaves the room");
+  assert.equal(text(narrow.row("work-cloud-session_a-name-that-is-long")), "A name that is long");
+  assert.equal(text(narrow.row("work-cloud-session_types")), "Types7m", "a short name leaves the room");
   const whole = await sidebar({ kept: [session("a-name-that-just-fits", 782, { goal: "" })], width: 230 });
   assert.equal(
     text(whole.row("work-cloud-session_a-name-that-just-fits")),
-    "a-name-that-just-fits",
+    "A name that just fits",
     "the name comes first",
   );
   const long = "a-name-that-has-no-room-however-little-is-beside-it",
     cut = await sidebar({ kept: [session(long, 782, { goal: "" })], width: 230 });
-  assert.equal(text(cut.row(`work-cloud-session_${long}`)), long, "and is cut no shorter than it has to be");
+  assert.equal(
+    text(cut.row(`work-cloud-session_${long}`)),
+    "A name that has no room however little is beside it",
+    "and is cut no shorter than it has to be",
+  );
   const isRed = (id) => findAll(narrow.row(id), (n) => style(n, "rounded_full")).length;
   assert.deepEqual([isRed("work-cloud-session_a-name-that-is-long"), isRed("work-cloud-session_types")], [1, 0]);
   const folded = (kept) => sidebar({ kept, storage: { "cloud.folded": "true" } });

@@ -151,7 +151,7 @@ import { COPY_PX, copyMark } from "./shared/select.js";
 import { sidebarWidth } from "./shared/page-buttons.js";
 import { keptPage, pagesIn } from "./shared/pages.js";
 import { appsIn } from "./shared/harness.js";
-import { called } from "./shared/hq.js";
+import { called, toldAs } from "./shared/hq.js";
 import { FACT, readFact } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
@@ -290,14 +290,15 @@ export const questionForChat = (ask, answer, owner) =>
       ...(answer.pick ? [`My pick so far: ${shownLetter(answer.pick)}`] : []),
       ...(answer.note?.trim() ? [`My ${answer.pick ? "note" : "answer"} so far: ${answer.note.trim()}`] : []),
     ].join("\n"),
-    `the Inbox${owner.name ? `, asked by ${called(owner.name, owner.address)}` : ""}${ask.path ? `, in ${ask.path}` : ""}`,
+    `the Inbox${owner.name ? `, asked by ${toldAs(owner.name, owner.address)}` : ""}${ask.path ? `, in ${ask.path}` : ""}`,
   );
 
 const BEHIND = "inbox.behind";
 const COPIED_MS = 1500; // Long enough to see that it was.
 const LEFT = {
   gone: () => "No longer asked, never sent",
-  maybe: ({ to }) => `No longer asked. ${to} may have this already: the sidebar reloaded while it was sending.`,
+  maybe: ({ to, at }) =>
+    `No longer asked. ${called(to, at)} may have this already: the sidebar reloaded while it was sending.`,
   hq: () => "Not sent. It waits for HQ to run again.",
   doc: () => "Not sent. Only its doc still asks this.",
   other: () => "Not sent. Its question has another answer now.",
@@ -753,6 +754,7 @@ export class Inbox {
       .map((k) => ({
         address: k.address,
         app: k.program,
+        own: nameOf(k) || "An agent",
         name: called(nameOf(k), k.address) || "An agent",
         says: (kidStatus(k) !== "blocked" && shared(YOURS)?.[k.address]?.says) || sayOf(k)?.replace(/\s+/g, " "),
       }));
@@ -778,7 +780,7 @@ export class Inbox {
       asItem = (ask) => ({ number: ask.id, path: ask.path, from: ask.who, onBoard: Boolean(ask.boardKey) }),
       going = [...sent].map(asItem),
       resting = [...aside, ...live].map(asItem),
-      asking = [...stopped.map(({ name }) => ({ kind: "agent", from: name })), ...waiting.map(asItem), ...docs],
+      asking = [...stopped.map(({ own }) => ({ kind: "agent", from: own })), ...waiting.map(asItem), ...docs],
       listed = uncarded(wanted, asking).filter(
         // Another of its questions can be one you set aside, which stays in the list.
         (ask) => !isSettledBy(ask, going, { answers: this.given, needing: needs }) || !uncarded([ask], resting).length,
@@ -1207,7 +1209,7 @@ export class Inbox {
       clear = this.quiet({ ...answers, comments: [] })?.kind === "clear"; // They're kept, and stop no session.
     this.sessions = this.agents();
     const stops = [
-      ...[only, ...stopped].filter(Boolean).map(({ name }) => ({ name, number: null })),
+      ...[only, ...stopped].filter(Boolean).map(({ own }) => ({ name: own, number: null })),
       ...waiting.flatMap((ask) => {
         const owner = this.owner(ask.path, ask.who),
           k = owner?.address && terminals().find((one) => one.address === owner.address);
@@ -3706,8 +3708,9 @@ export class Inbox {
       isGoing = Boolean(sent?.at);
     const says = isGoing
         ? isHeld(sent.to.address, sent.at)
-          ? (bothFailed(sent.to.address, sent.at, called(sent.to.name, sent.to.address)) ?? waitsIn(sent.to.name))
-          : onItsWay(sent.to.name)
+          ? (bothFailed(sent.to.address, sent.at, called(sent.to.name, sent.to.address)) ??
+            waitsIn(called(sent.to.name, sent.to.address)))
+          : onItsWay(called(sent.to.name, sent.to.address))
         : sent?.why
           ? `Couldn't send to ${called(sent.to.name, sent.to.address)}: ${sent.why}.`
           : LEFT[one.why](one),
@@ -3767,7 +3770,9 @@ export class Inbox {
               div()
                 .text_color(lookOf(t).faint)
                 .child(
-                  namedLines(t, says, [who ?? { name: one.why === "hq" ? "HQ" : one.to, app: programAt(one.at) }]),
+                  namedLines(t, says, [
+                    who ?? { name: one.why === "hq" ? "HQ" : called(one.to, one.at), app: programAt(one.at) },
+                  ]),
                 ),
             )
             .child(selectable(`left-over-${i}-says`, one.note.trim(), t.foreground, true))

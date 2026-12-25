@@ -35,7 +35,7 @@ export function rename(what, id) {
         : page
     : space
       ? space.name
-      : tabFace({ ...tab, named: false }, all, live).name;
+      : tabFace({ ...tab, named: false }, all, live).task;
   const back = space ? "its folder's name" : own && `“${own}”`,
     hint = given ? back && `Leave it empty to go back to ${back}.` : own && `It goes by “${own}” until you name it.`;
   openDialog({

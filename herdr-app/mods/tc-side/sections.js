@@ -168,7 +168,7 @@ const standsOf = (row) =>
 // What of a cloud session fits at its name's right: the words at the row's end, and the project it's in. Each row has its own room, since a
 // short name leaves some in a narrow sidebar. How long one has run takes `times`, the room of the longest.
 function cloudFits(row, place, width, times) {
-  const name = textPx(row.name, TEXT),
+  const name = textPx(called(row.name), TEXT),
     words = waitsOnYou(row) ? textPx(cloudSays(row), TEXT) : cloudSays(row) ? times : 0,
     room = width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - (waitsOnYou(row) ? DOT_PX + 2 : 0),
     // They never cut a name.
@@ -559,7 +559,7 @@ export class Sections {
               .flex_1()
               .min_w(0)
               .gap(4)
-              .child(line(row.name).min_w(0).text_color(nameColor(t, needs)))
+              .child(line(called(row.name)).min_w(0).text_color(nameColor(t, needs)))
               .when(fits.place && !clicked, (e) => e.child(line(place).flex_none().text_color(lookOf(t).faint))),
           )
           .when((needs || fits.says) && !clicked, (e) =>
@@ -704,8 +704,9 @@ export class Sections {
       icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)),
       who: whoAre(row.by),
       note:
-        [byline(row.by), !row.url && !showsCode(row) && row.opens && `opens ${row.opens}`].filter(Boolean).join(", ") ||
-        null,
+        [byline(row.by), !row.url && !showsCode(row) && row.opens && `opens ${called(row.opens)}`]
+          .filter(Boolean)
+          .join(", ") || null,
       steps,
       now: nowOf(row),
       work: linesOf(t, row, steps),

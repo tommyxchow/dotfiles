@@ -6,6 +6,8 @@ Send a Claude Code worker plain messages with `SendMessage`, addressed by its ag
 
 Workers manage their own context, so don't compact or clear one for size. But read its label with `hc get <t> --json` before you send a finished worker a round of feedback or another question about its work. When it shows `ctxhigh`, start a fresh session as `dispatch.md` describes for more effort, with the plan path, the last close, and the feedback, and end the old one. A push go-ahead and the answer to its own question still go to the worker that asked.
 
+When I name a worker by its character, like "ask Heron", `hc ls --label tc.character=heron` says which session that is. It's the name beside the task's in the sidebar.
+
 ## Typing into a worker
 
 `hc send` tags its text as another agent's, so a slash command arrives as plain text. `hc keys` presses real keys, which a Claude worker reads as typed input, so use it for a slash command no session can run on itself, like `/compact`, `/clear`, `/rename`, or `/mcp reconnect all`. Read the worker's screen first and type only when it is idle with an empty input box, one key per character, with `enter` on its own:

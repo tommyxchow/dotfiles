@@ -560,7 +560,7 @@ test("uncommitted work is told by what its session last said, and by its files a
 
   said(Date.now());
   const told = await shown();
-  assert.match(text(told.draw()), /Uncommitted changesFrom what quick-save last said, \d+:\d\d[ap]m/);
+  assert.match(text(told.draw()), /Uncommitted changesFrom what Quick save last said, \d+:\d\d[ap]m/);
   assert.equal(told.pieces()[0], "The notes are in. Nothing else changed.");
   said(Date.now() - 86400000);
   assert.match(text((await shown()).draw()), /Uncommitted changesNo commit or pull request describes this yet1 file/);
