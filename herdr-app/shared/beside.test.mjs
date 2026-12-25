@@ -1,0 +1,305 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { find, style, host, loadMod } from "../test/fake-host.mjs";
+const { TabDrag } = await loadMod("../shared/tab-drag.js");
+const { TabStrip } = await loadMod("../shared/tab-strip.js");
+const { OffRow, besideRows, landsOn, letGo, offRow, putBack, takeOff } = await loadMod("../shared/beside.js");
+const { paneRows, tabRows } = await loadMod("tc-menu/items.js");
+const { dress } = await loadMod("../shared/look.js");
+const { theme } = await import("../test/fake-modules/herdr.mjs");
+const { div } = await import("../test/fake-modules/gpui-kit.mjs");
+
+// A window 1920 by 1000 with the sidebar 600 wide, "work" open with one session in it, and "linux" beside it in the row.
+const ROW = { x: 600, y: 0, width: 1320, height: 46 };
+function open({ panes = [], tabs = ["work", "linux"], sent = { code: 0, stdout: "work" }, ...more } = {}) {
+  putBack();
+  globalThis.window = { viewport_size: () => ({ width: 1920, height: 1000 }) };
+  const ran = [],
+    notes = [];
+  host.reset({
+    spaces: [
+      { id: "s", active: true, tabs: tabs.map((id) => ({ id, name: id, active: id === "work" })), ...more.space },
+    ],
+    panes: [
+      { pane: "p-work", tab: "work", terminal: "t-work", focused: true },
+      { pane: "p-linux", tab: "linux", terminal: "t-linux" },
+      ...panes,
+    ],
+    focused: { tab: "work", pane: "p-work" },
+    settings: { zoom: more.zoom ?? 1 },
+    props: { overlay: "o" },
+    layout: more.layout,
+    exec: async (command, args) => {
+      ran.push(args.slice(1));
+      await null;
+      if (sent.code === 0 && args[1] === "beside")
+        for (const one of host.state.panes) if (one.tab === args[2]) one.tab = "work";
+      if (sent.code === 0 && args[1] === "apart")
+        host.state.panes = host.state.panes.map((one) => (one.pane === args[2] ? { ...one, tab: "new" } : one));
+      return sent;
+    },
+    notify: (note) => notes.push(note),
+  });
+  const timers = [],
+    jobs = [];
+  const cx = {
+    notify() {},
+    stop_propagation() {},
+    focus_handle: () => ({ focus() {} }),
+    sleep: () => new Promise((done) => setTimeout(done, 1)),
+    spawn: (job) => jobs.push(job(cx)),
+    timer: { every: (_ms, fn) => timers.push(fn), after: (_ms, fn) => timers.push(fn) },
+  };
+  const took = (id = "linux") => takeOff(id, { grab: { x: 20, y: 10 }, look: {}, at: { x: 1000, y: 80 }, row: ROW });
+  // The popup over the window, with the pointer in it.
+  const popup = () => {
+    const view = new OffRow(() => div(), cx),
+      draw = () => view.render(dress(theme()));
+    draw();
+    return {
+      draw,
+      lit: () => find(draw(), "lands"),
+      move: (x, y, pressed_button = "left") =>
+        draw().handlers.on_window_mouse_move({ position: { x, y }, pressed_button }, cx),
+      drop: (x, y) => draw().handlers["on_window_mouse_up left"]?.({ position: { x, y } }, cx),
+      key: (key) => draw().handlers.on_key_down({ key, modifiers: {} }, cx),
+    };
+  };
+  return {
+    cx,
+    ran,
+    notes,
+    took,
+    popup,
+    tick: () => timers.splice(0).forEach((fn) => fn(cx)),
+    done: () => Promise.all(jobs),
+  };
+}
+
+test("the nearest side of the pane under the pointer is the one a tab lands on", () => {
+  const areas = [
+    { id: "a", left: 600, right: 1000, top: 50, bottom: 1050 },
+    { id: "docs", left: 1010, right: 1910, top: 50, bottom: 1050 },
+  ];
+  const side = (x, y) => {
+    const to = landsOn(areas, { x, y });
+    return to && `${to.pane} ${to.side}`;
+  };
+  assert.deepEqual(
+    [side(620, 500), side(980, 500), side(800, 90), side(800, 1000), side(1500, 60), side(1880, 700)],
+    ["a left", "a right", "a top", "a bottom", "docs top", "docs right"],
+  );
+  assert.deepEqual([side(300, 500), side(1005, 500), side(800, 20)], [null, null, null]);
+  assert.deepEqual(landsOn(areas, { x: 1880, y: 700 }).half, { left: 1460, right: 1910, top: 50, bottom: 1050 });
+  assert.deepEqual(landsOn(areas, { x: 800, y: 1000 }).half, { left: 600, right: 1000, top: 550, bottom: 1050 });
+});
+
+test("a tab dropped on a pane goes beside it there, once", async () => {
+  const { took, popup, ran, done } = open();
+  assert.equal(took(), true);
+  const it = popup();
+  it.move(1800, 500);
+  assert.ok(it.lit());
+  it.drop(1800, 500);
+  it.drop(1800, 500);
+  await done();
+  assert.deepEqual(ran, [["beside", "linux", "p-work", "right"]]);
+  assert.equal(offRow(), null);
+});
+
+test("Esc, a drop outside the panes, one beside the window, and a popup that went away all move nothing", async () => {
+  for (const calls of [
+    (it) => it.key("escape"),
+    (it) => it.drop(300, 500),
+    (it) => it.drop(2100, 500),
+    (it) => it.move(1800, 500, null),
+  ]) {
+    const { took, popup, ran, done } = open();
+    took();
+    const it = popup();
+    it.move(1800, 500);
+    calls(it);
+    assert.equal(offRow(), null);
+    assert.equal(host.state.closed, "o");
+    it.drop(1800, 500); // The button comes up after an Esc.
+    await done();
+    assert.deepEqual(ran, []);
+  }
+  const { cx, took, tick, ran } = open();
+  took();
+  letGo(cx);
+  tick();
+  assert.equal(offRow(), null);
+  assert.deepEqual(ran, []);
+});
+
+test("a popup that opens after the drag was called off closes at once, or it would keep the keyboard", () => {
+  const { took, popup, tick } = open();
+  took();
+  putBack();
+  popup();
+  tick();
+  assert.equal(host.state.closed, "o");
+});
+
+test("only a name you gave a tab goes along with it, and Files is called Files again", async () => {
+  const named = async (name, program) => {
+    const there = open();
+    host.state.spaces[0].tabs[1] = { id: "linux", name, named: true };
+    host.state.panes[1].program = program;
+    tabRows({ id: "linux" })[1].go(there.cx);
+    await there.done();
+    return there.ran[0].slice(4);
+  };
+  const claude = { name: "Claude Code", agent: true };
+  assert.deepEqual(await named("Linux", claude), ["Linux"]);
+  assert.deepEqual(await named("Claude Code", claude), []);
+
+  const files = open({ panes: [{ pane: "p-files", tab: "work", mod: "tc-files", name: "shop" }] });
+  paneRows({ pane: "p-files" })
+    .find((row) => row.label === "Move to its own tab")
+    .go(files.cx);
+  await files.done();
+  assert.deepEqual(files.ran, [["apart", "p-files", "Files"]]);
+});
+
+test("the drag ends also where Herdr refuses what comes after the move", async (tt) => {
+  tt.after(() => delete host.refuse);
+  const { took, popup, done } = open({ panes: [{ pane: "p-docs", tab: "work", mod: "tc-docs", zoomed: true }] });
+  host.refuse = (command) => command === "pane.zoom";
+  took();
+  popup().drop(1800, 500);
+  await assert.rejects(done(), /refused/);
+  assert.equal(offRow(), null);
+});
+
+test("the side panel's room and the zoom count for one session alone", () => {
+  const { took } = open({
+    zoom: 2,
+    layout: { id: "root", children: [{ id: "panel", size: { px: 200 } }] },
+  });
+  took();
+  const [area] = offRow().areas;
+  assert.deepEqual([area.id, area.left, area.top, area.bottom], ["p-work", 600, 46, 1000]);
+  assert.ok(area.right < 1920 - 2 * 200 && area.right > 1920 - 2 * 200 - 20);
+});
+
+test("a tab isn't offered beside itself, nor on another computer, and a page not where it's up already", async () => {
+  const labels = (rows) => rows.map((row) => row.label);
+  assert.equal(open().took("work"), false);
+  assert.deepEqual(besideRows("work"), []);
+  const away = open({ space: { machine: "attic" }, panes: [{ pane: "p-2", tab: "work", terminal: "t-2" }] });
+  assert.equal(away.took(), false);
+  assert.deepEqual(labels(tabRows({ id: "linux" })), ["Rename", "Close tab"]);
+  assert.ok(!labels(paneRows({ pane: "p-2", terminal: "t-2" })).includes("Move to its own tab"));
+
+  const { took, popup, ran, done } = open({
+    tabs: ["work", "linux", "files"],
+    panes: [
+      { pane: "p-f1", tab: "work", mod: "tc-files" },
+      { pane: "p-f2", tab: "files", mod: "tc-files" },
+    ],
+  });
+  assert.equal(took("files"), true);
+  assert.equal(offRow().no, "Files is already here");
+  const why = (y) => {
+    const it = popup();
+    it.move(1800, y);
+    return style(find(it.draw(), "why-not"), "top");
+  };
+  assert.ok(why(500) > 0);
+  assert.ok(why(990) < 0); // Under it would be out of the window.
+  popup().drop(1800, 500);
+  await done();
+  assert.deepEqual(ran, []);
+  assert.deepEqual(
+    besideRows("files").map(({ label, off }) => [label, off]),
+    [["Files is already here", true]],
+  );
+});
+
+test("a tab's menu shows it beside the pane you're in, and a pane of a split goes back to a tab and you with it", async () => {
+  const there = open(),
+    rows = tabRows({ id: "linux" });
+  assert.equal(rows[1].title, "Show beside this tab");
+  assert.deepEqual(
+    rows.slice(1, 5).map((row) => row.label),
+    ["To the right", "To the left", "Above", "Below"],
+  );
+  for (const row of rows.slice(1, 5)) row.go({ ...there.cx, spawn() {} });
+  rows[4].go(there.cx);
+  await there.done();
+  assert.deepEqual(there.ran, [["beside", "linux", "p-work", "bottom"]]);
+
+  paneRows({ pane: "p-linux", terminal: "t-linux" })
+    .find((row) => row.label === "Move to its own tab")
+    .go(there.cx);
+  await there.done();
+  assert.deepEqual(there.ran[1], ["apart", "p-linux"]);
+  assert.deepEqual(host.ran.at(-1), ["tab.select", { id: "new" }]);
+  assert.ok(!paneRows({ pane: "p-work" }).some((row) => row.label === "Move to its own tab")); // It's alone again.
+});
+
+test("a zoomed pane shows the tab that went beside it, and a move that fails says why and leaves the zoom", async () => {
+  const zoomed = [{ pane: "p-docs", tab: "work", mod: "tc-docs", zoomed: true }];
+  const good = open({ panes: zoomed });
+  tabRows({ id: "linux" })[1].go(good.cx);
+  await good.done();
+  assert.deepEqual(good.ran[0].slice(2), ["p-docs", "right"]);
+  assert.deepEqual(host.ran, [["pane.zoom", { pane: "p-docs" }]]);
+
+  const bad = open({ panes: zoomed, sent: { code: 1, stderr: "That tab has closed.\n" } });
+  tabRows({ id: "linux" })[1].go(bad.cx);
+  await bad.done();
+  assert.deepEqual(host.ran, []);
+  assert.deepEqual(bad.notes, [{ title: "Couldn't move it", body: "That tab has closed.", level: "error" }]);
+});
+
+test("a tab pulled down comes off its row once, goes back in over it, and isn't clicked or reordered by the drop", () => {
+  open();
+  const said = [],
+    order = [];
+  const strip = new TabStrip(),
+    drag = new TabDrag(strip, {
+      tall: 35,
+      moves: (...given) => order.push(given),
+      off: {
+        takes: ({ id }) => said.push(`takes ${id}`) > 0,
+        back: () => said.push("back"),
+        drop: () => said.push("drop"),
+      },
+    }),
+    cx = { notify: () => said.push("draws"), timer: { after() {}, every() {} } };
+  const at = (x, y) => ({
+    position: { x, y },
+    local_position: { x, y },
+    pressed_button: "left",
+    bounds: { x: 100, y: 0, width: 100, height: 28 },
+  });
+  drag.lay(["a", "b", "c"], 100, cx);
+  drag.pressed(at(110, 10), "b");
+  drag.moved(at(111, 50), cx);
+  assert.deepEqual(said, []);
+  drag.moved(at(111, 60), cx);
+  assert.deepEqual(said.splice(0), ["takes b", "draws"]);
+  drag.emptied(cx);
+  said.length = 0;
+  for (const x of [200, 300, 400]) drag.moved(at(x, 400), cx);
+  drag.moved(at(400, 50), cx); // Not quite back.
+  assert.deepEqual(said, []); // The row isn't drawn while the pointer is off it.
+  drag.moved(at(240, 40), cx);
+  assert.equal(said[0], "back");
+  drag.moved(at(240, 400), cx);
+  said.length = 0;
+  assert.equal(drag.isClick("b"), false);
+  drag.dropped(cx);
+  assert.ok(said.includes("drop"));
+  assert.deepEqual(order, []);
+
+  drag.pressed(at(110, 10), "b");
+  drag.moved(at(111, 400), cx);
+  drag.emptied(cx, true); // Esc, with the button still down.
+  drag.moved(at(300, 20), cx);
+  drag.dropped(cx);
+  assert.deepEqual(order, []);
+});

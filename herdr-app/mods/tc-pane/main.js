@@ -9,6 +9,7 @@
 //   red dot while it needs you, with the words in the strip's own color and size. Herdr's are a blue dot and a red chip.
 //   It's the mark its tab has too (shared/tab.js), so one that only waits doesn't spin.
 // - Its folder and branch are in the terminal's font, like the prompt under them.
+// - A right click has the menu of the pane under it.
 // - Your home folder is ~ on Windows as well, and each button says what it does.
 
 import { View, div, svg } from "gpui-kit";
@@ -17,8 +18,9 @@ import { checking, props, run, theme } from "herdr";
 import { panes } from "./shared/one-read.js";
 import { CloseTwice } from "./shared/close-twice.js";
 import { codeWords } from "./shared/code-font.js";
-import { stripSays } from "./shared/edges.js";
+import { stripAt, stripSays } from "./shared/edges.js";
 import { dress } from "./shared/look.js";
+import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
 import { BAR, SHOWS, stripDrawn } from "./shared/pages.js";
 import { programMark } from "./shared/program-mark.js";
@@ -124,7 +126,10 @@ export default class Pane extends View {
   render(cx) {
     // Every pane of a split has this strip, so together they say how it's split (shared/edges.js).
     const pane = props()?.pane;
-    return this.bar.motion.drawing(cx, () => this.draw(cx)).on_window_mouse_up("left", (e) => stripSays(pane, e));
+    return this.bar.motion
+      .drawing(cx, () => this.draw(cx))
+      .on_window_mouse_up("left", (e) => stripSays(pane, e))
+      .on_mouse_down_out((e) => stripAt(pane, e)); // For a tab that's dragged beside it (shared/beside.js).
   }
   draw(cx) {
     const pane = props()?.pane;
@@ -161,6 +166,15 @@ export default class Pane extends View {
           cx.notify();
         })
         .on_click(() => run("pane.focus", { pane }))
+        // What a right click on the terminal under it has, which Files and Changes have nowhere else.
+        .on_mouse_down("right", (e, cx) => {
+          cx.stop_propagation();
+          openMenu(
+            e.position,
+            { width: 210, height: menuTall(8) },
+            { tab: "strip", target: { pane, terminal: p.terminal } },
+          );
+        })
         .when(Boolean(pic), (el) =>
           el.child(
             div()

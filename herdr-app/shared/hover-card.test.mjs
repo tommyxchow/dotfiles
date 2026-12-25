@@ -73,6 +73,21 @@ test("only the first card waits, and the next ones are up at once, one at a time
   assert.equal(r.up(), "");
 });
 
+test("no card opens under a tab that's dragged over the rows, and one does as the pointer moves once it's let go", (tt) => {
+  tt.after(() => delete globalThis.tcBeside);
+  const r = rows(),
+    move = (button) => r.move("a", { x: 5, y: 5 }, { x: 0, y: 0, width: 40, height: 20 }, button);
+  globalThis.tcBeside = { up: {} };
+  r.to("a");
+  move("left");
+  r.pass(1000);
+  assert.equal(r.up(), "");
+  globalThis.tcBeside.up = null;
+  move(null);
+  r.pass(1000);
+  assert.equal(r.up(), "about a");
+});
+
 // Herdr says once that the pointer is on a row, and then nothing more about it (hover-card.js, `lost`).
 function silent(tt) {
   const r = rows(),

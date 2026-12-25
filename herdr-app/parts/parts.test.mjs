@@ -63,6 +63,7 @@ const NOT_ALONE = {
   "TabStrip, TabDrag, Counted, Gists, ActivityLog, LogReader, ChatCopy": "keeps what the parts draw",
   "Light, PageEdge": "the light and the edge on the board, each as a page's own view",
   PageRow: "the row over a page, drawn as the page's own",
+  OffRow: "over the whole window, only while a tab is dragged off its row",
   enlarges: "over a picture, only while a pointer is on it",
   scrollBar: "there only while a pointer is on what scrolls, and in a card taller than one gets",
   flare: "there only as something that failed comes in",

@@ -3,6 +3,7 @@
 // - Dragging a tab shows where it lands before the drop: it lifts and follows the pointer, and the others step aside
 //   (Herdr shows nothing until the drop, which takes the place of the tab under it). Let go well below the row and
 //   nothing moves. Tabs slide to a new place, after a drop or when one closes (Herdr's jump).
+// - A tab that isn't open can be dragged down off the row, onto a side of a pane, and goes on there beside it (shared/beside.js).
 // - The middle button closes a tab, in the row and in the list of all of them (hidden.js).
 // - The × closes a tab with a session in it on a second press, and says what that would lose (shared/close-twice.js).
 // - Closing a tab asks first while an agent in it is working or waits on you (shared/close-tab.js). The keys that close a tab or a pane
@@ -55,6 +56,7 @@ import { PASTE, pasteHere, rememberChat } from "./shared/paste.js";
 import { named } from "./shared/counted.js";
 import { COUNT, setCounting, startCounting } from "./shared/use-count.js";
 import { count } from "./shared/format.js";
+import { OFF_ROW, OffRow, letGo, offRow, putBack, tabMenu, takeOff } from "./shared/beside.js";
 import { edgePressed, edgeReleased } from "./shared/edges.js";
 import { apart } from "./shared/gaps.js";
 import { drawnPx, textPx } from "./shared/lines.js";
@@ -159,6 +161,13 @@ export default class Tabs extends View {
       this.menu = new HiddenTabs(props().hidden, cx);
       return;
     }
+    // Or as the one over the window that shows a tab off the row.
+    if (props()?.offRow) {
+      Object.assign(this, { closer: new CloseTwice(), strip: new TabStrip(), drag: { isOn: true, isUp: true } });
+      this.menu = new OffRow((t, look, id) => this.ghost(t, look, id), cx);
+      return;
+    }
+    putBack(); // One dragged as this row was made anew has no press to end it.
     this.last = null; // The tab the last press was on.
     this.twice = false; // Whether the last press on a × is the second of two on its tab.
     this.middle = null; // The tab the middle button went down on.
@@ -173,6 +182,11 @@ export default class Tabs extends View {
         for (const id of ids) for (const part of ["tab", "close"]) this.motion.over.delete(`${part}-${id}`);
         this.cards.reset();
         for (const part of ["tab-", "close-"]) this.motion.tips?.forget(part);
+      },
+      off: {
+        takes: ({ id, grab }, { position: at, bounds: row }) => takeOff(id, { grab, look: this.closed, at, row }),
+        back: putBack,
+        drop: letGo,
       },
     });
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
@@ -204,6 +218,10 @@ export default class Tabs extends View {
         }
       });
     if (checking()) return;
+    hear(this, cx, [OFF_ROW], (cx) => {
+      this.drag.emptied(cx, !offRow());
+      cx.notify();
+    });
     hear(this, cx, [NOTICES, DOC_SHOWN, SHOWS], (cx) => cx.notify());
     hear(this, cx, [TAB_AGENTS, SPENT], (cx) => this.cards.on && cx.notify());
     cx.timer.every(LOOKS_MS, (cx) => {
@@ -603,6 +621,14 @@ export default class Tabs extends View {
     );
   }
 
+  // One off the row, or nothing once it has closed.
+  ghost(t, look, id) {
+    const tab = spaces()
+      .flatMap((space) => space.tabs)
+      .find((one) => one.id === id);
+    return tab ? this.tab(t, tab, tabFace(tab, panes(), liveTerminals()), look, true) : div();
+  }
+
   // A tab in its room.
   slot(el) {
     return h_flex().relative().h(TAB_HEIGHT).items_center().flex_none().px(SIDE).child(el);
@@ -699,6 +725,7 @@ export default class Tabs extends View {
       squeeze: this.squeezed,
       wide: each,
     });
+    this.closed = lookFor({ active: false });
     this.strip.lay(fits ? { all: shown.length } : { all: shown.length, whole, pitch });
     if (!this.drag.isUp) this.strip.keep(selected, active, cx);
     // A card goes when the row starts to move, and when its tab goes or has no more to say, like an agent's that ended.
@@ -709,7 +736,9 @@ export default class Tabs extends View {
     const ids = shown.map((tab) => tab.id);
     this.drag.lay(ids, pitch, cx);
     const drag = this.drag.isOn,
-      { up } = this.drag;
+      away = offRow()?.shows ? offRow().id : null,
+      up = this.drag.up?.id === away ? null : this.drag.up,
+      hasLeft = (id) => up?.id === id || away === id;
 
     const item = (tab, i) => {
       const look = lookFor(tab),
@@ -754,7 +783,7 @@ export default class Tabs extends View {
         .on_mouse_down("right", (e, cx) => {
           this.cards.hide(cx);
           this.down(cx);
-          openMenu(e?.position, { width: 200, height: menuTall(2) }, { tab: "tab", target: { id } });
+          openMenu(e?.position, tabMenu(id), { tab: "tab", target: { id } });
         });
       const card = `card-${id}`,
         nth = ids.indexOf(id) + 1,
@@ -773,10 +802,10 @@ export default class Tabs extends View {
       return (
         this.drag
           .slot(id)
-          .when(!this.strip.moving && !this.strip.shows(i) && up?.id !== id, (el) => el.invisible())
+          .when(!this.strip.moving && !this.strip.shows(i) && !hasLeft(id), (el) => el.invisible())
           // The dragged one leaves its room behind, which is the gap it would fill, with a soft slot to say so.
           .child(
-            up?.id === id
+            hasLeft(id)
               ? div()
                   .relative()
                   .child(inside.opacity(0))

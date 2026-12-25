@@ -118,6 +118,20 @@ test("the first one waits for the pointer to rest, and the next along a row is t
   assert.equal(r.says(), "", "and the wait is back once it has gone");
 });
 
+test("no tooltip comes up under a tab that's dragged over the controls", (tt) => {
+  tt.after(() => delete globalThis.tcBeside);
+  const r = view();
+  globalThis.tcBeside = { up: {} };
+  r.at(210, 410);
+  r.pass(2000);
+  assert.equal(r.says(), "");
+  globalThis.tcBeside.up = null;
+  r.at(0, 0);
+  r.at(210, 410);
+  r.pass(2000);
+  assert.equal(r.says(), "pin words");
+});
+
 test("a press that changes its control's words shows them at once, and they go as the pointer does", () => {
   const r = view(),
     now = () => r.motion.tips.now("pin", BOX.pin, { notify() {} });

@@ -53,3 +53,6 @@ export class HandOver {
         : el;
   }
 }
+
+// Nothing opens under a tab that's dragged over the panes (beside.js), which hear the pointer pass as ever.
+export const dragsTab = () => Boolean(globalThis.tcBeside?.up);

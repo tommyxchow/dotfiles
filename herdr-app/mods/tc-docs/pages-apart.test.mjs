@@ -3,7 +3,7 @@
 // split is drawn right before it. One alone in its tab has none.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, nested } from "../../test/fake-host.mjs";
+import { findAll, host, loadMod, nested } from "../../test/fake-host.mjs";
 
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -323,6 +323,33 @@ test("a page alone in its tab, with no strip over it, knows its pane by its seco
   assert.equal(fresh.me, null, "the tab changed since it asked, so it asks again");
   draw();
   assert.equal(fresh.me, "new");
+});
+
+test("a page moved into another tab has the row that tab gives it, and its own again once it's back in one alone", async () => {
+  const it = await desk([{ pane: "home", tab: "t", mod: "tc-docs" }]),
+    { default: Docs } = await loadMod("tc-docs/main.js"),
+    soon = [],
+    cx = Object.assign(Object.create(it.cx("home")), { timer: { every() {}, after: (ms, fn) => ms || soon.push(fn) } }),
+    page = new Docs(),
+    ownRow = () => {
+      let has = false;
+      for (let i = 0; i < 3; i++) {
+        has = findAll(page.render(cx), (n) => n === page.topRow || n.view === page.topRow).length > 0;
+        for (const fn of soon.splice(0)) fn(cx);
+      }
+      return has;
+    },
+    goes = (tab, ...beside) => {
+      it.state.spaces[0].tabs = [{ id: tab, name: "x", active: true }];
+      it.state.panes = [{ pane: "home", tab, mod: "tc-docs" }, ...beside];
+      it.state.focused = { tab, pane: "home" };
+    };
+  page.init(null, cx);
+  assert.equal(ownRow(), true);
+  goes("u", { pane: "k", tab: "u", terminal: "session" });
+  assert.equal(ownRow(), false);
+  goes("v");
+  assert.equal(ownRow(), true);
 });
 
 test("a restart brings each page back where it was, on what it had, and a tab from before opens as it was", async () => {
