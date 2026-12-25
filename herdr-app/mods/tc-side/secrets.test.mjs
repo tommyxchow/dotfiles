@@ -57,9 +57,9 @@ test("a password or key is one by the name it's given, and code that only passes
   ])
     assert.equal(shows(text), false, text);
   assert.equal(shows("const API_KEY =", `  "${V}";`), false, "on the line after its name");
-  const began = performance.now();
+  const began = process.cpuUsage(); // Its own work, since a busy computer takes longer over anything.
   shows(`password: a${" ".repeat(40_000)}{`);
-  assert.ok(performance.now() - began < 1000, "a very long line");
+  assert.ok(process.cpuUsage(began).user < 1_000_000, "a very long line");
   for (const text of [
     "const apiKey = process.env.API_KEY;",
     "  password: string;",

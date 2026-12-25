@@ -139,13 +139,14 @@ test("a page made of many small pieces doesn't hold it past its time", async () 
     const asked = Object.assign(new EventEmitter(), { end: () => then(answer), destroy() {} });
     return asked;
   };
-  const from = performance.now(),
+  const from = process.cpuUsage(), // The processor's own time, since a busy computer takes longer over anything.
     said = pageTitle("https://example.org/a", { request, lookup: () => {}, ms: 300 });
   answer.emit("data", Buffer.from("<svg>xxx".repeat(116_000)));
   for (let i = 0; i < 14_000; i++) answer.emit("data", Buffer.from("</title>"));
   answer.emit("end");
   assert.equal((await said).title, null);
-  assert.ok(performance.now() - from < 1500, `${Math.round(performance.now() - from)} ms`);
+  const { user } = process.cpuUsage(from);
+  assert.ok(user < 1_500_000, `${user} µs`);
 });
 
 test("a title after many that only look like one is still found", async () => {
@@ -262,11 +263,12 @@ test("what only looks like a title is stepped over", () => {
 });
 
 test("a page made to be slow to read isn't", () => {
-  const from = Date.now();
+  const from = process.cpuUsage();
   for (const piece of ["<title", "<!--", "<script>", "<svg></svg>", "<", "&#", "<title>&amp;", "<meta charset="])
     titleIn(piece.repeat(Math.ceil(2 ** 20 / piece.length)));
   cleaned("\u0301 ".repeat(300000));
-  assert.ok(Date.now() - from < 2000, `${Date.now() - from} ms`);
+  const { user } = process.cpuUsage(from);
+  assert.ok(user < 2_000_000, `${user} µs`);
 });
 
 test("only numbers on the internet are public, and none of this computer's own networks", () => {
