@@ -300,7 +300,8 @@ updated with `pnpm add -g chrome-devtools-mcp@latest`. The connection to Tommy's
 the old version until it restarts, so run `chrome-devtools stop --sessionId cafe` after an
 update, when no other session is using it, and say that the next use asks for an Allow.
 
-On a Windows PC with WSL, the tests have a Linux of their own. `.github/linux-tests.sh setup`
+On a Windows PC with WSL, the tests have a Linux of their own, for a fork and for when GitHub's
+computers can't run them. `.github/linux-tests.sh setup`
 makes it when `wsl -l -q` doesn't list `dotfiles-tests`, and `.github/linux-tests.sh update`
 updates it and says when WSL itself is behind. `wsl --update` raises an admin prompt, so tell
 Tommy before running it.

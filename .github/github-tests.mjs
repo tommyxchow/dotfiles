@@ -1,0 +1,249 @@
+#!/usr/bin/env node
+// Runs the tests for the commit checked out here on GitHub's own computers, which leaves this one free.
+// linux-tests.sh starts it, with what run-tests.sh takes: changed, or node or shell.
+//
+// It sends that one commit to a branch of its own under before-push/, starts before-push.yml on it, waits, prints what the
+// parts with a failing test said, and deletes the branch. The repo is public, so nothing is sent before the leak check
+// has read every commit in it, and never an edit that isn't committed.
+//
+// Exit 0: every test passed. 1: one failed, or the leak check found something. 75: GitHub has no answer, and it says
+// why, so linux-tests.sh runs them on this computer.
+import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { realpathSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPO = "tommyxchow/dotfiles",
+  // As the pre-push hook knows it, but for an SSH alias, whose clone runs its tests on its own computer. A fork's own remote isn't it, so a fork runs its tests on its own computers.
+  PUBLIC = /github\.com(:\d+)?[:/]+tommyxchow\/dotfiles(\.git)?\/?$/i,
+  UNDER = "before-push/",
+  HOUR = 3600;
+const SECOND = 1000;
+export const LIMITS = {
+  poll: 3 * SECOND,
+  computer: 45 * SECOND, // For each part to have a computer. On 2026-12-24 nearly all came within 20 seconds, or not for minutes.
+  answer: 30 * SECOND, // With no word from GitHub.
+  all: 240 * SECOND,
+};
+const HERE = 75;
+
+class RunHere extends Error {}
+
+export async function githubTests(
+  what,
+  { cwd = process.cwd(), api = "https://api.github.com", token = ghToken, say = console.log, limits = LIMITS } = {},
+) {
+  const began = Date.now(),
+    git = (...args) => run("git", args, { cwd, env: QUIET, timeout: limits.all });
+  let branch, runId, over, key;
+
+  const ask = async (at, { method = "GET", body, as = "json" } = {}) => {
+    const answer = await fetch(`${api}/repos/${REPO}/${at}`, {
+      method,
+      body: body && JSON.stringify(body),
+      headers: { authorization: `Bearer ${key}`, accept: "application/vnd.github+json" },
+      signal: AbortSignal.timeout(limits.answer / 2),
+    });
+    if (!answer.ok) throw Object.assign(new Error(`GitHub said ${answer.status}`), { status: answer.status });
+    return answer.status === 204 ? null : answer[as]();
+  };
+  // Nothing here waits for what these answer: a branch that stays behind is deleted by a later run.
+  const leave = () =>
+    Promise.allSettled([
+      runId && !over && ask(`actions/runs/${runId}/cancel`, { method: "POST" }),
+      branch && ask(`git/refs/heads/${branch}`, { method: "DELETE" }),
+    ]);
+  const stopped = () => leave().then(() => process.exit(130));
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, stopped);
+
+  try {
+    if (!PUBLIC.test((await git("remote", "get-url", "--push", "origin").catch(() => "")).trim())) return HERE;
+    const [sha, top] = (await git("rev-parse", "HEAD", "--show-toplevel")).trim().split(/\r?\n/),
+      short = sha.slice(0, 7);
+    // At the same time, since starting a program takes half a second on a full PC. Nothing is sent before all of them are through.
+    const [edits, base, signedIn, leaks] = await Promise.all([
+      git("status", "--porcelain"),
+      git("merge-base", "origin/main", sha),
+      token().then(
+        async (its) => {
+          key = its;
+          return { full: await inLine(ask).catch(() => false) };
+        },
+        () => null,
+      ),
+      // The pre-push hook does this again where it's installed. A clone without it isn't a way round.
+      run(process.execPath, [path.join(top, "bin", "leak-check.mjs"), "commits", sha, "--not", "--remotes=origin"], {
+        cwd,
+      }).then(
+        () => null,
+        (error) => error,
+      ),
+      untracked(git),
+    ]);
+    if (edits.trim()) throw new RunHere("there are edits that aren't committed, and those never leave this computer");
+    if (leaks && (leaks.code !== 1 || !leaks.stdout))
+      throw new RunHere("the leak check couldn't run, so nothing was sent");
+    if (leaks) {
+      say(leaks.stdout.trimEnd());
+      say(`github-tests: nothing was sent and no test ran. Reword or drop what the leak check found in ${short}.`);
+      return 1;
+    }
+    if (!signedIn) throw new RunHere("gh isn't signed in");
+    if (signedIn.full) throw new RunHere("pushes are waiting for GitHub's computers already");
+
+    branch = `${UNDER}${Math.floor(began / SECOND)}-${randomBytes(4).toString("hex")}-${short}`;
+    const pushed = await git("push", "-q", "--no-follow-tags", "origin", `${sha}:refs/heads/${branch}`).catch(
+      (error) => error,
+    );
+    // Git keeps track of a branch it pushed, whatever that setting says.
+    await git("update-ref", "-d", `refs/remotes/origin/${branch}`).catch(() => {});
+    if (pushed instanceof Error)
+      throw new RunHere(`GitHub didn't get the commit (${lastLine(pushed.stderr) || pushed.message})`);
+    const started = await start(ask, branch, { what, base: base.trim() }, limits);
+    runId = started.workflow_run_id;
+    say(`github-tests: ${short} is being tested at ${started.html_url}`);
+    sweep(ask).catch(() => {});
+
+    const jobs = await finished(ask, runId, limits, began);
+    over = true;
+    const passed = (job) =>
+        job.steps.some((step) => step.name === "every test passed" && step.conclusion === "success"),
+      failed = jobs.filter((job) => job.conclusion === "success" && !passed(job)),
+      broken = jobs.filter((job) => job.conclusion !== "success");
+    if (!failed.length && broken.length)
+      throw new RunHere(`GitHub didn't finish ${broken.map((job) => job.name).join(" and ")}`);
+
+    const [said] = await Promise.all([Promise.all(jobs.map((job) => logOf(ask, job, limits))), leave()]);
+    branch = null;
+    for (const [i, job] of jobs.entries())
+      if (failed.includes(job)) say(said[i] ?? `github-tests: what ${job.name} said couldn't be read: ${job.html_url}`);
+    const took = `in ${Math.round((Date.now() - began) / SECOND)}s`,
+      counted = said.every((one) => COVER.test(one ?? "")) && said.map((one) => COVER.exec(one).slice(1).map(Number)),
+      covered = counted
+        ? `${counted.reduce((n, [suites]) => n + suites, 0)} shell suites and ${counted.reduce((n, [, files]) => n + files, 0)} Node test files cover what changed, and `
+        : "";
+    if (failed.length) say(`github-tests: ${covered}some failed on ${short}, see above, ${took}. ${started.html_url}`);
+    else say(`github-tests: ${covered}all passed on ${short}, ${took}.`);
+    if ((await git("rev-parse", "HEAD")).trim() !== sha || (await git("status", "--porcelain")).trim())
+      say(`github-tests: this checkout has changed since, and only ${short} was tested.`);
+    return failed.length ? 1 : 0;
+  } catch (error) {
+    const why = error instanceof RunHere ? error.message : `it broke (${error.message})`;
+    say(`github-tests: ${why}, so the tests run on this computer.`);
+    return HERE;
+  } finally {
+    if (branch) await leave();
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.removeListener(signal, stopped);
+  }
+}
+
+// These branches are never kept as origin/before-push/..., or the sidebar and the next leak check would take the commit for one
+// that's pushed. The setting keeps them out of every fetch, and what a killed run left goes here.
+async function untracked(git) {
+  const skip = `^refs/heads/${UNDER}*`,
+    lines = (text) => text.split(/\r?\n/).filter(Boolean);
+  for (let tries = 1; !lines(await git("config", "--get-all", "remote.origin.fetch")).includes(skip); tries++)
+    // Which adds it once, also when two do. Only one at a time can write there.
+    await git("config", "--replace-all", "remote.origin.fetch", skip, `^\\^refs/heads/${UNDER}`).catch((error) => {
+      if (tries === 20) throw error;
+      return sleep(100);
+    });
+  for (const ref of lines(await git("for-each-ref", "--format=%(refname)", `refs/remotes/origin/${UNDER}`)))
+    await git("update-ref", "-d", ref).catch(() => {});
+}
+
+// Whether a run that wants the same 20 computers has none yet. One of the last seconds is only being handed them, and a Mac's
+// waits for a Mac.
+async function inLine(ask) {
+  const { workflow_runs: runs } = await ask("actions/runs?status=queued&per_page=30");
+  return runs.some((run) => run.name !== "mac" && Date.now() - Date.parse(run.created_at) > 20 * SECOND);
+}
+
+// The branch can take GitHub a moment to know everywhere.
+async function start(ask, ref, inputs, limits) {
+  for (let tries = 1; ; tries++)
+    try {
+      return await ask("actions/workflows/before-push.yml/dispatches", {
+        method: "POST",
+        body: { ref, inputs, return_run_details: true },
+      });
+    } catch (error) {
+      // With no word back it may have started, so it isn't asked again.
+      if (tries === 4 || !(error.status === 422 || error.status >= 500))
+        throw new RunHere(`GitHub didn't start the tests (${error.message})`);
+      await sleep(limits.poll);
+    }
+}
+
+// The run's jobs, once all of them are over.
+async function finished(ask, id, limits, began) {
+  const sent = Date.now();
+  let heard = sent;
+  for (;;) {
+    await sleep(limits.poll);
+    const now = Date.now();
+    let jobs;
+    try {
+      ({ jobs } = await ask(`actions/runs/${id}/jobs?per_page=100`));
+      heard = now;
+    } catch {
+      if (now - heard > limits.answer) throw new RunHere("GitHub stopped answering");
+      continue;
+    }
+    // Each is named "part 1/4", so one that GitHub doesn't list yet is missed.
+    const all = jobs.length > 0 && jobs.length === Number(jobs[0].name.split("/")[1]);
+    if (all && jobs.every((job) => job.status === "completed")) return jobs;
+    if (now - sent > limits.computer && !(all && jobs.every((job) => /^(in_progress|completed)$/.test(job.status))))
+      throw new RunHere(`GitHub had no computer free in ${limits.computer / SECOND}s`);
+    if (now - began > limits.all) throw new RunHere(`GitHub wasn't done in ${limits.all / 60 / SECOND} minutes`);
+  }
+}
+
+const COVER = /^(\d+) shell suites and (\d+) Node test files cover what changed/m;
+// What run-tests.sh printed in a job, or null.
+async function logOf(ask, job, limits) {
+  for (let tries = 1; tries <= 3; tries++)
+    try {
+      const lines = (await ask(`actions/jobs/${job.id}/logs`, { as: "text" }))
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^\uFEFF?\S+Z /, "").replace(/^##\[(group|endgroup|error)\]/, "::$1::"));
+      const step = lines.findIndex((line) => line.startsWith("::group::Run .github/run-tests.sh")),
+        from = lines.indexOf("::endgroup::", step) + 1,
+        to = lines.findIndex((line, i) => i > from && /^(Post job cleanup\.|::group::Run :)$/.test(line));
+      if (step >= 0 && to > 0) return lines.slice(from, to).join("\n");
+    } catch {
+      await sleep(limits.poll); // It can come a moment after the job is over.
+    }
+  return null;
+}
+
+// The branches of runs that were killed.
+async function sweep(ask) {
+  const old = Date.now() / SECOND - HOUR;
+  for (const { ref } of await ask(`git/matching-refs/heads/${UNDER}`))
+    if (Number(ref.slice(`refs/heads/${UNDER}`.length).split("-")[0]) < old)
+      await ask(`git/${ref}`, { method: "DELETE" }).catch(() => {});
+}
+
+// With nobody at the keyboard, fail rather than wait on a sign-in, and give up on a connection that has gone quiet.
+const QUIET = {
+  ...process.env,
+  GIT_TERMINAL_PROMPT: "0",
+  GCM_INTERACTIVE: "never",
+  GIT_HTTP_LOW_SPEED_LIMIT: "1",
+  GIT_HTTP_LOW_SPEED_TIME: "20",
+};
+const run = (command, args, options) =>
+  new Promise((done, fail) =>
+    execFile(command, args, { windowsHide: true, maxBuffer: 1 << 26, ...options }, (error, stdout, stderr) =>
+      error ? fail(Object.assign(error, { stdout, stderr })) : done(stdout),
+    ),
+  );
+const lastLine = (text = "") => text.trim().split("\n").at(-1);
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+// Never stopped halfway: gh can be renewing the sign-in, and that would sign Tommy out.
+const ghToken = async () => (await run("gh", ["auth", "token", "--hostname", "github.com"])).trim();
+
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)))
+  process.exitCode = await githubTests(process.argv[2]);

@@ -13,6 +13,7 @@
 24 bin/phone-doc.test.mjs
 23 opencode/tc-context.test.mjs
 14 herdr-app/mods/tc-side/finish.test.mjs
+14 .github/github-tests.test.mjs
 13 herdr-app/mods/tc-docs/home-page.test.mjs
 11 herdr-app/mods/tc-docs/answers.test.mjs
 10 herdr-app/mods/tc-side/draw-town.test.mjs

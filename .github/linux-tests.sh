@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Runs the tests in a Linux of their own on a Windows PC, where they take a fraction of the time:
+# Runs the tests on GitHub's own computers, so this one stays free, or where that can't be, in a Linux of their own on a
+# Windows PC, where they take a fraction of the time:
 #   .github/linux-tests.sh changed     what run-tests.sh takes: changed, or node or shell with an optional part
+#   .github/linux-tests.sh here changed    the same with nothing sent to GitHub
 #   .github/linux-tests.sh setup       makes that Linux, once per PC
 #   .github/linux-tests.sh update      updates it now; a run does that first when a week has gone by
-# The checkout goes in as it is, edits and new files too, and only what the tests print comes out. Where there is no
-# such Linux, like on a Mac, this is run-tests.sh. The other half, which runs in there, is linux-tests-inside.sh.
+# GitHub gets one commit, and github-tests.mjs says when it gets none, like with edits that aren't committed. That Linux gets
+# the checkout as it is, edits and new files too, and only what the tests print comes out. Where there is no such Linux,
+# like on a Mac, this is run-tests.sh. The half that runs in there is linux-tests-inside.sh.
 here=$(cd "$(dirname "$0")" && pwd)
 name=dotfiles-tests
 image=Ubuntu-26.04 # What GitHub's ubuntu-latest is.
@@ -30,6 +33,8 @@ update() {
     echo "linux-tests: WSL $newest is out and this PC has $has. Tell the user: \`wsl --update\` raises an admin prompt."
 }
 
+# The checkout this belongs to, wherever it was started from.
+cd "$here/.." || exit 1
 case "$1" in
   setup)
     command -v wsl.exe >/dev/null || { echo "linux-tests: this is only for Windows with WSL" >&2; exit 1; }
@@ -55,10 +60,19 @@ case "$1" in
     [ -e "$state/ready" ]
     exit ;;
   update) there && update; exit ;;
+  here) shift ;;
+  changed | node | shell)
+    # A part is what a person asks for by hand.
+    if [ "$#" = 1 ]; then
+      node "$here/github-tests.mjs" "$1"
+      code=$?
+      [ "$1$code" != changed0 ] || ! command -v slow-steps >/dev/null || slow-steps note tests "$SECONDS"
+      # 75 is no answer from GitHub, and the others are no Node to ask with.
+      case "$code" in 75 | 126 | 127) ;; *) exit "$code" ;; esac
+    fi ;;
 esac
 there || exec bash "$here/run-tests.sh" "$@"
 
-cd "$here/.." || exit 1
 [ -n "$(find "$updated" -mtime -7 2>/dev/null; find "$state/tried" -mtime -1 2>/dev/null)" ] || update
 start=$SECONDS
 

@@ -1,0 +1,276 @@
+// Tests for github-tests.mjs, with real Git and a stand-in for GitHub. Run: node --test .github/github-tests.test.mjs
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
+import { githubTests } from "./github-tests.mjs";
+
+const root = tempFolder("github-tests-").replaceAll("\\", "/"); // As an address has them.
+writeFileSync(
+  join(root, "gitconfig"),
+  "[user]\n\tname = test\n\temail = test@example.com\n[core]\n\tautocrlf = input\n",
+);
+writeFileSync(join(root, "denylist"), "Quuxcorp\n");
+Object.assign(process.env, {
+  GIT_CONFIG_GLOBAL: join(root, "gitconfig"),
+  LEAK_CHECK_DENYLIST: join(root, "denylist"),
+});
+const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+const commit = (cwd, name, text = name) => {
+  writeFileSync(join(cwd, name), text);
+  git(cwd, "add", name);
+  git(cwd, "commit", "-qm", `add ${name}`);
+  return git(cwd, "rev-parse", "HEAD");
+};
+
+const log = (said) =>
+  [
+    "##[group]Run actions/checkout@1",
+    "##[endgroup]",
+    '##[group]Run .github/run-tests.sh "$WHAT" "$PART" && echo passed=1',
+    "env:",
+    "##[endgroup]",
+    ...said,
+    "Post job cleanup.",
+    "##[endgroup]",
+  ]
+    .map((line) => `2026-12-25T05:29:36.2409741Z ${line}\n`)
+    .join("");
+const passed = { said: ["1 shell suites and 20 Node test files cover what changed, and all passed."] },
+  red = {
+    red: true,
+    said: [
+      "##[group]a.test.sh failed in 1s",
+      "FAIL  it broke",
+      "##[endgroup]",
+      "##[error]a.test.sh failed: FAIL  it broke",
+      "2 shell suites and 0 Node test files cover what changed, and some failed, see above.",
+    ],
+  };
+
+let made = 0;
+// A clone of the public repo with one commit to test, and the GitHub it's from. `parts` is how each part of a run ends.
+async function setUp(
+  t,
+  { parts = [passed, passed], during = () => {}, at = "github.com/tommyxchow/dotfiles.git", answer = 40_000 } = {},
+) {
+  const home = join(root, String(++made)),
+    bare = `${home}/${at}`,
+    mine = join(home, "mine"),
+    seen = { runs: [], cancelled: 0, down: false, queued: [] };
+  mkdirSync(bare, { recursive: true });
+  git(bare, "init", "-q", "--bare", "-b", "main");
+  git(home, "clone", "-q", bare, mine);
+  git(mine, "checkout", "-qb", "main");
+  mkdirSync(join(mine, "bin"));
+  copyFileSync(fileURLToPath(new URL("../bin/leak-check.mjs", import.meta.url)), join(mine, "bin/leak-check.mjs"));
+  git(mine, "add", ".");
+  git(mine, "commit", "-qm", "base");
+  git(mine, "push", "-q", "origin", "main");
+  const sha = commit(mine, "change");
+  const server = createServer(async (request, response) => {
+    const at = decodeURIComponent(request.url).replace("/repos/tommyxchow/dotfiles/", ""),
+      reply = (status, body = "") =>
+        response.writeHead(status).end(typeof body === "string" ? body : JSON.stringify(body));
+    let text = "";
+    for await (const some of request) text += some;
+    if (seen.down) return request.socket.destroy();
+    if (at.endsWith("/dispatches")) {
+      const { ref, inputs } = JSON.parse(text);
+      seen.runs.push({ ref, ...inputs, sha: git(bare, "rev-parse", ref) });
+      await during({ mine, bare, seen });
+      return reply(200, { workflow_run_id: seen.runs.length, html_url: "https://github.com/run" });
+    }
+    if (at.startsWith("actions/runs?status=queued")) return reply(200, { workflow_runs: seen.queued });
+    if (at.endsWith("/cancel")) return reply(202, { cancelled: ++seen.cancelled });
+    if (at.includes("/jobs?"))
+      return reply(200, {
+        jobs: parts.map((part, i) => ({
+          id: i,
+          name: `part ${i + 1}/${part.of ?? parts.length}`,
+          status: part.status ?? "completed",
+          conclusion: part.conclusion ?? "success",
+          steps: [{ name: "every test passed", conclusion: part.red || part.conclusion ? "skipped" : "success" }],
+        })),
+      });
+    if (at.endsWith("/logs")) return reply(200, log(parts[Number(at.split("/")[2])].said));
+    if (at.startsWith("git/matching-refs/"))
+      return reply(
+        200,
+        git(bare, "for-each-ref", "--format=%(refname)", "refs/heads/before-push")
+          .split("\n")
+          .filter(Boolean)
+          .map((ref) => ({ ref })),
+      );
+    if (request.method === "DELETE") {
+      git(bare, "update-ref", "-d", at.replace(/^git\//, ""));
+      return reply(204);
+    }
+    return reply(404);
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(() => server.close());
+  const go = async (what = "changed") => {
+    const lines = [];
+    const code = await githubTests(what, {
+      cwd: mine,
+      api: `http://127.0.0.1:${server.address().port}`,
+      token: async () => "fake",
+      say: (line) => lines.push(line),
+      limits: { poll: 20, computer: 400, answer, all: 60_000 },
+    });
+    return { code, out: lines.join("\n") };
+  };
+  return { mine, bare, sha, seen, go, left: () => git(bare, "for-each-ref", "--format=%(refname:short)") };
+}
+
+test("the commit is tested on a branch of its own, which is gone after and never looked pushed", async (t) => {
+  let known;
+  const { mine, sha, seen, go, left } = await setUp(t, {
+    during: ({ mine }) => {
+      git(mine, "fetch", "-q", "origin"); // As another session of the same clone does.
+      known = git(mine, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/before-push");
+    },
+  });
+  const { code, out } = await go();
+  assert.equal(code, 0, out);
+  assert.match(out, new RegExp(`2 shell suites and 40 Node test files cover .* all passed on ${sha.slice(0, 7)}`));
+  assert.doesNotMatch(out, /changed since/);
+  assert.deepEqual(
+    seen.runs.map((one) => [one.sha, one.what]),
+    [[sha, "changed"]],
+  );
+  assert.equal(left(), "main");
+  assert.equal(known, "");
+  assert.equal((await go("node")).code, 0);
+  assert.equal(seen.runs[1].what, "node");
+  assert.equal(git(mine, "config", "--get-all", "remote.origin.fetch").split("\n").length, 2, "set once");
+});
+
+test("started through a linked folder it still says it has no answer", async (t) => {
+  const { mine } = await setUp(t, { at: "git.example.com/tommyxchow/dotfiles.git" }),
+    linked = join(mine, "..", "linked");
+  symlinkSync(fileURLToPath(new URL(".", import.meta.url)), linked, "junction");
+  assert.equal(spawnSync(process.execPath, [join(linked, "github-tests.mjs"), "changed"], { cwd: mine }).status, 75);
+});
+
+test("every part counts from one commit, and no tag goes along", async (t) => {
+  const { mine, bare, sha, go, seen } = await setUp(t, {
+    // The first of two commits lands on main while the parts start.
+    during: ({ mine }) => git(mine, "push", "-q", "--no-follow-tags", "origin", "HEAD~1:main"),
+  });
+  const base = git(mine, "rev-parse", "HEAD~1");
+  commit(mine, "second");
+  git(mine, "config", "push.followTags", "true");
+  git(mine, "tag", "-a", "mine", "-m", "a note of my own");
+  assert.equal((await go()).code, 0);
+  assert.notEqual(seen.runs[0].sha, sha);
+  assert.equal(seen.runs[0].base, base);
+  assert.equal(git(bare, "tag"), "");
+});
+
+test("a failing test fails it, with what its part said and no other", async (t) => {
+  const { go, left, seen } = await setUp(t, { parts: [passed, red] });
+  const { code, out } = await go();
+  assert.equal(code, 1);
+  assert.match(out, /^::group::a\.test\.sh failed in 1s\nFAIL {2}it broke\n::endgroup::\n::error::a\.test\.sh failed/m);
+  assert.doesNotMatch(out, /and all passed/);
+  assert.match(out, /3 shell suites and 20 Node test files cover what changed, and some failed/);
+  assert.deepEqual([left(), seen.cancelled], ["main", 0]);
+});
+
+test("nothing is sent with edits that aren't committed, or from another repo", async (t) => {
+  const { mine, go, seen } = await setUp(t);
+  writeFileSync(join(mine, "new"), "");
+  const { code, out } = await go();
+  assert.equal(code, 75);
+  assert.match(out, /aren't committed.*so the tests run on this computer/);
+  const other = await setUp(t, { at: "git.example.com/tommyxchow/dotfiles.git" });
+  assert.deepEqual(await other.go(), { code: 75, out: "" });
+  assert.deepEqual([seen.runs, other.seen.runs], [[], []]);
+});
+
+test("a private word in any commit stops it, also one a later commit takes out", async (t) => {
+  const { mine, bare, go, left } = await setUp(t);
+  const leaked = commit(mine, "notes", "for Quuxcorp");
+  commit(mine, "notes", "for nobody");
+  const { code, out } = await go();
+  assert.equal(code, 1);
+  assert.match(out, /denylisted name: Quuxcorp[^]*nothing was sent and no test ran/);
+  assert.equal(left(), "main");
+  assert.throws(() => execFileSync("git", ["cat-file", "-e", leaked], { cwd: bare, stdio: "ignore" }));
+});
+
+for (const [what, options, says] of [
+  ["no computer is free", { parts: [passed, { status: "queued", conclusion: null }] }, /no computer free/],
+  ["a part isn't listed", { parts: [{ ...passed, of: 2 }] }, /no computer free/],
+  ["GitHub doesn't finish a part", { parts: [passed, { conclusion: "cancelled" }] }, /didn't finish part 2\/2/],
+  [
+    "the connection goes",
+    { during: ({ seen }) => setTimeout(() => (seen.down = true), 5), answer: 1000 },
+    /stopped answering|didn't start/,
+  ],
+])
+  test(`when ${what}, the tests run here`, async (t) => {
+    if (what === "the connection goes") options.parts = [passed, { status: "in_progress", conclusion: null }];
+    const { go, left, seen } = await setUp(t, options);
+    const { code, out } = await go();
+    assert.equal(code, 75);
+    assert.match(out, says);
+    if (!seen.down) assert.equal(left(), "main");
+    if (/no computer/.test(out)) assert.equal(seen.cancelled, 1);
+  });
+
+test("with pushes in line for a computer nothing is sent, but one just made or a Mac's is no line", async (t) => {
+  const { go, seen } = await setUp(t),
+    run = (name, seconds) => ({ name, created_at: new Date(Date.now() - seconds * 1000).toISOString() });
+  seen.queued = [run("check", 5), run("mac", 500)];
+  assert.equal((await go()).code, 0);
+  seen.queued.push(run("check", 60));
+  const { code, out } = await go();
+  assert.equal(code, 75);
+  assert.match(out, /pushes are waiting for GitHub's computers already/);
+  assert.equal(seen.runs.length, 1);
+});
+
+test("offline, the tests run here", async (t) => {
+  const { mine, go, seen } = await setUp(t);
+  git(mine, "remote", "set-url", "origin", `${root}/gone/github.com/tommyxchow/dotfiles.git`);
+  const { code, out } = await go();
+  assert.equal(code, 75);
+  assert.match(out, /GitHub didn't get the commit/);
+  assert.deepEqual(seen.runs, []);
+});
+
+test("two at once each test their own, and a newer commit is told of", async (t) => {
+  let sent = 0;
+  const { mine, sha, seen, go, left } = await setUp(t, {
+    during: ({ mine }) => ++sent === 2 && commit(mine, "newer"),
+  });
+  const both = await Promise.all([go(), go()]);
+  assert.deepEqual(
+    both.map((one) => one.code),
+    [0, 0],
+    both[0].out + both[1].out,
+  );
+  assert.match(both[0].out + both[1].out, new RegExp(`has changed since, and only ${sha.slice(0, 7)} was tested`));
+  assert.deepEqual(
+    seen.runs.map((one) => one.sha),
+    [sha, sha],
+  );
+  assert.equal(new Set(seen.runs.map((one) => one.ref)).size, 2);
+  assert.equal(left(), "main");
+  assert.notEqual(git(mine, "rev-parse", "HEAD"), sha);
+});
+
+test("what a killed run left goes with a later one", async (t) => {
+  const { mine, go, left } = await setUp(t);
+  const recent = `before-push/${Math.floor(Date.now() / 1000) - 60}-1-aaaaaaa`;
+  git(mine, "push", "-q", "origin", "HEAD:refs/heads/before-push/1700000000-1-aaaaaaa", `HEAD:refs/heads/${recent}`);
+  await go();
+  assert.deepEqual(left().split("\n"), [recent, "main"]);
+});

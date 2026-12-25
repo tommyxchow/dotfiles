@@ -10,7 +10,12 @@ export HOME="$tmp/home" USERPROFILE="$tmp/home" STUB="$tmp" PATH="$tmp/bin:$PATH
 git config --global core.autocrlf input
 mkdir -p "$tmp/bin" "$HOME" "$tmp/repo/.github" && cd "$tmp/repo" && git init -q || exit 1
 cp "$here/linux-tests.sh" "$here/linux-tests-inside.sh" .github/
-echo 'echo "run-tests here: $*"' >.github/run-tests.sh
+echo 'echo "run-tests here: $*"; pwd >"$STUB/where"' >.github/run-tests.sh
+# GitHub has no answer, unless a case says what it is.
+printf '%s\n' 'import fs from "node:fs";' 'const at = process.env.STUB + "/github";' \
+  'fs.existsSync(".bun-version") || console.log("in another folder"); if (fs.existsSync(at)) { console.log("github: " + process.argv.slice(2)); process.exitCode = Number(fs.readFileSync(at)); } else process.exitCode = 75;' \
+  >.github/github-tests.mjs
+printf '#!/bin/bash\necho "$*" >>"$STUB/noted"\n' >"$tmp/bin/slow-steps"; chmod +x "$tmp/bin/slow-steps"
 echo 1.5.0 >.bun-version; echo one >kept; echo two >gone; echo ignored >.gitignore
 git add . && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
 git init -q --bare "$tmp/linux.git"
@@ -33,6 +38,23 @@ echo 3.0.5 >"$tmp/newest"
 
 out=$(bash .github/linux-tests.sh changed 2>&1)
 [ "$out" = "run-tests here: changed" ] || fail "with no such Linux the tests run here"
+
+echo 0 >"$tmp/github"
+out=$(bash .github/linux-tests.sh changed 2>&1) && [ "$out" = "github: changed" ] || fail "GitHub's pass is the answer, and nothing runs here"
+grep -qE '^note tests [0-9]+$' "$tmp/noted" || fail "and how long it took is noted"
+out=$(bash .github/linux-tests.sh here changed 2>&1); [ "$out" = "run-tests here: changed" ] || fail "here sends nothing to GitHub"
+out=$(bash .github/linux-tests.sh shell 1/2 2>&1); [ "$out" = "run-tests here: shell 1/2" ] || fail "nor does a part"
+echo 1 >"$tmp/github"
+out=$(bash .github/linux-tests.sh changed 2>&1) && fail "a test that fails there fails it"
+[ "$out" = "github: changed" ] || fail "and isn't run again here"
+echo 75 >"$tmp/github"
+out=$(bash .github/linux-tests.sh node 2>&1) && [ "$out" = $'github: node\nrun-tests here: node' ] || fail "with no answer from GitHub the tests run here"
+echo 130 >"$tmp/github"
+out=$(bash .github/linux-tests.sh changed 2>&1); [ "$?$out" = "130github: changed" ] || fail "one that was stopped doesn't start them here"
+echo 75 >"$tmp/github"
+out=$(cd "$tmp" && bash repo/.github/linux-tests.sh changed 2>&1); [ "$out" = $'github: changed\nrun-tests here: changed' ] && [ "$(cat "$tmp/where")" = "$PWD" ] ||
+  fail "started from another folder it tests the checkout it's in: $(cat "$tmp/where")"
+rm "$tmp/github"
 
 # Making it, beside a Linux of the user's own.
 state="$HOME/.local/state/linux-tests"

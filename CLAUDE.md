@@ -33,14 +33,19 @@ a program, not for how a panel looks there, which Windows tests too. When GitHub
 has no Mac free, the run calls itself off and counts as nothing: never rerun it
 or wait for it.
 
-Before a push, run `.github/linux-tests.sh changed`, which runs the Node tests
-and shell suites that cover the changed files side by side, in a Linux of their
-own on a PC that has one and right here anywhere else. It also fails when a JS
+Before a push, commit and then run `.github/linux-tests.sh changed`. It runs the
+Node tests and shell suites that cover the changed files on GitHub's free
+computers in about a minute, which leaves this PC free. It also fails when a JS
 file isn't formatted, which `.github/bun.sh fmt` fixes, or when the linter finds
-a bug. For a change to what a script does only on Windows, run
-`.github/run-tests.sh changed` instead, which stays on Windows. A session
-landing several branches runs every Node test once. Hold the push while `main`'s
-last finished run is red, unless the push fixes it.
+a bug. The commit goes to a branch there that's deleted right after, once the
+leak check has read it. With edits that aren't committed, or when GitHub has no
+answer, it says so and runs the tests on this computer, as it always does in a
+fork. To keep a commit off GitHub until its push, run
+`.github/linux-tests.sh here changed`. For a change to what a script does only on
+Windows, run `.github/run-tests.sh changed` instead, which stays on Windows. A
+session landing several branches runs every Node test once, with
+`.github/linux-tests.sh node`. Hold the push while `main`'s last finished run is
+red, unless the push fixes it.
 
 A suite that fails on one runner only is a platform bug, not a flake, so fix
 it. A Node test that can't be fixed yet is marked `todo` with its reason. The
