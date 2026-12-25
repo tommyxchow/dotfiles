@@ -1,0 +1,17 @@
+// What the buttons for a request's links say, on Home and in the Inbox alike.
+
+import { linkName } from "./activity-view.js";
+
+// What each link's button says: "Doc", or of several docs each one's title, and "Picture 1" and "Picture 2" for any that would say the same.
+export const PICTURE = /\.(?:png|jpe?g|gif|webp|svg)$/i;
+const DOC = /\.md(?:#.*)?$/i,
+  CHANGE = /\/(?:commit|pull)\//;
+const kindOf = (link) =>
+  PICTURE.test(link) ? "Picture" : DOC.test(link) ? "Doc" : CHANGE.test(link) ? "What changed" : linkName(link);
+export function linkLabels(links, names) {
+  const kinds = links.map(kindOf),
+    many = kinds.filter((kind) => kind === "Doc").length > 1,
+    says = kinds.map((kind, i) => (many && kind === "Doc" ? names[i] : kind)),
+    same = (label, upTo) => says.slice(0, upTo).filter((one) => one === label).length;
+  return says.map((label, i) => (same(label) > 1 ? `${label} ${same(label, i + 1)}` : label));
+}

@@ -111,6 +111,7 @@ export const ICONS = {
       "M98 18V38M158 18V38M98 218V238M158 218V238M18 98H38M18 158H38M218 98H238M218 158H238",
     line: 20,
   },
+  circle: "circle",
   "circle-arrow-up": "arrow-circle-up",
   "circle-check": "check-circle",
   "circle-dashed": "circle-dashed",

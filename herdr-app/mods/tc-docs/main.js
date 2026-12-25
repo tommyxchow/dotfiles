@@ -171,6 +171,7 @@ import { SendBar, typeInto } from "./typing.js";
 import { DOC_LIST, PLANS, asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { ASKING, HOME_ANSWERS, NEEDS, TO_SEND, heardOf, homeData } from "./shared/home-data.js";
+import { SETTLED } from "./shared/asked-settled.js";
 import { LEAVE } from "./shared/leave.js";
 import {
   isOpen,
@@ -1007,7 +1008,7 @@ export default class Docs extends View {
       if (doc && doc === this.doc() && goesTo(oneRead(() => this.nextUp(doc))) !== to) cx.notify();
     });
     hear(this, cx, [LOOKED], (cx) => this.here() === ACTIVITY && cx.notify());
-    hear(this, cx, [LEAVE], (cx) => this.here() === HOME && cx.notify());
+    hear(this, cx, [LEAVE, SETTLED], (cx) => this.here() === HOME && cx.notify());
     hear(this, cx, [SPENT], (cx) => this.home?.cards.on && this.home.cards.tell(cx)); // On an agent's card there.
     hear(this, cx, [NEEDS], (cx) => this.asking && cx.notify()); // A pick there is kept by the sidebar.
     hear(this, cx, [STOOD], (cx) => !this.doc() && cx.notify()); // A list says how much of each is left.

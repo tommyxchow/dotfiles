@@ -8,7 +8,7 @@
 import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { layout, settings, shared, window } from "herdr";
-import { Settled } from "./asked-settled.js";
+import { Settled } from "./shared/asked-settled.js";
 import { LastLook, asked } from "./home-asked.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";

@@ -15,6 +15,7 @@ import {
   text,
   theme,
   saidNow,
+  windowOf,
 } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -446,8 +447,8 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
     paste = ask(1, "Save my taste", { more: "Paste it", copy: "Words" });
   const { side, cx, ...alone } = await looked(clear, log(paste, ask(2, "Pick one", { more: "Question 41 is open" })));
   assert.deepEqual(alone, { requests: 2, carded: [], quiet: null });
-  const row = () => find(side.render(cx), "inbox-requests");
-  assert.equal(text(row()), "2 requests need you");
+  const rows = (side) => [1, 2].filter((n) => find(side.render(cx), `request-${n}-row`));
+  assert.deepEqual(rows(side), [1, 2], "each has a row of its own");
   assert.match(text(find(side.render(cx), "section-answer")), /^Inbox2/, "its heading says the number Home does");
   const {
     side: both,
@@ -460,7 +461,7 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
   assert.equal(carded.requests, 1, "its card already counts");
   assert.deepEqual(carded.carded, [2], "and says which one that is, so Home's list leaves it out");
   assert.match(text(find(both.render(cx), "section-answer")), /^Inbox2/, "and one beside an open question counts too");
-  assert.equal(text(find(both.render(cx), "inbox-requests")), "1 request needs you");
+  assert.deepEqual(rows(both), [1], "with the other only on its question's row");
   for (const by of ["nav", "hq"]) {
     const { requests } = await looked(
       "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no). In ~/docs/nav/plan.md.\n",
@@ -483,6 +484,254 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
     }),
   );
   assert.deepEqual(heard, { requests: 0, carded: [], quiet: "Nothing needs you" });
+});
+
+// The Inbox with these requests, each on top of one that waits since a minute ago, and what its rows did.
+async function requested(
+  asks,
+  { workers = [], board = "## Needs you\n\n## Workers\n", saves = () => 0, ...state } = {},
+) {
+  const at = Date.now() - 60_000,
+    asked = new Date(at).toISOString(),
+    home = tempFolder("side-asks-"),
+    dir = `${home}/${ACTIVITY_DIR}`,
+    calls = [],
+    copied = [],
+    opened = [],
+    lines = asks.map((more, i) => ({
+      id: `ask-${i + 1}`,
+      at: asked,
+      asked,
+      ask: "needs-you",
+      title: `Ask ${i + 1}`,
+      ...more,
+    }));
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(`${dir}/${dayOf(at)}.jsonl`, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+  const its = await part("inbox", {
+    home,
+    workers,
+    exec: async (command, args) => {
+      if (command !== "node" || args[1] !== "ask") return new Promise(() => {});
+      calls.push(args.slice(2).join(" "));
+      return { code: saves(args), stdout: "", stderr: "disk is full" };
+    },
+    readTextFile: async (path) => (path.endsWith("board.md") ? board : readFileSync(path, "utf8")),
+    ...state,
+  });
+  const { side, cx, tick } = its,
+    after = [];
+  cx.timer.after = (ms, fn) => after.push([ms, fn]);
+  cx.write_to_clipboard = (words) => copied.push(words);
+  cx.open_url = (url) => opened.push(url);
+  await until(() => side.inbox.heard && (side.inbox.asks.length || !asks.length));
+  tick();
+  const at_ = (id) => find(side.render(cx), id);
+  return {
+    ...its,
+    calls,
+    copied,
+    opened,
+    at: at_,
+    says: (n) => text(at_(`request-${n}`))?.replaceAll("\u00a0", " "),
+    click: (id) => at_(id).handlers.on_click({}, cx),
+    // What was to happen after a while does.
+    later: () => after.splice(0).forEach(([, fn]) => fn(cx)),
+    settle: () => new Promise((done) => setTimeout(done, 5)),
+  };
+}
+
+test("a request's row does what Home's does: copies its words, opens its page, goes to its session, or to HQ", async () => {
+  const { at, says, click, copied, opened } = await requested(
+    [
+      { by: "hq", more: "Paste it in Settings. Then save.", copy: "Plain words." },
+      { by: "hq", more: "Read it", links: ["https://a.test/b"] },
+      { by: "nav", more: "Sign in there" },
+      { by: "gone", more: "Its session has closed" },
+      { by: "hq", more: "Both", copy: "More words.", links: ["https://a.test/c"] },
+    ],
+    { workers: [worker("nav")] },
+  );
+  click("request-1-end");
+  assert.deepEqual(copied, ["Plain words."]);
+  assert.match(says(1), /Copied$/);
+  assert.equal(at("request-1-copy"), null, "and a press on its button doesn't open the row");
+  click("request-2-end");
+  assert.deepEqual(opened, ["https://a.test/b"]);
+  click("request-3-end");
+  assert.equal(windowOf(host.ran.at(-1)), "nav");
+  click("request-4-end");
+  assert.deepEqual(
+    host.ran.at(-1),
+    ["pane.focus", { pane: "p1" }],
+    "with its session gone, only HQ knows what it's about",
+  );
+  click("request-4-row");
+  assert.ok(at("request-4-done"));
+  click("request-5-row");
+  assert.equal(at("request-4-done"), null, "one is open at a time");
+  assert.ok(at("request-5-copy") && at("request-5-link-0"));
+  assert.match(says(1), /^Ask 1/);
+});
+
+test("a request settled in the Inbox stops counting at once, says so with an Undo, and is saved", async () => {
+  const { side, at, says, click, calls, later, settle } = await requested([{ more: "Do it" }, { more: "Do that" }]);
+  const counts = () => homeData(NEEDS).requests.length;
+  assert.equal(counts(), 2);
+  click("request-1-row");
+  click("request-1-done");
+  assert.match(says(1), /Marked as done.*Undo/);
+  side.inbox.turned();
+  assert.equal(side.inbox.forHome().requests.length, 1);
+  click("request-1-undo");
+  await settle();
+  assert.deepEqual(calls, ["1 done --own", "1 back"]);
+  assert.equal(side.inbox.forHome().requests.length, 2);
+  assert.doesNotMatch(says(1), /Undo/);
+  click("request-2-row");
+  click("request-2-dropped");
+  assert.match(says(2), /Not needed.*Undo/);
+  later();
+  assert.equal(at("request-2-undo"), null, "it goes by itself");
+  assert.equal(side.inbox.forHome().requests.length, 1);
+});
+
+const pressFrom = (ask, as = "done") => ({ ask, as, until: Date.now() + 8000, undoes: null, sent: {} }),
+  inOrder = (side, cx, of = [1, 2, 3]) => {
+    const words = text(side.render(cx));
+    return of
+      .filter((n) => words.includes(`Ask ${n}`))
+      .sort((a, b) => words.indexOf(`Ask ${a}`) - words.indexOf(`Ask ${b}`));
+  };
+
+test("its circle marks it as done, the words Copy takes are in sight once it's open, and what to do comes before who asked", async () => {
+  const { at, click, calls, settle, says } = await requested([
+    { more: "Paste the record", copy: "TXT mail\nv=spf1", by: "gone-one", links: ["https://a.test/dns"] },
+    { more: "", by: "gone-one" },
+  ]);
+  assert.match(says(1), /Paste the record/);
+  assert.doesNotMatch(says(1), /gone-one|v=spf1/);
+  assert.match(says(2), /gone-one/);
+  click("request-1-row");
+  assert.match(text(at("request-1-pasted")), /TXT mail.*v=spf1/s);
+  assert.match(says(1), /gone-one/);
+  click("request-1-tick");
+  await settle();
+  assert.deepEqual(calls, ["1 done --own"]);
+  assert.match(says(1), /Marked as done/);
+  assert.equal(at("request-1-tick"), null);
+});
+
+test("one that's settled keeps its place, and the second click of a double one on its Undo does nothing", async () => {
+  const { side, cx, at, click, opened, says, settle } = await requested(
+    [1, 2, 3].map((n) => ({ more: "Read it", links: [`https://a.test/${n}`] })),
+  );
+  click("request-1-row");
+  click("request-1-done");
+  assert.deepEqual(inOrder(side, cx), [1, 2, 3]);
+  click("request-1-undo");
+  assert.doesNotMatch(says(1), /Undo/);
+  at("request-1-end").handlers.on_click({ click_count: 2 }, cx);
+  assert.deepEqual(opened, []);
+  click("request-1-end");
+  assert.deepEqual(opened, ["https://a.test/1"]);
+  await settle();
+});
+
+test("the folded sidebar's card stays for the Undo of the last thing you settled in it", async () => {
+  const { side, cx, at, click, settle } = await requested([{ more: "Do it" }], { sidebarWidth: 48 });
+  side.render(cx);
+  side.inbox.card.open = true;
+  click("request-1-row");
+  click("request-1-done");
+  side.inbox.split.still.here.clear();
+  side.render(cx);
+  assert.equal(side.inbox.card.open, true);
+  assert.ok(at("request-1-undo"));
+  await settle();
+});
+
+test("a save a reload cut off holds up the next only for a while, and what stood in line still goes, in order", async () => {
+  const { side, cx, click, calls, settle } = await requested([1, 2, 3].map((n) => ({ more: `Do ${n}` }))),
+    queue = globalThis.tcSettling,
+    [ask] = side.inbox.asks,
+    cut = { ...pressFrom(ask), sent: { began: Date.now() } };
+  queue.push(cut);
+  click("request-2-row");
+  click("request-2-done");
+  click("request-2-undo");
+  await settle();
+  assert.deepEqual(calls, [], "the one before can still be on its way");
+  cut.sent.began -= 60_000;
+  side.inbox.settled.save(cx); // As the Inbox does every few seconds.
+  await settle();
+  assert.deepEqual(calls, ["2 done --own", "2 back"]);
+  assert.ok(cut.sent.saved);
+  assert.equal(queue.length, 0);
+});
+
+test("an Undo of what couldn't be saved does nothing, and the log is believed again after", async () => {
+  const { side, click, calls, settle } = await requested([{ more: "Do it" }], { saves: () => 1 });
+  click("request-1-row");
+  click("request-1-done");
+  click("request-1-undo");
+  await settle();
+  assert.deepEqual(calls, ["1 done --own"]);
+  const { settled, asks } = side.inbox,
+    later = Date.now() + 60_000;
+  assert.deepEqual(
+    settled.over([{ ...asks[0], stands: "done" }], [{ ...asks[0], stands: "done" }], () => false, later)[0].stands,
+    "done",
+  );
+});
+
+test("one that had no row here, like one about a question you set aside, gets none as it's settled on Home", async () => {
+  const { side, at, tick } = await requested([{ more: "Question 41 is open", questions: ["41"] }], {
+    board: "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no)\n",
+  });
+  const [ask] = side.inbox.asks;
+  setAside([side.inbox.forHome().items[0].id], null);
+  tick();
+  assert.equal(side.inbox.answers().aside.size, 1);
+  assert.equal(at("request-1"), null);
+  tell("tc.asks.settled", [pressFrom(ask)]);
+  assert.equal(at("request-1"), null);
+});
+
+test("a question that comes after the request about it doesn't ring again, and a request after its question does", async () => {
+  const board = "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no)\n",
+    { side } = await requested([{ title: "Push the nav", more: "Question 41 is open", questions: ["41"], by: "nav" }], {
+      board,
+    });
+  const answers = side.inbox.answers(),
+    [question] = side.inbox.comes(answers),
+    request = side.inbox.comes(answers).find((one) => one.request);
+  assert.ok(question.ask && request.isQuiet);
+  const { News } = await loadMod("tc-side/rings.js"),
+    fresh = (...looks) => {
+      const news = new News();
+      return looks.map((items) => news.look(items, side.inbox.isSameAsk).map(({ key }) => key)).at(-1);
+    };
+  assert.deepEqual(fresh([question], [question, request]), [request.key]);
+  const alone = { ...request, isQuiet: false },
+    another = { ...question, key: "another" };
+  assert.deepEqual(fresh([alone], [question, request]), []);
+  assert.deepEqual(fresh([alone], [], [another]), ["another"], "the request is long settled");
+});
+
+test("one settled on Home while its row is open here says so, and one that couldn't be saved is back", async () => {
+  const { side, at, says, click } = await requested([{ more: "Do it" }]);
+  click("request-1-row");
+  assert.ok(at("request-1-done"));
+  const [ask] = side.inbox.asks,
+    press = { ask, as: "dropped", until: Date.now() + 8000, undoes: null, sent: {} };
+  tell("tc.asks.settled", [press]);
+  assert.match(says(1), /Not needed.*Undo/);
+  assert.equal(at("request-1-done"), null);
+  assert.equal(side.inbox.forHome().requests.length, 0);
+  press.sent.failed = true;
+  assert.doesNotMatch(says(1), /Not needed.*Undo/);
+  assert.equal(side.inbox.forHome().requests.length, 1);
 });
 
 test("a request is left out of Home only while a card asks all it needs, and comes back once that card is answered", async () => {
@@ -943,6 +1192,7 @@ test("with two projects on the go the Inbox says whose each row is, and with one
   assert.equal(homeData(NEEDS).open, 4, "all that waits still counts");
   host.state.shared["tc.projects"] = { ...known, names: { ...known.names, menu: "app", dates: "billing" } };
   side.inbox.asks = ["menu", "dates", "hq"].map((by, i) => ({
+    id: `ask-${i}`,
     number: i,
     stands: "needs-you",
     title: "Read it",
@@ -951,7 +1201,11 @@ test("with two projects on the go the Inbox says whose each row is, and with one
     links: [],
     at: 1,
   }));
-  assert.equal(text(find(side.render(cx), "inbox-requests")), "2 requests need you", "those Home lists");
+  assert.deepEqual(
+    [0, 1, 2].filter((n) => find(side.render(cx), `request-${n}-row`)),
+    [0, 2],
+    "those Home lists",
+  );
   assert.equal(text(find(side.render(cx), "inbox-elsewhere")), "3 more in billing");
   side.inbox.asks = [];
   find(side.render(cx), "inbox-elsewhere").handlers.on_click({}, cx);

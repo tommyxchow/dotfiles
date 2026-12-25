@@ -45,6 +45,7 @@ export async function homePage({ page = "home", width = 1490, height = 1000, now
     opened = [],
     counts = { drew: 0 };
   Date.now = () => at;
+  globalThis.tcTold?.by.delete("tc.asks.settled"); // What another test pressed.
   host.reset({
     focused: { tab: "t1", pane: "p1" },
     panes: [TERMINAL, PAGE],

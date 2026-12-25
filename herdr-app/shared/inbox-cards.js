@@ -262,6 +262,7 @@ export function questionCard(
     task = "",
     choices = null,
     foot = null,
+    lead = null, // In its number's place, for what's no question.
   },
 ) {
   const { faint, corner } = lookOf(t),
@@ -293,11 +294,12 @@ export function questionCard(
     long: tooLong(ask.title, TEXT, ROOM - column),
     top: cardTop(
       t,
-      div()
-        .whitespace_nowrap()
-        .font_semibold()
-        .text_color(sent ? faint : t.foreground)
-        .child(ask.id ? String(ask.id) : "?"),
+      lead ??
+        div()
+          .whitespace_nowrap()
+          .font_semibold()
+          .text_color(sent ? faint : t.foreground)
+          .child(ask.id ? String(ask.id) : "?"),
       ask.title,
       under ?? forWhat(t, task, from(t, owner, { doc, when }, column)),
       column,

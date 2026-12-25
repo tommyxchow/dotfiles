@@ -6,7 +6,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { window } from "herdr";
-import { ASK_LINKS_MOST, waitsFor } from "./shared/activity.js";
+import { ASK_LINKS_MOST } from "./shared/activity.js";
 import { figures } from "./shared/figures.js";
 import { fileOf, linkName, running } from "./shared/activity-view.js";
 import { hung, textButton } from "./shared/buttons.js";
@@ -15,6 +15,7 @@ import { called, isHq } from "./shared/hq.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { capital } from "./shared/decision.js";
 import { linkTip } from "./shared/link-says.js";
+import { PICTURE, linkLabels } from "./shared/request-links.js";
 import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
 import { named, namedLines, namedPx } from "./shared/session-line.js";
@@ -25,7 +26,7 @@ import { inProject, placeOf, projectOf } from "./shared/projects.js";
 import { rowsIn } from "./shared/row-views.js";
 import { tipOn } from "./shared/tip.js";
 import { askGroup } from "./shared/today.js";
-import { SETTLES } from "./asked-settled.js";
+import { SETTLES } from "./shared/asked-settled.js";
 import { PEEK, forget, peek, pictureOf } from "./asked-pictures.js";
 import { docLink } from "./docs.js";
 import { NEW, goTo, heading, pressable, section, unreadDot } from "./home-parts.js";
@@ -144,20 +145,6 @@ function tidy(list, groups) {
   for (const number of [...list.open]) if (!seen.has(number)) list.turn(number, false);
 }
 
-// What each link's button says: "Doc", or of several docs each one's title, and "Picture 1" and "Picture 2" for any that would say the same.
-const PICTURE = /\.(?:png|jpe?g|gif|webp|svg)$/i,
-  DOC = /\.md(?:#.*)?$/i,
-  CHANGE = /\/(?:commit|pull)\//;
-const kindOf = (link) =>
-  PICTURE.test(link) ? "Picture" : DOC.test(link) ? "Doc" : CHANGE.test(link) ? "What changed" : linkName(link);
-export function linkLabels(links, names) {
-  const kinds = links.map(kindOf),
-    many = kinds.filter((kind) => kind === "Doc").length > 1,
-    says = kinds.map((kind, i) => (many && kind === "Doc" ? names[i] : kind)),
-    same = (label, upTo) => says.slice(0, upTo).filter((one) => one === label).length;
-  return says.map((label, i) => (same(label) > 1 ? `${label} ${same(label, i + 1)}` : label));
-}
-
 // Since when a row stands where it does, or for one that isn't started when you asked, which is what its edge says.
 const sinceOf = ({ stands, asked, went }) => (stands === "next" ? asked : went);
 // "Asked yesterday at 9:12pm, live since 1:52am", in two halves, since the second goes under the first where both don't fit. What the row's
@@ -219,7 +206,13 @@ function drawn(whole, view, rows = null) {
     t = whole,
     moves = (id) => t.motion.folds.has(id) || Boolean(rows?.views.get(id)?.motion.folds.has(id)),
     kept = view.held.asks ?? view.requests,
+    // Pressed here or in the Inbox, a row goes the same way.
+    folds = (ask) => (cx) => {
+      for (const part of [`asked-${ask.number}`, `asked-group-${askGroup(ask, Date.now())}`])
+        whole.motion.fold(`${part}-gone`, false, cx);
+    },
     asks = list.settled.over(kept, view.requests, (number) => t.motion.folds.has(`asked-${number}-gone`));
+  list.settled.look(view.cx, folds);
   if (!asks.length) return null;
   for (const id of [...list.shuts])
     if (!t.motion.folds.has(`asked-group-${id}`)) {
@@ -302,10 +295,7 @@ function drawn(whole, view, rows = null) {
         whole.motion.fold(id, false, cx);
       }
       list.turn(ask.number, false);
-      list.settled.settle(ask, as, cx, (cx) => {
-        for (const part of [id, `asked-group-${waitsFor(ask) ? "later" : ask.stands}`])
-          whole.motion.fold(`${part}-gone`, false, cx);
-      });
+      list.settled.settle(ask, as, cx, folds(ask));
       cx.notify();
     };
     // On the page, since the row's own view and its timers go once it's settled or the group folds.

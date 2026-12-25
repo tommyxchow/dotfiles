@@ -23,10 +23,15 @@ export class News {
   // places. A doc is listed before its question is known, so one that gave way to the other since the last look isn't new either.
   look(items, isSame) {
     const went = this.last.filter(({ key }) => !items.some((item) => item.key === key)),
+      // A request had a row and still stands, and this now asks it there.
+      stoodFor = this.last.filter((one) => one.request && !one.isQuiet && items.some(({ key }) => key === one.key)),
       turned = (item) => went.some((one) => one.path && one.path === item.path && !one.ask !== !item.ask);
     const fresh = items.filter(
       (item) =>
-        !this.known.has(item.key) && !turned(item) && ![...this.known.values()].some((one) => isSame(one, item)),
+        !this.known.has(item.key) &&
+        !turned(item) &&
+        !stoodFor.some((one) => one.isAbout(item)) &&
+        ![...this.known.values()].some((one) => isSame(one, item)),
     );
     for (const item of items) this.known.set(item.key, item);
     this.last = items;
@@ -52,10 +57,11 @@ export class Rings {
     this.keptAt = now;
     localStorage.setItem(LOOKED, String(now));
   }
-  // `items` is all that waits now, { key, title, who, address, ask, path }.
+  // `items` is all that waits now, { key, title, who, address, ask, path }, with `request` for what you have to do and not answer, and
+  // `isQuiet` for one that another here stands for.
   look(items, isSame, now = Date.now()) {
     const isNew = items.some(({ key }) => !this.news.known.has(key)), // One that didn't ring is kept too, or it would after a reload.
-      fresh = this.news.look(items, isSame);
+      fresh = this.news.look(items, isSame).filter((one) => !one.isQuiet);
     if (now < this.from) {
       if (this.before && !wasAway(now)) for (const { key } of fresh) if (!this.before.has(key)) this.late.add(key);
       return;
@@ -75,13 +81,15 @@ export class Rings {
     if (window()?.active !== false && fresh.every(({ address }) => address && address === (at?.shown ?? at?.terminal)))
       return;
     if (settings()?.sounds?.enabled !== false) playSound("blocked");
-    const [{ title, who }] = fresh;
+    const [{ title, who, request }] = fresh;
     tellOutside(
       fresh.length > 1
-        ? `${fresh.length} questions for you`
-        : who
-          ? `${called(who)} has a question`
-          : "A question for you",
+        ? `${fresh.length} ${fresh.some((one) => one.request) ? "things need you" : "questions for you"}`
+        : request
+          ? "Something for you to do"
+          : who
+            ? `${called(who)} has a question`
+            : "A question for you",
       fresh.length > 1 ? fresh.map((one) => one.title).join(" · ") : title,
       isHere,
     );

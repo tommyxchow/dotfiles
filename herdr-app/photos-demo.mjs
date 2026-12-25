@@ -152,6 +152,17 @@ function requested(home, when) {
       },
     ),
     ask(3, "working", "Find out why some invoices don't export", "", { by: "invoice-export" }),
+    ask(
+      40,
+      "needs-you",
+      "Let the shop send mail from its own address",
+      "Paste the record in your domain's DNS settings. Then save it.",
+      {
+        by: "invoice-export",
+        copy: "v=spf1 include:mail.example.com ~all",
+        links: ["https://domains.example.com/dns"],
+      },
+    ),
     ask(4, "next", "Let people check out without an account"),
     ask(5, "next", "Remember the last address someone typed"),
     ask(6, "next", "Show the delivery date in the cart"),

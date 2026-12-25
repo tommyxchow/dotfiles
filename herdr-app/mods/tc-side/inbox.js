@@ -64,9 +64,10 @@ import {
 } from "./shared/inbox-cards.js";
 import { wordsBox } from "./shared/own-words.js";
 import { READS_FOLD, READS_PX, ReadsRow } from "./reads-row.js";
+import { requestKey, requestRow } from "./request-rows.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
 import { BETWEEN, CELL, GLYPH } from "./shared/folded.js";
-import { openList, openPage, openTour, slash } from "./shared/docs-open.js";
+import { openList, openTour, slash } from "./shared/docs-open.js";
 import { CARD_ROOM, HoverCards, ROWS_OVER, ROWS_UNDER } from "./shared/hover-card.js";
 import { asksStill, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
@@ -121,6 +122,7 @@ import {
   onItsWay,
   waitsIn,
 } from "./shared/deliver.js";
+import { Settled } from "./shared/asked-settled.js";
 import { isAside, newsIn, sayAtRest, setAside, takeBack } from "./shared/at-rest.js";
 import { answersTo, stillAsked } from "./shared/doc-answers.js";
 import { commentsOn, countOf, wayOf } from "./shared/doc-comments.js";
@@ -340,6 +342,9 @@ export class Inbox {
     this.lately = []; // The last few answered (shared/decision.js).
     this.asks = []; // Your requests that need you, which Home lists (`activity ask`).
     this.requested = new Heard();
+    this.settled = new Settled(); // Those you settled just now, here or on Home.
+    this.dealt = new Set(); // The numbers of all that are finished.
+    this.todo = null; // The number of the one that's open.
     this.given = []; // Every answer in the same days of the log, to tell which of those you've answered.
     this.answered = []; // Every one of the last days.
     this.allDecided = []; // What was decided in them, with a question or none, for the count of today's (today.js).
@@ -382,6 +387,7 @@ export class Inbox {
           "news",
           "lately",
           "asks",
+          "todo",
           "given",
           "answered",
           "allDecided",
@@ -433,6 +439,7 @@ export class Inbox {
       }),
     );
     cx.timer.every(TICK_MS, (cx) => this.answering.resume(cx));
+    cx.timer.every(TICK_MS, (cx) => this.settled.save(cx));
     cx.timer.every(NOTICED, (cx) =>
       step("the Inbox's pictures", () => {
         this.readPictures(cx);
@@ -487,7 +494,10 @@ export class Inbox {
               given.at(-1),
               decidedOn(decisions).map(({ id, key, by }) => [id, key, by]),
             ]);
-          return said === this.said ? null : { apps, asks, given, said };
+          const dealt = new Set(
+            every.filter(({ stands }) => ["live", "done", "answered"].includes(stands)).map(({ number }) => number),
+          );
+          return said === this.said ? null : { apps, asks, dealt, given, said };
         });
         if (!news) return;
         Object.assign(this, { ...news, lately, answered: all, allDecided: decisions });
@@ -730,20 +740,27 @@ export class Inbox {
     const open = stopped.length + waiting.length + docs.length,
       missed = [...this.answering.missed(groups).map(({ says }) => says), ...unsent.map(leftOver)],
       // What needs you in Your requests that nothing here is about. Home counts it too, so both say one number.
-      wanted = this.requested.in(this.asks, this.given, shared(NEEDS_DOCS)),
+      asks = this.settled.over(this.asks, this.asks, () => false).filter(({ stands }) => stands === "needs-you"),
+      wanted = this.requested.in(
+        this.settled.it.size ? asks.filter(({ settled }) => !settled) : this.asks,
+        this.given,
+        shared(NEEDS_DOCS),
+      ),
       asItem = (ask) => ({ number: ask.id, path: ask.path, from: ask.who, onBoard: Boolean(ask.boardKey) }),
       going = [...sent].map(asItem),
       resting = [...aside, ...live].map(asItem),
-      listed = uncarded(wanted, [
-        ...stopped.map(({ name }) => ({ kind: "agent", from: name })),
-        ...waiting.map(asItem),
-        ...docs,
-      ]).filter(
+      asking = [...stopped.map(({ name }) => ({ kind: "agent", from: name })), ...waiting.map(asItem), ...docs],
+      listed = uncarded(wanted, asking).filter(
         // Another of its questions can be one you set aside, which stays in the list.
         (ask) => !isSettledBy(ask, going, { answers: this.given, needing: needs }) || !uncarded([ask], resting).length,
       ),
       // One about what you set aside or what's live already is still in Home's list, but doesn't count, as that question doesn't.
       requests = uncarded(listed, resting),
+      // Those you settled just now, where they had a row here.
+      gone = uncarded(
+        asks.filter(({ settled }) => settled),
+        [...asking, ...resting],
+      ),
       // The numbers of those a card on Home asks already, or that you've just answered, which its list of requests leaves out.
       carded = wanted.filter((ask) => ask.stands === "needs-you" && !listed.includes(ask)).map(({ number }) => number),
       only = open === 1 && !missed.length && !requests.length ? stopped[0] : undefined;
@@ -776,6 +793,7 @@ export class Inbox {
       open,
       wanted,
       requests,
+      settled: gone,
       carded,
       missed,
       left: unsent,
@@ -1353,6 +1371,7 @@ export class Inbox {
     } // Herdr never says the pointer left what a fold took away.
     this.narrow = narrow;
     this.motion = motionOf(t);
+    this.settled.look(cx, () => () => this.onList(() => {}));
     if (this.answering.settle(this.answers().groups)) {
       this.asOf = null; // What's open changed with it.
       this.asOf = { at: Date.now(), answers: this.answers() };
@@ -1587,7 +1606,7 @@ export class Inbox {
         ...[answers.only, ...answers.stopped].filter(Boolean).map((k) => `${k.name} needs you`),
         ...answers.waiting.map((ask) => ask.title),
         ...answers.docs.map((doc) => doc.title),
-        ...(answers.requests.length ? [requestsSay(answers.requests.length)] : []),
+        ...answers.requests.map((ask) => ask.title),
       ],
       many = answers.open + answers.requests.length;
     const { card } = this,
@@ -1602,6 +1621,7 @@ export class Inbox {
     if (
       card.open &&
       !names.length &&
+      !answers.settled.length && // With its Undo.
       !(card.look && lately) &&
       !this.leaves.length &&
       !this.split.still.of("inbox")?.length
@@ -1756,11 +1776,10 @@ export class Inbox {
       this.inSight = new Set();
       return [];
     }
-    const { stopped: many, only, shown, docs, requests, older, comments, live, aside } = answers,
+    const { stopped: many, only, shown, docs, requests, settled, older, comments, live, aside } = answers,
       stopped = all && only ? [only] : many,
       place = (item) => this.projectOf(item),
-      mine = here(requests, askIn).length,
-      away = elsewhere([...this.waits(answers), ...requests.map((request) => ({ request }))], place); // The card's heading has no words of its own to press.
+      away = elsewhere(this.waits(answers), place); // The card's heading has no words of its own to press.
     this.usual = usualIn(this, "inbox", this.waits(answers).map(place));
     const asks = shown.flatMap((group) =>
         group.asks.map((ask) => {
@@ -1774,6 +1793,9 @@ export class Inbox {
         [
           ...stopped.map((agent) => ({ key: `stopped ${agent.address}`, agent })),
           ...are(null),
+          ...[...requests, ...settled]
+            .sort((a, b) => a.number - b.number) // One you settle stays where it was.
+            .map((request) => ({ key: requestKey(request), request })),
           ...comments.map((talk) => ({ key: talkOf(talk), talk })),
           ...docs.map((doc) => ({ key: `doc ${doc.path}`, doc })),
           // What waits on nobody, under a line of its own.
@@ -1841,7 +1863,7 @@ export class Inbox {
     return [
       ...(all ? missed : []),
       ...drawn.flatMap(({ item, open, done }, i) => {
-        const { agent, group, ask, talk, doc } = item,
+        const { agent, group, ask, request, talk, doc } = item,
           rests = Boolean(item.rests),
           apart = i === firstDoc && i > 0;
         const over =
@@ -1856,15 +1878,17 @@ export class Inbox {
           () => {
             // What one that waits for its draw keeps free, so what's under it stays put. An open question's height has its choices too.
             const tall = this.heights.get(item.key);
-            this.standing =
-              tall && !(ask && this.answering.opened === idOf(group, ask)) ? tall - (apart ? APART : 0) : null;
+            const isOpen = ask ? this.answering.opened === idOf(group, ask) : request && this.todo === request.number;
+            this.standing = tall && !isOpen ? tall - (apart ? APART : 0) : null;
             return agent
               ? this.stoppedRow(t, agent, done)
               : ask
                 ? this.question(t, group, ask, room, done && item.answer, item.gone, item.rests === "aside" && !done)
-                : talk
-                  ? this.comments(t, talk, room, done)
-                  : this.doc(t, doc, now, apart, room - this.lead + ICON + 2, done);
+                : request
+                  ? requestRow(this, t, request, room - this.lead + ICON + 2, { done, gone: item.gone, leaves: !open })
+                  : talk
+                    ? this.comments(t, talk, room, done)
+                    : this.doc(t, doc, now, apart, room - this.lead + ICON + 2, done);
           },
           { margin: apart ? APART : 0, rests },
         );
@@ -1879,7 +1903,6 @@ export class Inbox {
         ),
       ),
       ...(away ? [row("elsewhere", this.away(t, away))] : []),
-      ...(mine ? [row("requests", this.requests(t, mine))] : []),
       ...(older ? [row("older", this.older(t, older))] : []),
       // In the card it goes on under what waits, in one list.
       ...(all && (lately.length || this.past.going.length)
@@ -1894,10 +1917,11 @@ export class Inbox {
     ];
   }
   // What waits, and whose project each is.
-  waits({ only, stopped, waiting, docs, comments }) {
+  waits({ only, stopped, waiting, requests, docs, comments }) {
     return [
       ...[only, ...stopped].filter(Boolean).map((agent) => ({ agent })),
       ...waiting.map((ask) => ({ ask })),
+      ...requests.map((request) => ({ request })),
       ...comments.map((talk) => ({ talk })),
       ...docs.map((doc) => ({ doc })),
     ];
@@ -1953,7 +1977,11 @@ export class Inbox {
     return rows;
   }
   // Whether something that left the list was dealt with, rather than taken back or put elsewhere in it.
-  isSettled({ agent, group, ask, talk, doc }) {
+  isSettled({ agent, group, ask, request, talk, doc }) {
+    if (request) {
+      const { press } = this.settled.it.get(request.number) ?? {};
+      return press?.as ? press.as === "done" : !press && this.dealt.has(request.number);
+    }
     // One removed or being edited again wasn't sent.
     if (talk) {
       const { list, drafts } = commentsOn(talk),
@@ -1978,9 +2006,11 @@ export class Inbox {
         ? `stopped-${item.agent.address}`
         : ask
           ? `question-${nameOfAsk(group, ask)}`
-          : item.talk
-            ? `comments-${item.talk.path}`
-            : `needs-${item.doc.path}`;
+          : item.request
+            ? `request-${item.request.number}`
+            : item.talk
+              ? `comments-${item.talk.path}`
+              : `needs-${item.doc.path}`;
     if (this.cards.on === name && !this.cards.ending) this.cards.reset(); // Its card would say it still waits. One you answered in fades.
     if (!ask) return;
     item.answer = { ...this.answering.shown(group, ask) };
@@ -2032,8 +2062,9 @@ export class Inbox {
     if (this.restsSaid !== undefined && said !== this.restsSaid) this.onList(() => {});
     this.restsSaid = said;
   }
-  // The questions and docs that wait on you, for what tells when one is new (`News` in rings.js).
-  comes({ groups, waiting, docs }) {
+  isSameAsk = asksSame;
+  // The questions, requests and docs that wait on you, for what tells when one is new (`News` in rings.js). A request that's put back to you is new.
+  comes({ groups, waiting, wanted, requests, docs }) {
     return [
       ...groups.flatMap((group) =>
         group.asks
@@ -2047,6 +2078,19 @@ export class Inbox {
             path: ask.path,
           })),
       ),
+      // One a row here stands for is known too, so it isn't new once that row is answered.
+      ...wanted.map((one) => ({
+        key: `${requestKey(one)} ${one.went}`,
+        title: one.title,
+        who: one.by,
+        address: /^hq$/i.test(one.by) ? hqTerminal()?.address : oneNamed(one.by),
+        request: one,
+        // Whether a question or a doc is what this asks for, so it's no news when it comes after.
+        isAbout: ({ ask, path }) =>
+          Boolean(ask || path) &&
+          !uncarded([one], [{ number: ask?.id, path, from: ask?.who, onBoard: Boolean(ask?.boardKey) }]).length,
+        isQuiet: !requests.includes(one),
+      })),
       // One doc can ask one thing and later another.
       ...docs.map((doc) => ({
         key: `doc ${doc.path} ${doc.ask}`,
@@ -2066,8 +2110,6 @@ export class Inbox {
         .filter(Boolean)
         .map(({ address }) => ({ key: `stopped ${address}`, returns: true })),
       ...this.comes(answers),
-      // One a row here stands for is known too, so it isn't new once that row is answered.
-      ...answers.wanted.map((one) => ({ key: `request ${one.id}`, isQuiet: !answers.requests.includes(one) })),
       ...answers.missed.map((_, i) => ({ key: `missed ${i}`, returns: true })), // What one says can change while it's there.
     ];
   }
@@ -2085,6 +2127,7 @@ export class Inbox {
           .filter((ask) => answers.waiting.includes(ask))
           .map((ask) => ({ key: rowOf(group, ask), path: ask.path, group, ask })),
       ),
+      ...answers.requests.map((request) => ({ key: requestKey(request), request })),
       ...answers.docs.map((doc) => ({ key: `doc ${doc.path}`, path: doc.path, doc })),
     ];
     if (this.narrow) this.sessions = this.agents(); // Folded, the list that keeps them isn't drawn, and nor is what's in it.
@@ -2101,7 +2144,7 @@ export class Inbox {
     this.red = needs;
     if (this.known) this.swell.look(this.reds(answers), asksSame, !this.narrow, cx);
     // Home, Docs and the line that says who's stuck until you answer hear of it at once, so none still says what this no longer does.
-    const stands = [needs, answers.requests.length, ...items.map(({ key }) => key)].join("|");
+    const stands = [needs, ...items.map(({ key }) => key)].join("|");
     if (stands === this.stands) return;
     this.stands = stands;
     cx.timer.after(0, () => this.turned());
@@ -3535,20 +3578,12 @@ export class Inbox {
           ? `Couldn't send to ${called(sent.to.name, sent.to.address)}: ${sent.why}.`
           : LEFT[one.why](one),
       who = sent ? this.linked(`left-over-${i}`, sent.to) : null;
-    const isCopied = this.copied === one.note;
+    const isCopied = this.copied === one.note.trim();
     const copy = textButton(
       `copy-left-${i}`,
       isCopied ? "Copied" : "Copy",
       t,
-      (cx) => {
-        cx.write_to_clipboard(one.note.trim());
-        this.copied = one.note;
-        cx.spawn(async (cx) => {
-          await cx.sleep(COPIED_MS);
-          if (this.copied === one.note) this.copied = null;
-          cx.notify();
-        });
-      },
+      (cx) => this.copyOut(one.note.trim(), cx),
       null,
       true,
     );
@@ -3621,6 +3656,57 @@ export class Inbox {
             ),
         ),
     );
+  }
+
+  // Its button says Copied for a moment.
+  copyOut(words, cx) {
+    cx.write_to_clipboard(words);
+    this.copied = words;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      await cx.sleep(COPIED_MS);
+      if (this.copied === words) this.copied = null;
+      cx.notify();
+    });
+  }
+
+  // ---- your requests that need you (request-rows.js)
+  openRequest({ number }, cx) {
+    this.todo = this.todo === number ? null : number;
+    this.cards.reset();
+    if (this.todo) this.reveal = `request ask-${number}`;
+    cx.notify();
+  }
+  settleRequest(ask, as, cx) {
+    this.todo = null;
+    this.settled.settle(ask, as, cx, (cx) => cx.notify());
+    this.changed(cx);
+  }
+  undoRequest(ask, cx) {
+    this.settled.undo(ask, cx);
+    this.changed(cx);
+  }
+  // Home hears of it at once too.
+  changed(cx) {
+    this.asOf = null;
+    this.turned();
+    cx.notify();
+  }
+  hqAt() {
+    return hqTerminal()?.address ?? null;
+  }
+  goTo(address, cx) {
+    this.leave(cx, () => goTo(address));
+  }
+  linesOf(title, room, ends) {
+    return titleLines(title, room, ends);
+  }
+  oneLine(words) {
+    return line(words);
+  }
+  // What opens under a row, moving where the theme has motion.
+  unfolds(t, id, open, inside) {
+    return motionOf(t)?.folded(id, open, inside) ?? (open ? inside() : []);
   }
 
   doc(t, doc, now, apart, room, done = false) {
@@ -3850,9 +3936,6 @@ export class Inbox {
   older(t, count) {
     return this.quietRow(t, "older-docs", `${count} older waiting`, () => openList());
   }
-  requests(t, many) {
-    return this.quietRow(t, "inbox-requests", requestsSay(many), () => openPage("home")).text_color(t.muted);
-  }
   // Over the looks that are live already, which are last, since nothing waits on them.
   liveLine(t) {
     return h_flex()
@@ -3976,9 +4059,8 @@ const unfold = () => {
   toggleSidebar();
 };
 // Whether it has rows to fold.
-const listed = ({ stopped, shown, docs, requests, older, comments, aside }) =>
-  stopped.length + shown.length + docs.length + requests.length + older + comments.length + aside.size > 0;
-const requestsSay = (many) => count(many, "request needs you", "requests need you");
+const listed = ({ stopped, shown, docs, requests, settled, older, comments, aside }) =>
+  [stopped, shown, docs, requests, settled, comments].some((some) => some.length) || older + aside.size > 0;
 // The mark on a doc to read, which is quiet, since the heading's red dot says these need you, and its button says it's a doc.
 const docMark = (t) => h_flex().w(ICON).justify_center().child(div().size(6).rounded(3).bg(t.muted));
 // Whether an answer in the log is to a question here. Numbers are used again, by HQ each session and by a doc in its next

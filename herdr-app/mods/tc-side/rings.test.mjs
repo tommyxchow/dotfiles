@@ -43,6 +43,18 @@ test("a question that comes in rings once, and none that was there as Herdr star
   assert.deepEqual(host.said, ["2 questions for you", "c? · d?"]);
 });
 
+test("something to do rings as a question does, in words of its own, and one another row stands for doesn't", () => {
+  const look = start(),
+    task = (key) => ({ ...one(key), request: {}, isAbout: () => false });
+  look([]);
+  assert.deepEqual(look([task("a")]), [1, 1]);
+  assert.deepEqual(host.said, ["Something for you to do", "a?"]);
+  assert.deepEqual(look([task("a"), { ...task("b"), isQuiet: true }]), [0, 0]);
+  assert.deepEqual(look([task("a"), task("b")]), [0, 0], "nor once that row is answered");
+  assert.deepEqual(look([one("c"), task("d")]), [1, 1]);
+  assert.deepEqual(host.said, ["2 things need you", "c? · d?"]);
+});
+
 test("a question that comes in within a minute of a reload rings once that's over, if it still waits", () => {
   const look = start();
   look([one("a"), one("b")]);
