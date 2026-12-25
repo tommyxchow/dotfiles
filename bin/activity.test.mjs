@@ -1,5 +1,5 @@
 // Tests for activity.mjs and herdr-app/shared/activity.js. Run: node --test bin/activity.test.mjs
-import { test } from "node:test";
+import { after, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -37,15 +37,28 @@ const line = (fields) =>
   JSON.stringify({ id: "a", at: new Date(at(19, 15)).toISOString(), kind: "shipped", title: "A title", ...fields });
 const only = (...lines) => entriesIn([lines.join("\n")]);
 
-// Runs the command with a home folder of its own, and outside Herdr unless told otherwise.
+// Every command runs on this clock, which starts at noon on 12/19, since a test that ran over midnight would find its first
+// entries on the day before.
+const realNow = Date.now.bind(Date);
+let ahead = at(19, 12) - realNow();
+mock.method(Date, "now", () => realNow() + ahead);
+after(() => mock.restoreAll());
+// The same clock for a program of its own.
+const clocked = () => ({
+  NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=data:text/javascript,const%20now=Date.now;Date.now=()=>now()+(${ahead})`,
+});
+
+// Each command has a home folder of its own, and is outside Herdr unless told otherwise.
+const setting = (home, env) => ({ ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "", ...env });
+const logIn = (home) => join(home, ".local/state/activity");
 function cli(args, { home = temp(), input = "", env = {}, cwd } = {}) {
   const r = spawnSync(process.execPath, [SCRIPT, ...args], {
     encoding: "utf8",
     input,
     cwd,
-    env: { ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "", ...env },
+    env: { ...setting(home, env), ...clocked() },
   });
-  return { ...r, home, log: join(home, ".local/state/activity") };
+  return { ...r, home, log: logIn(home) };
 }
 
 test("an entry's later lines change only what they name, and move it to the top", () => {
@@ -1494,12 +1507,9 @@ test("work that moves to another branch, like main, stays one entry", () => {
 
 test("the same words on the next day are a new entry, and the first day keeps its own", () => {
   const { home, folder, env, close, said } = project();
-  ended(
-    home,
-    DONE,
-    { cwd: folder },
-    { ...env, NODE_OPTIONS: "--import=data:text/javascript,const%20now=Date.now;Date.now=()=>now()-864e5" },
-  );
+  ahead -= 86_400_000;
+  ended(home, DONE, { cwd: folder }, env);
+  ahead += 86_400_000;
   close(DONE);
   assert.equal(new Set(said().map((one) => dayOf(one.at))).size, 2);
   assert.equal(new Set(said().map((one) => one.id)).size, 2);
@@ -1561,11 +1571,9 @@ test("OpenCode's add-on writes down a finished task, and not a question or a sto
     cwd: folder,
     stdio: ["ignore", "ignore", "inherit"],
     env: {
-      ...process.env,
-      ...env,
+      ...setting(home, env),
+      ...clocked(),
       PATH,
-      HOME: home,
-      USERPROFILE: home,
       CLAUDE_CODE_SESSION_ID: "",
       HC_TERMINAL_ID: "t1",
     },
@@ -2800,7 +2808,7 @@ test("two changes to one ask at the same moment both count", async () => {
     run = (...args) =>
       new Promise((done) =>
         spawn(process.execPath, [SCRIPT, "ask", ...args], {
-          env: { ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "" },
+          env: { ...setting(home), ...clocked() },
         }).on("close", done),
       );
   cli(["ask", "Fix the menu", "working"], { home });
@@ -2825,7 +2833,7 @@ test("many asks written at once each get their own number", async () => {
         (_, i) =>
           new Promise((done) => {
             const child = spawn(process.execPath, [SCRIPT, "ask", `Ask ${"abcdefgh"[i]}`], {
-              env: { ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "" },
+              env: { ...setting(home), ...clocked() },
             });
             let out = "";
             child.stdout.on("data", (data) => (out += data));
