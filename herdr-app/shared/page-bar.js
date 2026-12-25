@@ -128,6 +128,9 @@ export const rowKey = (pane) =>
 // How long a tab stays gone with no word from the page that its doc closed.
 const CLOSES_MS = 3000;
 
+// For how many looks, 200ms apart, the pointer is off a pin before that has left it.
+const PIN_SLIP = 1;
+
 const VEIL = 0.15;
 export class PageBar {
   constructor(cx) {
@@ -143,6 +146,8 @@ export class PageBar {
     this.strip = new TabStrip(cx);
     this.asks = new TabAsks(cx);
     this.asks.back = () => this.press("keys");
+    this.pressedPin = null; // The pin just pressed, as { key, spot, off, inside, movedAt }, until the pointer has been off it for a moment.
+    this.lastPin = this.pinDown = null; // The one the last press was on, by its doc, and the one this press is on.
     this.width = 0;
     this.room = 0;
   }
@@ -158,6 +163,7 @@ export class PageBar {
   draw(t, { pane, tab, zoomed, focused = true }, bar, cx) {
     this.pane = pane;
     this.watching ??= cx.timer.every(200, (cx) => {
+      this.settlePin(cx);
       for (const one of [this.pages, this.places, this.projects, this.look, this.list, this.pile, this.asks])
         one.closeIfLeft(cx);
     });
@@ -484,11 +490,9 @@ export class PageBar {
     strip.lay({ all: open.length, whole, pitch: fits || solo ? 0 : each + GAP });
     if (at >= 0) strip.keep(open[at].key, at, cx);
     const lists = (doc) => doc.asks || (solo && doc.on),
-      // The open one has a pin beside its ×, which one that stays by itself needs only if it's kept. A kept one that isn't open has it where
-      // the × goes, and gives way to that under the pointer.
-      pins = (doc) => doc.on && !doc.unsent && (doc.kept || !doc.asks),
-      held = (doc) => !doc.on && doc.kept && !doc.unsent && !doc.asks,
-      marked = (doc) => (doc.unsent ? BUBBLED : pins(doc) ? PINNED + CLEAR : 0),
+      pins = (doc) => this.pinSpot(doc) === "beside",
+      held = (doc) => this.pinSpot(doc) === "end",
+      marked = (doc) => (doc.unsent ? BUBBLED : 0) + (pins(doc) ? PINNED + CLEAR : 0),
       wants = (doc) => TAB + textPx(doc.name, TEXT) + (lists(doc) ? ARROW : 0) + marked(doc),
       wide = (doc) => (title ? Math.min(room, wants(doc)) : each);
     // Each press gives its own `cx`: Herdr refuses the draw's by then, and the press ended there, so it took a second one.
@@ -507,7 +511,7 @@ export class PageBar {
         boxed = doc.on && !alone && !solo,
         over = this.motion.has(id),
         // Its × shows on the open one and under the pointer, and only then does the name make room for it.
-        ended = title || boxed || Boolean(doc.asks || doc.unsent) || held(doc),
+        ended = title || boxed || Boolean(doc.asks || doc.unsent || this.pinSpot(doc)),
         ends = ended || over,
         named = wide(doc) - (ends ? TAB : PLAIN) - (doc.on && listed ? ARROW : 0) - marked(doc);
       const el = lit(t, id, h_flex(), { color: boxed ? NO_FILL : title ? t.hover : lookOf(t).tab.over })
@@ -533,6 +537,8 @@ export class PageBar {
         })
         .on_mouse_down("left", () => {
           this.lastTab = doc.key;
+          this.lastPin = this.pinDown; // Herdr tells what's in the tab first.
+          this.pinDown = null;
         })
         .on_mouse_down("middle", (_e, cx) => go("close", doc, cx))
         // Its list says a cut title in full. A tab with none has a tooltip, where its name is cut or shorter than the title.
@@ -572,32 +578,34 @@ export class PageBar {
               ),
             )
             .when(pins(doc), (e) => e.child(this.pin(t, doc).mr(CLEAR)))
-            // Its end is one size: the dot, or else its ×. The open one's dot gives way to the × under the pointer, and a closed one's
-            // doesn't, so a press meant to open what needs you never closes it, nor does the second press of two there.
+            // Its end is one size: the dot, its pin, or else its ×. The open one's dot gives way to the × under the pointer, and a closed one's
+            // doesn't, so a press meant to open what needs you never closes it, nor does the second press of two there. A pinned one has no ×.
             .child(
-              doc.asks && !(doc.on && over)
+              doc.asks && !(doc.on && over && !doc.kept)
                 ? h_flex().size(20).flex_none().items_center().justify_center().child(rowMark(t, "blocked"))
-                : held(doc) && !over
+                : held(doc)
                   ? this.pin(t, doc)
-                  : lit(t, `close-${doc.key}`, div(), { radius: nested(lookOf(t).corner, 4) })
-                      .size(20)
-                      .flex_none()
-                      .flex()
-                      .items_center()
-                      .justify_center()
-                      .text_color(t.dim)
-                      .when(!over && !boxed, (e) => e.opacity(0))
-                      .hover((s) => s.text_color(t.foreground))
-                      .accessibility_label("Close")
-                      .map(tipOn(t, `close-${doc.key}`, "Close"))
-                      .on_mouse_down("left", (e) => {
-                        this.twice = e?.click_count > 1 && (this.lastTab === doc.key || doc.kept);
-                      })
-                      .on_click((_e, cx) => {
-                        cx.stop_propagation();
-                        if (!this.twice) go("close", doc, cx);
-                      })
-                      .child(svg(`${OWN}/x.svg`).size(12)),
+                  : doc.kept
+                    ? div().size(20).flex_none()
+                    : lit(t, `close-${doc.key}`, div(), { radius: nested(lookOf(t).corner, 4) })
+                        .size(20)
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_color(t.dim)
+                        .when(!over && !boxed, (e) => e.opacity(0))
+                        .hover((s) => s.text_color(t.foreground))
+                        .accessibility_label("Close")
+                        .map(tipOn(t, `close-${doc.key}`, "Close"))
+                        .on_mouse_down("left", (e) => {
+                          this.twice = e?.click_count > 1 && this.lastTab === doc.key;
+                        })
+                        .on_click((_e, cx) => {
+                          cx.stop_propagation();
+                          if (!this.twice) go("close", doc, cx);
+                        })
+                        .child(svg(`${OWN}/x.svg`).size(12)),
             )
             .when(doc.on && lists(doc), (e) =>
               e.child(svg(`${OWN}/chevron-down.svg`).size(ICON).ml(2).flex_none().text_color(t.muted)),
@@ -647,31 +655,65 @@ export class PageBar {
       .when(!fits && !solo, (e) => e.child(this.rest(t, open)));
   }
 
-  // Keeps the open doc's tab, and lets it go again. On another tab it only says that one is kept, and a press there opens it as any does.
-  pin(t, { key, on, kept }) {
-    const id = `keep-${key}`,
+  // Where a tab's pin is: "end", in the place of the × once it's pinned, "beside" that place on the open one or before a dot, or null.
+  // One just pressed stays where it was until the pointer has left it, so the next press there undoes the last and never closes the doc.
+  pinSpot({ key, on, kept, asks, unsent }) {
+    if (this.pressedPin?.key === key && !(asks && this.pressedPin.spot === "end")) return this.pressedPin.spot;
+    if (kept) return asks ? "beside" : "end";
+    return on && !asks && !unsent ? "beside" : null;
+  }
+  // A slip off it and back in under PIN_SLIP looks is no leaving. Nor is it one while the pointer holds still: Herdr doesn't say it's on
+  // what came under it as the tab before closed.
+  settlePin(cx) {
+    const pressed = this.pressedPin;
+    if (!pressed) return;
+    const { inside, movedAt } = this.strip,
+      went = movedAt !== pressed.movedAt || (pressed.inside && !inside);
+    pressed.off = !went || this.motion.has(`keep-${pressed.key}`) ? 0 : pressed.off + 1;
+    if (pressed.off <= PIN_SLIP) return;
+    this.pressedPin = null;
+    cx.notify();
+  }
+
+  // Keeps a doc's tab, and lets it go again.
+  pin(t, doc) {
+    const { key, on, kept } = doc,
+      id = `keep-${key}`,
       free = `${OWN}/pin.svg`,
       held = `${OWN}/pin-fill.svg`,
-      slot = (el, px) => el.size(px).flex_none().items_center().justify_center();
-    if (!on) return slot(h_flex(), 20).text_color(t.muted).child(svg(held).size(12).flex_none());
-    return slot(lit(t, id, h_flex(), { radius: nested(lookOf(t).corner, 2) }), PINNED)
-      .text_color(kept ? t.foreground : t.dim)
-      .hover((s) => s.text_color(t.foreground))
-      .accessibility_label(kept ? "Kept" : "Keep this tab")
-      .map(
-        tipOn(
-          t,
-          id,
-          kept
-            ? { title: "You keep this tab", under: "Press to let it close by itself again" }
-            : { title: "Keep this tab", under: "Others close by themselves when they don’t need you" },
-        ),
-      )
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        this.press(`keep=${key}`);
-      })
-      .child(swap(t, `${id}-icon`, kept, free, held, 12));
+      spot = this.pinSpot(doc);
+    return (
+      lit(t, id, h_flex(), { radius: nested(lookOf(t).corner, spot === "end" ? 4 : 2) })
+        .size(spot === "end" ? 20 : PINNED)
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .text_color(!kept ? t.dim : on ? t.foreground : t.muted)
+        .hover((s) => s.text_color(t.foreground))
+        .accessibility_label(kept ? "Kept" : "Keep this tab")
+        .map(
+          tipOn(
+            t,
+            id,
+            kept
+              ? { title: "You keep this tab", under: "Press to let it close by itself again" }
+              : { title: "Keep this tab", under: "Others close by themselves when they don’t need you" },
+          ),
+        )
+        // The quick presses after one on something else, like the × of the tab that was here, do nothing.
+        .on_mouse_down("left", (e) => {
+          this.stray = e?.click_count > 1 && (this.stray || this.lastPin !== key);
+          this.pinDown = key;
+        })
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          if (this.stray) return;
+          const { inside, movedAt } = this.strip;
+          this.pressedPin = { key, spot, off: 0, inside, movedAt };
+          this.press(`keep=${key}`);
+        })
+        .child(swap(t, `${id}-icon`, kept, free, held, 12))
+    );
   }
 
   // What's to answer in an open doc: its questions, or what it asks where that's none of them.

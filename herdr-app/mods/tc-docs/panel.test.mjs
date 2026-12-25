@@ -3619,6 +3619,131 @@ test("the open docs' tabs are one width whatever they say, and closing one chang
   assert.notDeepEqual(widths(1, 1000), [TAB_MOST]);
 });
 
+// What a doc's tab has to press at its end, from the left.
+const tabEnds = (el, key) =>
+  [
+    [`keep-${key}`, "pin"],
+    [`close-${key}`, "×"],
+  ]
+    .filter(([id]) => find(el, id))
+    .map(([, name]) => name);
+
+test("a pin lets go of its tab where it was pressed, on the open tab and on another, and never turns into a ×", async () => {
+  const { PageBar } = await loadMod("../shared/page-bar.js");
+  host.reset({});
+  const cx = context(),
+    row = new PageBar(cx),
+    open = ["one", "two", "three", "four"].map((key, i) => ({ key, name: key, path: key, title: key, on: i === 0 })),
+    draw = () => row.docs(row.motion.on(theme(), cx), open, cx),
+    pressed = [];
+  Object.assign(row, { width: 1200, room: 1000 });
+  row.press = (does) => {
+    pressed.push(does);
+    const [, how, key] = /^(\w+)=(.+)$/.exec(does),
+      doc = open.find((one) => one.key === key);
+    if (how === "keep") doc.kept = !doc.kept;
+  };
+  // A press as Herdr hands it out: to what's in the tab first, and then to the tab.
+  const press = (id, key, click_count = 1) => {
+      const el = draw(),
+        on = find(el, id);
+      row.motion.hovering(id)(true, cx);
+      on.handlers["on_mouse_down left"]?.({ click_count }, cx);
+      find(el, `tab-${key}`).handlers["on_mouse_down left"]({ click_count }, cx);
+      click(on, cx);
+    },
+    leaves = (id) => {
+      row.motion.hovering(id)(false, cx);
+      row.strip.movedAt++;
+      for (let look = 0; look < 2; look++) row.settlePin(cx);
+    },
+    spot = (key) => style(find(draw(), `keep-${key}`), "mr"); // Clear of what's after it only beside the end.
+
+  for (const over of ["tab-one", "tab-two"]) row.motion.hovering(over)(true, cx);
+  assert.deepEqual(tabEnds(draw(), "one"), ["pin", "×"]);
+  press("keep-one", "one");
+  assert.deepEqual(
+    [tabEnds(draw(), "one"), spot("one")],
+    [["pin"], 4],
+    "pinned, with nothing beside it to close it by",
+  );
+  press("keep-one", "one", 2);
+  assert.deepEqual([tabEnds(draw(), "one"), open[0].kept], [["pin", "×"], false], "a second quick press lets go again");
+  press("keep-one", "one");
+  row.motion.hovering("keep-one")(false, cx);
+  row.strip.movedAt++;
+  row.settlePin(cx);
+  row.motion.hovering("keep-one")(true, cx);
+  row.settlePin(cx);
+  row.settlePin(cx);
+  assert.equal(spot("one"), 4, "a slip off it moves nothing");
+  leaves("keep-one");
+  assert.deepEqual([tabEnds(draw(), "one"), spot("one")], [["pin"], undefined], "then it has the place of the ×");
+  press("keep-one", "one");
+  assert.deepEqual(
+    [tabEnds(draw(), "one"), open[0].kept],
+    [["pin"], false],
+    "and lets go there, with no × under the pointer",
+  );
+  leaves("keep-one");
+  assert.deepEqual([tabEnds(draw(), "one"), spot("one")], [["pin", "×"], 4]);
+
+  open[1].kept = true;
+  press("keep-two", "two");
+  assert.deepEqual(
+    [tabEnds(draw(), "two"), open[1].kept],
+    [["pin"], false],
+    "another tab's lets go too, and is still there",
+  );
+  press("keep-two", "two", 2);
+  assert.equal(open[1].kept, true, "to be pinned again");
+  press("keep-two", "two");
+  leaves("keep-two");
+  assert.deepEqual(tabEnds(draw(), "two"), ["×"]);
+
+  // What's pinned keeps its pin beside the mark of what waits in it.
+  Object.assign(open[1], { kept: true, asks: true });
+  Object.assign(open[2], { kept: true, unsent: 2 });
+  row.motion.hovering("tab-three")(true, cx);
+  assert.deepEqual([tabEnds(draw(), "two"), tabEnds(draw(), "three")], [["pin"], ["pin"]]);
+  Object.assign(open[0], { kept: true, asks: true });
+  assert.deepEqual(tabEnds(draw(), "one"), ["pin"], "and the open one that asks has no × either");
+  assert.ok(!pressed.some((does) => !does.startsWith("keep=")), pressed.join());
+
+  // The second press of two on the × of a tab that went lands on the next one, and does nothing there if that's pinned.
+  pressed.length = 0;
+  press("close-four", "four");
+  press("keep-three", "three", 2);
+  press("keep-three", "three", 3);
+  assert.deepEqual(pressed, ["close=four"], "nor does the third");
+
+  // Herdr doesn't say the pointer is on what came under it as it held still, so only one that moved has left.
+  open[2].unsent = 0;
+  press("keep-three", "three");
+  row.motion.over.clear();
+  for (let look = 0; look < 5; look++) row.settlePin(cx);
+  assert.deepEqual([tabEnds(draw(), "three"), open[2].kept], [["pin"], false]);
+  row.strip.inside = true;
+  press("keep-three", "three");
+  row.motion.over.clear();
+  row.strip.hover(false, cx);
+  for (let look = 0; look < 2; look++) row.settlePin(cx);
+  assert.equal(row.pressedPin, null, "and one that left the row has");
+
+  // On to another tab right after, the pin beside the end still has room of its own.
+  Object.assign(open[0], {
+    kept: false,
+    asks: false,
+    name: "A title that is far too long for a tab of any width at all",
+  });
+  row.motion.over.clear();
+  press("keep-one", "one");
+  row.motion.over.clear();
+  const room = nameSeen(find(draw(), "tab-name-one")).length;
+  open[0].on = false;
+  assert.equal(nameSeen(find(draw(), "tab-name-one")).length, room);
+});
+
 test("an open doc's name has the whole tab until its × is there, and each tab has a fill of its own", async () => {
   const { PageBar } = await loadMod("../shared/page-bar.js"),
     { lookOf } = await loadMod("../shared/look.js"),
@@ -3637,6 +3762,7 @@ test("an open doc's name has the whole tab until its × is there, and each tab h
     draw = () => row.docs(row.motion.on(theme(), cx), open, cx),
     named = (el, key) => nameSeen(find(el, `tab-name-${key}`)).length,
     close = (el, key) => style(find(el, `close-${key}`), "opacity"),
+    ends = tabEnds,
     rest = draw();
   assert.ok(named(rest, "two") > named(rest, "one"), "only the open one leaves room for its × and its pin");
   assert.deepEqual([close(rest, "one"), close(rest, "two")], [undefined, 0]);
@@ -3672,27 +3798,14 @@ test("an open doc's name has the whole tab until its × is there, and each tab h
   }
   assert.ok(fades, "one was cut there");
 
-  // One you keep says so where its × goes, and the × takes its place under the pointer.
+  // One you keep has its pin where its × goes, also under the pointer.
   open[2].kept = true;
-  const pin = (el, key) => icons(find(el, `tab-${key}`)).filter((icon) => icon.includes("pin")).length,
-    kept = draw();
-  assert.deepEqual([pin(kept, "three"), find(kept, "close-three")], [1, null]);
+  const kept = draw();
+  assert.deepEqual(ends(kept, "three"), ["pin"]);
   row.motion.hovering("tab-three")(true, cx);
-  assert.deepEqual([pin(draw(), "three"), close(draw(), "three")], [0, undefined]);
+  assert.deepEqual(ends(draw(), "three"), ["pin"]);
   assert.equal(named(draw(), "three"), named(kept, "three"), "with the name as it was");
   assert.equal(style(find(kept, "keep-one"), "mr"), 4, "and the open one's pin is clear of its ×");
-  // The second press of two on the × before it closes the next tab, but never one you keep.
-  row.press = (does) => pressed.push(does);
-  const pressed = [],
-    second = (key) => {
-      const x = find(draw(), `close-${key}`);
-      x.handlers["on_mouse_down left"]({ click_count: 2 }, cx);
-      click(x, cx);
-    };
-  second("three");
-  row.motion.hovering("tab-four")(true, cx);
-  second("four");
-  assert.deepEqual(pressed, ["close=four"]);
 
   row.room = 420;
   row.motion.hovering("tab-four")(false, cx);
