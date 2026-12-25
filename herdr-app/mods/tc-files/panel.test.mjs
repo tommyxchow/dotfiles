@@ -5,7 +5,7 @@ import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import fsPromises from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
-import { host, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
+import { host, changeShown, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 import { dress } from "../../shared/look.js";
@@ -1089,4 +1089,56 @@ test("what's typed in Go to file or Search goes on after a reload, in the same v
     assert.equal(view === "files" ? now.quick : now.query, "nav");
     assert.equal(InputState.focused, now[box]);
   }
+});
+
+test("an open file that changed leads to what changed in it, at the same line, and one that didn't has no such button", async () => {
+  const panel = await panelWith({
+    ...agentsIn({ address: "nav" }),
+    focused: { terminal: "nav", cwd: "C:/repos/nav/src" },
+    spaces: [{ id: "s1", active: true, tabs: [] }],
+    layout: { id: "root", children: [{ id: "panel", children: [{ id: "panel-body", active: "files" }] }] },
+  });
+  Object.assign(panel, { marks: { "menu.js": "M" }, below: "src/", width: 700 });
+  const open = (path, more = {}) => {
+    panel.file = { path, abs: `C:/repos/nav/src/${path}`, ...more };
+    panel.selectedLine = () => 12;
+    return find(panel.render(cx), "file-changes");
+  };
+  assert.equal(open("nav.js"), null);
+  assert.equal(open("menu.js", { back: {} }), null, "Back goes there already");
+  open("menu.js").handlers.on_click({}, cx);
+  const { folder, path, line, compare, target, back } = changeShown();
+  assert.deepEqual(
+    [folder, path, line, compare, target],
+    ["C:/repos/nav/src", "src/menu.js", 12, "uncommitted", "nav"],
+  );
+  assert.deepEqual(back, { hidden: false, active: "files" }, "and closing it comes back to the file");
+});
+
+test("a file opened from a press's change keeps its own folder's tree, until the press ends, and your pinned session is as you left it", async () => {
+  const panel = await panelOnRepo({
+    terminals: [
+      { address: "t1", state: "live", agent: "claude", cwd: "C:/repos/api", name: "fix-nav", status: "idle" },
+    ],
+    focused: { terminal: "t1", cwd: "C:/repos/api" },
+    spaces: [{ id: "s1", active: true, tabs: [] }],
+  });
+  panel.pinned = "t1";
+  host.state.shared["tc-changes.shown"] = {
+    s1: { id: "row", folder: "C:/repos/other", on: null, target: null, at: 7 },
+  };
+  host.state.shared["tc-files.open"] = {
+    pinned: null,
+    press: 7,
+    location: { cwd: "C:/repos/other", on: null, target: null },
+    root: "C:/repos/other",
+    path: "README.md",
+    from: "changes",
+    at: Date.now(),
+  };
+  panel.takeHandoff(cx);
+  assert.deepEqual([panel.location().cwd, panel.picked()], ["C:/repos/other", null]);
+  host.state.shared["tc-changes.shown"] = null;
+  assert.equal(panel.picked(), "t1");
+  assert.deepEqual([panel.location().cwd, panel.pinned], ["C:/repos/api", "t1"]);
 });

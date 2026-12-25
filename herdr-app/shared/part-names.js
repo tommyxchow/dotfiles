@@ -365,6 +365,7 @@ export const PARTS = {
     "as-code": "Show as code",
     "as-page": "Show as a page",
     "file-back": "Back to the list",
+    "file-changes": "See what changed in the file",
     "open-editor": "Open in the editor",
     "reload-file": "Reload the file",
     "show-ignored": "Show ignored files",

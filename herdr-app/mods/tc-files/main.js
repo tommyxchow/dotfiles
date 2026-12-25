@@ -188,6 +188,7 @@ import { Motion, NEXT, foldArrow, folderIcon, lights, pop } from "./shared/motio
 import { offersCopy } from "./shared/open-menu.js";
 import { goesTo, isFolder, isOtherAddress, mayBeFolder, openFile, partsOf } from "./shared/open-file.js";
 import { OUT_GAP, OUT_PX, openOut, outArrow } from "./shared/outward.js";
+import { changeFrom, openChange } from "./shared/open-changes.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { Widths } from "./shared/widths.js";
@@ -469,6 +470,7 @@ export default class Files extends View {
     this.picker = new SessionPicker(cx);
     this.viewMenu = new Menu("view-menu", cx);
     this.pinned = null;
+    this.pressAt = null; // When the press was whose folder it stays on, or null.
     this.handle = cx.focus_handle();
     this.entries = new Map();
     this.folders = new Set();
@@ -632,6 +634,9 @@ export default class Files extends View {
 
   // The folder shown: the pinned session's, else the focused pane's.
   location() {
+    // Opened from what a press shows in Changes: that folder, for as long as the press lasts.
+    const press = changeFrom(this.pressAt);
+    if (press) return { cwd: press.folder, on: press.on ?? null, target: press.target };
     if (this.pinned) {
       const t = terminals().find((t) => t.address === this.pinned);
       if (isAgent(t) && t.cwd) return { cwd: t.cwd, on: machineOf(t.address), target: t.address };
@@ -665,8 +670,9 @@ export default class Files extends View {
     setShared(HANDOFF, null);
     if (Date.now() - handoff.at > 10000) return;
     const linked = handoff.from === "link"; // To a file on this computer whatever folder is shown. That stays, and so does a pinned session.
-    if (!linked) this.pinned = handoff.pinned ?? null;
-    if (handoff.location) this.lastFocus = handoff.location;
+    if (!linked) this.pressAt = handoff.press ?? null;
+    if (!linked && !this.pressAt) this.pinned = handoff.pinned ?? null;
+    if (handoff.location && !handoff.press) this.lastFocus = handoff.location;
     // A file from tc-changes' file header remembers where it came from, so Back returns there.
     const back =
       handoff.from === "changes"
@@ -700,15 +706,20 @@ export default class Files extends View {
   }
 
   pin(address, cx) {
+    this.pressAt = null;
     this.pinned = address;
     this.refresh(cx);
     cx.notify();
   }
 
+  // The session you pinned, which waits while a press's folder is shown.
+  picked() {
+    return changeFrom(this.pressAt) ? null : this.pinned;
+  }
   // Moves through "Follow the active pane" and then each session, wrapping.
   step(by, cx) {
     const order = [null, ...this.sessions().map((s) => s.address)];
-    const at = Math.max(0, order.indexOf(this.pinned));
+    const at = Math.max(0, order.indexOf(this.picked()));
     this.pin(order[(at + by + order.length) % order.length], cx);
   }
 
@@ -1089,10 +1100,12 @@ export default class Files extends View {
         const top = context.top;
         if (!this.current(context)) return;
         const marks = {};
+        let below = "";
         let covered = dirtyAtListing,
           ignored = top?.code === 0 ? this.ignored : new Set();
         if (top?.code === 0) {
           const [root, prefix = ""] = top.stdout.split(/\r?\n/);
+          below = prefix;
           // Below the checkout's root, the watch can't see the root's .gitignore change.
           const left =
             relist || prefix
@@ -1127,6 +1140,7 @@ export default class Files extends View {
         if (!this.current(context)) return;
         if (context.dirtyAt <= covered) context.dirtyAt = 0;
         this.marks = marks;
+        this.below = below; // This folder in its checkout, as "src/", for a file's changes.
         this.ignored = ignored;
         this.isRepo = top?.code === 0;
         this.error = null;
@@ -1787,6 +1801,23 @@ export default class Files extends View {
     this.show({ ...this.file, line: this.selectedLine() }, cx);
   }
 
+  // What isn't committed of the open file, at the line you're on, where Changes is told to go by any press (shared/open-changes.js). Its ×
+  // comes back here. Null for a file with nothing to show.
+  changesOf(file) {
+    if (!file || file.back || !this.marks[file.path]) return null;
+    const { cwd, on, target } = this.location();
+    return () =>
+      openChange({
+        id: `file-${file.abs}`,
+        folder: cwd,
+        on,
+        target,
+        compare: "uncommitted",
+        path: `${this.below}${file.path}`,
+        line: this.selectedLine() ?? file.line ?? null,
+      });
+  }
+
   // Closes the preview. One opened from tc-changes goes back there, to the same session and file.
   // From a Changes tab, that is the tab: the side panel goes back as it was and the tab takes
   // focus, while the tab still shows the file. With the tab gone, the side panel's Changes takes it.
@@ -2121,13 +2152,15 @@ export default class Files extends View {
     // Beside the list, Back only returns to what led here: a page's link or Changes.
     const goesBack = !this.columned() || Boolean(file.prev || file.back),
       pages = isMarkdown(file.path),
-      line = file.line > 1 && !this.page ? `:${file.line}` : "";
+      line = file.line > 1 && !this.page ? `:${file.line}` : "",
+      changes = this.changesOf(file);
     const full =
       this.fileWidth() -
       12 -
       2 * (goesBack ? 6 : 8) -
       (goesBack ? ROW + 2 : 0) -
       (pages ? SWITCH_WIDTH + 2 + 2 : 0) -
+      (changes ? ROW + 2 : 0) -
       EDITOR_WIDTH -
       2;
     // Beside the Page and Code switch a narrow panel keeps VS Code's icon alone, since its words left
@@ -2240,6 +2273,11 @@ export default class Files extends View {
                   },
                 ),
               ),
+          ),
+        )
+        .when(Boolean(changes), (e) =>
+          e.child(
+            iconButton("file-changes", "mods/tc-docs/git-branch.svg", true, t, changes, "See what changed in it"),
           ),
         )
         .child(
@@ -2560,7 +2598,7 @@ export default class Files extends View {
     const { target, cwd } = this.location(),
       here = { target, folder: this.root ?? cwd },
       sessions = this.sessions();
-    const pickerPx = this.picker.px(sessions, this.pinned, here),
+    const pickerPx = this.picker.px(sessions, this.picked(), here),
       menuPx = (label) => MENU_BUTTON_PX + textPx(label, TEXT);
     const room = this.width - 12 - switchPx(Object.values(VIEWS)) - menuPx("View") - 2 * HEADER_GAP;
     // In a panel too narrow for the session's name beside them, Files and Search head the View menu,
@@ -2589,7 +2627,7 @@ export default class Files extends View {
           .overflow_hidden()
           .gap(HEADER_GAP)
           .child(
-            this.picker.render(t, sessions, this.pinned, here, {
+            this.picker.render(t, sessions, this.picked(), here, {
               room: !this.width ? undefined : merged ? this.width - 12 - menuPx(VIEWS[this.view]) - HEADER_GAP : room,
               width: this.width,
               onPin: (address, cx) => this.pin(address, cx),
