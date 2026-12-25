@@ -101,7 +101,7 @@ A picture I pick from or compare, like directions, a before and after, or a work
 - Before and after show the same content at the same crop. Each cap is `Before` or `After` plus at most a few words, like `After, light`.
 - Each thing that changed gets a mark whose box goes around the thing itself, with one short note in the legend. A picture of options needs none when their names say it. When a gap or a size is what the picture is about, and only then, `measure` draws it with its number, like 4px.
 - A whole screen shows where the change is, and a close-up in the row under it shows what it is.
-- **A sheet is for comparing. A photo, a render, or anything I look at for itself goes in the doc as its own full-width picture**, at least 1,900 pixels wide so it's sharp across my widest pane, with its caption as text in the doc.
+- A sheet is for comparing. What I look at for itself, like a photo or a render, stands alone in the doc, as Pictures in `~/.claude/references/docs.md` says.
 - Each question's options sit together in one section under its own heading, in question order, with nothing from another question inside it. Each panel carries its question's number and its letter, like `1a` and `1b`, so a reply like `31b` names question 31's panel labeled b.
 - Fix what it warns about, like words too small to read. A page past two screens is split by screen.
 - Check the half-size copy it writes while you work, and look at the finished picture at full size before I see it. One caption line names what wasn't tried and what looks off, like a cut edge, and whether that's the app or the picture. Redraw and look again only at a picture that changed.
