@@ -8578,46 +8578,16 @@ test("one line stands between what came since you looked and what you've seen, a
   globalThis.tcSince.state = null;
 });
 
-test("what shipped has a quiet dot, and the day's biggest and every other kind their icon", async () => {
-  const { side, row } = await activity([{ id: "a", minutes: 1 }]),
-    entry = (id, kind, minutes, areas) => ({
-      id,
-      kind,
-      by: id,
-      title: `Entry ${id}`,
-      at: NOW - minutes * 60_000,
-      areas,
-    }),
-    marks = () =>
-      ["a", "b", "c", "d", "e", "f"].flatMap((id) => {
-        const el = row(`activity-${id}`);
-        return el ? [`${id} ${find(el, "shipped-dot") ? "dot" : "icon"}`] : [];
-      });
-  const day = [
-    entry("a", "shipped", 1, ["docs"]),
-    entry("b", "decided", 2),
-    entry("c", "wrong", 3),
-    entry("d", "read", 4),
-    entry("e", "shipped", 5, ["docs", "home", "inbox"]),
-    entry("f", "shipped", 6, ["docs", "home", "inbox"]),
-  ];
-  side.sections.log.entries = day;
-  assert.deepEqual(marks(), ["a dot", "b icon", "c icon", "d icon", "e dot", "f icon"], "of two as big, the first");
-
-  // Its session closed again since with nothing new, so its entry is newer than when it went live.
-  side.sections.log.entries = [
-    { ...day[5], at: NOW - 30_000, took: { live: { at: day[5].at, by: "push" } } },
-    ...day.slice(0, 5),
-  ];
-  assert.deepEqual(marks(), ["a dot", "b icon", "c icon", "d icon", "e dot", "f icon"]);
-
-  // One that stands for several of a session's has the icon when the biggest is among them.
-  side.sections.log.entries = [{ ...day[0], by: "f" }, ...day.slice(1)];
-  assert.deepEqual(marks(), ["a icon", "b icon", "c icon", "d icon", "e dot"]);
-
-  // With one change each, none is the biggest.
-  side.sections.log.entries = [day[0], entry("b", "shipped", 2, ["home"])];
-  assert.deepEqual(marks(), ["a dot", "b dot"]);
+test("every row of Activity has its kind's icon, a shipped one too", async () => {
+  const entries = ["shipped", "decided", "wrong", "read", "shipped"].map((kind, i) => ({
+      ...{ id: `r${i}`, kind, title: `Thing ${i}`, by: `s${i}`, minutes: i + 1 },
+    })),
+    { row } = await activity(entries),
+    { kindOf } = await loadMod("../shared/activity.js");
+  assert.deepEqual(
+    entries.map(({ id }) => icons(row(`activity-${id}`))[0]),
+    entries.map(({ kind }) => kindOf(kind).icon.split("/").at(-1)),
+  );
 });
 
 test("a title too long for its row is a short one that ends whole, and its card has every word", async () => {

@@ -134,8 +134,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   In the sidebar it's the longest short form of it that fits the row (`shared/short-title.js`): the first clause, a decision's answer before what was
   asked, or else a cut at a word with its dots. A clause goes without dots only when it just adds something, so a short title never claims more
   than the whole one. It's worked out from the entry, so nothing has to log a second title.
-- **An ordinary shipped row in the sidebar's Activity has a dot**, and the rest their icon, with the day's biggest shipped one, which has the most
-  changes. `hasIcon` in `tc-side/sections.js` is the one line that says so. The Activity page and Home keep every icon.
+- **Every row of Activity has its kind's icon**, in the sidebar too. An ordinary shipped row had a quiet dot there for an evening
+  (259a), and I took it back on 12/24: it looked left out for no reason.
 - **"New since 10:02am"** in Activity and the sidebar's list is one rule, `shared/new-since.js`: when I last had either in view, how long I have to be
   away for the line to come, and how long it stays once I'm back. What I decided myself is never news.
 - **"Quiet 22m" on an agent at work** is `tc-side/progress.js`. Its message, step, turn and context count as progress, never its screen, and

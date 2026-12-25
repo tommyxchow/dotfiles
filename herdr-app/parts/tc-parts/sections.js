@@ -51,7 +51,7 @@ import { meter } from "./side/meters.js";
 import { shippedCard } from "./side/shipped-card.js";
 import { ACTIONS, ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { linkTip } from "./shared/link-says.js";
-import { credit, joint, kindIcon, linkRow, linkTo, shippedDot, sinceLine, story } from "./shared/activity-view.js";
+import { credit, joint, kindIcon, linkRow, linkTo, sinceLine, story } from "./shared/activity-view.js";
 import { KINDS } from "./shared/activity.js";
 import { agentCard, cardMeter, fullBar } from "./shared/agent-card.js";
 import { harnessIcon } from "./shared/app-icon.js";
@@ -266,10 +266,7 @@ const ICON_SET = {
       ]),
     ),
     part("The four pages", (t) => PAGES.map(({ name, icon }) => [name, picture({ icon, tint: true }, t.muted)])),
-    part("Kinds of entry", (t) => [
-      ...KINDS.map(({ id, says }) => [says, kindIcon(t, id)]),
-      ["Shipped, in the sidebar", shippedDot(t)],
-    ]),
+    part("Kinds of entry", (t) => KINDS.map(({ id, says }) => [says, kindIcon(t, id)])),
   ],
 };
 
@@ -1472,15 +1469,15 @@ const QUESTIONS = {
           v_flex()
             .line_height(WORDS_TALL)
             .children(
-              ["shipped", "decided", "wrong", null].map((kind, i) =>
+              ["shipped", "decided", "wrong"].map((kind, i) =>
                 h_flex()
                   .relative()
                   .h(28)
                   .gap(8)
                   .items_center()
-                  .children(joint(t, { last: i === 3, top: 7 }))
-                  .child(kind ? kindIcon(t, kind) : shippedDot(t))
-                  .child(["Shipped the nav", "Kept the old links", "The deploy failed", "Shipped one fix"][i]),
+                  .children(joint(t, { last: i === 2, top: 7 }))
+                  .child(kindIcon(t, kind))
+                  .child(["Shipped the nav", "Kept the old links", "The deploy failed"][i]),
               ),
             ),
         ],

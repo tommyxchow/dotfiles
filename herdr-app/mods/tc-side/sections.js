@@ -35,10 +35,8 @@ import {
   LINK_PAD,
   appOf,
   credit,
-  biggestOf,
   joint,
   kindIcon,
-  shippedDot,
   linkRow,
   linkTo,
   linksOf,
@@ -81,9 +79,6 @@ import {
 } from "./shared/failure-view.js";
 import { inRepo, projectIn, usualIn } from "./shared/projects.js";
 
-// Which rows of Activity have their icon, and the rest a quiet dot. HQ's pick while Tommy was away (259a): `() => true` is an icon on
-// every row again.
-const hasIcon = (group, biggest) => group[0].kind !== "shipped" || group.includes(biggest);
 // From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
 const COUNT_GAP = 5;
 // The space over a section's line, which its measured height leaves out.
@@ -538,7 +533,6 @@ export class Sections {
       { shown, more: rest } = this.cut("activity", groups, (entries) => entries.length, line ? 1 : 0),
       under = Math.min(line, shown.length) - 1;
     this.gists.want(shown.map(([entry]) => entry));
-    const biggest = biggestOf(groups.flat());
     const usual = usualIn(
       this,
       "activity",
@@ -554,7 +548,6 @@ export class Sections {
             address: live.get(entry.by)?.address,
             app: appOf(this.log.apps, entry, live),
             last: i === shown.length - 1 || i === under,
-            icon: hasIcon(shown[i], biggest),
             usual,
           }),
         ),
@@ -863,7 +856,7 @@ export class Sections {
   // One line: what kind, what a session did last in as many words as fit whole (short-title.js), how much more it did today, and when. It starts at the heading's edge and
   // has its time at the end, as every other list here does. The icons sit on a line that joins the day, so it
   // reads down as one. Whose it was is in the card. A click opens it on the Docs page.
-  entry(t, entry, more, { now, room, time, address, app, last, icon, usual }) {
+  entry(t, entry, more, { now, room, time, address, app, last, usual }) {
     const id = `activity-${entry.id}`,
       place = inRepo(entry, true, usual),
       count = more.length > 0 && `+${more.length}`,
@@ -897,7 +890,7 @@ export class Sections {
           .flex_none()
           .items_center()
           .children(joint(t, { last, top: (ROW - ICON) / 2 }))
-          .child(icon ? kindIcon(t, entry.kind) : shippedDot(t)),
+          .child(kindIcon(t, entry.kind)),
       )
       // The count goes with the title, whose it is, and stands off from the time: a title that's cut fills its place, so only
       // the two gaps say which of them it belongs to. The time is only as wide as it is, so a cut title ends right before it.
