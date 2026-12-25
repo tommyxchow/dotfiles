@@ -136,11 +136,21 @@ test("a line cut off by a full disk costs only itself, and the week stands besid
 test("a tool that ran says what is slow once, stays quiet under HQ, and writes nothing in a private window", () => {
   const home = tempFolder("slow-steps-"),
     dir = path.join(home, ".local/state/slow-steps"),
-    script = fileURLToPath(new URL("slow-steps.mjs", import.meta.url));
+    script = fileURLToPath(new URL("slow-steps.mjs", import.meta.url)),
+    // It's always noon here, since a run over 5am would leave its first notes in the day before.
+    noon = `${process.env.NODE_OPTIONS ?? ""} --import=data:text/javascript,const%20now=Date.now;Date.now=()=>now()+(${at(19, 12) - Date.now()})`;
   const cli = (args, env = {}) => {
     const r = spawnSync(process.execPath, [script, ...args], {
       encoding: "utf8",
-      env: { ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "", HC_SESSION: "", ...env },
+      env: {
+        ...process.env,
+        HOME: home,
+        USERPROFILE: home,
+        HC_TERMINAL_ID: "",
+        HC_SESSION: "",
+        NODE_OPTIONS: noon,
+        ...env,
+      },
     });
     return [r.status, r.stdout, r.stderr];
   };
