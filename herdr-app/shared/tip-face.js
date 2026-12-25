@@ -106,7 +106,12 @@ const cap = (t, key, radius) =>
 // It's drawn inside what it names, and Herdr hands that one's text styles down: a name that doesn't wrap, or is cut with
 // "…", would do the same to its tooltip, and nothing takes a "…" off again. So the lines are broken here, each short enough
 // that neither shows.
-export function faceOf(t, tip, { draws = null, adds = 0, least = 0, aside = false } = {}) {
+export function faceOf(
+  t,
+  tip,
+  /** @type {{ draws?: (words: string) => Iterable<import("gpui-kit").NativeElement>, adds?: number | ((words: string) => number), least?: number, aside?: boolean }} */
+  { draws = null, adds = 0, least = 0, aside = false } = {},
+) {
   const {
     title,
     icon,

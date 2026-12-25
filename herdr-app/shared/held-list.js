@@ -91,7 +91,7 @@ export class Resting {
     });
   }
   // Puts that on the element the whole list is in. `moved` is for what else a move there does.
-  on(el, moved = () => {}) {
+  on(el, moved = (_cx) => {}) {
     return el
       .on_hover((over, cx) => this.rests("lists", over, cx))
       .on_mouse_move(({ bounds }, cx) => {
