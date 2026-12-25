@@ -16,6 +16,18 @@ export const headFrame = ({ edge, pad }, words, side) =>
     .justify_between()
     .child(v_flex().flex_1().min_w(0).gap(8).child(words))
     .children(side ? [side] : []);
+// The cards that need you go as far past the words at the right as at the left, and stop this short of the page's edges, so a narrow
+// page has the same strip on both sides. `cards` is around them all, and `card` is each one's own room, a pixel less for its border.
+const NEAR = 6;
+export function cardsFrame({ left, edge, pad, tight }) {
+  if (tight) return { cards: (el) => el.mr(pad - 14), card: (el) => el.ml(edge - 14).px(13) };
+  const less = Math.max(0, NEAR - (left - edge)),
+    past = edge - less;
+  return {
+    cards: (el) => el.ml(less).mr(pad - past),
+    card: (el) => el.pl(pad - less - 1).pr(past - 1),
+  };
+}
 // What's beside a title `big` large: the search, and a bar of what's left to read.
 export const sideFrame = (big, search, counts) =>
   v_flex()
@@ -73,7 +85,8 @@ export function shorten({ cards, under, parts, ...head }) {
 // `at` is how the list lies: { left, column, edge, pad, gap, top, big, short, tight, space, search }.
 export function docsSkeleton(t, { title, says, counts, cards = [], under = [], parts = [] }, at) {
   const { edge, pad, gap, column, short, tight, space } = at,
-    { box, corner } = lookOf(t);
+    { box, corner } = lookOf(t),
+    frame = cardsFrame(at);
   let n = 0;
   const next = (el) => fainter(el, n++);
   const barred = counts && !short && column - 24 - Math.max(210, title * at.big) >= at.search;
@@ -95,8 +108,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
         .rounded(box)
         .border_1()
         .border_color(t.selected)
-        .when(!tight, (e) => e.px(pad - 1))
-        .when(tight, (e) => e.ml(edge - 14).px(13))
+        .map(frame.card)
         .child(dot())
         .child(
           v_flex()
@@ -243,14 +255,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
           ),
         )
         .when(says > 0, (e) => e.child(saysFrame(div(), at).child(bar(t, says, 16, 23))))
-        .when(cards.length > 0, (e) =>
-          e.child(
-            v_flex()
-              .pt(12)
-              .when(tight, (e) => e.mr(pad - 14))
-              .children(cards.map(card)),
-          ),
-        )
+        .when(cards.length > 0, (e) => e.child(v_flex().pt(12).map(frame.cards).children(cards.map(card))))
         .when(under.length > 0, (e) =>
           e.child(
             heading(h_flex())

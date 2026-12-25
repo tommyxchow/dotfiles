@@ -364,7 +364,16 @@ import { apart } from "./shared/gaps.js";
 import { drawnPx, textPx, twoLines, wide } from "./shared/lines.js";
 import { Wait } from "./shared/skeleton.js";
 import { freshSink } from "./kitchen-sink.js";
-import { docsSkeleton, headFrame, rowFrame, saysFrame, shapeFrom, shorten, sideFrame } from "./docs-skeleton.js";
+import {
+  cardsFrame,
+  docsSkeleton,
+  headFrame,
+  rowFrame,
+  saysFrame,
+  shapeFrom,
+  shorten,
+  sideFrame,
+} from "./docs-skeleton.js";
 import {
   HEAD as HEAD_TALL,
   LAMP_X,
@@ -3692,7 +3701,7 @@ export default class Docs extends View {
     const tight = this.tight(),
       { pad, gap, text } = this.rowEdge(),
       { name } = this.whose(doc),
-      { column } = this.across(),
+      { left, column } = this.across(),
       place = placeSaid(this.projectOf(doc));
     const open = (cx) => {
         this.turn(1, doc.key, cx);
@@ -3729,9 +3738,7 @@ export default class Docs extends View {
         .cursor_pointer()
         .border_1()
         .border_color(NO_FILL)
-        // One less for the border. A tight pane has the same room on both sides of it, which its list makes on the right.
-        .when(!tight, (e) => e.px(pad - 1))
-        .when(tight, (e) => e.ml(text - 14).px(13))
+        .map(cardsFrame({ left, edge: text, pad, tight }).card)
         .on_click((_e, cx) => open(cx))
         .map(tipOn(t, `doc-${doc.key}`, tip))
         .when(!done, (e) => e.on_mouse_down("right", (e, cx) => this.askRow(doc, e, cx)))
@@ -5549,7 +5556,7 @@ export default class Docs extends View {
                 .when(cards.length > 0, (e) =>
                   e.child(
                     v_flex()
-                      .when(this.tight(), (e) => e.mr(pad - 14))
+                      .map(cardsFrame({ left, edge, pad, tight: this.tight() }).cards)
                       .children(
                         cards.flatMap(({ item, open, done }) =>
                           this.motion.folded(`needs-${item.key}`, open, () => [this.needsCard(t, item, done)], 8),
