@@ -2,7 +2,7 @@
 // that change, and the keyboard stays where it was. The same press again, or the × there, puts the side back as it was.
 //
 // What it's on is kept under SHOWN for as long as it's open, by the space it was opened in, since each has a side of its own. The Changes
-// panel reads it (`visit` in tc-changes/main.js): { id, folder, on, target, compare, commit, path, line, back, at }. `id` is the row that asked, `target` the session its comments
+// panel reads it (`visit` in tc-changes/main.js): { id, folder, on, target, compare, commit, pull, path, line, back, at }. `id` is the row that asked, `target` the session its comments
 // go to, and `back` how the side was before.
 
 import { focused, layout, panes, run, shared, spaces } from "herdr";
@@ -42,14 +42,15 @@ function inSight() {
 }
 const plain = (folder) => folder?.replaceAll("\\", "/"); // A space and a session can write the same one either way on Windows.
 // Whether this code is in sight, whatever asked for it, so its row looks pressed after a press on its count too.
-export const isChangeShown = ({ folder, on = null, compare = "branch", commit = null }) => {
+export const isChangeShown = ({ folder, on = null, compare = "branch", commit = null, pull = null }) => {
   const shown = inSight();
   return (
     shown !== null &&
     plain(shown.folder) === plain(folder) &&
     shown.on === on &&
     shown.compare === compare &&
-    (shown.commit ?? null) === commit
+    (shown.commit ?? null) === commit &&
+    (shown.pull ?? null) === pull
   );
 };
 
@@ -60,7 +61,8 @@ const changesInFront = () => {
   return held.length > 0 && held.every(({ mod }) => mod === "tc-changes");
 };
 
-// `compare` is one of COMPARE in tc-changes/diff.js, or "commit" for just the one `commit` names.
+// `compare` is one of COMPARE in tc-changes/diff.js, "commit" for just the one `commit` names, or "pull" for the pull request at the
+// address `pull` (open-pull.js opens those).
 export function openChange({
   id,
   folder,
@@ -68,13 +70,14 @@ export function openChange({
   target = null,
   compare = "branch",
   commit = null,
+  pull = null,
   path = null,
   line = null,
 }) {
   const was = shownChange();
   // The same again closes it. One of its files is a place to go in it, and another session in that folder is who its comments go to.
   if (
-    isChangeShown({ folder, on, compare, commit }) &&
+    isChangeShown({ folder, on, compare, commit, pull }) &&
     (!path || was.path === path) &&
     (!target || !was.target || was.target === target)
   ) {
@@ -86,14 +89,19 @@ export function openChange({
     // A layout with no side has it in a tab. A second press while that's in front has nothing to add.
     if (tabbed?.id === id && tabbed.space === spaceNow() && changesInFront()) return;
     tabbed = { id, space: spaceNow() };
-    openChangesOf({ cwd: folder, on, target, compare, commit, path, line });
+    openChangesOf({ cwd: folder, on, target, compare, commit, pull, path, line });
     return;
   }
   // From one change to the next, the way back is still to where you were before the first, and so it is for the same one after a look at
   // one of its files in Files. From such a file to another change it's to that file, whose folder is the one `was` is on.
   const again = inSight() || (was?.id === id && !now.hidden),
     back = again ? was.back : { ...now, ...(was && !now.hidden && { was }) };
-  keep({ id, folder, on, target, compare, ...(commit && { commit }), path, line, back, at: Date.now() });
+  keep({
+    ...{ id, folder, on, target, compare, path, line, back },
+    ...(commit && { commit }),
+    ...(pull && { pull }),
+    at: Date.now(),
+  });
   run("layout.select", { stack: BODY, child: CHANGES });
   if (now.hidden) run("layout.show", { id: PANEL });
 }
