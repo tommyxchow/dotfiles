@@ -8775,11 +8775,27 @@ test("how much more a session did stands on its title's line", async () => {
   assert.deepEqual([style(more, "h"), style(more, "line_height")], [18, "18px"]);
 });
 
-test("the lines you haven't pushed stand on the line of the folder's name", async () => {
-  const { draw } = await sidebar(362, only("pipeline")),
-    lines = findAll(draw(), (el) => text(el) === "+3" && style(el, "line_height") === "18px");
-  assert.equal(lines.length, 1);
-  assert.equal(style(lines[0], "h"), 18);
+test("a row under Only on this PC says in words what it is, as many as fit whole, and its card has the lines and why", async () => {
+  const state = only("pipeline"),
+    kept = JSON.parse(state.localStorage.pipeline);
+  Object.assign(kept.folders["/code/nav"], { files: ["settings.json"], changed: 1, loose: true });
+  const says = async (width) => {
+    const page = await sidebar(width, {
+        ...state,
+        localStorage: { pipeline: JSON.stringify(kept) },
+        window: { platform: "windows", visible: true, active: true },
+      }),
+      row = find(page.draw(), "work-lines-/code/nav");
+    return { ...page, says: text(row) };
+  };
+  assert.equal((await says(399)).says, "settings.json changed in nav");
+  assert.equal((await says(230)).says, "settings.json changed");
+  const { side } = await says(399),
+    [row] = side.sections.groups().find(({ id }) => id === "folder").rows,
+    { top, body } = side.sections.workCard(theme(), row, null),
+    card = text({ children: [top, body].flat() });
+  assert.match(card, /\+3not committed/);
+  assert.match(card, /It isn't in a commit yet, so a push leaves it out and this PC has the only copy\./);
 });
 
 test("looking is kept about once a minute, and what comes while you're away has its line until you've been back a while", async () => {

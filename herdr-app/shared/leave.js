@@ -100,7 +100,7 @@ export function leaveOf(said, all = terminals(), marks = shared(MARKS) ?? {}, no
   };
 }
 
-const computer = () => ({ windows: "this PC", macos: "this Mac" })[window()?.platform] ?? "this computer";
+export const computer = () => ({ windows: "this PC", macos: "this Mac" })[window()?.platform] ?? "this computer";
 const listed = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 // The space between the two parts, which are drawn side by side.
 export const LEAVE_GAP = 4;

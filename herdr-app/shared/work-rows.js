@@ -4,9 +4,10 @@
 import { focused } from "herdr";
 import { whoHas } from "./failures.js";
 import { called } from "./hq.js";
+import { computer } from "./leave.js";
 import { openOut } from "./outward.js";
 
-// In order. They never go by "agent", since under that they read as sessions that had closed. Each name is one word, and `says` is
+// In order. They never go by "agent", since under that they read as sessions that had closed. Each name is as short as it can be, and `says` is
 // what the word leaves out, for its tooltip.
 const GROUPS = [
   {
@@ -16,11 +17,16 @@ const GROUPS = [
     has: ({ url, number }) => url && number,
   },
   { id: "pushes", name: "Failed", says: "Pushes that failed CI", has: ({ url, number }) => url && !number },
-  { id: "folder", name: "Unpushed", says: "Work that's only on this computer", has: ({ url }) => !url },
+  // The one name of several words: "Unpushed" had to be asked about twice.
+  { id: "folder", name: () => `Only on ${computer()}`, says: "Work that isn't on GitHub yet", has: ({ url }) => !url },
 ];
 // The groups that have any of `rows`, each { id, name, rows }.
 export const grouped = (rows) =>
-  GROUPS.map(({ has, ...group }) => ({ ...group, rows: rows.filter(has) })).filter((group) => group.rows.length);
+  GROUPS.map(({ has, name, ...group }) => ({
+    ...group,
+    name: typeof name === "function" ? name() : name,
+    rows: rows.filter(has),
+  })).filter((group) => group.rows.length);
 
 // "shared by nav and menu": the sessions in one folder it could be from, since Git can't say which did it, or "by nav".
 // Null for one that's no session's here.

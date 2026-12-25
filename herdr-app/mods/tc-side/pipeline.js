@@ -276,7 +276,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
     }
   }
   for (const checkout of checkouts) {
-    const { ahead, sending, added, removed, lines, loose = Boolean(added || removed) } = checkout.at,
+    const { ahead, sending, added, removed, lines, files, changed, loose = Boolean(added || removed) } = checkout.at,
       row = {
         checkout,
         name: checkout.at.checkout.split("/").at(-1),
@@ -286,7 +286,8 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
       };
     if (ahead)
       rows.push({ ...row, id: `to-push-${checkout.at.checkout}`, state: "push", count: ahead, lines: sending, loose });
-    if (loose) rows.push({ ...row, id: `lines-${checkout.at.checkout}`, state: "lines", added, removed, lines });
+    if (loose)
+      rows.push({ ...row, id: `lines-${checkout.at.checkout}`, state: "lines", added, removed, lines, files, changed });
   }
 
   // Another session is landing these, so for the one that made them they're as good as on main.

@@ -22,6 +22,7 @@ import {
 import { COLUMN, answeredCard, cardIcon, cardTop } from "./shared/inbox-cards.js";
 import { Pipeline, countsOf, isPending, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Reviews } from "./reviews.js";
+import { isOnlyHere, onHome, saysOf, whyOf } from "./only-here.js";
 import { Work, hueName, hueOf, linesOf, ofToday } from "./work.js";
 import { dayOf } from "./shared/activity.js";
 import { CUSTOM } from "./shared/custom.js";
@@ -55,7 +56,7 @@ import { imageCopier } from "./shared/doc-images.js";
 import { drawn, finder, fitted, opens } from "./shared/saved-picture.js";
 import { stateColor, stepState } from "./shared/work-states.js";
 import { tookLine } from "./shared/took-view.js";
-import { figures, lineCounts } from "./shared/figures.js";
+import { figures } from "./shared/figures.js";
 import { LINKS, linkKey } from "./shared/links.js";
 import { OUT_PX, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
@@ -64,6 +65,7 @@ import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { NEXT, lights, putOut } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
+import { called } from "./shared/hq.js";
 import { Clicks, byline, grouped } from "./shared/work-rows.js";
 import { whoAre } from "./shared/session-line.js";
 import { TOP } from "./top-heading.js";
@@ -145,6 +147,12 @@ const standsOf = (row) => (isReview(row) ? waitSays(row) : row.number ? stateOf(
 const roomFor = (rows, width) =>
   width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - Math.max(...rows.map((row) => textPx(standsOf(row), TEXT))) >=
   NAME_LEAST;
+// What one that's only on this computer says, in the most words that fit whole, or null for any other row.
+const plainly = (row, width) => {
+  if (!isOnlyHere(row)) return null;
+  const says = saysOf(row);
+  return says.find((words) => textPx(words, TEXT) <= width - SIDES_PX - INDENT_PX - GAP - ICON) ?? says.at(-1);
+};
 
 const copyPicture = imageCopier("side-images");
 
@@ -196,6 +204,7 @@ export class Sections {
         url: row.url ?? null,
         address: row.address ?? null,
         by,
+        ...(isOnlyHere(row) && onHome(row)),
         ...(row.failure && { failure: row.failure }),
       };
     });
@@ -268,12 +277,17 @@ export class Sections {
           { shown, more } = this.cut(id, rows);
         return [
           ...shown.map((row) =>
-            this.own(t, `work-${row.id}`, (t) => this.loosely(t, row, fits), {
+            this.own(t, `work-${row.id}`, (t) => this.loosely(t, row, fits, width), {
               tall: row.failure ? FAILED_TALL : ROW,
               // One that failed says who's on it, which changes with no word of it in the row.
               look: row.failure
                 ? null
-                : this.lookOfRow(`work-${row.id}`, [row, standsOf(row), this.clicks.says(row.id), fits]),
+                : this.lookOfRow(`work-${row.id}`, [
+                    row,
+                    plainly(row, width) ?? standsOf(row),
+                    this.clicks.says(row.id),
+                    fits,
+                  ]),
             }),
           ),
           ...(more ? [this.moreRow(t, id, more)] : []),
@@ -293,7 +307,7 @@ export class Sections {
         heading(t, id, name, { label: t.muted, count: rows.length })
           .mt(first ? 0 : HEADING_TOP)
           .mb(HEADING_BOTTOM),
-        ...shown.map((row) => this.loosely(t, row, fits)),
+        ...shown.map((row) => this.loosely(t, row, fits, width)),
         ...(more ? [this.moreRow(t, id, more)] : []),
       ];
     });
@@ -348,10 +362,11 @@ export class Sections {
   // One line, as Activity's rows are and an agent's isn't: its mark, what it is, how it stands, and an arrow for where a
   // click goes: out to the browser for a run or a pull request, or on to the session while it's only here. The rest is in
   // its card.
-  loosely(t, row, fits) {
+  loosely(t, row, fits, width) {
     if (row.failure) return this.failed(t, row);
     const { icon, loud } = isReview(row) ? { icon: REVIEW_ICON } : stateOf(row.state),
-      clicked = this.clicks.says(row.id);
+      clicked = this.clicks.says(row.id),
+      plain = plainly(row, width);
     const el = h_flex()
       .id(`work-${row.id}`)
       .h(ROW)
@@ -373,15 +388,17 @@ export class Sections {
           .flex_none()
           .text_color(isReview(row) ? t.muted : hueOf(t, row)),
       )
-      .child(line(row.name).flex_1().min_w(0))
+      .child(
+        line((!clicked && plain) || row.name)
+          .flex_1()
+          .min_w(0),
+      )
       // Where there's no room for it, the mark's color and the card say it, and only what a click did takes the name's.
-      .when(fits || clicked, (e) =>
+      .when((fits && !plain) || clicked, (e) =>
         e.child(
-          row.state === "lines" && (row.added || row.removed) && !clicked
-            ? line(lineCounts(t, row, TEXT)).flex_none()
-            : line(clicked ?? standsOf(row))
-                .flex_none()
-                .text_color(loud && !clicked ? stateColor(t, "wrong") : lookOf(t).faint),
+          line(clicked ?? standsOf(row))
+            .flex_none()
+            .text_color(loud && !clicked ? stateColor(t, "wrong") : lookOf(t).faint),
         ),
       )
       .child(
@@ -515,6 +532,18 @@ export class Sections {
       steps,
       now: nowOf(row),
       work: linesOf(t, row, steps),
+      ...(isOnlyHere(row) && {
+        task: saysOf(row)[1],
+        shows: div()
+          .text_color(t.muted)
+          .child(
+            whyOf(
+              row,
+              row.by.map((name) => called(name)),
+              row.opens && called(row.opens),
+            ),
+          ),
+      }),
     });
   }
 

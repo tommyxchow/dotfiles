@@ -93,6 +93,11 @@ test("commits no remote has are the ones to push, and uncommitted lines count ap
     [true, null],
     "a new file with no lines is a change too",
   );
+  mkdirSync(join(mine, "in"));
+  for (const name of ["b", "c d", "e"]) writeFileSync(join(mine, "in", name), "");
+  const { files, changed } = folderState(mine);
+  assert.deepEqual([files, changed], [["empty", "in/b", "in/c d"], 4], "the first few");
+  rmSync(join(mine, "in"), { recursive: true });
   rmSync(join(mine, "empty"));
   writeFileSync(join(mine, ".DS_Store"), "");
   assert.equal(folderState(mine).loose, false, "but not the one macOS leaves");

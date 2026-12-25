@@ -196,6 +196,7 @@ function linesIn(checkout, ...what) {
   return [added, removed];
 }
 
+const NAMED = 3;
 // Lines added and removed across all uncommitted work: staged and unstaged
 // edits against the last commit, plus new files git doesn't track yet, which
 // count as added the way a pull request shows them.
@@ -239,6 +240,9 @@ function diffCounts({ checkout, sha }) {
     lines: [added, removed],
     // Any at all, since an image, an empty file, or an edit staged and then undone in the folder has no lines to count.
     loose: changed.length > 0,
+    // Which files, the first few by their paths in the repo, and how many.
+    files: changed.slice(0, NAMED).map((line) => line.slice(3)),
+    changed: changed.length,
   };
 }
 
