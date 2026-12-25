@@ -80,6 +80,12 @@ test("what only looks like a mark stays as written, and a link to a file is its 
     "snake_case_name, 2 * 3 * 4, *this* and &lt;slug&gt;",
   );
   assert.equal(inline('<summary of it> <div align="center">in</div>'), "&lt;summary of it&gt; in");
+  for (const words of [
+    "[x](https://a.example/<https://b.example/onmouseover=alert(1)//>)",
+    "[x](<https://a.example/`onmouseover=alert(1) `>)",
+    "[x](https://a.example/<https://b.example/?q='onmouseover='go>)",
+  ])
+    for (const [tag] of inline(words).matchAll(/<a\b[^>]*>?/g)) assert.match(tag, /^<a href="[^"<>]*">$/, words);
   assert.equal(inline("[the plan](../plan.md) and [run](javascript:go)"), "the plan and run");
   assert.equal(inline('<script>x</script> <img src="https://example.com/x.png">'), "&lt;script&gt;x&lt;/script&gt; ");
 });

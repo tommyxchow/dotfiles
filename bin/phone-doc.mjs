@@ -40,21 +40,24 @@ const capital = (text) => text.replace(/^\s*\S/, (first) => first.toUpperCase())
 // Bold, italics, code, strikes and web links. A link to a file is only its words, since a phone can't open it.
 export function inline(text) {
   const kept = [],
-    keep = (html) => `\0${kept.push(html) - 1}\0`;
+    keep = (html) => `\0${kept.push(html) - 1}\0`,
+    // An address as a tag's own text. A tag already kept inside it, like another link's, would end it early, and the rest would
+    // run as a script, so only that tag's words stay.
+    address = (to) => escape(to).replace(/\0(\d+)\0/g, (_all, n) => kept[n].replace(/<[^>]*>/g, ""));
   let out = text
     .replace(/\0/g, "")
     .replace(/(?<!\\)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g, (_all, _marks, code) =>
       keep(`<code>${escape(code.replace(/^ (.*) $/s, "$1"))}</code>`),
     )
     .replace(/\\([!-/:-@[-`{-~])/g, (_all, mark) => keep(escape(mark)))
-    .replace(/<(https?:\/\/[^\s<>]+)>/g, (_all, url) => keep(`<a href="${escape(url)}">${escape(url)}</a>`))
+    .replace(/<(https?:\/\/[^\s<>]+)>/g, (_all, url) => keep(`<a href="${address(url)}">${address(url)}</a>`))
     .replace(/<br\s*\/?>/gi, () => keep("<br>"))
     .replace(TAGS, "");
   out = out.replace(
     /\[([^[\]]+)\]\((?:<([^<>]*)>|((?:[^()\s]|\([^()\s]*\))*))(?:\s+"[^"]*")?\)/g,
     (_all, words, spaced, bare) => {
       const to = spaced ?? bare;
-      return /^(?:https?|mailto):/i.test(to) ? `${keep(`<a href="${escape(to)}">`)}${words}${keep("</a>")}` : words;
+      return /^(?:https?|mailto):/i.test(to) ? `${keep(`<a href="${address(to)}">`)}${words}${keep("</a>")}` : words;
     },
   );
   out = escape(out)
