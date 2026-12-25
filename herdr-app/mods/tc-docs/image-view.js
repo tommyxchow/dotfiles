@@ -29,6 +29,7 @@ import { forTheme } from "./shared/doc-images.js";
 import { plain } from "./shared/markdown.js";
 import { noPicture, pictureBlock } from "./shared/page.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
+import { ringedDot } from "./shared/ringed.js";
 import {
   HANDLES,
   PIN_BOX,
@@ -1067,9 +1068,4 @@ const gripped = (el, handle) =>
   !handle ? el.cursor_move() : handle[0] === handle[1] ? el.cursor_nwse_resize() : el.cursor_nesw_resize();
 // A handle, which shows on any picture as a pin does.
 const dotOf = (t) =>
-  div()
-    .size(DOT)
-    .rounded(DOT / 2)
-    .border(1.5)
-    .border_color(t.focus)
-    .bg(isDark(t) ? t.foreground : t.background);
+  ringedDot(div(), DOT, { width: 1.5, line: t.focus, fill: isDark(t) ? t.foreground : t.background });
