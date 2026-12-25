@@ -742,9 +742,8 @@ reset
 children t7g stuck-watch 1 working >"$stub/ls"
 children t7g stuck-watch 3 done >"$stub/next"
 cat >"$stub/on-ls" <<'EOF'
-if grep -q '"turn":2' "$STUB/ls"; then
-  if [ -f "$STUB/count" ]; then mv "$STUB/next" "$STUB/ls"; else touch "$STUB/count"; fi
-fi
+# Only once the run has seen turn 2, which ends its wait. It looks at the list for can-go.json too, which on a slow Mac came first.
+if grep -q '"turn":2' "$STUB/ls" && [ -f "$STUB/next" ] && ! kill -0 "$(cat "$STUB/hc.pid")" 2>/dev/null; then mv "$STUB/next" "$STUB/ls"; fi
 EOF
 (within 30 started; children t7g stuck-watch 2 working >"$stub/ls") &
 out=$(bash "$hq/hq-wait.sh"); code=$?
