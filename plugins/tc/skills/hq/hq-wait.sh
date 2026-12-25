@@ -331,10 +331,15 @@ say_can_go() {
 # busy.jq holds the same rule for the hooks.
 works() { awk '$4 == "working" || $4 == "blocked" || $4 == "starting" { found = 1 } END { exit !found }' "$1"; }
 # show_side: a child stopped at what only I can clear, like a permission prompt, opens on my right, and goes once it's
-# answered (side.mjs). It starts Node only while one is blocked or open.
+# answered (side.mjs). It starts Node only while one is blocked or open, and nothing else before that, since it looks every five seconds.
 side="$HOME/.local/state/hq/side"
 show_side() {
-  grep -q '"address"' "$side" 2>/dev/null || awk '$4 == "blocked" { found = 1 } END { exit !found }' "$1" 2>/dev/null || return 0
+  local open="" status
+  { IFS= read -r -d '' open <"$side"; } 2>/dev/null
+  case "$open" in *'"address"'*) ;; *)
+    while read -r _ _ _ status _; do [ "$status" != blocked ] || break; done 2>/dev/null <"$1"
+    [ "$status" = blocked ] || return 0 ;;
+  esac
   node "$(dirname "$0")/side.mjs" sync ${2:+"$2"}
 }
 # busy also counts one with a question I haven't answered, and a session in the cloud.

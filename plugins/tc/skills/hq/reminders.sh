@@ -35,31 +35,37 @@ fi
 
 # The names a close can carry for one of HQ's children: their hc names. A
 # picked-up session, named only by a label, counts through its board line.
-children=$(printf '%s' "$listed" | jq -r --arg me "$HC_TERMINAL_ID" \
-  '.terminals[] | select(.parent == $me) | .name // empty' 2>/dev/null | tr -d '\r')
+# And the names hc shows working, read with them.
+working_filter='.terminals[] | select((.state // "live") == "live" and .status == "working")'
+children="" working=""
+while read -r kind name; do
+  case "$kind" in child) children="$children$name"$'\n' ;; working) working="$working$name"$'\n' ;; esac
+done <<<"$(printf '%s' "$listed" | jq -r --arg me "$HC_TERMINAL_ID" \
+  "(.terminals[] | select(.parent == \$me) | .name // empty | \"child \" + .), ($working_filter | .name // empty | \"working \" + .)" 2>/dev/null | tr -d '\r')"
+# has <names, one a line> <name>. Asked for every close, so it starts no program, where a pipe into grep starts three on Windows.
+has() { case $'\n'"$1" in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 1; }
 # tracked <name>: a child of HQ, or a name on a board line that doesn't say
-# "not tracked". save-close.sh allows only letters, digits, _ and -, so the
-# name is safe inside a pattern.
+# "not tracked". The board is read once, for the first close that needs it.
+board_lines="" not_name='[^A-Za-z0-9_-]'
 tracked() {
-  printf '%s\n' "$children" | grep -qxF "$1" && return 0
-  [ -f "$state/board.md" ] &&
-    grep -v "not tracked" "$state/board.md" | grep -qE "(^|[^A-Za-z0-9_-])$1([^A-Za-z0-9_-]|$)"
+  has "$children" "$1" && return 0
+  [ -f "$state/board.md" ] || return 1
+  [ -n "$board_lines" ] || board_lines=$(grep -v "not tracked" "$state/board.md")
+  [[ " $board_lines " =~ $not_name"$1"$not_name ]]
 }
 # A close whose session hc still shows working is a progress note, like "the
 # reviewer is running", so it stays unnamed until that session is done,
 # blocked, or ended, and HQ isn't called into a turn for each note.
-working_filter='.terminals[] | select((.state // "live") == "live" and .status == "working")'
-working=$(printf '%s' "$listed" | jq -r "$working_filter | .name // empty" 2>/dev/null | tr -d '\r')
 # still_working <name>: a working session by hc name, or a picked-up one by its
 # tc.agent label, which plain hc ls leaves out, so that takes its own lookup.
 still_working() {
-  printf '%s\n' "$working" | grep -qxF "$1" && return 0
-  printf '%s\n' "$children" | grep -qxF "$1" && return 1
+  has "$working" "$1" && return 0
+  has "$children" "$1" && return 1
   [ -n "$(hc ls --label "tc.agent=$1" --json 2>/dev/null | jq -r "$working_filter | .address" 2>/dev/null)" ]
 }
 unread=$(for close in "$state/closes"/*.md; do
   [ -f "$close" ] || continue
-  name=$(basename "$close" .md)
+  name=${close##*/} name=${name%.md}
   tracked "$name" || continue
   still_working "$name" || echo "$name.md"
 done | join)
