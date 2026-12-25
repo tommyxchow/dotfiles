@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findAll, host, loadMod, theme } from "../../test/fake-host.mjs";
 
-const { Parade, bigDay, parade } = await loadMod("tc-docs/parade.js");
+const { Parade, bigDay, parade } = await loadMod("tc-docs/parade.js"),
+  { shippedOn } = await loadMod("../shared/shipped.js");
 const NOON = new Date(2026, 11, 22, 12).getTime(),
   DAY = 86_400_000,
   cx = { timer: { after() {} }, notify() {} };
@@ -15,6 +16,23 @@ const day = (back, n) =>
     title: `Change ${i}`,
   }));
 const log = (entries, ready = true) => ({ entries, ready, apps: { names: new Map() } });
+
+test("a day's count and whether it's a big one are worked out once, till the log has another list or it's another day", () => {
+  let looks = 0;
+  const looked = (list) =>
+      list.map((entry) => new Proxy(entry, { get: (one, key) => (key === "at" && looks++, one[key]) })),
+    entries = looked([...day(0, 24), ...day(1, 16)]);
+  const asks = (list, now, n, big) => {
+    looks = 0;
+    assert.equal(shippedOn(list, now).length, n);
+    assert.equal(Boolean(bigDay(list, now)), big);
+    return looks;
+  };
+  assert.ok(asks(entries, NOON, 24, true) > 0);
+  assert.equal(asks(entries, NOON + 1000, 24, true), 0, "a draw a moment later goes through nothing");
+  assert.ok(asks(entries, NOON + 86_400_000, 0, false) > 0, "tomorrow it's asked again");
+  assert.ok(asks(looked([...day(0, 25), ...day(1, 40)]), NOON, 25, false) > 0, "and so it is of a newer log");
+});
 
 test("a day is big from twenty on, and only by half again as many as the best of the days before it", () => {
   assert.equal(bigDay([...day(0, 24), ...day(1, 16), ...day(2, 9)], NOON)?.n, 24);

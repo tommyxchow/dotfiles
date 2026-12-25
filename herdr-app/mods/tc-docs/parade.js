@@ -17,7 +17,7 @@ import { lookOf } from "./shared/look.js";
 import { HELD, isStill } from "./shared/motion.js";
 import { programMark } from "./shared/program-mark.js";
 import { showOnly } from "./shared/projects.js";
-import { shippedIn } from "./shared/shipped.js";
+import { keptForDay, shippedIn } from "./shared/shipped.js";
 import { MARKS } from "./shared/work-states.js";
 
 const LEAST = 20,
@@ -38,13 +38,13 @@ export const HIGH = 48,
 
 // { n, crew } on a day that's big by now, or null: how many shipped, and each session once, the first to ship first. `entries` are the
 // log's, newest first, for the days it has. With no day before today there's nothing to beat.
-export function bigDay(entries, now = Date.now()) {
+export const bigDay = keptForDay((entries, day) => {
   const days = Map.groupBy(
       entries.filter(({ kind }) => kind === "shipped"),
       ({ at }) => dayOf(at),
     ),
-    today = days.get(dayOf(now)) ?? [];
-  days.delete(dayOf(now));
+    today = days.get(day) ?? [];
+  days.delete(day);
   const before = Math.max(0, ...[...days.values()].map((some) => shippedIn(some).length)),
     n = shippedIn(today).length;
   if (!before || n < LEAST || n < before * BEATS) return null;
@@ -59,7 +59,7 @@ export function bigDay(entries, now = Date.now()) {
       ),
     ],
   };
-}
+});
 
 export class Parade {
   constructor() {

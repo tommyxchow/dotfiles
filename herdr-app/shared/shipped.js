@@ -32,8 +32,20 @@ export function shippedIn(entries, most = Infinity) {
   }
   return rows;
 }
+// What `work(entries, day)` gives, kept until the log has another list of entries or it's another day. Home asks at each draw, and going
+// through a week of them took 12ms of it.
+export function keptForDay(work) {
+  const kept = new WeakMap();
+  return (entries, now = Date.now()) => {
+    const day = dayOf(now),
+      was = kept.get(entries);
+    if (was?.day === day) return was.is;
+    const is = work(entries, day);
+    kept.set(entries, { day, is });
+    return is;
+  };
+}
 // Those of the day `now` is in.
-export const shippedOn = (entries, now = Date.now()) => {
-  const day = dayOf(now);
-  return shippedIn(entries.filter(({ kind, at }) => kind === "shipped" && dayOf(at) === day));
-};
+export const shippedOn = keptForDay((entries, day) =>
+  shippedIn(entries.filter(({ kind, at }) => kind === "shipped" && dayOf(at) === day)),
+);
