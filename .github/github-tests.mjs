@@ -194,8 +194,10 @@ async function finished(ask, id, limits, began) {
     // Each is named "part 1/4", so one that GitHub doesn't list yet is missed.
     const all = jobs.length > 0 && jobs.length === Number(jobs[0].name.split("/")[1]);
     if (all && jobs.every((job) => job.status === "completed")) return jobs;
-    if (now - sent > limits.computer && !(all && jobs.every((job) => /^(in_progress|completed)$/.test(job.status))))
-      throw new RunHere(`GitHub had no computer free in ${limits.computer / SECOND}s`);
+    const started = jobs.filter((job) => /^(in_progress|completed)$/.test(job.status)).length,
+      wait = limits.computer * (started ? 2 : 1); // With one part started, the others are next in line.
+    if (now - sent > wait && !(all && started === jobs.length))
+      throw new RunHere(`GitHub had no computer free in ${wait / SECOND}s`);
     if (now - began > limits.all) throw new RunHere(`GitHub wasn't done in ${limits.all / 60 / SECOND} minutes`);
   }
 }

@@ -206,7 +206,12 @@ test("a private word in any commit stops it, also one a later commit takes out",
 });
 
 for (const [what, options, says] of [
-  ["no computer is free", { parts: [passed, { status: "queued", conclusion: null }] }, /no computer free/],
+  ["no computer is free", { parts: [{ status: "queued", conclusion: null }] }, /no computer free in 0\.4s/],
+  [
+    "one part gets no computer",
+    { parts: [passed, { status: "queued", conclusion: null }] },
+    /no computer free in 0\.8s/,
+  ],
   ["a part isn't listed", { parts: [{ ...passed, of: 2 }] }, /no computer free/],
   ["GitHub doesn't finish a part", { parts: [passed, { conclusion: "cancelled" }] }, /didn't finish part 2\/2/],
   [
