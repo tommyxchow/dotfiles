@@ -327,6 +327,12 @@ const answerHQ = (more = {}) => {
   }).then((page) => ({ ...page, sent }));
 };
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+// Until it's so, for what goes by real files, which a busy computer can take a while over.
+async function until(there) {
+  for (const end = performance.now() + 30_000; !there() && performance.now() < end;)
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.ok(there(), String(there));
+}
 // The box for your own words, and typing in it as Herdr has it: the words change, then the mod hears of it. Enter puts its
 // line in before it says so.
 const ownBox = (inbox = latest.inbox) => inbox.own.input;
@@ -954,7 +960,7 @@ test("Send all leaves what you were typing as another window read the line's new
       }
       if (!late) type("Yes, all of it", cx);
       files[BOARD] = askedIn(false, deletes);
-      await new Promise((resolve) => setTimeout(resolve, 2));
+      for (const typed = Date.now(); Date.now() === typed;) await settle(); // So what comes next is later.
       await other.load(cx);
       if (late) type("Yes, all of it", cx); // This window still has the old words up.
       assert.deepEqual(await press(), [0, 0], `${early} ${late}, before it reads them`);
@@ -5849,8 +5855,7 @@ test("a board saved before its folder could be watched, or while it's watched, s
     },
   });
   const naps = [],
-    cx = { notify() {}, sleep: () => new Promise((resolve) => naps.push(resolve)) },
-    settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+    cx = { notify() {}, sleep: () => new Promise((resolve) => naps.push(resolve)) };
   sections.inbox.watch(cx);
   await settle();
   assert.equal(rows().length, EMPTY.length);
@@ -6646,11 +6651,6 @@ test("with nothing in the log there is no section, and its first entry brings on
 
   const { ActivityLog } = await loadMod("../shared/activity-view.js"),
     log = new ActivityLog(7);
-  // It reads real files, which a busy computer can take a while over.
-  const until = async (there) => {
-    for (let i = 0; i < 500 && !there(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
-    assert.ok(there(), String(there));
-  };
   // A pause while the log is worked out is over at once.
   log.watch({
     notify() {},
@@ -6696,7 +6696,7 @@ test("a question sent back settles its request in the Inbox too, once the log sa
   };
   const { side, cx } = await atNoon(() => sidebar(362, state, "inbox"));
   cx.sleep = () => new Promise((resolve) => setImmediate(resolve));
-  for (let i = 0; i < 300 && !side.inbox.asks.length; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  await until(() => side.inbox.asks.length);
   const needing = () => atNoonNow(() => side.inbox.requested.in(side.inbox.asks, side.inbox.given, []));
   assert.deepEqual(
     needing().map(({ stands }) => stands),
@@ -6704,7 +6704,7 @@ test("a question sent back settles its request in the Inbox too, once the log sa
   );
   logged([{ id: "d", kind: "decided", answers: [{ id: "140", note: "Show me both", back: true }] }], home);
   for (const saved of saves.splice(0)) saved();
-  for (let i = 0; i < 300 && !side.inbox.given.length; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  await until(() => side.inbox.given.length);
   assert.deepEqual(
     needing().map(({ stands }) => stands),
     ["working"],
@@ -7617,10 +7617,6 @@ const answers = (doc) => {
     { id: "e1", kind: "decided", minutes: 50, by: "gone", ...answered("7", "a", "keep it", "b, drop it", null) },
   ];
 };
-async function until(there) {
-  for (let i = 0; i < 500 && !there(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.ok(there(), String(there));
-}
 // Inbox over a log of those answers, with their doc still there unless it says `gone`, `none` where nothing was answered, and HQ's board as `board` has it.
 const inbox = ({ entries, none, gone, opened, board: said, ...state } = {}) =>
   atNoon(async () => {
