@@ -2384,14 +2384,26 @@ export default class Docs extends View {
       }
     );
   }
+  // The keys of the only answers that may go from a doc, or null for all of them. On the walk that's the one it's at: one you skipped or
+  // set aside keeps its pick, and doesn't go along.
+  mayGo(doc) {
+    const tour = this.touring(doc);
+    return tour && [tour.ask?.key];
+  }
+  // The same for what goes with a comment on an enlarged picture, where no question is in view, so what's set aside never does. One opened from
+  // the Inbox has no walk of its own, only the place a Docs page kept.
+  mayGoAlong(doc) {
+    const only = this.onlyPicture ? null : this.mayGo(doc),
+      aside = new Set(this.walkAsks().flatMap((ask) => (ask.aside && ask.doc === doc.key ? [ask.key] : [])));
+    return aside.size ? (only ?? questionsIn(doc).map(({ key }) => key)).filter((key) => !aside.has(key)) : only;
+  }
   // What a press on it does, and its key: sends what's here, and opens the next doc at once. One that doesn't go comes back (`comesBack`).
   // Where it goes is worked out now, since you can have typed, or answered another elsewhere, since it was drawn.
   sendOn(doc, cx, keeps = false) {
     if (!this.answers.meant()) return;
-    const tour = this.touring(doc);
     cx.spawn((cx) =>
       this.answers.send(doc, cx, {
-        just: tour && [tour.ask?.key], // One you skipped or set aside keeps its pick, and doesn't go along.
+        just: this.mayGo(doc),
         then: () => {
           if (this.active === doc.key && this.touring(doc)) {
             this.answers.turnedAt = Date.now();
@@ -2470,6 +2482,7 @@ export default class Docs extends View {
   }
   // Shows the one the walk is at: in its doc, or on a page of its own.
   landTour(cx) {
+    this.closeImage(); // Started from the Inbox with a picture up, it would go on unseen.
     const { at } = walkAt(this.tour),
       ask = this.walkAsks().find(({ id }) => id === at),
       from = this.doc(),
@@ -2553,7 +2566,7 @@ export default class Docs extends View {
   passGone(cx) {
     const doc = this.doc();
     if (!this.tour || !(this.asking || doc?.key === this.tour.on) || this.cameAt > Date.now() - TOUR_SETTLES) return;
-    if (doc && this.answers.goes(doc)) return;
+    if (this.zoomed || (doc && this.answers.goes(doc))) return; // Under a picture it waits, since the Send there would be for the next one unseen.
     const asks = this.walkAsks();
     if (!this.isGone()) {
       const ask = asks.find(({ id }) => id === this.tour.left[0]);
@@ -8163,7 +8176,7 @@ export default class Docs extends View {
         if (id === open) this.shutBox();
         else this.openPin(id);
       },
-      send: this.answers.sendOver(t, doc, Boolean(open), this.marking.on),
+      send: this.answers.sendOver(t, doc, Boolean(open), this.marking.on, () => this.mayGoAlong(doc)),
       sendWide: sendsTo(doc).address ? SEND_OVER : COPY_OVER,
       line: gone
         ? comments.gone(t, doc, gone, true)

@@ -1613,7 +1613,7 @@ export class Answers {
         await cx.sleep(GOES_MS);
         if (goes === ends) goes = 0; // Unless another was sent since.
         followSends(true); // The sidebar's row and the tab's dot go once this has played, since that draws them all.
-        if (!back && !again) this.wentBy?.(doc, list, cx);
+        if (!back && !again && !just) this.wentBy?.(doc, list, cx); // The walk goes on by itself, to the one it's at.
       };
     let shown = to.address ? shows() : null;
     if (waits) {
@@ -2325,15 +2325,17 @@ export class Answers {
 
   // The same Send in an enlarged picture's bar, for the comments written there. It goes with what's picked in the doc, as the doc's
   // own does, and its tooltip says so. It's there from the start, dim, so nothing in that bar moves as a comment is written.
+  // `just` gives the keys of the only answers that may go along, as `send` has it, and is asked again at the press.
   copyOf(src, doc, cx) {
     return copyImage(src, doc.path, (ms) => cx.sleep(ms));
   }
   // `writes` is while a box over the picture is open, whose own button is the loud one then.
-  sendOver(t, doc, writes = false, marking = false) {
+  sendOver(t, doc, writes = false, marking = false, just = () => null) {
     const to = sendsTo(doc),
       who = called(to.name, to.address),
       comments = this.comments.waiting(doc).length,
-      picks = this.asking(doc) ? this.waiting(doc).length : 0,
+      may = just(),
+      picks = this.asking(doc) ? this.waiting(doc).filter(({ key }) => !may || may.includes(key)).length : 0,
       sending = this.blocked(doc),
       ready = !sending && comments > 0;
     const what = [comments && count(comments, "comment"), picks && count(picks, "answer")]
@@ -2345,7 +2347,7 @@ export class Answers {
       late = done && waitsThere(this.told),
       slow = done && isSlow(this.told);
     const says = sending ? "Sending…" : done ? (this.told.to.address ? "Sent" : "Copied") : label,
-      press = (cx) => cx.spawn((cx) => this.send(doc, cx));
+      press = (cx) => cx.spawn((cx) => this.send(doc, cx, { just: just() }));
     return (
       ready && writes
         ? textButton("zoomed-send", says, t, press, null, false, false, floatCorner(t)).px(0).justify_center()

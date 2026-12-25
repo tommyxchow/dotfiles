@@ -902,6 +902,167 @@ test("on the walk only the question it's at goes, and one you picked for and ski
   assert.match(box.went[1], /20a/);
 });
 
+test("on the walk, Send over an enlarged picture leaves behind what you set aside, as the bar's own does", async () => {
+  const box = mailbox();
+  let aside = null;
+  const page = await walk({
+      hc: box.hc,
+      first: "two",
+      docs: { two: DOCS.two.replace("## 20", "![A look](look.png)\n\n## 20") },
+      asks: (all) => all.map((ask) => ({ ...ask, aside: ask.number === aside })),
+    }),
+    { docs } = page,
+    { questionsIn } = await loadMod("tc-docs/questions.js"),
+    [first, second] = questionsIn(docs.doc()).map(({ key }) => key);
+  docs.height = 900;
+  docs.imageOf = () => ({ path: "docs-images/look.png", size: { width: 2000, height: 1000 } }); // The file isn't there.
+  await page.click(`choice-${first}-a`);
+  aside = "20";
+  await page.click("aside-question");
+  assert.equal(page.place(), "2 of 2");
+  const says = async (words) => {
+    await page.click("zoomed-whole");
+    docs.comments.input.set_value(words);
+    docs.comments.input.listeners.change({}, page.cx);
+    await page.click("comment-add");
+  };
+  const image = docs.doc().blocks.findIndex(({ kind }) => kind === "image");
+  docs.images.set(`${key("two")}|look.png`, { hash: docs.doc().hash, ...docs.imageOf() });
+  docs.openImage({ ...docs.imageOf(), alt: "A look" }, null, {
+    doc: docs.doc(),
+    blocks: docs.doc().blocks,
+    index: image,
+  });
+  page.draw();
+  await page.click("zoomed-draw");
+  await says("Too dark");
+  assert.equal(page.at("zoomed-send").tip, "Send 1 comment to HQ");
+  await page.click("zoomed-send");
+  await lands();
+  assert.match(box.went.join(), /Too dark/);
+  assert.doesNotMatch(box.went.join(), /\b20a\b/);
+  await page.click("zoomed-x");
+  await page.click(`choice-${second}-b`);
+  docs.openImage({ ...docs.imageOf(), alt: "A look" }, null, {
+    doc: docs.doc(),
+    blocks: docs.doc().blocks,
+    index: image,
+  });
+  page.draw();
+  await says("And small");
+  assert.equal(page.at("zoomed-send").tip, "Send 1 comment and 1 answer to HQ");
+  await page.click("zoomed-send");
+  await lands();
+  assert.match(box.went[1], /\b21b\b/);
+  assert.doesNotMatch(box.went[1], /\b20a\b/, "the one the walk is at goes along, and the other keeps its pick");
+  assert.deepEqual(page.said("two").sort(), [
+    ["a", false],
+    ["b", true],
+  ]);
+  // The picture is still up, and the walk stays under it until that's closed, or the next Send would be for another question.
+  const goesOn = () => {
+    aside = "20";
+    page.sidebar();
+    docs.cameAt = 0;
+    docs.passGone(page.cx);
+  };
+  goesOn();
+  await says("And blurry");
+  assert.equal(page.at("zoomed-send").tip, "Send 1 comment to HQ");
+  await page.click("zoomed-send");
+  await lands();
+  assert.doesNotMatch(box.went[2], /\b20a\b/);
+  await page.click("zoomed-x");
+  goesOn();
+  assert.equal(docs.tour, null);
+  // Off the walk too, what's set aside is no part of a comment on a picture, also over one opened from the Inbox, which goes by no walk.
+  const along = () => docs.mayGoAlong(docs.doc());
+  assert.deepEqual(along(), [second]);
+  aside = null;
+  page.sidebar();
+  assert.equal(along(), null, "all of them");
+  docs.tour = { left: [`question ${docs.doc().path}#${second}`], done: [], skipped: [], on: key("two") };
+  assert.deepEqual(along(), [second]);
+  aside = "21";
+  page.sidebar();
+  assert.deepEqual(along(), [], "nor the one the walk is at, set aside in the Inbox meanwhile");
+  aside = null;
+  page.sidebar();
+  docs.onlyPicture = {};
+  assert.equal(along(), null, "all of them");
+});
+
+test("the walk waits under an enlarged picture whose question was sent, and goes on once that's closed", async () => {
+  const page = await walk({ first: "two", docs: { two: DOCS.two }, asks: (all) => all }),
+    { docs } = page,
+    [at, next] = docs.tour.left,
+    goesOn = () => {
+      page.sidebar();
+      docs.cameAt = 0;
+      docs.passGone(page.cx);
+    };
+  await page.click(`choice-${docs.touring().ask.key}-a`);
+  docs.openImage({ path: "docs-images/look.png", size: { width: 2000, height: 1000 }, alt: "A look" });
+  await docs.answers.send(docs.doc(), page.cx, { just: docs.mayGoAlong(docs.doc()) });
+  await lands();
+  goesOn();
+  assert.deepEqual([Boolean(docs.zoomed), docs.tour.left[0]], [true, at]);
+  docs.closeImage();
+  goesOn();
+  assert.equal(docs.tour.left[0], next);
+});
+
+test("the walk started from the Inbox shows its question, also with a picture of the same doc up", async () => {
+  const page = await walk({ asks: (all) => all }),
+    { docs } = page;
+  assert.equal(page.on(), "One");
+  docs.openImage({ path: "docs-images/look.png", size: { width: 2000, height: 1000 }, alt: "A look" });
+  docs.takes({ tour: true }, page.cx);
+  assert.deepEqual([docs.zoomed, page.on(), page.place()], [null, "One", "1 of 4"]);
+});
+
+test("after Send on the walk the page goes to the question it's at, and never slides on to one set aside or live", async () => {
+  for (const rests of ["aside", "live"]) {
+    const box = mailbox(),
+      page = await walk({
+        hc: box.hc,
+        first: "two",
+        docs: { two: asking("Two", 20, 21, 22) },
+        asks: (all) => all.map((ask) => ({ ...ask, [rests]: ask.number === "21" })),
+      }),
+      { docs } = page,
+      { questionsIn } = await loadMod("tc-docs/questions.js"),
+      asked = questionsIn(docs.doc()),
+      went = [];
+    // As a page that's been drawn, with only the first question in view.
+    let y = 0;
+    Object.assign(docs.scrolls.get(key("two")), {
+      offset: () => ({ x: 0, y }),
+      viewport_size: () => ({ width: 1400, height: 400 }),
+    });
+    [null, ...docs.doc().blocks].forEach((_block, i) => docs.heights.set(`${key("two")}|${i}`, 100));
+    docs.jump = (doc, index) => {
+      went.push(questionsIn(doc).find(({ at }) => at === index)?.id);
+      y = docs.tops(doc)[index + 1];
+    };
+    page.draw();
+    docs.pieces.movedAt = 0;
+    const sends = async (nth) => {
+      await page.click(`choice-${asked[nth].key}-a`);
+      went.length = 0;
+      await page.click("answers-send");
+      docs.arrivesUntil = 0;
+      for (let i = 0; i < 3; i++) docs.arrive(page.cx);
+      await lands();
+      docs.arrive(page.cx);
+    };
+    await sends(0);
+    assert.deepEqual([docs.touring()?.ask.number, went], ["22", ["22"]]);
+    await sends(2);
+    assert.deepEqual([docs.tour, went], [null, []], "and once the walk is over it stays");
+  }
+});
+
 test("an answer from a question's own page that the sidebar didn't take is said, and asked again", async () => {
   let more = {};
   const page = await walk({ asks: (all) => PICTURED(all).map((ask) => (ask.doc ? ask : { ...ask, ...more })) }),
