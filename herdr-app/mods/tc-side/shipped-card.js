@@ -13,7 +13,7 @@ import { lights } from "./shared/motion.js";
 import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 import { ROCKET, drawnRows } from "./town-crew.js";
-import { CELL, HIGH, fogOf, layer, scene, skyOver } from "./town-scene.js";
+import { CELL, HIGH, carsOf, fogOf, layer, scene, skyOver } from "./town-scene.js";
 import { saysOf } from "./town.js";
 
 // Wide enough that a title of about 45 letters takes one line, and most of the rest two.
@@ -89,6 +89,7 @@ export function shippedTown(t, rows, { day, isUp, again }, its) {
         )
         .children(part(() => fogOf(its, 0)))
         .children(part(({ front }) => front))
+        .children(part(() => carsOf(its, 0)))
         .when(Boolean(day?.beats), (el) =>
           el.child(
             div()

@@ -1,7 +1,7 @@
 // The Bay's hills at the sidebar's bottom (town-scene.js), in a place of their own that's always as high, and on them the sessions that run now
 // (town-crew.js): one at work does what its step is, one that needs you waves, one at rest is asleep and one that finished stands there. Each thing
 // that shipped today is an oak. The list over it gives way (`gives` in sections.js), and where that's too short only the ground with whoever is on it
-// is there. It holds still, and the fog and those at work go on while the pointer rests there, and for a few seconds on news (town-moves.js).
+// is there. It holds still, and the fog, the cars and those at work go on while the pointer rests there, and for a few seconds on news (town-moves.js).
 //
 // Now and then one of them says a few words, one at a time and each thing once a day (SAYINGS). To stop that, empty the list.
 
@@ -18,7 +18,8 @@ import { tipOn } from "./shared/tip.js";
 import { stateSaid, urgency } from "./shared/work-states.js";
 import { TALL, drawnFigure, poseOf, wideOf } from "./town-crew.js";
 import { STEP, TownMoves } from "./town-moves.js";
-import { CELL, HIGH, cellsIn, fogOf, groundAt, layer, scene } from "./town-scene.js";
+import { groundAt } from "./town-bay.js";
+import { CELL, HIGH, carsOf, cellsIn, fogOf, layer, scene } from "./town-scene.js";
 
 const MOST = 6,
   ROOM = 56, // For each, so the hills show between them.
@@ -347,14 +348,21 @@ export class TownStrip {
         .child(comes(this.shown.its, this.isIn))
     );
   }
-  // Whoever stands there, as a picture alone.
+  // The cars on the highway and whoever stands there, as a picture alone.
   crew(t, wide) {
     if (!this.shown) return div();
     const at = this.moves.seenBy("crew", t, STEP),
-      { tint, light } = this.shown.its;
+      { its } = this.shown,
+      { tint, light } = its;
     return div()
       .size_full()
       .overflow_hidden()
+      .child(
+        layer(its, carsOf(its, at), wide)
+          .id("town-cars")
+          .opacity(this.isIn || this.under ? 1 : 0)
+          .transition("opacity", COMES),
+      )
       .children(
         this.standing().flatMap((pet) => {
           const { left, up, across, pose, flip, late } = this.spot(pet, wide),

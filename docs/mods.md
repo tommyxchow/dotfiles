@@ -66,9 +66,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   today, and the parade, so no two can disagree. It counts a change once however many sessions closed on it, and Activity's filter for what shipped lists the same.
 - **The Bay's hills** are one drawing in two places: at the sidebar's bottom (`tc-side/town-strip.js`), and on the card behind the count of what
   shipped (`shipped-card.js`), which is on "N shipped today" in HQ's row, or on "N today" in Activity's heading while no row of HQ's in sight has it.
-  `town-scene.js` has all of it, as shapes the panel paints itself: no picture, no file and no other program. `HOURS` and `SEASONS` there are its
-  colors, `LAND` how the hills lie, and `oaksFor` where the oaks stand, one for each thing that shipped, 60 at most. From the first of December to the
-  sixth of January one fir is lit. Up to 12/25 this was a town with a bridge, drawn by a hidden Chrome each time something shipped.
+  `town-scene.js` paints it, as shapes: no picture, no file and no other program. What makes it the Bay is all in `town-bay.js`: `HOURS` and
+  `SEASONS` are its colors, `LAND` how the hills lie, `ROAD` the highway, `CITY` the skyline beyond the water, and the fog and the first oaks. Another
+  place would be a file like that one. `oaksFor` adds an oak for each thing that shipped, 60 at most. From the first of December to the sixth of
+  January one fir is lit. To take the city out, empty its three lists.
 - **It's made ahead**, in slices of about 5 ms, since Herdr stops a panel's draw after 50 ms and all of it takes longer (`scene`). The last eight are kept.
   A change to what it goes by belongs in that function's key.
 - **Who stands there** is every session but HQ, in one of five poses, or just standing (`town-crew.js`). `DOES` says what one at work does at each of its
@@ -78,8 +79,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   would leave fewer than seven, only the ground is there with whoever is on it, and nothing once the agents don't fit over that. To take it out, have
   `gives()` say `form: null`.
 - **It holds still, and goes on from there** for as long as the pointer rests on it, and for six seconds as something ships or a session finishes, every
-  two minutes at most: the fog drifts and those at work work. It stops where it is, so nothing ever appears or goes (`town-moves.js`). That needs a clock of its
-  own, since a mark that turns follows one of Herdr's that no panel can read or hold. A step draws only the fog's view and the crew's, seven times a
+  two minutes at most: the fog drifts, the cars drive and those at work work. It stops where it is, so nothing ever appears or goes (`town-moves.js`). That needs a clock of its
+  own, since a mark that turns follows one of Herdr's that no panel can read or hold. A step draws only the fog's view and the crew's, which has the cars too, seven times a
   second, and at rest there's no timer. `canMove` says when it may: not with less motion asked for or behind another window, and none starts during
   a scroll, a slide, or while the Inbox's light swells. To stop it, have `canMove` say false.
 - **A day with more than yesterday** has a rocket on the card, which goes up from behind the hills as the card opens, and again at a press on the sky.

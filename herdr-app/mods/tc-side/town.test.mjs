@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
 const { dayIn, happens, isTree, saysOf, seasonOf, skyAt } = await loadMod("tc-side/town.js");
-const { HIGH, fogAt, groundAt, oaksFor, outline, scene, sceneOf } = await loadMod("tc-side/town-scene.js");
+const { CITY, SEA, fogAt, groundAt } = await loadMod("tc-side/town-bay.js");
+const { HIGH, carsAt, oaksFor, outline, scene, sceneOf } = await loadMod("tc-side/town-scene.js");
 const { DOES, HELD, ROCKET, figure, poseOf, shapesOf, wideOf } = await loadMod("tc-side/town-crew.js");
 const { STEPS } = await import("../../shared/steps.js");
 const at = (month, hour, day = 22) => new Date(2026, month, day, hour).getTime();
@@ -115,6 +116,62 @@ test("however narrow it is, the sea is in sight", () => {
   }
 });
 
+test("the whole city is in sight at every width, over the sea and beside the hills", () => {
+  const { mast, hill, towers } = CITY,
+    all = [...hill, ...towers, [mast.x, mast.rows[0].length, mast.over + mast.rows.length]];
+  for (const wide of [100, 134, 150, 194, 240]) {
+    const { to, aside } = sceneOf({ wide, now: at(6, 12), dark: false });
+    for (const [x, across] of all) assert.ok(x + across - aside <= to, `${wide}: ${x}`);
+  }
+  assert.ok(
+    all.every(([, , high]) => SEA + high < HIGH * 0.66),
+    "it stays low",
+  );
+});
+
+test("the cars are on the highway at rest, and each goes on from there by a cell at most", () => {
+  const STEP = 140;
+  for (const wide of [134, 194, 240])
+    for (const hour of [12, 22])
+      for (const shipped of [0, 60]) {
+        const its = sceneOf({ wide, now: at(11, hour), dark: true, shipped }),
+          cells = (now) =>
+            carsAt(its, now).flatMap(({ fill, runs }) =>
+              runs.flatMap(({ x, y, wide }) => Array.from({ length: wide }, (_, i) => ({ fill, x: x + i, y }))),
+            ),
+          edges = its.road.flatMap(({ at }) =>
+            [...at.keys()].filter((x) => !at.has(x - 1) || !at.has(x + 1) || !at.has(x + 2) || !at.has(x - 2)),
+          ),
+          lanes = new Set(
+            its.road.flatMap(({ at }) =>
+              [...at].flatMap(([x, { y, high }]) => Array.from({ length: high }, (_, i) => `${x} ${y + i}`)),
+            ),
+          );
+        // All that's painted over the road, which is the first shape that has every cell of it that's in sight.
+        const covers = its.front.map(
+            ({ runs = [] }) =>
+              new Set(runs.flatMap(({ x, y, wide }) => Array.from({ length: wide }, (_, i) => `${x + i} ${y}`))),
+          ),
+          over = covers.slice(covers.findIndex((all) => [...lanes].every((cell) => all.has(cell))) + 1);
+        assert.ok(over.length > 3 && over.length < covers.length);
+        assert.ok(
+          [...lanes].every(
+            (cell) => !over.some((all, i) => all.has(cell) && its.front.at(i - over.length).fill.length === 7),
+          ),
+        );
+        assert.ok(cells(0).length >= 4, `${wide} at ${hour} with ${shipped}: ${cells(0).length}`);
+        for (let now = 0; now < 160 * STEP; now += STEP) {
+          const was = cells(now);
+          assert.ok(was.every(({ x, y }) => lanes.has(`${x} ${y}`)));
+          for (const { fill, x } of cells(now + STEP))
+            assert.ok(
+              edges.includes(x) || was.some((one) => one.fill === fill && Math.abs(one.x - x) <= 1),
+              `one came from nowhere at ${x}, ${now} in ${wide}`,
+            );
+        }
+      }
+});
+
 test("each thing that shipped is one more oak, and none of the others moves for it", () => {
   const few = oaksFor(4, 240),
     more = oaksFor(5, 240);
@@ -149,6 +206,24 @@ test("each thing that shipped has an oak of its own, up to the most there's room
       assert.ok(Math.abs(all.at(-1).x) < wide / 2, `${n} in ${wide} is at ${all.at(-1).x}`);
     }
   assert.equal(oaksFor(61, 240).length, oaksFor(60, 240).length);
+});
+
+test("on the card and in a wide sidebar each of those oaks shows, however many there are", () => {
+  // Every cell of the hills and what's on them that's over the ground's edge.
+  const over = (wide, shipped) => {
+    const all = new Set();
+    for (const { fill, runs = [] } of sceneOf({ wide, now: at(6, 12), dark: true, shipped }).front)
+      for (const { x, y, wide } of runs)
+        for (let i = x; i < x + wide; i++) if (y > groundAt(i) + 1) all.add(`${i} ${y} ${fill}`);
+    return all;
+  };
+  // In a narrower place many of them stand behind one another.
+  for (const wide of [194, 240])
+    for (let n = 1, had = over(wide, 0); n <= 60; n++) {
+      const has = over(wide, n);
+      assert.ok(has.size > had.size, `${n} in ${wide}`);
+      had = has;
+    }
 });
 
 test("the hills are made a little at a time, once for all who ask, and one that was lost is made again", (t) => {

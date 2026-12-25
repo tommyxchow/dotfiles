@@ -1,5 +1,5 @@
-// The clock of the hills at the sidebar's bottom (town-strip.js, which has when it runs). The fog and what those at work do have their places from
-// it. At rest it stands still, so nothing appears as the pointer arrives: all of it goes on from where it is, and comes to a stop where it is.
+// The clock of the hills at the sidebar's bottom (town-strip.js, which has when it runs). The fog, the cars and what those at work do have their
+// places from it. At rest it stands still, so nothing appears as the pointer arrives: all of it goes on from where it is, and comes to a stop where it is.
 //
 // Its pace goes up to 1 and back to 0, so whatever turns it around halfway is as smooth. Herdr's own motions can't be held: a mark that turns
 // follows a clock no panel can read (0.1.21), and what slides lays out the whole sidebar on every frame. A step here draws only the views that
