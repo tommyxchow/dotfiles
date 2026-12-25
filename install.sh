@@ -197,17 +197,18 @@ link "bin/activity.mjs"              "$HOME/.local/bin/activity"
 link "bin/phone-doc.mjs"             "$HOME/.local/bin/phone-doc"
 link "bin/phone-picks.mjs"           "$HOME/.local/bin/phone-picks"
 link "bin/slow-steps.mjs"            "$HOME/.local/bin/slow-steps"
+link "bin/release-check.mjs"         "$HOME/.local/bin/release-check"
 # PowerShell can't run a script with no extension, so each command also has a file it can.
 if [ "$WINDOWS" = 1 ]; then
   link "bin/push-watch.cmd"          "$HOME/.local/bin/push-watch.cmd"
   link "bin/wait-for.ps1"            "$HOME/.local/bin/wait-for.ps1"
-  for name in token-spend leak-check docs-history docs-backup activity phone-doc phone-picks slow-steps; do
+  for name in token-spend leak-check docs-history docs-backup activity phone-doc phone-picks slow-steps release-check; do
     link "bin/node-command.ps1"      "$HOME/.local/bin/$name.ps1"
   done
 fi
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) printf "  OK    ~/.local/bin on PATH\n" ;;
-  *) printf "  WARN  ~/.local/bin not on PATH; add export PATH=\"\$HOME/.local/bin:\$PATH\" to your shell profile so wait-for, push-watch, token-spend, leak-check, docs-history, docs-backup, activity, phone-doc, phone-picks, and slow-steps resolve\n" ;;
+  *) printf "  WARN  ~/.local/bin not on PATH; add export PATH=\"\$HOME/.local/bin:\$PATH\" to your shell profile so wait-for, push-watch, token-spend, leak-check, docs-history, docs-backup, activity, phone-doc, phone-picks, slow-steps, and release-check resolve\n" ;;
 esac
 
 for skill_dir in "$DOTFILES"/plugins/tc/skills/*/; do

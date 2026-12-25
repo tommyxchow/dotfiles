@@ -90,6 +90,10 @@ export const PUBLIC_HOSTS = [
   // Python's public package index and its file host, in scan-skill.py.lock.
   "pypi.org",
   "files.pythonhosted.org",
+  // Where release-check looks up a package: npm's registry, the public list of advisories, and the name of a build record.
+  "registry.npmjs.org",
+  "api.osv.dev",
+  "slsa.dev",
   // Where docs/stack.md gets Homebrew, Git, the Claude in Chrome extension, Blender, and Mobbin.
   "brew.sh",
   "git-scm.com",
