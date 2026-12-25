@@ -1,17 +1,18 @@
-// The Activity page: everything in the activity log, a day at a time, the newest first. A day is its stories (shared/stories.js), what you
+// The Activity page: one day of the activity log, all of it, with the way to any other over it (activity-dates.js). A day is its stories (shared/stories.js), what you
 // asked, picked and got under one title, and a busy one has them by the part of the app they're about, under the day in a few words. One
-// kind, or a search, is a plain list, each day a line with its entries' icons on it. A row opens in place to its story, its links and the
+// kind, or a search, is a plain list. A search goes through every day kept, each a line with its entries' icons on it. A row opens in place to its story, its links and the
 // whole report. The sidebar's section has the newest few, and opens one here. shared/activity.js holds what the log says.
 
 import { div, svg } from "gpui-kit";
 import { InputState, h_flex, v_flex } from "gpui-base";
 import { loggedBy } from "./logged-in.js";
-import { home, readTextFile, settings, window } from "herdr";
+import { checking, home, readTextFile, settings, window } from "herdr";
 import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
 import { textPx } from "./shared/lines.js";
 import {
   ActivityLog,
   ChatCopy,
+  ENDED_MS,
   entryMenu,
   SCREENFUL,
   appOf,
@@ -42,6 +43,7 @@ import {
   usualIn,
   withNone,
 } from "./shared/projects.js";
+import { oneRead } from "./shared/one-read.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { ready, titleOf } from "./shared/gist.js";
 import { Gists } from "./shared/gist-view.js";
@@ -62,7 +64,7 @@ import { quoted } from "./shared/notice.js";
 import { NO_FILL, lit, more } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { dayWords, has, searchWords } from "./docs.js";
-import { clock, daysAgo, longDay, momentTip } from "./shared/format.js";
+import { clock, count, daysAgo, longDay, momentTip } from "./shared/format.js";
 import { FoldField } from "./shared/fold-field.js";
 import { findKeys } from "./shared/shortcut.js";
 import { failureIn, needsWhy, takerOf, wantWhy, whoHas, whyOf } from "./shared/failures.js";
@@ -86,13 +88,23 @@ import {
 import { EVENT_IN, UNDER, dayHeadline, placeHead, quietLine, storyEvents, storyKey, storyUnder } from "./story-rows.js";
 import { keeps } from "./keeps.js";
 import { Calendar, VIEWS_PX, titleFits, isView } from "./activity-calendar.js";
+import { dateWords } from "./activity-dates.js";
+import { later, midnight } from "./activity-week.js";
 import { chooses, pretty } from "./shared/pretty.js";
 
 // What the page shows instead of a doc's key. Those are paths, so none can be this.
 export const ACTIVITY = "activity";
-// A week at a time, and fewer of its days once they come to this many entries.
+// How many days are read at a time, and how many matches of a search are on one page.
 const DAYS = 7,
   MOST = 400;
+const MINUTE = 60_000;
+// What a day has of each kind, where it's only named, and what one with none of it says.
+const SAYS = {
+  shipped: { some: (n) => `${n} shipped`, none: "Nothing shipped" },
+  decided: { some: (n) => `${n} decided`, none: "Nothing was decided" },
+  wrong: { some: (n) => `${n} went wrong`, none: "Nothing went wrong" },
+  read: { some: (n) => count(n, "doc"), none: "Nothing came to read" },
+};
 // How many stories make a day busy enough to sort by place.
 const BUSY = 10;
 // How far the pointer goes with the button down, in the window's px, before that's a drag and no press.
@@ -108,6 +120,8 @@ const ROW_TEXT = 14,
   LINE = 20;
 const TITLE = 35, // How tall the line with the page's name is.
   TITLE_TIGHT = 28;
+const HEAD_UNDER = 20, // From what stands over a day to the day.
+  FADED = 0.5; // A kind the day has nothing of, which can still be picked.
 const PAD = 12,
   ROW_PAD = 6,
   GAP = 12,
@@ -220,7 +234,11 @@ export class ActivityPage {
     this.reports = new Map(); // An entry's report file -> its pieces, or null for one that's gone.
     this.reading = null; // The entry whose report is open under it.
     this.wanted = null; // The entry to open once the log is read.
-    this.before = null; // Midnight after the newest day shown, or null for the latest.
+    this.dayAt = null; // Midnight the day shown starts at, or null for today, whichever day that is by now.
+    this.tried = null; // The last day the log was read back for, and when that began, while it's under way.
+    this.bringing = null;
+    this.lead = null; // What the day before the one shown was about, and what that's from.
+    this.before = null; // Midnight after the newest day of a search's matches, or null for the latest.
     this.query = "";
     this.hits = null; // What a search found, and `found` the same with nothing put together.
     this.found = null;
@@ -239,7 +257,7 @@ export class ActivityPage {
     this.pieces.strayed = () => {
       this.aim = null;
     }; // The part an entry asked for starts at, till all over it are measured.
-    this.calendar = new Calendar(this);
+    this.calendar = new Calendar(this, cx);
     this.box = InputState.new({ placeholder: "Search activity" });
     this.finder = new FoldField(this.box);
     const typing = () => keeps.on(this.box, () => ({ page: ACTIVITY, box: "activity" }));
@@ -310,14 +328,16 @@ export class ActivityPage {
   }
 
   // Opens one entry, or only the entries of one kind, or the "week" or "month", or as "shipped/<id>" one among those, for a press in a list that has only them.
-  ask(id, report, cx) {
+  // `day` is the one a page that moved was on, which can be before what a new page reads.
+  ask(id, report, cx, day = null) {
     if (isView(id)) {
       this.calendar.show(id);
       return cx.notify();
     }
     if (id === "all" || kindOf(id)) return this.showKind(kindOf(id) ? id : null, cx);
     const [, kind, one] = /^(\w+)\/(.+)$/.exec(id) ?? [];
-    this.wanted = kindOf(kind) ? { id: one, report, kind } : { id, report };
+    this.wanted = kindOf(kind) ? { id: one, report, kind } : { id, report, day };
+    if (day !== null) this.dayAt = this.asDay(day);
     this.find(cx);
   }
   find(cx) {
@@ -327,8 +347,10 @@ export class ActivityPage {
     const reading = this.reading && this.log.entries.find((one) => one.id === this.reading);
     if (reading) this.fetch(reading, cx);
     if (!this.wanted || !this.log.ready) return;
-    const { id, report, kind = this.kind } = this.wanted,
-      entry = this.log.entries.find((one) => one.id === id);
+    const { id, report, kind = this.kind, day } = this.wanted;
+    if (day != null && this.coming()) return; // It's looked for once that day is read.
+    // What was open can be a story too, which goes by an id of its own once it has more than one entry.
+    const entry = this.log.entries.find((one) => one.id === id) ?? this.told().stories.find((one) => one.id === id);
     if (!entry && (this.reaching || (this.log.more && !(this.log.shownDays >= KEEP_DAYS)))) return this.reachBack(cx);
     this.wanted = null;
     if (!entry) return;
@@ -336,19 +358,17 @@ export class ActivityPage {
     if (isElsewhere(projectIn(entry))) showOnly(null); // The sidebar lists every project's.
     if (!isOurs(projectIn(entry))) this.looseIn = only();
     // Its kind's list has each thing once, so one another session's row stands for, or a question sent back, is only among all of them.
-    const among = kind === entry.kind && this.isListed(entry) ? kind : null;
+    const among = !isStory(entry) && kind === entry.kind && this.isListed(entry) ? kind : null;
     const story = !among && this.told().stories.find((one) => holds(one, id));
     if (story) {
-      const day = this.ours(this.told().stories).filter((one) => one.day === story.day),
-        place = placesOf(day).find(({ stories }) => stories.includes(story))?.name;
+      const those = this.ours(this.told().stories).filter((one) => one.day === story.day),
+        place = placesOf(those).find(({ stories }) => stories.includes(story))?.name;
       if (place) this.wide.add(wideOf({ day: story.day, place }));
     }
+    this.dayAt = this.asDay((story || entry).at);
     this.pick(among);
-    const { at } = story || entry,
-      last = this.week().shown.at(-1);
-    if (last && at < last.at) this.before = this.past(at);
     this.open(id);
-    if (report) this.read(entry, cx);
+    if (report && !isStory(entry)) this.read(entry, cx);
     this.scrollTo = id;
     cx.notify();
   }
@@ -370,15 +390,18 @@ export class ActivityPage {
     );
     return on[kind].some((row) => (isStory(row) ? holds(row, id) : row.id === id));
   }
+  // The newest day that has any of it, since a list elsewhere can show what's from before today.
   showKind(kind, cx) {
     this.latest();
     this.pick(kind);
+    if (kind) this.dayAt = this.asDay(this.newestBefore(later(Date.now(), 1), kind) ?? Date.now());
     this.open(null); // It was opened for something else, and would stand open among these.
     this.toTop = true;
     cx.notify();
   }
   latest() {
     this.calendar.show("day");
+    this.dayAt = null;
     this.before = null;
     this.query = "";
     this.hits = null;
@@ -387,11 +410,19 @@ export class ActivityPage {
   }
   // What's open, for the page to take along when it moves.
   place() {
-    const { view, month, end } = this.calendar;
+    const { view, month, end } = this.calendar,
+      isOther = view === "day" && this.dayAt !== null;
+    // One left open on another day isn't on screen, so it's not what to go to.
+    const isShown = view !== "day" || !this.log.ready || this.listed().parts.some(({ row }) => row && this.isOpen(row)),
+      id = isShown ? this.opened : null;
     return {
-      id: this.opened,
-      report: Boolean(this.opened) && this.reading === this.opened,
-      ...(view !== "day" && { view, from: view === "month" ? month.start : end }),
+      id,
+      report: Boolean(id) && this.reading === id,
+      ...(id && isOther && !this.hits && { day: this.dayAt }),
+      ...((view !== "day" || (isOther && !id)) && {
+        view,
+        from: view === "month" ? month.start : view === "week" ? end : this.dayAt,
+      }),
     };
   }
   open(id) {
@@ -437,7 +468,7 @@ export class ActivityPage {
     }
     cx.notify();
   }
-  // Folds the search back to its icon. One with nothing typed leaves the page at the week it's on.
+  // Folds the search back to its icon. The page is at the day it was on.
   clear(cx) {
     this.finder.shut();
     this.handBack?.();
@@ -501,26 +532,21 @@ export class ActivityPage {
     return ours(entries, projectIn, this.looseIn === only());
   }
   // What of the log the page lists, from its top.
-  listing(entries, before = this.before) {
-    return this.ours(entries).filter(
-      (entry) => (before === null || entry.at < before) && (!this.kind || entry.kind === this.kind),
-    );
+  listing(entries) {
+    const [from, to] = this.hits ? [0, this.before ?? Infinity] : this.span();
+    return this.ours(entries).filter(({ at, kind }) => at >= from && at < to && (!this.kind || kind === this.kind));
   }
-  // The entries on this page, as whole days, and whether any are older. What a search finds takes as
-  // many days as fit.
-  week() {
-    const all = this.ours(this.hits ? this.found : this.told().single),
+  // Matches of a search as whole days, as many as fit on a page, and whether any are older.
+  matches() {
+    const all = this.ours(this.found),
       first = this.before ? all.findIndex((entry) => entry.at < this.before) : 0,
       from = first < 0 ? all.length : first,
       shown = [];
     let day = null,
-      days = 0,
       whole = 0;
     for (let i = from; i < all.length; i++) {
       if (dayOf(all[i].at) !== day) {
-        if (!this.hits && days === DAYS) break;
         day = dayOf(all[i].at);
-        days += 1;
         whole = shown.length;
       }
       shown.push(all[i]);
@@ -529,20 +555,140 @@ export class ActivityPage {
         break;
       }
     }
-    return { shown, more: this.log.more || from + shown.length < all.length };
+    return { all: shown, more: this.log.more || from + shown.length < all.length };
   }
-  // Goes past days with nothing to show, which can hold only messages that never went out.
+
+  // ---- the day shown
+
+  shownDay() {
+    return this.dayAt ?? midnight(Date.now());
+  }
+  span(at = this.shownDay()) {
+    return [at, later(at, 1)];
+  }
+  // A time as the day it's on, or null for today.
+  asDay(at) {
+    return daysAgo(at, Date.now()) <= 0 ? null : midnight(at);
+  }
+  // Whether the log has been read as far back as the day that starts then.
+  isIn(at) {
+    return !this.log.more || this.log.since <= at;
+  }
+  // Whether the day shown is still to come, or couldn't be read.
+  coming() {
+    return this.log.ready && !this.hits && !this.isIn(this.shownDay()) && !this.isMissing();
+  }
+  isMissing() {
+    const at = this.shownDay();
+    return !this.bringing && (this.isIn(at) ? this.log.lost.has(dayOf(at)) : this.tried === at);
+  }
+  // The days the log has read anything of, for what can be picked in the small month.
+  daysKnown() {
+    const { single, stories } = this.told();
+    return new Set([...this.ours(single).map(({ at }) => dayOf(at)), ...this.ours(stories).map(({ day }) => day)]);
+  }
+  // When the last thing before `at` was, or the last of one kind, as far as the log has been read.
+  newestBefore(at, kind = null) {
+    const { single, stories } = this.told(),
+      // The newest is first, so it stops at the one it's after instead of going through months of them.
+      last = (rows) =>
+        rows.find((row) => row.at < at && (!kind || (row.kind === kind && !row.back)) && this.ours([row]).length)?.at ??
+        0;
+    return oneRead(() => Math.max(last(single), kind ? 0 : last(stories))) || null;
+  }
+  // Whether the arrows have somewhere to go. Every draw asks.
+  steps() {
+    if (this.hits || !this.log.ready) return { before: false, after: false };
+    return { before: this.log.more || !this.listed().isFirst, after: this.dayAt !== null };
+  }
+  // Goes to the day `at` is on, with what's picked still picked.
+  goDay(at, cx) {
+    this.dayAt = this.asDay(at);
+    this.open(null);
+    this.tried = null;
+    this.toTop = true;
+    this.bring(cx);
+    cx.notify();
+  }
+  // Reads the day shown where the log hasn't yet, and the ones before it once it's the oldest read, so the way on has a name. A draw asks,
+  // so one that Herdr ended partway is begun again.
+  bring(cx) {
+    const at = this.shownDay(),
+      { log } = this;
+    if (!log.ready || !log.more || log.since < at) return;
+    if (this.tried === at && !(this.bringing && Date.now() - this.bringing >= ENDED_MS)) return;
+    const began = (this.bringing = Date.now());
+    this.tried = at;
+    cx.spawn(async (cx) => {
+      try {
+        await this.calendar.reach(later(at, -DAYS), cx);
+      } catch {
+        // The page says so where the day would be.
+      } finally {
+        if (this.bringing === began) this.bringing = null;
+        this.find(cx);
+        cx.notify();
+      }
+    });
+  }
+  // Tries a day that couldn't be read once more. Where only its own file wouldn't open, the log has been read past it already.
+  again(cx) {
+    if (!this.isIn(this.shownDay())) {
+      this.tried = null;
+      return this.bring(cx);
+    }
+    cx.spawn(async (cx) => {
+      await this.log.load(cx);
+      cx.notify();
+    });
+  }
+  // What the day that starts at `at` was about, in a few words. Worked out in a timer, since a draw has no time for it.
+  leadOf(at, cx) {
+    const from = [at, this.log.entries, this.log.summaries, this.told(), only(), this.looseIn],
+      isNow = this.lead?.from.every((one, i) => one === from[i]);
+    if (!isNow && !this.leading) {
+      this.leading = true;
+      cx.timer.after(0, (cx) => {
+        this.leading = false;
+        this.lead = { from, says: this.calendar.month.digest(dayOf(at))?.says ?? "" };
+        cx.notify();
+      });
+    }
+    return this.lead?.from[0] === at ? this.lead.says : "";
+  }
+  // Today is another day once midnight has passed, with nothing else to draw the page then. It looks each minute, since a timer stands still
+  // while the computer sleeps.
+  overnight(shows, cx) {
+    if (this.watchesDay || checking()) return;
+    this.watchesDay = true;
+    const day = dayOf(Date.now()),
+      left = later(Date.now(), 1) - Date.now();
+    cx.timer.after(Math.min(MINUTE, left + 50), (cx) => {
+      this.watchesDay = false;
+      if (!shows()) return;
+      if (dayOf(Date.now()) === day) this.overnight(shows, cx);
+      else cx.notify();
+    });
+  }
+  // Older matches of a search, or the last day before this one that has something of what's picked, which can be further back than was read.
   earlier(cx) {
-    const last = this.week().shown.at(-1),
-      before = last ? new Date(last.at).setHours(0, 0, 0, 0) : this.before;
-    const older = () => this.ours(this.log.entries).some((entry) => before === null || entry.at < before);
+    if (this.hits) {
+      const last = this.matches().all.at(-1);
+      return this.goTo(last ? midnight(last.at) : this.before, cx);
+    }
+    const at = this.shownDay(),
+      { kind, turn } = this,
+      older = () => this.newestBefore(at, kind),
+      // You went on to another day meanwhile, or to another list.
+      isLeft = () => this.shownDay() !== at || this.kind !== kind || this.turn !== turn || this.calendar.view !== "day";
+    if (older() !== null) return this.goDay(older(), cx);
     cx.spawn(async (cx) => {
       do {
         this.log.days += DAYS;
         await this.log.load(cx);
-      } while (this.log.more && !older());
-      await ready(this.listing(this.log.entries, before).slice(0, SCREENFUL), cx);
-      if (older()) this.goTo(before, cx);
+      } while (!isLeft() && this.log.more && older() === null);
+      if (isLeft()) return cx.notify();
+      if (older() !== null) this.goDay(older(), cx);
       else cx.notify();
     });
   }
@@ -550,12 +696,11 @@ export class ActivityPage {
   toDay(at, cx) {
     this.latest();
     this.pick(null);
-    this.open(null);
-    this.goTo(this.past(at), cx);
+    this.goDay(at, cx);
   }
   toStory(story, cx) {
     this.latest();
-    this.before = this.past(story.at);
+    this.dayAt = this.asDay(story.at);
     const place = placesOf(this.ours(this.told().stories).filter(({ day }) => day === story.day)).find(({ stories }) =>
       stories.includes(story),
     )?.name;
@@ -564,10 +709,6 @@ export class ActivityPage {
     this.open(story.id);
     this.scrollTo = story.id;
     cx.notify();
-  }
-  // The midnight after a day, or null for today, whose page is the latest.
-  past(at) {
-    return daysAgo(at, Date.now()) <= 0 ? null : new Date(at).setHours(24, 0, 0, 0);
   }
   goTo(before, cx) {
     this.before = before;
@@ -584,6 +725,7 @@ export class ActivityPage {
   }
   left(cx) {
     this.visit = null;
+    if (this.calendar.dates.open) this.calendar.dates.setOpen(false, cx);
     this.views.leave(cx);
   }
 
@@ -605,34 +747,47 @@ export class ActivityPage {
       this.log.summaries,
       [...this.wide].join(),
       this.told(),
-      this.before === null && !this.hits && !this.kind ? this.lineAt() : null,
+      !this.hits && !this.kind ? this.lineAt() : null,
+      this.dayAt,
+      this.coming(),
+      this.isMissing(),
     ];
     if (this.list?.from.every((one, i) => one === from[i])) return this.list;
-    const { shown: all, more } = this.week(),
-      days = new Set(all.map((row) => dayOf(row.at))),
+    const searching = Boolean(this.hits),
+      [starts, ends] = this.span(),
+      on = dayOf(starts),
+      within = ({ at }) => at >= starts && at < ends;
+    const { all, more } = searching
+        ? this.matches()
+        : { all: this.ours(this.told().single.filter(within)), more: this.log.more },
+      days = searching ? new Set(all.map((row) => dayOf(row.at))) : new Set([on]),
       found = this.kindsBy(all),
-      // The numbers over the page are the newest day's, which stands right under them, and a search's are all it found.
-      counted = this.hits ? found : found.slice(0, 1),
-      many = this.hits ? all.length : counted.reduce((sum, kinds) => sum + manyIn(kinds), 0),
-      kinds = KINDS.filter(({ id }) => found.some((kinds) => kinds[id].length)).map((kind) => [
-        kind,
-        counted.reduce((sum, kinds) => sum + kinds[kind.id].length, 0),
-      ]);
+      many = searching ? all.length : found.reduce((sum, kinds) => sum + manyIn(kinds), 0),
+      // A day has every kind over it, also those it has nothing of, so they stand still as you go from day to day.
+      kinds = KINDS.filter(({ id }) =>
+        searching ? found.some((kinds) => kinds[id].length) : this.log.entries.length > 0,
+      ).map((kind) => [kind, found.reduce((sum, kinds) => sum + kinds[kind.id].length, 0)]);
     const kind = kinds.some(([one]) => one.id === this.kind) ? this.kind : null,
-      byStory = !kind && !this.hits;
+      byStory = !kind && !searching;
     const shown = byStory
-      ? this.ours(this.told().stories.filter(({ day }) => days.has(day)))
+      ? this.ours(this.told().stories.filter(({ day }) => day === on))
       : kind
         ? found.flatMap((kinds) => kinds[kind])
         : this.ours(this.hits).filter((row) => days.has(dayOf(row.at)));
+    // The last day before it that has any of what's picked, for the way on.
+    const older = searching ? null : this.newestBefore(starts, kind),
+      isFirst = !searching && !more && (kind ? this.newestBefore(starts) : older) === null;
     // What's new comes first, over the line, and what you've seen is sorted as it always is.
-    const line = byStory ? from.at(-1) : null,
-      lined = line && shown.some((row) => row.at > line && hasNews(row)) ? lineDay([...days], line) : null;
+    const line = byStory ? this.lineAt() : null,
+      lined =
+        line && shown.some((row) => row.at > line && hasNews(row))
+          ? lineDay([on, ...(older === null ? [] : [dayOf(older)])], line)
+          : null;
     const rows = [...Map.groupBy(shown, (row) => dayOf(row.at)).entries()].flatMap(([day, those]) => {
       const summary = byStory && those.length >= SUMS_UP && this.saysOf(day, today);
       const { fresh, seen: some } = divided(those, day === lined ? line : null);
       return [
-        { key: `day-${day}`, day: those[0].at, many: kind ? those.length : 0, over: Boolean(summary) },
+        ...(searching ? [{ key: `day-${day}`, day: those[0].at, many: kind ? those.length : 0 }] : []),
         ...(summary ? [{ key: `summary-${day}`, summary }] : []),
         ...(day === lined ? [...fresh.map(rowPart), { key: `since-${line}`, since: line }] : []),
         ...(byStory && some.length >= BUSY ? this.placed(day, some) : some.map(rowPart)),
@@ -641,8 +796,11 @@ export class ActivityPage {
     this.usual = usualIn(this, "activity", shown.map(projectIn));
     // Its parts from the top: the page's head, each day's heading, each entry, and its foot. The entries under a day go in
     // blocks, counted from its end so a new entry leaves the full ones as they are.
+    const isNone = !searching && !shown.length && this.log.entries.length > 0 && !this.coming(),
+      none = isNone && this.noneSays(kind);
     const parts = [
       { key: "head" },
+      ...(none ? [{ key: `none-${none}`, none }] : []),
       ...rows.map((part, i) => (part.row ? { ...part, last: !part.lined || !rows[i + 1]?.lined } : part)),
       { key: "foot" },
     ];
@@ -656,13 +814,33 @@ export class ActivityPage {
       parts[i].block = block;
     }
     // Of the same days, and of the kind that's picked.
-    const first = all.length && more ? new Date(all.at(-1).at).setHours(0, 0, 0, 0) : 0,
-      loose = unplaced(this.hits ? this.found : this.log.entries, projectIn).filter(
-        (entry) =>
-          entry.at >= first && (this.before === null || entry.at < this.before) && (!kind || entry.kind === kind),
+    const [first, last] = searching
+        ? [all.length && more ? midnight(all.at(-1).at) : 0, this.before ?? Infinity]
+        : [starts, ends],
+      loose = unplaced(
+        (searching ? this.found : this.log.entries).filter(
+          (entry) => entry.at >= first && entry.at < last && (!kind || entry.kind === kind),
+        ),
+        projectIn,
       ).length;
-    const keys = parts.map((part) => part.key);
-    return (this.list = { from, all, many, more, kinds, kind, parts, loose, keys });
+    const keys = parts.map((part) => part.key),
+      way = older === null ? null : { at: midnight(older), says: kind ? this.kindSays(kind, older) : null };
+    return (this.list = { from, all, many, more, kinds, kind, parts, loose, keys, way, isFirst });
+  }
+  // How much of one kind the day `at` is on has.
+  kindSays(kind, at) {
+    const [from, to] = this.span(midnight(at)),
+      [kinds] = this.kindsBy(this.ours(this.told().single.filter((row) => row.at >= from && row.at < to)));
+    return SAYS[kind].some(kinds[kind].length);
+  }
+  // A day with nothing on it, or nothing of what's picked.
+  noneSays(kind) {
+    if (this.isMissing()) return "Couldn't read that day.";
+    const at = this.shownDay(),
+      days = daysAgo(at, Date.now()),
+      on = ["today", "yesterday"][days] ?? `on ${longDay(at)}`,
+      from = only() ? ` in ${only()}` : "";
+    return kind ? `${SAYS[kind].none}${from} ${on}.` : `Nothing${days ? "" : " yet"}${from} ${on}.`;
   }
 
   // What each of the days in these rows has of each kind, the newest day first, as what counts today everywhere has it.
@@ -696,10 +874,13 @@ export class ActivityPage {
   render(t, scroll, layout, docs, cx) {
     return this.views.drawing(cx, () => this.draw(t, scroll, layout, docs, cx));
   }
+  // Whether there's anything to go through. An empty log can still be on its week, which a command opened, and that needs its way back.
+  hasDays() {
+    return this.log.entries.length > 0 || this.waiting() || this.calendar.view !== "day";
+  }
   // The page's name, its search and the switch between its views, the same in each so that nothing moves under the pointer.
   title(t, { column, tight }) {
-    // An empty log can still be on its week, which a command opened, and that needs its way back.
-    const any = this.log.entries.length > 0 || this.waiting() || this.calendar.view !== "day",
+    const any = this.hasDays(),
       gap = tight ? 8 : 16,
       under = any && tight && !titleFits(column),
       row = h_flex()
@@ -740,32 +921,34 @@ export class ActivityPage {
   waiting() {
     return !this.log.ready && !this.log.failed;
   }
-  // The page before it's read: its row of kinds, a day, and entries over two lines each, in their places.
+  // The page before it's read: its row of kinds, and entries over two lines each, in their places. A day that's still to come has its kinds,
+  // so it's the entries alone, under all that stands over them.
   bars(t, { left, column, tight, top }) {
     const under = tight && !titleFits(column),
-      small = Math.min(1, column / 700);
+      small = Math.min(1, column / 700),
+      gap = tight ? 12 : 18;
+    if (this.waiting() || this.coming()) this.startsUp = this.waiting();
     return div()
       .absolute()
-      .top(top + (under ? TITLE_TIGHT + 10 + ROW : tight ? ROW : TITLE) + (tight ? 12 : 18))
+      .top(
+        this.startsUp
+          ? top + (under ? TITLE_TIGHT + 10 + ROW : tight ? ROW : TITLE) + 2 * gap + ROW
+          : (this.heights.get("head") ?? 0),
+      )
       .left(left)
       .w(column)
-      .h(ROW + 56 + ROWS * (LINE + UNDER + 2 * ROW_PAD))
+      .h(2 * ROW + 56 + ROWS * (LINE + UNDER + 2 * ROW_PAD))
       .children(
         this.waits.bars("activity-wait", () =>
           v_flex()
-            .when(localStorage.getItem("activity.kinds") !== "none", (el) =>
+            .when(this.startsUp && localStorage.getItem("activity.kinds") !== "none", (el) =>
               el.child(
                 h_flex()
+                  .flex_wrap()
                   .gap(6)
-                  .pb(tight ? 12 : 18)
-                  .children([44, 92, 104, 78].map((wide) => block(t, wide, ROW, lookOf(t).corner))),
+                  .pb(HEAD_UNDER)
+                  .children([44, 104, 92, 114, 86].map((wide) => block(t, wide, ROW, lookOf(t).corner))),
               ),
-            )
-            .child(
-              h_flex()
-                .pt(10)
-                .pb(10)
-                .child(bar(t, 64, 18, 18)),
             )
             .children(
               Array.from({ length: ROWS }, (_, i) =>
@@ -795,15 +978,17 @@ export class ActivityPage {
   }
   draw(t, scroll, layout, docs, cx) {
     this.calendar.size(layout);
-    this.waits.look(this.waiting(), cx);
+    this.overnight(docs.shows, cx);
+    this.bring(cx);
+    this.waits.look(this.waiting() || this.coming(), cx);
     if (this.calendar.view !== "day" && this.log.ready) return this.calendar.draw(t, layout, docs, cx);
     const { left, column, tight, top, height } = layout,
-      { all, many, more, kinds, kind, parts, loose } = this.listed(),
+      { all, many, more, kinds, kind, parts, loose, way } = this.listed(),
       searching = Boolean(this.hits);
     this.live = running();
     // For the bars of the next start: whether the kinds are over the days.
-    if (this.log.ready && !searching && this.before === null) {
-      const has = kinds.length > 1 ? "some" : "none";
+    if (this.log.ready && !searching) {
+      const has = kinds.length ? "some" : "none";
       if (has !== this.hadKinds) localStorage.setItem("activity.kinds", (this.hadKinds = has));
     }
     const head = () =>
@@ -811,16 +996,9 @@ export class ActivityPage {
         .w(column)
         .pt(top)
         .gap(tight ? 12 : 18)
+        .when(!searching, (el) => el.pb(HEAD_UNDER))
         .child(this.title(t, layout))
-        .when(this.log.ready && !searching && Boolean(only()) && !all.length && this.before === null, (el) =>
-          el.child(
-            div()
-              .text_size(16)
-              .line_height(1.45)
-              .text_color(t.muted)
-              .child(pretty(`Nothing from ${only()} this week.`)),
-          ),
-        )
+        .when(this.hasDays(), (el) => el.child(this.calendar.bar(t, layout, cx)))
         .when(this.log.failed && !this.log.ready, (el) =>
           el.child(
             v_flex()
@@ -849,7 +1027,7 @@ export class ActivityPage {
               .child(pretty("What your agents ship, what you decide and what goes wrong shows up here.")),
           ),
         )
-        .when(kinds.length > 1, (el) =>
+        .when(kinds.length > (searching ? 1 : 0), (el) =>
           el.child(
             h_flex()
               .flex_wrap()
@@ -875,21 +1053,22 @@ export class ActivityPage {
               ),
           ),
         )
-        .when(this.before !== null, (el) =>
+        .when(searching && this.before !== null, (el) =>
           el.child(
             h_flex().child(
               hung(textButton("activity-latest", "Latest", t, (cx) => this.goTo(null, cx), null, true)).map(
-                tipOn(t, "activity-latest", "Back to the newest day"),
+                tipOn(t, "activity-latest", "Back to the newest matches"),
               ),
             ),
           ),
         );
     const foot = () =>
-      h_flex()
+      v_flex()
         .w(column)
         .pt(20)
         .pb(64)
         .gap(12)
+        .items_start()
         .when(loose > 0, (el) => {
           const shown = this.looseIn === only();
           return el.child(
@@ -906,13 +1085,14 @@ export class ActivityPage {
             ),
           );
         })
-        .when(more, (el) =>
+        .when(more && !way && !this.coming(), (el) =>
           el.child(
             (loose > 0 ? (one) => one : hung)(
               textButton("activity-earlier", "Earlier", t, (cx) => this.earlier(cx), null, true),
-            ).map(tipOn(t, "activity-earlier", searching ? "Show older matches" : "Show the week before")),
+            ).map(tipOn(t, "activity-earlier", searching ? "Show older matches" : "Find the last day before this one")),
           ),
         );
+    const end = () => foot().when(Boolean(way) && !this.coming(), (el) => el.child(this.way(t, way, layout, cx)));
     const make = (t, part) =>
       part.row
         ? this.row(t, part, layout, docs)
@@ -922,15 +1102,17 @@ export class ActivityPage {
             ? this.folded(t, part.folded, column)
             : part.day
               ? this.day(t, part, column)
-              : part.since
-                ? sinceLine(t, part.since, { size: ROW_TEXT, gap: GAP })
-                    .w(column)
-                    .h(LINE + 2 * ROW_PAD)
-                : part.summary
-                  ? dayHeadline(t, part.summary, column)
-                  : part.key === "head"
-                    ? head()
-                    : foot();
+              : part.none
+                ? this.none(t, part.none, cx)
+                : part.since
+                  ? sinceLine(t, part.since, { size: ROW_TEXT, gap: GAP })
+                      .w(column)
+                      .h(LINE + 2 * ROW_PAD)
+                  : part.summary
+                    ? dayHeadline(t, part.summary, column)
+                    : part.key === "head"
+                      ? head()
+                      : end();
     const list = this.near(
       t,
       scroll,
@@ -980,7 +1162,9 @@ export class ActivityPage {
           })
           .children(this.log.ready || this.anchor ? down(scroll, this.anchor && scrollAnchor(this.anchor)) : []) // What the page scrolls to.
           .children(this.anchor ? [] : [div().absolute().size(0)])
-          .children(list),
+          .children(
+            this.waits.wait ? [list[0], this.waits.fade(v_flex().id("activity-came").children(list.slice(1)))] : list,
+          ),
       )
       .child(this.bars(t, layout))
       .children(scrollBar(t, "activity-list", scroll));
@@ -1181,6 +1365,39 @@ export class ActivityPage {
     return list;
   }
 
+  // Where a day with nothing on it would have its rows.
+  none(t, says, cx) {
+    return v_flex()
+      .gap(12)
+      .items_start()
+      .pt(ROW_PAD)
+      .child(div().text_size(ROW_TEXT).line_height(`${LINE}px`).text_color(t.muted).child(pretty(says)))
+      .when(this.isMissing(), (el) =>
+        el.child(textButton("activity-again", "Try again", t, () => this.onPage((cx) => this.again(cx)))),
+      );
+  }
+  // The way on at the end of a day: the one before it, and what that was about or how much of the picked kind it has. Its arrow stands in the
+  // icons' column and is the one over the page that goes the same way.
+  way(t, { at, says }, { column, tight }, cx) {
+    const words = says ?? this.leadOf(at, cx),
+      name = dateWords(at, Date.now(), tight),
+      room = column - ICON - GAP - textPx(name, ROW_TEXT) - GAP;
+    return lit(t, "activity-earlier", h_flex(), { color: t.hover, press: t.selected })
+      .w(column + 2 * PAD)
+      .ml(-PAD)
+      .px(PAD)
+      .h(LINE + 2 * ROW_PAD)
+      .gap(GAP)
+      .items_center()
+      .cursor_pointer()
+      .text_size(ROW_TEXT)
+      .on_click(() => this.onPage((cx) => this.goDay(at, cx)))
+      .when(textPx(words, ROW_TEXT) > room, (el) => el.map(tipOn(t, "activity-earlier", words)))
+      .child(svg("mods/tc-docs/arrow-left.svg").size(ICON).flex_none().text_color(t.muted))
+      .child(div().flex_none().font_medium().text_color(t.muted).child(name))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(words));
+  }
+
   chip(t, kind, label, count, on) {
     return lit(t, `activity-kind-${kind ?? "all"}`, h_flex(), on ? { color: NO_FILL } : more(t))
       .h(ROW)
@@ -1199,6 +1416,7 @@ export class ActivityPage {
         this.pick(on ? null : kind);
         cx.notify();
       })
+      .when(Boolean(kind) && !count && !on && !this.coming(), (el) => el.opacity(FADED))
       .when(Boolean(kind), (el) => el.child(kindIcon(t, kind)))
       .child(label)
       .when(count > 0, (el) =>
@@ -1210,24 +1428,18 @@ export class ActivityPage {
       );
   }
 
-  // `many` is how many rows a list of one kind has under it.
-  // Over a headline it's only the date of it, so the news is the largest thing in the day.
-  day(t, { day: at, many, over }, column) {
+  // Over a day of what a search found. `many` is how many rows a list of one kind has under it.
+  day(t, { day: at, many }, column) {
     const near = ["Today", "Yesterday"][daysAgo(at, Date.now())],
       [name, date] = near ? [near, longDay(at)] : longDay(at).split(", ");
     return h_flex()
       .w(column)
       .pt(28)
-      .pb(over ? 6 : 10)
+      .pb(10)
       .gap(8)
       .items_baseline()
-      .text_size(over ? 14 : 18)
-      .child(
-        div()
-          .font_semibold()
-          .text_color(over ? t.muted : t.foreground)
-          .child(name),
-      )
+      .text_size(18)
+      .child(div().font_semibold().text_color(t.foreground).child(name))
       .child(div().text_size(14).text_color(t.dim).child(date))
       .when(many > 0, (el) => el.child(div().text_size(14).text_color(t.dim).child(figures(many, TEXT))));
   }
