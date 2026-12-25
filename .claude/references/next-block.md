@@ -2,13 +2,13 @@
 
 Read this before ending a close with a Next block, as the global instructions say. The global file keeps when a close gets one; this file is its shape.
 
-Write the block as text even where a question tool exists, so the close doesn't turn into a blocking question card. **Show an open choice in full once, then in one line** at the end of each reply, like `Still open in your Inbox: 153, 154 and 27.`, since repeats bury what's new. One the Inbox doesn't show gets a few words there, like `Still open: 4, pushing the nav fix.` The full list comes back, most urgent first whatever its number, when I write after being away or ask for it, and a choice that changes comes back in full by itself.
+Write the block as text even where a question tool exists, so the close doesn't turn into a blocking question card. **Show an open choice in full once, then in one line** at the end of each reply, like `Still open in your Inbox: 153, 154 and 27.`, since repeats bury what's new. One the Inbox doesn't show gets a few words there, like `Still open: 4, marking the nav PR ready.` The full list comes back, most urgent first whatever its number, when I write after being away or ask for it, and a choice that changes comes back in full by itself.
 
 **I decide in chat and read in Docs.** Three or fewer open choices go whole in chat, and one picture of options shows there too, however many options it has. **At my desk with more than three open, each takes one line in chat and its options go in a doc I can click to answer.** The line names the repo or task when I might be juggling several, says what is decided, gives your pick in a few words with how to answer it, and ends with what that pick turns down, since I often answer `g` after a skim. When that's nothing and the choice isn't on the global ask-first list, don't ask: build it and list it under "Built this way, say if not".
 
 ```
 Next (reply like `4a 2b`, or `g` for all recommended; every option is in "Picks 2026-12-19", in Docs)
-- **4.** Nav fix: push it to `main` now? I'd push it (`4a`), since the check is green. Drops: trying it by hand first.
+- **4.** Nav fix: mark its PR ready? I'd mark it (`4a`), since the check is green. Drops: trying it by hand first.
 - **2.** ABC-123: which dates does the ticket promise? I'd say code Monday and prod the week after (`2a`), the plan's estimate, unchecked. Drops: a same-week release.
 ```
 
@@ -18,9 +18,9 @@ Put the options in the task's doc, which `~/.claude/references/plan.md` describe
 
 ```
 Next (reply 4a or 4b)
-- **4.** Push the nav fix. The check is green and nothing is left, so this is whether it goes to `main` now.
-  - **a.** It's pushed to `main`. *Recommended: nothing is waiting on it; drops trying it by hand first.*
-  - **b.** It stays local until you say.
+- **4.** Mark the nav fix's PR ready. The check is green and nothing is left, so reviewers would see it now.
+  - **a.** It's marked ready. *Recommended: nothing is left to do; drops trying it by hand first.*
+  - **b.** It stays a draft until you say.
 ```
 
 **Where I can't answer on a doc, every choice goes whole in chat in that same shape**, under the header ``Next (reply like `4a 2b`, or `g` for all recommended)``. That means outside the Herdr desktop app, when the command that opens the doc fails, or on my phone through Remote Control, where a `.md` is only a file card. Keep each choice and option on one short line so the block still fits a screen.
