@@ -51,6 +51,8 @@ export class CodeView {
     this.width = width;
     this.under = [];
     this.lit = null; // The line a card is about, from 0.
+    this.waves = []; // Letters something is wrong with, as { line, at, to, isWarning }.
+    this.points = false; // Whether the pointer is on something else to press.
     this.link = null; // The name a click would go from, as { line, from, to }.
   }
 
@@ -127,6 +129,10 @@ export class CodeView {
     }
     const top = layout.topOfLine(line) - this.y;
     return { top, foot: top + (code.rowOf(line + 1) - code.rowOf(line)) * layout.pitch };
+  }
+  // How much stands under it.
+  underOf(line) {
+    return this.under.find((one) => one.line === line)?.height ?? 0;
   }
   // And from which px to which some of its letters are.
   wordBox(line, from, to) {
@@ -263,7 +269,7 @@ export class CodeView {
       .min_h(0)
       .relative()
       .overflow_hidden()
-      .map((el) => (this.link ? el.cursor_pointer() : el.cursor_text()))
+      .map((el) => (this.link || this.points ? el.cursor_pointer() : el.cursor_text()))
       .on_size_change((now, cx) => {
         const room = now.height / zoom();
         if (Math.abs(room - this.room) < 0.5) return;
@@ -359,7 +365,7 @@ export class CodeView {
       behind.push(...this.litUp(look, row, to, top));
       numbers.push(put(div(), said).left(LEFT).text_color(t.muted));
       words.push(...this.picked(look, row, to, top), ...this.guides(look, row, to, top));
-      words.push(...this.linked(look, row, to, top));
+      words.push(...this.linked(look, row, to, top), ...this.waved(look, row, to, top));
       for (const one of code.squares(row, to))
         words.push(
           colorSquare(t, one.color)
@@ -378,7 +384,10 @@ export class CodeView {
             .whitespace_nowrap()
             .children(one.pieces.map(({ text, kind }) => div().flex_none().text_color(look.colors[kind]).child(text))),
         );
-      if (under && under.row < to)
+      if (under && under.row < to) {
+        // The lines at each step in go on past it.
+        for (let k = code.deepAt(under.line, this.indent) - 1; k > 0; k--)
+          words.push(this.guide(t, k, under.at - y, under.height));
         box.child(
           div()
             .absolute()
@@ -388,6 +397,7 @@ export class CodeView {
             .h(under.height)
             .child(under.draw(look, this)),
         );
+      }
       row = to;
     }
     return box
@@ -443,6 +453,31 @@ export class CodeView {
         .bg(colors[kind]),
     ];
   }
+  // A wavy one under what's wrong, as far as the end of the row it starts in. Herdr draws one only under text, so it's under spaces.
+  waved({ t, pitch, size }, from, to, top) {
+    const { code } = this;
+    return this.waves.flatMap(({ line, at, to: end, isWarning }) => {
+      if (line >= code.count) return [];
+      const start = code.drawnAt(line, at),
+        { row, across } = code.placeOf(line, start);
+      if (row < from || row >= to) return [];
+      const last = code.part(line, row - code.rowOf(line)).to,
+        long = Math.max(1, Math.min(code.drawnAt(line, end), last, code.line(line).length) - start);
+      return [
+        div()
+          .absolute()
+          .top(top + (row - from) * pitch)
+          .left(across * this.letter)
+          .h(pitch)
+          .whitespace_nowrap()
+          .text_size(size)
+          .text_color(isWarning ? t.changed : t.error)
+          .underline()
+          .text_decoration_wavy()
+          .child("\u00a0".repeat(long)),
+      ];
+    });
+  }
   // What's picked, behind the words.
   picked({ t, pitch }, from, to, top) {
     const [a, b] = inOrder(this.anchor, this.caret);
@@ -475,6 +510,16 @@ export class CodeView {
     }
     return out;
   }
+  guide(t, nth, top, tall) {
+    return div()
+      .absolute()
+      .top(top)
+      .left(nth * this.indent * this.letter)
+      .w(1)
+      .h(tall)
+      .opacity(0.7)
+      .bg(t.border);
+  }
   // The thin lines at each step in, as Herdr's box has them.
   guides({ t, pitch }, from, to, top) {
     const { code, indent } = this,
@@ -485,16 +530,7 @@ export class CodeView {
         const began = open.pop();
         // The first would stand right beside the numbers.
         if (!open.length) continue;
-        out.push(
-          div()
-            .absolute()
-            .top(top + (began - from) * pitch)
-            .left(open.length * indent * this.letter)
-            .w(1)
-            .h((row - began) * pitch)
-            .opacity(0.7)
-            .bg(t.border),
-        );
+        out.push(this.guide(t, open.length, top + (began - from) * pitch, (row - began) * pitch));
       }
     };
     let row = from;

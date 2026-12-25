@@ -38,6 +38,11 @@
 // - Ctrl held over a name in the code, Cmd on a Mac, shows its definition's first lines and how often it's used (name-peek.js). A click goes
 //   there, with its uses in the tree's place, and Back returns to the same spot. It goes by the words alone, with Git's search for the other files
 //   (names.js), so nothing has to run for it, and a name it can't place has no line under it. An import's path opens that file.
+// - What the project's own checks say about the open file stands under its line, in plain words, with a wavy line under the letters it's
+//   about (problems.js). The type checker, the linter and Dart's analyzer are run by check-file.mjs, once a file you read has stood still for
+//   a moment, never while you type, and only in a project you've told Claude Code to trust, since a linter's settings are code. A press on a
+//   note shows the check's own words. The header says how many there are, and a press on that goes to the next. "Check for problems" in
+//   the "…" menu does it again, and its tooltip says how the last one went.
 // - Page or Code: a Markdown file opens as a page, drawn as Docs draws one (shared/page.js), with a
 //   switch to its source, remembered for each file until the panel reloads. A link to another file
 //   opens it here, and Back returns to the page it was on, at the same place. A search's line is
@@ -211,6 +216,7 @@ import { CodeView, LEFT, TOP, codePitch } from "./code-view.js";
 import { lastChanged, stretch } from "./edit.js";
 import { Editing, unsavedDot, wasOpen } from "./editing.js";
 import { History } from "./history.js";
+import { Problems } from "./problems.js";
 import { NamePeek } from "./name-peek.js";
 import { SideList } from "./side-list.js";
 import { WhoWrote } from "./who-wrote.js";
@@ -481,6 +487,7 @@ export default class Files extends View {
     this.edit = new Editing(this, keeps);
     this.who = new WhoWrote(this);
     this.names = new NamePeek(this);
+    this.problems = new Problems(this);
     this.side = new SideList(this);
     this.history = new History(this);
     this.pinned = null;
@@ -576,6 +583,7 @@ export default class Files extends View {
     cx.timer.every(500, (cx) => {
       resolveRoots(this, cx);
       this.edit.tick(cx);
+      this.problems.tick(cx);
       this.refreshIfDue(cx);
       this.picker.menu.closeIfLeft(cx);
       this.viewMenu.closeIfLeft(cx);
@@ -1034,6 +1042,7 @@ export default class Files extends View {
     if (visiting) {
       this.who.gone();
       this.names.gone();
+      this.problems.gone();
       this.side.close();
       if (this.context) {
         this.saved.set(this.context.key, { folders: this.folders, file: this.file });
@@ -1300,6 +1309,7 @@ export default class Files extends View {
     this.letOldGo(cx);
     this.who.gone();
     this.names.gone();
+    this.problems.gone();
     if (this.side.now) this.side.now.front = false;
     // Back comes to the same words at the same height.
     if (this.file && target?.prev === this.file && this.code?.top)
@@ -2417,6 +2427,7 @@ export default class Files extends View {
       line = file.line > 1 && !this.page ? `:${file.line}` : "",
       changes = this.changesOf(file),
       edits = this.edit.now,
+      problems = this.problems.count(),
       canEdit = !remote && Boolean(this.code || this.page);
     const room =
       this.fileWidth() -
@@ -2425,6 +2436,7 @@ export default class Files extends View {
       (goesBack ? ROW + 2 : 0) -
       (pages ? SWITCH_WIDTH + 2 + 2 : 0) -
       (changes ? ROW + 2 : 0) -
+      (problems ? problems.wide + 2 : 0) -
       2 * (ROW + 2);
     const folder =
       !this.width ||
@@ -2542,6 +2554,22 @@ export default class Files extends View {
               ),
           ),
         )
+        .when(Boolean(problems), (e) =>
+          e.child(
+            textButton(
+              "file-problems",
+              problems.label,
+              t,
+              (cx) => this.problems.next(cx),
+              div()
+                .size(6)
+                .flex_none()
+                .rounded_full()
+                .bg(problems.isWarning ? t.changed : t.error),
+              true,
+            ),
+          ),
+        )
         .when(Boolean(changes), (e) =>
           e.child(
             iconButton("file-changes", "mods/tc-docs/git-branch.svg", true, t, changes, "See what changed in it"),
@@ -2580,6 +2608,16 @@ export default class Files extends View {
                   : { action: (cx) => this.openInEditor(cx) }),
               },
               { id: "copy-path", label: "Copy path", action: (cx) => cx.write_to_clipboard(file.path) },
+              ...(this.problems.view
+                ? [
+                    {
+                      id: "check-again",
+                      label: "Check for problems",
+                      action: (cx) => this.problems.again(cx),
+                      tip: this.problems.verdict,
+                    },
+                  ]
+                : []),
             ],
             { width: 200, align: "right", icon: true, tip: "More" },
           ),
@@ -2663,18 +2701,24 @@ export default class Files extends View {
         shows = view === this.code && !this.place;
       if (!shows && card.isUp) this.who.close(cx);
       if (!shows && peek.isUp) this.names.close(cx);
+      if (shows) this.problems.lay(view, t);
       view.lit = shows && card.isUp && card.now.lit ? card.now.line : null;
       return view.draw(t, cx, {
         width: this.fileWidth(),
         press: (e, cx) => this.pressCode(e, cx),
         clicked: (line, cx) => this.who.clicked(line, cx),
-        moved: (e, cx) => shows && this.names.moved(e, cx),
-        takes: (e, cx) => shows && this.names.press(e, cx),
+        moved: (e, cx) => {
+          if (!shows) return;
+          this.names.moved(e, cx);
+          this.problems.moved(e, cx);
+        },
+        takes: (e, cx) => shows && (this.names.press(e, cx) || this.problems.press(e, cx)),
         scrolled: (cx) => {
           this.who.close(cx);
           this.names.close(cx);
+          this.problems.close(cx);
         },
-        over: (view) => (shows ? [...card.draw(t, view), ...peek.draw(t, view)] : []),
+        over: (view) => (shows ? [card, peek, this.problems.card].flatMap((one) => one.draw(t, view)) : []),
       });
     };
     if (!this.place) return read(this.code);
@@ -2701,6 +2745,7 @@ export default class Files extends View {
   }
   pressCode(e, cx) {
     this.names.close(cx);
+    this.problems.close(cx);
     this.who.press(e, cx);
     if (e.click_count === 2) this.edit.start(cx, true);
   }
@@ -3101,8 +3146,13 @@ export default class Files extends View {
             cx.stop_propagation();
             return;
           }
-          if (e.key === "escape" && (this.who.card.isUp || this.names.card.isUp || this.side.now) && !this.edit.now) {
-            if (this.names.card.isUp) this.names.close(cx);
+          if (
+            e.key === "escape" &&
+            ([this.who, this.names, this.problems].some(({ card }) => card.isUp) || this.side.now) &&
+            !this.edit.now
+          ) {
+            if (this.problems.card.isUp) this.problems.close(cx);
+            else if (this.names.card.isUp) this.names.close(cx);
             else if (this.who.card.isUp) this.who.close(cx);
             else this.side.close();
             this.handle.focus();

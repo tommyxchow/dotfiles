@@ -1293,3 +1293,93 @@ test("a picture's piece is drawn again when its size turns out to be another, an
   assert.equal(await again("a.png"), false, "it's as it was");
   assert.equal(await again("none.svg"), true, "one with no size shows it only once it's there");
 });
+
+test("what a check says stands under its line, goes while you type, and nothing runs on a key", async () => {
+  const filler = Array.from({ length: 30 }, (_, i) => `let a${i};`).join("\n"),
+    before = `${filler}\n  most = 1;\n${filler}\n`,
+    files = { "C:/repos/api/a.js": before };
+  const { panel, run, draw } = await docPanel(files),
+    { exec } = host.state,
+    { now } = Date;
+  let checks = 0,
+    clock = now(),
+    found = [
+      {
+        line: 30,
+        at: 2,
+        to: 6,
+        says: "This changes most",
+        own: "Own words.",
+        rule: "x",
+        by: "Linter",
+        isWarning: false,
+        words: "  most = 1;",
+      },
+    ];
+  Date.now = () => clock;
+  host.state.exec = async (cmd, args, options) => {
+    if (!String(args[0]).endsWith("check-file.mjs")) return exec(cmd, args, options);
+    checks++;
+    return { code: 0, stdout: JSON.stringify({ found, ran: ["Linter"], failed: [], why: null }), stderr: "" };
+  };
+  const later = async (ms) => {
+    clock += ms;
+    await run((cx) => panel.problems.tick(cx));
+  };
+  try {
+    panel.width = 900;
+    await run((cx) => panel.show({ path: "a.js" }, cx));
+    draw();
+    await later(0);
+    assert.equal(checks, 0, "it stands still first");
+    await later(1000);
+    assert.equal(checks, 1);
+    draw();
+    const { under } = panel.code,
+      { layout } = panel.code;
+    assert.deepEqual(
+      under.map(({ line, height }) => [line, height]),
+      [[30, layout.pitch]],
+      "one row of the code's own",
+    );
+    assert.equal(layout.topOfLine(31) - layout.topOfLine(30), 2 * layout.pitch);
+    assert.match(text(find(draw(), "file-problems")), /1 problem/);
+    assert.match(panel.problems.verdict, /^1 problem at /);
+    await later(5000);
+    assert.equal(checks, 1, "not again so soon");
+
+    // A press on the note has its own words.
+    const y = layout.topOfLine(30) + layout.pitch + 4 - panel.code.y,
+      at = { local_position: { x: panel.code.codeLeft + 40, y }, modifiers: {} };
+    await run((cx) => find(draw(), "code").handlers.on_mouse_down(at, cx));
+    assert.match(text(find(draw(), "problem-copy")), /Copy/);
+    assert.ok(findAll(draw(), (n) => text(n).includes("Own words.")).length);
+    await run((cx) => find(draw(), "code").handlers.on_mouse_down(at, cx));
+    assert.equal(panel.problems.card.isUp, false, "and a second takes it down");
+
+    // The file grows over it: the note goes along. Where its line has other words, it goes.
+    files["C:/repos/api/a.js"] = `new;\n${before}`;
+    await run((cx) => cx.spawn((cx) => panel.checkCode(cx)));
+    draw();
+    assert.deepEqual(
+      panel.code.under.map(({ line }) => line),
+      [31],
+    );
+    files["C:/repos/api/a.js"] = before.replace("most = 1", "most = 2");
+    await run((cx) => cx.spawn((cx) => panel.checkCode(cx)));
+    draw();
+    assert.deepEqual([panel.code.under, panel.problems.count()], [[], null]);
+
+    // While you type nothing is checked, however long it takes.
+    found = [];
+    const was = checks;
+    await run((cx) => panel.edit.start(cx));
+    await later(60_000);
+    await later(60_000);
+    assert.equal(checks, was);
+    assert.equal(panel.problems.count(), null);
+  } finally {
+    Date.now = now;
+    host.state.exec = exec;
+  }
+});

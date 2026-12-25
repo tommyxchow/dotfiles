@@ -313,6 +313,11 @@ export class CodeLines {
     return 0;
   }
 
+  // How many letters in its own words start.
+  deepIn(i) {
+    return indentIn(this.line(i));
+  }
+
   // The drawn letter `across` letters into a row.
   letterAt(row, across) {
     const i = this.lineAt(row),

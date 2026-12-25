@@ -435,6 +435,35 @@ const peekAt = (line, word, where, count) =>
     it.code.link = name;
     it.names.open(name, it.code, (t) => it.names.draw(t, found), cx);
   });
+// What a check would have said of these lines, each as [line, the letters it's about, in plain words, whether it only warns].
+const wrongAt = (all, then = () => {}) =>
+  inCode((it, cx) => {
+    const found = all.map(([line, word, says, isWarning = false]) => {
+      const words = it.code.code.raw(line),
+        at = Math.max(0, words.indexOf(word));
+      return {
+        line,
+        at,
+        to: at + word.length,
+        says,
+        own: `${says}.`,
+        rule: "TS2554",
+        by: "Type check",
+        isWarning,
+        words,
+      };
+    });
+    it.problems.tick = () => {}; // Nothing is really checked here.
+    it.problems.known.set(it.file.abs, {
+      found,
+      count: it.code.code.count,
+      ran: [],
+      failed: [],
+      why: null,
+      at: Date.now(),
+    });
+    then(it, cx);
+  });
 const USES = (() => {
   const files = [
     { path: INVOICE, uses: 0, hits: [{ line: 11, text: "export function rounded(amount) {", isMade: true }] },
@@ -512,6 +541,31 @@ const FILES_PAGE = {
         inCode((it, cx) => {
           it.code.pick({ start: 0, end: 0 });
           it.names.listUses({ name: { word: "rounded" }, asked: Promise.resolve(USES) }, cx, false);
+        }),
+      ),
+    ]),
+    part("Problems under a line", [
+      files("One", [336, 420], shop(CHANGED), wrongAt([[5, "sum", "This needs 2 values, and gets 1"]])),
+      files("A warning", [336, 420], shop(CHANGED), wrongAt([[5, "sum", "Nothing uses sum", true]])),
+      files(
+        "Long, and several on a line",
+        [336, 420],
+        shop(CHANGED),
+        wrongAt([
+          [5, "sum", "This has to be a list of the invoice's rows, each with an amount in cents, and it's undefined"],
+          [5, "rows", "This needs 2 values, and gets 1"],
+          [5, "discount", "Here discount can be undefined"],
+          [5, "return", "Some ways through this give nothing back"],
+          [5, "-", "This never runs"],
+        ]),
+      ),
+      files(
+        "Pressed, in the check's own words",
+        [336, 420],
+        shop(CHANGED),
+        wrongAt([[5, "sum", "This needs 2 values, and gets 1"]], (it, cx) => {
+          const { found: all } = it.problems.said;
+          it.problems.card.open({ line: 5, draw: (t) => it.problems.draw(t, all) }, cx);
         }),
       ),
     ]),

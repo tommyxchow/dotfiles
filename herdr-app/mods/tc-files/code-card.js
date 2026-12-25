@@ -56,7 +56,9 @@ export class CodeCard {
   draw(t, view) {
     const { now } = this;
     if (!now || !view.layout) return [];
-    const { top, foot } = view.boxOf(now.line, now.at),
+    const { top, foot: end } = view.boxOf(now.line, now.at),
+      // What stands under the line stays in sight.
+      foot = end === view.boxOf(now.line).foot ? end + view.underOf(now.line) : end,
       under = view.height - foot - OFF - CLEAR,
       over = top - OFF - CLEAR;
     if (now.tall !== null) now.side ??= now.tall <= under || under >= over ? "under" : "over";
