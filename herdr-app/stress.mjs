@@ -236,6 +236,16 @@ export function build(home, times, { asks: some = true } = {}) {
         links: [`~/docs/work-${i}/plan.md`],
         at,
       });
+    // A session's last word, for the week's bars: 36 a day, as on a day with ten at work.
+    if (i % 4 === 0)
+      lines.push({
+        id: `end-${i}`,
+        closed: true,
+        by,
+        session: `s-${i}`,
+        began: new Date(at - 60_000 * (10 + ((i * 37) % 170))),
+        at,
+      });
     days.set(day, [...lines.map((line) => JSON.stringify(line)), ...(days.get(day) ?? [])]);
   }
   for (const [day, lines] of days) writeFileSync(join(log, day), `${lines.join("\n")}\n`);
@@ -608,6 +618,7 @@ async function docs({ steps, command, again }) {
 const HOME = { name: "", what: "run", args: ["tc-docs.page=home"], key: "home" };
 const PAGES = {
   home: /^mods\/tc-docs\/(home-|asked-)/,
+  activity: /^mods\/tc-docs\/activity-/,
   marks: /^mods\/tc-docs\/(pins|ink|pen)\./,
 };
 const SWEEPS = [
@@ -628,6 +639,17 @@ const SWEEPS = [
     y: [120, 1000],
     of: ["tc-docs", "tc-docs rows"],
     first: [{ name: "", what: "run", args: ["tc-docs.page=agents"], key: "agents" }],
+  },
+  {
+    name: "Over a week",
+    page: "activity",
+    x: [470, 1880],
+    y: [120, 1000],
+    of: ["tc-docs", "tc-docs rows"],
+    first: [
+      { name: "", what: "run", args: ["tc-docs.page=activity"], key: "activity" },
+      { name: "", what: "run", args: ["tc-docs.activity=week"], key: "activity" },
+    ],
   },
   {
     name: "Over a page of links",

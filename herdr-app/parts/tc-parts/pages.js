@@ -18,6 +18,7 @@ import {
   gitOf,
   manyDocs,
   week,
+  worked,
 } from "./made-up-week.js";
 import RightClick from "./menu/main.js";
 import NoticeMod from "./notice/main.js";
@@ -177,6 +178,8 @@ const HOMES = {
     ]),
   ],
 };
+// The command for it asks whichever page is up, which isn't this one.
+const shows = (view) => (it) => it.activity.calendar.show(view);
 const PLAN = "~/docs/nav-flicker/plan.md";
 const DOCS = {
   id: "docs-page",
@@ -222,6 +225,13 @@ const ACTIVITY = {
       docs("Narrow", [390, 900], { page: "activity" }),
       docs("Still reading", [517, 340], { page: "activity", world: WAITS }),
       docs("Nothing yet", [517, 340], { page: "activity", world: { ...NOTHING } }),
+    ]),
+    part("A week", [
+      docs("Week", [1060, 900], { page: "activity", then: shows("week"), world: { log: worked() } }),
+      docs("Narrow", [390, 800], { page: "activity", then: shows("week"), world: { log: worked() } }),
+    ]),
+    part("A week, far more than fits", [
+      docs("Week", [1060, 900], { page: "activity", then: shows("week"), world: { log: worked(60) } }),
     ]),
   ],
 };

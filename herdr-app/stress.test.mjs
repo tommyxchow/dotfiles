@@ -161,6 +161,7 @@ test("only the screens a change draws are timed, and none for a test or a script
   assert.deepEqual(names("stress.mjs", "mods/tc-docs/panel.test.mjs", "mods/tc-side/badge.mjs"), []);
   assert.deepEqual(names("mods/tc-files/main.js"), ["Over Files"]);
   assert.deepEqual(names("mods/tc-docs/home-hq.js"), ["Over Home", "Over the Agents page"]);
+  assert.deepEqual(names("mods/tc-docs/activity-week.js"), ["Over a week"]);
   assert.ok(names("mods/tc-docs/main.js").includes("Typing in the list of docs"));
   assert.ok(talksIn(["shared/one-read.js"]) && talksIn(["mods/tc-side/agents.js"]));
   assert.ok(!talksIn(["shared/look.js", "mods/tc-side/badge.mjs", "mods/tc-docs/main.js"]));

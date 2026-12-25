@@ -153,7 +153,7 @@ test("Activity has each day's entries under its date, the newest first", async (
   assert.deepEqual(lines(page), [day(1), "Work c12:02pmin app", "Work b12:01pm", day(2), "Work a12:00pmnav"]);
   assert.equal(
     text(kids(page.at("activity-list"))[1]),
-    "ActivityAll3Shipped2Decided1",
+    "ActivityDayWeekAll3Shipped2Decided1",
     "a kind with nothing in it has no chip",
   );
   await page.click("activity-kind-decided");
@@ -1071,4 +1071,229 @@ test("on its page the line goes over what you've seen, stays while you read, and
   page.docs.showPage("activity", page.cx);
   assert.doesNotMatch(lines(page).join(), /New since/, "the next visit has none");
   globalThis.tcSince.state = null;
+});
+
+// ---- the week
+
+const dayName = (days) => {
+  const d = noon(days);
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+};
+const worked = (id, days, from, to) => ({
+  id,
+  days,
+  minutes: to,
+  by: id,
+  session: `s-${id}`,
+  closed: true,
+  sha: `${id}0000000`,
+  began: noon(days, from).toISOString(),
+});
+// Moves the pointer over a day until it's on a session, and gives that one's element.
+function point(page, day, by) {
+  const over = page.at(`over-${day}`),
+    bounds = { x: 0, y: 0, width: style(over, "w"), height: style(over, "h") };
+  for (let y = 10; y < bounds.height; y += 10)
+    for (let x = 0; x < bounds.width; x += 4) {
+      page.at(`over-${day}`).handlers.on_mouse_move({ local_position: { x, y } }, page.cx);
+      const [bar] = findAll(page.at(`over-${day}`), (n) => n.elementId?.startsWith(`bar-${day}-`));
+      if (bar?.elementId.includes(by)) return bar;
+    }
+  return null;
+}
+
+test("Activity opens on its days, and the week has each session on the day it ran, down to its story", async () => {
+  const page = await open([worked("glow", 1, -60, 0), worked("nav", 2, 0, 30), { id: "x", days: 1, by: "glow" }]);
+  page.docs.showPage("activity", page.cx);
+  assert.ok(page.at("activity-list"));
+  await page.click("activity-view-week");
+  assert.equal(page.at("activity-list"), null);
+  page.draw();
+  page.ended(); // A day of the week is only drawn in its own view, which comes right after.
+  assert.match(text(page.at("activity-calendar")), /glow/);
+  assert.match(text(page.at(`activity-on-${dayName(1)}`)), /2 shipped/);
+  const bar = point(page, dayName(1), "glow");
+  assert.ok(bar, "the pointer finds the session's bar");
+  assert.equal(point(page, dayName(4), "glow"), null);
+  bar.handlers.on_click({}, page.cx);
+  page.ended();
+  await settle();
+  assert.ok(page.at("activity-list"), "a press is back on the days");
+  assert.ok(page.docs.activity.opened, "with its story open");
+  assert.match(lines(page)[0], /^Yesterday/);
+});
+
+test("a day's name in the week shows that day at the top", async () => {
+  const page = await open([worked("glow", 1, -60, 0), worked("nav", 3, 0, 30), { id: "x", days: 3 }]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  await page.click(`activity-on-${dayName(3)}`);
+  assert.match(text(page.at("activity-list")), /Latest/);
+  assert.match(
+    lines(page).find((line) => !/Latest/.test(line)),
+    new RegExp(String(noon(3).getDate())),
+  );
+});
+
+test("a search from the week shows what it finds as a list", async () => {
+  const page = await open([worked("glow", 1, -60, 0)]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  page.docs.activity.search("glow", page.cx);
+  assert.ok(page.at("activity-list"));
+});
+
+test("a day of the week is drawn again only when something in it changed", async () => {
+  const page = await open([worked("glow", 1, -60, 0), worked("nav", 2, 0, 30)]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  const { calendar } = page.docs.activity,
+    stamps = () => calendar.week().days.map(({ day }) => calendar.laid.get(day)?.stamp);
+  page.draw();
+  const was = stamps();
+  page.draw();
+  assert.deepEqual(stamps(), was);
+  assert.equal(new Set(was).size, 7);
+});
+
+test("a page that moves goes on with its week, and a command opens one", async () => {
+  const page = await open([worked("glow", 1, -60, 0)]);
+  page.docs.takes({ activity: { id: "week" } }, page.cx);
+  assert.ok(page.at("activity-calendar"));
+  const { activity } = page.docs,
+    moved = activity.place();
+  assert.equal(moved.view, "week");
+  const other = await open([worked("glow", 1, -60, 0)]);
+  other.docs.takes({ activity: moved }, other.cx);
+  assert.ok(other.at("activity-calendar"));
+});
+
+test("a session's card says when it ran", async () => {
+  const page = await open([worked("glow", 1, -60, 0)]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  point(page, dayName(1), "glow");
+  const { calendar } = page.docs.activity,
+    [id] = calendar.near.get(dayName(1)),
+    bar = calendar.laid.get(dayName(1)).bars.find((one) => one.id === id);
+  assert.deepEqual([bar.from, bar.to], [noon(1, -60).getTime(), noon(1, 0).getTime()]);
+});
+
+test("a page that moves keeps its week with a story open in its days, and the week it was on", async () => {
+  const some = Array.from({ length: 12 }, (_, i) => worked(`job-${i}`, i + 1, -60, 0)),
+    page = await open(some);
+  page.docs.showPage("activity", page.cx);
+  page.docs.activity.open("job-0");
+  await page.click("activity-view-week");
+  await page.click("activity-before");
+  await settle();
+  const moved = page.docs.activity.place(),
+    other = await open(some);
+  assert.equal(moved.id, "job-0");
+  other.docs.takes({ activity: moved }, other.cx);
+  await settle();
+  await other.tick();
+  const { calendar } = other.docs.activity;
+  assert.deepEqual([calendar.view, calendar.end], ["week", moved.from]);
+  assert.ok(moved.from < Date.now() - 6 * 24 * 3_600_000);
+});
+
+test("the arrows go a week back, read the older days for it, and stop where the log starts", async () => {
+  const page = await open(Array.from({ length: 12 }, (_, i) => worked(`job-${i}`, i + 1, -60, 0)));
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  const { calendar } = page.docs.activity,
+    names = () => calendar.week().days.flatMap(({ bars }) => bars.map(({ by }) => by));
+  assert.ok(!names().includes("job-8"));
+  await page.click("activity-before");
+  await settle();
+  assert.deepEqual(names(), ["job-6", "job-7", "job-8", "job-9", "job-10", "job-11"]);
+  const { end } = calendar;
+  if (page.at("activity-before").handlers.on_click) await page.click("activity-before");
+  await settle();
+  assert.equal(calendar.end, end, "there's nothing before it");
+  await page.click("activity-after");
+  await settle();
+  assert.equal(calendar.end, null);
+});
+
+test("a week that Herdr stopped reading can be asked for again", async () => {
+  const page = await open(Array.from({ length: 12 }, (_, i) => worked(`job-${i}`, i + 1, -60, 0)));
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  const { calendar } = page.docs.activity;
+  calendar.turning = Date.now() - 60_000;
+  await page.click("activity-before");
+  await settle();
+  assert.notEqual(calendar.end, null);
+});
+
+test("a session that closes with nothing to show for it is still in the week", async () => {
+  const page = await open([worked("glow", 1, -60, 0)]),
+    { log } = page.docs.activity,
+    was = log.closes.length;
+  write(page.home, [{ id: "n", kind: undefined, days: 1, minutes: 30, by: "nav", session: "s-nav", closed: true }]);
+  await log.load(page.cx);
+  assert.equal(log.closes.length, was + 1);
+});
+
+test("who's at work now in the week is who the terminals say, however old what Home last heard is", async () => {
+  const terminal = (name, status) => ({
+      address: name,
+      name,
+      state: "live",
+      status,
+      program: { agent: true, name: "claude" },
+      labels: {},
+      created_ms: Date.now() - 1000,
+    }),
+    page = await open([], {
+      terminals: [terminal("nav", "working"), terminal("rest", "idle")],
+      shared: {
+        "tc.home.work": {
+          at: Date.now() - 5 * 3_600_000,
+          agents: [{ name: "gone", state: "working", born: Date.now() - 30 * 3_600_000 }],
+        },
+      },
+    });
+  assert.deepEqual(
+    page.docs.activity.calendar
+      .week()
+      .days.flatMap(({ bars }) => bars)
+      .map(({ by, live }) => [by, live]),
+    [["nav", true]],
+  );
+});
+
+test("the switch is there on an empty week, so there's a way back to the days", async () => {
+  const page = await open([]);
+  page.docs.showPage("activity", page.cx);
+  page.docs.activity.ask("week", false, page.cx);
+  assert.ok(page.at("activity-view-day"));
+});
+
+test("on a page too narrow for the title and the switch side by side, the switch goes under it", async () => {
+  const { textPx } = await loadMod("../shared/lines.js"),
+    { titleFits } = await loadMod("tc-docs/activity-calendar.js");
+  assert.ok(textPx("Activity", 24) > 60);
+  assert.deepEqual([titleFits(200), titleFits(342)], [false, true]);
+});
+
+test("a press opens the story as it is now, though the log went on since the pointer came onto its bar", async () => {
+  const page = await open([worked("glow", 1, -60, 0), { id: "x", days: 1, by: "glow" }]),
+    activity = page.docs.activity;
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  page.draw();
+  page.ended();
+  const bar = point(page, dayName(1), "glow");
+  write(page.home, [{ id: "n", days: 2, by: "nav" }]);
+  await activity.log.load(page.cx);
+  const seen = [];
+  activity.toStory = (story) => seen.push(story);
+  bar.handlers.on_click({}, page.cx);
+  page.ended();
+  await settle();
+  assert.equal(seen.length, 1);
+  assert.ok(activity.told().stories.includes(seen[0]));
 });

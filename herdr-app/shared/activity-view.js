@@ -158,7 +158,7 @@ export class LogReader {
   }
 }
 
-const ENDED_MS = 8000;
+export const ENDED_MS = 8000;
 export const SCREENFUL = 120; // Rows, on the tallest screen, with those drawn past its end.
 export class ActivityLog extends LogReader {
   // `shows` picks what of the log its view lists first. `makes`, where its view makes something of the log, does that as the log is
@@ -173,6 +173,7 @@ export class ActivityLog extends LogReader {
     this.asks = [];
     this.heard = new Heard();
     this.summaries = new Map();
+    this.closes = []; // Each session's closing messages, which say when it was at work.
     this.apps = appsIn([]);
     this.more = false;
     this.ready = false;
@@ -215,6 +216,7 @@ export class ActivityLog extends LogReader {
   }
   *workedOut(days, before) {
     const lines = days.flat(),
+      closes = lines.filter(({ closed }) => closed),
       from = this.from(before),
       entries = (yield* entriesInSteps(lines)).filter((entry) => !from || entry.at >= from);
     yield;
@@ -232,11 +234,12 @@ export class ActivityLog extends LogReader {
       asks,
       answers,
       summaries,
+      closes,
       apps,
       links,
       since: from,
       more: Boolean(before),
-      told: JSON.stringify([...apps.names, ...pushes, ...asks, ...summaries]),
+      told: JSON.stringify([...apps.names, ...pushes, ...asks, ...summaries, closes.length, closes.at(-1)?.at]),
     };
   }
 

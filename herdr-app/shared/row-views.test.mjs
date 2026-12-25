@@ -267,6 +267,28 @@ test("one put out as its page went is drawn again on the way back, also when the
   assert.deepEqual(told, [entity]);
 });
 
+test("a row too large for the list's draw is only ever drawn in its own view, and leaves its room until then", () => {
+  host.reset({});
+  const views = new RowViews(),
+    waits = [],
+    drew = [],
+    cx = {
+      new: (View, props) => nested(View, props, cx),
+      notify() {},
+      spawn() {},
+      timer: { after: (_ms, fn) => waits.push(fn) },
+    };
+  const list = new Motion().on(theme(), cx),
+    row = (t) =>
+      views.row(t, "a", (its) => (drew.push(its === t), div().child("day")), { look: "1", tall: 60, alone: true }),
+    draw = () => views.drawing(cx, () => div().child(row(list)));
+  assert.equal(text(draw()), "");
+  assert.deepEqual(drew, []);
+  waits.splice(0).forEach((fn) => fn(cx));
+  assert.equal(text(draw()), "day");
+  assert.deepEqual([...new Set(drew)], [false]);
+});
+
 test("a list too long for one draw of a slow computer shows a little at a time, and has it all in the end", () => {
   host.reset({});
   const views = new RowViews(),

@@ -123,3 +123,10 @@ export function lit(it, x, reach, color, peak, edge = 0) {
     half(c, end, across(at(color, peak), at(color, left(end - c)), 0, share(end - c))),
   ];
 }
+
+// Many boxes as one drawing, for a chart with a hundred bars: an element each is most of what its draw takes. Each is { x, y, w, h, r }.
+export const boxes = (all, fill) => {
+  const path = PathBuilder.fill();
+  for (const { x, y, w, h, r = 0 } of all) boxed(path, box(x, y, w, h, r));
+  return paint(path.build(), fill);
+};

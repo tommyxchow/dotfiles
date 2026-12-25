@@ -43,6 +43,7 @@
 //   `read=<path>` opens a doc right away where pages open,
 //   for a click elsewhere or when you ask a session to see it, and `read=<path>#<question or section>` at that place.
 //   `activity` opens Activity there, `activity=<id>` with that entry open, `activity=<kind>` with only those, like decided,
+//   `activity=week` its week,
 //   `activity=<kind>/<id>` with one of those open, and `report=<id>` with its whole report.
 //   `mark-read=<path>` and `mark-done=<path>` mark a doc without showing it, several at once with a |
 //   between them; Herdr's log says which paths aren't docs, or fit more than one.
@@ -1627,7 +1628,9 @@ export default class Docs extends View {
     }
     if (want.activity) {
       this.show(ACTIVITY, cx);
-      if (want.activity.id) this.activity.ask(want.activity.id, want.activity.report, cx);
+      const { id, report, view, from } = want.activity;
+      if (view) this.activity.calendar.goOn(view, from ?? null, cx); // One that moved goes on with its week, whatever was open in its days.
+      else if (id) this.activity.ask(id, report, cx);
       cx.notify();
       return;
     }
@@ -5644,7 +5647,13 @@ export default class Docs extends View {
     return this.activity.render(
       t,
       this.scrolls.get(ACTIVITY),
-      { ...this.across(), tight: this.tight() || this.short(), top: this.top(), height: this.height },
+      {
+        ...this.across(),
+        tight: this.tight() || this.short(),
+        top: this.top(),
+        width: this.width,
+        height: this.height,
+      },
       {
         picture: (block, doc, cx) => this.imageOf(block, doc, cx),
         openPicture: (image, cx, set) => this.openImage(image, cx, set),

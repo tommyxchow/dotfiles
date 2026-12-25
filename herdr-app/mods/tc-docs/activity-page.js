@@ -69,6 +69,7 @@ import { scrollBar } from "./shared/scroll-bar.js";
 import { firstOf, holds, placesOf, shippedAs, storiesSoon, under as underPlace } from "./shared/stories.js";
 import { EVENT_IN, UNDER, placeHead, quietLine, storyEvents, storyKey, storyUnder, summaryBox } from "./story-rows.js";
 import { keeps } from "./keeps.js";
+import { Calendar, VIEWS_PX, titleFits, isView } from "./activity-calendar.js";
 
 // What the page shows instead of a doc's key. Those are paths, so none can be this.
 export const ACTIVITY = "activity";
@@ -209,6 +210,7 @@ export class ActivityPage {
     this.pieces.strayed = () => {
       this.aim = null;
     }; // The part an entry asked for starts at, till all over it are measured.
+    this.calendar = new Calendar(this);
     this.box = InputState.new({ placeholder: "Search activity" });
     this.finder = new FoldField(this.box);
     const typing = () => keeps.on(this.box, () => ({ page: ACTIVITY, box: "activity" }));
@@ -264,8 +266,12 @@ export class ActivityPage {
     return this.log.entries.length > 0;
   }
 
-  // Opens one entry, or only the entries of one kind, or as "shipped/<id>" one among those, for a press in a list that has only them.
+  // Opens one entry, or only the entries of one kind, or the "week", or as "shipped/<id>" one among those, for a press in a list that has only them.
   ask(id, report, cx) {
+    if (isView(id)) {
+      this.calendar.show(id);
+      return cx.notify();
+    }
     if (id === "all" || kindOf(id)) return this.showKind(kindOf(id) ? id : null, cx);
     const [, kind, one] = /^(\w+)\/(.+)$/.exec(id) ?? [];
     this.wanted = kindOf(kind) ? { id: one, report, kind } : { id, report };
@@ -305,6 +311,7 @@ export class ActivityPage {
     cx.notify();
   }
   latest() {
+    this.calendar.show("day");
     this.before = null;
     this.query = "";
     this.hits = null;
@@ -313,7 +320,12 @@ export class ActivityPage {
   }
   // What's open, for the page to take along when it moves.
   place() {
-    return { id: this.opened, report: Boolean(this.opened) && this.reading === this.opened };
+    const { view, end } = this.calendar;
+    return {
+      id: this.opened,
+      report: Boolean(this.opened) && this.reading === this.opened,
+      ...(view !== "day" && { view, from: end }),
+    };
   }
   open(id) {
     this.opened = id;
@@ -350,6 +362,7 @@ export class ActivityPage {
   search(query, cx) {
     this.query = query;
     this.before = null;
+    if (searchWords(query).length) this.calendar.view = "day"; // What it finds is a list.
     if (searchWords(query).length) cx.spawn((cx) => this.look(cx));
     else {
       this.hits = null;
@@ -448,6 +461,29 @@ export class ActivityPage {
       if (older()) this.goTo(before, cx);
       else cx.notify();
     });
+  }
+  // From the week: a day at the top of the page, or one of its stories, open.
+  toDay(at, cx) {
+    this.latest();
+    this.pick(null);
+    this.open(null);
+    this.goTo(this.past(at), cx);
+  }
+  toStory(story, cx) {
+    this.latest();
+    this.before = this.past(story.at);
+    const place = placesOf(this.ours(this.told().stories).filter(({ day }) => day === story.day)).find(({ stories }) =>
+      stories.includes(story),
+    )?.name;
+    if (place) this.wide.add(wideOf({ day: story.day, place }));
+    this.pick(null);
+    this.open(story.id);
+    this.scrollTo = story.id;
+    cx.notify();
+  }
+  // The midnight after a day, or null for today, whose page is the latest.
+  past(at) {
+    return daysAgo(at, Date.now()) <= 0 ? null : new Date(at).setHours(24, 0, 0, 0);
   }
   goTo(before, cx) {
     this.before = before;
@@ -560,7 +596,49 @@ export class ActivityPage {
     this.log.awake(cx);
     return this.views.drawing(cx, () => this.draw(t, scroll, layout, docs, cx));
   }
+  // The page's name, its search and the switch between its views, the same in each so that nothing moves under the pointer.
+  title(t, { column, tight }) {
+    // An empty log can still be on its week, which a command opened, and that needs its way back.
+    const any = this.log.entries.length > 0 || this.calendar.view !== "day",
+      gap = tight ? 8 : 16,
+      under = any && tight && !titleFits(column),
+      row = h_flex()
+        .gap(tight ? 12 : 24)
+        .items_center()
+        .justify_between()
+        .child(
+          div()
+            .text_size(tight ? 24 : 30)
+            .line_height(1.15)
+            .font_semibold()
+            .text_color(t.foreground)
+            // The box opens over it where there's no room beside it.
+            .when(tight && this.finder.isOpen(this.finding, this.query), (el) => el.opacity(0))
+            .child("Activity"),
+        )
+        .when(any, (el) =>
+          el.child(
+            h_flex()
+              .gap(gap)
+              .flex_none()
+              .child(
+                this.finder.draw(t, "activity-find", {
+                  wide: tight ? column - (under ? 0 : VIEWS_PX + gap) : 210,
+                  focused: this.finding,
+                  words: this.query,
+                  tip: { title: "Search activity", keys: findKeys() },
+                  note: this.hits ? String(this.ours(this.hits).length || "") : "",
+                  clear: this.query ? (cx) => this.clear(cx) : undefined,
+                }),
+              )
+              .when(!under, (el) => el.child(this.calendar.switch(t))),
+          ),
+        );
+    return under ? v_flex().gap(10).items_start().child(row.w(column)).child(this.calendar.switch(t)) : row;
+  }
   draw(t, scroll, layout, docs, cx) {
+    this.calendar.size(layout);
+    if (this.calendar.view !== "day" && this.log.ready) return this.calendar.draw(t, layout, docs, cx);
     const { left, column, tight, top, height } = layout,
       { all, more, kinds, kind, parts, loose } = this.listed(),
       searching = Boolean(this.hits);
@@ -570,35 +648,7 @@ export class ActivityPage {
         .w(column)
         .pt(top)
         .gap(tight ? 12 : 18)
-        .child(
-          h_flex()
-            .flex_wrap()
-            .gap(tight ? 12 : 24)
-            .items_center()
-            .justify_between()
-            .child(
-              div()
-                .text_size(tight ? 24 : 30)
-                .line_height(1.15)
-                .font_semibold()
-                .text_color(t.foreground)
-                // The box opens over it where there's no room beside it.
-                .when(tight && this.finder.isOpen(this.finding, this.query), (el) => el.opacity(0))
-                .child("Activity"),
-            )
-            .when(this.log.entries.length > 0, (el) =>
-              el.child(
-                this.finder.draw(t, "activity-find", {
-                  wide: tight ? column : 210,
-                  focused: this.finding,
-                  words: this.query,
-                  tip: { title: "Search activity", keys: findKeys() },
-                  note: searching ? String(this.ours(this.hits).length || "") : "",
-                  clear: this.query ? (cx) => this.clear(cx) : undefined,
-                }),
-              ),
-            ),
-        )
+        .child(this.title(t, layout))
         .when(this.log.ready && !searching && Boolean(only()) && !all.length && this.before === null, (el) =>
           el.child(
             div().text_size(16).line_height(1.45).text_color(t.muted).child(`Nothing from ${only()} this week.`),

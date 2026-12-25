@@ -306,6 +306,29 @@ export const entries = () => {
     },
   ];
 };
+// The same with sessions at work on each of the last days, `many` a day, for the week: some short, some for hours, and one over midnight.
+const JOBS = ["nav-flicker", "invoice-export", "tax", LONG, "saved-cards", "help-pages", "x"];
+export const worked = (many = 8, days = 12) => [
+  ...entries(),
+  ...Array.from({ length: days * many }, (_, i) => {
+    const day = Math.floor(i / many),
+      nth = i % many,
+      end = now() - (day * 24 * 60 + 40 + ((nth * 397) % 1380)) * MIN,
+      by = `${JOBS[(day + nth) % JOBS.length]}${nth >= JOBS.length ? `-${nth}` : ""}`;
+    return {
+      id: `w${i}`,
+      at: new Date(end).toISOString(),
+      began: new Date(end - (nth % 5 === 1 ? 4 : 35 + ((nth * 53) % 190)) * MIN).toISOString(),
+      closed: true,
+      ...(nth % 3 && { kind: nth % 7 === 4 ? "wrong" : "shipped" }),
+      title: ["The menu holds still while a page loads", "An invoice keeps its first date", "CI passed"][nth % 3],
+      by,
+      session: `s-${by}-${day}`,
+      repo: "shop",
+      areas: ["nav", "invoices"].slice(0, 1 + (nth % 2)),
+    };
+  }),
+];
 const logged = (lines) =>
   Object.entries(Object.groupBy(lines, ({ at }) => dayOf(at))).map(([day, some]) => [
     `${HOME}/.local/state/activity/${day}.jsonl`,

@@ -173,7 +173,7 @@ function* decisionsBy(entries, names = new Set()) {
 
 const DAY = 86_400_000,
   FINISHED = ["live", "done", "answered"];
-const liveAt = (entry) => entry.took?.live?.at ?? entry.at;
+export const liveAt = (entry) => entry.took?.live?.at ?? entry.at;
 // Words that say only that something is live tell nothing of what changed.
 const ONLY_LIVE = /^(?:it's )?(?:on your screen|live|in place|done|takes effect)\b[^,;:]{0,30}$/i;
 const said = new Map(), // What was asked for changes little, and the log is read again at each line, so each is worked out once.

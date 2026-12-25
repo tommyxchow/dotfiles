@@ -122,14 +122,15 @@ export class RowViews {
   // `over` is what the list draws over the row, on its box, one thing or a list of them, for a mark that turns (docs/mods.md, "What a drawing costs").
   // `look` is everything the row's looks come from, as one string. While it's the same the row isn't drawn again with the list,
   // so a page that adds rows as it's scrolled draws only those. Without one, it's drawn each time the list is.
-  row(t, id, draw, { look = null, over = null, tall = null } = {}) {
+  // `alone` is for a row so large that the list's draw has no time for it: it's only ever drawn in its view, and leaves its room until then.
+  row(t, id, draw, { look = null, over = null, tall = null, alone = false } = {}) {
     if (checking()) return draw(t);
     if (this.now.has(id)) return draw(t); // A second one called the same: a view is one row's.
     this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}` });
     const own = this.first(id);
     if (own) return boxOf(id, own).children([over].flat().filter(Boolean));
     const late = --this.left < 0 || Boolean(this.full?.()),
-      waits = (late && tall !== null) || (!this.full && t.motion.spent >= ENOUGH);
+      waits = alone || (late && tall !== null) || (!this.full && t.motion.spent >= ENOUGH);
     if (!waits) return draw(t);
     return div()
       .h(tall ?? 0)
