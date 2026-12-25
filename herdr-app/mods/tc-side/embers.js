@@ -23,10 +23,10 @@ const WHEEL = 40, // In px. Its ring is wide enough for three blocks, and far en
   RING = 0.63; // How far out the middle of that ring is, as a share of half the wheel (ember.svg).
 
 const themeOf = (t) => (isDark(t) ? "dark" : "light");
-// Where a block of the picture is at this width: in the middle and cut at both sides, or larger where the sidebar is longer than it.
+// Where a block of the picture is at this width: against the right edge and cut at the left, or larger where the sidebar is longer than it.
 const placed = (wide) => {
   const px = BLOCK * Math.max(1, wide / (LONG * BLOCK));
-  return { px, left: Math.round((wide - LONG * px) / 2) };
+  return { px, left: wide - LONG * px };
 };
 
 export class Embers {

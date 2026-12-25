@@ -33,15 +33,28 @@ async function film({ shots, halves, wide, high, rows, sharp, glow }) {
         .getContext("2d")
         .drawImage(picture, from, 0, wide / 2, picture.height, (k * wide) / 2, 0, wide / 2, picture.height);
     }
+    const bed = Object.assign(document.createElement("canvas"), { width: wide, height: high }),
+      on = bed.getContext("2d", { willReadFrequently: true });
+    on.scale(1, -1);
+    on.drawImage(all, 0, -high);
+    on.resetTransform();
+    // Each block as a clean square of the color in its middle: the renderer sees them a little from above, and turned over that lit sliver
+    // of their tops was a pale line under every coal.
+    for (let y = 0; y < high; y += sharp)
+      for (let x = 0; x < wide; x += sharp) {
+        const [r, g, b, a] = on.getImageData(x + sharp / 2, y + sharp / 2, 1, 1).data;
+        on.clearRect(x, y, sharp, sharp);
+        on.fillStyle = `rgb(${r} ${g} ${b})`;
+        if (a === 255) on.fillRect(x, y, sharp, sharp);
+      }
     const one = Object.assign(document.createElement("canvas"), { width: wide, height: high }),
       at = one.getContext("2d");
-    at.scale(1, -1);
     for (const [filter, strong] of [
       [`blur(${2 * sharp}px)`, glow],
       ["none", 1],
     ]) {
       Object.assign(at, { filter, globalAlpha: strong });
-      at.drawImage(all, 0, -high);
+      at.drawImage(bed, 0, 0);
     }
     const drawn = at.getImageData(0, 0, wide, high);
     for (let y = rows * sharp; y < high; y++) {

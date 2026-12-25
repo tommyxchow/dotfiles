@@ -125,7 +125,8 @@ test("at every width of the sidebar they end over its first word, and the live o
     assert.ok(slots.length >= 14, `${slots.length} at ${wide}px`);
   }
   for (const { x, y, wide } of live())
-    for (let i = 0; i < wide; i++) assert.ok(BED[y][x + i] >= 2 && x + i < LONG, `${x + i}, ${y}`);
+    for (let i = 0; i < wide; i++)
+      assert.ok([2, 3].includes(BED[y][x + i]), `${x + i}, ${y}, where amber would only get darker`);
 });
 
 test("each step as they go out is cooler than the one before, and the last has a few left", () => {
@@ -134,6 +135,64 @@ test("each step as they go out is cooler than the one before, and the last has a
   );
   for (let i = 1; i < sums.length; i++) assert.ok(sums[i] < sums[i - 1] * 0.75, sums.join(" "));
   assert.ok(sums.at(-1) > 0);
+  const flares = BED.flatMap((row, y) =>
+    row.flatMap((_, x) => STAGES.flatMap((_, i) => (i && heatAt(x, y, i) > heatAt(x, y, i - 1) ? [`${x}, ${y}`] : []))),
+  );
+  assert.deepEqual(flares, [], "none gets hotter again on the way out");
+  const last = BED[0].flatMap((_, x) => (heatAt(x, 0, STAGES.length - 1) ? [x] : []));
+  assert.ok(
+    last.every((x) => BED[0][x - 1] >= 3 && BED[0][x + 1] >= 3),
+    `the last are in the middle of the hot patches: ${last}`,
+  );
+});
+
+test("the heat lies in patches, so the bed doesn't look like static", () => {
+  const hot = BED[0].map((heat) => heat >= 3),
+    alone = hot.filter((is, x) => is && !hot[x - 1] && !hot[x + 1]).length;
+  assert.ok(
+    alone / hot.filter(Boolean).length < 0.25,
+    `${alone} of ${hot.filter(Boolean).length} hot blocks lie alone`,
+  );
+});
+
+test("at the right, where the sidebar ends in the open, they cool and break up, and no dim stretch is a plain line", () => {
+  const end = BED.map((row) => row.slice(-6));
+  assert.ok(
+    end.flat().every((heat) => heat < 2),
+    "none of the last is hot",
+  );
+  assert.ok(end[0].includes(0) && end[0].includes(1), end[0].join(""));
+  const { embers, cx, all } = fresh();
+  embers.look(true, true, cx);
+  all();
+  for (const wide of [260, 399, 480]) {
+    const film = findAll(
+      embers.bank(theme(), wide),
+      (el) => style(el, "left") !== undefined && style(el, "left") !== 0,
+    )[0];
+    const left = film ? style(film, "left") : 0;
+    assert.equal((Array.isArray(left) ? left[0] : left) + LONG * BLOCK, wide, `it ends at the edge at ${wide}px`);
+  }
+  let run = 0;
+  const most = Math.max(...BED[0].map((heat) => (run = heat === 1 ? run + 1 : 0)));
+  assert.ok(most <= 14, `${most} blocks in a row alike`);
+});
+
+test("each block in the pictures is a clean square, with no pale line under it", () => {
+  for (const theme of ["dark", "light"]) {
+    const { width, data } = decodePng(readFileSync(new URL(`./embers-${theme}.png`, import.meta.url))),
+      sharp = width / LONG;
+    for (let x = 0; x < LONG; x++) {
+      const under = [...BED.map((row) => row[x]), 0].indexOf(0),
+        at = (y) => data[(y * width + (x + 0.5) * sharp) * 4 + 3];
+      if (!under) continue; // Past where they break up.
+      assert.equal(at(under * sharp - 1), 255, `${theme} ${x}`);
+      assert.ok(
+        at(under * sharp) < 128 && at(under * sharp) - at(under * sharp + 1) < 24,
+        `${theme} ${x} has an edge under it`,
+      );
+    }
+  }
 });
 
 test("the pictures are of the embers as they lie, so a change to those is drawn again", () => {
