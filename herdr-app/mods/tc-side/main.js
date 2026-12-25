@@ -61,7 +61,7 @@ import { Sections } from "./sections.js";
 import { textPx } from "./shared/lines.js";
 import { Usage } from "./usage-foot.js";
 import { saveErrors } from "./shared/error-log.js";
-import { BEAT_MS, beat } from "./shared/stalls.js";
+import { BEAT_MS, beat, job } from "./shared/stalls.js";
 import { tendEngine } from "./shared/fresh-engine.js";
 import { CLEAR_MS, clearBetween } from "./clearing.js";
 import { TOP, TopHeading, UNDER as TOP_UNDER } from "./top-heading.js";
@@ -168,21 +168,23 @@ export default class SheetSide extends View {
         cx.timer.every(250, (cx) => {
           if (hushed()) return;
           if (window()?.visible) {
-            this.split.still.tick(cx);
-            this.inbox.tick(cx);
-            this.inbox.closeIfLeft(cx);
-            this.inbox.fromHome(cx);
-            home.tick();
-            docs.tick();
-            leave.tick();
-            yours.tick();
+            job("the Inbox's tick", () => {
+              this.split.still.tick(cx);
+              this.inbox.tick(cx);
+              this.inbox.closeIfLeft(cx);
+              this.inbox.fromHome(cx);
+              home.tick();
+              docs.tick();
+              leave.tick();
+              yours.tick();
+            });
           } else this.inbox.card.without = 0;
         });
     }
     if (this.part === "foot") {
       this.usage = new Usage(cx, persist);
       if (persist) {
-        cx.timer.every(CLEAR_MS, clearBetween);
+        cx.timer.every(CLEAR_MS, () => job("clearing memory", clearBetween));
         cx.timer.every(BEAT_MS, () => beat());
         cx.timer.every(ERRORS_MS, (cx) => {
           saveErrors();
@@ -253,10 +255,12 @@ export default class SheetSide extends View {
           // Home leaves out what's in sight here, so it hears of that at once: a second on, its rows would go long after the sidebar opened.
           const sight = this.sections?.inSight().join();
           // Together, since most of them start from the same list of agents.
-          inDraw(() => {
-            home?.tick(Date.now(), sight !== this.sight);
-            for (const one of marks) one.tick();
-          });
+          job("the sidebar's tick", () =>
+            inDraw(() => {
+              home?.tick(Date.now(), sight !== this.sight);
+              for (const one of marks) one.tick();
+            }),
+          );
           this.sight = sight;
           if (this.agents) {
             fitRail();

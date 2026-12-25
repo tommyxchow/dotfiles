@@ -9,7 +9,7 @@ async function watched(state = {}) {
   globalThis.tcErrors.by.clear();
   host.reset(state);
   // In place, since every copy of the file holds the same one.
-  Object.assign(globalThis.tcStood, { at: 0, draws: null, drew: new Map(), stalls: [], startedAt: START });
+  Object.assign(globalThis.tcStood, { at: 0, draws: null, job: null, drew: new Map(), stalls: [], startedAt: START });
   let now = START + 60_000;
   beat(now);
   return {
@@ -36,8 +36,8 @@ test("a window that stands still again and again is told of, how fast they came 
   assert.deepEqual(w.said(), [
     [
       "tc-docs",
-      "mostly while this draws",
-      "a rate of 20 in 8 seconds, the longest 700ms and 3645ms in all: tc-docs drew for 2880ms, tc-tabs drew for 190ms, 575ms wasn't in our draws",
+      "mostly for this",
+      "a rate of 20 in 8 seconds, the longest 700ms and 3645ms in all: tc-docs took 2880ms, tc-tabs took 190ms, 575ms wasn't in what we time",
     ],
   ]);
   times(19, () => w.stands(155, { "tc-docs": 120 }));
@@ -50,10 +50,10 @@ test("it names one panel only when that had most of the time, and counts a draw 
     times(20, () => w.stands(ms, drawn));
     return w.said()[0].slice(0, 2);
   };
-  assert.deepEqual(await cause(150, { a: 22, b: 20, c: 20, d: 20 }), ["window", "while several of our panels draw"]);
-  assert.deepEqual(await cause(150, { a: 30 }), ["window", "mostly not in our draws"]);
-  assert.deepEqual(await cause(90, { "tc-docs": "cut", "tc-side": 30 }), ["tc-docs", "mostly while this draws"]);
-  assert.deepEqual(await cause(90, { "tc-side": 30, "tc-docs": "cut" }), ["tc-docs", "mostly while this draws"]);
+  assert.deepEqual(await cause(150, { a: 22, b: 20, c: 20, d: 20 }), ["window", "for several of ours"]);
+  assert.deepEqual(await cause(150, { a: 30 }), ["window", "mostly not for ours"]);
+  assert.deepEqual(await cause(90, { "tc-docs": "cut", "tc-side": 30 }), ["tc-docs", "mostly for this"]);
+  assert.deepEqual(await cause(90, { "tc-side": 30, "tc-docs": "cut" }), ["tc-docs", "mostly for this"]);
 });
 
 test("a few in a while, a computer that slept, panels that start and a window out of sight are no news", async () => {
@@ -89,4 +89,36 @@ test("a panel that loads says so, and each draw says how long it took, one that 
   assert.ok(globalThis.tcStood.draws);
   beat();
   assert.equal(globalThis.tcStood.draws, null);
+});
+
+test("a job says how long it took, and one that was cut off had half a second", async (t) => {
+  const w = await watched(),
+    { job } = await loadMod("../shared/stalls.js"),
+    { tcStood } = globalThis;
+  tcStood.startedAt = START;
+  t.mock.timers.enable({ apis: ["Date"], now: START });
+  const takes = (ms) => () => (t.mock.timers.tick(ms), "done");
+  assert.equal(
+    job("reading", () => job("within it", takes(30))),
+    "done",
+  );
+  assert.throws(() => job("failing", () => (takes(20)(), JSON.parse("{"))));
+  assert.deepEqual(
+    [...tcStood.drew],
+    [
+      ["reading", 30],
+      ["failing", 20],
+    ],
+  );
+  // Cut off, a job never says it's over, and the next one can come before the beat.
+  times(20, () => {
+    tcStood.job = { name: "saving", from: Date.now() };
+    t.mock.timers.tick(500);
+    job("looking", takes(200));
+    w.stands(720);
+  });
+  const [panel, says, trace] = w.said()[0];
+  assert.deepEqual([panel, says], ["saving", "mostly for this"]);
+  assert.match(trace, /saving took 10000ms, looking took 4000ms/);
+  assert.equal(tcStood.job, null);
 });

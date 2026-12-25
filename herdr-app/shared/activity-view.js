@@ -43,6 +43,7 @@ import { inRepo, projectIn, withProject } from "./projects.js";
 import { tipOn } from "./tip.js";
 import { ownTitle } from "./titles.js";
 import { typeInto } from "./type-into.js";
+import { job } from "./stalls.js";
 
 const dir = () => `${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`;
 export const reportPath = (entry) => `${dir()}/${REPORTS}/${entry.report}`;
@@ -117,7 +118,9 @@ export class LogReader {
     const now = text.slice(0, text.lastIndexOf("\n") + 1);
     if (was?.text.startsWith(now)) return was.lines; // Another look may already have more.
     const grew = was && now.startsWith(was.text),
-      lines = grew ? [...was.lines, ...linesIn([now.slice(was.text.length)])] : linesIn([now]);
+      lines = job("reading the log", () =>
+        grew ? [...was.lines, ...linesIn([now.slice(was.text.length)])] : linesIn([now]),
+      );
     read.set(path, { text: now, lines });
     return lines;
   }
@@ -175,6 +178,13 @@ export class ActivityLog extends LogReader {
       { worked } = this.held,
       was = worked.get(asked);
     if (was?.days.length === days.length && was.days.every((lines, i) => lines === days[i])) return was.said;
+    const said = job("what the log says", () => this.workedOut(days, before));
+    worked.delete(asked);
+    worked.set(asked, { days, said });
+    if (worked.size > WORKED_MOST) worked.delete(worked.keys().next().value);
+    return said;
+  }
+  workedOut(days, before) {
     const lines = days.flat(),
       from = this.from(before),
       apps = appsIn(lines), // A session's closing line can say its harness and add no entry.
@@ -193,9 +203,6 @@ export class ActivityLog extends LogReader {
         more: Boolean(before),
         told: JSON.stringify([...apps.names, ...pushes, ...asks, ...summaries]),
       };
-    worked.delete(asked);
-    worked.set(asked, { days, said });
-    if (worked.size > WORKED_MOST) worked.delete(worked.keys().next().value);
     return said;
   }
 
@@ -206,7 +213,8 @@ export class ActivityLog extends LogReader {
       this.ready &&
       this.more === said.more &&
       this.told === said.told &&
-      (entries === this.entries || JSON.stringify(entries) === JSON.stringify(this.entries))
+      (entries === this.entries ||
+        job("comparing the log", () => JSON.stringify(entries) === JSON.stringify(this.entries)))
     )
       return;
     // The headlines a screen can show are there before its rows are, and the rest follow (gist.js).

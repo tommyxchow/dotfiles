@@ -34,6 +34,7 @@ import { DOC_LIST, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
 import { oneRead, read as readShared, setShared, write } from "./shared/one-read.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { folders, keyOf, slash } from "./shared/docs-open.js";
+import { job } from "./shared/stalls.js";
 
 // Files parsed so far by path, shared by every copy of the page, so a refresh reads only
 // what was saved since. `turn` is the load that read it, and `whole` is whether its questions were read too.
@@ -368,12 +369,14 @@ async function readDocs(wait, busy) {
     landed = turn;
     latest = docs.filter(Boolean);
     unsaved = true;
-    findRepeats(latest);
-    followMoves(latest);
-    noteAsks(latest);
-    publishNeeds();
-    publishList();
-    publishReads();
+    job("the list of docs", () => {
+      findRepeats(latest);
+      followMoves(latest);
+      noteAsks(latest);
+      publishNeeds();
+      publishList();
+      publishReads();
+    });
   }
   return latest;
 }

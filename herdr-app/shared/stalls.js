@@ -1,7 +1,8 @@
 // Notices that the window keeps standing still, and what it stood for, so HQ hears of it before you say it feels slow (2026-12-24: 405
 // stalls over 50ms in 280 seconds, and nobody was told). A quick timer in the sidebar's foot comes as late as the window stood still, and
-// every draw of ours says how long it took. It goes in the log of failed draws (error-log.js), which HQ is told of once a day.
-// What it can't tell: a timer or a press of ours, Herdr laying out what we drew, and a stall of Herdr's own. They're all "not in our draws".
+// every draw of ours and every job we do over and over says how long it took. It goes in the log of failed draws (error-log.js), which HQ is told of once a day.
+// What it can't tell apart: a press, a job of ours that has no name here, Herdr laying out what we drew, and a stall of Herdr's own. They're
+// all "not in what we time".
 
 import { window } from "herdr";
 import { noted } from "./error-log.js";
@@ -12,9 +13,10 @@ const STOOD_MS = 100 - BEAT_MS, // A shorter one is hardly felt.
   WITHIN_MS = 10 * 60_000,
   MANY = 20, // In that time. On 12/24, before its causes were fixed, it was that many in two and a half minutes.
   STARTS_MS = 10_000, // Panels that load again after an install stand still for longer, which is no news.
-  CUT_MS = 50; // What a draw had when Herdr cut it off, after which nothing of it runs.
+  CUT_MS = 50, // What a draw had when Herdr cut it off, after which nothing of it runs.
+  JOB_CUT_MS = 500; // And a job.
 
-const all = (globalThis.tcStood ??= { at: 0, draws: null, drew: new Map(), stalls: [], startedAt: 0 });
+const all = (globalThis.tcStood ??= { at: 0, draws: null, job: null, drew: new Map(), stalls: [], startedAt: 0 });
 all.startedAt = Date.now(); // Each panel loads this file again as it starts.
 
 const add = (to, panel, ms) => to.set(panel, (to.get(panel) ?? 0) + ms);
@@ -27,9 +29,28 @@ export function drew(panel, ms) {
   all.draws = null;
   add(all.drew, panel, ms);
 }
+// Runs a job that comes again and again, and gives what it gives. One within another counts as the outer one.
+export function job(name, work) {
+  const from = Date.now();
+  if (all.job && from - all.job.from >= JOB_CUT_MS) wasCut();
+  if (all.job) return work();
+  all.job = { name, from };
+  try {
+    return work();
+  } finally {
+    all.job = null;
+    add(all.drew, name, Date.now() - from);
+  }
+}
+
+function wasCut() {
+  add(all.drew, all.job.name, Math.min(JOB_CUT_MS, Date.now() - all.job.from));
+  all.job = null;
+}
 
 export function beat(now = Date.now()) {
   draws(null);
+  if (all.job) wasCut(); // Or this wouldn't run yet.
   const late = now - all.at - BEAT_MS,
     first = !all.at,
     drawn = all.drew;
@@ -50,12 +71,12 @@ function told(stalls) {
     most = [...by].sort(([, a], [, b]) => b - a).slice(0, 3),
     alone = most[0]?.[1] * 2 >= stood ? most[0][0] : null,
     parts = [
-      ...most.map(([panel, ms]) => `${panel} drew for ${ms}ms`),
-      `${Math.max(0, stood - ours)}ms wasn't in our draws`,
+      ...most.map(([panel, ms]) => `${panel} took ${ms}ms`),
+      `${Math.max(0, stood - ours)}ms wasn't in what we time`,
     ];
   return {
     panel: alone ?? "window",
-    says: `the window keeps standing still for over 100ms, ${alone ? "mostly while this draws" : ours * 2 >= stood ? "while several of our panels draw" : "mostly not in our draws"}`,
+    says: `the window keeps standing still for over 100ms, ${alone ? "mostly for this" : ours * 2 >= stood ? "for several of ours" : "mostly not for ours"}`,
     trace: [
       `a rate of ${stalls.length} in ${Math.round((stalls.at(-1).at - stalls[0].at) / 1000)} seconds, the longest ${Math.max(...stalls.map(({ ms }) => ms))}ms and ${stood}ms in all: ${parts.join(", ")}`,
     ],

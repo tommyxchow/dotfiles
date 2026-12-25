@@ -395,6 +395,7 @@ import {
   raised,
 } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { job } from "./shared/stalls.js";
 
 const TICK = 200,
   READ = 30000,
@@ -870,56 +871,21 @@ export default class Docs extends View {
       () => Boolean(this.docs || this.error),
     );
     cx.spawn((cx) => this.activity.gists.watch(cx));
-    cx.timer.every(TICK, (cx) => {
-      if (playing()) {
-        if (hushed()) this.takeHandoff(cx);
-        return;
-      }
-      if (this.comingIn()) {
-        this.arrive(cx); // To the part a link asked for.
-        return;
-      }
-      saveNext();
-      namePanes();
-      dropHandles();
-      this.findOwnPane(cx);
-      this.land(cx);
-      this.activity.find(cx);
-      this.comeBack();
-      this.takeHandoff(cx);
-      this.readToFind(cx);
-      this.sayShown();
-      for (const menu of this.menus()) menu.closeIfLeft(cx);
-      this.arrive(cx);
-      this.followScroll(cx);
-      this.followEdge(cx);
-      this.reading(cx);
-      this.notePlace();
-      this.lookOnceDrawn(cx);
-      this.sayWhere();
-      this.answers.renew();
-      if (this.docs) this.answers.resume(this.docs, cx);
-      this.newDay(cx);
-      if (this.wasTyping) this.typeOn(cx);
-      const doc = this.doc();
-      this.answers.rest(doc);
-      if (doc) {
-        this.answers.tick(doc);
-        if (this.comments.tick(doc) || this.answers.heard(doc)) cx.notify();
-      }
-      this.freeKeys();
-    });
+    cx.timer.every(TICK, (cx) => job("a page's tick", () => this.tick(cx)));
     cx.timer.every(1000, (cx) => {
-      if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active, this.looking());
+      if (this.onScreen() && [HOME, AGENTS].includes(this.active))
+        job("Home's tick", () => this.home.tick(cx, this.active, this.looking()));
     });
     cx.timer.every(VISIT_MS, (cx) => {
       if (this.doc()?.visits && this.onScreen()) cx.spawn((cx) => this.visitAgain(cx));
     });
     cx.timer.every(1000, (cx) => {
-      this.keepPlaces();
-      this.keepShape();
-      this.placeDocs(cx);
-      freshSink(this, this.looking() ? this.active : null);
+      job("a page's places", () => {
+        this.keepPlaces();
+        this.keepShape();
+        this.placeDocs(cx);
+        freshSink(this, this.looking() ? this.active : null);
+      });
     });
     cx.timer.every(1000, (cx) => {
       if (this.cheers && this.looking() && seeing()) cx.notify();
@@ -951,6 +917,46 @@ export default class Docs extends View {
         cx.notify();
       }
     });
+  }
+
+  tick(cx) {
+    if (playing()) {
+      if (hushed()) this.takeHandoff(cx);
+      return;
+    }
+    if (this.comingIn()) {
+      this.arrive(cx); // To the part a link asked for.
+      return;
+    }
+    saveNext();
+    namePanes();
+    dropHandles();
+    this.findOwnPane(cx);
+    this.land(cx);
+    this.activity.find(cx);
+    this.comeBack();
+    this.takeHandoff(cx);
+    this.readToFind(cx);
+    this.sayShown();
+    for (const menu of this.menus()) menu.closeIfLeft(cx);
+    this.arrive(cx);
+    this.followScroll(cx);
+    this.followEdge(cx);
+    this.reading(cx);
+    this.notePlace();
+    this.lookOnceDrawn(cx);
+    this.sayWhere();
+    this.answers.renew();
+    if (this.docs) this.answers.resume(this.docs, cx);
+    this.newDay(cx);
+    if (this.wasTyping) this.typeOn(cx);
+    const doc = this.doc();
+    this.answers.rest(doc);
+    if (doc) {
+      this.answers.tick(doc);
+      if (this.comments.tick(doc) || this.answers.heard(doc)) cx.notify();
+    }
+    this.freeKeys();
   }
 
   // The row finishes what a page was sending that isn't there anymore, or that's in a tab Herdr loads only once it's shown.
@@ -990,23 +996,25 @@ export default class Docs extends View {
       if (playing()) return;
       const began = Date.now();
       saveNext();
-      saveRead();
+      job("saving what docs say", saveRead);
       retireHome();
       tidyTwins();
       if (this.width) fitPages();
       if (this.docs)
-        oneRead(
-          () => {
-            follow(this.docs);
-            settleNamed(this.docs);
-            const sessions = sessionFinder();
-            publishQuestions(this.docs, sessions);
-            publishPlans(this.docs, sessions);
-            publishComments(this.docs, sessions);
-            followSends();
-            this.bringBack(cx);
-          },
-          TIMER - (Date.now() - began),
+        job("asks in docs", () =>
+          oneRead(
+            () => {
+              follow(this.docs);
+              settleNamed(this.docs);
+              const sessions = sessionFinder();
+              publishQuestions(this.docs, sessions);
+              publishPlans(this.docs, sessions);
+              publishComments(this.docs, sessions);
+              followSends();
+              this.bringBack(cx);
+            },
+            TIMER - (Date.now() - began),
+          ),
         );
     });
     cx.spawn(async (cx) => {
@@ -1221,24 +1229,26 @@ export default class Docs extends View {
         meanwhile: (docs) => this.firstList(docs, cx),
       });
       if (playing()) await cx.sleep(playing());
-      if (!this.row) this.holdOver(docs);
-      // The bar that's up in the open doc stays up through the save, even one that rewrites the doc after it was read.
-      const open = this.row ? null : this.doc(),
-        up = open && this.changed.now && this.changed.on === marks(open).pieces,
-        first = !this.docs;
-      this.docs = docs;
-      if (!this.row && !this.onlyPicture) this.followMoved(); // Before what's typed is looked after, which is by the open doc.
-      // A box being typed in goes over to its question as it is now before the next draw, which would leave it out and take its keyboard.
-      if (open && this.answers.typingAt(open) >= 0 && this.doc()) this.answers.tick(this.doc());
-      if (up && this.doc()) this.keepShown(this.doc());
-      this.error = null;
-      read = true;
-      if (this.row) follow(this.docs); // Here too, so an answered doc its session edits doesn't ask for a second first.
-      if (!this.row && !this.onlyPicture) {
-        this.tidyOpen(cx);
-        if (first) this.listIn(cx);
-        this.typeOn(cx);
-      }
+      job("docs coming in", () => {
+        if (!this.row) this.holdOver(docs);
+        // The bar that's up in the open doc stays up through the save, even one that rewrites the doc after it was read.
+        const open = this.row ? null : this.doc(),
+          up = open && this.changed.now && this.changed.on === marks(open).pieces,
+          first = !this.docs;
+        this.docs = docs;
+        if (!this.row && !this.onlyPicture) this.followMoved(); // Before what's typed is looked after, which is by the open doc.
+        // A box being typed in goes over to its question as it is now before the next draw, which would leave it out and take its keyboard.
+        if (open && this.answers.typingAt(open) >= 0 && this.doc()) this.answers.tick(this.doc());
+        if (up && this.doc()) this.keepShown(this.doc());
+        this.error = null;
+        read = true;
+        if (this.row) follow(this.docs); // Here too, so an answered doc its session edits doesn't ask for a second first.
+        if (!this.row && !this.onlyPicture) {
+          this.tidyOpen(cx);
+          if (first) this.listIn(cx);
+          this.typeOn(cx);
+        }
+      });
       if (!this.row)
         cx.spawn(async (cx) => {
           const sessions = sessionFinder();

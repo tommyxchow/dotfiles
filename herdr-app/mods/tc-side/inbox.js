@@ -131,6 +131,7 @@ import { YOURS } from "./shared/work-states.js";
 import { needsHue } from "./shared/lamp.js";
 import { metal } from "./shared/metal.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { job } from "./shared/stalls.js";
 
 const TITLE = "Inbox",
   TITLE_PX = textPx(TITLE, TEXT) - 4, // As it's drawn: this short, the guess is that much too wide.
@@ -300,16 +301,18 @@ export class Inbox {
     this.wasTyping = persist ? keeps.back() : null; // What was being typed as the sidebar was started over.
     if (!persist) return;
     this.rings = new Rings();
-    cx.timer.every(TICK_MS, () => {
-      this.answering.renew();
-      if (hqTerminal() && this.answering.waitsToHear()) this.hear();
-      const { groups } = this.answers();
-      this.answering.link(groups);
-      this.answering.follow(groups);
-      this.answering.bringBack(groups);
-      this.holds();
-      if (!loading() && this.board !== undefined) this.ring();
-    });
+    cx.timer.every(TICK_MS, () =>
+      job("the Inbox's questions", () => {
+        this.answering.renew();
+        if (hqTerminal() && this.answering.waitsToHear()) this.hear();
+        const { groups } = this.answers();
+        this.answering.link(groups);
+        this.answering.follow(groups);
+        this.answering.bringBack(groups);
+        this.holds();
+        if (!loading() && this.board !== undefined) this.ring();
+      }),
+    );
     cx.timer.every(TICK_MS, (cx) => this.answering.resume(cx));
     cx.timer.every(NOTICED, (cx) => {
       this.readPictures(cx);
@@ -329,7 +332,7 @@ export class Inbox {
       log.watch(cx, async (cx) => {
         const lines = await log.lines(),
           from = log.from(),
-          all = answered(lines.filter((one) => !from || one.at >= from)),
+          all = job("the Inbox's answers", () => answered(lines.filter((one) => !from || one.at >= from))),
           count = new Map(),
           rows = all.map(({ at, row }) => [at, row]);
         // As many from each session, since the switch can leave only one project's.
@@ -342,11 +345,14 @@ export class Inbox {
         for (const one of lately)
           if (one.doc && !(await this.onDocsPage(slash(one.doc))))
             Object.assign(one, { gone: slash(one.doc), doc: null });
-        const apps = appsIn(lines),
-          asks = asksOf(lines).filter(({ stands }) => stands === "needs-you"),
-          said = JSON.stringify([lately, [...apps.names], rows, asks]);
-        if (said === this.said) return;
-        Object.assign(this, { apps, lately, asks, given: answersOf(lines), answered: all, said });
+        const news = job("the Inbox's asks", () => {
+          const apps = appsIn(lines),
+            asks = asksOf(lines).filter(({ stands }) => stands === "needs-you"),
+            said = JSON.stringify([lately, [...apps.names], rows, asks]);
+          return said === this.said ? null : { apps, asks, given: answersOf(lines), said };
+        });
+        if (!news) return;
+        Object.assign(this, { ...news, lately, answered: all });
         cx.notify();
       }),
     );
