@@ -1110,6 +1110,8 @@ export class AgentList {
     if (!form) return null;
     return {
       high: placeOf(form),
+      foot: strip.shown?.its.foot ?? null,
+      sky: (tall) => strip.sky(wide, tall),
       points: (over, cx) => strip.points(over, cx),
       look: (layer) => strip.look(layer, wide),
       back: (t) => strip.back(t, wide),

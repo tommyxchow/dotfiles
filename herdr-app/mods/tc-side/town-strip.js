@@ -5,10 +5,11 @@
 //
 // Now and then one of them says a few words, one at a time and each thing once a day (SAYINGS). To stop that, empty the list.
 
-import { div } from "gpui-kit";
+import { div, image } from "gpui-kit";
 import { dayOf } from "./shared/activity.js";
 import { isTyping } from "./shared/keep-typing.js";
 import { hushed } from "./shared/quiet.js";
+import { box, down, solid } from "./shared/shapes.js";
 import { within } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
 import { isDark, lookOf, raised } from "./shared/look.js";
@@ -21,8 +22,10 @@ import { stateSaid, urgency } from "./shared/work-states.js";
 import { called } from "./shared/hq.js";
 import { airOf, beatOf, figure, poseOf, sizeOf, wideOf } from "./town-crew.js";
 import { STEP, TownMoves } from "./town-moves.js";
-import { groundAt } from "./town-bay.js";
+import { SEA, groundAt } from "./town-bay.js";
 import { CELL, HIGH, carsOf, cellsIn, fogOf, layer, scene } from "./town-scene.js";
+import { skyFile } from "./town-sky.js";
+import { chance } from "./town.js";
 
 const MOST = 7, // HQ and six more.
   ROOM = 56, // For each with what it works on.
@@ -47,6 +50,28 @@ const inFront = () => globalThis.window?.is_window_active?.() !== false;
 
 // How high its place is as the "town", as only the "pets" on their ground, or as nothing.
 export const placeOf = (form) => (form === "town" ? HIGH * CELL : form === "pets" ? ALONE : 0);
+
+// Where the sky over it starts: a little under the water's far edge, which covers its last row (draw-sky.mjs).
+export const HORIZON = SEA * CELL - 24;
+const SKY_ROOM = 9000, // Wider than the sky ever is, so its height alone says how large it's drawn, also on its way to another.
+  SKY_CUT = 4, // Cut off its top, where nothing is yet: between two pixels, Herdr lets a hair of a picture's bottom show there.
+  STARS = 28,
+  STAR_UP = 10; // From one to the next.
+// The color the ground goes on with under it, told to the sidebar's foot, or null with no ground there.
+export const GROUND = "tc.town.ground";
+const GROUND_TALL = 24; // Down to the middle of the words there.
+const faded = (from, to, wide, tall) =>
+  div()
+    .absolute()
+    .top(0)
+    .left(0)
+    .w(wide)
+    .h(tall)
+    .child(solid(box(0, 0, wide, tall, 0), down(from, to)));
+// That ground in the foot: it goes into the sidebar's own color as the words there start.
+export const groundUnder = (color, wide) => (color ? [faded(color, `${color}00`, wide, GROUND_TALL)] : []);
+// Where there's room for the ground alone, the hills behind it are cut off, so that color goes over the cut.
+export const cutLand = (color, wide) => faded(color, `${color}00`, wide, 30);
 
 // Which place each has, as a Map from address to place. Whoever had one keeps it, or a session that ends would move all the others. New ones
 // start in the middle, and HQ is at their head, as on Home, but for a place too narrow for more than two. With more of them than places, there's one in each pose first, or several who need you would leave nobody at work and
@@ -343,6 +368,40 @@ export class TownStrip {
         ...this.standing().map((pet) => [pet.address, pet.app, pet.state, pet.wears, this.spot(pet, wide)]),
       ],
     ]);
+  }
+  // Behind the list and all of the hills, in a box that says how far up it goes. Another hour's comes in over the one before.
+  sky(wide, tall) {
+    const isNight = this.shown?.its.light === "night",
+      files = [this.under?.its, this.shown?.its].filter(Boolean).map(({ light, dark }) => skyFile(light, dark));
+    return div()
+      .size_full()
+      .children(
+        [...new Set(files)].map((file, i, { length }) =>
+          image(`mods/tc-side/${file}`)
+            .id(`town-sky-${file}`)
+            .absolute()
+            .top(-SKY_CUT)
+            .h_full()
+            .left((wide - SKY_ROOM) / 2)
+            .w(SKY_ROOM)
+            .opacity(length > 1 ? Number((i === 1) === this.isIn) : Number(this.isIn || files.length > 1))
+            .transition("opacity", COMES),
+        ),
+      )
+      .children(
+        // The stars over those the hills have, fewer and fainter the higher, up to where the sky has all but gone.
+        Array.from({ length: isNight ? STARS : 0 }, (_, i) => ({ up: HIGH * CELL - HORIZON - 24 + i * STAR_UP, i }))
+          .filter(({ up }) => up < tall * 0.8)
+          .map(({ up, i }) =>
+            div()
+              .absolute()
+              .left(CELL * Math.round((chance(i, 41) * wide) / CELL))
+              .bottom(up)
+              .size(CELL)
+              .bg("#dfe6ff")
+              .opacity(0.5 * (1 - up / tall)),
+          ),
+      );
   }
   // Its layers from the back to the front, each for a view of its own, so a step of the clock draws only the fog and the crew.
   back(_t, wide) {

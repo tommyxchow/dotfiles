@@ -2,12 +2,13 @@
 // the fog over the ridge, the oaks, the highway along the far hill and the city beyond the water. Another place would be a file like this one.
 // It's all in cells, from the middle and from the bottom up.
 
+import { SKY } from "./town-sky.js";
 import { chance } from "./town.js";
 
 // The sky from its top to where it ends, what the sun or the moon lights and what it doesn't, what far things fade into, the fog and the sea.
 export const HOURS = {
   night: {
-    sky: ["#141c3a", "#33446f"],
+    sky: SKY.night,
     sun: "#7184b8",
     shade: "#3f4f86",
     haze: "#3a4c7a",
@@ -15,7 +16,7 @@ export const HOURS = {
     sea: ["#3a4b7c", "#26345e"],
   },
   dawn: {
-    sky: ["#51557f", "#e9a88f"],
+    sky: SKY.dawn,
     sun: "#d8a58f",
     shade: "#74688c",
     haze: "#b98d97",
@@ -23,7 +24,7 @@ export const HOURS = {
     sea: ["#e3b0a0", "#7d7898"],
   },
   day: {
-    sky: ["#4c93cf", "#c9e6f0"],
+    sky: SKY.day,
     sun: "#cfcbbd",
     shade: "#9a9d9c",
     haze: "#9dbccd",
@@ -31,7 +32,7 @@ export const HOURS = {
     sea: ["#8dc0d2", "#3f7fa6"],
   },
   dusk: {
-    sky: ["#4a4777", "#f2a566"],
+    sky: SKY.dusk,
     sun: "#d9a07c",
     shade: "#80627c",
     haze: "#c08a80",

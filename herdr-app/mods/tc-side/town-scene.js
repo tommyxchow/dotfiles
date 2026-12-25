@@ -30,13 +30,12 @@ import {
   waves,
 } from "./town-bay.js";
 import { STEP } from "./town-moves.js";
+import { CALMER, INK, isCalmer } from "./town-sky.js";
 import { chance, isTree, seasonOf, skyAt } from "./town.js";
 
 export const CELL = 2; // In px.
 export const HIGH = 84;
 const MOST_OAKS = 60; // More than that would hide the hills, and the card has the count in words.
-
-const INK = "#10141c"; // By day a dark sidebar has it all this much calmer, or it would glare there.
 
 const rgb = (c) => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16));
 /** @type {(all: number[]) => Color} */
@@ -106,13 +105,6 @@ export function outline(from, to, top, foot = 0) {
   return [...corners, [to, was], [to, foot]];
 }
 const band = (from, to, top, foot) => outline(from, to, () => top, foot);
-// How much of the sky is there, from its top edge down: [cells, part].
-const MELTS = [
-  [0, 0],
-  [3, 0.35],
-  [7, 0.78],
-  [12, 1],
-];
 // A box with its two upper corners `round`.
 const rounded = (from, to, foot, round) => [
   [from, foot],
@@ -157,8 +149,8 @@ export const oaksFor = (shipped, wide) => {
 };
 
 // All of it for a place `wide` cells wide, as { back, front }: lists of shapes, each { fill, runs } or { fill, line }, where a `fill` is a
-// color or two from its top to its bottom. The fog goes between them. The sky's top turns into what's behind it, or
-// is whole with corners that are `round`, for a card.
+// color or two from its top to its bottom. The fog goes between them. The sky is only in it for
+// a card, whose corners are `round`.
 function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
   const hour = skyAt(now),
     light = HOURS[hour],
@@ -170,7 +162,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
       known((x) => LAND[name](x + aside), from - 4, to + 4),
     ),
     ground = known(groundAt, from - 4, to + 4),
-    calm = (color) => (dark && (hour === "day" || hour === "dawn") ? mix(color, INK, 0.2) : color);
+    calm = (color) => (isCalmer(hour, dark) ? mix(color, INK, CALMER) : color);
   // `color` as it's lit, or in the shade, and so `far` away.
   const seen = (color, away, isLit = true) => calm(mix(lit(color, isLit ? light.sun : light.shade), light.haze, away));
   const back = [],
@@ -188,18 +180,12 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
     middle = mix(zenith, end, 0.35),
     bends = Math.round(HIGH * 0.66);
   yield;
-  // Over the sidebar it comes in quickly from nothing, in steps that bend, and on a card it's whole up to its round corners.
-  if (round) back.push({ fill: [mix(zenith, INK, 0.3), middle], line: rounded(from, to, bends, round) });
-  else {
-    const at = (row) => mix(zenith, middle, row / (HIGH - bends));
-    for (const [i, [row, part]] of MELTS.slice(1).entries()) {
-      const [over, less] = MELTS[i];
-      back.push({ fill: [clear(at(over), less), clear(at(row), part)], line: band(from, to, HIGH - over, HIGH - row) });
-    }
-    back.push({ fill: [at(MELTS.at(-1)[0]), middle], line: band(from, to, HIGH - MELTS.at(-1)[0], bends) });
+  // Over the sidebar it's a picture behind all this (town-sky.js), and on a card it's whole up to its round corners.
+  if (round) {
+    back.push({ fill: [mix(zenith, INK, 0.3), middle], line: rounded(from, to, bends, round) });
+    yield;
+    back.push({ fill: [middle, end], line: band(from, to, bends, SEA) });
   }
-  yield;
-  back.push({ fill: [middle, end], line: band(from, to, bends, SEA) });
   yield;
   if (hour === "night")
     one(back, "#dfe6ff8c", (its) => {
@@ -431,6 +417,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
     back,
     front,
     fog: calm(light.fog),
+    foot: mix(seen(season.grass, 0), seen(season.grass, 0, false), 0.55), // The ground's last color, which goes on under it.
     tint: (color) => (hour === "day" ? color : mix(color, light.sky[1], hour === "night" ? 0.2 : 0.1)),
   };
 }
@@ -545,7 +532,7 @@ function* slices(how, key) {
       yield;
       paths[part].push(...pathsOf([shape], made));
     }
-  return { ...made, ...paths, key, light: skyAt(how.now) };
+  return { ...made, ...paths, key, light: skyAt(how.now), dark: how.dark };
 }
 // The sky at the top of a card, for its words to stand on until the hills are made.
 export const skyOver = (now) => mix(HOURS[skyAt(now)].sky[0], INK, 0.3);

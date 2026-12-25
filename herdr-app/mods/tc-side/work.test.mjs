@@ -1344,7 +1344,9 @@ const placeIn = (one, total, agents) => {
   root = side.render(cx);
   return { town: townTall(root), rows: side.sections.fit };
 };
-const { TOP } = await loadMod("tc-side/top-heading.js");
+const { TOP } = await loadMod("tc-side/top-heading.js"),
+  { HORIZON } = await loadMod("tc-side/town-strip.js"),
+  { airIn, skyTall } = await loadMod("tc-side/town-sky.js");
 const busyDay = () => {
   const now = Date.now(),
     log = Array.from({ length: 90 }, (_, i) => shippedAt(`s${i}`, now - (i + 1) * 60_000, `feat: thing ${i}`));
@@ -1357,7 +1359,13 @@ test("the town keeps its place under a long Activity, which has fewer rows for i
     tall = placeIn(one, 1700, 520);
   assert.equal(tall.town, 168);
   const list = 520 + 28 * (tall.rows + 1);
-  assert.ok(list < 1700 - 168 && list > 1700 - 168 - 3 * 28, `${tall.rows} rows end right over it`);
+  const over = 1700 - 168 - airIn(1700);
+  assert.ok(list < over && list > over - 3 * 28, `${tall.rows} rows end where its sky does`);
+  const sky = (one) => style(find(one.side.render(one.cx), "town-sky-room"), "h");
+  const { whole } = one.side.sections,
+    free = whole - 168 - one.side.sections.placed(one.side.sections.look.above).at(-1).end;
+  assert.ok(free >= airIn(whole));
+  assert.equal(sky(one), skyTall({ town: 168, horizon: HORIZON, free, whole }));
   assert.equal(text(one.row("activity-more")), `Show ${90 - tall.rows} more`);
   one.row("activity-more").handlers.on_click(null, one.cx);
   assert.equal(text(one.row("activity-more")), "Show fewer");
@@ -1373,6 +1381,58 @@ test("a short sidebar has the small town while Activity can't keep its rows, and
   assert.equal(short.rows, 7, "Activity's rows don't go below what it always had");
   assert.equal(placeIn(one, 555, 440).town, short.town, "with every agent in sight over what's kept of the rest");
   assert.equal(placeIn(one, 500, 440).town, 0);
+});
+
+test("the sky goes straight to where it ends as the list grows or shrinks, and is gone from behind rows you point at", async (t) => {
+  atOne(t);
+  const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
+    skies = [];
+  Object.defineProperty(one.side.sections, "sky", {
+    get: () => skies.at(-1) ?? null,
+    set: (high) => skies.push(high),
+  });
+  placeIn(one, 1700, 520);
+  assert.equal(skies.length, 1, `from the start it's right: ${skies}`);
+  for (const [total, agents] of [
+    [1000, 520],
+    [1700, 520],
+    [1700, 720],
+    [1700, 520],
+  ]) {
+    const [was] = skies
+      .splice(0, skies.length - 1)
+      .slice(-1)
+      .concat(skies.at(-1))
+      .slice(-1);
+    placeIn(one, total, agents);
+    const ends = skies.at(-1);
+    for (const high of skies)
+      assert.ok(
+        high >= Math.min(was, ends) && high <= Math.max(was, ends),
+        `${total}, ${agents}: ${was}, then ${skies}`,
+      );
+  }
+  const { sections } = one.side;
+  sections.cards.over.add("activity");
+  sections.heights.set("rows activity", 91 * 28);
+  sections.moved(one.cx);
+  for (let i = 0; i < 4; i++) one.fire();
+  assert.equal(skies.at(-1), skyTall({ town: 168, horizon: HORIZON, free: 0, whole: 1700 }));
+});
+
+test("a sidebar that opens again has the whole town at once where it fits, and not after two minutes", async (t) => {
+  atOne(t);
+  const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] });
+  assert.ok(placeIn(one, 760, 440).town < 168);
+  let fits = 760;
+  while (placeIn(await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }), fits, 440).town < 168) fits += 10;
+  assert.ok(placeIn(one, fits, 440).town < 168, "a little more room alone doesn't have it swing back and forth");
+  // Folded for a while with nothing new, and open again.
+  host.state.sidebarWidth = 48;
+  one.side.render(one.cx);
+  t.mock.timers.tick(60_000);
+  host.state.sidebarWidth = 362;
+  assert.equal(placeIn(one, fits, 440).town, 168);
 });
 
 test("a short sidebar with no town has none in the first draw after an update either", async (t) => {

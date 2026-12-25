@@ -110,6 +110,7 @@ const FORMS = ["town", "pets", null];
 const SPARE = 4;
 // Less than that is taken too once it has been free this long, or a gap would stay over the town.
 const FREE_MS = 2 * 60_000;
+const OPENS_MS = 2000; // By then every row has said how tall it is, also on a busy computer.
 // How many from before today a day with nothing yet shows, and how many of a session's earlier ones its card lists.
 const BEFORE = 3,
   EARLIER = 6;
@@ -211,6 +212,10 @@ export class Sections {
     this.shippedOver = (_t, _id, el, _how) => el; // The card on what shipped today, where HQ's row doesn't have it, set by the view.
     this.form = "town"; // What the town under the list is, one of FORMS, and how high as that, which the view knows.
     this.townHigh = (_form) => 0;
+    this.airIn = (_whole) => 0; // How much of a list so high Activity leaves the sky over the town, which the view knows as well.
+    this.skyIn = (_form, _whole, _free) => null; // How high that is with so much free under the list, or null where there's none.
+    this.sky = null; // The same as it is now.
+    this.cameAt = -Infinity; // When the sidebar last unfolded. As it does, all the room there is is given out at once.
     this.freeAt = null; // Since when there's room nobody has taken.
     this.whole = null; // How high the list is with the town under it, which the view measures: a room measured without it can be one draw old.
     this.pipeline = new Pipeline(cx, persist, nameOf);
@@ -226,7 +231,7 @@ export class Sections {
       () => this.motion?.has("cloud-more") || [this.cards, this.within].some((cards) => cards?.over.size > 0),
     );
     if (!persist) return;
-    takeOver("sections", this, ["kept", "form", "fit"], ["heights", "whole"]);
+    takeOver("sections", this, ["kept", "form", "fit", "sky"], ["heights", "whole"]);
     this.looked = { at: 0, kept: 0 };
     if (!since()) keepSince(JSON.parse(localStorage.getItem(SINCE) ?? "null"));
     cx.spawn((cx) => this.log.watch(cx));
@@ -1085,19 +1090,23 @@ export class Sections {
           const more = FORMS.indexOf(form) < FORMS.indexOf(this.form) ? spare * ROW : 0;
           return whole - this.townHigh(form) >= takes[form] + more;
         }),
-        fit = start ? Math.max(MOST.activity, Math.floor((whole - this.townHigh(form) - start) / ROW) - 1) : null;
+        room = whole - this.townHigh(form),
+        fit = start ? Math.max(MOST.activity, Math.floor((room - this.airIn(whole) - start) / ROW) - 1) : null;
       return { form, fit: fit > this.fit && fit <= this.fit + spare ? this.fit : fit };
     };
     const calm = given(SPARE),
       all = given(0);
     this.freeAt = calm.form === all.form && calm.fit === all.fit ? null : (this.freeAt ?? now);
-    return this.freeAt !== null && now - this.freeAt >= FREE_MS ? all : calm;
+    return (this.freeAt !== null && now - this.freeAt >= FREE_MS) || now - this.cameAt < OPENS_MS ? all : calm;
   }
   has({ form, fit }) {
     return form === this.form && (fit === null || fit === this.fit);
   }
   // Takes that on once it has held for a moment, so a fold or a drag over it adds no rows on the way, and never while the
   // pointer is on Activity.
+  get isPointedAt() {
+    return this.motion?.has("activity-more") || this.cards.over.size > 0;
+  }
   settle(cx) {
     const start = this.gives();
     if (!start || this.has(start) || this.settling) return;
@@ -1113,14 +1122,7 @@ export class Sections {
         // Each look goes on from its own `cx`, since the one before is over.
         const now = this.gives(),
           isNew = Boolean(now) && !this.has(now);
-        if (
-          isNew &&
-          (now.form !== last.form ||
-            now.fit !== last.fit ||
-            this.motion?.has("activity-more") ||
-            this.cards.over.size > 0)
-        )
-          return look(cx, now);
+        if (isNew && (now.form !== last.form || now.fit !== last.fit || this.isPointedAt)) return look(cx, now);
         this.settling = false;
         if (!isNew) return;
         this.form = now.form;
@@ -1130,11 +1132,42 @@ export class Sections {
     look(cx, start);
   }
 
+  // How high the sky over the town is, from what's free under the rows as they're drawn now. So it waits until those are the ones there's room
+  // for: worked out with the rows still to come, it would set off the wrong way. No row moves for it, so the pointer on them holds nothing.
+  skyNow() {
+    const { above } = this.look ?? {},
+      { whole, form } = this;
+    if (above === undefined || !whole) return this.sky;
+    return this.skyIn(
+      form,
+      whole,
+      Math.max(0, Math.round(whole - this.townHigh(form) - (this.placed(above).at(-1)?.end ?? above))),
+    );
+  }
+  settleSky(cx) {
+    if (this.skyWaits || this.skyNow() === this.sky) return;
+    this.skyWaits = true;
+    // The rows too, since new ones are measured only once they're drawn.
+    const stands = () => [this.skyNow(), this.form, this.fit].join(),
+      look = (cx, last) =>
+        cx.timer.after(SETTLE_MS, (cx) => {
+          if (stands() !== last || (this.settling && !this.isPointedAt)) return look(cx, stands());
+          this.skyWaits = false;
+          if (this.skyNow() === this.sky) return;
+          this.sky = this.skyNow();
+          asksFor("how high the sky is", cx);
+        });
+    look(cx, stands());
+  }
+
   // Redraws only when what's there changes, not on every wheel step.
   // `now` is what changed since: the height above them or the room for them all.
   moved(cx, now = {}) {
     Object.assign(this.look ?? {}, now);
-    if (cx.timer) this.settle(cx);
+    if (cx.timer) {
+      this.settle(cx);
+      this.settleSky(cx);
+    }
     if (this.look && this.edge() !== this.kept) asksFor("where the lists end", cx);
   }
 

@@ -46,7 +46,8 @@ import {
 } from "herdr";
 import { topRow } from "./top.js";
 import { hushed } from "./shared/quiet.js";
-import { placeOf } from "./town-strip.js";
+import { GROUND, HORIZON, cutLand, groundUnder, placeOf } from "./town-strip.js";
+import { airIn, skyTall } from "./town-sky.js";
 import { AgentList, agentCount, canGroup, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare, docsShown } from "./home.js";
@@ -102,7 +103,7 @@ import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, isOnItsWay, standsAt, staysDown } from "./shared/stays-down.js";
 import { SESSION_FACTS, SESSION_SHOWN, SHOWN_LASTS } from "./shared/session-window.js";
-import { hear, tellKept, told } from "./shared/tell.js";
+import { hear, tell, tellKept, told, wake } from "./shared/tell.js";
 import { PAGE_COUNTS, sayNews, sayStuck } from "./shared/page-buttons.js";
 import { takeOver } from "./shared/carry-on.js";
 import { pretty } from "./shared/pretty.js";
@@ -113,6 +114,8 @@ import { pretty } from "./shared/pretty.js";
 // Spaces folded to its heading has no rows, so its part holds it.
 const UNREAD_MS = 5000; // How long the log may take to be read before what goes by it is told without.
 const LIST_END = HEADING_TOP;
+/** @type {Transition} */
+const SKY_GOES = { duration: 480, easing: "ease-out" }; // How the sky over the hills takes the room a shorter list leaves, or gives it back.
 // Folded, each space has what's between two under it, the last one too, and so has the Inbox's cell over them.
 const UNDER = GROUP - BETWEEN;
 // A list's heading with the space around it, which its rows' heights leave out.
@@ -145,6 +148,7 @@ export default class SheetSide extends View {
     this.part = options?.part ?? props()?.part ?? "lists";
     if (options?.part) this.motion.panel = `tc-side ${this.part}`; // Which Herdr has as the lists, with whom it's in one panel.
     if (this.part === "top") hear(this, cx, [...PAGE_COUNTS, SHOWS], (cx) => cx.notify()); // On their buttons.
+    if (this.part === "foot") hear(this, cx, [GROUND], (cx) => cx.notify());
     // All three are Agents' view, with Inbox and Spaces over it as views of their own, so what changes in one of those draws
     // only that one. Agents can't be one in it: Herdr lays out the whole sidebar at each step of a mark that turns in a view
     // in a view, eight times a second for as long as any agent works. It does the same for one in this view while a scroll bar
@@ -566,10 +570,12 @@ export default class SheetSide extends View {
       name = textPx(label, TEXT),
       meters = this.usage.fit({ names: past(name), numbers: past(Math.min(name, textPx("This computer", TEXT))) });
     return h_flex()
+      .relative()
       .size_full()
       .px(8)
       .items_center()
       .pt(1)
+      .children(groundUnder(told(GROUND), width))
       .child(
         alone
           ? this.button(t, "sheet-machines", "monitor", opens, openMachines)
@@ -925,6 +931,8 @@ export default class SheetSide extends View {
 
   // The folded sidebar's: a count for each state, and the list itself beside it while they're pointed at (rail.js).
   agentRail(t, cx) {
+    this.ground(null, cx);
+    this.wasRail = true;
     this.agents.strip.leave();
     this.sections.pipeline.due(cx);
     Object.assign(this.agents, { git: this.sections.pipeline.folders, width: CARD_AS });
@@ -972,7 +980,29 @@ export default class SheetSide extends View {
       );
   }
 
+  skyOver(t, town, tall, width) {
+    const room = div()
+      .id("town-sky-room")
+      .absolute()
+      .left(0)
+      .bottom(HORIZON)
+      .w(width)
+      .h(tall)
+      .overflow_hidden()
+      .transition("height", SKY_GOES);
+    return this.views.part(t, "town-sky", () => town.sky(tall), room, { look: `${tall} ${town.look("sky")}` });
+  }
+  // Tells the foot, which goes on with the hills' ground (`groundUnder`). By a timer, since a draw tells nobody.
+  ground(color, cx) {
+    if (color !== (told(GROUND) ?? null) && this.persist)
+      cx.timer.after(0, () => {
+        tell(GROUND, color, { quiet: true });
+        wake(GROUND);
+      });
+  }
   agentList(t, width, cx) {
+    if (this.wasRail) this.sections.cameAt = Date.now();
+    this.wasRail = false;
     this.agents.width = width;
     this.agents.scrolled = this.top.turned;
     this.agents.within = this.sections.within = null;
@@ -991,7 +1021,14 @@ export default class SheetSide extends View {
     this.sections.scrollTo(this.scroll, 2, cx);
     const below = this.sections.bottom(t, this.scroll, this.agentsHeight, this.listHeight);
     const town = this.agents.townAt(t, this.sections.form, width);
-    this.sections.townHigh = placeOf;
+    Object.assign(this.sections, {
+      townHigh: placeOf,
+      airIn,
+      skyIn: (form, whole, free) =>
+        form === "town" ? skyTall({ town: placeOf(form), horizon: HORIZON, free, whole, wide: width }) : null,
+    });
+    this.ground(town?.foot ?? null, cx);
+    const sky = town?.high === placeOf("town") ? this.sections.sky : null;
     const empty = !at.ordered.length, // One that closed under the pointer still has its row.
       says = this.agentsSays(folded);
     // Its look alone has the sort button's glyph where the button has it.
@@ -1033,6 +1070,8 @@ export default class SheetSide extends View {
             this.sections.moved(cx);
           }),
         )
+        // Behind the list, or its words would be under the sky.
+        .children(sky ? [this.skyOver(t, town, sky, width)] : [])
         .child(
           v_flex()
             .id("sheet-agents-room")
@@ -1143,11 +1182,12 @@ export default class SheetSide extends View {
               .on_mouse_move(({ bounds }) => (this.agents.strip.box = bounds))
               .children(
                 // Each in a view of its own, so a step draws the fog and the crew, and neither the hills nor what can be pointed at.
-                ["back", "fog", "front", "crew", "people"].map((layer) =>
+                ["back", "fog", "front", "crew", "people"].flatMap((layer) => [
+                  ...(layer === "people" && town.high < placeOf("town") ? [cutLand(t.chrome, width)] : []),
                   this.views.part(t, `town-${layer}`, town[layer], div().absolute().inset_0(), {
                     look: town.look(layer),
                   }),
-                ),
+                ]),
               ),
           ),
         )
