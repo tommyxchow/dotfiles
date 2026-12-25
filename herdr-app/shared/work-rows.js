@@ -6,6 +6,7 @@ import { whoHas } from "./failures.js";
 import { called } from "./hq.js";
 import { computer } from "./leave.js";
 import { isChangeShown, openChange } from "./open-changes.js";
+import { isPullShown, staysHere } from "./open-pull.js";
 import { menuTall, openMenu } from "./open-menu.js";
 import { openOut } from "./outward.js";
 
@@ -41,7 +42,8 @@ export const changeOf = (row) => ({
   target: (row.whose?.length ?? 1) > 1 ? null : (row.address ?? null),
   compare: codeIn(row) === "push" ? "unpushed" : "uncommitted",
 });
-export const isShown = (row) => showsCode(row) && isChangeShown(changeOf(row));
+export const isShown = (row) =>
+  showsCode(row) ? isChangeShown(changeOf(row)) : Boolean(row.url) && isPullShown(row.url);
 
 // Its way to the session, at the row's end (row-end.js) and in its right-click menu.
 export const TO_SESSION = { icon: "mods/tc-docs/terminal.svg", label: "Go to session" };
@@ -103,7 +105,11 @@ export class Clicks {
       address = url || !has ? at0 : has.to.address;
     // `shown` is one with no pane of its own, like a helper, over whatever has the focus.
     const at = focused(),
-      words = url ? this.open(url, cx) : (at?.shown ?? at?.terminal) === address ? "Already open" : null;
+      words = url
+        ? this.open(url, cx, { id, target: at0 ?? null })
+        : (at?.shown ?? at?.terminal) === address
+          ? "Already open"
+          : null;
     if (!url && !words) goTo(address);
     const last = (this.last = words && { id, words });
     if (last)
@@ -115,11 +121,12 @@ export class Clicks {
     cx.notify();
   }
 
-  // Herdr turns down an address that isn't a web page's.
-  open(url, cx) {
+  // Herdr turns down an address that isn't a web page's. What opens beside the row needs no word.
+  open(url, cx, from) {
     try {
-      openOut(url, cx);
-      return "Opening…";
+      const isHere = staysHere(url);
+      openOut(url, cx, from);
+      return isHere ? null : "Opening…";
     } catch {
       return "Couldn't open it";
     }

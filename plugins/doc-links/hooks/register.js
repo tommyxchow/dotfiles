@@ -1,4 +1,4 @@
-// A Claude Code mod: a link to a file in a reply opens in Herdr on a click (tc-docs' `link=` command).
+// A Claude Code mod: a link to a file or a pull request in a reply opens in Herdr on a click (tc-docs' `link=` command).
 //
 // Claude Code takes clicks itself in full screen. It reads `C:/a.md` as an address of a kind called `c:` and drops the click without a
 // word (2.1.358), so each such link is drawn as `file:///C:/a.md`. The reply itself isn't changed. Two kinds of click get there:

@@ -32,6 +32,15 @@ test("a link's words can hold brackets, escaped or in pairs", () => {
   assert.equal(drawn("[a\\]b](C:/a.md)"), "[a\\]b](file:///C:/a.md)");
 });
 
+test("a pull request's link stays as it's written and can be pressed too, and one comment of it is only a web page", () => {
+  const pull = "https://github.com/ada/shop/pull/12";
+  assert.deepEqual(withAddresses(`See [#12](${pull}) and [web](https://example.com/a).`, HOME), {
+    drawn: `See [#12](${pull}) and [web](https://example.com/a).`,
+    links: [pull],
+  });
+  assert.deepEqual(withAddresses(`[a comment](${pull}/#pullrequestreview-1) and \`[x](${pull})\``, HOME).links, []);
+});
+
 test("everything else in a reply stays as it's written", () => {
   for (const text of [
     "[web](https://example.com/a) and [mail](mailto:me@example.com)",
