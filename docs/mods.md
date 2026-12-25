@@ -150,11 +150,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   charts' colors, and each `home-<name>.js` draws one of them or a few that go together. The largest is `home-asked.js` (Your requests, which HQ or a session keeps with `activity ask`, in a group for each place one can stand, in the order of `GROUPS`; one starts open when it needs you or holds something new to you, and `ByHand` keeps what you opened or closed, where one you closed opens again only for something that wasn't in it then, `staysShut` in `shared/stays-shut.js`, as the Inbox and the groups under Agents do too; how many each shows is `ROWS.asked` in `home-style.js`), with `home-board.js` (the same requests as a board, and the switch), `asked-one.js` (one request, all it says and does, which the list and the board share), `asked-landed.js` (what went live today that nobody asked for, under Finished today with your requests) and `asked-pictures.js` (the picture an open one shows). `SECTIONS` says
   where each section goes, so that's where one is moved or taken out. The narrow column's sit two abreast on a narrower page, half of them each.
   `commits.mjs` reads your commits by day and repo, and `home-grid.js` turns them into the weeks of squares.
-  An agent's card there says
+  An agent's card, on the Agents page, says
   what it's for, what it's doing, what it finished last and its step, and is as tall as that takes or as the one beside it. Its character
-  holds what the step takes (`TOOLS` in `shared/figure.js`, drawn in `tool-*.svg`; `characters.js` only moves it). Over them `home-hq.js` draws the five steps as one line,
-  with every session at the step its work is at, HQ at its head, what's ready but not pushed under "To ship", and those with no known steps under "Other". With no HQ it's
-  there once there are more sessions than cards. The cards under it go to those that don't need you first (`crewOf`). `home-opened.js` is the card that opens from either. The card that opens on it, and every hover card about an agent,
+  holds what the step takes (`TOOLS` in `shared/figure.js`, drawn in `tool-*.svg`; `characters.js` only moves it). Home has each agent once: `home-hq.js` draws the five steps as one line,
+  with every session at the step its work is at and what it's doing under its name, HQ at its head, what's ready but not pushed under "To ship", and those with no known steps under "Other".
+  One whose question is on a card at the top only says it waits. `home-opened.js` is the card that opens from either. The card that opens on it, and every hover card about an agent,
   holds only whole things: whole sentences of what it said last, the whole of the picture it saved, and no code. `home-looks.js` keeps the CI
   run an agent waits on for that card, and `look.mjs` asks GitHub for it only while the card is open. A press on the picture opens the one it
   was saved with, big (`opens` in `shared/saved-picture.js`).
@@ -241,7 +241,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   The words are out of the whole report, without how the work got there (`HOW`), what was checked (`CHECKED`) and lists meant for the next
   builder (`ASIDE`). When a card says something odd, print what it picks for every report on this machine before changing one of those
   lists, since a word that fixes one hides another.
-  The card's title comes first, and the picture its agent saved for its card on Home (`shared/saved-picture.js` finds it) is a thumbnail beside it, in one size
+  The card's title comes first, and the picture its agent saved for its card on the Agents page (`shared/saved-picture.js` finds it) is a thumbnail beside it, in one size
   on every card (`shared/thumbs.js`). `small-picture.mjs` cuts it once, outside a draw: the busiest part of a tall or a wide one, and a tiny one whole.
 - **The three rings at the sidebar's foot are `usage-foot.js` in `tc-side`, and `machine.mjs` reads the computer for them.** `meters.js` draws one: a ring around a 12px icon,
   a pixel to a line. The first is the Claude limit nearest its end, off the sessions' labels, and with no limits the budget as Home last counted it, or not there with neither. CPU is the share of
@@ -428,7 +428,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   state's color is where it's at, a disc with an × is where it went wrong, a small faint dot is ahead, planned or not, and a hollow one was
   passed without being done, which on the large one is a gray circle with a slash. CI is no step: work has shipped once it's live, and
   the mark on Shipped is what CI came to: a disc with a check, an × or a dash cut into it, or a dashed ring while it runs. It's `ci` on
-  the last step, with the words for it, and before the work is live only a failure shows there. `stepLine` is the small one for a row and for every card on Home, `stepColumns` and `namedSteps` the large
+  the last step, with the words for it, and before the work is live only a failure shows there. `stepLine` is the small one for a row and for every card on Agents, `stepColumns` and `namedSteps` the large
   one with names, for the table and the card that opens. Its ring slides only when the step changed while it was on screen (`walks` in `shared/motion.js`), so anything
   else that stands on a step moves by that too. Hand them a state from `stepState`, never a color, and never draw steps by hand.
   While an agent works the ring of its step turns, as its mark in the list does, and the line stands still: it says "here, now", and never how far

@@ -1,8 +1,7 @@
-// The five steps (steps.js) as one line across a card, over the agents' on Home: every session stands at the step its work is at, with what
-// that takes in hand and its whole name under it, and walks on when the work does. HQ stands at its head. Pressing one goes to it, and
-// resting on it opens the same card its own does. Nobody is left out: a step too full for one line stands in rows, and in a narrow pane the
-// steps wrap like words. With no HQ running it's there only once there are more sessions than cards under it, and there's none while
-// nobody has anything under way, as the agents have no part on Home then.
+// The five steps (steps.js) as one line across a card, which is all Home has of the agents: every session stands at the step its work is at,
+// with what that takes in hand, its whole name under it and what it's doing under that, and walks on when the work does. HQ stands at its
+// head. Pressing one goes to it, and resting on it opens the card with the rest. Nobody is left out: a step too full for one line stands in
+// rows, and in a narrow pane the steps wrap like words.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -13,15 +12,14 @@ import { AGENT_X, AGENT_Y, GOAL, SMALL, WALKER, walkerOf } from "./home-style.js
 import { appIcon } from "./shared/app-icon.js";
 import { hasMark } from "./shared/program-mark.js";
 import { bodyOf, overhead, reaches, signAt, toolOf } from "./shared/figure.js";
-import { figures, figuresPx } from "./shared/figures.js";
 import { isHq } from "./shared/hq.js";
-import { textPx } from "./shared/lines.js";
+import { textPx, wordLines } from "./shared/lines.js";
 import { lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { terminals } from "./shared/one-read.js";
 import { STEPS, nameOf } from "./shared/steps.js";
-import { NAME_WIDER, taskWords, whoWords } from "./shared/names.js";
-import { namesOf, wearsAt, whoIs } from "./shared/who.js";
+import { NAME_WIDER, taskWords } from "./shared/names.js";
+import { namesOf, wearsAt } from "./shared/who.js";
 import { stateMark } from "./shared/work-states.js";
 
 // HQ's own size, the room it has at the line's head, and how far that is from the first step.
@@ -32,13 +30,14 @@ const BIG = 36,
 const TITLE = 16,
   APART = 12,
   LEAST = 58,
-  PLACE = 54,
-  STRETCH = 24; // How much further apart they stand where there's room, so a few aren't lost on a wide line.
+  PLACE = 96,
+  CLOSER = { least: 40, place: 72 }, // The same two where that saves them a row.
+  STRETCH = 64; // How much more room each has where the line has it, so a few aren't lost on a wide one and say more.
 // The line under their feet, how far their names are under it, and how tall a name is.
 const FLOOR = 2,
   UNDER_FLOOR = 3,
   NAME = 16,
-  QUIET = 16; // Its other name's line, under that and a little apart from it.
+  DOING = 4; // How many lines like that what it's doing has under it, there with fewer words too, so nothing moves as those change.
 // The highlight of one: the room it has over the tallest hat of the day, under its name, whose line has 2 more under its descenders, and
 // beside the name. Then how far it stays from the card's own edge.
 const OVER = 6,
@@ -53,10 +52,9 @@ const BETWEEN = 8;
 const TALL = WALKER.size,
   FEET = WALKER.under; // The air a drawing has under its feet, which the line is moved up by, so they stand on it.
 const BIG_FEET = Math.round((FEET * BIG) / TALL);
-// `two` is whether anybody there has a second name to show.
-export function lineOf(on, two = false) {
+export function lineOf(on) {
   const top = OVER + overhead(TALL, on);
-  return { top, tall: top + TALL - FEET + FLOOR + UNDER_FLOOR + NAME + (two ? QUIET : 0) + UNDER };
+  return { top, tall: top + TALL - FEET + FLOOR + UNDER_FLOOR + (1 + DOING) * NAME + UNDER };
 }
 
 // Where each one's work is: the step it's at, the last once that's live, and none while nothing is known of its work. Those stand
@@ -83,26 +81,24 @@ export function standsAt(agents, was = agents) {
     .map(({ id, name }) => ({ id, name, all: by.get(id) ?? [] }))
     .filter(({ id, all }) => all.length || ![NONE.id, TO_SHIP.id].includes(id));
 }
-const roomOf = ({ name, address }) => {
-  const { lead, quiet } = namesOf(name, address);
-  return Math.max(PLACE, Math.ceil(Math.max(textPx(lead, SMALL) * NAME_WIDER, textPx(quiet ?? "", SMALL))) + 2 * ASIDE);
-};
-const titleOf = ({ name, all }) =>
-  Math.ceil(textPx(name, SMALL) + (all.length ? 6 + figuresPx(String(all.length), SMALL) : 0));
+const roomOf = ({ name, address }, place) =>
+  Math.max(place, Math.ceil(textPx(namesOf(name, address).lead, SMALL) * NAME_WIDER)) + 2 * ASIDE;
 
 const sum = (list) => list.reduce((all, n) => all + n, 0);
 // The room each of `across` has beside the others at a step, by the longest name under one another.
-const columnsOf = (all, across) =>
-  Array.from({ length: across }, (_, i) => Math.max(...all.filter((_one, j) => j % across === i).map(roomOf)));
+const columnsOf = (all, across, place = PLACE) =>
+  Array.from({ length: across }, (_, i) =>
+    Math.max(...all.filter((_one, j) => j % across === i).map((one) => roomOf(one, place))),
+  );
 const spareIn = (list, room) => room - sum(list.map(({ w }) => w)) - APART * (list.length - 1);
 
 // Everybody in a line `room` px wide: { tall, titles, floors, places }, each at its own x and y. A step's room goes by its names, in as few
-// rows as fit, and those with no steps have a line of their own once they don't fit beside the five. Where the five don't fit beside each
+// rows as fit, closer together where that saves one, and those with no steps have a line of their own once they don't fit beside the five. Where the five don't fit beside each
 // other either, they wrap like words. `row` is a row's own { top, tall }.
 export function laidIn(steps, room, row) {
-  const step = (one, across) => {
-    const wide = columnsOf(one.all, across);
-    return { ...one, across, wide, w: Math.max(LEAST, titleOf(one), sum(wide)) };
+  const step = (one, across, { least, place } = { least: LEAST, place: PLACE }) => {
+    const wide = columnsOf(one.all, across, place);
+    return { ...one, across, wide, w: Math.max(least, textPx(one.name, SMALL), sum(wide)) };
   };
   const wrapped = (list) => {
     const lines = [[]];
@@ -115,17 +111,20 @@ export function laidIn(steps, room, row) {
     }
     return lines;
   };
-  const abreast = (list, rows) => {
-    const all = list.map((one) => step(one, Math.ceil(one.all.length / rows)));
+  const abreast = (list, rows, close) => {
+    const all = list.map((one) => step(one, Math.ceil(one.all.length / rows), close));
     return spareIn(all, room) >= 0 ? all : null;
   };
   const five = steps.filter(({ id }) => id !== NONE.id),
     rest = steps.filter(({ id }) => id === NONE.id);
-  let lines = abreast(steps, 1);
-  if (lines) lines = [lines];
+  const fits = (list, rows) => abreast(list, rows) ?? abreast(list, rows, CLOSER);
+  let lines = null;
   for (let rows = 1; !lines && rows <= ROWS_MOST; rows++) {
-    const list = abreast(five, rows);
-    if (list) lines = rest.length ? [list, ...wrapped(rest)] : [list];
+    const all = fits(steps, rows),
+      path = all ?? fits(five, rows);
+    // One more row for everyone is no taller than a line of their own for the rest.
+    const more = !all && path && fits(steps, rows + 1);
+    if (path) lines = all || more ? [all ?? more] : [path, ...wrapped(rest)];
   }
   return (lines ?? wrapped(steps)).reduce((all, list) => onLine(all, list, room, row), {
     tall: 0,
@@ -187,7 +186,8 @@ function onLine({ tall, titles, floors, places }, list, room, row) {
     });
     left += w + APART;
   });
-  return { tall: from + TITLE + Math.max(...list.map(deepOf)) * row.tall, titles, floors, places };
+  const names = list.some(({ all }) => all.length) ? 0 : (1 + DOING) * NAME; // Nobody on the whole line needs no room for them.
+  return { tall: from + TITLE + Math.max(...list.map(deepOf)) * row.tall - names, titles, floors, places };
 }
 
 // One that is no animal and whose program has no icon has nothing to stand there.
@@ -196,10 +196,13 @@ const drawn = (t, agent, how) =>
     ? [character(t, agent, () => appIcon(agent.app, how.size, t), how)]
     : [];
 
-// One in its place. Its state is at its shoulder, clear of what it holds and wears, and only where that asks something of you.
-function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }) {
+// One in its place. Its state is at its shoulder, clear of what it holds and wears, and only where that asks something of you. `doing` gives
+// what it's on now, as { words, color }, or null.
+function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
   const { address, name, state, needs } = agent,
-    { lead, quiet } = namesOf(name, address),
+    { lead } = namesOf(name, address),
+    room = w - 2 * ASIDE,
+    now = doing(agent),
     { size, under } = walkerOf(agent),
     id = `crew-${address}`,
     // Once it's live it holds nothing, and neither does one that came to its first step under your pointer, till it goes there.
@@ -241,7 +244,7 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }) {
     .child(
       div()
         .mt(FLOOR + UNDER_FLOOR - FEET)
-        .w(w - 2 * ASIDE + 2) // Its width is measured, and a rounded pixel less would cut it.
+        .w(room + 2) // Its width is measured, and a rounded pixel less would cut it.
         .h(NAME)
         .line_height(`${NAME}px`)
         .text_size(SMALL)
@@ -250,17 +253,17 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }) {
         .map((e) => taskWords(t, e, { needs: needs ?? loud }))
         .child(lead),
     )
-    .when(Boolean(quiet), (e) =>
-      e.child(
+    .children(
+      (now ? wordLines(now.words, SMALL, room, DOING) : []).map((words) =>
         div()
-          .w(w - 2 * ASIDE + 2)
-          .h(QUIET)
-          .line_height(`${QUIET}px`)
+          .w(room + 2)
+          .h(NAME)
+          .line_height(`${NAME}px`)
           .text_size(SMALL)
           .text_center()
           .truncate()
-          .map((e) => whoWords(t, e))
-          .child(quiet),
+          .text_color(now.color)
+          .child(words),
       ),
     );
   const card = openedCard(t, agent, view, id, Infinity); // As wide as it goes, since a place is narrow.
@@ -288,39 +291,36 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }) {
     );
 }
 
-const title = (t, { id, name, all, x, y }) =>
+const title = (t, { id, name, x, y }) =>
   h_flex()
     .id(`crew-step-${id}`)
     .absolute()
     .left(x)
     .top(y)
     .h(TITLE)
-    .gap(6)
     .items_center()
     .whitespace_nowrap()
     .text_size(SMALL)
     .text_color(t.muted)
-    .child(name)
-    .when(all.length > 0, (e) => e.child(figures(all.length, SMALL).font_medium().text_color(t.foreground)));
+    .child(name);
 
-// Who stands on it in a card `room` wide, `cards` of them with a card of their own under it: { hq, room, beside, line, shown }. Null with nobody to
-// stand there, or where the cards say it all.
-export function hqLine(view, room, cards = 0) {
-  const hq = terminals().find(isHq),
-    { all, was, line: every } = view.crew;
-  if (!all.length || (!hq && all.length <= cards)) return null;
+// Who stands on it in a card `room` wide: { hq, room, beside, line }.
+function hqLine({ crew: { was, line: every } }, room) {
+  const hq = terminals().find(isHq);
   const inside = room - 2 * AGENT_X,
     steps = standsAt(every, was),
-    row = lineOf(
-      undefined,
-      every.some(({ address }) => whoIs(address)),
-    ),
+    row = lineOf(),
     wide = laidIn(steps, inside - (hq ? HEAD + HEAD_GAP : 0), row),
-    beside = Boolean(hq) && wide.titles.filter(({ y }) => !y).length >= STEPS.length,
-    line = hq && !beside ? laidIn(steps, inside, row) : wide;
-  return { hq, room, inside, beside, line, row, shown: every };
+    under = laidIn(steps, inside, row),
+    // Over the line HQ takes a line of its own, so it's there only where that saves a row.
+    beside =
+      Boolean(hq) && wide.titles.filter(({ y }) => !y).length >= STEPS.length && wide.tall < under.tall + row.tall,
+    line = hq && !beside ? under : wide;
+  return { hq, inside, beside, line, row };
 }
-export function hqCard(t, view, { hq, room, inside, beside, line, row }) {
+// `doing` says what one of them is on, as `one` takes it.
+export function hqCard(t, view, room, doing) {
+  const { hq, inside, beside, line, row } = hqLine(view, room);
   const { box, card: fill, cardOver, cardPress, thread } = lookOf(t);
   // Everyone moves up as one walks on, so they all go by who stands where, and not by their own place: a pane made wider moves nobody at a walk.
   const stands = line.places.map(({ agent, step }) => `${step}:${agent.address}`).join(" "),
@@ -344,7 +344,7 @@ export function hqCard(t, view, { hq, room, inside, beside, line, row }) {
     .flex_none()
     .children(line.floors.map(floor))
     .children(line.titles.map((step) => title(t, step)))
-    .children(line.places.map((place, i) => one(t, view, place, i, pace, row)));
+    .children(line.places.map((place, i) => one(t, view, place, i, pace, row, doing)));
   const itself = hq && { app: hq.program, name: "hq", state: "working", wears: wearsAt(hq.address) };
   const own = hq
     ? drawn(t, itself, { size: BIG, id: "hq", card: "agent-hq", turn: 0, entries: [], tool: toolOf({ hq: true }) })

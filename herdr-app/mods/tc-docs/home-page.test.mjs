@@ -1835,7 +1835,7 @@ test("pull requests that wait for your review come over your own on Home, say wh
 
 test("under a moving pointer no agent's card or row moves on either page when one closes, starts or goes idle, and each still says how it is now", async () => {
   for (const [page, view, row] of [
-    ["home", "cards", /^agent-(\w+)-card$/],
+    ["home", "cards", /^crew-(\w+)-place$/],
     ["agents", "cards", /^agent-(\w+)-card$/],
     ["agents", "steps", /^work-(\w+)$/],
     ["agents", "table", /^work-(\w+)$/],
@@ -1863,8 +1863,8 @@ test("under a moving pointer no agent's card or row moves on either page when on
     const drew = it.drew();
     it.at("page-rows").handlers.on_hover(false, it.cx);
     assert.ok(it.drew() > drew);
-    // The table goes by its column, and the other two by how each stands.
-    const then = page === "home" ? "dc" : view === "table" ? "dbc" : "dcb";
+    // The table goes by its column, and the others by how each stands.
+    const then = view === "table" && page !== "home" ? "dbc" : "dcb";
     assert.equal(listed(), then, `${page} ${view} once it has gone`);
   }
 });
@@ -2124,7 +2124,7 @@ test("every color on the page is one Herdr can read, on each day of the week, in
         );
         page.it.data.reload();
         const drawn = page.draw();
-        for (const id of [`day-${dayOf(Date.now())}`, "needs-doc 1-card", "agent-done-card"])
+        for (const id of [`day-${dayOf(Date.now())}`, "needs-doc 1-card", "crew-done-face"])
           assert.ok(find(drawn, id), id);
         check(drawn);
       });
@@ -3488,7 +3488,8 @@ test("with one project shown, Home has its cards, agents and rows, still counts 
     /2questions need you/,
     "its number is of what's under it, and the line below has the rest",
   );
-  assert.equal(page.at("face-export"), null);
+  assert.ok(page.at("crew-nav-face"));
+  assert.equal(page.at("crew-export-face"), null);
   assert.ok(page.at("wrong-a"));
   assert.equal(page.at("wrong-b"), null);
   assert.equal(text(page.at("needs-elsewhere")), "1 more in billing");
@@ -3537,10 +3538,10 @@ test("with one project shown, what has none waits behind one line, but an ask or
     },
   });
   const there = () =>
-    ["asked-1", "asked-2", "asked-3", "face-lost", "face-free", "face-nav", "wrong-a", "wrong-b"].filter((id) =>
-      page.at(id),
+    ["asked-1", "asked-2", "asked-3", "crew-lost-face", "crew-free-face", "crew-nav-face", "wrong-a", "wrong-b"].filter(
+      (id) => page.at(id),
     );
-  assert.deepEqual(there(), ["asked-1", "asked-3", "face-lost", "face-nav", "wrong-a"]);
+  assert.deepEqual(there(), ["asked-1", "asked-3", "crew-lost-face", "crew-nav-face", "wrong-a"]);
   assert.match(text(page.at("asked-1")), /no project/);
   assert.match(text(page.draw()), /Pull w1/);
   assert.doesNotMatch(text(page.draw()), /Pull w[23]/);
@@ -3550,9 +3551,9 @@ test("with one project shown, what has none waits behind one line, but an ask or
     "asked-1",
     "asked-2",
     "asked-3",
-    "face-lost",
-    "face-free",
-    "face-nav",
+    "crew-lost-face",
+    "crew-free-face",
+    "crew-nav-face",
     "wrong-a",
     "wrong-b",
   ]);
@@ -3600,21 +3601,7 @@ test("what has no project goes again at the press, under the pointer too, and a 
   assert.equal(none.at("page-unplaced"), null);
 });
 
-test("Home goes by the agents it shows, so a few busy ones each say theirs beside many idle ones", async () => {
-  const of = { nav: "shop", export: "billing" },
-    idle = ["a", "b", "c", "d", "e"].map((name) => ((of[name] = "shop"), agent(name, "idle", { steps: null })));
-  const page = await mod(
-    shared(
-      CLEAR,
-      work([agent("nav", "working"), agent("export", "working"), ...idle]),
-      projects(["shop", "billing"], null, { of }),
-    ),
-  );
-  assert.match(text(page.at("face-nav")), /in shop/);
-  assert.match(text(page.at("face-export")), /in billing/);
-});
-
-test("Home's agents leave out the project most of them share", async () => {
+test("the agents' cards leave out the project most of them share", async () => {
   const names = ["a", "b", "c", "d", "export"],
     page = await mod({
       page: "agents",

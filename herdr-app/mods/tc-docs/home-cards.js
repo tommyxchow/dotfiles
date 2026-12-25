@@ -2,7 +2,8 @@
 // it finished, and the agent itself standing on the step its work is at. It walks to the next one when the work moves on.
 // Every card has its steps the same way, across its bottom from edge to edge, whatever else it says. Beside its words is the picture
 // the agent saved of its work, when it has one (home-pictures.js).
-// Resting on one opens the sidebar's own card with the rest (home-opened.js). On Home, the line of the five steps with everyone on it is over them (home-hq.js).
+// Resting on one opens the sidebar's own card with the rest (home-opened.js). They're the Agents page's: Home has each agent once, on the
+// line of the five steps (home-hq.js).
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -21,7 +22,7 @@ import { WALK, character } from "./characters.js";
 import { asleep, bodyOf, reaches, toolOf } from "./shared/figure.js";
 import { isLoud, nameRed, taskWords, whoWords } from "./shared/names.js";
 import { namesOf } from "./shared/who.js";
-import { hqCard, hqLine } from "./home-hq.js";
+import { hqCard } from "./home-hq.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { goTo, groupHeading, heading, icon, inGroups, section } from "./home-parts.js";
 import {
@@ -42,9 +43,6 @@ import {
   WALK_ROOM,
 } from "./home-style.js";
 
-// How many rows of cards Home shows before the rest are one click away: one on a short page and three on a tall one.
-// In one column a row is a single card, so it takes one more. Under HQ's card, whose line has them all, a tall page has one less.
-const rowsOn = (at, across, hq) => (at.short ? 1 : (at.tall && !hq ? 3 : 2) + (across === 1 ? 1 : 0));
 // Its words come up where it stops.
 const ARRIVED = { duration: 150, easing: "ease-out", delay: CHECKED_MS + 450 };
 
@@ -185,7 +183,8 @@ export function saysOf(t, agent, usual = null) {
       ? [rested, done]
       : [done || rested];
   // With the character first, what it's for is the first line under it.
-  if (isTurned) lines.unshift({ words: goal ?? task, color: !goal && isLoud(agent) ? nameRed(t) : t.foreground });
+  if (isTurned)
+    lines.unshift({ words: goal ?? task, color: !goal && isLoud(agent) ? nameRed(t) : t.foreground, isTask: true });
   return {
     over,
     own,
@@ -397,20 +396,27 @@ function card(
 }
 // Those with something under way: a session that only sits there has a card on the Agents page.
 export const busy = (agent) => agent.state !== "idle" || agent.steps;
-// Every agent in its place, and which have a card on Home. `kept` is how they were when the pointer came onto the page: each keeps its
-// place and says how it is now, one that has closed stays as it was, and a new one waits. `line` is them on HQ's card, those that need you
-// as the cards that ask you, `asks`, have them. `cards` are those with a card under that, those that need you last, since they have two already.
+// Every agent in its place. `kept` is how they were when the pointer came onto the page: each keeps its
+// place and says how it is now, one that has closed stays as it was, and a new one waits. `line` is them on Home's, those that need you
+// first, as the cards that ask you, `asks`, have them, and `asked` are the addresses of those.
 export function crewOf(work, kept = null, asks = []) {
   const live = work?.agents ?? [],
     was = kept ?? live,
     now = new Map(live.map((agent) => [agent.address, agent])),
     place = (agent) => now.get(agent.address) ?? agent;
   const isYours = ({ state }) => state === "blocked",
-    under = was.filter(busy),
-    asked = (agent) => asks.findIndex(({ address }) => address === agent.address) + 1 || asks.length + 1;
-  const line = [...was.filter(isYours).sort((a, b) => asked(a) - asked(b)), ...was.filter((agent) => !isYours(agent))];
-  const cards = [...under.filter((agent) => !isYours(agent)), ...under.filter(isYours)];
-  return { was, all: was.map(place), busy: under.map(place), line: line.map(place), cards: cards.map(place) };
+    turnOf = (agent) => asks.findIndex(({ address }) => address === agent.address) + 1 || asks.length + 1;
+  const line = [
+    ...was.filter(isYours).sort((a, b) => turnOf(a) - turnOf(b)),
+    ...was.filter((agent) => !isYours(agent)),
+  ];
+  return {
+    was,
+    all: was.map(place),
+    busy: was.filter(busy).map(place),
+    line: line.map(place),
+    asked: new Set(asks.map(({ address }) => address)),
+  };
 }
 
 const acrossOf = ({ main }) => {
@@ -436,15 +442,18 @@ function inTime(t, shown, one, boxOf) {
   if (had < shown.length) motion.turnSoon();
   return all;
 }
-// The cards of each group, as wide in all of them, so they stand in the same columns. `beside` are others whose card can open here, on HQ's.
-function grids(t, view, groups, beside = []) {
+// What the card of each of `agents` has read for it, once it may open.
+function reads(view, agents) {
+  view.pictures.want(agents, view.looks.cx);
+  view.looks.want(agents, ({ address }) => view.cards.live(`home-${address}`) || view.cards.live(`crew-${address}`));
+}
+// The cards of each group, as wide in all of them, so they stand in the same columns.
+function grids(t, view, groups) {
   const { at } = view,
     shown = groups.flat(),
     across = Math.min(acrossOf(at), Math.max(1, shown.length)), // By all of them, so none gets wider as one changes group.
     width = Math.floor((at.main - AGENT_GAP * (across - 1)) / across);
-  const opens = [...new Set([...shown, ...beside])];
-  view.pictures.want(opens, view.looks.cx);
-  view.looks.want(opens, ({ address }) => view.cards.live(`home-${address}`) || view.cards.live(`crew-${address}`));
+  reads(view, shown);
   const laid = shown.map((agent) => laidOut(t, agent, view, width));
   // Each card is as tall as its row, and a row is only of its own group.
   const tall = groups.flatMap((group, nth) => {
@@ -471,18 +480,25 @@ function grids(t, view, groups, beside = []) {
   return groups.map((group) => h_flex().flex_wrap().items_start().gap(AGENT_GAP).children(all.splice(0, group.length)));
 }
 
-// Home's: a few of them, and the way to the page with every one and its steps.
+// What one on Home's line says under its name: what it's doing, or what it did last. A question that has a card over it is on that one, so
+// here it's only said that it waits. Only what needs you is as bright as the names.
+function doingOf(t, { asked }, agent) {
+  const loud = ["blocked", "wrong"].includes(agent.state),
+    words =
+      agent.state === "blocked" && asked.has(agent.address)
+        ? "Waits for you"
+        : saysOf(t, agent).lines.find(({ isTask }) => !isTask)?.words;
+  return words ? { words, color: loud ? t.foreground : t.muted } : null;
+}
+// Home's: everyone once, on the line of the steps, and the way to the page with their cards.
 export function agents(t, view) {
-  const { all, busy, cards } = view.crew,
-    across = acrossOf(view.at),
-    hq = hqLine(view, view.at.main, across * rowsOn(view.at, across, null)),
-    shown = (hq ? cards : busy).slice(0, across * rowsOn(view.at, across, hq));
-  if (!shown.length) return null;
+  const { crew, at } = view;
+  if (!crew.busy.length) return null;
+  reads(view, crew.line);
   return section(
     "agents",
-    heading(t, "agents", "Agents", all.length, { says: "See all", go: (cx) => view.show("agents", cx) }),
-    ...(hq ? [hqCard(t, view, hq).mb(AGENT_GAP - 8)] : []), // As far from the others as they are from each other.
-    ...grids(t, view, [shown], hq?.shown),
+    heading(t, "agents", "Agents", null, { says: "See all", go: (cx) => view.show("agents", cx) }),
+    hqCard(t, view, at.main, (agent) => doingOf(t, crew, agent)),
   );
 }
 // The Agents page's, every one, under how it stands.
