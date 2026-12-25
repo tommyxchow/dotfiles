@@ -18,6 +18,7 @@ import { ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leavePx, leaveWords } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { DRIFT, NO_FILL, PICK, checkOver, lifted, lightsWords, lit } from "./shared/motion.js";
+import { pretty } from "./shared/pretty.js";
 import { askIn, cardsUnder } from "./shared/red-card.js";
 import { tipOn } from "./shared/tip.js";
 import { count, day } from "./shared/format.js";
@@ -810,7 +811,7 @@ export function needs(t, view, cx) {
           .map((e) => (beside ? e.min_w(0).truncate() : e.flex_none()))
           .text_size(LEAD)
           .text_color(t.muted)
-          .child(stands || BLANK));
+          .child(pretty(stands) || BLANK));
   if (needs && !needs.stale)
     view.lists("needs", () => [
       {
@@ -869,7 +870,7 @@ export function needs(t, view, cx) {
               .transition("opacity", DRIFT)
               .text_size(ASK)
               .text_color(t.muted)
-              .child(line),
+              .child(pretty(line)),
           ),
         )
         .when(under === "older", (e) =>
