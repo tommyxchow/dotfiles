@@ -194,7 +194,7 @@ const STUCK = 5000,
 let firstAt = null, // When the first read last got on, while there's one.
   firstFrom = 0,
   overtaken = 0; // How many stopped getting on before it.
-export async function loadDocs(wait = async () => {}, { opens = false, meanwhile = () => {} } = {}) {
+export async function loadDocs(wait = async () => {}, { opens = false, meanwhile = async (_docs) => {} } = {}) {
   const had = held.latest,
     together = opens && firstAt !== null && Date.now() - firstFrom < TOGETHER;
   // Never on a promise the panel that reads keeps: what comes after one goes on with that panel's storage (`hear` in tell.js).
@@ -302,6 +302,7 @@ async function readDocs(wait, busy) {
     return saved;
   };
   // They come in the order they're asked for, and the texts are many.
+  /** @type {[Promise<Map<string, { text: string, stamp: string, docAt: (where: object) => object }>> | null, ReturnType<typeof listing>, Promise<void>]} */
   const underWay = [first ? before() : null, listing(folders()), loadLines()],
     early = first ? askEarly(each) : new Map(),
     [saved, { files, sure }] = await Promise.all(underWay);

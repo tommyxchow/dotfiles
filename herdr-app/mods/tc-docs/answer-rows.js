@@ -84,7 +84,7 @@ export function answerRows(
   answer,
   room,
   press,
-  { done = false, shows = () => null, sends = true, box = null, redraw = (cx) => cx.notify() } = {},
+  { done = false, shows = (_letter, _room) => null, sends = true, box = null, redraw = (cx) => cx.notify() } = {},
 ) {
   const { options, picked, note, words: typed, to, at, app, failed, busy, sending, comments = 0 } = answer,
     { corner, card, line } = lookOf(t),

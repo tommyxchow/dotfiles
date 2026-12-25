@@ -80,7 +80,7 @@ export async function savedDocs(each = (ask) => ask()) {
         if (rest.length !== long) throw new Error("some of it is lost");
         its.push([path, { stamp, text, docAt: (where) => recall(wholeOnceAsked({ ...doc, ...where }, rest), extra) }]);
       }
-      for (const one of its) all.set(...one);
+      for (const [path, one] of its) all.set(path, one);
       folder.signs[i] = copied(sign);
     } catch (e) {
       console.log(`tc-docs: can't use ${i}.txt of what it saved: ${e?.message ?? e}`); // It's written again.

@@ -885,7 +885,8 @@ export class Answers {
     this.behind = new Map();
     this.queued = new Map();
     this.busy = 0;
-    this.pane = () => null; // The page's own.
+    this.pane = () => null; // The page's own, as those a page sets are, which are none until it does.
+    this.stands = this.grew = this.took = this.wentBy = this.cameBack = this.tellLost = undefined;
     this.notes = new Map();
     this.failures = new Map(); // Why what was sent from a doc is back, by its key. You can be on another by then, and have sent that.
     this.told = null;
@@ -1069,7 +1070,7 @@ export class Answers {
     if (!own) return;
     for (const [key, kept] of Object.entries(read(ANSWERS) ?? {})) {
       const [, began, by] = /^page-(\d+)-[^@]*@(.+)$/.exec(kept.sendId ?? "") ?? [];
-      if (!kept.sending || by !== own || began >= this.made || !isKnown(kept)) continue;
+      if (!kept.sending || by !== own || Number(began) >= this.made || !isKnown(kept)) continue;
       const doc = docs.find((one) => one.key === key);
       if (doc && !this.outgoing.has(key)) cx.spawn((cx) => this.takeUp(doc, kept, cx));
     }
@@ -1546,6 +1547,7 @@ export class Answers {
       from = doc,
       before = this.behind.get(doc.key),
       waits = Boolean(before) || this.sending(doc),
+      /** @type {PromiseWithResolvers<void>} */
       turned = Promise.withResolvers();
     // The doc can be moved during the send, so the send is kept, and ended, wherever it is by then.
     const over = (change) => {
@@ -2038,7 +2040,16 @@ export class Answers {
 
   // A choice as a card. `marks` are [from, to, color] in the block's own source.
   // `part` is how it's moving, from Motion.
-  card(t, doc, { question: q, nth, fresh = false, isNew = false }, id, marks, onLink, part, width) {
+  card(
+    /** @type {Drawn} */ t,
+    doc,
+    { question: q, nth, fresh = false, isNew = false },
+    id,
+    marks,
+    onLink,
+    part,
+    width,
+  ) {
     const answer = this.asDrawn(doc)[q.key] ?? {},
       option = q.options[nth],
       on = answer.pick === option.letter,
@@ -2211,7 +2222,7 @@ export class Answers {
   }
 
   // What you wrote or picked for a question the doc no longer asks that way, still to send, and what you just dismissed of it.
-  leftover(t, doc, q, shows = () => true) {
+  leftover(t, doc, q, shows = (_one) => true) {
     const left = leftFor(doc, q).filter(shows),
       dropped = leftFor(doc, q, Object.fromEntries(this.dropped.map((one) => [one.key, one.answer]))).filter(shows);
     return [
@@ -2442,10 +2453,10 @@ export class Answers {
       short,
       tools = null,
       arrows = null,
-      next = () => ({}),
-      leave = () => null,
+      next = /** @returns {{ el?: import("gpui-kit").NativeElement, wide?: number, last?: boolean }} */ (_room) => ({}),
+      leave = (_answered) => null,
       onward = () => null,
-      send = (cx) => cx.spawn((cx) => this.send(doc, cx)),
+      send = (cx, _e) => cx.spawn((cx) => this.send(doc, cx)),
       closed = null,
       tour = null,
     },

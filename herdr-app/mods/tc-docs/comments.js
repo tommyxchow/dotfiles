@@ -76,6 +76,7 @@ export class Comments {
     this.whole = new Set();
     this.seen = null;
     this.now = new Map();
+    this.since = this.stands = this.grew = this.done = undefined; // The page's own, and its answers', once they set them.
   }
   get input() {
     return this.box?.on?.kind === "doc" ? this.inputs.doc : this.inputs.part;
@@ -178,7 +179,7 @@ export class Comments {
     if (box && isUntouched(box) && !own) {
       // Another page can have saved the comment since it was opened here, or moved its area.
       const saved = commentsOn(doc).list.find((c) => c.id === box.id),
-        where = ({ on } = { on: {} }) => String([on.spot?.area, on.spot?.ink]),
+        where = (c) => String([c?.on.spot?.area, c?.on.spot?.ink]),
         moved = where(saved) !== where(box);
       if (!saved || (saved.text === box.text && !moved)) return false;
       if (moved) box.on = saved.on;
@@ -846,7 +847,7 @@ export class Comments {
   // full width, and the buttons share the width under it, so neither leaves an empty strip beside it.
   // On the fill (`filled`) it's the page's own color, since a text box's in light is nearly the same as that fill. Over a
   // picture (`floats`) it has the color and corners of the bar there. A saved one has no card there to remove it from, so `remove` does.
-  writer(t, doc, { changed }, width, filled, floats = false, remove = null) {
+  writer(t, doc, { changed = undefined }, width, filled, floats = false, remove = null) {
     const { box } = this,
       edits = commentsOn(doc).list.some((c) => c.id === box.id),
       adds = edits ? "Save" : "Add";

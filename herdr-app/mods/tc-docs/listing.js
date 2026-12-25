@@ -25,11 +25,11 @@ export function parseRobocopy(out) {
     const path = m[8].replace(/\\/g, "/");
     if (seen.has(path)) return null;
     seen.add(path);
-    const [, size, year, month, day, ...time] = m;
+    const [size, year, month, day, hour, minute, second] = m.slice(1).map(Number);
     if (/\.md$/i.test(path))
       files.push({
-        at: Date.UTC(year, month - 1, day, ...time.slice(0, 3)),
-        size: Number(size),
+        at: Date.UTC(year, month - 1, day, hour, minute, second),
+        size,
         path,
       });
   }

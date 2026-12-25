@@ -58,7 +58,7 @@ export const standsFor = (asked) => ({
 // Each row is { at, sub, under, fresh, asks, state, letter }, `at` its heading's piece and `under` a sub-heading's main one.
 // `opens` says which main headings list theirs, `changed` whether a piece did, and `questions` are { at, state, letter },
 // as `Answers.standings` has them.
-export function outlineOf(blocks, opens, { changed = () => false, questions = [] } = {}) {
+export function outlineOf(blocks, opens, { changed = /** @returns {boolean} */ (_i) => false, questions = [] } = {}) {
   let under = -1,
     open = false;
   const anyChanged = (at, end) => {
