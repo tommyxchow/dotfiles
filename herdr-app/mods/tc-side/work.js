@@ -2,8 +2,9 @@
 // activity log to one agent, for its row and its card.
 
 import { whoHas } from "./shared/failures.js";
-import { hc, shared, window } from "herdr";
+import { hc, window } from "herdr";
 import { terminals } from "./shared/one-read.js";
+import { toldKept } from "./shared/tell.js";
 import { isHq, loading, nameOf, sayOf, spoken } from "./parts.js";
 import { countsOf, readyToPush, spelled, stateOf, stepsFor } from "./pipeline.js";
 import { dayOf, oneLine } from "./shared/activity.js";
@@ -189,7 +190,7 @@ export class Work {
       changed = true;
     }
     if (changed && this.persist) localStorage.setItem(LABELS, JSON.stringify([...this.labels].slice(-LABELS_MOST)));
-    this.plans = new Map((shared(PLANS) ?? []).map((plan) => [plan.address, plan]));
+    this.plans = new Map((toldKept(PLANS) ?? []).map((plan) => [plan.address, plan]));
     this.found = new WeakMap(); // What `of` gave since.
     this.logged(now);
   }

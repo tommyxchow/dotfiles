@@ -984,7 +984,8 @@ const later = () => new Promise((done) => setTimeout(done, 3)); // The clock has
 const unreadIn = ({ draw, cx }) => {
   draw();
   cx.soon(cx);
-  return host.state.shared["tc.docs.unread"] ?? 0;
+  assert.equal(host.state.shared["tc.docs.unread"], undefined, "a write draws every panel");
+  return saidOf("tc.docs.unread") ?? 0;
 };
 
 const button = (tree, page) => find(tree, `page-${page}`);
@@ -1909,6 +1910,34 @@ test("a doc with the same text as one that's gone or missing for a moment takes 
   assert.deepEqual(stateOf("a/plan.md"), marks, "back with its own marks");
 });
 
+const { saveKept } = await loadMod("../shared/tell.js");
+test("an answer changed right after its doc moved is still there when Herdr stops before the minute's save", async () => {
+  const files = { ...DOCS },
+    { docs, cx } = await open(files, here),
+    answers = "tc.docs.answers",
+    now = key("font/asks.md"),
+    said = (pick) => ({ from: null, said: { 1: { pick } } }),
+    stops = () => globalThis.tcKept.facts.clear();
+  saveKept(true);
+  host.state.shared[answers] = { [key("asks.md")]: said("a") };
+  move(files, "asks.md", "font/asks.md");
+  await docs.load(cx);
+  host.state.shared[answers] = { ...host.state.shared[answers], [now]: said("b") };
+  stops();
+  await docs.load(cx);
+  assert.equal(host.state.shared[answers][now].said[1].pick, "b");
+
+  // Back where it was, answered there, and saved again by its agent.
+  saveKept(true);
+  move(files, "font/asks.md", "asks.md");
+  await docs.load(cx);
+  host.state.shared[answers] = { ...host.state.shared[answers], [key("asks.md")]: said("c") };
+  stops();
+  files["asks.md"] += "\nOne more line.\n";
+  await docs.load(cx);
+  assert.equal(host.state.shared[answers][key("asks.md")].said[1].pick, "c");
+});
+
 test("a doc moved before the page kept a record of its docs keeps its marks", async () => {
   const files = { ...DOCS },
     { docs, draw, cx } = await open(files, {
@@ -1917,6 +1946,7 @@ test("a doc moved before the page kept a record of its docs keeps its marks", as
     });
   markDone(draw, key("asks.md"), { ...cx, stop_propagation() {} });
   const marks = stateOf("asks.md");
+  globalThis.tcKept.facts.clear();
   delete host.state.shared["tc.docs.listed"];
   move(files, "asks.md", "font/asks.md");
   await docs.load(cx);
@@ -4395,6 +4425,33 @@ test("the search hears of every doc, newest first, one that's done too", async (
     listed().map((d) => d.path),
     names,
   );
+});
+
+test("a doc saved again with nothing new to show has no panel draw, and one with a new title does", async () => {
+  const { writes } = await loadMod("../shared/one-read.js"),
+    files = { ...DOCS },
+    saved = Object.keys(files).map((name, i) => [name, NOW - i * 1000]);
+  const exec = async () => ({
+      code: 0,
+      stdout: saved.map(([name, at]) => `${at} ${files[name].length} ${PLANS}/${name}`).join("\n"),
+      stderr: "",
+    }),
+    { docs, cx } = await open(files, { exec });
+  const [name, last] = Object.keys(DOCS),
+    titleOf = (all) => all.find(({ path }) => path.endsWith(`/${name}`)).title;
+  const before = writes();
+  for (const [i, one] of [name, last].entries()) {
+    files[one] += "\nOne more line.\n";
+    saved.find(([it]) => it === one)[1] = NOW + 5000 * (i + 1);
+    await docs.load(cx);
+    assert.equal(writes(), before, one);
+    assert.ok(saidOf("tc.docs.list")[0].path.endsWith(`/${one}`), "and it leads the list");
+  }
+  files[name] = files[name].replace(/^# .*/m, "# Another name");
+  saved[0][1] += 20_000;
+  await docs.load(cx);
+  assert.ok(writes() > before);
+  assert.equal(titleOf(host.state.shared["tc.docs.list"]), "Another name");
 });
 
 test("the sidebar hears which docs need you, newest first, and one marked done leaves at once", async () => {

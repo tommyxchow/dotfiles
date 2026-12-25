@@ -108,7 +108,7 @@ import {
 } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { goToSession } from "./shared/doc-session.js";
-import { tell } from "./shared/tell.js";
+import { tell, toldKept } from "./shared/tell.js";
 import { YOURS, rowMark, stateColor, stateMark, stateName, stepState, urgency, yoursOf } from "./shared/work-states.js";
 import { holdsOf, isPending, spelled, wordsOf } from "./pipeline.js";
 import { standsSince } from "./status-times.js";
@@ -1120,7 +1120,7 @@ export class AgentList {
       where,
       focused: a.focused,
       end: lead ? this.shippedToday(t, room, a.address) : null,
-      leave: lead ? leaveOf(shared(LEAVE)) : null,
+      leave: lead ? leaveOf(toldKept(LEAVE)) : null,
       ring,
     });
     // By space rows are as tall as what they say.

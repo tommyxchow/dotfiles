@@ -52,7 +52,6 @@ import { CHANGED, changedDot, changesNow } from "./shared/changed.js";
 import { projectsIn } from "./projects.js";
 import { PROJECTS } from "./shared/projects.js";
 import { TESTING, wantWhy } from "./shared/failures.js";
-import { tellKept } from "./shared/tell.js";
 import { testedAgain } from "./pipeline.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
@@ -95,7 +94,8 @@ import { agents, inDraw, setShared, terminals, writes } from "./shared/one-read.
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { SESSION_FACTS, SESSION_SHOWN, SHOWN_LASTS } from "./shared/session-window.js";
-import { told } from "./shared/tell.js";
+import { hear, tellKept, told } from "./shared/tell.js";
+import { UNREAD } from "./shared/page-buttons.js";
 
 // Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
 // scrolls with the rows and a cut list runs right to the edge, with no empty strip under it. As
@@ -129,6 +129,7 @@ export default class SheetSide extends View {
       return;
     } // Opened by the Nothing new heading's button.
     this.part = options?.part ?? props()?.part ?? "lists";
+    if (this.part === "top") hear(this, cx, [UNREAD], (cx) => cx.notify()); // On Docs' button.
     // All three are Agents' view, with Inbox and Spaces over it as views of their own, so what changes in one of those draws
     // only that one. Agents can't be one in it: Herdr lays out the whole sidebar at each step of a mark that turns in a view
     // in a view, eight times a second for as long as any agent works. It does the same for one in this view while a scroll bar
@@ -158,7 +159,7 @@ export default class SheetSide extends View {
     if (this.part === "inbox") {
       this.inbox = new Inbox(cx, persist, this.split, this.told);
       const home = new HomeShare(NEEDS, () => this.inbox.forHome(), { away: true }),
-        leave = new MarkShare(() => this.inbox.forLeave(), LEAVE),
+        leave = new MarkShare(() => this.inbox.forLeave(), LEAVE, undefined, { keeps: true }),
         yours = new MarkShare(() => this.inbox.forYou(), YOURS),
         docs = new HomeShare(TO_SEND, () => this.inbox.forDocs(), { shown: docsShown, keeps: false, away: true });
       // `yours` first, since the others count by it.
@@ -227,6 +228,7 @@ export default class SheetSide extends View {
       this.views = this.agents.views = this.sections.views = new RowViews();
       this.agents.strip.others = () => Boolean(this.inside[0]?.inbox?.swell.on); // So the town and the Inbox's light never start to move together.
       onList = onView(cx);
+      hear(this, cx, [LEAVE], (cx) => cx.notify()); // On HQ's row.
       this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = redraw;
       this.rail = new Rail(this.split);
       this.sortMenu = new Menu("sheet-agent-sort-menu", cx);
@@ -1137,7 +1139,7 @@ export default class SheetSide extends View {
           onlyLists = byLists && !this.asked && !news.length && Date.now() - this.toldAt < 10_000;
         if (this.toldOf)
           counts(
-            `the sidebar's lists, for ${news.join(" and ") || (byLists ? "a session" : this.asked ? "a part over them" : "one of their own")}`,
+            `the sidebar's lists, for ${news.join(" and ") || (this.asked ? "a part over them" : byLists ? "a session" : "one of their own")}`,
           );
         this.motion.byLists = this.asked = false;
         if (!onlyLists) Object.assign(this, { toldOf: rest, toldAt: Date.now() });

@@ -9,8 +9,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { focused, layout, run, shared } from "herdr";
-import { setShared } from "./one-read.js";
+import { focused, layout, run } from "herdr";
 import { PLACES, pressPage } from "./docs-open.js";
 import { figures } from "./figures.js";
 import { BETWEEN, CELL, GLYPH } from "./folded.js";
@@ -23,6 +22,7 @@ import { SEARCH } from "./search.js";
 import { searchTip } from "./shortcut.js";
 import { DEFAULT_SIDEBAR_WIDTH, SIDEBAR, expanded, findNode, lightsRoom } from "./sidebar.js";
 import { SLIDES, hush } from "./quiet.js";
+import { tellKept, toldKept } from "./tell.js";
 import { tipOn } from "./tip.js";
 import { saysOf } from "./tip-face.js";
 
@@ -55,10 +55,10 @@ export function pagesPlace(width = sidebarWidth()) {
 }
 
 // How many docs are unread, which only tc-docs can tell.
-const UNREAD = "tc.docs.unread";
-const unreadNow = () => shared(UNREAD) ?? 0;
+export const UNREAD = "tc.docs.unread";
+const unreadNow = () => toldKept(UNREAD) ?? 0;
 export function sayUnread(many) {
-  if ((shared(UNREAD) ?? 0) !== many) setShared(UNREAD, many);
+  if (unreadNow() !== many) tellKept(UNREAD, many);
 }
 
 // `room` shared out in whole pixels: each is as wide as what it holds, and what's left is the same for all.

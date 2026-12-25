@@ -5,6 +5,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home, readTextFile, run, shared, watchFolder } from "herdr";
 import { terminals } from "./one-read.js";
+import { toldKept } from "./tell.js";
 import * as fs from "fs/promises";
 import {
   ACTIVITY_DIR,
@@ -289,7 +290,7 @@ export class ActivityLog extends LogReader {
     );
     this.asks = this.heard.in(this.wanted, this.answers, shared(NEEDS_DOCS), {
       runs,
-      items: shared(NEEDS)?.items,
+      items: toldKept(NEEDS)?.items,
     });
   }
   // The few words on a day, or none. What was next and what needed you go with the day itself, however long ago the log was read.

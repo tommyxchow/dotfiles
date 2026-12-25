@@ -100,7 +100,7 @@ import { count, day, momentTip } from "./shared/format.js";
 import { sideLine, sidebarLine } from "./shared/gaps.js";
 import { HOME_ANSWERS, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
 import { isAway, isByItself, sayAway } from "./shared/tell-outside.js";
-import { tell, told } from "./shared/tell.js";
+import { tell, told, toldKept } from "./shared/tell.js";
 import { TOUR_FROM } from "./shared/tour.js";
 import { isLimited, shownStatus } from "./shared/waiting.js";
 import { appIcon, harnessIcon } from "./shared/app-icon.js";
@@ -518,7 +518,7 @@ export class Inbox {
     const all = groups.flatMap((group) => group.asks.map((ask) => ({ group, ask }))),
       asks = all.filter(({ ask }) => waiting.includes(ask));
     for (const one of asks) add(whose(one), its(one.ask));
-    const from = new Map((shared(DOC_QUESTIONS) ?? []).map((doc) => [doc.path, doc.to]));
+    const from = new Map((toldKept(DOC_QUESTIONS) ?? []).map((doc) => [doc.path, doc.to]));
     for (const doc of docs) {
       const to = from.get(doc.path);
       if (to && !to.guessed) add(to.address, { says: doc.ask.replaceAll("`", ""), path: doc.path, question: null });
@@ -633,7 +633,7 @@ export class Inbox {
       questions = hq ? this.questions : [];
     const groups = this.answering.groups(questions, hq && { address: hq.address, name: nameOf(hq) });
     const asked = new Set(groups.flatMap((group) => group.asks.map((ask) => ask.path)));
-    const needs = shared(NEEDS_DOCS) ?? [],
+    const needs = toldKept(NEEDS_DOCS) ?? [], // With when each was saved last.
       docs = needs.filter(
         (doc) => asksStill(doc) && (!asked.has(doc.path) || this.answering.asksMore(doc.path, groups)),
       );
@@ -661,7 +661,7 @@ export class Inbox {
       : this.answering.left(groups, {
           hq: Boolean(hq),
           board: this.board !== undefined,
-          docs: shared(DOC_QUESTIONS) !== undefined,
+          docs: toldKept(DOC_QUESTIONS) !== undefined,
         });
     const open = stopped.length + waiting.length + docs.length,
       missed = [...this.answering.missed(groups).map(({ says }) => says), ...unsent.map(leftOver)],
@@ -790,7 +790,7 @@ export class Inbox {
     const answers = this.answersOnce(),
       { stopped, only, waiting, docs, open, requests, older } = answers,
       titles = new Map(
-        [...(shared(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].map((doc) => [doc.path, doc.title]),
+        [...(toldKept(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].map((doc) => [doc.path, doc.title]),
       );
     const quiet = this.quiet({ ...answers, missed: [], late: [], comments: [] }); // Home has no line for those.
     // What was dealt with, so Home can tell one of those from one that was taken back.
@@ -2952,7 +2952,7 @@ export class Inbox {
   // Which pictures to have at hand, looked at again when something is asked or a question opens, and now and then for one drawn since.
   readPictures(cx) {
     const { opened } = this.answering,
-      now = [opened, Math.floor(Date.now() / TICK_MS), ...(shared(DOC_QUESTIONS) ?? []).map((doc) => doc.at)].join();
+      now = [opened, Math.floor(Date.now() / TICK_MS), ...(toldKept(DOC_QUESTIONS) ?? []).map((doc) => doc.at)].join();
     if (now === this.readFor || window()?.visible === false) return;
     const open = opened !== this.readOpen;
     this.readFor = now;
@@ -3118,7 +3118,7 @@ export class Inbox {
   // What the Docs page calls it, or its folder and file for one it hasn't told us of.
   titleOf(path) {
     return path
-      ? [...(shared(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].find((doc) => doc.path === path)?.title
+      ? [...(toldKept(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].find((doc) => doc.path === path)?.title
       : null;
   }
   docTitle(path) {
@@ -3511,7 +3511,7 @@ export class Inbox {
 
   doc(t, doc, now, apart, room, done = false) {
     // One sent back and asked again says so, since the doc's own line is from before the answers.
-    const asked = (shared(DOC_QUESTIONS) ?? []).find((one) => one.path === doc.path),
+    const asked = (toldKept(DOC_QUESTIONS) ?? []).find((one) => one.path === doc.path),
       asker = asked?.to,
       owner = this.owner(doc.path, asker?.name, asker?.address);
     const ids = idsOf(doc);
@@ -3874,7 +3874,7 @@ const isAsk = (one, ask) => {
 };
 // The numbers of the questions a doc still asks.
 const idsOf = (doc) =>
-  stillAsked((shared(DOC_QUESTIONS) ?? []).find((one) => one.path === doc.path))
+  stillAsked((toldKept(DOC_QUESTIONS) ?? []).find((one) => one.path === doc.path))
     .map(({ id }) => id)
     .filter(Boolean);
 // Them as they're said, like "84 to 91" or "84, 86". Past two of those the rest are a count, so the title keeps its room.

@@ -5,6 +5,7 @@
 import { div } from "gpui-kit";
 import { agents, home, panes, run, shared, spaces } from "herdr";
 import { terminals } from "./shared/one-read.js";
+import { toldKept } from "./shared/tell.js";
 import { appIcon } from "./shared/app-icon.js";
 import { goToSession } from "./shared/doc-session.js";
 import { openDoc, openPage, slash } from "./shared/docs-open.js";
@@ -82,7 +83,7 @@ export function agentItems(t) {
 // Newest first, as Docs shares them. A doc's folder is its task, said after its name unless the name has it.
 export function docItems() {
   const own = slash(home());
-  return (shared(DOC_LIST) ?? []).map(({ path, title, at }) => {
+  return (toldKept(DOC_LIST) ?? []).map(({ path, title, at }) => {
     const task = taskOf(path, own) ?? "";
     return {
       id: `doc:${path}`,

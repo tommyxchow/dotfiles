@@ -6,6 +6,7 @@
 import { run } from "herdr";
 import { terminals } from "./shared/one-read.js";
 import { read as shared, write as setShared } from "./shared/one-read.js"; // Herdr copies a value whole at each look.
+import { toldKept } from "./shared/tell.js"; // A doc's questions, with when it was saved last.
 import { alike, answerText, inDoc, isAnswered, sameChoice, sameQuestion, says } from "./shared/answer-text.js";
 import {
   ANSWERS,
@@ -210,7 +211,7 @@ export class Answering {
   // The groups of questions, each sent as one message: { id, to, title, asks }, and the paths of
   // the docs drawn this way. `questions` are the board's, and `hq` is { address, name }.
   groups(questions, hq) {
-    const docs = shared(DOC_QUESTIONS) ?? [],
+    const docs = toldKept(DOC_QUESTIONS) ?? [],
       { said, links } = own(),
       now = Date.now(),
       named = new Set(questions.map((q) => q.doc).filter(Boolean));
@@ -294,7 +295,7 @@ export class Answering {
   // One with questions Docs couldn't read may ask any of them, so it keeps its row while it asks. So does one that
   // asks something else under a number whose answer went, or that HQ gave to another question.
   asksMore(path, groups) {
-    const doc = (shared(DOC_QUESTIONS) ?? []).find((d) => d.path === path),
+    const doc = (toldKept(DOC_QUESTIONS) ?? []).find((d) => d.path === path),
       asks = groups.flatMap((group) => group.asks).filter((ask) => ask.path === path),
       numbered = (ask, q) => ask.boardKey && ask.id === q.id;
     const isOver = (ask) => {
@@ -761,7 +762,7 @@ export class Answering {
         (onBoard ? there.hq && !there.board : !there.docs)
       )
         return [];
-      const doc = onBoard ? null : (shared(DOC_QUESTIONS) ?? []).find((doc) => doc.key === ask.doc?.key),
+      const doc = onBoard ? null : (toldKept(DOC_QUESTIONS) ?? []).find((doc) => doc.key === ask.doc?.key),
         maybe = lost.find((was) => was.maybe && was.asks.some((sent) => isFor(sent, one)));
       return [
         {
@@ -787,7 +788,7 @@ export class Answering {
   takes({ ask }) {
     if (ask.boardKey) return this.hq();
     const to =
-      (shared(DOC_QUESTIONS) ?? []).find(({ key }) => key === ask.doc?.key)?.to ?? answersTo(ask.doc ?? {}).from;
+      (toldKept(DOC_QUESTIONS) ?? []).find(({ key }) => key === ask.doc?.key)?.to ?? answersTo(ask.doc ?? {}).from;
     return to?.address && !to.guessed && terminals().some((k) => k.address === to.address && isAgent(k)) ? to : null;
   }
   // Sends them on their own, with what they were about, since that's no longer asked and its number may be another question's.
@@ -949,7 +950,7 @@ export class Answering {
       return;
     }
     const board = groups.find((group) => group.id === "hq")?.asks ?? [],
-      docs = shared(DOC_QUESTIONS) ?? [],
+      docs = toldKept(DOC_QUESTIONS) ?? [],
       told = new Set();
     for (const one of fresh) {
       const { id, key, title, pick, note, doc, to, typed, at } = one,
@@ -1090,7 +1091,7 @@ export class Answering {
   // So has what the Docs page sent for a doc that none of the groups asks for: `asked` is the paths they do. Comments on their own
   // have no asks, but `comments`, how many, and `since`.
   late(groups, asked) {
-    const docs = (shared(DOC_QUESTIONS) ?? [])
+    const docs = (toldKept(DOC_QUESTIONS) ?? [])
       .filter((doc) => !asked.has(doc.path) && answersTo(doc).goesTo)
       .map((doc) => ({
         id: doc.path,
@@ -1861,7 +1862,7 @@ const hasMoved = (a, b) =>
   Boolean(a.doc && b.doc) &&
   a.doc.key !== b.doc.key &&
   fileOf(a.doc.key) === fileOf(b.doc.key) &&
-  !(shared(DOC_QUESTIONS) ?? []).some(({ key }) => key === a.doc.key) &&
+  !(toldKept(DOC_QUESTIONS) ?? []).some(({ key }) => key === a.doc.key) &&
   isReworded(knownBy(asAsked(a)), asAsked(b));
 // Whether what was sent for a question is what's written here.
 const isFor = (sent, { ask, note }) => follows(sent, ask) && hasWords(sent.note, note);

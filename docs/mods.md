@@ -424,6 +424,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     it changed. `cx.notify()` draws one view.
     A fact only one or two panels draw, and that changes while you read or scroll, goes through `tellKept` in `shared/tell.js`: it wakes the
     panels that `hear` it at once and is in shared state within a minute.
+    A list that mostly changes in what no panel shows, like when each doc was saved, goes through `tellOrWrite` there, which writes only
+    when what's shown changed. Read either with `toldKept`. What Tommy typed never waits for that minute, and neither does a record
+    that says where it is: Herdr can be stopped in between, and an old one would carry old answers over newer ones.
     Where the write has to be shared, `run` a command of the panel's own too, and it does it before the draw the write brings, and not
     after it. The Inbox's doc button drew the doc you were leaving once more first, 196ms where it's about 100 now (`ask` in
     `shared/docs-open.js`). What `hear` runs only asks for a draw: it's still in the turn of the panel that told, with that one's

@@ -2,11 +2,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { host, loadMod, find, findAll, focus_handle, nested, text, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, focus_handle, nested, saidOf, text, theme } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const { HOME_ANSWERS, NEEDS, TO_SEND, WORK, homeData } = await loadMod("../shared/home-data.js");
-const { tell, told } = await loadMod("../shared/tell.js");
+const { saveKept, tell, tellKept, told } = await loadMod("../shared/tell.js");
 const { ACTIVITY_DIR, dayOf } = await loadMod("../shared/activity.js");
 const { isAside, isResting, newsIn, sayAtRest, setAside, takeBack, tomorrow } = await loadMod("../shared/at-rest.js");
 const { cheer } = await loadMod("../shared/cheer.js");
@@ -509,7 +509,7 @@ test("who's stuck until you answer changes with the count, not a second after it
       return drawn;
     },
     press = (id) => find(side.render(cx), id).handlers.on_click({}, cx),
-    says = () => [side.inbox.answers().waiting.length, host.state.shared[LEAVE].stops.map(({ name }) => name)];
+    says = () => [side.inbox.answers().waiting.length, saidOf(LEAVE).stops.map(({ name }) => name)];
   tick();
   draw();
   assert.deepEqual(says(), [2, ["nav", "tabs"]]);
@@ -526,14 +526,43 @@ test("an agent at work is told to Home alone, since a write to the shared state 
   let open = 1;
   side.inbox.forHome = () => ({ open, quiet: null, items: [] });
   tick();
+  assert.equal(host.state.shared[NEEDS], undefined, "not even the first is written by itself");
+  saveKept(true);
   const kept = host.state.shared[NEEDS];
-  assert.equal(kept.open, 1, "the first goes in the shared state too, for a Home that opens with Herdr");
+  assert.equal(kept.open, 1, "it goes in the shared state with what else is kept, for a Home that opens with Herdr");
   open = 2;
   tick();
   assert.equal(homeData(NEEDS).open, 2);
   assert.equal(host.state.shared[NEEDS], kept);
   tick(61_000);
+  saveKept(true);
   assert.equal(host.state.shared[NEEDS].open, 2, "and once a minute after that");
+});
+
+test("the page buttons are drawn as the count of unread docs changes, without a write that draws every panel", async () => {
+  const { sayUnread } = await loadMod("../shared/page-buttons.js"),
+    { cx } = await part("top");
+  let drawn = 0;
+  cx.notify = () => drawn++;
+  sayUnread(3);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([drawn, saidOf("tc.docs.unread"), host.state.shared["tc.docs.unread"]], [1, 3, undefined]);
+});
+
+test("whether you can go is told without a write, which draws every panel, and the sidebar's lists draw it at once", async () => {
+  const { LEAVE } = await loadMod("../shared/leave.js"),
+    { side, tick } = await part("inbox", { files: { "board.md": "## Needs you\n" } });
+  side.inbox.forLeave = () => ({ fact: null, clear: true, stops: [{ name: "nav" }] });
+  tick();
+  assert.deepEqual(saidOf(LEAVE).stops, [{ name: "nav" }]);
+  assert.equal(host.state.shared[LEAVE], undefined);
+
+  const { cx } = await part("agents");
+  let drawn = 0;
+  cx.notify = () => drawn++;
+  tellKept(LEAVE, { fact: null, clear: true, stops: [] });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(drawn, 1);
 });
 
 test("HQ's row and Home say you can go from HQ's file, and stay while a session waits on an answer", async () => {
@@ -563,7 +592,7 @@ test("HQ's row and Home say you can go from HQ's file, and stay while a session 
       terminals = [lead, worker("nav", { status, turn: status === "working" ? 0 : 1, ...(report && { report }) })],
       inbox = await part("inbox", { files, terminals, ...more });
     inbox.tick();
-    const leave = host.state.shared[LEAVE],
+    const leave = saidOf(LEAVE),
       { side, cx } = await part("agents", {
         terminals,
         agents: row,
@@ -850,7 +879,7 @@ test("what the Inbox shares each second doesn't copy a shared list again for eac
       }
       t.mock.timers.tick(1000);
       new HomeShare("test.home", () => inbox.side.inbox.forHome()).tick();
-      assert.ok(host.state.shared["test.home"], "Home's was shared");
+      assert.ok(saidOf("test.home"), "Home's was told");
     });
   assert.deepEqual(
     again.filter(([, times]) => times >= 17),
@@ -1090,7 +1119,9 @@ test("what needs you is told as it changes also while no Home is on screen, so t
   side.render(cx);
   assert.deepEqual(now(), ["41", "42"]);
   host.state.shared["tc.docs.shows"] = {};
+  saveKept(true);
   const kept = host.state.shared[NEEDS];
+  assert.equal(kept.open, 2);
   side.inbox.board = { ...side.inbox.board, questions: side.inbox.board.questions?.slice(1) };
   side.inbox.questions = side.inbox.questions.slice(1);
   tick();
@@ -1114,7 +1145,9 @@ test("how an agent stands is told as it changes also while no Home is on screen"
   tick();
   assert.equal(stands(), "idle");
   host.state.shared["tc.docs.shows"] = {};
+  saveKept(true);
   const kept = host.state.shared[WORK];
+  assert.ok(kept);
   host.state.terminals = host.state.terminals.map((k) => (k.name === "nav" ? { ...k, status: "blocked" } : k));
   tick();
   assert.equal(stands(), "blocked");

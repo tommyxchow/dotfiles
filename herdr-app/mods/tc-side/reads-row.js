@@ -5,6 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { run, shared } from "herdr";
+import { toldKept } from "./shared/tell.js";
 import { GAP, HEADING_BOTTOM, HEADING_TOP, LINE_PX, heading, line } from "./parts.js";
 import { READS } from "./shared/docs-page.js";
 import { textButton } from "./shared/buttons.js";
@@ -65,7 +66,7 @@ export class ReadsRow {
     if (!clear) this.stays = 0;
     if (!inbox.split.still.held && now >= this.stays) {
       this.waved.clear();
-      this.docs = clear ? here(shared(READS) ?? [], ({ path }) => inbox.owner(path).project).slice(0, SHOWN) : [];
+      this.docs = clear ? here(toldKept(READS) ?? [], ({ path }) => inbox.owner(path).project).slice(0, SHOWN) : [];
     }
     const { laid } = inbox;
     this.laid = inbox.laid = [];

@@ -2,7 +2,7 @@ import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 import { paste } from "../../test/paste.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, nested, find, icons, text, style } from "../../test/fake-host.mjs";
+import { host, loadMod, nested, find, saidOf, icons, text, style } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -3650,6 +3650,23 @@ test("a session's one doc is the one it named, whatever the file, else its newes
   };
   assert.deepEqual(its({}), [["/fake/home/docs/nav/plan.md", 9, "Drawing it."]]);
   assert.deepEqual(its({ "tc.plan": "~/docs/fonts/survey.md" }), [["/fake/home/docs/fonts/survey.md", 3, "Reading."]]);
+  // Two that save theirs in turn lead the list in turn, which is no reason to write.
+  host.reset({ terminals: [nav, { ...nav, address: "t7", name: "fonts" }] });
+  const both = (first, second) => publishPlans([doc("nav/plan.md", first), doc("fonts/plan.md", second)]);
+  both(1, 2);
+  const kept = host.state.shared["tc.docs.plans"];
+  both(3, 2);
+  both(3, 4);
+  assert.equal(host.state.shared["tc.docs.plans"], kept);
+  assert.deepEqual(
+    saidOf("tc.docs.plans")
+      .map(({ address, at }) => [address, at])
+      .sort(),
+    [
+      ["t5", 3],
+      ["t7", 4],
+    ],
+  );
   const on = { "tc.plan": "~/docs/fonts/survey.md" };
   host.reset({
     terminals: [

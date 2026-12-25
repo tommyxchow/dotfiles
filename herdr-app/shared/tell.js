@@ -32,10 +32,26 @@ if (!kept.hears) Object.assign(kept, { hears: new Map(), ears: new Map() });
 export const toldKept = (key) => (kept.facts.has(key) ? kept.facts.get(key) : read(key));
 export function tellKept(key, value) {
   if (JSON.stringify(value) === JSON.stringify(toldKept(key))) return;
-  if (!kept.facts.size) kept.since = Date.now();
-  kept.facts.set(key, value);
+  keepLater(key, value);
   wake(key);
 }
+// Only keeps it for the next start, with what else waits for that. Nobody hears of it.
+export function keepLater(key, value) {
+  if (!kept.facts.size) kept.since = Date.now();
+  kept.facts.set(key, value);
+}
+// For a list that keeps changing in ways no panel has to draw for, like when each doc was saved. `shows` gives what of it they do show:
+// with that as it was, the rest is told as above. Read it with `toldKept` where the rest matters.
+export function tellOrWrite(key, value, shows) {
+  const was = toldKept(key);
+  if (was !== undefined && was !== null && JSON.stringify(shows(value)) === JSON.stringify(shows(was)))
+    return tellKept(key, value);
+  kept.facts.delete(key);
+  write(key, value);
+}
+// When each was saved, which a panel says at its next draw for something else.
+// A question's picture has it too, for the Inbox to look at the file again, which it hears of by `toldKept`.
+export const withoutTime = (all) => JSON.stringify(all, (key, value) => (key === "at" ? undefined : value));
 // Tells those who `hear` this key that there's something new, for what isn't kept here.
 export function wake(key) {
   const ears = kept.hears.get(key) ?? new Set();

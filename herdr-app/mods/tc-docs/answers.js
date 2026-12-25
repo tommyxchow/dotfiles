@@ -26,6 +26,7 @@ import { plain, resolvePath } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
 import { read, setShared, terminals } from "./shared/one-read.js";
+import { tellOrWrite, withoutTime } from "./shared/tell.js";
 import {
   ANSWERS,
   BOARD_ANSWERS,
@@ -510,7 +511,7 @@ export function publishQuestions(docs, sessions = sessionFinder()) {
       };
     })
     .filter(Boolean);
-  if (JSON.stringify(asking) !== JSON.stringify(shared(DOC_QUESTIONS) ?? [])) setShared(DOC_QUESTIONS, asking);
+  tellOrWrite(DOC_QUESTIONS, asking, withoutTime);
 }
 
 // The one doc each session has: the one it named (`tc.plan`), or else its newest plan. With where its work stands and when it was
@@ -543,7 +544,8 @@ export function publishPlans(docs, sessions = sessionFinder()) {
     else if (!isFinished(doc)) delete found.get(address).settled;
   }
   const plans = [...found.values()];
-  if (JSON.stringify(plans) !== JSON.stringify(shared(PLANS) ?? [])) setShared(PLANS, plans);
+  // In no order: the newest come first, and whoever reads it looks for a session.
+  tellOrWrite(PLANS, plans, (all) => withoutTime([...all].sort((a, b) => (a.address < b.address ? -1 : 1))));
 }
 
 // The docs with a comment that hasn't gone, for the Inbox, which sends them too and has a row for each.

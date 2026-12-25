@@ -7,7 +7,7 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { host, loadMod } from "../test/fake-host.mjs";
 
-const { hear, saveKept, tellKept, toldKept } = await loadMod("../shared/tell.js");
+const { hear, saveKept, tellKept, tellOrWrite, toldKept, withoutTime } = await loadMod("../shared/tell.js");
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 test("a kept fact is there at once, reaches the panels that draw it alone, and shared state only later", async (t) => {
@@ -40,6 +40,36 @@ test("a kept fact is there at once, reaches the panels that draw it alone, and s
   assert.deepEqual([host.state.shared.bar, host.state.shared.lamp], [3, "on"]);
   host.state.shared.bar = 4; // From another start, say.
   assert.equal(toldKept("bar"), 4);
+});
+
+test("a list goes in shared state at once when what's shown of it changed, and waits when only the rest did", (t) => {
+  host.reset({ window: { active: true, visible: true } });
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const says = (at, title = "Plan") => tellOrWrite("docs", [{ title, at }], (docs) => docs.map(({ title }) => title)),
+    now = () => [toldKept("docs")[0], host.state.shared.docs[0]].map(({ title, at }) => `${title} ${at}`);
+  says(1);
+  assert.deepEqual(now(), ["Plan 1", "Plan 1"], "the first is written");
+  says(2);
+  assert.deepEqual(now(), ["Plan 2", "Plan 1"]);
+  says(3, "Plan B");
+  assert.deepEqual(now(), ["Plan B 3", "Plan B 3"], "and what waited doesn't come over it");
+  says(4, "Plan B");
+  t.mock.timers.tick(60_000);
+  saveKept();
+  assert.deepEqual(now(), ["Plan B 4", "Plan B 4"]);
+});
+
+test("when a doc was saved is left out wherever a list has it, like on a question's picture", () => {
+  host.reset({ window: { active: true, visible: true } });
+  const says = (at, file = "a.png") =>
+    tellOrWrite("asks", [{ at, questions: [{ picture: { file, at } }] }], withoutTime);
+  says(1);
+  const kept = host.state.shared.asks;
+  says(2);
+  assert.equal(host.state.shared.asks, kept);
+  assert.equal(toldKept("asks")[0].questions[0].picture.at, 2);
+  says(2, "b.png");
+  assert.equal(host.state.shared.asks[0].questions[0].picture.file, "b.png");
 });
 
 test("a kept fact is saved as someone turns to another app, and as its panel closes", () => {

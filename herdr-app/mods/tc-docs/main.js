@@ -165,6 +165,7 @@ import { SendBar, typeInto } from "./typing.js";
 import { DOC_LIST, PLANS, asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { ASKING, HOME_ANSWERS, NEEDS, TO_SEND, homeData } from "./shared/home-data.js";
+import { LEAVE } from "./shared/leave.js";
 import {
   isOpen,
   isSame,
@@ -179,7 +180,7 @@ import {
 } from "./shared/tour.js";
 import { Pressed } from "./answer-rows.js";
 import { askPage } from "./ask-page.js";
-import { hear, news, saveKept, tell, told } from "./shared/tell.js";
+import { hear, news, saveKept, tell, told, toldKept } from "./shared/tell.js";
 import {
   elsewhere as saysElsewhere,
   here,
@@ -257,7 +258,7 @@ import { Pen, RED, marksOf } from "./pen.js";
 import { RightMenu } from "./right-menu.js";
 import { switchMark, switchTip } from "./shared/changed.js";
 import { PageRow, barIn, isZoomed, keepsKeys, pastContents, rowKey, sayBar } from "./shared/page-bar.js";
-import { sayUnread } from "./shared/page-buttons.js";
+import { UNREAD, sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
 import {
   HERE,
@@ -896,6 +897,7 @@ export default class Docs extends View {
     }
     for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
     if (this.row) {
+      hear(this, cx, [UNREAD], (cx) => cx.notify()); // The buttons are its own while the sidebar is folded.
       this.keepUp(cx);
       cx.timer.every(1000, (cx) => this.loadAgain(cx));
       return;
@@ -915,6 +917,7 @@ export default class Docs extends View {
       if (doc && doc === this.doc() && goesTo(oneRead(() => this.nextUp(doc))) !== to) cx.notify();
     });
     hear(this, cx, [LOOKED], (cx) => this.here() === ACTIVITY && cx.notify());
+    hear(this, cx, [LEAVE], (cx) => this.here() === HOME && cx.notify());
     hear(this, cx, [NEEDS], (cx) => this.asking && cx.notify()); // A pick there is kept by the sidebar.
     hear(this, cx, [STOOD], (cx) => !this.doc() && cx.notify()); // A list says how much of each is left.
     cx.spawn((cx) => this.activity.log.watch(cx));
@@ -922,7 +925,7 @@ export default class Docs extends View {
       cx,
       () => this.activity.log.ready,
       () => Boolean(this.docs || this.error),
-      () => Boolean(shared(NEEDS)),
+      () => Boolean(toldKept(NEEDS)),
     );
     cx.spawn((cx) => this.activity.gists.watch(cx));
     // Your answers are looked up for each question, and one step copies them once (one-read.js).
@@ -2124,7 +2127,7 @@ export default class Docs extends View {
   // The docs with a tab. After a reload the first draw comes before any other doc is read, which takes seconds on a busy PC, so one
   // that isn't yet goes by the title Herdr kept of it, as { key, title }. Once they're read, one that isn't there is gone.
   tabbed() {
-    const kept = this.docs ? [] : (shared(DOC_LIST) ?? []);
+    const kept = this.docs ? [] : (toldKept(DOC_LIST) ?? []);
     return this.open
       .map((key) => this.doc(key) ?? kept.find((one) => keyOf(one.path) === key))
       .filter(Boolean)
@@ -4693,7 +4696,7 @@ export default class Docs extends View {
   inProgress(docs) {
     const live = new Map(terminals().map((k) => [k.address, k])),
       on = new Set(
-        (read(PLANS) ?? [])
+        (toldKept(PLANS) ?? [])
           .filter(({ address, at }) => live.has(address) && (asksNow(at) || BUSY.has(live.get(address).status)))
           .map(({ path }) => path),
       );

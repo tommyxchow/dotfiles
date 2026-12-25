@@ -21,7 +21,7 @@ import { askIn, cardsUnder } from "./shared/red-card.js";
 import { tipOn } from "./shared/tip.js";
 import { count, day } from "./shared/format.js";
 import { HOME_ANSWERS } from "./shared/home-data.js";
-import { tell, told } from "./shared/tell.js";
+import { tell, told, toldKept } from "./shared/tell.js";
 import { CHECK, HIDDEN, goTo } from "./home-parts.js";
 import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, SMALL } from "./home-style.js";
 import { questionsIn } from "./questions.js";
@@ -612,7 +612,7 @@ export function needs(t, view, cx) {
   const { needs, work, motion, at, rest } = view,
     { headline, main: room, short } = at,
     said = headlineOf(needs),
-    leave = needs && !needs.stale && (said.clear || said.needs) ? leaveOf(shared(LEAVE)) : null;
+    leave = needs && !needs.stale && (said.clear || said.needs) ? leaveOf(toldKept(LEAVE)) : null;
   const { clear } = lookOf(dress(t)),
     { tick, hangs } = checkIn(t, at);
   // Whether you can go says more than how many are at work, so it takes the counts' place while that's known (shared/leave.js). Of its words the

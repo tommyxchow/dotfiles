@@ -14,7 +14,7 @@ import { ICON, TEXT } from "./look.js";
 import { isWeb } from "./outward.js";
 import { goesTo, isOtherAddress, mayBeFolder, partsOf } from "./open-file.js";
 import { plain, resolvePath, sectionOf } from "./markdown.js";
-import { told } from "./tell.js";
+import { told, toldKept } from "./tell.js";
 import { LINE } from "./tip-face.js";
 import { bare } from "./titles.js";
 
@@ -43,7 +43,7 @@ function docAt(path) {
     docs = {
       at: Date.now(),
       by: new Map(
-        (shared(DOC_LIST) ?? []).map((doc) => [fold(doc.path), { ...doc, needs: needs.has(fold(doc.path)) }]),
+        (toldKept(DOC_LIST) ?? []).map((doc) => [fold(doc.path), { ...doc, needs: needs.has(fold(doc.path)) }]),
       ),
     };
   }

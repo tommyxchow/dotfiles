@@ -34,7 +34,8 @@ import { isFromBefore } from "./shared/sent-back.js";
 import { COMMENTS } from "./shared/doc-comments.js";
 import { atMost } from "./shared/at-most.js";
 import { DOC_LIST, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
-import { oneRead, read as readShared, setShared, write } from "./shared/one-read.js";
+import { oneRead, read as readShared, write } from "./shared/one-read.js";
+import { tellOrWrite, toldKept, withoutTime } from "./shared/tell.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { folders, keyOf, slash } from "./shared/docs-open.js";
 import { job } from "./shared/stalls.js";
@@ -227,7 +228,7 @@ async function readKnown({ path, at }, rest, coming = readTextFile(path)) {
 }
 // The doc a page comes up on, before the others.
 export async function readAlone(key, wait) {
-  const known = (shared(DOC_LIST) ?? []).find((one) => keyOf(one.path) === key);
+  const known = (toldKept(DOC_LIST) ?? []).find((one) => keyOf(one.path) === key);
   if (!known) return null;
   await loadLines();
   return readKnown(known, paced(wait, FIRST)).catch(() => null); // The list says what's wrong with it.
@@ -262,7 +263,7 @@ export async function readVisitor(path, wait, was = null) {
 // The first time there's nothing saved, or new code reads docs another way, so the docs of the last list are read while the system
 // still lists them.
 async function readAhead(texts, rest) {
-  for (const known of shared(DOC_LIST) ?? []) await readKnown(known, rest, texts.get(known.path)).catch(() => null);
+  for (const known of toldKept(DOC_LIST) ?? []) await readKnown(known, rest, texts.get(known.path)).catch(() => null);
 }
 
 const AHEAD = 300; // How many files are asked for ahead of the one being read. Only a hundred of them are under way (atMost).
@@ -270,7 +271,7 @@ const AHEAD = 300; // How many files are asked for ahead of the one being read. 
 // while and they come meanwhile.
 function askEarly(each) {
   const texts = new Map();
-  for (const { path } of (shared(DOC_LIST) ?? []).slice(0, AHEAD)) {
+  for (const { path } of (toldKept(DOC_LIST) ?? []).slice(0, AHEAD)) {
     const text = each(() => readTextFile(path));
     text.catch(() => {});
     texts.set(path, text);
@@ -416,7 +417,7 @@ export function keyNow(key) {
 }
 function followMoves(docs) {
   // With no record yet, what was read stands in for it.
-  const was = shared(LISTED) ?? Object.fromEntries(Object.entries(state().seen).filter(([, read]) => read)),
+  const was = toldKept(LISTED) ?? Object.fromEntries(Object.entries(state().seen).filter(([, read]) => read)),
     now = { ...was, ...Object.fromEntries(docs.map((doc) => [doc.key, doc.hash])) };
   const here = new Set(docs.map((doc) => doc.key)),
     gone = new Set(Object.keys(was).filter((key) => !here.has(key)));
@@ -466,7 +467,9 @@ function followMoves(docs) {
     for (const key of [ANSWERS, COMMENTS]) if (readShared(key)) write(key, carry(readShared(key)));
     for (const [to, from] of moved) if (linesOf(from)) keepLines(to, linesOf(from));
   }
-  if (JSON.stringify(now) !== JSON.stringify(was)) setShared(LISTED, now);
+  // Each save changes a hash here, which no panel shows. Which docs there are and which left goes in at once: with an older record, the
+  // next start would carry the answers of one that moved over again, onto what was said since.
+  tellOrWrite(LISTED, now, (all) => Object.entries(all).map(([key, hash]) => [key, hash.startsWith("-")]));
 }
 export function setDone(doc, done) {
   setAllDone([doc], done);
@@ -548,7 +551,7 @@ function publishNeeds() {
         .map((point) => brief(point)),
     })),
   );
-  if (JSON.stringify(needs) !== JSON.stringify(shared(NEEDS_DOCS) ?? [])) setShared(NEEDS_DOCS, needs);
+  tellOrWrite(NEEDS_DOCS, needs, withoutTime);
 }
 
 // As answers set off or come back, `now`, and while any are under way, since the page that sent them can be gone.
@@ -570,7 +573,8 @@ function publishList() {
   const list = [...latest]
     .sort((a, b) => b.at - a.at)
     .map(({ path, title, at, verdict }) => ({ path, title, at, ...(verdict && { says: standsOf(verdict) }) }));
-  if (JSON.stringify(list) !== JSON.stringify(shared(DOC_LIST) ?? [])) setShared(DOC_LIST, list);
+  // The newest first, so a save alone moves one, and nobody draws the order.
+  tellOrWrite(DOC_LIST, list, (all) => all.map(({ path, title, says }) => [path, title, says]).sort());
 }
 
 // The docs worth a read (reads.js), for the Inbox's row and Home. As many as can matter: the Inbox shows two, of one project.
@@ -633,7 +637,7 @@ function publishReads() {
         .points.slice(0, POINTS)
         .map((point) => brief(point)),
     }));
-  if (JSON.stringify(list) !== JSON.stringify(shared(READS) ?? [])) setShared(READS, list);
+  tellOrWrite(READS, list, withoutTime);
 }
 // Waved off in the Inbox, or taken back. It says nothing of whether the doc was read, so Docs has it as it was.
 export function setWaved(doc, away) {
