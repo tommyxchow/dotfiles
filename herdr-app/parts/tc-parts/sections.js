@@ -78,7 +78,7 @@ import { gistLines } from "./shared/gist-view.js";
 import { NEEDS, WORK } from "./shared/home-data.js";
 import { CARD_ENDS, CARD_ROOM, CARD_SIDE, CardParts, HoverCards } from "./shared/hover-card.js";
 import { limitBars } from "./shared/limit-bars.js";
-import { answeredCard, docCard, questionCard } from "./shared/inbox-cards.js";
+import { answeredCard, cardIcon, cardTop, docCard, questionCard } from "./shared/inbox-cards.js";
 import { DAY } from "./shared/day-light.js";
 import { headlineColor, lamp, pageEdge } from "./shared/lamp.js";
 import { CARD_RADIUS, ICON, RADIUS, TEXT, WORDS_TALL, isDark, lookOf, nested, raised } from "./shared/look.js";
@@ -122,6 +122,7 @@ import {
 } from "./shared/steps-view.js";
 import { TabAsks } from "./shared/tab-asks.js";
 import { picture, tabMark } from "./shared/tab.js";
+import { thumbSize, thumbnail } from "./shared/thumbs.js";
 import { tipOn } from "./shared/tip.js";
 import { faceOf, pathTip } from "./shared/tip-face.js";
 import { tookLine } from "./shared/took-view.js";
@@ -1811,6 +1812,36 @@ const QUESTIONS = {
               ),
             ),
         ],
+      ];
+    }),
+    // Drawings of ours stand in for a saved picture, since a panel draws only what's in Herdr's folder.
+    part("The thumbnail on an entry's card", (t) => {
+      const drawing = { image: "mods/tc-docs/light-midday-dark.svg", width: 398, height: 224, ground: null },
+        saved = (more) => ({
+          dark: { big: drawing, small: { ...drawing, width: 135, height: 76 }, ...more },
+          light: null,
+        });
+      const card = (id, title, picture) =>
+        surface(
+          t,
+          cardTop(
+            t,
+            cardIcon(kindIcon(t, "shipped")),
+            title,
+            div().text_color(t.dim).child("Shipped 8:36pm by nav-flicker"),
+            undefined,
+            picture && thumbnail(t, id, picture, none),
+          ),
+          400,
+        );
+      const cut = (width, height) => ({ thumb: { image: drawing.image, ...thumbSize({ width, height }) } });
+      return [
+        ["Filled by a part of it", card("thumb-part", "The menu waits for the session", saved(cut(398, 224)))],
+        ["Pointed at", card("thumb@over", "The menu waits for the session", saved(cut(398, 224)))],
+        ["One too small to fill it, whole", card("thumb-tiny", "The menu waits for the session", saved(cut(61, 34)))],
+        ["Before its own copy is cut, whole", card("thumb-uncut", "The menu waits for the session", saved())],
+        ["The longest title", card("thumb-long", LONG, saved(cut(398, 224)))],
+        ["With no picture", card("thumb-none", "The menu waits for the session", null)],
       ];
     }),
     part("An entry's gist", (t) => [

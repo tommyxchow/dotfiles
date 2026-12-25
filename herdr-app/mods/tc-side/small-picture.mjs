@@ -3,6 +3,8 @@
 //
 //   node small-picture.mjs '[{ "from": "<picture>", "to": "<where the copy goes, .png>", "width", "height" }]'
 //
+// With `part: true` it's the busiest part of the picture that has that shape, for the thumbnail on an entry's card (shared/thumbs.js).
+//
 // One that can't be made is left out, and the Inbox then draws the picture itself.
 
 import { execFile } from "node:child_process";
@@ -89,6 +91,48 @@ async function bySystem(pictures, platform = process.platform) {
   return made;
 }
 
+// The part of a PNG worth showing where only a part fits, `width` by `height` once it's small, as [left, top, wide, high] in the picture. It's
+// as much as fills that shape, and from the picture in that size, so it looks at what will be seen: where the most changes from one pixel to the
+// next, which is where the words and icons are. Its start wins while it has a fair share of that, since a screen's heading is there, with room
+// around it that makes it less busy than the lines under it. Else, of the parts nearly as busy, it's the one that cuts the least at its two ends.
+const FAIR = 0.6,
+  NEARLY = 0.85;
+export function busiest(png, { width, height }) {
+  const scale = Math.max(width / png.width, height / png.height),
+    [across, down] = [png.width, png.height].map((px) => Math.max(1, Math.round(px * scale))),
+    sideways = across > width,
+    [all, long] = sideways ? [across, width] : [down, height],
+    busy = new Float64Array(all);
+  const look = (pixels) => {
+    const light = (x, y) => {
+      const at = (y * across + x) * 4;
+      return ((pixels[at] + pixels[at + 1] + pixels[at + 2]) * pixels[at + 3]) / 255;
+    };
+    for (let y = 1; y < down; y++)
+      for (let x = 1; x < across; x++) {
+        const here = light(x, y);
+        busy[sideways ? x : y] += Math.abs(here - light(x - 1, y)) + Math.abs(here - light(x, y - 1));
+      }
+  };
+  cutPng(png, { crop: [0, 0, png.width, png.height], of: png.width, size: [across, down], paint: look });
+  const sums = [];
+  for (let from = 0, sum = 0, end = 0; from + long <= all; sum -= busy[from++]) {
+    while (end < from + long) sum += busy[end++];
+    sums.push(sum);
+  }
+  const most = Math.max(...sums),
+    least = NEARLY * most,
+    cuts = (from) => busy[from] + busy[from + long - 1];
+  let at = sums[0] >= FAIR * most ? 0 : -1;
+  for (let from = 0; at !== 0 && from < sums.length; from++)
+    if (sums[from] >= least) {
+      const less = at < 0 ? -1 : cuts(from) - cuts(at);
+      if (less < 0 || (less === 0 && sums[from] > sums[at])) at = from;
+    }
+  const start = Math.max(0, at) / scale;
+  return [sideways ? start : 0, sideways ? 0 : start, width / scale, height / scale];
+}
+
 const WAITS_MS = 14_000; // For the browser. The Inbox waits a little longer than this for all of it.
 
 export async function smaller(pictures, launch, waits = WAITS_MS, system = bySystem) {
@@ -103,10 +147,11 @@ export async function smaller(pictures, launch, waits = WAITS_MS, system = bySys
         const bytes = await readFile(one.from);
         if (tooBig(bytes)) continue;
         const png = openPng(bytes),
-          { width, height } = png;
-        await put(one.to, cutPng(png, { crop: [0, 0, width, height], of: width, size: [one.width, one.height] }));
+          { width, height } = png,
+          crop = one.part ? busiest(png, one) : [0, 0, width, height];
+        await put(one.to, cutPng(png, { crop, of: width, size: [one.width, one.height] }));
       } catch {
-        left.push(one);
+        if (!one.part) left.push(one); // The browser makes whole ones only.
       }
     if (!left.length) return;
     browser = await launch({ width: 800, height: 800, waits: waits - 2000 });

@@ -94,8 +94,8 @@ const forWhat = (t, task, its) =>
     : its;
 
 // The two lines at the top of a card. `lead` stands in the column before the title, `column` wide, which is where the
-// rest of the card's words start too.
-export const cardTop = (t, lead, title, under, column = COLUMN) =>
+// rest of the card's words start too. `end` stands at the right of both, level with the title.
+export const cardTop = (t, lead, title, under, column = COLUMN, end = null) =>
   h_flex()
     .items_start()
     .child(div().w(column).flex_none().child(lead))
@@ -109,7 +109,8 @@ export const cardTop = (t, lead, title, under, column = COLUMN) =>
             .child(typeof title === "string" ? selectable("card-title", title) : title),
         )
         .children(under ? [under] : []),
-    );
+    )
+    .children(end ? [end] : []);
 // An icon in that column, level with the first line.
 export const cardIcon = (icon) => h_flex().h(LINE).items_center().child(icon);
 

@@ -1,13 +1,15 @@
-// The picture an entry's agent saved for its card on Home (spot.js), for the entry's own card: where to find it, and how it's drawn.
+// The picture an entry's agent saved for its card on Home (spot.js), for the entry itself: where to find it, and how it's drawn. On the card
+// that opens on the entry it's a thumbnail (thumbs.js).
 
-import { div, image } from "gpui-kit";
+import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { showFile } from "./ask-picture.js";
 import { iconButton } from "./buttons.js";
 import { pictureKind } from "./doc-images.js";
-import { isDark, lookOf, raised } from "./look.js";
+import { ICON, isDark, lookOf, raised } from "./look.js";
 import { shy } from "./motion.js";
 import { drawnFrom, inTheme, savedIn } from "./spot.js";
+import { tipOn } from "./tip.js";
 
 // Pictures a report names by where they are, in the order it does. The first is the one it says to look at. One on another machine is
 // left out, since only looking for `//host/share` signs in to that host.
@@ -54,20 +56,28 @@ export const drawn = (it) => image(it.image).w(it.width).h(it.high).flex_none();
 
 // `el`, which has one in it, made something to press: that opens the whole picture it's of, big, where it zooms and Escape closes it. Under the
 // pointer the button that says so comes up in its corner, as on a picture in Docs. `before` is what goes first, like closing the card it's in.
-export function opens(t, id, saved, el, before = (_cx) => {}) {
+export function opens(t, id, saved, el, before = (_cx) => {}, look = {}) {
   const size = ({ big }) => ({ width: 2 * big.width, height: 2 * big.height });
-  return enlarges(t, id, el, (cx) => {
-    before(cx);
-    showFile({
-      file: saved.full ?? null,
-      drawn: { path: saved.dark.big.image, light: saved.light?.big.image ?? null, size: size(saved.dark) },
-      alt: "",
-    });
-  });
+  return enlarges(
+    t,
+    id,
+    el,
+    (cx) => {
+      before(cx);
+      showFile({
+        file: saved.full ?? null,
+        drawn: { path: saved.dark.big.image, light: saved.light?.big.image ?? null, size: size(saved.dark) },
+        alt: "",
+      });
+    },
+    look,
+  );
 }
-// The same for one that `press(cx)` opens another way.
-export function enlarges(t, id, el, press) {
-  const { corner, rim } = lookOf(t);
+// The same for one that `press(cx)` opens another way. A `small` one has only the sign in its corner, where a button would cover
+// most of it.
+export function enlarges(t, id, el, press, { small = false } = {}) {
+  const { corner, rim } = lookOf(t),
+    sign = "mods/tc-docs/maximize-2.svg";
   return div()
     .id(id)
     .relative()
@@ -79,6 +89,7 @@ export function enlarges(t, id, el, press) {
       press(cx);
     })
     .child(el)
+    .when(small, tipOn(t, id, "Enlarge"))
     .child(
       shy(
         t,
@@ -86,14 +97,19 @@ export function enlarges(t, id, el, press) {
         h_flex()
           .id(`${id}-mark`)
           .absolute()
-          .top(6)
-          .right(6)
-          .rounded(corner)
+          .top(small ? 4 : 6)
+          .right(small ? 4 : 6)
+          .rounded(small ? corner - 2 : corner)
           .border_1()
           .border_color(rim)
           .bg(t.popover)
           .map(raised.tip)
-          .child(iconButton(`enlarge-${id}`, "mods/tc-docs/maximize-2.svg", true, t, () => {}, "Enlarge", corner - 1)),
+          .when(small, (el) => el.size(ICON + 8).justify_center())
+          .child(
+            small
+              ? svg(sign).size(ICON).text_color(t.foreground)
+              : iconButton(`enlarge-${id}`, sign, true, t, () => {}, "Enlarge", corner - 1),
+          ),
       ),
     );
 }

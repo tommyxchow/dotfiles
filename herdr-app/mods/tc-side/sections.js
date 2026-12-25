@@ -64,7 +64,8 @@ import { shownPages } from "./shared/pages.js";
 import { CARD_SIDE, CardParts, HoverCards, tooLong } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
 import { imageCopier } from "./shared/doc-images.js";
-import { drawn, finder, fitted, opens } from "./shared/saved-picture.js";
+import { finder } from "./shared/saved-picture.js";
+import { THUMB, THUMB_GAP, Thumbs, asItIs, thumbnail } from "./shared/thumbs.js";
 import { stateColor, stateMark, stepState } from "./shared/work-states.js";
 import { tookLine } from "./shared/took-view.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -124,7 +125,7 @@ const TIMES_FROM = 200;
 const NAME_LEAST = 90;
 // Room for the report, a commit and a doc on one line beside the copy button.
 const CARD = 360;
-// With a picture it's as wide as an agent's card on Home with one, so the picture is as big as it was drawn.
+// With a picture it's a little wider, so the picture doesn't take all of its room from the title.
 const PICTURED = 400;
 // How many rows of a section show before the rest are a press away: a morning's worth of reviews, with your own work still
 // in sight under them, and what Activity had since you last looked.
@@ -203,7 +204,12 @@ export class Sections {
     );
     this.activityWaits = new Waits();
     this.copy = new ChatCopy();
-    this.gists = new Gists({ read: (entry) => readTextFile(reportPath(entry)), find: finder(copyPicture, home()) });
+    this.thumbs = new Thumbs();
+    this.gists = new Gists({
+      read: (entry) => readTextFile(reportPath(entry)),
+      find: finder(copyPicture, home()),
+      found: (picture, cx) => this.thumbs.cut(picture, cx),
+    });
     this.cards = new HoverCards();
     this.clicks = new Clicks();
     this.laid = []; // What the last draw put in the list, in order: { id, section, margin, heading }.
@@ -1308,13 +1314,7 @@ export class Sections {
     // What's read while its card is up waits for the next one, since a card that grew would move what's under the pointer.
     const gist = this.cards.asOpened(id, "gist", this.gists.of(entry)),
       title = this.cards.asOpened(id, "title", row.title || this.gists.title(entry));
-    const saved = this.cards.asOpened(id, "picture", this.gists.picture(entry)),
-      picture = fitted(t, saved, PICTURED - 2);
-    const width = picture ? PICTURED : CARD,
-      head = picture && {
-        high: picture.high,
-        el: opens(t, `opened-${id}`, saved, drawn(picture).rounded_t(lookOf(t).box - 1), (cx) => this.cards.hide(cx)),
-      };
+    const saved = this.cards.asOpened(id, "picture", asItIs(this.gists.picture(entry)));
     return div()
       .id(`activity-row-${entry.id}`)
       .flex_none()
@@ -1331,10 +1331,10 @@ export class Sections {
               gist,
               title,
               own: row.title && shippedAs(entry),
-              width,
+              saved,
               scrolls,
             }),
-          { beside: true, width, head },
+          { beside: true, width: saved ? PICTURED : CARD },
         ),
       );
   }
@@ -1388,7 +1388,7 @@ export class Sections {
   }
 
   // The line that says whose it was goes to that session while it's live.
-  entryCard(t, entry, more, { now, address, app, gist, title, own = "", width, scrolls }) {
+  entryCard(t, entry, more, { now, address, app, gist, title, own = "", saved, scrolls }) {
     const id = `card-${entry.id}`,
       leave = (go) => (_e, cx) => {
         this.cards.hide(cx);
@@ -1417,10 +1417,13 @@ export class Sections {
     const inset = (el) => el.pl(COLUMN),
       titled = (words) =>
         this.copy.titled(t, `${id}-copy`, entry, words, {
-          width: room,
+          width: beside,
           size: TEXT,
         }),
-      room = width - 2 * CARD_SIDE - COLUMN;
+      room = (saved ? PICTURED : CARD) - 2 * CARD_SIDE - COLUMN;
+    // Its picture is beside its title and never over it, since the words say what it's of.
+    const picture = thumbnail(t, `opened-activity-${entry.id}`, saved, (cx) => this.cards.hide(cx)),
+      beside = room - (picture ? THUMB.wide + THUMB_GAP : 0);
     const failure = failureIn(entry, address),
       does = failure && inset(failureFoot(t, id, failure, { leaving: (cx) => this.cards.hide(cx), reads: false }));
     const answered = alone && answeredCard(t, one, { under: by, mark: kindIcon(t, entry.kind), titled }),
@@ -1433,8 +1436,8 @@ export class Sections {
       // At the foot, but with others under it they'd pass for theirs, so there they stay with it unless they'd scroll away.
       last = scrolls || !more.length;
     return new CardParts({
-      long: answered ? answered.long : tooLong(title, TEXT, room),
-      top: answered ? answered.top : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(title), by),
+      long: answered ? answered.long : tooLong(title, TEXT, beside),
+      top: answered ? answered.top : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(title), by, COLUMN, picture),
       foot:
         last &&
         (links.length > 0 || failure) &&
