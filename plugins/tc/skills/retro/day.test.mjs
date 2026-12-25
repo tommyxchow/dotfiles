@@ -939,6 +939,11 @@ test("the stories say what went another round, waited longest, is open or stayed
     ["Came back"],
   );
   assert.deepEqual(readStories([], DAY).again, [], "a machine with no log has none");
+  // One you've answered is with its session, whatever the log last said of it.
+  const waiting = ask(4, "needs-you", 2, { title: "Pick a strip", questions: ["7"] }),
+    stands = (...more) => readStories([waiting, ...more], DAY).open.map((one) => one.stands);
+  assert.deepEqual(stands(), ["needs-you"]);
+  assert.deepEqual(stands(decided("d3", 3, { pick: "a" })), ["working"]);
   // Fixed the morning after, past the day's end and past midnight, it's no longer broken. Another session's work says nothing.
   const shipped = (by) => ({
     ...{ id: `s-${by}`, at: Date.parse(at(27)), kind: "shipped", title: "The page draws", by, more: "", links: [] },

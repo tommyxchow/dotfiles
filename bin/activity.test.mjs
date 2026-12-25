@@ -2581,6 +2581,15 @@ test("closing a session marks what they've answered since, which Home has as bei
     ...[mood, menu].map((doc) => ({ id: "1", title: "Which?", pick: "a", doc })),
   ];
   assert.equal(run("add", "decided", "227a", "--by", "nav", "--answers", JSON.stringify(answers)).status, 0);
+  // The list says so before anything is closed.
+  assert.deepEqual(
+    run("ask")
+      .stdout.trim()
+      .split("\n")
+      .map((row) => /^ *(\d) +(\S+)/.exec(row).slice(1).join(" "))
+      .sort(),
+    ["1 working", "2 needs-you", "3 working", "4 needs-you"],
+  );
   writeFileSync(close, "The font is in.\n\nChecks: all ran.\n");
   utimesSync(close, new Date(), new Date(Date.now() - 60_000));
   assert.match(

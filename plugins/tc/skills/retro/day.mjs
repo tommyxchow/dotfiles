@@ -27,12 +27,15 @@ import { fileURLToPath } from "node:url";
 import {
   ACTIVITY_DIR,
   ASK_OPEN,
+  answersOf,
   askNumber,
   asksOf,
   dayIn,
   entriesOf,
+  heardIn,
   linesIn,
 } from "../../../../herdr-app/shared/activity.js";
+import { needingDocs } from "../../../../bin/activity.mjs";
 import { decisionsOf, storiesOf, troubleIn } from "../../../../herdr-app/shared/stories.js";
 import { emptyState, listTranscripts, minutes, scan, sessionLabel, stripMessages } from "../hq/watch.mjs";
 
@@ -855,12 +858,13 @@ function logLines(dir = path.join(os.homedir(), ACTIVITY_DIR)) {
 }
 const HOUR = 3600_000;
 // What the day's stories, as Activity has them, show that single lines don't. Where a request stands is as of now, since the retro
-// runs the morning after and one finished since is no longer open.
-export function readStories(lines, { since, until }) {
+// runs the morning after and one finished since is no longer open. One you've answered is with its session, as Home has it, and `needing`
+// is the docs that still ask something.
+export function readStories(lines, { since, until }, needing) {
   const inDay = (at) => at >= since && at < until,
     all = entriesOf(lines),
     entries = all.filter(({ at }) => inDay(at)),
-    asks = asksOf(lines),
+    asks = heardIn(asksOf(lines), answersOf(lines), needing),
     isOpen = ({ stands }) => ASK_OPEN.includes(stands),
     names = new Set([...entries, ...asks].map(({ by }) => by).filter((by) => by && by !== "hq")),
     decisions = decisionsOf(entries, names),
@@ -1101,7 +1105,7 @@ async function main(argv) {
     closeDirs: [path.join(state, "closes"), path.join(state, "closes", "seen"), path.join(state, "closes-archive")],
     window,
   });
-  console.log(render({ ...data, stories: readStories(logLines(), window) }).join("\n"));
+  console.log(render({ ...data, stories: readStories(logLines(), window, needingDocs()) }).join("\n"));
   return 0;
 }
 

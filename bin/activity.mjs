@@ -297,7 +297,8 @@ function ask(args, now = Date.now()) {
   if (what === undefined) {
     if (Object.keys(values).length) throw new Misuse("which ask? its number, or what they asked for in quotes");
     if (!asks.length) console.log("Nothing asked is kept.");
-    for (const one of asks)
+    // As Home has it: one they've answered is with its session again, though nobody has marked it.
+    for (const one of heardIn(asks, answersOf(linesIn(dayTexts(logDir()))), needingDocs()))
       console.log(
         `${String(one.number).padStart(4)}  ${one.stands.padEnd(9)}  ${[`${one.title}${one.by ? ` (${one.by})` : ""}`, one.more, ...one.links].filter(Boolean).join(" | ")}`,
       );
@@ -444,7 +445,7 @@ function ended(args, now = Date.now()) {
   }
 }
 // The docs that still ask something, or undefined where Herdr hasn't said.
-function needingDocs() {
+export function needingDocs() {
   try {
     return readJson(path.join(appHome(), "shared.json"))?.["tc.docs.needs"];
   } catch {}
