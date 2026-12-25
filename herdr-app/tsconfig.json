@@ -1,0 +1,29 @@
+{
+  // What .github/type-check.sh checks, as docs/mods.md says under "The type check".
+  "compilerOptions": {
+    "checkJs": true,
+    // Else what nothing says the type of is an error, and in JavaScript that's nearly everything.
+    "strict": false,
+    // No page of a browser's: what Herdr has for a panel is in its own types.
+    "lib": ["ESNext"],
+    // One of Herdr's own types isn't valid TypeScript.
+    "skipLibCheck": true,
+    // The installer puts shared/ in each panel's folder, so there "./shared/x.js" is one of those. A new panel goes on this list.
+    "rootDirs": [
+      ".",
+      "mods/tc-ask",
+      "mods/tc-changes",
+      "mods/tc-docs",
+      "mods/tc-files",
+      "mods/tc-menu",
+      "mods/tc-notice",
+      "mods/tc-pane",
+      "mods/tc-search",
+      "mods/tc-session",
+      "mods/tc-side",
+      "mods/tc-tabs"
+    ]
+  },
+  // Not parts/tc-parts, whose imports are of folders it only has while its pictures are taken (kitchen-sink.mjs).
+  "include": ["own.d.ts", "types/gpui-kit.d.ts", "shared/*.js", "mods/*/*.js"]
+}
