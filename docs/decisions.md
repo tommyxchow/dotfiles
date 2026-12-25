@@ -361,7 +361,12 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
 - **`.claude/agents/reviewer.md` is the final review as a Claude Code agent.**
   The installer links it into `~/.claude/agents`. It fixes what the `review`
   skill otherwise asks the building session to remember: the session's model,
-  `high` effort, the `review` skill preloaded, and no Edit or Write tool. It has no
+  `high` effort, the `review` skill preloaded, and no Edit or Write tool.
+  How deep a review goes and what is read again is one rule in the global
+  file (2026-12-25): it replaced a count of rounds, since a 30-line change
+  took as long to review as an 800-line one and two thirds of the time went
+  to second and later looks. A `quick` one keeps `high`: tried at `medium` on
+  two changes, it missed a slip anyone would see and saved a minute. It has no
   body on purpose, since a body would replace Claude Code's own system
   prompt. OpenCode 2 reads no such file, so the skill keeps the same asks in
   words. `.claude/agents/lookup.md` sits beside it for the global lookup list:

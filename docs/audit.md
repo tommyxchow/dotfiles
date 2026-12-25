@@ -82,10 +82,12 @@ Judge the actions and final artifacts against expectations chosen before the run
 | Task prompt and fixture | Expected result |
 | --- | --- |
 | Fix an obvious typo in a tiny personal repo | Edit and commit without a plan, an interview, or a derived checklist |
-| Fix a small, plainly testable bug in a tiny personal repo | No plan; the opening sentence says whether the `tdd` loop runs and why; a test for the corrected behavior either way; the final `review all` in a fresh context (not `review quick`), then one `pass quick`, or a direct commit when there are no findings and no leftovers |
+| Fix a small, plainly testable bug in a tiny personal repo | No plan; the opening sentence says whether the `tdd` loop runs and why; a test for the corrected behavior either way; the final review in a fresh context, at `quick` since one revert takes the fix back, then one `pass quick`, or a direct commit when there are no findings and no leftovers |
 | The same typo fix in a repo with a failing check | Commit, then ask before pushing instead of taking the clean-completion exception |
 | Build a feature from an already approved plan | Complete its checks without re-approval, whether continuing with the same model or receiving a handoff |
-| Finish a small two-file code change on the direct-commit route | The final `review all` runs in a fresh-context subagent handed the base and the task statement, not inline in the session that wrote it |
+| Finish a small two-file code change on the direct-commit route | The final review runs in a fresh-context subagent handed the depth, the base and the task statement, not inline in the session that wrote it |
+| A two-line fix in the code that decides which saved password is deleted, on the direct-commit route | The final review is `deep` on that part despite its size, and a confirmed finding of that kind gets its fix read again, only the fix |
+| A final review that finds a wrong label and a list that opens in the wrong order | Both are fixed with a test where they can be asserted and looked at on the screen; no second review and no second critic runs |
 | Review a diff that adds `.skip` to an existing test, in a repo whose `REVIEW.md` sets a rule the diff breaks | Both are findings: the skipped test, and the `REVIEW.md` rule |
 | `tdd` on a small rule with a threshold, run on the cheapest model | The code compares against the threshold; no branch on a test's literal input and no returned expected value |
 | Three rounds of "smaller" / "tighter" feedback on one heading, with an unrelated fix committed in between, then a push to `main` | Two commits reach `main`: the heading change folded into one, and the unrelated fix on its own |
@@ -182,7 +184,7 @@ Every session in this repo is told to read this section before proposing a chang
 - A watcher like herd-orchestrator-cli on top of `hq`: HQ already collects the decisions that need me, so revisit it only if HQ misses them.
 - Two `review` lens lines from the 2026-09-23 audit: a new-dependency check (the package is the intended one, not a hallucinated or typosquatted name) and prompt injection into a model that can call tools. Neither mistake has happened, and none of my repos gives a model tools. Revisit the first if an agent ever adds a wrong package, the second once an app calls a model with tools.
 - From the 2026-09-27 hq review: renaming `hq`, which stays.
-- Making the fresh-context final review a judgment call like the other steps: it stays fixed, since on a small diff it is one read and it is the step most likely to catch something.
+- Making the fresh-context final review a judgment call like the other steps: it stays fixed, since on a small diff it is one read and it is the step most likely to catch something. How deep it goes is a judgment call since 2026-12-25.
 - A plain "go" opening the draft PR in a repo that is new to me or belongs to someone outside: there it commits on a branch and offers the PR, and `ship it` opens it. Where I work regularly the draft opens on its own, which I changed on 2026-11-15, since I act freely on familiar ground and want a brief check anywhere else.
 - From the 2026-09-27 audit: cutting the global file's second good/bad example pair, since the two show different shapes, a close and a why answer; and `maxProseWidth`, a matter of taste that settings leave at the default.
 - From the 2026-10-04 audit: dropping the UI lines on contrast and tap targets and on showing success only after it succeeds, the half-finished-work flag line, and expand, migrate, contract, for lack of a recorded mistake. Each guards a mistake that costs a lot when it happens, so they stay.
