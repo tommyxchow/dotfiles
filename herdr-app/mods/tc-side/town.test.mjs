@@ -1,12 +1,13 @@
 // Tests for the Bay's hills (town.js, town-scene.js, town-crew.js). Run: node --test herdr-app/mods/tc-side/town.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadMod } from "../../test/fake-host.mjs";
+import { findAll, loadMod, theme } from "../../test/fake-host.mjs";
 
 const { dayIn, happens, isTree, saysOf, seasonOf, skyAt } = await loadMod("tc-side/town.js");
 const { CITY, SEA, fogAt, groundAt } = await loadMod("tc-side/town-bay.js");
 const { HIGH, carsAt, oaksFor, outline, scene, sceneOf } = await loadMod("tc-side/town-scene.js");
-const { DOES, HELD, ROCKET, figure, poseOf, shapesOf, wideOf } = await loadMod("tc-side/town-crew.js");
+const { ROCKET, WORKS, beatOf, figure, poseOf, shapesOf } = await loadMod("tc-side/town-crew.js");
+const { TOOLS } = await import("../../shared/figure.js");
 const { STEPS } = await import("../../shared/steps.js");
 const at = (month, hour, day = 22) => new Date(2026, month, day, hour).getTime();
 const cellsOf = (shapes) => shapes.reduce((sum, { runs }) => sum + runs.reduce((all, { wide }) => all + wide, 0), 0);
@@ -67,19 +68,11 @@ test("each season, each part of the day and each theme has colors of its own, an
   );
 });
 
-test("nobody there has a cell twice either, in any pose, at any beat and either way round", () => {
-  const once = (shapes, what) => {
-    for (const { fill, runs } of shapes) {
-      const all = runs.flatMap(({ x, y, wide }) => Array.from({ length: wide }, (_, i) => `${x + i} ${y}`));
-      assert.equal(new Set(all).size, all.length, `${what} in ${fill}`);
-    }
-  };
-  for (const pose of ["stands", ...Object.keys(HELD)])
-    for (const app of ["claude", "opencode"])
-      for (const flip of [false, true])
-        for (let beat = 0; beat < 12; beat++)
-          once(figure({ app, pose, flip }, beat * (HELD[pose]?.ms ?? 1)), `${app} ${pose} ${beat}`);
-  once(shapesOf([{ x: 0, y: 0, rows: ROCKET }]), "the rocket");
+test("the rocket has no cell twice, which Herdr would leave out", () => {
+  for (const { fill, runs } of shapesOf(ROCKET)) {
+    const all = runs.flatMap(({ x, y, wide }) => Array.from({ length: wide }, (_, i) => `${x + i} ${y}`));
+    assert.equal(new Set(all).size, all.length, fill);
+  }
 });
 
 test("nothing of it is outside its place, and no shape has a cell twice, which Herdr would leave out", () => {
@@ -279,37 +272,47 @@ test("the hills are made a little at a time, once for all who ask, and one that 
   );
 });
 
-test("what a session does follows its step, and no two states look the same", () => {
-  assert.ok(
-    STEPS.every(({ id }) => DOES[id]),
-    "every step has something to do",
+const steps = (now) => STEPS.map(({ id }) => ({ id, at: id === now ? "now" : "todo" }));
+const pet = (state, now, more) => ({
+  app: { icon: "icons/claude.svg", tint: false },
+  state,
+  steps: now ? steps(now) : null,
+  since: at(11, 11, 24),
+  ...more,
+});
+const drawn = (its, beat = null) =>
+  findAll({ children: [figure(theme(), its, poseOf(its, at(11, 12, 24)), beat)] }, (n) => n.arg).map(
+    ({ arg }) => /([\w-]+)\.svg$/.exec(arg)?.[1],
   );
-  assert.equal(poseOf({ state: "working", step: "plan" }), "draws");
-  assert.equal(poseOf({ state: "working", step: "shipped" }), "carries");
-  assert.equal(poseOf({ state: "working" }), "hammers", "with no step known it builds");
-  const looks = ["working", "blocked", "done", "idle"].map((state) =>
-    JSON.stringify(figure({ app: "claude", pose: poseOf({ state }) })),
+
+test("one at work uses the tool of its step on something, one whose step isn't known sits at a desk, and no two states look the same", () => {
+  for (const { id } of STEPS.slice(0, -1)) {
+    const its = pet("working", id),
+      files = drawn(its, beatOf(TOOLS[id], null));
+    assert.ok(files.includes(`bench-${TOOLS[id]}`) && files.includes(`uses-${TOOLS[id]}`), `${id}: ${files}`);
+    assert.ok(!files.includes(`tool-${TOOLS[id]}`), "it has one, not two");
+    assert.ok(drawn({ ...its, state: "waiting" }).includes(`tool-${TOOLS[id]}`), "and has it in hand while it waits");
+  }
+  assert.ok(drawn(pet("working", "shipped"), null).includes("tool-box"), "one on its way out carries it");
+  assert.ok(drawn(pet("working"), [0, 0]).includes("bench-laptop"));
+  const looks = ["working", "blocked", "wrong", "done", "idle"].map((state) =>
+    JSON.stringify([poseOf(pet(state, "build"), at(11, 12, 24)), drawn(pet(state, "build"), [0, 0])]),
   );
-  assert.equal(new Set(looks).size, 4);
-  assert.notDeepEqual(figure({ app: "claude", pose: "stands" }), figure({ app: "opencode", pose: "stands" }));
+  assert.equal(new Set(looks).size, looks.length);
+  assert.deepEqual(drawn(pet("working", null, { hq: true })).slice(-1), ["tool-clipboard"]);
+  assert.equal(poseOf(pet("idle", null, { hq: true }), at(11, 23, 25)).does, "stands", "HQ never sleeps, as on Home");
 });
 
-test("one at work holds its tool up at rest, starts from there, and one that looks the other way stays in its place", () => {
-  for (const pose of new Set(Object.values(DOES)))
-    for (const flip of [false, true]) {
-      const its = { app: "claude", pose, flip, late: 3 },
-        still = figure(its, 0),
-        top = (shapes) => Math.max(...shapes.flatMap(({ runs }) => runs.map(({ y }) => y)));
-      assert.deepEqual(figure(its, 1), still, "nothing jumps as the clock starts");
-      let moved = 0;
-      for (let now = 0; now < 6000; now += 80) {
-        const shapes = figure(its, now);
-        if (pose === "hammers") assert.ok(top(shapes) <= top(still), "never higher than it's held at rest");
-        moved += JSON.stringify(shapes) !== JSON.stringify(still);
-        for (const { runs } of shapes)
-          for (const { x, y, wide } of runs)
-            assert.ok(x >= 0 && x + wide <= wideOf(pose) + 1 && y >= 0 && y < 18, `${pose} ${x} ${y}`);
-      }
-      assert.ok(moved > 10);
-    }
+test("at rest a tool touches what it works on, wherever the clock stopped, and it moves by whole pixels", () => {
+  for (const [tool, { goes }] of Object.entries(WORKS)) {
+    assert.deepEqual(beatOf(tool, null, 3), goes[0], tool);
+    if (tool !== "box") assert.deepEqual(goes[0], [0, 0], tool);
+    assert.ok(
+      goes.flat().every((px) => px === null || Number.isInteger(px)),
+      tool,
+    );
+  }
+  const seen = new Set();
+  for (let now = 0; now < 6000; now += 80) seen.add(beatOf("hammer", now, 3));
+  assert.ok(seen.size > 1 && seen.has(null), "a hammer goes up in its hand and down on the roof");
 });

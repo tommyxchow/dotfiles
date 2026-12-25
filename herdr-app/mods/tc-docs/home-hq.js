@@ -6,11 +6,12 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { WALK, character, overhead, reaches } from "./characters.js";
+import { WALK, character } from "./characters.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { goTo } from "./home-parts.js";
 import { AGENT_X, AGENT_Y, GOAL, SMALL, WALKER, WALKERS } from "./home-style.js";
 import { appIcon } from "./shared/app-icon.js";
+import { overhead, reaches, toolOf } from "./shared/figure.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { isHq } from "./shared/hq.js";
 import { textPx } from "./shared/lines.js";
@@ -187,11 +188,11 @@ const drawn = (t, agent, how) =>
 
 // One in its place. Its state is at its shoulder, clear of what it holds and wears, and only where that asks something of you.
 function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }) {
-  const { address, name, state, steps } = agent,
+  const { address, name, state } = agent,
     { size, under } = WALKERS[agent.app?.icon] ?? WALKER,
     id = `crew-${address}`,
     // Once it's live it holds nothing, and neither does one that came to its first step under your pointer, till it goes there.
-    works = step !== NONE.id && steps?.some(({ at }) => at === "now"),
+    works = step !== NONE.id && toolOf(agent) !== null,
     loud = ["blocked", "wrong"].includes(state);
   const face = v_flex()
     .id(`${id}-face`)
@@ -313,7 +314,7 @@ export function hqCard(t, view, { hq, room, inside, beside, line, row }) {
     ? drawn(
         t,
         { app: hq.program, name: "hq", state: "working" },
-        { size: BIG, id: "hq", card: "agent-hq", turn: 0, entries: [], tool: "hq" },
+        { size: BIG, id: "hq", card: "agent-hq", turn: 0, entries: [], tool: toolOf({ hq: true }) },
       )
     : [];
   const says = div().font_medium().text_color(t.foreground).whitespace_nowrap().child("HQ");

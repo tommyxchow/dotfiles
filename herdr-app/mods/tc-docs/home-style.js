@@ -128,7 +128,7 @@ export const LOOK = 126,
   LOOK_NAME = 26,
   LOOK_X = 9;
 // The agent on its steps: the room it walks in, its icon's square, and how far the drawing in it ends above the
-// square's bottom, so it stands on the line. Those with a character (characters.js) have feet that end there; the rest fill theirs.
+// square's bottom, so it stands on the line. Those with a character (shared/figure.js) have feet that end there; the rest fill theirs.
 export const WALK_ROOM = 40,
   WALK_BARE = 27, // With no steps to stand on.
   WALKERS = { "icons/claude.svg": { size: 30, under: 5 }, "icons/opencode.svg": { size: 30, under: 5 } },

@@ -58,7 +58,8 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { focused, machines, hc, run, shared, setAgentOrder, window } from "herdr";
 import { unheard } from "./shared/lists.js";
-import { inDraw, isDrawing, onceADraw, terminals, spaces } from "./shared/one-read.js";
+import { inDraw, isDrawing, onceADraw, read, setShared, terminals, spaces } from "./shared/one-read.js";
+import { WORN, wornBy } from "./shared/worn.js";
 import { beingRedone } from "./answering.js";
 import { CalmOrder, RUNS_MS, groupOf, highest } from "./calm-order.js";
 import { Finished, closePx } from "./finished.js";
@@ -1122,24 +1123,39 @@ export class AgentList {
         }),
     };
   }
-  // Who stands in it: every agent but HQ, and each of HQ's.
+  // Who stands in it: HQ, and everyone on Home, as they are there (`looksOf`).
   pets() {
-    return this.everyone().map(({ address, status, name }) => {
-      const k = this.byAddr.get(address),
-        state = this.marked(k, status),
-        yours = this.waitsOnYou(k, status),
-        isOver = !["blocked", "working", "waiting"].includes(state);
-      return {
-        address,
-        name,
-        status,
-        app: k?.program?.name === "OpenCode" ? "opencode" : "claude",
-        state: isOver && this.work?.of(k).wrong ? "wrong" : state,
-        step: this.work?.of(k).steps?.find(({ at }) => at === "now")?.id,
-        yours,
-        since: this.began(address) ?? 0,
+    const hq = this.current(terminals()).list.find((a) => this.isHq(a)),
+      as = ({ address, status, name }) => {
+        const k = this.byAddr.get(address);
+        return { address, name, status, ...this.looksOf(k, status), yours: this.waitsOnYou(k, status) };
       };
-    });
+    return [...(hq ? [{ ...as({ ...hq, name: "HQ" }), hq: true }] : []), ...this.dressed(this.everyone().map(as))];
+  }
+  // All its figure goes by, on Home and in the town (shared/figure.js).
+  looksOf(k, status) {
+    const work = this.work?.of(k) ?? {},
+      state = this.marked(k, status),
+      { icon, tint } = k?.program ?? {};
+    return {
+      app: icon ? { icon, tint: Boolean(tint) } : null,
+      state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state,
+      steps: work.steps ?? null,
+      since: this.began(k?.address),
+      finished: (k && this.work?.finishedBy(k)) ?? null,
+      born: k?.created_ms ?? 0,
+    };
+  }
+  // Each Claude of `all` with the one thing it wears (worn.js). Who's new is written down by a timer and never in a draw, and till then
+  // each asks for the same list and so has the same answer.
+  dressed(all, { keeps = false } = {}) {
+    const was = read(WORN) ?? {},
+      worn = wornBy(
+        all.filter(({ app }) => app?.icon === "icons/claude.svg"),
+        was,
+      );
+    if (keeps && worn !== was) setShared(WORN, worn);
+    return all.map((agent) => ({ ...agent, wears: worn[agent.address] ?? null }));
   }
   openAt(address) {
     const a = this.current(terminals()).list.find((one) => one.address === address);
@@ -1466,27 +1482,21 @@ export class AgentList {
       .filter(some)
       .map(({ address, status, name }) => {
         const k = this.byAddr.get(address),
-          work = this.work?.of(k) ?? {},
-          state = this.marked(k, status),
-          { icon, tint } = k?.program ?? {};
+          work = this.work?.of(k) ?? {};
         return {
           address,
           name,
-          app: icon ? { icon, tint: Boolean(tint) } : null,
-          state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state,
-          since: this.began(address),
+          ...this.looksOf(k, status),
           worked: this.changed[address]?.worked ?? null,
           quiet: this.progress.says(address),
           shippedAt: (k && this.work?.shippedAt(k)) ?? null,
           says: this.says(k, status)?.replace(/\s+/g, " ") ?? null,
           task: this.work?.task(work) ?? null,
-          steps: work.steps ?? null,
           time: (k && this.work?.timeOn(k, work.steps)) ?? null,
           stepBegan: this.work?.stepBegan(k, work.steps) ?? null,
           wrong: Boolean(work.wrong),
           holds: holdsOf(work.row),
           folder: k?.cwd ?? null,
-          born: k?.created_ms ?? 0,
           plan: work.plan?.path ?? null,
           doc: this.work?.docOf(work) ?? null,
           run: work.row?.url && RUNS.has(work.row.state) ? work.row.url : null,

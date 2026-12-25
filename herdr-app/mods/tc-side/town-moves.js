@@ -25,9 +25,10 @@ export class TownMoves {
     this.views = {}; // Those that move, by name.
   }
   // Said by each view that moves as it's drawn, for the time to draw it at. That goes on `every` so many ms, and in between it isn't drawn.
-  seenBy(name, t, every) {
+  // One that `rests` looks another way once it has stopped, so it's drawn that once more.
+  seenBy(name, t, every, rests = false) {
     const view = t.motion.own?.entity;
-    if (view) this.views[name] = { view, every };
+    if (view) this.views[name] = { view, every, rests };
     return every * Math.floor(this.at / every);
   }
   get on() {
@@ -57,6 +58,7 @@ export class TownMoves {
     if (!this.may() || !this.on) {
       this.along = 0;
       this.steppedAt = -Infinity;
+      for (const { view, rests } of Object.values(this.views)) if (rests) cx.notify(view);
       return;
     }
     const ms = Math.min(LATE, Math.max(0, now - this.steppedAt));

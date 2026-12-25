@@ -8,7 +8,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { shared } from "herdr";
-import { CHARACTERS, drawing } from "./characters.js";
+import { CHARACTERS, drawing } from "./shared/figure.js";
 import { SMALL } from "./home-style.js";
 import { dayOf } from "./shared/activity.js";
 import { openActivity } from "./shared/docs-open.js";
@@ -109,7 +109,7 @@ export class Parade {
   }
 }
 
-// One of them. Its legs take turns and the whole of it bobs with each step. One with no character (characters.js) has no legs and only bobs.
+// One of them. Its legs take turns and the whole of it bobs with each step. One with no character (shared/figure.js) has no legs and only bobs.
 function walker(t, app, i, walks, holds = false) {
   const who = CHARACTERS[app?.icon ?? "icons/claude.svg"],
     step = (name, up) =>

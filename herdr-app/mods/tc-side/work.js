@@ -407,15 +407,20 @@ export class Work {
     );
   }
 
+  // The last thing it finished, of what the log has, or null. A session of the same name before it can have finished others.
+  finishedBy(k) {
+    const last = this.ended.get(nameOf(k))?.find((entry) => entry.at >= (k.created_ms ?? 0));
+    return last ? { title: last.title, at: last.at, kind: last.kind } : null;
+  }
+
   // The part of its card that has no words of its own: how full it is, where its work stands and what it did
   // lately, as plain data, since the Home page draws it too (shared/home-data.js).
   more(k, { row, did, steps } = this.of(k), now = Date.now()) {
     const label = k.labels ?? {},
       high = Boolean(label.ctxhigh),
       [, percent] = /^(\d+)% \S+\/\S+$/.exec(label.ctxhigh || label.ctx || "") ?? [];
-    const last = this.ended.get(nameOf(k))?.find((entry) => entry.at >= (k.created_ms ?? 0)); // A session of the same name before it can have finished others.
     return {
-      finished: last ? { title: last.title, at: last.at, kind: last.kind } : null,
+      finished: this.finishedBy(k),
       work: plainLines(row, steps),
       context: percent ? { percent: Number(percent), high, says: `Context ${percent}% full` } : null,
       did: did

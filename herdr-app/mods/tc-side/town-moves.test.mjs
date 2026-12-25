@@ -156,7 +156,16 @@ function town(t, { pets = [], shipped = 1 } = {}) {
 }
 
 test("as much is drawn at rest as while it moves", (t) => {
-  const pets = [{ address: "a", name: "a", app: "claude", state: "working", yours: null, since: 0 }],
+  const pets = [
+      {
+        address: "a",
+        name: "a",
+        app: { icon: "icons/claude.svg", tint: false },
+        state: "working",
+        yours: null,
+        since: 0,
+      },
+    ],
     one = town(t, { pets }),
     parts = () => one.draw().map((el) => findAll(el, () => true).length),
     still = parts();
@@ -172,7 +181,16 @@ test("as much is drawn at rest as while it moves", (t) => {
 });
 
 test("it moves for a few seconds as something ships, and as a session finishes, but never twice in two minutes", (t) => {
-  const pets = [{ address: "a", name: "a", app: "claude", state: "working", yours: null, since: 0 }];
+  const pets = [
+    {
+      address: "a",
+      name: "a",
+      app: { icon: "icons/claude.svg", tint: false },
+      state: "working",
+      yours: null,
+      since: 0,
+    },
+  ];
   const opens = town(t, { shipped: null });
   opens.told.shipped = 48;
   opens.draw();
@@ -203,6 +221,15 @@ test("it moves for a few seconds as something ships, and as a session finishes, 
   assert.equal(ending(), false, "the next one is too soon");
   ends.pass(120_000);
   assert.ok(ending());
+  t.mock.restoreAll();
+  const hqs = [{ ...pets[0], hq: true }],
+    hq = town(t, { pets: hqs });
+  for (const state of ["working", "done"]) {
+    hqs[0] = { ...hqs[0], state };
+    hq.draw();
+    hq.pass(100);
+  }
+  assert.equal(hq.strip.moves.on, false, "HQ ends a turn at every message, which is no news");
   t.mock.restoreAll();
   const hour = town(t);
   hour.pass(7 * 3_600_000);

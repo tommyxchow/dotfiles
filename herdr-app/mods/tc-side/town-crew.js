@@ -1,209 +1,161 @@
-// Whoever stands on the hills' ground (town-strip.js), one figure for each session, all of them on this one sheet: two bodies, and what
-// they hold. A session at work is caught in the middle of something, so it looks busy in a still picture too, and what it does follows the
-// step its work is at (DOES). To change what a step looks like, change its line there.
+// Whoever stands on the hills' ground (town-strip.js). They're the figures of Home (shared/figure.js), at the same size, in the same clothes and with
+// the same tool, and here each has something to use it on, so what it's doing shows in a still picture: the hammer lies on a roof and the
+// pencil on a plan. A tool in use is the drawing of the one in its hand, only turned, and what it works on stands beside it (`uses-` and `bench-` in tc-docs).
 //
-// Each letter is a cell of 2px in that color, and rows go from the top down.
+// To change what a step looks like, change its line in WORKS, or its tool in shared/figure.js.
 
-import { div } from "gpui-kit";
+import { div, image } from "gpui-kit";
+import { appIcon } from "./shared/app-icon.js";
+import { CHARACTERS, TOOLS, asleep, dressed, inHand, toolOf, zs } from "./shared/figure.js";
+import { holiday } from "./shared/holidays.js";
+import { stateMark } from "./shared/work-states.js";
 import { CELL, Cells, painted, pathsOf } from "./town-scene.js";
 
-const COLORS = {
-  c: "#d97757", // Claude,
-  a: "#f3b79f", // its hand held up,
-  g: "#4a4d54", // and OpenCode with its light face.
-  f: "#d9d7cf",
-  k: "#241c1a",
-  w: "#8a5f3c",
-  m: "#b9c3cc",
-  p: "#f0e9d8",
-  b: "#4f7fae",
-  y: "#e9c14b",
-  t: "#c89058",
-  l: "#e8dcc0",
-  h: "#e9ecec", // The rocket.
-  r: "#cf5a45",
-  o: "#ff9a4a",
-  s: "#cdd6df",
-};
-const BODIES = {
-  claude: {
-    skin: "c",
-    up: [
-      ".cccccccccc.",
-      ".cccccccccc.",
-      ".cckcccckcc.",
-      ".cckcccckcc.",
-      "cccccccccccc",
-      ".cccccccccc.",
-      "..c.c..c.c..",
-      "..c.c..c.c..",
-    ],
-    asleep: [".cccccccccc.", ".cccccccccc.", ".ckkkcckkkc.", "cccccccccccc", ".cccccccccc."],
-  },
-  opencode: {
-    skin: "g",
-    up: [
-      ".gggggggggg.",
-      ".gffffffffg.",
-      ".gffkffkffg.",
-      ".gffkffkffg.",
-      ".gffffffffg.",
-      ".gggggggggg.",
-      "...gg..gg...",
-      "...gg..gg...",
-    ],
-    asleep: [".gggggggggg.", ".gffffffffg.", ".gfkkffkkfg.", ".gffffffffg.", ".gggggggggg."],
-  },
-};
-// What each pose adds, `x` and `y` from the body's left foot, where # is the body's own color. `goes` are the places a thing in the hand goes
-// through while the town moves, each `ms` long. It stands still at the first, which is the one that looks busiest.
-export const HELD = {
-  hammers: {
-    wide: 22,
-    ms: 140,
-    stands: [{ x: 14, y: 0, rows: ["wwwwwwww", ".w....w.", ".w....w."] }],
-    hand: {
-      x: 10,
-      y: 5,
-      rows: ["..mmmmm", "..mmmmm", "..mmmmm", "...ww..", "...w...", "..ww...", "###....", "##....."],
-    },
-    goes: [
-      [0, 3],
-      [0, 3],
-      [0, 3],
-      [0, 2],
-      [1, 0],
-      [2, -2],
-      [2, -2],
-      [1, 0],
-      [0, 1],
-      [0, 2],
-    ],
-  },
-  draws: {
-    wide: 23,
+// Its square, and HQ's, which is as much bigger as on Home. A sixth of that is the air under its feet.
+const SIZE = 30,
+  BIG = 36,
+  ICON = 18; // One whose harness has no character is its icon, as there.
+const PLAIN = { icon: "icons/agent.svg" }; // And one with no icon.
+export const sizeOf = ({ hq = false }) => (hq ? BIG : SIZE);
+export const airOf = (pet) => sizeOf(pet) / 6;
+// What one at work has beside it, and where its tool goes as the town moves, each place `ms` long, in px from where it rests: null is up in its hand,
+// as it holds it on Home. At rest it's at the first, where it touches what it works on. One whose step isn't known sits at a desk with nothing in hand.
+const BENCH = { wide: 56, tall: 40, up: 10 }; // Beside a figure of SIZE, from its left and this far over it.
+export const WORKS = {
+  pencil: {
     ms: 280,
-    stands: [
-      {
-        x: 14,
-        y: 0,
-        rows: [
-          "wwwwwwwww",
-          "wpppppppw",
-          "wpbbbpppw",
-          "wpppppppw",
-          "wppbbbbpw",
-          "wpppppppw",
-          "wpbbppppw",
-          "wwwwwwwww",
-          "w.......w",
-          "w.......w",
-        ],
-      },
-    ],
-    hand: { x: 10, y: 4, rows: ["....yy", "...yy.", "###k..", "##...."] },
     goes: [
-      [0, 2],
-      [1, 2],
-      [2, 2],
-      [1, 1],
       [0, 0],
       [1, 0],
       [2, 0],
-      [1, 1],
+      [1, 0],
+      [0, -1],
+      [-1, -1],
     ],
   },
-  carries: {
-    wide: 12,
+  hammer: { ms: 140, goes: [[0, 0], [0, 0], [0, 0], [0, 0], null, null, null, null] },
+  glass: {
     ms: 280,
-    hand: {
-      x: 0,
-      y: 7,
-      rows: [
-        ".wwwwwwwwww.",
-        ".wtttlltttw.",
-        ".wtttlltttw.",
-        ".wtttlltttw.",
-        ".wwwwwwwwww.",
-        "#..........#",
-        "#..........#",
-      ],
-    },
     goes: [
       [0, 0],
       [0, 1],
-    ],
-  },
-  waves: {
-    wide: 14,
-    ms: 280,
-    hand: { x: 10, y: 5, rows: [".aaa", ".aaa", ".##.", ".##.", ".##.", "##.."] },
-    goes: [
+      [0, 2],
       [0, 1],
-      [-1, 1],
+      [0, 0],
+      [0, -1],
     ],
   },
+  pointer: {
+    ms: 280,
+    goes: [
+      [0, 0],
+      [0, 0],
+      [-1, -1],
+      [-1, -1],
+    ],
+  },
+  box: { ms: 280, goes: [null] }, // It carries that as it does on Home, on its way out.
+  laptop: { ms: 280, goes: [[0, 0]] },
 };
-// What a session at work does, by the step it's at: Build is what it does while nothing says which.
-export const DOES = { plan: "draws", build: "hammers", review: "draws", uat: "hammers", shipped: "carries" };
-export const poseOf = ({ state, step }) =>
-  state === "working"
-    ? (DOES[step] ?? "hammers")
-    : state === "blocked"
-      ? "waves"
-      : state === "idle"
-        ? "naps"
-        : "stands";
-export const wideOf = (pose) => HELD[pose]?.wide ?? 12;
-const HIGHEST = 18;
-// Where in its `goes` one is. It starts `late`, so two beside each other aren't in step, and none jumps as the town starts to move.
-const beatOf = ({ late = 0, ms, goes }, at) => Math.floor(Math.max(0, at / ms - late)) % goes.length;
+// What each does there: it "works" with its tool, "waves" when it needs you, "naps" where it would on Home, or it "stands". HQ never does but stand.
+export function poseOf(pet, now = Date.now()) {
+  const { state, hq = false } = pet,
+    tool = TOOLS[toolOf(pet)] ?? null;
+  if (hq) return { does: "stands", tool };
+  if (state === "working") return { does: "works", tool: tool ?? "laptop" };
+  if (asleep(pet, now)) return { does: "naps", tool: null };
+  return { does: state === "blocked" ? "waves" : "stands", tool };
+}
+export const wideOf = ({ does }) => (does === "works" ? BENCH.wide : SIZE);
+// Where in its `goes` one is, `at` ms on the town's clock, or at rest without one. It starts `late`, so two beside each other aren't in step.
+export function beatOf(tool, at, late = 0) {
+  const { ms, goes } = WORKS[tool];
+  return at === null ? goes[0] : goes[Math.floor(Math.max(0, at / ms - late)) % goes.length];
+}
 
-// A few rows of letters as shapes, `flip` for the other way round in a place `wide` cells wide. Each piece is { x, y, rows }.
-export function shapesOf(pieces, { skin = "", flip = false, wide = 0 } = {}) {
+const placed = (art, left, top, { wide, tall }) =>
+  image(`mods/tc-docs/${art}.svg`).absolute().left(left).top(top).w(wide).h(tall);
+// One of them in its square, `pose` as `poseOf` says it and `beat` as `beatOf` does. Its state is at its shoulder where that asks something of you, as on Home.
+export function figure(t, pet, { does, tool }, beat = null) {
+  const app = pet.app?.icon ? pet.app : PLAIN,
+    who = CHARACTERS[app.icon],
+    size = sizeOf(pet),
+    today = who ? holiday() : null,
+    lies = does === "naps",
+    box = div().relative().size(size).flex_none(),
+    loud = ["blocked", "wrong"].includes(pet.state)
+      ? [
+          div()
+            .absolute()
+            .left(does === "waves" ? -15 : -11)
+            .top(1)
+            .child(stateMark(t, pet.state, true)),
+        ]
+      : [],
+    sleeps = lies ? zs(size, today, "#ffffffd9") : [];
+  if (!who)
+    return box
+      .child(
+        div()
+          .absolute()
+          .left(6)
+          .bottom(airOf(pet))
+          .child(appIcon(app, ICON, t)),
+      )
+      .children([...sleeps, ...loud]);
+  // What's behind it would show through a face that's cut out, so that has the window's own color, as it does on Home.
+  const px = size / 30,
+    [x, y, w, h] = who.face?.[lies ? "lies" : "stands"] ?? [],
+    face =
+      who.face && !today?.is
+        ? [
+            div()
+              .absolute()
+              .left(x * px)
+              .top(y * px)
+              .w(w * px)
+              .h(h * px)
+              .bg(t.background),
+          ]
+        : [];
+  const body = dressed(
+      t,
+      who,
+      { naps: "nap", waves: "waves" }[does] ?? "stands",
+      () => appIcon(app, size, t),
+      size,
+      today,
+      pet.wears,
+    ),
+    works = does === "works" && tool !== "box",
+    left = -Math.round(((who.slim ?? 0) * size) / 24),
+    held = Object.keys(TOOLS).find((step) => TOOLS[step] === tool);
+  const hand = () => {
+    const { left, top, el } = inHand(held, who, size);
+    return el.absolute().left(left).top(top);
+  };
+  return box
+    .children(works ? [placed(`bench-${tool}`, left, -BENCH.up, BENCH)] : [])
+    .children(face)
+    .child(div().absolute().inset_0().child(body))
+    .children(
+      !held ? [] : works && beat ? [placed(`uses-${tool}`, left + beat[0], beat[1] - BENCH.up, BENCH)] : [hand()],
+    )
+    .children([...sleeps, ...loud]);
+}
+
+// The colors of the rocket: each letter is a cell of 2px, and rows go from the top down.
+const COLORS = { h: "#e9ecec", k: "#241c1a", r: "#cf5a45", y: "#e9c14b", o: "#ff9a4a", s: "#cdd6df" };
+// Such rows as shapes.
+export function shapesOf(rows) {
   const sheet = new Map();
-  for (const { x, y, rows } of pieces)
-    for (const [i, row] of rows.entries())
-      for (const { 0: run, 1: letter, index } of row.matchAll(/([^.])\1*/g)) {
-        const left = x + index,
-          its = letter === "#" ? skin : letter;
-        if (!sheet.has(its)) sheet.set(its, new Cells());
-        sheet.get(its).put(flip ? wide - left - run.length : left, y + rows.length - 1 - i, run.length);
-      }
+  for (const [i, row] of rows.entries())
+    for (const { 0: run, 1: letter, index } of row.matchAll(/([^.])\1*/g)) {
+      if (!sheet.has(letter)) sheet.set(letter, new Cells());
+      sheet.get(letter).put(index, rows.length - 1 - i, run.length);
+    }
   return [...sheet].map(([letter, { runs }]) => ({ fill: COLORS[letter], runs }));
 }
-// One of them from its left foot, `at` ms on the town's clock. A `flip` one looks the other way.
-export function figure({ app, pose, flip = false, late = 0 }, at = 0) {
-  const { skin, up, asleep } = BODIES[app] ?? BODIES.claude,
-    { stands = [], hand, goes = [[0, 0]], ms = 1, wide } = HELD[pose] ?? { wide: 12 },
-    [dx, dy] = goes[beatOf({ late, ms, goes }, at)];
-  return shapesOf(
-    [
-      ...stands,
-      { x: 0, y: 0, rows: pose === "naps" ? asleep : up },
-      ...(hand ? [{ ...hand, x: hand.x + dx, y: hand.y + dy }] : []),
-    ],
-    { skin, flip, wide },
-  );
-}
-const tinted = (shapes, tint, high) =>
-  pathsOf(
-    shapes.map(({ fill, runs }) => ({ fill: tint(fill), runs })),
-    { from: 0, high },
-  );
-const kept = new Map();
-// The same as something to draw, in a box as wide as `wideOf` and HIGHEST cells high, in the light of `tint`, which is that of `light`.
-export function drawnFigure(its, at, tint, light) {
-  const { ms = 1, goes = [0] } = HELD[its.pose] ?? {},
-    key = JSON.stringify([its, light, beatOf({ late: its.late, ms, goes }, at)]);
-  if (!kept.has(key)) {
-    if (kept.size > 300) kept.clear();
-    kept.set(key, tinted(figure(its, at), tint, HIGHEST));
-  }
-  return painted(kept.get(key));
-}
-export const TALL = HIGHEST * CELL;
-
 // The rocket on the card behind "48 shipped today" (shipped-card.js), with its flame and its smoke.
 export const ROCKET = [
   "....h....",
@@ -229,4 +181,11 @@ export const drawnRows = (rows, tint) =>
     .relative()
     .w(rows[0].length * CELL)
     .h(rows.length * CELL)
-    .children(painted(tinted(shapesOf([{ x: 0, y: 0, rows }]), tint, rows.length)));
+    .children(
+      painted(
+        pathsOf(
+          shapesOf(rows).map(({ fill, runs }) => ({ fill: tint(fill), runs })),
+          { from: 0, high: rows.length },
+        ),
+      ),
+    );

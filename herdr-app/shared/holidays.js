@@ -1,10 +1,10 @@
-// What the characters on agents' cards wear on a holiday (characters.js), for a day or three, and always holding still. They're the days the
+// What an agent's little figure wears on a holiday (figure.js), for a day or three, and always holding still. They're the days the
 // United States keeps for fun, some only in a few states, and none of its solemn ones, like Memorial Day.
 //
 // To change it: a day is one line in HOLIDAYS. `on` is its dates, as month-day, or whether a date is one, on this computer's own
-// clock. `wears` is what goes on the character or `behind` it: a drawing in this folder, how many px wide and tall it is, and where
+// clock. `wears` is what goes on the character or `behind` it: a drawing in tc-docs, how many px wide and tall it is, and where
 // its corner sits on Claude's standing one, whose head is `HEAD` px down a 24px square. `cheering` moves it aside for raised arms, and `asleep` for
-// one lying down. Another harness's says in characters.js where one fits it differently. `is` is a drawing in place of the character, with one for
+// one lying down. Another harness's says in figure.js where one fits it differently. `is` is a drawing in place of the character, with one for
 // each harness and pose.
 
 export const HEAD = 5;

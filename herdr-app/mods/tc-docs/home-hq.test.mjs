@@ -7,8 +7,8 @@ import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
   { stepsOf } = await loadMod("../shared/steps.js"),
   { textPx } = await loadMod("../shared/lines.js"),
-  { CHARACTERS, overhead, reaches } = await loadMod("tc-docs/characters.js"),
-  { HOLIDAYS } = await loadMod("tc-docs/holidays.js"),
+  { CHARACTERS, overhead, reaches } = await import("../../shared/figure.js"),
+  { HOLIDAYS } = await import("../../shared/holidays.js"),
   { laidIn, lineOf, standsAt } = await loadMod("tc-docs/home-hq.js");
 const agent = (name, state = "working", more = {}) => ({
   address: name,

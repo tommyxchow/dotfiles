@@ -98,7 +98,6 @@ import { keysFor } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { YOURS, rowMark } from "./shared/work-states.js";
 import { agents, inDraw, read, setShared, terminals, writes } from "./shared/one-read.js";
-import { WORN, wornBy } from "./shared/worn.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, isOnItsWay, standsAt, staysDown } from "./shared/stays-down.js";
@@ -134,18 +133,6 @@ const LISTS = ["inbox", "spaces", "agents"];
 
 // What changes as you go to another tab, of all that wakes the parts over the agents.
 const PLACES = new Set(["the focus", "panes", "spaces"]);
-
-// Home's agents, each Claude with the one thing it wears (worn.js), which is written down only as a new one comes. Another program's
-// character is told from those by itself.
-function dressed(all) {
-  const was = read(WORN) ?? {},
-    worn = wornBy(
-      all.filter(({ app }) => app?.icon === "icons/claude.svg"),
-      was,
-    );
-  if (worn !== was) setShared(WORN, worn);
-  return all.map((agent) => ({ ...agent, wears: worn[agent.address] ?? null }));
-}
 
 export default class SheetSide extends View {
   init(options, cx) {
@@ -310,7 +297,7 @@ export default class SheetSide extends View {
           WORK,
           () => {
             if (loading()) return null;
-            const agents = dressed(this.agents.forHome());
+            const agents = this.agents.dressed(this.agents.forHome(), { keeps: true });
             return {
               agents,
               loose: this.sections.forHome(agents),

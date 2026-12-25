@@ -1,5 +1,5 @@
 // The one thing each agent wears, so you can tell them apart by more than their names: glasses, a scarf and so on. It goes by its name, and
-// it keeps it for as long as it exists. The sidebar says who wears what (tc-side/main.js), and characters.js in tc-docs draws it.
+// it keeps it for as long as it exists. The sidebar says who wears what (tc-side/main.js), and figure.js draws it.
 // No Herdr imports, so Node can test it.
 //
 // To change it: a thing is its name here and a drawing in tc-docs for each character that wears one, like claude-wears-scarf.svg, on
