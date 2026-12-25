@@ -1921,6 +1921,104 @@ test("an answer changed right after its doc moved is still there when Herdr stop
   assert.equal(host.state.shared[answers][key("asks.md")].said[1].pick, "c");
 });
 
+// The files Herdr keeps for a panel, written as it does: in one step, and only over what the writer last read.
+function onDisk() {
+  const { readTextFile, appHome } = host.state,
+    disk = new Map(),
+    all = { full: false }; // A write that never lands, as at a kill.
+  Object.assign(host.state, {
+    readTextFile: async (path) => (path.startsWith(`${appHome}/`) ? (disk.get(path) ?? null) : readTextFile(path)),
+    writeTextFile: async (path, text, was) => {
+      if (all.full || (disk.get(path) ?? null) !== was) throw new Error("the file has changed");
+      disk.set(path, text);
+    },
+  });
+  return all;
+}
+// Herdr is killed: what waited for the minute's save is gone, and what this code had in memory is too.
+function killed() {
+  globalThis.tcKept.facts.clear();
+  delete globalThis[Symbol.for("tc-docs.latest-hashes")];
+}
+test("a doc saved less than a minute before Herdr is killed keeps its picks and notes when it's moved before the next start", async () => {
+  const files = { ...DOCS },
+    { docs, draw, cx } = await open(files, {
+      ...here,
+      shared: { "tc.docs": { since: 0, seen: {}, opened: {}, done: {} } },
+    }),
+    said = { 1: { pick: "a", note: "The rounder one." } },
+    comment = { id: "c1", on: { kind: "doc", key: "doc", text: "", index: -2 }, text: "Shorter." };
+  onDisk();
+  saveKept(true);
+  markDone(draw, key("asks.md"), { ...cx, stop_propagation() {} });
+  Object.assign(host.state.shared, {
+    "tc.docs.answers": { [key("asks.md")]: { from: null, said } },
+    "tc.docs.comments": { [key("asks.md")]: { list: [comment], drafts: [], gone: [] } },
+  });
+  files["asks.md"] += "\nOne more line.\n"; // Saved again, which only memory knows until the minute's save.
+  await docs.load(cx);
+  files["asks.md"] += "\nAnd another.\n";
+  await docs.load(cx);
+  for (let i = 0; i < 6; i++) await settle();
+  const marks = stateOf("asks.md");
+  killed();
+  move(files, "asks.md", "font/asks.md");
+  await docs.load(cx);
+  assert.deepEqual(stateOf("font/asks.md"), marks);
+  assert.deepEqual(host.state.shared["tc.docs.answers"][key("font/asks.md")]?.said, said);
+  assert.deepEqual(host.state.shared["tc.docs.comments"][key("font/asks.md")]?.list, [comment]);
+});
+
+test("a doc that moves twice around a kill keeps what was said where it was last, not where it was first", async () => {
+  const files = { ...DOCS },
+    { docs, cx } = await open(files, here),
+    answers = "tc.docs.answers",
+    said = (pick) => ({ from: null, said: { 1: { pick } } });
+  const disk = onDisk();
+  saveKept(true);
+  host.state.shared[answers] = { [key("asks.md")]: said("a") };
+  files["asks.md"] += "\nOne more line.\n";
+  await docs.load(cx);
+  for (let i = 0; i < 6; i++) await settle();
+  disk.full = true;
+  move(files, "asks.md", "font/asks.md");
+  await docs.load(cx);
+  host.state.shared[answers] = { ...host.state.shared[answers], [key("font/asks.md")]: said("b") };
+  killed();
+  move(files, "font/asks.md", "type/asks.md");
+  await docs.load(cx);
+  assert.equal(host.state.shared[answers][key("type/asks.md")].said[1].pick, "b");
+});
+
+test("a window that sees a move late leaves what was said since in the one that saw it first", async () => {
+  const files = { ...DOCS },
+    { docs, cx } = await open(files, here),
+    { shared } = host.state,
+    listed = "tc.docs.listed",
+    now = key("font/asks.md"),
+    comment = (id) => ({ id, on: { kind: "doc", key: "doc", text: "", index: -2 }, text: id }),
+    said = (pick) => ({ from: null, said: { 1: { pick } } });
+  saveKept(true);
+  const before = structuredClone(shared[listed]); // What the other window still goes by.
+  shared["tc.docs.answers"] = { [key("asks.md")]: said("a") };
+  shared["tc.docs.comments"] = { [key("asks.md")]: { list: [comment("c1")], drafts: [], gone: [] } };
+  move(files, "asks.md", "font/asks.md");
+  await docs.load(cx);
+  shared["tc.docs.answers"] = { ...shared["tc.docs.answers"], [now]: said("b") };
+  shared["tc.docs.comments"] = {
+    ...shared["tc.docs.comments"],
+    [now]: { list: [comment("c1"), comment("c2")], drafts: [], gone: [] },
+  };
+  globalThis.tcKept.facts.clear();
+  shared[listed] = before;
+  await docs.load(cx);
+  assert.equal(shared["tc.docs.answers"][now].said[1].pick, "b");
+  assert.deepEqual(
+    shared["tc.docs.comments"][now].list.map(({ id }) => id),
+    ["c1", "c2"],
+  );
+});
+
 test("a doc moved before the page kept a record of its docs keeps its marks", async () => {
   const files = { ...DOCS },
     { docs, draw, cx } = await open(files, {

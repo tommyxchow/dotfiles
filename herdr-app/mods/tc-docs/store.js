@@ -302,8 +302,8 @@ async function readDocs(wait, busy) {
     return saved;
   };
   // They come in the order they're asked for, and the texts are many.
-  /** @type {[Promise<Map<string, { text: string, stamp: string, docAt: (where: object) => object }>> | null, ReturnType<typeof listing>, Promise<void>]} */
-  const underWay = [first ? before() : null, listing(folders()), loadLines()],
+  /** @type {[Promise<Map<string, { text: string, stamp: string, docAt: (where: object) => object }>> | null, ReturnType<typeof listing>, Promise<unknown>]} */
+  const underWay = [first ? before() : null, listing(folders()), Promise.all([loadLines(), loadLatest()])],
     early = first ? askEarly(each) : new Map(),
     [saved, { files, sure }] = await Promise.all(underWay);
   rest.ended();
@@ -419,6 +419,55 @@ export function firstRun() {
 // A copy whose original is deleted later, or a path once used by another doc, starts over as
 // new, since asking twice is better than hiding a question.
 const LISTED = "tc.docs.listed";
+// The hashes of docs saved since shared state last had them, where a kill in that minute would lose them, and the doc would look like
+// another one if it moved before the next start. They go in a file at once, since each write to shared state draws every panel. `late` is what
+// the last run left there for docs not seen since, and `wrote` what's in the file.
+const LATEST = "docs-latest-hashes.json",
+  LATEST_HASHES = Symbol.for("tc-docs.latest-hashes");
+function latest() {
+  const home = appHome();
+  if (globalThis[LATEST_HASHES]?.home !== home)
+    globalThis[LATEST_HASHES] = { home, late: {}, wrote: null, here: false };
+  return globalThis[LATEST_HASHES];
+}
+async function loadLatest() {
+  const all = latest();
+  if (all.here) return;
+  let text;
+  try {
+    text = await readTextFile(`${slash(all.home)}/${LATEST}`);
+  } catch {
+    return; // Tried again at the next load, and not written over till then.
+  }
+  if (all.here) return;
+  all.here = true;
+  all.wrote = text;
+  try {
+    all.late = JSON.parse(text ?? "{}") ?? {};
+  } catch {} // Not ours, or cut off.
+}
+const savingLatest = inTurn();
+function keepLatest() {
+  const all = latest(),
+    listed = readShared(LISTED) ?? {},
+    now = toldKept(LISTED) ?? {};
+  if (!all.here) return;
+  const text = JSON.stringify({
+    ...all.late,
+    ...Object.fromEntries(Object.entries(now).filter(([key, hash]) => listed[key] !== hash)),
+  });
+  if (text === (all.wrote ?? "{}")) return;
+  savingLatest(async () => {
+    if (text === all.wrote) return;
+    try {
+      const path = `${slash(all.home)}/${LATEST}`;
+      await writeTextFile(path, text, await readTextFile(path));
+      all.wrote = text;
+    } catch (e) {
+      console.log(`tc-docs: can't save ${LATEST}: ${e?.message ?? e}`);
+    }
+  });
+}
 // Where the docs that moved last went, { [from]: to }, for what a page has of one. Shared, since any window's page can be the
 // one that sees the move.
 const MOVED = "tc.docs.moved",
@@ -435,15 +484,19 @@ function followMoves(docs) {
   const here = new Set(docs.map((doc) => doc.key)),
     gone = new Set(Object.keys(was).filter((key) => !here.has(key)));
   const tail = (key, parts) => key.split("/").slice(-parts).join("/");
-  const moved = new Map();
+  const moved = new Map(),
+    // One that has moved since is known by where it went.
+    late = Object.fromEntries(
+      Object.entries(latest().late).filter(([key]) => gone.has(key) && was[key] && !was[key].startsWith("-")),
+    );
   for (const alike of [(a, b) => tail(a, 2) === tail(b, 2), (a, b) => tail(a, 1) === tail(b, 1), () => true]) {
     for (const doc of docs) {
       if ((doc.key in was && !was[doc.key].startsWith("-")) || moved.has(doc.key)) continue;
-      const from = [...gone].find((key) => was[key] === doc.hash && alike(key, doc.key));
+      const from = [...gone].find((key) => (was[key] === doc.hash || late[key] === doc.hash) && alike(key, doc.key));
       if (from) {
         moved.set(doc.key, from);
         gone.delete(from);
-        now[from] = `-${was[from]}`;
+        now[from] = `-${doc.hash}`;
       }
     }
   }
@@ -458,7 +511,8 @@ function followMoves(docs) {
         .slice(-MOST_MOVED),
       ...[...moved].filter(([, from]) => from).map(([to, from]) => [from, to]),
     ];
-  if (JSON.stringify(Object.fromEntries(going)) !== JSON.stringify(went)) write(MOVED, Object.fromEntries(going));
+  // One that another window has followed already isn't again, or it would go over what was said since.
+  for (const [to, from] of moved) if (from && went[from] === to) moved.delete(to);
   if (moved.size) {
     const s = state(),
       carry = (all) => {
@@ -480,9 +534,13 @@ function followMoves(docs) {
     for (const key of [ANSWERS, COMMENTS]) if (readShared(key)) write(key, carry(readShared(key)));
     for (const [to, from] of moved) if (linesOf(from)) keepLines(to, linesOf(from));
   }
+  // Only now, so one that's in there has all of it.
+  if (JSON.stringify(Object.fromEntries(going)) !== JSON.stringify(went)) write(MOVED, Object.fromEntries(going));
   // Each save changes a hash here, which no panel shows. Which docs there are and which left goes in at once: with an older record, the
   // next start would carry the answers of one that moved over again, onto what was said since.
   tellOrWrite(LISTED, now, (all) => Object.entries(all).map(([key, hash]) => [key, hash.startsWith("-")]));
+  latest().late = Object.fromEntries(Object.entries(late).filter(([key]) => gone.has(key)));
+  keepLatest();
 }
 export function setDone(doc, done) {
   setAllDone([doc], done);
