@@ -14,7 +14,7 @@ import {
   asksOf,
   dayIn,
   dayOf,
-  entriesOf,
+  entriesInSteps,
   kindOf,
   linesIn,
   pushesIn,
@@ -60,11 +60,16 @@ const SETTLED_MS = 600,
 // The days read so far and what they came to, for every page and list that has this copy of the file. Each of those holds it, and
 // the file itself doesn't: Herdr keeps a file's code after a reload, and the whole log stayed in memory with it.
 const WORKED_MOST = 3;
+// One that hasn't got on for this long went with its panel, so another does it.
+const GONE_MS = 3000;
+// How long working it out goes on before the window gets to draw. A pause lasts a frame or more, so not after every step.
+const BUSY_MS = 8;
 let weak = null;
 const logHeld = () => {
   const now = weak?.deref() ?? {
     read: new Map(), // By a day file's path: { text, lines }.
     worked: new Map(), // By how many days: { days, said }, the few asked for last.
+    under: new Map(), // By how many days: { days, at }, what's being worked out, and when it last got on.
     most: 0, // The most days any of them has read.
   };
   weak = new WeakRef(now);
@@ -174,41 +179,70 @@ export class ActivityLog extends LogReader {
   }
 
   // What the log says, worked out once for all who read as many days of it.
-  async said() {
+  async said(cx) {
     const { asked, days, before } = await this.byDay(),
-      { worked } = this.held,
-      was = worked.get(asked);
-    if (was?.days.length === days.length && was.days.every((lines, i) => lines === days[i])) return was.said;
-    const said = job("what the log says", () => this.workedOut(days, before));
+      { worked, under } = this.held,
+      isThese = (one) => one?.days.length === days.length && one.days.every((lines, i) => lines === days[i]),
+      known = () => (isThese(worked.get(asked)) ? worked.get(asked).said : null);
+    if (known()) return known();
+    const run = under.get(asked);
+    if (isThese(run)) {
+      // Never on a promise of the panel that works it out, which can close midway. A clock that was set back counts as gone too.
+      const goesOn = () => under.get(asked) === run && Date.now() >= run.at && Date.now() - run.at < GONE_MS;
+      while (goesOn()) await cx.sleep(20);
+      if (known()) return known();
+      if (under.get(asked) !== run) return this.said(cx); // The log has more by now, and another works that out.
+    }
+    const mine = { days, at: Date.now() },
+      steps = this.workedOut(days, before);
+    under.set(asked, mine);
+    let said;
+    for (let isDone = false; !isDone;) {
+      job("what the log says", () => {
+        const from = Date.now();
+        do ({ done: isDone, value: said } = steps.next());
+        while (!isDone && Date.now() - from < BUSY_MS);
+      });
+      if (!isDone) await cx.sleep(1);
+      mine.at = Date.now();
+    }
+    if (under.get(asked) !== mine) return said; // A newer look is what's kept.
+    under.delete(asked);
     worked.delete(asked);
     worked.set(asked, { days, said });
     if (worked.size > WORKED_MOST) worked.delete(worked.keys().next().value);
     return said;
   }
-  workedOut(days, before) {
+  *workedOut(days, before) {
     const lines = days.flat(),
       from = this.from(before),
-      apps = appsIn(lines), // A session's closing line can say its harness and add no entry.
+      entries = (yield* entriesInSteps(lines)).filter((entry) => !from || entry.at >= from);
+    yield;
+    const apps = appsIn(lines), // A session's closing line can say its harness and add no entry.
       pushes = pushesIn(lines),
-      asks = asksOf(lines),
-      summaries = summariesOf(lines),
-      said = {
-        entries: entriesOf(lines).filter((entry) => !from || entry.at >= from),
-        pushes,
-        asks,
-        answers: answersOf(lines),
-        summaries,
-        apps,
-        links: linksIn(lines),
-        since: from,
-        more: Boolean(before),
-        told: JSON.stringify([...apps.names, ...pushes, ...asks, ...summaries]),
-      };
-    return said;
+      asks = asksOf(lines);
+    yield;
+    const summaries = summariesOf(lines),
+      answers = answersOf(lines),
+      links = linksIn(lines);
+    yield;
+    return {
+      entries,
+      pushes,
+      asks,
+      answers,
+      summaries,
+      apps,
+      links,
+      since: from,
+      more: Boolean(before),
+      told: JSON.stringify([...apps.names, ...pushes, ...asks, ...summaries]),
+    };
   }
 
   async load(cx) {
-    const said = await this.said(),
+    const turn = (this.turn = (this.turn ?? 0) + 1), // A later look can be done first.
+      said = await this.said(cx),
       { entries } = said;
     if (
       this.ready &&
@@ -219,8 +253,7 @@ export class ActivityLog extends LogReader {
     )
       return;
     // The headlines a screen can show are there before its rows are, and the rest follow (gist.js).
-    const turn = (this.turn = (this.turn ?? 0) + 1),
-      made = await this.makes?.(said, cx);
+    const made = await this.makes?.(said, cx);
     await ready(this.shows(entries).slice(0, SCREENFUL), cx);
     if (turn < this.shown) return; // A later load was done first.
     this.shown = turn;

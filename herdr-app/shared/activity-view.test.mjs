@@ -197,3 +197,122 @@ test("resting on an entry's link says what it is, and only a web page's title is
   assert.match(says(2), /Pull request #12.*In me\/app on GitHub/);
   assert.deepEqual([...motion.tips.looks.keys()], ["e-link-0", "e-link-2"]);
 });
+
+// Herdr's engine is one for all our panels, so the window stands still for as long as one step of this takes.
+test("a long log is worked out in short steps, once for all who ask meanwhile, and an older look never comes last", async (t) => {
+  const many = Array.from({ length: 1200 }, (_, i) => `w${i}`),
+    { ActivityLog, add, folder } = await logs(many);
+  let clock = Date.now();
+  t.mock.method(Date, "now", () => (clock += 3)); // Every look at the time is 3ms on, so each step is a few of them.
+  let sleeps = 0;
+  const cx = { notify() {}, spawn() {}, sleep: async () => (sleeps++, new Promise((go) => setImmediate(go))) };
+  const { tcStood } = globalThis,
+    drew = tcStood.drew;
+  const [one, two] = [new ActivityLog(3), new ActivityLog(3)];
+  await Promise.all([one.load(cx), two.load(cx)]);
+  assert.ok(sleeps > 5, `${sleeps} waits`);
+  assert.equal(one.entries.length, many.length);
+  assert.equal(one.entries, two.entries, "worked out once");
+  assert.ok(drew.has("what the log says"));
+  // One that starts before a line is added and one after it, however long the first takes.
+  add("newest");
+  const older = one.load({ ...cx, sleep: () => new Promise((go) => setTimeout(go, 20)) });
+  await new Promise((go) => setTimeout(go, 5));
+  add("last");
+  await Promise.all([older, one.load(cx)]);
+  assert.equal(one.entries.length, many.length + 2);
+  assert.ok(folder);
+});
+
+test("a long log with pushes has a pause between its steps, each of a few pushes at most", async (t) => {
+  const { ActivityLog, folder } = await logs([]),
+    now = Date.now(),
+    at = (i) => new Date(now - 4e6 + i * 1000).toISOString();
+  writeFileSync(
+    join(folder, dayFile(dayOf(now))),
+    Array.from({ length: 300 }, (_, i) =>
+      [
+        { id: `c${i}`, at: at(i * 3), kind: "closed", by: `s${i % 9}`, title: `Close ${i}` },
+        {
+          id: `p${i}`,
+          at: at(i * 3 + 1),
+          kind: "push",
+          push: "passed",
+          repo: "shop",
+          since: at(i * 3),
+          title: `Push ${i}`,
+        },
+      ]
+        .map((one) => `${JSON.stringify(one)}\n`)
+        .join(""),
+    ).join(""),
+  );
+  const order = [],
+    cx = { notify() {}, spawn() {}, sleep: async () => void order.push("pause") };
+  let clock = now,
+    job = null;
+  t.mock.method(Date, "now", () => (clock += 10)); // So each step is a job of its own.
+  Object.defineProperty(globalThis.tcStood, "job", {
+    configurable: true,
+    get: () => job,
+    set: (next) => void ((job = next), next?.name === "what the log says" && order.push("work")),
+  });
+  try {
+    await new ActivityLog(3).load(cx);
+  } finally {
+    Object.defineProperty(globalThis.tcStood, "job", { configurable: true, writable: true, value: null });
+  }
+  const works = order.filter((one) => one === "work").length;
+  assert.ok(works > 30, `${works} steps`);
+  assert.equal(order.join().includes("work,work"), false, "a pause after each");
+});
+
+test("a clock that was set back doesn't leave a panel waiting for one that closed", async (t) => {
+  const { ActivityLog } = await logs(["a", "b"]);
+  const closed = { notify() {}, spawn() {}, sleep: () => new Promise(() => {}) };
+  let clock = Date.now(),
+    waits = 0;
+  t.mock.method(Date, "now", () => (clock += 9));
+  new ActivityLog(3).load(closed);
+  await new Promise((go) => setTimeout(go, 20));
+  clock -= 3_600_000;
+  const two = new ActivityLog(3);
+  const cx = {
+    ...closed,
+    sleep: () => (++waits > 100 ? new Promise(() => {}) : new Promise((go) => setImmediate(go))),
+  };
+  await Promise.race([two.load(cx), new Promise((go) => setTimeout(go, 2000))]);
+  assert.equal(two.entries.length, 2);
+});
+
+test("an older look that ends last isn't kept over the newer one", async (t) => {
+  let clock = Date.now();
+  t.mock.method(Date, "now", () => (clock += 3));
+  const { ActivityLog, add } = await logs(Array.from({ length: 1200 }, (_, i) => `w${i}`)),
+    quick = { notify() {}, spawn() {}, sleep: () => new Promise((go) => setImmediate(go)) };
+  let let_go;
+  const held = new Promise((go) => (let_go = go));
+  const old = new ActivityLog(3),
+    older = old.said({ ...quick, sleep: () => held });
+  await new Promise((go) => setTimeout(go, 30));
+  add("newest");
+  const fresh = new ActivityLog(3);
+  await fresh.load(quick);
+  let_go();
+  await older;
+  const third = new ActivityLog(3);
+  await third.load(quick);
+  assert.equal(third.entries, fresh.entries, "worked out once");
+});
+
+test("what a panel had begun to work out as it closed is done by another", async (t) => {
+  const { ActivityLog } = await logs(["a", "b"]);
+  const closed = { notify() {}, spawn() {}, sleep: () => new Promise(() => {}) },
+    [one, two] = [new ActivityLog(3), new ActivityLog(3)];
+  let clock = Date.now();
+  t.mock.method(Date, "now", () => (clock += 100));
+  one.load(closed);
+  await new Promise((go) => setTimeout(go, 20));
+  await two.load({ ...closed, sleep: async () => new Promise((go) => setImmediate(go)) });
+  assert.equal(two.entries.length, 2);
+});

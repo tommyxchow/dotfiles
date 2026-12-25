@@ -358,11 +358,24 @@ export const ASK_LINKS_MOST = 4; // A row on Home has a button for each.
 // time is its last change, so work that keeps growing stays near the top.
 export const entriesIn = (files) => entriesOf(linesIn(files));
 export function entriesOf(given) {
+  const steps = entriesInSteps(given);
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+  }
+}
+// The same in steps, for our panels, since a few days of the log take their engine a quarter of a second and the window can't draw meanwhile.
+const LINES_A_STEP = 100,
+  PUSHES_A_STEP = 10;
+export function* entriesInSteps(given) {
   const lines = weighed(given),
     entries = new Map(),
-    { live, merges } = shipped(lines),
     apart = new Map();
-  for (const said of lines) {
+  yield;
+  const { live, merges } = yield* shipped(lines);
+  yield;
+  for (const [i, said] of lines.entries()) {
+    if (i && i % LINES_A_STEP === 0) yield;
     if (said.push || said.summary || askNumber(said.id)) continue;
     const went = live.get(said);
     // What a session pushed after its pull request merged is work of its own, though its message went on from that one. The
@@ -412,8 +425,11 @@ export function entriesOf(given) {
       ...(whole && { title: whole.title, more: whole.more, last: said.title }),
     });
   }
+  yield;
+  const all = [...entries.values(), ...failures(lines)];
+  yield;
   return (
-    [...entries.values(), ...failures(lines)]
+    all
       .map((entry) => ({
         ...entry,
         at: Math.max(entry.at, entry.live?.at ?? 0),
@@ -553,7 +569,7 @@ export function weighed(lines) {
 // pushed, like a session that asked whether to push, and so does a push no session is known for, which
 // is what the sidebar writes of a plain `git push`. Work it `carries` for another session is live too, by the last
 // message of that session before it. Anything else the session says is other work.
-function shipped(lines) {
+function* shipped(lines) {
   const live = new Map(),
     closes = lines.filter((line) => line.closed),
     pushes = new Map();
@@ -595,7 +611,9 @@ function shipped(lines) {
     });
   };
   // In the order they were made, since CI can end in another, and each looks for what the ones before it made live.
-  for (const push of all.filter((one) => one.push === "passed").sort((a, b) => a.since - b.since)) {
+  const passed = all.filter((one) => one.push === "passed").sort((a, b) => a.since - b.since);
+  for (const [i, push] of passed.entries()) {
+    if (i % PUSHES_A_STEP === 0) yield;
     const later = Math.min(
       ...others(push)
         .filter((one) => one.since > push.since)
@@ -632,14 +650,15 @@ function shipped(lines) {
     for (const close of took(push))
       if (!live.has(close)) live.set(close, { at: push.at, commit: commitAt(push), push, commits: ownOf(push, close) });
   }
-  return { live, merges: times(lines, live, all, closes) };
+  yield;
+  return { live, merges: yield* times(lines, live, all, closes) };
 }
 
 // Puts the times of each closing message that went live on it, as `took` (ship-times.js), and gives those of each merged
 // pull request by its line. Work went live with the first push that had it, even one CI failed, since that's when it got
 // there, and it was ready once its session said so of the commit that went. So a time marked by hand, like HQ's on an
 // ask, only says which work the ask was, never when it was live.
-function times(lines, live, pushed, closes) {
+function* times(lines, live, pushed, closes) {
   const merges = lines
     .filter((line) => line.merged && line.session && line.sha)
     .map((line) => ({
@@ -663,6 +682,7 @@ function times(lines, live, pushed, closes) {
     for (const sha of [push.sha, ...(push.carries ?? [])]) carrier.set(`${push.repo}\n${sha}`, push);
   }
   const went = (close) => carrier.get(`${close.repo}\n${close.sha}`);
+  yield;
   // Each session's work that went out, in order, so nothing is counted from before the one that went before it.
   const outs = Map.groupBy(
     [...[...live].filter(([close]) => close.session).map(([close, how]) => ({ close, how })), ...merges].sort(
@@ -677,6 +697,7 @@ function times(lines, live, pushed, closes) {
   for (const some of outs.values()) {
     let before = 0;
     for (const [i, { close, how }] of some.entries()) {
+      if (i % PUSHES_A_STEP === 0) yield;
       const { push } = how,
         end = some.slice(i + 1).find((one) => one.how.push !== push)?.how.push.since ?? Infinity;
       const its = `${close.session}\n${close.repo}`,

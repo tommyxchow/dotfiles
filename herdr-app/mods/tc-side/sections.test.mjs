@@ -5731,7 +5731,11 @@ test("with nothing in the log there is no section, and its first entry brings on
     for (let i = 0; i < 500 && !there(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
     assert.ok(there(), String(there));
   };
-  log.watch({ notify() {}, sleep: (ms) => new Promise((resolve) => naps.push([ms, resolve])) });
+  // A pause while the log is worked out is over at once.
+  log.watch({
+    notify() {},
+    sleep: (ms) => new Promise((resolve) => (ms > 100 ? naps.push([ms, resolve]) : setImmediate(resolve))),
+  });
   await until(() => naps.length);
   assert.ok(naps[0][0] <= 5000, "a first entry shows within about five seconds");
   there = true;
