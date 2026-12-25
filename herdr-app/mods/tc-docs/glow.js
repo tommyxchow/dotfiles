@@ -41,9 +41,9 @@ export const glow = (t, id, radius, done = false) => [
     .border_color(edgeRed(t))
     .child(red(t, radius - 1)),
 ];
-function red(t, radius) {
-  const top = `${t.needs}${TOP}`,
-    bottom = `${t.needs}${BOTTOM}`,
+function red(/** @type {Drawn} */ t, radius) {
+  /** @type {Color[]} */
+  const [top, bottom] = [`${t.needs}${TOP}`, `${t.needs}${BOTTOM}`],
     end = (color) =>
       div()
         .w_full()

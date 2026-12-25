@@ -121,7 +121,9 @@ const chip = (t, words) =>
 
 export class Clip extends View {
   init({ own }, cx) {
-    Object.assign(this, { own, clip: own.clip, base: own.base });
+    this.own = own;
+    this.clip = own.clip;
+    this.base = own.base;
     own.end = () => this.end();
     this.at = 0; // The piece that shows.
     this.made = 0; // How many are there.
