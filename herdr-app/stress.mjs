@@ -65,7 +65,9 @@ import { KINDS, coreOf, start, written } from "./stand-ins.mjs";
 import { lending, take } from "./windows.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const REAL = { spaces: 3, agents: 4, docs: 300, asks: 560, questions: 18, changed: 34 }; // `agents` is for each space, `questions` are HQ's, and `changed` how many files a session has.
+// `agents` is for each space, `questions` are HQ's, `changed` how many files a session has, and `answered` in how many docs you picked something.
+// Counted on 2026-12-25, when the log had 2.6 MB in 8,300 lines, up to 1 MB of it a day. Only its size is real: every word in here is made up.
+export const REAL = { spaces: 3, agents: 4, docs: 350, asks: 560, questions: 18, changed: 34, answered: 100 };
 const filter = (from) => !from.endsWith(".test.mjs");
 const slash = (path) => path.replaceAll("\\", "/");
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -210,40 +212,76 @@ export function build(home, times, { asks: some = true } = {}) {
     });
   mkdirSync(hq, { recursive: true });
   writeFileSync(join(hq, "board.md"), `## Needs you\n${asks.join("\n")}\n\n## Workers\n`);
-  // The activity log: an ask every ten minutes back from now, and a push after every eighth.
+  // The activity log: an ask every ten minutes back from now, said again three times as it goes on, two pushes for each with all their
+  // commits, what its session said last, and what you decided. Each file has the oldest first, as a real one does.
   const log = join(home, ACTIVITY_DIR),
     days = new Map();
   mkdirSync(log, { recursive: true });
-  for (let i = 0; i < REAL.asks * times; i++) {
+  for (let i = REAL.asks * times - 1; i >= 0; i--) {
     const at = new Date(now - 600_000 * i),
-      day = dayFile(dayOf(at)),
       { stands, ...ask } = askOf(i),
       by = `agent-${i % 40}`,
-      lines = [{ id: `ask-${i + 1}`, ask: stands, ...ask, at, asked: at }];
-    if (i % 8 === 0)
+      repo = PROJECTS[i % 2],
+      first = { id: `ask-${i + 1}`, ask: "next", ...ask, at, asked: at },
+      lines = [
+        first,
+        ...(stands === "next" ? [{ ...first, more: said(31, i) }] : [{ ...first, ask: "working" }]),
+        { ...first, ask: stands },
+      ];
+    // Every eighth is one Home and Activity head a row with. The rest are more commits to the same piece of work.
+    for (const nth of i % 8 === 0 ? [0, 1] : i % 8 < 6 ? [1, 2] : [])
       lines.push({
-        id: `push-${i}`,
+        id: `push-${i - (i % 8)}${nth ? `-${i % 8}-${nth}` : ""}`,
         kind: "shipped",
-        title: said(6, i),
+        title: said(6, i - (i % 8)),
         more: said(40, i),
-        by,
-        repo: PROJECTS[i % 2],
-        links: [`~/docs/work-${i}/plan.md`],
+        by: `agent-${(i - (i % 8)) % 40}`,
+        repo,
+        branch: "main",
+        sha: String(i).padStart(40, "a"),
+        commits: Array.from({ length: 4 }, (_, k) => ({
+          sha: String(i * 4 + k).padStart(40, "b"),
+          title: said(9, i + k),
+          more: said(20, k),
+        })),
+        links: [`~/docs/work-${i - (i % 8)}/plan.md`],
         at,
       });
-    // A session's last word, for the week's bars: 36 a day, as on a day with ten at work.
-    if (i % 4 === 0)
-      lines.push({
-        id: `end-${i}`,
-        closed: true,
-        by,
-        session: `s-${i}`,
-        began: new Date(at - 60_000 * (10 + ((i * 37) % 170))),
-        at,
-      });
-    days.set(day, [...lines.map((line) => JSON.stringify(line)), ...(days.get(day) ?? [])]);
+    // A session's last word, for the week's bars, and more often than that what it said as it went on.
+    lines.push({
+      id: `end-${i - (i % 4)}`,
+      closed: true,
+      by: `agent-${(i - (i % 4)) % 40}`,
+      session: `s-${i - (i % 4)}`,
+      title: said(9, i),
+      more: said(110, i),
+      began: new Date(at - 60_000 * (10 + (((i - (i % 4)) * 37) % 170))),
+      at,
+    });
+    if (i % 2)
+      lines.push({ id: `decided-${i}`, kind: "decided", title: said(8, i), more: said(90, i), by, links: [], at });
+    const day = dayFile(dayOf(at));
+    days.set(day, [...(days.get(day) ?? []), ...lines.map((line) => JSON.stringify(line))]);
   }
   for (const [day, lines] of days) writeFileSync(join(log, day), `${lines.join("\n")}\n`);
+  // What Herdr remembers of the docs you answered, which every panel that reads it holds a copy of.
+  const sent = now - 86_400_000;
+  return {
+    "tc.docs.answers": Object.fromEntries(
+      Array.from({ length: REAL.answered * times }, (_, i) => [
+        `~/docs/work-${i * 2 + 1}/plan.md`,
+        {
+          from: { address: "t1", name: `agent-${i % 40}` },
+          said: Object.fromEntries(
+            [1, 2, 3].map((k) => [
+              `${k}|${said(7, i + k)}`,
+              { pick: "a", note: said(40, i + k), sent, asked: said(7, i + k) },
+            ]),
+          ),
+        },
+      ]),
+    ),
+  };
 }
 // The i-th newest ask, in my own mix: 12 worked on, 45 not started, and the rest over, one in ten of them only answered. One not started costs
 // a draw of Home the most, and with none of them here its cut-off draws went unseen (2026-12-24). It's for a session that isn't there yet,
@@ -289,6 +327,8 @@ const COUNTED = `import * as herdr from "herdr";
 export * from "herdr";
 export const exec = (program, ...rest) => {
   const { execs } = globalThis.stress ?? {}, name = String(program).split(/[\\\\/]/).pop();
+  if (globalThis.startsOnly && !globalThis.startsOnly.includes(name.replace(/\\.exe$/i, "").toLowerCase()))
+    return Promise.reject(new Error(name + " isn't started here"));
   if (execs) execs[name] = (execs[name] ?? 0) + 1;
   return herdr.exec(program, ...rest);
 };
@@ -483,7 +523,7 @@ export async function endTree(child) {
 // `steps(list)` does some and gives what each took, `command(...)` is a window command, `again()` loads our panels anew,
 // `shot(file)` saves a picture, and `app` is its Herdr folder.
 // `busy` has every made-up agent at work, so nothing asks for you, and `first` is run in each mod it names before that starts.
-// `before(work)` is done before its turn comes, so nobody waits for it, and gives the other checkout `swap` will be asked for, if any.
+// `line` is how it waits for its turn (take, in windows.mjs). `before(work)` is done before its turn comes, so nobody waits for it, and gives the other checkout `swap` will be asked for, if any.
 // The made-up agents are the kinds a week holds (stand-ins.mjs), again and again, each a shell, since a hundred of Node would fill the memory.
 const crowd = (many, busy) =>
   Array.from({ length: many }, (_, i) => {
@@ -523,6 +563,7 @@ export async function measure({
   busy = false,
   first = {},
   before = () => null,
+  line = { why: "timing, which another check would disturb" },
 }) {
   if (stopping) throw new Error("stopped"); // Another window would open with nothing left to close it.
   // The real path, since macOS links /tmp to another folder and Herdr checks what a mod reads by the real one.
@@ -609,7 +650,7 @@ export async function measure({
   closers.add(close);
   try {
     mkdirSync(`${home}/AppData/Local`, { recursive: true }); // Or PowerShell keeps its cache in the folder this runs in.
-    build(home, times);
+    const had = build(home, times);
     // The private home, made here in place of try.sh, whose copying and checking of each panel takes over a minute on a busy PC;
     // `wait` says of a panel that fails too. It has this machine's own settings, and of what Herdr remembers only the layout,
     // so nothing of the person's is in the numbers.
@@ -628,7 +669,7 @@ export async function measure({
     ])
       if (existsSync(join(own, name))) copy(join(own, name), join(app, name));
     const { layout, "frame.welcomed": welcomed } = JSON.parse(readFileSync(join(own, "shared.json"), "utf8"));
-    writeFileSync(join(app, "shared.json"), JSON.stringify({ layout, "frame.welcomed": welcomed }));
+    writeFileSync(join(app, "shared.json"), JSON.stringify({ ...had, layout, "frame.welcomed": welcomed }));
     for (const name of readdirSync(join(own, "mods")))
       if (!ours.includes(name)) copy(join(own, "mods", name), join(app, "mods", name));
     // A checkout's panels, each made ready once beside the window's home, so an edit there meanwhile never gets in.
@@ -690,7 +731,7 @@ export async function measure({
     const has = (code) => ours.filter((name) => existsSync(join(code, "mods", name, "main.js"))),
       other = await before(work);
     if (other) ready(other, has(other));
-    await take(() => dir, { holder: process.pid, why: "timing, which another check would disturb" });
+    await take(() => dir, { holder: process.pid, ...line });
     took.from = Date.now();
     await tryIt("up", dir);
     await tryIt("wait", dir, "90"); // A full PC took over the usual 30 seconds.
@@ -719,8 +760,10 @@ export async function measure({
     return await scenes({ app, work, other, steps, command, again, swap, shot: (file) => tryIt("shot", dir, file) });
   } finally {
     took.over = Date.now();
-    if (keep && !closing) console.log(`left open: ${byHand}`);
-    else {
+    if (keep && !closing) {
+      lending().letGo(dir); // Or it reads as a killed run's.
+      console.log(`left open: ${byHand}`);
+    } else {
       const isClosed = await close();
       lending().give(dir, true); // Another size has a window of its own.
       if (took.ready && isClosed) console.log(heldFor({ ...took, closed: Date.now() }));
@@ -908,7 +951,7 @@ export const SWEEPS = [
   {
     name: "Opening a row in Activity",
     page: "activity",
-    presses: [247, 247, 297, 297].map((y) => [930, y]),
+    presses: [340, 340, 390, 390].map((y) => [930, y]),
     of: ["tc-docs", "tc-docs rows"],
     first: [
       { name: "", what: "run", args: ["tc-docs.page=activity"], key: "activity" },
@@ -1413,6 +1456,9 @@ export function installsOf([from, to]) {
 }
 // The same for what our panels wait for.
 export function waitsOf([{ waits: from }, { waits: to }]) {
+  // Nobody asked a new engine to keep the most, so it says none.
+  if (to.most === undefined)
+    return { over: true, says: "OVER  Herdr started a fresh engine on the way, as it does when there's little room" };
   const over = to.most > WAITS || to.now - from.now > LEFT * INSTALLS;
   return {
     over,

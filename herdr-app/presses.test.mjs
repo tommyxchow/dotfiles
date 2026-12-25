@@ -1,0 +1,59 @@
+// Tests for what presses.mjs presses and what it takes for an error, with no window. Run: node --test herdr-app/presses.test.mjs
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { failedIn, pressesFrom, saysOf, thrownIn } from "./presses.mjs";
+
+test("a seed is the same presses each time, and another seed is others", () => {
+  assert.deepEqual(pressesFrom(7, 200), pressesFrom(7, 200));
+  assert.notDeepEqual(pressesFrom(7, 200), pressesFrom(8, 200));
+});
+
+test("no press closes the window, is a second one on the same spot, or copies or pastes for real", () => {
+  for (let seed = 0; seed < 50; seed++) {
+    const all = pressesFrom(seed, 300),
+      spots = all.filter((one) => one.press).map((one) => one.press);
+    for (const [x, y] of spots) {
+      assert.ok(x >= 8 && x < 1912 && y >= 8 && y < 1072, `${x},${y} is inside the window`);
+      assert.ok(x <= 1760 || y >= 48, `${x},${y} isn't on the window's own buttons`);
+    }
+    spots
+      .slice(1)
+      .forEach(([x, y], i) => assert.ok(Math.hypot(x - spots[i][0], y - spots[i][1]) >= 12, `seed ${seed}`));
+    for (const { key } of all) assert.ok(!key || ["escape", "down", "up", "backspace", "enter"].includes(key));
+  }
+});
+
+test("each page is pressed, and first down its middle, where a card opens as another closes", () => {
+  const all = pressesFrom(1, 72),
+    pages = all.flatMap((one, i) => (one.do ? [i] : []));
+  assert.equal(pages.length, 6);
+  for (const at of pages) {
+    const down = all.slice(at + 1, at + 8).map((one) => one.press);
+    assert.ok(
+      down.every((spot, i) => spot && (!i || spot[1] > down[i - 1][1])),
+      saysOf(all[at]),
+    );
+  }
+});
+
+test("a panel's error counts, and a slow draw on a busy computer doesn't", () => {
+  const lines = [
+    { panel: "tc-docs", says: "element was already added to a parent", trace: ["own.js:1"] },
+    { panel: "tc-side", says: "render took too long and was interrupted" },
+    { panel: "window", says: "the window keeps standing still for over 100ms" },
+  ];
+  assert.deepEqual(failedIn(`${lines.map((one) => JSON.stringify(one)).join("\n")}\n{"panel":"tc-`), [
+    "tc-docs: element was already added to a parent at own.js:1",
+  ]);
+  const log = [
+    "\x1b[31mERROR\x1b[0m unhandled rejection in gpui.spawn: cx.notify(entity) expects a live Entity",
+    "    at listens (C:/x/home/mods/tc-side/own.js?v=4:302:21)",
+    "WARN handler failed: TypeError: cannot read property 'x' of undefined",
+    "WARN a reload stranded script tasks that will never settle",
+    "INFO tc-side: gh run list failed",
+  ];
+  assert.deepEqual(thrownIn(log.join("\n")), [
+    "ERROR unhandled rejection in gpui.spawn: cx.notify(entity) expects a live Entity at listens (mods/tc-side/own.js?v=4:302:21)",
+    log[2],
+  ]);
+});

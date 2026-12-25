@@ -33,6 +33,16 @@ update() {
     echo "linux-tests: WSL $newest is out and this PC has $has. Tell the user: \`wsl --update\` raises an admin prompt."
 }
 
+# Whether the random presses are over, after at most this many half seconds.
+pressed_out() {
+  local left=$1
+  while kill -0 "$pressing" 2>/dev/null; do
+    [ "$left" -gt 0 ] || return 1
+    left=$((left - 1))
+    sleep 0.5
+  done
+}
+
 # The checkout this belongs to, wherever it was started from.
 cd "$here/.." || exit 1
 case "$1" in
@@ -64,8 +74,30 @@ case "$1" in
   changed | node | shell)
     # A part is what a person asks for by hand.
     if [ "$#" = 1 ]; then
+      # Random presses in a private window, for a committed change to a panel, while GitHub has the tests. It says nothing for any other.
+      pressed=
+      if [ "$1" = changed ] && pressed=$(mktemp); then
+        trap 'rm -f "$pressed" "$pressed".* "$index"' EXIT
+        PRESSES_BESIDE=$(cygpath -m "$pressed" 2>/dev/null || echo "$pressed") node "$here/../herdr-app/presses.mjs" --push >"$pressed" 2>&1 &
+        pressing=$!
+        # A stop here closes its window too. By a file, since a kill from Git Bash ends it before it can.
+        trap ': >"$pressed.stop"; pressed_out 60; exit 130' INT TERM
+      fi
       node "$here/github-tests.mjs" "$1"
       code=$?
+      if [ -n "$pressed" ]; then
+        : >"$pressed.tested" # From here it has 40 seconds, and five to close.
+        if pressed_out 90; then
+          wait "$pressing"
+          presses=$?
+        else
+          presses=$(cat "$pressed.code" 2>/dev/null)
+          [ -n "$presses" ] || echo "presses: SKIPPED, it was still closing its window after 45 seconds, so say so in the commit."
+        fi
+        trap - INT TERM
+        cat "$pressed"
+        [ "$presses" != 1 ] || code=1
+      fi
       [ "$1$code" != changed0 ] || ! command -v slow-steps >/dev/null || slow-steps note tests "$SECONDS"
       # 75 is no answer from GitHub, and the others are no Node to ask with.
       case "$code" in 75 | 126 | 127) ;; *) exit "$code" ;; esac
@@ -78,7 +110,7 @@ start=$SECONDS
 
 # The checkout as one commit on top of HEAD, made beside the real index so nothing here changes.
 index=$(mktemp) || exit 1
-trap 'rm -f "$index"' EXIT
+trap 'rm -f "$index" "$pressed"' EXIT
 cp "$(git rev-parse --git-path index)" "$index"
 now=$(GIT_INDEX_FILE=$index bash -c 'git add -A && git write-tree') &&
   now=$(git -c user.name=tests -c user.email=tests@localhost commit-tree -p HEAD -m "the checkout as it is" "$now") || exit 1

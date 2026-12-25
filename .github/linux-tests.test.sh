@@ -15,6 +15,11 @@ echo 'echo "run-tests here: $*"; pwd >"$STUB/where"' >.github/run-tests.sh
 printf '%s\n' 'import fs from "node:fs";' 'const at = process.env.STUB + "/github";' \
   'fs.existsSync(".bun-version") || console.log("in another folder"); if (fs.existsSync(at)) { console.log("github: " + process.argv.slice(2)); process.exitCode = Number(fs.readFileSync(at)); } else process.exitCode = 75;' \
   >.github/github-tests.mjs
+# The random presses say nothing, as for a change to no panel, unless a case says how they end.
+mkdir herdr-app
+printf '%s\n' 'import fs from "node:fs";' 'const at = process.env.STUB + "/presses";' \
+  'if (process.env.PRESSES_BESIDE && fs.existsSync(process.env.STUB + "/hangs")) { const by = process.env.PRESSES_BESIDE, until = Date.now() + 20000; while (Date.now() < until && !fs.existsSync(by + ".stop")); fs.writeFileSync(process.env.STUB + "/stopped", String(fs.existsSync(by + ".stop"))); }' \
+  'if (fs.existsSync(at)) { console.log("presses: " + process.argv.slice(2)); process.exitCode = Number(fs.readFileSync(at)); }' >herdr-app/presses.mjs
 printf '#!/bin/bash\necho "$*" >>"$STUB/noted"\n' >"$tmp/bin/slow-steps"; chmod +x "$tmp/bin/slow-steps"
 echo 1.5.0 >.bun-version; echo one >kept; echo two >gone; echo ignored >.gitignore
 git add . && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
@@ -54,7 +59,21 @@ out=$(bash .github/linux-tests.sh changed 2>&1); [ "$?$out" = "130github: change
 echo 75 >"$tmp/github"
 out=$(cd "$tmp" && bash repo/.github/linux-tests.sh changed 2>&1); [ "$out" = $'github: changed\nrun-tests here: changed' ] && [ "$(cat "$tmp/where")" = "$PWD" ] ||
   fail "started from another folder it tests the checkout it's in: $(cat "$tmp/where")"
-rm "$tmp/github"
+echo 0 >"$tmp/github"; echo 0 >"$tmp/presses"
+out=$(bash .github/linux-tests.sh changed 2>&1) && [ "$out" = $'github: changed\npresses: --push' ] || fail "the random presses run beside GitHub's tests"
+out=$(bash .github/linux-tests.sh node 2>&1); [ "$out" = "github: node" ] || fail "and only for what changed"
+echo 1 >"$tmp/presses"
+out=$(bash .github/linux-tests.sh changed 2>&1) && fail "an error they find fails it"
+echo 75 >"$tmp/github"
+out=$(bash .github/linux-tests.sh changed 2>&1) && fail "also with no answer from GitHub"
+rm "$tmp/github" "$tmp/presses"
+# Stopped by its own id, as a session's stop does.
+echo 0 >"$tmp/github"; : >"$tmp/hangs"
+bash .github/linux-tests.sh changed >/dev/null 2>&1 &
+stops=$!
+sleep 3; kill -TERM "$stops"; wait "$stops"
+out=$(cat "$tmp/stopped" 2>&1); [ "$out" = true ] || fail "a stop has the presses close their window"
+rm -f "$tmp/github" "$tmp/hangs" "$tmp/stopped"
 
 # Making it, beside a Linux of the user's own.
 state="$HOME/.local/state/linux-tests"
@@ -84,7 +103,7 @@ grep -qE '^set -- run run-[0-9]+-[0-9]+ 1\.5\.0 shell 1/2$' "$tmp/asked" || { ou
 [ "$(wc -l <"$tmp/asked" | tr -d ' ')" = 1 ] || { out=$(cat "$tmp/asked"); fail "and only that"; }
 run=$(sed -n 's/^set -- run \(run-[^ ]*\) .*/\1/p' "$tmp/asked")
 out=$(git -C "$tmp/linux.git" ls-tree -r --name-only "$run")
-[ "$(grep -v '^\.github/' <<<"$out" | tr '\n' ' ')" = ".bun-version .gitignore added kept staged " ] || fail "edits, new files and deletions go in, and what git ignores doesn't"
+[ "$(grep -v '^\.github/' <<<"$out" | tr '\n' ' ')" = ".bun-version .gitignore added herdr-app/presses.mjs kept staged " ] || fail "edits, new files and deletions go in, and what git ignores doesn't"
 [ "$(git -C "$tmp/linux.git" show "$run:kept")" = edited ] || fail "as they are now"
 [ "$(git -C "$tmp/linux.git" rev-parse "$run-main" "$run^" | sort -u)" = "$(git rev-parse HEAD)" ] || fail "with main and the history"
 out=$(git status --porcelain); [ "$out" = "$before" ] || fail "and the checkout is left as it was"

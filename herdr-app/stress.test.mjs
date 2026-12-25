@@ -258,6 +258,11 @@ test("a panel with a draw cut off is named with the steps it was at, whatever pa
   );
 });
 
+test("an engine that was replaced right after its memory was looked at fails too", () => {
+  const { over, says } = waitsOf([{ waits: { now: 116, most: 230 } }, { waits: { now: 263 } }]);
+  assert.deepEqual([over, /undefined/.test(says)], [true, false]);
+});
+
 test("a clearing of the engine's memory in the middle of a draw is told with the panel it was in", () => {
   const step = (...clears) => ({ name: "Open Home", clears });
   assert.equal(
