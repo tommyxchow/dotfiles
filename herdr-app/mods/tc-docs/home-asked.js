@@ -135,6 +135,12 @@ export function askedIn(asks, looked, firsts, more = new Map(), now = Date.now()
   return groups.filter((group) => group !== earlier);
 }
 
+// How many of them are still to be done, over groups that each count their own. With one of those it would say the same twice.
+export function openIn(groups) {
+  const some = groups.filter(({ id, open }) => open && !["today", "answers", "earlier"].includes(id));
+  return some.length > 1 ? `${some.reduce((sum, { open }) => sum + open, 0)} open` : null;
+}
+
 // What's open goes with what it was in: a group that has none to fold away any more, and a request that isn't in sight.
 function tidy(list, groups) {
   for (const id of [...list.more.keys()])
@@ -606,7 +612,7 @@ export function asked(t, view) {
       .self_start()
       .max_w_full()
       .map(tipOn(t, "asked-heading", SAYS))
-      .child(heading(t, "asked", NAME)),
+      .child(heading(t, "asked", NAME, openIn(groups))),
     v_flex().mt(-PAD).mb(-APART).children(all),
   )
     .on_mouse_move(() => view.held.hold(kept))

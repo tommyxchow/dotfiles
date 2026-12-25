@@ -17,6 +17,7 @@ import {
   windowOf,
 } from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
+import { decidedLog } from "../../test/decided-log.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
@@ -29,6 +30,7 @@ const { stepsOf } = await loadMod("../shared/steps.js");
 const { wide } = await loadMod("../shared/lines.js");
 const { stateColor } = await loadMod("../shared/work-states.js");
 const { dayOf } = await loadMod("../shared/activity.js");
+const { decisionsOf } = await loadMod("../shared/stories.js");
 const claude = { icon: "claude.svg", tint: false };
 const agent = (name, state, more = {}) => ({
   address: name,
@@ -66,6 +68,7 @@ async function mod({ entries = [], asked: list = [], execs = {}, ...state } = {}
     });
   Object.defineProperty(page.it.log, "entries", { get: () => entries, set() {} });
   Object.defineProperty(page.it.log, "asks", { get: () => list, set() {} });
+  Object.defineProperty(page.it.log, "decisions", { get: () => decisionsOf(entries), set() {} });
   return { ...page, asked };
 }
 const shared = (needs, its, more = {}) => ({
@@ -1154,10 +1157,27 @@ test("what you decided says the question and then the pick, and a note alone sta
   });
   assert.equal(
     text(page.at("section-decided")),
-    "You decidedSee all4AWhich font?Keep the serif5Which color?Something warmer",
+    "You decided2 todaySee all4AWhich font?Keep the serif5Which color?Something warmer",
   );
   page.click("decided-~/docs/f.md#4");
   assert.equal(host.state.shared["tc.docs.open"].activity.id, "decided/d");
+});
+
+test("how many you decided today is one number, beside its heading and in Today", async () => {
+  const noon = new Date(2026, 11, 24, 12).getTime(),
+    { entries, count } = decidedLog(noon);
+  const page = await mod({ ...shared(CLEAR, work()), now: noon, entries });
+  assert.match(text(page.at("section-decided")), new RegExp(`^You decided${count} today`));
+  assert.match(text(page.at("section-today")), new RegExp(`(?<!\\d)${count}decided`));
+  const old = await mod({ ...shared(CLEAR, work()), now: noon + 86_400_000, entries });
+  assert.match(text(old.at("section-decided")), /^You decidedSee all/, "none yet says nothing");
+});
+
+test("Your requests says how many are open in all, once more than one group has them", async () => {
+  const heading = async (...asked) => text((await mod({ ...shared(CLEAR, work()), asked })).at("asked-heading"));
+  const some = [want(1, "working", HOUR), want(2, "next", HOUR), want(3, "next", HOUR), want(4, "live", HOUR)];
+  assert.equal(await heading(...some), "Your requests3 open");
+  assert.equal(await heading(...some.slice(1)), "Your requests", "the group's own count is right under it");
 });
 
 test("a question answered twice shows the last answer, and one sent back since isn't decided", async () => {

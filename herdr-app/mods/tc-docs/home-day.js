@@ -16,6 +16,7 @@ import { failureIn, isDismissed, whoHas } from "./shared/failures.js";
 import { FIX_PX, FIX_TALL, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
 import { shippedIn } from "./shared/shipped.js";
 import { tipOn } from "./shared/tip.js";
+import { decidedOn } from "./shared/today.js";
 import { putOut } from "./shared/motion.js";
 import { tookSays } from "./shared/ship-times.js";
 import { LINE_PAD, WORDS, heading, line, pressable, rows, section, spread, spreadOut } from "./home-parts.js";
@@ -149,7 +150,7 @@ export function decided(view) {
   const shown = answersIn(view.log.entries).slice(0, view.at.rows.decided),
     entryOf = (one) => view.log.entries.find(({ id }) => id === one.entry) ?? {};
   if (!shown.length) return null;
-  // No count: Today's is of the times you answered, and one of those can hold twenty answers.
+  const many = decidedOn(view.log.decisions).length; // More than the list can hold, which has no yes to a single thing.
   const usual = usualIn(
     view.rest,
     "decided",
@@ -183,7 +184,10 @@ export function decided(view) {
   return (t) =>
     section(
       "decided",
-      heading(t, "decided", "You decided", null, { says: "See all", go: () => openActivity("decided") }),
+      heading(t, "decided", "You decided", many ? `${many} today` : null, {
+        says: "See all",
+        go: () => openActivity("decided"),
+      }),
       rows(
         6,
         ...words.map(({ one, entry, says, ask, pick, cut, hidden }) => {

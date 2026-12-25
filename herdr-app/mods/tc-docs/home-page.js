@@ -141,6 +141,7 @@ function logHere(log, loose) {
       log: Object.create(log, {
         entries: { value: oursOf(log.entries, projectIn, loose) },
         asks: { value: shownIn(log.asks, askIn, loose, asksYou) },
+        decisions: { value: oursOf(log.decisions, projectIn, loose) },
       }),
     };
   return scoped.log;

@@ -19,6 +19,7 @@ import {
   windowOf,
 } from "../../test/fake-host.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
+import { decidedLog } from "../../test/decided-log.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 // What is drawn, with the space that keeps a name and its words apart as a plain one.
@@ -8022,6 +8023,13 @@ test("what the switch holds back is there at the press that asks for it, with th
   press("inbox-elsewhere");
   assert.ok(row("question-row-9"));
   assert.equal(row("inbox-elsewhere"), null);
+});
+
+test("Decided's count is Home's, whatever the log wrote twice, sent back or has no question for", async () => {
+  const { entries, count } = decidedLog(NOW),
+    of = entries.map(({ at, ...entry }) => ({ ...entry, minutes: (NOW - at) / 60_000 }));
+  const { row } = await inbox({ entries: () => of });
+  assert.equal(text(row("section-decided")), `Decided${count} today`);
 });
 
 test("Decided has the shown project's last answers, though a busier one has seven later", async () => {

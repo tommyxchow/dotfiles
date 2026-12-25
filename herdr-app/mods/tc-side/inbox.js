@@ -80,12 +80,13 @@ import {
   isElsewhere,
   isMany,
   only,
+  ours,
   projectIn,
   projectOf,
   showOnly,
   usualIn,
 } from "./shared/projects.js";
-import { Heard, answersOf, asksOf, dayOf, uncarded } from "./shared/activity.js";
+import { Heard, answersOf, asksOf, uncarded } from "./shared/activity.js";
 import {
   NO_CHOICES,
   OWN_ANSWER,
@@ -162,6 +163,7 @@ import {
   putOut,
 } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
+import { decidedOn } from "./shared/today.js";
 import { YOURS } from "./shared/work-states.js";
 import { dayKey, lamp, needsHue, reach, turnDay, underLamp } from "./shared/lamp.js";
 import { metal } from "./shared/metal.js";
@@ -333,6 +335,7 @@ export class Inbox {
     this.requested = new Heard();
     this.given = []; // Every answer in the same days of the log, to tell which of those you've answered.
     this.answered = []; // Every one of the last days.
+    this.allDecided = []; // What was decided in them, with a question or none, for the count of today's (today.js).
     this.news = new Map(); // When each session last said what it did, by its name.
     this.asides = false; // Whether the ones you set aside are in the list, under the line that counts them.
     this.past = { rows: [], laid: [], scroll: ScrollHandle.new() }; // What the last draw had under Decided: none while it's closed, and null for `rows` with nothing in it at all.
@@ -418,6 +421,7 @@ export class Inbox {
     cx.spawn((cx) =>
       log.watch(cx, async (cx) => {
         const lines = await log.lines(cx),
+          { decisions } = await log.said(cx, !this.allDecided.length),
           from = log.from(),
           all = job("the Inbox's answers", () => answered(lines.filter((one) => !from || one.at >= from))),
           count = new Map(),
@@ -437,11 +441,19 @@ export class Inbox {
             asks = asksOf(lines).filter(({ stands }) => stands === "needs-you"),
             given = answersOf(lines),
             // One sent back is in no row, and can be all that's new.
-            said = JSON.stringify([lately, [...apps.names], rows, asks, given.length, given.at(-1)]);
+            said = JSON.stringify([
+              lately,
+              [...apps.names],
+              rows,
+              asks,
+              given.length,
+              given.at(-1),
+              decidedOn(decisions).map(({ id, key, by }) => [id, key, by]),
+            ]);
           return said === this.said ? null : { apps, asks, given, said };
         });
         if (!news) return;
-        Object.assign(this, { ...news, lately, answered: all });
+        Object.assign(this, { ...news, lately, answered: all, allDecided: decisions });
         cx.notify();
       }),
     );
@@ -1462,10 +1474,10 @@ export class Inbox {
     this.laid = laid;
     return rows;
   }
-  // Today's, since the list ends at the last few and its own count would never change.
+  // Today's, since the list ends at the last few and its own count would never change. It's Home's number, so it leaves out what no project
+  // is known for as Home does, though the list has that.
   pastHeading(t, width, inCard = false) {
-    const today = dayOf(Date.now()),
-      { card } = this,
+    const { card } = this,
       open = inCard ? card.look : this.looking();
     const flip = (cx) => {
       if (inCard) card.look = !open;
@@ -1478,7 +1490,7 @@ export class Inbox {
       cx.notify();
     };
     return dayHeading(t, "decided", DECIDED, {
-      today: here(this.answered, projectIn).filter(({ at }) => dayOf(at) === today).length,
+      today: ours(decidedOn(this.allDecided), projectIn).length,
       note: this.goingSays(),
       width,
       closed: !open,

@@ -237,9 +237,13 @@ export class ActivityPage {
 
   // The log as stories, and as single things for a list or a search: each entry, but a decision once however often it was written down, and
   // what was done with no entry of its own.
-  async tell({ entries, asks, since }, cx) {
+  async tell({ entries, asks, decisions, since }, cx) {
     const names = isMany() && namesKey(),
-      { stories, decided } = await storiesSoon({ entries, asks, since, projectOf: projectIn }, cx, !this.log.ready);
+      { stories, decided } = await storiesSoon(
+        { entries, asks, decisions, since, projectOf: projectIn },
+        cx,
+        !this.log.ready,
+      );
     const single = [
       ...entries.filter(({ kind }) => kind !== "decided"),
       ...decided,
