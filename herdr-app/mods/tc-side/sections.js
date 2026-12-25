@@ -624,13 +624,13 @@ export class Sections {
     return this.groups().find((group) => group.id === id) ?? {};
   }
   // `live` is false for its look alone, where nothing can be pressed.
-  heading(t, id, count, closed, onClick, copy = "", live = true, { name, tip } = this.saying(id)) {
+  heading(t, id, count, closed, onClick, copy = "", live = true, { name, says, tip } = this.saying(id)) {
     if (id !== "activity") {
       // One nobody has is still told while its row is out of sight.
       const isLeft = (closed || copy) && this.saying(id).rows?.some((row) => row.failure && !isOn(row)),
         mark = isLeft ? svg(stateOf("failed").icon).size(ICON).flex_none().text_color(t.wrong) : null;
       return heading(t, id, name, { label: t.muted, count, closed, onClick, copy, mark }).map(
-        tipOn(t, `section-${id}${copy}`, live && tip),
+        tipOn(t, `section-${id}${copy}`, live && (tip ? { title: says, under: tip } : says)),
       ); // It can be in the list too.
     }
     return dayHeading(t, id, ACTIVITY, {

@@ -6,11 +6,17 @@ import { whoHas } from "./failures.js";
 import { called } from "./hq.js";
 import { openOut } from "./outward.js";
 
-// In order. They never go by "agent", since under that they read as sessions that had closed.
+// In order. They never go by "agent", since under that they read as sessions that had closed. Each name is one word, and `says` is
+// what the word leaves out, for its tooltip.
 const GROUPS = [
-  { id: "prs", name: "Your pull requests", has: ({ url, number }) => url && number },
-  { id: "pushes", name: "Failed pushes", has: ({ url, number }) => url && !number },
-  { id: "folder", name: "Not pushed yet", has: ({ url }) => !url },
+  {
+    id: "prs",
+    name: "PRs",
+    says: "Your open pull requests that aren't on an agent's row",
+    has: ({ url, number }) => url && number,
+  },
+  { id: "pushes", name: "Failed", says: "Pushes that failed CI", has: ({ url, number }) => url && !number },
+  { id: "folder", name: "Unpushed", says: "Work that's only on this computer", has: ({ url }) => !url },
 ];
 // The groups that have any of `rows`, each { id, name, rows }.
 export const grouped = (rows) =>

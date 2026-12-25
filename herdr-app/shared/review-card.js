@@ -9,7 +9,7 @@ import { agentCard, hueIn } from "./agent-card.js";
 import { count, duration, thousands } from "./format.js";
 import { ICON } from "./look.js";
 
-export const REVIEWS = { id: "reviews", name: "Waiting for your review" };
+export const REVIEWS = { id: "reviews", name: "Reviews", says: "Pull requests waiting for your review" };
 export const REVIEW_ICON = "mods/tc-side/git-pull-request.svg";
 
 // "3 hours", or "your team, 3 hours" for one that anyone in a team of yours can take: all a row says beside the name, since

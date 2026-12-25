@@ -154,7 +154,7 @@ export function stepOf(blocks) {
 }
 
 // What a session writes over a doc's first section for the line at its top: why you have it, and what changed in it since.
-// And what's in it for a quiet moment, which only the Inbox's "Worth a read" says (reads.js).
+// And what's in it for a quiet moment, which only the Inbox's "Reads" says (reads.js).
 const SAYS = /^\*\*(why you have this|what changed|worth a read)(?::\*\*|\*\*:)\s+(\S.*)$/i;
 // Where a paragraph ends: at an empty line, or at one that starts something else, so a list or a heading right under it stays in the page.
 // A line that starts with any number but 1 is a sentence that wrapped there, as Markdown has it.

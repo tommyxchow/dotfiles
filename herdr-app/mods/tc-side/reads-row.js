@@ -1,4 +1,4 @@
-// "Worth a read", the Inbox's last row: up to two docs for a quiet moment, picked by tc-docs/reads.js. It starts closed and
+// "Reads", the Inbox's last row: up to two docs for a quiet moment, picked by tc-docs/reads.js. It starts closed and
 // stays as it was left. It asks for nothing, so it has no count, dot or color, isn't on the folded sidebar, and is
 // gone while anything waits on you, or may, and with nothing worth reading.
 
@@ -15,7 +15,8 @@ import { here } from "./shared/projects.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { tipOn } from "./shared/tip.js";
 
-const TITLE = "Worth a read",
+const TITLE = "Reads",
+  SAYS = "Docs worth a read when nothing waits on you",
   OPEN = "reads.open",
   SHOWN = 2,
   UNDER = 8; // Under its last row, or its heading alone, as under the Inbox's other parts.
@@ -84,7 +85,8 @@ export class ReadsRow {
           heading(t, "reads", TITLE, { label: t.muted, closed: !open, onClick: flip })
             .mx(8)
             .mt(HEADING_TOP)
-            .mb(HEADING_BOTTOM),
+            .mb(HEADING_BOTTOM)
+            .map(tipOn(t, "section-reads", SAYS)),
         )
         .child(
           v_flex()

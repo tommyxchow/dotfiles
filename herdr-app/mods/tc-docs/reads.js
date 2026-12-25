@@ -1,4 +1,4 @@
-// Which docs are worth reading in a quiet moment, best first, for the Inbox's "Worth a read" and Home's list. It reads
+// Which docs are worth reading in a quiet moment, best first, for the Inbox's "Reads" and Home's list. It reads
 // what a doc already has, so nobody has to tag one. No host calls, so Node tests it directly.
 
 import { aboutOf } from "./about.js";

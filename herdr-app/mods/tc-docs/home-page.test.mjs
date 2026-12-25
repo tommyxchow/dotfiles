@@ -1342,7 +1342,7 @@ test("Agents has every agent, as cards or by their steps, and is on the one it w
   assert.match(text(page.at("work-scratch")), /A look aroundNo stepsNothing new/);
   assert.equal(page.at("steps-scratch"), null, "and no bar, which would say none of them is done");
   assert.equal(page.at("work-pr"), null, "a pull request isn't one of the agents");
-  assert.equal(text(page.at("section-loose")), "Your pull requests1Fix uploads#3 in review");
+  assert.equal(text(page.at("section-loose")), "PRs1Fix uploads#3 in review");
   page.click("loose-pr");
   assert.deepEqual(page.opened, ["https://x/pull/3"]);
 
@@ -1642,8 +1642,8 @@ test("work a helper has, or agents that share a folder, says whose it could be, 
     page: "home",
     ...shared(CLEAR, work([agent("nav", "working")], [{ ...PR, by: ["fix"] }, here])),
   });
-  assert.equal(text(page.at("section-prs")), "Your pull requests1Fix uploads#3 in review, by fix");
-  assert.equal(text(page.at("section-folder")), "Not pushed yet1app+3−1not committed, shared by nav, menu and 2 more");
+  assert.equal(text(page.at("section-prs")), "PRs1Fix uploads#3 in review, by fix");
+  assert.equal(text(page.at("section-folder")), "Unpushed1app+3−1not committed, shared by nav, menu and 2 more");
   page.click("loose-app");
   assert.equal(windowOf(said().at(-1)), "nav");
 });
@@ -1652,7 +1652,7 @@ test("work no agent has is a line under the agents, on Home and on Agents, and o
   for (const name of ["home", "agents"])
     for (const agents of [[agent("nav", "working")], []]) {
       const page = await mod({ page: name, ...shared(CLEAR, work(agents, [PR])) });
-      assert.equal(text(page.at("section-loose")), "Your pull requests1Fix uploads#3 in review", name);
+      assert.equal(text(page.at("section-loose")), "PRs1Fix uploads#3 in review", name);
       page.click("loose-pr");
       assert.deepEqual(page.opened, ["https://x/pull/3"]);
       assert.match(text(page.at("loose-pr")), /Opening…/, "or a browser behind the window looks like a dead click");
@@ -1686,8 +1686,9 @@ test("pull requests that wait for your review come over your own on Home, say wh
   }
   const page = await on([review(1)]),
     whole = text(page.at("page-home"));
-  assert.equal(text(page.at("section-reviews")), "Waiting for your review1Part 12 days");
-  assert.ok(whole.indexOf("Waiting for your review") < whole.indexOf("Your pull requests"));
+  assert.equal(text(page.at("section-reviews")), "Reviews1Part 12 days");
+  assert.equal(page.at("reviews-heading").tip, "Pull requests waiting for your review");
+  assert.ok(whole.indexOf("Reviews") < whole.indexOf("PRs"));
   assert.match(whole, /1 agent working, 1 to review/, "or Home says all is clear over them");
   page.click("review-1");
   assert.deepEqual(page.opened, ["https://x/pull/1"]);

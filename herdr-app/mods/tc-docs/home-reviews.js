@@ -61,7 +61,7 @@ function drawn(t, { list, at, cards, clicks }) {
     );
   return section(
     REVIEWS.id,
-    heading(t, REVIEWS.id, REVIEWS.name, list.length),
+    heading(t, REVIEWS.id, REVIEWS.name, list.length, null, REVIEWS.says),
     rows((ROW - 20) / 2, ...shown.map(row)),
   ).when(over, (e) =>
     e.child(

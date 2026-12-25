@@ -311,7 +311,7 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
       h_flex()
         .gap(20)
         .items_center()
-        .child(heading(t, groups[0].id, groups[0].name))
+        .child(heading(t, groups[0].id, groups[0].name, null, null, groups[0].says))
         .child(
           line(all[0], at.main - textPx(groups[0].name, LEAD * MEDIUM) - 20)
             .flex_1()
@@ -327,7 +327,7 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
       groups.map((group) =>
         section(
           group.id,
-          heading(t, group.id, group.name, group.rows.length),
+          heading(t, group.id, group.name, group.rows.length, null, group.says),
           rows((ROW - 20) / 2, ...group.rows.map((row) => line(row))),
         ),
       ),

@@ -338,11 +338,9 @@ test("a row says what it is and how long it has waited, over your own pull reque
     }),
     id = "review-https://x/pull/7",
     whole = text(side.render(cx));
-  assert.ok(
-    whole.indexOf("Waiting for your review") > 0 &&
-      whole.indexOf("Waiting for your review") < whole.indexOf("Your pull requests"),
-  );
-  assert.equal(text(row("section-reviews")), "Waiting for your review1");
+  assert.ok(whole.indexOf("Reviews") > 0 && whole.indexOf("Reviews") < whole.indexOf("PRs"));
+  assert.equal(text(row("section-reviews")), "Reviews1");
+  assert.equal(row("section-reviews").tip, "Pull requests waiting for your review", "what one word leaves out");
   assert.equal(text(row(`work-${id}`)), "Add part 73 hours");
   row(`work-${id}`).handlers.on_click({}, cx);
   assert.deepEqual(opened, ["https://x/pull/7"]);

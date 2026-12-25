@@ -5443,7 +5443,7 @@ test("a heading over the list can still be drawn once the last of its rows is go
   const draw = () => text(side.sections.faces.get("pushes").draw(false, theme())),
     was = draw(),
     real = Date.now;
-  assert.match(was, /pushes1$/);
+  assert.match(was, /^Failed1$/);
   try {
     Date.now = () => at + 1000 * HOUR * 60_000;
     side.agents.tabMarks();
@@ -7218,15 +7218,11 @@ const READS = ["looks", "export", "nav"].map((task) => ({
   points: [],
 }));
 
-test("Worth a read stays as you left it, opens a doc, and isn't there while something waits on you", async () => {
+test("Reads stays as you left it, opens a doc, and isn't there while something waits on you", async () => {
   const page = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),
     { row, cx, side } = page,
     shown = () => READS.filter(({ path }) => row(`read-${path}`)).map(({ title }) => title);
-  assert.deepEqual(
-    [text(row("section-reads")), shown()],
-    ["Worth a read", []],
-    "closed until you open it, with no count",
-  );
+  assert.deepEqual([text(row("section-reads")), shown()], ["Reads", []], "closed until you open it, with no count");
   assert.equal(side.inbox.answers().open, 0);
   click(row("section-reads"), cx);
   cx.after.splice(0).forEach((fn) => fn(cx));
@@ -7261,7 +7257,7 @@ test("Worth a read stays as you left it, opens a doc, and isn't there while some
 test("the confetti bursts from the check in the heading, whatever closed lines are under it", async () => {
   for (const [name, more] of [
     ["nothing under it", { entries: () => [] }],
-    ["Worth a read", { entries: () => [], shared: { "tc.docs.reads": READS } }],
+    ["Reads", { entries: () => [], shared: { "tc.docs.reads": READS } }],
     ["Decided", {}],
     ["both", { shared: { "tc.docs.reads": READS } }],
   ]) {
@@ -7279,7 +7275,7 @@ test("the confetti bursts from the check in the heading, whatever closed lines a
   }
 });
 
-test("Decided and Worth a read share the Inbox's height, and an open Decided keeps a row in sight", async () => {
+test("Decided and Reads share the Inbox's height, and an open Decided keeps a row in sight", async () => {
   const LINE = 66;
   for (const decided of [null, "closed", "open"])
     for (const reads of [null, "closed", "open"])

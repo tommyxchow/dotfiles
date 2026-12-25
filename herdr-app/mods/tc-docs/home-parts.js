@@ -7,6 +7,7 @@ import { figures } from "./shared/figures.js";
 import { noLoneWord, twoLines, wordLines } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights, lit, shy } from "./shared/motion.js";
+import { tipOn } from "./shared/tip.js";
 import { LEAD, REACH } from "./home-style.js";
 
 // What the page says in place of the sidebar's facts, once those are known to be old.
@@ -24,7 +25,7 @@ export const signIcon = (t, sign) => (sign ? [icon(SIGNS[sign][0], t[SIGNS[sign]
 export { goToSession as goTo } from "./shared/doc-session.js";
 
 // A section's name, how many it has, and a way to all of them at the end, there while the pointer is on the heading.
-export function heading(t, id, name, many = null, more = null) {
+export function heading(t, id, name, many = null, more = null, says = null) {
   const words = [
     div().flex_none().font_semibold().text_color(t.foreground).child(name),
     many !== null &&
@@ -54,6 +55,7 @@ export function heading(t, id, name, many = null, more = null) {
     .items_center()
     .text_size(LEAD)
     .when(Boolean(more), (e) => e.mx(-REACH).px(REACH).on_hover(t.motion.hovering(by)))
+    .map(tipOn(t, by, says))
     .child(lead.gap(8).flex_none().items_center().children(words))
     .children(
       [changedDot(t, `home-${id}`)].filter(Boolean).map((dot) =>

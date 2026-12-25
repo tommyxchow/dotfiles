@@ -46,7 +46,7 @@
 //   `activity=<kind>/<id>` with one of those open, and `report=<id>` with its whole report.
 //   `mark-read=<path>` and `mark-done=<path>` mark a doc without showing it, several at once with a |
 //   between them; Herdr's log says which paths aren't docs, or fit more than one.
-//   `wave-off=<path>` keeps one out of the Inbox's "Worth a read" for good, and `wave-back=<path>` lets it in again.
+//   `wave-off=<path>` keeps one out of the Inbox's "Reads" for good, and `wave-back=<path>` lets it in again.
 //   `read-worth=<path>` is a press there: `read`, and it won't be back.
 // - Icons are Lucide's (ISC).
 
@@ -1144,7 +1144,7 @@ export default class Docs extends View {
       cx.notify();
       return;
     }
-    // A press in the Inbox's "Worth a read". The page counts one as opened only once something moves over it, and a press is enough here.
+    // A press in the Inbox's "Reads". The page counts one as opened only once something moves over it, and a press is enough here.
     if (command.startsWith("read-worth=")) {
       const path = command.slice(11),
         doc = this.named(path);
