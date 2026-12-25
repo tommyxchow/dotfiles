@@ -299,6 +299,7 @@ test("the summary comes from the pull request, then the commits, then the sessio
 
 test("a pull request's template leaves its comments and test plan out", () => {
   assert.equal(pullText("<!-- Say why -->\nIt was slow.\r\n\r\n## Test plan\n- [ ] click it"), "It was slow.");
+  assert.equal(pullText("It was slow.\n\n## How it was checked\n- [x] click it"), "It was slow.");
   assert.equal(
     pullText("It was slow.\n\n## Screenshots\n![a](a.png)\n### Dark\nb\n\n## Breaking changes\nThe key is renamed."),
     "It was slow.\n\n## Breaking changes\nThe key is renamed.",
