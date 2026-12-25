@@ -1,9 +1,11 @@
 // What leaves the app for a browser or another program, and the arrow that says so: ↗ at the end of a row, a button or a menu's item.
 // A link in the middle of a sentence has none, since a page of them would be all arrows, and neither does anything that opens in Herdr.
+// So a pull request whose repo has a folder here has none either: it opens in Changes (open-pull.js).
 // Every address is opened from here, and a test fails on one that isn't (outward.test.mjs), so a new way out can't be without its arrow.
 
 import { svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
+import { openPull, staysHere } from "./open-pull.js";
 
 const ARROW = "mods/tc-docs/arrow-up-right.svg";
 export const OUT_PX = 12;
@@ -16,8 +18,13 @@ export const usesProgram = (path) => FOR_PROGRAMS.test(path);
 // A folder opens in the system's own window, and a link to one is known by the slash it ends in. A path that isn't whole is only copied.
 const isWhole = (link) => /^(?:[a-z]:|file:|~?[\\/])/i.test(link);
 export const isOut = (link) =>
-  isWeb(link) || (isWhole(link ?? "") && (usesProgram(link.replace(/#[^/]*$/, "")) || /[\\/]$/.test(link)));
-export const openOut = (url, cx) => cx.open_url(url);
+  isWeb(link)
+    ? !staysHere(link)
+    : isWhole(link ?? "") && (usesProgram(link.replace(/#[^/]*$/, "")) || /[\\/]$/.test(link));
+// `from` is what openPull takes, for the session its comments go to.
+export const openOut = (url, cx, from) => {
+  if (!openPull(url, from)) cx.open_url(url);
+};
 // Its page itself, from where it's shown here already.
 export const openPage = (url, cx) => cx.open_url(url);
 

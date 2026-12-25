@@ -23,7 +23,7 @@ import { named as naming, namedPx, tipNaming, whoAre } from "./shared/session-li
 import { whoHas } from "./shared/failures.js";
 import { failureCard, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
 import { goTo, heading, icon, pressable, rows, section } from "./home-parts.js";
-import { OUT_GAP, outArrow } from "./shared/outward.js";
+import { OUT_GAP, isOut, outArrow } from "./shared/outward.js";
 import { LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
 
 // How it stands now, in words, and the color they take.
@@ -318,7 +318,7 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
       )
       .children(
         !code
-          ? [row.url ? outArrow(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12)]
+          ? [isOut(row.url) ? outArrow(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12)]
           : row.address
             ? [
                 trade(t, `loose-${row.id}`, null, {

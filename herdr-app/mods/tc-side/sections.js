@@ -67,7 +67,7 @@ import { stateColor, stateMark, stepState } from "./shared/work-states.js";
 import { tookLine } from "./shared/took-view.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { LINKS, linkKey } from "./shared/links.js";
-import { OUT_PX, outArrow } from "./shared/outward.js";
+import { OUT_PX, isOut, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
@@ -459,7 +459,7 @@ export class Sections {
           .justify_center()
           .children(
             !code
-              ? [row.url ? outArrow(t) : svg("mods/tc-docs/arrow-right.svg").size(OUT_PX).text_color(t.dim)]
+              ? [isOut(row.url) ? outArrow(t) : svg("mods/tc-docs/arrow-right.svg").size(OUT_PX).text_color(t.dim)]
               : row.address
                 ? [
                     trade(t, `work-${row.id}`, null, {

@@ -422,3 +422,30 @@ test("a look at git, the badges or the computers that finds nothing new draws no
   host.state.exec = checkout({ badge: { pr: "#12 merged", added: "", removed: "" } });
   assert.equal(await look(), first + 1, "and only the badge is new here");
 });
+
+test("a pull request of a repo with a space here opens beside you, since its folder is known from git", async () => {
+  const { staysHere } = await loadMod("../shared/open-pull.js"),
+    answers = checkout();
+  let asked = 0;
+  host.reset({
+    spaces: [{ id: "s1", name: "api", folder: FOLDER, active: true, tabs: [] }, OTHER],
+    exec: async (command, args) => {
+      if (args.join(" ") !== "remote -v") return answers(command, args);
+      asked++;
+      return { code: 0, stdout: `origin\t${"git@github.com:ada/api.git"} (fetch)\n`, stderr: "" };
+    },
+  });
+  const { SpaceList } = await loadMod("tc-side/spaces.js"),
+    { cx, settle } = context(),
+    list = new SpaceList(cx, true),
+    look = async () => {
+      list.refreshGit([JSON.stringify([null, FOLDER])], cx);
+      await settle();
+    };
+  assert.ok(!staysHere("https://github.com/ada/api/pull/12"));
+  await look();
+  assert.ok(staysHere("https://github.com/ada/api/pull/12"));
+  assert.ok(!staysHere("https://github.com/ada/web/pull/12"));
+  await look();
+  assert.equal(asked, 1, "its remotes seldom change, so they're asked for now and then");
+});
