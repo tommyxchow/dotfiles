@@ -386,6 +386,45 @@ const without = (n) => (text) => text.split("\n").toSpliced(n, 1).join("\n"),
       .split("\n")
       .toSpliced(n, 1, `${lineOf(text, n)} // Rounds down`)
       .join("\n");
+// The card of a line, as if Git and the notes had said this.
+const WROTE = {
+  commit: {
+    ...{ sha: "c".repeat(40), line: 4, path: "src/invoice.js", author: "Sam Lee", at: Date.now() - 26 * 3_600_000 },
+    subject: "fix(invoice): the total rounds each line once (#41)",
+  },
+  by: "nav",
+  ask: "The total on an invoice is a cent off now and then",
+  doc: "docs/invoice/plan.md",
+  why: "Each line was rounded and then the sum again, so a bill with many small lines came out a cent high.",
+};
+// What a press in the open file's code does, once that's read.
+const inCode = (then, path = INVOICE) => ({
+  later: (it, cx) => {
+    it.show({ path }, cx);
+    cx.spawn(async (cx) => {
+      while (!it.code?.layout) await cx.sleep(20);
+      then(it, cx);
+      cx.notify();
+    });
+  },
+});
+const wroteLine = (line, said) =>
+  inCode((it, cx) => it.who.card.open({ line, lit: true, draw: (t) => it.who.draw(t, it.file, said) }, cx));
+const HISTORY = {
+  note: "3 commits",
+  rows: [
+    "fix(invoice): the total rounds each line once (#41)",
+    "feat(invoice): a line can have a discount",
+    "start",
+  ].map((subject, i) => ({
+    key: `${i}`,
+    sha: `${i}`.repeat(40),
+    author: "Sam Lee",
+    at: Date.now() - (i * 40 + 26) * 3_600_000,
+    subject,
+    path: "",
+  })),
+};
 const FILES_PAGE = {
   id: "files-page",
   name: "Files",
@@ -415,6 +454,20 @@ const FILES_PAGE = {
     part("Both versions", [
       files("In lines apart", [336, 420], shop(CHANGED), typedIn({ from: without(8), to: adds(4), both: true })),
       files("In the same line", [900, 420], shop(CHANGED), typedIn({ from: without(4), to: adds(4), both: true })),
+    ]),
+    part("Who wrote a line", [
+      files("With what was asked for", [336, 560], shop(CHANGED), wroteLine(3, WROTE)),
+      files(
+        "Nobody noted who asked",
+        [336, 560],
+        shop(CHANGED),
+        wroteLine(3, { ...WROTE, by: null, ask: null, doc: null }),
+      ),
+      files("In no commit yet", [336, 560], shop(CHANGED), wroteLine(3, { loose: true })),
+      files("Near the foot", [336, 300], shop(CHANGED), wroteLine(5, WROTE)),
+      files("A file's history", [900, 420], shop(CHANGED), {
+        ...inCode((it, cx) => it.side.open({ ...it.history.list(it.file), load: async () => HISTORY }, cx)),
+      }),
     ]),
     part("Finding a file", [
       files("Go to file", [336, 420], shop(CHANGED), { later: (it, cx) => it.runCommand("quick-open=in", cx) }),

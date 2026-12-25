@@ -334,6 +334,7 @@ export class Reader {
       { root, on, base, branch, hasHead, options } = panel,
       { compare } = options;
     const unpushed = compare === "unpushed",
+      isOne = compare === "commit",
       ahead = (unpushed || compare === "branch") && base?.ahead > 0;
     const log = hasHead
       ? await exec(
@@ -342,13 +343,17 @@ export class Reader {
             "--no-optional-locks",
             "log",
             `--format=${COMMIT_FORMAT}`,
-            ...(!ahead ? ["-1"] : unpushed ? ["HEAD", "--not", "--remotes"] : [`${base.sha}..HEAD`]),
+            ...(!ahead
+              ? ["-1", ...(isOne ? [options.commit] : [])]
+              : unpushed
+                ? ["HEAD", "--not", "--remotes"]
+                : [`${base.sha}..HEAD`]),
           ],
           { cwd: root, on },
         ).catch(() => null)
       : null;
     const all = log?.code === 0 ? parseCommits(log.stdout) : [],
-      commits = ahead || compare === "last" ? all : [];
+      commits = ahead || isOne || compare === "last" ? all : [];
     const pull = ahead && !unpushed && !on ? await this.readPull(root, branch, first, cx) : null;
     const { target } = panel.location(),
       said = commits.length ? null : await this.readSaid(target, all[0]?.at ?? 0);
@@ -360,7 +365,7 @@ export class Reader {
         pull,
         said: said?.said,
         session: said?.session,
-        loose: panel.loose ?? 0,
+        loose: isOne ? 0 : (panel.loose ?? 0), // What isn't committed is no part of it.
       }),
       compare,
       of: commits.length || pull ? undefined : target,

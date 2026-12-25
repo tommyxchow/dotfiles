@@ -189,7 +189,8 @@
 //   Every icon is in the list all our panels share (herdr-app/icons.mjs).
 // - What isn't on GitHub yet: Unpushed among the compare choices is the commits no remote has, and nothing that's not in one.
 // - Opened by a press on a row elsewhere, like one under Unpushed, the side's copy shows that folder and that change until its ×, the
-//   same press again, or another session picked (shared/open-changes.js, `visit`).
+//   same press again, or another session picked (shared/open-changes.js, `visit`). Such a press can be for one commit by itself, as
+//   from the card of a line in Files, and then none of the compare choices is picked.
 // - Open in Files: a file header button shows the file in tc-files, on the same
 //   session, at the first line on screen (handed over through shared state); its
 //   "Back to changes" hands the session and file back the same way. From a Changes
@@ -561,7 +562,8 @@ const lastLayout = () => {
   }
 };
 // What a look at a folder answers.
-const asks = ({ compare, hideWhitespace }) => `${compare} ${Boolean(hideWhitespace)}`;
+const asks = ({ compare, commit, hideWhitespace }) =>
+  `${compare} ${compare === "commit" ? commit : ""} ${Boolean(hideWhitespace)}`;
 const listHeight = (count, most) => (count <= most ? Math.max(count, 1) * ROW + 12 : 6 + (most + 0.5) * ROW);
 
 // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie):
@@ -734,15 +736,20 @@ async function treeOf(git, [first, ...rest]) {
 }
 
 // What the diff runs against, by the Compare option.
-async function compareBase(git, compare, head, memo) {
+async function compareBase(git, { compare, commit }, head, memo) {
   if (compare === "branch") return branchBase(git, head, memo);
   if (compare === "unpushed") return unpushedBase(git, head, memo);
   if (compare === "uncommitted") return { sha: "HEAD" };
-  const parent = await git(["rev-parse", "--verify", "--quiet", "HEAD~1^{commit}"]);
-  return { sha: parent.code === 0 ? "HEAD~1" : EMPTY_TREE };
+  const one = compare === "commit" ? commit : "HEAD",
+    parent = await git(["rev-parse", "--verify", "--quiet", `${one}~1^{commit}`]);
+  return { sha: parent.code === 0 ? `${one}~1` : EMPTY_TREE, ...(compare === "commit" && { to: commit }) };
 }
 
 const COMPARE_LABELS = { branch: "Branch", unpushed: "Unpushed", uncommitted: "Uncommitted", last: "Last commit" };
+// One commit by its name, which only a press elsewhere asks for, like the card of a line in Files. None of those choices is it.
+const ONE_COMMIT = "One commit";
+const canShow = ({ compare, commit }) =>
+  COMPARE.includes(compare) || (compare === "commit" && /^[0-9a-f]{7,64}$/.test(commit ?? ""));
 const COMPARE_TIPS = { unpushed: "Commits that aren't on GitHub yet" };
 const staysOn = ({ cwd, on, target }) => ({ folder: cwd, on, target });
 // The file and line a press asked for, as the next load opens it, or null.
@@ -784,6 +791,7 @@ const EMPTY_TEXT = {
   unpushed: "Every commit here is on GitHub",
   uncommitted: "No uncommitted changes",
   last: "The last commit changed no files",
+  commit: "This commit changed no files",
 };
 // Where else to look when there's nothing in the picked one.
 const EMPTY_WAY = {
@@ -953,13 +961,13 @@ export default class Changes extends View {
       this.lastFocus = handoff.location ?? null;
       this.wantOpen = handoff.open ? { path: handoff.open, line: handoff.line, revealed: handoff.revealed } : null;
       if (handoff.view) this.looseView = handoff.view;
-      this.borrow(handoff.compare);
+      this.borrow(handoff);
       if (handoff.compare) this.staysOn = staysOn(handoff.location);
     } else if (props()?.bare !== true) {
       const from = openedOn("tc-changes");
       this.lastFocus = from && { cwd: from.cwd, on: from.on, target: from.target };
       this.wantOpen = wantedBy(from);
-      this.borrow(from?.compare);
+      this.borrow(from ?? {});
       if (from?.compare) this.staysOn = staysOn(from);
     }
     // Pending comments start folded to their header row, so the list doesn't take the diff's height.
@@ -1142,12 +1150,12 @@ export default class Changes extends View {
   // As saved, but comparing as that press asked, which is never saved.
   optionsOf(visit) {
     const saved = readOptions(localStorage.getItem("options"));
-    return visit && COMPARE.includes(visit.compare) ? { ...saved, compare: visit.compare } : saved;
+    return visit && canShow(visit) ? { ...saved, compare: visit.compare, commit: visit.commit } : saved;
   }
-  borrow(compare) {
-    if (!COMPARE.includes(compare)) return;
+  borrow({ compare, commit }) {
+    if (!canShow({ compare, commit })) return;
     this.lent = true;
-    this.options = { ...this.options, compare };
+    this.options = { ...this.options, compare, commit };
   }
   // Another press, or the end of one. The folder it's in is `location`'s, so this is about what of it shows.
   followVisit(cx) {
@@ -1157,7 +1165,7 @@ export default class Changes extends View {
     this.visitAt = at;
     const options = this.optionsOf(visit),
       sameFolder = this.key() === this.context?.key,
-      changed = options.compare !== this.options.compare;
+      changed = asks(options) !== asks(this.options);
     if (changed) this.options = options;
     if (visit?.path) this.wantOpen = wantedBy(visit);
     // A new folder's load starts in this same draw.
@@ -2744,6 +2752,7 @@ export default class Changes extends View {
       pinned: visit ? null : this.pinned,
       location: this.location(),
       compare: visit ? this.options.compare : null,
+      commit: visit ? this.options.commit : null,
       view,
       open,
       line: place?.line ?? null,
@@ -3199,7 +3208,7 @@ export default class Changes extends View {
             hasHead,
             commit,
             branch,
-            base: hasHead ? await compareBase(git, options.compare, commit, (context.branchBase ??= {})) : null,
+            base: hasHead ? await compareBase(git, options, commit, (context.branchBase ??= {})) : null,
           };
         });
         asked.catch(() => {}); // Thrown where it's awaited, if this look gets that far.
@@ -3840,7 +3849,7 @@ export default class Changes extends View {
     const [to, label] = this.onlySpace
       ? [null, "Show whitespace changes"]
       : this.hasHead
-        ? EMPTY_WAY[this.options.compare]
+        ? (EMPTY_WAY[this.options.compare] ?? [])
         : [];
     return notice(
       this.emptyText(),
@@ -5357,7 +5366,7 @@ export default class Changes extends View {
       visit = this.visit(),
       pinned = visit ? null : this.pinned,
       following = { target: here.target, folder: this.root ?? here.cwd };
-    const picked = COMPARE_LABELS[this.options.compare],
+    const picked = COMPARE_LABELS[this.options.compare] ?? ONE_COMMIT,
       pickerPx = this.picker.px(sessions, pinned, following);
     // A part with nothing to say, like the base on a branch with nothing ahead, is 0 wide.
     const viewPx = switchPx(VIEWS.map(({ label }) => label));

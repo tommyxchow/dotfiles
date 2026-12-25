@@ -955,6 +955,69 @@ test("code follows its file as it changes, at the line you're on, and says so on
   assert.equal(panel.code.value(), old);
 });
 
+test("a press on a line says who wrote it and leads to its commit, and dragging, a second press or Esc never leaves the card up", async () => {
+  const sha = "a".repeat(40),
+    asked = [];
+  let blamed = `${sha} 7 2 1\nauthor Sam Lee\nauthor-time 1766600000\nsummary fix(nav): it holds still\nfilename old/a.js\n\ttwo`;
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/a.js": "one\ntwo\nthree\n" }),
+    { exec } = host.state;
+  panel.handle = { focus() {} };
+  host.state.exec = async (cmd, args, options) => {
+    if (args.includes("blame"))
+      return (
+        asked.push(args), { code: blamed ? 0 : 128, stdout: blamed, stderr: "fatal: no such path 'a.js' in HEAD" }
+      );
+    if (args.includes("--format=%B")) return { code: 0, stdout: "fix(nav): it holds still\n\nIt jumped.", stderr: "" };
+    if (cmd === "node")
+      return { code: 0, stdout: JSON.stringify({ by: "nav", ask: "Stop the nav jumping", doc: null, why: null }) };
+    return exec(cmd, args, options);
+  };
+  await run((cx) => panel.show({ path: "a.js" }, cx));
+  draw();
+  const at = (line, x = 60) => ({
+    local_position: { x, y: 6 + (line - 0.5) * panel.code.layout.pitch },
+    pressed_button: "left",
+    click_count: 1,
+  });
+  const code = () => find(draw(), "code").handlers,
+    press = async (from, to = from) => {
+      await run((cx) => code().on_mouse_down(from, cx));
+      if (to !== from) await run((cx) => code().on_window_mouse_move(to, cx));
+      await run((cx) => code().on_window_mouse_up(to, cx));
+    },
+    card = () => findAll(draw(), (n) => String(n.elementId).startsWith("code-card-"))[0] ?? null;
+  await press(at(2));
+  assert.equal(
+    asked[0].find((arg) => /^\d+,/.test(arg)),
+    "2,2",
+  );
+  const words = text(card());
+  for (const said of [/It holds still/, /nav, /, /Stop the nav jumping/]) assert.match(words, said);
+  assert.doesNotMatch(words, /It jumped/, "what was asked says why already");
+
+  await run((cx) => find(draw(), "who-commit").handlers.on_click({}, cx));
+  const { commit, path, line } = host.state.shared["tc-changes.tabFrom"]; // With no side here, it's in a tab.
+  assert.deepEqual([commit, path, line], [sha, "old/a.js", 7]);
+  assert.equal(panel.who.card.isUp, false);
+
+  await press(at(2));
+  await press(at(2));
+  assert.equal(panel.who.card.isUp, false, "the same line again");
+  await press(at(1, 60), at(3, 90));
+  assert.equal(panel.who.card.isUp, false, "picking words");
+  await press(at(1));
+  assert.equal(panel.who.card.isUp, true);
+  await run((cx) => find(draw(), "files").handlers.on_key_down({ key: "escape", keystroke: "escape" }, cx));
+  assert.equal(panel.who.card.isUp, false);
+
+  blamed = "";
+  await press(at(1));
+  assert.match(text(card()), /Not in a commit yet/);
+  assert.equal(find(draw(), "who-history"), null);
+  await run((cx) => panel.show({ path: "a.js" }, cx));
+  assert.equal(card(), null, "it goes with its file");
+});
+
 test("a search hit a page leaves out opens as code at its line, and one it shows opens the page", async () => {
   const text = [
     "---",

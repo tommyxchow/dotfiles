@@ -42,9 +42,15 @@ function inSight() {
 }
 const plain = (folder) => folder?.replaceAll("\\", "/"); // A space and a session can write the same one either way on Windows.
 // Whether this code is in sight, whatever asked for it, so its row looks pressed after a press on its count too.
-export const isChangeShown = ({ folder, on = null, compare = "branch" }) => {
+export const isChangeShown = ({ folder, on = null, compare = "branch", commit = null }) => {
   const shown = inSight();
-  return shown !== null && plain(shown.folder) === plain(folder) && shown.on === on && shown.compare === compare;
+  return (
+    shown !== null &&
+    plain(shown.folder) === plain(folder) &&
+    shown.on === on &&
+    shown.compare === compare &&
+    (shown.commit ?? null) === commit
+  );
 };
 
 let tabbed = null; // The last one opened in a tab, as { id, space }.
@@ -54,12 +60,21 @@ const changesInFront = () => {
   return held.length > 0 && held.every(({ mod }) => mod === "tc-changes");
 };
 
-// `compare` is one of COMPARE in tc-changes/diff.js.
-export function openChange({ id, folder, on = null, target = null, compare = "branch", path = null, line = null }) {
+// `compare` is one of COMPARE in tc-changes/diff.js, or "commit" for just the one `commit` names.
+export function openChange({
+  id,
+  folder,
+  on = null,
+  target = null,
+  compare = "branch",
+  commit = null,
+  path = null,
+  line = null,
+}) {
   const was = shownChange();
   // The same again closes it. One of its files is a place to go in it, and another session in that folder is who its comments go to.
   if (
-    isChangeShown({ folder, on, compare }) &&
+    isChangeShown({ folder, on, compare, commit }) &&
     (!path || was.path === path) &&
     (!target || !was.target || was.target === target)
   ) {
@@ -71,14 +86,14 @@ export function openChange({ id, folder, on = null, target = null, compare = "br
     // A layout with no side has it in a tab. A second press while that's in front has nothing to add.
     if (tabbed?.id === id && tabbed.space === spaceNow() && changesInFront()) return;
     tabbed = { id, space: spaceNow() };
-    openChangesOf({ cwd: folder, on, target, compare, path, line });
+    openChangesOf({ cwd: folder, on, target, compare, commit, path, line });
     return;
   }
   // From one change to the next, the way back is still to where you were before the first, and so it is for the same one after a look at
   // one of its files in Files. From such a file to another change it's to that file, whose folder is the one `was` is on.
   const again = inSight() || (was?.id === id && !now.hidden),
     back = again ? was.back : { ...now, ...(was && !now.hidden && { was }) };
-  keep({ id, folder, on, target, compare, path, line, back, at: Date.now() });
+  keep({ id, folder, on, target, compare, ...(commit && { commit }), path, line, back, at: Date.now() });
   run("layout.select", { stack: BODY, child: CHANGES });
   if (now.hidden) run("layout.show", { id: PANEL });
 }

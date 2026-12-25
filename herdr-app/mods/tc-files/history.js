@@ -1,0 +1,66 @@
+// Every commit a file has had, in the tree's place (side-list.js). A press opens that one in Changes, at this file.
+
+import { div } from "gpui-kit";
+import { v_flex } from "gpui-base";
+import { exec } from "herdr";
+import { count, day } from "./shared/format.js";
+import { TEXT } from "./shared/look.js";
+import { isChangeShown, openChange } from "./shared/open-changes.js";
+import { row as listRow } from "./shared/row.js";
+import { basename } from "./shared/sessions.js";
+import { HISTORY_MOST, historyArgs, parseHistory, titleOf } from "./blame.js";
+
+export const TALL = 46; // Two lines of words.
+
+export class History {
+  constructor(panel) {
+    this.panel = panel;
+  }
+  open(file, cx) {
+    this.panel.side.open(this.list(file), cx);
+  }
+  list(file) {
+    const { panel } = this,
+      on = panel.onOf(file),
+      { cwd: folder, target } = panel.location(),
+      dir = file.abs.replace(/[\\/][^\\/]*$/, "") || "/",
+      change = ({ sha, path }) => ({ id: `history-${sha}`, folder, on, compare: "commit", commit: sha, path, target });
+    return {
+      kind: "history",
+      title: basename(file.path),
+      empty: "No commit has this file yet",
+      front: true,
+      tall: TALL,
+      load: async () => {
+        const { code, stdout } = await exec("git", historyArgs(basename(file.abs)), { cwd: dir, on });
+        if (code !== 0) throw new Error("Couldn't read this file's history");
+        const rows = parseHistory(stdout).map((one) => ({ ...one, key: one.sha }));
+        return {
+          rows,
+          note: rows.length < HISTORY_MOST ? count(rows.length, "commit") : `Last ${count(rows.length, "commit")}`,
+        };
+      },
+      isOn: (one) => isChangeShown(change(one)),
+      go: (one) => openChange(change(one)),
+      row: historyRow,
+    };
+  }
+}
+
+export const historyRow = (t, { subject, author, at }, on) =>
+  listRow(t, on)
+    .h(TALL)
+    .child(
+      v_flex()
+        .flex_1()
+        .min_w(0)
+        .text_size(TEXT)
+        .line_height(1.4)
+        .child(div().truncate().child(titleOf(subject)))
+        .child(
+          div()
+            .truncate()
+            .text_color(on ? t.muted : t.dim)
+            .child(`${day(at, { time: true })}, ${author}`),
+        ),
+    );

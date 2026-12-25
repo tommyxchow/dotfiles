@@ -50,6 +50,7 @@ export class CodeView {
     this.left = 0; // How far it's scrolled sideways, where lines don't wrap.
     this.width = width;
     this.under = [];
+    this.lit = null; // The line a card is about, from 0.
   }
 
   // ---- what Herdr's box can be asked too
@@ -114,6 +115,12 @@ export class CodeView {
     const { row } = this.layout.at(this.y + this.layout.pitch - 1),
       line = this.code.lineAt(row);
     return this.code.rowOf(line) < row && line < this.code.count - 1 ? line + 1 : line;
+  }
+  // Where a line starts and ends in the view, in px from its top.
+  boxOf(line) {
+    const { layout, code } = this,
+      top = layout.topOfLine(line) - this.y;
+    return { top, foot: top + (code.rowOf(line + 1) - code.rowOf(line)) * layout.pitch };
   }
   goTo(y) {
     this.goal = { y: Math.max(0, y) };
@@ -202,8 +209,9 @@ export class CodeView {
     this.under = under;
   }
 
-  // `heard` is what the panel does with a press.
-  draw(t, cx, { width, press = () => {}, moved = () => {} }) {
+  // `press`, `clicked` and `moved` are what the panel does with those: a click is a press that picked nothing, and says its line. `scrolled` hears
+  // the code go up or down, and `over` gives what stands over it.
+  draw(t, cx, { width, press = () => {}, clicked = () => {}, moved = () => {}, scrolled = () => {}, over = () => [] }) {
     this.width = width;
     this.lay(cx);
     const { layout } = this,
@@ -245,8 +253,15 @@ export class CodeView {
         this.drag(e, cx);
         moved(e, cx);
       })
-      .on_window_mouse_up("left", (e, cx) => this.drop(cx))
-      .on_scroll_wheel((e, cx) => this.sideways(e.delta.x / zoom(), cx))
+      .on_window_mouse_up("left", (_e, cx) => {
+        const { drags, caret, anchor } = this;
+        this.drop(cx);
+        if (drags?.click && caret.line === anchor.line && caret.at === anchor.at) clicked(caret.line, cx);
+      })
+      .on_scroll_wheel((e, cx) => {
+        this.sideways(e.delta.x / zoom(), cx);
+        if (e.delta.y) scrolled(cx);
+      })
       .child(this.ruler(font, size))
       .child(
         v_virtual_list(
@@ -265,7 +280,8 @@ export class CodeView {
           .overflow_y_scroll(),
       )
       .children(scrollBar(t, "code-lines", this.scroll))
-      .children(this.sideBar(t));
+      .children(this.sideBar(t))
+      .children(over(this));
   }
 
   // How wide a letter is, which only drawing some says. It's out of sight.
@@ -301,6 +317,7 @@ export class CodeView {
     const { layout, code } = this,
       { pitch, t } = look,
       box = div().relative().w_full().h(tall).overflow_hidden(),
+      behind = [],
       words = [],
       numbers = [];
     let row = layout.at(y).row;
@@ -311,6 +328,7 @@ export class CodeView {
         top = layout.topOf(row) - y;
       const { texts, odd, numbers: said } = code.texts(row, to);
       const put = (el, text) => el.absolute().top(top).left(0).whitespace_nowrap().child(text);
+      behind.push(...this.litUp(look, row, to, top));
       numbers.push(put(div(), said).left(LEFT).text_color(t.muted));
       words.push(...this.picked(look, row, to, top), ...this.guides(look, row, to, top));
       for (const one of code.squares(row, to))
@@ -347,6 +365,7 @@ export class CodeView {
       .map(look.font)
       .text_size(look.size)
       .line_height(`${pitch}px`)
+      .children(behind)
       .children(numbers)
       .child(
         div()
@@ -358,6 +377,22 @@ export class CodeView {
           .overflow_hidden()
           .child(div().absolute().top(0).bottom(0).left(-this.left).w(100_000).children(words)),
       );
+  }
+  // The line a card is about, from edge to edge.
+  litUp({ t, pitch }, from, to, top) {
+    if (this.lit === null || this.lit >= this.code.count) return [];
+    const first = Math.max(from, this.code.rowOf(this.lit)),
+      end = Math.min(to, this.code.rowOf(this.lit + 1));
+    if (end <= first) return [];
+    return [
+      div()
+        .absolute()
+        .top(top + (first - from) * pitch)
+        .left(0)
+        .right(0)
+        .h((end - first) * pitch)
+        .bg(t.hover),
+    ];
   }
   // What's picked, behind the words.
   picked({ t, pitch }, from, to, top) {
@@ -481,7 +516,7 @@ export class CodeView {
     } else {
       this.caret = at;
       if (!e.modifiers?.shift) this.anchor = at;
-      this.drags = {};
+      this.drags = { click: !e.modifiers?.shift };
     }
     cx.notify();
   }

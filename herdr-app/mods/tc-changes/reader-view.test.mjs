@@ -1340,6 +1340,25 @@ test("opened in a tab, it's the same folder and comparison, over a session pinne
   await borrowed.settle();
 });
 
+test("one commit by its name is what that one changed, with its own words, and a press on another goes to that", async () => {
+  const [last, before] = git("log", "--format=%H", "-2").trim().split("\n"),
+    changed = (sha) => git("diff", "--name-only", `${sha}~1`, sha).trim().split("\n"),
+    says = (sha) => git("log", "-1", "--format=%s", sha).trim(),
+    page = await open({ spaces: SPACES, shared: pressed("commit", { commit: before }) }),
+    paths = () => page.panel.files.map(({ path }) => path);
+  assert.deepEqual(paths(), changed(before));
+  assert.ok(text(page.draw()).includes(page.panel.reader.page.summary.title));
+  assert.equal(page.panel.reader.page.summary.from, "commit");
+  assert.doesNotMatch(text(page.draw()), /uncommitted changes/, "what's in no commit isn't in this one");
+  host.state.shared = pressed("commit", { commit: last, at: Date.now() + 1 });
+  await page.settle(page.draw);
+  assert.deepEqual(paths(), changed(last));
+  assert.ok(says(last).endsWith(page.panel.reader.page.summary.title.slice(1)));
+
+  const none = await open({ spaces: SPACES, shared: pressed("commit", { commit: "--output=x" }) });
+  assert.equal(none.panel.options.compare, "branch", "and nothing but a commit's name");
+});
+
 test("Unpushed says why there's nothing in it: no remote, a branch gone after its merge, or no commit yet", async () => {
   const before = root,
     base = realpathSync.native(tempFolder("unpushed-none-")).replace(/\\/g, "/");

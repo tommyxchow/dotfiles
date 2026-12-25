@@ -31,6 +31,10 @@
 //   A file is cut at 400,000 characters. Over 100,000 the box has no colors, since they held the window for seconds. The line
 //   numbers sit close to the code and off the panel's edge, as in tc-changes' diff.
 // - A small square of it stands before each color the code names (shared/color-spots.js).
+// - A press on a line of code says who wrote it, in a card under the line (who-wrote.js, code-card.js): its commit, the session that made
+//   it and what that had been asked, which who-asked.mjs finds in this computer's activity log. From there one press opens the commit in
+//   Changes, the session's doc, or the file's history, in the tree's place (history.js, side-list.js). A second press on the line, Esc, a
+//   scroll or a press elsewhere takes it down.
 // - Page or Code: a Markdown file opens as a page, drawn as Docs draws one (shared/page.js), with a
 //   switch to its source, remembered for each file until the panel reloads. A link to another file
 //   opens it here, and Back returns to the page it was on, at the same place. A search's line is
@@ -203,6 +207,9 @@ import { CodePlace } from "./code-place.js";
 import { CodeView, LEFT, TOP, codePitch } from "./code-view.js";
 import { lastChanged, stretch } from "./edit.js";
 import { Editing, unsavedDot, wasOpen } from "./editing.js";
+import { History } from "./history.js";
+import { SideList } from "./side-list.js";
+import { WhoWrote } from "./who-wrote.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = (globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map());
@@ -468,6 +475,9 @@ export default class Files extends View {
     this.viewMenu = new Menu("view-menu", cx);
     this.fileMenu = new Menu("file-menu", cx);
     this.edit = new Editing(this, keeps);
+    this.who = new WhoWrote(this);
+    this.side = new SideList(this);
+    this.history = new History(this);
     this.pinned = null;
     this.pressAt = null; // When the press was whose folder it stays on, or null.
     this.handle = cx.focus_handle();
@@ -747,6 +757,7 @@ export default class Files extends View {
   }
 
   setView(view, cx) {
+    this.side.close();
     this.view = view;
     localStorage.setItem("view", view);
     if (!this.columned()) this.show(null, cx);
@@ -762,6 +773,7 @@ export default class Files extends View {
   }
 
   openQuick(text, cx) {
+    this.side.close();
     if (this.view !== "files" || (this.fileShown() && !this.columned())) this.setView("files", cx);
     if (text !== undefined) {
       this.quickInput.set_value(text);
@@ -771,6 +783,7 @@ export default class Files extends View {
   }
 
   openSearch(text, cx) {
+    this.side.close();
     if (this.view !== "search" || (this.fileShown() && !this.columned())) this.setView("search", cx);
     if (text !== undefined) {
       this.searchInput.set_value(text);
@@ -1006,6 +1019,8 @@ export default class Files extends View {
       next = this.key();
     const visiting = next !== this.context?.key;
     if (visiting) {
+      this.who.gone();
+      this.side.close();
       if (this.context) {
         this.saved.set(this.context.key, { folders: this.folders, file: this.file });
         this.file = null; // Saved with its scroll, so the page comes back where it was.
@@ -1269,6 +1284,8 @@ export default class Files extends View {
   // Opens a file ({path} under the shown folder, or {abs, path} from tc-changes), with an optional line to select.
   show(target, cx) {
     this.letOldGo(cx);
+    this.who.gone();
+    if (this.side.now) this.side.now.front = false;
     this.edit.leave(cx); // What's typed is kept before its editor goes.
     this.place?.leave();
     this.place = null;
@@ -2328,7 +2345,7 @@ export default class Files extends View {
 
   // A scroll area whose padding sits inside the scroll, so rows run to the border at both ends.
   // Rows of a virtual list can't hold their own click handlers, so the list hands over the row's key.
-  scrollList(t, id, count, keyOf, renderRange, onItem, scroll) {
+  scrollList(t, id, count, keyOf, renderRange, onItem, scroll, tall = ROW) {
     return div()
       .flex_1()
       .min_h(0)
@@ -2340,7 +2357,7 @@ export default class Files extends View {
           .inset_0()
           .map((el) => this.still.on(el))
           .child(
-            v_virtual_list(id, count, ROW, keyOf, renderRange)
+            v_virtual_list(id, count, tall, keyOf, renderRange)
               .size_full()
               .p(TREE_PAD)
               .on_item_click((key, cx) => {
@@ -2605,7 +2622,19 @@ export default class Files extends View {
 
   // The code, to read or to type in.
   codeBox(t, cx) {
-    const read = (view) => view.draw(t, cx, { width: this.fileWidth(), press: (e, cx) => this.pressCode(e, cx) });
+    const read = (view) => {
+      const { card } = this.who,
+        shows = view === this.code && !this.place;
+      if (!shows && card.isUp) this.who.close(cx);
+      view.lit = shows && card.isUp && card.now.lit ? card.now.line : null;
+      return view.draw(t, cx, {
+        width: this.fileWidth(),
+        press: (e, cx) => this.pressCode(e, cx),
+        clicked: (line, cx) => this.who.clicked(line, cx),
+        scrolled: (cx) => this.who.close(cx),
+        over: (view) => (shows ? card.draw(t, view) : []),
+      });
+    };
     if (!this.place) return read(this.code);
     const size = settings().font_size;
     return v_flex()
@@ -2629,6 +2658,7 @@ export default class Files extends View {
       );
   }
   pressCode(e, cx) {
+    this.who.press(e, cx);
     if (e.click_count === 2) this.edit.start(cx, true);
   }
 
@@ -3027,6 +3057,14 @@ export default class Files extends View {
             cx.stop_propagation();
             return;
           }
+          if (e.key === "escape" && (this.who.card.isUp || this.side.now) && !this.edit.now) {
+            if (this.who.card.isUp) this.who.close(cx);
+            else this.side.close();
+            this.handle.focus();
+            cx.stop_propagation();
+            cx.notify();
+            return;
+          }
           if (e.key === "escape" && this.edit.now && (this.edit.focused || this.edit.now.both)) {
             this.edit.escape(cx);
             cx.stop_propagation();
@@ -3062,7 +3100,15 @@ export default class Files extends View {
         })
         .child(this.header(t))
         .when(!this.columned(), (e) =>
-          e.child(this.fileShown() ? this.preview(t, cx) : searching ? this.searchView(t) : this.filesView(t)),
+          e.child(
+            this.side.isFront
+              ? this.side.view(t)
+              : this.fileShown()
+                ? this.preview(t, cx)
+                : searching
+                  ? this.searchView(t)
+                  : this.filesView(t),
+          ),
         )
         // h_flex centers its children, so each side takes the full height itself.
         .when(this.columned(), (e) =>
@@ -3078,7 +3124,7 @@ export default class Files extends View {
                   .flex_none()
                   .border_r(1)
                   .border_color(t.border)
-                  .child(searching ? this.searchView(t) : this.filesView(t)),
+                  .child(this.side.now ? this.side.view(t) : searching ? this.searchView(t) : this.filesView(t)),
               )
               .child(
                 v_flex()
