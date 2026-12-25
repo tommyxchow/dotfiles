@@ -233,7 +233,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
       // a branch with no folder here was only to try something, unless a session here pushed it.
       const isFailure = FAILURES.has(push.state) && !settled;
       if (isFailure && !own && !push.nightly && (push.away || settledBy.has(push.branch))) continue;
-      if (isFailure && !push.nightly) settledBy.add(push.branch);
+      if (isFailure && !push.nightly && !replaced) settledBy.add(push.branch); // One a newer push replaced says nothing.
       // A checkout's newest push is the one that tells where its work stands. One whose CI never ran proves nothing of those before it,
       // so a failure there still shows.
       const tells = mine && (push.state === "unrun" || (stands && replaced) ? `${mine} unrun` : mine),

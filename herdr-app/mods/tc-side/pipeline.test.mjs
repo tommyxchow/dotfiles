@@ -765,6 +765,21 @@ test("a failed push still shows after one GitHub had no machine for, until one p
   assert.deepEqual(on({ ...c, state: "passed" }, b, a), [["CI passed"]]);
 });
 
+test("a failed push that's no open session's still shows behind one a newer push took the place of", () => {
+  const pushes = [
+    push("c", "unrun", 1, { main: true }),
+    push("b", "stopped", 5, { main: true }),
+    push("a", "failed", 9, { main: true }),
+  ];
+  assert.deepEqual(
+    told({ pushes }).map((row) => [row.name, wordsOf(row)]),
+    [
+      ["Add a", "CI failed"],
+      ["Add c", "GitHub had no machine for CI"],
+    ],
+  );
+});
+
 test("a session's push that a newer one took the place of has still shipped, quietly", () => {
   const folders = { "/code/nav": folder("/code/nav", { made: made("b") }) },
     mine = push("b", "stopped", 5, { main: true });
