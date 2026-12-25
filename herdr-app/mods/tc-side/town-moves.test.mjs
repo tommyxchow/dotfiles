@@ -339,6 +339,17 @@ test("with the pointer resting there it starts as soon as it may, and again afte
   one.strip.movedAt = 0;
   tick();
   assert.ok(one.strip.moves.on, "back in the window with the pointer still there");
+  // Folded away under the pointer, nothing says that it left.
+  one.strip.leave();
+  for (let i = 0; i < 5; i++) {
+    one.draw();
+    await one.fire();
+  }
+  one.strip.moves.stop(one.cx);
+  one.strip.movedAt = 0;
+  assert.ok(one.strip.mayStart());
+  tick();
+  assert.equal(one.strip.moves.on, false, "unfolded, with the pointer elsewhere");
 });
 
 const spins = (turning) =>

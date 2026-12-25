@@ -189,6 +189,7 @@ export class TownStrip {
   leave() {
     this.form = this.shown = this.under = this.bubble = null;
     this.over = false;
+    this.rest = null; // Nothing says that the pointer left what's no longer there.
     this.states = new Map();
   }
 
