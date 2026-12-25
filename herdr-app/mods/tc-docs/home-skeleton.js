@@ -151,7 +151,6 @@ const LATE = {
   board: ["Your requests", boardBars],
   docs: ["Docs", listOf(6)],
   wrong: ["Went wrong", listOf(LINE_PAD)],
-  decided: ["You decided", listOf(6)],
 };
 // `was` with the lengths of what came, in the same bars: one goes to another length, never to another place. What only one of them has stays.
 const goesTo = (was, came = []) =>

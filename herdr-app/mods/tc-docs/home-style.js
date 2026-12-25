@@ -43,7 +43,6 @@ const ROWS = {
   reviews: [2, 5, 8],
   docs: [2, 3, 8],
   repos: [2, 3, 5],
-  decided: [2, 3, 8],
 };
 // The table of steps on Agents: a step's column, the one that says how it stands now, and from how much room each fits.
 const STEP = 64,
