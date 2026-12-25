@@ -1030,7 +1030,7 @@ export function render(data) {
   section("User corrections", data.corrections, (x) => `${x.where} · ${x.text}`);
   lines.push(
     "",
-    `For the trend line: ${data.corrections.length} typed corrections, ${data.hookBlocks.length} hook blocks. Read both lists before you count, and add what reviews and checks caught.`,
+    `For the trend line: ${data.corrections.length} typed corrections, ${data.hookBlocks.length} hook blocks. Read both lists before you count, and add what reviews and checks caught, and the look flaws we and the user each found first.`,
   );
   section(
     "Pushes",
