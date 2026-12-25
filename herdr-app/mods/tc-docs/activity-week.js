@@ -36,6 +36,7 @@ const marksOf = (entries, stories, storyIn) => [
       kind: "decided",
       by: one.by ?? one.entries[0].by,
       says: pickedOf(one).won || one.title,
+      back: Boolean(one.back),
       story,
     })),
   ),
@@ -43,7 +44,7 @@ const marksOf = (entries, stories, storyIn) => [
 
 // The seven days up to the one that starts at `end`, the newest first, each { start, day, bars, loose, busy, decided }. A bar has the `story` of
 // its session that day, or null, `loose` is what no session's bar has, like what HQ did, with its own, and `decided` how many of `decisions`
-// were made. `since` is from when the log was read.
+// were made, without those sent back. `since` is from when the log was read.
 export function weekOf({ closes, entries, stories, decisions = [], running, since, end, now }) {
   const from = later(end, 1 - DAYS),
     to = later(end, 1),
@@ -66,7 +67,10 @@ export function weekOf({ closes, entries, stories, decisions = [], running, sinc
       }
       return null;
     },
-    decided = Map.groupBy(decisions, ({ at }) => dayOf(at));
+    decided = Map.groupBy(
+      decisions.filter((one) => !one.decisions?.[0].back),
+      ({ at }) => dayOf(at),
+    );
   const days = Array.from({ length: DAYS }, (_, i) => {
     const start = later(end, -i),
       day = dayOf(start),
@@ -157,7 +161,9 @@ export function dayIn({ start, bars, loose }, { wide, px, most = 9, now = 0 }) {
     // Those at the same spot are one dot, `also` with the others, and what went wrong is on top.
     dots: [...Map.groupBy(loose, ({ at }) => Math.max(0, Math.min(x(at) - DOT / 2, wide - DOT)))].map(
       ([left, marks]) => {
-        const [first, ...also] = marks.toSorted((a, b) => (b.kind === "wrong") - (a.kind === "wrong"));
+        const [first, ...also] = marks.toSorted(
+          (a, b) => (b.kind === "wrong") - (a.kind === "wrong") || Boolean(a.back) - Boolean(b.back),
+        );
         return { ...first, also, left, top: under + (LANE - DOT) / 2 };
       },
     ),

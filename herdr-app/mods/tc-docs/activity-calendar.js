@@ -782,16 +782,16 @@ export class Calendar {
               }),
           )
           .children(
-            ["shipped", "decided", "wrong"].flatMap((kind) =>
+            ["back", "shipped", "decided", "wrong"].flatMap((kind) =>
               drawn(
-                apart(all.filter((dot) => dot.kind === kind)).map(({ left, top }) => ({
+                apart(all.filter((dot) => (dot.back ? "back" : dot.kind) === kind)).map(({ left, top }) => ({
                   x: left,
                   y: top,
                   w: DOT,
                   h: DOT,
                   r: DOT / 2,
                 })),
-                kindColor(t, kind),
+                kind === "back" ? t.muted : kindColor(t, kind), // Sent back is none of the three.
               ),
             ),
           )
@@ -884,11 +884,16 @@ const head = (t, title, says) =>
     .gap(2)
     .child(div().font_semibold().text_color(t.foreground).child(title))
     .child(div().text_color(t.muted).child(says));
-const happened = (t, { kind, says, at }) =>
+const happened = (t, { kind, says, at, back }) =>
   h_flex()
     .gap(8)
     .items_start()
-    .child(h_flex().h(18).items_center().child(kindIcon(t, kind)))
+    .child(
+      h_flex()
+        .h(18)
+        .items_center()
+        .child(back ? kindIcon(t, kind).text_color(t.muted) : kindIcon(t, kind)),
+    )
     .child(div().flex_1().min_w(0).child(capital(says)))
     .child(div().flex_none().text_color(t.dim).child(clock(at)));
 function things(t, marks) {
@@ -921,8 +926,8 @@ function barCard(t, it) {
   });
 }
 const WHAT = { shipped: "Shipped", wrong: "Went wrong", decided: "You decided" };
-const dotCard = (t, { kind, says, at, by, also }) =>
+const dotCard = (t, { kind, says, at, by, also, back }) =>
   new CardParts({
-    top: head(t, capital(says), [WHAT[kind], by === "hq" ? "HQ" : by, clock(at)].filter(Boolean).join(", ")),
+    top: head(t, capital(says), [!back && WHAT[kind], by === "hq" ? "HQ" : by, clock(at)].filter(Boolean).join(", ")),
     body: [also.length > 0 && things(t, also)],
   });

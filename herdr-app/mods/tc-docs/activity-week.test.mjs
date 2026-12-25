@@ -156,6 +156,9 @@ test("two answers in one message are a dot each, or one that has both, and each 
     dots[0].also.map(({ by }) => by),
     ["alpha"],
   );
+  // One you sent back is under one you decided at the same spot, which has its color.
+  const sent = [{ back: true }, {}].map((more, i) => ({ id: `${i}`, at: at(23, 14), kind: "decided", ...more }));
+  assert.equal(dayIn({ ...days[1], bars: [], loose: sent }, { wide: 600, px }).dots[0].id, "1");
 });
 
 test("no name runs on past now: it goes before its bar, or is cut there", () => {
@@ -182,6 +185,13 @@ test("a day's strip is stronger where more were at work, and an hour still ahead
 test("a day counts what shipped, what went wrong and what was decided, and says nothing of what there was none of", () => {
   const { days } = week({ decisions: [{ at: at(23, 9) }, { at: at(23, 10) }, { at: at(10) }] });
   assert.deepEqual([days[0].decided, days[1].decided], [0, 2]);
+  const back = week({
+    decisions: [
+      { at: at(23, 9), decisions: [{ back: true }] },
+      { at: at(23, 10), decisions: [{}] },
+    ],
+  });
+  assert.equal(back.days[1].decided, 1, "one you sent back isn't decided");
   assert.equal(countsOf({ shipped: 3, wrong: 1, decided: 2 }), "3 shipped, 1 went wrong, you decided 2");
   assert.deepEqual([countsOf({ decided: 0, wrong: 1 }), countsOf({ decided: 0, wrong: 0 })], ["1 went wrong", ""]);
 });
