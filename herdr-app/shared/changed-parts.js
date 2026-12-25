@@ -17,7 +17,6 @@ export const PARTS = {
   "home-agents": "Agents on Home",
   "home-docs": "Docs on Home",
   "home-wrong": "Went wrong, on Home",
-  "home-decided": "You decided, on Home",
   "home-repos": "Repos, on Home",
   "home-commits": "Commits, on Home",
 };

@@ -13,7 +13,7 @@ const CHECK = "mods/tc-docs/check.svg";
 // How wide a question's number is drawn: an icon's place, or the room its digits need if each were the widest, a semibold
 // 4, so in a list that takes the widest of its numbers every title starts on one column.
 const DIGIT_EM = 0.652;
-export const idPx = (n, size = TEXT) => Math.max(ICON + 2, Math.ceil(String(n ?? "").length * DIGIT_EM * size));
+const idPx = (n, size = TEXT) => Math.max(ICON + 2, Math.ceil(String(n ?? "").length * DIGIT_EM * size));
 // The same beside icons, where two digits stand in an icon's place so that titles line up with the lists around them. "44"
 // is under a pixel wider than that and runs into the space after it, so it's drawn with `whitespace_nowrap`.
 export const idBesideIcons = (n) => Math.max(ICON + 2, idPx(n) - 1);
