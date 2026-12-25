@@ -164,7 +164,10 @@ function dressed(t, who, name, body, size, today, thing) {
 function holds(t, tool, { slim = 0 }, { size, id }) {
   const px = size / 24,
     pace = t.motion?.walks?.(`tool-${id}`, tool, { duration: USES.from + 2 * USES.apart }) ?? HELD,
-    uses = pace !== HELD && !isStill();
+    // What it moves in is only there while it's used, and one draw before, since Herdr moves nothing it hasn't drawn yet. At rest these and
+    // the other poses were 600 of the 1,700 parts Herdr laid out for Home at each press (2026-12-25).
+    used = pace !== HELD && !isStill(),
+    uses = used && (t.motion.here?.(`used-${id}`) ?? true);
   // Each use is two moves on two boxes, one down and one up again, as a hop is.
   const moved = (name, to, delay, easing, el) =>
     div()
@@ -182,16 +185,18 @@ function holds(t, tool, { slim = 0 }, { size, id }) {
     .left(-slim * px)
     .top(-TOOL_UP * px)
     .child(
-      [0, 1].reduce((el, i) => {
-        const from = USES.from + i * USES.apart;
-        return moved(
-          `up-${i}`,
-          -USES.low,
-          from + USES.ms,
-          "ease-out",
-          moved(`down-${i}`, USES.low, from, "ease-in", el),
-        );
-      }, own),
+      !used
+        ? own
+        : [0, 1].reduce((el, i) => {
+            const from = USES.from + i * USES.apart;
+            return moved(
+              `up-${i}`,
+              -USES.low,
+              from + USES.ms,
+              "ease-out",
+              moved(`down-${i}`, USES.low, from, "ease-in", el),
+            );
+          }, own),
     );
 }
 
@@ -221,7 +226,7 @@ export function character(t, agent, body, { size, id, card, turn, entries, arriv
         duration: LASTS,
       }) ?? HELD,
     sleeps = asleep(agent),
-    hops = !sleeps && pace !== HELD;
+    cheers = !sleeps && pace !== HELD;
   if (sleeps) {
     const peeks = Boolean(t.motion?.has(card) || t.motion?.has(`${card}-lift`)),
       z = (px, left, top) =>
@@ -238,6 +243,9 @@ export function character(t, agent, body, { size, id, card, turn, entries, arriv
       .child(faced ? drawn(peeks ? "peek" : "nap") : body())
       .children(peeks ? [] : today ? [z(11, size + 5, -11)] : [z(9, size - 5, -1), z(11, size + 1, -9)]); // Clear of what it wears.
   }
+  if (!cheers) return box.child(faced ? stands() : body());
+  // Its other poses and what it hops in are there from one draw before the hop, as its tool's are (`holds`).
+  const hops = t.motion.here?.(`hops-${id}`) ?? true;
   const late = AFTER_WALK + (CHEERS === "all" ? turn * APART : 0),
     down = late + ARMS_DOWN;
   const posed = faced

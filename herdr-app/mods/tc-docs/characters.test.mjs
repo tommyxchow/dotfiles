@@ -94,7 +94,7 @@ test("on a holiday each harness's character is dressed for it, awake or asleep, 
   assert.deepEqual(drawings(claude, "idle", spooky), ["claude-ghost-nap"]);
   assert.deepEqual(
     [drawings(opencode, "working", eve), drawings(opencode, "idle", eve), drawings(opencode, "idle", spooky)],
-    [["opencode-30", "party-hat", "opencode-cheer"], ["opencode-nap", "party-hat"], ["opencode-ghost-nap"]],
+    [["opencode-30", "party-hat"], ["opencode-nap", "party-hat"], ["opencode-ghost-nap"]],
   );
   assert.deepEqual(drawings(codex, "working", eve), ["codex"]);
   assert.equal(zs(codex, eve), 2, "its zs keep their places too");
@@ -157,6 +157,55 @@ test("it hops once it stands on its last step, whether its ship is logged before
     [true, false],
     "on to something else already, it hops where it stands",
   );
+});
+
+test("the poses and boxes of a hop, and those of a tool in use, are there from one draw before it moves until it's over", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const motion = new Motion(),
+    waits = [],
+    cx = { notify() {}, spawn() {}, timer: { after: (_ms, run) => waits.push(run) } },
+    log = [];
+  let tool = "build";
+  const draw = () => {
+    motion.seen();
+    let el;
+    motion.drawing(cx, () => {
+      el = character(
+        motion.on(theme(), cx),
+        { name: "nav", app: { icon: "icons/claude.svg" }, state: "working" },
+        () => ({ children: [] }),
+        { size: 24, id: "w", card: "c", turn: 0, entries: log, tool },
+      );
+      return el;
+    });
+    const tops = (id) => findAll({ children: [el] }, (n) => n.elementId === id).map((n) => style(n, "top"));
+    return [tops("w-up-0"), tops("w-tool-up-0")];
+  };
+  const later = (ms) => {
+    t.mock.timers.tick(ms);
+    for (const run of waits.splice(0)) run(cx);
+  };
+  for (let i = 0; i < 8; i++) {
+    assert.deepEqual(draw(), [[], []], "at rest");
+    later(500);
+  }
+  tool = "review";
+  assert.deepEqual(draw(), [[], [0]]);
+  later(50);
+  assert.deepEqual(draw(), [[], [-4]]);
+  for (let i = 0; i < 8; i++) {
+    later(500);
+    draw();
+  }
+  assert.deepEqual(draw(), [[], []]);
+  log.push({
+    kind: "shipped",
+    by: "nav",
+    took: { started: { at: Date.now() - 200 * MINUTE }, live: { at: Date.now() } },
+  });
+  assert.deepEqual(draw()[0], [0]);
+  later(50);
+  assert.deepEqual(draw()[0], [-13]);
 });
 
 test("how far one comes up over its square, with what it wears and holds, is what a card leaves room for", async () => {
