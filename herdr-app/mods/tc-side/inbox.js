@@ -348,7 +348,7 @@ export class Inbox {
     this.past = { rows: [], laid: [], scroll: ScrollHandle.new() }; // What the last draw had under Decided: none while it's closed, and null for `rows` with nothing in it at all.
     this.reads = new ReadsRow(this);
     this.apps = appsIn([]);
-    this.said = JSON.stringify([[], [], [], [], 0, null]);
+    this.said = JSON.stringify([[], [], [], [], 0, null, []]);
     this.goals = new Map(); // What each session a row names is for, by its name.
     this.leaves = []; // What the last draw had on its way out.
     this.inSight = new Set(); // And every row it had, by key.
