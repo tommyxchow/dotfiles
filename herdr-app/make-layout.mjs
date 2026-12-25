@@ -94,7 +94,7 @@ const FOCUS = { width: 1, color: "input" },
 
 // With Pane gaps off everything is joined, which Herdr's own look is half of: a sheet with round corners and a margin beside lines that
 // run into it. Ours is square and fills the window, with a line between it and the sidebar, and one under the whole top row. tc-tabs
-// draws that one in the last pixel of its row, where the open tab can cover it, so the sidebar's own is a pixel higher then too.
+// draws that one in the last pixel of its row, from the sidebar to the window's edge, so the sidebar's own is a pixel higher then too.
 // `joined` is what the layout has, and `apart` what each other choice puts back (shared/gaps.js has the rest).
 const joined = (root, tall) => ({
     [root]: { divider: { width: 1, color: "border" } },

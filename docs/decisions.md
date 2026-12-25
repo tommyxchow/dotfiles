@@ -630,8 +630,9 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   because the corner gets rounded". With gaps on, panes are cards that nothing
   touches: every line of the sidebar starts and ends where its words do. With
   none, everything is joined: the sheet is square and fills the window, one line
-  runs under the whole top row with only the open tab over it, and one runs
-  beside the sidebar. Herdr's own Off is half of each, with round corners and a
+  runs under the whole top row, and one runs beside the sidebar. The open tab
+  is the same floating one in both: joined to its pane with none, it cut that
+  line, "it just looks weird because the border just disappears and it reappears". Herdr's own Off is half of each, with round corners and a
   margin. The layout has the joined one and each gap takes it back
   (`make-layout.mjs`), and `shared/gaps.js` has the lines.
 - **A session alone in its tab has one row over it, not two (2026-12-24).** The

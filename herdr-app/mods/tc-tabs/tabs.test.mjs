@@ -326,28 +326,46 @@ test("every tab is one width whatever it says, and none changes while the pointe
   assert.equal(widths(), TAB_MOST, "a window made wider");
 });
 
-test("with gaps between panes the open tab stands clear of its pane, and without them it joins it", async () => {
-  const feet = (r) => findAll(r.draw(), (n) => n.kind === "svg" && n.arg.includes("/foot-")).length,
-    tall = (r, id) => style(r.tab(id), "h"),
+test("the open tab is the same with every Pane gaps, clear of the pane, and with none the line under the row runs on beneath it", async () => {
+  const tall = (r, id) => style(r.tab(id), "h"),
     edges = (r) => findAll(r.tab("one"), (n) => style(n, "border_1")).length,
-    wide = (r) => style(r.tab("one"), "w"),
-    under = (r) => Boolean(find(r.draw(), "sheet-top-line"));
-  const joined = await open(),
-    was = wide(joined);
-  assert.deepEqual([feet(joined), tall(joined, "one"), edges(joined)], [2, 35, 0]);
-  assert.ok(under(joined), "a line under the row, which the open tab is over");
+    wide = (r) => style(r.tab("one"), "w");
+  const r = await open(),
+    was = wide(r);
   // Changed in Settings with the window open, it follows in the next draw.
-  host.state.layoutOptions = { pane_gaps: "off" };
-  assert.deepEqual([feet(joined), tall(joined, "one"), edges(joined)], [2, 35, 0]);
-  for (const pane_gaps of ["4", "8", "12"]) {
-    host.state.layoutOptions = { pane_gaps };
-    assert.deepEqual([feet(joined), tall(joined, "one"), edges(joined)], [0, tall(joined, "two"), 1]);
-    assert.equal(wide(joined), was);
-    assert.ok(!under(joined), "and nothing touches a card");
+  for (const pane_gaps of [undefined, "off", "4", "8", "12"]) {
+    host.state.layoutOptions = pane_gaps ? { pane_gaps } : {};
+    assert.deepEqual([tall(r, "one"), edges(r), wide(r)], [tall(r, "two"), 1, was], `gaps ${pane_gaps}`);
+    const line = find(r.draw(), "sheet-top-line"),
+      isJoined = !pane_gaps || pane_gaps === "off";
+    assert.equal(Boolean(line), isJoined, "and nothing touches a card");
+    if (line) assert.deepEqual([style(line, "left"), style(line, "right"), style(line, "bottom")], [0, 0, 0]);
+    assert.ok((35 - tall(r, "one")) / 2 >= 3, "no tab reaches it");
   }
 });
 
-test("in dark with gaps the open tab has the fill it has in Docs, and one being dragged hides what it passes over", async () => {
+// What joined the open tab to its pane took room at both ends of the tabs, and nothing moved as that went.
+test("the first tab is 9px in from its row's start and each is 4px from the next, or 2px in where the row is narrow", async () => {
+  for (const [rowWidth, inside] of [
+    [1400, 9],
+    [130, 2],
+  ]) {
+    const r = await open();
+    r.row.rowWidth = rowWidth;
+    const over = (id) => findAll(r.draw(), (n) => find(n, id) && n.elementId !== id && style(n, "px") !== undefined),
+      clip = findAll(r.draw(), (n) => find(n, "tab-strip") && style(n, "overflow_hidden")).at(-1),
+      slot = over("tab-one").at(-1);
+    assert.equal((style(clip, "px") ?? 0) + style(slot, "px"), inside, `a row of ${rowWidth}`);
+    assert.equal(style(clip, "mx"), undefined, "inside what cuts them, or a dragged tab's shadow is cut there");
+    assert.equal(2 * style(slot, "px"), 4);
+  }
+  const r = await open();
+  host.state.spaces = [];
+  const clip = findAll(r.draw(), (n) => find(n, "tab-strip") && style(n, "overflow_hidden")).at(-1);
+  assert.equal(style(clip, "px"), 0, "with no tabs yet, + is where the first one starts");
+});
+
+test("in dark the open tab has the fill it has in Docs, and one being dragged hides what it passes over", async () => {
   const r = await open(),
     was = host.state.theme ?? theme(),
     [background, foreground] = ["#0a0a0a", "#eeeeee"];
