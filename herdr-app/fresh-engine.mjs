@@ -3,7 +3,7 @@
 // start a fresh one, which mods/tc-side does (shared/fresh-engine.js says why, and what to take out once Herdr fixes it).
 // Panels blink, toasts close and an open search closes. Typed answers and comments stay, and terminals don't notice.
 // It says one line and always ends well, since an install worked with or without it. --now doesn't wait for five.
-// With --sent it only waits until nothing is being sent from Docs or the Inbox, half a minute at most, since loading their code
+// With --sent it only waits until nothing is being sent from Docs, the Inbox or Changes, half a minute at most, since loading their code
 // again would cut that off (install-mods.sh).
 // With --untouched it only says how many milliseconds ago someone last was, for the installer's own wait (install-mods.sh).
 
@@ -38,7 +38,7 @@ export async function untouched() {
   }
 }
 
-// Whether Docs or the Inbox has something on its way, by what they keep in the window's shared state. `SEND_LIMIT` in
+// Whether Docs, the Inbox or Changes has something on its way, by what they keep in the window's shared state. `SEND_LIMIT` in
 // shared/doc-answers.js is how long one that says no more still counts.
 const SEND_LIMIT = 60_000,
   SENT_MS = 30_000;
@@ -48,6 +48,7 @@ function isSending(app) {
     return [
       ...Object.values(all["tc.docs.answers"] ?? {}).map(({ sending }) => sending),
       ...Object.values(all["tc.side.answers"]?.sending ?? {}),
+      ...Object.values(all["tc.changes.sending"] ?? {}),
     ].some((at) => Date.now() - (at ?? 0) < SEND_LIMIT);
   } catch {
     return false;

@@ -8,6 +8,7 @@
 import { appHome, readTextFile, window, writeTextFile } from "herdr";
 import { anySending } from "./doc-answers.js";
 import { isTyping } from "./keep-typing.js";
+import { changesSending } from "./panel-tab.js";
 
 const MB = 1 << 20,
   ONE = 4, // MB
@@ -74,7 +75,9 @@ const isTight = (cx, now) => {
   if (now - (all.ownAt ?? -Infinity) < AGAIN_MS) return false;
   if (!hasRoom(cx, LAST_ROOM)) return true;
   if (!isCrowded(cx, now) && fits(LOW)) return false;
-  return !fits(LAST) || (!isTyping() && !anySending() && (window()?.active === false || now - all.movedAt >= STILL_MS));
+  if (!fits(LAST)) return true;
+  const isBusy = isTyping() || anySending() || changesSending();
+  return !isBusy && (window()?.active === false || now - all.movedAt >= STILL_MS);
 };
 
 const save = async (path, what) => writeTextFile(path, `${JSON.stringify(what)}\n`, await readTextFile(path));

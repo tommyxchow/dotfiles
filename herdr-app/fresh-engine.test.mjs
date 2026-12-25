@@ -93,7 +93,7 @@ test("it says what to do when the panels don't start afresh or one doesn't come 
   assert.equal(mac.at.asked, 0);
 });
 
-test("an install lets what's being sent from Docs or the Inbox get there first, for a while", async () => {
+test("an install lets what's being sent from Docs, the Inbox or Changes get there first, for a while", async () => {
   const app = tempFolder("sent-"),
     keep = (all) => writeFileSync(join(app, "shared.json"), JSON.stringify(all)),
     took = async (most = 400) => {
@@ -107,6 +107,7 @@ test("an install lets what's being sent from Docs or the Inbox get there first, 
   for (const all of [
     { "tc.docs.answers": { a: { sending: Date.now() } } },
     { "tc.side.answers": { sending: { hq: Date.now() } } },
+    { "tc.changes.sending": { "C:/app": Date.now() } },
   ]) {
     keep(all);
     assert.ok((await took()) >= 390, "it doesn't wait for good");
