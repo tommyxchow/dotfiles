@@ -3584,6 +3584,29 @@ async function gallery(name = "a.md") {
   };
 }
 
+test("a doc saved under an enlarged picture asks for no draws until the picture closes", async () => {
+  const p = await gallery(),
+    { docs, draw, cx } = p;
+  docs.pieces.waits = () => true; // No piece here ever gets a height, which a page that has come in asks for draws to learn.
+  let asked = 0;
+  const looks = () => {
+    asked = 0;
+    for (let i = 0; i < 3; i++) {
+      docs.followScroll({ ...cx, notify: () => asked++ });
+      draw();
+    }
+    return asked;
+  };
+  docs.zoomed.phase = "open";
+  draw();
+  assert.equal(looks(), 0);
+  await p.save((body) => `${body}\n## Questions\n\n1. Which one?\n   - **a. This.** Recommended.\n   - **b. That.**\n`);
+  assert.equal(looks(), 0, "nothing of the page shows, so no draw could take it in");
+  docs.zoomed = null;
+  draw();
+  assert.equal(looks(), 0, "and the first one after has it");
+});
+
 test("pictures that come in one by one share their draws, and none shows before it's drawn on its way in", async () => {
   const { docs } = await gallery(),
     timers = [];

@@ -457,7 +457,7 @@ import {
 } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, goesFree, isOnItsWay, standsAt, staysAt } from "./shared/stays-down.js";
-import { counts as inLog, job } from "./shared/stalls.js";
+import { asksFor, counts as inLog, job } from "./shared/stalls.js";
 import { earlier, lasting, lendTo, sizeAs, trying } from "./shared/carry-on.js";
 import { chosenWords, forgetChosen, pretty } from "./shared/pretty.js";
 
@@ -1132,7 +1132,8 @@ export default class Docs extends View {
     this.answers.rest(doc);
     if (doc) {
       this.answers.tick(doc);
-      if (this.comments.tick(doc) || this.answers.heard(doc)) cx.notify();
+      if (this.comments.tick(doc)) asksFor("a comment's box in a doc", cx);
+      else if (this.answers.heard(doc)) asksFor("a session that began on answers", cx);
     }
     this.freeKeys();
   }
@@ -3879,15 +3880,22 @@ export default class Docs extends View {
 
   followScroll(cx) {
     const doc = this.doc();
-    if (!doc) return;
-    const ahead =
-      this.zoomed?.phase !== "open" &&
-      (this.comments.pointsElsewhere() || this.pieces.near(this.scrolls.get(doc.key).offset().y));
-    const moved =
-      this.moved(this.section(doc)) || this.changed.moved(this.changesAt(doc)) || this.askSteps.moved(this.asksAt(doc));
+    // With a picture open over it nothing of the page is drawn, so what it finds here would be news at every tick until that closes.
+    if (!doc || this.zoomed?.phase === "open") return;
     const was = this.ended,
       ends = this.isDoneWith(doc) && this.ended !== was; // The bar has Close from here on.
-    if (ahead || moved || ends || (this.listAway === doc.key) !== this.outlineAway(doc)) cx.notify();
+    // Each has its name in the minute's line. One a draw doesn't settle asks again at every tick, five times a second.
+    const why = {
+      "a comment's place": () => this.comments.pointsElsewhere(),
+      "parts near the view": () => this.pieces.near(this.scrolls.get(doc.key).offset().y),
+      "the section": () => this.moved(this.section(doc)),
+      "the changes' arrows": () => this.changed.moved(this.changesAt(doc)),
+      "the questions' arrows": () => this.askSteps.moved(this.asksAt(doc)),
+      "the doc's end": () => ends,
+      "the list of sections": () => (this.listAway === doc.key) !== this.outlineAway(doc),
+    };
+    const first = Object.keys(why).find((name) => why[name]());
+    if (first) asksFor(`${first} in a doc`, cx);
   }
 
   // ---- finding in a doc
