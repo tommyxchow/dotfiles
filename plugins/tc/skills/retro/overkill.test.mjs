@@ -1,7 +1,7 @@
 // Tests for overkill.mjs. Run: node --test plugins/tc/skills/retro/overkill.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { foundNothing, LINES, report, runsSay, waiting } from "./overkill.mjs";
+import { foundNothing, LINES, looksIn, report, runsSay, waiting } from "./overkill.mjs";
 
 const MINUTE = 60_000;
 
@@ -45,6 +45,10 @@ test("a failed run is a real bug only when a job ran and failed for good", () =>
 test("a review found nothing when its opening says so, or calls all it found small", () => {
   const openings = {
     "✅ No blockers.": true,
+    "Quick review\n\n✅ No blockers.": true,
+    "Deep review. ✅ No blockers.": true,
+    "Quick review of 5da8866e1.\n\n❌ 2 small issues, worst first.": true,
+    "Quick review\n\n❌ 1 issue, worst first.": false,
     "❌ 2 issues, worst first.": false,
     "1 issue left.": false,
     "❌ 1 issue, minor. The code is right.": true,
@@ -58,6 +62,38 @@ test("a review found nothing when its opening says so, or calls all it found sma
     "❌ 2 issues, worst first.\n\nBoth are small.": false,
   };
   for (const [opening, nothing] of Object.entries(openings)) assert.equal(foundNothing(opening), nothing, opening);
+});
+
+test("each look of a reviewer counts from its brief to its report, never the building before it or the wait between two", () => {
+  const line = (minute, type, content, more) => ({
+      timestamp: new Date(minute * MINUTE).toISOString(),
+      type,
+      message: { content },
+      ...more,
+    }),
+    handBack = (message) => [{ type: "tool_use", name: "SubagentHandback", input: { message } }];
+  const looks = looksIn([
+    { timestamp: new Date(0).toISOString(), type: "attachment", attachment: { type: "queued_command" } },
+    line(30, "user", "Final task review."),
+    line(30, "user", [{ type: "text", text: "the skill" }], { isMeta: true }),
+    line(33, "user", [{ type: "tool_result", content: "the diff" }]),
+    line(36, "assistant", handBack("❌ 1 issue.")),
+    line(36, "user", [{ type: "tool_result", content: "delivered" }]),
+    line(40, "user", "<task-notification>a command ended</task-notification>", {
+      isMeta: true,
+      origin: { kind: "task-notification" },
+    }),
+    line(90, "user", "The coordinator sent a message: read only the fix.", {
+      isMeta: true,
+      origin: { kind: "coordinator" },
+    }),
+    line(92, "assistant", handBack("✅ No blockers.")),
+    line(99, "user", "One more thing."),
+  ]);
+  assert.deepEqual(looks, [
+    { report: "❌ 1 issue.", at: 36 * MINUTE, minutes: 6 },
+    { report: "✅ No blockers.", at: 92 * MINUTE, minutes: 2 },
+  ]);
 });
 
 test("the report marks what's past its line, says whether each cut held, and names a number that led to none in two weeks", () => {

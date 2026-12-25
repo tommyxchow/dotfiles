@@ -152,35 +152,54 @@ const SMALL = new RegExp(
   "i",
 );
 export function foundNothing(report) {
-  const opening = report.trim().split("\n")[0].slice(0, 300);
+  // One that opens with its depth, like "Quick review of 5da8866e1.", has its verdict after that.
+  const verdict = report.replace(/^\W*(?:quick|deep) review[^\n✅❌]*/i, "").trim(),
+    opening = verdict.split("\n")[0].slice(0, 300);
   return /^✅/.test(opening) || (SMALL.test(opening) && !/\b(?:medium|high|serious)\b/i.test(opening));
+}
+// Each time a reviewer read something: from the brief it got to the report it handed back. Its file opens with older lines
+// from the session that started it, and one asked again later has the wait in between, so neither end of the file will do.
+export function looksIn(lines) {
+  const looks = [];
+  let began = 0;
+  for (const { type, timestamp, isMeta, origin, message } of lines) {
+    const parts = [message?.content ?? []].flat(),
+      at = Date.parse(timestamp);
+    // A message to a reviewer that has already reported is marked as the harness's own, like the skill it loads, but names who sent it.
+    const asked = type === "user" && (!isMeta || (origin && origin.kind !== "task-notification"));
+    if (asked && !began && parts.some((part) => typeof part === "string" || part.type === "text")) began = at;
+    const back = parts.find((part) => part.type === "tool_use" && part.name === "SubagentHandback");
+    if (!back || !began) continue;
+    looks.push({ report: String(Object.values(back.input ?? {})[0] ?? ""), at, minutes: (at - began) / 60_000 });
+    began = 0;
+  }
+  return looks;
 }
 function reviews(window) {
   const during = inside(window),
-    found = [];
-  for (const { file, main } of listTranscripts(path.join(os.homedir(), ".claude", "projects"), window.since)) {
+    found = [],
+    sessions = new Set();
+  for (const { file, id, main } of listTranscripts(path.join(os.homedir(), ".claude", "projects"), window.since)) {
     if (main) continue;
     try {
       if (JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8")).agentType !== "reviewer")
         continue;
       const lines = fs
-          .readFileSync(file, "utf8")
-          .split("\n")
-          .filter(Boolean)
-          .map((line) => JSON.parse(line)),
-        times = lines.map((line) => Date.parse(line.timestamp)).filter(Boolean);
-      const report = lines
-        .flatMap((line) => (Array.isArray(line.message?.content) ? line.message.content : []))
-        .filter((part) => part.type === "tool_use" && part.name === "SubagentHandback")
-        .map((part) => String(Object.values(part.input ?? {})[0] ?? ""))[0];
-      if (report && during(times.at(-1)))
-        found.push({ clean: foundNothing(report), minutes: (times.at(-1) - times[0]) / 60_000 });
+        .readFileSync(file, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line));
+      for (const look of looksIn(lines).filter(({ at }) => during(at))) {
+        found.push({ clean: foundNothing(look.report), minutes: look.minutes });
+        sessions.add(id);
+      }
     } catch {}
   }
+  const minutes = Math.round(found.reduce((n, look) => n + look.minutes, 0));
   return {
     of: found.length,
     value: found.length ? share(found.filter(({ clean }) => clean).length, found.length) : 0,
-    more: `${Math.round(found.reduce((n, { minutes }) => n + minutes, 0))} minutes for ${found.length}`,
+    more: `${minutes} minutes for ${found.length} in ${sessions.size} sessions, ${Math.round(minutes / sessions.size)} each`,
   };
 }
 
