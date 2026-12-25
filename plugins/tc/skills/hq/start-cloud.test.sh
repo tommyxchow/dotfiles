@@ -27,9 +27,10 @@ fake gh <<'EOF'
 #!/bin/bash
 [ -f "$FAKE/gh.out" ] || echo me
 EOF
+# In node as the real one is, since on Windows only its own kind of program is given rewritten paths.
 fake cloud-sessions <<'EOF'
-#!/bin/bash
-printf '%s\n' "$@" >"$FAKE/added"
+#!/usr/bin/env node
+require("fs").writeFileSync(require("path").join(__dirname, "../added"), process.argv.slice(2).join("\n") + "\n");
 EOF
 git init -q "$tmp/repo"
 printf 'Fix the list.\nSee https://claude.ai/code/session_other too.\n' >"$tmp/brief"
@@ -56,23 +57,10 @@ grep -qx "rm t9" "$tmp/calls" || fail "its launch terminal goes"
 start --branch ABC-1 lists "$tmp/brief" "Goal"
 grep -q "to the branch ABC-1 and" "$tmp/run" && grep -qx ABC-1 "$tmp/added" || fail "a branch of its own"
 
-# In node here, since only a Windows program is given a rewritten path.
-cat >"$tmp/added.mjs" <<'EOF'
-import { writeFileSync } from "node:fs";
-writeFileSync(new URL("added", import.meta.url), process.argv.slice(2).join("\n") + "\n");
-EOF
-script=$(cygpath -m "$tmp/added.mjs" 2>/dev/null) || script="$tmp/added.mjs"
-export script
-cp "$tmp/bin/cloud-sessions" "$tmp/was"
-fake cloud-sessions <<'EOF'
-#!/bin/bash
-exec node "$script" "$@"
-EOF
 printf -- '- fix it\n' >"$tmp/dashes"
 start lists "$tmp/dashes" "/model lists every model"
 grep -q '^Your task:|- fix it' "$tmp/run" || fail "a brief that starts with a dash isn't a flag"
 [ "$(sed -n 5p "$tmp/added")" = "/model lists every model" ] || fail "a goal with a slash stays, got: $(cat "$tmp/added")"
-cp "$tmp/was" "$tmp/bin/cloud-sessions"
 
 echo "Do you trust the files in this folder?" >"$tmp/screen"
 start lists "$tmp/brief" "Goal"
@@ -99,6 +87,20 @@ rm "$tmp/run.fails"
 mkdir "$tmp/repo/bin"
 echo 'let text = ""; process.stdin.on("data", (d) => (text += d)).on("end", () => { if (/list\./.test(text)) { console.log("line 1: a name"); process.exit(1); } });' >"$tmp/repo/bin/leak-check.mjs"
 refused "a brief with something private in it" "can't go to this repo: line 1: a name" lists "$tmp/brief" Goal; nothing_ran "a leak"
+
+# The real command, linked as install.sh links it, in this test's own home: a stand-in once passed where no real start was noted.
+rm -r "$tmp/repo/bin"
+rm "$tmp/bin/cloud-sessions"
+MSYS=winsymlinks:nativestrict ln -s "$here/../../../../bin/cloud-sessions.mjs" "$tmp/bin/cloud-sessions" || fail "the real command can't be linked"
+# By its Windows path, since the script has nothing rewritten for this call.
+export USERPROFILE="$HOME"
+! command -v cygpath >/dev/null || USERPROFILE=$(cygpath -m "$HOME")
+start lists "$tmp/brief" "/model lists every model"
+[ "$code" = 0 ] && ! grep -q "won't show it" <<<"$out" || fail "the real command notes it, got $code: $out"
+noted="$HOME/.local/state/cloud-sessions/noted/session_01Abc.json"
+[ "$(jq -r '.name, .goal, .branch' "$noted" 2>&1 | tr -d '\r')" = "lists
+/model lists every model
+me/lists" ] || fail "and keeps its words, got: $(cat "$noted" 2>&1)"
 
 [ "$failed" = 0 ] && echo "start-cloud: all passed"
 exit "$failed"

@@ -78,7 +78,10 @@ done
 [ -n "$id" ] || stop "its id never showed, so look at $address: $(printf '%s\n' "$screen" | grep -v '^ *$' | tail -n 5)" 4
 title=$(printf '%s\n' "$screen" | sed -n 's/^ *Created cloud session: *//p' | head -n 1)
 
-MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' cloud-sessions add "$id" "$name" "$title" "$goal" "$repo" "$branch" ||
+# By its path as Windows has it, since with nothing rewritten node couldn't find it.
+notes=$(command -v cloud-sessions)
+! command -v cygpath >/dev/null || notes=$(cygpath -m "$notes")
+MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' node "$notes" add "$id" "$name" "$title" "$goal" "$repo" "$branch" ||
   echo "start-cloud: it runs, but the sidebar won't show it" >&2
 # Its terminal only started it, and nothing more comes there.
 hc kill "$address" >/dev/null 2>&1 </dev/null
