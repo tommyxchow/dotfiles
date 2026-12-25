@@ -22,7 +22,12 @@ async function watched(state = {}) {
     },
     restarts: () => (globalThis.tcStood.startedAt = now),
     said: () =>
-      [...globalThis.tcErrors.by.values()].map(({ panel, says, trace }) => [panel, says.split(", ")[1], trace[0]]),
+      [...globalThis.tcErrors.by.values()].map(({ panel, says, trace }) => [
+        panel,
+        says.split(", ")[1],
+        trace[0].split("; ")[0],
+      ]),
+    came: () => [...globalThis.tcErrors.by.values()][0].trace[0].split("; ").slice(1).join("; "),
   };
 }
 const times = (n, does) => Array.from({ length: n }, does);
@@ -42,6 +47,17 @@ test("a window that stands still again and again is told of, how fast they came 
   ]);
   times(19, () => w.stands(155, { "tc-docs": 120 }));
   assert.equal([...globalThis.tcErrors.by.values()][0].count, 1, "it counts from the start again");
+});
+
+test("it says when each came, and how many of them had next to nothing of ours in them", async () => {
+  const w = await watched();
+  times(15, () => w.stands(150, { "tc-docs": 120 }));
+  times(4, () => w.stands(200, { "tc-side": 10 }));
+  w.stands(300);
+  assert.match(
+    w.came(),
+    /^5 of them, 1100ms, with next to none of ours; they came at 00:17:40 150, (\d\d:\d\d:\d\d \d+, ){18}\d\d:\d\d:\d\d 300$/,
+  );
 });
 
 test("it names one panel only when that had most of the time, and counts a draw that was cut off", async () => {

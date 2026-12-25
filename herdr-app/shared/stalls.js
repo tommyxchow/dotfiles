@@ -123,6 +123,9 @@ function told(stalls) {
   }
   const stood = stalls.reduce((sum, { ms }) => sum + ms, 0),
     ours = [...by.values()].reduce((sum, ms) => sum + ms, 0),
+    // The sum above can hide that some were all ours and others not at all, and an install or a busy computer shows in when they came.
+    others = stalls.filter(({ ms, drawn }) => [...drawn.values()].reduce((sum, took) => sum + took, 0) * 4 < ms),
+    when = stalls.map(({ at, ms }) => `${new Date(at).toISOString().slice(11, 19)} ${ms}`),
     most = [...by].sort(([, a], [, b]) => b - a).slice(0, 3),
     alone = most[0]?.[1] * 2 >= stood ? most[0][0] : null,
     parts = [
@@ -138,7 +141,7 @@ function told(stalls) {
     panel: alone ?? "window",
     says: `the window keeps standing still for over 100ms, ${alone ? "mostly for this" : ours * 2 >= stood ? "for several of ours" : "mostly not for ours"}`,
     trace: [
-      `a rate of ${stalls.length} in ${Math.round((stalls.at(-1).at - stalls[0].at) / 1000)} seconds, the longest ${Math.max(...stalls.map(({ ms }) => ms))}ms and ${stood}ms in all: ${parts.join(", ")}${often.length ? `, written right before: ${often.join(", ")}` : ""}`,
+      `a rate of ${stalls.length} in ${Math.round((stalls.at(-1).at - stalls[0].at) / 1000)} seconds, the longest ${Math.max(...stalls.map(({ ms }) => ms))}ms and ${stood}ms in all: ${parts.join(", ")}${often.length ? `, written right before: ${often.join(", ")}` : ""}; ${others.length} of them, ${others.reduce((sum, { ms }) => sum + ms, 0)}ms, with next to none of ours; they came at ${when.join(", ")}`,
     ],
   };
 }
