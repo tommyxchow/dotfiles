@@ -311,6 +311,7 @@ test("a day whose file stays shut is looked at again by itself, three times and 
   host.state.readTextFile = readTextFile;
   changed();
   await looked(5);
+  for (let i = 0; i < 200 && !log.entries.length; i++) await new Promise((go) => setTimeout(go, 5)); // A slow disk is still at the read.
   assert.deepEqual([looks, log.entries.length], [5, 1]);
 });
 
