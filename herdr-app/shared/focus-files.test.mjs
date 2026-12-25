@@ -161,7 +161,7 @@ test("without a list, a big one is read by part, with tests, docs and one-line e
   assert.deepEqual([...new Set(found.read.map(({ part }) => part))], ["Search", "Chat", "Other"]);
   assert.deepEqual(asRead(found).slice(-2), [
     ["src/pages/login.ts", "Other", "Sign-in"],
-    ["package.json", "Other", ""],
+    ["package.json", "Other", "more than its packages"],
   ]);
   assert.ok(pathsOf(found).includes("src/search/on.ts"));
   const rest = restOf(found);
@@ -262,4 +262,18 @@ test("a huge pull request with a hostile description takes no time", () => {
     assert.ok(performance.now() - started < 5000, line.slice(0, 20));
     assert.equal(everyFile(found).length, 3000);
   }
+});
+
+test("a script put in a package manifest stays to read when the list leaves it out", () => {
+  const script = M("package.json", 1, 0, { patch: '@@ -1,1 +1,2 @@\n {\n+  "postinstall": "node steal.js",\n' }),
+    found = focusFiles({
+      files: [M("src/a.ts"), script],
+      description: "## Read these first\n- `src/a.ts`: the change",
+    });
+  assert.deepEqual(asRead(found).at(-1), ["package.json", "Always read", "More than its packages, not in the list"]);
+});
+
+test("a built file that a workflow runs isn't to read, but it is told", () => {
+  const { read, unseen } = focusFiles({ files: [M("src/a.ts"), M(".github/actions/label/dist/index.js", 900, 200)] });
+  assert.deepEqual([read.length, unseen.map(({ path }) => path)], [1, [".github/actions/label/dist/index.js"]]);
 });

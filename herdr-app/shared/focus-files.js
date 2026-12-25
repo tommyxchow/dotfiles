@@ -72,11 +72,12 @@ const isMuchMore = (one, next) => sizeOf(one) > 2 * sizeOf(next);
 // a licence can stand before the line that says generated) and `patch` (the diff, only of a package manifest, taken with `-U99999` so that
 // it shows which list a line is in), and the description.
 //
-// Gives { read, rest, packages, counts, hasList, unmatched }:
+// Gives { read, rest, packages, counts, hasList, unseen, unmatched }:
 //   read       what to read in order, as { file, part, why, from }, where `from` is "list", "always" or "rules"
 //   rest       every other file once, as { reason, counted, count, add, del, files }
 //   packages   a line for each package that's new, moved or gone, as { name, version, was, paths }
 //   counts     { all, size, read } as { count, add, del }; `size` leaves out what nobody reads
+//   unseen     those of the rest that a workflow runs, like the built file of an action, which nobody can read and which has its keys
 //   unmatched  how many lines of the list name no changed file
 export function focusFiles({ files: given, description }) {
   // By path, so the same change always reads the same.
@@ -85,6 +86,7 @@ export function focusFiles({ files: given, description }) {
     sensitive = new Map(),
     packages = new Map(),
     manifests = new Set(),
+    unseen = [],
     open = new Set();
   for (const file of files) {
     const found = packagesIn(file),
@@ -96,8 +98,10 @@ export function focusFiles({ files: given, description }) {
       if (!packages.has(key)) packages.set(key, { ...one, paths: [] });
       packages.get(key).paths.push(path);
     }
-    if (never) groups.get(never).push(file);
-    else {
+    if (never) {
+      groups.get(never).push(file);
+      if (kind === "Workflow" && file.status !== "D") unseen.push(file);
+    } else {
       open.add(file);
       if (kind) sensitive.set(file, kind);
       if (found) manifests.add(file);
@@ -116,6 +120,10 @@ export function focusFiles({ files: given, description }) {
   if (hasList) {
     for (const [file, why] of sensitive)
       if (open.delete(file)) read.push({ file, part: ALWAYS, why: `${why}, not in the list`, from: "always" });
+    // A script in one runs on every computer that installs it.
+    for (const file of manifests)
+      if (open.delete(file))
+        read.push({ file, part: ALWAYS, why: "More than its packages, not in the list", from: "always" });
     groups.get("unlisted").push(...open);
   } else {
     const kinds = new Map([...open].map((file) => [file, kindOf(file)])),
@@ -141,7 +149,9 @@ export function focusFiles({ files: given, description }) {
         read.push({
           file,
           part,
-          why: whyOf(file, file === others[0] && others.length > 1 && isMuchMore(file, others[1])),
+          why: manifests.has(file)
+            ? "more than its packages"
+            : whyOf(file, file === others[0] && others.length > 1 && isMuchMore(file, others[1])),
           from: "rules",
         });
     }
@@ -157,5 +167,5 @@ export function focusFiles({ files: given, description }) {
     size: sum([...read.map(({ file }) => file), ...rest.flatMap((group) => (group.counted ? group.files : []))]),
     read: sum(read.map(({ file }) => file)),
   };
-  return { read, rest, packages: [...packages.values()], counts, hasList, unmatched: list?.unmatched ?? 0 };
+  return { read, rest, packages: [...packages.values()], counts, hasList, unseen, unmatched: list?.unmatched ?? 0 };
 }
