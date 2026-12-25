@@ -54,6 +54,7 @@ export function placed(box, { width, height }, side, { gap = 0, end = false, roo
 // known to a few percent.
 export function along(box, width, rooms, start = false) {
   const middle = box.x + box.width / 2;
+  /** @type {{ hold: "left" | "center" | "right", x: number }} */
   let at = start ? { hold: "left", x: box.x } : { hold: "center", x: middle };
   for (const { left, right } of rooms) {
     const from = at.x - { left: 0, center: width / 2, right: width }[at.hold],

@@ -50,7 +50,11 @@ export const ROWS_OVER = STEP - APART,
 // any two, and only a list of rows with room of their own has another. One that fits looks as if it were one piece. Each can be missing. `long` is for a top of many lines, which scrolls too.
 export class CardParts {
   constructor({ top = null, body = [], foot = null, gap = STEP, long = false }) {
-    Object.assign(this, { top, body: body.filter(Boolean), foot, gap, long });
+    this.top = top;
+    this.body = body.filter(Boolean);
+    this.foot = foot;
+    this.gap = gap;
+    this.long = long;
   }
   // All of it as one piece, for a place that isn't a hover card.
   whole() {
@@ -176,9 +180,11 @@ export class HoverCards {
     this.pressed = false;
     this.place = new Placing();
     this.hand = new HandOver();
+    /** @type {() => boolean | "keys" | null} */
     this.keeps = () => false;
     this.still = false;
     this.ending = false;
+    this.heard = undefined; // On Home, how much news the open card had as it was drawn (home-opened.js).
     this.redraw = (cx) => cx.notify();
   }
 

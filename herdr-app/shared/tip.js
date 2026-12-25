@@ -357,6 +357,7 @@ export class Tips {
       : beside
         ? placed(its, { width: wide, height: tall }, want, { gap: GAP, room: view }).side
         : sideOf(want, tall + GAP, { above: its.y - HEAD, below: view.bottom - its.y - its.height });
+    /** @type {{ hold: "left" | "center" | "right", x: number }} */
     const { hold, x } =
       box && !beside
         ? along(
@@ -412,8 +413,18 @@ const holds = (box, { x, y }) => x >= box.x && x <= box.x + box.width && y >= bo
 // in, one drawn with `lit`: the part that follows the pointer is there only while the pointer is on that row. Herdr lays every one out
 // on each frame, and three or four to a row were most of what a long list cost it. Every view makes a Motion; only a
 // test's bare theme has none.
+/**
+ * @typedef {object} TipHow
+ * @property {boolean} [below]
+ * @property {boolean} [aside]
+ * @property {string} [within]
+ * @property {number} [cut]
+ * @property {number} [px]
+ * @property {(words: string) => unknown} [draws]
+ * @property {number | ((words: string) => number)} [adds]
+ */
 export const tipOn =
-  (t, id, words, { below, aside, within, cut, px, draws, adds } = {}) =>
+  (t, id, words, /** @type {TipHow} */ { below, aside, within, cut, px, draws, adds } = {}) =>
   (el) =>
     !words || (within && t.motion instanceof Motion && !t.motion.has(within) && !t.motion.tips?.lives(id, within))
       ? el

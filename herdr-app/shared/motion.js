@@ -16,22 +16,30 @@ import { panelIn } from "./panel-in.js";
 import "./fresh-engine.js"; // Every panel has this file, so each load of one is counted there.
 
 // A light that comes and goes, like the scroll bar's. A highlight does it at once (`layer`).
+/** @type {Transition} */
 export const LIT = { duration: 90, easing: "ease-out" },
+  /** @type {Transition} */
   UNLIT = { duration: 160, easing: "ease-out" };
 // What floats: in, then out. Leaving is quicker, since the reader is done with it.
+/** @type {Transition} */
 const POP = { duration: 150, easing: "ease-out" },
+  /** @type {Transition} */
   GONE = { duration: 100, easing: "ease-out" };
 // Something that failed, a little slower and from further off than what only floats, and the light on it as it comes: long enough to look up
 // from the foot of a tall window, and then it's over.
+/** @type {Transition} */
 export const FAILED = { duration: 260, easing: "ease-out" },
+  /** @type {Transition} */
   FLARE = { duration: 1200, delay: 900, easing: "ease-out" };
 // A pick filling in, quick enough to feel like the press itself.
+/** @type {Transition} */
 export const PICK = { duration: 120, easing: "ease-out" };
 // A section that opens in place. All of its room is there before what's in it fades in, and as it shuts that has faded before
 // the room closes. The two never overlap, since the room's edge would cut off what shows, and a box would lack its bottom line.
 const FOLD = { duration: 160, easing: "ease-out" },
   FILL = { duration: 100, delay: FOLD.duration, easing: "ease-out" };
 const EMPTY = { duration: 80, easing: "ease-out" },
+  /** @type {Transition} */
   SHUT = { duration: 120, delay: EMPTY.duration, easing: "ease-out" };
 const OPENS_MS = FILL.delay + FILL.duration,
   SHUTS_MS = SHUT.delay + SHUT.duration;
@@ -40,6 +48,7 @@ const SWAP = { duration: 160, delay: EMPTY.duration, easing: "ease-out" },
   SWAP_FILL = { ...FILL, delay: SWAP.delay + SWAP.duration },
   SWAP_MS = SWAP_FILL.delay + SWAP_FILL.duration;
 // A check drawn from left to right, the small reward for something that worked. Slow enough to see.
+/** @type {Transition} */
 export const DRAW = { duration: 260, easing: "ease-out" };
 // An answer as it goes. What wasn't picked fades, then it all closes up in one move, and Herdr plays both from one draw:
 // a draw for each step is what made it stutter, since a page takes longer to draw than a step lasts.
@@ -49,6 +58,7 @@ const LET_GO = { duration: 140, easing: "ease-out" },
 // How long that is, with room for a draw that comes late.
 export const GOES_MS = CLOSE_UP.delay + CLOSE_UP.duration + 220;
 // What only follows along behind something else, like the bar of today's docs.
+/** @type {Transition} */
 export const DRIFT = { duration: 400, easing: "ease-out" };
 // How long something finished shows its check before it folds away: long enough to read what was sent.
 export const SEEN = 1500;
@@ -138,6 +148,7 @@ async function askOnce() {
 
 // Fades `el` in with a small slide, or out: `from` is where it comes from, like { top: 6 } for a card
 // that rises out of the row under it.
+/** @param {{ top?: number, left?: number, right?: number, bottom?: number }} from */
 export function pop(el, shown, from = { top: RISE }, come = POP) {
   const policy = shown ? come : GONE;
   let moved = el
@@ -303,6 +314,8 @@ export class Motion {
     this.shows = null; // Says what the view has open, for the record of a draw that was cut off (error-log.js).
     this.sizes = new Map();
     this.coming = new Set();
+    this.together = undefined; // Those of them that come in with one draw (`came`), from the first on.
+    this.lightsSoon = false; // Whether a light waits for the page to stop.
     this.shown = new Set();
     this.settled = new Set();
     this.cx = null;
@@ -330,6 +343,14 @@ export class Motion {
     this.pressedAt = new Map();
     this.used = new Set(); // What the last draw used of Herdr's lists, and whether only news of those asked for the next (lists.js).
     this.byLists = false;
+    this.panel = null; // Whose it is, for the log.
+    this.own = undefined; // What the list keeps of the row this is of (row-views.js). A whole view has none.
+    /** @type {import("./tip.js").Tips | null} */
+    this.tips = null; // Made by the first tooltip (tip.js), which keeps inside `tipsWithin`, a width a view can set.
+    this.tipsWithin = undefined;
+    this.scrolling = null; // Says whether a long page moves, from the view that has one.
+    this.copied = null; // What Copy was pressed on last, while it says so, and that press (select.js).
+    this.copying = null;
   }
   // A press on a control by its name, which is what lets it move: a key or a command changes it at once.
   presses(name) {
@@ -402,6 +423,10 @@ export class Motion {
     return Date.now() - this.began;
   }
 
+  /**
+   * @param {Theme} t
+   * @returns {Theme & { motion: Motion }}
+   */
   on(t, cx) {
     // Herdr never says the pointer left something that went away under it, so what the last draw
     // left out isn't pointed at any more.
@@ -771,7 +796,17 @@ export class Motion {
   // answered when it wasn't. `held` is how many ms longer nothing may move, like while a pointer is on its way to a row,
   // or Infinity for until a later draw asks again; it's given the item. `all` holds one that wasn't dealt with too, as it was. One that
   // has been held past its moment is `waited`.
-  leaving(name, items, cx, { done = () => true, held = () => 0, seen = SEEN, all = false } = {}) {
+  leaving(
+    name,
+    items,
+    cx,
+    {
+      done = /** @returns {boolean} */ (_item) => true,
+      held = /** @returns {number} */ (_item) => 0,
+      seen = SEEN,
+      all = false,
+    } = {},
+  ) {
     const { was, going } = this.lists.get(name) ?? { was: [], going: new Map() },
       here = new Set(items.map((item) => item.key)),
       now = Date.now();
@@ -982,7 +1017,13 @@ export const picked = (t) => ({ color: `${t.foreground}0a`, press: `${t.foregrou
 // Something to press that lights up under the pointer: `el` with its id, its highlight and its pressed
 // look. Call it first, since the highlight has to sit behind what comes after. `layer` names the highlight where two things with
 // one id take turns on a page, so the second doesn't come up already lit.
-export const lit = (t, id, el, { radius = lookOf(t).corner, layer = id, ...rest } = {}) =>
+/** @typedef {{ radius?: number, color?: string, press?: string, on?: boolean | null }} Highlight */
+export const lit = (
+  t,
+  id,
+  el,
+  /** @type {Highlight & { layer?: string }} */ { radius = lookOf(t).corner, layer = id, ...rest } = {},
+) =>
   el
     .id(id)
     .rounded(radius)

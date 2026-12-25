@@ -295,6 +295,7 @@ export class Round {
     this.goesOn = false; // Whether the draw to come goes on from it.
     this.again = false; // Whether this is the last pass, after a round that took several draws.
     this.at = null; // The part being drawn, until the draw is whole.
+    this.asked = false; // Whether it asked for the next draw itself.
   }
   draw(cx, draw) {
     this.skips = this.at;
