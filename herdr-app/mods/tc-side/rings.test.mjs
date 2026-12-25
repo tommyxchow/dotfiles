@@ -96,11 +96,11 @@ test("what comes in right after an autopilot that came on by itself ends rings i
     });
     sayAway(true, LATER, byItself);
     look([one("a")]);
-    await new Promise((done) => setTimeout(done, 5)); // That one asks the computer too.
+    await new Promise((done) => setImmediate(done)); // That one asks the computer too.
     sayAway(false, LATER);
     const before = host.sounds;
     look([one("a"), one("b")], LATER + 5000);
-    await new Promise((done) => setTimeout(done, 5));
+    await new Promise((done) => setImmediate(done));
     assert.equal(host.sounds - before, rings, `${idle} ${byItself}`);
   }
 });
