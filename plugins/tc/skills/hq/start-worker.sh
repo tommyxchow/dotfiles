@@ -12,7 +12,8 @@
 #   --branch <branch>  else <GitHub user>/<name>
 #   --repo <folder>    the repo, else the one this is run in
 #   --in <folder>      work in this folder as it is, with no new worktree
-#   --doc <folder>     its subject's folder in ~/docs, else its branch's or its own name
+#   --doc <folder>     its subject's folder in ~/docs, else its branch's or its own name,
+#                      or the doc in it that a skill names, like "retro/Retro 2026-12-24.md"
 #   --model <alias>    else opus
 #   --chrome           keep Tommy's Chrome within reach, for research
 #   --workflow         let it run one dynamic workflow
@@ -123,7 +124,10 @@ case "$effort" in low | medium | high | xhigh | max) ;; *) stop "there is no eff
 [ -n "$goal" ] || stop "the goal is empty"
 # A ticket's doc is in the ticket's folder, whatever its worker is called.
 [ -n "$subject" ] || case "${branch##*/}" in "" | .* | *[!A-Za-z0-9._-]*) subject=$name ;; *) subject=${branch##*/} ;; esac
-case "$subject" in .* | *[!A-Za-z0-9._-]*) stop "\"$subject\" has to be the name of a folder in ~/docs" ;; esac
+doc_name=plan.md
+case "$subject" in */*.md) doc_name=${subject#*/} subject=${subject%%/*} ;; esac
+case "$doc_name" in .* | *[!A-Za-z0-9._\ -]*) stop "\"$doc_name\" has to be the name of a doc in ~/docs/$subject" ;; esac
+case "$subject" in "" | .* | *[!A-Za-z0-9._-]*) stop "\"$subject\" has to be the name of a folder in ~/docs" ;; esac
 message=$(cat "$brief" 2>/dev/null) && [ -n "$message" ] || stop "the brief $brief is empty or can't be read"
 
 [ -z "$folder" ] || [ -d "$folder" ] || stop "there is no folder $folder"
@@ -199,7 +203,7 @@ fi
 
 # Its doc, so its card and the Docs page have one from the first minute. One
 # that's there already is the subject's, and stays word for word.
-doc="$HOME/docs/$subject/plan.md" wrote="" made_dir=""
+doc="$HOME/docs/$subject/$doc_name" wrote="" made_dir=""
 if [ -e "$doc" ]; then
   about="It has what an earlier session wrote on this subject, so read it first and carry it on."
 else
@@ -211,7 +215,7 @@ fi
 if [ -f "$doc" ]; then
   message="$message
 
-Your one doc is ~/docs/$subject/plan.md. $about It's on your card in Herdr and leads Tommy's Docs page, so the first sentence under \"Where it stands\" always says what you're doing now: change it when a step is done, never on a timer. ~/.claude/references/docs.md has the rest."
+Your one doc is ~/docs/$subject/$doc_name. $about It's on your card in Herdr and leads Tommy's Docs page, so the first sentence under \"Where it stands\" always says what you're doing now: change it when a step is done, never on a timer. ~/.claude/references/docs.md has the rest."
 else
   echo "start-worker: couldn't make $doc, so $name starts without a doc" >&2
 fi
@@ -233,7 +237,7 @@ fi
 # A session in a folder already there may only answer a question, which has no steps.
 labels=(--label "tc.goal=$goal")
 [ -z "$made" ] || labels+=(--label tc.step=plan)
-[ ! -f "$doc" ] || labels+=(--label "tc.plan=~/docs/$subject/plan.md")
+[ ! -f "$doc" ] || labels+=(--label "tc.plan=~/docs/$subject/$doc_name")
 # --disallowedTools takes a list, so a single-value flag follows it, or the brief
 # would be read as more tool names.
 errors=$(mktemp)

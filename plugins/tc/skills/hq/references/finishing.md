@@ -37,7 +37,7 @@ node ~/.claude/skills/retro/day.mjs due
 
 A retro that was cut off is due again. Run one at a time, and once you've relayed one, ask that again for the next.
 
-It is a worker named `retro` in the dotfiles main checkout, started as `dispatch.md` says, on the daily driver at `medium`, with the brief "run the `retro` skill for <date>". Every other manual skill waits for me to ask, `learn debrief` included.
+It is a worker named `retro` in the dotfiles main checkout, started as `dispatch.md` says, on the daily driver at `medium`, with `--doc "retro/Retro <date>.md"` and the brief "run the `retro` skill for <date>". Every other manual skill waits for me to ask, `learn debrief` included.
 
 **Its `cut` and `dispatch` picks go straight to one worker, without asking me**, each as a commit of its own. The worker's close opens with a plain line for each, like "Cut Mac runs to once a night. They took hours and caught two bugs.", with how to undo it, since Activity shows that. Once a cut is live it runs `node ~/.claude/skills/retro/overkill.mjs cut <number> <commit> "<that line>"`, so later retros check that it held. Relay only the `ask` picks, and dispatch the ones I choose.
 
@@ -60,7 +60,7 @@ EOF
 ls ~/docs/retro | awk 'BEGIN { last = "2026-12-22.md" } /^Look back / && $3 > last { last = $3 } /^Retro / { day[$2] } END { for (one in day) n += (one > last); print n + 0 }'
 ```
 
-It is a worker like the retro's, with the brief "run the `retro` skill with `look back`". Relay its picks and the lesson it names, and keep its Activity entry the same way, titled "Look back to 12/29: agents learned 3 things", with its own doc in the command and `look-back-<date>` as the id when that prints nothing.
+It is a worker like the retro's, with `--doc "retro/Look back <date>.md"` and the brief "run the `retro` skill with `look back`". Relay its picks and the lesson it names, and keep its Activity entry the same way, titled "Look back to 12/29: agents learned 3 things", with its own doc in the command and `look-back-<date>` as the id when that prints nothing.
 
 ## Leftovers and deletions
 

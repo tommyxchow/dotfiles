@@ -150,6 +150,15 @@ printf '%s\n' "$ran" | grep -qx 'tc.plan=~/docs/nav/plan.md' || fail "--doc is i
 case "$(printf '%s\n' "$ran" | tail -1)" in *"earlier session"*) ;; *) fail "it's told to carry the doc on" ;; esac
 start --doc ../nav up "$tmp/brief.md" high "g"
 [ "$code" = 1 ] && [ -z "$ran" ] || fail "--doc takes no path"
+start --doc "../nav.md" up "$tmp/brief.md" high "g"
+[ "$code" = 1 ] && [ -z "$ran" ] || fail "nor one to a doc outside ~/docs"
+start --doc "nav/../../x.md" up "$tmp/brief.md" high "g"
+[ "$code" = 1 ] && [ -z "$ran" ] || fail "nor one that leaves its folder"
+# A skill that names its own doc has that one from the start, and no second one that stays at "just started".
+start --doc "retro/Retro 2026-12-24.md" retro "$tmp/brief.md" medium "g"
+[ "$code" = 0 ] && [ -f "$HOME/docs/retro/Retro 2026-12-24.md" ] && [ ! -e "$HOME/docs/retro/plan.md" ] || fail "--doc takes a doc's own name: $said"
+printf '%s\n' "$ran" | grep -qx 'tc.plan=~/docs/retro/Retro 2026-12-24.md' || fail "and it's its label"
+case "$ran" in *"Your one doc is ~/docs/retro/Retro 2026-12-24.md."*) ;; *) fail "and it's told which" ;; esac
 touch "$tmp/run.fails"
 start gone-doc "$tmp/brief.md" high "g"
 [ "$code" = 1 ] && [ ! -e "$HOME/docs/gone-doc" ] || fail "a start that failed leaves no doc: $code $said"
