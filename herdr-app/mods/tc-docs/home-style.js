@@ -39,7 +39,6 @@ const ROWS = {
     { "needs-you": 3, new: 5, working: 2 },
     { "needs-you": 5, new: 8, working: 4 },
   ],
-  shipped: [3, 12, 18],
   reviews: [2, 5, 8],
   repos: [2, 3, 5],
 };

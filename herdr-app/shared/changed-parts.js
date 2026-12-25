@@ -11,7 +11,6 @@ export const PARTS = {
   "agents-page": "the Agents page",
   docs: "Docs",
   activity: "Activity",
-  "home-shipped": "Shipped, on Home",
   "home-asked": "Your requests, on Home",
   "home-agents": "Agents on Home",
   "home-wrong": "Went wrong, on Home",
