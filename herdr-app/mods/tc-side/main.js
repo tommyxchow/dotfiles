@@ -47,6 +47,7 @@ import { hushed } from "./shared/quiet.js";
 import { AgentList, agentCount, canGroup, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare, docsShown } from "./home.js";
+import { REACH } from "./shared/edges.js";
 import { CHANGED, changedDot, changesNow } from "./shared/changed.js";
 import { projectsIn } from "./projects.js";
 import { PROJECTS } from "./shared/projects.js";
@@ -623,7 +624,11 @@ export default class SheetSide extends View {
       .on_hover(this.motion.hovering(id))
       .on_mouse_down("left", (e, cx) => {
         cx.stop_propagation();
-        this.grabbed = { y: e.position.y, px: Math.min(this.split.spaces, this.split.spacesMost()) };
+        this.grabbed = {
+          y: e.position.y,
+          px: Math.min(this.split.spaces, this.split.spacesMost()),
+          twice: e.click_count === 2,
+        };
       })
       .child(
         div()
@@ -640,13 +645,19 @@ export default class SheetSide extends View {
   dragSpaces(e, cx) {
     if (!this.grabbed) return;
     if (e.pressed_button !== "left") return this.dropSpaces(cx);
+    // A hand moves a little in a double click, and that's no drag yet.
+    if (this.grabbed.twice && Math.abs(e.position.y - this.grabbed.y) < REACH) return;
+    this.grabbed.twice = false;
     this.split.drag(this.grabbed.px + (e.position.y - this.grabbed.y) / (settings().zoom ?? 1));
     this.told(cx);
   }
   dropSpaces(cx) {
     if (!this.grabbed) return;
+    const { twice } = this.grabbed;
     this.grabbed = null;
-    this.split.drop();
+    // A double click puts it back, as on Herdr's own edges (shared/edges.js), and one held on to is a drag.
+    if (twice) this.split.reset();
+    else this.split.drop();
     this.told(cx);
   }
 

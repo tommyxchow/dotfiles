@@ -5,6 +5,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, run, window } from "herdr";
 import { iconButton, textButton } from "./shared/buttons.js";
+import { onCard } from "./shared/edges.js";
 import { ICON, TEXT, WORDS_TALL, lookOf, raised } from "./shared/look.js";
 import { FAILED, NO_FILL, lights, pop } from "./shared/motion.js";
 import {
@@ -97,7 +98,10 @@ export class NoticeCard {
         .line_height(WORDS_TALL)
         .text_color(t.foreground)
         // A press on one of these drags it otherwise.
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_mouse_down("left", (_e, cx) => {
+          cx.stop_propagation();
+          onCard();
+        })
         .when(stays(one) && this.lit, (el) => el.child(flare(t, one, this.seen, box)))
         .map(lights(t, "notice", { color: one.action?.name ? t.hover : NO_FILL, radius: box }))
         .when(Boolean(one.action?.name), (el) =>

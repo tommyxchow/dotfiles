@@ -278,6 +278,35 @@ test("the line under Spaces drags it taller or shorter, saved once it's let go",
   assert.equal(grip(), null, "folded there is nothing to give room to");
 });
 
+test("a double click on the line under Spaces gives it its rows' height again, and one held on to is still a drag", async () => {
+  const { draw, lay, most, cx } = await spacesPart({ spaces: 6, fit: { cap: 70 } }),
+    press = (click_count) =>
+      find(draw(), "spaces-grip").handlers.on_mouse_down({ position: { x: 0, y: 500 }, click_count }, cx),
+    letGo = () => find(draw(), "sheet-spaces-part").handlers.on_window_mouse_up({}, cx);
+  lay();
+  assert.equal(most(), 70);
+  press(1);
+  letGo();
+  assert.deepEqual(saved(), { cap: 70 }, "one click changes nothing");
+  press(2);
+  find(draw(), "sheet-spaces-part").handlers.on_window_mouse_move(
+    { position: { x: 0, y: 530 }, pressed_button: "left" },
+    cx,
+  );
+  letGo();
+  assert.deepEqual(saved(), { cap: 100 });
+  press(1);
+  letGo();
+  press(2);
+  find(draw(), "sheet-spaces-part").handlers.on_window_mouse_move(
+    { position: { x: 0, y: 501 }, pressed_button: "left" },
+    cx,
+  );
+  letGo();
+  assert.deepEqual(saved(), { cap: null }, "though the hand moved a pixel");
+  assert.ok(most() > 100, "up to its room again");
+});
+
 test("folded, the letters have the same gap over and under them, and give way before the counts do", async () => {
   const rail = async (more) => {
     const { side, part } = await spacesPart({ spaces: 2, width: 48, inbox: 33, fit: { cap: 63 }, ...more });

@@ -11,6 +11,8 @@
 //   open [mod...]          only to name a panel to load beside the ones your branch changes, which it has by itself
 //   do <command> [args]    a window command, as `herdr-app do` has it. After a `=` the rest is one value, spaces and all
 //   click x,y              also `right`, `move`, `down` and `up`, in the window's pixels, never with your own pointer (Windows only)
+//   double x,y             two presses as close together as a hand's (Windows only)
+//   drag x,y x,y           from one spot to the other with the button down (Windows only)
 //   wheel x,y <notches>    scrolls there, down with a minus (Windows only)
 //   theme dark|light
 //   size 1920x2160         (Windows only; elsewhere TRY_SIZE on the first call)
@@ -64,10 +66,14 @@ export function stepOf(text) {
     if (!rest) return bad("do needs a command, like do tc-docs.page=home");
     return { name, args: words[0].includes("=") ? [rest] : words };
   }
-  if (["click", "right", "move", "down", "up"].includes(name))
+  if (["click", "double", "right", "move", "down", "up"].includes(name))
     return words.length === 1 && spot(words[0])
       ? { name, at: spot(words[0]) }
       : bad(`${name} needs a spot, like 400,120`);
+  if (name === "drag")
+    return words.length === 2 && words.every(spot)
+      ? { name, at: spot(words[0]), to: spot(words[1]) }
+      : bad("drag needs two spots, like drag 480,500 400,500");
   if (name === "wheel")
     return spot(words[0]) && /^-?\d+$/.test(words[1] ?? "")
       ? { name, at: spot(words[0]), by: Number(words[1]) }
@@ -267,6 +273,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
     }
     return tell(line);
   };
+  const frame = () => new Promise((done) => setTimeout(done, 40));
   const heard = () => Promise.race([mover.ended, new Promise((done) => mover.stdout.once("data", done))]),
     tell = (line) => {
       const done = heard();
@@ -340,6 +347,25 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
             await point(step.at.join(" ")); // It has to be there first, as a hand's is.
             await point(`${down} ${step.at.join(" ")}`);
             await point(`${up} ${step.at.join(" ")}`);
+          });
+        else if (name === "double")
+          await press(async () => {
+            const at = step.at.join(" ");
+            for (const line of [at, `down ${at}`, `up ${at}`, `down ${at}`, `up ${at}`]) await point(line);
+          });
+        else if (name === "drag")
+          await press(async () => {
+            const [[x, y], [toX, toY]] = [step.at, step.to];
+            await point(`${x} ${y}`);
+            await frame();
+            await point(`down ${x} ${y}`);
+            // Herdr takes a press and each move a frame later, so a hand's pace, not all at once.
+            for (const part of [0.1, 0.4, 0.7, 1]) {
+              await frame();
+              await point(`${Math.round(x + (toX - x) * part)} ${Math.round(y + (toY - y) * part)}`);
+            }
+            await frame();
+            await point(`up ${toX} ${toY}`);
           });
         else if (name === "move") await press(() => point(step.at.join(" ")));
         else if (name === "down" || name === "up") await press(() => point(`${name} ${step.at.join(" ")}`));

@@ -6,6 +6,7 @@ import { v_flex, Popup, ScrollHandle } from "gpui-base";
 import { settings } from "herdr";
 import { Aim } from "./aim.js";
 import { rested } from "./counted.js";
+import { onCard } from "./edges.js";
 import { HandOver, LATE } from "./hand-over.js";
 import { textPx } from "./lines.js";
 import { FLOAT_PAD, TEXT, lookOf, raised } from "./look.js";
@@ -251,6 +252,7 @@ export class HoverCards {
           })
           .on_mouse_down("left", () => {
             this.pressed = true;
+            onCard();
           })
           .when(Boolean(keys), (el) => keys(el))
           .when(Boolean(outside), (el) =>

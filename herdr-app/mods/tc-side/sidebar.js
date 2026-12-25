@@ -105,6 +105,11 @@ export class Split {
     if (this.dragged !== null) setShared(spacesFitKey(), { cap: this.dragged });
     this.dragged = null;
   }
+  // As tall as its rows again, up to its room, as before any drag.
+  reset() {
+    this.dragged = null;
+    if (Number.isFinite(this.cap())) setShared(spacesFitKey(), { cap: null });
+  }
   // Folded or open again, the blocks around the column are another height from that very draw on, and it says so only after.
   // The two lists are as tall as they last were that way.
   folds(narrow) {

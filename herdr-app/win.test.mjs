@@ -21,7 +21,10 @@ test("a step is read whole, and one with something missing or misspelled is refu
     file: "C:/my docs/a.png",
     part: [10, 20, 300, 40],
   });
+  assert.deepEqual(stepOf("double 480,500"), { name: "double", at: [480, 500] });
+  assert.deepEqual(stepOf("drag 480,500 400,500"), { name: "drag", at: [480, 500], to: [400, 500] });
   for (const bad of [
+    "drag 480,500",
     "",
     "do",
     "clik 3,4",

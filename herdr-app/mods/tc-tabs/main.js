@@ -31,6 +31,8 @@
 //   and copies its folder or branch (Herdr has a second row with the same name and icon again). All of it gives way to the tabs.
 // - A notice is said in the empty stretch between the tabs and Files and Changes, in place of those (strip-notice.js, Herdr's is a card in
 //   the bottom right corner).
+// - A double click on an edge you can drag, the sidebar's, the side panel's or one between panes, puts it back to its first size
+//   (shared/edges.js). It's heard here since this row is always there.
 // - Colors, corners, text and icons are the look our mods share (shared/look.js), and Changes has a branch for its
 //   icon, which is Lucide's (ISC).
 
@@ -50,6 +52,7 @@ import { PASTE, pasteHere, rememberChat } from "./shared/paste.js";
 import { named } from "./shared/counted.js";
 import { COUNT, setCounting, startCounting } from "./shared/use-count.js";
 import { count } from "./shared/format.js";
+import { edgePressed, edgeReleased } from "./shared/edges.js";
 import { apart } from "./shared/gaps.js";
 import { textPx } from "./shared/lines.js";
 import { codeBeside, codeWords, codeWordsPx } from "./shared/code-font.js";
@@ -1056,7 +1059,11 @@ export default class Tabs extends View {
         })
         .on_hover((inside, cx) => this.strip.hover(inside, cx))
         .on_window_mouse_move((e, cx) => this.moved(e, cx))
-        .on_window_mouse_up("left", (_e, cx) => this.dropped(cx))
+        .on_mouse_down_out(edgePressed)
+        .on_window_mouse_up("left", (e, cx) => {
+          this.dropped(cx);
+          edgeReleased(e, cx);
+        })
         // Let go somewhere else. A tab under the pointer is told after this.
         .on_window_mouse_up("middle", (_e, cx) => {
           cx.timer.after(1, () => {

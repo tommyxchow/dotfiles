@@ -17,6 +17,7 @@ import { checking, props, run, theme } from "herdr";
 import { panes } from "./shared/one-read.js";
 import { CloseTwice } from "./shared/close-twice.js";
 import { codeWords } from "./shared/code-font.js";
+import { stripSays } from "./shared/edges.js";
 import { dress } from "./shared/look.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
 import { BAR, stripDrawn } from "./shared/pages.js";
@@ -115,7 +116,9 @@ export default class Pane extends View {
   }
 
   render(cx) {
-    return this.bar.motion.drawing(cx, () => this.draw(cx));
+    // Every pane of a split has this strip, so together they say how it's split (shared/edges.js).
+    const pane = props()?.pane;
+    return this.bar.motion.drawing(cx, () => this.draw(cx)).on_window_mouse_up("left", (e) => stripSays(pane, e));
   }
   draw(cx) {
     const pane = props()?.pane;
