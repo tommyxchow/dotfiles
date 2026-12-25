@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, focus_handle, style, text, theme } from "../../test/fake-host.mjs";
+import { nameSeen } from "../../test/name-seen.mjs";
 const { SHADE } = await loadMod("../shared/open-menu.js");
 const { TAB_MOST } = await loadMod("../shared/tab-strip.js");
 const { dress, lookOf } = await loadMod("../shared/look.js");
@@ -92,10 +93,11 @@ async function open({ names = NAMES, active = "one", ...state } = {}) {
 
 test("a closed tab's name has the whole tab until its × is there, and the open one keeps its × in sight", async () => {
   const long = "Verify customer emails before the first checkout of the day",
-    r = await open({ names: [long, `${long} 2`, "three"], active: long }),
-    said = (id) => text(r.tab(id)).length,
+    other = "Tell the customer how long an order has been waiting to ship",
+    r = await open({ names: [long, other, "three"], active: long }),
+    said = (id) => nameSeen(r.tab(id)).length,
     ending = (id) => style(find(r.draw(), `ending-${id}`), "opacity"),
-    [one, two] = [long, `${long} 2`];
+    [one, two] = [long, other];
   assert.ok(said(two) > said(one));
   assert.deepEqual([ending(one), ending(two)], [1, 0]);
   const before = said(two);
@@ -103,6 +105,22 @@ test("a closed tab's name has the whole tab until its × is there, and the open 
   assert.deepEqual([said(two) < before, ending(two)], [true, 1]);
   r.row.motion.hovering(`tab-${two}`)(false, r.cx);
   assert.deepEqual([said(two), ending(two)], [before, 0]);
+});
+
+test("a name that's whole at rest only fades under the pointer, also beside one that starts the same", async () => {
+  let fades = 0;
+  for (let long = 8; long < 60; long++) {
+    const [one, two] = ["one", "two"].map(
+        (end) => `${"Fix checkout totals for a cart that is empty at the end".slice(0, long)} ${end}`,
+      ),
+      r = await open({ names: [one, two, "three"], active: "three" });
+    if (nameSeen(r.tab(two)) !== two) continue;
+    r.row.motion.hovering(`tab-${two}`)(true, r.cx);
+    const over = nameSeen(r.tab(two));
+    assert.ok(two.startsWith(over), over);
+    fades += over !== two;
+  }
+  assert.ok(fades, "one was cut there");
 });
 
 test("a tab's tooltip comes exactly when its name is cut as it's drawn then, and a tab says its whole name", async () => {
@@ -117,7 +135,7 @@ test("a tab's tooltip comes exactly when its name is cut as it's drawn then, and
     for (const name of names) {
       if (over) r.row.motion.hovering(`tab-${name}`)(true, r.cx);
       const tab = r.tab(name),
-        whole = text(tab).replaceAll("\u00a0", " ").includes(name);
+        whole = nameSeen(tab).includes(name);
       assert.equal(Boolean(tab.tipLayer), !whole, `${name}, ${over ? "under the pointer" : "at rest"}`);
       assert.equal(style(tab, "accessibility_label"), name);
     }

@@ -731,6 +731,7 @@ export default class Tabs extends View {
           tabName(div().flex_1().min_w(0), face.name, this.nameRoom(t, tab, face, { open, squeeze, wide }), TEXT, {
             names,
             least: this.nameRoom(t, tab, face, { open, squeeze, wide }, true),
+            most: this.nameRoom(t, tab, face, { open, squeeze, wide }, open || Boolean(tabMark(t, face))),
           }),
         )
         .when(!squeeze && Boolean(tab.zoomed), (el) =>

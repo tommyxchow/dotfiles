@@ -22,14 +22,16 @@ const KEPT = 500,
   known = new Map(),
   parted = new Map();
 const afterDots = (room) => (room - textEm(DOTS)) * AFTER;
-// The name in `room` px at `size` as { head, fades }: what's drawn plain and the letters that go out. `parts` is the letter where it
-// parts from another tab's name, when they'd read the same.
-export function cutAt(name, room, size, parts = null) {
-  const key = `${size}|${Math.floor(room)}|${parts}|${name}`;
+// The name in `room` px at `size` as { all, head, fades }: the line it's cut from, what's drawn plain and the letters that go out.
+// `parts` is the letter where it parts from another tab's name, when they'd read the same. It skips there as it would in `least`, its
+// room under the pointer, so more room only shows more of its end.
+export function cutAt(name, room, size, parts = null, least = room) {
+  const ems = (px) => Math.floor(px) / (size * drawn(name)),
+    key = `${size}|${Math.floor(room)}|${Math.floor(least)}|${parts}|${name}`;
   let is = known.get(key);
   if (!is) {
     if (known.size >= KEPT) known.clear();
-    known.set(key, (is = cut(name, Math.floor(room) / (size * drawn(name)), parts)));
+    known.set(key, (is = cut(name, ems(room), parts, ems(Math.min(least, room)))));
   }
   return is;
 }
@@ -43,20 +45,23 @@ function fading(letters) {
   const from = Math.max(0, letters.length - OUT.length);
   return { head: letters.slice(0, from).join(""), fades: letters.slice(from) };
 }
-function cut(name, room, parts) {
-  if (textEm(name) <= room) return { head: name, fades: [] };
+function cut(name, room, parts, least) {
+  if (textEm(name) <= room) return { all: name, head: name, fades: [] };
   const letters = lettersOf(name),
-    left = room - textEm(DOTS),
-    after = afterDots(room);
-  if (parts === null || left <= 0) return fading(fitting(letters, room));
+    left = least - textEm(DOTS),
+    after = afterDots(least);
+  if (parts === null || left <= 0) return { all: name, ...fading(fitting(letters, room)) };
   // Its end where all of that fits, with what's before it as far as there's room.
   const end = fitting(letters.toReversed(), after).toReversed(),
     from = Math.min(parts, letters.length - end.length),
     rest = letters.slice(from),
-    start = fitting(letters.slice(0, from), left - Math.min(after, textEm(rest.join("")))).join("") + DOTS;
-  if (from === letters.length - end.length) return { head: start + rest.join(""), fades: [] };
-  const { head, fades } = fading(fitting(rest, after));
-  return { head: start + head, fades };
+    start = fitting(letters.slice(0, from), left - Math.min(after, textEm(rest.join("")))).join("") + DOTS,
+    all = start + rest.join("");
+  if (from === letters.length - end.length) return { all, head: all, fades: [] };
+  const shown = fitting(rest, after + room - least);
+  if (shown.length === rest.length) return { all, head: all, fades: [] };
+  const { head, fades } = fading(shown);
+  return { all, head: start + head, fades };
 }
 // Whether a name is cut there, for the tooltip that says it whole.
 export const isCut = (name, room, size) => cutAt(name, room, size).head !== name;
@@ -90,23 +95,51 @@ function partOf(name, others, after) {
   return word && textEm(letters.slice(word, same + 1).join("")) <= after ? word : same;
 }
 
-// `el` with the name in it, in `room` px, beside the others in `names`. `least` is its room while its × is there, which is what `parting`
-// goes by at rest too, or the name would change its middle under the pointer.
-export function tabName(el, name, room, size, { names = [], least = room } = {}) {
-  const { head, fades } = cutAt(name, room, size, parting(name, names, least, size)),
+// A space at the end of a line takes no room.
+const measured = (words) => words.replace(/ $/, "\u00a0");
+const unseen = (words) => div().flex_none().invisible().child(measured(words));
+// The part of `all` between two of its starts, `from` and `to`, where it is in the whole line. Herdr draws a line in one color and gives
+// each piece of text whole pixels, so letters drawn one by one sat up to a pixel off, and moved as the fade did. So this draws the whole
+// line and shows this much of it. Herdr can't measure text ahead of a draw, so unseen copies of the two starts say where they end.
+const part = (all, from, to, opacity) =>
+  div()
+    .absolute()
+    .top_0()
+    .left_0()
+    .child(unseen(to))
+    .child(
+      h_flex()
+        .absolute()
+        .inset_0()
+        .when(Boolean(from), (el) => el.child(unseen(from)))
+        .child(
+          div()
+            .relative()
+            .flex_1()
+            .min_w(0)
+            .h_full()
+            .overflow_hidden()
+            .opacity(opacity)
+            .child(
+              div().absolute().top_0().right_0().child(unseen(to)).child(div().absolute().top_0().left_0().child(all)),
+            ),
+        ),
+    );
+
+// `el` with the name in it, in `room` px, beside the others in `names`. No letter moves when its × comes and takes room: `most` is its
+// room without the × and `least` with it, at rest and under the pointer alike. One that fits in `most` only fades there, and one that
+// skips its middle does it as in `least`.
+export function tabName(el, name, room, size, { names = [], least = room, most = room } = {}) {
+  const parts = isCut(name, most, size) ? parting(name, names, least, size) : null,
+    { all, head, fades } = cutAt(name, room, size, parts, least),
     box = el.overflow_hidden().whitespace_nowrap();
   if (!fades.length) return box.child(head);
+  const ends = fades.map((_, i) => head + fades.slice(0, i + 1).join(""));
   return box.child(
-    h_flex()
-      // A space at the end of a piece takes no room.
-      .child(div().flex_none().child(head.replace(/ $/, "\u00a0")))
-      .children(
-        fades.map((letter, i) =>
-          div()
-            .flex_none()
-            .opacity(OUT[i + OUT.length - fades.length])
-            .child(letter === " " ? "\u00a0" : letter),
-        ),
-      ),
+    div()
+      .relative()
+      .child(unseen(ends.at(-1)))
+      .when(Boolean(head), (row) => row.child(part(all, "", head, 1)))
+      .children(ends.map((end, i) => part(all, ends[i - 1] ?? head, end, OUT[i + OUT.length - fades.length]))),
   );
 }

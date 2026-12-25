@@ -524,7 +524,10 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   Chrome's do, and where another tab in the row would read the same, it skips to
   where the two part, with dots between, since sessions on one task differ at the
   end. The fade is in the letters, not a cover over them, which would show on any
-  color behind the row. Turned down: a shorter name made from a doc's title. Only 5 of 98 titles had a colon to cut at, and either
+  color behind the row. No letter moves as the × comes: the name is one line at
+  rest and under the pointer, and only how strong its letters are changes. So one
+  that skips its middle skips it at rest as it has to beside the ×, which costs it
+  two letters or so. Turned down: a shorter name made from a doc's title. Only 5 of 98 titles had a colon to cut at, and either
   side of it can be the wrong half.
 
 - **Color on a tab says how its work is doing and nothing else (2026-12-21).**

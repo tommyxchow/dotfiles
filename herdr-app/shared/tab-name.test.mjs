@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { div } from "../test/fake-modules/gpui-kit.mjs";
-import { findAll, loadMod, style, text } from "../test/fake-host.mjs";
+import { loadMod } from "../test/fake-host.mjs";
+import { linesOf, nameSeen } from "../test/name-seen.mjs";
 
 const { textPx } = await loadMod("../shared/lines.js"),
   { cutAt, tabName } = await loadMod("../shared/tab-name.js");
@@ -9,19 +10,24 @@ const { textPx } = await loadMod("../shared/lines.js"),
 const whole = ({ head, fades }) => head + fades.join("");
 
 test("a name that fits is drawn as it is, and a longer one goes out over its last letters with no dots", () => {
-  assert.deepEqual(cutAt("Getting around Herdr", 220, 13), { head: "Getting around Herdr", fades: [] });
+  const short = "Getting around Herdr";
+  assert.deepEqual(cutAt(short, 220, 13), { all: short, head: short, fades: [] });
   const title = "Changes panel: the four diff bugs a user would hit",
     parts = cutAt(title, 120, 13);
   assert.ok(title.startsWith(whole(parts)));
   assert.equal(parts.fades.length, 3);
   const el = tabName(div(), title, 120, 13),
-    faint = findAll(el, (n) => style(n, "opacity") !== undefined).map((n) => style(n, "opacity"));
-  assert.ok(faint.length === 3 && faint.every((now, i) => i === 0 || now < faint[i - 1]), "each fainter than the last");
-  assert.ok(!/…|\.\.\./.test(text(el)));
+    strong = linesOf(el).map(({ opacity }) => opacity);
+  assert.equal(strong[0], 1);
+  assert.ok(
+    strong.length === 4 && strong.every((now, i) => i === 0 || now < strong[i - 1]),
+    "each fainter than the last",
+  );
+  assert.ok(!/…|\.\.\./.test(nameSeen(el)));
 });
 
 test("beside one that starts the same, a name says where they part, and beside others it doesn't", () => {
-  const said = (name, names) => text(tabName(div(), name, 110, 13, { names })).replaceAll("\u00a0", " "),
+  const said = (name, names) => nameSeen(tabName(div(), name, 110, 13, { names })),
     [one, two] = ["checkout-redirect-loop-review", "checkout-redirect-loop-deploy"];
   assert.match(said(one, [one, two]), /^chec.*….*review$/);
   assert.match(said(two, [one, two]), /^chec.*….*deploy$/);
@@ -41,7 +47,7 @@ test("beside one that starts the same, a name says where they part, and beside o
 });
 
 test("names that part inside a word show the letters where they do", () => {
-  const said = (name, other) => text(tabName(div(), name, 90, 13, { names: [name, other] })).replaceAll("\u00a0", " ");
+  const said = (name, other) => nameSeen(tabName(div(), name, 90, 13, { names: [name, other] }));
   for (const [one, two, end] of [
     ["test_checkout_redirect_a", "test_checkout_redirect_b", /^test.*….*_a$/],
     ["testcheckoutredirecta", "testcheckoutredirectb", /^test.*….*ta$/],
@@ -74,10 +80,37 @@ test("what's drawn fits its room, down to none, and an emoji or an accent is nev
     assert.ok(letter === " " || letter.length === 2);
 });
 
-test("a name takes the same shape at rest and under the pointer, where it has less room", () => {
-  const said = (room) =>
-    text(tabName(div(), "tab-shape-critic", room, 13, { names: ["tab-shape-critic", "tab-shape-review"], least: 69 }));
-  assert.match(said(87), /^tab.*….*critic$/);
-  assert.match(said(69), /^t.*….*critic$|^t.*…crit/);
-  assert.equal(said(200), "tab-shape-critic");
+// How a name is drawn at rest, in 87px, and under the pointer, where its × takes 18 of them.
+const both = (name, names, most = 87) =>
+  [most, most - 18].map((room) => tabName(div(), name, room, 13, { names, least: most - 18, most }));
+
+test("no letter moves as the × comes: each is drawn in the same line, at rest and under the pointer", () => {
+  for (const [name, ...others] of [
+    ["Getting the listing filters still while typing"],
+    ["checkout-redirect-loop-review", "checkout-redirect-loop-deploy"],
+    ["Changes panel: the four diff bugs a user would hit", "Changes panel: the diff logic's unstated rules"],
+    ["test_checkout_redirect_a", "test_checkout_redirect_b"],
+    ["検索ページの表示速度を直す", "検索ページの表示速度を測る"],
+    ["tab-shape-critic", "tab-shape-review"],
+  ])
+    for (let most = 40; most < 240; most += 3) {
+      const [rest, over] = both(name, [name, ...others], most),
+        lines = [rest, over].flatMap((el) => linesOf(el).map(({ line }) => line));
+      const whole = lines.reduce((one, line) => (line.length > one.length ? line : one));
+      assert.ok(
+        lines.every((line) => whole.startsWith(line)),
+        `${name} in ${most}: ${lines.join(" | ")}`,
+      );
+      assert.ok(nameSeen(rest).startsWith(nameSeen(over)), "and the pointer only takes from its end");
+    }
+});
+
+test("one that skips its middle does so at rest as under the pointer, and one that's whole at rest only fades there", () => {
+  const names = ["tab-shape-critic", "tab-shape-review"],
+    [rest, over] = both(names[0], names).map(nameSeen);
+  assert.match(rest, /^t.*….*critic$|^t.*…crit/);
+  assert.ok(rest.startsWith(over));
+  const [whole, faded] = both(names[0], names, 110).map(nameSeen);
+  assert.equal(whole, names[0]);
+  assert.ok(faded !== whole && whole.startsWith(faded), faded);
 });

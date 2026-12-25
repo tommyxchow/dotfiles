@@ -506,7 +506,8 @@ export class PageBar {
         boxed = doc.on && !alone && !solo,
         over = this.motion.has(id),
         // Its × shows on the open one and under the pointer, and only then does the name make room for it.
-        ends = title || boxed || over || Boolean(doc.asks || doc.unsent) || held(doc),
+        ended = title || boxed || Boolean(doc.asks || doc.unsent) || held(doc),
+        ends = ended || over,
         named = wide(doc) - (ends ? TAB : PLAIN) - (doc.on && listed ? ARROW : 0) - marked(doc);
       const el = lit(t, id, h_flex(), { color: boxed ? NO_FILL : title ? t.hover : lookOf(t).tab.over })
         .h(ROW)
@@ -543,7 +544,13 @@ export class PageBar {
                 ? e
                 : e.map(tipOn(t, `tab-name-${doc.key}`, doc.title, { cut: TEXT, px: Infinity })),
             )
-            .map((e) => tabName(e, doc.name, named, TEXT, { names, least: named - (ends ? 0 : TAB - PLAIN) })),
+            .map((e) =>
+              tabName(e, doc.name, named, TEXT, {
+                names,
+                least: named - (ends ? 0 : TAB - PLAIN),
+                most: named + (ends && !ended ? TAB - PLAIN : 0),
+              }),
+            ),
         )
         // While it's unseen the × is over the name's end, where a press still finds it: after a × closed the tab before, the next one
         // comes under a pointer that hasn't moved.

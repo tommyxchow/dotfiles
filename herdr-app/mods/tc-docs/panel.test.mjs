@@ -24,6 +24,7 @@ import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { InputState, ScrollHandle } from "../../test/fake-modules/gpui-base.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { nameSeen } from "../../test/name-seen.mjs";
 import { hush } from "../../shared/quiet.js";
 import { blocksTall } from "../../shared/folded.js";
 
@@ -3580,7 +3581,7 @@ test("an open doc's name has the whole tab until its × is there, and each tab h
       on: i === 0,
     })),
     draw = () => row.docs(row.motion.on(theme(), cx), open, cx),
-    named = (el, key) => text(find(el, `tab-name-${key}`)).length,
+    named = (el, key) => nameSeen(find(el, `tab-name-${key}`)).length,
     close = (el, key) => style(find(el, `close-${key}`), "opacity"),
     rest = draw();
   assert.ok(named(rest, "two") > named(rest, "one"), "only the open one leaves room for its × and its pin");
@@ -3600,6 +3601,22 @@ test("an open doc's name has the whole tab until its × is there, and each tab h
   assert.ok(tip(rest), "a cut name has a tooltip that says it whole,");
   Object.assign(open[1], { name: "Two", title: "Two" });
   assert.ok(!tip(draw()), "and one that fits has none");
+
+  // One that's whole at rest only fades under the pointer, also beside one that starts the same.
+  let fades = 0;
+  const seen = () => nameSeen(find(draw(), "tab-name-two"));
+  for (let letters = 8; letters < 60; letters++) {
+    const start = "Fix checkout totals for a cart that is empty at the end".slice(0, letters);
+    Object.assign(open[1], { name: `${start} one`, title: `${start} one` });
+    Object.assign(open[3], { name: `${start} two`, title: `${start} two` });
+    row.motion.hovering("tab-two")(false, cx);
+    const whole = seen();
+    if (whole !== open[1].name) continue;
+    row.motion.hovering("tab-two")(true, cx);
+    assert.ok(whole.startsWith(seen()), seen());
+    fades += seen() !== whole;
+  }
+  assert.ok(fades, "one was cut there");
 
   // One you keep says so where its × goes, and the × takes its place under the pointer.
   open[2].kept = true;
