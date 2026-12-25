@@ -18,6 +18,7 @@
 60 .claude/hooks/merge-guard.test.sh
 58 .claude/hooks/push-guard.test.sh
 52 .github/run-tests.test.sh
+51 bin/push-watch-asks.test.sh
 48 plugins/tc/skills/hq/finished-workers-closes.test.sh
 45 plugins/tc/skills/hq/finished-workers-shared.test.sh
 41 herdr-app/mods/tc-docs/panel.test.mjs

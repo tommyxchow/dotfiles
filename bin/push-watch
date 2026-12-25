@@ -213,16 +213,48 @@ if [ "$there" = 0 ]; then
   since=${since:-0}
 fi
 
+# ask <name> <filter> <path> [<gh api arguments>...]: GitHub's answer, through the filter. An account gets 5,000 an hour,
+# which every session shares, and they ran out on 2026-12-24. One that's still the same doesn't count, so each is kept under
+# its name in $kept with GitHub's tag for it. When GitHub refuses for the rest of the hour, $kept/until says when it ends: in
+# this script's seconds, and as a time.
+ask() {
+  local name=$1 filter=$2 left=$((deadline - SECONDS)) tag= last= said status line body= new= none= reset=
+  shift 2
+  [ ! -f "$kept/$name" ] || { IFS= read -r tag; IFS= read -r -d '' last; } <"$kept/$name"
+  [ -z "$tag" ] || set -- "$@" -H "If-None-Match: $tag"
+  # Every `exec` here and below is for the same reason as in `note`.
+  said=$(exec 2>"$kept/errors"; limited $((left > 30 ? 30 : left < least ? least : left)) gh api "$@" -i --hostname "${repo%%/*}" --jq "$filter")
+  status=$?
+  said=${said//$'\r'/}
+  # Which gh ends as an error, since there's nothing to filter.
+  case "${said%%$'\n'*}" in HTTP/*' 304'*) printf '%s' "$last"; return 0 ;; esac
+  while IFS= read -r line && [ -n "$line" ]; do
+    case "$line" in Etag:*) new=${line#*: } ;; X-Ratelimit-Remaining:\ 0) none=1 ;; X-Ratelimit-Reset:*) reset=${line#*: } ;; esac
+  done <<<"$said"
+  if [ "$status" != 0 ]; then
+    if [ -n "$none" ] && [ -n "$reset" ]; then
+      echo "$((SECONDS + reset - $(date +%s) + 2)) $reset" >"$kept/until"
+    else
+      printf '%s\n' "$(<"$kept/errors")" >&2
+    fi
+    return "$status"
+  fi
+  case "$said" in *$'\n\n'*) body=${said#*$'\n\n'}$'\n' ;; esac
+  printf '%s\n%s' "$new" "$body" >"$kept/$name"
+  printf '%s' "$body"
+}
+# clock <seconds since 1970>: the time, like 10:42pm. First as macOS's date takes it, since GNU's fails on that, while an older
+# macOS takes GNU's way to mean something else.
+clock() { { date -r "$1" +%I:%M%p 2>/dev/null || date -d "@$1" +%I:%M%p; } | sed 's/^0//' | tr APM apm; }
+
 # Every run this commit's push started on this branch, one per line. GitHub
 # also files scheduled, issue, and Dependabot runs under a branch's latest
 # commit. CodeQL's default setup counts as one of those, so it isn't read.
 list_runs() {
-  local left=$((deadline - SECONDS))
-  limited $((left > 30 ? 30 : left < least ? least : left)) gh run list -R "$repo" --commit "$sha" --branch "$branch" --limit 100 \
-    --json databaseId,status,conclusion,event,url,workflowName,createdAt \
-    --jq '.[] | select(.event | IN("push", "pull_request", "pull_request_target"))
-      | [.databaseId, .status, (if .conclusion == "" then "none" else .conclusion end), .url,
-         (if .event == "push" then (.createdAt | fromdateiso8601) else "-" end), .workflowName] | @tsv'
+  ask runs '.workflow_runs[] | select(.event | IN("push", "pull_request", "pull_request_target"))
+      | [.id, .status, (.conclusion // "none"), .html_url,
+         (if .event == "push" then (.created_at | fromdateiso8601) else "-" end), .name] | @tsv' \
+    "repos/${repo#*/}/actions/runs" -X GET -f head_sha="$sha" -f branch="$branch" -F per_page=100 -F exclude_pull_requests=true
 }
 
 # list_after: the latest run of each workflow that another one started, and of the
@@ -289,7 +321,7 @@ list_others() {
 early=
 [ -z "$has_ci" ] || git grep -qE "continue-on-error[\"']? *:|uses[\"']? *: *[\"']?[^.\"' ].*/\.github/workflows/" "$sha" -- ':(top).github/workflows' || early=1
 first_red() {
-  local id status conclusion left workflow
+  local id status conclusion workflow
   [ "$there" != 0 ] || return
   while IFS=$'\t' read -r id status conclusion _ _ workflow; do
     case "$status/$conclusion" in
@@ -297,9 +329,8 @@ first_red() {
       completed/*) continue ;;
       *) [ -n "$early" ] || continue ;;
     esac
-    left=$((deadline - SECONDS))
-    PW_NAME=$workflow limited $((left > 30 ? 30 : left < least ? least : left)) gh run view "$id" -R "$repo" --json jobs \
-      --jq '[.jobs[] | select(.conclusion == "failure")] | sort_by(.completedAt)[0] // empty | "\(.databaseId) \(env.PW_NAME) / \(.name)\n"' 2>/dev/null
+    (exec 2>/dev/null; PW_NAME=$workflow ask "jobs-$id" '[.jobs[] | select(.conclusion == "failure")] | sort_by(.completed_at)[0] // empty | "\(.id) \(env.PW_NAME) / \(.name)"' \
+      "repos/${repo#*/}/actions/runs/$id/jobs?per_page=100")
   done <<<"$runs" | grep -m 1 .
 }
 # no_mac_yet: whether every run still going waits only for a Mac, while another has passed. Such a run says so by a
@@ -312,10 +343,10 @@ no_mac_yet() {
   grep -q $'^[^\t]*\tcompleted\tsuccess\t' <<<"$runs" || return
   while IFS=$'\t' read -r id status _; do
     [ "$status" != completed ] || continue
-    names=$(PW_OFF=$call_off limited 30 gh run view "$id" -R "$repo" --json jobs --jq '
+    names=$(exec 2>/dev/null; PW_OFF=$call_off ask "queued-$id" '
       [.jobs[] | select(.name != env.PW_OFF)] as $rest
-      | select(any(.jobs[]; .name == env.PW_OFF) and $rest != [] and all($rest[]; .status == "queued"))
-      | $rest | map(.name) | join(", ")' 2>/dev/null) && [ -n "$names" ] || return
+      | select(.total_count == (.jobs | length) and any(.jobs[]; .name == env.PW_OFF) and $rest != [] and all($rest[]; .status == "queued"))
+      | $rest | map(.name) | join(", ")' "repos/${repo#*/}/actions/runs/$id/jobs?per_page=100") && [ -n "$names" ] || return
     all="$all, $names"
   done <<<"$runs"
   unmet=${all#, }
@@ -330,10 +361,12 @@ errors_of() {
 
 # `finished` means the last look that worked saw every run done, and `looked`
 # that one did work. At the deadline its answer stands, even if a later look failed.
-SECONDS=0 errors=0 runs= before= finished= looked= stuck= unmet=
+SECONDS=0 errors=0 runs= before= finished= looked= stuck= unmet= kept=
+[ -z "$has_ci" ] || { kept=$(mktemp -d) && trap 'rm -rf "${kept:?}"' EXIT; } || finish 3 "NO RESULT: $short is on origin/$branch, but there's no room for a temp folder to watch its CI from."
 while [ -n "$has_ci" ]; do
   if now=$(list_runs); then
     errors=0 runs=$now finished= looked=1 unmet=
+    : >"$kept/until"
     if [ -n "$runs" ]; then
       # All done, and the same on two looks, in case a second workflow's run
       # shows up a moment after a quick first one.
@@ -356,8 +389,20 @@ while [ -n "$has_ci" ]; do
       break
     fi
   else
-    errors=$((errors + 1))
-    if ((errors >= 6)); then
+    errors=$((errors + 1)) until=
+    if [ -s "$kept/until" ]; then
+      read -r until reset <"$kept/until"; : >"$kept/until"
+      told_until="GitHub takes no more requests from this account until $(clock "$reset")"
+      # Asking before that only gets refused. Past the deadline, or with a result already seen, there's nothing to wait for.
+      if [ -z "$finished" ] && ((until < deadline)); then
+        echo "$told_until, so this waits until then."
+        while ((SECONDS < until)); do sleep "$poll"; done
+        errors=0
+        continue
+      fi
+      [ -n "$finished" ] || echo "$told_until."
+    fi
+    if [ -n "$until" ] || ((errors >= 6)); then
       [ -n "$finished" ] || stuck="$short is on origin/$branch, but gh couldn't read its CI runs, see above."
       break
     fi

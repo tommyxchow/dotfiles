@@ -4,6 +4,7 @@
 #   push-watch-others.test.sh  checks other apps post beside CI
 #   push-watch-no-ci.test.sh   a repo with no workflow, and dating a push
 #   push-watch-pushes.test.sh  the push itself: branches, remotes, the guard
+#   push-watch-asks.test.sh    how often GitHub is asked, and its limit on that
 # Each case really pushes, through a stub ssh, to a bare repo that stands in
 # for github.com/o/r. A stub gh answers from JSON shaped like GitHub's, put
 # through the command's own --jq filter, and a stub sleep skips the 10 seconds
@@ -39,8 +40,12 @@ exec git "${service#git-}" "$FAKE/remote.git"
 STUB
 cat >"$tmp/bin/gh" <<'STUB'
 #!/bin/bash
-# `run list` answers looks/1.json, then 2, and repeats the last. A look that
+# `api repos/o/r/actions/runs` answers looks/1.json, then 2, and repeats the last, and so does `run list`. A look that
 # holds `fail` is an error, and one that holds `hang` never answers, with its process in $FAKE/hung. Runs are narrowed by commit and branch, as GitHub does.
+# One that holds `spent <time>` is refused until then, as when the account has asked too often.
+# `api repos/o/r/actions/runs/<id>/jobs` answers jobs-<id>.json, and from its second time jobs-<id>-next.json when there is one.
+# Both have a tag, and with that sent back an answer that's still the same doesn't count. $FAKE/counted has a line for each
+# request that does: gh makes two for `run list` and three for `run view`.
 # `api graphql` answers others/1.json the same way: a list of commits, newest
 # first, each shaped as GitHub's history gives it. With none, nothing else posted.
 # Asked for the history of an earlier commit, it starts $FAKE/ahead of them down (1), or has none for `gone`.
@@ -51,27 +56,48 @@ cat >"$tmp/bin/gh" <<'STUB'
 echo "$*" >>"$FAKE/gh.log"
 once() { [ ! -e "$FAKE/$1-once.json" ] || { mv "$FAKE/$1-once.json" "$FAKE/$1.json"; echo '{"message": "Bad Gateway"}'; echo "gh: HTTP 502" >&2; exit 1; }; }
 args=" $* "
-verb=$2 id=$3 at= repo= commit= branch= filter= looks=looks count=n
+verb=${2%%\?*} id=$3 at= repo= commit= branch= filter= looks=looks count=n had=
+# answer <file> <to GitHub's own shape>: through the filter, with its headers, as `gh api -i` prints them.
+answer() {
+  local tag; tag="W/\"$(cksum <"$1" | tr -d ' \r')\""
+  if [ "$had" = "$tag" ]; then printf 'HTTP/2.0 304 Not Modified\nEtag: %s\r\n\r\n' "$tag"; echo "unexpected end of JSON input" >&2; exit 1; fi
+  echo "$verb" >>"$FAKE/counted"
+  printf 'HTTP/2.0 200 OK\nEtag: %s\r\nX-Ratelimit-Remaining: 4000\r\n\r\n' "$tag"
+  jq -r --arg stub_commit "$commit" --arg stub_branch "$branch" "$2 | $filter" "$1" | tr -d '\r'
+}
 while [ $# -gt 0 ]; do
   case "$1" in
-    repos/*) at=${1#repos/} at=${at%%/activity*} at=${at%%/check-runs*} ;;
+    repos/*) at=${1#repos/} at=${at%%/activity*} at=${at%%/check-runs*} at=${at%%/actions/*} ;;
     -R) repo=$2 ;; --commit) commit=$2 ;; --branch) branch=$2 ;; --jq) filter=$2 ;;
     --hostname) repo=$2${at:+/$at} ;; owner=*) repo=$repo/${1#*=} ;; name=*) repo=$repo/${1#*=} ;;
     sha=*) sha=${1#*=} ;; from=*) from=${1#*=} ;;
+    head_sha=*) commit=${1#*=} ;; branch=*) branch=${1#*=} ;; If-None-Match:*) had=${1#*: } ;;
   esac
   shift
 done
 [ "$repo" = github.com/o/r ] || { echo "gh: wrong repo $repo" >&2; exit 1; }
+case "$verb" in */jobs)
+  id=${verb%/jobs} id=${id##*/}
+  ! grep -q '^hang' "$FAKE/jobs-$id.json" || { echo $$ >>"$FAKE/hung"; exec sleep 300; }
+  answer "$FAKE/jobs-$id.json" '{total_count: (.jobs | length), jobs: [.jobs[] | . + {id: .databaseId, completed_at: .completedAt, conclusion: (if .conclusion == "" then null else .conclusion end)}]}'
+  [ ! -e "$FAKE/jobs-$id-next.json" ] || mv "$FAKE/jobs-$id-next.json" "$FAKE/jobs-$id.json"
+  exit ;;
+esac
+case "$verb" in view) printf 'view\nview\nview\n' ;; list) printf 'list\nlist\n' ;; esac >>"$FAKE/counted"
 if [ "$verb" = view ]; then once "jobs-$id"; jq -r "$filter" "$FAKE/jobs-$id.json" | tr -d '\r'; exit; fi
 case "$verb" in */check-runs/*) verb=${verb%/annotations}; [ -e "$FAKE/notes-${verb##*/}.json" ] || { echo '{"message": "Not Found"}'; exit 1; }; jq -r "$filter" "$FAKE/notes-${verb##*/}.json" | tr -d '\r'; exit ;; */activity*)
   jq -r "$filter" "$FAKE/activity.json" | tr -d '\r'; exit ;;
 esac
-[ "$verb" = list ] || { looks=others count=others-n; }
+case "$verb" in list | */actions/runs) ;; *) looks=others count=others-n ;; esac
 read -r n <"$FAKE/$count"; n=$((n + 1)); echo "$n" >"$FAKE/$count"
 while [ ! -e "$FAKE/$looks/$n.json" ]; do n=$((n - 1)); done
 read -r said <"$FAKE/$looks/$n.json"
 [ "$said" != hang ] || { echo $$ >>"$FAKE/hung"; exec sleep 300; }
 [ "$said" != fail ] || { echo "gh: HTTP 502" >&2; exit 1; }
+case "$said" in spent*)
+  [ "$verb" = list ] || printf 'HTTP/2.0 403 Forbidden\nX-Ratelimit-Remaining: 0\r\nX-Ratelimit-Reset: %s\r\n\r\n{"message": "API rate limit exceeded"}' "${said#* }"
+  echo "gh: API rate limit exceeded for user ID 1. (HTTP 403)" >&2; exit 1 ;;
+esac
 if [ "$verb" = graphql ]; then
   # The earlier commits come only when asked for, as they cost more to read.
   past=false; case "$args" in *" past=true "*) past=true ;; esac
@@ -79,9 +105,10 @@ if [ "$verb" = graphql ]; then
   [ "$skip" != gone ] || skip=0 gone=true
   jq -r --argjson stub_past "$past" --argjson stub_skip "$skip" --argjson stub_gone "$gone" '{data: {repository: ({object: .[0]} + if $stub_past and $stub_gone then {past: null} elif $stub_past then {past: {history: {nodes: .[$stub_skip:][:50]}}} else {} end)}} | '"$filter" "$FAKE/others/$n.json" | tr -d '\r'; exit
 fi
-jq -r --arg stub_commit "$commit" --arg stub_branch "$branch" \
-  'map({headSha: $stub_commit, headBranch: "main", event: "push", createdAt: "2026-01-01T00:00:00Z", workflowName: "check", url: "https://github.com/o/r/runs/\(.databaseId)"} + .
-    | select(.headSha == $stub_commit and .headBranch == $stub_branch)) | '"$filter" "$FAKE/looks/$n.json" | tr -d '\r'
+runs='map({headSha: $stub_commit, headBranch: "main", event: "push", createdAt: "2026-01-01T00:00:00Z", workflowName: "check", url: "https://github.com/o/r/runs/\(.databaseId)"} + .
+    | select(.headSha == $stub_commit and .headBranch == $stub_branch))'
+[ "$verb" = list ] || answer "$FAKE/looks/$n.json" "$runs"' | {workflow_runs: map({id: .databaseId, status, conclusion: (if .conclusion == "" then null else .conclusion end), event, html_url: .url, name: .workflowName, created_at: .createdAt})}'
+[ "$verb" != list ] || jq -r --arg stub_commit "$commit" --arg stub_branch "$branch" "$runs | $filter" "$FAKE/looks/$n.json" | tr -d '\r'
 STUB
 printf '#!/bin/bash\n[ "$1" = 10 ] || PATH=${PATH#*:} exec sleep "$1"\n' >"$tmp/bin/sleep"
 # The activity log, which keeps what it's told.
@@ -115,7 +142,7 @@ fresh() {
   local kind=${1:-ci}
   cd "$tmp" || exit 1
   end_hung
-  rm -rf remote.git clone looks others jobs-*.json notes-*.json offline drop-* gh.log noted note-exit note-hang home/.claude
+  rm -rf remote.git clone looks others jobs-*.json notes-*.json offline drop-* gh.log counted noted note-exit note-hang home/.claude
   if [ ! -d "made-$kind" ]; then
     mkdir looks others; echo 0 >n; echo 1 >ahead; echo '[]' >activity.json; echo 0 >others-n; : >gh.log
     others 1 "$(on)"
