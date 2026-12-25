@@ -76,6 +76,13 @@ done
 [ "$(cat "$config/cli.json.bak")" = third ] || fail "the newest backup is .bak" "$(ls -la "$config")"
 [ "$(cat "$config"/cli.json.*.bak | sort | tr '\n' ' ')" = "first second " ] || fail "older backups are kept beside it" "$(ls -la "$config")"
 
+# A folder of links that is itself a link into the repo: what's in it is the repo's own, so none of it moves.
+rm -rf "$config" && { MSYS=winsymlinks:nativestrict ln -s "$repo/opencode" "$config" || fail "a folder is linked" "$(ls -la "$home/.config")"; }
+out="$(install "$tmp/plain.gitconfig")" || fail "an install through a linked folder succeeds" "$out"
+[ ! -L "$repo/opencode/cli.json" ] && [ "$(cat "$repo/opencode/cli.json")" = "from the repo" ] && [ ! -e "$repo/opencode/cli.json.bak" ] ||
+  fail "the repo's own file is left as it is" "$(ls -la "$repo/opencode")"
+rm -f "$config" && install "$tmp/plain.gitconfig" >/dev/null
+
 # On Windows, PowerShell opens a "Pick an app" box for a command with no extension, so each one has a
 # .ps1 or .cmd beside it. The box must never open here, so these run by their full .ps1 name.
 if command -v cygpath > /dev/null; then

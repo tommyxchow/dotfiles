@@ -84,7 +84,11 @@ install_fonts() {
     # An older version stays open until the next sign-in, so its delete fails
     # quietly until a run after that.
     for old in "$dest/$stem"-*."$ext"; do
-      [ "$old" = "$target" ] || rm -f "$old" 2>/dev/null || true
+      # Only a name that ends in the file's own checksum is one this script gave.
+      [ -f "$old" ] && [ "$old" != "$target" ] || continue
+      sum="$(cksum < "$old")"
+      [ "$old" = "$dest/$stem-${sum%% *}.$ext" ] || continue
+      rm -f "$old" 2>/dev/null || true
     done
   done
   # The serifs and the cuts of them dropped in December 2026. Only a name that ends in the file's

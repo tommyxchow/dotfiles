@@ -140,6 +140,7 @@ if [ "$platform" = windows ]; then
   sum="$(printf 'font\n' | cksum | cut -d' ' -f1)"
   printf 'font\n' | tee "$win_dir/Libron_H-Bold-$sum.ttf" "$win_dir/Platypi-BoldItalic-$sum.ttf" "$win_dir/Platypi-Bold.ttf" "$win_dir/Platypi-Medium-500.ttf" >/dev/null
   MSYS_NO_PATHCONV=1 reg add "$FONT_REG_KEY" /v "Platypi-BoldItalic (TrueType)" /t REG_SZ /d x /f >/dev/null
+  printf 'mine\n' >"$win_dir/Demo-Regular-mine.otf"
   win2="$(run windows)"
   v2="$(versioned Demo-Regular sans)"
   [ "$v1" != "$v2" ] && [ -f "$v2" ]
@@ -149,6 +150,8 @@ if [ "$platform" = windows ]; then
   check $? "the registry points at the newest version" "$value"
   [ ! -e "$v1" ]
   check $? "the old version is removed once nothing holds it open" "$win2"
+  [ -f "$win_dir/Demo-Regular-mine.otf" ]
+  check $? "a font of your own whose name starts the same stays" "$(ls "$win_dir")"
   [ ! -e "$win_dir/Libron_H-Bold-$sum.ttf" ] && [ ! -e "$win_dir/Platypi-BoldItalic-$sum.ttf" ] && [ -f "$win_dir/Platypi-Bold.ttf" ] && [ -f "$win_dir/Platypi-Medium-500.ttf" ] && ! registered Platypi-BoldItalic TrueType >/dev/null
   check $? "a dropped serif goes with its registration, and your own copies of it stay" "$(ls "$win_dir")"
   t2="$(versioned DemoIcons-Regular icons ttf)"

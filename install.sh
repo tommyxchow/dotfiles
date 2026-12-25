@@ -136,8 +136,9 @@ link() {
   LINKED="$LINKED$target|"
   [ -d "${target%/*}" ] || mkdir -p "${target%/*}"
 
-  # The same file through the link, which bash can tell by itself: a readlink for each was a tenth of an install.
-  if [ -L "$target" ] && [ "$target" -ef "$src" ]; then
+  # The same file through the link, which bash can tell by itself: a readlink for each was a tenth of an install. It's that
+  # too where the folder it's in is a link into this repo, and moving it aside there would move the repo's own.
+  if [ "$target" -ef "$src" ]; then
     printf "  OK    %s\n" "$target"
     clean_bak "$src" "$target"
     return
