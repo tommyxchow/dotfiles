@@ -239,6 +239,20 @@ const slowIn = (minutes, parts) => {
   return slow && slow[1] * 3 >= minutes ? slow : null;
 };
 
+// What shipped in the last so many days with its start known, by the day, each day's in the order they went live, so one more moves none of them. `spanOf` has only how long each
+// took, since a month has thousands and the page asks for one at a time: this is the file it finds that one in.
+const daysOf = (days, now, things) => {
+  const starts = Array.from({ length: days }, (_, i) => dayStart(now, i - days + 1)),
+    some = things.filter(({ at, minutes }) => minutes && at >= starts[0] && at <= now).sort((a, b) => a.at - b.at); // The log gives the newest first.
+  return starts.map((start, i) => some.filter(({ at }) => at >= start && (i === days - 1 || at < starts[i + 1])));
+};
+export const thingsOf = (days, { now, log = null }) => ({
+  v: VERSION,
+  days: daysOf(days, now, log?.things ?? []).map((some) =>
+    some.map(({ title, from, at, minutes, parts }) => ({ title, from, at, minutes, parts })),
+  ),
+});
+
 // How long each part takes of the usual thing, in minutes that add up to it: the share it has of each thing's own time, on average, of how long
 // the one in the middle took. So one that sat for two days counts as much as any other. Null under three that know all their times.
 const STEPS_LEAST = 3;
@@ -437,7 +451,8 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
   ];
 
   // ---- what shipped, by the day, and by its parts
-  const mine = timed(from, now),
+  const byDay = daysOf(days, now, things),
+    mine = byDay.flat(),
     last = timed(daysBefore(from, days), daysBefore(now, days)),
     steps = stepsOf(mine),
     stepsBefore = before
@@ -471,17 +486,21 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
     ships: things.length
       ? {
           // Only how long each took, since a month has thousands of them.
-          days: starts.map((_, i) => mine.filter(({ at }) => dayAt(at) === i).map(({ minutes }) => minutes)),
+          days: byDay.map((some) => some.map(({ minutes }) => minutes)),
+          // When each went live, which says it's the same one.
+          at: byDay.map((some) => some.map(({ at }) => at)),
           shipped: starts.map((_, i) => shippedIn(from, now).filter(({ at }) => dayAt(at) === i).length),
           mid: median(mine.map(({ minutes }) => minutes)),
           before:
             last.length >= COMPARED && dayStart(logSince) <= dayStart(now, 1 - 2 * days)
               ? median(last.map(({ minutes }) => minutes))
               : null,
-          slowest: [...mine]
+          // `day` and `nth` say which it is of `days`, here and in the file of the things themselves.
+          slowest: byDay
+            .flatMap((some, day) => some.map((one, nth) => ({ ...one, day, nth })))
             .sort((a, b) => b.minutes - a.minutes)
             .slice(0, LISTED)
-            .map(({ title, minutes, parts }) => ({ title, minutes, slow: slowIn(minutes, parts) })),
+            .map(({ title, minutes, parts, day, nth }) => ({ title, minutes, slow: slowIn(minutes, parts), day, nth })),
         }
       : null,
     steps: things.length
@@ -520,11 +539,13 @@ export function analyze({ home = os.homedir(), now = Date.now(), ms = Infinity, 
       log = readLog(home, dir, needing),
       notes = readNotes(home),
       usage = { ...read, workers: workersWithCloses(closeDirsIn(home)) };
-    for (const [name, days] of Object.entries(SPANS))
+    for (const [name, days] of Object.entries(SPANS)) {
+      saveWhole(path.join(dir, `${name}-things.json`), JSON.stringify(thingsOf(days, { now, log })));
       saveWhole(
         path.join(dir, `${name}.json`),
         JSON.stringify(spanOf(days, { now, usage: read.any ? usage : null, log, notes })),
       );
+    }
     said = { left: read.left, all: read.all };
   });
   return said;

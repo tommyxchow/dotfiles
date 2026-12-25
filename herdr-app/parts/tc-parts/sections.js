@@ -1730,6 +1730,23 @@ const WORKERS = {
           ),
         ],
         [
+          "One of the dots picked",
+          under(
+            dayDots(t, "dots-picked", {
+              room,
+              tall,
+              slots,
+              days,
+              ticks,
+              color: hue(t, "shipped", 1),
+              pointed: rest,
+              picked: { day: 1, nth: 0 },
+            }),
+            tickNames(t, { room: 80, tall, ticks }),
+            rest,
+          ),
+        ],
+        [
           "Which hours",
           under(
             dayCells(t, "cells", {
@@ -1776,6 +1793,19 @@ const WORKERS = {
             rows: [
               { name: "Waiting to start", says: "17m", usual: 30, parts: [{ value: 17, color: hue(t, "work", 2) }] },
               { name: "Building", says: "21m", usual: 24, parts: [{ value: 21, color: hue(t, "shipped", 1) }] },
+            ],
+          }),
+        ],
+        [
+          "Parts of one thing, each from where the last ended",
+          barRows(t, "bars-line", {
+            room: 340,
+            label: 120,
+            most: 38,
+            rows: [
+              { name: "Waiting to start", says: "17m", parts: [{ value: 17, color: hue(t, "work", 2) }] },
+              { name: "Building", says: "20m", from: 17, parts: [{ value: 20, color: hue(t, "shipped", 1) }] },
+              { name: "Going live", says: "1m", from: 37, parts: [{ value: 1, color: hue(t, "work", 2) }] },
             ],
           }),
         ],

@@ -45,6 +45,51 @@ const STOOD = [
 ];
 const usual = (low, mid, high) => ({ low, mid, high });
 
+// What shipped, by name, and the share of its time each part had.
+const TITLES = [
+    "Say when a parcel left on the order page",
+    "Refunds show in the monthly total",
+    "Search finds an order by its street",
+    "The help pages open beside the cart",
+    "Every country rounds its own tax",
+    "The invoice list keeps its place",
+    "A label prints on one page again",
+  ],
+  SHARES = [
+    { start: 0.86, build: 0.09, review: 0.03, land: 0.02 },
+    { start: 0.05, build: 0.09, review: 0.03, held: 0.81, land: 0.02 },
+    { start: 0.2, build: 0.55, review: 0.18, held: 0.04, land: 0.03 },
+    { start: 0.79, build: 0.13, review: 0.05, land: 0.03 },
+    { start: 0.12, build: 0.27, review: 0.54, held: 0.04, land: 0.03 },
+    { start: 0.3, build: 0.38, review: 0.16, held: 0.1, land: 0.06 },
+    { "start-build": 0.8, land: 0.2 },
+  ];
+const partsOf = (minutes, k) => {
+  const parts = Object.entries(SHARES[k % SHARES.length]).map(([id, share]) => [id, Math.round(minutes * share)]);
+  parts[0][1] += minutes - sum(parts.map(([, n]) => n));
+  return parts.filter(([, n]) => n > 0);
+};
+// Which of them all it is, the slowest first, so the five that are listed are each about another part.
+const ranked = (days) =>
+  days
+    .flatMap((list, day) => list.map((minutes, nth) => ({ minutes, day, nth })))
+    .sort((a, b) => b.minutes - a.minutes)
+    .map((one, k) => ({ ...one, title: TITLES[k % TITLES.length], parts: partsOf(one.minutes, k) }));
+const slowestOf = (days) =>
+  ranked(days)
+    .slice(0, 5)
+    .map(({ parts, ...one }) => ({ ...one, slow: [...parts].sort((a, b) => b[1] - a[1])[0] }));
+// The file beside it, with each thing that shipped (`thingsOf` in bin/analytics.mjs).
+const liveAt = (day, nth) => day + (10 * HOUR + ((nth * 37) % 360)) * 60_000 + nth;
+export function things({ v, days, ships }) {
+  const all = days.map(() => []);
+  for (const { day, nth, title, minutes, parts } of ships ? ranked(ships.days) : []) {
+    const at = ships.at[day][nth];
+    all[day][nth] = { title, from: at - minutes * 60_000, at, minutes, parts };
+  }
+  return { v, days: all };
+}
+
 export function numbers(now, many = 7) {
   const { next, bell } = chances(7),
     days = Array.from({ length: many }, (_, i) => midnight(now, many - 1 - i)),
@@ -109,16 +154,11 @@ export function numbers(now, many = 7) {
     },
     ships: {
       days: took,
+      at: took.map((list, i) => list.map((_, nth) => liveAt(days[i], nth))),
       shipped,
       mid: middle(took.flat()),
       before: 81,
-      slowest: [
-        { title: "Say when a parcel left on the order page", minutes: 19 * HOUR + 20, slow: ["start", 17 * HOUR] },
-        { title: "Refunds show in the monthly total", minutes: 11 * HOUR + 8, slow: ["held", 9 * HOUR + 10] },
-        { title: "Search finds an order by its street", minutes: 9 * HOUR + 2, slow: ["build", 5 * HOUR] },
-        { title: "The help pages open beside the cart", minutes: 7 * HOUR + 35, slow: ["start", 6 * HOUR] },
-        { title: "Every country rounds its own tax", minutes: 6 * HOUR + 50, slow: ["review", 3 * HOUR + 40] },
-      ],
+      slowest: slowestOf(took),
     },
     steps: {
       all: 56,
@@ -161,6 +201,7 @@ export function first(now) {
     usage: { waits: "reading" },
     ships: {
       days: [[], [], [], [], [], [40], [75, 31]],
+      at: [[], [], [], [], [], [liveAt(midnight(now, 1), 0)], [0, 1].map((nth) => liveAt(midnight(now, 0), nth))],
       shipped: [0, 0, 0, 0, 0, 1, 2],
       mid: 40,
       before: null,

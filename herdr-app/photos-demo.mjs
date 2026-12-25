@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import { empty, heavy, numbers } from "./parts/tc-parts/made-up-numbers.js";
+import { empty, heavy, numbers, things } from "./parts/tc-parts/made-up-numbers.js";
 
 const plan = `# Stop the nav flicker on sign-in
 
@@ -250,6 +250,8 @@ function analytics(home, make) {
   for (const [file, text] of [
     [".local/state/analytics/week.json", JSON.stringify(make(now, 7))],
     [".local/state/analytics/month.json", JSON.stringify(make(now, 28))],
+    [".local/state/analytics/week-things.json", JSON.stringify(things(make(now, 7)))],
+    [".local/state/analytics/month-things.json", JSON.stringify(things(make(now, 28)))],
     [".local/bin/token-spend", `console.log('{"left":0,"all":0}');\n`],
   ]) {
     mkdirSync(dirname(join(home, file)), { recursive: true });

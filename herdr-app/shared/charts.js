@@ -14,7 +14,8 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { dotsIn, namedOf, onLog, stackOf, strengthOf } from "./chart-math.js";
+import { settings } from "herdr";
+import { dotAt, dotsIn, namedOf, onLog, stackOf, strengthOf } from "./chart-math.js";
 import { figures } from "./figures.js";
 import { textPx } from "./lines.js";
 import { TEXT, lookOf, mix } from "./look.js";
@@ -58,13 +59,20 @@ export class Pointed {
 }
 
 // What hears the pointer over a chart by the day: a strip for each, as wide as its column and half the gaps beside it, so it's always on one.
-function dayZones(t, id, { slots, tall, pointed }) {
+// `press(i, x, y)` is a press on that day's, from its column's left edge and the chart's top, in our own pixels, and `over` the pointer there, for the
+// days `isOn` says have one.
+function dayZones(t, id, { slots, tall, pointed, press = null, over: moved = null, isOn = (_i) => true }) {
   const edge = (i) =>
     i <= 0
       ? 0
       : i >= slots.length
         ? slots.at(-1).x + slots.at(-1).w
         : Math.round((slots[i - 1].x + slots[i - 1].w + slots[i].x) / 2);
+  const at = (i, does) => (e, cx) => {
+    if (!e.bounds?.width || !e.local_position) return;
+    const zoom = e.bounds.width / (edge(i + 1) - edge(i));
+    does(i, e.local_position.x / zoom + edge(i) - slots[i].x, e.local_position.y / zoom, cx);
+  };
   return slots.map((_, i) =>
     div()
       .id(`${id}-day-${i}`)
@@ -74,7 +82,13 @@ function dayZones(t, id, { slots, tall, pointed }) {
       .w(edge(i + 1) - edge(i))
       .h(tall)
       .when(pointed.at === i, (el) => el.bg(lookOf(t).over).rounded(4))
-      .on_hover((over, cx) => (over ? pointed.to(i, cx, id) : pointed.leave(i, cx, id))),
+      .on_hover((over, cx) => (over ? pointed.to(i, cx, id) : pointed.leave(i, cx, id)))
+      .when(Boolean(press) && isOn(i), (el) =>
+        el
+          .cursor_pointer()
+          .on_mouse_down("left", at(i, press))
+          .when(Boolean(moved), (el) => el.on_mouse_move(at(i, moved))),
+      ),
   );
 }
 
@@ -230,42 +244,84 @@ export function partNames(t, { room, tall, parts, most, over = 18 }) {
 // A dot for each thing of a day, by how long it took, with a line at the day's middle one. `days` are { shares, middle }, each from 0 at the
 // bottom to 1, and `ticks` are { at, says } on the same scale. A row of dots is as wide as its day at most, so where a day is narrow, as in a
 // month, the busiest rows are full and no longer show how many there were.
-export function dayDots(t, id, { room, tall, slots, days, ticks, color, pointed }) {
+// `onPick` is told of a press as { day, nth }, or null for one in the open, and `onNear` of the dot a press would pick, which is `near`.
+export function dayDots(
+  t,
+  id,
+  { room, tall, slots, days, ticks, color, pointed, picked = null, onPick = null, near = null, onNear = null },
+) {
   const DOT = 4,
     y = (share) => Math.round((1 - share) * (tall - DOT)) + DOT / 2,
-    path = once(days, { slots, tall }, () =>
-      pathOf(
-        days.flatMap(({ shares }, i) =>
-          dotsIn(shares, { w: slots[i].w, tall, dot: DOT }).map(({ x, y }) => ({
-            x: slots[i].x + x,
-            y,
-            w: DOT,
-            h: DOT,
-            r: DOT / 2,
-          })),
+    zoom = settings().zoom ?? 1,
+    // Each starts on a whole pixel of the screen, or at some zooms one row's are round and the next one's narrow.
+    snap = (px) => Math.round(px * zoom) / zoom,
+    { all, path } = once(days, { slots, tall, more: String(zoom) }, () => {
+      const all = days.map(({ shares }, i) =>
+        dotsIn(shares, { w: slots[i].w, tall, dot: DOT }).map(({ x, y, nth }) => ({
+          x: snap(slots[i].x + x) - slots[i].x,
+          y: snap(y),
+          nth,
+        })),
+      );
+      return {
+        all,
+        path: pathOf(
+          all.flatMap((dots, i) => dots.map(({ x, y }) => ({ x: slots[i].x + x, y, w: DOT, h: DOT, r: DOT / 2 }))),
         ),
-      ),
-    );
-  return plot(t, id, room, tall)
-    .children(ticks.map(({ at }) => div().absolute().left(0).right(0).top(y(at)).h(1).bg(lookOf(t).over)))
-    .children(dayZones(t, id, { slots, tall, pointed }))
-    .child(paint(path, color))
-    .children(
-      days.flatMap(({ middle }, i) =>
-        middle === null
-          ? []
-          : [
-              div()
-                .absolute()
-                .left(slots[i].x)
-                .w(slots[i].w)
-                .top(y(middle) - 1)
-                .h(2)
-                .rounded(1)
-                .bg(t.foreground),
-            ],
-      ),
-    );
+      };
+    }),
+    found = (at) => at && all[at.day]?.find(({ nth }) => nth === at.nth),
+    spot = (at) => {
+      const dot = dotAt(all[at.i], at.x, at.y, DOT);
+      return dot && { day: at.i, nth: dot.nth };
+    },
+    // The one the pointer means has the look of the picked one before the press, since a dot is small and the next one close.
+    lit = [picked, pointed.at === near?.day ? near : null].flatMap((at) => (found(at) ? [{ at, dot: found(at) }] : []));
+  return (
+    plot(t, id, room, tall)
+      .children(ticks.map(({ at }) => div().absolute().left(0).right(0).top(y(at)).h(1).bg(lookOf(t).over)))
+      .children(
+        dayZones(t, id, {
+          slots,
+          tall,
+          pointed,
+          isOn: (i) => all[i].length > 0,
+          press: onPick && ((i, x, y, cx) => onPick(spot({ i, x, y }), cx)),
+          over: onNear && ((i, x, y, cx) => onNear(spot({ i, x, y }), cx)),
+        }),
+      )
+      .child(paint(path, color))
+      .children(
+        days.flatMap(({ middle }, i) =>
+          middle === null
+            ? []
+            : [
+                div()
+                  .absolute()
+                  .left(slots[i].x)
+                  .w(slots[i].w)
+                  .top(y(middle) - 1)
+                  .h(2)
+                  .rounded(1)
+                  .bg(t.foreground),
+              ],
+        ),
+      )
+      // In ink and with a ring of the page around it, so it stands out where dots lie close.
+      .children(
+        lit.map(({ at, dot }) =>
+          div()
+            .absolute()
+            .left(slots[at.day].x + dot.x - 3)
+            .top(dot.y - 3)
+            .size(DOT + 6)
+            .rounded_full()
+            .border_2()
+            .border_color(t.background)
+            .bg(t.foreground),
+        ),
+      )
+  );
 }
 // The scale's names at the right of a chart, each level with its line.
 export const tickNames = (t, { room, tall, ticks, inset = 4 }) =>
@@ -355,7 +411,7 @@ export function usualLine(t, { room, value, usual, stands }) {
 }
 
 // Bars in a list, the longest first: names, bars and values each in a column, so every bar starts on one line. A row's `parts` are
-// { value, color }, and `usual` is a thin line where it mostly is. One that's `isQuiet` is what's left, like "38 others", and has no bar: it would be the longest by far, and the ones it's under would all look the same.
+// { value, color }, `from` is where its bar starts, for parts of one thing that came after each other, and `usual` is a thin line where it mostly is. One that's `isQuiet` is what's left, like "38 others", and has no bar: it would be the longest by far, and the ones it's under would all look the same.
 export function barRows(t, id, { room, rows, most, label, value = 56, tall = 28, thick = 10 }) {
   const wide = room - label - value - 20;
   return v_flex()
@@ -363,8 +419,8 @@ export function barRows(t, id, { room, rows, most, label, value = 56, tall = 28,
     .w(room)
     .flex_none()
     .children(
-      rows.map(({ name, says, parts, usual = null, isQuiet = false }, i) => {
-        let x = 0;
+      rows.map(({ name, says, parts, from = 0, usual = null, isQuiet = false }, i) => {
+        let x = most > 0 ? Math.min(wide - 2, Math.round((from / most) * wide)) : 0;
         const all = stackOf(
           parts.map((part) => part.value),
           wide,

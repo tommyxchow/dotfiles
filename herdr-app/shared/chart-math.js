@@ -49,24 +49,37 @@ export const standsTo = (value, usual) =>
 export const onLog = (value, from, to) => Math.min(1, Math.max(0, Math.log(value / from) / Math.log(to / from)));
 
 // A dot for each value in a column `w` wide and `tall`, as { x, y }, from its left edge and its top: side by side around the middle where
-// they'd lie over each other. A row that's full takes no more, so a narrow column has fewer dots than values.
+// they'd lie over each other, and `nth`, which of `shares` it is. A row that's full takes no more, so a narrow column has fewer dots than values.
 export function dotsIn(shares, { w, tall, dot, apart = 1 }) {
   const step = dot + apart,
     most = Math.max(1, Math.floor((w + apart) / step)),
     last = Math.max(1, Math.floor((tall - dot) / step)), // The lowest row, which ends where the chart does.
     rows = new Map();
-  for (const share of shares) {
+  for (const [nth, share] of shares.entries()) {
     const row = Math.round((1 - share) * last);
-    rows.set(row, (rows.get(row) ?? 0) + 1);
+    if (rows.has(row)) rows.get(row).push(nth);
+    else rows.set(row, [nth]);
   }
-  return [...rows].flatMap(([row, many]) => {
-    const shown = Math.min(most, many),
+  return [...rows].flatMap(([row, these]) => {
+    const shown = Math.min(most, these.length),
       left = Math.round((w - (shown * step - apart)) / 2);
     return Array.from({ length: shown }, (_, k) => ({
       x: left + k * step,
       y: Math.round((row * (tall - dot)) / last),
+      nth: these[k],
     }));
   });
+}
+// The dot of those a press at `x`, `y` means, which is the nearest, or null with none within a finger's width: a dot is 4 pixels.
+const REACH = 14;
+export function dotAt(dots, x, y, dot) {
+  let near = null,
+    least = REACH;
+  for (const one of dots) {
+    const away = Math.hypot(one.x + dot / 2 - x, one.y + dot / 2 - y);
+    if (away <= least) [near, least] = [one, away];
+  }
+  return near;
 }
 
 // How strong a cell is, from 0 for none to `steps`: by even steps up to the most there is.
