@@ -329,6 +329,7 @@ export const PARTS = {
     "settle-*": "A thread: settle, or reopen",
     "reopen-*": "A thread: reopen one just settled",
     "thread-*": "A thread: open or fold it",
+    "go-thread-*": "Threads: go to one",
     "pin-*": "Comment: a pin on a picture",
     "small-pin-*": "Comment: a pin on a picture",
     "group-prev-*": "A group of pictures: the one before",
@@ -551,6 +552,7 @@ export const DOWN = {
   "tc-docs": {
     "doc-*": "Docs' list: a doc",
     "zoomed-close": "A large picture: close",
+    "threads-button": "The list of a doc's threads",
   },
   "tc-changes": { "file-menu-button": "The menu of files" },
   "tc-files": { "file-menu-button": "The menu of the open file" },

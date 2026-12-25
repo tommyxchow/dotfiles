@@ -263,6 +263,7 @@ import { isUp, pictureGone, sayUnsent, shutForPaste, shutPicture, strayed, takes
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, startsIn, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { bodyId } from "./threads.js";
+import { ThreadsList } from "./threads-list.js";
 import { VERDICT, WHOLE, anchorOf, placeOf } from "./comment-store.js";
 import { commentsOn, openOn, rootOf, unsentOn } from "./shared/doc-comments.js";
 import { hearReply, replyIn } from "./shared/doc-threads.js";
@@ -960,6 +961,7 @@ export default class Docs extends View {
       this.opening = null;
       this.pictures = new Pictures(cx, () => this.handle.focus());
       this.rowMenu = new RightMenu("row-menu", cx, () => this.handle.focus());
+      this.threads = new ThreadsList(cx);
       const input = InputState.new({ placeholder: "Find in this doc" });
       this.search = { input, open: false, focused: false, words: "", hits: [], at: 0 };
       const typing = () =>
@@ -1123,7 +1125,7 @@ export default class Docs extends View {
     this.sayShown();
     this.seePlace();
     this.seePins(cx);
-    for (const menu of this.menus()) menu.closeIfLeft(cx);
+    for (const menu of [...this.menus(), this.threads.menu]) menu.closeIfLeft(cx);
     this.arrive(cx);
     if (this.starts) this.startTour(cx);
     this.sayAsking();
@@ -7424,6 +7426,16 @@ export default class Docs extends View {
   besideParts({ left }, right) {
     return this.tight() ? 0 : Math.max(0, Math.min(BESIDE, this.width - left - right - BUTTON - BAR - 2));
   }
+  // Opens a thread and goes to it, wherever in the doc they are.
+  goToThread(doc, id, cx) {
+    this.comments.openThread(doc, id, null, this);
+    this.handle.focus();
+    const at = this.comments.threadAt(doc);
+    if (at === null) return;
+    if (at !== WHOLE) this.groups.show(doc, at);
+    if (at === VERDICT || (at >= 0 && this.inCard(doc, at))) this.jump(doc, at, cx);
+    else this.keepClear(cx, (doc) => this.comments.threadAt(doc), { back: true });
+  }
   // Scrolls just enough for all of a part to be over the bar: the box being typed in, or a choice as it's picked. `find(doc)`
   // says which part it is. `whole` leaves one taller than the view at its top, and `back` goes up to one that's over the view too.
   keepClear(cx, find, { whole = false, back = false } = {}) {
@@ -8409,7 +8421,15 @@ export default class Docs extends View {
             ]
           : [];
     if (doc.visits) return goes ? bar([floatRow().children(top())]) : [];
-    const tools = (el) => h_flex().gap(2).flex_none().items_center().child(el).children(top()),
+    const threads = this.threads.button(t, doc, this.comments, corner, (id, cx) => this.goToThread(doc, id, cx)),
+      tools = (el) =>
+        h_flex()
+          .gap(2)
+          .flex_none()
+          .items_center()
+          .child(el)
+          .children(threads ? [threads.el()] : [])
+          .children(top()),
       el = tools(iconButton("comment-whole", BUBBLE, true, t, comment, says, corner));
     const named = () =>
         textButton("comment-whole", "Comment", t, comment, BUBBLE, true, false, corner).map(
@@ -8417,7 +8437,7 @@ export default class Docs extends View {
         ),
       // On a row of its own it's as wide as the bar, so no end of that has a gap.
       alone = () => tools(named().flex_1().justify_center()).w_full(),
-      both = { el, wide: ROW + (goes ? ROW + 2 : 0) + rule };
+      both = { el, wide: ROW + (threads ? threads.wide + 2 : 0) + (goes ? ROW + 2 : 0) + rule };
     const steps = (room, start) =>
       this.changed.row(t, now, {
         read: lastRead(doc),

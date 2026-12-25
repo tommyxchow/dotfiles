@@ -124,15 +124,16 @@ export class Menu {
   // `face` is what the button shows before its chevron, or on its own in a square when `icon` is true, or as wide as it says. Each row is { id, label, action } and any
   // of: `lead` (drawn in a 14px slot before every label of its group), `note` (dim words after it), `mark` (its state, in a slot at the end), `count`,
   // `checked` (the one picked), `on` (a switch, true or false), `stays` (the menu stays open once it is picked, to try the next one), `title` (a heading over it),
-  // `line` (a divider under it) and `tip`. For a row that needs two lines, `under` is what's under its label, `end` a few dim words at the label's end, and `here` fills it, for the one you're at, which the list opens at. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's, and `tint` fills the button.
+  // `line` (a divider under it) and `tip`. For a row that needs two lines, `under` is what's under its label, `end` a few dim words at the label's end, and `here` fills it, for the one you're at, which the list opens at. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's, `tint` fills the button, and `radius` and `inset` are for one inside a floating bar: its corner there, and how far in it is, so the menu clears the bar.
   /**
    * @typedef {{ id: string, label: unknown, action?: (cx) => void, lead?: unknown, note?: string, mark?: unknown,
    *   count?: number, checked?: boolean, on?: boolean, stays?: boolean, title?: string | null, line?: boolean,
-   *   tip?: unknown, under?: string, end?: unknown, here?: boolean }} MenuRow
-   * @typedef {{ width: number, tip?: unknown, align?: "left" | "right", icon?: boolean | number, tint?: string | null }} MenuLook
+   *   tip?: unknown, under?: unknown, end?: unknown, here?: boolean }} MenuRow
+   * @typedef {{ width: number, tip?: unknown, align?: "left" | "right", icon?: boolean | number, tint?: string | null,
+   *   radius?: number, inset?: number }} MenuLook
    */
   render(t, face, /** @type {MenuRow[]} */ rows, /** @type {MenuLook} */ look) {
-    const { width, tip, align = "left", icon = false, tint = null } = look;
+    const { width, tip, align = "left", icon = false, tint = null, radius = lookOf(t).corner, inset = 0 } = look;
     this.motion = t.motion;
     if (this.open && !this.placed) {
       this.placed = true;
@@ -144,7 +145,7 @@ export class Menu {
           ),
         );
     }
-    const button = lit(t, `${this.id}-button`, h_flex(), { color: this.open ? NO_FILL : t.hover })
+    const button = lit(t, `${this.id}-button`, h_flex(), { radius, color: this.open ? NO_FILL : t.hover })
       .h(ROW)
       .when(Boolean(icon), (e) => e.w(icon === true ? ROW : icon).justify_center())
       .when(!icon, (e) => e.px(8).gap(4))
@@ -166,7 +167,10 @@ export class Menu {
     const { drop } = lookOf(t),
       most = (rows.some((row) => row.under) ? TALL_MAX : LIST_MAX) + 2 * (FLOAT_CLEAR + FLOAT_ENDS + 1);
     const at = this.open
-      ? this.placing.at(this.id, unzoomed(this.box), width, most, "below", { end: align === "right", gap: drop })
+      ? this.placing.at(this.id, unzoomed(this.box), width, most, "below", {
+          end: align === "right",
+          gap: drop + inset,
+        })
       : { side: "below", end: align === "right" };
     return Popover.new(this.id)
       .anchor(anchorOf(at))
@@ -174,10 +178,10 @@ export class Menu {
       .track_focus(this.handle)
       .on_open_change((open, cx) => this.setOpen(open, cx))
       .trigger(button)
-      .when(this.open, (e) => e.content(this.list(t, rows, width, at)));
+      .when(this.open, (e) => e.content(this.list(t, rows, width, at, inset)));
   }
 
-  list(t, rows, width, at = { side: "below", sure: true }) {
+  list(t, rows, width, at = { side: "below", sure: true }, inset = 0) {
     // Only a group with an icon in it has a column for those, or its words would stand in from their heading for nothing.
     const led = new Set(grouped(rows).flatMap((group) => (group.some((row) => row.lead) ? group : [])));
     const { box, line, rim, faint, drop } = lookOf(t),
@@ -195,7 +199,7 @@ export class Menu {
       )
       .track_focus(this.handle)
       .w(width)
-      .when(!over, (e) => e.mt(drop))
+      .when(!over, (e) => e.mt(drop + inset))
       .px(FLOAT_PAD)
       .py(FLOAT_CLEAR)
       .rounded(box)
@@ -326,6 +330,10 @@ export class Menu {
           )
           .children(scrollBar(t, `${this.id}-rows`, this.scroll, { right: -FLOAT_PAD, fades: t.popover })),
       );
-    return over ? div().pb(drop).child(list) : list; // A margin under it isn't counted in where it opens.
+    return over
+      ? div()
+          .pb(drop + inset)
+          .child(list)
+      : list; // A margin under it isn't counted in where it opens.
   }
 }

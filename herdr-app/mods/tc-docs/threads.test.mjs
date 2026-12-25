@@ -650,3 +650,64 @@ test("a reply goes to the doc by the name it has, also after its old one came ba
   await page.says(`reply=${page.id} Late.`);
   assert.deepEqual(said(page.id, KEY.replace("plan.md", "moved.md")), [["nav-flicker", "Late."]]);
 });
+
+// ---- the list of them all
+
+test("the list has every thread, new replies first and settled ones last, and a press opens one on its line", async () => {
+  const page = await open();
+  assert.equal(page.has("threads-button"), null, "a doc with no comments has no list");
+  await page.write("First", "Why first?");
+  await page.write("Second", "Drop it.");
+  await page.write("| a", "Add a row.");
+  await page.click("answers-send");
+  const [first, second, third] = ["Why first?", "Drop it.", "Add a row."].map(idOf);
+  await page.says(`reply=${second} Dropped.`);
+  page.docs.comments.settleThread(page.docs.doc(), first);
+  const { rowsOf } = await loadMod("tc-docs/threads-list.js"),
+    rows = () =>
+      rowsOf(page.docs.doc(), page.docs.comments.asShown(page.docs.doc())).map(({ id, group }) => [id, group]);
+  assert.deepEqual(rows(), [
+    [second, "new"],
+    [third, "open"],
+    [first, "settled"],
+  ]);
+  assert.match(text(page.at("threads-button")), /1/, "one is new");
+  page.docs.pane = { x: 0, y: 0, width: 960, height: 1080 }; // As a press on the page leaves it.
+  page.docs.threads.menu.setOpen(true, page.cx);
+  await page.click(`go-thread-${first}`);
+  assert.ok(page.has(`thread-field-${first}`), "a settled one opens on its line too");
+  assert.match(text(page.at(`settle-${first}`)), /Reopen/);
+  await page.click(`settle-${first}`);
+  assert.deepEqual(rows().at(-1)[1], "open");
+});
+
+test("the list takes the keyboard once the press that opened it is done, and not when it's shut by then", async () => {
+  const page = await answered(),
+    { menu } = page.docs.threads,
+    later = [],
+    cx = { ...page.cx, timer: { ...page.cx.timer, after: (_ms, run) => later.push(run) } };
+  let took = 0;
+  menu.handle = { focus: () => took++, is_focused: () => false };
+  const rest = () => later.splice(0).forEach((run) => run(cx));
+  menu.setOpen(true, cx);
+  assert.equal(took, 0);
+  rest();
+  assert.equal(took, 1);
+  menu.setOpen(true, cx);
+  menu.setOpen(false, cx);
+  rest();
+  assert.equal(took, 1);
+});
+
+test("in the list a new reply shows even when its line was reworded, and once it's read the row says what it was on", async () => {
+  const page = await answered(),
+    { docs, id } = page,
+    row = () => text(docs.threads.rows(docs.doc(), docs.comments.asShown(docs.doc()), () => {})[0].under);
+  page.files["plan.md"] = page.files["plan.md"].replace("First part.", "Another one entirely.");
+  await docs.load(page.cx);
+  await settle(3);
+  assert.match(row(), /It’s the main one/);
+  docs.comments.openThread(docs.doc(), id);
+  docs.comments.foldThread();
+  assert.match(row(), /Was on “First part\.”/);
+});
