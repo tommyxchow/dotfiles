@@ -1200,13 +1200,14 @@ export default class Docs extends View {
               follow(this.docs);
               settleNamed(this.docs);
               const news = this.hasNews();
-              if (news) {
-                const sessions = sessionFinder();
-                publishQuestions(this.docs, sessions);
-                publishPlans(this.docs, sessions);
-                publishComments(this.docs, sessions);
-                this.wentBy = news; // Only now, since one that's cut off has to be done again.
-              }
+              if (news)
+                job("telling what docs ask", () => {
+                  const sessions = sessionFinder();
+                  publishQuestions(this.docs, sessions);
+                  publishPlans(this.docs, sessions);
+                  publishComments(this.docs, sessions);
+                  this.wentBy = news; // Only now, since one that's cut off has to be done again.
+                });
               followSends();
               this.bringBack(cx);
             },

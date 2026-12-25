@@ -159,6 +159,14 @@ test("a job says how long it took, and one that was cut off had half a second", 
       ["failing", 20],
     ],
   );
+  assert.deepEqual(tcStood.tally.get("within it, in reading"), [1, 30], "the minute's line has a job's part by itself");
+  const cut = () => (takes(600)(), job("c", () => "said"));
+  assert.equal(
+    job("a", () => job("b", cut)),
+    "said",
+    "one inside it that ends the outer one's record takes nothing away",
+  );
+  tcStood.drew.clear();
   // Cut off, a job never says it's over, and the next one can come before the beat.
   times(20, () => {
     tcStood.job = { name: "saving", from: Date.now() };

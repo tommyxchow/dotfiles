@@ -86,7 +86,15 @@ export async function saveDraws(now = Date.now()) {
 export function job(name, work) {
   const from = Date.now();
   if (all.job && from - all.job.from >= JOB_CUT_MS) wasCut();
-  if (all.job) return work();
+  if (all.job) {
+    const within = all.job.name;
+    // A part of another counts as that one's for a stall, and only the minute's line has it by itself.
+    try {
+      return work();
+    } finally {
+      tallied(`${name}, in ${within}`, "", Date.now() - from);
+    }
+  }
   all.job = { name, from };
   try {
     return work();
