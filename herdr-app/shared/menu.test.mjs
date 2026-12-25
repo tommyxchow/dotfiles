@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { find, host, kids, loadMod, text, theme } from "../test/fake-host.mjs";
+const { div } = await import("gpui-kit");
 const { Menu } = await loadMod("../shared/menu.js"),
   { Motion } = await loadMod("../shared/motion.js");
 
@@ -66,4 +67,18 @@ test("what's last on a menu's row ends at its right edge, with no room kept ther
       [0, 1],
     ],
   );
+});
+
+test("a menu that draws something of its own has that in its box, and leaves the arrow keys alone", () => {
+  host.reset({});
+  const cx = { notify() {}, spawn() {}, stop_propagation() {}, timer: { after() {} }, focus_handle: () => ({}) },
+    menu = new Menu("m", cx),
+    t = new Motion(cx).on(theme(), cx),
+    draws = () => div().id("month").child("December");
+  menu.setOpen(true, cx);
+  assert.equal(text(find(menu.render(t, "Pick a day", [], { width: 300, draws }), "month")), "December");
+  menu.key({ key: "down" }, [], cx);
+  assert.equal(menu.at, -1, "with no rows there's none to be on");
+  menu.key({ key: "escape" }, [], cx);
+  assert.equal(menu.open, false);
 });

@@ -108,7 +108,7 @@ export class Menu {
       return;
     }
     cx.stop_propagation();
-    if (e.key === "up" || e.key === "down") {
+    if (rows.length && (e.key === "up" || e.key === "down")) {
       this.at =
         this.at < 0
           ? e.key === "down"
@@ -125,14 +125,16 @@ export class Menu {
   // of: `lead` (drawn in a 14px slot before every label of its group), `note` (dim words after it), `mark` (its state, in a slot at the end), `count`,
   // `checked` (the one picked), `on` (a switch, true or false), `stays` (the menu stays open once it is picked, to try the next one), `title` (a heading over it),
   // `line` (a divider under it) and `tip`. For a row that needs two lines, `under` is what's under its label, `end` a few dim words at the label's end, and `here` fills it, for the one you're at, which the list opens at. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's, and `tint` fills the button.
+  // One that isn't a list, like a month to pick a day from, has no rows and says what it `draws` in the same box, and how `tall` that is.
   /**
    * @typedef {{ id: string, label: unknown, action?: (cx) => void, lead?: unknown, note?: string, mark?: unknown,
    *   count?: number, checked?: boolean, on?: boolean, stays?: boolean, title?: string | null, line?: boolean,
    *   tip?: unknown, under?: string, end?: unknown, here?: boolean }} MenuRow
-   * @typedef {{ width: number, tip?: unknown, align?: "left" | "right", icon?: boolean | number, tint?: string | null }} MenuLook
+   * @typedef {{ width: number, tip?: unknown, align?: "left" | "right", icon?: boolean | number, tint?: string | null,
+   *   draws?: (() => unknown) | null, tall?: number }} MenuLook
    */
   render(t, face, /** @type {MenuRow[]} */ rows, /** @type {MenuLook} */ look) {
-    const { width, tip, align = "left", icon = false, tint = null } = look;
+    const { width, tip, align = "left", icon = false, tint = null, draws = null, tall = 0 } = look;
     this.motion = t.motion;
     if (this.open && !this.placed) {
       this.placed = true;
@@ -164,7 +166,7 @@ export class Menu {
       .when(!icon, (e) => e.child(svg("mods/tc-docs/chevron-down.svg").size(ICON).flex_none().text_color(t.dim)));
     // Under its button, or over it where there's more room, with their edges lined up (place.js).
     const { drop } = lookOf(t),
-      most = (rows.some((row) => row.under) ? TALL_MAX : LIST_MAX) + 2 * (FLOAT_CLEAR + FLOAT_ENDS + 1);
+      most = (tall || (rows.some((row) => row.under) ? TALL_MAX : LIST_MAX)) + 2 * (FLOAT_CLEAR + FLOAT_ENDS + 1);
     const at = this.open
       ? this.placing.at(this.id, unzoomed(this.box), width, most, "below", { end: align === "right", gap: drop })
       : { side: "below", end: align === "right" };
@@ -174,10 +176,10 @@ export class Menu {
       .track_focus(this.handle)
       .on_open_change((open, cx) => this.setOpen(open, cx))
       .trigger(button)
-      .when(this.open, (e) => e.content(this.list(t, rows, width, at)));
+      .when(this.open, (e) => e.content(this.list(t, rows, width, at, draws?.())));
   }
 
-  list(t, rows, width, at = { side: "below", sure: true }) {
+  list(t, rows, width, at = { side: "below", sure: true }, drawn = null) {
     // Only a group with an icon in it has a column for those, or its words would stand in from their heading for nothing.
     const led = new Set(grouped(rows).flatMap((group) => (group.some((row) => row.lead) ? group : [])));
     const { box, line, rim, faint, drop } = lookOf(t),
@@ -325,7 +327,8 @@ export class Menu {
               ),
           )
           .children(scrollBar(t, `${this.id}-rows`, this.scroll, { right: -FLOAT_PAD, fades: t.popover })),
-      );
+      )
+      .when(Boolean(drawn), (e) => e.child(drawn));
     return over ? div().pb(drop).child(list) : list; // A margin under it isn't counted in where it opens.
   }
 }
