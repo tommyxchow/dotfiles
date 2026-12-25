@@ -3,13 +3,13 @@
 # Windows and bash 3.2 on macOS.
 #   run-tests.sh node [i/n]    the Node tests, or one part of them
 #   run-tests.sh shell [i/n]   the shell suites, or one part of them
-#   run-tests.sh changed       only what covers the difference from origin/main, of both, whether every file is formatted,
-#                              and whether the linter finds a bug
+#   run-tests.sh changed [i/n] only what covers the difference from origin/main, of both, or one part of it, and in the first
+#                              part whether every file is formatted and whether the linter finds a bug
 # The suites run four at a time, and two on CI, whose machines are small: there each then takes
 # two thirds of the time, and more parts make up for it. The ones covering a changed file go first, then the
 # slowest, by the seconds in test-seconds. Split into parts, the work is shared out by those seconds too, and the first part
 # holds only the covering suites, since GitHub shows what failed in a job once that job ends. CI gives the commit
-# before the push as $BEFORE. Every part works out the same order, so none is left out:
+# before the push as $BEFORE, and with `changed` the one to count from. Every part works out the same order, so none is left out:
 # it reads only what the checkout holds, and fetches nothing.
 part=${2:-1/1}
 [[ $part =~ ^[1-9][0-9]*/[1-9][0-9]*$ ]] && [ "${part%/*}" -le "${part#*/}" ] || set -- usage
@@ -34,7 +34,7 @@ share() {
   awk -v only="$1" -v part="${part%/*}" -v parts="${part#*/}" -v at_once="$at_once" '
     { covering += $1 == 0; risky[NR] = $1 == 0; takes[NR] = $2; file[NR] = $3 }
     END {
-      first = covering && parts > 1
+      first = covering && parts > 1 && only != "changed" # Which runs nothing else, so its parts are even.
       for (i = 1; i <= NR; i++) {
         if (only == "changed" && !risky[i]) continue
         if (first && risky[i] && i <= at_once) at = 1
@@ -67,12 +67,14 @@ if [ "$(uname)" = Darwin ]; then
 fi
 # No sample hooks in the repos the tests make: they can be a fifth of the files a suite writes, and Windows scans each one.
 export GIT_TEMPLATE_DIR=
-if [ "$1" = node ]; then
-  # One the list doesn't have takes a second or two.
-  mine=$(git ls-files '*.test.mjs' | SECONDS_IN=$seconds awk '
+# The Node tests named on stdin, as share reads them. One the list doesn't have takes a second or two.
+timed() {
+  SECONDS_IN=$seconds awk '
     BEGIN { while ((getline each < ENVIRON["SECONDS_IN"]) > 0) { split(each, its, " "); takes[its[2]] = its[1] } }
-    { print 1, ($1 in takes ? takes[$1] : 2), $1 }' |
-    sort -k2,2nr -k3 | share node)
+    { print 1, ($1 in takes ? takes[$1] : 2), $1 }' | sort -k2,2nr -k3
+}
+if [ "$1" = node ]; then
+  mine=$(git ls-files '*.test.mjs' | timed | share node)
   [ -n "$mine" ] || { echo "::error::no Node test is in part $part"; exit 1; }
   node "$heap" --test --test-reporter=spec --test-reporter-destination=stdout \
     --test-reporter=tap --test-reporter-destination="$out/tap" $mine
@@ -97,10 +99,10 @@ export -f one
 
 changed=
 if [ "$1" = changed ]; then
-  base=$(git merge-base origin/main HEAD) || exit 1
+  base=$(git rev-parse -q --verify "${BEFORE:-$(git merge-base origin/main HEAD)}^{commit}") || { echo "::error::nothing to count what changed from"; exit 1; }
   # Every file, since that takes no longer than a few.
   code=
-  if [ -f .oxfmtrc.json ]; then
+  if [ -f .oxfmtrc.json ] && [ "${part%/*}" = 1 ]; then
     bun=$here/bun.sh
     if bash "$bun" --version >"$out/code.log" 2>&1; then
       bash "$bun" fmt --check >"$out/code.log" 2>&1 || code="not formatted: run .github/bun.sh fmt"
@@ -112,6 +114,9 @@ if [ "$1" = changed ]; then
   changed=$(git diff --name-only "$base"; git ls-files -o --exclude-standard)
   # Beside the suites, and told after them. Eight at a time leaves the machine room for other sessions.
   tests=$(node "$here/covering.mjs" <<<"$changed") || exit 1
+  # Counted from the last part, so the slowest of these isn't beside the slowest suite.
+  n=${part#*/}
+  [ -z "$tests" ] || tests=$(timed <<<"$tests" | part=$((n + 1 - ${part%/*}))/$n share node)
   [ -z "$tests" ] || tr '\n' '\0' <<<"$tests" | xargs -0 node "$heap" --test --test-concurrency=8 --test-reporter=dot >"$out/node.log" 2>&1 &
   node_run=$!
 elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then

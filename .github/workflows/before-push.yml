@@ -1,0 +1,59 @@
+name: before push
+
+# The tests that cover a change, before its push. .github/github-tests.mjs sends one commit to a branch of its own, starts this
+# on it, and deletes the branch once it has read what each part says. Only someone who can push here can start it, so a pull
+# request never does, and neither does the push of that branch.
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: What run-tests.sh runs
+        type: choice
+        options: [changed, node, shell]
+      base:
+        description: The commit that what changed is counted from, the same for every part, since main can move on meanwhile
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: part ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      # A public repo gets 20 computers at once and a push to main takes 11, so this takes few. github-tests.mjs reads how many
+      # parts there are from these names.
+      matrix:
+        part: [1/4, 2/4, 3/4, 4/4]
+    runs-on: ubuntu-latest
+    # github-tests.mjs waits four at the most.
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # All of it, so the commit below is there however far back it is.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      # A failing test doesn't fail the run, since GitHub would mail Tommy each one and put a red cross on a commit that's
+      # still being worked on. The step after this one says that all passed, and is skipped otherwise.
+      - id: tests
+        run: .github/run-tests.sh "$WHAT" "$PART" && echo passed=1 >>"$GITHUB_OUTPUT" || true
+        env:
+          WHAT: ${{ inputs.what }}
+          BEFORE: ${{ inputs.base }}
+          PART: ${{ matrix.part }}
+          AT_ONCE: 4
+
+      - name: every test passed
+        if: steps.tests.outputs.passed
+        run: ':'

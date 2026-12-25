@@ -17,21 +17,21 @@ git add . && git commit -qm base && base=$(git rev-parse HEAD) && git update-ref
 every=$(git ls-files '*.test.sh' | sort)
 # ran: the suites the output says ran, in order.
 ran() { sed -n 's/^::group::\(.*\) [a-z]* in [0-9]*s$/\1/p' <<<"$out"; }
-# split <what it shows>: three parts run every suite once between them.
+# split <shell or changed> <what it shows> [<suites>]: three parts run each of them once between them, every suite unless told.
 split() {
   local part all=
   for part in 1/3 2/3 3/3; do
-    out=$(bash "$run" shell "$part") || fail "$1: part $part passes"
+    out=$(bash "$run" "$1" "$part") || fail "$2: part $part passes"
     all="$all$(ran)"$'\n'
   done
-  [ "$(grep . <<<"$all" | sort)" = "$every" ] || { out=$all; fail "$1: every suite runs in exactly one part"; }
+  [ "$(grep . <<<"$all" | sort)" = "$(tr ' ' '\n' <<<"${3:-$every}")" ] || { out=$all; fail "$2: every suite runs in exactly one part"; }
 }
 
-split "with nothing known of the push"
+split shell "with nothing known of the push"
 out=$(bash "$run" shell); [ "$(ran | sort)" = "$every" ] || fail "with no part named, every suite runs"
 # One slow suite, and one half as slow, have a part each, and the rest share the third.
 printf '60 six.test.sh\n30 a/two.test.sh\n' >"$tmp/seconds"; export TEST_SECONDS="$tmp/seconds"
-split "with the seconds each takes known"
+split shell "with the seconds each takes known"
 out=$(bash "$run" shell 1/3); [ "$(ran)" = six.test.sh ] || fail "the slowest suite is alone in the first part"
 out=$(bash "$run" shell 2/3); [ "$(ran)" = a/two.test.sh ] || fail "and the next slowest in the second"
 unset TEST_SECONDS
@@ -43,13 +43,15 @@ out=$(bash "$run" changed)
 grep -qx '4 shell suites and 0 Node test files cover what changed, and all passed.' <<<"$out" || fail "and says so"
 grep -qE '^note tests [0-9]+$' "$tmp/noted" || fail "and how long it took is noted"
 out=$(cd a && bash "$run" changed); [ "$(ran | grep -c .)" = 4 ] || fail "and the same from a folder further down"
+split changed "of what covers a change" ".b/four.test.sh a/one-more.test.sh a/one.test.sh new.test.sh"
 rm new.test.sh; git commit -qam change
 BEFORE=$base; export BEFORE
-split "after a push"
+split shell "after a push"
 out=$(bash "$run" shell 1/3)
 [ "$(ran | sort | tr '\n' ' ')" = ".b/four.test.sh a/one-more.test.sh a/one.test.sh " ] || fail "the first part holds the suites that cover the push"
 out=$(CI=true bash "$run" shell 1/3); [ "$(ran | grep -c .)" = 2 ] || fail "on CI the first part holds two, as many as run at once there"
-BEFORE=${base//[0-9a-f]/1}; split "with a commit the checkout doesn't have"
+BEFORE=${base//[0-9a-f]/1}; split shell "with a commit the checkout doesn't have"
+unset BEFORE
 
 printf 'echo "FAIL  it broke"\necho after\nexit 1\n' >six.test.sh
 out=$(bash "$run" shell) && fail "a red suite fails the run"
@@ -68,6 +70,15 @@ echo 'export const two = 2;' >a/shared/two.mjs; echo 'export * from "./shared/tw
 printf 'import test from "node:test";\nimport "./more.mjs";\ntest("far", () => {});\n' >a/far.test.mjs; git add a; git commit -qm more; git update-ref refs/remotes/origin/main HEAD
 echo '// new' >>a/shared/two.mjs
 out=$(bash "$run" changed) && grep -qx '0 shell suites and 1 Node test files cover what changed, and all passed.' <<<"$out" || fail "a Node test covers what it imports, through another file too, and one that doesn't isn't run"
+for name in near next; do printf 'import test from "node:test";\nimport "./more.mjs";\ntest("%s", () => { console.log("ran %s"); });\n' $name $name >a/$name.test.mjs; done
+out=$(for part in 1/2 2/2; do bash "$run" changed "$part" || echo "part $part failed"; done)
+[ "$(grep -c '^0 shell suites and [12] Node test files cover what changed, and all passed.$' <<<"$out")" = 2 ] || fail "the Node tests that cover a change are split between the parts too"
+rm a/near.test.mjs a/next.test.mjs
+git commit -qam landed; was=$(git rev-parse HEAD~1); git update-ref refs/remotes/origin/main HEAD
+out=$(bash "$run" changed); grep -q '^0 shell suites and 0 Node' <<<"$out" || fail "a change that landed is no change any more"
+out=$(BEFORE=$was bash "$run" changed); grep -q '^0 shell suites and 1 Node' <<<"$out" || fail "unless it's told what to count from"
+out=$(BEFORE=nothing bash "$run" changed 2>&1) && fail "which has to be a commit"
+git update-ref refs/remotes/origin/main "$was"; git reset -q --soft "$was"; git reset -q
 echo 'throw new Error("broke");' >>a/shared/two.mjs
 rm "$tmp/noted"
 out=$(bash "$run" changed) && fail "a red Node test that covers the change fails it"
@@ -79,6 +90,8 @@ out=$(bash "$run" changed) || fail "formatted code with no bug passes"
 touch not-fmt
 out=$(bash "$run" changed) && fail "code that isn't formatted fails it"
 grep -qx 'bun fmt --check' <<<"$out" && grep -q '^::error::not formatted: run ' <<<"$out" || fail "and says so, with what puts it right"
+out=$(bash "$run" changed 1/2) && fail "in the first part too"
+out=$(bash "$run" changed 2/2) || fail "and no other part looks at it again"
 mv not-fmt not-lint
 out=$(bash "$run" changed) && fail "a bug the linter finds fails it"
 grep -qx 'bun lint .' <<<"$out" && grep -q '^::error::the linter found a bug' <<<"$out" || fail "and says so"

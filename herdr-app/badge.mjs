@@ -83,10 +83,10 @@ export function formatBadge(pr) {
 // gh run list reports lowercase values and an empty conclusion while a run is
 // going, so this maps them onto the check-run shape ciMark reads. Dependabot's
 // update jobs run on the default branch's commit and fail on their own, so they
-// don't count toward its CI.
+// don't count toward its CI, and neither does what .github/github-tests.mjs ran before the push.
 export function runsBadge(runs) {
   const checks = runs
-    .filter((run) => !run.workflowName.startsWith("Dependabot"))
+    .filter((run) => !run.workflowName.startsWith("Dependabot") && !run.headBranch?.startsWith("before-push/"))
     .map((run) => ({
       ...run,
       status: run.status.toUpperCase(),
@@ -133,7 +133,16 @@ async function defaultBranchBadge(checkout, sha) {
   // 100 so Dependabot and scheduled runs on the same commit can't push the real
   // CI out of the list.
   const found = await ask(
-    ["run", "list", "--commit", sha, "--limit", "100", "--json", "status,conclusion,workflowName,startedAt,url"],
+    [
+      "run",
+      "list",
+      "--commit",
+      sha,
+      "--limit",
+      "100",
+      "--json",
+      "status,conclusion,workflowName,headBranch,startedAt,url",
+    ],
     checkout,
   );
   return runsBadge(await excused(checkout, JSON.parse(found)));

@@ -13,7 +13,15 @@ noted ''  # An earlier failure in the log would read as fixed.
 mkdir "$tmp/no-gh"; cp "$tmp/bin/"{ssh,sleep,activity} "$tmp/no-gh/"
 # This PATH without the folders that have a gh, since where git is differs by machine.
 no_gh=$tmp/no-gh
-while IFS= read -r -d : dir; do [ -x "$dir/gh" ] || [ -x "$dir/gh.exe" ] || no_gh=$no_gh:$dir; done <<<"$PATH:"
+while IFS= read -r -d : dir; do
+  if [ ! -x "$dir/gh" ] && [ ! -x "$dir/gh.exe" ]; then
+    no_gh=$no_gh:$dir
+  elif [ -x "$dir/git" ] && [ ! -e "$tmp/no-gh-there" ]; then
+    # With git beside it, as on GitHub's Linux, everything there but gh.
+    mkdir "$tmp/no-gh-there"; ln -s "$dir"/* "$tmp/no-gh-there/"; rm "$tmp/no-gh-there/gh"
+    no_gh=$no_gh:$tmp/no-gh-there
+  fi
+done <<<"$PATH:"
 (PATH=$no_gh; command -v git && ! command -v gh) >/dev/null || fail "couldn't hide gh and keep git"
 fresh no-ci
 PATH="$no_gh" expect 0 "NO CI: *couldn't be read*" "nor does it take a missing gh for a pass"

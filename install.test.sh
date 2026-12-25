@@ -5,6 +5,7 @@
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
+unset XDG_CONFIG_HOME # GitHub's Linux has one set, and it would lead out of the home made here.
 failed=0
 fail() { echo "FAIL  $1"; printf '%s\n' "$2" | sed 's/^/        /'; failed=1; }
 

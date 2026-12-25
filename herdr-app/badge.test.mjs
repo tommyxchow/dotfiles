@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "no
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { summaryIn } from "./mods/tc-side/summary.mjs";
-import { folderState, formatBadge, pushesFrom, standingChecks } from "./badge.mjs";
+import { folderState, formatBadge, pushesFrom, runsBadge, standingChecks } from "./badge.mjs";
 import { nodeAs } from "./test/node-as.mjs";
 import { under } from "./test/under.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
@@ -57,6 +57,12 @@ test("a commit counts as made in the checkout that made it, not in one that move
   git(theirs, "checkout", "main");
   git(theirs, "merge", "--no-ff", "side", "-m", "merge side");
   assert.equal(madeIn(theirs)[0], git(theirs, "rev-parse", "HEAD"), "a merge made here");
+});
+
+test("what ran before a push doesn't count toward the pushed commit's CI", () => {
+  const run = (workflowName, headBranch, conclusion) => ({ workflowName, headBranch, conclusion, status: "completed" });
+  const push = run("check", "main", "success");
+  assert.equal(runsBadge([push, run("before push", "before-push/1-a-b", "cancelled")]), runsBadge([push]));
 });
 
 test("commits no remote has are the ones to push, and uncommitted lines count apart", () => {
