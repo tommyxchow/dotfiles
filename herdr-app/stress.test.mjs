@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -16,8 +16,10 @@ import {
   counted,
   cutOff,
   doc,
+  endTree,
   heldFor,
   inTurns,
+  lateIn,
   installsOf,
   neverShown,
   onlyThese,
@@ -29,6 +31,7 @@ import {
   talkOf,
   talking,
   talksIn,
+  treeOf,
   typedIn,
   waitsOf,
 } from "./stress.mjs";
@@ -338,6 +341,46 @@ test("a step the window says nothing came of, or says nothing of at all, throws 
   } finally {
     rmSync(app, { recursive: true, force: true });
   }
+});
+
+test("a script that's stopped goes with what it started, and with nothing that only has a number of its", async () => {
+  // As process-table.sh prints them: 0 for a parent that ended, also where a newer program has its number by now.
+  const table = "10\t1\n11\t10\n12\t11\n13\t0\n14\t13\n15\t99\n"
+    .split("\n")
+    .map((row) => row && `${row}\t5\tnode\t/work\tnode x.js`)
+    .join("\n");
+  assert.deepEqual(treeOf(table, 10), [10, 11, 12]);
+  assert.deepEqual(treeOf(table, 99), [], "nor one that's gone itself");
+
+  const has = (pid) => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    },
+    inner = "console.log(process.pid); setInterval(() => {}, 1000)",
+    outer = `require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(inner)}], { stdio: "inherit" }); setInterval(() => {}, 1000)`,
+    child = spawn(process.execPath, ["-e", outer], { stdio: ["ignore", "pipe", "inherit"], windowsHide: true }),
+    under = Number(await new Promise((said) => child.stdout.once("data", said)));
+  assert.ok(under && has(under));
+  const over = new Promise((done) => child.once("exit", done));
+  await endTree(child);
+  await over;
+  for (let i = 0; i < 100 && has(under); i++) await new Promise((go) => setTimeout(go, 50));
+  assert.equal(has(under), false);
+
+  // One it starts while the others are being ended goes too, and what stood there before never does, whatever number its parent had.
+  const looks = [
+    "10 1 a\n11 10 b\n20 11 stranger",
+    "20 11 stranger\n12 11 c\n30 7 other",
+    "20 11 stranger\n13 12 d",
+    "20 11 stranger",
+  ];
+  assert.deepEqual(
+    looks.slice(1).map((look, i) => lateIn(look, new Set([10, 11, 12, 13].slice(0, 2 + i)), new Set([10, 11, 20]))),
+    [[12], [13], []],
+  );
 });
 
 test("--only keeps the screens it names, by panel or words, and refuses words that name none", () => {

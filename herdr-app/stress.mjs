@@ -429,6 +429,55 @@ export async function askWindow(app, n, step, most = ANSWER_MS) {
 }
 
 const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash";
+const TABLE = slash(join(here, "../plugins/tc/skills/hq/process-table.sh"));
+// `pid` and all that runs under it, each before what it started, in what process-table.sh prints. That has no parent for a program older
+// than the one with its parent's number: Windows gives numbers out again, and `taskkill /T` would take such a stranger along.
+export function treeOf(table, pid) {
+  const rows = table.split("\n").map((row) => row.split("\t").map(Number)),
+    tree = rows.some(([id]) => id === pid) ? [pid] : [];
+  for (const at of tree)
+    tree.push(...rows.filter(([id, parent]) => parent === at && !tree.includes(id)).map(([id]) => id));
+  return tree;
+}
+// What a program in `ended` started since the first look, in a later one ("<pid> <parent> ..."). What was there `before` is a stranger whose
+// parent once had such a number.
+export const lateIn = (table, ended, before) =>
+  table
+    .split("\n")
+    .map((row) => row.trim().split(/\s+/).map(Number))
+    .filter(([id, parent]) => id && ended.has(parent) && !ended.has(id) && !before.has(id))
+    .map(([id]) => id);
+const tableOfAll = (...how) =>
+  new Promise((done) =>
+    execFile(
+      bash,
+      [TABLE, ...how],
+      { encoding: "utf8", maxBuffer: 1 << 26, timeout: 20_000, windowsHide: true },
+      (_error, out) => done(out ?? ""),
+    ),
+  );
+// Ends a program we started with everything it started, each by its own number, so nothing else goes. Without a table only the first ends.
+export async function endTree(child) {
+  const table = await tableOfAll("--full"),
+    before = new Set(table.split("\n").map((row) => Number(row.split("\t")[0])));
+  if (child.exitCode !== null || child.signalCode !== null) return; // Over by itself meanwhile, so its number can be another's.
+  const ended = new Set([child.pid]),
+    end = (pid) => {
+      ended.add(pid);
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {} // It went with the one before.
+    };
+  child.kill();
+  treeOf(table, child.pid).slice(1).forEach(end);
+  // The table takes seconds on a busy PC, and what they started meanwhile isn't in it. On a Mac those have no parent anymore, so none is found.
+  if (table && process.platform === "win32")
+    for (let looks = 3; looks--;) {
+      const late = lateIn(await tableOfAll(), ended, before);
+      if (!late.length) return;
+      late.forEach(end);
+    }
+}
 // Opens the window on what `build(home, times)` writes and gives what `scenes` measured there. `scenes` is handed the window: its
 // `steps(list)` does some and gives what each took, `command(...)` is a window command, `again()` loads our panels anew,
 // `shot(file)` saves a picture, and `app` is its Herdr folder.
@@ -501,16 +550,13 @@ export async function measure({
       const child = execFile(bash, args, { env, encoding: "utf8", maxBuffer: 1 << 26 }, (error, out, err) => {
         clearTimeout(late);
         const its = args.slice(1).join(" ").slice(0, 200);
-        if (killed) fail(new NoAnswer(`try.sh ${its} wasn't done in ${most / 1000} seconds`));
+        if (killed) killed.then(() => fail(new NoAnswer(`try.sh ${its} wasn't done in ${most / 1000} seconds`)));
         else if (error) fail(new Error(`${its}: ${err || out || error.message}`));
         else done(out);
       });
-      let killed = false;
+      let killed = null;
       const late = setTimeout(() => {
-        killed = true;
-        if (process.platform === "win32")
-          execFile("taskkill", ["/T", "/F", "/PID", `${child.pid}`], { windowsHide: true }, () => child.kill());
-        else child.kill();
+        killed = endTree(child);
       }, most);
     });
   let step = Promise.resolve();
