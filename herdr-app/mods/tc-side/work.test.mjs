@@ -1879,7 +1879,8 @@ test("a status with no count says since when, for live work when it shipped, and
   assert.equal(text(unknown.row("mark-nav")), "Shipped", "and one that isn't in the log says no time");
 });
 
-test("the card of any agent draws, in each state Herdr can say it's in", async () => {
+test("the card of any agent draws, in each state Herdr can say it's in", async (t) => {
+  atOne(t); // Just past midnight one that finished ten minutes ago did so yesterday.
   for (const [status, says] of [
     ["idle", /Nothing new since/],
     ["done", /Finished at|Nothing new since/],
