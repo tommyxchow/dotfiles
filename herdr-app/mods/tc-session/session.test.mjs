@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { find, findAll, host, loadMod, text, windowOf } from "../../test/fake-host.mjs";
 
 const { SESSION_FACTS, openSession } = await loadMod("../shared/session-window.js"),
+  { tell } = await loadMod("../shared/tell.js"),
   { default: Head } = await loadMod("tc-session/main.js");
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" },
   space = (id, machine, active) => ({ id, machine, active, tabs: [{ id: `tab-${id}` }] });
@@ -12,9 +13,9 @@ function open({ facts, wide = 1400, ...state } = {}) {
     props: { terminal: "k1", overlay: "o1" },
     terminals: [{ address: "k1", state: "live", name: "nav", program: claude, cwd: "/code/api", parent: "hq" }],
     spaces: [space("s1", null, true)],
-    shared: facts ? { [SESSION_FACTS]: [{ address: "k1", name: "nav", holds: [], ...facts }] } : {},
     ...state,
   });
+  tell(SESSION_FACTS, facts ? [{ address: "k1", name: "nav", holds: [], ...facts }] : []);
   const head = new Head(),
     cx = {
       notify() {},
@@ -93,4 +94,18 @@ test("one that needs you says so in place of its step, and any other says its st
 test("before the sidebar has said, and for a helper it never lists, it says what Herdr knows", () => {
   const at = open({ agents: [{ address: "k1", status: "working" }] });
   assert.match(at.says(), /nav.*Working/);
+});
+
+test("its row is drawn as soon as the sidebar says how the session does", async () => {
+  const { wake } = await loadMod("../shared/tell.js"),
+    settle = () => new Promise((resolve) => setImmediate(resolve)),
+    head = new Head();
+  host.reset({ props: { terminal: "k1" }, terminals: [], exec: () => new Promise(() => {}) });
+  let drawn = 0;
+  const cx = { notify: () => drawn++, timer: { every() {}, after() {} }, spawn: (task) => void task(cx) };
+  head.init(null, cx);
+  await settle();
+  wake(SESSION_FACTS);
+  await settle();
+  assert.equal(drawn, 1);
 });

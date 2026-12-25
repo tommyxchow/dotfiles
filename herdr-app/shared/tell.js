@@ -8,10 +8,10 @@ import { read, write } from "./one-read.js";
 
 const all = (globalThis.tcTold ??= { news: 0, by: new Map() });
 
-// `value` is plain data, to read and never to change.
-export function tell(key, value) {
+// `value` is plain data, to read and never to change. `quiet` is for what the pages don't show, which draw themselves at any other news.
+export function tell(key, value, { quiet = false } = {}) {
   all.by.set(key, value);
-  all.news++;
+  if (!quiet) all.news++;
 }
 export const told = (key) => all.by.get(key);
 // Goes up with each thing told.

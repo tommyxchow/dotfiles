@@ -10,7 +10,7 @@
 
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, checking, closeOverlay, exec, panes, props, run, shared, spaces, theme } from "herdr";
+import { agents, checking, closeOverlay, exec, panes, props, run, spaces, theme } from "herdr";
 import { terminals } from "./shared/one-read.js";
 import { appIcon } from "./shared/app-icon.js";
 import { iconButton, textButton } from "./shared/buttons.js";
@@ -26,7 +26,7 @@ import { SESSION_FACTS, SESSION_SHOWN } from "./shared/session-window.js";
 import { machineOf } from "./shared/sessions.js";
 import { sinceOf, statusWords, stepLine, whereIn } from "./shared/steps-view.js";
 import { folderPath } from "./shared/tab.js";
-import { tell } from "./shared/tell.js";
+import { hear, tell, told } from "./shared/tell.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { nameOf, spoken } from "./shared/titles.js";
 import { LIVE, stateColor, stateMark, stateName, stateSaid, stateWords, stepState } from "./shared/work-states.js";
@@ -46,8 +46,9 @@ export default class SessionHead extends View {
     this.branch = null;
     if (checking()) return;
     const { terminal } = props() ?? {},
-      say = () => tell(SESSION_SHOWN, { terminal, at: Date.now() });
+      say = () => tell(SESSION_SHOWN, { terminal, at: Date.now() }, { quiet: true });
     say();
+    hear(this, cx, [SESSION_FACTS], (cx) => cx.notify());
     cx.timer.every(1000, say);
     cx.timer.every(30_000, (cx) => cx.notify()); // How long it has been.
     cx.spawn(async (cx) => {
@@ -68,7 +69,7 @@ export default class SessionHead extends View {
   facts() {
     const k = this.session(),
       terminal = props()?.terminal,
-      known = (shared(SESSION_FACTS) ?? []).find((one) => one.address === terminal);
+      known = (told(SESSION_FACTS) ?? []).find((one) => one.address === terminal);
     if (known) return known;
     const says = typeof k?.report === "string" ? k.report : k?.report?.msg;
     return {

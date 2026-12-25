@@ -236,7 +236,8 @@ export default class SheetSide extends View {
             new MarkShare(
               () => (loading() ? null : this.agents.forHome()),
               TAB_AGENTS,
-              () => shared(TAB_ASKS),
+              () => told(TAB_ASKS),
+              { tells: true },
             ),
             new MarkShare(
               () =>
@@ -245,6 +246,7 @@ export default class SheetSide extends View {
                   : this.agents.forHome((a) => a.address === told(SESSION_SHOWN)?.terminal, { helpers: true }),
               SESSION_FACTS,
               () => (Date.now() - (told(SESSION_SHOWN)?.at ?? 0) < SHOWN_LASTS ? told(SESSION_SHOWN).terminal : null),
+              { tells: true },
             ),
             new MarkShare(() => (loading() ? null : this.projects()), PROJECTS),
           ]

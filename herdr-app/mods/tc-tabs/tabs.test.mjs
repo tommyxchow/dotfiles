@@ -664,10 +664,11 @@ test("a press on Files or Changes fills that button at once, where it is, and th
 
 test("the card over a tab keeps the doc it opened with, so a save meanwhile doesn't move it under the pointer", async () => {
   const { row, cx, draw } = await open();
-  const { TAB_AGENTS } = await loadMod("../shared/home-data.js");
+  const { TAB_AGENTS } = await loadMod("../shared/home-data.js"),
+    { tell } = await loadMod("../shared/tell.js");
   const doc = (says) => ({ path: "/docs/nav/plan.md", title: "Nav", at: 1, says }),
     knows = (says) => {
-      host.state.shared[TAB_AGENTS] = [{ address: "t1", name: "nav", state: "working", doc: doc(says) }];
+      tell(TAB_AGENTS, [{ address: "t1", name: "nav", state: "working", doc: doc(says) }]);
     },
     card = () =>
       text(row.cardFor(theme(), "a", { about: { agent: { address: "t1", name: "nav" } }, others: [] }).whole());
@@ -691,4 +692,25 @@ test("a tab's ring turns where a step of it is cheap", async () => {
     });
   assert.equal(turning(draw()).turns.length, 3);
   assert.deepEqual(dear(draw()), []);
+});
+
+test("the row is drawn as the sidebar says what a tab's agent does, and only with a card up to say it", async () => {
+  await open();
+  const { TAB_AGENTS } = await loadMod("../shared/home-data.js"),
+    { wake } = await loadMod("../shared/tell.js"),
+    { default: Tabs } = await loadMod("tc-tabs/main.js"),
+    settle = () => new Promise((resolve) => setImmediate(resolve)),
+    heard = new Tabs();
+  let drawn = 0;
+  const cx = { notify: () => drawn++, timer: { every() {}, after() {} }, spawn: (task) => void task(cx) };
+  heard.init(null, cx);
+  await settle();
+  drawn = 0;
+  wake(TAB_AGENTS);
+  await settle();
+  assert.equal(drawn, 0, "nothing is up");
+  heard.cards.on = "a";
+  wake(TAB_AGENTS);
+  await settle();
+  assert.equal(drawn, 1);
 });

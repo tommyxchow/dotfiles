@@ -808,3 +808,45 @@ test("a long list of agents doesn't copy a shared list again for each session", 
   assert.match(text(drawn), /docs-20/);
   assert.deepEqual(again, []);
 });
+test("what a tab's card or a session's window shows is told to that alone, not written where it draws every panel", async () => {
+  const { MarkShare } = await loadMod("tc-side/home.js"),
+    { hear, news, told } = await loadMod("../shared/tell.js"),
+    settle = () => new Promise((resolve) => setImmediate(resolve));
+  let says = "Reading",
+    heard = 0;
+  const share = new MarkShare(
+    () => [{ address: "k1", says }],
+    "test.card",
+    () => true,
+    { tells: true },
+  );
+  hear({}, { spawn: (run) => run({}) }, ["test.card"], () => heard++);
+  const was = news();
+  for (const [at, now] of [
+    [1000, "Reading"],
+    [2000, "Reading"],
+    [3000, "Testing"],
+  ]) {
+    says = now;
+    share.tick(at);
+    await settle();
+  }
+  assert.equal(heard, 2, "once for each change");
+  assert.equal(told("test.card")[0].says, "Testing");
+  assert.equal(host.state.shared["test.card"], undefined);
+  assert.equal(news(), was, "Home isn't drawn for it");
+});
+test("the sidebar tells what a tab's card and a session's window ask for, and only while they ask", async () => {
+  const { TAB_AGENTS, TAB_ASKS } = await loadMod("../shared/home-data.js"),
+    { SESSION_FACTS, SESSION_SHOWN } = await loadMod("../shared/session-window.js"),
+    { tell, told } = await loadMod("../shared/tell.js"),
+    { tick } = await part("agents", { workers: [worker("nav", { status: "working" })] }),
+    names = (key) => told(key)?.map(({ address }) => address);
+  tick();
+  assert.deepEqual([names(TAB_AGENTS), names(SESSION_FACTS)], [undefined, undefined]);
+  tell(TAB_ASKS, true);
+  tell(SESSION_SHOWN, { terminal: "nav", at: Date.now() + 60_000 }); // Shown until long after these ticks.
+  tick();
+  assert.deepEqual([names(TAB_AGENTS), names(SESSION_FACTS)], [["nav"], ["nav"]]);
+  assert.deepEqual([host.state.shared[TAB_AGENTS], host.state.shared[SESSION_FACTS]], [undefined, undefined]);
+});

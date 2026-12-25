@@ -8,7 +8,7 @@ import { shared } from "herdr";
 import { STALE_MS } from "./shared/home-data.js";
 import { inDraw, setShared } from "./shared/one-read.js";
 import { shownPages } from "./shared/pages.js";
-import { tell, wake } from "./shared/tell.js";
+import { tell, told, wake } from "./shared/tell.js";
 import { MARKS } from "./shared/work-states.js";
 
 // What's read is held for that one look (one-read.js), as in a draw: the Inbox asks for every saved answer again for each question.
@@ -51,12 +51,14 @@ export class HomeShare {
 
 // What the tab bar and the Inbox can't work out on their own, like an agent's mark, shared whether or not a Home or the
 // sidebar itself is on screen, and only when it changed. `wanted` is for what's read only while something asks for it, and
-// says what: a new one is read at the next tick.
+// says what: a new one is read at the next tick. With `tells` only the panel that hears it is drawn, for what changes as often as an agent
+// says something: a write to Herdr's shared state draws them all.
 export class MarkShare {
-  constructor(read, key = MARKS, wanted = () => key) {
+  constructor(read, key = MARKS, wanted = () => key, { tells = false } = {}) {
     this.read = read;
     this.key = key;
     this.wanted = wanted;
+    this.tells = tells;
     this.looked = 0;
   }
   // `soon` for what can't wait for its second.
@@ -66,6 +68,13 @@ export class MarkShare {
     this.looked = now;
     this.last = wanted;
     const marks = inDraw(this.read);
+    if (this.tells) {
+      const said = JSON.stringify(marks);
+      if (!marks || said === JSON.stringify(told(this.key))) return;
+      tell(this.key, JSON.parse(said), { quiet: true });
+      wake(this.key);
+      return;
+    }
     if (marks && JSON.stringify(marks) !== JSON.stringify(shared(this.key) ?? {})) setShared(this.key, marks);
   }
 }

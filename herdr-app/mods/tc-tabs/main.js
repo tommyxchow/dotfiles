@@ -38,7 +38,6 @@
 import { View, div, svg } from "gpui-kit";
 import { Button, h_flex } from "gpui-base";
 import { spaces, panes, checking, nextCommand, run, props, theme, window, shared, layout, settings } from "herdr";
-import { setShared } from "./shared/one-read.js";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { LOOKS_MS, NOTICE_PX, StripNotice } from "./strip-notice.js";
 import { aside, landing, reordered, starts, total } from "./strip.js";
@@ -61,7 +60,7 @@ import { TEXT, ROW, ICON, dress, isDark, lookOf, mix, raised } from "./shared/lo
 import { Motion, NEXT, NO_FILL, PICK, isStill, lights, lit } from "./shared/motion.js";
 import { NOTICES } from "./shared/notices.js";
 import { keysFor } from "./shared/shortcut.js";
-import { hear } from "./shared/tell.js";
+import { hear, tell, told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
 import { rename, renameHere } from "./shared/rename.js";
 import { isCut, tabName } from "./shared/tab-name.js";
@@ -197,6 +196,7 @@ export default class Tabs extends View {
       });
     if (checking()) return;
     hear(this, cx, [NOTICES], (cx) => cx.notify());
+    hear(this, cx, [TAB_AGENTS], (cx) => this.cards.on && cx.notify());
     cx.timer.every(LOOKS_MS, (cx) => {
       this.notice.look(cx);
       // A timer begun as another panel wakes this one ends with that one, and the tabs would stay where they start from.
@@ -491,7 +491,7 @@ export default class Tabs extends View {
   // got, so it's asked as the first card is about to open. One that's up before it answers keeps to what the tab knows.
   cardFor(t, id, { state, about: { agent }, others }) {
     if (this.cards.live(id) && this.cards.openingOf(id) !== null) this.wantCards(true);
-    const found = [...(shared(TAB_AGENTS) ?? []), ...(shared(STOPPED) ?? [])].find(
+    const found = [...(told(TAB_AGENTS) ?? []), ...(shared(STOPPED) ?? [])].find(
         (one) => one.address === agent.address,
       ),
       known = this.cards.asOpened(id, "known", Boolean(found)) ? found : null;
@@ -503,7 +503,7 @@ export default class Tabs extends View {
     });
   }
   wantCards(on) {
-    if ((shared(TAB_ASKS) ?? null) !== on) setShared(TAB_ASKS, on);
+    if ((told(TAB_ASKS) ?? null) !== on) tell(TAB_ASKS, on, { quiet: true });
   }
 
   // Where the one session in the tab works, and the button for what else the strip over it has in a split. The words can be dragged as the
