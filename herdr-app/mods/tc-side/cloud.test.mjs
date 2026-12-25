@@ -253,7 +253,6 @@ test("it's asked once a minute while the window shows, only a change draws, and 
   await tick(now + 30_000);
   assert.equal(asks.length, 1);
   its.redraws = 0;
-  side.sections.cloud.ages = undefined;
   await tick(now + 61_000);
   assert.deepEqual([asks.length, its.redraws], [2, 0], "the same answer");
   said = [...said, session("types", 1)];

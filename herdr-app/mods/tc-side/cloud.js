@@ -10,7 +10,6 @@ import { HARNESSES } from "./shared/harness.js";
 import { ICON } from "./shared/look.js";
 import { programMark } from "./shared/program-mark.js";
 import { bare } from "./shared/titles.js";
-import { asksFor } from "./shared/stalls.js";
 
 export const CLOUD = { id: "cloud", name: "Cloud", says: "Claude Code sessions that run in the cloud" };
 export const CLOUD_ICON = "mods/tc-side/cloud.svg";
@@ -130,11 +129,6 @@ export class Cloud {
 
   tick(cx, now = Date.now()) {
     if (this.next && (!this.isHeld() || now - this.next.at > HOLD_MS)) this.take(cx);
-    const ages = this.rows.map((row) => [cloudSays(row, now), pushSays(row, now)]).join();
-    if (ages !== this.ages) {
-      if (this.ages !== undefined) asksFor("a cloud session's time", cx);
-      this.ages = ages;
-    }
     if (this.asking || !window()?.visible || (now >= this.at && now - this.at < EVERY_MS)) return;
     this.asking = true;
     this.at = now;
@@ -156,7 +150,6 @@ export class Cloud {
     this.next = null;
     if (same) return;
     this.found = said;
-    this.ages = undefined;
     localStorage.setItem(KEPT, JSON.stringify(said));
     cx.notify();
   }

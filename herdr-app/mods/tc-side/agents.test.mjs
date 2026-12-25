@@ -1234,6 +1234,29 @@ test("helpers stand where they belong in the draw that has the news, and a shell
   );
 });
 
+test("the times move on each half minute, a review's or a cloud session's too with no agent there", async () => {
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    every = [],
+    draws = [],
+    cx = {
+      ...context().cx,
+      notify: () => draws.push(1),
+      timer: { every: (ms, fn) => every.push([ms, fn]), after() {} },
+    };
+  reset({ agents: [], spaces: space([]), terminals: [], window: { visible: true } });
+  const list = new AgentList(cx, true),
+    half = () => {
+      draws.length = 0;
+      for (const [ms, fn] of every) if (ms === 30_000) fn(cx);
+      return draws.length;
+    };
+  assert.equal(half(), 0, "nothing there says how long");
+  list.hasTimes = () => true;
+  assert.equal(half(), 1);
+  host.state.window = { visible: false };
+  assert.equal(half(), 0, "hidden");
+});
+
 test("a stop that came to nothing draws nothing, even with a later one on its way", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-24T21:27:00") });
   const { AgentList } = await loadMod("tc-side/agents.js"),

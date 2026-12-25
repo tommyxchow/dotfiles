@@ -456,11 +456,12 @@ export class AgentList {
     this.work = null; // whose work is whose (work.js), set by the view before each draw
     this.git = {}; // folder -> { branch, added, removed }, the pipeline's (pipeline.js), set by the view before each draw
     this.width = Infinity; // the sidebar's, set by the view before each draw
+    this.hasTimes = () => false; // whether other rows of the list say how long something has been, set by the view: they go along with the agents' own
     this.within = null; // the card it's drawn in (rail.js), with a `hide` for a click that goes to an agent
 
     if (persist)
       cx.timer.every(30000, (cx) => {
-        if (window()?.visible && listedAgents().length) asksFor("each half minute", cx);
+        if (window()?.visible && (listedAgents().length || this.hasTimes())) asksFor("each half minute", cx);
       });
   }
 

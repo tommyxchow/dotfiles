@@ -298,6 +298,7 @@ export default class SheetSide extends View {
       hear(this, cx, [SPENT], (cx) => {
         for (const { cards } of [this.agents, this.sections]) if (cards.on) cards.tell(cx);
       });
+      this.agents.hasTimes = () => this.sections.cloud.rows.length + this.sections.reviews.rows.length > 0;
       this.agents.strip.others = () => Boolean(this.inside?.[0]?.inbox?.swell.on); // So the town and the Inbox's light never start to move together.
       this.agents.strip.turned = (cx) => {
         const button = this.views.views.get("town-fold")?.entity;
