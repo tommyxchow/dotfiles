@@ -24,6 +24,18 @@ const WRAP_MS = 8;
 // While you drag past an edge, a step this often.
 const PULL_MS = 40;
 
+// The first of them on this line or after it.
+const firstFrom = (hits, line) => {
+  let from = 0,
+    to = hits.length;
+  while (from < to) {
+    const mid = (from + to) >> 1;
+    if (hits[mid].line < line) from = mid + 1;
+    else to = mid;
+  }
+  return from;
+};
+
 export const codePitch = () =>
   Math.round(settings().font_size * (18 / 14) * (Number(settings().terminal_line_height) || 1));
 // How wide a letter is, once the first file has been drawn. Herdr says it only when it changes, so the next file has to be told.
@@ -52,6 +64,7 @@ export class CodeView {
     this.under = [];
     this.lit = null; // The line a card is about, from 0.
     this.waves = []; // Letters something is wrong with, as { line, at, to, isWarning }.
+    this.marks = null; // What a search found, as { hits: [{ line, from, to }], at }.
     this.points = false; // Whether the pointer is on something else to press.
     this.link = null; // The name a click would go from, as { line, from, to }.
   }
@@ -139,6 +152,15 @@ export class CodeView {
     const { across } = this.code.placeOf(line, this.code.drawnAt(line, from)),
       left = this.codeLeft + across * this.letter - this.left;
     return { left, right: left + (to - from) * this.letter };
+  }
+  // Brings these letters into view, and moves nothing if they're there.
+  reveal(line, from, to) {
+    if (!this.sees(line)) this.goal = { line };
+    if (this.wraps) return;
+    const { left, right } = this.wordBox(line, from, to),
+      most = this.width - RIGHT - 4 * this.letter;
+    if (left < this.codeLeft || right > most)
+      this.left = Math.max(0, Math.min(this.furthest(), Math.round(this.left + left - (this.codeLeft + most) / 2)));
   }
   goTo(y) {
     this.goal = { y: Math.max(0, y) };
@@ -384,6 +406,7 @@ export class CodeView {
             .whitespace_nowrap()
             .children(one.pieces.map(({ text, kind }) => div().flex_none().text_color(look.colors[kind]).child(text))),
         );
+      words.push(...this.foundNow(look, row, to, top));
       if (under && under.row < to) {
         // The lines at each step in go on past it.
         for (let k = code.deepAt(under.line, this.indent) - 1; k > 0; k--)
@@ -478,10 +501,37 @@ export class CodeView {
       ];
     });
   }
-  // What's picked, behind the words.
+  // What's picked, and what was found, behind the words.
   picked({ t, pitch }, from, to, top) {
-    const [a, b] = inOrder(this.anchor, this.caret);
-    if (a.line === b.line && a.at === b.at) return [];
+    const [a, b] = inOrder(this.anchor, this.caret),
+      rows = { from, to, top, pitch },
+      out = a.line === b.line && a.at === b.at ? [] : this.band(a, b, t.selection, rows);
+    const { hits, at } = this.marks ?? { hits: [] },
+      [first, last] = [this.code.lineAt(from), this.code.lineAt(to - 1)];
+    for (let i = firstFrom(hits, first); i < hits.length && hits[i].line <= last; i++) {
+      const { line, from: start, to: end } = hits[i];
+      if (i !== at) out.push(...this.band({ line, at: start }, { line, at: end }, `${t.match}55`, rows));
+    }
+    return out;
+  }
+  // The one a search is at, over the words: none of their colors reads on it, so it has its own in the theme's darkest, as in Changes.
+  foundNow({ t, pitch }, from, to, top) {
+    const hit = this.marks?.hits[this.marks.at];
+    if (!hit || hit.line >= this.code.count) return [];
+    const { code } = this,
+      { line } = hit,
+      [start, end] = [hit.from, hit.to].map((at) => code.drawnAt(line, at));
+    return this.band({ line, at: hit.from }, { line, at: hit.to }, t.match, { from, to, top, pitch }, (row, el) => {
+      const part = code.part(line, row - code.rowOf(line));
+      return el
+        .rounded(2)
+        .whitespace_nowrap()
+        .text_color(t.ansi0)
+        .child(code.line(line).slice(Math.max(start, part.from), Math.min(end, part.to)));
+    });
+  }
+  // From one letter to another, over the rows between `from` and `to`.
+  band(a, b, color, { from, to, top, pitch }, dress = (_row, el) => el) {
     const { code } = this,
       first = code.placeOf(a.line, code.drawnAt(a.line, a.at)),
       last = code.placeOf(b.line, code.drawnAt(b.line, b.at)),
@@ -499,13 +549,16 @@ export class CodeView {
         right = row === last.row ? last.across : end.across + (part.to === Infinity ? 0.6 : 1);
       if (right > left)
         out.push(
-          div()
-            .absolute()
-            .top(top + (row - from) * pitch)
-            .left(left * this.letter)
-            .w((right - left) * this.letter)
-            .h(pitch)
-            .bg(t.selection),
+          dress(
+            row,
+            div()
+              .absolute()
+              .top(top + (row - from) * pitch)
+              .left(left * this.letter)
+              .w((right - left) * this.letter)
+              .h(pitch)
+              .bg(color),
+          ),
         );
     }
     return out;

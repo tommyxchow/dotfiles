@@ -390,6 +390,7 @@ export const PARTS = {
     "edit-file": "Edit the file",
     "open-editor": "Open in VS Code",
     "copy-path": "Copy the file's path",
+    "find-in-file": "Find in the open file, from its menu",
     "unsaved-*": "A file with unsaved edits",
     "edit-save": "Edit: save",
     "edit-discard": "Edit: discard",

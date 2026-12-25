@@ -569,6 +569,26 @@ const FILES_PAGE = {
         }),
       ),
     ]),
+    part("Finding in the open file", [
+      files(
+        "Found",
+        [900, 300],
+        shop(CHANGED),
+        inCode((it, cx) => it.find.start(cx, "invoice")),
+      ),
+      files(
+        "Found, in a narrow panel",
+        [336, 300],
+        shop(CHANGED),
+        inCode((it, cx) => it.find.start(cx, "rows")),
+      ),
+      files(
+        "Nothing found",
+        [336, 300],
+        shop(CHANGED),
+        inCode((it, cx) => it.find.start(cx, "zebra")),
+      ),
+    ]),
     part("Finding a file", [
       files("Go to file", [336, 420], shop(CHANGED), { later: (it, cx) => it.runCommand("quick-open=in", cx) }),
       files("Search", [336, 420], shop(CHANGED), { later: (it, cx) => it.runCommand("search=banner", cx) }),

@@ -1301,6 +1301,7 @@ test("what a check says stands under its line, goes while you type, and nothing 
   const { panel, run, draw } = await docPanel(files),
     { exec } = host.state,
     { now } = Date;
+  panel.handle.focus = () => {};
   let checks = 0,
     clock = now(),
     found = [
@@ -1378,8 +1379,50 @@ test("what a check says stands under its line, goes while you type, and nothing 
     await later(60_000);
     assert.equal(checks, was);
     assert.equal(panel.problems.count(), null);
+    await run((cx) => panel.edit.stop(cx));
   } finally {
     Date.now = now;
     host.state.exec = exec;
   }
+});
+
+test("Ctrl+F finds in the code you read, goes round, and leaves the one it was at picked", async () => {
+  const lines = Array.from({ length: 120 }, (_, i) => (i % 40 === 5 ? "  Total(total);" : `let a${i};`));
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/a.js": lines.join("\n") }),
+    { find: finder } = panel;
+  panel.handle.focus = () => {};
+  panel.width = 900;
+  await run((cx) => panel.show({ path: "a.js" }, cx));
+  draw();
+  const key = (keystroke, more = {}) =>
+    run((cx) =>
+      find(draw(), "files").handlers.on_key_down(
+        { keystroke, key: keystroke.split("-").pop(), modifiers: {}, ...more },
+        cx,
+      ),
+    );
+  assert.equal(find(draw(), "find-count"), null);
+  await key("ctrl-f");
+  await run((cx) => (finder.look("total", cx), cx.notify()));
+  assert.match(text(find(draw(), "find-count")), /1 of 6/, "in any capitals");
+  assert.deepEqual(finder.hits()[1], { line: 5, from: 8, to: 13 });
+  assert.equal(panel.code.marks.at, 0);
+  finder.step(-1, cx);
+  assert.equal(finder.at, 5, "round to the last");
+  assert.equal(panel.code.goal.line, 85, "brought into view");
+  await run((cx) => (finder.look("zebra", cx), cx.notify()));
+  assert.match(text(find(draw(), "find-count")), /No results/);
+  assert.equal(panel.code.marks, null);
+  await run((cx) => finder.look("TOTAL(", cx));
+  await key("escape");
+  assert.equal(find(draw(), "find-count"), null);
+  assert.equal(panel.code.words(), "Total(");
+
+  // What's picked in a line is what it looks for, and while you type there's none.
+  await key("ctrl-f");
+  assert.equal(finder.words, "Total(");
+  await run((cx) => panel.edit.start(cx));
+  draw();
+  assert.equal(finder.view, null);
+  await run((cx) => panel.edit.stop(cx));
 });

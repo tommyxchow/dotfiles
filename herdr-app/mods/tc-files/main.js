@@ -43,6 +43,7 @@
 //   a moment, never while you type, and only in a project you've told Claude Code to trust, since a linter's settings are code. A press on a
 //   note shows the check's own words. The header says how many there are, and a press on that goes to the next. "Check for problems" in
 //   the "…" menu does it again, and its tooltip says how the last one went.
+// - Ctrl+F, Cmd on a Mac, finds in the code you're reading, in the same bar as Changes' (find-in-code.js).
 // - Page or Code: a Markdown file opens as a page, drawn as Docs draws one (shared/page.js), with a
 //   switch to its source, remembered for each file until the panel reloads. A link to another file
 //   opens it here, and Back returns to the page it was on, at the same place. A search's line is
@@ -80,7 +81,7 @@
 //   doesn't jump when git answers.
 // - Commands for keys.json or `herdr-app do tc-files.<command>`: quick-open,
 //   quick-open=<text>, search, search=<text>, show-files, show-search,
-//   toggle-ignored, toggle-wrap, open=<path>[:line], back, edit, save, open-editor,
+//   toggle-ignored, toggle-wrap, open=<path>[:line], back, find, find=<text>, edit, save, open-editor,
 //   show-page, show-code, next-session, prev-session; and debug-delay=<ms>, a test tool that holds each
 //   folder listing and file read that long so the loading state can be shot (send it
 //   while the panel shows: a hidden one drops it).
@@ -203,6 +204,7 @@ import { openOut, outArrow } from "./shared/outward.js";
 import { changeFrom, openChange } from "./shared/open-changes.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
+import { findKey } from "./shared/shortcut.js";
 import { ROWS } from "./shared/skeleton.js";
 import { Waits, codeBars, pageBars, rowBars } from "./shared/waits.js";
 import { Widths } from "./shared/widths.js";
@@ -217,6 +219,7 @@ import { lastChanged, stretch } from "./edit.js";
 import { Editing, unsavedDot, wasOpen } from "./editing.js";
 import { History } from "./history.js";
 import { Problems } from "./problems.js";
+import { FindInCode } from "./find-in-code.js";
 import { NamePeek } from "./name-peek.js";
 import { SideList } from "./side-list.js";
 import { WhoWrote } from "./who-wrote.js";
@@ -488,6 +491,7 @@ export default class Files extends View {
     this.who = new WhoWrote(this);
     this.names = new NamePeek(this);
     this.problems = new Problems(this);
+    this.find = new FindInCode(this);
     this.side = new SideList(this);
     this.history = new History(this);
     this.pinned = null;
@@ -620,6 +624,8 @@ export default class Files extends View {
       this.show({ path, line: line ? Number(line) : null }, cx);
     } else if (command === "show-page" || command === "show-code") this.showAs(command.slice(5), cx);
     else if (command === "back") this.goBack(cx);
+    else if (command === "find") this.find.start(cx);
+    else if (command.startsWith("find=")) this.find.start(cx, command.slice(5));
     else if (command === "edit") this.edit.start(cx);
     else if (command === "save") cx.spawn((cx) => this.edit.save(cx));
     else if (command === "open-editor") this.openInEditor(cx);
@@ -1310,6 +1316,7 @@ export default class Files extends View {
     this.who.gone();
     this.names.gone();
     this.problems.gone();
+    this.find.gone();
     if (this.side.now) this.side.now.front = false;
     // Back comes to the same words at the same height.
     if (this.file && target?.prev === this.file && this.code?.top)
@@ -2608,6 +2615,9 @@ export default class Files extends View {
                   : { action: (cx) => this.openInEditor(cx) }),
               },
               { id: "copy-path", label: "Copy path", action: (cx) => cx.write_to_clipboard(file.path) },
+              ...(this.find.view
+                ? [{ id: "find-in-file", label: "Find", note: findKey(), action: (cx) => this.find.start(cx) }]
+                : []),
               ...(this.problems.view
                 ? [
                     {
@@ -2650,6 +2660,7 @@ export default class Files extends View {
             .child(this.launchError),
         ),
       )
+      .children(this.find.bar(t))
       .child(
         this.waits.file.look(!this.page && !this.code && !this.fileError, t.motion.cx).over(
           "file-wait",
@@ -2701,7 +2712,10 @@ export default class Files extends View {
         shows = view === this.code && !this.place;
       if (!shows && card.isUp) this.who.close(cx);
       if (!shows && peek.isUp) this.names.close(cx);
-      if (shows) this.problems.lay(view, t);
+      if (shows) {
+        this.problems.lay(view, t);
+        this.find.lay(view);
+      }
       view.lit = shows && card.isUp && card.now.lit ? card.now.line : null;
       return view.draw(t, cx, {
         width: this.fileWidth(),
@@ -3136,7 +3150,18 @@ export default class Files extends View {
         .on_scroll_wheel(() => {}) // Heard as a sign that you're reading (shared/use-count.js).
         .on_key_down((e, cx) => {
           if (pastes(e, cx)) return;
-          const inList = this.quickFocused || this.searchFocused;
+          const inList = this.quickFocused || this.searchFocused || this.find.focused,
+            mod = /^(?:ctrl|cmd)-(\w)$/.exec(e.keystroke)?.[1];
+          if (mod === "f" && this.fileShown() && this.find.view) {
+            this.find.start(cx);
+            cx.stop_propagation();
+            return;
+          }
+          if (e.key === "escape" && this.find.open && this.find.view) {
+            this.find.close(cx);
+            cx.stop_propagation();
+            return;
+          }
           if (this.place ? this.place.key(e) : !inList && this.fileShown() && this.code?.key(e, cx)) {
             cx.stop_propagation();
             return;
