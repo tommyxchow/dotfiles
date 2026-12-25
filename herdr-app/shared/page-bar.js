@@ -1010,7 +1010,7 @@ export class PageBar {
     );
   }
   // Where the page is, and the other places it could be, over a doc too. One that can't work is off, and says why. The tick is on where pages open
-  // from now on, as its heading says: where this one is now can only be guessed once a pane has been dragged.
+  // from now on, as its heading says, which a drag of a pane picks too (`notePlaceOf`). The button's icon is where this one is now.
   place(t, split) {
     const at = placeOf(this.pane) ?? split,
       glyph = (name) => svg(`${OWN}/${name}.svg`).size(ICON);

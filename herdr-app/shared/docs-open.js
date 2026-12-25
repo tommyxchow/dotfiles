@@ -3,15 +3,18 @@
 // wherever the menu on a page last put one. `openAt` puts one on the side you pick. What to show is told (`makeRequest`), since a command only
 // reaches a page on screen.
 
-import { appHome, exec, machines, focused, run, shared, home, notify } from "herdr";
+import { appHome, exec, layout, machines, focused, run, shared, home, notify } from "herdr";
 import { panes, setShared, spaces } from "./one-read.js";
 import { DOC_FOLDERS, taskOf } from "./docs-page.js";
 import { pageSending } from "./doc-answers.js";
 import { leftIn, sayDoc, titleAt } from "./doc-tab.js";
+import { windowTall } from "./motion.js";
 import { takeOver } from "./once-in-settings.js";
+import { findNode } from "./sidebar.js";
 import {
   makeRequest,
   request,
+  BAR,
   MOD,
   NAMED,
   PAGES,
@@ -34,6 +37,7 @@ import {
   turnBar,
   usedIn,
 } from "./pages.js";
+import { toldKept } from "./tell.js";
 
 export const slash = (p) => p.replace(/\\/g, "/");
 export const folders = () => DOC_FOLDERS.map((d) => `${slash(home())}/${d}`);
@@ -114,13 +118,49 @@ function neighbour(pane) {
   return near.find((p) => p.pane === noteOn(pane)?.beside) ?? near.find((p) => p.terminal) ?? near[0] ?? null;
 }
 
-// Where the page in `pane` is, or null for one put there some other way.
+// The one other pane of its tab, or null with none or more of them.
+const onlyOther = (pane) => {
+  const own = within(tabOf(pane));
+  return own.length === 2 ? own.find((p) => p.pane !== pane) : null;
+};
+// How a page `width` by `height` in a split lies: "beside" something, or "below", for over it too. As tall as the room under the row of tabs
+// it has nothing over or under it. One that isn't can still be beside something among more than two, and then the longer side says it.
+const HEAD = 32, // The row over each pane of a split (HEAD in lamp.js).
+  EDGES = 32; // More than the lines and the gaps around a pane, and less than another one with the row over it.
+export function lies(pane, width, height) {
+  const room = windowTall() - (findNode(layout(), "tabs")?.size?.px ?? 46) - HEAD;
+  if (height >= room - EDGES) return "beside";
+  return onlyOther(pane) || width > height ? "below" : "beside";
+}
+const isAcross = (place) => SIDES[place]?.direction === "right";
+
+// Where the page in `pane` is, or null where that can't be told. Herdr lists a tab's panes from the left and the top as they are now, also
+// once one was dragged, and never says which way they're split: that's by the page's own size, which its row has (`lies`). Among more than two
+// the side is only known of what it was put beside, while it's still on it.
 export function placeOf(pane) {
   const own = within(tabOf(pane)),
-    note = noteOn(pane);
+    note = noteOn(pane),
+    at = own.findIndex((p) => p.pane === pane);
   if (own.length === 1) return "tab";
+  if (own.length === 2) {
+    const split = toldKept(BAR)?.[pane]?.split ?? note?.place;
+    if (!SIDES[split]) return null;
+    return isAcross(split) ? (at ? "beside" : "left") : at ? "below" : "above";
+  }
+  const by = own.findIndex((p) => p.pane === note?.beside);
+  if (by >= 0) return Boolean(SIDES[note.place]?.swap) === at < by ? note.place : null;
   // Once what it was put beside has closed it's still on that side of the rest.
-  return own.some((p) => p.pane === note?.beside) || (note?.tab && note.tab === tabOf(pane)) ? note.place : null;
+  return note?.tab && note.tab === tabOf(pane) ? note.place : null;
+}
+// Notes where the page in `pane` is beside the only other pane, once one was dragged. `picks` is whether that counts as picking it in the
+// menu too, or its tick would be on one side and the page on another. Of two pages each is on its own side, so neither says it.
+export function notePlaceOf(pane, picks) {
+  const other = onlyOther(pane),
+    place = other && placeOf(pane),
+    was = noteOn(pane);
+  if (!place || (was?.place === place && was.beside === other.pane)) return;
+  noteAt(pane, { place, beside: other.pane });
+  if (picks && other.mod !== MOD && was?.beside === other.pane) setUsual(place);
 }
 // Whether its tab has other panes too many for one picture of where it is to be true: each side was one of some other pane.
 export const amongMany = (pane) => within(tabOf(pane)).length > 2;
@@ -163,7 +203,7 @@ export function besideWhat(page) {
 }
 // Whether the page in `pane` is on that side of `by` already.
 export const isThere = (pane, place, by) =>
-  placeOf(pane) === place && (place === "tab" || by?.pane === noteOn(pane)?.beside);
+  placeOf(pane) === place && (place === "tab" || by?.pane === (onlyOther(pane)?.pane ?? noteOn(pane)?.beside));
 // `want` is what to show, in a tab of its own or on that side of the pane you're in.
 function open(place, want) {
   if (place === "tab") {
@@ -309,21 +349,21 @@ export function tidyTwins() {
 const ACROSS = { left: "beside", beside: "left", above: "below", below: "above" };
 // Moves the page in `pane` to a side of the pane it's beside, or of `by`, or to its own tab. Herdr can't move a mod's pane between
 // tabs or to another side, so another page opens and this one closes. `left` says what it showed and where in it, and `shape`
-// which half it looks like, since one can have been dragged since its place was noted.
+// how it lies (`lies`), since among several panes one can have been dragged since its place was noted.
 export function movePage(pane, place, left, shape, by = null) {
   const tab = tabOf(pane),
     alone = !onHalf(tab),
     at = placeOf(pane),
-    nextTo = noteOn(pane)?.beside,
+    nextTo = onlyOther(pane)?.pane ?? noteOn(pane)?.beside,
     next = by ?? neighbour(pane),
-    stays = next?.pane === nextTo; // A side is only known of what it was put beside, while that's there.
+    stays = next?.pane === nextTo; // Among several a side is only known of what it was put beside, while that's there.
   if (!tab || (place === at && (place === "tab" || (stays && SIDES[place].direction === SIDES[shape].direction))))
     return;
   // To the other side of the same pane they trade places, so both keep their size and the page its script.
   const across = next && stays && at && place === ACROSS[at];
   if (across && SIDES[place].direction === SIDES[shape].direction) {
     run("pane.swap", { pane, target: next.pane });
-    noteAt(pane, { ...noteOn(pane), place });
+    noteAt(pane, { ...noteOn(pane), place, beside: next.pane });
     tradeNotes(pane, next.pane, ACROSS);
     return;
   }

@@ -273,7 +273,10 @@ import {
   keyOf,
   slash,
   dropHandles,
+  lies,
   movePage,
+  notePlaceOf,
+  placeOf as placeAt,
   namePanes,
   nameTab,
   giveWay,
@@ -1034,6 +1037,7 @@ export default class Docs extends View {
     this.takeHandoff(cx);
     this.readToFind(cx);
     this.sayShown();
+    this.seePlace();
     for (const menu of this.menus()) menu.closeIfLeft(cx);
     this.arrive(cx);
     if (this.starts) this.startTour(cx);
@@ -3412,9 +3416,25 @@ export default class Docs extends View {
     return left ? `${left} min left` : `${doc.minutes} min read`;
   }
 
-  // Which half it looks like. One split off by hand never said where it is, but its shape does.
+  // How it lies in a split, by its size. With one pane over all of them it's as it was.
   shape() {
-    return this.width > this.height ? "below" : "beside";
+    if (!isZoomed(this.at)) this.lying = lies(this.me, this.width, this.height);
+    return this.lying ?? "beside";
+  }
+  // Follows a drag of a pane, once two ticks found the page in the same place: its order comes with the drop, and its new size a draw later.
+  // Picks where pages open too, but only for a drag seen between the same two panes, never for one of three that closed.
+  seePlace() {
+    if (!this.settled || !this.onScreen() || isZoomed(this.at)) return;
+    const own = panes().filter((p) => p.tab === this.at),
+      among = own
+        .map((p) => p.pane)
+        .toSorted()
+        .join(),
+      place = own.length === 2 ? placeAt(this.me) : null,
+      { among: before = null, place: last, sure = null } = this.sideSeen ?? {};
+    const rests = place && among === before && place === last;
+    if (rests && place !== sure) notePlaceOf(this.me, sure !== null);
+    this.sideSeen = { among, place, sure: rests ? place : among === before ? sure : null };
   }
   move(place) {
     // Closing this page would stop its script before it hears that they went, so they'd be sent again,

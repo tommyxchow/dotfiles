@@ -42,15 +42,43 @@ async function desk(panes = [{ pane: "k", tab: "t", terminal: "session" }], { op
   const front = (pane) => {
     state.focused = { tab: state.panes.find((p) => p.pane === pane).tab, pane };
   };
+  // Herdr lists a tab's panes from the left and the top. A page's size is all it's told of how the two lie.
+  const ways = new Map(), // The way each tab was split last, "right" or "down".
+    TALL = { width: 500, height: 820 },
+    LOW = { width: 1000, height: 400 };
+  const sized = () => {
+    for (const [pane, { page }] of up) {
+      const { tab } = state.panes.find((p) => p.pane === pane) ?? {};
+      if (state.panes.filter((p) => p.tab === tab).length === 2)
+        Object.assign(page, ways.get(tab) === "right" ? TALL : LOW);
+    }
+  };
+  // One pane let go on a side of another, or on its middle with none, as with the pointer.
+  const drag = (pane, target, side = null) => {
+    if (!side) {
+      does["pane.swap"]({ pane, target });
+      return;
+    }
+    const moved = state.panes.find((p) => p.pane === pane),
+      others = state.panes.filter((p) => p !== moved),
+      at = others.findIndex((p) => p.pane === target);
+    state.panes = others.toSpliced(side === "right" || side === "bottom" ? at + 1 : at, 0, moved);
+    ways.set(moved.tab, side === "right" || side === "left" ? "right" : "down");
+    sized();
+  };
   const does = {
-    "pane.split": ({ mod, pane: by }) => {
-      const pane = `new${++made}`;
-      coming.push({ pane, mod, tab: state.panes.find((p) => p.pane === by).tab, name: "" });
+    "pane.split": ({ mod, pane: by, direction }) => {
+      const pane = `new${++made}`,
+        { tab } = state.panes.find((p) => p.pane === by);
+      coming.push({ pane, mod, tab, name: "", by });
+      ways.set(tab, direction);
       state.focused = { tab: "t", pane };
     },
     "pane.swap": ({ pane = state.focused.pane, target }) => {
       const [a, b] = [pane, target].map((id) => state.panes.findIndex((p) => p.pane === id));
       if (a >= 0 && b >= 0) state.panes = state.panes.with(a, state.panes[b]).with(b, state.panes[a]);
+      const one = coming.find((p) => p.pane === pane);
+      if (one?.by === target) one.before = true;
     },
     "tab.new": ({ mod, name }) => {
       const pane = `new${++made}`,
@@ -100,7 +128,7 @@ async function desk(panes = [{ pane: "k", tab: "t", terminal: "session" }], { op
         },
       };
     page.init(null, cx);
-    Object.assign(page, { width: 1000, height: 900 });
+    Object.assign(page, { width: 1000, height: 700 }); // Shorter than the window, so nothing says it lies beside anything.
     const draw = () => {
       const { tab } = state.panes.find((p) => p.pane === pane);
       if (state.panes.filter((p) => p.tab === tab).length > 1) pages.stripDrawn(pane);
@@ -111,17 +139,23 @@ async function desk(panes = [{ pane: "k", tab: "t", terminal: "session" }], { op
   };
   // What a second or two bring: new panes are listed, their pages start, and each page on screen is drawn and looks round.
   const later = async () => {
-    state.panes = [...state.panes, ...coming.splice(0)];
+    for (const { by, before, ...one } of coming.splice(0)) {
+      const at = state.panes.findIndex((p) => p.pane === by);
+      state.panes = state.panes.toSpliced(at < 0 ? state.panes.length : at + (before ? 0 : 1), 0, one);
+    }
     for (const pane of up.keys()) if (!state.panes.some((p) => p.pane === pane)) up.delete(pane);
     for (const { pane, mod } of state.panes) if (mod === "tc-docs" && !up.has(pane)) start(pane);
+    sized();
     await settle();
     for (let i = 0; i < 4; i++)
       for (const [pane, { page, cx, draw }] of up)
         if (state.panes.find((p) => p.pane === pane)?.tab === state.focused.tab) {
           draw();
+          page.sayBar(); // Herdr does once nothing moves anymore, which here depended on how fast the computer was.
           page.takeHandoff(cx);
           page.findOwnPane(cx);
           page.sayShown();
+          page.seePlace();
         }
   };
   await later();
@@ -133,6 +167,7 @@ async function desk(panes = [{ pane: "k", tab: "t", terminal: "session" }], { op
     page: (pane) => up.get(pane).page,
     cx: (pane) => up.get(pane).cx,
     front,
+    drag,
     // What each page on screen shows, by its pane.
     shows: () => Object.fromEntries([...up].map(([pane, { page }]) => [pane, page.doc()?.title ?? page.pageId()])),
     // Herdr starts again: the panes, what each was made with and the shared state are still there.
@@ -450,11 +485,11 @@ test("what Herdr refuses to make leaves nothing for the next page to take", asyn
   assert.deepEqual(Object.values(it.shows()), ["agents", "activity"], "nor for the next tab");
 });
 
-test("a page keeps its side once what it was put beside has closed", async () => {
+test("once what a page was put beside has closed, it's on its side of the one that's left", async () => {
   const it = await three();
   host.refuse("pane.close", { pane: "k" });
   await it.later();
-  assert.deepEqual([it.placeOf("new1"), it.placeOf("new2")], ["left", "below"]);
+  assert.deepEqual([it.placeOf("new1"), it.placeOf("new2")], ["above", "below"], "Docs was opened under Home");
 });
 
 test("the × closes a page while another one sends, and what was being typed goes on only in the page it was typed in", async () => {
@@ -541,7 +576,11 @@ test("a page that moves keeps a half-typed note, and one that's sending stays wh
 
 const order = (it) => it.state.panes.map((p) => p.pane);
 // Panes side by side, as a page tells by its own shape.
-const tall = (it, ...pages) => pages.forEach((pane) => Object.assign(it.page(pane), { width: 400, height: 1000 }));
+const tall = (it, ...pages) =>
+  pages.forEach((pane) => {
+    Object.assign(it.page(pane), { width: 400, height: 1000 });
+    it.page(pane).sayBar();
+  });
 
 test("a page from before goes by the side kept for its tab then, and trades places too", async () => {
   const it = await desk(
@@ -562,38 +601,36 @@ test("a page from before goes by the side kept for its tab then, and trades plac
   assert.deepEqual([it.placeOf("old"), it.noteOn("old").beside], ["left", "k"]);
 });
 
-test("a side nobody noted is never guessed: with a terminal split off to its right, a page still goes where you say", async () => {
-  for (const place of ["beside", "left"]) {
-    const it = await desk();
-    it.openAt("docs", "tab");
-    await it.later();
-    const { pane, tab } = it.state.focused;
-    it.state.panes = [...it.state.panes, { pane: "k2", tab, terminal: "two" }];
-    tall(it, pane);
-    it.page(pane).move(place);
-    await it.later();
-    const now = it.state.panes.filter((p) => p.tab === tab);
-    // Herdr's stand-in lists the new page last, so its side is what was asked of Herdr.
-    assert.deepEqual(now.map((p) => p.mod ?? p.pane).toSorted(), ["k2", "tc-docs"]);
-    const docs = now.find((p) => p.mod).pane;
-    assert.notEqual(docs, pane, `${place}: a fresh split and no trade`);
-    assert.deepEqual([it.placeOf(docs), it.noteOn(docs).beside], [place, "k2"]);
-  }
+test("a side nobody noted is known too: with a terminal split off to its right, a page is on the left and goes where you say", async () => {
+  const it = await desk();
+  it.openAt("docs", "tab");
+  await it.later();
+  const { pane, tab } = it.state.focused,
+    now = () => it.state.panes.filter((p) => p.tab === tab).map((p) => p.pane);
+  it.state.panes = [...it.state.panes, { pane: "k2", tab, terminal: "two" }];
+  tall(it, pane);
+  it.page(pane).sayBar();
+  assert.equal(it.placeOf(pane), "left");
+  it.page(pane).move("left");
+  assert.deepEqual(now(), [pane, "k2"], "it's there already");
+  it.page(pane).move("beside");
+  assert.deepEqual(now(), ["k2", pane]);
+  assert.deepEqual([it.placeOf(pane), it.noteOn(pane).beside], ["beside", "k2"]);
 });
 
-test("a side is only good while what it was put beside is there", async () => {
+test("what a page was put beside has closed and another came, so its side is of that one", async () => {
   const it = await desk();
   it.openAt("docs", "beside");
   await it.later();
   host.refuse("pane.close", { pane: "k" });
   it.state.panes = [...it.state.panes, { pane: "k2", tab: "t", terminal: "two" }];
   tall(it, "new1");
+  it.page("new1").sayBar();
   it.front("new1");
+  assert.equal(it.placeOf("new1"), "left");
   it.page("new1").move("beside");
   await it.later();
-  const [docs] = it.pagesIn("t");
-  assert.notEqual(docs, "new1", "it moved, to the right of the new one");
-  assert.equal(it.noteOn(docs).beside, "k2");
+  assert.deepEqual([it.placeOf("new1"), it.noteOn("new1").beside], ["beside", "k2"]);
 });
 
 test("once two trade places, a page that stood by one stands by the other", async () => {
@@ -603,4 +640,59 @@ test("once two trade places, a page that stood by one stands by the other", asyn
   it.page("new1").move("beside");
   assert.deepEqual([it.placeOf("new1"), it.noteOn("new1").beside], ["beside", "k"]);
   assert.deepEqual([it.placeOf("new2"), it.noteOn("new2").beside], ["below", "k"], "Docs is under the session now");
+});
+
+test("a drag to any side is where the page is at once, and where pages open from then on", async () => {
+  const it = await desk(undefined, { opens: "beside" }),
+    { barIn } = await loadMod("../shared/page-bar.js"),
+    { usual } = it;
+  it.openDoc(`${FOLDER}/one.md`);
+  await it.later();
+  assert.equal(it.placeOf("new1"), "beside");
+  for (const [side, place] of [
+    ["right", "left"],
+    ["bottom", "above"],
+    ["top", "below"],
+    ["left", "beside"],
+  ]) {
+    it.drag("k", "new1", side);
+    it.page("new1").sayBar(); // As its new size has it.
+    assert.equal(it.placeOf("new1"), place, `the session let go at its ${side}`);
+    assert.equal(barIn("new1").split, { left: "beside", above: "below" }[place] ?? place);
+    await it.later();
+    assert.deepEqual([usual(), it.noteOn("new1").place, it.noteOn("new1").beside], [place, place, "k"]);
+  }
+  it.drag("k", "new1"); // On its middle they trade places, and no size changes.
+  assert.equal(it.placeOf("new1"), "left");
+  it.page("new1").move("beside");
+  assert.equal(it.placeOf("new1"), "beside", "and its menu goes on from there");
+  assert.deepEqual(order(it), ["k", "new1"], "with the same page still in it");
+});
+
+test("a page put somewhere for once doesn't change where pages open, nor does a pane that closed or two pages dragged", async () => {
+  const it = await desk(undefined, { opens: "beside" });
+  it.openAt("home", "left");
+  await it.later();
+  assert.deepEqual([it.placeOf("new1"), it.usual()], ["left", "beside"]);
+  it.openAt("docs", "below"); // Beside the session, so three of them.
+  await it.later();
+  it.drag("new1", "k", "right");
+  await it.later();
+  assert.equal(
+    it.placeOf("new1"),
+    null,
+    "among three only what it was put beside can say so, and it's on its other side",
+  );
+  host.refuse("pane.close", { pane: "new2" });
+  await it.later();
+  assert.deepEqual([it.placeOf("new1"), it.usual()], ["beside", "beside"]);
+  it.openAt("docs", "left");
+  await it.later();
+  host.refuse("pane.close", { pane: "k" });
+  await it.later();
+  const [a, b] = it.pagesIn("t");
+  it.drag(a, b, "bottom");
+  for (const page of [a, b]) it.page(page).sayBar(); // The stand-in runs no timer that waits.
+  await it.later();
+  assert.deepEqual([it.placeOf(a), it.placeOf(b), it.usual()], ["below", "above", "beside"]);
 });
