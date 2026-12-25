@@ -4,6 +4,6 @@ Scope: every commit on origin/main of <repo> from <date> 00:00 US Pacific until 
 
 Rank by harm. First: words or data a person could lose, anything private that could reach a public place or a log, a deletion that could hit the wrong thing, a screen that fails to draw. Then what a user would notice right away. Leave out style, naming and anything you can't tie to a concrete input and a wrong result.
 
-You may split the diff by folder across up to eight read-only subagents on your own model, then check each finding yourself against the code on main now, since a later commit may have fixed it. Run the tests that cover a finding when it helps. Every finding has the file and line, what a person does, what goes wrong, and how sure you are.
+You may split the diff by folder across up to eight read-only subagents on your own model, then check each finding yourself against the code on main now, since a later commit may have fixed it. Every finding has the file and line, what a person does, what goes wrong, and how sure you are.
 
-Your last message is the report, since that is all that gets read: the count, at most twelve findings worst first, how long it took, and which parts you didn't get to. If you find nothing serious, say so plainly.
+Your last message is the report, since that is all that gets read: the count, at most twelve findings worst first, how long it took, and which parts you didn't get to.
