@@ -10,6 +10,7 @@ import {
   end,
   endedToday,
   isMarked,
+  isListening,
   isServing,
   leftovers,
   named,
@@ -63,6 +64,9 @@ test("a server whose session has ended is one, with what it started, and says no
       folder: "my-app",
       bytes: 2000,
       near: false,
+      rests: false,
+      serves: true,
+      work: 0,
       by: "s1",
       all: [
         { pid: 10, at: NOW - 3 * HOUR, from: 400 },
@@ -288,7 +292,7 @@ test("what one is called", () => {
 test("Windows' list, with folders that have spaces and marks that couldn't be read", () => {
   assert.deepEqual(
     readWindows(
-      "10\t400\t1800000000000\t2048\tnode.exe\tC:\\my app\tnode a.mjs\tCLAUDECODE=1\tHERDR_APP_HOME=C:/a=b c\r\n4\t0\t0\t1\tSystem\t\t\t?",
+      "10\t400\t1800000000000\t2048\t70\tnode.exe\tC:\\my app\tnode a.mjs\tCLAUDECODE=1\tHERDR_APP_HOME=C:/a=b c\r\n4\t0\t0\t1\t0\tSystem\t\t\t?",
     ),
     [
       {
@@ -296,18 +300,19 @@ test("Windows' list, with folders that have spaces and marks that couldn't be re
         from: 400,
         at: NOW,
         bytes: 2048,
+        work: 70,
         name: "node",
         folder: "C:\\my app",
         command: "node a.mjs",
         marks: { CLAUDECODE: "1", HERDR_APP_HOME: "C:/a=b c" },
       },
-      { pid: 4, from: 0, at: 0, bytes: 1, name: "System", folder: "", command: "", marks: null },
+      { pid: 4, from: 0, at: 0, bytes: 1, work: 0, name: "System", folder: "", command: "", marks: null },
     ],
   );
 });
 
 test("macOS' list takes marks from the environment alone, never from an argument, and none where it's held back", () => {
-  const line = (pid, name, command) => `  ${pid}   400  2048 Wed Dec 23 20:15:01 2026     ${name} ${command}\n`,
+  const line = (pid, name, command) => `  ${pid}   400  2048 2:03.45 Wed Dec 23 20:15:01 2026     ${name} ${command}\n`,
     commands =
       line(10, "node", "node a.mjs") + line(11, "bash", "bash -c CLAUDECODE=1 x") + line(12, "node", "node b.mjs"),
     whole =
@@ -315,11 +320,11 @@ test("macOS' list takes marks from the environment alone, never from an argument
       line(11, "bash", "bash -c CLAUDECODE=1 x") +
       line(12, "node", "node b.mjs PATH=/bin");
   assert.deepEqual(
-    readMac(commands, whole).map(({ pid, name, bytes, marks }) => [pid, name, bytes, marks]),
+    readMac(commands, whole).map(({ pid, name, bytes, work, marks }) => [pid, name, bytes, work, marks]),
     [
-      [10, "node", 2048 * 1024, { CLAUDECODE: "1", CLAUDE_PID: "500", HERDR_APP_HOME: "/tmp/my home/x" }],
-      [11, "bash", 2048 * 1024, null],
-      [12, "node", 2048 * 1024, {}],
+      [10, "node", 2048 * 1024, 12345, { CLAUDECODE: "1", CLAUDE_PID: "500", HERDR_APP_HOME: "/tmp/my home/x" }],
+      [11, "bash", 2048 * 1024, 12345, null],
+      [12, "node", 2048 * 1024, 12345, {}],
     ],
   );
   assert.equal(readMac(commands, whole)[0].at, Date.UTC(2026, 11, 23, 20, 15, 1));
@@ -338,6 +343,7 @@ test("on this computer it finds this very program", async () => {
   const me = all.find(({ pid }) => pid === process.pid);
   assert.equal(me.from, process.ppid);
   assert.ok(Math.abs(Date.now() - process.uptime() * 1000 - me.at) < 2500, "started when it says");
+  assert.ok((await programsNow()).find(({ pid }) => pid === process.pid).work > me.work, "asking was work");
 });
 
 test("on a Mac, one that lost what started it belongs to the first program of all, and still counts", () => {
@@ -480,6 +486,17 @@ test("a server somebody is connected to is in use, and one only its own programs
   const mac = "p10\nf21\nn*:3000\nf22\nn127.0.0.1:3000->127.0.0.1:5123\np77\nf9\nn127.0.0.1:5123->127.0.0.1:3000\n";
   assert.equal(isServing([{ pid: 10 }], readLsof(mac), new Set([10, 77])), true);
   assert.equal(isServing([{ pid: 10 }, { pid: 77 }], readLsof(mac), new Set([10, 77])), false);
+  const waits = (sockets, pid) => isListening([{ pid }], sockets);
+  assert.deepEqual([waits(readLsof(mac), 10), waits(readLsof(mac), 77)], [true, false]);
+  assert.deepEqual(
+    [waits(readNetstat(listens), 10), waits(readNetstat(listens), 77), waits(null, 10)],
+    [true, false, false],
+  );
+  assert.equal(waits(readLsof("p10\nf21\nn*:*\n"), 10), false, "one it only made");
+  assert.equal(waits(readLsof("p10\nf21\nn127.0.0.1:9229\n"), 10), false, "a debugger's");
+  const away = "f22\nn10.0.0.2:5200->1.1.1.1:443\n";
+  assert.equal(waits(readLsof(`p10\nf21\nn*:3000\n${away}`), 10), false, "it waits for an answer itself");
+  assert.equal(isListening([{ pid: 10 }, { pid: 77 }], readLsof(mac)), true, "its own test browser");
 });
 
 // One sweep after another at the times given, each finding what `looks` says by then. A look right before an end is one too.
@@ -510,7 +527,7 @@ function sweeping() {
     seen,
   };
 }
-const one = (more = {}) => ({ ...find([program(10)])[0], serving: false, ...more });
+const one = (more = {}) => ({ ...find([program(10)])[0], serving: false, listens: true, ...more });
 
 test("one ends by itself once it has been left over for half an hour, with a line that says which", async () => {
   const { at, killed, lines } = sweeping();
@@ -544,6 +561,58 @@ test("one that's used, or near a live session, stays, and half an hour starts ov
   assert.deepEqual(killed, []);
 });
 
+test("a job that may still be working never ends by itself, and is listed as one that may be", async () => {
+  // A script that serves nobody can be waiting for its next step, however long it stands still.
+  for (const looks of [
+    [one({ listens: false }), one({ listens: false })],
+    [one({ work: 5 }), one({ work: 6 })],
+  ]) {
+    const { at, killed } = sweeping();
+    await at(0, [looks[0]]);
+    const { left } = await at(31, [looks[1]]);
+    assert.deepEqual([killed, left.map(({ maybe }) => maybe)], [[], [true]]);
+  }
+  // It did something between the look that found it due and the one right before the end.
+  const { at, killed } = sweeping();
+  await at(0, [one({ work: 5 })]);
+  await at(30, [one({ work: 5 })], [one({ work: 6 })]);
+  assert.deepEqual(killed, []);
+  await at(31, [one({ work: 6 })]);
+  await at(61, [one({ work: 6 })], [one({ work: 6 })], []);
+  assert.deepEqual(killed, [10], "half an hour starts over from the last time it did something");
+});
+
+test("only what is done in a moment is known to have nothing left to do without a server's port", () => {
+  const rests = (...more) => find(more.map((it, i) => program(10 + i, i ? { from: 10, ...it } : it)))[0].rests;
+  assert.equal(rests({ name: "jq", command: "jq ." }), false, "what feeds it may still be at work");
+  assert.equal(rests({ name: "hc", command: "hc label t1 a=b" }), true);
+  assert.equal(rests({ name: "bash", command: "bash upload.sh" }, { name: "jq", command: "jq ." }), false);
+  assert.equal(rests({}), false);
+  assert.equal(find([program(10, { work: 2 }), program(11, { from: 10, work: 3 })])[0].work, 5);
+});
+
+test("a server's port says nothing of a script that has more to do than run it", async () => {
+  const tree = (...more) => find(more.map((it, i) => program(10 + i, i ? { from: 10, ...it } : it)))[0],
+    bash = { name: "bash", command: "bash nightly.sh" };
+  assert.deepEqual(
+    [
+      tree({}),
+      tree({}, { from: 10 }),
+      tree(bash, {}),
+      tree(bash, {}, { name: "conhost" }),
+      tree(bash, {}, { name: "sleep", marks: {} }),
+      tree(bash, {}, {}),
+      tree(bash),
+      tree({}, { name: "jq", command: "jq ." }),
+    ].map(({ serves }) => serves),
+    [true, true, true, true, false, false, false, false],
+  );
+  const { at, killed } = sweeping();
+  await at(0, [one({ serves: false })]);
+  const { left } = await at(31, [one({ serves: false })]);
+  assert.deepEqual([killed, left.map(({ maybe }) => maybe)], [[], [true]]);
+});
+
 test("one that wouldn't end is said to be there, and isn't tried again at each look", async () => {
   const { at, killed, lines } = sweeping();
   await at(0, [one()]);
@@ -561,7 +630,7 @@ test("one that ended has its line also when nothing can be told right after", as
   const { at, killed, log } = sweeping();
   await at(0, [one()]);
   const folder = tempFolder("sweep-cut-");
-  writeFileSync(join(folder, "seen.json"), JSON.stringify({ [`10 ${NOW - 3 * HOUR}`]: NOW }));
+  writeFileSync(join(folder, "seen.json"), JSON.stringify({ [`10 ${NOW - 3 * HOUR}`]: { since: NOW, work: 0 } }));
   let looks = 0;
   const { left, ended } = await sweep(
     async () => {
@@ -582,7 +651,7 @@ test("one that ended has its line also when nothing can be told right after", as
 test("one whose end failed partway has a second line that it stayed", async () => {
   const folder = tempFolder("sweep-fail-"),
     log = join(folder, "log.jsonl");
-  writeFileSync(join(folder, "seen.json"), JSON.stringify({ [`10 ${NOW - 3 * HOUR}`]: NOW }));
+  writeFileSync(join(folder, "seen.json"), JSON.stringify({ [`10 ${NOW - 3 * HOUR}`]: { since: NOW, work: 0 } }));
   const { left, ended } = await sweep(async () => [one()], {
     now: () => NOW + 30 * MIN,
     kill: async () => {

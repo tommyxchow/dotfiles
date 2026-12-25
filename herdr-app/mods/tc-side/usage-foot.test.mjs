@@ -805,16 +805,29 @@ test("one that wouldn't end, or that turned out to be somebody's, says it still 
   assert.match(text(at("usage-inside")), /bashxStill running/);
 });
 
-test("one that's still there says why: when it ends, or that somebody uses it", async () => {
+test("one that's still there says why: when it ends, that somebody uses it, or that it may be at work", async () => {
   const now = Date.now(),
-    of = (pid, ends) => ({ pid, at: now - 3 * 3_600_000, what: "vite", folder: "shop", bytes: GB, ends }),
-    { at, card } = await foot({ left: [of(7, now + 11.5 * 60_000), of(8, null), of(9, now - 5)] });
+    of = (pid, ends, maybe) => ({ pid, at: now - 3 * 3_600_000, what: "vite", folder: "shop", bytes: GB, ends, maybe }),
+    { at, card, ran, cx, side } = await foot({
+      left: [of(7, now + 11.5 * 60_000), of(8, null), of(9, now - 5), of(10, undefined, true)],
+      ends: (which) => which,
+    });
   await card();
   assert.deepEqual(findAll(at("usage-inside"), (el) => /^leftover-\d+-\d+$/.test(el.elementId ?? "")).map(text), [
     "viteshopends in 12m1.0 GB",
     "viteshopin use1.0 GB",
     "viteshopends in 1m1.0 GB",
+    "viteshopmay be working1.0 GB",
   ]);
+  // Ending all takes neither the one in use nor the one that may be.
+  assert.match(text(at("leftover-all")), /End all 2/);
+  at("leftover-all").handlers.on_click({}, cx);
+  side.usage.leftovers.twice.armed.at -= 1000;
+  at("leftover-all").handlers.on_click({}, cx);
+  assert.deepEqual(
+    JSON.parse(ran.find(([what]) => what === "end")[2]).map(({ pid }) => pid),
+    [7, 9],
+  );
 });
 
 test("the card says quietly what ended by itself today, and not what did yesterday", async () => {

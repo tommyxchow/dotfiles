@@ -28,9 +28,11 @@ const COUNT = "leftovers",
 
 const keyOf = ({ pid, at }) => `${pid}-${at}`;
 
-// Why it's still there: somebody uses it, or its half hour isn't over. How old it is, when neither could be told.
-function stands({ ends, at }, now) {
+// Why it's still there: somebody uses it, it may be a job that's at work, or its half hour isn't over. How old it is, when none of
+// them could be told.
+function stands({ ends, maybe, at }, now) {
   if (ends === null) return "in use";
+  if (maybe) return "may be working";
   return ends === undefined ? duration(now - at) : `ends in ${Math.max(1, Math.ceil((ends - now) / 60_000))}m`;
 }
 
@@ -124,7 +126,8 @@ export class LeftoverRows {
   // A row's room is there from the start, and as many as there were last time, so the card holds still when they come.
   draw(t, now) {
     const all = this.found?.all ?? [],
-      left = all.filter((one) => !this.went.has(keyOf(one))),
+      // Those that would be a loss are only ended one by one.
+      left = all.filter((one) => one.ends !== null && !one.maybe && !this.went.has(keyOf(one))),
       room = this.found ? 1 : Math.max(1, Number(localStorage.getItem(COUNT)) || 0);
     return v_flex()
       .child(

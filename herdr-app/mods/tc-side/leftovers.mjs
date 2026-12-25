@@ -18,8 +18,10 @@
 // The one thing a live session can have here is the Herdr of a test window whose window is gone, once nobody used it for LEFT_MS.
 //
 // `sweep` runs as the card opens and just after a session ended, and asks for more, since nobody presses anything: every look
-// since LEFT_MS ago or longer found it left over, none of them found a live session's folder or a connection to a server of it,
-// and Herdr itself, asked again, says the same of the terminals that are up. What it ends is a line in LOG.
+// since LEFT_MS ago or longer found it left over and at rest, none of them found a live session's folder or a connection to a
+// server of it, and Herdr itself, asked again, says the same of the terminals that are up. At rest is a server with an open port,
+// or a command that's done in a moment, that used no processor and read and wrote nothing since. Any other can be a job that's
+// still at work, or waits for its next step, so it stays in the list as one that may be. What it ends is a line in LOG.
 
 import { execFile } from "node:child_process";
 import {
@@ -43,6 +45,7 @@ const OLD_MS = 10 * 60_000,
   LEFT_MS = 30 * 60_000;
 const KINDS = /^(node|bun|deno|pythonw?[\d.]*|py|jq|bash|sh|zsh)$/i,
   SERVERS = /^(node|bun|deno|pythonw?[\d.]*|py)$/i,
+  SHELLS = /^(bash|sh|zsh)$/i,
   // What one of those starts for itself, and goes with it.
   HELPERS = /^(esbuild|git|cmd)$/i,
   BROWSERS = /^(chrome|chromium|msedge|chrome-headless-shell|headless_shell)$/i,
@@ -95,11 +98,12 @@ const realPath = (path) => {
 };
 const plain = (path = "") => path.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 
-// ---- what runs, as { pid, from, at, bytes, name, folder, command, marks }, where `marks` is null when it can't be read
+// ---- what runs, as { pid, from, at, bytes, work, name, folder, command, marks }, where `marks` is null when it can't be read, and
+// `work` is what it did so far, in no unit: it only grows, and stands still while a program does nothing
 
 export const readWindows = (text) =>
   text.split(/\r?\n/).flatMap((line) => {
-    const [pid, from, at, bytes, name, folder, command, ...marks] = line.split("\t");
+    const [pid, from, at, bytes, work, name, folder, command, ...marks] = line.split("\t");
     return command === undefined
       ? []
       : [
@@ -108,6 +112,7 @@ export const readWindows = (text) =>
             from: Number(from),
             at: Number(at),
             bytes: Number(bytes),
+            work: Number(work),
             name: name.replace(/\.exe$/i, ""),
             folder,
             command,
@@ -125,15 +130,17 @@ export const readWindows = (text) =>
 // nothing for, can't be told. `commands` is the same list without it, so an argument is never taken for a mark.
 // Its times are in UTC, as `run` asks, since a local one comes twice on the night the clocks go back.
 const began = (text) => Date.parse(`${text.trim()} UTC`);
-const LINE = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4})\s+(\S+)\s+(.*)$/;
+const LINE = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d:.]+)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4})\s+(\S+)\s+(.*)$/;
 export function readMac(commands, whole) {
   const all = (text) =>
     text
       .split("\n")
       .map((line) => LINE.exec(line)?.slice(1))
       .filter(Boolean);
-  const more = new Map(all(whole).map(([pid, , , at, , command]) => [`${pid} ${at}`, command]));
-  return all(commands).map(([pid, from, kb, at, name, command]) => {
+  const more = new Map(all(whole).map(([pid, , , , at, , command]) => [`${pid} ${at}`, command])),
+    // "12:34.56" of the processor, in hundredths of a second. It says nothing of what a program read or wrote.
+    hundredths = (time) => Math.round(time.split(":").reduce((sum, part) => sum * 60 + Number(part), 0) * 100);
+  return all(commands).map(([pid, from, kb, time, at, name, command]) => {
     const both = more.get(`${pid} ${at}`) ?? "",
       own = both.startsWith(`${command} `) ? both.slice(command.length) : "";
     return {
@@ -141,6 +148,7 @@ export function readMac(commands, whole) {
       from: Number(from),
       at: began(at),
       bytes: Number(kb) * 1024,
+      work: hundredths(time),
       name: name.replace(/^.*\//, ""),
       folder: "",
       command,
@@ -176,7 +184,7 @@ export async function programsNow() {
     );
   }
   if (process.platform !== "darwin") return [];
-  const fields = "pid=,ppid=,rss=,lstart=,ucomm=,command=",
+  const fields = "pid=,ppid=,rss=,time=,lstart=,ucomm=,command=",
     [commands, whole] = await Promise.all([
       run("ps", ["-A", "-ww", "-o", fields]),
       run("ps", ["-A", "-E", "-ww", "-o", fields]),
@@ -354,6 +362,7 @@ export function leftovers(
           folder: one.folder,
           from,
           near: isOver && (!rests || inUse(one.folder)),
+          rests: true, // Its own `used` says so, and its Herdr is never quite still.
         });
       continue;
     }
@@ -377,10 +386,19 @@ export function leftovers(
       what: named(servers[0] ?? one),
       folder: (servers[0] ?? one).folder,
       near: all.some((each) => !CONSOLE.test(each.name) && !naps(each) && inUse(each.folder)),
+      rests: all.every((each) => CONSOLE.test(each.name) || isOnce(each)),
+      // Whether it's all one server, with what that started. A script that runs one beside something else, or sleeps, has a next step.
+      serves: all.every(
+        (each) =>
+          [CONSOLE, SERVERS, HELPERS].some((names) => names.test(each.name)) ||
+          (SHELLS.test(each.name) &&
+            all.filter(({ from, name }) => from === each.pid && !CONSOLE.test(name)).length === 1),
+      ),
+      work: all.reduce((sum, { work = 0 }) => sum + work, 0),
     });
   }
   return found
-    .map(({ one, all, what, folder, near, from = one.marks }) => ({
+    .map(({ one, all, what, folder, near, rests = false, serves = false, work = 0, from = one.marks }) => ({
       pid: one.pid,
       at: one.at,
       what,
@@ -388,6 +406,10 @@ export function leftovers(
       bytes: all.reduce((sum, { bytes }) => sum + bytes, 0),
       // Whether a session that's up works where it does, which every kind has to mind before it ends by itself, and who left it.
       near,
+      // Whether standing still is enough to know that it's done, which for what only `serves` its open port says, and what it did so far.
+      rests,
+      serves,
+      work,
       by: from.CLAUDE_CODE_SESSION_ID ?? from.HC_TERMINAL_ID ?? "",
       all: all.map(({ pid, at, from }) => ({ pid, at, from })),
     }))
@@ -509,6 +531,22 @@ export function isServing(all, sockets, running) {
   );
 }
 
+// Whether one of `all` has an open port and none waits for an answer from elsewhere, so waiting for somebody to connect is what it
+// does. A debugger's port (Node's are from 9229 on) is open beside any job.
+const DEBUGS = /:92(29|3\d)$/;
+export function isListening(all, sockets) {
+  const own = (sockets ?? []).filter(({ pid }) => all.some((one) => one.pid === pid)),
+    port = (address) => address.slice(address.lastIndexOf(":") + 1),
+    opens = own.filter(({ local, remote }) => !remote && /:\d+$/.test(local)),
+    ends = new Set(own.map(({ local }) => local)),
+    // One that came in to a port of its own is `isServing`'s, and so is one between two of them.
+    ours = new Set(opens.map(({ local }) => port(local)));
+  return (
+    opens.some(({ local }) => !DEBUGS.test(local)) &&
+    own.every(({ local, remote }) => !remote || ours.has(port(local)) || ends.has(remote))
+  );
+}
+
 const readJson = (path, otherwise) => {
   try {
     return JSON.parse(readFileSync(path, "utf8")) ?? otherwise;
@@ -538,11 +576,11 @@ export function endedToday(text, now = Date.now()) {
   return [...ended.values()];
 }
 
-// `look` gives every leftover there is, however young, each with `serving` beside `near`. Two windows can come here at once, and then the
+// `look` gives every leftover there is, however young, each with `serving` and `listens` beside `near`. Two windows can come here at once, and then the
 // second only lists.
 export async function sweep(look, { now = Date.now, kill = stop, wait, seen = SEEN(), log = LOG() } = {}) {
   const key = ({ pid, at }) => `${pid} ${at}`,
-    free = (one) => !one.near && !one.serving,
+    free = (one) => !one.near && !one.serving && (one.rests || (one.serves && one.listens)),
     keep = (since) => {
       writeFileSync(`${seen}.new`, JSON.stringify(since));
       renameSync(`${seen}.new`, seen);
@@ -566,9 +604,15 @@ export async function sweep(look, { now = Date.now, kill = stop, wait, seen = SE
       since = null;
     if (mine) {
       const was = readJson(seen, {});
-      // One that somebody used meanwhile starts over.
-      since = Object.fromEntries(all.filter(free).map((one) => [key(one), Math.min(was[key(one)] ?? now(), now())]));
-      const due = all.filter((one) => now() - since[key(one)] >= LEFT_MS);
+      // One that somebody used meanwhile, or that did something itself, starts over.
+      since = Object.fromEntries(
+        all.filter(free).map((one) => {
+          const { since: from = now(), work } = was[key(one)] ?? {},
+            moved = work !== undefined && work !== one.work;
+          return [key(one), { since: work === one.work ? Math.min(from, now()) : now(), work: one.work, moved }];
+        }),
+      );
+      const due = all.filter((one) => now() - since[key(one)]?.since >= LEFT_MS);
       keep(since);
       if (due.length) {
         const say = (one, gone) => {
@@ -580,18 +624,18 @@ export async function sweep(look, { now = Date.now, kill = stop, wait, seen = SE
               folder,
               pid,
               began,
-              since: since[key(one)],
+              since: since[key(one)].since,
               bytes,
               programs: one.all.length,
               by,
             };
           appendFileSync(log, `${JSON.stringify(line)}\n`);
         };
-        // Only the look right before the end leaves out what's in use: one that's still there after it did not end. The end can't
-        // be taken back, so its line comes first, and a look that fails from then on changes nothing.
+        // Only the look right before the end leaves out what's in use or did something: one that's still there after it did not
+        // end. The end can't be taken back, so its line comes first, and a look that fails from then on changes nothing.
         let ending = null;
         const again = async () => {
-          if (!ending) return (await look()).filter(free);
+          if (!ending) return (await look()).filter((one) => free(one) && one.work === since[key(one)]?.work);
           return look().catch(() => []);
         };
         const gone = new Set(
@@ -614,16 +658,21 @@ export async function sweep(look, { now = Date.now, kill = stop, wait, seen = SE
         );
         for (const one of due) {
           if (ending?.includes(one) && !gone.has(key(one))) say(one, false);
-          since[key(one)] = now(); // One that stayed isn't tried again at each look.
+          since[key(one)].since = now(); // One that stayed isn't tried again at each look.
         }
         keep(since);
         all = all.filter((one) => !gone.has(key(one)));
       }
     }
-    // When each may end, null for one that's in use, and nothing when another window is at it and would know.
-    const ends = (one) => (since ? (key(one) in since ? since[key(one)] + LEFT_MS : null) : undefined);
+    // When each may end: null for one that's in use, `maybe` for one that may be at work, and nothing when another window is at it
+    // and would know.
+    const stands = (one) => {
+      if (one.near || one.serving) return { ends: null };
+      if (!free(one) || since?.[key(one)]?.moved) return { maybe: true };
+      return since?.[key(one)] ? { ends: since[key(one)].since + LEFT_MS } : {};
+    };
     return {
-      left: all.filter((one) => now() - one.at >= OLD_MS).map((one) => ({ ...one, ends: ends(one) })),
+      left: all.filter((one) => now() - one.at >= OLD_MS).map((one) => ({ ...one, ...stands(one) })),
       ended: endedToday(readLog(log), now()),
     };
   } finally {
@@ -677,9 +726,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
       return (await look([...JSON.parse(live), ...up], { old: 0, programs })).map((one) => ({
         ...one,
         serving: isServing(one.all, sockets, running),
+        listens: isListening(one.all, sockets),
       }));
     },
-    bare = (all) => all.map(({ pid, at, what, folder, bytes, ends }) => ({ pid, at, what, folder, bytes, ends }));
+    bare = (all) =>
+      all.map(({ pid, at, what, folder, bytes, ends, maybe }) => ({ pid, at, what, folder, bytes, ends, maybe }));
   let said;
   if (what === "end") said = await end(JSON.parse(which), () => look());
   // A test window has the person's own state folder and knows none of their terminals, so it would start every clock over.
@@ -687,7 +738,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   else if (what === "sweep") {
     const { left, ended } = await sweep(lookHard).catch(async (error) => {
       console.error(String(error));
-      return { left: await look(), ended: endedToday(readLog()) };
+      // Nobody could say what's connected to a server, so each that isn't done in a moment may be in use.
+      const left = (await look()).map((one) => ({ ...one, ...(one.near ? { ends: null } : { maybe: !one.rests }) }));
+      return { left, ended: endedToday(readLog()) };
     });
     said = { left: bare(left), ended };
   } else said = bare(await look());

@@ -1,7 +1,7 @@
 # For leftovers.mjs, on Windows.
 #
-#   leftovers.ps1                      every program, a line each: number, the one that started it, when it started, bytes, name,
-#                                      folder, command line, then the MARKS below that its environment has, or "?" where that
+#   leftovers.ps1                      every program, a line each: number, the one that started it, when it started, bytes, work,
+#                                      name, folder, command line, then the MARKS below that its environment has, or "?" where that
 #                                      can't be read
 #   leftovers.ps1 -End 12@17000,13@..  ends each of these that is still the one that started then
 #
@@ -75,11 +75,13 @@ public static class TcProgram {
 }
 '@
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
-$lines = foreach ($p in Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, CreationDate, WorkingSetSize, PrivatePageCount, Name, CommandLine) {
+$lines = foreach ($p in Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, CreationDate, WorkingSetSize, PrivatePageCount, KernelModeTime, UserModeTime, ReadTransferCount, WriteTransferCount, OtherTransferCount, Name, CommandLine) {
   $at = if ($p.CreationDate) { [Math]::Floor(($p.CreationDate.ToUniversalTime().Ticks - $epoch) / 10000) } else { 0 }
   $said = [TcProgram]::Of([int]$p.ProcessId)
   $folder, $marks = if ($null -eq $said) { '', '?' } else { $said.Split("`t") }
   $command = "$($p.CommandLine)" -replace '[\t\r\n]', ' '
-  (@($p.ProcessId, $p.ParentProcessId, $at, [Math]::Min($p.WorkingSetSize, $p.PrivatePageCount), $p.Name, $folder, $command) + @($marks | Where-Object { $_ })) -join "`t"
+  # Its time on the processor and all it read, wrote and sent, in one sum: what matters is only whether it grew.
+  $work = $p.KernelModeTime + $p.UserModeTime + $p.ReadTransferCount + $p.WriteTransferCount + $p.OtherTransferCount
+  (@($p.ProcessId, $p.ParentProcessId, $at, [Math]::Min($p.WorkingSetSize, $p.PrivatePageCount), $work, $p.Name, $folder, $command) + @($marks | Where-Object { $_ })) -join "`t"
 }
 [Console]::Out.Write($lines -join "`n")
