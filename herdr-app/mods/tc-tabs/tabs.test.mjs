@@ -280,7 +280,7 @@ test("every tab is one width whatever it says, and none changes while the pointe
     r = await open({ names }),
     widths = () => {
       r.draw();
-      const all = r.row.shown.map(({ id }) => style(r.tab(id), "w"));
+      const all = r.row.drag.ids.map((id) => style(r.tab(id), "w"));
       assert.equal(new Set(all).size, 1, "all alike");
       return all[0];
     },
@@ -315,7 +315,7 @@ test("every tab is one width whatever it says, and none changes while the pointe
   over(false);
   left(5);
   assert.ok(left(6) < TAB_MOST);
-  assert.equal(r.row.slides, null);
+  assert.equal(r.row.drag.slides, null);
   // In a row that goes sideways too, until they'd all fit.
   r.row.rowWidth = 900;
   over(true);

@@ -3622,7 +3622,7 @@ test("the open docs' tabs are one width whatever they say, and closing one chang
 // What a doc's tab has to press at its end, from the left.
 const tabEnds = (el, key) =>
   [
-    [`pin-${key}`, "pin"],
+    [`pintab-${key}`, "pin"],
     [`close-${key}`, "×"],
   ]
     .filter(([id]) => find(el, id))
@@ -3657,49 +3657,49 @@ test("a pin lets go of its tab where it was pressed, on the open tab and on anot
       row.strip.movedAt++;
       for (let look = 0; look < 2; look++) row.settlePin(cx);
     },
-    spot = (key) => style(find(draw(), `pin-${key}`), "mr"); // Clear of what's after it only beside the end.
+    spot = (key) => style(find(draw(), `pintab-${key}`), "mr"); // Clear of what's after it only beside the end.
 
-  assert.equal(style(find(draw(), "pin-one"), "accessibility_label"), "Pin");
+  assert.equal(style(find(draw(), "pintab-one"), "accessibility_label"), "Pin");
   for (const over of ["tab-one", "tab-two"]) row.motion.hovering(over)(true, cx);
   assert.deepEqual(tabEnds(draw(), "one"), ["pin", "×"]);
-  press("pin-one", "one");
+  press("pintab-one", "one");
   assert.deepEqual(
     [tabEnds(draw(), "one"), spot("one")],
     [["pin"], 4],
     "pinned, with nothing beside it to close it by",
   );
-  press("pin-one", "one", 2);
+  press("pintab-one", "one", 2);
   assert.deepEqual([tabEnds(draw(), "one"), open[0].kept], [["pin", "×"], false], "a second quick press lets go again");
-  press("pin-one", "one");
-  row.motion.hovering("pin-one")(false, cx);
+  press("pintab-one", "one");
+  row.motion.hovering("pintab-one")(false, cx);
   row.strip.movedAt++;
   row.settlePin(cx);
-  row.motion.hovering("pin-one")(true, cx);
+  row.motion.hovering("pintab-one")(true, cx);
   row.settlePin(cx);
   row.settlePin(cx);
   assert.equal(spot("one"), 4, "a slip off it moves nothing");
-  leaves("pin-one");
+  leaves("pintab-one");
   assert.deepEqual([tabEnds(draw(), "one"), spot("one")], [["pin"], undefined], "then it has the place of the ×");
-  press("pin-one", "one");
+  press("pintab-one", "one");
   assert.deepEqual(
     [tabEnds(draw(), "one"), open[0].kept],
     [["pin"], false],
     "and lets go there, with no × under the pointer",
   );
-  leaves("pin-one");
+  leaves("pintab-one");
   assert.deepEqual([tabEnds(draw(), "one"), spot("one")], [["pin", "×"], 4]);
 
   open[1].kept = true;
-  press("pin-two", "two");
+  press("pintab-two", "two");
   assert.deepEqual(
     [tabEnds(draw(), "two"), open[1].kept],
     [["pin"], false],
     "another tab's lets go too, and is still there",
   );
-  press("pin-two", "two", 2);
+  press("pintab-two", "two", 2);
   assert.equal(open[1].kept, true, "to be pinned again");
-  press("pin-two", "two");
-  leaves("pin-two");
+  press("pintab-two", "two");
+  leaves("pintab-two");
   assert.deepEqual(tabEnds(draw(), "two"), ["×"]);
 
   // What's pinned keeps its pin beside the mark of what waits in it.
@@ -3707,6 +3707,16 @@ test("a pin lets go of its tab where it was pressed, on the open tab and on anot
   Object.assign(open[2], { kept: true, unsent: 2 });
   row.motion.hovering("tab-three")(true, cx);
   assert.deepEqual([tabEnds(draw(), "two"), tabEnds(draw(), "three")], [["pin"], ["pin"]]);
+  assert.deepEqual([spot("two"), spot("three")], [undefined, undefined], "at the same end on each");
+  assert.equal(style(find(draw(), "pintab-two"), "text_color"), theme().muted);
+  row.motion.hovering("pintab-two")(true, cx);
+  assert.equal(
+    style(find(draw(), "pintab-two"), "text_color"),
+    theme().foreground,
+    "and it lights up under the pointer",
+  );
+  row.motion.over.clear();
+  row.motion.hovering("tab-three")(true, cx);
   Object.assign(open[0], { kept: true, asks: true });
   assert.deepEqual(tabEnds(draw(), "one"), ["pin"], "and the open one that asks has no × either");
   assert.ok(!pressed.some((does) => !does.startsWith("pin=")), pressed.join());
@@ -3714,18 +3724,18 @@ test("a pin lets go of its tab where it was pressed, on the open tab and on anot
   // The second press of two on the × of a tab that went lands on the next one, and does nothing there if that's pinned.
   pressed.length = 0;
   press("close-four", "four");
-  press("pin-three", "three", 2);
-  press("pin-three", "three", 3);
+  press("pintab-three", "three", 2);
+  press("pintab-three", "three", 3);
   assert.deepEqual(pressed, ["close=four"], "nor does the third");
 
   // Herdr doesn't say the pointer is on what came under it as it held still, so only one that moved has left.
   open[2].unsent = 0;
-  press("pin-three", "three");
+  press("pintab-three", "three");
   row.motion.over.clear();
   for (let look = 0; look < 5; look++) row.settlePin(cx);
   assert.deepEqual([tabEnds(draw(), "three"), open[2].kept], [["pin"], false]);
   row.strip.inside = true;
-  press("pin-three", "three");
+  press("pintab-three", "three");
   row.motion.over.clear();
   row.strip.hover(false, cx);
   for (let look = 0; look < 2; look++) row.settlePin(cx);
@@ -3738,11 +3748,257 @@ test("a pin lets go of its tab where it was pressed, on the open tab and on anot
     name: "A title that is far too long for a tab of any width at all",
   });
   row.motion.over.clear();
-  press("pin-one", "one");
+  press("pintab-one", "one");
   row.motion.over.clear();
   const room = nameSeen(find(draw(), "tab-name-one")).length;
   open[0].on = false;
   assert.equal(nameSeen(find(draw(), "tab-name-one")).length, room);
+});
+
+// The row with these docs, a pointer to press and drag with, and a page that does what it's told.
+async function dragged(docs) {
+  const { PageBar } = await loadMod("../shared/page-bar.js");
+  host.reset({});
+  const cx = context(),
+    waits = [],
+    row = new PageBar(cx),
+    pressed = [];
+  cx.timer.after = (ms, fn) => {
+    const wait = { ms, fn, cancel() {} };
+    waits.push(wait);
+    return wait;
+  };
+  let open = docs.map(({ key, ...more }) => ({ key, name: key, path: key, title: key, on: false, ...more }));
+  const PITCH = 244;
+  Object.assign(row, { width: 1600, room: 1500, pane: "p" });
+  const first = (all) => [...all.filter((doc) => doc.kept), ...all.filter((doc) => !doc.kept)];
+  row.press = (does) => {
+    pressed.push(does);
+    const [, how, rest] = /^(\w+)=(.+)$/.exec(does),
+      [key, next] = rest.split("//"),
+      doc = open.find((one) => one.key === key);
+    if (how === "pin") open = open.map((one) => (one === doc ? { ...one, kept: !one.kept } : one));
+    if (how === "place") {
+      const others = open.filter((one) => one !== doc),
+        at = others.findIndex((one) => one.key === next);
+      others.splice(at < 0 ? others.length : at, 0, doc);
+      open = others;
+    }
+    open = first(open);
+  };
+  const draw = () => row.docs(row.motion.on(theme(), cx), open, cx),
+    at = (x, y = 14) => ({ position: { x, y }, local_position: { x, y }, pressed_button: "left", click_count: 1 }),
+    room = () => draw().handlers;
+  return {
+    row,
+    cx,
+    waits,
+    pressed,
+    draw,
+    PITCH,
+    page: () => open.map(({ key }) => key),
+    names: () => (draw(), row.stood),
+    down: (key, x) => find(draw(), `tab-${key}`).handlers["on_mouse_down left"](at(x), cx),
+    move: (x, y) => room().on_window_mouse_move(at(x, y), cx),
+    drop: () => {
+      room()["on_window_mouse_up left"](at(0), cx);
+      draw(); // As it asks for.
+    },
+    lifted: () => find(draw(), "tab-lifted"),
+    settle: () => {
+      for (const { fn } of waits.splice(0)) fn(cx);
+    },
+  };
+}
+
+test("a doc's tab dragged along the row lands there and stays, and a press that hardly moves still opens it", async () => {
+  const r = await dragged([{ key: "one", on: true }, { key: "two" }, { key: "three" }]),
+    tab = (key) => find(r.draw(), `tab-${key}`);
+  assert.equal(r.draw().handlers.on_window_mouse_move, undefined, "at rest nothing hears the window's moves");
+  r.down("two", 300);
+  r.move(302);
+  assert.equal(r.lifted(), null);
+  click(tab("two"), r.cx);
+  r.drop();
+  r.settle();
+  assert.deepEqual(r.pressed, ["open=two"]);
+
+  r.down("one", 50);
+  r.move(50 + r.PITCH);
+  assert.equal(style(r.lifted(), "left"), r.PITCH, "it follows the pointer");
+  assert.equal(style(r.lifted(), "bg"), theme().background, "and no name it passes shows through it");
+  assert.deepEqual(r.pressed, ["open=two"], "and nothing's kept before the drop");
+  r.drop();
+  click(tab("one"), r.cx);
+  assert.deepEqual(r.pressed, ["open=two", "place=one//three"], "whose release opens nothing");
+  assert.deepEqual(
+    [r.page(), r.names()],
+    [
+      ["two", "one", "three"],
+      ["two", "one", "three"],
+    ],
+  );
+  r.settle();
+  r.settle();
+  r.down("two", 50);
+  r.move(50 + 3 * r.PITCH);
+  r.drop();
+  assert.deepEqual([r.pressed.at(-1), r.names()], ["place=two//", ["one", "three", "two"]], "last has none after it");
+
+  // Far over or under the row is a change of mind.
+  for (const y of [-80, 120]) {
+    r.settle();
+    r.settle();
+    const many = r.pressed.length;
+    r.down("one", 50);
+    r.move(400);
+    r.move(400, y);
+    r.drop();
+    assert.equal(r.pressed.length, many);
+  }
+  // Its pin and its × don't pick it up.
+  r.settle();
+  r.settle();
+  find(r.draw(), "close-one").handlers["on_mouse_down left"]({ click_count: 1 }, r.cx);
+  r.down("one", 50);
+  assert.equal(r.row.drag.press, null);
+});
+
+test("pinned tabs stay together at the start, and none goes there while the pointer is on the row", async () => {
+  const r = await dragged([{ key: "a", kept: true }, { key: "b", on: true }, { key: "c" }, { key: "d" }]);
+  // The only pinned one has nowhere to go, so it isn't picked up, and another goes no further than after it.
+  r.down("a", 50);
+  r.move(50 + 2 * r.PITCH);
+  assert.equal(r.lifted(), null);
+  r.drop();
+  r.down("c", 550);
+  r.move(10);
+  assert.equal(style(r.lifted(), "left"), r.PITCH);
+  r.drop();
+  assert.deepEqual([r.pressed, r.page()], [["place=c//b"], ["a", "c", "b", "d"]]);
+  r.settle();
+  r.settle();
+
+  // From its menu, or by Next, the pointer isn't on its pin.
+  r.row.strip.hover(true, r.cx);
+  r.row.press("pin=d");
+  assert.deepEqual(r.names(), ["a", "d", "c", "b"], "at once");
+  r.row.press("pin=d");
+  r.row.press("place=d//");
+  r.row.strip.hover(false, r.cx);
+  assert.deepEqual(r.names(), ["a", "c", "b", "d"]);
+  r.settle();
+  r.settle();
+
+  r.row.strip.hover(true, r.cx);
+  click(find(r.draw(), "pintab-b"), r.cx);
+  assert.deepEqual(
+    [r.page(), r.names()],
+    [
+      ["a", "b", "c", "d"],
+      ["a", "c", "b", "d"],
+    ],
+    "not under the pointer",
+  );
+  r.row.pressedPin = null;
+  assert.deepEqual(r.names(), ["a", "c", "b", "d"], "nor beside its pin, on the row");
+  r.row.strip.hover(false, r.cx);
+  assert.deepEqual(r.names(), ["a", "b", "c", "d"]);
+  assert.deepEqual(
+    [...r.row.drag.slides.by],
+    [
+      ["b", r.PITCH],
+      ["c", -r.PITCH],
+    ],
+    "it slides there",
+  );
+});
+
+test("a tab held against the end of a row that goes on stays in sight as the row moves under it", async () => {
+  const r = await dragged(Array.from({ length: 12 }, (_, i) => ({ key: `t${i}`, on: i === 0 })));
+  r.row.room = 700;
+  r.draw();
+  r.down("t0", 50);
+  r.move(900);
+  for (let turn = 0; turn < 12; turn++) {
+    r.settle();
+    assert.equal(style(find(r.lifted(), "tab-t0"), "invisible"), undefined, `at ${r.row.strip.at}`);
+  }
+  assert.ok(r.row.strip.at > 3, `${r.row.strip.at}`);
+});
+
+test("a drop beside a tab just pinned or unpinned in place lands where it was let go", async () => {
+  // The next one of its own group says where, since the other group's go elsewhere once the pointer has left.
+  const r = await dragged([{ key: "a" }, { key: "b" }, { key: "c", on: true }]);
+  r.row.strip.hover(true, r.cx);
+  r.draw();
+  click(find(r.draw(), "pintab-c"), r.cx);
+  assert.deepEqual(r.names(), ["a", "b", "c"]);
+  r.down("a", 50);
+  r.move(50 + r.PITCH);
+  r.drop();
+  r.settle();
+  r.settle();
+  r.row.pressedPin = null;
+  r.row.strip.hover(false, r.cx);
+  assert.deepEqual([r.pressed.at(-1), r.names()], ["place=a//", ["c", "b", "a"]]);
+
+  const u = await dragged([{ key: "u", kept: true, on: true }, { key: "p", kept: true }, { key: "a" }, { key: "b" }]);
+  u.row.strip.hover(true, u.cx);
+  u.draw();
+  click(find(u.draw(), "pintab-u"), u.cx);
+  u.down("b", 50 + 3 * u.PITCH);
+  u.move(50 + u.PITCH);
+  u.drop();
+  u.settle();
+  u.settle();
+  u.row.pressedPin = null;
+  u.row.strip.hover(false, u.cx);
+  assert.deepEqual([u.pressed.at(-1), u.names()], ["place=b//a", ["p", "u", "b", "a"]]);
+});
+
+test("a tab pinned or moved in one page stands there in the other's row too, and after a reload from before pins came first", async () => {
+  const p = await day(),
+    all = [1, 2, 3].map((n) => key(`d${n}.md`));
+  const row = () => p.docs.bar().docs.map((doc) => all.indexOf(doc.key) + 1);
+  p.docs.show(all[0], p.cx);
+  p.docs.open = [...all];
+  p.docs.save();
+  localStorage.setItem("tabs.kept", JSON.stringify([all[2]]));
+  assert.deepEqual(row(), [3, 1, 2]);
+  localStorage.setItem("open", JSON.stringify([all[1], all[0], all[2]]));
+  assert.deepEqual(row(), [3, 2, 1]);
+});
+
+test("a doc with a | in its name moves like any other", async () => {
+  const p = await day(),
+    [one, two] = ["~/docs/a|b/plan.md", key("d2.md")];
+  p.docs.open = [two, one];
+  p.docs.sync = () => {};
+  p.docs.runCommand(`place=${one}//${two}`, p.cx);
+  assert.deepEqual(p.docs.open, [one, two]);
+});
+
+test("the order you drag tabs into is kept, with a doc's place found by what it's before", async () => {
+  const p = await day();
+  for (const n of [1, 2, 3]) p.docs.show(key(`d${n}.md`), p.cx);
+  localStorage.setItem("open", JSON.stringify([1, 2, 3].map((n) => key(`d${n}.md`))));
+  const place = (n, next) =>
+    p.docs.runCommand(`press=place=${key(`d${n}.md`)}//${next ? key(`d${next}.md`) : ""}`, p.cx);
+  place(3, 1);
+  assert.deepEqual(p.row(), [3, 1, 2]);
+  place(3);
+  assert.deepEqual(p.row(), [1, 2, 3]);
+  p.docs.runCommand(`pin=${key("d3.md")}`, p.cx);
+  assert.deepEqual(p.row(), [3, 1, 2]);
+  place(1, 3);
+  assert.deepEqual(p.row(), [3, 1, 2], "nothing goes before a pinned one");
+  place(9, 1);
+  assert.deepEqual(p.row(), [3, 1, 2], "and one that has closed meanwhile isn't opened");
+  assert.deepEqual(
+    JSON.parse(localStorage.getItem("open")),
+    [3, 1, 2].map((n) => key(`d${n}.md`)),
+  );
 });
 
 test("an open doc's name has the whole tab until its × is there, and each tab has a fill of its own", async () => {
@@ -3806,7 +4062,7 @@ test("an open doc's name has the whole tab until its × is there, and each tab h
   row.motion.hovering("tab-three")(true, cx);
   assert.deepEqual(ends(draw(), "three"), ["pin"]);
   assert.equal(named(draw(), "three"), named(kept, "three"), "with the name as it was");
-  assert.equal(style(find(kept, "pin-one"), "mr"), 4, "and the open one's pin is clear of its ×");
+  assert.equal(style(find(kept, "pintab-one"), "mr"), 4, "and the open one's pin is clear of its ×");
 
   row.room = 420;
   row.motion.hovering("tab-four")(false, cx);
@@ -3886,7 +4142,10 @@ test("a tab goes with the click that closes it, so the next click is on another,
     },
     names = () => tabs().map((node) => node.elementId.slice(4)),
     lit = () => row.left(says.docs, false, cx).filter((doc) => doc.on),
-    third = () => tabs()[2].handlers["on_mouse_down middle"]({}, cx);
+    third = () => {
+      const { handlers } = tabs()[2];
+      for (const way of ["down", "up"]) handlers[`on_mouse_${way} middle`]({}, cx);
+    };
   assert.deepEqual(names(), keys);
   third();
   assert.deepEqual([names(), lit().map((doc) => doc.key)], [["one", "two", "four"], ["four"]]);
@@ -4198,7 +4457,7 @@ test("over a day the row keeps the doc you read, the one before it, and those th
     rows = [];
   for (let n = 1; n <= 12; n++) {
     p.read(n);
-    if (n === 2) click(find(p.draw(), `pin-${key("d2.md")}`), p.cx);
+    if (n === 2) click(find(p.draw(), `pintab-${key("d2.md")}`), p.cx);
     if (n === 8) {
       p.docs.runCommand("comment=open 1", p.cx);
       p.docs.comments.input.set_value("Half a thought");
@@ -4206,7 +4465,7 @@ test("over a day the row keeps the doc you read, the one before it, and those th
     }
     rows.push(p.row());
   }
-  assert.deepEqual(rows.slice(0, 5), [[1], [1, 2], [1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]]);
+  assert.deepEqual(rows.slice(0, 5), [[1], [2, 1], [2, 1, 3], [2, 1, 3, 4], [2, 3, 4, 5]]);
   assert.deepEqual(rows.at(-1), [2, 3, 6, 8, 11, 12]);
   assert.deepEqual(p.closed(), [10, 9, 7, 5, 4, 1], "the last one first");
   assert.deepEqual(p.said, [], "one at a time goes without a word");

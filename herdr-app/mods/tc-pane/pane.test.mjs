@@ -139,10 +139,11 @@ test("one press opens a doc's tab while the pointer has been on a tab with quest
   for (const { key } of [other, asking])
     for (const [button, says] of [
       ["on_click", "open"],
-      ["on_mouse_down middle", "close"],
+      ["on_mouse_up middle", "close"],
     ]) {
       find(drawn(), `row-tab-${asking.key}`).handlers.on_hover(true, cx());
       host.ran = [];
+      if (says === "close") find(drawn(), `tab-${key}`).handlers["on_mouse_down middle"]({}, cx());
       find(drawn(), `tab-${key}`).handlers[button]({}, { ...cx(), stop_propagation() {} });
       await settle();
       assert.deepEqual(host.ran.at(-1), [`tc-docs.to=p press=${says}=${key}`, undefined]);

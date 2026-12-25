@@ -124,6 +124,15 @@ test("a dictation while a menu is open goes to the chat, and the menu closes", a
   }
 });
 
+test("an open doc's tab has a menu that pins or unpins it and closes it", async () => {
+  const target = { key: "~/docs/a b/plan.md", pane: "p1" };
+  const menu = await open({ tab: "doc", target: { ...target, pinned: false } });
+  assert.deepEqual(menu.names(), ["Pin", "Close tab"]);
+  menu.click("menu-doc-pin");
+  assert.deepEqual(menu.ran(), [["tc-docs.to=p1 press=pin=~/docs/a b/plan.md", undefined]]);
+  assert.deepEqual((await open({ tab: "doc", target: { ...target, pinned: true } })).names(), ["Unpin", "Close tab"]);
+});
+
 test("a tab's menu renames and closes it", async () => {
   const menu = await open({ tab: "tab", target: { id: "t1" } });
   assert.deepEqual(menu.names(), ["Rename", "Close tab"]);

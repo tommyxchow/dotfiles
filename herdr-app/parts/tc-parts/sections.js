@@ -869,8 +869,8 @@ const ROWS = {
           ["A doc, with others open", 1040, v.made[0], own("docs", { docs: open, tools, pile })],
           ["In half a window", 640, v.made[1], own("docs", { docs: open, tools, pile })],
           ["Nothing to go back to, and no doc", 420, v.made[2], own("home", { back: false })],
-          ["Beside one you keep", 640, v.made[3], own("docs", { docs: kept, tools })],
-          ["On one you keep, beside a comment not sent", 640, v.made[4], own("docs", { docs: held, tools })],
+          ["Beside a pinned one", 640, v.made[3], own("docs", { docs: kept, tools })],
+          ["On a pinned one, beside a comment not sent", 640, v.made[4], own("docs", { docs: held, tools })],
         ].map(([says, w, bar, what]) => {
           bar.width = w;
           return [

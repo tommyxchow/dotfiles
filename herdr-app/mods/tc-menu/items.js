@@ -161,6 +161,15 @@ export const tabRows = ({ id }) => [
   command("Close tab", "x", "tab.close", { id }, { line: true, go: () => closeTab(id) }),
 ];
 
+// An open doc's tab, in the row over the page in `pane`.
+export const docTabRows = ({ key, pinned, pane }) => {
+  const press = (command) => () => run(`tc-docs.to=${pane} press=${command}=${key}`);
+  return [
+    { id: "doc-pin", label: pinned ? UNPIN : "Pin", icon: pinned ? "pin-off" : "pin", go: press("pin") },
+    { id: "doc-close", label: "Close tab", icon: "x", line: true, go: press("close") },
+  ];
+};
+
 // Where one of our pages can go. One that's up in the shown tab moves there, and any other opens there. The four sides are of
 // one pane, which the heading over them names.
 export function placeRows(id) {

@@ -6,7 +6,7 @@
 //   link was in, and the one you were in as a question came.
 // - How far you read says nothing here. Of 11 open docs on 2026-12-24, 7 had been left partway, and each opens where it was left anyway.
 
-import { keyNow, lookedTimes } from "./store.js";
+import { keyNow, lookedTimes, openDocs } from "./store.js";
 
 const read = (key) => JSON.parse(localStorage.getItem(key) ?? "[]").map(keyNow); // A doc can have moved since.
 const write = (key, all) => localStorage.setItem(key, JSON.stringify(all));
@@ -18,6 +18,18 @@ export const isKeptTab = (key) => keptTabs().includes(key);
 export function keepTab(key, keeps = true) {
   const others = keptTabs().filter((one) => one !== key);
   write(KEPT, keeps ? [...others, key] : others);
+}
+// The open docs with the pinned ones first, each part in the order it had.
+export function pinnedFirst(open) {
+  const kept = new Set(keptTabs());
+  return [...open.filter((key) => kept.has(key)), ...open.filter((key) => !kept.has(key))];
+}
+// The same for a page that hasn't read them since another one pinned a tab or moved it. A file only this page has keeps its place.
+export function asStored(open) {
+  const stored = openDocs().filter((key) => open.includes(key)),
+    shared = new Set(stored);
+  let next = 0;
+  return pinnedFirst(open.map((key) => (shared.has(key) ? stored[next++] : key)));
 }
 // Whether the row has never been tidied, with what was open before it could be still in it. Asked once.
 export function isFirstTidy() {

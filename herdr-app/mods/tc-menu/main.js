@@ -7,8 +7,8 @@
 // - Closing a pane, a tab or a space asks first while an agent in it is working or waits on you, and so does removing a worktree (shared/close-tab.js).
 // - A space's menu is told by the sidebar whether it's a worktree, so its rows don't come in after it opens.
 //
-// props: { tab: "pane" | "tab" | "space" | "new" | "copy" | "page" | "strap" | "agent" | "failure" | "read" | "decided", target }, as Herdr gives a terminal's. "copy" is ours, for what a
-// tooltip can only show (offersCopy in shared/open-menu.js), and "page" for where one of our pages goes (shared/page-buttons.js), and "strap" for a session alone in its tab (tc-tabs), and "agent", "failure", "read" and "decided" for an agent's row in the sidebar, a failed push's, a doc's under Reads and an answered question's.
+// props: { tab: "pane" | "tab" | "space" | "new" | "copy" | "page" | "strap" | "agent" | "failure" | "read" | "decided" | "doc", target }, as Herdr gives a terminal's. "copy" is ours, for what a
+// tooltip can only show (offersCopy in shared/open-menu.js), and "page" for where one of our pages goes (shared/page-buttons.js), and "strap" for a session alone in its tab (tc-tabs), and "agent", "failure", "read" and "decided" for an agent's row in the sidebar, a failed push's, a doc's under Reads an answered question's, and an open doc's tab.
 
 import { View, div, svg } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
@@ -18,6 +18,7 @@ import {
   agentRows,
   checkoutOf,
   copyRows,
+  docTabRows,
   failureRows,
   newRows,
   paneRows,
@@ -84,23 +85,25 @@ export default class Menu extends View {
       ? newRows(t, this.agents, this.failed)
       : tab === "tab"
         ? tabRows(target)
-        : tab === "copy"
-          ? copyRows(target)
-          : tab === "space"
-            ? spaceRows(target, this.git)
-            : tab === "page"
-              ? placeRows(target)
-              : tab === "strap"
-                ? strapRows(target)
-                : tab === "agent"
-                  ? agentRows(target)
-                  : tab === "failure"
-                    ? failureRows(t, target)
-                    : tab === "read"
-                      ? readRows(target)
-                      : tab === "decided"
-                        ? decidedRows(target)
-                        : paneRows(target);
+        : tab === "doc"
+          ? docTabRows(target)
+          : tab === "copy"
+            ? copyRows(target)
+            : tab === "space"
+              ? spaceRows(target, this.git)
+              : tab === "page"
+                ? placeRows(target)
+                : tab === "strap"
+                  ? strapRows(target)
+                  : tab === "agent"
+                    ? agentRows(target)
+                    : tab === "failure"
+                      ? failureRows(t, target)
+                      : tab === "read"
+                        ? readRows(target)
+                        : tab === "decided"
+                          ? decidedRows(target)
+                          : paneRows(target);
   }
 
   choose(row, cx) {

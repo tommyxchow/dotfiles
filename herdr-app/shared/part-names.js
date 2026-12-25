@@ -399,7 +399,7 @@ export const PARTS = {
     unzoom: "Show all panes",
     "tab-*": "An open doc's tab",
     "close-*": "Close an open doc",
-    "keep-*": "Keep a doc's tab",
+    "pintab-*": "Pin a doc's tab",
     "closed-*": "Open a doc you closed",
     "bring-back": "Bring back the docs that closed together",
     "next-ask": "The next question in the doc",

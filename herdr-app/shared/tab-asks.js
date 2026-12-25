@@ -29,11 +29,12 @@ export class TabAsks {
   }
 
   // Puts the list on `trigger`, a tab drawn with `lit` under `id`. `list` is { heading, rows, more, others }: a row is
-  // { id, ask, action }, with the question as the Inbox's card takes it, and one of `others`, under `more`, is { id, el, action }.
+  // { id, ask, action }, with the question as the Inbox's card takes it, and one of `others`, under `more`, is { id, el, action }. With no
+  // `list` it has none for now, in the same box.
   under(t, id, trigger, list, width) {
-    const all = [...list.rows, ...(list.others ?? [])],
+    const all = list ? [...list.rows, ...(list.others ?? [])] : [],
       wide = Math.min(LIST_PX, width);
-    return this.cards.card(id, t, trigger, () => this.drawn(t, list, all, wide), {
+    return this.cards.card(id, t, trigger, list && (() => this.drawn(t, list, all, wide)), {
       width: wide,
       below: true,
       keys: (el) => el.track_focus(this.handle).on_key_down((e, cx) => this.key(e, all, cx)),

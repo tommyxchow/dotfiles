@@ -40,7 +40,6 @@ import { Button, h_flex } from "gpui-base";
 import { spaces, panes, checking, nextCommand, run, props, theme, window, shared, layout, settings } from "herdr";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { LOOKS_MS, NOTICE_PX, StripNotice } from "./strip-notice.js";
-import { aside, landing, reordered, starts, total } from "./strip.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { STOPPED, TAB_AGENTS, TAB_ASKS } from "./shared/home-data.js";
 import { HoverCards } from "./shared/hover-card.js";
@@ -57,14 +56,15 @@ import { textPx } from "./shared/lines.js";
 import { codeBeside, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
-import { TEXT, ROW, ICON, dress, hereIcon, isDark, lookOf, mix, raised } from "./shared/look.js";
-import { Motion, NEXT, NO_FILL, PICK, isStill, lights, lit } from "./shared/motion.js";
+import { TEXT, ROW, ICON, dress, hereIcon, isDark, liftedTab, lookOf, mix, raised } from "./shared/look.js";
+import { Motion, NO_FILL, PICK, lights, lit } from "./shared/motion.js";
 import { NOTICES } from "./shared/notices.js";
 import { keysFor } from "./shared/shortcut.js";
 import { hear, tell, told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
 import { rename, renameHere } from "./shared/rename.js";
 import { isCut, tabName } from "./shared/tab-name.js";
+import { TabDrag } from "./shared/tab-drag.js";
 import { NARROW, TAB_MOST, TabStrip } from "./shared/tab-strip.js";
 import { SIDEBAR, findNode, lightsRoom, rememberWidth, toggleSidebar } from "./shared/sidebar.js";
 import { needsTint, rowMark } from "./shared/work-states.js";
@@ -81,24 +81,12 @@ const PANEL_SIDES = [
   ],
   PANEL_GAP = 2;
 const sidePx = ([, label], named) => 18 + ICON + (named ? 6 + textPx(label, TEXT) : 0);
-// How far a press moves before it's a drag, so a click with a shaky hand still opens the tab, and how far under the
-// row the pointer has to be to call one off.
-const DRAG_FROM = 4,
-  CALL_OFF = 60;
-// How long it's held at an end between one hidden tab and the next, so each can be seen as it comes.
-const PULL_MS = 260;
-// How long a drop is shown before Herdr has it, and then taken back.
-const SENT_MS = 1500;
 // The free stretch that moves the window, about as wide as a tab so it's hit without aiming, and what's left of it where
 // the row is too narrow for that, after one tab at `NARROW`, the button that lists them all and the panels' icons.
 const GRAB = 120,
   GRAB_LEAST = 10;
 // What the button that lists every tab has beside its words: its ends, its arrow, and room for the mark it can have.
 const LIST = 64;
-// Tabs making room and closing a gap, at the pace of everything else of ours. What was just drawn somewhere else is
-// put there `AT_ONCE`, since Herdr moves only what had a policy before it changed.
-const SLIDE = { duration: 160, easing: "ease-out" },
-  AT_ONCE = { duration: 1 };
 // What keeps a lit tab off its neighbors, and how much more there is before the first one and after the last.
 const SIDE = 2,
   ENDS = 7;
@@ -147,24 +135,23 @@ export default class Tabs extends View {
       this.menu = new HiddenTabs(props().hidden, cx);
       return;
     }
-    this.press = null; // The tab held down: { id, x, scroll }, and once it's dragged { by, left, place, off, pull } too.
-    this.rest = null; // One just let go, on its way into its slot: { id, left }, and `home` once it's told to go there.
     this.last = null; // The tab the last press was on.
     this.twice = false; // Whether the last press on a × is the second of two on its tab.
     this.middle = null; // The tab the middle button went down on.
     this.closer = new CloseTwice();
     this.cards = new HoverCards();
     this.strip = new TabStrip();
-    this.strip.busy = () => Boolean(this.press);
+    this.drag = new TabDrag(this.strip, {
+      tall: TAB_HEIGHT,
+      moves: (id, place) => run("tab.move", { id, index: place + 1 }),
+      // Herdr doesn't say the pointer left a tab that's drawn anew somewhere else. It says so again for the one it's on now.
+      shuffled: (ids) => {
+        for (const id of ids) for (const part of ["tab", "close"]) this.motion.over.delete(`${part}-${id}`);
+        this.cards.reset();
+        for (const part of ["tab-", "close-"]) this.motion.tips?.forget(part);
+      },
+    });
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
-    this.shown = [];
-    this.widths = new Map();
-    // The tabs' ids as last drawn, where each one was, and how far each still has to come to its new place.
-    this.order = "";
-    this.drawnAt = new Map();
-    this.slides = null;
-    this.turn = 0;
-    this.sent = null; // The order a drop asked for, until Herdr has it.
     this.squeezed = false; // Whether tabs are too narrow for their usual insides.
     startCounting(cx);
     // The keys that close or rename something, which ask as the × and a second press do, a paste a page passes on, and the
@@ -196,178 +183,8 @@ export default class Tabs extends View {
     hear(this, cx, [TAB_AGENTS], (cx) => this.cards.on && cx.notify());
     cx.timer.every(LOOKS_MS, (cx) => {
       this.notice.look(cx);
-      // A timer begun as another panel wakes this one ends with that one, and the tabs would stay where they start from.
-      if (this.slides && Date.now() - this.slides.at > LOOKS_MS) this.goHome(this.slides, cx);
+      this.drag.look(LOOKS_MS, cx);
     });
-  }
-
-  // ---- Dragging a tab
-
-  dragging() {
-    return this.press?.place !== undefined;
-  }
-  pressed(e, id) {
-    this.press = { id, x: e.position.x / settings().zoom, scroll: this.strip.px };
-  }
-
-  // Every move in the window, since a drag goes on past the row's edge.
-  moved(e, cx) {
-    this.strip.moved(cx);
-    const press = this.press;
-    if (!press) return;
-    if (e.pressed_button !== "left") {
-      this.press = null;
-      cx.notify();
-      return;
-    } // Let go where nothing said so.
-    const zoom = settings().zoom,
-      by = e.position.x / zoom - press.x;
-    if (this.shown.length < 2 || (!this.dragging() && Math.abs(by) < DRAG_FROM)) return;
-    this.follow(by, e.local_position.y / zoom > TAB_HEIGHT + CALL_OFF, cx);
-  }
-
-  // The stretch of the tabs that shows, of `all` px.
-  view(all) {
-    const start = this.strip.px,
-      { pitch, whole } = this.strip;
-    return { start, end: pitch ? start + whole * pitch : all };
-  }
-
-  // Puts the dragged tab `by` from where it was pressed, inside what shows of the strip, and works out where it lands.
-  follow(by, off, cx) {
-    const press = this.press,
-      ids = this.shown.map((tab) => tab.id),
-      wide = this.widths.get(press.id) ?? 0;
-    if (!ids.includes(press.id)) return;
-    const from = starts(ids, this.widths).get(press.id),
-      all = total(ids, this.widths),
-      { start, end } = this.view(all);
-    const more = { left: start > 1, right: end < all - 1 },
-      want = from + by + start - press.scroll;
-    // Never moved off where it was picked up.
-    let least = start,
-      most = Math.max(least, end - wide);
-    if (start === press.scroll) {
-      least = Math.min(least, from);
-      most = Math.max(most, from);
-    }
-    // Called off, it goes back to its slot at once, which says that letting go there moves nothing.
-    const left = off ? from : Math.max(least, Math.min(most, want)),
-      place = off ? ids.indexOf(press.id) : landing(ids, this.widths, press.id, left);
-    const pull = off ? 0 : want < least && more.left ? -1 : want > most && more.right ? 1 : 0,
-      same = left === press.left && place === press.place && off === press.off;
-    Object.assign(press, { by, left, place, off, pull });
-    if (pull) this.pull(cx);
-    if (!same) cx.notify();
-  }
-
-  // Held against an end of a strip that goes on there, it brings the next tab into view, and the one after, until it's
-  // let go or drawn back.
-  pull(cx) {
-    if (this.pulling) return;
-    this.pulling = cx.timer.after(PULL_MS, (cx) => {
-      const pull = this.press?.pull,
-        was = this.strip.at;
-      if (pull) this.strip.go(was + pull, cx);
-      if (this.strip.at === was) {
-        this.pulling = null;
-        return;
-      }
-      cx.notify();
-      // The strip has moved under it by then.
-      cx.timer.after(NEXT, (cx) => {
-        this.pulling = null;
-        if (this.dragging()) this.follow(this.press.by, this.press.off, cx);
-      });
-    });
-  }
-
-  // Let go, wherever that is. It comes to rest from there, still lifted over the tabs it passes, which are already
-  // where they'll be.
-  dropped(cx) {
-    if (this.dragging()) this.follow(this.press.by, this.press.off, cx); // A tab can have opened or closed since it last moved.
-    const press = this.press;
-    // A click is the tab's to answer, and Herdr tells the row first.
-    if (press && press.place === undefined) {
-      cx.timer.after(1, () => {
-        if (this.press === press) this.press = null;
-      });
-      return;
-    }
-    this.press = null;
-    if (!press) return;
-    const still = isStill(),
-      rest = (this.rest = { id: press.id, left: press.left, home: still });
-    if (!still)
-      cx.timer.after(NEXT, (cx) => {
-        rest.home = true;
-        cx.notify();
-      });
-    cx.timer.after(2 * NEXT + SLIDE.duration, (cx) => {
-      if (this.rest !== rest) return;
-      this.rest = null;
-      // The one that moved stays in view, rather than the open one.
-      this.strip.kept = false;
-      if (!this.dragging())
-        this.strip.show(
-          this.shown.findIndex((tab) => tab.id === rest.id),
-          cx,
-        );
-      cx.notify();
-    });
-    const ids = this.shown.map((tab) => tab.id);
-    if (ids.indexOf(press.id) !== press.place) {
-      run("tab.move", { id: press.id, index: press.place + 1 });
-      // Drawn moved at once, since a space on another machine takes a moment to say so.
-      const sent = (this.sent = reordered(ids, press.id, press.place));
-      cx.timer.after(SENT_MS, (cx) => {
-        if (this.sent === sent) {
-          this.sent = null;
-          cx.notify();
-        }
-      });
-    }
-    cx.notify();
-  }
-
-  // The tabs as a drop just left them, until Herdr has them so too, or has others.
-  inOrder(tabs) {
-    const { sent } = this;
-    if (!sent) return tabs;
-    if (
-      tabs.length !== sent.length ||
-      !tabs.every((tab) => sent.includes(tab.id)) ||
-      tabs.every((tab, i) => tab.id === sent[i])
-    ) {
-      this.sent = null;
-      return tabs;
-    }
-    return sent.map((id) => tabs.find((tab) => tab.id === id));
-  }
-
-  // Finds the tabs that were drawn somewhere else a moment ago, which start from there and slide to their place. None
-  // does on a first draw, in another space, or where the computer asks for less motion.
-  settle(ids, cx) {
-    const order = ids.join("|");
-    if (order === this.order) return;
-    this.order = order;
-    // Each is named anew, or Herdr would take the step from the old place to the new one for a move of its own.
-    this.turn++;
-    // Nor would it say that the pointer left one. It says so again for the one it's on now.
-    for (const id of ids) for (const part of ["tab", "close"]) this.motion.over.delete(`${part}-${id}`);
-    this.cards.reset();
-    for (const part of ["tab-", "close-"]) this.motion.tips?.forget(part);
-    const at = starts(ids, this.widths),
-      by = new Map(
-        ids.map((id) => [id, (this.drawnAt.get(id) ?? at.get(id)) - at.get(id)]).filter(([, px]) => Math.abs(px) > 1),
-      );
-    const slides = (this.slides = by.size && !isStill() ? { by, home: false, at: Date.now() } : null);
-    if (slides) cx.timer.after(NEXT, (cx) => this.goHome(slides, cx));
-  }
-  goHome(slides, cx) {
-    if (!slides || slides.home) return;
-    slides.home = true;
-    cx.notify();
   }
 
   // ---- What Herdr's own row does
@@ -569,7 +386,7 @@ export default class Tabs extends View {
   // under the pointer. A closed one's doesn't, so a press meant to open what needs you never closes it.
   ending(t, tab, face, { open, sheet, squeeze }, ink, lifted) {
     const { corner, faint } = lookOf(t),
-      mark = tabMark(t, face, !lifted && Boolean(this.dragging() || this.rest)),
+      mark = tabMark(t, face, !lifted && this.drag.isUp),
       close = !squeeze && (!mark || open),
       armed = this.closer.words("tab", tab.id),
       shown = (open && !mark) || Boolean(armed) || this.motion.has(`tab-${tab.id}`);
@@ -614,7 +431,7 @@ export default class Tabs extends View {
                   tipOn(
                     t,
                     `close-${tab.id}`,
-                    this.dragging() ? null : (armed ?? { title: "Close tab", keys: keysFor("tab.close") }),
+                    this.drag.isOn ? null : (armed ?? { title: "Close tab", keys: keysFor("tab.close") }),
                   ),
                 )
                 .when(Boolean(armed), (el) => el.bg(open && sheet ? mix(sheet.color, sheet.ink, 0.12) : t.selected))
@@ -699,7 +516,7 @@ export default class Tabs extends View {
         .when(open, (el) => el.child(div().absolute().inset_0().rounded(corner).border_1().border_color(t.border)))
         .when(!open && !lifted, (el) => el.bg(needs ? needsTint(t) : rest))
         // The open one stays as it is under the pointer, which only brings its × up.
-        .when(!lifted && !this.dragging(), (el) =>
+        .when(!lifted && !this.drag.isOn, (el) =>
           el
             .map(lights(t, `tab-${tab.id}`, { radius: corner, color: open ? NO_FILL : over }))
             .when(!open, (el) => el.hover((s) => s.text_color(t.foreground))),
@@ -707,7 +524,7 @@ export default class Tabs extends View {
         // Off the row, it has the surface and the edge of everything that floats.
         .when(!open && lifted, (el) =>
           el
-            .bg(t.popover)
+            .bg(liftedTab(t))
             .map(raised.tip)
             .child(div().absolute().inset_0().rounded(corner).border_1().border_color(line)),
         )
@@ -753,7 +570,7 @@ export default class Tabs extends View {
     const t = dress(this.motion.on(theme(), cx));
     if (this.menu) return this.menu.render(t);
     const space = spaces().find((p) => p.active);
-    const shown = this.inOrder(space?.tabs ?? []);
+    const shown = this.drag.inOrder(space?.tabs ?? []);
     const active = shown.findIndex((tab) => tab.active);
     const selected = shown[active]?.id;
     const allPanes = panes(),
@@ -810,7 +627,6 @@ export default class Tabs extends View {
     const sheet = sheetColor && { color: sheetColor, ink: inkOn(sheetColor) };
     const alone = onSheet.length === 1 ? onSheet[0] : null;
     const faces = new Map(shown.map((tab) => [tab.id, tabFace(tab, allPanes, live)]));
-    this.shown = shown;
     const gap = 2 * SIDE,
       listed = tabWidth - button >= least;
     const { fits, whole, each } = this.strip.share(Math.max(1, shown.length), tabWidth - 2 * ends - gap, {
@@ -831,36 +647,21 @@ export default class Tabs extends View {
       wide: each,
     });
     this.strip.lay(fits ? { all: shown.length } : { all: shown.length, whole, pitch });
-    if (!this.dragging() && !this.rest) this.strip.keep(selected, active, cx);
+    if (!this.drag.isUp) this.strip.keep(selected, active, cx);
     // A card goes when the row starts to move, and when its tab goes or has no more to say, like an agent's that ended.
     // Herdr says of neither that the pointer left.
     const off = Boolean(this.strip.moving) && !this.wasMoving;
     this.wasMoving = Boolean(this.strip.moving);
     if (this.cards.on && (off || !faces.get(this.cards.on.slice("card-".length))?.about)) this.cards.reset();
-    const ids = shown.map((tab) => tab.id),
-      here = new Set(ids);
-    // It closed, or another space came up, mid-drag.
-    if (this.press && !here.has(this.press.id)) this.press = null;
-    if (this.rest && !here.has(this.rest.id)) this.rest = null;
-    // Tabs that take another width are all at their new place at once: they'd lie apart, or over each other, on a slide there.
-    if (this.widths.size && this.widths.values().next().value !== pitch) this.drawnAt.clear();
-    this.widths = new Map(ids.map((id) => [id, pitch]));
-    this.settle(ids, cx);
-    const drag = this.dragging() ? this.press : null,
-      at = starts(ids, this.widths),
-      step = drag && aside(ids, this.widths, drag.id, drag.place);
-    this.drawnAt = new Map(ids.map((id) => [id, at.get(id) + (step?.get(id) ?? 0)]));
-    const up = drag
-      ? { id: drag.id, left: drag.left, policy: drag.off ? SLIDE : AT_ONCE }
-      : this.rest
-        ? { id: this.rest.id, left: this.rest.home ? at.get(this.rest.id) : this.rest.left, policy: SLIDE }
-        : null;
+    const ids = shown.map((tab) => tab.id);
+    this.drag.lay(ids, pitch, cx);
+    const drag = this.drag.isOn,
+      { up } = this.drag;
 
     const item = (tab, i) => {
       const look = lookFor(tab),
         face = faces.get(tab.id),
-        id = tab.id,
-        coming = this.slides && !this.slides.home;
+        id = tab.id;
       // A name that fits and has nothing to add needs no tooltip, and one with a card has that.
       const onClose = this.closer.on(id) || this.motion.has(`close-${id}`), // Its × says what it does.
         says =
@@ -880,11 +681,11 @@ export default class Tabs extends View {
           this.cards.hide(cx);
           this.down(cx);
           this.last = id;
-          this.pressed(e, id);
+          this.drag.pressed(e, id);
           if (twice) rename("tab", id);
         })
         .on_mouse_up("left", () => {
-          if (this.press?.id === id && !this.dragging()) run("tab.select", { id });
+          if (this.drag.isClick(id)) run("tab.select", { id });
         })
         // Pressed and let go on the same tab, as a browser has it, so a slip off it closes nothing.
         .on_mouse_down("middle", (_e, cx) => {
@@ -917,13 +718,9 @@ export default class Tabs extends View {
           : tipped,
       );
       return (
-        div()
-          .id(`tab-slot-${this.turn}-${id}`)
-          .relative()
-          .flex_none()
+        this.drag
+          .slot(id)
           .when(!this.strip.moving && !this.strip.shows(i) && up?.id !== id, (el) => el.invisible())
-          .left(step?.get(id) ?? (coming ? this.slides.by.get(id) : null) ?? 0)
-          .when(!isStill(), (el) => el.transition("left", coming ? AT_ONCE : SLIDE))
           // The dragged one leaves its room behind, which is the gap it would fill, with a soft slot to say so.
           .child(
             up?.id === id
@@ -946,12 +743,9 @@ export default class Tabs extends View {
     };
     // Last in the strip, so it's over the ones it passes.
     const lifted = (tab) =>
-      div()
-        .id("tab-lifted")
-        .absolute()
+      this.drag
+        .lifted()
         .bottom(0)
-        .left(up.left)
-        .when(!isStill(), (el) => el.transition("left", up.policy))
         .child(this.slot(this.tab(t, tab, faces.get(tab.id), lookFor(tab), true)));
 
     if (!this.cards.live(this.cards.on)) this.wantCards(null);
@@ -1052,17 +846,17 @@ export default class Tabs extends View {
         .when(!apart(), (el) =>
           el.child(div().id("sheet-top-line").absolute().left(0).right(0).bottom(0).h(1).bg(t.border)),
         )
-        .when(Boolean(drag), (el) => el.cursor_grabbing())
+        .when(drag, (el) => el.cursor_grabbing())
         .on_size_change(({ width }, cx) => {
           if (width === this.rowWidth) return;
           this.rowWidth = width;
           cx.notify();
         })
         .on_hover((inside, cx) => this.strip.hover(inside, cx))
-        .on_window_mouse_move((e, cx) => this.moved(e, cx))
+        .on_window_mouse_move((e, cx) => this.drag.moved(e, cx))
         .on_mouse_down_out(edgePressed)
         .on_window_mouse_up("left", (e, cx) => {
-          this.dropped(cx);
+          this.drag.dropped(cx);
           edgeReleased(e, cx);
         })
         // Let go somewhere else. A tab under the pointer is told after this.
@@ -1072,7 +866,7 @@ export default class Tabs extends View {
           });
         })
         .on_scroll_wheel((e, cx) => {
-          if (!this.press && !this.strip.wheel(e, cx, zoom)) this.wheel(e);
+          if (!this.drag.press && !this.strip.wheel(e, cx, zoom)) this.wheel(e);
         })
         .when(Boolean(sidebar?.hidden), (el) =>
           el.child(

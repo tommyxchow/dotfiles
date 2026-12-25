@@ -79,6 +79,8 @@ export const RAIL_W = 40;
 
 // `over` laid on `under` at `part` of its strength, as a solid color.
 const parts = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+// The fill of a tab off its row: a step over the ones it passes, which white is in light and the fill of what floats isn't in dark.
+export const liftedTab = (t) => (isDark(t) ? mix(t.popover, t.foreground, 0.08) : t.popover);
 export const mix = (under, over, part) => {
   const top = parts(over);
   return `#${parts(under)

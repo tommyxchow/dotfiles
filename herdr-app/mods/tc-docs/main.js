@@ -30,7 +30,7 @@
 //   each belongs once the doc is saved again in comment-store.js).
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
-//   open=<file name or path>, folder=<name> to open or close one in the list, project=<name, or all> for the one the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, pin=<key> to pin a doc's tab or unpin it, bring-back for the tabs that closed at once, jump=<n>, top, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
+//   open=<file name or path>, folder=<name> to open or close one in the list, project=<name, or all> for the one the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, pin=<key> to pin a doc's tab or unpin it, place=<key>//<another key> to put its tab before that one's, or last with nothing after the //, bring-back for the tabs that closed at once, jump=<n>, top, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask-pin for the same with this one's tab pinned, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; tour to go through every question that needs you, then tour=skip, tour=aside, or tour=<letter> on one that's in no doc; comment=<over, open, add, edit, remove, undo, cancel or whole> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex, source or roboto> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
@@ -146,10 +146,12 @@ import {
 import {
   IN_MENU,
   MANY,
+  asStored,
   closedTabs,
   isFirstTidy,
   isKeptTab,
   keepTab,
+  pinnedFirst,
   keptTabs,
   sayClosed,
   sayOpened,
@@ -1478,8 +1480,13 @@ export default class Docs extends View {
     else if (command === "close" && this.active) this.closeByHand(this.active, cx);
     else if (command.startsWith("pin=")) {
       const key = command.slice(4);
-      if (this.open.includes(key)) keepTab(key, !isKeptTab(key));
-    } else if (command === "bring-back") this.reopen(wentTogether());
+      if (this.open.includes(key)) {
+        keepTab(key, !isKeptTab(key));
+        this.sync();
+        this.save();
+      }
+    } else if (command.startsWith("place=")) this.placeTab(...command.slice(6).split(/(?<=.)\/\/(.*)/s));
+    else if (command === "bring-back") this.reopen(wentTogether());
     else if (command === "done" && this.doc()) setDone(this.doc(), needsYou(this.doc(), state()));
     else if (command === "unread" && this.doc()) this.toggleRead(this.doc());
     else if (command === "highlights" && this.doc()) this.setHighlighted(this.doc(), !this.highlighted(this.doc()));
@@ -1946,6 +1953,7 @@ export default class Docs extends View {
       !this.open.includes(keyNow(this.active))
     )
       this.open.push(this.active);
+    this.open = pinnedFirst(this.open);
     for (const key of this.open) if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
   }
 
@@ -1953,6 +1961,17 @@ export default class Docs extends View {
     // One that only visits is gone after a reload, and from the other pages.
     localStorage.setItem("open", JSON.stringify(this.open.filter((key) => !this.visitors.has(key))));
     localStorage.setItem("active", this.visitors.has(this.active) ? "" : (this.active ?? ""));
+  }
+
+  // Puts a doc's tab before that of `next`, or last with none.
+  placeTab(key, next) {
+    this.sync();
+    const others = this.open.filter((one) => one !== key),
+      at = others.indexOf(next);
+    if (others.length === this.open.length) return;
+    others.splice(at < 0 ? others.length : at, 0, key);
+    this.open = pinnedFirst(others);
+    this.save();
   }
 
   // Whether another page in the tab shows what `key` is on, so it's the one that goes there and this one stays.
@@ -2128,7 +2147,7 @@ export default class Docs extends View {
   // that isn't yet goes by the title Herdr kept of it, as { key, title }. Once they're read, one that isn't there is gone.
   tabbed() {
     const kept = this.docs ? [] : (toldKept(DOC_LIST) ?? []);
-    return this.open
+    return asStored(this.open)
       .map((key) => this.doc(key) ?? kept.find((one) => keyOf(one.path) === key))
       .filter(Boolean)
       .map((doc) => (doc.key ? doc : { key: keyOf(doc.path), title: doc.title }));
