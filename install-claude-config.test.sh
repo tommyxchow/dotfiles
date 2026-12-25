@@ -69,5 +69,34 @@ out="$(set -e; mktemp() { return 1; }; set_claude_global_config leftArrowOpensAg
 [ "$out" = "  WARN  couldn't write leftArrowOpensAgents to ~/.claude.json; the file is unchanged
 carried on" ] || { echo "FAIL  a failed temp file warns and carries on, got: $out"; failed=1; }
 
+# A computer of one's own: the cloud step says nothing and makes no file.
+parallel='{"type":"http","url":"https://mcp.parallel.ai/mcp"}'
+rm -f "$HOME/.claude.json"
+out="$(unset CLAUDE_CODE_REMOTE; set_claude_cloud_config)"
+[ -z "$out" ] && [ ! -e "$HOME/.claude.json" ] || { echo "FAIL  the cloud step does nothing outside the cloud, got: $out"; failed=1; }
+printf '%s\n' "$made_up_config" > "$HOME/.claude.json"
+cp "$HOME/.claude.json" "$tmp/expected.json"
+out="$(unset CLAUDE_CODE_REMOTE; set_claude_cloud_config)"
+[ -z "$out" ] && cmp -s "$HOME/.claude.json" "$tmp/expected.json" || { echo "FAIL  the cloud step leaves an existing file alone outside the cloud, got: $out"; failed=1; }
+
+# A new cloud computer: the file is made, and the next key goes in without a WARN.
+rm -f "$HOME/.claude.json"
+out="$(set -e; CLAUDE_CODE_REMOTE=true; set_claude_cloud_config; set_claude_global_config leftArrowOpensAgents false)"
+[ "$out" = "  SET   ~/.claude.json mcpServers.parallel = $parallel
+  SET   ~/.claude.json leftArrowOpensAgents = false" ] || { echo "FAIL  a new cloud home gets both keys, got: $out"; failed=1; }
+kept="$(jq -c . "$HOME/.claude.json")"
+[ "$kept" = "{\"mcpServers\":{\"parallel\":$parallel},\"leftArrowOpensAgents\":false}" ] || { echo "FAIL  a new cloud home holds just both keys, got: $kept"; failed=1; }
+
+# A cloud home that has other keys and servers keeps them, and a second run
+# doesn't rewrite the file.
+jq '.mcpServers.other = {type: "http", url: "https://example.com/mcp"}' <<< "$made_up_config" > "$HOME/.claude.json"
+CLAUDE_CODE_REMOTE=true set_claude_cloud_config > /dev/null
+kept="$(jq -c '[.numStartups, .projects["/made/up/repo"].hasTrustDialogAccepted, .mcpServers.other.url, .mcpServers.parallel]' "$HOME/.claude.json")"
+[ "$kept" = "[42,true,\"https://example.com/mcp\",$parallel]" ] || { echo "FAIL  a cloud home keeps its other keys and servers, got: $kept"; failed=1; }
+cp "$HOME/.claude.json" "$tmp/expected.json"
+out="$(CLAUDE_CODE_REMOTE=true; set_claude_cloud_config)"
+[ "$out" = "  OK    ~/.claude.json mcpServers.parallel is $parallel" ] || { echo "FAIL  a second cloud run reports OK, got: $out"; failed=1; }
+cmp -s "$HOME/.claude.json" "$tmp/expected.json" || { echo "FAIL  a second cloud run leaves the file byte for byte"; failed=1; }
+
 [ "$failed" = 0 ] && echo "PASS  install-claude-config"
 exit "$failed"

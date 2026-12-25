@@ -300,6 +300,7 @@ check_tools "$PLATFORM"
 # agents view, and a stray press moves a running session like HQ out of its
 # terminal and under a new name that cross-session messages don't reach.
 . "$DOTFILES/install-claude-config.sh"
+set_claude_cloud_config
 set_claude_global_config leftArrowOpensAgents false
 
 # The history that keeps older versions of the docs in ~/docs. Each turn's end
