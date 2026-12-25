@@ -33,7 +33,7 @@ export const MONTH_MOST = 1720; // Past this a day's few words are one long line
 const CELL_LEAST = 92,
   CELL_MOST = 176,
   WORDS_AT = 96; // From how wide a day has words, and not only a number.
-const TINTS = [0, 0.08, 0.13, 0.18, 0.24]; // A day's fill, weaker than a commit square's, since words stand on it.
+export const TINTS = [0, 0.08, 0.13, 0.18, 0.24]; // A day's fill, weaker than a commit square's, since words stand on it.
 const KEPT = "activity.days"; // What each older day came to, which doesn't change any more.
 const KEPT_AS = 3; // Another number has them all worked out again.
 const AGAIN_MS = 60_000; // From a file that couldn't be read to the next try.
@@ -84,15 +84,20 @@ export class Month {
     this.came = { from, days };
     return days;
   }
+  // What was kept of the older days, by its day.
+  recall() {
+    if (!this.older) {
+      const kept = read(KEPT);
+      this.older = kept?.as === KEPT_AS && kept.days ? kept : { as: KEPT_AS, days: {} };
+    }
+    return this.older.days;
+  }
   // Works out the days before those the log has read, one at a time, since a month of them at once is longer than Herdr lets anything take.
   // It does so again once the log has moved on, since a page left open for days would miss the day that fell out of it.
   fill(cx) {
     const { log } = this.calendar.page,
       first = log.since ? dayOf(log.since) : null;
-    if (!this.older) {
-      const kept = read(KEPT);
-      this.older = kept?.as === KEPT_AS && kept.days ? kept : { as: KEPT_AS, days: {} };
-    }
+    this.recall();
     if (this.filled === first || Date.now() < this.tryAt || (this.filling && Date.now() - this.filling.at < ENDED_MS))
       return;
     const began = (this.filling = { at: Date.now() });
@@ -186,6 +191,30 @@ export class Month {
     return this.counted.days;
   }
 
+  // How green each day of these weeks is, from 0 to 4: by its commits, or by what shipped where nobody counted those.
+  shades(weeks, days = this.came?.days ?? new Map()) {
+    const commits = this.commits(),
+      by = ({ day, is }) => (is === "ahead" ? 0 : ((commits.size ? commits.get(day) : days.get(day)?.shipped) ?? 0)),
+      strength = strengths(weeks.map((week) => ({ days: week.map((one) => ({ count: by(one) })) })));
+    return (one) => strength(by(one));
+  }
+  // Whether each day before today has been counted, so one with no green had little in it.
+  isCounted() {
+    const { since } = this.calendar.page.log;
+    return this.commits().size > 0 || this.filled === (since ? dayOf(since) : null);
+  }
+  // What one day came to, by itself, for a page that shows only that one.
+  digest(day) {
+    if (this.isMade()) return this.came.days.get(day);
+    const { page } = this.calendar,
+      on = (one) => dayOf(one.at) === day;
+    return digestOf(
+      page.ours(page.log.entries).filter(on),
+      page.ours(page.told().stories).filter((story) => story.day === day),
+      only() ? "" : page.saysOf(day)?.now,
+    );
+  }
+
   // What the green stands for, since the number on it is what shipped.
   key(t) {
     if (!this.commits().size) return [];
@@ -212,10 +241,7 @@ export class Month {
       weeks = weeksIn(this.start ?? monthStart(now), now),
       days = this.calendar.worked(cx, this.came?.days ?? new Map(), this.isMade()),
       commits = this.commits(),
-      by = commits.size ? (day) => commits.get(day) ?? 0 : (day) => days.get(day)?.shipped ?? 0,
-      strength = strengths(
-        weeks.map((week) => ({ days: week.map(({ day, is }) => ({ count: is === "ahead" ? 0 : by(day) })) })),
-      ),
+      shade = this.shades(weeks, days),
       // Where each day starts, so the last one ends at the page's edge whatever is left over.
       starts = Array.from({ length: 8 }, (_, i) => Math.round((i * (room - 1)) / 7)),
       from = [...days.keys()].reduce((first, day) => (day < first ? day : first), "9"), // Nobody wrote down what was done before.
@@ -238,8 +264,8 @@ export class Month {
         ...one,
         ...(one.is === "ahead" ? {} : days.get(one.day)),
         commits: one.is === "ahead" ? 0 : (commits.get(one.day) ?? 0),
-        strong: one.is === "ahead" ? 0 : strength(by(one.day)),
-        known: one.is !== "ahead" && (one.day >= from || by(one.day) > 0),
+        strong: shade(one),
+        known: one.is !== "ahead" && (one.day >= from || shade(one) > 0),
       }));
       return this.calendar.page.views.row(
         t,

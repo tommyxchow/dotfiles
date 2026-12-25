@@ -59,7 +59,8 @@ const SOME = [
   { id: "c", minutes: 2, more: "First.\nSecond.", report: "2026-12-19-c.md", repo: "app" },
 ];
 
-async function open(entries = SOME, { width = 1400, height = 1000, ...state } = {}) {
+// It opens on the newest day these are on, since the page shows one day, or on today with `today`.
+async function open(entries = SOME, { width = 1400, height = 1000, today = false, ...state } = {}) {
   const home = tempFolder("docs-activity-"),
     dir = write(home, entries);
   writeFileSync(join(dir, "reports/2026-12-19-c.md"), "All of it, with **bold** words.\n\n## Checked\n\nYes.\n");
@@ -116,6 +117,8 @@ async function open(entries = SOME, { width = 1400, height = 1000, ...state } = 
     docs.me = "p";
     docs.activity.pieces.ahead = Infinity;
     while (!docs.activity.log.ready || !docs.docs) await turn();
+    const newest = Math.min(...entries.map(({ days = 1 }) => days));
+    if (!today && newest > 0) docs.activity.dayAt = noon(newest).setHours(0, 0, 0, 0);
     draw(); // From its first draw on it listens for news of the sessions (shared/lists.js), for as long as it's open too.
     ended();
     cx.spawn = (fn) => {
@@ -156,31 +159,28 @@ const lines = (page) =>
     .slice(1, -1)
     .map((line) => text(line).trim());
 
-test("Activity has each day's entries under its date, the newest first", async () => {
-  const page = await open(),
-    day = (days) =>
-      (days === 1 ? "Yesterday" : "") +
-      noon(days)
-        .toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })
-        .replace(", ", days === 1 ? ", " : "");
+test("Activity has one day whole, with the day before a press away under it", async () => {
+  const page = await open(SOME, { today: true });
   page.docs.showPage("activity", page.cx);
-  assert.deepEqual(lines(page), [day(1), "Work c12:02pmin app", "Work b12:01pm", day(2), "Work a12:00pmNav"]);
-  assert.equal(
-    text(kids(page.at("activity-list"))[1]),
-    "ActivityDayWeekMonthAll2Shipped1Decided1",
-    "a kind with nothing in it has no chip, and the numbers are the newest day's",
-  );
+  const says = () => text(kids(page.at("activity-list"))[1]);
+  assert.deepEqual(lines(page), ["Nothing yet today."], "no other day's work stands in for it");
+  assert.equal(says(), "ActivityDayWeekMonthTodayAllShippedDecidedWent wrongTo read");
+  page.ended();
+  assert.equal(text(page.at("activity-earlier")), "YesterdayWork c", "and what yesterday was about");
+  await page.click("activity-earlier");
+  assert.deepEqual(lines(page), ["Work c12:02pmin app", "Work b12:01pm"], "all of it, and nothing of the day before");
+  assert.equal(says(), "ActivityDayWeekMonthYesterdayTodayAll2Shipped1Decided1Went wrongTo read");
   await page.click("activity-kind-decided");
-  assert.deepEqual(lines(page), [`${day(1)}1`, "Work b12:01pm"]);
+  assert.deepEqual(lines(page), ["Work b12:01pm"]);
   await page.click("activity-kind-decided");
-  assert.equal(lines(page).length, 5, "a second click takes the filter off");
+  assert.equal(lines(page).length, 2, "a second click takes the filter off");
   page.docs.showPage("docs", page.cx);
   assert.equal(page.at("activity-list"), null);
   page.docs.runCommand("press=back", page.cx);
   assert.ok(page.at("activity-list"), "Back goes to it as to any page");
 });
 
-test("the numbers over the page are what its newest day has of each kind, each thing once, as the lists under them have it", async () => {
+test("the numbers over the page are what its day has of each kind, each thing once, as the lists under them have it", async () => {
   const twice = { title: "The menu holds still", repo: "app" },
     asked = noon(1).toISOString();
   const page = await open([
@@ -191,16 +191,22 @@ test("the numbers over the page are what its newest day has of each kind, each t
     { id: "old", kind: "wrong", title: "CI failed", days: 2 },
   ]);
   page.docs.showPage("activity", page.cx);
-  assert.equal(
-    text(kids(page.at("activity-list"))[1]),
-    "ActivityDayWeekMonthAll2Shipped2Went wrong",
-    "one only older days have has no number",
-  );
+  const says = () => text(kids(page.at("activity-list"))[1]);
+  assert.match(says(), /All2Shipped2DecidedWent wrongTo read$/, "one the day has none of has no number");
   await page.click("activity-kind-shipped");
-  assert.equal(lines(page).length, 3, "the day and as many rows as it says");
+  assert.equal(lines(page).length, 2, "as many rows as it says");
   await page.click("activity-kind-shipped");
   await page.click("activity-kind-wrong");
-  assert.match(lines(page).join("\n"), /CI failed/);
+  assert.deepEqual(lines(page), ["Nothing went wrong yesterday."]);
+  // The way on is to the last day that has any, and what's picked stays picked there.
+  assert.match(text(page.at("activity-earlier")), /1 went wrong$/);
+  await page.click("activity-earlier");
+  assert.deepEqual(lines(page), ["CI failed12:00pm"]);
+  assert.match(says(), /All1ShippedDecidedWent wrong1To read$/);
+  await page.click("activity-after");
+  assert.deepEqual(lines(page), ["Nothing went wrong yesterday."]);
+  await page.click("activity-kind-all");
+  assert.equal(page.docs.activity.kind, null);
 });
 
 test("an entry opens in place with its story and its whole report, and closes again", async () => {
@@ -403,6 +409,10 @@ test("the sidebar's ask opens the page at an entry, whatever was filtered, and i
     ["shipped", "c"],
     "one pressed among what shipped stays there",
   );
+  assert.ok(
+    lines(page).some((line) => line.startsWith("Work c")),
+    "in its own day's list",
+  );
   await ask({ id: "all" });
   assert.deepEqual(
     [page.docs.activity.kind, page.docs.activity.opened],
@@ -411,6 +421,29 @@ test("the sidebar's ask opens the page at an entry, whatever was filtered, and i
   );
   await ask({ id: "nothing" });
   assert.ok(page.at("activity-list"), "one that's gone still opens the page");
+});
+
+test("an older entry asked for in its kind's list opens on its own day, from any list", async () => {
+  for (const from of [null, "shipped"]) {
+    const page = await open(
+      [
+        { id: "new", days: 0 },
+        { id: "old", days: 4 },
+      ],
+      { today: true },
+    );
+    page.docs.activity.pick(from);
+    saidNow["tc.docs.open"] = { activity: { id: "shipped/old" }, pane: page.docs.me, at: Date.now() };
+    await page.tick();
+    await settle();
+    const { kind, opened } = page.docs.activity;
+    assert.deepEqual(
+      [kind, opened, page.docs.activity.dayAt],
+      ["shipped", "old", new Date(Date.now() - 4 * 86_400_000).setHours(0, 0, 0, 0)],
+      `from ${from}`,
+    );
+    assert.ok(page.at("entry-old") && !page.at("entry-new"));
+  }
 });
 
 test("an ask for an entry from weeks ago opens its day, though the page reads one week", async () => {
@@ -531,9 +564,7 @@ test("an entry read while it's still being written shows once it's whole", async
 });
 
 test("a long page draws only the rows near the view, and says where the rest are", async () => {
-  const page = await open(
-      [...Array(300)].map((_, i) => ({ id: `n${i}`, minutes: i % 60, days: 1 + Math.floor(i / 60) })),
-    ),
+  const page = await open([...Array(300)].map((_, i) => ({ id: `n${i}`, minutes: i / 60 }))),
     { activity } = page.docs;
   page.docs.showPage("activity", page.cx);
   activity.pick("shipped"); // One kind is every row, where a busy day has its first few.
@@ -552,7 +583,7 @@ test("a long page draws only the rows near the view, and says where the rest are
     rows(page.draw()) <= 400 / 32 + 2 + 7,
     "no more than the blocks that fill the view, with no time left to draw ahead",
   );
-  assert.equal(activity.stood.tops.at(-1), 32 * (300 + 5 + 2));
+  assert.equal(activity.stood.tops.at(-1), 32 * (300 + 2));
   scroll.y = 5000;
   assert.ok(rows(page.draw()) > 5 && !page.at("entry-n59-box"), "and those further down once it's there");
   // From a key down here, the search is drawn again at once, and the page goes to it.
@@ -602,7 +633,7 @@ test("Activity says each row's project from two up, and shows only one's where t
   const rows = async (state) => {
     const page = await open(some, state);
     page.docs.showPage("activity", page.cx);
-    return lines(page).slice(1);
+    return lines(page);
   };
   assert.deepEqual(await rows(sharing(["shop"])), ["Work c12:02pmOld", "Work b12:01pmExport", "Work a12:00pmNav"]);
   assert.deepEqual(await rows(sharing(["shop", "billing"])), [
@@ -624,7 +655,7 @@ test("Activity leaves out the project most of its rows share, and resting on the
   const some = ["a", "b", "c", "d"].map((id, i) => ({ id, minutes: i, by: `s${id}`, repo: "shop" })),
     page = await open([...some, { id: "e", minutes: 5, by: "export", repo: "billing" }], inProjects(null));
   page.docs.showPage("activity", page.cx);
-  const said = lines(page).slice(1).join();
+  const said = lines(page).join();
   assert.match(said, /Export in billing/);
   assert.doesNotMatch(said, /in shop/);
   for (const id of ["a", "e"]) page.at(`entry-${id}-lit`).handlers.on_hover(true, page.cx);
@@ -644,7 +675,7 @@ test("with a project picked, what has none is behind one line, which opens and h
   page.docs.showPage("activity", page.cx);
   assert.equal(text(page.at("activity-unplaced")), "1 with no project");
   await page.click("activity-unplaced");
-  assert.deepEqual(lines(page).slice(1), ["Work c12:02pmOld", "Work a12:00pmNav"]);
+  assert.deepEqual(lines(page), ["Work c12:02pmOld", "Work a12:00pmNav"]);
   assert.equal(text(page.at("activity-unplaced")), "Hide the 1 with no project");
   host.state.shared["tc.projects.only"] = "billing";
   assert.equal(text(page.at("activity-unplaced")), "1 with no project");
@@ -756,7 +787,7 @@ test("a decision goes by its session's project, since the log has no repo for on
   const rows = async (only) => {
     const page = await open(some, inProjects(only, names));
     page.docs.showPage("activity", page.cx);
-    return lines(page).slice(1);
+    return lines(page);
   };
   assert.deepEqual(await rows(null), ["Work b12:01pmExport in billing", "Work a12:00pmNav in shop"]);
   assert.deepEqual(await rows("shop"), ["Work a12:00pmNav"]);
@@ -780,7 +811,7 @@ test("an entry pressed in the sidebar opens though its project wasn't the one sh
   assert.ok(page.at("entry-c-box"));
 });
 
-test("the search folded with nothing typed leaves the week you're on, and folding it any way gives the page the keyboard", async () => {
+test("the search folded with nothing typed leaves the day you're on, and folding it any way gives the page the keyboard", async () => {
   const page = await open([...SOME, ...[...Array(9)].map((_, i) => ({ id: `f${i}`, days: 10 + i }))]),
     { docs, cx } = page,
     { activity } = docs;
@@ -788,13 +819,13 @@ test("the search folded with nothing typed leaves the week you're on, and foldin
   docs.handle.focus = () => handed++;
   docs.showPage("activity", cx);
   await page.click("activity-earlier");
-  const { before } = activity,
+  const { dayAt } = activity,
     key = (keystroke) => docs.key({ key: keystroke.split("-").at(-1), keystroke }, cx);
-  assert.ok(before);
+  assert.ok(dayAt);
   handed = 0;
   key("ctrl-f");
   key("escape");
-  assert.deepEqual([activity.before, handed, Boolean(page.at("activity-find-open"))], [before, 1, true]);
+  assert.deepEqual([activity.dayAt, handed, Boolean(page.at("activity-find-open"))], [dayAt, 1, true]);
   await page.click("activity-find-open");
   activity.box.set_value("zebra");
   activity.box.listeners.change({}, cx);
@@ -802,6 +833,7 @@ test("the search folded with nothing typed leaves the week you're on, and foldin
   handed = 0;
   await page.click("activity-find-clear");
   assert.deepEqual([activity.query, handed, Boolean(page.at("activity-find-open"))], ["", 1, true]);
+  assert.equal(activity.dayAt, dayAt, "and a search leaves you on it too");
 });
 
 test("with one project shown Activity doesn't offer an earlier week that only another has", async () => {
@@ -843,7 +875,7 @@ const CROWDED = [
 test("a busy day has its stories by the part of the app, with the day in a few words on top, and the rest a press away", async () => {
   const page = await open(CROWDED);
   page.docs.showPage("activity", page.cx);
-  const [, summary, ...rows] = lines(page);
+  const [summary, ...rows] = lines(page);
   assert.equal(summary, "The Inbox was redone");
   assert.deepEqual(rows, [
     "Inbox5",
@@ -869,7 +901,7 @@ test("a busy day has its stories by the part of the app, with the day in a few w
   await settle();
   assert.equal(shown(), 3);
   await page.click("activity-kind-decided");
-  assert.deepEqual(lines(page).slice(1), ["Where does Send go?12:20pmIn 0Belowover besideIt never moves."]);
+  assert.deepEqual(lines(page), ["Where does Send go?12:20pmIn 0Belowover besideIt never moves."]);
 });
 
 // The rows of a day with two stories, so it has headings only when it's crowded.
@@ -907,7 +939,7 @@ test("a question asked again in a story has one line, as it was answered last", 
     pick("p2", 9, "8", "One row"),
   ]);
   page.docs.showPage("activity", page.cx);
-  assert.deepEqual(lines(page).slice(1), ["The strip on top12:09pmNavWhich strip?One row"]);
+  assert.deepEqual(lines(page), ["The strip on top12:09pmNavWhich strip?One row"]);
 });
 
 test("a reason stays unless it's the pick's own words cut short", async () => {
@@ -960,7 +992,7 @@ test("how much more there is to a story goes before its line wraps", async () =>
   const rows = async (more) => {
     const page = await open(asks(more));
     page.docs.showPage("activity", page.cx);
-    return lines(page).slice(1).join("\n");
+    return lines(page).join("\n");
   };
   assert.match(await rows("Pages open at once. The bars fade out."), /The bars fade out, and 1 more request done/);
   const long =
@@ -1025,7 +1057,7 @@ test("a press on something its kind's list leaves out opens it among all of them
 test("a row with nobody's name and nothing more to say is one line", async () => {
   const page = await open([{ id: "b" }]);
   page.docs.showPage("activity", page.cx);
-  assert.deepEqual(lines(page).slice(1), ["Work b12:00pm"]);
+  assert.deepEqual(lines(page), ["Work b12:00pm"]);
 });
 
 test("under a part's heading a question leaves that part out, and on a quiet day it says it", async () => {
@@ -1035,10 +1067,10 @@ test("under a part's heading a question leaves that part out, and on a quiet day
   };
   const busy = await open([...CROWDED, pick]);
   busy.docs.showPage("activity", busy.cx);
-  assert.match(lines(busy).join("\n"), /\nWhich card\?12:50pm/);
+  assert.match(lines(busy).join("\n"), /^Which card\?12:50pm/m);
   const quiet = await open([pick]);
   quiet.docs.showPage("activity", quiet.cx);
-  assert.match(lines(quiet).join("\n"), /\nInbox: which card\?12:50pm/);
+  assert.match(lines(quiet).join("\n"), /^Inbox: which card\?12:50pm/m);
 });
 
 test("a place's count and what it folds away are drawn again as they change", async () => {
@@ -1078,7 +1110,7 @@ test("with one project shown, a session's work there is on the page, though it w
     },
   );
   page.docs.showPage("activity", page.cx);
-  assert.deepEqual(lines(page).slice(1), ["Shop work12:01pmNav"]);
+  assert.deepEqual(lines(page), ["Shop work12:01pmNav"]);
 });
 
 test("a question with no number that's answered again is listed as it stands now", async () => {
@@ -1088,7 +1120,7 @@ test("a question with no number that's answered again is listed as it stands now
   });
   const page = await open([answer("1", 3, "a", "One ring"), answer("2", 1, "b", "Bars")]);
   page.docs.showPage("activity", page.cx);
-  assert.deepEqual(lines(page).slice(1), ["Which card?12:00pmNavBars"]);
+  assert.deepEqual(lines(page), ["Which card?12:00pmNavBars"]);
 });
 
 test("two questions with no number, answered together, are each their own in Decided", async () => {
@@ -1101,7 +1133,7 @@ test("two questions with no number, answered together, are each their own in Dec
   ]);
   page.docs.showPage("activity", page.cx);
   await page.click("activity-kind-decided");
-  assert.deepEqual(lines(page).slice(1), ["First?12:00pmNavX", "Second?12:00pmNavY"]);
+  assert.deepEqual(lines(page), ["First?12:00pmNavX", "Second?12:00pmNavY"]);
   const { keys } = page.docs.activity.listed();
   assert.equal(new Set(keys).size, keys.length);
 });
@@ -1230,7 +1262,7 @@ test("a short row still titled with your question says what came of it", async (
 test("a quiet day has no summary and no places, and search finds what was asked and why it was picked", async () => {
   const page = await open(CROWDED.filter(({ id }) => !/^(?:i[1-4]|d[1-6])$/.test(id)));
   page.docs.showPage("activity", page.cx);
-  assert.equal(lines(page).length, 3, "the day, and a row for each of its two stories");
+  assert.equal(lines(page).length, 2, "a row for each of its two stories");
   const type = async (words) => {
     page.docs.activity.box.set_value(words);
     page.docs.activity.box.listeners.change({}, page.cx);
@@ -1335,7 +1367,7 @@ test("on its page the line goes over what you've seen, stays while you read, and
   globalThis.tcSince.state = { seen: now, visit: now, line: at };
   const page = await open(SOME, { window: { platform: "macos", visible: true, active: true } });
   page.docs.showPage("activity", page.cx);
-  const words = () => lines(page).slice(1, 4);
+  const words = () => lines(page).slice(0, 3);
   assert.deepEqual(words(), ["Work c12:02pmin app", "New since yesterday at 12:01pm", "Work b12:01pm"]);
   // Someone who's there again makes it old news, but not under the eyes of who's reading.
   globalThis.tcSince.state = { ...globalThis.tcSince.state, line: null };
@@ -1348,6 +1380,509 @@ test("on its page the line goes over what you've seen, stays while you read, and
   page.docs.showPage("activity", page.cx);
   assert.doesNotMatch(lines(page).join(), /New since/, "the next visit has none");
   globalThis.tcSince.state = null;
+});
+
+// ---- the day shown, and the one control over it
+
+const shown = (page) => text(page.at("activity-date-button")),
+  isDim = (page, id) => style(page.at(id), "text_color") === theme().dim + "80",
+  // Any day but today and yesterday goes by its weekday and its date.
+  longName = (days) => noon(days).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+
+const MANY = Array.from({ length: 30 }, (_, i) => ({ id: `d${i}`, days: i }));
+
+test("an arrow steps to the day before or after, and Today is one press away from any other day", async () => {
+  const page = await open([{ id: "a", days: 4 }, { id: "b" }, { id: "c", days: 0 }], { today: true });
+  page.docs.showPage("activity", page.cx);
+  assert.equal(shown(page), "Today");
+  assert.deepEqual([isDim(page, "activity-before"), isDim(page, "activity-after")], [false, true]);
+  assert.equal(page.at("activity-today"), null, "it isn't there while you're on today");
+  await page.click("activity-before");
+  assert.deepEqual([shown(page), lines(page)], ["Yesterday", ["Work b12:00pm"]]);
+  await page.click("activity-before");
+  assert.deepEqual(
+    [shown(page), lines(page)],
+    [longName(2), [`Nothing on ${longName(2)}.`]],
+    "a day with nothing says so",
+  );
+  assert.equal(
+    text(page.at("activity-earlier")).startsWith(longName(4)),
+    true,
+    "and the way on skips to one that has any",
+  );
+  await page.click("activity-before");
+  await page.click("activity-before");
+  assert.deepEqual([shown(page), lines(page)], [longName(4), ["Work a12:00pm"]]);
+  assert.ok(isDim(page, "activity-before"), "nothing was written down before it");
+  assert.equal(page.at("activity-earlier"), null);
+  await page.click("activity-after");
+  assert.equal(shown(page), longName(3));
+  await page.click("activity-today");
+  assert.deepEqual([shown(page), lines(page)], ["Today", ["Work c12:00pm"]]);
+  assert.equal(page.at("activity-today"), null);
+});
+
+test("the control is as wide whatever its date, and at one spot in every view", async () => {
+  for (const width of [1400, 420]) {
+    const page = await open([worked("a", 40, 0, 30), { id: "d", days: 3 }, { id: "b" }, { id: "c", days: 0 }], {
+      width,
+      today: true,
+    });
+    page.docs.showPage("activity", page.cx);
+    const wide = () => style(page.at("activity-date-button"), "w"),
+      first = wide();
+    assert.ok(first > 0);
+    for (let i = 0; i < 3; i++) {
+      await page.click("activity-before");
+      assert.equal(wide(), first);
+      assert.ok(textPx(shown(page), 13) < first, `${shown(page)} fits at ${width}`);
+    }
+    for (const view of ["week", "month"]) {
+      await page.click(`activity-view-${view}`);
+      assert.equal(wide(), first, view);
+      assert.ok(isDim(page, "activity-after"));
+      await page.click("activity-before");
+      assert.ok(page.at("activity-today"), `one press back in the ${view} too`);
+      await page.click("activity-today");
+      assert.equal(page.at("activity-today"), null);
+    }
+  }
+});
+
+test("the date opens a small month, where a day with nothing is dim and can't be pressed, and any other is gone to", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 16, 15).getTime() });
+  const page = await open([{ id: "a", days: 9 }, { id: "b" }, { id: "old", days: 30 }, { id: "c", days: 0 }], {
+    today: true,
+  });
+  page.docs.showPage("activity", page.cx);
+  const { dates } = page.docs.activity.calendar,
+    day = (date) => page.at(`activity-pick-${date}`),
+    look = async () => {
+      dates.setOpen(true, page.cx);
+      await settle();
+    };
+  await look();
+  assert.ok(day("2026-12-07").handlers.on_click && day("2026-12-15").handlers.on_click);
+  assert.ok(!day("2026-12-08").handlers.on_click, "nothing on it");
+  assert.ok(!day("2026-12-17").handlers.on_click, "still to come");
+  assert.equal(day("2026-11-30"), null, "a day of another month is only there in its own");
+  assert.equal(style(day("2026-12-16"), "bg"), theme().foreground, "today is marked");
+  assert.ok(isDim(page, "activity-pick-after"));
+  await page.click("activity-pick-2026-12-07");
+  assert.deepEqual([dates.open, shown(page), lines(page)], [false, "Monday, December 7", ["Work a12:00pm"]]);
+  // It opens at the month of the day you're on, and steps through the others while the page stays.
+  await look();
+  await page.click("activity-pick-before");
+  assert.equal(shown(page), "Monday, December 7");
+  await page.click("activity-pick-2026-11-16");
+  await settle();
+  assert.deepEqual([shown(page), lines(page)], ["Monday, November 16", ["Work old12:00pm"]]);
+  // Left open as the page goes, it isn't open as you're back, or the next press on the date would only close it.
+  await look();
+  page.docs.showPage("docs", page.cx);
+  assert.equal(dates.open, false);
+  page.docs.showPage("activity", page.cx);
+  // From the week or the month a day is shown by itself.
+  await page.click("activity-view-week");
+  await look();
+  await page.click("activity-pick-2026-12-15");
+  assert.deepEqual([shown(page), lines(page)], ["Yesterday", ["Work b12:00pm"]]);
+});
+
+test("the small month is green only once every day of it has been counted", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 16, 15).getTime() });
+  const page = await open(MANY, { today: true }),
+    { calendar } = page.docs.activity,
+    green = (day) => style(page.at(`activity-pick-2026-12-${day}`), "bg") !== undefined;
+  page.docs.showPage("activity", page.cx);
+  calendar.dates.setOpen(true, page.cx);
+  await settle();
+  // The month was left while it was still going through the days before the last week.
+  calendar.month.came = { from: [null], days: new Map([["2026-12-14", { shipped: 3 }]]) };
+  assert.ok(!green("14"), "or a day nobody got to would look like a quiet one");
+  localStorage.setItem("commits", JSON.stringify({ days: { "2026-12-02": { app: 4 } } }));
+  assert.deepEqual([green("02"), green("14")], [true, false], "as Home counted them");
+  localStorage.removeItem("commits");
+  calendar.dates.setOpen(false, page.cx);
+  await page.click("activity-view-month");
+  for (let i = 0; i < 3; i++) {
+    page.draw();
+    page.ended();
+    await settle();
+  }
+  await page.click("activity-view-day");
+  calendar.dates.setOpen(true, page.cx);
+  await settle();
+  assert.deepEqual([green("02"), green("14")], [true, true]);
+  const was = style(page.at("activity-pick-2026-12-14"), "bg");
+  page.docs.activity.goDay(new Date(2026, 11, 14).getTime(), page.cx);
+  assert.equal(style(page.at("activity-pick-2026-12-14"), "bg"), was, "the day you're on keeps its green");
+  assert.equal(style(page.at("activity-pick-2026-12-14"), "border_color"), theme().foreground, "inside an edge");
+});
+
+test("a kind stays picked from day to day, and its number is the day's", async () => {
+  const wrong = { kind: "wrong", title: "CI failed" },
+    page = await open(
+      [
+        { id: "old", days: 5 },
+        { id: "a", ...wrong },
+        { id: "b", days: 0 },
+        { id: "c", days: 0, ...wrong, title: "The build broke" },
+      ],
+      {
+        today: true,
+      },
+    );
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-kind-wrong");
+  const chip = () => text(page.at("activity-kind-wrong"));
+  assert.deepEqual([chip(), lines(page)], ["Went wrong1", ["The build broke12:00pm"]]);
+  await page.click("activity-before");
+  assert.deepEqual([chip(), lines(page)], ["Went wrong1", ["CI failed12:00pm"]]);
+  await page.click("activity-before");
+  assert.deepEqual([chip(), lines(page)], ["Went wrong", [`Nothing went wrong on ${longName(2)}.`]]);
+  assert.equal(page.docs.activity.kind, "wrong");
+});
+
+test("a day that isn't read yet has bars under a page that stands still, then its rows", async () => {
+  const page = await open(MANY, { today: true }),
+    { activity } = page.docs,
+    { load } = activity.log;
+  page.docs.showPage("activity", page.cx);
+  let go;
+  activity.log.load = async function (cx) {
+    await new Promise((resolve) => (go = resolve));
+    return load.call(this, cx);
+  };
+  const head = () => text(kids(page.at("activity-list"))[1]).replace(/\d/g, "");
+  activity.goDay(noon(20).getTime(), page.cx);
+  page.draw();
+  assert.ok(activity.coming());
+  assert.equal(shown(page), longName(20), "the control is on it at once");
+  assert.deepEqual(lines(page), [], "it doesn't say there's nothing");
+  assert.equal(page.at("activity-earlier"), null);
+  const over = head();
+  go();
+  for (let i = 0; i < 20 && activity.coming(); i++) await turn();
+  await settle();
+  assert.deepEqual(lines(page), ["Work d2012:00pm"]);
+  assert.equal(head(), over);
+});
+
+test("the days before the oldest one read are read as you get to it, so the next step has them", async () => {
+  const page = await open(MANY, { today: true }),
+    { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  for (let i = 1; i <= 16; i++) {
+    await page.click("activity-before");
+    page.draw();
+    assert.ok(!activity.coming(), `${i} days back`);
+    await settle();
+    assert.deepEqual(lines(page), [`Work d${i}12:00pm`]);
+  }
+});
+
+test("a day that can't be read says so, and is tried again at a press", async () => {
+  const page = await open(MANY, { today: true }),
+    { activity } = page.docs,
+    { load } = activity.log;
+  page.docs.showPage("activity", page.cx);
+  activity.log.load = async () => {
+    throw new Error("no disk");
+  };
+  activity.goDay(noon(20).getTime(), page.cx);
+  await settle();
+  assert.match(lines(page).join(), /^Couldn't read that day\./);
+  page.draw();
+  await settle();
+  assert.match(lines(page).join(), /^Couldn't read that day\./, "a draw doesn't go on trying");
+  activity.log.load = load;
+  const again = page.at("activity-again");
+  again.handlers.on_click({}, page.cx);
+  page.ended();
+  await settle();
+  assert.deepEqual(lines(page), ["Work d2012:00pm"]);
+});
+
+test("past midnight Today is the new day, and any other day stays the one it was", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 16, 23, 50).getTime() });
+  const page = await open([{ id: "a" }, { id: "b", days: 0 }], { today: true }),
+    { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  assert.deepEqual(lines(page), ["Work b12:00pm"]);
+  t.mock.timers.setTime(new Date(2026, 11, 17, 0, 1).getTime());
+  assert.deepEqual([shown(page), lines(page)], ["Today", ["Nothing yet today."]]);
+  assert.equal(page.at("activity-today"), null);
+  await page.click("activity-before");
+  assert.deepEqual([shown(page), lines(page)], ["Yesterday", ["Work b12:00pm"]]);
+  t.mock.timers.setTime(new Date(2026, 11, 18, 0, 1).getTime());
+  assert.deepEqual([shown(page), lines(page)], ["Wednesday, December 16", ["Work b12:00pm"]]);
+  assert.ok(activity.dayAt);
+});
+
+test("the page looks each minute whether midnight has passed, only while it's up", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 16, 23, 50).getTime() });
+  const page = await open([{ id: "b", days: 0 }], { today: true });
+  page.docs.showPage("activity", page.cx);
+  const waits = [];
+  page.cx.timer.after = (ms, then) => void waits.push([ms, then]);
+  page.draw();
+  let drawn = 0;
+  page.cx.notify = () => drawn++;
+  const minute = () => {
+    const due = waits.splice(0).filter(([ms]) => ms > 1000);
+    assert.equal(due.length, 1);
+    due[0][1](page.cx);
+  };
+  minute();
+  assert.equal(drawn, 0, "the same day");
+  t.mock.timers.setTime(new Date(2026, 11, 17, 0, 0, 1).getTime());
+  minute();
+  assert.equal(drawn, 1);
+  page.draw();
+  page.docs.showPage("docs", page.cx);
+  const due = waits.splice(0).filter(([ms]) => ms > 1000);
+  for (const [, then] of due) then(page.cx);
+  assert.ok(!waits.some(([ms]) => ms > 1000), "off the page it stops");
+});
+
+test("a list of one kind opened from elsewhere is on the last day that has any", async () => {
+  const page = await open(
+    [
+      { id: "a", kind: "wrong", days: 3 },
+      { id: "b", days: 0 },
+    ],
+    { today: true },
+  );
+  page.docs.showPage("activity", page.cx);
+  page.docs.activity.showKind("wrong", page.cx);
+  assert.deepEqual([shown(page), lines(page)], [longName(3), ["Work a12:00pm"]]);
+  page.docs.activity.showKind("read", page.cx);
+  assert.deepEqual(
+    [shown(page), lines(page)],
+    ["Today", ["Nothing came to read today."]],
+    "and on today where none has",
+  );
+});
+
+test("a page that moves is on the same day where it goes", async () => {
+  const page = await open(
+    [
+      { id: "a", days: 3 },
+      { id: "b", days: 0 },
+    ],
+    { today: true },
+  );
+  page.docs.showPage("activity", page.cx);
+  assert.equal(page.docs.activity.place().view, undefined, "today is where it starts");
+  await page.click("activity-earlier");
+  const { view, from } = page.docs.activity.place(),
+    other = await page.again();
+  other.docs.showPage("activity", other.cx);
+  other.docs.activity.calendar.goOn(view, from, other.cx);
+  await settle();
+  assert.deepEqual([shown(other), lines(other)], [longName(3), ["Work a12:00pm"]]);
+});
+
+test("a page that moves takes its day along with what's open on it, and nothing that isn't on screen", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 20, 15).getTime() });
+  const moved = async (page) => {
+    const other = await page.again();
+    other.docs.activity.opened = null;
+    other.docs.takes({ activity: page.docs.activity.place() }, other.cx);
+    for (let i = 0; i < 4; i++) {
+      other.draw();
+      other.ended();
+      await settle();
+    }
+    return other;
+  };
+  // A story of more than one entry goes by an id of its own.
+  const two = await open(
+    [
+      { id: "a", days: 2, by: "nav", kind: "shipped", title: "The nav holds still" },
+      { id: "b", days: 2, by: "nav", kind: "wrong", title: "It flickered again" },
+      { id: "c", days: 0 },
+    ],
+    { today: true },
+  );
+  two.docs.showPage("activity", two.cx);
+  await two.click("activity-before");
+  await two.click("activity-before");
+  const story = two.docs.activity.told().stories.find(({ entries }) => entries.length === 2);
+  assert.ok(story, "the two are one story");
+  two.docs.activity.open(story.id);
+  let other = await moved(two);
+  assert.deepEqual([shown(other), other.docs.activity.opened], [longName(2), story.id]);
+  // One entry from before what a new page reads.
+  const far = await open(MANY, { today: true });
+  far.docs.showPage("activity", far.cx);
+  far.docs.activity.goDay(noon(15).getTime(), far.cx);
+  await settle();
+  far.docs.activity.open("d15");
+  far.draw();
+  other = await moved(far);
+  assert.deepEqual([shown(other), other.docs.activity.opened], [longName(15), "d15"]);
+  // Opened on today, and then it's another day.
+  const late = await open([{ id: "a" }, { id: "b", days: 0 }], { today: true });
+  late.docs.showPage("activity", late.cx);
+  late.docs.activity.open("b");
+  late.draw();
+  t.mock.timers.setTime(new Date(2026, 11, 21, 0, 5).getTime());
+  assert.equal(shown(late), "Today");
+  other = await moved(late);
+  assert.equal(shown(other), "Today");
+});
+
+test("a day whose own file can't be read says so, not that nothing was done", async () => {
+  const page = await open(MANY, { today: true }),
+    { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  const readable = host.state.readTextFile;
+  page.cx.sleep = async () => {}; // It waits a second for a file that won't open.
+  host.state.readTextFile = async (path) => (path.includes(dayName(10)) ? null : readable(path));
+  activity.goDay(noon(10).getTime(), page.cx);
+  for (let i = 0; i < 3; i++) {
+    page.draw();
+    await settle();
+  }
+  assert.match(lines(page).join(), /^Couldn't read that day\./);
+  host.state.readTextFile = readable;
+  page.at("activity-again").handlers.on_click({}, page.cx);
+  page.ended();
+  await settle();
+  assert.deepEqual(lines(page), ["Work d1012:00pm"]);
+});
+
+test("the small month keeps its days when more of the log is read while it's open", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 28, 15).getTime() });
+  const page = await open(MANY, { today: true }),
+    { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  activity.calendar.dates.setOpen(true, page.cx);
+  await settle();
+  const can = () => Boolean(page.at("activity-pick-2026-12-12").handlers.on_click);
+  assert.ok(can());
+  activity.goDay(noon(18).getTime(), page.cx);
+  await settle();
+  assert.ok(activity.isIn(noon(16).getTime()));
+  assert.ok(can(), "at once");
+  page.ended();
+  assert.ok(can(), "and once it has looked again");
+});
+
+test("with a project picked, a day of another's is dim, also one the log hasn't read", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 28, 15).getTime() });
+  const page = await open(MANY, {
+    today: true,
+    shared: { "tc.projects": { active: ["app", "blog"], of: {}, names: {}, spaces: {} }, "tc.projects.only": null },
+  });
+  localStorage.setItem(
+    "activity.days",
+    JSON.stringify({
+      as: 3,
+      days: { "2026-12-05": { all: {}, by: { blog: {} } }, "2026-12-06": { all: {}, by: { app: {} } } },
+    }),
+  );
+  page.docs.showPage("activity", page.cx);
+  const can = (day) => Boolean(page.at(`activity-pick-2026-12-${day}`).handlers.on_click);
+  page.docs.activity.calendar.dates.setOpen(true, page.cx);
+  await settle();
+  assert.deepEqual([can("05"), can("06")], [true, true]);
+  host.state.shared["tc.projects.only"] = "app";
+  assert.deepEqual([can("05"), can("06")], [false, true]);
+});
+
+test("an Earlier that's still reading leaves a search alone", async () => {
+  const page = await open([{ id: "old", days: 20, kind: "wrong" }, ...MANY.slice(0, 15)], { today: true }),
+    { activity } = page.docs,
+    { load } = activity.log;
+  page.docs.showPage("activity", page.cx);
+  activity.showKind("wrong", page.cx);
+  let go;
+  activity.log.load = async function (cx) {
+    await new Promise((resolve) => (go = resolve));
+    return load.call(this, cx);
+  };
+  activity.earlier(page.cx);
+  const slow = go;
+  activity.log.load = load;
+  activity.search("work", page.cx);
+  while (!activity.hits) await turn();
+  slow();
+  await settle();
+  assert.equal(activity.dayAt, null);
+});
+
+test("Today is there at once in the week, also while an arrow's days are still being read", async () => {
+  const page = await open(MANY, { today: true }),
+    { activity } = page.docs,
+    { calendar } = activity,
+    { load } = activity.log;
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  calendar.end = noon(7).setHours(0, 0, 0, 0);
+  let go;
+  activity.log.load = async function (cx) {
+    await new Promise((resolve) => (go = resolve));
+    return load.call(this, cx);
+  };
+  calendar.turn(-1, page.cx);
+  calendar.home(page.cx);
+  assert.equal(calendar.end, null);
+  go();
+  await settle();
+  assert.equal(calendar.end, null, "the week it was on its way to isn't wanted any more");
+});
+
+test("with all of the log read, a draw doesn't go through it to know whether a day comes before", async () => {
+  const page = await open(MANY, { today: true }),
+    { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  activity.search("work", page.cx);
+  await settle();
+  activity.search("", page.cx);
+  assert.ok(!activity.log.more);
+  page.draw();
+  let looks = 0;
+  const { newestBefore } = activity;
+  activity.newestBefore = (...args) => {
+    looks++;
+    return newestBefore.apply(activity, args);
+  };
+  page.draw();
+  assert.equal(looks, 0);
+  assert.equal(activity.steps().before, true);
+  activity.goDay(noon(29).getTime(), page.cx);
+  assert.equal(activity.steps().before, false);
+});
+
+test("a day goes by its name while it's near and by its date after that, shorter where there's no room", async () => {
+  const { dateWords } = await loadMod("tc-docs/activity-dates.js"),
+    now = new Date(2026, 11, 25, 9).getTime(),
+    at = (day) => new Date(2026, 11, day).getTime();
+  assert.deepEqual(
+    [25, 24, 22].map((day) => dateWords(at(day), now)),
+    ["Today", "Yesterday", "Tuesday, December 22"],
+  );
+  assert.deepEqual(
+    [24, 22].map((day) => dateWords(at(day), now, true)),
+    ["Yesterday", "Tue, Dec 22"],
+  );
+  for (const [width, says] of [
+    [1400, longName(3)],
+    [390, dateWords(noon(3).getTime(), Date.now(), true)],
+  ]) {
+    const page = await open(
+      [
+        { id: "a", days: 3 },
+        { id: "b", days: 0 },
+      ],
+      { width, today: true },
+    );
+    page.docs.showPage("activity", page.cx);
+    assert.ok(text(page.at("activity-earlier")).startsWith(says), `${says} at ${width}`);
+  }
 });
 
 // ---- the week and the month
@@ -1399,7 +1934,7 @@ test("Activity opens on its days, and the week has each session on the day it ra
   await settle();
   assert.ok(page.at("activity-list"), "a press is back on the days");
   assert.ok(page.docs.activity.opened, "with its story open");
-  assert.match(lines(page)[0], /^Yesterday/);
+  assert.equal(text(page.at("activity-date-button")), "Yesterday");
 });
 
 test("a day's name in the week shows that day at the top", async () => {
@@ -1407,11 +1942,11 @@ test("a day's name in the week shows that day at the top", async () => {
   page.docs.showPage("activity", page.cx);
   await page.click("activity-view-week");
   await page.click(`activity-on-${dayName(3)}`);
-  assert.match(text(page.at("activity-list")), /Latest/);
-  assert.match(
-    lines(page).find((line) => !/Latest/.test(line)),
-    new RegExp(String(noon(3).getDate())),
-  );
+  assert.match(text(page.at("activity-date-button")), new RegExp(` ${noon(3).getDate()}$`));
+  assert.match(lines(page).join(), /nav/);
+  await page.click("activity-today");
+  assert.equal(text(page.at("activity-date-button")), "Today");
+  assert.equal(page.at("activity-today"), null, "which it's at");
 });
 
 test("the month has how much shipped and the day's one big thing, for days before the week that's read too", async () => {
