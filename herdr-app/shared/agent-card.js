@@ -110,7 +110,11 @@ const label = (t, words) => div().text_color(t.dim).child(words);
 export const goalOf = ({ task, name }) =>
   task && task.trim().toLowerCase() !== name.trim().toLowerCase() ? task : null;
 // In a card that opens, `picks` lets the words be selected, and its project is always said, since the row it opens from can leave that out. A card on the page is one button, which that would take the press from.
-export function cardHead(t, { id, name, icon, state, says, when, task, note, who = [] }, picks = false) {
+export function cardHead(
+  t,
+  { id, name, icon, state = null, says = null, when = null, task = null, note = null, who = [] },
+  picks = false,
+) {
   const goal = goalOf({ task, name }),
     column = icon ? COLUMN : 0,
     whose = picks ? withProject(name, projectOf({ address: id, name }), true) : name,
@@ -250,7 +254,7 @@ const DOC_CORNER = 6,
   DOC_X = 6,
   DOC_Y = 4;
 const ARROW = 12;
-function docPart(t, { id, name, task, doc, leaving = () => {} }) {
+function docPart(t, { id, name, task, doc, leaving = (_cx) => {} }) {
   const { path, title, says, at } = doc,
     same = (words) => words?.trim().toLowerCase() === title.trim().toLowerCase(),
     named = !same(task) && !same(name),

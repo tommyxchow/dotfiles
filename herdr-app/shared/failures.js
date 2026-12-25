@@ -99,7 +99,16 @@ export function takerOf(failure) {
 // it's being seen to, and whether Fix it or Undo is there to press. `failed` is a press of Fix it that came to nothing.
 export function whoHas(failure, now = Date.now()) {
   const done = doneTo(failure),
-    has = (says, to = null, more = {}) => ({ says, to, on: false, can: true, undo: false, ...more });
+    has = (says, to = null, more = {}) => ({
+      says,
+      to,
+      on: false,
+      can: true,
+      undo: false,
+      failed: false,
+      going: null,
+      ...more,
+    });
   // A list leaves it out once Undo has been there a while (`isDismissed`). The log keeps it, with its Undo.
   if (done?.dismissed) return has("Dismissed", null, { on: true, can: false, undo: true });
   const isOn = { on: true, can: false },

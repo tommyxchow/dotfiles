@@ -52,7 +52,7 @@ function andFix(failure, has) {
       : { words: `. Fix it starts a session in ${failure.repo}.`, to: null };
 }
 // The one thing to press on a row: Fix it, then Undo for a moment on one you dismissed, or nothing while someone has it.
-export function rowButton(t, id, failure, leaving = () => {}) {
+export function rowButton(t, id, failure, leaving = (_cx) => {}) {
   const has = whoHas(failure);
   if (has.undo) return textButton(`${id}-undo`, "Undo", t, () => undismiss(failure)).h(FIX_TALL);
   return has.can
@@ -72,7 +72,7 @@ export const dismissMark = (t, id, failure) =>
 
 // A right click on its row, on any page: where it's read, and Dismiss until it is. `leaving` is done before the menu opens.
 export const failureMenu =
-  (t, failure, leaving = () => {}) =>
+  (t, failure, leaving = (_cx) => {}) =>
   (el) =>
     el.on_mouse_down("right", (e, cx) => {
       cx.stop_propagation();
@@ -97,7 +97,7 @@ function runLink(t, id, { url }) {
 }
 
 // Under all it says: who has it, and what you can do. `reads` is whether it links to the run, for a place that doesn't do so itself.
-export function failureFoot(t, id, failure, { leaving = () => {}, reads = true } = {}) {
+export function failureFoot(t, id, failure, { leaving = (_cx) => {}, reads = true } = {}) {
   const has = whoHas(failure),
     go = has.to?.address && has.on,
     { words, to } = andFix(failure, has),

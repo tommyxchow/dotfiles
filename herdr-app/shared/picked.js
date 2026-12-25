@@ -34,7 +34,7 @@ export const askFor = (one, asks) =>
 //   done      that work is finished, `says` what came of it
 //   none      nothing works on it, so it only settled something
 // `run` is the session that asked, { name, address, atWork }, or null when it has ended, and `kept` what's remembered of this pick, { worked, done }.
-export function standsAt(one, { asks = [], run = null, kept = {}, now = Date.now() }) {
+export function standsAt(one, { asks = [], run = null, kept: { worked = false } = {}, now = Date.now() }) {
   const ask = askFor(one, asks);
   if (ask) {
     const said = ask.at >= one.at ? (sentences(ask.more ?? "")[0] ?? "") : "";
@@ -45,7 +45,7 @@ export function standsAt(one, { asks = [], run = null, kept = {}, now = Date.now
   // HQ works on many things at once, so that it's busy says nothing of this one.
   if (isHq(one.by)) return { state: ask ? "sent" : "none", says: "", by: one.by };
   if (run?.atWork) return { state: "working", says: "", by: one.by };
-  if (kept.worked) return { state: "done", says: "", by: one.by };
+  if (worked) return { state: "done", says: "", by: one.by };
   return { state: run && now - one.at < BEGINS_MS ? "sent" : "none", says: "", by: one.by };
 }
 

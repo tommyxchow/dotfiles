@@ -26,6 +26,7 @@ const PARTS = [
   { id: "held", from: "ready", to: "go", says: "waiting for a go", wait: true, maybe: true },
   { id: "land", from: "ready", after: "go", to: "live", says: "waiting to go live", wait: true },
 ];
+/** @param {{ from: string, after?: string }} part */
 const beginsAt = ({ from, after }, took) => took[after] ?? took[from];
 const ORDER = ["asked", "started", "ready", "go", "live"];
 // Under a minute is no length. A wait has a name from 10 minutes and a third of the whole on, when cutting it would show.

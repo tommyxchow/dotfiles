@@ -18,6 +18,7 @@ const LATE_MS = 15_000;
 export const wasAway = (now = Date.now()) => isAway() || now - (told(AWAY)?.ended ?? -Infinity) < LATE_MS;
 
 // How long since the last key or move of the pointer, in seconds. Neither needs a permission.
+/** @type {Record<string, [string, string[]]>} */
 const IDLE = {
   windows: [
     "powershell",

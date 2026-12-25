@@ -15,7 +15,7 @@ const SAME_MS = 90_000;
 
 // A session's windows, as { id, used, resets }. The statusline writes `limits`, like "5h:82:1766273400 7d:40:", and
 // `usage`, in words, which a session started before that label has alone.
-export function readWindows({ limits, usage } = {}) {
+export function readWindows({ limits = "", usage = "" } = {}) {
   if (limits)
     return limits
       .split(" ")
