@@ -279,6 +279,52 @@ test("a long log is worked out in short steps, once for all who ask meanwhile, a
   assert.ok(folder);
 });
 
+test("the first look at the log hurries, and a later one, with one on screen already, leaves most of the time to the window", async (t) => {
+  const { ActivityLog, add } = await logs(Array.from({ length: 1200 }, (_, i) => `w${i}`)),
+    log = new ActivityLog(3);
+  let clock = Date.now();
+  t.mock.method(Date, "now", () => (clock += 3));
+  const look = async (one = log, rested = () => {}) => {
+    const rests = [];
+    await one.load({
+      notify() {},
+      spawn() {},
+      sleep: async (ms) => {
+        await new Promise(setImmediate);
+        if (ms > 12) return; // Waits for another's look.
+        rests.push(ms);
+        rested();
+      },
+    });
+    return rests;
+  };
+  assert.ok((await look()).every((ms) => ms <= 1));
+  add("newest");
+  const later = await look();
+  assert.ok(later.length > 5 && later.every((ms) => ms >= 12), later.join());
+  assert.equal(log.entries.length, 1201);
+  // A page that opens has nothing yet, whatever was worked out before for another.
+  add("since");
+  assert.ok(
+    (await look(new ActivityLog(3))).every((ms) => ms <= 1),
+    "a new page",
+  );
+  add("more");
+  const rests = [],
+    slow = log.load({
+      notify() {},
+      spawn() {},
+      sleep: async (ms) => void (await new Promise(setImmediate), rests.push(ms)),
+    });
+  while (rests.length < 2) await new Promise(setImmediate);
+  await Promise.all([slow, look(new ActivityLog(3))]);
+  assert.deepEqual([rests[0], rests.at(-1)], [12, 1], "one that joins a slow look has it hurry");
+  // On a PC so busy that each rest takes long, it doesn't go on like that.
+  add("last");
+  const busy = await look(log, () => (clock += 500));
+  assert.deepEqual([busy[0], busy.at(-1)], [12, 1], busy.join());
+});
+
 test("a long log with pushes has a pause between its steps, each of a few pushes at most", async (t) => {
   const { ActivityLog, folder } = await logs([]),
     now = Date.now(),

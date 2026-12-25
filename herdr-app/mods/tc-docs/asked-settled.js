@@ -5,7 +5,7 @@ import { exec, home, notify } from "herdr";
 
 const STAYS_MS = 8000,
   LATE_MS = 2000, // A page out of sight runs no timers, so one this far past its time is gone by the next draw.
-  READ_MS = 10_000, // By then the log has been read again since something was saved.
+  READ_MS = 30_000, // By then the log has been read again since something was saved, on a full PC too.
   SAVE_MS = 20_000;
 export const SETTLES = { dropped: "Not needed", done: "Marked as done" };
 

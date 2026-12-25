@@ -66,6 +66,11 @@ const WORKED_MOST = 3;
 const GONE_MS = 3000;
 // How long working it out goes on before the window gets to draw. A pause lasts a frame or more, so not after every step.
 const BUSY_MS = 8;
+// With a look at it on screen already nobody waits for the next. It comes at each line an agent adds, and going at that speed it took the
+// engine for half a second at a time, which whatever drew meanwhile had to wait for on top.
+const CALM = { busy: 3, rest: 12 },
+  FAST = { busy: BUSY_MS, rest: 1 },
+  CALM_MOST = 2000; // A rest takes long on a full PC, so past this it hurries too.
 let weak = null;
 const logHeld = () => {
   const now = weak?.deref() ?? {
@@ -189,24 +194,28 @@ export class ActivityLog extends LogReader {
       known = () => (isThese(worked.get(asked)) ? worked.get(asked).said : null);
     if (known()) return known();
     const run = under.get(asked);
+    const hurry = !this.ready || asked !== this.shownDays; // It has nothing on screen, or not all that's asked for.
     if (isThese(run)) {
+      run.hurry ||= hurry;
       // Never on a promise of the panel that works it out, which can close midway. A clock that was set back counts as gone too.
       const goesOn = () => under.get(asked) === run && Date.now() >= run.at && Date.now() - run.at < GONE_MS;
       while (goesOn()) await cx.sleep(20);
       if (known()) return known();
       if (under.get(asked) !== run) return this.said(cx); // The log has more by now, and another works that out.
     }
-    const mine = { days, at: Date.now() },
+    const mine = { days, at: Date.now(), hurry },
+      began = Date.now(),
       steps = this.workedOut(days, before);
     under.set(asked, mine);
     let said;
     for (let isDone = false; !isDone;) {
+      const { busy, rest } = mine.hurry || Date.now() - began > CALM_MOST ? FAST : CALM;
       job("what the log says", () => {
         const from = Date.now();
         do ({ done: isDone, value: said } = steps.next());
-        while (!isDone && Date.now() - from < BUSY_MS);
+        while (!isDone && Date.now() - from < busy);
       });
-      if (!isDone) await cx.sleep(1);
+      if (!isDone) await cx.sleep(rest);
       mine.at = Date.now();
     }
     if (under.get(asked) !== mine) return said; // A newer look is what's kept.
@@ -247,8 +256,10 @@ export class ActivityLog extends LogReader {
 
   async load(cx) {
     const turn = (this.turn = (this.turn ?? 0) + 1), // A later look can be done first.
+      asked = this.days,
       said = await this.said(cx),
       { entries } = said;
+    if (turn >= (this.shown ?? 0)) this.shownDays = asked;
     if (
       this.ready &&
       this.more === said.more &&
