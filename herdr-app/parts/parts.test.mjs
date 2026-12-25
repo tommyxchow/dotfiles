@@ -54,14 +54,14 @@ const NOT_ALONE = {
   "navButton, navFace": "in the pages' row, and Files and Changes are the same",
   stepLight: "in the steps of one that works",
   // Only how something moves, waits or is put in its place.
-  "Glide, Finishes, Shine, HandOver, Placing, RowViews, Slides, KeepTyping, lights, shaded, tipRoom, scrollAnchor, Wait":
+  "Glide, Finishes, Shine, HandOver, Placing, RowViews, Slides, KeepTyping, OwnWords, lights, shaded, tipRoom, scrollAnchor, outAtEnd, Wait, Waits":
     "nothing to see",
   "TabStrip, TabDrag, Counted, Gists, ActivityLog, LogReader, ChatCopy": "keeps what the parts draw",
   "Light, PageEdge": "the light and the edge on the board, each as a page's own view",
   PageRow: "the row over a page, drawn as the page's own",
   enlarges: "over a picture, only while a pointer is on it",
   "sideLine, sidebarLine": "the lines between the sidebar's parts, which go by the window's layout",
-  scrollBar: "there only while a pointer is on what scrolls",
+  scrollBar: "there only while a pointer is on what scrolls, and in a card taller than one gets",
   flare: "there only as something that failed comes in",
 };
 // One that only puts others together: it takes the theme first and gives back one of ours.

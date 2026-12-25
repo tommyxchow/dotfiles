@@ -3,8 +3,21 @@ import "../../test/midday.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { host, find, findAll, icons, kids, loadMod, style, text, theme, windowOf } from "../../test/fake-host.mjs";
+import {
+  host,
+  changeShown,
+  find,
+  findAll,
+  icons,
+  kids,
+  loadMod,
+  style,
+  text,
+  theme,
+  windowOf,
+} from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
+import { decidedLog } from "../../test/decided-log.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
@@ -17,6 +30,7 @@ const { stepsOf } = await loadMod("../shared/steps.js");
 const { wide } = await loadMod("../shared/lines.js");
 const { stateColor } = await loadMod("../shared/work-states.js");
 const { dayOf } = await loadMod("../shared/activity.js");
+const { decisionsOf } = await loadMod("../shared/stories.js");
 const claude = { icon: "claude.svg", tint: false };
 const agent = (name, state, more = {}) => ({
   address: name,
@@ -54,6 +68,7 @@ async function mod({ entries = [], asked: list = [], execs = {}, ...state } = {}
     });
   Object.defineProperty(page.it.log, "entries", { get: () => entries, set() {} });
   Object.defineProperty(page.it.log, "asks", { get: () => list, set() {} });
+  Object.defineProperty(page.it.log, "decisions", { get: () => decisionsOf(entries), set() {} });
   return { ...page, asked };
 }
 const shared = (needs, its, more = {}) => ({
@@ -278,7 +293,7 @@ const answered = (id, more = {}) => ({
 test("one question is open with its answers, the rest are a line with what's recommended, and a press opens another", async () => {
   const page = await mod(shared(asks([answered("7"), answered("8")]), work())),
     card = (id) => text(page.at(`needs-question ${id}-card`));
-  assert.match(card("7"), /^7\. Which 7\?nav ?AThe firstIt's shorterRecommendedBThe second$/);
+  assert.match(card("7"), /^7\. Which 7\?nav ?AThe firstIt's shorterRecommendedBThe secondWrite your own answer$/);
   assert.equal(card("8"), "8. Which 8?RecommendedA: The first");
   page.click("needs-question 8-card");
   assert.ok(page.at("needs-question 8-answers"));
@@ -325,6 +340,230 @@ test("a line says what you picked or wrote, and what's recommended only until th
   assert.equal(await line({ picked: "b" }), "8. Which 8?Your pickB: The second");
   assert.equal(await line({ note: "Neither,\n  ask Sam" }), "8. Which 8?Your noteNeither, ask Sam");
   assert.equal(await line({ picked: "b", note: "But later" }), "8. Which 8?Your pickB: The second. But later");
+});
+
+// The box for your own words on Home, and typing in it as Herdr has it: the words change, then the mod hears of it.
+const { HOME_ANSWERS: HANDED, NEEDS: NEEDS_KEY } = await loadMod("../shared/home-data.js"),
+  { told: toldOf, tell: tellOf } = await loadMod("../shared/tell.js");
+const writing = async (items, needing = {}) => {
+  const page = await mod(shared(asks(items, needing), work()));
+  tellOf(HANDED, []);
+  globalThis[Symbol.for("tc.handed")].clear();
+  const { typing } = page.it,
+    box = typing.own.input,
+    follow = () => {
+      page.draw();
+      typing.follow(page.cx);
+      page.draw();
+    };
+  follow();
+  return {
+    ...page,
+    typing,
+    box,
+    follow,
+    type(words) {
+      box.listeners.focus({}, page.cx);
+      box.set_value(words);
+      box.set_selected_range({ start: words.length, end: words.length });
+      box.listeners.change({}, page.cx);
+    },
+    enter(shift = false, waited = true) {
+      if (waited) page.it.asks.openedAt = 0;
+      this.type(`${box.value()}\n`);
+      box.listeners.submit({ shift }, page.cx);
+    },
+    // Half a second without a key.
+    rest: () => later(600, () => typing.own.rest(typing.groups())),
+    handed: () =>
+      toldOf(HANDED).map(({ id, words, letter, note, send }) =>
+        words === undefined ? [id, letter, note, send] : [id, words],
+      ),
+  };
+};
+test("words alone answer a question on Home, by Enter or by Send, and what goes is what's on screen", async () => {
+  for (const by of ["enter", "send"]) {
+    const page = await writing([answered("7"), answered("8")]);
+    assert.ok(!page.at("needs-question 7-send"), "nothing to send yet");
+    page.type("Neither, ask Sam");
+    assert.equal(text(page.at("needs-question 7-send")), "Send to HQ");
+    if (by === "enter") page.enter();
+    else page.click("needs-question 7-send");
+    assert.deepEqual(page.handed(), [
+      ["question 7", "Neither, ask Sam"],
+      ["question 7", null, "Neither, ask Sam", true],
+    ]);
+  }
+  const empty = await writing([answered("7")]);
+  empty.enter();
+  assert.deepEqual(empty.handed(), [], "Enter with nothing answers nothing");
+  empty.type("One");
+  empty.enter(true);
+  assert.deepEqual([empty.box.value(), empty.handed()], ["One\n", []], "Shift+Enter is a new line");
+});
+
+test("words on Home are a note on what's picked, before the pick or after it, and stay as that changes", async () => {
+  const page = await writing([answered("7")]);
+  page.type("But later");
+  page.click("needs-question 7-answer-b");
+  page.click("needs-question 7-answer-a");
+  assert.match(text(page.at("needs-question 7-answer-a")), /Send to HQ/, "it goes with the pick, whose Send it is");
+  assert.match(text(page.at("own-needs-question 7")), /Note$/, "and says it's no answer of its own");
+  page.type("But much later");
+  page.click("needs-question 7-send");
+  assert.deepEqual(page.handed(), [
+    ["question 7", "But later"],
+    ["question 7", "b", "But later", false],
+    ["question 7", "a", "But later", false],
+    ["question 7", "But much later"],
+    ["question 7", "a", "But much later", true],
+  ]);
+});
+
+test("a question with nothing to pick takes words on Home too, and one its doc asks still opens that", async () => {
+  const bare = (id, more) => {
+      const one = answered(id, { options: [] });
+      return { ...one, letter: null, pick: "", ...more };
+    },
+    page = await writing([bare("7"), bare("8", { path: "/docs/8.md" })]);
+  assert.match(text(page.at("needs-question 7-card")), /Write your answer$/);
+  page.type("Friday");
+  page.enter();
+  assert.deepEqual(page.handed().at(-1), ["question 7", null, "Friday", true]);
+  page.it.asks.open = "question 8";
+  assert.ok(page.at("own-needs-question 8") && page.at("needs-question 8-go"));
+});
+
+test("a draft is one on Home and in the Inbox, and what was handed over stays on screen until it's kept", async () => {
+  const page = await writing([answered("7", { note: "From the Inbox", draft: "From the Inbox " })]);
+  assert.equal(page.box.value(), "From the Inbox ", "as it was typed, or a space would go while you think");
+  page.type("From the Inbox and Home ");
+  page.rest();
+  assert.deepEqual(page.handed(), [["question 7", "From the Inbox and Home "]]);
+  page.follow();
+  assert.equal(page.box.value(), "From the Inbox and Home ", "the sidebar hasn't looked yet");
+  const [{ at }] = toldOf(HANDED);
+  need([answered("7", { note: "Both", draft: "Both" })], { heard: at });
+  page.follow();
+  assert.equal(page.box.value(), "Both", "what's kept, which its doc can have added to");
+});
+
+test("typing on Home draws its section at the first key and as the box fills or empties, and never the page", async () => {
+  const page = await writing([answered("7")]),
+    drew = [];
+  page.cx.notify = (view) => drew.push(view);
+  for (const words of ["N", "No", "No,", "No, not", "x".repeat(4000)]) page.type(words);
+  assert.ok(drew.length > 0 && drew.every(Boolean), "a view of its own");
+  const focuses = 5; // Each says that the keyboard came.
+  assert.ok(drew.length <= focuses + 2, `${drew.length} draws`);
+});
+
+test("nothing typed on Home is lost as its card closes, the page changes, or HQ rewords or takes the question", async () => {
+  const ways = {
+    "another card opens": (page) => page.click("needs-question 8-card"),
+    "another page": (page) => page.it.away(page.docs.motion, page.cx),
+    "its question went": () => need([answered("8")], { went: ["question 7"] }),
+  };
+  for (const [name, go] of Object.entries(ways)) {
+    const page = await writing([answered("7"), answered("8")]);
+    page.type("Not lost");
+    go(page);
+    page.follow();
+    assert.deepEqual(page.handed(), [["question 7", "Not lost"]], name);
+  }
+  const page = await writing([answered("7", { ask: { id: "7" } })]);
+  page.type("Goes on");
+  need([{ ...answered("7"), id: "question 7 in other words", title: "Which one, then?" }]);
+  page.follow();
+  assert.deepEqual([page.box.value(), page.handed()], ["Goes on", []], "in the same box, still being typed");
+  page.enter();
+  assert.deepEqual(page.handed().at(-1), ["question 7 in other words", null, "Goes on", true]);
+});
+
+test("a card that just went says the words it went with, though they were never told back", async () => {
+  const page = await writing([answered("7"), answered("8")]);
+  page.type("Neither, ask Sam");
+  page.enter();
+  const item = page.it.asks.items.find(({ id }) => id === "question 7");
+  need([answered("8")], { went: ["question 7"] });
+  page.follow();
+  assert.equal(page.typing.answer(item, item.answer).note, "Neither, ask Sam");
+});
+
+test("words typed for one question never go to another that HQ gave its number", async () => {
+  const one = (id, thread) => ({ ...answered("7", { ask: { id: "7" } }), id, thread }),
+    page = await writing([one("question 7", "first")]);
+  page.type("Yes, go on");
+  need([one("question 7 again", "first")]);
+  page.follow();
+  assert.equal(page.box.value(), "Yes, go on", "the sidebar says it's the same one");
+  need([{ ...one("question 7 about backups", "second"), title: "Delete the old backups?" }]);
+  page.follow();
+  assert.equal(page.box.value(), "");
+  assert.deepEqual(page.handed(), [["question 7 again", "Yes, go on"]], "kept for the one they were typed for");
+  page.box.set_value("Yes");
+  page.box.listeners.change({}, page.cx);
+  page.enter(false, false);
+  assert.equal(page.handed().at(-1).length, 2, "Enter waits as a press does when another card just came");
+  page.enter();
+  assert.deepEqual(page.handed().at(-1), ["question 7 about backups", null, "Yes", true]);
+});
+
+test("what was handed over is what a card goes by until it's drawn with it, also right after an install", async () => {
+  const page = await writing([answered("7", { note: "Red", draft: "Red" })]);
+  page.type("Blue");
+  page.rest();
+  const [{ at }] = toldOf(HANDED);
+  tellOf(HANDED, []);
+  // The sidebar has it, and Home hasn't looked yet.
+  tellOf(NEEDS_KEY, { ...toldOf(NEEDS_KEY), heard: at });
+  page.type("Blue two");
+  page.enter();
+  assert.deepEqual(page.handed(), [
+    ["question 7", "Blue two"],
+    ["question 7", null, "Blue two", true],
+  ]);
+
+  // Docs starts over, with nothing taken yet.
+  const again = new page.typing.constructor({
+    pressed: page.it.asks.pressed,
+    send: () => {},
+    left: () => {},
+    redraw: () => {},
+    page: () => "home",
+  });
+  again.look([{ ...answered("7", { note: "Red", draft: "Red" }), key: "question 7" }], "question 7", page.cx, at);
+  again.follow(page.cx);
+  assert.equal(again.own.input.value(), "Blue two");
+  const { InputState } = await import("../../test/fake-modules/gpui-base.mjs"),
+    input = InputState.new({ value: "Blue two" });
+  const waits = [],
+    cx = { ...page.cx, timer: { after: (ms) => waits.push(ms) } };
+  again.typeOn({ was: { name: "question 7", words: "Blue two", ask: null, read: null }, input }, false, cx);
+  assert.equal(again.own.input.value(), "Blue two");
+  assert.equal(waits.length, 1, "and what came during it is handed over with no other key");
+});
+
+test("what's typed on Home goes on after an install, or goes to the sidebar where its question is gone", async () => {
+  const { InputState } = await import("../../test/fake-modules/gpui-base.mjs");
+  for (const there of [true, false]) {
+    const page = await writing([answered("7", { ask: { id: "7" } })]),
+      typed = {
+        was: { page: "home", box: "own", name: "question 7", ask: { id: "7" }, words: "Half a", read: null },
+        input: InputState.new({ value: "Half a thought" }),
+      };
+    if (!there) need([]);
+    page.follow();
+    assert.equal(page.typing.typeOn(typed, false, page.cx), there);
+    if (there) {
+      assert.equal(page.box.value(), "Half a thought");
+      page.enter();
+      assert.deepEqual(page.handed().at(-1), ["question 7", null, "Half a thought", true]);
+    } else {
+      assert.equal(page.typing.typeOn(typed, true, page.cx), true);
+      assert.deepEqual(page.handed(), [["question 7", "Half a thought"]]);
+    }
+  }
 });
 
 test("an answer on Home shows at once, goes to the sidebar with Send, and the next question opens", async () => {
@@ -447,7 +686,11 @@ test("a question's picture has its real room before its smaller copy is made, on
   const its = new QuestionPictures(),
     works = [];
   let told = 0;
-  const cx = { notify: () => told++, sleep: async () => {}, spawn: (work) => works.push(work(cx)) },
+  const cx = {
+      notify: () => told++,
+      sleep: () => new Promise(() => {}),
+      spawn: (work) => works.push(work(cx)),
+    },
     ask = (name) => ({ key: name, picture: { file: `${dir}/${name}.png`, at: 1, index: 0 } }),
     room = (name) => {
       const el = its.draw(
@@ -918,10 +1161,27 @@ test("what you decided says the question and then the pick, and a note alone sta
   });
   assert.equal(
     text(page.at("section-decided")),
-    "You decidedSee all4AWhich font?Keep the serif5Which color?Something warmer",
+    "You decided2 todaySee all4AWhich font?Keep the serif5Which color?Something warmer",
   );
   page.click("decided-~/docs/f.md#4");
   assert.equal(host.state.shared["tc.docs.open"].activity.id, "decided/d");
+});
+
+test("how many you decided today is one number, beside its heading and in Today", async () => {
+  const noon = new Date(2026, 11, 24, 12).getTime(),
+    { entries, count } = decidedLog(noon);
+  const page = await mod({ ...shared(CLEAR, work()), now: noon, entries });
+  assert.match(text(page.at("section-decided")), new RegExp(`^You decided${count} today`));
+  assert.match(text(page.at("section-today")), new RegExp(`(?<!\\d)${count}decided`));
+  const old = await mod({ ...shared(CLEAR, work()), now: noon + 86_400_000, entries });
+  assert.match(text(old.at("section-decided")), /^You decidedSee all/, "none yet says nothing");
+});
+
+test("Your requests says how many are open in all, once more than one group has them", async () => {
+  const heading = async (...asked) => text((await mod({ ...shared(CLEAR, work()), asked })).at("asked-heading"));
+  const some = [want(1, "working", HOUR), want(2, "next", HOUR), want(3, "next", HOUR), want(4, "live", HOUR)];
+  assert.equal(await heading(...some), "Your requests3 open");
+  assert.equal(await heading(...some.slice(1)), "Your requests", "the group's own count is right under it");
 });
 
 test("a question answered twice shows the last answer, and one sent back since isn't decided", async () => {
@@ -3448,4 +3708,31 @@ test("in the agents' table a name and its project stand on one line, where a nam
   // Where the letters stand from the top of the line, by the font's own ascent and descent.
   const stands = (el, size) => (style(el, "mt") ?? 0) + 10 + ((1984 - 494) / 2048 / 2) * size;
   assert.ok(Math.abs(stands(name, 14) - stands(place, 13)) < 0.05);
+});
+
+test("the count on a card that asks to push opens that code beside it, and doesn't answer or go to the session", async () => {
+  const item = { id: "agent nav", kind: "agent", title: "Push it to main?", from: "nav", address: "nav" },
+    change = { id: "to-push-/code/nav", folder: "/code/nav", target: "nav", compare: "unpushed" },
+    page = await mod(
+      shared(
+        asks([item]),
+        work([
+          agent("nav", "blocked", {
+            holds: ["+20 −11 in 1 commit to push"],
+            work: [{ icon: "a.svg", hue: "dim", says: "1 commit to push", change }],
+          }),
+        ]),
+      ),
+    );
+  host.state.layout = {
+    id: "root",
+    children: [{ id: "panel", hidden: true, children: [{ id: "panel-body", active: "files" }] }],
+  };
+  host.ran.length = 0;
+  let stopped = false;
+  page
+    .at("needs-agent nav-shows-0")
+    .handlers.on_click({}, { ...page.cx, stop_propagation: () => (stopped = true), notify() {} });
+  assert.deepEqual(host.ran.at(-1), ["layout.show", { id: "panel" }]);
+  assert.deepEqual([changeShown().folder, changeShown().compare, stopped], ["/code/nav", "unpushed", true]);
 });

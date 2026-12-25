@@ -1,6 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, text, theme, focus_handle, nested, windowOf } from "../../test/fake-host.mjs";
+import {
+  host,
+  changeShown,
+  loadMod,
+  find,
+  text,
+  theme,
+  focus_handle,
+  nested,
+  windowOf,
+} from "../../test/fake-host.mjs";
 const { dress } = await loadMod("../shared/look.js"),
   { done, next: ahead, skipped } = dress(theme()).look.steps;
 
@@ -458,7 +468,7 @@ test("a title or a name that starts with a dash reaches the log as words", () =>
   assert.equal(news.length, 2);
 });
 
-test("work of a session with no row of its own has one after the agents, and a click opens the run, or the session while the work is only here", async () => {
+test("work of a session with no row of its own has one after the agents, and a click opens the run, or the code while the work is only here", async () => {
   const { row, cx } = await sidebar(() => answer([fresh("a", "failed")]));
   assert.equal(text(row("work-push-/code/app/.git-main-a")), "Add anav is on it · CI failed on main");
   row("work-push-/code/app/.git-main-a").handlers.on_click({}, cx);
@@ -469,8 +479,20 @@ test("work of a session with no row of its own has one after the agents, and a c
   assert.deepEqual(cx.opened, ["https://ci/a"], "to the run once nobody has");
 
   const local = await sidebar(() => answer([], { ahead: 1 }));
-  local.row("work-to-push-/code/nav").handlers.on_click({}, local.cx);
-  assert.equal(windowOf(host.ran.at(-1)), "t2");
+  const press = (id) => find(local.row("work-to-push-/code/nav"), id).handlers.on_click({}, local.cx);
+  host.state.layout = {
+    id: "root",
+    children: [{ id: "panel", hidden: true, children: [{ id: "panel-body", active: "files" }] }],
+  };
+  press("work-to-push-/code/nav");
+  assert.deepEqual(host.ran.splice(0), [
+    ["layout.select", { stack: "panel-body", child: "changes" }],
+    ["layout.show", { id: "panel" }],
+  ]);
+  const { folder: at, compare, target } = changeShown();
+  assert.deepEqual([at, compare, target], ["/code/nav", "unpushed", "t2"], "its commits, beside what you're on");
+  press("work-to-push-/code/nav-session");
+  assert.equal(windowOf(host.ran.at(-1)), "t2", "and the button at its end goes to the session");
 });
 
 test("with no agents, dropping what an earlier run found doesn't ask for a redraw in the middle of a draw", async () => {

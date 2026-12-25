@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, findAll, host, loadMod, text, windowOf } from "../../test/fake-host.mjs";
+import { find, findAll, host, changeShown, loadMod, text, windowOf } from "../../test/fake-host.mjs";
 
 const { SESSION_FACTS, openSession } = await loadMod("../shared/session-window.js"),
   { tell } = await loadMod("../shared/tell.js"),
@@ -42,10 +42,14 @@ test("one window at a time, and it closes itself before anything it opens is sho
   assert.equal(windowOf(host.ran.at(-1)), "k2");
   const at = open({ facts: { state: "working", plan: "/home/docs/nav/plan.md", holds: ["+20 −11 to commit"] } });
   assert.deepEqual(at.has(), ["session-doc", "session-changes", "session-keep", "session-close"]);
+  host.state.layout = {
+    id: "root",
+    children: [{ id: "panel", hidden: true, children: [{ id: "panel-body", active: "files" }] }],
+  };
   at.press("changes");
   assert.equal(host.state.closed, "o1");
-  assert.equal(host.ran.at(-1)[1].mod, "tc-changes");
-  assert.equal(host.state.shared["tc-changes.tabFrom"].target, "k1");
+  assert.deepEqual(host.ran.at(-1), ["layout.show", { id: "panel" }], "at the right, and not in a tab of its own");
+  assert.equal(changeShown().target, "k1");
 });
 
 test("it has no doc or changes to open where there are none", () => {

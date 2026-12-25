@@ -27,7 +27,7 @@ import { FLOAT_PAD, ROW, TEXT, isDark, lookOf, raised } from "./shared/look.js";
 import { fadedIn, isStill, lit, pop } from "./shared/motion.js";
 import { forTheme } from "./shared/doc-images.js";
 import { plain } from "./shared/markdown.js";
-import { noPicture } from "./shared/page.js";
+import { noPicture, pictureBlock } from "./shared/page.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import {
   HANDLES,
@@ -79,6 +79,9 @@ const PER_LINE = 0.07,
   PER_PIXEL = PER_LINE / 21,
   PER_PINCH = 0.005;
 
+const waitingIn = (t, place) =>
+  place ? pictureBlock(t, "zoomed", place.width, place.height, true) : div().id("waits-zoomed");
+
 export class ImageView {
   // `view` is null while it's fitted, so it stays fitted when the pane changes size. `focus`
   // gives the page the keyboard, so Escape closes the image.
@@ -97,6 +100,7 @@ export class ImageView {
       set: null,
       among: null,
       loading: false,
+      waits: null, // How large one is that's taking long, for the block in its place.
       view: null,
       goal: null,
       drag: null,
@@ -646,11 +650,13 @@ export class ImageView {
                     ? image(path)
                         .max_w(room.width - 48)
                         .max_h(this.room.height - 48)
-                    : div()
-                        .max_w(Math.min(CAPTION, room.width - 48))
-                        .text_size(16)
-                        .text_color(t.muted)
-                        .child(noPicture(this.alt, this.src, this.loading)),
+                    : this.loading
+                      ? waitingIn(t, this.waits && fitted(this.waits, this.room))
+                      : div()
+                          .max_w(Math.min(CAPTION, room.width - 48))
+                          .text_size(16)
+                          .text_color(t.muted)
+                          .child(noPicture(this.alt, this.src)),
                 ),
         )
         .when(Boolean(caption.words && (path || this.loading)), (e) =>

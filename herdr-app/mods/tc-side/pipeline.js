@@ -279,6 +279,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
     const { ahead, sending, added, removed, lines, files, changed, loose = Boolean(added || removed) } = checkout.at,
       row = {
         checkout,
+        folder: checkout.at.checkout,
         name: checkout.at.checkout.split("/").at(-1),
         address: checkout.sessions[0].address,
         whose: checkout.sessions.map((s) => s.address),

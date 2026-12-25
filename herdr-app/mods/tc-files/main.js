@@ -163,7 +163,7 @@ import {
 } from "./shared/page.js";
 import { atMost } from "./shared/at-most.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
-import { imageCopier } from "./shared/doc-images.js";
+import { imageCopier, pictureIn, sameSize, waits } from "./shared/doc-images.js";
 import { floatBar } from "./shared/float-bar.js";
 import {
   WORDS_TALL,
@@ -188,8 +188,10 @@ import { Motion, NEXT, foldArrow, folderIcon, lights, pop } from "./shared/motio
 import { offersCopy } from "./shared/open-menu.js";
 import { goesTo, isFolder, isOtherAddress, mayBeFolder, openFile, partsOf } from "./shared/open-file.js";
 import { OUT_GAP, OUT_PX, openOut, outArrow } from "./shared/outward.js";
+import { changeFrom, openChange } from "./shared/open-changes.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
+import { Waits, codeBars, pageBars, rowBars } from "./shared/waits.js";
 import { Widths } from "./shared/widths.js";
 import { watchedPath } from "./shared/watched-path.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -462,6 +464,7 @@ const keeps = new KeepTyping("tc-files"); // What's typed stays through a reload
 export default class Files extends View {
   init(_props, cx) {
     this.motion = new Motion();
+    this.waits = { tree: new Waits(), matches: new Waits(), file: new Waits(), results: new Waits() };
     this.still = new HeldList();
     this.saved = new Map();
     this.repos = new Map();
@@ -469,6 +472,7 @@ export default class Files extends View {
     this.picker = new SessionPicker(cx);
     this.viewMenu = new Menu("view-menu", cx);
     this.pinned = null;
+    this.pressAt = null; // When the press was whose folder it stays on, or null.
     this.handle = cx.focus_handle();
     this.entries = new Map();
     this.folders = new Set();
@@ -632,6 +636,9 @@ export default class Files extends View {
 
   // The folder shown: the pinned session's, else the focused pane's.
   location() {
+    // Opened from what a press shows in Changes: that folder, for as long as the press lasts.
+    const press = changeFrom(this.pressAt);
+    if (press) return { cwd: press.folder, on: press.on ?? null, target: press.target };
     if (this.pinned) {
       const t = terminals().find((t) => t.address === this.pinned);
       if (isAgent(t) && t.cwd) return { cwd: t.cwd, on: machineOf(t.address), target: t.address };
@@ -665,8 +672,9 @@ export default class Files extends View {
     setShared(HANDOFF, null);
     if (Date.now() - handoff.at > 10000) return;
     const linked = handoff.from === "link"; // To a file on this computer whatever folder is shown. That stays, and so does a pinned session.
-    if (!linked) this.pinned = handoff.pinned ?? null;
-    if (handoff.location) this.lastFocus = handoff.location;
+    if (!linked) this.pressAt = handoff.press ?? null;
+    if (!linked && !this.pressAt) this.pinned = handoff.pinned ?? null;
+    if (handoff.location && !handoff.press) this.lastFocus = handoff.location;
     // A file from tc-changes' file header remembers where it came from, so Back returns there.
     const back =
       handoff.from === "changes"
@@ -700,15 +708,20 @@ export default class Files extends View {
   }
 
   pin(address, cx) {
+    this.pressAt = null;
     this.pinned = address;
     this.refresh(cx);
     cx.notify();
   }
 
+  // The session you pinned, which waits while a press's folder is shown.
+  picked() {
+    return changeFrom(this.pressAt) ? null : this.pinned;
+  }
   // Moves through "Follow the active pane" and then each session, wrapping.
   step(by, cx) {
     const order = [null, ...this.sessions().map((s) => s.address)];
-    const at = Math.max(0, order.indexOf(this.pinned));
+    const at = Math.max(0, order.indexOf(this.picked()));
     this.pin(order[(at + by + order.length) % order.length], cx);
   }
 
@@ -1089,10 +1102,12 @@ export default class Files extends View {
         const top = context.top;
         if (!this.current(context)) return;
         const marks = {};
+        let below = "";
         let covered = dirtyAtListing,
           ignored = top?.code === 0 ? this.ignored : new Set();
         if (top?.code === 0) {
           const [root, prefix = ""] = top.stdout.split(/\r?\n/);
+          below = prefix;
           // Below the checkout's root, the watch can't see the root's .gitignore change.
           const left =
             relist || prefix
@@ -1127,6 +1142,7 @@ export default class Files extends View {
         if (!this.current(context)) return;
         if (context.dirtyAt <= covered) context.dirtyAt = 0;
         this.marks = marks;
+        this.below = below; // This folder in its checkout, as "src/", for a file's changes.
         this.ignored = ignored;
         this.isRepo = top?.code === 0;
         this.error = null;
@@ -1486,16 +1502,17 @@ export default class Files extends View {
   showAs(view, cx) {
     const file = this.file,
       page = this.page;
-    if (!file || !isMarkdown(file.path) || file.long || (view === "page") === Boolean(page)) return;
-    let line = null;
-    if (page) {
+    if (!file || !isMarkdown(file.path) || file.long || (view === "page") === this.isPage()) return;
+    let line = file.line ?? null; // Before it's read, there's no other place to keep.
+    if (view === "code" && !page) this.asCode.add(file.abs);
+    else if (page) {
       const y = file.scroll.offset().y,
         tops = this.tops(),
         at = tops.findLastIndex((top) => top <= y + 1) - 1;
       line = y > 0 && at >= 0 ? page.starts[Math.min(at, page.starts.length - 1)] : null;
       this.asCode.add(file.abs);
     } else {
-      line = this.selectedLine();
+      if (this.code) line = this.selectedLine();
       this.asCode.delete(file.abs);
     }
     this.show({ ...file, line, mark: false, scroll: null }, cx);
@@ -1518,7 +1535,9 @@ export default class Files extends View {
     cx.notify();
     const drawn = () =>
       [null, ...page.blocks].every(
-        (block, i) => page.heights.has(i) && (block?.kind !== "image" || page.images.get(block.src)?.loading === false),
+        (block, i) =>
+          page.heights.has(i) &&
+          (block?.kind !== "image" || (page.images.get(block.src)?.loading === false && this.drawnAt?.pieces.has(i))),
       );
     for (let tries = 0; !drawn() && tries < 100; tries++) await cx.sleep(20);
     if (this.page === page) await scrollToTop(file.scroll, this.tops(), index + 1, cx);
@@ -1606,22 +1625,35 @@ export default class Files extends View {
     const { page, file } = this,
       known = page.images.get(block.src);
     if (known && !known.old) return known;
-    const asked = { ...known, old: false, loading: !known?.path };
+    const from = file.abs.replace(/\\/g, "/"),
+      asked = { ...(known?.path ? known : waits(block.src, from)), old: false };
     page.images.set(block.src, asked);
+    // It can be taller than it was, so where the pieces are waits for the next draw.
+    const put = (more, there = false) => {
+      const was = page.images.get(block.src);
+      page.images.set(block.src, more);
+      if (((!there || was.size) && sameSize(was.size, more.size)) || this.page !== page) return;
+      // Drawn again, and not forgotten: Herdr says how tall a piece is only when that changes.
+      page.blocks.forEach((b, i) => b.src === block.src && this.drawnAt?.pieces.delete(i + 1));
+    };
+    let now = asked;
     // Another machine's pictures can't be read from here.
     cx.spawn(async (cx) => {
       if (this.onOf(file)) await cx.sleep(0); // With nothing to wait for, this is still the draw that asked, when a redraw can't be.
       const copy = this.onOf(file)
         ? null
-        : await copyImage(block.src, file.abs.replace(/\\/g, "/"), (ms) => cx.sleep(ms)).catch(() => null);
-      if (page.images.get(block.src) === asked) page.images.set(block.src, { ...copy, loading: false });
-      // It's taller than its "Loading image…" was, so where the pieces are waits for the next draw.
-      if (copy?.path && !known?.path)
-        page.blocks.forEach((b, i) => {
-          if (b.src !== block.src) return;
-          page.was.set(i + 1, page.heights.get(i + 1));
-          page.heights.delete(i + 1);
-        });
+        : await pictureIn(
+            copyImage,
+            block.src,
+            from,
+            (ms) => cx.sleep(ms),
+            (more) => {
+              if (known?.path || page.images.get(block.src) !== now) return;
+              put((now = { ...now, ...more }));
+              cx.notify();
+            },
+          );
+      if (page.images.get(block.src) === now) put({ ...copy, loading: false }, true);
       cx.notify();
     });
     return asked;
@@ -1638,15 +1670,24 @@ export default class Files extends View {
     return [[from, from + lines[nth].length, t.match + "55"]];
   }
 
+  // Whether the open file shows as a page, or will once it's read.
+  isPage() {
+    const { file } = this;
+    return Boolean(this.page || (!this.code && !this.fileError && isMarkdown(file.path) && !this.asCode.has(file.abs)));
+  }
+  // Wide enough, a page has Docs' margins; in a narrow panel its text starts where the rows' does.
+  pageRoom() {
+    const width = this.fileWidth(),
+      pad = width < 480 ? 14 : 36,
+      column = Math.min(TEXT_WIDTH, width - 2 * pad);
+    return { pad, column, left: Math.round((width - column) / 2) };
+  }
+
   pageView(t, cx) {
     const { file, page } = this,
       zoom = settings().zoom ?? 1,
       marked = file.mark ? this.pieceOf(file.line) : null;
-    // Wide enough, a page has Docs' margins; in a narrow panel its text starts where the rows' does.
-    const width = this.fileWidth(),
-      pad = width < 480 ? 14 : 36,
-      column = Math.min(TEXT_WIDTH, width - 2 * pad),
-      left = Math.round((width - column) / 2);
+    const { pad, column, left } = this.pageRoom();
     const across = { left, column, reach: left - pad, past: left - pad, height: this.height };
     if (!page.title && !page.blocks.length) return notice("This file is empty", t.dim);
     const child = (i, el) =>
@@ -1785,6 +1826,23 @@ export default class Files extends View {
   recolorCode(t, cx) {
     if (!this.code || this.codeColors === JSON.stringify(syntaxColors(t))) return;
     this.show({ ...this.file, line: this.selectedLine() }, cx);
+  }
+
+  // What isn't committed of the open file, at the line you're on, where Changes is told to go by any press (shared/open-changes.js). Its ×
+  // comes back here. Null for a file with nothing to show.
+  changesOf(file) {
+    if (!file || file.back || !this.marks[file.path]) return null;
+    const { cwd, on, target } = this.location();
+    return () =>
+      openChange({
+        id: `file-${file.abs}`,
+        folder: cwd,
+        on,
+        target,
+        compare: "uncommitted",
+        path: `${this.below}${file.path}`,
+        line: this.selectedLine() ?? file.line ?? null,
+      });
   }
 
   // Closes the preview. One opened from tc-changes goes back there, to the same session and file.
@@ -2121,13 +2179,15 @@ export default class Files extends View {
     // Beside the list, Back only returns to what led here: a page's link or Changes.
     const goesBack = !this.columned() || Boolean(file.prev || file.back),
       pages = isMarkdown(file.path),
-      line = file.line > 1 && !this.page ? `:${file.line}` : "";
+      line = file.line > 1 && !this.page ? `:${file.line}` : "",
+      changes = this.changesOf(file);
     const full =
       this.fileWidth() -
       12 -
       2 * (goesBack ? 6 : 8) -
       (goesBack ? ROW + 2 : 0) -
       (pages ? SWITCH_WIDTH + 2 + 2 : 0) -
+      (changes ? ROW + 2 : 0) -
       EDITOR_WIDTH -
       2;
     // Beside the Page and Code switch a narrow panel keeps VS Code's icon alone, since its words left
@@ -2232,7 +2292,7 @@ export default class Files extends View {
                     { id: "page", label: "Page", tip: file.long ? "Too long to show as a page" : undefined },
                     { id: "code", label: "Code" },
                   ],
-                  this.page ? "page" : "code",
+                  this.isPage() ? "page" : "code",
                   t,
                   (as, cx) => {
                     this.showAs(as, cx);
@@ -2240,6 +2300,11 @@ export default class Files extends View {
                   },
                 ),
               ),
+          ),
+        )
+        .when(Boolean(changes), (e) =>
+          e.child(
+            iconButton("file-changes", "mods/tc-docs/git-branch.svg", true, t, changes, "See what changed in it"),
           ),
         )
         .child(
@@ -2325,29 +2390,52 @@ export default class Files extends View {
         ),
       )
       .child(
-        this.page
-          ? this.width
-            ? this.pageView(t, cx)
-            : div()
-          : this.code
-            ? // The inset keeps four-digit line numbers off the panel's edge and starts them
-              // where tc-changes' diff numbers start.
-              v_flex()
-                .flex_1()
-                .min_h(0)
-                .relative()
-                .child(
-                  Editor.new(this.code)
-                    .map(codeFont())
-                    .text_size(font.font_size)
-                    .line_height(`${codePitch()}px`)
-                    .flex_1()
-                    .min_h(0)
-                    .pl(10)
-                    .pt(6),
-                )
-                .when(Boolean(this.file.changed), (e) => e.child(this.reloadBar(t)))
-            : notice(this.fileError || "Loading file…", this.fileError ? t.muted : t.dim),
+        this.waits.file.look(!this.page && !this.code && !this.fileError, t.motion.cx).over(
+          "file-wait",
+          this.page
+            ? this.width
+              ? this.pageView(t, cx)
+              : div()
+            : this.code
+              ? // The inset keeps four-digit line numbers off the panel's edge and starts them
+                // where tc-changes' diff numbers start.
+                v_flex()
+                  .flex_1()
+                  .min_h(0)
+                  .relative()
+                  .child(
+                    Editor.new(this.code)
+                      .map(codeFont())
+                      .text_size(font.font_size)
+                      .line_height(`${codePitch()}px`)
+                      .flex_1()
+                      .min_h(0)
+                      .pl(10)
+                      .pt(6),
+                  )
+                  .when(Boolean(this.file.changed), (e) => e.child(this.reloadBar(t)))
+              : this.fileError
+                ? notice(
+                    this.fileError,
+                    t.muted,
+                    this.fileError === UNREADABLE &&
+                      textButton("file-again", "Try again", t, (cx) => {
+                        this.show(this.file, cx);
+                        cx.notify();
+                      }),
+                  )
+                : v_flex().flex_1(),
+          () =>
+            this.isPage()
+              ? pageBars(t, this.pageRoom())
+              : codeBars(t, {
+                  numbers: 1 + 4 * font.font_size * 0.6,
+                  left: 10 + 4 * font.font_size * 0.6,
+                  line: codePitch(),
+                  size: font.font_size,
+                  top: 6,
+                }),
+        ),
       );
   }
 
@@ -2361,6 +2449,7 @@ export default class Files extends View {
       if (this.root) this.repos.set(this.context.key, this.isRepo);
     }
     const waiting = !this.list || this.list.context !== this.context;
+    this.waits.matches.look(Boolean(quick && this.isRepo && waiting), t.motion.cx);
     const none = Boolean(quick && this.isRepo && !matches.length && !waiting && !this.list.failed);
     const note =
       quick && matches.length
@@ -2385,39 +2474,44 @@ export default class Files extends View {
         .min_h(0)
         .child(box)
         .child(
-          none
-            ? notice(
-                `No files match ${quoted(quick)}`,
-                t.muted,
-                textButton("quick-none", "Clear", t, (cx) => this.clearQuick(cx)),
-              )
-            : matches.length
-              ? this.scrollList(
-                  t,
-                  "files-matches",
-                  matches.length,
-                  (i) => matches[i].path,
-                  (range) => matches.slice(range.start, range.end).map((m, k) => this.matchRow(m, range.start + k, t)),
-                  (path, cx) => {
-                    this.quickAt = Math.max(
-                      0,
-                      matches.findIndex((m) => m.path === path),
-                    );
-                    this.show({ path }, cx);
-                    cx.notify();
-                  },
-                  this.matchScroll,
+          this.waits.matches.over(
+            "matches-wait",
+            none
+              ? notice(
+                  `No files match ${quoted(quick)}`,
+                  t.muted,
+                  textButton("quick-none", "Clear", t, (cx) => this.clearQuick(cx)),
                 )
-              : waiting
-                ? notice("Loading files…", t.dim)
-                : notice(
-                    "Couldn't list this repository's files",
-                    t.error,
-                    textButton("quick-again", "Try again", t, (cx) => {
-                      this.list = null;
-                      this.loadList(cx);
-                    }),
-                  ),
+              : matches.length
+                ? this.scrollList(
+                    t,
+                    "files-matches",
+                    matches.length,
+                    (i) => matches[i].path,
+                    (range) =>
+                      matches.slice(range.start, range.end).map((m, k) => this.matchRow(m, range.start + k, t)),
+                    (path, cx) => {
+                      this.quickAt = Math.max(
+                        0,
+                        matches.findIndex((m) => m.path === path),
+                      );
+                      this.show({ path }, cx);
+                      cx.notify();
+                    },
+                    this.matchScroll,
+                  )
+                : waiting
+                  ? v_flex().flex_1()
+                  : notice(
+                      "Couldn't list this repository's files",
+                      t.error,
+                      textButton("quick-again", "Try again", t, (cx) => {
+                        this.list = null;
+                        this.loadList(cx);
+                      }),
+                    ),
+            () => rowBars(t),
+          ),
         );
     }
     const rows = this.treeRows(),
@@ -2427,33 +2521,37 @@ export default class Files extends View {
       .min_h(0)
       .when(Boolean(box), (e) => e.child(box))
       .child(
-        moving
-          ? this.movingRows(moving, t)
-          : rows.length
-            ? this.scrollList(
-                t,
-                "files-tree",
-                rows.length,
-                (i) => rows[i].path,
-                (range) => rows.slice(range.start, range.end).map((row) => this.treeRow(row, t)),
-                (path, cx) => {
-                  const row = rows.find((r) => r.path === path);
-                  if (row) this.press(row, cx);
-                },
-                this.treeScroll,
-              )
-            : this.error
-              ? notice(
-                  failed("Couldn't read this folder", this.error),
-                  t.error,
-                  textButton("files-again", "Try again", t, (cx) => {
-                    this.context.dirtyAt = Date.now();
-                    this.refresh(cx);
-                  }),
+        this.waits.tree.look(this.loading && !rows.length && !this.error, t.motion.cx).over(
+          "tree-wait",
+          moving
+            ? this.movingRows(moving, t)
+            : rows.length
+              ? this.scrollList(
+                  t,
+                  "files-tree",
+                  rows.length,
+                  (i) => rows[i].path,
+                  (range) => rows.slice(range.start, range.end).map((row) => this.treeRow(row, t)),
+                  (path, cx) => {
+                    const row = rows.find((r) => r.path === path);
+                    if (row) this.press(row, cx);
+                  },
+                  this.treeScroll,
                 )
-              : this.loading
-                ? notice("Loading files…", t.dim)
-                : notice(this.root ? "This folder is empty" : "No folder to show files from", t.muted),
+              : this.error
+                ? notice(
+                    failed("Couldn't read this folder", this.error),
+                    t.error,
+                    textButton("files-again", "Try again", t, (cx) => {
+                      this.context.dirtyAt = Date.now();
+                      this.refresh(cx);
+                    }),
+                  )
+                : this.loading
+                  ? v_flex().flex_1()
+                  : notice(this.root ? "This folder is empty" : "No folder to show files from", t.muted),
+          () => rowBars(t),
+        ),
       )
       .when(this.limited, (e) =>
         e.child(
@@ -2505,40 +2603,48 @@ export default class Files extends View {
         e.child(div().id("search-summary").flex_none().px(14).pt(10).text_color(t.dim).child(figures(note, TEXT))),
       )
       .child(
-        r?.error
-          ? notice(r.error, t.error)
-          : r?.rows?.length
-            ? this.scrollList(
-                t,
-                "search-results",
-                r.rows.length,
-                (i) => (r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`),
-                (range) => r.rows.slice(range.start, range.end).map((row) => this.searchRow(row, t, size)),
-                (key, cx) => {
-                  const hit = r.rows.find((row) => row.hit && `h:${row.path}:${row.hit.line}` === key);
-                  if (hit) {
-                    this.show({ path: hit.path, line: hit.hit.line, mark: r.query }, cx);
-                    cx.notify();
-                  }
-                },
-                this.searchScroll,
+        this.waits.results.look(Boolean(r?.searching && !r.rows?.length), t.motion.cx).over(
+          "results-wait",
+          r?.error
+            ? notice(
+                r.error,
+                t.error,
+                textButton("search-again", "Try again", t, (cx) => this.search(cx)),
               )
-            : none
-              ? notice(
-                  `Nothing in these files matches ${quoted(r.query)}`,
-                  t.muted,
-                  textButton("search-none", "Clear", t, (cx) => this.clearSearch(cx)),
+            : r?.rows?.length
+              ? this.scrollList(
+                  t,
+                  "search-results",
+                  r.rows.length,
+                  (i) => (r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`),
+                  (range) => r.rows.slice(range.start, range.end).map((row) => this.searchRow(row, t, size)),
+                  (key, cx) => {
+                    const hit = r.rows.find((row) => row.hit && `h:${row.path}:${row.hit.line}` === key);
+                    if (hit) {
+                      this.show({ path: hit.path, line: hit.hit.line, mark: r.query }, cx);
+                      cx.notify();
+                    }
+                  },
+                  this.searchScroll,
                 )
-              : notice(
-                  !r
-                    ? this.isRepo
-                      ? "Searches every file Git doesn't ignore. Capitals don't matter."
-                      : this.root
-                        ? "Search only works in a Git repository"
-                        : "No folder to search"
-                    : "",
-                  t.dim,
-                ),
+              : none
+                ? notice(
+                    `Nothing in these files matches ${quoted(r.query)}`,
+                    t.muted,
+                    textButton("search-none", "Clear", t, (cx) => this.clearSearch(cx)),
+                  )
+                : notice(
+                    !r
+                      ? this.isRepo
+                        ? "Searches every file Git doesn't ignore. Capitals don't matter."
+                        : this.root
+                          ? "Search only works in a Git repository"
+                          : "No folder to search"
+                      : "",
+                    t.dim,
+                  ),
+          () => rowBars(t),
+        ),
       )
       .when(Boolean(r?.limited), (e) =>
         e.child(
@@ -2560,7 +2666,7 @@ export default class Files extends View {
     const { target, cwd } = this.location(),
       here = { target, folder: this.root ?? cwd },
       sessions = this.sessions();
-    const pickerPx = this.picker.px(sessions, this.pinned, here),
+    const pickerPx = this.picker.px(sessions, this.picked(), here),
       menuPx = (label) => MENU_BUTTON_PX + textPx(label, TEXT);
     const room = this.width - 12 - switchPx(Object.values(VIEWS)) - menuPx("View") - 2 * HEADER_GAP;
     // In a panel too narrow for the session's name beside them, Files and Search head the View menu,
@@ -2589,7 +2695,7 @@ export default class Files extends View {
           .overflow_hidden()
           .gap(HEADER_GAP)
           .child(
-            this.picker.render(t, sessions, this.pinned, here, {
+            this.picker.render(t, sessions, this.picked(), here, {
               room: !this.width ? undefined : merged ? this.width - 12 - menuPx(VIEWS[this.view]) - HEADER_GAP : room,
               width: this.width,
               onPin: (address, cx) => this.pin(address, cx),

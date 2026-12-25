@@ -24,7 +24,10 @@ const BESIDE = 12,
   RISE = 6;
 // As tall as one gets, about 22 lines, or half of a window that's taller than two of them, and the room it leaves above and below in a
 // shorter one. What says more scrolls inside, since a card past the window's edge hides its end with no way to reach it.
+// `MOST` is where that half stops, about 35 lines: half of a 4K window is over 1,000px, so a long card there never scrolled and stood as a
+// column down the screen, too much to take in at a glance. A picture on top counts, down to the room its words keep.
 const TALL = 480,
+  MOST = 720,
   CLEAR = 16,
   PAD_X = 14,
   PAD_Y = 10; // Less than at the sides, since a line of words has room of its own over and under it, so by eye they're the same.
@@ -74,11 +77,17 @@ const wheels = (id, scroll, over = 0) =>
 
 // How tall the window is, or 0 when that can't be told.
 const windowTall = () => Math.floor((globalThis.window?.viewport_size?.().height ?? 0) / (settings()?.zoom ?? 1));
-// `over` is how tall what stands above the words is, and `tall` how tall this one gets: half a tall window, unless it says.
+// `over` is how tall what stands above the words is, and `tall` how tall this one gets: half a tall window up to `MOST`, unless it says.
 const tallest = (over = 0, tall = null) => {
   const high = windowTall();
   return high
-    ? Math.max(120, Math.min(tall ?? Math.max(TALL, Math.floor(high / 2)), high - 2 * CLEAR - over))
+    ? Math.max(
+        120,
+        Math.min(
+          tall ?? Math.min(Math.max(LEAST, MOST - over), Math.max(TALL, Math.floor(high / 2))),
+          high - 2 * CLEAR - over,
+        ),
+      )
     : (tall ?? TALL);
 };
 // And no taller than the roomier side of `box`, or it would cover the row it's about. With hardly any room there for its words, under
@@ -427,6 +436,7 @@ export class HoverCards {
                 .children(
                   scrollBar(t, `${id}-says`, scroll, {
                     ends: top && foot ? 0 : FLOAT_PAD,
+                    stays: true,
                     fades: t.popover,
                   }),
                 ),

@@ -38,11 +38,12 @@ import { appsIn } from "./harness.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { offersCopy } from "./open-menu.js";
 import { isOtherAddress, isWhole, openOrSay, partsOf, pathIn } from "./open-file.js";
-import { OUT_GAP, isOut, isWeb, openOut, outArrow } from "./outward.js";
+import { OUT_GAP, isOut, isWeb, openOut, outArrow, outAtEnd } from "./outward.js";
 import { copyButton, withButton } from "./page.js";
 import { NAME_GAP } from "./session-line.js";
 import { inRepo, projectIn, withProject } from "./projects.js";
 import { tipOn } from "./tip.js";
+import { decisionsIn } from "./stories.js";
 import { ownTitle } from "./titles.js";
 import { typeInto } from "./type-into.js";
 import { job } from "./stalls.js";
@@ -83,6 +84,14 @@ const logHeld = () => {
   return now;
 };
 
+// A log nobody has written to is empty. One that's there and can't be read isn't, and whoever asked is told.
+const noneYet = async (error) => {
+  const at = dir().lastIndexOf("/"),
+    beside = await fs.readdir(dir().slice(0, at)).catch(() => []);
+  if (beside.some((file) => (typeof file === "string" ? file : file.name) === dir().slice(at + 1))) throw error;
+  return [];
+};
+
 // The log's lines, read again as it grows.
 export class LogReader {
   // `days` is how many of the newest days that have anything are read, and one more, since a push in
@@ -103,7 +112,7 @@ export class LogReader {
     const asked = this.days,
       { read } = this.held,
       most = (this.held.most = Math.max(this.held.most, asked));
-    const files = (await fs.readdir(dir()).catch(() => []))
+    const files = (await fs.readdir(dir()).catch(noneYet))
       .map((file) => (typeof file === "string" ? file : file.name))
       .filter((name) => name.endsWith(".jsonl") && dayIn(name))
       .sort();
@@ -154,6 +163,75 @@ export class LogReader {
     }
   }
 
+  // What the log says, worked out once for all who read as many days of it. In a `hurry` is one with nothing on screen yet.
+  async said(cx, hurry = false) {
+    const { asked, days, before } = await this.byDay(cx),
+      { worked, under } = this.held,
+      isThese = (one) => one?.days.length === days.length && one.days.every((lines, i) => lines === days[i]),
+      known = () => (isThese(worked.get(asked)) ? worked.get(asked).said : null);
+    if (known()) return known();
+    const run = under.get(asked);
+    if (isThese(run)) {
+      run.hurry ||= hurry;
+      // Never on a promise of the panel that works it out, which can close midway. A clock that was set back counts as gone too.
+      const goesOn = () => under.get(asked) === run && Date.now() >= run.at && Date.now() - run.at < GONE_MS;
+      while (goesOn()) await cx.sleep(20);
+      if (known()) return known();
+      if (under.get(asked) !== run) return this.said(cx, hurry); // The log has more by now, and another works that out.
+    }
+    const mine = { days, at: Date.now(), hurry },
+      began = Date.now(),
+      steps = this.workedOut(days, before);
+    under.set(asked, mine);
+    let said;
+    for (let isDone = false; !isDone;) {
+      const { busy, rest } = mine.hurry || Date.now() - began > CALM_MOST ? FAST : CALM;
+      job("what the log says", () => {
+        const from = Date.now();
+        do ({ done: isDone, value: said } = steps.next());
+        while (!isDone && Date.now() - from < busy);
+      });
+      if (!isDone) await cx.sleep(rest);
+      mine.at = Date.now();
+    }
+    if (under.get(asked) !== mine) return said; // A newer look is what's kept.
+    under.delete(asked);
+    worked.delete(asked);
+    worked.set(asked, { days, said });
+    if (worked.size > WORKED_MOST) worked.delete(worked.keys().next().value);
+    return said;
+  }
+  *workedOut(days, before) {
+    const lines = days.flat(),
+      closes = lines.filter(({ closed }) => closed),
+      from = this.from(before),
+      entries = (yield* entriesInSteps(lines)).filter((entry) => !from || entry.at >= from);
+    yield;
+    const apps = appsIn(lines), // A session's closing line can say its harness and add no entry.
+      pushes = pushesIn(lines),
+      asks = asksOf(lines);
+    yield;
+    const decisions = yield* decisionsIn(entries, asks);
+    const summaries = summariesOf(lines),
+      answers = answersOf(lines),
+      links = linksIn(lines);
+    yield;
+    return {
+      entries,
+      pushes,
+      asks,
+      decisions,
+      answers,
+      summaries,
+      closes,
+      apps,
+      links,
+      since: from,
+      more: Boolean(before),
+      told: JSON.stringify([...apps.names, ...pushes, ...asks, ...summaries, closes.length, closes.at(-1)?.at]),
+    };
+  }
+
   // Watching starts again before each load, so an entry written during one isn't missed.
   async watch(cx, load) {
     const watching = (this.watching = (this.watching ?? 0) + 1), // Started again, the one before stops at its next step.
@@ -194,86 +272,20 @@ export class ActivityLog extends LogReader {
     this.entries = [];
     this.pushes = new Map();
     this.asks = [];
+    this.decisions = []; // Each once (stories.js), with those sent back, which today.js leaves out.
     this.heard = new Heard();
     this.summaries = new Map();
     this.closes = []; // Each session's closing messages, which say when it was at work.
     this.apps = appsIn([]);
     this.more = false;
     this.ready = false;
-  }
-
-  // What the log says, worked out once for all who read as many days of it.
-  async said(cx) {
-    const { asked, days, before } = await this.byDay(cx),
-      { worked, under } = this.held,
-      isThese = (one) => one?.days.length === days.length && one.days.every((lines, i) => lines === days[i]),
-      known = () => (isThese(worked.get(asked)) ? worked.get(asked).said : null);
-    if (known()) return known();
-    const run = under.get(asked);
-    const hurry = !this.ready || asked !== this.shownDays; // It has nothing on screen, or not all that's asked for.
-    if (isThese(run)) {
-      run.hurry ||= hurry;
-      // Never on a promise of the panel that works it out, which can close midway. A clock that was set back counts as gone too.
-      const goesOn = () => under.get(asked) === run && Date.now() >= run.at && Date.now() - run.at < GONE_MS;
-      while (goesOn()) await cx.sleep(20);
-      if (known()) return known();
-      if (under.get(asked) !== run) return this.said(cx); // The log has more by now, and another works that out.
-    }
-    const mine = { days, at: Date.now(), hurry },
-      began = Date.now(),
-      steps = this.workedOut(days, before);
-    under.set(asked, mine);
-    let said;
-    for (let isDone = false; !isDone;) {
-      const { busy, rest } = mine.hurry || Date.now() - began > CALM_MOST ? FAST : CALM;
-      job("what the log says", () => {
-        const from = Date.now();
-        do ({ done: isDone, value: said } = steps.next());
-        while (!isDone && Date.now() - from < busy);
-      });
-      if (!isDone) await cx.sleep(rest);
-      mine.at = Date.now();
-    }
-    if (under.get(asked) !== mine) return said; // A newer look is what's kept.
-    under.delete(asked);
-    worked.delete(asked);
-    worked.set(asked, { days, said });
-    if (worked.size > WORKED_MOST) worked.delete(worked.keys().next().value);
-    return said;
-  }
-  *workedOut(days, before) {
-    const lines = days.flat(),
-      closes = lines.filter(({ closed }) => closed),
-      from = this.from(before),
-      entries = (yield* entriesInSteps(lines)).filter((entry) => !from || entry.at >= from);
-    yield;
-    const apps = appsIn(lines), // A session's closing line can say its harness and add no entry.
-      pushes = pushesIn(lines),
-      asks = asksOf(lines);
-    yield;
-    const summaries = summariesOf(lines),
-      answers = answersOf(lines),
-      links = linksIn(lines);
-    yield;
-    return {
-      entries,
-      pushes,
-      asks,
-      answers,
-      summaries,
-      closes,
-      apps,
-      links,
-      since: from,
-      more: Boolean(before),
-      told: JSON.stringify([...apps.names, ...pushes, ...asks, ...summaries, closes.length, closes.at(-1)?.at]),
-    };
+    this.failed = false; // Whether the last look couldn't read it. The next one comes by itself.
   }
 
   async load(cx) {
     const turn = (this.turn = (this.turn ?? 0) + 1), // A later look can be done first.
       asked = this.days,
-      said = await this.said(cx),
+      said = await this.said(cx, !this.ready || asked !== this.shownDays), // Not all that's asked for is on screen.
       { entries } = said;
     if (turn >= (this.shown ?? 0)) this.shownDays = asked;
     if (
@@ -303,10 +315,19 @@ export class ActivityLog extends LogReader {
       const began = (this.began = Date.now());
       try {
         await this.load(cx);
+        this.fails(false, cx);
+      } catch (error) {
+        this.fails(true, cx);
+        throw error;
       } finally {
         if (this.began === began) this.began = null;
       }
     });
+  }
+  fails(failed, cx) {
+    if (this.failed === failed) return;
+    this.failed = failed;
+    cx.notify();
   }
   // `asks`, with what you've answered and what a session is on. A doc can run out of questions, and a session start, with nothing new in the
   // log, so a draw calls this too.
@@ -450,7 +471,8 @@ const proofOf = ({ kind, links }) => {
     commits = links.filter(isCommit);
   return kind === "wrong" ? (runs.length ? runs : commits).slice(-LINKS) : (commits.length ? commits : runs).slice(-1);
 };
-// `address` is the session it came from, for as long as that one runs, and `leaving` is done before going there.
+// `address` is the session it came from, for as long as that one runs, and `leaving` is done before going there. As { stays, leaves }:
+// what opens in Herdr, and what goes out to another program (outward.js).
 export function linksOf(t, id, entry, address = null, leaving = () => {}) {
   const proof = proofOf(entry),
     links = [...entry.links.filter((link) => !isCommit(link) && !isRun(link)).slice(0, LINKS - proof.length), ...proof];
@@ -490,9 +512,8 @@ export function linksOf(t, id, entry, address = null, leaving = () => {}) {
         },
       ).flex_none(),
     );
-  // The faint proof stays last.
-  drawn.splice(entry.kind === "wrong" ? drawn.length : drawn.length - proof.length, 0, ...ways);
-  return drawn;
+  const those = (out) => drawn.filter((_link, i) => isOut(links[i]) === out);
+  return { stays: [...those(false), ...ways], leaves: those(true) };
 }
 
 // The story's lines, each a paragraph of its own.
@@ -591,5 +612,10 @@ export const whose = (entry, usual = null) =>
     : entry.repo && !(usual && projectIn(entry) === usual)
       ? `in ${entry.repo}`
       : "";
-// Where an entry goes on to, on a row under its story, or no row at all with nowhere to go.
-export const linkRow = (links) => (links.length ? [h_flex().gap_x(14).flex_wrap().children(links)] : []);
+// Where an entry goes on to, on a row under its story, or no row at all with nowhere to go: its report first, where it has one, then
+// `linksOf`'s.
+const LINKS_GAP = 14;
+export function linkRow(report, { stays, leaves }) {
+  const links = outAtEnd([report, ...stays].filter(Boolean), leaves, LINKS_GAP);
+  return links.length ? [h_flex().w_full().gap_x(LINKS_GAP).flex_wrap().children(links)] : [];
+}

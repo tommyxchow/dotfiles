@@ -21,6 +21,7 @@ import { laterThan } from "./shared/home-data.js";
 import { isShipped } from "./shared/steps-view.js";
 import { StepTimes } from "./step-times.js";
 import { stepState } from "./shared/work-states.js";
+import { changeOf, showsCode } from "./shared/work-rows.js";
 
 // The color a row's state takes, by its name: trouble has the one that says something went wrong, everywhere.
 // By name, for Home to draw in its own theme.
@@ -43,6 +44,7 @@ function plainLines(row, steps) {
       code: one.state === "joined" ? one.into : null,
       counts: ["lines", "push"].includes(one.state) ? counted(countsOf(one)) : null,
       url: one.url,
+      change: showsCode(one) ? changeOf(one) : null,
     });
   const rest = (row ? [row, ...row.also] : [])
     .filter((one) => !ci || one.number || one.url !== ci.url || !one.url)
@@ -176,7 +178,11 @@ export class Work {
       const address = left.url ? null : (whose[0] ?? left.address);
       if (!owner)
         this.loose.push({ ...left, address, by, opens: running.has(address) ? nameOf(running.get(address)) : null });
-      this.all.push({ row: { ...left, address }, owner, by });
+      this.all.push({
+        row: { ...left, address, opens: running.has(address) ? nameOf(running.get(address)) : null },
+        owner,
+        by,
+      });
     }
     // When each one's step label last changed, and when it last went `back` to the start, which a later step keeps. One that was there from the start could be from any time.
     let changed = false;

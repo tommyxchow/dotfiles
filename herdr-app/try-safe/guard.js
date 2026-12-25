@@ -65,10 +65,11 @@ export function guard(world = globalThis) {
   world.__clipboard_write_text = copy;
   world.__clipboard_read_text = () => copied;
   const real = world.__host_async_call,
-    call = async (from, name, ...args) => {
-      if (held && later && (READS.test(name) || (name === "hc" && ASKS.test(args[0]?.[0])))) await later(held);
-      return real(from, name, ...args);
-    };
+    // What Herdr gives back goes on as it is, since a folder's watch has a `cancel` of its own.
+    call = (from, name, ...args) =>
+      held && later && (READS.test(name) || (name === "hc" && ASKS.test(args[0]?.[0])))
+        ? later(held).then(() => real(from, name, ...args))
+        : real(from, name, ...args);
   world.__host_async_call = (from, name, ...args) => {
     if (
       from === "herdr" &&

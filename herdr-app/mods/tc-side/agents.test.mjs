@@ -271,6 +271,110 @@ test("helpers show until you fold them, except one that needs you, which always 
   assert.ok(rows("blocked", true).includes("helper-t1-t2"));
 });
 
+test("the column with an agent's status and steps is as wide in every row, whatever else is in it", async () => {
+  const names = ["plain", "helped", "folded", "pinned", "far"],
+    address = (name) => (name === "far" ? "studio-mac/far" : name);
+  reset({
+    agents: names.map((name) => agent(address(name), "working", { pinned: name === "pinned" })),
+    terminals: [
+      ...names.map((name) => ({ address: address(name), state: "live", status: "working" })),
+      ...["helped", "folded"].map((parent) => ({ address: `${parent}-kid`, state: "live", parent, status: "working" })),
+    ],
+    spaces: space(names.map((name) => `tab-${address(name)}`)),
+    localStorage: { "helpers.folded": JSON.stringify({ folded: true }) },
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    { STEPS } = await loadMod("../shared/steps.js"),
+    list = new AgentList(context().cx, false),
+    steps = STEPS.map((step, i) => ({ ...step, at: i < 1 ? "done" : i === 1 ? "now" : "ahead" }));
+  list.work = { of: () => ({ steps }), look() {}, shippedAt: () => null };
+  const ids = [...names.map(address), "helped-kid"];
+  let drawn = 0;
+  // As the sidebar is dragged from its narrowest to its widest.
+  for (let width = 180; width <= 480; width += 3) {
+    list.width = width;
+    const rows = list.rows(theme()),
+      wide = (id) => rows.map((row) => find(row, id)).find(Boolean);
+    // One with too little room, like a helper further in, has no steps at all.
+    const lines = ids.map((id) => wide(`steps-${id}`)).flatMap((el) => (el ? [style(el, "w")] : []));
+    assert.ok(new Set(lines).size <= 1, `the steps at ${width}: ${lines}`);
+    if (width > 340) drawn = Math.max(drawn, lines.length);
+    const marks = names.map((name) => style(wide(`mark-${address(name)}`), "w"));
+    assert.equal(new Set(marks).size, 1, `the words at ${width}: ${marks}`);
+  }
+  assert.equal(drawn, ids.length, "each was there to compare");
+});
+
+test("a crowded row keeps room for its name: the project goes, and the machine moves to the line under it", async () => {
+  const far = "studio-mac/far";
+  reset({
+    agents: [agent(far, "working", { title: "Nav flicker" })],
+    terminals: [
+      { address: far, state: "live", status: "working" },
+      { address: `${far}-kid`, state: "live", parent: far, status: "working" },
+    ],
+    spaces: space([`tab-${far}`]),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    { textPx } = await loadMod("../shared/lines.js"),
+    list = new AgentList(context().cx, false),
+    seen = new Set();
+  for (let width = 334; width <= 480; width += 2) {
+    list.width = width;
+    const row = list
+        .rows(theme())
+        .map((row) => find(row, `agent-${far}`))
+        .find(Boolean),
+      machine = find(row, `machine-${far}`),
+      room = width - 32, // The made-up program has no icon.
+      column = style(find(row, `mark-${far}`), "w"),
+      // The fold and the free width after it, the pin's slot and the column, each with 8 before it.
+      left =
+        room -
+        48 -
+        8 -
+        26 -
+        8 -
+        column -
+        (machine ? Math.min(Math.ceil(textPx("studio-mac", 13)), Math.round(width / 5)) + 8 : 0);
+    assert.ok(left >= 56, `${left} for the name at ${width}`);
+    if (!machine) assert.match(text(find(row, `status-${far}`)), /studio-mac/, `it's under the name at ${width}`);
+    seen.add(Boolean(machine));
+  }
+  assert.equal(seen.size, 2, "both were there to compare");
+  // The project's words come last.
+  const beside = (width, more) => {
+    list.width = width;
+    return list.besideName("Nav flicker", {
+      room: width - 54,
+      project: "in dotfiles",
+      machine: null,
+      folds: false,
+      ...more,
+    });
+  };
+  assert.deepEqual(beside(429, {}), { far: false, near: true });
+  assert.deepEqual(beside(340, { folds: true }), { far: false, near: false });
+  assert.deepEqual(beside(380, { machine: "studio-mac" }), { far: true, near: false });
+});
+
+test("a helper that needs you is said whole before its steps are drawn beside it", async () => {
+  const kid = "kid";
+  reset({ agents: [], terminals: [{ address: kid, state: "live", parent: "t1", status: "blocked" }], spaces: [] });
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    { STEPS } = await loadMod("../shared/steps.js"),
+    list = new AgentList(context().cx, false);
+  list.work = { of: () => ({ steps: STEPS.map((step, i) => ({ ...step, at: i ? "ahead" : "now" })) }), look() {} };
+  list.says = () => "Allow the migration?";
+  list.width = 340;
+  const steps = (room) => Boolean(find(list.status(theme(), { address: kid }, "blocked", { room }), `steps-${kid}`));
+  assert.deepEqual([steps(220), steps(229)], [false, false], "with 130 for the steps there isn't room for both");
+  const line = (status) =>
+    text(find(list.status(theme(), { address: kid }, status, { room: 220, machine: "studio-mac" }), `says-${kid}`));
+  assert.equal(line("blocked"), "Allow the migration? · studio-mac", "the question comes first");
+  assert.equal(line("working"), "studio-mac · Allow the migration?");
+});
+
 // A second space, with no agent in it, so there is something to group by.
 const OTHER = { id: "s2", name: "web", tabs: [] };
 

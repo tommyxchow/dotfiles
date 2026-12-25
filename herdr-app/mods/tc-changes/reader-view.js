@@ -38,7 +38,7 @@ import {
 import { rowText, rowTint } from "./row-text.js";
 import { Counted, drawPiece, pageFont, reading, titled, titleSize, topsOf } from "./shared/page.js";
 import { hash, resolvePath, sectionOf } from "./shared/markdown.js";
-import { imageCopier } from "./shared/doc-images.js";
+import { imageCopier, pictureIn, waits } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, day, momentTip, thousands } from "./shared/format.js";
 import { folderIn, textPx } from "./shared/lines.js";
@@ -48,7 +48,8 @@ import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
 import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { floatBar, floatCorner, floatSteps } from "./shared/float-bar.js";
-import { TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
+import { CARD_RADIUS, TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
+import { bar, block, fainter } from "./shared/skeleton.js";
 import { foldArrow, gapArrow, lights, putOut } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { goesTo, isFolder, isOtherAddress, mayBeFolder, openOrSay, partsOf } from "./shared/open-file.js";
@@ -68,6 +69,7 @@ const AFTER = 96; // Under the last item, so the floating bar never covers it.
 const ABOVE = 72; // What a step to a change leaves above it, about two lines of what leads up to it.
 const PULL_WAIT = 1500,
   PULL_AGAIN = 10 * 60000; // GitHub answers in under a second, and its text rarely changes.
+const PATIENCE = 2000; // How long the words over a page wait for what is under them.
 const TAIL = 400000; // The end of a session's transcript: its last message, past a long run of tool output.
 const COMMAND_MOST = 8000; // Characters of paths in one git command. Windows stops at 32,767.
 const FAILS = 20; // Failed answers split before giving up. One bad file among a hundred takes seven.
@@ -149,6 +151,12 @@ export class Reader {
     } while (this.quotesAnother(summary));
     this.askedOf = null; // Answered, by whichever session was the one shown by then.
     if (known && JSON.stringify(summary) === JSON.stringify(page.summary)) return;
+    // The first time, the files' own changes come with the words over them, so a page that's up doesn't fill in under your eyes. Past
+    // PATIENCE the words are worth having alone.
+    if (!page && reading) {
+      await Promise.race([reading.catch(() => {}), cx.sleep(PATIENCE)]);
+      if (!still()) return;
+    }
     // Herdr reports a size only when it isn't what that id's last was, so a new page needs ids of its own.
     if (!page)
       page = this.page = {
@@ -218,7 +226,7 @@ export class Reader {
           "-c",
           "core.quotePath=false",
           "diff",
-          ...(base ? [base.sha] : []),
+          ...(base ? [base.sha, ...(base.to ? [base.to] : [])] : []),
           ...flags,
           ...DIFF_FORMAT,
           "--",
@@ -258,7 +266,7 @@ export class Reader {
         some.map((file) => {
           return diffs.has(file.path) && before.get(file.path)?.sig === signed(file)
             ? undefined
-            : readTextFile(under(root, file.path), { on }).catch(() => null);
+            : this.panel.textOf(file.path);
         }),
       );
       if (!still()) return null;
@@ -299,17 +307,23 @@ export class Reader {
     const { panel } = this,
       { root, on, base, branch, hasHead, options } = panel,
       { compare } = options;
-    const ahead = compare === "branch" && base?.ahead > 0;
+    const unpushed = compare === "unpushed",
+      ahead = (unpushed || compare === "branch") && base?.ahead > 0;
     const log = hasHead
       ? await exec(
           "git",
-          ["--no-optional-locks", "log", `--format=${COMMIT_FORMAT}`, ...(ahead ? [`${base.sha}..HEAD`] : ["-1"])],
+          [
+            "--no-optional-locks",
+            "log",
+            `--format=${COMMIT_FORMAT}`,
+            ...(!ahead ? ["-1"] : unpushed ? ["HEAD", "--not", "--remotes"] : [`${base.sha}..HEAD`]),
+          ],
           { cwd: root, on },
         ).catch(() => null)
       : null;
     const all = log?.code === 0 ? parseCommits(log.stdout) : [],
       commits = ahead || compare === "last" ? all : [];
-    const pull = ahead && !on ? await this.readPull(root, branch, first, cx) : null;
+    const pull = ahead && !unpushed && !on ? await this.readPull(root, branch, first, cx) : null;
     const { target } = panel.location(),
       said = commits.length ? null : await this.readSaid(target, all[0]?.at ?? 0);
     return {
@@ -322,6 +336,7 @@ export class Reader {
         session: said?.session,
         loose: panel.loose ?? 0,
       }),
+      compare,
       of: commits.length || pull ? undefined : target,
     };
   }
@@ -610,6 +625,7 @@ export class Reader {
   goToWanted() {
     const { path, line } = this.want,
       { sections, files } = this.page;
+    if (files !== this.panel.files) return; // Still the page of what was compared before, which may not have it.
     if (line !== null && !sections.has(path) && shownHere(files).some((file) => file.path === path)) return;
     this.want = null;
     this.jump(this.nearest(path, line));
@@ -731,7 +747,7 @@ export class Reader {
   barState() {
     const at = this.changeAt(),
       path = this.place()?.path;
-    return path ? `${Math.max(0, at)}|${path}` : "";
+    return path ? `${Math.max(0, at)}|${path}|${this.landed?.path ?? ""}` : ""; // With the file whose own bar is lit.
   }
 
   // ---- drawing
@@ -741,17 +757,28 @@ export class Reader {
       id = `${path}|${block.src}`,
       known = page.images.get(id);
     if (known && !known.old) return known;
-    const asked = { ...known, old: false, loading: !known?.path };
+    const from = !panel.on && path ? under(panel.root, path) : null;
+    let now = { ...(known?.path || !from ? { ...known, loading: !known?.path } : waits(block.src, from)), old: false };
+    const asked = now;
     page.images.set(id, asked);
     cx.spawn(async (cx) => {
       // Another machine's pictures can't be read from here. With nothing to wait for, this is still
       // the draw that asked, when a redraw can't be.
-      if (panel.on || !path) await cx.sleep(0);
+      if (!from) await cx.sleep(0);
       const copy =
-        panel.on || !path
-          ? null
-          : await copyImage(block.src, under(panel.root, path), (ms) => cx.sleep(ms)).catch(() => null);
-      if (page.images.get(id) === asked) page.images.set(id, { ...copy, loading: false });
+        from &&
+        (await pictureIn(
+          copyImage,
+          block.src,
+          from,
+          (ms) => cx.sleep(ms),
+          (more) => {
+            if (known?.path || page.images.get(id) !== now) return;
+            page.images.set(id, (now = { ...now, ...more }));
+            cx.notify();
+          },
+        ));
+      if (page.images.get(id) === now) page.images.set(id, { ...copy, loading: false });
       cx.notify();
     });
     return asked;
@@ -1050,8 +1077,51 @@ export class Reader {
     );
   }
 
+  // The page before it's read: its title and what that's from, the list of its files, and the first one's change.
+  bars(t) {
+    const { left, column } = this.across(),
+      size = titleSize(column);
+    return v_flex()
+      .pl(left)
+      .w(left + column)
+      .child(div().h(32))
+      .child(bar(t, Math.min(column * 0.6, 340), size, Math.round(size * 1.15)))
+      .child(div().h(8))
+      .child(bar(t, Math.min(column * 0.5, 270), TEXT, Math.round(TEXT * 1.5)))
+      .child(div().h(38))
+      .child(
+        h_flex()
+          .justify_between()
+          .child(bar(t, 58, 18, 26))
+          .child(bar(t, 60, TEXT, 26)),
+      )
+      .child(div().h(4))
+      .children(
+        [220, 96, 64, 140, 88].map((wide, i) =>
+          fainter(h_flex(), i * 0.7)
+            .h(32)
+            .gap(8)
+            .items_center()
+            .child(block(t, 12, 12, 3))
+            .child(
+              div()
+                .flex_1()
+                .min_w(0)
+                .child(bar(t, wide, TEXT, 32)),
+            )
+            .child(bar(t, 44, TEXT, 32).flex_none()),
+        ),
+      )
+      .child(div().h(44))
+      .child(fainter(div(), 3).child(block(t, column, 36, CARD_RADIUS)))
+      .child(div().h(14))
+      .child(fainter(div(), 4).child(bar(t, 120, TEXT, 26)))
+      .child(fainter(div(), 5).child(block(t, column, 150, CARD_RADIUS)));
+  }
+
   title(t, column) {
-    const { title, from, number, url, commits, at, session, note } = this.page.summary;
+    const { title, from, number, url, commits, at, session, note, compare } = this.page.summary,
+      unpushed = compare === "unpushed" && Boolean(from);
     const source =
       {
         pull: `From pull request #${number}`,
@@ -1083,7 +1153,11 @@ export class Reader {
                   .hover((s) => s.text_color(t.foreground))
                   .on_click((_e, cx) => openOut(url, cx)),
               )
-              .child(`${source}${at ? `, ${day(at, { spelled: true })}` : ""}${note}`)
+              .child(
+                unpushed
+                  ? `${at ? `Committed ${day(at, { spelled: true })}, not` : "Not"} on GitHub yet${note}`
+                  : `${source}${at ? `, ${day(at, { spelled: true })}` : ""}${note}`,
+              )
               .children(url ? [outArrow(t)] : []),
           ),
       );
@@ -1338,7 +1412,8 @@ export class Reader {
           .gap(8)
           .items_center()
           .rounded(lookOf(t).box)
-          .bg(lookOf(t).card)
+          // The file you came to, until you scroll: near the page's end it can't get to the top.
+          .bg(this.landed?.path === path ? t.selected : lookOf(t).card)
           .text_size(TEXT)
           .child(this.letter(file, t))
           .child(

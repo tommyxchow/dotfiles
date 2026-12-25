@@ -4,7 +4,8 @@
 
 import { appHome, exec } from "herdr";
 import * as fs from "fs/promises";
-import { forTheme } from "./doc-images.js";
+import { forTheme, sizeOf } from "./doc-images.js";
+import { SLOW } from "./skeleton.js";
 
 const LIMIT_MS = 20_000; // For all the smaller copies of one look, which take about a second.
 
@@ -67,8 +68,14 @@ export class AskCopies {
       })
       .map(({ picture }) => picture);
     if (!fresh.length) return;
-    for (const { file, at } of fresh) this.known.set(file, { ...this.known.get(file), at, reads: true });
+    for (const { file, at } of fresh)
+      this.known.set(file, { size: sizeOf(file), ...this.known.get(file), at, reads: true });
     cx.spawn(async (cx) => {
+      void cx.sleep(SLOW).then(() => {
+        const late = fresh.filter(({ file }) => this.known.get(file)?.reads && !this.known.get(file).path);
+        for (const { file } of late) this.known.set(file, { ...this.known.get(file), slow: true });
+        if (late.length) this.came(cx);
+      });
       const found = await Promise.all(
         fresh.map(async ({ file }) => ({
           size: null,

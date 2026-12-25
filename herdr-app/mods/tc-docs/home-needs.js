@@ -6,6 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { run, shared } from "herdr";
 import { glow } from "./glow.js";
 import { answerRows } from "./answer-rows.js";
+import { openChange } from "./shared/open-changes.js";
 import { actionButton, labelWidth } from "./shared/actions.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { BLANK } from "./shared/cheer.js";
@@ -244,6 +245,11 @@ function asksTable(t, name, item, { list, most }, room, counts) {
 const ACTS_GAP = 12;
 // The gap between the headline and what stands beside it.
 const HEAD_GAP = 18;
+// What a session has in hand, in words, and what a press on each shows (shared/open-changes.js), which are the same rows of its work.
+const heldBy = (agent) => ({
+  holds: agent?.holds ?? [],
+  shows: (agent?.work ?? []).flatMap(({ change }) => change ?? []),
+});
 // A question that goes on after its mark, "Delete it? It holds seven settings", asks in its first part, and the rest goes with what it's from.
 const asked = (title) => {
   const [, asks, more] = /^(.{8,}?\?) (\S.*)$/s.exec(title) ?? [];
@@ -292,14 +298,14 @@ function card(
   tight,
   done,
   open,
-  { action: actionOn, still, holds, keeps, answers, off, toOpen, pictures, high },
+  { action: actionOn, still, holds, shows = [], keeps, answers, typing, off, toOpen, pictures, high },
 ) {
   const { go: act, action } = actOf(item, actionOn),
     name = `needs-${item.id}`,
     counts = () => !done && !off(),
     go = (cx) => counts() && (open ? act : toOpen)(cx),
     listed = still?.most > 0,
-    answer = item.answer?.options.length ? answers.on(item.id, item.answer) : null,
+    answer = item.answer ? typing.answer(item, answers.on(item.id, item.answer)) : null,
     each = item.pictures ?? [];
   // Words that only spell out the questions give way to the doc's name where those are listed under it.
   const spelled = listed && item.doc && SEVERAL.test(item.title),
@@ -400,7 +406,23 @@ function card(
     holding = keeps(Boolean(holds.length) && !(narrow && tight)),
     after = holding && !more && holdsPx(holds) + fromPx <= words,
     some = holdsPx(holds) <= words ? holds : holds.slice(0, 1),
-    has = () => some.map((words) => div().min_w(0).truncate().child(words));
+    // What's only on this computer shows its code with a press, beside the question of what to do with it.
+    has = () =>
+      some.map((words, i) => {
+        const el = div().min_w(0).truncate().child(words);
+        return !shows[i]
+          ? el
+          : el
+              .id(`${name}-shows-${i}`)
+              .cursor_pointer()
+              .text_color(t.muted)
+              .hover((s) => s.text_color(t.foreground).underline())
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                openChange(shows[i]);
+                cx.notify();
+              });
+      });
   const from = () =>
     h_flex()
       .id(`${name}-from`)
@@ -516,24 +538,32 @@ function card(
     ...(holding && !after ? [h_flex().id(`${name}-holds`).h(20).gap(10).text_color(t.dim).children(has())] : []),
     ...(listed ? [asksTable(t, name, item, still, words, counts)] : []),
     ...over().map((el) => el.mt(8).mb(4)), // Further from the choices than they are from each other.
-    answer
-      ? answerRows(
-          t,
-          name,
-          answer,
-          words,
-          done || answer.busy || answer.sending
-            ? null
-            : (letter, send, cx) => counts() && answers.press(item.id, item.answer, letter, send, cx),
-          done,
-          (letter, room) => {
-            const its = each.find((one) => one.letter === letter);
-            return its ? shown(its, room, each.length - 1) : null;
-          },
-        )
-          .pt(8)
-          .pb(3)
-      : buttons(),
+    ...(answer
+      ? [
+          answerRows(
+            t,
+            name,
+            answer,
+            words,
+            done || answer.busy || answer.sending
+              ? null
+              : (letter, send, cx) => counts() && typing.press(item, letter, send, cx),
+            {
+              done,
+              shows: (letter, room) => {
+                const its = each.find((one) => one.letter === letter);
+                return its ? shown(its, room, each.length - 1) : null;
+              },
+              box: open ? typing.boxFor(item.key) : null,
+              redraw: typing.redraw,
+            },
+          )
+            .pt(8)
+            .pb(3),
+        ]
+      : []),
+    // One whose choices can't be read here is asked in full in its doc.
+    ...(answer && (answer.options.length || !item.path) ? [] : [buttons()]),
   ];
   return lifted(
     t,
@@ -582,31 +612,34 @@ function card(
 
 // A `key` for each that it keeps from one draw to the next. Its id can't be that, since it has its words and choices in it, and changes too when
 // HQ takes over a doc's question or names the doc of one of its own. So one with a new id takes the key of one that's gone, where both have
-// the same number and the same doc or the same one asking. `was` is what this gave the last time: { key, number, path, from } by id.
+// the same number and the same doc or the same one asking. For a question the sidebar says it (`thread`), since what's typed on its card goes along, and
+// HQ uses a number again. `was` is what this gave the last time: { key, thread, number, path, from } by id.
 function keyed(items, was = new Map()) {
   const out = new Map(
       items
         .filter(({ id }) => was.has(id))
-        .map((item) => [item.id, { key: was.get(item.id).key, number: item.number, path: item.path, from: item.from }]),
+        .map(({ id, thread, number, path, from }) => [id, { key: was.get(id).key, thread, number, path, from }]),
     ),
     gone = [...was].filter(([id]) => !out.has(id)).map(([, one]) => one),
     taken = new Set([...out.values()].map(({ key }) => key));
   for (const item of items) {
-    const { id, number, path, from } = item;
+    const { id, thread, number, path, from } = item;
     if (out.has(id)) continue;
-    const at = number
-      ? gone.findIndex((one) => one.number === number && ((path && one.path === path) || (from && one.from === from)))
-      : -1;
+    const at = gone.findIndex((one) =>
+      thread && one.thread
+        ? one.thread === thread
+        : number && one.number === number && ((path && one.path === path) || (from && one.from === from)),
+    );
     let key = at < 0 ? id : gone.splice(at, 1)[0].key;
     for (let n = 2; taken.has(key); n++) key = `${id} (${n})`;
-    out.set(id, { key, number, path, from });
+    out.set(id, { key, thread, number, path, from });
     taken.add(key);
   }
   return out;
 }
 
 // Another card's answers come under the pointer as one opens, and a second press that quick was meant for the line.
-const SETTLES = 400;
+export const SETTLES = 400;
 
 export function needs(t, view, cx) {
   const { needs, work, motion, at, rest } = view,
@@ -706,9 +739,12 @@ export function needs(t, view, cx) {
     own.open,
     view.looks.cx,
   );
+  // Its box follows the open one. One that's on its way out has nothing more to say.
+  own.items = items;
+  view.typing.look(items, own.open, cx, needs?.heard);
   // It can come a while after its card, once Git was asked, and that's no time for the ones under it to move. The words are always as they are now.
   const holdsIn = (item) => ({
-    holds: item.kind === "agent" ? (work?.agents.find(({ address }) => address === item.address)?.holds ?? []) : [],
+    ...heldBy(item.kind === "agent" && work?.agents.find(({ address }) => address === item.address)),
     keeps: (has) => rest.keep(`holds ${item.id} ${item.title}`, has, room),
   });
   // The words change at once, but what's over the cards keeps its height under a pointer.
@@ -814,6 +850,7 @@ export function needs(t, view, cx) {
               still: asksOf.get(item.id),
               ...holdsIn(item),
               answers: own.pressed,
+              typing: view.typing,
               pictures: own.pictures,
               high: view.height,
               off: () => Date.now() - Math.max(own.openedAt, own.pictures.movedAt) < SETTLES,

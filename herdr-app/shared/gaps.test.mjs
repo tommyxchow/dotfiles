@@ -11,9 +11,10 @@ test("a line of the sidebar's runs from side to side with no gaps, and starts an
   const t = dress(theme());
   for (const [pane_gaps, inset] of [
     [undefined, 0],
+    [false, 0],
+    [true, 16],
+    ["4", 16], // A layout from before it was a switch, there until an install has written the new one.
     ["off", 0],
-    ["4", 16],
-    ["12", 16],
   ]) {
     host.state.layoutOptions = { pane_gaps };
     for (const [side, border] of [

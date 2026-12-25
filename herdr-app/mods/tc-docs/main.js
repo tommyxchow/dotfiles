@@ -181,6 +181,7 @@ import {
   walkPast,
 } from "./shared/tour.js";
 import { Pressed } from "./answer-rows.js";
+import { HomeWords } from "./home-words.js";
 import { askPage } from "./ask-page.js";
 import { hear, news, saveKept, tell, told, toldKept } from "./shared/tell.js";
 import {
@@ -211,7 +212,7 @@ import { budgetIn } from "./shared/usage.js";
 import { fitPages, pagesRow } from "./pages-row.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Said } from "./said.js";
-import { pictureKind } from "./shared/doc-images.js";
+import { pictureIn, pictureKind, sameSize, waits } from "./shared/doc-images.js";
 import {
   Answers,
   bringBack,
@@ -719,6 +720,16 @@ export default class Docs extends View {
       const active = this.onlyPicture ? alone : localStorage.getItem("active");
       this.active = isPage(active) || this.open.includes(active) ? active : null;
       this.picks = new Pressed(); // On a question's own page.
+      this.writing = new HomeWords({
+        pressed: this.picks,
+        // As by the page's own key, or a second Enter would send what's picked on the next one before you've seen it.
+        send: (_key, cx) => {
+          if (!this.isHeld()) this.answers.turns((cx) => this.sendAlone(cx))(cx);
+        },
+        left: () => this.handle.focus(),
+        redraw: (cx) => cx.notify(),
+        page: () => this.here(),
+      });
       this.askScroll = ScrollHandle.new();
       this.walkList = []; // What there is to ask, as `walkAsks` has it.
       this.wentAlone = new Map(); // The answers sent from there that aren't known to have gone: a question's id -> it, and when it was `taken`.
@@ -726,7 +737,9 @@ export default class Docs extends View {
       this.activity = new ActivityPage(cx);
       this.activity.pieces.waits = () => this.comingIn() && !this.activity.aim;
       this.activity.handBack = () => this.handle.focus();
-      this.home = new HomePage(this.activity.log, this.activity.onPage, this.onlyPicture ? null : cx);
+      this.home = new HomePage(this.activity.log, this.activity.onPage, this.onlyPicture ? null : cx, () =>
+        this.handle.focus(),
+      );
       this.rowViews = new RowViews(); // The list's.
       this.lamp = cx.new(Light, { own: { pane: () => this.me, down: 0 } });
       const page = this;
@@ -1396,7 +1409,11 @@ export default class Docs extends View {
     if (there && held && held.hash === doc?.hash) this.held = held; // The box stays where it was in the view.
     if (box === "note" && doc) this.answers.typeOn(doc, typed);
     else if (box === "comment" && doc) this.comments.typeOn(doc, typed);
-    else if (box === "doc" && doc && there) {
+    else if (box === "own" && there) {
+      // Its card opens first, and the box is there from the draw after.
+      if (page === HOME) this.home.asks.open = this.home.typing.found(typed.was)?.id ?? this.home.asks.open;
+      if (!(page === HOME ? this.home.typing : this.writing).typeOn(typed, overdue, cx)) return cx.notify();
+    } else if (box === "doc" && doc && there) {
       this.search.open = true;
       keeps.give(typed, this.search.input, (words) => {
         const same = words === typed.was.words;
@@ -2005,6 +2022,7 @@ export default class Docs extends View {
     }
     if (this.here() !== to) this.keptUnread = false;
     if (this.asking) {
+      this.writing.leave();
       this.asking = null;
       this.keepTour(this.tour, this.tour?.on); // A reload opens what's up now.
     }
@@ -2595,33 +2613,44 @@ export default class Docs extends View {
   // The question on its own page, as the sidebar tells it, and what's picked for it.
   askedAlone() {
     const its = ({ id }) => id === this.asking,
-      item = homeData(NEEDS)?.items?.find(its) ?? [this.asked].filter(Boolean).find(its) ?? null; // Or as it was, with HQ closed.
-    this.asked = item;
-    return { item, answer: item?.answer?.options.length ? this.picks.on(item.id, item.answer) : null };
+      needing = homeData(NEEDS),
+      now = needing?.items?.find(its),
+      was = this.asked;
+    // In other words it goes on with its key, and so with what's being typed.
+    if (now) {
+      const goesOn = was && (was.id === now.id || (was.thread && was.thread === now.thread));
+      this.asked = { ...now, key: goesOn ? was.key : now.id, heard: needing.heard };
+    }
+    const item = [this.asked].find((one) => one && its(one)) ?? null; // Or as it was, with HQ closed.
+    return {
+      item,
+      answer: item?.answer ? this.writing.answer(item, this.picks.on(item.id, item.answer)) : null,
+    };
   }
   pickAsked(letter, cx) {
     const { item, answer } = this.askedAlone();
-    if (answer) this.picks.press(item.id, answer, letter, false, cx);
+    if (answer) this.writing.press(item, letter, false, cx);
   }
   // Sends what's picked on a question's own page, and goes on.
   sendAlone(cx) {
     const { item, answer } = this.askedAlone();
-    if (!answer?.picked || answer.busy || answer.sending) return;
-    this.picks.press(item.id, answer, answer.picked, true, cx, true);
+    if (!(answer?.picked || answer?.note) || answer.busy || answer.sending) return;
+    this.writing.press(item, answer.picked, true, cx, true);
     const ask = this.walkAsks().find(({ id }) => id === item.id);
     this.wentAlone.set(item.id, { ...ask, number: item.number, taken: null });
     this.goTour(cx);
   }
-  askPage(t) {
+  askPage(t, cx) {
     const tour = this.touring(),
       { item, answer } = this.askedAlone(),
       turns = (press) => this.answers.turns((cx) => press(cx));
+    this.writing.look(item ? [item] : [], item?.key ?? null, cx, item?.heard);
     const open = item?.there
       ? { label: "Open its session", go: () => toSession(item.address) }
       : item?.path
         ? { label: "Open its doc", go: (cx) => this.show(keyOf(slash(item.path)), cx) }
         : {
-            label: answer ? "Write your own in the Inbox" : "Answer in the Inbox",
+            label: "Answer in the Inbox",
             go: () => openInInbox({ id: this.asking }),
           };
     return askPage(
@@ -2629,21 +2658,31 @@ export default class Docs extends View {
       item,
       answer,
       tour ?? { nth: 1, of: 1, last: true },
-      { width: this.width, height: this.height, top: this.top(), scroll: this.askScroll },
       {
-        pick: (letter, _send, cx) => this.picks.press(item.id, answer, letter, false, cx),
+        width: this.width,
+        height: this.height,
+        top: this.top(),
+        scroll: this.askScroll,
+        box: item && this.writing.boxFor(item.key),
+      },
+      {
+        pick: (letter, _send, cx) => this.writing.press(item, letter, false, cx),
         send: turns((cx) => this.sendAlone(cx)),
         skip: turns((cx) => this.goTour(cx, { skip: true })),
         aside: turns((cx) => this.goTour(cx, { aside: true })),
-        open: item && open,
+        open: item && (item.path || !answer) && open, // With a box here, the Inbox has nothing more to offer.
       },
     );
   }
 
   // Held down, it would go on through docs you haven't looked at. With the box for a comment on the whole doc open there's no Send to see.
-  sendByKey(cx) {
+  isHeld() {
     const held = Date.now() - (this.keyedAt ?? 0) < HELD_MS;
     this.keyedAt = Date.now();
+    return held;
+  }
+  sendByKey(cx) {
+    const held = this.isHeld();
     if (this.asking && !this.zoomed) {
       if (!held) this.answers.turns((cx) => this.sendAlone(cx))(cx);
     } else if (!this.doc() || this.zoomed || this.comments.onAll(this.doc())) cx.propagate();
@@ -3948,15 +3987,33 @@ export default class Docs extends View {
     const id = `${doc.key}|${block.src}`,
       known = this.images.get(id);
     if (known?.hash === doc.hash) return known;
-    const waiting = known ? { ...known, hash: doc.hash } : { hash: doc.hash, loading: true };
+    const waiting = known ? { ...known, hash: doc.hash } : { hash: doc.hash, ...waits(block.src, doc.path) };
     this.images.set(id, waiting);
     cx.spawn(async (cx) => {
-      let copy = null;
-      try {
-        copy = await copyImage(block.src, doc.path, (ms) => cx.sleep(ms));
-      } catch {
-        /* drawn as missing */
-      }
+      // How tall its piece is changes with its size.
+      const forget = () => {
+        const now = this.doc()?.key === doc.key ? this.doc() : doc;
+        now.blocks.forEach((b, i) => {
+          if (b.src === block.src) this.sizes.get(doc.key)?.pieces.delete(i + 1);
+        });
+      };
+      const copy = await pictureIn(
+        copyImage,
+        block.src,
+        doc.path,
+        (ms) => cx.sleep(ms),
+        (more) => {
+          if (known?.path || this.images.get(id)?.hash !== doc.hash) return;
+          const was = this.images.get(id),
+            held = this.holding();
+          this.images.set(id, { ...was, ...more });
+          if (!sameSize(was.size, more.size)) {
+            forget();
+            if (held) held.until = Math.max(held.until, Date.now() + HOLD);
+          }
+          cx.notify();
+        },
+      ); // Null is drawn as missing.
       if (this.images.get(id)?.hash !== doc.hash) return; // Saved again since.
       const held = this.holding();
       this.images.set(id, { hash: doc.hash, ...copy });
@@ -3966,10 +4023,7 @@ export default class Docs extends View {
       )
         return; // As it was, so nothing changes.
       if (waiting.loading) this.motion.arrive(`picture-${id}`, cx);
-      const now = this.doc()?.key === doc.key ? this.doc() : doc;
-      now.blocks.forEach((b, i) => {
-        if (b.src === block.src) this.sizes.get(doc.key)?.pieces.delete(i + 1);
-      }); // As tall as its picture now.
+      forget();
       if (held) held.until = Math.max(held.until, Date.now() + HOLD); // Its height comes with the next draw.
       cx.notify();
     });
@@ -8476,10 +8530,17 @@ export default class Docs extends View {
     const { all, at } = this.among(set),
       block = all[at]?.block;
     if (block) {
-      const { path = null, light = null, size = null, loading = false } = this.imageOf(block, set.doc, cx);
+      const {
+          path = null,
+          light = null,
+          size: its = null,
+          loading = false,
+          slow = false,
+        } = this.imageOf(block, set.doc, cx),
+        size = path && its;
       Object.assign(
         view,
-        { dark: path, light, size, loading, src: block.src, alt: block.alt },
+        { dark: path, light, size, loading, waits: slow && its, src: block.src, alt: block.alt },
         !size && { goal: null, view: null },
       );
     }
@@ -8704,7 +8765,7 @@ export default class Docs extends View {
                 .w_full()
                 .child(
                   this.asking
-                    ? this.askPage(t)
+                    ? this.askPage(t, cx)
                     : this.here() === ACTIVITY
                       ? this.logPage(t, cx)
                       : this.rowViews.drawing(cx, () => this.list(t, cx), this.rowsInSight()),

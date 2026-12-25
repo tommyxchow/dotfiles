@@ -79,8 +79,10 @@ import { Menu } from "./shared/menu.js";
 import { checkOver, foldArrow, folderIcon, gapArrow, lifted, lit, swap } from "./shared/motion.js";
 import { outArrow } from "./shared/outward.js";
 import { failed, notice, quoted } from "./shared/notice.js";
-import { CodeButtons, SectionLinks, copyButton, drawPiece } from "./shared/page.js";
+import { CodeButtons, SectionLinks, copyButton, drawPiece, pictureBlock } from "./shared/page.js";
+import { codeBars, pageBars, rowBars } from "./shared/waits.js";
 import { PageBar } from "./shared/page-bar.js";
+import { wordsBox } from "./shared/own-words.js";
 import { pageColumn, pageLine, pageRow } from "./shared/page-buttons.js";
 import { PAGES } from "./shared/pages.js";
 import { askIn } from "./shared/red-card.js";
@@ -432,7 +434,10 @@ const BUTTONS = {
       ...v.held((end) => linkTo(t, `link${end}`, "7f417ed", "Open the commit", none)),
       [
         "Several",
-        linkRow(["Report", "Session", "Reply", "7f417ed"].map((says, i) => linkTo(t, `row-${i}`, says, "", none)))[0],
+        linkRow(linkTo(t, "row-report", "Report", "", none), {
+          stays: ["Session", "Reply"].map((says) => linkTo(t, `row-${says}`, says, "", none)),
+          leaves: [linkTo(t, "row-commit", "7f417ed", "", none, { quiet: true, out: true })],
+        })[0],
       ],
       [
         "One too long",
@@ -509,6 +514,51 @@ const FLOATS = {
             folded: box(),
             pressed: box(),
             kept: box("invoice"),
+          };
+        },
+      },
+    ),
+    part(
+      "Box for your own words",
+      (t, v) =>
+        [
+          ["Under choices", "own1", {}],
+          ["Pointed at", "own2@over", {}],
+          ["Under what's picked", "own3", { answer: { pick: "a", note: "" } }],
+          ["With no choices", "own4", { hasChoices: false }],
+          ["Typing on a pick", "own5", { answer: { pick: "a" }, own: { input: v.made.typing, focused: true } }],
+          [
+            "Long, with its Send",
+            "own6",
+            { end: solidButton("own-end", "Send", t, none), own: { input: v.made.long } },
+          ],
+        ].map(([says, id, { own = { input: v.made[id] }, ...given }]) => [
+          says,
+          wide(
+            376,
+            wordsBox(t, id, own, {
+              answer: {},
+              hasChoices: true,
+              padX: 10,
+              padY: 8,
+              gap: 10,
+              line: 20,
+              mark: 20,
+              redraw: none,
+              ...given,
+            }),
+          ),
+        ]),
+      {
+        make: () => {
+          const box = (value) => TextareaState.new({ value: value ?? "" });
+          return {
+            own1: box(),
+            "own2@over": box(),
+            own3: box(),
+            own4: box(),
+            typing: box("But only for new ones"),
+            long: box(`${LONG} ${LONG}`),
           };
         },
       },
@@ -1047,8 +1097,18 @@ const ROWS = {
       ["Keys, Windows", words(formatShortcut("ctrl-shift-p", false))],
       ["Keys, macOS", words(formatShortcut("cmd-shift-p", true))],
     ]),
+    part(
+      "Still loading",
+      (t) => [
+        ["Loading a list", wide(280, rowBars(t))],
+        ["Loading a list with counts", wide(280, rowBars(t, { gap: 8, end: 44 }))],
+        ["Loading code", wide(280, codeBars(t, { left: 40, line: 20, size: TEXT, top: 6 }))],
+        ["Loading a page", wide(280, pageBars(t, { column: 252, left: 14 }))],
+        ["Loading a picture", pictureBlock(t, "sample", 280, 158, true)],
+      ],
+      { not: { chosen: "its gray is a picked row's" } },
+    ),
     part("A list with none", (t) => [
-      ["Loading", wide(280, notice("Loading changes…", t.dim))],
       ["Empty", wide(280, notice("No files here", t.dim))],
       [
         "Nothing matches",

@@ -15,7 +15,7 @@ import { called, isHq } from "./shared/hq.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { capital } from "./shared/decision.js";
 import { linkTip } from "./shared/link-says.js";
-import { isOut, outArrow } from "./shared/outward.js";
+import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
 import { named, namedLines, namedPx } from "./shared/session-line.js";
 import { TEXT } from "./shared/look.js";
@@ -23,6 +23,7 @@ import { foldArrow, shy } from "./shared/motion.js";
 import { stateMark } from "./shared/work-states.js";
 import { inProject, placeOf, projectOf } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
+import { askGroup } from "./shared/today.js";
 import { SETTLES } from "./asked-settled.js";
 import { PEEK, forget, peek, pictureOf } from "./asked-pictures.js";
 import { docLink } from "./docs.js";
@@ -33,9 +34,9 @@ import { LEAD } from "./home-style.js";
 // (work-states.js), what the row says, and `came`, how it says when it came to stand there.
 const STANDS = new Map(
   Object.entries({
-    "needs-you": { mark: "blocked", says: "Needs you", came: "waiting for you since", open: true },
-    working: { mark: "working", says: "Being worked on", came: "being worked on since", open: true },
-    next: { mark: "next", says: "Not started", came: "not started since", open: true },
+    "needs-you": { mark: "blocked", says: "Needs you", came: "waiting for you since" },
+    working: { mark: "working", says: "Being worked on", came: "being worked on since" },
+    next: { mark: "next", says: "Not started", came: "not started since" },
     live: { mark: "shipped", says: "Live", came: "live since" },
     done: { mark: "done", says: "Done", came: "done at" },
     answered: { mark: "done", says: "Answered", came: "answered at" },
@@ -97,20 +98,13 @@ export const GROUPS = [
 ];
 const STEP = 20;
 export function askedIn(asks, looked, firsts, more = new Map(), now = Date.now()) {
-  const midnight = new Date(now).setHours(0, 0, 0, 0),
-    groupOf = (ask) => {
-      if (waitsFor(ask, now)) return "later";
-      if (STANDS.get(ask.stands).open) return ask.stands;
-      if (ask.went < midnight) return "earlier";
-      return ask.stands === "answered" ? "answers" : "today";
-    },
-    late = (a, b) => b.at - a.at,
+  const late = (a, b) => b.at - a.at,
     isNew = (ask) => looked.isNew(ask),
     // A heading takes about a row's room, so it never holds back just one.
     upTo = (n, all) => (all - n <= 1 ? all : n);
   // Each is looked at once, since this runs in every draw and there are hundreds.
   const under = new Map(GROUPS.map(({ id }) => [id, { news: [], rest: [] }]));
-  for (const ask of asks) under.get(groupOf(ask))[looked.isNews(ask) ? "news" : "rest"].push(ask);
+  for (const ask of asks) under.get(askGroup(ask, now))[looked.isNews(ask) ? "news" : "rest"].push(ask);
   const groups = GROUPS.map((group) => {
     const { news, rest } = under.get(group.id),
       all = [...news.sort(late), ...(["today", "answers", "earlier"].includes(group.id) ? rest.sort(late) : rest)],
@@ -133,6 +127,12 @@ export function askedIn(asks, looked, firsts, more = new Map(), now = Date.now()
   if (!today || !earlier || today.shown.length === today.many) return groups;
   today.news ||= earlier.news || earlier.shown.some(isNew);
   return groups.filter((group) => group !== earlier);
+}
+
+// How many of them are still to be done, over groups that each count their own. With one of those it would say the same twice.
+export function openIn(groups) {
+  const some = groups.filter(({ id, open }) => open && !["today", "answers", "earlier"].includes(id));
+  return some.length > 1 ? `${some.reduce((sum, { open }) => sum + open, 0)} open` : null;
 }
 
 // What's open goes with what it was in: a group that has none to fold away any more, and a request that isn't in sight.
@@ -183,6 +183,7 @@ const MARK = 14,
   COPIED_MS = 2000,
   WHOLE = Infinity, // As many lines as it takes.
   BUTTON_MOST = 220,
+  BUTTONS_GAP = 8,
   // As wide as the longest time, so the names beside them end in one line too.
   WHEN = textPx("12:00pm", TEXT),
   WHOM_MOST = 220, // Of who has it, or what it waits on. What's cut there is said whole once the row is open.
@@ -310,7 +311,27 @@ export function asked(t, view) {
           isYours && !own && !links.length && !ask.copy
             ? [...sessions.values()].find((session) => isHq(session))
             : null;
-      const leads = [
+      const to = links.flatMap((link, i) => {
+        if (link === shown) return []; // It's in sight.
+        const name = `${id}-link-${i}`,
+          says = linkTip(t, link),
+          out = isOut(link);
+        const button = textButton(
+          name,
+          div().min_w(0).truncate().text_ellipsis_middle().child(labels[i]),
+          t,
+          (cx) => view.follow(link, cx),
+          null,
+          (i > 0 || Boolean(ask.copy)) && isYours, // Where one that needs you is settled is its first link, so the others stand back.
+        )
+          .max_w(Math.min(words, BUTTON_MOST))
+          .children(out ? [outArrow(t)] : [])
+          .map(tipOn(t, name, says));
+        return [{ button, out }];
+      });
+      const buttonsTo = (away) => to.filter(({ out }) => out === away).map(({ button }) => button),
+        leaves = buttonsTo(true);
+      const stays = [
         ...(ask.copy
           ? [
               // As wide as "Copied", so what's beside it stays put.
@@ -319,24 +340,7 @@ export function asked(t, view) {
                 .justify_center(),
             ]
           : []),
-        ...links.flatMap((link, i) => {
-          if (link === shown) return []; // It's in sight.
-          const name = `${id}-link-${i}`,
-            says = linkTip(t, link);
-          return [
-            textButton(
-              name,
-              div().min_w(0).truncate().text_ellipsis_middle().child(labels[i]),
-              t,
-              (cx) => view.follow(link, cx),
-              null,
-              (i > 0 || Boolean(ask.copy)) && isYours, // Where one that needs you is settled is its first link, so the others stand back.
-            )
-              .max_w(Math.min(words, BUTTON_MOST))
-              .children(isOut(link) ? [outArrow(t)] : [])
-              .map(tipOn(t, name, says)),
-          ];
-        }),
+        ...buttonsTo(false),
         ...(own
           ? [
               textButton(
@@ -351,9 +355,9 @@ export function asked(t, view) {
           : []),
         ...(hq ? [textButton(`${id}-session`, "Go to HQ", t, () => goTo(hq.address))] : []),
       ];
-      // Alone, its words start where the row's do.
+      // Alone, or first on the row, its words start where the row's do.
       const drop = settles.slice(0, 1).map(({ id, label, action }) => textButton(id, label, t, action, null, true));
-      return [...leads, ...(leads.length ? drop : drop.map(hung))];
+      return outAtEnd([...stays, ...(stays.length ? drop : drop.map(hung))], leaves, BUTTONS_GAP, BUTTONS_GAP);
     };
     // What came of it is what you opened the row for, so that's the bright part and your own words step back.
     const cameLines = ({ paragraphs }, bright) =>
@@ -418,7 +422,9 @@ export function asked(t, view) {
                 ),
               )
               .when(Boolean(see) && !beside, (e) => e.child(h_flex().pt(12).child(see)))
-              .when(all.length > 0, (e) => e.child(h_flex().flex_wrap().gap(8).pt(12).children(all))),
+              .when(all.length > 0, (e) =>
+                e.child(h_flex().w_full().flex_wrap().gap(BUTTONS_GAP).pt(12).children(all)),
+              ),
           )
           .when(beside, (e) => e.child(see)),
       ];
@@ -600,7 +606,7 @@ export function asked(t, view) {
       .self_start()
       .max_w_full()
       .map(tipOn(t, "asked-heading", SAYS))
-      .child(heading(t, "asked", NAME)),
+      .child(heading(t, "asked", NAME, openIn(groups))),
     v_flex().mt(-PAD).mb(-APART).children(all),
   )
     .on_mouse_move(() => view.held.hold(kept))

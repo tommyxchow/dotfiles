@@ -202,6 +202,7 @@ export default class SheetSide extends View {
             this.inbox.card.without = 0;
             // For the first look as you're back.
             job("what needs you, behind another app", () => {
+              this.inbox.fromHome(cx); // What was typed there is kept nowhere else yet.
               for (const one of [yours, home, docs]) one.tick();
             });
           }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
@@ -190,7 +190,7 @@ test("the log is read once for all who show it, and leaves memory with the last 
 });
 
 test("resting on an entry's link says what it is, and only a web page's title is asked for", async () => {
-  const { linksOf } = await logs([]),
+  const { linkRow, linksOf } = await logs([]),
     { Motion } = await import("./motion.js"),
     { div } = await import("gpui-kit"),
     entry = {
@@ -200,7 +200,7 @@ test("resting on an entry's link says what it is, and only a web page's title is
     motion = new Motion();
   const says = (i) => {
     const id = `e-link-${i}`,
-      draw = () => div().children([linksOf(motion.on(theme(), null), "e", entry)].flat(3).filter(Boolean));
+      draw = () => div().children(linkRow(null, linksOf(motion.on(theme(), null), "e", entry)));
     draw();
     const { tips } = motion;
     tips.on = tips.want = id;
@@ -229,9 +229,9 @@ test("Reply on an entry types it to the session it's from, unsent, or to HQ once
       program: { agent: "claude" },
     }),
     hq = session("t2", "hq", { "tc.agent": "hq" });
-  const { linksOf } = await logs([]),
+  const { linkRow, linksOf } = await logs([]),
     { div } = await import("gpui-kit"),
-    link = () => find(div().children(linksOf(theme(), "e", FROM_NAV)), "e-reply");
+    link = () => find(div().children(linkRow(null, linksOf(theme(), "e", FROM_NAV))), "e-reply");
   for (const [terminals, to] of [
     [[hq, session("t7", "nav")], "t7"],
     [[hq], "t2"],
@@ -343,12 +343,21 @@ test("a day that's replaced or can't be read while another reads it in pieces is
       return new Promise(setImmediate);
     },
   };
-  const rested = async (n) => {
-    while (rests < n) await new Promise(setImmediate);
+  // The first reader stops partway until the file has changed, however long that takes the disk.
+  let atPart, goOn;
+  const partway = new Promise((resolve) => (atPart = resolve)),
+    changed = new Promise((resolve) => (goOn = resolve));
+  let parts = 0;
+  const slow = {
+    sleep: async () => {
+      if (++parts === 3) atPart();
+      if (parts >= 3) await changed;
+      return cx.sleep();
+    },
   };
   const ids = (lines) => lines.map(({ id }) => id);
-  const first = new LogReader(3).lines(cx);
-  await rested(3);
+  const first = new LogReader(3).lines(slow);
+  await partway;
   const { readTextFile } = host.state;
   host.state.readTextFile = async () => {
     throw new Error("busy");
@@ -357,6 +366,7 @@ test("a day that's replaced or can't be read while another reads it in pieces is
   host.state.readTextFile = readTextFile;
   const now = Array.from({ length: 600 }, (_, i) => "new" + i);
   writeFileSync(file, now.map((id) => line(id)).join(""));
+  goOn();
   const [a, b] = await Promise.all([first, new LogReader(3).lines(cx)]);
   assert.deepEqual([ids(a), ids(b)], [now, now]);
 });
@@ -498,4 +508,30 @@ test("what a panel had begun to work out as it closed is done by another", async
   await new Promise((go) => setTimeout(go, 20));
   await two.load({ ...closed, sleep: async () => new Promise((go) => setImmediate(go)) });
   assert.equal(two.entries.length, 2);
+});
+
+test("a log that can't be read says so until it can, and one that was never written is only empty", async () => {
+  const { ActivityLog, folder } = await logs([]);
+  let drawn = 0;
+  const cx = { notify: () => void drawn++, spawn() {}, sleep: () => new Promise(() => {}) },
+    looked = async (one) => {
+      for (let i = 0; i < 500 && !one.ready && !one.failed; i++) await new Promise((go) => setTimeout(go, 10));
+    },
+    log = new ActivityLog(3);
+  rmSync(folder, { recursive: true });
+  log.watch(cx);
+  await looked(log);
+  assert.deepEqual([log.ready, log.failed], [true, false], "none was ever written");
+  writeFileSync(folder, "not a folder");
+  const other = new ActivityLog(3);
+  other.watch(cx);
+  await looked(other);
+  assert.deepEqual([other.ready, other.failed], [false, true]);
+  rmSync(folder);
+  mkdirSync(folder);
+  drawn = 0;
+  other.watch(cx);
+  for (let i = 0; i < 500 && other.failed; i++) await new Promise((go) => setTimeout(go, 10));
+  assert.deepEqual([other.ready, other.failed], [true, false]);
+  assert.ok(drawn > 0);
 });

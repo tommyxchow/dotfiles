@@ -940,3 +940,256 @@ test("a file found by a look that was already under way comes once the pointer h
   panel.setOption("hideWhitespace", hideWhitespace, cx);
   await settle();
 });
+
+// What a press on a row under Unpushed asks for (shared/open-changes.js).
+const pressed = (compare, more = {}) => ({
+  "tc-changes.shown": { s1: { id: "row", folder: root, target: null, compare, at: Date.now(), ...more } },
+});
+const SPACES = [{ id: "s1", active: true, tabs: [] }];
+
+test("Unpushed is the commits GitHub hasn't got, as they were committed, without what's in none", async () => {
+  const was = readFileSync(join(root, "save.js"), "utf8");
+  write("save.js", was.replace("step(42);", "step(42, later);"));
+  try {
+    const page = await open({ spaces: SPACES, focused: { terminal: null, cwd: home }, shared: pressed("unpushed") });
+    assert.deepEqual(
+      page.panel.files.map(({ path }) => path),
+      ["guide.md", "old.js", "save.js"],
+      "the folder that was asked for, and no file that isn't in a commit",
+    );
+    assert.deepEqual(page.panel.base.ahead, 2);
+    const words = text(page.draw());
+    assert.match(words, /2 unpushed commits/);
+    assert.match(words, /Not on GitHub yet, and 2 files also have uncommitted changes/);
+    assert.match(words, /step\(45, now\);/);
+    assert.doesNotMatch(words, /step\(42, later\);/, "the lines around a change are the commit's too");
+    page.panel.setOption("wholeFile", true, page.cx);
+    await page.settle();
+    assert.equal(
+      JSON.parse(localStorage.getItem("options")).compare,
+      "branch",
+      "your own choice stays, whatever else is set",
+    );
+  } finally {
+    write("save.js", was);
+  }
+});
+
+test("a press shows its change, another press the next one, and the end of it what was there before", async () => {
+  const page = await open({ spaces: SPACES, shared: pressed("uncommitted") });
+  const paths = () => page.panel.files.map(({ path }) => path);
+  assert.deepEqual(paths(), ["notes.md"]);
+
+  host.state.shared = pressed("unpushed", { at: Date.now() + 1, path: "save.js", line: 45 });
+  const { reader } = page.panel,
+    jumps = [],
+    jump = reader.jump.bind(reader);
+  reader.jump = (at) => (jumps.push(reader.page.items[at]?.path), jump(at));
+  // It's drawn while its files are still on their way, over the page before.
+  for (let i = 0; i < 40; i++) {
+    page.draw();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  await page.settle();
+  page.draw();
+  assert.deepEqual(paths(), ["guide.md", "old.js", "save.js"]);
+  assert.deepEqual(jumps, ["save.js"], "at the file that was pressed, once that's there");
+
+  host.state.shared = {};
+  page.draw();
+  await page.settle();
+  assert.deepEqual(paths(), ["guide.md", "notes.md", "old.js", "save.js"], "Branch, as it was");
+  assert.equal(find(page.draw(), "close-change"), null);
+});
+
+test("after a merge of what's on GitHub already, Unpushed leaves that out", async () => {
+  const before = root;
+  root = realpathSync.native(tempFolder("unpushed-merge-")).replace(/\\/g, "/");
+  try {
+    git("init", "-q", "-b", "main");
+    write("a.js", "a();\n");
+    git("add", ".");
+    git("commit", "-qm", "start");
+    git("switch", "-qc", "mine");
+    write("mine.js", "mine();\n");
+    git("add", ".");
+    git("commit", "-qm", "pushed");
+    git("update-ref", "refs/remotes/origin/mine", "HEAD");
+    git("switch", "-q", "main");
+    write("theirs.js", "theirs();\n");
+    git("add", ".");
+    git("commit", "-qm", "theirs");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("switch", "-q", "mine");
+    git("merge", "-q", "--no-edit", "main");
+    write("new.js", "fresh();\n");
+    git("add", ".");
+    git("commit", "-qm", "feat: only here");
+    const page = await open({ spaces: SPACES, shared: pressed("unpushed") });
+    assert.deepEqual(
+      page.panel.files.map(({ path }) => path),
+      ["new.js"],
+    );
+    git("update-ref", "refs/remotes/origin/mine", "HEAD");
+    page.panel.refresh(page.cx, true);
+    await page.settle();
+    assert.match(text(page.draw()), /Every commit here is on GitHub/);
+
+    // Two more branches that are there already, each merged in.
+    for (const name of ["x", "y"]) {
+      git("switch", "-qc", name, "main");
+      write(`${name}.js`, `${name}();\n`);
+      git("add", ".");
+      git("commit", "-qm", name);
+      git("update-ref", `refs/remotes/origin/${name}`, "HEAD");
+    }
+    git("switch", "-q", "mine");
+    for (const name of ["x", "y"]) git("merge", "-q", "--no-edit", name);
+    page.panel.refresh(page.cx, true);
+    await page.settle();
+    assert.match(text(page.draw()), /2 commits to push, with no changes of their own/);
+    write("last.js", "last();\n");
+    git("add", ".");
+    git("commit", "-qm", "feat: the last one");
+    page.panel.refresh(page.cx, true);
+    await page.settle();
+    assert.deepEqual(
+      page.panel.files.map(({ path }) => path),
+      ["last.js"],
+    );
+  } finally {
+    const made = root;
+    root = before;
+    while (running.size) await Promise.all(running);
+    rmSync(made, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test("a panel the press itself made opens at the file and line, in Reader and in List", async () => {
+  const reader = await open({ spaces: SPACES, shared: pressed("unpushed", { path: "save.js", line: 45 }) }),
+    jumps = [],
+    { items, jump } = { items: () => reader.panel.reader.page.items, jump: reader.panel.reader.jump };
+  reader.panel.reader.jump = function (at) {
+    jumps.push(items()[at]?.path);
+    return jump.call(this, at);
+  };
+  reader.draw();
+  assert.deepEqual(jumps, ["save.js"]);
+  const bar = (path) => {
+    const page = reader.draw();
+    return style(findAll(page, (el) => style(el, "bg") && style(el, "h") && find(el, `band-${path}`)).at(-1), "bg");
+  };
+  assert.ok(bar("save.js"));
+  assert.notEqual(bar("save.js"), bar("guide.md"), "and its bar is lit");
+
+  const list = await open({
+    spaces: SPACES,
+    shared: { ...pressed("unpushed", { path: "save.js", line: 45 }), "tc-changes.lists": { [root]: true } },
+  });
+  if (list.panel.view() !== "list") list.panel.setView("list");
+  const rows = [];
+  list.panel.scrollToRow = (at) => rows.push(list.panel.rows[at]?.number);
+  host.state.shared = {
+    ...host.state.shared,
+    ...pressed("unpushed", { at: Date.now() + 5, path: "save.js", line: 46 }),
+  };
+  list.draw();
+  await list.settle();
+  assert.equal(list.panel.open, "save.js");
+  assert.deepEqual(rows.at(-1), 46);
+});
+
+test("opened in a tab, it's the same folder and comparison, over a session pinned here, and saved only once picked", async () => {
+  const page = await open({ spaces: SPACES, shared: pressed("unpushed") });
+  page.panel.pinned = "t1";
+  page.panel.toggleTab();
+  const handed = Object.entries(host.state.shared).find(([, value]) => value?.compare && value.location)[1];
+  assert.deepEqual([handed.pinned, handed.compare, handed.location.cwd], [null, "unpushed", root]);
+  assert.equal(host.state.shared["tc-changes.shown"], null, "and the side is as it was, not the same code twice");
+  const shared = { ...host.state.shared },
+    tab = await open({ props: null, spaces: SPACES, shared });
+  assert.equal(tab.panel.options.compare, "unpushed");
+  // A terminal somewhere else has the focus, as when the tab is new or once you've used another.
+  host.state.panes = [{ pane: "p9", tab: "t9", terminal: "k9", cwd: home }];
+  host.state.focused = { pane: "p9", tab: "t9", terminal: "k9", cwd: home };
+  tab.panel.asked = null;
+  assert.equal(tab.panel.location().cwd, root);
+  tab.panel.setOption("wholeFile", true, tab.cx);
+  assert.equal(JSON.parse(localStorage.getItem("options")).compare, "branch");
+  tab.panel.setOption("compare", "last", tab.cx);
+  assert.equal(JSON.parse(localStorage.getItem("options")).compare, "last");
+  await tab.settle();
+  tab.panel.pin(null, tab.cx);
+  tab.panel.asked = null;
+  assert.equal(tab.panel.location().cwd, home, "until you pick to follow it again");
+
+  const borrowed = await open({
+    props: null,
+    spaces: SPACES,
+    shared: { "tc-changes.tabFrom": { cwd: root, on: null, target: null, compare: "unpushed", at: Date.now() } },
+  });
+  assert.equal(borrowed.panel.options.compare, "unpushed");
+  borrowed.panel.pin("t1", borrowed.cx);
+  assert.notEqual(borrowed.panel.options.compare, "unpushed", "and it compares as you do again");
+  await borrowed.settle();
+});
+
+test("Unpushed says why there's nothing in it: no remote, a branch gone after its merge, or no commit yet", async () => {
+  const before = root,
+    base = realpathSync.native(tempFolder("unpushed-none-")).replace(/\\/g, "/");
+  const says = async () => text((await open({ spaces: SPACES, shared: pressed("unpushed") })).draw());
+  try {
+    root = `${base}/none`;
+    mkdirSync(root);
+    git("init", "-q", "-b", "main");
+    write("a.js", "a();\n");
+    const none = await says();
+    assert.match(none, /No commits here yet/);
+    assert.doesNotMatch(none, /a\.js/);
+    git("add", ".");
+    git("commit", "-qm", "start");
+    assert.match(await says(), /This repo isn't on GitHub/);
+    git("remote", "add", "origin", "https://example.com/a.git");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("switch", "-qc", "done");
+    write("a.js", "b();\n");
+    git("commit", "-qam", "merged as one");
+    git("config", "branch.done.remote", "origin");
+    git("config", "branch.done.merge", "refs/heads/done");
+    assert.match(await says(), /This branch is gone from GitHub, as it is once it's merged/);
+  } finally {
+    root = before;
+    while (running.size) await Promise.all(running);
+    rmSync(base, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test("a press while the last one still loads gets its own file, and a tab's session picker leaves the side alone", async () => {
+  const page = await open({ spaces: SPACES, shared: pressed("unpushed") });
+  host.state.shared = pressed("unpushed", { at: Date.now() + 1, path: "guide.md" });
+  page.draw();
+  host.state.shared = pressed("unpushed", { at: Date.now() + 2, path: "save.js" });
+  page.draw();
+  await page.settle();
+  assert.equal(page.panel.wantOpen, null);
+  assert.equal(page.panel.open, "save.js");
+
+  const shared = pressed("unpushed"),
+    tab = await open({ props: null, spaces: SPACES, shared });
+  tab.panel.pin("t1", tab.cx);
+  await tab.settle();
+  assert.equal(host.state.shared["tc-changes.shown"].s1.folder, root);
+});
+
+test("closing what a press opened in another folder puts back what the list was narrowed to", async () => {
+  const page = await open({ spaces: SPACES });
+  page.panel.filter = "save";
+  page.panel.filterInput.set_value("save");
+  host.state.shared = { "tc-changes.shown": { s1: { id: "row", folder: home, compare: "unpushed", at: 1 } } };
+  page.draw();
+  assert.equal(page.panel.filter, "");
+  host.state.shared = {};
+  page.draw();
+  await page.settle();
+  assert.deepEqual([page.panel.filter, page.panel.filterInput.value()], ["save", "save"]);
+});

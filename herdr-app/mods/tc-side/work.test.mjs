@@ -401,7 +401,8 @@ test("a click on work no one agent has always says something, and only one that 
   const shared = `work-lines-/code/nav`,
     lines = { folders: { nav: { added: "+3" } } },
     front = await open({ terminal: "nav" }, lines);
-  front.press(shared);
+  const toSession = (page) => find(page.row(shared), `${shared}-session`).handlers.on_click({}, page.cx);
+  toSession(front);
   assert.match(text(front.row(shared)), /Already open/);
   assert.deepEqual(host.ran, [], "it's in front already");
   front.fire();
@@ -409,11 +410,11 @@ test("a click on work no one agent has always says something, and only one that 
 
   // One with no pane of its own shows over the tab that has the focus.
   const over = await open({ terminal: "menu", shown: "nav" }, lines);
-  over.press(shared);
+  toSession(over);
   assert.match(text(over.row(shared)), /Already open/);
 
   const behind = await open({ terminal: "menu" }, lines);
-  behind.press(shared);
+  toSession(behind);
   assert.deepEqual(host.ran, [["pane.focus", { pane: "p-nav" }]]);
   assert.doesNotMatch(text(behind.row(shared)), /Already open/);
 
@@ -772,7 +773,8 @@ const rested = (name, more = {}) => worker(name, { turn: 1, ...more }),
 test("the light on a row's steps is drawn over the row by the list, right on the row's own line, and only while it works", async () => {
   for (const [width, line] of [
     [455, 162],
-    [415, 146], // With no picture of its program, the row has a little more room.
+    [430, 146], // The same with no picture of its program, as here, as with one.
+    [415, 130],
     [362, 130],
     [260, 70],
   ]) {
@@ -1877,7 +1879,8 @@ test("a status with no count says since when, for live work when it shipped, and
   assert.equal(text(unknown.row("mark-nav")), "Shipped", "and one that isn't in the log says no time");
 });
 
-test("the card of any agent draws, in each state Herdr can say it's in", async () => {
+test("the card of any agent draws, in each state Herdr can say it's in", async (t) => {
+  atOne(t); // Just past midnight one that finished ten minutes ago did so yesterday.
   for (const [status, says] of [
     ["idle", /Nothing new since/],
     ["done", /Finished at|Nothing new since/],

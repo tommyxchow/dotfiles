@@ -19,22 +19,23 @@ import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";
 import { QuestionPictures } from "./question-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
-import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
+import { LEAVING, SETTLES, agentsLine, needs, headlineOf } from "./home-needs.js";
 import { HIDDEN, WORDS } from "./home-parts.js";
 import { repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
 import { HomeSkeleton, isLate } from "./home-skeleton.js";
 import { loose, steps } from "./home-steps.js";
 import { table } from "./home-table.js";
-import { commits, hasCommits, hasToday, today, usage } from "./home-side.js";
+import { commits, daysOf, hasCommits, hasToday, today, usage } from "./home-side.js";
 import { LEAD, SECTION, SECTION_SHORT, layoutOf } from "./home-style.js";
 import { switchPx, switcher, textButton } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
-import { factsOf } from "./shared/day-facts.js";
+import { dayFacts } from "./shared/day-facts.js";
 import { dayOf } from "./shared/activity.js";
 import { NEEDS, STALE_MS, WORK, homeData } from "./shared/home-data.js";
 import { told } from "./shared/tell.js";
 import { Pressed } from "./answer-rows.js";
+import { HomeWords } from "./home-words.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
@@ -140,6 +141,7 @@ function logHere(log, loose) {
       log: Object.create(log, {
         entries: { value: oursOf(log.entries, projectIn, loose) },
         asks: { value: shownIn(log.asks, askIn, loose, asksYou) },
+        decisions: { value: oursOf(log.decisions, projectIn, loose) },
       }),
     };
   return scoped.log;
@@ -176,8 +178,8 @@ const sidebarOpen = () => {
 
 export class HomePage {
   // `log` is the activity log, which the Activity page reads too, `onPage` runs a press as if on the page (row-views.js), and `cx` can
-  // make views, as in the page's `init`.
-  constructor(log, onPage = () => {}, cx = null) {
+  // make views, as in the page's `init`. `gaveUp` is told as the box for your own words lets the keyboard go.
+  constructor(log, onPage = () => {}, cx = null, gaveUp = () => {}) {
     this.log = log;
     this.onPage = onPage;
     // For what a section starts that outlasts its own view, like a picture being read.
@@ -210,6 +212,14 @@ export class HomePage {
       pressed: new Pressed(),
       pictures: new QuestionPictures(),
     };
+    // What's typed on the open card draws that section alone, never the page.
+    this.typing = new HomeWords({
+      pressed: this.asks.pressed,
+      send: (key, cx) => this.sendOwn(key, cx),
+      left: gaveUp,
+      redraw: (cx) => cx.notify(this.views.views.get(needs.name)?.entity),
+      page: () => HOME,
+    });
     this.allNeeds = false;
     // Your requests: how many each group shows past its first few, by its id, the groups folding those away again, which are drawn till
     // they're gone, the numbers of the requests unfolded, and of those whose long answer shows whole.
@@ -232,6 +242,15 @@ export class HomePage {
     this.made = this.awake = this.ticked = Date.now();
     this.parade = new Parade();
     this.skeleton = new HomeSkeleton();
+  }
+
+  // Enter in the box: the open card's answer goes as its Send has it, and with nothing picked or written there's none.
+  sendOwn(key, cx) {
+    const item = this.asks.items?.find((one) => one.key === key);
+    if (!item?.answer || Date.now() - this.asks.openedAt < SETTLES) return; // As for a press on it.
+    const answer = this.typing.answer(item, this.asks.pressed.on(item.id, item.answer));
+    if ((answer.picked || answer.note) && !answer.busy && !answer.sending)
+      this.typing.press(item, answer.picked, true, cx);
   }
 
   // Once a second while `id` is the page on screen. `looking` is whether the window is in front too.
@@ -257,6 +276,7 @@ export class HomePage {
   }
   // As you go to another page, or while the tab is behind another.
   away(motion, cx) {
+    this.typing.away();
     this.forgetLeaving(motion); // What's dealt with meanwhile isn't there as you come back, not even to show its check.
     this.views.away(cx);
   }
@@ -349,7 +369,21 @@ export class HomePage {
       work = homeData(WORK),
       agents = work && now - work.at < SAID_MS ? work.agents : null;
     if (!this.log.ready || (reads && !(commits && agents) && now - this.awake < AWAKE_MS)) return null;
-    return factsOf({ commits, agents, entries: this.log.entries, windows: this.data.windows(now) }, now);
+    // Of the project that's shown, as every count on the page is.
+    const name = only(),
+      loose = Boolean(name) && this.looseIn === name,
+      { entries, decisions, asks } = logHere(this.log, loose);
+    if (commits && (this.counts?.from !== commits.days || this.counts.name !== name))
+      this.counts = { from: commits.days, name, days: daysOf({ commits }) };
+    return (this.dayFacts ??= dayFacts())(
+      {
+        commits: commits && { ...commits, days: this.counts.days },
+        agents: agents && shownIn(agents, projectOf, loose, () => false),
+        elsewhere: Boolean(name),
+        ...{ entries, decisions, asks, windows: this.data.windows(now) },
+      },
+      now,
+    );
   }
   // Whether the sidebar has said what needs you, or is hidden and can't. An open one may only be slow, so that waits until the skeleton gives up.
   knowsNeeds() {
@@ -462,6 +496,7 @@ export class HomePage {
       clicks: {
         says: (id) => clicks.says(id),
         press: (row, _cx, goTo) => onPage((cx) => clicks.press(row, cx, goTo)),
+        go: (row, _cx, goTo) => onPage((cx) => clicks.go(row, cx, goTo)),
       },
     };
   }
@@ -719,6 +754,7 @@ export class HomePage {
       held: this.held,
       rest: this.rest,
       asks: this.asks,
+      typing: this.typing,
       list: this.list,
       allNeeds: this.allNeeds,
       showAll: (on) => {

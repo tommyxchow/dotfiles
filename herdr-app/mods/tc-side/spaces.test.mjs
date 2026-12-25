@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
+import { host, changeShown, loadMod, find, findAll, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 
 // Runs each task a list spawns, so a test can wait for git and the badge script.
 // The fake host answers at once, so a task still pending once the event loop turns
@@ -33,7 +33,8 @@ function checkout({ badge = { pr: "#12 approved ✓", added: "+12", removed: "�
     if (ask.includes("--show-toplevel")) return { code: 0, stdout: `${FOLDER}\n`, stderr: "" };
     if (ask.includes("--git-common-dir")) return { code: 0, stdout: `${FOLDER}/.git\n`, stderr: "" };
     if (ask.includes("symbolic-ref")) return { code: 0, stdout: "refs/heads/search-endpoint\n", stderr: "" };
-    if (ask.includes("rev-list")) return { code: 0, stdout: "2\t1\n", stderr: "" };
+    // Five its own remote branch lacks, of which another has three.
+    if (ask.includes("rev-list")) return { code: 0, stdout: ask.includes("--remotes") ? "2\n" : "5\t1\n", stderr: "" };
     return { code: 1, stdout: "", stderr: "not in this test" };
   };
 }
@@ -74,6 +75,20 @@ test("a space row shows its branch, ahead and behind, PR badge and uncommitted l
   assert.equal(find(row, "badge-s1").tip, "Pull request #12\nReview approved\nCI passed");
   assert.equal(text(find(row, "lines-s1")), "+12−2");
   assert.equal(find(row, "lines-s1").tip, "Not committed yet");
+  // A press on a count shows what it counts, and doesn't go to the space as the rest of the row does.
+  host.state.layout = {
+    id: "root",
+    children: [{ id: "panel", hidden: true, children: [{ id: "panel-body", active: "files" }] }],
+  };
+  for (const [part, compare] of [
+    ["lines", "uncommitted"],
+    ["ahead", "unpushed"],
+  ]) {
+    let stopped = false;
+    find(row, `${part}-s1`).handlers.on_click({}, { stop_propagation: () => (stopped = true), notify() {} });
+    const shown = changeShown();
+    assert.deepEqual([shown.id, shown.compare, Boolean(shown.folder), stopped], [`${part}-s1`, compare, true, true]);
+  }
   const many = await spaceRow({ width: 400, badge: { added: "+12K", removed: "−2", lines: [12345, 2] } });
   assert.equal(find(many, "lines-s1").tip, "Not committed yet +12,345 −2", "and in full where the row has them short");
 });

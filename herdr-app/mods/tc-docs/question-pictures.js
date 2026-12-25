@@ -7,6 +7,7 @@ import { imageCopier } from "./shared/doc-images.js";
 import { enlarges } from "./shared/saved-picture.js";
 import { lookOf } from "./shared/look.js";
 import { PICK } from "./shared/motion.js";
+import { pictureBlock } from "./shared/page.js";
 import { CARD_X, MAIN_MOST } from "./home-style.js";
 
 const COPIES = "home-images",
@@ -91,6 +92,8 @@ export class QuestionPictures extends AskCopies {
         .border_1()
         .border_color(line)
         .bg(t.background)
+        .relative()
+        .children(it?.path ? [] : [pictureBlock(t, id, wide, tall, Boolean(it?.slow)).absolute().top(0).left(0)])
         .child(
           div()
             .id(`${id}-in`)

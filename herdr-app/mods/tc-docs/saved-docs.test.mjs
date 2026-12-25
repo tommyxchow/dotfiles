@@ -70,6 +70,14 @@ function machine(files) {
       for (const until = Date.now() + 4000; !readdirSync(saved).includes("made-by.txt") && Date.now() < until;)
         await settle();
     },
+    // Whether the file of what you've read has this doc's lines.
+    wasRead(key) {
+      try {
+        return Boolean(JSON.parse(readFileSync(join(home, "docs-read.json"), "utf8"))[key]?.lines);
+      } catch {
+        return false; // None yet, or it's being written.
+      }
+    },
     // Marks a saved title, so a doc that comes from there can be told from one that was read.
     mark(title) {
       for (const name of readdirSync(saved)) {
@@ -318,7 +326,9 @@ test("what you've read isn't forgotten when the list of it can't be read once", 
       const doc = docs.find((one) => one.title === title);
       store.markOpened(doc);
       store.markRead(doc);
-      await new Promise((done) => setTimeout(done, 200));
+      // Until it's on the disk, which can take a while on a busy computer.
+      for (const until = Date.now() + 20_000; !pc.wasRead(doc.key) && Date.now() < until;)
+        await new Promise((done) => setTimeout(done, 5));
     };
   await reads(await again(), "One");
   pc.failsOn = "docs-read.json";

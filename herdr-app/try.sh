@@ -367,6 +367,7 @@ copy_mod() {
   # A script here can use one of another mod's, whose copy in the home can be from before it had it.
   for file in $(grep -ohE '"\.\./[a-z][a-z-]*/[^"/]+\.mjs"' "$src"/*.mjs 2>/dev/null | tr -d '"' | sort -u); do
     file="${file#../}"
+    [ -f "$src/../$file" ] || continue # badge.mjs isn't kept in tc-side, and link_herdr_badge brings it.
     cmp -s "$src/../$file" "$home/mods/$file" || { mkdir -p "$home/mods/${file%/*}" && cp "$src/../$file" "$home/mods/$file"; }
   done
   link_herdr_badge "$name"

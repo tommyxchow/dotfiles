@@ -443,6 +443,26 @@ start_herdr_app_font() {
     printf "  WRITE %s (%s, until you pick another font)\n" "$settings" "$HERDR_FONT"
   fi
 }
+# Pane gaps was off, 4, 8 or 12 until 2026-12-24 and is a switch now, which takes a size for no answer. So one saved before is made a yes, and
+# "off" a no. The file is only written then.
+switch_herdr_app_gaps() {
+  local settings="$HERDR_APP_DIR/settings.json"
+  [ -f "$settings" ] || return 0
+  rm -f "$settings.new"
+  if ! node -e '
+    const { readFileSync, writeFileSync } = require("node:fs"), [file] = process.argv.slice(1);
+    const settings = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")), tc = settings.layouts?.tc;
+    if (typeof tc?.pane_gaps !== "string") process.exit(0);
+    tc.pane_gaps = Number(tc.pane_gaps) > 0;
+    writeFileSync(file + ".new", JSON.stringify(settings, null, 2) + "\n");
+  ' "$settings" 2>/dev/null; then
+    rm -f "$settings.new"
+    printf "  WARN  herdr-app Pane gaps not carried over: %s can't be read; pick it in Herdr under Settings > Look\n" "$settings"
+  elif [ -f "$settings.new" ]; then
+    mv "$settings.new" "$settings"
+    printf "  WRITE %s (Pane gaps is on or off now)\n" "$settings"
+  fi
+}
 # The tc layout is the app's own main layout with our mods in its places, built
 # fresh each run so Herdr's layout changes arrive with its updates. It names
 # every mod above, so it waits while one is held back. The mods it replaced go
@@ -469,6 +489,7 @@ write_herdr_app_layout() {
     return
   fi
   start_herdr_app_font "$target"
+  switch_herdr_app_gaps
   if cmp -s "$target.new" "$target"; then
     rm -f "$target.new"
     printf "  OK    %s\n" "$target"

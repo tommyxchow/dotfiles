@@ -14,6 +14,8 @@
 //   double x,y             two presses as close together as a hand's (not on a Mac)
 //   drag x,y x,y           from one spot to the other with the button down (not on a Mac)
 //   wheel x,y <notches>    scrolls there, down with a minus (not on a Mac)
+//   type <words>           into the box that has the keyboard there, like one a click went in (not on a Mac)
+//   key enter|escape|backspace    (not on a Mac)
 //   theme dark|light
 //   size 1920x2160         (not on a Mac; there TRY_SIZE on the first call)
 //   still [seconds]        until nothing has moved for that long, 2 unless it says, for what loads late
@@ -80,6 +82,11 @@ export function stepOf(text) {
     return words.length === 2 && words.every(spot)
       ? { name, at: spot(words[0]), to: spot(words[1]) }
       : bad("drag needs two spots, like drag 480,500 400,500");
+  if (name === "type") return rest ? { name, words: rest } : bad("type needs words");
+  if (name === "key")
+    return ["enter", "escape", "backspace"].includes(rest)
+      ? { name, key: rest }
+      : bad("key is enter, escape or backspace");
   if (name === "wheel")
     return spot(words[0]) && /^-?\d+$/.test(words[1] ?? "")
       ? { name, at: spot(words[0]), by: Number(words[1]) }
@@ -393,6 +400,8 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
         else if (name === "move") await press(() => point(step.at.join(" ")));
         else if (name === "down" || name === "up") await press(() => point(`${name} ${step.at.join(" ")}`));
         else if (name === "wheel") await press(() => point(`wheel ${step.at.join(" ")} ${step.by}`));
+        else if (name === "type") await press(() => point(`type ${step.words}`));
+        else if (name === "key") await press(() => point(`key ${step.key}`));
         else if (name === "size") await press(() => point(`size ${step.size.join(" ")}`));
         else if (name === "theme") {
           const file = `${home}/settings.json`,

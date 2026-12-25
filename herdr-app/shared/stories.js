@@ -110,6 +110,9 @@ const letterOf = ({ pick, letter }) => pick || letter;
 // { id, title, pick, says, over, why, note, at, by, entries }. One answered in your own words has no pick, and one sent back is
 // `back` until it's answered. A question answered again is as it stands now, from when it came to.
 export const decisionsOf = (entries, names) => done(decisionsBy(entries, names));
+// The whole log's, a step at a time, with the names of its sessions.
+export const decisionsIn = (entries, asks = []) => decisionsBy(entries, namesIn(entries, asks));
+const namesIn = (entries, asks) => new Set([...entries, ...asks].map(({ by }) => by).filter((by) => !isHq(by)));
 function* decisionsBy(entries, names = new Set()) {
   const found = new Map(); // By its number, or its key where it has none: the questions that had it.
   const all = (id) => found.get(id) ?? found.set(id, []).get(id);
@@ -199,7 +202,8 @@ function outcome(words) {
 }
 export { shippedAs };
 
-// The day's stories, the newest first, from its log: `entries` the newest first, and `asks`, what you asked for (activity.js). Each is
+// The day's stories, the newest first, from its log: `entries` the newest first, and `asks`, what you asked for (activity.js). `decisions` are
+// the log's where that has worked them out. Each is
 // { id, day, at, place, title, says, by, repo, entries, asks, decisions }. A session's work on one day is one story, with what you asked of it and
 // what you decided on the way. What HQ did itself is a story for each thing, since it has a hand in all of them, and a session that worked in two
 // repos has one in each, so a page with one project shows what it did there. `since` leaves out days older than the entries go, which would be half told.
@@ -223,9 +227,8 @@ function done(steps) {
     if (step.done) return step.value;
   }
 }
-function* storiesBy({ entries, asks = [], since = null, projectOf = ({ repo }) => repo }) {
-  const names = new Set([...entries, ...asks].map(({ by }) => by).filter((by) => !isHq(by))),
-    stories = new Map();
+function* storiesBy({ entries, asks = [], decisions: known = null, since = null, projectOf = ({ repo }) => repo }) {
+  const stories = new Map();
   // The one it goes in: of its project where that's known, else the one its session was in nearest to then.
   const storyOf = (key, at, by, project = null) => {
     const day = dayOf(at),
@@ -250,7 +253,7 @@ function* storiesBy({ entries, asks = [], since = null, projectOf = ({ repo }) =
     storyIn.set(entry, story);
     yield;
   }
-  const decisions = yield* decisionsBy(entries, names);
+  const decisions = known ?? (yield* decisionsIn(entries, asks));
   for (const one of decisions) {
     const own = isHq(one.by) ? `question-${one.id || one.key}` : one.by;
     storyOf(own, one.at, isHq(one.by) ? "" : one.by).decisions.push(one);

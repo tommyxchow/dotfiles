@@ -1,0 +1,32 @@
+// What today came to, for every place that counts it: Home's headings, its Today and the line under its headline, and the sidebar.
+// One count for all of them, so no two can disagree. shipped.js has the same for what shipped. No Herdr imports, so Node can test it.
+
+import { ASK_OPEN, waitsFor } from "./activity.js";
+
+// By when the day starts and ends, since writing out each one's date is slow in Herdr with a long log.
+const isOn = (now) => {
+  const from = new Date(now).setHours(0, 0, 0, 0),
+    to = new Date(now).setHours(24, 0, 0, 0);
+  return ({ at }) => at >= from && at < to;
+};
+// Of the log's `decisions` (activity-view.js), those made on the day `now` is in: each question once, however often its answer was
+// written down, and what was decided with no question. One sent back isn't decided yet.
+export const decidedOn = (decisions, now = Date.now()) => decisions.filter((one) => !one.back).filter(isOn(now));
+
+// Which group of Your requests one is in, on the day `now` is in, which starts at `from`.
+export function askGroup(ask, now = Date.now(), from = new Date(now).setHours(0, 0, 0, 0)) {
+  if (waitsFor(ask, now)) return "later";
+  if (ASK_OPEN.includes(ask.stands)) return ask.stands;
+  if (ask.went < from) return "earlier";
+  return ask.stands === "answered" ? "answers" : "today";
+}
+
+// The docs that were ready to read on that day, each once, however often its session handed it over.
+export const docsOn = (entries, now = Date.now()) => [
+  ...new Map(
+    entries
+      .filter(({ kind }) => kind === "read")
+      .filter(isOn(now))
+      .map((entry) => [entry.links?.find((link) => /\.md$/i.test(link)) ?? entry.id, entry]),
+  ).values(),
+];

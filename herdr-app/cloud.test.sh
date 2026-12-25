@@ -163,16 +163,21 @@ if out="$(echo '5 6' | DISPLAY=:0 point)" || grep -q '^xdotool' "$log"; then
 else
   pass "the pointer's script touches no screen but the one cloud.sh made"
 fi
-out="$(printf '%s\n' active '5 6' 'down 5 6' 'right-up 7 8' 'wheel 1 2 -3' 'size 800 600' | DISPLAY=:42 HERDR_CLOUD_SCREEN=:42 point | tr '\n' ' ')"
+out="$(printf '%s\n' active '5 6' 'down 5 6' 'right-up 7 8' 'wheel 1 2 -3' 'type Not yet,  ask Sam -- so' 'type é' 'key enter' 'key escape' 'key backspace' 'size 800 600' | DISPLAY=:42 HERDR_CLOUD_SCREEN=:42 point | tr '\n' ' ')"
 want='windowraise 77 windowfocus --sync 77
 mousemove --window 77 5 6
 mousemove --window 77 5 6 mousedown 1
 mousemove --window 77 7 8 mouseup 3
 mousemove --window 77 1 2
 click --repeat 3 --delay 8 5
+type --delay 12 -- Not yet,  ask Sam -- so
+type --delay 250 -- é
+key Return
+key Escape
+key BackSpace
 windowmove 77 0 0 windowsize 77 800 600
 mousemove 9999 9999'
-if [ "$out" = 'ready ok ok ok ok ok ok ' ] && [ "$(sed -n 's/^xdotool //p' "$log" | grep -v '^search')" = "$want" ]; then
+if [ "$out" = 'ready ok ok ok ok ok ok ok ok ok ok ok ' ] && [ "$(sed -n 's/^xdotool //p' "$log" | grep -v '^search')" = "$want" ]; then
   pass "it answers each line once it's done, and ends with the pointer out of the way"
 else
   fail "the pointer: $out $(cat "$log")"

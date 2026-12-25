@@ -31,6 +31,7 @@ import {
   sentAs,
   unchanged,
   SEND_LIMIT,
+  typedOver,
 } from "./shared/doc-answers.js";
 import { asRead, isSamePick, isSameWords, readForAll } from "./shared/read-words.js";
 import { closeUps, pinOf } from "./shared/close-ups.js";
@@ -832,9 +833,13 @@ export class Answering {
     this.setWrote(own().wrote.filter((one) => one.note !== note || !isSameAsk(one.ask, ask)));
     this.unfail([ask]);
   }
-  // Words with no question to keep them with, as when it was gone by the time a reload was over.
-  leave(ask, note) {
-    if (note.trim()) this.track(ask, { note });
+  // Words handed over by another box than the Inbox's, or typed as it was started over: over what that box `had`, and with what its question
+  // got meanwhile. With HQ closed or the question gone it's `ask` as it was, or something older would come back in their place.
+  take(ask, words, had, read) {
+    const { note, sent } = this.kept(ask),
+      wrote = note == null && !sent && own().wrote.find((one) => isSameAsk(one.ask, ask));
+    if (wrote) this.keep(ask, { ...this.kept(ask), pick: wrote.pick, note: wrote.note, read: wrote.read }, wrote.note); // `forget` had it go, and its pick with it.
+    this.note(ask, typedOver(sent ? null : note, had, words), had, read);
   }
 
   // The open one stays open in its new words, with the keyboard in its box.

@@ -60,6 +60,7 @@ import { TEXT, ROW, ICON, dress, isDark, liftedTab, lookOf, mix, raised } from "
 import { Motion, NO_FILL, PICK, lights, lit } from "./shared/motion.js";
 import { BESIDE, BREAK, GAP as NAV_GAP, TALL, navButton, navFace, navStop } from "./shared/nav-button.js";
 import { NOTICES } from "./shared/notices.js";
+import { leaveChange } from "./shared/open-changes.js";
 import { keysFor } from "./shared/shortcut.js";
 import { hear, tell, told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
@@ -71,7 +72,7 @@ import { SIDEBAR, findNode, lightsRoom, rememberWidth, toggleSidebar } from "./s
 import { needsTint, rowMark } from "./shared/work-states.js";
 
 const TAB_HEIGHT = 35;
-// The open tab is the same with every choice of Pane gaps, under Settings > Look: as tall as a button, with a line around it, clear of the pane
+// The open tab is the same with Pane gaps on and off, under Settings > Look: as tall as a button, with a line around it, clear of the pane
 // under it. With no gaps the line that's the panes' top edge runs under the whole row, and nothing is ever over it: the open tab joined the
 // pane there until 12/24, and the line went away under it and came back.
 
@@ -222,6 +223,7 @@ export default class Tabs extends View {
   }
 
   choosePanel(space, value, cx) {
+    leaveChange(); // By hand, so Changes is on the session you're in again.
     if (space) this.savePanel(space.id, value);
     this.showPanel(value, cx);
   }

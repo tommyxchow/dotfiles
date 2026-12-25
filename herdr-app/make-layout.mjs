@@ -96,7 +96,7 @@ const FOCUS = { width: 1, color: "input" },
 // With Pane gaps off everything is joined, which Herdr's own look is half of: a sheet with round corners and a margin beside lines that
 // run into it. Ours is square and fills the window, with a line between it and the sidebar, and one under the whole top row. tc-tabs
 // draws that one in the last pixel of its row, from the sidebar to the window's edge, so the sidebar's own is a pixel higher then too.
-// `joined` is what the layout has, and `apart` what each other choice puts back (shared/gaps.js has the rest).
+// `joined` is what the layout has, and `apart` what gaps put back (shared/gaps.js has the rest).
 const joined = (root, tall) => ({
     [root]: { divider: { width: 1, color: "border" } },
     sheet: { corners: null },
@@ -110,23 +110,23 @@ const joined = (root, tall) => ({
     "work-bottom": { hidden: false },
     ...(tall && { "sidebar-top": { size: { px: tall - PAGES_OPEN } } }),
   });
-// Pane gaps with that in each choice but Off, which has no patch of its own. Herdr refuses a layout with a choice that changes a part it
-// doesn't have, so one another version has renamed is left as it is. With no patches at all there's nothing to pick, and all is joined.
-const withApart = ({ set, ...option }, main, tall) => {
-  const there = ([id]) => nodeIn(main, id),
-    patched = ({ main: panes, ...nodes }) => ({
+// Pane gaps as a switch, where Herdr offers off, 4, 8 and 12 (Tommy, 12/24: "It could just be like gap or no gap"): on is its 8. An install
+// makes what was picked before a yes or no (install-mods.sh). Herdr refuses a layout with a choice that changes a part it doesn't have, so
+// one another version has renamed is left as it is.
+const ON = "8";
+const gapsSwitch = ({ label, set }, main, tall) => {
+  const { main: panes, ...nodes } = set[ON],
+    on = {
       ...nodes,
       main: { ...panes, content: { ...panes?.content, pane: { ...panes?.content?.pane, focus: FOCUS } } },
       ...apart(main.id, tall),
-    });
+    };
   return {
-    ...option,
-    set: Object.fromEntries(
-      Object.entries(set).map(([value, nodes]) => [
-        value,
-        Object.fromEntries(Object.entries(patched(nodes)).filter(there)),
-      ]),
-    ),
+    kind: "switch",
+    label,
+    description: "Panes stand apart as cards, with space between them.",
+    default: false,
+    set: { on: Object.fromEntries(Object.entries(on).filter(([id]) => nodeIn(main, id))) },
   };
 };
 
@@ -189,8 +189,9 @@ export function tcLayout(main, version, { panels } = CUSTOM, before = null) {
     tc_fonts: FONT_FILES,
     options: Object.fromEntries(
       Object.entries(main.options ?? {})
-        .filter(([name, { set }]) => OPTIONS.includes(name) && set)
-        .map(([name, option]) => [name, withApart(option, main, tall)]),
+        // With no gap of that size there's nothing to pick, and all is joined.
+        .filter(([name, { set }]) => OPTIONS.includes(name) && set?.[ON])
+        .map(([name, option]) => [name, gapsSwitch(option, main, tall)]),
     ),
     link_handlers: ["tc-docs", ...(main.link_handlers ?? [])],
     cloned_from: { name: "main", version },

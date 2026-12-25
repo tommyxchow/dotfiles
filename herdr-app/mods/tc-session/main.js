@@ -21,7 +21,7 @@ import { called } from "./shared/hq.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, TEXT, dress, lookOf } from "./shared/look.js";
 import { Motion } from "./shared/motion.js";
-import { openChangesOf } from "./shared/panel-tab.js";
+import { openChange } from "./shared/open-changes.js";
 import { SESSION_FACTS, SESSION_SHOWN } from "./shared/session-window.js";
 import { machineOf } from "./shared/sessions.js";
 import { sinceOf, statusWords, stepLine, whereIn } from "./shared/steps-view.js";
@@ -256,7 +256,14 @@ export default class SessionHead extends View {
                     "mods/tc-docs/git-branch.svg",
                     true,
                     t,
-                    go(() => openChangesOf({ cwd: k?.cwd, on: machineOf(terminal), target: terminal })),
+                    go(() =>
+                      openChange({
+                        id: `session-${terminal}`,
+                        folder: k?.cwd,
+                        on: machineOf(terminal),
+                        target: terminal,
+                      }),
+                    ),
                     { title: "See its changes", under: holds.join(", ") },
                   ),
                 (home || space) &&

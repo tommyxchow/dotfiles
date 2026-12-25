@@ -326,18 +326,18 @@ test("every tab is one width whatever it says, and none changes while the pointe
   assert.equal(widths(), TAB_MOST, "a window made wider");
 });
 
-test("the open tab is the same with every Pane gaps, clear of the pane, and with none the line under the row runs on beneath it", async () => {
+test("the open tab is the same with gaps and without, clear of the pane, and with none the line under the row runs on beneath it", async () => {
   const tall = (r, id) => style(r.tab(id), "h"),
     edges = (r) => findAll(r.tab("one"), (n) => style(n, "border_1")).length,
     wide = (r) => style(r.tab("one"), "w");
   const r = await open(),
     was = wide(r);
   // Changed in Settings with the window open, it follows in the next draw.
-  for (const pane_gaps of [undefined, "off", "4", "8", "12"]) {
-    host.state.layoutOptions = pane_gaps ? { pane_gaps } : {};
+  for (const pane_gaps of [undefined, false, true]) {
+    host.state.layoutOptions = pane_gaps === undefined ? {} : { pane_gaps };
     assert.deepEqual([tall(r, "one"), edges(r), wide(r)], [tall(r, "two"), 1, was], `gaps ${pane_gaps}`);
     const line = find(r.draw(), "sheet-top-line"),
-      isJoined = !pane_gaps || pane_gaps === "off";
+      isJoined = !pane_gaps;
     assert.equal(Boolean(line), isJoined, "and nothing touches a card");
     if (line) assert.deepEqual([style(line, "left"), style(line, "right"), style(line, "bottom")], [0, 0, 0]);
     assert.ok((35 - tall(r, "one")) / 2 >= 3, "no tab reaches it");
@@ -358,9 +358,8 @@ test("the first tab stands on the edge of a card, or 4px from the line beside th
   };
   for (const rowWidth of [1400, 130])
     for (const [pane_gaps, from] of [
-      ["off", 4],
-      ["4", 0],
-      ["12", 0],
+      [false, 4],
+      [true, 0],
     ]) {
       const r = await open();
       r.row.rowWidth = rowWidth;
@@ -378,7 +377,7 @@ test("in dark the open tab has the fill it has in Docs, and one being dragged hi
     was = host.state.theme ?? theme(),
     [background, foreground] = ["#0a0a0a", "#eeeeee"];
   host.state.theme = new Proxy(was, { get: (_t, name) => ({ background, foreground })[name] ?? was[name] });
-  host.state.layoutOptions = { pane_gaps: "4" };
+  host.state.layoutOptions = { pane_gaps: true };
   assert.equal(style(r.tab("one"), "bg"), lookOf(dress(host.state.theme)).page);
   r.press("one", 50);
   r.move(250);

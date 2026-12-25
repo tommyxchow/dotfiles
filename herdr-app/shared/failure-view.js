@@ -10,7 +10,7 @@ import { CODE_TEXT, codeFont, codeWords } from "./code-font.js";
 import { lineCounts } from "./figures.js";
 import { goToSession } from "./doc-session.js";
 import { dismiss, isAsked, startFix, takerOf, undismiss, whatFailed, whoHas, whyOf } from "./failures.js";
-import { CARD_ROOM, CardParts, tooLong } from "./hover-card.js";
+import { CARD_ROOM, CardParts, STEP, tooLong } from "./hover-card.js";
 import { textPx } from "./lines.js";
 import { putOut } from "./motion.js";
 import { ICON, TEXT, lookOf } from "./look.js";
@@ -19,7 +19,9 @@ import { openOut } from "./outward.js";
 import { selectable } from "./select.js";
 import { inProject } from "./projects.js";
 import { goingTo, named, namedLines, programAt } from "./session-line.js";
+import { bar } from "./skeleton.js";
 import { tipOn } from "./tip.js";
+import { Waits } from "./waits.js";
 
 const FIX = "Fix it";
 // Shorter than a row, so its fill has the row's highlight around it.
@@ -127,15 +129,53 @@ export function failureFoot(t, id, failure, { leaving = () => {}, reads = true }
     );
 }
 
-// Why it failed: the job, the step in the terminal's font where it's a command, and the last lines of its log, each of them whole.
+// Why it failed, or bars for it while GitHub is asked, as tall as it mostly is: its job and step, and the end of its log.
+const asked = new Map(); // By its run, since each place that shows one draws it again.
+const LINE = Math.round(TEXT * 1.6),
+  LOG_LINE = Math.round(CODE_TEXT * 1.6);
+const whyBars = (t) =>
+  v_flex()
+    .gap(STEP)
+    .child(
+      v_flex()
+        .child(bar(t, 120, TEXT, LINE))
+        .child(bar(t, 210, TEXT, LINE)),
+    )
+    .child(
+      v_flex()
+        .px(10)
+        .py(8)
+        .gap(4)
+        .rounded(lookOf(t).corner)
+        .bg(t.hover)
+        .children([220, 280, 180, 300, 240].map((wide) => bar(t, wide, CODE_TEXT, LOG_LINE))),
+    );
 function failureSays(t, id, failure) {
+  const { url } = failure,
+    waits = !whyOf(failure)?.job && !isAsked(failure);
+  if (!waits && !asked.has(url)) return whyIt(t, id, failure);
+  if (!asked.has(url)) asked.set(url, new Waits());
+  const held = asked.get(url).look(waits, t.motion.cx);
+  if (!held.wait) {
+    asked.delete(url);
+    return whyIt(t, id, failure);
+  }
+  return [
+    div()
+      .relative()
+      .child(
+        held
+          .fade(v_flex().id(`${id}-why`))
+          .gap(STEP)
+          .children(waits ? [whyBars(t).opacity(0)] : whyIt(t, id, failure)),
+      )
+      .children(held.bars(`${id}-why`, () => whyBars(t))),
+  ];
+}
+// The job, the step in the terminal's font where it's a command, and the last lines of its log, each of them whole.
+function whyIt(t, id, failure) {
   const why = whyOf(failure);
-  if (!why?.job)
-    return [
-      div()
-        .text_color(t.muted)
-        .child(isAsked(failure) ? "GitHub doesn't say why. The run may." : "Asking GitHub why…"),
-    ];
+  if (!why?.job) return [div().text_color(t.muted).child("GitHub doesn't say why. The run may.")];
   const { job, others, lines, more, hidden } = why,
     [, command] = /^Run (.+)$/s.exec(why.step ?? "") ?? [],
     quiet = (words) => div().text_color(t.dim).child(words);

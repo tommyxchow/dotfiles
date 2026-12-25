@@ -30,7 +30,7 @@ const linesAt = (tc, gaps) => {
   assert.deepEqual([top.id, pages.id], ["sidebar-top", "pages"]);
   return [size(top) + size(pages), size(at(tc, 1, 0)) - (gaps === "off" ? 1 : 0)];
 };
-test("the sidebar's first line is at the top edge of the pane beside it with every Pane gaps, however tall Herdr's rows are", () => {
+test("the sidebar's first line is at the top edge of the pane beside it with gaps and without, however tall Herdr's rows are", () => {
   for (const [side, tabs] of [
     [46, 46],
     [46, 40],
@@ -39,14 +39,14 @@ test("the sidebar's first line is at the top edge of the pane beside it with eve
     at(from, 0, 0).size = { px: side };
     at(from, 1, 0).size = { px: tabs };
     const tc = tcLayout(from, "0.1.20");
-    for (const gaps of ["off", "4", "8", "12"]) {
+    for (const gaps of ["off", "on"]) {
       const [line, edge] = linesAt(tc, gaps);
       assert.equal(line, edge, gaps);
     }
   }
 });
 
-test("with no gaps the sheet is square, fills the window and has a line beside the sidebar, and each gap takes that back", () => {
+test("with no gaps the sheet is square, fills the window and has a line beside the sidebar, and gaps take that back", () => {
   const from = main(),
     look = (id, node = tcLayout(from, "0.1.20")) =>
       node.id === id ? node : (node.children ?? []).map((child) => look(id, child)).find(Boolean);
@@ -61,16 +61,21 @@ test("with no gaps the sheet is square, fills the window and has a line beside t
     [look("sheet").corners, look("sheet-right-margin").hidden, look("work-bottom").hidden],
     [null, true, true],
   );
-  const { set } = options.pane_gaps;
-  assert.deepEqual(Object.keys(set), ["4", "8", "12"]);
-  for (const nodes of Object.values(set))
-    assert.deepEqual(
-      [nodes.root.divider, nodes["sheet-right-margin"].hidden, nodes["work-bottom"].hidden],
-      [null, false, false],
-    );
+  const { set, ...own } = options.pane_gaps;
+  assert.deepEqual(own, {
+    kind: "switch",
+    label: "Pane gaps",
+    description: "Panes stand apart as cards, with space between them.",
+    default: false,
+  });
+  assert.deepEqual(Object.keys(set), ["on"]);
   assert.deepEqual(
-    set[4].main,
-    { background: "chrome", content: { pane: { gap: 4, focus: { width: 1, color: "input" } } } },
+    [set.on.root.divider, set.on["sheet-right-margin"].hidden, set.on["work-bottom"].hidden],
+    [null, false, false],
+  );
+  assert.deepEqual(
+    set.on.main,
+    { background: "chrome", content: { pane: { gap: 8, focus: { width: 1, color: "input" } } } },
     "Herdr's own patch stays, and the pane you're in has its line",
   );
 });
@@ -114,7 +119,7 @@ test("everything else is main's own, so saved sizes keep applying, but of its Lo
   assert.equal(tc.id, "root");
   assert.deepEqual(at(tc, 0).size, { px: 480 }, "wide, unlike main's");
   assert.deepEqual(Object.keys(tc.options), ["pane_gaps"]);
-  assert.equal(tc.options.pane_gaps.default, "off");
+  assert.equal(tc.options.pane_gaps.default, false);
   assert.deepEqual({ ...at(tc, 1, 1).content, pane: null }, { kind: "workspace", pane: null });
   assert.deepEqual(tc.cloned_from, { name: "main", version: "0.1.20" });
 });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod } from "../test/fake-host.mjs";
+import { host, loadMod, text, theme } from "../test/fake-host.mjs";
 
 const {
   UNDO_MS,
@@ -403,4 +403,20 @@ test("the words hold for a pull request, a cancelled run and one with no reason"
   assert.doesNotMatch(keys.replaceAll("\n", ""), /\p{Cc}/u, "no key is pressed by what a log says");
   assert.equal(newName(failure({ number: 8 })), "fix-pr-8");
   assert.equal(newName(failure({ main: false, branch: "me/a very long branch name_that goes on" })).length <= 24, true);
+});
+
+test("a failed push's card has room for why from the start, and never says it's asking", async () => {
+  start();
+  const { failureStory } = await loadMod("../shared/failure-view.js"),
+    it = failure(),
+    timers = [],
+    cx = { notify() {}, spawn() {}, timer: { after: (_ms, fn) => timers.push(fn) } },
+    t = Object.assign(theme(), { motion: Object.assign(theme().motion, { cx }) }),
+    says = () => text({ children: failureStory(t, "one", it, { more: "Drop the nav\nCI failed" }) });
+  assert.equal(says(), "What was pushed: Drop the nav");
+  timers.shift()(cx);
+  timers.shift()(cx);
+  assert.equal(says(), "What was pushed: Drop the nav", "bars have no words");
+  host.state.shared["tc.failures.why"] = { [it.url]: { ...WHY, at: Date.now() } };
+  assert.match(says(), /test \(windows\) failed.*Expected: 1/);
 });

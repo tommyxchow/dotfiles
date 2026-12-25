@@ -63,10 +63,13 @@ import { tell, wake } from "./shared/tell.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
+import { ROWS } from "./shared/skeleton.js";
+import { Waits, rowBars } from "./shared/waits.js";
 import { NEXT, lights, putOut } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { called } from "./shared/hq.js";
-import { Clicks, byline, grouped } from "./shared/work-rows.js";
+import { TO_SESSION, Clicks, byline, changeMenu, grouped, isShown, showsCode } from "./shared/work-rows.js";
+import { trade } from "./shared/row-end.js";
 import { whoAre } from "./shared/session-line.js";
 import { TOP } from "./top-heading.js";
 import { failureIn, whoHas } from "./shared/failures.js";
@@ -125,6 +128,7 @@ const keptTall = (count) => (count ? count * ROW + HEADING_TOP : 0);
 // When you last had Activity in sight (new-since.js), looked at this often, and kept for the next start a little less.
 const LOOK_MS = 2000,
   KEEP_MS = 60_000;
+const ROWS_KEPT = "activity.rows"; // localStorage: how many rows it had, so it's as tall from the start of the next one.
 // This many of its rows in sight are a look at it.
 const SEEN = 2;
 // A week, so Monday still has Friday's.
@@ -159,6 +163,7 @@ const copyPicture = imageCopier("side-images");
 export class Sections {
   constructor(cx, persist) {
     this.log = new ActivityLog(DAYS);
+    this.activityWaits = new Waits();
     this.copy = new ChatCopy();
     this.gists = new Gists({ read: (entry) => readTextFile(reportPath(entry)), find: finder(copyPicture, home()) });
     this.cards = new HoverCards();
@@ -203,6 +208,7 @@ export class Sections {
         counts: row.state === "lines" ? countsOf(row) : null,
         url: row.url ?? null,
         address: row.address ?? null,
+        ...(showsCode(row) && { folder: row.folder, whose: row.whose, code: row.state, opens: row.opens ?? null }),
         by,
         ...(isOnlyHere(row) && onHome(row)),
         ...(row.failure && { failure: row.failure }),
@@ -287,6 +293,7 @@ export class Sections {
                     plainly(row, width) ?? standsOf(row),
                     this.clicks.says(row.id),
                     fits,
+                    isShown(row),
                   ]),
             }),
           ),
@@ -359,14 +366,16 @@ export class Sections {
     return on === id || hand.last?.id === id ? null : JSON.stringify(from);
   }
 
-  // One line, as Activity's rows are and an agent's isn't: its mark, what it is, how it stands, and an arrow for where a
-  // click goes: out to the browser for a run or a pull request, or on to the session while it's only here. The rest is in
-  // its card.
+  // One line, as Activity's rows are and an agent's isn't: its mark, what it is, and how it stands. A click goes out to the browser
+  // for a run or a pull request, which its arrow says, and shows the code beside you while it's only here, with the way to the
+  // session at the row's end. The rest is in its card.
   loosely(t, row, fits, width) {
     if (row.failure) return this.failed(t, row);
     const { icon, loud } = isReview(row) ? { icon: REVIEW_ICON } : stateOf(row.state),
       clicked = this.clicks.says(row.id),
-      plain = plainly(row, width);
+      plain = plainly(row, width),
+      code = showsCode(row),
+      leaving = (cx) => this.cards.hide(cx);
     const el = h_flex()
       .id(`work-${row.id}`)
       .h(ROW)
@@ -376,6 +385,8 @@ export class Sections {
       .rounded(lookOf(t).corner)
       .cursor_pointer()
       .map(lights(t, `work-${row.id}`))
+      .when(isShown(row), (e) => e.bg(t.selected))
+      .when(code, (e) => e.map(changeMenu(row, leaving)))
       .on_click((_e, cx) => {
         this.cards.hide(cx);
         this.clicks.press(row, cx, goTo);
@@ -406,7 +417,26 @@ export class Sections {
           .w(ICON)
           .flex_none()
           .justify_center()
-          .child(row.url ? outArrow(t) : svg("mods/tc-docs/arrow-right.svg").size(OUT_PX).text_color(t.dim)),
+          .children(
+            !code
+              ? [row.url ? outArrow(t) : svg("mods/tc-docs/arrow-right.svg").size(OUT_PX).text_color(t.dim)]
+              : row.address
+                ? [
+                    trade(t, `work-${row.id}`, null, {
+                      id: `work-${row.id}-session`,
+                      icon: TO_SESSION.icon,
+                      tip: row.opens ? `Go to ${called(row.opens)}` : TO_SESSION.label,
+                      line: ICON,
+                      keeps: isShown(row),
+                      does: (cx) => {
+                        leaving(cx);
+                        this.clicks.go(row, cx, goTo);
+                        if (!this.clicks.says(row.id)) this.within?.hide(cx);
+                      },
+                    }),
+                  ]
+                : [],
+          ),
       );
     return div()
       .id(`work-row-${row.id}`)
@@ -526,9 +556,12 @@ export class Sections {
     return agentCard(t, {
       id: row.id,
       name: row.name,
+      leaving: (cx) => this.cards.hide(cx),
       icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)),
       who: whoAre(row.by),
-      note: [byline(row.by), !row.url && row.opens && `opens ${row.opens}`].filter(Boolean).join(", ") || null,
+      note:
+        [byline(row.by), !row.url && !showsCode(row) && row.opens && `opens ${row.opens}`].filter(Boolean).join(", ") ||
+        null,
       steps,
       now: nowOf(row),
       work: linesOf(t, row, steps),
@@ -558,6 +591,18 @@ export class Sections {
   // Today, a row for each session, so one that did ten things is one row that says so. The newest few show, and the rest
   // are a press away. Before today has anything, the last few from before it.
   inActivity(t, width) {
+    if (this.activityWaits.look(!this.log.ready && !this.log.failed && !this.log.entries.length, t.motion.cx).waiting) {
+      // As many as the last start ended with, or nothing says there are any.
+      const rows = Number(localStorage.getItem(ROWS_KEPT) ?? 0);
+      if (!rows || hides("activity")) return [];
+      return this.section(t, "activity", true, null, () => [
+        div()
+          .relative()
+          .h(rows * ROW)
+          .flex_none()
+          .children(this.activityBars(t, rows)),
+      ]);
+    }
     const now = Date.now(),
       { entries } = this.log,
       room = width - SIDES_PX - INDENT_PX,
@@ -574,6 +619,8 @@ export class Sections {
       { shown, more: rest } = this.cut("activity", groups, (entries) => entries.length, line ? 1 : 0),
       under = Math.min(line, shown.length) - 1;
     this.gists.want(shown.map(([entry]) => entry));
+    const tall = shown.length + (under >= 0) + (rest > 0);
+    if (tall !== this.activityTall) localStorage.setItem(ROWS_KEPT, String((this.activityTall = tall)));
     const usual = usualIn(
       this,
       "activity",
@@ -598,7 +645,13 @@ export class Sections {
         ];
       }),
       ...(rest ? [this.moreRow(t, "activity", rest)] : []),
+      ...this.activityBars(t, shown.length),
     ]);
+  }
+  activityBars(t, rows) {
+    return this.activityWaits.bars("activity-wait", () =>
+      rowBars(t, { pad: 0, gap: GAP, end: 44, rows: Math.min(rows, ROWS) }),
+    );
   }
   today() {
     return ofToday(this.log.entries).length;
@@ -1023,7 +1076,10 @@ export class Sections {
     const failure = failureIn(entry, address),
       does = failure && inset(failureFoot(t, id, failure, { leaving: (cx) => this.cards.hide(cx), reads: false }));
     const answered = alone && answeredCard(t, one, { under: by, mark: kindIcon(t, entry.kind), titled }),
-      links = linkRow([report, ...linksOf(t, id, entry, address, (cx) => this.cards.hide(cx))].filter(Boolean)).map(
+      links = linkRow(
+        report,
+        linksOf(t, id, entry, address, (cx) => this.cards.hide(cx)),
+      ).map(
         (row) => inset(row).my(-LINK_PAD), // As far off what's around them as words are.
       ),
       // At the foot, but with others under it they'd pass for theirs, so there they stay with it unless they'd scroll away.

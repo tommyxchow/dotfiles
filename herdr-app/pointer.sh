@@ -11,7 +11,8 @@ window="$(xdotool search --onlyvisible --pid "$1" 2>/dev/null | tail -n 1)"
 [ -n "$window" ] || { echo "pointer.sh: that program has no window" >&2; exit 1; }
 to() { xdotool mousemove --window "$window" "$@"; }
 echo ready
-while read -r what x y notches; do
+while IFS= read -r line; do
+  read -r what x y notches <<< "$line"
   case "$what" in
     active) xdotool windowraise "$window" windowfocus --sync "$window" ;;
     down) to "$x" "$y" mousedown 1 ;;
@@ -24,6 +25,15 @@ while read -r what x y notches; do
       [ "$notches" -ge 0 ] || button=5 notches=$((-notches))
       to "$x" "$y"
       [ "$notches" = 0 ] || xdotool click --repeat "$notches" --delay 8 "$button" ;;
+    # As it's written, spaces and all. A letter no US key has gets a spare key for the moment, which Herdr misses when it's gone too soon
+    # (one of thirty at 100 ms). In a locale of its own, since a cloud session has none and xdotool then stops at the first such letter.
+    type)
+      delay=12
+      [ -z "$(printf '%s' "$line" | LC_ALL=C tr -d ' -~')" ] || delay=250
+      LC_ALL=C.UTF-8 xdotool type --delay "$delay" -- "${line#type }" ;;
+    key)
+      case "$x" in enter) x=Return ;; escape) x=Escape ;; backspace) x=BackSpace ;; esac
+      xdotool key "$x" ;;
     # To the corner first, since what hangs over the screen's edge is out of the pointer's reach.
     size) xdotool windowmove "$window" 0 0 windowsize "$window" "$x" "$y" ;;
     *) to "$what" "$x" ;;

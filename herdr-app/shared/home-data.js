@@ -38,13 +38,17 @@ export const TAB_AGENTS = "tc.side.tab-agents";
 // ids of the questions and agents that were dealt with, since one that only left `items` may have been taken back. Each item is
 // { id, kind, title, from, doc, at, path, question, pick, why, address }, with `kind` one of agent, question and doc, `pick`
 // the choice a question recommends and `why` its reason. One with choices has `answer` too, which its card on Home is answered with:
-// { options, picked, note, busy, to, at, app, failed }, where `options` are { letter, name, why, gives, recommended }, `to`, `at` and `app` who gets
-// the answer, by name, address and program, `busy` while another one is on its way there, and `failed` why this one didn't go.
+// { options, picked, note, draft, ask, read, busy, to, at, app, failed }, where `options` are { letter, name, why, gives, recommended }, and none for one that
+// only your own words answer, `to`, `at` and `app` who gets the answer, by name, address and program, `busy` while another one is on its way there, and `failed` why this one didn't go.
+// `draft` is the note as it was typed, and `ask` and `read` the question and its words as the sidebar knows them, which go back with what's typed.
+// `heard` beside `items` is the `at` of the last such words it has kept.
 // One that's about a picture in its doc has `picture`, { file, index, at }, and in `pictures` one like it for each `letter` where every choice has its own.
 export const NEEDS = "tc.home.needs";
 // What was pressed on those cards, for the sidebar to take, which keeps and sends every answer: [{ id, name, letter, note, send, at }], or { id, show, at } to open
 // that one in the Inbox. `letter` is the pick from now on, or null for none, `name` that choice's words, and `note` your words as the card has them.
 export const HOME_ANSWERS = "tc.home.answers";
+// Or { id, words, had, ask, read, at }: what was typed in its box, over `had`, what that last had of what's kept. Those are never too old, and
+// they're before what was pressed after them, since they're taken in this order.
 // Or { id, aside, at } to set that question aside, or with `aside` false to take it back (at-rest.js).
 // One with `late` was on a page that has gone on since, so it's taken however late, where a card has said by then that it didn't go.
 // How long a card shows what was pressed before it goes back to what the sidebar says. The sidebar takes none that's nearly as old, so nothing

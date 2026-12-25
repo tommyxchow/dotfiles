@@ -1000,7 +1000,10 @@ export function summaryOf({ compare, branch, commits = [], pull = null, said = n
     };
   if (commits.length)
     return {
-      title: topicOf(branch) ?? count(commits.length, "commit"),
+      title:
+        compare === "unpushed"
+          ? count(commits.length, "unpushed commit")
+          : (topicOf(branch) ?? count(commits.length, "commit")),
       body: "",
       commits,
       from: "commits",
@@ -1010,9 +1013,11 @@ export function summaryOf({ compare, branch, commits = [], pull = null, said = n
   const title =
     compare === "last"
       ? "The last commit"
-      : compare === "branch"
-        ? (topicOf(branch) ?? "Changes on this branch")
-        : "Uncommitted changes";
+      : compare === "unpushed"
+        ? "Unpushed commits"
+        : compare === "branch"
+          ? (topicOf(branch) ?? "Changes on this branch")
+          : "Uncommitted changes";
   if (said && session)
     return { title, body: opening(said.text), commits: [], from: "session", session, at: said.at, note: "" };
   return { title, body: "", commits: [], from: null, note: "" };

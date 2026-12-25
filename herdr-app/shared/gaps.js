@@ -5,7 +5,10 @@
 import { div } from "gpui-kit";
 import { layoutOptions } from "herdr";
 
+// Above 0 and not only `true`: until an install has written the layout with the switch, a size picked before is still there.
 export const apart = () => Number(layoutOptions().pane_gaps) > 0;
+// How far apart they are then.
+export const GAP_PX = 8;
 
 // Where the sidebar's words start and end, from its sides.
 const WORDS = 16;

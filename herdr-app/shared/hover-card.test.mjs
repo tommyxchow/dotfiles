@@ -549,7 +549,7 @@ test("a list says which ends have more", () => {
   assert.deepEqual(at(500, 900), { over: true, under: false });
 });
 
-test("a card is as tall as half a tall window, and never covers the row it's over or under", (tt) => {
+test("a card is as tall as half a tall window up to a limit, and never covers the row it's over or under", (tt) => {
   const was = globalThis.window;
   tt.after(() => {
     globalThis.window = was;
@@ -571,7 +571,9 @@ test("a card is as tall as half a tall window, and never covers the row it's ove
     return cards.place.now.most;
   };
   const row = { x: 10, y: 10, width: 100, height: 30 };
-  assert.equal(tall(2160, row, { below: true }), 1080);
+  assert.equal(tall(2160, row, { below: true }), 720, "half of a 4K window is more than a card should be");
+  assert.equal(tall(1200, row, { below: true }), 600);
+  assert.equal(tall(2160, row, { below: true, head: { high: 300, el: div() } }), 720, "with its picture too");
   assert.equal(tall(900, row, { below: true }), 480);
   assert.equal(tall(400, row, { below: true }), 400 - 40 - 4 - 16);
   assert.equal(tall(400, row, { beside: true }), 400 - 32, "one beside its row can be as tall as the window");

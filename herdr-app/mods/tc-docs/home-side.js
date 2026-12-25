@@ -15,6 +15,7 @@ import { only } from "./shared/projects.js";
 import { down, stretched } from "./shared/shapes.js";
 import { shippedOn } from "./shared/shipped.js";
 import { tipOn } from "./shared/tip.js";
+import { decidedOn, docsOn } from "./shared/today.js";
 import { WEEKS, cardOf, countOf, strengths, weeksOf } from "./home-grid.js";
 import { weekIn } from "./home-repos.js";
 import { heading, rows, section } from "./home-parts.js";
@@ -51,7 +52,13 @@ const WORDS = {
   shipped: () => "shipped",
   decided: () => "decided",
   wrong: (all) => (all.every((entry) => entry.fixed) ? "failed, fixed" : "went wrong"),
-  read: (all) => (all.length === 1 ? "doc" : "docs"),
+  read: (_all, n) => (n === 1 ? "doc" : "docs"),
+};
+// How many of a kind there were, where that isn't how many entries: a decision can be written down twice, and twenty at once.
+const MANY = {
+  shipped: ({ entries }, now) => shippedOn(entries, now).length,
+  decided: ({ decisions }, now) => decidedOn(decisions, now).length,
+  read: ({ entries }, now) => docsOn(entries, now).length,
 };
 
 // ---- today
@@ -98,8 +105,9 @@ export function today(t, view) {
   const counts = KINDS.map(({ id }) => {
     const said = entries.filter((entry) => entry.kind === id),
       open = said.filter((entry) => !entry.fixed),
-      all = id === "wrong" && open.length ? open : said; // One that passed again isn't wrong any more.
-    return { id, n: id === "shipped" ? shippedOn(all, now).length : all.length, says: WORDS[id](all) };
+      all = id === "wrong" && open.length ? open : said, // One that passed again isn't wrong any more.
+      n = MANY[id]?.(view.log, now) ?? all.length;
+    return { id, n, says: WORDS[id](all, n) };
   }).filter(({ n }) => n);
   const hours = hoursOf(entries, now),
     { dots, tallest } = dotsOf(entries, hours, room),
@@ -224,7 +232,7 @@ const dayCard = (t, { title, says, rows }) =>
   });
 
 // Of the project that's shown, or of all.
-const daysOf = ({ commits: { days } }) => {
+export const daysOf = ({ commits: { days } }) => {
   const name = only();
   return name
     ? Object.fromEntries(Object.entries(days).map(([day, repos]) => [day, repos[name] ? { [name]: repos[name] } : {}]))

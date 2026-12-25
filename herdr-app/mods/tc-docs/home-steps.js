@@ -15,7 +15,9 @@ import { STEPS } from "./shared/steps.js";
 import { columnNames, sinceOf, statusBlock, statusPx, stepColumns } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
-import { byline, grouped, shareline } from "./shared/work-rows.js";
+import { called } from "./shared/hq.js";
+import { trade } from "./shared/row-end.js";
+import { TO_SESSION, byline, changeMenu, grouped, isShown, shareline, showsCode } from "./shared/work-rows.js";
 import { named as naming, namedPx, tipNaming, whoAre } from "./shared/session-line.js";
 import { whoHas } from "./shared/failures.js";
 import { failureCard, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
@@ -269,7 +271,10 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
     // The icon has the color it has in the sidebar. The name is larger than the words after it, so they share a baseline.
     // Sessions' names can be whole phrases, so those are cut first, then what isn't pushed. A pull request's
     // few words stay whole, and a name keeps a dozen letters.
+    const code = showsCode(row);
     return pressable(t, `loose-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo))
+      .when(isShown(row), (e) => e.bg(t.selected))
+      .when(code, (e) => e.map(changeMenu(row)))
       .h(ROW)
       .gap(8)
       .items_center()
@@ -304,7 +309,22 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
               ),
           ),
       )
-      .child(row.url ? outArrow(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12));
+      .children(
+        !code
+          ? [row.url ? outArrow(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12)]
+          : row.address
+            ? [
+                trade(t, `loose-${row.id}`, null, {
+                  id: `loose-${row.id}-session`,
+                  icon: TO_SESSION.icon,
+                  tip: row.opens ? `Go to ${called(row.opens)}` : TO_SESSION.label,
+                  line: ICON,
+                  keeps: isShown(row),
+                  does: (cx) => clicks.go(row, cx, goTo),
+                }),
+              ]
+            : [],
+      );
   };
   if (all.length === 1 && at.abreast)
     return section(

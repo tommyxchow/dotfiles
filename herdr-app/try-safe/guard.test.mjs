@@ -135,3 +135,11 @@ test("what a panel reads can be held back, and only that: not a write, a key, or
   await world.__host_async_call("herdr", "readTextFile", "a.md");
   assert.equal(waits.length, 2);
 });
+
+test("what Herdr gives back for a watched folder can still be cancelled", () => {
+  const { world } = start(),
+    watch = Object.assign(Promise.resolve([]), { cancel() {} });
+  world.__host_async_call = () => watch;
+  guard(world);
+  assert.equal(world.__host_async_call("herdr", "watchFolder", "C:/a"), watch);
+});

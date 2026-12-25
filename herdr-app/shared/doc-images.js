@@ -5,6 +5,7 @@ import { appHome } from "herdr";
 import * as fs from "fs/promises";
 import { isDark } from "./look.js";
 import { hash, resolvePath, imageSize, isLightCopy } from "./markdown.js";
+import { SLOW } from "./skeleton.js";
 
 // Pages share each job. One that closes stops its script midway and the job never ends, so another
 // page waits for it only this long and then does it itself.
@@ -28,6 +29,25 @@ export const pictureKind = (path) => /\.(?:png|jpe?g|gif|webp|svg|bmp)$/i.exec(p
 
 // The same picture, with the light copy's `path` in a light theme. They're one size, so nothing moves when the theme changes.
 export const forTheme = (picture, t) => (picture?.light && !isDark(t) ? { ...picture, path: picture.light } : picture);
+
+// How big each picture was when a panel last read it, by its file, so its place is right the next time from the first draw.
+const sizes = (globalThis.tcPictureSizes ??= new Map());
+export const sizeOf = (path) => sizes.get(path) ?? null;
+export const sameSize = (a, b) => a?.width === b?.width && a?.height === b?.height;
+
+// A picture for a page that's up already. What it is meanwhile, `waits` from the start, goes to `tell` as more of it is known: its `size`, as
+// soon as its file is read and before its copy is made, and `slow` once it takes long enough to show. Comes back as the copy does, or null.
+export const waits = (src, from) => ({ loading: true, size: sizeOf(resolvePath(src, from)), slow: false });
+export async function pictureIn(copy, src, from, sleep, tell) {
+  let now = waits(src, from),
+    here = false;
+  const learn = (more) => here || tell((now = { ...now, ...more }));
+  const job = copy(src, from, sleep, (size) => !sameSize(size, now.size) && learn({ size })).catch(() => null);
+  if (!(await Promise.race([job.then(() => true), sleep(SLOW)]))) learn({ slow: true });
+  const found = await job;
+  here = true;
+  return found && { ...found, slow: now.slow };
+}
 
 // Copies go to `name` in Herdr's folder, which each mod has one of, since it starts empty each
 // time Herdr does. Copies made since stay, because another open page may still be drawing one, and so do those `keeps` names,
@@ -63,14 +83,16 @@ export function imageCopier(name, keeps = () => []) {
       return null;
     }
   };
-  return async (src, from, sleep) => {
+  return async (src, from, sleep, sized = () => {}) => {
     const path = resolvePath(src, from),
       ext = pictureKind(path);
     // Reading `//host/share` would sign in to that host, just from opening the page.
     if (!ext || path.startsWith("//")) return null;
     const bytes = await fs.readFile(path),
-      size = imageSize(bytes),
-      light = await lightOf(path, size, sleep);
+      size = imageSize(bytes);
+    if (size) sizes.set(path, size);
+    sized(size);
+    const light = await lightOf(path, size, sleep);
     return { path: await put(path, bytes, ext, sleep), size, ...(light && { light }) };
   };
 }

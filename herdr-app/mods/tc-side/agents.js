@@ -84,6 +84,7 @@ import { Finishes, bead } from "./shared/finish.js";
 import { TEXT, ICON, lookOf, nested } from "./shared/look.js";
 import { inProject, isMany, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
+import { openChange } from "./shared/open-changes.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PIN, UNPIN, trade } from "./shared/row-end.js";
 import { openSession } from "./shared/session-window.js";
@@ -230,6 +231,8 @@ const STRIP = "town-shipped"; // The same card, over the town at the list's bott
 const PIN_PX = ICON + 4;
 // The arrow that folds an agent's helpers, with how many there are.
 const FOLD_PX = 40;
+// The least a name gets, seven letters or so, before what else is on its line goes.
+const NAME_LEAST_PX = 56;
 // Each agent's detail: its own name (`ownName`), else its own title, else the tab
 // someone named (one carrying only the program's name counts as unnamed), and an
 // automatic tab number only where two rows in one space would otherwise read the
@@ -608,17 +611,17 @@ export class AgentList {
 
   // How it stands, at the end of its name's line: in words where there's room, else its mark alone. One at rest that no
   // step is known of has neither, so a list of them stays quiet and the name has the line.
-  // `beside` is what else its name shares the line with.
-  stands(t, k, status, { room, beside = 0, ring = true }) {
+  stands(t, k, status, { ring = true } = {}) {
     const id = k?.address ?? "none",
       state = this.marked(k, status),
-      steps = this.work?.of(k).steps;
-    return room - beside >= WORDS_FROM_PX && (steps || state !== "idle")
+      steps = this.work?.of(k).steps,
+      wide = this.columnPx();
+    return wide && (steps || state !== "idle")
       ? statusWords(
           t,
           id,
           { state, steps, since: this.since(k, state, steps), quiet: this.quiet(k, state) },
-          { width: statusPx(room - beside), ring },
+          { width: wide, ring },
         )
       : mark(t, state, ring);
   }
@@ -634,20 +637,18 @@ export class AgentList {
   // that isn't at work.
   ringOver(t, a, still = false) {
     if (this.marked(this.byAddr.get(a.address), a.status) !== "working") return null;
-    const { room, beside } = this.roomIn(a, []),
-      words = !this.isHq(a) && room - beside >= WORDS_FROM_PX;
+    const words = this.isHq(a) ? 0 : this.columnPx();
     return div()
       .absolute()
       .top(ROW_Y + (LINE_PX - RING_PX) / 2)
-      .right(ROW_X + (words ? statusPx(room - beside) - MARK_PX : 0) + (MARK_PX - RING_PX) / 2)
+      .right(ROW_X + (words && words - MARK_PX) + (MARK_PX - RING_PX) / 2)
       .child(stateMark(t, "working", still));
   }
   // The light that travels along its steps, on the place `status` has them: at the end of the line under the name.
   lightOver(t, a) {
-    const work = this.work?.of(this.byAddr.get(a.address)) ?? {},
-      { room, beside } = this.roomIn(a, []);
-    if (!work.steps || room < STEPS_FROM_PX) return null;
-    const wide = room - beside >= WORDS_FROM_PX ? statusPx(room - beside) : ROW_PX,
+    const work = this.work?.of(this.byAddr.get(a.address)) ?? {};
+    if (!work.steps || this.roomIn(a).room < STEPS_FROM_PX) return null;
+    const wide = this.columnPx() || ROW_PX,
       light = stepLight(t, a.address, work.steps, stepState(a.status, work.wrong), wide);
     return (
       light &&
@@ -675,27 +676,37 @@ export class AgentList {
         .child(bead(t, a.address, phase, MARK_PX / 2, MARK_PX / 2)),
     ];
   }
-  // The room a row's words have, and what its name shares its line with, so the words for its step never leave it no room.
-  roomIn(a, members) {
-    const machine = machineOf(a.address),
-      indent = a.program?.icon ? INDENT_PX : 0;
+  // The room a row's words have.
+  roomIn(a) {
+    const indent = a.program?.icon ? INDENT_PX : 0;
     // The row's padding and the list's 8 on each side.
-    return {
-      machine,
-      indent,
-      room: this.width - 32 - indent,
-      beside:
-        (machine ? Math.min(Math.ceil(textPx(machine, TEXT)), Math.round(this.width / 5)) + GAP : 0) +
-        (members.length ? FOLD_PX + GAP : 0),
-    };
+    return { machine: machineOf(a.address), indent, room: this.width - 32 - indent };
+  }
+  // How wide the column with their status in words and their steps is, or 0 where there's no room for the words. It goes by the list and not
+  // by the row, so it starts at one place in all of them, and what else is in a row (a fold, a machine's name) takes from its name.
+  columnPx() {
+    const room = this.width - 32 - INDENT_PX;
+    return room >= WORDS_FROM_PX ? statusPx(room) : 0;
+  }
+
+  // What has room on a name's line beside the name: the machine first, which the row's card doesn't say, then the project, which it does.
+  // One at rest is counted with the whole column too, so nothing on its line goes the moment it starts to work.
+  besideName(title, { room, machine, project, folds, lead }) {
+    const taken =
+        (lead ? MARK_PX : (this.columnPx() || MARK_PX) + GAP + PIN_PX) + GAP + (folds ? FOLD_PX + 2 * GAP : 0),
+      free = room - taken - Math.min(NAME_LEAST_PX, Math.ceil(textPx(title, TEXT))),
+      machinePx = machine ? Math.min(Math.ceil(textPx(machine, TEXT)), Math.round(this.width / 5)) + GAP : 0,
+      far = Boolean(machine) && machinePx <= free;
+    return { far, near: Boolean(project) && NAME_GAP + textPx(project, TEXT) <= free - (far ? machinePx : 0) };
   }
 
   // The line under the name: what the agent says it's doing, or last said, or what went wrong; failing that
   // where it runs, and failing both, its model and effort. The five steps sit at its end, while its work is known.
   // Null with nothing to say, so the row is its name line alone. `room`: how wide it is, and `end`, as { el, px }, what goes in the steps' place on a row with none.
   // `ring` false leaves out the light on its steps, which `lightOver` draws.
+  // `machine` is the one it's on, where the name's line has no room for it.
   // `leave` is whether you can go (shared/leave.js), which HQ's row says in place of its last words, as those are on its card too.
-  status(t, k, status, { room, beside = 0, where = null, focused = false, end = null, leave = null, ring = true }) {
+  status(t, k, status, { room, machine = null, where = null, focused = false, end = null, leave = null, ring = true }) {
     const g = (k?.parent && this.git[k.cwd]) || {},
       id = k?.address ?? "none",
       work = this.work?.of(k) ?? {};
@@ -707,8 +718,22 @@ export class AgentList {
     // A branch cuts at the start: they share a long prefix like tommyxchow/ and differ at the end.
     const git = [
       g.branch && div().min_w(0).truncate().text_ellipsis_start().map(codeWords()).child(g.branch),
-      counts.length && h_flex().id(`lines-${id}`).flex_none().gap(4).children(counts),
+      counts.length &&
+        h_flex()
+          .id(`lines-${id}`)
+          .flex_none()
+          .gap(4)
+          .cursor_pointer()
+          .hover((s) => s.underline())
+          .on_click((_e, cx) => {
+            cx.stop_propagation(); // The rest of the row goes to the session.
+            this.cards.hide(cx);
+            openChange({ id: `lines-${id}`, folder: k.cwd, target: k.address, compare: "uncommitted" });
+            cx.notify();
+          })
+          .children(counts),
     ].filter(Boolean);
+    where = [machine, where].filter(Boolean).join(" · ");
     const place = [
       ...git,
       where && git.length && div().flex_none().child("·"),
@@ -717,18 +742,18 @@ export class AgentList {
     const can = leave && leaveWords(leave, room - (end ? end.px + GAP : 0), TEXT),
       yours = this.waitsOnYou(k, status),
       left = status === "idle" ? this.unfinished(k) : null, // Why it's still here.
-      says = can ? `${can.lead} ${can.rest}` : [left, this.says(k, status)].filter(Boolean).join(" · ") || null,
+      own = [left, this.says(k, status)].filter(Boolean),
+      asks = status === "blocked" || status === "wrong", // Then the machine's name is what's cut.
+      says = can
+        ? `${can.lead} ${can.rest}`
+        : (own.length ? (asks ? [...own, machine] : [machine, ...own]) : []).filter(Boolean).join(" · ") || null,
       model = !says && !place.length ? modelLine(k) : null;
     // On a narrow sidebar what needs you or went wrong is said whole before anything is drawn beside it, `px` wide.
-    const fits = (px) =>
-      room >= STEPS_BESIDE_PX ||
-      !(status === "blocked" || status === "wrong") ||
-      !says ||
-      textPx(says, TEXT) <= room - px - GAP;
-    const inWords = room - beside >= WORDS_FROM_PX,
+    const fits = (px) => room >= STEPS_BESIDE_PX || !asks || !says || textPx(says, TEXT) <= room - px - GAP;
+    const wide = this.columnPx() || ROW_PX,
       steps =
-        work.steps && room >= STEPS_FROM_PX && fits(ROW_PX)
-          ? stepLine(t, id, work.steps, stepState(status, work.wrong), inWords ? statusPx(room - beside) : ROW_PX, {
+        work.steps && room >= STEPS_FROM_PX && fits(wide)
+          ? stepLine(t, id, work.steps, stepState(status, work.wrong), wide, {
               light: ring,
             })
           : end && fits(end.px)
@@ -1097,7 +1122,7 @@ export class AgentList {
       t.motion.fold(`helpers-${a.address}`, folded, cx);
       cx.notify();
     };
-    const { machine, indent, room, beside } = this.roomIn(a, members);
+    const { machine, indent, room } = this.roomIn(a);
     const lead = this.isHq(a),
       look = lookOf(t);
     const pic = appIcon(a.program, ICON, t);
@@ -1112,11 +1137,12 @@ export class AgentList {
       where = [tab !== title && tab, full && !place && a.space_name !== title && a.space_name]
         .filter(Boolean)
         .join(" · ");
+    const { far, near } = this.besideName(title, { room, machine, project: says, folds: members.length > 0, lead });
     const helperStatus = members.reduce((top, kid) => (urgency(kid.status) > urgency(top) ? kid.status : top), null);
     const hovered = this.hovered === a.address;
     const status = this.status(t, k, a.status, {
       room,
-      beside,
+      machine: far ? null : machine,
       where,
       focused: a.focused,
       end: lead ? this.shippedToday(t, room, a.address) : null,
@@ -1127,7 +1153,7 @@ export class AgentList {
     const lined = byPriority && a.status !== "idle" && this.lined.has(a.address);
     if (status) this.lined.add(a.address);
     const under = lead ? this.holding(t, room) : null,
-      inWords = !lead && room - beside >= WORDS_FROM_PX && statusPx(room - beside);
+      inWords = !lead && this.columnPx();
     // Whether it's pinned shows at rest, and pinning it comes under the pointer in the same spot.
     const pin = () =>
       trade(
@@ -1188,7 +1214,7 @@ export class AgentList {
           )
           .child(
             ((name) =>
-              (says
+              (near
                 ? h_flex()
                     .min_w(0)
                     .gap(NAME_GAP)
@@ -1203,7 +1229,7 @@ export class AgentList {
                 .child(title),
             ),
           )
-          .when(Boolean(machine), (el) =>
+          .when(far, (el) =>
             el.child(
               div()
                 .id(`machine-${a.address}`)
@@ -1244,7 +1270,7 @@ export class AgentList {
           .when(!lead, (el) => el.child(h_flex().id(`pin-slot-${a.address}`).w(PIN_PX).flex_none().child(pin())))
           // HQ has no steps, so its state is the mark alone and its line has the room.
           .child(
-            (lead ? mark(t, this.marked(k, a.status), ring) : this.stands(t, k, a.status, { room, beside, ring })).id(
+            (lead ? mark(t, this.marked(k, a.status), ring) : this.stands(t, k, a.status, { ring })).id(
               `mark-${a.address}`,
             ),
           ),
@@ -1303,7 +1329,7 @@ export class AgentList {
               .child(helperName(k)),
           )
           // With no mark to come, the name has the whole line.
-          .when(!plain, (el) => el.child(this.stands(t, k, status, { room }))),
+          .when(!plain, (el) => el.child(this.stands(t, k, status))),
       )
       .when(Boolean(says), (el) => el.child(div().pl(indent).child(says)));
     return plain ? row : this.carded(t, k, row, { name: helperName(k), status });
