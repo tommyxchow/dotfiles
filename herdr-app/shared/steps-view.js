@@ -16,7 +16,7 @@ import { textPx } from "./lines.js";
 import { TEXT, lookOf } from "./look.js";
 import { HELD, isStill } from "./motion.js";
 import { STEPS, badCi, nameOf, whereOf } from "./steps.js";
-import { LIVE, stateColor, stateMark, stateName, stateWords } from "./work-states.js";
+import { LIVE, canTurn, stateColor, stateMark, stateName, stateWords } from "./work-states.js";
 
 // How wide each mark is, in even px so none is blurred: `box` holds the largest, `edge` is the ring's own line, `sign` a disc
 // with something in it, a little over the small ones' box so that can be read, and `icon` what's in it.
@@ -300,7 +300,7 @@ export function stepLight(t, id, steps, now, room = ROW_PX, { large = false, pol
   const size = large ? LARGE : SMALL,
     on = steps.findIndex((step) => step.at === "now"),
     last = steps.length - 1;
-  if (isStill()) return null;
+  if (isStill() || !canTurn(t)) return null;
   // The step's change is the bigger moment, so the light waits for the ring to be there. Asked whatever the state, so work that starts on a new
   // step is known to have come from another.
   const walking = (t.motion?.walks?.(`light-${room}-${id}`, on, policy) ?? HELD) !== HELD;

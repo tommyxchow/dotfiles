@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, focus_handle, style, text, theme } from "../../test/fake-host.mjs";
+import { dear, turning } from "../../test/turning.mjs";
 import { nameSeen } from "../../test/name-seen.mjs";
 const { SHADE } = await loadMod("../shared/open-menu.js");
 const { TAB_MOST } = await loadMod("../shared/tab-strip.js");
@@ -680,4 +681,14 @@ test("the card over a tab keeps the doc it opened with, so a save meanwhile does
   assert.match(card(), /Much longer/, "the next time it opens");
   row.cards.reset();
   cx.notify();
+});
+
+test("a tab's ring turns where a step of it is cheap", async () => {
+  const at = NAMES.map((name) => `k-${name}`),
+    { draw } = await open({
+      agents: at.map((address, i) => ({ address, status: "working", tab: NAMES[i] })),
+      terminals: at.map((address) => ({ address, state: "live", status: "working", program: claude })),
+    });
+  assert.equal(turning(draw()).turns.length, 3);
+  assert.deepEqual(dear(draw()), []);
 });

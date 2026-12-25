@@ -322,3 +322,20 @@ test("a step that's done has its check before the ring moves on, and the light c
   draw("review", ["plan", "build"], "blocked");
   assert.equal(draw("uat", ["plan", "build", "review"]).light, undefined);
 });
+
+test("the light on the steps stands still in a view within a panel, as the ring does", async () => {
+  const { stepLine } = await loadMod("../shared/steps-view.js"),
+    { dress } = await loadMod("../shared/look.js");
+  const turns = (motion) =>
+    findAll(
+      stepLine(
+        dress({ ...realTheme("tidy-dark"), motion }),
+        "nav",
+        stepsOf({ now: "build", done: ["plan"] }),
+        "working",
+      ),
+      (one) => style(one, "spin"),
+    ).length;
+  assert.equal(turns({}), 1);
+  assert.equal(turns({ own: { list: {} } }), 0);
+});

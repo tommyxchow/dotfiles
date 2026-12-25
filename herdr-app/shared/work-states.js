@@ -111,11 +111,16 @@ export const stepState = (status, wrong) =>
 export const needsTint = (t) => `${stateColor(t, "blocked")}29`;
 export const rowMark = (t, id, still = false) =>
   id === "blocked" ? stateMark(t, id).size(lookOf(t).dot - 2) : stateMark(t, id, still);
+// Whether what turns is cheap where `t` draws. In a view within a panel's own, as a row or a part is (row-views.js), each step has Herdr lay
+// out the whole panel: with Home on screen that took a quarter of a processor core all day (2026-12-24). So it stands still there, and a
+// list that wants it to turn draws it over the row (docs/mods.md, "What a drawing costs").
+export const canTurn = (t) => !t.motion?.own;
 // Its mark, for a 14px slot. A finished turn, or anything that passed, is "done" and has a check, and one at rest has none. `still` holds the
 // working ring, for one something passes over: Herdr draws all that spins over everything else.
 export function stateMark(t, id, still = false) {
   const state = id === "done" ? DONE : byId.get(id);
   return state
-    ? (state.draw?.(state.color(t), t, still) ?? svg(state.icon).size(12).flex_none().text_color(state.color(t)))
+    ? (state.draw?.(state.color(t), t, still || !canTurn(t)) ??
+        svg(state.icon).size(12).flex_none().text_color(state.color(t)))
     : null;
 }

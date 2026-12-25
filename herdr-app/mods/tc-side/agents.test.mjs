@@ -13,6 +13,7 @@ import {
   nested,
   windowOf,
 } from "../../test/fake-host.mjs";
+import { dear, turning } from "../../test/turning.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 
 // Runs each task a list spawns, so a test can wait for the badge script.
@@ -821,4 +822,16 @@ test("a row drawn alone after the sidebar's timer has looked is still heard aski
   assert.equal(asked(), true);
   list.current(terminals()); // As the timer does, outside a draw.
   assert.equal(asked(), true);
+});
+
+test("the rings in the list turn where a step of them is cheap, once each row is a view of its own", async () => {
+  const { cx, draw } = await agentsPart(["t1", "t2", "t3"].map((address) => agent(address, "working"))),
+    waits = [];
+  cx.timer.after = (_ms, run) => void waits.push(run);
+  for (let i = 0; i < 3; i++) {
+    draw();
+    for (const run of waits.splice(0)) run(cx);
+  }
+  assert.equal(turning(draw()).turns.length, 3);
+  assert.deepEqual(dear(draw()), []);
 });

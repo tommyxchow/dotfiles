@@ -360,7 +360,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     `Popover`, `Menu`, `scrollBar` or `.hover()` that changes opacity anywhere in that view. With one of those, or in a view inside
     another, Herdr lays out the whole mod at each step, eight times a second for as long as an agent works: 21ms for the sidebar, 27ms
     for Files. So put the other thing in a view of its own with `RowViews.part`, and draw a row's mark over it from the list, with
-    `row`'s `over`, as the sidebar does with the working ring and the light on the steps. Where neither fits, the mark stands still, as in the menu of sessions.
+    `row`'s `over`, as the sidebar does with the working ring and the light on the steps. Where neither fits, the mark stands still, as in the menu of
+    sessions, and one in a view within another does by itself (`canTurn` in shared/work-states.js). A test of a panel that's on screen all day has
+    `dear` in `herdr-app/test/turning.mjs` say that none of its marks costs that: Home's did on 12/24, for a quarter of a core.
   - **`spin` is the only motion that never stops and is cheap** (Herdr 0.1.21). Any `loop`, opacity too, draws its whole panel 30 times a second, and `frames`
     at each of its steps: a working ring that also faded took the window from a tenth of one core to over a third. `gpui-kit.d.ts` says `spin` runs at 30 a second
     too, and it's ten. Herdr's main branch had made an opacity `loop` on a plain icon cheap by 12/21, and no other loop, so look again after an update: the light on the steps

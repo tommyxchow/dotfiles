@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, nested, style, text } from "../../test/fake-host.mjs";
+import { dear, turning } from "../../test/turning.mjs";
 
 const tipOf = (el) =>
   findAll(el.tipLayer, (n) => n.kind === "popup")
@@ -147,4 +148,22 @@ test("one press opens a doc's tab while the pointer has been on a tab with quest
       assert.deepEqual(host.ran.at(-1), [`tc-docs.to=p press=${says}=${key}`, undefined]);
       if (says === "close") assert.equal(find(drawn(), `tab-${key}`), null, "gone with the press");
     }
+});
+
+test("the ring over a terminal turns where a step of it is cheap, with the pointer there too", async () => {
+  host.reset({
+    props: { pane: "p" },
+    panes: [
+      { pane: "p", tab: "t", terminal: "k", cwd: "/code", status: "working" },
+      { pane: "q", tab: "t", terminal: "j" },
+    ],
+    agents: [{ address: "k", pane: "p", status: "working" }],
+  });
+  const { default: Pane } = await loadMod("tc-pane/main.js"),
+    pane = new Pane();
+  pane.init(null, cx());
+  for (pane.hovered of [false, true]) {
+    assert.equal(turning(pane.render()).turns.length, 1);
+    assert.deepEqual(dear(pane.render()), []);
+  }
 });

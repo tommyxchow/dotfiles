@@ -7,6 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
+import { dear } from "../../test/turning.mjs";
 import { REAL, said } from "../../stress.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
@@ -157,4 +158,14 @@ for (const [name, page, most = MOST] of [
       more < 3,
       `four times the docs and asks take ${more.toFixed(1)} times as long: something goes through them all on each draw`,
     );
+  });
+
+for (const [name, page] of [
+  ["Home", "home"],
+  ["Agents", "agents"],
+])
+  test(`${name} isn't laid out again and again for as long as an agent works`, async () => {
+    const { draw } = await full(page, 1);
+    draw();
+    assert.deepEqual(dear(draw()), []);
   });

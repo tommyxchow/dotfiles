@@ -19,3 +19,9 @@ test("a ring held still doesn't turn", () => {
   assert.ok(style(kids(mark())[0], "spin"));
   assert.equal(style(kids(mark(true))[0], "spin"), undefined);
 });
+
+test("a ring in a view within a panel stands still, since each step there has Herdr lay out the whole panel", () => {
+  const ring = (motion) => style(kids(stateMark({ working: "#fff", motion }, "working"))[0], "spin");
+  assert.ok(ring({}));
+  assert.equal(ring({ own: { list: {} } }), undefined);
+});
