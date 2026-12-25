@@ -266,6 +266,7 @@ const hide = (line) =>
 
 // One that says so needs an answer of its own. The words are shared/questions.js's, written again since scripts run this file from the repo, where it has no shared folder.
 const ALONE = /\b(?:can['’]t|cannot) be undone\b/i;
+const needsOwnAnswer = (words) => ALONE.test(words.replace(/[*_`]/g, "").replace(/\s+/g, " "));
 // In the board's own order, since HQ keeps the most urgent first. Answers find theirs by number.
 export function questionsOn(board, home) {
   return needsYou(board)
@@ -297,7 +298,7 @@ export function questionsOn(board, home) {
           why: plain(show(one.why)),
         })),
         doc: doc ? home + doc : null,
-        ...(ALONE.test(written) && { alone: true }),
+        ...(needsOwnAnswer(written) && { alone: true }),
         ...(LIVE.test(written) && { live: true }),
       };
     })

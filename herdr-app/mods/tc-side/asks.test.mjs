@@ -357,6 +357,13 @@ test("a question that can't be undone is marked as needing its own answer", () =
     alone("- **8.** hq: remove the two fonts? a (pick) yes, since neither reads as well / b no, keep them."),
     [false],
   );
+  for (const words of [
+    "It **can't** be undone",
+    "it can't be **undone**",
+    "It *cannot*  be undone",
+    "it `can't` be undone",
+  ])
+    assert.deepEqual(alone(`- **9.** hq: delete the old repo? ${words}. a (pick) yes / b no.`), [true], words);
 });
 test("one marked (live now) right after who asks is live, and reads as it does without the mark", () => {
   const read = (line) => questionsOn(`## Needs you\n${line}\n`, HOME)[0],
