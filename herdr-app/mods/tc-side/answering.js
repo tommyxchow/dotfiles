@@ -214,9 +214,10 @@ export class Answering {
       named = new Set(questions.map((q) => q.doc).filter(Boolean));
     const board = questions.map((q) => {
       const doc = q.doc && docs.find((d) => d.path === q.doc),
-        found = doc && doc.questions.find((d) => d.id === q.number);
-      const boardKey = boardKeyOf(q),
-        known = links[boardKey],
+        boardKey = boardKeyOf(q),
+        found =
+          doc && (doc.questions.find((d) => d.id === q.number) ?? sameUnder(doc, q, questions, links[boardKey]?.key));
+      const known = links[boardKey],
         link = known?.doc ? known : null,
         went = link && answersTo({ key: link.doc }).said[link.key];
       // A line that asks what the doc does, or what HQ asked before in its own words, isn't another question, unless the
@@ -955,7 +956,7 @@ export class Answering {
         onBoard = key === `board-${id}`;
       // HQ's board asked it, or else the doc did, whether or not HQ's board asks it too.
       const ask = onBoard
-        ? board.find((ask) => isStill(ask, one))
+        ? (board.find((ask) => isStill(ask, one)) ?? (path && offBoard(one, path, docs, board)))
         : path && {
             doc: { key: keyOf(path) },
             key,
@@ -973,8 +974,8 @@ export class Answering {
         ...sentNow(asAsked(ask), onBoard && ask.doc ? inDoc(said, ask.board, ask.options) : said, {
           at,
           to: to || typed,
-          who: ask.boardKey ? ask.who : null,
-          via: ask.boardKey ? true : Boolean(to) && to !== typed,
+          who: ask.boardKey || ask.was ? ask.who : null,
+          via: ask.boardKey || ask.was ? true : Boolean(to) && to !== typed,
         }),
       };
       // A note written meanwhile still has to go.
@@ -1943,6 +1944,38 @@ const isStill = (ask, { id, title, pick, says: meant, who, doc }) =>
   isTheirs({ who: who || undefined, path: doc }, ask) &&
   sameQuestion(title, ask.title) &&
   (!pick || alike(meant ?? "") === alike(says(ask.board, pick)));
+// The question of the board's own doc that asks the same, with the same choices, under another number or none: the one this line was
+// joined to (`linked`), or one with no answer yet, since HQ can ask again what was answered, and that's still open. Null where two could
+// be it, or where the board has a line for that number too.
+function sameUnder(doc, q, questions, linked) {
+  const { said } = answersTo(doc),
+    has = (answer) => isAnswered(answer) || Boolean(answer?.sent) || isChanged(answer);
+  const same = doc.questions.filter(
+    (one) =>
+      sameQuestion(q.text, one.title) &&
+      q.options.length === one.options.length &&
+      q.options.every(({ letter }) => sameChoice(letter, q.options, one.options)) &&
+      !questions.some(({ number }) => number === one.id) &&
+      (one.key === linked || !has(said[one.key])),
+  );
+  return same.length === 1 ? same[0] : null;
+}
+// An answer to a line HQ has taken off its board by now, as the question its doc still asks: by its words, or by its number where what
+// was picked is that letter there too. A number alone can be another question, and a "Yes" to it too. The same words can be asked again with
+// other choices, so what was picked has to be one of them, unless the doc is as it was when you answered. A note alone says nothing of them.
+function offBoard({ id, title, pick, says: meant, who, at }, path, docs, board) {
+  if (board.some((ask) => ask.id === id)) return null;
+  const doc = docs.find((one) => one.path === path && one.needs),
+    was = [{ letter: pick, label: meant ?? "" }],
+    same = doc?.questions.filter((q) => {
+      const isIts = pick && sameChoice(pick, was, q.options);
+      return sameQuestion(title, q.title)
+        ? isIts || doc.at < at
+        : q.id === id && isIts && holdsUp(pick, was, title, q.title);
+    });
+  const q = same?.find((one) => one.id === id) ?? (same?.length === 1 ? same[0] : null);
+  return q ? { ...q, doc: { key: doc.key }, path, board: was, was: true, who: who || null } : null;
+}
 // Who an answer went to, and whose question it is where HQ asked it for another session.
 const toldOf = (ask, group) => ({
   to: group.to.address,

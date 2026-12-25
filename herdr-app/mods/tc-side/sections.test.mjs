@@ -1336,6 +1336,8 @@ test("words on a question that's in a doc too go with HQ's line under another nu
     files[BOARD] = lines(next);
     await sections.load(cx);
     assert.deepEqual(says(page), [[`${next.slice(0, 2)} menu words`], []], next);
+    sections.answering.link(sections.inbox.answers().groups); // As its next tick does.
+    assert.deepEqual(says(page), [[`${next.slice(0, 2)} menu words`], []], next);
     const [ask] = sections.inbox.answers().groups[0].asks;
     assert.equal(sections.answering.answer(ask).pick ?? null, pick, next);
     const inIt = Object.values(host.state.shared["tc.docs.answers"]).flatMap(({ said }) => Object.values(said));
@@ -6499,6 +6501,79 @@ test("a letter typed to HQ is kept as the choice it named, when the doc has anot
     [typedAt(at, { pick: "a", title: "Menu look", says: "wait" })],
     same.sections.inbox.answers().groups,
   );
+  assert.equal(docsAnswer().pick, "a");
+});
+
+test("an answer reaches the doc though HQ took the line off its board first", async () => {
+  const at = Date.now(),
+    start = async (words, id = "10") => {
+      const shared = worded("Three sections", "One list", words);
+      shared["tc.docs.questions"][0].questions[0].id = id;
+      const page = await answerHQ({ files: { [BOARD]: "## Needs you\n", [PICKS]: "# Picks" }, shared });
+      return (more) => {
+        page.sections.answering.hear([typedAt(at, { doc: PICKS, ...more })], page.sections.inbox.answers().groups);
+        return host.state.shared["tc.docs.answers"][asking().key]?.said.k1;
+      };
+    };
+  assert.deepEqual([(await start("Menu look"))().pick, docsAnswer().sent], ["b", at]);
+  assert.equal((await start("How should the menu look?"))().pick, "b", "HQ worded it another way");
+  assert.equal((await start("Menu look", null))().pick, "b", "the doc gives it no number");
+  assert.equal((await start("Menu look", "4"))().pick, "b", "or another one");
+  // What can't be told stays asked.
+  assert.equal((await start("Delete the menu?"))({ says: "delete it" }), undefined, "another question by now");
+  assert.equal((await start("Delete the menu?"))({ pick: "", says: "", note: "Later" }), undefined);
+  assert.equal((await start("How should the menu look?", "4"))(), undefined);
+  const other = async (labels, title, doc = {}) => {
+    const shared = worded(...labels, title);
+    Object.assign(shared["tc.docs.questions"][0], doc);
+    const page = await answerHQ({ files: { [BOARD]: "## Needs you\n", [PICKS]: "# Picks" }, shared });
+    return (more) => {
+      page.sections.answering.hear([typedAt(at, { doc: PICKS, ...more })], page.sections.inbox.answers().groups);
+      return host.state.shared["tc.docs.answers"][asking().key]?.said.k1;
+    };
+  };
+  const yes = { title: "Push it to main?", pick: "a", says: "Yes" };
+  assert.equal((await other(["Yes", "No"], "Delete the old files?"))(yes), undefined, "a yes to something else");
+  const after = { at: at + 60_000 },
+    before = { at: at - 60_000 };
+  assert.equal((await other(["Two lists", "A grid"], "Menu look", after))(), undefined, "asked again with new choices");
+  assert.ok(
+    (await other(["Two lists", "A grid"], "Menu look", before))().sent,
+    "HQ only called its choices something else",
+  );
+  const words = { pick: "", says: "", note: "More", who: "nav-menu" };
+  assert.equal(
+    (await other(["Two lists", "A grid"], "Menu look", after))(words),
+    undefined,
+    "a note isn't for the next",
+  );
+  const note = (await other(["Three sections", "One list"], "Menu look", before))(words);
+  assert.deepEqual(
+    [note.note, note.asked.who, note.asked.via],
+    ["More", "nav-menu", true],
+    "and it's still that session's",
+  );
+});
+
+test("a question on HQ's board is its doc's, though the doc has it under another number", async () => {
+  const shared = worded("Three sections", "One list", "Menu look");
+  shared["tc.docs.questions"][0].questions[0].id = null;
+  const { sections } = await answerHQ({ shared }),
+    asks = sections.inbox.answers().groups.flatMap((group) => group.asks);
+  assert.equal(asks.filter(({ title }) => /^menu look$/i.test(title)).length, 1, "asked once");
+  sections.answering.link(sections.inbox.answers().groups);
+  sections.answering.hear([typedAt(Date.now())], sections.inbox.answers().groups);
+  assert.equal(docsAnswer().pick, "b");
+  const waits = (inbox) => inbox.answers().waiting.map(({ id }) => id);
+  assert.deepEqual(waits(sections.inbox), ["9"], "and it stays answered");
+
+  // What was answered before HQ asked it again under another number is open again.
+  const again = worded("Three sections", "One list", "Menu look");
+  again["tc.docs.questions"][0].questions[0].id = "4";
+  again["tc.docs.answers"] = { [asking().key]: { said: { k1: { pick: "a", note: "", sent: Date.now() - 60_000 } } } };
+  const next = await answerHQ({ shared: again });
+  next.sections.answering.link(next.sections.inbox.answers().groups);
+  assert.deepEqual(waits(next.sections.inbox), ["9", "10"]);
   assert.equal(docsAnswer().pick, "a");
 });
 
