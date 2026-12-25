@@ -205,7 +205,6 @@ test("a paragraph whose sizes never came is tried again when the pointer moves o
   let come = false;
   const { rest, own } = await rested({ sizes: () => come });
   await rest();
-  await new Promise((done) => setTimeout(done, 20));
   assert.equal(own().spots, null);
   come = true;
   await rest();

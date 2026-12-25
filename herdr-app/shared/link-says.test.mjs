@@ -357,13 +357,18 @@ test("a second rest waits for the first one's answer and asks nothing itself", a
     drawn = 0,
     tell;
   host.state.exec = () => (asked++, new Promise((done) => (tell = () => done(answer({ title: "Slow" })()))));
-  const cx = { notify: () => drawn++, spawn: (task) => task(cx), sleep: () => new Promise((r) => setTimeout(r, 1)) };
-  const all = [linkSays(link).looks(cx, () => true), linkSays(link).looks(cx, () => true)];
-  await new Promise((r) => setTimeout(r, 10));
+  const tasks = [],
+    waits = Promise.withResolvers(),
+    cx = {
+      notify: () => drawn++,
+      spawn: (task) => void tasks.push(task(cx)),
+      sleep: () => (waits.resolve(), new Promise(setImmediate)),
+    };
+  for (let i = 0; i < 2; i++) linkSays(link).looks(cx, () => true);
+  await waits.promise;
   assert.deepEqual([asked, drawn], [1, 0]);
   tell();
-  await Promise.all(all);
-  await new Promise((r) => setTimeout(r, 20));
+  await Promise.all(tasks);
   assert.deepEqual([asked, drawn, linkSays(link).title], [1, 2, "Slow"]);
 });
 
