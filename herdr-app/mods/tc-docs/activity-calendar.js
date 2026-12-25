@@ -7,12 +7,12 @@ import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
 import { dayOf } from "./shared/activity.js";
 import { ENDED_MS, kindColor, kindIcon, running } from "./shared/activity-view.js";
-import { iconButton, switchPx, switcher } from "./shared/buttons.js";
+import { switchPx, switcher } from "./shared/buttons.js";
 import { clock, count, duration, longDay } from "./shared/format.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
 import { called, isHq } from "./shared/hq.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { ICON, ROW, TEXT, lookOf, mix } from "./shared/look.js";
+import { ICON, TEXT, lookOf, mix } from "./shared/look.js";
 import { foldArrow, lit, lights, shy } from "./shared/motion.js";
 import { only } from "./shared/projects.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -24,7 +24,8 @@ import { Waits } from "./shared/waits.js";
 import { shownStatus } from "./shared/waiting.js";
 import { capital } from "./shared/decision.js";
 import { MONTH_MOST, Month } from "./activity-month.js";
-import { monthStart, monthWords } from "./month-days.js";
+import { Dates, datesPx } from "./activity-dates.js";
+import { monthStart } from "./month-days.js";
 import {
   BAR,
   DAYS,
@@ -38,7 +39,6 @@ import {
   stripOf,
   under,
   weekOf,
-  weekWords,
 } from "./activity-week.js";
 import { pretty } from "./shared/pretty.js";
 
@@ -81,7 +81,7 @@ const STRENGTH = [0.06, 0.14, 0.24, 0.37, 0.52], // An hour's, from nobody at wo
   AHEAD = 0.035;
 const NAME_LEAST = 52; // Less of a name that's cut than this says nothing, and the card has it.
 const HOUR_LEAST = 40; // How much room an hour's name needs.
-const KEY_ROOM = 290; // What the arrows, the month's key and a gap between them take beside the month's name.
+const KEY_ROOM = 230; // What the month's key and a gap before it take beside the date.
 const HEAD = 24; // The hours, or the names of the weekdays.
 const LINES_MOST = 6, // In a card.
   LINES = 14; // Of a day, before names are cut.
@@ -100,8 +100,9 @@ const seeThrough = (color, share) =>
 const hourWords = (hour) => clock(new Date(2026, 0, 1, hour).getTime()).replace(":00", "");
 export class Calendar {
   // `page` is the ActivityPage it's part of, which has the log, the views and what a press goes through.
-  constructor(page) {
+  constructor(page, cx) {
     this.page = page;
+    this.dates = new Dates(this, cx);
     this.view = "day";
     this.end = null; // Midnight the last day of the week starts at, or null for today.
     this.month = new Month(this);
@@ -134,10 +135,11 @@ export class Calendar {
     this.scroll.scroll_to_item(0);
     if (this.page.log.ready) this.work();
   }
-  // For a page that moved: the view it had, at the week or the month it was on.
+  // For a page that moved: the view it had, at the day, the week or the month it was on.
   goOn(view, from, cx) {
     this.show(view);
     if (from === null) return;
+    if (view === "day") return this.page.goDay(from, cx);
     if (view === "week") return this.turnTo(from, cx);
     this.month.start = from;
     this.work();
@@ -333,6 +335,7 @@ export class Calendar {
     await log.load(cx);
   }
   turn(by, cx) {
+    if (this.view === "day") return this.page.goDay(later(this.page.shownDay(), by), cx);
     if (this.view === "month") {
       this.month.turn(by);
       this.cards.reset();
@@ -349,24 +352,39 @@ export class Calendar {
     cx.spawn(async (cx) => {
       try {
         await this.reach(later(end, 1 - DAYS), cx);
-        this.end = end >= midnight(Date.now()) ? null : end;
-        this.cards.reset();
-        this.near.clear();
-        this.opened = this.keyed = null;
-        this.work();
+        if (this.turning === began) this.toWeek(end >= midnight(Date.now()) ? null : end);
       } finally {
         if (this.turning === began) this.turning = null;
       }
       cx.notify();
     });
   }
+  toWeek(end) {
+    this.end = end;
+    this.cards.reset();
+    this.near.clear();
+    this.opened = this.keyed = null;
+    this.work();
+  }
+  // Back to today, and to the week or the month it's in.
+  home(cx) {
+    if (this.view === "day") return this.page.goDay(Date.now(), cx);
+    if (this.view === "week") {
+      this.turning = null; // This week is always read, and one an arrow is still reading for isn't wanted any more.
+      this.toWeek(null);
+      return cx.notify();
+    }
+    this.month.start = null;
+    this.turn(0, cx);
+  }
+  // A day in the small month. A kind you picked stays picked where you were on a day already.
+  pick(at, cx) {
+    if (this.view === "day" && !this.page.query) this.page.goDay(at, cx);
+    else this.open(at, cx);
+  }
   // A day of its own, at the top of the page.
   open(at, cx) {
-    cx.spawn(async (cx) => {
-      await this.reach(at, cx);
-      this.show("day");
-      this.page.toDay(at, cx);
-    });
+    this.page.toDay(at, cx);
   }
   press(it) {
     const { story } = it;
@@ -414,16 +432,9 @@ export class Calendar {
             v_flex()
               .w(column)
               .gap(tight ? 12 : 18)
-              .child(this.page.title(t, layout)),
+              .child(this.page.title(t, layout))
+              .child(this.bar(t, layout, cx)),
           ),
-      )
-      .child(
-        div()
-          .flex_none()
-          .mt(tight ? 12 : 18)
-          .ml(at.side)
-          .w(room)
-          .child(this.bar(t, at)),
       )
       .child(
         div()
@@ -469,32 +480,31 @@ export class Calendar {
     });
   }
 
-  // Which days they are, a step to those before and after, and what the dots mean.
-  bar(t, { room }) {
-    const month = this.view === "month",
-      { log } = this.page,
-      now = Date.now(),
-      start = month ? (this.month.start ?? monthStart(now)) : later(this.end ?? midnight(now), 1 - DAYS),
-      first = this.earliest(month),
-      latest = (month ? this.month.start : this.end) === null,
-      words = month ? monthWords(start) : weekWords(this.end ?? midnight(now)),
-      name = month ? "month" : "week";
-    const step = (id, icon, on, by, tip) =>
-      iconButton(`activity-${id}`, `mods/tc-docs/${icon}.svg`, on, t, (cx) => this.turn(by, cx), tip);
+  // What's shown and the way to what's before and after it, at one spot in every view, and what the month's green means.
+  bar(t, { column }, cx) {
     return h_flex()
-      .h(ROW)
+      .w(column)
       .justify_between()
       .items_center()
-      .child(
-        h_flex()
-          .gap(2)
-          .ml(-7) // So the arrow, and not its button's edge, stands over the grid's.
-          .items_center()
-          .child(step("before", "arrow-left", first < start || (!month && log.more), -1, `The ${name} before`))
-          .child(step("after", "arrow-right", !latest, 1, `The ${name} after`))
-          .child(div().ml(6).text_size(14).font_medium().text_color(t.foreground).child(words)),
-      )
-      .when(month && room >= textPx(words, 14) + KEY_ROOM, (el) => el.children(this.month.key(t)));
+      .child(this.dates.draw(t, column, cx))
+      .when(this.view === "month" && column >= datesPx(column) + KEY_ROOM, (el) => el.children(this.month.key(t)));
+  }
+  // The day shown, or the last one of the week, or the first of the month.
+  shownAt() {
+    const now = Date.now();
+    if (this.view === "month") return this.month.start ?? monthStart(now);
+    return this.view === "week" ? (this.end ?? midnight(now)) : this.page.shownDay();
+  }
+  // Which of the two arrows has somewhere to go.
+  steps() {
+    const { view, page } = this;
+    if (view === "day") return page.steps();
+    return {
+      before:
+        this.earliest(view === "month") < (view === "month" ? this.shownAt() : later(this.shownAt(), 1 - DAYS)) ||
+        (view === "week" && page.log.more),
+      after: (view === "month" ? this.month.start : this.end) !== null,
+    };
   }
   // When the first thing it could show happened.
   earliest(month) {
