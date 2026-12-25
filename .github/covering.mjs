@@ -28,13 +28,25 @@ const linksOf = (file) => {
     const beside = /readdirSync\((?:here|HERE)\)/.test(text)
       ? files.filter((one) => path.posix.dirname(one) === path.posix.dirname(file))
       : [];
-    // One that reads every file of a kind covers each of them.
-    const globbed = [...text.matchAll(/globSync\("([^"]+)"/g)].flatMap(([, glob]) =>
-      files.filter((one) => path.posix.matchesGlob(one, `**/${glob}`)),
-    );
+    // One that reads every file of a kind covers each of them, and so does one that lists a folder it names, like "../icons/".
+    const kinds = [...text.matchAll(/globSync\((\[[^\]]*\]|"[^"]*")/g)].flatMap(
+        ([, said]) => said.match(/[^"]+(?="(?:[,\]\s]|$))/g) ?? [],
+      ),
+      globbed = kinds.flatMap((glob) => files.filter((one) => path.posix.matchesGlob(one, `**/${glob}`))),
+      listed = (text.includes("readdirSync(") ? [...text.matchAll(/["'](\.{1,2}\/(?:[\w.-]+\/)*)["']/g)] : []).flatMap(
+        ([, folder]) => {
+          const at = path.posix.join(path.posix.dirname(file), folder).replace(/\/$/, "");
+          return files.filter((one) => path.posix.dirname(one) === at);
+        },
+      );
     links.set(
       file,
-      new Set([...beside, ...globbed, ...[...text.matchAll(QUOTED)].flatMap(([, , name]) => named(file, name))]),
+      new Set([
+        ...beside,
+        ...globbed,
+        ...listed,
+        ...[...text.matchAll(QUOTED)].flatMap(([, , name]) => named(file, name)),
+      ]),
     );
   }
   return links.get(file);

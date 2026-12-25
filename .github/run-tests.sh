@@ -111,6 +111,10 @@ if [ "$1" = changed ]; then
       code="the Bun that .bun-version names couldn't run, so nothing looked at the formatting or for bugs"
     fi
   fi
+  # The push looks for an employer's name again (git/hooks/pre-push). Here it's heard of before anything is ready to go. GitHub has no list of names.
+  if [ -z "$CI" ] && [ -f bin/leak-check.mjs ] && [ "${part%/*}" = 1 ]; then
+    node bin/leak-check.mjs commits HEAD --not --remotes=origin >>"$out/code.log" 2>&1 || code="${code:+$code, and }the leak check found something in a commit, see above"
+  fi
   changed=$(git diff --name-only "$base"; git ls-files -o --exclude-standard)
   # Beside the suites, and told after them. Eight at a time leaves the machine room for other sessions.
   tests=$(node "$here/covering.mjs" <<<"$changed") || exit 1

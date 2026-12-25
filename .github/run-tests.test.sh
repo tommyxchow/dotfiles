@@ -104,6 +104,11 @@ rm not-lint; printf '#!/bin/bash\nexit 1\n' | tee "$tmp/bin/bun" >"$tmp/bin/pnpm
 out=$(bash "$run" changed) && fail "with no Bun to be had it fails"
 grep -q '^::error::the Bun that .bun-version names' <<<"$out" && ! grep -q 'not formatted\|found a bug' <<<"$out" || fail "and doesn't blame the code"
 rm .oxfmtrc.json .oxlintrc.json
+mkdir -p bin; echo 'console.log("leak: " + process.argv.slice(2).join(" ")); process.exitCode = 1;' >bin/leak-check.mjs
+out=$(bash "$run" changed) && fail "what the leak check finds in a commit fails it"
+grep -qx 'leak: commits HEAD --not --remotes=origin' <<<"$out" || fail "and says what it found"
+out=$(CI=1 bash "$run" changed) || fail "GitHub leaves that to the push"
+rm bin/leak-check.mjs
 # In a Temp of its own: what a suite leaves goes with the run, and what a killed run left goes with a later one.
 mkdir "$tmp/temp"
 printf 'mktemp -d; mktemp\nwhile [ -e hang ]; do : >hanging; sleep 0.2; done\n' >leaves.test.sh
