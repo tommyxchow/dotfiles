@@ -174,11 +174,19 @@ export function heldOn(board) {
   );
 }
 
+// "- **231.** agents-list (live now): what stands beside it? …" asks about a look that's already live with HQ's pick. That exact mark, right before
+// the line's first colon, is all that says so: "live now" anywhere else is only words. A doc has it at the end of the question's heading (shared/questions.js).
+const LIVE = /^(- [^:(]*?) *\(live now\)(?=:)/;
+const unmarked = (line) => line.replace(LIVE, "$1");
+
 // Whether a numbered line there isn't in a shape it knows, so a question may be missing from the list. So is one written
 // anywhere else on the board but Parked, which holds what waits on purpose, or with a word before its number, like
 // "- OPEN **138** hq (12/22): which line? a (pick): dry / b: none".
 const MARKED = /^\s*[-*] (?:OPEN \**|\*\*)(\d+)\b.*(?:\(pick\)|, pick\b)/;
-const known = (line) => QUESTION.test(line) || Boolean(looseOne(line));
+const known = (written) => {
+  const line = unmarked(written);
+  return QUESTION.test(line) || Boolean(looseOne(line));
+};
 export const unreadable = (board) => {
   const listed = needsYou(board),
     shown = new Set(questionsOn(board, "").map((ask) => ask.number));
@@ -245,7 +253,7 @@ const ALONE = /\b(?:can['’]t|cannot) be undone\b/i;
 export function questionsOn(board, home) {
   return needsYou(board)
     .map((written) => {
-      const line = hide(written);
+      const line = hide(unmarked(written));
       const [, bold, bare, name, rest] = QUESTION.exec(line) ?? [],
         loose = rest && optionsIn(rest) ? null : looseOne(line),
         { who, says } = loose ?? { who: name, says: rest },
@@ -273,6 +281,7 @@ export function questionsOn(board, home) {
         })),
         doc: doc ? home + doc : null,
         ...(ALONE.test(written) && { alone: true }),
+        ...(LIVE.test(written) && { live: true }),
       };
     })
     .filter(Boolean);

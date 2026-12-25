@@ -104,6 +104,16 @@ test("a question is the same one after its answer's wording changes, and a new o
   assert.notEqual(key(PICKS), key(PICKS.replace("Which direction for Files?", "Which direction for Changes?")));
 });
 
+test("a heading that ends in (live now) asks about what's already live, and stays the same question", () => {
+  const [plain] = questionsIn(doc(PICKS)),
+    marked = questionsIn(doc(PICKS.replace("Which direction for Files?", "Which direction for Files? (live now)")));
+  assert.deepEqual([marked[0].live, marked[0].title, marked[0].key], [true, plain.title, plain.key]);
+  assert.equal(marked[1].live, undefined);
+  // Said anywhere else it's only words.
+  const said = questionsIn(doc(PICKS.replace("Which direction for Files?", "Is (live now) a good mark?")));
+  assert.equal(said[0].live, undefined);
+});
+
 test("the answers read like a reply typed in chat, with notes under them", () => {
   const qs = questionsIn(doc(PICKS)),
     [one, two] = qs.map((q) => q.key);

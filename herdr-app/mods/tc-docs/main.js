@@ -201,6 +201,7 @@ import {
   choiceAt,
   choicesOf,
   askNow,
+  isAtRest,
   holdsWords,
   askedBy,
   asker,
@@ -5109,7 +5110,7 @@ export default class Docs extends View {
     // One dealt with shows its check, then folds away once the pointer is off the list, or a click on a row under it could open the next one.
     // One that only moved on, like an ask that grew old or gave its place to a new one, goes at once.
     const settled = {
-      done: (doc) => (this.docs ?? []).some((d) => d.key === doc.key && !needsYou(d, kept)),
+      done: (doc) => (this.docs ?? []).some((d) => d.key === doc.key && !needsYou(d, kept) && !isAtRest(d)),
       held: (doc) => (now.needs.some((d) => d.key === doc.key) ? 0 : this.resting.held()),
       all: true,
     };

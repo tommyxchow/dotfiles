@@ -782,6 +782,29 @@ test("a Send looks sent at once, and the next question can be answered and sent 
   assert.ok(host.state.shared["tc.docs"].done[KEY]);
 });
 
+test("a doc whose questions are all live already, or set aside, isn't one that needs you, and can still be answered", async () => {
+  const page = await open({ body: PICKS.replace(/^(## \d+\. .*)$/gm, "$1 (live now)") });
+  assert.deepEqual(needing(), []);
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
+  assert.equal(page.sent.length, 1, "it's still a question to answer");
+
+  const other = await open(),
+    { followSends } = await import("./store.js"),
+    path = other.docs.doc().path;
+  assert.deepEqual(needing(), ["Picks"]);
+  const rest = (...keys) => {
+    host.state.shared["tc.side.at-rest"] = keys.map((key) => ({ path, key, id: null }));
+    followSends(); // As the row does each second.
+  };
+  rest(other.q[0]);
+  assert.deepEqual(needing(), ["Picks"], "one of them still waits");
+  rest(...other.q);
+  assert.deepEqual(needing(), []);
+  rest();
+  assert.deepEqual(needing(), ["Picks"], "and it's back once it isn't set aside any more");
+});
+
 test("a send that comes back once you're on another doc says so, and its doc asks again", async () => {
   let fail;
   const page = await open({

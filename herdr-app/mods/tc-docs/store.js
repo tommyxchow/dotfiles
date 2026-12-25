@@ -27,7 +27,8 @@ import { readForCard } from "./next.js";
 import { askOf, questionsIn } from "./questions.js";
 import { recallQuestions } from "./shared/questions.js";
 import { copyLong, forgetSaved, savedDocs, saveOne, stampOf } from "./saved-docs.js";
-import { isAllOnWay } from "./answers.js";
+import { isAllOnWay, isAtRest } from "./answers.js";
+import { restsNow } from "./shared/at-rest.js";
 import { ANSWERS, answersTo, askedAt, keepAnswers } from "./shared/doc-answers.js";
 import { COMMENTS } from "./shared/doc-comments.js";
 import { atMost } from "./shared/at-most.js";
@@ -523,14 +524,15 @@ function noteAsks(docs) {
 
 // The sidebar lists the docs that need you, so a load or a doc marked done tells it. `why` is why they have it, or "",
 // and `points` are the first of its summary, both for the card on its row.
-// One whose every answer is on its way is left out from the press, and is back in if they don't arrive.
+// One whose every answer is on its way is left out from the press, and is back in if they don't arrive. So is one whose questions all wait on
+// nobody, for as long as they do.
 const POINTS = 3;
 let leftOut = false;
 function publishNeeds() {
   if (!latest) return; // A page can have its one doc before the list, and that alone would say nothing else needs you.
   const s = state(),
     asking = latest.filter((d) => needsYou(d, s)),
-    left = oneRead(() => asking.filter((doc) => !isAllOnWay(doc)));
+    left = oneRead(() => asking.filter((doc) => !isAllOnWay(doc) && !isAtRest(doc)));
   leftOut = left.length < asking.length;
   const needs = oneRead(() =>
     lastAsked(left).map((doc) => ({
@@ -549,8 +551,12 @@ function publishNeeds() {
 }
 
 // As answers set off or come back, `now`, and while any are under way, since the page that sent them can be gone.
+let rested = "[]"; // What was at rest the last time, which the sidebar can change.
 export function followSends(now = false) {
-  if (now || leftOut) publishNeeds();
+  const rests = restsNow(),
+    turned = rests !== rested;
+  rested = rests;
+  if (now || leftOut || turned) publishNeeds();
 }
 
 // Where a doc stands by its verdict, in the words its page has. One that asked for you is only called that while it's in the list of those.

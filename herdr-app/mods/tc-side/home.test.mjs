@@ -7,6 +7,7 @@ import { tempFolder } from "../../test/temp-folder.mjs";
 
 const { NEEDS, WORK, homeData } = await loadMod("../shared/home-data.js");
 const { ACTIVITY_DIR, dayOf } = await loadMod("../shared/activity.js");
+const { isAside, newsIn, setAside, takeBack, tomorrow } = await loadMod("../shared/at-rest.js");
 const { cheer } = await loadMod("../shared/cheer.js");
 const REPO = "/code/app/.git",
   claude = { name: "Claude Code", key: "claude", agent: true, icon: "claude.svg", tint: "#d97757" };
@@ -282,6 +283,55 @@ test("Home gets what Inbox lists: the stopped agent, HQ's question with its doc,
     [claude.icon, true],
     "with its harness, for the icon beside its name",
   );
+});
+
+test("what's live already or set aside needs nobody: not in the count or on Home, and both can still be answered", async () => {
+  const at = Date.now(),
+    line = (n, name, mark = "") => `- **${n}.** ${name}${mark}: ${name} look? a (pick) one, as built / b two, wider.\n`,
+    board = `## Needs you\n${line(1, "nav")}${line(2, "cards", " (live now)")}${line(3, "tabs")}`;
+  const { side, tick, cx } = await part("inbox", { files: { "board.md": board }, workers: [worker("tabs")] });
+  tick();
+  const needs = () => homeData(NEEDS),
+    rows = () => side.inbox.rows(theme(), 362).map((row) => row.elementId);
+  assert.deepEqual([needs().open, needs().items.map(({ number }) => number)], [2, ["1", "3"]]);
+  const went = () => needs().went.filter((id) => id.startsWith("question"));
+  assert.deepEqual(went(), [], "one that's live wasn't dealt with");
+  assert.deepEqual(rows(), ["question-1", "question-3", "live-now", "question-2"]);
+
+  const { id } = needs().items[1];
+  setAside(id, "tabs", at);
+  tick();
+  assert.deepEqual([needs().open, went()], [1, []]);
+  assert.deepEqual(rows(), ["question-1", "live-now", "question-2", "set-aside"]);
+  find({ children: side.inbox.rows(theme(), 362) }, "set-aside").handlers.on_click({}, cx);
+  assert.deepEqual(rows(), ["question-1", "live-now", "question-2", "set-aside", "question-3"]);
+  const { group, ask } = side.inbox
+    .answers()
+    .groups.flatMap((group) => group.asks.map((ask) => ({ group, ask })))
+    .find(({ ask }) => ask.id === "2");
+  side.inbox.answering.pick(group, ask, "b");
+  assert.deepEqual(
+    side.inbox.answering.waiting(group).map(({ id }) => id),
+    ["2"],
+  );
+});
+
+test("one set aside is back tomorrow, once its session has something new, or when it's asked in other words", () => {
+  const noon = new Date(2026, 11, 24, 12).getTime(),
+    late = new Date(2026, 11, 25, 1).getTime(),
+    hour = 3_600_000;
+  host.reset({});
+  setAside("q", "Nav", noon);
+  const is = (now, news) => isAside("q", news, now);
+  assert.deepEqual([is(noon + 12 * hour), is(noon + 18 * hour)], [true, false]);
+  const by = (kind, at) => newsIn([{ kind, by: "nav", at }]);
+  assert.equal(is(noon + hour, by("shipped", noon + 1)), false);
+  assert.equal(is(noon + hour, by("shipped", noon - 1)), true);
+  assert.equal(is(noon + hour, by("decided", noon + 1)), true, "your own answer isn't its news");
+  assert.equal(isAside("q in other words", undefined, noon), false);
+  assert.equal(tomorrow(late), new Date(2026, 11, 25, 5).getTime(), "after midnight it's the morning you wake up to");
+  takeBack("q");
+  assert.equal(is(noon), false);
 });
 
 test("with nothing open Home gets Inbox's own words, which don't call an HQ it can't read clear", async () => {

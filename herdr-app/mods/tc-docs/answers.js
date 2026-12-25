@@ -73,6 +73,7 @@ import {
 } from "./shared/deliver.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { inboxAsks } from "./onward.js";
+import { isResting } from "./shared/at-rest.js";
 import { called, isHq } from "./shared/hq.js";
 import { clock, count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
@@ -266,6 +267,17 @@ export function isAllOnWay(doc) {
   if (!asks.length || !asks.every(({ key }) => goingSince(doc, key))) return false;
   const { board, missed } = leftIn(doc);
   return !board.length && !missed;
+}
+// Whether all a doc still asks waits on nobody (shared/at-rest.js), so it isn't one that needs you, though it can still be answered.
+export function isAtRest(doc) {
+  if (!questionsIn(doc).length) return false;
+  const { own, board, missed } = leftIn(doc);
+  return (
+    !missed &&
+    own.length + board.length > 0 &&
+    own.every((q) => isResting(doc.path, q)) &&
+    board.every((id) => isResting(doc.path, { id }))
+  );
 }
 // A doc as it is where it was moved to.
 const whereNow = (doc) => {
@@ -474,6 +486,7 @@ export function publishQuestions(docs, sessions = sessionFinder()) {
             title: plain(q.title),
             options: choices(q),
             ...(q.alone && { alone: true }),
+            ...(q.live && { live: true }),
             ...(doc.blocks[index]?.src && { picture: picture(index) }),
             ...(each.length && { pictures: each.map(({ index, letter }) => ({ letter, ...picture(index) })) }),
           };
@@ -859,11 +872,11 @@ export class Answers {
   // it has, or null for one with none in a doc that asks for nothing now. All at once, since each look goes through the whole doc.
   standings(doc, asks = this.asking(doc)) {
     const said = this.seen(doc);
-    return questionsIn(doc).map(({ at, key }) => {
+    return questionsIn(doc).map(({ at, key, id, live }) => {
       const answer = said[key];
       if (answer?.sent) return { at, state: "sent", letter: null };
       if (isAnswered(answer)) return { at, state: "picked", letter: answer.pick ? shownLetter(answer.pick) : null };
-      return { at, state: asks ? "open" : null, letter: null };
+      return { at, state: asks && !isResting(doc.path, { key, id, live }) ? "open" : null, letter: null };
     });
   }
   // The same for its choices, which are drawn open once more after the press, to close from.
@@ -968,7 +981,7 @@ export class Answers {
   }
   stateOf(docs) {
     const kept = state(),
-      gone = docs.filter((doc) => needsYou(doc, kept) && this.allGone(doc));
+      gone = docs.filter((doc) => needsYou(doc, kept) && (this.allGone(doc) || isAtRest(doc)));
     return gone.length
       ? { ...kept, done: { ...kept.done, ...Object.fromEntries(gone.map((doc) => [doc.key, doc.verdict.text])) } }
       : kept;

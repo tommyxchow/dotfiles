@@ -45,6 +45,7 @@ export const NEEDS = "tc.home.needs";
 // What was pressed on those cards, for the sidebar to take, which keeps and sends every answer: [{ id, name, letter, note, send, at }], or { id, show, at } to open
 // that one in the Inbox. `letter` is the pick from now on, or null for none, `name` that choice's words, and `note` your words as the card has them.
 export const HOME_ANSWERS = "tc.home.answers";
+// Or { id, aside, at } to set that question aside, or with `aside` false to take it back (at-rest.js).
 // How long a card shows what was pressed before it goes back to what the sidebar says. The sidebar takes none that's nearly as old, so nothing
 // goes once its card has said it didn't.
 export const PRESS_SHOWS = 1500,

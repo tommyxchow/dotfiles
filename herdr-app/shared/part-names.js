@@ -91,6 +91,7 @@ export const PARTS = {
     "put-away-*": "Inbox: put away",
     "dismiss-*": "Inbox: dismiss",
     "inbox-requests": "Inbox: your requests that need you",
+    "set-aside": "Inbox: the questions you set aside",
     "inbox-elsewhere": "Inbox: show other projects",
     "inbox-quiet": "Inbox: show what's quiet",
     "decided-all": "Inbox: all you decided",

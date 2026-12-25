@@ -333,6 +333,20 @@ test("a question that can't be undone is marked as needing its own answer", () =
     [false],
   );
 });
+test("one marked (live now) right after who asks is live, and reads as it does without the mark", () => {
+  const read = (line) => questionsOn(`## Needs you\n${line}\n`, HOME)[0],
+    says =
+      "what stands beside Finished? a (pick) the time, live now, which fills the gap / b nothing. See ~/docs/x/plan.md";
+  const { live, ...rest } = read(`- **231.** agents-list (live now): ${says}`);
+  assert.equal(live, true);
+  assert.deepEqual(rest, read(`- **231.** agents-list: ${says}`)); // The words alone, in a reason, never count.
+  assert.equal(rest.live, undefined);
+  assert.equal(
+    read("- **4.** docs-looks (live now): serif reading font, on hold.").text,
+    "Serif reading font, on hold",
+  );
+  assert.equal(unreadable("## Needs you\n- **4.** docs-looks (live now): serif reading font.\n"), false);
+});
 test("a question written where the Inbox can't read it is noticed, on the board and from HQ's message", () => {
   const good =
     "- **138.** hq: which line there? a (pick) dry lines, since they come from your day; drops the jokes / b none.";

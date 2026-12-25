@@ -110,6 +110,7 @@ import {
   onItsWay,
   waitsIn,
 } from "./shared/deliver.js";
+import { isAside, newsIn, sayAtRest, setAside, takeBack } from "./shared/at-rest.js";
 import { answersTo, stillAsked } from "./shared/doc-answers.js";
 import { commentsOn, countOf, wayOf } from "./shared/doc-comments.js";
 import { docShown } from "./shared/doc-tab.js";
@@ -311,6 +312,8 @@ export class Inbox {
     this.requested = new Heard();
     this.given = []; // Every answer in the same days of the log, to tell which of those you've answered.
     this.answered = []; // Every one of the last days.
+    this.news = new Map(); // When each session last said what it did, by its name.
+    this.asides = false; // Whether the ones you set aside are in the list, under the line that counts them.
     this.past = { rows: [], laid: [], scroll: ScrollHandle.new() }; // What the last draw had under Decided: none while it's closed, and null for `rows` with nothing in it at all.
     this.reads = new ReadsRow(this);
     this.apps = appsIn([]);
@@ -359,7 +362,10 @@ export class Inbox {
         this.answering.follow(groups);
         this.answering.bringBack(groups);
         this.holds();
-        if (!loading() && this.board !== undefined) this.ring();
+        if (!loading() && this.board !== undefined) {
+          this.ring();
+          this.sayRests();
+        }
       }),
     );
     cx.timer.every(TICK_MS, (cx) => this.answering.resume(cx));
@@ -374,9 +380,11 @@ export class Inbox {
     this.typed = new LogReader(1);
     cx.spawn((cx) =>
       this.typed.watch(cx, async (cx) => {
-        const heard = answersOf(await this.typed.lines());
+        const lines = await this.typed.lines(),
+          heard = answersOf(lines);
         await cx.sleep(1); // Reading the log can take most of a step.
         this.heard = heard;
+        this.news = newsIn(lines);
         this.hear();
       }),
     );
@@ -471,11 +479,11 @@ export class Inbox {
   // Null while that can't be told.
   forYou() {
     if (loading() || (hqTerminal() && this.board === undefined)) return null;
-    const { groups, waiting, docs } = this.answers(),
-      live = workers(),
+    const { groups, waiting, docs, live, aside } = this.answers(),
+      running = workers(),
       out = {};
     const add = (address, it) => {
-      const k = live.find((one) => one.address === address);
+      const k = running.find((one) => one.address === address);
       if (k && !out[address] && (it.alone || !isLimited(k))) out[address] = it;
     };
     const whose = ({ group, ask }) => (ask.boardKey ? oneNamed(ask.who) : group.to?.address);
@@ -503,7 +511,11 @@ export class Inbox {
         behind = behindNow(
           JSON.parse(was),
           this.held ?? new Map(),
-          all.map((one) => ({ id: idOf(one.group, one.ask), of: whose(one), open: asks.includes(one) })),
+          all.map((one) => ({
+            id: idOf(one.group, one.ask),
+            of: whose(one),
+            open: asks.includes(one) || live.has(one.ask) || aside.has(one.ask),
+          })),
         );
       if (JSON.stringify(behind) !== was) localStorage.setItem(BEHIND, JSON.stringify(behind));
       for (const [name, { you, what, on, line }] of this.held ?? []) {
@@ -521,7 +533,7 @@ export class Inbox {
     const has = new Set([...all.map(whose), ...docs.map((doc) => from.get(doc.path)?.address)]),
       was = shared(YOURS) ?? {},
       asked = [];
-    for (const k of live) {
+    for (const k of running) {
       if (out[k.address] || has.has(k.address) || isLimited(k) || !RESTS.has(shownStatus(k))) continue;
       const turn = k.turn ?? 0;
       let says = this.split.asks(k);
@@ -606,7 +618,11 @@ export class Inbox {
       (doc) => !asksStill(doc) && (!asked.has(doc.path) || this.answering.asksMore(doc.path, groups)),
     ).length;
     const sent = new Set(groups.flatMap((group) => group.asks.filter((ask) => this.answering.shown(group, ask).sent)));
-    const waiting = groups.flatMap((group) => group.asks.filter((ask) => !sent.has(ask)));
+    // Neither what you set aside nor what's live already needs you (shared/at-rest.js).
+    const left = groups.flatMap((group) => group.asks.filter((ask) => !sent.has(ask))),
+      aside = new Set(left.filter((ask) => isAside(homeId(ask), this.news))),
+      live = new Set(left.filter((ask) => ask.live && !aside.has(ask))),
+      waiting = left.filter((ask) => !aside.has(ask) && !live.has(ask));
     const all = loading() ? [] : terminals(),
       needing = new Set(needingYou(listedAgents(all), all));
     const stopped = all
@@ -617,7 +633,7 @@ export class Inbox {
         name: called(nameOf(k), k.address) || "An agent",
         says: (kidStatus(k) !== "blocked" && shared(YOURS)?.[k.address]?.says) || sayOf(k)?.replace(/\s+/g, " "),
       }));
-    const left = loading()
+    const unsent = loading()
       ? []
       : this.answering.left(groups, {
           hq: Boolean(hq),
@@ -625,7 +641,7 @@ export class Inbox {
           docs: shared(DOC_QUESTIONS) !== undefined,
         });
     const open = stopped.length + waiting.length + docs.length,
-      missed = [...this.answering.missed(groups).map(({ says }) => says), ...left.map(leftOver)],
+      missed = [...this.answering.missed(groups).map(({ says }) => says), ...unsent.map(leftOver)],
       // What needs you in Your requests that nothing here is about. Home counts it too, so both say one number.
       requests = uncarded(this.requested.in(this.asks, this.given, shared(NEEDS_DOCS)), [
         ...stopped.map(({ name }) => ({ kind: "agent", from: name })),
@@ -641,7 +657,9 @@ export class Inbox {
       .map((group) => ({
         ...group,
         whole: group,
-        asks: group.asks.filter((ask) => !sent.has(ask) || this.answering.opened === idOf(group, ask)),
+        asks: group.asks.filter(
+          (ask) => (!sent.has(ask) && (this.asides || !aside.has(ask))) || this.answering.opened === idOf(group, ask),
+        ),
       }))
       .filter((group) => group.asks.length);
     const late = this.answering.late(groups, asked),
@@ -658,10 +676,12 @@ export class Inbox {
       docs,
       older,
       waiting,
+      live,
+      aside,
       open,
       requests,
       missed,
-      left,
+      left: unsent,
       late: late.filter(waitsForDraft),
       going: late.filter((one) => !waitsForDraft(one)),
     };
@@ -749,13 +769,13 @@ export class Inbox {
       );
     const quiet = this.quiet({ ...answers, missed: [], late: [], comments: [] }); // Home has no line for those.
     // What was dealt with, so Home can tell one of those from one that was taken back.
-    const { groups } = answers,
+    const { groups, live, aside } = answers,
       needing = new Set([only, ...stopped].filter(Boolean).map(({ address }) => address)),
       went = [
         ...this.sessions.filter(({ address }) => !needing.has(address)).map(({ address }) => `agent ${address}`),
         ...groups
           .flatMap((group) => group.asks)
-          .filter((ask) => !waiting.includes(ask))
+          .filter((ask) => !waiting.includes(ask) && !live.has(ask) && !aside.has(ask))
           .map(homeId),
       ];
     const items = [
@@ -882,7 +902,15 @@ export class Inbox {
     tell(HOME_ANSWERS, []);
     const { groups } = this.answers(),
       { answering } = this;
-    for (const { id, name, letter, note, send, show, picture, at } of pressed) {
+    for (const { id, name, letter, note, send, show, picture, aside, at } of pressed) {
+      if (aside !== undefined) {
+        const its = groups.flatMap(({ asks }) => asks).find((ask) => homeId(ask) === id);
+        if (its && aside) setAside(id, its.who);
+        else takeBack(id);
+        this.asOf = null;
+        this.sayRests();
+        continue;
+      }
       const group = groups.find(({ asks }) => asks.some((ask) => homeId(ask) === id)),
         ask = group?.asks.find((one) => homeId(one) === id),
         option = ask?.options.find((one) => one.letter === letter);
@@ -1015,8 +1043,8 @@ export class Inbox {
   // Each row is drawn through here, which notes what it is and how tall it comes out. Herdr says a size
   // only when it changes, by the element's own id, so `id` has to change exactly when that one does: a
   // question HQ reworded, noted under its words, had no height and was cut off after its first line.
-  lay(id, el, { margin = 0, past = false } = {}) {
-    this.laid.push({ id, margin, past });
+  lay(id, el, { margin = 0, past = false, rests = false } = {}) {
+    this.laid.push({ id, margin, past, rests });
     const { heights } = this;
     return el.on_size_change((size, cx) => {
       const high = size.height / (settings().zoom ?? 1),
@@ -1078,7 +1106,13 @@ export class Inbox {
       opened = items.filter(
         ({ key, group, ask }) => ask && !here.has(key) && this.answering.opened === idOf(group, ask),
       );
-    return [...kept.filter(({ doc }) => !doc), ...opened, ...kept.filter(({ doc }) => doc)];
+    const own = kept.filter(({ rests }) => !rests);
+    return [
+      ...own.filter(({ doc }) => !doc),
+      ...opened.filter(({ rests }) => !rests),
+      ...own.filter(({ doc }) => doc),
+      ...[...kept, ...opened].filter(({ rests }) => rests),
+    ];
   }
 
   // ---- drawing
@@ -1528,19 +1562,29 @@ export class Inbox {
       this.inSight = new Set();
       return [];
     }
-    const { stopped: many, only, shown, docs, requests, older, comments } = answers,
+    const { stopped: many, only, shown, docs, requests, older, comments, live, aside } = answers,
       stopped = all && only ? [only] : many,
       place = (item) => this.projectOf(item),
       mine = here(requests, askIn).length,
       away = elsewhere([...this.waits(answers), ...requests.map((request) => ({ request }))], place); // The card's heading has no words of its own to press.
     this.usual = usualIn(this, "inbox", this.waits(answers).map(place));
+    const asks = shown.flatMap((group) =>
+        group.asks.map((ask) => {
+          const rests = live.has(ask) ? "live" : aside.has(ask) ? "aside" : null;
+          return { key: rowOf(group, ask), group, ask, ...(rests && { rests }) };
+        }),
+      ),
+      are = (what) => asks.filter(({ rests = null }) => rests === what);
     const items = this.asHeld(
       here(
         [
           ...stopped.map((agent) => ({ key: `stopped ${agent.address}`, agent })),
-          ...shown.flatMap((group) => group.asks.map((ask) => ({ key: rowOf(group, ask), group, ask }))),
+          ...are(null),
           ...comments.map((talk) => ({ key: talkOf(talk), talk })),
           ...docs.map((doc) => ({ key: `doc ${doc.path}`, doc })),
+          // What waits on nobody, under a line of its own.
+          ...are("live"),
+          ...are("aside"),
         ],
         place,
       ),
@@ -1586,12 +1630,26 @@ export class Inbox {
       motion
         ? motion.folded(`${list}-${id}`, open, () => [draw()]).map((el) => this.lay(id, el, { ...more, margin: 0 }))
         : [row(id, draw(), more)];
+    const firstLive = drawn.findIndex(({ item }) => item.rests === "live"),
+      firstAside = drawn.findIndex(({ item }) => item.rests === "aside"),
+      put = here(
+        [...aside].map((ask) => ({ ask })),
+        place,
+      ).length,
+      asideLine = () => row("set-aside", this.setAsideLine(t, put), { rests: true });
     return [
       ...(all ? missed : []),
       ...drawn.flatMap(({ item, open, done }, i) => {
         const { agent, group, ask, talk, doc } = item,
+          rests = Boolean(item.rests),
           apart = i === firstDoc && i > 0;
-        return folds(
+        const over =
+          i === firstLive
+            ? [row("live-now", this.liveLine(t), { rests: true })]
+            : i === firstAside
+              ? [asideLine()]
+              : [];
+        const its = folds(
           item.key,
           open,
           () => {
@@ -1607,9 +1665,11 @@ export class Inbox {
                   ? this.comments(t, talk, room, done)
                   : this.doc(t, doc, now, apart, room - this.lead + ICON + 2, done);
           },
-          { margin: apart ? APART : 0 },
+          { margin: apart ? APART : 0, rests },
         );
+        return [...over, ...its];
       }),
+      ...(put && firstAside < 0 ? [asideLine()] : []),
       ...late.map((one, i) =>
         row(
           `late-${one.group.id}`,
@@ -1747,7 +1807,21 @@ export class Inbox {
   }
   // Nothing asks for you, and the last that did has left the list.
   allGone(answers) {
-    return this.quiet(answers)?.kind === "clear" && !this.leaves.length && (this.narrow || !this.laid.length);
+    return (
+      this.quiet(answers)?.kind === "clear" &&
+      !this.leaves.length &&
+      (this.narrow || this.laid.every(({ rests }) => rests))
+    );
+  }
+  // Tells Docs which of the docs' questions wait on nobody, so none of those docs counts as one that needs you.
+  sayRests() {
+    const { live, aside } = this.answers(),
+      now = [...live, ...aside];
+    sayAtRest(now.map(({ path, doc, key, id }) => ({ path, key: doc ? key : null, id })));
+    // One that's back, or that HQ just marked, moves in the list, which nothing else draws again.
+    const said = JSON.stringify([live.size, [...aside].map(homeId)]);
+    if (this.restsSaid !== undefined && said !== this.restsSaid) this.onList(() => {});
+    this.restsSaid = said;
   }
   // What came in since the last look, which is also taken while the window is out of sight.
   ring() {
@@ -3540,6 +3614,28 @@ export class Inbox {
   requests(t, many) {
     return this.quietRow(t, "inbox-requests", requestsSay(many), () => openPage("home")).text_color(t.muted);
   }
+  // Over the looks that are live already, which are last, since nothing waits on them.
+  liveLine(t) {
+    return h_flex()
+      .id("live-now")
+      .h(ROW)
+      .px(8)
+      .gap(6)
+      .flex_none()
+      .items_center()
+      .text_color(t.muted)
+      .child(div().w(this.lead).flex_none())
+      .child("Live now, change if you like");
+  }
+  // How many you set aside, which opens them right under it.
+  setAsideLine(t, many) {
+    return this.quietRow(t, "set-aside", `${many} set aside`, null)
+      .on_click((_e, cx) => {
+        this.asides = !this.asides;
+        cx.notify();
+      })
+      .child(foldArrow(t, "set-aside-arrow", this.asides));
+  }
   // A way on under the rows, its words in line with theirs.
   quietRow(t, id, words, go) {
     return h_flex()
@@ -3553,7 +3649,7 @@ export class Inbox {
       .cursor_pointer()
       .text_color(lookOf(t).faint)
       .map(lights(t, id))
-      .on_click((_e, cx) => this.leave(cx, go))
+      .when(Boolean(go), (el) => el.on_click((_e, cx) => this.leave(cx, go)))
       .child(div().w(this.lead).flex_none())
       .child(words);
   }
@@ -3612,8 +3708,8 @@ const unfold = () => {
   toggleSidebar();
 };
 // Whether it has rows to fold.
-const listed = ({ stopped, shown, docs, requests, older, comments }) =>
-  stopped.length + shown.length + docs.length + requests.length + older + comments.length > 0;
+const listed = ({ stopped, shown, docs, requests, older, comments, aside }) =>
+  stopped.length + shown.length + docs.length + requests.length + older + comments.length + aside.size > 0;
 const requestsSay = (many) => count(many, "request needs you", "requests need you");
 // The mark on a doc to read, which is quiet, since the heading's red dot says these need you, and its button says it's a doc.
 const docMark = (t) => h_flex().w(ICON).justify_center().child(div().size(6).rounded(3).bg(t.muted));

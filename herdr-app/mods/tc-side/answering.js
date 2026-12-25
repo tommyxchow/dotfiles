@@ -254,6 +254,7 @@ export class Answering {
         inDoc: from?.title,
         options: from?.options || q.options,
         alone: Boolean(from?.alone || q.alone),
+        live: Boolean(from?.live || q.live),
         board: q.options,
         doc: use ? { key: use.doc } : null,
         path: q.doc,
@@ -1196,12 +1197,13 @@ export class Answering {
   }
   leftToRecommend(group) {
     return group.asks.filter(
-      (ask) => !ask.alone && !this.holds(group, ask) && !isAnswered(this.answer(ask)) && recommended(ask),
+      // One that's live already has its pick.
+      (ask) => !ask.alone && !ask.live && !this.holds(group, ask) && !isAnswered(this.answer(ask)) && recommended(ask),
     );
   }
   // Those it leaves, since each needs an answer of its own.
   leftOut(group) {
-    return group.asks.filter((ask) => ask.alone && !isAnswered(this.answer(ask)) && recommended(ask));
+    return group.asks.filter((ask) => ask.alone && !ask.live && !isAnswered(this.answer(ask)) && recommended(ask));
   }
   recommend(groups, cx) {
     this.press(

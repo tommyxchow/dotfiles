@@ -25,6 +25,10 @@ const BUILT = /\b(?:built this way|say if not)\b/i,
   LABEL = /^\W*(?:built this way|say if not)\b/i;
 const INSTEAD = /[.;:!?]["”')*]*\s+(?:instead|otherwise)\b(?!\s+of\b)/i;
 
+// The end of a question's heading, "## 231. What stands beside it? (live now)", for a look that's already live with the pick, so nothing waits
+// on the answer. That exact mark is all that says so. HQ's board has it too (tc-side/asks.js).
+const LIVE = /\s*\(live now\)$/;
+
 // Part of a choice's source as it's drawn, and where a range of that source lands in it: null
 // for one outside. `cuts` are the stretches left out.
 function part(source, from, to, cuts = []) {
@@ -90,13 +94,15 @@ function choice(block) {
 function named(block) {
   const heading = block.kind === "h2" || block.kind === "h3",
     bold = block.kind === "text" && /^\*\*(.+?)\*\*/.exec(block.text)?.[1];
-  const words = heading ? block.text : bold ? plain(bold) : null,
+  const whole = heading ? block.text.trim() : bold ? plain(bold) : null,
+    words = whole?.replace(LIVE, ""),
     number = words && NUMBER.exec(words)?.[1];
   return words && (heading || number)
     ? {
         id: number ?? null,
         level: heading ? Number(block.kind[1]) : 4,
         title: number ? words.replace(NUMBER, "") : words,
+        ...(LIVE.test(whole) && { live: true }),
       }
     : null;
 }
@@ -188,7 +194,7 @@ function endOf(blocks, at, level) {
   return at;
 }
 
-// Each is { key, id, title, options }, with `alone` on one that needs its own answer: `id` is its number, "20" or "R1", or null, and each option's
+// Each is { key, id, title, options }, with `alone` on one that needs its own answer and `live` on one about what's live already: `id` is its number, "20" or "R1", or null, and each option's
 // `at` is its block, as the question's own is the one that names it. `key` stays the same while the
 // question and what its choices say do, so a pick never moves to a choice that now says something else. For one with no words
 // that's what its picture shows and which file it is, since "Option A" stays when the files are swapped.
@@ -235,7 +241,15 @@ function read(doc) {
             ...blocks.slice(from, endOf(blocks, options.at(-1).at + 1, by.level)).map((block) => block.text ?? ""),
           ].join("\n"),
         );
-      found.push({ id, title: by.title, key, options, at: by.at, ...(alone && { alone }) });
+      found.push({
+        id,
+        title: by.title,
+        key,
+        options,
+        at: by.at,
+        ...(alone && { alone }),
+        ...(by.live && { live: true }),
+      });
       above = by;
       name = section = null;
       i = options.at(-1).at;
