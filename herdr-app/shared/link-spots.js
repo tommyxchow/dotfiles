@@ -101,7 +101,7 @@ export function slice({ runs }, from, to) {
 const placesIn = (text) =>
   breaksIn(
     text
-      .replace(/\s/g, " ")
+      .replace(/[^\S\u00a0]/g, " ") // No line ends at a no-break space (pretty.js).
       .replace(/[‘’]/g, "'")
       .replace(/[“”]/g, '"')
       .replace(/[^ -~]/g, "a"),

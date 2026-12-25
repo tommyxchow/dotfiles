@@ -125,6 +125,7 @@ import { tipOn } from "./shared/tip.js";
 import { faceOf, pathTip } from "./shared/tip-face.js";
 import { tookLine } from "./shared/took-view.js";
 import { WORK_STATES, rowMark, stateMark, stepState } from "./shared/work-states.js";
+import { pretty } from "./shared/pretty.js";
 
 // A group's pictures, out of what the lamp is painted with: three wide ones and a tall one.
 const SKIES = [
@@ -167,7 +168,7 @@ const REASON = {
 const none = () => {},
   own = (name) => `mods/tc-docs/${name}.svg`,
   FILE = own("file-text");
-const words = (says) => div().child(says),
+const words = (says) => div().child(pretty(says)),
   wide = (px, el) => div().w(px).child(el);
 // What a card floats on, with the room and the line a hover card has.
 // A tooltip as it is over a control and without one, since only one shows at a time.
@@ -606,7 +607,7 @@ const FLOATS = {
         "One you wrote",
         commentRow(h_flex(), FILLED, t.focus)
           .w(340)
-          .child(div().flex_1().min_w(0).text_color(t.foreground).child(SENTENCE)),
+          .child(div().flex_1().min_w(0).text_color(t.foreground).child(pretty(SENTENCE))),
       ],
       [
         "Removed",
@@ -773,7 +774,7 @@ const FLOATS = {
                 shown: true,
                 handle: v.made,
                 keys: () => false,
-                body: [div().mt(6).text_color(t.muted).child("It's still working, and closing it ends that.")],
+                body: [div().mt(6).text_color(t.muted).child(pretty("It's still working, and closing it ends that."))],
                 buttons: [
                   ringed(t, true, textButton("ask-cancel", "Cancel", t, none)),
                   ringed(t, false, solidButton("ask-close", "Close", t, none, false, true)),
@@ -823,7 +824,12 @@ const FLOATS = {
                 step("b9", "chevron-down"),
               ).w_full(),
               floatRule(t, true),
-              h_flex().h(28).items_center().px(8).child("All sent to nav-flicker at 12:29am. No other doc needs you."),
+              h_flex()
+                .h(28)
+                .items_center()
+                .px(8)
+                .whitespace_nowrap()
+                .child("All sent to nav-flicker at 12:29am. No other doc needs you."),
             ],
             FLOAT_TALL + 80,
           ),
@@ -1741,9 +1747,15 @@ const QUESTIONS = {
           v_flex()
             .w(308)
             .children(
-              story(t, "own", { ...entry, kind: "decided", more: "Keep the old links until March." }, null, {
-                room: 308,
-              }),
+              story(
+                t,
+                "own",
+                { ...entry, kind: "decided", more: "Keep the old links until March, when the new page is ready." },
+                null,
+                {
+                  room: 308,
+                },
+              ),
             ),
         ],
         [

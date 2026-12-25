@@ -20,6 +20,7 @@ import { longDay } from "./shared/format.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { TEXT, lookOf, mix } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
+import { pretty } from "./shared/pretty.js";
 import { only, projectIn } from "./shared/projects.js";
 import { stillSays, storiesSoon } from "./shared/stories.js";
 import { stateWords } from "./shared/work-states.js";
@@ -370,7 +371,7 @@ function dayCard(t, { at, says, things = [], shipped, wrong }) {
     body: [says, ...things].filter(Boolean).map((words, i) =>
       div()
         .text_color(i ? t.muted : t.foreground)
-        .child(words),
+        .child(pretty(words)),
     ),
     foot: counts ? div().text_color(t.dim).child(counts) : null,
   });

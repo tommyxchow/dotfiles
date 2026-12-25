@@ -62,6 +62,7 @@ import { Clicks } from "./shared/work-rows.js";
 import { scrollAnchor } from "./shared/page.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, goesFree } from "./shared/stays-down.js";
+import { pretty } from "./shared/pretty.js";
 
 export const HOME = "home",
   AGENTS = "agents";
@@ -638,7 +639,7 @@ export class HomePage {
           .when(beside, (e) => e.truncate())
           .text_size(LEAD)
           .text_color(t.muted)
-          .child(stands);
+          .child(pretty(stands));
     return v_flex()
       .w(room)
       .gap(at.short ? 12 : 20)

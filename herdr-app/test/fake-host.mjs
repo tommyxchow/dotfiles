@@ -175,13 +175,21 @@ export function screen(draw, cx) {
 export const windowOf = ([name, spec] = []) =>
   (name === "openOverlay" && spec.layout?.children.at(-1).content.terminal) || null;
 
+// The words as they're read, where only the end of their line is held together (shared/pretty.js).
+const { pretty } = await import(`${sharedDir}pretty.js`),
+  { heldWords } = await import(`${sharedDir}quotes.js`);
+function loosened(words, held) {
+  const plain = words.replaceAll("\u00a0", " ");
+  return held(plain) === words ? plain : words;
+}
 // All the text an element draws, its children's included, in order.
 export function text(node) {
   if (node == null || node === false) return "";
-  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (typeof node === "string" || typeof node === "number") return loosened(String(node), pretty);
   if (raw(node).elementId?.endsWith?.("-lit-words")) return ""; // A switch's words again, for its chip to light up (`switcher`).
   // Markdown reads as its source, with what was escaped to show as it is unescaped.
-  if (raw(node).kind === "text_view") return raw(node).arg.text.replace(/\\([!-/:-@[-`{-~])/g, "$1");
+  if (raw(node).kind === "text_view")
+    return loosened(raw(node).arg.text, heldWords).replace(/\\([!-/:-@[-`{-~])/g, "$1");
   return (raw(node).children ?? []).map(text).join("");
 }
 

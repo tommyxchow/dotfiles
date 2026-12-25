@@ -10,6 +10,8 @@ import { wordLines } from "./lines.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { literal } from "./markdown.js";
 import { mayCome } from "./saved-picture.js";
+import { chooses, pretty } from "./pretty.js";
+import { exactly, heldWords } from "./quotes.js";
 
 const DOT = 4,
   BESIDE = 8,
@@ -26,15 +28,17 @@ function pointWords(t, id, { lead, words }, size, room) {
   if (!words || !lead)
     return div()
       .text_color(t.muted)
-      .child(wordLines(lead || capital(words), size, room, LINES).join(" "));
+      .child(pretty(wordLines(lead || capital(words), size, room, LINES).join(" ")));
   const apart = /^[,.;:!?)]/.test(words) ? "" : " ",
     all = wordLines(`${lead}${apart}${words}`, size, room - BOLD, LINES).join(" ");
+  const said = `**${literal(lead)}**${apart}${literal(all.slice(lead.length + apart.length))}`;
   // A name longer than its lines is cut in the middle of it.
   return all.startsWith(lead)
-    ? TextView.markdown(id, `**${literal(lead)}**${apart}${literal(all.slice(lead.length + apart.length))}`)
+    ? TextView.markdown(id, heldWords(said))
         .selectable(true)
+        .on_selection_change(exactly(chooses(id), said, heldWords(said)))
         .text_color(t.muted)
-    : div().font_semibold().text_color(t.muted).child(all);
+    : div().font_semibold().text_color(t.muted).child(pretty(all));
 }
 
 // Its lines as elements, `room` px wide. A dot or an icon before one stands in a column of its own, so all the words start on one edge:
@@ -81,11 +85,11 @@ export function gistLines(t, id, gist, { size = TEXT, high = Math.round(TEXT * 1
     );
   return [
     // The news itself, where what stands over them says something else, like how CI went.
-    ...(past && !stands(gist.title) ? [div().text_color(t.foreground).child(gist.title)] : []),
+    ...(past && !stands(gist.title) ? [div().text_color(t.foreground).child(pretty(gist.title))] : []),
     ...says.map((words) =>
       div()
         .text_color(t.muted)
-        .child(gist.own ? words : wordLines(words, size, room, LINES).join(" ")),
+        .child(pretty(gist.own ? words : wordLines(words, size, room, LINES).join(" "))),
     ),
     ...(points.length ? [v_flex().gap(6).children(points)] : []),
     ...(gist.state
@@ -95,7 +99,7 @@ export function gistLines(t, id, gist, { size = TEXT, high = Math.round(TEXT * 1
               .size(ICON)
               .flex_none()
               .text_color(gist.state.good ? t.finished : t.wrong),
-            gist.state.words,
+            pretty(gist.state.words),
           ).text_color(t.muted),
         ]
       : []),

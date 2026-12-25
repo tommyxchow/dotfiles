@@ -4,7 +4,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { changedDot } from "./shared/changed.js";
 import { figures } from "./shared/figures.js";
-import { noLoneWord, twoLines, wordLines } from "./shared/lines.js";
+import { twoLines, wordLines } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights, lit, shy } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
@@ -110,8 +110,7 @@ export function spread(spare, text, size, room) {
   if (!rest || spare.left < 1) return { lines: [text], cut: Boolean(rest) };
   spare.left--;
   spare.used++;
-  const lines = wordLines(text, size, room, 2);
-  return { lines: cut ? lines : noLoneWord(lines, size, room), cut };
+  return { lines: wordLines(text, size, room, 2), cut };
 }
 export const spreadOut = (lines) =>
   v_flex()

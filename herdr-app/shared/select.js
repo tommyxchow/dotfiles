@@ -6,13 +6,16 @@ import { TextView } from "gpui-base";
 import { ICON, lookOf } from "./look.js";
 import { literal } from "./markdown.js";
 import { Motion, checkOver, lit } from "./motion.js";
+import { chooses, hearsPlainly, pretty } from "./pretty.js";
 import { tipOn } from "./tip.js";
 
 // Herdr selects only what it draws as Markdown, so that's what these are, with every mark in them left as it is. It draws
 // that in the page's own color, whatever is set around it, so another one is given here.
-export const selectable = (id, words, color = null) =>
-  TextView.markdown(id, literal(words))
+// `stays` is for words on a page, not in a card.
+export const selectable = (id, words, color = null, stays = false) =>
+  TextView.markdown(id, literal(pretty(words)))
     .selectable(true)
+    .on_selection_change(hearsPlainly(chooses(id, stays), words, pretty(words), literal(pretty(words))))
     .when(Boolean(color), (el) => el.text_color(color));
 
 // Copies `words`, which can be a function, and shows a check for a moment, right where it was pressed.

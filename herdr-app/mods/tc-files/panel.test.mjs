@@ -392,8 +392,7 @@ async function docPanel(files) {
 }
 // The Markdown a page draws, piece by piece, after its title.
 // A page's text, without its headings.
-const pieces = (root) =>
-  findAll(root, (n) => n.kind === "text_view" && !n.arg.id.endsWith("-words")).map((n) => n.arg.text);
+const pieces = (root) => findAll(root, (n) => n.kind === "text_view" && !n.arg.id.endsWith("-words")).map(text);
 const pieceAt = (root, i) => find(root, findAll(root, (n) => String(n.elementId).startsWith("piece-"))[i].elementId);
 test("a real folder is listed by the program it's listed with here, on Windows with what's in its folders too", async () => {
   const windows = process.platform === "win32",
@@ -991,6 +990,7 @@ test("a press on a line says who wrote it and leads to its commit, and dragging,
     asked[0].find((arg) => /^\d+,/.test(arg)),
     "2,2",
   );
+  assert.ok(card().handlers.on_key_up, "what's copied from it has its own spaces (shared/pretty.js)");
   const words = text(card());
   for (const said of [/It holds still/, /nav, /, /Stop the nav jumping/]) assert.match(words, said);
   assert.doesNotMatch(words, /It jumped/, "what was asked says why already");

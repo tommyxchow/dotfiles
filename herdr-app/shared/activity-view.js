@@ -40,6 +40,7 @@ import { offersCopy } from "./open-menu.js";
 import { isOtherAddress, isWhole, openOrSay, partsOf, pathIn } from "./open-file.js";
 import { OUT_GAP, isOut, isWeb, openOut, outArrow, outAtEnd } from "./outward.js";
 import { copyButton, withButton } from "./page.js";
+import { pretty } from "./pretty.js";
 import { NAME_GAP } from "./session-line.js";
 import { inRepo, projectIn, withProject } from "./projects.js";
 import { tipOn } from "./tip.js";
@@ -603,7 +604,7 @@ export function story(t, id, entry, gist, sizes) {
   const answers = answersStory(t, entry, sizes);
   if (answers) return [answers];
   // A decision with no question is one you made in your own words, so those stand as they are.
-  if (entry.kind === "decided") return paragraphs(entry).map((words) => div().text_color(t.muted).child(words));
+  if (entry.kind === "decided") return paragraphs(entry).map((words) => div().text_color(t.muted).child(pretty(words)));
   return gistLines(t, id, gist, sizes);
 }
 

@@ -6,6 +6,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { capital, listOf, shownLetter, toldIn } from "./decision.js";
 import { ICON, TEXT, lookOf } from "./look.js";
+import { pretty } from "./pretty.js";
 
 // The one that also says a sent answer went, here and in Docs.
 const CHECK = "mods/tc-docs/check.svg";
@@ -73,7 +74,7 @@ export const choiceRow = (t, { letter, words, won }, { wide, high, gap, size = T
 
 // All of one answer's choices, a line each in the order asked, and its note under the choice it came with. A list hands over how it
 // draws the words, to keep each on its line.
-export function choiceRows(t, one, at, words = (text) => div().line_height(`${at.high}px`).child(text)) {
+export function choiceRows(t, one, at, words = (text) => div().line_height(`${at.high}px`).child(pretty(text))) {
   const { wide, gap, size = TEXT } = at;
   const note = (letter = "") =>
     words(`Your note: ${one.note}`)
@@ -95,7 +96,7 @@ export function answersStory(t, entry, { size = TEXT, high = Math.round(size * 1
   if (!answers) return null;
   const said = answers.length === 1 && entry.title.endsWith(answers[0].title),
     wide = said ? ICON : Math.max(...answers.map((one) => idPx(one.id, size))),
-    words = (text) => div().line_height(`${high}px`).child(text);
+    words = (text) => div().line_height(`${high}px`).child(pretty(text));
   return v_flex()
     .gap(12)
     .children(

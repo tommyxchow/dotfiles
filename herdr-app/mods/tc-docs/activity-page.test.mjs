@@ -20,6 +20,7 @@ import {
 } from "../../test/fake-host.mjs";
 import { textPx } from "../../shared/lines.js";
 import { dress } from "../../shared/look.js";
+import { looseIn } from "../../test/loose-ends.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 // Waits for what a click or a tick started, and for all that starts in turn. What the page starts as it
@@ -148,8 +149,7 @@ async function open(entries = SOME, { width = 1400, height = 1000, ...state } = 
   return { ...(await page()), again: page, home };
 }
 // The report's words, which are drawn as Markdown.
-const report = (page) =>
-  findAll(page.at("entry-c-box"), (n) => n.arg?.text && !n.arg.id.endsWith("-words")).map((n) => n.arg.text);
+const report = (page) => findAll(page.at("entry-c-box"), (n) => n.arg?.text && !n.arg.id.endsWith("-words")).map(text);
 // What the page lists, from the top: days and titles.
 const lines = (page) =>
   findAll(page.at("activity-list"), (n) => /^line-/.test(n.elementId ?? ""))
@@ -216,6 +216,12 @@ test("an entry opens in place with its story and its whole report, and closes ag
     "which takes the story's place",
   );
   assert.deepEqual(report(page), ["All of it, with **bold** words.", "Yes."]);
+  const words = findAll(page.at("entry-c-box"), (n) => n.kind === "text_view")[0];
+  words.handlers.on_selection_change({ text: "All of it", range: { start: 0, end: 9 } }, page.cx);
+  let copied;
+  page.at("docs").handlers["on_action tc-copy-exact"]({}, { write_to_clipboard: (said) => (copied = said) });
+  words.handlers.on_selection_change(null, page.cx);
+  assert.equal(copied, "All of it", "Ctrl+C has it too");
   assert.equal(style(page.at("entry-c-box"), "bg"), dress(theme()).hover);
   await page.click("entry-b");
   assert.equal(box(), "Work c12:02pmin app", "one at a time");
@@ -1367,7 +1373,7 @@ test("the month has how much shipped and the day's one big thing, for days befor
 test("resting on a day of the month opens its fuller story: its sentence, the next things and its counts", async () => {
   const page = await open([
     { id: "a", days: 1, by: "glow", title: "The menu holds still", areas: ["nav", "docs"] },
-    { id: "b", days: 1, by: "nav", title: "An invoice keeps its first date" },
+    { id: "b", days: 1, by: "nav", title: "An invoice keeps its first date, also one that was sent twice" },
     { id: "c", days: 1, by: "side", kind: "wrong", title: "CI failed" },
   ]);
   page.docs.showPage("activity", page.cx);
@@ -1379,8 +1385,9 @@ test("resting on a day of the month opens its fuller story: its sentence, the ne
   calendar.page.views = new calendar.page.views.constructor(); // Each day is drawn anew.
   assert.match(
     text(page.at(`${id}-inside`)),
-    /The menu holds still.*An invoice keeps its first date.*2 shipped, 1 went wrong/s,
+    /The menu holds still.*An invoice keeps its first date, also.*2 shipped, 1 went wrong/s,
   );
+  assert.deepEqual(looseIn(page.at(`${id}-inside`)), []);
 });
 
 test("a search from the week shows what it finds as a list", async () => {

@@ -105,7 +105,7 @@ import {
 } from "./shared/float-bar.js";
 import { slash } from "./shared/docs-open.js";
 import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
-import { curly } from "./shared/quotes.js";
+import { curly, neat } from "./shared/quotes.js";
 import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { asName, isSentBack, listOf, shownLetter } from "./shared/decision.js";
 import { Shine } from "./shared/finish.js";
@@ -116,6 +116,7 @@ import { sendKeys } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { keeps } from "./keeps.js";
 import { hushed } from "./shared/quiet.js";
+import { pretty } from "./shared/pretty.js";
 
 // A picked choice's fill, then a stronger one once it's sent: it's the answer now, so it reads from across the desk.
 const pickedFill = (t, sent) => (sent ? lookOf(t).on : lookOf(t).over);
@@ -1895,7 +1896,7 @@ export class Answers {
                     div()
                       .text_color(t.foreground)
                       .when(named, (e) => e.font_semibold())
-                      .child(says),
+                      .child(pretty(says)),
                   )
                   .child(this.foot(t, doc, q, option, answer)),
               ),
@@ -1922,7 +1923,7 @@ export class Answers {
       .children(
         saysOf(option, answer)
           .slice(1)
-          .map((words) => div().text_color(t.foreground).child(words)),
+          .map((words) => div().text_color(t.foreground).child(pretty(words))),
       );
   }
   // Not while it's on its way, since what arrives then would be another answer than the one that shows.
@@ -2049,7 +2050,7 @@ export class Answers {
         .child(
           markdown(
             `${id}-${name}`,
-            curly(part.text),
+            neat(part.text),
             marks.flatMap(([from, to, color]) => {
               const at = part.range(from, to),
                 end = at && Math.min(at[1], part.text.length);
@@ -2057,7 +2058,7 @@ export class Answers {
             }),
           ).on_link_click(onLink),
         )
-        .map(linkTips(t, `${id}-${name}`, curly(part.text), saysIn(t, doc)));
+        .map(linkTips(t, `${id}-${name}`, neat(part.text), saysIn(t, doc)));
     // A name over its reason ends without the mark that joined them, so "**a. Yes.**", "**a. Yes,** since" and "**a. Yes**" look the same.
     const named = Boolean(option.label.text),
       // One over a picture keeps the full stop of its sentence, but not a colon that led to the picture.
@@ -2196,7 +2197,12 @@ export class Answers {
               )
               .when(on && Boolean(answer.sent) && !leaves, (e) => e.child(this.went(t, answer, this.check(t, q))))
               .when(on && Boolean(answer.sent) && !leaves && Boolean(answer.note?.trim()), (e) =>
-                e.child(div().mt(6).text_color(t.foreground).child(`Your note: ${answer.note.trim()}`)),
+                e.child(
+                  div()
+                    .mt(6)
+                    .text_color(t.foreground)
+                    .child(pretty(`Your note: ${answer.note.trim()}`)),
+                ),
               ),
           ),
       );
@@ -2224,7 +2230,7 @@ export class Answers {
                 .children(
                   [one.pick, one.answer.note?.trim()]
                     .filter(Boolean)
-                    .map((words) => div().text_color(t.foreground).child(words)),
+                    .map((words) => div().text_color(t.foreground).child(pretty(words))),
                 )
                 .child(
                   h_flex()
@@ -2319,7 +2325,7 @@ export class Answers {
                     )
                 : this.went(t, { sent: last.at, copied: drawn?.copied }, "Your last note"),
             )
-            .child(div().text_color(t.foreground).child(last.text)),
+            .child(div().text_color(t.foreground).child(pretty(last.text))),
         ),
       )
       .children(this.leftover(t, doc, q))

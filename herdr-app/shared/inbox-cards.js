@@ -16,6 +16,7 @@ import { linesOf, textPx, twoLines } from "./lines.js";
 import { CardParts, tooLong } from "./hover-card.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { selectable } from "./select.js";
+import { pretty } from "./pretty.js";
 
 export { COLUMN };
 const GAP = 8,
@@ -125,12 +126,12 @@ export function choiceWords(
     { why, drops } = label ? reasonOf(whole) : { why: whole, drops: "" },
     tag = picked ? (sent ? "" : "Your pick") : recommended ? "Recommended" : "",
     name = capital(label ? asName(label) : why);
-  const words = (part, said, color) => (id ? selectable(`${id}-${part}`, said, color) : said);
+  const words = (part, said, color) => (id ? selectable(`${id}-${part}`, said, color) : pretty(said));
   // Beside a name of more than one line the tag would squeeze every line, so it goes over it.
   const named = div()
       .text_color(on || !sent ? t.foreground : faint)
       .when(on, (el) => el.font_medium())
-      .child(sent && on ? name : words("name", name, on || !sent ? t.foreground : faint)),
+      .child(sent && on ? pretty(name) : words("name", name, on || !sent ? t.foreground : faint)),
     over = Boolean(tag) && Boolean(twoLines(name, TEXT, room - TAG).rest),
     tagged = () => div().flex_none().truncate().text_color(faint).child(tag);
   return (
@@ -241,7 +242,11 @@ export function pickWords(
       )
       // With what it came with.
       .when(on && picked && Boolean(note?.trim()), (el) =>
-        el.child(div().text_color(t.foreground).child(`Your note: ${note.trim()}`)),
+        el.child(
+          div()
+            .text_color(t.foreground)
+            .child(pretty(`Your note: ${note.trim()}`)),
+        ),
       )
   );
 }
@@ -319,7 +324,9 @@ export function questionCard(
               .gap(GAP)
               .items_start()
               .children(
-                sent ? checked(t, div().font_medium().child(own)) : [div().flex_1().min_w(0).font_medium().child(own)],
+                sent
+                  ? checked(t, div().font_medium().child(pretty(own)))
+                  : [div().flex_1().min_w(0).font_medium().child(pretty(own))],
               ),
           ),
       note &&
@@ -328,8 +335,8 @@ export function questionCard(
         div()
           .pl(column)
           .text_color(t.muted)
-          .child(`Your ${ask.options.length ? "note" : "answer"}: ${note}`),
-      last && div().pl(column).text_color(t.muted).child(last),
+          .child(pretty(`Your ${ask.options.length ? "note" : "answer"}: ${note}`)),
+      last && div().pl(column).text_color(t.muted).child(pretty(last)),
     ],
   });
 }

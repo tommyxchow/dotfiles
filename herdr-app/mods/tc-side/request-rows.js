@@ -30,6 +30,7 @@ import {
   startOf,
 } from "./shared/request-do.js";
 import { pasted, stepList } from "./shared/request-parts.js";
+import { pretty } from "./shared/pretty.js";
 import { linkLabels } from "./shared/request-links.js";
 import { tipOn } from "./shared/tip.js";
 import { GAP, LINE_PX } from "./parts.js";
@@ -163,10 +164,10 @@ function body(inbox, t, ask, presses) {
       .pr(8)
       .pt(6)
       .pb(8)
-      .children(ask.missed ? [div().line_height(`${LINE_PX}px`).text_color(t.muted).child(MISSED)] : [])
+      .children(ask.missed ? [div().line_height(`${LINE_PX}px`).text_color(t.muted).child(pretty(MISSED))] : [])
       .children(
         sentences(ask.more).map((one, i) =>
-          div().id(`${name}-says-${i}`).line_height(`${LINE_PX}px`).text_color(t.foreground).child(one),
+          div().id(`${name}-says-${i}`).line_height(`${LINE_PX}px`).text_color(t.foreground).child(pretty(one)),
         ),
       )
       .children(ask.steps ? [stepList(t, name, ask.steps, { tall: LINE_PX })] : [])
@@ -308,7 +309,7 @@ export function requestRow(
               ),
           )
           .when(Boolean(rest), (el) =>
-            el.child(open ? div().line_height(`${LINE_PX}px`).child(rest) : inbox.oneLine(rest)),
+            el.child(open ? div().line_height(`${LINE_PX}px`).child(pretty(rest)) : inbox.oneLine(rest)),
           )
           .child(
             // Shut, what to do comes before who asked, which its card says.

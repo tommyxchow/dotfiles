@@ -384,7 +384,7 @@ import { field } from "./shared/field.js";
 import { FoldField } from "./shared/fold-field.js";
 import { findKeys, isKept, keepKey } from "./shared/shortcut.js";
 import { BLANK, cheer, seeing } from "./shared/cheer.js";
-import { PAGE, bindCopy, copiesExactly, curly, curlyHeading, exactly } from "./shared/quotes.js";
+import { PAGE, bindCopy, copiesExactly, curly, curlyHeading, exactly, neat } from "./shared/quotes.js";
 import { selectable } from "./shared/select.js";
 import { SPENT } from "./shared/spent.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
@@ -458,6 +458,7 @@ import { scrollBar } from "./shared/scroll-bar.js";
 import { down, goesFree, isOnItsWay, standsAt, staysAt } from "./shared/stays-down.js";
 import { counts as inLog, job } from "./shared/stalls.js";
 import { earlier, lasting, lendTo, sizeAs, trying } from "./shared/carry-on.js";
+import { chosenWords, forgetChosen, pretty } from "./shared/pretty.js";
 
 const TICK = 200,
   READ = 30000,
@@ -6532,7 +6533,7 @@ export default class Docs extends View {
                       .line_height(1.15)
                       .font_semibold()
                       .text_color(known ? headlineColor(t, red) : t.foreground)
-                      .child(title)
+                      .child(pretty(title))
                       // In the column the list's marks hang in.
                       .when(known, (e) =>
                         e.child(
@@ -6554,7 +6555,7 @@ export default class Docs extends View {
                   e.child(
                     saysFrame(div(), { edge, pad })
                       .text_color(t.muted)
-                      .child(says || BLANK),
+                      .child(pretty(says || BLANK)),
                   ),
                 )
                 .when(Boolean(this.error), (e) =>
@@ -6616,7 +6617,9 @@ export default class Docs extends View {
                         div()
                           .text_size(16)
                           .text_color(t.muted)
-                          .child(`No docs match ${quoted(this.query)}${onlyProject() ? ` in ${onlyProject()}` : ""}`),
+                          .child(
+                            pretty(`No docs match ${quoted(this.query)}${onlyProject() ? ` in ${onlyProject()}` : ""}`),
+                          ),
                       )
                       .child(
                         h_flex()
@@ -6843,9 +6846,9 @@ export default class Docs extends View {
     const says = () =>
       markdown(
         `verdict-${doc.key}`,
-        curly(read.text),
+        neat(read.text),
         this.found(t, doc, 0, "verdict"),
-        exactly(this.selects(doc, HEAD.verdict), read.text, curly(read.text)),
+        exactly(this.selects(doc, HEAD.verdict), read.text, neat(read.text)),
       )
         .selectable(true)
         .on_link_click((url, cx) => this.openLink(url, doc)(cx));
@@ -6861,7 +6864,7 @@ export default class Docs extends View {
           e.child(copyable(`picked-${doc.key}`, picked.text, t.muted, this.selects(doc, HEAD.verdict))),
         )
         .when(Boolean(read.text) && (!picked || hits.length > 0), (e) =>
-          e.child(says()).map(linkTips(t, `verdict-${doc.key}`, curly(read.text), saysIn(t, doc))),
+          e.child(says()).map(linkTips(t, `verdict-${doc.key}`, neat(read.text), saysIn(t, doc))),
         );
     // A doc clears itself, by its answers, its step or its agent. One with no session left to do that is marked done from its menu,
     // in the row over the page or in the list, since a button for it here was more to read than what the card asks.
@@ -7081,14 +7084,14 @@ export default class Docs extends View {
           .child(
             markdown(
               `says-${doc.key}`,
-              curly(line),
+              neat(line),
               hits.map(([from, to, color]) => [from + lead.length, to + lead.length, color]),
-              exactly(this.selects(doc, HEAD.says), line, curly(line)),
+              exactly(this.selects(doc, HEAD.says), line, neat(line)),
             )
               .selectable(true)
               .on_link_click((url, cx) => this.openLink(url, doc)(cx)),
           )
-          .map(linkTips(t, `says-${doc.key}`, curly(line), saysIn(t, doc))),
+          .map(linkTips(t, `says-${doc.key}`, neat(line), saysIn(t, doc))),
       );
   }
   // The doc's TL;DR, as the second part of its top card: smaller than the page, each point its own piece, with
@@ -7125,11 +7128,11 @@ export default class Docs extends View {
         .child(
           div()
             .child(
-              markdown(id, curly(text), marks, exactly(this.selects(doc, HEAD.tldr(i)), text, curly(text)))
+              markdown(id, neat(text), marks, exactly(this.selects(doc, HEAD.tldr(i)), text, neat(text)))
                 .selectable(true)
                 .on_link_click((url, cx) => this.openLink(url, doc)(cx)),
             )
-            .map(linkTips(t, `tldr-${id}`, curly(text), saysIn(t, doc))),
+            .map(linkTips(t, `tldr-${id}`, neat(text), saysIn(t, doc))),
         );
       return [
         div()
@@ -7302,7 +7305,7 @@ export default class Docs extends View {
     return new CardParts({
       top: div()
         .font_semibold()
-        .child(`Changed since ${read ? `${whenIn(read)}, when you read it` : "you read it"}`),
+        .child(pretty(`Changed since ${read ? `${whenIn(read)}, when you read it` : "you read it"}`)),
       body: [
         sections.length > 0 &&
           v_flex()
@@ -9393,7 +9396,7 @@ export default class Docs extends View {
         .overflow_hidden()
         .bg(t.background)
         .track_focus(this.handle)
-        .map(copiesExactly(() => this.copied()))
+        .map(copiesExactly(() => (this.picked ? this.copied() : chosenWords()))) // On a page that is no doc, like Activity.
         .on_key_down((e, cx) => this.key(e, cx))
         .on_key_up((e, cx) => this.keyUp(e, cx))
         .on_action(SENDS, (_e, cx) => this.sendByKey(cx))
@@ -9401,6 +9404,7 @@ export default class Docs extends View {
         .on_mouse_down("left", (e) => {
           // A press that gets here isn't on the button by a selection. Herdr doesn't say so when that scrolled away from under the pointer.
           if (this.picked) this.picked.over = false;
+          forgetChosen();
           this.sweeping = this.doc() ? { hash: this.doc().hash, pieces: new Set() } : null;
           this.pane = e.bounds ?? null;
           this.press = e.bounds && e.position;

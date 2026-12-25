@@ -105,6 +105,7 @@ import { SESSION_FACTS, SESSION_SHOWN, SHOWN_LASTS } from "./shared/session-wind
 import { hear, tellKept, told } from "./shared/tell.js";
 import { PAGE_COUNTS, sayNews, sayStuck } from "./shared/page-buttons.js";
 import { takeOver } from "./shared/carry-on.js";
+import { pretty } from "./shared/pretty.js";
 
 // Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
 // scrolls with the rows and a cut list runs right to the edge, with no empty strip under it. As
@@ -1098,7 +1099,7 @@ export default class SheetSide extends View {
                                         under: "Older versions, and agents inside tmux, may not say they're running",
                                       }),
                                     )
-                                    .child("No agents to show yet. Each one you start shows here."),
+                                    .child(pretty("No agents to show yet. Each one you start shows here.")),
                                 ]
                               : rows,
                           ),

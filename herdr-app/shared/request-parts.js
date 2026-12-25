@@ -5,6 +5,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { codeFont } from "./code-font.js";
 import { textPx } from "./lines.js";
 import { TEXT, lookOf } from "./look.js";
+import { pretty } from "./pretty.js";
 
 // What Copy takes, as it is: its first lines, each cut where the row ends.
 const PASTED_MOST = 4;
@@ -54,6 +55,6 @@ export const stepList = (t, name, all, { tall, size = TEXT }) =>
               .text_color(t.muted)
               .child(`${i + 1}.`),
           )
-          .child(div().flex_1().min_w(0).text_color(t.foreground).child(one)),
+          .child(div().flex_1().min_w(0).text_color(t.foreground).child(pretty(one))),
       ),
     );

@@ -30,6 +30,7 @@ import { spentLine } from "./spent.js";
 import { namedSteps } from "./steps-view.js";
 import { stateColor, stateMark, stateName, stateWords, stepState, timeSaid } from "./work-states.js";
 import { tipOn } from "./tip.js";
+import { pretty } from "./pretty.js";
 
 // `LEAD` is the size of what an agent is for, a step over the words around it, and `LINE` how tall a line of a card's words is.
 export const LINE = 19;
@@ -112,7 +113,7 @@ export function cardHead(t, { id, name, icon, state, says, when, task, note, who
   const goal = goalOf({ task, name }),
     column = icon ? COLUMN : 0,
     whose = picks ? withProject(name, projectOf({ address: id, name }), true) : name,
-    words = (what, said, color) => (picks ? selectable(`card-${what}-${id}`, said, color) : said);
+    words = (what, said, color) => (picks ? selectable(`card-${what}-${id}`, said, color) : pretty(said));
   return v_flex()
     .id(`card-head-${id}`)
     .gap(2)
@@ -152,7 +153,7 @@ export function cardHead(t, { id, name, icon, state, says, when, task, note, who
           .text_color(stateWords(t, state, t.muted))
           // One at rest has no mark, and Herdr draws nothing of a card with an empty child in it.
           .children([stateMark(t, state)].filter(Boolean).map((mark) => onLine(mark)))
-          .child(div().flex_1().min_w(0).child(when)),
+          .child(div().flex_1().min_w(0).child(pretty(when))),
       ),
     )
     .when(Boolean(note), (el) =>
@@ -222,7 +223,7 @@ export const cardWords = (t, id, title, words, { color = t.foreground, copies = 
 // Each part of a branch up to a slash or a dash is its own, so a long one goes on to the next line there. 1.45 is the card's own line height
 // (hover-card.js), kept at the smaller size so the line stays as tall as the others.
 function withCode({ says, code }) {
-  if (!code || !says.endsWith(code)) return says;
+  if (!code || !says.endsWith(code)) return pretty(says);
   const inCode = codeWords();
   return h_flex()
     .flex_wrap()
@@ -291,7 +292,7 @@ function docPart(t, { id, name, task, doc, leaving = () => {} }) {
               div()
                 .flex_1()
                 .min_w(0)
-                .child(named ? title : says || "Its doc"),
+                .child(pretty(named ? title : says || "Its doc")),
             )
             .when(Boolean(at), (el) => el.child(div().flex_none().text_color(t.dim).child(day(at))))
             // It goes somewhere, which the card's other lines don't.
@@ -303,7 +304,7 @@ function docPart(t, { id, name, task, doc, leaving = () => {} }) {
                 .child(svg("mods/tc-docs/arrow-right.svg").size(ARROW).text_color(t.dim)),
             ),
         )
-        .when(Boolean(named && says), (el) => el.child(div().text_color(t.muted).child(says))),
+        .when(Boolean(named && says), (el) => el.child(div().text_color(t.muted).child(pretty(says)))),
     );
 }
 
@@ -398,7 +399,7 @@ export function agentCard(t, facts) {
                 .gap(GAP)
                 .items_start() // By the first line of one that takes a few.
                 .child(onLine(one.icon))
-                .child(div().flex_1().min_w(0).child(one.title))
+                .child(div().flex_1().min_w(0).child(pretty(one.title)))
                 .child(div().flex_none().text_color(t.dim).child(one.at)),
             ),
           ),

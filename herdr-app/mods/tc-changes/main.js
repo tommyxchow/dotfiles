@@ -310,6 +310,7 @@ import { compact, count, thousands } from "./shared/format.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { drawnPx, folderIn, textEm, textPx } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
+import { pretty } from "./shared/pretty.js";
 import { goingTo, iconPx, namedLines, programAt, tipNaming } from "./shared/session-line.js";
 import {
   hung,
@@ -5963,7 +5964,7 @@ export default class Changes extends View {
           .text_size(TEXT)
           .text_color(t.dim)
           .when(columned, (e) => e.border_t(1).border_color(t.border))
-          .child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`),
+          .child(pretty(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`)),
     ].filter(Boolean);
     const diffSide = [
       this.open && this.fileHeader(shown, t),
@@ -6094,7 +6095,7 @@ export default class Changes extends View {
           .text_color(t.dim)
           .border_t(1)
           .border_color(t.border)
-          .child(`Showing the first ${thousands(LIMITS.maxRows)} lines of these changes`),
+          .child(pretty(`Showing the first ${thousands(LIMITS.maxRows)} lines of these changes`)),
       this.note &&
         notice(
           this.note,

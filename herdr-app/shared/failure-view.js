@@ -22,6 +22,7 @@ import { goingTo, named, namedLines, programAt } from "./session-line.js";
 import { bar } from "./skeleton.js";
 import { tipOn } from "./tip.js";
 import { Waits } from "./waits.js";
+import { pretty } from "./pretty.js";
 
 const FIX = "Fix it";
 // Shorter than a row, so its fill has the row's highlight around it.
@@ -186,10 +187,10 @@ function failureSays(t, id, failure) {
 // The job, the step in the terminal's font where it's a command, and the last lines of its log, each of them whole.
 function whyIt(t, id, failure) {
   const why = whyOf(failure);
-  if (!why?.job) return [div().text_color(t.muted).child("GitHub doesn't say why. The run may.")];
+  if (!why?.job) return [div().text_color(t.muted).child(pretty("GitHub doesn't say why. The run may."))];
   const { job, others, lines, more, hidden } = why,
     [, command] = /^Run (.+)$/s.exec(why.step ?? "") ?? [],
-    quiet = (words) => div().text_color(t.dim).child(words);
+    quiet = (words) => div().text_color(t.dim).child(pretty(words));
   return [
     v_flex()
       .child(
@@ -202,7 +203,7 @@ function whyIt(t, id, failure) {
           div()
             .text_color(t.muted)
             .when(Boolean(command), (e) => e.map(codeWords()))
-            .child(command ?? why.step),
+            .child(command ?? pretty(why.step)),
         ),
       )
       .when(others > 0, (el) => el.child(quiet(`and ${others} more ${others === 1 ? "job" : "jobs"} failed`))),
@@ -227,7 +228,7 @@ function whyIt(t, id, failure) {
 export const failureStory = (t, id, failure, entry) => [
   div()
     .text_color(t.muted)
-    .child(`What was pushed: ${entry.more.split("\n").slice(0, -1).join(", ")}`),
+    .child(pretty(`What was pushed: ${entry.more.split("\n").slice(0, -1).join(", ")}`)),
   ...failureSays(t, id, failure),
 ];
 
@@ -267,10 +268,12 @@ export function failureCard(t, { id, icon, title, failure, rest = [] }, leaving)
                 .gap(8)
                 .text_color(t.muted)
                 .child(one.counts ? lineCounts(t, one.counts, TEXT) : "")
-                .child(one.says),
+                .child(pretty(one.says)),
             ),
           ),
-      !main && !number && div().text_color(t.muted).child("Nothing waits on it: its branch has no pull request."),
+      !main &&
+        !number &&
+        div().text_color(t.muted).child(pretty("Nothing waits on it: its branch has no pull request.")),
     ]
       .filter(Boolean)
       .map((el) => div().pl(COLUMN).child(el)),

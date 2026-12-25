@@ -40,6 +40,7 @@ import {
   weekOf,
   weekWords,
 } from "./activity-week.js";
+import { pretty } from "./shared/pretty.js";
 
 // How Activity shows what happened. It opens on the days, and what you picked stays until Docs is loaded again.
 const VIEWS = [
@@ -527,7 +528,7 @@ export class Calendar {
           div()
             .text_size(14)
             .text_color(t.muted)
-            .child(`Nothing ran ${only() ? `in ${only()} ` : ""}in these seven days.`),
+            .child(pretty(`Nothing ran ${only() ? `in ${only()} ` : ""}in these seven days.`)),
         ],
       };
     this.theme = t; // For a key, which comes with none.
@@ -1043,8 +1044,8 @@ const when = ({ from, to, known, live }) =>
 const head = (t, title, says) =>
   v_flex()
     .gap(2)
-    .child(div().font_semibold().text_color(t.foreground).child(title))
-    .child(div().text_color(t.muted).child(says));
+    .child(div().font_semibold().text_color(t.foreground).child(pretty(title)))
+    .child(div().text_color(t.muted).child(pretty(says)));
 const happened = (t, { kind, says, at, back }) =>
   h_flex()
     .gap(8)
@@ -1055,7 +1056,12 @@ const happened = (t, { kind, says, at, back }) =>
         .items_center()
         .child(back ? kindIcon(t, kind).text_color(t.muted) : kindIcon(t, kind)),
     )
-    .child(div().flex_1().min_w(0).child(capital(says)))
+    .child(
+      div()
+        .flex_1()
+        .min_w(0)
+        .child(pretty(capital(says))),
+    )
     .child(div().flex_none().text_color(t.dim).child(clock(at)));
 function things(t, marks) {
   const shown = [...marks].sort((a, b) => b.at - a.at),
@@ -1081,7 +1087,7 @@ function barCard(t, it) {
   return new CardParts({
     top: head(t, title, title === by ? when(it) : `${by}, ${when(it)}`),
     body: [
-      story?.says && !said.has(story.says) && div().text_color(t.foreground).child(story.says),
+      story?.says && !said.has(story.says) && div().text_color(t.foreground).child(pretty(story.says)),
       marks.length > 0 && things(t, marks),
     ],
   });

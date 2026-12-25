@@ -52,6 +52,7 @@ import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, staysAt } from "./shared/stays-down.js";
+import { chooses, copiesPlainly, pretty } from "./shared/pretty.js";
 
 const copyImage = imageCopier("changes-images"); // Apart from the other mods' copies, since each starts by emptying its folder.
 
@@ -1017,6 +1018,7 @@ export class Reader {
           .id(`reader-${page.id}`)
           .size_full()
           .font_family(UI_FONT)
+          .map(copiesPlainly)
           .overflow_y_scroll()
           .track_scroll(page.scroll)
           .on_scroll_wheel((_e, cx) => this.scrolled(cx))
@@ -1057,6 +1059,7 @@ export class Reader {
         marks: head || block.kind === "front" ? [] : marks,
         found: head ? marks : [],
         freshNames: item.names,
+        picks: chooses(`${this.page.id}|${item.key}`, true),
       });
     }
     if (kind === "old")
@@ -1176,7 +1179,7 @@ export class Reader {
       .w(column)
       .pt(32)
       .pb(12)
-      .child(div().text_size(titleSize(column)).line_height(1.15).font_semibold().map(titled).child(title))
+      .child(div().text_size(titleSize(column)).line_height(1.15).font_semibold().map(titled).child(pretty(title)))
       .child(
         h_flex()
           .pt(8)
@@ -1196,7 +1199,7 @@ export class Reader {
                   .hover((s) => s.text_color(t.foreground))
                   .on_click((_e, cx) => openOut(url, cx)),
               )
-              .child(this.sourceOf(this.page.summary))
+              .child(pretty(this.sourceOf(this.page.summary)))
               .children(url ? [outArrow(t)] : []),
           ),
       );
@@ -1231,7 +1234,7 @@ export class Reader {
               .items_center()
               .when(body, (e) => e.text_color(t.dim).child(foldArrow(t, `arrow-${key}`, open))),
           )
-          .child(div().flex_1().min_w(0).text_size(16).line_height("24px").child(commit.title))
+          .child(div().flex_1().min_w(0).text_size(16).line_height("24px").child(pretty(commit.title)))
           .when(Boolean(commit.area) && column >= NARROW, (e) =>
             e.child(
               div()

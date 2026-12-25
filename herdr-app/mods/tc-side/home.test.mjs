@@ -17,6 +17,7 @@ import {
   saidNow,
   windowOf,
 } from "../../test/fake-host.mjs";
+import { looseIn } from "../../test/loose-ends.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const { HOME_ANSWERS, NEEDS, TO_SEND, WORK, homeData } = await loadMod("../shared/home-data.js");
@@ -557,7 +558,7 @@ test("a request's row does what Home's does: copies its words, opens its page, g
       { by: "hq", more: "Paste it in Settings. Then save.", copy: "Plain words." },
       { by: "hq", more: "Read it", links: ["https://a.test/b"] },
       { by: "nav", more: "Sign in there" },
-      { by: "gone", more: "Its session has closed" },
+      { by: "gone", more: "Its session has closed, and nobody else knows what this was about" },
       { by: "hq", more: "Both", copy: "More words.", links: ["https://a.test/c"] },
     ],
     { workers: [worker("nav")] },
@@ -577,6 +578,7 @@ test("a request's row does what Home's does: copies its words, opens its page, g
   );
   click("request-4-row");
   assert.ok(at("request-4-did"));
+  assert.deepEqual(looseIn(at("request-4-inside")), []);
   click("request-5-row");
   assert.equal(at("request-4-did"), null, "one is open at a time");
   assert.match(text(at("request-5-start")), /Copy and open a\.test/);

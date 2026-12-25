@@ -22,6 +22,7 @@ import {
   whenSoon,
   windowLine,
 } from "./usage.js";
+import { pretty } from "./pretty.js";
 
 const LIMIT = 6, // How thick a bar is.
   SMALL = 12; // The line under one.
@@ -64,7 +65,7 @@ function limit(
                 .id(`limit-${id}-says`)
                 .flex_none()
                 .text_color(t.dim)
-                .child(says)
+                .child(pretty(says))
                 .map(tipOn(t, `limit-${id}-says`, from)),
             ),
           ),
@@ -104,7 +105,7 @@ function limit(
                 .w(room)
                 .text_size(SMALL)
                 .text_color(warns ? limitText(t, 100) : t.dim)
-                .child(line),
+                .child(pretty(line)),
             ),
           ),
       )

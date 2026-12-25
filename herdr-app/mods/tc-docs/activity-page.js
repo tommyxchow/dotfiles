@@ -86,6 +86,7 @@ import {
 import { EVENT_IN, UNDER, dayHeadline, placeHead, quietLine, storyEvents, storyKey, storyUnder } from "./story-rows.js";
 import { keeps } from "./keeps.js";
 import { Calendar, VIEWS_PX, titleFits, isView } from "./activity-calendar.js";
+import { chooses, pretty } from "./shared/pretty.js";
 
 // What the page shows instead of a doc's key. Those are paths, so none can be this.
 export const ACTIVITY = "activity";
@@ -796,7 +797,11 @@ export class ActivityPage {
         .child(this.title(t, layout))
         .when(this.log.ready && !searching && Boolean(only()) && !all.length && this.before === null, (el) =>
           el.child(
-            div().text_size(16).line_height(1.45).text_color(t.muted).child(`Nothing from ${only()} this week.`),
+            div()
+              .text_size(16)
+              .line_height(1.45)
+              .text_color(t.muted)
+              .child(pretty(`Nothing from ${only()} this week.`)),
           ),
         )
         .when(this.log.failed && !this.log.ready, (el) =>
@@ -804,7 +809,13 @@ export class ActivityPage {
             v_flex()
               .gap(12)
               .items_start()
-              .child(div().text_size(16).line_height(1.45).text_color(t.muted).child("Couldn't read the activity log."))
+              .child(
+                div()
+                  .text_size(16)
+                  .line_height(1.45)
+                  .text_color(t.muted)
+                  .child(pretty("Couldn't read the activity log.")),
+              )
               .child(
                 textButton("activity-again", "Try again", t, () =>
                   this.onPage((cx) => cx.spawn((cx) => this.log.watch(cx))),
@@ -818,7 +829,7 @@ export class ActivityPage {
               .text_size(16)
               .line_height(1.45)
               .text_color(t.muted)
-              .child("What your agents ship, what you decide and what goes wrong shows up here."),
+              .child(pretty("What your agents ship, what you decide and what goes wrong shows up here.")),
           ),
         )
         .when(kinds.length > 1, (el) =>
@@ -838,7 +849,7 @@ export class ActivityPage {
                 div()
                   .text_size(ROW_TEXT)
                   .text_color(t.muted)
-                  .child(`Nothing matches ${quoted(this.query)}${only() ? ` in ${only()}` : ""}`),
+                  .child(pretty(`Nothing matches ${quoted(this.query)}${only() ? ` in ${only()}` : ""}`)),
               )
               .child(
                 h_flex()
@@ -1510,7 +1521,7 @@ export class ActivityPage {
 
   report(t, entry, width, { height }, docs, cx) {
     const blocks = this.reports.get(entry.report),
-      says = (words) => div().text_color(t.muted).child(words);
+      says = (words) => div().text_color(t.muted).child(pretty(words));
     const doc = { key: `report-${entry.id}`, path: reportPath(entry), hash: entry.report };
     return v_flex()
       .w(width)
@@ -1531,6 +1542,7 @@ export class ActivityPage {
         { column: width, left: 0, height },
         {
           onLink: (url, cx) => this.follow(url, docs, cx),
+          picks: chooses(`${doc.key}|${i}`, true),
           linkSays: saysIn(t, { path: null }), // Where a session worked isn't known.
           picture: (b) => docs.picture(b, doc, cx),
           openPicture: (image, cx) => docs.openPicture(image, cx, { doc, blocks, index: i }),

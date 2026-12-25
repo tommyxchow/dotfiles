@@ -7,9 +7,9 @@
 // around a bare web address, since Herdr would take a curly one as the address's last letter.
 
 import { LONG, outsideCode, overSpans, plain } from "./markdown.js";
+import { COPY, HOLD, UNSEEN as HIDDEN, holdsIn } from "./pretty.js";
 
 const MARK = /["']/g,
-  HIDDEN = "\u0001", // Stands for a letter that isn't drawn.
   hide = (s) => HIDDEN.repeat(s.length);
 const NOT_WORDS = [
   /(?<=\])\((?:<[^<>\n]*>|(?:[^()<>\s]|\([^()\s]*\))*)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)/g, // Where a link goes, and its title.
@@ -159,23 +159,58 @@ function curl(text) {
 
 // Each text is worked out once, and every draw after that takes it from here: about eight screens of a page, so more than are drawn.
 const KEPT = 400,
-  kept = new Map();
-export function curly(text) {
-  if (!text || (!text.includes('"') && !text.includes("'"))) return text;
-  let known = kept.get(text);
-  if (known === undefined) {
-    known = curl(text);
-    kept.set(text, known);
-    if (kept.size > KEPT) kept.delete(kept.keys().next().value);
+  once = (make) => {
+    const kept = new Map();
+    return (text) => {
+      let known = kept.get(text);
+      if (known === undefined) {
+        known = make(text);
+        kept.set(text, known);
+        if (kept.size > KEPT) kept.delete(kept.keys().next().value);
+      }
+      return known;
+    };
+  };
+const curls = once(curl);
+export const curly = (text) => (!text || (!text.includes('"') && !text.includes("'")) ? text : curls(text));
+
+// What starts an item or a quote, which isn't one of its words.
+const LEAD = /^(?:\s*(?:[-*+]|\d{1,9}[.)]|>)\s+(?:\[[ xX]\]\s+)?)+/;
+// The same letters with the last words of each paragraph and item held together (pretty.js). A table's cells stay as they are, since a
+// column can be narrower than two words. A line that ends by hand reads on, so its end counts as a space.
+// Lines that mean something by where they stand: under a heading or a table's first row, a rule, and around a formula.
+const SHAPES = /^[ \t]*(?:=+|(?:[-*_][ \t]*)+|[-:| \t]*\|[-:| \t]*|\$\$.*)[ \t]*$/m,
+  QUOTED = /^\n(?: {0,3}>)+[ \t]*(\S.*)/; // Another line of the same quote, whose last one is its end.
+const holds = once((text) => {
+  let out = text;
+  for (const [start, seen] of paragraphs(text)) {
+    if (/^\s*\|/.test(seen) || SHAPES.test(seen)) continue;
+    const more = /^\s*>/.test(seen) && QUOTED.exec(text.slice(start + seen.length))?.[1];
+    if (more && !STARTS.test(more)) continue;
+    const words = seen.replace(/(?<=[^\s\\])\n(?=\S)/g, " ");
+    for (const at of holdsIn(words, undefined, LEAD.exec(seen)?.[0].length ?? 0))
+      out = out.slice(0, start + at) + HOLD + out.slice(start + at + 1);
   }
-  return known;
-}
+  return out;
+});
+export const heldWords = (text) => (text?.includes(" ") ? holds(text) : text);
+// A paragraph of Markdown as a page draws it.
+export const neat = (text) => heldWords(curly(text));
 // A heading's words as a page draws them, without its Markdown. One with code in it is curled first, while it's known what the code is.
 export const curlyHeading = ({ text, written }) => (written ? plain(curly(written)) : curly(text));
 
 // What's selected in words drawn as `shown`, out of `drawn`, hands on the marks of `source`, which has the same letters otherwise, with
 // the words as they're drawn as `drawn`. The marks come in the same order in all of them, so each is found by how many were drawn before it.
-const CURLY = /[“”‘’]/g;
+const CURLY = /[“”‘’]/g,
+  NAMED = /&nbsp;/gi;
+// Where each no-break space of `drawn` is, one by name too, but for that in code, which is drawn as it's written.
+const holdsOf = (drawn) => {
+  const out = [...drawn.matchAll(/\u00a0/g)].map(({ index }) => index);
+  if (drawn.search(NAMED) >= 0)
+    for (const [start, seen] of paragraphs(drawn))
+      for (const { index } of seen.matchAll(NAMED)) out.push(start + index);
+  return out.sort((a, b) => a - b);
+};
 const ENTITY = /&(?:[lr][sd]quo|#(?:8216|8217|8220|8221|x201[89cd]));/gi; // One written by name is drawn as a mark too.
 // Each curly mark that shows when `drawn` is drawn, as [where, which], and null for `which` where it's one by name.
 function marksIn(drawn) {
@@ -201,13 +236,23 @@ export const exactly = (onSelect, source, drawn, shown = drawn) =>
           const [at, mark] = marks[n++] ?? [];
           return mark === c ? source[at] : c;
         };
-        onSelect({ ...found, drawn: found.text, text: found.text.replace(CURLY, own) }, cx);
+        // Its spaces are the doc's too, but for one the doc holds itself.
+        const spaces = shown === drawn && drawn.includes(HOLD) ? holdsOf(drawn) : [];
+        let space = spaces.filter((at) => at < from).length;
+        const ours = (hold) => {
+          const at = spaces[space++];
+          return at === undefined || source[at] === HOLD || source[at] === "&" ? hold : " ";
+        };
+        const text = found.text.replace(CURLY, own);
+        onSelect(
+          { ...found, drawn: found.drawn ?? found.text, text: spaces.length ? text.replace(/\u00a0/g, ours) : text },
+          cx,
+        );
       };
 
 // Ctrl+C and ⌘C over a page copy what `words()` gives, and nothing where that's null. All of it has to come from there, since Herdr
 // doesn't go on to its own copy once a press of ours was heard, even with `propagate` (0.1.21). `bindCopy` is called once for a panel, as it starts.
 export const PAGE = "TcPage";
-const COPY = "tc-copy-exact";
 export const bindCopy = (cx) =>
   cx.bind_keys(
     ["ctrl-c", "cmd-c"].flatMap((keystroke) =>

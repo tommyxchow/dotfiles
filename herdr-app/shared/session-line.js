@@ -9,8 +9,9 @@ import { terminals } from "./one-read.js";
 import { appIcon } from "./app-icon.js";
 import { goToSession } from "./doc-session.js";
 import { called } from "./hq.js";
-import { textPx } from "./lines.js";
+import { textEm, textPx } from "./lines.js";
 import { ICON, TEXT } from "./look.js";
+import { END_MOST, pretty } from "./pretty.js";
 import { tipOn } from "./tip.js";
 import { nameOf } from "./titles.js";
 
@@ -115,7 +116,7 @@ export function named(t, words, who) {
 // Over as many lines as it takes. Nothing can stand inside words that wrap, so each word is a piece, and a name stays with its icon.
 export function namedLines(t, words, who) {
   const all = pieces(words, who);
-  if (!all.some(({ app }) => app)) return div().child(words);
+  if (!all.some(({ app }) => app)) return div().child(pretty(words));
   // What follows a name with no space, like its full stop, belongs to it (`after`).
   const units = [],
     add = (text) => {
@@ -134,27 +135,29 @@ export function namedLines(t, words, who) {
       } else add(word);
     }
   }
-  return h_flex()
-    .flex_wrap()
-    .children(
-      units.map(({ text, app, link, after }) =>
-        app
-          ? h_flex()
-              .max_w("100%")
-              .items_center()
-              .children(app.icon ? [icon(t, app)] : [])
-              .children(
-                link
-                  ? [linked(t, text, link), div().flex_none().child(after)]
-                  : [
-                      div()
-                        .min_w(0)
-                        .child(text + after),
-                    ],
-              )
-          : div().max_w("100%").child(text),
-      ),
-    );
+  // The last two go on together, as in a text of ours that's only words (pretty.js).
+  const els = units.map(({ text, app, link, after }) =>
+      app
+        ? h_flex()
+            .max_w("100%")
+            .items_center()
+            .children(app.icon ? [icon(t, app)] : [])
+            .children(
+              link
+                ? [linked(t, text, link), div().flex_none().child(after)]
+                : [
+                    div()
+                      .min_w(0)
+                      .child(text + after),
+                  ],
+            )
+        : div().max_w("100%").child(text),
+    ),
+    end = units
+      .slice(-2)
+      .reduce((sum, { text, app, after = "" }) => sum + textEm(text + after) + iconPx(app) / TEXT, 0);
+  if (units.length > 2 && end <= END_MOST) els.push(h_flex().flex_none().max_w("100%").children(els.splice(-2)));
+  return h_flex().flex_wrap().children(els);
 }
 // The sessions with these names that run now, as `who`.
 export function whoAre(names = []) {

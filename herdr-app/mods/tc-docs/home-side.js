@@ -12,6 +12,7 @@ import { CardParts } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
 import { NO_FILL } from "./shared/motion.js";
+import { pretty } from "./shared/pretty.js";
 import { only } from "./shared/projects.js";
 import { shippedOn } from "./shared/shipped.js";
 import { tipOn } from "./shared/tip.js";
@@ -208,7 +209,9 @@ const column = (t, view, days, at, wide, fill) =>
     );
 const dayCard = (t, { title, says, rows }) =>
   new CardParts({
-    top: v_flex().child(div().font_semibold().child(title)).child(div().text_color(t.muted).child(says)),
+    top: v_flex()
+      .child(div().font_semibold().child(title))
+      .child(div().text_color(t.muted).child(pretty(says))),
     body: [
       rows.length > 0 &&
         v_flex()
