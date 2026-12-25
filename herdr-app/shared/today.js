@@ -1,4 +1,4 @@
-// What today came to, for every place that counts it: Home's headings, its Today and the line under its headline, and the sidebar.
+// What today came to, for every place that counts it: Home's headings and the line under its headline, Activity, and the sidebar.
 // One count for all of them, so no two can disagree. shipped.js has the same for what shipped. No Herdr imports, so Node can test it.
 
 import { ASK_OPEN, waitsFor } from "./activity.js";

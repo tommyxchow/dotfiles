@@ -30,7 +30,6 @@ import { shipped } from "./home-shipped.js";
 import { HomeSkeleton, isLate } from "./home-skeleton.js";
 import { loose, steps } from "./home-steps.js";
 import { table } from "./home-table.js";
-import { hasToday, today } from "./home-today.js";
 import { commits, daysOf, hasCommits } from "./home-side.js";
 import { wrong } from "./home-wrong.js";
 import { HomeRings } from "./home-rings.js";
@@ -91,7 +90,6 @@ export const SECTIONS = {
   // Under those where there are two columns, and at the end where there's one.
   more: kept([shipped]),
   side: kept([
-    today,
     // Activity has the day by the hour.
     wrong,
     // The Inbox and the Docs page have what there is to read.
@@ -104,10 +102,9 @@ export const SECTIONS = {
 };
 // Those with rings that turn, which come first.
 const RINGED = new Set([needs, asked]);
-// The two that take longest to draw, for their many dots and squares, and seldom change. Each is a view of its own, drawn again
-// only once what it's from is another reading of the log or of the commits, or its room or the hour changes.
+// What takes longest to draw, for its many squares, and seldom changes. It's a view of its own, drawn again only once what it's from is
+// another reading of the commits, or its room or the hour changes.
 const OWN = new Map([
-  [today, { from: (view) => numberOf(view.log.entries), any: hasToday }],
   [commits, { from: (view) => JSON.stringify(view.commits), any: hasCommits }], // By what's in them, since they're read anew every few minutes.
 ]);
 // The rest of what takes long, each a view of its own too, and drawn again with the page. Herdr stops a draw at 50ms and lays an error over
@@ -191,12 +188,6 @@ function logHere(log, loose) {
     };
   return scoped.log;
 }
-const numbers = new WeakMap();
-let last = 0;
-const numberOf = (it) => {
-  if (!numbers.has(it)) numbers.set(it, ++last);
-  return numbers.get(it);
-};
 const VIEWS = [
   { id: "cards", label: "Cards", draw: cards },
   { id: "steps", label: "Steps", draw: steps },

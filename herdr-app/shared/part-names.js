@@ -253,7 +253,6 @@ export const PARTS = {
     "entry-failed-*-session": "Activity: go to who has it",
     "entry-failed-*-dismiss": "Activity: dismiss a failed push",
     "entry-failed-*-undo": "Activity: undo dismissing one",
-    "dot-*": "Home: a dot in the chart of the day",
     "repo-*": "Home: a repo",
     "shipped-*": "Home: something that shipped",
     "review-*": "Home: a review that waits for you",
