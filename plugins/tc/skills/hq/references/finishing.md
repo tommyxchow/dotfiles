@@ -8,7 +8,7 @@
 
 ## Ending workers
 
-`finished-workers.sh --apply` ends every worker whose job is over, stops what it left in its own worktree (unless a live session works there), archives its close, marks its asks on Home when it can prove the work landed or that there was none to land, and prints the reason for each. An ask it leaves at `working` is yours to mark. Remove an ended worker's board line and name it in your message.
+`finished-workers.sh --apply` ends every worker whose job is over, stops what it left in its own worktree (unless a live session works there), archives its close, marks its asks on Home when it can prove the work landed or that there was none to land, and prints the reason for each. An ask it leaves at `working` or `next` is yours to mark, and it says why. Remove an ended worker's board line and name it in your message.
 
 **End a worker in the same turn you hear the lander has joined its branch**, rather than keeping it up in case the lander asks something. `--apply` does it once it's sure the work is the lander's, and otherwise says why it kept the session. The worktree and branch stay until the batch is on `main`, and a later question goes to the worker's report in Activity and its doc, or to a fresh session.
 

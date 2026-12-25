@@ -11,7 +11,9 @@ import {
   KEEP_DAYS,
   answersIn,
   asksOf,
+  begunIn,
   heardIn,
+  waitsFor,
   uncarded,
   dayIn,
   dayOf,
@@ -2335,7 +2337,10 @@ test("closing a session marks only its own asks that still said working, and not
   ask("Which font?", "answered", "Inter", "--by", "nav");
   writeFileSync(close, "The menu stays open now. It closed too early.\n\nChecks: all ran.\n");
   utimesSync(close, new Date(), new Date(Date.now() + 5000));
-  assert.equal(cli(["ended", "nav", "live", "--close", close], { home }).stdout, "ask 1 is live now: Fix the menu\n");
+  assert.equal(
+    cli(["ended", "nav", "live", "--close", close], { home }).stdout,
+    "ask 1 is live now: Fix the menu\nask 3 still says next, since nav had more than one: say where it stands: Fix the bar\n",
+  );
   assert.deepEqual(
     ask()
       .stdout.trim()
@@ -2355,6 +2360,119 @@ test("closing a session marks only its own asks that still said working, and not
   );
   assert.match(ask().stdout, /2 {2}working/);
   assert.equal(cli(["ended", "tabs", "next", "--close", close], { home }).status, 64);
+
+  // Nobody marked it as begun, and it's all the session was for.
+  ask("Fix the clock", "next", "--by", "clock");
+  assert.match(
+    cli(["ended", "clock", "live", "--close", close], { home }).stdout,
+    /^ask 5 still says next, since it changed/,
+  );
+  utimesSync(close, new Date(), new Date(Date.now() + 5000));
+  assert.equal(
+    cli(["ended", "clock", "live", "--close", close], { home }).stdout,
+    "ask 5 is live now: Fix the clock\n",
+  );
+});
+
+test("a request the session may not have been about keeps where it stands as that closes", () => {
+  const left = (asks, more = []) => {
+    const home = temp(),
+      close = join(home, "close.md");
+    for (const [title, ...rest] of asks) cli(["ask", title, ...rest, "--by", "nav"], { home });
+    writeFileSync(close, "The menu stays open now.\n\nChecks: all ran.\n");
+    utimesSync(close, new Date(), new Date(Date.now() + 5000));
+    return cli(["ended", "nav", "live", "--close", close, ...more], { home }).stdout;
+  };
+  const day = new Date(Date.now() + 7 * 86_400_000),
+    soon = `${day.getMonth() + 1}/${day.getDate()}`;
+  assert.match(
+    left([["Count", "next", `After a week of counting, on ${soon}`]]),
+    /still says next, since it waits for a day/,
+  );
+  const year = day.getFullYear(),
+    iso = `${year}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`,
+    month = day.toLocaleDateString("en-US", { month: "long", day: "numeric" });
+  for (const when of [
+    `on ${soon}/${year}`,
+    `on ${iso}`,
+    `(${soon})`,
+    `on ${month}`,
+    "on Friday",
+    "tomorrow",
+    `not before ${soon}`,
+    `after ${month}th`,
+    `after ${soon}/${String(year).slice(2)}`,
+    "next week",
+    "after a week of counting",
+  ])
+    assert.match(left([[`Count the clicks again ${when}`, "next"]]), /since it waits for a day/, when);
+  assert.match(left([[`Count the clicks by ${soon}`, "next"]]), /^ask 1 is live now/, "a day it has to be done by");
+  const more = /^ask 2 still says next, since nav had more than one/;
+  assert.match(
+    left([
+      ["Fix it", "live"],
+      ["Then redo it", "next"],
+    ]),
+    more,
+    "the one that's done was it",
+  );
+  assert.match(
+    left([
+      ["Look at it", "needs-you", "Is it right?"],
+      ["Then redo it", "next"],
+    ]),
+    more,
+  );
+  const later = ["--since", String(Date.now() + 5 * 86_400_000)];
+  assert.match(left([["Fix it", "next"]], later), /^ask 1 still says next, since it's older than this nav/);
+  assert.match(left([["Fix it", "next"]], ["--since", String(Date.now())]), /^ask 1 is live now/);
+  assert.match(
+    left([
+      ["Which font?", "answered", "Inter"],
+      ["Fix it", "next"],
+    ]),
+    /^ask 2 is live now/,
+    "a question isn't work",
+  );
+});
+
+test("a request is being worked on while the session it's for runs, and one that waits for a day says so till then", () => {
+  const at = new Date(2026, 11, 24, 12).getTime(),
+    ask = (more, by = "Nav", stands = "next") => ({
+      id: "ask-1",
+      at,
+      went: at,
+      stands,
+      title: "Fix it",
+      more,
+      by,
+      links: [],
+    }),
+    runs = (...names) => new Map(names.map((name) => [name, at + 5])),
+    stands = (one, ...names) => begunIn([one], runs(...names))[0].stands;
+  assert.equal(stands(ask(""), "nav"), "working");
+  assert.equal(begunIn([ask("")], runs("nav"))[0].went, at + 5);
+  assert.equal(stands(ask(""), "tabs"), "next");
+  assert.equal(stands(ask("", "")), "next", "nobody has it");
+  assert.equal(begunIn([ask("On 12/31")], runs("nav"), at)[0].stands, "next", "it waits for its day");
+  const days = 86_400_000;
+  assert.equal(begunIn([{ ...ask(""), at: at - 5 * days }], runs("nav"), at)[0].stands, "next", "another nav's");
+  for (const other of ["live", "needs-you", "not-doing"]) assert.equal(stands(ask("", "nav", other), "nav"), other);
+
+  const day = (m, d, y = 2026) => new Date(y, m - 1, d).getTime();
+  assert.equal(waitsFor(ask("After a week of counting, on 12/31"), at), day(12, 31));
+  assert.equal(waitsFor(ask("After 1/3"), at), day(1, 3, 2027));
+  assert.equal(waitsFor(ask("On 12/31"), day(12, 31)), null, "that day it can be begun");
+  assert.equal(waitsFor(ask("You asked on 12/20"), at), null);
+  assert.equal(waitsFor(ask("Due by 12/31"), at), null);
+  assert.equal(waitsFor(ask("You asked for it on 6/20"), at), null, "that was this year's");
+  assert.equal(waitsFor(ask("Down from 3/4 to 1/2"), at), null);
+  assert.equal(waitsFor(ask("After 20/30 runs"), at), null);
+  assert.equal(waitsFor({ ...ask(""), title: "Count again on Dec 31" }, at), day(12, 31), "said in its title");
+  assert.equal(waitsFor(ask("After 1/5/2027"), at), day(1, 5, 2027));
+  assert.equal(waitsFor(ask("Starts 2026-12-31"), at), day(12, 31));
+  assert.equal(waitsFor(ask("After 4/1"), at), day(4, 1, 2027));
+  assert.equal(waitsFor(ask("On 12/31", "nav", "working"), at), null);
 });
 
 test("closing a session marks what they've answered since, which Home has as being worked on, and leaves what still waits", () => {

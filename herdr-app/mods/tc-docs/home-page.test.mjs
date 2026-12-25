@@ -1964,7 +1964,7 @@ test("your requests stand under where they stand, what's new first in each, and 
   assert.deepEqual(groups(list, { working: 1, today: 2 }), [
     ["Needs you", 1, 1],
     ["Being worked on", 3, 1],
-    ["Up next", 1, 1],
+    ["Not started", 1, 1],
     ["Finished today", 2, 2],
     ["Finished earlier", 1, 1],
   ]);
@@ -1975,8 +1975,8 @@ test("your requests stand under where they stand, what's new first in each, and 
   );
   const late = { ...want(8, "live", HOUR), went: Date.now() - 72 * HOUR };
   assert.deepEqual(groups([late, want(9, "live", 80 * HOUR)]), [["Finished earlier", 2, 0]], "noted again today");
-  assert.deepEqual(groups([want(1, "next"), want(2, "next")]), [["Up next", 2, 0]]);
-  assert.deepEqual(groups([want(1, "next")]), [["Up next", 1, 1]], "a heading never holds back just one");
+  assert.deepEqual(groups([want(1, "next"), want(2, "next")]), [["Not started", 2, 0]]);
+  assert.deepEqual(groups([want(1, "next")]), [["Not started", 1, 1]], "a heading never holds back just one");
 });
 
 test("a closed request is one line, and one that needs you says what to do without a press", async () => {
@@ -2009,7 +2009,7 @@ test("a group's heading opens the rest of it, a few more with each press, and fo
     many = () => titles(page).length,
     finish = waited(page);
   assert.equal(many(), 0);
-  assert.equal(text(page.at("asked-group-next")), "Up next48");
+  assert.equal(text(page.at("asked-group-next")), "Not started48");
   assert.ok(page.at("new-asked-group-next"), "one of those is new");
   page.click("asked-group-next");
   assert.equal(many(), 20);

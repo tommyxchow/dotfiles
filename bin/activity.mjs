@@ -36,11 +36,13 @@
 //                                 shows only what's different, and a day with little on it shows none.
 //
 // Five more are run by programs, and write nothing they aren't sure of:
-//   activity ended <name> <live|done> --close <file>
+//   activity ended <name> <live|done> --close <file> [--since <when it began, in ms>]
 //                                 a session was closed and its work was live, or its result read. Each ask by that
 //                                 session that still said working stands there now, with the first sentence of its
-//                                 closing message. One changed since that message was saved is about newer work, so
-//                                 it stays. It says what it marked and what it left.
+//                                 closing message, and so does one that said next where it's all a session of that
+//                                 name ever had. One changed since that message was saved is about newer work, so
+//                                 it stays, and so does one from before the session began, or that waits for a day.
+//                                 It says what it marked and what it left.
 //   activity said                 a message the person typed, as a Claude Code hook gets it on stdin. What
 //                                 it answers of the questions open now (chat-answers.js) is written down.
 //   activity close                the end of a turn, as a Claude Code hook gets it on stdin. A closing
@@ -75,6 +77,8 @@ import {
   askNumber,
   asksOf,
   heardIn,
+  isForRun,
+  mayWaitFor,
   dayFile,
   dayIn,
   dayOf,
@@ -397,7 +401,11 @@ function ask(args, now = Date.now()) {
   console.log(own);
 }
 function ended(args, now = Date.now()) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { close: { type: "string" } } }),
+  const { values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      options: { close: { type: "string" }, since: { type: "string" } },
+    }),
     [by, stands, ...rest] = positionals;
   if (!by || !["live", "done"].includes(stands) || rest.length || !values.close)
     throw new Misuse("ended takes a session's name, live or done, and --close <file>");
@@ -405,12 +413,30 @@ function ended(args, now = Date.now()) {
     more = storyIn(fs.readFileSync(values.close, "utf8")).title;
   const lines = linesIn(dayTexts(logDir()));
   // One they've answered is being worked on too, though the log still says it needs them, as Home has it (heardIn).
-  const working = heardIn(asksOf(lines), answersOf(lines), needingDocs()).filter(
-    (ask) => ask.by === by && ask.stands === "working",
-  );
-  for (const one of working) {
+  const its = heardIn(asksOf(lines), answersOf(lines), needingDocs()).filter(
+      (ask) => ask.by?.toLowerCase() === by.toLowerCase(),
+    ),
+    isDue = ({ stands }) => stands === "working" || stands === "next",
+    since = Number(values.since) || saved,
+    work = its.filter((ask) => !["answered", "dropped"].includes(ask.stands)),
+    // One nobody marked as begun was what the session was for only where it's all that name ever had. Beside others, done ones too, the close can't
+    // say which it's about.
+    why = (one) =>
+      work.length > 1
+        ? `${by} had more than one`
+        : mayWaitFor(one, now)
+          ? "it waits for a day"
+          : isForRun(one, since)
+            ? null
+            : `it's older than this ${by}`;
+  for (const one of its.filter(isDue)) {
+    const left = one.stands === "next" && why(one);
+    if (left) {
+      console.log(`ask ${one.number} still says next, since ${left}: say where it stands: ${one.title}`);
+      continue;
+    }
     if (Math.max(one.at, one.went) > saved) {
-      console.log(`ask ${one.number} still says working, since it changed after that close: ${one.title}`);
+      console.log(`ask ${one.number} still says ${one.stands}, since it changed after that close: ${one.title}`);
       continue;
     }
     appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ask: stands, ...(more && { more }) }, now, one);

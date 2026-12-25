@@ -27,7 +27,7 @@ import { forget, ready } from "./gist.js";
 import { gistLines } from "./gist-view.js";
 import { answersStory } from "./decided-view.js";
 import { goToSession, sessionFinder } from "./doc-session.js";
-import { called } from "./hq.js";
+import { called, isHq } from "./hq.js";
 import { linkTip } from "./link-says.js";
 import { linksIn } from "./links.js";
 import { codeWords } from "./code-font.js";
@@ -279,9 +279,14 @@ export class ActivityLog extends LogReader {
       }
     });
   }
-  // `asks`, with what you've answered. A doc can run out of questions with nothing new in the log, so a draw calls this too.
+  // `asks`, with what you've answered and what a session is on. A doc can run out of questions, and a session start, with nothing new in the
+  // log, so a draw calls this too.
   hear() {
-    if (this.wanted) this.asks = this.heard.in(this.wanted, this.answers, shared(NEEDS_DOCS));
+    if (!this.wanted) return;
+    const runs = new Map(
+      [...running()].filter(([by, k]) => by && !isHq(k)).map(([by, k]) => [by.toLowerCase(), k.created_ms ?? 0]),
+    );
+    this.asks = this.heard.in(this.wanted, this.answers, shared(NEEDS_DOCS), runs);
   }
   // The few words on a day, or none. What was next and what needed you go with the day itself, however long ago the log was read.
   summaryOf(day, today = dayOf(Date.now())) {

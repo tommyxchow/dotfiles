@@ -338,12 +338,69 @@ export function heardIn(asks, answers, needing) {
       : ask;
   });
 }
-// The last of those, kept until the log or what still asks is another, since a draw and each second ask for it.
+// Whether an ask can be for the session of its name that began at `since`. One is written down around when its session starts, so an older
+// one was for another of that name.
+const DAY_MS = 86_400_000;
+export const isForRun = (ask, since) => ask.at > since - DAY_MS;
+// The same asks, with one nobody had marked as begun being worked on while the session it's for runs, unless it waits for a day. `runs` is when
+// each began, by its name in lowercase. It's up next again if that one goes and nobody said what came of it.
+export const begunIn = (asks, runs, now = Date.now()) =>
+  asks.map((ask) => {
+    const since = ask.stands === "next" && ask.by ? runs.get(ask.by.toLowerCase()) : undefined;
+    if (since === undefined || !isForRun(ask, since) || waitsFor(ask, now)) return ask;
+    return { ...ask, stands: "working", went: Math.max(ask.at, since) };
+  });
+// When an ask can be begun, where what's said of it has a day still to come, like "After a week of counting, on 12/31". Null for any other. A
+// day that has been this year is next year's only when that's soon, or "You asked on 6/20" would wait for June.
+const SOON_MS = 120 * DAY_MS,
+  MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"],
+  WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const A_DAY = [
+  String.raw`(?<month>\d{1,2})\/(?<date>\d{1,2})(?:\/(?<year>\d{4}|\d{2}))?(?![\/\d])`,
+  String.raw`(?<isoYear>\d{4})-(?<isoMonth>\d{2})-(?<isoDate>\d{2})`,
+  String.raw`(?<named>${MONTHS.join("|")})[a-z]*\.? (?<namedDate>\d{1,2})(?:st|nd|rd|th)?(?:,? (?<namedYear>\d{4}))?\b`,
+  String.raw`(?<weekday>${WEEKDAYS.join("|")})\b`,
+  String.raw`(?<tomorrow>tomorrow)\b`,
+].join("|");
+const FROM_A_DAY = new RegExp(
+    String.raw`(?:\b(?:on|after|until|from|start(?:s|ing)?|wait(?:s|ing)? for|not before)\s+|(?=tomorrow))(?:${A_DAY})(?!\s+to\b)`,
+    "gi",
+  ),
+  // Any day at all that isn't when it has to be done by.
+  NAMES_A_DAY = new RegExp(String.raw`(?<!\b(?:by|(?<!not )before|due)\s+)(?<![\w/-])(?:${A_DAY})`, "gi");
+function dayFrom({ groups: said }, at) {
+  const asked = new Date(at),
+    inDays = (days) => new Date(asked.getFullYear(), asked.getMonth(), asked.getDate() + days).getTime();
+  if (said.tomorrow) return inDays(1);
+  if (said.weekday) return inDays(((WEEKDAYS.indexOf(said.weekday.toLowerCase()) - asked.getDay() + 6) % 7) + 1);
+  const month = said.named ? MONTHS.indexOf(said.named.toLowerCase()) : (said.month ?? said.isoMonth) - 1,
+    date = said.date ?? said.isoDate ?? said.namedDate,
+    given = said.year ?? said.isoYear ?? said.namedYear,
+    day = (year) => new Date(year, month, date);
+  if (day(2028).getMonth() !== month) return null; // Not a day at all, like "after 20/30 runs". 2028 has a 2/29.
+  if (given) return day(given.length === 2 ? `20${given}` : given).getTime();
+  const next = day(asked.getFullYear() + 1).getTime(),
+    first = day(asked.getFullYear()).getTime();
+  return first < at - DAY_MS && next - at < SOON_MS ? next : first;
+}
+const dayLeft = ({ stands, title, more, at }, days, now) =>
+  stands === "next"
+    ? ([title, more]
+        .flatMap((words) => [...(words ?? "").matchAll(days)])
+        .map((found) => dayFrom(found, at))
+        .find((day) => day > now) ?? null)
+    : null;
+export const waitsFor = (ask, now = Date.now()) => dayLeft(ask, FROM_A_DAY, now);
+// Whether it names any day still to come, or one that can't be placed, for where a wrong guess would call it done.
+const SOME_DAY = /\b(?:next (?:week|month|year)|(?:in|after) (?:a|an|one|two|three|\d+) (?:days?|weeks?|months?))\b/i;
+export const mayWaitFor = (ask, now = Date.now()) =>
+  Boolean(dayLeft(ask, NAMES_A_DAY, now)) || [ask.title, ask.more].some((words) => SOME_DAY.test(words ?? ""));
+// The last of those, kept until the log, what still asks or who runs is another, since a draw and each second ask for it.
 export class Heard {
-  in(asks, answers, needing) {
-    const key = JSON.stringify(needing?.map(({ path }) => path));
+  in(asks, answers, needing, runs = new Map()) {
+    const key = JSON.stringify([dayOf(Date.now()), needing?.map(({ path }) => path), ...runs]);
     if (this.asks !== asks || this.answers !== answers || this.key !== key)
-      Object.assign(this, { asks, answers, key, now: heardIn(asks, answers, needing) });
+      Object.assign(this, { asks, answers, key, now: begunIn(heardIn(asks, answers, needing), runs) });
     return this.now;
   }
 }

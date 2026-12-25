@@ -790,7 +790,7 @@ mark_asks() {
   local from=$1 full="$closes/reports/$name-$address.md" said
   [ -n "$asks_stand" ] && command -v activity >/dev/null || return 0
   if ! has_checks "$1" && [ -s "$full" ]; then from=$full; fi
-  if said=$(activity ended "$name" "$asks_stand" --close "$from" 2>&1); then
+  if said=$(activity ended "$name" "$asks_stand" --close "$from" ${began:+--since "$began"} 2>&1); then
     indented "$said"
   else
     echo "        its asks on Home couldn't be marked"
@@ -820,7 +820,7 @@ quit_seconds=5
 
 # --apply: end the worker at $address unless it moved since the listing.
 end_worker() {
-  local fresh now others jobs pid extra="" stopping="" t child busy archive how plan asks_stand ended="" swept=""
+  local fresh now others jobs pid began extra="" stopping="" t child busy archive how plan asks_stand ended="" swept=""
   # The listing's PR lookups take seconds, so everything the end depends on is
   # read again here, together, before anything stops. hc ls first, so a worker
   # that moved keeps its news for hq's wait.
@@ -854,10 +854,10 @@ end_worker() {
   fi
   # Once more from hc get, which can't take news now, since the sweep below
   # adds a second or so before hc kill.
-  IFS=$tab read -r now jobs pid plan <<<"$(hc get "$address" --json | jq -r '
+  IFS=$tab read -r now jobs pid began plan <<<"$(hc get "$address" --json | jq -r '
     ["\(.status.state // "") \(.turn)", ([(.records // {})[] | select(.state == "working")] | length | tostring),
-     (.pid // "-" | tostring), .labels["tc.plan"] // ""] | join("\t")' 2>/dev/null)"
-  plan=${plan%$cr} pid=${pid#-}
+     (.pid // "-" | tostring), (.created_ms // "-" | tostring), .labels["tc.plan"] // ""] | join("\t")' 2>/dev/null)"
+  plan=${plan%$cr} pid=${pid#-} began=${began#-}
   if [ "$now" != "$status $turn" ]; then
     echo "      not ended: $name is ${now%% *} at turn ${now##* } now, not $status at turn $turn"
     return

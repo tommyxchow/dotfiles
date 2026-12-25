@@ -6,7 +6,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { window } from "herdr";
-import { ASK_LINKS_MOST } from "./shared/activity.js";
+import { ASK_LINKS_MOST, waitsFor } from "./shared/activity.js";
 import { figures } from "./shared/figures.js";
 import { fileOf, linkName, running } from "./shared/activity-view.js";
 import { hung, textButton } from "./shared/buttons.js";
@@ -35,7 +35,7 @@ const STANDS = new Map(
   Object.entries({
     "needs-you": { mark: "blocked", says: "Needs you", came: "waiting for you since", open: true },
     working: { mark: "working", says: "Being worked on", came: "being worked on since", open: true },
-    next: { mark: "next", says: "Up next", came: "up next since", open: true },
+    next: { mark: "next", says: "Not started", came: "not started since", open: true },
     live: { mark: "shipped", says: "Live", came: "live since" },
     done: { mark: "done", says: "Done", came: "done at" },
     answered: { mark: "done", says: "Answered", came: "answered at" },
@@ -89,14 +89,21 @@ export class LastLook {
 export const GROUPS = [
   { id: "needs-you", name: "Needs you", mark: "blocked" },
   { id: "working", name: "Being worked on", mark: "working" },
-  { id: "next", name: "Up next", mark: "next" },
+  { id: "next", name: "Not started", mark: "next" },
+  { id: "later", name: "Waits for a date", mark: "next" }, // Apart, so the count over it is what could be begun now.
   { id: "today", name: "Finished today", mark: "done" },
   { id: "earlier", name: "Finished earlier", mark: "done" },
 ];
 const STEP = 20;
 export function askedIn(asks, looked, firsts, more = new Map(), now = Date.now()) {
-  const groupOf = ({ stands, went }) =>
-      STANDS.get(stands).open ? stands : daysAgo(went, now) <= 0 ? "today" : "earlier",
+  const groupOf = (ask) =>
+      waitsFor(ask, now)
+        ? "later"
+        : STANDS.get(ask.stands).open
+          ? ask.stands
+          : daysAgo(ask.went, now) <= 0
+            ? "today"
+            : "earlier",
     late = (a, b) => b.at - a.at,
     isNew = (ask) => looked.isNew(ask),
     // A heading takes about a row's room, so it never holds back just one.
@@ -149,7 +156,7 @@ export function linkLabels(links, names) {
   return says.map((label, i) => (same(label) > 1 ? `${label} ${same(label, i + 1)}` : label));
 }
 
-// Since when a row stands where it does, or for one up next when you asked, which is what its edge says.
+// Since when a row stands where it does, or for one that isn't started when you asked, which is what its edge says.
 const sinceOf = ({ stands, asked, went }) => (stands === "next" ? asked : went);
 // "Asked yesterday at 9:12pm, live since 1:52am", in two halves, since the second goes under the first where both don't fit. What the row's
 // edge says already isn't said again, so a time of today is only there, and an older one, whose edge has just the day, has its clock here.
@@ -268,7 +275,8 @@ export function asked(t, view) {
       if (list.open.has(ask.number)) t.motion.fold(id, false, cx);
       list.turn(ask.number, false);
       list.settled.settle(ask, as, cx, (cx) => {
-        for (const part of [id, `asked-group-${ask.stands}`]) t.motion.fold(`${part}-gone`, false, cx);
+        for (const part of [id, `asked-group-${waitsFor(ask) ? "later" : ask.stands}`])
+          t.motion.fold(`${part}-gone`, false, cx);
       });
       cx.notify();
     };
