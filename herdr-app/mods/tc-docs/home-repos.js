@@ -32,8 +32,11 @@ export function weekIn(days, now) {
 // Each repo with commits or a push in the last week, the busiest first: { repo, commits, push }. `days` is what
 // commits.mjs found, and `pushes` the newest of each (shared/activity.js).
 export function reposIn(days, pushes, now) {
+  /** @type {Map<string, number>} */
   const sums = new Map([
-    ...[...pushes.values()].filter((push) => daysAgo(push.at, now) < DAYS).map(({ repo }) => [repo, 0]),
+    ...[...pushes.values()]
+      .filter((push) => daysAgo(push.at, now) < DAYS)
+      .map(/** @returns {[string, number]} */ ({ repo }) => [repo, 0]),
     ...weekIn(days, now),
   ]);
   return [...sums]
@@ -93,9 +96,9 @@ function projects(view) {
     Date.now(),
   );
   const columns = [
-      ["Needs you", ({ needs }) => needs, "foreground"],
-      ["Working", ({ working }) => working, "muted"],
-    ].map(([name, of, color]) => ({ name, of, color, px: 2 + textPx(name, SMALL) })),
+      { name: "Needs you", of: ({ needs }) => needs, color: "foreground" },
+      { name: "Working", of: ({ working }) => working, color: "muted" },
+    ].map((one) => ({ ...one, px: 2 + textPx(one.name, SMALL) })),
     ci = pushes(all);
   const leaves = ({ repo, push }) => !spaceOf(repo) && isOut(push?.link),
     out = all.some(leaves);

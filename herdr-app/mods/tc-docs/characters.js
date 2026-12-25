@@ -16,6 +16,7 @@ import { lengthOf } from "./shared/ship-times.js";
 
 const DOZES = 5 * 60_000,
   LONG = 3 * 3_600_000,
+  /** @type {string} */
   CHEERS = "own";
 // The harnesses with a character, by their icon. Any other's icon has the hop and the zs. `art` starts the name of its drawings here, one
 // for each pose, for the parade and for the Halloween sheet, and it stands as its own icon (program-mark.js). A pose is

@@ -197,11 +197,12 @@ const sidebarOpen = () => {
 export class HomePage {
   // `log` is the activity log, which the Activity page reads too, `onPage` runs a press as if on the page (row-views.js), and `cx` can
   // make views, as in the page's `init`. `gaveUp` is told as the box for your own words lets the keyboard go.
-  constructor(log, onPage = () => {}, cx = null, gaveUp = () => {}) {
+  constructor(log, onPage = (_run, _how) => {}, cx = null, gaveUp = () => {}) {
     this.log = log;
     this.onPage = onPage;
     // For what a section starts that outlasts its own view, like a picture being read.
     this.cx = { notify: () => onPage(() => {}), spawn: (task) => onPage((cx) => cx.spawn(task), { quiet: true }) };
+    this.dayFacts = undefined; // Made with the first draw that has them (home-facts.js).
     this.data = new HomeData();
     this.looks = new Looks();
     this.pictures = new Pictures();
@@ -685,7 +686,7 @@ export class HomePage {
       follow,
       menu,
       cheer,
-      projectOf: ofDoc = () => null,
+      projectOf: ofDoc = (_doc) => null,
       looking = false,
       anchor = null,
     },

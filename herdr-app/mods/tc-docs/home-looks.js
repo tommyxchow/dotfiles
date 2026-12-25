@@ -30,15 +30,16 @@ export function foldersOf({ name, plan }, base) {
 export class Looks {
   constructor() {
     this.wanted = [];
-    this.live = () => true;
+    this.live = (_agent) => true;
     this.opened = new Map();
     this.warned = false;
     this.busy = 0;
+    this.cx = undefined; // The page's, for a look a card asks for, once it has drawn.
   }
 
   // The agents with a card on the page, and `live`, which says whether one's is open. A pointer that only
   // brushed a card draws nothing as it leaves, so that's asked at each look and not kept from the last draw.
-  want(agents, live = () => true) {
+  want(agents, live = (_agent) => true) {
     this.wanted = agents;
     this.live = live;
   }
