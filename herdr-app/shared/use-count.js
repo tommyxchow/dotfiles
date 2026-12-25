@@ -29,6 +29,7 @@ import { counting } from "./counted.js";
 import { BAR, MOD, pageIn } from "./pages.js";
 import { DOWN, PARTS, PLACES, TOGGLES, partOf } from "./part-names.js";
 import { findNode } from "./sidebar.js";
+import { toldKept } from "./tell.js";
 
 // "off" is the switch. "try" counts in a private window too, for a check of this.
 const SWITCH = "tc.count";
@@ -181,7 +182,7 @@ function shownNow() {
     if (terminal) return { id: "session", key: `session ${tab}` };
     if (mod !== MOD) return { id: mod?.slice(3), key: mod };
     const page = pageIn(pane),
-      doc = page === "docs" && shared(BAR)?.[pane]?.docs?.find((one) => one.on);
+      doc = page === "docs" && toldKept(BAR)?.[pane]?.docs?.find((one) => one.on);
     return doc ? { id: "doc", key: `doc ${doc.key}` } : { id: page, key: page };
   });
   if (panel) at.push({ id: panel, key: `tc-${panel}` });

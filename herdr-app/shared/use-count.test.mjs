@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import { host, loadMod } from "../test/fake-host.mjs";
 
+const { tellKept } = await loadMod("../shared/tell.js");
 const HOME = "/fake/home",
   T = new Date(2026, 11, 24, 14, 0).getTime();
 // Things a saved count must never have in it, each of them somewhere a press or a page could take it from.
@@ -11,6 +12,7 @@ const PRIVATE = ["~/docs/divorce/plan.md", "t41", "Nav flicker", "what I typed"]
 // A window with the row of tabs counting, and the file as Herdr would keep it. `at` is where the keyboard is.
 async function open({ app = `${HOME}/.config/herdr-app`, count, files = {} } = {}) {
   delete globalThis.tcCount;
+  globalThis.tcKept?.facts.clear();
   const mouse = { x: 1, y: 1 };
   globalThis.window = { ...globalThis.window, mouse_position: () => ({ ...mouse }) };
   const it = { files, writes: 0, refuse: false, mouse, timers: [] };
@@ -45,8 +47,9 @@ async function open({ app = `${HOME}/.config/herdr-app`, count, files = {} } = {
     host.state.shared = {
       ...host.state.shared,
       "tc.docs.shows": { p1: id },
-      "tc.docs.bar": { p1: { page: id, docs: doc ? [{ key: doc, on: true }] : [] } },
     };
+    // Told as a page tells it, so shared state has it only later.
+    tellKept("tc.docs.bar", { p1: { page: id, docs: doc ? [{ key: doc, on: true }] : [] } });
   };
   it.saved = () => {
     const [[path, text]] = Object.entries(it.files);
