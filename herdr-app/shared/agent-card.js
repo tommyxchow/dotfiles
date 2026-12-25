@@ -25,7 +25,7 @@ import { openOut, outArrow } from "./outward.js";
 import { projectOf, withProject } from "./projects.js";
 import { copyMark, selectable } from "./select.js";
 import { namedSteps } from "./steps-view.js";
-import { stateColor, stateMark, stateSaid, stateWords, stepState } from "./work-states.js";
+import { stateColor, stateMark, stateName, stateWords, stepState, timeSaid } from "./work-states.js";
 import { tipOn } from "./tip.js";
 
 // `LEAD` is the size of what an agent is for, a step over the words around it, and `LINE` how tall a line of a card's words is.
@@ -45,17 +45,42 @@ export const drawn = (t, { work = [], did = [], ...rest }) => ({
   work: work.map(({ hue, ...one }) => ({ ...one, color: hueIn(t, hue) })),
   did: did.map(({ kind, ...one }) => ({ ...one, icon: kindIcon(t, kind) })),
 });
+// How it stands, for its card: by name beside its own name, or as a line under it (`when`) that says since when too, where that's known.
+// `quiet` is said beside the name of one that gets nowhere (progress.js in tc-side).
+export const stands = (state, { quiet = "", ...times }, now = Date.now()) => {
+  const when = timeSaid(state, times, now);
+  return { says: quiet || (when ? null : stateName(state)), when };
+};
 // The same for one agent as the sidebar shares it (home-data.js). `said` is its last words, where the view has them.
 export const cardFacts = (
   t,
-  { address, name, app, state, wrong, says, task, steps, time, model, work, context, did, since, finished, doc, quiet },
+  {
+    address,
+    name,
+    app,
+    state,
+    wrong,
+    says,
+    task,
+    steps,
+    time,
+    model,
+    work,
+    context,
+    did,
+    since,
+    worked,
+    shippedAt,
+    doc,
+    quiet,
+  },
   said,
 ) => ({
   id: address,
   name,
   icon: app && appIcon(app, ICON, t),
   state,
-  says: (state === "working" && quiet) || stateSaid(state, { since, finished }),
+  ...stands(state, { since, worked, shippedAt, quiet: state === "working" ? quiet : "" }),
   task,
   steps,
   time,
@@ -73,7 +98,7 @@ const label = (t, words) => div().text_color(t.dim).child(words);
 export const goalOf = ({ task, name }) =>
   task && task.trim().toLowerCase() !== name.trim().toLowerCase() ? task : null;
 // In a card that opens, `picks` lets the words be selected, and its project is always said, since the row it opens from can leave that out. A card on the page is one button, which that would take the press from.
-export function cardHead(t, { id, name, icon, state, says, task, note, who = [] }, picks = false) {
+export function cardHead(t, { id, name, icon, state, says, when, task, note, who = [] }, picks = false) {
   const goal = goalOf({ task, name }),
     column = icon ? COLUMN : 0,
     whose = picks ? withProject(name, projectOf({ address: id, name }), true) : name,
@@ -107,6 +132,18 @@ export function cardHead(t, { id, name, icon, state, says, task, note, who = [] 
         ),
     )
     .when(Boolean(goal), (el) => el.child(div().pl(column).text_size(LEAD).font_semibold().child(words("goal", goal))))
+    .when(Boolean(when), (el) =>
+      el.child(
+        h_flex()
+          .id(`card-when-${id}`)
+          .pl(column)
+          .gap(6)
+          .items_start()
+          .text_color(stateWords(t, state, t.muted))
+          .child(h_flex().h(LINE).flex_none().items_center().child(stateMark(t, state)))
+          .child(div().flex_1().min_w(0).child(when)),
+      ),
+    )
     .when(Boolean(note), (el) =>
       el.child(
         div()

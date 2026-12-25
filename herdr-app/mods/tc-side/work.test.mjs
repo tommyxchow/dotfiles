@@ -1600,25 +1600,16 @@ test("a status with no count says since when, for live work when it shipped, and
   const { clock, day } = await loadMod("../shared/format.js"),
     MIN = 60_000,
     now = Date.now(),
-    at = async (s, ago, more = {}, width = 455) => {
-      const changed = JSON.stringify({ nav: { s, at: now - ago } }),
-        { row } = await sidebar({
-          workers: [worker("nav", more)],
-          width,
-          localStorageMore: { "agents.changed": changed },
-        });
+    at = async (ago, more = {}, width = 455) => {
+      const { row } = await sidebar({ workers: [worker("nav", { status_ms: now - ago, ...more })], width });
       return text(row("mark-nav"));
     };
   const stopped = { status: "blocked", report: { msg: "Run this?" } };
-  assert.equal(await at("blocked", 65 * MIN, stopped), `Needs you${clock(now - 65 * MIN)}`);
-  assert.equal(await at("working", 65 * MIN, { status: "working" }), `Working${clock(now - 65 * MIN)}`);
-  assert.equal(
-    await at("blocked", 11 * 60 * MIN, stopped),
-    `Needs you${clock(now - 11 * 60 * MIN)}`,
-    "past midnight too",
-  );
-  assert.equal(await at("blocked", 72 * 60 * MIN, stopped), `Needs you${day(now - 72 * 60 * MIN)}`);
-  assert.equal(await at("blocked", 24 * 60 * MIN, stopped, 362), "Needs you", "Yesterday has no room there");
+  assert.equal(await at(65 * MIN, stopped), `Needs you${clock(now - 65 * MIN)}`);
+  assert.equal(await at(65 * MIN, { status: "working" }), `Working${clock(now - 65 * MIN)}`);
+  assert.equal(await at(11 * 60 * MIN, stopped), `Needs you${clock(now - 11 * 60 * MIN)}`, "past midnight too");
+  assert.equal(await at(72 * 60 * MIN, stopped), `Needs you${day(now - 72 * 60 * MIN)}`);
+  assert.equal(await at(24 * 60 * MIN, stopped, 362), "Needs you", "Yesterday has no room there");
   const live = {
     log: [
       { id: "e2", at: now - 80 * MIN, kind: "read", title: "How the nav waits", by: "nav", links: [] },
@@ -1632,6 +1623,164 @@ test("a status with no count says since when, for live work when it shipped, and
   assert.equal(text(row("mark-nav")), `Shipped${clock(now - 90 * MIN)}`, "neither a later turn nor a doc moves it");
   const unknown = await sidebar({ workers: [worker("nav")], ...live, log: [] });
   assert.equal(text(unknown.row("mark-nav")), "Shipped", "and one that isn't in the log says no time");
+});
+
+test("a card says when it finished and how long it worked, each only where that's known", async () => {
+  const { timeSaid } = await loadMod("../shared/work-states.js"),
+    MIN = 60_000,
+    now = new Date(2026, 11, 24, 10, 30).getTime(),
+    ago = (minutes) => now - minutes * MIN,
+    says = (state, times) => timeSaid(state, times, now);
+  assert.equal(
+    says("done", { since: ago(12), worked: 65 * MIN }),
+    "Finished at 10:18am, 12 minutes ago, after 1h 5m of work",
+  );
+  assert.equal(says("done", { since: ago(12) }), "Finished at 10:18am, 12 minutes ago");
+  assert.equal(says("working", { since: ago(40), worked: 5 * MIN }), "Working since 9:50am");
+  assert.equal(says("blocked", { since: ago(28) }), "Needs you since 10:02am");
+  assert.equal(says("blocked", { since: ago(660) }), "Needs you since yesterday at 11:30pm");
+  assert.equal(says("shipped", { since: ago(2), shippedAt: ago(10) }), "Shipped at 10:20am, 10 minutes ago");
+  assert.equal(says("shipped", { since: ago(2) }), null, "a later turn isn't when it shipped");
+  for (const state of ["done", "working", "blocked", "wrong", "next"]) assert.equal(says(state), null);
+});
+
+// Minutes since midnight. `h` is what Herdr says: when the session's status began, by its own word for it.
+const watched = async () => {
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    MIN = 60_000;
+  for (const key of ["agents.looked", "agents.changed"]) localStorage.setItem(key, "");
+  const list = new AgentList({ timer: { every() {} } }, false),
+    turns = { nav: 0 };
+  let since = 0,
+    raw = "idle";
+  // Looked at each minute from `from` to `to`, shown as `status`, while Herdr has it as `is` since `began`.
+  const look = (
+    from,
+    to,
+    status,
+    { is = status, began = is === raw ? since : from, address = "nav", ...more } = {},
+  ) => {
+    if (raw === "working" && is !== "working") turns.nav++;
+    [raw, since] = [is, began];
+    const isOwn = is === status;
+    for (let m = from; m <= to; m++)
+      list.track(
+        [
+          {
+            address,
+            status,
+            own: isOwn ? began * MIN : null,
+            stopped: is === "working" ? null : began * MIN,
+            turn: turns.nav,
+            ...more,
+          },
+        ],
+        m * MIN,
+      );
+  };
+  return {
+    list,
+    look,
+    none: (from, to) => {
+      for (let m = from; m <= to; m++) list.track([], m * MIN);
+    },
+    turned: (n = 1) => (turns.nav += n),
+    says: (address = "nav") => {
+      const at = list.began(address),
+        { worked } = list.changed[address];
+      return [at === null ? null : at / MIN, worked == null ? null : worked / MIN];
+    },
+  };
+};
+
+test("since when a session stands as it does is Herdr's word for it, and how long it worked is what the sidebar saw", async () => {
+  const { look, says } = await watched();
+  look(100, 109, "idle", { began: 40 });
+  assert.equal(says()[0], 40, "it had rested since before anyone looked");
+  look(110, 129, "working");
+  look(130, 139, "blocked");
+  look(140, 149, "working");
+  look(150, 160, "done");
+  assert.deepEqual(says(), [150, 30], "the time it waited for you isn't work");
+  look(161, 165, "working");
+  look(166, 170, "blocked", { is: "done" });
+  assert.deepEqual(says(), [166, 5], "a question in its doc");
+  look(400, 400, "done", { began: 166 });
+  assert.equal(says()[0], 166, "and with that answered it finished when it stopped, not when you answered");
+});
+
+test("time nobody watched is never counted as work, nor guessed at", async () => {
+  let it = await watched();
+  it.look(100, 105, "idle");
+  it.look(106, 130, "working");
+  it.look(700, 705, "working");
+  it.look(706, 707, "done");
+  assert.deepEqual(it.says(), [706, null], "the computer slept while it worked");
+
+  it = await watched();
+  it.look(100, 105, "idle");
+  it.look(106, 130, "working");
+  it.look(131, 140, "done");
+  it.look(700, 701, "done");
+  assert.deepEqual(it.says(), [131, 25], "Herdr was closed, and it did nothing meanwhile");
+  it.turned(3);
+  it.look(1400, 1401, "done", { began: 1200 });
+  assert.deepEqual(it.says(), [1200, null], "and here it had other turns");
+
+  it = await watched();
+  it.look(100, 105, "idle");
+  it.look(700, 705, "working", { began: 540 });
+  it.look(706, 707, "done");
+  assert.deepEqual(it.says(), [706, null], "it began, and then the computer slept");
+
+  it = await watched();
+  it.look(100, 105, "idle");
+  it.look(106, 165, "working");
+  it.look(166, 170, "working", { began: 166 });
+  it.look(171, 172, "done");
+  assert.deepEqual(
+    it.says(),
+    [171, 65],
+    "let through at a prompt before anyone looked, it goes on with what it was at",
+  );
+
+  it = await watched();
+  it.look(100, 105, "idle");
+  it.look(700, 705, "blocked");
+  it.look(706, 710, "working");
+  it.look(711, 712, "done");
+  assert.deepEqual(it.says(), [711, null], "it had worked before it asked");
+
+  it = await watched();
+  it.look(100, 105, "idle", { address: "mac/t1" });
+  it.look(106, 130, "working", { address: "mac/t1" });
+  it.none(131, 400);
+  it.look(401, 401, "done", { address: "mac/t1", began: 140 });
+  assert.deepEqual(it.says("mac/t1"), [140, null], "its computer was away");
+
+  it = await watched();
+  it.look(100, 130, "working");
+  it.none(131, 900);
+  it.look(901, 903, "blocked", { is: "done", born: 890 * 60_000, began: 900 });
+  assert.deepEqual(it.says(), [null, null], "another session with that address");
+});
+
+test("what only the sidebar can tell of a session has a time only where it was seen to begin", async () => {
+  let it = await watched();
+  it.look(98, 99, "idle");
+  it.look(100, 110, "working");
+  it.look(111, 120, "waiting", { is: "working" });
+  assert.deepEqual(it.says(), [111, 11]);
+  it.look(121, 125, "working");
+  assert.equal(it.says()[0], 121, "it works again, though Herdr says it did all along");
+  it.look(126, 130, "waiting", { is: "done", unsure: true });
+  assert.equal(it.says()[0], null, "GitHub wasn't asked for a while, so its CI can have failed long before");
+  it.look(700, 700, "wrong", { is: "done", began: 126 });
+  assert.equal(it.says()[0], null);
+  it.look(701, 702, "idle", { is: "done", began: 126 });
+  it.look(703, 710, "blocked", { is: "done", began: 126 });
+  it.look(900, 900, "blocked", { is: "done", began: 126 });
+  assert.equal(it.says()[0], 703, "a question it still waits on after a night");
 });
 
 test("what the log says is kept until it grows or the day turns, and a draw cut off on the way leaves nothing half done", () => {

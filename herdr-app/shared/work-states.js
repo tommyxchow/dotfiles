@@ -2,7 +2,7 @@
 // card, the Home page and HQ's status. The list is the order they matter in.
 
 import { div, svg } from "gpui-kit";
-import { clock, day, duration } from "./format.js";
+import { clock, day, dayAt, daysAgo, duration } from "./format.js";
 import { lookOf } from "./look.js";
 
 const OWN = "mods/tc-side";
@@ -57,26 +57,39 @@ export const stateName = (id) => ENDED[id] ?? byId.get(id)?.name;
 // A check says something is done or passed, like a finished turn or a CI run, and never that it's live, which is the rocket.
 const DONE = { color: (t) => t.finished, icon: "mods/tc-docs/check.svg" };
 const byId = new Map(WORK_STATES.map((state) => [state.id, state]));
-// The state with its time as one phrase, wherever the two are said together: "Working for 23 minutes", "Needs you since
-// 11:20pm", "Finished 5 minutes ago". `since` is when it got that way. For shipped work that's when it shipped, from
-// `finished`, as `since` moves with every later turn. What's up next, a state under a minute old, and one whose time isn't known, is only its name.
-// Each is short enough for a card with a name of 16 letters beside it.
-const lasts = (at, now) => (now - at < 60_000 ? "" : `for ${duration(now - at, { words: true })}`),
-  ago = (at, now) => (now - at < 60_000 ? "just now" : `${duration(now - at, { words: true })} ago`);
+// The state with its time as one phrase, for a tooltip: "Working for 23 minutes", "Needs you since 11:20pm", "Finished 5 minutes ago".
+// `since` is when it got that way. What's up next or shipped, a state under a minute old, and one whose time isn't known, is only its name.
+const agoOf = (at, now) => (now - at < 60_000 ? "just now" : `${duration(now - at, { words: true })} ago`),
+  lasts = (at, now) => (now - at < 60_000 ? "" : `for ${duration(now - at, { words: true })}`);
 const sinceThen = (at, now) => `since ${now - at < 12 * 3_600_000 ? clock(at) : day(at, { now, within: true })}`;
 const TIMED = {
   working: lasts,
   waiting: lasts,
-  idle: (at, now) => sinceThen(at, now),
-  done: ago,
-  shipped: ago,
-  wrong: ago,
-  blocked: (at, now) => sinceThen(at, now),
+  idle: sinceThen,
+  done: agoOf,
+  wrong: agoOf,
+  blocked: sinceThen,
 }; // The clock past midnight too, where "yesterday" would sound long ago.
-export function stateSaid(id, { since = null, finished = null } = {}, now = Date.now()) {
-  const at = id !== "shipped" ? since : finished?.kind === "shipped" ? finished.at : null,
-    timed = at && TIMED[id];
-  return [stateName(id), timed && timed(at, now)].filter(Boolean).join(" ");
+export function stateSaid(id, { since = null } = {}, now = Date.now()) {
+  return [stateName(id), since && TIMED[id]?.(since, now)].filter(Boolean).join(" ");
+}
+// The same as the sentence an agent's card has room for: "Finished at 10:18am, 12 minutes ago, after 1h 5m of work", "Working since 9:50am".
+// `worked` is how long it was at work before it stopped, and `shippedAt` when its work went live, which a later turn doesn't move. Null
+// where the time isn't known.
+const OVER = new Set(["done", "shipped", "wrong"]);
+export function timeSaid(id, { since = null, worked = null, shippedAt = null } = {}, now = Date.now()) {
+  const at = id === "shipped" ? shippedAt : since;
+  if (!at || !(TIMED[id] || id === "shipped")) return null;
+  const today = daysAgo(at, now) <= 0,
+    when = today ? clock(at) : dayAt(at, { now });
+  if (!OVER.has(id)) return `${stateName(id)} since ${when}`;
+  return [
+    `${stateName(id)} ${today ? "at " : ""}${when}`,
+    agoOf(at, now),
+    id === "done" && worked >= 60_000 && `after ${duration(worked)} of work`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 export const workState = (id) => byId.get(id) ?? null;
 // The ones that say something about now, whatever the work behind it came to.

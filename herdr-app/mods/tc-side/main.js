@@ -248,6 +248,7 @@ export default class SheetSide extends View {
         : [];
       if (persist && this.agents)
         cx.timer.every(EVERY_MS, (cx) => {
+          this.agents.watch();
           this.sections.work.time();
           if (inDraw(() => this.agents.progress.look(terminals()))) cx.notify();
         });

@@ -92,7 +92,7 @@ export const AGENT = {
   icon: null,
   state: "blocked",
   now: "blocked",
-  says: "Needs you since 11:10pm",
+  when: "Needs you since 11:10pm",
   task: TASK,
   steps: STEPS[2][1],
   doing: "Push it to main?",

@@ -8,7 +8,7 @@ import { isHq, loading, nameOf, sayOf, spoken } from "./parts.js";
 import { countsOf, readyToPush, spelled, stateOf, stepsFor } from "./pipeline.js";
 import { dayOf, oneLine } from "./shared/activity.js";
 import { day } from "./shared/format.js";
-import { drawn, hueIn } from "./shared/agent-card.js";
+import { drawn, hueIn, stands } from "./shared/agent-card.js";
 import { titleOf } from "./shared/gist.js";
 import { PLANS } from "./shared/docs-page.js";
 import { bare } from "./shared/titles.js";
@@ -19,7 +19,7 @@ import { shippedOn } from "./shared/shipped.js";
 import { laterThan } from "./shared/home-data.js";
 import { isShipped } from "./shared/steps-view.js";
 import { StepTimes } from "./step-times.js";
-import { stateSaid, stepState } from "./shared/work-states.js";
+import { stepState } from "./shared/work-states.js";
 
 // The color a row's state takes, by its name: trouble has the one that says something went wrong, everywhere.
 // By name, for Home to draw in its own theme.
@@ -377,6 +377,10 @@ export class Work {
     return this.words.get(k.address)?.words ?? "";
   }
 
+  // Whether what Git and GitHub last said can have been so for a while.
+  get lapsed() {
+    return Boolean(this.pipeline.lapsed);
+  }
   // When it last shipped, or null.
   shippedAt(k) {
     return (
@@ -402,7 +406,7 @@ export class Work {
   }
 
   // What its card says (shared/agent-card.js).
-  facts(t, k, { name, status, since, quiet = "", model, icon, opened, asks = null }, cx) {
+  facts(t, k, { name, status, since, worked, quiet = "", model, icon, opened, asks = null }, cx) {
     const work = this.of(k),
       { steps, wrong } = work,
       live = status === "idle" && steps && isShipped(steps),
@@ -412,7 +416,7 @@ export class Work {
       name,
       icon,
       state: live ? "shipped" : status,
-      says: quiet || stateSaid(live ? "shipped" : status, { since, finished: more.finished }),
+      ...stands(live ? "shipped" : status, { since, worked, shippedAt: this.shippedAt(k), quiet }),
       model,
       steps,
       time: this.timeOn(k, steps),

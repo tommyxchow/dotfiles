@@ -94,6 +94,8 @@ const PASSED_MS = 60 * 60_000;
 const FAILED_MS = 7 * 86400_000;
 // A run here takes three minutes or more, so a minute late still catches it running.
 const EVERY_MS = 60_000;
+// The last answer said nothing of when what's new in it happened, once the one before it is this old.
+const LAPSED_MS = 3 * EVERY_MS;
 // ---------------------------------------------------------------------------------------------
 
 // Past the script's own limits on each call to GitHub, five in a row at most.
@@ -576,6 +578,16 @@ export class Pipeline {
       this.refresh(cx);
   }
 
+  // Whether what this look says may have been so for a while: nobody asked meanwhile, or a repo that couldn't be asked now can.
+  lapsedIn(repos, now = Date.now()) {
+    const heard = (this.heard ??= new Map()),
+      isOld = (repo) => !(now - heard.get(repo) < LAPSED_MS),
+      ids = ["", ...Object.keys(repos).filter((repo) => !repos[repo].error)], // "" is any look at all.
+      is = ids.some(isOld);
+    for (const id of ids) heard.set(id, now);
+    return is;
+  }
+
   refresh(cx) {
     // Asked again during a look: one more after it, rather than none.
     if (this.asking) {
@@ -599,6 +611,7 @@ export class Pipeline {
           !Object.entries(found.repos).some(([repo, x]) => x.error && this.found.repos?.[repo]?.prs)
         )
           this.answered = Date.now();
+        this.lapsed = this.lapsedIn(found.repos);
         for (const { error } of [...Object.values(found.folders), ...Object.values(found.repos)].filter(
           (x) => x?.error,
         ))

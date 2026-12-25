@@ -1185,6 +1185,16 @@ const WORKERS = {
               }),
             ),
           ]),
+          ...[
+            ["Finished", "done", "Finished at 10:18am, 12 minutes ago, after 1h 5m of work"],
+            ["Shipped", "shipped", "Shipped yesterday at 11:20pm, 11 hours ago"],
+          ].map(([says, state, when]) => [
+            says,
+            surface(
+              t,
+              agentCard(t, { id: state, name: "nav-flicker", icon: picture(CLAUDE), state, when, task: AGENT.task }),
+            ),
+          ]),
           [
             "At work",
             surface(
@@ -1193,7 +1203,7 @@ const WORKERS = {
                 id: "work",
                 name: "nav-flicker",
                 state: "working",
-                says: "Working",
+                when: "Working since 9:50am",
                 doing: "Running the tests",
                 context: { percent: 12, says: "Context 12% full" },
               }),

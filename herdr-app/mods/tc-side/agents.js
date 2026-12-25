@@ -55,11 +55,23 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { focused, machines, hc, run, shared, setAgentOrder, window } from "herdr";
-import { isDrawing, onceADraw, terminals, spaces } from "./shared/one-read.js";
+import { inDraw, isDrawing, onceADraw, terminals, spaces } from "./shared/one-read.js";
 import { beingRedone } from "./answering.js";
 import { Finished, closePx } from "./finished.js";
 import { Progress } from "./progress.js";
-import { GROUP_H, GROUP_TOP, HELD, HOLDING, SHOW, SIDES_PX, headArrow, isHq, nameOf, spoken } from "./parts.js";
+import {
+  GROUP_H,
+  GROUP_TOP,
+  HELD,
+  HOLDING,
+  SHOW,
+  SIDES_PX,
+  headArrow,
+  isHq,
+  nameOf,
+  spoken,
+  loading,
+} from "./parts.js";
 import { ownTitle } from "./shared/titles.js";
 import { codeWords } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -96,6 +108,7 @@ import { goToSession } from "./shared/doc-session.js";
 import { tell } from "./shared/tell.js";
 import { YOURS, rowMark, stateColor, stateMark, stateName, stepState, urgency, yoursOf } from "./shared/work-states.js";
 import { holdsOf, spelled, wordsOf } from "./pipeline.js";
+import { standsSince } from "./status-times.js";
 import { shippedCard, shippedTown, shippedWidth } from "./shipped-card.js";
 import { TownPicture } from "./town-picture.js";
 import { TownStrip } from "./town-strip.js";
@@ -362,6 +375,9 @@ function statusesOf(list, all) {
   ].map((one) => ({ ...one, yours: yoursOf(asked, one.address, one.status) }));
 }
 
+// When the statuses were last looked at, for the next copy of the sidebar, and how long a gap leaves the start of one unknown.
+const LOOKED = "agents.looked",
+  UNSEEN_MS = 60_000;
 export class AgentList {
   constructor(cx, persist) {
     this.persist = persist;
@@ -445,13 +461,36 @@ export class AgentList {
     });
   }
 
+  // Every few seconds, also while the window is hidden and nothing is drawn, so a status is known from when it began.
+  watch(now = Date.now()) {
+    if (!loading()) inDraw(() => this.trackAll(this.current(terminals()), now));
+  }
+  // When it began to stand as it does, or null where nobody was looking then.
+  began(address) {
+    const its = this.changed[address];
+    return its && !its.late ? its.at : null;
+  }
+  // `list` has how each stands, as `standsSince` takes it.
   track(list, now) {
     let dirty = false;
-    for (const a of list) {
-      const status = a.status === "done" ? "idle" : a.status;
-      const previous = this.changed[a.address];
-      if ((previous?.s ?? previous?.status) === status) continue;
-      this.changed[a.address] = { s: status, at: now };
+    const looked = this.lookedAt ?? (Number(localStorage.getItem(LOOKED)) || 0);
+    this.lookedAt = now;
+    if (this.persist && !(now - (this.keptAt ?? 0) < UNSEEN_MS / 2)) {
+      this.keptAt = now;
+      localStorage.setItem(LOOKED, String(now));
+    }
+    const isFirst = !this.seen;
+    this.seen ??= new Map();
+    for (const one of list) {
+      const { address } = one,
+        was = this.changed[address],
+        // One can have been away on its own, like with a computer that disconnected, which every one there has been when it's new here.
+        away = was ? !isFirst : address.includes("/"),
+        last = this.seen.get(address) ?? (away ? 0 : looked),
+        next = standsSince(was, one, now, now - last > UNSEEN_MS);
+      this.seen.set(address, now);
+      if (!next) continue;
+      this.changed[address] = next;
       dirty = true;
     }
     if (!dirty) return;
@@ -571,9 +610,7 @@ export class AgentList {
   }
   // When it began what it's doing, as its status says it.
   since(k, state, steps) {
-    return k
-      ? sinceOf({ state, steps, since: this.changed[k.address]?.at ?? null, shippedAt: this.work?.shippedAt(k) })
-      : null;
+    return k ? sinceOf({ state, steps, since: this.began(k.address), shippedAt: this.work?.shippedAt(k) }) : null;
   }
   // The working ring of a row that's a view of its own, where `stands` or HQ's mark leaves its place empty, or null for one
   // that isn't at work.
@@ -749,7 +786,7 @@ export class AgentList {
 
   // A row with the card that resting on it opens.
   // `id` is for one that isn't the agent's row, with `how` its card is placed.
-  carded(t, k, row, { name, status, since = null, id = `agent-${k?.address}`, how = {} }) {
+  carded(t, k, row, { name, status, id = `agent-${k?.address}`, how = {} }) {
     if (!k || !this.work || this.within) return row; // A card in a card would cover it.
     const facts = () =>
       this.work.facts(
@@ -760,7 +797,8 @@ export class AgentList {
           status,
           model: modelLine(k),
           asks: this.waitsOnYou(k, status)?.says,
-          since: since == null ? null : Date.now() - since,
+          since: this.began(k.address),
+          worked: this.changed[k.address]?.worked ?? null,
           quiet: status === "working" ? this.progress.says(k.address) : "",
           icon: appIcon(k.program, ICON, t),
           opened: this.cards.openingOf(id),
@@ -990,7 +1028,7 @@ export class AgentList {
         app: k?.program?.name === "OpenCode" ? "opencode" : "claude",
         state: isOver && this.work?.of(k).wrong ? "wrong" : state,
         yours,
-        since: this.changed[address]?.at ?? 0,
+        since: this.began(address) ?? 0,
       };
     });
   }
@@ -1041,7 +1079,6 @@ export class AgentList {
       t.motion.fold(`helpers-${a.address}`, folded, cx);
       cx.notify();
     };
-    const since = now - this.changed[a.address].at;
     const { machine, indent, room, beside } = this.roomIn(a, members);
     const lead = this.isHq(a),
       look = lookOf(t);
@@ -1194,7 +1231,7 @@ export class AgentList {
       .when(Boolean(status), (el) => el.child(div().pl(indent).child(status)))
       .when(Boolean(under), (el) => el.child(div().pl(indent).child(under)))
       .children(this.finishOver(t, a, inWords));
-    return this.carded(t, k, row, { name: title, status: a.status, since });
+    return this.carded(t, k, row, { name: title, status: a.status });
   }
 
   // A helper row: its icon sits under its parent's name, one step in per level. Past two
@@ -1245,8 +1282,7 @@ export class AgentList {
           .when(!plain, (el) => el.child(this.stands(t, k, status, { room }))),
       )
       .when(Boolean(says), (el) => el.child(div().pl(indent).child(says)));
-    const at = this.changed[k.address]?.at;
-    return plain ? row : this.carded(t, k, row, { name: helperName(k), status, since: at ? Date.now() - at : null });
+    return plain ? row : this.carded(t, k, row, { name: helperName(k), status });
   }
 
   // Every terminal by its address. A draw asks for its own, since a row that's drawn alone has to be heard asking (shared/lists.js), and what
@@ -1327,7 +1363,8 @@ export class AgentList {
           name,
           app: icon ? { icon, tint: Boolean(tint) } : null,
           state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state,
-          since: this.changed[address]?.at ?? null,
+          since: this.began(address),
+          worked: this.changed[address]?.worked ?? null,
           quiet: this.progress.says(address),
           shippedAt: (k && this.work?.shippedAt(k)) ?? null,
           says: this.says(k, status)?.replace(/\s+/g, " ") ?? null,
@@ -1385,6 +1422,37 @@ export class AgentList {
     return k?.name || k?.labels?.["tc.agent"] || null;
   }
 
+  // Each helper's row says since when, and so does Home of HQ's workers. One that hasn't said its status yet is idle, as in the
+  // list, or each draw would read as a change.
+  trackAll({ list, helpers }, now) {
+    const listed = new Set(list.map(({ address }) => address)),
+      stands = (address, status, k) => {
+        const shown = shownStatus(k),
+          rests = (state) => state === "done" || state === "idle",
+          // Herdr has one that only waits for a command of its own at work.
+          isOwn = (shown === status || (rests(shown) && rests(status))) && !waitingOnly(k);
+        return {
+          address,
+          status,
+          own: (isOwn && k?.status_ms) || null,
+          stopped: (k?.status !== "working" && k?.status_ms) || null,
+          turn: k?.turn ?? 0,
+          born: k?.created_ms ?? 0,
+          // Where its work stands is Git's and GitHub's to say, and nobody asks them while the window is hidden.
+          unsure: !isOwn && Boolean(this.work?.lapsed),
+        };
+      };
+    this.track(
+      [
+        ...list.map(({ address, status }) => stands(address, status, this.byAddr.get(address))),
+        ...[...helpers.values()]
+          .flat()
+          .filter(({ terminal: k }) => !listed.has(k.address) && !isPlain(k))
+          .map(({ terminal: k, status }) => stands(k.address, status ?? "idle", k)),
+      ],
+      now,
+    );
+  }
   // Who's where in the list, worst first, with what keeps it told: pins, ages and the order the keys go in. Once a
   // draw, whether or not the rows are drawn after it.
   arrange(cx = null) {
@@ -1398,18 +1466,7 @@ export class AgentList {
         null,
       );
     const now = Date.now();
-    // Each helper's row says since when, and so does Home of HQ's workers. One that hasn't said its status yet is idle, as in the
-    // list, or each draw would read as a change.
-    this.track(
-      [
-        ...list,
-        ...[...helpers.values()]
-          .flat()
-          .filter(({ terminal: k }) => !listed.has(k.address) && !isPlain(k))
-          .map(({ terminal: k, status }) => ({ address: k.address, status: status ?? "idle" })),
-      ],
-      now,
-    );
+    this.trackAll({ list, helpers }, now);
     const top = list.map((a) => ({ agent: a, state: status(a) }));
     const byPriority = !groupedBySpace();
     if (byPriority)

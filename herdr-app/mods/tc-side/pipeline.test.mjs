@@ -813,3 +813,15 @@ test("an answer counts as new only when GitHub could be asked, or never could", 
   await settle();
   assert.ok(pipeline.answered);
 });
+
+test("news of a repo nobody could ask for a while says so, also beside one that can't be asked", async () => {
+  const { Pipeline } = await loadMod("tc-side/pipeline.js"),
+    look = Pipeline.prototype.lapsedIn.bind({}),
+    [ok, off] = [{ prs: [] }, { error: "signed out" }];
+  assert.equal(look({ a: ok, b: off }, 0), true, "the first look can't tell since when");
+  assert.equal(look({ a: ok, b: off }, 30_000), false);
+  assert.equal(look({ a: ok, b: off }, 3 * 3_600_000), true, "nobody looked for hours");
+  assert.equal(look({ a: ok, b: off }, 3 * 3_600_000 + 30_000), false);
+  assert.equal(look({ a: ok, b: ok }, 3 * 3_600_000 + 60_000), true, "b can be asked again");
+  assert.equal(look({ a: ok, b: ok }, 3 * 3_600_000 + 90_000), false);
+});
