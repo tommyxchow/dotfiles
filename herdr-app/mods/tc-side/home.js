@@ -7,6 +7,7 @@
 import { shared, window } from "herdr";
 import { ASKING, STALE_MS } from "./shared/home-data.js";
 import { same } from "./shared/lists.js";
+import { counts } from "./shared/stalls.js";
 import { inDraw, setShared } from "./shared/one-read.js";
 import { shownPages } from "./shared/pages.js";
 import { keepLater, tell, tellKept, told, wake } from "./shared/tell.js";
@@ -20,6 +21,30 @@ export const docsShown = () => shownPages().includes("docs");
 const homeShown = () =>
   shownPages().some((page) => ["home", "agents"].includes(page)) ||
   (docsShown() && Object.values(told(ASKING) ?? {}).some((at) => Date.now() - at < STALE_MS));
+
+// Which facts of what's told those are, by name, for the minute's line (stalls.js): each has the page draw whole. Of a list it's what's new
+// on the ones in it, like `agents.says`.
+export function namesOfNews(was, is) {
+  const names = new Set(),
+    differ = (a, b, tell) => {
+      for (const key of new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]))
+        if (!same(a?.[key], b?.[key])) tell(key);
+    },
+    named = (list) => Array.isArray(list) && list.every((one) => one?.id ?? one?.address);
+  differ(was, is, (key) => {
+    if (key === "at") return;
+    const [a, b] = [was?.[key], is[key]];
+    if (!named(a) || !named(b)) return names.add(key);
+    const before = new Map(a.map((one) => [one.id ?? one.address, one]));
+    if (a.length !== b.length || b.some((one, i) => (one.id ?? one.address) !== (a[i].id ?? a[i].address)))
+      names.add(`${key}, which and in what order`);
+    for (const one of b) {
+      const old = before.get(one.id ?? one.address);
+      if (old) differ(old, one, (field) => names.add(`${key}.${field}`));
+    }
+  });
+  return [...names].sort();
+}
 
 export class HomeShare {
   // `read` gives what `key` holds, or null while that can't be told, which leaves the last of it there. `shown` says whether a page that
@@ -54,8 +79,10 @@ export class HomeShare {
       said = JSON.stringify(value);
     if (value === null || (said === this.said && now - this.told < AGAIN_MS)) return;
     const all = { at: now, ...JSON.parse(said) };
-    const shows = this.shows(value, said);
-    tell(this.key, all, { quiet: shows === this.drawn });
+    const shows = this.shows(value, said),
+      quiet = shows === this.drawn;
+    if (!quiet && shown) counts(`Home's news: ${namesOfNews(told(this.key), all).join(", ") || "nothing"}`);
+    tell(this.key, all, { quiet });
     this.drawn = shows;
     // Also for one that comes back to a page that took the last for too old to go by.
     if (said !== this.said || now - this.told >= STALE_MS) wake(this.key);

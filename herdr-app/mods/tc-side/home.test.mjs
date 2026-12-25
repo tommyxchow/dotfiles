@@ -1442,3 +1442,23 @@ test("how an agent stands is told as it changes also while no Home is on screen"
     assert.deepEqual(homeData(WORK).reviews, rows, "nor is a review you gave still asked for");
   }
 });
+
+test("the minute's line says which facts had Home draw, by name and never what they say", async () => {
+  const { namesOfNews } = await loadMod("tc-side/home.js"),
+    a = { address: "t1", says: "one", model: "x" },
+    b = { address: "t2", says: "two", model: "x" };
+  const of = (agents, more = {}) => ({ at: 1, agents, reviews: [], ...more });
+  assert.deepEqual(namesOfNews(of([a, b]), { ...of([a, { ...b, says: "three" }]), at: 2 }), ["agents.says"]);
+  assert.deepEqual(namesOfNews(of([a, b]), of([b, a])), ["agents, which and in what order"]);
+  assert.deepEqual(namesOfNews(of([a]), of([a], { reviews: [{ id: 1 }], quiet: "yes" })), [
+    "quiet",
+    "reviews, which and in what order",
+  ]);
+  assert.deepEqual(namesOfNews(undefined, of([a])), ["agents", "reviews"]);
+  const [one, two] = ["q1", "q2"].map((id) => ({ id, address: "t1", title: id }));
+  assert.deepEqual(
+    namesOfNews({ items: [one, two] }, { items: [one, { ...two, title: "new" }] }),
+    ["items.title"],
+    "two questions of one session",
+  );
+});
