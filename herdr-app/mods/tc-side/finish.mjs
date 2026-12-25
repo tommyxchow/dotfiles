@@ -311,10 +311,11 @@ function typedInOpenCode(paint) {
   const words = box.slice(0, -1).join("\n").trim();
   return words.startsWith("Ask anything…") ? "" : words;
 }
+const anyTyped = (paint) => typedIn(paint) ?? typedInOpenCode(paint);
 // Whether a session's box has words in it: "empty", "draft", "none" for a screen with no such box, like under a menu, or "unknown"
 // where nothing was painted.
 export function boxOf(paint) {
-  const typed = typedIn(paint) ?? typedInOpenCode(paint);
+  const typed = anyTyped(paint);
   return typed === null ? (paint.trim() ? "none" : "unknown") : typed ? "draft" : "empty";
 }
 
@@ -713,7 +714,7 @@ async function main(what, sessions) {
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   // HQ's quit.sh hands over a picture it took itself, and gets the words, or a failure when no box is on it.
   if (process.argv[2] === "typed") {
-    const typed = typedIn(readFileSync(0, "utf8"));
+    const typed = anyTyped(readFileSync(0, "utf8"));
     if (typed === null) process.exitCode = 1;
     else console.log(typed);
   } else if (process.argv[2] === "box")

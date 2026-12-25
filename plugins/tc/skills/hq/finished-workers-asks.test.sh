@@ -30,10 +30,15 @@ gone="$gone t950 t951 t952 t953 t955"
 
 # Someone's unsent words: in a worker's input, in that of an agent it started,
 # typed as /exit goes in, and maybe under a menu. Nothing of theirs is sent or
-# stopped, the first one's server included.
+# stopped, the first one's server included, in OpenCode too.
 for each in typing:t922 typing-child:t924 joining:t926 menu:t927; do
   name=${each%:*}
   worktree "$name"; worker "${each#*:}" "$name" "$tmp/wt/$name" claude-code done
+  close "$name" "Done. Pushed."
+done
+for each in oc-typing:t930 oc-menu:t931; do
+  name=${each%:*}
+  worktree "$name"; worker "${each#*:}" "$name" "$tmp/wt/$name" opencode idle
   close "$name" "Done. Pushed."
 done
 server t923 t922 "$tmp/wt/typing"
@@ -41,8 +46,9 @@ terminals=$(jq -c --arg c "$tmp/main" '. + [{address: "t925", name: "asked-by-it
 printf 'also fix the nav' >"$stub/box-t922"
 printf 'and the footer' >"$stub/box-t925"
 printf 'wait, ' >"$stub/joins-t926"
-touch "$stub/menu-t927"
-kept="$kept t922 t923 t924 t925 t927"
+printf 'try it on the phone too' >"$stub/box-t930"
+touch "$stub/menu-t927" "$stub/menu-t931"
+kept="$kept t922 t923 t924 t925 t927 t930 t931"
 
 # The landed worker's commits reach main rebased, the empty one each worktree starts with too.
 git -C "$tmp/main" cherry-pick landed >/dev/null 2>&1
@@ -74,12 +80,12 @@ printf '%s\n' "$out" | grep -A2 '^      ended landed (t950)' | grep -q "^       
 [ "$(cat "$stub/box-t922" "$stub/box-t925" "$stub/box-t926")" = "also fix the navand the footerwait, " ] && [ ! -e "$stub/sent-t926" ] &&
   ! printf '%s\n' "$log" | grep -qE "^(kill|rm) t926$" ||
   { echo "FAIL  words typed before /exit, or as it goes in, are neither sent nor lost"; failed=1; }
-for case in "typing|: words wait unsent in the input of t922" "typing-child|: words wait unsent in the input of t925" "joining|not ended: joining has words unsent" "menu|or it can't be read"; do
+for case in "typing|: words wait unsent in the input of t922" "typing-child|: words wait unsent in the input of t925" "joining|not ended: joining has words unsent" "menu|or it can't be read" "oc-typing|: words wait unsent in the input of t930" "oc-menu|or it can't be read"; do
   printf '%s\n' "$out" | grep -A1 "^[a-z]* *${case%%|*} (" | grep -q "${case#*|}" || { echo "FAIL  --apply says unsent words kept ${case%%|*} open"; failed=1; }
 done
 grep -q "^t922$(printf '\t')3$(printf '\t')0$(printf '\t')0$(printf '\t')words wait unsent" "$state/kept" || { echo "FAIL  and notes it for wait-guard.sh"; failed=1; }
 # By hand, words still keep a session, and a menu doesn't.
 quit() { bash "$(dirname "$script")/quit.sh" "$@"; }
-[ "$(quit t922 1)" = typed ] && [ "$(quit t927 1)" = killed ] && ! grep -q "^\(kill\|keys\) t922" "$stub/log" ||
+[ "$(quit t922 1)$(quit t930 1)" = typedtyped ] && [ "$(quit t927 1)$(quit t931 1)" = killedkilled ] && ! grep -qE "^(kill|keys) t9(22|30)" "$stub/log" ||
   { echo "FAIL  quit.sh by hand leaves unsent words, and ends one with a menu open"; failed=1; }
 finish

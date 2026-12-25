@@ -20,10 +20,10 @@
 #
 # Prints "exited" when the session quit on /exit, else "killed".
 #
-# Words someone left unsent in a Claude Code session's input would go out with
-# /exit, or be lost to hc kill, so a session with any is left open: this prints
-# "typed" and exits 3. --look only says so, and exits 0 when nothing waits
-# there or the terminal runs something else.
+# Words someone left unsent in a Claude Code or OpenCode session's input would go
+# out with /exit, or be lost to hc kill, so a session with any is left open: this
+# prints "typed" and exits 3. --look only says so, also when it can't read the
+# input, and exits 0 when nothing waits there or the terminal runs something else.
 #
 # --to-shell is for restart.sh: the session quits and the shell it was started
 # from stays, so nothing is ever killed. It prints "exited" once the session is
@@ -146,8 +146,10 @@ read_it() {
   exit 3
 }
 
-# Reads the words waiting in a Claude Code session's input into $words, as the
-# sidebar's Close finished does. Fails when no input shows.
+has_input() { [ "$app" = claude-code ] || [ "$app" = opencode ]; }
+
+# Reads the words waiting in such a session's input into $words, as the
+# sidebar does. Fails when no input shows.
 read_words() {
   local paint watch size part last="" status LC_ALL=C
   words=""
@@ -181,7 +183,7 @@ leave_typed() {
 kill_it() {
   [ -z "$pid" ] || { echo stayed; exit 3; }
   # A leftover /exit is this script's own.
-  [ "$app" != claude-code ] || ! read_words || [ -z "$words" ] || [ "$words" = /exit ] || leave_typed
+  ! has_input || ! read_words || [ -z "$words" ] || [ "$words" = /exit ] || leave_typed
   local id=""
   [ "$app" != claude-code ] || [ -n "$QUIT_NO_UNLIST" ] || ! listed "$(pid_now)" || id=$(session_of "$(pid_now)")
   [ -z "$turn" ] || read_it
@@ -197,11 +199,12 @@ kill_it() {
 
 read_it
 if [ -n "$look" ]; then
-  [ "$app" != claude-code ] || { read_words && [ -z "$words" ]; } || leave_typed
+  ! has_input || { read_words && [ -z "$words" ]; } || leave_typed
   exit 0
 fi
 # Typed into a session mid-turn, /exit would wait in its queue or reach the
 # turn as a message, so only an idle or done one gets it.
+[ "$app" != opencode ] || [ -z "$turn" ] || read_words || leave_typed
 [ "$app" = claude-code ] || kill_it
 [ "$state" = idle ] || [ "$state" = done ] || kill_it
 

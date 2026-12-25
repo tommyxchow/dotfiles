@@ -45,7 +45,8 @@ mkdir -p "$stub/bin" "$state/closes"
 # reached it while --apply was stopping its leftovers. attach draws a terminal's
 # input box with the words in $stub/box-<terminal>, which keys change, and enter
 # moves to sent-<terminal>. $stub/joins-<terminal> holds words someone types
-# just before the next keys, and $stub/menu-<terminal> hides the box.
+# just before the next keys, and $stub/menu-<terminal> hides the box. An OpenCode
+# terminal, marked by $stub/opencode-<terminal>, draws its own kind of box.
 # It uses bash alone where it can, since a run asks it many times over.
 cat >"$stub/bin/hc" <<'EOF'
 #!/bin/bash
@@ -102,7 +103,9 @@ case "$1" in
   attach) # --observe <terminal>
     rule=──────────────────────────────
     read_all "$STUB/box-$3"
-    if [ -f "$STUB/menu-$3" ]; then echo "Pick a model"; else printf '%s\n❯ %s\n%s\n' "$rule" "$REPLY" "$rule"; fi
+    if [ -f "$STUB/menu-$3" ]; then echo "Pick a model"
+    elif [ -f "$STUB/opencode-$3" ]; then printf '  ┃  \n  ┃  %s\n  ┃  \n  ┃  Build · a model\n  ╹%s\n' "${REPLY:-Ask anything… \"Fix a TODO\"}" "${rule//─/▀}"
+    else printf '%s\n❯ %s\n%s\n' "$rule" "$REPLY" "$rule"; fi
     : >"$STUB/painted-$$"
     exec sleep 30 ;;
 esac
@@ -197,6 +200,7 @@ add() { if [ "$terminals" = "[]" ]; then terminals="[$1]"; else terminals="${ter
 # worker <address> <name> <cwd> <agent> <status>
 worker() {
   local cwd=${3//\\/\\\\} # One is in the C:\ form.
+  [ "$4" != opencode ] || : >"$stub/opencode-$1"
   add "{\"address\":\"$1\",\"name\":\"$2\",\"cwd\":\"$cwd\",\"agent\":\"$4\",\"status\":\"$5\",\"turn\":3,\"parent\":\"t1\"}"
 }
 # server <address> <parent> <cwd>: a terminal running no agent. hc names its
