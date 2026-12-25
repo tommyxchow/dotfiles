@@ -385,7 +385,7 @@ export class Groups {
     const wide = Math.min(column, room.wide - left - counted - (strip ? strip + INSET : 0) - 2 * INSET),
       lines = Math.max(1, ...said.map((one) => (one ? Math.ceil((textPx(one, TEXT) * 1.05) / wide) : 1)));
     const small = (i, k) => {
-      const { path, size } = picture(i),
+      const { path, size, clip } = picture(i),
         { wide, high } = sizes[k],
         copy = this.smallOf(path, size, cx),
         on = k === nth,
@@ -421,6 +421,20 @@ export class Groups {
                 .border_color(t.border)
                 .bg(t.selected)
                 .child((copy ? image(copy).rounded(3) : div()).w(wide - 2).h(high - 2)),
+            )
+            .children(
+              clip
+                ? [
+                    h_flex()
+                      .absolute()
+                      .top(0)
+                      .left(0)
+                      .size_full()
+                      .items_center()
+                      .justify_center()
+                      .child(svg("mods/tc-docs/play.svg").size(14).text_color("#ffffff")),
+                  ]
+                : [],
             )
             .children(
               comment ? [badge(t, svg("mods/tc-docs/message-square-fill.svg").size(10).text_color(t.foreground))] : [],

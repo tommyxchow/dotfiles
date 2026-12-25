@@ -80,7 +80,7 @@ export function ringOf(t, id, { x, y, wide, high }, { shape, open = false, sent 
 }
 
 // What a drag over a picture does, for the tooltip that says you can (shared/tip-face.js): the pointer goes over an area once, and the pin
-// for its comment comes up. Drawn, since Herdr shows only the first frame of an animated picture. With less motion asked for,
+// for its comment comes up. Drawn, since an animated picture would go round for as long as it's there. With less motion asked for,
 // or with a tooltip right before it, it's the end of that at once.
 const DRAG = { x: 64, y: 22, wide: 104, high: 44 },
   DRAGS = { duration: 600, delay: 150, easing: "ease-in-out" },

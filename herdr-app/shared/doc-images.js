@@ -4,7 +4,7 @@
 import { appHome } from "herdr";
 import * as fs from "fs/promises";
 import { isDark } from "./look.js";
-import { hash, resolvePath, imageSize, isLightCopy } from "./markdown.js";
+import { hash, resolvePath, imageSize, isLightCopy, isVideo } from "./markdown.js";
 import { SLOW } from "./skeleton.js";
 
 // Pages share each job. One that closes stops its script midway and the job never ends, so another
@@ -51,8 +51,8 @@ export async function pictureIn(copy, src, from, sleep, tell) {
 
 // Copies go to `name` in Herdr's folder, which each mod has one of, since it starts empty each
 // time Herdr does. Copies made since stay, because another open page may still be drawing one, and so do those `keeps` names,
-// for a page that draws what it had before a reload.
-export function imageCopier(name, keeps = () => []) {
+// for a page that draws what it had before a reload. `video` makes a video's first frame, for a page that can play one.
+export function imageCopier(name, keeps = () => [], video = null) {
   const dir = () => `${appHome().replace(/\\/g, "/")}/${name}`,
     jobs = new Map();
   const empty = async () => {
@@ -87,7 +87,14 @@ export function imageCopier(name, keeps = () => []) {
     const path = resolvePath(src, from),
       ext = pictureKind(path);
     // Reading `//host/share` would sign in to that host, just from opening the page.
-    if (!ext || path.startsWith("//")) return null;
+    if (path?.startsWith("//")) return null;
+    if (video && isVideo(path)) {
+      await once(jobs, "", empty, sleep);
+      const found = await video(path, name);
+      if (found) sizes.set(path, found.size);
+      return found;
+    }
+    if (!ext) return null;
     const bytes = await fs.readFile(path),
       size = imageSize(bytes);
     if (size) sizes.set(path, size);

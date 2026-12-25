@@ -37,6 +37,7 @@ import { together } from "./shared/carry-on.js";
 import { DOC_LIST, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
 import { oneRead, read as readShared, write } from "./shared/one-read.js";
 import { tellOrWrite, toldKept, withoutTime } from "./shared/tell.js";
+import { firstFrame } from "./clip.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { folders, keyOf, slash } from "./shared/docs-open.js";
 import { job } from "./shared/stalls.js";
@@ -875,7 +876,7 @@ export function lookedAt(key) {
   localStorage.setItem("looked", JSON.stringify({ ...lookedTimes(), [key]: Date.now() }));
 }
 
-export const copyImage = imageCopier("docs-images");
+export const copyImage = imageCopier("docs-images", undefined, firstFrame);
 
 export const folderThere = (dir) =>
   fs.readdir(dir).then(

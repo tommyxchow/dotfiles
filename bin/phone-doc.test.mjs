@@ -156,6 +156,14 @@ test("every picture of a group is in the PDF with its own words, since nothing c
   assert.deepEqual(warnings, []);
 });
 
+test("a video is its first frame, and says that it's one", () => {
+  write("docs/a task/walk.mp4", "nothing that can be played");
+  const { html, warnings } = body("![A walk](walk.mp4)");
+  assert.match(html, /<figure><img src="data:image\/[^>]*><figcaption>Video\. A walk<\/figcaption>/);
+  assert.deepEqual(warnings, []);
+  assert.match(body("| Walk |\n|---|\n| ![A walk](walk.mp4) |").html, /<img [^>]*><i>Video<\/i>/);
+});
+
 test("a web picture is only a link, so nothing is fetched", () => {
   const { html } = body("![Chart](https://example.com/x.png)");
   assert.ok(html.includes('<a href="https://example.com/x.png">Chart</a>') && !html.includes("<img"));

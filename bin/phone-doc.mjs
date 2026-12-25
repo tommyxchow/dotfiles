@@ -7,12 +7,14 @@
 // wide, about a large iPhone, so nothing breaks across pages. A question's options carry its number,
 // like 38a, since that's what gets typed back. Pictures go in only from ~/docs or from the doc's own folder, and
 // nothing is fetched from the web. What was left out is said on the page and as a WARN line.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { lengthOf } from "../herdr-app/mods/tc-docs/clip-size.js";
 import { shownLetter } from "../herdr-app/shared/decision.js";
-import { codeOf, headless, imagesIn, pageOf, resolvePath } from "../herdr-app/shared/markdown.js";
+import { codeOf, headless, imagesIn, isVideo, pageOf, resolvePath } from "../herdr-app/shared/markdown.js";
 import { questionsIn } from "../herdr-app/shared/questions.js";
 import { fontCss } from "../plugins/tc/skills/uat/picture.mjs";
 import { isMain, launchChrome } from "../plugins/tc/skills/uat/walk.mjs";
@@ -191,6 +193,29 @@ const within = (file, folder) => {
   const rest = path.relative(folder, file);
   return rest !== "" && !rest.startsWith("..") && !path.isAbsolute(rest);
 };
+// Nothing plays in a PDF, so a video is its first frame there, made by what makes it for Docs.
+function firstFrame(file) {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "phone-doc-")),
+    script = fileURLToPath(new URL("../herdr-app/mods/tc-docs/clip.mjs", import.meta.url));
+  try {
+    const said = execFileSync(process.execPath, [script, "first", file, folder], {
+      encoding: "utf8",
+      timeout: 40_000,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const { name, seconds } = JSON.parse(said),
+      bytes = fs.readFileSync(path.join(folder, name));
+    return {
+      data: `data:image/${KINDS[path.extname(name).slice(1)]};base64,${bytes.toString("base64")}`,
+      says: seconds ? `Video, ${lengthOf(seconds)}` : "Video",
+    };
+  } catch {
+    return { why: "a video that can't be read" };
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+}
 // A picture's bytes as an address the page can hold, or why it isn't there. The path is checked as written before
 // the disk is touched, and a link on the disk isn't followed, since only looking at //host/share signs in to that host.
 export function picture(src, doc, docs) {
@@ -204,11 +229,12 @@ export function picture(src, doc, docs) {
       ];
   const full = named && path.resolve(named),
     folder = named && [path.dirname(doc), docs].find((one) => within(full, one));
-  if (!kind || !folder) return { why: "outside ~/docs and the doc's folder" };
+  if (!(kind || isVideo(named)) || !folder) return { why: "outside ~/docs and the doc's folder" };
   try {
     let at = folder;
     for (const part of path.relative(folder, full).split(path.sep))
       if (fs.lstatSync((at = path.join(at, part))).isSymbolicLink()) return { why: "behind a link to somewhere else" };
+    if (isVideo(named)) return firstFrame(full);
     return { data: `data:image/${kind};base64,${fs.readFileSync(full).toString("base64")}` };
   } catch {
     return { why: "not found" };
@@ -249,11 +275,13 @@ export function pageFor(file, { docs = path.join(os.homedir(), "docs"), fonts = 
     title = own ?? path.basename(file, path.extname(file)),
     warnings = [];
   const asked = new Map(questionsIn({ blocks }).flatMap(({ id, options }) => options.map((o) => [o.at, { ...o, id }])));
-  const counted = new Set();
+  const counted = new Set(),
+    videos = new Map(); // What each says of itself, under its frame.
   let verdict = false,
     pictures = 0;
   const shot = (src, alt) => {
-    const { data, why } = picture(src, file, docs);
+    const { data, why, says } = picture(src, file, docs);
+    if (says) videos.set(src, says);
     if (/^data:image\/(?:png|jpeg|gif|webp);/.test(data ?? "") && !counted.has(data)) {
       counted.add(data);
       pictures += (data.length - data.indexOf(",") - 1) * 0.75;
@@ -271,11 +299,17 @@ export function pageFor(file, { docs = path.join(os.homedir(), "docs"), fonts = 
       return `<h${level}>${inline(words)}</h${level}>`;
     }
     if (block.kind === "code") return code(block);
-    if (block.kind === "table") return table(block, (src, alt) => shot(src, alt) || `<i>${gone(alt)}</i>`);
+    if (block.kind === "table")
+      return table(block, (src, alt) => {
+        const drawn = shot(src, alt),
+          says = videos.get(src);
+        return drawn ? drawn + (says ? `<i>${says}</i>` : "") : `<i>${gone(alt)}</i>`;
+      });
     if (block.kind === "image") {
-      const drawn = shot(block.src, block.alt);
+      const drawn = shot(block.src, block.alt),
+        says = [videos.get(block.src), block.alt].filter(Boolean).map(inline).join(". ");
       return drawn
-        ? `<figure>${drawn}${block.alt ? `<figcaption>${inline(block.alt)}</figcaption>` : ""}</figure>`
+        ? `<figure>${drawn}${says ? `<figcaption>${says}</figcaption>` : ""}</figure>`
         : `<p class="gone">${gone(block.alt)}</p>`;
     }
     if (/<img\b/i.test(block.text.replace(/`[^`]*`/g, "")))

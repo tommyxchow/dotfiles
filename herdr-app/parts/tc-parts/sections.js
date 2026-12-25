@@ -39,6 +39,7 @@ import { SMALL_THINGS } from "./small.js";
 import { ROOM, placed } from "./zoom.js";
 import DocsMod from "./docs/main.js";
 import { aboutOf } from "./docs/about.js";
+import { Clips } from "./docs/clip.js";
 import { Groups, groupAt, roomOf } from "./docs/groups.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
 import { Inbox } from "./side/inbox.js";
@@ -1892,6 +1893,28 @@ const LIGHT = {
           return (nth) => group[nth ? 1 : 0];
         },
       },
+    ),
+    part(
+      "A video in a doc, before it plays",
+      (t, v) => {
+        const [[name, width, height]] = SKIES,
+          wide = READING / 2,
+          high = Math.round((wide * height) / width),
+          path = `mods/tc-docs/light-${name}.svg`;
+        return [
+          ["With less motion asked for, as this sheet always has it", { seconds: 8, sound: true, file: "sky.mp4" }],
+          ["With no ffmpeg on the computer, so its length isn't known", { seconds: null, file: "sky.mov" }],
+        ].map(([says, clip], i) => [
+          says,
+          v.made.frame(
+            t,
+            div().w(wide).h(high).child(image(path).rounded(7).w(wide).h(high)),
+            { id: `sky-${i}`, path, wide, high, clip },
+            none,
+          ),
+        ]);
+      },
+      { make: () => new Clips() },
     ),
   ],
 };

@@ -254,6 +254,7 @@ import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, WHOLE, anchorOf, placeOf } from "./comment-store.js";
 import { commentsOn, openOn, unsentOn } from "./shared/doc-comments.js";
 import { BUBBLE, FILLED } from "./shared/comments.js";
+import { Clips } from "./clip.js";
 import { Groups, groupAt, roomOf, seatOf } from "./groups.js";
 import { Pictures } from "./pictures.js";
 import { DRAGGED, PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
@@ -323,6 +324,7 @@ import {
   quoteLink,
   sectionLink,
   sectionOf,
+  isVideo,
 } from "./shared/markdown.js";
 import { setReadingFont, takeOverFont } from "./shared/reading-font.js";
 import {
@@ -780,6 +782,7 @@ export default class Docs extends View {
       trying(() => this.goOnFrom(earlier("page", this).findLast((page) => page.active === this.active)));
       this.arrivesUntil = 0; // When the page that's coming in is there.
       this.groups = new Groups();
+      this.clips = new Clips();
       this.zoomed = null;
       this.marking = { on: false, shape: "box" };
       this.leaving = null;
@@ -2067,6 +2070,7 @@ export default class Docs extends View {
     this.resting.here.clear();
     this.cards.reset();
     this.pictures.leave(cx);
+    this.clips.leave();
     if (this.rowMenu.open) this.rowMenu.setOpen(false, cx); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
     this.unrolled = null; // Its list is as it is from the start.
     this.pieces.of = null; // Another place on it isn't someone scrolling there.
@@ -4180,9 +4184,10 @@ export default class Docs extends View {
 
   // The first one there is to see, or -1.
   firstPicture(doc) {
-    const first = doc.blocks.findIndex((b) => b.kind === "image"),
+    const first = doc.blocks.findIndex((b) => b.kind === "image" && !isVideo(b.src)),
       group = first < 0 ? null : groupAt(doc, first);
-    return group ? this.groups.shown(doc, group) : first;
+    const shown = group ? this.groups.shown(doc, group) : first;
+    return isVideo(doc.blocks[shown]?.src) ? first : shown;
   }
   // The doc's first image, as a click on it would, or at a scale.
   enlarge(doc, scale) {
@@ -8198,11 +8203,12 @@ export default class Docs extends View {
   }
   // The page's pictures and which one is enlarged, as { at, all }.
   among({ blocks, index }) {
-    const all = picturesIn(blocks);
+    const all = picturesIn(blocks).filter(({ block }) => !isVideo(block.src));
     return { all, at: all.findIndex((one) => one.index === index) };
   }
   // A picture's box in a doc or a report, with its copy button and right-click menu.
-  framed(t, el, { id, path, src, wide, high, opens }, doc) {
+  framed(t, el, { id, path, src, wide, high, opens, clip }, doc) {
+    if (clip) return this.clips.frame(t, el, { id, path, wide, high, clip }, (...asked) => this.pictures.ask(...asked));
     return this.pictures.frame(t, el, { id, path, file: resolvePath(src, doc.path) }, { wide, high, opens });
   }
   // The same for the enlarged one, whose button is in its bar.

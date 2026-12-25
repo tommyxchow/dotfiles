@@ -818,7 +818,7 @@ export function drawPiece(
     );
   }
   if (block.kind === "image") {
-    const { path, size, loading, slow = false, came = true } = forTheme(picture(block), t);
+    const { path, size, loading, clip, slow = false, came = true } = forTheme(picture(block), t);
     if (!path && !loading && !group)
       return div()
         .w(width)
@@ -866,6 +866,7 @@ export function drawPiece(
                 id,
                 path,
                 src: block.src,
+                clip, // What's known of a video, whose first frame this is.
                 wide: shown,
                 high: size && (room?.high ?? (shown * size.height) / size.width),
                 opens: Boolean(openPicture),
@@ -892,7 +893,7 @@ export function drawPiece(
           out,
         }),
       )
-      .when(Boolean(openPicture && path), (e) =>
+      .when(Boolean(openPicture && path && !clip), (e) =>
         e.cursor_pointer().on_click((_e, cx) => {
           openPicture({ path, size, alt: block.alt, id }, cx);
           cx.notify();

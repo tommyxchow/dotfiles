@@ -115,3 +115,19 @@ test("a picture taken again at the same width and another height has its new roo
   assert.deepEqual(told, [900]);
   globalThis.tcPictureSizes.clear();
 });
+
+test("a video on another computer is never looked at, since that would sign in there", async () => {
+  host.reset({ appHome: tempFolder("doc-images-") });
+  const { imageCopier } = await loadMod("../shared/doc-images.js"),
+    asked = [],
+    copy = imageCopier(
+      "docs-images",
+      undefined,
+      async (path) => (asked.push(path), { path: "a.jpg", size: null, clip: {} }),
+    );
+  const at = (src) => copy(src, "C:/docs/plan.md", async () => {});
+  assert.equal(await at("//host/share/x.mp4"), null);
+  assert.deepEqual(asked, []);
+  assert.equal((await at("x.mp4")).path, "a.jpg");
+  assert.deepEqual(asked, ["C:/docs/x.mp4"]);
+});

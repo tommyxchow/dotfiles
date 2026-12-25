@@ -864,3 +864,6 @@ export function imageSize(b) {
   }
   return null;
 }
+
+// A video in a doc is written as a picture is. Docs plays one (tc-docs/clip.js), and a PDF has its first frame.
+export const isVideo = (path) => /\.(?:mp4|m4v|mov|webm|mkv)$/i.test(path ?? "");

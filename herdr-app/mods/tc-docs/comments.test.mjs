@@ -2258,3 +2258,33 @@ test("the pictures that don't show are still read after the docs were looked at 
   }
   assert.ok([id("tall"), id("small")].every((one) => docs.images.has(one) && !docs.images.get(one)?.loading));
 });
+
+test("a video plays through a save of its doc, and stops when you go to another", async () => {
+  const VIDEO = "# Walk\n\nWords.\n\n![A walk](walk.mp4)\n\nMore words.\n",
+    page = await open({ body: VIDEO }),
+    { docs, cx } = page,
+    list = host.state.exec;
+  let asked = 0;
+  host.state.exec = async (program, args, ...more) => {
+    if (!args?.some((one) => `${one}`.endsWith("clip.mjs"))) return list(program, args, ...more);
+    asked++;
+    const said = { name: "walk.jpg", seconds: 8, width: 1280, height: 720, sound: true };
+    return args.includes("first") ? { code: 0, stdout: JSON.stringify(said), stderr: "" } : new Promise(() => {});
+  };
+  docs.images.clear();
+  for (let i = 0; i < 5; i++) {
+    page.draw();
+    await settle();
+  }
+  assert.ok(asked, "the first frame was asked for");
+  const play = findAll(page.draw(), (el) => `${el.elementId ?? ""}`.startsWith("clip-play-"));
+  assert.equal(play.length, 1);
+  play[0].handlers.on_click({}, cx);
+  const { now } = docs.clips;
+  assert.ok(now);
+  await page.save(VIDEO.replace("Words.", "Other words.\n\nAnd more."));
+  page.draw();
+  assert.equal(docs.clips.now, now);
+  docs.show("~/.claude/plans/other.md", cx);
+  assert.equal(docs.clips.now, null);
+});
