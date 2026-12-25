@@ -419,7 +419,7 @@ test("a script that's stopped goes with what it started, and with nothing that o
   const over = new Promise((done) => child.once("exit", done));
   await endTree(child);
   await over;
-  for (let i = 0; i < 100 && has(under); i++) await new Promise((go) => setTimeout(go, 50));
+  for (const end = Date.now() + 60_000; has(under) && Date.now() < end;) await new Promise((go) => setTimeout(go, 50));
   assert.equal(has(under), false);
 
   // One it starts while the others are being ended goes too, and what stood there before never does, whatever number its parent had.

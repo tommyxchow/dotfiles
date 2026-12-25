@@ -95,25 +95,34 @@ test("it says what to do when the panels don't start afresh or one doesn't come 
 
 test("an install lets what's being sent from Docs, the Inbox or Changes get there first, for a while", async () => {
   const app = tempFolder("sent-"),
+    at = { now: 1_800_000_000_000 },
     keep = (all) => writeFileSync(join(app, "shared.json"), JSON.stringify(all)),
-    took = async (most = 400) => {
-      const began = performance.now();
-      await sent(app, most, 20);
-      return performance.now() - began;
+    // How long it waited, on a clock that moves only while it does. What's being sent gets there after `gone`.
+    took = async (gone = Infinity) => {
+      const began = at.now;
+      await sent(app, {
+        clock: () => at.now,
+        rest: async (ms) => {
+          at.now += ms;
+          if (at.now - began >= gone) keep({});
+        },
+      });
+      return at.now - began;
     };
-  assert.ok((await took()) < 100, "with nothing kept yet");
-  keep({ "tc.docs.answers": { a: { sending: Date.now() - 90_000 }, b: {} }, "tc.side.answers": { sending: {} } });
-  assert.ok((await took()) < 100, "one from long ago is over");
-  for (const all of [
-    { "tc.docs.answers": { a: { sending: Date.now() } } },
-    { "tc.side.answers": { sending: { hq: Date.now() } } },
-    { "tc.changes.sending": { "C:/app": Date.now() } },
-    { "tc.failures": { "https://ci/1": { at: Date.now(), state: "going" }, "https://ci/2": { at: 1, state: "gone" } } },
+  assert.equal(await took(), 0, "with nothing kept yet");
+  keep({ "tc.docs.answers": { a: { sending: at.now - 90_000 }, b: {} }, "tc.side.answers": { sending: {} } });
+  assert.equal(await took(), 0, "one from long ago is over");
+  for (const sending of [
+    (now) => ({ "tc.docs.answers": { a: { sending: now } } }),
+    (now) => ({ "tc.side.answers": { sending: { hq: now } } }),
+    (now) => ({ "tc.changes.sending": { "C:/app": now } }),
+    (now) => ({
+      "tc.failures": { "https://ci/1": { at: now, state: "going" }, "https://ci/2": { at: 1, state: "gone" } },
+    }),
   ]) {
-    keep(all);
-    assert.ok((await took()) >= 390, "it doesn't wait for good");
-    setTimeout(() => keep({}), 150);
-    const waited = await took(5000);
-    assert.ok(waited >= 140 && waited < 3000, `it goes on once that has gone (${waited})`);
+    keep(sending(at.now));
+    assert.equal(await took(), 30_000, "it doesn't wait for good");
+    keep(sending(at.now));
+    assert.equal(await took(4000), 4000, "it goes on once that has gone");
   }
 });
