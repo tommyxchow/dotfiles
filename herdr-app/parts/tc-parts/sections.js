@@ -874,6 +874,41 @@ const FLOATS = {
       ],
       { make: () => Object.assign(new HoverCards(), { on: "hovered", warm: true, up: true }) },
     ),
+    part(
+      "Hover card of a row in a card",
+      (t, v) => [
+        [
+          "The list is a card itself, and stays up beside the row's",
+          v.made.outer.list("cell", h_flex().id("cell").h(28).child("A cell"), "top_left", () =>
+            v_flex()
+              .ml(60)
+              .w(200)
+              .p(12)
+              .rounded(lookOf(t).box)
+              .bg(t.popover)
+              .map(raised.menu)
+              .child(
+                v.made.inner.card(
+                  "in-list",
+                  t,
+                  h_flex().id("in-list").h(28).child("A row"),
+                  () => div().child("What the row has no room for."),
+                  { beside: true },
+                ),
+              ),
+          ),
+        ],
+        ["", div().h(110)],
+      ],
+      {
+        make: () => {
+          const outer = Object.assign(new HoverCards(), { on: "cell", warm: true, up: true }),
+            inner = new HoverCards();
+          inner.standIn(outer);
+          return { outer, inner: Object.assign(inner, { on: "in-list", warm: true, up: true }) };
+        },
+      },
+    ),
   ],
 };
 
