@@ -298,13 +298,9 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   this" examples that show the positive shape. An audit that finds these is
   looking at a decision, not drift.
 
-- **Two lines in `.claude/CLAUDE.md` look like duplicates and are not.**
-  The Communication hatch ("Break any of these rules...") is not a copy of
-  the preamble: the preamble asks for a why, and for a wording deviation that
-  why is the meta commentary the line on caveats and mentions of these rules bans.
-  And the subagents line stays even though Claude Code's Agent tool says not
-  to spawn unless asked; that note is about cost on the plan, and the file
-  overrides harness defaults.
+- **The subagents line in `.claude/CLAUDE.md` looks like a duplicate and is not.**
+  Claude Code's Agent tool says not to spawn unless asked; that note is about cost
+  on the plan, and the file overrides harness defaults.
 
 - **The two Next.js lines stay in `.claude/CLAUDE.md`.** An audit proposed
   moving them to next-template's AGENTS.md, since a stack rule in a
