@@ -7,7 +7,8 @@ import { sendWords, solidButton } from "./shared/buttons.js";
 import { LETTER, letterBox } from "./shared/choice-letter.js";
 import { count } from "./shared/format.js";
 import { HOME_ANSWERS, PRESS_SHOWS } from "./shared/home-data.js";
-import { textPx, wordLines } from "./shared/lines.js";
+import { REASON_LINES } from "./shared/decision.js";
+import { linesOf, textPx, wordLines } from "./shared/lines.js";
 import { TEXT, lookOf, mix, nested } from "./shared/look.js";
 import { NO_FILL, PICK, lights } from "./shared/motion.js";
 import { goingTo, iconPx, namedLines } from "./shared/session-line.js";
@@ -16,7 +17,7 @@ import { tipOn } from "./shared/tip.js";
 import { edgeRed } from "./glow.js";
 
 const ROW = 38,
-  // Where the reason has no room beside the answer, it goes under it. An answer with none that's long has up to MOST lines.
+  // Where the reason has no room beside the answer, it goes under it, on lines of its own. A long answer has up to MOST lines.
   TALL = 54,
   GAP = 6,
   PAD = 9,
@@ -24,8 +25,6 @@ const ROW = 38,
 const MOST = 4;
 // How much wider an answer is than the regular weight that textPx measures.
 const MEDIUM = 1.06;
-// The least of a reason that's worth reading beside its answer.
-const REASON = 140;
 const TAG = "Recommended",
   TAG_PX = Math.ceil(textPx(TAG, TEXT));
 // The least of an answer that's worth reading beside what's at its end.
@@ -79,7 +78,7 @@ export function answerRows(t, name, answer, room, press, done = false, shows = (
     named = sendPx(`Send to ${to}`) + iconPx(app),
     names = textPx(to, TEXT) <= WHO && inner - named >= LEAST,
     plain = names ? named : sendPx("Send"),
-    // In a narrow pane "Recommended" goes under the answer, and a reason is in the tooltip.
+    // In a narrow pane "Recommended" goes under the answer.
     slim = inner - Math.max(TAG_PX, plain) < LEAST;
   // As much room whether it's picked or not, so a press moves nothing.
   const most = inner - (slim ? plain : Math.max(TAG_PX, plain));
@@ -91,17 +90,15 @@ export function answerRows(t, name, answer, room, press, done = false, shows = (
         const id = `${name}-answer-${letter}`,
           on = picked === letter,
           px = Math.ceil(textPx(says, TEXT) * MEDIUM),
-          beside = Boolean(why) && most - px - 10 >= REASON,
-          under = Boolean(why) && !beside && !slim,
-          both = (slim || !why) && px > most ? wordLines(says, TEXT, most / MEDIUM, MOST) : [says],
+          reason = [why, gives].filter(Boolean).join(" "),
+          beside = Boolean(reason) && !slim && textPx(reason, TEXT) <= most - px - 10,
+          both = px > most ? wordLines(says, TEXT, most / MEDIUM, MOST) : [says],
+          // As many of its lines as the Inbox has. Only a longer one has a tooltip, beside the list, so it covers nothing you weigh it against.
+          under = beside ? linesOf("", "", TEXT, most) : linesOf(why ?? "", gives || "", TEXT, most, REASON_LINES),
           tagged = slim && recommended,
-          lines = both.length + (under || tagged ? 1 : 0),
+          lines = both.length + under.first.length + under.second.length + (tagged ? 1 : 0),
           tall = lines > 1,
-          whole = slim
-            ? !why && both.join(" ") === says
-            : why
-              ? px <= most && textPx(why, TEXT) <= (beside ? most - px - 10 : most)
-              : both.join(" ") === says;
+          whole = both.join(" ") === says && !under.cut;
         const words = (el, words, color) => el.truncate().text_color(color).child(words),
           high = tall ? TALL + (lines - 2) * LINE : ROW,
           its = shows(letter, room - 2 * PAD - 2);
@@ -126,7 +123,7 @@ export function answerRows(t, name, answer, room, press, done = false, shows = (
               .opacity(on ? 1 : 0)
               .transition("opacity", PICK),
           )
-          .map(tipOn(t, `${id}-picked`, whole && !gives ? null : { title: says, under: [why, gives] }))
+          .map(tipOn(t, `${id}-picked`, whole ? null : { title: says, under: [why, gives] }, { aside: true }))
           .on_click((_e, cx) => {
             cx.stop_propagation();
             press?.(on ? null : letter, false, cx);
@@ -150,9 +147,9 @@ export function answerRows(t, name, answer, room, press, done = false, shows = (
                     ),
                   )
                   .when(tagged, (el) => el.child(words(div(), TAG, t.muted)))
-                  .when(Boolean(why) && !slim, (el) =>
-                    el.child(words(beside ? div().flex_1().min_w(0) : div(), why, t.muted)),
-                  ),
+                  .when(beside, (el) => el.child(words(div().flex_1().min_w(0), reason, t.muted)))
+                  .children(under.first.map((line) => words(div(), line, t.muted)))
+                  .children(under.second.map((line) => words(div(), line, lookOf(t).faint))),
               )
               .when(on, (el) =>
                 el.child(

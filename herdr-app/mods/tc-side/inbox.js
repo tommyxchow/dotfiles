@@ -836,7 +836,9 @@ export class Inbox {
     return {
       answer: {
         options: ask.options.map((option) => {
-          const { why, drops } = reasonOf((option.label && option.why) || "");
+          // One with no name goes by its first sentence, and has the rest under it.
+          const whole = option.more ?? option.why ?? "",
+            { why, drops } = reasonOf(option.label ? whole : whole.slice(option.why?.length).trim());
           return {
             letter: option.letter,
             name: capital(named(option)),

@@ -613,6 +613,30 @@ test("in a narrow pane the answers keep room for their words", async () => {
   assert.equal(style(row(), "h"), tall, "a pick moves nothing");
 });
 
+test("an answer has its whole reason under it, in a narrow pane too, and only a longer one has a tooltip", async () => {
+  const why =
+      "It's three boxes on one settings page. HQ then checks that the build passes and moves the branch to main.",
+    one = (more) => {
+      const item = answered("7");
+      Object.assign(item.answer.options[0], { why, gives: "You give up your own look at it.", ...more });
+      return item;
+    };
+  for (const width of [1490, 420]) {
+    const page = await mod({ ...shared(asks([one(), doc(1)]), work()), width }),
+      row = () => page.at("needs-question 7-answer-a"),
+      says = () => text(row()).replace(/\s/g, "");
+    if (width > 1000) {
+      assert.ok(says().includes(`${why}Yougiveupyourownlookatit.`.replace(/\s/g, "")));
+      assert.equal(row().tip, undefined);
+    }
+    const tall = style(row(), "h");
+    need([one({ why: `${why} ${why} ${why} ${why} ${why} ${why} ${why} ${why}` }), doc(1)]);
+    assert.match(says(), /…Yougiveupyourown/);
+    assert.ok(row().tip.includes(why));
+    assert.equal(style(row(), "h"), tall);
+  }
+});
+
 test("a button that names a session is as wide as the name takes, and no wider than its card", async () => {
   const name = "tommyxchow-home-cards-again",
     page = await mod({

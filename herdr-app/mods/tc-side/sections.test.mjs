@@ -1523,7 +1523,9 @@ test("an open question says each choice's whole reason, and only one that's cut 
   redraw(page.sections.inbox, page.cx);
   assert.match(says(), /…$/);
   assert.ok(choice().tip.includes(long));
-});
+  // On Home one with no name goes by its first sentence, and has the rest under it.
+  const bare = withReason("Send it by email. It skips the queue.");
+  Object.assign(bare.questions[0].options[0], { label: "", why: "Send it by email." });
   host.state.shared["tc.docs.questions"] = [bare];
   redraw(page.sections.inbox, page.cx);
   const [{ name, why }] = page.sections.inbox.forHome().items[0].answer.options;
