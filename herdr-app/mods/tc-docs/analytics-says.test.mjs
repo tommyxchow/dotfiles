@@ -4,8 +4,10 @@ import { loadMod } from "../../test/fake-host.mjs";
 import { empty, first, numbers } from "../../parts/tc-parts/made-up-numbers.js";
 const {
   fasterOn,
+  NORMAL,
   fasterSays,
   fullName,
+  lineOf,
   longestSays,
   mostWeeks,
   namesUnder,
@@ -15,6 +17,7 @@ const {
   usageSays,
   waitsOn,
   waitsSay,
+  whenSays,
 } = await loadMod("../mods/tc-docs/analytics-says.js");
 
 const NOW = new Date(2026, 11, 25, 16, 40).getTime(); // A Friday.
@@ -95,7 +98,7 @@ test("faster or slower is said against the stretch before, and only with enough 
     many = only(2, [30, 40, 40, 50, 60]);
   assert.equal(
     says(many),
-    "Yes. Half was live within 40m of asking, and within 1h 20m the week before. Each dot is one thing.",
+    "Yes. Half was live within 40m of asking, and within 1h 20m the week before. Press a dot to see where its time went.",
   );
   assert.match(says(many, { before: 30 }), /^No, slower\. /);
   assert.match(says(many, { before: 41 }), /^About the same\. /);
@@ -148,12 +151,39 @@ test("a month names its days by the date, and its line says month", () => {
   assert.equal(fullName(week().days[0], week()), "Saturday, December 19");
   assert.equal(fullName(week().days[6], week()), "Today, December 25");
   assert.match(usageSays(month, "who"), /The biggest day was December \d+\.$/);
-  assert.doesNotMatch(fasterSays(month), /Each dot/, "a day's dots can be more than fit");
 });
 
 test("what's read so far never says all of it before it is", () => {
   assert.equal(readSays({ left: 1, all: 1000 }), "Reading what was used, 99% so far");
   assert.equal(readSays({ left: 0, all: 0 }), "Reading what was used, 0% so far");
+});
+
+test("one thing's time line starts each part where the last ended, and says from when to when it went", () => {
+  const from = new Date(2026, 11, 23, 14, 10).getTime(),
+    it = {
+      from,
+      at: from + 125 * 60_000,
+      minutes: 125,
+      parts: [
+        ["start", 60],
+        ["build-land", 65],
+      ],
+    };
+  assert.deepEqual(
+    lineOf(it).map(({ name, from, value }) => [name, from, value]),
+    [
+      ["Waiting to start", 0, 60],
+      ["Building to live", 60, 65],
+    ],
+  );
+  assert.deepEqual(lineOf({ minutes: 9, parts: [] }), [{ name: "Asked to live", kind: "work", from: 0, value: 9 }]);
+  assert.equal(whenSays(it), "Wed 2:10pm to 4:15pm");
+  assert.equal(whenSays({ ...it, at: from + 24 * 3_600_000 }), "Wed 2:10pm to Thu 2:10pm");
+  assert.equal(whenSays({ ...it, at: from + 8 * 24 * 3_600_000 }), "December 23 2:10pm to December 31 2:10pm");
+});
+
+test("a count in the thousands has its comma, and a week of a month's its part", () => {
+  assert.deepEqual([9, 7.25, 1440].map(NORMAL.wrong.says), ["9", "7.3", "1,440"]);
 });
 
 test("with waits in the list beside it, nobody says that nothing waited", () => {
