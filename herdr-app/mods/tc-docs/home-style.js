@@ -30,15 +30,14 @@ export const SECTION = 32,
 // How many rows Home's lists have before the rest are a press away, on a short page, a usual one and a tall one. A tall
 // window has the room to read down, and on a usual one the last list still starts in sight.
 //   asks: the questions listed inside the docs that need you, all of them together.
-//   asked: your requests, by where they stand. The rest of a group is behind its heading, and what isn't started is all there, since it's the
-//     longest and nothing in it has happened yet.
+//   asked: your requests, in each group that starts open. The others are closed to a name and a count (home-asked.js).
 //   reviews: a team can be asked for dozens, and your own work comes under them.
 const ROWS = {
   asks: [0, 5, 10],
   asked: [
-    { "needs-you": 2, working: 1, today: 1, answers: 1 },
-    { "needs-you": 3, working: 2, today: 2, answers: 2 },
-    { "needs-you": 5, working: 4, next: 2, today: 4, answers: 3 },
+    { "needs-you": 2, new: 3, working: 1 },
+    { "needs-you": 3, new: 5, working: 2 },
+    { "needs-you": 5, new: 8, working: 4 },
   ],
   reviews: [2, 5, 8],
   shipped: [3, 12, 18],

@@ -9,7 +9,7 @@ import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { layout, settings, shared, window } from "herdr";
 import { Settled } from "./shared/asked-settled.js";
-import { LastLook, asked } from "./home-asked.js";
+import { ByHand, LastLook, asked } from "./home-asked.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
 import { stepOf } from "./home-hq.js";
@@ -240,22 +240,16 @@ export class HomePage {
     });
     this.allNeeds = false;
     this.looseIn = told(LOOSE) ?? null; // As it was before an update, since the sidebar still counts by it.
-    // Your requests: how many each group shows past its first few, by its id, the groups folding those away again, which are drawn till
-    // they're gone, the numbers of the requests unfolded, and of those whose long answer shows whole.
+    // Your requests: the groups you opened or closed yourself, the numbers of the requests unfolded, and of those whose long answer shows whole.
     // `copied` is the one whose words were just copied, and `settled` those you let go or marked as done here.
     this.list = {
       settled: new Settled(),
       copied: null,
-      more: new Map(),
-      shuts: new Set(),
+      hand: new ByHand(),
       open: new Set(),
       whole: new Set(),
       turn: (number, on) => this.list.open[on ? "add" : "delete"](number),
       all: (number) => this.list.whole.add(number),
-      show: (id, more) => {
-        if (more) this.list.more.set(id, more);
-        else this.list.more.delete(id);
-      },
     };
     this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
     this.made = this.awake = this.ticked = Date.now();
@@ -457,12 +451,7 @@ export class HomePage {
       knows = part !== needs || hasNeeds || over;
     return this.skeleton.part(t, part.name, knows ? el : null, {
       ready: view.log.ready,
-      // A group folding away counts as shut, since its last size comes before it's let go of.
-      whole: () =>
-        part === needs
-          ? !view.allNeeds
-          : part !== asked ||
-            !(view.list.open.size || [...view.list.more.keys()].some((id) => !view.list.shuts.has(id))),
+      whole: () => (part === needs ? !view.allNeeds : part !== asked || !view.list.open.size),
     });
   }
   drawn(t, view, part, cx, id) {

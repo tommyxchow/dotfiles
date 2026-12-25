@@ -65,7 +65,8 @@ const ORDER = [...STANDS.keys()];
 
 // A look lasts while Home is on screen in the window you're using, and going to a session and back within this is still
 // the same one. So what's new stays marked until you've been away.
-const AWAY_MS = 10 * 60_000,
+const OVER = new Set(["live", "done", "answered"]),
+  AWAY_MS = 10 * 60_000,
   SAVE_MS = 10_000,
   LOOKED = "home.looked";
 export class LastLook {
@@ -89,10 +90,17 @@ export class LastLook {
     else this.it = { ...this.it, at: now };
     localStorage.setItem(LOOKED, JSON.stringify(this.it));
   }
-  // One that was only added isn't news, since you just asked it, and neither is what you did to one yourself (`before`). One you open keeps its place and loses its dot, so no row moves
-  // under your hand.
+  // One that was only added isn't news, since you just asked it, unless it was over by then, as when HQ answers in chat and notes both at once.
+  // Neither is new wording for one nobody has started, or what you did to one yourself (`before`). One you open keeps its place and loses its
+  // dot, so no row moves under your hand.
   isNews(ask) {
-    return Number.isFinite(this.it?.since) && ask.at > this.it.since && ask.at > ask.asked && !ask.before;
+    return (
+      Number.isFinite(this.it?.since) &&
+      ask.at > this.it.since &&
+      (ask.at > ask.asked || OVER.has(ask.stands)) &&
+      ask.stands !== "next" &&
+      !ask.before
+    );
   }
   isNew(ask) {
     return this.isNews(ask) && !this.opened.has(`${ask.id} ${ask.at}`);
@@ -102,11 +110,15 @@ export class LastLook {
   }
 }
 
-// Your requests under where they stand, each group with what's new since you last looked first: { id, name, mark, many, open, shown, next, left, news }, `open` how many of them you didn't settle just now.
-// `firsts` is how many each shows at rest, and `more` how many past those the ones you opened do. `next` is how many a press adds, a few at
-// a time, since a list of hundreds takes too long to draw while the pointer moves over it. `news` says one that isn't shown is new and unread.
+// Your requests under where they stand: { id, name, mark, many, had, open, first, shown, next, left, news }, `had` what closing it by hand notes, `open` how many of them you didn't settle
+// just now, `first` how many a group shows by itself, `next` how many more a press adds, a few at a time, since a list of hundreds takes too
+// long to draw while the pointer moves over it, and `news` whether one that isn't shown is new and unread.
+// A group starts open when it needs you, holds something you haven't seen, or is at work now, and otherwise it's closed to its name and count.
+// `hand` is what you opened or closed yourself (`ByHand`), and `firsts` how many each group that starts open shows.
 export const GROUPS = [
   { id: "needs-you", name: "Needs you", mark: "blocked" },
+  // Finished and answered while you were away. They go under the closed ones once you've been away again.
+  { id: "new", name: "New since you looked", mark: "done" },
   { id: "working", name: "Being worked on", mark: "working" },
   { id: "next", name: "Not started", mark: "next" },
   { id: "later", name: "Waits for a date", mark: "next" }, // Apart, so the count over it is what could be begun now.
@@ -114,51 +126,116 @@ export const GROUPS = [
   { id: "answers", name: "Answered today", mark: "done" }, // What you asked and were told, apart from work that's done, to find it again.
   { id: "earlier", name: "Finished earlier", mark: "done" },
 ];
-const STEP = 20;
+const ENDED = ["today", "answers", "earlier"],
+  STEP = 20;
 // One you put away waits for tomorrow, beside what waits for another date.
-const groupOf = (ask, now) => (!ask.settled && isPutAway(ask) ? "later" : askGroup(ask, now));
-export function askedIn(asks, looked, firsts, more = new Map(), now = Date.now()) {
+function groupOf(ask, looked, now) {
+  if (!ask.settled && isPutAway(ask)) return "later";
+  const id = askGroup(ask, now);
+  return ENDED.includes(id) && !ask.settled && looked.isNews(ask) ? "new" : id;
+}
+
+// What you opened and closed yourself, by group. An open one is { open, more, all, at }, `more` how many past its first few, `all` for one opened
+// to its end, which stays so when another joins it. A closed one is { open, had }, what was in it by then (`keyIn`), or nothing at all where it
+// starts closed. It holds through a reload, until something new lands in the group: one you closed opens then, and one you opened is as it
+// starts again once you've been away. `shuts` has those folding away, drawn as they were till they're gone.
+const HAND = "home.groups",
+  isKept = (it, now) =>
+    it?.open === true ? Number.isFinite(it.at) && it.at <= now : it?.open === false && Array.isArray(it.had);
+export class ByHand {
+  constructor() {
+    this.shuts = new Map();
+    try {
+      const now = Date.now();
+      this.it = new Map((JSON.parse(localStorage.getItem(HAND)) ?? []).filter(([, it]) => isKept(it, now)));
+    } catch {
+      this.it = new Map();
+    }
+  }
+  get = (id) => this.it.get(id);
+  // Whether one shows more than it starts with, whose rows get views of their own.
+  get isLong() {
+    return [...this.it].some(([id, { open, more, all }]) => open && (more || all) && !this.shuts.has(id));
+  }
+  keep() {
+    const all = [...new Map([...this.it, ...this.shuts])].filter(([, it]) => it);
+    localStorage.setItem(HAND, JSON.stringify(all));
+  }
+  open(id, { more = 0, all = false } = {}) {
+    this.shuts.delete(id);
+    this.it.set(id, { open: true, more, all, at: Date.now() });
+    this.keep();
+  }
+  // Pressed again on its way shut, it's as it was.
+  stays(id) {
+    this.shuts.delete(id);
+    this.keep();
+  }
+  // `had` is null for one that starts closed.
+  close(id, had) {
+    this.shuts.set(id, had && { open: false, had });
+    this.keep();
+  }
+  closed(id) {
+    const it = this.shuts.get(id);
+    if (it) this.it.set(id, it);
+    else this.it.delete(id);
+    this.shuts.delete(id);
+  }
+  drop(id) {
+    this.it.delete(id);
+    this.keep();
+  }
+}
+// When each came to be in its group, so one that left and came back isn't the same.
+const cameTo = (id, ask) => (id === "new" ? ask.at : ask.went),
+  keyIn = (id, ask) => `${ask.number} ${cameTo(id, ask)}`;
+// A look is saved now and then, so the last one can be from a moment before the press.
+const isOver = ({ open, at, had }, id, all, looked) =>
+  open
+    ? looked.it?.since > at - SAVE_MS && all.some((ask) => cameTo(id, ask) > at)
+    : all.some((ask) => !had.includes(keyIn(id, ask)));
+
+export function askedIn(asks, looked, firsts, hand = new Map(), now = Date.now()) {
   const late = (a, b) => b.at - a.at,
     isNew = (ask) => looked.isNew(ask),
-    // A heading takes about a row's room, so it never holds back just one.
+    // A heading takes about a row's room, so an open group never holds back just one.
     upTo = (n, all) => (all - n <= 1 ? all : n);
   // Each is looked at once, since this runs in every draw and there are hundreds.
   const under = new Map(GROUPS.map(({ id }) => [id, { news: [], rest: [] }]));
-  for (const ask of asks) under.get(groupOf(ask, now))[looked.isNews(ask) ? "news" : "rest"].push(ask);
-  const groups = GROUPS.map((group) => {
+  for (const ask of asks) under.get(groupOf(ask, looked, now))[looked.isNews(ask) ? "news" : "rest"].push(ask);
+  return GROUPS.map((group) => {
     const { news, rest } = under.get(group.id),
-      all = [...news.sort(late), ...(["today", "answers", "earlier"].includes(group.id) ? rest.sort(late) : rest)],
-      first = upTo(firsts[group.id] ?? 0, all.length),
-      shown = all.slice(0, first + (more.get(group.id) ?? 0)),
+      all = [...news.sort(late), ...(ENDED.includes(group.id) ? rest.sort(late) : rest)],
+      first = firsts[group.id] ? upTo(firsts[group.id], all.length) : 0,
+      was = hand.get(group.id),
+      by = was && !isOver(was, group.id, all, looked) ? was : null,
+      shown = all.slice(0, by && !by.open ? 0 : by?.all ? all.length : first + (by?.more ?? 0)),
       left = all.length - shown.length;
     return {
       ...group,
       many: all.length,
+      had: group.id in firsts ? () => all.map((ask) => keyIn(group.id, ask)) : () => null,
       open: all.filter((ask) => !ask.settled).length,
       first,
       shown,
       next: upTo(Math.min(STEP, left), left),
       left,
       news: all.slice(shown.length).some(isNew),
+      isOver: Boolean(was && !by),
     };
   }).filter(({ many }) => many);
-  // What's from before today comes once all of today's are in sight, and till then today's heading says there's something new in it.
-  const [today, earlier] = ["today", "earlier"].map((id) => groups.find((group) => group.id === id));
-  if (!today || !earlier || today.shown.length === today.many) return groups;
-  today.news ||= earlier.news || earlier.shown.some(isNew);
-  return groups.filter((group) => group !== earlier);
 }
 
 // How many of them are still to be done, over groups that each count their own. With one of those it would say the same twice.
 export function openIn(groups) {
-  const some = groups.filter(({ id, open }) => open && !["today", "answers", "earlier"].includes(id));
+  const some = groups.filter(({ id, open }) => open && !["new", ...ENDED].includes(id));
   return some.length > 1 ? `${some.reduce((sum, { open }) => sum + open, 0)} open` : null;
 }
 
 // What's open goes with what it was in: a group that has none to fold away any more, and a request that isn't in sight.
 function tidy(list, groups) {
-  for (const id of [...list.more.keys()])
-    if (!groups.some((group) => group.id === id && group.many > group.first)) list.show(id, 0);
+  for (const { id, isOver } of groups) if (isOver) list.hand.drop(id);
   const seen = new Set(groups.flatMap(({ shown }) => shown.map(({ number }) => number)));
   for (const number of [...list.open]) if (!seen.has(number)) list.turn(number, false);
 }
@@ -216,7 +293,7 @@ function cameOf(more, room, whole, most = LINES_MOST) {
 // them every move of the pointer drew them all, for 19 ms.
 export function asked(whole, view) {
   const rows = view.onPage ? rowsIn(whole.motion) : null; // Not before the list has a view of its own.
-  if (!rows || (!view.list.more.size && !rows.views.size)) return drawn(whole, view);
+  if (!rows || (!view.list.hand.isLong && !rows.views.size)) return drawn(whole, view);
   return rows.drawing(whole.motion.cx, () => drawn(whole, view, rows));
 }
 function drawn(whole, view, rows = null) {
@@ -226,22 +303,18 @@ function drawn(whole, view, rows = null) {
     kept = view.held.asks ?? view.requests,
     // Pressed here or in the Inbox, a row goes the same way.
     folds = (ask) => (cx) => {
-      for (const part of [`asked-${ask.number}`, `asked-group-${groupOf(ask, Date.now())}`])
+      for (const part of [`asked-${ask.number}`, `asked-group-${groupOf(ask, looked, Date.now())}`])
         whole.motion.fold(`${part}-gone`, false, cx);
     },
     asks = list.settled.over(kept, view.requests, (number) => t.motion.folds.has(`asked-${number}-gone`));
   list.settled.look(view.cx, folds);
   if (!asks.length) return null;
-  for (const id of [...list.shuts])
-    if (!t.motion.folds.has(`asked-group-${id}`)) {
-      list.shuts.delete(id);
-      list.show(id, 0);
-    }
+  for (const id of [...list.hand.shuts.keys()]) if (!t.motion.folds.has(`asked-group-${id}`)) list.hand.closed(id);
   for (const number of [...list.whole])
     if (!list.open.has(number) && !moves(`asked-${number}`)) list.whole.delete(number);
   const words = at.main - MARK - GAP,
     sessions = running(),
-    groups = askedIn(asks, looked, at.rows.asked, list.more);
+    groups = askedIn(asks, looked, at.rows.asked, list.hand);
   tidy(list, groups);
   // What a link is called, by the page's own rule for docs. Only the docs whose paths are as long are compared, since each unfolded row asks again in every draw.
   const known = (link) => {
@@ -270,7 +343,9 @@ function drawn(whole, view, rows = null) {
       // What its heading doesn't say.
       tail = [
         isYours && !project && placeOf(null),
-        (ask.stands === "not-doing" || (ask.stands === "answered" && daysAgo(ask.went, Date.now()) > 0)) &&
+        (ask.stands === "not-doing" ||
+          groupOf(ask, looked, Date.now()) === "new" ||
+          (ask.stands === "answered" && daysAgo(ask.went, Date.now()) > 0)) &&
           STANDS.get(ask.stands).says,
         gone && SETTLES[gone],
         isAway && "Put away",
@@ -740,22 +815,21 @@ function drawn(whole, view, rows = null) {
       }),
     ];
   };
-  const group = ({ id, name, mark, many, open, first, shown, next, left, news }) => {
+  const group = ({ id, name, mark, open, first, shown, next, left, news, had }) => {
     const by = `asked-group-${id}`,
-      past = shown.length > first,
-      extra = past && !list.shuts.has(id),
-      opens = past || next > 0,
-      // One opened to its end stays so when another joins it.
-      more = next === left ? Infinity : shown.length - first + next,
+      isOpen = shown.length > 0 && !list.hand.shuts.has(id),
+      more = () => list.hand.open(id, next === left ? { all: true } : { more: shown.length - first + next }),
       head = h_flex()
         .h(LINE + 2 * PAD)
         .flex_none()
         .gap(GAP)
         .items_center();
     const press = (cx) => {
-      if (past) list.shuts[extra ? "add" : "delete"](id);
-      else list.show(id, more);
-      t.motion.fold(by, !extra, cx);
+      if (isOpen) list.hand.close(id, had());
+      else if (shown.length) list.hand.stays(id);
+      else if (first) list.hand.open(id);
+      else more();
+      t.motion.fold(by, !isOpen, cx);
     };
     sizes.push({
       mark: true,
@@ -767,7 +841,7 @@ function drawn(whole, view, rows = null) {
     const el = v_flex()
       .pb(APART)
       .child(
-        (opens ? pressable(t, by, head, press) : head)
+        pressable(t, by, head, press)
           .child(h_flex().size(MARK).flex_none().items_center().justify_center().child(stateMark(t, mark)))
           .child(
             h_flex()
@@ -778,38 +852,37 @@ function drawn(whole, view, rows = null) {
               .child(div().font_medium().text_color(t.muted).child(name))
               .children(open ? [div().text_color(t.dim).child(figures(open, TEXT))] : []),
           )
-          .children(news ? [unreadDot(t, by)] : [])
-          .children(
-            first && opens && !extra
-              ? [
-                  div()
-                    .text_color(t.dim)
-                    .child(`${many - first} more`),
-                ]
-              : [],
-          )
-          .children(opens ? [foldArrow(t, by, extra)] : []),
+          .children(news && !isOpen ? [unreadDot(t, by)] : []) // Open, its rows say it.
+          .child(foldArrow(t, by, isOpen)),
       )
-      .children(shown.slice(0, first).flatMap((ask) => row(ask)))
       .children(
-        t.motion.folded(by, extra, () => [
+        t.motion.folded(by, isOpen, () => [
+          ...shown.slice(0, first).flatMap((ask) => row(ask)),
           ...shown.slice(first).flatMap(apart),
           ...(next > 0
             ? [
                 h_flex()
                   .pl(MARK + GAP)
-                  .child(hung(textButton(`${by}-more`, `Show ${next} more`, t, () => list.show(id, more), null, true))),
+                  .child(
+                    hung(
+                      textButton(
+                        `${by}-more`,
+                        next < left ? `Show ${next} of ${left} more` : `Show ${next} more`,
+                        t,
+                        more,
+                        null,
+                        true,
+                      ),
+                    ),
+                  ),
               ]
             : []),
-          ...(id === "today" && earlier ? [div().pt(APART).mb(-APART).children(group(earlier))] : []),
         ]),
       );
     return open ? [el] : t.motion.folded(`${by}-gone`, !shown.every(({ leaves }) => leaves), () => [el]);
   };
-  // Under what was opened of today's, it comes and goes with that.
-  const earlier = list.more.has("today") && groups.find(({ id }) => id === "earlier"),
-    all = groups.filter((one) => one !== earlier).flatMap(group);
-  if (!list.more.size) view.lists?.("asked", () => sizes);
+  const all = groups.flatMap(group);
+  view.lists?.("asked", () => sizes);
   return section(
     "asked",
     div()
