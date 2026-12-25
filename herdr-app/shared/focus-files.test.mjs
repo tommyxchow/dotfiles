@@ -70,7 +70,7 @@ test("what nobody reads stays out of the reading and of the size, also when the 
     snapshots: ["src/__snapshots__/a.test.ts.snap"],
     "built output": ["dist/index.js"],
     "vendored code": ["vendor/github.com/x/auth/login.go"],
-    "only moved": ["src/new/a.ts"],
+    moves: ["src/new/a.ts"],
   };
   for (const description of [null, list("- `src/a.ts`", ...NOISE.map(({ path }) => `- \`${path}\` read me`))]) {
     const found = focusFiles({ files: [...NOISE, M("src/a.ts", 4, 2)], description });
@@ -105,7 +105,7 @@ test("a workflow that's moved to where it runs is read, and one that's only rena
     ],
   });
   assert.deepEqual(pathsOf(found), [".github/workflows/deploy.yml", "old/check.yml"]);
-  assert.deepEqual(restOf(found), { "only moved": [".github/workflows/b.yml"] });
+  assert.deepEqual(restOf(found), { moves: [".github/workflows/b.yml"] });
 });
 
 test("a new package is one line, however many manifests have it, and a manifest that does more is read", () => {
@@ -127,7 +127,7 @@ test("a new package is one line, however many manifests have it, and a manifest 
     { name: "zod", version: "^4.1.0", was: null, paths },
   );
   assert.deepEqual(pathsOf(found), ["apps/api/package.json"]);
-  assert.deepEqual(restOf(found)["only package versions"], paths.slice(1));
+  assert.deepEqual(restOf(found)["package versions"], paths.slice(1));
   assert.ok(!found.packages.some(({ name }) => name === "inside"));
   // Unless the list says there's something to see.
   const files = [M("package.json", 1, 0, { patch: patch(added) }), M("src/a.ts")],
@@ -138,7 +138,7 @@ test("a new package is one line, however many manifests have it, and a manifest 
 
 test("without a list, a big one is read by part, with tests, docs and one-line edits told apart", () => {
   const files = [
-    ...["box", "find", "rank", "words"].map((name, at) => M(`src/search/${name}.ts`, 90 - at, 5)),
+    ...["box", "find", "rank", "words"].map((name, at) => M(`src/search/${name}.ts`, 90 - 60 * Math.sign(at) - at, 5)),
     ...["bubble", "list", "draft", "send"].map((name, at) => M(`src/chat/${name}.ts`, 40 - at, 5)),
     ...Array.from({ length: 16 }, (_, at) => M(`src/pages/page-${at}.ts`, 1, 1)),
     M("src/pages/login.ts", 1, 1),
@@ -154,12 +154,14 @@ test("without a list, a big one is read by part, with tests, docs and one-line e
   assert.equal(found.hasList, false);
   assert.deepEqual(asRead(found).slice(0, 2), [
     ["src/search/box.ts", "Search", "changed the most here"],
-    ["src/search/find.ts", "Search", "changed"],
+    ["src/search/find.ts", "Search", ""],
   ]);
+  // Four that changed about as much have no first among them.
+  assert.ok(found.read.filter(({ part }) => part === "Chat").every(({ why }) => why === ""));
   assert.deepEqual([...new Set(found.read.map(({ part }) => part))], ["Search", "Chat", "Other"]);
   assert.deepEqual(asRead(found).slice(-2), [
     ["src/pages/login.ts", "Other", "Sign-in"],
-    ["package.json", "Other", "changed"],
+    ["package.json", "Other", ""],
   ]);
   assert.ok(pathsOf(found).includes("src/search/on.ts"));
   const rest = restOf(found);
@@ -173,9 +175,9 @@ test("without a list, a big one is read by part, with tests, docs and one-line e
 test("a small one is read whole, and one with only tests or docs is about those", () => {
   const small = focusFiles({ files: [M("docs/a.md"), A("test/a.test.ts"), M("src/a.ts", 1, 0)] });
   assert.deepEqual(asRead(small), [
-    ["src/a.ts", "", "changed"],
+    ["src/a.ts", "", ""],
     ["test/a.test.ts", "Tests", "new"],
-    ["docs/a.md", "Docs and examples", "changed"],
+    ["docs/a.md", "Docs and examples", ""],
   ]);
   const tests = Array.from({ length: 12 }, (_, at) => M(`test/a${at}.test.ts`));
   const found = focusFiles({ files: [...tests, M("README.md")] });
@@ -205,7 +207,7 @@ test("the files as the Changes panel has them from git go straight in", async ()
   );
   const found = focusFiles({ files, description: list("- `src/a.ts`") });
   assert.deepEqual(pathsOf(found), ["src/a.ts"]);
-  assert.deepEqual(restOf(found), { "not in the list": ["logo.png"], "only moved": ["src/c.ts"] });
+  assert.deepEqual(restOf(found), { "not in the list": ["logo.png"], moves: ["src/c.ts"] });
 });
 
 test("every file is in the answer once, whatever they are and in whatever order they come", () => {
