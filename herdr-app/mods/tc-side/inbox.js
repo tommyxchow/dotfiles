@@ -1,6 +1,6 @@
 // The sidebar's Inbox, under the Docs row: the questions waiting on the person, each answered in
 // place, by a choice or in your own words (own-words.js), and the docs that need them otherwise. It's always there, and says when nothing needs you.
-// Under that is Decided, with no line over it: the last few questions you answered, which starts closed. Then, while nothing
+// Under that is Decided, right under what waits: the last few questions you answered, which starts closed. Then, while nothing
 // waits, up to two docs worth a read (reads-row.js).
 // HQ isn't needed: with none running the questions are those in the docs live sessions wrote, and
 // older docs are left to the Docs page.
@@ -107,7 +107,6 @@ import {
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
-import { apart, sideLine, sidebarLine } from "./shared/gaps.js";
 import { HOME_ANSWERS, LOOSE, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
 import { MARKS } from "./shared/work-states.js";
 import { isAway, isByItself, sayAway } from "./shared/tell-outside.js";
@@ -206,13 +205,12 @@ const step = (name, work) => job(name, () => oneRead(work, TIMER));
 // As the Docs homepage says it.
 const NOTICED = 400; // How soon a picture is read, and one that is up goes once its question was answered.
 const CLEAR = "Nothing needs you";
-// The heading with the line over it, and the room under the last row, or under the heading alone, with
-// the line that ends it.
+// The heading and the room under the last row, or under the heading alone, each with the pixel at the part's end.
 const HEAD_PX = 1 + HEADING_TOP + ROW + HEADING_BOTTOM,
   END_PX = 8 + 1;
 // How tall an Inbox with nothing in it is.
 const LEAST_PX = HEAD_PX + END_PX;
-// Decided closed: the same heading and room, which ends on the part's own line. It has no line over it, so what waits ends right on it.
+// Decided closed: the same heading and room, without the pixels at the part's ends.
 const PAST_PX = HEAD_PX + END_PX - 2;
 // Bolder than the icons around it, since it's the one that says you're done.
 const CHECK = "mods/tc-side/check-bold.svg",
@@ -1511,8 +1509,8 @@ export class Inbox {
       over = own + (this.past.rows ? Math.min(most.past, this.pastLeast() + this.tall(this.past.laid)) : 0);
     return part
       .min_h(LEAST_PX)
-      .map(sideLine(t, "bottom"))
-      .child(this.rule(t))
+      .relative()
+      .py(1)
       .children(this.thrown(t, width))
       .child(this.heading(t, width))
       .child(
@@ -2155,12 +2153,6 @@ export class Inbox {
     }
   }
 
-  // The line over it. With gaps it would stop short of the card beside it, right on the line of the card's top edge, and read as that one cut
-  // off. So there's none, and only its pixel stays, or everything under it would move.
-  rule(t) {
-    const line = div().id("rule-answer").flex_none().h(1).relative();
-    return apart() ? line : line.child(sidebarLine(t));
-  }
   // Nothing asks for you, and the last that did has left the list.
   allGone(answers) {
     return (
@@ -2267,7 +2259,7 @@ export class Inbox {
     cx.timer.after(0, () => this.turned());
   }
   // In views of their own, there also before anything plays, so what the pointer pushes draws the confetti and not the Inbox. The
-  // glow hangs from the top and the confetti stands on the bottom line, with Decided and what's worth a read closed under the heading.
+  // glow hangs from the top and the confetti lies at the bottom, with Decided and what's worth a read closed under the heading.
   thrown(t, width) {
     const reads = this.reads.docs.length > 0;
     const box = {
@@ -2296,7 +2288,7 @@ export class Inbox {
           }),
         ],
       ),
-      part("confetti", wide().bottom(0).h(box.high), this.confetti.looks(box), (t, cx) =>
+      part("confetti", wide().bottom(1).h(box.high), this.confetti.looks(box), (t, cx) =>
         this.confetti.draw(t, box, Date.now(), cx),
       ),
     ];

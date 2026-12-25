@@ -9,7 +9,7 @@
 // included, folded or not, the same in both views, and grouped by space its "need you"
 // counts each Needs you mark, helpers' too (Herdr's counts top-level agents only); the
 // sort button dims with no agents to sort, and shows only with two spaces or more; both lists end
-// 6px above the divider below them, so a short list's last row doesn't sit on it; the
+// 6px above the end of their part, so a short list's last row doesn't sit on it; the
 // text, rows, corners and icons take our mods' shared sizes (shared/look.js), and counts draw
 // tabular digits (shared/figures.js); the Spaces and Agents headings' buttons draw a
 // glyph the size of the rows' chevrons, centered on the column of the rows' marks and chevrons
@@ -86,7 +86,7 @@ import {
 import { figures } from "./shared/figures.js";
 import { BETWEEN, CELL, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
-import { lineInset, sideLine } from "./shared/gaps.js";
+import { lineInset } from "./shared/gaps.js";
 import { LOOSE, NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK, onHome } from "./shared/home-data.js";
 import { SETTLED } from "./shared/asked-settled.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
@@ -578,12 +578,11 @@ export default class SheetSide extends View {
       past = (name) => room - (alone ? ROW : 2 * NAME_PAD + ICON + name + 2 * NAME_GAP + ICON) - METERS_APART,
       name = textPx(label, TEXT),
       meters = this.usage.fit({ names: past(name), numbers: past(Math.min(name, textPx("This computer", TEXT))) });
-    // A hairline like the one over Agents: a long list ends here instead of running into the footer.
     return h_flex()
       .size_full()
       .px(8)
       .items_center()
-      .map(sideLine(t, "top"))
+      .pt(1)
       .child(
         alone
           ? this.button(t, "sheet-machines", "monitor", opens, openMachines)
@@ -678,7 +677,7 @@ export default class SheetSide extends View {
         ? this.overSpaces() + this.rowsTall() + UNDER
         : 0
       : HEADING + this.rowsTall() + LIST_END + 1;
-  } // The line under it is the 1.
+  } // The 1 is where the grip shows its line.
   // How tall Spaces is on the screen, for the list under it. `split.spaces` is how tall it is open, folded or not.
   spacesShown() {
     const { spaces, shut } = this.split;
@@ -710,7 +709,7 @@ export default class SheetSide extends View {
       .absolute()
       .left(0)
       .right(0)
-      .bottom(0)
+      .bottom(1)
       .h(GRIP)
       .cursor_row_resize()
       .on_hover(this.motion.hovering(id))
@@ -805,9 +804,8 @@ export default class SheetSide extends View {
         .w_full()
         .min_h(0)
         .max_h(most)
-        .when(narrow || !cut, (el) => el.pb(end))
+        .pb((narrow || !cut ? end : 0) + (narrow ? 0 : 1))
         .when(narrow, (el) => el.pt(this.overSpaces()))
-        .when(!narrow, (el) => el.map(sideLine(t, "bottom")))
         .text_size(TEXT)
         // The part's box, for a space's menu to stay inside; the pointer crosses it to reach a row.
         .on_mouse_move((e) => {
@@ -1135,10 +1133,9 @@ export default class SheetSide extends View {
                       div()
                         .size_full()
                         .children(
-                          scrollBar(t, "sheet-agents", this.scroll, {
-                            fades: t.chrome,
-                            lit: () => this.split.lit(this.spacesShown() + HEADING),
-                          }),
+                          // Into the plain color even where the light over a short Inbox just reaches: it has all but ended there, and a row
+                          // cut under the heading with no fade says nothing of the ones above it.
+                          scrollBar(t, "sheet-agents", this.scroll, { fades: t.chrome }),
                         ),
                     div().absolute().inset_0(),
                   ),

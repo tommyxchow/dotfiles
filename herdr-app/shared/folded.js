@@ -21,10 +21,10 @@ export const stacked = (cells) => cells * CELL + (cells - 1) * BETWEEN;
 export const panelId = ({ mod }) => `panel-${mod}`;
 const panels = (tall) => Object.fromEntries(CUSTOM.panels.map((panel) => [panelId(panel), tall(panel)]));
 // Open, there's nothing in the pages' part, and this is as thin as Herdr makes one. The top row is as much less tall than the row of
-// tabs, so the line over the Inbox meets the top edge of the pane beside it (make-layout.mjs).
+// tabs, so the Inbox starts level with the top edge of the pane beside it (make-layout.mjs).
 export const PAGES_TOP = 3,
   PAGES_OPEN = 1;
-// The foot: its row with the line over it and the same space on every side, and folded what a cell has at its sides under the last one.
+// The foot: a pixel, its row with the same space on every side, and folded what a cell has at its sides under the last one.
 const FOOT_OPEN = 1 + 8 + 28 + 8;
 export const FOOT_UNDER = 4;
 const PAGES = PAGES_TOP + stacked(5) + GROUP,

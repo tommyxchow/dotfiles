@@ -678,6 +678,10 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   That night the sizes went too, "It could just be like gap or no gap": a
   switch, on at Herdr's 8. A 4 or 12 saved before is on. To have the sizes
   back, revert that commit and pick one again.
+  On 12/25 the sidebar's lines went in both (363, "a hybrid mashup best of all
+  worlds solution"): space already says where a section ends, and every
+  distance is what it was. A list that goes on under a heading or past its end
+  fades there. To have them back, revert the commit that took them out.
 - **A session alone in its tab has one row over it, not two (2026-12-24).** The
   strip under the tabs had the same icon, name, mark and × as the open tab. Now
   only the panes of a split have it (`lone` in `make-layout.mjs`), and the

@@ -37,7 +37,6 @@ import { pickedOf, shippedAs } from "./shared/stories.js";
 import { CUSTOM } from "./shared/custom.js";
 import { capital, toldIn } from "./shared/decision.js";
 import { day } from "./shared/format.js";
-import { lineInset, sideLine } from "./shared/gaps.js";
 import {
   ActivityLog,
   ChatCopy,
@@ -96,8 +95,8 @@ import { takeOver } from "./shared/carry-on.js";
 
 // From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
 const COUNT_GAP = 5;
-// The space over a section's line, which its measured height leaves out.
-const RULE_TOP = 10;
+// The space over a section's heading, which its measured height leaves out: enough to tell where one ends with no line between them.
+const SECTION_TOP = 11 + HEADING_TOP;
 const ACTIVITY = "Activity";
 const isFolded = (id) => localStorage.getItem(`${id}.folded`) === "true";
 const hides = (id) => CUSTOM.hide.sidebar.includes(id);
@@ -346,17 +345,16 @@ export class Sections {
       }),
     );
   }
-  // The same in the folded sidebar's card, where no heading folds. Each is under the same line, except the first one in a
-  // card with nothing over it (`alone`).
+  // The same in the folded sidebar's card, where no heading folds. Each is as far under the last,
+  // except the first one in a card with nothing over it (`alone`).
   loose(t, width, alone = false) {
     return this.groups().flatMap(({ id, name, rows }, i) => {
       const { shown, more } = this.cut(id, rows),
         first = alone && !i,
         fits = roomFor(rows, width);
       return [
-        ...(first ? [] : [div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border)]),
         heading(t, id, name, { label: t.muted, count: rows.length, icon: SECTION_ICONS[id] })
-          .mt(first ? 0 : HEADING_TOP)
+          .mt(first ? 0 : SECTION_TOP)
           .mb(HEADING_BOTTOM),
         ...shown.map((row) => this.loosely(t, row, fits, width)),
         ...(more ? [this.moreRow(t, id, more)] : []),
@@ -876,18 +874,11 @@ export class Sections {
     return Boolean(rows) && start + SEEN * ROW <= top + room && rows.end - SEEN * ROW >= top;
   }
 
-  // A heading under a line the sidebar's full width, that folds its rows.
+  // A heading that folds its rows.
   section(t, id, any, count, rows) {
     if (!any) return [];
     const key = `${id}.folded`,
       folded = isFolded(id);
-    const line = div()
-      .id(`rule-${id}`)
-      .flex_none()
-      .h(1)
-      .mx(lineInset() - 8)
-      .mt(RULE_TOP)
-      .bg(t.border);
     const press = (cx) => {
       localStorage.setItem(key, String(!folded));
       t.motion.fold(`rows-${id}`, folded, cx);
@@ -905,9 +896,8 @@ export class Sections {
         this.heading(t, id, count, folded, live ? (cx) => this.top.press(id, cx) : null, "-top", live, says),
     });
     return [
-      this.lay(id, `rule ${id}`, line, { margin: RULE_TOP, tall: 1 }),
-      this.lay(id, `heading ${id}`, this.heading(t, id, count, folded, press).mt(HEADING_TOP).mb(HEADING_BOTTOM), {
-        margin: HEADING_TOP + HEADING_BOTTOM,
+      this.lay(id, `heading ${id}`, this.heading(t, id, count, folded, press).mt(SECTION_TOP).mb(HEADING_BOTTOM), {
+        margin: SECTION_TOP + HEADING_BOTTOM,
         heading: true,
         tall: ROW,
       }),
@@ -1045,8 +1035,8 @@ export class Sections {
       .id("sections-below")
       .flex_none()
       .px(8)
-      .py(HEADING_TOP)
-      .map(sideLine(t, "top"))
+      .pt(HEADING_TOP + 1)
+      .pb(HEADING_TOP)
       .children(
         headings.map((id) =>
           this.heading(

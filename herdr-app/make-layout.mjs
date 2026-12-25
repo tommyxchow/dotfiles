@@ -95,7 +95,7 @@ const FOCUS = { width: 1, color: "input" },
 
 // With Pane gaps off everything is joined, which Herdr's own look is half of: a sheet with round corners and a margin beside lines that
 // run into it. Ours is square and fills the window, with a line between it and the sidebar, and one under the whole top row. tc-tabs
-// draws that one in the last pixel of its row, from the sidebar to the window's edge, so the sidebar's own is a pixel higher then too.
+// draws that one in the last pixel of its row, from the sidebar to the window's edge, so the Inbox starts a pixel higher then too.
 // `joined` is what the layout has, and `apart` what gaps put back (shared/gaps.js has the rest).
 const joined = (root, tall) => ({
     [root]: { divider: { width: 1, color: "border" } },
@@ -142,7 +142,7 @@ const nodeIn = (node, id) =>
 export function tcLayout(main, version, { panels } = CUSTOM, before = null) {
   const sidebar = (before && nodeIn(before, "sidebar")?.size) ?? { px: DEFAULT_SIDEBAR_WIDTH };
   // The row over the sidebar and the pages' part under it are together as tall as the row of tabs, by that one's own number, so the
-  // sidebar's first line and the top edge of the pane beside it are always one line.
+  // sidebar's lists and the top edge of the pane beside it always start on one line.
   const tall = nodeIn(main, "tabs")?.size?.px;
   const looks = joined(main.id, tall);
   const swap = (node) => {

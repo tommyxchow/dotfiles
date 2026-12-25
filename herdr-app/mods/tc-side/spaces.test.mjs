@@ -356,13 +356,6 @@ test("folded, the letters have the same gap over and under them, and give way be
   assert.deepEqual(await rail({ total: 240 }), [17, 17, 32 + 2 * 18], "one letter stays in sight");
 });
 
-test("the highlight on the last space is as far from the line under it as from the sides", async () => {
-  const { draw, lay } = await spacesPart({ spaces: 3 });
-  lay();
-  const part = find(draw(), "sheet-spaces-part");
-  assert.deepEqual([style(part, "pb"), style(find(part, "sheet-spaces"), "px")], [8, 8]);
-});
-
 test("a click on the Spaces heading folds its rows, remembered, and a second one halfway turns it around", async () => {
   const { side, cx, draw, lay, press, over, rows } = await spacesPart({ spaces: 3 }),
     fold = () => find(draw(), "spaces-fold");

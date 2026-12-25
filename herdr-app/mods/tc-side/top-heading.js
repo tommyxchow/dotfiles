@@ -7,7 +7,6 @@ import { View, div } from "gpui-kit";
 import { v_virtual_list } from "gpui-base";
 import { settings } from "herdr";
 import { HEADING_BOTTOM, HEADING_TOP } from "./parts.js";
-import { sidebarLine } from "./shared/gaps.js";
 import { ROW } from "./shared/look.js";
 import { afterScroll } from "./shared/motion.js";
 
@@ -15,15 +14,13 @@ import { afterScroll } from "./shared/motion.js";
 export const TOP = HEADING_TOP + ROW + HEADING_BOTTOM;
 // How much further down it reaches once rows have gone under it, over the top of the list, so a heading's highlight then
 // has the same space on every side. With the list at its top the first row is right under the heading, as in every section.
-export const UNDER = HEADING_TOP - HEADING_BOTTOM + 1; // The line is the 1.
-// The line under it comes in over this much scrolling, so it's there once a row is cut and not before.
-const LINE_IN = 8;
+export const UNDER = HEADING_TOP - HEADING_BOTTOM;
 // How long the list has been still before what's pressed in the strip is drawn where it now shows.
 const REST = 140;
 
 // `spots` are the sections in order as { id, at }: how far down the list its rows start. Which one the top edge is in at
-// `y`, how far `past` its start that is, and the `next` one once it's coming in, with how far its rows still have to go. `end` is where
-// the strip ends: further down as rows go under it, and never past the next section's own line.
+// `y`, and the `next` one once it's coming in, with how far its rows still have to go. `end` is where
+// the strip ends: further down as rows go under it, and never into the next section.
 export function headingAt(spots, y) {
   const i = Math.max(
       0,
@@ -33,7 +30,6 @@ export function headingAt(spots, y) {
     to = next ? next.at - y : TOP;
   return {
     id: spots[i].id,
-    past: Math.max(0, y - spots[i].at),
     next: to < TOP ? { id: next.id, to } : null,
     end: Math.min(TOP + Math.min(UNDER, Math.max(0, y - spots[i].at)), next ? to : Infinity),
   };
@@ -93,11 +89,6 @@ export class TopHeading {
         .children([faces.get(id)?.draw(live, t)].filter(Boolean));
     const both = ({ id, next }, live) =>
       next ? [heading(id, next.to - TOP, live), heading(next.id, next.to, live)] : [heading(id, 0, live)];
-    // The next section's own line, once it's here.
-    const line = ({ past, next, end }) =>
-      sidebarLine(t)
-        .top(end - 1)
-        .opacity(next ? 1 : Math.min(1, past / LINE_IN));
     // What it covers of the list.
     const cover = ({ end }) =>
       div()
@@ -158,8 +149,7 @@ export class TopHeading {
                             .bg(t.chrome)
                             .children(both(at, false)),
                         ),
-                      )
-                      .child(line(at)),
+                      ),
                   ];
                 },
               ).size_full(),

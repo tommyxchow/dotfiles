@@ -30,7 +30,7 @@ const linesAt = (tc, gaps) => {
   assert.deepEqual([top.id, pages.id], ["sidebar-top", "pages"]);
   return [size(top) + size(pages), size(at(tc, 1, 0)) - (gaps === "off" ? 1 : 0)];
 };
-test("the sidebar's first line is at the top edge of the pane beside it with gaps and without, however tall Herdr's rows are", () => {
+test("the Inbox starts at the top edge of the pane beside it with gaps and without, however tall Herdr's rows are", () => {
   for (const [side, tabs] of [
     [46, 46],
     [46, 40],

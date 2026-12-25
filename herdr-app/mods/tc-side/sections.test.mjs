@@ -139,12 +139,12 @@ async function panel(cx, persist) {
     },
     rows: (t, width) => {
       const rows = inbox.rows(t, width);
-      return [inbox.rule(t), inbox.heading(t, width), ...inbox.top, ...rows, ...sections.rows(t, width)];
+      return [inbox.heading(t, width), ...inbox.top, ...rows, ...sections.rows(t, width)];
     },
   };
 }
-// Inbox's line and heading, which are there with nothing under them too.
-const EMPTY = ["rule-answer", "section-answer"];
+// Inbox's heading, which is there with nothing under it too.
+const EMPTY = ["section-answer"];
 // A click, and the two frames after which what it picked is kept or its Send goes. `tap` is the click alone.
 const tap = (el, cx) => el.handlers.on_click({}, cx),
   click = (el, cx) => {
@@ -155,7 +155,7 @@ const tap = (el, cx) => el.handlers.on_click({}, cx),
 test("Inbox lists HQ's questions with who asked and the pick, then the docs no question names, and counts both", async () => {
   const { ids, row } = await open();
 
-  assert.deepEqual(ids(), ["rule-answer", "section-answer", "question-9", "question-10", `row-needs-${needs[1].path}`]);
+  assert.deepEqual(ids(), ["section-answer", "question-9", "question-10", `row-needs-${needs[1].path}`]);
   assert.equal(text(row("section-answer")), "Inbox3Use all recommended");
   assert.equal(text(row("question-10")), "10Menu looknav-menu · Picks");
 });
@@ -4132,7 +4132,7 @@ test("with no HQ, a doc's questions are answered here and go to the session that
     terminals: [],
     shared: { "tc.docs.needs": needs, "tc.docs.questions": [asking()] },
   });
-  assert.deepEqual(ids(), ["rule-answer", "section-answer", `question-${PICKS}-k1`, `row-needs-${needs[1].path}`]);
+  assert.deepEqual(ids(), ["section-answer", `question-${PICKS}-k1`, `row-needs-${needs[1].path}`]);
 
   click(row(`question-row-${PICKS}-k1`), cx);
   assert.equal(text(row(`choice-${PICKS}-k1-a`)), "ARecommendedThe page you came fromIt's what people expect.");
@@ -4206,7 +4206,7 @@ test("a doc whose session has closed, with more than four questions, or with cho
       terminals: [],
       shared: { "tc.docs.needs": [needs[0]], "tc.docs.questions": [asking(more)] },
     });
-    assert.deepEqual(ids(), ["rule-answer", "section-answer", `row-needs-${PICKS}`]);
+    assert.deepEqual(ids(), ["section-answer", `row-needs-${PICKS}`]);
   }
 });
 
@@ -4241,7 +4241,7 @@ test("a board question its doc also asks has the doc's choices and the note writ
 test("with no HQ running an old board asks nothing, and the docs still show", async () => {
   for (const terminals of [[], [{ ...hq, state: "finished" }], [{ ...hq, program: { name: "pwsh", agent: false } }]]) {
     const { ids } = await open({ terminals });
-    assert.deepEqual(ids(), ["rule-answer", "section-answer", ...needs.map((d) => `row-needs-${d.path}`)]);
+    assert.deepEqual(ids(), ["section-answer", ...needs.map((d) => `row-needs-${d.path}`)]);
   }
 });
 
@@ -5411,9 +5411,9 @@ test("a click on a section's heading folds it to its count, and the choice is ke
 
   click(row("section-answer"), cx);
 
-  assert.deepEqual(ids(), ["rule-answer", "section-answer"]);
+  assert.deepEqual(ids(), ["section-answer"]);
   assert.equal(text(row("section-answer")), "Inbox3");
-  assert.equal((await panel(cx, false)).rows(theme(), 362).length, 2);
+  assert.equal((await panel(cx, false)).rows(theme(), 362).length, 1);
 });
 
 // A whole part of the sidebar, as the layout draws it, at a width.
@@ -5597,6 +5597,23 @@ test("a press on what the held heading covers opens no row", async () => {
   assert.deepEqual([press(0, 1), press(3, 1), press(3, 5), press(60, 5)], [false, true, false, true]);
 });
 
+test("a list that goes on over its held heading fades there, also where the light over a short Inbox reaches it", async () => {
+  const { side, draw } = await sidebar(480, UNDER);
+  Object.assign(side.scroll, {
+    viewport_size: () => ({ width: 480, height: 400 }),
+    content_size: () => ({ width: 480, height: 900 }),
+    offset: () => ({ x: 0, y: 40 }),
+  });
+  for (const light of [0, 96]) {
+    Object.assign(side.split, { light, inbox: 46, spaces: 0 });
+    const [more] = findAll(draw(), (el) => el.arg?.id === "sheet-agents-more");
+    assert.ok(
+      findAll(more, (el) => style(el, "top") === 0 && style(el, "h")).length,
+      `with the light ${light} px down`,
+    );
+  }
+});
+
 test("a heading over the list can still be drawn once the last of its rows is gone", async () => {
   const at = Date.now(),
     push = {
@@ -5705,14 +5722,14 @@ test("a board saved before its folder could be watched, or while it's watched, s
   files[BOARD] = "## Needs you\n- 1. hq: first (pick a: yes)\n";
   naps.shift()();
   await settle();
-  assert.equal(text(rows()[2]), "1FirstHQ · Recommended 1A: yes");
+  assert.equal(text(rows()[1]), "1FirstHQ · Recommended 1A: yes");
 
   files[BOARD] = "## Needs you\n- 2. hq: second (pick a: yes)\n";
   saves.at(-1)();
   await settle();
   naps.shift()();
   await settle();
-  assert.equal(text(rows()[2]), "2SecondHQ · Recommended 2A: yes");
+  assert.equal(text(rows()[1]), "2SecondHQ · Recommended 2A: yes");
   assert.equal(naps.length, 0, "then it waits for the next save instead of reading again");
 
   files[BOARD] = "## Needs you\n- 3. hq: third (pick a: yes)\n";
@@ -5720,7 +5737,7 @@ test("a board saved before its folder could be watched, or while it's watched, s
   await settle();
   naps.shift()();
   await settle();
-  assert.equal(text(rows()[2]), "3ThirdHQ · Recommended 3A: yes", "and every save after it");
+  assert.equal(text(rows()[1]), "3ThirdHQ · Recommended 3A: yes", "and every save after it");
 });
 
 test("while answers are on their way nothing can change or repeat them, here or in Docs, and one changed there anyway still waits", async () => {
@@ -6417,7 +6434,7 @@ test("docs that asked before yesterday are one quiet line the count leaves out, 
 
   // With nothing newer, the line is still there, under a heading with no count.
   const alone = await open({ terminals: [], files: {}, shared: { "tc.docs.needs": [old(3)] } });
-  assert.deepEqual(alone.ids(), ["rule-answer", "section-answer", "older-docs"]);
+  assert.deepEqual(alone.ids(), ["section-answer", "older-docs"]);
   assert.equal(text(alone.row("section-answer")), "Inbox");
   for (const id of ["answer-count", "answer-clear"]) assert.equal(find(alone.sections.inbox.rail(theme()), id), null);
 });
