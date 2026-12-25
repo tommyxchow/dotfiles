@@ -428,13 +428,15 @@ case "$real_uname" in
     if command -v node >/dev/null; then
       rm -f "$stub/bin/uname" "$stub/bin/ps" "$stub/bin/lsof"
       mkdir -p "$tmp/real"
-      (cd "$tmp/real" && exec node -e 'setTimeout(() => {}, 60000)' orphans-test-marker) &
+      # Named for this run, since the real table holds every run's, and what it finds here is stopped below.
+      marker=orphans-test-marker-$$
+      (cd "$tmp/real" && exec node -e 'setTimeout(() => {}, 60000)' "$marker") &
       runner=$!
       # Polled to a deadline, since a busy CI runner can take longer than ten
       # quick reads to list a process it just started.
       deadline=$((SECONDS + 30))
       while [ "$SECONDS" -lt "$deadline" ]; do
-        row=$(bash "$here/process-table.sh" --full | awk -F'\t' '$4 == "node.exe" && $6 ~ /orphans-test-marker/')
+        row=$(bash "$here/process-table.sh" --full | awk -F'\t' -v marker="$marker" 'tolower($4) == "node.exe" && $6 ~ (marker "([^0-9]|$)")')
         [ -n "$row" ] && break
       done
       # -l expands a short 8.3 temp folder, like a CI runner's RUNNER~1,
@@ -442,7 +444,7 @@ case "$real_uname" in
       want=$(cygpath -m -l "$tmp/real")
       [ "$(printf '%s\n' "$row" | cut -f5 | tr 'A-Z' 'a-z')" = "$(printf '%s' "$want" | tr 'A-Z' 'a-z')" ] ||
         fail "the Windows table reads a process's working folder, wanted $want, got: $row"
-      [ "$(printf '%s\n' "$row" | cut -f4)" = node.exe ] || fail "the Windows table names the program, got: $row"
+      [ "$(printf '%s\n' "$row" | cut -f4 | tr 'A-Z' 'a-z')" = node.exe ] || fail "the Windows table names the program, got: $row"
       taskkill //F //PID "$(printf '%s\n' "$row" | cut -f1)" >/dev/null 2>&1
       kill "$runner" 2>/dev/null
     fi

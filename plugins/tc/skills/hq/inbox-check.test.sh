@@ -14,7 +14,11 @@ shared="$home/.config/herdr-app/shared.json"
 native="$home"
 command -v cygpath >/dev/null 2>&1 && native=$(cygpath -m "$home")
 
-run() { HOME="$home" HERDR_APP_HOME="" INBOX_CHECK_AGAIN="${once-1}" INBOX_CHECK_WAIT=3 bash "$here/inbox-check.sh"; }
+# No time passes: a sleep only notes how long it was asked for, and shares what waits in $LATER.
+export LATER="$tmp/later.json" SHARED="$shared" SLEPT="$tmp/slept"
+sleep() { echo "$1" >>"$SLEPT"; [ ! -f "$LATER" ] || cp "$LATER" "$SHARED"; }
+export -f sleep
+run() { HOME="$home" HERDR_APP_HOME="" INBOX_CHECK_AGAIN="${once-1}" bash "$here/inbox-check.sh"; }
 has() { printf '%s\n' "$out" | grep -qF -- "$1" || { echo "FAIL  $2, got: $out"; failed=1; }; }
 lacks() { printf '%s\n' "$out" | grep -qF -- "$1" && { echo "FAIL  $2, got: $out"; failed=1; }; }
 
@@ -200,10 +204,11 @@ cp "$shared" "$tmp/later.json"
 grep -v '"path": "$native/docs/words/plan.md", "title": "Words", "at": '"$now"' }' "$tmp/later.json" | sed '/docs\/words\/plan.md", "title": "Words", "at": [0-9]* },/d' >"$shared"
 out=$(run)
 has 'Question 6 on the board names ~/docs/words/plan.md' "a doc that Docs hasn't shared as asking is listed"
-(sleep 1; cp "$tmp/later.json" "$shared") &
+# Only a board or doc written in the last minute is looked at twice, and a busy machine can take that long to get here.
+touch "$board"
 out=$(once="" run)
 lacks 'Question 6 on the board names ~/docs/words/plan.md' "one that it shares a moment later isn't"
-wait
+[ "$(cat "$SLEPT" 2>/dev/null)" = 5 ] || { echo "FAIL  it waits once, five seconds, before the second look, slept: $(cat "$SLEPT" 2>/dev/null)"; failed=1; }
 # HQ reaches it through a link to the skill's folder, and Docs' reader is found from where it really is.
 MSYS=winsymlinks:nativestrict ln -s "$here" "$tmp/skill" || { echo "FAIL  no link could be made"; failed=1; }
 [ "$(HOME="$home" HERDR_APP_HOME="" bash "$tmp/skill/inbox-check.sh")" = "$out" ] || { echo "FAIL  through a link it should find the same"; failed=1; }

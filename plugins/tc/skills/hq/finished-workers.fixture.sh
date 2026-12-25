@@ -103,6 +103,7 @@ case "$1" in
     rule=──────────────────────────────
     read_all "$STUB/box-$3"
     if [ -f "$STUB/menu-$3" ]; then echo "Pick a model"; else printf '%s\n❯ %s\n%s\n' "$rule" "$REPLY" "$rule"; fi
+    : >"$STUB/painted-$$"
     exec sleep 30 ;;
 esac
 EOF
@@ -163,6 +164,14 @@ echo "$1 $2 $3 $(head -n 1 "$5")" >>"$STUB/asks"
 echo "ask 5 is $3 now: Fix it"
 EOF
 chmod +x "$stub/bin/hc" "$stub/bin/gh" "$stub/bin/activity"
+# No time passes in quit.sh. Its short sleep, which gives hc attach time to draw, takes until that has drawn: attach is
+# the last thing the shell that sleeps here started. A function, so the scripts under this suite have it too.
+sleep() {
+  [ "$1" = 0.2 ] || return 0
+  local tries=600
+  until [ -e "$STUB/painted-$!" ] || [ "$tries" = 0 ]; do tries=$((tries - 1)) && command sleep 0.05; done
+}
+export -f sleep
 export STUB="$stub" PATH="$stub/bin:$PATH"
 [ "$(command -v hc)" = "$stub/bin/hc" ] || { echo "FAIL  the fake hc isn't the one found, so nothing ran" >&2; exit 1; }
 : >"$stub/prs"

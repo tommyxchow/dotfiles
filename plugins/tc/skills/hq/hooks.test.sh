@@ -9,6 +9,9 @@ here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
+# In a time zone where it's about noon now, as herdr-app/test/midday.mjs does, since a retro is asked for once a day that starts at 5am.
+ahead=$((12 - 10#$(date -u +%H)))
+[ "$ahead" -lt 0 ] && export TZ="Etc/GMT+${ahead#-}" || export TZ="Etc/GMT-$ahead"
 
 hq="$tmp/hq"
 stub="$tmp/stub"
@@ -33,20 +36,27 @@ export STUB="$stub" PATH="$stub/bin:$PATH" HOME="$tmp/home" HC_TERMINAL_ID=t1
 board="$HOME/.local/state/hq/board.md"
 
 # me <tc.agent label>: HQ's terminal, whose foreground process is pid 100.
-me() { jq -n --arg l "$1" '{address: "t1", labels: {"tc.agent": $l}, foreground: {pid: 100}}' >"$stub/me.json"; }
+# What the cases feed the hooks is written by bash alone, since starting a jq for each is slow on Windows.
+me() { printf '{"address": "t1", "labels": {"tc.agent": "%s"}, "foreground": {"pid": 100}}\n' "$1" >"$stub/me.json"; }
 # children <status>...: HQ's children, one per status, named w2, w3, and on.
 # server has no status, starting is an agent that hasn't reported one yet,
 # and dead is a launch that ended before it reported one.
 children() {
-  local s list="[]"
-  for s in "$@"; do
-    list=$(jq -c --arg s "$s" '. + [{address: "t\(length + 2)", name: "w\(length + 2)", parent: "t1"} +
-      (if $s == "server" then {status: null, agent: "pnpm", turn: 0, state: "live"}
-       elif $s == "starting" then {status: null, agent: "claude-code", turn: 0, state: "live"}
-       elif $s == "dead" then {status: null, agent: "claude-code", turn: 0, state: "finished"}
-       else {status: $s, agent: "claude-code", turn: 1, state: "live"} end)]' <<<"$list")
-  done
-  jq -n --argjson t "$list" '{terminals: ($t + [{address: "t1", parent: null, status: "working"}])}' >"$stub/ls.json"
+  local s is n=1
+  {
+    printf '{"terminals": ['
+    for s in "$@"; do
+      n=$((n + 1))
+      case "$s" in
+        server) is='"status": null, "agent": "pnpm", "turn": 0, "state": "live"' ;;
+        starting) is='"status": null, "agent": "claude-code", "turn": 0, "state": "live"' ;;
+        dead) is='"status": null, "agent": "claude-code", "turn": 0, "state": "finished"' ;;
+        *) is="\"status\": \"$s\", \"agent\": \"claude-code\", \"turn\": 1, \"state\": \"live\"" ;;
+      esac
+      printf '{"address": "t%s", "name": "w%s", "parent": "t1", %s},\n' "$n" "$n" "$is"
+    done
+    echo '{"address": "t1", "parent": null, "status": "working"}]}'
+  } >"$stub/ls.json"
 }
 closes="$HOME/.local/state/hq/closes"
 mkdir -p "$closes/seen"
@@ -68,12 +78,12 @@ wait_in_hq_wait='403 402 C:\Users\me\AppData\Local\Programs\herdr-core\hc.exe wa
 # guard <stop_hook_active> <what the case shows> <expected output: "quiet" or a pattern>
 guard() {
   local out code
-  out=$(jq -n --argjson a "$1" '{stop_hook_active: $a}' | bash "$hq/wait-guard.sh" 2>&1)
+  out=$(printf '{"stop_hook_active": %s}\n' "$1" | bash "$hq/wait-guard.sh" 2>&1)
   code=$?
   [ "$code" = 0 ] || { echo "FAIL  wait guard, $2: exited $code"; failed=1; }
   if [ "$3" = quiet ]; then
     [ -z "$out" ] || { echo "FAIL  wait guard, $2: wanted no output, got: $out"; failed=1; }
-  elif ! printf '%s' "$out" | grep -qE "$3"; then
+  elif ! grep -qE "$3" <<<"$out"; then
     echo "FAIL  wait guard, $2: wanted /$3/, got: ${out:-nothing}"
     failed=1
   fi
@@ -274,12 +284,12 @@ me hq
 # code. settings.json runs it once with notice, for the Read line, and once
 # without, for everything else.
 start() {
-  out=$(jq -n --arg s "$1" --arg id "$2" '{source: $s, session_id: $id}' | bash "$hq/session-start.sh" $3 2>&1)
+  out=$(printf '{"source": "%s", "session_id": "%s"}\n' "$1" "$2" | bash "$hq/session-start.sh" $3 2>&1)
   local code=$?
   [ "$code" = 0 ] || { echo "FAIL  session start ($1 $3): exited $code"; failed=1; }
 }
-has() { printf '%s\n' "$out" | grep -qE "$1" || { echo "FAIL  session start, $2: wanted /$1/, got: ${out:-nothing}"; failed=1; }; }
-lacks() { printf '%s\n' "$out" | grep -qE "$1" && { echo "FAIL  session start, $2: didn't want /$1/, got: $out"; failed=1; }; }
+has() { grep -qE "$1" <<<"$out" || { echo "FAIL  session start, $2: wanted /$1/, got: ${out:-nothing}"; failed=1; }; }
+lacks() { grep -qE "$1" <<<"$out" && { echo "FAIL  session start, $2: didn't want /$1/, got: $out"; failed=1; }; }
 
 echo '[{"pid": 100, "sessionId": "s1", "name": "hq"}, {"pid": 9, "sessionId": "s2", "name": "hq-old"}]' >"$stub/agents.json"
 echo "No done or idle workers." >"$stub/finished"
