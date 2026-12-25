@@ -13,7 +13,6 @@ import { ByHand, LastLook, asked } from "./home-asked.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
 import { stepOf } from "./home-hq.js";
-import { decided } from "./home-decided.js";
 import { HomeData } from "./home-facts.js";
 import { canList, docs } from "./home-docs.js";
 import { Looks } from "./home-looks.js";
@@ -91,7 +90,6 @@ export const SECTIONS = {
     // The Inbox and the Docs page have what there is to read.
     docs,
     // The Inbox and Activity have what you decided.
-    decided,
     // No other place has these.
     repos,
     commits,

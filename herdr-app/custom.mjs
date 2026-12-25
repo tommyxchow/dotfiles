@@ -23,7 +23,6 @@ export const HIDES = {
     "reviews",
     "docs",
     "loose",
-    "decided",
     "wrong",
     "repos",
     "commits",
