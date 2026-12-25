@@ -121,8 +121,10 @@ start_core() {
   fi
   session="try-$(date +%s)-$$"
   # A socket set in herdr-core's config wins over the name, and then this would be
-  # the person's core, which down must never stop. No core answers to a new name.
-  case "$(core_state "$session")" in up\ *)
+  # the person's core, which down must never stop. No core answers to a new name, but for
+  # the one that asking starts on a Mac and on Linux, whose id is in the new name's folder.
+  now="$(core_state "$session")"
+  case "$now" in "up $(own_id "$session") "*) ;; up\ *)
     printf 'try.sh: a core already answers to a new private name, so it is a shared one (is a socket set in the herdr-core config?); no window was opened\n' >&2
     return 1 ;;
   esac

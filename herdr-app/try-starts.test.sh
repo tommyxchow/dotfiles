@@ -43,6 +43,19 @@ else
   fail "up with a slow core: $out, cores $(ls "$tmp/cores" | tr '\n' ' ')"
 fi
 
+# On a Mac, asking whether a core is there starts it, and that one is the private core.
+touch "$tmp/asking-starts"
+out="$(try up "$dir" 2>&1)"
+code=$?
+if [ "$code" -eq 0 ] && [ -e "$tmp/cores/$(cat "$dir/core")/t1" ] && [ -s "$dir/core.id" ] &&
+  out="$(try down "$dir" 2>&1)" && [ "$(ls "$tmp/cores")" = person ] && [ ! -e "$dir/core" ]; then
+  pass "up opens on the core that its own question started, and down ends it"
+else
+  fail "up where asking starts a core: $out, cores $(ls "$tmp/cores" | tr '\n' ' ')"
+fi
+rm -f "$tmp/asking-starts" "$tmp/open"
+opened="$(wc -l < "$tmp/opened")"
+
 # A socket set in herdr-core's config sends every name to the person's core.
 : > "$tmp/hc.log"
 touch "$tmp/socket-in-config"

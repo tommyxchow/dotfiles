@@ -98,6 +98,8 @@ case "\$1" in
             -*) echo "\$((left + 1))" > "$tmp/answers"; exit 5 ;;
             ?*) echo "\$((left - 1))" > "$tmp/answers" ;;
           esac
+          # On a Mac and on Linux the question itself starts a core that isn't there.
+          [ ! -f "$tmp/asking-starts" ] || [ -d "\$core" ] || { mkdir -p "\$core" "\$state"; printf '{ "id": "%s" }\n' "\${core##*/}" > "\$state/core.json"; }
           [ -d "\$core" ] || { echo '{"error":{"hint":"open Herdr","kind":"unavailable","message":"the Windows core is not reachable: The system cannot find the file specified. (os error 2)"}}' >&2; exit 5; }
           # \$tmp/looks-then-socket: how many more answers come before a socket is set.
           if [ -f "$tmp/looks-then-socket" ]; then
