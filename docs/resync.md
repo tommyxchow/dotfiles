@@ -41,8 +41,7 @@ clone.
   reset, or force unless the user says so.
 - After the pull, even one that brought nothing in, read this file again from
   this checkout and follow that copy from Installer down. What you read so far
-  is from before the pull or from another copy, and on a machine weeks behind it
-  can install things this repo has since dropped.
+  can be weeks old and install things this repo has since dropped.
 - After a fast-forward, the repo files are canonical. Ignore stale local copies
   of `enabledPlugins` from before the pull.
 
@@ -532,5 +531,5 @@ What changed, anything still broken, and what the user must do.
 - Claude Code: `/reload-plugins` if marketplace plugins changed.
 - If the installer warned that `~/.local/bin` is not on PATH, you added the export line it prints to the shell profile: say which file, and that `wait-for` resolves from the next shell on.
 
-Commit nothing but an update of Herdr's ported into our mods, as above, and
-do not push.
+Commit what this run changed here, one commit per subject, and push it like any
+finished task. Leave a change you can't explain uncommitted and name it.
