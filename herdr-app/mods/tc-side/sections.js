@@ -21,11 +21,13 @@ import {
   nameOf,
   nameWords,
   sized,
+  headRoom,
 } from "./parts.js";
+import { foldedSays } from "./shared/folded-says.js";
 import { COLUMN, answeredCard, cardIcon, cardTop } from "./shared/inbox-cards.js";
 import { Pipeline, countsOf, isPending, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Reviews } from "./reviews.js";
-import { CLOUD, Cloud, cloudCard, cloudMark, cloudSays, isCloud, underSays, waitsOnYou } from "./cloud.js";
+import { CLOUD, Cloud, cloudCard, cloudMark, cloudSays, isCloud, pushedSays, underSays, waitsOnYou } from "./cloud.js";
 import { SECTION_ICONS } from "./section-icons.js";
 import { AGENT_ROW } from "./agents.js";
 import { isOnlyHere, onHome, saysOf, whyOf } from "./only-here.js";
@@ -936,9 +938,47 @@ export class Sections {
     ];
   }
 
-  /** @returns {{ name?: string, says?: string, tip?: string, rows?: { failure: object | null }[] }} */
+  /** @returns {{ name?: string, says?: string, tip?: string, rows?: { failure: object | null, name?: string, push?: any, asked?: number, at?: number }[] }} */
   saying(id) {
     return this.groups().find((group) => group.id === id) ?? {};
+  }
+  // What `id`'s rows come to while they're folded away (shared/folded-says.js).
+  worth(id, { rows = [] }) {
+    // Only today's, as it counts, and none of what you decided yourself.
+    if (id === "activity")
+      return (this.today() ? this.dayRows() : [])
+        .filter(({ kind }) => kind !== "decided")
+        .map(({ kind, title, entry, at }) => {
+          const wrong = kind === "wrong" && !entry.fixed;
+          return { says: title || this.gists.title(entry), at, wrong, icon: wrong ? "failed" : null };
+        });
+    if (id === CLOUD.id)
+      return rows.map((row) => ({
+        says: waitsOnYou(row) ? called(row.name) : row.push && pushedSays(row.push),
+        needs: waitsOnYou(row),
+        at: row.push?.at,
+      }));
+    return rows.map((row) => ({
+      says: row.name,
+      wrong: Boolean(row.failure),
+      icon: row.failure && id !== "pushes" ? "failed" : null, // Failed says it in its name.
+      at: row.asked ?? row.at,
+    }));
+  }
+  endOf(t, id, says, count, { open, copy, more = 0, marked = false }) {
+    const icon = () => ({ path: stateOf("failed").icon, color: t.wrong }),
+      words = id === "activity" ? `${ACTIVITY} ${count} today` : says.name;
+    return foldedSays(
+      t,
+      `${id}${copy}`,
+      () => this.worth(id, says).map((row) => ({ ...row, icon: row.icon && !marked ? icon() : null })),
+      {
+        open,
+        fold: `rows-${id}`,
+        room: headRoom(this.width, words, id === "activity" ? 0 : count, more),
+        dot: false,
+      },
+    );
   }
   // `live` is false for its look alone, where nothing can be pressed.
   // One at the list's bottom is `closed`, since its rows are out of sight, and has the arrow at rest only if it's `folded` too.
@@ -950,7 +990,7 @@ export class Sections {
     onClick,
     copy = "",
     live = true,
-    { name, says, tip } = this.saying(id),
+    { name, says, tip, rows } = this.saying(id),
     folded = closed,
   ) {
     if (id !== "activity") {
@@ -974,6 +1014,12 @@ export class Sections {
         mark,
         icon,
         iconColor: own ? t.wrong : null,
+        says: this.endOf(t, id, { name, rows }, counts.count, {
+          open: !folded,
+          copy,
+          more: (counts.dot ? DOT_PX : 0) + (mark ? ICON + 6 : 0),
+          marked: Boolean(mark),
+        }),
       }).map(tipOn(t, `section-${id}${copy}`, live && (tip ? { title: says, under: tip } : says))); // It can be in the list too.
     }
     return dayHeading(t, id, ACTIVITY, {
@@ -991,6 +1037,7 @@ export class Sections {
             run("tc-docs.activity=all");
           }
         : null,
+      says: this.endOf(t, id, {}, count, { open: !folded, copy }),
       over: live ? (el, past) => this.shippedOver(t, `shipped-today${copy}`, el, { past }) : undefined,
     });
   }

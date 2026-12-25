@@ -52,7 +52,7 @@ import { Usage } from "./side/usage-foot.js";
 import { agents } from "./docs/home-cards.js";
 import { needs } from "./docs/home-needs.js";
 import { ASK as ASK_PX, HEADLINE, LEAD, SMALL } from "./docs/home-style.js";
-import { GROUP_H, dayHeading, heading, railCell } from "./side/parts.js";
+import { DOT_PX, GROUP_H, dayHeading, headRoom, heading, railCell } from "./side/parts.js";
 import { meter } from "./side/meters.js";
 import { shippedCard } from "./side/shipped-card.js";
 import { ACTIONS, ACTION_WIDTH, actionButton } from "./shared/actions.js";
@@ -106,6 +106,7 @@ import { dismissMark, failureCard, failureFoot, failureLine, failureStory, rowBu
 import { tellKept } from "./shared/tell.js";
 import { reviewCard } from "./shared/review-card.js";
 import { row } from "./shared/row.js";
+import { foldedSays } from "./shared/folded-says.js";
 import { PIN, trade } from "./shared/row-end.js";
 import { copyMark } from "./shared/select.js";
 import { sendFailure } from "./shared/send.js";
@@ -977,6 +978,41 @@ const ROWS = {
           ),
         ],
         ["Of a group", h_flex().h(GROUP_H).items_center().px(8).text_color(t.dim).child("Needs you")],
+      ];
+    }),
+    part("Folded section, with what it's worth opening for", (t) => {
+      const at = (id, title, count, rows, more = {}, wide_ = 268) =>
+        wide(
+          wide_,
+          heading(t, `folded-${id}`, title, {
+            count,
+            closed: true,
+            onClick: none,
+            ...more,
+            says: foldedSays(t, `folded-${id}`, () => rows, {
+              open: false,
+              room: headRoom(wide_ + 16, title, count, more.dot ? DOT_PX : 0),
+              dot: !more.dot,
+            }),
+          }),
+        );
+      const crew = (many) =>
+        Array.from({ length: many }, (_, i) => ({ moves: true, who: { program: CLAUDE, address: `crew-${i}` } }));
+      return [
+        ["Who's at work", at("a", "Working", 3, crew(3))],
+        ["More than fit", at("b", "Working", 14, crew(14), {}, 200)],
+        ["Something needs you", at("c", "Cloud", 2, [{ says: "Tax rules", needs: true }], { dot: true })],
+        ["The heading has no dot", at("d", "Spaces", 3, [{ says: "billing", needs: true }])],
+        [
+          "It failed",
+          at("e", "PRs", 2, [
+            { says: "Round the totals", wrong: true, icon: { path: "mods/tc-side/circle-x.svg", color: t.wrong } },
+          ]),
+        ],
+        ["The newest", at("f", "Reviews", 3, [{ says: "Sort by date" }])],
+        ["A long name", at("g", "Finished", 5, [{ says: LONG }])],
+        ["No room left", at("h", "Finished", 5, [{ says: LONG }], {}, 130)],
+        ["Nothing worth saying", at("i", "Reviews", 1, [])],
       ];
     }),
     part("Folded sidebar", (t, v) => {

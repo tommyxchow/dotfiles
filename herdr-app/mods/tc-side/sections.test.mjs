@@ -5461,7 +5461,7 @@ test("a click on a section's heading folds it to its count, and the choice is ke
   click(row("section-answer"), cx);
 
   assert.deepEqual(ids(), ["section-answer"]);
-  assert.equal(text(row("section-answer")), "Inbox3");
+  assert.equal(text(row("section-answer")), "Inbox3Save the rule", "with what has waited at the top");
   assert.equal((await panel(cx, false)).rows(theme(), 362).length, 1);
 });
 
@@ -6656,6 +6656,45 @@ const atNoonNow = (draw) => {
   }
 };
 
+test("folded, a section says what failed in it, else what came last, and nothing once it's open", async () => {
+  const { Sections } = await loadMod("tc-side/sections.js"),
+    worth = (id, rows) => Sections.prototype.worth.call({}, id, { rows });
+  const rows = [
+    { name: "Older", at: 1 },
+    { name: "Newer", at: 2 },
+  ];
+  assert.deepEqual(
+    worth("folder", rows).map(({ says, at, wrong }) => [says, at, wrong]),
+    [
+      ["Older", 1, false],
+      ["Newer", 2, false],
+    ],
+  );
+  const [failed] = worth("prs", [{ name: "Totals", failure: { at: 1 }, at: 1 }]);
+  assert.deepEqual([failed.wrong, failed.icon], [true, "failed"]);
+  assert.equal(
+    worth("pushes", [{ name: "Totals", failure: { at: 1 }, at: 1 }])[0].icon,
+    null,
+    "Failed says it in its name",
+  );
+  assert.equal(worth("reviews", [{ name: "Tax", asked: 7, at: 3 }])[0].at, 7);
+});
+
+test("folded, Activity says what went wrong today, else what's newest, and nothing on a day with nothing", async () => {
+  const folded = { localStorage: { "activity.folded": "true" } },
+    says = async (entries) => text((await activity(entries, folded)).row("section-activity"));
+  const done = [
+    { id: "a", title: "The nav is steady", minutes: 9 },
+    { id: "b", title: "Invoices export", minutes: 4 },
+  ];
+  assert.match(await says(done), /^Activity2 todayInvoices export$/);
+  assert.match(
+    await says([...done, { id: "c", title: "The totals are off", kind: "wrong", minutes: 7 }]),
+    /todayThe totals are off$/,
+  );
+  assert.equal(await says([{ id: "a", title: "The nav is steady", minutes: 60 * 30 }]), "Activity");
+});
+
 test("with nothing in the log there is no section, and its first entry brings one without a click", async () => {
   const home = tempFolder("side-test-"),
     naps = [],
@@ -7784,7 +7823,11 @@ test("Reads stays as you left it, opens a doc, and isn't there while something w
   const page = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),
     { row, cx, side } = page,
     shown = () => READS.filter(({ path }) => row(`read-${path}`)).map(({ title }) => title);
-  assert.deepEqual([text(row("section-reads")), shown()], ["Reads", []], "closed until you open it, with no count");
+  assert.deepEqual(
+    [text(row("section-reads")), shown()],
+    ["ReadsAbout looks", []],
+    "closed until you open it, with the first one's title and no count",
+  );
   assert.equal(side.inbox.answers().open, 0);
   click(row("section-reads"), cx);
   cx.after.splice(0).forEach((fn) => fn(cx));

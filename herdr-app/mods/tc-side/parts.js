@@ -4,7 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { home, machines, settings } from "herdr";
-import { figures } from "./shared/figures.js";
+import { figures, figuresPx } from "./shared/figures.js";
 import { CELL } from "./shared/folded.js";
 import { railWidth } from "./sidebar.js";
 import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, lookOf, nested, raised } from "./shared/look.js";
@@ -193,6 +193,7 @@ export function heading(
     copy = "",
     dot = false,
     mark = null,
+    says = null,
   } = {},
 ) {
   return h_flex()
@@ -240,8 +241,18 @@ export function heading(
     .when(Boolean(extra), (el) => el.child(extra))
     .when(Boolean(mark), (el) => el.child(mark))
     .child(div().flex_1())
-    .children(end.filter(Boolean));
+    .children([...end, says].filter(Boolean));
 }
+// What's left of a heading's row in a sidebar this wide, after its name, its count and `more`: for what it says while it's folded
+// (shared/folded-says.js), which gives way before the name is cut. The name is medium, which runs a little wider than it measures.
+export const headRoom = (width, title, count = 0, more = 0) =>
+  width -
+  SIDES_PX -
+  ICON -
+  GAP -
+  Math.ceil(textPx(title, TEXT) * 1.04) -
+  (count ? BESIDE + figuresPx(count, TEXT) : 0) -
+  more;
 // One whose count is today's, which says so where there's room, with the way to all of them at its end while it's open,
 // which shows while the pointer is on the heading. Too narrow for both, the count and that way share a spot.
 // Without `all` that's only drawn, for a copy that takes no presses.
@@ -264,6 +275,7 @@ export function dayHeading(
     all,
     note = [],
     over = (el, _past) => el,
+    says: ends = null,
   },
 ) {
   const fits = (count) => textPx(`${title} ${count} ${SEE_ALL}`, TEXT) + 2 * GAP + BESIDE + ICON <= width - SIDES_PX;
@@ -316,6 +328,7 @@ export function dayHeading(
           width - SIDES_PX / 2 - ICON - BESIDE - textPx(`${title}${says}`, TEXT) - BESIDE,
         ),
     end: closed ? [] : [seeAll()],
+    says: ends,
   });
 }
 // One thing on the folded sidebar, over what's `under` it.

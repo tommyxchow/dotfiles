@@ -189,9 +189,45 @@ test("by priority, one that only waits stands among those at work, and folded th
   );
   assert.equal(text(rows[0]), "Working2");
   localStorage.setItem("working.open", "false");
-  assert.equal(text(new AgentList(context().cx, false).rows(theme())[0]), "Working21waiting");
+  assert.equal(
+    text(new AgentList(context().cx, false).rows(theme())[0]),
+    "Working21waiting1",
+    "and by name where it has no figure",
+  );
   host.state.agents.shift();
-  assert.match(text(new AgentList(context().cx, false).rows(theme())[0]), /^Waiting1$/);
+  assert.match(text(new AgentList(context().cx, false).rows(theme())[0]), /^Waiting11$/);
+});
+
+test("folded, a group says who needs you, who's at work by their figures, and who finished last", async () => {
+  const drawn = { ...claude, icon: { svg: "claude.svg", mono: false } },
+    list = [
+      agent("t1", "blocked", { named: "nav-flicker" }),
+      agent("t2", "blocked", { named: "Tax rules" }),
+      agent("t3", "working", { program: drawn }),
+      agent("t4", "working", { program: drawn }),
+      agent("t5", "done", { named: "Git tags" }),
+      agent("t6", "idle", { named: "Sort orders" }),
+    ];
+  reset({
+    agents: list,
+    terminals: list.map(({ address, named }) => ({ address, state: "live", name: named })),
+    spaces: space(list.map(({ tab }) => tab)),
+    localStorage: { "working.open": "false", "groups.folded": JSON.stringify(["status-blocked", "status-done"]) },
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    side = new AgentList(context().cx, false);
+  side.width = 362;
+  const rows = side.rows(theme()),
+    ends = Object.fromEntries(
+      ["blocked", "working", "done", "idle"].map((state) => [
+        state,
+        rows.map((row) => find(row, `says-agents-status-${state}`)).find(Boolean) ?? null,
+      ]),
+    );
+  assert.equal(text(ends.blocked), "Nav flicker");
+  assert.equal(kids(ends.working).length, 2);
+  assert.equal(text(ends.done), "Git tags");
+  assert.equal(ends.idle, null, "it says what they left instead");
 });
 
 test("a list of sessions at work holds still through short stops, and moves only for one that needs you or has finished", async (t) => {
@@ -510,6 +546,26 @@ async function agentsPart(list, more = {}) {
   side.init(host.state.props, cx);
   return { cx, side, draw: () => side.render(cx) };
 }
+
+test("folded, Agents says who's at work, who needs you once there's room, and nothing of HQ", async () => {
+  const drawn = { ...claude, icon: { svg: "claude.svg", mono: false } },
+    says = async (list, more) => {
+      const { draw } = await agentsPart(list, {
+        sidebarWidth: 400,
+        localStorage: { "agents.folded": "true" },
+        ...more,
+      });
+      return find(draw(), "says-agents");
+    };
+  const working = [agent("t1", "working", { program: drawn }), agent("t2", "working", { program: drawn })];
+  assert.equal(kids(await says(working)).length, 2);
+  const asks = agent("t3", "blocked", { title: "Tax rules" });
+  assert.equal(text(await says([...working, asks])), "Tax rules");
+  assert.equal(await says([...working, asks], { sidebarWidth: 262 }), null, "its own words need the room there");
+  const hq = { address: "hq", state: "live", program: claude, status: "blocked", labels: { "tc.agent": "hq" } };
+  assert.equal(await says([agent("hq", "blocked")], { terminals: [hq] }), null);
+  assert.equal(await says([agent("t1", "idle")]), null);
+});
 
 test("the sort menu says how the agents are sorted, and a pick in it sorts them", async () => {
   const { cx, draw } = await agentsPart([agent("t1", "working")], { spaces: [...space(["tab-t1"]), OTHER] }),

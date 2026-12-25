@@ -53,7 +53,9 @@ import {
   railCell,
   sayOf,
   userHome,
+  headRoom,
 } from "./parts.js";
+import { foldedSays } from "./shared/folded-says.js";
 import {
   answeredCard,
   columnOf,
@@ -1657,7 +1659,7 @@ export class Inbox {
             ),
         ),
       )
-      .children(this.reads.draw(t, most.reads, () => this.split.lit(over + HEAD_PX, 0)));
+      .children(this.reads.draw(t, width, most.reads, () => this.split.lit(over + HEAD_PX, 0)));
   }
   // What the box for your own words does between draws: it keeps what was typed, follows the question that's open, and
   // after a reload goes on where it was, once its question is there.
@@ -1766,18 +1768,23 @@ export class Inbox {
     ];
   }
 
+  // What waits on you, by name, in the list's order. `calls` is what to say of a session that stopped for you.
+  waitingIn(answers, calls = (name) => name) {
+    return [
+      ...answers.missed,
+      ...[answers.only, ...answers.stopped].filter(Boolean).map((k) => calls(k.name)),
+      ...answers.waiting.map((ask) => ask.title),
+      ...answers.docs.map((doc) => doc.title),
+      ...answers.requests.map((ask) => ask.title),
+    ];
+  }
+
   // The folded sidebar's: how many wait on you, as its heading and Home count them, or the heading's dot when only an answer that
   // was never sent is left. Pointing at it opens them beside it, and a press does with the keyboard in there, to stay. Once nothing waits
   // it's a check, which opens what you decided lately and what's worth a read, or with none of that unfolds the sidebar.
   rail(t, cx) {
     const answers = this.answers(),
-      names = [
-        ...answers.missed,
-        ...[answers.only, ...answers.stopped].filter(Boolean).map((k) => `${k.name} needs you`),
-        ...answers.waiting.map((ask) => ask.title),
-        ...answers.docs.map((doc) => doc.title),
-        ...answers.requests.map((ask) => ask.title),
-      ],
+      names = this.waitingIn(answers, (name) => `${name} needs you`),
       many = answers.open + answers.requests.length;
     this.reads.look(t, answers);
     const { card, peeks } = this,
@@ -2458,6 +2465,15 @@ export class Inbox {
       onClick: inCard ? null : (fold ?? (quiet?.go ? () => goTo(quiet.go) : null)),
       extra: quiet && this.quietLine(t, quiet, room, leads),
       end: closed ? [] : this.headingEnd(t, groups, open, room),
+      says:
+        fold && !inCard && !quiet
+          ? foldedSays(t, "answer", () => this.waitingIn(answers).map((says) => ({ says, needs: true })), {
+              open: !closed,
+              fold: ALL,
+              room: headRoom(width, TITLE, open + requests.length, (dot ? DOT_PX : 0) + (mark ? DOT_PX + 1 : 0)),
+              dot: false, // It's by the count.
+            })
+          : null,
     });
     return inCard ? el : el.mx(8).mt(HEADING_TOP).mb(HEADING_BOTTOM);
   }

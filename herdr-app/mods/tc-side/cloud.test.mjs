@@ -217,8 +217,22 @@ test("one that waits on you has its dot however narrow it is, and over its folde
   const [waits, runs] = [await folded(kept), await folded([session("types", 7, { goal: "" })])];
   const dots = ({ row }) => findAll(row("section-cloud"), (n) => style(n, "rounded_full")).length;
   assert.deepEqual([waits.names(), dots(waits), dots(runs)], [[], 1, 0]);
-  assert.deepEqual([text(waits.row("section-cloud")), text(runs.row("section-cloud"))], ["Cloud1", "Cloud1"]);
-  assert.equal(text((await folded([...kept, session("other", 3)])).row("section-cloud")), "Cloud1", "only that one");
+  assert.deepEqual(
+    [text(waits.row("section-cloud")), text(runs.row("section-cloud"))],
+    ["Cloud1A name that is long", "Cloud1"],
+  );
+  assert.equal(
+    text((await folded([...kept, session("other", 3)])).row("section-cloud")),
+    "Cloud1A name that is long",
+    "only that one",
+  );
+  // With none that waits, how long ago the last push of any was.
+  const push = (minutes) => ({
+      goal: "",
+      push: { at: Date.now() - minutes * 60_000 - 5000, title: "Some work", url: "https://x" },
+    }),
+    pushed = await folded([session("types", 7, push(41)), session("other", 9, push(12))]);
+  assert.equal(text(pushed.row("section-cloud")), "Cloud2Pushed 12m ago");
 });
 
 test("the folded sidebar counts them, and only those that wait on you while any does", async () => {

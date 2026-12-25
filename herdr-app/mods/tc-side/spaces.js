@@ -34,6 +34,7 @@ import { BADGE, badgeColor, badgeTip, warn } from "./tc.js";
 import { centered } from "./shared/centered.js";
 import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { foldedSays } from "./shared/folded-says.js";
 import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
@@ -48,6 +49,7 @@ import { Waits, rowBars } from "./shared/waits.js";
 import { DRAWN, tipOn } from "./shared/tip.js";
 import { BETWEEN, CELL } from "./shared/folded.js";
 import { countsOf } from "./pipeline.js";
+import { headRoom } from "./parts.js";
 import { popupSpot } from "./popup-spot.js";
 import { takeOver } from "./shared/carry-on.js";
 
@@ -265,6 +267,7 @@ export class SpaceList {
     this.badgeQueue = new Set(); // location keys waiting for one of the BADGES_AT_ONCE to finish
     this.badgesRunning = 0;
     this.width = Infinity; // the sidebar's, set by the view before each draw
+    this.asking = () => new Set(); // The spaces with a session that needs you, which the view knows.
     // Spaces made while this runs wait (at most a moment) for their git, so a
     // worktree appears under its repo instead of jumping there.
     this.shown = new Set(spaces().map((s) => s.id));
@@ -706,6 +709,14 @@ export class SpaceList {
     return out.filter((r) => this.shown.has(r.w.id));
   }
 
+  // What spaces come to while they're folded away (shared/folded-says.js): the one with a session that needs you, else the one you're in.
+  worth(spaces) {
+    const asks = this.asking();
+    return spaces
+      .filter(({ id, active }) => active || asks.has(id))
+      .map(({ id, name }) => ({ says: name, needs: asks.has(id) }));
+  }
+
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed, sp, ms, colors) {
     const rows = this.ordered(sp, ms);
@@ -936,6 +947,21 @@ export class SpaceList {
             )
             .child(foldArrow(t, `machine-arrow-${m ?? "local"}`, !folded)),
         );
+      // One that has more to say of itself says that.
+      if (!collapsed && connected && !rebuilt && !login && !stops) {
+        const name = m ?? "This computer",
+          after = ICON + 8 + 6 + ICON + 3 * GAP;
+        head.relative().children(
+          [
+            foldedSays(t, `machine-${m ?? "local"}`, () => this.worth(mine.map(({ w }) => w)), {
+              open: !folded,
+              fold: under,
+              right: 8 + after,
+              room: headRoom(this.width, name, 0, after),
+            }),
+          ].filter(Boolean),
+        );
+      }
       const empty = h_flex()
         .id(`machine-new-${m ?? "local"}`)
         .h(ROW)

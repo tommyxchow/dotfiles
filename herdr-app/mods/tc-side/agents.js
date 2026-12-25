@@ -78,7 +78,9 @@ import {
   nameWords,
   spoken,
   loading,
+  headRoom,
 } from "./parts.js";
+import { foldedSays } from "./shared/folded-says.js";
 import { ownTitle } from "./shared/titles.js";
 import { codeWords } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -1646,6 +1648,24 @@ export class AgentList {
       .join("|");
   }
 
+  // What one comes to for a heading it's folded under (shared/folded-says.js).
+  worthOf({ address, program, status, name }) {
+    return {
+      says: status === "idle" ? null : namesOf(name, address).lead, // With nothing new, there's nothing to open it for.
+      needs: status === "blocked",
+      wrong: status === "wrong",
+      moves: status === "working" || status === "waiting",
+      who: { program, address },
+      at: this.changed[address]?.at,
+    };
+  }
+  // The same of all of them but HQ, for the heading over the whole list.
+  worth({ ordered }) {
+    const all = ordered.map(({ agent }) => agent).filter((a) => !this.isHq(a)),
+      titles = labelsFor(all, (a) => this.ownName(a));
+    return all.map((a) => this.worthOf({ ...a, name: titles.get(a.address).detail || a.program?.name || a.tab_name }));
+  }
+
   // The agent's own name wins over its tab's: two sessions sharing a tab would otherwise read the same.
   ownName(a) {
     const k = this.byAddr.get(a.address);
@@ -1983,9 +2003,8 @@ export class AgentList {
         onlyWait = waits > 0 && !stand("working"),
         label = state ? stateName(onlyWait ? "waiting" : state) : group.label;
       // Folded, the ones it counts are named on hover, helpers too.
-      const everyone = open
-        ? []
-        : counts
+      const named = () =>
+          counts
             .map(({ a, terminal: k, status }) =>
               a
                 ? {
@@ -1997,7 +2016,8 @@ export class AgentList {
                   }
                 : { k, address: k.address, program: k.program, status, name: helperName(k) },
             )
-            .map((one) => ({ ...one, left: idle ? this.unfinished(one.k) : null }));
+            .map((one) => ({ ...one, left: idle ? this.unfinished(one.k) : null })),
+        everyone = open ? [] : named();
       const unfinished = everyone.filter((one) => one.left).length,
         left = unfinished || (open || onlyWait ? 0 : waits),
         word = unfinished ? UNFINISHED : WAITING;
@@ -2020,7 +2040,28 @@ export class AgentList {
           needs(`${label} ${left < count ? `${count} ` : ""}${left} ${word}`) <=
           room - (close.length ? closePx(short) + CLEAR : 0),
         says = left > 0 && fits && leftOver(t, left, word),
-        whole = left === count;
+        whole = left === count,
+        marked = !open && !byPriority && top && top !== "idle";
+      // Those with nothing new have what they left instead, and the way to close them.
+      const ends =
+        !idle && !all
+          ? foldedSays(t, `agents-${id}`, () => named().map((one) => this.worthOf(one)), {
+              open,
+              fold: `rows-${id}`,
+              high: GROUP_H,
+              right: 8 + (marked ? ICON + 6 : 0),
+              room: headRoom(
+                this.width,
+                label,
+                says && whole ? 0 : count,
+                (says ? textPx(`${left} ${word}`, TEXT) + 6 : 0) +
+                  (state === "blocked" ? ICON + 6 : 0) +
+                  (marked ? ICON + 6 : 0),
+              ),
+              dot: false, // The heading's own mark says it.
+              tip: false, // And its card has them all.
+            })
+          : null;
       const header = h_flex()
         .id(`agent-section-${id}`)
         .h(GROUP_H)
@@ -2029,6 +2070,7 @@ export class AgentList {
         .flex_none()
         .items_center()
         .rounded(lookOf(t).corner)
+        .relative()
         .text_color(t.dim)
         .when(!all, (el) => el.child(headArrow(t, `agent-section-arrow-${id}`, open)))
         .child(div().font_medium().truncate().child(label))
@@ -2041,7 +2083,7 @@ export class AgentList {
               .child(figures(count, TEXT)),
           ),
         )
-        .when(says && whole, (el) => el.child(says))
+        .when(says && (whole || working), (el) => el.child(says))
         .when(!all, (el) =>
           el
             .cursor_pointer()
@@ -2049,10 +2091,11 @@ export class AgentList {
             .on_click(toggle),
         )
         .child(div().flex_1())
-        .when(says && !whole, (el) => el.child(says.when(close.length > 0, (one) => one.mr(CLEAR))))
+        .when(says && !whole && !working, (el) => el.child(says.when(close.length > 0, (one) => one.mr(CLEAR))))
         .children(close)
         // A space's name doesn't say how its agents are, as a state's does.
-        .when(!open && !byPriority && top && top !== "idle", (el) => el.child(mark(t, top)));
+        .when(marked, (el) => el.child(mark(t, top)))
+        .children(ends ? [ends] : []);
       return [
         ...placed(
           id,

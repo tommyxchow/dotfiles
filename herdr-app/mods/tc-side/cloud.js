@@ -32,6 +32,9 @@ const ago = (at, now) => (now - at < 60_000 ? "just now" : `${duration(now - at,
 export const cloudSays = (row, now = Date.now()) =>
   waitsOnYou(row) ? "Needs you" : row.started ? duration(now - row.started) : "";
 export const pushSays = ({ push }, now = Date.now()) => (push ? `Pushed ${ago(push.at, now)}` : null);
+// The same in a few words, for the heading while it's folded.
+export const pushedSays = ({ at }, now = Date.now()) =>
+  now - at < 60_000 ? "Pushed just now" : `Pushed ${duration(now - at)} ago`;
 // Its second line, where an agent of this computer says what it's doing, which nobody can say of this one: what it pushed last, else what
 // it's for. Null with neither.
 export const underSays = (row, now = Date.now()) =>
