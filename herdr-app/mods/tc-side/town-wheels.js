@@ -1,9 +1,9 @@
-// How snow, petals and leaves come down over the town, in its card (shipped-card.js) and at the sidebar's bottom (town-moves.js): on wheels much
+// How snow, petals and leaves come down over the town in its card (shipped-card.js): on wheels much
 // larger than the town, each turning behind an opening that shows only its right side, where what's on it comes down.
 //
 // Turning is the one motion Herdr draws without laying out the sidebar around it (docs/mods.md, "A mark that turns"). Three layers that slid
 // down took most of a core for as long as they did, and this takes nothing more than the ring of a session at work, for a step draws both.
-// Herdr turns everything by one clock of its own, so nobody can say what of a wheel shows first. So they come and go one half after the other.
+// Herdr turns everything by one clock of its own, so nobody can say what of a wheel shows first. The small town, which has to go on from its still picture, has its own (town-moves.js).
 
 import { div, svg } from "gpui-kit";
 import { WIDE, chance, fallColors } from "./town.js";
@@ -13,7 +13,6 @@ const FLAKES = { file: "town-flakes", size: 276, near: 86, far: 136, ms: 42_000 
 // Five columns side by side have a wheel each. With one across the whole town the snow at its far side would fall three times as fast.
 const COLUMNS = 5,
   COLUMN = 46;
-export const HALVES = 2;
 
 // Chance for one of the `nth` time, and how fast it turns by that, so no two show the same.
 export const luckOf = (nth) => (i, n) => chance(i + nth * 131, n);
@@ -42,7 +41,6 @@ export function columnsOf(now, { nth, ground, top }) {
     };
   });
 }
-export const halfOf = (wheels, halves) => wheels.filter((_, i) => i % HALVES < halves);
 // One of them, over a picture whose left and bottom are there and whose blocks are `px` large.
 export function turning(one, { left, bottom, px }) {
   return div()

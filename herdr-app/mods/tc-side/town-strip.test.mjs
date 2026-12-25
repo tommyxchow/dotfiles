@@ -6,6 +6,7 @@ import { BLOCK, DRAWING, WIDE, townOf } from "./town.js";
 
 const { TownStrip, fitOf, placeOf, placesOf, sayingOf, scaleOf } = await loadMod("tc-side/town-strip.js");
 const { Motion } = await import("../../shared/motion.js");
+const { div } = await import("gpui-kit");
 const NOON = new Date(2026, 11, 22, 12).getTime(),
   MINUTE = 60_000;
 const pet = (address, state = "working", more = {}) => ({
@@ -210,14 +211,21 @@ function standing(pets, { log = [], small = picture(), day = null } = {}) {
   globalThis.window = { ...globalThis.window, is_window_active: () => active };
   const timers = [],
     cx = { notify() {}, spawn() {}, stop_propagation() {}, timer: { after: (_ms, fn) => timers.push(fn) } },
-    strip = new TownStrip({ small: () => small, asked: { day }, wants: { at: 0 } }),
+    strip = new TownStrip({ small: () => small, asked: { day }, wants: { at: 0 }, isPlugged: () => true }),
     motion = new Motion(),
     // Drawn as the list draws it, with what it started by then over.
     draw = (form = "town", wide = 300, colors = {}) => {
       const t = motion.on(new Proxy(theme(), { get: (its, name) => colors[name] ?? its[name] }), cx);
       strip.set(t, { form, wide, pets, cx });
-      const how = { wide, card: (el) => el, open: (address) => went.push(address), answer: (one) => went.push(one) };
-      return strip.draw(t, { ...how, shipped: () => went.push("shipped") });
+      // As the sidebar has them, one over the other.
+      return div()
+        .w(wide)
+        .h(strip.high(wide))
+        .children([
+          strip.draw(t, { wide, shipped: () => went.push("shipped") }),
+          strip.air(t, wide),
+          strip.people(t, { wide, open: (address) => went.push(address), answer: (one) => went.push(one) }),
+        ]);
     },
     went = [],
     fire = () => {

@@ -232,7 +232,7 @@ export default class SheetSide extends View {
       this.split.asks = (k) => this.sections.work.asks(k);
       for (const { cards } of [this.agents, this.sections]) this.split.still.cards.add(cards);
       this.views = this.agents.views = this.sections.views = new RowViews();
-      this.agents.strip.others = () => Boolean(this.inside[0]?.inbox?.swell.on); // So the town and the Inbox's light never start to move together.
+      this.agents.strip.others = () => Boolean(this.inside?.[0]?.inbox?.swell.on); // So the town and the Inbox's light never start to move together.
       onList = onView(cx);
       hear(this, cx, [LEAVE], (cx) => cx.notify()); // On HQ's row.
       this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = redraw;
@@ -919,12 +919,13 @@ export default class SheetSide extends View {
     // The agents' rows show the git the pipeline looked up, so one lookup serves both.
     this.sections.pipeline.due(cx);
     this.agents.git = this.sections.pipeline.folders;
-    const at = this.agents.arrange(cx),
+    const folded = this.folded(),
+      at = this.agents.arrange(cx),
       rows = this.agents.rows(t, at);
+    this.agents.isFolded = folded;
     const sectionRows = this.sections.rows(t, width);
     this.sections.scrollTo(this.scroll, 2, cx);
-    const folded = this.folded(),
-      below = this.sections.bottom(t, this.scroll, this.agentsHeight, this.listHeight);
+    const below = this.sections.bottom(t, this.scroll, this.agentsHeight, this.listHeight);
     const town = this.agents.townAt(t, this.sections.form, width);
     this.sections.townHigh = (form) => this.agents.strip.high(width, form);
     const empty = !at.ordered.length, // One that closed under the pointer still has its row.
@@ -1069,13 +1070,19 @@ export default class SheetSide extends View {
         .when(Boolean(town), (el) =>
           el.child(
             div()
+              .id("town-strip-all")
               .relative()
               .flex_none()
               .w(width)
               .h(town.high)
-              .child(this.views.part(t, "town", town.draw, div().size_full()))
-              // Here and in no view of its own, or each step of what turns would lay out the whole sidebar.
-              .children(this.agents.strip.moving(width)),
+              .on_hover(town.points)
+              .on_mouse_move(({ bounds }) => (this.agents.strip.box = bounds))
+              .children(
+                // Each in a view of its own, so what moves in the air draws neither the houses nor whoever stands before them.
+                ["draw", "air", "people"].map((layer) =>
+                  this.views.part(t, `town-${layer}`, town[layer], div().absolute().inset_0()),
+                ),
+              ),
           ),
         )
         // After the list, since Herdr then places it once the list has moved, or it'd be a step behind.

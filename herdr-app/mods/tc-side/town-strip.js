@@ -1,8 +1,8 @@
 // Today's town at the sidebar's bottom, small, in a place of its own that's always as high: the houses are what shipped (draw-town.mjs draws
 // them with the card's), and before them stand the sessions that run now. One at work is in a lit stall, one at rest is asleep, one that
 // finished stands there, and one that needs you waves. The list over it gives way (`gives` in sections.js), and where that's too short only
-// they're there, on their bit of ground. There's always something, with nothing shipped and no session either. A new picture fades in as something ships,
-// its chimneys smoke while a session is at work, and now and then more moves in it for a few seconds (town-moves.js).
+// they're there, on their bit of ground. There's always something, with nothing shipped and no session either. A new picture fades in as something ships.
+// It holds still, and what's in the air goes on while the pointer rests there, and for a few seconds as something ships (town-moves.js).
 //
 // Now and then one of them says a few words, one at a time and each thing once a day (SAYINGS). To stop that, empty the list.
 
@@ -10,6 +10,7 @@ import { div, image } from "gpui-kit";
 import { dayOf } from "./shared/activity.js";
 import { isTyping } from "./shared/keep-typing.js";
 import { hushed } from "./shared/quiet.js";
+import { within } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
 import { isDark, lookOf, raised } from "./shared/look.js";
 import { NEXT, isStill, pop } from "./shared/motion.js";
@@ -152,23 +153,23 @@ export function sayingOf(told, said, rested) {
   return null;
 }
 
-// When more moves in it (town-moves.js): as something ships, as a session finishes, and for as long as the pointer rests there. The first two come
+// When it moves (town-moves.js): as something ships, as a session finishes, and for as long as the pointer rests there. The first two come
 // many times an hour with several sessions at work, so there's a while between any two.
-const RESTS_FOR_MS = 400,
-  APART_MS = { news: 2 * 60_000, pointer: 1500 };
+const RESTS_FOR_MS = 150,
+  LASTS_MS = 6000,
+  APART_MS = 2 * 60_000;
 const ENDED = ["done", "shipped"],
   RAN = ["working", "waiting"];
 
 const SAID = "town.said";
 export class TownStrip {
-  // `town` keeps the pictures (town-picture.js), and `paint(cx)` draws the sidebar's own view, for what moves (town-moves.js).
-  constructor(town, paint = () => {}) {
+  // `town` keeps the pictures (town-picture.js).
+  constructor(town) {
     this.town = town;
-    this.moves = new TownMoves(paint);
+    this.moves = new TownMoves();
     this.others = () => false; // Whether something else in the sidebar moves, set by the view.
     this.movedAt = -Infinity;
     this.scrolled = 0;
-    this.smokes = false;
     this.states = new Map(); // How each session stood at the last draw.
     this.places = new Map();
     this.pets = [];
@@ -178,6 +179,7 @@ export class TownStrip {
     this.isIn = false;
     this.isUp = false; // All the way in.
     this.over = false;
+    this.box = null; // Where it is in the window, once the pointer has moved over it.
     this.bubble = null; // { key, who, name, says, at, up }
     this.leftAt = null; // When the window went behind another, or was gone.
     this.tickedAt = null;
@@ -190,20 +192,14 @@ export class TownStrip {
     this.form = this.shown = this.under = this.bubble = null;
     this.over = false;
     this.rest = null; // Nothing says that the pointer left what's no longer there.
+    this.moves.rest();
     this.states = new Map();
   }
 
-  // What moves goes out and comes back here too, since nothing else draws the sidebar as the window goes behind another, say.
-  sees(cx) {
-    this.moves.check(cx);
-    if (this.smokes === this.maySmoke(cx)) return;
-    this.smokes = !this.smokes;
-    this.moves.paint(cx);
-  }
   // Four times a second while the sidebar can be seen. `log` is the sidebar's, and `scrolled` when the list last was.
   tick(cx, { log, scrolled }, now = Date.now()) {
     this.scrolled = scrolled;
-    this.sees(cx);
+    this.checks(cx);
     // It may not have been able to start as the pointer came, right after a scroll, say, or was stopped since.
     if (this.rest?.isLong) this.wakes(cx, "pointer");
     if (this.tickedAt !== null && now - this.tickedAt > GAP_MS) this.leftAt ??= this.tickedAt;
@@ -274,40 +270,46 @@ export class TownStrip {
     localStorage.setItem(SAID, JSON.stringify({ day: dayOf(now), keys: [...keys] }));
   }
 
-  // Whether anything may move in it. What moves takes next to nothing, so memory that's short or words in a box don't hold it still (12/24).
+  // Whether anything may move in it. Memory that's short or words in a box don't hold it still (12/24).
   canMove() {
-    return (
-      this.form === "town" &&
-      this.isUp &&
-      Boolean(this.shown?.spots) &&
-      !isStill() &&
-      inFront() &&
-      !this.bubble && // Or it would fall over what one of them says.
-      !this.others()
-    );
+    return this.form === "town" && !isStill() && inFront();
   }
-  // Coming and going draws the sidebar, which would be felt in a slide or a scroll.
+  // Its first steps would be felt in a slide or a scroll.
   mayStart(now = Date.now()) {
-    return this.canMove() && !hushed() && now - this.scrolled > SETTLES_MS;
+    return this.canMove() && this.isUp && !this.others() && !hushed() && now - this.scrolled > SETTLES_MS;
   }
-  // The smoke never ends by itself, so it's only there while a session is at work, whose ring has the sidebar drawn at each step anyway.
-  maySmoke(cx) {
-    if (!this.canMove() || !this.pets.some(({ state }) => state === "working")) return false;
-    return this.town.isPlugged(cx) === true;
-  }
-  // `why` is one of APART_MS. What you ask for with the pointer comes on battery too.
+  // `why` is "news" or "pointer". What you ask for with the pointer comes on battery too.
   wakes(cx, why) {
-    const isFree = () => Date.now() - this.movedAt >= APART_MS[why] && !this.moves.on && this.mayStart();
-    if (!isFree()) return;
-    if (why === "news" && !this.town.isPlugged(cx)) return;
-    if (
-      this.moves.start(
-        cx,
-        () => this.canMove(),
-        () => this.over,
-      )
-    )
+    if (!this.mayStart()) return;
+    if (why === "news") {
+      if (Date.now() - this.movedAt < APART_MS || !this.town.isPlugged(cx)) return;
       this.movedAt = Date.now();
+      cx.timer.after(LASTS_MS, () => this.rests());
+    }
+    this.moves.go(cx, () => this.canMove());
+  }
+  checks(cx) {
+    // Herdr doesn't say that the pointer left past the window's edge, or onto a card.
+    const at = globalThis.window?.mouse_position?.();
+    if (this.over && this.box && at && !within(at, this.box)) this.points(false, cx);
+    if (this.others()) this.moves.rest();
+    // Asked ahead, or the first one to finish would find it isn't known yet.
+    if (this.pets.some(({ state }) => state === "working")) this.town.isPlugged(cx);
+  }
+  // Unless the pointer is there, or something that shipped just now has it move a little longer.
+  rests() {
+    if (!this.rest?.isLong && Date.now() - this.movedAt >= LASTS_MS - 100) this.moves.rest();
+  }
+  // The pointer is over it, or left.
+  points(over, cx) {
+    this.over = over;
+    const rest = (this.rest = over ? {} : null);
+    if (!over) return this.rests();
+    cx.timer.after(RESTS_FOR_MS, (cx) => {
+      if (this.rest !== rest) return;
+      rest.isLong = true;
+      this.wakes(cx, "pointer");
+    });
   }
 
   // How high its place is.
@@ -350,10 +352,8 @@ export class TownStrip {
     }
   }
 
-  // `card(el)` puts the card on what shipped on the town, `open(address, cx)` goes to a session, `answer(pet, cx)` to what it asks, and
-  // `shipped(cx)` to all of what shipped. `who(pet, el, how)` puts the card of its row in the list on a session, or gives null, and
-  // `menu(pet, e, cx)` opens that row's menu.
-  draw(t, { wide, card, open, answer, shipped, who = () => null, menu = () => {} }) {
+  // The houses. `shipped(cx)` goes to all of what shipped.
+  draw(t, { wide, shipped, card = (el) => el }) {
     if (!this.form) return div();
     const high = this.high(wide),
       hasShipped = this.shown?.rows.length > 0,
@@ -427,29 +427,39 @@ export class TownStrip {
         .overflow_hidden()
         .children(layers)
         .when(hasShipped, (el) => el.cursor_pointer().on_click((_e, cx) => shipped(cx)));
+    return div()
+      .relative()
+      .w(wide)
+      .h(high)
+      .overflow_hidden()
+      .children(behind)
+      .when(Boolean(houses), (el) => el.child(hasShipped ? card(houses) : houses));
+  }
+  // What's in the air over them, still or not, and behind whoever stands there.
+  air(t, wide) {
+    if (this.form !== "town" || !this.shown) return div();
+    const its = this.sizeOf(this.shown, wide);
+    return this.moves.draw(t, this.shown, {
+      left: Math.round((wide - PICTURE * its) / 2),
+      high: this.high(wide),
+      its,
+    });
+  }
+  // Whoever stands there, and what one of them says. `open(address, cx)` goes to a session and `answer(pet, cx)` to what it asks. `who(pet, el, how)`
+  // puts the card of its row in the list on a session, or gives null, and `menu(pet, e, cx)` opens that row's menu.
+  people(t, { wide, open, answer, who = () => null, menu = () => {} }) {
+    if (!this.form) return div();
+    const high = this.high(wide);
     return (
       div()
-        .id("town-strip-all")
         .relative()
         .w(wide)
         .h(high)
-        .on_hover((over, cx) => {
-          this.over = over;
-          const rest = (this.rest = over ? {} : null);
-          if (!over) return;
-          cx.timer.after(RESTS_FOR_MS, (cx) => {
-            if (this.rest !== rest) return;
-            rest.isLong = true;
-            this.wakes(cx, "pointer");
-          });
-        })
         .overflow_hidden()
-        .children(behind)
-        .when(Boolean(houses), (el) => el.child(hasShipped ? card(houses) : houses))
         .children(
           this.pets
             .filter(({ address }) => this.places.has(address))
-            .flatMap((pet) => this.pet(t, pet, wide, { open, who, menu, onHouses: Boolean(houses) && hasShipped })),
+            .flatMap((pet) => this.pet(t, pet, wide, { open, who, menu })),
         )
         // One that no longer stands there takes what it said along.
         .children(
@@ -458,16 +468,6 @@ export class TownStrip {
             : [],
         )
     );
-  }
-  // What moves in it, over all of it.
-  moving(wide) {
-    const picture = this.shown,
-      its = this.sizeOf(picture, wide);
-    return this.moves.draw(this.form === "town" ? picture : null, this.smokes, {
-      left: Math.round((wide - PICTURE * its) / 2),
-      bottom: -CUT.town * its,
-      its,
-    });
   }
   // Where a place is, in px: its middle, and how far up.
   spot({ address, state }, wide) {
@@ -482,7 +482,7 @@ export class TownStrip {
   sizeOf(picture, wide) {
     return !picture || this.form === "pets" || wide > PICTURE ? scaleOf(wide) : fitOf(wide, picture);
   }
-  pet(t, pet, wide, { open, who, menu, onHouses }) {
+  pet(t, pet, wide, { open, who, menu }) {
     const { address, name, app, state, since } = pet,
       { pose } = POSES[state],
       { x, up } = this.spot(pet, wide),
@@ -559,7 +559,7 @@ export class TownStrip {
       .on_mouse_down("right", (e, cx) => menu(pet, e, cx))
       // The card stands beside the sidebar, however far in who it's about stands.
       .child(
-        who(pet, face, { past: Math.max(0, wide - left - CELL), onHouses }) ??
+        who(pet, face, { past: Math.max(0, wide - left - CELL) }) ??
           face.map(tipOn(t, id, { title: name, under: stateSaid(state, { since }) })),
       );
     return [shade, el];
@@ -578,7 +578,7 @@ export class TownStrip {
         .left(left)
         .bottom(spot || this.form === "pets" ? (spot?.up ?? 0) + HEAD : high - SAYS_HIGH)
         .w(px)
-        // The card on the houses behind it gives way to a tooltip. What the town itself says is about what's on that card.
+        // What the town itself says is about what shipped, which a press on it opens.
         .when(Boolean(pet), (el) =>
           el.map(tipOn(t, "town-says", { title: pet.name, under: stateSaid(pet.state, { since: pet.since }) })),
         )

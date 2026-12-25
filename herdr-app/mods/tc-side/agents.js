@@ -416,7 +416,7 @@ export class AgentList {
     this.cards = new HoverCards();
     this.finished = new Finished();
     this.town = new TownPicture(); // Today as a small town, for the card on what shipped.
-    this.strip = new TownStrip(this.town, (cx) => this.redraw(cx)); // The same at the list's bottom.
+    this.strip = new TownStrip(this.town); // The same at the list's bottom.
     this.town.redraw = (cx) => this.redraw(cx);
     this.views = null; // each row's own (shared/row-views.js), set by the view
     this.finishes = new Finishes(); // which just finished
@@ -479,10 +479,9 @@ export class AgentList {
     });
   }
 
-  // With the window hidden the two towns have nothing that moves, and no tick of their own to see it.
+  // With the window hidden the card has nothing that moves, and no tick of its own to see it.
   holdStill(cx) {
     this.town.sees(cx);
-    this.strip.sees(cx);
   }
 
   // Every few seconds, also while the window is hidden and nothing is drawn, so a status is known from when it began.
@@ -1028,29 +1027,35 @@ export class AgentList {
       ...how,
     });
   }
-  // The town under the list (town-strip.js) as this `form`, as { high, draw }, or null with none.
+  // The town under the list (town-strip.js) as this `form`, as { high, points } and what's drawn in it from the back to the front, or null with none.
   townAt(t, form, wide) {
     if (form && this.work?.shipped) this.town.today(t, this.work.shipped, this.work.log);
     this.strip.set(t, { form, wide, pets: this.pets(), cx: t.motion.cx });
     if (!form) return null;
     return {
       high: this.strip.high(wide),
+      points: (over, cx) => this.strip.points(over, cx),
       draw: (t) =>
         this.strip.draw(t, {
           wide,
           card: (el) => this.shippedOver(t, STRIP, el),
+          shipped: (cx) => this.openShipped("shipped", cx),
+        }),
+      air: (t) => this.strip.air(t, wide),
+      people: (t) =>
+        this.strip.people(t, {
+          wide,
           open: (address, cx) => this.go(cx, () => this.openAt(address)),
           answer: ({ address, yours }, cx) =>
             this.go(cx, () => (yours?.path || yours?.question ? this.answer(cx, yours) : this.openAt(address))),
-          shipped: (cx) => this.openShipped("shipped", cx),
-          who: (pet, el, { past, onHouses }) => {
+          who: (pet, el, { past }) => {
             const k = this.byAddr.get(pet.address);
             if (!k || !this.work || this.within) return null;
             return this.carded(t, k, el, {
               name: pet.name,
               status: pet.status,
               id: `town-${pet.address}`,
-              how: { past, inside: onHouses ? STRIP : null, lights: `town-pet-${pet.address}` },
+              how: { past, inside: STRIP, lights: `town-pet-${pet.address}` },
             });
           },
           menu: ({ address }, e, cx) => this.menuOf(t, this.byAddr.get(address), e, cx),
