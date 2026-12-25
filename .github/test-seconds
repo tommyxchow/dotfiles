@@ -42,6 +42,7 @@
 23 opencode/tc-context.test.mjs
 22 plugins/tc/skills/hq/orphans.test.sh
 16 .github/linux-tests.test.sh
+20 linux.test.sh
 16 git/hooks/pre-push.test.sh
 14 .claude/hooks/rm-guard.test.sh
 14 .github/github-tests.test.mjs

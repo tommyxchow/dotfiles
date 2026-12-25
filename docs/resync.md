@@ -308,6 +308,10 @@ makes it when `wsl -l -q` doesn't list `dotfiles-tests`, and `.github/linux-test
 updates it and says when WSL itself is behind. `wsl --update` raises an admin prompt, so tell
 Tommy before running it.
 
+`./linux.sh <name>` brings a Linux that it made up to date, its programs and this repo, and leaves
+sign-ins and work in there alone. Run it for each one `wsl -l -q` lists that has a folder in
+`~/.local/state/linux`. Make a new one only when Tommy asks for it.
+
 Check the result from a new terminal, since a machine can hold several copies
 and the first one on PATH wins. When a new terminal still shows the old
 version, report which folder holds the copy it found, and leave the system

@@ -37,6 +37,14 @@ the folders the installer manages, a link that points into this repo but was
 not made on this run is removed, and so is a dangling link left by a deleted
 dotfiles checkout.
 
+On a Windows PC with WSL, `./linux.sh` makes a Linux with everything the
+sessions need and runs the installer in it, in about five minutes. Run it again
+to bring that one up to date. It uses Ubuntu's own image, keeps the Windows
+drives and programs out of reach in there, and signs in to nothing: it ends by
+naming the two sign-ins that are left to you. `./linux.sh trial` makes one under
+another name, and `wsl --unregister trial` deletes it with all that's in it.
+(Test: `bash linux.test.sh`.)
+
 Two installs at once take turns. The second waits up to ten minutes for the
 first, then stops without changing anything (`install-turn.pl`; test:
 `bash install-turn.test.sh`).
