@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hourOf, inDay, linesOf, spansOf } from "./spans.js";
+import { hoursIn, inDay, linesOf, spansOf } from "./spans.js";
 
 const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 const close = (by, when, more = {}) => ({ closed: true, by, session: `s-${by}`, at: when, ...more });
@@ -152,8 +152,8 @@ test("a start from before what's read of the log isn't believed, since a word af
 
 test("the hours go by the clock on a day the clocks change", () => {
   const start = at(24, 0);
-  assert.equal(hourOf(at(24, 21, 30), start), 21.5);
-  assert.equal(hourOf(at(25, 0), start), 24);
+  assert.equal(hoursIn(start)(at(24, 21, 30)), 21.5);
+  assert.equal(hoursIn(start)(at(25, 0)), 24);
 });
 
 test("a name that fits neither after its bar nor in front of it stays inside the page", () => {

@@ -3,7 +3,8 @@
 
 import { dayOf } from "./activity.js";
 
-const HOUR = 3_600_000;
+const MINUTE = 60_000,
+  HOUR = 60 * MINUTE;
 // A session that says nothing for this long and then goes on has a second span. Of the 396 pauses in the log on 12/24 one in fifty was longer.
 export const PAUSE_MS = 3 * HOUR;
 // What went live or was picked this soon after a session's last word is still of that work, like a push that waited for CI.
@@ -80,11 +81,17 @@ export function inDay(spans, start) {
     }));
 }
 
-// The hour a time is at on the day that starts at `start`, by the clock, so 9pm is under 9pm on a day the clocks change too.
-export function hourOf(at, start) {
-  if (at >= new Date(start).setHours(24, 0, 0, 0)) return 24;
-  const d = new Date(at);
-  return d.getHours() + d.getMinutes() / 60;
+// Says the hour a time is at on the day that starts at `start`, by the clock, so 9pm is under 9pm on a day the clocks change too. Any other day
+// takes no dates for it: a week asks some thousand times, and Herdr cut its draw off over that (2026-12-25).
+export function hoursIn(start) {
+  const end = new Date(start).setHours(24, 0, 0, 0),
+    plain = end - start === 24 * HOUR;
+  return (at) => {
+    if (at >= end) return 24;
+    if (plain && at >= start) return Math.floor((at - start) / MINUTE) / 60;
+    const d = new Date(at);
+    return d.getHours() + d.getMinutes() / 60;
+  };
 }
 // Which line of its day each bar is on, in as few lines as it takes, and where its name goes. `bars` are { left, right, name }, the first to start
 // first, in px, where `name` is how wide its name is. Each comes back with `line`, `nameAt` and `room`, where its name starts and how much room it has there.

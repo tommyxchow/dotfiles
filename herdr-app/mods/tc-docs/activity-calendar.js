@@ -29,12 +29,12 @@ import {
   BAR,
   DAYS,
   DOT,
+  begunIn,
   countsOf,
   dayIn,
   later,
   midnight,
   nameOf,
-  ranIn,
   stripOf,
   under,
   weekOf,
@@ -585,7 +585,11 @@ export class Calendar {
                   `week-${day.day}-hour`,
                   (t) => this.hourTips(t, day, now),
                   div().absolute().left(hoursAt).top(said.over).w(HOURS_WIDE).h(LEAD_LINE),
-                  { look: strip.map(({ to, level }) => `${to}/${level}`).join() },
+                  {
+                    // By what they say: an hour can have more in it and be no step busier.
+                    look: `${begunIn(day.start, now)} ${day.ran}`,
+                    alone: true, // There's nothing to see in it, and seven days of them were too much for the page's own first draw.
+                  },
                 ),
               ),
             ),
@@ -608,6 +612,7 @@ export class Calendar {
   // Resting on an hour says how many sessions ran in it. They're all there from the start: one made as the pointer came would miss a pointer
   // that stops on it, since Herdr says nothing of one that holds still.
   hourTips(t, day, now) {
+    const begun = begunIn(day.start, now);
     return div()
       .id(`hours-${day.day}`)
       .relative()
@@ -615,8 +620,8 @@ export class Calendar {
       .children(
         Array.from({ length: 24 }, (_, hour) => {
           const id = `hour-${day.day}-${hour}`,
-            ran = ranIn(day, hour),
-            ahead = new Date(day.start).setHours(hour) > now;
+            ran = day.ran[hour],
+            ahead = hour >= begun;
           return div()
             .id(id)
             .absolute()

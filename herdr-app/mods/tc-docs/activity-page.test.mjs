@@ -1427,6 +1427,7 @@ test("a day of the week has its hours at its right, or over it where there's no 
   page.docs.showPage("activity", page.cx);
   await page.click("activity-view-week");
   page.draw();
+  page.ended(); // The hours are only drawn in their own view.
   const { calendar } = page.docs.activity,
     press = (key) => page.docs.key({ key, keystroke: key }, { ...page.cx, stop_propagation() {} });
   page.docs.handle.is_focused = () => true;
@@ -1502,6 +1503,29 @@ test("an hour of the week says who ran, that nothing did, or that it's still to 
   assert.doesNotMatch(after, /Still to come/);
   assert.match(before, /Still to come/);
   assert.doesNotMatch(before, /ran/);
+});
+
+// Each hour of each day went through all of that day's sessions, and Herdr cut the week's draw off (2026-12-25).
+test("the hours of a week say how many ran without going through its sessions again, and never in the page's own draw", async () => {
+  const page = await open([worked("glow", 1, -60, 0)]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  page.draw();
+  const { calendar } = page.docs.activity,
+    [, day] = calendar.made.days,
+    bars = new Proxy([], { get: () => assert.fail("it read the day's sessions") });
+  calendar.hourTips(calendar.theme, { ...day, bars }, Date.now());
+  const { hourTips } = calendar;
+  let draws = 0;
+  calendar.hourTips = (...all) => {
+    draws++;
+    return hourTips.apply(calendar, all);
+  };
+  calendar.page.views.drop();
+  page.docs.render(page.cx);
+  assert.equal(draws, 0, "before they have views of their own");
+  page.ended();
+  assert.ok(page.at(`hours-${day.day}`), "and in those they're there");
 });
 
 test("the week has bars where its days will be until it's worked out", async () => {

@@ -165,11 +165,12 @@ export class RowViews {
 
   // Any other part of the view as one of its own, in `box`, which says where it is: a scroll bar or a menu's button, beside a
   // mark that turns (docs/mods.md, "What a drawing costs"), or what follows the pointer. `look` is as a row's. In its own view
-  // `draw(t, cx)` has the view's `cx` too.
-  part(t, id, draw, box, { look = null } = {}) {
+  // `draw(t, cx)` has the view's `cx` too, and with `alone` it's only ever drawn there, as a row is.
+  part(t, id, draw, box, { look = null, alone = false } = {}) {
     if (checking()) return box.child(draw(t));
     this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}` });
-    return box.child(this.first(id)?.entity ?? draw(t));
+    const own = this.first(id)?.entity;
+    return own || !alone ? box.child(own ?? draw(t)) : box;
   }
   // A row's view. One made ahead, or back from `away`, draws right after the list does, so it's told what already here.
   first(id) {
