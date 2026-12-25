@@ -1361,16 +1361,6 @@ test("an answer from a doc on the walk that didn't go is asked again at the end"
   assert.ok(!page.docs.tour.done.includes(first));
 });
 
-test("on the walk the bar is at the foot of every doc, a short one's too", async () => {
-  const page = await walk({ asks: (all) => all }),
-    doc = page.docs.doc();
-  page.docs.scrolls.get(doc.key).viewport_size = () => ({ width: 1000, height: 5000 });
-  page.docs.endOf = () => 300;
-  assert.deepEqual(page.docs.barAt(doc), { top: null });
-  page.docs.tour = null;
-  assert.ok(page.docs.barAt(doc)?.top !== null);
-});
-
 test("a doc you open yourself stays, also when the sidebar tells only later that its question was answered", async () => {
   const change = { of: (ask) => ask },
     page = await walk({ asks: (all) => all.map((ask) => change.of(ask)) }),

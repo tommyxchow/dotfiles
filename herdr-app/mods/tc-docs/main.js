@@ -580,8 +580,6 @@ const ASKS = { pad: 14, under: 10 },
 const CARD_FOOT = 12,
   HEAD_FOOT = 14; // Under the last line of the TL;DR, in its card and then under that.
 const AFTER = 96; // The space after a doc's last piece.
-const UNDER_LAST = 20; // From there to the bar over the page, on one too short to reach the bar's own place.
-const BAR_WAITS = 1000; // The longest that bar stays unseen for a doc that's still being measured.
 const SINCE = 300,
   LISTED = 4; // The card on what changed: its width and the most sections it names, which leaves it room over the words that open it.
 const APART = 16,
@@ -3008,9 +3006,8 @@ export default class Docs extends View {
     lendTo(this.motion, { box: page.motion.box });
     lendTo(this.code.colors, { before: page.code.colors.kept });
     sizeAs(this.code, { letter: page.code.letter });
-    // Where the bar over its foot is, which waits for the whole doc to be measured.
-    if (page.floated.key === this.active)
-      lendTo(this, { floated: { ...page.floated, from: Date.now(), shows: undefined } });
+    // How tall and wide the bar over its foot is.
+    if (page.floated.key === this.active) lendTo(this, { floated: { ...page.floated } });
     lendTo(this, { wasIn: page.me ?? page.wasIn }); // For its light, which went out until the page knew its pane again.
   }
 
@@ -3750,36 +3747,9 @@ export default class Docs extends View {
   }
   // The space after a doc's last piece, which has the room for that to scroll clear of the bar whether or not it's there, so
   // the page's last lines hold still as it comes and goes. One that grew more rows keeps their room until the doc is left.
-  // One that ends over the bar's own place has all it needs on screen, so it takes no more than what's left of that and doesn't scroll.
   after(doc) {
     const { most, tall } = this.floated.key === doc.key ? this.floated : { most: 0, tall: 0 }; // The box to write in takes its room only while it's up.
-    const after = Math.max(AFTER, FLOAT_UP + Math.max(most, tall) + 2 * OVER_BAR);
-    return this.barAt(doc)?.top == null
-      ? after
-      : Math.min(after, Math.max(0, this.scrolls.get(doc.key).viewport_size().height - this.endOf(doc)));
-  }
-  endOf(doc) {
-    return this.tops(doc).at(-1) + (this.heights.get(`${doc.key}|whole`) ?? 0);
-  }
-  // Where the bar over the page goes, as { top }: right under the last line while that's higher than its own place at the foot, for which
-  // `top` is null. So it never sits a screen away from a short doc, and as one grows it moves down with it until it's at the foot. On the walk
-  // it's always at the foot, since the next press is on the same spot whatever doc comes. Null while
-  // a doc that has just opened isn't measured as far as the foot yet or still loads a picture, or the bar would show there first and then move.
-  barAt(doc) {
-    const was = this.floated.key === doc.key ? this.floated : null,
-      tall = this.scrolls.get(doc.key).viewport_size().height,
-      top = this.endOf(doc) + UNDER_LAST,
-      foot = tall - FLOAT_UP - (was?.tall || FLOAT_TALL);
-    if (tall > 0 && (top >= foot || this.tour?.on === doc.key)) return { top: null };
-    if (tall > 0 && this.measured(doc) && (!this.loading(doc) || this.waited(was))) return { top };
-    return was?.at ?? null;
-  }
-  waited(was) {
-    return Boolean(was) && Date.now() - was.from >= BAR_WAITS;
-  }
-  // What's over the bar changed height, so it goes along.
-  follow(doc, cx) {
-    if (this.floated.key === doc.key && this.barAt(doc)?.top !== this.floated.at?.top) cx.notify();
+    return Math.max(AFTER, FLOAT_UP + Math.max(most, tall) + 2 * OVER_BAR);
   }
   // As tall as the view, it lands exactly. One past the end would stretch the page.
   heldAt(doc, held) {
@@ -8238,7 +8208,6 @@ export default class Docs extends View {
             this.held.moved = true;
             cx.notify();
           } else if (i && i - 1 === this.answers.typingAt(doc)) this.answers.grew(cx);
-          this.follow(doc, cx);
         })
         .child(el);
     // A line and a wide gap between two questions. The line goes with what's above it, so a jump to a
@@ -8303,9 +8272,8 @@ export default class Docs extends View {
                   .pl(left)
                   .w_full()
                   .flex_none()
-                  .on_size_change((size, cx) => {
+                  .on_size_change((size) => {
                     this.heights.set(`${doc.key}|whole`, size.height / zoom);
-                    this.follow(doc, cx);
                   })
                   .child(this.comments.atEnd(t, doc, column, this.short())),
               )
@@ -8313,34 +8281,27 @@ export default class Docs extends View {
           )
           .children(scrollBar(t, `scroll-${doc.key}`, this.scrolls.get(doc.key))),
       )
-      .children(this.floats(t, doc, now, across, cx))
+      .children(this.floats(t, doc, now, across))
       .children(this.quoteButton(t, doc));
   }
 
-  // The one bar of a doc, over the page's foot or right under a short doc's last line. It's there as long as the doc is, and changes with what
-  // they're at: reading, it's only its two tools, a comment on the whole doc and back to the top. Then the way through what changed (`now`) and
+  // The one bar of a doc, at the page's foot on every doc, short or long, so it's always on the same spot. It's there as
+  // long as the doc is, and changes with what they're at: reading, it's only its two tools, a comment on the whole doc and back to the top. Then the way through what changed (`now`) and
   // your answers come after those, on one row where they fit and else one over the other. While that comment is written, the box for it is all of the bar.
-  floats(t, doc, now, { left, column }, cx) {
+  floats(t, doc, now, { left, column }) {
     const writes = this.comments.onAll(doc);
     if (this.height > 0 && this.height < FLAT && !writes) return [];
     const room = column - 2 * FLOAT_PAD - 2,
       was =
         this.floated.key === doc.key
           ? this.floated
-          : (this.floated = { key: doc.key, tall: 0, most: 0, wide: 0, column, at: null, from: Date.now() }),
-      at = (was.at = this.barAt(doc));
-    if (!at)
-      was.shows ??= cx.timer.after(BAR_WAITS, (cx) => {
-        if (this.floated === was) cx.notify();
-      }); // Nothing else may draw it by then.
+          : (this.floated = { key: doc.key, tall: 0, most: 0, wide: 0, column });
     if (this.answers.asking(doc)) was.column = column;
     const put = this.motion.aside("float", true, doc.key, (el, up) => pop(el, up));
     const bar = (rows, bare = false) => [
       floatBar(t, `float-${doc.key}`, rows, {
         left,
         width: column,
-        top: at?.top ?? null,
-        waits: !at && !this.waited(was),
         put,
         bare,
         // Sending your answers takes Send away, and the bar keeps the width it had with it, so neither of its ends moves back.
@@ -8383,24 +8344,19 @@ export default class Docs extends View {
         cx.notify();
       },
       says = "Comment on the whole doc";
-    // A doc that ends over the foot is all in view, so it has no top to go to.
-    const goes = at?.top == null,
-      top = () =>
-        goes
-          ? [
-              iconButton(
-                "to-top",
-                "mods/tc-docs/arrow-up-to-line.svg",
-                this.isDown(),
-                t,
-                (cx) => this.toTop(doc, cx),
-                "Back to the top",
-                corner,
-              ),
-            ]
-          : [];
-    if (doc.visits) return goes ? bar([floatRow().children(top())]) : [];
-    const tools = (el) => h_flex().gap(2).flex_none().items_center().child(el).children(top()),
+    // Gray on a doc that's all in view, so the bar's buttons are on one spot whatever doc is open.
+    const top = () =>
+      iconButton(
+        "to-top",
+        "mods/tc-docs/arrow-up-to-line.svg",
+        this.isDown(),
+        t,
+        (cx) => this.toTop(doc, cx),
+        "Back to the top",
+        corner,
+      );
+    if (doc.visits) return bar([floatRow().child(top())]);
+    const tools = (el) => h_flex().gap(2).flex_none().items_center().child(el).child(top()),
       el = tools(iconButton("comment-whole", BUBBLE, true, t, comment, says, corner));
     const named = () =>
         textButton("comment-whole", "Comment", t, comment, BUBBLE, true, false, corner).map(
@@ -8408,7 +8364,7 @@ export default class Docs extends View {
         ),
       // On a row of its own it's as wide as the bar, so no end of that has a gap.
       alone = () => tools(named().flex_1().justify_center()).w_full(),
-      both = { el, wide: ROW + (goes ? ROW + 2 : 0) + rule };
+      both = { el, wide: 2 * ROW + 2 + rule };
     const steps = (room, start) =>
       this.changed.row(t, now, {
         read: lastRead(doc),

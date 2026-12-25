@@ -3130,14 +3130,14 @@ test("after an update the bar over a doc's foot is there from the first draw", a
   docs.show(key("report.md"), cx);
   draw();
   Object.assign(docs, { width: 900, height: 700 });
-  Object.assign(docs.floated, { tall: 38, at: { top: null } });
+  Object.assign(docs.floated, { tall: 38, wide: 410 });
   const { default: Docs } = await docsMod(),
     next = new Docs();
   next.init(null, cx);
   next.scrolls.get(key("report.md")).viewport = 0;
   await settle();
   next.render(cx);
-  assert.deepEqual([next.floated.key, next.floated.tall, next.floated.at], [key("report.md"), 38, { top: null }]);
+  assert.deepEqual([next.floated.key, next.floated.tall, next.floated.wide], [key("report.md"), 38, 410]);
 });
 
 test("after an update a tab on Home starts on Home, though another tab was on a doc last", async () => {

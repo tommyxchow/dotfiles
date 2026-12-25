@@ -445,65 +445,48 @@ test("sending the answers doesn't move the bar's ends back, and a pane of anothe
   assert.equal(least(), undefined);
 });
 
-test("a doc that ends over the foot has its bar right under the last line, and one that grows past it has the bar at the foot", async () => {
+test("the bar is on one spot at the foot of a short doc, one as tall as the window and a long one, with the same buttons", async () => {
   const page = await measured({ tall: 9000 }),
     { docs, cx } = page,
-    doc = docs.doc(),
     at = () => {
       const bar = page.at(`float-${KEY}`);
-      return [style(bar, "top"), style(bar, "bottom"), style(bar, "opacity")];
-    };
-  const end = docs.tops(doc).at(-1),
-    [top, bottom] = at();
-  let drew = 0;
-  assert.ok(top > end && top < end + 60, `${top} is right under ${end}`);
-  assert.equal(bottom, undefined);
-  assert.ok(end + docs.after(doc) <= 9000, "and it doesn't scroll");
-  assert.deepEqual(
-    [Boolean(page.at("comment-whole")), page.at("to-top")],
-    [true, null],
-    "all of it is in view, so there's no top to go to",
-  );
-  cx.notify = () => {
-    drew++;
-  };
-  page.at(`piece-${KEY}|3`).handlers.on_size_change({ height: 300 }, cx);
-  assert.equal(drew, 1, "drawn again to go along");
-  assert.equal(at()[0], top + 200);
-  page.at(`piece-${KEY}|3`).handlers.on_size_change({ height: 9000 }, cx);
-  const foot = at();
+      return ["top", "bottom", "left", "opacity"].map((name) => style(bar, name));
+    },
+    // How far the page is from its first line to the end of the space under its last one.
+    ends = () => docs.tops(docs.doc()).at(-1),
+    room = docs.after(docs.doc()),
+    foot = at();
+  assert.ok(ends() + room < 9000, "a short one doesn't scroll");
   assert.equal(foot[0], undefined);
   assert.ok(foot[1] >= 0);
-  assert.ok(page.at("comment-whole") && page.at("to-top"));
-  const after = () => docs.after(docs.doc()),
-    room = after();
-  docs.floated.tall = 40;
+  const piece = (height) => page.at(`piece-${KEY}|3`).handlers.on_size_change({ height }, cx),
+    rest = ends() - docs.heights.get(`${KEY}|3`);
+  for (const [name, height] of [
+    ["as tall as the window", 9000 - rest],
+    ["ending under the bar", 9000 - rest - 30],
+    ["long", 20000],
+  ]) {
+    piece(height);
+    assert.deepEqual(at(), foot, name);
+    assert.equal(docs.after(docs.doc()), room, "its last lines can scroll clear of the bar");
+    assert.ok(ends() + room > 9000, "so it scrolls");
+    assert.ok(page.at("comment-whole") && page.at("to-top"), name);
+  }
+  piece(100);
+  assert.ok(page.at("comment-whole") && page.at("to-top"), "short");
+  assert.equal(page.on("to-top"), false, "there's no top to go to");
   docs.floated.tall = 250; // The box to write in, grown.
-  assert.ok(after() >= 250, "the last lines scroll clear of a tall box");
+  assert.ok(docs.after(docs.doc()) >= 250, "the last lines scroll clear of a tall box");
   docs.floated.tall = 40;
-  assert.equal(after(), room, "and its room goes with it");
+  assert.equal(docs.after(docs.doc()), room, "and its room goes with it");
 });
 
-test("the bar of a doc that has just opened isn't seen until it's known where it goes, and never stays unseen", async () => {
-  const page = await open(),
-    { docs, cx } = page,
-    seen = () => style(page.at(`float-${KEY}`), "opacity") !== 0,
-    timers = [];
-  cx.timer = { ...cx.timer, after: (ms, fn) => timers.push([ms, fn]) };
-  docs.floated = {};
-  assert.equal(seen(), false);
-  let drew = 0;
-  cx.notify = () => {
-    drew++;
-  };
-  const due = timers.filter(([ms]) => ms === 1000);
-  assert.equal(due.length, 1, "it's drawn again by itself");
-  page.at("answers-send");
-  assert.equal(timers.filter(([ms]) => ms === 1000).length, 1);
-  docs.floated.from -= 1000;
-  due[0][1](cx);
-  assert.equal(drew, 1);
-  assert.equal(seen(), true);
+test("the bar of a doc that has just opened is seen at once, before the doc is measured", async () => {
+  const page = await open();
+  page.docs.floated = {};
+  const bar = page.at(`float-${KEY}`);
+  assert.notEqual(style(bar, "opacity"), 0);
+  assert.ok(style(bar, "bottom") >= 0);
 });
 
 test("the bar's arrows step through every question, the answered ones too, and stop at both ends", async () => {
