@@ -4,7 +4,6 @@ import { test } from "node:test";
 import { find, findAll, host, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
 const { TownStrip, placeOf, placesOf, sayingOf } = await loadMod("tc-side/town-strip.js");
-const { figure } = await loadMod("tc-side/town-crew.js");
 const { Motion } = await import("../../shared/motion.js");
 const { div } = await import("gpui-kit");
 const NOON = new Date(2026, 11, 22, 12).getTime(),
@@ -12,7 +11,7 @@ const NOON = new Date(2026, 11, 22, 12).getTime(),
 const pet = (address, state = "working", more = {}) => ({
   address,
   name: address,
-  app: "claude",
+  app: { icon: "icons/claude.svg", tint: false },
   state,
   yours: null,
   since: NOON,
@@ -117,25 +116,45 @@ test("a layer that says it looks the same draws the same, whatever happens meanw
   assert.ok(seen.size > 8, `${seen.size}`);
 });
 
-test("two at work side by side don't look the same way, and each keeps what it does while its step stays", () => {
-  const pets = [pet("a", "working", { step: "build" }), pet("b", "working", { step: "build" })],
+test("each stays where it is as its work starts, stops and moves on, and two side by side work after one another", () => {
+  const pets = [pet("a", "working", { steps: [{ id: "build", at: "now" }] }), pet("b")],
     one = standing(pets),
-    shapes = (id) => {
-      const { pose, flip } = one.strip.spot(
-        pets.find(({ address }) => address === id),
-        300,
-      );
-      return JSON.stringify(figure({ app: "claude", pose, flip }));
-    },
-    was = shapes("a");
-  assert.notEqual(was, shapes("b"));
-  pets.pop();
-  one.draw();
-  assert.equal(shapes("a"), was);
+    spot = (i = 0) => one.strip.spot(pets[i], 320),
+    was = spot();
+  assert.notEqual(was.late, spot(1).late);
+  for (const [state, id] of [
+    ["working", "review"],
+    ["blocked", "review"],
+    ["done", "review"],
+    ["idle", "build"],
+  ]) {
+    pets[0] = pet("a", state, { steps: [{ id, at: "now" }] });
+    one.draw();
+    assert.deepEqual([spot().left, spot().up, spot().x], [was.left, was.up, was.x], state);
+  }
+});
+
+test("HQ stands at their head, and nobody there is moved by the others", () => {
+  const all = [pet("a"), pet("hq", "idle", { hq: true }), pet("b"), pet("c")],
+    has = placesOf(new Map(), all, 4);
+  assert.equal(has.get("hq"), 0);
+  assert.deepEqual([...has.values()].sort(), [0, 1, 2, 3]);
+  assert.deepEqual(placesOf(has, all.toReversed(), 4), has);
+  assert.deepEqual([...placesOf(new Map(), all, 2).keys()].sort(), ["a", "b"], "a narrow one is for who's at work");
+});
+
+test("where a tool stands still doesn't depend on when it stopped", () => {
+  const one = standing([pet("a", "working", { steps: [{ id: "build", at: "now" }] })]),
+    crew = () => JSON.stringify(whole(find(one.layer("crew", 300), "town-crew-a"))),
+    rests = crew();
+  one.strip.moves.at = 11 * 140;
+  assert.equal(crew(), rests);
+  Object.assign(one.strip.moves, { goes: true });
+  assert.notEqual(crew(), rests, "and up it goes");
 });
 
 test("a press on one goes to its session, and only hills with something shipped open its list", () => {
-  const one = standing([pet("a", "working"), pet("b", "idle", { app: "opencode" })]);
+  const one = standing([pet("a", "working"), pet("b", "idle", { app: { icon: "icons/opencode.svg", tint: true } })]);
   find(one.draw(), "town-pet-a").handlers.on_click(null, one.cx);
   find(one.draw(), "town-strip").handlers.on_click(null, one.cx);
   assert.deepEqual(one.went, ["a", "shipped"]);
@@ -161,14 +180,14 @@ test("one who speaks and loses the place leaves the others as they are", () => {
   const pets = [
       pet("a", "blocked"),
       pet("b", "blocked"),
-      pet("c", "working", { step: "build" }),
-      pet("d", "working", { step: "plan" }),
+      pet("c", "working", { steps: [{ id: "build", at: "now" }] }),
+      pet("d", "working", { steps: [{ id: "plan", at: "now" }] }),
       pet("e", "idle"),
     ],
     one = standing(pets);
   one.strip.bubble = { who: "b", says: "I need you", name: "b" };
   one.draw();
-  pets.push(pet("f", "working", { step: "shipped" }));
+  pets.push(pet("f", "working", { steps: [{ id: "shipped", at: "now" }] }));
   const drawn = one.draw();
   assert.equal(find(drawn, "town-pet-b"), null);
   assert.ok(style(find(drawn, "town-pet-a"), "h") > 0);
@@ -337,7 +356,7 @@ test("what one says is over nobody's place to press, and says who it is on a res
   const pets = [pet("a", "blocked"), pet("b"), pet("c", "idle"), pet("d", "done")],
     one = standing(pets),
     box = (drawn, id) => ["bottom", "h"].map((name) => style(find(drawn, id), name));
-  assert.ok(box(one.draw(), "town-pet-b")[1] >= 36, "the whole of it with its tool, and nothing over it");
+  assert.ok(box(one.draw(), "town-pet-b")[1] >= 30, "the whole of it with its tool, and nothing over it");
   assert.equal(one.says(3000), "a here, I need you");
   for (const form of ["town", "pets"])
     for (const wide of [200, 300, 485]) {

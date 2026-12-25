@@ -75,9 +75,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   January one fir is lit. To take the city out, empty its three lists.
 - **It's made ahead**, in slices of about 5 ms, since Herdr stops a panel's draw after 50 ms and all of it takes longer (`scene`). The last eight are kept.
   A change to what it goes by belongs in that function's key.
-- **Who stands there** is every session but HQ, in one of five poses, or just standing (`town-crew.js`). `DOES` says what one at work does at each of its
-  steps. Resting on one opens the card of its row, and a right click that row's menu. What they say is the `SAYINGS` list, once a day each. To stop that,
-  empty the list.
+- **Who stands there** is HQ and every other session, each the same figure as on Home. `shared/figure.js` alone says who one is, what it wears, the
+  day's hat, the tool for its step and when it's asleep, and both take it from there, which `figure.test.mjs` holds them to for every step, state and
+  holiday. What only the hills have is `WORKS` in `town-crew.js`: what a tool is used on at each step, and where it goes as the town moves. At rest a tool
+  always lies on its work, since a hammer held up says nothing in a still picture. One that needs you waves. Resting on one opens the card of its row,
+  and a right click that row's menu. What they say is the `SAYINGS` list, once a day each. To stop that, empty the list.
 - **It has a place of its own under the list**, always as high. `gives()` in `sections.js` gives out the room: Activity has fewer rows for it, and where that
   would leave fewer than seven, only the ground is there with whoever is on it, and nothing once the agents don't fit over that. To take it out, have
   `gives()` say `form: null`.
@@ -105,7 +107,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   and in `halves` for where they sit two abreast. `commits.mjs` reads
   your commits by day and repo, and `home-grid.js` turns them into the weeks of squares. An agent's card there says
   what it's for, what it's doing, what it finished last and its step, and is as tall as that takes or as the one beside it. Its character
-  holds what the step takes (`TOOLS` in `characters.js`, drawn in `tool-*.svg`). Over them `home-hq.js` draws the five steps as one line,
+  holds what the step takes (`TOOLS` in `shared/figure.js`, drawn in `tool-*.svg`; `characters.js` only moves it). Over them `home-hq.js` draws the five steps as one line,
   with every session at the step its work is at, HQ at its head, what's ready but not pushed under "To ship", and those with no known steps under "Other". With no HQ it's
   there once there are more sessions than cards. The cards under it go to those that don't need you first (`crewOf`). `home-opened.js` is the card that opens from either. The card that opens on it, and every hover card about an agent,
   holds only whole things: whole sentences of what it said last, the whole of the picture it saved, and no code. `home-looks.js` keeps the CI

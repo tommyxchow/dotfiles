@@ -1206,7 +1206,7 @@ const measured = ({ side, cx }, tall) => {
   ])
     find(side.render(cx), `${id}-size`).handlers.on_size_change({ height }, cx);
 };
-test("the small town stands at the sidebar's bottom however long the list is, with who runs now but HQ, and its houses open no card of the same town", async (t) => {
+test("the small town stands at the sidebar's bottom however long the list is, with HQ and who runs now, and its houses open no card of the same town", async (t) => {
   atOne(t);
   const list = town(),
     one = await sidebar({
@@ -1218,7 +1218,7 @@ test("the small town stands at the sidebar's bottom however long the list is, wi
   measured(one, 900);
   row("hq-shipped");
   assert.ok(row("town-pet-nav") && row("town-pet-menu"));
-  assert.equal(row("town-pet-hq"), null);
+  assert.ok(row("town-pet-hq"), "as at the head of Home's line");
   localStorage.removeItem("town.said");
   side.agents.strip.tick(cx, { log: [], scrolled: 0 });
   assert.equal(text(row("town-says")), "I need you: 197");

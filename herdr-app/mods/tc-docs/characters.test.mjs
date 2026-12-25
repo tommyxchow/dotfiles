@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findAll, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
-const { asleep, character, cheeredAt } = await loadMod("tc-docs/characters.js"),
+const { character, cheeredAt } = await loadMod("tc-docs/characters.js"),
+  { asleep } = await import("../../shared/figure.js"),
   { appIcon } = await import("../../shared/app-icon.js"),
   { Motion } = await import("../../shared/motion.js");
 const NOW = new Date(2026, 11, 22, 12).getTime(),
@@ -209,8 +210,8 @@ test("the poses and boxes of a hop, and those of a tool in use, are there from o
 });
 
 test("how far one comes up over its square, with what it wears and holds, is what a card leaves room for", async () => {
-  const { reaches } = await loadMod("tc-docs/characters.js"),
-    { HOLIDAYS } = await loadMod("tc-docs/holidays.js"),
+  const { reaches } = await import("../../shared/figure.js"),
+    { HOLIDAYS } = await import("../../shared/holidays.js"),
     party = HOLIDAYS.find(({ name }) => name === "New Year's"),
     of = (icon, on) => reaches({ app: { icon: `icons/${icon}.svg` } }, 24, on);
   assert.deepEqual([of("claude", null), of("claude", party), of("opencode", party)], [-1.5, 12, 15]);

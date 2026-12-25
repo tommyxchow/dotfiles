@@ -16,7 +16,8 @@ import { TEXT, lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shared/steps-view.js";
 import { LIVE, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
-import { CHARACTERS, WALK, asleep, character, reaches } from "./characters.js";
+import { WALK, character } from "./characters.js";
+import { CHARACTERS, asleep, reaches, toolOf } from "./shared/figure.js";
 import { hqCard, hqLine } from "./home-hq.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
@@ -66,7 +67,7 @@ function walk(t, agent, room, view) {
     ahead = x + size + BESIDE + size * TOOL_ROOM + textPx(name, SMALL) > room,
     moves = !isStill(),
     id = `${room}-${address}`,
-    tool = CHARACTERS[agent.app?.icon] && now >= 0 && !asleep(agent) ? steps[now].id : null, // One past its steps has nothing in hand.
+    tool = CHARACTERS[agent.app?.icon] && !asleep(agent) ? toolOf(agent) : null,
     beside = BESIDE + (tool ? Math.round(size * TOOL_ROOM) : 0);
   const pace = steps ? (t.motion?.walks?.(`walker-${id}`, at, WALK) ?? HELD) : HELD;
   const says = (id, on) =>

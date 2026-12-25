@@ -52,6 +52,7 @@ const NOT_ALONE = {
   "cardHead, cardWords, cardTop, cardIcon, askLine": "in the cards",
   "choiceRows, choiceWords, pickWords, checkMark, letterAt": "in a question's card",
   "Pieces, withButton, freshFill, Colored, CodeColors, drawColors, linkTips": "in a doc",
+  "inHand, zs, dressed": "on the figures of Home's page and the hills",
   "programMark, centered, faced, metal": "in the buttons and the icons",
   tabName: "in the row over a page",
   "navButton, navFace": "in the pages' row, and Files and Changes are the same",

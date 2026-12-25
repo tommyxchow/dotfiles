@@ -30,7 +30,7 @@ test("Claude's and OpenCode's marks are our own at the sizes they're drawn, and 
 
 test("every edge of a character sits on a whole pixel, in one color, at the size it's drawn", () => {
   const files = readdirSync(drawings).filter((name) => /^(claude|opencode)-(?!ghost|wears).*\.svg$/.test(name));
-  assert.equal(files.length, 21);
+  assert.equal(files.length, 23);
   for (const name of files) {
     const source = readFileSync(new URL(name, drawings), "utf8"),
       size = /-(\d\d)\.svg$/.exec(name)?.[1] ?? (/-(body|carries|legs-.)\.svg$/.test(name) ? "36" : "30");

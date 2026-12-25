@@ -1,12 +1,12 @@
-// Tests for holidays.js. Run: node --test herdr-app/mods/tc-docs/holidays.test.mjs
+// Tests for holidays.js. Run: node --test herdr-app/shared/holidays.test.mjs
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
-import { loadMod } from "../../test/fake-host.mjs";
+import "../test/fake-host.mjs";
 
-const { HOLIDAYS, LUNAR, holiday } = await loadMod("tc-docs/holidays.js"),
-  { CHARACTERS } = await loadMod("tc-docs/characters.js"),
-  { THINGS } = await loadMod("../shared/worn.js");
+const { HOLIDAYS, LUNAR, holiday } = await import("./holidays.js"),
+  { CHARACTERS } = await import("./figure.js"),
+  { THINGS } = await import("./worn.js");
 const at = (...date) => holiday(new Date(...date))?.name ?? null;
 
 test("each holiday starts and ends at this computer's own midnight, wherever it is", () => {
@@ -73,7 +73,9 @@ test("every drawing is there, for each harness's character in each pose", () => 
     who = Object.values(CHARACTERS);
   const files = [
     ...who.flatMap(({ art, stands }) =>
-      [...poses, "-body", "-carries", "-legs-1", "-legs-2", ...(stands ? [""] : [])].map((pose) => art + pose),
+      [...poses, "-waves", "-body", "-carries", "-legs-1", "-legs-2", ...(stands ? [""] : [])].map(
+        (pose) => art + pose,
+      ),
     ),
     ...who.filter(({ wears }) => wears).flatMap(({ art }) => THINGS.map((thing) => `${art}-wears-${thing}`)),
     ...HOLIDAYS.flatMap(({ is, wears = [] }) => [
@@ -82,7 +84,7 @@ test("every drawing is there, for each harness's character in each pose", () => 
     ]),
   ];
   assert.deepEqual(
-    files.filter((name) => !existsSync(new URL(`${name}.svg`, import.meta.url))),
+    files.filter((name) => !existsSync(new URL(`../mods/tc-docs/${name}.svg`, import.meta.url))),
     [],
   );
 });
