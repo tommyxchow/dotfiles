@@ -52,7 +52,9 @@ import { pageOf } from "./shared/markdown.js";
 import { TOOK_ROOM, tookLine } from "./shared/took-view.js";
 import { BESIDE_WORDS, Counted, Pieces, drawPiece, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
 import { hung, textButton } from "./shared/buttons.js";
-import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
+import { TEXT, ROW, RADIUS, ICON, lookOf } from "./shared/look.js";
+import { ROWS, bar, block, fainter } from "./shared/skeleton.js";
+import { Waits } from "./shared/waits.js";
 import { saysIn } from "./shared/link-says.js";
 import { divided, isNews, lineDay, look, newestOf, since } from "./shared/new-since.js";
 import { quoted } from "./shared/notice.js";
@@ -90,6 +92,8 @@ const BATCH = 200; // Entries a search goes through at once.
 // What a row says, a step under a doc's own text, as the list's rows have it.
 const ROW_TEXT = 14,
   LINE = 20;
+const TITLE = 35, // How tall the line with the page's name is.
+  TITLE_TIGHT = 28;
 const PAD = 12,
   ROW_PAD = 6,
   GAP = 12,
@@ -181,6 +185,7 @@ const isRow = (part) => Boolean(part?.row || part?.place || part?.folded);
 export class ActivityPage {
   constructor(cx) {
     this.onPage = onView(cx);
+    this.waits = new Waits();
     this.views = new RowViews();
     this.log = new ActivityLog(
       DAYS,
@@ -625,7 +630,7 @@ export class ActivityPage {
   // The page's name, its search and the switch between its views, the same in each so that nothing moves under the pointer.
   title(t, { column, tight }) {
     // An empty log can still be on its week, which a command opened, and that needs its way back.
-    const any = this.log.entries.length > 0 || this.calendar.view !== "day",
+    const any = this.log.entries.length > 0 || this.waiting() || this.calendar.view !== "day",
       gap = tight ? 8 : 16,
       under = any && tight && !titleFits(column),
       row = h_flex()
@@ -662,13 +667,76 @@ export class ActivityPage {
         );
     return under ? v_flex().gap(10).items_start().child(row.w(column)).child(this.calendar.switch(t)) : row;
   }
+  // Whether the log is still being read for the first time.
+  waiting() {
+    return !this.log.ready && !this.log.failed;
+  }
+  // The page before it's read: its row of kinds, a day, and entries over two lines each, in their places.
+  bars(t, { left, column, tight, top }) {
+    const under = tight && !titleFits(column),
+      small = Math.min(1, column / 700);
+    return div()
+      .absolute()
+      .top(top + (under ? TITLE_TIGHT + 10 + ROW : tight ? ROW : TITLE) + (tight ? 12 : 18))
+      .left(left)
+      .w(column)
+      .h(ROW + 56 + ROWS * (LINE + UNDER + 2 * ROW_PAD))
+      .children(
+        this.waits.bars("activity-wait", () =>
+          v_flex()
+            .when(localStorage.getItem("activity.kinds") !== "none", (el) =>
+              el.child(
+                h_flex()
+                  .gap(6)
+                  .pb(tight ? 12 : 18)
+                  .children([44, 92, 104, 78].map((wide) => block(t, wide, ROW, lookOf(t).corner))),
+              ),
+            )
+            .child(
+              h_flex()
+                .pt(10)
+                .pb(10)
+                .child(bar(t, 64, 18, 18)),
+            )
+            .children(
+              Array.from({ length: ROWS }, (_, i) =>
+                fainter(h_flex(), i)
+                  .py(ROW_PAD)
+                  .gap(GAP)
+                  .items_start()
+                  .child(
+                    h_flex()
+                      .h(LINE)
+                      .flex_none()
+                      .items_center()
+                      .child(block(t, ICON, ICON, 4)),
+                  )
+                  .child(
+                    v_flex()
+                      .flex_1()
+                      .min_w(0)
+                      .child(bar(t, [380, 300, 430, 260, 350, 410, 290][i] * small, ROW_TEXT, LINE))
+                      .child(bar(t, [120, 160, 96, 140, 110, 150, 130][i], TEXT, UNDER)),
+                  )
+                  .child(bar(t, 48, TEXT, LINE).flex_none()),
+              ),
+            ),
+        ),
+      );
+  }
   draw(t, scroll, layout, docs, cx) {
     this.calendar.size(layout);
+    this.waits.look(this.waiting(), cx);
     if (this.calendar.view !== "day" && this.log.ready) return this.calendar.draw(t, layout, docs, cx);
     const { left, column, tight, top, height } = layout,
       { all, more, kinds, kind, parts, loose } = this.listed(),
       searching = Boolean(this.hits);
     this.live = running();
+    // For the bars of the next start: whether the kinds are over the days.
+    if (this.log.ready && !searching && this.before === null) {
+      const has = kinds.length > 1 ? "some" : "none";
+      if (has !== this.hadKinds) localStorage.setItem("activity.kinds", (this.hadKinds = has));
+    }
     const head = () =>
       v_flex()
         .w(column)
@@ -678,6 +746,19 @@ export class ActivityPage {
         .when(this.log.ready && !searching && Boolean(only()) && !all.length && this.before === null, (el) =>
           el.child(
             div().text_size(16).line_height(1.45).text_color(t.muted).child(`Nothing from ${only()} this week.`),
+          ),
+        )
+        .when(this.log.failed && !this.log.ready, (el) =>
+          el.child(
+            v_flex()
+              .gap(12)
+              .items_start()
+              .child(div().text_size(16).line_height(1.45).text_color(t.muted).child("Couldn't read the activity log."))
+              .child(
+                textButton("activity-again", "Try again", t, () =>
+                  this.onPage((cx) => cx.spawn((cx) => this.log.watch(cx))),
+                ),
+              ),
           ),
         )
         .when(this.log.ready && !this.log.entries.length && !this.told().single.length, (el) =>
@@ -821,6 +902,7 @@ export class ActivityPage {
           .child(this.anchor ? scrollAnchor(this.anchor) : div().absolute().size(0)) // What the page scrolls to.
           .children(list),
       )
+      .child(this.bars(t, layout))
       .children(scrollBar(t, "activity-list", scroll));
   }
   goTop(scroll, top, height) {

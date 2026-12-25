@@ -63,6 +63,8 @@ import { tell, wake } from "./shared/tell.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
+import { ROWS } from "./shared/skeleton.js";
+import { Waits, rowBars } from "./shared/waits.js";
 import { NEXT, lights, putOut } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { called } from "./shared/hq.js";
@@ -126,6 +128,7 @@ const keptTall = (count) => (count ? count * ROW + HEADING_TOP : 0);
 // When you last had Activity in sight (new-since.js), looked at this often, and kept for the next start a little less.
 const LOOK_MS = 2000,
   KEEP_MS = 60_000;
+const ROWS_KEPT = "activity.rows"; // localStorage: how many rows it had, so it's as tall from the start of the next one.
 // This many of its rows in sight are a look at it.
 const SEEN = 2;
 // A week, so Monday still has Friday's.
@@ -160,6 +163,7 @@ const copyPicture = imageCopier("side-images");
 export class Sections {
   constructor(cx, persist) {
     this.log = new ActivityLog(DAYS);
+    this.activityWaits = new Waits();
     this.copy = new ChatCopy();
     this.gists = new Gists({ read: (entry) => readTextFile(reportPath(entry)), find: finder(copyPicture, home()) });
     this.cards = new HoverCards();
@@ -587,6 +591,18 @@ export class Sections {
   // Today, a row for each session, so one that did ten things is one row that says so. The newest few show, and the rest
   // are a press away. Before today has anything, the last few from before it.
   inActivity(t, width) {
+    if (this.activityWaits.look(!this.log.ready && !this.log.failed && !this.log.entries.length, t.motion.cx).waiting) {
+      // As many as the last start ended with, or nothing says there are any.
+      const rows = Number(localStorage.getItem(ROWS_KEPT) ?? 0);
+      if (!rows || hides("activity")) return [];
+      return this.section(t, "activity", true, null, () => [
+        div()
+          .relative()
+          .h(rows * ROW)
+          .flex_none()
+          .children(this.activityBars(t, rows)),
+      ]);
+    }
     const now = Date.now(),
       { entries } = this.log,
       room = width - SIDES_PX - INDENT_PX,
@@ -603,6 +619,8 @@ export class Sections {
       { shown, more: rest } = this.cut("activity", groups, (entries) => entries.length, line ? 1 : 0),
       under = Math.min(line, shown.length) - 1;
     this.gists.want(shown.map(([entry]) => entry));
+    const tall = shown.length + (under >= 0) + (rest > 0);
+    if (tall !== this.activityTall) localStorage.setItem(ROWS_KEPT, String((this.activityTall = tall)));
     const usual = usualIn(
       this,
       "activity",
@@ -627,7 +645,13 @@ export class Sections {
         ];
       }),
       ...(rest ? [this.moreRow(t, "activity", rest)] : []),
+      ...this.activityBars(t, shown.length),
     ]);
+  }
+  activityBars(t, rows) {
+    return this.activityWaits.bars("activity-wait", () =>
+      rowBars(t, { pad: 0, gap: GAP, end: 44, rows: Math.min(rows, ROWS) }),
+    );
   }
   today() {
     return ofToday(this.log.entries).length;

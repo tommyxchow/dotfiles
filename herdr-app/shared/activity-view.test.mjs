@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
@@ -508,4 +508,30 @@ test("what a panel had begun to work out as it closed is done by another", async
   await new Promise((go) => setTimeout(go, 20));
   await two.load({ ...closed, sleep: async () => new Promise((go) => setImmediate(go)) });
   assert.equal(two.entries.length, 2);
+});
+
+test("a log that can't be read says so until it can, and one that was never written is only empty", async () => {
+  const { ActivityLog, folder } = await logs([]);
+  let drawn = 0;
+  const cx = { notify: () => void drawn++, spawn() {}, sleep: () => new Promise(() => {}) },
+    looked = async (one) => {
+      for (let i = 0; i < 500 && !one.ready && !one.failed; i++) await new Promise((go) => setTimeout(go, 10));
+    },
+    log = new ActivityLog(3);
+  rmSync(folder, { recursive: true });
+  log.watch(cx);
+  await looked(log);
+  assert.deepEqual([log.ready, log.failed], [true, false], "none was ever written");
+  writeFileSync(folder, "not a folder");
+  const other = new ActivityLog(3);
+  other.watch(cx);
+  await looked(other);
+  assert.deepEqual([other.ready, other.failed], [false, true]);
+  rmSync(folder);
+  mkdirSync(folder);
+  drawn = 0;
+  other.watch(cx);
+  for (let i = 0; i < 500 && other.failed; i++) await new Promise((go) => setTimeout(go, 10));
+  assert.deepEqual([other.ready, other.failed], [true, false]);
+  assert.ok(drawn > 0);
 });

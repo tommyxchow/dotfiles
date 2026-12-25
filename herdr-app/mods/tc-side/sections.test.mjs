@@ -28,7 +28,7 @@ const text = (el) => drawn(el).replaceAll("\u00a0", " "),
 
 const { NEXT } = await loadMod("../shared/motion.js"),
   { textPx } = await loadMod("../shared/lines.js"),
-  { TEXT } = await loadMod("../shared/look.js"),
+  { ROW, TEXT } = await loadMod("../shared/look.js"),
   { SEARCH } = await loadMod("../shared/search.js");
 const HOME = "/fake/home",
   BOARD = `${HOME}/.local/state/hq/board.md`,
@@ -9214,4 +9214,21 @@ test("the line under the top row is there with no gaps, and with gaps only its r
     [1, 0],
   ]);
   host.state.layoutOptions = was;
+});
+
+test("Activity has its heading and its room from the first draw after a start, as tall as it was", async () => {
+  const { sections } = await open({ files: {} }),
+    { under } = sections,
+    list = () => under.rows(theme(), 362);
+  Object.assign(under.log, { ready: false, entries: [] });
+  localStorage.removeItem("activity.rows");
+  assert.equal(list().length, 0, "nothing says there will be any");
+  localStorage.setItem("activity.rows", "5");
+  const drawn = list();
+  assert.equal(drawn.length, 3, "its line, its heading and its room");
+  assert.equal(text({ children: drawn }), "ActivitySee all", "with no count that isn't known");
+  const tall = (node) => [style(node, "h"), ...kids(node).flatMap(tall)];
+  assert.ok(tall(drawn[2]).includes(5 * ROW));
+  under.log.failed = true;
+  assert.equal(list().length, 0, "nothing stands for what can't be read");
 });

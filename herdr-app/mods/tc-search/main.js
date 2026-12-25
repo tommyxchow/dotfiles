@@ -76,7 +76,8 @@ export default class Search extends View {
     this.recent = JSON.parse(localStorage.getItem(RECENT) ?? "[]");
     // Neither changes while it's open, and reading them again on each letter would be most of a draw.
     this.docs = docItems();
-    this.commands = this.commandItems([]);
+    // As the last search found them, since any panel of ours can add some and reading them takes a moment.
+    this.commands = this.commandItems(globalThis.tcPalettes ?? []);
     this.input = InputState.new({ placeholder: "Search agents, docs, spaces and commands" });
     this.input.on("change", (_e, cx) => {
       this.asks(this.input.value(), cx);
@@ -99,10 +100,11 @@ export default class Search extends View {
     }
     cx.spawn(async (cx) => {
       const mods = await modPalettes(appHome());
-      if (mods.length) {
-        this.commands = this.commandItems(mods);
-        cx.notify();
-      }
+      if (!mods.length || JSON.stringify(mods) === JSON.stringify(globalThis.tcPalettes)) return;
+      globalThis.tcPalettes = mods;
+      this.commands = this.commandItems(mods);
+      this.rows = null;
+      cx.notify();
     });
     if (!checking())
       cx.timer.after(FOCUS_AGAIN, () => {

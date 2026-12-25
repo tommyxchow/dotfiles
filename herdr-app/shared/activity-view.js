@@ -84,6 +84,14 @@ const logHeld = () => {
   return now;
 };
 
+// A log nobody has written to is empty. One that's there and can't be read isn't, and whoever asked is told.
+const noneYet = async (error) => {
+  const at = dir().lastIndexOf("/"),
+    beside = await fs.readdir(dir().slice(0, at)).catch(() => []);
+  if (beside.some((file) => (typeof file === "string" ? file : file.name) === dir().slice(at + 1))) throw error;
+  return [];
+};
+
 // The log's lines, read again as it grows.
 export class LogReader {
   // `days` is how many of the newest days that have anything are read, and one more, since a push in
@@ -104,7 +112,7 @@ export class LogReader {
     const asked = this.days,
       { read } = this.held,
       most = (this.held.most = Math.max(this.held.most, asked));
-    const files = (await fs.readdir(dir()).catch(() => []))
+    const files = (await fs.readdir(dir()).catch(noneYet))
       .map((file) => (typeof file === "string" ? file : file.name))
       .filter((name) => name.endsWith(".jsonl") && dayIn(name))
       .sort();
@@ -271,6 +279,7 @@ export class ActivityLog extends LogReader {
     this.apps = appsIn([]);
     this.more = false;
     this.ready = false;
+    this.failed = false; // Whether the last look couldn't read it. The next one comes by itself.
   }
 
   async load(cx) {
@@ -306,10 +315,19 @@ export class ActivityLog extends LogReader {
       const began = (this.began = Date.now());
       try {
         await this.load(cx);
+        this.fails(false, cx);
+      } catch (error) {
+        this.fails(true, cx);
+        throw error;
       } finally {
         if (this.began === began) this.began = null;
       }
     });
+  }
+  fails(failed, cx) {
+    if (this.failed === failed) return;
+    this.failed = failed;
+    cx.notify();
   }
   // `asks`, with what you've answered and what a session is on. A doc can run out of questions, and a session start, with nothing new in the
   // log, so a draw calls this too.

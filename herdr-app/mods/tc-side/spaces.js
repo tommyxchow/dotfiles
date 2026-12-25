@@ -55,6 +55,7 @@ import { foldArrow, lights, picked, putOut } from "./shared/motion.js";
 import { keysFor } from "./shared/shortcut.js";
 import { DEFAULT_COLOR, PALETTE, markFill } from "./shared/space-colors.js";
 import { watchedPath } from "./shared/watched-path.js";
+import { Waits, rowBars } from "./shared/waits.js";
 import { DRAWN, tipOn } from "./shared/tip.js";
 import { BETWEEN, CELL } from "./shared/folded.js";
 import { countsOf } from "./pipeline.js";
@@ -226,6 +227,7 @@ export class SpaceList {
     this.unsure = new Set(); // locations git couldn't answer for (a machine away)
     this.pending = new Set(); // locations to look at next
     this.busy = {}; // pane -> an agent working or a program in front of its shell
+    this.waits = new Map(); // machine -> its row's bars while its spaces are read
     this.ready = {}; // machine -> its layout was readable at the last look
     this.at = {}; // space -> its location key at the last look
     this.watching = new Map(); // local repos' pending folder watches
@@ -697,16 +699,26 @@ export class SpaceList {
         sp.some((s) => (s.machine ?? null) === m && !this.shown.has(s.id))
       );
     };
+    for (const [m, waits] of this.waits) if (!loading(m)) waits.look(false, t.motion?.cx);
+    const waitsFor = (m) => {
+      if (!this.waits.has(m)) this.waits.set(m, new Waits());
+      return this.waits.get(m).look(true, t.motion?.cx);
+    };
     const loadingRow = (m) =>
       h_flex()
         .id(`machine-loading-${m ?? "local"}`)
+        .relative()
         .h(ROW)
         .flex_none()
         .px(collapsed ? 0 : 8)
         .items_center()
         .when(collapsed, (el) => el.justify_center())
         .text_color(t.dim)
-        .child(collapsed ? "…" : "Loading…");
+        .children(
+          collapsed
+            ? ["…"]
+            : waitsFor(m).bars(`machine-${m ?? "local"}`, () => rowBars(t, { pad: 0, gap: 8, rows: 1 })),
+        );
     if (!remote.length) {
       // The only one there is says nothing by its letter, and there's no other to go to.
       if (collapsed && rows.length < 2) return [];
