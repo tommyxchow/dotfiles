@@ -2,7 +2,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { asksOf, entriesOf, linesIn, summariesOf } from "./activity.js";
 import { decision, recorded } from "./decision.js";
-import { decisionsOf, eventsOf, holds, pickedOf, placesOf, restSays, storiesOf, storiesSoon } from "./stories.js";
+import {
+  headlineDue,
+  headlineOf,
+  stillSays,
+  decisionsOf,
+  eventsOf,
+  holds,
+  pickedOf,
+  placesOf,
+  restSays,
+  storiesOf,
+  storiesSoon,
+} from "./stories.js";
 
 // Lines as the log has them, so what reads them is the log's own reader.
 const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).toISOString();
@@ -371,6 +383,37 @@ test("a day has its last summary, without what an answer or midnight made untrue
   ]);
   assert.deepEqual(read(said, at(25, 0, 1))[1], ["2026-12-24", { now: "The card is live" }]);
   assert.deepEqual(logOf(...said).entries, [], "and it's no entry of the day");
+});
+
+test("the day's few words step aside once two big things went live after them, and HQ hears it", () => {
+  const story = (when, many, kind = "shipped", day = "2026-12-24") => ({
+      at: when,
+      kind,
+      day,
+      asks: Array(many).fill({}),
+    }),
+    said = { now: "Frosty reaches your iPhone. The town has seasons.", at: 100 },
+    small = [1, 2, 3, 4].map((n) => story(100 + n, 2));
+  assert.ok(stillSays(said, [story(90, 9), story(95, 9), ...small]), "big ones it could know of, and small ones");
+  assert.ok(stillSays(said, [story(120, 3), ...small]), "one more leaves it true");
+  assert.ok(stillSays(said, [story(120, 3), story(130, 5, "wrong")]));
+  const later = [story(120, 3), story(130, 5), ...small];
+  assert.ok(!stillSays(said, later));
+  assert.deepEqual(headlineOf(said.now), { title: "Frosty reaches your iPhone", rest: "The town has seasons." });
+  assert.deepEqual(headlineOf("One thing."), { title: "One thing", rest: "" });
+
+  const due = (summary, stories) => headlineDue(summary, stories, "2026-12-24");
+  assert.match(due(said, later), /^Today's headline in Activity is hidden/);
+  assert.match(due(undefined, later), /^Today has no headline/);
+  assert.equal(due(said, [story(120, 3), ...small]), "");
+  assert.equal(due(undefined, small), "", "a quiet day needs none");
+  assert.equal(
+    due(
+      undefined,
+      later.map((one) => ({ ...one, day: "2026-12-23" })),
+    ),
+    "",
+  );
 });
 
 test("a place opens with what went wrong, then with the most of what you asked for, and shows the rest in one order", () => {

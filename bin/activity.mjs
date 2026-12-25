@@ -42,7 +42,7 @@
 //                                 closing message, and so does one that said next where it's all a session of that
 //                                 name ever had. One changed since that message was saved is about newer work, so
 //                                 it stays, and so does one from before the session began, or that waits for a day.
-//                                 It says what it marked and what it left.
+//                                 It says what it marked and what it left, and when the day's few words are missing or behind.
 //   activity said                 a message the person typed, as a Claude Code hook gets it on stdin. What
 //                                 it answers of the questions open now (chat-answers.js) is written down.
 //   activity close                the end of a turn, as a Claude Code hook gets it on stdin. A closing
@@ -91,6 +91,7 @@ import {
   linesIn,
   oneLine,
   startOf,
+  summariesOf,
   weighed,
 } from "../herdr-app/shared/activity.js";
 import { clock, count, duration } from "../herdr-app/shared/format.js";
@@ -101,6 +102,7 @@ import { decision, named as optionWords, recorded } from "../herdr-app/shared/de
 import { questionsOn } from "../herdr-app/mods/tc-side/asks.js";
 import { PARTS } from "../herdr-app/shared/changed-parts.js";
 import { bare, ownTitle } from "../herdr-app/shared/titles.js";
+import { headlineDue, storiesOf } from "../herdr-app/shared/stories.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
 import { UNITS_PER_DOLLAR, report as spent } from "./token-spend.mjs";
 import { firstTyped, landingIn, titleIn, transcriptTail } from "./transcript.mjs";
@@ -445,6 +447,18 @@ function ended(args, now = Date.now()) {
     appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ask: stands, ...(more && { more }) }, now, one);
     console.log(`ask ${one.number} is ${stands} now: ${one.title}`);
   }
+  if (stands === "live") remind(now);
+}
+// HQ writes the day's words, and the page hides them once they're behind.
+function remind(now) {
+  const lines = linesIn(dayTexts(logDir())),
+    today = dayOf(now),
+    due = headlineDue(
+      summariesOf(lines, now).get(today),
+      storiesOf({ entries: entriesOf(lines), asks: asksOf(lines) }),
+      today,
+    );
+  if (due) console.log(due);
 }
 // The docs that still ask something, or undefined where Herdr hasn't said.
 export function needingDocs() {

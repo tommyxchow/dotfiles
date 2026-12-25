@@ -69,8 +69,17 @@ import { failureFoot, failureStory } from "./shared/failure-view.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { kindsOn, manyIn } from "./shared/today.js";
-import { holds, placesOf, restSays, shippedAs, storiesSoon, under as underPlace } from "./shared/stories.js";
-import { EVENT_IN, UNDER, placeHead, quietLine, storyEvents, storyKey, storyUnder, summaryBox } from "./story-rows.js";
+import {
+  SUMS_UP,
+  holds,
+  placesOf,
+  restSays,
+  shippedAs,
+  stillSays,
+  storiesSoon,
+  under as underPlace,
+} from "./shared/stories.js";
+import { EVENT_IN, UNDER, dayHeadline, placeHead, quietLine, storyEvents, storyKey, storyUnder } from "./story-rows.js";
 import { keeps } from "./keeps.js";
 import { Calendar, VIEWS_PX, titleFits, isView } from "./activity-calendar.js";
 
@@ -79,11 +88,9 @@ export const ACTIVITY = "activity";
 // A week at a time, and fewer of its days once they come to this many entries.
 const DAYS = 7,
   MOST = 400;
-// How many stories make a day busy enough to sort by place, how many each place shows until you ask for the rest, and how many make one
-// that a summary helps with.
+// How many stories make a day busy enough to sort by place, and how many each place shows until you ask for the rest.
 const BUSY = 10,
-  FIRST = 3,
-  SUMS_UP = 5;
+  FIRST = 3;
 const LOADED = Date.now(); // In each row's id, as in a doc's page: Herdr doesn't say the size of one it knew before a reload.
 const ENOUGH = 20, // How far into a draw it still measures more, as a row there waits (row-views.js).
   MEASURED = 24; // Rows measured out of sight in one draw. They're drawn after they're picked, so the time that takes can't stop it.
@@ -256,6 +263,17 @@ export class ActivityPage {
       ...stories.filter((one) => one.asks.length && !one.entries.length && !one.decisions.length),
     ].sort((a, b) => b.at - a.at);
     return { names, stories, single };
+  }
+  // HQ's few words on a day, or null with none, or once the day has moved on from them.
+  saysOf(day, today) {
+    const summary = this.log.summaryOf(day, today);
+    return summary &&
+      stillSays(
+        summary,
+        this.told().stories.filter((one) => one.day === day),
+      )
+      ? summary
+      : null;
   }
   // The same as last worked out, and again soon when a session's project was learned since.
   told() {
@@ -577,7 +595,7 @@ export class ActivityPage {
     const line = byStory ? from.at(-1) : null,
       lined = line && shown.some((row) => row.at > line && hasNews(row)) ? lineDay([...days], line) : null;
     const rows = [...Map.groupBy(shown, (row) => dayOf(row.at)).entries()].flatMap(([day, those]) => {
-      const summary = byStory && those.length >= SUMS_UP && this.log.summaryOf(day, today);
+      const summary = byStory && those.length >= SUMS_UP && this.saysOf(day, today);
       const { fresh, seen: some } = divided(those, day === lined ? line : null);
       return [
         { key: `day-${day}`, day: those[0].at, many: kind ? those.length : 0 },
@@ -866,7 +884,7 @@ export class ActivityPage {
                     .w(column)
                     .h(LINE + 2 * ROW_PAD)
                 : part.summary
-                  ? summaryBox(t, part.summary, column)
+                  ? dayHeadline(t, part.summary, column)
                   : part.key === "head"
                     ? head()
                     : foot();

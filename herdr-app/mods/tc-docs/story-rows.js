@@ -11,7 +11,15 @@ import { RADIUS, TEXT, lookOf } from "./shared/look.js";
 import { capital } from "./shared/decision.js";
 import { lit, more } from "./shared/motion.js";
 import { noLoneWord, textPx, twoLines, wide } from "./shared/lines.js";
-import { eventsOf, isAnswer, pickedOf, shippedAs, troubleIn, under as underPlace } from "./shared/stories.js";
+import {
+  headlineOf,
+  eventsOf,
+  isAnswer,
+  pickedOf,
+  shippedAs,
+  troubleIn,
+  under as underPlace,
+} from "./shared/stories.js";
 import { tipOn } from "./shared/tip.js";
 
 export const UNDER = 18; // A line under a row's title.
@@ -22,42 +30,37 @@ const LINE = 20,
 
 // ---- the day
 
-const SAYS = { now: "New", next: "Next", you: "Needs you" },
-  SAYS_WIDE = 80;
-// The day in a few words. A day past has only what was different, which needs no label.
-export function summaryBox(t, { at, ...said }, column) {
-  const rows = Object.keys(SAYS).filter((name) => said[name]);
+const AHEAD = { next: "Next", you: "Needs you" };
+// The day in a few words, as patch notes open: its first sentence as the headline, the rest of them under it, and what's ahead quieter still.
+export function dayHeadline(t, { at, now, ...said }, column) {
+  const { title, rest } = headlineOf(now),
+    ahead = Object.keys(AHEAD).filter((name) => said[name]),
+    lead = Math.ceil(Math.max(0, ...ahead.map((name) => textPx(AHEAD[name], TEXT)))) + 12;
   return v_flex()
+    .id(`headline-${at}`)
     .w(column)
-    .mb(6)
-    .px(14)
-    .py(12)
-    .gap(8)
-    .rounded(RADIUS + 2)
-    .bg(t.hover)
-    .text_size(15)
-    .line_height(1.45)
+    .pb(8)
+    .gap(4)
+    .child(div().text_size(20).line_height(1.3).font_medium().text_color(t.foreground).child(title))
+    .when(Boolean(rest), (el) => el.child(div().text_size(15).line_height(1.5).text_color(t.foreground).child(rest)))
     .children(
-      rows.map((name) =>
+      ahead.map((name, i) =>
         h_flex()
+          .when(i === 0, (el) => el.pt(6))
           .items_start()
-          .when(rows.length > 1, (el) =>
-            el.child(
-              div()
-                .w(SAYS_WIDE)
-                .flex_none()
-                .text_size(TEXT)
-                .line_height("22px")
-                .text_color(name === "you" ? t.needs_words : lookOf(t).faint)
-                .child(SAYS[name]),
-            ),
+          .text_size(TEXT)
+          .line_height(1.5)
+          .child(
+            div()
+              .w(lead)
+              .flex_none()
+              .text_color(name === "you" ? t.needs_words : lookOf(t).faint)
+              .child(AHEAD[name]),
           )
-          .child(div().flex_1().min_w(0).text_color(t.foreground).child(said[name])),
+          .child(div().flex_1().min_w(0).text_color(t.muted).child(said[name])),
       ),
     )
-    .when(rows.length > 1, (el) =>
-      el.id(`summary-${at}`).map(tipOn(t, `summary-${at}`, momentTip(at, { did: "Written" }))),
-    );
+    .map(tipOn(t, `headline-${at}`, momentTip(at, { did: "Written" })));
 }
 export const placeHead = (t, { name, many }, column) =>
   h_flex()

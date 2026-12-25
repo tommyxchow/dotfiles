@@ -2439,6 +2439,19 @@ test("closing a session marks only its own asks that still said working, and not
   );
 });
 
+test("a close says when the day has no headline, until HQ writes one", () => {
+  const home = temp(),
+    close = join(home, "close.md");
+  writeFileSync(close, "The menu stays open now.\n");
+  for (const n of [1, 2, 3, 4]) cli(["add", "shipped", `Fix number ${n}`, "--by", `s${n}`], { home });
+  const ended = () => cli(["ended", "nav", "live", "--close", close], { home }).stdout;
+  assert.equal(ended(), "", "a quiet day needs none");
+  cli(["add", "shipped", "Fix number 5", "--by", "s5"], { home });
+  assert.match(ended(), /^Today has no headline in Activity yet\. Write one with activity summary\.\n$/);
+  cli(["summary", "The menus are calm."], { home });
+  assert.equal(ended(), "");
+});
+
 test("a request the session may not have been about keeps where it stands as that closes", () => {
   const left = (asks, more = []) => {
     const home = temp(),

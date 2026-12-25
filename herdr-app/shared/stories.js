@@ -407,6 +407,27 @@ function told(story) {
   };
 }
 
+// Whether HQ's few words on a day still say what it was about: one more big thing leaves them true, and with a second the day has moved on.
+// `stories` are all of that day's, and a big one did this many of the things you asked for.
+const BIG = 3,
+  MOVED_ON = 2;
+export const SUMS_UP = 5; // How many stories make a day that a few words help with.
+export const stillSays = ({ at }, stories) =>
+  stories.filter((one) => one.at > at && one.kind === "shipped" && one.asks.length >= BIG).length < MOVED_ON;
+// What HQ hears as a session closes, or "" while the day's words are there and still say it. `stories` are all of the log's.
+export function headlineDue(summary, stories, day) {
+  const its = stories.filter((one) => one.day === day);
+  if (its.length < SUMS_UP || (summary && stillSays(summary, its))) return "";
+  return summary
+    ? "Today's headline in Activity is hidden, since bigger things went live after it. Write a new one with activity summary."
+    : "Today has no headline in Activity yet. Write one with activity summary.";
+}
+// Those words as a headline and the rest of them.
+export function headlineOf(words) {
+  const [first, rest] = parted(words);
+  return { title: first.replace(/\.$/, ""), rest };
+}
+
 // Some stories under their places, in the places' own order and then by how many, as [{ name, stories }], each place's in the order they're read.
 const FEW = 2,
   LAST = [ELSE, ASKED];

@@ -21,7 +21,7 @@ import { textPx, wordLines } from "./shared/lines.js";
 import { TEXT, lookOf, mix } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { only, projectIn } from "./shared/projects.js";
-import { storiesSoon } from "./shared/stories.js";
+import { stillSays, storiesSoon } from "./shared/stories.js";
 import { stateWords } from "./shared/work-states.js";
 import { strengths } from "./home-grid.js";
 import { countsOf } from "./activity-week.js";
@@ -79,7 +79,7 @@ export class Month {
     }
     const stories = Map.groupBy(page.ours(page.told().stories), ({ day }) => day);
     for (const [day, entries] of byDay(page.ours(log.entries)))
-      days.set(day, digestOf(entries, stories.get(day), project ? "" : log.summaryOf(day)?.now));
+      days.set(day, digestOf(entries, stories.get(day), project ? "" : page.saysOf(day)?.now));
     this.came = { from, days };
     return days;
   }
@@ -152,7 +152,8 @@ export class Month {
         ),
         entries = step.value.filter((entry) => dayOf(entry.at) === day),
         stories = told.filter((story) => story.day === day),
-        all = digestOf(entries, stories, summariesOf([...own, ...after]).get(day)?.now),
+        summary = summariesOf([...own, ...after]).get(day),
+        all = digestOf(entries, stories, summary && stillSays(summary, stories) ? summary.now : ""),
         inProject = Map.groupBy(stories, ({ project }) => project),
         by = Object.fromEntries(
           [...Map.groupBy(entries, projectIn)].flatMap(([name, some]) =>

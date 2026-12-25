@@ -1020,6 +1020,35 @@ test("a session's name finds each thing it did, also where a request has that wo
   assert.match((await type("flickers")).join("\n"), /^Fix how it flickers/);
 });
 
+test("a day's few words are a headline with the rest under it, and are gone once bigger things went live after them", async () => {
+  const words = "Your answers go out by themselves. Files open twice as fast.",
+    said = (minutes) => ({
+      ...{ id: "summary-1", kind: undefined, title: undefined, minutes },
+      summary: { now: words, next: "The Mac" },
+    }),
+    // One session with three requests, all live.
+    big = (by, minutes, first) =>
+      [first, first + 1, first + 2]
+        .flatMap((n) => [
+          { id: `ask-${n}`, ask: "working", asked: noon(1).toISOString(), title: `Ask ${n}`, by },
+          { id: `ask-${n}`, ask: "live", asked: noon(1).toISOString(), more: `Done ${n}`, minutes },
+        ])
+        .map((line) => ({ title: undefined, ...line, kind: undefined })),
+    small = Array.from({ length: 5 }, (_, i) => ({ id: `s${i}`, title: `Thing ${i}`, by: `w${i}`, minutes: 2 })),
+    top = async (...lines) => {
+      const page = await open([...small, ...lines.flat()].map((line) => ({ days: 0, ...line })));
+      page.docs.showPage("activity", page.cx);
+      return findAll(page.at("activity-list"), (n) => /^headline-/.test(n.elementId ?? ""))[0];
+    };
+  const headline = await top(said(20), big("one", 30, 1)),
+    [title, rest] = ["Your answers go out by themselves", "Files open twice as fast."].map((says) =>
+      findAll(headline, (n) => text(n) === says).at(0),
+    );
+  assert.ok(style(title, "text_size") > style(rest, "text_size"));
+  assert.match(text(headline), /fast\.NextThe Mac$/);
+  assert.equal(await top(said(20), big("one", 30, 1), big("two", 31, 4)), undefined);
+});
+
 test("a quiet day has no summary and no places, and search finds what was asked and why it was picked", async () => {
   const page = await open(CROWDED.filter(({ id }) => !/^(?:i[1-4]|d[1-6])$/.test(id)));
   page.docs.showPage("activity", page.cx);
