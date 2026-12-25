@@ -213,12 +213,12 @@ export function cutReason(option, how) {
 export function pickWords(
   t,
   option,
-  { on, picked, sent, note = "", room, high, end = null, ends, most = REASON_LINES },
+  { on, picked, sent, stands = false, note = "", room, high, end = null, ends, most = REASON_LINES },
 ) {
   const { faint } = lookOf(t),
     { names, says, gives, over, at } = linedUp(option, { room, ends, most }),
-    tag = option.recommended && !(picked && sent) ? "Recommended" : "",
-    slot = end ?? (sent && on ? checkAt(t, high) : null);
+    tag = option.recommended && !(picked && sent) && !stands ? "Recommended" : "",
+    slot = end ?? ((sent && on) || stands ? checkAt(t, high) : null);
   const line = (says, color) => div().whitespace_nowrap().text_color(color).child(says),
     tagged = () => div().flex_none().truncate().text_color(faint).child(tag),
     lines = [

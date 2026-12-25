@@ -2,6 +2,7 @@
 // request-words.js. Until it's sent it's a draft, one for both the Inbox and Home, kept through a reload and a restart. The press saves it with
 // the request (`--note`, bin/activity.mjs) and it goes to whoever asked, once the Undo is over (tc-side/did.js).
 
+import { text } from "./activity.js";
 import { read, write } from "./one-read.js";
 
 const DRAFTS = "tc.asks.words", // By the request's number: { words, at }.
@@ -19,15 +20,25 @@ export function keepDraft(number, words, now = Date.now()) {
 }
 
 export const notesOut = () => read(NOTES) ?? [];
-// `isSaving` until its press is in the log. It waits that long, and goes all the same once nobody can say any more whether it is.
+// `isSaving` until its press is in the log. Where nobody is left to hear that, the log says whether it goes (tc-side/did.js).
 export const post = ({ number, title, by }, as, words, at = Date.now(), isSaving = false) =>
   write(NOTES, [
     ...notesOut().filter((note) => note.number !== number || note.at !== at),
     { number, title, by, as, words, at, ...(isSaving && { saving: Date.now() }) },
   ]);
+// Only one that's still here: after a PC slept through its save it can have gone already.
+export const isSaved = (number, words) =>
+  write(
+    NOTES,
+    notesOut().map((note) =>
+      note.number === number && note.words === words && note.saving ? { ...note, saving: undefined } : note,
+    ),
+  );
 export const isSaving = ({ saving }, now = Date.now()) => Boolean(saving) && now - saving < DEAD_MS;
 // Out of your hands now, so it's no draft, unless you've written something else since.
-export const wentOut = (number, words) => draftOf(number).trim() === words && keepDraft(number, "");
+export const wentOut = (number, words) => isSame(draftOf(number), words) && keepDraft(number, "");
+// The log cleans what it reads, like a tab, so words from there are compared as it has them.
+export const isSame = (a, b) => text(a) === text(b);
 export const begins = (its, began) =>
   write(
     NOTES,

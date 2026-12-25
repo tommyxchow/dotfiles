@@ -96,6 +96,10 @@ const SENT_SHOWN_MS = 60000;
 // A line has `turned`, whether it, or another with its number and doc, had other words before, and `first`, its doc's question as it was then (`isUnseen`).
 // `again` has the questions opened again to change what you picked, once nothing asks them any more: [{ ask, by, at }] (`reopen`). Each is known
 // by its answer's own place in the log, since a key in there can be another question's too, like "Ship it?" under the same number in two docs.
+// `shelved` is what you typed to change one and then kept as it was, by the question (`shelvesOf`).
+// An answer has `maybe` while an earlier change to it may have arrived, until the next one goes. What went before that is then no way back:
+// going back to it is a change to send like any other.
+const SHELVED = 20;
 const own = () => ({ again: [], said: {}, links: {}, sending: {}, out: {}, lost: [], wrote: [], ...shared(OWN) });
 // Without those opened again, which no line of the board's is told by.
 const onBoard = (said) => own().again.reduce((all, { ask }) => without(all, ask.key), said);
@@ -114,10 +118,7 @@ const beats = (globalThis.tcBeats ??= new Map());
 // only that often, so it can be at it still.
 const quietFor = (id, last) =>
   Date.now() - (beats.get(id) >= last ? beats.get(id) : Math.min(Date.now(), last + SAID_MS));
-const without = (all, key) => {
-  const { [key]: _gone, ...rest } = all;
-  return rest;
-};
+const without = (all, ...keys) => Object.fromEntries(Object.entries(all).filter(([key]) => !keys.includes(key)));
 
 // The choices' words are in it, so a pick never moves to a choice that now says something else, and so are the worker and
 // the doc, since two of them can ask the same thing under one number.
@@ -345,6 +346,66 @@ export class Answering {
     openAgain.set(ask.key, Date.now());
     this.wasOpen = ask.key;
   }
+  // Whether what you sent still stands, though it's open to be changed or has a change that hasn't gone. Not one its session sent back.
+  stands(group, ask, answer = this.answer(ask)) {
+    if (this.since(group, ask)) return false;
+    return answer.sent ? !isOut(answer) : isChanged(answer) && !answer.was.back && !this.isUnsure(ask, answer);
+  }
+  // Whether a change to it may have arrived already, so what went before may not stand, and nothing here may say that it does.
+  isUnsure(ask, answer = this.kept(ask)) {
+    return isChanged(answer) && (Boolean(answer.maybe) || this.mayHave(ask));
+  }
+  mayHave(ask) {
+    return (
+      this.fails().some(
+        ({ maybe, asks }) => maybe && asks.some((was) => isOne(whereNow(was), ask) || this.isLeftOn(was, ask)),
+      ) || Boolean(ask.doc && answersTo(ask.doc).lost?.[ask.key]?.maybe)
+    );
+  }
+  // Closes one that stands with nothing changed: another pick is dropped, and what you typed can be put back the next time you change it.
+  keepAsItIs(group, ask) {
+    this.typing?.keep();
+    this.catchUp();
+    const { was, note } = this.kept(ask);
+    if (isChanged(this.kept(ask)) && !this.holds(group, ask)) {
+      const words = note?.trim() && note.trim() !== (was.note ?? "").trim() ? note : null;
+      this.unfail([ask]);
+      this.keep(ask, { ...was, copied: null, was: null });
+      if (ask.doc && ask.path) tellDocs(`changed=${ask.path}`);
+      if (words) this.shelve(ask, words);
+      this.setWrote(own().wrote.filter((one) => !isSameAsk(one.ask, ask))); // Or they'd be up as words whose question is gone.
+    }
+    if (this.opened === idOf(group, ask)) this.opened = null;
+    this.wasOpen = ask.key; // Closed right here, however soon after it opened.
+  }
+  shelvedOf(ask) {
+    const { shelved = {} } = own();
+    return shelved[shelvesOf(this, ask).find((id) => shelved[id])] ?? null;
+  }
+  // Under its doc as well, since two docs can ask the same. What you dropped from it before is kept in front.
+  shelve(ask, words) {
+    const { shelved = {} } = own(),
+      ids = shelvesOf(this, ask),
+      had = this.shelvedOf(ask),
+      all = had && !`\n${words}\n`.includes(`\n${had}\n`) ? `${had}\n${words}` : words;
+    keepOwn({
+      shelved: Object.fromEntries([...Object.entries(without(shelved, ...ids)).slice(1 - SHELVED), [ids[0], all]]),
+    });
+  }
+  // What a press can put back: nothing over words you're typing now.
+  canUnshelve(ask) {
+    const { was, note } = this.kept(ask),
+      trimmed = (words) => (words ?? "").trim();
+    return trimmed(note) === trimmed((was ?? this.kept(ask)).note) ? this.shelvedOf(ask) : null;
+  }
+  // By a press alone, or a Send for all of them would take words you had dropped.
+  unshelve(ask) {
+    const { shelved = {} } = own(),
+      words = this.shelvedOf(ask);
+    if (!words) return;
+    keepOwn({ shelved: without(shelved, ...shelvesOf(this, ask)) });
+    this.note(ask, words);
+  }
   // Those you closed with nothing changed, or whose change went, are only in the log again. Another window can have one open, which says so
   // here, or in shared state only that it was opened lately.
   closeAgain() {
@@ -415,7 +476,8 @@ export class Answering {
   answer(ask) {
     const kept = this.kept(ask),
       draft = this.typing?.draft(askId(ask)) ?? null;
-    return draft === null ? kept : noted(ask, kept, draft, this.typing.read);
+    // `isUnsure` would come back here, and the first letter typed has it kept with the answer (`unfail`).
+    return draft === null ? kept : noted(ask, kept, draft, this.typing.read, isChanged(kept) && Boolean(kept.maybe));
   }
   // The same as it shows. One on its way looks sent from the press, `sent` being when that was, and `going` says it isn't known
   // to have arrived. What's kept still has it as one to send, so nothing takes it for one that went, a reload least of all.
@@ -457,7 +519,7 @@ export class Answering {
   note(ask, words, had = null, read = this.reading(ask)) {
     this.catchUp();
     const kept = this.kept(ask),
-      next = noted(ask, kept, words, read),
+      next = noted(ask, kept, words, read, this.isUnsure(ask, kept)),
       early = this.early(ask);
     if (next === kept) return;
     this.keep(ask, next, kept.note ?? had);
@@ -1067,6 +1129,7 @@ export class Answering {
       const said = { pick: pick || null, note, sent: at };
       const heard = {
         words: null,
+        maybe: false,
         ...sentNow(asAsked(ask), onBoard && ask.doc ? inDoc(said, ask.board, ask.options) : said, {
           at,
           to: to || typed,
@@ -1258,6 +1321,7 @@ export class Answering {
   picked(ask, letter) {
     // `asked` stays with it, since a doc that asks for its number finds it by that, and so does its question once it's worded another way.
     const answer = this.answer(ask),
+      isUnsure = this.isUnsure(ask, answer),
       { pick, note, words: went, sent, was: before, asked, told } = answer,
       out = isOut(answer),
       was = sent ? { pick, note, words: went, sent, asked, told, back: out } : (before ?? null);
@@ -1266,7 +1330,7 @@ export class Answering {
       words = (n) => (n ?? "").trim();
     // The note it was sent back with is told already, so a pick starts without it. A note written since still has to go.
     const value =
-      back && words(note) === (was.back ? "" : words(was.note))
+      back && !isUnsure && words(note) === (was.back ? "" : words(was.note))
         ? { ...was, copied: null, was: null }
         : {
             pick: back ? was.pick : pick === letter ? null : letter,
@@ -1280,6 +1344,7 @@ export class Answering {
             returned: false,
             told: out ? askedAgain(answer).told : (told ?? null),
             ...(answer.corrects && { corrects: answer.corrects }),
+            ...((isUnsure || answer.maybe) && { maybe: isUnsure }),
             asked: { ...asked, ...knownBy(asAsked(ask)) },
           };
     return { value, was };
@@ -1356,7 +1421,10 @@ export class Answering {
     // What the Docs page was sending when it closed says so here too, under the first of those that ended the same way.
     const lost = ask.doc && answersTo(ask.doc).lost,
       one = lost?.[ask.key];
-    if (!one) return null;
+    if (!one)
+      return isUnsent(this.answer(ask)) && this.isUnsure(ask)
+        ? "An earlier change may have arrived already. Send this one, and it's the one that counts."
+        : null;
     const same = this.waiting(group).filter(
       (other) => other.doc?.key === ask.doc.key && lost[other.key]?.maybe === one.maybe && !this.since(group, other),
     );
@@ -1421,6 +1489,11 @@ export class Answering {
   }
   // Nor is it said of one asked again with other choices, once that is answered.
   unfail(asks) {
+    // One that may have arrived is still so once nothing says it any more, also while you change it again.
+    for (const ask of asks) {
+      const answer = this.kept(ask);
+      if (!answer.maybe && this.isUnsure(ask, answer)) this.keep(ask, { ...answer, maybe: true });
+    }
     const { lost } = own(),
       without = (all) =>
         all
@@ -1906,14 +1979,20 @@ export class Answering {
 export const idOf = (group, ask) => `${group.id}|${ask.boardKey ?? ask.key}`;
 // The same from the question alone: the board's are in one group, and each doc's in the doc's own.
 const askId = (ask) => idOf({ id: ask.boardKey ? "hq" : ask.again ? againId(ask) : ask.path }, ask);
+// Where words dropped from it are kept, the first for new ones: the doc's question where it has one, as on HQ's board, whose line can be
+// reworded or go. Under its doc as well as its key, since two docs can ask the same.
+const shelvesOf = (answering, ask) => [
+  ...(ask.doc ? [`${ask.doc.key}|${ask.key}`] : []),
+  ...(ask.boardKey ? answering.keysOf(ask.boardKey).map((key) => `hq|${key}`) : ask.doc ? [] : [askId(ask)]),
+];
 // An answer with `words` as what you wrote. What went stays as `was`, as in `pick`, and is the answer again once the words are.
-function noted(ask, answer, words, read) {
+function noted(ask, answer, words, read, isUnsure = false) {
   const { pick = null, note, words: went, sent, was: before, asked, told } = answer,
     same = (one) => (one ?? "").trim() === words.trim(),
     out = isOut(answer);
   if ((note ?? "") === words || (sent && same(note))) return isUnsent(answer) ? { ...answer, read } : answer;
   const was = sent ? { pick, note, words: went, sent, asked, told, back: out } : (before ?? null);
-  if (was && pick === (was.pick ?? null) && same(was.note)) return { ...was, copied: null, was: null };
+  if (was && !isUnsure && pick === (was.pick ?? null) && same(was.note)) return { ...was, copied: null, was: null };
   return {
     pick,
     note: words,
@@ -1926,6 +2005,7 @@ function noted(ask, answer, words, read) {
     returned: false,
     told: out ? askedAgain(answer).told : (told ?? null),
     ...(answer.corrects && { corrects: answer.corrects }),
+    ...((isUnsure || answer.maybe) && { maybe: isUnsure }),
     asked: { ...asked, ...knownBy(asAsked(ask)) },
   };
 }

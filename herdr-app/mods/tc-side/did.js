@@ -15,11 +15,11 @@ import { called, isHq } from "./shared/hq.js";
 import { terminals } from "./shared/lists.js";
 import { read, write } from "./shared/one-read.js";
 import { checkIt, isChecked, noteOn } from "./shared/request-do.js";
-import { begins, isSaving, notesOut, unpost, wentOut } from "./shared/request-notes.js";
+import { begins, isSame, isSaving, notesOut, unpost, wentOut } from "./shared/request-notes.js";
 import { sessionsByName } from "./picks.js";
 
 const TOLD = "tc.asks.did", // By the request's number, or a note's `keyOf`: { did, to, who, words, began, last, until, sent }, `who` its name and `last` when whoever sends it said so last.
-  UNDO_MS = 12_000, // A little past the eight seconds of its Undo, since saving that takes a moment.
+  UNDO_MS = 12_000, // A few seconds past its Undo (shared/undo-time.js), since saving that takes a moment.
   AGAIN_MS = 30_000,
   QUIET_MS = 70_000, // Past this since its panel last said so nobody is sending it any more, not even `hc` by itself (deliver.js).
   GONE_MS = 120_000, // A session started again, or whose machine dropped out for a moment, is still the one that was told.
@@ -71,8 +71,17 @@ export class Checks {
     // Before the checks, since one you put away first and did after was pressed in that order.
     for (const note of notesOut()) {
       const { number, title, by, at } = note,
-        job = { key: keyOf(note), did: at, by, title, words: noteOn(note), typed: true, note, own: note },
-        { has } = go(job, isSaving(note, now));
+        logged = note.saving && asks.find((ask) => ask.number === number);
+      if (isSaving(note, now) || (note.saving && !asks.length)) continue;
+      // Nobody heard whether its press was saved, and the log says it wasn't: the request is as it was, with your words as a draft.
+      if (logged && !note.began && (logged.note?.as !== note.as || !isSame(logged.note.words, note.words))) {
+        unpost((one) => one.number === number && one.at === at);
+        continue;
+      }
+      const { has } = go(
+        { key: keyOf(note), did: at, by, title, words: noteOn(note), typed: true, note, own: note },
+        isTakenBack(note),
+      );
       if (has) unpost((one) => one.number === number && one.at === at);
     }
     this.list = mine.map((ask) => {

@@ -68,6 +68,8 @@ const reopen = (id, cx) => {
   const { inbox, group, ask, answer } = asked(id);
   find(inbox.question(theme(), group, ask, 308, answer), `question-row-${id}`).handlers.on_click({}, cx);
 };
+// As when another question is opened, which leaves a change of this one waiting for its Send.
+const leaveOpen = () => (latest.inbox.answering.opened = null);
 async function open({ files = { [BOARD]: board, [PICKS]: "# Picks" }, ...state } = {}) {
   for (const one of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) one.box = one.left = null; // What the test before was typing.
   globalThis[Symbol.for("tc.side.pressed")]?.splice(0); // And what it had just picked.
@@ -232,6 +234,36 @@ test("one press takes every recommended pick, sends nothing, and leaves a pick a
       "a double click on the heading itself folds and unfolds",
     );
   }
+});
+
+test("the Undo for all stays beside what's left to recommend, and takes back those of an earlier press too", async () => {
+  const { row, cx } = await answerHQ();
+  click(row("recommend-all"), cx);
+  const n = Number(/Take back (\d+)/.exec(row("untake-all").tip)[1]);
+  for (const id of ["question-row-9", "choice-9-a"]) click(row(id), cx);
+  assert.ok(row("recommend-all"), "one is left again");
+  assert.match(row("untake-all").tip, new RegExp(`Take back ${n - 1} pick`));
+  click(row("recommend-all"), cx);
+  assert.match(row("untake-all").tip, new RegExp(`Take back ${n} pick`));
+  click(row("untake-all"), cx);
+  assert.equal(row("untake-all"), null);
+  assert.equal(row("send-all"), null);
+});
+
+test("the picks one press took are taken back with one more, but not what you picked yourself, nor once one is sent", async () => {
+  const { row, cx, sent } = await answerHQ();
+  assert.equal(row("untake-all"), null);
+  for (const id of ["question-row-10", "choice-10-b", "recommend-all"]) click(row(id), cx);
+  const took = text(row("untake-all"));
+  assert.deepEqual([took, row("untake-all").tip], ["Undo", "Take back 1 pick\nNothing has gone out"]);
+  click(row("untake-all"), cx);
+  assert.deepEqual([row("untake-all"), row("send-9"), Boolean(row("send-10")), sent], [null, null, true, []]);
+  assert.ok(row("recommend-all"), "it can be pressed again");
+
+  click(row("recommend-all"), cx);
+  for (const id of ["question-row-9", "send-9"]) click(row(id), cx);
+  await settle();
+  assert.equal(row("untake-all"), null, "what went can't be taken back here");
 });
 
 test("one press leaves a question with nothing recommended to you, on the board or in a doc", async () => {
@@ -5898,7 +5930,7 @@ test("a board question answered on the Docs page, or changed since, still says s
   reopen("10", cx);
   click(row("choice-10-a"), cx);
   host.state.shared["tc.docs.questions"] = [];
-  click(row("question-row-10"), cx);
+  leaveOpen();
   assert.match(text(row("question-row-10")), /Your pick 10A: The page you came ?from/);
   assert.equal(row("send-10").tip, "To HQ");
 });
@@ -6506,7 +6538,7 @@ test("an answer changed after it was sent stays with its question when the doc i
   reopen("10", cx);
   click(row("choice-10-b"), cx);
   host.state.shared["tc.docs.questions"] = [asking({ questions: [{ ...q, key: "k9", title: "Menu look, reworded" }] })];
-  click(row("question-row-10"), cx);
+  leaveOpen();
   assert.match(text(row("question-row-10")), /10B: one listSend$/);
   assert.ok(row("send-10"));
 });
@@ -6746,7 +6778,7 @@ test("an answer typed in chat to HQ's board shows as sent and stops counting, an
   // Changed here since, so reading the log again must not undo that.
   reopen("10", cx);
   click(row("choice-10-a"), cx);
-  click(row("question-row-10"), cx);
+  leaveOpen();
   hear([typedAt(5000)]);
   assert.match(text(row("question-row-10")), /10A: three sections/);
 });
@@ -6894,7 +6926,8 @@ test("an answer typed while HQ isn't there is taken once it is, and only once", 
   assert.match(went("10"), /Sent 10B: one list/);
   assert.match(went("9"), /Sent 9A/);
   reopen("10", cx);
-  for (const id of ["choice-10-a", "question-row-10"]) click(row(id), cx);
+  click(row("choice-10-a"), cx);
+  leaveOpen();
   tick();
   sections.inbox.hear();
   assert.match(text(row("question-row-10")), /10A: three sections/, "changed here since");
@@ -7685,7 +7718,7 @@ test("a right click on a doc under Reads puts its row out, and one waved off fro
       cx.after.length = 0;
       assert.match(text(row(id)), /Won't show here again/);
     },
-    ending = () => cx.after.filter(({ ms }) => ms > 5900 && ms <= 6000);
+    ending = () => cx.after.filter(({ ms }) => ms > 6900 && ms <= 7000);
   wave(20);
   click(row(`${id}-undo`), cx);
   assert.deepEqual(host.ran.at(-1)[0], `tc-docs.wave-back=${READS[0].path}`);

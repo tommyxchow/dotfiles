@@ -6,12 +6,13 @@
 
 import { exec, home, notify } from "herdr";
 import { bringBack, putAway } from "./request-do.js";
-import { draftOf, keepDraft, notesOut, post, unpost, wentOut } from "./request-notes.js";
+import { draftOf, keepDraft, notesOut, isSame, isSaved, post, unpost, wentOut } from "./request-notes.js";
 import { tell, told, wake } from "./tell.js";
+import { AFTER_MS, RESTS_MS, UNDO_MS } from "./undo-time.js";
 
-const STAYS_MS = 8000,
-  LATE_MS = 2000, // A page out of sight runs no timers, so one this far past its time is gone by the next draw.
+const LATE_MS = 2000, // A page out of sight runs no timers, so one this far past its time is gone by the next draw.
   READ_MS = 30_000, // By then the log has been read again since something was saved, on a full PC too.
+  SAVED_MS = 4000, // What an Undo pressed at the last moment has to be saved in.
   SAVE_MS = 20_000;
 const SETTLES = { dropped: "Not needed", done: "Marked as done", did: "You did it", later: "Back tomorrow" };
 // What its row says, `words` being what you typed with it.
@@ -26,10 +27,15 @@ const queue = (globalThis.tcSettling ??= []);
 
 // What was typed with a press goes out once that's saved, and is a draft again when it's taken back. The check of one you did has it from the log.
 // It's posted as `saving` before that, since a reload meanwhile leaves nobody who hears that it's saved.
-const posts = ({ ask, as, words, until }, saving) => as !== "did" && post(ask, as, words, until - STAYS_MS, saving);
+const posts = ({ ask, as, words, until, pressed }, saving) =>
+  as !== "did" && post(ask, as, words, pressed ?? until - UNDO_MS, saving);
 function goesOut(press) {
-  wentOut(press.ask.number, press.words);
-  posts(press, false);
+  const { ask, words } = press,
+    isHere = notesOut().some((note) => note.number === ask.number && note.words === words);
+  // Still a draft and no note: it was taken for one that wasn't saved, by a log read before the PC slept.
+  if (!isHere && isSame(draftOf(ask.number), words)) posts(press, false);
+  wentOut(ask.number, words);
+  isSaved(ask.number, words);
 }
 function comesBack({ ask, words }) {
   const had = draftOf(ask.number).trim();
@@ -53,7 +59,7 @@ export class Settled {
     this.take();
     const was = this.it.get(ask.number)?.press;
     if (was?.as && was.ask.at === ask.at && was.ask.stands === ask.stands) return;
-    this.press({ ask, as, words, until: Date.now() + STAYS_MS, undoes: null, sent: {} }, cx);
+    this.press({ ask, as, words, until: Date.now() + UNDO_MS, undoes: null, sent: {} }, cx);
     this.look(cx, () => folds);
   }
   undo(ask, cx) {
@@ -66,7 +72,7 @@ export class Settled {
   bringBack(ask, cx) {
     const unsent = notesOut().find((note) => note.number === ask.number && note.as === "later" && !note.began);
     if (!unsent) return bringBack(ask);
-    const undoes = { ask, as: "later", words: unsent.words, until: unsent.at + STAYS_MS, sent: {} };
+    const undoes = { ask, as: "later", words: unsent.words, until: unsent.at + UNDO_MS, sent: {} };
     this.press({ ask, as: null, until: Date.now(), undoes, sent: {} }, cx);
   }
   press(press, cx) {
@@ -105,13 +111,33 @@ export class Settled {
               await cx.sleep(ms); // What draws Home's sections has only this.
               go(cx);
             });
-      after(Math.max(0, one.press.until - Date.now()), (cx) => {
-        if (this.it.get(one.press.ask.number) !== one) return;
+      const goes = (cx) => {
+        const { press } = one,
+          left = press.until - Date.now();
+        if (this.it.get(press.ask.number) !== one) return;
+        if (press.pressed !== undefined && left > 0) return after(Math.min(left, AFTER_MS), goes); // The pointer can leave it any time.
         one.leaves = true;
-        foldsOf(one.press.ask)(cx);
+        foldsOf(press.ask)(cx);
         cx.notify();
-      });
+      };
+      after(Math.max(0, one.press.until - Date.now()), goes);
     }
+  }
+  // Whether the pointer is on its Undo, which stays for as long and a moment after.
+  rests({ number }, isOver) {
+    const press = this.it.get(number)?.press;
+    if (!press?.as) return;
+    const now = Date.now();
+    press.pressed ??= press.until - UNDO_MS;
+    if (press.until > now)
+      press.until = isOver ? press.pressed + RESTS_MS : Math.max(press.pressed + UNDO_MS, now + AFTER_MS);
+  }
+  // Whether the one with this number was taken back, or still can be, so nobody hears of it yet.
+  holds(number) {
+    const press = this.it.get(number)?.press;
+    return (
+      Boolean(press) && (press.as === null || (press.pressed !== undefined && Date.now() < press.until + SAVED_MS))
+    );
   }
   // Starts the next one, if none is on its way. The Inbox asks it every few seconds too, for what a reload left.
   save(cx) {
@@ -129,6 +155,8 @@ export class Settled {
       isLater = (as ?? undoes?.as) === "later",
       isLatest = () => (told(SETTLED) ?? []).findLast((one) => one.ask.number === ask.number) === press;
     sent.began = now;
+    // One from before a restart was never saved, or it wouldn't be there to press again.
+    if (as) unpost((note) => note.number === ask.number && note.saving && !note.began);
     if (words && isLatest()) posts(press, true);
     cx.spawn(async (cx) => {
       const file = `${home().replace(/\\/g, "/")}/.local/bin/activity`,
@@ -150,8 +178,11 @@ export class Settled {
         if (words && isLast) goesOut(press);
         return;
       }
-      if (undoes?.words) goesOut(undoes);
-      else if (words && isLast) comesBack(press);
+      if (undoes?.words) {
+        posts(undoes, false);
+        goesOut(undoes);
+      } else if (words && isLast && notesOut().some((one) => one.number === ask.number && one.saving && !one.began))
+        comesBack(press); // Not once they went, as after a PC slept through its save.
       if (as && isLater && isLast) bringBack(ask);
       console.log(`activity ask ${ask.number} ${args[3]}: ${stderr.trim().split("\n")[0]}`);
       wake(SETTLED);

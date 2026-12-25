@@ -331,7 +331,8 @@ const WRAP_PX = 10; // What it keeps free at the end of its lines, so its words 
 // It starts as one line in the choices' own columns and grows as you write. `own` is its OwnWords where it's a box you can type in, or null
 // where it's only its words, as on its way out. `answer` is { pick, note }, `hasChoices` whether there are any to pick, `line` how tall a
 // line is, `mark` how wide the pencil's column is, and `end` what goes at its end, like its Send, or null. `hint` is what the empty one says
-// where it isn't a question's, and `opens(cx)` has one that's only its words become one you can type in.
+// where it isn't a question's, and `opens(cx)` has one that's only its words become one you can type in,
+// and `escapes(cx)` is what Escape does once its words are kept.
 export function wordsBox(
   t,
   name,
@@ -347,6 +348,7 @@ export function wordsBox(
     line,
     mark,
     redraw = undefined,
+    escapes = null,
     end = null,
   },
 ) {
@@ -386,7 +388,7 @@ export function wordsBox(
           cx.stop_propagation();
           own.leave();
           own.keep();
-          redraw(cx);
+          (escapes ?? redraw)(cx);
         }),
     )
     .child(

@@ -265,7 +265,7 @@ export function requestRow(
             },
             null,
             true,
-          )
+          ).when(quiet.id === "undo", (el) => el.on_hover((over) => inbox.settled.rests(ask, over)))
         : ends
           ? textButton(`${name}-end`, ends, t, (cx, e) => {
               // The second click of a double one on Undo lands here.

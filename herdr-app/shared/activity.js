@@ -99,7 +99,7 @@ export function firstDay(now) {
 // are control characters, which could move a terminal's cursor or hide part of a title.
 // Most of it has nothing to clean, and looking for that took most of the time a week of the log takes to read.
 const PLAIN = /^[ -~]*$/;
-const text = (value) => {
+export const text = (value) => {
   if (typeof value !== "string") return "";
   if (PLAIN.test(value)) return value.trim();
   return value

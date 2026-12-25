@@ -15,14 +15,13 @@ import { projectIn, projectOf, spaceOf } from "./projects.js";
 import { sessionName } from "./sessions.js";
 import { startAgent } from "./start-agent.js";
 import { tellKept, toldKept } from "./tell.js";
+import { RESTS_MS, UNDO_MS } from "./undo-time.js";
 import { waitingOnly } from "./waiting.js";
 
 // What you did about each, by the address of its run, so a newer run starts afresh: { at, runs, dismissed, fresh } or
 // { at, runs, to, state, why }, where `runs` are all it's kept under and `to` is { name, address }, with no address until a new session is up. Herdr keeps it past a restart.
 export const DONE = "tc.failures";
 const KEEP_MS = 14 * 86400_000; // Twice as long as the sidebar lists one.
-// How long Undo stays in the place of one you dismissed.
-export const UNDO_MS = 6000;
 // Longer than a send can take (deliver.js). One still going then went with the panel that sent it, so nobody has it.
 const GOING_MS = 11 * 60_000;
 // Each Fix it under way says that it's alive this often, by its run, in the script engine all our panels run in. A reload or a new engine
@@ -61,7 +60,12 @@ export function isDismissed(url, now = Date.now()) {
   const done = (read(DONE) ?? {})[url];
   return Boolean(done?.dismissed) && !(done.fresh && now - done.at < 2 * UNDO_MS);
 }
-export function dismiss(failure, cx) {
+let pointed = null; // The run whose Undo the pointer is on, which stays that long.
+export const restsOnUndo = ({ runs }, isOver) => {
+  if (isOver) pointed = runs[0];
+  else if (pointed === runs[0]) pointed = null;
+};
+export function dismiss(failure, cx, since = Date.now()) {
   const at = Date.now();
   note(failure, { at, dismissed: true, fresh: true });
   // Written again, since that's what has every panel draw without it, also once the page it was pressed on has closed.
@@ -69,7 +73,9 @@ export function dismiss(failure, cx) {
     UNDO_MS,
     () => {
       const done = doneTo(failure, shared(DONE) ?? {});
-      if (done?.fresh && done.at === at) note(failure, { at, dismissed: true });
+      if (!done?.fresh || done.at !== at) return;
+      if (failure.runs.includes(pointed) && Date.now() - since < RESTS_MS) dismiss(failure, cx, since);
+      else note(failure, { at, dismissed: true });
     },
     { owner: null },
   );
