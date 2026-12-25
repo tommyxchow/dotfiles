@@ -3379,7 +3379,8 @@ test("a link Claude Code passes on is followed with no page up, and one to a doc
   const said = [];
   host.state.notify = ({ title }) => said.push(title);
   host.command("tc-docs.link=file:///C:/fake/gone/plan.md#two");
-  for (let i = 0; i < 100 && !said.length; i++) await settle(); // It looks on the real disk.
+  const until = Date.now() + 10_000; // It looks on the real disk, which a busy computer takes its time for.
+  while (!said.length && Date.now() < until) await settle();
   assert.deepEqual(said, ["Couldn't find gone/plan.md"]);
 });
 
