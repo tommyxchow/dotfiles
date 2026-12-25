@@ -202,24 +202,32 @@ export const cardMeter = (t, { id, context, model }) =>
 
 // What its one line is, by its state. The head says that one needs you, so what it asks stands on its own.
 const DOING = { blocked: "", working: "Now", waiting: "Now" };
-// `id` is its own within the card. With `copies`, a button beside the title copies that.
+// `id` is its own within the card. With `copies`, a button at the end of the title's line copies that. It's there while the pointer is on
+// these words, and while it says it did. It lies over them, so nothing moves as it comes and Herdr shows it without a draw of the view.
 export const cardWords = (t, id, title, words, { color = t.foreground, copies = null } = {}) =>
   v_flex()
-    .when(Boolean(title), (el) =>
+    .relative()
+    .when(Boolean(title), (el) => el.child(label(t, title)))
+    .child(selectable(id, words, color))
+    .when(Boolean(copies), (el) =>
       el.child(
-        h_flex()
-          .justify_between()
-          .child(label(t, title))
-          .when(Boolean(copies), (row) =>
-            row.child(
-              h_flex()
-                .mr(-4) // Copy's glyph ends where the card's lines do.
-                .children(copyMark(t, `${id}-copy`, copies)),
-            ),
+        div()
+          .id(`${id}-over`)
+          .absolute()
+          .inset_0()
+          .opacity(t.motion?.copied === `${id}-copy` ? 1 : 0)
+          .hover((s) => s.opacity(1))
+          .child(
+            h_flex()
+              .absolute()
+              .top(0)
+              .right(-4) // Copy's glyph ends where the card's lines do.
+              .h(LINE)
+              .items_center()
+              .children(copyMark(t, `${id}-copy`, copies)),
           ),
       ),
-    )
-    .child(selectable(id, words, color));
+    );
 
 // Each part of a branch up to a slash or a dash is its own, so a long one goes on to the next line there. 1.45 is the card's own line height
 // (hover-card.js), kept at the smaller size so the line stays as tall as the others.
