@@ -518,7 +518,7 @@ export class Motion {
   // there is what makes a long page drag. A view with a long page says when that is in `scrolling`.
   lights(cx) {
     if (!this.scrolling?.()) {
-      cx.notify();
+      this.asks(this.own ? "what the pointer is on in a row" : "what the pointer is on", cx);
       return;
     }
     if (this.lightsSoon) return;

@@ -11,6 +11,7 @@ import { textEm } from "./lines.js";
 import { GONE_MS, Motion, NEXT, drawRow, pop } from "./motion.js";
 import { OPENS_AT } from "./sidebar.js";
 import { EDGE, along, gapTo, placed, sideOf, slideFrom, unzoomed, windowRoom } from "./place.js";
+import { asksFor } from "./stalls.js";
 import { LINE, faceOf, saysOf } from "./tip-face.js";
 
 // How long the pointer rests before the first one, and how long the last one outlasts it: past the time a pointer
@@ -109,6 +110,11 @@ export class Tips {
     this.reset();
   }
 
+  // With its name in the minute's line.
+  redraws(cx) {
+    asksFor(this.own ? "a tooltip in a row" : "a tooltip", cx);
+  }
+
   // For controls that moved under the pointer and are still drawn, named by how their ids start.
   forget(start) {
     for (const id of [...this.over.keys()]) if (id.startsWith(start)) this.gone(id);
@@ -119,7 +125,7 @@ export class Tips {
     for (const id of this.over.keys()) this.quiet.add(id);
     const shown = this.on !== null;
     this.reset();
-    if (shown) cx.notify();
+    if (shown) this.redraws(cx);
   }
 
   // For a press that changes the words of its control: they're there at once, where a press hides the others. `box` is the press's
@@ -132,7 +138,7 @@ export class Tips {
     this.want = this.on = id;
     this.warm = this.up = true;
     this.group.shows = this;
-    cx.notify();
+    this.redraws(cx);
   }
 
   // Every move says where the control is, so one that moved or scrolled away is noticed too.
@@ -186,7 +192,7 @@ export class Tips {
       later = (cx, ms, then) =>
         after(cx, ms, (cx) => {
           then(cx);
-          cx.notify();
+          this.redraws(cx);
         });
     if (next !== this.on) this.steady.delete(next);
     const other = next !== null && !this.warm ? this.beside() : null,
@@ -206,22 +212,22 @@ export class Tips {
         other.hand.now(cx);
         other.reset();
         drawRow(cx, other.own);
-        cx.notify();
+        this.redraws(cx);
       });
       this.group.shows = this;
       this.on = next;
       this.warm = this.up = true;
-      cx.notify();
+      this.redraws(cx);
     } else if (next !== null && this.warm) {
       const { last } = this.hand;
       if (last?.id === next) {
         this.hand.clear();
         this.spot = last.spot;
       } else if (this.on !== null && this.on !== next && this.spot?.id === this.on)
-        this.hand.begin({ id: this.on, spot: this.spot, up: this.up }, cx, (_last, cx) => cx.notify());
+        this.hand.begin({ id: this.on, spot: this.spot, up: this.up }, cx, (_last, cx) => this.redraws(cx));
       this.on = next;
       this.up = true;
-      cx.notify();
+      this.redraws(cx);
     } else if (next !== null) {
       const show = (cx) => {
         if ([...this.cards].some((cards) => cards.going())) {
@@ -236,7 +242,7 @@ export class Tips {
         cx.timer.after(NEXT, (cx) => {
           if (this.on !== null && this.want !== null) {
             this.up = true;
-            cx.notify();
+            this.redraws(cx);
           }
         });
       };

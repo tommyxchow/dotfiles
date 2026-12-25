@@ -83,7 +83,7 @@ export function onView(cx) {
       }
       if (now.every(({ quiet }) => quiet)) continue;
       run.ran++;
-      cx.notify();
+      asksFor("a press in a row, or what it put off", cx);
     }
   });
   return run;
