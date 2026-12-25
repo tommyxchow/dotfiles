@@ -428,13 +428,15 @@ case "$real_uname" in
     if command -v node >/dev/null; then
       rm -f "$stub/bin/uname" "$stub/bin/ps" "$stub/bin/lsof"
       mkdir -p "$tmp/real"
-      (cd "$tmp/real" && exec node -e 'setTimeout(() => {}, 60000)' orphans-test-marker) &
+      # Named for this run, since the real table holds every run's, and what it finds here is stopped below.
+      marker=orphans-test-marker-$$
+      (cd "$tmp/real" && exec node -e 'setTimeout(() => {}, 60000)' "$marker") &
       runner=$!
       # Polled to a deadline, since a busy CI runner can take longer than ten
       # quick reads to list a process it just started.
       deadline=$((SECONDS + 30))
       while [ "$SECONDS" -lt "$deadline" ]; do
-        row=$(bash "$here/process-table.sh" --full | awk -F'\t' '$4 == "node.exe" && $6 ~ /orphans-test-marker/')
+        row=$(bash "$here/process-table.sh" --full | awk -F'\t' -v marker="$marker" '$4 == "node.exe" && $6 ~ (marker "([^0-9]|$)")')
         [ -n "$row" ] && break
       done
       # -l expands a short 8.3 temp folder, like a CI runner's RUNNER~1,
