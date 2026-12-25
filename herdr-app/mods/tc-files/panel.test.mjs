@@ -1417,8 +1417,13 @@ test("Ctrl+F finds in the code you read, goes round, and leaves the one it was a
   await key("escape");
   assert.equal(find(draw(), "find-count"), null);
   assert.equal(panel.code.words(), "Total(");
+  const range = panel.code.selected_range();
   assert.match(text(find(draw(), "file-path")), /a\.js:\d*6\b/, "the header says the line you're on");
 
+  panel.file.line = 45;
+  panel.code.set_selected_range({ start: 0, end: 0 });
+  assert.doesNotMatch(text(find(draw(), "file-path")), /a\.js:/, "not the one it was opened at");
+  panel.code.set_selected_range(range);
   // What's picked in a line is what it looks for, and while you type there's none.
   await key("ctrl-f");
   assert.equal(finder.words, "Total(");

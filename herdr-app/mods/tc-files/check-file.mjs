@@ -79,10 +79,13 @@ const real = (path) => {
     return plain(path);
   }
 };
-// A worktree is trusted as the checkout it's from is, once that one knows it too: a folder can call itself anybody's worktree.
+// A worktree is trusted as the checkout it's from is, once that one knows it too: a folder can call itself anybody's worktree. Git can write
+// the path from there.
 export function checkoutOf(root, own, common) {
   const knows = text(join(own, "gitdir"))?.trim();
-  return knows && real(dirname(own)) === real(join(common, "worktrees")) && real(knows) === real(join(root, ".git"))
+  return knows &&
+    real(dirname(own)) === real(join(common, "worktrees")) &&
+    real(resolve(own, knows)) === real(join(root, ".git"))
     ? [dirname(common)]
     : [];
 }

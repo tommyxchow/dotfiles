@@ -2479,7 +2479,7 @@ export default class Files extends View {
     const goesBack = !this.columned() || Boolean(file.prev || file.back),
       pages = isMarkdown(file.path),
       // The one you're on, which the box you type in shows by itself.
-      at = this.page || this.place ? null : (this.code?.pickedLine ?? file.line),
+      at = this.page || this.place ? null : this.code ? this.code.pickedLine : file.line,
       line = at > 1 ? `:${at}` : "",
       changes = this.changesOf(file),
       edits = this.edit.now,
@@ -3240,7 +3240,10 @@ export default class Files extends View {
             cx.stop_propagation();
             return;
           }
-          if (this.place ? this.place.key(e) : !inList && this.fileShown() && this.code?.key(e, cx)) {
+          if (
+            (this.place || !inList) &&
+            (this.edit.early(e) || (!this.place && this.fileShown() && this.code?.key(e, cx)))
+          ) {
             cx.stop_propagation();
             return;
           }

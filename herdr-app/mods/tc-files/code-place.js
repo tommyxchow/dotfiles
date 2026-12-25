@@ -17,6 +17,14 @@ const UNSEEN = 0.001; // Herdr doesn't lay out what has no opacity at all.
 const LOOKS = 40,
   LOOK_MS = 8;
 
+// What's typed so far with one more key, or null for a key that types nothing.
+export function keysWith(keys, e) {
+  if (e.modifiers?.platform || (e.modifiers?.control && !e.modifiers.alt)) return null;
+  if (e.key === "backspace") return keys.slice(0, -1);
+  if (e.key === "enter") return `${keys}\n`;
+  return e.key_char ? keys + e.key_char : null;
+}
+
 export class CodePlace {
   constructor(code, { height = 0 } = {}) {
     Object.assign(this, { code, height });
@@ -83,12 +91,9 @@ export class CodePlace {
   }
   // What you type before the box has the keyboard, which takes two frames. Says whether it took the key.
   key(e) {
-    if (!this.arriving || e.modifiers?.platform || (e.modifiers?.control && !e.modifiers.alt)) return false;
-    if (e.key === "backspace") this.keys = this.keys.slice(0, -1);
-    else if (e.key === "enter") this.keys += "\n";
-    else if (e.key_char) this.keys += e.key_char;
-    else return false;
-    return true;
+    const keys = this.arriving ? keysWith(this.keys, e) : null;
+    if (keys !== null) this.keys = keys;
+    return keys !== null;
   }
 
   // `box` is Herdr's, and what's over it hears the wheel before it does, and lets everything through.

@@ -65,6 +65,14 @@ export class FindInCode {
     this.input.set_selected_range({ start: 0, end: words.length }); // The first key takes its place.
     cx.notify();
   }
+  // Where the caret goes as you start typing from here: the one you're at, while it's in view.
+  caret() {
+    const { view } = this,
+      hit = this.hits()[this.at];
+    if (!hit || !view.sees(hit.line, BAR)) return null;
+    const at = view.code.offsetOf({ line: hit.line, at: hit.from });
+    return { start: at, end: at };
+  }
   // A card is about a line that may be about to move, and would cover what's found.
   closeCards(cx) {
     for (const one of [this.panel.who, this.panel.names, this.panel.problems]) if (one.card.isUp) one.close(cx);

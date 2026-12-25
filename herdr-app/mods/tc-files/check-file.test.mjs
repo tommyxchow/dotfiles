@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -193,12 +193,12 @@ test("a project nobody trusted has nothing of its own run, and a file nothing ch
 });
 
 test("a folder that calls itself a trusted one's worktree is still nobody's, and a real worktree is trusted", () => {
-  const dir = mkdtempSync(join(tmpdir(), "check-trust-")),
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "check-trust-"))), // Git says the real path, and a Mac's temp folder is a link.
     here = dirname(fileURLToPath(import.meta.url)),
     git = (...args) =>
       execFileSync("git", ["-c", "user.name=a", "-c", "user.email=a@example.com", ...args], { stdio: "pipe" });
   try {
-    const [mine, theirs, tree] = ["mine", "theirs", "tree"].map((name) => join(dir, name)),
+    const [mine, theirs, tree, near] = ["mine", "theirs", "tree", "near"].map((name) => join(dir, name)),
       whyOf = (folder) =>
         JSON.parse(
           execFileSync(process.execPath, [join(here, "check-file.mjs"), join(folder, "a.js")], {
@@ -216,12 +216,17 @@ test("a folder that calls itself a trusted one's worktree is still nobody's, and
     git("-C", mine, "commit", "-q", "--allow-empty", "-m", "one");
     git("-C", mine, "worktree", "add", "-q", tree);
     fill(tree);
+    // As newer Gits can write one.
+    git("-C", mine, "worktree", "add", "-q", near);
+    fill(near);
+    writeFileSync(join(mine, ".git", "worktrees", "near", "gitdir"), "../../../../near/.git\n");
     writeFileSync(
       join(dir, ".claude.json"),
       JSON.stringify({ projects: { [mine]: { hasTrustDialogAccepted: true } } }),
     );
     assert.doesNotMatch(whyOf(mine) ?? "", /trusted/);
     assert.doesNotMatch(whyOf(tree) ?? "", /trusted/);
+    assert.doesNotMatch(whyOf(near) ?? "", /trusted/);
 
     fill(theirs);
     const link = join(theirs, ".git");

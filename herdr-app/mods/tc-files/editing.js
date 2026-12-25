@@ -16,6 +16,7 @@ import { failed } from "./shared/notice.js";
 import { sessionList } from "./shared/sessions.js";
 import { TOKEN_CHARS, syntaxFor, tokenize } from "./shared/syntax.js";
 import { tipOn } from "./shared/tip.js";
+import { keysWith } from "./code-place.js";
 import { asSaved, bothIn, byWord, differs, indentOf, stretch, versus } from "./edit.js";
 import {
   BUILD,
@@ -94,8 +95,9 @@ export class Editing {
     if (page || draftOf(file.abs)) panel.showToEdit(cx);
     else {
       file.grab = true;
+      const at = picked ? code.selected_range() : panel.find.open ? panel.find.caret() : null;
       if (panel.find.open) panel.find.close(cx, picked);
-      this.begin({ disk: panel.codeText, at: picked ? code.selected_range() : null }, cx);
+      this.begin({ disk: panel.codeText, at }, cx);
       cx.spawn((cx) => panel.checkCode(cx)); // It may have changed since it was read.
     }
     cx.notify();
@@ -159,6 +161,10 @@ export class Editing {
       this.keep(cx); // A reload's last letters were nowhere else yet.
       this.soon(cx);
     }
+    if (file.held) {
+      this.panel.place.keys = file.held;
+      this.keepEarly();
+    }
     file.grab = file.takes = false;
     if (typed) this.keeps.give(typed, code, () => this.typed(code, cx)); // Its caret is where it was.
     this.lookWho(cx);
@@ -188,6 +194,28 @@ export class Editing {
     cx.notify();
   }
 
+  // A key before the box has the keyboard. The words are kept with it at once, since a reload would take what the place has.
+  early(e) {
+    const { place, file, code, page, fileError } = this.panel;
+    if (place) {
+      if (!place.key(e)) return false;
+      this.keepEarly();
+      return true;
+    }
+    // A page has to be read again as code first.
+    const held = file?.grab && !code && !page && !fileError ? keysWith(file.held ?? "", e) : null;
+    if (held !== null) file.held = held;
+    return held !== null;
+  }
+  keepEarly() {
+    const { now } = this,
+      { at, keys } = this.panel.place;
+    if (!now || !at || !holds(now.file.abs, this.me)) return;
+    const words = now.code.value(),
+      text = asSaved(keys ? words.slice(0, at.start) + keys + words.slice(at.end) : words, now.base);
+    if (text === now.base) dropDraft(now.file.abs);
+    else keepDraft(now.file.abs, now.base, text);
+  }
   // What you typed before the box was there goes into it. Says whether there was any.
   takeKeys(goes = false) {
     const { place, code } = this.panel;

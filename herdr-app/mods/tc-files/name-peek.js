@@ -498,9 +498,9 @@ export class NamePeek {
   widthOf(found, view) {
     if (found.isFile || found.isHere) return WIDTH;
     const { said, lines } = names.linesOf(found.code, found, LINES),
-      tab = " ".repeat(found.code.tab),
-      long = Math.max(...lines.slice(said).map((text) => text.replaceAll("\t", tab).length)),
-      px = ((long + 1) * view.letter * TEXT) / settings().font_size;
+      code = new CodeLines(lines.slice(said).join("\n"), found.path, found.code.tab);
+    while (!code.reads());
+    const px = ((code.most + 1) * view.letter * TEXT) / settings().font_size;
     return (found.width = Math.max(WIDTH, Math.min(WIDEST, Math.ceil(px) + EDGES)));
   }
   // The definition's first lines, as the code has them.

@@ -975,6 +975,70 @@ test("keys typed before the box is there are kept, whatever comes next: another 
   assert.equal(done.panel.code.value(), "xyzone\ntwo\n", "and they're there once");
 });
 
+test("keys typed after the pencil on a page go into its code, which has to be read first", async () => {
+  disk[`${ROOT}/a.md`] = "# One\n\ntwo\n";
+  const { panel, cx, settled, draw, key, open } = await filesPanel();
+  await open("a.md");
+  draw();
+  assert.ok(panel.page);
+  panel.edit.start(cx);
+  for (const name of ["x", "y", "backspace", "z"]) key(name);
+  await settled();
+  assert.equal(panel.code.value(), "xz# One\n\ntwo\n");
+});
+
+test("a reload before the box is there keeps the keys typed by then", async () => {
+  const path = `${ROOT}/a.js`;
+  disk[path] = "one\ntwo\n";
+  const first = await filesPanel();
+  await first.open("a.js");
+  first.draw();
+  first.panel.edit.start(first.cx);
+  for (const letter of "xyz") first.key(letter);
+  first.panel.place.view = null; // It stops where it is.
+  globalThis[STORE].open.get(path.toLowerCase()).build = {};
+  const next = await filesPanel(),
+    [{ file }] = next.panel.saved.values();
+  next.panel.show({ ...file }, next.cx);
+  await next.settled();
+  assert.equal(next.panel.code.value(), "xyzone\ntwo\n");
+  assert.equal(next.panel.edit.now.dirty, true);
+  assert.equal(disk[path], "one\ntwo\n");
+});
+
+test("keys taken back again before the box is there leave nothing unsaved", async () => {
+  disk[`${ROOT}/a.js`] = "one\n";
+  const { panel, cx, settled, draw, key, open } = await filesPanel();
+  await open("a.js");
+  draw();
+  panel.edit.start(cx);
+  key("x");
+  assert.equal(globalThis[STORE].drafts.size, 1);
+  key("backspace");
+  assert.equal(globalThis[STORE].drafts.size, 0);
+  await settled();
+  assert.equal(panel.edit.now.dirty, false);
+});
+
+test("the pencil with Find open puts the caret at the match you're at", async () => {
+  disk[`${ROOT}/a.js`] = Array.from({ length: 300 }, (_, i) => (i === 205 ? "  total();" : `let a${i};`)).join("\n");
+  const { panel, cx, settled, draw, open } = await filesPanel();
+  await open("a.js");
+  draw();
+  const { scroll, layout } = panel.code;
+  scroll.offset = () => ({ x: 0, y: layout.topOfLine(198) });
+  scroll.viewport_size = () => ({ width: 440, height: 600 });
+  panel.code.goal = null;
+  panel.find.start(cx, "total");
+  draw();
+  panel.code.goal = null; // As once that's drawn.
+  panel.edit.start(cx);
+  await settled();
+  const { start, end } = panel.code.selected_range();
+  assert.equal(start, end);
+  assert.ok(panel.code.value().slice(start).startsWith("total();"));
+});
+
 test("Back's place is for the way back only: opened again from there, the file is at the line it's on by then", async () => {
   disk[`${ROOT}/a.js`] = Array.from({ length: 300 }, (_, i) => `let a${i};`).join("\n");
   disk[`${ROOT}/b.js`] = "b\n";

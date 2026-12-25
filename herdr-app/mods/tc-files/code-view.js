@@ -393,13 +393,6 @@ export class CodeView {
       numbers.push(put(div(), said).left(LEFT).text_color(t.muted));
       words.push(...this.picked(look, row, to, top), ...this.guides(look, row, to, top));
       words.push(...this.linked(look, row, to, top), ...this.waved(look, row, to, top));
-      for (const one of code.squares(row, to))
-        words.push(
-          colorSquare(t, one.color)
-            .absolute()
-            .top(top + (one.row - row) * pitch + Math.round((pitch - SQUARE) / 2))
-            .left(Math.round(one.across * this.letter) + SQUARE_IN),
-        );
       for (const [kind, text] of texts) words.push(put(div(), text).text_color(look.colors[kind]));
       for (const one of odd)
         words.push(
@@ -412,6 +405,13 @@ export class CodeView {
             .children(one.pieces.map(({ text, kind }) => div().flex_none().text_color(look.colors[kind]).child(text))),
         );
       words.push(...this.foundNow(look, row, to, top));
+      for (const one of code.squares(row, to))
+        words.push(
+          colorSquare(t, one.color)
+            .absolute()
+            .top(top + (one.row - row) * pitch + Math.round((pitch - SQUARE) / 2))
+            .left(Math.round(one.across * this.letter) + SQUARE_IN),
+        );
       if (under && under.row < to) {
         // The lines at each step in go on past it.
         for (let k = code.deepAt(under.line, this.indent) - 1; k > 0; k--)

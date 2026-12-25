@@ -171,14 +171,22 @@ test("a mouse's wheel counts in the code box's own lines, and a trackpad's in pi
 test("a minified stylesheet's line is gone through once, not once for each of its colors, and each letter keeps its place", () => {
   let css = "\ta{b:c}";
   for (let i = 0; css.length < 20_000; i++) css += `.c${i}{color:#${(i * 7919).toString(16).padStart(6, "0")};top:0}`;
-  const code = read(css, { path: "a.css", columns: 100 }),
-    { untab } = code;
+  const code = read(css, { path: "a.css", columns: 100 });
   let gone = 0;
-  code.untab = function (raw, out) {
-    gone += raw.length;
-    return untab.call(this, raw, out);
+  const { indexOf } = String.prototype;
+  String.prototype.indexOf = function (...args) {
+    const at = indexOf.apply(this, args);
+    if (args[0] === "\t") gone += (at < 0 ? this.length : at) - (args[1] ?? 0);
+    return at;
   };
-  code.made.clear();
+  try {
+    code.made.clear();
+    code.placed.clear();
+    code.squares(0, code.rows);
+    for (let at = 0; at < css.length; at += 7) code.rawAt(0, code.drawnAt(0, at));
+  } finally {
+    String.prototype.indexOf = indexOf;
+  }
   const all = code.squares(0, code.rows);
   assert.ok(all.length > 100);
   assert.ok(gone < 3 * css.length, `${gone} letters gone through`);
@@ -230,4 +238,24 @@ test("a very long line is looked along for tabs once, as it's read, and not for 
     Object.assign(String.prototype, { includes, indexOf });
   }
   assert.equal(looks, 0);
+});
+
+test("a letter's place is told by its own line's fonts, and a long line with another font is gone through once", () => {
+  // As wide in all as it has letters, though none of them is where a line of one font has it.
+  const mixed = read("\u6ce8\u610f\u4e8b\u9805\u3042\u26a0\ufe0f\u26a0\ufe0f\u26a0\ufe0f total");
+  assert.equal(mixed.placeOf(0, 5).across, 8);
+  const code = read(`${"a+b;".repeat(100)}\u6f22${"a+b;".repeat(4000)}`);
+  let gone = 0;
+  const each = String.prototype[Symbol.iterator];
+  String.prototype[Symbol.iterator] = function () {
+    gone += this.length;
+    return each.call(this);
+  };
+  try {
+    for (let at = 0; at < 16_000; at += 5) code.placeOf(0, at);
+  } finally {
+    String.prototype[Symbol.iterator] = each;
+  }
+  assert.ok(gone < 2 * code.line(0).length, `${gone} letters gone through`);
+  assert.ok(Math.abs(code.placeOf(0, 1000).across - 1000.6) < 0.001);
 });

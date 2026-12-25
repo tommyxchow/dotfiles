@@ -85,6 +85,7 @@ export class CodeLines {
     this.spots = new Map(); // The colors each line names, which have room before them for a square.
     this.lines = text.split("\n");
     this.tabbed = new Set(); // The lines with a tab in them, since looking for one goes along the whole line.
+    this.mixed = new Set(); // The ones with letters of another font, which can be of any width.
     this.count = this.lines.length;
     this.digits = Math.min(9, Math.max(3, String(this.count).length));
     this.wide = new Float32Array(this.count);
@@ -96,6 +97,7 @@ export class CodeLines {
     this.tokens = new Map();
     this.drawn = new Map();
     this.made = new Map();
+    this.widths = new Map();
     this.placed = new Map();
   }
 
@@ -117,6 +119,7 @@ export class CodeLines {
       }
       const line = this.line(this.read),
         wide = widthOf(line);
+      if (!PLAIN.test(line)) this.mixed.add(this.read);
       this.wide[this.read] = wide;
       this.most = Math.max(this.most, wide);
       this.states[this.read] = this.within;
@@ -137,6 +140,7 @@ export class CodeLines {
         tokens: new Map(),
         drawn: new Map(),
         made: new Map(),
+        widths: new Map(),
         placed: new Map(),
       });
     bare.of = this.wraps;
@@ -160,19 +164,40 @@ export class CodeLines {
     if (!this.spots.has(i) && !this.tabbed.has(i)) return line;
     return this.madeOf(i, line).text;
   }
-  // One with tabs or squares, and where the words after each square start. Kept, since one drawing asks for it many times over.
+  // One with tabs or squares. Past each of those the drawn letters are further along than the file's: from `raws[k]` on, a letter of the file, they
+  // start at `starts[k]`, with the `wide[k]` before that taken by a tab, as `tabs[k]` says, or a square. Kept, since one drawing asks for it many times over.
   madeOf(i, line = this.raw(i).slice(0, LINE_MOST)) {
     let made = this.made.get(i);
     if (made) return made;
-    const starts = [];
-    let out = "",
-      from = 0;
+    const raws = [],
+      starts = [],
+      wide = [],
+      tabs = [];
+    let text = "",
+      from = 0,
+      tab = this.tabbed.has(i) ? line.indexOf("\t") : -1;
+    const upTo = (to) => {
+      for (; tab >= 0 && tab < to; tab = line.indexOf("\t", from)) {
+        text += line.slice(from, tab);
+        wide.push(this.tab - (text.length % this.tab));
+        text += " ".repeat(wide.at(-1));
+        tabs.push(true);
+        raws.push((from = tab + 1));
+        starts.push(text.length);
+      }
+      text += line.slice(from, to);
+      from = to;
+    };
     for (const { at } of this.spots.get(i) ?? NO_BREAKS) {
-      out = this.untab(line.slice(from, at), out) + ROOM;
-      starts.push(out.length);
-      from = at;
+      upTo(at);
+      text += ROOM;
+      tabs.push(false);
+      raws.push(at);
+      starts.push(text.length);
+      wide.push(SPOT);
     }
-    made = { text: this.untab(line.slice(from), out), starts };
+    upTo(line.length);
+    made = { text, raws, starts, wide, tabs };
     if (this.made.size > 1500) this.made.clear();
     this.made.set(i, made);
     return made;
@@ -187,44 +212,22 @@ export class CodeLines {
   }
   // The letter of the file at one of the drawn line, and the other way round.
   rawAt(i, at) {
-    const raw = this.raw(i),
-      spots = this.spots.get(i);
-    if (!spots && !this.tabbed.has(i)) return Math.min(at, raw.length);
-    for (let k = 0, drawn = 0, nth = 0; k < raw.length; k++) {
-      if (spots?.[nth]?.at === k) {
-        drawn += SPOT;
-        nth++;
-        if (at < drawn) return k;
-      }
-      const next = raw[k] === "\t" ? drawn + this.tab - (drawn % this.tab) : drawn + 1;
-      if (at < next) return raw[k] === "\t" && at - drawn > next - at ? k + 1 : k;
-      drawn = next;
-    }
-    return raw.length;
+    const raw = this.raw(i);
+    if (!this.spots.has(i) && !this.tabbed.has(i)) return Math.min(at, raw.length);
+    const { raws, starts, wide, tabs } = this.madeOf(i),
+      k = lastUpTo(starts, at),
+      next = starts[k + 1];
+    // On what stands before the next one: a tab is one letter, whose nearer side it is, and a square none.
+    if (next !== undefined && at >= next - wide[k + 1])
+      return tabs[k + 1] && at - (next - wide[k + 1]) <= next - at ? raws[k + 1] - 1 : raws[k + 1];
+    return Math.min(k < 0 ? at : raws[k] + at - starts[k], raw.length);
   }
   drawnAt(i, at) {
-    const spots = this.spots.get(i),
-      isTabbed = this.tabbed.has(i);
-    if (!spots && !isTabbed) return at;
-    const raw = this.raw(i);
-    let from = 0,
-      drawn = 0;
-    if (spots) {
-      let k = 0,
-        end = spots.length;
-      while (k < end) {
-        const mid = (k + end) >> 1;
-        if (spots[mid].at <= at) k = mid + 1;
-        else end = mid;
-      }
-      if (k) [from, drawn] = [spots[k - 1].at, this.madeOf(i).starts[k - 1]];
-    }
-    const end = Math.min(at, raw.length);
-    for (let tab; isTabbed && (tab = raw.indexOf("\t", from)) >= 0 && tab < end; from = tab + 1) {
-      drawn += tab - from;
-      drawn += this.tab - (drawn % this.tab);
-    }
-    return drawn + end - from;
+    if (!this.spots.has(i) && !this.tabbed.has(i)) return at;
+    const { raws, starts } = this.madeOf(i),
+      end = Math.min(at, this.raw(i).length),
+      k = lastUpTo(raws, end);
+    return k < 0 ? end : starts[k] + end - raws[k];
   }
 
   // ---- rows: a line that's too long is several
@@ -341,10 +344,25 @@ export class CodeLines {
     const breaks = this.breaksOf(i),
       nth = lastUpTo(breaks, at) + 1,
       { from, indent } = this.part(i, nth);
-    const line = this.line(i),
-      // As wide as it has letters, a line is all in the code font.
-      wide = this.wide[i] === line.length ? Math.min(at, line.length) - from : widthOf(line.slice(from, at));
-    return { row: this.rowOf(i) + nth, across: indent + wide };
+    const end = Math.min(at, this.line(i).length),
+      widths = this.mixed.has(i) ? this.widthsOf(i) : null;
+    return { row: this.rowOf(i) + nth, across: indent + (widths ? widths[end] - widths[from] : end - from) };
+  }
+  // How wide a line with letters of another font is up to each of its letters.
+  widthsOf(i) {
+    let widths = this.widths.get(i);
+    if (widths) return widths;
+    const line = this.line(i);
+    widths = new Float64Array(line.length + 1);
+    let at = 0;
+    for (const letter of line) {
+      const wide = widths[at] + letterWide(letter);
+      if (letter.length > 1) widths[at + 1] = wide;
+      widths[(at += letter.length)] = wide;
+    }
+    if (this.widths.size > 200) this.widths.clear();
+    this.widths.set(i, widths);
+    return widths;
   }
 
   // ---- words and colors
