@@ -22,6 +22,9 @@ printf 'from the repo\n' > "$repo/opencode/cli.json"
 git init -q "$repo"
 
 : > "$tmp/plain.gitconfig"
+# The real one reads every font this machine has, about a second each time. install-fonts.test.sh covers when it's run.
+mkdir "$tmp/stubs" && printf '#!/bin/sh\n' > "$tmp/stubs/fc-cache" && chmod +x "$tmp/stubs/fc-cache"
+PATH="$tmp/stubs:$PATH"
 
 # install <git's machine-wide config file> [what install.sh takes]: a whole run, as this fake home's user.
 # Node looks for the home folder in USERPROFILE on Windows.
