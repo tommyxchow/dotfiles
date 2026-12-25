@@ -3682,6 +3682,41 @@ test("a session's one doc is the one it named, whatever the file, else its newes
   assert.deepEqual([path, settled], [over.path, true], "an open doc that only has its name doesn't keep its own open");
 });
 
+test("a doc's answers are compared with its questions again only once either changed", async () => {
+  const { doc, questionsIn, of } = await pickedThen(asksNow("needs you: one button or two, 295", LATER)),
+    { follow } = await loadMod("tc-docs/answers.js"),
+    { answersTo, keepAnswers } = await loadMod("../shared/doc-answers.js");
+  let times = 0;
+  for (const q of questionsIn(doc)) {
+    const { options } = q;
+    Object.defineProperty(q, "options", { get: () => (times++, options) });
+  }
+  const goes = () => {
+    times = 0;
+    follow([doc]);
+    return times;
+  };
+  goes();
+  const calm = goes();
+  // An answer that was here goes, and the choice finds it again.
+  const { said } = answersTo(doc),
+    q = questionsIn(doc).find(({ title }) => title.startsWith("Which way")),
+    { [q.key]: gone, ...rest } = said;
+  assert.equal(gone.pick, "a");
+  keepAnswers(doc, { said: rest });
+  const busy = goes();
+  assert.equal(answersTo(doc).said[q.key]?.pick, "a");
+  // A page that still has the doc as it was moves an answer back, and the row moves it again.
+  const kept = answersTo(doc).said;
+  keepAnswers(doc, { said: rest });
+  goes();
+  keepAnswers(doc, { said: rest });
+  goes();
+  assert.deepEqual(answersTo(doc).said, kept);
+  assert.ok(calm < busy / 2, `${calm} looks at the choices with nothing new, ${busy} with something`);
+  assert.equal(of("Which way")?.pick, "a");
+});
+
 test("a long dictation into a question's note ends with its last words in sight", async () => {
   const page = await open(),
     { input } = page.docs.answers.notes.get(`${KEY}|${page.q[0]}`);

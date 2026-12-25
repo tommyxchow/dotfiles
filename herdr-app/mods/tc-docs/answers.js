@@ -667,9 +667,18 @@ function noteOut(doc, questions) {
       },
     });
 }
+// Each doc's answers as they were gone through last, as JSON. For 200 of them that took most of 54ms a time (2026-12-24).
+const reworded = new WeakMap();
 function reword(doc) {
   const { said } = answersTo(doc),
-    questions = questionsIn(doc),
+    was = JSON.stringify(said);
+  if (reworded.get(doc) === was) return;
+  rewordNow(doc, said);
+  // Only once nothing's left to change, since a page with an older copy of the doc can change it back.
+  if (JSON.stringify(answersTo(doc).said) === was) reworded.set(doc, was);
+}
+function rewordNow(doc, said) {
+  const questions = questionsIn(doc),
     here = new Set(questions.map((q) => q.key));
   const all = Object.entries(said).filter(([key, answer]) => answer.asked && !here.has(key)),
     left = all.filter(([, answer]) => answer.sent && answer.asked.of),
