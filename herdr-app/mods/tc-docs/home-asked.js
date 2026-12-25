@@ -19,13 +19,29 @@ import { PICTURE, linkLabels } from "./shared/request-links.js";
 import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
 import { named, namedLines, namedPx } from "./shared/session-line.js";
-import { TEXT } from "./shared/look.js";
+import { ROW, TEXT } from "./shared/look.js";
 import { foldArrow, shy } from "./shared/motion.js";
 import { stateMark } from "./shared/work-states.js";
 import { inProject, placeOf, projectOf } from "./shared/projects.js";
 import { rowsIn } from "./shared/row-views.js";
 import { tipOn } from "./shared/tip.js";
 import { askGroup } from "./shared/today.js";
+import {
+  DID,
+  NOT_NEEDED,
+  NOT_NOW,
+  TURNS,
+  bringBack,
+  checkSays,
+  isChecked,
+  isPutAway,
+  isStarted,
+  mayOpen,
+  missedSays,
+  start,
+  startOf,
+} from "./shared/request-do.js";
+import { pasted, stepList } from "./shared/request-parts.js";
 import { SETTLES } from "./shared/asked-settled.js";
 import { PEEK, forget, peek, pictureOf } from "./asked-pictures.js";
 import { docLink } from "./docs.js";
@@ -99,6 +115,8 @@ export const GROUPS = [
   { id: "earlier", name: "Finished earlier", mark: "done" },
 ];
 const STEP = 20;
+// One you put away waits for tomorrow, beside what waits for another date.
+const groupOf = (ask, now) => (!ask.settled && isPutAway(ask) ? "later" : askGroup(ask, now));
 export function askedIn(asks, looked, firsts, more = new Map(), now = Date.now()) {
   const late = (a, b) => b.at - a.at,
     isNew = (ask) => looked.isNew(ask),
@@ -106,7 +124,7 @@ export function askedIn(asks, looked, firsts, more = new Map(), now = Date.now()
     upTo = (n, all) => (all - n <= 1 ? all : n);
   // Each is looked at once, since this runs in every draw and there are hundreds.
   const under = new Map(GROUPS.map(({ id }) => [id, { news: [], rest: [] }]));
-  for (const ask of asks) under.get(askGroup(ask, now))[looked.isNews(ask) ? "news" : "rest"].push(ask);
+  for (const ask of asks) under.get(groupOf(ask, now))[looked.isNews(ask) ? "news" : "rest"].push(ask);
   const groups = GROUPS.map((group) => {
     const { news, rest } = under.get(group.id),
       all = [...news.sort(late), ...(["today", "answers", "earlier"].includes(group.id) ? rest.sort(late) : rest)],
@@ -208,7 +226,7 @@ function drawn(whole, view, rows = null) {
     kept = view.held.asks ?? view.requests,
     // Pressed here or in the Inbox, a row goes the same way.
     folds = (ask) => (cx) => {
-      for (const part of [`asked-${ask.number}`, `asked-group-${askGroup(ask, Date.now())}`])
+      for (const part of [`asked-${ask.number}`, `asked-group-${groupOf(ask, Date.now())}`])
         whole.motion.fold(`${part}-gone`, false, cx);
     },
     asks = list.settled.over(kept, view.requests, (number) => t.motion.folds.has(`asked-${number}-gone`));
@@ -242,17 +260,20 @@ function drawn(whole, view, rows = null) {
   // What a row says while it's shut, and how much room that leaves its words.
   const factsOf = (ask) => {
     const gone = ask.settled,
-      isYours = ask.stands === "needs-you",
+      isAway = !gone && isPutAway(ask),
+      isYours = ask.stands === "needs-you" && !isAway,
+      check = !gone && isChecked(ask) ? (view.needs?.checks?.[ask.number] ?? {}) : null, // You did your part.
       isNew = looked.isNew(ask),
       its = sessions.get(ask.by),
       project = projectOf({ name: ask.by }),
-      whom = ask.stands === "working" && ask.by ? called(ask.by, its?.address) : null, // The only ones that say who.
+      whom = ask.stands === "working" && ask.by && !check ? called(ask.by, its?.address) : null, // The only ones that say who.
       // What its heading doesn't say.
       tail = [
         isYours && !project && placeOf(null),
         (ask.stands === "not-doing" || (ask.stands === "answered" && daysAgo(ask.went, Date.now()) > 0)) &&
           STANDS.get(ask.stands).says,
         gone && SETTLES[gone],
+        isAway && "Put away",
       ].filter(Boolean),
       waits =
         ask.stands === "next" &&
@@ -260,7 +281,7 @@ function drawn(whole, view, rows = null) {
         `after question${ask.questions.length > 1 ? "s" : ""} ${ask.questions.join(" and ")}`,
       where = inProject(project),
       who = whom ? [{ name: whom, app: its?.program ?? view.log.apps?.names.get(ask.by.toLowerCase()) }] : [],
-      has = whom ? [whom, where].filter(Boolean).join(" ") : waits && capital(waits),
+      has = check ? checkSays(check) : whom ? [whom, where].filter(Boolean).join(" ") : waits && capital(waits),
       // At the edge too, right before since when.
       fits = has && words >= WHOM_AT,
       hasPx = fits ? Math.min(WHOM_MOST, namedPx(has, who)) : 0,
@@ -270,11 +291,46 @@ function drawn(whole, view, rows = null) {
       last = gone ? textPx("Undo", TEXT) + 20 : Math.max(WHEN, textPx(when, TEXT)),
       ends = tail.reduce((sum, one) => sum + textPx(one, TEXT) + 8, last + 10 + (hasPx ? hasPx + 8 : 0)),
       own = isNews ? (words - ends - NEW - 8) / MEDIUM : words - ends;
-    return { isYours, isNew, isNews, its, project, whom, tail, waits, who, has, hasPx, isWhole, when, last, own };
+    return {
+      isYours,
+      isAway,
+      check,
+      isNew,
+      isNews,
+      its,
+      project,
+      whom,
+      tail,
+      waits,
+      who,
+      has,
+      hasPx,
+      isWhole,
+      when,
+      last,
+      own,
+    };
   };
   const row = (ask, t = whole) => {
-    const { isYours, isNew, isNews, its, project, whom, tail, waits, who, has, hasPx, isWhole, when, last, own } =
-        factsOf(ask),
+    const {
+        isYours,
+        isAway,
+        check,
+        isNew,
+        isNews,
+        its,
+        project,
+        whom,
+        tail,
+        waits,
+        who,
+        has,
+        hasPx,
+        isWhole,
+        when,
+        last,
+        own,
+      } = factsOf(ask),
       id = `asked-${ask.number}`,
       gone = ask.settled,
       open = !gone && list.open.has(ask.number),
@@ -284,16 +340,21 @@ function drawn(whole, view, rows = null) {
         looked.open(ask);
         links.forEach(forget);
       }
-      list.turn(ask.number, !open);
-      t.motion.fold(id, !open, cx);
+      turn(!open, cx);
+    };
+    // What it says and what you can do with it are over and under its main button, so they fold together.
+    const turn = (on, cx) => {
+      list.turn(ask.number, on);
+      for (const part of [id, `${id}-low`]) t.motion.fold(part, on, cx);
     };
     // Nobody is on these two yet, so you can take one off the list yourself.
     const settling = (as) => (cx) => {
       // It's drawn in the list from here on, which hasn't seen how tall it is.
       if (list.open.has(ask.number)) {
         whole.motion.sizes.set(id, t.motion.sizes.get(id));
-        whole.motion.fold(id, false, cx);
+        for (const part of [id, `${id}-low`]) whole.motion.fold(part, false, cx);
       }
+      whole.motion.fold(`${id}-main`, false, cx);
       list.turn(ask.number, false);
       list.settled.settle(ask, as, cx, folds(ask));
       cx.notify();
@@ -301,63 +362,170 @@ function drawn(whole, view, rows = null) {
     // On the page, since the row's own view and its timers go once it's settled or the group folds.
     const onList = (press) => (t === whole ? press : () => view.onPage(press));
     const settle = (as) => onList(settling(as));
-    const settles =
-      isYours || ask.stands === "next"
-        ? [
-            { id: `${id}-drop`, label: "Not needed", action: settle("dropped") },
-            { id: `${id}-done`, label: "Mark as done", action: settle("done") },
-          ]
-        : [];
-    const copies = onList((cx) => {
-      cx.write_to_clipboard(ask.copy);
-      list.copied = ask.number;
-      cx.notify();
-      cx.timer.after(COPIED_MS, (cx) => {
-        if (list.copied === ask.number) list.copied = null;
+    const drop = { id: `${id}-drop`, label: NOT_NEEDED, action: settle("dropped") },
+      done = { id: `${id}-done`, label: "Mark as done", action: settle("done") },
+      did = { id: `${id}-did`, label: DID, action: settle("did") };
+    const settles = isAway
+      ? [{ id: `${id}-back`, label: "Bring back", action: onList((cx) => (bringBack(ask), cx.notify())) }, drop]
+      : isYours
+        ? [did, { id: `${id}-later`, label: NOT_NOW, action: settle("later"), tip: "Back tomorrow" }, drop]
+        : check && check.who === null
+          ? [done] // With nobody there to check it, you can say yourself that it's right.
+          : ask.stands === "next"
+            ? [drop, done]
+            : [];
+    // `what` is its own words, or a link that isn't opened.
+    const copiesOf = (what) =>
+      onList((cx) => {
+        cx.write_to_clipboard(what);
+        list.copied = `${ask.number} ${what}`;
         cx.notify();
+        cx.timer.after(COPIED_MS, (cx) => {
+          if (list.copied === `${ask.number} ${what}`) list.copied = null;
+          cx.notify();
+        });
       });
+    const isCopied = (what) => list.copied === `${ask.number} ${what}`,
+      copies = copiesOf(ask.copy);
+    // What you do about one that needs you, the likeliest first, as in the Inbox (tc-side/request-rows.js): one press starts it, and then it's
+    // the one that says you did it.
+    const first = isYours && !gone ? startOf(ask) : null,
+      isOn = Boolean(first) && isStarted(ask);
+    const begin = onList((cx) => {
+      start(ask);
+      looked.open(ask);
+      if (!open) turn(true, cx);
+      if (ask.copy) copies(cx);
+      if (first.page) view.follow(first.page, cx);
+      cx.notify();
+      cx.timer.after(TURNS, (cx) => cx.notify());
     });
+    const wasCopied = isCopied(ask.copy);
+    const steps = () => {
+      const labels = linkLabels(
+          links,
+          links.map((link) => known(link).name),
+        ),
+        own = its && !isHq(its) ? its : null,
+        // With nothing else to press, only HQ knows what it's about.
+        session = own ?? (links.length || ask.copy ? null : [...sessions.values()].find((one) => isHq(one)));
+      return [
+        ...(isOn ? [did] : []),
+        ...(first && !isOn
+          ? [
+              {
+                id: `${id}-start`,
+                label: wasCopied ? "Copied" : first.label,
+                usual: first.label,
+                tip: first.tip,
+                out: Boolean(first.page),
+                action: begin,
+              },
+            ]
+          : []),
+        ...(ask.copy && isOn
+          ? [{ id: `${id}-copy`, label: wasCopied ? "Copied" : "Copy again", usual: "Copy again", action: copies }]
+          : []),
+        ...links.flatMap((link, i) =>
+          link === first?.page && !isOn
+            ? []
+            : [
+                {
+                  id: `${id}-link-${i}`,
+                  label: !mayOpen(link)
+                    ? isCopied(link)
+                      ? "Copied"
+                      : "Copy its address"
+                    : link === first?.page
+                      ? `Open ${linkName(link)}`
+                      : labels[i],
+                  tip: linkTip(t, link),
+                  out: isOut(link) && mayOpen(link),
+                  action: (cx) => (mayOpen(link) ? view.follow(link, cx) : copiesOf(link)(cx)),
+                },
+              ],
+        ),
+        ...(session
+          ? [
+              {
+                id: `${id}-session`,
+                label: own ? "Go to session" : "Go to HQ",
+                tip: own ? `Go to ${whom ?? called(ask.by, own.address)}` : null,
+                action: () => goTo(session.address),
+              },
+            ]
+          : []),
+      ];
+    };
+    const asButton = ({ id, label, usual = null, tip = null, out = false, action }, quiet) =>
+      textButton(id, div().min_w(0).truncate().text_ellipsis_middle().child(label), t, action, null, quiet)
+        .max_w(Math.min(words, BUTTON_MOST + (usual ? 40 : 0)))
+        // As wide while it says "Copied", so what's beside it stays put.
+        .when(Boolean(usual), (e) => e.min_w(textPx(usual, TEXT) + (out ? 40 : 24)).justify_center())
+        .children(out ? [outArrow(t)] : [])
+        .map(tipOn(t, id, tip === label ? null : tip));
+    const all = isYours && !gone ? steps() : [],
+      // Where there's more to press, the session is in the quiet line under it, or it would wrap there by itself.
+      session = all.slice(1).find((one) => one.id === `${id}-session`),
+      does = all.filter((one) => one !== session);
+    // The likeliest is there with the row shut too.
+    const main = () =>
+      h_flex()
+        .w_full()
+        .flex_wrap()
+        .gap(BUTTONS_GAP)
+        .pt(BUTTONS_GAP)
+        .pb(4)
+        .children((open ? does : does.slice(0, 1)).map((one, i) => asButton(one, i > 0)));
+    const rest = () =>
+      h_flex()
+        .flex_wrap()
+        .gap(BUTTONS_GAP)
+        .pb(4)
+        .children(
+          [...settles, session]
+            .filter((one) => one && !(isOn && one === did))
+            .map((one, i) => (i ? asButton(one, true) : hung(asButton(one, true)))),
+        );
     const buttons = (shown) => {
+      if (isYours) return []; // They're under it, in sight with the row shut too.
       const found = links.map(known),
         labels = linkLabels(
           links,
           found.map(({ name }) => name),
         );
-      const own = its && !isHq(its) ? its : null, // HQ keeps this list, and has nothing more to say about it.
-        // Unless there's nothing else to press, since then only HQ knows what one that needs you is about.
-        hq =
-          isYours && !own && !links.length && !ask.copy
-            ? [...sessions.values()].find((session) => isHq(session))
-            : null;
+      const own = its && !isHq(its) ? its : null; // HQ keeps this list, and has nothing more to say about it.
       const to = links.flatMap((link, i) => {
         if (link === shown) return []; // It's in sight.
         const name = `${id}-link-${i}`,
           says = linkTip(t, link),
-          out = isOut(link),
-          // Only where one that needs you is settled, its first link, has a fill.
-          filled = isYours && !i && !ask.copy;
+          opens = !ask.did || mayOpen(link), // The same as while it needed you.
+          out = isOut(link) && opens;
         const button = textButton(
           name,
-          div().min_w(0).truncate().text_ellipsis_middle().child(labels[i]),
+          div()
+            .min_w(0)
+            .truncate()
+            .text_ellipsis_middle()
+            .child(opens ? labels[i] : "Copy its address"),
           t,
-          (cx) => view.follow(link, cx),
+          (cx) => (opens ? view.follow(link, cx) : cx.write_to_clipboard(link)),
           null,
-          !filled,
+          true,
         )
           .max_w(Math.min(words, BUTTON_MOST))
           .children(out ? [outArrow(t)] : [])
           .map(tipOn(t, name, says));
-        return [{ button, out, filled }];
+        return [{ button, out }];
       });
       const here = to.filter(({ out }) => !out),
         away = to.filter(({ out }) => out),
-        leaves = away.map(({ button }) => button),
-        isOwnFilled = isYours && !links.length && !ask.copy;
+        leaves = away.map(({ button }) => button);
       const stays = [
         ...(ask.copy
           ? [
               // As wide as "Copied", so what's beside it stays put.
-              textButton(`${id}-copy`, list.copied === ask.number ? "Copied" : "Copy", t, copies)
+              textButton(`${id}-copy`, isCopied(ask.copy) ? "Copied" : "Copy", t, copies)
                 .min_w(textPx("Copied", TEXT) * MEDIUM + 22)
                 .justify_center(),
             ]
@@ -365,21 +533,19 @@ function drawn(whole, view, rows = null) {
         ...here.map(({ button }) => button),
         ...(own
           ? [
-              textButton(`${id}-session`, "Go to session", t, () => goTo(own.address), null, !isOwnFilled).map(
+              textButton(`${id}-session`, "Go to session", t, () => goTo(own.address), null, true).map(
                 tipOn(t, `${id}-session`, `Go to ${whom ?? called(ask.by, own.address)}`),
               ),
             ]
           : []),
-        ...(hq ? [textButton(`${id}-session`, "Go to HQ", t, () => goTo(hq.address))] : []),
       ];
       // First on the row with no fill, its words start where the row's do.
-      const drop = settles.slice(0, 1).map(({ id, label, action }) => textButton(id, label, t, action, null, true)),
-        near = [...stays, ...drop],
-        lead = near.length ? near : leaves,
-        isFilled = near.length
-          ? Boolean(ask.copy || hq || (here.length ? here[0].filled : own && isOwnFilled))
-          : away[0]?.filled;
-      if (lead.length && !isFilled) lead[0] = hung(lead[0]);
+      const near = [
+          ...stays,
+          ...settles.filter((one) => isAway || one !== settles[1]).map((one) => asButton(one, true)),
+        ],
+        lead = near.length ? near : leaves;
+      if (lead.length && !ask.copy) lead[0] = hung(lead[0]);
       return outAtEnd(near, leaves, BUTTONS_GAP, BUTTONS_GAP);
     };
     // What came of it is what you opened the row for, so that's the bright part and your own words step back.
@@ -396,8 +562,9 @@ function drawn(whole, view, rows = null) {
         ),
       );
     // The lines of it past the first `from`, which a row that needs you shows closed too.
+    const more = missedSays(ask);
     const came = (room, from = 0) => {
-      const it = cameOf(ask.more, room, list.whole.has(ask.number));
+      const it = cameOf(more, room, list.whole.has(ask.number));
       return [
         ...cameLines(it, true).slice(from),
         ...(it.all
@@ -407,7 +574,7 @@ function drawn(whole, view, rows = null) {
     };
     // What you have to do never waits for a press.
     const todoRoom = Math.min(READS, words),
-      todo = isYours && ask.more ? cameOf(ask.more, todoRoom, false, 2) : { paragraphs: [] },
+      todo = isYours && more ? cameOf(more, todoRoom, false, 2) : { paragraphs: [] },
       todos = todo.paragraphs.flat();
     const inside = () => {
       const picture = links.find((link) => PICTURE.test(link)),
@@ -422,6 +589,8 @@ function drawn(whole, view, rows = null) {
         see = shown && peek(t, `${id}-picture`, shown, found);
       return [
         ...(todos.length ? came(todoRoom, todos.length) : []),
+        ...(isYours && ask.steps ? [stepList(t, id, ask.steps, { tall: LINE, size: LEAD }).max_w(READS)] : []),
+        ...(isYours && ask.copy ? [pasted(t, id, ask.copy, { tall: LINE }).max_w(READS)] : []),
         h_flex()
           .items_start()
           .gap(BESIDE)
@@ -472,6 +641,7 @@ function drawn(whole, view, rows = null) {
         titles: lines.length,
         end: drawnPx(when, TEXT) + (hasPx ? hasPx + 8 : 0),
         up: PAD,
+        low: PAD + (does.length ? BUTTONS_GAP + ROW + 4 : 0),
         size: LEAD,
       });
     const title = titled.map((line) =>
@@ -546,10 +716,10 @@ function drawn(whole, view, rows = null) {
                   ),
               ),
           )
-          .children(
-            cameLines(open && todos.length ? cameOf(ask.more, todoRoom, true) : todo, open).slice(0, todos.length),
-          )
-          .children(t.motion.folded(id, open, inside)),
+          .children(cameLines(open && todos.length ? cameOf(more, todoRoom, true) : todo, open).slice(0, todos.length))
+          .children(t.motion.folded(id, open, inside))
+          .children(isYours && does.length ? t.motion.folded(`${id}-main`, !gone, () => [main()]) : [])
+          .children(isYours ? t.motion.folded(`${id}-low`, open, () => [rest()]) : []),
       );
     return gone ? t.motion.folded(`${id}-gone`, !ask.leaves, () => [el]) : [el];
   };

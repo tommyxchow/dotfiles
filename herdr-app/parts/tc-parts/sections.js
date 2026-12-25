@@ -94,6 +94,7 @@ import { wordsBox } from "./shared/own-words.js";
 import { pageColumn, pageLine, pageRow } from "./shared/page-buttons.js";
 import { PAGES } from "./shared/pages.js";
 import { manyRow, pickRow } from "./shared/pick-rows.js";
+import { pasted, stepList } from "./shared/request-parts.js";
 import { askIn } from "./shared/red-card.js";
 import { DONE, WHY } from "./shared/failures.js";
 import { dismissMark, failureCard, failureFoot, failureLine, failureStory, rowButton } from "./shared/failure-view.js";
@@ -1102,6 +1103,22 @@ const ROWS = {
         ];
       },
       { not: { over: "its doc and Change light up as every icon and link does, and the folded line as a row" } },
+    ),
+    part(
+      "What a request asks of you",
+      (t) => {
+        const steps = ["Open Settings, then Domains", "Paste the words into Value", "Press Save"];
+        return [
+          ["Steps", wide(320, stepList(t, "do-1", steps, { tall: 18 }))],
+          ["Long ones", wide(320, stepList(t, "do-2", [SENTENCE, SENTENCE], { tall: 18 }))],
+          ["Words to paste", wide(320, pasted(t, "do-3", "api.example.com", { tall: 18 }))],
+          [
+            "Many lines, one too long",
+            wide(320, pasted(t, "do-4", `${SENTENCE}\n${"one more\n".repeat(9)}`, { tall: 18 })),
+          ],
+        ];
+      },
+      { not: { chosen: "only its ground is a chosen row's" } },
     ),
     part("Session in words", (t) => {
       const who = (app) => [{ name: "nav-flicker", app }];

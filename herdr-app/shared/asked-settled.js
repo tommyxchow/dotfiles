@@ -1,15 +1,17 @@
-// What you settle yourself on Home or in the Inbox: a request you don't need any more, or one you did yourself. It's saved at once
+// What you settle yourself on Home or in the Inbox: a request you don't need any more, one you did yourself, or your part of one (`did`),
+// which its session checks next, or one for later (`later`), which is only remembered here (request-do.js). The rest is saved at once
 // (`activity ask`, bin/activity.mjs), and its row says so in its place for a moment, with an Undo, before it folds away. Both places have a
 // list of their own here, and each hears at once what was pressed in the other (`SETTLED`).
 
 import { exec, home, notify } from "herdr";
+import { bringBack, putAway } from "./request-do.js";
 import { tell, told, wake } from "./tell.js";
 
 const STAYS_MS = 8000,
   LATE_MS = 2000, // A page out of sight runs no timers, so one this far past its time is gone by the next draw.
   READ_MS = 30_000, // By then the log has been read again since something was saved, on a full PC too.
   SAVE_MS = 20_000;
-export const SETTLES = { dropped: "Not needed", done: "Marked as done" };
+export const SETTLES = { dropped: "Not needed", done: "Marked as done", did: "You did it", later: "Back tomorrow" };
 // The last presses, the oldest first: { ask, as, until, undoes, sent }, which every list takes as they are. `ask` is as it stood, `as` null
 // for one brought back, and `sent` is filled in as it goes: { began, saved, failed }.
 export const SETTLED = "tc.asks.settled";
@@ -45,7 +47,14 @@ export class Settled {
     const now = Date.now();
     tell(SETTLED, [...(told(SETTLED) ?? []).filter(({ until }) => now < until + READ_MS), press]);
     this.take();
+    const { as, undoes } = press,
+      isLater = (as ?? undoes.as) === "later";
+    if (isLater) {
+      (as ? putAway : bringBack)(press.ask);
+      Object.assign(press.sent, { began: now, saved: now });
+    }
     wake(SETTLED);
+    if (isLater) return;
     queue.push(press);
     this.save(cx);
   }
@@ -94,7 +103,12 @@ export class Settled {
     sent.began = now;
     cx.spawn(async (cx) => {
       const file = `${home().replace(/\\/g, "/")}/.local/bin/activity`,
-        args = [file, "ask", String(ask.number), ...(as ? [as, "--own"] : ["back"])];
+        args = [
+          file,
+          "ask",
+          String(ask.number),
+          ...(as === "did" ? ["working", "--did", "--own"] : as ? [as, "--own"] : ["back"]),
+        ];
       const { code, stderr } = await exec("node", args, { timeout: SAVE_MS }).catch((err) => ({
         code: 1,
         stderr: String(err),
@@ -106,7 +120,11 @@ export class Settled {
       wake(SETTLED);
       if ((told(SETTLED) ?? []).findLast((one) => one.ask.number === ask.number) !== press) return;
       notify({
-        title: as ? "Couldn't take that off your requests" : "Couldn't bring that back",
+        title: !as
+          ? "Couldn't bring that back"
+          : as === "did"
+            ? "Couldn't save that you did it"
+            : "Couldn't take that off your requests",
         body: as ? `${ask.title} is still there. Try again.` : `${ask.title} is off your requests.`,
         level: "warning",
       });
@@ -127,13 +145,14 @@ export class Settled {
       if (as) {
         one.went ||= !stood;
         // As it stood again after that, it was brought back somewhere else.
-        if (stood && (one.went || isRead)) {
+        if (stood && as !== "later" && (one.went || isRead)) {
           this.it.delete(number);
           all.set(number, had);
           continue;
         }
         one.left ||= (one.leaves && !folding(number)) || now > until + LATE_MS;
         if (!one.left) all.set(number, { ...ask, settled: as, leaves: Boolean(one.leaves) });
+        else if (as === "later") this.it.delete(number); // Its row says it was put away from here on.
         else if (had && !stood) all.set(number, had); // Marked as done, it's under what finished today.
         else all.delete(number);
         // Forgotten once the list has caught up as well.

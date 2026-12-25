@@ -184,6 +184,9 @@ const FIELDS = {
   ask: (v) => (ASK_STANDS.includes(v) ? v : ""),
   on: oneLine,
   copy: text,
+  steps: (v) => (Array.isArray(v) && v.length ? v.map(oneLine).filter(Boolean) : null),
+  did: (v) => v === true || (typeof v === "string" && Date.parse(v)) || 0,
+  missed: (v) => v === true,
   questions: (v) => (Array.isArray(v) && v.length ? v.map(oneLine).filter(Boolean) : null),
   came: (v) => (Array.isArray(v) && v.length ? v.map(oneLine).filter(Boolean) : null),
   own: (v) => v === true,
@@ -260,6 +263,8 @@ export function summariesOf(lines, now = Date.now()) {
 // What was asked for, in the order it was asked, from the lines in the order they were written. Each change says only what's
 // new, so two made at once both count. A number belongs to the first ask that took it, told by when it was asked. What came
 // of one goes when where it stands changes, since "you'll get a picture" isn't true once it's live. `went` is when it came to stand there.
+// `did` is when the person said they had done their part, which its session checks next. Its words to paste and its steps stay for that, and
+// `missed` says it came back from there with something still to do.
 export const askNumber = (id) => Number(/^ask-(\d+)$/.exec(id)?.[1] ?? 0);
 // `all` keeps those that were dropped. `before` is one as it stood until the person changed it themselves.
 export const asksOf = (lines, all = false) => toEnd(asksInSteps(lines, all));
@@ -279,7 +284,12 @@ export function* asksInSteps(lines, all = false) {
     const stands = line.ask ?? was.stands,
       stays = stands === was?.stands,
       on = line.on ?? was?.on,
-      copy = line.copy ?? (stays ? was.copy : ""),
+      did = line.did === true ? line.at : line.did || (stays && was.did),
+      isBack = Boolean(was?.did) && stands === "needs-you",
+      keeps = stays || line.did || isBack,
+      copy = line.copy ?? (keeps ? was?.copy : ""),
+      steps = line.steps ?? (keeps ? was?.steps : null),
+      missed = line.missed || isBack || (stays && was.missed),
       questions = line.questions ?? (stays ? was.questions : null),
       // Those it once waited on, which its work still comes from.
       came = [...new Set([...(line.came ?? was?.came ?? []), ...(was?.questions ?? [])])].filter(
@@ -299,6 +309,9 @@ export function* asksInSteps(lines, all = false) {
       went: stays && line.ask !== "needs-you" ? was.went : line.at, // Put back to them, it asks anew.
       ...(on && { on }),
       ...(copy && { copy }),
+      ...(steps && { steps }),
+      ...(did && { did }),
+      ...(missed && { missed }),
       ...(questions && { questions }),
       ...(came.length && { came }),
       ...(own && { before: own }),
@@ -344,7 +357,8 @@ export function isFrom(ask, { id, doc, by, key, who }) {
   );
 }
 // Whether an answer can be all it needs: it has no words to paste, and says which questions it's about or links to nothing but docs.
-const isAnswerable = (ask) => !ask.copy && Boolean(ask.questions || docsOf(ask).length === ask.links.length);
+const isAnswerable = (ask) =>
+  !ask.copy && !ask.steps && Boolean(ask.questions || docsOf(ask).length === ask.links.length);
 const isOn = (ask, { number, path, from, onBoard }) => isAbout(ask, { id: number, doc: path, by: from, onBoard });
 // Those that need the person and that no card of `items` (NEEDS in home-data.js) already asks: the question, the doc, or the session it's about.
 // One with more to it than its card shows isn't asked by that card. A session can be stopped on something else, so its card only stands for one that
@@ -375,7 +389,7 @@ export function isSettledBy(ask, items, { answers, needing }) {
 }
 // The same asks, with one whose questions you have all answered since being worked on, since whoever asked has it now. `needing` is the docs that
 // still ask something (NEEDS_DOCS in docs-page.js), or undefined where that isn't known: one that only links to docs is answered once those ask no more.
-// One with words to paste is never answered by an answer. A question you sent back isn't answered either. With `items`, what's on your list now
+// One with words to paste or steps to do is never answered by an answer. A question you sent back isn't answered either. With `items`, what's on your list now
 // (NEEDS in home-data.js), one is with its session all the same until it's asked again.
 export function heardIn(asks, answers, needing, { items = null } = {}) {
   const open = needing && new Set(needing.map(({ path }) => slashed(path))),
@@ -390,7 +404,7 @@ export function heardIn(asks, answers, needing, { items = null } = {}) {
     isOver = (one, heard) => counts(one) || heard.some(({ doc, at, back }) => !back && doc === one.doc && at > one.at),
     counts = (one) => Boolean(one) && (!one.back || (Boolean(items) && !isAgain(one)));
   return asks.map((ask) => {
-    if (ask.stands !== "needs-you" || ask.copy) return ask;
+    if (ask.stands !== "needs-you" || ask.copy || ask.steps) return ask;
     // Since it came to need you, as its words can change after that.
     const heard = answers.filter((one) => one.at > (ask.went ?? ask.at) && isAbout(ask, one)),
       docs = docsOf(ask),
@@ -509,7 +523,23 @@ export class Heard {
     return this.now;
   }
 }
-export const askLine = ({ id, stands, title, more, by, links, on, copy, questions, came, asked, at }) => ({
+export const askLine = ({
+  id,
+  stands,
+  title,
+  more,
+  by,
+  links,
+  on,
+  copy,
+  steps,
+  did,
+  missed,
+  questions,
+  came,
+  asked,
+  at,
+}) => ({
   id,
   kept: true,
   ask: stands,
@@ -520,6 +550,9 @@ export const askLine = ({ id, stands, title, more, by, links, on, copy, question
   ...(links.length && { links }),
   ...(on && { on }),
   ...(copy && { copy }),
+  ...(steps && { steps }),
+  ...(did && { did: new Date(did).toISOString() }),
+  ...(missed && { missed }),
   ...(questions && { questions }),
   ...(came && { came }),
   at: new Date(at).toISOString(),

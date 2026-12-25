@@ -66,6 +66,9 @@ import { wordsBox } from "./shared/own-words.js";
 import { READS_FOLD, READS_PX, ReadsRow } from "./reads-row.js";
 import { requestKey, requestRow } from "./request-rows.js";
 import { Picks } from "./picks.js";
+import { Checks } from "./did.js";
+import { openOut } from "./shared/outward.js";
+import { TURNS, bringBack, isPutAway, start } from "./shared/request-do.js";
 import { CHANGE, MANY, manyRow, pickItems, pickRow } from "./shared/pick-rows.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
 import { BETWEEN, CELL, GLYPH } from "./shared/folded.js";
@@ -379,6 +382,7 @@ export class Inbox {
       return address ? { address, name } : null;
     };
     this.picks = new Picks();
+    this.checks = new Checks();
     this.picks.hq = hqTerminal;
     this.answering.hq = () => {
       const hq = hqTerminal();
@@ -762,7 +766,10 @@ export class Inbox {
     const open = stopped.length + waiting.length + docs.length,
       missed = [...this.answering.missed(groups).map(({ says }) => says), ...unsent.map(leftOver)],
       // What needs you in Your requests that nothing here is about. Home counts it too, so both say one number.
-      asks = this.settled.over(this.asks, this.asks, () => false).filter(({ stands }) => stands === "needs-you"),
+      asks = this.settled
+        .over(this.asks, this.asks, () => false)
+        // One you did your part of has a row here too, till it's checked.
+        .filter(({ stands, settled, did }) => stands === "needs-you" || (settled && did)),
       wanted = this.requested.in(
         this.settled.it.size ? asks.filter(({ settled }) => !settled) : this.asks,
         this.given,
@@ -777,12 +784,10 @@ export class Inbox {
         (ask) => !isSettledBy(ask, going, { answers: this.given, needing: needs }) || !uncarded([ask], resting).length,
       ),
       // One about what you set aside or what's live already is still in Home's list, but doesn't count, as that question doesn't.
-      requests = uncarded(listed, resting),
+      needed = uncarded(listed, resting),
+      requests = needed.filter((ask) => !isPutAway(ask)),
       // Those you settled just now, where they had a row here.
-      gone = uncarded(
-        asks.filter(({ settled }) => settled),
-        [...asking, ...resting],
-      ),
+      gone = asks.filter((ask) => ask.settled && (ask.did || uncarded([ask], [...asking, ...resting]).length)),
       // The numbers of those a card on Home asks already, or that you've just answered, which its list of requests leaves out.
       carded = wanted.filter((ask) => ask.stands === "needs-you" && !listed.includes(ask)).map(({ number }) => number),
       only = open === 1 && !missed.length && !requests.length ? stopped[0] : undefined;
@@ -815,6 +820,11 @@ export class Inbox {
       open,
       wanted,
       requests,
+      away: needed.filter(isPutAway),
+      // You did your part of these, and whoever asked is checking it.
+      checked: this.checks.list
+        .filter(({ ask }) => !this.settled.it.get(ask.number)?.press.as)
+        .map((check) => ({ ...check.ask, check })),
       settled: gone,
       carded,
       missed,
@@ -864,7 +874,8 @@ export class Inbox {
       pointed: this.over || Boolean(this.split.still.of("inbox")),
       read: docs,
     });
-    if (isNew) cx.notify();
+    const isTakenBack = ({ number }) => this.settled.it.get(number)?.press.as === null;
+    if (this.checks.look(this.every, this.hqAt(), cx, isTakenBack) || isNew) cx.notify();
   }
   // Those with a row of their own now: the question's own, which still shows its check or is open to be changed, comes first.
   pickRows(shown) {
@@ -1014,6 +1025,10 @@ export class Inbox {
       older,
       went,
       ...(picks.length > 0 && { picks }),
+      // Who checks what you did your part of, by its number.
+      ...(this.checks.list.length > 0 && {
+        checks: Object.fromEntries(this.checks.list.map(({ ask, who, has }) => [ask.number, { who, has }])),
+      }),
       quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says } : null,
       heard: this.keptUpTo,
       held: this.wordsWait,
@@ -1369,8 +1384,10 @@ export class Inbox {
         )
         .filter(Boolean),
       opened = items.filter(
-        ({ key, group, ask, rests }) =>
-          ask && !here.has(key) && (rests === "aside" || this.answering.opened === idOf(group, ask)),
+        ({ key, group, ask, request, rests }) =>
+          (ask || (request && rests)) &&
+          !here.has(key) &&
+          (rests === "aside" || this.answering.opened === idOf(group, ask)),
       ),
       // They stay as they are under the pointer by a rule of their own, so all that comes or goes meanwhile is by your press.
       picks = items.filter(({ rests }) => rests === "pick");
@@ -1855,7 +1872,8 @@ export class Inbox {
       this.inSight = new Set();
       return [];
     }
-    const { stopped: many, only, shown, docs, requests, settled, older, comments, live, aside } = answers,
+    const { stopped: many, only, shown, docs, requests, settled, checked, away: later } = answers,
+      { older, comments, live, aside } = answers,
       stopped = all && only ? [only] : many,
       place = (item) => this.projectOf(item),
       away = elsewhere(this.waits(answers), place); // The card's heading has no words of its own to press.
@@ -1872,7 +1890,7 @@ export class Inbox {
         [
           ...stopped.map((agent) => ({ key: `stopped ${agent.address}`, agent })),
           ...are(null).filter(({ group }) => !group.again),
-          ...[...requests, ...settled]
+          ...[...requests, ...settled, ...checked]
             .sort((a, b) => a.number - b.number) // One you settle stays where it was.
             .map((request) => ({ key: requestKey(request), request })),
           ...comments.map((talk) => ({ key: talkOf(talk), talk })),
@@ -1883,6 +1901,7 @@ export class Inbox {
           // What waits on nobody, under a line of its own.
           ...are("live"),
           ...are("aside"),
+          ...(this.asides ? later : []).map((request) => ({ key: requestKey(request), request, rests: "aside" })),
         ],
         place,
       ),
@@ -1933,14 +1952,14 @@ export class Inbox {
         : [row(id, draw(), more)];
     const firstLive = drawn.findIndex(({ item }) => item.rests === "live"),
       firstAside = drawn.findIndex(({ item }) => item.rests === "aside"),
-      put = here(
-        [...aside].map((ask) => ({ ask })),
-        place,
-      ).length,
+      put = here([...[...aside].map((ask) => ({ ask })), ...later.map((request) => ({ request }))], place).length,
       // One you answered there is still in sight for a moment, with its check.
-      isAside = new Set(
-        answers.groups.flatMap((group) => group.asks.filter((ask) => aside.has(ask)).map((ask) => rowOf(group, ask))),
-      ),
+      isAside = new Set([
+        ...answers.groups.flatMap((group) =>
+          group.asks.filter((ask) => aside.has(ask)).map((ask) => rowOf(group, ask)),
+        ),
+        ...later.map(requestKey),
+      ]),
       goes = drawn.filter(({ item }) => item.rests === "aside" && !isAside.has(item.key)).length,
       asideLine = () =>
         row("set-aside", this.setAsideLine(t, put + goes).mt(GROUP_APART), { rests: true, margin: GROUP_APART });
@@ -1975,6 +1994,8 @@ export class Inbox {
                         done,
                         gone: item.gone,
                         leaves: !open,
+                        check: request.check,
+                        away: item.rests === "aside" && !done,
                       })
                     : talk
                       ? this.comments(t, talk, room, done)
@@ -2071,7 +2092,7 @@ export class Inbox {
     if (rests === "pick") return false; // It has its check already.
     if (request) {
       const { press } = this.settled.it.get(request.number) ?? {};
-      return press?.as ? press.as === "done" : !press && this.dealt.has(request.number);
+      return press?.as ? press.as !== "dropped" : !press && this.dealt.has(request.number);
     }
     // One removed or being edited again wasn't sent.
     if (talk) {
@@ -3790,6 +3811,19 @@ export class Inbox {
     this.settled.settle(ask, as, cx, (cx) => cx.notify());
     this.changed(cx);
   }
+  // One press for its words and its page. Its steps are in sight for when you're there, and its button says "I've done it" a moment later.
+  startRequest(ask, page, cx) {
+    start(ask);
+    if (this.todo !== ask.number) this.openRequest(ask, cx);
+    if (ask.copy) this.copyOut(ask.copy, cx);
+    if (page) openOut(page, cx);
+    this.changed(cx);
+    cx.timer.after(TURNS, (cx) => this.changed(cx));
+  }
+  bringBack(ask, cx) {
+    bringBack(ask);
+    this.changed(cx);
+  }
   undoRequest(ask, cx) {
     this.settled.undo(ask, cx);
     this.changed(cx);
@@ -4080,11 +4114,14 @@ export class Inbox {
     return this.quietRow(t, "set-aside", `${many} set aside`, null)
       .on_click((_e, cx) => {
         this.asides = !this.asides;
-        const { groups, aside } = this.answers(),
+        const { groups, aside, away } = this.answers(),
           its = here(
-            groups.flatMap((group) =>
-              group.asks.filter((ask) => aside.has(ask)).map((ask) => ({ key: rowOf(group, ask), ask })),
-            ),
+            [
+              ...groups.flatMap((group) =>
+                group.asks.filter((ask) => aside.has(ask)).map((ask) => ({ key: rowOf(group, ask), ask })),
+              ),
+              ...away.map((request) => ({ key: requestKey(request), request })),
+            ],
             (item) => this.projectOf(item),
           );
         // Its line is often the list's last, with no room under it.
@@ -4185,8 +4222,9 @@ const unfold = () => {
   toggleSidebar();
 };
 // Whether it has rows to fold.
-const listed = ({ stopped, shown, docs, requests, settled, older, comments, aside }) =>
-  [stopped, shown, docs, requests, settled, comments].some((some) => some.length) || older + aside.size > 0;
+const listed = ({ stopped, shown, docs, requests, settled, checked, away, older, comments, aside }) =>
+  [stopped, shown, docs, requests, settled, checked, away, comments].some((some) => some.length) ||
+  older + aside.size > 0;
 // The mark on a doc to read, which is quiet, since the heading's red dot says these need you, and its button says it's a doc.
 const docMark = (t) => h_flex().w(ICON).justify_center().child(div().size(6).rounded(3).bg(t.muted));
 // Whether an answer in the log is to a question here. Numbers are used again, by HQ each session and by a doc in its next

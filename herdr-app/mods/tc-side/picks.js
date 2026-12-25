@@ -12,6 +12,17 @@ import { shownStatus } from "./shared/waiting.js";
 const KEPT = "tc.side.picks",
   AT_WORK = new Set(["working", "blocked"]);
 
+// The sessions that run, by their name in lowercase. Two with one name can't be told apart, so theirs has null.
+export function sessionsByName() {
+  const byName = new Map();
+  for (const k of terminals()) {
+    if (k.state !== "live" || !k.program?.agent) continue;
+    const name = isHq(k) ? "hq" : nameOf(k)?.toLowerCase();
+    if (name) byName.set(name, byName.has(name) ? null : k);
+  }
+  return byName;
+}
+
 export class Picks {
   constructor() {
     this.list = []; // What picksNow gave last.
@@ -21,12 +32,7 @@ export class Picks {
   // `at` is { place, isSeen, pointed, read }. Gives whether anything shows another way than it did.
   look(answers, asks, at, now = Date.now()) {
     const before = toldKept(KEPT) ?? null,
-      byName = new Map();
-    for (const k of terminals()) {
-      if (k.state !== "live" || !k.program?.agent) continue;
-      const name = isHq(k) ? "hq" : nameOf(k)?.toLowerCase();
-      if (name) byName.set(name, byName.has(name) ? null : k); // Two with one name can't be told apart.
-    }
+      byName = sessionsByName();
     const runOf = ({ by }) => {
       const k = byName.get((by || "hq").toLowerCase());
       return k ? { address: k.address, atWork: AT_WORK.has(shownStatus(k)) } : null;

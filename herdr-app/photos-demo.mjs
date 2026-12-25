@@ -161,6 +161,11 @@ function requested(home, when) {
         by: "invoice-export",
         copy: "v=spf1 include:mail.example.com ~all",
         links: ["https://domains.example.com/dns"],
+        steps: [
+          "Open Domains, then the shop's name, then DNS records",
+          "Press Add record and choose TXT",
+          "Paste the words into Value and press Save",
+        ],
       },
     ),
     ask(4, "next", "Let people check out without an account"),

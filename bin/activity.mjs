@@ -30,6 +30,9 @@
 //                                 One that needs them takes something to press on Home: a `--link`, a `--by` to go to, or
 //                                 `--copy "<words>"` for what they have to paste. `--question <number>` says which question it waits on, as
 //                                 many as you like, and their answers settle it. They can let one go there, which `back` takes back.
+//                                 `--step "<words>"`, as many as eight, lists what to do in order, naming each menu and field. Once
+//                                 they press "I've done it" it's `working --did`, and the session it's from is told to check it: `live`
+//                                 if it's right, or `needs-you "<what's missing>"`, which keeps its words, page and steps.
 //
 //   activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]
 //                                 the day in a few words, on top of it in Activity. The last one of a day stands. A day past
@@ -208,7 +211,7 @@ const USAGE = `usage: activity [--json] [YYYY-MM-DD]
        activity times [YYYY-MM-DD]
        activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>]
        activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]
-       activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--words "<better words>"] [--replaces <number>] [--on <part>] [--copy "<words to paste>"] [--question <its number>]...
+       activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--words "<better words>"] [--replaces <number>] [--on <part>] [--copy "<words to paste>"] [--step "<what to do>"]... [--question <its number>]...
        activity ask <number> back
        activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]`;
 
@@ -282,7 +285,9 @@ function add(args) {
 }
 
 // What the person asked for. The same words asked twice are one ask. A change writes only what it names (asksOf).
-const COPY_MAX = 4000;
+const COPY_MAX = 4000,
+  STEPS_MOST = 8,
+  STEP_MAX = 160;
 const SAYS_WHY = ["needs-you", "answered", "not-doing"];
 function ask(args, now = Date.now()) {
   const { values, positionals } = parseArgs({
@@ -295,6 +300,8 @@ function ask(args, now = Date.now()) {
       replaces: { type: "string" },
       on: { type: "string" },
       copy: { type: "string" },
+      step: { type: "string", multiple: true },
+      did: { type: "boolean" },
       question: { type: "string", multiple: true },
       own: { type: "boolean" },
     },
@@ -378,6 +385,17 @@ function ask(args, now = Date.now()) {
     throw new Misuse(
       `--copy has ${values.copy.length} characters and ${COPY_MAX} is the most: put it in a doc and --link that`,
     );
+  const steps = values.step?.map((one) => oneLine(typed(one, "a step"))),
+    long = steps?.find((one) => one.length > STEP_MAX);
+  if (steps?.length > STEPS_MOST)
+    throw new Misuse(`${STEPS_MOST} steps are the most: put more in a doc and --link that`);
+  if (long)
+    throw new Misuse(`a step has ${long.length} characters and ${STEP_MAX} is the most: "${long.slice(0, 40)}…"`);
+  if (steps?.some((one) => !one)) throw new Misuse("a --step is empty");
+  if (values.did && (was?.stands !== "needs-you" || stands !== "working"))
+    throw new Misuse(
+      "--did says they did their part of one that needs them, so it goes with that one's number and `working`",
+    );
   // One a session writes down itself is that session's. HQ writes down everyone's, so its own name says nothing.
   const me = was || values.by !== undefined ? null : myTerminal(),
     by = values.by ?? (me && me.labels?.["tc.agent"] !== "hq" ? nameOf(me) : "");
@@ -386,12 +404,13 @@ function ask(args, now = Date.now()) {
   if (
     stands === "needs-you" &&
     !(links ?? was?.links)?.length &&
-    !(values.copy ?? (was?.stands === stands && was.copy)) &&
+    !(values.copy ?? ((was?.stands === stands || was?.did) && was.copy)) &&
     !(questions ?? (was?.stands === stands && was.questions)) &&
+    !(steps ?? ((was?.stands === stands || was?.did) && was.steps)) &&
     !(whose && whose !== "hq")
   )
     throw new Misuse(
-      'needs-you takes something they can press on Home: --link <the doc, picture or page>, --copy "<words to paste>", --question <the number of the one that waits for them>, or --by <the session to go to>',
+      'needs-you takes something they can press on Home: --link <the doc, picture or page>, --copy "<words to paste>", --step "<what to do>", --question <the number of the one that waits for them>, or --by <the session to go to>',
     );
   const said = {
       ...(says && { more: says }),
@@ -399,6 +418,11 @@ function ask(args, now = Date.now()) {
       ...(links && { links }),
       ...(values.on && { on: values.on }),
       ...(values.copy && { copy: typed(values.copy, "what to copy") }),
+      ...(steps && { steps }),
+      ...(values.did && {
+        did: true,
+        more: says || `You did your part, and ${/^hq$/i.test(was.by || "hq") ? "HQ" : was.by} checks it`,
+      }),
       ...(questions && { questions }),
       ...(values.own && { own: true }),
     },
@@ -442,6 +466,13 @@ function ended(args, now = Date.now()) {
     const left = one.stands === "next" && why(one);
     if (left) {
       console.log(`ask ${one.number} still says next, since ${left}: say where it stands: ${one.title}`);
+      continue;
+    }
+    // What they say they did is true once somebody looked, and a close can be about anything.
+    if (one.did) {
+      console.log(
+        `ask ${one.number} still says working, since they did their part and nobody said yet that it's right: ${one.title}`,
+      );
       continue;
     }
     if (Math.max(one.at, one.went) > saved) {

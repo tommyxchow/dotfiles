@@ -88,6 +88,7 @@ import { count } from "./shared/format.js";
 import { lineInset, sideLine } from "./shared/gaps.js";
 import { LOOSE, NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK, onHome } from "./shared/home-data.js";
 import { SETTLED } from "./shared/asked-settled.js";
+import { STARTED, TURNS } from "./shared/request-do.js";
 import { LEAVE } from "./shared/leave.js";
 import { TEXT, ROW, ICON, RAIL_W, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
@@ -193,6 +194,10 @@ export default class SheetSide extends View {
       hear(this, cx, [SPENT], (cx) => this.inbox.cards.on?.startsWith("stopped-") && this.inbox.cards.tell(cx));
       hear(this, cx, [STOPPED], (cx) => this.inbox.cards.on?.startsWith("stopped-") && cx.notify());
       hear(this, cx, [LOOSE, SETTLED], (cx) => cx.notify());
+      hear(this, cx, [STARTED], (cx) => {
+        cx.notify();
+        cx.timer.after(TURNS, (cx) => cx.notify()); // Its button says something else by then.
+      });
       this.inbox = new Inbox(cx, persist, this.split, this.told);
       const home = new HomeShare(NEEDS, () => this.inbox.forHome(), { away: true }),
         leave = new MarkShare(() => this.inbox.forLeave(), LEAVE, undefined, { keeps: true }),

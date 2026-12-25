@@ -20,6 +20,7 @@ import { append, dayTimes, entriesOn, leaves, main, storyIn } from "./activity.m
 import {
   KEEP_DAYS,
   answersIn,
+  askLine,
   asksOf,
   begunIn,
   mayWaitFor,
@@ -2301,6 +2302,57 @@ test("an ask can name the part of Herdr it changes, which stays with it as it go
   );
   ask("1", "--on", "none");
   assert.equal(now().on, "none");
+});
+
+test("one with steps goes to its session once they did their part, and comes back with all of it when something's missing", () => {
+  const home = temp(),
+    ask = (...args) => cli(["ask", ...args], { home }),
+    dir = join(home, ".local/state/activity"),
+    texts = () =>
+      readdirSync(dir).map((name) => (name.endsWith(".jsonl") ? readFileSync(join(dir, name), "utf8") : "")),
+    now = () => asksOf(linesIn(texts()))[0];
+  assert.equal(ask("Allow the sites", "needs-you", "Add them", "--by", "nav", "--step", "Open Settings").status, 0);
+  ask("1", "--copy", "a.test", "--link", "https://claude.ai", "--step", "Open Settings", "--step", "Paste under Sites");
+  assert.deepEqual(now().steps, ["Open Settings", "Paste under Sites"]);
+  assert.match(ask("1", "live", "--did").stderr, /goes with that one's number and `working`/);
+
+  assert.equal(ask("1", "working", "--did", "--own").status, 0);
+  const { stands, did, at, copy, steps, more, before } = now();
+  assert.deepEqual([stands, did, copy, steps.length], ["working", at, "a.test", 2]);
+  assert.equal(more, "You did your part, and nav checks it");
+  assert.equal(before.stands, "needs-you", "so an Undo can take it back");
+  assert.equal(asksOf(linesIn([`${JSON.stringify(askLine(now()))}\n`]))[0].did, did, "also on the next day");
+
+  assert.equal(ask("1", "needs-you", "Two of the five sites are missing").status, 0);
+  assert.deepEqual((({ copy, steps, missed, did, links }) => [copy, steps.length, missed, did, links])(now()), [
+    "a.test",
+    2,
+    true,
+    undefined,
+    ["https://claude.ai"],
+  ]);
+  ask("1", "working", "--did", "--own");
+  assert.equal(now().missed, undefined);
+  ask("1", "live", "All five work");
+  assert.deepEqual([now().copy, now().steps, now().did], [undefined, undefined, undefined]);
+  assert.match(ask("1", "needs-you", "x", ...Array(9).fill(["--step", "a"]).flat()).stderr, /8 steps are the most/);
+});
+
+test("a check that failed comes back for one with only steps, and a close doesn't settle what they say they did", () => {
+  const home = temp(),
+    ask = (...args) => cli(["ask", ...args], { home }),
+    close = join(home, "close.md");
+  ask("Allow the sites", "needs-you", "Do it", "--by", "hq", "--step", "Open the settings");
+  ask("1", "working", "--did", "--own");
+  assert.equal(ask("1", "needs-you", "It's still off").status, 0);
+  assert.match(ask().stdout, /1 {2}needs-you .*It's still off/);
+  ask("1", "working", "--did", "--own");
+  writeFileSync(close, "It works.\n");
+  utimesSync(close, new Date(), new Date(Date.now() + 5000));
+  assert.match(
+    cli(["ended", "hq", "live", "--close", close], { home }).stdout,
+    /ask 1 still says working, since they did their part/,
+  );
 });
 
 test("an ask that needs them takes something to press, and one they let go stays gone until it's brought back as it stood", () => {

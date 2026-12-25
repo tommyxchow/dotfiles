@@ -2464,17 +2464,95 @@ test("a request that needs you always has something to press: its words to copy,
     finish = waited(page);
   page.cx.write_to_clipboard = (words) => copied.push(words);
   for (const n of [1, 2, 3]) page.click(`asked-${n}`);
-  assert.match(text(page.at("asked-1")), /Go to HQNot needed$/);
+  assert.match(text(page.at("asked-1")), /Go to HQI've done itNot nowNot needed$/);
   page.click("asked-1-session");
   assert.equal(windowOf(said().at(-1)), "t9");
-  assert.match(text(page.at("asked-2")), /CopyNot needed$/);
-  page.click("asked-2-copy");
+  assert.match(text(page.at("asked-2")), /Plain words\.No filler\..*CopyI've done itNot nowNot needed$/);
+  page.click("asked-2-start");
   assert.deepEqual(copied, ["Plain words.\nNo filler."]);
-  assert.match(text(page.at("asked-2")), /CopiedNot needed$/);
+  assert.match(text(page.at("asked-2")), /CopiedI've done itNot nowNot needed$/);
   finish();
-  assert.match(text(page.at("asked-2")), /CopyNot needed$/);
+  assert.match(text(page.at("asked-2")), /CopyI've done itNot nowNot needed$/);
   assert.equal(page.at("asked-3-session"), null);
-  assert.ok(page.at("asked-3-link-0"));
+  assert.ok(page.at("asked-3-start"));
+});
+
+test("one press on Home copies the words and opens the page, with its steps in sight, and then I've done it hands it over to be checked", async (t) => {
+  const { calls, exec } = saving(),
+    copied = [],
+    opened = [],
+    its = want(1, "needs-you", HOUR, {
+      by: "hq",
+      more: "Add the five sites",
+      copy: "a.test",
+      links: ["https://claude.ai/settings"],
+      steps: ["Open Environments", "Paste them", "Press Save"],
+    }),
+    list = [its],
+    page = await mod({ ...shared(CLEAR, work()), asked: list, exec, height: 2100 }),
+    row = () => text(page.at("asked-1")),
+    now = Date.now();
+  globalThis.tcKept?.facts.delete("tc.asks.started");
+  page.cx.write_to_clipboard = (words) => copied.push(words);
+  page.cx.open_url = (url) => opened.push(url);
+  assert.match(row(), /Add the five sitesCopy and open/, "its button is there with the row shut");
+  page.click("asked-1-start");
+  assert.deepEqual([copied, opened], [["a.test"], ["https://claude.ai/settings"]]);
+  assert.match(row(), /1\.Open Environments2\.Paste them3\.Press Savea\.test.*Copied/);
+  t.mock.timers.enable({ apis: ["Date"], now: now + 5000 });
+  assert.match(row(), /I've done itCopied.*Not nowNot needed$/);
+  page.click("asked-1-did");
+  assert.match(row(), /You did it.*Undo/);
+  assert.equal(page.at("asked-1-start"), null);
+  await page.settle();
+  assert.deepEqual(calls, ["1 working --did --own"]);
+  t.mock.timers.reset();
+});
+
+test("one you did your part of says who checks it, and one that isn't right says what is still missing", async () => {
+  const checked = (checks) =>
+      mod({
+        ...shared({ ...CLEAR, ...(checks && { checks }) }, work()),
+        asked: [want(1, "working", HOUR, { by: "hq", did: Date.now() - HOUR })],
+        height: 2100,
+      }),
+    says = async (check) => text((await checked(check && { 1: check })).at("asked-1"));
+  assert.match(await says(null), /Being checked/);
+  assert.match(await says({ who: "HQ", has: true }), /HQ is checking it/);
+  assert.match(await says({ who: "nav", has: false }), /On its way to nav/);
+  const alone = await checked({ 1: { who: null, has: false } });
+  assert.match(text(alone.at("asked-1")), /Checked once HQ is open/);
+  alone.click("asked-1");
+  assert.ok(alone.at("asked-1-done"));
+  const back = await mod({
+    ...shared(CLEAR, work()),
+    asked: [want(1, "needs-you", HOUR, { more: "One site is not there", missed: true })],
+    height: 2100,
+  });
+  assert.match(text(back.at("asked-1")), /Not yet: One site is not there/);
+});
+
+test("Not now on Home puts one under what waits for a date, and it can be brought back", async () => {
+  const { calls, exec } = saving(),
+    page = await mod({
+      ...shared(CLEAR, work()),
+      asked: [want(1, "needs-you", HOUR, { more: "Do it", copy: "x" })],
+      exec,
+      height: 2100,
+    }),
+    finish = waited(page);
+  page.click("asked-1");
+  page.click("asked-1-later");
+  assert.match(text(page.at("asked-1")), /Back tomorrow.*Undo/);
+  finish();
+  assert.match(text(page.at("section-asked")), /Waits for a date/);
+  assert.doesNotMatch(text(page.at("section-asked")), /Needs you/);
+  if (!page.at("asked-1")) page.click("asked-group-later");
+  assert.match(text(page.at("asked-1")), /Put away/);
+  page.click("asked-1");
+  page.click("asked-1-back");
+  assert.match(text(page.at("section-asked")), /Needs you/);
+  assert.deepEqual(calls, []);
 });
 
 test("a request you don't need goes at once with an Undo, and is saved, in the order you pressed", async () => {
@@ -2614,12 +2692,12 @@ test("a right-click offers the same on what nobody is on yet, and Mark as done",
   page.at("asked-1").handlers["on_mouse_down right"](e, page.cx);
   assert.deepEqual(
     rows.map(({ label }) => label),
-    ["Not needed", "Mark as done"],
+    ["I've done it", "Not now", "Not needed"],
   );
-  rows[1].action(page.cx);
+  rows[0].action(page.cx);
   await page.settle();
-  assert.deepEqual(calls, ["1 done --own"]);
-  assert.match(text(page.at("asked-1")), /Marked as done.*Undo/);
+  assert.deepEqual(calls, ["1 working --did --own"]);
+  assert.match(text(page.at("asked-1")), /You did it.*Undo/);
 });
 
 test("one that couldn't be saved comes back and says so", async () => {
