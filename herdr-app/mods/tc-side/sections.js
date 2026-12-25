@@ -739,7 +739,7 @@ export class Sections {
       { shown, more: rest } = this.cut("activity", rows, ({ many }) => many, line ? 1 : 0),
       under = Math.min(line, shown.length) - 1;
     this.gists.want(shown.flatMap(({ entry }) => entry ?? []));
-    const tall = shown.length + (under >= 0) + (rest > 0);
+    const tall = shown.length + (under >= 0) + (rest !== null);
     if (tall !== this.activityTall) localStorage.setItem(ROWS_KEPT, String((this.activityTall = tall)));
     const usual = usualIn(
       this,

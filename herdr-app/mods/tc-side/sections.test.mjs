@@ -6519,6 +6519,14 @@ test("a question sent back settles its request in the Inbox too, once the log sa
   );
 });
 
+test("as tall from the start of the next one as it ended, with the row that shows the rest", async () => {
+  const many = Array.from({ length: 30 }, (_, i) => ({ id: `m${i}`, title: `Built part ${i}`, minutes: i + 1 })),
+    { ids } = await activity(many),
+    rows = ids().filter((id) => /^(activity-row-|activity-more)/.test(id));
+  assert.ok(rows.length < many.length);
+  assert.equal(globalThis.localStorage.getItem("activity.rows"), String(rows.length), `${ids()}`);
+});
+
 test("a click opens the entry on the Docs page, its card's name goes to its session while it's live, and See all opens the page", async () => {
   const sessions = [
     { address: "t2", state: "live", program: claude, name: "nav", created_ms: 1 },
