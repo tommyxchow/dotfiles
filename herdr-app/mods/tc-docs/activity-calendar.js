@@ -653,7 +653,7 @@ export class Calendar {
     return true;
   }
   // The names of the hours, and over the line at now a pill with the time.
-  hours(t, { side, wide, every, line = null, now }) {
+  hours(t, { side, wide, every, line = null, now = undefined }) {
     const px = wide / 24,
       pill = line === null ? "" : clock(now),
       pillPx = textPx(pill, SMALL) + 14,

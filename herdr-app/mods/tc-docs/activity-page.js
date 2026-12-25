@@ -221,6 +221,7 @@ export class ActivityPage {
     this.found = null;
     this.turn = 0;
     this.finding = false;
+    this.handBack = undefined; // The page's own, for the keyboard to go to.
     // Only the rows near the view are drawn. How tall each came out, and as what; the place the page was sent to; and
     // where each row stood in the last draw.
     this.pieces = Object.assign(new Pieces(), { ahead: AHEAD, most: MEASURED });
@@ -238,11 +239,8 @@ export class ActivityPage {
     this.finder = new FoldField(this.box);
     const typing = () => keeps.on(this.box, () => ({ page: ACTIVITY, box: "activity" }));
     this.box.on("change", (_e, cx) => this.search(this.box.value(), cx));
-    for (const [event, on] of [
-      ["focus", true],
-      ["blur", false],
-    ])
-      this.box.on(event, (_e, cx) => {
+    for (const on of [true, false])
+      this.box.on(on ? "focus" : "blur", (_e, cx) => {
         this.finding = on;
         if (on) typing();
         else {
@@ -423,7 +421,7 @@ export class ActivityPage {
   // Folds the search back to its icon. One with nothing typed leaves the page at the week it's on.
   clear(cx) {
     this.finder.shut();
-    this.handBack?.(); // The page's own, for the keyboard to go to.
+    this.handBack?.();
     if (!this.query) return cx.notify();
     this.box.set_value("");
     this.search("", cx);

@@ -178,11 +178,10 @@ export class Month {
     const text = localStorage.getItem("commits");
     if (!this.counted || this.counted.text !== text || this.counted.project !== only()) {
       const project = only(),
-        days = Object.entries(read("commits")?.days ?? {}).map(([day, repos]) => [
-          day,
-          project ? (repos[project] ?? 0) : Object.values(repos).reduce((sum, n) => sum + n, 0),
-        ]);
-      this.counted = { text, project, days: new Map(days) };
+        days = new Map();
+      for (const [day, repos] of Object.entries(read("commits")?.days ?? {}))
+        days.set(day, project ? (repos[project] ?? 0) : Object.values(repos).reduce((sum, n) => sum + n, 0));
+      this.counted = { text, project, days };
     }
     return this.counted.days;
   }

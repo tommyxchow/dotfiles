@@ -121,7 +121,7 @@ export const ranIn = ({ start, bars }, hour) =>
     return from < hour + 1 && Math.max(hourOf(until, start), from + LEAST_LONG) > hour;
   }).length;
 // What a day came to, in a few quiet words.
-export const countsOf = ({ shipped, wrong, decided }) =>
+export const countsOf = ({ shipped, wrong, decided = undefined }) =>
   [shipped && `${shipped} shipped`, wrong && `${wrong} went wrong`, decided && `you decided ${decided}`]
     .filter(Boolean)
     .join(", ");
@@ -168,7 +168,9 @@ export function dayIn({ start, bars, loose }, { wide, px, most = 9, now = 0 }) {
     dots: [...Map.groupBy(loose, ({ at }) => Math.max(0, Math.min(x(at) - DOT / 2, wide - DOT)))].map(
       ([left, marks]) => {
         const [first, ...also] = marks.toSorted(
-          (a, b) => (b.kind === "wrong") - (a.kind === "wrong") || Boolean(a.back) - Boolean(b.back),
+          (a, b) =>
+            Number(b.kind === "wrong") - Number(a.kind === "wrong") ||
+            Number(Boolean(a.back)) - Number(Boolean(b.back)),
         );
         return { ...first, also, left, top: under + (LANE - DOT) / 2 };
       },
