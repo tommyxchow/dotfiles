@@ -302,3 +302,23 @@ test("going to and from a doc's tab writes nothing, which would draw every panel
   assert.equal(heard, 3);
   globalThis.tcKept.facts.clear();
 });
+
+test("a page is asked without a write, and a request saved later never comes over a newer one", async () => {
+  const { HANDOFF, makeRequest, request } = await loadMod("../shared/pages.js"),
+    { hear, saveKept, tellKept } = await loadMod("../shared/tell.js"),
+    page = {};
+  host.reset();
+  hear(page, { spawn: (run) => run({}) }, [HANDOFF], () => {});
+  makeRequest({ page: "home", at: 100 });
+  assert.equal(host.state.shared[HANDOFF], undefined, "a write draws every panel in the window");
+  assert.equal(request().page, "home");
+  host.state.shared[HANDOFF] = { path: "/plan.md", at: 200 }; // Written by a panel older than this one.
+  assert.equal(request().path, "/plan.md");
+  tellKept("else", 1);
+  saveKept(true); // Which is what each minute does.
+  assert.equal(request().path, "/plan.md");
+  makeRequest({ page: "agents", at: 300 });
+  assert.equal(request().page, "agents");
+  globalThis.tcKept.hears.delete(HANDOFF);
+  globalThis.tcTold.by.delete(HANDOFF);
+});

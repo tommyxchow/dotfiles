@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, nested, storage } from "../../test/fake-host.mjs";
+import { host, loadMod, nested, storage, saidNow } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const PLANS = "/fake/home/.claude/plans";
@@ -178,7 +178,7 @@ test("a page that waits for another panel to read the docs does what was pressed
 test("a doc asked for while the docs are first read is up at the first draw they bring, not the list under it", async () => {
   const path = `${PLANS}/report.md`;
   for (const [how, ask] of [
-    ["a press elsewhere", () => (host.state.shared["tc.docs.open"] = { path, pane: "p1", at: Date.now() + 1 })],
+    ["a press elsewhere", () => (saidNow["tc.docs.open"] = { path, pane: "p1", at: Date.now() + 1 })],
     ["a command", () => host.command(`tc-docs.press=open=${path}`)],
   ]) {
     let list;
@@ -222,7 +222,7 @@ test("a doc asked for in a reload wins over the box that was typed in before it"
   const docs = { "report.md": "# The report\n\nWords.\n", "typed.md": "# Typed in\n\nWords.\n" },
     path = `${PLANS}/report.md`;
   for (const ask of [
-    () => (host.state.shared["tc.docs.open"] = { path, pane: "p1", at: Date.now() + 1 }),
+    () => (saidNow["tc.docs.open"] = { path, pane: "p1", at: Date.now() + 1 }),
     () => host.command(`tc-docs.press=open=${path}`),
   ]) {
     let list;

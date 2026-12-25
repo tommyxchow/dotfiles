@@ -180,7 +180,28 @@ export function fontOf(node, words, font) {
 }
 
 // What a panel said under a key, whether it's in shared state yet or only told so far (shared/tell.js).
-export const saidOf = (key) => globalThis.tcKept?.facts.get(key) ?? host.state.shared[key];
+export const saidOf = (key) =>
+  globalThis.tcKept?.facts.get(key) ?? globalThis.tcTold?.by.get(key) ?? host.state.shared[key];
+const unsaid = (key) => {
+  globalThis.tcKept?.facts.delete(key);
+  globalThis.tcTold?.by.delete(key);
+};
+// The same to write as well, as if another panel had said it: `saidNow["tc.docs.open"] = …`.
+export const saidNow = new Proxy(
+  {},
+  {
+    get: (_all, key) => saidOf(key),
+    set: (_all, key, value) => {
+      unsaid(key);
+      host.state.shared[key] = value;
+      return true;
+    },
+    deleteProperty: (_all, key) => {
+      unsaid(key);
+      return delete host.state.shared[key];
+    },
+  },
+);
 
 // What a press opened in Changes at the side (shared/open-changes.js), in the space that has one.
 export const changeShown = () => Object.values(host.state.shared["tc-changes.shown"] ?? {}).at(-1) ?? null;

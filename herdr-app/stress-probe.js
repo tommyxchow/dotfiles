@@ -178,7 +178,10 @@ const DO = {
   run: ([command, args]) => run(command, args),
   space: ([at]) => run("space.select", { index: at + 1 }),
   // A page that starts within ten seconds of a press elsewhere, as Agents' was here, would go where that one asked.
-  forget: () => setShared("tc.docs.open", null),
+  forget: () => {
+    setShared("tc.docs.open", null);
+    globalThis.tcTold?.by.delete("tc.docs.open"); // Where it's only told (tell.js).
+  },
 };
 
 async function timed(

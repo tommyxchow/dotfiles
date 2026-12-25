@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { host, loadMod } from "../test/fake-host.mjs";
+import { host, loadMod, saidNow } from "../test/fake-host.mjs";
 import { tempFolder } from "../test/temp-folder.mjs";
 
 // A home folder with one of each kind in it, and what a press on a link did.
@@ -42,17 +42,27 @@ async function start(platform = "windows") {
       };
     },
   });
-  const { handleLink } = await loadMod("tc-docs/link.js");
+  const { handleLink } = await loadMod("tc-docs/link.js"),
+    { openLink, openPassed } = await loadMod("../shared/open-file.js");
+  // The row of Docs, which is always there and does what the link passed on (hear in tc-docs/main.js).
+  const passed = async () => {
+    for (const [command] of host.ran.splice(0)) {
+      const [, link] = /^tc-docs\.link=(.+)$/.exec(command) ?? [];
+      if (link) await openLink(link);
+      else if (command.startsWith("tc-docs.file=")) await openPassed(command.slice(8));
+    }
+  };
   const press = async (path, more = {}, source = { machine: null }) => {
     ran.length = said.length = 0;
     delete host.state.shared["tc-files.open"];
-    delete host.state.shared["tc.docs.open"];
-    const before = Object.keys(host.state.shared);
+    delete saidNow["tc.docs.open"];
+    host.ran.length = 0;
+    const before = JSON.stringify(host.state.shared);
     assert.equal(await handleLink({ link: { raw: path, path, line: null, ...more }, source }), "handled");
+    assert.equal(JSON.stringify(host.state.shared), before, "it asks no page itself, since it can't tell which is up");
+    await passed();
     const files = host.state.shared["tc-files.open"],
-      docs = Object.entries(host.state.shared).find(
-        ([key, value]) => !before.includes(key) && key !== "tc-files.open" && value?.at,
-      )?.[1];
+      docs = saidNow["tc.docs.open"];
     return { files, docs, ran: [...ran], said: [...said] };
   };
   return { root, press, leads };
@@ -178,7 +188,7 @@ test("a link's address opens as a press on it does, and one that can't says so",
     { openLink } = await loadMod("../shared/open-file.js");
   host.state.notify = ({ title }) => said.push(title);
   await openLink(`file:///${root.replace(/^\//, "")}/docs/nav/plan.md#cost`);
-  const { path, question } = Object.values(host.state.shared).find((value) => value?.path);
+  const { path, question } = saidNow["tc.docs.open"];
   assert.deepEqual([path, question], [`${root}/docs/nav/plan.md`, "cost"]);
   await openLink(`${root}/gone/plan.md`);
   await openLink("nav/plan.md");

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { find, host, loadMod, style, text } from "../test/fake-host.mjs";
+import { find, host, loadMod, style, text, saidNow } from "../test/fake-host.mjs";
 import { PARTS, changesIn } from "./changed-parts.js";
 
 const { CHANGED, SEEN, changedDot } = await loadMod("../shared/changed.js");
@@ -121,6 +121,6 @@ test("resting on a dot says what changed and leaves it, and a press opens the ch
     assert.equal(stopped, 1, "the heading under it doesn't fold or go anywhere");
     assert.deepEqual(host.state.shared[SEEN], ["7-1"]);
     assert.equal(changedDot(t, "inbox"), null);
-    assert.ok(opens(host.state.shared["tc.docs.open"]), JSON.stringify(more));
+    assert.ok(opens(saidNow["tc.docs.open"]), JSON.stringify(more));
   }
 });

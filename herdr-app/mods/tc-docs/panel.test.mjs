@@ -19,6 +19,7 @@ import {
   kids,
   saidOf,
   windowOf,
+  saidNow,
 } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { InputState, ScrollHandle } from "../../test/fake-modules/gpui-base.mjs";
@@ -348,7 +349,7 @@ test("a doc pressed anywhere after the docs couldn't be read reads them again, o
   docs.me = "pane1";
   await docs.load(cx);
   const press = () => {
-    host.state.shared["tc.docs.open"] = { path: `${PLANS}/report.md`, pane: "pane1", at: Date.now() };
+    saidNow["tc.docs.open"] = { path: `${PLANS}/report.md`, pane: "pane1", at: Date.now() };
   };
   press();
   asked = 0;
@@ -374,7 +375,7 @@ test("a page on screen turns to a doc asked for elsewhere before it's drawn agai
       focused: { space: "s1", tab: "tab1", pane: "p2" },
     });
   openDoc(`${PLANS}/report.md`);
-  assert.equal(host.state.shared["tc.docs.open"].pane, "p2");
+  assert.equal(saidNow["tc.docs.open"].pane, "p2");
   await passOn();
   assert.equal(docs.doc()?.title, "The report", "with no draw and no tick");
   docs.me = "p3";
@@ -402,7 +403,7 @@ test("a page asked for a doc uses its cx before it takes it, which is where a co
 test("a doc pressed while the first list loads opens however long that takes, and an old request doesn't", async (t) => {
   const { docs, cx } = await open(),
     all = docs.docs,
-    ask = () => (host.state.shared["tc.docs.open"] = { path: `${PLANS}/report.md`, pane: "pane1", at: Date.now() }),
+    ask = () => (saidNow["tc.docs.open"] = { path: `${PLANS}/report.md`, pane: "pane1", at: Date.now() }),
     start = Date.now();
   let gone = 0;
   t.mock.method(Date, "now", () => start + gone);
@@ -1004,7 +1005,7 @@ test("a page's button opens it in its own tab, or under the session, which keeps
   ]) {
     host.ran.length = 0;
     click(button(draw(), page), cx);
-    const { page: asked = "docs", path } = host.state.shared["tc.docs.open"];
+    const { page: asked = "docs", path } = saidNow["tc.docs.open"];
     assert.deepEqual(
       [host.ran, asked, path],
       [[["tab.new", { mod: "tc-docs", name }]], page, page === "docs" ? null : undefined],
@@ -1024,7 +1025,7 @@ test("a page's button opens it in its own tab, or under the session, which keeps
   host.ran.length = 0;
   click(button(draw(), "home"), cx);
   assert.deepEqual(
-    [moves(), host.state.shared["tc.docs.open"].page, host.state.shared["tc.docs.shows"].p2],
+    [moves(), saidNow["tc.docs.open"].page, saidNow["tc.docs.shows"].p2],
     [[], "home", "home"],
     "another page's takes its place where it is",
   );
@@ -1067,7 +1068,8 @@ test("only the page in the tab that was asked turns to what was asked for", asyn
   openPage("home");
   for (const { page, cx } of w.pages) page.takeHandoff(cx);
   assert.deepEqual([one.page.pageId(), two.page.pageId()], ["docs", "home"]);
-  assert.deepEqual(w.tick(3), ["Docs", "Home"], "and its tab says so");
+  assert.deepEqual(w.tick(3), ["Docs", "Docs"], "naming a tab draws every panel, so it waits until you stay");
+  assert.deepEqual(w.tick(20), ["Docs", "Home"], "and then its tab says so");
 });
 
 const two = () =>
@@ -1083,12 +1085,12 @@ test("a button still turns the page while the docs can't be read", async () => {
   const w = await two(),
     [{ page, cx }] = w.pages,
     { openPage } = await loadMod("../shared/docs-open.js");
-  host.state.shared["tc.docs.shows"] = { tab1: "agents" };
+  saidNow["tc.docs.shows"] = { tab1: "agents" };
   const list = page.docs;
   page.docs = null;
   w.tick(4);
   page.sayShown();
-  assert.equal(host.state.shared["tc.docs.shows"].tab1, "agents", "what the tab had is kept until it's back on it");
+  assert.equal(saidNow["tc.docs.shows"].tab1, "agents", "what the tab had is kept until it's back on it");
   openPage("activity");
   everyTick(w);
   assert.equal(page.pageId(), "activity");
@@ -1101,15 +1103,18 @@ test("a name Herdr refuses holds nothing else up, and a computer still loading k
   const w = await two(),
     { namePanes } = await loadMod("../shared/docs-open.js"),
     { sayPage } = await loadMod("../shared/pages.js");
-  host.state.shared["tc.docs.shows"] = { tab1: "home", "mini/tab7": "agents", gone: "activity" };
+  saidNow["tc.docs.shows"] = { tab1: "home", "mini/tab7": "agents", gone: "activity" };
   let asks = 0;
   host.refuse = (command) => command === "pane.rename" && ++asks > 0;
   try {
-    assert.doesNotThrow(() => namePanes(1000));
+    namePanes(1000);
+    for (const at of [1300, 3900]) namePanes(at);
+    assert.equal(asks, 0, "Herdr draws the whole window for a name, so a page turned to has to stay up first");
+    assert.doesNotThrow(() => namePanes(4100));
     const once = asks;
-    for (const at of [1050, 1120]) namePanes(at);
+    for (const at of [4150, 4220]) namePanes(at);
     assert.ok(once > 0 && asks === once, "every page asks at each tick, and one of them does it for all");
-    namePanes(1200);
+    namePanes(4300);
     assert.equal(asks, 2 * once);
   } finally {
     host.refuse = null;
@@ -1119,14 +1124,14 @@ test("a name Herdr refuses holds nothing else up, and a computer still loading k
     { name: "mini", layout: "loading" },
   ];
   sayPage("p1", "docs");
-  assert.deepEqual(host.state.shared["tc.docs.shows"], { tab1: "home", "mini/tab7": "agents", p1: "docs" });
+  assert.deepEqual(saidNow["tc.docs.shows"], { tab1: "home", "mini/tab7": "agents", p1: "docs" });
 });
 
 test("after a reload each tab has the page it had, whichever one was looked at last", async () => {
   const w = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }]),
     [{ page }] = w.pages;
   page.active = "home";
-  host.state.shared["tc.docs.shows"] = { tab1: "agents" };
+  saidNow["tc.docs.shows"] = { tab1: "agents" };
   w.tick(4);
   assert.equal(page.pageId(), "agents");
 });
@@ -1142,7 +1147,7 @@ test("a tab the command palette made shows the page it names, or gives way to th
     ]),
     [, late] = two.pages,
     ran = [];
-  host.state.shared["tc.docs.shows"] = { tab1: "docs" };
+  saidNow["tc.docs.shows"] = { tab1: "docs" };
   two.tick(4);
   two.front(1);
   for (let i = 0; i < 4; i++) {
@@ -1155,7 +1160,7 @@ test("a tab the command palette made shows the page it names, or gives way to th
     ["tab.select", { id: "tab1" }],
     ["tab.close", { id: "tab2" }],
   ]);
-  assert.deepEqual([host.state.shared["tc.docs.open"].page, host.state.shared["tc.docs.open"].pane], ["agents", "p1"]);
+  assert.deepEqual([saidNow["tc.docs.open"].page, saidNow["tc.docs.open"].pane], ["agents", "p1"]);
 });
 
 test("a second tab of one page closes once it's out of sight", async () => {
@@ -1266,7 +1271,7 @@ test("the menu at the page's top right moves it, and where it went is where page
     ["tab.new", { mod: "tc-docs", name: "Home" }],
     ["pane.close", { pane: "p2" }],
   ]);
-  assert.equal(host.state.shared["tc.docs.open"].page, "home");
+  assert.equal(saidNow["tc.docs.open"].page, "home");
 });
 
 test("with nothing to go next to, the menu keeps the places beside it, off, and says why", async () => {
@@ -3068,13 +3073,13 @@ test("a change's picture opens over the page that's on screen, or over Home with
   const row = await open(DOCS, { props: ROW, ...SESSION });
   host.ran.length = 0;
   openPicture("/d/two.png");
-  const sent = host.state.shared["tc.docs.open"];
+  const sent = saidNow["tc.docs.open"];
   assert.deepEqual([host.ran[0][0], sent.picture, sent.page, sent.stays], ["tab.new", "/d/two.png", "home", undefined]);
   host.state.panes = [...SESSION.panes, { pane: "p2", mod: "tc-docs", tab: "tab1" }];
   host.ran.length = 0;
   click(button(row.draw(), "home"), row.cx);
   openPicture("/d/two.png");
-  const want = host.state.shared["tc.docs.open"];
+  const want = saidNow["tc.docs.open"];
   assert.deepEqual([moves(), want.page, want.stays], [[], "home", true]);
   const { docs, draw, cx } = await open(DOCS, { ...here, panes: host.state.panes });
   assert.equal(docs.turnsNow({ ...want, picture: undefined }), true);
@@ -4437,14 +4442,14 @@ test("a tab someone names after another page, or back to an earlier one, keeps t
   const w = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }]),
     [{ page, cx }] = w.pages;
   page.showPage("home", cx);
-  assert.deepEqual(w.tick(5), ["Home"]);
+  assert.deepEqual(w.tick(20), ["Home"]);
   w.tabs[0].name = "Docs";
-  assert.deepEqual(w.tick(3), ["Docs"]);
+  assert.deepEqual(w.tick(20), ["Docs"]);
   w.tabs[0].name = "Home";
   page.showPage("agents", cx);
-  assert.deepEqual(w.tick(3), ["Agents"]);
+  assert.deepEqual(w.tick(20), ["Agents"]);
   w.tabs[0].name = "Home";
-  assert.deepEqual(w.tick(3), ["Home"]);
+  assert.deepEqual(w.tick(20), ["Home"]);
 });
 
 test("a page out of sight doesn't keep asking to be drawn, nor one on screen", async () => {
@@ -4966,7 +4971,7 @@ test("a doc opened from the sidebar shows in a tab of its own", async () => {
   host.command(`tc-docs.read=${PLANS}/asks.md`);
   await settle();
 
-  assert.equal(host.state.shared["tc.docs.open"].path, `${PLANS}/asks.md`);
+  assert.equal(saidNow["tc.docs.open"].path, `${PLANS}/asks.md`);
   assert.deepEqual(host.ran, [["tab.new", { mod: "tc-docs", name: "Docs" }]]);
 });
 
@@ -5955,7 +5960,7 @@ async function starting(shows = {}, want = null) {
   // The list from the page before is there for the next in these tests, where Herdr has just started.
   const now = await page();
   now.docs.docs = null;
-  if (want) host.state.shared["tc.docs.open"] = want;
+  if (want) saidNow["tc.docs.open"] = want;
   now.cx.spawn((cx) => now.docs.readEarly(cx));
   await settle();
   const list = async () => {
@@ -6186,7 +6191,7 @@ test("a doc that begins to ask while Docs is behind another tab is the one you l
   page.go("back", cx);
   turn();
   assert.deepEqual([page.active, face()], [key("notes.md"), ["Release notes", null]]);
-  host.state.shared["tc.docs.open"].at -= 5000; // Well after that turn, which the page waits out.
+  saidNow["tc.docs.open"].at -= 5000; // Well after that turn, which the page waits out.
   go(1);
   turn();
   needs("asks.md");
@@ -6287,7 +6292,7 @@ test("a question's picture, opened from the Inbox, is the picture view alone, an
   );
   showPicture("hq 7", { left: 392 }, { doc: { key }, index: 1 });
   assert.equal(strayed(), false);
-  host.state.shared["tc.docs.open"] = { at: 5 };
+  saidNow["tc.docs.open"] = { at: 5 };
   assert.equal(strayed(), true, "another page was asked for under it");
   docs.key({ key: "v", keystroke: "cmd-v" }, cx);
   assert.equal(bigPicture(), null, "a paste is for the chat it covers, so it goes");

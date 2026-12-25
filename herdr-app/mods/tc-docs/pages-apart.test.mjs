@@ -349,7 +349,7 @@ test("a session's tab keeps the name you gave it, also one of ours, and a page's
     name = () => it.state.spaces[0].tabs.find((one) => one.id === tab).name;
   it.state.panes = [...it.state.panes, { pane: "new-k", tab, terminal: "other" }];
   it.openPage("agents");
-  await it.later();
+  for (let i = 0; i < 5; i++) await it.later(); // Once you stay there.
   assert.equal(name(), "Agents", "with a terminal put beside it too");
 });
 

@@ -53,7 +53,7 @@ import { HomeShare, MarkShare, docsShown } from "./home.js";
 import { REACH } from "./shared/edges.js";
 import { CHANGED, changedDot, changesNow } from "./shared/changed.js";
 import { projectsIn } from "./projects.js";
-import { shownPages } from "./shared/pages.js";
+import { SHOWS, shownPages } from "./shared/pages.js";
 import { PROJECTS } from "./shared/projects.js";
 import { TESTING, wantWhy } from "./shared/failures.js";
 import { testedAgain } from "./pipeline.js";
@@ -151,7 +151,7 @@ export default class SheetSide extends View {
       return;
     } // Opened by the Nothing new heading's button.
     this.part = options?.part ?? props()?.part ?? "lists";
-    if (this.part === "top") hear(this, cx, PAGE_COUNTS, (cx) => cx.notify()); // On their buttons.
+    if (this.part === "top") hear(this, cx, [...PAGE_COUNTS, SHOWS], (cx) => cx.notify()); // On their buttons.
     // All three are Agents' view, with Inbox and Spaces over it as views of their own, so what changes in one of those draws
     // only that one. Agents can't be one in it: Herdr lays out the whole sidebar at each step of a mark that turns in a view
     // in a view, eight times a second for as long as any agent works. It does the same for one in this view while a scroll bar

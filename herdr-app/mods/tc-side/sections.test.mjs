@@ -17,6 +17,7 @@ import {
   focus_handle,
   nested,
   windowOf,
+  saidNow,
 } from "../../test/fake-host.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { decidedLog } from "../../test/decided-log.mjs";
@@ -5431,9 +5432,9 @@ test("Tab stops at each of the four pages, where its button is, and Enter or Spa
     PAGE_BUTTONS.map((id) => [0, style(find(top, id), "left"), style(find(top, id), "w")]),
   );
   const pressed = (key, more = {}) => {
-    host.state.shared["tc.docs.open"] = null;
+    saidNow["tc.docs.open"] = null;
     stops[1].handlers.on_key_down({ key, ...more }, cx);
-    return host.state.shared["tc.docs.open"]?.page ?? null;
+    return saidNow["tc.docs.open"]?.page ?? null;
   };
   // No press of the mouse on a button gets to the stop under it, which would take the keyboard from a terminal.
   for (const button of ["left", "right", "middle"]) {
@@ -6544,7 +6545,7 @@ test("docs that asked before yesterday are one quiet line the count leaves out, 
   assert.equal(text(row("older-docs")), "2 older waiting");
   assert.equal(text(row("section-answer")), "Inbox3Use all recommended");
   click(row("older-docs"));
-  assert.equal(host.state.shared["tc.docs.open"].path, null);
+  assert.equal(saidNow["tc.docs.open"].path, null);
   assert.equal(host.ran.at(-1)[0], "tab.new");
 
   // One whose doc asks more than the board does is still counted.

@@ -240,7 +240,7 @@ import { isUnsent } from "./shared/sent-back.js";
 import { Widths } from "./shared/widths.js";
 import { oneRead, read, setShared, terminals, TIMER, writes } from "./shared/one-read.js";
 import { lend, steady } from "./shared/lists.js";
-import { isMissing, partsOf, openFile, openLink, openOutside } from "./shared/open-file.js";
+import { isMissing, partsOf, openFile, isPassed, openLink, openPassed, openOutside } from "./shared/open-file.js";
 import { isWeb, openOut } from "./shared/outward.js";
 import { saysIn } from "./shared/link-says.js";
 import { linkTips } from "./shared/link-spots.js";
@@ -288,9 +288,11 @@ import {
 } from "./shared/docs-open.js";
 import { docIn, docShown, leftIn, sayDoc } from "./shared/doc-tab.js";
 import {
-  HANDOFF,
   MOD,
   PAGES,
+  SHOWS,
+  HANDOFF,
+  request,
   keptPage,
   madeFor,
   pageAt,
@@ -570,7 +572,8 @@ const STROKES = 24; // The most in one comment, since every panel holds a copy o
 const blueIf = (t, on) => (e) => (on ? e.text_color(t.focus) : e);
 const HOLD = 1000; // How long a resize's new heights have to come in.
 // A handoff still waiting after this is from before a restart.
-const HANDOFF_MS = 10000,
+const STAYS = 15, // Looks for its pane, five a second.
+  HANDOFF_MS = 10000,
   SOON = 1000; // How long what was asked for is waited for, and how long its tab takes to come to the front.
 const NEXT_MOST = 340; // The most the button after the last answer takes, with its doc's title in it.
 
@@ -918,7 +921,7 @@ export default class Docs extends View {
     }
     for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
     if (this.row) {
-      hear(this, cx, PAGE_COUNTS, (cx) => cx.notify()); // The buttons are its own while the sidebar is folded.
+      hear(this, cx, [...PAGE_COUNTS, SHOWS], (cx) => cx.notify()); // The buttons are its own while the sidebar is folded.
       this.keepUp(cx);
       cx.timer.every(1000, (cx) => this.loadAgain(cx));
       return;
@@ -931,7 +934,7 @@ export default class Docs extends View {
       this.tidyOpen(cx);
       this.takeHandoff(cx);
     } // The row's list is here already, so no other doc flashes by.
-    hear(this, cx, [WHY, TESTING], (cx) => cx.notify());
+    hear(this, cx, [WHY, TESTING, HANDOFF], (cx) => cx.notify());
     // Your answer in the Inbox can change where Next goes.
     hear(this, cx, [TO_SEND], (cx) => {
       const { doc, to } = this.upNext ?? {};
@@ -1163,6 +1166,7 @@ export default class Docs extends View {
       return;
     }
     if (command.startsWith("link=")) return openLink(command.slice(5));
+    if (isPassed(command)) return openPassed(command);
     if (command === "bring-back") return openTabsBack();
     const [, view, entry] = /^(activity|report)(?:=(.+))?$/.exec(command) ?? [];
     if (view) {
@@ -1284,7 +1288,7 @@ export default class Docs extends View {
     const key = this.active;
     // Nor in a page opened for something else, which waits for the list.
     const asked = () => {
-      const want = shared(HANDOFF);
+      const want = request();
       return want?.at > this.taken && Date.now() - want.at <= HANDOFF_MS && this.isMine(want) !== false;
     };
     if (!key || isPage(key) || asked()) return;
@@ -1485,7 +1489,7 @@ export default class Docs extends View {
 
   // `press=<command>` is the row over the page, whose clicks slide the page as any other's do.
   runCommand(command, cx, clicked = false) {
-    if (command === "asked") this.takeHandoff(cx); // What `ask` in docs-open.js just put in shared state.
+    if (command === "asked") this.takeHandoff(cx); // What `ask` in docs-open.js just told.
     else if (command === "press=keys") this.handle.focus(); // From a list in the row that closed with nothing picked.
     else if (command.startsWith("press=")) {
       // The header the press was on has the keyboard. Find's box takes it by itself, and the list of fonts keeps it.
@@ -1622,7 +1626,7 @@ export default class Docs extends View {
 
   // A doc asked for before the list has loaded waits for it.
   takeHandoff(cx) {
-    const want = shared(HANDOFF);
+    const want = request();
     if (!want || want.at <= this.taken) return;
     const mine = this.isMine(want);
     if (mine === null) return;
@@ -3244,7 +3248,11 @@ export default class Docs extends View {
       this.settleIn(!onHalf(tab), cx);
     }
     if (focused()?.pane === this.me) sayUsed(this.me);
-    if (this.docs) nameTab(this.me, this.pageId());
+    // Herdr draws every panel for a tab's new name, right after the press that turned the page. Nobody sees it, since the row of tabs goes by
+    // the page itself, so it waits until you stay there.
+    const page = this.pageId();
+    if (page !== this.stayedOn) [this.stayedOn, this.stays] = [page, this.stayedOn ? 0 : STAYS];
+    if (this.docs && ++this.stays > STAYS) nameTab(this.me, page);
   }
   isIn(pane) {
     if (pane !== this.me) drawLight();
@@ -3297,7 +3305,7 @@ export default class Docs extends View {
     const tab = spaces()
         .flatMap((space) => space.tabs)
         .find((one) => one.id === this.at),
-      want = shared(HANDOFF);
+      want = request();
     if (!tab || want?.at > this.taken) return;
     // One asked for while its tab was behind is about to be in front.
     if (!tab.active && want && this.isMine(want) && Date.now() - want.at < SOON) return;
@@ -3313,7 +3321,7 @@ export default class Docs extends View {
   }
   // One still asked for something has yet to turn to it.
   sayShown() {
-    if (this.settled && this.onScreen() && !((shared(HANDOFF)?.at ?? 0) > this.taken)) {
+    if (this.settled && this.onScreen() && !((request()?.at ?? 0) > this.taken)) {
       sayPage(this.me, this.pageId());
     }
   }
@@ -3397,7 +3405,7 @@ export default class Docs extends View {
       this.shape(),
       by, // A right click on its button puts it by the pane you're in.
     );
-    this.taken = shared(HANDOFF)?.at ?? this.taken; // For the page that takes over, and this one can run once more before it closes.
+    this.taken = request()?.at ?? this.taken; // For the page that takes over, and this one can run once more before it closes.
   }
   // From the menu, which also makes it where a page opens from then on. Kept first, since moving ends this script.
   moveTo(place) {
@@ -8735,7 +8743,7 @@ export default class Docs extends View {
       log: this.activity.log.failed,
       docs: Boolean(this.error),
     });
-    const want = shared(HANDOFF);
+    const want = request();
     if (want?.at > this.taken && this.isMine(want) !== false) {
       if (this.turnsNow(want)) this.takeHandoff({ notify() {}, timer: cx.timer, spawn: (task) => cx.spawn(task) });
       else cx.timer.after(0, (cx) => this.takeHandoff(cx));

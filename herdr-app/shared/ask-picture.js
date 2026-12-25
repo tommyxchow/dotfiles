@@ -4,7 +4,7 @@
 
 import { closeOverlay, focused, layout, openOverlay, run, settings, shared } from "herdr";
 import { apart } from "./gaps.js";
-import { HANDOFF, shownPage } from "./pages.js";
+import { request, shownPage } from "./pages.js";
 import { findNode } from "./sidebar.js";
 
 const none = {
@@ -27,15 +27,7 @@ const px = (id, or) => findNode(layout(), id)?.size?.px ?? or;
 // Where you are: the tab, the page in it and what that was last asked for, and the room there is.
 const placeNow = () => {
   const { width, height } = windowSize();
-  return [
-    focused()?.tab,
-    shownPage(),
-    shared(HANDOFF)?.at,
-    width,
-    height,
-    settings().zoom ?? 1,
-    px("sidebar", 0),
-  ].join();
+  return [focused()?.tab, shownPage(), request()?.at, width, height, settings().zoom ?? 1, px("sidebar", 0)].join();
 };
 
 export const bigPicture = () => up.of;

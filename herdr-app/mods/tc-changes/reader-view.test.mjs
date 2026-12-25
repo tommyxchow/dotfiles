@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync, mkdirSync, unlinkSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, style, text, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, style, text, theme, saidNow } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 let root, home;
@@ -251,7 +251,7 @@ test("a link to a file outside the checkout opens it, and says when it can't", a
   };
 
   await press("../a%20note.md");
-  assert.equal(host.state.shared["tc.docs.open"]?.path, `${above}/a note.md`);
+  assert.equal(saidNow["tc.docs.open"]?.path, `${above}/a note.md`);
   await press(`file:///${above.replace(/^\//, "")}/gone.md`);
   assert.equal(said.at(-1), "Couldn't find gone.md");
   await press("//host/share/a.md");
@@ -284,7 +284,7 @@ test("a link to a file outside the checkout opens it, and says when it can't", a
   writeFileSync(`${root}/shot.png`, "x");
   await press("shot.png");
   unlinkSync(`${root}/shot.png`);
-  assert.equal(host.state.shared["tc.docs.open"]?.picture, `${root}/shot.png`, "Files can't show one");
+  assert.equal(saidNow["tc.docs.open"]?.picture, `${root}/shot.png`, "Files can't show one");
   panel.on = "mac";
   await press("../a%20note.md");
   assert.equal(said.at(-1), "That file is on another computer");

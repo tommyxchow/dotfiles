@@ -149,6 +149,15 @@ export async function openOrSay(path, how) {
   const says = await openFile(path, how);
   if (says) notify({ title: says, level: "info" });
 }
+// From a link pressed in a terminal, which Herdr runs in an engine of its own: what the panels only tell each other, like which page is up,
+// isn't known there and doesn't get out of there. So it's passed on to the panels, and `openPassed` opens it as if pressed in one of them.
+const PASSED = "file=";
+export const passOn = (path, how) => run(`tc-docs.${PASSED}${JSON.stringify({ path, ...how })}`);
+export const isPassed = (command) => command.startsWith(PASSED);
+export function openPassed(command) {
+  const { path, ...how } = JSON.parse(command.slice(PASSED.length));
+  return openOrSay(path, how);
+}
 // A link by its address alone. Herdr finds no file for one that ends in a doc's heading, so that's read here.
 export async function openLink(link) {
   const { path, line, section } = partsOf(pathIn(link));

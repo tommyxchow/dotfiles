@@ -1,6 +1,6 @@
 // Opens Home, Agents, Docs and Activity (pages.js). One that's up in the shown tab is gone to there. Else the page you used last
 // there turns to it, and with none up it opens in a tab of its own or next to the session, so it can be read while that works,
-// wherever the menu on a page last put one. `openAt` puts one on the side you pick. What to show travels through shared state, since a command only
+// wherever the menu on a page last put one. `openAt` puts one on the side you pick. What to show is told (`makeRequest`), since a command only
 // reaches a page on screen.
 
 import { appHome, exec, machines, focused, run, shared, home, notify } from "herdr";
@@ -10,7 +10,8 @@ import { pageSending } from "./doc-answers.js";
 import { leftIn, sayDoc, titleAt } from "./doc-tab.js";
 import { takeOver } from "./once-in-settings.js";
 import {
-  HANDOFF,
+  makeRequest,
+  request,
   MOD,
   NAMED,
   PAGES,
@@ -75,9 +76,9 @@ const upFor = (page) => pageAt(page, focused()?.tab) ?? usedIn(focused()?.tab);
 // Asks the page in `pane` to show something, or the one about to be made with `key`. The row over it says so at once, and its
 // button lights with the press.
 const ask = (want, { pane = null, key = null }) => {
-  setShared(HANDOFF, { ...want, pane, key, at: Math.max(Date.now(), (shared(HANDOFF)?.at ?? 0) + 1) });
+  makeRequest({ ...want, pane, key, at: Math.max(Date.now(), (request()?.at ?? 0) + 1) });
   if (!pane) return;
-  run(`tc-docs.to=${pane} asked`); // It turns before the draw that write brings, which would show the doc you leave once more.
+  run(`tc-docs.to=${pane} asked`); // It turns before the draw that telling brings, which would show the doc you leave once more.
   sayUsed(pane);
   if (want.stays) return;
   sayPage(pane, askedFor(want));
@@ -354,15 +355,21 @@ export function openAt(page, place) {
 // A pane's header says the mod's own name until the pane has one, and then the page in it, unless someone named it.
 // Every page asks at each of its ticks, and one of them does it for all: with five open it was 80ms of each second.
 const naming = (globalThis.tcNaming ??= { at: 0 });
+// Herdr draws every panel in the window for a new name, and the strip and the tabs go by the page itself, so a name waits until you stay.
+const STAYS_MS = 3000;
 const NAMES_MS = 190; // Just under a page's tick (tc-docs/main.js), so its own next one always gets through.
 export function namePanes(now = Date.now()) {
   if (Math.abs(now - naming.at) < NAMES_MS) return;
   naming.at = now;
-  const ours = new Set(PAGES.map((page) => page.name));
+  const ours = new Set(PAGES.map((page) => page.name)),
+    was = naming.says ?? new Map();
+  naming.says = new Map();
   for (const { mod, name, pane } of panes())
     if (mod === MOD && (!name || ours.has(name))) {
-      const says = pageOf(pageIn(pane))?.name ?? LIST;
-      if (name !== says)
+      const says = pageOf(pageIn(pane))?.name ?? LIST,
+        since = was.get(pane)?.says === says ? was.get(pane).since : now;
+      naming.says.set(pane, { says, since });
+      if (name !== says && (!name || now - since >= STAYS_MS))
         try {
           run("pane.rename", { pane, name: says });
         } catch {

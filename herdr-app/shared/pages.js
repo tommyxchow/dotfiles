@@ -5,7 +5,7 @@
 
 import { focused, machines, shared } from "herdr";
 import { panes, setShared, spaces } from "./one-read.js";
-import { tellKept, toldKept } from "./tell.js";
+import { tell, tellKept, told, toldKept, wake } from "./tell.js";
 
 export const MOD = "tc-docs";
 // Home to Activity, in the order the buttons stand. Docs is the list and any doc open from it.
@@ -26,6 +26,16 @@ export const gave = (tab, first = openedAs(tab)) => (shared(NAMED)?.[tab.id] ?? 
 
 // What the page was asked to show last (docs-open.js), and which page it's for: `pane`, or `key` for one about to be made.
 export const HANDOFF = "tc.docs.open";
+// Told like which page is up (`SHOWS`), and for the same reason, but never kept: after a restart nobody is waiting for it, and one saved later
+// would come over a newer one. What's in shared state is from a panel older than this one, so the newer of the two counts.
+export const request = () => {
+  const [now, written] = [told(HANDOFF), shared(HANDOFF)];
+  return (written?.at ?? 0) > (now?.at ?? 0) ? written : now;
+};
+export function makeRequest(want) {
+  tell(HANDOFF, want, { quiet: true });
+  wake(HANDOFF);
+}
 export const askedFor = (want) => want.page ?? (want.activity ? "activity" : "docs");
 
 // ---- which page is which
@@ -186,15 +196,16 @@ export function kept(all, pane) {
 
 // ---- what each page says of itself, by its pane
 
-// Which of the four it shows.
-const SHOWS = "tc.docs.shows";
+// Which of the four it shows. It's told to those that draw it, which `hear` it: the page buttons, the row of tabs and the strip over a
+// pane. Written, it had Herdr draw every panel in the window, 25ms of the 65 a press on a page's button took (2026-12-25).
+export const SHOWS = "tc.docs.shows";
 export function sayPage(pane, id) {
-  const all = shared(SHOWS) ?? {};
+  const all = toldKept(SHOWS) ?? {};
   if (all[pane] === id) return;
-  setShared(SHOWS, { ...stillThere(all), [pane]: id });
+  tellKept(SHOWS, { ...stillThere(all), [pane]: id });
 }
 // What it showed last, or null for one that never said.
-export const keptPage = (pane) => kept(shared(SHOWS), pane);
+export const keptPage = (pane) => kept(toldKept(SHOWS), pane);
 // One too new to have said is what it was made for, or else what its tab is called, as the command palette makes one.
 export const pageIn = (pane) => {
   const tab = pane && allPages().find((p) => p.pane === pane)?.tab;

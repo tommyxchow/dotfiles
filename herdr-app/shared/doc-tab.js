@@ -4,7 +4,7 @@
 import { shared } from "herdr";
 import { tellOrWrite, toldKept } from "./tell.js";
 import { DOC_LIST, NEEDS_DOCS, asksStill } from "./docs-page.js";
-import { HANDOFF, isFor, kept, stillThere } from "./pages.js";
+import { isFor, kept, request, stillThere } from "./pages.js";
 
 // A page's pane -> { path, title, away, left }: the doc in it, with neither on the list of docs, whether its tab is behind
 // another one, and the docs you went on from there while they asked, each with when it had asked.
@@ -56,7 +56,7 @@ export function docIn(pane, tab, alone) {
 }
 // One made a moment ago hasn't said yet, and is for what was asked last.
 function justAsked(pane) {
-  const want = shared(HANDOFF);
+  const want = request();
   return want?.path && want.key && Date.now() - want.at < NEW_MS && isFor(want, pane)
     ? { path: want.path, title: titleAt(want.path) }
     : null;

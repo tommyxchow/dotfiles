@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { find, findAll, focus_handle, host, loadMod, text } from "../../test/fake-host.mjs";
+import { find, findAll, focus_handle, host, loadMod, text, saidNow } from "../../test/fake-host.mjs";
 
 const SPACE = { id: "s1", active: true, folder: "/code/api", tabs: [{ id: "t1" }] };
 const PANE = { pane: "p1", tab: "t1", terminal: "k1", cwd: "/code/api", focused: true };
@@ -276,7 +276,7 @@ test("the + menu opens a page in a tab, and goes to the tab this space has for i
   ]);
   assert.deepEqual(await pick("docs", { panes, shared: shows, focused: { tab: "t3", pane: "p-t3" } }), []);
   // Docs is its list, there too, and not the doc it was left on.
-  assert.deepEqual([host.state.shared["tc.docs.open"].pane, host.state.shared["tc.docs.open"].path], ["p-t3", null]);
+  assert.deepEqual([saidNow["tc.docs.open"].pane, saidNow["tc.docs.open"].path], ["p-t3", null]);
 });
 
 test("a right click on a page's button lists where it can go, next to what, and where it is now", async () => {

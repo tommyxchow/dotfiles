@@ -13,6 +13,7 @@ import {
   saidOf,
   text,
   theme,
+  saidNow,
 } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -974,8 +975,8 @@ test("what Home shows is shared for a question on its own page in Docs too, and 
     { tell, told } = await loadMod("../shared/tell.js"),
     { ASKING } = await loadMod("../shared/home-data.js"),
     share = new HomeShare("test.asking", () => ({ items: [] }));
-  const shows = host.state.shared["tc.docs.shows"];
-  host.state.shared["tc.docs.shows"] = { t9: "docs" };
+  const shows = saidNow["tc.docs.shows"];
+  saidNow["tc.docs.shows"] = { t9: "docs" };
   tell(ASKING, { p9: Date.now() - 10 * 60_000 });
   share.tick(10_000);
   assert.equal(told("test.asking"), undefined, "a doc has no use for it, and that page closed long ago");
@@ -987,7 +988,7 @@ test("what Home shows is shared for a question on its own page in Docs too, and 
   assert.equal(told("test.asking").at, 20_000);
   share.tick(90_000, true, true);
   assert.equal(told("test.asking").at, 90_000);
-  host.state.shared["tc.docs.shows"] = shows;
+  saidNow["tc.docs.shows"] = shows;
 });
 test("the Inbox and Spaces aren't drawn again as the list of agents draws itself, only as it leaves them another height", async () => {
   const { side, cx } = await part("lists"),
@@ -1299,7 +1300,7 @@ test("what needs you is told as it changes also while no Home is on screen, so t
   tick();
   side.render(cx);
   assert.deepEqual(now(), ["41", "42"]);
-  host.state.shared["tc.docs.shows"] = {};
+  saidNow["tc.docs.shows"] = {};
   saveKept(true);
   const kept = host.state.shared[NEEDS];
   assert.equal(kept.open, 2);
@@ -1313,7 +1314,7 @@ test("what needs you is told as it changes also while no Home is on screen, so t
   assert.equal(homeData(NEEDS).at, at, "and nothing while it's the same");
   host.state.window = { ...host.state.window, visible: false };
   side.inbox.questions = [];
-  host.state.shared["tc.docs.shows"] = { t9: "home" };
+  saidNow["tc.docs.shows"] = { t9: "home" };
   tick(70_000);
   assert.deepEqual(now(), [], "nor does it wait for the window to be back");
   assert.equal(host.state.shared[NEEDS], kept, "and nobody sees a Home behind another app");
@@ -1344,7 +1345,7 @@ test("how an agent stands is told as it changes also while no Home is on screen"
     stands = () => homeData(WORK).agents.find(({ name }) => name === "nav").state;
   tick();
   assert.equal(stands(), "idle");
-  host.state.shared["tc.docs.shows"] = {};
+  saidNow["tc.docs.shows"] = {};
   saveKept(true);
   const kept = host.state.shared[WORK];
   assert.ok(kept);
@@ -1358,11 +1359,11 @@ test("how an agent stands is told as it changes also while no Home is on screen"
   };
   nav("working");
   tick();
-  host.state.shared["tc.docs.shows"] = { t9: "home" };
+  saidNow["tc.docs.shows"] = { t9: "home" };
   nav("blocked");
   tick();
   assert.equal(stands(), "blocked");
-  host.state.shared["tc.docs.shows"] = {};
+  saidNow["tc.docs.shows"] = {};
   nav("working");
   tick();
   assert.equal(stands(), "working");

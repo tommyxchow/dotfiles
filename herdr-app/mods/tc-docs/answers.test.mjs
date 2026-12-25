@@ -2,7 +2,8 @@ import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 import { paste } from "../../test/paste.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, nested, find, saidOf, icons, text, style } from "../../test/fake-host.mjs";
+import { writeFileSync } from "node:fs";
+import { host, loadMod, nested, find, saidOf, icons, text, style, saidNow } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -133,7 +134,7 @@ test("the sidebar's button opens the doc at its question, once the doc is drawn"
   docs.scrolls.get(KEY).content = 1e4;
   docs.me = "p";
   const ask = (question, at) => {
-    host.state.shared["tc.docs.open"] = { path: `${PLANS}/picks.md`, question, pane: docs.me, at };
+    saidNow["tc.docs.open"] = { path: `${PLANS}/picks.md`, question, pane: docs.me, at };
     docs.takeHandoff(cx);
     docs.arrive(cx);
   };
@@ -1181,6 +1182,18 @@ test("a doc saved twice in one second at the same size shows the second save, wh
   page.files["picks.md"] = PICKS.replace("Which direction?", "Which placement?");
   await page.docs.load(page.cx);
   assert.match(text(page.draw()), /Which placement\?/);
+});
+
+test("a file a link in a terminal passed on opens at its line, by the row that's always there", async () => {
+  await open();
+  const { command } = await rowOf(),
+    file = `${tempFolder("passed-on-").replace(/\\/g, "/")}/plan.md`;
+  writeFileSync(file, "# Plan");
+  host.state.exec = async () => ({ code: 0, stdout: "", stderr: "" });
+  await command(`file=${JSON.stringify({ path: file, line: 7, section: null })}`);
+  for (let i = 0; i < 50 && !saidNow["tc.docs.open"]; i++) await new Promise((done) => setTimeout(done, 10));
+  const { path, line } = saidNow["tc.docs.open"];
+  assert.deepEqual([path, line], [file, 7]);
 });
 
 test("Enter pressed on a doc's step doesn't mark done a newer request saved since", async () => {

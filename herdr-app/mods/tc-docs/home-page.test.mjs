@@ -15,6 +15,7 @@ import {
   text,
   theme,
   windowOf,
+  saidNow,
 } from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
 import { decidedLog } from "../../test/decided-log.mjs";
@@ -1167,11 +1168,11 @@ test("what shipped reads as the change and not as its CI run, once each, and ope
     "Live in 1h 30m",
   );
   page.click("shipped-a");
-  assert.deepEqual(host.state.shared["tc.docs.open"].activity, { id: "shipped/a", report: false });
+  assert.deepEqual(saidNow["tc.docs.open"].activity, { id: "shipped/a", report: false });
   for (const way of ["shipped-more", "shipped-name"]) {
-    host.state.shared["tc.docs.open"] = null;
+    saidNow["tc.docs.open"] = null;
     page.click(way);
-    assert.deepEqual(host.state.shared["tc.docs.open"].activity, { id: "shipped", report: false });
+    assert.deepEqual(saidNow["tc.docs.open"].activity, { id: "shipped", report: false });
   }
 });
 
@@ -1191,7 +1192,7 @@ test("what you decided says the question and then the pick, and a note alone sta
     "You decided2 todaySee all4AWhich font?Keep the serif5Which color?Something warmer",
   );
   page.click("decided-~/docs/f.md#4");
-  assert.equal(host.state.shared["tc.docs.open"].activity.id, "decided/d");
+  assert.equal(saidNow["tc.docs.open"].activity.id, "decided/d");
 });
 
 test("how many you decided today is one number, beside its heading and in Today", async () => {
