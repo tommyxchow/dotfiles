@@ -1280,6 +1280,11 @@ test("a failed push is there until one passes, and anything else that went wrong
   assert.match(text(page.at("section-wrong")).replace(/\s+/g, " "), new RegExp(long));
   const places = ["Pick 1", "Went wrong", "Agents", "Your requests"].map((words) => said.indexOf(words));
   assert.ok(places[0] < places[1] && places[1] < Math.min(places[2], places[3]), `${places}`);
+  assert.deepEqual(
+    page.it.rings.at.parts,
+    ["needs", "wrong", "asked"],
+    "and it counts for where the rings under it are",
+  );
 });
 
 test("until it knows what needs you, Home says none of it, and only once it gives up that it can't tell", async () => {
@@ -3841,6 +3846,30 @@ test("a section drawn again on its own says the same, and one whose facts change
   };
   assert.deepEqual(page.stale(), []);
   assert.match(text(page.at("section-loose")), /Renamed/);
+});
+
+test("with nothing beside it the wide column has the whole page", async () => {
+  const { SECTIONS } = await import("./home-page.js"),
+    its = { width: 1920, ...shared(CLEAR, work([agent("nav", "working")])) },
+    room = async () => {
+      let main = 0;
+      const page = await mod(its),
+        { part } = page.it;
+      page.it.part = function (t, view, ...rest) {
+        main = view.at.main;
+        return part.call(this, t, view, ...rest);
+      };
+      page.draw();
+      return main;
+    },
+    beside = await room(),
+    { side } = SECTIONS;
+  SECTIONS.side = [];
+  try {
+    assert.deepEqual([beside, await room()], [884, 884 + 52 + 360]);
+  } finally {
+    SECTIONS.side = side;
+  }
 });
 
 test("what a click on Home says goes from the row clicked before, in another section too", async () => {

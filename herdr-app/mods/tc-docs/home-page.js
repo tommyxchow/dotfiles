@@ -32,7 +32,7 @@ import { table } from "./home-table.js";
 import { commits, daysOf, hasCommits } from "./home-side.js";
 import { wrong } from "./home-wrong.js";
 import { HomeRings } from "./home-rings.js";
-import { LEAD, SECTION, SECTION_SHORT, layoutOf } from "./home-style.js";
+import { LEAD, SECTION, SECTION_SHORT, alone, layoutOf } from "./home-style.js";
 import { switchPx, switcher, textButton } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
 import { dayFacts } from "./shared/day-facts.js";
@@ -74,7 +74,7 @@ import { pretty } from "./shared/pretty.js";
 export const HOME = "home",
   AGENTS = "agents";
 // Home's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show, but for the lists (`isList`). `main` is
-// the wide column and `side` the one beside it. On a narrower page that one comes after it, as two halves while both fit. One a copy of
+// the wide column and `side` the one beside it, whose room it takes while that has none. On a narrower page that one comes after it, as two halves while both fit. One a copy of
 // this repo hides is left out. Each says something no other place does: what's told elsewhere is a page away and not here too.
 const kept = (parts) => parts.filter((part) => !CUSTOM.hide.home.includes(part.name));
 export const SECTIONS = {
@@ -98,8 +98,9 @@ export const SECTIONS = {
     commits,
   ]),
 };
-// Those with rings that turn, which come first.
-const RINGED = new Set([needs, asked]);
+// Those with rings that turn, and all that stands over one of them, whose height says where it is.
+const RINGED = new Set([needs, asked]),
+  MEASURED = new Set(SECTIONS.main.slice(0, SECTIONS.main.findLastIndex((part) => RINGED.has(part)) + 1));
 // What takes longest to draw, for its many squares, and seldom changes. It's a view of its own, drawn again only once what it's from is
 // another reading of the commits, or its room or the hour changes.
 const OWN = new Map([
@@ -678,7 +679,7 @@ export class HomePage {
         sections
           .map((part) => {
             const el = this.part(t, by, as(part), cx),
-              rings = el && RINGED.has(as(part)); // What turns on a board stands still there.
+              rings = el && MEASURED.has(as(part)); // What turns on a board stands still there.
             if (rings) drawn.push(part);
             const all = rings ? this.rings.over(t, part.name, el) : el;
             return over.includes(part) && part !== asked ? this.above(part, all) : all;
@@ -693,7 +694,6 @@ export class HomePage {
     // A board has the room of both columns, and so has what's over it. The rest comes under it, beside the side column as ever.
     const wide = at.two ? draw(over, { ...view, at: { ...at, main: at.both } }) : [],
       main = draw(SECTIONS.main.slice(at.two ? over.length : 0));
-    // Those with rings come first, so what's under them doesn't count.
     this.rings.at = {
       top: view.top,
       gap: at.short ? SECTION_SHORT : SECTION,
@@ -818,7 +818,9 @@ export class HomePage {
     if (!goesOn) this.rest.waits = false;
     const other = this.other.source(),
       shown = askedAs(other),
-      at = id === HOME && shown !== LIST ? boardAt(layoutOf(width, height), width) : layoutOf(width, height),
+      lies = layoutOf(width, height),
+      home = SECTIONS.side.length ? lies : alone(lies),
+      at = id !== HOME ? lies : shown === LIST ? home : boardAt(home, width),
       now = Date.now(),
       { data } = this,
       scroll = this.scrolls.get(id);
