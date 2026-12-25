@@ -112,12 +112,13 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   `home-pictures.js` finds the picture an agent saved for its card, in `card/` in a folder of its own, which `picture.mjs`
   writes from a `card` line in its list. The card at rest shows the whole of it too, smaller, and never with words over it. It's only ever the agent's own finished work (`after` and `by` in `card.json`), in one frame that's the same on every card, filled with the photo's own edge color (`framed`). They work out no agent or Inbox facts themselves: `tc-side` shares what its lists show under the two keys in
   `shared/home-data.js`, so Home and the sidebar can't disagree. Rows the open sidebar has in sight aren't said again there:
-  it shares their ids as `listed`, and `sidebarOpen` in `home-page.js` looks whether it's open. The usage bars read each
-  session's `limits` label. On a plan with no such windows,
+  it shares their ids as `listed`, and `sidebarOpen` in `home-page.js` looks whether it's open. The plan's use isn't on Home:
+  the card over the rings at the sidebar's foot has its bars (`shared/limit-bars.js`), read from each session's `limits` label. On a plan with no such windows,
   `herdr-app do "tc-docs.budget=300 month"` sets a month's dollars, `tc-docs.budget=300 500 month` what you aim for and the
   limit past it, `tc-docs.budget=250` a week's, and `tc-docs.budget=0` clears it. The spending comes from `token-spend --json`,
-  so it's this computer's Claude Code at list prices, and its pace counts Monday to Friday. `shared/usage.js` works out how each
-  bar stands and what it says, and `home-side.js` only draws it.
+  so it's this computer's Claude Code at list prices, and its pace counts Monday to Friday. `home-facts.js` still counts it while a page is on screen, for the ring.
+  `shared/usage.js` works out how each bar stands and what it says.
+  Your requests leaves out one a card at the top asks already: the Inbox says which those are (`carded` in `inbox.js`), so the headline's number and the list go by one answer.
 - **A day in Activity is its stories**, and `shared/stories.js` alone says what one is: a session's work in a day with what I asked of it and what
   I picked, titled with what came of the first thing I asked, or my own words where nothing says. The sidebar's rows are the same stories (`day-rows.js`). `PLACES` there lists the parts of the app a busy day is sorted by, by commit scope and then by word, so a
   new part gets a line there. A part opens with its biggest story, by how much I asked for in it, and only that one says more than a line. Every count
@@ -328,8 +329,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **How long an agent has been on its step is worked out in one place**, `tc-side/step-times.js`, and reaches every card as `time`.
   It keeps the last 40 lengths of a step and counts only time at work. It never says when a job will be done: past jobs were
   too uneven for that to hold.
-- **How an agent stands is said one way everywhere**: its state's mark, then the step and its count, like "Review 3 of 5", or the
-  state's name when no step is known. A one-off's step has no count. `statusWords` and `statusBlock` in `shared/steps-view.js` draw it, and the names and marks are in
+- **How an agent stands is said one way everywhere**: its state's mark, then the step and when it began, like "Review 7:40am", or the
+  state's name and since when. A step nobody saw begin has no time (`began` in `step-times.js`), since the last turn's would pass for it. The dots under it say which of the five it is. `statusWords` and `statusBlock` in `shared/steps-view.js` draw it, and the names and marks are in
   `shared/work-states.js`. A resting agent has no mark.
 - **What an agent is for comes from its `tc.goal` label**, one plain line HQ sets when it starts a worker, then its plan's title, then
   its pull request's. With none of them a card leads with the session's name, and nothing is guessed.
@@ -559,7 +560,7 @@ Every part can be left out. To change something:
 - **A doc kind:** `kinds`. The colors are lime, green, yellow, purple, teal and gray, and lime is the one no kind of ours has. `many` is its plural where an s isn't enough.
 - **A section you don't want:** `hide`. In the sidebar: `reviews`, `prs` (your pull requests), `pushes` (failed pushes), `folder`
   (not pushed yet), `activity`. On Home: `asked`, `reviews`, `loose` (work with no agent), `shipped`, `today`, `wrong`, `docs`,
-  `decided`, `usage`, `repos`, `commits`. What needs you, Spaces and the agents always show.
+  `decided`, `repos`, `commits`. What needs you and the agents always show, and Spaces once there are two or another computer.
 - **A panel of your own:** a folder `herdr-app/mods/<name>` with a `main.js` and a `mod.json` of `{ "place": "none" }`, then its name
   in `panels`. A name that doesn't start with `tc-` never meets one of ours. It can import from `./shared/` as ours do, so
   it looks like the rest, and it's hidden while the sidebar is folded.
