@@ -896,6 +896,15 @@ export const SWEEPS = [
     last: [{ name: "", what: "requests", args: [0], key: "home" }],
   },
   {
+    name: "Over your requests as a board",
+    page: "home",
+    x: [470, 1880],
+    y: [120, 1000],
+    of: ["tc-docs", "tc-docs rows"],
+    first: [HOME, { name: "", what: "run", args: ["tc-docs.requests=board"], key: "home" }],
+    last: [{ name: "", what: "run", args: ["tc-docs.requests=list"], key: "home" }],
+  },
+  {
     name: "Over the Agents page",
     page: "home",
     x: [470, 1880],

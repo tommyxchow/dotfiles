@@ -118,7 +118,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the three ways Agents has, cards, steps or a table (`home-table.js`),
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
   charts' colors, and `home-needs.js`, `home-cards.js`, `home-hq.js`, `home-steps.js`, `home-day.js` (what shipped, was decided and
-  went wrong), `home-asked.js` (Your requests, which HQ or a session keeps with `activity ask`, in a group for each place one can stand, in the order of `GROUPS`; one starts open when it needs you or holds something new to you, and `ByHand` keeps what you opened or closed; how many each shows is `ROWS.asked` in `home-style.js`), `asked-pictures.js` (the picture an open one shows), `home-docs.js`,
+  went wrong), `home-asked.js` (Your requests, which HQ or a session keeps with `activity ask`, in a group for each place one can stand, in the order of `GROUPS`; one starts open when it needs you or holds something new to you, and `ByHand` keeps what you opened or closed; how many each shows is `ROWS.asked` in `home-style.js`), `home-board.js` (the same requests as a board, and the switch), `asked-one.js` (one request, all it says and does, which the list and the board share), `asked-pictures.js` (the picture an open one shows), `home-docs.js`,
   `home-repos.js`, and `home-side.js` draw them. `SECTIONS` says
   where each section goes, so that's where one is moved or taken out: the narrow column's are in it twice, in `side`
   and in `halves` for where they sit two abreast. `commits.mjs` reads
@@ -630,6 +630,60 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   header's list of what tc changed current, since it is the license's notice
   and what resync diffs against. A badge change goes in
   `herdr-app/badge.mjs`, which `tc-side`'s spaces list and its agents' work run.
+
+## The board on Home
+
+Your requests show as a list or a board, by the switch at their heading. `herdr-app do tc-docs.requests=board` (or `list`, or `other`) picks one from outside. The files are in `mods/tc-docs`:
+
+- `board-view.js` draws any board from a source: its columns, and cards in one plain shape, `id`, `title`, `state`, `person`, `priority`, `kind`, `when`, `link`, `picture` and `note`. It knows nothing of what the work is.
+- `board-strip.js` has how wide a column is and how the board goes sideways.
+- `asked-board.js` makes your requests into a source, and `COLUMNS` there is which columns there are.
+- `board-source.js` makes one out of what a command prints.
+- `home-board.js` puts the board on Home, with the switch.
+
+For a board with about 90 requests and a second list, run `node herdr-app/photos-demo.mjs board <folder>` on the folder of an open demo window.
+
+### Another list on the board
+
+A computer can have a second list of work there, like the tickets of a tracker. Name a command in `~/.config/tc/board.json`, which is outside the repo:
+
+```json
+{ "name": "Tickets", "command": ["node", "/home/you/bin/tickets.mjs"] }
+```
+
+The switch then has Tickets too. The command prints JSON, with its columns in their order and its cards:
+
+```json
+{
+  "columns": [
+    { "id": "todo", "name": "To do", "mark": "next" },
+    { "id": "doing", "name": "In progress", "mark": "working" },
+    { "id": "done", "name": "Done", "mark": "done" }
+  ],
+  "cards": [
+    {
+      "id": "41",
+      "title": "Search finds nothing after a space at the end",
+      "state": "todo",
+      "person": "Sam",
+      "priority": "Urgent",
+      "kind": "Bug",
+      "when": "2026-12-25T14:00:00Z",
+      "link": "https://tickets.example.com/41",
+      "note": "Two customers wrote about it this week."
+    }
+  ]
+}
+```
+
+- A card needs `title` and `state`, a column's `id`. The rest is left out when it isn't known. `when` is when it last changed, and `picture` a picture in your home folder.
+- `mark` is `needs`, `working`, `waiting`, `next` or `done`, and goes without saying for a column that's none of them. Cards under `needs` are the brightest, and those under `done` the quietest and not counted.
+- It runs as Home comes up and every 10 minutes while you're there, never while the page is drawn, and gets 30 seconds. Its last answer is kept and shown with its age. When it fails, one quiet line says so, and Herdr's log has why.
+- What it prints is data. It's only shown, a link opens only when it's `http` or `https`, and none of it goes into a command or to an agent. The command runs as it's written, with no shell, so put a token where that program looks for one and never in this file.
+- A board has room for 500 cards. Past that the line beside the name says how many of them it shows.
+- With no file nothing runs, and the switch is List and Board.
+
+No tracker is named in this repo, and no adapter for one belongs in it.
 
 ## The type check
 

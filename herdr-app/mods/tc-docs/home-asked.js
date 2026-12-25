@@ -2,6 +2,7 @@
 // you asked keeps it, with one command for each change (`activity ask`, bin/activity.mjs). With none kept the section isn't there.
 // What waits for you leads it, but for what a card at the top of Home asks already (`requests` in home-page.js). Then comes what changed since you last looked, what's still open, and what was finished today. Every row does the
 // same when it's pressed: it unfolds, with what you said and when, all that came of it, and a button for each place it can take you (asked-one.js).
+// The same requests as a board are in asked-board.js.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -17,13 +18,22 @@ import { foldArrow, shy } from "./shared/motion.js";
 import { stateMark } from "./shared/work-states.js";
 import { placeOf } from "./shared/projects.js";
 import { rowsIn } from "./shared/row-views.js";
-import { tipOn } from "./shared/tip.js";
-import { isWorkedOn } from "./shared/at-work.js";
-import { askGroup } from "./shared/today.js";
-import { isPutAway } from "./shared/request-do.js";
 import { SETTLES } from "./shared/asked-settled.js";
-import { BUTTONS_GAP, LINE, MEDIUM, STANDS, WHOLE, knownIn, oneOf, sinceOf, standsNow } from "./asked-one.js";
-import { NEW, heading, pressable, section, unreadDot } from "./home-parts.js";
+import {
+  BUTTONS_GAP,
+  LINE,
+  MEDIUM,
+  STANDS,
+  WHOLE,
+  knownIn,
+  atWorkIn,
+  oneOf,
+  placeIn,
+  sinceOf,
+  standsNow,
+} from "./asked-one.js";
+import { NEW, pressable, section, unreadDot } from "./home-parts.js";
+import { askedHeading } from "./home-board.js";
 import { LEAD } from "./home-style.js";
 
 // A look lasts while Home is on screen in the window you're using, and going to a session and back within this is still
@@ -92,12 +102,8 @@ export const GROUPS = [
 ];
 const ENDED = ["today", "answers", "earlier"],
   STEP = 20;
-// One you put away waits for tomorrow, beside what waits for another date.
-// Once the sidebar has said who is at work (`atWork`), a request whose session isn't has a group of its own, as a pick has a line.
 function groupOf(ask, { looked, atWork = null }, now) {
-  if (!ask.settled && isPutAway(ask)) return "later";
-  const id = askGroup(ask, now);
-  if (id === "working" && atWork && !isWorkedOn(atWork, { by: ask.by, at: ask.at }, now)) return "waits";
+  const id = placeIn(ask, atWork, now);
   return ENDED.includes(id) && !ask.settled && looked.isNews(ask) ? "new" : id;
 }
 
@@ -225,10 +231,7 @@ export function asked(whole, view) {
 }
 function drawn(whole, view, rows = null) {
   const { looked, list, at } = view,
-    // None hops to another group under the pointer.
-    working = view.needs?.atWork && !view.needs.stale ? view.needs.atWork.join("\n") : null,
-    names = view.rest ? view.rest.keep("asked-at-work", working) : working,
-    by = { looked, atWork: names === null ? null : new Set(names.split("\n")) },
+    by = { looked, atWork: atWorkIn(view) },
     t = whole,
     moves = (id) => t.motion.folds.has(id) || Boolean(rows?.views.get(id)?.motion.folds.has(id)),
     kept = view.held.asks ?? view.requests,
@@ -239,7 +242,11 @@ function drawn(whole, view, rows = null) {
     },
     asks = list.settled.over(kept, view.requests, (number) => t.motion.folds.has(`asked-${number}-gone`));
   list.settled.look(view.cx, folds);
-  if (!asks.length) return null;
+  // With another list of work beside them the switch to that is here all the same.
+  if (!asks.length)
+    return view.askedAs?.other
+      ? section("asked", askedHeading(t, view, {}), div().text_color(t.dim).child("Nothing you asked for yet"))
+      : null;
   for (const id of [...list.hand.shuts.keys()]) if (!t.motion.folds.has(`asked-group-${id}`)) list.hand.closed(id);
   for (const number of [...list.whole])
     if (!list.open.has(number) && !moves(`asked-${number}`)) list.whole.delete(number);
@@ -498,14 +505,7 @@ function drawn(whole, view, rows = null) {
   const lay = view.rings?.lay("asked", t.motion, -APART) ?? ((_id, el) => el);
   const all = groups.flatMap(group);
   view.lists?.("asked", () => sizes);
-  return section(
-    "asked",
-    div()
-      .id("asked-heading")
-      .map(tipOn(t, "asked-heading", "What you asked for in chat, where it stands, and what came of it"))
-      .child(heading(t, "asked", "Your requests", openIn(groups))),
-    v_flex().mt(-PAD).mb(-APART).children(all),
-  )
+  return section("asked", askedHeading(t, view, { many: openIn(groups) }), v_flex().mt(-PAD).mb(-APART).children(all))
     .on_mouse_move(() => view.held.hold(kept))
     .on_hover((over, cx) => {
       if (over) view.held.hold(kept);

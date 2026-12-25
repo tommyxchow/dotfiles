@@ -1,0 +1,632 @@
+// Your requests as a board on Home, and another list of work on it, drawn whole through Docs.
+import "../../test/midday.mjs";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { find, findAll, host, loadMod, style, text } from "../../test/fake-host.mjs";
+import { homePage, later } from "../../test/home-pages.mjs";
+import { keepRows } from "../../test/kept-rows.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
+const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
+const { columnsIn, BoardStrip, GAP, LEAST, MOST } = await loadMod("tc-docs/board-strip.js");
+const { cardsIn, linkOf, namedIn, pictureIn } = await loadMod("tc-docs/board-source.js");
+
+const HOUR = 3_600_000,
+  CLEAR = { open: 0, older: 0, quiet: { kind: "clear", says: "Nothing needs you" }, items: [] };
+const want = (number, stands, ago = 2 * HOUR, more = {}) => ({
+  id: `ask-${number}`,
+  number,
+  stands,
+  title: `Ask ${number}`,
+  more: "",
+  by: "",
+  links: [],
+  asked: Date.now() - 9 * HOUR,
+  at: Date.now() - ago,
+  ...more,
+});
+const LOOKED = { "home.looked": JSON.stringify({ since: Date.now() - HOUR, at: Date.now() }) },
+  BOARD = { ...LOOKED, "home.asked": "board" };
+// Half of a 4K screen with the sidebar open, as the page has it.
+async function mod(list, { localStorage = BOARD, width = 1084, height = 1650, ...state } = {}) {
+  const held = { list },
+    page = await homePage({
+      shared: { [NEEDS]: { at: Date.now(), ...CLEAR }, [WORK]: { at: Date.now(), agents: [], loose: [] } },
+      localStorage,
+      width,
+      height,
+      ...state,
+    });
+  Object.defineProperty(page.it.log, "asks", { get: () => held.list, set() {} });
+  return { ...page, held };
+}
+const isCard = (n) => /^(asked-\d+|board-card-[^-]+)$/.test(n.elementId ?? ""),
+  // Each column's name with its count, and its cards.
+  columns = (page) =>
+    findAll(page.at("section-asked"), (n) => /^board-name-/.test(n.elementId ?? "")).map((n) => text(n)),
+  cards = (page, id) =>
+    findAll(page.at(`board-column-requests-${id}-box`) ?? page.at("section-asked"), isCard).map((n) => n.elementId);
+// Each one a swipe of its own, since one that began up or down stays that way.
+const wheel = (x, y, shift = false) => ({ delta: { x, y }, modifiers: { shift }, touch_phase: "started" });
+// What folds has gone from its place once the page's timers have run.
+const waited = (page) => {
+  const due = [];
+  page.cx.timer.after = (_ms, then) => due.push(then);
+  return () => {
+    for (let i = 0; i < 4; i++) for (const then of due.splice(0)) then(page.cx);
+    page.draw();
+  };
+};
+
+test("a column is never too narrow to read nor wider than its words need, and the next one shows a little", () => {
+  assert.deepEqual(columnsIn(1004, 40, 3), { fits: true, whole: 3, each: MOST }, "three have no reason to be wider");
+  for (const [room, beyond] of [
+    [1004, 40],
+    [560, 0],
+    [700, 12],
+    [1300, 76],
+  ]) {
+    const { fits, whole, each } = columnsIn(room, beyond, 7);
+    assert.equal(fits, false);
+    assert.ok(each >= LEAST, `${each} in ${room}`);
+    const peeks = room + beyond - whole * (each + GAP);
+    assert.ok(peeks >= 30, `${peeks} of the next one shows in ${room}`);
+  }
+  assert.equal(columnsIn(1004, 40, 7).whole, 4, "four on half of a 4K screen");
+  assert.deepEqual(columnsIn(200, 0, 3), { fits: false, whole: 1, each: 200 - 36 - GAP });
+  assert.deepEqual(columnsIn(2360, 76, 7), { fits: true, whole: 7, each: 323 > MOST ? MOST : 323 });
+});
+
+test("Home opens on the list, and keeps the board once it's picked", async () => {
+  const page = await mod([want(1, "next"), want(2, "working")], { localStorage: LOOKED });
+  assert.ok(page.at("asked-group-next"), "the list the first time");
+  assert.equal(page.at("board"), null);
+  page.click("asked-as-board");
+  assert.deepEqual(columns(page), ["Being worked on1", "Not started1"]);
+  assert.equal(localStorage.getItem("home.asked"), "board");
+  page.click("asked-as-list");
+  assert.ok(page.at("asked-group-next"));
+  assert.equal(page.at("board"), null);
+});
+
+test("each request is under where it stands, with what's new on top, and a column with nothing takes no room", async () => {
+  const page = await mod([
+    want(1, "needs-you"),
+    want(2, "working", 3 * HOUR),
+    want(3, "working", 0.5 * HOUR),
+    want(4, "next"),
+    want(5, "live", 0.2 * HOUR),
+    want(6, "answered", 2 * HOUR),
+  ]);
+  assert.deepEqual(columns(page), [
+    "Needs you1",
+    "Being worked on2",
+    "Not started1",
+    "Finished today1",
+    "Answered today1",
+  ]);
+  assert.deepEqual(cards(page, "working"), ["asked-3", "asked-2"]);
+  assert.equal(text(page.at("board-empty")), "Nothing in Waits for a date");
+});
+
+test("one whose session isn't at work waits for its turn, as in the list, once the sidebar has said who is", async () => {
+  const list = [want(1, "working", HOUR, { by: "nav" }), want(2, "working", 2 * HOUR, { by: "totals" })],
+    now = Date.now(),
+    shared = (more) => ({ [NEEDS]: { at: now, ...CLEAR, ...more }, [WORK]: { at: now, agents: [], loose: [] } });
+  assert.deepEqual(columns(await mod(list)), ["Being worked on2"]);
+  const page = await mod(list, { shared: shared({ atWork: ["nav"] }) });
+  assert.deepEqual(columns(page), ["Being worked on1", "Waiting their turn1"]);
+  assert.deepEqual(cards(page, "waits"), ["asked-2"]);
+});
+
+test("a card says what helps you pick the next one, and the rest once it's open", async () => {
+  const note = "Say which day it shows. It's the day it was first sent or the day you resent it.",
+    page = await mod([want(1, "needs-you", 2 * HOUR, { more: note }), want(2, "next")]);
+  const shut = text(page.at("asked-1")),
+    finish = waited(page);
+  assert.match(shut, /^Ask 1/);
+  assert.match(shut, /\d+:\d\d[ap]m$/, "the same time as the list has");
+  assert.doesNotMatch(shut, /Asked/);
+  page.click("asked-1");
+  assert.match(text(page.at("asked-1")), /Asked/);
+  page.click("asked-1");
+  finish();
+  assert.doesNotMatch(text(page.at("asked-1")), /Asked/);
+});
+
+test("what you do about one that needs you is in sight on its card, open or shut", async () => {
+  const copy = "mail.example.com TXT v=1",
+    page = await mod([
+      want(1, "needs-you", HOUR, { copy, links: ["https://domains.example.com/shop"] }),
+      want(2, "next", HOUR, { links: ["https://example.com/plan"] }),
+    ]);
+  assert.match(text(page.at("asked-1")), /Copy and open/);
+  assert.equal(page.at("asked-1-to"), null, "its link is where that goes");
+  assert.ok(page.at("asked-2-to"));
+  assert.doesNotMatch(text(page.at("asked-1")), /Not now/);
+  page.click("asked-1");
+  assert.match(text(page.at("asked-1")), /Copy and open.*Not now/);
+});
+
+test("an open card has your own words, as in the list", async () => {
+  const said = "can the menu stop jumping?",
+    page = await mod([
+      want(1, "needs-you", HOUR, { said, links: ["https://example.com/plan"] }),
+      want(2, "next", HOUR, { said }),
+    ]);
+  assert.doesNotMatch(text(page.at("asked-1")) + text(page.at("asked-2")), /You said/);
+  for (const id of ["asked-1", "asked-2"]) page.click(id);
+  assert.match(text(page.at("asked-1")), /Open.*Not now.*You said .*can the menu stop jumping\?/, "no button moves");
+  assert.match(text(page.at("asked-2")), /You said .*can the menu stop jumping\?/);
+});
+
+test("a card's link opens nothing the list wouldn't", async () => {
+  const links = ["http://example.com/x"],
+    page = await mod([want(1, "needs-you", HOUR, { links }), want(2, "next", HOUR, { links })]);
+  assert.equal(page.at("asked-1-to"), null);
+  assert.ok(page.at("asked-2-to"));
+});
+
+test("a card that leaves the board closes up as it last was", async () => {
+  const page = await mod([want(1, "next", HOUR, { more: "Two lines of it" }), want(2, "next"), want(3, "working")]),
+    due = [];
+  page.cx.timer.after = (_ms, then) => due.push(then);
+  assert.deepEqual(cards(page, "next"), ["asked-1", "asked-2"]);
+  page.held.list = [want(2, "next"), want(3, "working")];
+  page.draw();
+  assert.match(text(page.at("board-column-requests-next-box") ?? page.at("section-asked")), /Ask 1Two lines of it/);
+  for (let i = 0; i < 4; i++) for (const then of due.splice(0)) then(page.cx);
+  page.draw();
+  assert.deepEqual(cards(page, "next"), ["asked-2"]);
+});
+
+test("one that's settled goes for good without a word more from it", async () => {
+  const page = await mod([want(1, "next"), want(2, "next"), want(3, "working")], {
+    exec: async () => ({ code: 0, stdout: "", stderr: "" }),
+  });
+  page.cx.timer.after = () => {};
+  page.click("asked-1");
+  page.click("asked-1-drop");
+  assert.match(text(page.at("asked-1")), /Undo/);
+  for (let s = 1; s < 12; s++)
+    await later(s * 1000, async () => {
+      page.tick();
+      page.draw();
+    });
+});
+
+test("one that's worked on says so when its session waits for you", async () => {
+  const agent = { name: "nav", address: "nav", state: "blocked", steps: [] },
+    page = await mod([want(1, "working", HOUR, { by: "nav" }), want(2, "working", HOUR, { by: "pay" })]),
+    { requestsAs } = await loadMod("tc-docs/asked-board.js"),
+    says = (state) => {
+      const view = { ...page.it, crew: { all: [{ ...agent, state }] }, requests: page.held.list, held: { asks: null } };
+      const { cards, says } = requestsAs(view, "Your requests");
+      return cards.map((card) => says(card).state);
+    };
+  assert.deepEqual(says("blocked"), ["blocked", null]);
+  assert.deepEqual(says("working"), [null, null]);
+});
+
+test("a long title is cut at three lines and whole once the card is open", async () => {
+  const title = "Move every saved card and billing address to the new checkout tables, one country at a time, slowly "
+      .repeat(2)
+      .trim(),
+    page = await mod([want(1, "working", HOUR, { title }), want(2, "next")]);
+  assert.match(text(page.at("asked-1")), /…/);
+  page.click("asked-1");
+  assert.equal(text(page.at("asked-1")).replaceAll(" ", "").includes(title.replaceAll(" ", "")), true);
+});
+
+test("a long column shows its first ones and scrolls by itself for the rest, with only what's near in it", async () => {
+  const page = await mod(Array.from({ length: 40 }, (_, i) => want(i + 1, "next", (i + 2) * HOUR)));
+  const some = cards(page, "next").length;
+  assert.ok(some > 5 && some < 40, `${some} show`);
+  assert.equal(text(page.at("board-requests-next-all")), "Show all 40");
+  page.click("board-requests-next-all");
+  assert.ok(page.at("board-scroll-requests-next"));
+  const near = cards(page, "next").length;
+  assert.ok(near < 40, `${near} are drawn`);
+  // At its end the page goes on.
+  const scroll = page.it.board.whole.get("requests-next");
+  scroll.content = 4000;
+  scroll.viewport = 600;
+  let stopped = 0;
+  const turn = (y) => {
+    const { stop_propagation } = page.cx;
+    page.cx.stop_propagation = () => stopped++;
+    page.at("board-scroll-requests-next").handlers.on_scroll_wheel(wheel(0, y), page.cx);
+    page.cx.stop_propagation = stop_propagation;
+  };
+  turn(120);
+  assert.equal(stopped, 0, "up from its top is the page's");
+  turn(-120);
+  assert.equal(stopped, 1, "down is its own");
+  page.click("board-requests-next-less");
+  assert.equal(page.at("board-scroll-requests-next"), null);
+  assert.equal(cards(page, "next").length, some);
+});
+
+test("as many columns as can show all they have get a scroll, made before any draw", async () => {
+  const { Board } = await loadMod("tc-docs/board-view.js"),
+    board = new Board(),
+    { spare } = board,
+    many = spare.length;
+  for (let i = 0; i <= many; i++) board.showsAll(`c${i}`, true);
+  assert.equal(board.whole.size, many, "one more takes the first one's");
+  assert.equal(board.whole.has("c0"), false);
+  assert.equal(new Set(board.whole.values()).size, many);
+});
+
+test("a swipe and Shift with the wheel go sideways, and an ordinary wheel is the page's", () => {
+  const strip = new BoardStrip(),
+    cx = { stopped: 0, stop_propagation: () => cx.stopped++, notify() {}, timer: { after() {} }, spawn() {} };
+  strip.stands("requests", ["a", "b", "c", "d", "e", "f"], { whole: 4, pitch: 250 });
+  assert.equal(strip.wheel(wheel(0, -120), cx), false);
+  assert.deepEqual([strip.at, cx.stopped], [0, 0]);
+  strip.wheel(wheel(-125, 0), cx);
+  assert.ok(strip.at > 0);
+  assert.equal(cx.stopped, 1, "and the page stays where it is");
+  const was = strip.at;
+  strip.wheel(wheel(0, -125, true), cx);
+  assert.ok(strip.at > was, "Shift with the wheel");
+  strip.stands("requests", ["a", "b"], { whole: 4, pitch: 250 });
+  assert.equal(strip.wheel(wheel(-125, 0), cx), false, "with all of it in sight there's nowhere to go");
+});
+
+test("dragging the empty board moves it to a column's edge, and a press on a card never does", () => {
+  const strip = new BoardStrip(),
+    cx = { notify() {}, stop_propagation() {}, timer: { after() {} }, spawn() {} },
+    at = (x) => ({ position: { x, y: 0 }, pressed_button: "left" });
+  strip.stands("requests", ["a", "b", "c", "d", "e", "f"], { whole: 4, pitch: 250 });
+  strip.onCard = true;
+  strip.down(at(900), cx);
+  strip.drags(at(500), cx);
+  assert.equal(strip.at, 0);
+  strip.down(at(900), cx);
+  strip.drags(at(898), cx);
+  assert.equal(strip.at, 0, "a press that shakes a little is no drag");
+  strip.drags(at(700), cx);
+  assert.equal(strip.at, 200 / 250);
+  strip.up(cx);
+  assert.equal(strip.drag, null);
+  assert.equal(strip.first, "b", "it goes on to the nearest one");
+  strip.down(at(900), cx);
+  strip.drags({ ...at(400), pressed_button: null }, cx);
+  assert.equal(strip.drag, null, "let go outside the window");
+});
+
+test("the place is kept by its column when others come and go, and for the next time", () => {
+  localStorage.removeItem("home.board.at");
+  const cx = { notify() {}, timer: { after() {} }, spawn() {} },
+    all = ["a", "b", "c", "d", "e", "f"],
+    strip = new BoardStrip();
+  strip.stands("requests", all, { whole: 3, pitch: 250 });
+  strip.step(1, cx);
+  assert.deepEqual([strip.at, strip.first], [2, "c"]);
+  strip.moving = null;
+  strip.stands("requests", ["b", "c", "d", "e", "f"], { whole: 3, pitch: 250 });
+  assert.equal(strip.at, 1, "one that's gone from its left moves nothing in sight");
+  const again = new BoardStrip();
+  again.stands("requests", all, { whole: 3, pitch: 250 });
+  assert.equal(again.at, 2);
+  again.stands("other", ["x", "y", "z", "w"], { whole: 3, pitch: 250 });
+  assert.equal(again.at, 0, "another list has a place of its own");
+});
+
+test("a card that changes state opens in its new column as it closes in the old one, and nothing moves under the pointer", async () => {
+  const one = want(1, "next"),
+    page = await mod([one, want(2, "next"), want(3, "working")]);
+  assert.deepEqual(cards(page, "next"), ["asked-1", "asked-2"]);
+  const hovers = page.at("section-asked").handlers;
+  hovers.on_mouse_move({}, page.cx);
+  page.held.list = [{ ...one, stands: "working", at: Date.now() }, want(2, "next"), want(3, "working")];
+  assert.deepEqual(cards(page, "next"), ["asked-1", "asked-2"], "not while the pointer is on it");
+  hovers.on_hover(false, page.cx);
+  page.draw();
+  assert.ok(cards(page, "working").includes("asked-1"));
+  assert.deepEqual(columns(page), ["Being worked on2", "Not started1"]);
+});
+
+test("another project's columns don't stay for one that has nothing in them", async () => {
+  const { drawBoard, Board } = await loadMod("tc-docs/board-view.js"),
+    page = await mod([want(1, "next")]),
+    board = new Board(),
+    names = (of, state) => {
+      const source = {
+        id: "requests",
+        of,
+        name: "",
+        columns: [{ id: "a" }, { id: "b" }],
+        cards: [{ id: "1", title: "One", state }],
+      };
+      return drawBoard(page.it.t ?? {}, { board }, source, { room: 1000, left: 0, beyond: 40 }).all.map(
+        ({ name, id }) => id,
+      );
+    };
+  assert.deepEqual(names("shop", "a"), ["requests-a"]);
+  assert.deepEqual(names("shop", "b"), ["requests-a", "requests-b"], "one that empties keeps its place");
+  assert.deepEqual(names("billing", "b"), ["requests-b"]);
+});
+
+test("a column that empties while you're there keeps its place until you leave", async () => {
+  const page = await mod([want(1, "next"), want(2, "working")]);
+  assert.deepEqual(columns(page), ["Being worked on1", "Not started1"]);
+  page.held.list = [want(1, "working"), want(2, "working")];
+  assert.deepEqual(columns(page), ["Being worked on2", "Not started0"]);
+  assert.match(text(page.at("board")), /Nothing here/);
+  page.show("agents");
+  page.show("home");
+  assert.deepEqual(columns(page), ["Being worked on2"]);
+});
+
+test("a column and its cards are drawn again when what they say changes", async () => {
+  const page = await mod([want(1, "next"), want(2, "working"), want(3, "needs-you")]),
+    stale = keepRows(page.cx, page.it.views, () => page.draw());
+  assert.deepEqual(stale(), []);
+  for (const list of [
+    [want(1, "next", 2 * HOUR, { title: "Other words" }), want(2, "working"), want(3, "needs-you")],
+    [want(1, "next", 2 * HOUR, { more: "A note now" }), want(2, "working"), want(3, "needs-you")],
+    [want(1, "next", 2 * HOUR, { links: ["https://example.com/a"] }), want(2, "working"), want(3, "needs-you")],
+    [want(1, "next"), want(2, "working", HOUR, { by: "nav-flicker" }), want(3, "needs-you")],
+    [want(1, "working"), want(2, "working"), want(3, "needs-you")],
+  ]) {
+    page.held.list = list;
+    assert.deepEqual(stale(), [], JSON.stringify(list.map(({ title, more, stands }) => [title, more, stands])));
+  }
+});
+
+// ---- another list of work
+
+const TICKETS = {
+  columns: [
+    { id: "doing", name: "In progress", mark: "working" },
+    { id: "done", name: "Done", mark: "done" },
+  ],
+  cards: [
+    {
+      id: "1",
+      title: "Refunds go out twice",
+      state: "doing",
+      person: "Rosa Lind",
+      priority: "Urgent",
+      kind: "Bug",
+      when: "2026-12-20T10:00:00Z",
+      link: "https://tickets.example.com/1",
+      note: "Only on Fridays",
+    },
+    { id: "2", title: "A map of the parcel's way", state: "done" },
+  ],
+};
+function homeWith(file) {
+  const home = tempFolder("board-");
+  mkdirSync(`${home}/.config/tc`, { recursive: true });
+  if (file !== undefined)
+    writeFileSync(`${home}/.config/tc/board.json`, typeof file === "string" ? file : JSON.stringify(file));
+  return home;
+}
+const NAMED = { name: "Tickets", command: ["node", "/home/you/bin/tickets.mjs"] };
+// `answers` has what each run says, the last one for every run after it.
+async function other(file, answers = [TICKETS], { localStorage = BOARD, home = homeWith(file), ...more } = {}) {
+  const runs = [],
+    page = await mod([want(1, "next")], {
+      home,
+      localStorage,
+      exec: async (program, args, options) => {
+        if (!String(args[0]).includes("tickets")) return { code: 1, stdout: "", stderr: "no" };
+        runs.push([program, args, options]);
+        const said = answers.length > 1 ? answers.shift() : answers[0];
+        if (said instanceof Error) throw said;
+        return typeof said === "string"
+          ? { code: 0, stdout: said, stderr: "" }
+          : (said.code ?? 0)
+            ? said
+            : { code: 0, stdout: JSON.stringify(said), stderr: "" };
+      },
+      ...more,
+    });
+  page.tick();
+  await page.settle();
+  return { ...page, runs, home };
+}
+
+test("with no file nothing runs and there's no more to pick", async () => {
+  const page = await other(undefined);
+  assert.deepEqual(page.runs, []);
+  assert.equal(page.at("asked-as-other"), null);
+  for (const key of ["home.board.said", "home.board.named", "home.board.next"]) assert.ok(!localStorage.getItem(key));
+});
+
+test("the command in the file runs straight, and its cards fill the same board in its own columns", async () => {
+  const page = await other(NAMED);
+  assert.deepEqual(
+    page.runs.map(([program, args]) => [program, args]),
+    [["node", ["/home/you/bin/tickets.mjs"]]],
+  );
+  assert.ok(page.runs[0][2].timeout > 0, "one that hangs is given up");
+  assert.equal(text(page.at("asked-as-other")), "Tickets");
+  page.click("asked-as-other");
+  assert.deepEqual(columns(page), ["In progress1", "Done1"]);
+  const [card] = findAll(page.at("section-asked"), isCard);
+  assert.match(text(card), /^Refunds go out twiceUrgentOnly on FridaysRosa Lind/);
+  assert.match(text(page.at("section-asked")), /Checked \d/);
+  page.click(card.elementId);
+  assert.match(text(page.at(card.elementId)), /Bug, Urgent priority, with Rosa Lind/);
+  page.click(`${card.elementId}-go`);
+  assert.deepEqual(page.opened, ["https://tickets.example.com/1"]);
+});
+
+test("the last answer is kept with its age, and a run that fails is one quiet line", async () => {
+  const page = await other(NAMED, [TICKETS, { code: 1, stdout: "", stderr: "no network" }], {
+    localStorage: { ...BOARD, "home.asked": "other" },
+  });
+  assert.match(text(page.at("section-asked")), /Checked \d/);
+  await later(11 * 60_000, async () => {
+    page.tick();
+    await page.settle();
+    assert.equal(page.runs.length, 2);
+    assert.match(text(page.at("section-asked")), /Couldn't get these again\. They're from /);
+    assert.deepEqual(columns(page), ["In progress1", "Done1"]);
+  });
+  const kept = Object.fromEntries(
+    ["home.board.said", "home.board.named", "home.board.next"].map((key) => [key, localStorage.getItem(key)]),
+  );
+  const again = await other(NAMED, [new Error("gone")], {
+    localStorage: { ...BOARD, "home.asked": "other", ...kept },
+    home: page.home,
+  });
+  assert.deepEqual(columns(again), ["In progress1", "Done1"], "it's there from the start");
+});
+
+test("a command that fails from the start runs again when it's due, and not before", async () => {
+  const page = await other(NAMED, [new Error("no network"), new Error("no network"), TICKETS], {
+    localStorage: { ...BOARD, "home.asked": "other" },
+  });
+  assert.equal(page.runs.length, 1);
+  for (const s of [1, 2, 3, 30, 31, 300])
+    await later(s * 1000, async () => {
+      page.it.boards && (page.it.boards.here = Date.now());
+      page.tick();
+      await page.settle();
+    });
+  assert.ok(page.runs.length <= 2, `${page.runs.length} runs in five minutes`);
+  assert.match(text(page.at("section-asked")), /Couldn't get these/);
+});
+
+test("two Homes run it once between them and both show what it said", async () => {
+  const { OtherBoard } = await loadMod("tc-docs/board-source.js"),
+    home = homeWith(NAMED);
+  let runs = 0;
+  await other(NAMED, [TICKETS], {
+    home,
+    exec: async () => ({
+      code: 0,
+      stdout: JSON.stringify({ cards: [{ title: `Run ${++runs}`, state: "a" }] }),
+      stderr: "",
+    }),
+  });
+  const cx = { notify() {}, spawn: (work) => work(cx) },
+    pages = [new OtherBoard(), new OtherBoard()],
+    rest = () => new Promise((done) => setImmediate(done)),
+    was = runs;
+  for (let s = 0; s <= 25 * 60; s += 4)
+    await later(s * 1000, async () => {
+      for (const page of pages) {
+        page.tick(cx);
+        await rest();
+      }
+    });
+  assert.ok(runs - was <= 3, `${runs - was} runs in 25 minutes`);
+  assert.deepEqual(
+    pages.map((page) => page.source().cards[0].title),
+    [`Run ${runs}`, `Run ${runs}`],
+  );
+});
+
+test("a file that can't be read says what it needs, and runs nothing", async () => {
+  for (const file of [
+    "{",
+    { name: "Tickets" },
+    { name: "Tickets", command: "node tickets.mjs" },
+    { name: "T", command: [] },
+  ]) {
+    const page = await other(file, [TICKETS], { localStorage: { ...BOARD, "home.asked": "other" } });
+    assert.deepEqual(page.runs, []);
+    assert.match(text(page.at("section-asked")), /Couldn't read ~\/\.config\/tc\/board\.json/);
+  }
+});
+
+test("taking the file away takes the list and all that was kept of it", async () => {
+  const page = await other(NAMED, [TICKETS], { localStorage: { ...BOARD, "home.asked": "other" } });
+  assert.ok(localStorage.getItem("home.board.said"));
+  rmSync(`${page.home}/.config/tc/board.json`);
+  await later(30_000, async () => {
+    page.tick();
+    await page.settle();
+    assert.equal(page.at("asked-as-other"), null);
+    assert.deepEqual(columns(page), ["Not started1"], "your requests, still as a board");
+    assert.ok(!localStorage.getItem("home.board.said"));
+  });
+});
+
+test("what a command prints is only data, and what isn't a card is left out", () => {
+  for (const no of ["", "no", "[]", "{}", '{"cards":{}}', "null", 7, undefined]) assert.equal(cardsIn(no), null);
+  const { columns, cards } = cardsIn(
+    JSON.stringify({
+      columns: [{ id: "a", name: "A\u001b[2J\nb", mark: "constructor" }, null, 3, { name: "no id" }],
+      cards: [
+        {
+          id: 7,
+          title: `x${"y".repeat(900)}`,
+          state: "a",
+          link: "javascript:alert(1)",
+          picture: "/etc/a.png",
+          when: "soon",
+          extra: 1,
+        },
+        { id: 7, title: "the same id", state: "a" },
+        { title: "\u202egnirts", state: "new one" },
+        { title: "", state: "a" },
+        { title: "no state" },
+        "a string",
+      ],
+    }),
+  );
+  assert.deepEqual(columns, [
+    { id: "a", name: "A [2J b", mark: null },
+    { id: "new one", name: "new one", mark: null },
+  ]);
+  assert.equal(cards.length, 2);
+  assert.equal(cards[0].id, "7");
+  assert.equal(cards[0].title.length, 400);
+  assert.deepEqual([cards[0].link, cards[0].picture, cards[0].when, "extra" in cards[0]], [null, null, null, false]);
+  assert.equal(cards[1].title, "gnirts");
+  assert.equal(
+    cardsIn(JSON.stringify({ cards: Array.from({ length: 900 }, (_, i) => ({ id: i, title: "t", state: "a" })) })).cards
+      .length,
+    500,
+  );
+  assert.equal(
+    cardsIn(JSON.stringify({ cards: Array.from({ length: 900 }, (_, id) => ({ id, title: "t", state: "a" })) })).all,
+    900,
+  );
+  const twice = cardsIn(JSON.stringify({ cards: [1, 2, 3].map(() => ({ title: "Same words", state: "a" })) })).cards;
+  assert.equal(new Set(twice.map(({ id }) => id)).size, 3, "two with the same words and no id are two");
+  assert.equal(
+    cardsIn('\ufeff{"cards":[{"title":"One","state":"a"}]}').cards.length,
+    1,
+    "as an old PowerShell writes it",
+  );
+  assert.ok(namedIn('\ufeff{"name":"T","command":["node"]}').command);
+});
+
+test("only a web address is a link, and only a picture of your own is shown", () => {
+  for (const yes of ["https://a.example.com/x?y=1#z", "http://localhost:3000/"]) assert.equal(linkOf(yes), yes);
+  // The same one twice, since a pattern that keeps its place would let the second through.
+  for (const no of [
+    "file:///etc/passwd",
+    "javascript:x",
+    "ftp://a",
+    "https://",
+    "https:///x",
+    "https://a b",
+    "https://a\u202eb",
+    "https://a\u202eb",
+    "//a",
+    5,
+    null,
+  ])
+    assert.equal(linkOf(no), null, String(no));
+  assert.equal(pictureIn("~/a/b.png", "/home/you"), "/home/you/a/b.png");
+  assert.equal(pictureIn("C:\\Users\\you\\a.PNG", "C:\\Users\\you"), "C:/Users/you/a.PNG");
+  for (const no of [
+    "/etc/a.png",
+    "~/../x/a.png",
+    "~/a.svg",
+    "https://a/b.png",
+    "\\\\there\\c\\a.png",
+    "/home/you2/a.png",
+  ])
+    assert.equal(pictureIn(no, "/home/you"), null, no);
+  assert.deepEqual(namedIn(JSON.stringify(NAMED)), NAMED);
+});
