@@ -11,8 +11,13 @@
 // "**Takes away:**" says what goes, in red. One that says it can't be undone needs an answer of its own, so the button
 // that takes every recommended pick leaves it open. phone-picks.html is the page.
 //
+// The page holds a small copy of each picture, so it opens fast. The whole file goes in picks-pictures beside it, and
+// loads when the picture is tapped. A picture above the options whose caption starts with an option's letter, like
+// "a. Floating controls", goes under that option.
+//
 // One private page is used for every round, under one name, so a round never shows as a page of its own. Its address is
 // the one line in ~/.local/state/hq/picks-page.
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -78,6 +83,11 @@ export const PHONES = [
 
 const unstopped = (text) => text.trim().replace(/(?<!\.)\.$/, "");
 const isPicture = (block) => block?.kind === "image";
+// Whether a picture's caption opens with this option's letter, as in "a. Floating controls", "3a. Floating controls" or only "a".
+const isOf = (block, id, { letter }) => {
+  const [, number, own] = /^\W*([A-Z]{0,2}\d+)?([a-z])(?:[.):](?:\s|$)|$)/i.exec(block.alt ?? "") ?? [];
+  return isPicture(block) && own?.toLowerCase() === letter && (!number || number === id);
+};
 
 // The page's data and what was wrong with the doc. `shot` turns a picture's path into { src, alt }, or null.
 export function picksIn(text, shot) {
@@ -133,14 +143,14 @@ export function picksIn(text, shot) {
       title: inline(name),
       alone,
       why: about.map(drawn).join(""),
-      pictures: shots(about.filter(isPicture)),
+      pictures: shots(about.filter((block) => isPicture(block) && !options.some((o) => isOf(block, id, o)))),
       options: options.map((o, n) => ({
         letter: o.letter,
         name: inline(unstopped(o.label.text || o.shows || "")),
         said: prose(o.body.text),
         recommended: o.recommended,
         more: under[n].map(drawn).join(""),
-        pictures: shots(under[n].filter(isPicture)),
+        pictures: shots([...about.filter((block) => isOf(block, id, o)), ...under[n].filter(isPicture)]),
       })),
       after: rest.map(drawn).join(""),
       afterPictures: shots(rest.filter(isPicture)),
@@ -325,9 +335,16 @@ export async function tryPage(browser, file, { questions }) {
           )
         )
           await say(q.id, ["has a picture that doesn't open"]);
-        await press(".pic");
-        await looks(`${q.id}'s picture`);
-        await press("#shut");
+        // Every one is opened on the first phone, to see that its whole file is there.
+        const count = phone === PHONES[0] ? await js('document.querySelectorAll(".pic").length') : 1;
+        for (let n = 0; n < count; n++) {
+          await js(`document.querySelectorAll(".pic")[${n}].click()`);
+          await until('document.getElementById("pan").dataset.sharp !== "wait"');
+          if (await js('document.getElementById("pan").dataset.sharp === "no"'))
+            await say(q.id, ["has a picture whose whole file doesn't open"]);
+          await looks(`${q.id}'s picture`);
+          await press("#shut");
+        }
       }
       await press(".head");
       await looks(`${q.id} once picked`);
@@ -376,23 +393,54 @@ export async function tryPage(browser, file, { questions }) {
   return wrong;
 }
 
-// A picture no wider than this keeps its small print readable when it's opened larger, without a long wait on a phone.
-const WIDEST = 1600,
-  LIGHT = 300e3;
+// The copy the page holds is as sharp as a large iPhone's screen is wide, and a light picture is its own copy.
+const COPY = 1320,
+  LIGHT = 300e3,
+  PICTURES = "picks-pictures";
+// What one publish takes, with room left for the page (publish_files of the claude-artifacts tools: 64 MiB, 32 a file).
+const MOST = 55e6,
+  MOST_EACH = 32e6;
 async function smaller(browser, data) {
-  if (data.length < LIGHT || data.startsWith("data:image/svg")) return data;
+  if (data.length < LIGHT || data.startsWith("data:image/svg")) return null;
   const { id, cdp } = await browser.newPage();
   try {
     return await cdp.evaluate(
       `(async () => { const img = new Image(); img.src = ${JSON.stringify(data)}; await img.decode();
-      const by = Math.min(1, ${WIDEST} / img.naturalWidth), c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * by); c.height = Math.round(img.naturalHeight * by);
-      const draw = c.getContext("2d"); draw.fillStyle = "#100f0f"; draw.fillRect(0, 0, c.width, c.height); draw.drawImage(img, 0, 0, c.width, c.height); const out = c.toDataURL("image/jpeg", 0.88); return out.length < img.src.length ? out : img.src; })()`,
+      const by = Math.min(1, ${COPY} / img.naturalWidth), c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * by); c.height = Math.round(img.naturalHeight * by);
+      const draw = c.getContext("2d"); draw.fillStyle = "#100f0f"; draw.fillRect(0, 0, c.width, c.height); draw.drawImage(img, 0, 0, c.width, c.height); const src = c.toDataURL("image/jpeg", 0.85); return src.length < img.src.length ? { src, wide: img.naturalWidth } : null; })()`,
       60000,
     );
   } finally {
     cdp.close();
     await browser.closePage(id);
   }
+}
+// Gives each picture its small copy as `src`, and its whole file as `full` with how wide that is. One used twice is one file.
+async function split(browser, pictures, folder) {
+  const files = new Map(),
+    warnings = [];
+  let bytes = 0;
+  fs.rmSync(path.join(folder, PICTURES), { recursive: true, force: true });
+  for (const p of pictures) {
+    const [, kind, code] = /^data:image\/([a-z]+)[^,]*,([\s\S]*)$/.exec(p.src) ?? [],
+      copy = await smaller(browser, p.src);
+    if (!copy) continue;
+    const whole = Buffer.from(code, "base64"),
+      as = `${PICTURES}/${createHash("sha256").update(whole).digest("hex").slice(0, 16)}.${kind}`;
+    if (!files.has(as)) {
+      if (whole.length > MOST_EACH || bytes + whole.length > MOST) {
+        warnings.push(`only a small copy of a picture is on the page, since it takes more room than is left: ${p.alt}`);
+        Object.assign(p, copy, { small: true });
+        continue;
+      }
+      bytes += whole.length;
+      files.set(as, path.join(folder, as));
+      fs.mkdirSync(path.join(folder, PICTURES), { recursive: true });
+      fs.writeFileSync(files.get(as), whole);
+    }
+    Object.assign(p, copy, { full: as });
+  }
+  return { files: [...files].map(([as, file]) => ({ as, file })), warnings };
 }
 
 // Makes the page and tries it. `docs` and `chrome` are for the tests.
@@ -412,25 +460,30 @@ export async function phonePicks(
   picks.warnings.push(...left);
   const browser = await launchChrome(PHONES[0], chrome);
   try {
-    for (const q of picks.questions)
-      for (const p of [...q.pictures, ...q.afterPictures, ...q.options.flatMap((o) => o.pictures)])
-        p.src = await smaller(browser, p.src);
     fs.mkdirSync(path.dirname(out), { recursive: true });
+    const all = picks.questions.flatMap((q) => [
+      ...q.pictures,
+      ...q.options.flatMap((o) => o.pictures),
+      ...q.afterPictures,
+    ]);
+    const { files, warnings } = await split(browser, all, path.dirname(out));
+    picks.warnings.push(...warnings);
     fs.writeFileSync(out, htmlFor(picks));
-    return { ...picks, to: out, wrong: await tryPage(browser, out, picks) };
+    return { ...picks, to: out, files, wrong: await tryPage(browser, out, picks) };
   } finally {
     await browser.close();
   }
 }
 
 // What HQ needs to put the page up and send its link.
-export function report({ to, questions }, address = ADDRESS) {
+export function report({ to, files = [], questions }, address = ADDRESS) {
   let url = null;
   try {
     url = fs.readFileSync(address, "utf8").trim() || null;
   } catch {}
   return [
-    `attach: ${to}`,
+    `attach: ${to} as index.html`,
+    ...files.map(({ file, as }) => `attach: ${file} as ${as}`),
     `title: ${TITLE}`,
     url ? `update: ${url}` : `new: no page yet. Publish one with {"db":{}}, then save its address in ${address}`,
     `link: ${linkFor(questions, url ?? "<its address>")}`,

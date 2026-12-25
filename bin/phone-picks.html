@@ -66,7 +66,7 @@ pre{overflow-x:auto;background:var(--card);border-radius:12px;padding:12px 14px;
 .head b{margin-right:4px}.rec{color:var(--green);font-size:.88rem;white-space:nowrap}
 .own b{font-weight:400}
 .picked{background:var(--on)}.picked .mark{background:var(--blue);color:var(--on-blue)}.picked .said,.picked .said p{color:var(--on-dim)}
-h1+.opt{margin-top:18px}main>.pic{margin-bottom:18px}
+h1+.opt{margin-top:18px}main>.pic{margin-bottom:18px}main>.pic:has(+.cap){margin-bottom:12px}
 .opt .pic{padding:0 8px 8px}.more-of{padding:0 16px 14px 14px;color:var(--dim);font-size:.94rem}.more-of>:last-child{margin-bottom:0}.more-of pre{background:var(--bg);color:var(--ink)}.after{color:var(--dim);margin:18px 0 0}.row p{margin:0}
 .note{padding:0 8px 8px}
 /* 16px or more, or an iPhone zooms the page in when you tap it. Plain wrapping, so words already typed stay on their line. */
@@ -75,7 +75,8 @@ textarea::placeholder{color:var(--dim);opacity:1}
 .pic{position:relative;display:block;width:100%;margin:0 0 12px}.opt .pic{margin:0}
 .pic img{display:block;width:100%;height:auto;max-height:46vh;object-fit:cover;object-position:top;border-radius:12px}.opt .pic img{border-radius:8px}
 .pic::after{content:"";position:absolute;inset:0 0 0;border-radius:12px;box-shadow:inset 0 0 0 1px light-dark(#0000001a,#ffffff1a);pointer-events:none}.opt .pic::after{inset:0 8px 8px;border-radius:8px}
-.pic span{position:absolute;right:8px;bottom:8px;display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--bg);color:var(--ink)}.opt .pic span{right:14px;bottom:14px}
+.pic span{position:absolute;right:8px;bottom:8px;display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--card);box-shadow:0 0 0 1px var(--line);color:var(--ink)}
+.cap{color:var(--dim);font-size:.88rem;margin:-6px 0 16px}.opt .pic span{right:14px;bottom:14px}
 
 .rows{background:var(--card);border-radius:16px;overflow:clip;margin:16px 0}
 .row{display:grid;grid-template-columns:1.65rem minmax(0,1fr) auto;gap:0 12px;align-items:start;width:100%;text-align:left;padding:13px 14px;transition:background-color .12s}
@@ -113,8 +114,11 @@ footer{padding-top:6px}footer button{min-height:44px}#text{margin-top:6px;border
 
 dialog{border:0;padding:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;background:var(--bg);color:inherit}
 dialog[open]{animation:in .2s var(--out)}@keyframes in{from{opacity:0;transform:scale(.97)}}
-#pan{height:100%;overflow:auto;overscroll-behavior:contain;display:grid;padding:60px 0 var(--room)}
-#pan img{width:100%;height:auto;margin:auto;cursor:zoom-in}#pan.near img{width:auto;max-width:none;cursor:zoom-out}
+/* The page's own pinch zoom, since an app that shows the page may turn the phone's off. */
+#pan{touch-action:pan-x pan-y;height:100%;overflow:auto;overscroll-behavior:contain;display:grid;padding:60px 0 var(--room)}
+/* `--whole` is how wide a wide picture may be to show whole on a phone that is on its side. */
+#pan img{width:100%;max-width:var(--whole);height:auto;margin:auto;cursor:zoom-in}#pan.near img{width:auto;max-width:none;cursor:zoom-out}
+#sharp{position:absolute;inset:auto calc(16px + var(--side)) var(--room);width:fit-content;margin:0 auto;z-index:1;font-size:.88rem;line-height:1.35;pointer-events:none}#sharp:not(:empty){padding:10px 14px;border-radius:12px;background:var(--card);box-shadow:0 0 0 1px var(--line)}
 #shut{position:absolute;top:8px;right:calc(12px + var(--side));z-index:1;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--card)}
 @media(prefers-reduced-motion:reduce){*,::before,::after{transition-property:opacity,color,background-color!important}button:active{transform:none!important}@keyframes in{from{opacity:0}}}
 </style></head><body>
@@ -123,7 +127,7 @@ dialog[open]{animation:in .2s var(--out)}@keyframes in{from{opacity:0;transform:
 <main id="main"></main>
 <div id="end"><div id="text" hidden></div><p id="said" role="status"></p><footer><button id="back"></button><button id="next"></button></footer></div>
 </div>
-<dialog id="big" aria-label="Picture"><button id="shut" aria-label="Close"><svg viewBox="0 0 256 256" aria-hidden="true"><!-- icon x --><path d="M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z"/></svg></button><div id="pan"><img alt=""></div></dialog>
+<dialog id="big" aria-label="Picture"><p id="sharp" role="status"></p><button id="shut" aria-label="Close"><svg viewBox="0 0 256 256" aria-hidden="true"><!-- icon x --><path d="M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z"/></svg></button><div id="pan"><img alt="" decoding="sync"></div></dialog>
 <script type="application/json" id="data">__DATA__</script>
 <script>
 {
@@ -217,10 +221,12 @@ function foot() {
   }
   next.className = go ? "go" : ""; next.disabled = off;
 }
-const pics = (list = []) => list.map((p) => `<button class="pic" aria-label="Open the picture larger${p.alt ? `: ${esc(p.alt)}` : ""}"><img src="${p.src}" alt="${esc(p.alt)}"><span>${LARGER}</span></button>`).join("");
+// Several above the options say what each one is, since only one of them may be how it looks today.
+const named = (list) => list.map((p) => pics([p]) + (list.length > 1 && p.alt ? `<p class="cap">${esc(p.alt)}</p>` : "")).join("");
+const pics = (list = []) => list.map((p) => `<button class="pic" aria-label="Open the picture larger${p.alt ? `: ${esc(p.alt)}` : ""}"><img src="${p.src}" alt="${esc(p.alt)}"${p.full ? ` data-full="${esc(p.full)}" data-wide="${p.wide}"` : p.small ? " data-small" : ""}><span>${LARGER}</span></button>`).join("");
 function question(q) {
   const options = q.options.map((o) => `<div class="opt" data-l="${o.letter}"><button class="head"><span class="mark">${o.letter.toUpperCase()}</span><span><b>${o.name}</b>${o.recommended ? ' <span class="rec">Recommended</span>' : ""}${o.said ? `<div class="said">${o.said}</div>` : ""}</span></button>${o.more ? `<div class="more-of">${o.more}</div>` : ""}${pics(o.pictures)}</div>`).join("");
-  return `<h1><span class="n">${q.id}</span>${q.title}</h1>${q.why ? `<div class="why">${q.why}</div>` : ""}${pics(q.pictures)}${options}<div class="opt own" data-l="own"><button class="head"><span class="mark">${PEN}</span><span><b>Something else</b></span></button></div>${q.after ? `<div class="after">${q.after}</div>` : ""}${pics(q.afterPictures)}`;
+  return `<h1><span class="n">${q.id}</span>${q.title}</h1>${q.why ? `<div class="why">${q.why}</div>` : ""}${named(q.pictures)}${options}<div class="opt own" data-l="own"><button class="head"><span class="mark">${PEN}</span><span><b>Something else</b></span></button></div>${q.after ? `<div class="after">${q.after}</div>` : ""}${pics(q.afterPictures)}`;
 }
 function list() {
   const open = left(), easy = open.filter((q) => !q.alone && q.options.some((o) => o.recommended));
@@ -317,24 +323,69 @@ area.onblur = () => { typing = setTimeout(typed, 200, false); };
 const seen = window.visualViewport;
 seen?.addEventListener("resize", () => { const keys = seen.scale === 1 && innerHeight - seen.height > 120; root.classList.toggle("keys", keys); $("app").style.height = keys ? `${seen.height}px` : ""; });
 
-// Filling the width is hardly larger for a wide picture, so one opens near already, from its left. A tap goes between the two.
+// Filling the width is hardly larger for a wide picture, so one opens near already, from its top left. A tap goes between the two.
 function larger(img) {
   const to = $("pan").firstChild; to.src = img.src; to.alt = img.alt;
-  $("pan").className = ""; to.style.width = ""; $("big").showModal();
-  if (to.offsetHeight < innerHeight * .4) near(to);
-  $("pan").scrollTo(0, $("pan").scrollTop);
+  // How wide the whole picture is, in its own pixels.
+  to.dataset.wide = img.dataset.wide ?? img.naturalWidth;
+  const ratio = img.naturalWidth / img.naturalHeight;
+  to.style.setProperty("--whole", ratio > 1 ? `calc((100dvh - 60px - var(--room)) * ${ratio})` : "none");
+  zoom(to); $("big").showModal();
+  if (to.offsetHeight < innerHeight * .4) near(to, 0, 0);
+  sharpen(to, img.dataset.full, "small" in img.dataset);
 }
+// The small copy shows at once, and the whole file takes its place in the same spot when it's here.
+let opened = 0;
+async function sharpen(to, full, small) {
+  const mine = ++opened, tell = (state, words) => { $("pan").dataset.sharp = state; $("sharp").textContent = words; };
+  if (!full) return tell("yes", small ? "The full picture is too big for this page, so this is a smaller copy." : "");
+  tell("wait", "");
+  const slow = setTimeout(() => { if (mine === opened) $("sharp").textContent = "Loading the full picture"; }, 400);
+  const whole = new Image(); whole.src = full;
+  const came = await whole.decode().then(() => true, () => false);
+  clearTimeout(slow);
+  if (mine !== opened) return;
+  if (came) to.src = full;
+  tell(came ? "yes" : "no", came ? "" : "The full picture didn't load, so this one is blurry. Close it and open it again to retry.");
+}
+const zoom = (img, wide) => { $("pan").className = wide ? "near" : ""; img.style.width = wide ? `${wide}px` : ""; };
 // At least twice as big, and up to every pixel it has, with the spot you tapped kept in the middle.
 function near(img, x = 0, y = .5) {
   const wide = img.offsetWidth;
-  $("pan").classList.add("near"); img.style.width = `${Math.max(wide * 2, Math.min(img.naturalWidth, wide * 4))}px`;
+  zoom(img, Math.max(wide * 2, Math.min(img.dataset.wide, wide * 4)));
   $("pan").scrollTo(x * img.offsetWidth - innerWidth / 2, y * img.offsetHeight - innerHeight / 2);
 }
+// Two fingers: what's between them stays there, from the width of the screen up to every pixel the picture has.
+// The finger that stays down goes on moving the picture, which the phone no longer does by itself.
+let pinch = null, last = null;
+const between = ([a, b]) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, apart: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1 });
+function pinched(e) {
+  if (e.touches.length !== 2) {
+    const one = e.touches.length === 1 && (pinch || last) && e.touches[0];
+    pinch = null;
+    if (one && last) { e.preventDefault(); $("pan").scrollBy(last.x - one.clientX, last.y - one.clientY); }
+    last = one ? { x: one.clientX, y: one.clientY } : null;
+    return;
+  }
+  e.preventDefault();
+  const img = $("pan").firstChild, at = between(e.touches), box = img.getBoundingClientRect();
+  if (!pinch) {
+    // As wide as it is when it isn't zoomed.
+    const now = img.style.width, near = $("pan").className;
+    zoom(img); pinch = { fit: img.offsetWidth }; $("pan").className = near; img.style.width = now;
+    Object.assign(pinch, { apart: at.apart, wide: box.width, x: (at.x - box.left) / box.width, y: (at.y - box.top) / box.height });
+  }
+  const { fit } = pinch, wide = Math.min(pinch.wide * at.apart / pinch.apart, Math.max(img.dataset.wide, fit * 4));
+  zoom(img, wide > fit * 1.02 && wide);
+  const now = img.getBoundingClientRect();
+  $("pan").scrollBy(now.left + pinch.x * now.width - at.x, now.top + pinch.y * now.height - at.y);
+}
+for (const kind of ["touchstart", "touchmove", "touchend", "touchcancel"]) $("pan").addEventListener(kind, pinched, { passive: false });
 $("shut").onclick = () => $("big").close();
 $("pan").onclick = (e) => {
   const img = $("pan").firstChild;
   if (e.target !== img) return $("big").close();
-  if ($("pan").classList.contains("near")) { $("pan").className = ""; img.style.width = ""; return; }
+  if ($("pan").classList.contains("near")) return zoom(img);
   const box = img.getBoundingClientRect();
   near(img, (e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
 };

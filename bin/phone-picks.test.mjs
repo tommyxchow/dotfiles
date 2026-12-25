@@ -103,6 +103,124 @@ test("a picture under an option is that option's, and one after the last only wh
   assert.deepEqual([after.options.map((o) => o.pictures.length), after.afterPictures.length], [[0, 0], 1]);
 });
 
+test("a picture above the options that's captioned with a letter goes under that option", () => {
+  const { pictures, options } = read(
+    "## 3. Which look?\n\n![All of them](all.svg)\n\n![Today](today.svg)\n\n![a. Floating controls](a.svg)\n\n![b. Quiet frame](b.svg)\n\n![d. Not an option](d.svg)\n\n- **a. Floating controls.** Recommended: newer.\n- **b. Quiet frame.**\n- **c. Today's look.**",
+  ).questions[0];
+  assert.deepEqual(
+    [pictures.map((p) => p.alt), options.map((o) => o.pictures.map((p) => p.alt))],
+    [
+      ["All of them", "Today", "d. Not an option"],
+      [["a. Floating controls"], ["b. Quiet frame"], []],
+    ],
+  );
+});
+
+test("a caption can be only the letter, or have the question's number before it, but not another's", () => {
+  const { pictures, options } = read(
+    "## 3. Which look?\n\n![3a. One](1.svg)\n\n![b.](2.svg)\n\n![4b. Of another](3.svg)\n\n- **3a. One.**\n- **3b. Two.**",
+  ).questions[0];
+  assert.deepEqual(
+    [pictures.map((p) => p.alt), options.map((o) => o.pictures.map((p) => p.alt))],
+    [["4b. Of another"], [["3a. One"], ["b."]]],
+  );
+});
+
+test("a picture too big to put beside the page opens as a copy that says so", async () => {
+  const p = await open(TRIP, { before: "" });
+  await p.next();
+  await p.js('document.querySelector(".pic img").dataset.small = ""');
+  await p.press(".pic");
+  assert.match(await p.says("#sharp"), /too big/);
+  const { questions } = read(TRIP);
+  questions[1].pictures[0].small = true;
+  assert.match(htmlFor({ questions, settled: [] }), /"small":true/);
+});
+
+test("the words after an option's name don't start with the comma that joined them", async () => {
+  const p = await open("## 3. Live now?\n\n- **a. Yes.**\n- **b. One more review first**, then live.");
+  assert.deepEqual(
+    [await p.says("[data-l=b] b"), await p.says("[data-l=b] .said")],
+    ["One more review first", "Then live."],
+  );
+});
+
+// A real picture file with too much in it to be light.
+async function photo(file, wide, high) {
+  const p = await open(TRIP);
+  const data = await p.js(
+    `(() => { const c = document.createElement("canvas"); c.width = ${wide}; c.height = ${high}; const d = c.getContext("2d"), all = d.createImageData(${wide}, ${high}); for (let i = 0, n = 7; i < all.data.length; i++) { n = (n * 48271) % 2147483647; all.data[i] = i % 4 === 3 ? 255 : 90 + (n & 15); } d.putImageData(all, 0, 0); return c.toDataURL("image/png"); })()`,
+  );
+  p.cdp.close();
+  fs.writeFileSync(file, Buffer.from(data.split(",")[1], "base64"));
+}
+
+test("a picture opens as its whole file, zooms under two fingers, and says so when only the small copy is there", async () => {
+  const docs = path.join(home, "big"),
+    doc = path.join(docs, "Picks.md");
+  fs.mkdirSync(docs, { recursive: true });
+  await photo(path.join(docs, "wide.png"), 2400, 1500);
+  fs.writeFileSync(doc, "# Picks\n\n## 3. Which?\n\n![Both](wide.png)\n\n- **a. One.**\n- **b. Two.**");
+  const made = await phonePicks(doc, { docs, folder: docs }),
+    whole = fs.readFileSync(path.join(docs, "wide.png"));
+  assert.deepEqual([made.wrong, made.warnings, made.files.length], [[], [], 1]);
+  assert.ok(whole.equals(fs.readFileSync(made.files[0].file)), "the file itself, not a copy made worse");
+  assert.match(report(made, "none"), new RegExp(`^attach: .+ as ${made.files[0].as}$`, "m"));
+
+  const page = await onPhone(browser, made.to, PHONES[0], { still: true }),
+    { js, press, until, cdp } = page,
+    state = 'document.getElementById("pan").dataset.sharp',
+    wide = () => js('document.querySelector("#pan img").getBoundingClientRect().width');
+  assert.equal(await js('document.querySelector(".pic img").naturalWidth'), 1320);
+  await press(".pic");
+  await until(`${state} === "yes"`);
+  assert.equal(await js('document.querySelector("#pan img").naturalWidth'), 2400);
+  assert.equal(await js('document.querySelector("#pan img").getBoundingClientRect().top'), 60, "it opens at its top");
+
+  const touch = (type, ...at) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
+  // What's under the middle of the fingers, as a part of the picture.
+  const under = (x, y) =>
+    js(
+      `(() => { const b = document.querySelector("#pan img").getBoundingClientRect(); return [(${x} - b.left) / b.width, (${y} - b.top) / b.height]; })()`,
+    );
+  // A wide picture opens at twice the screen or more, so there is less room to grow than to shrink.
+  const before = await wide(),
+    spot = await under(220, 400);
+  await touch("touchStart", [190, 400], [250, 400]);
+  await touch("touchMove", [187, 400], [253, 400]);
+  await touch("touchMove", [182.5, 400], [257.5, 400]);
+  assert.ok(Math.abs((await wide()) - before * 1.25) < 2, `${await wide()} from ${before}`);
+  (await under(220, 400)).forEach((part, i) => assert.ok(Math.abs(part - spot[i]) < 0.01, `${part} from ${spot[i]}`));
+  await touch("touchMove", [218, 400], [222, 400]);
+  assert.equal(await wide(), 440, "back to the width of the screen");
+  await touch("touchMove", [120, 400], [320, 400]);
+  // The finger that stays down after a pinch carries on moving the picture.
+  const scrolled = () => js('document.getElementById("pan").scrollLeft'),
+    from = await scrolled();
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [{ x: 320, y: 400, id: 1 }] });
+  await touch("touchMove", [100, 400]);
+  await touch("touchMove", [70, 400]);
+  assert.ok(Math.abs((await scrolled()) - from - 50) < 2, `${await scrolled()} from ${from}`);
+  await touch("touchEnd");
+  await press("#shut");
+
+  // On its side the whole picture fits, clear of the camera.
+  const side = await onPhone(browser, made.to, PHONES[4], { still: true });
+  await side.press(".pic");
+  const box = await side.js(
+    '(() => { const b = document.querySelector("#pan img").getBoundingClientRect(); return [b.left, b.bottom]; })()',
+  );
+  assert.ok(box[0] > 30 && box[1] <= PHONES[4].height - PHONES[4].top - PHONES[4].home, String(box));
+
+  fs.rmSync(made.files[0].file);
+  await page.load();
+  await press(".pic");
+  await until(`${state} === "no"`);
+  assert.match(await js('document.getElementById("sharp").textContent'), /didn't load/);
+  assert.ok((await tryPage(browser, made.to, made)).some((what) => /whole file doesn't open/.test(what)));
+});
+
 test("a takes-away line counts wherever it starts, and is marked in red", () => {
   for (const line of ["The second hotel.\n**Takes away:** the pool.", "- **Takes away:** the pool.", null]) {
     const options = "- **a. Yes.** Recommended: it's old.\n- **b. No.**";
@@ -355,6 +473,6 @@ test("a doc becomes a page, and what's printed says where it goes, before and af
   fs.writeFileSync(address, "https://example.com/page\n");
   assert.equal(
     report(made, address),
-    `attach: ${out}\ntitle: Phone picks\nupdate: https://example.com/page\nlink: **[Answer 3 questions (about a minute)](https://example.com/page)**`,
+    `attach: ${out} as index.html\ntitle: Phone picks\nupdate: https://example.com/page\nlink: **[Answer 3 questions (about a minute)](https://example.com/page)**`,
   );
 });

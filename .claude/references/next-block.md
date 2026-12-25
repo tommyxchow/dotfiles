@@ -27,7 +27,7 @@ Next (reply 4a or 4b)
 
 **On my phone, more than three open choices, or one that needs a picture, go on a page I tap through.** Write them in the picks doc as usual, since `phone-picks <doc.md> <your scratchpad folder>` makes the page from it and tries it. The artifact tools attach a file only from a folder you may read, and `~/docs` isn't one. Then:
 
-- **Put the file on its `attach:` line at the address it prints**, with the claude-artifacts tools, as that page's `index.html`. Every round updates the same private page, so nothing piles up. When it prints no address, or the page there is gone, publish one new private page with the `checklist` icon, declare `{"db":{}}` on it, and save its address in the file it names.
+- **Put every file it prints on an `attach:` line at the address it prints**, each at the path after `as`, in one `publish_files` call of the claude-artifacts tools. Every round updates the same private page with `mode: "replace"`, so old pictures go and nothing piles up. A picture left out opens on the phone only as a small, blurry copy. When it prints no address, or the page there is gone, publish one new private page with the `checklist` icon, declare `{"db":{}}` on it, and save its address in the file it names.
 - **End the message on the link line it prints**, alone and in bold, like `**[Answer 5 questions (about 2 minutes)](…)**`, since I nearly missed one inside a sentence. Above it, one line says what the choices are about, with their numbers, in place of the block.
 - **What I paste back is my answer**, like `109A 110B (only for docs) 111 something else (ask me Friday)`. A number it leaves out is still open. Never read answers from the page's saved data. Update the doc in the same turn, so my PC shows the same.
 
