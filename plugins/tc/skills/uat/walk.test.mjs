@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import {
   DEFAULTS,
@@ -197,4 +199,36 @@ test("only the recorder's own page can read a frame or send it one", async () =>
   } finally {
     close();
   }
+});
+
+test("a command that's killed takes its Chrome with it", async () => {
+  const temp = tempFolder("killed-"), // Its Chrome's folder stays when it's killed, so it goes with this one.
+    walk = JSON.stringify(new URL("./walk.mjs", import.meta.url).href),
+    command = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const { port } = await (await import(${walk})).launchChrome({ width: 400, height: 300 }); console.log(port); setInterval(() => {}, 1000);`,
+      ],
+      { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp } },
+    );
+  const port = Number(await new Promise((done) => command.stdout.once("data", done))),
+    isOpen = () =>
+      fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(5000) }).then(
+        () => true,
+        (error) => error.name === "TimeoutError",
+      );
+  assert.ok(await isOpen());
+  command.kill("SIGKILL"); // So nothing of its own can run any more.
+  for (const end = Date.now() + 60_000; (await isOpen()) && Date.now() < end;) await sleep(100);
+  const stays = await isOpen();
+  if (stays) {
+    // It would hold the test run open too.
+    const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(),
+      ws = new WebSocket(webSocketDebuggerUrl);
+    ws.onopen = () => ws.send('{"id":1,"method":"Browser.close"}');
+    await new Promise((done) => (ws.onclose = done));
+  }
+  assert.equal(stays, false);
 });

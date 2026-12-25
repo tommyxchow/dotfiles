@@ -412,6 +412,8 @@ export async function launchChrome({ width, height, waits = 60000 }, chrome = fi
     [
       "--headless=new",
       "--remote-debugging-port=0",
+      // Nothing is said over this pipe. Chrome closes by itself once its other end is gone, as it is when what started it was killed.
+      "--remote-debugging-pipe",
       `--user-data-dir=${profile}`,
       `--window-size=${width},${height}`,
       "--no-first-run",
@@ -426,7 +428,10 @@ export async function launchChrome({ width, height, waits = 60000 }, chrome = fi
       "about:blank",
     ],
     // Windows' names for Temp, where Chrome leaves a folder of its own each time, so that goes with the profile.
-    { stdio: "ignore", env: { ...process.env, TEMP: profile, TMP: profile } },
+    {
+      stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], // The last two are that pipe.
+      env: { ...process.env, TEMP: profile, TMP: profile },
+    },
   );
   const removeProfile = () =>
     rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});
