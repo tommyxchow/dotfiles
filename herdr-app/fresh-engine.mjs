@@ -42,7 +42,7 @@ export async function untouched() {
 // shared/doc-answers.js is how long one that says no more still counts.
 const SEND_LIMIT = 60_000,
   SENT_MS = 30_000;
-function isSending(app) {
+function isSending(app, now) {
   try {
     const all = JSON.parse(readFileSync(`${app}/shared.json`, "utf8"));
     return [
@@ -50,13 +50,13 @@ function isSending(app) {
       ...Object.values(all["tc.side.answers"]?.sending ?? {}),
       ...Object.values(all["tc.changes.sending"] ?? {}),
       ...Object.values(all["tc.failures"] ?? {}).map(({ at, state }) => (state === "going" ? at : 0)),
-    ].some((at) => Date.now() - (at ?? 0) < SEND_LIMIT);
+    ].some((at) => now - (at ?? 0) < SEND_LIMIT);
   } catch {
     return false;
   }
 }
-export async function sent(app, most = SENT_MS, every = 500) {
-  for (const until = Date.now() + most; isSending(app) && Date.now() < until;) await sleep(every);
+export async function sent(app, { rest = sleep, clock = Date.now } = {}) {
+  for (const until = clock() + SENT_MS; isSending(app, clock()) && clock() < until;) await rest(500);
 }
 
 // What the window says is open and what failed, or null when it isn't open.
@@ -115,7 +115,7 @@ export async function freshEngine(app, { now = false, platform = process.platfor
       return `${danger}  ${full}, and Herdr was in use, so the panels weren't started afresh; the next install tries again`;
     await rest(wait);
   }
-  await sent(app);
+  await sent(app, { rest, clock });
   was = engine();
   if (!due()) return null; // Another install, or opening the window again, got there first.
 
