@@ -258,7 +258,7 @@ function failed(t, row, clicks, cards) {
 }
 
 // The work no agent here has, as the sidebar has it: "Retry failed uploads  #37 in review", and which sessions it could be
-// from. The only row has its heading beside it on a page with one column, so Home's Today stays in sight under it.
+// from. The only row has its heading beside it on a page with one column, so what's under it on Home stays in sight.
 export function loose({ loose: all, at }) {
   const groups = grouped(all);
   return groups.length ? (t, { clicks, cards }) => looseIn(t, { all, groups, at, clicks, cards }) : null;

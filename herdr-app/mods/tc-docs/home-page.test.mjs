@@ -2072,30 +2072,6 @@ test("a thousand requests are sorted into their groups without reading their wor
   }
 });
 
-test("whether there's anything today is told without writing out the date of all the log has", async () => {
-  const { hasToday } = await loadMod("tc-docs/home-today.js"),
-    midnight = new Date().setHours(0, 0, 0, 0),
-    entries = Array.from({ length: 2000 }, (_, i) => ({ at: midnight - 1 - i })),
-    { getDate } = Date.prototype;
-  let dates = 0;
-  Date.prototype.getDate = function () {
-    dates++;
-    return getDate.call(this);
-  };
-  try {
-    assert.equal(hasToday({ log: { entries } }), false);
-    assert.ok(dates < 10, `${dates} dates for one answer`);
-    assert.equal(hasToday({ log: { entries: [...entries, { at: midnight }] } }), true);
-    assert.equal(
-      hasToday({ log: { entries: [{ at: new Date(midnight).setHours(24, 0, 0, 0) }] } }),
-      false,
-      "nor tomorrow's",
-    );
-  } finally {
-    Date.prototype.getDate = getDate;
-  }
-});
-
 test("a closed request is one line, and one that needs you says what to do without a press", async () => {
   const page = await mod({
       ...shared(CLEAR, work()),
@@ -3377,7 +3353,6 @@ const PARTS = [
   "needs",
   "shipped",
   "asked",
-  "today",
   "agents",
   "docs",
   "reviews",
@@ -3748,53 +3723,6 @@ test("the count on a card that asks to push opens that code beside it, and doesn
   shows.handlers.on_click({}, { ...page.cx, stop_propagation: () => (stopped = true), notify() {} });
   assert.deepEqual(host.ran.at(-1), ["layout.show", { id: "panel" }]);
   assert.deepEqual([changeShown().folder, changeShown().compare, stopped], ["/code/nav", "unpushed", true]);
-});
-
-test("Today counts each change that shipped and each question decided once, and says when all that failed is fixed", async () => {
-  const { decidedLog } = await import("../../test/decided-log.mjs");
-  const noon = new Date(2026, 11, 24, 12).getTime(),
-    counts = async (entries) => text((await mod({ ...shared(CLEAR, work()), now: noon, entries })).at("section-today")),
-    ship = (id, at, change) => ({ id, at, kind: "shipped", title: id, more: "", by: "", links: [], change }),
-    fail = (id, more) => ({
-      id: `failed-${id}`,
-      kind: "wrong",
-      title: `CI failed on ${id}`,
-      more: "",
-      links: [],
-      ...more,
-    }),
-    { entries, count } = decidedLog(noon);
-  assert.match(
-    await counts([ship("a", noon - 3, "feat(nav): add a menu"), ship("b", noon - 4, "feat(nav): add a menu")]),
-    /Shipped1/,
-  );
-  assert.match(await counts(entries), new RegExp(`Decided${count}9am`)); // The chart's first hour is right after it.
-  const over = { at: noon, fixed: noon };
-  assert.match(await counts([fail("a", over), fail("b", over)]), /Failed, fixed2/);
-  assert.match(
-    await counts([fail("a", over), fail("b", { at: noon })]),
-    /Went wrong1/,
-    "one that passed again is over",
-  );
-});
-
-test("Today's counts end where its chart does, and none is narrower than its words", async () => {
-  const { countWidths } = await loadMod("tc-docs/home-today.js");
-  const says = ["Shipped", "Decided", "Failed, fixed", "Docs"];
-  for (const n of [1, 29, 200])
-    for (let many = 1; many <= 4; many++)
-      for (let room = 280; room <= 900; room += 20.3) {
-        const counts = says.slice(0, many).map((one) => ({ says: one, n })),
-          { widths, columns, apart, least } = countWidths(counts, room),
-          line = widths.slice(0, columns).reduce((sum, px) => sum + px, 0) + (columns - 1) * apart,
-          where = `${many} of ${n} in ${room}`;
-        assert.ok(
-          widths.every((px) => px >= least),
-          where,
-        );
-        assert.ok(line <= room, where);
-        if (many > 2 && columns > 1) assert.equal(line, Math.floor(room), where);
-      }
 });
 
 // "trying to expand and collapse this is pretty laggy" (Tommy, 12/25): the line's arrow turned, and its picks stayed for as long as the
