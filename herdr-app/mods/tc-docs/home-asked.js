@@ -12,6 +12,7 @@ import { fileOf, linkName, running } from "./shared/activity-view.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { clock, day, dayAt, daysAgo } from "./shared/format.js";
 import { called, isHq } from "./shared/hq.js";
+import { LETTER } from "./shared/choice-letter.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { capital } from "./shared/decision.js";
 import { linkTip } from "./shared/link-says.js";
@@ -31,7 +32,6 @@ import {
   NOT_NEEDED,
   NOT_NOW,
   TURNS,
-  bringBack,
   checkSays,
   isChecked,
   isPutAway,
@@ -42,7 +42,7 @@ import {
   startOf,
 } from "./shared/request-do.js";
 import { pasted, stepList } from "./shared/request-parts.js";
-import { SETTLES } from "./shared/asked-settled.js";
+import { draftOf, notesOut } from "./shared/request-notes.js";
 import { PEEK, forget, peek, pictureOf } from "./asked-pictures.js";
 import { docLink } from "./docs.js";
 import { NEW, goTo, heading, pressable, section, unreadDot } from "./home-parts.js";
@@ -256,6 +256,10 @@ function datesOf(ask) {
   return [says, `${sameDay ? came : came.replace(/ at$/, "")} ${sameDay ? clock(went) : dayAt(went)}`];
 }
 
+// What you typed for one, once it's sent, and what's left of it where it can't be any more.
+const WROTE = "You wrote",
+  WAITS = "You wrote, and it hasn't gone yet",
+  UNSENT = "You wrote this and didn't send it";
 const NAME = "Your requests",
   SAYS = "What you asked for in chat, where it stands, and what came of it";
 const MARK = 14,
@@ -292,12 +296,12 @@ function cameOf(more, room, whole, most = LINES_MOST) {
 
 // `whole` is the list's own theme and motion. What a press on "20 more" adds has a view for each row, which `t` is then for: with 80 of
 // them every move of the pointer drew them all, for 19 ms.
-export function asked(whole, view) {
+export function asked(whole, view, cx) {
   const rows = view.onPage ? rowsIn(whole.motion) : null; // Not before the list has a view of its own.
-  if (!rows || (!view.list.hand.isLong && !rows.views.size)) return drawn(whole, view);
-  return rows.drawing(whole.motion.cx, () => drawn(whole, view, rows));
+  if (!rows || (!view.list.hand.isLong && !rows.views.size)) return drawn(whole, view, cx);
+  return rows.drawing(whole.motion.cx, () => drawn(whole, view, cx, rows));
 }
-function drawn(whole, view, rows = null) {
+function drawn(whole, view, cx, rows = null) {
   const { looked, list, at } = view,
     t = whole,
     moves = (id) => t.motion.folds.has(id) || Boolean(rows?.views.get(id)?.motion.folds.has(id)),
@@ -317,6 +321,13 @@ function drawn(whole, view, rows = null) {
     sessions = running(),
     groups = askedIn(asks, looked, at.rows.asked, list.hand);
   tidy(list, groups);
+  list.sends = new Map();
+  const isWritten = (ask) =>
+    ask.stands === "needs-you" && !ask.settled && list.open.has(ask.number) && !isPutAway(ask) && !list.hand.shuts.size;
+  view.notes.look(
+    groups.flatMap(({ shown }) => shown.filter(isWritten)),
+    cx,
+  );
   // What a link is called, by the page's own rule for docs. Only the docs whose paths are as long are compared, since each unfolded row asks again in every draw.
   const known = (link) => {
     if (/^https?:/i.test(link)) return { name: linkName(link) };
@@ -348,7 +359,7 @@ function drawn(whole, view, rows = null) {
           groupOf(ask, looked, Date.now()) === "new" ||
           (ask.stands === "answered" && daysAgo(ask.went, Date.now()) > 0)) &&
           STANDS.get(ask.stands).says,
-        gone && SETTLES[gone],
+        ask.says,
         isAway && "Put away",
       ].filter(Boolean),
       waits =
@@ -412,6 +423,7 @@ function drawn(whole, view, rows = null) {
       id = `asked-${ask.number}`,
       gone = ask.settled,
       open = !gone && list.open.has(ask.number),
+      draft = isYours && !gone ? view.notes.wordsOf(ask).replace(/\s+/g, " ") : "",
       links = ask.links.slice(0, ASK_LINKS_MOST);
     const press = (cx) => {
       if (!open) {
@@ -423,10 +435,12 @@ function drawn(whole, view, rows = null) {
     // What it says and what you can do with it are over and under its main button, so they fold together.
     const turn = (on, cx) => {
       list.turn(ask.number, on);
+      if (on) view.notes.opens(ask);
       for (const part of [id, `${id}-low`]) t.motion.fold(part, on, cx);
     };
     // Nobody is on these two yet, so you can take one off the list yourself.
     const settling = (as) => (cx) => {
+      const words = as === "done" ? "" : view.notes.take(ask);
       // It's drawn in the list from here on, which hasn't seen how tall it is.
       if (list.open.has(ask.number)) {
         whole.motion.sizes.set(id, t.motion.sizes.get(id));
@@ -434,17 +448,25 @@ function drawn(whole, view, rows = null) {
       }
       whole.motion.fold(`${id}-main`, false, cx);
       list.turn(ask.number, false);
-      list.settled.settle(ask, as, cx, folds(ask));
+      list.settled.settle(ask, as, cx, folds(ask), words);
       cx.notify();
     };
     // On the page, since the row's own view and its timers go once it's settled or the group folds.
     const onList = (press) => (t === whole ? press : () => view.onPage(press));
     const settle = (as) => onList(settling(as));
+    if (open && isYours) list.sends.set(ask.number, settling("did"));
     const drop = { id: `${id}-drop`, label: NOT_NEEDED, action: settle("dropped") },
       done = { id: `${id}-done`, label: "Mark as done", action: settle("done") },
       did = { id: `${id}-did`, label: DID, action: settle("did") };
     const settles = isAway
-      ? [{ id: `${id}-back`, label: "Bring back", action: onList((cx) => (bringBack(ask), cx.notify())) }, drop]
+      ? [
+          {
+            id: `${id}-back`,
+            label: "Bring back",
+            action: onList((cx) => (list.settled.bringBack(ask, cx), cx.notify())),
+          },
+          drop,
+        ]
       : isYours
         ? [did, { id: `${id}-later`, label: NOT_NOW, action: settle("later"), tip: "Back tomorrow" }, drop]
         : check && check.who === null
@@ -554,7 +576,21 @@ function drawn(whole, view, rows = null) {
         .gap(BUTTONS_GAP)
         .pt(BUTTONS_GAP)
         .pb(4)
-        .children((open ? does : does.slice(0, 1)).map((one, i) => asButton(one, i > 0)));
+        .children((open ? does : does.slice(0, 1)).map((one, i) => asButton(one, i > 0)))
+        .children(
+          // What a press on it sends has to be in sight.
+          draft && !open
+            ? [
+                h_flex()
+                  .id(`${id}-draft`)
+                  .h(ROW)
+                  .flex_1()
+                  .min_w(0)
+                  .items_center()
+                  .child(div().min_w(0).truncate().text_color(t.muted).child(`Your note: ${draft}`)),
+              ]
+            : [],
+        );
     const rest = () =>
       h_flex()
         .flex_wrap()
@@ -565,6 +601,43 @@ function drawn(whole, view, rows = null) {
             .filter((one) => one && !(isOn && one === did))
             .map((one, i) => (i ? asButton(one, true) : hung(asButton(one, true)))),
         );
+    // As tall as a question's, and as wide as what's over it.
+    const noteBox = () =>
+      view.notes
+        .box(t, id, ask, onList, {
+          padX: 8,
+          padY: (ROW - 2 - LINE) / 2,
+          gap: 10,
+          line: LINE,
+          mark: LETTER.box,
+        })
+        .max_w(READS)
+        .mt(4)
+        .mb(4);
+    const written = () => {
+      const { note } = ask,
+        isOut = notesOut().some(({ number }) => number === ask.number),
+        said = [
+          ...(note ? [[isOut ? WAITS : WROTE, note.words]] : []),
+          ...(!isYours && draftOf(ask.number) ? [[UNSENT, draftOf(ask.number)]] : []),
+        ];
+      return said.map(([says, words], i) =>
+        v_flex()
+          .id(`${id}-wrote-${i}`)
+          .pt(8)
+          .max_w(READS)
+          .line_height(`${LINE}px`)
+          .child(div().text_color(t.dim).child(says))
+          .children(
+            words.split("\n").map((line) =>
+              div()
+                .text_size(LEAD)
+                .text_color(t.muted)
+                .child(line || "\u00a0"),
+            ),
+          ),
+      );
+    };
     const buttons = (shown) => {
       if (isYours) return []; // They're under it, in sight with the row shut too.
       const found = links.map(known),
@@ -657,7 +730,7 @@ function drawn(whole, view, rows = null) {
       todos = todo.paragraphs.flat();
     const inside = () => {
       const picture = links.find((link) => PICTURE.test(link)),
-        found = picture && pictureOf(picture, view.cx),
+        found = picture && pictureOf(picture, cx),
         shown = found === null ? undefined : picture, // One that can't be drawn keeps its button.
         beside = Boolean(shown) && words - PEEK - BESIDE >= READS_LEAST,
         room = Math.min(READS, beside ? words - PEEK - BESIDE : words),
@@ -691,6 +764,7 @@ function drawn(whole, view, rows = null) {
                     ),
                 ),
               )
+              .children(written())
               .when(Boolean(see) && !beside, (e) => e.child(h_flex().pt(12).child(see)))
               .when(all.length > 0, (e) =>
                 e.child(
@@ -798,7 +872,7 @@ function drawn(whole, view, rows = null) {
           .children(cameLines(open && todos.length ? cameOf(more, todoRoom, true) : todo, open).slice(0, todos.length))
           .children(t.motion.folded(id, open, inside))
           .children(isYours && does.length ? t.motion.folded(`${id}-main`, !gone, () => [main()]) : [])
-          .children(isYours ? t.motion.folded(`${id}-low`, open, () => [rest()]) : []),
+          .children(isYours ? t.motion.folded(`${id}-low`, open, () => [rest(), noteBox()]) : []),
       );
     return gone ? t.motion.folded(`${id}-gone`, !ask.leaves, () => [el]) : [el];
   };

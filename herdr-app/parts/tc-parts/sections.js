@@ -546,6 +546,12 @@ const FLOATS = {
           ["Pointed at", "own2@over", {}],
           ["Under what's picked", "own3", { answer: { pick: "a", note: "" } }],
           ["With no choices", "own4", { hasChoices: false }],
+          ["Under a request's buttons", "own7", { hint: "Add a note" }],
+          [
+            "Its words, with the box in another",
+            "own8",
+            { own: null, opens: none, answer: { note: "Only the first" } },
+          ],
           ["Typing on a pick", "own5", { answer: { pick: "a" }, own: { input: v.made.typing, focused: true } }],
           [
             "Long, with its Send",
@@ -577,6 +583,7 @@ const FLOATS = {
             "own2@over": box(),
             own3: box(),
             own4: box(),
+            own7: box(),
             typing: box("But only for new ones"),
             long: box(`${LONG} ${LONG}`),
           };

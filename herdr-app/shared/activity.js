@@ -63,7 +63,8 @@ export const SAME_WORK_MS = 30 * 60_000;
 // stands (ASK_STANDS), and `title`, the ask in plain words, and later ones only what changed: those two, `more`, what came
 // of it, `by`, who is on it, `links`, what to open, `copy`, words to paste somewhere, `questions`, the numbers of those it waits on, or `on`, the part of Herdr it changes (changed-parts.js). `kept`
 // marks the whole of one, written again into a new day. `own` marks a change the person made on Home, like letting one go, which a line with
-// `back` takes back. None of them is an entry of the day.
+// `back` takes back, and `note` what they typed along with it, { as, words }, where `as` is "did", "dropped" or "later". One with "later" changes
+// nothing else, and with no words it takes that back. None of them is an entry of the day.
 //
 // A line with `summary` is the day in a few words, { now, next, you }: what's different, what's coming and what needs the person. HQ writes
 // it with `activity summary`, `day` is the one it's about, and the last one written of a day stands (summariesOf).
@@ -77,6 +78,7 @@ const two = (n) => String(n).padStart(2, "0");
 // Where an ask can stand, the open ones first and in the order they matter. One dropped is off the list.
 export const ASK_OPEN = ["needs-you", "working", "next"],
   ASK_STANDS = [...ASK_OPEN, "live", "done", "answered", "not-doing", "dropped"];
+const NOTED = ["did", "later", "dropped"]; // What was pressed with the words of a `note`.
 
 // The local day a time falls on, as its file is named.
 export function dayOf(at) {
@@ -190,6 +192,10 @@ const FIELDS = {
   questions: (v) => (Array.isArray(v) && v.length ? v.map(oneLine).filter(Boolean) : null),
   came: (v) => (Array.isArray(v) && v.length ? v.map(oneLine).filter(Boolean) : null),
   own: (v) => v === true,
+  note: (v) =>
+    v && NOTED.includes(v.as)
+      ? { as: v.as, words: text(v.words), ...(Date.parse(v.at) && { at: Date.parse(v.at) }) }
+      : null,
   back: (v) => v === true,
   asked: (v) => (typeof v === "string" && Date.parse(v)) || 0,
   closed: (v) => v === true,
@@ -266,6 +272,7 @@ export function summariesOf(lines, now = Date.now()) {
 // `did` is when the person said they had done their part, which its session checks next. Its words to paste and its steps stay for that, and
 // `missed` says it came back from there with something still to do.
 export const askNumber = (id) => Number(/^ask-(\d+)$/.exec(id)?.[1] ?? 0);
+// `note` is what they typed along with a press on it, { as, words, at }, and stays with it until they press another.
 // `all` keeps those that were dropped. `before` is one as it stood until the person changed it themselves.
 export const asksOf = (lines, all = false) => toEnd(asksInSteps(lines, all));
 // In steps, since a week of them takes 15 to 20ms.
@@ -279,6 +286,14 @@ export function* asksInSteps(lines, all = false) {
     if (!number || !line.asked || (was ? was.asked !== line.asked || line.kept : !line.ask || !line.title)) continue;
     if (line.back) {
       if (was?.before) asks.set(number, was.before);
+      continue;
+    }
+    const { words, as, at = line.at } = line.note ?? {},
+      note = line.note ? (words ? { as, words, at } : null) : was?.note;
+    // Put away for later it's as it was, or an answer from before that would count as older than it.
+    if (was && as === "later" && !line.ask) {
+      const { note: _, ...same } = was;
+      asks.set(number, { ...same, ...(note && { note }) });
       continue;
     }
     const stands = line.ask ?? was.stands,
@@ -314,6 +329,7 @@ export function* asksInSteps(lines, all = false) {
       ...(missed && { missed }),
       ...(questions && { questions }),
       ...(came.length && { came }),
+      ...(note && { note }),
       ...(own && { before: own }),
     });
   }
@@ -545,6 +561,7 @@ export const askLine = ({
   missed,
   questions,
   came,
+  note,
   asked,
   at,
 }) => ({
@@ -563,6 +580,7 @@ export const askLine = ({
   ...(missed && { missed }),
   ...(questions && { questions }),
   ...(came && { came }),
+  ...(note && { note: { ...note, at: new Date(note.at).toISOString() } }),
   at: new Date(at).toISOString(),
 });
 export const ASK_LINKS_MOST = 4; // A row on Home has a button for each.

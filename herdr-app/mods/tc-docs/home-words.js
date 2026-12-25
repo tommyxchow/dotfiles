@@ -7,7 +7,7 @@
 // Until the sidebar has said it took them, a moment later, the words here are the ones handed over (`handed`).
 
 import { HOME_ANSWERS, NEEDS, heardOf, homeData } from "./shared/home-data.js";
-import { OwnWords, REST_MS } from "./shared/own-words.js";
+import { PageWords } from "./shared/own-words.js";
 import { tell, told } from "./shared/tell.js";
 import { keeps } from "./keeps.js";
 
@@ -17,26 +17,13 @@ let last = 0; // No two are handed over at one moment, or the second would count
 const handed = (globalThis[Symbol.for("tc.handed")] ??= new Map());
 const HANDED_MS = 60_000; // How long one that's kept stays there, for a page that hasn't looked since.
 
-class Box extends OwnWords {
-  changed(cx) {
-    if (!this.focused) this.came(cx); // Its tab was behind another, and Herdr doesn't say that the keyboard is back.
-    super.changed(cx);
-    if (this.typed) this.answering.restsSoon(cx);
-  }
-}
-
-export class HomeWords {
+export class HomeWords extends PageWords {
   // `send(id, cx)` sends the question's answer, `left` is told once the box gives up the keyboard, `redraw(cx)` draws what it's in, and `page`
   // says which page that is.
   // `pressed` is where the page's presses go (answer-rows.js).
   constructor({ pressed, send, left, redraw, page }) {
-    this.pressed = pressed;
-    this.asks = []; // The questions on the page that take words: { id, name, thread, draft, busy, ask, read }, where `id` stays through a rewording.
-    this.opened = this.moved = null; // The id of the one that's open.
-    this.heard = new Map(); // What the sidebar had kept as it last told a question's draft here, by its `name`.
-    this.redraw = redraw;
-    this.own = new Box(this, {
-      groups: () => this.groups(),
+    // `asks` are the questions on the page that take words: { id, name, thread, draft, busy, ask, read }, where `id` stays through a rewording.
+    super({
       send,
       left,
       redraw,
@@ -44,8 +31,9 @@ export class HomeWords {
       where: () => ({ page: page(), box: "own", name: this.own.at?.ask.name }),
       idOf: (_group, ask) => ask.id,
       briefly: (ask) => ask.ask,
-      canOpen: () => true,
     });
+    this.pressed = pressed;
+    this.heard = new Map(); // What the sidebar had kept as it last told a question's draft here, by its `name`.
   }
 
   // ---- what OwnWords asks of who keeps the answers
@@ -70,15 +58,6 @@ export class HomeWords {
   reading({ read }) {
     return read;
   }
-  // The sidebar says why one didn't go, and takes that back.
-  fails() {
-    return [];
-  }
-  unfail() {}
-  // One that HQ rewords keeps its `id` here.
-  heir() {
-    return null;
-  }
   sending(_group, [ask]) {
     return ask.busy;
   }
@@ -95,8 +74,7 @@ export class HomeWords {
   // ---- what the page does with it
 
   // `items` are as NEEDS has them, each with the `key` it keeps, `open` is that of the open one, and `heard(id)` says how far NEEDS had heard of
-  // each, with those items (`heardOf`). Called as the page is drawn, when Herdr
-  // takes no words for a box, so the box follows right after.
+  // each, with those items (`heardOf`).
   look(items, open, cx, heard) {
     if (heard) for (const { id } of items) this.heard.set(id, heard(id) ?? this.heard.get(id));
     this.asks = items
@@ -110,25 +88,7 @@ export class HomeWords {
         read,
       }));
     this.opened = this.asks.some(({ id }) => id === open) ? open : null;
-    if (this.own.strays(this.groups())) cx?.timer.after(0, (cx) => this.follow(cx));
-  }
-  follow(cx) {
-    if (this.own.follow(this.groups())) this.redraw(cx);
-  }
-  // Each key puts it off, and one timer is enough for them all.
-  restsSoon(cx) {
-    if (this.waits) return;
-    this.waits = true;
-    cx.timer.after(REST_MS + 20, (cx) => {
-      this.waits = false;
-      if (this.own.rest(this.groups())) this.redraw(cx);
-      if (this.own.typed) this.restsSoon(cx);
-    });
-  }
-  // Whether this one's box is there to type in, or null where it only has its words.
-  boxFor(key) {
-    const { own } = this;
-    return own.at?.id === key && this.opened === key && !own.behind ? own : null;
+    this.drawn(cx);
   }
   // An answer with the words on screen, whether they're kept yet or not.
   // One that has just gone isn't among the page's questions any more, and still says what it went with.
@@ -141,19 +101,6 @@ export class HomeWords {
   press(item, letter, send, cx, late = false) {
     this.own.keep();
     this.pressed.press(item.id, item.answer, letter, send, cx, late, this.answer(item, item.answer).note);
-  }
-  // Before its page turns to another question, with the keyboard back to the page: the box is drawn again there, and would take the next key.
-  leave() {
-    this.own.keep();
-    this.own.leave();
-  }
-  // Before the page is another, whose drawing leaves the box out: Herdr doesn't always say then that it lost the keyboard.
-  away() {
-    const { own } = this;
-    own.keep();
-    if (!own.focused) return;
-    own.focused = false;
-    keeps.off(own.input);
   }
   // What was typed as Docs was reloaded goes on, once its question is on the page: under its name, or by its number where HQ reworded it
   // meanwhile. `overdue` is once it won't be, and then the words go to the sidebar as they are, which finds it or keeps them over its list.

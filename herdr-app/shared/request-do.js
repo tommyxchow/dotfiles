@@ -57,12 +57,27 @@ export const bringBack = (ask) => {
 // Whether you did your part and nobody has said yet that it's right.
 export const isChecked = ({ stands, did }) => stands === "working" && Boolean(did);
 export const MISSED = "Checked, and something is still missing:";
-// To the session it's from, or to HQ.
-export const checkIt = ({ number, title }) =>
+// What you typed along with a press on one, each line of it marked, so whoever reads it can tell your words from the button's.
+const typed = (says, words) => [
+  `That was a button, which only says ${says}. It's no yes to anything else. What I typed with it is in the lines that start with >, and those are my own words:`,
+  ...words.split(/\r?\n/).map((line) => `> ${line}`.trimEnd()),
+];
+// To the session it's from, or to HQ. What was typed with an earlier press went with that one.
+export const checkIt = ({ number, title, did, note }) =>
   [
     `I did my part of request ${number}, "${title}". Check it now.`,
     `If it's right, say so with \`activity ask ${number} live "<what's true now>"\`. If not, \`activity ask ${number} needs-you "<what's still missing>"\` puts it back to me with the same words, page and steps.`,
-    "I only say that I did it. It's no yes to anything else.",
+    ...(note?.as === "did" && note.at === did
+      ? typed("that I did it", note.words)
+      : ["I only say that I did it. It's no yes to anything else."]),
+  ].join("\n");
+// The other two say something to someone only where you typed something with them.
+export const noteOn = ({ number, title, as, words }) =>
+  [
+    as === "dropped"
+      ? `I took request ${number}, "${title}", off my list.`
+      : `I put request ${number}, "${title}", away for now. It still needs me.`,
+    ...typed(as === "dropped" ? "that I don't need it" : "that it isn't now", words),
   ].join("\n");
 // What its row says meanwhile, by who checks it: `who` null while nobody is there, and `has` once it got there.
 export const checkSays = ({ who, has }) =>
