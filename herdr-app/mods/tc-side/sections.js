@@ -5,7 +5,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { home, readTextFile, run } from "herdr";
+import { home, readTextFile, run, window } from "herdr";
 import {
   GAP,
   HEADING_BOTTOM,
@@ -42,10 +42,13 @@ import {
   linksOf,
   reportPath,
   running,
+  sinceLine,
   story,
 } from "./shared/activity-view.js";
 import { shortTitleOf } from "./shared/gist.js";
 import { Gists } from "./shared/gist-view.js";
+import { SINCE, divided, isNews, isThere, keepSince, look, newestOf, since } from "./shared/new-since.js";
+import { shownPages } from "./shared/pages.js";
 import { CARD_SIDE, CardParts, HoverCards, tooLong } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
 import { imageCopier } from "./shared/doc-images.js";
@@ -55,7 +58,7 @@ import { tookLine } from "./shared/took-view.js";
 import { figures, lineCounts } from "./shared/figures.js";
 import { LINKS, linkKey } from "./shared/links.js";
 import { OUT_PX, outArrow } from "./shared/outward.js";
-import { tell } from "./shared/tell.js";
+import { tell, wake } from "./shared/tell.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
@@ -109,6 +112,11 @@ const KEPT_SHARE = 1 / 3;
 // How much of the list `count` headings at its bottom take, with the same space over the first and under the last as a
 // heading has under a line. The room the list is told of leaves out the space under its last row, which they cover too.
 const keptTall = (count) => (count ? count * ROW + HEADING_TOP : 0);
+// When you last had Activity in sight (new-since.js), looked at this often, and kept for the next start a little less.
+const LOOK_MS = 2000,
+  KEEP_MS = 60_000;
+// This many of its rows in sight are a look at it.
+const SEEN = 2;
 // A week, so Monday still has Friday's.
 const DAYS = 7;
 
@@ -158,6 +166,8 @@ export class Sections {
       () => this.motion?.has("reviews-more") || [this.cards, this.within].some((cards) => cards?.over.size > 0),
     );
     if (!persist) return;
+    this.looked = { at: 0, kept: 0 };
+    if (!since()) keepSince(JSON.parse(localStorage.getItem(SINCE) ?? "null"));
     cx.spawn((cx) => this.log.watch(cx));
     cx.spawn((cx) => this.gists.watch(cx));
   }
@@ -277,8 +287,9 @@ export class Sections {
 
   // A team can be asked for more than there's room for, and a busy day's Activity would bury the rest. It never folds
   // just one, since the button takes its room. `many` is how many things a row stands for, as the heading counts them.
-  cut(id, rows, many = () => 1) {
-    const most = id === "activity" ? (this.fit ?? MOST.activity) : (MOST[id] ?? Infinity);
+  // `less` is how many rows' room something else takes.
+  cut(id, rows, many = () => 1, less = 0) {
+    const most = (id === "activity" ? (this.fit ?? MOST.activity) : (MOST[id] ?? Infinity)) - less;
     if (rows.length <= most + 1) return { shown: rows, more: null };
     const all = localStorage.getItem(`${id}.all`) === allOf(id);
     return {
@@ -507,7 +518,11 @@ export class Sections {
     const live = running();
     // A row says its time unless the one over it has the same, as many do that went live with one push, and a narrow sidebar has no room for any.
     const timeOf = (group) => group && day(group[0].at, { now });
-    const { shown, more: rest } = this.cut("activity", groups, (entries) => entries.length);
+    // What's new stands over a line, which takes one row's place. With all of it new, the line is under the last one in sight.
+    const at = ([entry]) => entry.at,
+      line = groups.length && divided(groups, since()?.line, at, (group) => group.some(isNews)).fresh.length,
+      { shown, more: rest } = this.cut("activity", groups, (entries) => entries.length, line ? 1 : 0),
+      under = Math.min(line, shown.length) - 1;
     this.gists.want(shown.map(([entry]) => entry));
     const usual = usualIn(
       this,
@@ -515,7 +530,7 @@ export class Sections {
       groups.map(([entry]) => projectIn(entry)),
     );
     return this.section(t, "activity", entries.length > 0 && !hides("activity"), today.length, () => [
-      ...shown.map(([entry, ...more], i) =>
+      ...shown.flatMap(([entry, ...more], i) => [
         this.own(t, `activity-${entry.id}`, (t) =>
           this.entry(t, entry, more, {
             now,
@@ -523,11 +538,12 @@ export class Sections {
             time: room >= TIMES_FROM && timeOf(shown[i]) !== timeOf(shown[i - 1]) ? timeOf(shown[i]) : null,
             address: live.get(entry.by)?.address,
             app: appOf(this.log.apps, entry, live),
-            last: i === shown.length - 1,
+            last: i === shown.length - 1 || i === under,
             usual,
           }),
         ),
-      ),
+        ...(i === under ? [sinceLine(t, since().line, { now }).h(ROW).px(8)] : []),
+      ]),
       ...(rest ? [this.moreRow(t, "activity", rest)] : []),
     ]);
   }

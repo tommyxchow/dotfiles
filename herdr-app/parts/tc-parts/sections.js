@@ -50,7 +50,7 @@ import { meter } from "./side/meters.js";
 import { shippedCard } from "./side/shipped-card.js";
 import { ACTIONS, ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { linkTip } from "./shared/link-says.js";
-import { credit, joint, kindIcon, linkRow, linkTo, story } from "./shared/activity-view.js";
+import { credit, joint, kindIcon, linkRow, linkTo, sinceLine, story } from "./shared/activity-view.js";
 import { KINDS } from "./shared/activity.js";
 import { agentCard, cardMeter, fullBar } from "./shared/agent-card.js";
 import { harnessIcon } from "./shared/app-icon.js";
@@ -1401,6 +1401,18 @@ const QUESTIONS = {
             .w(308)
             .gap(8)
             .children(story(t, "story", entry, GIST, { room: 308 })),
+        ],
+        [
+          "New since you looked",
+          div()
+            .w(308)
+            .child(sinceLine(t, ago(35), { now })),
+        ],
+        [
+          "New since another day",
+          div()
+            .w(308)
+            .child(sinceLine(t, ago(60 * 30), { now })),
         ],
         [
           "Decided in your words",

@@ -1050,3 +1050,25 @@ test("rows that wait for their draw keep their room on Activity, so a jump far d
     };
     assert.equal(tall(draw()), activity.stood.tops.at(-1));
   }));
+
+test("on its page the line goes over what you've seen, stays while you read, and goes with a filter on", async () => {
+  const at = noon(1, 1).getTime() + 30_000,
+    now = Date.now();
+  globalThis.tcSince ??= { state: null, spot: "", moved: 0 };
+  globalThis.tcSince.state = { seen: now, visit: now, line: at };
+  const page = await open(SOME, { window: { platform: "macos", visible: true, active: true } });
+  page.docs.showPage("activity", page.cx);
+  const words = () => lines(page).slice(1, 4);
+  assert.deepEqual(words(), ["Work c12:02pmin app", "New since yesterday at 12:01pm", "Work b12:01pm"]);
+  // Someone who's there again makes it old news, but not under the eyes of who's reading.
+  globalThis.tcSince.state = { ...globalThis.tcSince.state, line: null };
+  assert.deepEqual(words(), ["Work c12:02pmin app", "New since yesterday at 12:01pm", "Work b12:01pm"]);
+  await page.click("activity-kind-shipped");
+  assert.doesNotMatch(lines(page).join(), /New since/);
+  await page.click("activity-kind-shipped");
+  page.docs.showPage("docs", page.cx);
+  page.draw();
+  page.docs.showPage("activity", page.cx);
+  assert.doesNotMatch(lines(page).join(), /New since/, "the next visit has none");
+  globalThis.tcSince.state = null;
+});

@@ -257,6 +257,7 @@ export default class SheetSide extends View {
           this.motion.seen();
           if (hushed()) return;
           this.split.still.tick(cx);
+          this.sections?.lookAgain(cx, !this.split.narrow);
           // Home leaves out what's in sight here, so it hears of that at once: a second on, its rows would go long after the sidebar opened.
           const sight = this.sections?.inSight().join();
           // Together, since most of them start from the same list of agents.

@@ -5,7 +5,7 @@
 
 import { div, svg } from "gpui-kit";
 import { InputState, h_flex, v_flex } from "gpui-base";
-import { home, readTextFile, settings } from "herdr";
+import { home, readTextFile, settings, window } from "herdr";
 import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
 import { textPx } from "./shared/lines.js";
 import {
@@ -24,6 +24,7 @@ import {
   running,
   story,
   whose,
+  sinceLine,
 } from "./shared/activity-view.js";
 import { NAME_GAP, iconPx } from "./shared/session-line.js";
 import {
@@ -53,6 +54,7 @@ import { BESIDE_WORDS, Counted, Pieces, drawPiece, pieceAt, scrollAnchor, topsOf
 import { hung, textButton } from "./shared/buttons.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { saysIn } from "./shared/link-says.js";
+import { divided, isNews, lineDay, look, newestOf, since } from "./shared/new-since.js";
 import { quoted } from "./shared/notice.js";
 import { NO_FILL, lit, more } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
@@ -135,6 +137,8 @@ const PICTURE_HIGH = 480,
 const NOTHING_TOLD = { names: false, stories: [], single: [] };
 const copyPicture = imageCopier("activity-images");
 const wideOf = ({ day, place }) => `${day}/${place}`;
+// Whether it says something you didn't do yourself.
+const hasNews = (row) => (isStory(row) ? row.entries.some(isNews) || row.asks.length > 0 : isNews(row));
 // The entry an open story shows in full: the one that was asked for, else what it shipped last.
 const mainOf = ({ entries }, id) =>
   entries.find((entry) => entry.id === id) ?? entries.find(({ kind }) => kind !== "wrong") ?? entries[0] ?? null;
@@ -179,6 +183,7 @@ export class ActivityPage {
       (said, cx) => this.tell(said, cx),
     );
     this.wasOpen = new Set(); // The stories that have been open, by their row.
+    this.visit = null; // Where the line over what you've seen stands while the page is up (new-since.js).
     this.wide = new Set(); // The places that show all their stories, each by its day.
     this.copy = new ChatCopy();
     this.kind = localStorage.getItem("activity.kind") || null;
@@ -450,6 +455,18 @@ export class ActivityPage {
     cx.notify();
   }
 
+  // Where the line stands. It's settled as the page opens and moves only once you've been away, so nothing you read moves.
+  lineAt() {
+    if (!this.visit && this.log.ready && window()?.active) look(Date.now(), newestOf(this.log.entries));
+    const { visit = null, line = null } = since() ?? {};
+    if (this.visit?.visit !== visit) this.visit = { visit, line };
+    return this.visit.line;
+  }
+  left(cx) {
+    this.visit = null;
+    this.views.leave(cx);
+  }
+
   // ---- drawing
 
   // What the page lists, worked out again only once something it's from has changed, since a page being scrolled is drawn often.
@@ -468,6 +485,7 @@ export class ActivityPage {
       this.log.summaries,
       [...this.wide].join(),
       this.told(),
+      this.before === null && !this.hits && !this.kind ? this.lineAt() : null,
     ];
     if (this.list?.from.every((one, i) => one === from[i])) return this.list;
     const { shown: all, more } = this.week(),
@@ -482,11 +500,16 @@ export class ActivityPage {
       : kind
         ? all.filter((row) => row.kind === kind)
         : all;
-    const rows = [...Map.groupBy(shown, (row) => dayOf(row.at)).entries()].flatMap(([day, some]) => {
-      const summary = byStory && some.length >= SUMS_UP && this.log.summaryOf(day, today);
+    // What's new comes first, over the line, and what you've seen is sorted as it always is.
+    const line = byStory ? from.at(-1) : null,
+      lined = line && shown.some((row) => row.at > line && hasNews(row)) ? lineDay([...days], line) : null;
+    const rows = [...Map.groupBy(shown, (row) => dayOf(row.at)).entries()].flatMap(([day, those]) => {
+      const summary = byStory && those.length >= SUMS_UP && this.log.summaryOf(day, today);
+      const { fresh, seen: some } = divided(those, day === lined ? line : null);
       return [
-        { key: `day-${day}`, day: some[0].at },
+        { key: `day-${day}`, day: those[0].at },
         ...(summary ? [{ key: `summary-${day}`, summary }] : []),
+        ...(day === lined ? [...fresh.map(rowPart), { key: `since-${line}`, since: line }] : []),
         ...(byStory && some.length >= BUSY ? this.placed(day, some) : some.map(rowPart)),
       ];
     });
@@ -663,11 +686,15 @@ export class ActivityPage {
             ? this.folded(t, part.folded, column)
             : part.day
               ? this.day(t, part.day, column)
-              : part.summary
-                ? summaryBox(t, part.summary, column)
-                : part.key === "head"
-                  ? head()
-                  : foot();
+              : part.since
+                ? sinceLine(t, part.since, { size: ROW_TEXT, gap: GAP })
+                    .w(column)
+                    .h(LINE + 2 * ROW_PAD)
+                : part.summary
+                  ? summaryBox(t, part.summary, column)
+                  : part.key === "head"
+                    ? head()
+                    : foot();
     const list = this.near(
       t,
       scroll,

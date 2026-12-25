@@ -8166,6 +8166,35 @@ test("on a slow computer an Inbox row that waits for its draw keeps the room it 
     host.slow = false;
   }
 });
+
+// ---- what came to Activity since you looked, and titles that fit
+
+const lookedAt = (minutes) => {
+  const at = NOW - minutes * 60_000;
+  if (globalThis.tcSince) globalThis.tcSince.state = null; // One Herdr's, which each start here is.
+  return { "activity.since": JSON.stringify({ seen: at, visit: at, line: at }) };
+};
+
+test("one line stands between what came since you looked and what you've seen, and a choice of yours is no news", async () => {
+  const some = [
+      { id: "a", minutes: 5 },
+      { id: "b", minutes: 10 },
+      { id: "c", minutes: 60 },
+    ],
+    { ids, row } = await activity(some, { localStorage: lookedAt(30) });
+  const at = ids().indexOf("since-line");
+  assert.ok(at > 0, ids().join(", "));
+  assert.deepEqual([ids()[at - 1], ids()[at + 1]], ["activity-row-b", "activity-row-c"]);
+  assert.match(text(row("since-line")), /^New since \d+:\d\d[ap]m$/);
+
+  const mine = await activity(
+    some.map((entry) => ({ ...entry, kind: "decided" })),
+    { localStorage: lookedAt(30) },
+  );
+  assert.equal(mine.ids().includes("since-line"), false);
+  globalThis.tcSince.state = null;
+});
+
 test("a title too long for its row is a short one that ends whole, and its card has every word", async () => {
   const title =
     "The build stops at the first failed step, so the page everyone has open keeps working for the rest of that day";
@@ -8173,6 +8202,47 @@ test("a title too long for its row is a short one that ends whole, and its card 
   assert.match(text(row("activity-row-a")), /The build stops at the first failed step(?!,)/);
   assert.doesNotMatch(text(row("activity-row-a")), /…/);
   assert.match(text(rest("activity-a")), /rest of that day/);
+});
+
+test("looking is kept about once a minute, and what comes while you're away has its line until you've been back a while", async () => {
+  globalThis.tcSince.state = null;
+  const { side, cx } = await activity([{ id: "a", minutes: 1 }], {
+      window: { platform: "windows", visible: true, active: true },
+    }),
+    { sections } = side,
+    kept = [],
+    set = localStorage.setItem;
+  sections.inView = () => true;
+  localStorage.setItem = (key, value) => {
+    if (key === "activity.since") kept.push(JSON.parse(value));
+    return set.call(localStorage, key, value);
+  };
+  const stays = (from, seconds) => {
+    for (let s = 0; s <= seconds; s += 2) {
+      globalThis.tcSince.moved = from + s * 1000; // The pointer moves now and then.
+      sections.lookAgain(cx, true, from + s * 1000);
+    }
+  };
+  try {
+    stays(NOW, 120);
+    assert.ok(kept.length >= 2 && kept.length <= 3, `${kept.length} times in two minutes`);
+    assert.equal(kept.at(-1).line, null, "the first time there's nothing to compare with");
+
+    const left = NOW + 120_000,
+      back = left + 20 * 60_000;
+    sections.log.entries = [{ id: "n", kind: "shipped", title: "New", at: left + 60_000 }, ...sections.log.entries];
+    stays(back, 0);
+    assert.equal(kept.at(-1).line, left, "saved at once, so a restart has it too");
+    sections.cards.over.add("activity-n");
+    stays(back, 11 * 60);
+    assert.equal(globalThis.tcSince.state.line, left, "nothing moves under the pointer");
+    sections.cards.over.clear();
+    stays(back + 11 * 60_000 + 2000, 0);
+    assert.equal(globalThis.tcSince.state.line, null);
+  } finally {
+    localStorage.setItem = set;
+    globalThis.tcSince.state = null;
+  }
 });
 
 test("an agent that gets nowhere says so on its row, in place of its time", async () => {

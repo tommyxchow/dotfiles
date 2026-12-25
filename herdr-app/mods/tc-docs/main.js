@@ -384,6 +384,7 @@ import {
   headlineColor,
   sayLight,
 } from "./shared/lamp.js";
+import { SINCE as LOOKED } from "./shared/new-since.js";
 import { quoted } from "./shared/notice.js";
 import { glow } from "./glow.js";
 import { newSections, outlineOf, readingAt, standsFor } from "./outline.js";
@@ -894,6 +895,7 @@ export default class Docs extends View {
       const { doc, to } = this.upNext ?? {};
       if (doc && doc === this.doc() && goesTo(oneRead(() => this.nextUp(doc))) !== to) cx.notify();
     });
+    hear(this, cx, [LOOKED], (cx) => this.here() === ACTIVITY && cx.notify());
     hear(this, cx, [STOOD], (cx) => !this.doc() && cx.notify()); // A list says how much of each is left.
     cx.spawn((cx) => this.activity.log.watch(cx));
     this.home.skeleton.start(
@@ -1920,7 +1922,7 @@ export default class Docs extends View {
     if (to !== this.active) {
       this.home.leave();
       if (!this.active) this.rowViews.putOut(true);
-      if (this.active === ACTIVITY) this.activity.views.leave(cx);
+      if (this.active === ACTIVITY) this.activity.left(cx);
     }
     if (this.doc()) this.answers.keepNotes(this.doc());
     this.comments.leave();

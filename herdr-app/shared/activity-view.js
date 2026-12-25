@@ -21,7 +21,7 @@ import {
   summariesOf,
 } from "./activity.js";
 import { forChat } from "./for-chat.js";
-import { clock, day, daysAgo } from "./format.js";
+import { clock, day, dayAt, daysAgo } from "./format.js";
 import { harnessIcon } from "./app-icon.js";
 import { forget, ready } from "./gist.js";
 import { gistLines } from "./gist-view.js";
@@ -303,6 +303,24 @@ export class ActivityLog extends LogReader {
 const saysKind = (kind) => kindOf(kind)?.says ?? "Done";
 export const kindColor = (t, kind) => t[kindOf(kind).color];
 export const kindIcon = (t, kind) => svg(kindOf(kind).icon).size(ICON).flex_none().text_color(kindColor(t, kind));
+
+// "New since 10:02am", under what came since you last looked and over what you've seen (new-since.js). Its arrow is in the icons'
+// column and points at the new ones, in the blue of what's unread.
+export const sinceLine = (t, line, { now = Date.now(), size = TEXT, gap = 8 } = {}) =>
+  h_flex()
+    .id("since-line")
+    .flex_none()
+    .items_center()
+    .gap(gap)
+    .child(svg("mods/tc-docs/arrow-up.svg").size(ICON).flex_none().text_color(t.unread))
+    .child(
+      div()
+        .flex_none()
+        .text_size(size)
+        .text_color(t.muted)
+        .child(`New since ${daysAgo(line, now) <= 0 ? clock(line) : dayAt(line, { now })}`),
+    )
+    .child(div().flex_1().h(1).bg(t.border));
 
 // The sessions running now, by the name the agents list gives each: { address, program }. The newest of a name, since a
 // session started again keeps it. Asked once for a draw, since every row looks in it.
