@@ -43,6 +43,15 @@ pressed_out() {
   done
 }
 
+# The type check of Herdr's pages, on this computer: it takes a second, and Herdr's types are those of the Herdr that's here. That
+# Linux has none, and GitHub's log of a run that passed is never seen, so neither could say that it couldn't check.
+types_fit() {
+  [ "$1" = changed ] && [ -f herdr-app/tsconfig.json ] || return 0
+  local said
+  said=$(bash "$here/type-check.sh" 2>&1)
+  case $? in 0) ;; 75) echo "$said" ;; *) echo "$said"; return 1 ;; esac
+}
+
 # The checkout this belongs to, wherever it was started from.
 cd "$here/.." || exit 1
 case "$1" in
@@ -99,6 +108,7 @@ case "$1" in
         [ "$presses" != 1 ] || code=1
       fi
       [ "$1$code" != changed0 ] || ! command -v slow-steps >/dev/null || slow-steps note tests "$SECONDS"
+      case "$code" in 0 | 1) types_fit "$1" || code=1 ;; esac
       # 75 is no answer from GitHub, and the others are no Node to ask with.
       case "$code" in 75 | 126 | 127) ;; *) exit "$code" ;; esac
     fi ;;
@@ -119,6 +129,9 @@ run=run-$(date +%s)-$$
 # since nothing leaves this PC.
 MSYS_NO_PATHCONV=1 git -c protocol.ext.allow=always -c core.hooksPath=/dev/null push -q --force \
   "ext::bash -c exec% wsl.exe% -d% $name% -u% tests% --cd% /% -e% git% %s% /home/tests/repo.git" "$now:refs/heads/$run" "origin/main:refs/heads/$run-main" || exit 1
-inside run "$run" "$(cat .bun-version)" "$@" || exit
+inside run "$run" "$(cat .bun-version)" "$@"
+code=$?
+types_fit "$1" || code=1
+[ "$code" = 0 ] || exit "$code"
 # As run-tests.sh does for a run on this side.
 [ "$1" != changed ] || ! command -v slow-steps >/dev/null || slow-steps note tests "$((SECONDS - start))"
