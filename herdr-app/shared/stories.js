@@ -217,6 +217,21 @@ function answerOf(words) {
   const [first, rest] = parted(words);
   return first.length < SAYS_LITTLE && rest ? `${first} ${parted(rest)[0]}` : first;
 }
+// What came of an ask as a title and what's left for the line under it, or null where it can't stand without the request over it, like
+// "It wasn't: ...", "Yes, ..." or "Plug it in".
+const LEANS =
+    /^(?:it|its|it['’]s|they|them|these|those|this|that|both|neither|all|yes|no|not|none|nothing|already|done|live|read|fixed|tried|any of|the fix)\b|^\w+ (?:it|them)\b/i,
+  TITLE_MOST = 100,
+  TITLE_LEAST = 18;
+export function resultOf(words) {
+  if (!words || LEANS.test(words)) return null;
+  const [first, rest] = parted(words),
+    stop = first.length > TITLE_MOST ? first.search(/[;:]\s/) : -1;
+  if (!first) return null;
+  return stop >= TITLE_LEAST
+    ? { title: first.slice(0, stop), rest: [capital(first.slice(stop + 2)), rest].filter(Boolean).join(" ") }
+    : { title: first.replace(/\.$/, ""), rest };
+}
 
 // The day's stories, the newest first, from its log: `entries` the newest first, and `asks`, what you asked for (activity.js). `decisions` are
 // the log's where that has worked them out. Each is
@@ -346,7 +361,8 @@ export function troubleIn({ entries }) {
   const ship = Math.max(0, ...entries.filter(({ kind }) => kind === "shipped").map(({ at }) => at));
   return entries.find(({ kind, fixed, newest, at }) => kind === "wrong" && !fixed && (newest || at > ship)) ?? null;
 }
-// What it was asked as says what it's about in your own words, and what came of it goes under that. A commit's words are the next best.
+// Its title says what's true now: what came of what you asked, or what shipped. Your own words for it are in the opened story, and are the title
+// only of a question that was answered, and where the result says nothing without them.
 function told(story) {
   const { entries, asks, decisions, day } = story,
     // When it went live is when it happened, as its own story says, unless its session wrote it down on another day.
@@ -359,8 +375,12 @@ function told(story) {
     [first] = decisions,
     isLive = Boolean(ship) || asks.some(({ stands }) => stands === "live"),
     came = ask ? outcome(ask.more) : "",
-    title = ask?.title ?? (ship ? shippedAs(ship) : (first?.title ?? entries[0].title)),
-    says = !ask ? "" : came ? (isLive ? bare(came) : answerOf(came)) : ship ? shippedAs(ship) : "";
+    result = isLive ? resultOf(came) : null;
+  const { title, says } = result
+    ? { title: result.title, says: result.rest }
+    : came || (ask && !ship)
+      ? { title: ask.title, says: isLive ? bare(came) : answerOf(came) }
+      : { title: ship ? shippedAs(ship) : (first?.title ?? entries[0].title), says: "" };
   return {
     ...story,
     about: ask?.title ?? "",
@@ -470,10 +490,15 @@ export function pickedOf({ pick, says, over, note, why, back }) {
     why,
   };
 }
-// What happened in a story, in order, as { at, what, words, ask | decision | entry }. What went live says it once, however often its session closed.
-export const eventsOf = ({ entries, asks, decisions }) =>
+function leftOf(title, { more }) {
+  const came = resultOf(more);
+  return came && capital(came.title) === capital(title) ? came.rest : more;
+}
+// What happened in a story, in order, as { at, what, words, ask | decision | entry }, and for an ask what came of it that's `left` to say,
+// since the story's title can be the start of that. What went live says it once, however often its session closed.
+export const eventsOf = ({ title, entries, asks, decisions }) =>
   [
-    ...asks.map((ask) => ({ at: ask.asked, what: "You asked", words: ask.title, ask })),
+    ...asks.map((ask) => ({ at: ask.asked, what: "You asked", words: ask.title, left: leftOf(title, ask), ask })),
     ...decisions.map((decision) => ({
       at: decision.at,
       what: decision.back ? "You sent back" : "You decided",

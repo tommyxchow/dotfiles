@@ -209,7 +209,7 @@ export function storyEvents(t, id, story, main, under, onEntry) {
   return v_flex()
     .gap(8)
     .children(
-      events.map(({ at, what, words, ask, decision, entry }, i) => {
+      events.map(({ at, what, words, ask, left, decision, entry }, i) => {
         const key = `${id}-event-${i}`,
           told = entry ? under({ entry }) : [],
           other = entry && entry !== main && !told.length;
@@ -234,7 +234,7 @@ export function storyEvents(t, id, story, main, under, onEntry) {
               .child(daysAgo(at, story.at) > 0 ? shortDay(at, story.at) : figures(clock(at), TEXT)),
           );
         const same = capital(words) === story.title, // Its title, right above.
-          outcome = ask?.more,
+          outcome = left,
           choices = decision && choiceRows(t, decision, { wide: CHECK, high: LINE, gap: CHECK_GAP, size: TEXT });
         return row.child(
           v_flex()

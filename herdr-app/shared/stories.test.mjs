@@ -25,7 +25,7 @@ const decided = (id, when, by, ...answers) => ({ id, at: when, kind: "decided", 
 const card = { id: "192", key: "c", title: "Which usage card?", who: "usage" };
 const brief = ({ day, title, says, kind, place }) => ({ day, title, says, kind, place });
 
-test("what was asked, picked and shipped by one session in a day is one story, in your own words", () => {
+test("what was asked, picked and shipped by one session in a day is one story, titled with what came of it", () => {
   const log = logOf(
     asked(7, at(23, 23, 4), "Show my usage as one ring", "usage"),
     decided("d", at(23, 23, 30), "usage", { ...card, pick: "a", says: "one ring", why: "It reads at a glance." }),
@@ -39,8 +39,8 @@ test("what was asked, picked and shipped by one session in a day is one story, i
     brief(one),
     {
       day: "2026-12-23",
-      title: "Show my usage as one ring",
-      says: "The ring fills as the week goes",
+      title: "The ring fills as the week goes",
+      says: "",
       kind: "shipped",
       place: "Sidebar",
     },
@@ -58,7 +58,18 @@ test("what was asked, picked and shipped by one session in a day is one story, i
   assert.ok(holds(one, "s") && holds(one, "d") && !holds(one, "o"), "each of its entries leads to it");
 });
 
-test("what HQ did itself is a story for each thing, and an outcome that only says it's live isn't one", () => {
+test("an open row doesn't say its title twice, whatever case it starts in", () => {
+  const [story] = storiesOf(
+    logOf(
+      asked(2, at(23, 9), "Shorter cards", "nav"),
+      live(2, at(23, 9), at(23, 11), "tommychow.com stops cards at 720px. They scroll."),
+    ),
+  );
+  assert.equal(story.title, "tommychow.com stops cards at 720px");
+  assert.equal(eventsOf(story).find(({ ask }) => ask).left, "They scroll.");
+});
+
+test("what HQ did itself is a story for each thing, and one whose outcome only says it's live is what shipped", () => {
   const stories = storiesOf(
     logOf(
       shipped("a", at(23, 9), "One", { by: "hq" }),
@@ -71,7 +82,7 @@ test("what HQ did itself is a story for each thing, and an outcome that only say
   assert.deepEqual(
     stories.map(({ title, says }) => [title, says]),
     [
-      ["Make tabs calmer", "Tabs fade in"],
+      ["Tabs fade in", ""],
       ["Two", ""],
       ["One", ""],
     ],
@@ -259,7 +270,7 @@ test("a session that worked in two repos has a story in each, and a day older th
       decisions.length,
     ]),
     [
-      ["2026-12-23/nav@billing", "billing", "Send the bills", 0],
+      ["2026-12-23/nav@billing", "billing", "Billing work", 0],
       ["2026-12-23/nav@shop", "shop", "Shop work", 1],
     ],
   );

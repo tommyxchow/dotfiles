@@ -684,7 +684,7 @@ test("a busy day has its stories by the part of the app, with the day in a few w
   assert.equal(summary, "The Inbox was redone");
   assert.deepEqual(rows, [
     "Inbox5",
-    "Answer without leaving the Inbox12:20pmin-0Each question has its own SendWhere does Send go?Below",
+    "Each question has its own Send12:20pmin-0Where does Send go?Below",
     // Only the first says whose it is.
     "The Inbox does 412:04pm",
     "The Inbox does 312:03pm",
@@ -698,7 +698,7 @@ test("a busy day has its stories by the part of the app, with the day in a few w
   const [more] = findAll(page.at("activity-list"), (n) => /^activity-more-.*Inbox$/.test(n.elementId ?? ""));
   more.handlers.on_click({}, page.cx);
   await settle();
-  const shown = () => lines(page).filter((line) => /The Inbox does|leaving the Inbox/.test(line)).length;
+  const shown = () => lines(page).filter((line) => /The Inbox does|its own Send/.test(line)).length;
   assert.equal(shown(), 5);
   const [fewer] = findAll(page.at("activity-list"), (n) => /^activity-more-.*Inbox$/.test(n.elementId ?? ""));
   assert.equal(text(fewer), "Show fewer");
@@ -799,9 +799,9 @@ test("how much more there is to a story goes before its line wraps", async () =>
     page.docs.showPage("activity", page.cx);
     return lines(page).slice(1).join("\n");
   };
-  assert.match(await rows("Pages open at once"), /Pages open at once, and 1 more request done/);
+  assert.match(await rows("Pages open at once. The bars fade out."), /The bars fade out, and 1 more request done/);
   const long =
-    "Every page opens at once with bars where its words will be, and they fade out as the words come in on each of them";
+    "Pages are quick. Every page opens at once with bars where its words will be, and they fade out as the words come in on each of them";
   assert.ok(!(await rows(long)).includes("1 more request"));
 });
 
@@ -949,8 +949,14 @@ test("the sidebar opens a story at an entry in it, also one its place had folded
   page.draw();
   page.after.splice(0).forEach((fn) => fn(page.cx));
   assert.equal(page.docs.activity.anchor?.top, 200, "and scrolls to it, though the story goes by another name");
-  const told = lines(page).find((line) => line.startsWith("Answer without"));
-  for (const words of ["You asked for this", "You decided", "It never moves.", "Went live", "The Inbox does 0"])
+  const told = lines(page).find((line) => line.startsWith("Each question has"));
+  for (const words of [
+    "Answer without leaving the Inbox",
+    "You decided",
+    "It never moves.",
+    "Went live",
+    "The Inbox does 0",
+  ])
     assert.ok(told.includes(words), `${words} in ${told}`);
 });
 
@@ -984,7 +990,7 @@ test("a session's name finds each thing it did, also where a request has that wo
   assert.match(found, /The menu went blank[^]*It waits for the session/);
   // The request's story stands for what's in it, till you pick a kind.
   const story = await type("flickers");
-  assert.match(story.join("\n"), /^The nav flickers/);
+  assert.match(story.join("\n"), /^It waits for the session/);
   assert.equal(story.length, 1);
   assert.equal(page.docs.activity.listed().all.length, 1, "which is counted once");
   page.docs.activity.pick("decided");
@@ -1003,7 +1009,7 @@ test("a quiet day has no summary and no places, and search finds what was asked 
   };
   assert.match((await type("never moves")).join(), /^Where does Send go\?/);
   assert.match((await type("31a")).join(), /^Where does Send go\?/);
-  const story = /^Answer without leaving the Inbox12:20pmin-0/;
+  const story = /^Each question has its own Send12:20pmin-0/;
   for (const words of ["without leaving", "LEAVING inbox answer", "own send", "leaving in-0 yesterday"]) {
     const found = await type(words);
     assert.equal(found.length, 1, words);
@@ -1012,7 +1018,7 @@ test("a quiet day has no summary and no places, and search finds what was asked 
   const [first, ...others] = await type("inbox");
   assert.match(first, story, "also where one thing in it says the same");
   assert.deepEqual(others, [], "which isn't listed beside it");
-  assert.match((await type("a")).join("\n"), /^Answer without.*\nA doc shows 0/, "in the order of time");
+  assert.match((await type("a")).join("\n"), /^Each question has.*\nA doc shows 0/, "in the order of time");
   assert.equal((await type("in-0")).length, 2, "whose name it is finds each thing they did, as before");
 });
 
