@@ -83,6 +83,9 @@ export function layoutOf(width, height) {
   };
 }
 
+// The same for a page with nothing beside the wide column, which then has the room of both.
+export const alone = (at) => (at.two ? { ...at, main: at.main + at.gap + at.side, two: false } : at);
+
 // The table's columns in `room`: each step's, how it stands now (0 where the row says that under its name), and the name's.
 export function columnsOf(room) {
   const wide = room >= NAME_LEAST + STEPS.length * STEP + WHO,
