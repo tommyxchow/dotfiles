@@ -67,36 +67,20 @@ if [ "$(uname)" = Darwin ]; then
 fi
 # No sample hooks in the repos the tests make: they can be a fifth of the files a suite writes, and Windows scans each one.
 export GIT_TEMPLATE_DIR=
-# The Node tests named on stdin, as share reads them. One the list doesn't have takes a second or two.
-timed() {
-  SECONDS_IN=$seconds awk '
-    BEGIN { while ((getline each < ENVIRON["SECONDS_IN"]) > 0) { split(each, its, " "); takes[its[2]] = its[1] } }
-    { print 1, ($1 in takes ? takes[$1] : 2), $1 }' | sort -k2,2nr -k3
-}
-if [ "$1" = node ]; then
-  mine=$(git ls-files '*.test.mjs' | timed | share node)
-  [ -n "$mine" ] || { echo "::error::no Node test is in part $part"; exit 1; }
-  node "$heap" --test --test-reporter=spec --test-reporter-destination=stdout \
-    --test-reporter=tap --test-reporter-destination="$out/tap" $mine
-  code=$?
-  # Named as errors, since those are what push-watch can read while the other jobs still run.
-  [ "$code" = 0 ] || sed -n 's/^ *not ok [0-9]* - /::error::a Node test failed: /p' "$out/tap" | head -n 8
-  exit "$code"
-fi
-# The seconds a suite may take. The slowest needs under 170 on GitHub, and one that hangs would take the whole job with it.
-export SUITE_LIMIT=${SUITE_LIMIT:-420}
-# Runs the suite $1, and says 124 for one that hung. In a group of its own (set -m), so everything it started ends with it.
+# limited <seconds> <a file it makes for one that hung> <command...>: says 124 for that. In a group of its own (set -m), so everything it
+# started ends with it.
 limited() {
-  local suite timer code end=$((SECONDS + SUITE_LIMIT))
+  local suite timer code limit=$1 hung=$2 end=$((SECONDS + $1))
+  shift 2
   set -m
-  bash "$1" </dev/null &
+  "$@" </dev/null &
   suite=$!
   # A Mac has no `timeout`. The suite is asked first, so it can print what it kept back.
   (
     # In short ones, since Git Bash can miss one that only just started as the rest is stopped.
     until [ "$SECONDS" -ge "$end" ]; do sleep 2; done
-    : >"$2"
-    echo "Still running after ${SUITE_LIMIT}s. What it was doing, on a Mac or Linux:"
+    : >"$hung"
+    echo "Still running after ${limit}s. What it was doing, on a Mac or Linux:"
     ps -A -o pgid=,etime=,command= 2>/dev/null | awk -v its="$suite" '$1 == its'
     kill -TERM "$suite"
     sleep 5
@@ -108,17 +92,47 @@ limited() {
   trap 'kill -TERM -- "-$suite" "-$timer" 2>/dev/null; exit 130' INT TERM HUP
   wait "$suite"
   code=$?
-  [ ! -e "$2" ] || { kill -KILL -- "-$suite" 2>/dev/null; code=124; }
+  [ ! -e "$hung" ] || { kill -KILL -- "-$suite" 2>/dev/null; code=124; }
   kill -KILL -- "-$timer" 2>/dev/null
   wait "$timer" 2>/dev/null
   trap - INT TERM HUP
   return "$code"
 }
+# How long all the Node tests of a run may take together, where one file that never ended once held a session for two hours (2026-12-25).
+# They need a minute of it, or a few on a busy PC. GitHub's is under the four minutes that github-tests.mjs waits for its answer.
+# With `node`, which runs them all, GitHub's own limits come first.
+node_limit=${NODE_LIMIT:-$(if [ "$1" = node ]; then echo 900; elif [ -n "$CI" ]; then echo 200; else echo 420; fi)}
+# nodes <node's arguments...>: Node names the files it was still at once it's asked to stop.
+nodes() {
+  local code
+  limited "$node_limit" "$out/node.hung" node "$heap" --test "$@"
+  code=$?
+  [ ! -e "$out/node.hung" ] || echo "::error::the Node tests hung: stopped after ${node_limit}s, and what was still running is above"
+  return "$code"
+}
+# The Node tests named on stdin, as share reads them. One the list doesn't have takes a second or two.
+timed() {
+  SECONDS_IN=$seconds awk '
+    BEGIN { while ((getline each < ENVIRON["SECONDS_IN"]) > 0) { split(each, its, " "); takes[its[2]] = its[1] } }
+    { print 1, ($1 in takes ? takes[$1] : 2), $1 }' | sort -k2,2nr -k3
+}
+if [ "$1" = node ]; then
+  mine=$(git ls-files '*.test.mjs' | timed | share node)
+  [ -n "$mine" ] || { echo "::error::no Node test is in part $part"; exit 1; }
+  nodes --test-reporter=spec --test-reporter-destination=stdout \
+    --test-reporter=tap --test-reporter-destination="$out/tap" $mine
+  code=$?
+  # Named as errors, since those are what push-watch can read while the other jobs still run.
+  [ "$code" = 0 ] || sed -n 's/^ *not ok [0-9]* - /::error::a Node test failed: /p' "$out/tap" | head -n 8
+  exit "$code"
+fi
+# The seconds a suite may take. The slowest needs under 170 on GitHub, and one that hangs would take the whole job with it.
+export SUITE_LIMIT=${SUITE_LIMIT:-420}
 # Each suite's output is kept until it ends, so two never mix.
 one() {
   # Never a name that starts with a dot, like .claude's, which ls and * skip.
   local name=suite-${1//\//_} start=$SECONDS end=passed
-  limited "$1" "$out/$name.hung" >"$out/$name.log" 2>&1 || { end=failed; : >"$out/$name.failed"; }
+  limited "$SUITE_LIMIT" "$out/$name.hung" bash "$1" >"$out/$name.log" 2>&1 || { end=failed; : >"$out/$name.failed"; }
   : >"$out/$name.ran"
   {
     echo "::group::$1 $end in $((SECONDS - start))s"; cat "$out/$name.log"; echo "::endgroup::"
@@ -153,7 +167,8 @@ if [ "$1" = changed ]; then
   # Counted from the last part, so the slowest of these isn't beside the slowest suite.
   n=${part#*/}
   [ -z "$tests" ] || tests=$(timed <<<"$tests" | part=$((n + 1 - ${part%/*}))/$n share node)
-  [ -z "$tests" ] || tr '\n' '\0' <<<"$tests" | xargs -0 node "$heap" --test --test-concurrency=8 --test-reporter=dot >"$out/node.log" 2>&1 &
+  # Unquoted, a file each, as with `node` above.
+  [ -z "$tests" ] || nodes --test-concurrency=8 --test-reporter=dot $tests >"$out/node.log" 2>&1 &
   node_run=$!
 elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
   changed=$(git diff --name-only "$BEFORE" HEAD)

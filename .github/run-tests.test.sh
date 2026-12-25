@@ -80,6 +80,17 @@ out=$(bash "$run" node 1/1) && fail "a red Node test fails the run"
 for name in two three four; do printf 'import test from "node:test";\ntest("in %s", () => {});\n' $name >a/$name.test.mjs; done; git add a
 out=$(for part in 1/3 2/3 3/3; do bash "$run" node "$part"; done)
 [ "$(grep -oE '(in (two|three|four)|adds up) \(' <<<"$out" | sort | tr '\n' ' ')" = "adds up ( in four ( in three ( in two ( " ] || fail "every Node test runs in exactly one part"
+# One that spins, which only a stop from outside ends, and one that holds something open once its tests are through.
+printf 'import test from "node:test";\ntest("goes on", () => { for (;;); });\n' >a/spins.test.mjs
+printf 'import test from "node:test";\nimport { writeFileSync } from "node:fs";\ntest("ends", () => {});\nsetTimeout(() => writeFileSync("outlived", ""), 9000);\n' >a/open.test.mjs; git add a
+for what in node changed; do
+  rm -f outlived
+  out=$(NODE_LIMIT=5 bash "$run" $what) && fail "$what: Node tests that hang fail the run"
+  grep -qx '::error::the Node tests hung: stopped after 5s, and what was still running is above' <<<"$out" || fail "$what: and it says so"
+  grep -q 'spins.test.mjs' <<<"$out" && grep -q 'open.test.mjs' <<<"$out" || fail "$what: and names each file"
+done
+sleep 6; [ ! -e outlived ] || fail "what they started ends with them"
+git rm -qf a/spins.test.mjs a/open.test.mjs
 git rm -qf a/two.test.mjs a/three.test.mjs a/four.test.mjs
 git commit -qam red && git update-ref refs/remotes/origin/main HEAD
 mkdir a/shared
