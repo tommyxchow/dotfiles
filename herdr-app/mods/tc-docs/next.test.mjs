@@ -28,17 +28,17 @@ function next(body, { running = [NAV], own = null, to = NAV, left, isDone } = {}
 }
 
 test("words for a running session are typed there, and copied once it has closed", () => {
-  assert.equal(next("Type `yes` in the `nav` session.").does, "Types “yes” in nav, unsent");
+  assert.equal(next("Type `yes` in the `nav` session.").does, "Types “yes” in Nav, unsent");
   assert.deepEqual(next("Type `yes` in the `nav` session.", { running: [] }), {
     kind: "copy",
     words: "yes",
-    does: "Copies “yes”, since nav has closed",
-    closed: "nav",
+    does: "Copies “yes”, since Nav has closed",
+    closed: "Nav",
   });
   assert.equal(next("Type `yes` in this session.", { own: NAV }).to, NAV);
   assert.equal(
     next("Type `the whole long prompt with every word in it` in `nav`.").does,
-    "Types “the whole long prompt with every word in it” in nav, unsent",
+    "Types “the whole long prompt with every word in it” in Nav, unsent",
   );
 });
 
@@ -54,7 +54,7 @@ test("a command is copied", () => {
 });
 
 test("one question sends its recommended answer, several fill theirs in, and a step comes before both", () => {
-  assert.deepEqual([next(ONE).kind, next(ONE).does], ["send", "Sends nav “A. The list”"]);
+  assert.deepEqual([next(ONE).kind, next(ONE).does], ["send", "Sends Nav “A. The list”"]);
   assert.deepEqual([next(ONE + TWO).kind, next(ONE + TWO).does], ["fill", "Picks both recommended answers, unsent"]);
   const left = [{}],
     third = TWO.replace("21", "22").replace("ready", "it can't be undone");

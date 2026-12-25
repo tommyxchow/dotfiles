@@ -83,7 +83,7 @@ test("a dictation while it asks goes to the chat, and closes nothing but the box
 
 test("while an agent is at work the keyboard starts on Cancel, the button is red, and it says who and what", async () => {
   const at = await open(SPACE, ["hq", "nav"]);
-  assert.match(at.says(), /3 terminals, and 2 agents are still working.*hqBusy with hq.*navBusy with nav/);
+  assert.match(at.says(), /3 terminals, and 2 agents are still working.*HQBusy with hq.*NavBusy with nav/);
   assert.equal(at.red(), true);
   at.keys("enter");
   assert.deepEqual([at.ran(), at.closed()], [[], "o1"]);
@@ -95,7 +95,7 @@ test("while an agent is at work the keyboard starts on Cancel, the button is red
 test("removing a worktree names who is at work, and goes on to Herdr's own box only from its button", async () => {
   const REMOVE = { close: "worktree", id: "s1" },
     at = await open(REMOVE, ["nav"]);
-  assert.match(at.says(), /Remove worktree “shop”\?.*one agent is still working.*navBusy with nav/);
+  assert.match(at.says(), /Remove worktree “shop”\?.*one agent is still working.*NavBusy with nav/);
   at.keys("enter");
   assert.deepEqual([at.ran(), at.closed()], [[], "o1"]);
   const sure = await open(REMOVE, ["nav"]);
@@ -111,7 +111,7 @@ test("one that waits on you is in it too, with what it asks", async () => {
   agents(["hq"], ["nav"]);
   assert.match(
     at.says(),
-    /This ends 3 terminals\. One agent is still working, and one needs you\..*hqBusy with hq.*navPush nav\?/,
+    /This ends 3 terminals\. One agent is still working, and one needs you\..*HQBusy with hq.*NavPush nav\?/,
   );
   agents([], ["nav"]);
   const alone = await open(SPACE);
@@ -138,7 +138,7 @@ test("it stays true while it's open: one that finishes keeps its row, and the ke
   const at = await open(SPACE, ["hq"]);
   at.draw();
   agents([]);
-  assert.match(at.says(), /This ends 3 terminals\..*hqFinished/);
+  assert.match(at.says(), /This ends 3 terminals\..*HQFinished/);
   assert.deepEqual([at.red(), at.ask.on], [false, "cancel"]);
   const calm = await open(SPACE);
   calm.draw();

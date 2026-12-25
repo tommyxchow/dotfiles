@@ -83,10 +83,10 @@ test("who has it: the session that pushed it while it works, a newer push, or no
     return [says, on, can];
   };
   assert.deepEqual(says([]), ["Nobody's on it", false, true]);
-  assert.deepEqual(says([live("t1", "nav", "working")], { from: ["t1"] }), ["nav is on it", true, false]);
-  assert.deepEqual(says([live("t1", "nav")], { from: ["t1"] }), ["nav pushed it and has stopped", false, true]);
+  assert.deepEqual(says([live("t1", "nav", "working")], { from: ["t1"] }), ["Nav is on it", true, false]);
+  assert.deepEqual(says([live("t1", "nav")], { from: ["t1"] }), ["Nav pushed it and has stopped", false, true]);
   assert.deepEqual(says([], { testing: true }), ["A newer push is being tested", true, false]);
-  assert.deepEqual(says([live("t1", "nav", "blocked")], { from: ["t1"] }), ["nav has it and needs you", true, false]);
+  assert.deepEqual(says([live("t1", "nav", "blocked")], { from: ["t1"] }), ["Nav has it and needs you", true, false]);
   assert.deepEqual(says([], { from: ["t1"] }), ["Nobody's on it", false, true], "one that closed has nothing in hand");
 });
 
@@ -114,10 +114,10 @@ test("Fix it sends what failed, where and why, then says who has it", async () =
   );
   assert.match(words, new RegExp(`The run: ${it.url}\nFailed at: test \\(windows\\), step Run pnpm test\n2 more jobs`));
   assert.match(words, /> Expected: 1\n> Received: 2/);
-  assert.deepEqual([whoHas(it).says, whoHas(it).can], ["nav is on it", false]);
+  assert.deepEqual([whoHas(it).says, whoHas(it).can], ["Nav is on it", false]);
   await fixIt(it, cx);
   assert.equal(sends(sent).length, 1, "a second press while someone has it sends nothing");
-  assert.equal(whoHas(it, Date.now() + 5 * 60_000).says, "nav stopped, and it still fails");
+  assert.equal(whoHas(it, Date.now() + 5 * 60_000).says, "Nav stopped, and it still fails");
   assert.equal(whoHas(it, Date.now() + 5 * 60_000).can, true);
 });
 
@@ -144,7 +144,7 @@ test("one that couldn't be sent says why, and can be pressed again", async () =>
     it = failure({ from: ["t1"] });
   host.state.terminals[0].status = "done";
   await fixIt(it, cx);
-  assert.match(whoHas(it).says, /^Couldn't give it to nav: ./);
+  assert.match(whoHas(it).says, /^Couldn't give it to Nav: ./);
   assert.equal(whoHas(it).can, true);
 });
 
@@ -173,7 +173,7 @@ test("with neither open it starts a session in the repo, with the words as its f
   ];
   host.state.terminals = [live("t6", "mine", "working"), live("t5", "fix-new-nav", "working")];
   await going;
-  assert.deepEqual([whoHas(it).says, whoHas(it).to.address], ["fix-new-nav is on it", "t5"]);
+  assert.deepEqual([whoHas(it).says, whoHas(it).to.address], ["Fix new nav is on it", "t5"]);
   assert.equal(sends(sent).length, 0, "nothing is typed into it");
 });
 
@@ -186,9 +186,9 @@ test("one a reload cut off says so, and can be pressed again", async () => {
       return [says, can, Boolean(failed)];
     };
   fixIt(given, cx);
-  assert.deepEqual([says(given), anyFixing()], [["nav is on it", false, false], true]);
+  assert.deepEqual([says(given), anyFixing()], [["Nav is on it", false, false], true]);
   globalThis.tcFixing.clear(); // As a new engine has it.
-  assert.deepEqual(says(given), ["A reload cut it off, so nav may have it already", true, true]);
+  assert.deepEqual(says(given), ["A reload cut it off, so Nav may have it already", true, true]);
   fixIt(fresh, cx);
   assert.deepEqual(says(fresh), ["Starting a session for it", false, false]);
   assert.deepEqual(
@@ -264,7 +264,7 @@ test("a terminal whose agent has quit is only a shell, so nothing is typed into 
   host.state.terminals = [live("t2", "menu", null, { program: shell })];
   await going;
   assert.equal(sends(sent).length, 1);
-  assert.match(whoHas(other).says, /^Couldn't give it to menu: it has closed/);
+  assert.match(whoHas(other).says, /^Couldn't give it to Menu: it has closed/);
 });
 
 test("a send goes on without the row it was pressed in", () => {
@@ -282,9 +282,9 @@ test("why it couldn't be sent gives way to who has it by now, and is gone after 
   await fixIt(it, cx);
   assert.equal(whoHas({ ...it, testing: true }).says, "A newer push is being tested");
   assert.match(whoHas(it).says, /^Couldn't/);
-  assert.equal(whoHas(it, Date.now() + 2 * 3600_000).says, "nav pushed it and has stopped");
+  assert.equal(whoHas(it, Date.now() + 2 * 3600_000).says, "Nav pushed it and has stopped");
   host.state.terminals[0].status = "working";
-  assert.equal(whoHas(it).says, "nav is on it");
+  assert.equal(whoHas(it).says, "Nav is on it");
 });
 
 test("why one failed is asked again when a panel took the question along", async () => {

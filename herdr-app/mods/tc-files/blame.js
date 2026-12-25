@@ -2,6 +2,7 @@
 
 import { subject } from "./shared/gist.js";
 import { day } from "./shared/format.js";
+import { called } from "./shared/hq.js";
 
 // Reads write nothing under .git, which the folder's watch would see.
 export const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
@@ -45,7 +46,7 @@ export const numberOf = (words) => NUMBER.exec(words)?.[1] ?? null;
 // "own-ide, yesterday 11:52pm": the session that made it, where Herdr knows that, or else its author.
 export const byLine = ({ author, at, subject }, by = null, now = Date.now()) =>
   [
-    `${by || author || "Nobody by name"}, ${day(at, { now, time: true, within: true })}`,
+    `${by ? called(by) : author || "Nobody by name"}, ${day(at, { now, time: true, within: true })}`,
     numberOf(subject) && `in #${numberOf(subject)}`,
   ]
     .filter(Boolean)

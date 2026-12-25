@@ -23,6 +23,7 @@ import { bar } from "./skeleton.js";
 import { tipOn } from "./tip.js";
 import { Waits } from "./waits.js";
 import { pretty } from "./pretty.js";
+import { called } from "./hq.js";
 
 const FIX = "Fix it";
 // Shorter than a row, so its fill has the row's highlight around it.
@@ -235,7 +236,7 @@ export const failureStory = (t, id, failure, entry) => [
 const pushedBy = ({ by, from }) =>
   !by.length
     ? ""
-    : ` by ${by.length > 2 ? `one of ${by.length} sessions` : by.join(" or ")}${from.length ? "" : ", which has closed"}`;
+    : ` by ${by.length > 2 ? `one of ${by.length} sessions` : by.map((name) => called(name)).join(" or ")}${from.length ? "" : ", which has closed"}`;
 // The card on its row. `leaving` is done before a press goes elsewhere.
 // `rest` is what else its folder holds, as an agent's card lists its work.
 export function failureCard(t, { id, icon, title, failure, rest = [] }, leaving) {
@@ -253,7 +254,7 @@ export function failureCard(t, { id, icon, title, failure, rest = [] }, leaving)
           .flex_none()
           .text_color(whoHas(failure).on ? t.muted : t.wrong),
         note,
-        who: from.map((address, i) => ({ name: by[i], app: programAt(address) })),
+        who: from.map((address, i) => ({ name: called(by[i]), app: programAt(address) })),
       },
       false,
     ),

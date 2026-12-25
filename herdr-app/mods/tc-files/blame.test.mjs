@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import "../../test/fake-host.mjs";
+import { findAll, host, loadMod, theme } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 const { blameArgs, byLine, historyArgs, isNew, parseBlame, parseHistory, shortened, titleOf, whyOf } =
   await import("./blame.js");
@@ -59,7 +59,7 @@ test("a commit is told without its kind and its number, by its session or else i
       subject: "fix(nav)!: it holds still (#12)",
     };
   assert.equal(titleOf(said.subject), "It holds still");
-  assert.equal(byLine(said, "nav", now), "nav, yesterday 11:52pm, in #12");
+  assert.equal(byLine(said, "nav-flicker", now), "Nav flicker, yesterday 11:52pm, in #12", "as its icon's name has it");
   assert.equal(byLine({ ...said, subject: "start" }, null, now), "Sam Lee, yesterday 11:52pm");
   assert.equal(whyOf("fix: x\n\nIt jumped as\nit loaded:\n- one\n- two\n\nChecked: tests"), "It jumped as it loaded:");
   assert.equal(whyOf("fix: x\n\nCo-Authored-By: Sam <s@example.com>"), "");
@@ -113,4 +113,13 @@ test("the activity log says which session made a commit and what it had been ask
     at: when(1),
   });
   assert.equal(whoAsked({ sha: "e".repeat(40), at, title: "calm nav (#7)" }, home).by, "nav");
+});
+
+test("who a line is by has their icon, by a name in plain words", async () => {
+  const { namedLines, whoAre } = await loadMod("../shared/session-line.js"),
+    program = { name: "Claude Code", agent: true, icon: "icons/claude.svg" };
+  host.reset({ terminals: [{ address: "t1", name: "nav-flicker", state: "live", program, labels: {} }] });
+  const said = byLine({ author: "Sam Lee", at: Date.now(), subject: "fix(nav): it holds" }, "nav-flicker"),
+    el = namedLines(theme(), said, whoAre(["nav-flicker"]));
+  assert.match(JSON.stringify(findAll({ children: [el].flat() }, (n) => n.arg).map((n) => n.arg)), /claude/);
 });

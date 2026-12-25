@@ -58,8 +58,9 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { focused, machines, hc, run, shared, setAgentOrder, window } from "herdr";
 import { unheard } from "./shared/lists.js";
-import { inDraw, isDrawing, onceADraw, read, setShared, terminals, spaces } from "./shared/one-read.js";
-import { WORN, wornBy } from "./shared/worn.js";
+import { inDraw, isDrawing, onceADraw, read, terminals, spaces, write } from "./shared/one-read.js";
+import { isNameFirst, namesOf, whoIs } from "./shared/who.js";
+import { LABEL, WORN, labelOf, wornBy } from "./shared/worn.js";
 import { beingRedone } from "./answering.js";
 import { CalmOrder, RUNS_MS, groupOf, highest } from "./calm-order.js";
 import { Finished, closePx } from "./finished.js";
@@ -95,6 +96,8 @@ import { NO_FILL, foldArrow, isStill, lights, picked } from "./shared/motion.js"
 import { agentsNow, cutOff, isLimited, shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { failureFoot } from "./shared/failure-view.js";
 import { COLUMN, agentCard } from "./shared/agent-card.js";
+import { CHARACTERS } from "./shared/figure.js";
+import { called } from "./shared/hq.js";
 import { appIcon } from "./shared/app-icon.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
 import {
@@ -240,7 +243,7 @@ const SHIPPED = "hq-shipped",
 const PIN_PX = ICON + 4;
 // The arrow that folds an agent's helpers, with how many there are.
 const FOLD_PX = 40;
-// The least a name gets, seven letters or so, before what else is on its line goes.
+// The least a name gets, seven letters or so, before what else is on its line goes, and before its character's does: what the work is comes first.
 const NAME_LEAST_PX = 56;
 // Each agent's detail: its own name (`ownName`), else its own title, else the tab
 // someone named (one carrying only the program's name counts as unnamed), and an
@@ -288,6 +291,7 @@ const SCROLLS = 150; // How long after a turn of the wheel the list may still be
 const GROUP_MOST = 8,
   CARD_LINE = 19;
 
+const LABEL_AGAIN_MS = 5 * 60_000; // How long till a label that didn't take is tried again.
 const activity = (k) => (typeof k?.report === "string" ? k.report : k?.report?.msg) || null;
 
 // "Fable · medium" from the model and effort labels the dotfiles status line
@@ -409,6 +413,7 @@ export class AgentList {
     this.folded = foldedGroups();
     this.pendingPins = new Map();
     this.writingPins = new Set();
+    this.labelled = new Map(); // When each was last given its character's label.
     try {
       this.changed = JSON.parse(localStorage.getItem("agents.changed") ?? "{}");
     } catch {
@@ -490,8 +495,12 @@ export class AgentList {
   }
 
   // Every few seconds, also while the window is hidden and nothing is drawn, so a status is known from when it began.
-  watch(now = Date.now()) {
-    if (!loading()) inDraw(() => this.trackAll(this.current(terminals()), now));
+  watch(cx, now = Date.now()) {
+    if (loading()) return;
+    inDraw(() => {
+      this.trackAll(this.current(terminals()), now);
+      this.nameAll(cx, now);
+    });
   }
   // When it began to stand as it does, or null where nobody was looking then.
   began(address) {
@@ -699,15 +708,22 @@ export class AgentList {
     return room >= WORDS_FROM_PX ? statusPx(room) : 0;
   }
 
-  // What has room on a name's line beside the name: the machine first, which the row's card doesn't say, then the project, which it does.
+  // What has room on a name's line beside the name: the machine first, which the row's card doesn't say, then the project, which it does,
+  // and its character, where none of its task's words go for it.
   // One at rest is counted with the whole column too, so nothing on its line goes the moment it starts to work.
-  besideName(title, { room, machine, project, folds, lead }) {
+  besideName(title, { room, machine, project, who = null, folds, lead }) {
     const taken =
         (lead ? MARK_PX : (this.columnPx() || MARK_PX) + GAP + PIN_PX) + GAP + (folds ? FOLD_PX + 2 * GAP : 0),
-      free = room - taken - Math.min(NAME_LEAST_PX, Math.ceil(textPx(title, TEXT))),
+      px = Math.ceil(textPx(title, TEXT)),
+      free = room - taken - Math.min(NAME_LEAST_PX, px),
       machinePx = machine ? Math.min(Math.ceil(textPx(machine, TEXT)), Math.round(this.width / 5)) + GAP : 0,
       far = Boolean(machine) && machinePx <= free;
-    return { far, near: Boolean(project) && NAME_GAP + textPx(project, TEXT) <= free - (far ? machinePx : 0) };
+    const left = free - (far ? machinePx : 0),
+      near = Boolean(project) && NAME_GAP + textPx(project, TEXT) <= left,
+      names =
+        Boolean(who) &&
+        NAME_GAP + textPx(near ? `${who} ${project}` : who, TEXT) <= left - Math.max(0, px - NAME_LEAST_PX);
+    return { far, beside: [names && who, near && project].filter(Boolean).join(" ") };
   }
 
   // The line under the name: what the agent says it's doing, or last said, or what went wrong; failing that
@@ -715,8 +731,14 @@ export class AgentList {
   // Null with nothing to say, so the row is its name line alone. `room`: how wide it is, and `end`, as { el, px }, what goes in the steps' place on a row with none.
   // `ring` false leaves out the light on its steps, which `lightOver` draws.
   // `machine` is the one it's on, where the name's line has no room for it.
+  // `task` is what it's called, where its character has the line over this (shared/who.js).
   // `leave` is whether you can go (shared/leave.js), which HQ's row says in place of its last words, as those are on its card too.
-  status(t, k, status, { room, machine = null, where = null, focused = false, end = null, leave = null, ring = true }) {
+  status(
+    t,
+    k,
+    status,
+    { room, machine = null, where = null, task = null, focused = false, end = null, leave = null, ring = true },
+  ) {
     const g = (k?.parent && this.git[k.cwd]) || {},
       id = k?.address ?? "none",
       work = this.work?.of(k) ?? {};
@@ -756,7 +778,9 @@ export class AgentList {
       asks = status === "blocked" || status === "wrong", // Then the machine's name is what's cut.
       says = can
         ? `${can.lead} ${can.rest}`
-        : (own.length ? (asks ? [...own, machine] : [machine, ...own]) : []).filter(Boolean).join(" · ") || null,
+        : (own.length || task ? (asks ? [task, ...own, machine] : [task, machine, ...own]) : [])
+            .filter(Boolean)
+            .join(" · ") || null,
       model = !says && !place.length ? modelLine(k) : null;
     // On a narrow sidebar what needs you or went wrong is said whole before anything is drawn beside it, `px` wide.
     const fits = (px) => room >= STEPS_BESIDE_PX || !asks || !says || textPx(says, TEXT) <= room - px - GAP;
@@ -1132,16 +1156,44 @@ export class AgentList {
       born: k?.created_ms ?? 0,
     };
   }
-  // Each Claude of `all` with the one thing it wears (worn.js). Who's new is written down by a timer and never in a draw, and till then
+  // Each of `all` as the character it is, by the one thing that wears (worn.js), or none for a program with no figure. Who's new is written down by a timer and never in a draw, and till then
   // each asks for the same list and so has the same answer.
-  dressed(all, { keeps = false } = {}) {
-    const was = read(WORN) ?? {},
-      worn = wornBy(
-        all.filter(({ app }) => app?.icon === "icons/claude.svg"),
-        was,
-      );
-    if (keeps && worn !== was) setShared(WORN, worn);
+  dressed(all) {
+    const worn = this.wornBy(all);
     return all.map((agent) => ({ ...agent, wears: worn[agent.address] ?? null }));
+  }
+  wornBy(all) {
+    const some = all.filter(({ app }) => app?.icon in CHARACTERS);
+    return wornBy(
+      some.map((one) => ({ ...one, label: this.byAddr.get(one.address)?.labels?.[LABEL] })),
+      this.wornNow(),
+    );
+  }
+  // What's written down, without HQ: it runs like any other for a moment before it says who it is, and what it had is free again from then on.
+  wornNow() {
+    const worn = read(WORN) ?? {},
+      some = Object.entries(worn).filter(([address]) => !isHq(this.byAddr.get(address)));
+    return some.length < Object.keys(worn).length ? Object.fromEntries(some) : worn;
+  }
+  // Writes that down for every panel, and on each one's terminal, where `hc ls --label` finds it. Both only when somebody is new.
+  nameAll(cx, now = Date.now()) {
+    const all = this.everyone().map(({ address, name }) => {
+      const k = this.byAddr.get(address);
+      return { address, name, app: k?.program, born: k?.created_ms ?? 0, label: k?.labels?.[LABEL] ?? "" };
+    });
+    const worn = this.wornBy(all);
+    if (worn !== read(WORN) && all.length) write(WORN, worn);
+    const hqs = [...this.byAddr.values()].filter((k) => isHq(k) && k.labels[LABEL]);
+    for (const { address, label } of [...all, ...hqs.map((k) => ({ address: k.address, label: k.labels[LABEL] }))]) {
+      const its = labelOf(worn[address]) ?? "";
+      if (label === its || now - (this.labelled.get(address) ?? -Infinity) < LABEL_AGAIN_MS) continue;
+      this.labelled.set(address, now);
+      cx.spawn(async () => {
+        try {
+          await hc(["label", address, `${LABEL}=${its}`]);
+        } catch {} // Asked again in a while.
+      });
+    }
   }
   openAt(address) {
     const a = this.current(terminals()).list.find((one) => one.address === address);
@@ -1177,7 +1229,7 @@ export class AgentList {
       times = [this.since(k, state, steps), this.work?.stepBegan(k, steps)].map((at) => at && whenOf(at, Date.now()));
     return JSON.stringify([
       [a.status, a.focused, a.pinned, a.pane, a.program, a.space_name, a.tab_name, detail, tab, byPriority],
-      [this.width, machineOf(a.address), projectOf(a), this.usual, isMany()],
+      [this.width, machineOf(a.address), projectOf(a), this.usual, isMany(), whoIs(a.address), isNameFirst()],
       [state, steps, wrong, times, this.quiet(k, state)],
       [k?.parent && this.git[k.cwd], this.waitsOnYou(k, a.status), this.says(k, a.status), modelLine(k)],
       a.status === "idle" && this.unfinished(k),
@@ -1196,22 +1248,31 @@ export class AgentList {
     const pic = appIcon(a.program, ICON, t);
     const full = byPriority || a.pinned || lead;
     const k = this.byAddr.get(a.address);
-    const title = detail || a.program?.name || a.tab_name;
+    const name = detail || a.program?.name || a.tab_name,
+      { lead: title, quiet, isTurned } = detail ? namesOf(name, a.address) : { lead: name, quiet: whoIs(a.address) };
     // Without a space header above (priority, pinned), the space goes on the second
     // line, after a named tab so a narrow sidebar cuts the space first.
     // One in the project most of them share has neither that nor its space, so its words get the room.
     const place = full ? inProject(projectOf(a), true) : "",
       says = place && inProject(projectOf(a), true, this.usual),
-      where = [tab !== title && tab, full && !place && a.space_name !== title && a.space_name]
+      where = [tab !== name && tab, full && !place && a.space_name !== name && a.space_name]
         .filter(Boolean)
         .join(" · ");
-    const { far, near } = this.besideName(title, { room, machine, project: says, folds: members.length > 0, lead });
+    const { far, beside } = this.besideName(title, {
+      room,
+      machine,
+      project: says,
+      who: isTurned ? null : quiet,
+      folds: members.length > 0,
+      lead,
+    });
     const helperStatus = members.reduce((top, kid) => (urgency(kid.status) > urgency(top) ? kid.status : top), null);
     const hovered = this.hovered === a.address;
     const status = this.status(t, k, a.status, {
       room,
       machine: far ? null : machine,
       where,
+      task: isTurned ? quiet : null,
       focused: a.focused,
       end: lead ? this.shippedToday(t, room, a.address) : null,
       leave: lead ? leaveOf(toldKept(LEAVE)) : null,
@@ -1282,12 +1343,12 @@ export class AgentList {
           )
           .child(
             ((name) =>
-              (near
+              (beside
                 ? h_flex()
                     .min_w(0)
                     .gap(NAME_GAP)
                     .child(name)
-                    .child(div().flex_none().text_color(look.faint).child(says))
+                    .child(div().flex_none().text_color(look.faint).child(beside))
                 : name
               ).when(!members.length, (el) => el.flex_1()))(
               div()
@@ -1349,7 +1410,7 @@ export class AgentList {
       )
       .when(Boolean(under), (el) => el.child(div().pl(indent).child(under)))
       .children(this.finishOver(t, a, inWords));
-    return this.carded(t, k, row, { name: title, status: a.status });
+    return this.carded(t, k, row, { name, status: a.status });
   }
 
   // A helper row: its icon sits under its parent's name, one step in per level. Past two
@@ -1394,7 +1455,7 @@ export class AgentList {
               .min_w(0)
               .truncate()
               .text_color((status === "idle" || plain) && !on ? t.muted : t.foreground)
-              .child(helperName(k)),
+              .child(called(helperName(k), k.address)),
           )
           // With no mark to come, the name has the whole line.
           .when(!plain, (el) => el.child(this.stands(t, k, status))),

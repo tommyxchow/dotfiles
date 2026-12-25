@@ -13,7 +13,9 @@ import { MOD, PAGES, gave, pageIn, pageOf } from "./pages.js";
 import { PANELS } from "./panel-tab.js";
 import { programMark } from "./program-mark.js";
 import { projectOf } from "./projects.js";
+import { called } from "./hq.js";
 import { ownTitle } from "./titles.js";
+import { inLine, namesOf } from "./who.js";
 import { agentsNow, isLimited, waitingOnly } from "./waiting.js";
 import { MARKS, YOURS, rowMark, stateName, urgency, yoursOf } from "./work-states.js";
 
@@ -54,7 +56,10 @@ export function paneName(pane, k) {
   const { program } = pane;
   if (program?.agent)
     return (
-      k?.name || k?.labels?.["tc.agent"] || pane.name || ownTitle(pane.title, program, pane.terminal) || program.name
+      called(
+        k?.name || k?.labels?.["tc.agent"] || pane.name || ownTitle(pane.title, program, pane.terminal),
+        pane.terminal,
+      ) || program.name
     );
   return pane.name || (program?.shell && folderName(pane.cwd)) || program?.name || "Terminal";
 }
@@ -108,7 +113,7 @@ const report = (state, k) => {
   return typeof says === "string" && says ? `: ${says.length > 140 ? `${says.slice(0, 139)}…` : says}` : "";
 };
 
-// Everything a tab draws. The pane it's named after is its first agent's, else its first
+// Everything a tab draws. `quiet` is its session's other name (who.js), for where the first leaves it room. The pane it's named after is its first agent's, else its first
 // terminal's, else its first. `panes` and `live`
 // (liveTerminals) are looked up once a draw for all the tabs. What an agent says is read only by the card or tooltip that says it, since a view
 // that read it is drawn at each word of any agent's (lists.js). `says` is its tooltip, and `about` what a card on it is about:
@@ -135,8 +140,13 @@ export function tabFace(tab, panes, live) {
   const more = asks - (doc?.asks ? 1 : 0),
     other = doc?.asks ? "more " : doc?.path ? "other " : "";
   const doing = () => stateName(state) && `${stateName(state)}${report(state, doc?.asks ? { says: doc.says } : k)}`;
+  const names = title || !program?.agent ? { lead: name, quiet: null } : namesOf(name, lead.terminal, given);
   return {
-    name,
+    name: names.lead,
+    quiet: names.quiet,
+    // What its session is on, whichever of the two leads, and whether that's the name it has.
+    task: names.isTurned ? names.quiet : names.lead,
+    isTask: Boolean(program?.agent && !title && !given),
     state,
     asks,
     others,
@@ -157,7 +167,9 @@ export function tabFace(tab, panes, live) {
           }
         : null,
     says: {
-      title: [title || name, ...(given && doc?.asks ? [doc.title] : []), ...others].join(", "),
+      title: [title || inLine(names.lead, names.quiet), ...(given && doc?.asks ? [doc.title] : []), ...others].join(
+        ", ",
+      ),
       get under() {
         return [doing(), more > 0 && count(more, `${other}doc needs you`, `${other}docs need you`)]
           .filter(Boolean)
@@ -188,6 +200,7 @@ export const markPx = (face) => (both(face) ? ICON - 4 + BESIDE + figuresPx(face
 export const picture = (face, ink, here = false) =>
   face.icon ? programMark(here && face.ours ? { ...face, icon: hereIcon(face.icon) } : face, ICON, ink) : null;
 
-// Where its name is cut when it's too long. A session's is one word with dashes, and those on one task start alike, so it
-// keeps both ends. Any other, like a doc's title, is a phrase, which reads on from its start and loses its end.
-export const cutName = (el, name) => el.truncate().when(!/\s/.test(name), (e) => e.text_ellipsis_middle());
+// Where its name is cut when it's too long. Sessions on one task start alike, so theirs keeps both ends, as one word does. Any other, like a
+// doc's title, is a phrase, which reads on from its start and loses its end.
+export const cutName = (el, { name, isTask }) =>
+  el.truncate().when(isTask || !/\s/.test(name), (e) => e.text_ellipsis_middle());

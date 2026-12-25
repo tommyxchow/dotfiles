@@ -1,5 +1,5 @@
 // Whether you can leave the computer, which Home says beside its headline and HQ's row under its name: "You can go. 2 agents
-// finish alone, then this PC sleeps." or "Stay a minute. nav-flicker is stuck until you answer."
+// finish alone, then this PC sleeps." or "Stay a minute. Nav flicker is stuck until you answer."
 //
 // A wrong "You can go" is worse than none, so it takes two that agree. HQ's background wait (hq-wait.sh) writes down which of its
 // sessions it's listening for, and each draw here holds that against the sessions as they are now. Anything it didn't write
@@ -7,6 +7,7 @@
 // picks up what a session ends with, so nothing is said and the usual counts stay.
 
 import { shared, window } from "herdr";
+import { called } from "./hq.js";
 import { terminals } from "./one-read.js";
 import { textPx } from "./lines.js";
 import { nameOf } from "./titles.js";
@@ -61,7 +62,7 @@ export function leaveOf(said, all = terminals(), marks = shared(MARKS) ?? {}, no
   if (said.stops?.length)
     return {
       go: false,
-      names: said.stops.map(({ name }) => name),
+      names: said.stops.map(({ name }) => called(name)),
       number: said.stops.length === 1 ? (said.stops[0].number ?? null) : null,
     };
   const { fact, clear } = said,
@@ -95,7 +96,7 @@ export function leaveOf(said, all = terminals(), marks = shared(MARKS) ?? {}, no
   if (!others.every((k) => (under(k) && atWork(k)) || quiet(k))) return null;
   return {
     go: true,
-    names: busy.map((address) => nameOf(byAddress.get(address)) || "An agent"),
+    names: busy.map((address) => called(nameOf(byAddress.get(address)), address) || "An agent"),
     sleeps: fact.sleeps === "early" ? true : fact.sleeps,
   };
 }

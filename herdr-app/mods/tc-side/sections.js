@@ -679,8 +679,9 @@ export class Sections {
       icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)),
       who: whoAre(row.by),
       note:
-        [byline(row.by), !row.url && !showsCode(row) && row.opens && `opens ${row.opens}`].filter(Boolean).join(", ") ||
-        null,
+        [byline(row.by), !row.url && !showsCode(row) && row.opens && `opens ${called(row.opens)}`]
+          .filter(Boolean)
+          .join(", ") || null,
       steps,
       now: nowOf(row),
       work: linesOf(t, row, steps),

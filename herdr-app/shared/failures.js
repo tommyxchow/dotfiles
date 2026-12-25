@@ -79,7 +79,8 @@ export const undismiss = (failure) => note(failure, null);
 // Only while its agent runs: a terminal goes on as a shell after that, where the words would be run as commands.
 const sessionAt = (address) =>
     address && terminals().find((k) => k.address === address && k.state === "live" && k.program?.agent),
-  nameAt = (k) => called(sessionName(k, k.cwd ?? "") || k.address, k.address),
+  ownName = (k) => sessionName(k, k.cwd ?? "") || k.address,
+  nameAt = (k) => called(ownName(k), k.address),
   // One that only waits for a command it left running, like a dev server or HQ's own watch, isn't on it.
   isBusy = (k) => ["working", "blocked"].includes(k.status) && !waitingOnly(k);
 // One it was given to can wait for its own tests or for who HQ passed it on to, but not for as long as a server left running can.
@@ -247,7 +248,7 @@ export function fixWords(failure, why) {
 // What a new session is called: its branch, or the repo for one on main, and a number after it when there's one called that.
 export function newName(failure) {
   const name = plainName(failure),
-    taken = new Set(terminals().map((k) => k.state === "live" && nameAt(k)));
+    taken = new Set(terminals().map((k) => k.state === "live" && ownName(k)));
   let n = 1;
   while (taken.has(n > 1 ? `${name}-${n}` : name)) n++;
   return n > 1 ? `${name}-${n}` : name;
@@ -300,7 +301,7 @@ export async function fixIt(failure, cx) {
         folder = failure.folder ?? folderOf(failure.repo);
       if (!folder) throw new Error(`${failure.repo} isn't open here`);
       to.address = await startAgent({ name, folder, space: spaceOf(failure.repo), task: words }, cx);
-      to.name = name;
+      to.name = called(name);
     }
     // It has it from now, however long a draft of yours was in the way.
     ends({ at: Date.now(), state: "gone" });

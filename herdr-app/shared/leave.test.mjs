@@ -25,7 +25,7 @@ const can = (all = team(), said = {}, marks = {}) =>
   leaveOf({ fact: fact(), clear: true, stops: [], ...said }, all, marks, NOW);
 
 test("you can go while HQ listens for exactly the sessions at work", () => {
-  assert.deepEqual(can(), { go: true, names: ["nav", "menu"], sleeps: true });
+  assert.deepEqual(can(), { go: true, names: ["Nav", "Menu"], sleeps: true });
   const shells = hq({
     status: "working",
     report: { app: "claude-code", state: "done" },
@@ -147,10 +147,10 @@ test("an old fact, another HQ's, or one HQ hasn't acted on yet says nothing", ()
 
 test("who stops comes before anything else, with the question's number when it's one", () => {
   const stay = (...stops) => can(team(), { clear: false, fact: null, stops });
-  assert.deepEqual(stay({ name: "nav", number: "7" }), { go: false, names: ["nav"], number: "7" });
+  assert.deepEqual(stay({ name: "nav", number: "7" }), { go: false, names: ["Nav"], number: "7" });
   assert.deepEqual(stay({ name: "nav", number: "7" }, { name: "menu", number: null }), {
     go: false,
-    names: ["nav", "menu"],
+    names: ["Nav", "Menu"],
     number: null,
   });
 });

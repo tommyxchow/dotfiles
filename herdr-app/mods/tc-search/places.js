@@ -18,6 +18,7 @@ import { askedOf, liveTerminals, paneName, paneState, picture, tabFace } from ".
 import { spoken } from "./shared/titles.js";
 import { SHELLS_ONLY, isLimited, waitingOn } from "./shared/waiting.js";
 import { urgency } from "./shared/work-states.js";
+import { inLine, namesOf } from "./shared/who.js";
 
 const PAGE_WORDS = {
   home: "overview dashboard today usage commits needs you",
@@ -64,13 +65,14 @@ export function agentItems(t) {
         busy = state === "blocked" || state === "working" || state === "waiting";
       const place = named.get(told.get(k.address)?.space) ?? "",
         says = busy ? (state === "blocked" && askedOf(k)) || (isLimited(k) && waitingOn(k)) || saidBy(k) : "",
-        title = sessionName(k, k.cwd ?? "") || k.address;
+        own = sessionName(k, k.cwd ?? "") || k.address,
+        { lead: title, quiet } = namesOf(own, k.address);
       return {
         id: `agent:${k.address}`,
         kind: "agent",
         title,
-        note: says || (place === title ? "" : place),
-        more: `agent session ${k.program?.name ?? ""} ${place} ${tabOf.get(k.address) ?? ""} ${k.address}`,
+        note: inLine(quiet, says || (place === own ? "" : place)),
+        more: `${own} ${quiet ?? ""} agent session ${k.program?.name ?? ""} ${place} ${tabOf.get(k.address) ?? ""} ${k.address}`,
         lead: appIcon(k.program, ICON, t),
         state,
         since: k.created_ms ?? 0,

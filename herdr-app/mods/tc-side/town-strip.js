@@ -18,6 +18,7 @@ import { NEXT, isStill, pop } from "./shared/motion.js";
 import { shippedIn } from "./shared/shipped.js";
 import { tipOn } from "./shared/tip.js";
 import { stateSaid, urgency } from "./shared/work-states.js";
+import { called } from "./shared/hq.js";
 import { airOf, beatOf, figure, poseOf, sizeOf, wideOf } from "./town-crew.js";
 import { STEP, TownMoves } from "./town-moves.js";
 import { groundAt } from "./town-bay.js";
@@ -94,7 +95,9 @@ export const SAYINGS = [
         .map(({ address, name, yours, since }) => ({
           key: `asks ${address} ${yours?.id ?? since}`,
           who: address,
-          ...(yours?.id ? { says: `I need you: ${yours.id}` } : { name, says: "\u00a0here, I need you" }),
+          ...(yours?.id
+            ? { says: `I need you: ${yours.id}` }
+            : { name: called(name, address), says: "\u00a0here, I need you" }),
         })),
   },
   {
@@ -105,7 +108,7 @@ export const SAYINGS = [
         .map(({ address, name, since }) => ({
           key: `wrong ${address} ${since}`,
           who: address,
-          name,
+          name: called(name, address),
           says: "\u00a0here, something went wrong",
         })),
   },
@@ -487,7 +490,7 @@ export class TownStrip {
         // The card stands beside the sidebar, however far in who it's about stands.
         .child(
           who(pet, face, { past: Math.max(0, wide - left - across) }) ??
-            face.map(tipOn(t, id, { title: name, under: stateSaid(state, { since }) })),
+            face.map(tipOn(t, id, { title: called(name, address), under: stateSaid(state, { since }) })),
         )
     );
   }
@@ -513,7 +516,12 @@ export class TownStrip {
         .w(px)
         // What the town itself says is about what shipped, which a press on it opens.
         .when(Boolean(pet), (el) =>
-          el.map(tipOn(t, "town-says", { title: pet.name, under: stateSaid(pet.state, { since: pet.since }) })),
+          el.map(
+            tipOn(t, "town-says", {
+              title: called(pet.name, pet.address),
+              under: stateSaid(pet.state, { since: pet.since }),
+            }),
+          ),
         )
         .child(
           pop(div(), up)

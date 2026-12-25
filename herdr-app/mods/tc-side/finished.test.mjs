@@ -131,7 +131,7 @@ test("the card names what it closes, then what stays and why, and only a second 
       : { t2: { why: null }, t3: { why: null } },
   );
   const it = await card(side);
-  assert.deepEqual(it.says(), ["name-t2On main", "name-t3#7 merged", "name-t1On screen now", "name-t4#9 in review"]);
+  assert.deepEqual(it.says(), ["Name t2On main", "Name t3#7 merged", "Name t1On screen now", "Name t4#9 in review"]);
   assert.match(text(it.draw()), /^Close 2 finished sessions\?.*2 stay open/);
   assert.equal(side.asked.length, 1);
   press(it.draw(), "finished-close", it.cx);
@@ -154,7 +154,7 @@ test("one that starts working while the card is open moves to what stays, and is
     it = await card(side);
   Object.assign(host.state.terminals[1], { status: "working" });
   Object.assign(host.state.terminals[2], { turn: 2 });
-  assert.deepEqual(it.says(), ["name-t1On screen now", "name-t2Working again", "name-t3Working again"]);
+  assert.deepEqual(it.says(), ["Name t1On screen now", "Name t2Working again", "Name t3Working again"]);
   it.view.close(it.cx);
   await it.settle();
   assert.equal(side.asked.length, 1, "nothing left to close");
@@ -177,19 +177,19 @@ test("while it closes them the card counts those that went, and when that fails 
   assert.match(text(it.draw()), /^Closing 2 sessions…/);
   host.state.terminals.find(({ address }) => address === "t2").state = "finished";
   assert.match(text(it.draw()), /^Closed 1 of 2…/);
-  assert.equal(it.says()[0], "name-t2Closed");
+  assert.equal(it.says()[0], "Name t2Closed");
   fail();
   await it.settle();
   assert.match(text(it.draw()), /^1 session couldn't be closed/);
-  assert.deepEqual(it.says(), ["name-t3Couldn't tell", "name-t2Closed"]);
+  assert.deepEqual(it.says(), ["Name t3Couldn't tell", "Name t2Closed"]);
 });
 
 test("the one in front is the one with the keyboard or in the open tab, not the last agent you were in", async () => {
   const side = await sidebar([front, { address: "t2" }, { address: "t3" }], { t2: DONE, t3: DONE });
   host.state.focused = { terminal: "t1", shown: null, agent: "t3" };
-  assert.deepEqual((await card(side)).says(), ["name-t2On main", "name-t3On main", "name-t1On screen now"]);
+  assert.deepEqual((await card(side)).says(), ["Name t2On main", "Name t3On main", "Name t1On screen now"]);
   host.state.focused = { terminal: "t3", shown: null, agent: null };
-  assert.deepEqual((await card(side)).says(), ["name-t2On main", "name-t1On screen now", "name-t3On screen now"]);
+  assert.deepEqual((await card(side)).says(), ["Name t2On main", "Name t1On screen now", "Name t3On screen now"]);
 });
 
 test("a session whose doc or plan still needs you stays open", async () => {

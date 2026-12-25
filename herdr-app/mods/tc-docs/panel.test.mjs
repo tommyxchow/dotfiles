@@ -2331,11 +2331,11 @@ test("a doc's page names its session first under the title, and a click goes the
   );
   docs.show(key(BUILTINS), cx);
   const link = find(draw(), "session");
-  assert.equal(text(link).trim(), "builtins-audit");
+  assert.equal(text(link).trim(), "Builtins audit");
   assert.equal(link.tip, undefined, "its name is right there");
   assert.match(
     text(draw()),
-    /What Claude Code ships ?builtins-audit ?Updated \d/,
+    /What Claude Code ships ?Builtins audit ?Updated \d/,
     "after the title, before when it was saved",
   );
   click(link, cx);
@@ -2345,7 +2345,7 @@ test("a doc's page names its session first under the title, and a click goes the
   assert.equal(windowOf(host.ran.at(-1)), "t9", "one with no pane is peeked at");
   host.state.terminals = [];
   const closed = find(draw(), "session");
-  assert.equal(text(closed).trim(), "builtins-audit");
+  assert.equal(text(closed).trim(), "Builtins audit");
   assert.equal(closed.handlers?.on_click, undefined, "a closed one is only a name");
 });
 
@@ -5613,7 +5613,7 @@ test("a block the line above hands to a running session opens it, and others don
   const { docs, draw, cx } = await open({ "a.md": CODE }, { terminals: [NAV_SESSION] });
   docs.show(key("a.md"), cx);
   assert.equal(find(draw(), `type-${blockId(docs, 0)}`), null);
-  assert.equal(text(find(draw(), `type-${blockId(docs, 1)}`)), "Type into nav");
+  assert.equal(text(find(draw(), `type-${blockId(docs, 1)}`)), "Type into Nav");
   host.state.terminals = [];
   assert.equal(find(draw(), `type-${blockId(docs, 1)}`), null, "its session has closed");
 });
@@ -5633,7 +5633,7 @@ test("the Send bar is drawn in place of the page, and goes without an error", as
     lookOf(dress(theme())).line,
     "in the look the rest of Docs has",
   );
-  assert.match(text(draw()), /Typed “yes” into.*nav.*Send/);
+  assert.match(text(draw()), /Typed “yes” into.*Nav.*Send/);
   docs.close(cx);
 });
 
@@ -5688,13 +5688,13 @@ test("a doc's card on Home does what it does in Docs and names the session it go
   };
   assert.deepEqual(
     items.map(({ id }) => alone(id)),
-    ["Go to nav", "Open", "Send answer", "Answer", "Go to nav"],
+    ["Go to Nav", "Open", "Send answer", "Answer", "Go to Nav"],
   );
   assert.equal(find(draw(), "needs-d-go").tip.length, 301, "a long prompt's tooltip ends");
   alone("a");
-  assert.match(text(find(draw(), "needs-a-card")), /Types “yes” in nav, unsent/);
+  assert.match(text(find(draw(), "needs-a-card")), /Types “yes” in Nav, unsent/);
   alone("c");
-  assert.match(text(find(draw(), "needs-c-card")), /Sends nav “A\. The list”/);
+  assert.match(text(find(draw(), "needs-c-card")), /Sends Nav “A\. The list”/);
   alone("b");
   aSecondOn(t, () => click(find(draw(), "needs-b-go"), cx));
   assert.equal(docs.active, key("b.md"));
@@ -5821,7 +5821,7 @@ test("one question's recommended answer goes out from its card, and a note says 
     sent.map(([verb, to, words]) => [verb, to, words.split("\n")[0]]),
     [["send", "t7", "20a"]],
   );
-  assert.equal(notes[0].title, "Sent to nav");
+  assert.equal(notes[0].title, "Sent to Nav");
 });
 
 test("a card's one-click answer sends nothing when what it was drawn from has changed, and opens its doc instead", async () => {
@@ -6746,6 +6746,21 @@ test("with a project picked, docs of no known project are behind one line at the
   docs.query = "";
   assert.ok(!find(draw(), "more-unplaced"));
   assert.ok(has("old"));
+});
+
+test("a doc's row has its session's name in plain words, and none its title says already", async () => {
+  const row = async (title) => {
+    const { docs, draw, cx } = await open(
+      { "invoice-export/plan.md": `# ${title}\n\nText.\n` },
+      { terminals: [{ ...NAV_SESSION, name: "invoice-export" }] },
+    );
+    docs.showPage("docs", cx);
+    return text(find(draw(), `doc-${key("invoice-export/plan.md")}`));
+  };
+  assert.match(await row("Every one goes out"), /Invoice export/);
+  assert.doesNotMatch(await row("Every one goes out"), /invoice-export/);
+  for (const title of ["How invoice-export went", "How the invoice export went"])
+    assert.doesNotMatch(await row(title), /Invoice export/);
 });
 
 test("a doc whose project was looked up before has it from the first draw", async () => {

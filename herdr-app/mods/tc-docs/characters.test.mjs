@@ -253,7 +253,12 @@ test("each wears its own thing in every pose, under the day's hat, and a ghost's
   );
   const none = (...of) => assert.ok(!drawn(...of).some((name) => /wears/.test(name)));
   none({}, new Date(2026, 9, 31, 12));
-  none({ app: { icon: "icons/opencode.svg" } }, plain);
+  const open = { app: { icon: "icons/opencode.svg" } };
+  assert.ok(drawn(open, plain).includes("claude-wears-scarf"), "OpenCode has the same scarf round its own neck");
+  assert.ok(
+    drawn({ ...open, wears: "glasses" }, plain).includes("opencode-wears-glasses"),
+    "and glasses for its own face",
+  );
   none({ wears: null }, plain);
   none({ wears: undefined }, plain);
 });

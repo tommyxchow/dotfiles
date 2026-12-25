@@ -101,7 +101,10 @@ const SIDE = 2,
 // What a tab has before its picture and after its slot, and the gap on either side of its name. After the slot it's less, so
 // the ×'s box is as far from the tab's end as from its top.
 const END = 8,
-  GAP = 7;
+  GAP = 7,
+  // Its session's other name, after the first: how far, and how much fainter, since a tab's ink can be the color of what's open in it.
+  QUIET_GAP = 6,
+  QUIET = 0.62;
 // Where the first tab stands, from the pane's left edge. A card has it on its own edge. With no gaps there's a line beside the sidebar,
 // which it's as far from as from the one under it. Either way its picture is right over the one in a pane's heading (tc-pane).
 const PICTURE_AT = 15;
@@ -508,6 +511,15 @@ export default class Tabs extends View {
     return wide - 2 * 4 - (face.icon ? ICON + 4 : 0) - (tabMark(t, face) ? 4 + markPx(face) : 0);
   }
 
+  // Whether its other name has room beside the first with neither of them cut, also once its × comes.
+  quietIn(t, tab, face, look) {
+    return (
+      Boolean(face.quiet) &&
+      !look.squeeze &&
+      textPx(face.name, TEXT) * 1.04 + QUIET_GAP + textPx(face.quiet, TEXT) <= this.nameRoom(t, tab, face, look, true)
+    );
+  }
+
   // A tab as the row has it and, `lifted`, as it is under the pointer.
   tab(t, tab, face, { open, sheet, squeeze, wide, names }, lifted = false) {
     const {
@@ -561,11 +573,19 @@ export default class Tabs extends View {
           ),
         )
         .child(
-          tabName(div().flex_1().min_w(0), face.name, this.nameRoom(t, tab, face, { open, squeeze, wide }), TEXT, {
-            names,
-            least: this.nameRoom(t, tab, face, { open, squeeze, wide }, true),
-            most: this.nameRoom(t, tab, face, { open, squeeze, wide }, open || Boolean(tabMark(t, face))),
-          }),
+          this.quietIn(t, tab, face, { open, squeeze, wide })
+            ? h_flex()
+                .flex_1()
+                .min_w(0)
+                .gap(QUIET_GAP)
+                .whitespace_nowrap()
+                .child(div().flex_none().child(face.name))
+                .child(div().flex_none().font_normal().opacity(QUIET).child(face.quiet))
+            : tabName(div().flex_1().min_w(0), face.name, this.nameRoom(t, tab, face, { open, squeeze, wide }), TEXT, {
+                names,
+                least: this.nameRoom(t, tab, face, { open, squeeze, wide }, true),
+                most: this.nameRoom(t, tab, face, { open, squeeze, wide }, open || Boolean(tabMark(t, face))),
+              }),
         )
         .when(!squeeze && Boolean(tab.zoomed), (el) =>
           el.child(svg("mods/tc-docs/minimize-2.svg").size(UNZOOM).ml(GAP).flex_none().text_color(t.picked)),

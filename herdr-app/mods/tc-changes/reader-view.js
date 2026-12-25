@@ -53,6 +53,7 @@ import { tipOn, tipRoom } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, staysAt } from "./shared/stays-down.js";
 import { chooses, copiesPlainly, pretty } from "./shared/pretty.js";
+import { called } from "./shared/hq.js";
 
 const copyImage = imageCopier("changes-images"); // Apart from the other mods' copies, since each starts by emptying its folder.
 
@@ -1169,7 +1170,7 @@ export class Reader {
         pull: `From pull request #${number}`,
         commit: "From the commit message",
         commits: `From ${thousands(commits.length)} commit messages`,
-        session: `From what ${session} last said`,
+        session: `From what ${called(session)} last said`,
       }[from] ?? "No commit or pull request describes this yet";
     return `${source}${at ? `, ${day(at, { spelled: true })}` : ""}${note}`;
   }

@@ -10,7 +10,7 @@ import { ENDED_MS, kindColor, kindIcon, running } from "./shared/activity-view.j
 import { iconButton, switchPx, switcher } from "./shared/buttons.js";
 import { clock, count, duration, longDay } from "./shared/format.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
-import { isHq } from "./shared/hq.js";
+import { called, isHq } from "./shared/hq.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf, mix } from "./shared/look.js";
 import { foldArrow, lit, lights, shy } from "./shared/motion.js";
@@ -287,7 +287,7 @@ export class Calendar {
     const was = this.laid.get(day.day),
       wide = this.widthOf(at);
     if (this.isDone(was, day, at)) return was;
-    const all = dayIn(day, { wide, most: LINES, px: (name) => textPx(name, SMALL), now: this.made.now }),
+    const all = dayIn(day, { wide, most: LINES, px: (name) => textPx(called(name), SMALL), now: this.made.now }),
       is = JSON.stringify([
         wide,
         all.tall,
@@ -888,7 +888,7 @@ export class Calendar {
           .children(drawn(cuts(live), working))
           .children(
             bars
-              .filter(({ named, by }) => named.room >= Math.min(NAME_LEAST, Math.floor(textPx(by, SMALL))))
+              .filter(({ named, by }) => named.room >= Math.min(NAME_LEAST, Math.floor(textPx(called(by), SMALL))))
               .map(({ by, story, left, right, top, named, name: px }) => {
                 const inside = right - left >= px,
                   rest = right - left - px - 8;
@@ -902,7 +902,7 @@ export class Calendar {
                   .items_center()
                   .text_size(SMALL)
                   .line_height("16px")
-                  .child(div().min_w(0).truncate().font_medium().text_color(name).child(by))
+                  .child(div().min_w(0).truncate().font_medium().text_color(name).child(called(by)))
                   .when(inside && rest > 90 && Boolean(story?.title), (el) =>
                     el.child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(story.title)),
                   );
@@ -1082,10 +1082,10 @@ function things(t, marks) {
 // A session's: what it was for, when it ran, and the last few things that came of it.
 function barCard(t, it) {
   const { by, story, marks } = it,
-    title = story?.title || by,
+    title = story?.title || called(by),
     said = new Set(marks.map(({ says }) => says));
   return new CardParts({
-    top: head(t, title, title === by ? when(it) : `${by}, ${when(it)}`),
+    top: head(t, title, story?.title ? `${called(by)}, ${when(it)}` : when(it)),
     body: [
       story?.says && !said.has(story.says) && div().text_color(t.foreground).child(pretty(story.says)),
       marks.length > 0 && things(t, marks),
@@ -1095,6 +1095,6 @@ function barCard(t, it) {
 const WHAT = { shipped: "Shipped", wrong: "Went wrong", decided: "You decided" };
 const dotCard = (t, { kind, says, at, by, also, back }) =>
   new CardParts({
-    top: head(t, capital(says), [!back && WHAT[kind], by === "hq" ? "HQ" : by, clock(at)].filter(Boolean).join(", ")),
+    top: head(t, capital(says), [!back && WHAT[kind], by && called(by), clock(at)].filter(Boolean).join(", ")),
     body: [also.length > 0 && things(t, also)],
   });

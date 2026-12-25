@@ -122,7 +122,7 @@ test("a tab with several names each that isn't done, and a pane in it says only 
   });
   it.press();
   await settle();
-  assert.equal(it.words(), "b: Not pushed.\nc: Not committed.\nClose anyway?");
+  assert.equal(it.words(), "B: Not pushed.\nC: Not committed.\nClose anyway?");
   it.press(1000, "pane", "p-a");
   await settle();
   assert.equal(it.words("pane", "p-a"), "Press again to close");

@@ -115,8 +115,8 @@ test("with nothing typed it shows the pages, the agents that need you first, the
   const search = await open(),
     rows = search.rows();
   assert.deepEqual(rows.slice(0, 4), ["Home", "Agents", "Docs", "Activity"]);
-  assert.match(rows[4], /^nav-flickerPush it to main\?Needs you/);
-  assert.match(rows[5], /^bills/);
+  assert.match(rows[4], /^Nav flickerPush it to main\?Needs you/);
+  assert.match(rows[5], /^Bills/);
   assert.match(rows[6], /^Stop the nav flicker/);
   assert.ok(rows.includes("New tabCtrl ⇧ T"));
   assert.ok(rows.includes("Close tab"), "a key that works only in a terminal isn't the command's");
@@ -125,7 +125,7 @@ test("with nothing typed it shows the pages, the agents that need you first, the
 test("a permission it waits on starts with a capital, as the sidebar says it", async () => {
   const report = { msg: "approve Bash: git push" };
   const { rows } = await open({ terminals: [terminal("k2", { name: "nav-flicker", status: "blocked", report })] });
-  assert.ok(rows().some((row) => row.startsWith("nav-flickerApprove Bash: git push")));
+  assert.ok(rows().some((row) => row.startsWith("Nav flickerApprove Bash: git push")));
 });
 
 test("the command that zooms a pane says it brings the others back while one is zoomed", async () => {
@@ -280,7 +280,7 @@ test("an agent is found by the name you gave its tab, and so is a pane beside it
   search.type("release");
   assert.deepEqual(
     search.rows().map((row) => row.replace(/(shop|Release).*/, "")),
-    ["bills", "server"],
+    ["Bills", "server"],
   );
 });
 
@@ -396,4 +396,11 @@ test("a worktree is made or opened from here, for the project of the terminal yo
     const { mod, props } = page.ran().find(([name]) => name === "openOverlay")[1];
     assert.deepEqual([mod, props], ["worktree", { space: "s1", folder: "/code/shop", action }]);
   }
+});
+
+test("a session is found by who it is, too", async () => {
+  const { type, rows } = await open({ shared: { ...STATE.shared, "tc.side.worn": { k2: "scarf" } } });
+  type("heron");
+  assert.equal(rows().length, 1);
+  assert.match(rows()[0], /^Nav flicker/);
 });

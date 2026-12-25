@@ -18,6 +18,7 @@ import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shar
 import { LIVE, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { WALK, character } from "./characters.js";
 import { CHARACTERS, asleep, reaches, toolOf } from "./shared/figure.js";
+import { inLine, namesOf } from "./shared/who.js";
 import { hqCard, hqLine } from "./home-hq.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
@@ -147,16 +148,23 @@ function same(one, other) {
 // reports now, red or orange when that's what stops it, and what it finished last. One that ended has just the last, unless it did
 // something else since.
 export function saysOf(t, agent, usual = null) {
-  const { name, state, says, finished, folder } = agent,
+  const { state, says, finished, folder } = agent,
+    { lead: name, quiet, isTurned } = namesOf(agent.name, agent.address),
     goal = goalOf(agent),
     color = stateWords(t, state);
   const project = projectOf(agent),
     place = folder?.split(/[\\/]/).filter(Boolean).at(-1) ?? "",
-    own = goal ? name : same(place, name) || (place === project && isMany()) ? "" : place,
+    task = isTurned ? quiet : name,
+    own = goal
+      ? task
+      : [task, agent.name].some((one) => same(place, one)) || (place === project && isMany())
+        ? ""
+        : place,
+    whose = inLine(own, !isTurned && quiet),
     over =
       project || state !== "blocked"
-        ? withProject(own, project, false, usual)
-        : [own, placeOf(project)].filter(Boolean).join(", "),
+        ? withProject(whose, project, false, usual)
+        : [whose, placeOf(project)].filter(Boolean).join(", "),
     doing = says ?? (state === "blocked" ? "Needs an answer" : null),
     told = finished && !same(finished.title, says),
     rested = says && { words: says, color: t.muted };
@@ -171,7 +179,14 @@ export function saysOf(t, agent, usual = null) {
     : told && laterThan(agent, finished)
       ? [rested, done]
       : [done || rested];
-  return { over, inFolder: !goal && Boolean(own), title: goal ?? name, lines: lines.filter(Boolean) };
+  // With the character first, what it's for is the first line under it.
+  if (isTurned) lines.unshift({ words: goal ?? task, color: t.foreground });
+  return {
+    over,
+    inFolder: !goal && Boolean(own),
+    title: isTurned ? name : (goal ?? name),
+    lines: lines.filter(Boolean),
+  };
 }
 // Since when it has been that way, as the sidebar says it, or when it ended, which what it finished says for itself when its line has its
 // time (`timed`). One whose work shipped goes back to that after a later turn, so when it came to rest isn't when it shipped.

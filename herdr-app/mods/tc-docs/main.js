@@ -164,6 +164,7 @@ import {
   wentTogether,
 } from "./tidy-tabs.js";
 import { nextOf } from "./next.js";
+import { inLine, namesOf, putFirst } from "./shared/who.js";
 import { named as naming, programAt } from "./shared/session-line.js";
 import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
@@ -1250,6 +1251,7 @@ export default class Docs extends View {
       openActivity(entry, view === "report");
       return;
     }
+    if (/^names=(first|task)$/.test(command)) return putFirst(command === "names=first"); // Which of its two names a session leads with (who.js).
     const [, page] = /^page=(.+)$/.exec(command) ?? [],
       [, typed] = /^budget=(.*)$/.exec(command) ?? [];
     if (PAGES.some(({ id }) => id === page)) {
@@ -5249,10 +5251,11 @@ export default class Docs extends View {
   // How a doc's session shows beside its title: its name, unless the title says it, and its harness.
   whose(doc) {
     const own = this.sessionOf(doc),
+      name = own && beside(doc, own.name) && beside(doc, called(own.name, own.address)),
       project = this.projectOf(doc),
       place = this.keptNow && needsYou(doc, this.keptNow) ? placeSaid(project) : inProject(project);
     return {
-      name: [beside(doc, own?.name), place].filter(Boolean).join(" ") || null,
+      name: [name, place].filter(Boolean).join(" ") || null,
       app: this.harnesses.of(doc, own),
       address: own?.address ?? null,
     };
@@ -7229,7 +7232,7 @@ export default class Docs extends View {
   sessionLink(t, doc, room) {
     const own = this.sessionOf(doc),
       { address } = own,
-      name = called(own.name, address),
+      { lead: name, quiet } = namesOf(own.name, address),
       app = this.harnesses.of(doc, own),
       row = (address ? lit(t, "session", h_flex()) : h_flex().id("session"))
         .flex_none()
@@ -7239,11 +7242,13 @@ export default class Docs extends View {
         .text_color(address ? t.foreground : t.dim);
     const icon = harnessIcon(t, "header", app, Boolean(address)),
       most = Math.max(40, room - (icon.length ? 20 : 0)),
+      beside = quiet && factPx(name) + 6 + factPx(quiet) <= most ? quiet : null,
       cut = factPx(name) > most;
     const named = row
       .children(icon)
       .child(div().max_w(most).truncate().child(name))
-      .map(tipOn(t, "session", cut && name));
+      .when(Boolean(beside), (e) => e.child(div().flex_none().text_color(t.dim).child(beside)))
+      .map(tipOn(t, "session", (cut || quiet !== beside) && inLine(name, quiet)));
     if (!address) return named;
     return named
       .px(8)

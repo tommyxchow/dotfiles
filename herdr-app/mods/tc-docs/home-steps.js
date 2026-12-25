@@ -16,6 +16,7 @@ import { columnNames, sinceOf, statusBlock, statusPx, stepColumns } from "./shar
 import { tipOn } from "./shared/tip.js";
 import { stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { called } from "./shared/hq.js";
+import { besides, inLine, namesOf } from "./shared/who.js";
 import { trade } from "./shared/row-end.js";
 import { TO_SESSION, byline, changeMenu, grouped, isShown, shareline, showsCode } from "./shared/work-rows.js";
 import { named as naming, namedPx, tipNaming, whoAre } from "./shared/session-line.js";
@@ -62,7 +63,9 @@ function line(t, row, columns, table, room, clicks) {
   const [stands, color] = nowOf(t, row),
     who = clicks.says(row.id) ?? stands,
     app = row.app && appIcon(row.app, ICON, t),
-    under = columns.who > 0 ? row.task : who; // Never the same words twice on a row.
+    { lead, quiet: beside, isTurned } = namesOf(row.name, row.id),
+    says = columns.who > 0 ? row.task : who, // Never the same words twice on a row.
+    under = isTurned ? inLine(beside, says) : says;
   const at = stepState(row.state, row.wrong);
   // What's cut has the whole of it on hover.
   const own = (table ? columns.name : room - statusPx(room)) - 16 - ICON - 8,
@@ -95,7 +98,9 @@ function line(t, row, columns, table, room, clicks) {
                       tipOn(
                         t,
                         `name-${row.id}`,
-                        row.hidden ? { title: row.name, under: row.hidden } : whole(row.name, LEAD * MEDIUM, own),
+                        row.hidden
+                          ? { title: lead, under: row.hidden }
+                          : whole(inLine(lead, row.where), LEAD * MEDIUM, own),
                       ),
                     )
                     .h(20)
@@ -105,7 +110,7 @@ function line(t, row, columns, table, room, clicks) {
                     .text_size(LEAD)
                     .font_medium()
                     .text_color(t.foreground)
-                    .child(row.name),
+                    .child(lead),
                 )
                 .when(Boolean(row.where), (e) =>
                   e.child(
@@ -170,8 +175,10 @@ function line(t, row, columns, table, room, clicks) {
 export function steps(t, { crew, at, clicks, usual }) {
   const rows = crew.all.map((agent) => {
       const project = projectOf(agent),
-        where = agent.state === "blocked" && !project ? placeOf(null) : inProject(project, false, usual);
-      return { ...agent, id: agent.address, where, hidden: where ? "" : leftOut(project, false, usual) };
+        place = agent.state === "blocked" && !project ? placeOf(null) : inProject(project, false, usual),
+        { quiet, isTurned } = namesOf(agent.name, agent.address),
+        where = [!isTurned && quiet, place].filter(Boolean).join(" ");
+      return { ...agent, id: agent.address, where, hidden: place ? "" : leftOut(project, false, usual) };
     }),
     table = at.main >= TABLE_AT,
     columns = table ? columnsOf(at.main) : { who: 0 };

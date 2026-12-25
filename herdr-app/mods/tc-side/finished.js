@@ -9,6 +9,7 @@ import { terminals } from "./shared/one-read.js";
 import { appIcon } from "./shared/app-icon.js";
 import { solidButton, textButton } from "./shared/buttons.js";
 import { count } from "./shared/format.js";
+import { called } from "./shared/hq.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
@@ -208,11 +209,12 @@ export class FinishedCard {
   }
 
   row(t, one) {
-    const says = one.closed ? "Closed" : one.why ? whyWords(one) : one.note,
+    const name = called(one.name, one.address),
+      says = one.closed ? "Closed" : one.why ? whyWords(one) : one.note,
       id = `finished-${one.address}`,
       wide = textPx(says ?? "", TEXT),
       both = WIDE - 2 * PAD - ICON - 8 - 12,
-      most = Math.max(NOTE, both - Math.ceil(textPx(one.name, TEXT)) - 4),
+      most = Math.max(NOTE, both - Math.ceil(textPx(name, TEXT)) - 4),
       room = both - Math.min(most, wide);
     const whole = (part, words, px, most) => (el) =>
       el
@@ -238,7 +240,7 @@ export class FinishedCard {
           .min_w(0)
           .truncate()
           .text_color(one.why || one.closed ? t.muted : t.foreground)
-          .map(whole("name", one.name, textPx(one.name, TEXT), room)),
+          .map(whole("name", name, textPx(name, TEXT), room)),
       )
       .when(Boolean(says), (el) =>
         el.child(

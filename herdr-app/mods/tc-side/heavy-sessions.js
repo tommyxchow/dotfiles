@@ -22,6 +22,7 @@ import { lights } from "./shared/motion.js";
 import { LOOK_MS, isShell, keeps, lookAt, shortWhy } from "./shared/session-stands.js";
 import { Wait, bar, block, fainter } from "./shared/skeleton.js";
 import { paneName } from "./shared/tab.js";
+import { called } from "./shared/hq.js";
 
 // The sessions it lists: enough to find an old one, few enough to take in at once.
 const MOST = 5;
@@ -389,7 +390,7 @@ export class HeavySessions {
                   .child(icon),
               ),
             )
-            .child(line(k ? nameOf(k) : name).min_w(0)),
+            .child(line(called(k ? nameOf(k) : name, address)).min_w(0)),
         )
         .child(
           h_flex()

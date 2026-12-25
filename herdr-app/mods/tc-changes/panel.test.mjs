@@ -432,22 +432,22 @@ test("the comment count shows only on the row of the session a send would reach"
 
   const root = openMenu(panel, panel.picker.menu);
 
-  assert.equal(text(find(root, "session-t1")), "fix-navapi1");
+  assert.equal(text(find(root, "session-t1")), "Fix navapi1");
   assert.equal(
     text(find(root, "session-t2")),
-    "docs-passapi",
+    "Docs passapi",
     "the other session in the folder wouldn't get the comments",
   );
   assert.deepEqual(
     [text(find(root, "comments-send")), find(root, "comments-send").tip],
-    ["Send to fix-nav", undefined],
+    ["Send to Fix nav", undefined],
     "all there, so nothing to add",
   );
   host.state.terminals[0].name = "fix-the-nav-flicker-on-sign-in";
   const long = find(panel.render(cx), "comments-send");
   assert.deepEqual(
     [text(long), long.tip],
-    ["Send", "Send to fix-the-nav-flicker-on-sign-in"],
+    ["Send", "Send to Fix the nav flicker on sign in"],
     "never cut off in the button",
   );
 });
@@ -506,8 +506,8 @@ test("with no agent to receive the send, each session in the folder shows the co
   const root = openMenu(panel, panel.picker.menu);
 
   assert.equal(panel.target(), null, "following focus with no agent focused");
-  assert.equal(text(find(root, "session-t1")), "fix-navapi1");
-  assert.equal(text(find(root, "session-t2")), "docs-passapi1");
+  assert.equal(text(find(root, "session-t1")), "Fix navapi1");
+  assert.equal(text(find(root, "session-t2")), "Docs passapi1");
   const said = () =>
     /Pick a session above to send this to\.|No agent is running in this folder\. Your comment stays here\./.exec(
       text(panel.render(cx)),
@@ -572,7 +572,7 @@ test("pending comments fold to one row with Send, and open on a click", async ()
   panel.context = { key: panel.key() };
 
   const folded = panel.render(cx);
-  assert.equal(text(find(folded, "comments-toggle")), "2 commentsSend to fix-nav");
+  assert.equal(text(find(folded, "comments-toggle")), "2 commentsSend to Fix nav");
   assert.equal(find(folded, "comment-c1"), null, "the comments themselves stay folded away");
 
   find(folded, "comments-toggle").handlers.on_click(null, cx);
@@ -593,7 +593,7 @@ test("pending comments fold to one row with Send, and open on a click", async ()
   panel.width = 830;
   const column = find(panel.render(cx), "list-column");
   assert.equal(text(find(column, "comments-toggle")), "2 commentsSend");
-  assert.equal(find(column, "comments-send").tip, "Send to fix-nav");
+  assert.equal(find(column, "comments-send").tip, "Send to Fix nav");
 });
 
 // A cx whose spawn runs its task, so a test can wait for the async work a click starts.
@@ -2405,7 +2405,7 @@ test("what came of a send is said only in the checkout it was sent from, and one
   await settle();
   answer({ code: 0, stdout: "", stderr: "" });
   await settle();
-  assert.equal(panel.sent, "Sent 1 comment to api");
+  assert.equal(panel.sent, "Sent 1 comment to API");
   await goTo("web");
   assert.equal(panel.sent, null, "gone with the session it was for");
 
@@ -2421,7 +2421,7 @@ test("what came of a send is said only in the checkout it was sent from, and one
   await goTo("web");
   answer({ code: 1, stdout: "", stderr: "offline" });
   await settle();
-  assert.deepEqual([panel.sendError, said.map((note) => note.title)], [null, ["Couldn't send to api"]]);
+  assert.deepEqual([panel.sendError, said.map((note) => note.title)], [null, ["Couldn't send to API"]]);
 });
 
 test("a panel closed while its comments go out doesn't let the next one send them again, until that send can't be out any more", async (t) => {
@@ -2487,15 +2487,15 @@ test("comments look sent at once, the next ones go right behind them, and ones t
   await settle();
   assert.deepEqual(
     [shows(), texts(panel), panel.sent, foot("comments-send")],
-    [[], ["one"], "Sent 1 comment to api", null],
+    [[], ["one"], "Sent 1 comment to API", null],
     "it's kept until it has arrived",
   );
   t.mock.timers.tick(3900);
   assert.equal(foot("comments-late"), null);
   t.mock.timers.tick(100);
-  assert.equal(text(foot("comments-late")), "Still on its way to api", "being slow says nothing of a draft");
+  assert.equal(text(foot("comments-late")), "Still on its way to API", "being slow says nothing of a draft");
   host.state.shared["tc.send.drafts"] = { api: Date.now() };
-  assert.equal(text(foot("comments-late")), "1 comment waits for your draft in apiSend both now");
+  assert.equal(text(foot("comments-late")), "1 comment waits for your draft in APISend both now");
 
   write("two");
   assert.equal(foot("comments-send").handlers.on_click !== undefined, true);
@@ -2503,7 +2503,7 @@ test("comments look sent at once, the next ones go right behind them, and ones t
   await settle();
   assert.deepEqual(
     [shows(), sent.length, panel.sent],
-    [[], 1, "Sent 1 comment to api"],
+    [[], 1, "Sent 1 comment to API"],
     "without the one already on its way",
   );
   answers[0]({ code: 0, stdout: "", stderr: "" });
@@ -2512,7 +2512,7 @@ test("comments look sent at once, the next ones go right behind them, and ones t
   answers[1]({ code: 9, stdout: "", stderr: '{"error":{"kind":"blocked"}}' });
   await settle();
   assert.deepEqual([shows(), panel.sent], [["two"], null]);
-  assert.match(panel.sendError, /^Couldn't send to api: it's waiting on a prompt.*Your comments are still here\.$/);
+  assert.match(panel.sendError, /^Couldn't send to API: it's waiting on a prompt.*Your comments are still here\.$/);
 });
 
 test("Send both now goes to the session with the first comment that waits, not the one picked since", async (t) => {
@@ -2535,7 +2535,7 @@ test("Send both now goes to the session with the first comment that waits, not t
     t.mock.timers.tick(5000);
   }
   host.state.shared["tc.send.drafts"] = { api: Date.now() };
-  assert.match(text(foot("comments-late")), /^1 comment waits for your draft in api/);
+  assert.match(text(foot("comments-late")), /^1 comment waits for your draft in API/);
   foot("comments-both").handlers.on_click({}, { ...live, stop_propagation() {} });
   await settle();
   assert.deepEqual([...new Set(pressed)], ["api"]);
@@ -2561,7 +2561,7 @@ test("comments whose sender closed mid-send come back saying they may have arriv
   assert.deepEqual([panel.bringBack(), panel.bringBack()], [false, true], "and it has to be quiet twice");
   assert.equal(
     panel.sendError,
-    "api may have this already: Changes closed while it was sending. Look there before you send again.",
+    "API may have this already: Changes closed while it was sending. Look there before you send again.",
   );
   assert.equal(panel.pending()[0].goes, undefined);
 });
@@ -2591,7 +2591,7 @@ test("comments that don't arrive notify when the copy that sent them is behind a
     if (seen) panel.render(cx);
     for (const wake of waits.splice(0)) wake();
     await turn();
-    assert.deepEqual(said, seen ? [] : ["Couldn't send to api"]);
+    assert.deepEqual(said, seen ? [] : ["Couldn't send to API"]);
   }
 });
 

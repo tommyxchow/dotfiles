@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { heldView, host, loadMod } from "../test/fake-host.mjs";
+import { heldView, host, loadMod, style } from "../test/fake-host.mjs";
 
 // Its tooltip on one line.
 const heard = ({ says }) => [says.title, says.under].filter(Boolean).join(" · ");
 
-const { MARKS } = await loadMod("../shared/work-states.js"),
-  { askedOf, paneState, tabFace, tabMark, markPx, folderName, folderPath, liveTerminals, whereIn } =
+const { div } = await import("gpui-kit"),
+  { MARKS } = await loadMod("../shared/work-states.js"),
+  { askedOf, cutName, paneState, tabFace, tabMark, markPx, folderName, folderPath, liveTerminals, whereIn } =
     await loadMod("../shared/tab.js"),
   { ICON } = await loadMod("../shared/look.js");
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" },
@@ -33,7 +34,7 @@ test("only a turn that finished has a check, not one you stopped yourself", () =
 
 test("a tab says what is open in it", () => {
   const live = [{ address: "k1", name: "nav-flicker" }];
-  assert.equal(face([pane()], { live }).name, "nav-flicker", "an agent by the name its row has");
+  assert.equal(face([pane()], { live }).name, "Nav flicker", "an agent by the name its row has");
   assert.equal(
     face([pane({ program: shell, cwd: "C:\\Users\\sam\\shop\\" })]).name,
     "shop",
@@ -87,7 +88,17 @@ test("where a session works is its project and branch, and says nothing its tab 
 test("a name someone gave wins, and one Herdr made from the program doesn't", () => {
   const live = [{ address: "k1", name: "nav-flicker" }];
   assert.equal(face([pane()], { live, tab: { named: true, name: "Sign-in" } }).name, "Sign-in");
-  assert.equal(face([pane()], { live, tab: { named: true, name: "Claude Code" } }).name, "nav-flicker");
+  assert.equal(face([pane()], { live, tab: { named: true, name: "Claude Code" } }).name, "Nav flicker");
+});
+
+test("a tab knows who its session is, also under a name you gave it", () => {
+  const live = [{ address: "k1", name: "nav-flicker" }],
+    shared = { "tc.side.worn": { k1: "scarf" } };
+  assert.equal(face([pane()], { live, shared }).quiet, "Heron");
+  assert.equal(face([pane()], { live }).quiet ?? null, null);
+  assert.match(heard(face([pane()], { live, shared })), /Heron/);
+  const yours = face([pane()], { live, shared, tab: { named: true, name: "api-v2" } });
+  assert.deepEqual([yours.name, yours.quiet], ["api-v2", "Heron"], "what you called it stays as you wrote it");
 });
 
 test("two agents in one tab: it's named after the first and marked for the one that needs you", () => {
@@ -104,10 +115,17 @@ test("two agents in one tab: it's named after the first and marked for the one t
       ],
     },
   );
-  assert.equal(two.name, "hq");
+  assert.equal(two.name, "HQ");
   assert.equal(two.state, "blocked");
   assert.equal(two.icon, "claude.svg");
-  assert.equal(heard(two), "hq, shop, invoices · Needs you");
+  assert.equal(heard(two), "HQ, shop, Invoices · Needs you");
+});
+
+test("a long name of a session's keeps both ends, and a doc's title or one you gave keeps its start", () => {
+  const live = [{ address: "k1", name: "customer-emails-export" }],
+    middle = (its) => Boolean(style(cutName(div(), its), "text_ellipsis_middle"));
+  assert.equal(middle(face([pane()], { live })), true);
+  assert.equal(middle(face([pane()], { live, tab: { named: true, name: "The spring release" } })), false);
 });
 
 test("a finished turn you've looked at is at rest in its tab, as in the sidebar, and hides no one else's mark", () => {

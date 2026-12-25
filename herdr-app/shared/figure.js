@@ -7,6 +7,7 @@
 import { div, image, svg } from "gpui-kit";
 import { HEAD, holiday } from "./holidays.js";
 import { CLAUDE_INK } from "./program-mark.js";
+import { THINGS } from "./worn.js";
 
 const DOZES = 5 * 60_000,
   RESTS = new Set(["idle", "shipped"]);
@@ -15,9 +16,10 @@ const DOZES = 5 * 60_000,
 // shown at one size, which is also how big its grid is, so its edges are on whole pixels: 30, or 36 for the parade's. `tinted`
 // ones are drawn in the color of the words, as their icon is, and what's behind them shows in their `face`, which is where that is as it stands and
 // as it lies, in 30ths. `head` is how far down its 24px square its head starts, `low` how much lower
-// it lies asleep, `wears` whether there are drawings of worn.js's things for it, and `fits` moves what it wears, by its drawing, from where it sits on Claude's (holidays.js).
+// it lies asleep, `own` the things of worn.js's that have a drawing for it alone, and `fits` moves what it wears, by its drawing, from where it sits on Claude's
+// (holidays.js), and with `things` the rest of those, by { left, top }.
 export const CHARACTERS = {
-  "icons/claude.svg": { art: "claude", head: 5, low: 3, wears: true },
+  "icons/claude.svg": { art: "claude", head: 5, low: 3, own: new Set(THINGS) },
   "icons/opencode.svg": {
     art: "opencode",
     tinted: true,
@@ -25,6 +27,20 @@ export const CHARACTERS = {
     slim: 2,
     head: 2,
     low: 5,
+    own: new Set(["glasses", "shades", "mask", "goggles", "patch"]), // On its face, which is a square where Claude has two eyes.
+    things: {
+      headphones: { top: -3 },
+      bandana: { top: -4 },
+      flower: { left: 1, top: -2 },
+      plume: { left: 1, top: -4 },
+      puff: { left: 1, top: -3 },
+      spikes: { top: -4 },
+      scarf: { top: 1 },
+      cape: { top: 1 },
+      sweater: { top: 1 },
+      bowtie: { top: 1 },
+      ruff: { top: 1 },
+    },
     // It has no arm to hold the lantern with until it cheers, and its beak goes inside its face.
     fits: {
       lantern: { left: 2, cheering: { left: 0.5 } },
@@ -94,10 +110,23 @@ export const overhead = (size, on = holiday()) =>
 
 // Its own thing is drawn on the whole of its square. It lies a hair lower than what's placed on it does, so this is still on whole pixels there.
 // It ends where its feet do, or a scarf would hang through the floor under one that's asleep.
-const ownThing = ({ art, wears }, thing) =>
-  wears && thing
-    ? [{ art: `${art}-wears-${thing}`, w: 24, h: 24, left: 0, top: 0, ends: 20, asleep: { top: 0.2 } }]
-    : [];
+const FIRST = CHARACTERS["icons/claude.svg"].art,
+  GRID = 24 / 30; // Its own things are moved by whole pixels of the 30 it's shown at.
+function ownThing({ art, own, head, things = {} }, thing) {
+  if (!thing) return [];
+  const { left = 0, top = 0 } = (!own.has(thing) && things[thing]) || {},
+    at = { left: left * GRID, top: top * GRID + HEAD - head }; // Drawn where it goes, so it isn't moved by where a head starts.
+  return [
+    {
+      art: `${own.has(thing) ? art : FIRST}-wears-${thing}`,
+      w: 24,
+      h: 24,
+      ...at,
+      ends: 20,
+      asleep: { top: at.top + 0.2 },
+    },
+  ];
+}
 // One of its poses, or how it `stands`, which `body` draws, with what it wears `today` over and behind it, and its own `thing` under that. A ghost's
 // sheet hides that one, and it puts both arms up where another waves.
 export function dressed(t, who, name, body, size, today, thing) {

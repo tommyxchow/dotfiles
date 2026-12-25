@@ -137,7 +137,7 @@ export class HiddenTabs {
                               .flex_none()
                               .children([picture(face, t.foreground, tab.active)].filter(Boolean)),
                           )
-                          .child(cutName(div().flex_1().min_w(0), face.name).child(face.name))
+                          .child(cutName(div().flex_1().min_w(0), face).child(face.name))
                           // In words, as a check here is finished work.
                           .when(tab.active, (el) =>
                             el.child(div().flex_none().text_color(lookOf(t).faint).child("Current")),

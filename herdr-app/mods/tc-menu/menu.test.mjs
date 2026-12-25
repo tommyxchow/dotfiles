@@ -69,7 +69,7 @@ test("a terminal's menu acts on the one that was clicked, and leaves out the pan
       ],
     },
   );
-  assert.deepEqual(helper.names(), ["Send back to nav"]);
+  assert.deepEqual(helper.names(), ["Send back to Nav"]);
 });
 
 test("the row that zooms a pane says what it does to one that's zoomed already", async () => {

@@ -293,7 +293,7 @@ export default class SheetSide extends View {
           WORK,
           () => {
             if (loading()) return null;
-            const agents = this.agents.dressed(this.agents.forHome(), { keeps: true });
+            const agents = this.agents.dressed(this.agents.forHome());
             return {
               agents,
               loose: this.sections.forHome(agents),
@@ -342,7 +342,7 @@ export default class SheetSide extends View {
         : [];
       if (persist && this.agents)
         cx.timer.every(EVERY_MS, (cx) => {
-          this.agents.watch();
+          this.agents.watch(cx);
           const moved = this.sections.work.time();
           if (inDraw(() => this.agents.progress.look(terminals()))) asksFor("how long one has been quiet", cx);
           else if (moved) asksFor("a time on a piece of work", cx);

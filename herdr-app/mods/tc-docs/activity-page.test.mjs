@@ -164,7 +164,7 @@ test("Activity has each day's entries under its date, the newest first", async (
         .toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })
         .replace(", ", days === 1 ? ", " : "");
   page.docs.showPage("activity", page.cx);
-  assert.deepEqual(lines(page), [day(1), "Work c12:02pmin app", "Work b12:01pm", day(2), "Work a12:00pmnav"]);
+  assert.deepEqual(lines(page), [day(1), "Work c12:02pmin app", "Work b12:01pm", day(2), "Work a12:00pmNav"]);
   assert.equal(
     text(kids(page.at("activity-list"))[1]),
     "ActivityDayWeekMonthAll2Shipped1Decided1",
@@ -410,7 +410,7 @@ test("search looks in every day kept, at the title, the story, the name, the kin
       .map((line) => line.replace(/12:\d\dpm$/, ""));
   };
   assert.deepEqual(await type("tax folded"), ["Invoices add the tax"]);
-  assert.deepEqual(await type("NAV"), ["Work a12:00pmnav"]);
+  assert.deepEqual(await type("NAV"), ["Work a12:00pmNav"]);
   assert.deepEqual(await type("decided yesterday"), ["Work b"]);
   assert.equal((await type("work")).length, 12, "what it finds isn't held to a week");
   const real = Date.now;
@@ -541,13 +541,20 @@ test("Activity says each row's project from two up, and shows only one's where t
     page.docs.showPage("activity", page.cx);
     return lines(page).slice(1);
   };
-  assert.deepEqual(await rows(sharing(["shop"])), ["Work c12:02pmold", "Work b12:01pmexport", "Work a12:00pmnav"]);
+  assert.deepEqual(await rows(sharing(["shop"])), ["Work c12:02pmOld", "Work b12:01pmExport", "Work a12:00pmNav"]);
   assert.deepEqual(await rows(sharing(["shop", "billing"])), [
-    "Work c12:02pmold",
-    "Work b12:01pmexport in billing",
-    "Work a12:00pmnav in shop",
+    "Work c12:02pmOld",
+    "Work b12:01pmExport in billing",
+    "Work a12:00pmNav in shop",
   ]);
-  assert.deepEqual(await rows(sharing(["shop", "billing"], "shop")), ["Work a12:00pmnav"]);
+  assert.deepEqual(await rows(sharing(["shop", "billing"], "shop")), ["Work a12:00pmNav"]);
+});
+
+test("Activity has each session's name in plain words, as it has everywhere else", async () => {
+  const page = await open([{ id: "a", by: "nav-flicker", repo: "shop" }], inProjects(null));
+  page.docs.showPage("activity", page.cx);
+  assert.match(lines(page).join(), /Nav flicker/);
+  assert.doesNotMatch(lines(page).join(), /nav-flicker/);
 });
 
 test("Activity leaves out the project most of its rows share, and resting on the name says it", async () => {
@@ -555,10 +562,10 @@ test("Activity leaves out the project most of its rows share, and resting on the
     page = await open([...some, { id: "e", minutes: 5, by: "export", repo: "billing" }], inProjects(null));
   page.docs.showPage("activity", page.cx);
   const said = lines(page).slice(1).join();
-  assert.match(said, /export in billing/);
+  assert.match(said, /Export in billing/);
   assert.doesNotMatch(said, /in shop/);
   for (const id of ["a", "e"]) page.at(`entry-${id}-lit`).handlers.on_hover(true, page.cx);
-  assert.match(page.at("entry-a-by").tip, /sa.*in shop/s);
+  assert.match(page.at("entry-a-by").tip, /Sa.*in shop/s);
   assert.equal(page.at("entry-e-by").tip, undefined, "its row says it all");
 });
 
@@ -574,7 +581,7 @@ test("with a project picked, what has none is behind one line, which opens and h
   page.docs.showPage("activity", page.cx);
   assert.equal(text(page.at("activity-unplaced")), "1 with no project");
   await page.click("activity-unplaced");
-  assert.deepEqual(lines(page).slice(1), ["Work c12:02pmold", "Work a12:00pmnav"]);
+  assert.deepEqual(lines(page).slice(1), ["Work c12:02pmOld", "Work a12:00pmNav"]);
   assert.equal(text(page.at("activity-unplaced")), "Hide the 1 with no project");
   host.state.shared["tc.projects.only"] = "billing";
   assert.equal(text(page.at("activity-unplaced")), "1 with no project");
@@ -688,8 +695,8 @@ test("a decision goes by its session's project, since the log has no repo for on
     page.docs.showPage("activity", page.cx);
     return lines(page).slice(1);
   };
-  assert.deepEqual(await rows(null), ["Work b12:01pmexport in billing", "Work a12:00pmnav in shop"]);
-  assert.deepEqual(await rows("shop"), ["Work a12:00pmnav"]);
+  assert.deepEqual(await rows(null), ["Work b12:01pmExport in billing", "Work a12:00pmNav in shop"]);
+  assert.deepEqual(await rows("shop"), ["Work a12:00pmNav"]);
 });
 
 test("an entry pressed in the sidebar opens though its project wasn't the one shown", async () => {
@@ -777,13 +784,13 @@ test("a busy day has its stories by the part of the app, with the day in a few w
   assert.equal(summary, "The Inbox was redone");
   assert.deepEqual(rows, [
     "Inbox5",
-    "Each question has its own Send12:20pmin-0Where does Send go?Below",
+    "Each question has its own Send12:20pmIn 0Where does Send go?Below",
     // Only the first says whose it is.
     "The Inbox does 412:04pm",
     "The Inbox does 312:03pm",
     "Show 2 more",
     "Docs7",
-    "A doc shows 612:16pmdoc-6",
+    "A doc shows 612:16pmDoc 6",
     "A doc shows 512:15pm",
     "A doc shows 412:14pm",
     "Show 4 more",
@@ -799,7 +806,7 @@ test("a busy day has its stories by the part of the app, with the day in a few w
   await settle();
   assert.equal(shown(), 3);
   await page.click("activity-kind-decided");
-  assert.deepEqual(lines(page).slice(1), ["Where does Send go?12:20pmin-0Belowover besideIt never moves."]);
+  assert.deepEqual(lines(page).slice(1), ["Where does Send go?12:20pmIn 0Belowover besideIt never moves."]);
 });
 
 // The rows of a day with two stories, so it has headings only when it's crowded.
@@ -837,7 +844,7 @@ test("a question asked again in a story has one line, as it was answered last", 
     pick("p2", 9, "8", "One row"),
   ]);
   page.docs.showPage("activity", page.cx);
-  assert.deepEqual(lines(page).slice(1), ["The strip on top12:09pmnavWhich strip?One row"]);
+  assert.deepEqual(lines(page).slice(1), ["The strip on top12:09pmNavWhich strip?One row"]);
 });
 
 test("a reason stays unless it's the pick's own words cut short", async () => {
@@ -877,7 +884,7 @@ test("a row whose name changes is measured again", async () => {
   write(page.home, [{ id: "a", by: "nav", repo: "shop" }]);
   await activity.log.load(page.cx);
   activity.list = null;
-  assert.match(lines(page).join("\n"), /nav/);
+  assert.match(lines(page).join("\n"), /Nav/);
   assert.notEqual(drawn(), before);
 });
 
@@ -1008,7 +1015,7 @@ test("with one project shown, a session's work there is on the page, though it w
     },
   );
   page.docs.showPage("activity", page.cx);
-  assert.deepEqual(lines(page).slice(1), ["Shop work12:01pmnav"]);
+  assert.deepEqual(lines(page).slice(1), ["Shop work12:01pmNav"]);
 });
 
 test("a question with no number that's answered again is listed as it stands now", async () => {
@@ -1018,7 +1025,7 @@ test("a question with no number that's answered again is listed as it stands now
   });
   const page = await open([answer("1", 3, "a", "One ring"), answer("2", 1, "b", "Bars")]);
   page.docs.showPage("activity", page.cx);
-  assert.deepEqual(lines(page).slice(1), ["Which card?12:00pmnavBars"]);
+  assert.deepEqual(lines(page).slice(1), ["Which card?12:00pmNavBars"]);
 });
 
 test("two questions with no number, answered together, are each their own in Decided", async () => {
@@ -1031,7 +1038,7 @@ test("two questions with no number, answered together, are each their own in Dec
   ]);
   page.docs.showPage("activity", page.cx);
   await page.click("activity-kind-decided");
-  assert.deepEqual(lines(page).slice(1), ["First?12:00pmnavX", "Second?12:00pmnavY"]);
+  assert.deepEqual(lines(page).slice(1), ["First?12:00pmNavX", "Second?12:00pmNavY"]);
   const { keys } = page.docs.activity.listed();
   assert.equal(new Set(keys).size, keys.length);
 });
@@ -1169,7 +1176,7 @@ test("a quiet day has no summary and no places, and search finds what was asked 
   };
   assert.match((await type("never moves")).join(), /^Where does Send go\?/);
   assert.match((await type("31a")).join(), /^Where does Send go\?/);
-  const story = /^Each question has its own Send12:20pmin-0/;
+  const story = /^Each question has its own Send12:20pmIn 0/;
   for (const words of ["without leaving", "LEAVING inbox answer", "own send", "leaving in-0 yesterday"]) {
     const found = await type(words);
     assert.equal(found.length, 1, words);
@@ -1639,7 +1646,7 @@ test("a session with no name, title or goal yet is in the week by its program's 
   await page.click(`activity-day-${today}`);
   page.draw();
   page.ended();
-  assert.match(text(page.at("activity-calendar")), /claude/);
+  assert.match(text(page.at("activity-calendar")), /Claude/);
   assert.ok(point(page, today, "claude"));
   await page.click("activity-view-month");
   page.draw();
