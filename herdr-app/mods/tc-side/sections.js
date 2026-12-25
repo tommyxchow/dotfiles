@@ -911,8 +911,6 @@ export class Sections {
         this.copy.titled(t, `${id}-copy`, entry, words, {
           width: room,
           size: TEXT,
-          spare: CARD_SIDE - 4,
-          leaving: (cx) => this.cards.hide(cx),
         }),
       room = width - 2 * CARD_SIDE - COLUMN;
     const failure = failureIn(entry, address),

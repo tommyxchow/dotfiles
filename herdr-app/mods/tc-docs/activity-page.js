@@ -1050,7 +1050,6 @@ export class ActivityPage {
             ? this.copy.titled(t, `${id}-copy`, tale ? asEntry(tale) : entry, said, {
                 width: titlePx,
                 size: ROW_TEXT,
-                spare: tight ? PAD : GAP - 4,
               })
             : said,
         );

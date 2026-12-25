@@ -4,10 +4,9 @@
 import { appHome, notify } from "herdr";
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { askButton, askRow, hqHere } from "./shared/ask-hq.js";
 import { iconButton } from "./shared/buttons.js";
 import { copyPicture } from "./shared/clip-image.js";
-import { ROW, dress, lookOf, raised } from "./shared/look.js";
+import { dress, lookOf, raised } from "./shared/look.js";
 import { RightMenu } from "./right-menu.js";
 import { Motion, checkOver } from "./shared/motion.js";
 
@@ -105,11 +104,6 @@ export class Pictures {
     );
   }
 
-  // HQ gets where the picture is, so it can open it.
-  asks(t, picture, radius) {
-    return hqHere() && askButton(t, `to-hq-picture-${picture.id}`, picture.file, { box: ROW, radius, among: true });
-  }
-
   // `el` is the box a picture is drawn in, `wide` by `high`, with the buttons at its corner while the pointer is on it. One
   // says that a press anywhere on the picture enlarges it, so it only looks like a button, and the press goes through it.
   frame(theme, el, picture, { wide, high, opens = false }) {
@@ -117,8 +111,7 @@ export class Pictures {
       { corner, line } = lookOf(t),
       { id } = picture,
       big = Math.min(wide, high ?? wide) >= LEAST,
-      button = big && this.button(t, picture, corner - 1),
-      asks = button && this.asks(t, picture, corner - 1);
+      button = big && this.button(t, picture, corner - 1);
     const shows = [this.over, this.busy, this.next?.id, this.done].includes(id);
     return el
       .relative()
@@ -155,9 +148,7 @@ export class Pictures {
                   .id(`copy-in-${id}`)
                   .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
                   .on_click((_e, cx) => cx.stop_propagation())
-                  .flex()
-                  .child(button)
-                  .children(asks ? [asks] : []),
+                  .child(button),
               ),
             ),
         ),
@@ -172,7 +163,6 @@ export class Pictures {
           ? [{ id: "picture-image", label: "Copy image", action: (cx) => this.copy(picture, cx) }]
           : []),
         { id: "picture-path", label: "Copy path", action: (cx) => this.copyPath(picture, cx) },
-        ...askRow(picture.file, "picture-ask"),
       ],
       e,
       cx,

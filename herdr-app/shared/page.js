@@ -10,7 +10,6 @@ import { textButton, toggleButton } from "./buttons.js";
 import { forTheme } from "./doc-images.js";
 import { CodeColors, drawColors } from "./code-colors.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./code-font.js";
-import { forChat } from "./for-chat.js";
 import { folderIn, textPx } from "./lines.js";
 import { readingFont } from "./reading-font.js";
 import { curly, curlyHeading, exactly } from "./quotes.js";
@@ -19,7 +18,6 @@ import { linkTips } from "./link-spots.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
 import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, UI_FONT, lookOf, nested } from "./look.js";
 import { tipOn, tipRoom } from "./tip.js";
-import { askButton, hqHere, withAsk } from "./ask-hq.js";
 import { hushed } from "./quiet.js";
 
 // Where a full line of docs holds about 81 characters in Allo and 80 in Literata. 45 to 75 is the usual
@@ -238,14 +236,11 @@ const BREAKS = new RegExp(
   `(?<=\\s)(?=\\S)|(?<=[-/])(?=\\p{L})|(?<=[!?}|–—…])(?=[\\p{L}\\p{N}])|(?<=[\\p{L}\\p{N}])(?=—)|(?<=[\\p{L}\\p{N}${WIDE_LETTER}])(?=[${WIDE_LETTER}])|(?<=[${WIDE_LETTER}])(?=[\\p{L}\\p{N}])`,
   "u",
 );
-// Two buttons are `more` px wider than one. Its title breaks where it did with one, and the second takes what's left of the last line,
-// and up to `spare` px past the title's own edge, or it isn't there. `button(both)` draws them. `wides` is how wide each last line came out.
 // How tall each came out, by what's drawn and how wide, for the newest few hundred: more than a page shows, and
 // every width of a pane being dragged is one. `ends` has the last line as it last was, for the frame before a new width is known.
 const LAID = 400,
   laid = new Map(),
-  ends = new Map(),
-  wides = new Map();
+  ends = new Map();
 const keep = (map, key, value) => {
   map.delete(key);
   map.set(key, value);
@@ -261,13 +256,7 @@ export function lettersOf(parts, tall, size) {
   return tall[at] - (tall[at - 1] ?? 0) > 1.9 * size ? parts.toSpliced(at, 1, ...parts[at]) : null;
 }
 // `fixed` is for a title that's pressed as a whole, like a row's, so its words can't be selected.
-export function withButton(
-  id,
-  text,
-  found,
-  { width, size, onSelect, fixed = false, on = true, box = BUTTON, more = 0, spare = 0 },
-  button,
-) {
+export function withButton(id, text, found, { width, size, onSelect, fixed = false, on = true, box = BUTTON }, button) {
   const room = width - box - AFTER_WORDS,
     words = div()
       .relative()
@@ -283,9 +272,7 @@ export function withButton(
     key = letters ? `${whole}|letters` : whole,
     tall = heights(key),
     known = all(parts, tall),
-    last = known ? keep(ends, `${id}|${text}`, lastLineOf(parts, tall)) : ends.get(`${id}|${text}`),
-    ended = `${size}|${last}`,
-    both = more > 0 && (wides.get(ended) ?? 0) + AFTER_WORDS + box + more <= width + spare;
+    last = known ? keep(ends, `${id}|${text}`, lastLineOf(parts, tall)) : ends.get(`${id}|${text}`);
   return words
     .when(on, (e) =>
       e.children(
@@ -316,26 +303,13 @@ export function withButton(
           .left(0)
           .max_w(room)
           .whitespace_nowrap()
-          .child(
-            div()
-              .id(`${key}|last`)
-              .opacity(0)
-              .child(last)
-              .when(more > 0, (e) =>
-                e.on_size_change((size, cx) => {
-                  const wide = size.width / (settings().zoom ?? 1);
-                  if (wides.get(ended) === wide) return;
-                  keep(wides, ended, wide);
-                  cx.notify();
-                }),
-              ),
-          )
+          .child(div().opacity(0).child(last))
           .child(
             div()
               .absolute()
               .top(0)
               .bottom(0)
-              .right(-box - (both ? more : 0) - AFTER_WORDS)
+              .right(-box - AFTER_WORDS)
               .flex()
               .items_center()
               .child(
@@ -343,7 +317,7 @@ export function withButton(
                   .flex_none()
                   .relative()
                   .top(Math.floor(size / 11))
-                  .child(typeof button === "function" ? button(both) : button),
+                  .child(button),
               ),
           ),
       ),
@@ -465,8 +439,7 @@ function codeBox(
         .child(Scrollbar.horizontal(`code-${id}`).mode("always").absolute().inset_0());
   const name = file || language || "Text",
     acts = act ? textPx(act.label, TEXT) + 22 + 4 : 0,
-    room =
-      width - 2 - CODE_PAD - 4 - (copy ? ROW + 4 + (hqHere() ? ROW + 2 : 0) : 0) - (copy && long ? ROW + 4 : 0) - acts,
+    room = width - 2 - CODE_PAD - 4 - (copy ? ROW + 4 : 0) - (copy && long ? ROW + 4 : 0) - acts,
     fits = Math.max(NAME_LEAST, room),
     namePx = file ? codeWordsPx : textPx;
   const strip = h_flex()
@@ -544,8 +517,7 @@ function stepRow(t, id, block, width, { copy, act, command: isCommand }, marks, 
   const command = isCommand || Boolean(language) || /^[/!$]/.test(words),
     size = command ? 14 : 16,
     wide = (command ? 1.25 : 1) * textPx(words, size);
-  const asked = hqHere() ? (act ? BUTTON + 2 : ROW + 4) : 0,
-    buttons = (act ? textPx(act.label, TEXT) + 22 + 4 + BUTTON : COPY + 2) + asked + FLOAT_PAD,
+  const buttons = (act ? textPx(act.label, TEXT) + 22 + 4 + BUTTON : COPY + 2) + FLOAT_PAD,
     beside = width - 2 - CODE_PAD - 12 - buttons,
     under = beside < Math.min(STEP_LEAST, wide) || wide > STEP_LINES * beside,
     room = under ? width - 2 - 2 * CODE_PAD : beside;
@@ -587,9 +559,6 @@ function stepRow(t, id, block, width, { copy, act, command: isCommand }, marks, 
           true,
         ).when(copy.done, tipOn(t, `copy-${id}`, "Copied")),
       ),
-    )
-    .when(!act && Boolean(hqHere()), (e) =>
-      e.child(askButton(t, `to-hq-copy-${id}`, copy.asks, { box: ROW, radius: FLOAT_RADIUS })),
     );
   const box = (under ? v_flex().pt(8).gap(6) : h_flex().gap(12).items_center().py(FLOAT_PAD))
     .pr(FLOAT_PAD)
@@ -783,31 +752,21 @@ export function drawPiece(
               onSelect: heard,
               on: Boolean(says) || copy.on || copy.done,
               box: (says ? says.wide + 6 : 0) + BUTTON,
-              more: moreFor(),
-              spare: PAST_EDGE,
             },
-            (both) =>
-              h_flex()
-                .items_center()
-                .when(Boolean(says), (e) =>
-                  e.child(
-                    div()
-                      .relative()
-                      .top(big ? 2 : 1)
-                      .w(says.wide)
-                      .ml(6)
-                      .font_family(UI_FONT)
-                      .child(says.el),
-                  ),
-                )
-                .child(
-                  copyButton(
-                    t,
-                    `link-${id}`,
-                    { ...copy, tight: both, asks: both ? copy.asks : null },
-                    "Copy a link to this section",
-                  ),
+            h_flex()
+              .items_center()
+              .when(Boolean(says), (e) =>
+                e.child(
+                  div()
+                    .relative()
+                    .top(big ? 2 : 1)
+                    .w(says.wide)
+                    .ml(6)
+                    .font_family(UI_FONT)
+                    .child(says.el),
                 ),
+              )
+              .child(copyButton(t, `link-${id}`, copy, "Copy a link to this section")),
           ),
         ),
     );
@@ -956,35 +915,16 @@ export function drawPiece(
 // hidden, so nothing moves as the pointer comes, and turns to a green check once pressed, as Copy on code does.
 // Beside a title it grows with the letters, or it would look like a speck there.
 // `among` is for one in a row with other buttons, which is as dark as they are.
-// With `asks`, the words HQ would get, Ask HQ is right after it (ask-hq.js). A `SectionLinks` gives those. `tight` is for the two at the
-// end of a title, each a little narrower than one alone (`moreFor` wider in all), and `asks` is null where only Copy fits.
-const TIGHTER = 4;
-export const PAST_EDGE = 16; // Every page keeps at least this much clear past its words.
-export const moreFor = (box = BUTTON) => (hqHere() ? box - 2 * TIGHTER : 0);
 export const besideTitle = (size) => ({ icon: Math.round(size / 1.5), box: Math.round(size / 1.5) + 12 });
 export function copyButton(
   t,
   id,
-  {
-    on = true,
-    done,
-    click,
-    icon = ICON,
-    box = BUTTON,
-    wide = box,
-    radius,
-    among = false,
-    asks = null,
-    tight = false,
-    leaving = null,
-  },
+  { on = true, done, click, icon = ICON, box = BUTTON, radius, among = false },
   tip,
   side,
 ) {
-  if (tight && asks && hqHere()) wide = box - TIGHTER;
-  const copy = lit(t, id, div(), { radius })
-    .w(wide)
-    .h(box)
+  return lit(t, id, div(), { radius })
+    .size(box)
     .flex_none()
     .flex()
     .items_center()
@@ -1001,13 +941,10 @@ export function copyButton(
       cx.notify();
     })
     .child(checkOver(t, id, "mods/tc-docs/copy.svg", done, undefined, icon));
-  // Only the one pressed stays to show its check once the pointer has left.
-  return withAsk(t, id, copy, asks, { on, icon, box, wide, radius, among, side, leaving, gap: tight ? 0 : 2 });
 }
 
 // The heading the pointer is on and the one just copied, for `copy` above. One for each page.
 const COPIED_MS = 1500; // Long enough to see the check, short enough to copy the next one.
-// `textOf` says what's copied, which is what HQ gets too.
 export class SectionLinks {
   constructor(textOf) {
     this.textOf = textOf;
@@ -1017,7 +954,6 @@ export class SectionLinks {
   }
   at(id, block) {
     return {
-      asks: () => this.textOf(block),
       on: this.over === id,
       done: this.copied === id,
       over: (over, cx) => {
@@ -1059,8 +995,7 @@ export class CodeButtons {
   get char() {
     return this.letter / (settings().zoom ?? 1);
   }
-  // `from` says where the code is from, for HQ.
-  at(key, block, from = null) {
+  at(key, block) {
     const { code, reads, id: text } = codeOf(block),
       id = `${key}|${text}`,
       list = reads ? "unwrapped" : "wrapped",
@@ -1068,7 +1003,7 @@ export class CodeButtons {
     return {
       char: this.char,
       colors: (columns) => this.colors.at(block, columns),
-      copy: { ...this.copies.at(id, code), asks: () => (from ? forChat(code, from) : code) },
+      copy: this.copies.at(id, code),
       // The newest hundred are kept, far more than anyone would set by hand.
       wrap: {
         on: reads !== turned,

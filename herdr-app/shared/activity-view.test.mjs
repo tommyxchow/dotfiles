@@ -198,6 +198,61 @@ test("resting on an entry's link says what it is, and only a web page's title is
   assert.deepEqual([...motion.tips.looks.keys()], ["e-link-0", "e-link-2"]);
 });
 
+const FROM_NAV = { id: "e", at: Date.now(), kind: "shipped", title: "The menu opens", more: "", links: [], by: "nav" };
+test("Reply on an entry types it to the session it's from, unsent, or to HQ once that has closed", async () => {
+  const session = (address, name, labels = {}) => ({
+      address,
+      name,
+      labels,
+      state: "live",
+      report: {},
+      status: "idle",
+      program: { agent: "claude" },
+    }),
+    hq = session("t2", "hq", { "tc.agent": "hq" });
+  const { linksOf } = await logs([]),
+    { div } = await import("gpui-kit"),
+    link = () => find(div().children(linksOf(theme(), "e", FROM_NAV)), "e-reply");
+  for (const [terminals, to] of [
+    [[hq, session("t7", "nav")], "t7"],
+    [[hq], "t2"],
+  ]) {
+    host.state.terminals = terminals;
+    host.state.focused = { tab: "tab", terminal: to };
+    host.state.ran = [];
+    const copied = [];
+    let job;
+    const cx = {
+      notify() {},
+      stop_propagation() {},
+      spawn: (fn) => (job = fn(cx)),
+      sleep: async () => {},
+      read_from_clipboard: () => copied.at(-1) ?? "mine",
+      write_to_clipboard: (words) => copied.push(words),
+    };
+    link().handlers.on_click({}, cx);
+    await job;
+    assert.match(copied[0], /The menu opens[^]*\n\n$/);
+    assert.equal(copied.at(-1), "mine");
+    assert.ok(host.ran.some(([name]) => name === "terminal.paste"));
+  }
+  host.state.terminals = [];
+  assert.equal(link(), null, "with nobody to type it to it isn't there");
+});
+
+test("a right click on an entry copies the words it has then, after its card has closed", async () => {
+  const { entryMenu, entryForChat } = await logs([]),
+    { div } = await import("gpui-kit"),
+    did = [];
+  div()
+    .map(entryMenu(FROM_NAV, () => did.push(host.ran.length)))
+    .handlers.on_mouse_down({ position: { x: 10, y: 10 } }, { stop_propagation() {} });
+  const [[what, { props }]] = host.ran;
+  assert.deepEqual(did, [0]);
+  assert.equal(what, "openOverlay");
+  assert.deepEqual(props.target, { label: "Copy for chat", words: entryForChat(FROM_NAV) });
+});
+
 // Herdr's engine is one for all our panels, so the window stands still for as long as one step of this takes.
 test("a long log is worked out in short steps, once for all who ask meanwhile, and an older look never comes last", async (t) => {
   const many = Array.from({ length: 1200 }, (_, i) => `w${i}`),

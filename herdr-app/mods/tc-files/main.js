@@ -1683,7 +1683,7 @@ export default class Files extends View {
         picture: (b) => this.picture(b, cx),
         found: marked === i ? this.markIn(block, i, t) : [],
         copy: this.links.at(`${file.abs}|${i}`, block),
-        code: block.kind === "code" ? this.codeButtons.at(file.abs, block, file.abs) : null,
+        code: block.kind === "code" ? this.codeButtons.at(file.abs, block) : null,
       });
     return div()
       .flex_1()
@@ -2186,7 +2186,7 @@ export default class Files extends View {
             .overflow_hidden()
             .map(codeBeside())
             .map(tipOn(t, "file-path", !whole && pathTip(file.line > 1 ? `${file.path}:${file.line}` : file.path)))
-            .map(offersCopy("Copy path", file.path, { asks: file.abs }))
+            .map(offersCopy("Copy path", file.path))
             // Beside its folder the name fits whole, and takes no part in the squeeze, as in Changes' rows.
             .child(
               div()

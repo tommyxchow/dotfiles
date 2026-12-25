@@ -123,7 +123,6 @@ import {
   shutPicture,
   wentForPaste,
 } from "./shared/ask-picture.js";
-import { hqHere, withAsk } from "./shared/ask-hq.js";
 import { faced, iconButton, isTwice, textButton } from "./shared/buttons.js";
 import { forChat } from "./shared/for-chat.js";
 import { offersCopy } from "./shared/open-menu.js";
@@ -2394,8 +2393,8 @@ export class Inbox {
       this.leave(cx, () => openDoc(ask.path, ask));
     };
     const lone = waits && this.saysOf([[group, [ask]]]);
-    const copies = open && !gone && !answer.sent; // Copy, and Ask HQ, at the end of its quiet line.
-    const forHq = () => questionForChat(ask, answering.shown(group, ask), owner); // As it is once pressed, with what you've typed.
+    const copies = open && !gone && !answer.sent; // Copy, at the end of its quiet line.
+    const forCopy = () => questionForChat(ask, answering.shown(group, ask), owner); // As it is once pressed, with what you've typed.
     const head = (t) => {
       const row = h_flex()
         .id(`question-row-${name}`)
@@ -2409,7 +2408,7 @@ export class Inbox {
         .map(lights(t, `question-row-${name}`))
         .when(cut && !open && this.card.open, (el) => el.map(tipOn(t, `question-row-${name}`, ask.title)))
         .on_click((_e, cx) => this.pressed(t, cx, click))
-        .map(offersCopy("Copy question", forHq, { leaving: (cx) => this.cards.hide(cx) }))
+        .map(offersCopy("Copy question", forCopy, { leaving: (cx) => this.cards.hide(cx) }))
         .child(
           this.start(
             t,
@@ -2453,7 +2452,7 @@ export class Inbox {
             .child(
               this.says(t, name, owner, says, room, {
                 color: state && !gone && !late && (done || answer.sent) ? t.foreground : t.muted,
-                ends: copies ? (hqHere() ? 2 : 1) * COPY_PX : 0,
+                ends: copies ? COPY_PX : 0,
                 // Not while its card has it, on the one you picked, or there'd be two of them side by side.
                 end:
                   late && !open
@@ -2463,7 +2462,7 @@ export class Inbox {
                     : waits && !open && !(answering.carded === id && answer.pick)
                       ? this.sendButton(t, `send-${name}`, id, { sending, tall: ROW_SEND_PX })
                       : copies
-                        ? copyMark(t, `question-${name}-copy`, forHq, { leaving: (cx) => this.leave(cx, () => {}) })[0]
+                        ? copyMark(t, `question-${name}-copy`, forCopy)[0]
                         : null,
               }),
             ),
@@ -3207,11 +3206,7 @@ export class Inbox {
                 ),
               ]
             : []),
-          withAsk(t, `left-${i}`, copy, forChat(one.note.trim(), `my note on “${capital(one.title)}”, in the Inbox`), {
-            box: ROW,
-            radius: lookOf(t).corner,
-            among: true,
-          }),
+          copy,
         ];
     return this.lay(
       `left-${i}`,

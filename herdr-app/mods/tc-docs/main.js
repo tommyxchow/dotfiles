@@ -316,8 +316,6 @@ import {
   withButton,
   besideTitle,
   copyButton,
-  moreFor,
-  PAST_EDGE,
   titled,
   topsOf,
   pieceAt,
@@ -330,7 +328,6 @@ import {
   CodeButtons,
 } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton, labelWidth } from "./shared/actions.js";
-import { askRow, hqHere } from "./shared/ask-hq.js";
 import { iconButton, isTwice, solidButton, textButton, toggleButton, switcher, switchPx } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
 import { TESTING, WHY } from "./shared/failures.js";
@@ -3900,7 +3897,7 @@ export default class Docs extends View {
     const own = doc.step?.at === index ? doc.step : null,
       file = !hands?.sure && !to && /[\\/]|^[.~]|\.\w+$/.test(hands?.session ?? "");
     return {
-      ...this.code.at(doc.key, doc.blocks[index], `${doc.title} (${doc.path})`),
+      ...this.code.at(doc.key, doc.blocks[index]),
       step: Boolean(hands || own),
       command: own?.kind === "run" || file,
       side: this.sideAt?.id === `${doc.key}|${index + 1}` ? this.sideAt : null,
@@ -4558,7 +4555,7 @@ export default class Docs extends View {
             .absolute()
             .top(1)
             .right(-4)
-            .child(this.copyDoc(t, doc, "row", { tip, id: row, below: true, tight: true })),
+            .child(this.copyDoc(t, doc, "row", { tip, id: row, below: true })),
         ),
       );
   }
@@ -4597,15 +4594,15 @@ export default class Docs extends View {
                 this.resting.here.add("lists");
               },
             },
-        ...this.linkRows(doc),
+        this.linkRow(doc),
       ],
       e,
       cx,
     );
   }
-  linkRows(doc) {
+  linkRow(doc) {
     const link = pageLink(doc.title, doc.path);
-    return [{ id: "row-link", label: "Copy link", action: (cx) => cx.write_to_clipboard(link) }, ...askRow(link)];
+    return { id: "row-link", label: "Copy link", action: (cx) => cx.write_to_clipboard(link) };
   }
 
   // The small words at the end of a row's title, down onto its baseline.
@@ -5943,7 +5940,7 @@ export default class Docs extends View {
         div()
           .id(`title-row-${doc.key}`)
           .on_hover(copy.over)
-          .on_mouse_down("right", (e, cx) => this.rowMenu.ask(this.linkRows(doc), e, cx))
+          .on_mouse_down("right", (e, cx) => this.rowMenu.ask([this.linkRow(doc)], e, cx))
           .child(
             div()
               .text_size(size)
@@ -5961,16 +5958,8 @@ export default class Docs extends View {
                     size,
                     onSelect: exactly(this.selects(doc, HEAD.title), doc.title, title, literal(title)),
                     box: besideTitle(size).box,
-                    more: moreFor(besideTitle(size).box),
-                    spare: PAST_EDGE,
                   },
-                  (both) =>
-                    this.copyDoc(t, doc, "title", {
-                      on: copy.on,
-                      tight: both,
-                      ...(!both && { asks: null }),
-                      ...besideTitle(size),
-                    }),
+                  this.copyDoc(t, doc, "title", { on: copy.on, ...besideTitle(size) }),
                 ),
               ),
           ),
@@ -6745,7 +6734,7 @@ export default class Docs extends View {
     const done = copy.done && picked.copied; // Not when what was copied is the selection before this one.
     if (picked.gone && !(picked.copied ? done : picked.over)) return null;
     const on = doc.visits ? null : this.takesComment(doc, parts),
-      wide = COPY_WIDE + (hqHere() ? 2 + COPY_WIDE : 0) + (on === null ? 0 : 2 + COMMENT_WIDE) + 2,
+      wide = COPY_WIDE + (on === null ? 0 : 2 + COMMENT_WIDE) + 2,
       left = (at.x - this.pane.x) / zoom + 6,
       top = (at.y - this.pane.y) / zoom + 14 - (this.scrolls.get(doc.key).offset().y - y);
     return top < 0 || top > this.height - ROW
@@ -6815,13 +6804,11 @@ export default class Docs extends View {
                       copy.click(cx);
                     }
                   },
-                  asks: now && copy.asks,
                   box: ROW,
-                  wide: COPY_WIDE, // As much room at its sides as the button beside it has.
                   among: true,
                 },
                 "Copy with path",
-              ),
+              ).w(COPY_WIDE), // As much room at its sides as the button beside it has.
             )
             .when(on !== null, (e) =>
               e.child(
@@ -7647,7 +7634,6 @@ export default class Docs extends View {
       box: this.writesOn(view) ? this.boxOver(t) : null,
       ...(picture && {
         copy: this.pictures.button(t, picture, 7),
-        asks: this.pictures.asks(t, picture, 7),
         ask: view.phase === "back" ? null : (e, cx) => this.pictures.ask(picture, e, cx),
       }),
     };

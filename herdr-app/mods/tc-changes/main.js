@@ -1623,16 +1623,15 @@ export default class Changes extends View {
       );
   }
 
-  selectionSays(rows = this.selectedRows()) {
-    return forChat(
-      quoteRows(rows).join("\n"),
-      `${this.sel.path}:${lineLabel(rows, sideOf(this.sel))} in ${basename(this.root)}`,
-    );
-  }
   copySelection(cx) {
     const rows = this.selectedRows();
     if (!rows.length) return;
-    cx.write_to_clipboard(this.selectionSays(rows));
+    cx.write_to_clipboard(
+      forChat(
+        quoteRows(rows).join("\n"),
+        `${this.sel.path}:${lineLabel(rows, sideOf(this.sel))} in ${basename(this.root)}`,
+      ),
+    );
     this.copied = copiedWords(rows.length);
     cx.notify();
   }
@@ -4310,7 +4309,6 @@ export default class Changes extends View {
                           {
                             done: Boolean(this.copied),
                             click: (cx) => this.copySelection(cx),
-                            asks: () => this.selectionSays(),
                             box: CARD_BUTTON,
                             among: true,
                           },
@@ -4824,7 +4822,7 @@ export default class Changes extends View {
           .map(codeBeside())
           .font_medium()
           .map(tipOn(t, "file-path", (file.oldPath || !whole) && pathTip(file.path, file.oldPath)))
-          .map(offersCopy("Copy path", file.path, { asks: `${this.root}/${file.path}` }))
+          .map(offersCopy("Copy path", file.path))
           .children(this.pathParts(file, room(), t, true)),
       )
       .when(parts.tools, (e) =>

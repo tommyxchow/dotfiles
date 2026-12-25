@@ -290,7 +290,7 @@ test("a question opens in place to its choices, one question at a time, and its 
   assert.equal(row("choice-9-a"), null);
 });
 
-test("an open question's quiet line has Copy and Ask HQ at its end, and leaves out words with no room for a word or two", async () => {
+test("an open question's quiet line has Copy at its end, and leaves out words with no room for a word or two", async () => {
   const { div } = await import("gpui-kit");
   const page = await open({ terminals: [{ ...hq, report: {} }] }),
     { cx } = page,
@@ -300,7 +300,6 @@ test("an open question's quiet line has Copy and Ask HQ at its end, and leaves o
   assert.equal(row("question-10-copy"), null, "only the one you're on");
   click(row("question-row-10"), cx);
   assert.ok(row("question-10-copy"));
-  assert.ok(row("to-hq-question-10-copy"));
   const { inbox } = latest,
     owner = { name: "invoice-export", address: "t9", app: null, project: null },
     end = () => div().size(44),

@@ -74,7 +74,6 @@ import { Slides } from "./shared/slides.js";
 import { NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { agentsNow, isLimited, shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { failureFoot } from "./shared/failure-view.js";
-import { aboutSession, hqHere } from "./shared/ask-hq.js";
 import { COLUMN, agentCard } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
@@ -733,7 +732,7 @@ export class AgentList {
     cx.notify();
     openMenu(
       e.position,
-      { width: 190, height: menuTall(aboutSession(k.address) && hqHere() ? 3 : 2) },
+      { width: 190, height: menuTall(2) },
       { tab: "agent", target: { address: k.address, doc: this.work?.of(k).plan?.path ?? null } },
     );
   }

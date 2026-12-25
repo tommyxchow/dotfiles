@@ -10,7 +10,6 @@ import { switchMark } from "./shared/changed.js";
 import { letterBox, SMALL_LETTER } from "./shared/choice-letter.js";
 import { bead } from "./shared/finish.js";
 import { ICON } from "./shared/look.js";
-import { askButton } from "./shared/ask-hq.js";
 import { copyMark } from "./shared/select.js";
 import { named } from "./shared/session-line.js";
 import { STATUS_PX, stepLine } from "./shared/steps-view.js";
@@ -66,7 +65,6 @@ export const SMALL_THINGS = {
     one("Letter, small", 24, 24, (t) => letterBox(t, "z-b", "b", false, SMALL_LETTER)),
     one("Changes", 28, 28, (t) => iconButton("z-mark", switchMark(t, true), true, t, none)),
     one("Copy", 28, 28, (t) => h_flex().children(copyMark(t, "z-copy", ""))),
-    one("Ask HQ", 28, 28, (t) => askButton(t, "z-to-hq", "", { box: 24 })),
   ],
   Icons: [
     one("Claude", 20, 20, (t) => h_flex().children(harnessIcon(t, "z-app", CLAUDE, true))),

@@ -55,6 +55,28 @@ test("something copied meanwhile is left on the clipboard", async () => {
   assert.equal(clip.text, "newer");
 });
 
+test("a copied picture is kept in a file for the paste and put back after, and says where it is when that fails", async () => {
+  for (const [code, says] of [
+    [0, null],
+    [4, null], // Something else was copied since.
+    [1, /^It's in .*held-picture-\d+\.png$/],
+  ]) {
+    const { typeInto, cx, clip, notes } = await start({ clipboard: undefined }),
+      did = [];
+    clip.text = undefined; // As Herdr says it of a picture.
+    host.state.exec = async (_command, args) => {
+      const back = /SetDataObject/.test(args.join(" "));
+      did.push(back ? "back" : "kept");
+      return { code: back ? code : 0, stdout: "", stderr: "" };
+    };
+    await typeInto(NAV, "yes", null, cx);
+    assert.deepEqual(did, ["kept", "back"]);
+    assert.deepEqual(clip.all, ["yes"]);
+    assert.equal(notes.length, says ? 1 : 0);
+    if (says) assert.match(notes[0].body, says);
+  }
+});
+
 for (const [why, state] of [
   ["at a permission prompt", { status: "blocked" }],
   ["that never comes on screen", { shown: false }],

@@ -4,7 +4,6 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { aboutSession, askRow } from "./shared/ask-hq.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { openDoc } from "./shared/docs-open.js";
 import { ICON, lookOf } from "./shared/look.js";
@@ -185,5 +184,4 @@ export function openedCard(t, agent, view, own, width) {
 export const menuOf = ({ address, doc }) => [
   { id: "agent-session", label: "Go to session", action: () => goTo(address) },
   ...(doc ? [{ id: "agent-doc", label: "Open its doc", action: () => openDoc(doc.path) }] : []),
-  ...askRow(aboutSession(address), "agent-ask"),
 ];
