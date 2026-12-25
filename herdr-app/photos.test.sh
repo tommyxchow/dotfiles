@@ -24,6 +24,8 @@ printf 'on main\n' > "$repo/herdr-app/themes/ours.json"
 printf 'on main\n' > "$repo/herdr-app/mods/tc-side/main.js"
 printf 'console.log("{}");\n' > "$repo/herdr-app/make-layout.mjs"
 
+# No window opens here, so none waits in line for one.
+: > "$repo/herdr-app/windows.mjs"
 cat > "$repo/herdr-app/try.sh" <<'S'
 #!/bin/bash
 cmd="$1" dir="$2"; shift 2

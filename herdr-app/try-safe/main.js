@@ -4,7 +4,7 @@ import { View, div } from "gpui-kit";
 import { appHome, checking, exec, window } from "herdr";
 import { guard } from "./guard.js";
 
-const LOOK_MS = 5 * 60_000,
+const LOOK_MS = 30_000,
   SEE_MS = 15_000;
 
 export default class TrySafe extends View {

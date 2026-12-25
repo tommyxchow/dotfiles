@@ -53,6 +53,7 @@ import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { ACTIVITY_DIR, dayFile, dayOf } from "./shared/activity.js";
 import { KINDS, coreOf, start, written } from "./stand-ins.mjs";
+import { take } from "./windows.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const REAL = { spaces: 3, agents: 4, docs: 300, asks: 300, questions: 18, changed: 34 }; // `agents` is for each space, `questions` are HQ's, and `changed` how many files a session has.
@@ -424,6 +425,7 @@ export async function measure({
     USERPROFILE: home,
     TRY_FOLDER: `${home}/Developer/shop`,
     TRY_SHOW: "away",
+    TRY_HOLDER: process.pid,
     GH_CONFIG_DIR: `${home}/.config/gh`,
     HERDR_APP_NO_SOUND: "1",
     TRY_SOURCE_HOME: process.env.TRY_SOURCE_HOME ?? slash(join(homedir(), ".config/herdr-app")),
@@ -524,6 +526,7 @@ export async function measure({
         writeFileSync(join(at, file), text);
     }
     copy(join(code, "badge.mjs"), join(app, "mods/tc-side/badge.mjs"));
+    await take(() => dir, { holder: process.pid, why: "timing, which another check would disturb" });
     await tryIt("up", dir);
     await tryIt("wait", dir);
     // Straight to the window's own core, since try.sh looks at which core answers around each, and that takes seconds.

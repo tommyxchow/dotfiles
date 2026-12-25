@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
-import { decodePng, settle } from "./settle.mjs";
+import { decodePng, encodePng as asPng, settle, stillEmpty } from "./settle.mjs";
 
 // A small PNG encoder for fixtures. Row y uses filter y % 5, so every filter
 // type a real encoder picks gets decoded at least once.
@@ -106,4 +106,54 @@ test("a frame that never stops changing is returned unsettled at the deadline", 
   const result = settle({ ...fakeWindow(scrolling), tolerance: 20 / (W * H), timeoutMs: 1000 });
   assert.equal(result.settled, false);
   assert.equal(result.waited, 1000);
+});
+
+test("after a press it waits for the page to change, and says when nothing did", () => {
+  const slow = [...Array(12).fill(frame(0)), frame(700)],
+    after = (frames) => settle({ ...fakeWindow(frames), tolerance: 20 / (W * H), before: frame(0) });
+  const drawn = after(slow);
+  assert.deepEqual([drawn.png, drawn.changed], [frame(700), true], "not the frame from before the press");
+  assert.equal(after([frame(700)]).waited, 300, "one that drew before the first look needs no change after it");
+  const nothing = after([frame(0)]);
+  assert.deepEqual([nothing.settled, nothing.changed, nothing.waited], [true, false, 1500]);
+});
+
+test("a page that opened with only its border and title isn't drawn yet, and one that stays so is said to be empty", () => {
+  const W = 1000,
+    H = 600,
+    look = (lit) => {
+      const data = Buffer.alloc(W * H * 4, 16);
+      for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++) if (lit(x, y)) data.fill(230, (y * W + x) * 4, (y * W + x) * 4 + 3);
+      return { width: W, height: H, data };
+    },
+    clock = (x, y) => x < 100 && y > 550,
+    old = look((x, y) => y === 590 && x > 490),
+    border = (x, y) => (y === 590 || y === 250) && x > 490,
+    title = (x, y) => y > 262 && y < 275 && x > 520 && x < 580,
+    words = (x, y) => y > 320 && y < 335 && x > 520 && x < 700,
+    opened = look((x, y) => border(x, y) || title(x, y) || clock(x, y)),
+    whole = look((x, y) => border(x, y) || title(x, y) || words(x, y));
+  assert.equal(stillEmpty(old, opened), true);
+  assert.equal(stillEmpty(old, whole), false);
+  assert.equal(
+    stillEmpty(
+      old,
+      look((x, y) => old.data[(y * W + x) * 4] > 99 || (x > 490 && y > 100 && y < 130)),
+    ),
+    false,
+    "a hovered line",
+  );
+  assert.equal(
+    stillEmpty(
+      old,
+      look((x, y) => (y === 590 && x > 490) || (x > 500 && x < 900 && x % 3 && y > 100 && y < 112)),
+    ),
+    false,
+    "typing",
+  );
+  const after = (frames) => settle({ ...fakeWindow(frames.map(asPng)), before: asPng(old), timeoutMs: 3000 }),
+    late = after([...Array(9).fill(opened), whole]);
+  assert.deepEqual([late.empty, late.png], [false, asPng(whole)]);
+  assert.equal(after([opened]).empty, true);
 });

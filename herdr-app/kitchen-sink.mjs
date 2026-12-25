@@ -37,6 +37,7 @@ import { PHOTOS, cuts, offLine, overlaps, read } from "./parts/ink.mjs";
 import { TIMES } from "./parts/tc-parts/zoom.js";
 import { decodePng, encodePng } from "./settle.mjs";
 import { setOf } from "./stand-ins.mjs";
+import { take } from "./windows.mjs";
 
 const slash = (path) => path.replaceAll("\\", "/"),
   sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -242,6 +243,7 @@ async function main(asked, { keep = false, forPage = false } = {}) {
     USERPROFILE: home,
     TRY_SHOW: "away",
     TRY_SIZE: "3840x2160",
+    TRY_HOLDER: process.pid,
     HERDR_APP_NO_SOUND: "1",
     TRY_SOURCE_HOME: own,
     XDG_STATE_HOME: state,
@@ -285,6 +287,7 @@ async function main(asked, { keep = false, forPage = false } = {}) {
       mkdirSync(`${home}/AppData/Local`, { recursive: true }); // Or PowerShell keeps its cache in the folder this runs in.
       build(app, stamp);
       say("built");
+      await take(() => dir, { holder: process.pid });
       await tryIt("up", dir);
       await tryIt("wait", dir);
     }

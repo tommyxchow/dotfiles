@@ -1,4 +1,4 @@
-// Closes this private window once nobody has used it for UNUSED_MS. main.js beside this runs it every few minutes for as long as the
+// Closes this private window once nobody has used it for UNUSED_MS. main.js beside this runs it every half minute for as long as the
 // window is up, so nothing of it is left once the window is gone:
 //
 //   node <dir>/home/mods/try-safe/idle.mjs <when somebody last had it in front, or 0>
@@ -10,7 +10,8 @@
 // - an agent at work in its own Herdr, or a new turn or terminal there;
 // - somebody who has it in front;
 // - a herdr-app command by any session, off the transcripts. One that doesn't say which window it's for counts for each window of the
-//   session that opened it. With no transcript of that one, as for a window opened by hand or from OpenCode, it stays open.
+//   session that opened it. With no transcript of that one, as for a window opened by hand or from OpenCode, it has half an hour;
+// - a program that opens and closes its window more than once, for as long as it runs (TRY_HOLDER).
 
 import { spawn, execFileSync } from "node:child_process";
 import {
@@ -29,7 +30,9 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const UNUSED_MS = 30 * 60_000;
+// Short, since the PC has two private windows for everyone (../windows.mjs).
+export const UNUSED_MS = 2 * 60_000;
+const UNTOLD_MS = 30 * 60_000;
 const USED = ["layouts", "mods", "themes", "settings.json", "keys.json", "view.json", "window.json"];
 const CHUNK = 4 * 1024 * 1024;
 
@@ -189,12 +192,12 @@ export function lastTurn(kept, holds, now) {
   writeFileSync(kept, JSON.stringify({ holds, at: now }));
   return now;
 }
-// Null while an agent works in it, however long its turn.
-export const holds = ({ terminals }) =>
-  terminals.some(({ status }) => status === "working")
+// Null while an agent works in it, however long its turn. The `madeUp` ones of a shared window (../win.mjs --demo) only say they do.
+export const holds = ({ terminals }, madeUp = false) =>
+  !madeUp && terminals.some(({ status }) => status === "working")
     ? null
     : JSON.stringify(terminals.map(({ address, state, status, turn }) => [address, state, status, turn]));
-function holdsNow() {
+function holdsNow(madeUp) {
   try {
     return holds(
       JSON.parse(execFileSync("hc", ["ls", "--json"], { encoding: "utf8", windowsHide: true, timeout: 20_000 })),
@@ -209,29 +212,41 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     home = dirname(dirname(here)),
     dir = dirname(home),
     now = Date.now(),
-    idle = (at) => at !== null && Date.now() - at >= UNUSED_MS,
-    untouched = () =>
-      idle(Math.max(...["used", ...USED.map((name) => `home/${name}`)].map((name) => newest(join(dir, name)))));
-  if (
-    isPrivate(home, process.env) &&
-    idle(Number(process.argv[2]) || 0) &&
-    untouched() &&
-    (!process.env.HC_SESSION || idle(lastTurn(join(home, "try-safe/holds.json"), holdsNow(), now))) &&
-    idle(
-      lastCommand(
+    idle = (at, ms = UNUSED_MS) => Date.now() - at >= ms,
+    untouched = (ms) =>
+      idle(Math.max(...["used", ...USED.map((name) => `home/${name}`)].map((name) => newest(join(dir, name)))), ms),
+    held = () => {
+      try {
+        return Boolean(Number(process.env.TRY_HOLDER) && process.kill(Number(process.env.TRY_HOLDER), 0));
+      } catch {
+        return false;
+      }
+    },
+    noCommand = () => {
+      const at = lastCommand(
         process.env.CLAUDE_CODE_SESSION_ID,
         home,
         now - UNUSED_MS,
         join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects"),
-      ),
-    ) &&
+      );
+      return at === null ? untouched(UNTOLD_MS) : idle(at);
+    };
+  writeFileSync(join(dir, "looked"), ""); // The window is there, which its turn goes by (windows.mjs).
+  if (
+    isPrivate(home, process.env) &&
+    idle(Number(process.argv[2]) || 0) &&
+    !held() &&
+    untouched() &&
+    (!process.env.HC_SESSION ||
+      idle(lastTurn(join(home, "try-safe/holds.json"), holdsNow(existsSync(join(dir, "demo"))), now))) &&
+    noCommand() &&
     untouched() // Once more, since the two before it take seconds.
   ) {
-    writeFileSync(join(dir, "closed"), String(Math.floor(now / 1000)));
     // It has to outlast the window that ran this.
     const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash",
       down = spawn(bash, [join(here, "try.sh").replace(/\\/g, "/"), "down", dir.replace(/\\/g, "/")], {
         cwd: homedir(),
+        env: { ...process.env, TRY_UNUSED: String(Math.floor(now / 1000)) },
         detached: true,
         stdio: "ignore",
         windowsHide: true,

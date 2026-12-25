@@ -124,6 +124,7 @@ test("an edit and a new turn in it each count as use, and an answer that didn't 
 
   const of = (status, turn) => holds({ terminals: [{ address: "t1", state: "live", status, turn }] });
   assert.equal(of("working", 0), null, "an agent in the middle of a turn, however long");
+  assert.notEqual(holds({ terminals: [{ status: "working" }] }, true), null, "unless it's a made-up one");
   assert.notEqual(of("done", 1), of("blocked", 1));
   assert.equal(of("done", 1), of("done", 1));
 

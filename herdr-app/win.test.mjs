@@ -1,0 +1,87 @@
+// Tests for win.mjs, with no window. Run: node --test herdr-app/win.test.mjs
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { tempFolder } from "./test/temp-folder.mjs";
+import { cut, putIn, stepOf } from "./win.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+test("a step is read whole, and one with something missing or misspelled is refused", () => {
+  assert.deepEqual(stepOf("do tc-docs.read=C:/my docs/a plan.md"), {
+    name: "do",
+    args: ["tc-docs.read=C:/my docs/a plan.md"],
+  });
+  assert.deepEqual(stepOf("do tab.new --mod tc-docs"), { name: "do", args: ["tab.new", "--mod", "tc-docs"] });
+  assert.deepEqual(stepOf("shot C:/my docs/a.png 10,20,300,40"), {
+    name: "shot",
+    file: "C:/my docs/a.png",
+    part: [10, 20, 300, 40],
+  });
+  for (const bad of [
+    "",
+    "do",
+    "clik 3,4",
+    "click 3",
+    "theme blue",
+    "size big",
+    "shot a",
+    "still 900",
+    "open tc-nothing",
+  ])
+    assert.ok(stepOf(bad).error, bad);
+});
+
+test("what was saved since goes into the window, shared files before what draws with them, and the rest is left to try.sh", () => {
+  const root = tempFolder("win"),
+    home = join(root, "home"),
+    put = (file, text) => {
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      writeFileSync(join(root, file), text);
+    },
+    has = (file) => (existsSync(join(home, file)) ? readFileSync(join(home, file), "utf8") : null);
+  put("mods/a/main.js", 'import "./part.js";');
+  put("mods/a/part.js", 'import "./shared/one.js";');
+  put("mods/a/look.svg", "old");
+  put("mods/a/main.test.mjs", "");
+  put("shared/one.js", "1");
+  put("shared/two.js", "2");
+  put("home/a/look.svg", "old");
+  assert.deepEqual(putIn(["a"], home, root), ["a"]);
+  assert.deepEqual(putIn(["a"], home, root), []);
+  assert.deepEqual(
+    [has("a/shared/one.js"), has("a/part.js"), has("a/shared/two.js"), has("a/main.test.mjs")],
+    ["1", 'import "./shared/one.js";', null, null],
+  );
+  put("mods/a/look.svg", "new");
+  put("shared/one.js", "11");
+  assert.equal(putIn(["a"], home, root), null);
+  assert.equal(has("a/shared/one.js"), "1", "and then nothing goes in halfway");
+});
+
+test("a refused call takes no window and starts no program", () => {
+  const state = tempFolder("win");
+  for (const steps of [[], ["clik 3,4"], ["do"]]) {
+    const { status, stderr } = spawnSync(process.execPath, [join(here, "win.mjs"), ...steps], {
+      encoding: "utf8",
+      env: { ...process.env, XDG_STATE_HOME: state, HERDR_APP: "no-such-program" },
+    });
+    assert.equal(status, 2, stderr);
+    assert.match(stderr, /usage: node herdr-app\/win\.mjs/);
+  }
+  assert.ok(!existsSync(join(state, "herdr-windows")));
+});
+
+test("a part of a photo is cut where it was asked for, and stops at the window's edge", () => {
+  const data = Buffer.from(Array.from({ length: 4 * 3 * 4 }, (_, i) => Math.floor(i / 4))),
+    part = cut({ width: 4, height: 3, data }, [2, 1, 9, 9]);
+  assert.deepEqual([part.width, part.height], [2, 2]);
+  assert.deepEqual(
+    [0, 4, 8, 12].map((i) => part.data[i]),
+    [6, 7, 10, 11],
+  );
+  assert.throws(() => cut({ width: 4, height: 3, data }, [4, 0, 1, 1]), /outside the window/);
+});

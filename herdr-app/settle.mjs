@@ -121,22 +121,77 @@ export function changedPixels(a, b) {
   return changed;
 }
 
+// Whether what a press opened is still only its border and its title. On a full PC a page's words came more than half a second after those
+// (2026-12-24), so a photo then is of nothing. A new border is a thin line right across what changed. The sidebar and the row of
+// tabs change by themselves, so they don't count.
+const SIDE = 484,
+  TABS = 50,
+  TITLE = 46,
+  EDGE = 14;
+export function stillEmpty(before, { width, height, data }) {
+  if (before.width !== width || before.height !== height) return false;
+  const same = (a, x, y, b, i) => {
+    const at = (y * width + x) * 4;
+    return a[at] === b[i] && a[at + 1] === b[i + 1] && a[at + 2] === b[i + 2];
+  };
+  const rows = [];
+  let left = width,
+    right = 0;
+  for (let y = TABS; y < height; y++) {
+    rows[y] = 0;
+    for (let x = SIDE; x < width; x++)
+      if (!same(data, x, y, before.data, (y * width + x) * 4)) {
+        rows[y]++;
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+      }
+  }
+  const solid = (many) => many > (right - left) * 0.9,
+    top = rows.findIndex(solid);
+  // Many such rows in a row are a hovered line or another theme.
+  if (right - left < 300 || top < 0 || height - top < 200 || rows.slice(top, top + 24).filter(solid).length > 8)
+    return false;
+  const first = ((top + TITLE) * width + left + EDGE) * 4;
+  for (let y = top + TITLE; y < height - EDGE; y++)
+    for (let x = left + EDGE; x <= right - EDGE; x++) if (!same(data, x, y, data, first)) return false;
+  return true;
+}
+
 // Shoots until the frame has been quiet for quietMs, or timeoutMs runs out.
 // shoot() returns a PNG buffer and now() milliseconds, so a test can fake both.
-export function settle({ shoot, now, quietMs = QUIET_MS, timeoutMs = 10000, tolerance = TOLERANCE }) {
-  const start = now();
+// `before` is the frame from before a press: the quiet then counts only once something has changed from it, or once
+// firstMs went by with nothing that did, which `changed` says. Without that a frame from before the press looks settled.
+export function settle({
+  shoot,
+  now,
+  quietMs = QUIET_MS,
+  timeoutMs = 10000,
+  tolerance = TOLERANCE,
+  before = null,
+  firstMs = 1500,
+}) {
+  const start = now(),
+    differs = (a, b) => changedPixels(a, b) > tolerance * b.width * b.height;
   let png = shoot(),
     frame = decodePng(png),
     quietSince = start;
+  const old = before && decodePng(before);
+  let changed = !old || differs(old, frame);
   for (;;) {
     const nextPng = shoot(),
       next = decodePng(nextPng),
       t = now();
-    if (changedPixels(frame, next) > tolerance * next.width * next.height) quietSince = t;
+    if (differs(frame, next)) {
+      quietSince = t;
+      changed = true;
+    }
     png = nextPng;
     frame = next;
-    if (t - quietSince >= quietMs) return { png, settled: true, waited: t - start };
-    if (t - start >= timeoutMs) return { png, settled: false, waited: t - start };
+    const quiet = t - quietSince >= quietMs && (changed || t - start >= firstMs),
+      late = t - start >= timeoutMs;
+    if (!quiet && !late) continue;
+    const empty = Boolean(old) && stillEmpty(old, frame);
+    if (late || !empty) return { png, settled: quiet, changed, empty, waited: t - start };
   }
 }
 

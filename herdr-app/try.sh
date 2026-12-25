@@ -45,9 +45,12 @@
 #   try.sh down <dir>                 close the window, wait until it's gone,
 #                                     and stop the app process and the private
 #                                     core up started, with its terminals. A
-#                                     window nobody used for 30 minutes does
+#                                     window nobody used for 2 minutes does
 #                                     this by itself (try-safe/idle.mjs), and
 #                                     every command here then says so
+#
+# The PC has two private windows at once for all sessions together, so `up` waits in line for one (windows.mjs says who has them).
+# TRY_WHY="<why this check needs its own>" may take a third.
 #
 # A link pressed in the window is a line in <dir>/home/try-safe/opened.log and never opens, and
 # what a mod copies is in copied.txt beside it, never on the clipboard. What the system would notify is in told.txt. A drag or a program in a
@@ -78,7 +81,7 @@ poll="${TRY_POLL:-0.2}"
 here="$(cd "$(dirname "$0")" && pwd)"
 
 usage() {
-  sed -n '6,70p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '6,73p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -203,7 +206,7 @@ told_closed() {
   local at=""
   [ -s "$1/closed" ] && read -r at < "$1/closed" || [ -n "$at" ] || return 1
   at="$(date -d "@$at" +%I:%M%p 2>/dev/null || date -r "$at" +%I:%M%p)"
-  printf 'try.sh: this window closed by itself at %s, after 30 minutes unused. %s\n' "$(printf '%s' "${at#0}" | tr APM apm)" "$2" >&2
+  printf 'try.sh: this window closed by itself at %s, after 2 minutes unused. %s\n' "$(printf '%s' "${at#0}" | tr APM apm)" "$2" >&2
 }
 
 # Saves the id down checks before it ends anything in folder $1, and fails unless the core
@@ -275,6 +278,10 @@ build_home() {
   # file written. -h, since the installer links badge.mjs into the person's tc-side, and a copied link would let a later
   # copy write through it into their checkout.
   [ $# = 0 ] || tar -C "$source_home" --exclude='*.d.ts' -chf - "$@" | tar -C "$home" -xf -
+  copy_shared "$home"
+}
+copy_shared() {
+  local home="$1"
   # Shared state holds the chosen layout and the welcome card's "finished", so
   # the window opens like the person's. What they haven't sent stays out: draft comments in
   # Changes and Docs, answers that never went, may not have or were only copied, and changes to ones that did. So do
@@ -381,18 +388,63 @@ copy_mod() {
 # mods open and copy, and Herdr's settings and keys turn
 # off what a terminal copies by itself. Run each time the window opens, since a check can put its own layout in.
 make_safe() {
-  mkdir -p "$1/mods/try-safe" "$1/try-safe" && cp "$here"/try-safe/*.js* "$here/try-safe/idle.mjs" "$here/try.sh" "$1/mods/try-safe/" && node "$here/try-home.mjs" "$1"
+  mkdir -p "$1/mods/try-safe" "$1/try-safe" && cp "$here"/try-safe/*.js* "$here/try-safe/idle.mjs" "$here/try.sh" "$here/windows.mjs" "$1/mods/try-safe/" && node "$here/try-home.mjs" "$1"
+}
+
+# Opens the window of folder $1, whose home is $2, once it's this one's turn.
+open_window() {
+  local dir="$1" home="$2" exe
+  # One left by a window closed by hand or crashed, which would pile up.
+  stop_app "$dir" && end_core "$dir" || return 1
+  rm -f "$home/herdr-app.sock"
+  set_size "$home" || return 1
+  # What the last window opened and copied goes too, or a check could read it as this one's.
+  rm -f "$home/try-safe/ready" "$home/try-safe/opened.log" "$home/try-safe/copied.txt" "$home/try-safe/told.txt"
+  make_safe "$home" || { printf 'try.sh: the private window could not be kept from your browser and clipboard, so it was not opened\n' >&2; return 1; }
+  if [ -z "${TRY_REAL_SPACES:-}" ]; then
+    start_core "$dir" || return 1
+    # The app finds its core the way hc does.
+    unset HC_SOCKET HC_TERMINAL_SOCKET HC_TERMINAL_ID HC_SCOPE
+    # Never open without a name: an empty one is the person's core.
+    HC_SESSION="$(core_of "$dir")" || return 1
+    export HC_SESSION
+    if [ -z "${TRY_GITHUB:-}" ]; then
+      # A folder that isn't there, so gh is signed out and stops before it asks.
+      unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST
+      export GH_CONFIG_DIR="$dir/no-github"
+    fi
+  fi
+  if [ "${TRY_SHOW:-}" != 1 ] && exe="$(windows_exe)"; then
+    start_minimized "$exe" "$home" "$dir" || { end_core "$dir"; return 1; }
+  else
+    # Detached with every stream redirected, so the calling tool doesn't wait on it.
+    HERDR_APP_HOME="$home" nohup "$app" </dev/null >"$dir/app.log" 2>&1 &
+    # down ends this process: on macOS, closing the last window leaves the app
+    # running with its own Dock icon. Its start time goes beside the pid, so
+    # down never stops a process that reused the pid.
+    printf '%s %s\n' "$!" "$(settled_start "$!")" > "$dir/app.pid"
+  fi
+  printf 'opening the window (log: %s)\n' "$dir/app.log"
 }
 
 cmd_up() {
   # An empty folder would put the home at /home.
   [ -n "${1:-}" ] || usage
-  local dir="$1" home mod exe session
+  # First of all, since the last window in that folder may still be closing.
+  node "$here/windows.mjs" take "$1" || return 1
+  up_in_turn "$@" && return
+  window_up "$1/home" || node "$here/windows.mjs" give "$1"
+  return 1
+}
+up_in_turn() {
+  local dir="$1" home mod session
   shift
   home="$dir/home"
   if [ ! -d "$home" ]; then
     build_home "$home"
     printf 'built %s\n' "$home"
+  elif [ -n "${TRY_FRESH:-}" ] && ! window_up "$home"; then
+    node "$here/fresh-home.mjs" "$source_home" "$home" && copy_shared "$home" || return 1
   fi
   for mod in "$@"; do
     copy_mod "$mod" "$home" || return 1
@@ -404,41 +456,11 @@ cmd_up() {
     [ -z "${TRY_REAL_SPACES:-}" ] || ! core_of "$dir" >/dev/null ||
       printf 'it stays on its private space: run down first to open it with TRY_REAL_SPACES=1\n'
   else
-    # One left by a window closed by hand or crashed, which would pile up.
-    stop_app "$dir" && end_core "$dir" || return 1
-    rm -f "$home/herdr-app.sock"
-    set_size "$home" || return 1
-    # What the last window opened and copied goes too, or a check could read it as this one's.
-    rm -f "$home/try-safe/ready" "$home/try-safe/opened.log" "$home/try-safe/copied.txt" "$home/try-safe/told.txt"
-    make_safe "$home" || { printf 'try.sh: the private window could not be kept from your browser and clipboard, so it was not opened\n' >&2; return 1; }
-    if [ -z "${TRY_REAL_SPACES:-}" ]; then
-      start_core "$dir" || return 1
-      # The app finds its core the way hc does.
-      unset HC_SOCKET HC_TERMINAL_SOCKET HC_TERMINAL_ID HC_SCOPE
-      # Never open without a name: an empty one is the person's core.
-      HC_SESSION="$(core_of "$dir")" || return 1
-      export HC_SESSION
-      if [ -z "${TRY_GITHUB:-}" ]; then
-        # A folder that isn't there, so gh is signed out and stops before it asks.
-        unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST
-        export GH_CONFIG_DIR="$dir/no-github"
-      fi
-    fi
-    if [ "${TRY_SHOW:-}" != 1 ] && exe="$(windows_exe)"; then
-      start_minimized "$exe" "$home" "$dir" || { end_core "$dir"; return 1; }
-    else
-      # Detached with every stream redirected, so the calling tool doesn't wait on it.
-      HERDR_APP_HOME="$home" nohup "$app" </dev/null >"$dir/app.log" 2>&1 &
-      # down ends this process: on macOS, closing the last window leaves the app
-      # running with its own Dock icon. Its start time goes beside the pid, so
-      # down never stops a process that reused the pid.
-      printf '%s %s\n' "$!" "$(settled_start "$!")" > "$dir/app.pid"
-    fi
-    printf 'opening the window (log: %s)\n' "$dir/app.log"
+    open_window "$dir" "$home" || return 1
   fi
   : > "$dir/used"
   printf 'other commands: HERDR_APP_HOME=%s herdr-app ...\n' "$home"
-  printf 'when you are done: try.sh down %s (left alone, it closes after 30 minutes unused)\n' "$dir"
+  printf 'when you are done: try.sh down %s (left alone, it closes after 2 minutes unused)\n' "$dir"
   if session="$(core_of "$dir")"; then
     printf 'its terminals: try.sh hc %s run --bg --no-parent --label herdr.space=try ...\n' "$dir"
   else
@@ -503,6 +525,10 @@ cmd_hc() {
 cmd_down() {
   [ -n "${1:-}" ] || usage
   local home="$1/home" start
+  # Nobody gets its turn until all of it is gone. One that was to close for being unused stays when somebody just took it up.
+  node "$here/windows.mjs" closing "$1"
+  [ $? != 3 ] || return 0
+  [ -z "${TRY_UNUSED:-}" ] || printf '%s' "$TRY_UNUSED" > "$1/closed"
   if window_up "$home"; then
     HERDR_APP_HOME="$home" "$app" do window.close >/dev/null
     start=$SECONDS
@@ -522,6 +548,7 @@ cmd_down() {
   local failed=0
   stop_app "$1" || failed=1
   end_core "$1" || failed=1
+  [ "$failed" = 1 ] || node "$here/windows.mjs" give "$1"
   return "$failed"
 }
 
@@ -665,7 +692,7 @@ stop_app() {
 command="${1:-}"
 [ $# -gt 0 ] && shift
 case "$command" in up | wait | shot | hc)
-  # Each use starts the half hour over. A window that has closed says so in place of a failure nobody can read.
+  # Each use starts the two minutes over. A window that has closed says so in place of a failure nobody can read.
   if [ -n "${1:-}" ] && [ -d "$1" ]; then
     if [ "$command" = up ]; then told_closed "$1" "It opens again now."
     elif told_closed "$1" "Open it again the way it was opened, with: try.sh up $1"; then exit 1; fi

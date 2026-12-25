@@ -93,6 +93,9 @@ started=$SECONDS
 export TRY_SOURCE_HOME="${TRY_SOURCE_HOME:-$HOME/.config/herdr-app}" XDG_STATE_HOME="$state"
 # The window plays a sound when a session starts waiting, and some do here.
 export HERDR_APP_NO_SOUND=1
+# The window is closed and opened again for each size, and keeps its turn meanwhile (windows.mjs), under the number Windows knows this by.
+TRY_HOLDER="$(cat /proc/$$/winpid 2>/dev/null || echo $$)"
+export TRY_HOLDER
 
 try() { "$here/try.sh" "$@"; }
 # A close can end the window and still fail for how long that took, so a second one
@@ -220,6 +223,8 @@ JS
 open_window() {
   local first hq said sessions builder tries=0
   said="$(close)" || die "the last window didn't close: $said"
+  # Here, since what it says while it waits in line would go to the log.
+  node "$here/windows.mjs" take "$work/home/try" || die "no window came free"
   # The mods are only copied for the first size; the second opens on the same copy.
   # Bash 3.2 calls an empty list unset.
   TRY_SIZE="$1" TRY_SHOW=away try up "$work/home/try" ${mods[@]+"${mods[@]}"} >"$work/up.log" 2>&1 && try wait "$work/home/try" >>"$work/up.log" 2>&1 ||

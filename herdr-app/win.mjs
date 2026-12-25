@@ -1,0 +1,390 @@
+#!/usr/bin/env node
+// Drives a private Herdr window (try.sh), so nobody needs a script or a sleep of their own for it:
+//
+//   node herdr-app/win.mjs "do tc-docs.page=home" "shot home.png" "theme light" "shot home-light.png"
+//
+// Each step is one argument, and the next one starts once the page has drawn what this one did (settle.mjs), so no step needs a
+// pause. The window is one of the two the PC has for every session (windows.mjs). The first call waits in line for one and opens it with
+// nothing of the last session's in it, and it's yours until you `close` it or leave it for two minutes. Each call loads what you
+// edited since. So take several scenes in one call, and close it when you go on to other work.
+//
+//   open [mod...]          only to name a panel to load beside the ones your branch changes, which it has by itself
+//   do <command> [args]    a window command, as `herdr-app do` has it. After a `=` the rest is one value, spaces and all
+//   click x,y              also `right`, `move`, `down` and `up`, in the window's pixels, never with your own pointer (Windows only)
+//   wheel x,y <notches>    scrolls there, down with a minus (Windows only)
+//   theme dark|light
+//   size 1920x2160         (Windows only; elsewhere TRY_SIZE on the first call)
+//   still [seconds]        until nothing has moved for that long, 2 unless it says, for what loads late
+//   shot <file> [x,y,w,h]  saves the window, or that part of it
+//   close                  gives it back
+//
+// `--demo` before the steps has it on the made-up docs, repos and sessions photos.sh uses, until it's given back.
+// It takes TRY_FOLDER, TRY_SIZE and TRY_GITHUB as try.sh does, and always opens out of sight on Windows. On a Mac the window shows.
+import { execFile, execFileSync, spawn } from "node:child_process";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { changedFiles, changedPanels, drawnWith, panels } from "./changed-panels.mjs";
+import { decodePng, encodePng, settle } from "./settle.mjs";
+import { folder, lending, me, take } from "./windows.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url)),
+  windows = process.platform === "win32";
+const slash = (path) => path.replaceAll("\\", "/");
+// A page never paused longer than 0.3 seconds between two draws of one press, or 0.8 in a new tab, on a busy PC (2026-12-24).
+const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash";
+const QUIET = 600,
+  QUIET_NEW = 1200;
+
+const SPOT = /^(-?\d+),(-?\d+)$/;
+const spot = (word = "") => SPOT.exec(word)?.slice(1).map(Number);
+// What each step is, or why it isn't one. Every step is read before the first is done, so a typo costs nothing.
+export function stepOf(text) {
+  const [name, ...words] = text.trim().split(/\s+/),
+    rest = text.trim().slice(name.length).trim(),
+    bad = (why) => ({ error: `"${text}": ${why}` });
+  if (name === "open") {
+    const unknown = words.find((word) => !panels().includes(word));
+    return unknown ? bad(`there is no panel called ${unknown}`) : { name, mods: words };
+  }
+  if (name === "do") {
+    if (!rest) return bad("do needs a command, like do tc-docs.page=home");
+    return { name, args: words[0].includes("=") ? [rest] : words };
+  }
+  if (["click", "right", "move", "down", "up"].includes(name))
+    return words.length === 1 && spot(words[0])
+      ? { name, at: spot(words[0]) }
+      : bad(`${name} needs a spot, like 400,120`);
+  if (name === "wheel")
+    return spot(words[0]) && /^-?\d+$/.test(words[1] ?? "")
+      ? { name, at: spot(words[0]), by: Number(words[1]) }
+      : bad("wheel needs a spot and how far, like wheel 900,500 -3");
+  if (name === "theme") return ["dark", "light"].includes(rest) ? { name, theme: rest } : bad("theme is dark or light");
+  if (name === "size") {
+    const size = /^(\d+)x(\d+)$/.exec(rest)?.slice(1).map(Number);
+    return size ? { name, size } : bad("size is a width and a height, like 1920x2160");
+  }
+  if (name === "still") {
+    const seconds = rest ? Number(rest) : 2;
+    return seconds > 0 && seconds <= 30 ? { name, seconds } : bad("still takes up to 30 seconds");
+  }
+  if (name === "shot") {
+    const part = /^(.+?)(?:\s+(\d+),(\d+),(\d+),(\d+))?$/.exec(rest);
+    if (!part || !/\.png$/i.test(part[1])) return bad("shot needs a .png file");
+    return { name, file: part[1], ...(part[2] && { part: part.slice(2).map(Number) }) };
+  }
+  if (name === "close") return rest ? bad("close takes nothing") : { name };
+  return bad("no such step");
+}
+
+export function cut({ width, height, data }, [x, y, w, h]) {
+  const wide = Math.min(w, width - x),
+    tall = Math.min(h, height - y);
+  if (wide < 1 || tall < 1) throw new Error(`${x},${y} is outside the window, which is ${width} by ${height}`);
+  const out = Buffer.alloc(wide * tall * 4);
+  for (let row = 0; row < tall; row++)
+    data.copy(out, row * wide * 4, ((y + row) * width + x) * 4, ((y + row) * width + x + wide) * 4);
+  return { width: wide, height: tall, data: out };
+}
+
+// When anything a panel is made of was last saved.
+function savedAt() {
+  let last = statSync(join(here, "badge.mjs")).mtimeMs;
+  for (const folder of ["shared", ...panels().map((mod) => `mods/${mod}`)])
+    for (const entry of readdirSync(join(here, folder), { withFileTypes: true }))
+      if (entry.isFile() && !/\.test\./.test(entry.name))
+        last = Math.max(last, statSync(join(here, folder, entry.name)).mtimeMs);
+  return last;
+}
+
+const real = (path) => {
+  try {
+    return slash(realpathSync.native(path)).toLowerCase();
+  } catch {
+    return slash(resolve(path)).toLowerCase();
+  }
+};
+// Puts what differs of these panels in a window's `home`, a file before the ones that import it, and says which panels had any. Null, and
+// nothing is put there, when something else of one differs too, like a picture or a script, which try.sh sees to.
+export function putIn(mods, home, root = here) {
+  const copies = [],
+    differs = (from, to) => !existsSync(to) || !readFileSync(from).equals(readFileSync(to));
+  for (const mod of mods) {
+    const own = join(root, "mods", mod),
+      drawn = drawnWith(mod, { root });
+    for (const file of [...drawn].reverse()) {
+      const pair = [join(root, file), join(home, mod, file.replace(`mods/${mod}/`, ""))];
+      if (differs(...pair)) copies.push([mod, ...pair]);
+    }
+    const others = readdirSync(own, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && !/\.test\./.test(entry.name) && !drawn.has(`mods/${mod}/${entry.name}`))
+      .map(({ name }) => [join(own, name), join(home, mod, name)]);
+    if (mod === "tc-side") others.push([join(root, "badge.mjs"), join(home, mod, "badge.mjs")]);
+    if (others.some((pair) => differs(...pair))) return null;
+  }
+  for (const [, from, to] of copies) {
+    mkdirSync(dirname(to), { recursive: true });
+    copyFileSync(from, to);
+  }
+  return [...new Set(copies.map(([mod]) => mod))];
+}
+
+async function main(args) {
+  const demoFlag = args.includes("--demo"),
+    texts = args.filter((arg) => arg !== "--demo"),
+    steps = texts.map(stepOf),
+    wrong = steps.flatMap(({ error }) => error ?? []);
+  if (!steps.length || wrong.length) {
+    console.error(
+      `win.mjs: ${wrong.join("\n") || "it needs at least one step"}\nusage: node herdr-app/win.mjs [--demo] <step>..., where the steps are at the top of that file`,
+    );
+    return 2;
+  }
+  const lent = lending(),
+    { owner } = me(),
+    mine = lent.mine(owner, process.pid);
+  if (mine?.busy) {
+    console.error(
+      "win.mjs: another call of yours is at work in the window, so wait for its end or put the steps in one call",
+    );
+    return 1;
+  }
+  if (!mine && steps[0].name === "close") return 0; // It has been given back.
+  const kept = mine && (mine.demo || !demoFlag) ? mine : null;
+  if (mine && !kept) lent.letGo(mine.dir); // On other content it's opened anew, and `take` closes this one first.
+  const { dir: at, demo } =
+      kept ??
+      (await take((turn) => slash(join(folder(), `bed-${turn}`)), { bed: true, demo: demoFlag, holder: process.pid })),
+    home = `${at}/home`,
+    made = `${at}/demo`,
+    loadedFile = join(at, "loaded.json");
+  try {
+    // One nobody looked after, as when the PC slept, can still be there.
+    if (!kept && existsSync(`${at}/app.pid`))
+      execFileSync(bash, [`${slash(here)}/try.sh`, "down", at], { stdio: "ignore", windowsHide: true });
+    if (!kept)
+      for (const old of [loadedFile, made, `${at}/space`])
+        rmSync(old, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    return await drive({ steps, texts, at, home, made, demo, loadedFile });
+  } finally {
+    lent.letGo(at);
+  }
+}
+
+async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
+  const app = process.env.HERDR_APP || "herdr-app",
+    env = { ...process.env, TRY_SHOW: "away", HERDR_APP_NO_SOUND: "1", HERDR_APP_HOME: home, TRY_FRESH: "1" };
+  delete env.TRY_REAL_SPACES;
+  if (demo) {
+    Object.assign(env, {
+      TRY_SOURCE_HOME: process.env.TRY_SOURCE_HOME ?? slash(join(homedir(), ".config/herdr-app")),
+      XDG_STATE_HOME: process.env.XDG_STATE_HOME ?? slash(join(homedir(), ".local/state")),
+      TRY_FOLDER: `${made}/Developer/shop`,
+      GH_CONFIG_DIR: `${made}/.config/gh`,
+      HOME: made,
+      USERPROFILE: made,
+    });
+    for (const name of ["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST"]) delete env[name];
+  }
+  const node = (...args) => execFileSync(process.execPath, args, { env, encoding: "utf8", windowsHide: true }),
+    tryIt = (...args) =>
+      new Promise((done, fail) =>
+        execFile(
+          bash,
+          [`${slash(here)}/try.sh`, ...args],
+          { env, encoding: "utf8", windowsHide: true },
+          (error, out, err) => (error ? fail(new Error(err || out || error.message)) : done(out)),
+        ),
+      ),
+    herdr = (...args) => {
+      try {
+        return execFileSync(app, args, { env, encoding: "utf8", windowsHide: true, stdio: "pipe" });
+      } catch (error) {
+        throw new Error(`herdr-app ${args.join(" ")}: ${error.stderr || error.message}`);
+      }
+    };
+  const up = () => {
+    try {
+      return JSON.parse(herdr("status"));
+    } catch {
+      return null;
+    }
+  };
+
+  const temp = mkdtempSync(join(tmpdir(), "herdr-win-")),
+    frameFile = join(temp, "frame.png");
+  const shoot = () => {
+    herdr("shot", frameFile);
+    return readFileSync(frameFile);
+  };
+  let last = null; // The frame the last step ended on, so the next needs no shot of its own to compare with.
+  const drawn = (before, more = {}) => {
+    const got = settle({ shoot, now: () => Date.now(), quietMs: QUIET, before, ...more });
+    if (got.empty) console.log("  what it opened is still empty after 10 seconds");
+    else if (!got.settled) console.log("  it kept changing for 10 seconds, so what follows is of a page still moving");
+    last = got.png;
+    return got;
+  };
+  const press = async (act, more) => {
+    const before = last ?? shoot();
+    const said = await act();
+    if (!drawn(before, more).changed) console.log("  nothing on the page changed by more than a small mark");
+    return said;
+  };
+
+  let mover = null;
+  const point = async (line) => {
+    if (!windows)
+      throw new Error("a Mac asks the person before a program may move the pointer, so this step is for Windows only");
+    if (!mover) {
+      const pid = readFileSync(`${at}/app.pid`, "utf8").match(/\d+/)[0];
+      mover = spawn(
+        "powershell.exe",
+        ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, "pointer.ps1"), "-ProcessId", pid],
+        { stdio: ["pipe", "pipe", "inherit"], windowsHide: true },
+      );
+      mover.ended = new Promise((_, fail) => {
+        for (const from of [mover, mover.stdin]) from.once("error", fail);
+        mover.once("exit", () => fail(new Error("the pointer's script ended")));
+      });
+      mover.ended.catch(() => {});
+      await heard();
+      await tell("active"); // Herdr shows no hover in a window it takes for one behind another.
+    }
+    return tell(line);
+  };
+  const heard = () => Promise.race([mover.ended, new Promise((done) => mover.stdout.once("data", done))]),
+    tell = (line) => {
+      const done = heard();
+      mover.stdin.write(`${line}\n`);
+      return done;
+    };
+
+  // What Herdr's own check says is wrong with a panel, or null. One that failed is checked by the next call too, until it's fine.
+  let checks = [];
+  const checked = (mod) =>
+    new Promise((done) =>
+      execFile(app, ["check", `${home}/mods/${mod}`], { env, encoding: "utf8", windowsHide: true }, (error, out, err) =>
+        done(error || /WARN/.test(out) ? { mod, says: `${mod}: ${`${out}${err}`.trim() || error.message}` } : null),
+      ),
+    );
+
+  // Opens it, or loads what was saved since, and says which.
+  const fresh = async (named = []) => {
+    let loaded = { at: 0, mods: [], failed: [] };
+    try {
+      loaded = JSON.parse(readFileSync(loadedFile, "utf8"));
+    } catch {
+      /* A new folder. */
+    }
+    const mods = [...new Set([...loaded.mods, ...changedPanels(changedFiles() ?? []), ...named])].sort(),
+      saved = savedAt(),
+      open = up(),
+      stale = saved > loaded.at || mods.length > loaded.mods.length || loaded.failed.length > 0;
+    if (open && !stale) return;
+    if (demo && !existsSync(made)) node(join(here, "photos-demo.mjs"), made);
+    const before = open && (last ?? shoot());
+    mkdirSync(at, { recursive: true });
+    // Panels that are in the window from here already need only what was saved since, and try.sh looks at a hundred files for it, which
+    // took half a minute on a full PC (2026-12-24). Its check goes on beside the steps, since a panel that isn't on screen shows no error.
+    const put = open && mods.length === loaded.mods.length ? putIn(mods, `${home}/mods`) : null;
+    const looked = put ? [...new Set([...put, ...loaded.failed])] : [];
+    if (put) {
+      // It isn't what passed any more, or try.sh would skip its check the next time.
+      for (const mod of looked) rmSync(`${home}/try-safe/passed-${mod}`, { force: true });
+      checks = looked.map(checked);
+    } else {
+      // Noted first: one that fails its check is in the window all the same, and needs its fix there too.
+      writeFileSync(loadedFile, JSON.stringify({ at: loaded.at, mods, failed: mods }));
+      await tryIt("up", at, ...mods.map((mod) => `${slash(here)}/mods/${mod}`));
+      await tryIt("wait", at, "60");
+    }
+    if (demo && !open) node(join(here, "stand-ins.mjs"), "start", at, made, "after");
+    writeFileSync(loadedFile, JSON.stringify({ at: saved, mods, failed: looked }));
+    drawn(open ? before : null, { quietMs: QUIET_NEW });
+    console.log(`${open ? "loaded" : "opened with"} ${mods.join(", ") || "the installed panels"}`);
+  };
+
+  try {
+    for (const [i, step] of steps.entries()) {
+      const began = Date.now();
+      if (step.name === "close") {
+        await tryIt("down", at);
+        last = null;
+      } else {
+        if (i === 0 || step.name === "open") await fresh(step.mods);
+        writeFileSync(`${at}/used`, ""); // So it doesn't close itself as unused (try-safe/idle.mjs).
+        const { name } = step;
+        if (name === "do")
+          await press(
+            () => herdr("do", ...step.args),
+            /^(tab|pane|space)\.(new|split)$/.test(step.args[0]) ? { quietMs: QUIET_NEW } : {},
+          );
+        else if (name === "click" || name === "right")
+          await press(async () => {
+            const [down, up] = name === "click" ? ["down", "up"] : ["right-down", "right-up"];
+            await point(step.at.join(" ")); // It has to be there first, as a hand's is.
+            await point(`${down} ${step.at.join(" ")}`);
+            await point(`${up} ${step.at.join(" ")}`);
+          });
+        else if (name === "move") await press(() => point(step.at.join(" ")));
+        else if (name === "down" || name === "up") await press(() => point(`${name} ${step.at.join(" ")}`));
+        else if (name === "wheel") await press(() => point(`wheel ${step.at.join(" ")} ${step.by}`));
+        else if (name === "size") await press(() => point(`size ${step.size.join(" ")}`));
+        else if (name === "theme") {
+          const file = `${home}/settings.json`,
+            settings = JSON.parse(readFileSync(file, "utf8"));
+          if (settings.appearance !== step.theme)
+            await press(() => writeFileSync(file, JSON.stringify({ ...settings, appearance: step.theme }, null, 2)), {
+              firstMs: 4000,
+            });
+        } else if (name === "still")
+          drawn(null, { quietMs: step.seconds * 1000, timeoutMs: step.seconds * 1000 + 10_000 });
+        else if (name === "shot") {
+          const png = last ?? drawn(null).png;
+          mkdirSync(dirname(resolve(step.file)), { recursive: true });
+          writeFileSync(step.file, step.part ? encodePng(cut(decodePng(png), step.part)) : png);
+        }
+      }
+      console.log(`${texts[i]} (${((Date.now() - began) / 1000).toFixed(1)}s)`);
+    }
+    const failed = (await Promise.all(checks)).filter(Boolean);
+    if (checks.length)
+      writeFileSync(
+        loadedFile,
+        JSON.stringify({ ...JSON.parse(readFileSync(loadedFile, "utf8")), failed: failed.map(({ mod }) => mod) }),
+      );
+    let shown = [];
+    if (steps.at(-1).name !== "close")
+      for (const began = Date.now(); ; await new Promise((done) => setTimeout(done, 200))) {
+        shown = up()?.errors ?? ["the window is gone"];
+        if (!shown.length || Date.now() - began > 3000) break; // An error from before a fix goes once the panel has loaded again.
+      }
+    const errors = [...shown, ...failed.map(({ says }) => says)];
+    if (!errors.length) return 0;
+    console.error(
+      `win.mjs: this went wrong:\n${errors.map((one) => (typeof one === "string" ? one : JSON.stringify(one, null, 2))).join("\n")}`,
+    );
+  } catch (error) {
+    console.error(`win.mjs: ${error.message.trim()}`);
+  } finally {
+    mover?.stdin.end();
+    mover?.kill();
+    rmSync(temp, { recursive: true, force: true });
+  }
+  return 1;
+}
+
+if (process.argv[1] && basename(process.argv[1]) === "win.mjs") process.exitCode = await main(process.argv.slice(2));
