@@ -10,6 +10,7 @@ import { HEADING_BOTTOM, HEADING_TOP } from "./parts.js";
 import { sectionLine } from "./shared/gaps.js";
 import { ROW } from "./shared/look.js";
 import { afterScroll } from "./shared/motion.js";
+import { asksFor } from "./shared/stalls.js";
 
 // As tall as a heading with the space around it, which is what the Agents heading took while it scrolled with its rows.
 export const TOP = HEADING_TOP + ROW + HEADING_BOTTOM;
@@ -189,7 +190,7 @@ export class TopHeading {
   turns(cx) {
     this.turned = Date.now();
     cx.timer.after(REST + 1, (cx) => {
-      if (this.stale()) cx.notify();
+      if (this.stale()) asksFor("the heading at the top", cx);
     });
   }
 

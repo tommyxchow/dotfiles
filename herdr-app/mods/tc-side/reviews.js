@@ -9,6 +9,7 @@ import { warn } from "./tc.js";
 import { clock, day, daysAgo } from "./shared/format.js";
 import { waitSays } from "./shared/review-card.js";
 import { bare } from "./shared/titles.js";
+import { asksFor } from "./shared/stalls.js";
 
 // Two minutes: someone who asks for a review waits for hours, and one question to each server is all it takes.
 const EVERY_MS = 2 * 60_000;
@@ -76,7 +77,7 @@ export class Reviews {
     // How long each has waited moves on by itself.
     const ages = this.rows.map((row) => waitSays(row, now)).join();
     if (ages !== this.ages) {
-      if (this.ages !== undefined) cx.notify();
+      if (this.ages !== undefined) asksFor("how long a review has waited", cx);
       this.ages = ages;
     }
     // One further off than any wait is a changed clock.

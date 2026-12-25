@@ -208,7 +208,7 @@ export default class SheetSide extends View {
       // Only on the card of one, and they change each second.
       hear(this, cx, [SPENT], (cx) => this.inbox.cards.on?.startsWith("stopped-") && this.inbox.cards.tell(cx));
       hear(this, cx, [STOPPED], (cx) => this.inbox.cards.on?.startsWith("stopped-") && cx.notify());
-      hear(this, cx, [LOOSE, SETTLED], (cx) => cx.notify());
+      hear(this, cx, [LOOSE, SETTLED], (cx) => asksFor("what you just settled", cx));
       hear(this, cx, [STARTED], (cx) => {
         cx.notify();
         cx.timer.after(TURNS, (cx) => cx.notify()); // Its button says something else by then.
@@ -304,7 +304,7 @@ export default class SheetSide extends View {
         if (button) cx.notify(button);
       };
       onList = this.onList = onView(cx);
-      hear(this, cx, [LEAVE], (cx) => cx.notify()); // On HQ's row.
+      hear(this, cx, [LEAVE], (cx) => asksFor("what you can leave to HQ", cx)); // On HQ's row.
       this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = redraw;
       this.rail = new Rail(this.split);
       this.sortMenu = new Menu("sheet-agent-sort-menu", cx);
