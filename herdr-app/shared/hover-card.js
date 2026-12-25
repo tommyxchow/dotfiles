@@ -183,6 +183,7 @@ export class HoverCards {
     /** @type {() => boolean | "keys" | null} */
     this.keeps = () => false;
     this.still = false;
+    this.quiet = false; // Whether a row the pointer only crosses isn't drawn for it: for a list whose rows don't show which one it's on.
     this.ending = false;
     this.heard = undefined; // On Home, how much news the open card had as it was drawn (home-opened.js).
     this.redraw = (cx) => cx.notify();
@@ -643,10 +644,11 @@ export class HoverCards {
         this.warm && on !== null && this.place.now
           ? { id: on, at: this.place.now, up: this.up, had: this.had, count: this.opening.count, scroll }
           : null;
+      const draws = this.warm || !this.quiet; // With no card up nothing shows any different.
       this.on = id;
       forgetCards();
       if (this.warm) cameUp(id);
-      if (on !== null && this.homeOf(on) !== this.homeOf(id)) this.tell(cx, on); // Its row isn't lit any more.
+      if (draws && on !== null && this.homeOf(on) !== this.homeOf(id)) this.tell(cx, on); // Its row isn't lit any more.
       this.tips = this.rows.get(id)?.tips ?? this.tips;
       this.over.clear();
       this.box = null;
@@ -668,7 +670,7 @@ export class HoverCards {
           if (this.on === id && this.place.settle()) this.tell(cx, id);
         });
       }
-      this.tell(cx);
+      if (draws) this.tell(cx);
     }
     this.over.add(part);
     this.rest(cx);

@@ -128,6 +128,34 @@ test("a card that was up as an update went in is back at once, while the pointer
   assert.equal(to.shows("b"), true, "and one you went on to is up at once too");
 });
 
+// Home's agents drew twice for each row the pointer only passed (2026-12-25).
+test("a row the pointer only crosses is drawn for nothing where that's asked for, and its card comes up as ever", () => {
+  const drawsOf = (quiet) => {
+    const r = rows();
+    let draws = 0;
+    r.cards.quiet = quiet;
+    r.cx.notify = () => draws++;
+    for (const [id, from] of [["a"], ["b", "a"], ["c", "b"]]) {
+      r.to(id, from);
+      r.pass(50);
+    }
+    r.off("c");
+    r.pass(1000);
+    const crossed = draws;
+    r.to("a");
+    r.pass(600);
+    assert.equal(r.up(), "about a");
+    r.to("b", "a");
+    assert.equal(r.up(), "about b", "and the next one is there at once");
+    r.off("b");
+    r.pass(1000);
+    assert.equal(r.up(), "");
+    return crossed;
+  };
+  assert.equal(drawsOf(true), 0);
+  assert.ok(drawsOf(false) >= 3, "where the row lights up by it, as the rail's counts do");
+});
+
 test("its row stays lit from the moment its card is on its way, also when the pointer leaves just then", () => {
   const r = rows(),
     tips = new Tips();

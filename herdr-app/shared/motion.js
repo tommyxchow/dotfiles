@@ -309,6 +309,7 @@ export class Motion {
     this.over = new Set();
     this.asked = new Set(); // What a draw asked `has` about, which is drawn again for the pointer.
     this.moved = new Set(); // What the pointer has moved on since it came there.
+    this.carded = new Map(); // By a row's highlight: whether its last draw had it lit for its card.
     this.drawn = new Set();
     this.folds = new Map();
     this.shows = null; // Says what the view has open, for the record of a draw that was cut off (error-log.js).
@@ -433,6 +434,7 @@ export class Motion {
     // One that was cut off drew only some of it, so that says nothing.
     if (this.finished) {
       for (const id of this.over) if (!this.drawn.has(id)) this.over.delete(id);
+      for (const id of this.carded.keys()) if (!this.drawn.has(id)) this.carded.delete(id);
       for (const id of this.settled) if (!this.shown.has(id)) this.settled.delete(id);
       for (const id of this.icons.keys()) if (!this.iconsDrawn.has(id)) this.icons.delete(id);
       for (const id of this.places.keys()) if (!this.placed.has(id)) this.places.delete(id);
@@ -511,8 +513,14 @@ export class Motion {
       else this.over.delete(id);
       const stays = !over && !this.moved.has(id); // The pointer never moved on it.
       this.moved.delete(id);
-      if (stays || this.asked.has(id) || this.tips?.lights(id)) this.lights(cx);
+      if (stays || this.asked.has(id) || this.isStale(id)) this.lights(cx);
     };
+  }
+  // Whether a row's light is drawn for a card that has gone since, or without one that has come. A card draws its row as it comes and goes, so
+  // mostly it isn't, and each row of Home's agents that the pointer only crossed was drawn twice (2026-12-25).
+  isStale(id) {
+    if (!this.tips?.lights(id)) return false;
+    return this.carded.get(id) !== this.tips.shows(id);
   }
   // What slides under a pointer that holds still lights up once the page has stopped, since a draw for each row passing
   // there is what makes a long page drag. A view with a long page says when that is in `scrolling`.
@@ -536,8 +544,10 @@ export class Motion {
   layer(id, { radius, color, press, on = null }) {
     // A row stays lit while its card is up, or a pointer on its way there leaves no sign of whose card it is.
     // So does one with something else that's there for the pointer, since Herdr's own light goes out at any key.
-    const held =
-      on ?? ((this.asked.has(id) && this.over.has(id)) || this.over.has(`${id}-lift`) || Boolean(this.tips?.shows(id)));
+    const shows = Boolean(this.tips?.shows(id)),
+      held = on ?? ((this.asked.has(id) && this.over.has(id)) || this.over.has(`${id}-lift`) || shows);
+    if (on === null) this.carded.set(id, shows);
+    else this.carded.delete(id); // Its view lights it, and only a draw does that.
     return div()
       .id(`${id}-lit`)
       .absolute()

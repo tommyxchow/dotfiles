@@ -187,8 +187,8 @@ test("a pointer over what only lights up draws nothing again, and over what more
   const { cx, on: draw } = moving();
   let draws = 0;
   cx.notify = () => draws++;
-  const pointed = (show, moves = true) => {
-    const { on_hover, on_mouse_move } = find(show(draw()), "row-lit").handlers;
+  const pointed = (show, moves = true, id = "row") => {
+    const { on_hover, on_mouse_move } = find(show(draw()), `${id}-lit`).handlers;
     draws = 0;
     on_hover(true, cx);
     if (moves) on_mouse_move({}, cx);
@@ -205,14 +205,32 @@ test("a pointer over what only lights up draws nothing again, and over what more
     1,
     "Herdr leaves one lit that came under a still pointer, like on a page just opened",
   );
-  // A row with a card stays lit while that's up, which only a draw can say.
-  const cards = { rows: new Map([["a", { lights: "row" }]]), up: false };
+  // A row with a card stays lit while that's up, which only a draw can say. With none up there's nothing to say.
+  const cards = { rows: new Map([["a", { lights: "row" }]]), on: "a", up: false },
+    carded = (change) =>
+      pointed((t) => {
+        t.motion.tips = Object.assign(new Tips(), { cards: new Set([cards]) });
+        const row = lit(t, "row", div());
+        change?.();
+        return row;
+      });
+  assert.equal(carded(), 0, "each row of Home's agents had all of them drawn for it");
   assert.equal(
-    pointed((t) => {
-      t.motion.tips = Object.assign(new Tips(), { cards: new Set([cards]) });
-      return lit(t, "row", div());
-    }),
+    carded(() => (cards.up = true)),
     2,
+    "it came up since the draw",
+  );
+  assert.equal(carded(), 0, "that draw has it lit");
+  assert.equal(
+    carded(() => (cards.up = false)),
+    2,
+    "and it went since",
+  );
+  cards.rows.set("b", { lights: "own" });
+  assert.equal(
+    pointed((t) => t.motion.layer("own", { radius: 4, color: t.hover, on: false }), true, "own"),
+    2,
+    "one whose light its view keeps itself",
   );
   assert.equal(
     pointed((t) => {

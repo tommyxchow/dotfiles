@@ -207,6 +207,7 @@ export class HomePage {
     this.looks = new Looks();
     this.pictures = new Pictures();
     this.cards = new HoverCards();
+    this.cards.quiet = true; // Herdr lights its rows, and a card asks for a draw as it comes up.
     this.views = new RowViews(
       [...OWN.keys(), ...APART.keys(), ...LISTS]
         .map((part) => part.name)
