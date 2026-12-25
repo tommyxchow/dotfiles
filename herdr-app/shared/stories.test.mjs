@@ -106,6 +106,19 @@ test("what failed and still stands marks its story, and what was asked and only 
   );
 });
 
+test("a story stays marked while main is red, also when an older push's slower run passes after", () => {
+  const push = (id, went, began, ended) => ({
+      ...{ id: `push-${id}`, push: went, sha: `${id}`.repeat(10), title: `fix: ${id}`, session: "s", by: "nav" },
+      ...{ repo: "shop", branch: "main", at: at(23, 9, ended), since: at(23, 9, began) },
+      links: [`https://github.com/me/shop/actions/runs/${ended}`],
+    }),
+    close = { id: "c", at: at(23, 9, 2), closed: true, session: "s", by: "nav", repo: "shop", title: "Bills go out" },
+    kindOf = (...lines) => storiesOf(logOf(...lines))[0].kind;
+  const lines = [{ ...close, sha: "a".repeat(10) }, push("b", "failed", 5, 10), push("a", "passed", 1, 20)];
+  assert.equal(kindOf(...lines), "wrong");
+  assert.equal(kindOf(...lines, push("c", "passed", 25, 30)), "shipped", "a newer one puts it right");
+});
+
 test("a question answered again is as it stands now, and one sent back isn't decided until it's answered", () => {
   const ask = { id: "186", key: "c", title: "Which card?" },
     a = { ...ask, pick: "a", says: "one ring", why: "Less to read." },

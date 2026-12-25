@@ -625,7 +625,7 @@ const commitAt = ({ links = [], sha }) => {
 
 // The same commit can be pushed in a repo and in its fork, and each is a push of its own. The id has only the
 // commit, so lines written before this read right too.
-const pushOf = (line) => `${line.repo}\n${line.branch}\n${line.id}`;
+export const pushOf = (line) => `${line.repo}\n${line.branch}\n${line.id}`;
 // Two watches of one push can end together, and the later one's line be first, so a push began at the earliest of them.
 export const startOf = (line) => line.since || line.at;
 
@@ -880,7 +880,7 @@ const together = (...pushes) =>
     : undefined;
 
 // When each push began, by the first of the watches that saw it, since two can write it down seconds apart.
-function beganIn(lines) {
+export function beganIn(lines) {
   const began = new Map();
   for (const push of lines.filter((line) => line.push))
     began.set(pushOf(push), Math.min(began.get(pushOf(push)) ?? Infinity, startOf(push)));

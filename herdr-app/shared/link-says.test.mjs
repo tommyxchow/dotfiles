@@ -63,6 +63,54 @@ test("a failure that's been put right since no longer says it failed alone", asy
   assert.equal(linkSays(`${REPO}/commit/ccccccc`).under, "Commit on GitHub, CI passed at 9:05am");
 });
 
+test("only a push made after a failed one puts it right, whichever CI ended first", async () => {
+  const push = (id, went, began, ended, more = {}) =>
+      line({
+        ...{
+          id: `push-${id}`,
+          at: at(ended),
+          since: at(began),
+          push: went,
+          sha: `${id}`.repeat(10),
+          title: `fix: ${id}`,
+        },
+        ...{ links: [`${REPO}/actions/runs/${ended}`], ...more },
+      }),
+    under = async (id, ...lines) => (await says(lines))(`${REPO}/commit/${`${id}`.repeat(10)}`).under;
+  const older = push("a", "passed", 1, 20),
+    red = push("b", "failed", 5, 10);
+  assert.equal(
+    await under("b", red, older),
+    "Commit on GitHub, CI failed at 9:10am",
+    "an older push says nothing of it",
+  );
+  assert.equal(
+    await under("a", push("b", "passed", 5, 10), push("a", "failed", 1, 20)),
+    "Commit on GitHub, CI failed then passed",
+    "one that failed late was put right before",
+  );
+  // Watched again, it's still the push it was, and a look that saw only GitHub's own runs doesn't settle a deploy that failed.
+  assert.equal(await under("b", older, red, push("a", "passed", 18, 21)), "Commit on GitHub, CI failed at 9:10am");
+  const again = await says([red, push("b", "passed", 5, 12)]);
+  assert.equal(
+    again(`${REPO}/actions/runs/10`).under,
+    "CI run on GitHub, failed then passed",
+    "the same one tried again",
+  );
+  assert.equal(
+    await under("b", push("b", "passed", 5, 10), push("b", "failed", 5, 12)),
+    "Commit on GitHub, CI failed at 9:12am",
+    "one of its runs ended after the look that said it passed",
+  );
+  assert.equal(
+    await under("b", red, push("c", "passed", 8, 15), older),
+    "Commit on GitHub, CI failed then passed",
+    "an older push passing last takes nothing back",
+  );
+  const deploy = push("b", "failed", 5, 10, { links: ["https://deploys.test/1"] });
+  assert.equal(await under("b", deploy, push("b", "passed", 5, 12)), "Commit on GitHub, CI failed at 9:10am");
+});
+
 const shown = ({ title, under }) => [title, under];
 test("a page nothing is known of is its address, cut in the middle where it's long", async () => {
   const linkSays = await says([failed]);

@@ -945,6 +945,36 @@ test("the stories say what went another round, waited longest, is open or stayed
   });
   assert.equal(readStories([...lines, shipped("y")], DAY).broken.length, 1);
   assert.equal(readStories([...lines, shipped("x")], DAY).broken.length, 0);
+  // An older push whose CI took longer ships after a red one, and main is still red.
+  const push = (id, went, began, ended) => ({
+      ...{
+        id: `push-${id}`,
+        push: went,
+        sha: id.repeat(10),
+        title: `fix: ${id}`,
+        session: "s",
+        by: "nav",
+        repo: "shop",
+      },
+      ...{ branch: "main", since: Date.parse(at(began)), at: Date.parse(at(ended)) },
+      links: [`https://github.com/me/shop/actions/runs/${ended}`],
+    }),
+    red = [
+      {
+        id: "c",
+        at: Date.parse(at(3)),
+        closed: true,
+        session: "s",
+        by: "nav",
+        repo: "shop",
+        title: "Done",
+        sha: "aaaaaaaaaa",
+      },
+      push("b", "failed", 5, 6),
+      push("a", "passed", 2, 8),
+    ];
+  assert.equal(readStories(red, DAY).broken.length, 1);
+  assert.equal(readStories([...red, push("d", "passed", 9, 10)], DAY).broken.length, 0);
 });
 
 test("a question picked again isn't still open because another session's has the same small number", () => {

@@ -1,6 +1,8 @@
 // What's known here about a link to GitHub, for the few words on resting on one (link-says.js). It's all out of what the sidebar
 // already has, the activity log and its own look at GitHub, so nothing is asked for one that's here. link-looks.js asks for the rest.
 
+import { beganIn, pushOf, weighed } from "./activity.js";
+
 // The sidebar tells it (tell.js) under this name, as a Map by `linkKey`, each { what, title, icon, color, says, at }: `what` is "Commit on GitHub", "CI run on
 // GitHub" or "Pull request #12 on GitHub", `says` where it stands, and `at` when it came to that.
 export const LINKS = "tc.links";
@@ -25,11 +27,14 @@ const PASSED = { icon: "mods/tc-side/check-bold.svg", color: "finished", says: "
 
 const COMMIT = "Commit on GitHub"; // It says where a press goes, since a link in a sentence has no arrow.
 // Out of the log's lines, the oldest first: each push names its commits and its runs, and a merge its pull request.
-export function linksIn(lines) {
-  const known = new Map(),
+export function linksIn(given) {
+  const lines = weighed(given),
+    began = beganIn(lines),
+    known = new Map(),
     passes = new Map(),
     failed = [];
-  for (const { push, merged, title, at, links, commits, sha, repo, branch } of lines) {
+  for (const line of lines) {
+    const { push, merged, title, at, links, commits, sha, repo, branch } = line;
     if (merged && linkKey(merged))
       known.set(linkKey(merged), {
         what: `Pull request #${/\d+$/.exec(linkKey(merged))[0]} on GitHub`,
@@ -39,10 +44,11 @@ export function linksIn(lines) {
         says: "merged",
         at,
       });
-    if (!push) continue;
+    if (!push || push === "unknown") continue; // One that doesn't settle it leaves what was known.
     const where = `${repo} ${branch}`,
+      since = began.get(pushOf(line)),
       stands = { ...(push === "passed" ? PASSED : FAILED), at };
-    if (push === "passed") passes.set(where, at);
+    if (push === "passed") if (!(passes.get(where)?.since > since)) passes.set(where, { since, at });
     for (const [key, what, its] of [
       ...(commits?.length ? commits : [{ sha, title }]).map((one) => [one.sha?.slice(0, 7), COMMIT, one.title]),
       ...(links ?? []).map((link) => [linkKey(link), "CI run on GitHub", title]),
@@ -50,12 +56,15 @@ export function linksIn(lines) {
       if (!key || !its) continue;
       const fact = { what, title: its, ...stands };
       known.set(what === COMMIT ? `commit ${key}` : key, fact);
-      if (push === "failed") failed.push([fact, where]);
+      if (push === "failed") failed.push([fact, where, since]);
     }
   }
-  // Main was put right since, so nothing is left to do about it, and a cross would say there is.
-  for (const [fact, where] of failed)
-    if (passes.get(where) > fact.at)
+  // Main was put right by a push made after it, or the same one tried again, so nothing is left to do about it, and a cross would say there
+  // is. CI can end in another order than the pushes were made in.
+  for (const [fact, where, since] of failed) {
+    const pass = passes.get(where);
+    if (pass?.since > since || (pass?.since === since && pass.at > fact.at))
       Object.assign(fact, { ...PASSED, says: "CI failed then passed", at: null, color: "muted" });
+  }
   return known;
 }

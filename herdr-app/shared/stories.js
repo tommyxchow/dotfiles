@@ -312,10 +312,11 @@ const mostOf = (all) => {
   for (const one of all) if (one) many.set(one, (many.get(one) ?? 0) + 1);
   return [...many].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 };
-// What went wrong in a story and still stands: nothing of it shipped after, and CI hasn't passed again.
+// What went wrong in a story and still stands: nothing of it shipped after, or for a push CI failed (`newest`), which knows what fixes it, no newer
+// one has passed. What shipped after that can be an older push whose CI took longer.
 export function troubleIn({ entries }) {
   const ship = Math.max(0, ...entries.filter(({ kind }) => kind === "shipped").map(({ at }) => at));
-  return entries.find(({ kind, fixed, at }) => kind === "wrong" && !fixed && at > ship) ?? null;
+  return entries.find(({ kind, fixed, newest, at }) => kind === "wrong" && !fixed && (newest || at > ship)) ?? null;
 }
 // What it was asked as says what it's about in your own words, and what came of it goes under that. A commit's words are the next best.
 function told(story) {

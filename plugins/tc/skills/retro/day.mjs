@@ -866,7 +866,7 @@ export function readStories(lines, { since, until }) {
     decisions = decisionsOf(entries, names),
     // As each stands now. Two sessions' docs can both have a question 1, so one is known by an entry it was in as well.
     backNow = decisionsOf(all, names).filter(({ back }) => back),
-    // A story ends at midnight, and one that broke late can be fixed the morning after.
+    // A story ends at midnight, and one that broke late can be fixed the morning after. A push CI failed (`newest`) knows by itself when.
     fixedSince = ({ by, repo, at }) =>
       all.some((entry) => entry.kind === "shipped" && entry.by === by && entry.repo === repo && entry.at > at);
   const again = [];
@@ -918,7 +918,7 @@ export function readStories(lines, { since, until }) {
       .map(({ title, by, stands, asked }) => ({ title, by, stands, ms: until - asked })),
     broken: stories
       .map((story) => ({ title: story.title, by: story.by, wrong: troubleIn(story) }))
-      .filter(({ wrong }) => wrong && !fixedSince(wrong)),
+      .filter(({ wrong }) => wrong && (wrong.newest || !fixedSince(wrong))),
   };
 }
 // Under this a request was part of the day's flow, so its wait says nothing.
