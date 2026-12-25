@@ -208,8 +208,13 @@ rm "$bin/mv"
 printf '{ "name": "demo", "version": "9.0.0" }\n' > "$tmp/next/herdr-app/mods/demo/mod.json"
 next_says 8 && eval "$pull"
 waits "a panel an older Herdr keeps stays as it is" 90000 1 6
-[ "$(cat "$home/herdr-app/panels.commit")" = "$was" ] || fail "and doesn't count as in" "$out"
-
+waits "and with nothing new since, the next install doesn't wait for it" 0 0 6
+cp "$bin/herdr-app" "$tmp/herdr-app.old"
+printf '#!/bin/bash\ncase "$1" in --version) echo "herdr-app 9.0.0" ;; esac\n' > "$bin/herdr-app"
+rm -f "$tmp/meanwhile"
+waits "a newer Herdr has it to put in, so that one waits" "0 90000" 2 8
+waits "once" 0 0 8
+mv "$tmp/herdr-app.old" "$bin/herdr-app"
 
 # What's being sent from Docs gets there before their code changes, and an install with nothing new has nothing to wait for.
 cat > "$bin/node" <<STUB

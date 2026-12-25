@@ -7,12 +7,15 @@ MODS_FROM="$DOTFILES"
 # again whether panel code differs from what the last install put in: the first one to go can take the others' along, and what's pulled
 # after that has five minutes of its own. A Mac doesn't say when a key was last pressed, so there it never waits.
 PANELS_COMMIT="" # The one the panels are copied from.
+PANELS_HELD=""   # The version of a Herdr too old for some of them, which only a newer one gives something to put in.
 wait_for_pause() {
-  local was still noted=none until=0 said=""
+  local was held still noted=none until=0 said=""
   # That file is there once our panels have run.
   [ -f "$HERDR_APP_DIR/panel-engine.json" ] && command -v node >/dev/null 2>&1 || return 0
   while :; do
-    was="$(cat "$HERDR_APP_DIR/panels.commit" 2>/dev/null)" || was=""
+    was="" held=""
+    { read -r was held < "$HERDR_APP_DIR/panels.commit"; } 2>/dev/null || true
+    [ -z "$held" ] || [ "$held" = "$(herdr_app_version)" ] || was=""
     if [ -n "$was" ] && git -C "$DOTFILES" diff --quiet "$was" HEAD -- herdr-app/mods herdr-app/shared ':(exclude,glob)**/*.test.*' 2>/dev/null; then return 0; fi
     if [ "$was" != "$noted" ]; then noted="$was" until=$((SECONDS + 300)); fi
     still="$(node "$DOTFILES/herdr-app/fresh-engine.mjs" --untouched 2>/dev/null | tr -d '\r')" || still=""
@@ -25,7 +28,7 @@ wait_for_pause() {
 }
 note_panels_done() {
   [ -n "$PANELS_COMMIT" ] && [ -d "$HERDR_APP_DIR" ] || return 0
-  printf '%s\n' "$PANELS_COMMIT" > "$HERDR_APP_DIR/panels.commit" || true
+  printf '%s\n' "$PANELS_COMMIT${PANELS_HELD:+ $PANELS_HELD}" > "$HERDR_APP_DIR/panels.commit" || true
 }
 # Points MODS_FROM at a copy of the last commit's herdr-app and fonts, in the empty folder $1. Another
 # session's pull can land while the mods are copied, and would leave a main.js importing a file that
@@ -207,6 +210,7 @@ check_herdr_mod() {
     printf "  WARN  herdr-app check on %s: %s\n" "$1" "${line#WARN  }"
   done
 }
+herdr_app_version() { herdr-app --version 2>/dev/null | tr -d '\r' | awk '{print $NF}'; }
 # True when version $1 sorts before $2. An unknown version is never older.
 version_older() {
   [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ] &&
@@ -244,7 +248,7 @@ copy_herdr_app_mods() {
     done
     return
   fi
-  app_version="$(herdr-app --version 2>/dev/null | tr -d '\r' | awk '{print $NF}')"
+  app_version="$(herdr_app_version)"
   # Empty in a copy with no Git history, where nothing is removed.
   dropped="$(git -C "$DOTFILES" log --no-renames --diff-filter=D --format= --name-only -- herdr-app/mods 2>/dev/null)" || dropped=""
   # Next to the mods, since a move is at once only within one disk. Not local, so install.sh removes it if this stops halfway.
@@ -339,8 +343,8 @@ copy_herdr_app_mods() {
   for name in $ready; do
     if [ -s "$aside/$name.check" ]; then cat "$aside/$name.check"; fi
   done
-  # An older Herdr kept some of its panels, so the commit isn't all in.
-  [ -z "$held" ] || PANELS_COMMIT=""
+  # An older Herdr kept some of its panels, so the rest of the commit goes in once Herdr is newer.
+  [ -z "$held" ] || PANELS_HELD="$app_version"
   # Themes are copied like the mods; a linked theme reloading is untested.
   mkdir -p "$HERDR_APP_DIR/themes" "$HERDR_APP_DIR/fonts"
   folders="allo-tt $(sed -n 's/^ .*folder: "\([^"]*\)".*/\1/p' "$MODS_FROM/herdr-app/shared/serifs.js")"
