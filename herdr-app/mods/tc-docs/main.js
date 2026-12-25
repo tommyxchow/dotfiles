@@ -32,7 +32,7 @@
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
 //   open=<file name or path>, folder=<name> to open or close one in the list, project=<name, or all> for the one the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, pin=<key> to pin a doc's tab or unpin it, place=<key>//<another key> to put its tab before that one's, or last with nothing after the //, bring-back for the tabs that closed at once, jump=<n>, top, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask-pin for the same with this one's tab pinned, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
-//   recommended and send for a doc's questions; tour to go through every question that needs you, then tour=skip, tour=aside, or tour=<letter> on one that's in no doc; comment=<over, open, add, edit, remove, undo, cancel or whole> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex, source or roboto> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
+//   recommended and send for a doc's questions; tour to go through every question that needs you, then tour=skip, tour=aside, or tour=<letter> on one that's in no doc; comment=<over, open, add, edit, remove, undo, cancel, whole, thread, reply, settle or fold> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex, source or roboto> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   agents=<cards, steps or table>; move=<below, beside, left, above or tab> for where the page goes, this time only.
 //   `to=<pane> <command>` is for the page in that pane. Any other goes to one of the pages on screen (`isFor`).
@@ -262,8 +262,9 @@ import { askIn, besideAsk, cardsUnder, tipFor } from "./shared/red-card.js";
 import { isUp, pictureGone, sayUnsent, shutForPaste, shutPicture, strayed, takesKeys } from "./shared/ask-picture.js";
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, startsIn, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
+import { bodyId } from "./threads.js";
 import { VERDICT, WHOLE, anchorOf, placeOf } from "./comment-store.js";
-import { commentsOn, openOn, unsentOn } from "./shared/doc-comments.js";
+import { commentsOn, openOn, rootOf, unsentOn } from "./shared/doc-comments.js";
 import { hearReply, replyIn } from "./shared/doc-threads.js";
 import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Clips } from "./clip.js";
@@ -883,8 +884,13 @@ export default class Docs extends View {
       this.future = []; // What Back and Forward go to: a doc's key, a page, or null for the list.
       this.comments = new Comments(() => this.pieces.moving());
       this.comments.grew = (cx) => this.keepClear(cx, (doc) => this.comments.opensAt(doc));
+      // All of a thread is over the bar once it's open, with the field at its end.
+      this.comments.opened = (cx) => this.keepClear(cx, (doc) => this.comments.threadAt(doc));
       this.comments.done = () => {
-        if (!this.zoomed) return;
+        if (!this.zoomed) {
+          if (this.comments.threadOpen(this.doc())) this.handle.focus(); // Escape folds it next.
+          return;
+        }
         const { writes } = this.zoomed;
         if (this.comments.removed.some((r) => r.comment.id === writes)) this.zoomed.undoes = writes;
         this.handle.focus();
@@ -905,7 +911,7 @@ export default class Docs extends View {
         this.sayLost(doc, says);
       };
       this.answers.grew = (cx) => this.keepClear(cx, (doc) => this.answers.typingAt(doc));
-      this.answers.took = (at, cx) => this.keepClear(cx, () => at, true);
+      this.answers.took = (at, cx) => this.keepClear(cx, () => at, { whole: true });
       this.answers.stands = this.comments.stands = () => this.stands();
       this.find = InputState.new({ placeholder: "Search docs" });
       this.finder = new FoldField(this.find);
@@ -4183,7 +4189,11 @@ export default class Docs extends View {
       this.motion.asides.delete("contents");
     } // A key is at once.
     else if (e.key === "escape" && this.search.open) this.closeFind();
-    else if (e.key === "escape" && this.comments.onAll(this.doc()) && this.answers.typingAt(this.doc()) < 0)
+    else if (e.key === "escape" && this.comments.focused && this.comments.inThread(this.doc())) this.shutBox(); // Then the thread.
+    else if (e.key === "escape" && !this.zoomed && !this.comments.focused && this.comments.threadOpen(this.doc())) {
+      this.comments.foldThread(null, this);
+      this.handle.focus();
+    } else if (e.key === "escape" && this.comments.onAll(this.doc()) && this.answers.typingAt(this.doc()) < 0)
       this.shutBox();
     else if (e.key === "escape" && this.here() === null && this.finder.isOpen(this.finding, this.query))
       this.clearSearch();
@@ -7415,32 +7425,37 @@ export default class Docs extends View {
     return this.tight() ? 0 : Math.max(0, Math.min(BESIDE, this.width - left - right - BUTTON - BAR - 2));
   }
   // Scrolls just enough for all of a part to be over the bar: the box being typed in, or a choice as it's picked. `find(doc)`
-  // says which part it is, and `whole` leaves one taller than the view at its top.
-  keepClear(cx, find, whole = false) {
+  // says which part it is. `whole` leaves one taller than the view at its top, and `back` goes up to one that's over the view too.
+  keepClear(cx, find, { whole = false, back = false } = {}) {
     if (this.zoomed) return; // Over a picture, it's in view already.
-    cx.timer.after(Math.max(SETTLES, this.motion.lasts(this.comments.boxId())), (cx) => {
-      // Once it has opened.
-      const doc = this.doc(),
-        scroll = doc && this.scrolls.get(doc.key),
-        found = doc && find(doc),
-        index = found == null ? found : seatOf(doc, found);
-      if (index == null || index < 0 || index >= doc.blocks.length || this.inCard(doc, index) || !this.measured(doc))
-        return;
-      const y = scroll.offset().y,
-        tops = this.tops(doc),
-        past = tops[index + 2] - (y + this.overBar(doc)),
-        under = whole ? Math.min(past, tops[index + 1] - y) : past;
-      if (under <= 0) return;
-      this.jumpedTo = null;
-      this.held = null;
-      const place = () => {
-        const now = this.doc(doc.key);
-        return now?.hash === doc.hash
-          ? { item: ANCHOR, tops: this.tops(now), at: index + 1, down: tops[index + 1] - y - under }
-          : null;
-      };
-      cx.spawn((cx) => this.glide.to(scroll, place, cx));
-    });
+    cx.timer.after(
+      Math.max(SETTLES, this.motion.lasts(this.comments.boxId()), this.motion.lasts(bodyId(this.comments.thread?.id))),
+      (cx) => {
+        // Once it has opened.
+        const doc = this.doc(),
+          scroll = doc && this.scrolls.get(doc.key),
+          found = doc && find(doc),
+          index = found == null ? found : found === WHOLE ? doc.blocks.length : seatOf(doc, found);
+        if (index == null || index < 0 || index > doc.blocks.length || this.inCard(doc, index) || !this.measured(doc))
+          return;
+        const y = scroll.offset().y,
+          tops = this.tops(doc),
+          foot = tops[index + 2] ?? tops[index + 1] + (this.heights.get(`${doc.key}|whole`) ?? 0),
+          past = foot - (y + this.overBar(doc)),
+          over = tops[index + 1] - y,
+          under = back && past < 0 && over < 0 ? Math.max(past, over) : whole ? Math.min(past, over) : past;
+        if (under <= 0 && !(back && under < 0)) return;
+        this.jumpedTo = null;
+        this.held = null;
+        const place = () => {
+          const now = this.doc(doc.key);
+          return now?.hash === doc.hash
+            ? { item: ANCHOR, tops: this.tops(now), at: index + 1, down: tops[index + 1] - y - under }
+            : null;
+        };
+        cx.spawn((cx) => this.glide.to(scroll, place, cx));
+      },
+    );
   }
 
   // Once some answers went, brings the next question still open into view, unless it's there already or they're off somewhere.
@@ -9059,7 +9074,8 @@ export default class Docs extends View {
   onComment(doc, act, index, words, cx) {
     if (act === "open" && this.zoomed) this.commentOver(); // On the enlarged picture.
     const { comments } = this,
-      last = commentsOn(doc).list.findLast((c) => Number.isNaN(index) || placeOf(doc, c.on).index === index);
+      { list } = commentsOn(doc),
+      last = list.findLast((c) => Number.isNaN(index) || placeOf(doc, c.on).index === index);
     if (act === "whole" && !this.zoomed) comments.open(doc, WHOLE);
     else if (act === "over") comments.point(true, seatOf(doc, index), cx);
     else if (
@@ -9072,6 +9088,10 @@ export default class Docs extends View {
     else if (act === "cancel") comments.cancel(doc);
     else if (act === "undo" && comments.removed.length) comments.undo(doc, comments.removed.at(-1).comment.id);
     else if (last && (act === "edit" || act === "remove")) comments[act](doc, last.id);
+    else if (last && act === "thread") comments.openThread(doc, rootOf(list, last), cx, this);
+    else if (last && act === "reply") comments.reply(doc, rootOf(list, last));
+    else if (last && act === "settle") comments.settleThread(doc, rootOf(list, last));
+    else if (act === "fold") comments.foldThread(cx, this);
     if (words && comments.box) {
       comments.input.set_value(words);
       Object.assign(comments.box, { text: words, typed: Date.now() });

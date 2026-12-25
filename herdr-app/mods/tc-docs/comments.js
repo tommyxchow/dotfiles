@@ -7,7 +7,18 @@ import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { whenIn } from "./docs.js";
 import { WHOLE, anchorOf, followParts, followed, placeOf, saidOf } from "./comment-store.js";
 import { caretInSight, setWords } from "./shared/caret-in-sight.js";
-import { commentsOn, into, isBare, keepComments, received, saysOf } from "./shared/doc-comments.js";
+import {
+  commentsNow,
+  commentsOn,
+  into,
+  isBare,
+  keepComments,
+  received,
+  rootOf,
+  saysOf,
+} from "./shared/doc-comments.js";
+import { isSettled, keepThread, lastTo, markSeen, threadOn, threadsOn } from "./shared/doc-threads.js";
+import { bodyId, isThread, lastId, under as threadUnder } from "./threads.js";
 import { keyNow } from "./store.js";
 import {
   BETWEEN,
@@ -26,6 +37,7 @@ import {
   commentId,
   commentRow,
   removedWords,
+  settledWords,
   markCorner,
   tuckCorner,
 } from "./shared/comments.js";
@@ -33,7 +45,7 @@ import { hung, solidButton, textButton } from "./shared/buttons.js";
 import { tipOn } from "./shared/tip.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
 import { textPx, wide } from "./shared/lines.js";
-import { Motion, lit } from "./shared/motion.js";
+import { Motion, lights, lit, more } from "./shared/motion.js";
 import { keeps } from "./keeps.js";
 import { pretty } from "./shared/pretty.js";
 
@@ -54,7 +66,10 @@ const FOOT_GAP = 12; // Between the two ends of the line under a comment's words
 const EMPTIED = 200; // How long an empty box on the whole doc stays once the keyboard is out of it, in ms.
 const CARET = 8; // Room past the last letter, so the words are never as wide as their line.
 const INPUT_END = 10; // What a text box keeps free at the right of its words.
-const CHECK = "mods/tc-docs/check.svg";
+const CHECK = "mods/tc-docs/check.svg",
+  OPENS = "mods/tc-docs/chevron-down.svg",
+  FOLDS = "mods/tc-docs/chevron-up.svg";
+const isOnAll = ({ kind, re }) => kind === "doc" && !re; // One you add to a thread there is written in the thread.
 const ON_ALL = "Comment on the whole doc"; // What the box for one says while it's empty.
 
 // One for each page. `box` is the comment being written on the doc on screen, { key, id, on, text, quote, kept, typed, fresh }: `kept` once
@@ -66,7 +81,11 @@ export class Comments {
     this.scrolling = scrolling;
     this.pointed = null;
     // The one on the whole doc says so while it's empty, and Herdr can't change those words once a text box is made.
-    this.inputs = { part: this.listened("Add a comment"), doc: this.listened(ON_ALL) };
+    this.inputs = {
+      part: this.listened("Add a comment"),
+      doc: this.listened(ON_ALL),
+      thread: this.listened("Reply"),
+    };
     this.box = null;
     this.focused = false;
     this.writing = false;
@@ -74,16 +93,18 @@ export class Comments {
     this.removed = [];
     this.strokes = null; // The strokes drawn on the open one since a word was typed there, as { id, count }.
     this.whole = new Set();
+    this.thread = null; // The one that's open, as { id, key, from }, where `from` is how many of its replies you had seen.
+    this.settled = new Set(); // Those put away since the doc was opened, which leave a line to undo that by.
     this.seen = null;
     this.now = new Map();
-    this.since = this.stands = this.grew = this.done = undefined; // The page's own, and its answers', once they set them.
+    this.since = this.stands = this.grew = this.done = this.opened = undefined; // The page's own, and its answers', once they set them.
   }
   get input() {
-    return this.box?.on?.kind === "doc" ? this.inputs.doc : this.inputs.part;
+    const { on } = this.box ?? {};
+    return on?.re ? this.inputs.thread : on?.kind === "doc" ? this.inputs.doc : this.inputs.part;
   }
   blur() {
-    this.inputs.part.blur();
-    this.inputs.doc.blur();
+    for (const input of Object.values(this.inputs)) input.blur();
   }
   listened(placeholder) {
     const input = TextareaState.new({ placeholder });
@@ -129,7 +150,7 @@ export class Comments {
 
   // Whether the box is for all of a doc. That one is in the bar over the page (main.js), in reach wherever they are, and never among the parts.
   onAll(doc = null) {
-    return Boolean(this.box) && (!doc || this.box.key === doc.key) && this.box.on.kind === "doc";
+    return Boolean(this.box) && (!doc || this.box.key === doc.key) && isOnAll(this.box.on);
   }
   // It takes the bar's place, so one left with nothing in it goes, once it's clear that the press wasn't on the box itself.
   // Another window in front takes the keyboard too, and the box is still there after that.
@@ -152,7 +173,7 @@ export class Comments {
     if (!box || (box.typed ? Date.now() - box.typed < rested : rested || !isNew)) return;
     box.key = keyNow(box.key);
     box.typed = 0;
-    const { list, drafts } = commentsOn(box),
+    const { list, drafts } = commentsNow(box),
       others = without(drafts, box.id);
     box.kept = Boolean(saysOf(box)) || (isBare(box) && !list.some((c) => c.id === box.id)); // One emptied has nothing to keep, but what you drew.
     if (box.kept || others.length < drafts.length)
@@ -188,7 +209,7 @@ export class Comments {
       return true;
     }
     if (box && (box.typed || (own ? own.text === box.text : !box.kept))) return false;
-    const next = own ?? (opens ? drafts.findLast((d) => d.on.kind !== "doc" && !d.shut && !isBare(d)) : null); // One on the whole doc would take the bar's place, so it waits at the end.
+    const next = own ?? (opens ? drafts.findLast((d) => !isOnAll(d.on) && !d.shut && !isBare(d)) : null); // One on the whole doc would take the bar's place, so it waits at the end.
     if (!next && !box) return false;
     this.box = next ? { ...next, key: doc.key, kept: true, typed: 0 } : null;
     if (next) setWords(this.input, next.text);
@@ -210,6 +231,8 @@ export class Comments {
   // The doc is going off the screen.
   leave() {
     this.shut();
+    this.foldThread();
+    this.settled.clear();
     this.over = null;
     this.removed = [];
     this.seen = null;
@@ -219,7 +242,7 @@ export class Comments {
     this.settle(doc);
     this.box = { key: doc.key, kept: false, typed: 0, fresh: true, ...box };
     // What it said as it was closed can be on its way, so that's what an older version of it gives way to.
-    const { list, drafts } = commentsOn(doc),
+    const { list, drafts } = commentsNow(doc),
       closed = drafts.find((d) => d.id === box.id && d.shut);
     if (closed && list.some((c) => c.id === box.id)) keepComments(doc, { list: into(list, closed) });
     markShut(doc, box.id, false);
@@ -274,12 +297,13 @@ export class Comments {
       this.box.key === doc.key &&
       (index === WHOLE || !saysOf(this.box)) &&
       !this.box.on.spot &&
+      !this.box.on.re &&
       placeOf(doc, this.box.on).index === index
     ) {
       this.goOn();
       return;
     }
-    const kept = index === WHOLE && this.waiting(doc).findLast(({ on }) => on.kind === "doc"); // One at a time: a second press goes on with what was said of it.
+    const kept = index === WHOLE && this.waiting(doc).findLast(({ on }) => isOnAll(on)); // One at a time: a second press goes on with what was said of it.
     if (kept) {
       this.edit(doc, kept.id);
       return;
@@ -292,7 +316,7 @@ export class Comments {
     const { box } = this,
       quote = `"${words}": `,
       isNew = !commentsOn(doc).list.some((c) => c.id === box?.id);
-    if (box?.key !== doc.key || !isNew || !saysOf(box) || placeOf(doc, box.on).index !== index) {
+    if (box?.key !== doc.key || box.on.re || !isNew || !saysOf(box) || placeOf(doc, box.on).index !== index) {
       this.start(doc, { id: commentId(), on: anchorOf(doc, index), text: quote, quote, added: true });
       return;
     }
@@ -313,9 +337,9 @@ export class Comments {
 
   // Closes the box and puts what's in it among the doc's comments, or lets it go when it's empty.
   settle(doc) {
-    const { box } = this,
-      { list, drafts } = commentsOn(doc);
+    const { box } = this;
     if (!box) return;
+    const { list, drafts } = commentsNow(doc);
     if (isBare(box) && !list.some((c) => c.id === box.id)) {
       this.shut(); // Nothing to add yet, and what you drew stays.
       return;
@@ -342,7 +366,7 @@ export class Comments {
   // The words of a new one can be brought back, and one that was being edited is as it was.
   cancel(doc) {
     const { box } = this,
-      { list, drafts } = commentsOn(doc);
+      { list, drafts } = commentsNow(doc);
     this.box = null;
     this.blur();
     if (!box) return;
@@ -350,21 +374,91 @@ export class Comments {
       this.removed.push({ comment: { id: box.id, on: box.on, text: box.text.trim() }, before: list.map((c) => c.id) });
     if (drafts.some((d) => d.id === box.id)) keepComments(doc, { drafts: without(drafts, box.id) });
   }
-  // It stays here until Undo or the doc is left, so a restart or another page never brings it back.
+  // It stays here until Undo or the doc is left, so a restart or another page never brings it back. What you added to its thread goes and
+  // comes back with it. What a session said there is kept a while (doc-threads.js), with what it says meanwhile.
   remove(doc, id) {
-    const all = this.all(doc),
-      comment = all.find((c) => c.id === id),
-      { list, drafts } = commentsOn(doc);
+    const { list, drafts } = commentsNow(doc),
+      all = this.all(doc),
+      comment = all.find((c) => c.id === id);
     if (!comment) return;
-    this.removed.push({ comment, before: all.slice(0, all.indexOf(comment)).map((c) => c.id) });
-    keepComments(doc, { list: without(list, id), drafts: without(drafts, id) });
+    const along = all.filter((c) => c.id !== id && rootOf(all, c) === id),
+      stays = (c) => c.id !== id && !along.some((one) => one.id === c.id);
+    if (this.box?.id === id || this.boxIn(doc, id)) this.box = null; // An empty one too. What it said goes with the comment.
+    this.removed.push({ comment, along, before: all.slice(0, all.indexOf(comment)).map((c) => c.id) });
+    keepComments(doc, { list: list.filter(stays), drafts: drafts.filter(stays) });
+    // Kept also with nothing said on it yet, since its session can be about to: older words of it can be on their way still.
+    keepThread(doc, id, { gone: Date.now(), to: lastTo([comment, ...along]) });
+    if (this.thread?.id === id) this.thread = null;
   }
   undo(doc, id) {
     const back = this.removed.find((r) => r.comment.id === id);
     if (!back) return;
     this.removed = this.removed.filter((r) => r !== back);
-    const { list, gone } = commentsOn(doc);
-    keepComments(doc, { list: putBack(list, received(back.comment, gone), back.before), gone: without(gone, id) });
+    const { list, gone } = commentsNow(doc),
+      along = back.along ?? [],
+      ids = [id, ...along.map((c) => c.id)];
+    keepComments(doc, {
+      list: along.reduce(
+        (all, c) => (all.some(({ id }) => id === c.id) ? all : [...all, received(c, gone)]),
+        list.some((c) => c.id === id) ? list : putBack(list, received(back.comment, gone), back.before), // Another page can have saved it again.
+      ),
+      gone: gone.filter((c) => !ids.includes(c.id)),
+    });
+  }
+
+  // ---- threads
+
+  // Opens one, which is what marks its replies as seen, and closes the one that was open.
+  openThread(doc, id, cx = null, t = null) {
+    if (this.thread?.id === id) return;
+    this.foldThread(cx, t);
+    this.settled.delete(id);
+    this.thread = { id, key: doc.key, from: threadOn(doc, id).seen };
+    markSeen(doc, id);
+    if (t?.motion instanceof Motion) t.motion.swap(lastId(id), bodyId(id), cx);
+  }
+  // What you were writing on it waits there as a draft. What was said while it was open was in sight. `t` has the page's motion, and with no `cx`,
+  // as for a key, it's at once.
+  foldThread(cx = null, t = null) {
+    if (!this.thread) return;
+    const { id, key } = this.thread;
+    this.thread = null;
+    if (this.boxIn({ key: keyNow(key) }, id)) this.shut(true);
+    markSeen({ key: keyNow(key) }, id);
+    if (t?.motion instanceof Motion) t.motion.swap(bodyId(id), lastId(id), cx);
+  }
+  // Whether the box adds to the thread `id`.
+  boxIn(doc, id) {
+    return Boolean(this.box?.on.re) && rootOf(commentsOn(doc).list, this.box) === id;
+  }
+  // Whether the box is part of a thread: something to add to one, or the comment of the one that's open.
+  inThread(doc) {
+    return Boolean(this.box) && (Boolean(this.box.on.re) || this.box.id === this.threadOpen(doc));
+  }
+  // The one that Escape folds.
+  threadOpen(doc) {
+    return this.thread && keyNow(this.thread.key) === doc?.key ? this.thread.id : null;
+  }
+  // The part its thread is on, or null with none open.
+  threadAt(doc) {
+    const first = this.threadOpen(doc) && this.all(doc).find((c) => c.id === this.thread.id);
+    return first ? placeOf(doc, first.on).index : null;
+  }
+  reply(doc, id) {
+    const first = this.all(doc).find((c) => c.id === id);
+    if (!first || doc.visits) return;
+    this.openThread(doc, id);
+    if (this.boxIn(doc, id)) return this.goOn();
+    const { spot: _spot, ...on } = first.on;
+    this.start(doc, { id: commentId(), on: { ...on, re: id }, text: "" });
+  }
+  // Puts one away, or takes it out again. It's kept either way, and the list of the doc's threads has it.
+  settleThread(doc, id, t = null, settles = !threadOn(doc, id).settled) {
+    if (settles) {
+      this.foldThread(null, t);
+      this.settled.add(id);
+    } else this.settled.delete(id);
+    keepThread(doc, id, { settled: settles ? Date.now() : null, seen: threadOn(doc, id).replies.length });
   }
 
   // Every comment as it reads now, with what's in this page's box and in the others'.
@@ -387,7 +481,7 @@ export class Comments {
       has = ({ kind, text }) => kind === "image" && text.includes(`(${src}`);
     return this.asShown(doc).findLast(({ on }) => {
       const at = placeOf(doc, on);
-      return !on.spot && at.index === index && (!at.changed || has(on));
+      return !on.spot && !on.re && at.index === index && (!at.changed || has(on));
     });
   }
   // The pins on a picture (pins.js), an empty one that was just put there too.
@@ -409,7 +503,7 @@ export class Comments {
   }
   // The area a comment is on was moved or resized, or has another stroke. It can be in the box, among the comments, or both.
   reshape(doc, id, spot) {
-    const { list, drafts } = commentsOn(doc),
+    const { list, drafts } = commentsNow(doc),
       moved = (c) => (c.id === id && c.on.spot?.area ? { ...c, on: { ...c.on, spot: { ...c.on.spot, ...spot } } } : c),
       went = (c) => c.sent || this.since?.(doc, c); // It stays where the session has it, until its new words are kept.
     if (this.box?.id === id) this.box = moved(this.box);
@@ -422,13 +516,13 @@ export class Comments {
   }
   take(doc) {
     this.settle(doc);
-    const { list, drafts } = commentsOn(doc);
+    const { list, drafts } = commentsNow(doc);
     if (drafts.length) keepComments(doc, { list: drafts.reduce(into, list), drafts: drafts.filter(isBare) });
     return this.waiting(doc);
   }
   // ---- drawing
 
-  // What goes under each part, by its index, looked up once a draw.
+  // What goes under each part, by its index, looked up once a draw. What you added to a thread is in the entry of its first comment.
   look(doc, thin = false) {
     this.thin = thin;
     this.pointed = this.scrolling() ? null : this.over;
@@ -443,11 +537,46 @@ export class Comments {
     const all = this.removed
       .filter((r) => !list.some((c) => c.id === r.comment.id))
       .reduce((some, r) => putBack(some, r.comment, r.before), list);
-    const above = this.onAll(doc) ? box.id : null; // In the bar.
-    for (const c of all)
-      if (c.id !== above)
-        put(c.on, c.id === box?.id ? { box: true } : { c, removed: gone.has(c.id) && !list.includes(c) });
-    if (box && !above && !all.some((c) => c.id === box.id)) put(box.on, { box: true });
+    // A box that a reload brought back, or another page's, opens the thread it's in.
+    const of = box?.on.re && rootOf(all, box);
+    if (of && this.thread?.id !== of && all.some((c) => c.id === of))
+      this.thread = { id: of, key: doc.key, from: threadOn(doc, of).seen };
+    const above = this.onAll(doc) ? box.id : null, // In the bar.
+      isGone = (c) => gone.has(c.id) && !list.includes(c),
+      extra = new Map();
+    // One that's there isn't drawn under one removed here, which is only a line to undo that by.
+    const there = gone.size ? all.filter((c) => !isGone(c)) : all,
+      rootAt = (c) => rootOf(isGone(c) ? all : there, c);
+    const drawn = box && !above && !all.some((c) => c.id === box.id) ? [...all, { id: box.id, on: box.on }] : all;
+    for (const c of drawn) {
+      const root = rootAt(c);
+      if (root !== c.id)
+        extra.set(root, [...(extra.get(root) ?? []), c.id === box?.id ? { c, box: true } : { c, removed: isGone(c) }]);
+    }
+    for (const c of drawn) {
+      if (rootAt(c) !== c.id) continue;
+      const more = extra.get(c.id) ?? [],
+        thread = threadOn(doc, c.id),
+        boxed = c.id === box?.id;
+      // One being reworded keeps its thread under it, since that's what the new words answer.
+      if (boxed && !more.length && !thread.replies.length) {
+        if (c.id !== above) put(c.on, { box: true });
+        continue;
+      }
+      const open = this.thread?.id === c.id;
+      const settled = isSettled(thread, [c, ...more.filter((one) => !one.removed).map((one) => one.c)]);
+      if (settled && !open && !this.settled.has(c.id) && !isGone(c)) continue; // In the list of them all (threads-list.js).
+      put(c.on, {
+        c,
+        removed: isGone(c),
+        more,
+        thread,
+        open,
+        settled,
+        box: boxed && c.id !== above,
+        from: this.thread?.id === c.id ? this.thread.from : thread.seen,
+      });
+    }
     this.now = now;
   }
   // Changes whenever a card or the box comes, goes or changes height, and not as someone types.
@@ -457,6 +586,9 @@ export class Comments {
       ? [...list, ...without(drafts, this.box?.id)]
           .map((c) => c.id + c.text.length + Boolean(c.sent || this.since?.(doc, c)))
           .concat(
+            Object.entries(threadsOn(doc)).map(([id, { replies, settled }]) => id + replies.length + Boolean(settled)),
+            this.thread?.id,
+            ...this.settled,
             this.box?.id,
             this.removed.map((r) => r.comment.id),
             ...this.whole,
@@ -584,11 +716,11 @@ export class Comments {
             .children(
               under.map((entry) => {
                 const named = (el) => (group ? v_flex().gap(4).child(group.label(entry)).child(el) : el);
-                return entry.box
+                return entry.box && !entry.c
                   ? ((el) => (alone ? el : this.coming(t, el, room, APART)))(
                       named(this.writer(t, doc, entry, room, tint)),
                     )
-                  : named(entry.removed ? this.gone(t, doc, entry.c) : this.card(t, doc, entry, room));
+                  : named(this.card(t, doc, entry, room));
               }),
             ),
         ),
@@ -604,7 +736,11 @@ export class Comments {
       .w(room)
       .gap(8)
       .when(starts || under.length > 0, (e) => e.pt(28))
-      .children(under.map((entry) => (entry.removed ? this.gone(t, doc, entry.c) : this.card(t, doc, entry, room))))
+      .children(
+        under.map((entry) =>
+          entry.box && !entry.c ? this.writer(t, doc, entry, room, false) : this.card(t, doc, entry, room),
+        ),
+      )
       .when(starts && !doc.visits, (e) =>
         e.child(
           h_flex().child(
@@ -697,9 +833,50 @@ export class Comments {
       .when(room !== null, (e) => e.whitespace_nowrap())
       .child(says(most));
   }
-  card(t, doc, { c, changed }, width) {
-    const { box, over } = lookOf(t),
-      sent = Boolean(c.sent),
+  // A comment with its thread under it, or the line one leaves where it was.
+  card(t, doc, entry, width) {
+    const { c, open, removed, settled } = entry,
+      { box, over } = lookOf(t);
+    if (removed) return this.gone(t, doc, c);
+    if (settled && !open) return this.away(t, doc, c);
+    const has = isThread(entry),
+      turns = (cx) => {
+        if (open) this.foldThread(cx, t);
+        else {
+          this.openThread(doc, c.id, cx, t);
+          this.opened?.(cx);
+        }
+        cx.notify();
+      };
+    return v_flex()
+      .id(`comment-card-${c.id}`)
+      .rounded(box)
+      .bg(over)
+      .when(has && !open, (e) => e.map(lights(t, `comment-card-${c.id}`, { radius: box, ...more(t) })))
+      .child(
+        entry.box
+          ? this.writer(t, doc, entry, width, true)
+          : this.words(t, doc, entry, width, has ? { open, turns } : null).when(has, (e) =>
+              e.cursor_pointer().on_click((_e, cx) => turns(cx)),
+            ),
+      )
+      .when(has, (e) =>
+        e.children(
+          threadUnder(t, entry, {
+            onOpen: turns,
+            onReply: () => this.reply(doc, c.id),
+            onSettle: () => this.settleThread(doc, c.id, t, !settled),
+            mine: (one) => (one.removed ? this.gone(t, doc, one.c) : this.words(t, doc, one, width)),
+            writer: (one, edge) => this.writer(t, doc, { ...one, edge: edge + 1 }, width - 2 * edge, true),
+            reads: doc.visits,
+            thin: width < STACKED,
+          }),
+        ),
+      );
+  }
+  // Your words and how they stand. `thread` is for the first of a thread, { open, turns }, with the button that opens it or folds it.
+  words(t, doc, { c, changed }, width, thread = null) {
+    const sent = Boolean(c.sent),
       how = c.sent
         ? `${c.copied ? "Copied" : "Sent"} ${whenIn(c.sent)}`
         : c.was
@@ -708,7 +885,7 @@ export class Comments {
     const status =
       c.on.kind === "doc" ? `${how} · whole doc` : c.on.spot ? `${how} · ${c.on.spot.area ? "area" : "pinned"}` : how; // Else it could be on the last part, right over it.
     const inside = width - WORDS_AT - SIDE,
-      ends = textPx(status, TEXT) + (sent ? ICON + 5 : 0) + 2 * BUTTON + 2;
+      ends = textPx(status, TEXT) + (sent ? ICON + 5 : 0) + (thread ? 3 : 2) * BUTTON + 2;
     // How it stands shares a line with words that fit there. More of them run the full width, with that on a line of its
     // own under them, since a column beside them would be empty but for its first line.
     const stacked = width < STACKED || changed || !fitsBeside(c.text, inside - ends - 16),
@@ -754,6 +931,20 @@ export class Comments {
         h_flex()
           .mr(MARK_IN - SIDE)
           .flex_none()
+          .when(Boolean(thread), (e) =>
+            e.child(
+              this.square(
+                t,
+                `thread-${c.id}`,
+                thread.open ? FOLDS : OPENS,
+                thread.open ? "Fold the thread" : "Open the thread",
+                thread.turns,
+                false,
+                false,
+                markCorner(t),
+              ),
+            ),
+          )
           .child(
             this.square(
               t,
@@ -780,9 +971,7 @@ export class Comments {
           ),
       );
     return commentRow(h_flex(), sent ? BUBBLE : FILLED, sent ? t.muted : t.foreground)
-      .id(`comment-card-${c.id}`)
-      .rounded(box)
-      .bg(over)
+      .id(`comment-words-${c.id}`)
       .when(Boolean(c.on.spot), (e) =>
         e.on_hover((on, cx) => {
           if (on) this.points = c.id;
@@ -827,8 +1016,30 @@ export class Comments {
   // Undo comes after the words and never as far as where the x was, so a double click on that can't bring the comment back.
   // Over a picture (`floats`) there was no x, so its end is as far from Undo as its start is from the icon.
   gone(t, doc, c, floats = false) {
+    return this.trace(
+      t,
+      `comment-removed-${c.id}`,
+      removedWords(c.text),
+      ["undo", "Undo", () => this.undo(doc, c.id)],
+      {
+        id: c.id,
+        floats,
+      },
+    );
+  }
+  // What a settled one leaves in its place until the doc is left, so the way back is right where the press was.
+  away(t, doc, c) {
+    return this.trace(
+      t,
+      `comment-settled-${c.id}`,
+      settledWords(c.text),
+      ["reopen", "Reopen", () => this.settleThread(doc, c.id, t, false)],
+      { id: c.id },
+    );
+  }
+  trace(t, name, says, [act, label, does], { id, floats = false }) {
     return commentRow(h_flex(), BUBBLE, t.dim)
-      .id(`comment-removed-${c.id}`)
+      .id(name)
       .rounded(lookOf(t).box)
       .bg(lookOf(t).over)
       .child(
@@ -839,19 +1050,20 @@ export class Comments {
           .when(!floats, (e) => e.pr(BUTTON))
           .gap(6)
           .items_center()
-          .child(div().min_w(0).truncate().text_color(t.muted).child(removedWords(c.text)))
-          .child(textButton(`undo-${c.id}`, "Undo", t, () => this.undo(doc, c.id), null, true).h(24)),
+          .child(div().min_w(0).truncate().text_color(t.muted).child(says))
+          .child(textButton(`${act}-${id}`, label, t, does, null, true).h(24)),
       );
   }
   // As tall as the comment it becomes while it holds one line, with its buttons at the end of that line. Any more has the
   // full width, and the buttons share the width under it, so neither leaves an empty strip beside it.
   // On the fill (`filled`) it's the page's own color, since a text box's in light is nearly the same as that fill. Over a
   // picture (`floats`) it has the color and corners of the bar there. A saved one has no card there to remove it from, so `remove` does.
-  writer(t, doc, { changed = undefined }, width, filled, floats = false, remove = null) {
+  // `edge` is how far in from its card it stands, with its line, so its words start where the card's do.
+  writer(t, doc, { changed = undefined, edge = 0 }, width, filled, floats = false, remove = null) {
     const { box } = this,
       edits = commentsOn(doc).list.some((c) => c.id === box.id),
       adds = edits ? "Save" : "Add";
-    const inside = width - WORDS_AT - SIDE,
+    const inside = width - WORDS_AT - SIDE + edge,
       ends = textPx("Cancel", TEXT) + 20 + 2 + Math.max(72, textPx(adds, TEXT) + 30) - (SIDE - TUCK);
     this.beside = width < STACKED || changed ? -1 : inside - BETWEEN - ends - CARET;
     const stacked = !this.oneLine(box.text),
@@ -922,6 +1134,7 @@ export class Comments {
       t.foreground,
       1,
     )
+      .pl(SIDE - edge)
       .on_click(() => this.input.focus())
       .on_size_change((_size, cx) => this.grew?.(cx))
       .child(
@@ -939,7 +1152,7 @@ export class Comments {
             e.child(
               h_flex()
                 .pt(8)
-                .ml(TUCK - WORDS_AT)
+                .ml(TUCK - WORDS_AT + edge)
                 .mr(TUCK - SIDE)
                 .mb(TUCK - PAD)
                 .gap(TUCK)
@@ -968,7 +1181,7 @@ const fitsBeside = (text, room) =>
 const isUntouched = (box) => !box.typed && !box.kept && Boolean(box.text.trim());
 // Says of a draft whether its box was closed by hand.
 function markShut(doc, id, shut) {
-  const { drafts } = commentsOn(doc);
+  const { drafts } = commentsNow(doc);
   if (drafts.some((d) => d.id === id && Boolean(d.shut) !== shut))
     keepComments(doc, { drafts: drafts.map((d) => (d.id === id ? { ...d, shut } : d)) });
 }

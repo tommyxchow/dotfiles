@@ -91,6 +91,7 @@ export async function open({
     docs.width = 1400;
     docs.show(KEY, cx);
     const at = (id) => find(docs.render(cx), id),
+      has = (id) => at(id) ?? null,
       click = async (id) => {
         at(id).handlers.on_click({}, cx);
         await settle(6);
@@ -129,7 +130,7 @@ export async function open({
       docs.render(cx);
       await settle(6);
     };
-    return { docs, cx, at, click, part, type, start, write, pin, pass };
+    return { docs, cx, at, has, click, part, type, start, write, pin, pass };
   };
   // The row over the pages, which hears what a session asks of Docs. A page hears it too, as every panel does in Herdr.
   const row = new Docs();

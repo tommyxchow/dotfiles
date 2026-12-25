@@ -44,6 +44,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   thread, and `shared/doc-threads.js` keeps what a session answered on it, under the comment's id. The message a comment goes in ends with the one
   command that puts a reply there (`howToReply` in `shared/doc-comments.js`), so no rule or hook tells a session to. What you write on a thread is a
   comment like any other, with the first one's id as `on.re`, so it waits, goes and is kept as they all do.
+  `threads.js` draws a thread under its first words.
   A picture that `picture.mjs` drew has a light copy beside it, `<name>-light.png`. `shared/doc-images.js` finds it by the note in the file, so a photo
   a session saved under such a name is never taken for one, and `forTheme` picks between the two at each draw. A new place that draws a doc's picture goes through it.
   A comment on one spot of a picture is a pin, and one on a part of it an area, a box or ink from the marker, drawn while commenting is on:

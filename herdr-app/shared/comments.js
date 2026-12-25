@@ -16,6 +16,7 @@ export function commentItem(head, quote, words) {
 }
 
 export const removedWords = (text) => `Removed “${text.replace(/\s*\n\s*/g, " ")}”`;
+export const settledWords = (text) => `Settled “${text.replace(/\s*\n\s*/g, " ")}”`;
 export const commentId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 export const WORDS = 14,
