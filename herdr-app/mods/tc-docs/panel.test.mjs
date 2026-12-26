@@ -6821,6 +6821,17 @@ test("a doc's top line is why you have it, until it changes after you read it, a
   );
 });
 
+test("a link in a doc's top line that leads nowhere has the wavy line, as one on the page has", async () => {
+  const page = await reread("one.md", topped(WHY), topped("**Why you have this:** it's in [the plan](nowhere.md)."));
+  click(find(inDocMenu(page), "read-mark"), page.cx);
+  page.docs.close(key("one.md"), page.cx);
+  page.docs.show(key("one.md"), page.cx);
+  assert.match(topLine(page), /the plan/);
+  assert.equal(find(page.draw(), `says-${key("one.md")}-dead`), null);
+  page.docs.dead.of = () => new Set(["nowhere.md"]);
+  assert.ok(find(page.draw(), `says-${key("one.md")}-dead`));
+});
+
 // The page after a reload: another copy starts while the last one's boxes can still be read, and is drawn until what was
 // being typed is back in its box.
 async function reloaded() {

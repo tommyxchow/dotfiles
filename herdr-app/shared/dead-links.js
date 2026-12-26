@@ -53,7 +53,8 @@ export class DeadLinks {
 // `files` is whether one of them is a file, which can come.
 async function deadIn(doc) {
   const links = new Set(
-      doc.blocks
+      // What its top card says stands outside its blocks.
+      [...doc.blocks, ...[doc.verdict?.text, doc.why, doc.news].map((text) => ({ kind: "text", text }))]
         .filter(({ kind, text }) => kind !== "code" && LINK.test(text ?? ""))
         .flatMap(({ text }) => readRuns(text).flatMap(({ url }) => (url ? [url] : []))),
     ),

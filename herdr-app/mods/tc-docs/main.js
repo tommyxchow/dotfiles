@@ -7691,7 +7691,8 @@ export default class Docs extends View {
   says(t, doc, { of, label, words }, above) {
     const lead = `**${label}** `,
       line = lead + words,
-      hits = of ? this.found(t, doc, 0, of) : [];
+      hits = of ? this.found(t, doc, 0, of) : [],
+      dead = this.dead.of(doc);
     return div()
       .id("top-line")
       .px(CARD_SIDE)
@@ -7714,7 +7715,8 @@ export default class Docs extends View {
               .selectable(true)
               .on_link_click((url, cx) => this.openLink(url, doc)(cx)),
           )
-          .map(linkTips(t, `says-${doc.key}`, neat(line), saysIn(t, doc))),
+          .map(deadLines(t, `says-${doc.key}`, neat(line), dead, { size: 14, line: 1.5, font: reading }))
+          .map(linkTips(t, `says-${doc.key}`, neat(line), saysIn(t, doc, { dead }))),
       );
   }
   // The doc's TL;DR, as the second part of its top card: smaller than the page, each point its own piece, with

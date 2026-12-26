@@ -96,6 +96,20 @@ test("the line is under the link's own words, with bold in them too, and in the 
   assert.deepEqual(under, ["is **not** here", "this"]);
 });
 
+test("the words in a doc's top card are looked through too", async () => {
+  const dead = new DeadLinks(),
+    { cx, settled } = page(),
+    doc = {
+      ...docOf("Nothing here."),
+      verdict: { kind: "good", label: "Good", text: "it's [in here](gone-a.md)" },
+      why: "you asked in [this](gone-b.md)",
+      news: "[the plan](plan.md) and [a part](#none)",
+    };
+  dead.look(doc, cx);
+  await settled();
+  assert.deepEqual([...dead.of(doc)].sort(), ["#none", "gone-a.md", "gone-b.md"]);
+});
+
 test("a dead link has the wavy line once it's known where it is, and a paragraph with none has nothing more", () => {
   const t = { ...dress(theme()), motion: new Motion() },
     source = "See [the report](late.md).",
