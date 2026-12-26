@@ -23,17 +23,30 @@ const FIRST = ["working", "next", "needs-you"],
     const rank = FIRST.indexOf(stands);
     return rank < 0 || (rank > 0 && at < one.at) ? FIRST.length : rank;
   };
+// The requests tied to a pick's question. Only a new line in the log changes which those are, and that comes with a new list, while each pick
+// asks every second: going through 817 requests each time was most of what the picks cost (2026-12-25).
+const tied = new WeakMap(); // By the list of requests: { some, of }, those with any question, and by a pick those that are its own.
+function tiedTo(one, asks) {
+  if (!tied.has(asks))
+    tied.set(asks, { some: asks.filter((ask) => ask.questions?.length || ask.came?.length), of: new WeakMap() });
+  const { some, of } = tied.get(asks);
+  if (!of.has(one))
+    of.set(
+      one,
+      some.filter((ask) => isFrom(ask, one)),
+    );
+  return of.get(one);
+}
 // The request a pick is for, of all that are tied to its question and were still open when you answered, or were said to be over since: one a session
 // is at work on, then one that's still to do, then the newest. `isOn(ask)` is whether its session is at work now.
 export const askFor = (one, asks, isOn = (_ask) => false) =>
-  asks
+  tiedTo(one, asks)
     .filter(
       (ask) =>
         // Numbers are used again, so one nobody touched for a day is about another question, unless it still waits on this one.
         (Math.abs(ask.at - one.at) < DAY ||
           (ask.stands === "needs-you" && ask.at < one.at && ask.questions?.length > 0)) &&
-        (["next", "working", "needs-you"].includes(ask.stands) || ask.at >= one.at || ask.went >= one.at - MINUTE) &&
-        isFrom(ask, one),
+        (["next", "working", "needs-you"].includes(ask.stands) || ask.at >= one.at || ask.went >= one.at - MINUTE),
     )
     .map((ask) => ({ ask, rank: ask.stands === "working" && isOn(ask) ? -1 : rankOf(ask, one) }))
     .sort((a, b) => a.rank - b.rank || b.ask.at - a.ask.at)[0]?.ask ?? null;

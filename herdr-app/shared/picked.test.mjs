@@ -210,3 +210,30 @@ test("a pick with more than one request goes by the one that's worked on, then b
   const old = [ask("next", { questions, at: AT - HOUR }), ask("needs-you", { questions, at: AT - 200 * HOUR })];
   assert.equal(standsAt(pick(393), { asks: [over, ...old], run: busy, now: AT + HOUR }).state, "done");
 });
+
+// It's asked each second for each pick, and went through all 817 requests of a week twice each time: 16ms a second, all day (2026-12-25).
+test("a pick looks for its requests once, however often it's asked, and again with a new list", () => {
+  let looks = 0;
+  const seen = (one) =>
+      Object.defineProperty({ ...one }, "questions", {
+        enumerable: true,
+        get() {
+          looks++;
+          return one.questions;
+        },
+      }),
+    asks = [
+      seen(ask("working")),
+      seen(ask("next", { number: 2, questions: ["7"] })),
+      seen(ask("live", { questions: [] })),
+    ],
+    see = look([pick(41), pick(7)]);
+  see(0, { asks });
+  const first = looks;
+  assert.ok(first > 0);
+  const said = see(S, { asks });
+  assert.equal(looks, first);
+  assert.deepEqual(see(2 * S, { asks: [...asks] }), said);
+  assert.ok(looks > first, "a new list is looked through");
+  assert.notDeepEqual(see(3 * S, { asks: [ask("live"), asks[1]] }), said, "and what it says counts at once");
+});
