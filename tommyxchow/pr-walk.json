@@ -1,1 +1,1 @@
-{"at":1798282311556,"step":"build","since":1798282311556,"done":["plan"],"waits":false,"says":"Fixing what the second reader found in the one-screen report"}
+{"at":1798282677239,"step":"review","since":1798282677239,"done":["plan","build"],"waits":true,"says":"The tests run once more on the finished report"}
