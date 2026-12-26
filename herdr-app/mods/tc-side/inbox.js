@@ -708,7 +708,7 @@ export class Inbox {
     // Last, what it asked in its chat, unless something of its own is in the Inbox or was just answered there, so nothing counts twice. HQ
     // reads what its own sessions end with.
     const has = new Set([...all.map(whose), ...docs.map((doc) => from.get(doc.path)?.address)]),
-      was = shared(YOURS) ?? {},
+      was = toldKept(YOURS) ?? {},
       asked = [];
     for (const k of running) {
       if (out[k.address] || has.has(k.address) || isLimited(k) || !RESTS.has(shownStatus(k))) continue;
@@ -816,7 +816,7 @@ export class Inbox {
         app: dressedAs(k.program, k.address),
         own: nameOf(k) || "An agent",
         name: called(nameOf(k), k.address) || "An agent",
-        says: (kidStatus(k) !== "blocked" && shared(YOURS)?.[k.address]?.says) || sayOf(k)?.replace(/\s+/g, " "),
+        says: (kidStatus(k) !== "blocked" && toldKept(YOURS)?.[k.address]?.says) || sayOf(k)?.replace(/\s+/g, " "),
       }));
     const unsent = loading()
       ? []
@@ -1013,7 +1013,7 @@ export class Inbox {
     )
       return { kind: "unknown", says: "Couldn't read HQ's questions" };
     // It asks nothing, but a check beside it would say that all is well.
-    const wrong = Object.values(shared(MARKS) ?? {}).filter((state) => state === "wrong").length;
+    const wrong = Object.values(toldKept(MARKS) ?? {}).filter((state) => state === "wrong").length;
     if (wrong) return { kind: "wrong", says: `${count(wrong, "agent")} went wrong`, or: [`${wrong} went wrong`] };
     return { kind: "clear", says: CLEAR, or: ["All clear"] };
   }

@@ -4,7 +4,8 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home } from "herdr";
-import { read, terminals } from "./one-read.js";
+import { terminals } from "./one-read.js";
+import { toldKept } from "./tell.js";
 import { ICON } from "./look.js";
 import { docIn, shortTitle } from "./doc-tab.js";
 import { figures, figuresPx } from "./figures.js";
@@ -84,11 +85,11 @@ export function liveTerminals() {
 export function paneState(pane, k) {
   const told = k?.told ?? pane.status,
     status = (told === "working" && waitingOnly(k)) || isLimited(k) ? "waiting" : told;
-  if (yoursOf(read(YOURS), pane.terminal, status)) return "blocked";
+  if (yoursOf(toldKept(YOURS), pane.terminal, status)) return "blocked";
   // At rest by its own word, its work can still say more, and only the sidebar knows that (shared/work-states.js).
   // One that only waits on a command can have shipped, or its CI failed.
   if (["done", "idle", "waiting"].includes(status))
-    return read(MARKS)?.[pane.terminal] ?? (status === "idle" ? null : status);
+    return toldKept(MARKS)?.[pane.terminal] ?? (status === "idle" ? null : status);
   return status === "error" ? "blocked" : (status ?? null);
 }
 
@@ -104,7 +105,7 @@ export const worst = (states) => states.reduce((top, next) => (urgency(next) > u
 export const askedOf = (k) =>
   !isLimited(k) && [k?.told, k?.status].some((status) => status === "blocked" || status === "error")
     ? null
-    : (read(YOURS)?.[k?.address]?.says ?? null);
+    : (toldKept(YOURS)?.[k?.address]?.says ?? null);
 // What an agent says it's doing or asking, while it is.
 const report = (state, k) => {
   // One stopped for a question says that, not its last words.

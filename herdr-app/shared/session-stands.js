@@ -7,6 +7,7 @@ import { DOC_QUESTIONS, NEEDS_DOCS, PLANS } from "./docs-page.js";
 import { isHq } from "./hq.js";
 import { idleShells } from "./idle-shells.js";
 import { read, spaces } from "./one-read.js";
+import { toldKept } from "./tell.js";
 import { isLimited, waitingOnly } from "./waiting.js";
 import { helper, machineOf, onIts } from "./where.js";
 import { YOURS, yoursOf } from "./work-states.js";
@@ -98,7 +99,7 @@ export function plainly(k, { tab = undefined, helpers = 0, seen = false }) {
   if (isHq(k)) return "hq";
   if (k.labels?.["herdr.pinned"]) return "pinned";
   if (!seen && onScreen(k.address, tab)) return "front";
-  if (yoursOf(read(YOURS), k.address, k.status)) return "needs";
+  if (yoursOf(toldKept(YOURS), k.address, k.status)) return "needs";
   if (k.program?.key !== "claude") return "other";
   // A doc of its own with a question still open, or a plan that needs you: what you say to it goes to the session.
   const plan = read(PLANS)?.find((one) => one.address === k.address)?.path;

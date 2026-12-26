@@ -6,12 +6,13 @@
 // about, like a session that blocked, ended its turn or was started since, takes the words away at once. Without HQ nobody
 // picks up what a session ends with, so nothing is said and the usual counts stay.
 
-import { shared, window } from "herdr";
+import { window } from "herdr";
 import { called } from "./hq.js";
 import { terminals } from "./one-read.js";
 import { textPx } from "./lines.js";
 import { nameOf } from "./titles.js";
 import { shownStatus, waitingOnly } from "./waiting.js";
+import { toldKept } from "./tell.js";
 import { MARKS } from "./work-states.js";
 
 // What the sidebar shares for it: { fact, clear, stops }. `fact` is HQ's file, `clear` whether the Inbox has nothing at all for you, and
@@ -54,7 +55,7 @@ export function readFact(text) {
 }
 
 // { go: true, names, sleeps } or { go: false, names, number }, or null with nothing sure to say.
-export function leaveOf(said, all = terminals(), marks = shared(MARKS) ?? {}, now = Date.now()) {
+export function leaveOf(said, all = terminals(), marks = toldKept(MARKS) ?? {}, now = Date.now()) {
   const running = all.filter((k) => k.state === "live" && k.program?.agent),
     hqs = running.filter(isHq),
     [hq] = hqs;

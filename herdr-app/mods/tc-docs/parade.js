@@ -7,7 +7,6 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { shared } from "herdr";
 import { CHARACTERS, dressed, drawing } from "./shared/figure.js";
 import { SMALL } from "./home-style.js";
 import { dayOf } from "./shared/activity.js";
@@ -19,6 +18,7 @@ import { programMark } from "./shared/program-mark.js";
 import { showOnly } from "./shared/projects.js";
 import { keptForDay, shippedIn } from "./shared/shipped.js";
 import { wornIn } from "./shared/who.js";
+import { toldKept } from "./shared/tell.js";
 import { MARKS } from "./shared/work-states.js";
 
 const LEAST = 20,
@@ -76,7 +76,7 @@ export class Parade {
     if (
       !log.ready ||
       (localStorage.getItem(KEY) === dayOf(now) && !STANDS && !isStill()) ||
-      Object.values(shared(MARKS) ?? {}).includes("wrong")
+      Object.values(toldKept(MARKS) ?? {}).includes("wrong")
     )
       return null;
     const big = bigDay(log.entries, now);

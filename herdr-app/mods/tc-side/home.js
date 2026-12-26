@@ -10,7 +10,7 @@ import { same } from "./shared/lists.js";
 import { counts } from "./shared/stalls.js";
 import { inDraw, setShared } from "./shared/one-read.js";
 import { shownPages } from "./shared/pages.js";
-import { keepLater, tell, tellKept, told, wake } from "./shared/tell.js";
+import { keepLater, tell, tellKept, tellReaders, told, toldKept, wake } from "./shared/tell.js";
 import { MARKS } from "./shared/work-states.js";
 
 // What's read is held for that one look (one-read.js), as in a draw: the Inbox asks for every saved answer again for each question.
@@ -97,17 +97,19 @@ export class HomeShare {
 // What the tab bar and the Inbox can't work out on their own, like an agent's mark, shared whether or not a Home or the
 // sidebar itself is on screen, and only when it changed. `wanted` is for what's read only while something asks for it, and
 // says what: a new one is read at the next tick. With `tells` only the panel that hears it is drawn, for what changes as often as an agent
-// says something: a write to Herdr's shared state draws them all. With `keeps` that too, and the next start finds it.
+// says something: a write to Herdr's shared state draws them all. With `keeps` that too, and the next start finds it. With `readers` the
+// next start does as well, and whoever reads it as it draws is drawn, with nothing to set up (`tellReaders`).
 export class MarkShare {
-  constructor(read, key = MARKS, wanted = () => key, { tells = false, keeps = false } = {}) {
+  constructor(read, key = MARKS, wanted = () => key, { tells = false, keeps = false, readers = false } = {}) {
     this.read = read;
+    this.readers = readers;
     this.key = key;
     this.wanted = wanted;
     this.tells = tells;
     this.keeps = keeps;
     this.looked = 0;
   }
-  // `soon` for what can't wait for its second.
+  // `soon` for what can't wait for its second. Gives whether its readers were told something new.
   tick(now = Date.now(), soon = false) {
     const wanted = this.wanted();
     if (!wanted || (!soon && wanted === this.last && now - this.looked < EVERY_MS)) return;
@@ -123,6 +125,11 @@ export class MarkShare {
     }
     if (marks && this.keeps) return tellKept(this.key, marks);
     // Whatever order they come in, since a write draws every panel. As it's kept, which leaves out what has no value.
-    if (marks && !same(JSON.parse(JSON.stringify(marks)), shared(this.key) ?? {})) setShared(this.key, marks);
+    if (!marks) return;
+    const fresh = JSON.parse(JSON.stringify(marks));
+    if (same(fresh, (this.readers ? toldKept(this.key) : shared(this.key)) ?? {})) return;
+    if (!this.readers) return void setShared(this.key, marks);
+    tellReaders(this.key, fresh);
+    return true;
   }
 }

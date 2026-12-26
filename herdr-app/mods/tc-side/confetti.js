@@ -11,9 +11,10 @@
 // many there are, and COLORS theirs. Red isn't one: here it means something needs you.
 
 import { div, svg } from "gpui-kit";
-import { shared, window } from "herdr";
+import { window } from "herdr";
 import { dayOf } from "./shared/activity.js";
 import { DRIFT, HELD, NEXT, isStill } from "./shared/motion.js";
+import { toldKept } from "./shared/tell.js";
 import { MARKS } from "./shared/work-states.js";
 
 const AT_LEAST = 2,
@@ -163,7 +164,7 @@ export class Confetti {
     const { many, asked } = this,
       { visible, active } = window() ?? {},
       there = visible && active !== false,
-      wrong = () => Object.values(shared(MARKS) ?? {}).includes("wrong");
+      wrong = () => Object.values(toldKept(MARKS) ?? {}).includes("wrong");
     this.asked = false;
     if (this.dealt.size) {
       this.dealt.clear();

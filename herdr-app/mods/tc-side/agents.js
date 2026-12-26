@@ -446,7 +446,7 @@ export const spacesNeeding = (list, all) =>
 // Every listed agent and helper with its status as its row draws it, so one that only has a command running is at rest, and
 // what it has for you there.
 function statusesOf(list, all) {
-  const asked = shared(YOURS), // Once, since each look copies it.
+  const asked = toldKept(YOURS),
     byAddr = byAddress(all),
     spaceOf = new Map(list.map(({ address, space }) => [address, space]));
   return [
@@ -1516,7 +1516,7 @@ export class AgentList {
   }
   currentNow(all) {
     this.redone = beingRedone();
-    this.yours = shared(YOURS) ?? {};
+    this.yours = toldKept(YOURS) ?? {};
     this.looked = byAddress(all);
     const found = listedAgents(all);
     this.work?.look(everyAddress(found, all));

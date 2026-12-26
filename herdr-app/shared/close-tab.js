@@ -3,8 +3,9 @@
 // or an agent never asks. The question is ours (tc-ask), and stays true while it's open, so it's worked out here on each draw.
 // A space that holds only idle shells and our own pages is the exception, and closes at once.
 
-import { notify, openOverlay, panes, run, shared, spaces } from "herdr";
+import { notify, openOverlay, panes, run, spaces } from "herdr";
 import { terminals } from "./one-read.js";
+import { toldKept } from "./tell.js";
 import { openDialog } from "./dialog.js";
 import { pageSending } from "./doc-answers.js";
 import { count } from "./format.js";
@@ -36,7 +37,7 @@ const STATE = { working: "working", blocked: "blocked", error: "blocked" };
 const stateOf = (k, status, warned) =>
   isLimited(k)
     ? "waiting"
-    : (STATE[status] ?? (!warned && yoursOf(shared(YOURS), k?.address, status) ? "blocked" : undefined));
+    : (STATE[status] ?? (!warned && yoursOf(toldKept(YOURS), k?.address, status) ? "blocked" : undefined));
 const agentIn = (pane, k, state) => {
   const says = isLimited(k) ? waitingOn(k) : ((state === "blocked" ? askedOf(k) : null) ?? k?.report?.msg ?? k?.report);
   return {

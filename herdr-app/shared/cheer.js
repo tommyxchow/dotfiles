@@ -2,7 +2,7 @@
 // game. LINES is all of them, so add, cut or reword one there and nowhere else.
 
 import { dayOf } from "./activity.js";
-import { read } from "./one-read.js";
+import { toldKept } from "./tell.js";
 import { called } from "./hq.js";
 import { count, thousands } from "./format.js";
 import { MARKS } from "./work-states.js";
@@ -373,7 +373,7 @@ function next(f, { id: was, said = {} }, now, random) {
 }
 
 // While an agent's work has gone wrong nothing is said: that's no time to be cute. The sidebar keeps its marks whatever is on screen.
-const isQuiet = () => Object.values(read(MARKS) ?? {}).includes("wrong");
+const isQuiet = () => Object.values(toldKept(MARKS) ?? {}).includes("wrong");
 // Whether a line went behind another window, with its place empty until you're back.
 let waits = false;
 // What to say, or "" for nothing. `facts` gives the day's, or null while they're still being read, and is asked at every draw. `looking` is whether

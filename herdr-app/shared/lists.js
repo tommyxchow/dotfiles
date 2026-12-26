@@ -205,6 +205,8 @@ function look(used = null) {
   all.lender = { list, at: Date.now(), by: me, facts: Object.keys(FACTS) };
   return list;
 }
+// The same for a note that one panel leaves for others (`tellReaders` in tell.js): whoever's last draw read it is woken, by its key.
+export const wakeReaders = (key) => tellAll(new Set([key]), null);
 function tellAll(news, used) {
   for (const weak of all.ears) {
     const ear = weak.deref();
@@ -253,9 +255,10 @@ function hearing(motion, cx) {
       heard.clear();
       drawing.clear();
       if (asks) {
-        const facts = [...news].filter((name) => motion.used.has(name)).map((name) => name.split(" ")[0]);
-        counts(`woken by the sessions' ${[...new Set(facts)].sort().join(", ")}: ${motion.panel ?? "a panel"}`);
-        motion.byLists = true;
+        const facts = [...news].filter((name) => motion.used.has(name)).map((name) => name.split(" ")[0]),
+          whose = facts.every((name) => name.startsWith("tc.")) ? "" : "the sessions' ";
+        counts(`woken by ${whose}${[...new Set(facts)].sort().join(", ")}: ${motion.panel ?? "a panel"}`);
+        motion.byLists = whose ? "a session" : "a note";
         cx.notify();
       }
       for (const [row, used] of [...(motion.within ?? [])]) {

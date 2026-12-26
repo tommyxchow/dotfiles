@@ -247,22 +247,16 @@ export default class SheetSide extends View {
       this.inbox = new Inbox(cx, persist, this.split, this.told);
       const home = new HomeShare(NEEDS, () => this.inbox.forHome(), { away: true }),
         leave = new MarkShare(() => this.inbox.forLeave(), LEAVE, undefined, { keeps: true }),
-        yours = new MarkShare(() => this.inbox.forYou(), YOURS),
+        yours = new MarkShare(() => this.inbox.forYou(), YOURS, undefined, { readers: true }),
         docs = new HomeShare(TO_SEND, () => this.inbox.forDocs(), { shown: docsShown, keeps: false, away: true });
       // `yours` first, since the others count by it.
       const tellAll = (soon) => {
-        // All in one stretch, so what they start from is worked out once (`answersOnce`), and another one where that wrote what the others read.
+        // All in one stretch, so what they start from is worked out once (`answersOnce`), and another one where that told what the others read.
         const others = () => {
             for (const one of [leave, home, docs]) one.tick(Date.now(), soon);
           },
-          was = writes(),
-          wrote = inDraw(() => {
-            yours.tick(Date.now(), soon);
-            if (writes() !== was) return true;
-            others();
-            return false;
-          });
-        if (wrote) inDraw(others);
+          isNews = inDraw(() => yours.tick(Date.now(), soon) || void others());
+        if (isNews) inDraw(others);
       };
       let owes = false; // Whether that waits for a page that slides in, whose frames it would take.
       if (persist) {
@@ -384,7 +378,7 @@ export default class SheetSide extends View {
       const marks = this.agents
         ? [
             new MarkShare(() => (this.sections.log.ready ? changesNow(this.sections.log) : null), CHANGED),
-            new MarkShare(() => (unread() ? null : this.agents.tabMarks())),
+            new MarkShare(() => (unread() ? null : this.agents.tabMarks()), undefined, undefined, { readers: true }),
             new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED, undefined, { tells: true }),
             new MarkShare(
               () => (loading() ? null : this.agents.forHome()),
@@ -401,7 +395,7 @@ export default class SheetSide extends View {
               () => (Date.now() - (told(SESSION_SHOWN)?.at ?? 0) < SHOWN_LASTS ? told(SESSION_SHOWN).terminal : null),
               { tells: true },
             ),
-            new MarkShare(() => (unread() ? null : this.projects()), PROJECTS),
+            new MarkShare(() => (unread() ? null : this.projects()), PROJECTS, undefined, { readers: true }),
           ]
         : [];
       if (persist && this.agents)
@@ -1442,7 +1436,7 @@ export default class SheetSide extends View {
           onlySpaces = !this.asked && news.length && news.every((name) => PLACES.has(name)) && inTab === this.toldInTab;
         if (this.toldOf)
           counts(
-            `the sidebar's lists, for ${news.join(" and ") || (this.asked ? "a part over them" : byLists ? "a session" : "one of their own")}`,
+            `the sidebar's lists, for ${news.join(" and ") || (this.asked ? "a part over them" : byLists || "one of their own")}`,
           );
         this.motion.byLists = this.asked = false;
         if (!onlyLists) Object.assign(this, { toldOf: rest, toldInTab: inTab });

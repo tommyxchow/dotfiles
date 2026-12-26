@@ -4,7 +4,8 @@
 // state as well.
 
 import { window } from "herdr";
-import { read, write } from "./one-read.js";
+import { wakeReaders } from "./lists.js";
+import { read, startedAt, usesNote, write } from "./one-read.js";
 
 const all = (globalThis.tcTold ??= { news: 0, by: new Map() });
 
@@ -25,8 +26,10 @@ export const quiets = () => all.quiets ?? 0;
 // Told to those panels at once (`hear`), and put in shared state, where the next start finds them, only as someone goes to another
 // app, or after a minute: a doc's place is kept each time its page stops moving. While they're there it's done more often, since that's
 // when Herdr gets closed. Doing it each second had every panel draw up to twelve times a minute with nothing new to see (2026-12-25).
+// Everything draws while Herdr starts, so for its first minute they go out at once: scripts wait for some of them there (photos.sh).
 const LATER = 60_000,
-  AWAY = 20_000;
+  AWAY = 20_000,
+  STARTING = 2000;
 // `facts` is what shared state doesn't have yet, the first of them since `since`, and `hears` who listens for a key.
 // Those are held weakly: Herdr never says that a panel is gone, and one held here stayed in memory with every doc it had read.
 const kept = (globalThis.tcKept ??= { facts: new Map(), since: 0 });
@@ -34,11 +37,22 @@ const kept = (globalThis.tcKept ??= { facts: new Map(), since: 0 });
 // ever undone.
 if (!kept.hears) Object.assign(kept, { hears: new Map(), ears: new Map() });
 
-export const toldKept = (key) => (kept.facts.has(key) ? kept.facts.get(key) : read(key));
+// `reads` is how it is read where shared state has it.
+export function toldKept(key, reads = read) {
+  usesNote(key);
+  return kept.facts.has(key) ? kept.facts.get(key) : reads(key);
+}
 export function tellKept(key, value) {
   if (JSON.stringify(value) === JSON.stringify(toldKept(key))) return;
   keepLater(key, value);
   wake(key);
+}
+// The same for a note many panels read: each whose last draw read it with `toldKept` is drawn, and no other, so nobody has to `hear` it. One
+// that reads it only in a timer isn't. The first there ever is goes in shared state at once.
+export function tellReaders(key, value) {
+  if ((toldKept(key) ?? null) === null) return write(key, value);
+  keepLater(key, value);
+  wakeReaders(key);
 }
 // Only keeps it for the next start, with what else waits for that. Nobody hears of it.
 export function keepLater(key, value) {
@@ -100,7 +114,9 @@ export function saveKept(now = false) {
   const away = window()?.active === false,
     left = away && !kept.away;
   kept.away = away;
-  if (!kept.facts.size || !(now || left || Date.now() - kept.since >= (away ? AWAY : LATER))) return;
+  const old = Date.now() - startedAt(),
+    waits = old >= 0 && old < LATER ? STARTING : away ? AWAY : LATER;
+  if (!kept.facts.size || !(now || left || Date.now() - kept.since >= waits)) return;
   const facts = [...kept.facts];
   kept.facts.clear();
   for (const [key, value] of facts) write(key, value);

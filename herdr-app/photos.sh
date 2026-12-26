@@ -254,7 +254,7 @@ open_window() {
     tries=0
     until jq -e --arg at "$builder" '."tc.projects".of[$at]' "$work/home/try/home/shared.json" >/dev/null 2>&1; do
       tries=$((tries + 1))
-      [ "$tries" -lt 40 ] || die "the sidebar never said which project each session is in"
+      [ "$tries" -lt 100 ] || die "the sidebar never said which project each session is in"
       pause 0.5
     done
   fi

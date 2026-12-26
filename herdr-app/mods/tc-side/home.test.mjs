@@ -377,7 +377,7 @@ test("a sidebar that starts keeps the last run's marks and projects until the lo
   tick();
   assert.deepEqual([host.state.shared[MARKS], host.state.shared[PROJECTS]], [was[MARKS], was[PROJECTS]]);
   tick(6000);
-  assert.notDeepEqual(host.state.shared[PROJECTS], was[PROJECTS], "a log nobody can read doesn't hold them");
+  assert.notDeepEqual(saidOf(PROJECTS), was[PROJECTS], "a log nobody can read doesn't hold them");
 });
 
 test("one set aside is back tomorrow, once its session has something new, or when it's asked in other words", () => {
@@ -1218,6 +1218,27 @@ test("a look at the Inbox works out what sessions wait on you for once, and what
   assert.equal(times, 1);
 });
 
+test("Home hears in the same look when a session asks you something in its chat, and when you've answered it", async () => {
+  const { side, tick } = await part("inbox", {
+    workers: [worker("nav", { status: "done", turn: 3, parent: null })], // HQ reads the ends of its own.
+    agents: [
+      { address: "nav", status: "done", pane: "p1", tab: "t1", space: "s1", title: "", program: claude, seq: 1 },
+    ],
+    files: { "board.md": "## Needs you\n\n## Workers\n" },
+  });
+  let says = null;
+  side.inbox.split.asks = () => says;
+  const open = () => homeData(NEEDS).open;
+  tick();
+  assert.equal(open(), 0);
+  says = "Ship it?";
+  tick();
+  assert.equal(open(), 1);
+  says = null;
+  tick();
+  assert.equal(open(), 0);
+});
+
 test("whether you can go is told without a write, which draws every panel, and the sidebar's lists draw it at once", async () => {
   const { LEAVE } = await loadMod("../shared/leave.js"),
     { side, tick } = await part("inbox", { files: { "board.md": "## Needs you\n" } });
@@ -1841,6 +1862,24 @@ test("facts that only come in another order aren't written again, which would dr
   facts = { api: "c", app: "a" };
   share.tick(18000);
   assert.equal(host.state.shared["test.order"].api, "c");
+});
+
+test("what many panels read, like an agent's mark, isn't written each time it changes, and is told as it would be kept", async () => {
+  const { MarkShare } = await loadMod("tc-side/home.js");
+  host.state.shared = { "test.marks": { a: "done" } };
+  let marks = { a: "done", b: undefined };
+  const share = new MarkShare(() => marks, "test.marks", undefined, { readers: true }),
+    was = host.state.shared["test.marks"];
+  share.tick(1000);
+  assert.equal(saidOf("test.marks"), was, "the same again is no news");
+  marks = { a: "wrong", b: undefined };
+  share.tick(9000);
+  assert.deepEqual(saidOf("test.marks"), { a: "wrong" });
+  assert.equal("b" in saidOf("test.marks"), false);
+  assert.equal(host.state.shared["test.marks"], was);
+  marks = null;
+  share.tick(18000);
+  assert.deepEqual(saidOf("test.marks"), { a: "wrong" }, "while the log is read the last ones stay");
 });
 
 test("one set aside stays so as HQ takes up its doc's question, and as HQ closes, and Bring back takes it back", async () => {

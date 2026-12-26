@@ -571,6 +571,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     it changed. `cx.notify()` draws one view.
     A fact only one or two panels draw, and that changes while you read or scroll, goes through `tellKept` in `shared/tell.js`: it wakes the
     panels that `hear` it at once and is in shared state within a minute.
+    A note that many panels read, like each agent's mark, goes through `tellReaders` there and is read with `toldKept`: each draw notes what it
+    read, and only the views whose last draw read that note are drawn. One read with Herdr's own `shared` is up to a minute old.
     A list that mostly changes in what no panel shows, like when each doc was saved, goes through `tellOrWrite` there, which writes only
     when what's shown changed. Read either with `toldKept`. What Tommy typed never waits for that minute, and neither does a record
     that says where it is: Herdr can be stopped in between, and an old one would carry old answers over newer ones.

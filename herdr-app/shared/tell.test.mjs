@@ -178,3 +178,64 @@ test("the minute's save waits while a page slides in, also with the clock put ba
   assert.equal(host.state.shared.slid, 3);
   holdStill(0);
 });
+
+test("a note that many panels read draws the ones whose last draw read it, and Herdr hears of it only with the minute's save", async (t) => {
+  const { follow } = await import("./lists.js"),
+    { inDraw } = await import("./one-read.js"); // The copies that tell.js has.
+  const { tellReaders } = await import("./tell.js");
+  t.mock.timers.enable({ apis: ["Date"], now: 1.9e12 });
+  host.reset({ window: { active: true, visible: true }, shared: {} });
+  saveKept(true);
+  const drawn = [];
+  const panel = (name, draw) => {
+    const motion = { used: new Set(), own: null },
+      cx = {
+        notify: (row) => drawn.push(row ? `${name}'s ${row}` : name),
+        spawn: (task) => void task(cx),
+        timer: { every() {}, after: (_ms, run) => run(cx) },
+      },
+      draws = (what = draw, on = motion) => {
+        on.used = new Set();
+        inDraw(what, on.used);
+        follow(on, cx);
+      };
+    draws();
+    return { draws, row: (id, what) => draws(what, { used: new Set(), own: { entity: id, list: { motion } } }) };
+  };
+  const marks = () => toldKept("marks");
+  tellReaders("marks", { a: "wrong" });
+  assert.deepEqual(host.state.shared.marks, { a: "wrong" }, "the first there ever is");
+  const tabs = panel("tabs", marks);
+  panel("page", () => toldKept("projects"));
+  panel("list", () => toldKept("projects")).row("row", marks);
+  const writes = host.state.shared.marks;
+  tellReaders("marks", { a: "done" });
+  await settle();
+  assert.deepEqual(drawn.splice(0).sort(), ["list's row", "tabs"]);
+  assert.deepEqual([toldKept("marks"), host.state.shared.marks], [{ a: "done" }, writes]);
+  tabs.draws(() => {}); // It no longer shows them.
+  tellReaders("marks", {});
+  await settle();
+  assert.deepEqual(drawn.splice(0), ["list's row"]);
+  t.mock.timers.tick(61_000);
+  saveKept();
+  assert.deepEqual(host.state.shared.marks, {});
+});
+
+test("while Herdr starts what's kept is saved within seconds, since scripts wait for it", (t) => {
+  const { since } = globalThis.tcWrote;
+  t.after(() => (globalThis.tcWrote.since = since));
+  t.mock.timers.enable({ apis: ["Date"], now: 2e12 });
+  globalThis.tcWrote.since = Date.now();
+  host.reset({ window: { active: true, visible: true }, shared: {} });
+  saveKept(true);
+  const waits = () => {
+    tellKept("who", Date.now());
+    t.mock.timers.tick(3000);
+    saveKept();
+    return host.state.shared.who === toldKept("who") && !globalThis.tcKept.facts.size;
+  };
+  assert.equal(waits(), true);
+  t.mock.timers.tick(60_000);
+  assert.equal(waits(), false);
+});

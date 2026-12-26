@@ -22,6 +22,7 @@ export function read(key) {
 // woken for the list of terminals has to tell from that (tc-side/main.js).
 const wrote = (globalThis.tcWrote ??= { times: 0 });
 export const writes = () => wrote.times;
+export const startedAt = () => wrote.since;
 // One copy of each of ours does for every panel until one of them writes that key. A copy of all your answers takes 3ms, and going through
 // a new one 5 more, so while any write dropped them all, each line in the log had every panel copy everything again (2026-12-25). What's
 // read is never to be changed: it's everyone's. The tests and the kitchen sink hand out the value itself.
@@ -108,6 +109,8 @@ export function inDraw(draw, used = null) {
     using = was;
   }
 }
+// Has the draw under way woken by the next news of `key` (`tellReaders` in tell.js).
+export const usesNote = (key) => void using?.add(key);
 const once = (now) => () => {
   if (!under() || !held.drawn) return now();
   if (!held.has(now)) held.set(now, now());
