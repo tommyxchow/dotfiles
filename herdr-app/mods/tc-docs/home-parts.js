@@ -4,7 +4,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { changedDot } from "./shared/changed.js";
 import { figures } from "./shared/figures.js";
-import { textPx, twoLines, wordLines } from "./shared/lines.js";
+import { textPx } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights, lit, shy } from "./shared/motion.js";
 import { inRepo } from "./shared/projects.js";
@@ -126,15 +126,8 @@ export const rows = (pad, ...children) =>
 export const LINE = 28,
   LINE_PAD = 4;
 export const line = (t, id, onClick) => pressable(t, id, h_flex().h(LINE).flex_none().gap(10).items_center(), onClick);
-// Words that take a second line where one cuts them, for as long as `spare` has lines left (home-page.js), as { lines, cut }.
+// Words in lines of one height.
 export const WORDS = 20;
-export function spread(spare, text, size, room) {
-  const { rest, cut } = twoLines(text, size, room);
-  if (!rest || spare.left < 1) return { lines: [text], cut: Boolean(rest) };
-  spare.left--;
-  spare.used++;
-  return { lines: wordLines(text, size, room, 2), cut };
-}
 export const spreadOut = (lines) =>
   v_flex()
     .min_w(0)
