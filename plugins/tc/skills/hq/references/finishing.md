@@ -1,6 +1,6 @@
 # Finishing a task
 
-**Actions that need my yes run here, in your session**, since a worker can't trust a yes that another session relays. The worker prepares, I say yes to you, and you run it:
+**Actions that need my yes run here, in your session**, since a worker can't trust a yes that another session relays:
 
 - **Marking ready.** Have the worker run the `pr` skill's readiness check without flipping the draft, and report the PR's head commit. On my yes, confirm the head is still that commit and run `gh pr ready <pr url>`; a head that moved goes back for a fresh check.
 - **Merging.** Check that CI is green and the PR is out of draft, then run `gh pr merge <pr url>`, squashing unless the repo can't. Never merge a PR I haven't named. Then check the board's other open PRs with `gh pr view <url> --json mergeable`, and tell each conflicting worker to catch up with its base. `UNKNOWN` means check again shortly.
@@ -12,7 +12,7 @@
 
 **End a worker in the same turn you hear the lander has joined its branch**. A later question goes to its report in Activity, its doc or a fresh session. `--apply` ends it once it's sure the work is the lander's. The worktree and branch stay until the batch is on `main`.
 
-**Whoever lands a batch marks its asks live in the same turn**, with `activity ask <number> live "<what came of it>"` for each. When one changed something I look at in Herdr, add `--on <part>`, which puts a dot there. When a worker lands it, its brief names the numbers. After each install, `herdr-app status` shows no errors before you say it's live.
+**Whoever lands a batch marks its asks live in the same turn**, with `activity ask <number> live "<what came of it>"` for each. Add its best real before-and-after picture with `--link`, since Today shows it. Something with no look goes without, and nobody makes one up. When one changed something I look at in Herdr, add `--on <part>`, which puts a dot there. When a worker lands it, its brief names the numbers. After each install, `herdr-app status` shows no errors before you say it's live.
 
 The other hints:
 
@@ -20,7 +20,7 @@ The other hints:
 - **`pause`** ended a worker that only an open PR of its own kept. Nothing wakes you when that PR moves, so schedule a check of it every few hours. Mark its board line paused, with the archive path the script printed and the check's id, like `cron 3f2a`. When the wait ends, delete the check and start a fresh worker in the same checkout with that close as its brief.
 - **`check`** is yours to judge. End the worker when its PR merged, I dropped the task, or its result is pushed or saved and nothing routes back to it. Ask me first when its checkout holds uncommitted work that isn't a live session's, when its board line waits on me, or when you picked it up.
 
-To end one by hand, or when I say to close a session, which covers the session and nothing more, even when its worktree is clean:
+To end one by hand, or when I say to close a session, which covers nothing more, even when its worktree is clean:
 
 1. Run `quit.sh --look <t>` from this skill's folder on it and on each agent it started. When one prints `typed`, unsent words may wait in that input, or it can't be read, so stop here and tell me. Then read its close for anything it left running for someone else, like an editor or a server. Its own shell's processes die with it, so have it restart those with `hc run --bg --outlive-parent` first.
 2. Stop its child terminals (their `parent` in `hc ls --json` is the worker) and, in its own worktree with no live session in it, run `orphans.sh --end <its folder> <its pid> <its address> <the terminals you stopped>` from there, with the `pid` from `hc get <t> --json`.
@@ -49,7 +49,7 @@ The retro is a worker named `retro` in the dotfiles main checkout, started as `d
 
 **The retro's `cut` and `dispatch` picks go straight to one worker, without asking me**, each as a commit of its own. The worker's close opens with a plain line for each, with why and how to undo it. Once a cut is live it runs `node ~/.claude/skills/retro/overkill.mjs cut <the number's id, like tests> <commit> "<that line>"`, so later retros check that it held. What should bring down a number of `better.mjs` is noted there: `change <number> <commit> "<that line>"`, and a new rule or check `rule <commit> <times needed that day> "<pattern>" "<that line>"`. Relay only the `ask` picks.
 
-**Keep one Activity entry for it.** The retro's close made one, so change that one, by the id the first command prints, or `retro-<date>` when it prints nothing, as you relay the picks and as each fix goes live or I turn one down:
+**Keep one Activity entry for it**, the one its close made. Change it, by the id the first command prints, or `retro-<date>` when it prints nothing, as you relay the picks and as each fix goes live or I turn one down:
 
 ```sh
 jq -r 'select(.by == "retro" and any(.links[]?; endswith("/Retro 2026-12-21.md"))) | .id' ~/.local/state/activity/*.jsonl | head -1
