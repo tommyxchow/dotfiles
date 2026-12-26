@@ -80,11 +80,12 @@ import {
   placesOf,
   restSays,
   shippedAs,
-  stillSays,
   storiesBy,
   inSlices,
   under as underPlace,
+  wordsOn,
 } from "./shared/stories.js";
+import { dayRecap } from "./day-recap.js";
 import { EVENT_IN, UNDER, dayHeadline, placeHead, quietLine, storyEvents, storyKey, storyUnder } from "./story-rows.js";
 import { keeps } from "./keeps.js";
 import { Calendar, VIEWS_PX, titleFits, isView } from "./activity-calendar.js";
@@ -292,16 +293,29 @@ export class ActivityPage {
     const logged = yield* loggedBy(entries);
     return { names, stories, single, logged };
   }
-  // HQ's few words on a day, or null with none, or once the day has moved on from them.
-  saysOf(day, today) {
-    const summary = this.log.summaryOf(day, today);
-    return summary &&
-      stillSays(
-        summary,
-        this.told().stories.filter((one) => one.day === day),
-      )
-      ? summary
-      : null;
+  // The words that stand on a day, its recap or HQ's few, or null (wordsOn). A recap is of every project's work.
+  saysOf(day, today = dayOf(Date.now())) {
+    const { recap, ...few } = this.log.summaryOf(day, today) ?? {};
+    return wordsOn(
+      only() ? few : { ...few, recap },
+      this.told().stories.filter((one) => one.day === day),
+      day === today,
+    );
+  }
+  // A recap as it's drawn over that day's `rows`. Each highlight says what it leads to, and the one that leads to the very first row is left out,
+  // since that row is right under it.
+  recapOf(recap, rows) {
+    const { stories } = this.told(),
+      storyOf = ({ link }) => stories.find((one) => holds(one, link)),
+      isFirst = (story) => story === rows.find(({ row }) => row)?.row,
+      highlights = (recap.highlights ?? []).flatMap((one) => {
+        const story = storyOf(one);
+        // Its icon is what it leads to: a failure keeps its own, though its story ended well.
+        const kind = story?.entries.find(({ id }) => id === one.link)?.kind ?? story?.kind;
+        if (story) return isFirst(story) ? [] : [{ ...one, story: story.id, kind }];
+        return [/[/\\]/.test(one.link) ? one : { says: one.says }]; // One it doesn't know leads nowhere.
+      });
+    return { ...recap, highlights };
   }
   // The same as last worked out, and again soon when a session's project was learned since.
   told() {
@@ -711,6 +725,12 @@ export class ActivityPage {
     this.pick(null);
     this.goDay(at, cx);
   }
+  // From a highlight of the day's recap: its story in the list, or the doc or page it's of.
+  toHighlight({ link, story }, docs, cx) {
+    const its = story && this.told().stories.find((one) => holds(one, link));
+    if (its) this.toStory(its, cx);
+    else this.follow(link, docs, cx);
+  }
   toStory(story, cx) {
     this.latest();
     this.dayAt = this.asDay(story.at);
@@ -803,19 +823,24 @@ export class ActivityPage {
           ? lineDay([on, ...(older === null ? [] : [dayOf(older)])], line)
           : null;
     const rows = [...Map.groupBy(shown, (row) => dayOf(row.at)).entries()].flatMap(([day, those]) => {
-      const summary = byStory && those.length >= SUMS_UP && this.saysOf(day, today);
       const { fresh, seen: some } = divided(those, day === lined ? line : null);
       return [
         ...(searching ? [{ key: `day-${day}`, day: those[0].at, many: kind ? those.length : 0 }] : []),
-        ...(summary ? [{ key: `summary-${day}`, summary }] : []),
         ...(day === lined ? [...fresh.map(rowPart), { key: `since-${line}`, since: line }] : []),
         ...(byStory && some.length >= BUSY ? this.placed(day, some) : some.map(rowPart)),
       ];
     });
+    const words = byStory ? this.saysOf(on, today) : null,
+      summary = words?.recap
+        ? { recap: this.recapOf(words.recap, rows), day: on }
+        : shown.length >= SUMS_UP
+          ? words
+          : null;
+    if (summary) rows.unshift({ key: `summary-${on}`, summary });
     this.usual = usualIn(this, "activity", shown.map(projectIn));
     // Its parts from the top: the page's head, each day's heading, each entry, and its foot. The entries under a day go in
     // blocks, counted from its end so a new entry leaves the full ones as they are.
-    const isNone = !searching && !shown.length && this.log.entries.length > 0 && !this.coming(),
+    const isNone = !searching && !rows.length && this.log.entries.length > 0 && !this.coming(),
       none = isNone && this.noneSays(kind);
     const parts = [
       { key: "head" },
@@ -1128,7 +1153,14 @@ export class ActivityPage {
                       .w(column)
                       .h(LINE + 2 * ROW_PAD)
                   : part.summary
-                    ? dayHeadline(t, part.summary, column)
+                    ? part.summary.recap
+                      ? dayRecap(
+                          t,
+                          part.summary.recap,
+                          { column, time: tight ? 0 : TIME, day: part.summary.day },
+                          (one, cx) => this.toHighlight(one, docs, cx),
+                        )
+                      : dayHeadline(t, part.summary, column)
                     : part.key === "head"
                       ? head()
                       : end();

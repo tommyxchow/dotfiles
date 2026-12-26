@@ -37,7 +37,7 @@ export function weeksIn(start, now) {
 }
 
 // What a day came to, for the month and the week alike: { shipped, wrong, says, things }. `says` is what the day was about, in one sentence, from
-// its biggest story, or `said`, HQ's own few words on the day, and `things` are the next ones. What you asked for weighs the most, since that's what
+// its biggest story, or `words`, HQ's own few or the retro's recap of the day (wordsOn), and `things` are the next ones, or the recap's highlights. What you asked for weighs the most, since that's what
 // you remember a day by, though what came of it is said before what was only asked for. A commit's number or how CI goes means nothing days later, and what came of an ask has to stand alone, with
 // nothing it points back at.
 const CHATTER =
@@ -64,7 +64,12 @@ const bare = (words) => words.replace(/(?<!\.)\.$/, ""); // Some end in a full s
 const titleOf = (story) => oneSentence(story.kind === "wrong" ? shippedAs(shipsIn(story)[0]) : story.title);
 // Only until it has what a day shows. Every story's line was written out before, twice for some, and with a week of a busy log that took so long
 // that Herdr stopped it halfway, at half a second, and each draw of Activity began it again (2026-12-25).
-export function digestOf(entries, stories = [], said = "") {
+export function digestOf(entries, stories = [], words = null) {
+  const counts = { shipped: shippedIn(entries).length, wrong: entries.filter(({ kind }) => kind === "wrong").length };
+  if (words?.recap) {
+    const { theme, highlights = [] } = words.recap;
+    return { ...counts, says: bare(theme), things: highlights.map(({ says }) => says).slice(0, THINGS) };
+  }
   const told = stories
       .filter((story) => story.kind === "shipped" || story.kind === "done" || shipsIn(story).length > 0)
       .map((story) => ({ story, size: sizeOf(story) }))
@@ -72,12 +77,12 @@ export function digestOf(entries, stories = [], said = "") {
       .map(({ story }) => story),
     lines = new Set();
   // True once there's enough.
-  const add = (words) => {
-    const line = bare(oneSentence(words));
+  const add = (one) => {
+    const line = bare(oneSentence(one));
     if (line) lines.add(line);
     return lines.size > THINGS;
   };
-  if (!add(said)) {
+  if (!add(words?.now ?? "")) {
     const quiet = [];
     const isEnough = told.some((story) => {
       const news = newsOf(story);
@@ -88,11 +93,6 @@ export function digestOf(entries, stories = [], said = "") {
   }
   if (!lines.size && told.length) lines.add(bare(titleOf(told[0])));
   const [says = "", ...things] = lines;
-  return {
-    shipped: shippedIn(entries).length,
-    wrong: entries.filter(({ kind }) => kind === "wrong").length,
-    says,
-    things,
-  };
+  return { ...counts, says, things };
 }
 export const byDay = (entries) => Map.groupBy(entries, ({ at }) => dayOf(at));

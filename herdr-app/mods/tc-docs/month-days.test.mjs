@@ -125,10 +125,13 @@ test("HQ's own words on a day come first, and nothing is said twice", () => {
     { says, things } = digestOf(
       [],
       [one("Hold the menu still"), one("Hold the menu still"), one("Keep an invoice's first date")],
-      "The menus were redone. And more.",
+      { now: "The menus were redone. And more." },
     );
   assert.equal(says, "The menus were redone");
   assert.deepEqual(things, ["Hold the menu still", "Keep an invoice's first date"]);
+  const recap = { theme: "A day of menus.", highlights: ["One", "Two", "Three", "Four"].map((says) => ({ says })) },
+    told = digestOf([], [one("Hold the menu still")], { recap });
+  assert.deepEqual([told.says, told.things], ["A day of menus", ["One", "Two", "Three"]], "a recap says all of it");
 });
 
 test("a busy day's words are read only until it has what it shows", () => {

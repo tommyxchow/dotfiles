@@ -1,5 +1,5 @@
 // Activity by the week and by the month, beside its days (activity-page.js). A week says what each day was about in a few plain words, with a strip
-// of how busy its hours were at the right, or over them where there's no room. A press on a day unfolds who worked when, side by side, with dots for what shipped, went wrong and was decided.
+// of how busy its hours were at the right, or over them where there's no room. A press on a day goes to it, and one on its arrow or its hours unfolds who worked when, side by side, with dots for what shipped, went wrong and was decided.
 // activity-week.js and month-days.js work them out. A day's bars are one drawing with nothing to press in it, and what follows the pointer is a small view over it.
 
 import { div } from "gpui-kit";
@@ -12,8 +12,8 @@ import { clock, count, duration, longDay } from "./shared/format.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
 import { called, isHq } from "./shared/hq.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { ICON, TEXT, lookOf, mix } from "./shared/look.js";
-import { foldArrow, lit, lights, shy } from "./shared/motion.js";
+import { ICON, ROW, TEXT, lookOf, mix } from "./shared/look.js";
+import { foldArrow, lit, lights, more, shy } from "./shared/motion.js";
 import { only } from "./shared/projects.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { bar, fainter } from "./shared/skeleton.js";
@@ -270,6 +270,7 @@ export class Calendar {
         things,
         counts,
         quiet: !day.says,
+        goes: any,
         opens: day.bars.length > 0 || day.loose.length > 0,
         // What a tooltip says whole. The rest is right there already.
         cut: [
@@ -580,6 +581,7 @@ export class Calendar {
                     said.lead,
                     said.things,
                     said.counts,
+                    said.goes,
                     said.opens,
                     said.cut,
                     strip,
@@ -597,7 +599,10 @@ export class Calendar {
                 this.page.views.part(
                   t,
                   `week-${day.day}-hour`,
-                  (t) => this.hourTips(t, day, now),
+                  (t) =>
+                    this.hourTips(t, day, now)
+                      .cursor_pointer()
+                      .on_click(() => this.page.onPage((cx) => press(cx))),
                   div().absolute().left(hoursAt).top(said.over).w(HOURS_WIDE).h(LEAD_LINE),
                   {
                     // By what they say: an hour can have more in it and be no step busier.
@@ -652,15 +657,18 @@ export class Calendar {
         }),
       );
   }
-  // The arrows go from day to day and Enter opens the one they're on, while the page has the keyboard. Says whether it was one of those.
+  // The arrows go from day to day, Enter goes to the one they're on and Space unfolds it, while the page has the keyboard. Says whether it was one
+  // of those.
   key({ key: plain, keystroke = plain, is_held: isHeld }, cx) {
     const key = keystroke; // With what's held down beside it, so Ctrl and an arrow is another's.
     if (this.view !== "week" || !this.made) return false;
     const { days } = this.made,
       on = days.findIndex(({ day }) => day === this.keyed);
     if (key === "enter" || key === "space") {
-      if (on < 0 || !this.said.get(this.keyed)?.opens) return false;
-      if (!isHeld) this.unfold(this.theme, this.keyed, cx);
+      if (on < 0 || !this.said.get(this.keyed)?.[key === "enter" ? "goes" : "opens"]) return false;
+      if (isHeld) return true;
+      if (key === "enter") this.open(days[on].start, cx);
+      else this.unfold(this.theme, this.keyed, cx);
       return true;
     }
     if (key !== "up" && key !== "down") return false;
@@ -713,8 +721,9 @@ export class Calendar {
   }
   // A day at rest: its strip, its name, and what it was about.
   day(t, { day, start }, said, strip, { side, wide, room, narrow, beside, hoursAt, open, keyed, press, name }) {
-    const { lead, things, counts, quiet, opens, cut, over, tall } = said,
+    const { lead, things, counts, quiet, goes, opens, cut, over, tall } = said,
       id = `activity-day-${day}`,
+      to = `activity-to-${day}`,
       px = (hour) => Math.round((hour * wide) / 24),
       // Beside the words each hour is a mark of its own, and over them they run on in one line.
       marks = ({ from, to }) =>
@@ -730,9 +739,9 @@ export class Calendar {
       .absolute()
       .left(side - REACH)
       .top(over - 6)
-      .w(wide + 2 * REACH)
+      // Only what a press on it goes by: the hours beside it do something else.
+      .w(wide + 2 * REACH - (beside ? HOURS_WIDE + BESIDE : 0))
       .px(REACH)
-      .when(beside, (el) => el.pr(REACH + HOURS_WIDE + BESIDE))
       .when(keyed, (el) => el.bg(t.hover))
       .rounded(lookOf(t).corner)
       .py(6);
@@ -742,10 +751,10 @@ export class Calendar {
       .h(tall)
       .child(this.name(t, { day, start, name }, narrow, over))
       .child(
-        (opens
-          ? lit(t, id, words)
+        (goes
+          ? lit(t, to, words)
               .cursor_pointer()
-              .on_click(() => this.page.onPage((cx) => press(cx)))
+              .on_click(() => this.page.onPage((cx) => this.open(start, cx)))
           : words
         )
           // The strip beside them has a tooltip of its own.
@@ -762,7 +771,7 @@ export class Calendar {
                     .child(
                       line(words, LEAD, LEAD_LINE, quiet ? t.dim : t.foreground).when(!quiet, (el) => el.font_medium()),
                     )
-                    .when(opens && i === 0, (el) => el.child(foldArrow(t, id, open).text_color(lookOf(t).faint))),
+                    .when(opens && i === 0, (el) => el.child(this.arrow(t, id, open, press))),
                 ),
               )
               .when(things.length > 0, (el) =>
@@ -779,15 +788,7 @@ export class Calendar {
                     .child(line(counts, SMALL, COUNT_LINE, t.dim)),
                 ),
               )
-              .map(
-                tipOn(
-                  t,
-                  id,
-                  opens
-                    ? { title: open ? "Hide who worked when" : "Show who worked when", under: cut }
-                    : cut.join("\n"),
-                ),
-              ),
+              .map(tipOn(t, to, cut.join("\n"))),
           ),
       )
       .children(
@@ -798,6 +799,22 @@ export class Calendar {
             : [];
         }),
       );
+  }
+  // It does something else than the words it's in, so it's a button of its own, as tall as a target needs and no taller than its line looks.
+  arrow(t, id, open, press) {
+    return lit(t, id, h_flex(), more(t))
+      .size(ROW)
+      .mr(-(ROW - ICON) / 2)
+      .flex_none()
+      .justify_center()
+      .items_center()
+      .cursor_pointer()
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        this.page.onPage((cx) => press(cx));
+      })
+      .map(tipOn(t, id, open ? "Hide who worked when" : "Show who worked when"))
+      .child(foldArrow(t, id, open).text_color(lookOf(t).faint));
   }
   name(t, { day, start, name }, narrow, over) {
     const [month, number] = longDay(start).split(", ")[1].split(" ");
