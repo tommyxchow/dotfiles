@@ -131,7 +131,17 @@ import {
   summariesOf,
   weighed,
 } from "../herdr-app/shared/activity.js";
-import { LANES, LANES_FILE, laneIn, laneNamed, lanesFile, lanesFrom, movedTo } from "../herdr-app/shared/lanes.js";
+import {
+  EVERYDAY,
+  LANES,
+  LANES_FILE,
+  laneIn,
+  laneNamed,
+  lanesFile,
+  lanesFrom,
+  linkedIn,
+  movedTo,
+} from "../herdr-app/shared/lanes.js";
 import { clock, count, duration } from "../herdr-app/shared/format.js";
 import { middle, usualOf } from "../herdr-app/shared/ship-times.js";
 import { alike, sameChoice, sameQuestion } from "../herdr-app/shared/answer-text.js";
@@ -596,6 +606,12 @@ function ask(args, now = Date.now()) {
   if (was) change(was, { ...(stands && { ask: stands }), ...(numbered && title && { title }), ...said });
   if (old) change(old, { ask: "dropped", more: `Replaced by ask ${own}` });
   console.log(own);
+  // One noted down for someone else has only what it's told. A session's own is of the folder it's in, or of none.
+  const isFor = values.by !== undefined || me?.labels?.["tc.agent"] === "hq";
+  if (!was && !project && isFor && !linkedIn(said) && !(by && repoOf(by, linesIn(dayTexts(logDir())))))
+    console.error(
+      `activity: ask ${own} is in ${EVERYDAY}, since nothing says its project. For another: activity ask ${own} --project <repo>`,
+    );
 }
 // The repo a session last closed in. HQ has a hand in all of them, so what it did in one says nothing.
 const repoOf = (by, lines) =>

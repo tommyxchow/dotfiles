@@ -4147,6 +4147,23 @@ test("a request keeps the project of the session that wrote it down, and one sai
   assert.match(cli(["ask"], { home }).stdout, /Sort the list by date \| in shop/);
 });
 
+test("a new request HQ notes down that says no project tells how to give it one", () => {
+  const home = temp(),
+    ask = (...args) => cli(["ask", ...args], { home, cwd: checkout("shop") });
+  const said = ask("Move the hills", "--by", "hq");
+  assert.equal(said.stdout, "1\n", "what reads its number still does");
+  assert.match(said.stderr, /^activity: ask 1 is in Everyday, .*activity ask 1 --project <repo>\n$/);
+  cli(["add", "shipped", "Totals add up", "--by", "totals"], { home });
+  for (const more of [
+    ["--by", "hq", "--project", "dotfiles"],
+    ["--by", "hq", "--project", "everyday"],
+    ["--by", "hq", "--on", "home"],
+    [], // A session's own is of the repo it's in.
+  ])
+    assert.equal(ask(`Sort it ${more.join(" ")}`, ...more).stderr, "", more.join(" "));
+  assert.equal(ask("1", "working", "--by", "hq").stderr, "", "only as it's new");
+});
+
 test("one word puts a request in another lane, and that's no news of it", () => {
   const home = temp(),
     ask = (...args) => cli(["ask", ...args], { home, cwd: checkout("shop") });
