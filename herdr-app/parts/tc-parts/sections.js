@@ -800,7 +800,7 @@ const FLOATS = {
           title: "Pull request #12",
           rows: [
             { label: "Review", value: "approved", color: t.finished_words, icon: "mods/tc-side/check-bold.svg" },
-            { label: "CI", value: "failed", color: t.error_words, icon: "mods/tc-side/circle-x.svg" },
+            { label: "CI", value: "failed", color: t.wrong, icon: "mods/tc-side/circle-x.svg" },
           ],
         }),
       ],
