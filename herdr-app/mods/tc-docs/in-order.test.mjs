@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, nested, find, findAll, style } from "../../test/fake-host.mjs";
+import { host, loadMod, nested, find, findAll, style, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -25,19 +25,20 @@ const DOCS = {
 };
 const UNREAD = ["New one", "New two"];
 
-async function open() {
+async function open(more = {}) {
+  const docsHere = { ...DOCS, ...more };
   const at = Date.now() - 1000;
   host.reset({
     appHome: tempFolder("docs-order-"),
     window: { platform: "windows", visible: true },
     exec: async () => ({
       code: 0,
-      stdout: Object.entries(DOCS)
+      stdout: Object.entries(docsHere)
         .map(([name, [body, days]]) => `${at - days * DAY} ${body.length} ${HOME}/docs/${name}`)
         .join("\n"),
       stderr: "",
     }),
-    readTextFile: async (path) => DOCS[path.slice(`${HOME}/docs/`.length)]?.[0] ?? null,
+    readTextFile: async (path) => docsHere[path.slice(`${HOME}/docs/`.length)]?.[0] ?? null,
     hc: async () => ({ code: 0, stdout: "", stderr: "" }),
   });
   const later = [];
@@ -62,8 +63,8 @@ async function open() {
   docs.init(null, cx);
   docs.born = Infinity;
   docs.pieces.ahead = Infinity;
-  for (let i = 0; i < 60 && docs.docs?.length !== Object.keys(DOCS).length; i++) await settle();
-  assert.equal(docs.docs?.length, Object.keys(DOCS).length);
+  for (let i = 0; i < 60 && docs.docs?.length !== Object.keys(docsHere).length; i++) await settle();
+  assert.equal(docs.docs?.length, Object.keys(docsHere).length);
   Object.assign(docs, { width: 1400, height: 2000 });
   const doc = (title) => docs.docs.find((one) => one.title === title);
   for (const title of UNREAD) store.markUnread(doc(title));
@@ -258,17 +259,56 @@ test("after a press into another section its name shows over the bar for a momen
   assert.equal(p.docs.said.now, null, "the same one");
 });
 
-test("the arrows are on one spot whichever doc is up, and a pane too narrow for them has none", async () => {
-  const p = await open(),
-    spots = () => ["turn-back-bar", "turn-on-bar"].map((id) => style(p.at(id), "left"));
-  p.docs.show(p.doc("Ask one").key, p.cx);
-  const at = spots();
-  p.docs.show(p.doc("New one").key, p.cx);
-  assert.deepEqual(spots(), at);
-  p.docs.setWide(p.docs.doc(), true);
-  assert.deepEqual(spots(), at);
+test("the arrows cover no words and are as far from them on both sides, in every pane with room for them", async () => {
+  const p = await open({
+      "listed/plan.md": [
+        "# Listed\n\nVerdict: good, nothing for you.\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc",
+        6,
+      ],
+    }),
+    spots = () =>
+      ["turn-back-bar", "turn-on-bar"].map((id) => {
+        const el = p.at(id);
+        return el && { left: style(el, "left"), wide: style(el, "w") };
+      });
+  let lists = 0;
+  for (const [title, height] of [
+    ["New one", 2000],
+    ["Listed", 2000],
+    ["Listed", 220],
+  ])
+    for (const wide of [false, true])
+      for (const width of [2400, 1470, 1110, 735, 600]) {
+        p.docs.show(p.doc(title).key, p.cx);
+        Object.assign(p.docs, { width, height });
+        p.docs.setWide(p.docs.doc(), wide);
+        const { left, column, outlined, list } = p.docs.across(p.docs.doc()),
+          [back, on] = spots(),
+          says = `${title}, ${width} × ${height}${wide ? ", its text too" : ""}`;
+        lists += outlined;
+        assert.ok(back && on, says);
+        assert.ok(back.left >= 0 && back.left + back.wide < left, says);
+        assert.equal(left - back.left - back.wide, on.left - left - column, says);
+        assert.ok(on.left + on.wide < (outlined && height < 300 ? list : width), says);
+        if (title === "Listed" && width === 1110 && !wide)
+          assert.equal(left - back.left - back.wide, height > 300 ? 16 : 4, says);
+      }
+  assert.ok(lists > 3);
   p.docs.width = 340;
   assert.deepEqual([p.at("turn-back"), Boolean(p.at("to-top"))], [null, true]);
+});
+
+test("a doc ends in the one the right arrow goes to, unless it still asks something or is the last", async () => {
+  const p = await open();
+  p.docs.show(p.doc("Ask one").key, p.cx);
+  assert.equal(p.at("next-doc"), null, "its bar has the way on");
+  p.docs.show(p.doc("New one").key, p.cx);
+  const next = p.docs.around(p.docs.doc()).on.doc;
+  assert.equal(text(p.at("next-doc")), `Next${next.title}`);
+  await p.click("next-doc");
+  assert.equal(p.docs.doc().key, next.key);
+  while (p.docs.around(p.docs.doc()).on) await p.click("turn-on");
+  assert.equal(p.at("next-doc"), null);
 });
 
 test("an update in the middle goes on in the same order", async () => {

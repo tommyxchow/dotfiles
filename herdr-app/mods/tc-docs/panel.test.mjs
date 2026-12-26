@@ -800,7 +800,7 @@ test("the bar is the same row from the top of a doc to its end, with Close at it
     });
     assert.deepEqual(seen, [1, 1, 1, 1], `${width} wide`);
   }
-  // In a pane with room for one row and no more, Close is the last to go.
+  // In a pane with room for one row and no more, the square and Close are the last to go.
   docs.height = 300;
   const short = (width) => {
     docs.width = width;
@@ -809,8 +809,9 @@ test("the bar is the same row from the top of a doc to its end, with Close at it
   assert.deepEqual([700, 380, 250].map(short), [
     [true, true],
     [true, true],
-    [true, false],
+    [false, true],
   ]);
+  assert.ok(find(draw(), "highlights"));
   docs.height = 900;
   // What it says of the changes gives way before Close does.
   const says = (width) => {

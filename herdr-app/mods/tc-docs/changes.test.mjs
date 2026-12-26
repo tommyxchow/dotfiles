@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadMod } from "../../test/fake-host.mjs";
+import { find, loadMod, style, theme } from "../../test/fake-host.mjs";
 
-const { stopsIn, barAt } = await loadMod("tc-docs/changes.js");
+const { stopsIn, barAt, ChangesBar } = await loadMod("tc-docs/changes.js");
 // "2" and "3" are headings of those levels and "." is a paragraph; a "!" after one says it changed.
 const doc = (drawn) => {
   const parts = drawn.match(/[23.]!?/g);
@@ -37,5 +37,26 @@ test("the arrows go to the nearest change off the screen, until one is stepped t
       [1, 0, 2],
       [3, 2, -1],
     ],
+  );
+});
+
+test("once all changes were seen the bar takes no more room than its words, and until then it holds it for its longest", () => {
+  const bar = new ChangesBar(),
+    now = { stops: four, at: -1, next: 1, back: -1 };
+  const room = (seen) => {
+    const { el } = bar.row(theme(), now, {
+        read: null,
+        room: 900,
+        go: () => {},
+        seen,
+        turn: () => {},
+      }),
+      words = find(el, "changes-words");
+    return style(words, "min_w");
+  };
+  assert.ok(room(() => true) < room(() => false) - 40, `${room(() => true)} and ${room(() => false)}`);
+  assert.equal(
+    room((stop) => stop === four[0]),
+    room(() => false),
   );
 });

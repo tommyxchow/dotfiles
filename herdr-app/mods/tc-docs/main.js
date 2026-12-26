@@ -535,6 +535,7 @@ const COLUMN = 720,
   TEXT = TEXT_WIDTH,
   OUTLINE = 220,
   OUTLINE_GAP = 44,
+  LISTED_TALL = 36, // One of its rows, with the gap to the next.
   OUTLINE_AWAY = 240, // The most a wide picture gets before the list.
   LOOKED_AT = 1120, // As wide as our pictures are laid out for (uat's picture.mjs). In a doc to look at one is this wide even where it's then too tall to be seen whole.
   SPREAD = 1440; // The most a picture gets there, in a very wide pane.
@@ -633,12 +634,12 @@ const PICTURES_MS = 270; // Between two draws for pictures that come in.
 const STAYS = 15, // Looks for its pane, five a second.
   HANDOFF_MS = 10000,
   SOON = 1000; // How long what was asked for is waited for, and how long its tab takes to come to the front.
-// An arrow beside a doc's bar: as wide as it's tall, and how much it takes with the gap to the bar. TURN_EDGE is how far the two are from a narrow
-// pane's edge, clear of the scroll bar. With less than TURN_LEAST left between them the bar would need a second row, so it gets their room.
+// An arrow beside a doc's text: as wide as it's tall, as far from the words as TURN_GAP where there's room, and clear of what's on its other side, the
+// scroll bar or the list of sections, by TURN_EDGE. In narrow margins it's slimmer and closer, and under TURN_LEAST there is none.
 const TURN = FLOAT_TALL,
-  TURN_ROOM = TURN + 8,
+  TURN_GAP = 16,
   TURN_EDGE = 12,
-  TURN_LEAST = 340;
+  TURN_LEAST = 28;
 const READY_PICTURES = 3; // Of the docs beside the open one, about as many as a first screenful has.
 const NEXT_MOST = 340; // The most the button after the last answer takes, with its doc's title in it.
 
@@ -2650,18 +2651,29 @@ export default class Docs extends View {
       }
     });
   }
-  // Where a doc's bar and the arrows beside it are. It goes by the pane alone and not by the doc, so an arrow is under your pointer at each press.
-  // In a pane too narrow for them the bar is over the text's column.
-  foot(across) {
-    const span = Math.min(TEXT + 2 * TURN_ROOM, this.width - 2 * TURN_EDGE),
-      column = span - 2 * TURN_ROOM,
-      left = Math.round((this.width - span) / 2);
-    if (column < TURN_LEAST) return { left: across.left, column: across.column };
-    return { left: left + TURN_ROOM, column, turns: { back: left, on: left + span - TURN } };
+  // Where a doc's bar and the arrows beside it are: the bar in the middle of the text's column, and the arrows in the margins, as far from the
+  // words on both sides, so they never cover any. In a pane with no margins to speak of there are none, and the keys and `nextRow` go on.
+  foot(across, doc) {
+    const { left, column, outlined, list } = across,
+      end = left + column,
+      room = Math.min(left, (outlined && this.isListLow(doc) ? list : this.width) - end) - TURN_EDGE,
+      wide = Math.min(TURN, room - 4),
+      gap = Math.min(TURN_GAP, room - wide),
+      taken = Math.min(TEXT, column);
+    return {
+      left: left + Math.round((column - taken) / 2),
+      column: taken,
+      turns: wide < TURN_LEAST ? null : { back: left - gap - wide, on: end + gap, wide },
+    };
+  }
+  // Whether the list of sections can come down to where the arrows are, with all of its parts open.
+  isListLow(doc) {
+    const rows = doc.blocks.filter(({ kind }) => kind === "h2" || kind === "h3").length;
+    return this.top() + (rows + 1) * LISTED_TALL > this.height - FLOAT_UP - TURN - LISTED_TALL;
   }
   // The arrows, each a small bar of its own at the end of the doc's.
   turns(t, doc) {
-    const { turns } = this.foot(this.across(doc)),
+    const { turns } = this.foot(this.across(doc), doc),
       around = turns && this.around(doc);
     if (!around) {
       this.comments.covered = false; // Herdr doesn't say the pointer left one that went.
@@ -2695,12 +2707,39 @@ export default class Docs extends View {
             (cx) => this.turnTo(way, cx, true), // Any press on it counts, however close to the last: it's an arrow still.
             tip,
             floatCorner(t),
-          ),
+          ).when(turns.wide < TURN, (e) => e.w(turns.wide - 2 * FLOAT_PAD - 2)),
         ],
-        { left: back ? turns.back : turns.on, width: TURN },
+        { left: back ? turns.back : turns.on, width: turns.wide },
       ).on_hover(covers);
     };
     return [one(-1, around.back), one(1, around.on)];
+  }
+  // After a doc's last line, the one the right arrow goes to, so you can read on from there. Not while the doc asks something, since the bar has
+  // the way on then.
+  nextRow(t, doc, column) {
+    const next = !needsYou(doc, this.kept()) && this.around(doc)?.on;
+    if (!next) return [];
+    return [
+      h_flex()
+        .w(column)
+        .pt(40)
+        .child(
+          lit(t, "next-doc", h_flex(), more(t))
+            .min_w(0)
+            .max_w(column + 16)
+            .mx(-8)
+            .px(8)
+            .py(6)
+            .gap(8)
+            .items_center()
+            .cursor_pointer()
+            .text_size(TEXT_PX)
+            .on_click((_e, cx) => this.turnTo(1, cx, true))
+            .child(div().flex_none().text_color(t.dim).child("Next"))
+            .child(div().min_w(0).truncate().font_medium().text_color(t.foreground).child(next.doc.title))
+            .child(svg("mods/tc-docs/chevron-right.svg").size(ICON_PX).flex_none().text_color(t.dim)),
+        ),
+    ];
   }
   // Beside what was just sent, where your hand is by then: the way on, saying where it goes in the room there is. Null with
   // nowhere to go, and `last` once no doc at all is left that needs you.
@@ -8755,7 +8794,8 @@ export default class Docs extends View {
                           motion: this.motion,
                         })
                       : [],
-                  ),
+                  )
+                  .children(this.nextRow(t, doc, column)),
               )
               .child(div().h(this.after(doc)).flex_none()),
           )
@@ -8770,11 +8810,11 @@ export default class Docs extends View {
   // The one bar of a doc, at the page's foot on every doc, short or long, so it's always on the same spot. It's there as
   // long as the doc is, and changes with what they're at: reading, it's only its two tools, a comment on the whole doc and back to the top. Then the way through what changed (`now`) and
   // your answers come after those, on one row where they fit and else one over the other. While that comment is written, the box for it is all of the bar.
-  // It's in the middle of the pane between the two arrows, whichever doc is up.
+  // It's in the middle of the text, between the two arrows.
   floats(t, doc, now, across) {
     const writes = this.comments.onAll(doc);
     if (this.height > 0 && this.height < FLAT && !writes) return [];
-    const { left, column } = this.foot(across),
+    const { left, column } = this.foot(across, doc),
       room = column - 2 * FLOAT_PAD - 2,
       was =
         this.floated.key === doc.key

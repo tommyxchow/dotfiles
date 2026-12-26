@@ -204,7 +204,7 @@ export class ChangesBar extends Stepper {
       n = stops.length,
       left = seen ? stops.filter((one) => !seen(one)).length : n;
     const when = ` since ${since(read)}`,
-      all = `All ${thousands(n)} seen`,
+      all = n > 1 ? `All ${thousands(n)} seen` : "Seen",
       more = (i) => `${thousands(i)} not seen yet`,
       of = (i) => `${thousands(i)} of ${thousands(n)}`,
       named = (i, what) => (kind ? `${of(i)} · ${what}` : of(i) + when);

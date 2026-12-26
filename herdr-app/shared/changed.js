@@ -54,7 +54,7 @@ export function changedDot(t, part, still = false) {
     .child(look);
 }
 
-// The switch for showing what changed in a doc, under its title: a square in the color of what's tinted, filled while it is.
+// The switch for showing what changed in a doc, in the bar at its foot: a square in the color of what's tinted, filled while it is.
 export const switchTip = (shows) => (shows ? "Hide what changed" : "Show what changed");
 export const switchMark = (t, shows) =>
   div()

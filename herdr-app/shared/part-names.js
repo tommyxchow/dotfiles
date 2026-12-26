@@ -322,6 +322,7 @@ export const PARTS = {
     "to-*": "A doc: jump to a part from the outline",
     "to-top": "A doc: back to the top",
     "turn-back": "A doc: the one before it in the list",
+    "next-doc": "A doc: the next one, after its last line",
     "turn-on": "A doc: the one after it in the list",
     contents: "A doc: On this page",
     "contents-back": "A doc: close On this page",
