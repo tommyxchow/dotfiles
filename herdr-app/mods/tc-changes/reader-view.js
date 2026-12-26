@@ -34,14 +34,14 @@ import { imageCopier, pictureIn, waits } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, day, momentTip, thousands } from "./shared/format.js";
 import { drawnPx, folderIn, textPx } from "./shared/lines.js";
-import { hung, iconButton, textButton } from "./shared/buttons.js";
+import { LOW, hung, iconButton, textButton } from "./shared/buttons.js";
 import { lendTo, reads, sizeAs } from "./shared/carry-on.js";
 import { columnOf } from "./shared/width-switch.js";
 import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
 import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { floatBar, floatCorner, floatSteps } from "./shared/float-bar.js";
-import { TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
+import { TEXT, ROW, ICON, UI_FONT, lookOf, shortCorner } from "./shared/look.js";
 import { bar, block, fainter } from "./shared/skeleton.js";
 import { foldArrow, gapArrow, lights, putOut } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
@@ -1600,16 +1600,16 @@ export class Reader {
             .id(`part-${item.key}`)
             .ml(-6)
             .px(6)
-            .h(24)
+            .h(LOW)
             .gap(8)
             .min_w(0)
             .items_center()
-            .rounded(lookOf(t).corner)
+            .rounded(shortCorner(t, LOW))
             .cursor_pointer()
             .text_size(TEXT)
             .text_color(t.dim)
             .map(tipOn(t, `part-${item.key}`, "Open in List"))
-            .map(lights(t, `part-${item.key}`))
+            .map(lights(t, `part-${item.key}`, { radius: shortCorner(t, LOW) }))
             .hover((s) => s.text_color(t.foreground))
             .on_click((_e, cx) => open(cx))
             .child(div().flex_none().child(`Line ${item.line}`))

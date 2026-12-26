@@ -8,7 +8,7 @@ import { openDoc } from "./shared/docs-open.js";
 import { figures } from "./shared/figures.js";
 import { day, duration } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, TEXT, lookOf } from "./shared/look.js";
+import { ICON, TEXT, lookOf, shortCorner } from "./shared/look.js";
 import { lightsWords, lit } from "./shared/motion.js";
 import { projectOf } from "./shared/projects.js";
 import { sinceOf, whereIn } from "./shared/steps-view.js";
@@ -280,7 +280,7 @@ function headings(t, columns, sort, pick) {
               ]
             : [];
         return cell(column).child(
-          lit(t, `agents-sort-${id}`, h_flex())
+          lit(t, `agents-sort-${id}`, h_flex(), { radius: shortCorner(t, 24) })
             .h(24)
             .mx(-6)
             .px(6)

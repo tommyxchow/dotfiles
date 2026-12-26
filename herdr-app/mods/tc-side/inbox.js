@@ -154,7 +154,7 @@ import {
   shutPicture,
   wentForPaste,
 } from "./shared/ask-picture.js";
-import { faced, iconButton, isTwice, textButton } from "./shared/buttons.js";
+import { faced, iconButton, isTwice, lowButton, textButton } from "./shared/buttons.js";
 import { pressOf, pressedOn, stands, turnedDown } from "./shared/meant.js";
 import { isSameWords } from "./shared/read-words.js";
 import { forChat } from "./shared/for-chat.js";
@@ -171,7 +171,7 @@ import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
 import { pastes } from "./shared/paste.js";
 import { goalOf } from "./work.js";
-import { TEXT, ROW, ICON, lookOf, nested } from "./shared/look.js";
+import { TEXT, ROW, ICON, lookOf, nested, shortCorner } from "./shared/look.js";
 import {
   Motion,
   NEXT,
@@ -4065,7 +4065,7 @@ export class Inbox {
   // what went, and as wide, so nothing moves. A board's question goes to HQ whoever asked it, which its tooltip says. A row's is
   // flat while two or more wait, since the heading's sends them all.
   sendButton(t, id, of, { label = SEND, sending = false, card = null, tip = null, tall = SEND_PX } = {}) {
-    const radius = nested(lookOf(t).corner, SEND_GAP),
+    const radius = shortCorner(t, tall),
       parts = this.takes(of),
       { along, alone } = this.talks(parts, of),
       to = parts[0]?.[0].to ?? alone[0]?.to;
@@ -4641,15 +4641,14 @@ export class Inbox {
   }
   // Ends a row there.
   backButton(t, name, ask) {
-    return textButton(`aside-back-${name}`, "Bring back", t, (cx) => {
+    const back = (cx) => {
       takeBack(namesOfAsked(ask));
       this.asOf = null;
       this.sayRests();
       this.turned();
       cx.notify();
-    })
-      .h(ROW_SEND_PX)
-      .my((LINE_PX - ROW_SEND_PX) / 2);
+    };
+    return lowButton(`aside-back-${name}`, "Bring back", t, back, false, ROW_SEND_PX).my((LINE_PX - ROW_SEND_PX) / 2);
   }
   // A way on under the rows, its words in line with theirs.
   quietRow(t, id, words, go, arrow = null) {
