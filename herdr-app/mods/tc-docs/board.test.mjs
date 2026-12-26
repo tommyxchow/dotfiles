@@ -442,14 +442,14 @@ const today = (page) => [
 ];
 
 test("what came of a request is said once, as that request, and the rest that went live is beside it", async () => {
-  const { aloneIn } = await loadMod("tc-docs/asked-landed.js"),
+  const { landedOn } = await loadMod("../shared/landed.js"),
     entries = [
       live("s1", "nav", "The menu stays", HOUR),
       live("s2", "nav", "A test for it", 4 * HOUR),
       live("s3", "pay", "Refunds go out", 2 * HOUR),
       live("s4", "hq", "The board landed", 3 * HOUR),
     ],
-    alone = (...asks) => aloneIn(entries, asks).map(({ entry }) => entry.id);
+    alone = (...asks) => landedOn(entries, asks).alone.map(({ entry }) => entry.id);
   assert.deepEqual(alone(), ["s1", "s2", "s3", "s4"]);
   assert.deepEqual(alone(want(1, "live", 0.9 * HOUR, { by: "nav", went: Date.now() - 0.9 * HOUR })), [
     "s2",
@@ -462,11 +462,11 @@ test("what came of a request is said once, as that request, and the rest that we
 });
 
 test("only a request that went live today takes what went live today", async () => {
-  const { aloneIn } = await loadMod("tc-docs/asked-landed.js"),
+  const { landedOn } = await loadMod("../shared/landed.js"),
     // Noon is the hour here (test/midday.mjs).
     entries = [live("s1", "nav", "Update the packages", 2 * HOUR)],
     alone = (stands, ago, more = {}) =>
-      aloneIn(entries, [want(1, stands, ago, { by: "nav", went: Date.now() - ago, ...more })]).map(
+      landedOn(entries, [want(1, stands, ago, { by: "nav", went: Date.now() - ago, ...more })]).alone.map(
         ({ entry }) => entry.id,
       );
   assert.deepEqual(alone("live", 1 * HOUR), [], "marked live an hour after its work was");
@@ -481,9 +481,9 @@ test("only a request that went live today takes what went live today", async () 
 });
 
 test("a change two sessions closed on is the request's all the same", async () => {
-  const { aloneIn } = await loadMod("tc-docs/asked-landed.js"),
+  const { landedOn } = await loadMod("../shared/landed.js"),
     entries = [live("s1", "hq", "The menu stays", HOUR), live("s2", "nav", "The menu stays", 2 * HOUR)];
-  assert.deepEqual(aloneIn(entries, [want(1, "live", HOUR, { by: "nav", went: Date.now() - HOUR })]), []);
+  assert.deepEqual(landedOn(entries, [want(1, "live", HOUR, { by: "nav", went: Date.now() - HOUR })]).alone, []);
 });
 
 test("Finished today has the newest few of all that went live, and the rest is in Activity", async () => {

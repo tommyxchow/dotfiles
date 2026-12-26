@@ -12,8 +12,10 @@ import { tipOn } from "./tip.js";
 export const CHANGED = "tc.changed",
   SEEN = "tc.changed.seen";
 const KEPT = 40,
-  NEW = 8,
   HIT = 24;
+// The dot on what's new, wherever one is.
+export const NEW = 8;
+export const unreadDot = (t) => div().size(NEW).flex_none().rounded_full().bg(t.unread);
 
 const seen = () => shared(SEEN) ?? [];
 export const changesNow = ({ asks, entries }) => changesIn(asks, seen(), entries);
@@ -29,7 +31,7 @@ export const changeKey = (part) => changeOn(part)?.key ?? "";
 export function changedDot(t, part, still = false) {
   const one = changeOn(part);
   if (!one) return null;
-  const look = div().size(NEW).flex_none().rounded_full().bg(t.unread);
+  const look = unreadDot(t);
   if (still) return look;
   const id = `changed-${part}`;
   return h_flex()

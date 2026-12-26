@@ -78,7 +78,7 @@ import {
   tickBox,
   toggleButton,
 } from "./shared/buttons.js";
-import { CHANGED, changedDot, switchMark } from "./shared/changed.js";
+import { CHANGED, changedDot, switchMark, unreadDot } from "./shared/changed.js";
 import { LETTER, SMALL_LETTER, letterBox } from "./shared/choice-letter.js";
 import { BUBBLE, WORDS, commentBox, commentRow, removedWords } from "./shared/comments.js";
 import { answersStory, choiceRow } from "./shared/decided-view.js";
@@ -1216,6 +1216,7 @@ const ROWS = {
       setShared(CHANGED, { parts: { key: "parts", title: "Rows stay put", at: ago(90), picture: null, entry: null } });
       return [
         ["After a heading", h_flex().h(28).gap(6).items_center().child(words("Docs")).child(changedDot(t, "parts"))],
+        ["On a row", h_flex().h(28).gap(6).items_center().child(words("Remember the filter")).child(unreadDot(t))],
       ];
     }),
     part("Meters", (t) =>
