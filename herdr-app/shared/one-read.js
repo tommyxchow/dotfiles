@@ -22,22 +22,39 @@ export function read(key) {
 // woken for the list of terminals has to tell from that (tc-side/main.js).
 const wrote = (globalThis.tcWrote ??= { times: 0 });
 export const writes = () => wrote.times;
-// One copy of each of ours does for every panel until one of them writes anything, which is every ten seconds or so. A copy of all your
-// answers takes 3ms, and a window nobody touched made fifteen of them a second (2026-12-24). So what's read is never to be changed: it's
-// everyone's. Two seconds at most, for a write that wasn't counted. The tests and the kitchen sink hand out the value itself.
-const COPY_MS = 2000,
-  copies = (wrote.copies ??= new Map());
+// One copy of each of ours does for every panel until one of them writes that key. A copy of all your answers takes 3ms, and going through
+// a new one 5 more, so while any write dropped them all, each line in the log had every panel copy everything again (2026-12-25). What's
+// read is never to be changed: it's everyone's. The tests and the kitchen sink hand out the value itself.
+// Another script engine's writes aren't counted here. Herdr has two only while it swaps in a fresh one, whose panels start as the old ones
+// save what they had, so for its first minute a copy lasts two seconds. The rest of the time it's half a minute, in case.
+const COPY_MS = 30_000,
+  SWAP_MS = 60_000,
+  SWAP_COPY_MS = 2000,
+  copies = (wrote.copies ??= new Map()),
+  by = (wrote.by ??= new Map()); // How often each key was written, and `wrote.named` how often any was.
+wrote.named ??= 0;
+wrote.since ??= Date.now();
+// Code from before an update can go on for a while and only counts its writes, so one of those drops every copy, as it did then.
+const stamp = (key) => `${by.get(key) ?? 0} ${wrote.times - wrote.named}`;
 function copyOf(key) {
   if (shared.isItself || !key.startsWith("tc.")) return shared(key);
   const now = Date.now(),
-    kept = copies.get(key);
-  if (kept?.times === wrote.times && now >= kept.at && now - kept.at < COPY_MS) return kept.value;
+    kept = copies.get(key),
+    old = now - wrote.since;
+  if (
+    kept?.stamp === stamp(key) &&
+    now >= kept.at &&
+    now - kept.at < (old >= 0 && old < SWAP_MS ? SWAP_COPY_MS : COPY_MS)
+  )
+    return kept.value;
   const value = shared(key);
-  copies.set(key, { value, times: wrote.times, at: now });
+  copies.set(key, { value, stamp: stamp(key), times: wrote.times, at: now }); // `times` is for that older code.
   return value;
 }
 export function setShared(key, value) {
   wrote.times++;
+  wrote.named++;
+  by.set(key, (by.get(key) ?? 0) + 1);
   // For the lag watch, which empties it (stalls.js). Only the kind, since that goes in a log, and a folder's path or a layout's name can follow.
   (wrote.keys ??= new Set()).add(/^(?:\[")?([a-z]+(?:[.-][a-z]+)*)/i.exec(key)?.[1] ?? "another");
   setNow(key, value);

@@ -140,8 +140,9 @@ test("what several parts of a draw each work out is worked out once for it, and 
   assert.deepEqual([inDraw(() => [ask(), ask()]), inDraw(ask), ask(), oneRead(ask)], [[1, 1], 2, 3, 4]);
 });
 
-test("a copy of what's shared serves every panel until something is written, or for two seconds", async (t) => {
+test("a copy of what's shared serves every panel until that is written, or for half a minute", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  delete globalThis.tcWrote; // A fresh engine.
   let copied = 0;
   const all = { "tc.a": { n: 1 }, "tc.b": { n: 1 }, layout: "tc" };
   const start = async () => {
@@ -167,19 +168,31 @@ test("a copy of what's shared serves every panel until something is written, or 
     }
   };
   assert.equal(times(looks), 1);
-  // A write anywhere, of anything, and the next look has it, also in the middle of a stretch.
+  // A write of it anywhere, and the next look has it, also in the middle of a stretch. One of something else is nothing to it.
   other.write("tc.a", { n: 3 });
   assert.equal(times(looks), 1);
   one.setShared("tc.b", { n: 2 });
-  assert.equal(times(looks), 1);
+  assert.equal(times(looks), 0);
+  assert.equal(other.read("tc.b").n, 2);
   one.oneRead(() => {
     one.read("tc.a");
     one.write("tc.a", { n: 4 });
     assert.equal(one.read("tc.a").n, 4);
   });
-  // One that nobody counted.
+  // One by the code from before an update, which only counts them.
   all["tc.a"] = { n: 5 };
+  globalThis.tcWrote.times++;
+  assert.equal(times(looks), 1);
+  // One that nobody counted, as another engine closes in this one's first minute, and one later.
+  all["tc.a"] = { n: 7 };
   t.mock.timers.tick(2000);
+  assert.equal(times(looks), 1);
+  t.mock.timers.tick(60_000);
+  assert.equal(times(looks), 1);
+  t.mock.timers.tick(29_000);
+  assert.equal(times(looks), 0);
+  all["tc.a"] = { n: 8 };
+  t.mock.timers.tick(1000);
   assert.equal(times(looks), 1);
   // A clock that was set back.
   all["tc.a"] = { n: 6 };

@@ -89,7 +89,7 @@ export class Checks {
   }
   tell(ask, to, who, cx, now, before) {
     const { number, did } = ask;
-    // Asked afresh, as a copy can be two seconds old and another window may have begun meanwhile.
+    // Asked afresh, as a copy can be half a minute old and another window may have begun meanwhile.
     if (!this.isFree(number, to, now) || shared(TOLD)?.[number]?.began !== before) return;
     const words = checkIt(ask);
     this.gone.delete(number);

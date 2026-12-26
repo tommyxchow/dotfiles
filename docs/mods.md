@@ -474,8 +474,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     `labels.ctx` is drawn at each change of it. A panel that reads them as it starts waits a moment for that row (`soon`).
     `node herdr-app/stress.mjs --talk` (a minute) fails when one such change costs over 25 ms.
   - **What `read` in `shared/one-read.js` gives is everyone's, so never change it.** One copy of each shared value serves every panel until one
-    of them writes anything, since a copy of all your answers takes 3 ms and a window at rest made fifteen a second. Make a new object and
-    `write` that. To check a change to who reads what, run the tests once with the value frozen in `copyOf`.
+    of them writes that value, or for half a minute, since a copy of all your answers takes 3 ms and going through a new one 5 more. Make a
+    new object and `write` that. To check a change to who reads what, run the tests once with the value frozen in `copyOf`.
   - **In a list of rows in views of their own, give each a `look`** (`shared/row-views.js`): one string of everything the row is drawn from.
     While it stays the same the row isn't drawn again with the list. What's missing from it goes stale without an error, so the list
     gets a test with `keepRows` (`test/kept-rows.mjs`), which compares every kept row with a fresh one after each change you list.
