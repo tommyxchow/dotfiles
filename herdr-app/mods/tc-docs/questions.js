@@ -3,7 +3,8 @@
 
 import { plain } from "./shared/markdown.js";
 import { questionsIn } from "./shared/questions.js";
-import { BARE_ASK, numbered, withoutLead } from "./docs.js";
+import { BARE_ASK } from "./shared/verdict.js";
+import { numbered, withoutLead } from "./docs.js";
 
 export { isAnswered, answerText } from "./shared/answer-text.js";
 export { questionsIn, missedSome, questionsToSave, recallQuestions } from "./shared/questions.js";

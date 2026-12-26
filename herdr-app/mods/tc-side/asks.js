@@ -149,37 +149,42 @@ function spokenChoices(words) {
   });
 }
 
+// The line of each worker under "## Workers", as { line, name, says }: the line as it's written, and what follows its name.
+export const workersOn = (board) =>
+  (/^## Workers\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec((board ?? "").replace(/\r/g, ""))?.[1] ?? "")
+    .split("\n")
+    .flatMap((line) => {
+      const [, name, says] = /^- ([^:\s]+?)(?: \([^)]*\))?: (.+)$/.exec(line) ?? [];
+      return name ? [{ line, name, says }] : [];
+    });
+
 // The sessions HQ is holding, each with what for, from their lines under "## Workers", like
 // "- nav-flicker: tommychow.com, ... push held for the invoice export · worker". One that ends in "· me" waits on you: "for you: try it on your phone" in
 // it is what to do, and "waits on 201" the question it's about.
 const HOLD = /\bpush (?:is )?held (for|until) ((?:[^.,;(·]|\.(?=\S))+)/i;
 export function heldOn(board) {
-  const lines = (
-    /^## Workers\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec((board ?? "").replace(/\r/g, ""))?.[1] ?? ""
-  ).split("\n");
   /** @typedef {{ you?: boolean, line?: string, what?: string | null, on?: string | null, says?: string }} Held */
   return new Map(
-    lines
+    workersOn(board)
       .map(
-        /** @returns {[string, Held] | null} */ (line) => {
-          const [, name, says] = /^- ([^:\s]+?)(?: \([^)]*\))?: (.+)$/.exec(line) ?? [],
-            [, word, what] = (says && HOLD.exec(plain(says))) || [];
-          return (
-            (name || null) && [
-              name,
-              / · me\s*$/.test(says)
-                ? {
-                    you: true,
-                    line: says,
-                    what: capital(plain(/\bfor you: ([^·]+)/i.exec(says)?.[1] ?? "").replace(/[\s.]+$/, "")) || null,
-                    on: /\bwaits on \**(\d+)\b/i.exec(says)?.[1] ?? null,
-                  }
-                : what && { says: `Waits ${word.toLowerCase()} ${what.trim()}` },
-            ]
-          );
+        /** @returns {[string, Held | null]} */ ({ name, says }) => {
+          const [, word, what] = HOLD.exec(plain(says)) ?? [];
+          return [
+            name,
+            / · me\s*$/.test(says)
+              ? {
+                  you: true,
+                  line: says,
+                  what: capital(plain(/\bfor you: ([^·]+)/i.exec(says)?.[1] ?? "").replace(/[\s.]+$/, "")) || null,
+                  on: /\bwaits on \**(\d+)\b/i.exec(says)?.[1] ?? null,
+                }
+              : what
+                ? { says: `Waits ${word.toLowerCase()} ${what.trim()}` }
+                : null,
+          ];
         },
       )
-      .filter((one) => one?.[1]),
+      .filter((one) => one[1]),
   );
 }
 
@@ -213,11 +218,20 @@ export const unreadable = (board) => {
 const PICKED = /\(pick\)|\b[a-z], pick\b|\bpick [a-z](?=\s*[:)])/;
 // For HQ's inbox-check.sh: the numbers of the lines that mark a pick whose choices the Inbox can't read, so there's nothing to press.
 export const bareOn = (board) =>
+  linesAsking(board)
+    .filter(({ line, ask }) => PICKED.test(line) && !ask?.options.some((one) => one.recommended))
+    .map(({ number }) => number);
+
+// Each numbered line there as { line, number, ask, docs }, for whoever changes the board (plugins/tc/skills/hq/record.mjs): the line as it's written, the question
+// the Inbox has of it, or null, and every doc it names, as "~/docs/…". A path can hold spaces, so one that began before another file is cut back to the last.
+export const linesAsking = (board) =>
   needsYou(board).flatMap((line) => {
-    const [, number] = /^- (?:\*\*)?(\d+)\b/.exec(line) ?? [];
-    if (!number || !PICKED.test(line)) return [];
-    const [ask] = questionsOn(`## Needs you\n${line}\n`, "");
-    return ask?.options.some((one) => one.recommended) ? [] : [number];
+    const [, number, dot] = /^- (?:\*\*)?(\d+)\b(\.(?=[\s*]))?/.exec(line) ?? [],
+      ask = number ? (questionsOn(`## Needs you\n${line}\n`, "")[0] ?? null) : null;
+    // "- 3 pull requests wait" and "- 12/22 retro" only start with a number.
+    if (!number || !(dot || ask || PICKED.test(line))) return [];
+    const docs = [...line.matchAll(/~\/[^`;()]*?\.md\b/g)].map(([path]) => `~/${path.split("~/").at(-1)}`);
+    return [{ line, number, ask, docs: [...new Set(docs)] }];
   });
 
 // For HQ's wait-guard.sh: which numbers in a message's Next block the Inbox doesn't show, and which it shows with no reason
@@ -228,9 +242,9 @@ export function notShown(message, board) {
       .split(/^[#*\s]*Next\b/m)
       .slice(1)
       .join(""),
-    asks = needsYou(board).flatMap((line) =>
-      questionsOn(`## Needs you\n${line}\n`, "").map((ask) => ({ ...ask, line })),
-    );
+    asks = linesAsking(board)
+      .filter(({ ask }) => ask)
+      .map(({ ask, line }) => ({ ...ask, line }));
   const numbers = [...new Set([...block.matchAll(/^\s*[-*] \*\*(\d+)\.?\*\*/gm)].map(([, number]) => number))];
   return {
     missing: numbers.filter((number) => !asks.some((ask) => ask.number === number)),
