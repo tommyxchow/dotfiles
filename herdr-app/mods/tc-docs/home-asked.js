@@ -571,6 +571,9 @@ function drawn(whole, view, cx, rows = null) {
         .text_color(gone ? t.dim : came ? t.muted : t.foreground)
         .child(line),
     );
+    // Only one that's over a line shut can take less room open. Any other keeps no height, or it would start from none or from an old one.
+    const eases = !came && (open || title.length > 1 || t.motion.folds.has(`${id}-title`));
+    if (!eases) t.motion.sizes.delete(`${id}-title`);
     const box = h_flex().py(PAD).items_start();
     // The air around it and over its words comes and goes with what it opens, or all of it would step down first.
     const around = t.motion.part(id, `${id}-air`, open),
@@ -647,7 +650,11 @@ function drawn(whole, view, cx, rows = null) {
                             .text_size(LEAD)
                             .child(came),
                         )
-                    : v_flex().flex_1().min_w(0).children(title),
+                    : // Open, its words have more room and can take a line less, which has to go along with what opens under them.
+                      v_flex()
+                        .flex_1()
+                        .min_w(0)
+                        .children(eases ? [t.motion.eased(`${id}-title`, v_flex().children(title))] : title),
                 )
                 .child(
                   h_flex()

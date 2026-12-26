@@ -303,6 +303,7 @@ export function oneOf(
     list.turn(ask.number, on);
     if (on) view.notes.opens(ask);
     for (const part of [`${id}-who`, id, `${id}-low`]) t.motion.fold(part, on, cx);
+    if (t.motion.sizes.has(`${id}-title`)) t.motion.eases(`${id}-title`, cx, { opens: on, folds: true });
     if (card) view.notes.redraw(cx); // A press on a card draws its column again, and the page has to hear that a note box came or went.
   };
   // Nobody is on these two yet, so you can take one off the list yourself.

@@ -222,6 +222,14 @@ test("the columns are the list's groups by the same names, in the order work goe
   );
 });
 
+test("a request's title is never out of sight as it opens, also one of a line that nothing had measured", async () => {
+  const page = await mod([want(1, "working"), want(2, "working")], { localStorage: LOOKED });
+  waited(page);
+  page.click("asked-1");
+  assert.match(text(page.at("asked-1")), /Ask 1/);
+  assert.notEqual(style(page.at("asked-1-title-eases"), "h"), 0);
+});
+
 test("a card says what helps you pick the next one, and the rest once it's open", async () => {
   const note = "Say which day it shows. It's the day it was first sent or the day you resent it.",
     page = await mod([want(1, "needs-you", 2 * HOUR, { more: note }), want(2, "next")]);

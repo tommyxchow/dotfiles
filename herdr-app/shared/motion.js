@@ -996,7 +996,8 @@ export class Motion {
   // For a place whose contents change with a press, drawn by `eased`: call it in the draw that has what's new in it. `comes` names what fades in
   // there and `goes` what fades out, for `trades`. With `opens` false it closes, a little quicker. Called again on its way it turns around from where it is.
   // As one closes for another that opens both go at the pace of that (`along`), or what's under them would go up and down.
-  eases(id, cx, { opens = true, comes = null, goes = null, along = false } = {}) {
+  // With `folds` it goes at the pace of a fold of the same press, for words over one that take fewer lines once it's open.
+  eases(id, cx, { opens = true, comes = null, goes = null, along = false, folds = false } = {}) {
     const turn = ++this.turn,
       held = this.folds.get(id);
     if (still || !cx) {
@@ -1010,7 +1011,14 @@ export class Motion {
           change(now);
           this.asks("a place that changes", cx);
         }),
-      ms = (opens ? EASE_IN.delay + EASE_IN.duration : EASE_BACK.duration) + 3 * NEXT,
+      lasts = folds
+        ? opens
+          ? FOLD.duration
+          : SHUTS_MS
+        : opens
+          ? EASE_IN.delay + EASE_IN.duration
+          : EASE_BACK.duration,
+      ms = lasts + 3 * NEXT,
       from = held?.from ?? this.sizes.get(id) ?? 0;
     this.folds.set(id, {
       turn,
@@ -1019,7 +1027,7 @@ export class Motion {
       from,
       comes,
       goes,
-      along,
+      policy: folds ? (opens ? FOLD : SHUT) : opens || along ? EASE : EASE_BACK,
       up: Boolean(held),
       until: Date.now() + ms,
     });
@@ -1039,7 +1047,7 @@ export class Motion {
         e
           .overflow_hidden()
           .h(fold.up ? (this.sizes.get(id) ?? fold.from) : fold.from)
-          .transition("height", fold.open || fold.along ? EASE : EASE_BACK),
+          .transition("height", fold.policy),
       )
       .child(div().id(`${id}-eased`).relative().w_full().flex_none().map(this.measures(id, true)).child(el));
   }
