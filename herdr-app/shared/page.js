@@ -1328,6 +1328,7 @@ export function topsOf(heights) {
 // still, once each, since only drawing a piece says how tall it is.
 const AHEAD = 0.5,
   ENOUGH = 20,
+  LATE = 30,
   GUESS = 40,
   FEW = 8;
 // How soon the next draw comes while there's more to measure, how often a page at rest looks where it is, since dragging
@@ -1454,7 +1455,14 @@ export class Pieces {
       let few = FEW;
       const measure = (i) => {
         if (known(i) || made.has(i)) return true;
-        if (unseen.length >= this.most || (motion.spent >= this.enough && few <= 0)) return false;
+        // A few come even in a draw that has taken enough, or a long doc is never done. Past LATE only one does: eight pictures more on a
+        // busy computer went over Herdr's 50ms, and then the next draw did the same (2026-12-26).
+        if (
+          unseen.length >= this.most ||
+          (motion.spent >= this.enough && few <= 0) ||
+          (unseen.length && motion.spent >= LATE)
+        )
+          return false;
         few--;
         unseen.push(make(i));
         return true;

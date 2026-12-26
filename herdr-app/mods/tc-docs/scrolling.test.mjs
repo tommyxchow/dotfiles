@@ -28,7 +28,7 @@ const high = (i, words) => (i ? 30 + (words.length % 5) * 20 : 300);
 const long = (lines) =>
   `# Long\n\nIntro.\n\n${Array.from({ length: lines }, (_, i) => `${i % 20 ? "" : `## Part ${i}\n\n`}Line ${i} ${"word ".repeat(1 + (i % 9))}`).join("\n\n")}\n`;
 
-async function open(lines, shared = {}) {
+async function open(lines, shared = {}, { pieceMs = PIECE_MS } = {}) {
   const files = { "a.md": long(lines) };
   let saves = 0;
   host.reset({
@@ -78,7 +78,7 @@ async function open(lines, shared = {}) {
   docs.born = Infinity;
   await settle();
   Object.assign(docs, { width: 1400, height: TALL + 44 });
-  Object.defineProperty(docs.motion, "spent", { get: () => 4 + docs.sized.drawn.length * PIECE_MS });
+  Object.defineProperty(docs.motion, "spent", { get: () => 4 + docs.sized.drawn.length * pieceMs });
   const words = (i) => (i ? (docs.doc().blocks[i - 1].text ?? "") : "");
   const lay = (fresh) => {
     const area = docs.doc() && find(tree, `scroll-${KEY}`),
@@ -134,6 +134,7 @@ async function open(lines, shared = {}) {
     docs,
     cx,
     draws: 0,
+    took: [], // How long each draw had taken when it was done.
     async frame() {
       clock += FRAME;
       for (const one of every)
@@ -149,7 +150,15 @@ async function open(lines, shared = {}) {
       if (fresh) {
         dirty = false;
         page.draws++;
+        const { drawing } = docs.motion;
+        docs.motion.drawing = (cx, draw) =>
+          drawing.call(docs.motion, cx, () => {
+            const el = draw();
+            page.took.push(docs.motion.spent);
+            return el;
+          });
         tree = docs.render(cx);
+        docs.motion.drawing = drawing;
       }
       lay(fresh);
       await settle();
@@ -273,6 +282,14 @@ test("a jump made just after a doc opens gets to its section", async () => {
   page.docs.jump(page.docs.doc(), at - 1, page.cx);
   await page.run(200);
   assert.equal(page.scroll().y, page.top(at));
+});
+
+test("on a slow computer no draw measures a long doc for so long that Herdr cuts it off, and all of it is still measured", async () => {
+  const page = await open(300, {}, { pieceMs: 3 });
+  page.docs.show(KEY, page.cx);
+  await page.measured();
+  assert.equal(page.left(), 0);
+  assert.ok(Math.max(...page.took) < 45, `the longest took ${Math.max(...page.took)} ms, with 50 the limit`);
 });
 
 test("a page at rest draws nothing, with a picture open too", async () => {
