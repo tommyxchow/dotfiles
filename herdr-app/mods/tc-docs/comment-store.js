@@ -223,6 +223,32 @@ export function followed(doc, comment) {
 const nowAt = (doc) => ({ key: keyNow(doc.key) });
 export const commentsOn = (doc) => keptOn(nowAt(doc));
 export const keepComments = (doc, change) => keepOn(nowAt(doc), change);
+export const without = (list, id) => list.filter((c) => c.id !== id);
+// What a comment says that was typed in at two places since it said `was`: `now`, with what the other one put in after that.
+export function bothSaid(was, now, other) {
+  if (now.trim() === was.trim() || now === other) return other;
+  let from = 0,
+    to = 0;
+  while (from < other.length && was[from] === other[from]) from++;
+  while (to < Math.min(was.length, other.length) - from && was.at(-1 - to) === other.at(-1 - to)) to++;
+  const more = other.slice(from, other.length - to).trimStart(); // A space at the end stays, for the word that comes after it.
+  return more ? `${now.trimEnd()} ${more}` : now;
+}
+// What's kept of a comment, in its draft or else among the comments, or null.
+export function keptText({ id, key }) {
+  const { list, drafts } = commentsOn({ key });
+  return [...drafts, ...list].find((c) => c.id === id)?.text ?? null;
+}
+// What a comment says by now, `words` being what's in a box for it, and `had` what that had as it was last kept or taken from there. Another page can
+// have put more in it since. One that was emptied has no draft, so what it `saw` among the comments then doesn't count. A box nobody typed in since
+// has nothing to say over what's kept. Herdr can stop a save once it's written, so `keeping` is noted before one: { as, words }, what's about to be
+// kept, and what of it is this box's.
+export function saysNow(box, words, had, isTyped = true) {
+  const now = keptText(box);
+  if (box.keeping?.as === now) had = box.keeping.words;
+  if (now === null || (now === box.saw && !box.kept)) return isTyped ? words : (now ?? words);
+  return isTyped ? bothSaid(had, now, words) : now;
+}
 export function followParts(doc) {
   const { list, drafts, gone } = commentsOn(doc),
     recent = gone.filter((one) => Date.now() - one.sent < GONE_MS),

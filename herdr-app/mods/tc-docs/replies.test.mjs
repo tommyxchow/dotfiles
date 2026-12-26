@@ -326,8 +326,12 @@ test("a box that comes back late after a reload keeps what you're writing in ano
   await page.click(`answer-back-${page.id}-0`);
   page.type("Half a thought.");
   const { on } = kept().list[0],
-    was = { comment: { id: "old", on, text: "Typed before", typed: 1 } };
-  comments.typeOn(page.docs.doc(), { was, input: TextareaState.new({ value: "Typed before" }), left: {} });
+    was = { comment: { id: "old", key: KEY, on, text: "Typed before", typed: 1 } };
+  comments.typeOn(page.docs.doc(), {
+    was,
+    input: TextareaState.new({ value: "Typed before" }),
+    left: {},
+  });
   assert.equal(comments.box.id, "old");
   assert.deepEqual(
     kept().drafts.map((d) => d.text),
@@ -353,7 +357,11 @@ for (const [what, stand, now, result] of [
       if (!isOpen) comments.shut();
       const base = what.startsWith("you took") ? now : "Typed before",
         input = TextareaState.new({ value: stand });
-      comments.typeOn(page.docs.doc(), { was: { comment: { id, on, text: base, typed: 0 } }, input, left: {} });
+      comments.typeOn(page.docs.doc(), {
+        was: { comment: { id, key: KEY, on, text: base, typed: 0 } },
+        input,
+        left: {},
+      });
       assert.equal(comments.box.text, result);
       assert.equal(comments.input.value(), result);
       const saved = kept().drafts.find((d) => d.id === id)?.text;
@@ -370,7 +378,11 @@ test("a box that comes back late stays shut for a comment you finished since", a
   page.type("Typed before and after.");
   await page.click("comment-add");
   const input = TextareaState.new({ value: "Typed before" });
-  comments.typeOn(page.docs.doc(), { was: { comment: { id, on, text: "Typed before", typed: 0 } }, input, left: {} });
+  comments.typeOn(page.docs.doc(), {
+    was: { comment: { id, key: KEY, on, text: "Typed before", typed: 0 } },
+    input,
+    left: {},
+  });
   assert.equal(comments.box, null);
 });
 

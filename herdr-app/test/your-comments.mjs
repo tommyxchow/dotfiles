@@ -17,7 +17,8 @@ const claude = { name: "Claude Code", key: "claude", agent: true, icon: "claude.
 
 // Many Sends of comments that are written at once and never edited, with pages that close partway and waits as long as it takes to notice.
 export const sendsOnly = (it) => begins(it, { isSends: true });
-export async function begins(it, { isSends = false } = {}) {
+// `calm` is where nothing odd happens by itself: each send arrives at once.
+export async function begins(it, { isSends = false, calm = false } = {}) {
   const files = new Map([
       [`${DIR}/plan.md`, { text: BODY, at: it.now - MIN }],
       [`${DIR}/other.md`, { text: BODY.replace("# Plan", "# Other"), at: it.now - MIN }],
@@ -28,8 +29,7 @@ export async function begins(it, { isSends = false } = {}) {
     missing = new Map(), // Since when a word is nowhere,
     unsaid = new Map(), // and since when a page doesn't say that one may have arrived.
     wrong = [];
-  let calm = false,
-    movedAt = -Infinity, // When the doc last went to another folder,
+  let movedAt = -Infinity, // When the doc last went to another folder,
     savedAt = -Infinity, // and when it was last rewritten.
     saves = 0;
   const hq = {
