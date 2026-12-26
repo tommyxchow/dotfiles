@@ -1,1 +1,1 @@
-{"at":1798293729738,"step":"plan","since":1798293467718,"done":[],"waits":false,"says":"two ways found that words get lost, now the comment that goes twice"}
+{"at":1798294402912,"step":"build","since":1798294402912,"done":["plan"],"waits":false,"says":"lost words fixed in the rounds that failed, now hunting the comment that goes twice"}
