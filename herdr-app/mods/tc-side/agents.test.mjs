@@ -1497,7 +1497,8 @@ test("the rings in the list turn where a step of them is cheap, once each row is
     draw();
     for (const run of waits.splice(0)) run(cx);
   }
-  assert.equal(turning(draw()).turns.length, 3);
+  // Beside those in the hills, once they're made (town-alive.js).
+  assert.equal(turning(draw()).turns.filter(({ at }) => !/^(town-lives|alive)-/.test(at)).length, 3);
   assert.deepEqual(dear(draw()), []);
 });
 

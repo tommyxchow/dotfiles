@@ -35,3 +35,17 @@ export const skyTall = ({ town, horizon, free, whole, wide = 0 }) => {
 };
 // The room Activity leaves it by having fewer rows, in a sidebar so high.
 export const airIn = (whole) => Math.round(Math.max(0, Math.min(140, (whole - 560) * 0.12)));
+
+// The wheels behind what's alive in the hills (town-alive.js): how large each is and how far over its middle its slot is, in px. The large ones have
+// something on their rim that passes through.
+export const WHEELS = {
+  star: { size: 48, far: 16 },
+  glint: { size: 48, far: 16 },
+  lit: { size: 48, far: 16 },
+  lamp: { size: 48, far: 16 },
+  gust: { size: 48, far: 16 },
+  wisp: { size: 200, far: 84 },
+  cloud: { size: 640, far: 300 },
+  birds: { size: 440, far: 204 },
+};
+export const wheelFile = (name) => `turns-${name}.svg`;

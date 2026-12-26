@@ -5,8 +5,10 @@ import { findAll, loadMod, theme } from "../../test/fake-host.mjs";
 
 const { dayIn, happens, isTree, saysOf, seasonOf, skyAt } = await loadMod("tc-side/town.js");
 const { CITY, SEA, fogAt, groundAt } = await loadMod("tc-side/town-bay.js");
-const { HIGH, carsAt, carsOut, oaksFor, outline, scene, sceneOf, trafficAt, windowsAt } =
+const { HIGH, carsAt, carsOut, fogTimes, oaksFor, outline, scene, sceneOf, trafficAt, windowsAt } =
   await loadMod("tc-side/town-scene.js");
+const { livelierAt } = await loadMod("tc-side/town-alive.js");
+const { paceAt } = await loadMod("tc-side/town-moves.js");
 const { ROCKET, WORKS, beatOf, figure, poseOf, shapesOf } = await loadMod("tc-side/town-crew.js");
 const { TOOLS } = await import("../../shared/figure.js");
 const { STEPS } = await import("../../shared/steps.js");
@@ -209,6 +211,127 @@ test("only at night the city has windows, and now and then one goes on or off", 
   assert.ok(all > 30 && all < 150, `${all} in ten minutes`);
   assert.ok(Math.max(...changes) <= 3, "never many at once");
   assert.ok(lit(0).size > 8);
+});
+
+const HOURS = { night: 23, dawn: 8, day: 12, dusk: 17 },
+  // The last are the fir's lights by day. In a narrow sidebar land hides nearly all of the fog, and only its edge moves.
+  ALWAYS = ["glint", "lit"];
+const kindsOf = (its) => [...new Set(its.slots.map(({ wheel }) => wheel))].sort();
+
+test("something goes on in the hills at every hour and width, all of it in sight and none of it much", () => {
+  for (const [light, hour] of Object.entries(HOURS))
+    for (const wide of [140, 160, 200, 240, 320]) {
+      const its = sceneOf({ wide, now: at(11, hour), dark: true, shipped: 12 }),
+        why = `${light}, ${wide}`,
+        kinds = kindsOf(its);
+      assert.equal(skyAt(at(11, hour)), light);
+      const all = [
+        ...ALWAYS,
+        ...(wide > 180 ? ["wisp"] : []),
+        ...(light === "night" ? ["star", "lamp"] : ["cloud", "gust"]),
+      ].sort();
+      assert.deepEqual(
+        kinds.filter((kind) => kind !== "birds"),
+        all,
+        why,
+      );
+      assert.equal(kinds.includes("birds"), light !== "night", `${why}: birds`);
+      assert.ok(its.slots.length <= 48, `${why}: ${its.slots.length}, and each costs something at every step`);
+      const solid = its.front.filter(({ fill }) => fill.length === 7).flatMap(({ runs = [] }) => runs);
+      for (const { wheel, x, y, wide, high = 1, ms, color } of its.slots) {
+        assert.ok(x >= its.from && x + wide <= its.to && y >= 0 && y + high <= HIGH, `${why}: ${wheel} at ${x} ${y}`);
+        assert.ok(Number.isInteger(x) && Number.isInteger(y) && ms > 5000, `${why}: ${wheel}`);
+        // In one that's shorter, what drifts through would be cut at its ends.
+        assert.ok(wide >= ({ wisp: 43, cloud: 77 }[wheel] ?? 0), `${why}: ${wheel}, ${wide}`);
+        assert.match(color, /^#[\da-f]{6}([\da-f]{2})?$/);
+        // Herdr puts them over all else, so one behind the land would shine through it.
+        if (["star", "lamp", "glint", "cloud", "wisp", "birds"].includes(wheel))
+          assert.ok(
+            !solid.some((run) => run.x < x + wide && x < run.x + run.wide && run.y >= y && run.y < y + high),
+            `${why}: ${wheel} at ${x} ${y} is behind something`,
+          );
+      }
+    }
+  const { slots } = sceneOf({ wide: 240, now: at(11, 23), dark: true });
+  assert.equal(new Set(slots.filter(({ wheel }) => wheel === "lamp").map(({ turned }) => turned)).size, 2, "no alarm");
+  const summer = sceneOf({ wide: 240, now: at(6, 13), dark: false });
+  assert.ok(!kindsOf(summer).includes("lit"), "the fir's lights are up over Christmas alone");
+});
+
+test("no two stars, windows, glints, lights or drifts go at one pace", () => {
+  for (const hour of Object.values(HOURS)) {
+    const { slots } = sceneOf({ wide: 320, now: at(11, hour), dark: true });
+    for (const kind of ["star", "lit", "glint"]) {
+      const its = slots.filter(({ wheel }) => wheel === kind);
+      assert.equal(new Set(its.map(({ ms }) => ms)).size, its.length, `${hour}: ${kind}`);
+    }
+    // A wisp and a cloud are two slots each, one within the other, which go together.
+    const wisps = slots.filter(({ wheel }) => wheel === "wisp");
+    assert.equal(new Set(wisps.map(({ ms }) => ms)).size, wisps.length / 2);
+    assert.equal(
+      new Set(slots.filter(({ wheel }) => wheel === "cloud").map(({ ms }) => ms)).size,
+      hour === HOURS.night ? 0 : 2,
+    );
+  }
+});
+
+test("a star or window that's alive isn't in the drawing too, and a card and whoever wants less motion have all of them in it", () => {
+  const how = { wide: 240, now: at(11, 23), dark: true },
+    [alive, still, card] = [sceneOf(how), sceneOf({ ...how, still: true }), sceneOf({ ...how, round: 6 })];
+  assert.deepEqual([still.slots, still.more, card.slots, card.more], [[], [], [], []]);
+  const drawn = (its) => cellsOf(its.back.filter(({ runs }) => runs)),
+    of = (kind) => alive.slots.filter(({ wheel }) => wheel === kind);
+  assert.ok(drawn(still) - drawn(alive) >= of("star").length + of("lamp").length);
+  const lit = of("lit").filter(({ seed }) => seed !== undefined);
+  assert.equal(alive.windows.length + lit.length, still.windows.length);
+  assert.ok(lit.length > 1 && alive.windows.length > lit.length);
+  assert.ok(lit.every((one) => !alive.windows.some(({ x, y }) => x === one.x && y === one.y)));
+});
+
+test("what the pointer adds is nothing at rest, comes in a little at a time, and none of it jumps", () => {
+  for (const hour of Object.values(HOURS)) {
+    const its = sceneOf({ wide: 240, now: at(11, hour), dark: true }),
+      strong = (lived, pace) =>
+        new Map(
+          livelierAt(its, lived, pace).flatMap(({ fill, runs }) =>
+            runs.map(({ x, y }) => [`${x} ${y}`, Number.parseInt(fill.slice(7), 16)]),
+          ),
+        ),
+      most = (was, is) =>
+        Math.max(0, ...[...was.keys(), ...is.keys()].map((at) => Math.abs((was.get(at) ?? 0) - (is.get(at) ?? 0))));
+    assert.deepEqual(livelierAt(its, 5000, 0), []);
+    let [seen, jumps] = [0, 0];
+    for (let lived = 0; lived < 20_000; lived += 140) {
+      const pace = paceAt(Math.min(1, lived / 900)),
+        [is, next] = [strong(lived, pace), strong(lived + 140, paceAt(Math.min(1, (lived + 140) / 900)))];
+      seen = Math.max(seen, is.size);
+      jumps = Math.max(jumps, most(is, next));
+    }
+    assert.ok(seen > 3, `${hour}: ${seen}`);
+    assert.ok(jumps <= 110, `${hour}: ${jumps} of 255 from one step to the next`);
+  }
+});
+
+test("the fog's layers move one after another, and none ever goes back", () => {
+  assert.equal(fogTimes(0).length, fogAt(0).length);
+  for (let step = 0; step < 60; step++) {
+    const [was, is] = [fogTimes(140 * step), fogTimes(140 * (step + 1))];
+    assert.equal(is.filter((at, i) => at !== was[i]).length, 1);
+    assert.ok(is.every((at, i) => at >= was[i] && 140 * (step + 1) - at < 3 * 140));
+  }
+});
+
+test("a light on the fir that goes on and off isn't drawn under itself", () => {
+  const its = sceneOf({ wide: 240, now: at(11, 12), dark: true }),
+    lights = its.slots.filter(({ wheel }) => wheel === "lit");
+  assert.ok(lights.length > 3);
+  for (const { x, y, color } of lights)
+    assert.ok(
+      !its.front.some(
+        ({ fill, runs = [] }) =>
+          fill === color && runs.some((run) => run.y === y && run.x <= x && x < run.x + run.wide),
+      ),
+    );
 });
 
 test("each thing that shipped is one more oak, and none of the others moves for it", () => {
