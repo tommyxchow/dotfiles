@@ -131,7 +131,10 @@ test("an open doc's tab has a menu that pins or unpins it and closes it", async 
   assert.deepEqual(menu.names(), ["Pin", "Close tab"]);
   menu.click("menu-doc-pin");
   assert.deepEqual(menu.ran(), [["tc-docs.to=p1 press=pin=~/docs/a b/plan.md", undefined]]);
-  assert.deepEqual((await open({ tab: "doc", target: { ...target, pinned: true } })).names(), ["Unpin", "Close tab"]);
+  const pinned = await open({ tab: "doc", target: { ...target, pinned: true } });
+  assert.deepEqual(pinned.names(), ["Unpin", "Close tabpinned"]);
+  pinned.click("menu-doc-close");
+  assert.deepEqual(pinned.ran(), [], "a pinned one stays until it's unpinned");
 });
 
 test("a tab's menu renames and closes it", async () => {

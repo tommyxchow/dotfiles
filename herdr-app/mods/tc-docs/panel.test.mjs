@@ -4815,7 +4815,7 @@ test("a middle click on a doc's tab closes that doc and no other, once or four t
     theirs = storage({ open: JSON.stringify([key("d1.md")]) }), // What an older press left in the storage of the row's panel.
     click = (name) => row.press(`close=${key(name)}`);
   p.docs.me = row.pane = "clicked"; // No other test's page has this name: one that's still in memory would take the press.
-  localStorage.setItem("tabs.kept", JSON.stringify(Object.keys(files).map(key))); // Or they'd close as the next one opens.
+  localStorage.setItem("tabs.held", JSON.stringify(Object.keys(files).map(key))); // Or they'd close as the next one opens.
   for (const name of Object.keys(files)) p.docs.show(key(name), p.cx);
   const all = p.names();
   await fromElsewhere(() => click("d3.md"), theirs);
@@ -5331,7 +5331,7 @@ test("closing a doc by hand says what you wrote is kept, and it's still there wh
   assert.equal(p.said.length, 2, "nothing to say of one with nothing in it");
 });
 
-test("a doc you keep outlives a day alone and a reload, and closing it by hand keeps its pin", async () => {
+test("a doc you keep outlives a day alone and a reload", async () => {
   const p = await day();
   p.read(1);
   p.docs.runCommand(`pin=${key("d1.md")}`, p.cx);
@@ -5341,9 +5341,73 @@ test("a doc you keep outlives a day alone and a reload, and closing it by hand k
   assert.ok(p.row().includes(1));
   const again = await page();
   assert.ok(again.docs.open.includes(key("d1.md")));
-  again.docs.runCommand(`close=${key("d1.md")}`, again.cx);
-  again.docs.show(key("d1.md"), again.cx);
   assert.equal(again.docs.bar().docs.find((one) => one.key === key("d1.md")).kept, true);
+});
+
+test("nothing you press closes a pinned doc, Today too, and once it's unpinned each way closes it", async () => {
+  const { isKeptTab } = await loadMod("tc-docs/tidy-tabs.js"),
+    today = "~/docs/today/plan.md";
+  for (const [way, of] of [
+    ["its tab and its menu", (p, one) => p.docs.runCommand(`press=close=${one}`, p.cx)],
+    ["the page's own command", (p, one) => (p.docs.show(one, p.cx), p.docs.runCommand("close", p.cx))],
+    ["Close at its foot", (p, one) => p.docs.closeToBack(p.docs.doc(one), p.cx)],
+  ])
+    for (const one of [key("d1.md"), today]) {
+      const p = await day();
+      p.files["today/plan.md"] ??= "# Today\n\nWords.\n";
+      p.docs.show(key("d2.md"), p.cx);
+      p.docs.visitors.set(today, { ...p.docs.doc(key("d2.md")), key: today, path: today, title: "Today" });
+      p.docs.show(one, p.cx);
+      if (!isKeptTab(one)) p.docs.runCommand(`pin=${one}`, p.cx);
+      of(p, one);
+      assert.ok(p.docs.open.includes(one), `${way}, on ${one}`);
+      p.docs.runCommand(`pin=${one}`, p.cx);
+      p.docs.show(one, p.cx);
+      of(p, one);
+      assert.ok(!p.docs.open.includes(one), `${way}, on ${one} unpinned`);
+    }
+});
+
+test("a pinned doc whose file is gone still closes", async () => {
+  const p = await day();
+  p.read(1);
+  p.docs.runCommand(`pin=${key("d1.md")}`, p.cx);
+  p.docs.docs = p.docs.docs.filter((doc) => doc.key !== key("d1.md"));
+  p.docs.runCommand("close", p.cx);
+  assert.deepEqual(p.docs.open, []);
+});
+
+test("a middle press on a pinned tab closes nothing and nudges its pin, once, and not with less motion asked for", async (t) => {
+  const { setStill } = await import("../../shared/motion.js");
+  t.after(() => setStill(false));
+  const r = await dragged([
+      { key: "a", kept: true },
+      { key: "b", on: true },
+    ]),
+    middle = (key) => {
+      const tab = () => find(r.draw(), `tab-${key}`).handlers;
+      tab()["on_mouse_down middle"]({}, r.cx);
+      tab()["on_mouse_up middle"]({}, r.cx);
+    },
+    at = () => style(find(r.draw(), "pintab-a"), "left") ?? 0;
+  assert.equal(at(), 0);
+  middle("a");
+  const seen = [at()];
+  for (let n = 0; n < 4; n++) {
+    r.settle();
+    seen.push(at());
+  }
+  assert.deepEqual(r.pressed, []);
+  assert.ok(seen[0] !== 0 && seen.some((px) => Math.sign(px) === -Math.sign(seen[0])), `${seen}`);
+  assert.equal(seen.at(-1), 0);
+  setStill(true);
+  middle("a");
+  assert.equal(at(), 0);
+  middle("b");
+  assert.deepEqual(r.pressed, ["close=b"]);
+  r.row.press("pin=a");
+  middle("a");
+  assert.equal(r.pressed.at(-1), "close=a");
 });
 
 test("a doc that moved, as another page read first, has one tab in a page that hasn't read it yet", async () => {
