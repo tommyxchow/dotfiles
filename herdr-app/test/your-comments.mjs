@@ -25,7 +25,8 @@ export async function begins(it, { isSends = false } = {}) {
     words = new Words(), // Only its counting. What's wrong here goes by the comments, since one you add to goes again as a whole.
     dropped = new Map(), // The words you erased, cancelled, or removed and left without an Undo, and how.
     got = [], // The messages that arrived: { text, at }.
-    missing = new Map(), // Since when a word is nowhere.
+    missing = new Map(), // Since when a word is nowhere,
+    unsaid = new Map(), // and since when a page doesn't say that one may have arrived.
     wrong = [];
   let calm = false,
     movedAt = -Infinity, // When the doc last went to another folder,
@@ -55,6 +56,13 @@ export async function begins(it, { isSends = false } = {}) {
     Object.values(host.state.shared["tc.docs.answers"] ?? {}).some(({ lost }) =>
       Object.entries(lost ?? {}).some(([way, { maybe }]) => maybe && Words.in(way).join(" ") === one),
     );
+  // Those you were told that of by your last press on a Send. One you weren't told of yet stays until the next.
+  const knew = new Set();
+  const pressing = () => {
+    refused.clear();
+    for (const { lost } of Object.values(host.state.shared["tc.docs.answers"] ?? {}))
+      for (const [way, { maybe }] of Object.entries(lost ?? {})) if (maybe) knew.add(Words.in(way).join(" "));
+  };
   const arrives = (text) => {
     const before = new Set(got.flatMap((one) => commentsIn(one.text)));
     for (const one of commentsIn(text)) {
@@ -66,7 +74,11 @@ export async function begins(it, { isSends = false } = {}) {
   };
   // A message arrives, is refused, or waits for as long as anyone lets it. A page that goes meanwhile doesn't stop it.
   const sends = (text, { timeout = 40_000 } = {}) => {
-    for (const one of commentsIn(text)) if (refused.has(one)) wrong.push(`"${one}" went again with no press`);
+    for (const one of commentsIn(text)) {
+      if (refused.has(one)) wrong.push(`"${one}" went again with no press`);
+      if (mayHaveGone(one) && !knew.has(one))
+        wrong.push(`"${one}" may have arrived, and went again with no press since`);
+    }
     const how = calm ? 300 : it.some([300, ...(isSends ? ["refused"] : [300, 300]), 2500, 12_000, "never", "refused"]);
     if (how === "never")
       return it.answers(timeout, () => {
@@ -166,23 +178,25 @@ export async function begins(it, { isSends = false } = {}) {
   };
   for (const pane of ["p1", "p2"]) pages.push(await starts(pane));
   // The sidebar, as far as comments go: its row for Docs, and what its Inbox sends.
-  const side = await it.add(
-    async (cx, load) => {
-      const { default: Docs } = await load("mods/tc-docs/main.js"),
-        { Answering } = await load("mods/tc-side/answering.js"),
-        row = new Docs(),
-        answering = new Answering(() => []);
-      host.state.props = { part: "row" };
-      row.init({ part: "row" }, cx);
-      host.state.props = null;
-      cx.timer.every(1000, (cx) => {
-        answering.renew();
-        answering.resume(cx);
-      });
-      return { row, answering };
-    },
-    { render: () => div() },
-  );
+  const sideStarts = () =>
+    it.add(
+      async (cx, load) => {
+        const { default: Docs } = await load("mods/tc-docs/main.js"),
+          { Answering } = await load("mods/tc-side/answering.js"),
+          row = new Docs(),
+          answering = new Answering(() => []);
+        host.state.props = { part: "row" };
+        row.init({ part: "row" }, cx);
+        host.state.props = null;
+        cx.timer.every(1000, (cx) => {
+          answering.renew();
+          answering.resume(cx);
+        });
+        return { row, answering };
+      },
+      { render: () => div() },
+    );
+  let side = await sideStarts();
 
   const moved = () => host.state.shared["tc.docs.moved"] ?? {};
   const now = (key) => {
@@ -236,7 +250,7 @@ export async function begins(it, { isSends = false } = {}) {
   const presses = async (part, before = () => {}) => {
     if (!part) return false;
     front(part.panel);
-    refused.clear();
+    pressing();
     before(part.panel);
     if (!(await it.press(part))) return false;
     closed = true;
@@ -353,7 +367,7 @@ export async function begins(it, { isSends = false } = {}) {
       const { answering } = side.view,
         some = it.some(answering.commented().filter(({ list, to }) => list.length && to));
       if (!some) return false;
-      refused.clear();
+      pressing();
       side.cx.spawn((cx) => answering.sendComments(some, cx));
       await it.pass(it.some([0, 40, 700]));
       return some.key;
@@ -432,7 +446,7 @@ export async function begins(it, { isSends = false } = {}) {
       const send = it.some(pressable(/^answers-send$/));
       if (!send) return false;
       front(send.panel);
-      refused.clear();
+      pressing();
       await it.press(send);
       await it.pass(it.some([20, 200, 1000]));
       return send.panel.pane;
@@ -481,6 +495,16 @@ export async function begins(it, { isSends = false } = {}) {
       await it.pass(50_000 + Math.floor(it.roll() * 40_000));
       return did.filter(Boolean).join(", ");
     },
+    // The sidebar goes while it may be sending, and comes back at once or much later. It finishes what it was sending then.
+    sideGoes: async () => {
+      it.closes(side);
+      gone++;
+      const ms = it.some([20, 1000, 70_000, 130_000]);
+      await it.pass(ms);
+      side = await sideStarts();
+      await it.pass(it.some([20, 3000, 70_000]));
+      return `for ${ms} ms`;
+    },
     // Nothing is taken while something is being typed in its terminal, so a send is on its way for as long.
     drafts: async () => {
       if (it.now < draftTill) return false;
@@ -493,7 +517,7 @@ export async function begins(it, { isSends = false } = {}) {
   return {
     does: isSends ? some : does,
     kept,
-    by: { pages, side, got, dropped },
+    by: { pages, got, dropped },
     often: {
       writes: 9,
       types: 5,
@@ -506,7 +530,18 @@ export async function begins(it, { isSends = false } = {}) {
       waits: 3,
       updates: 2,
       goes: 2,
-      ...(isSends && { says: 8, sends: 8, closes: 4, waits: 5, drafts: 2, moves: 2, inbox: 2, cutsOff: 6, updates: 1 }),
+      ...(isSends && {
+        says: 8,
+        sends: 8,
+        closes: 4,
+        waits: 5,
+        drafts: 2,
+        moves: 2,
+        inbox: 4,
+        sideGoes: 3,
+        cutsOff: 6,
+        updates: 1,
+      }),
     },
     wrong: () => {
       const all = kept(),
@@ -516,6 +551,19 @@ export async function begins(it, { isSends = false } = {}) {
         if (dropped.has(word) || heldIn(all, word).length) missing.delete(word);
         else if (it.now - (missing.get(word) ?? missing.set(word, it.now).get(word)) > GRACE)
           out.push(`${word} is lost`);
+      // One that arrived and is still here to send says so, on each page that has its doc up.
+      const come = new Set(got.flatMap(({ text }) => commentsIn(text)));
+      for (const page of pages) {
+        const doc = page.view.doc(),
+          { list = [] } = (doc && host.state.shared["tc.docs.comments"]?.[doc.key]) ?? {},
+          { goes, next, lost } = (doc && host.state.shared["tc.docs.answers"]?.[doc.key]) ?? {},
+          still = list.filter(({ sent, text }) => !sent && come.has(Words.in(text).join(" "))),
+          isUp = still.length && !goes && !Object.keys(next ?? {}).length && !page.view.answers.sending(doc),
+          name = `${page.pane} ${still.map(({ text }) => text).join(" and ")}`;
+        if (!isUp || /may have/.test(page.view.answers.failedOn(doc) ?? "")) unsaid.delete(page);
+        else if (it.now - (unsaid.get(page) ?? unsaid.set(page, it.now).get(page)) > GRACE)
+          out.push(`${name} arrived, and nothing says it may have${lost ? "" : " (nothing kept)"}`);
+      }
       // In one comment and its draft, never in two.
       const by = new Map();
       for (const { id, text } of [...all.list, ...all.drafts])
@@ -535,7 +583,7 @@ export async function begins(it, { isSends = false } = {}) {
           // A doc that's open in the other pane is shown there.
           const send = pages.map((one) => it.at("answers-send", one)).find((one) => one?.on.on_click);
           if (!send) break;
-          refused.clear();
+          pressing();
           await it.press(send);
           await it.pass(5000);
         }

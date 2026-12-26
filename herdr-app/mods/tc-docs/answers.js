@@ -34,6 +34,7 @@ import {
   answersTo,
   isAnothers,
   lostTo,
+  mayHaveSince,
   askedAt,
   correctsAt,
   goingAnywhere,
@@ -53,6 +54,7 @@ import {
   unchanged,
   waitingAt,
   waitsOf,
+  withLost,
   SEND_LIMIT,
 } from "./shared/doc-answers.js";
 import { OWN_ANSWER, inDoc, ownAnswers, sameOnceTold, sameQuestion, useWays } from "./shared/answer-text.js";
@@ -90,6 +92,7 @@ import {
   isLate,
   onItsWay,
   lostSays,
+  saysOfLost,
   waitsIn,
 } from "./shared/deliver.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -353,14 +356,8 @@ function lose(key, doc) {
     ),
     was = Object.fromEntries(Object.entries(kept.lost ?? {}).filter(([one]) => isOpen(one)));
   for (const id of behind) keepWait({ key }, id, null);
-  keepAnswers({ key }, { ...(left && NOT_SENDING), lost: { ...back, ...was } });
+  keepAnswers({ key }, { ...(left && NOT_SENDING), lost: withLost(was, back) });
   return saysOfLost(Object.values(back));
-}
-// The ones that may have arrived come first, since sending those again would send them twice.
-function saysOfLost(ones) {
-  const maybe = ones.filter((one) => one.maybe),
-    some = maybe.length ? maybe : ones;
-  return some.length ? lostSays(some) : null;
 }
 // Finds those, as { doc, kept, behind } for one to finish (`takeUp`). A doc has to be quiet twice, since a computer that wakes can run this before the page that's
 // still sending says so.
@@ -382,6 +379,12 @@ export function bringBack(docs) {
       back.push({ doc, kept: left && kept, behind });
       continue;
     }
+    // A doc that moved has it in its new place too, and there it's looked up. Said from here as well, the two could say different things.
+    const isElsewhere = ({ key: at }) => at !== key && docs.some((one) => one.key === at);
+    const places = left
+      ? sentAs({ key }, kept.sendId).filter((at) => answersTo(at).sendId === kept.sendId)
+      : behind.flatMap(waitingAt);
+    if (places.some(isElsewhere)) continue;
     lose(key, doc);
   }
   return back;
@@ -1642,18 +1645,20 @@ export class Answers {
       this.catchUp(doc);
       this.keepNotes(doc);
     }
+    const began = Date.now(),
+      pressedAt = (key) => again?.[key] ?? began,
+      isSure = (key) => !mayHaveSince(doc, key, pressedAt(key)); // That was said when it was found out.
     let list = asks || again ? this.waiting(doc) : [],
       comments = only || again ? unsentOn(doc) : this.comments.take(doc);
     if (just) list = list.filter(({ key }) => just.includes(key));
     if (again) {
-      list = list.filter(({ key }) => again[key]);
-      comments = comments.filter((c) => again[wayOf(c)]);
+      list = list.filter(({ key }) => again[key] && isSure(key));
+      comments = comments.filter((c) => again[wayOf(c)] && isSure(wayOf(c)));
     }
     const to = sendsTo(doc);
     if (!list.length && !comments.length) return null;
     const pressedFor = chat === undefined && to.address ? chatAt(to.address) : chat;
     const went = this.said(doc),
-      began = Date.now(),
       id = this.nameOf(began),
       from = doc,
       before = this.behind.get(doc.key),
@@ -1694,7 +1699,7 @@ export class Answers {
       went: list.length > 0,
     };
     const keys = [...list.map((q) => q.key), ...comments.map(wayOf)],
-      goesAs = Object.fromEntries(keys.map((key) => [key, began])),
+      goesAs = Object.fromEntries(keys.map((key) => [key, pressedAt(key)])),
       asSent = (q, at) => ({
         read: went[q.key].read, // For Undo.
         ...sentNow(asSidebar(q), went[q.key], {
@@ -1712,8 +1717,7 @@ export class Answers {
             { ...asSent(q, null), was: went[q.key].was ? { sent: went[q.key].was.sent } : null, ask: asSidebar(q) },
           ]),
         ),
-      waiting = { goes: goesAs, went: wentAs(), chat: null },
-      wasLost = answersTo(doc).lost;
+      waiting = { goes: goesAs, went: wentAs(), chat: null };
     let back = false;
     const says = () => {
       this.onWay.set(id, { key: doc.key, keys, at: began, answers: list.length > 0 });
@@ -1776,9 +1780,6 @@ export class Answers {
       const wanted = list,
         now = answersTo(doc).said,
         same = unchanged(went, this.said(doc)),
-        { lost } = answersTo(doc),
-        // Since the press it turned out that one of them may have arrived already. That was said, and it goes with a press of its own.
-        isSure = (key) => !lost?.[key]?.maybe || Boolean(wasLost?.[key]?.maybe),
         here = new Set(
           this.comments
             .all(doc)
@@ -1841,12 +1842,14 @@ export class Answers {
       if (this.told === told) this.told = null;
       const failed = {
         key: doc.key,
-        keys,
+        keys: Object.keys(goesAs),
         to: called(to.name, to.address),
         why: e?.message ?? String(e),
         text: `Couldn't send to ${called(to.name, to.address)}: ${e?.message ?? e}. Your ${list.length ? `answers${comments.length ? " and comments" : ""}` : "comments"} are still here.`,
       };
-      if (again && !this.pane()) lostTo(whereNow(doc), keys, { to: failed.to, maybe: Boolean(e?.maybe), by: "slow" }); // The row shows none of it itself.
+      // One that may have arrived is kept, for every page and for the Sends that wait. The row shows none of it itself either way.
+      if (e?.maybe || (again && !this.pane()))
+        lostTo(whereNow(doc), failed.keys, { to: failed.to, maybe: Boolean(e?.maybe), by: "slow" });
       else this.failures.set(doc.key, failed);
       followSends(true);
       ends();
@@ -2570,12 +2573,12 @@ export class Answers {
     const failed = this.failures.get(doc.key),
       isLeft = (key) =>
         this.waiting(doc).some((q) => q.key === key) || this.comments.waiting(doc).some((c) => wayOf(c) === key);
-    return (failed?.keys.some(isLeft) && failed.text) || this.lostOn(doc); // Or it went another way since.
+    return this.lostOn(doc, failed?.keys.some(isLeft) ? failed.text : null); // Or it went another way since.
   }
-  // Only while some of it is still here to send.
-  lostOn(doc) {
+  // Only while some of it is still here to send. `why` is what a later send ran into.
+  lostOn(doc, why = null) {
     const { lost, said } = answersTo(doc);
-    if (!lost) return null;
+    if (!lost) return why;
     const answers = needsYou(doc, state())
         ? questionsIn(doc)
             .filter(({ key }) => isAnswered(said[key]) && !said[key].sent)
@@ -2587,6 +2590,7 @@ export class Answers {
         .map(wayOf);
     return saysOfLost(
       [...answers, ...words].filter((one) => lost[one] && !this.since(doc, one)).map((one) => lost[one]),
+      why,
     );
   }
 

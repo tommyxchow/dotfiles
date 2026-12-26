@@ -397,6 +397,14 @@ export function lostSays(ones) {
     : `Couldn't send to ${to}: Docs closed before ${it ? "its" : "their"} turn came. What you sent is still here.`;
 }
 
+// The same for any of them, or null for none. Those that may have arrived come first, since sending them again would send them twice, and then
+// `why`, what a later send ran into, which says more than that they didn't go.
+export function saysOfLost(ones, why = null) {
+  const maybe = ones.filter((one) => one.maybe),
+    some = maybe.length || why ? maybe : ones;
+  return [some.length && lostSays(some), why].filter(Boolean).join(" ") || null;
+}
+
 // One look for whether a message arrived: "yes", "no", "unknown" where nothing can tell, or null where the look failed.
 const hasCome = async (address, since, text) => {
   try {

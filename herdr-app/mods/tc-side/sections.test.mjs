@@ -11159,3 +11159,162 @@ test("whatever comes between a pick and its save, the last pick and the last wor
     assert.deepEqual([said?.k1?.pick ?? null, (said?.k1?.note ?? "").trim()], [pick, words], `kept, ${at}`);
   }
 });
+
+// Says that comment `c1` on `path`, or the answer or comment with the key `way`, may have arrived already, as Docs does.
+const mayHave = (path, more = {}, way = "c1 More room.", to = "HQ") => {
+  const key = path.replace(HOME, "~"),
+    all = host.state.shared["tc.docs.answers"] ?? {};
+  host.state.shared["tc.docs.answers"] = {
+    ...all,
+    [key]: { said: {}, ...all[key], lost: { [way]: { to, maybe: true, at: Date.now() } }, ...more },
+  };
+};
+// What HQ gets, with the first message on its way until `lands`.
+const firstWaits = () => {
+  const got = [],
+    { promise, resolve } = Promise.withResolvers(),
+    done = { code: 0, stdout: "", stderr: "" };
+  return {
+    got,
+    lands: () => resolve(done),
+    hc: (args) => {
+      if (args[0] !== "send") return Promise.resolve(done);
+      return got.push(args[2]) === 1 ? promise : Promise.resolve(done);
+    },
+  };
+};
+
+test("a comment you send again after you were told it may have arrived goes, also in one message with an older answer", async (t) => {
+  const { got, lands, hc } = firstWaits(),
+    { press, go, later, kept } = await commented(t, {
+      picks: { list: [commentOn("c1", "More room.")] },
+      readTextFile: async (path) =>
+        ({ [BOARD]: `${THREE.trimEnd()} In ~/.claude/plans/picks.md.\n`, [PICKS]: "# Picks" })[path] ?? null,
+      hc,
+    });
+  const sends = async (id) => {
+    press(`question-row-${id}`, `choice-${id}-a`, `question-row-${id}`);
+    await go(`send-${id}`);
+    later(1000);
+  };
+  await sends("9");
+  await sends("8");
+  mayHave(PICKS);
+  later(1000);
+  await sends("10");
+  lands();
+  for (let i = 0; i < 20; i++) {
+    later(100);
+    await settle();
+  }
+  assert.equal(got.filter((words) => words.includes("More room.")).length, 1);
+  assert.ok(kept(PICKS).list[0].sent);
+});
+
+test("a send the sidebar finishes after a reload leaves out a comment that may have arrived since", async (t) => {
+  const { got, hc } = firstWaits(),
+    { side, cx, press, go, later } = await commented(t, { picks: { list: [commentOn("c1", "More room.")] }, hc });
+  press("question-row-10", "choice-10-a", "question-row-10");
+  await go("send-10");
+  const { answering } = side.inbox;
+  answering.outgoing.clear();
+  host.state.arrived = () => "no";
+  later(300_000);
+  mayHave(PICKS, { sending: null, sendId: null, goes: null }); // Docs sent it meanwhile, and that took too long.
+  later(300_000);
+  answering.resume(cx);
+  answering.resume(cx);
+  await spin();
+  await spin();
+  assert.deepEqual(
+    got.map((words) => words.includes("More room.")),
+    [true, false],
+  );
+});
+
+test("a send the sidebar finishes after a reload leaves out an answer that may have arrived since", async (t) => {
+  const page = await slowly("## Needs you\n", [asking()]),
+    { answering } = page.sections,
+    [group] = answering.now();
+  answering.pick(group, group.asks[0], "a", page.cx);
+  void answering.send(answering.now()[0], page.cx);
+  await spin();
+  assert.equal(page.went.length, 1);
+  const { BOARD_ANSWERS } = await import("../../shared/doc-answers.js"),
+    kept = structuredClone(host.state.shared[BOARD_ANSWERS]);
+  quietFor(kept, 300_000);
+  host.state.shared[BOARD_ANSWERS] = kept;
+  answering.outgoing.clear();
+  await new Promise((r) => setTimeout(r, 5));
+  mayHave(PICKS, { sending: null, sendId: null, goes: null }, "k1");
+  host.state.arrived = () => "no";
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 900_000 });
+  answering.resume(page.cx);
+  answering.resume(page.cx);
+  await spin();
+  await spin();
+  assert.equal(page.went.length, 1);
+  void answering.send(answering.now()[0], page.cx);
+  await spin();
+  assert.equal(page.went.length, 2, "and it goes with your next press");
+});
+
+for (const [what, goes] of [
+  ["the same answer", "k1"],
+  ["a comment", "c1 More room."],
+])
+  test(`an answer the sidebar can't finish, since Docs is sending ${what}, goes with your next press`, async (t) => {
+    const page = await slowly("## Needs you\n", [asking()]),
+      { answering } = page.sections,
+      now = () => answering.now()[0];
+    answering.pick(now(), now().asks[0], "a", page.cx);
+    void answering.send(now(), page.cx);
+    await spin();
+    const { BOARD_ANSWERS } = await import("../../shared/doc-answers.js"),
+      kept = structuredClone(host.state.shared[BOARD_ANSWERS]);
+    quietFor(kept, 300_000);
+    host.state.shared[BOARD_ANSWERS] = kept;
+    answering.outgoing.clear();
+    host.state.arrived = () => "no";
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 900_000 });
+    const at = Date.now();
+    mayHave(PICKS, { sending: at, sendId: `page-${at}-0@p1`, goes: { [goes]: at }, lost: null });
+    answering.resume(page.cx);
+    answering.resume(page.cx);
+    await spin();
+    await spin();
+    assert.equal(page.went.length, 1);
+    const isSame = goes === "k1";
+    t.mock.timers.tick(1000);
+    if (isSame) mayHave(PICKS, { sending: null, sendId: null, goes: null }, "k1");
+    else mayHave(PICKS, { sending: null, sendId: null, goes: null, lost: null });
+    assert.match(
+      answering.failure(now(), now().asks[0]),
+      isSame
+        ? /^HQ may have this already: [^.]+\. Look there before you send again\.$/
+        : /another answer was on its way/,
+    );
+    t.mock.timers.tick(1000);
+    const held = answering.hold([[now(), now().asks]]);
+    answering.release(held, page.cx);
+    await spin();
+    assert.equal(page.went.length, 2);
+  });
+
+test("the Inbox says which comments may have arrived before anything else that went wrong", async (t) => {
+  const { row, go } = await commented(t, {
+    report: { list: [commentOn("c1", "More room."), commentOn("c2", "Say when.")] },
+    hc: async () => ({ code: 1, stdout: "", stderr: "it is busy" }),
+  });
+  const says = () => text(row(`comments-${REPORT}`)),
+    maybe = "Report may have this already: Docs closed while it was sending. Look there before you send again.";
+  const lost = {
+    "c1 More room.": { to: "Report", maybe: false, at: 1 },
+    "c2 Say when.": { to: "Report", maybe: true, at: 1 },
+  };
+  mayHave(REPORT, { lost });
+  assert.ok(says().includes(maybe), says());
+  await go(`send-comments-${REPORT}`);
+  await settle();
+  assert.ok(says().includes(`${maybe} Couldn't send to Report: it is busy.`), says());
+});

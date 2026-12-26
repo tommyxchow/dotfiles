@@ -11,7 +11,7 @@ import { readForAll } from "./read-words.js";
 // `goes` which questions' answers are in it, by when their Send was pressed, and `next` the Sends that wait behind it, { [id]: { at, goes, went, chat } }, each kept up by the page
 // it's in and nobody else, so `at` says whether that page is still there. `goesTo` is who the Docs page is sending to, `went` those
 // answers as they went, each with its question as `ask`, `words` the message, null until it's about to go, and `until` when one that can't be stopped is over, for a reload to finish it by (`takeUp` in answers.js), and `lost`,
-// { [answer or comment]: { to, maybe, by } }, what it was sending when it closed (`lostSays` in deliver.js).
+// { [answer or comment]: { to, maybe, by, at } }, what it was sending when it closed (`lostSays` in deliver.js), `at` being when that was said.
 // An answer that went also has `back`, for a question sent back, and `asked` (sent-back.js). `returned` marks
 // one whose session has closed since, and `told` is the note its last round was sent back with. `held` is a verdict that waits for the doc's session to
 // stop before it asks, `ready` one that session said is ready now, and `settled` what the doc asked when its
@@ -36,10 +36,26 @@ export function keepAnswers(doc, change) {
     now.lost = Object.fromEntries(Object.entries(now.lost).filter(([key]) => !now.said[key]?.sent));
   write(ANSWERS, { ...read(ANSWERS), [doc.key]: now });
 }
-// Notes which of a doc's answers and comments, `ones`, a send was cut short with, as `lost` has them.
+// `lost` with `ones` in it as well, { [answer or comment]: { to, maybe, by } }. One that may have arrived stays that until it's sent,
+// also where a later try surely didn't go.
+export const withLost = (lost, ones) => ({
+  ...lost,
+  ...Object.fromEntries(
+    Object.entries(ones)
+      .filter(([key, { maybe }]) => maybe || !lost?.[key]?.maybe)
+      .map(([key, how]) => [key, { ...how, at: Date.now() }]),
+  ),
+});
+// Notes which of a doc's answers and comments, `ones`, a send was cut short with.
 export function lostTo(doc, ones, how) {
   if (ones.length)
-    keepAnswers(doc, { lost: { ...answersTo(doc).lost, ...Object.fromEntries(ones.map((one) => [one, how])) } });
+    keepAnswers(doc, { lost: withLost(answersTo(doc).lost, Object.fromEntries(ones.map((one) => [one, how]))) });
+}
+// Whether an answer or comment may have arrived already, and that was said only after the press at `pressed`. Then it goes with a press of
+// its own, and every way of sending asks this right before it sends: a Send can wait, and be finished by another page, for minutes.
+export function mayHaveSince(doc, key, pressed) {
+  const { maybe, at = 0 } = answersTo(doc).lost?.[key] ?? {};
+  return Boolean(maybe) && pressed <= at;
 }
 export function say(doc, question, change) {
   const { said } = answersTo(doc);
