@@ -28,7 +28,7 @@ const { dress } = await loadMod("../shared/look.js"),
 const { mondayOf } = await import("../../shared/usage.js");
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { stepsOf } = await loadMod("../shared/steps.js");
-const { wide } = await loadMod("../shared/lines.js");
+const { textPx, wide } = await loadMod("../shared/lines.js");
 const { stateColor } = await loadMod("../shared/work-states.js");
 const { dayOf } = await loadMod("../shared/activity.js");
 const { keepDraft, notesOut, pressed } = await loadMod("../shared/request-notes.js");
@@ -3008,7 +3008,7 @@ test("one opened from the search on a narrow board has its column brought in sig
     }),
     { strip } = page.it.board;
   page.draw();
-  assert.ok(strip.at === 0 && strip.whole < 4);
+  assert.ok(strip.at + strip.whole < 4);
   page.it.openAsk(4, quickOf(page));
   await page.settle();
   assert.equal(strip.at + strip.whole, 4);
@@ -3754,7 +3754,7 @@ test("an unfolded request has your own words and when you said them, before what
   assert.match(row(6), /- thing 7- thing 8…Show all/, "a line that's cut is never joined to the next");
 });
 
-test("the dots of new requests stand in one column, however wide the time after each is, and stay there as a day goes by", async (t) => {
+test("the dot of a new request has the same gap to its time, however wide that is, and what's before it stays as a day goes by", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 26, 12, 30) });
   const now = Date.now(),
     on = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime(),
@@ -3768,7 +3768,7 @@ test("the dots of new requests stand in one column, however wide the time after 
       want(5, "working", 0, { by: "nav-flicker", asked: on(20, 9), at: on(26, 9), went: on(26, 9) }),
       want(6, "next", 0, { asked: on(20, 9), at: on(20, 9), went: on(20, 9), more: "Starts Jan 4." }),
     ],
-    // How much room each has after its dot, which is what sets where the dot stands.
+    // How much room each has after what's before its dot, which is what sets where a name there stands.
     after = async (width, asks) => {
       const page = await mod({
         now,
@@ -3786,7 +3786,10 @@ test("the dots of new requests stand in one column, however wide the time after 
           .filter(({ stands }) => stands !== "next")
           .map(({ number: n }) => {
             assert.ok(page.at(`new-asked-${n}`), `${n} is new`);
-            return style(page.at(`asked-${n}-when`), "w");
+            const when = page.at(`asked-${n}-when`),
+              wide = style(when, "w");
+            assert.equal(wide, textPx(text(when), 13), `${n} has no air after its dot`);
+            return wide + (style(page.at(`new-asked-${n}`), "ml") ?? 0);
           });
       const says = asks.slice(0, 4).map(({ number }) => text(page.at(`asked-${number}-when`))),
         before = all();

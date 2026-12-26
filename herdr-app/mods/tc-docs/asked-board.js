@@ -188,7 +188,8 @@ export function requestsAs(view, name, cx) {
         copied: isYours && list.copied?.startsWith(`${ask.number} `) ? list.copied : null,
         // One that waits its turn has its mark here, as its row in the list has.
         state: (isOne && ask.stands === "working" ? stuckOf(view, ask.by) : null) ?? (card.waits ? "waiting" : null),
-        step: isOne && card.state === "working" && !card.waits ? stepOf(view, ask.by) : null,
+        // One that waits its turn isn't what its session is at, unless that waits for you.
+        step: isOne && card.state === "working" && (!card.waits || stuckOf(view, ask.by)) ? stepOf(view, ask.by) : null,
         quiet,
       };
     },

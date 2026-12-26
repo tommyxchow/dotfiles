@@ -492,6 +492,8 @@ function drawn(whole, view, cx, rows = null) {
       place = placeIn(ask, by.atWork, Date.now()),
       when = isTimed ? clock(ask.asked) : edgeOf(ask, place, isNews), // At the edge, as when a thing shipped is, till the arrow takes its place.
       last = isTimed ? OPENS : Math.max(whens, textPx(when, TEXT)),
+      // The dot stands right before the time, and what's over is before the dot, so a name is where it is with no dot.
+      whenIs = isTimed ? last : textPx(when, TEXT),
       atEdge = last + 10 + (hasPx ? hasPx + 8 : 0),
       // A small one that's shut says what came of it after its title, where that has a line to itself.
       came =
@@ -522,12 +524,13 @@ function drawn(whole, view, cx, rows = null) {
       hasPx,
       when,
       last,
+      whenIs,
       own,
     };
   };
   const row = (ask, t = whole) => {
     const facts = factsOf(ask),
-      { isYours, isNew, isNews, stands, tail, who, has, hasPx, when, last, own, came } = facts,
+      { isYours, isNew, isNews, stands, tail, who, has, hasPx, when, last, whenIs, own, came } = facts,
       { id, gone, open, press, settles, inMenu, does, main, behind, over, under, todos, todoLines, inside } = oneOf(
         ask,
         {
@@ -663,14 +666,27 @@ function drawn(whole, view, cx, rows = null) {
                           ]
                         : [],
                     )
-                    .children(isNew ? [unreadDot(t, id)] : isNews ? [div().id(`${id}-read`).w(NEW).flex_none()] : [])
+                    .children(
+                      isNew
+                        ? [unreadDot(t, id).ml(last - whenIs)]
+                        : isNews
+                          ? [
+                              div()
+                                .id(`${id}-read`)
+                                .w(NEW + last - whenIs)
+                                .flex_none(),
+                            ]
+                          : [],
+                    )
                     .child(
                       isTimed
                         ? h_flex()
                             .w(last)
                             .justify_end()
                             .children(gone ? [] : [open ? foldArrow(t, id, open) : shy(t, id, foldArrow(t, id, open))])
-                        : whenOf(last).relative().h_full(),
+                        : whenOf(isNews ? whenIs : last)
+                            .relative()
+                            .h_full(),
                     ),
                 ),
             )

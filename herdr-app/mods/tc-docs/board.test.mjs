@@ -231,20 +231,26 @@ test("what you do about one that needs you is in sight on its card, open or shut
   assert.match(text(page.at("asked-1")), /Copy and open.*Not now/);
 });
 
-test("the dots of new cards stand in one column, however wide the time after each is", async () => {
+test("what's before the time on a card has the same gap to it, however wide that is", async () => {
   const day = 24 * HOUR,
     page = await mod(
-      [HOUR, day, 3 * day].map((ago, i) => want(i + 1, "answered", ago, { asked: Date.now() - 9 * day, more: "Yes." })),
+      [HOUR, day, 3 * day].map((ago, i) =>
+        want(i + 1, "answered", ago, {
+          asked: Date.now() - 9 * day,
+          more: "Yes.",
+          links: i === 1 ? ["https://example.com/a"] : [],
+        }),
+      ),
       { localStorage: { ...BOARD, "home.looked": JSON.stringify({ since: Date.now() - 8 * day, at: Date.now() }) } },
     );
-  const after = [1, 2, 3].map((n) => {
+  for (const n of [1, 2, 3]) {
     const corner = findAll(page.at(`asked-${n}`), (one) =>
-      kids(one).some((kid) => kid.elementId === `new-asked-${n}`),
-    ).at(-1);
-    return style(kids(corner).at(-1), "min_w");
-  });
-  assert.ok(after[0] > 0);
-  assert.equal(new Set(after).size, 1);
+        kids(one).some((kid) => kid.elementId === `new-asked-${n}`),
+      ).at(-1),
+      when = kids(corner).at(-1);
+    assert.equal(kids(corner).at(-2).elementId, `new-asked-${n}`, "the dot is right before it");
+    assert.deepEqual([style(when, "min_w"), style(when, "w")], [undefined, undefined], "it's as wide as its words");
+  }
 });
 
 test("an open card says when over its two parts, and not in its corner as well", async () => {
@@ -354,14 +360,16 @@ test("a card at work says the step its session is at, and nothing where none is 
       want(4, "needs-you", HOUR, { by: "nav" }),
     ],
     page = await mod(list),
-    says = (step, state = "working") => {
+    says = (step, state = "working", atWork = ["nav"]) => {
       const crew = { all: [{ name: "nav", address: "nav", state, steps: step && stepsOf(step) }] },
-        view = { ...page.it, crew, requests: list, held: { asks: null } },
+        needs = { ...page.it.needs, atWork, stale: false },
+        view = { ...page.it, needs, rest: null, crew, requests: list, held: { asks: null } },
         { cards, says } = requestsAs(view, "Your requests");
       return cards.toSorted((a, b) => a.id - b.id).map((card) => says(card).step);
     };
-  assert.deepEqual(says({ step: "build" }), ["Build", null, null, null]);
-  assert.deepEqual(says({ step: "review" }, "blocked"), ["Review", null, null, null]);
+  assert.deepEqual(says({ now: "build" }), ["Build", null, null, null]);
+  assert.deepEqual(says({ now: "review" }, "blocked", []), ["Review", null, null, null]);
+  assert.deepEqual(says({ now: "build" }, "finished", []), [null, null, null, null], "it waits its turn");
   assert.deepEqual(says(null), [null, null, null, null]);
 });
 

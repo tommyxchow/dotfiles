@@ -301,7 +301,9 @@ export function shippedCard(
     { corner } = lookOf(t),
     isNew = ({ at }) => since !== null && at > since,
     // Every time gets the widest one's room, and every line the dot's once one has it, so the names before them line up.
-    timePx = Math.max(...all.map(({ at }) => textPx(clock(at), TEXT))),
+    // The dot itself is right before its time.
+    ownPx = ({ at }) => textPx(clock(at), TEXT),
+    timePx = Math.max(...all.map(ownPx)),
     dotPx = all.some(isNew) ? NEW + GAP : 0;
   const pressed = (id, does) =>
     h_flex()
@@ -340,11 +342,21 @@ export function shippedCard(
             .h(LINE)
             .flex_none()
             .items_center()
-            .child(unreadDot(t).id(`new-${id}`)),
+            .child(
+              unreadDot(t)
+                .id(`new-${id}`)
+                .ml(timePx - ownPx(one)),
+            ),
         ),
       )
       .child(
-        h_flex().w(timePx).flex_none().justify_end().line_height(`${LINE}px`).text_color(t.dim).child(clock(one.at)),
+        h_flex()
+          .w(isNew(one) ? ownPx(one) : timePx)
+          .flex_none()
+          .justify_end()
+          .line_height(`${LINE}px`)
+          .text_color(t.dim)
+          .child(clock(one.at)),
       );
   };
   const more = (id, does, text) =>

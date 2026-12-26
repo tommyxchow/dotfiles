@@ -263,11 +263,10 @@ const wordsIn = (each) => each - 2 * (PAD + SPOTS.x);
 const cornersOf = (t) => ({ column: lookOf(t).box, card: nested(lookOf(t).box, PAD) });
 // What stands in the corner takes: what it links to, the dot of a new one and when it changed.
 const edgeOf = ({ when, from }) => from ?? (when ? day(when) : null);
-// With a dot or a link before it, when has as much room on every card, so those are in one column down the board's. Alone it's as wide as its words.
-const whenPx = ({ link, picture = null, isNew = false, when, from }) =>
-  when ? Math.max(link || picture || isNew ? WHEN : 0, textPx(edgeOf({ when, from }), TEXT)) : 0;
+// When takes only the room of its words, so a dot or a link has the same gap to it on every card, and it ends at the card's edge.
+const whenPx = ({ when, from }) => (when ? textPx(edgeOf({ when, from }), TEXT) : 0);
 const cornerPx = ({ link, picture = null, isNew = false, when, from }) =>
-  (link || picture ? SPOTS.foot + 6 : 0) + (isNew ? NEW + 6 : 0) + whenPx({ link, picture, isNew, when, from });
+  (link || picture ? SPOTS.foot + 6 : 0) + (isNew ? NEW + 6 : 0) + whenPx({ when, from });
 // What you do about one is under it, with the corner beside it where nobody is on it.
 const BUTTON = 8 + ROW + 4;
 // The words of a title, which one that's new or needs you has bolder.
@@ -361,8 +360,6 @@ function drawCard(t, card, its, { mark, each, board, view }) {
     ...(card.when && !(toldWhen && shows)
       ? [
           h_flex()
-            .min_w(whenPx({ link: gone ? null : link, isNew, when: card.when, from: card.from }))
-            .justify_end()
             .flex_none()
             .whitespace_nowrap()
             .text_color(t.dim)
