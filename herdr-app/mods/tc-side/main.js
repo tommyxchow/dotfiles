@@ -1097,6 +1097,11 @@ export default class SheetSide extends View {
       .transition("height", SKY_GOES);
     return this.views
       .part(t, "town-sky", () => town.sky(tall), room, { look: `${tall} ${town.look("sky")}` })
+      .child(
+        this.views.part(t, "town-falls", (t) => town.falls(t, tall), div().absolute().inset_0(), {
+          look: `${tall} ${town.look("falls")}`,
+        }),
+      )
       .children(town.lives("sky", tall));
   }
   // Tells the foot, which goes on with the hills' ground (`groundUnder`). By a timer, since a draw tells nobody.
