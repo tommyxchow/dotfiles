@@ -23,6 +23,8 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
 
    **The brief names the sites the work needs**, like `releases.herdr.dev` for Herdr, and you check them against the Default environment's list before you start it. One that's missing is mine to add, so ask me first.
 
+   **The cloud has no Mobbin**, so for a design task search it here first, and put what you found in the brief in words: what each app does, the pick, and what was turned down, with no picture.
+
    **Work on Herdr's panels goes to the cloud unless it needs this computer**. Its looks, words, clicks and tests all work there. Its brief says to put `herdr-app/cloud.sh` before any command that opens a window, as "In a cloud session" in `docs/mods.md` shows. What stays here is how smooth it feels, the town's motion included, since the cloud has no graphics card, what Windows or a Mac does its own way, like the title bar, the clipboard or a notification, and anything about Ctrl held with the pointer, which Herdr doesn't see there. The session that lands the branch runs `node herdr-app/stress.mjs` here and takes the pictures I see.
 3. **Pick the model and effort**, unless I named them. These are my standing calls, by role, with today's Claude model beside each:
    - The daily driver (Opus) for every worker, at `medium` unless the work says otherwise. `low` is fine for something small and mechanical, like a one-line edit, a lookup, or a rename. `high` is for research, planning, access or migration work, and a design-shaped frontend task, where the worker decides how a screen looks. When a kind of work comes back for rework at a lower level, start the next one a level up.
