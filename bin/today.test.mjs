@@ -1,7 +1,7 @@
 // Tests for today.mjs. Run: node --test bin/today.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { UNWRITTEN, alone, pageDay, daysKept, filled, theDay, withWords, writeDay } from "./today.mjs";
@@ -183,6 +183,16 @@ test("two that write at once take turns, and one that was killed doesn't stop th
     alone(lock, () => 7, { waits: 50, stale: 0 }),
     7,
   );
+  // One whose program is gone is told by its number, so nobody waits for it, and one that runs is waited for.
+  const { pid } = spawnSync(process.execPath, ["-e", ""]);
+  writeFileSync(lock, `${pid}.a`);
+  assert.equal(
+    alone(lock, () => 7, { waits: 50 }),
+    7,
+  );
+  writeFileSync(lock, `${process.pid}.a`);
+  assert.throws(() => alone(lock, () => 7, { waits: 50, what: "the list" }), /still writing the list/);
+  rmSync(lock);
   assert.throws(
     () =>
       alone(lock, () => {
