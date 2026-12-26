@@ -39,6 +39,10 @@ What may move, what a mark that turns costs, and how something opens, slides or 
     then again where it goes costs two whole draws before anything shows: 50 to 110ms on a long doc, which felt like lag. `arriving` in
     `shared/motion.js` keeps empty boxes standing where a page comes from, and the page goes in one. A shared write, which draws every
     panel, waits until the page is in (`comingIn` in tc-docs).
+  - **Where a press puts one thing in another's place, the two trade in one place that moves once**: `eases` on the press, `eased` around the
+    place and `trades` on each of the two (`shared/motion.js`). The room goes straight from the height it had to the one it gets, with no
+    spring, since whatever is under it moves too. Taking one out before the other opens is what made Reply in a doc go 17px up and
+    then 40 down (2026-12-26). The easing goes inside whatever has a fill, or its edge gets there before the words do.
   - **An element Herdr already knows takes a new place one frame late**, with a policy of 1ms too. So a list drawn in its new order, each
     row set back to where it was, flashes the new order for a frame. Give what moves a new id for each trip, as `Slides` in
     `shared/slides.js` does, which slides rows between groups. A spring's bounce is a share of its trip: 1.5% is a pixel on a switch and

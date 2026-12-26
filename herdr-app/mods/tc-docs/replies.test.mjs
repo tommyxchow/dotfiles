@@ -3,9 +3,10 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, text } from "../../test/fake-host.mjs";
+import { findAll, host, loadMod, style, text } from "../../test/fake-host.mjs";
 import { ASKS, KEY, kept, open, settle } from "../../test/doc-page.mjs";
 
+const { setStill } = await import("../../shared/motion.js"); // The one the page has.
 const { WHOLE } = await loadMod("tc-docs/comment-store.js");
 const threads = () => host.state.shared["tc.docs.threads"] ?? {},
   idOf = (words) => kept().list.find((c) => c.text === words).id,
@@ -521,4 +522,126 @@ test("a reply box at the doc's end, on all of it, opens clear of the bar", async
   assert.ok(to, "it moves");
   assert.equal(to.at, doc.blocks.length + 1);
   assert.ok(to.down + 300 <= docs.overBar(doc), "all of it is over the bar");
+});
+
+// What a thread's place has in it: its height while it moves, and how visible each of the two that trade there is.
+const placeOf = (page) => {
+  const id = `comment-place-${page.id}-card`,
+    of = (name, says) => style(page.at(`${id}-${name}`), says);
+  return { tall: style(page.at(`${id}-eases`), "h"), field: of("field", "opacity"), link: of("link", "opacity") };
+};
+test("Reply turns into its field in one place, and Cancel turns it back", async () => {
+  const page = await answered(),
+    { motion } = page.docs,
+    place = `comment-place-${page.id}-card`,
+    grows = (height) => page.at(`${place}-eased`).handlers.on_size_change({ height }, page.cx);
+  grows(120);
+  assert.equal(placeOf(page).tall, undefined);
+  await page.click(`answer-back-${page.id}-0`);
+  page.at("comment-box");
+  assert.ok(motion.lasts(place) > 0, "it moves");
+  const opens = placeOf(page);
+  assert.ok(
+    opens.link !== undefined && opens.field !== undefined,
+    "the link is there till it has faded, over the field",
+  );
+  assert.ok(opens.tall >= 120, `never under what it was: ${opens.tall}`);
+  motion.folds.clear();
+  assert.ok(!page.has(`answer-back-${page.id}-0`));
+
+  await page.click("comment-cancel");
+  for (let i = 0; i < 3; i++) assert.ok(page.has("comment-box"), "it's there for all of its way");
+  assert.ok(motion.folds.get(place) && !motion.folds.get(place).open);
+  assert.equal(kept().drafts.length, 0);
+  motion.folds.clear();
+  assert.ok(page.has(`answer-back-${page.id}-0`));
+  page.at("comment-box");
+  assert.ok(!page.has("comment-box"), "and gone after");
+});
+
+test("Reply pressed as the last one is still closing opens it again in the same place", async () => {
+  const page = await answered(),
+    place = `comment-place-${page.id}-card`;
+  await page.click(`answer-back-${page.id}-0`);
+  await page.click("comment-cancel");
+  await page.click(`answer-back-${page.id}-0`);
+  page.at("comment-box");
+  assert.equal(page.docs.comments.left, null);
+  assert.ok(page.docs.motion.folds.get(place).open);
+  page.type("Again.");
+  await page.click("comment-add");
+  assert.match(page.card(), /Again\./);
+});
+
+test("an empty comment that's cancelled with less motion, or after its part was out of sight, leaves the doc as it was", async () => {
+  for (const still of [true, false]) {
+    const page = await open(),
+      { comments } = page.docs;
+    try {
+      await page.start("First", "");
+      assert.ok(page.has("comment-box"));
+      setStill(still); // By now the page has asked the computer, which would undo it.
+      page.docs.motion.folds.clear();
+      if (still) await page.click("comment-cancel");
+      else {
+        // As one is whose part comes into sight a while after.
+        comments.closes(page.docs.doc());
+        comments.cancel(page.docs.doc());
+        page.docs.motion.folds.clear();
+        for (const how of comments.changes.values()) how.at -= 2000;
+      }
+      assert.ok(page.has(`part-${KEY}|${page.part("First")}`), "the doc draws");
+      assert.ok(!page.has("comment-box"));
+      assert.equal(comments.left, null);
+    } finally {
+      setStill(false);
+    }
+  }
+});
+
+test("a removed comment and the reply left under it are each in their own place", async () => {
+  const page = await answered();
+  await page.click(`answer-back-${page.id}-0`);
+  page.type("Mine too.");
+  await page.click("comment-add");
+  const { comments } = page.docs,
+    doc = page.docs.doc(),
+    mine = kept().list.find((c) => c.text === "Mine too."),
+    first = kept().list.find((c) => c.id === page.id);
+  page.has("comment-box");
+  assert.equal(comments.placeFor(doc, mine), comments.placeFor(doc, first), "in one thread");
+  comments.removed.push({ comment: first, before: [first.id] });
+  host.state.shared["tc.docs.comments"][KEY].list = [mine];
+  page.has("comment-box");
+  assert.notEqual(comments.placeFor(doc, mine), comments.placeFor(doc, first));
+});
+
+test("a reply that's edited as an empty one closes is the only box you can press, and stays in its place", async () => {
+  const page = await answered();
+  for (const words of ["One.", "Two."]) {
+    await page.click(`answer-back-${page.id}-0`);
+    page.type(words);
+    await page.click("comment-add");
+  }
+  await page.click(`answer-back-${page.id}-0`);
+  await page.click(`edit-${idOf("One.")}`);
+  const card = page.at(`comment-card-${page.id}`),
+    boxes = findAll(card, (n) => n.elementId === "comment-box"),
+    closing = page.at(`comment-place-${page.id}-card-field`);
+  assert.equal(boxes.length, 2, "one of them on its way out");
+  assert.equal(findAll(closing, (n) => n.elementId === "comment-box").length, 1);
+  assert.ok(style(closing, "absolute"), "over the rest");
+  page.docs.motion.folds.clear();
+  page.has("comment-box");
+  assert.doesNotMatch(page.card(), /Two\..*Save/, "it's still over the second");
+});
+
+test("Edit pressed as an empty comment on the same part still closes keeps its own place", async () => {
+  const page = await open();
+  await page.write("First", "Why?");
+  await page.start("First", "");
+  await page.click("comment-cancel");
+  const id = idOf("Why?");
+  await page.click(`edit-${id}`);
+  assert.equal(page.docs.comments.placeFor(page.docs.doc(), { id, on: {} }), `comment-place-${id}`);
 });

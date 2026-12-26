@@ -8084,7 +8084,7 @@ export default class Docs extends View {
   // says which part it is, and `whole` leaves one taller than the view at its top.
   keepClear(cx, find, whole = false) {
     if (this.zoomed) return; // Over a picture, it's in view already.
-    cx.timer.after(Math.max(SETTLES, this.motion.lasts(this.comments.boxId())), (cx) => {
+    cx.timer.after(Math.max(SETTLES, this.comments.opensFor(this.motion, this.doc())), (cx) => {
       // Once it has opened.
       const doc = this.doc(),
         scroll = doc && this.scrolls.get(doc.key),
@@ -9027,7 +9027,7 @@ export default class Docs extends View {
     this.noteRoom = noteRoom(left);
     this.seen.watch(this.tinted, () => this.changesInView(doc), cx);
     this.foldAnswers(doc, cx);
-    this.comments.look(doc, this.tight()); // Asked once a draw, not for every piece.
+    this.comments.look(doc, this.tight(), this.motion); // Asked once a draw, not for every piece.
     this.holdForReply(doc);
     // An ask marked done has nothing left to say, so its color goes, slowly: both are there, and one fades as the other comes.
     const needs = this.answers.asking(doc);
@@ -9182,7 +9182,7 @@ export default class Docs extends View {
     this.listAway = null;
     this.shift = null;
     this.contents = false;
-    this.comments.look(doc, this.tight());
+    this.comments.look(doc, this.tight(), this.motion);
     // What a part of the doc is drawn by (`seated`), as nothing in it is marked here.
     this.tinted = NOTHING;
     this.was = undefined;

@@ -48,6 +48,18 @@ const OPENS_MS = FILL.delay + FILL.duration,
 const SWAP = { duration: 160, delay: EMPTY.duration, easing: "ease-out" },
   SWAP_FILL = { ...FILL, delay: SWAP.delay + SWAP.duration },
   SWAP_MS = SWAP_FILL.delay + SWAP_FILL.duration;
+// A place whose contents change with a press, like the field that comes for Reply (`eases`). Its room goes once, straight from the height it had to
+// the one it gets, and what comes fades in as the last of that opens. It's under 200ms, and shorter again as something goes.
+/** @type {Transition} */
+const EASE = { duration: 160, easing: "ease-out" };
+/** @type {Transition} */
+const EASE_IN = { duration: 110, delay: 60, easing: "ease-out" };
+/** @type {Transition} */
+const EASE_OUT = { duration: 60, easing: "ease-out" };
+/** @type {Transition} */
+const EASE_BACK = { duration: 120, easing: "ease-out" };
+/** @type {Transition} */
+const EASE_BACK_IN = { duration: 80, delay: 40, easing: "ease-out" };
 // A check drawn from left to right, the small reward for something that worked. Slow enough to see.
 /** @type {Transition} */
 export const DRAW = { duration: 260, easing: "ease-out" };
@@ -975,20 +987,96 @@ export class Motion {
     this.lists.delete(name);
   }
 
+  // For a place whose contents change with a press, drawn by `eased`: call it in the draw that has what's new in it. `comes` names what fades in
+  // there and `goes` what fades out, for `trades`. With `opens` false it closes, a little quicker. Called again on its way it turns around from where it is.
+  // As one closes for another that opens both go at the pace of that (`along`), or what's under them would go up and down.
+  eases(id, cx, { opens = true, comes = null, goes = null, along = false } = {}) {
+    const turn = ++this.turn,
+      held = this.folds.get(id);
+    if (still || !cx) {
+      this.folds.delete(id);
+      return;
+    }
+    const then = (ms, change) =>
+        cx.timer.after(ms, (cx) => {
+          const now = this.folds.get(id);
+          if (now?.turn !== turn) return;
+          change(now);
+          this.asks("a place that changes", cx);
+        }),
+      ms = (opens ? EASE_IN.delay + EASE_IN.duration : EASE_BACK.duration) + 3 * NEXT,
+      from = held?.from ?? this.sizes.get(id) ?? 0;
+    this.folds.set(id, {
+      turn,
+      eases: true,
+      open: opens,
+      from,
+      comes,
+      goes,
+      along,
+      up: Boolean(held),
+      until: Date.now() + ms,
+    });
+    // Drawn once as tall as it was, since Herdr moves only what had its size a draw before.
+    if (!held) then(NEXT, (now) => (now.up = true));
+    then(ms, () => this.folds.delete(id));
+  }
+  // That place, `el` with all that's in it. What's there only until it has faded is no part of its height, so it's laid over. `hang` is as for `folded`.
+  eased(id, el, hang = null) {
+    const fold = this.folds.get(id);
+    return div()
+      .id(`${id}-eases`)
+      .w_full()
+      .flex_none()
+      .when(Boolean(hang), (e) => hangs(e, hang))
+      .when(Boolean(fold), (e) =>
+        e
+          .overflow_hidden()
+          .h(fold.up ? (this.sizes.get(id) ?? fold.from) : fold.from)
+          .transition("height", fold.open || fold.along ? EASE : EASE_BACK),
+      )
+      .child(div().id(`${id}-eased`).relative().w_full().flex_none().map(this.measures(id, true)).child(el));
+  }
+  // What to put on something in that place, by its `name`, or null when it isn't drawn: it's there now (`isHere`), or on its way out.
+  trades(id, name, isHere) {
+    const fold = this.folds.get(id),
+      comes = isHere && fold?.comes === name;
+    if (!comes && !(fold && !isHere && fold.goes === name)) return isHere ? (el) => el : null;
+    return (el) =>
+      el
+        .id(`${id}-${name}`)
+        .opacity(comes === fold.up ? 1 : 0)
+        .transition("opacity", !comes ? EASE_OUT : fold.open ? EASE_IN : EASE_BACK_IN)
+        .when(!comes, (e) =>
+          e
+            .absolute()
+            .top(0)
+            .left(0)
+            .right(0)
+            // It's on its way out, so a press there does nothing.
+            .child(
+              div()
+                .absolute()
+                .inset_0()
+                .on_mouse_down("left", (_e, cx) => cx.stop_propagation()),
+            ),
+        );
+  }
+
   // How long until a fold of `id` is over, or 0.
   lasts(id) {
     return Math.max(0, (this.folds.get(id)?.until ?? 0) - Date.now());
   }
-  // Keeps how tall `el` is under `id`.
-  measures(id) {
+  // Keeps how tall `el` is under `id`. With `alone` only its own fold asks for a draw as that changes, for what stands around another that folds.
+  measures(id, alone = false) {
     return (el) =>
       el.on_size_change((size, cx) => {
         const tall = size.height / (settings()?.zoom ?? 1),
           was = this.sizes.get(id);
         this.sizes.set(id, tall);
         // One that's closing up has nowhere else to go, and a draw in the middle of it would cost it frames.
-        if (was !== tall && [...this.folds.values()].some((fold) => !fold.gone))
-          this.asks("a height that changed as something folds", cx);
+        const folds = alone ? [this.folds.get(id)].filter(Boolean) : [...this.folds.values()];
+        if (was !== tall && folds.some((fold) => !fold.gone)) this.asks("a height that changed as something folds", cx);
       });
   }
   // One of several that open and shut as one, like the cards of a question: `fold(name)` moves them all, on one clock, so
@@ -1062,13 +1150,7 @@ export class Motion {
         .id(`${id}-fold`)
         .w_full()
         .flex_none()
-        .when(Boolean(hang), (e) =>
-          e
-            .ml(-hang.left)
-            .pl(hang.left)
-            .pr(hang.right)
-            .w(hang.left + hang.width + hang.right),
-        )
+        .when(Boolean(hang), (e) => hangs(e, hang))
         .when(Boolean(fold), (e) => e.overflow_hidden().h(tall).transition("height", policy))
         .child(
           div()
@@ -1103,6 +1185,13 @@ export class Motion {
     ];
   }
 }
+
+const hangs = (el, { left, right, width }) =>
+  el
+    .ml(-left)
+    .pl(left)
+    .pr(right)
+    .w(left + width + right);
 
 // The highlight of something picked, which has its own fill already. Our themes' fills are see-through,
 // so a highlight over one adds to it: without this a picked row would darken under the pointer.

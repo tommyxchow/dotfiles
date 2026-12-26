@@ -336,3 +336,112 @@ test("what a heading says only while it's folded fades as its rows come, and is 
   next();
   assert.equal(seen(false), undefined);
 });
+
+// A place as a thread has it: `isOpen` for the field in it, and else the link that opens it.
+function place() {
+  const m = moving(),
+    draw = (isOpen) => {
+      m.on();
+      const field = m.motion.trades("p", "field", isOpen),
+        link = m.motion.trades("p", "link", !isOpen);
+      const all = [
+        [field, "Field"],
+        [link, "Reply"],
+      ].flatMap(([puts, words]) => (puts ? [puts(div()).child(words)] : []));
+      return m.motion.eased("p", div().children(all));
+    };
+  const is = (el) => ({
+    tall: style(el, "h"),
+    field: style(find(el, "p-field"), "opacity"),
+    link: style(find(el, "p-link"), "opacity"),
+  });
+  return {
+    ...m,
+    draw,
+    now: (isOpen) => is(draw(isOpen)),
+    grows: (isOpen, height) => find(draw(isOpen), "p-eased").handlers.on_size_change({ height }, m.cx),
+    pace: (el) => el.calls.find(([name, [of]]) => name === "transition" && of === "height")[1][1].duration,
+  };
+}
+const OPENS = { comes: "field", goes: "link" },
+  SHUTS = { opens: false, comes: "link", goes: "field" };
+
+test("a field that comes in the place of a link opens its room once, from the height there was, and what goes is over it", () => {
+  const p = place();
+  p.grows(false, 20);
+  assert.deepEqual(p.now(false), { tall: undefined, field: undefined, link: undefined }, "nothing on it at rest");
+  p.motion.eases("p", p.cx, OPENS);
+  assert.deepEqual(p.now(true), { tall: 20, field: 0, link: 1 }, "it starts as it was");
+  p.grows(true, 43);
+  assert.equal(p.now(true).tall, 20, "the new height is known, and Herdr moves only what had its size a draw before");
+  p.next();
+  assert.deepEqual(p.now(true), { tall: 43, field: 1, link: 0 }, "straight to it");
+  assert.equal(style(find(p.draw(true), "p-link"), "absolute"), true, "what goes takes no room");
+  assert.ok(p.motion.lasts("p") > 0);
+  p.next();
+  assert.deepEqual(p.now(true), { tall: undefined, field: undefined, link: undefined });
+  assert.equal(text(p.draw(true)), "Field");
+  assert.equal(p.motion.lasts("p"), 0);
+});
+
+test("pressed again on its way it turns around where it is, whichever way it went", () => {
+  for (const [first, second, opensLast] of [
+    [OPENS, SHUTS, false],
+    [SHUTS, OPENS, true],
+  ]) {
+    const p = place(),
+      [before, after] = opensLast ? [43, 20] : [20, 43];
+    p.grows(opensLast, before);
+    p.motion.eases("p", p.cx, first);
+    p.grows(!opensLast, after);
+    p.next();
+    assert.equal(p.now(!opensLast).tall, after);
+    p.motion.eases("p", p.cx, second);
+    p.grows(opensLast, before);
+    const { tall, field, link } = p.now(opensLast);
+    assert.deepEqual([tall, field, link], [before, Number(opensLast), Number(!opensLast)], "with no draw that waits");
+    p.next(); // The end of the first one, which is over already.
+    assert.equal(p.now(opensLast).tall, before, "and it isn't cut short");
+    p.next();
+    assert.equal(p.now(opensLast).tall, undefined);
+  }
+});
+
+test("a place closes quicker than it opens, and as quick as the one that opens beside it", () => {
+  const p = place(),
+    pace = (how) => {
+      p.motion.eases("p", p.cx, how);
+      return p.pace(p.draw(false));
+    };
+  const opens = pace(OPENS),
+    shuts = pace(SHUTS);
+  assert.ok(shuts < opens && opens <= 200, `${shuts} then ${opens}`);
+  assert.equal(pace({ ...SHUTS, along: true }), opens);
+});
+
+test("with less motion a place just is what a press made of it", () => {
+  const p = place();
+  p.grows(false, 20);
+  setStill(true);
+  try {
+    p.motion.eases("p", p.cx, OPENS);
+    assert.deepEqual(p.now(true), { tall: undefined, field: undefined, link: undefined });
+    assert.equal(text(p.draw(true)), "Field");
+    assert.equal(p.waiting(), 0);
+  } finally {
+    setStill(false);
+  }
+});
+
+test("what stands around a place that moves asks for no draw at each step of it", () => {
+  const p = place();
+  let asked = 0;
+  p.motion.asks = () => asked++;
+  const around = (height) =>
+    find(p.motion.eased("around", p.draw(true)), "around-eased").handlers.on_size_change({ height }, p.cx);
+  p.motion.eases("p", p.cx, OPENS);
+  for (const height of [100, 110, 120]) around(height);
+  assert.equal(asked, 0);
+  p.grows(true, 43);
+  assert.equal(asked, 1, "its own height does");
+});
