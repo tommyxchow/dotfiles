@@ -1081,7 +1081,10 @@ export default class Docs extends View {
     if (this.row) {
       hear(this, cx, [...PAGE_COUNTS, SHOWS, LIGHT], (cx) => cx.notify()); // The buttons are its own while the sidebar is folded.
       this.keepUp(cx);
-      cx.timer.every(1000, (cx) => this.loadAgain(cx));
+      cx.timer.every(1000, (cx) => {
+        keeps.closed();
+        this.loadAgain(cx);
+      });
       return;
     }
     if (this.onlyPicture) {
@@ -1611,7 +1614,8 @@ export default class Docs extends View {
       return;
     } // It was in another tab.
     if (!typed || !keeps.mine(typed) || typed.to) return;
-    const { page, box, held } = typed.was,
+    const { box, held } = typed.was,
+      page = keyNow(typed.was.page), // Its doc can have gone to another folder since.
       overdue = keeps.overdue(typed);
     if (!this.docs) {
       if (overdue) {

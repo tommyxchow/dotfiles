@@ -2,7 +2,14 @@
 // in are shared with the sidebar (doc-comments.js), and comments.js draws them. No drawing here, so Node tests it directly.
 
 import { hash, plain } from "./shared/markdown.js";
-import { commentsOn as keptOn, isWhole, keepComments as keepOn, textOf } from "./shared/doc-comments.js";
+import {
+  commentsOn as keptOn,
+  isBare,
+  isWhole,
+  keepComments as keepOn,
+  saysOf,
+  textOf,
+} from "./shared/doc-comments.js";
 import { keyNow } from "./shared/doc-answers.js";
 
 const GONE_MS = 86_400_000; // How long one that went after it was removed is remembered, for an Undo.
@@ -248,6 +255,33 @@ export function saysNow(box, words, had, isTyped = true) {
   if (box.keeping?.as === now) had = box.keeping.words;
   if (now === null || (now === box.saw && !box.kept)) return isTyped ? words : (now ?? words);
   return isTyped ? bothSaid(had, now, words) : now;
+}
+// What's typed of `comment` where its box isn't there yet, as a draft, which is what a box is too. `had` is what was kept of it before.
+// It comes letter by letter, so where another page's words are in it too, all of it since then goes beside those as one (`beside`).
+export function keepTyped(comment, words, had) {
+  if (comment.isDropped) return;
+  const doc = { key: comment.key },
+    { drafts } = commentsOn(doc),
+    own = drafts.find((c) => c.id === comment.id),
+    kept = own?.text ?? null,
+    from = comment.beside?.as === kept ? comment.beside : { had, now: kept },
+    isBeside = Boolean(own) && kept !== had && comment.keeping?.as !== kept,
+    draft = {
+      ...(own ?? { id: comment.id, on: comment.on }),
+      text: isBeside ? bothSaid(from.had, from.now, words) : saysNow(comment, words, had),
+    },
+    { quote = own?.quote } = comment;
+  if (quote) draft.quote = quote;
+  comment.keeping = { as: draft.text, words };
+  comment.beside = isBeside ? { ...from, as: draft.text } : null;
+  keepComments(doc, {
+    drafts: [...without(drafts, comment.id), ...(saysOf(draft) || isBare(draft) ? [draft] : [])],
+  });
+  Object.assign(comment, {
+    kept: commentsOn(doc).drafts.some((d) => d.id === comment.id),
+    saw: keptText(comment),
+    keeping: null,
+  });
 }
 export function followParts(doc) {
   const { list, drafts, gone } = commentsOn(doc),

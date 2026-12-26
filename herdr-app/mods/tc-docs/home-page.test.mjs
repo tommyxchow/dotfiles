@@ -692,7 +692,7 @@ test("what was handed over is what a card goes by until it's drawn with it, also
     input = InputState.new({ value: "Blue two" });
   const waits = [],
     cx = { ...page.cx, timer: { after: (ms) => waits.push(ms) } };
-  again.typeOn({ was: { name: "question 7", words: "Blue two", ask: null, read: null }, input }, false, cx);
+  again.typeOn({ was: { name: "question 7", words: "Blue two", ask: null, read: null }, input, left: {} }, false, cx);
   assert.equal(again.own.input.value(), "Blue two");
   assert.equal(waits.length, 1, "and what came during it is handed over with no other key");
 });
@@ -728,6 +728,7 @@ test("what's typed on Home goes on after an install, or goes to the sidebar wher
       typed = {
         was: { page: "home", box: "own", name: "question 7", ask: { id: "7" }, words: "Half a", read: null },
         input: InputState.new({ value: "Half a thought" }),
+        left: {},
       };
     if (!there) need([]);
     page.follow();

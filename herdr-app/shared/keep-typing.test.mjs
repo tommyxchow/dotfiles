@@ -88,6 +88,42 @@ test("a letter Herdr still gave the stand-in as the keyboard moved goes before t
   assert.deepEqual([box.value(), box.selected_range()], ["abcdef", { start: 6, end: 6 }]);
 });
 
+test("a caret you move once the real box has the keyboard stays where you put it", async () => {
+  typedIn(await build(), "abc");
+  const keeps = await build(),
+    back = keeps.back(),
+    copy = copyOf(back, keeps),
+    box = InputState.new();
+  keeps.give(back, box);
+  copy.draw();
+  box.set_selected_range({ start: 0, end: 0 });
+  copy.draw();
+  assert.deepEqual([box.value(), box.selected_range()], ["abc", { start: 0, end: 0 }]);
+});
+
+test("what you type in the real box before the stand-in is done with stays, and so does what came for the stand-in", async () => {
+  for (const [letters, all] of [
+    ["", "abc more"],
+    ["d", "abcd more"],
+  ]) {
+    typedIn(await build(), "abc");
+    const keeps = await build(),
+      back = keeps.back(),
+      copy = copyOf(back, keeps),
+      box = InputState.new(),
+      stand = InputState.focused,
+      said = [];
+    keeps.give(back, box, (words) => said.push(words));
+    type(stand, letters);
+    box.focus();
+    type(box, " more");
+    copy.draw();
+    assert.deepEqual([box.value(), said.at(-1)], [all, all]);
+    copy.draw();
+    assert.equal(box.value(), all);
+  }
+});
+
 test("a second reload before the first is over takes the words on from there", async () => {
   typedIn(await build(), "one ");
   const first = await build();
