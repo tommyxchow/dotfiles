@@ -64,7 +64,7 @@ note=""
 if [ "$cloud" = claude ] && [ -f "$repo/bin/cloud-sessions.mjs" ] && [ -f "$repo/bin/leak-check.mjs" ]; then
   case "$branch" in
     *[!A-Za-z0-9._/-]*) ;;
-    *) note=" As each step starts, as you wait for a run or a review (--waits), and as your part is done (shipped), run: node bin/cloud-sessions.mjs note $branch <plan|build|review|uat|shipped> [--waits] \"<what you're doing, in a few plain words anyone may read, with no file or link>\"." ;;
+    *) note=" As each step starts, as you wait for a run or a review (--waits), and as your part is done (shipped), run: node bin/cloud-sessions.mjs note $branch <plan|build|review|uat|shipped> [--waits] \"<what you're doing, in a few plain words that anyone on the internet may read, with no name of a person, a company or another repo, no password or code, and no file or link>\"." ;;
   esac
 fi
 message="$message

@@ -416,7 +416,8 @@ export function nextNote(was, { step, waits, says }, now = Date.now()) {
 // The repo can be public, so a note is plain words. A list of what gives something away always missed some, and any folder, link or address has one of
 // these. bin/leak-check.mjs has the rest.
 const NOT_WORDS = /[\\/~$%@<>`]|\w\.[a-z]|\d\.\d+\.\d/i,
-  AN_ID = /(?=\w*\d)(?=\w*[a-z])\w{16,}|[\da-f]{8}-[\da-f]{4}-/i;
+  AN_ID = /(?=\w*\d)(?=\w*[a-z])\w{16,}|[\da-f]{8}-[\da-f]{4}-/i,
+  A_KEY = /(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{16,}/i; // In the words alone, since a branch can be named like that.
 function leaveNote(folder, branch, said) {
   const git = (words, more = {}) =>
     execFileSync("git", words, {
@@ -470,10 +471,12 @@ function note(words) {
     if (!says || says.length > SAYS_LONG) throw new Error(`it takes a few words, at most ${SAYS_LONG} letters`);
     if (NOT_WORDS.test(says)) throw new Error("it takes plain words, with no slash, file, folder or link");
     if (AN_ID.test(says) || AN_ID.test(branch)) throw new Error("it can't have a session's id in it");
+    if (A_KEY.test(says)) throw new Error("it can't have what looks like a key in it");
     leaveNote(process.cwd(), branch, { step, waits: words.includes("--waits"), says });
     return 0;
   } catch (error) {
-    console.error(`The note wasn't left: ${clean(error.stderr) || error.message.trim()}. Go on with the work.`);
+    const why = (clean(error.stderr) || error.message.trim()).replace(/\/\/[^\s/@]*@/g, "//"); // Git's can have a sign-in in an address.
+    console.error(`The note wasn't left: ${why}. Go on with the work.`);
     return 1;
   }
 }
@@ -528,7 +531,8 @@ const ask = (host, sessions) =>
     execFile(
       "gh",
       ["api", "graphql", "--hostname", host, "-f", `query=${query}`, ...fields.flatMap((one) => ["-f", one])],
-      { timeout: 4 * MIN, encoding: "utf8", windowsHide: true },
+      // A long note someone left there would otherwise cut the answer off, and then no session has one.
+      { timeout: 4 * MIN, encoding: "utf8", windowsHide: true, maxBuffer: 16 << 20 },
       (_error, stdout) => {
         let data = null;
         try {

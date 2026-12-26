@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
@@ -474,6 +475,7 @@ test("a note that says too much, or that GitHub refuses, goes nowhere and stops 
   for (const words of [
     ["me/lists", "build", "See session_01AbcDefGhi"],
     ["me/lists", "build", "Session 01AbcDefGhiJklMnoPqr"],
+    ["me/lists", "build", "Key 7Hk2-9fQx-Lm3p-Zt8w"],
     ["me/lists", "build", "See 3f2b8c1e-1a2b-4c3d-9e8f-001122334455"],
     ["me/lists", "build", "Reads /home/someone/notes"],
     ["me/lists", "build", 'In "/Users/someone/notes"'],
@@ -501,6 +503,16 @@ test("a note that says too much, or that GitHub refuses, goes nowhere and stops 
   const { code, err } = await notes(folder, ["me/lists", "build", "Builds"]);
   assert.equal(code, 1);
   assert.match(err, /Go on with the work\.\n$/);
+  // Git names the address that asks for a password, and a cloud's can have its sign-in in it.
+  const asksWho = createServer((_, res) => res.writeHead(401, { "www-authenticate": 'Basic realm="x"' }).end());
+  await new Promise((done) => asksWho.listen(0, "127.0.0.1", done));
+  git(folder, "remote", "set-url", "origin", `http://a-sign-in@127.0.0.1:${asksWho.address().port}/me/site`);
+  git(folder, "config", "credential.helper", "");
+  const refused = await notes(folder, ["me/lists", "build", "Builds"]);
+  asksWho.close();
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /127\.0\.0\.1/);
+  assert.doesNotMatch(refused.err, /a-sign-in/);
 });
 
 // The installer links it into ~/.local/bin, where a shell on macOS runs only an executable file.
