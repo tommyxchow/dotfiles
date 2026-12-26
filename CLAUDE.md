@@ -44,7 +44,7 @@ computers in about a minute, which leaves this PC free. It also fails when a JS
 file isn't formatted, which `.github/bun.sh fmt` fixes, or when the linter, or
 the type check of Herdr's pages, finds a bug. The commit goes to a branch there that's deleted right after, once the
 leak check has read it. When it can't use GitHub, as with uncommitted
-edits or in a fork, it says so and runs them here. To keep a commit off GitHub until its push, run
+edits or in a fork, it stops and says why. To run locally on purpose, use
 `.github/linux-tests.sh here changed`. For a change to what a script does only on
 Windows, run `.github/run-tests.sh changed` instead, which stays on Windows. A
 session landing several branches runs every Node test once, with

@@ -7,7 +7,7 @@
 // has read every commit in it, and never an edit that isn't committed.
 //
 // Exit 0: every test passed. 1: one failed, or the leak check found something. 75: GitHub has no answer, and it says
-// why, so linux-tests.sh runs them on this computer.
+// why and how to run them on this computer by choice.
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { realpathSync } from "node:fs";
@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO = "tommyxchow/dotfiles",
-  // As the pre-push hook knows it, but for an SSH alias, whose clone runs its tests on its own computer. A fork's own remote isn't it, so a fork runs its tests on its own computers.
+  // Only the public repo, as the pre-push hook knows it, except for SSH aliases.
   PUBLIC = /github\.com(:\d+)?[:/]+tommyxchow\/dotfiles(\.git)?\/?$/i,
   UNDER = "before-push/",
   HOUR = 3600;
@@ -74,7 +74,8 @@ export async function githubTests(
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, stopped);
 
   try {
-    if (!PUBLIC.test((await git("remote", "get-url", "--push", "origin").catch(() => "")).trim())) return HERE;
+    if (!PUBLIC.test((await git("remote", "get-url", "--push", "origin").catch(() => "")).trim()))
+      throw new RunHere("origin doesn't point to the public repo at a known address");
     const [sha, top] = (await git("rev-parse", "HEAD", "--show-toplevel")).trim().split(/\r?\n/),
       short = sha.slice(0, 7);
     // At the same time, since starting a program takes half a second on a full PC. Nothing is sent before all of them are through.
@@ -158,7 +159,7 @@ export async function githubTests(
     return failed.length ? 1 : 0;
   } catch (error) {
     const why = error instanceof RunHere ? error.message : `it broke (${error.message})`;
-    say(`github-tests: ${why}, so the tests run on this computer.`);
+    say(`github-tests: ${why.replace(/[\r\n]+/g, " ")}. To run locally: .github/linux-tests.sh here ${what}`);
     return HERE;
   } finally {
     if (branch) await leave();

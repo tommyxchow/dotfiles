@@ -220,9 +220,11 @@ test("nothing is sent with edits that aren't committed, or from another repo", a
   writeFileSync(join(mine, "new"), "");
   const { code, out } = await go();
   assert.equal(code, 75);
-  assert.match(out, /aren't committed.*so the tests run on this computer/);
+  assert.match(out, /^.*aren't committed.*\.github\/linux-tests\.sh here changed.*$/);
   const other = await setUp(t, { at: "git.example.com/tommyxchow/dotfiles.git" });
-  assert.deepEqual(await other.go(), { code: 75, out: "" });
+  const fork = await other.go("node");
+  assert.equal(fork.code, 75);
+  assert.match(fork.out, /^.*origin.*\.github\/linux-tests\.sh here node.*$/);
   assert.deepEqual([seen.runs, other.seen.runs], [[], []]);
 });
 
@@ -256,12 +258,13 @@ for (const [what, options, says] of [
     /stopped answering|didn't start/,
   ],
 ])
-  test(`when ${what}, the tests run here`, async (t) => {
+  test(`when ${what}, the runner stops and offers a local run`, async (t) => {
     if (what === "the connection goes") options.parts = [passed, { status: "in_progress", conclusion: null }];
     const { go, left, seen } = await setUp(t, options);
     const { code, out } = await go();
     assert.equal(code, 75);
     assert.match(out, says);
+    assert.match(out, /\.github\/linux-tests\.sh here changed/);
     if (!seen.down) assert.equal(left(), "main");
     if (/no computer/.test(out)) assert.equal(seen.cancelled, 1);
   });
@@ -296,7 +299,7 @@ test("with the hour's limit used up nothing is sent, and it says until when", as
   seen.spent = new Date(2026, 11, 24, 22, 42).getTime();
   const { code, out } = await go();
   assert.equal(code, 75);
-  assert.match(out, /GitHub takes no more requests from this account until 10:42pm, so the tests run on this computer/);
+  assert.match(out, /GitHub takes no more requests from this account until 10:42pm.*here changed/);
   assert.equal(left(), "main", "no branch was made, which couldn't have been deleted");
 });
 
@@ -309,7 +312,7 @@ test("with the limit used up a private word is still told of", async (t) => {
   assert.match(out, /denylisted name: Quuxcorp/);
 });
 
-test("when the limit runs out before the logs, a failing test runs here to be seen, and a pass stands", async (t) => {
+test("when the limit runs out before the logs, a failure offers a local run and a pass stands", async (t) => {
   const { go, seen } = await setUp(t, { parts: [passed, red] });
   seen.spentAtLogs = true;
   const { code, out } = await go();
@@ -337,7 +340,7 @@ process.exitCode = readFileSync(".git/tries", "utf8") === "x" ? 2 : 0;
   assert.equal(seen.runs.length, 1);
 });
 
-test("offline, the tests run here", async (t) => {
+test("offline, the runner stops", async (t) => {
   const { mine, go, seen } = await setUp(t);
   git(mine, "remote", "set-url", "origin", `${root}/gone/github.com/tommyxchow/dotfiles.git`);
   const { code, out } = await go();

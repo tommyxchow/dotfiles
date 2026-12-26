@@ -18,6 +18,7 @@ printf '%s\n' 'import fs from "node:fs";' 'const at = process.env.STUB + "/githu
 # The random presses say nothing, as for a change to no panel, unless a case says how they end.
 mkdir herdr-app
 printf '%s\n' 'import fs from "node:fs";' 'const at = process.env.STUB + "/presses";' \
+  'if (fs.existsSync(process.env.STUB + "/signal")) { const by = process.env.PRESSES_BESIDE, check = () => { if (fs.existsSync(by + ".stop") || fs.existsSync(by + ".tested")) { console.log(fs.existsSync(by + ".stop") ? "stop" : "tested"); process.exit(); } }; setTimeout(() => process.exit(1), 5000); fs.watch(process.env.STUB, check); check(); }' \
   'if (process.env.PRESSES_BESIDE && fs.existsSync(process.env.STUB + "/hangs")) { fs.writeFileSync(process.env.STUB + "/pressing", ""); const by = process.env.PRESSES_BESIDE, until = Date.now() + 20000; while (Date.now() < until && !fs.existsSync(by + ".stop")); fs.writeFileSync(process.env.STUB + "/stopped", String(fs.existsSync(by + ".stop"))); }' \
   'if (fs.existsSync(at)) { console.log("presses: " + process.argv.slice(2)); process.exitCode = Number(fs.readFileSync(at)); }' >herdr-app/presses.mjs
 printf '#!/bin/bash\necho "$*" >>"$STUB/noted"\n' >"$tmp/bin/slow-steps"; chmod +x "$tmp/bin/slow-steps"
@@ -41,7 +42,7 @@ printf '#!/bin/bash\necho "  \\"tag_name\\": \\"$(cat "$STUB/newest")\\","\n' >"
 chmod +x "$tmp/bin/wsl.exe" "$tmp/bin/curl"
 echo 3.0.5 >"$tmp/newest"
 
-out=$(bash .github/linux-tests.sh changed 2>&1)
+out=$(bash .github/linux-tests.sh here changed 2>&1)
 [ "$out" = "run-tests here: changed" ] || fail "with no such Linux the tests run here"
 
 echo 0 >"$tmp/github"
@@ -53,11 +54,17 @@ echo 1 >"$tmp/github"
 out=$(bash .github/linux-tests.sh changed 2>&1) && fail "a test that fails there fails it"
 [ "$out" = "github: changed" ] || fail "and isn't run again here"
 echo 75 >"$tmp/github"
-out=$(bash .github/linux-tests.sh node 2>&1) && [ "$out" = $'github: node\nrun-tests here: node' ] || fail "with no answer from GitHub the tests run here"
+out=$(bash .github/linux-tests.sh node 2>&1); [ "$?$out" = "75github: node" ] || fail "with no answer from GitHub the runner stops"
+touch "$tmp/signal"
+TMPDIR="$tmp" TEMP="$tmp" TMP="$tmp" bash .github/linux-tests.sh changed >"$tmp/result" 2>&1
+code=$?; out=$(cat "$tmp/result")
+[ "$code" = 75 ] && [ "$out" = $'github: changed\nstop' ] || fail "a GitHub refusal stops the presses immediately"
+rm "$tmp/signal"
 echo 130 >"$tmp/github"
 out=$(bash .github/linux-tests.sh changed 2>&1); [ "$?$out" = "130github: changed" ] || fail "one that was stopped doesn't start them here"
 echo 75 >"$tmp/github"
-out=$(cd "$tmp" && bash repo/.github/linux-tests.sh changed 2>&1); [ "$out" = $'github: changed\nrun-tests here: changed' ] && [ "$(cat "$tmp/where")" = "$PWD" ] ||
+rm "$tmp/where"
+out=$(cd "$tmp" && bash repo/.github/linux-tests.sh here changed 2>&1); [ "$out" = "run-tests here: changed" ] && [ "$(cat "$tmp/where")" = "$PWD" ] ||
   fail "started from another folder it tests the checkout it's in: $(cat "$tmp/where")"
 echo 0 >"$tmp/github"; echo 0 >"$tmp/presses"
 out=$(bash .github/linux-tests.sh changed 2>&1) && [ "$out" = $'github: changed\npresses: --push' ] || fail "the random presses run beside GitHub's tests"
@@ -95,7 +102,7 @@ out=$(bash .github/linux-tests.sh setup 2>&1) && fail "a setup that fails says s
 rm "$tmp/code-set"
 # One that was cut off: it's listed and not ready.
 echo dotfiles-tests >>"$tmp/names"; touch "$state/setting-up"
-out=$(bash .github/linux-tests.sh changed 2>&1); [ "$out" = "run-tests here: changed" ] || fail "while it's being made, the tests run here"
+out=$(bash .github/linux-tests.sh here changed 2>&1); [ "$out" = "run-tests here: changed" ] || fail "while it's being made, the tests run here"
 out=$(bash .github/linux-tests.sh setup 2>&1) && fail "two setups at once"
 touch -t 202601010000 "$state/setting-up"
 out=$(bash .github/linux-tests.sh setup 2>&1) || fail "a setup after one that was cut off works"
@@ -120,22 +127,22 @@ out=$(git -C "$tmp/linux.git" ls-tree -r --name-only "$run")
 out=$(git status --porcelain); [ "$out" = "$before" ] || fail "and the checkout is left as it was"
 
 echo 1 >"$tmp/code-run"
-out=$(bash .github/linux-tests.sh node 2>&1) && fail "a failing test fails the run"
+out=$(bash .github/linux-tests.sh here node 2>&1) && fail "a failing test fails the run"
 rm "$tmp/code-run"
 
 # A week on, and the last try too.
 old() { rm -f "$state/tried"; touch -t 202601010000 "$HOME/.local/state/linux-tests/updated"; : >"$tmp/asked"; }
-old; out=$(bash .github/linux-tests.sh node 2>&1)
+old; out=$(bash .github/linux-tests.sh here node 2>&1)
 [ "$(cut -d' ' -f3 "$tmp/asked" | tr '\n' ' ')" = "update run " ] || { out=$(cat "$tmp/asked"); fail "after a week it's updated first"; }
 ! grep -q WSL <<<"$out" || fail "and nothing is said of a WSL that's current"
-: >"$tmp/asked"; out=$(bash .github/linux-tests.sh node 2>&1); ! grep -q update "$tmp/asked" || fail "then not again"
-old; echo 3.1.0 >"$tmp/newest"; out=$(bash .github/linux-tests.sh node 2>&1)
+: >"$tmp/asked"; out=$(bash .github/linux-tests.sh here node 2>&1); ! grep -q update "$tmp/asked" || fail "then not again"
+old; echo 3.1.0 >"$tmp/newest"; out=$(bash .github/linux-tests.sh here node 2>&1)
 grep -q 'WSL 3.1.0 is out and this PC has 3.0.5' <<<"$out" || fail "a newer WSL is told of"
-old; echo 2.9.0 >"$tmp/newest"; out=$(bash .github/linux-tests.sh node 2>&1)
+old; echo 2.9.0 >"$tmp/newest"; out=$(bash .github/linux-tests.sh here node 2>&1)
 ! grep -q WSL <<<"$out" || fail "and an older one isn't"
-old; echo 1 >"$tmp/code-upd"; out=$(bash .github/linux-tests.sh node 2>&1) || fail "a failed update doesn't stop the tests"
+old; echo 1 >"$tmp/code-upd"; out=$(bash .github/linux-tests.sh here node 2>&1) || fail "a failed update doesn't stop the tests"
 grep -q 'update failed' <<<"$out" || fail "and says so"
-: >"$tmp/asked"; out=$(bash .github/linux-tests.sh node 2>&1); ! grep -q update "$tmp/asked" || fail "and it isn't tried again the same day"
+: >"$tmp/asked"; out=$(bash .github/linux-tests.sh here node 2>&1); ! grep -q update "$tmp/asked" || fail "and it isn't tried again the same day"
 
 [ "$failed" = 0 ] && echo "linux-tests: all cases pass"
 exit "$failed"

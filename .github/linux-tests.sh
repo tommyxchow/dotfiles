@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Runs the tests on GitHub's own computers, so this one stays free, or where that can't be, in a Linux of their own on a
-# Windows PC, where they take a fraction of the time:
-#   .github/linux-tests.sh changed     what run-tests.sh takes: changed, or node or shell with an optional part
-#   .github/linux-tests.sh here changed    the same with nothing sent to GitHub
+# Runs the tests on GitHub's own computers and stops if they can't take them.
+#   .github/linux-tests.sh changed     changed, node or shell
+#   .github/linux-tests.sh here changed    locally, in the test Linux on Windows when available
+#   .github/linux-tests.sh shell 1/2   a single part is always local
 #   .github/linux-tests.sh setup       makes that Linux, once per PC
 #   .github/linux-tests.sh update      updates it now; a run does that first when a week has gone by
 # GitHub gets one commit, and github-tests.mjs says when it gets none, like with edits that aren't committed. That Linux gets
@@ -83,6 +83,10 @@ case "$1" in
   changed | node | shell)
     # A part is what a person asks for by hand.
     if [ "$#" = 1 ]; then
+      if ! command -v node >/dev/null; then
+        echo "linux-tests: Node is missing, so GitHub couldn't be asked. To run locally: .github/linux-tests.sh here $1" >&2
+        exit 127
+      fi
       # Random presses in a private window, for a committed change to a panel, while GitHub has the tests. It says nothing for any other.
       pressed=
       if [ "$1" = changed ] && pressed=$(mktemp); then
@@ -95,7 +99,10 @@ case "$1" in
       node "$here/github-tests.mjs" "$1"
       code=$?
       if [ -n "$pressed" ]; then
-        : >"$pressed.tested" # From here it has 40 seconds, and five to close.
+        case "$code" in
+          0 | 1) : >"$pressed.tested" ;; # From here it has 40 seconds, and five to close.
+          *) : >"$pressed.stop" ;;
+        esac
         if pressed_out 90; then
           wait "$pressing"
           presses=$?
@@ -109,8 +116,10 @@ case "$1" in
       fi
       [ "$1$code" != changed0 ] || ! command -v slow-steps >/dev/null || slow-steps note tests "$SECONDS"
       case "$code" in 0 | 1) types_fit "$1" || code=1 ;; esac
-      # 75 is no answer from GitHub, and the others are no Node to ask with.
-      case "$code" in 75 | 126 | 127) ;; *) exit "$code" ;; esac
+      case "$code" in
+        126 | 127) echo "linux-tests: Node couldn't start. To run locally: .github/linux-tests.sh here $1" >&2 ;;
+      esac
+      exit "$code"
     fi ;;
 esac
 there || exec bash "$here/run-tests.sh" "$@"
