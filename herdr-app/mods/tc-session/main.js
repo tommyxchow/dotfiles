@@ -29,7 +29,7 @@ import { folderPath } from "./shared/tab.js";
 import { hear, tell, told } from "./shared/tell.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { nameOf, spoken } from "./shared/titles.js";
-import { LIVE, stateColor, stateMark, stateName, stateSaid, stateWords, stepState } from "./shared/work-states.js";
+import { LIVE, stateMark, stateName, stateSaid, stateWords, stepState } from "./shared/work-states.js";
 import { NAME_WIDER, taskWords, whoWords } from "./shared/names.js";
 import { dressedAs, namesOf, whoIs } from "./shared/who.js";
 
@@ -191,7 +191,7 @@ export default class SessionHead extends View {
             .min_w(0)
             .gap(GAP)
             .items_center()
-            .child(taskWords(t, div().flex_none().max_w(nameMost).truncate()).child(named))
+            .child(taskWords(t, div().flex_none().max_w(nameMost).truncate(), { needs: loud }).child(named))
             .when(Boolean(beside), (el) =>
               el.child(
                 whoWords(
@@ -211,9 +211,7 @@ export default class SessionHead extends View {
                   .gap(NEEDS_GAP)
                   .items_center()
                   .child(stateMark(t, state))
-                  .when(status, (el) =>
-                    el.child(div().font_medium().text_color(stateColor(t, state)).child(at)).map(standing),
-                  ),
+                  .when(status, (el) => el.child(div().text_color(stateWords(t, state)).child(at)).map(standing)),
               ),
             )
             .when(Boolean(doing), (el) =>
