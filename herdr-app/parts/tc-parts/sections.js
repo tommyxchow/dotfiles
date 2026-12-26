@@ -2055,6 +2055,7 @@ const HOME_PX = 884;
 const make = () => {
   const page = new HomePage({ entries: [], asks: [], ready: true });
   page.views.settle = none;
+  page.skeleton.hasNeeds = true; // Docs says so once the sidebar has shared it. Till then what needs you is left out.
   return page;
 };
 const home = (t, v, cx, sections, given) => {
@@ -2062,7 +2063,7 @@ const home = (t, v, cx, sections, given) => {
   const was = { ...ON_HOME },
     at = Date.now();
   Object.assign(ON_HOME, { main: sections, more: [], side: [], halves: [] });
-  setShared(NEEDS, {
+  tell(NEEDS, {
     at,
     open: ITEMS.length,
     older: 0,
@@ -2072,7 +2073,7 @@ const home = (t, v, cx, sections, given) => {
     went: [],
     ...given?.needs,
   });
-  setShared(WORK, { at, agents: AGENTS, loose: [], reviews: [], listed: [], ...given?.work });
+  tell(WORK, { at, agents: AGENTS, loose: [], reviews: [], listed: [], ...given?.work });
   try {
     return it.draw(
       t,
@@ -2106,7 +2107,7 @@ const HOMES = {
           "Five kinds, the longest name, two questions in one doc",
           div()
             .w(HOME_PX)
-            .h(640)
+            .h(400)
             .child(home(t, v, cx, [needs])),
         ],
       ],
