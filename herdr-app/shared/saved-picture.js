@@ -78,8 +78,6 @@ const SMALL_IN = 4;
 // The same for one that `press(cx)` opens another way. A `small` one has only the sign in its corner, where a button would cover
 // most of it.
 export function enlarges(t, id, el, press, { small = false } = {}) {
-  const { corner, rim } = lookOf(t),
-    sign = "mods/tc-docs/maximize-2.svg";
   return div()
     .id(id)
     .relative()
@@ -92,26 +90,30 @@ export function enlarges(t, id, el, press, { small = false } = {}) {
     })
     .child(el)
     .when(small, tipOn(t, id, "Enlarge"))
-    .child(
-      shy(
-        t,
-        id,
-        h_flex()
-          .id(`${id}-mark`)
-          .absolute()
-          .top(small ? SMALL_IN : 6)
-          .right(small ? SMALL_IN : 6)
-          .rounded(small ? nested(corner, SMALL_IN) : corner)
-          .border_1()
-          .border_color(rim)
-          .bg(t.popover)
-          .map(raised.tip)
-          .when(small, (el) => el.size(ICON + 8).justify_center())
-          .child(
-            small
-              ? svg(sign).size(ICON).text_color(t.foreground)
-              : iconButton(`enlarge-${id}`, sign, true, t, () => {}, "Enlarge", corner - 1),
-          ),
+    .child(enlargeSign(t, id, small));
+}
+// That sign alone, over what has it in a `relative` box that says it's pointed at by `id`. `press(cx)` is for one that does something by itself.
+export function enlargeSign(t, id, small = false, press = (_cx) => {}) {
+  const { corner, rim } = lookOf(t),
+    sign = "mods/tc-docs/maximize-2.svg";
+  return shy(
+    t,
+    id,
+    h_flex()
+      .id(`${id}-mark`)
+      .absolute()
+      .top(small ? SMALL_IN : 6)
+      .right(small ? SMALL_IN : 6)
+      .rounded(small ? nested(corner, SMALL_IN) : corner)
+      .border_1()
+      .border_color(rim)
+      .bg(t.popover)
+      .map(raised.tip)
+      .when(small, (el) => el.size(ICON + 8).justify_center())
+      .child(
+        small
+          ? svg(sign).size(ICON).text_color(t.foreground)
+          : iconButton(`enlarge-${id}`, sign, true, t, press, "Enlarge", corner - 1),
       ),
-    );
+  );
 }

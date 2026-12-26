@@ -2,7 +2,7 @@
 import "../../test/midday.mjs";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import {
   host,
   changeShown,
@@ -4289,6 +4289,44 @@ test("an unfolded request shows its picture as it is by then, which a press open
   writeFileSync(`${dir}/gone.png`, png);
   press();
   assert.deepEqual(await pictures(), [2]);
+});
+
+test("a request that came with a before and an after has them over each other, and no button for either", async () => {
+  const dir = tempFolder("asked-both-").replaceAll("\\", "/"),
+    png = (wide, high) => {
+      const data = Buffer.alloc(33);
+      data.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+      data.writeUInt32BE(wide, 16);
+      data.writeUInt32BE(high, 20);
+      return data;
+    };
+  for (const [name, wide, high] of [
+    ["menu-before", 1280, 720],
+    ["menu-after", 1280, 720],
+    ["cart-before", 1280, 720],
+    ["cart-after", 800, 800],
+  ])
+    writeFileSync(`${dir}/${name}.png`, png(wide, high));
+  mkdirSync(`${dir}/app/asked-images`, { recursive: true }); // Made once for a whole run, which the test before this one may have had.
+  const both = (name) => ["before", "after"].map((side) => `${dir}/${name}-${side}.png`),
+    page = await mod({
+      ...shared(CLEAR, work()),
+      home: dir,
+      appHome: `${dir}/app`,
+      asked: [want(1, "live", HOUR, { links: both("menu") }), want(2, "live", HOUR, { links: both("cart") })],
+      height: 2100,
+      localStorage: opened("finished"),
+    });
+  page.it.onPage = (press) => press(page.cx);
+  for (const n of [1, 2]) page.click(`asked-${n}`);
+  for (const until = performance.now() + 9000; performance.now() < until; await page.settle()) {
+    page.draw();
+    if (findAll(page.at("asked-2-picture"), (n) => n.kind === "image").length) break;
+  }
+  const line = page.at("pair-asked-1-pair|0");
+  assert.equal(findAll(line, (n) => n.kind === "image").length, 2);
+  assert.ok(![0, 1].some((n) => page.at(`asked-1-link-${n}`)), "both are in sight");
+  assert.ok(!page.at("pair-asked-2-pair|0") && page.at("asked-2-link-1"), "two of another shape are as they were");
 });
 
 test("each Home that waits for a request's picture hears when it's read", async () => {

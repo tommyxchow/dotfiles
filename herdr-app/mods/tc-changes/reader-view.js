@@ -36,6 +36,7 @@ import { listIn } from "./shared/focus-list.js";
 import { pullOf, reviewedAt, splitPath } from "./shared/pull-address.js";
 import { isCss } from "./shared/color-spots.js";
 import { Counted, drawPiece, pageFont, reading, titled, titleSize, topsOf } from "./shared/page.js";
+import { COVERED, PlainPairs } from "./shared/pairs.js";
 import { hash, resolvePath, sectionOf } from "./shared/markdown.js";
 import { imageCopier, pictureIn, waits } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -106,6 +107,7 @@ export class Reader {
   // `panel` is the Changes view: it has the files and the options, and does what reaches past this page.
   constructor(panel) {
     this.panel = panel;
+    this.pairs = new PlainPairs();
     this.page = null;
     this.want = null;
     this.held = null;
@@ -1372,8 +1374,14 @@ export class Reader {
     if (kind === "piece") {
       const block = item.blocks[item.index],
         marks = item.marks.map(([from, to]) => [from, to, lookOf(t).fresh]),
-        head = block.kind === "h2" || block.kind === "h3";
+        head = block.kind === "h2" || block.kind === "h3",
+        // By its place in the page, so the line stays where it is while the file is read again.
+        pair = this.pairs.inPage(t, `${this.page.id}|${item.path}`, item.blocks, item.index, across, (b) =>
+          this.picture(b, item.path, cx),
+        );
+      if (pair === COVERED) return div();
       return drawPiece(t, `${this.page.id}|${item.key}`, item.blocks, item.index, across, {
+        group: pair,
         onLink: (url, cx) => this.openLink(url, item.path, cx),
         linkSays: this.linkSays(t, item.path),
         picture: (b) => this.picture(b, item.path, cx),

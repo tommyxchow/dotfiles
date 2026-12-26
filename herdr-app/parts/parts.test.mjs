@@ -68,6 +68,7 @@ const NOT_ALONE = {
   "choiceRows, choiceWords, pickWords, checkMark, letterAt": "in a question's card",
   "Pieces, withButton, freshFill, Colored, CodeColors, drawColors, linkTips": "in a doc",
   "DeadLinks, deadLines, wavy": "under a link in a doc that leads nowhere, and a mistake in Files",
+  enlargeSign: "over a picture that's pointed at, as a saved picture's frame has it",
   "softly, softMark, wetOver, codeMarks, codeStrikes": "in what changed in a doc",
   "zs, dressed": "on the figures of Home's page and the hills",
   "programMark, smallAnimal, centered, faced, metal": "in the buttons and the icons",

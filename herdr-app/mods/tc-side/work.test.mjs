@@ -1340,6 +1340,33 @@ test("the request that came with a picture goes first, over it, and a press open
   assert.equal(row("shipped-picture"), null, "and the card is gone");
 });
 
+test("a request that came with a before and an after has both on the card, one over the other", async (t) => {
+  atOne(t);
+  const noon = new Date().setHours(12, 0, 0, 0),
+    files = ["before", "after"].map((side) => `/home/me/docs/two/menu-${side}.png`),
+    { side, row, restOn, cx } = await sidebar({
+      home: "/home/me",
+      log: [shippedAt("s1", noon, "feat: one")],
+      wanted: [wantedAt(1, noon, "One", { links: files })],
+    }),
+    known = (sizes) =>
+      sizes.forEach((size, i) =>
+        side.agents.shipped.pictures.known.set(files[i], { path: `shipped-images/${i}.png`, size }),
+      ),
+    shows = () => {
+      side.agents.cards.hide(cx);
+      restOn("hq-shipped");
+      return [Boolean(row("pair-shipped-pair|0")), Boolean(row("shipped-picture"))];
+    },
+    wide = { width: 1280, height: 720 };
+  known([wide, { width: 640, height: 640 }]);
+  assert.deepEqual(shows(), [false, true], "two of another shape can't lie over each other");
+  known([wide, wide]);
+  assert.deepEqual(shows(), [true, false]);
+  const drawn = findAll(row("pair-shipped-pair|0"), (n) => n.kind === "image").map((n) => n.arg);
+  assert.deepEqual(drawn.toSorted(), ["shipped-images/0.png", "shipped-images/1.png"]);
+});
+
 test("what went live since you last opened the card has a dot, and the first card ever has none", async (t) => {
   atOne(t);
   const noon = new Date().setHours(12, 0, 0, 0),
