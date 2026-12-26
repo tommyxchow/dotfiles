@@ -95,7 +95,7 @@ or a paste into a web app, say so in the close.
   a skill's frontmatter, `opencode/cli.json`, `vscode/`, Herdr config, or a
   theme, or cutting a line of the global file that looks like a duplicate or out
   of place.
-- Before changing a mod under `herdr-app/mods`, read `docs/mods.md`.
+- Before changing anything in Herdr's panels (`herdr-app/mods`), read `docs/herdr-ui.md`. It's short, and names the one part of the guide to read.
 - Before proposing a change to this setup, read "Rejected, don't propose again"
   in `docs/audit.md`.
 - When a Communication or External writing rule changes in `.claude/CLAUDE.md`,

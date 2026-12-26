@@ -492,7 +492,7 @@ failure or any warning it prints into a `WARN`; `herdr-app status` with no
 errors confirms they load in the window. Switching to `main` shows Herdr's own
 lists and panels again.
 
-When Herdr ships a redesign or a design update, check the Herdr-defaults rule in `docs/mods.md` the same day, since it decides whether our icons and look stay as they are or move to the new design. Every icon in our panels is Phosphor's (MIT), from the list in `herdr-app/icons.mjs`.
+When Herdr ships a redesign or a design update, check the Herdr-defaults rule in `herdr-app/guide/look.md`, "One set of parts", the same day, since it decides whether our icons and look stay as they are or move to the new design. Every icon in our panels is Phosphor's (MIT), from the list in `herdr-app/icons.mjs`.
 
 ## The stack page
 

@@ -92,16 +92,16 @@ first, then stops without changing anything (`install-turn.pl`; test:
 | `herdr-app/mods/*` | copied into `~/.config/herdr-app/mods/<name>`, with `herdr-app/badge.mjs` linked into `tc-side` (the Herdr desktop app's sidebar) |
 | `herdr-app/shared/own-keys.js` | the shortcuts that close or rename a tab, a pane or a space, which `set-keys.mjs` also gives a second line in `keys.json` for the `tc` layout, so they ask in our own box |
 | `herdr-app/shared/*` | copied into the `shared/` folder of each mod that imports it, since a mod can't import a file outside its own folder: the session picker, menus, title rules and the rest the mods share |
-| `herdr-app/custom.mjs` | run by the installer when a copy of this repo has a `herdr-app/custom.js`, its own changes to the panels (`docs/mods.md`, "Customizing"); test: `node --test herdr-app/custom.test.mjs` |
+| `herdr-app/custom.mjs` | run by the installer when a copy of this repo has a `herdr-app/custom.js`, its own changes to the panels (`herdr-app/guide/customizing.md`); test: `node --test herdr-app/custom.test.mjs` |
 | `herdr-app/make-layout.mjs` | run by the installer to write `~/.config/herdr-app/layouts/tc.json`: Herdr's own `main` layout with these mods in its places, and Allo as its UI font. The terminals' font is the one picked in Herdr under Settings > Look, which `install-mods.sh` starts at Nordwand Mono on a new computer |
 | `herdr-app/set-keys.mjs` | run by the installer to point the shortcut for Herdr's command list in `~/.config/herdr-app/keys.json` at our own search, `tc-search`, and give the ones that close or rename something their line for the `tc` layout, and take out the one for the next layout, leaving every other key alone |
 | `fonts/allo-tt/*.ttf`, `fonts/literata/*.ttf`, `fonts/ibm-plex-serif/*.ttf`, `fonts/source-serif-4/*.ttf`, `fonts/roboto-serif/*.ttf` | also copied into `~/.config/herdr-app/fonts`, which Herdr loads itself, so the layout keeps them even where the per-user install failed: Allo is the `tc` layout's UI font and what a doc is set in, and the rest are the serifs a doc can have instead, listed in `herdr-app/shared/serifs.js`: Aa over an open doc picks between them |
 | `herdr-app/themes/*` | copied into `~/.config/herdr-app/themes` (Tidy dark and light, which the layout wears, made from Flexoki as the Credits note says) |
 | `herdr-app/bearded.mjs` | run by the installer: makes the Bearded themes in Herdr's theme picker, which `herdr-app/shared/bearded.js` lists, out of the VS Code extension on this machine or the project's files on GitHub |
 | `herdr-app/check-themes.mjs` | run by the installer after the theme copy: warns when a theme is missing a panel color the installed Herdr lists in `herdr.d.ts`, or sets one it no longer lists |
-| `herdr-app/win.mjs` | not installed: run from a checkout to drive a private Herdr window, a step at a time (`do`, `click`, `theme`, `size`, `shot`, `close`), as `docs/mods.md` says; `herdr-app/windows.mjs` lends out the two there are and says who has them, `in-linux.mjs` with `in-linux-inside.sh` opens three more in the test Linux of a Windows PC, `fresh-home.mjs` empties one for the next, and `changed-panels.mjs` says which panels a change reaches; tests: `node --test herdr-app/win.test.mjs herdr-app/in-linux.test.mjs herdr-app/windows.test.mjs herdr-app/changed-panels.test.mjs` |
-| `herdr-app/try.sh` | not installed: run from a checkout to try a mod in a private Herdr window (`up`, `wait`, `shot`, `down`), as `docs/mods.md` says; `shot` waits for the frame to settle with `herdr-app/settle.mjs`; tests: the `herdr-app/try*.test.sh` suites and `node --test herdr-app/settle.test.mjs` |
-| `herdr-app/cloud.sh` | not installed: put before a command, it gives Herdr a screen on a Linux computer that has none, like a cloud session's, as `docs/mods.md` says under "In a cloud session"; `herdr-app/pointer.sh` moves the pointer there as `pointer.ps1` does on Windows; test: `bash herdr-app/cloud.test.sh` |
+| `herdr-app/win.mjs` | not installed: run from a checkout to drive a private Herdr window, a step at a time (`do`, `click`, `theme`, `size`, `shot`, `close`), as `herdr-app/guide/trying.md` says; `herdr-app/windows.mjs` lends out the two there are and says who has them, `in-linux.mjs` with `in-linux-inside.sh` opens three more in the test Linux of a Windows PC, `fresh-home.mjs` empties one for the next, and `changed-panels.mjs` says which panels a change reaches; tests: `node --test herdr-app/win.test.mjs herdr-app/in-linux.test.mjs herdr-app/windows.test.mjs herdr-app/changed-panels.test.mjs` |
+| `herdr-app/try.sh` | not installed: run from a checkout to try a mod in a private Herdr window (`up`, `wait`, `shot`, `down`), as `herdr-app/guide/trying.md` says; `shot` waits for the frame to settle with `herdr-app/settle.mjs`; tests: the `herdr-app/try*.test.sh` suites and `node --test herdr-app/settle.test.mjs` |
+| `herdr-app/cloud.sh` | not installed: put before a command, it gives Herdr a screen on a Linux computer that has none, like a cloud session's, as `herdr-app/guide/cloud-session.md` says; `herdr-app/pointer.sh` moves the pointer there as `pointer.ps1` does on Windows; test: `bash herdr-app/cloud.test.sh` |
 | `.claude/statusline-command.sh` | `~/.claude/statusline-command.sh` (design notes in `docs/statusline.md`) |
 
 Ghostty is macOS/Linux only, so the installer skips it on Windows.
@@ -147,9 +147,10 @@ editing instruction files), and the global file names each one with the moment
 to read it, so every session doesn't carry them. Anything
 specific to this repo belongs in the root `CLAUDE.md`, which says when to read
 the longer notes: `docs/decisions.md` for why the settings, hooks, skills,
-plugins, and themes are the way they are, and `docs/mods.md` for changing a
-Herdr mod. `.claude/settings.json` holds Claude Code
-permissions, model, theme, plugins, statusline, and marketplaces.
+plugins, and themes are the way they are, and `docs/herdr-ui.md` for changing
+Herdr's panels, whose guide is in `herdr-app/guide`. `.claude/settings.json`
+holds Claude Code permissions, model, theme, plugins, statusline, and
+marketplaces.
 
 ## Skills
 
