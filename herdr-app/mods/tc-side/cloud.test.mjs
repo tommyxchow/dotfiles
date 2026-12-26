@@ -25,7 +25,14 @@ const session = (name, minutes, more = {}) => ({
 const CLAUDE = { name: "Claude Code", icon: "icons/claude.svg", agent: true };
 const push = { at: Date.now() - 12 * MIN - 1000, title: "fix(list): keep the place", url: "https://x/c" };
 
-async function sidebar({ kept = [], says = () => kept, width = 362, storage = {}, agents = [] } = {}) {
+async function sidebar({
+  kept = [],
+  says = () => kept,
+  width = 362,
+  storage = {},
+  agents = [],
+  checked = Date.now,
+} = {}) {
   const opened = [],
     asks = [],
     after = [];
@@ -40,7 +47,9 @@ async function sidebar({ kept = [], says = () => kept, width = 362, storage = {}
       if (!args[0].endsWith("/cloud.mjs")) return new Promise(() => {});
       asks.push(args);
       const said = says();
-      return said?.code ? said : { code: 0, stdout: JSON.stringify({ at: 1, sessions: said }), stderr: "" };
+      return said?.code
+        ? said
+        : { code: 0, stdout: JSON.stringify({ at: 1, checked: checked(), sessions: said }), stderr: "" };
     },
   });
   const cx = {
@@ -404,6 +413,19 @@ test("it's asked once a minute while the window shows, only a change draws, and 
   host.state.window = { visible: false };
   await tick(now + 900_000);
   assert.equal(asks.length, 4, "hidden");
+});
+
+test("the heading says when it was last checked, with no draw of its own for that", async () => {
+  let at = Date.now();
+  const kept = [session("lists", 42)],
+    { side, tick, its } = await sidebar({ kept, checked: () => at }),
+    tip = (now) => side.sections.cloud.group(now).tip;
+  assert.equal(tip(at), "Checked just now");
+  assert.equal(tip(at + 4 * MIN), "Checked 4 minutes ago", "it goes on counting while nothing answers");
+  at += 3 * MIN;
+  await tick(at);
+  assert.equal(tip(at + 2 * MIN), "Checked 2 minutes ago");
+  assert.equal(its.redraws, 0);
 });
 
 test("no row moves under the pointer", async () => {

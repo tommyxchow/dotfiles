@@ -174,7 +174,7 @@ function theirList(command, home, now, soon) {
     ({ sessions } = JSON.parse(said.stdout));
   } catch {}
   if (!Array.isArray(sessions)) throw new Error("the list command didn't print its sessions as docs/cloud.md shows");
-  return { at: now, sessions: inOrder(sessions.flatMap((one) => theirs(one, now) ?? [])), unread: [] };
+  return { at: now, checked: now, sessions: inOrder(sessions.flatMap((one) => theirs(one, now) ?? [])), unread: [] };
 }
 
 // Hands another system a new session as JSON on its stdin, which takes any text at any length. Returns its id and page.
@@ -484,10 +484,19 @@ async function sessionsIn(home, { claude, list }, { asks = false, soon = false }
     write(kept, { ...github, at: now }); // Before it's asked, so a second window doesn't.
     const hosts = Map.groupBy(pushes, ({ repo }) => repo.host),
       said = await Promise.all([...hosts].map(([host, sessions]) => ask(host, sessions)));
-    github = { at: now, by: { ...github.by, ...Object.fromEntries(said.flat()) } };
+    github = {
+      at: now,
+      answered: said.flat().length ? now : github.answered,
+      by: { ...github.by, ...Object.fromEntries(said.flat()) },
+    };
     write(kept, github);
   }
-  return { at: look?.at ?? null, sessions: known(), unread: unreadOf({ noted, look, reads, github: github.by }, now) };
+  return {
+    at: look?.at ?? null,
+    checked: pushes.length ? (github.answered ?? null) : now, // When all that's asked was last answered, for the sidebar's heading.
+    sessions: known(),
+    unread: unreadOf({ noted, look, reads, github: github.by }, now),
+  };
 }
 
 // What HQ's wait has to say. A look HQ made itself says who waits already, but one made in another session doesn't reach it.

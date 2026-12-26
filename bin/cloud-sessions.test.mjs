@@ -359,7 +359,9 @@ test("two that write at once both have their answer", async () => {
 
 test("a home with nothing in it has none", async () => {
   const home = homeWith({ cloud: "claude" });
-  assert.deepEqual(await listNow(home, { asks: true }), { at: null, sessions: [], unread: [] });
+  const { checked, ...found } = await listNow(home, { asks: true });
+  assert.ok(checked);
+  assert.deepEqual(found, { at: null, sessions: [], unread: [] });
 });
 
 // ---- which cloud this computer has
@@ -471,6 +473,22 @@ test("`which` names the cloud, or says in one line why there's none and what to 
     err,
     /^The cloud is off on this computer, .*\. Nothing was started, so start the task on this computer.*\n$/,
   );
+});
+
+test("the list says when GitHub last answered, or now where there's nothing to ask it", async () => {
+  const home = withOne({ cloud: "claude" }),
+    kept = path.join(home, ".local/state/cloud-sessions"),
+    now = Date.now();
+  assert.equal((await listNow(home, {}, now)).checked, now);
+  const repo = { host: "github.com", owner: "me", repo: "app" };
+  writeFileSync(
+    path.join(kept, "noted/session_lists.json"),
+    JSON.stringify({ ...noted("lists", 0), started: now - 30 * MIN, repo, branch: "me/lists" }),
+  );
+  assert.equal((await listNow(home, {}, now)).checked, null, "nobody has asked yet");
+  // It was asked a minute ago, and gave no answer.
+  writeFileSync(path.join(kept, "github.json"), JSON.stringify({ at: now - MIN, answered: now - 9 * MIN, by: {} }));
+  assert.equal((await listNow(home, { asks: true }, now)).checked, now - 9 * MIN);
 });
 
 test("where the cloud is off the list and the wait are quiet, whatever ran before", async () => {

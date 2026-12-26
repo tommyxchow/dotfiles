@@ -31,7 +31,6 @@ import {
   CLOUD,
   Cloud,
   cloudCard,
-  cloudGroup,
   cloudEnd,
   cloudMark,
   cloudRing,
@@ -309,9 +308,9 @@ export class Sections {
   // copy of this repo hides.
   groups() {
     const { rows } = this.reviews,
-      cloud = this.cloud.rows;
+      cloud = this.cloud.group();
     return [
-      ...(cloud.length ? [cloudGroup(cloud)] : []),
+      ...(cloud ? [cloud] : []),
       ...(rows.length ? [{ ...REVIEWS, tip: this.reviews.tip(), rows }] : []),
       ...grouped(this.work.loose),
     ].filter(({ id }) => !hides(id));

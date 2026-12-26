@@ -20,10 +20,11 @@ import { dressedAs, namesOf } from "./shared/who.js";
 export const CLOUD = { id: "cloud" };
 // The cloud can have a name of its own on a computer (docs/cloud.md), which each of its sessions then has as `place`. Every word on
 // screen for it is from here or `inPlace`, so none can still say "Cloud".
-export const cloudGroup = (rows) => ({
+const groupOf = (rows, tip) => ({
   ...CLOUD,
   name: rows[0]?.place ?? "Cloud",
   says: `Sessions that run in ${inPlace(rows[0])}`,
+  tip,
   rows,
 });
 const inPlace = (row) => row?.place ?? "the cloud";
@@ -188,6 +189,11 @@ export class Cloud {
       return { ...one, id, cloud: true, state: opened ? null : one.state, opened };
     });
   }
+  // The section, or null with none. Its tooltip says when it was last checked, since it's asked again by itself and has no button for that.
+  group(now = Date.now()) {
+    const { rows } = this;
+    return rows.length ? groupOf(rows, this.checked ? `Checked ${ago(this.checked, now)}` : null) : null;
+  }
   // Each of Claude's as one to be an animal (worn.js), with the one it was, and `keeps` writes down who each is now.
   crew() {
     this.animals ??= keptAnimals();
@@ -215,7 +221,7 @@ export class Cloud {
       try {
         const said = await this.look();
         if (!said) return;
-        this.next = { at: Date.now(), said };
+        this.next = { at: Date.now(), ...said };
         if (!this.isHeld()) this.take(cx);
       } finally {
         this.asking = false;
@@ -224,9 +230,10 @@ export class Cloud {
   }
   // Draws again only for what a row or its card says.
   take(cx) {
-    const { said } = this.next,
+    const { said, checked } = this.next,
       same = JSON.stringify(said) === JSON.stringify(this.found);
     this.next = null;
+    this.checked = checked ?? null; // No reason to draw by itself.
     if (same) return;
     this.found = said;
     localStorage.setItem(KEPT, JSON.stringify(said));
@@ -238,8 +245,8 @@ export class Cloud {
     if (!r) return null;
     if (r.code !== 0) return warn("cloud.mjs", r.stderr.trim().split("\n")[0]);
     try {
-      const { sessions } = JSON.parse(r.stdout);
-      return Array.isArray(sessions) ? sessions : null;
+      const { sessions, checked } = JSON.parse(r.stdout);
+      return Array.isArray(sessions) ? { said: sessions, checked } : null;
     } catch (err) {
       return warn("cloud.mjs output", err);
     }
