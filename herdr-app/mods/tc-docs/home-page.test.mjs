@@ -2549,7 +2549,7 @@ test("what finished while you were away is in a group of its own, and what you'v
       asked: [...its, old, want(8, "live", 3 * HOUR)],
       height: 1080,
     });
-  assert.equal(text(page.at("asked-group-new")), "New since you looked6");
+  assert.equal(text(page.at("asked-group-new")), "New since you looked6Mark all as seen");
   assert.equal(text(page.at("asked-group-finished")), "Finished1", "each is in one group only");
   assert.deepEqual(titles(page), [1, 9, 2, 3, 4, 5]);
   assert.match(text(page.at("asked-1")), /Live/, "its heading doesn't say which it is");
@@ -2572,6 +2572,146 @@ test("what finished while you were away is in a group of its own, and what you'v
   assert.deepEqual(titles(page), [], "once you've been away it's all closed");
 });
 
+// "Mark all as seen" takes them all from the group in one press, and Undo puts them back.
+const marking = async (asked, height = 1080) => {
+  const page = await mod({ ...shared(CLEAR, work()), localStorage: LOOKED, asked, height }),
+    finish = waited(page),
+    { looked } = page.it,
+    due = [];
+  page.cx.sleep = () => new Promise((done) => due.push(done)); // The section's own, which has no timers.
+  // As that much time goes by, with the timers that are due.
+  const pass = async (ms) => {
+    looked.marked.at -= ms;
+    if (looked.marked.rest) looked.marked.rest.left -= ms;
+    for (let i = 0; i < 3; i++) {
+      for (const done of due.splice(0)) done();
+      finish();
+      await page.settle();
+    }
+  };
+  return Object.assign(page, { looked, finish, pass, says: () => text(page.at("asked-group-new")) });
+};
+test("what's new is all seen with one press, which can be taken back", async () => {
+  const its = [1, 2, 3].map((n) => want(n, "live", n * 60_000)),
+    page = await marking([...its, want(8, "live", 3 * HOUR)]);
+  assert.equal(page.says(), "New since you looked3Mark all as seen");
+  assert.match(page.at("asked-mark-seen").tip, /^They move to Finished/);
+  page.click("asked-mark-seen");
+  page.finish();
+  assert.equal(page.says(), "New since you looked3UndoMarked as seen");
+  assert.deepEqual(titles(page), []);
+  assert.equal(text(page.at("asked-group-finished")), "Finished1", "nothing has moved while it can be taken back");
+  page.click("asked-seen-undo");
+  page.finish();
+  assert.equal(page.says(), "New since you looked3Mark all as seen");
+  assert.deepEqual(titles(page), [1, 2, 3]);
+  assert.ok(page.at("new-asked-1"), "with their dots");
+  page.click("asked-mark-seen");
+  page.draw();
+  await page.pass(5000);
+  assert.ok(page.at("asked-seen-undo"), "an Undo stays its time");
+  page.looked.rests(true);
+  await page.pass(4000);
+  assert.ok(page.at("asked-seen-undo"), "and longer with the pointer on it");
+  page.looked.rests(false);
+  await page.pass(4000);
+  assert.equal(page.at("asked-group-new"), null);
+  assert.equal(text(page.at("asked-group-finished")), "Finished4");
+});
+
+test("only what was on show is marked as seen, also after a restart", async () => {
+  const asked = [want(1, "live", 60_000)],
+    page = await marking(asked),
+    { looked } = page,
+    late = want(2, "live", 90_000); // The log had it before the press, and the page a moment after.
+  page.at("section-asked").handlers.on_mouse_move({}, page.cx); // It's held as you press.
+  Object.defineProperty(page.it.log, "asks", { get: () => [...asked, late] });
+  page.click("asked-mark-seen");
+  assert.equal(looked.isNew(late), true);
+  const again = new looked.constructor(); // From what was kept, with the Undo gone.
+  assert.deepEqual([again.marked, again.isNews(late), again.isNews(asked[0])], [null, true, false]);
+  looked.tick(Date.now() + 11_000);
+  assert.deepEqual([looked.isNews(late), looked.isNews(asked[0])], [true, false]);
+  assert.equal(looked.isNews({ ...asked[0], at: Date.now() }), true, "its next change is news");
+});
+
+test("what you marked as seen stays so when a new look starts, with a second Home open, and as the clock goes back", async () => {
+  const now = Date.now(),
+    its = [want(1, "live", 5 * 60_000), want(2, "live", 6 * 60_000)],
+    saved = (ago) =>
+      localStorage.setItem("home.looked", JSON.stringify({ since: now - 9 * HOUR, at: now - ago * 60_000 })),
+    page = await marking(its),
+    Look = page.looked.constructor,
+    news = (look) => its.map((ask) => look.isNews(ask)),
+    marks = () => {
+      const look = new Look();
+      look.markAll(its, now);
+      return look;
+    };
+  saved(20); // The press is the first thing you do back at the window.
+  let look = marks();
+  look.tick(now + 500);
+  assert.equal(look.unmark(), true);
+  assert.deepEqual(news(look), [true, true], "Undo works after it too");
+  look = marks();
+  look.tick(now + 500);
+  look.isSeen();
+  assert.deepEqual(
+    [news(look), news(new Look())],
+    [
+      [false, false],
+      [false, false],
+    ],
+  );
+
+  saved(0);
+  const other = new Look();
+  look = marks();
+  other.tick(now + 11_000);
+  assert.deepEqual(news(new Look()), [false, false], "the other Home saves what it's told, not what it had");
+
+  saved(5.5); // It was last saved before the first of them finished.
+  look = marks();
+  look.isSeen();
+  look.tick(now + 11 * 60_000);
+  assert.deepEqual(news(look), [false, false]);
+  assert.equal(look.it.seen.length, 1, "only what is still later than the look before is kept");
+
+  saved(0);
+  look = marks();
+  look.isSeen();
+  look.tick(now - 2000);
+  assert.deepEqual(news(look), [false, false]);
+});
+
+test("another project's news stays new when you mark the one you look at as seen", async () => {
+  const [mine, other] = ["a", "b"].map((by, i) => want(i + 1, "live", 60_000, { by })),
+    page = await mod({
+      ...shared(CLEAR, work(), projects(["shop", "billing"], "shop", { names: { a: "shop", b: "billing" } })),
+      localStorage: LOOKED,
+      asked: [mine, other],
+      height: 1080,
+    });
+  page.click("asked-mark-seen");
+  assert.deepEqual(
+    [mine, other].map((ask) => page.it.looked.isNew(ask)),
+    [false, true],
+  );
+});
+
+test("a group of 26 new ones shows its newest few, and opening one adds no more", async () => {
+  const page = await marking(
+    Array.from({ length: 26 }, (_, i) => want(i + 1, "live", (i + 1) * 60_000)),
+    2160,
+  );
+  assert.equal(titles(page).length, 8);
+  assert.equal(text(page.at("asked-group-new-more")), "Show 18 more");
+  page.click("asked-2");
+  page.finish();
+  assert.equal(titles(page).length, 8);
+  assert.match(page.at("asked-group-new-name").tip, /move to Finished once you've been away/);
+});
+
 test("one that was answered or done as it was noted is new all the same", async () => {
   const now = (n, stands) => want(n, stands, 60_000, { asked: Date.now() - 60_000 }),
     page = await mod({
@@ -2580,7 +2720,7 @@ test("one that was answered or done as it was noted is new all the same", async 
       asked: [now(1, "answered"), now(2, "live"), now(3, "working")],
       height: 1080,
     });
-  assert.equal(text(page.at("asked-group-new")), "New since you looked2");
+  assert.equal(text(page.at("asked-group-new")), "New since you looked2Mark all as seen");
   assert.equal(page.at("asked-group-finished"), null);
   assert.equal(page.at("new-asked-3"), null, "you just asked that");
 });
@@ -2668,7 +2808,7 @@ test("what's finished has its days in it, without the new ones, and one waiting 
     says = text(page.at("section-asked"));
   assert.match(
     says,
-    /New since you looked1Ask 1Live2:00pm.*Finished5TodayAsk 29:00amYesterdayAsk 39:00amAsk 48:00amMondayAsk 59:00amEarlierAsk 6Dec 15$/,
+    /New since you looked1Mark all as seenAsk 1Live2:00pm.*Finished5TodayAsk 29:00amYesterdayAsk 39:00amAsk 48:00amMondayAsk 59:00amEarlierAsk 6Dec 15$/,
   );
   assert.match(says, /Not started32 start laterAsk 86:00amAsk 9From tomorrowAsk 7From Jan 4/);
 });

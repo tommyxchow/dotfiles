@@ -249,6 +249,8 @@ export const PARTS = {
     "board-*-all": "Home: all of a column",
     "board-*-less": "Home: less of a column",
     "board-*": "Home: the board",
+    "asked-mark-seen": "Home: mark all that's new as seen",
+    "asked-seen-undo": "Home: take back that all is seen",
     "asked-group-*-more": "Home: show more of a list",
     "asked-group-*": "Home: a group of your requests",
     "asked-*-all": "Home: all that came of something you asked for",
