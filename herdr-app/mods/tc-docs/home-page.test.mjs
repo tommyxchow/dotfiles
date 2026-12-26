@@ -1751,8 +1751,60 @@ test("under a moving pointer no agent's card or row moves on either page when on
     const drew = it.drew();
     it.at("page-rows").handlers.on_hover(false, it.cx);
     assert.ok(it.drew() > drew);
-    assert.equal(listed(), page === "home" ? "dc" : "dbc", `${page} ${view} once it has gone`);
+    // The table goes by its column, and the other two by how each stands.
+    const then = page === "home" ? "dc" : view === "table" ? "dbc" : "dcb";
+    assert.equal(listed(), then, `${page} ${view} once it has gone`);
   }
+});
+
+test("the Agents page has every agent under a heading by how it stands, in the sidebar's order, also with only one group", async () => {
+  // Shipped is what its work came to, and one whose helper needs you says so by its group alone.
+  const all = [
+      agent("done", "done", { group: "done" }),
+      agent("live", "shipped", { group: "idle" }),
+      agent("waits", "waiting", { group: "working" }),
+      agent("helped", "working", { group: "blocked" }),
+      agent("broke", "wrong", { group: "wrong" }),
+      agent("works", "working"), // From a sidebar that says no group yet.
+    ],
+    heads = (it) => findAll(it.draw(), (n) => /^group-/.test(n.elementId ?? "")).map(text);
+  for (const view of ["cards", "steps"]) {
+    const it = await mod({ page: "agents", ...shared(CLEAR, work(all)) });
+    localStorage.setItem("agents.view", view);
+    assert.deepEqual(heads(it), ["Needs you1", "Went wrong1", "Working2", "Finished1", "Nothing new1"], view);
+    host.state.shared["tc.home.work"] = { at: Date.now(), ...work([agent("works", "working")]) };
+    assert.deepEqual(heads(it), ["Working1"], view);
+  }
+});
+
+test("a card on the Agents page is as wide as ever when an agent changes group", async () => {
+  const widths = async (...groups) => {
+    const it = await mod({
+      page: "agents",
+      ...shared(CLEAR, work(groups.map((group, i) => agent(`a${i}`, group, { group })))),
+    });
+    localStorage.setItem("agents.view", "cards");
+    return groups.map((_, i) => style(it.at(`agent-a${i}-card`), "w"));
+  };
+  const together = await widths("working", "working");
+  assert.ok(together[0] > 0);
+  assert.deepEqual(await widths("working", "done"), together);
+});
+
+test("in the Steps view an agent that needs you, or went wrong, has a red name, as in the sidebar", async () => {
+  const it = await mod({
+    page: "agents",
+    ...shared(
+      CLEAR,
+      work([agent("asks", "blocked"), agent("open", "working", { needs: true }), agent("works", "working")]),
+    ),
+  });
+  localStorage.setItem("agents.view", "steps");
+  const page = it.draw(),
+    color = (id) => style(find(page, `name-${id}`), "text_color");
+
+  assert.equal(color("asks"), color("open"));
+  assert.notEqual(color("asks"), color("works"));
 });
 
 test("what the open sidebar lists isn't said again on Home or Agents, and is there once it's folded, hidden or closed", async () => {

@@ -13,7 +13,7 @@ export const homeData = (key) => told(key) ?? shared(key) ?? null;
 
 // { at, agents, loose, reviews, listed }, worst first. `reviews` are teammates' pull requests that wait for you, as review-card.js takes them, and
 // `listed` the ids of those and of `loose` that the sidebar has in sight while it's open. Each agent is { address, name, app, state, since, says, task, steps, wrong },
-// where `state` is one of the six (work-states.js), "done" for a finished turn nobody has looked at, or "idle", `app` is { icon, tint }, `since` when it came to
+// where `state` is one of the six (work-states.js), "done" for a finished turn nobody has looked at, or "idle", `group` the heading it stands under in the sidebar and on the Agents page (`GROUPS` there), `app` is { icon, tint }, `since` when it came to
 // that state, `task` what it's on, `said` its last words, and `steps` the five (steps.js), or null while nothing is known of its work. HQ
 // isn't one of them: it has no work of its own. An agent also has what its card needs (tc-docs/home-cards.js): `folder` it runs in, `born`
 // when it started, `holds` what it has in hand in a few words each, like "+20 −11 in 2 commits to push", `plan` its plan file, `doc` that as its card has it (agent-card.js), `run` the page of a CI run or pull request still going or failed (`going` while it is), and `model`,
@@ -22,7 +22,7 @@ export const WORK = "tc.home.work";
 // What of an agent only the card that opens on it has, and the Agents page. Nearly every other piece of news is of one of these, and each had
 // all of Home draw (2026-12-25). What one that asks you says and has in hand is on its card in the Inbox's list, so only one at work leaves those
 // out: Home's own cards draw what that one says by themselves (`followCard` in home-page.js).
-const OPENED = new Set(["context", "time", "stepBegan", "worked", "quiet", "model", "did", "said"]),
+const OPENED = new Set(["group", "context", "time", "stepBegan", "worked", "quiet", "model", "did", "said"]),
   IN_HAND = new Set(["holds", "work", "says"]);
 const isAtWork = ({ state }) => state === "working";
 // What the ones at work say now, as one string, and what gives an agent of an older list with that.

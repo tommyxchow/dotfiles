@@ -8,6 +8,7 @@ import { twoLines, wordLines } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights, lit, shy } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
+import { GROUPS, groupOf, headColor, stateName } from "./shared/work-states.js";
 import { LEAD, REACH } from "./home-style.js";
 
 // What the page says in place of the sidebar's facts, once those are known to be old.
@@ -89,6 +90,27 @@ export function heading(t, id, name, many = null, more = null, says = null) {
       ),
     );
 }
+// Whether it waits on you or went wrong, which its name says in red.
+export const isLoud = ({ needs, state }) => needs ?? ["blocked", "wrong"].includes(state);
+// The agents of the Agents page by how each stands, under the headings the sidebar has and in its order, as [{ id, agents }]. While the pointer is
+// on the page each stays in the group it was in (`was`), so none moves under it. A sidebar from before an update says no `group`.
+export function inGroups({ all, was }) {
+  const now = new Map(all.map((agent) => [agent.address, agent])),
+    under = Map.groupBy(was, ({ group, state }) => group ?? groupOf(state));
+  return GROUPS.map((id) => ({
+    id,
+    agents: (under.get(id) ?? []).map(({ address }) => now.get(address)).filter(Boolean),
+  })).filter(({ agents }) => agents.length);
+}
+export const groupHeading = (t, { id, agents }) =>
+  h_flex()
+    .id(`group-${id}`)
+    .h(20)
+    .flex_none()
+    .gap(8)
+    .items_center()
+    .child(div().font_medium().text_color(headColor(t, id)).child(stateName(id)))
+    .child(div().text_color(t.dim).child(figures(agents.length, TEXT)));
 export const section = (id, ...children) => v_flex().id(`section-${id}`).w_full().flex_none().gap(8).children(children);
 
 // What's under a heading, in lines 20 high with `pad` over and under each. The first line sits as far under every heading, and the

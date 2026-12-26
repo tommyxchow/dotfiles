@@ -1538,20 +1538,43 @@ export class AgentList {
       .filter(({ terminal: k, depth }) => !depth && !isPlain(k));
   }
 
+  // Under which heading each goes on the pages, { address: group }: where the sidebar has it, so both say the same, or where it stands when that
+  // hasn't been drawn. One whose helper needs you is with those that do, and `helpers` have those under each right after it.
+  groups({ list, helpers }) {
+    const groups = new Map(),
+      of = (all) => groupOf(highest(all.map(({ status }) => status)));
+    for (const a of list) {
+      const kids = helpers.get(a.address) ?? [];
+      groups.set(a.address, this.order.shown(a.address) ?? of([a, ...kids]));
+      for (const [i, { terminal, depth }] of kids.entries()) {
+        const next = kids.findIndex((kid, at) => at > i && kid.depth <= depth);
+        groups.set(terminal.address, of(kids.slice(i, next < 0 ? undefined : next)));
+      }
+    }
+    return groups;
+  }
+
   // Every agent but HQ and each of HQ's, by the name its row has. With `helpers` it has every agent's.
   everyone({ helpers = false } = {}) {
     const now = this.current(terminals()),
       { list } = now,
       titles = labelsFor(list, (a) => this.ownName(a));
+    const groups = this.groups(now);
     const own = list
       .filter((a) => !this.isHq(a))
       .map((a) => ({
         address: a.address,
         status: a.status,
+        group: groups.get(a.address),
         name: titles.get(a.address).detail || a.program?.name || a.tab_name,
       }));
     const under = helpers ? [...now.helpers.values()].flat() : this.hqs(now);
-    const hqs = under.map(({ terminal: k, status }) => ({ address: k.address, status, name: helperName(k) }));
+    const hqs = under.map(({ terminal: k, status }) => ({
+      address: k.address,
+      status,
+      group: groups.get(k.address),
+      name: helperName(k),
+    }));
     return [...own, ...hqs];
   }
   // What the Home page shows of them (shared/home-data.js), worst first.
@@ -1559,12 +1582,13 @@ export class AgentList {
   forHome(some = (_agent) => true, how = {}) {
     return this.everyone(how)
       .filter(some)
-      .map(({ address, status, name }) => {
+      .map(({ address, status, group, name }) => {
         const k = this.byAddr.get(address),
           work = this.work?.of(k) ?? {};
         return {
           address,
           name,
+          group,
           ...this.looksOf(k, status),
           needs: this.needsYou(k, status),
           worked: this.changed[address]?.worked ?? null,
@@ -1621,11 +1645,12 @@ export class AgentList {
   // How each agent stands, and what one that stopped asks, as one string, which is another as soon as one comes, goes or changes.
   states() {
     const now = this.current(terminals()),
+      groups = this.groups(now),
       theirs = this.hqs(now).map(({ terminal: k, status }) => ({ address: k.address, status }));
     return [...now.list, ...theirs]
       .map(({ address, status }) => {
         const k = this.byAddr.get(address);
-        return `${address} ${this.marked(k, status)} ${status === "blocked" ? this.says(k, status) : ""}`;
+        return `${address} ${groups.get(address)} ${this.marked(k, status)} ${status === "blocked" ? this.says(k, status) : ""}`;
       })
       .join("|");
   }

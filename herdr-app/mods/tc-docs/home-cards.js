@@ -22,7 +22,7 @@ import { nameRed, taskWords, whoWords } from "./shared/names.js";
 import { namesOf } from "./shared/who.js";
 import { hqCard, hqLine } from "./home-hq.js";
 import { menuOf, openedCard } from "./home-opened.js";
-import { goTo, heading, icon, section } from "./home-parts.js";
+import { goTo, groupHeading, heading, icon, inGroups, isLoud, section } from "./home-parts.js";
 import {
   AGENT_GAP,
   AGENT_LEAST,
@@ -33,6 +33,8 @@ import {
   PICTURE,
   PICTURE_AT,
   PICTURE_GAP,
+  SECTION,
+  SECTION_SHORT,
   SMALL,
   WALKER,
   WALKERS,
@@ -143,9 +145,6 @@ function same(one, other) {
     a === b || (a.endsWith("…") && b.startsWith(a.slice(0, -1))) || (b.endsWith("…") && a.startsWith(b.slice(0, -1)))
   );
 }
-
-// Whether it waits on you or went wrong, which its name says in red.
-const isLoud = ({ needs, state }) => needs ?? ["blocked", "wrong"].includes(state);
 
 // What a card has to say: { over, own, who, inFolder, title, lines }. `over` is the words above the title, `own` and `who` apart: whose work it is, or the folder of
 // one with no goal known, whose own name is the title then. `usual` is the project most cards share, which none of those says. A line is there only when something said it: what the agent
@@ -437,36 +436,39 @@ function inTime(t, shown, one, boxOf) {
   if (had < shown.length) motion.turnSoon();
   return all;
 }
-// `beside` are others whose card can open here, on HQ's.
-function grid(t, view, shown, beside = []) {
+// The cards of each group, as wide in all of them, so they stand in the same columns. `beside` are others whose card can open here, on HQ's.
+function grids(t, view, groups, beside = []) {
   const { at } = view,
-    across = Math.min(acrossOf(at), shown.length || 1),
+    shown = groups.flat(),
+    across = Math.min(acrossOf(at), Math.max(1, shown.length)), // By all of them, so none gets wider as one changes group.
     width = Math.floor((at.main - AGENT_GAP * (across - 1)) / across);
   const opens = [...new Set([...shown, ...beside])];
   view.pictures.want(opens, view.looks.cx);
   view.looks.want(opens, ({ address }) => view.cards.live(`home-${address}`) || view.cards.live(`crew-${address}`));
-  const laid = shown.map((agent) => laidOut(t, agent, view, width)),
-    tallOf = (i) => Math.max(...laid.slice(i - (i % across), i - (i % across) + across).map(({ tall }) => tall));
-  // One agent, or two where three fit, still fill the row.
-  return h_flex()
-    .flex_wrap()
-    .items_start()
-    .gap(AGENT_GAP)
-    .children(
-      inTime(
-        t,
-        shown,
-        (agent, i) => card(t, agent, view, width, tallOf(i), laid[i]),
-        (i) =>
-          div()
-            .id(`card-room-${i}`)
-            .w(width)
-            .h(2 * AGENT_Y + tallOf(i))
-            .flex_none()
-            .rounded(lookOf(t).box)
-            .bg(lookOf(t).card),
-      ),
+  const laid = shown.map((agent) => laidOut(t, agent, view, width));
+  // Each card is as tall as its row, and a row is only of its own group.
+  const tall = groups.flatMap((group, nth) => {
+    const from = groups.slice(0, nth).reduce((sum, { length }) => sum + length, 0),
+      own = laid.slice(from, from + group.length);
+    return own.map((_, i) =>
+      Math.max(...own.slice(i - (i % across), i - (i % across) + across).map(({ tall }) => tall)),
     );
+  });
+  const all = inTime(
+    t,
+    shown,
+    (agent, i) => card(t, agent, view, width, tall[i], laid[i]),
+    (i) =>
+      div()
+        .id(`card-room-${i}`)
+        .w(width)
+        .h(2 * AGENT_Y + tall[i])
+        .flex_none()
+        .rounded(lookOf(t).box)
+        .bg(lookOf(t).card),
+  );
+  // One agent, or two where three fit, still fill the row.
+  return groups.map((group) => h_flex().flex_wrap().items_start().gap(AGENT_GAP).children(all.splice(0, group.length)));
 }
 
 // Home's: a few of them, and the way to the page with every one and its steps.
@@ -480,8 +482,18 @@ export function agents(t, view) {
     "agents",
     heading(t, "agents", "Agents", all.length, { says: "See all", go: (cx) => view.show("agents", cx) }),
     ...(hq ? [hqCard(t, view, hq).mb(AGENT_GAP - 8)] : []), // As far from the others as they are from each other.
-    grid(t, view, shown, hq?.shown),
+    ...grids(t, view, [shown], hq?.shown),
   );
 }
-// The Agents page's, every one.
-export const cards = (t, view) => grid(t, view, view.crew.all);
+// The Agents page's, every one, under how it stands.
+export function cards(t, view) {
+  const groups = inGroups(view.crew),
+    drawn = grids(
+      t,
+      view,
+      groups.map(({ agents }) => agents),
+    );
+  return v_flex()
+    .gap(view.at.short ? SECTION_SHORT : SECTION)
+    .children(groups.map((group, i) => section(`cards-${group.id}`, groupHeading(t, group), drawn[i])));
+}
