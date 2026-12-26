@@ -754,7 +754,15 @@ export class HomePage {
   draw(t, id, page, cx) {
     return this.views.drawing(cx, () => this.round.draw(cx, () => this.whole(t, id, page, cx)), {
       // A board has the whole page's width and the list doesn't, so the parts take that change in one frame.
-      as: [id, page.width, page.height, settings().zoom, id === HOME && askedAs(this.other.source())].join(" "),
+      // So does what you switch on the page itself, where the pointer is in none of them: how the agents are seen, and which project.
+      as: [
+        id,
+        page.width,
+        page.height,
+        settings().zoom,
+        id === HOME ? askedAs(this.other.source()) : viewOf(localStorage.getItem(VIEW)).id,
+        only(),
+      ].join(" "),
       together: id === HOME ? this.rings.changed() : [],
     });
   }

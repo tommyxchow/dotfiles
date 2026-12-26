@@ -2,7 +2,8 @@
 // a test never counts as time gone by.
 import { host, find, loadMod, nested } from "./fake-host.mjs";
 import { RAW } from "./fake-modules/gpui-kit.mjs";
-const { NEEDS } = await import("../shared/home-data.js");
+const { NEEDS } = await import("../shared/home-data.js"),
+  { APART_MS } = await import("../shared/lists.js");
 
 export const TERMINAL = { pane: "p1", tab: "t1", terminal: "k1" },
   PAGE = { pane: "p2", tab: "t1", mod: "tc-docs" };
@@ -78,12 +79,19 @@ export async function homePage({ page = "home", width = 1490, height = 1000, now
   const settle = async () => {
       for (let i = 0; i < 8; i++) await new Promise((resolve) => setImmediate(resolve));
     },
-    // Each part is a view of its own, told of what it shows right after the page's draw, and drawn then.
+    // Each part is a view of its own, told of what it shows after the page's draw, a few at a time (`redraw` in row-views.js), and drawn then.
     draw = () => {
-      const el = docs.render(cx);
+      const el = docs.render(cx),
+        { timer } = cx,
+        steps = [];
+      cx.timer = {
+        ...timer,
+        after: (ms, then, how) => (ms && ms % APART_MS === 0 ? steps.push(then) : timer.after(ms, then, how)),
+      };
       // A part can have rows with a view of their own in turn.
       const settle = (views) => {
         views.settle(cx);
+        for (const then of steps.splice(0)) then(cx);
         for (const id of views.draws.keys()) {
           const own = views.views.get(id);
           void own?.entity[RAW].children;
@@ -91,6 +99,7 @@ export async function homePage({ page = "home", width = 1490, height = 1000, now
         }
       };
       settle(docs.home.views);
+      cx.timer = timer;
       return el;
     };
   await settle();

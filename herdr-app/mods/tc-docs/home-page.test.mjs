@@ -4373,6 +4373,24 @@ test("as a minute turns Home's times move on in their turn, as for news, so its 
   });
 });
 
+test("another way to see the agents, or another project, comes in one frame, since the pointer is in no part then", async () => {
+  const page = await mod({
+      ...shared(CLEAR, work([agent("nav", "working")])),
+      page: "agents",
+    }),
+    as = () => {
+      page.draw();
+      return page.it.views.as;
+    },
+    was = as();
+  assert.equal(as(), was);
+  page.click("agents-view-table");
+  const table = as();
+  assert.notEqual(table, was);
+  Object.assign(host.state.shared, projects(["shop", "billing"], "shop", { names: { nav: "shop" } }));
+  assert.notEqual(as(), table);
+});
+
 test("the press from list to board has every part at its new width in one frame", async () => {
   const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")], width: 1900, height: 1000 }),
     sized = () => {

@@ -544,7 +544,8 @@ test("the parts of a page always come a few at a time, the one under the pointer
     },
     later = (ms) => (it.pass(ms), it.told.splice(0).join(""));
   parts("wide"); // Each has its view by now.
-  assert.equal(parts("wide"), "a");
+  assert.equal(parts("wide"), "", "the page itself just drew, and nobody waits for one of them");
+  assert.equal(later(60), "a");
   assert.equal(later(60), "b");
   assert.equal(later(60), "c");
   assert.equal(later(60), "d");
@@ -554,10 +555,11 @@ test("the parts of a page always come a few at a time, the one under the pointer
   it.views.views.get("c").motion.over.clear();
   it.views.views.get("d").motion.rows = { views: new Map([["a row in it", { motion: { over: new Set(["it"]) } }]]) };
   assert.equal(parts("wide"), "d", "or in a row of it");
+  it.views.views.get("d").motion.rows = null;
   later(180);
   assert.equal(parts("narrow"), "abcd", "one that waited would have the old width");
-  assert.equal(parts("narrow").length, 1);
-  later(180);
+  assert.equal(parts("narrow"), "");
+  later(240);
   globalThis.tcLists.saidAt = Date.now();
   try {
     assert.equal(parts("wide"), "abcd", "also right after a session changed");
@@ -581,7 +583,7 @@ test("parts a page draws something over come together, right after the one under
   it.views.views.get("c").motion.over.add("a button");
   assert.equal(parts(["b", "d"]), "cbd");
   it.pass(180);
-  assert.equal(parts(), "c", "only for that draw");
+  assert.equal(parts(), "c", "only for that draw, and the pointer is on this one");
   it.pass(180);
   // Another draw before they're told takes nothing back.
   it.told.length = 0;
@@ -617,7 +619,7 @@ test("parts left for the next draw in another size, as time ran out, still come 
   assert.equal(parts("narrow", ["b", "c", "d"]), "a");
   assert.equal(parts("narrow", ["a"]), "bcd");
   assert.equal(parts("narrow"), "abcd", "the last of that round");
-  assert.equal(parts("narrow"), "a");
+  assert.equal(parts("narrow"), "");
 });
 
 test("they come a few at a time too when a session just changed and Herdr had the page draw by itself", (t) => {

@@ -334,6 +334,8 @@ export class RowViews {
       groups.at(-1).push(own);
       ms += took;
     }
+    // The page itself drew just now, so with nobody at any of them the first waits for a frame of its own too.
+    if (this.as !== null && !asNew && again.length && !rank(again[0])) groups.unshift([]);
     groups.forEach((group, i) => {
       if (!i) return group.forEach((own) => cx.notify(own.entity));
       // One that has drawn by then has what it was told.
