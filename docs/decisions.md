@@ -615,8 +615,8 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
 - **One look for a tab, in the window and in Docs (2026-12-24).** I asked why
   the names end in dots all the time, and said the tabs look like floating text.
   So each has a quiet fill at rest, its × shows on the open one and under the
-  pointer, and only then takes room from the name. All of them are one width,
-  240px at most. A name still too long fades out over its last three letters, as
+  pointer, and only then takes room from the name. A tab is 240px at most.
+  A name still too long fades out over its last three letters, as
   Chrome's do, and where another tab in the row would read the same, it skips to
   where the two part, with dots between, since sessions on one task differ at the
   end. The fade is in the letters, not a cover over them, which would show on any
@@ -625,6 +625,22 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   that skips its middle skips it at rest as it has to beside the ×, which costs it
   two letters or so. Turned down: a shorter name made from a doc's title. Only 5 of 98 titles had a colon to cut at, and either
   side of it can be the wrong half.
+
+- **A tab is as wide as its name (2026-12-26).** I saw a doc called "Today" in
+  a tab 240 wide with its pin far off, and asked for tabs as small as possible.
+  They were all one width for two days, since one long name pushed the others
+  along. That stays fixed another way: 240 is still the most, the widest give
+  way first when room runs out, down to 130, and then the row goes sideways with
+  whole tabs from end to end. A tab keeps the room of the pin and the × it has
+  while it's open, so opening one, or pointing at it, changes no width. While
+  the pointer is on the row a tab keeps its width, unless a new one finds no room
+  at all. The one that comes where another closed is as wide as that one was, so
+  its × is under the pointer. Once the pointer leaves they share the room anew. A
+  new name gets its room at once, unless the one before stood for under three
+  seconds: then it waits as long, so one that counts up doesn't keep moving the
+  others.
+  It's Zed's row, with VS Code's way of giving in when room runs out and
+  Chrome's of waiting for the pointer to leave.
 
 - **Color on a tab says how its work is doing and nothing else (2026-12-21).**
   A soft red tint and a dot need me, a green check finished and I haven't

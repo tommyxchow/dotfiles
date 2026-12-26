@@ -1,32 +1,40 @@
-// How a row of tabs shares its room, in the window's row and in Docs: every tab is one width, whatever it says. As more open they all get
-// narrower together, down to where names still tell them apart, and then the row goes sideways, resting on whole tabs at both ends.
+// How a row of tabs shares its room, in the window's row and in Docs: a tab is as wide as what it says. With too little room the widest give
+// way first, all down to one width, and then the row goes sideways, resting on whole tabs at both ends.
 
 import { View } from "gpui-kit";
+import { settings } from "herdr";
 import { HELD, isStill } from "./motion.js";
 
-// How wide a tab is, the same in both rows: as much as there's room for up to `TAB_MOST`, and no less than `NARROW`, where the row goes
-// sideways instead (2026-12-24). At the most all of the 597 names my sessions had read whole, and two thirds of my 286 doc titles, which
-// are whole sentences. At the least 2 of those titles look alike, and 21 of the names. Among 137 names of one week's tasks none did.
+// The most a tab takes, and how narrow one with more to say gets before the row goes sideways (2026-12-24). At the most all of the 597 names
+// my sessions had read whole, and two thirds of my 286 doc titles, which are whole sentences. At the least 2 of those titles look alike, and
+// 21 of the names. Among 137 names of one week's tasks none did.
 export const TAB_MOST = 240,
   NARROW = 130;
 
-// How many whole tabs of `least` or more show at once in `room`, and how wide each is.
-function evenly(room, { least, most, gap = 0 }) {
-  const whole = Math.max(1, Math.floor((room + gap) / (least + gap)));
-  return { whole, each: Math.max(0, Math.min(most, Math.floor((room + gap) / whole - gap))) };
-}
-// One width for `many` tabs in `room`, less `button` for the list of them all once the row goes sideways.
-function shared(many, room, { least, most, gap = 0, button = 0 }) {
-  const each = Math.floor((room + gap) / many - gap);
-  return each >= least || many === 1
-    ? { fits: true, whole: many, each: Math.max(0, Math.min(most, each)) }
-    : { fits: false, ...evenly(room - button, { least, most, gap }) };
+// Herdr rounds each box to whole pixels of the screen, and over twenty tabs what that takes or adds moved the row off its whole tabs. So a tab's
+// room, with the gap after it, is a multiple of this at the zoom you have: whole pixels too on a screen of 125, 150 or 175 percent, of which no
+// panel is told.
+const STEP = 4,
+  NEAR = 0.01; // What adding up such parts can be off by.
+
+const sum = (all) => all.reduce((some, one) => some + one, 0),
+  startsOf = (takes) => takes.reduce((at, one) => [...at, at.at(-1) + one], [0]);
+// The most any of `takes` may be for all of them to fit in `room`.
+function level(takes, room) {
+  let many = takes.length;
+  for (const one of takes.toSorted((a, b) => a - b)) {
+    if (one * many > room) return room / many;
+    room -= one;
+    many--;
+  }
+  return Infinity;
 }
 
-// Tabs widening once the pointer has left the row. For anything else, like a window made smaller, they're the new width at once.
-const WIDEN = { duration: 160, easing: "ease-out" };
 // How long a pointer that doesn't move on the row still keeps the tabs as wide as they are, since Herdr doesn't say it left by the window's edge.
 const STILL = 8000;
+// How long a name has to stand before the next one gets its room at once. One that comes sooner waits until it has stood as long itself, so one
+// that counts or spins doesn't keep moving the tabs after it.
+const STANDS = 3000;
 
 // The row follows the fingers over FOLLOW, so many small steps read as one movement, and comes to rest on whole tabs REST_MS
 // after the last one. A turn of the wheel under a whole line is one of many, and any other goes on by a tab.
@@ -59,15 +67,17 @@ export class TabStrip {
     this.shape = "";
     this.kept = false;
     this.at = 0;
-    this.all = 0;
-    this.whole = 1;
-    this.pitch = 0;
+    this.starts = [0]; // Where each tab starts, and where the last one ends, each with the gap after it,
+    this.seen = Infinity; // and how much of that shows.
+    this.stays = 0; // A place it may rest at past its end.
     this.way = 0;
     this.policy = SETTLE;
     this.moving = null;
     this.swipe = { at: 0, side: false };
     this.notched = 0;
-    this.last = null; // What the tabs last shared: { of, many, fits, each }.
+    this.names = new Map(); // What each tab's width goes by, by its id, as { want, besides }, with its last `name` and since when it's that (`at`).
+    this.last = null; // How the tabs last shared the room: { of, same, sideways, takes, cut, closed }.
+    this.fresh = ""; // What they last shared it anew for.
     this.over = false; // Whether the pointer is on the row, about to press,
     this.inside = false; // and whether it was when Herdr last said.
     this.movedAt = 0;
@@ -77,24 +87,127 @@ export class TabStrip {
     this.busy = () => false; // Whether one is being dragged, which would jump off the pointer if it took another width.
   }
 
-  // How wide each tab is, how many show whole, and whether that's all of them. While the pointer is on the row none changes width, so
-  // closing one after another stays under it. `of` is what else the width goes by, like the row's: with another one, or one more tab, they
-  // share it anew.
-  share(many, room, { of = null, least, most, gap = 0, button = 0 }) {
-    const { last } = this,
-      next = shared(many, room, { least, most, gap, button });
-    let now = { ...next, kept: false }; // Kept for the pointer, after a tab closed under it.
-    if (this.over && last && last.of === of && many <= last.many) {
-      const { each } = last,
-        kept = many < last.many || last.kept;
-      if (many * (each + gap) - gap <= room) now = { fits: true, whole: many, each, kept };
-      else if (!last.fits && each <= room - button)
-        now = { fits: false, whole: Math.floor((room - button + gap) / (each + gap)), each, kept };
+  // Shares `room` among `tabs`, each { id, name, want }, with how wide it is to say all it has, and `besides` for what it adds only where all of
+  // them have the room. `open` is the open one's id, which stays in sight, or null while one is dragged, `of` what else the row goes by, like
+  // its width, and `button` the room of the list of them all, once the row goes sideways.
+  // Nothing changes width while the pointer is on the row or a swipe moves it. Then each keeps what it had, and a new one takes what's free. But
+  // one that comes where another closed ends where that one did, so its × is under the pointer that closes one after another.
+  fit(tabs, room, { of = null, open = null, gap = 0, button = 0 }, cx) {
+    const step = STEP / (settings()?.zoom ?? 1),
+      down = (px) => Math.floor(px / step) * step,
+      up = (px) => Math.ceil((px - NEAR) / step) * step;
+    const said = this.settled(tabs, cx),
+      all = room + gap + NEAR,
+      some = all - button,
+      most = down(TAB_MOST + gap),
+      narrow = down(NARROW + gap),
+      wantsOf = (wide) => said.map((one) => Math.min(most, up(wide(one) + gap))),
+      both = wantsOf(({ want, besides = 0 }) => want + besides),
+      wants = sum(both) <= all ? both : wantsOf(({ want }) => want),
+      { last } = this,
+      kept = this.over ? this.replaced(tabs) : (last?.takes ?? new Map()),
+      isNew = tabs.map(({ id }) => !kept.has(id)),
+      free = down(
+        level(
+          wants.filter((_, i) => isNew[i]),
+          all - sum(tabs.map(({ id }) => kept.get(id) ?? 0)),
+        ),
+      ),
+      had = tabs.map(({ id }, i) => kept.get(id) ?? Math.min(wants[i], Math.max(free, narrow))),
+      holds =
+        last?.of === of &&
+        (this.over || !Number.isInteger(this.at)) &&
+        (sum(had) <= all || (last.sideways && !isNew.includes(true) && Math.max(...had) <= some)),
+      closed = holds && (last.closed || tabs.length < last.takes.size); // Kept for the pointer, after a tab closed under it.
+    const least = holds ? had : wants.map((one) => Math.min(one, narrow)),
+      gone = closed && this.over ? this.goneBefore(tabs) : 0;
+    if (gone) this.at = Math.max(0, this.at - gone);
+    // Nor does the row slide back to fill its end as the last ones close.
+    this.stays = closed && this.over ? Math.min(this.at, tabs.length - 1) : 0;
+    const sideways = tabs.length > 1 && (this.stays > 0 || sum(least) > all),
+      upTo = (px) => wants.map((one) => Math.min(one, down(px)));
+    let takes = holds ? had : sideways ? wants : upTo(level(wants, all));
+    // What comes into view is found with each at its least, and then those in view share all of it, or there'd be a hole after them. One alone
+    // there is as wide as what it says.
+    this.lay(sideways ? least : takes, sideways ? some : all);
+    if (open !== null)
+      this.keep(
+        open,
+        tabs.findIndex(({ id }) => id === open),
+        `${wants}|${this.seen}`,
+        cx,
+      );
+    if (sideways && !holds) {
+      const { whole } = this,
+        at = Math.round(this.at);
+      takes = upTo(Math.min(some, level(wants.slice(at, at + whole), some)));
+      let left = some - sum(takes.slice(at, at + whole));
+      for (let i = 0; whole > 1 && left >= step && i < (whole * TAB_MOST) / STEP; i++) {
+        const one = at + (i % whole);
+        if (takes[one] + step > most + NEAR) continue;
+        takes[one] += step;
+        left -= step;
+      }
+      this.starts = startsOf(takes);
     }
-    if (last && last.each !== now.each) this.widens = this.waits && !this.over ? WIDEN : HELD;
-    this.waits = this.over && (now.kept || now.each !== next.each);
-    this.last = { of, many, fits: now.fits, each: now.each, kept: now.kept };
-    return now;
+    const is = `${[of, room, ...wants, this.at]}`,
+      same = `${[of, room, ...tabs.map(({ id }) => id)]}`;
+    if (!holds) this.fresh = is;
+    this.waits = this.over && is !== this.fresh;
+    if (last && tabs.some(({ id }, i) => last.takes.has(id) && last.takes.get(id) !== takes[i]))
+      this.widens = last.same === same ? SETTLE : HELD; // For anything else, like a window made smaller, they're the new width at once.
+    this.gap = gap;
+    this.last = {
+      of,
+      same,
+      sideways,
+      takes: new Map(tabs.map(({ id }, i) => [id, takes[i]])),
+      cut: holds ? last.cut : new Set(tabs.filter((_, i) => takes[i] < wants[i] - NEAR).map(({ id }) => id)),
+      closed,
+    };
+  }
+  // How many closed before the ones in sight.
+  goneBefore(tabs) {
+    const now = new Set(tabs.map(({ id }) => id));
+    return [...this.last.takes.keys()].slice(0, Math.floor(this.at)).filter((id) => !now.has(id)).length;
+  }
+  // What each tab had, with one that comes where another closed in sight as wide as that one was.
+  replaced(tabs) {
+    const { takes = new Map() } = this.last ?? {},
+      now = new Set(tabs.map(({ id }) => id)),
+      ids = [...takes.keys()],
+      had = new Map(takes);
+    for (const [i, id] of ids.entries()) {
+      const next = i >= Math.floor(this.at) && !now.has(id) && ids.slice(i + 1).find((one) => now.has(one));
+      if (next && had.get(next) === takes.get(next)) had.set(next, takes.get(id));
+    }
+    return had;
+  }
+  // What each tab's width goes by: a name as STANDS has it, and what else a tab shows at once.
+  settled(tabs, cx) {
+    const now = Date.now();
+    this.names = new Map(
+      tabs.map(({ id, ...says }) => {
+        const was = this.names.get(id),
+          isSame = was?.name === says.name,
+          at = isSame ? was.at : now;
+        if (!was || (isSame && !was.waits) || now - was.at >= STANDS) return [id, { ...says, at }];
+        if (!isSame) cx.timer.after(STANDS + 20, (cx) => cx.notify());
+        return [id, { ...was, name: says.name, at, waits: true }];
+      }),
+    );
+    return [...this.names.values()];
+  }
+  // How wide the tab `id` is, and how much of the row the tabs take.
+  wide(id) {
+    return this.last.takes.get(id) - this.gap;
+  }
+  // Whether the row had too little room for all the tab `id` says.
+  cuts(id) {
+    return this.last.cut.has(id);
+  }
+  get shown() {
+    return this.fits ? this.starts.at(-1) : this.seen;
   }
   // The row is gone, and Herdr doesn't say the pointer left what goes away under it.
   gone() {
@@ -102,9 +215,9 @@ export class TabStrip {
     this.over = this.inside = this.waits = false;
     this.last = null;
   }
-  // A tab at that width.
-  sized(el, each) {
-    return el.w(each).transition("width", isStill() ? HELD : this.widens);
+  // A tab at that width, and what it lies in at that and the gap.
+  sized(el, wide) {
+    return el.w(wide).transition("width", isStill() ? HELD : this.widens);
   }
   // Said as the pointer comes to the row and leaves it, and as it moves.
   hover(inside, cx) {
@@ -137,16 +250,53 @@ export class TabStrip {
     if (this.waits) cx.notify();
   }
 
-  // The row as it's about to be drawn: `all` tabs, `whole` of them showing, each `pitch` from the next. With no pitch they all fit.
-  lay({ all, whole = all, pitch = 0 }) {
-    Object.assign(this, { all, whole, pitch });
+  // The row as it's about to be drawn: how much each tab takes, with the gap after it, and how much of them shows.
+  lay(takes, seen) {
+    this.starts = startsOf(takes);
+    this.seen = seen;
     this.at = this.within(this.at);
   }
+  get all() {
+    return this.starts.length - 1;
+  }
+  // The place the row goes no further than, with the last tab whole at its end.
+  get end() {
+    const { starts } = this;
+    return Math.max(
+      this.stays,
+      Math.min(
+        this.all - 1,
+        starts.findIndex((start) => starts.at(-1) - start <= this.seen + NEAR),
+      ),
+    );
+  }
+  get fits() {
+    return !this.end;
+  }
+  // How many whole tabs show.
+  get whole() {
+    const { starts } = this,
+      from = Math.round(this.at);
+    return Math.max(1, starts.findLastIndex((start) => start <= starts[from] + this.seen + NEAR) - from);
+  }
   within(at) {
-    return Math.max(0, Math.min(at, this.all - this.whole));
+    return Math.max(0, Math.min(at, this.end));
+  }
+  // How far along a place is, and back.
+  pxAt(at) {
+    const i = Math.floor(at),
+      start = this.starts[i];
+    return start + (at - i) * ((this.starts[i + 1] ?? start) - start);
+  }
+  placeAt(px) {
+    const i = Math.max(
+      0,
+      this.starts.findLastIndex((start, i) => i < this.all && start <= px),
+    );
+    return i + (px - this.starts[i]) / (this.starts[i + 1] - this.starts[i]);
   }
   get px() {
-    return Math.round(this.at * this.pitch);
+    return this.pxAt(this.at);
   }
   // Whether any of the tab in place `i` shows. At rest only whole ones do.
   shows(i) {
@@ -160,12 +310,12 @@ export class TabStrip {
       .when(!isStill(), (e) => e.transition("left", this.policy));
   }
 
-  // Said on every draw after `lay`: the open tab is `id` in place `i`. Another one open comes into view, and so does one that was
-  // in view before tabs came, went or got wider. One you went away from stays where it is.
-  keep(id, i, cx) {
-    const shape = `${i}|${this.whole}|${this.all}`;
+  // Said on every draw: the open tab is `id` in place `i`, in a row of this `shape`. Another one open comes into view, and so does one that
+  // was in view before tabs came, went or got wider. One you went away from stays where it is.
+  keep(id, i, shape, cx) {
+    shape += `|${i}`;
     if (id !== this.id || (this.kept && shape !== this.shape)) this.show(i, cx);
-    Object.assign(this, { id, shape, kept: i >= Math.round(this.at) && i < Math.round(this.at) + this.whole });
+    Object.assign(this, { id, shape, kept: this.shows(i) });
   }
   // What to draw for the row, which `build` makes. It's drawn again for every step of a swipe, with what the page last had.
   draw(build) {
@@ -178,7 +328,8 @@ export class TabStrip {
   }
   // Goes the shortest way that brings the tab in place `i` into view.
   show(i, cx) {
-    if (i >= 0) this.go(i < this.at ? i : Math.max(this.at, i - this.whole + 1), cx);
+    const first = this.starts.findIndex((start) => this.starts[i + 1] - start <= this.seen + NEAR); // With this one whole at the end.
+    if (i >= 0) this.go(Math.min(i, Math.max(this.at, first)), cx);
   }
   go(at, cx) {
     const to = this.within(Math.round(at));
@@ -220,7 +371,7 @@ export class TabStrip {
     this.swipe = { at: lines ? 0 : now, side };
     if (!side) return false;
     const by = -(held ? y : x) / zoom;
-    if (!by || !this.pitch) return true;
+    if (!by || this.fits) return true;
     if (Math.sign(by) !== this.way) {
       this.way = Math.sign(by);
       this.notched = 0;
@@ -231,7 +382,7 @@ export class TabStrip {
         this.go(this.way > 0 ? Math.floor(this.at + 1e-6) + 1 : Math.ceil(this.at - 1e-6) - 1, cx);
       }
     } else {
-      const to = this.within(this.at + by / this.pitch),
+      const to = this.within(this.placeAt(this.pxAt(this.at) + by)),
         was = this.free;
       if (to === this.at && !this.moving) return true; // Already at the end it's pushed to.
       if (this.page) {

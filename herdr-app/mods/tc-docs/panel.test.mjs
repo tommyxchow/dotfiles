@@ -4476,7 +4476,6 @@ async function dragged(docs) {
     return wait;
   };
   let open = docs.map(({ key, ...more }) => ({ key, name: key, path: key, title: key, on: false, ...more }));
-  const PITCH = 244;
   Object.assign(row, { width: 1600, room: 1500, pane: "p" });
   const first = (all) => [...all.filter((doc) => doc.kept), ...all.filter((doc) => !doc.kept)];
   row.press = (does) => {
@@ -4496,13 +4495,15 @@ async function dragged(docs) {
   const draw = () => row.docs(row.motion.on(theme(), cx), open, cx),
     at = (x, y = 14) => ({ position: { x, y }, local_position: { x, y }, pressed_button: "left", click_count: 1 }),
     room = () => draw().handlers;
-  return {
+  const r = {
     row,
     cx,
     waits,
     pressed,
     draw,
-    PITCH,
+    // How far the tab `key` starts from the first, and how far the one after it is from it.
+    from: (key) => (draw(), row.stood.slice(0, row.stood.indexOf(key)).reduce((sum, one) => sum + r.takes(one), 0)),
+    takes: (key) => style(find(draw(), `tab-${key}`), "w") + 4,
     page: () => open.map(({ key }) => key),
     names: () => (draw(), row.stood),
     down: (key, x) => find(draw(), `tab-${key}`).handlers["on_mouse_down left"](at(x), cx),
@@ -4516,7 +4517,61 @@ async function dragged(docs) {
       for (const { fn } of waits.splice(0)) fn(cx);
     },
   };
+  return r;
 }
+
+// The row in `room`, with how wide each of its tabs is.
+const bar = async (docs, room = 1500) => {
+  const r = await dragged(docs);
+  r.row.room = room;
+  r.tab = (key) => find(r.draw(), `tab-${key}`);
+  r.wide = () => r.row.stood.map((key) => style(r.tab(key), "w"));
+  return r;
+};
+
+test("a doc's tab is as wide as its name and what's at its end, so a short one's pin is right after its word", async () => {
+  const long = "Verify customer emails before the first checkout of the day",
+    r = await bar([{ key: "Today", kept: true, on: true }, { key: "FAQ" }, { key: "Checkout totals" }, { key: long }]),
+    [today, faq, totals, most] = (r.draw(), r.wide());
+  assert.ok(today < 90, `${today}`);
+  assert.ok(faq < totals && totals < most, `${faq}, ${totals}`);
+  assert.equal(most, 240);
+  assert.equal(style(r.tab("Today"), "justify_between"), undefined, "its pin isn't pushed to the far end");
+  assert.equal(nameSeen(find(r.draw(), "tab-name-Today")), "Today");
+});
+
+test("no doc's tab changes width as you open another, point at one, or pin the open one while you're there", async () => {
+  const docs = [{ key: "Today", kept: true }, { key: "FAQ", on: true }, { key: "Delivery dates" }],
+    r = await bar(docs),
+    was = (r.draw(), r.wide());
+  r.row.motion.hovering("tab-Delivery dates")(true, r.cx);
+  assert.deepEqual(r.wide(), was, "its × came");
+  assert.deepEqual(tabEnds(r.draw(), "Delivery dates"), ["×"]);
+  r.row.motion.over.clear();
+  for (const on of docs.map(({ key }) => key)) {
+    const other = await bar(docs.map((doc) => ({ ...doc, on: doc.key === on })));
+    other.draw();
+    assert.deepEqual(other.wide(), was, `${on} open`);
+  }
+  r.row.strip.hover(true, r.cx);
+  r.row.press("pin=FAQ");
+  assert.deepEqual(r.wide(), was, "under the pointer");
+  r.row.strip.hover(false, r.cx);
+  assert.ok(r.wide()[1] < was[1], "it has only its pin then");
+});
+
+test("a doc's tooltip and the fade of its name go by how wide its own tab is", async () => {
+  const long = "Verify customer emails before the first checkout of the day",
+    r = await bar([{ key: "Today", on: true }, { key: "Checkout totals" }, { key: long }]),
+    seen = (key) => [
+      nameSeen(find(r.draw(), `tab-name-${key}`)) === key,
+      Boolean(find(r.draw(), `tab-name-${key}`).tipLayer),
+    ];
+  assert.deepEqual([seen("Today"), seen("Checkout totals")[0], seen(long)[0]], [[true, false], true, false]);
+  r.row.room = 330;
+  r.draw();
+  assert.deepEqual([seen("Today")[0], seen("Checkout totals")[0]], [true, true], "the longest gives way first");
+});
 
 test("a doc's tab dragged along the row lands there and stays, and a press that hardly moves still opens it", async () => {
   const r = await dragged([{ key: "one", on: true }, { key: "two" }, { key: "three" }]),
@@ -4531,8 +4586,8 @@ test("a doc's tab dragged along the row lands there and stays, and a press that 
   assert.deepEqual(r.pressed, ["open=two"]);
 
   r.down("one", 50);
-  r.move(50 + r.PITCH);
-  assert.equal(style(r.lifted(), "left"), r.PITCH, "it follows the pointer");
+  r.move(50 + r.takes("two"));
+  assert.equal(style(r.lifted(), "left"), r.takes("two"), "it follows the pointer");
   assert.equal(style(r.lifted(), "bg"), theme().background, "and no name it passes shows through it");
   assert.deepEqual(r.pressed, ["open=two"], "and nothing's kept before the drop");
   r.drop();
@@ -4548,7 +4603,7 @@ test("a doc's tab dragged along the row lands there and stays, and a press that 
   r.settle();
   r.settle();
   r.down("two", 50);
-  r.move(50 + 3 * r.PITCH);
+  r.move(900);
   r.drop();
   assert.deepEqual([r.pressed.at(-1), r.names()], ["place=two//", ["one", "three", "two"]], "last has none after it");
 
@@ -4575,12 +4630,12 @@ test("pinned tabs stay together at the start, and none goes there while the poin
   const r = await dragged([{ key: "a", kept: true }, { key: "b", on: true }, { key: "c" }, { key: "d" }]);
   // The only pinned one has nowhere to go, so it isn't picked up, and another goes no further than after it.
   r.down("a", 50);
-  r.move(50 + 2 * r.PITCH);
+  r.move(300);
   assert.equal(r.lifted(), null);
   r.drop();
-  r.down("c", 550);
+  r.down("c", 300);
   r.move(10);
-  assert.equal(style(r.lifted(), "left"), r.PITCH);
+  assert.equal(style(r.lifted(), "left"), r.from("b"));
   r.drop();
   assert.deepEqual([r.pressed, r.page()], [["place=c//b"], ["a", "c", "b", "d"]]);
   r.settle();
@@ -4614,10 +4669,11 @@ test("pinned tabs stay together at the start, and none goes there while the poin
   assert.deepEqual(
     [...r.row.drag.slides.by],
     [
-      ["b", r.PITCH],
-      ["c", -r.PITCH],
+      ["b", r.takes("c")],
+      ["c", -r.takes("b")],
+      ["d", 28],
     ],
-    "it slides there",
+    "it slides there, and what's after it closes up, since a pinned one needs no room for a ×",
   );
 });
 
@@ -4642,7 +4698,7 @@ test("a drop beside a tab just pinned or unpinned in place lands where it was le
   click(find(r.draw(), "pintab-c"), r.cx);
   assert.deepEqual(r.names(), ["a", "b", "c"]);
   r.down("a", 50);
-  r.move(50 + r.PITCH);
+  r.move(50 + r.takes("b"));
   r.drop();
   r.settle();
   r.settle();
@@ -4654,8 +4710,8 @@ test("a drop beside a tab just pinned or unpinned in place lands where it was le
   u.row.strip.hover(true, u.cx);
   u.draw();
   click(find(u.draw(), "pintab-u"), u.cx);
-  u.down("b", 50 + 3 * u.PITCH);
-  u.move(50 + u.PITCH);
+  u.down("b", 50 + u.from("b"));
+  u.move(50 + u.from("p"));
   u.drop();
   u.settle();
   u.settle();

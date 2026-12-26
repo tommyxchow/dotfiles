@@ -39,6 +39,7 @@ export class BoardStrip extends TabStrip {
   constructor() {
     super(null);
     this.of = null;
+    this.pitch = 0; // From one column to the next.
     this.ids = [];
     this.first = null; // The id of the column at the left, by which its place is kept when others come and go.
     /** @type {{ x: number, at: number, moved: boolean } | null} */
@@ -57,7 +58,11 @@ export class BoardStrip extends TabStrip {
     }
     if (pitch !== this.pitch) this.policy = AT_ONCE;
     this.ids = ids;
-    this.lay({ all: ids.length, whole, pitch });
+    this.pitch = pitch;
+    this.lay(
+      ids.map(() => pitch),
+      whole * pitch,
+    );
     if (!this.isStill) return;
     const at = ids.indexOf(this.first),
       to = at < 0 ? this.at : this.within(at);
@@ -68,14 +73,11 @@ export class BoardStrip extends TabStrip {
   get isStill() {
     return !this.moving && !this.drag;
   }
-  get fits() {
-    return this.all <= this.whole;
-  }
   get atStart() {
     return this.at <= 0;
   }
   get atEnd() {
-    return this.at >= this.all - this.whole;
+    return this.at >= this.end;
   }
 
   go(at, cx) {

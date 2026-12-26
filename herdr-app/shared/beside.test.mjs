@@ -357,7 +357,7 @@ test("a tab pulled down comes off its row once, goes back in over it, and isn't 
     pressed_button: "left",
     bounds: { x: 100, y: 0, width: 100, height: 28 },
   });
-  drag.lay(["a", "b", "c"], 100, cx);
+  drag.lay(["a", "b", "c"], new Map([..."abc"].map((id) => [id, 100])), cx);
   drag.pressed(at(110, 10), "b");
   drag.moved(at(111, 50), cx);
   assert.deepEqual(said, []);
