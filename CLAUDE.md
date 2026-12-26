@@ -61,7 +61,7 @@ in a platform check, and a suite never skips on one runner to hide a failure.
 Everything in this setup has to work when I am alone in a repo with no ticket,
 no PR template, and no review bots, and still hold up in a team repo that has
 all three. This repo is public, so nothing here names an employer, an internal
-repo, or a work-only tool.
+repo, or a work-only tool. Quote me only about the work in this repo.
 
 ## Works with or without HQ
 
