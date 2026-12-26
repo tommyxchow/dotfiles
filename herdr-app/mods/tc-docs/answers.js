@@ -15,6 +15,7 @@ import {
   COMMENTS,
   commentsOn,
   commentsWent,
+  howToReply,
   fromWay,
   isBare,
   listOn,
@@ -1804,7 +1805,8 @@ export class Answers {
     const messageOf = (seen) =>
       [
         list.length && answerText(doc.title, list, went),
-        comments.length && commentsText(doc, comments, list.length > 0, seen),
+        comments.length && commentsText(doc, comments, list.length > 0, seen, to.address),
+        comments.length && howToReply(to.address),
       ]
         .filter(Boolean)
         .join("\n\n");

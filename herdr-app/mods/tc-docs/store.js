@@ -33,7 +33,7 @@ import { isAllOnWay, isAtRest } from "./answers.js";
 import { restsNow } from "./shared/at-rest.js";
 import { ANSWERS, MOVED, answersTo, askedAt, keepAnswers, keyNow } from "./shared/doc-answers.js";
 import { isFromBefore } from "./shared/sent-back.js";
-import { COMMENTS } from "./shared/doc-comments.js";
+import { COMMENTS, newReplies } from "./shared/doc-comments.js";
 import { atMost } from "./shared/at-most.js";
 import { together } from "./shared/carry-on.js";
 import { DOC_LIST, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
@@ -672,7 +672,13 @@ const HOUR = DAY / 24,
   worked = new Map(); // By what works it out: { now, made }.
 function keptWhile(make) {
   return (docs) => {
-    const now = [docs, JSON.stringify(readShared(STATE) ?? null), kept().lines, Math.floor(Date.now() / HOUR)],
+    const now = [
+        docs,
+        JSON.stringify(readShared(STATE) ?? null),
+        newReplies(),
+        kept().lines,
+        Math.floor(Date.now() / HOUR),
+      ],
       was = worked.get(make);
     if (was && now.every((one, i) => one === was.now[i])) return was.made;
     const made = make(docs, state());

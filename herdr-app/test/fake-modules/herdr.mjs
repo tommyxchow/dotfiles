@@ -180,8 +180,14 @@ export const watchFolder = (dir) => {
 };
 // Waits forever, as the app does until a command comes, so a loop over it can be started.
 // Waits for host.command, which hands its words to whoever asked first.
-export const nextCommand = () => new Promise((resolve) => heard.push(resolve));
+export const nextCommand = () => new Promise((resolve) => heard.push(Object.assign(resolve, { copy: host.copy })));
 host.command = (words) => heard.shift()?.(words);
+// To every panel of one copy of the code, as Herdr does. Says how many heard it. Those of a copy before never hear anything again.
+host.commandAll = (words, copy) => {
+  const hear = heard.splice(0).filter((one) => one.copy === copy);
+  for (const one of hear) one(words);
+  return hear.length;
+};
 export const notify = (note) => host.state.notify?.(note);
 export const terminalRows = () => [];
 export const commands = () => host.state.commands ?? [];

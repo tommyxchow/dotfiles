@@ -20,6 +20,7 @@ import { curlyHeading } from "./shared/quotes.js";
 import { aboutOf } from "./about.js";
 import { quotedIn, tldrOf, unquoted } from "./tldr.js";
 import { askedAt } from "./shared/doc-answers.js";
+import { newReplies } from "./shared/doc-comments.js";
 import { DOC_FOLDERS, isToday } from "./shared/docs-page.js";
 import { frontIn } from "./shared/today-front.js";
 import { day, daysAgo } from "./shared/format.js";
@@ -639,7 +640,7 @@ export function isFinished(doc) {
 // that only repeats a doc or a finished doc always does, unless it's marked unread by hand.
 export function statusOf(doc, state) {
   const seen = state.seen[doc.key];
-  if (seen === null) return "unread";
+  if (seen === null || newReplies()[doc.key]) return "unread"; // A reply under a comment is news in a doc you've read too.
   // Its session sent it as finished, so it's news until it's read, whatever its verdict says.
   if (state.sent?.[doc.key]) return seen === doc.hash ? "read" : state.opened[doc.key] ? "changed" : "new";
   if (isFinished(doc) || doc.repeats || isToday(doc)) return "read";

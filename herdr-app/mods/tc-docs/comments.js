@@ -5,10 +5,13 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { whenIn } from "./docs.js";
-import { WHOLE, anchorOf, followParts, followed, placeOf, saidOf } from "./comment-store.js";
+import { WHOLE, anchorOf, commentsOn, followParts, followed, keepComments, placeOf, saidOf } from "./comment-store.js";
 import { caretInSight, setWords } from "./shared/caret-in-sight.js";
-import { commentsOn, into, isBare, isSaved, keepComments, received, saysOf, spotOf } from "./shared/doc-comments.js";
+import { into, isBare, isSaved, isWhole, received, saysOf, spotOf } from "./shared/doc-comments.js";
 import { keyNow } from "./shared/doc-answers.js";
+import { answersOn, markSeen, rootOf } from "./shared/doc-threads.js";
+import { groupAt } from "./groups.js";
+import { goOn, reply, replyId } from "./replies.js";
 import {
   BETWEEN,
   BUBBLE,
@@ -54,6 +57,8 @@ const EMPTIED = 200; // How long an empty box on the whole doc stays once the ke
 const CARET = 8; // Room past the last letter, so the words are never as wide as their line.
 const INPUT_END = 10; // What a text box keeps free at the right of its words.
 const CHECK = "mods/tc-docs/check.svg";
+const IN_THREAD = 6; // From a reply being written to the edges of its thread.
+const isOnAll = ({ kind, re }) => kind === "doc" && !re; // One you add to a thread there is written in the thread.
 const ON_ALL = "Comment on the whole doc", // What the box for one says while it's empty.
   ON_IMAGE = "Comment on the whole image, or pick a spot"; // Its button's tooltip stops saying so once you know it.
 
@@ -71,6 +76,7 @@ export class Comments {
       part: this.listened("Add a comment"),
       doc: this.listened(ON_ALL),
       image: this.listened(ON_IMAGE),
+      thread: this.listened("Reply"),
     };
     this.box = null;
     this.focused = false;
@@ -81,10 +87,15 @@ export class Comments {
     this.whole = new Set();
     this.seen = null;
     this.now = new Map();
+    this.fresh = new Set(); // The replies that came in view since the doc was opened, which keep their dot till it's left,
+    this.had = null; // how many each comment had at the last look, as { key, counts },
+    this.asParts = false; // Whether a front page shows its text, for an answer on a part of it, till you leave it.
+    this.came = new Set(); // and the comments that got one since.
     this.since = this.stands = this.grew = this.done = undefined; // The page's own, and its answers', once they set them.
   }
   get input() {
-    const { kind, spot } = this.box?.on ?? {};
+    const { kind, spot, re } = this.box?.on ?? {};
+    if (re) return this.inputs.thread;
     return this.inputs[kind === "doc" || (kind === "image" && !spot) ? kind : "part"];
   }
   blur() {
@@ -108,6 +119,7 @@ export class Comments {
         drew = this.strokes;
       this.strokes = null;
       Object.assign(box, { text, typed: Date.now() });
+      if (filled && !saysOf(box)) this.keep(); // At once, or a Send from another page would still take what it said.
       // The box draws its own words, so a key draws the doc again only when it changes something else: whether there's
       // anything to add, or where the buttons go.
       if (this.writing && !filled && !turns && !drew) return;
@@ -134,7 +146,7 @@ export class Comments {
 
   // Whether the box is for all of a doc. That one is in the bar over the page (main.js), in reach wherever they are, and never among the parts.
   onAll(doc = null) {
-    return Boolean(this.box) && (!doc || this.box.key === doc.key) && this.box.on.kind === "doc";
+    return Boolean(this.box) && (!doc || this.box.key === doc.key) && isOnAll(this.box.on);
   }
   // It takes the bar's place, so one left with nothing in it goes, once it's clear that the press wasn't on the box itself.
   // Another window in front takes the keyboard too, and the box is still there after that.
@@ -198,7 +210,7 @@ export class Comments {
       box.on = own.on;
       return true;
     }
-    const next = own ?? (opens ? drafts.findLast((d) => d.on.kind !== "doc" && !d.shut && !isBare(d)) : null); // One on the whole doc would take the bar's place, so it waits at the end.
+    const next = own ?? (opens ? drafts.findLast((d) => !isOnAll(d.on) && !d.shut && !isBare(d)) : null); // One on the whole doc would take the bar's place, so it waits at the end.
     if (!next && !box) return false;
     this.box = next ? { ...next, key: doc.key, kept: true, typed: 0 } : null;
     if (next) setWords(this.input, next.text);
@@ -233,6 +245,8 @@ export class Comments {
     this.over = null;
     this.removed = [];
     this.seen = null;
+    this.fresh.clear();
+    this.asParts = false;
   }
 
   start(doc, box) {
@@ -296,12 +310,13 @@ export class Comments {
       this.box.key === doc.key &&
       (index === WHOLE || !saysOf(this.box)) &&
       !this.box.on.spot &&
+      !this.box.on.re &&
       placeOf(doc, this.box.on).index === index
     ) {
       this.goOn();
       return;
     }
-    const kept = index === WHOLE && this.waiting(doc).findLast(({ on }) => on.kind === "doc"); // One at a time: a second press goes on with what was said of it.
+    const kept = index === WHOLE && this.waiting(doc).findLast(({ on }) => isOnAll(on)); // One at a time: a second press goes on with what was said of it.
     if (kept) {
       this.edit(doc, kept.id);
       return;
@@ -314,13 +329,21 @@ export class Comments {
     const { box } = this,
       quote = `"${words}": `,
       isNew = !commentsOn(doc).list.some((c) => c.id === box?.id);
-    if (box?.key !== doc.key || !isNew || !saysOf(box) || placeOf(doc, box.on).index !== index) {
+    if (box?.key !== doc.key || box.on.re || !isNew || !saysOf(box) || placeOf(doc, box.on).index !== index) {
       this.start(doc, { id: commentId(), on: anchorOf(doc, index), text: quote, quote, added: true });
       return;
     }
     Object.assign(box, { text: `${box.text.trimEnd()}\n${quote}`, typed: Date.now(), fresh: true });
     setWords(this.input, box.text);
     this.goOn();
+  }
+  // Goes on with the thread that `id` begins.
+  reply(doc, id) {
+    const first = this.all(doc).find((c) => c.id === id);
+    if (!first || doc.visits) return;
+    if (this.box?.key === doc.key && this.box.on.re === id) return this.goOn();
+    const { spot: _spot, ...on } = first.on;
+    this.start(doc, { id: commentId(), on: { ...on, re: id }, text: "", added: !isWhole(on) });
   }
   edit(doc, id) {
     this.letGo();
@@ -369,21 +392,32 @@ export class Comments {
       this.removed.push({ comment: { id: box.id, on: box.on, text: box.text.trim() }, before: list.map((c) => c.id) });
     if (drafts.some((d) => d.id === box.id)) keepComments(doc, { drafts: without(drafts, box.id) });
   }
-  // It stays here until Undo or the doc is left, so a restart or another page never brings it back.
+  // It stays here until Undo or the doc is left, so a restart or another page never brings it back. What you sent on its thread goes with
+  // it and comes back with it. Anything there that hasn't gone stays, as a comment of its own.
   remove(doc, id) {
     const all = this.all(doc),
       comment = all.find((c) => c.id === id),
       { list, drafts } = commentsOn(doc);
     if (!comment) return;
-    this.removed.push({ comment, before: all.slice(0, all.indexOf(comment)).map((c) => c.id) });
-    keepComments(doc, { list: without(list, id), drafts: without(drafts, id) });
+    const along = all.filter((c) => c.id !== id && c.sent && c.id !== this.box?.id && rootOf(all, c) === id),
+      isLeft = (c) => c.id !== id && !along.includes(c);
+    this.removed.push({ comment, along, before: all.slice(0, all.indexOf(comment)).map((c) => c.id) });
+    // A draft of one that goes along says what was sent, and by itself it would wait for another Send.
+    keepComments(doc, {
+      list: list.filter(isLeft),
+      drafts: along.reduce((some, c) => without(some, c.id), without(drafts, id)),
+    });
   }
   undo(doc, id) {
     const back = this.removed.find((r) => r.comment.id === id);
     if (!back) return;
     this.removed = this.removed.filter((r) => r !== back);
-    const { list, gone } = commentsOn(doc);
-    keepComments(doc, { list: putBack(list, received(back.comment, gone), back.before), gone: without(gone, id) });
+    const { list, gone } = commentsOn(doc),
+      along = (back.along ?? []).filter((c) => !list.some(({ id }) => id === c.id));
+    keepComments(doc, {
+      list: [...putBack(list, received(back.comment, gone), back.before), ...along],
+      gone: without(gone, id),
+    });
   }
 
   // Every comment as it reads now, with what's in this page's box and in the others'.
@@ -406,7 +440,7 @@ export class Comments {
       has = ({ kind, text }) => kind === "image" && text.includes(`(${src}`);
     return this.asShown(doc).findLast(({ on }) => {
       const at = placeOf(doc, on);
-      return !on.spot && at.index === index && (!at.changed || has(on));
+      return !on.spot && !on.re && at.index === index && (!at.changed || has(on));
     });
   }
   // Whether one was added, and isn't only words you've started on.
@@ -437,6 +471,7 @@ export class Comments {
     return (
       box?.on.kind === "image" &&
       !box.on.spot &&
+      !box.on.re &&
       !this.isAdded(doc, box) &&
       !this.asShown(doc).some((c) => c.id === box.id && c.sent)
     );
@@ -478,7 +513,8 @@ export class Comments {
   }
   // ---- drawing
 
-  // What goes under each part, by its index, looked up once a draw.
+  // What goes under each part, by its index, looked up once a draw. One with more on its thread has that in `more`, as it was said: each reply, and
+  // each comment you added.
   look(doc, thin = false) {
     this.thin = thin;
     this.pointed = this.scrolling() ? null : this.under;
@@ -493,19 +529,85 @@ export class Comments {
     const all = this.removed
       .filter((r) => !list.some((c) => c.id === r.comment.id))
       .reduce((some, r) => putBack(some, r.comment, r.before), list);
-    const above = this.onAll(doc) ? box.id : null; // In the bar.
-    for (const c of all)
-      if (c.id !== above)
-        put(c.on, c.id === box?.id ? { box: true } : { c, removed: gone.has(c.id) && !list.includes(c) });
-    if (box && !above && !all.some((c) => c.id === box.id)) put(box.on, { box: true });
+    const above = this.onAll(doc) ? box.id : null, // In the bar.
+      isGone = (c) => gone.has(c.id) && !list.includes(c),
+      drawn = box && !above && !all.some((c) => c.id === box.id) ? [...all, box] : all,
+      there = drawn.filter((c) => !isGone(c)),
+      threads = Map.groupBy(drawn, (c) => rootOf(there, c));
+    for (const c of drawn) {
+      if (!threads.has(c.id)) continue; // In another's.
+      const how = (c) => ({ c, removed: isGone(c), box: c.id === box?.id && c.id !== above }),
+        ones = isGone(c) ? [c] : threads.get(c.id);
+      const more = ones
+        .flatMap((one) => {
+          const at = one.sent ?? one.was ?? Infinity,
+            got = isGone(c) ? [] : this.repliesTo(one.id);
+          // What answers one is never over it, also when it came before the Send was noted.
+          return [
+            ...(one === c ? [] : [{ ...how(one), order: at }]),
+            ...got.map((r) => ({ ...r, order: Math.max(r.at, at) })),
+          ];
+        })
+        .sort((a, b) => (a.order === b.order ? 0 : a.order - b.order));
+      // One you've answered since has no dot, seen or not.
+      const answered = Math.max(0, ...more.map((one) => one.c?.sent ?? 0));
+      for (const one of more) one.isAnswered = one.order < answered;
+      if (c.id !== above || more.length) put(c.on, { ...how(c), more });
+    }
     this.now = now;
+    this.arrived(doc, all);
+  }
+  repliesTo(id) {
+    const { replies, seen } = answersOn(id);
+    return replies.map((one, i) => ({ ...one, id, i, isNew: i >= seen || this.fresh.has(replyId(id, i)) }));
+  }
+  // Notes which comments got a reply since the last look, for the page to hold still.
+  arrived(doc, all) {
+    const counts = new Map(all.map(({ id }) => [id, answersOn(id).replies.length])),
+      had = this.had?.key === doc.key ? this.had.counts : counts;
+    this.came = new Set([...counts].filter(([id, n]) => n > (had.get(id) ?? n)).map(([id]) => id));
+    this.had = { key: doc.key, counts };
+  }
+  // Whether what just came in is over the open box, among what's drawn at the same place, in that order.
+  isPushed(doc) {
+    if (!this.box) return false;
+    const { index } = placeOf(doc, this.box.on),
+      rows = (groupAt(doc, index)?.all ?? [index])
+        .flatMap((i) => this.now.get(i) ?? [])
+        .flatMap((one) => [one, ...one.more]),
+      isNews = (one) => one.by && this.came.has(one.id) && one.i === answersOn(one.id).replies.length - 1;
+    return rows
+      .slice(
+        0,
+        rows.findIndex((one) => one.box),
+      )
+      .some(isNews);
+  }
+  // The parts with a reply that wasn't in view yet, in the doc's order, each { index, had } with how many each comment there has.
+  newAt() {
+    return [...this.now]
+      .map(([index, entries]) => {
+        const news = entries.flatMap(({ more }) =>
+          more.filter(({ isNew, id, i }) => isNew && !this.fresh.has(replyId(id, i))),
+        );
+        return { index, count: news.length, had: Object.fromEntries(news.map(({ id, i }) => [id, i + 1])) };
+      })
+      .filter(({ count }) => count)
+      .sort((a, b) => (a.index === WHOLE ? 1 : b.index === WHOLE ? -1 : a.index - b.index));
+  }
+  // They were in view a while. They keep their dot till the doc is left.
+  sawReplies(ones) {
+    for (const { had } of ones)
+      for (const [id, n] of Object.entries(had))
+        for (let i = answersOn(id).seen; i < n; i++) this.fresh.add(replyId(id, i));
+    markSeen(Object.assign({}, ...ones.map(({ had }) => had)));
   }
   // Changes whenever a card or the box comes, goes or changes height, and not as someone types.
   shape(doc) {
     const { list, drafts } = commentsOn(doc);
     return list.length || drafts.length || this.box || this.removed.length
       ? [...list, ...without(drafts, this.box?.id)]
-          .map((c) => c.id + c.text.length + Boolean(c.sent || this.since?.(doc, c)))
+          .map((c) => c.id + c.text.length + Boolean(c.sent || this.since?.(doc, c)) + answersOn(c.id).replies.length)
           .concat(
             this.box?.id,
             this.removed.map((r) => r.comment.id),
@@ -531,7 +633,8 @@ export class Comments {
   // Whether a part shows that a comment is on it, or would be. `seat` is the place it shares, which is what the pointer is on.
   marks(t, index, seat = index) {
     return Boolean(
-      this.now.get(index)?.some((entry) => entry.box) || (this.pointed === seat && t.motion?.has(`comment-${index}`)),
+      this.now.get(index)?.some((entry) => entry.box && !entry.more.length) ||
+      (this.pointed === seat && t.motion?.has(`comment-${index}`)),
     );
   }
 
@@ -567,7 +670,7 @@ export class Comments {
       under = group ? (all.length ? all : undefined) : this.now.get(index),
       seat = group?.first ?? index,
       id = `comment-${index}`,
-      writes = under?.some((entry) => entry.box),
+      writes = under?.some((entry) => entry.box && !entry.more.length), // One in a thread is on the thread's own fill.
       on = this.pointed === seat, // The pointer stays on a group's place while the picture there changes.
       over = (on, cx) => this.point(on, seat, cx);
     // Which part a comment would be on shows once the pointer is on the button, and not at every one it passes. While one
@@ -634,11 +737,11 @@ export class Comments {
             .children(
               under.map((entry) => {
                 const named = (el) => (group ? v_flex().gap(4).child(group.label(entry)).child(el) : el);
-                return entry.box
+                return entry.box && !entry.more.length
                   ? ((el) => (alone ? el : this.coming(t, el, room, APART)))(
                       named(this.writer(t, doc, entry, room, tint)),
                     )
-                  : named(entry.removed ? this.gone(t, doc, entry.c) : this.card(t, doc, entry, room));
+                  : named(this.card(t, doc, entry, room));
               }),
             ),
         ),
@@ -654,7 +757,7 @@ export class Comments {
       .w(room)
       .gap(8)
       .when(starts || under.length > 0, (e) => e.pt(28))
-      .children(under.map((entry) => (entry.removed ? this.gone(t, doc, entry.c) : this.card(t, doc, entry, room))))
+      .children(under.map((entry) => this.card(t, doc, entry, room)))
       .when(starts && !doc.visits, (e) =>
         e.child(
           h_flex().child(
@@ -751,9 +854,40 @@ export class Comments {
       .when(room !== null, (e) => e.whitespace_nowrap())
       .child(says(most));
   }
-  card(t, doc, { c, changed }, width) {
-    const { box, over } = lookOf(t),
-      sent = Boolean(c.sent),
+  // A comment, with what's on its thread under it.
+  card(t, doc, entry, width) {
+    const { c, removed, more } = entry,
+      { box, over } = lookOf(t);
+    if (removed) return this.gone(t, doc, c);
+    const first = c.id === this.box?.id && this.onAll(doc) ? null : entry, // In the bar just now.
+      last = more.findLast((one) => one.by),
+      writes = more.some((one) => one.box && this.box.on.re);
+    const draws = (one) => {
+      if (one.by) {
+        const name = replyId(one.id, one.i),
+          all = this.whole.has(name);
+        return reply(t, one, width, LINES, {
+          all,
+          turns: () => void (all ? this.whole.delete(name) : this.whole.add(name)),
+        });
+      }
+      if (one.removed) return this.gone(t, doc, one.c);
+      // One you go on with starts another round, so it's further from what it's under.
+      if (!one.box) return this.words(t, doc, one, width).when(one !== entry, (e) => e.mt(8));
+      const box = this.writer(t, doc, { ...one, edge: IN_THREAD + 1 }, width - 2 * IN_THREAD, true);
+      return div()
+        .p(IN_THREAD)
+        .child(one.c.on.re && isWhole(one.c.on) ? box : this.coming(t, box, width - 2 * IN_THREAD));
+    };
+    return v_flex()
+      .id(`comment-card-${c.id}`)
+      .rounded(box)
+      .bg(over)
+      .children([...(first ? [first] : []), ...more].map(draws))
+      .when(Boolean(last) && !writes && !doc.visits, (e) => e.child(goOn(t, last, () => this.reply(doc, c.id))));
+  }
+  words(t, doc, { c, changed }, width) {
+    const sent = Boolean(c.sent),
       how = c.sent
         ? `${c.copied ? "Copied" : "Sent"} ${whenIn(c.sent)}`
         : c.was
@@ -834,9 +968,7 @@ export class Comments {
           ),
       );
     return commentRow(h_flex(), BUBBLE, sent ? t.muted : t.foreground)
-      .id(`comment-card-${c.id}`)
-      .rounded(box)
-      .bg(over)
+      .id(`comment-words-${c.id}`)
       .when(Boolean(c.on.spot), (e) =>
         e.on_hover((on, cx) => {
           if (on) this.points = c.id;
@@ -901,11 +1033,12 @@ export class Comments {
   // full width, and the buttons share the width under it, so neither leaves an empty strip beside it.
   // On the fill (`filled`) it's the page's own color, since a text box's in light is nearly the same as that fill. Over a
   // picture (`floats`) it has the color and corners of the bar there. A saved one has no card there to remove it from, so `remove` does.
-  writer(t, doc, { changed = undefined }, width, filled, floats = false, remove = null) {
+  // `edge` is how far in from its thread it stands, with its line, so its words start where those do.
+  writer(t, doc, { changed = undefined, edge = 0 }, width, filled, floats = false, remove = null) {
     const { box } = this,
       edits = commentsOn(doc).list.some((c) => c.id === box.id),
       adds = edits ? "Save" : "Add";
-    const inside = width - WORDS_AT - SIDE,
+    const inside = width - WORDS_AT - SIDE + edge,
       ends = textPx("Cancel", TEXT) + 20 + 2 + Math.max(72, textPx(adds, TEXT) + 30) - (SIDE - TUCK);
     this.beside = width < STACKED || changed ? -1 : inside - BETWEEN - ends - CARET;
     const stacked = !this.oneLine(box.text),
@@ -976,6 +1109,7 @@ export class Comments {
       t.foreground,
       1,
     )
+      .when(edge > 0, (e) => e.pl(SIDE - edge))
       .on_click(() => this.input.focus())
       .on_size_change((_size, cx) => this.grew?.(cx))
       .child(
@@ -993,7 +1127,7 @@ export class Comments {
             e.child(
               h_flex()
                 .pt(8)
-                .ml(TUCK - WORDS_AT)
+                .ml(TUCK - WORDS_AT + edge)
                 .mr(TUCK - SIDE)
                 .mb(TUCK - PAD)
                 .gap(TUCK)

@@ -3,9 +3,11 @@
 
 import { commentItem } from "./comments.js";
 import { ANSWERS, goingAnywhere, waitsOf } from "./doc-answers.js";
+import { THREADS, answersOn, forgetGone, rootOf } from "./doc-threads.js";
 import { day } from "./format.js";
 import { hash, plain } from "./markdown.js";
-import { read, write } from "./one-read.js";
+import { isHq } from "./hq.js";
+import { read, terminals, write } from "./one-read.js";
 
 // By doc, in Herdr's shared state, so every page showing the doc has the same ones and they outlast a restart:
 // { [doc's key]: { list: [{ id, on, text, sent, to, copied, was }], drafts: [{ id, on, text, quote }], gone: [{ id, text, sent, to, copied }] } }.
@@ -13,6 +15,7 @@ import { read, write } from "./one-read.js";
 // each page's open box, with the id of the comment it edits or its own, so two pages never write over each other,
 // and with the words it was opened with (`quote`). `shut` is on one whose box you closed: it goes with a Send from anywhere.
 // A comment on one spot of a picture or one area of it has that in `on` too, as `spot` (pins.js).
+// `re` in `on` is the first comment of the thread this one goes on with (doc-threads.js), and then it says nothing of a spot.
 // `gone` are those that went after another page had removed them, whose Undo there has to say so.
 export const COMMENTS = "tc.docs.comments";
 const NONE = { list: [], drafts: [], gone: [] };
@@ -53,6 +56,29 @@ export const listOn = (doc) => {
   return drafts.filter((d) => d.shut).reduce(into, list);
 };
 export const isWhole = (on) => on.kind === "doc";
+
+// ---- threads
+
+const everyList = () => Object.entries(read(COMMENTS) ?? {}).map(([key, { list = [] }]) => [key, list]);
+// The docs with a reply you haven't had in view, { [doc's key]: [each reply] }. Asked for each row of a list, and nearly always there's none.
+const NO_NEWS = {}; // The same each time, since what goes by it is worked out again for another.
+let told = { threads: undefined, comments: undefined, by: NO_NEWS };
+export function newReplies() {
+  const threads = read(THREADS),
+    comments = read(COMMENTS);
+  if (told.threads !== threads || told.comments !== comments) {
+    const news = Object.entries(threads ?? {}).filter(([, { replies, seen }]) => replies.length > seen),
+      by = news.length ? {} : NO_NEWS;
+    if (news.length)
+      for (const [key, list] of everyList())
+        for (const [id, { replies, seen }] of news)
+          if (list.some((c) => c.id === id)) (by[key] ??= []).push(...replies.slice(seen));
+    told = { threads, comments, by };
+  }
+  return told.by;
+}
+export const isOnSome = (id) => everyList().some(([, list]) => list.some((c) => c.id === id));
+export const forgetReplies = () => forgetGone(isOnSome);
 
 // [{ key, path, title, to }] of the docs with a comment that hasn't gone or that's still being written, told by Docs. `to` is who gets
 // them, { address, name }, with `guessed` for one found only by its name.
@@ -216,14 +242,44 @@ function spotLines(
     changed && "The picture was changed or moved after I put the pin there.",
   ].filter(Boolean);
 }
+// Which thread a comment goes on with, for a session that may have only this message: how it began, and the last thing answered there.
+const SHORT = 160;
+const inShort = (words) => {
+  const line = words.replace(/\s+/g, " ").trim();
+  return line.length > SHORT ? `${line.slice(0, SHORT).toWellFormed().trimEnd()}…` : line;
+};
+function goesOn(doc, { re }) {
+  const { list } = commentsOn(doc),
+    first = list.find((c) => c.id === re);
+  if (!first) return "";
+  const last = list
+    .filter((c) => rootOf(list, c) === rootOf(list, first))
+    .flatMap(({ id }) => answersOn(id).replies)
+    .sort((a, b) => a.at - b.at)
+    .at(-1);
+  return `going on from my comment "${inShort(first.text)}"${last ? `, which got the reply "${inShort(last.text)}"` : ""}, `;
+}
+// How the session puts its answer under each comment in the doc, at the end of the message they're in, so it takes no rule and no hook. One on
+// another computer can't reach this window, so it isn't told, and neither is whoever gets a copy. HQ often passes a comment on.
+const canReply = (address) => Boolean(address) && !address.includes("/");
+export function howToReply(address) {
+  if (!canReply(address)) return "";
+  const hq = isHq(terminals().find((k) => k.address === address));
+  return [
+    "Answer here as always. Then put your answer to each comment under it in the doc too, by the id beside its number, quoted for your shell:",
+    `   herdr-app do 'tc-docs.reply=<id>@${hq ? "<terminal>" : address} <your answer>'`,
+    `Keep it to what I asked. Where you only changed the doc, say in one line what you changed.${hq ? ` The terminal is the one of whoever answers, ${address} for you, so pass this on with the comment.` : ""}`,
+  ].join("\n");
+}
 // Every comment in `list` in the order of the doc, each with enough of its part to find it. `beside` is set when answers go in the same
 // message: true where its words name the doc, so nothing here can be taken for one of them, and "named" where they can be to more than
-// one. `place` says where a part is now, as { index, changed }, and with none each is where it was when it was last seen.
+// one. `place` says where a part is now, as { index, changed }, and with none each is where it was when it was last seen. `to` is who gets
+// it, and one that can reply is given each comment's id.
 export function textOf(
   doc,
   list,
-  /** @type {{ beside?: boolean | "named", seen?: object, place?: (on) => { index: number, changed: boolean } }} */
-  { beside = false, seen = {}, place = ({ index }) => ({ index, changed: false }) } = {},
+  /** @type {{ beside?: boolean | "named", seen?: object, to?: string | null, place?: (on) => { index: number, changed: boolean } }} */
+  { beside = false, seen = {}, to = null, place = ({ index }) => ({ index, changed: false }) } = {},
 ) {
   const inOrder = list
     .map((comment) => ({ ...comment, ...place(comment.on) }))
@@ -231,7 +287,7 @@ export function textOf(
   const items = inOrder.map(({ id, on, text, was, changed }, i) => {
     const where = on.section ? `in "${on.section}"` : null;
     const head = [
-      `Comment ${i + 1}${was ? `, sent before (${day(was, { time: true, within: true })}) and edited since` : ""}: on ${on.spot?.ink ? "what I marked by hand on the" : on.spot ? `one ${on.spot.area ? "area" : "spot"} of the` : "the"} ${nameOf(on)}`,
+      `Comment ${i + 1}${canReply(to) ? ` (${id})` : ""}${was ? `, sent before (${day(was, { time: true, within: true })}) and edited since` : ""}: ${goesOn(doc, on)}on ${on.spot?.ink ? "what I marked by hand on the" : on.spot ? `one ${on.spot.area ? "area" : "spot"} of the` : "the"} ${nameOf(on)}`,
       on.kind === "verdict" ? null : where,
     ]
       .filter(Boolean)

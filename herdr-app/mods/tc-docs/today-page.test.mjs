@@ -310,6 +310,28 @@ test("a comment that was sent leaves the front page as it is, and the way to the
   keepComments(p.docs.doc(TODAY), { list: [], drafts: [] });
 });
 
+test("an answer under a comment on Today is told in the bar, and a press brings it", async () => {
+  const { keepComments, newReplies } = await loadMod("../shared/doc-comments.js"),
+    { addReply } = await loadMod("../shared/doc-threads.js"),
+    { anchorOf } = await loadMod("tc-docs/comment-store.js"),
+    p = await openFront(),
+    doc = () => p.docs.doc(TODAY),
+    on = anchorOf(doc(), doc().blocks.length - 1);
+  keepComments(doc(), { list: [{ id: "s1", text: "Try it", on, sent: Date.now() - 1000 }], drafts: [] });
+  addReply("s1", { by: { address: "t3", name: "nav", app: null }, text: "It works there too." });
+  assert.ok(find(p.draw(), "front-row-head"), "what you're reading stays");
+  const way = find(p.draw(), "new-replies");
+  assert.match(text(way), /1 new reply/);
+  await p.click("new-replies");
+  assert.ok(!find(p.draw(), "front-row-head"));
+  assert.match(p.words(), /It works there too\./);
+  p.docs.show(p.docs.docs.find((d) => d.key !== TODAY).key, p.cx);
+  p.docs.show(TODAY, p.cx);
+  assert.ok(find(p.draw(), "front-row-head"), "and it's the front page again the next time");
+  keepComments(doc(), { list: [], drafts: [] });
+  assert.equal(newReplies()[TODAY], undefined);
+});
+
 test("in the morning the first story keeps its Before, though the day's own list hasn't it", async () => {
   const p = await openFront();
   p.docs.imageOf = () => ({ path: "x.png", size: { width: 1280, height: 720 } });

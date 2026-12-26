@@ -17,5 +17,5 @@ here="${BASH_SOURCE[0]%/*}"
 found=$(jq -r -L "$here" -f "$here/window-guard.jq" <<<"$input" 2>/dev/null | tr -d '\r')
 [ -n "$found" ] || exit 0
 . "$here/under-hq.sh" 2>/dev/null && under_hq || exit 0
-echo "Blocked, and nothing ran: \`herdr-app do $found\` would act on the user's own window. Set HERDR_APP_HOME to your private window's home first, like \`export HERDR_APP_HOME=<folder>/home\` after \`try.sh up <folder>\`. In the real window a worker only runs tc-docs.wait, read, open, mark-read, and mark-done." >&2
+echo "Blocked, and nothing ran: \`herdr-app do $found\` would act on the user's own window. Set HERDR_APP_HOME to your private window's home first, like \`export HERDR_APP_HOME=<folder>/home\` after \`try.sh up <folder>\`. In the real window a worker only runs tc-docs.wait, read, open, mark-read, mark-done, and reply." >&2
 exit 2

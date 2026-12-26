@@ -390,6 +390,8 @@ export const PARTS = {
     "edit-*": "Comment: edit",
     "remove-*": "Comment: remove",
     "undo-*": "Comment: undo a removal",
+    "answer-back-*": "Comment: reply to what a session answered",
+    "new-replies": "The bar over a doc: go to a new reply",
     "pin-*": "Comment: a pin on a picture",
     "small-pin-*": "Comment: a pin on a picture",
     "group-prev-*": "A group of pictures: the one before",

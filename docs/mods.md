@@ -40,7 +40,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   into pieces, `page.js` draws them, and `docs-page.js` has the folders it lists, each read one folder deep, since a
   folder in `~/docs` is one task. `comments.js` draws the comments on a doc's parts, and on all of it at its end, where each is written in place but that last kind, which is written in the floating bar, and `comment-store.js` keeps them
   and finds each one's part again once the doc is saved. The strip one sits in, the box it's written in and how it reads in a
-  message are in `shared/comments.js`, since Changes draws its comments the same way.
+  message are in `shared/comments.js`, since Changes draws its comments the same way. Each comment is the start of a
+  thread, and `shared/doc-threads.js` keeps what a session answered on it, under the comment's id. The message a comment goes in ends with the one
+  command that puts an answer there (`howToReply` in `shared/doc-comments.js`), so no rule or hook tells a session to, and `addReply` is the one door
+  for every kind of answer. What you write on a thread is a comment like any other, with the first one's id as `on.re`, so it waits, goes and is kept
+  as they all do. `replies.js` draws an answer.
   `in-order.js` has the order the two arrows beside a doc's bar go through, which is the drawn list's as you opened a doc from it. A new part of the
   list goes in there too, and its test compares the two.
   A picture that `picture.mjs` drew has a light copy beside it, `<name>-light.png`. `shared/doc-images.js` finds it by the note in the file, so a photo

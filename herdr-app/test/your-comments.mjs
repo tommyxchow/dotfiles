@@ -1,5 +1,5 @@
 // The comments you write on docs, for a test: two panes of Docs on the same two docs, the sidebar's row that finishes what a page was sending, the Inbox's
-// way of sending comments, and an HQ that gets them late, not at all, or never says. comments-any-order.test.mjs does things to them at random.
+// way of sending comments, and an HQ that gets them late, not at all, or never says, and that answers some of them under the comment itself. comments-any-order.test.mjs does things to them at random.
 import { Words, heldIn } from "./any-order.mjs";
 import { div } from "./fake-modules/gpui-kit.mjs";
 import { InputState } from "./fake-modules/gpui-base.mjs";
@@ -44,13 +44,38 @@ export async function begins(it, { isSends = false } = {}) {
     created_ms: 1,
     turn: 1,
   };
-  // Each comment of a message, as the words of yours in it.
-  const commentsIn = (text) =>
-    text
-      .split(/\n\n(?=Comment \d)/)
-      .slice(1)
-      .map((one) => Words.in(one).join(" "))
-      .filter(Boolean);
+  // Each comment of a message, as the words of yours in it. One on a thread quotes how that began, which is no word that goes.
+  const partsOf = (text) =>
+      text
+        .split(/\n\nAnswer here as always\./)[0]
+        .split(/\n\n(?=Comment \d)/)
+        .slice(1)
+        .map((one) => one.replace(/going on from my comment "[^"]*"(?:, which got the reply "[^"]*")?, /, "")),
+    commentsIn = (text) =>
+      partsOf(text)
+        .map((one) => Words.in(one).join(" "))
+        .filter(Boolean);
+  // What HQ answered, by its words: { id, at }, as its command came in. It's a panel's command, so one that comes while Docs is loaded again
+  // waits for it, as Herdr has it wait.
+  const replies = new Map(),
+    unshown = new Map(), // Since when a page that has its comment up doesn't show one.
+    tellsRow = (command) => {
+      if (side.isGone || !host.commandAll(command, it.copy)) it.after(100, () => tellsRow(command));
+      else replies.get(/ (r\d+) /.exec(command)[1]).at = it.now;
+    };
+  const answersTo = (text) => {
+    if (!/tc-docs\.reply=<id>/.test(text)) return;
+    for (const one of partsOf(text)) {
+      const [, id] = /^Comment \d+ \(([^)\s]+)\)/.exec(one) ?? [];
+      if (!id) wrong.push(`nothing says how to reply to "${Words.in(one).join(" ")}"`);
+      else if (it.chance(0.7))
+        it.after(it.some([200, 1500, 8000, 40_000]), () => {
+          const words = `r${replies.size + 1}`;
+          replies.set(words, { id, at: Infinity }); // Until the sidebar is there to hear it.
+          tellsRow(`tc-docs.reply=${id}@t14 ${words} is done.`);
+        });
+    }
+  };
   // A send that was cut off, and that no page could finish, can have arrived. Docs says so, keeps the comment, and your next Send takes it along.
   const mayHaveGone = (one) =>
     Object.values(host.state.shared["tc.docs.answers"] ?? {}).some(({ lost }) =>
@@ -94,6 +119,7 @@ export async function begins(it, { isSends = false } = {}) {
     it.after(how, () => {
       hq.turn++;
       arrives(text);
+      answersTo(text);
     });
     return it.answers(how + 100, () => ({ code: 0, stdout: "", stderr: "" }));
   };
@@ -226,11 +252,38 @@ export async function begins(it, { isSends = false } = {}) {
     for (const { comment, added, draft } of comments(page).removed)
       for (const one of [comment, added, draft]) drops(one?.text, "removed");
   };
+  // Each reply is kept once under its comment, and a page that shows the comment shows it, once it had a moment to.
+  const lostReplies = () => {
+    const threads = host.state.shared["tc.docs.threads"] ?? {},
+      all = kept().list,
+      out = [];
+    for (const [words, { id, at }] of replies) {
+      if (it.now - at < GRACE) continue;
+      const times = (threads[id]?.replies ?? []).filter(({ text }) => text === `${words} is done.`).length;
+      if (times > 1 || (!times && all.some((c) => c.id === id))) out.push(`the reply ${words} is kept ${times} times`);
+      for (const page of pages) {
+        const doc = page.view.doc(),
+          { list = [] } = (doc && host.state.shared["tc.docs.comments"]?.[doc.key]) ?? {};
+        if (!times || !list.some((c) => c.id === id)) continue;
+        const { now: drawn } = page.view.comments,
+          shows = [...drawn.values()].flat().some(({ more }) => more.some((one) => one.text === `${words} is done.`));
+        const which = `${page.pane} ${words}`;
+        if (shows) unshown.delete(which);
+        else if (it.now - (unshown.get(which) ?? unshown.set(which, it.now).get(which)) > GRACE)
+          out.push(`${page.pane} doesn't show the reply ${words}`);
+      }
+    }
+    return out;
+  };
   const front = (page) => {
     host.state.focused = { tab: "t1", pane: page.pane };
   };
+  let typedIn = null;
   const types = async () => {
-    const { box } = it.keyboard ?? {};
+    // A hand takes longer to get to the other pane than that pane takes to show what was typed here.
+    if (typedIn && it.keyboard && it.keyboard.panel !== typedIn) await it.pass(300);
+    const { box, panel } = it.keyboard ?? {};
+    typedIn = panel;
     if (!box) return false;
     const word = words.next();
     words.typed(word, "a comment");
@@ -352,6 +405,19 @@ export async function begins(it, { isSends = false } = {}) {
     edits: () => presses(it.some(pressable(/^edit-/))),
     removes: () => presses(it.some(pressable(/^remove-/))),
     undoes: () => presses(it.some(pressable(/^undo-/))),
+    // On a thread, with a word at once, as you'd type it.
+    replies: async () => {
+      const said = await presses(it.some(pressable(/^answer-back-/)));
+      if (!said) return false;
+      const page = it.some(reading().filter(({ view }) => view.comments.box?.on.re));
+      if (!page) return said;
+      front(page);
+      await it.press(it.at("comment-box", page));
+      await it.pass(20);
+      const typed = await types();
+      await it.pass(it.some([0, 30, 700]));
+      return `${said}, and ${typed}`;
+    },
     escapes: async () => {
       if (!(await it.key("escape"))) return false;
       await looks();
@@ -442,6 +508,13 @@ export async function begins(it, { isSends = false } = {}) {
       await it.pass(it.some([20, 700]));
       return `${typed} in ${page.pane}`;
     },
+    replies: async () => {
+      const said = await does.replies(),
+        page = said && it.some(reading().filter(({ view }) => view.comments.box?.on.re));
+      if (page) await it.press(it.at("comment-add", page));
+      await it.pass(it.some([20, 700]));
+      return said;
+    },
     sends: async () => {
       const send = it.some(pressable(/^answers-send$/));
       if (!send) return false;
@@ -525,6 +598,7 @@ export async function begins(it, { isSends = false } = {}) {
       edits: 4,
       removes: 2,
       undoes: 4,
+      replies: 5,
       sends: 4,
       inbox: 3,
       waits: 3,
@@ -564,6 +638,7 @@ export async function begins(it, { isSends = false } = {}) {
         else if (it.now - (unsaid.get(page) ?? unsaid.set(page, it.now).get(page)) > GRACE)
           out.push(`${name} arrived, and nothing says it may have${lost ? "" : " (nothing kept)"}`);
       }
+      out.push(...lostReplies());
       // In one comment and its draft, never in two.
       const by = new Map();
       for (const { id, text } of [...all.list, ...all.drafts])
@@ -589,7 +664,7 @@ export async function begins(it, { isSends = false } = {}) {
         }
         await it.pass(MIN);
       }
-      const all = got.map(({ text }) => text).join("\n"),
+      const all = got.flatMap(({ text }) => partsOf(text)).join("\n"),
         undone = pages.flatMap((page) => comments(page).removed),
         out = [...wrong];
       for (const word of words.all.keys())

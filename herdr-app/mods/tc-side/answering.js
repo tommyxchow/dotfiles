@@ -37,7 +37,17 @@ import {
 } from "./shared/doc-answers.js";
 import { asRead, isSamePick, isSameWords, readForAll } from "./shared/read-words.js";
 import { closeUps, pinOf } from "./shared/close-ups.js";
-import { COMMENTED, commentsWent, countOf, listOn, openOn, textOf, unsentOn, wayOf } from "./shared/doc-comments.js";
+import {
+  COMMENTED,
+  commentsWent,
+  countOf,
+  howToReply,
+  listOn,
+  openOn,
+  textOf,
+  unsentOn,
+  wayOf,
+} from "./shared/doc-comments.js";
 import { asksStill, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/doc-paths.js";
 import { logDecision } from "./shared/decided.js";
@@ -1968,7 +1978,7 @@ export class Answering {
         this.keepGoing(going, { chat: its });
         const text = [
           words,
-          ...(await wordsOf(comments, group.title && docsOf(group).length === 1 ? true : "named")),
+          ...(await wordsOf(comments, group.to.address, group.title && docsOf(group).length === 1 ? true : "named")),
         ].join("\n\n");
         if (!isWhole) this.keepGoing(going, { words: text });
         await deliver(
@@ -2224,7 +2234,7 @@ export class Answering {
     cx.notify();
     try {
       if (was?.address !== to.address) throw new Error(MOVED);
-      const words = (await wordsOf(going.comments)).join("\n\n"),
+      const words = (await wordsOf(going.comments, to.address)).join("\n\n"),
         chat = await pressedFor;
       this.keepGoing(going, { words, chat });
       await deliver(
@@ -2552,17 +2562,19 @@ function tellDocs(words) {
 }
 const idIn = (id, doc) => `${id} ${doc.key}`,
   docAt = (path) => ({ key: keyOf(slash(path)) });
-// The part of a message for each doc's comments, with the close-ups of what's pinned on its pictures.
-const wordsOf = (docs, /** @type {boolean | "named"} */ beside = false) =>
-  Promise.all(
+// The part of a message for each doc's comments, with the close-ups of what's pinned on its pictures, and how `to` replies to them.
+const wordsOf = async (docs, to, /** @type {boolean | "named"} */ beside = false) => {
+  const parts = await Promise.all(
     docs.map(async (doc) => {
       const pins = doc.list.filter(({ on }) => on.spot).map((c) => pinOf(c, doc.path)),
         cut = await closeUps(pins);
       // Which picture each is on, also where no close-up could be cut. That it has changed since only Docs can tell, which has the doc.
       const seen = Object.fromEntries(pins.map(({ id, files }) => [id, { ...cut[id], file: files[1] }]));
-      return textOf(doc, doc.list, { beside, seen });
+      return textOf(doc, doc.list, { beside, seen, to });
     }),
   );
+  return [...parts, parts.length && howToReply(to)].filter(Boolean);
+};
 // The docs a group's questions are in, by the doc Docs read or else the path the board names.
 const docsOf = (group) => [
   ...new Map(

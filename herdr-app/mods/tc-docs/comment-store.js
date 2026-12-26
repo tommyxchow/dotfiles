@@ -2,7 +2,8 @@
 // in are shared with the sidebar (doc-comments.js), and comments.js draws them. No drawing here, so Node tests it directly.
 
 import { hash, plain } from "./shared/markdown.js";
-import { commentsOn, isWhole, keepComments, textOf } from "./shared/doc-comments.js";
+import { commentsOn as keptOn, isWhole, keepComments as keepOn, textOf } from "./shared/doc-comments.js";
+import { keyNow } from "./shared/doc-answers.js";
 
 const GONE_MS = 86_400_000; // How long one that went after it was removed is remembered, for an Undo.
 
@@ -217,6 +218,11 @@ export function followed(doc, comment) {
     ? { ...comment, on: { ...comment.on, ...now } }
     : comment;
 }
+// A page's comments go by where its doc is now. The sidebar can have seen it move, and taken them along, a moment before the page does, and what's
+// saved where it was is found by nobody.
+const nowAt = (doc) => ({ key: keyNow(doc.key) });
+export const commentsOn = (doc) => keptOn(nowAt(doc));
+export const keepComments = (doc, change) => keepOn(nowAt(doc), change);
 export function followParts(doc) {
   const { list, drafts, gone } = commentsOn(doc),
     recent = gone.filter((one) => Date.now() - one.sent < GONE_MS),
@@ -228,7 +234,7 @@ export function followParts(doc) {
 }
 
 // The message they go in (doc-comments.js), with each where its part is now.
-export const commentsText = (doc, list, beside = false, seen = {}) =>
-  textOf(doc, list, { beside, seen, place: (on) => placeOf(doc, on) });
+export const commentsText = (doc, list, beside = false, seen = {}, to = null) =>
+  textOf(doc, list, { beside, seen, to, place: (on) => placeOf(doc, on) });
 // The words of a part on one line, for the card of a comment whose part has changed.
 export const saidOf = ({ text }) => plain(text.replace(FENCE_LINES, "").replace(ITEM, "")).replace(/\s+/g, " ").trim();

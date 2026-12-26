@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { host, loadMod, nested, find, findAll, icons, kids, style, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { paste } from "../../test/paste.mjs";
+import { asWritten } from "../../test/doc-page.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const DIR = "/fake/home/.claude/plans",
@@ -60,7 +61,7 @@ async function open({ body = PLAN, terminals = [HQ], from = { address: "t14", na
     hc:
       hc ??
       (async (args) => {
-        sent.push(args);
+        sent.push(args.map(asWritten));
         return { code: 0, stdout: "", stderr: "" };
       }),
     shared: from ? { "tc.docs.answers": { [KEY]: { from, said: {} } } } : {},

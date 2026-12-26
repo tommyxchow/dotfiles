@@ -51,6 +51,8 @@
 //   `activity=<kind>/<id>` with one of those open, and `report=<id>` with its whole report.
 //   `mark-read=<path>` and `mark-done=<path>` mark a doc without showing it, several at once with a |
 //   between them; Herdr's log says which paths aren't docs, or fit more than one.
+//   `reply=<comment> <words>` puts a session's answer under your comment, by the id the message it came in gives, and
+//   `reply=<comment>@<terminal> <words>` says whose it is.
 //   `wave-off=<path>` keeps one out of the Inbox's "Reads" for good, and `wave-back=<path>` lets it in again.
 //   `read-worth=<path>` is a press there: `read`, and it won't be back.
 // - Every icon is in the list all our panels share (herdr-app/icons.mjs), and this folder has any that more than one of them draws.
@@ -267,7 +269,16 @@ import { isUp, pictureGone, sayUnsent, shutForPaste, shutPicture, strayed, takes
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, startsIn, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, WHOLE, anchorOf, placeOf } from "./comment-store.js";
-import { commentsOn, fromBefore, openOn, unsentOn } from "./shared/doc-comments.js";
+import {
+  commentsOn,
+  forgetReplies,
+  fromBefore,
+  isOnSome,
+  newReplies,
+  openOn,
+  unsentOn,
+} from "./shared/doc-comments.js";
+import { addReply, answersOn, markSeen, replyIn } from "./shared/doc-threads.js";
 import { BUBBLE } from "./shared/comments.js";
 import { Clips } from "./clip.js";
 import { Groups, groupAt, roomOf, seatOf } from "./groups.js";
@@ -1050,6 +1061,7 @@ export default class Docs extends View {
     if (this.row) lend(this.motion, cx);
     firstRun();
     fromBefore();
+    if (this.row) forgetReplies();
     this.wasTyping = this.row || this.onlyPicture ? null : keeps.back();
     if (this.onlyPicture && !this.onlyPicture.doc) {
       cx.spawn((cx) => this.openAlone(cx));
@@ -1153,6 +1165,7 @@ export default class Docs extends View {
             this.firstList(lastDocs(), cx);
             continue;
           }
+          if (replyIn(command)) continue; // The row's to hear (`hear`).
           const waits = !this.docs;
           if (waits) this.unheard = command; // One sent as the page opens waits for its docs, and `listIn` does it.
           while (!this.docs && !this.error) await cx.sleep(20);
@@ -1211,6 +1224,7 @@ export default class Docs extends View {
     if (doc) {
       if (!areReady(doc)) this.recall(doc, cx); // As after it's marked unread again, when its marks go by another version.
       this.answers.tick(doc);
+      this.seeReplies(doc, cx);
       if (this.comments.tick(doc)) asksFor("a comment's box in a doc", cx);
       else if (this.answers.heard(doc)) asksFor("a session that began on answers", cx);
     }
@@ -1321,6 +1335,13 @@ export default class Docs extends View {
   async hear(command, cx) {
     if (command === "listed") {
       this.firstList(lastDocs(), cx);
+      return;
+    }
+    // A session's reply to a comment. The pages leave it to this, or each would add it.
+    const reply = replyIn(command);
+    if (reply) {
+      addReply(reply.id, reply);
+      if (!isOnSome(reply.id)) console.log(`tc-docs: no comment is called ${reply.id}, so its reply shows nowhere`);
       return;
     }
     if (command.startsWith("read=")) {
@@ -1443,7 +1464,7 @@ export default class Docs extends View {
       missing = paths.filter((_path, i) => !docs[i]);
     for (const doc of docs.filter(Boolean))
       if (done && needsYou(doc, state())) setDone(doc, true);
-      else markRead(doc);
+      else this.markRead(doc);
     console.log(
       `tc-docs: marked ${paths.length - missing.length} ${done ? "done" : "read"}${missing.length ? `. ${missing.map((path) => this.notNamed(path.trim())).join(". ")}` : ""}`,
     );
@@ -2297,6 +2318,7 @@ export default class Docs extends View {
     }
     if (this.doc()) this.answers.keepNotes(this.doc());
     this.comments.leave();
+    this.wantsReply = null;
     this.answers.dropped = [];
     if (key !== this.active) this.answers.told = null;
     this.sync();
@@ -3733,6 +3755,96 @@ export default class Docs extends View {
       ? { piece: line ? 0 : at + 1, card: line ? at : -1, share: 0, down: top - y, box: comment >= 0 && written }
       : null;
   }
+  // A reply makes the page longer where its thread is, and what you're typing or reading stays where it is in the view. The box you type in is
+  // held by its end where the reply went in over it (`foot`).
+  holdForReply(doc) {
+    const { came } = this.comments,
+      scroll = this.scrolls.get(doc.key),
+      y = scroll.offset().y;
+    if (!came.size || this.holding() || this.glide.moving(scroll) || !this.measured(doc)) return;
+    const written = this.comments.onAll(doc) ? null : this.comments.typingAt(doc),
+      noted = this.answers.typingAt(doc),
+      at = written ?? (noted < 0 ? null : noted),
+      tops = this.tops(doc);
+    const line = at === null ? null : this.inCard(doc, at),
+      foot = written !== null && this.comments.isPushed(doc),
+      piece =
+        at === null
+          ? this.readAt(doc)?.piece
+          : at === WHOLE
+            ? doc.blocks.length + 1
+            : line || at === VERDICT
+              ? 0
+              : seatOf(doc, at) + 1;
+    if (piece === undefined) return;
+    const down = tops[piece] + (line?.top ?? 0) + (foot ? (line?.tall ?? this.tall(doc, piece)) : 0) - y;
+    this.held = {
+      hash: doc.hash,
+      piece,
+      card: line ? at : -1,
+      foot,
+      share: 0,
+      down,
+      moved: false,
+      anchor: null,
+      until: Date.now() + HOLD,
+    };
+  }
+  // How tall a piece is, or all that's after the last one.
+  tall(doc, piece) {
+    return this.heights.get(`${doc.key}|${piece > doc.blocks.length ? "whole" : piece}`) ?? 0;
+  }
+  // A reply is seen once it was in view for two looks in a row, all of it over the bar.
+  seeReplies(doc, cx) {
+    if (this.wantsReply === doc.key && this.measured(doc)) this.toReply(doc, cx);
+    const up = this.zoomed || !this.looking() || !this.measured(doc) ? [] : this.newOn(doc).filter((one) => one.isUp),
+      seen = up.filter(({ index }) => this.sawNew?.has(index));
+    this.sawNew = new Set(up.map(({ index }) => index));
+    if (seen.length) this.comments.sawReplies(seen);
+    if (seen.length || this.toldNew !== this.newAway(doc)) cx.notify(); // The bar was drawn before this was measured.
+  }
+  // How many you haven't seen that aren't in view, which is what the bar tells: one that's in view says it by itself.
+  newAway(doc) {
+    if (this.frontOn(doc)) return this.comments.newAt().reduce((sum, one) => sum + one.count, 0); // It has no place for them.
+    if (!this.comments.newAt().length || !this.measured(doc)) return 0;
+    return this.newOn(doc).reduce((sum, one) => sum + (one.isUp ? 0 : one.count), 0);
+  }
+  // The parts with a reply you haven't seen, each with where its end is from the view's top.
+  newOn(doc) {
+    const y = this.scrolls.get(doc.key).offset().y,
+      tops = this.tops(doc);
+    return this.comments.newAt().map((one) => {
+      const line = this.inCard(doc, one.index),
+        piece =
+          one.index === WHOLE ? doc.blocks.length + 1 : line || one.index === VERDICT ? 0 : seatOf(doc, one.index) + 1,
+        end = line ? line.top + line.tall : tops[piece] + this.tall(doc, piece);
+      return { ...one, piece, end, isUp: end > y && end <= y + this.overBar(doc) + 2 };
+    });
+  }
+  // Goes to the next one, so all of its part is over the bar, or its end where it's taller than the view.
+  toReply(doc, cx) {
+    // A front page has its parts first, and it goes there once they're measured.
+    if (this.frontOn(doc)) {
+      this.comments.asParts = true;
+      this.wantsReply = doc.key;
+      return cx.notify();
+    }
+    this.wantsReply = null;
+    const y = this.scrolls.get(doc.key).offset().y,
+      all = this.newOn(doc),
+      next = all.find((one) => !one.isUp && one.end > y) ?? all.find((one) => !one.isUp) ?? all[0];
+    if (!next) return;
+    if (next.index >= 0) this.groups.show(doc, next.index);
+    this.jumpedTo = null;
+    this.held = null;
+    const place = () => {
+      const now = this.doc(doc.key);
+      if (now?.hash !== doc.hash) return null;
+      const one = this.newOn(now).find(({ index }) => index === next.index) ?? next;
+      return { item: ANCHOR, tops: this.tops(now), at: 0, down: -(one.end - this.overBar(now)) };
+    };
+    cx.spawn((cx) => this.glide.to(this.scrolls.get(doc.key), place, cx));
+  }
   // The same as the page is reloaded, or where someone is in the doc.
   stands() {
     const doc = this.doc(),
@@ -4163,8 +4275,9 @@ export default class Docs extends View {
     const top = held.hit
       ? this.place(doc, held.hit) - held.down
       : tops[held.piece] +
-        (this.heights.get(`${doc.key}|${held.piece}`) ?? 0) * held.share +
-        (this.inCard(doc, held.card)?.top ?? 0) -
+        this.tall(doc, held.piece) * (held.foot && !this.inCard(doc, held.card) ? 1 : held.share) +
+        (this.inCard(doc, held.card)?.top ?? 0) +
+        (held.foot ? (this.inCard(doc, held.card)?.tall ?? 0) : 0) -
         (held.down ?? tall / 3);
     return {
       top: Math.max(
@@ -4216,10 +4329,16 @@ export default class Docs extends View {
     }
   }
 
+  // With what was answered in it, which would leave it unread.
+  markRead(doc) {
+    if (newReplies()[doc.key])
+      markSeen(Object.fromEntries(commentsOn(doc).list.map(({ id }) => [id, answersOn(id).replies.length])));
+    markRead(doc);
+  }
   toggleRead(doc) {
     if (doc.visits) return;
     if (looksOf(doc, state()) !== "read") {
-      markRead(doc);
+      this.markRead(doc);
       return;
     }
     markUnread(doc);
@@ -6364,6 +6483,7 @@ export default class Docs extends View {
           rest.works && this.newsOf(doc),
           needsYou(doc, kept),
           this.answers.asking(doc),
+          this.repliedOn(doc),
         );
     return this.rowViews.row(t, id, (t) => this.lineIn(t, doc, how), { look, tall: ROW_TALL });
   }
@@ -6384,6 +6504,11 @@ export default class Docs extends View {
       more,
     ]);
   }
+  // The last thing answered under your comments there, till you've seen it.
+  repliedOn(doc) {
+    const last = newReplies()[doc.key]?.at(-1);
+    return last && `New reply: ${neat(plain(last.text.split("\n")[0]))}`;
+  }
   // `inside` is for one under its own folder, which is indented, and `day` is the heading it's under.
   // `works` is for one an agent is still on, which says where that stands. One nobody has opened never looks read.
   lineIn(t, doc, { asks = false, hit = null, inside = false, day = null, chip = true, works = false } = {}) {
@@ -6397,7 +6522,8 @@ export default class Docs extends View {
     const carded = !hit && !asks,
       who = inside ? {} : this.whose(doc),
       place = hit?.place,
-      says = place || (asking || asks ? gist(doc) : works ? this.newsOf(doc) : aboutOf(doc).line),
+      says =
+        place || this.repliedOn(doc) || (asking || asks ? gist(doc) : works ? this.newsOf(doc) : aboutOf(doc).line),
       less = inside ? text - pad : 0,
       sign = says && says === aboutOf(doc).line ? aboutOf(doc).sign : null;
     const facts = this.dated(doc.at, day);
@@ -7933,12 +8059,11 @@ export default class Docs extends View {
       const doc = this.doc(),
         scroll = doc && this.scrolls.get(doc.key),
         found = doc && find(doc),
-        index = found == null ? found : seatOf(doc, found);
-      if (index == null || index < 0 || index >= doc.blocks.length || this.inCard(doc, index) || !this.measured(doc))
-        return;
+        index = found == null ? found : found === WHOLE ? doc.blocks.length : seatOf(doc, found);
+      if (index == null || index < 0 || this.inCard(doc, index) || !this.measured(doc)) return;
       const y = scroll.offset().y,
         tops = this.tops(doc),
-        past = tops[index + 2] - (y + this.overBar(doc)),
+        past = tops[index + 1] + this.tall(doc, index + 1) - (y + this.overBar(doc)),
         under = whole ? Math.min(past, tops[index + 1] - y) : past;
       if (under <= 0) return;
       this.jumpedTo = null;
@@ -8866,6 +8991,7 @@ export default class Docs extends View {
     this.asks = this.answers.shown(doc);
     this.foldAnswers(doc, cx);
     this.comments.look(doc, this.tight()); // Asked once a draw, not for every piece.
+    this.holdForReply(doc);
     // An ask marked done has nothing left to say, so its color goes, slowly: both are there, and one fades as the other comes.
     const needs = this.answers.asking(doc);
     this.standings = this.answers.standings(doc, needs);
@@ -8950,8 +9076,12 @@ export default class Docs extends View {
                   .pl(left)
                   .w_full()
                   .flex_none()
-                  .on_size_change((size) => {
+                  .on_size_change((size, cx) => {
                     this.heights.set(`${doc.key}|whole`, size.height / zoom);
+                    if (this.holding()?.piece > doc.blocks.length) {
+                      this.held.moved = true;
+                      cx.notify();
+                    }
                   })
                   .child(this.comments.atEnd(t, doc, column, this.short()))
                   .children(isToday(doc) || isEarlierDay(doc) ? this.daysBefore(t, doc) : [])
@@ -8986,6 +9116,7 @@ export default class Docs extends View {
   // Whether a doc is drawn as a front page. Finding, a question and a comment on a part all go by the doc's own parts, so those bring them back.
   frontOn(doc) {
     if (!doc.front || !(isToday(doc) || isEarlierDay(doc)) || this.todayFront.isText || this.search.open) return false;
+    if (this.comments.asParts) return false;
     const { box } = this.comments,
       // One that was sent is done with, and stays in the list for days. The box counts from when it opens, with nothing in it yet.
       notes = [...this.comments.waiting(doc), ...(box?.key === doc.key ? [box] : [])];
@@ -9200,7 +9331,22 @@ export default class Docs extends View {
     if (doc.visits) return bar([floatRow().child(top())]);
     const hidden = !now && !this.tooFlat(doc) && !this.highlighted(doc) ? this.stopsIn(doc) : NOTHING,
       told = now ?? (hidden.length ? { stops: hidden, at: -1, next: -1, back: -1 } : null); // What the square in it is about, showing or not.
-    const tools = (el) => h_flex().gap(2).flex_none().items_center().child(el).child(top()),
+    const news = (this.toldNew = this.newAway(doc)), // With the way to it.
+      newWords = count(news, "new reply", "new replies"),
+      newWide = news ? textPx(newWords, TEXT_PX) + 8 + 28 + 2 : 0,
+      dot = () => div().size(8).flex_none().rounded_full().bg(t.unread), // As beside each of them.
+      toNew = () =>
+        textButton("new-replies", newWords, t, (cx) => this.toReply(doc, cx), dot(), true, false, corner).text_color(
+          t.unread,
+        );
+    const tools = (el) =>
+        h_flex()
+          .gap(2)
+          .flex_none()
+          .items_center()
+          .child(el)
+          .children(news ? [toNew()] : [])
+          .child(top()),
       el = tools(iconButton("comment-whole", BUBBLE, true, t, comment, says, corner));
     const named = () =>
         textButton("comment-whole", "Comment", t, comment, BUBBLE, true, false, corner).map(
@@ -9208,7 +9354,7 @@ export default class Docs extends View {
         ),
       // On a row of its own it's as wide as the bar, so no end of that has a gap.
       alone = () => tools(named().flex_1().justify_center()).w_full(),
-      both = { el, wide: 2 * ROW + 2 + rule };
+      both = { el, wide: 2 * ROW + 2 + newWide + rule };
     const steps = (room, start) =>
       this.changed.row(t, told, {
         shows: Boolean(now),

@@ -21,7 +21,7 @@ import { test } from "node:test";
 import { random } from "../random.mjs";
 import { RAW } from "./fake-modules/gpui-kit.mjs";
 import { EditorState, InputState } from "./fake-modules/gpui-base.mjs";
-import "./fake-host.mjs";
+import { host } from "./fake-host.mjs";
 
 export { random };
 
@@ -236,7 +236,7 @@ export class Window {
       InputState.focused = null;
       this.ends(old);
     }
-    this.copy++;
+    host.copy = ++this.copy; // Which copy asks for a command (`commandAll` in fake-modules/herdr.mjs).
     const before = this.panels.map(
       ({ closes, view, cx }) =>
         () =>
