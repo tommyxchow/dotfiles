@@ -2975,6 +2975,52 @@ test("a session that made no commit marks none of its asks, and names each one t
   assert.equal(ask().stdout, before);
 });
 
+test("a request left open by a session with no commit says what it really waits for, and only what's stuck is to settle", () => {
+  const home = temp(),
+    ask = (...args) => cli(["ask", ...args, "--by", "nav"], { home }),
+    close = join(home, "close.md"),
+    says = (stands, ...more) =>
+      cli(["ended", "nav", stands, "--close", close, ...more], { home })
+        .stdout.trim()
+        .split("\n"),
+    soon = new Date(Date.now() + 7 * 86_400_000);
+  ask("Fix the menu", "working");
+  ask("Count the clicks", "next", `On ${soon.getMonth() + 1}/${soon.getDate()}`);
+  ask("Paint the bar", "next", "--question", "141");
+  ask("Paint the tabs", "working", "--question", "142");
+  ask("Show next week too", "working");
+  ask("Try it again next week", "next");
+  ask("Fix the clock", "next");
+  writeFileSync(close, "The report is saved.\n\nChecks: all ran.\n");
+  utimesSync(close, new Date(), new Date(Date.now() + 5000));
+  const waits = [
+    "ask 2 still says next, since it waits for a day: Count the clicks",
+    "ask 3 still says next, since it waits for their answer to 141: Paint the bar",
+  ];
+  assert.deepEqual(says("unsure"), [
+    "ask 1 still says working, since nav made no commit: say where this stands: Fix the menu",
+    ...waits,
+    "ask 4 still says working, since it waits for their answer to 142: Paint the tabs",
+    "ask 5 still says working, since nav made no commit: say where this stands: Show next week too",
+    "ask 6 still says next, since it waits for a day: say where it stands: Try it again next week",
+    "ask 7 still says next, since nav made no commit: say where this stands: Fix the clock",
+  ]);
+  const old = says("unsure", "--since", String(Date.now() + 5 * 86_400_000));
+  assert.deepEqual(old.slice(1, 3), waits);
+  assert.equal(old[6], "ask 7 still says next, since it's older than this nav: say where it stands: Fix the clock");
+
+  utimesSync(close, new Date(), new Date(Date.now() - 60_000));
+  const changed = says("unsure");
+  assert.equal(changed[0], "ask 1 still says working, since it changed after that close: Fix the menu");
+  assert.deepEqual(changed.slice(1, 3), waits);
+  assert.equal(changed[6], "ask 7 still says next, since it changed after that close: Fix the clock");
+  // And as one whose work landed ends.
+  assert.deepEqual(
+    says("live").filter((row) => /^ask [23] /.test(row)),
+    waits,
+  );
+});
+
 test("a close says when the day has no headline, until HQ writes one", () => {
   const home = temp(),
     close = join(home, "close.md");
