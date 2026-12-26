@@ -226,7 +226,7 @@ const iconFor = (link) =>
 function drawCard(t, card, its, { mark, each, board, view }) {
   const { x, top, low, titles, foot, gap } = SPOTS,
     { box, card: fill, cardOver, cardPress } = lookOf(t),
-    { id, open, isNew, gone, person, app, quiet, menu, press, inside, main, behind, wears, state } = its,
+    { id, open, isNew, gone, person, app, quiet, menu, press, inside, main, behind, wears, state, toldWhen } = its,
     { loud = false, quiet: isOver = false } = MARKS[mark] ?? {},
     does = gone ? behind?.() : main?.(),
     link = does ? null : its.link, // It's where that goes.
@@ -289,7 +289,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
         ]
       : []),
     ...(isNew ? [unreadDot(t, id)] : []),
-    ...(card.when
+    ...(card.when && !(toldWhen && shows)
       ? [
           div()
             .flex_none()
@@ -341,7 +341,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
         ),
     )
     .children(
-      shares || (does && !person)
+      shares || (does && !(person && !shows)) || (toldWhen && shows && !corner().length) // Open, who has it is over what they said, so the time stands beside the button.
         ? []
         : [
             h_flex()
@@ -357,9 +357,9 @@ function drawCard(t, card, its, { mark, each, board, view }) {
                   .items_center()
                   .overflow_hidden()
                   .text_color(isOver ? t.dim : t.muted)
-                  .children(person ? named(t, person, app ? [{ name: person, app }] : []) : [])
+                  .children(person && !shows ? named(t, person, app ? [{ name: person, app }] : []) : [])
                   .children(
-                    state
+                    state && !shows // Open, the line over what came of it says who has it.
                       ? [
                           div()
                             .ml(person ? 6 : 0)
@@ -369,7 +369,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
                       : [],
                   )
                   .children(
-                    quiet && !state && fitsBeside(person, quiet, words)
+                    quiet && !state && !shows && fitsBeside(person, quiet, words)
                       ? [div().ml(6).flex_none().whitespace_nowrap().text_color(t.dim).child(quiet)]
                       : [],
                   ),
@@ -383,7 +383,9 @@ function drawCard(t, card, its, { mark, each, board, view }) {
             h_flex()
               .items_start()
               .child(div().flex_1().min_w(0).child(does))
-              .children(person || gone ? [] : [h_flex().h(ROW).mt(8).gap(6).items_center().children(corner())]),
+              .children(
+                (person && !shows) || gone ? [] : [h_flex().h(ROW).mt(8).gap(6).items_center().children(corner())],
+              ),
           ]
         : [],
     )

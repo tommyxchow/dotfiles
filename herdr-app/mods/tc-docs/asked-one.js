@@ -6,7 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { ASK_LINKS_MOST, waitsFor } from "./shared/activity.js";
 import { fileOf, linkName } from "./shared/activity-view.js";
 import { hung, textButton } from "./shared/buttons.js";
-import { clock, dayAt, daysAgo } from "./shared/format.js";
+import { daysAgo } from "./shared/format.js";
 import { called, isHq } from "./shared/hq.js";
 import { LETTER } from "./shared/choice-letter.js";
 import { isWorkedOn } from "./shared/at-work.js";
@@ -16,7 +16,6 @@ import { linkTip } from "./shared/link-says.js";
 import { PICTURE, linkLabels } from "./shared/request-links.js";
 import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
-import { namedLines, namedPx } from "./shared/session-line.js";
 import { ROW, TEXT } from "./shared/look.js";
 import { here, inProject, projectOf } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
@@ -37,6 +36,7 @@ import {
 import { pasted, stepList } from "./shared/request-parts.js";
 import { draftOf, notesOut } from "./shared/request-notes.js";
 import { askGroup } from "./shared/today.js";
+import { APART, askedLine, cameLine, lineSays, saidAt, speaker } from "./shared/two-parts.js";
 import { shortDay } from "./shared/usage.js";
 import { stateName } from "./shared/work-states.js";
 import { dressedAs, wornIn } from "./shared/who.js";
@@ -46,16 +46,16 @@ import { goTo } from "./home-parts.js";
 import { LEAD } from "./home-style.js";
 
 // Where an ask can stand, the ones still open first and in the order they matter: its mark, as every session's
-// (work-states.js), what the row says, and `came`, how it says when it came to stand there.
+// (work-states.js) and what the row says. What's over what came of it is `cameLine` in shared/two-parts.js.
 export const STANDS = new Map(
   Object.entries({
-    "needs-you": { mark: "blocked", says: "Needs you", came: "waiting for you since" },
-    working: { mark: "working", says: "Being worked on", came: "being worked on since" },
-    next: { mark: "next", says: "Not started", came: "not started since" },
-    live: { mark: "shipped", says: "Live", came: "live since" },
-    done: { mark: "done", says: "Done", came: "done at" },
-    answered: { mark: "done", says: "Answered", came: "answered at" },
-    "not-doing": { says: "Not doing", came: "turned down at" },
+    "needs-you": { mark: "blocked", says: "Needs you" },
+    working: { mark: "working", says: "Being worked on" },
+    next: { mark: "next", says: "Not started" },
+    live: { mark: "shipped", says: "Live" },
+    done: { mark: "done", says: "Done" },
+    answered: { mark: "done", says: "Answered" },
+    "not-doing": { says: "Not doing" },
   }),
 );
 
@@ -95,13 +95,12 @@ export const LINE = 20,
   WHOLE = Infinity, // As many lines as it takes.
   MEDIUM = 1.06; // How much wider a new one's title is than the weight the lines are measured in.
 // What you typed for one, once it's sent, and what's left of it where it can't be any more.
-const WROTE = "You wrote",
-  TYPED_MOST = 4,
-  WAITS = "You wrote, and it hasn't gone yet",
-  UNSENT = "You wrote this and didn't send it";
+const TYPED_MOST = 4,
+  WAITS = "wrote, and it hasn't gone yet",
+  UNSENT = "wrote this and didn't send it";
 const COPIED_MS = 2000,
   BUTTON_MOST = 220,
-  READS = 520, // About 75 letters, the longest line that's easy to read.
+  READS = 560, // About 80 letters, the longest line that's easy to read.
   READS_LEAST = 260, // Narrower than this beside a picture, the words go over it.
   BESIDE = 24,
   SAID_MOST = 8, // Of your own words. A dictated ask is three to six.
@@ -110,21 +109,6 @@ const COPIED_MS = 2000,
 
 // Since when a row stands where it does, or for one that isn't started when you asked, which is what its edge says.
 export const sinceOf = ({ stands, asked, went }) => (stands === "next" ? asked : went);
-// "Asked yesterday at 9:12pm, live since 1:52am", in two halves, since the second goes under the first where both don't fit. What the row's
-// edge says already isn't said again, so a time of today is only there, and an older one, whose edge has just the day, has its clock here. On
-// the board the corner says how long it has been, so `card` says both times whole.
-function datesOf(ask, card) {
-  const { stands, asked: from, went } = ask,
-    now = Date.now(),
-    says = `Asked ${dayAt(from)}`,
-    { came } = STANDS.get(stands),
-    isToday = !card && daysAgo(sinceOf(ask), now) <= 0;
-  if (stands === "next" || !(went - from > 60_000)) return isToday ? [] : [says];
-  if (isToday) return [says];
-  const sameDay = daysAgo(went, from) === 0 && !(card && daysAgo(went, now) > 0); // On a card they're a line each.
-  return [says, `${sameDay ? came : came.replace(/ at$/, "")} ${sameDay ? clock(went) : dayAt(went)}`];
-}
-
 // What came of it, each sentence from a line of its own, in the lines it takes, and whether that's all of it. Every line is as far from the
 // next, or one that starts a sentence reads as further away than one that wraps.
 function cameOf(more, room, whole, most = LINES_MOST) {
@@ -137,6 +121,8 @@ function cameOf(more, room, whole, most = LINES_MOST) {
   }
   return { paragraphs: shown.length ? shown : [wordLines(sentences(more)[0], LEAD, room, most)], all: false };
 }
+
+const wordsIn = (words, room) => [wordLines(words, LEAD, room, WHOLE)];
 
 // What you said with your own breaks kept, and whether that's all of it: the first lines as they're cut, or each paragraph whole, which Herdr
 // wraps by itself. Finding where each line of a long one ends takes most of what a draw may, so only what can show is measured.
@@ -201,6 +187,60 @@ export function stuckOf(view, name) {
   return state === "blocked" || state === "waiting" ? state : null;
 }
 
+// What came of one as the line over it says it (shared/two-parts.js), and `quiet`, what stands there while there's nothing to read yet. `facts`
+// are from `standsNow`, with `isTurn` where nobody is at it just now.
+export function replyOf(ask, view, { its, project, check, waits, isTurn = false }, now = Date.now()) {
+  const { stands, by, went, at } = ask,
+    whom = by ? called(by, its?.address) : null,
+    app = by ? (dressedAs(its?.program, its?.address) ?? wornIn(view.log.apps?.names.get(by.toLowerCase()), by)) : null,
+    day = stands === "next" && fromDay(ask, now),
+    // What it waits for, or who has it. With neither its words say that nobody does.
+    first = waits
+      ? `it comes ${waits}`
+      : day
+        ? `it can start ${day.replace(/^From (?!tomorrow)/, "on ").replace(/^From /, "")}`
+        : stands === "next" && whom
+          ? `${whom} has it`
+          : "";
+  return {
+    line: cameLine(
+      {
+        stands,
+        whom,
+        app,
+        within: inProject(project),
+        went,
+        at,
+        stuck: isTurn ? "turn" : stuckOf(view, by),
+        check: check && checkSays(check),
+        isOwn: Boolean(ask.before),
+        first,
+      },
+      now,
+    ),
+    quiet:
+      stands === "next"
+        ? first
+          ? "Nothing has come back yet."
+          : "Nobody is on it yet."
+        : stands === "working"
+          ? "Nothing has come back yet."
+          : "Nothing was written down about it.",
+  };
+}
+// Both of its times, for resting on the one its row has: when you asked, and when it came to stand there.
+export const timesOf = (ask, view, facts) => ({
+  title: lineSays(askedLine(ask.asked)),
+  under: ask.stands === "next" ? null : lineSays(replyOf(ask, view, facts).line),
+});
+// Whether your words only say the title again, which is right over them.
+const flat = (words) =>
+  words
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+export const isTitle = ({ said, title }) => !said || ` ${flat(title)} `.includes(` ${flat(said)} `);
+
 // How one stands, before anything is measured: `check` once you did your part, `its` the session on it, `whom` what that's called, `has`
 // what's said of it at its edge, and `who` the session named in that. `sessions` are those that run, by name.
 export function standsNow(ask, view, sessions) {
@@ -242,8 +282,9 @@ export const hasStep = (ask, sessions) =>
   Boolean(ask.copy || ask.links.length || sessions.has(ask.by) || [...sessions.values()].some(isHq));
 
 // What `ask` does and shows past its title. `t` is of the view it's drawn in and `whole` the list's or the board's, where one that's settled
-// goes on from. `words` is how wide its words can be, `facts` are from `standsNow` with `isWhole`, whether its edge had room for all it says,
-// and `folds(ask)` gives what starts it on its way out. With `paged` a press that changes the list runs on the page. `cx` is this draw's.
+// goes on from. `words` is how wide its words can be, `facts` are from `standsNow` with `isTurn`, whether nobody is at it just now, and
+// `folds(ask)` gives what starts it on its way out. With `paged` a press that changes the list runs on the page. `out` is how far left of
+// its words the list has its marks, where the icons of who speaks stand too. `cx` is this draw's.
 export function oneOf(
   ask,
   {
@@ -258,11 +299,12 @@ export function oneOf(
     folds,
     paged = t !== whole,
     card = false,
+    out = 0,
     open = view.list.open.has(ask.number),
   },
 ) {
   const { looked, list } = view,
-    { isYours, isAway, check, its, project, whom, waits, who, has, isWhole } = facts,
+    { isYours, isAway, check, its, whom } = facts,
     id = `asked-${ask.number}`,
     gone = ask.settled,
     draft = isYours && !gone ? view.notes.wordsOf(ask).replace(/\s+/g, " ") : "",
@@ -278,7 +320,7 @@ export function oneOf(
   const turn = (on, cx) => {
     list.turn(ask.number, on);
     if (on) view.notes.opens(ask);
-    for (const part of [id, `${id}-low`]) t.motion.fold(part, on, cx);
+    for (const part of [`${id}-who`, id, `${id}-low`]) t.motion.fold(part, on, cx);
     if (card) view.notes.redraw(cx); // A press on a card draws its column again, and the page has to hear that a note box came or went.
   };
   // Nobody is on these two yet, so you can take one off the list yourself.
@@ -500,18 +542,18 @@ export function oneOf(
         ...notesOut()
           .filter(({ number }) => number === ask.number)
           .map(({ words }) => [WAITS, words]),
-        ...(note ? [[WROTE, note.words]] : []),
+        ...(note ? [[`wrote ${saidAt(note.at)}`, note.words]] : []),
         ...(!isYours && draftOf(ask.number) ? [[UNSENT, draftOf(ask.number)]] : []),
       ];
-    return said.map(([says, words], i) =>
+    return said.map(([rest, typed], i) =>
       v_flex()
         .id(`${id}-wrote-${i}`)
-        .pt(8)
+        .pt(APART)
         .max_w(READS)
         .line_height(`${LINE}px`)
-        .child(div().text_color(t.dim).child(says))
+        .child(speaker(t, `${id}-wrote-${i}`, { isYou: true, name: "You", rest }, { room: words, out }))
         .children(
-          words.split("\n").map((line) =>
+          typed.split("\n").map((line) =>
             div()
               .text_size(LEAD)
               .text_color(t.muted)
@@ -581,108 +623,80 @@ export function oneOf(
     } else if (lead.length && !ask.copy) lead[0] = hung(lead[0]);
     return outAtEnd(near, leaves, BUTTONS_GAP, BUTTONS_GAP);
   };
-  // What came of it is what you opened the row for, so that's the bright part and your own words step back.
-  // What came of one starts with the line that matters. What you have to do is all of it.
-  const cameLines = ({ paragraphs }, bright) =>
-    paragraphs.flatMap((lines, i) =>
-      lines.map((line) =>
+  // What came of it is what you opened the row for, so that's the bright part and your own words step back. What you have to do is quiet while
+  // the row is shut, where its title leads.
+  const linesOf = ({ paragraphs }, color) =>
+      paragraphs.flat().map((line) =>
         div()
           .h(LINE)
           .line_height(`${LINE}px`)
           .whitespace_nowrap()
           .text_size(LEAD)
-          .text_color(gone ? t.dim : bright && (!i || isYours) ? t.foreground : t.muted)
+          .text_color(gone ? t.dim : color)
           .child(line),
       ),
-    );
+    cameLines = (it, isOpen) => linesOf(it, isOpen ? t.foreground : t.muted);
+  const more = missedSays(ask),
+    SAID = `${ask.number} said`; // Each part goes on by itself.
+  const showAll = (name, key) =>
+    h_flex().child(hung(textButton(`${id}-${name}`, "Show all", t, () => list.all(key), null, true)));
   // The lines of it past the first `from`, which a row that needs you shows closed too.
-  const more = missedSays(ask);
-  const showAll = (name) =>
-    h_flex().child(hung(textButton(`${id}-${name}`, "Show all", t, () => list.all(ask.number), null, true)));
-  // `cut` is whether what's over it, your own words, isn't all there either, since one press shows all of both.
-  const came = (room, { from = 0, cut = false } = {}) => {
+  const came = (room, from = 0) => {
     const it = cameOf(more, room, list.whole.has(ask.number));
-    return [...cameLines(it, true).slice(from), ...(it.all && !cut ? [] : [showAll("all")])];
+    return [...cameLines(it, true).slice(from), ...(it.all ? [] : [showAll("all", ask.number)])];
   };
-  const yourWords = ({ lines }, room) =>
+  // Your half, which is only its line where the title over it has your words already.
+  const wide = Math.min(READS, words),
+    yours = () => {
+      const it = isTitle(ask) ? null : saidOf(ask.said, wide, list.whole.has(SAID));
+      return v_flex()
+        .id(`${id}-said`)
+        .child(speaker(t, `${id}-you`, askedLine(ask.asked), { room: words, out }))
+        .children(it ? [linesIn(it)] : [])
+        .children(it && !it.all ? [showAll("said-all", SAID)] : []);
+    };
+  const linesIn = ({ lines }) =>
     v_flex()
-      .id(`${id}-said`)
-      .w(room)
+      .w(wide)
+      .text_size(LEAD)
       .line_height(`${LINE}px`)
-      .child(
-        div()
-          .text_color(t.dim)
-          .child(`You said ${dayAt(ask.asked)}`),
-      )
-      .children(lines.map((line) => div().text_size(LEAD).text_color(t.foreground).child(line)));
-  // On one that needs you they come after its buttons, or opening it would push down the one you're about to press.
-  const yoursUnder = () => {
-    const your = saidOf(ask.said, todoRoom, list.whole.has(ask.number));
-    return v_flex()
-      .pt(4)
-      .pb(8)
-      .child(yourWords(your, todoRoom))
-      .children(your.all ? [] : [showAll("said-all")]);
-  };
+      .text_color(t.muted)
+      .children(lines.map((line) => div().child(line)));
+  const reply = open || t.motion.folds.has(id) ? replyOf(ask, view, facts) : null,
+    whose = (room = words) => speaker(t, `${id}-came`, reply.line, { room, out });
   // What you have to do never waits for a press.
-  const todoRoom = Math.min(READS, words),
-    todo = isYours && more ? cameOf(more, todoRoom, false, 2) : { paragraphs: [] },
+  const todo = isYours && more ? cameOf(more, wide, false, 2) : { paragraphs: [] },
     todos = todo.paragraphs.flat();
+  // On one that needs you what's asked of you is first, and your own words are under its buttons, or opening it would push down the one you're
+  // about to press.
+  const over = () => (isYours ? [v_flex().pt(4).child(whose())] : []);
   const inside = () => {
-    // A card says who has it at its foot, so only their project is left to say.
-    const withs = [card && whom ? inProject(project) : has && !isWhole && (waits || `with ${has}`)].filter(Boolean),
-      picture = links.find((link) => PICTURE.test(link)),
+    if (isYours)
+      return [
+        ...(todos.length ? came(wide, todos.length) : []),
+        ...(ask.steps ? [stepList(t, id, ask.steps, { tall: LINE, size: LEAD }).max_w(READS)] : []),
+        ...(ask.copy ? [pasted(t, id, ask.copy, { tall: LINE }).max_w(READS)] : []),
+      ];
+    const picture = links.find((link) => PICTURE.test(link)),
       found = picture && pictureOf(picture, drawing),
       shown = found === null ? undefined : picture, // One that can't be drawn keeps its button.
       beside = Boolean(shown) && words - PEEK - BESIDE >= READS_LEAST,
-      room = Math.min(READS, beside ? words - PEEK - BESIDE : words),
+      room = beside ? words - PEEK - BESIDE : words,
       all = gone ? [] : buttons(shown),
-      your = ask.said && !isYours ? saidOf(ask.said, room, list.whole.has(ask.number)) : null,
-      cut = Boolean(your) && !your.all,
-      hasCome = Boolean(ask.more) && !isYours,
-      // Over your words is when you said them.
-      dates = [...datesOf(ask, card).slice(ask.said ? 1 : 0), ...withs],
-      said = dates.length || ask.said || ask.more || all.length || shown ? dates : [`Asked ${dayAt(ask.asked)}`], // So a press always shows something.
-      line = capital(said.join(", ")),
       see = shown && peek(t, `${id}-picture`, shown, found);
     return [
-      ...(todos.length ? came(todoRoom, { from: todos.length }) : []),
-      // Once you've settled it these are behind you, and quieter than what its line says.
-      ...[
-        isYours && ask.steps && stepList(t, id, ask.steps, { tall: LINE, size: LEAD }),
-        isYours && ask.copy && pasted(t, id, ask.copy, { tall: LINE }),
-      ].flatMap((el) => (el ? [el.max_w(READS).when(Boolean(gone), (e) => e.opacity(0.5))] : [])),
+      v_flex().pt(6).child(yours()),
       h_flex()
         .items_start()
         .gap(BESIDE)
-        .pt(isYours ? 6 : 4)
+        .pt(APART)
         .pb(4)
         .child(
           v_flex()
             .flex_1()
             .min_w(0)
-            .children(your ? [yourWords(your, room)] : [])
-            .children(cut && !hasCome ? [showAll("said-all")] : [])
-            .children(
-              hasCome
-                ? [
-                    v_flex()
-                      .when(Boolean(your), (e) => e.pt(8))
-                      .children(came(room, { cut })),
-                  ]
-                : [],
-            )
-            .when(said.length > 0, (e) =>
-              e.child(
-                v_flex()
-                  .when(hasCome || Boolean(your), (e) => e.pt(8))
-                  .line_height(`${LINE}px`)
-                  .text_color(t.dim)
-                  .children(
-                    (namedPx(line, who) <= room ? [line] : said.map(capital)).map((one) => namedLines(t, one, who)),
-                  ),
-              ),
-            )
+            .child(whose(room))
+            .children(more ? came(Math.min(READS, room)) : linesOf({ paragraphs: wordsIn(reply.quiet, room) }, t.muted))
             .children(written())
             .when(Boolean(see) && !beside, (e) => e.child(h_flex().pt(12).child(see)))
             .when(all.length > 0, (e) =>
@@ -691,7 +705,7 @@ export function oneOf(
                   .w_full()
                   .flex_wrap()
                   .gap(card ? 0 : BUTTONS_GAP)
-                  .pt(isYours || ask.copy ? 12 : 4) // Words with no fill have a button's height around them already.
+                  .pt(ask.copy ? 12 : 4) // Words with no fill have a button's height around them already.
                   .children(all),
               ),
             ),
@@ -711,11 +725,18 @@ export function oneOf(
     main,
     // While it can still be taken back, in the place of `main`: what you did, and your words with it.
     behind,
-    under: () => [rest(), noteBox(), ...(ask.said ? [yoursUnder()] : [])],
+    over,
+    under: () => [
+      rest(),
+      noteBox(),
+      v_flex()
+        .pt(APART - 8) // Its buttons have room of their own under them.
+        .pb(8)
+        .child(yours()),
+    ],
     todos,
-    cameLines,
     inside,
     // The lines of what you have to do, which show with it shut too, and all of them once it's open.
-    todoLines: () => cameLines(open && todos.length ? cameOf(more, todoRoom, true) : todo, open).slice(0, todos.length),
+    todoLines: () => cameLines(open && todos.length ? cameOf(more, wide, true) : todo, open).slice(0, todos.length),
   };
 }
