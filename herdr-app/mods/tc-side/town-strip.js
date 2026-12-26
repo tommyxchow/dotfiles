@@ -3,7 +3,7 @@
 // that shipped today is an oak. The list over it gives way (`gives` in sections.js), and where that's too short only the ground with whoever is on it
 // is there. Something small always goes on in it: while an agent works Herdr itself moves the stars, the water, the clouds and the like (town-alive.js), the cars
 // and the fog's edge creep, and now and then at night a star falls. All of it is livelier while the pointer rests there, and for a few seconds on
-// news (town-moves.js).
+// news (town-moves.js). The animals live on all of the land, and now and then one walks or does its trick (town-roam.js).
 //
 // Now and then one of them says a few words, one at a time and each thing once a day (SAYINGS). To stop that, empty the list.
 
@@ -18,7 +18,7 @@ import { textPx } from "./shared/lines.js";
 import { ICON, ROW, isDark, lookOf, raised } from "./shared/look.js";
 import { trade } from "./shared/row-end.js";
 import { LIST_END } from "./parts.js";
-import { CHARACTERS, reaches } from "./shared/figure.js";
+import { CHARACTERS, asleep, reaches } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
 import { NEXT, isStill, pop } from "./shared/motion.js";
 import { shippedIn } from "./shared/shipped.js";
@@ -32,7 +32,8 @@ import { STEP, TownMoves, paceAt } from "./town-moves.js";
 import { HQ_WEARS } from "./shared/worn.js";
 import { SEA, groundAt } from "./town-bay.js";
 import { clearOf, placed, slot, starSlots } from "./town-alive.js";
-import { CELL, HIGH, carsOf, carsOut, cellsIn, fogOf, layer, mix, scene } from "./town-scene.js";
+import { Roam, landIn, spotsIn } from "./town-roam.js";
+import { CELL, HIGH, asideIn, carsOf, carsOut, cellsIn, fogOf, layer, mix, scene } from "./town-scene.js";
 import { skyFile } from "./town-sky.js";
 import { chance, isNear } from "./town.js";
 
@@ -52,6 +53,7 @@ const SAYS_TEXT = 12,
   SHADOW = 9, // How long one's shadow is with the sun as high as it is, in px.
   FEET = 5 * CELL, // How far under the ground's edge they stand,
   LOWEST = (Math.round(groundAt(0)) - 3) * CELL - FEET, // so about here at the least.
+  ROW_UP = 20, // Nobody in the row at the front stands higher than that.
   ALONE = LOWEST + 8 + HEAD + SAYS_HIGH + 2; // All of them, and one that says something, over where they stand.
 // How far one comes up over its feet, with what it wears and holds.
 const headOf = (pet) => {
@@ -225,10 +227,18 @@ const DOWN = { duration: 750, easing: "linear" },
   /** @type {Transition} */
   BURNS = { duration: 330, delay: 400, easing: "ease-out" };
 
+const STANDS_FOR = 10_000, // How long after they're first there one that comes in walks. Till then they're only being read.
+  STUCK_MS = 1500; // With no step for this long somebody on the way has lost the timer.
 const SAID = "town.said";
 export class TownStrip {
   constructor() {
     this.moves = new TownMoves();
+    this.roam = new Roam();
+    this.strides = 0; // Which timer is theirs, when they last had a step, and since when they're there.
+    this.strodeAt = -Infinity;
+    this.cameAt = null;
+    this.pointed = null; // Whom the pointer is on, who stays.
+    this.peopleView = undefined;
     this.others = () => false; // Whether something else in the sidebar moves, set by the view.
     this.turned = (_cx) => {}; // As the pointer comes or goes, set by the view, for the fold button.
     this.outs = {}; // The cars on the road, here and on the card.
@@ -265,6 +275,8 @@ export class TownStrip {
   leave() {
     this.form = this.shown = this.under = this.bubble = this.star = this.fallsAt = this.how = this.litAt = null;
     this.over = false;
+    this.cameAt = this.pointed = null;
+    this.roam.stops();
     this.rest = null; // Nothing says that the pointer left what's no longer there.
     this.moves.rest();
     this.moves.forgets("fog", "cars", "crew");
@@ -277,6 +289,7 @@ export class TownStrip {
     this.checks(cx);
     this.moves.idles(cx, () => this.mayIdle());
     this.lights(cx, now);
+    this.strolls(cx, now);
     this.stars(cx, now);
     // It may not have been able to start as the pointer came, right after a scroll, say, or was stopped since.
     if (this.rest?.isLong) this.wakes(cx, "pointer");
@@ -314,6 +327,7 @@ export class TownStrip {
     const said = this.said(now),
       next = sayingOf(told, said, now - this.lastAt);
     if (!next) return;
+    if (next.who && this.roam.walks.has(next.who)) return; // Once it stands.
     if (next.key.startsWith("missed")) this.away = null;
     this.lastAt = now;
     this.keep(now, said.add(next.key));
@@ -359,6 +373,50 @@ export class TownStrip {
       if (this.shown?.its !== scene({ ...this.how, now }, cx, redraw)) cx.notify();
     };
     if (scene({ ...this.how, now }, cx, goesOn)) goesOn(cx);
+  }
+  // Has one of them walk or do its trick when it's time, and whoever is on the way go on. A step draws them and nothing else, but for what can be pointed at
+  // while the pointer is there, and the sidebar once as a walk ends.
+  strolls(cx, now) {
+    const { roam } = this;
+    if (this.form !== "town" || hushed() || now - this.scrolled < SETTLES_MS) return;
+    // Every step would hold up your letters a little. Words can lie in a box all day and the processor can be full for long, and nobody hangs in
+    // the middle of a leap until that's over.
+    if (roam.goes && (isTyping() || told(FULL))) {
+      roam.lands();
+      this.moves.draws("crew", cx);
+      cx.notify();
+      return;
+    }
+    if (!this.mayIdle()) return;
+    if (!roam.goes) {
+      if (this.others() || isTyping()) return;
+      const stays = [this.pointed, this.bubble?.who];
+      if (!roam.lives(now, { asleep: (pet) => asleep(pet, now), stays, plain: Boolean(holiday()?.is) })) return;
+    } else if (now - this.strodeAt < STUCK_MS) return;
+    const chain = ++this.strides,
+      next = (cx) => {
+        const { ms } = roam;
+        this.strodeAt = Date.now();
+        cx.timer.after(ms, (cx) => {
+          if (chain !== this.strides || !roam.goes) return;
+          // Held up, it goes on from there with the next tick that may.
+          if (!this.mayIdle() || hushed() || isTyping()) return;
+          const isThere = roam.step(ms);
+          this.moves.draws("crew", cx);
+          // What lives on its own there is to stay clear of where it stands now (`liesOver`), which only the sidebar's own draw does.
+          if (isThere) cx.notify();
+          else if (this.over) this.drawPeople(cx);
+          if (roam.goes) next(cx);
+        });
+      };
+    next(cx);
+  }
+  drawPeople(cx) {
+    try {
+      if (this.peopleView) cx.notify(this.peopleView);
+    } catch {
+      this.peopleView = undefined;
+    }
   }
   // Has one fall when it's time. One that was due while nobody could see it isn't made up for.
   stars(cx, now) {
@@ -477,6 +535,8 @@ export class TownStrip {
   points(over, cx) {
     this.over = over;
     this.turned(cx);
+    if (over) this.drawPeople(cx); // Where they are by now.
+    if (!over) this.pointed = null;
     const rest = (this.rest = over ? {} : null);
     if (!over) return this.rests();
     cx.timer.after(RESTS_FOR_MS, (cx) => {
@@ -498,14 +558,30 @@ export class TownStrip {
     this.places = placesOf(this.places, pets, placesIn(wide));
     // HQ ends a turn at every message, so that's no news.
     const states = new Map(pets.filter(({ hq }) => !hq).map(({ address, state }) => [address, state])),
-      isEnd = [...states].some(([one, state]) => ENDED.includes(state) && RAN.includes(this.states.get(one)));
+      ended = [...states].find(([one, state]) => ENDED.includes(state) && RAN.includes(this.states.get(one)));
     this.states = states;
+    this.cameAt ??= Date.now();
+    const aside = asideIn(cellsIn(wide)),
+      homes = new Map(this.standing().map((pet) => [pet.address, this.homeAt(pet, wide)]));
+    if (form !== "town") this.roam.stops();
+    else
+      this.roam.settle({
+        pets: this.standing(),
+        all: pets.map(({ address }) => address),
+        home: (address) => homes.get(address),
+        spots: spotsIn(wide, aside, EDGE),
+        land: landIn(wide, aside),
+        wide,
+        may: this.mayIdle() && !isTyping() && Date.now() - this.cameAt > STANDS_FOR,
+        still: isStill(),
+      });
+    if (ended) this.roam.due = ended[0];
     // A draw has the light they last had, since only `lights` moves that on.
     this.how = { wide: cellsIn(wide), dark: isDark(t), shipped, still: isStill() };
     this.litAt ??= Date.now();
     const was = this.shown,
       its = scene({ ...this.how, now: this.litAt }, cx, redraw);
-    if (isEnd || (was && was.shipped !== null && shipped > was.shipped))
+    if (ended || (was && was.shipped !== null && shipped > was.shipped))
       cx.timer.after(NEXT, (cx) => this.wakes(cx, "news"));
     if (was) was.shipped = shipped;
     if (!its || was?.its === its) return;
@@ -546,7 +622,8 @@ export class TownStrip {
       part === "front" && this.shown?.shipped > 0,
       part === "crew" && [
         holiday()?.name,
-        ...this.standing().map((pet) => [pet.address, pet.app, pet.state, pet.wears, this.spot(pet, wide)]),
+        this.roam.cuts,
+        ...this.inView().map((pet) => [pet.address, pet.app, pet.state, pet.wears, this.spot(pet, wide)]),
       ],
     ]);
   }
@@ -702,12 +779,12 @@ export class TownStrip {
       .size_full()
       .overflow_hidden()
       .children(
-        this.standing().flatMap((pet) =>
+        this.inView().flatMap((pet) =>
           this.stands(t, this.shown.its, pet, this.spot(pet, wide), this.moves.on ? at : null),
         ),
       );
   }
-  stands(t, { casts, isDarkOut }, pet, { left, up, across, pose, late }, at, id = "town-crew") {
+  stands(t, { casts, isDarkOut }, pet, { left, up, across, pose, next, late }, at, id = "town-crew") {
     const long = Math.round(casts * SHADOW), // Longer to one side with the sun low.
       inks = isDarkOut && !isDark(t) ? onDark(t) : t;
     return [
@@ -726,7 +803,7 @@ export class TownStrip {
         .absolute()
         .left(left)
         .bottom(up - airOf(pet))
-        .child(figure(inks, pet, pose, pose.does === "works" ? beatOf(pose.tool, at, late) : null)),
+        .child(figure(inks, pet, pose, pose.does === "works" ? beatOf(pose.tool, at, late) : null, next)),
     ];
   }
   // The same on the card's hills for whoever of `pets` is at work now, with the cars, while the card is `there()`.
@@ -761,15 +838,30 @@ export class TownStrip {
   standing() {
     return this.pets.filter(({ address }) => this.places.has(address));
   }
+  // Those and whoever walks off, the furthest back first.
+  inView() {
+    const all = this.standing(),
+      up = ({ address }) => Math.max(ROW_UP, this.roam.where(address).up);
+    return this.isOpen ? [...all, ...this.roam.leaving.values()].sort((a, b) => up(b) - up(a)) : all;
+  }
+  // Whether there's land to be out on.
+  get isOpen() {
+    return this.form === "town" && this.roam.wide !== null;
+  }
   // What of them can be pointed at and pressed, and what one of them says. `open(address, cx)` goes to a session and `answer(pet, cx)` to what it
   // asks. `who(pet, el, how)` puts the card of its row in the list on a session, or gives null, and `menu(pet, e, cx)` opens that row's menu.
   people(t, { wide, open, answer, who = (_pet, _el, _how) => null, menu = (_pet, _e, _cx) => {} }) {
     if (!this.form) return div();
+    this.peopleView = t.motion?.own?.entity;
     return (
       div()
         .size_full()
         .overflow_hidden()
-        .children(this.standing().map((pet) => this.pet(t, pet, wide, { open, who, menu })))
+        .children(
+          this.inView()
+            .filter((pet) => this.places.has(pet.address))
+            .map((pet) => this.pet(t, pet, wide, { open, who, menu })),
+        )
         // One that no longer stands there takes what it said along.
         .children(
           this.bubble && (!this.bubble.who || this.places.has(this.bubble.who)) ? [this.says(t, wide, answer)] : [],
@@ -778,16 +870,34 @@ export class TownStrip {
   }
   // Where one stands, in px: its middle `x`, its `left`, how far `up`, and how much it takes `across` with what it works on.
   spot(pet, wide, places = this.places) {
-    const pose = poseOf(pet),
-      size = sizeOf(pet),
-      across = Math.max(size, wideOf(pose)),
-      place = places.get(pet.address),
+    const size = sizeOf(pet),
+      isHere = places === this.places && this.isOpen && wide === this.roam.wide,
+      { as, isOut, left, up, next = [] } = isHere ? this.roam.where(pet.address) : this.homeAt(pet, wide, places),
+      is = poseOf(pet),
+      // On its way it has nothing in hand, and one at rest out there sits or grazes.
+      pose = as
+        ? { does: "goes", tool: null, as }
+        : isOut && is.does === "stands"
+          ? { does: "rests", tool: null, as: "rests" }
+          : is;
+    return {
+      pose,
+      next,
+      late: 3 * (places.get(pet.address) ?? 0), // Each works a little after the one beside it.
+      across: Math.max(size, wideOf(pose)),
+      left,
+      up,
+      x: left + size / 2,
+    };
+  }
+  // Its place in the row at the front, as { left, up }.
+  homeAt(pet, wide, places = this.places) {
+    const place = places.get(pet.address),
       step = (wide - 2 * EDGE) / placesIn(wide),
       // By its own body, so it stays where it is as it starts and ends. What it works on stands to its right.
       left = CELL * Math.round((EDGE + step * (place + 0.5) - ROOM / 2) / CELL + ASIDE[place]),
-      x = left + size / 2,
-      up = Math.round(groundAt((x - wide / 2) / CELL)) * CELL - FEET - CELL * (place % 2);
-    return { pose, late: 3 * place, across, left, up, x }; // Each works a little after the one beside it.
+      up = Math.round(groundAt((left + sizeOf(pet) / 2 - wide / 2) / CELL)) * CELL - FEET - CELL * (place % 2);
+    return { left, up };
   }
   pet(t, pet, wide, { open, who, menu }) {
     const { address, name, state, since } = pet,
@@ -813,6 +923,9 @@ export class TownStrip {
         .hover((s) => s.border_color("#fff4d8a0"))
         // Its card says as much as its bubble.
         .on_hover((over, cx) => {
+          // That it left one can be told after that it's on the next.
+          if (over) this.pointed = address;
+          else if (this.pointed === address) this.pointed = null;
           if (over && this.bubble?.who === address) this.hush(cx, Date.now());
         })
         .on_click((_e, cx) => {

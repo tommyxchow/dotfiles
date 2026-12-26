@@ -1,15 +1,17 @@
 // Tests for the Bay's hills (town.js, town-scene.js, town-crew.js). Run: node --test herdr-app/mods/tc-side/town.test.mjs
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findAll, loadMod, theme } from "../../test/fake-host.mjs";
 
 const { dayIn, happens, isTree, lightAt, saysOf, seasonOf, skyAt } = await loadMod("tc-side/town.js");
 const { CITY, SEA, fogAt, groundAt } = await loadMod("tc-side/town-bay.js");
-const { HIGH, carsAt, carsOut, fogTimes, oaksFor, outline, scene, sceneOf, trafficAt, windowsAt } =
+const { HIGH, carsAt, carsOut, fogTimes, mix, oaksFor, outline, scene, sceneOf, trafficAt, windowsAt } =
   await loadMod("tc-side/town-scene.js");
 const { livelierAt } = await loadMod("tc-side/town-alive.js");
 const { paceAt } = await loadMod("tc-side/town-moves.js");
 const { ROCKET, WORKS, beatOf, figure, poseOf, shapesOf } = await loadMod("tc-side/town-crew.js");
+const { THINGS } = await import("../../shared/worn.js");
 const { TOOLS } = await import("../../shared/figure.js");
 const { STEPS } = await import("../../shared/steps.js");
 const { sunTimes } = await import("../../shared/sun.js");
@@ -170,6 +172,43 @@ test("whoever stands there stands out from the ground all day long, in every sea
           assert.ok(far(color, CLAUDE) > 34, `${why}, ${far(color, CLAUDE)}`);
           // In a dark sidebar the ink is light by day too, over grass that's calmer.
           assert.ok(apart(ink, color) > (dark ? 1.6 : 3), `${why}, ${apart(ink, color)}`);
+        }
+      }
+});
+
+test("every animal stands out from all the land it's on, by its own colors or by the thin dark edge around it", () => {
+  const RIM = "#1d211c",
+    PART = 0.45;
+  const edges = THINGS.map((thing) => {
+    const source = readFileSync(new URL(`../tc-docs/animal-${thing}-stands.svg`, import.meta.url), "utf8"),
+      cells = new Map();
+    assert.ok(source.includes(`opacity="${String(PART).slice(1)}" fill="${RIM}"`), thing);
+    for (const [, fill, d] of source.matchAll(/<path fill="(#\w{6})" d="([^"]+)"/g))
+      for (const [, x, y, right, foot] of d.matchAll(/M(\d+) (\d+)H(\d+)V(\d+)/g))
+        for (let at = Number(x); at < right; at += 2)
+          for (let down = Number(y); down < foot; down += 2) cells.set(`${at} ${down}`, fill);
+    const edge = [...cells].filter(([at]) => {
+      const [x, y] = at.split(" ").map(Number);
+      return [
+        [x - 2, y],
+        [x + 2, y],
+        [x, y - 2],
+        [x, y + 2],
+      ].some((beside) => !cells.has(beside.join(" ")));
+    });
+    return [thing, edge.map(([, fill]) => fill)];
+  });
+  for (const month of [0, 3, 6, 9])
+    for (let hour = 0; hour < 24; hour += 0.5)
+      for (const dark of [true, false]) {
+        const { foot, front } = sceneOf({ wide: 160, now: at(month, 0) + hour * 3_600_000, dark }),
+          land = front.flatMap(({ fill }) => (Array.isArray(fill) ? fill : [])).filter((color) => color.length === 7);
+        for (const color of new Set([foot, ...land])) {
+          if (far(mix(color, RIM, PART), color) > 34) continue;
+          for (const [thing, edge] of edges) {
+            const shows = edge.filter((fill) => far(fill, color) > 34).length / edge.length;
+            assert.ok(shows > 0.6, `${thing} in ${month} at ${hour}, ${dark ? "dark" : "light"}: ${color}, ${shows}`);
+          }
         }
       }
 });

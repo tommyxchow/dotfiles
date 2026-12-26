@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { find, findAll, host, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
 const { TownStrip, placeOf, placesOf, sayingOf } = await loadMod("tc-side/town-strip.js");
+const { tell } = await import("../../shared/tell.js"),
+  { FULL } = await loadMod("tc-side/usage-foot.js");
 const { CHARACTERS, reaches } = await import("../../shared/figure.js");
 const { HOLIDAYS } = await import("../../shared/holidays.js");
 const { Motion } = await import("../../shared/motion.js");
@@ -574,4 +576,152 @@ test("HQ's cap and the hat of any day fit where there's only the ground, whateve
       }
   }
   assert.ok(Number.isInteger(placeOf("pets")));
+});
+
+test("a walk draws whoever stands there and nothing else, holds still in a scroll or out of sight, and pointing finds one on its way", (t) => {
+  let now = NOON;
+  t.mock.method(Date, "now", () => now);
+  const pets = ["wolf", "lion", "seal", "cat"].map((wears, i) => pet(`a${i}`, "working", { wears })),
+    one = standing(pets),
+    drawn = [];
+  one.strip.moves.views.crew = { view: "crew", every: 1, there: () => true };
+  one.cx.notify = (view) => drawn.push(view ?? "all");
+  const tick = (more = {}) => one.strip.tick(one.cx, { log: [], scrolled: 0, ...more }, now),
+    goes = () => one.strip.roam.goes;
+  one.strip.said = () => new Set(["asks"]);
+  while (!goes() || !one.strip.roam.walks.size) {
+    now += 1000;
+    tick();
+    if (one.strip.roam.trick) one.strip.roam.trick = null;
+    assert.ok(now < NOON + 60 * MINUTE);
+  }
+  const [address] = one.strip.roam.walks.keys(),
+    at = () =>
+      one.strip.spot(
+        pets.find((one) => one.address === address),
+        300,
+      );
+  one.strip.peopleView = "people";
+  drawn.length = 0;
+  let was = at();
+  one.fire();
+  one.fire();
+  assert.notDeepEqual(at(), was);
+  assert.ok(drawn.length >= 2 && drawn.every((view) => view === "crew"), drawn.join());
+  one.strip.over = true;
+  one.fire();
+  assert.ok(drawn.includes("people"), "with the pointer there what it can point at goes along");
+  one.strip.over = false;
+  const face = find(one.draw(), `town-pet-${address}`);
+  assert.equal(style(face, "left"), at().left);
+  // Held up by a scroll, and on from there.
+  one.strip.scrolled = now;
+  was = at();
+  drawn.length = 0;
+  for (let i = 0; i < 5; i++) one.fire();
+  assert.deepEqual(at(), was);
+  assert.deepEqual(drawn, []);
+  now += 5000;
+  tick();
+  one.fire();
+  assert.notDeepEqual(at(), was);
+  one.strip.leave();
+  one.fire();
+  assert.equal(goes(), false, "folded away");
+});
+
+test("an animal out on the land with nothing to do sits there, one at work has its work with it, and the front is drawn last", () => {
+  const pets = ["wolf", "lion", "seal", "cat"].map((wears, i) => pet(`a${i}`, i % 2 ? "done" : "working", { wears })),
+    one = standing(pets),
+    out = pets.filter(({ address }) => one.strip.roam.at.has(address)),
+    poses = out.map((pet) => one.strip.spot(pet, 300).pose.does);
+  assert.ok(out.length >= 2);
+  assert.ok(
+    poses.every((does, i) => does === (out[i].state === "done" ? "rests" : "works")),
+    poses.join(),
+  );
+  const ups = one.strip.inView().map((pet) => one.strip.spot(pet, 300).up);
+  assert.ok(ups.findLastIndex((up) => up > 30) < ups.findIndex((up) => up < 30));
+});
+
+// Some at work with one of them on its way, `walk` or `trick`, and what draws since.
+function going(t, what, more = {}) {
+  const clock = { now: NOON };
+  t.mock.method(Date, "now", () => clock.now);
+  const pets = ["wolf", "lion", "seal", "tiger"].map((wears, i) => pet(`a${i}`, "working", { wears })),
+    one = standing(pets),
+    { strip } = one,
+    drawn = [];
+  strip.said = () => new Set(["asks"]);
+  strip.moves.views.crew = { view: "crew", every: 1, there: () => true };
+  strip.peopleView = "people";
+  one.cx.notify = (view) => drawn.push(view ?? "all");
+  const tick = () => strip.tick(one.cx, { log: [], scrolled: 0, ...more }, clock.now);
+  while (what === "walk" ? !strip.roam.walks.size : !strip.roam.trick) {
+    clock.now += 1000;
+    tick();
+    if (strip.roam.trick && what === "walk") strip.roam.trick = null;
+    if (strip.roam.walks.size && what === "trick") strip.roam.walks.clear();
+    assert.ok(clock.now < NOON + 5 * 60 * MINUTE);
+  }
+  drawn.length = 0;
+  return { one, strip, pets, drawn, clock, tick };
+}
+
+test("a draw of the sidebar in a scroll leaves one on its way where it is", (t) => {
+  const { one, strip, clock } = going(t, "walk");
+  one.fire();
+  one.fire();
+  const [address] = strip.roam.walks.keys(),
+    was = strip.roam.where(address);
+  strip.scrolled = clock.now;
+  one.draw();
+  assert.deepEqual(strip.roam.where(address), was);
+});
+
+test("once words of yours lie in a box, one on its way is where it goes to with one draw, and nobody starts", (t) => {
+  const { one, strip, drawn, tick } = going(t, "walk");
+  one.fire();
+  drawn.length = 0;
+  const boxes = globalThis[Symbol.for("tc.typing")];
+  boxes.test = { box: { input: { value: () => "half a sentence" } } };
+  t.after(() => delete boxes.test);
+  one.fire();
+  tick();
+  assert.equal(strip.roam.goes, false);
+  assert.equal(drawn.filter((view) => view === "all").length, 1);
+  drawn.length = 0;
+  for (let i = 0; i < 5; i++) one.fire();
+  assert.equal(strip.roam.goes, false);
+  assert.ok(!drawn.includes("all"));
+});
+
+test("in a window too short for the hills nobody is on the way, and nobody walks in or off as they're back", (t) => {
+  const { one, strip, pets } = going(t, "walk");
+  one.draw("pets");
+  assert.equal(strip.roam.goes, false);
+  pets.splice(0, 1, pet("new", "working", { wears: "cat" }));
+  one.draw("pets");
+  one.draw("town");
+  assert.equal(strip.roam.goes, false);
+});
+
+test("what can be pointed at is where each stands as the pointer comes, also after a trick", (t) => {
+  const { strip, drawn, one } = going(t, "trick");
+  strip.roam.trick = null;
+  strip.points(true, one.cx);
+  assert.ok(drawn.includes("people"));
+});
+
+test("with the processor full one in the middle of its trick is back on the ground with one draw, and doesn't hang there till it's free", (t) => {
+  const { one, strip, drawn, tick } = going(t, "trick");
+  one.fire();
+  one.fire();
+  drawn.length = 0;
+  tell(FULL, true);
+  t.after(() => tell(FULL, false));
+  one.fire();
+  tick();
+  assert.equal(strip.roam.goes, false);
+  assert.equal(drawn.filter((view) => view === "all").length, 1);
 });

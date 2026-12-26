@@ -6,6 +6,7 @@
 
 import { div, image, svg } from "gpui-kit";
 import { appIcon } from "./shared/app-icon.js";
+import { animal } from "./shared/animals.js";
 import { TOOLS, asleep, bodyOf, dressed, inHand, signAt, toolOf, zs } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
 import { stateMark } from "./shared/work-states.js";
@@ -75,8 +76,8 @@ export function beatOf(tool, at, late = 0) {
 
 const placed = (art, left, top, { wide, tall }) =>
   image(`mods/tc-docs/${art}.svg`).absolute().left(left).top(top).w(wide).h(tall);
-// One of them in its square, `pose` as `poseOf` says it and `beat` as `beatOf` does. Its state is at its shoulder where that asks something of you, as on Home.
-export function figure(t, pet, { does, tool }, beat = null) {
+// One of them in its square, `pose` as `poseOf` says it, or `as` one of an animal's drawings (town-roam.js), and `beat` as `beatOf` does. Its state is at its shoulder where that asks something of you, as on Home.
+export function figure(t, pet, { does, tool, as = null }, beat = null, next = []) {
   const app = pet.app?.icon ? pet.app : PLAIN,
     who = bodyOf({ ...pet, app }),
     size = sizeOf(pet),
@@ -121,7 +122,7 @@ export function figure(t, pet, { does, tool }, beat = null) {
   const body = dressed(
       t,
       who,
-      { naps: "nap", waves: "waves" }[does] ?? "stands",
+      { naps: "nap", waves: "waves" }[does] ?? ((who.animal && as) || "stands"),
       () => appIcon(app, size, t),
       size,
       today,
@@ -151,14 +152,18 @@ export function figure(t, pet, { does, tool }, beat = null) {
       )
       .child(el.absolute().left(0).top(0));
   };
-  return box
-    .children(works ? [placed(`bench-${tool}`, left, -BENCH.up, BENCH)] : [])
-    .children(face)
-    .child(div().absolute().inset_0().child(body))
-    .children(
-      !held ? [] : works && beat ? [placed(`uses-${tool}`, left + beat[0], beat[1] - BENCH.up, BENCH)] : [hand()],
-    )
-    .children([...sleeps, ...loud]);
+  return (
+    box
+      .children(works ? [placed(`bench-${tool}`, left, -BENCH.up, BENCH)] : [])
+      .children(face)
+      .child(div().absolute().inset_0().child(body))
+      .children(
+        !held ? [] : works && beat ? [placed(`uses-${tool}`, left + beat[0], beat[1] - BENCH.up, BENCH)] : [hand()],
+      )
+      .children([...sleeps, ...loud])
+      // Read by now and not seen: what it will be in as it goes on.
+      .children(who.animal ? next.map((as) => animal(who.animal, as, size).absolute().opacity(0)) : [])
+  );
 }
 
 // The colors of the rocket: each letter is a cell of 2px, and rows go from the top down.
