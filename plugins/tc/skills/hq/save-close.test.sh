@@ -119,7 +119,7 @@ expect "an error type outside the known shape reads unknown, on one line" nav-fl
   'Turn stopped on unknown, with no close: API Error: 500 Internal error'
 reset; started nav-flicker; ended "$esc"
 expect "an Esc saves a notice that says it isn't a crash" nav-flicker \
-  "Turn interrupted (user, stop), with no close. An Esc or another stop request ends a turn this way, like hq's own to redirect a worker, so it isn't a crash."
+  "Turn interrupted (user, stop), with no close. An Esc or another stop request ends a turn this way, so it isn't a crash."
 reset; started nav-flicker; ended '{"hook_event_name": "Interrupt", "source": "system", "reason": "permission_denied", "via": "terminal"}'
 expect "a permission denial's notice says the worker may be blocked" nav-flicker \
   "Turn interrupted (system, permission_denied), with no close. A permission denial, a hook, or a service stopped it, so it may be blocked: read its screen."
@@ -170,7 +170,7 @@ expect "an unread close is kept below the notice" nav-flicker \
   "$(printf 'Turn stopped on rate_limit, with no close: API Error: Rate limit reached (429 Too Many Requests)\n\nThe close before it, still unread:\n%s' "$close_plain")"
 ended "$esc"
 expect "a second stop replaces the notice and keeps the unread close" nav-flicker \
-  "$(printf "Turn interrupted (user, stop), with no close. An Esc or another stop request ends a turn this way, like hq's own to redirect a worker, so it isn't a crash.\n\nThe close before it, still unread:\n%s" "$close_plain")"
+  "$(printf "Turn interrupted (user, stop), with no close. An Esc or another stop request ends a turn this way, so it isn't a crash.\n\nThe close before it, still unread:\n%s" "$close_plain")"
 reset; started nav-flicker; ended "$rate_limit"; stop "$close_plain"
 expect "a real close after a stop replaces the notice" nav-flicker "$close_plain"
 

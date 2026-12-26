@@ -66,10 +66,9 @@ if [ "$event" = StopFailure ] || [ "$event" = Interrupt ]; then
     # A rewind or an edited prompt starts the next turn at once.
     [ "$reason" = rewind ] && exit 0
     notice="Turn interrupted ($source, $reason), with no close."
-    # Only a person's or another session's stop request is an Esc, like hq's
-    # own to redirect a worker. A denial or a system stop leaves it blocked.
+    # Only a person's or another session's stop request is an Esc. A denial or a system stop leaves it blocked.
     if [ "$reason" = stop ] && [ "$source" != system ]; then
-      notice="$notice An Esc or another stop request ends a turn this way, like hq's own to redirect a worker, so it isn't a crash."
+      notice="$notice An Esc or another stop request ends a turn this way, so it isn't a crash."
     else
       notice="$notice A permission denial, a hook, or a service stopped it, so it may be blocked: read its screen."
     fi
