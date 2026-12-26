@@ -16,6 +16,20 @@ mkdir -p ~/.config && echo '{ "cloud": "claude" }' >~/.config/cloud-sessions.jso
 
 A change counts from the next start. Where the cloud is off, the sidebar's Cloud group and HQ's wait say nothing, also of a session that was running when it was turned off. That session goes on by itself, on its own page.
 
+## Where work runs
+
+The order is the same on Windows and a Mac: the cloud wherever this computer has one, GitHub Actions for whole test runs, and this computer only for what needs it. In a personal repo nobody has to ask me first. A session without HQ can offer a long task to the cloud by the same rule.
+
+| The work | With a cloud | Where the cloud is off |
+| --- | --- | --- |
+| **A task that needs only the repo**, like code, text, a panel's looks, or a second look at a day's work | Cloud | This computer |
+| **A whole test run** | GitHub Actions | GitHub Actions |
+| **This computer's own files, `~/docs`, a device, emulator or simulator** | This computer | This computer |
+| **A graphics card, how smooth something feels, what Windows or macOS does its own way** | This computer | This computer |
+| **Landing the cloud's finished branches**, one session at a time, **and putting work live** | This computer | This computer |
+
+Another system in the file takes Claude's place in the middle column. How many sessions run here follows `start-worker.sh`, which looks at the computer's processor and memory before each start.
+
 ## Plug in another system
 
 `start` and `list` are each a program and its words, as a list. No shell reads them, so write a script as `["bash", "/full/path/start.sh"]` and give full paths, with forward slashes on Windows too. There, name Git's own `C:/Program Files/Git/bin/bash.exe`, since plain `bash` can be the one of WSL. Both run in your home folder.
