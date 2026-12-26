@@ -1,1 +1,1 @@
-{"at":1798282276395,"step":"build","since":1798282276395,"done":["plan"],"waits":false,"says":"Fixing the findings one at a time, each with a test that failed first"}
+{"at":1798283057258,"step":"build","since":1798282276395,"done":["plan"],"waits":false,"says":"all ten are fixed, looking at them in the window before the review"}
