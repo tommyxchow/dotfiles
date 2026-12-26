@@ -175,7 +175,8 @@ if [ "$1" = changed ]; then
   n=${part#*/}
   [ -z "$tests" ] || tests=$(timed <<<"$tests" | part=$((n + 1 - ${part%/*}))/$n share node)
   # Unquoted, a file each, as with `node` above.
-  [ -z "$tests" ] || nodes --test-concurrency=8 --test-reporter=dot $tests >"$out/node.log" 2>&1 &
+  [ -z "$tests" ] || nodes --test-concurrency=8 --test-reporter=dot --test-reporter-destination=stdout \
+    --test-reporter=tap --test-reporter-destination="$out/node.tap" $tests >"$out/node.log" 2>&1 &
   node_run=$!
 elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
   changed=$(git diff --name-only "$BEFORE" HEAD)
@@ -224,6 +225,15 @@ good=
 if [ -n "$node_run" ]; then
   wait "$node_run" || good=
   [ ! -s "$out/node.log" ] || cat "$out/node.log"
+  # The dots say only "test failed" of a file that died, so its exit code, its signal and the last it wrote come from here.
+  [ ! -s "$out/node.tap" ] || awk '
+    /^not ok / { its = $0; sub(/^not ok [0-9]* - /, "", its) }
+    /^# / && !/^# (Subtest: |tests |suites |pass |fail |cancelled |skipped |todo |duration_ms )/ && !/^# *[0-9]+: / { last[++n] = $0 }
+    /^  exitCode: / { code = $2 }
+    /^  signal: / {
+      print its " died with exit code " code ", signal " $2 ". The last it wrote:"
+      for (i = n > 12 ? n - 11 : 1; i <= n; i++) print "  " last[i]
+    }' "$out/node.tap"
   if [ -n "$code" ]; then
     good=
     cat "$out/code.log"

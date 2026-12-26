@@ -109,6 +109,12 @@ for what in node changed; do
   ends || fail "$what: what they started ends with them"
 done
 git rm -qf a/spins.test.mjs a/open.test.mjs
+# A file that dies, as one that's out of memory does.
+printf 'import test from "node:test";\ntest("lives", () => {});\nsetTimeout(() => { process.stderr.write("why it died\\n"); process.exit(7); }, 50);\nawait new Promise(() => {});\n' >a/dies.test.mjs; git add a
+out=$(bash "$run" changed) && fail "a Node test file that dies fails the run"
+grep -q 'dies.test.mjs died with exit code 7, signal ~\. The last it wrote:$' <<<"$out" && grep -qx ' *# why it died' <<<"$out" || fail "and it says how it died, and what of"
+! grep -q 'sum.test.mjs died' <<<"$out" || fail "and says that of no file whose test only failed"
+git rm -qf a/dies.test.mjs
 git rm -qf a/two.test.mjs a/three.test.mjs a/four.test.mjs
 git commit -qam red && git update-ref refs/remotes/origin/main HEAD
 mkdir a/shared
