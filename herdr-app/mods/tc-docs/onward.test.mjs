@@ -553,6 +553,20 @@ test("once all of the last doc has gone, Close is where Next was: it goes back t
   assert.equal(p.title(), "Three");
 });
 
+test("a pinned doc has no Close at its foot, and once all of it has gone the button there goes back and leaves its tab", async () => {
+  const p = await open({ docs: { three: DOCS.three, read: "# Read\n\nNothing to do.\n" }, first: "read" });
+  assert.ok(p.at("close-doc"));
+  p.docs.runCommand(`pin=${key("read")}`, p.cx);
+  assert.equal(p.at("close-doc"), null);
+  p.docs.show(key("three"), p.cx);
+  p.docs.runCommand(`pin=${key("three")}`, p.cx);
+  await p.click("recommend");
+  await p.click("answers-send");
+  assert.equal(p.says("close-doc"), "Back");
+  await p.click("close-doc");
+  assert.deepEqual([p.title(), p.tabs().toSorted()], ["Read", ["read", "three"]]);
+});
+
 test("Close goes past a doc that has closed since, to the list where nothing else is open", async () => {
   const p = await open({ docs: { three: DOCS.three, read: "# Read\n\nNothing to do.\n" }, first: "read" });
   p.docs.show(key("three"), p.cx);

@@ -182,7 +182,15 @@ export const docTabRows = ({ key, pinned, pane }) => {
   const press = (command) => () => run(`tc-docs.to=${pane} press=${command}=${key}`);
   return [
     { id: "doc-pin", label: pinned ? UNPIN : "Pin", icon: pinned ? "pin-off" : "pin", go: press("pin") },
-    { id: "doc-close", label: "Close tab", icon: "x", line: true, go: press("close") },
+    // A pinned one stays until it's unpinned.
+    {
+      id: "doc-close",
+      label: "Close tab",
+      icon: "x",
+      line: true,
+      go: press("close"),
+      ...(pinned && { off: true, hint: "pinned" }),
+    },
   ];
 };
 

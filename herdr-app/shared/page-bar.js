@@ -17,7 +17,7 @@ import { textPx } from "./lines.js";
 import { landingSlot } from "./landing.js";
 import { ICON, ROW, TEXT, UI_FONT, dress, liftedTab, lookOf, nested, raised } from "./look.js";
 import { Menu } from "./menu.js";
-import { Motion, NO_FILL, lit, swap } from "./motion.js";
+import { Motion, NO_FILL, isStill, lit, swap } from "./motion.js";
 import { BAR, PAGES, aloneShown, pageIn, pageOf, stillThere } from "./pages.js";
 import { menuTall, openMenu } from "./open-menu.js";
 import { active, isMany, only, showOnly } from "./projects.js";
@@ -89,6 +89,8 @@ const ALL = "All projects",
   PROJECT = 160; // The most of a project's name the header has.
 // How far the end of the button for a doc's sections is from the row's, so their list opens under it: where the page is and the doc's menu are after it.
 const HALF = TOOL + APART; // The × of a half.
+/** @type {Transition} */
+const NUDGE = { duration: 60, easing: "ease-out" };
 const PAGES_WIDE = 168, // The menu of pages,
   CLOSED_WIDE = 320; // and with the docs you closed under them: about 40 letters of a title, how much is left, and when it closed.
 // Whether Next has its place: with other docs open, also over the only one that needs you, so going to another moves nothing.
@@ -179,6 +181,7 @@ export class PageBar {
     this.middle = null; // The tab the middle button went down on.
     this.pressedPin = null; // The pin just pressed, as { key, spot, off, inside, movedAt }, until the pointer has been off it for a moment.
     this.lastPin = this.pinDown = null; // The one the last press was on, by its doc, and the one this press is on.
+    this.nudged = null; // The pinned tab whose pin is on its way to one side, as { key, px }.
     this.openedAt = null; // When the menu of pages opened, while it's open.
     this.width = 0;
     this.room = 0;
@@ -555,6 +558,7 @@ export class PageBar {
       wide = (doc) => (title ? Math.min(room, wants(doc) + (solo && !doc.asks ? ARROW : 0)) : strip.wide(doc.key));
     // Each press gives its own `cx`: Herdr refuses the draw's by then, and the press ended there, so it took a second one.
     const go = (command, doc, cx) => {
+      if (command === "close" && doc.kept) return this.nudge(doc.key, cx); // The page would leave it open too (`closeByHand`).
       asks.close(cx);
       this.press(`${command}=${doc.key}`);
       if (command === "close") {
@@ -831,6 +835,15 @@ export class PageBar {
     cx.notify();
   }
 
+  // A pinned tab stays until it's unpinned, and its pin says so to a press that would have closed it: a step to one side, one to the other, and back.
+  nudge(key, cx, /** @type {number[]} */ [px, ...then] = [-2, 2, 0]) {
+    if (isStill()) return;
+    this.nudged = px ? { key, px } : null;
+    this.strip.pressed();
+    cx.notify();
+    if (then.length) cx.timer.after(NUDGE.duration, (cx) => this.nudge(key, cx, then));
+  }
+
   // Pins a doc's tab, which stays then, and unpins it.
   pin(t, doc, plain = false) {
     const { key, on, kept } = doc,
@@ -848,6 +861,12 @@ export class PageBar {
         .child(svg(kept ? held : free).size(12));
     return (
       lit(t, id, h_flex(), { radius: nested(lookOf(t).corner, spot === "end" ? 4 : 2) })
+        .when(Boolean(kept), (e) =>
+          e
+            .relative()
+            .left(this.nudged?.key === key ? this.nudged.px : 0)
+            .transition("left", NUDGE),
+        )
         .size(spot === "end" ? 20 : PINNED)
         .flex_none()
         .items_center()

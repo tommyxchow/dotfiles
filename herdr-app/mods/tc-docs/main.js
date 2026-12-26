@@ -2105,8 +2105,10 @@ export default class Docs extends View {
     sayOpened(key);
     this.sync();
   }
+  // What every press that closes a doc comes to. A pinned one stays until you unpin it, so no slip closes it, but for one whose file is gone.
   // Says so when what you wrote in it hasn't gone, since a tab that closes over it looks as if it took it along.
   closeByHand(key, cx) {
+    if (isKeptTab(key) && (this.doc(key) || !this.docs)) return;
     this.close(key, cx);
     const doc = this.doc(key),
       says = doc && this.keptIn(doc);
@@ -2736,11 +2738,14 @@ export default class Docs extends View {
 
   // Where nothing is left to go on to: closes the doc, and goes back to where you came from. Null while it still asks for something. What you
   // haven't sent is kept, and `closeByHand` says so. `quiet` is for a doc that never asked, which has it all along, so the bar stays as it is.
+  // A pinned doc stays open, so there it only goes back, and only once you've answered: Back is in the row over the page as you read.
   wayOut(t, doc, quiet = false) {
-    if (needsYou(doc, this.kept())) return null;
+    const stays = isKeptTab(doc.key);
+    if (needsYou(doc, this.kept()) || (stays && quiet)) return null;
     // It can come up right where Send was, so the second press of a double click there isn't one on it.
     const press = this.answers.turns((cx) => this.closeToBack(doc, cx)),
-      px = Math.ceil(textPx("Close", TEXT_PX) * 1.04);
+      label = stays ? "Back" : "Close",
+      px = Math.ceil(textPx(label, TEXT_PX) * 1.04);
     // There for as long as you read, it's as quiet as Comment at the bar's other end, with a line before it.
     return quiet
       ? {
@@ -2760,7 +2765,7 @@ export default class Docs extends View {
             ),
           wide: 9 + FLOAT_GAP + px + 20,
         }
-      : { el: solidButton("close-doc", "Close", t, press), wide: Math.max(72, px + 26) };
+      : { el: solidButton("close-doc", label, t, press), wide: Math.max(72, px + 26) };
   }
   closeToBack(doc, cx) {
     const to = this.past.findLast(
