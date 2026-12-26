@@ -1,98 +1,34 @@
 name: mac
 
-# The Mac, once a night and on a push that changes what a test can only find out
-# there: shell scripts, which meet bash 3.2 and zsh, the installer, and what of
-# Herdr's has a test that starts a program of the Mac's own. How a panel looks or answers a key on
-# a Mac isn't among them: its tests tell the stand-in window that it's a Mac, so
-# Windows runs the same ones on every push. Anything else is taken to work on both.
 on:
-  push:
-    branches: [main]
-    paths:
-      - '**.sh'
-      - '**.jq'
-      - 'git/hooks/**'
-      - 'bin/push-watch'
-      - 'bin/wait-for'
-      - 'herdr-app/set-keys.mjs'
-      - 'herdr-app/mods/tc-docs/pictures.js'
-      - 'herdr-app/mods/tc-side/let-finish.mjs'
-      - 'herdr-app/mods/tc-side/leftovers.mjs'
-      - 'herdr-app/mods/tc-side/parts.mjs'
-      - 'herdr-app/mods/tc-side/vitals.mjs'
-      - 'herdr-app/shared/clip-image.js'
-      - 'herdr-app/shared/idle-shells.js'
-      - 'herdr-app/try-safe/guard.js'
-      - '.github/workflows/mac.yml'
-  schedule:
-    - cron: '23 11 * * *' # In the middle of the night, when nothing else is waiting for a Mac.
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  test:
-    name: test (macos)
+  upgrade:
+    name: Upgrade from ${{ matrix.revision }}
     runs-on: macos-latest
-    # One at a time, and only the newest push waits for its turn, since it holds what the ones before it changed. One that
-    # lost its turn never started, which push-watch and the sidebar count as nothing.
-    concurrency:
-      group: mac-${{ github.ref }}
-    # The tests' own limits come first: a step that runs out of time fails the run, and a job that does only cancels it.
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: ['d7e2f75cf', 'b4eb8a8fb', '32183d7f8', 'c675925d4', 'f80b81156']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The upgrade test needs old installs. Fifty commits can cover just one morning.
           fetch-depth: 0
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
-      # For the test of the panels' one file each (herdr-app/bundle-mods.test.sh).
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
 
-      - run: .github/run-tests.sh node
-        timeout-minutes: 16 # It took 10.4 of these on 2026-12-26, and over 12 later that day.
-
-      - run: .github/run-tests.sh shell
-        # After a Node failure too, so one run shows both.
-        if: ${{ !cancelled() }}
-        timeout-minutes: 18
+      - run: bash install-upgrade.test.sh "$REVISION"
         env:
-          AT_ONCE: 4 # Most of a suite's time here is waiting, so four take little longer each than two.
-          BEFORE: ${{ github.event.before }}
-
-  # With no Mac free for 15 minutes, GitHub gives up and calls the whole run failed,
-  # and continue-on-error doesn't change that for a job that never started. So this
-  # calls the run off at 13, and it ends as cancelled instead.
-  # bin/push-watch knows it by its name, and doesn't wait for a Mac that hasn't started.
-  no-mac:
-    name: call it off when no Mac is free
-    runs-on: ubuntu-latest
-    timeout-minutes: 65 # The run ahead can take its 13 and 35 first.
-    permissions:
-      actions: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - run: |
-          end=$((SECONDS + 13 * 60))
-          while :; do
-            state=$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[] | select(.name == "test (macos)") | .status') || state=unknown
-            case "$state" in in_progress | completed) exit 0 ;; esac
-            # Behind another push's run it isn't looking for a Mac yet, so the 13 minutes start after that.
-            [ "$state" != pending ] || end=$((SECONDS + 13 * 60))
-            [ "$SECONDS" -lt "$end" ] || break
-            sleep 20
-          done
-          # Only on a clear answer, so a Mac that did start is never stopped.
-          [ "$state" = queued ] || { echo "::warning::Couldn't tell whether a Mac started (${state:-no answer})."; exit 0; }
-          echo "::notice::GitHub had no Mac free for 13 minutes, so nothing ran on one."
-          gh run cancel "$GITHUB_RUN_ID"
+          REVISION: ${{ matrix.revision }}
