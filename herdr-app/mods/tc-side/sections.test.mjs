@@ -3020,7 +3020,8 @@ test("picks go to HQ as one message, then the questions leave the list and stop 
 
 // The Inbox as it moves, on a clock of its own: `later` passes some of it, and `says` is each row in the list, with "+" where it shows its check.
 async function moving(t, more = {}, width = 362) {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  // At noon, since what is set aside comes back at 5am, which could pass in the middle of a test.
+  t.mock.timers.enable({ apis: ["Date"], now: new Date().setHours(12, 0, 0, 0) });
   const page = await sidebar(
       width,
       { hc: async () => ({ code: 0, stdout: "", stderr: "" }), shared: { "tc.docs.needs": needs }, ...more },
