@@ -10,6 +10,7 @@ import { panes, spaces } from "./one-read.js";
 import { iconButton, shortButton, toggleButton } from "./buttons.js";
 import { changeKey, changedDot } from "./changed.js";
 import { PLACES, amongMany, closeHalf, onHalf, placeOf, usual, whyNot } from "./docs-open.js";
+import { fieldDoor } from "./field.js";
 import { figures, figuresPx } from "./figures.js";
 import { earlier, sizeAs } from "./carry-on.js";
 import { agoShort, count } from "./format.js";
@@ -23,7 +24,8 @@ import { menuTall, openMenu } from "./open-menu.js";
 import { active, isMany, only, showOnly } from "./projects.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { at } from "./shapes.js";
-import { findKey, isKept } from "./shortcut.js";
+import { SEARCH } from "./search.js";
+import { findKey, isKept, searchTip } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
 import { TabDrag } from "./tab-drag.js";
 import { isCut, namePx, tabName } from "./tab-name.js";
@@ -45,6 +47,10 @@ const needing = (many) => count(many, "doc needs you", "docs need you");
 const ROOMY = 1000,
   BARE = 390,
   TIGHT = 560;
+// The search in Home's row: as wide as its words and its keys need, without the keys under KEYED, and its icon under TIGHT.
+const FINDS = "Search requests, docs and agents",
+  FINDS_WIDE = 356,
+  KEYED = 800;
 const GAP = 4; // Between two open docs.
 // Before the first button and after the last, as much as is over and under them. It also puts the × of a half right under the window's.
 const END = 3;
@@ -228,47 +234,54 @@ export class PageBar {
       !tabs || width < TIGHT || open.length < 2
         ? 0
         : 3 * TOOL - 2 + (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
-    const row = h_flex()
-      .flex_1()
-      .min_w(0)
-      // It's as tall as a tab, so it would cut the shadow of a lifted one.
-      .when(!this.drag.isUp, (e) => e.overflow_hidden())
-      .gap(2)
-      .items_center()
-      .child(tool("back", glyph("arrow-left"), toList ? "Back to all docs" : "Back", "back", { off: !back }))
-      // There with nowhere to go too, dimmed as Back is, so the row never shifts under the pointer.
-      .child(tool("forward", glyph("arrow-right"), "Forward", "forward", { off: !forward }))
-      .child(this.name(t, page, Boolean(doc), (Boolean(doc) || tabs) && width < ROOMY, bar))
-      .children(
-        [changedDot(t, PAGE_PARTS[page.id] ?? page.id)].filter(Boolean).map((dot) =>
+    const start = [
+        tool("back", glyph("arrow-left"), toList ? "Back to all docs" : "Back", "back", { off: !back }),
+        // There with nowhere to go too, dimmed as Back is, so the row never shifts under the pointer.
+        tool("forward", glyph("arrow-right"), "Forward", "forward", { off: !forward }),
+        this.name(t, page, Boolean(doc), (Boolean(doc) || tabs) && width < ROOMY, bar),
+        ...[changedDot(t, PAGE_PARTS[page.id] ?? page.id)].filter(Boolean).map((dot) =>
           div()
             .flex_none()
             .ml(DOT_GAP)
             .mr(DOT_GAP + 6)
             .child(dot),
         ),
-      )
-      .when(hasProjects && !tabs, (e) => e.child(this.project(t)))
-      .child(tabs ? this.docs(t, open, cx) : div().flex_1())
-      .child(
-        h_flex()
-          .id("doc-tools")
-          .flex_none()
-          .gap(2)
-          .ml(APART)
-          .items_center()
-          .justify_end()
-          .min_w(least)
-          .when(hasProjects && tabs, (e) => e.child(this.project(t)))
-          // Not while the list is beside the text.
-          .when(doc?.contents != null && !doc.beside, (e) =>
-            e.child(tool("contents", glyph("list"), "On this page", "contents", { on: doc.contents })),
-          )
-          .child(this.place(t, split ?? "beside"))
-          .when(Boolean(doc), (e) => e.child(this.more(t, doc)))
-          // Next is last, so it's under the pointer again on the next doc, whatever tools that one has.
-          .when(Boolean(pile && doc), (e) => e.child(this.needing(t, pile, width, half, nextStays(bar)))),
-      );
+        ...(hasProjects && !tabs ? [this.project(t)] : []),
+      ],
+      ends = h_flex()
+        .id("doc-tools")
+        .flex_none()
+        .gap(2)
+        .ml(APART)
+        .items_center()
+        .justify_end()
+        .min_w(least)
+        .when(hasProjects && tabs, (e) => e.child(this.project(t)))
+        // Not while the list is beside the text.
+        .when(doc?.contents != null && !doc.beside, (e) =>
+          e.child(tool("contents", glyph("list"), "On this page", "contents", { on: doc.contents })),
+        )
+        .child(this.place(t, split ?? "beside"))
+        .when(Boolean(doc), (e) => e.child(this.more(t, doc)))
+        // Next is last, so it's under the pointer again on the next doc, whatever tools that one has.
+        .when(Boolean(pile && doc), (e) => e.child(this.needing(t, pile, width, half, nextStays(bar))));
+    const row = h_flex()
+      .flex_1()
+      .min_w(0)
+      // It's as tall as a tab, so it would cut the shadow of a lifted one.
+      .when(!this.drag.isUp, (e) => e.overflow_hidden())
+      .gap(2)
+      .items_center();
+    if (page.id === "home" && width >= TIGHT) {
+      // Its two ends take the same room, so the search is in the middle of the page till one of them needs more.
+      const end = () => h_flex().flex_1().gap(2).items_center();
+      row.child(end().children(start)).child(this.finds(t, width)).child(end().justify_end().child(ends));
+    } else
+      row
+        .children(start)
+        .child(tabs ? this.docs(t, open, cx) : div().flex_1())
+        .children(page.id === "home" ? [this.finds(t, width)] : [])
+        .child(ends);
     // An even line height, or the words sit a pixel above their icons.
     return (
       h_flex()
@@ -310,6 +323,20 @@ export class PageBar {
           ),
         )
     );
+  }
+
+  // Home is where you look for what you asked, so the search over the whole window has a box here that says what it finds. It's a door to that
+  // search and none of its own, so typing is the same wherever you started. The sidebar's stays an icon, where a box had no room (82d in docs/design-picks.md).
+  finds(t, width) {
+    const go = () => run(SEARCH.name, SEARCH.args),
+      tip = searchTip();
+    if (width < TIGHT) return iconButton("home-search", `${OWN}/search.svg`, true, t, go, tip);
+    const keyed = width >= KEYED;
+    return fieldDoor(t, "home-search", FINDS, keyed ? tip.keys.join(" ") : "", go)
+      .h(ROW - 4) // Its line is clear of the one over the row.
+      .w(FINDS_WIDE)
+      .flex_shrink(1)
+      .map(keyed ? (e) => e : tipOn(t, "home-search", tip));
   }
 
   // How many docs need you, which opens the pile of them, each with why it's where it is, and Next. Its rows stay as they were

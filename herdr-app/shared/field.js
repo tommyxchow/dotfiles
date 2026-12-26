@@ -39,6 +39,23 @@ const box = (t, id) =>
     .bg(lookOf(t).field);
 const glass = (color) => svg("mods/tc-docs/search.svg").size(ICON).flex_none().text_color(color);
 
+// The same box as a door: a press goes to where you type. `words` say what's found there, and `keys` what opens it as well.
+export const fieldDoor = (/** @type {Theme} */ t, id, words, keys, go) => {
+  const { fieldOver, fieldLine, fieldLineOver, faint } = lookOf(t);
+  return box(t, id)
+    .min_w(0)
+    .border_color(fieldLine)
+    .cursor_pointer()
+    .hover((s) => s.border_color(fieldLineOver).bg(fieldOver))
+    .accessibility_label(words)
+    .text_size(TEXT)
+    .text_color(faint)
+    .on_click(go)
+    .child(glass(faint))
+    .child(div().flex_1().min_w(0).truncate().child(words))
+    .when(Boolean(keys), (e) => e.child(div().flex_none().child(keys)));
+};
+
 // `input` is its InputState and `focused` whether it has the keyboard. `note` is a word on what was found,
 // drawn at the end, and `clear`, given once there's something to clear, empties the box and leaves the keyboard in it.
 // `search` off leaves out the icon, for a box that takes a name. `folds` is for one that's gone once it's cleared (fold-field.js).
