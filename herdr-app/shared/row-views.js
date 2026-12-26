@@ -96,6 +96,10 @@ export function onView(cx) {
   return run;
 }
 
+// Whether the pointer is on something in it, or in a row of its own.
+const isUnder = ({ motion }) =>
+  Boolean(motion?.over.size) || [...(motion?.rows?.views.values() ?? [])].some((own) => isUnder(own));
+
 const boxOf = (id, { entity }) => v_flex().id(`view-${id}`).relative().flex_none().child(entity);
 
 // One view's rows. It draws itself in `drawing`, and each row through `row`.
@@ -109,6 +113,9 @@ export class RowViews {
     this.apart = new Set();
     this.keeps = new Set(keeps);
     this.ids = []; // What the last draw had.
+    this.as = null;
+    this.together = new Set();
+    this.asNew = false;
   } // By a row's id: { entity, draw, list }, and what the last whole draw drew.
 
   // Makes the views of the kept ones before the first draw, from where a view can be made, like `init`. Otherwise that draw has all of them
@@ -132,13 +139,20 @@ export class RowViews {
   // So does every such row from when `full()` says that this draw has taken long enough. In a list with no `full` of its own any row
   // does from when Herdr would soon cut the draw off, with no room where it says no height: views are made only after a whole draw, so one
   // that's cut off would never get shorter.
-  drawing(cx, draw, { most = Infinity, full = null } = {}) {
+  // `as` is for a page of a few large parts: its size and whatever else all of them go by, as one string. While that's the same they always come
+  // a few at a time (`redraw`), since Herdr has a panel drawn whole for much that's no news to any of them.
+  // `together` names the parts that then come in one frame with the first, where the page draws something over them that goes with what they show.
+  drawing(cx, draw, { most = Infinity, full = null, as = null, together = [] } = {}) {
     this.now = new Map();
     this.stays = new Set();
     this.apart = new Set(); // Those with a view that this draw doesn't show in it.
     this.left = most;
     this.full = full;
     this.colors = JSON.stringify(theme()); // Part of every row's look.
+    const now = as && `${this.colors} ${as}`;
+    this.asNew ||= now !== this.as; // Until they're told, which can be after another draw. So for these too.
+    for (const id of together) this.together.add(id);
+    this.as = now;
     const el = draw();
     this.draws = this.now;
     this.ids = [...this.now.keys()];
@@ -297,15 +311,23 @@ export class RowViews {
     this.redraw(again, cx);
     if (made) asksFor("rows that are new", cx);
   }
-  // Home's parts take 33ms together, so for news of a session they come a few at a time, each group in a frame of its own. What you pressed has them all
-  // at once, since what moves in one can go with what moves in another.
+  // Home's parts take 33ms together, so they come a few at a time, each group in a frame of its own, and the one under the pointer first: what you
+  // press is in it, and shows in one short frame. Rows do so only for news of a session, since what moves in one can go with what moves in another.
   redraw(again, cx) {
     const groups = [[]],
-      said = justSaid();
+      { together, asNew } = this,
+      isFirst = (own) => together.has(own.id),
+      rank = (own) => (isUnder(own) ? 2 : Number(isFirst(own))),
+      said = justSaid(),
+      isApart = (own) => (this.as === null ? said || own.list?.motion.forNews : !asNew);
+    if (this.as !== null && !asNew) again.sort((a, b) => rank(b) - rank(a));
+    // Those that had no time in this draw come in the one that goes on from it.
+    this.asNew &&= this.stays.size > 0;
+    this.together = new Set([...together].filter((id) => this.stays.has(id)));
     let ms = 0;
     for (const own of again) {
       const { took = 0 } = own.motion ?? {};
-      if (ms && ms + took > A_GROUP_MS && (said || own.list?.motion.forNews)) {
+      if (ms && ms + took > A_GROUP_MS && !isFirst(own) && isApart(own)) {
         groups.push([]);
         ms = 0;
       }

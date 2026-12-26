@@ -48,13 +48,17 @@ function list(ids, inList = []) {
     views,
     told,
     drew,
-    draw: () =>
-      views.drawing(cx, () => {
-        const t = Object.assign(Object.create(theme()), motion.on(theme(), cx));
-        return div().children(
-          it.ids.map((id) => (it.inList.includes(id) ? row(t, id) : views.row(t, id, (t) => row(t, id)))),
-        );
-      }),
+    draw: (how) =>
+      views.drawing(
+        cx,
+        () => {
+          const t = Object.assign(Object.create(theme()), motion.on(theme(), cx));
+          return div().children(
+            it.ids.map((id) => (it.inList.includes(id) ? row(t, id) : views.row(t, id, (t) => row(t, id)))),
+          );
+        },
+        how,
+      ),
     pass: (ms) => {
       const until = now + ms;
       for (;;) {
@@ -527,6 +531,93 @@ test("a row that fails on what an older copy handed on shows nothing for a momen
   const el = draw();
   for (const run of waits.splice(0)) run(cx);
   assert.equal(text(el), "read again");
+});
+
+test("the parts of a page always come a few at a time, the one under the pointer first, and all at once in another size", () => {
+  const it = list(["a", "b", "c", "d"]),
+    parts = (as) => {
+      it.told.length = 0;
+      for (const own of it.views.views.values()) own.motion.took = 8;
+      it.draw({ as });
+      it.pass(0);
+      return it.told.splice(0).join("");
+    },
+    later = (ms) => (it.pass(ms), it.told.splice(0).join(""));
+  parts("wide"); // Each has its view by now.
+  assert.equal(parts("wide"), "a");
+  assert.equal(later(60), "b");
+  assert.equal(later(60), "c");
+  assert.equal(later(60), "d");
+  it.views.views.get("c").motion.over.add("a button");
+  assert.equal(parts("wide"), "c", "what you pressed is in that one");
+  assert.equal(later(180), "abd");
+  it.views.views.get("c").motion.over.clear();
+  it.views.views.get("d").motion.rows = { views: new Map([["a row in it", { motion: { over: new Set(["it"]) } }]]) };
+  assert.equal(parts("wide"), "d", "or in a row of it");
+  later(180);
+  assert.equal(parts("narrow"), "abcd", "one that waited would have the old width");
+  assert.equal(parts("narrow").length, 1);
+  later(180);
+  globalThis.tcLists.saidAt = Date.now();
+  try {
+    assert.equal(parts("wide"), "abcd", "also right after a session changed");
+  } finally {
+    delete globalThis.tcLists.saidAt;
+  }
+});
+
+test("parts a page draws something over come together, right after the one under the pointer or with it", () => {
+  const it = list(["a", "b", "c", "d"]),
+    parts = (together) => {
+      it.told.length = 0;
+      for (const own of it.views.views.values()) own.motion.took = 8;
+      it.draw({ as: "wide", together });
+      it.pass(0);
+      return it.told.splice(0).join("");
+    };
+  parts();
+  assert.equal(parts(["b", "d"]), "bd");
+  it.pass(180);
+  it.views.views.get("c").motion.over.add("a button");
+  assert.equal(parts(["b", "d"]), "cbd");
+  it.pass(180);
+  assert.equal(parts(), "c", "only for that draw");
+  it.pass(180);
+  // Another draw before they're told takes nothing back.
+  it.told.length = 0;
+  for (const own of it.views.views.values()) own.motion.took = 8;
+  it.draw({ as: "wide", together: ["b", "d"] });
+  it.draw({ as: "wide" });
+  it.pass(0);
+  assert.match(it.told.splice(0).join(""), /^cbd/);
+});
+
+test("parts left for the next draw in another size, as time ran out, still come at once there", () => {
+  const it = list(["a", "b", "c", "d"]),
+    { views } = it,
+    parts = (as, left = []) => {
+      it.told.length = 0;
+      for (const own of views.views.values()) own.motion.took = 8;
+      views.drawing(
+        it.cx,
+        () => {
+          const t = Object.assign(Object.create(theme()), it.motion.on(theme(), it.cx));
+          return div().children(
+            it.ids.map((id) => (left.includes(id) ? views.still(id) : views.row(t, id, () => div().child(id)))),
+          );
+        },
+        { as },
+      );
+      it.pass(0);
+      return it.told.splice(0).join("");
+    };
+  parts("wide");
+  it.pass(180);
+  for (const own of views.views.values()) text(own.entity); // Drawn, as each is by now.
+  assert.equal(parts("narrow", ["b", "c", "d"]), "a");
+  assert.equal(parts("narrow", ["a"]), "bcd");
+  assert.equal(parts("narrow"), "abcd", "the last of that round");
+  assert.equal(parts("narrow"), "a");
 });
 
 test("they come a few at a time too when a session just changed and Herdr had the page draw by itself", (t) => {

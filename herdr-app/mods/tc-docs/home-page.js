@@ -749,7 +749,10 @@ export class HomePage {
   // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, chip, show(id), actionOn(path), follow(link) }, where `top` is
   // how far under the bar a page starts and `docs` every doc, or null until they've been read, `cheer()` the line under an all clear, `chip(t, doc)` says what kind one is, and `looking` whether the page is on screen in the window in front.
   draw(t, id, page, cx) {
-    return this.views.drawing(cx, () => this.round.draw(cx, () => this.whole(t, id, page, cx)));
+    return this.views.drawing(cx, () => this.round.draw(cx, () => this.whole(t, id, page, cx)), {
+      as: [id, page.width, page.height, settings().zoom].join(" "),
+      together: id === HOME ? this.rings.changed() : [],
+    });
   }
   whole(
     t,

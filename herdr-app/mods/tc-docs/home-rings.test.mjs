@@ -85,6 +85,23 @@ test("while a part's rows fold, or one's height isn't known yet, its rings hold 
   assert.deepEqual(page({ unknown: true }).keys(), ["group"], "only in that part");
 });
 
+test("it says once in which parts a ring came or went, since each shows its still mark in the ring's place", () => {
+  const { it, rings } = page();
+  assert.deepEqual(rings.changed(), ["needs", "asked"]);
+  assert.deepEqual(rings.changed(), []);
+  rings.press({ timer: { after() {} } });
+  assert.deepEqual(rings.changed(), ["needs", "asked"]);
+  rings.letGo();
+  it.from = 240; // The upper one in what needs you is under the bar by now.
+  rings.look();
+  assert.deepEqual(rings.changed(), ["needs", "asked"]);
+  it.from = 0;
+  rings.look();
+  assert.deepEqual(rings.changed(), ["needs"]);
+  rings.on = rings.on.map((ring) => ({ ...ring, up: ring.up + 20 }));
+  assert.deepEqual(rings.changed(), [], "one that only moved is the page's alone");
+});
+
 test("a press holds the rings in their lines until what it opened is there", () => {
   const { rings, keys, settle } = page(),
     box = rings.over({ working: "#fc0" }, "needs", div()),

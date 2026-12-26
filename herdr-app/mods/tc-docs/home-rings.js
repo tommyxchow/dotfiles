@@ -25,6 +25,7 @@ export class HomeRings {
     this.parts = new Map(); // What each part laid at its last draw, and how tall each came out, by its name.
     this.tall = new Map(); // How tall each part is, by its name.
     this.waits = Infinity; // When it looks next.
+    this.told = []; // What `changed` compares with.
     this.on = []; // What the page draws now, as { part, key, up, left }, `up` from the part's end.
     this.held = 0; // Since when the pointer is down on a part.
     this.at = null; // Where the page is, as { top, gap, height, from() }.
@@ -64,6 +65,17 @@ export class HomeRings {
   letGo(cx) {
     this.held = 0;
     this.soon(cx, FOLDS_MS);
+  }
+  // In which parts a ring came or went since this was last asked. The page tells them in one frame, or a line would have no mark for a moment, or two.
+  changed() {
+    const keys = (rings, part) =>
+        rings
+          .filter((ring) => ring.part === part)
+          .map(({ key }) => key)
+          .join("\n"),
+      { told, on } = this;
+    this.told = on;
+    return [...this.parts.keys()].filter((part) => keys(told, part) !== keys(on, part));
   }
   has = (key) => this.on.some((ring) => ring.key === key);
   // One look for all that asks at once, and only one that finds a change draws the page.
