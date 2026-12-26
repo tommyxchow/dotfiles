@@ -4,17 +4,23 @@
 // It's a picture for each hour (herdr-app/draw-sky.mjs), as large as the room there is, since Herdr draws a picture once and then for
 // next to nothing, and a color that fades by itself over this far shows stripes on a dark screen.
 
-// Each hour's color overhead and at the horizon.
+// Each hour's color overhead, at the horizon under the sun, and at the horizon away from it.
 export const SKY = {
-  night: ["#141c3a", "#33446f"],
-  dawn: ["#51557f", "#e9a88f"],
-  day: ["#4c93cf", "#c9e6f0"],
-  dusk: ["#4a4777", "#f2a566"],
+  night: ["#141c3a", "#33446f", "#33446f"],
+  dawn: ["#6a68b2", "#ffc096", "#d09ab0"],
+  day: ["#4c93cf", "#c9e6f0", "#c9e6f0"],
+  dusk: ["#3f386f", "#ff9a52", "#a45c70"],
 };
+// Where the sun is: how far right of the middle, in shares of how high the sky is, and how wide it glows. The hills' own is at ORBS in town-bay.js.
+export const GLOWS = { dawn: [-0.08, 0.75], dusk: [0.45, 0.8] };
 export const INK = "#10141c"; // By day a dark sidebar has it all this much calmer, or it would glare there.
 export const CALMER = 0.2;
 export const isCalmer = (hour, dark) => dark && (hour === "day" || hour === "dawn");
-export const skyFile = (hour, dark) => `sky-${hour}${isCalmer(hour, dark) ? "-calm" : ""}.png`;
+// Over a light sidebar a night that thins out is only gray, so there it's bluer and goes on further up.
+export const DEEP = ["#33457c", "#2b3963", "#2b3963"];
+export const isDeep = (hour, dark) => !dark && hour === "night";
+export const skyFile = (hour, dark) =>
+  `sky-${hour}${isCalmer(hour, dark) ? "-calm" : isDeep(hour, dark) ? "-deep" : ""}.png`;
 
 // Herdr shows a picture whole and never stretches it. So it's this much wider than it's high, for the widest sidebar with the least sky, and what's
 // past the sides is cut off.
@@ -23,7 +29,7 @@ const soft = (share) => share * share * (3 - 2 * share);
 const within = (n) => Math.max(0, Math.min(1, n));
 // `up` goes from 0 at the horizon to 1 where it ends. How far the horizon's color has turned into the one overhead, and how much is there.
 export const turned = (up) => soft(within(up / 0.44));
-export const left = (up) => (1 - within(up)) ** 1.9;
+export const left = (up, isDeep = false) => (1 - within(up)) ** (isDeep ? 1.1 : 1.9);
 
 // How far it goes up in the sidebar, in px: into the room that's free over the hills, and a little under the last rows, where there's too little of
 // it left to see. It stays out of the upper half, where a red light says that something needs you.

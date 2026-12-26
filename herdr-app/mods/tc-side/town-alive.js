@@ -34,6 +34,9 @@ const LAMP_MS = 8700,
   DRIFTS_MS = 200_000,
   CLOUDS_MS = 860_000,
   BIRDS_MS = 128_000;
+// `part` of a color that may be see-through already.
+const faint = (color, part) =>
+  color.slice(0, 7) + twoHex(((color.length > 7 ? Number.parseInt(color.slice(7), 16) : 255) / 255) * part);
 const paced = (kind, seed) => Math.round(PACES[kind].from + chance(seed, 71) * PACES[kind].more);
 // Which `most` of `all`, always the same ones, spread by chance.
 const some = (all, most, salt) =>
@@ -63,7 +66,22 @@ const roomy = (spots, open, under) => {
 
 // What's alive in a scene, in cells, as { slots, more }: a slot is { wheel, x, y, wide, color, ms } and so is one of those the pointer adds. `open(spots)` leaves
 // out what the land hides.
-export function* livesIn({ hour, from, to, seaFrom, stars, windows, mast, open, land, grass, leaves, lights, colors }) {
+export function* livesIn({
+  hour,
+  own,
+  from,
+  to,
+  seaFrom,
+  stars,
+  windows,
+  mast,
+  open,
+  land,
+  grass,
+  leaves,
+  lights,
+  colors,
+}) {
   const { orb = null } = land,
     slots = [],
     more = [],
@@ -128,6 +146,8 @@ export function* livesIn({ hour, from, to, seaFrom, stars, windows, mast, open, 
     const birds = yield* birdsIn({ from: from + SPARE, to: to - BESIDE, land, color: colors.birds });
     if (birds) slots.push(birds);
   }
+  // What the next hour hasn't. The fog is there at every hour, and the fir's lights are, which come after this.
+  if (own < 1) for (const one of [...slots, ...more]) if (one.wheel !== "wisp") one.color = faint(one.color, own);
   lights.forEach((spot, i) => put(slots, "lit", spot.color, () => paced("lights", i))(spot, i));
   return { slots, more };
 }
