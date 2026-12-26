@@ -6,6 +6,7 @@ import { setShared, spaces, terminals } from "./shared/one-read.js";
 import { dayOf } from "./shared/activity.js";
 import { daysAgo } from "./shared/format.js";
 import { helper } from "./shared/where.js";
+import { asksFor } from "./shared/stalls.js";
 import { firstMonday } from "./home-grid.js";
 import { BUDGET, SPENT, budgetOf, limitsIn, mondayOf, periodOf } from "./shared/usage.js";
 
@@ -94,7 +95,7 @@ export class HomeData {
   }
 
   tick(cx, now = Date.now()) {
-    if (this.reload()) cx.notify();
+    if (this.reload()) asksFor("Home's facts, read again", cx);
     if (due("commits", COMMITS_LIMIT, now)) {
       cx.spawn((cx) => this.count(cx));
     }
@@ -150,7 +151,7 @@ export class HomeData {
     if (JSON.stringify(value) === localStorage.getItem(name)) return;
     keep(name, value);
     this.reload();
-    cx.notify();
+    asksFor("Home's facts, counted again", cx);
   }
 
   // What a script printed, or null, with each reason it couldn't logged once.

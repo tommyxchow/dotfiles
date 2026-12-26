@@ -1051,15 +1051,15 @@ export default class Docs extends View {
       if (doc && doc === this.doc() && goesTo(oneRead(() => this.nextUp(doc))) !== to) cx.notify();
     });
     hear(this, cx, [LOOKED], (cx) => this.here() === ACTIVITY && cx.notify());
-    hear(this, cx, [SETTLED], (cx) => this.here() === HOME && cx.notify());
+    hear(this, cx, [SETTLED], (cx) => this.here() === HOME && asksFor("a question on Home that's settled", cx));
     hear(this, cx, [STARTED], (cx) => {
       if (this.here() !== HOME) return;
-      cx.notify();
-      cx.timer.after(TURNS, (cx) => cx.notify()); // Its button says something else by then.
+      asksFor("work begun on Home", cx);
+      cx.timer.after(TURNS, (cx) => asksFor("work begun on Home", cx)); // Its button says something else by then.
     });
     hear(this, cx, [SPENT], (cx) => this.home?.cards.on && this.home.cards.tell(cx)); // On an agent's card there.
     hear(this, cx, [NEEDS], (cx) => this.asking && cx.notify()); // A pick there is kept by the sidebar.
-    hear(this, cx, [STOOD], (cx) => !this.doc() && cx.notify()); // A list says how much of each is left.
+    hear(this, cx, [STOOD], (cx) => !this.doc() && asksFor("how a session's doc stands", cx)); // A list says how much of each is left.
     cx.spawn((cx) => this.activity.log.watch(cx));
     this.home.skeleton.start(
       cx,
@@ -1086,7 +1086,7 @@ export default class Docs extends View {
       });
     });
     cx.timer.every(1000, (cx) => {
-      if (this.cheers && this.looking() && seeing()) cx.notify();
+      if (this.cheers && this.looking() && seeing()) asksFor("the character that cheers", cx);
     });
     cx.timer.every(1000, (cx) => this.loadAgain(cx));
     cx.timer.every(TICK, (cx) => {
@@ -1101,10 +1101,11 @@ export default class Docs extends View {
       (home ? this.home.rest : this.resting).left(cx);
       // What the sidebar told it draws nothing by itself.
       if (home && this.newsDrawn !== news() && !hushed()) {
-        if (hasRoom(this.motion)) cx.notify();
+        if (hasRoom(this.motion)) asksFor("the sidebar's news", cx);
       }
       // Nor does the end of its wait for a sidebar that's hidden.
-      else if (home && !this.home.skeleton.hasNeeds && this.home.knowsNeeds()) cx.notify();
+      else if (home && !this.home.skeleton.hasNeeds && this.home.knowsNeeds())
+        asksFor("what needs you, known at last", cx);
     });
     cx.spawn(async (cx) => {
       for (;;) {

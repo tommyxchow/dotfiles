@@ -6,6 +6,7 @@ import { hc } from "herdr";
 import { DOC_FOLDERS } from "./shared/docs-page.js";
 import { lastWords } from "./shared/last-words.js";
 import { helper } from "./shared/where.js";
+import { asksFor } from "./shared/stalls.js";
 
 // A CI run's jobs take minutes, and each look is a call to GitHub.
 const RUN_MS = 30_000,
@@ -104,7 +105,7 @@ export class Looks {
       known.set(address, { ...was, run, runOf: url, runAt: now, runStamp: stampOf(agent), fails });
       changed ||= JSON.stringify(was?.run ?? null) !== JSON.stringify(run);
     }
-    if (changed) cx.notify();
+    if (changed) asksFor("a CI run on Home", cx);
   }
 
   // Its last words, out of its terminal.

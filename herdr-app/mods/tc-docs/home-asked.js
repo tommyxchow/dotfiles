@@ -44,6 +44,7 @@ import {
 } from "./shared/request-do.js";
 import { pasted, stepList } from "./shared/request-parts.js";
 import { draftOf, notesOut } from "./shared/request-notes.js";
+import { asksFor } from "./shared/stalls.js";
 import { staysShut } from "./shared/stays-shut.js";
 import { PEEK, forget, peek, pictureOf } from "./asked-pictures.js";
 import { docLink } from "./docs.js";
@@ -315,6 +316,9 @@ function cameOf(more, room, whole, most = LINES_MOST) {
   }
   return { paragraphs: shown.length ? shown : [wordLines(sentences(more)[0], LEAD, room, most)], all: false };
 }
+
+// Whether what was held under the pointer is what's there now, so letting go of it has nothing to draw.
+export const areSame = (held, now) => held.length === now.length && held.every((ask, i) => ask === now[i]);
 
 // What you said with your own breaks kept, and whether that's all of it: the first lines as they're cut, or each paragraph whole, which Herdr
 // wraps by itself. Finding where each line of a long one ends takes most of what a draw may, so only what can show is measured.
@@ -1144,7 +1148,7 @@ function drawn(whole, view, cx, rows = null) {
       if (over) view.held.hold(kept);
       else {
         view.held.drop();
-        cx.notify();
+        if (!areSame(kept, view.requests)) asksFor("the pointer leaving Home's questions", cx);
       }
     });
 }

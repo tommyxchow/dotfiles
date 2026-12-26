@@ -384,7 +384,7 @@ export class Motion {
         this.looking = false;
         this.wasCut();
         this.missed = this.whole ? 0 : this.missed + 1;
-        if (this.missed) cx.notify();
+        if (this.missed) this.asks("a draw that was cut off", cx);
       });
     }
     this.used = new Set();
@@ -669,10 +669,10 @@ export class Motion {
   // Something that arrives: `arrive` as it opens, then `arrived` is false for its first frames.
   arrive(id, cx) {
     this.coming.add(id);
-    cx.notify();
+    this.asks("something that arrives", cx);
     cx.timer.after(NEXT, (cx) => {
       this.coming.delete(id);
-      cx.notify();
+      this.asks("something that arrives", cx);
     });
   }
   arrived(id) {
@@ -687,14 +687,14 @@ export class Motion {
   // It holds on to them until they're there, so whoever calls it can see that a timer was lost (`waits`) and call it again.
   came(cx) {
     const all = [...(this.together ?? [])];
-    cx.notify();
+    this.asks("some that arrive together", cx);
     if (!all.length) return;
     cx.timer.after(NEXT, (cx) => {
       for (const id of all) {
         this.together.delete(id);
         this.coming.delete(id);
       }
-      cx.notify();
+      this.asks("some that arrive together", cx);
     });
   }
   get waits() {
@@ -915,7 +915,8 @@ export class Motion {
           was = this.sizes.get(id);
         this.sizes.set(id, tall);
         // One that's closing up has nowhere else to go, and a draw in the middle of it would cost it frames.
-        if (was !== tall && [...this.folds.values()].some((fold) => !fold.gone)) cx.notify();
+        if (was !== tall && [...this.folds.values()].some((fold) => !fold.gone))
+          this.asks("a height that changed as something folds", cx);
       });
   }
   // One of several that open and shut as one, like the cards of a question: `fold(name)` moves them all, on one clock, so
@@ -1019,7 +1020,7 @@ export class Motion {
               // One that swaps starts with the other one, from the same draw.
               if (now?.open && now.tall !== tall && (now.up || !now.swaps)) {
                 this.folds.set(id, { ...now, tall });
-                cx.notify();
+                this.asks("how tall a fold gets", cx);
               }
             })
             .children(rows()),

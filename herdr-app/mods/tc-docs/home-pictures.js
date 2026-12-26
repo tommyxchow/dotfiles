@@ -9,6 +9,7 @@ import { h_flex } from "gpui-base";
 import { imageCopier } from "./shared/doc-images.js";
 import { isDark, lookOf } from "./shared/look.js";
 import { drawnFrom, inTheme, savedIn } from "./shared/spot.js";
+import { asksFor } from "./shared/stalls.js";
 import { foldersOf } from "./home-looks.js";
 
 // A picture is saved a few times a day, and asking is one small file read for each folder.
@@ -101,7 +102,7 @@ export class Pictures {
     cx.spawn(async (cx) => {
       if ((await Promise.all(wanted.map((agent) => this.find(agent, cx)))).some(Boolean)) {
         this.keep();
-        cx.notify();
+        asksFor("a picture on Home", cx);
       }
     });
   }

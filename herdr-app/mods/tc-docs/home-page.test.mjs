@@ -2596,6 +2596,41 @@ test("what you open or close by hand stays so through a reload, until something 
   assert.deepEqual(titles(page), [1, 2]);
 });
 
+test("a pointer that leaves your questions on Home, or lies still on them, draws the page again only when one changed meanwhile", async () => {
+  const asked = [want(1, "needs-you", HOUR), want(2, "working")],
+    page = await mod({ ...shared(CLEAR, work()), asked }),
+    box = () => (page.draw(), page.at("section-asked")),
+    held = () => {
+      box().handlers.on_mouse_move({}, page.cx);
+      page.it.held.asks = [...page.it.held.asks]; // The log makes a new list for each change, where this test adds to the one.
+    };
+  for (const [how, lets] of [
+    ["leaves", (questions) => questions.handlers.on_hover(false, page.cx)],
+    [
+      "lies still",
+      () => {
+        page.it.minute = Math.floor(Date.now() / 60_000);
+        page.it.staleDrawn = page.it.isStale();
+        page.it.held.at -= 6000;
+        page.it.tick(page.cx, "home", page.it.motion ?? {}, true);
+      },
+    ],
+  ]) {
+    const draws = () => {
+      const questions = box(),
+        before = page.drew();
+      lets(questions);
+      assert.equal(page.it.held.asks, null);
+      return page.drew() - before;
+    };
+    held();
+    assert.equal(draws(), 0, how);
+    held();
+    asked.push(want(9 + asked.length, "working"));
+    assert.ok(draws() > 0, `${how}, with one more that waited`);
+  }
+});
+
 test("a group you opened to its end stays so, and a request that left the list isn't open any more", async () => {
   const list = [1, 2, 3, 4, 5, 6].map((n) => want(n, "next")),
     page = await mod({ ...shared(CLEAR, work()), asked: list, height: 900 });

@@ -9,7 +9,7 @@ import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { layout, settings, shared, window } from "herdr";
 import { Settled } from "./shared/asked-settled.js";
-import { ByHand, LastLook, asked } from "./home-asked.js";
+import { ByHand, LastLook, areSame, asked } from "./home-asked.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
 import { stepOf } from "./home-hq.js";
@@ -67,6 +67,7 @@ import { scrollAnchor } from "./shared/page.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, goesFree } from "./shared/stays-down.js";
 import { pretty } from "./shared/pretty.js";
+import { asksFor } from "./shared/stalls.js";
 
 export const HOME = "home",
   AGENTS = "agents";
@@ -315,8 +316,10 @@ export class HomePage {
   tick(cx, id, motion, looking = false) {
     this.look();
     if (id === HOME) this.looked.tick();
-    if (id === HOME && this.parade.waits && this.atTop(looking)) cx.notify();
-    if (this.held.tick()) cx.notify();
+    if (id === HOME && this.parade.waits && this.atTop(looking)) asksFor("Home's animals", cx);
+    const { asks: questions } = this.held;
+    if (this.held.tick() && !areSame(questions, this.requests ?? []))
+      asksFor("Home's questions, held until the pointer rests", cx);
     const { asks } = this.heldRows;
     if (this.heldRows.tick()) this.freeRows(cx, id, asks);
     this.followCard(cx, id);
@@ -329,7 +332,7 @@ export class HomePage {
     const minute = Math.floor(Date.now() / 60_000);
     if ((minute !== this.minute || this.isStale() !== this.staleDrawn) && hasRoom(motion)) {
       this.minute = minute;
-      cx.notify();
+      asksFor("Home's minute", cx);
     }
   }
   // What the agents at work say, and all that an open card of one has, goes on being what's true now, which the page isn't drawn for (`onHome`).
@@ -402,7 +405,7 @@ export class HomePage {
         turns(this.fresh(NEEDS)?.items),
       ])
     )
-      cx.notify();
+      asksFor("Home's rows, held under the pointer", cx);
   }
   pick(id) {
     localStorage.setItem(VIEW, id);
@@ -617,7 +620,7 @@ export class HomePage {
     if (this.isRead) this.skeleton.isSide(Math.round(at));
     if (Math.abs(at - (this.sideAt ?? -Infinity)) <= 1) return; // Sizes come back rounded.
     this.sideAt = at;
-    cx.notify();
+    asksFor("the height of Home's side", cx);
   }
 
   home(t, view, cx) {
@@ -807,6 +810,8 @@ export class HomePage {
       anyNone =
         none > 0 || (id === HOME && Boolean(only()) && (scoped.none || canList(docs ?? [], (doc) => !ofDoc(doc)))),
       what = id === HOME ? "what has no project" : loose ? `the ${withNone(none)}` : withNone(none);
+    const told = withoutCards(log.asks, needs, isShown);
+    this.requests = told.requests; // As they are now, whatever is held under the pointer.
     const view = {
       at,
       spare: this.spareIn(at, height - top - SIDE_FOOT),
@@ -816,7 +821,7 @@ export class HomePage {
       height,
       top,
       rings: id === HOME ? this.rings : null,
-      ...withoutCards(log.asks, needs, isShown),
+      ...told,
       work,
       reviews: unlisted(reviews),
       toReview: reviews.length,
