@@ -274,7 +274,9 @@ found=$(needs_you=$(section "Needs you" | tr -d '\r') jq -r --arg home "$home" '
       | "\"\(.title)\" asks in the Inbox, but no Needs you line names it. If its choice is settled, run: herdr-app do \("tc-docs.mark-done=\(.path)" | @sh). If it is still open, name \($path) on its line there; if it is another session'"'"'s, leave it.")),
     ($lines[] | . as $line
       | (capture("^- (?:\\*\\*)?(?<number>[0-9]+)(?:\\.|\\*\\*|(?= \\())") // empty).number as $number
-      | (select(any($asking[]; . as $path | $line | contains($path)) | not)
+      # One marked (live now) right before its first colon is live with HQ'"'"'s pick, so its doc rightly needs nobody.
+      | (select(test("^[^:]*\\(live now\\):") | not)
+          | select(any($asking[]; . as $path | $line | contains($path)) | not)
           | select(any($resting[]; . as $one | $one.id == $number and ($line | contains($one.path))) | not)
           # A path can hold spaces, so one that began before another file is cut back to the last.
           | (capture("(?<path>~/[^`;()]*?\\.md)") // empty).path | "~/" + (split("~/") | last)

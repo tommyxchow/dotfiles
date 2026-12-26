@@ -167,8 +167,8 @@ lacks '"The menu" asks in the Inbox' "a doc a Needs you line names is not listed
 has 'Question 4 on the board names ~/docs/login/My picks.md' "a line whose doc no longer asks is listed, with a space in its name and a bold number"
 lacks 'Question 3 on the board names' "a line whose doc still asks is not listed"
 lacks 'Question 16' "one that waits on nobody is not listed while its doc still asks it"
-has 'Question 17 on the board names ~/docs/month/plan.md' "one whose doc settled it is, though it was at rest"
-has 'Question 18 on the board names ~/docs/week/plan.md' "and so is one that its doc doesn't ask"
+lacks 'Question 17' "nor is one live already whose doc says it needs nobody"
+has 'Question 18 on the board names ~/docs/week/plan.md, which has no heading with that number' "one that its doc doesn't ask is"
 lacks 'Question 5' "a line with no doc and a as its pick is not listed"
 has 'Question 4 on the board has b as its pick' "a board pick that isn't a is listed"
 lacks 'Question 3 on the board has' "a board pick of a is not listed"
@@ -197,7 +197,7 @@ lacks 'Answered' "a doc that asks nothing now is not listed"
 has 'Question 19 on the board marks a pick, but' "one whose choices the Inbox can't read is listed"
 lacks 'Question 20' "one whose choices it reads is not"
 lacks 'Question 21 on the board marks' "nor one whose doc has the choices"
-[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 17 ] || { echo "FAIL  each finding is one line, got: $out"; failed=1; }
+[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 15 ] || { echo "FAIL  each finding is one line, got: $out"; failed=1; }
 
 # Docs takes a few seconds to share what was just written, so it looks once more before it complains.
 cp "$shared" "$tmp/later.json"
