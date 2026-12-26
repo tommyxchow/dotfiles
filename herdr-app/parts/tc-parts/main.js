@@ -288,7 +288,7 @@ export default class Board extends View {
           .map(({ id }) => id),
       };
     }
-    if (does === "theme") return { dark: isDark(dress(theme())) };
+    if (does === "theme") return { dark: isDark(dress(theme())), page: theme().background };
     // After a change of theme. Code on a page is read again to have its new colors, and only an open world has anything to read.
     if (does === "recolor") {
       for (const { pages = [] } of this.parts)

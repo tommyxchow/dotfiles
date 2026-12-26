@@ -41,6 +41,8 @@ test("a step is read whole, and one with something missing or misspelled is refu
   assert.ok(stepOf("key f5").error && stepOf("type").error);
   assert.deepEqual(stepOf("double 480,500"), { name: "double", at: [480, 500] });
   assert.deepEqual(stepOf("drag 480,500 400,500"), { name: "drag", at: [480, 500], to: [400, 500] });
+  assert.deepEqual(stepOf("theme monokai black"), { name: "theme", pick: "Monokai Black" }, "any of ours by its name");
+  assert.match(stepOf("theme blue").error, /Monokai Black/, "and the names are said for one that isn't");
   for (const bad of [
     "drag 480,500",
     "",

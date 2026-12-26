@@ -18,7 +18,8 @@
 //   type <words>           into the box that has the keyboard there, like one a click went in (not on a Mac)
 //   key enter              or escape, backspace, tab, up, down, left, right, end, ctrl-s, ctrl-shift-z and the like, but never ctrl-c, x or v, which
 //                          have what you last copied (not on a Mac)
-//   theme dark|light
+//   theme dark|light       or one of our themes by its name, like `theme Monokai Black` or `theme OLED`. Each window starts in Tidy, whatever
+//                          is picked in the real one, and `theme tidy-dark` goes back to it
 //   gaps on|off            Pane gaps, under Settings > Look. The made-up window starts with them off, and mine has them on
 //   zoom <times>           how large everything is, like 1 or 1.25
 //   size 1920x2160         (not on a Mac; there TRY_SIZE on the first call)
@@ -58,8 +59,10 @@ import { fileURLToPath } from "node:url";
 import { changedFiles, changedPanels, drawnWith, panels } from "./changed-panels.mjs";
 import { NotThere, drive as driveInLinux, fits } from "./in-linux.mjs";
 import { jumpsIn, record, saysOf } from "./jumps.mjs";
+import { pickTheme, themeNamed } from "./pick-theme.mjs";
 import { pointerFor } from "./pointer.mjs";
 import { decodePng, encodePng, settle } from "./settle.mjs";
+import { OUR_THEMES } from "./shared/bearded.js";
 import { coreOf, start } from "./stand-ins.mjs";
 import { sessionsIn } from "./try-safe/idle.mjs";
 import { folder, lending, me, take } from "./windows.mjs";
@@ -113,7 +116,11 @@ export function stepOf(text, platform = process.platform) {
     return spot(words[0]) && /^-?\d+$/.test(words[1] ?? "")
       ? { name, at: spot(words[0]), by: Number(words[1]) }
       : bad("wheel needs a spot and how far, like wheel 900,500 -3");
-  if (name === "theme") return ["dark", "light"].includes(rest) ? { name, theme: rest } : bad("theme is dark or light");
+  if (name === "theme") {
+    if (["dark", "light"].includes(rest)) return { name, theme: rest };
+    const pick = themeNamed(rest);
+    return pick ? { name, pick } : bad(`theme is dark, light or one of ${OUR_THEMES.join(", ")}`);
+  }
   if (name === "gaps") return ["on", "off"].includes(rest) ? { name, on: rest === "on" } : bad("gaps are on or off");
   if (name === "zoom")
     return Number(rest) >= 0.5 && Number(rest) <= 3
@@ -450,6 +457,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
     if (name === "type") return () => point(`type ${step.words}`);
     if (name === "key") return () => point(`key ${step.key}`);
     if (name === "size") return () => point(`size ${step.size.join(" ")}`);
+    if (step.pick) return () => pickTheme(home, step.pick);
     const file = `${home}/settings.json`,
       was = JSON.parse(readFileSync(file, "utf8")),
       now = withLook(was, step);

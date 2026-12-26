@@ -280,6 +280,7 @@ try down "$dir5" >/dev/null 2>&1
 # What keeps the window's links and copies in it, put in again by a later up but only once.
 dir4="$tmp/try4"
 printf '{ "children": [] }\n' > "$src/layouts/other.json"
+mkdir -p "$src/layouts/.state" && printf '{ "theme": { "dark": "OLED" }, "sidebar": 480 }\n' > "$src/layouts/.state/tc.json"
 printf '{ "layout:other": { "json": "1" }, "agents": { "main.js": "2" } }\n' > "$src/installed.json"
 try up "$dir4" >/dev/null 2>&1 && try wait "$dir4" 30 >/dev/null 2>&1 && touch "$dir4/home/try-safe/copied.txt" && try down "$dir4" >/dev/null 2>&1 && try up "$dir4" >/dev/null 2>&1
 if [ "$(jq -c '[[.children[].id], .link_handlers]' "$dir4/home/layouts/tc.json" | tr -d '\r')" = '[["sidebar","try-safe"],["tc-docs","try-safe"]]' ] &&
@@ -291,6 +292,9 @@ if [ "$(jq -c '[[.children[].id], .link_handlers]' "$dir4/home/layouts/tc.json" 
 else
   fail "up without the swap: $(cat "$dir4/home/layouts/tc.json" "$dir4/home/settings.json" "$dir4/home/keys.json" 2>&1)"
 fi
+[ "$(jq -c . "$dir4/home/layouts/.state/tc.json" | tr -d '\r')" = '{"sidebar":480}' ] && [ "$(jq -r .theme.dark "$src/layouts/.state/tc.json" | tr -d '\r')" = OLED ] &&
+  pass "a window starts in the layout's own theme, whatever the person picked, and that pick stays" ||
+  fail "the theme picked: $(cat "$dir4/home/layouts/.state/tc.json" 2>&1)"
 [ "$(jq -c . "$dir4/home/installed.json" | tr -d '\r')" = '{"agents":{"main.js":"2"}}' ] &&
   pass "Herdr isn't told a layout was as shipped, so it has no edits to put a note about over the page" ||
   fail "installed.json: $(cat "$dir4/home/installed.json" 2>&1)"

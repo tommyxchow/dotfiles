@@ -286,6 +286,11 @@ build_home() {
   # file written. -h, since the installer links badge.mjs into the person's tc-side, and a copied link would let a later
   # copy write through it into their checkout.
   [ $# = 0 ] || tar -C "$source_home" --exclude='*.d.ts' -chf - "$@" | tar -C "$home" -xf -
+  # Every window starts in the theme our layout names, so two sessions' pictures are of the same thing: one picked here last night was in some
+  # of them and not in others (2026-12-26). Another is put on by its name (pick-theme.mjs).
+  if [ -f "$home/layouts/.state/tc.json" ]; then
+    jq 'del(.theme)' "$home/layouts/.state/tc.json" > "$home/state.new" && mv "$home/state.new" "$home/layouts/.state/tc.json"
+  fi
   copy_shared "$home"
 }
 copy_shared() {

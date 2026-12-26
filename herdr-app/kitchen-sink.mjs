@@ -1,14 +1,15 @@
 // The Kitchen sink: every part of our Herdr UI in every state, drawn and photographed, dark and light. Look at the
 // sections a change touches after it, instead of opening each screen. It also says what it can find without eyes, and how long each part takes.
 //
-//   node herdr-app/kitchen-sink.mjs [section... | all] [--keep]
+//   node herdr-app/kitchen-sink.mjs [section... | all] [--keep] [--theme "Monokai Black"]
 //
 // Sections are the ones in parts/tc-parts/sections.js, like buttons or home, and in pages.js there, whole pages of ours read from made-up
 // facts, like sidebar or changes-page. With none it draws the ones this branch's changes touch, and with `all` every one, for a change to
 // what everything is drawn with. The sheets go to ~/.local/state/herdr-photos/<checkout>/kitchen-sink/, in place of the last
 // run's, each small enough to be seen at full size, and it prints which parts changed since the last run. It opens a private window out of
 // sight (try.sh) and closes it. On a Mac that shows meanwhile. With --keep the window stays for the next run, which then takes half as
-// long. The first run without it closes it. It fails for a part that doesn't draw. What else it finds is printed, for you to judge.
+// long. The first run without it closes it. --theme draws one of ours in place of the Tidy that's as dark or light, with its sheets
+// in a folder of their own, like kitchen-sink-oled. It fails for a part that doesn't draw. What else it finds is printed, for you to judge.
 //
 //   node herdr-app/kitchen-sink.mjs --page [--now]
 //
@@ -52,7 +53,9 @@ import {
 } from "./parts/ink.mjs";
 import { boxesIn, cornerSays, misfits, zigzags } from "./parts/corners.mjs";
 import { TIMES } from "./parts/tc-parts/zoom.js";
+import { pickTheme, slugOf, themeNamed } from "./pick-theme.mjs";
 import { decodePng, encodePng, plainSize } from "./settle.mjs";
+import { OUR_THEMES } from "./shared/bearded.js";
 import { setOf } from "./stand-ins.mjs";
 import { sessionsIn } from "./try-safe/idle.mjs";
 import { lending, take } from "./windows.mjs";
@@ -235,7 +238,7 @@ function enlarge(it, from, to) {
 const workOf = () =>
     slash(join(realpathSync(process.platform === "win32" ? tmpdir() : "/tmp"), `herdr-sink-${checkout}`)),
   lockOf = () => `${workOf()}.pid`;
-async function main(asked, { keep = false, forPage = false } = {}) {
+async function main(asked, { keep = false, forPage = false, named = null } = {}) {
   const known = ["sections.js", "pages.js"].flatMap((name) =>
       [...readFileSync(join(here, "parts/tc-parts", name), "utf8").matchAll(/^  id: "(.+)",$/gm)].map(([, id]) => id),
     ),
@@ -346,11 +349,18 @@ async function main(asked, { keep = false, forPage = false } = {}) {
       });
       return `${work}/${name}.png`;
     };
+    // A window an earlier run kept may still have that one's theme.
+    const themes = { dark: "tidy-dark", light: "tidy-light" };
+    if (named) themes[pickTheme(app, named)] = named;
     const look = async (theme) => {
       const file = `${app}/settings.json`;
+      if (!forPage) pickTheme(app, themes[theme]);
+      const { background } = JSON.parse(readFileSync(`${app}/themes/${themes[theme]}.json`, "utf8"));
       writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), appearance: theme, zoom: 1 }));
-      for (let left = 40; left--; await sleep(60))
-        if ((await ask({ does: "theme" })).dark === (theme === "dark")) return ask({ does: "recolor" });
+      for (let left = 40; left--; await sleep(60)) {
+        const has = await ask({ does: "theme" });
+        if (has.dark === (theme === "dark") && (forPage || has.page === background)) return ask({ does: "recolor" });
+      }
       throw new Error(`the window didn't turn ${theme}`);
     };
     await look("dark");
@@ -433,7 +443,7 @@ async function main(asked, { keep = false, forPage = false } = {}) {
     const gone = keep ? null : tryIt("down", dir).catch(() => {}); // `shut` tries again.
 
     // Everything from here is only pictures.
-    const out = `${state}/herdr-photos/${checkout}/kitchen-sink`,
+    const out = `${state}/herdr-photos/${checkout}/kitchen-sink${named ? `-${slugOf(named)}` : ""}`,
       was = existsSync(`${out}/run.json`) ? JSON.parse(readFileSync(`${out}/run.json`, "utf8")) : { prints: {} },
       fresh = `${out}.new`,
       prints = asked.length ? { ...was.prints } : {},
@@ -785,21 +795,30 @@ if (process.argv[1] && basename(process.argv[1]) === "kitchen-sink.mjs") {
     flag = (name) => args.includes(name) && Boolean(args.splice(args.indexOf(name), 1)),
     keep = flag("--keep"),
     forDocs = flag("--page"),
-    now = flag("--now");
-  if (args.some((arg) => arg.startsWith("-")) || (forDocs && args.length)) {
-    console.error("usage: node herdr-app/kitchen-sink.mjs [section... | all] [--keep], or --page [--now]");
+    now = flag("--now"),
+    at = args.indexOf("--theme"),
+    [, asked = null] = at < 0 ? [] : args.splice(at, 2),
+    named = asked && themeNamed(asked);
+  if (at >= 0 && !named) {
+    console.error(`kitchen-sink.mjs: --theme takes one of ${OUR_THEMES.join(", ")}`);
+    process.exit(2);
+  }
+  if (args.some((arg) => arg.startsWith("-")) || (forDocs && (args.length || named))) {
+    console.error(
+      "usage: node herdr-app/kitchen-sink.mjs [section... | all] [--keep] [--theme <name>], or --page [--now]",
+    );
     process.exit(2);
   }
   const run = () => {
-    if (args.includes("all")) return main([], { keep });
-    if (args.length) return main(args, { keep });
+    if (args.includes("all")) return main([], { keep, named });
+    if (args.length) return main(args, { keep, named });
     const ours = touched();
     if (!ours) console.log("Git can't say what this checkout changed, so this draws everything.");
     else if (!ours.length) {
       console.log("Nothing on it is drawn with what this checkout changed. `all` draws it anyway.");
       return Promise.resolve(0);
     } else console.log(`Drawing what this checkout's changes touch: ${ours.join(", ")}`);
-    return main(ours ?? [], { keep });
+    return main(ours ?? [], { keep, named });
   };
   (forDocs ? page({ now }) : run()).then(
     (code) => process.exit(code),
