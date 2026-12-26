@@ -1623,6 +1623,17 @@ test("each repo has its week's commits and how its last push ended, which opens 
   assert.equal(page.at("repo-site").handlers.on_click, undefined, "one with no run known opens nothing");
 });
 
+test("how the agents stand goes under the page's name and its switch where the three don't fit on one line", async () => {
+  const agents = [agent("docs", "blocked", {}), agent("nav", "wrong", {}), agent("live", "shipped", {})],
+    beside = async (width) => {
+      const page = await mod({ page: "agents", ...shared(CLEAR, work(agents, [PR])), width });
+      return findAll(page.draw(), (n) => /^Agents(?=.)/.test(text(n)) && /Table$/.test(text(n))).at(-1);
+    };
+  assert.match(text(await beside(1200)), /^Agents1 needs you.*CardsStepsTable$/);
+  assert.equal(text(await beside(420)), "AgentsCardsStepsTable", "so the words have the page's full width");
+  assert.match(text(await beside(270)), /^Agents1 needs you.*CardsStepsTable$/, "one under the other");
+});
+
 test("Agents has every agent, as cards or by their steps, and is on the one it was left on", async () => {
   const t = theme(),
     agents = [
