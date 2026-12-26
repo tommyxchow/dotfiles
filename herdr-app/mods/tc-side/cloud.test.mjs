@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { host, loadMod, find, findAll, kids, text, focus_handle, nested, style, theme } from "../../test/fake-host.mjs";
 
 const { stateColor } = await loadMod("../shared/work-states.js");
+const { namesInCloud, standsNow, underSays } = await loadMod("tc-side/cloud.js");
 const MIN = 60_000;
 const session = (name, minutes, more = {}) => ({
   id: `session_${name}`,
@@ -313,8 +314,94 @@ test("an idle one says for how long before anything else, and its card since whe
   assert.match(card("cloud-session_stops"), /Idle since .*, last seen at .*Started /);
 });
 
+test("one whose list doesn't say since when has no time made up for it", async () => {
+  const { row, card } = await sidebar({
+    kept: ["idle", "needs"].map((state) => session(state, 90, { state, since: null, started: null, other: true })),
+  });
+  assert.equal(text(row("work-cloud-session_idle")), "IdleIdle·The list keeps its place");
+  assert.match(card("cloud-session_idle"), /Idle, last seen at/);
+  assert.match(card("cloud-session_needs"), /Needs you, last seen at/);
+});
+
+// What a session said of itself (bin/cloud-sessions.mjs), `minutes` ago.
+const note = (minutes, more = {}) => ({
+  at: Date.now() - minutes * MIN,
+  step: "review",
+  since: Date.now() - 40 * MIN,
+  done: ["build"],
+  waits: false,
+  says: "A second reader goes over it",
+  ...more,
+});
+test("one that says how it stands has an agent's steps, and its mark on the one it's at", async () => {
+  const unseen = { state: null, since: null, seen: Date.now() - 30 * MIN },
+    says = {
+      asks: [{ state: "needs", note: note(12) }, "blocked", /Needs you since .*, last seen at \d/],
+      review: [{ ...unseen, push, note: note(2) }, "working", /Working, as it said at \d/],
+      tests: [{ ...unseen, note: note(3, { waits: true }) }, "waiting", /Waiting, as it said at \d/],
+      seen: [{ note: note(9, { waits: true }) }, "waiting", /Waiting when last seen at \d/],
+      quiet: [{ ...unseen, note: note(26) }, null, /Last heard from at \d/],
+      ready: [
+        { ...unseen, note: note(28, { step: "shipped", done: ["build", "review"] }) },
+        "done",
+        /Done with its part, as it said at \d/,
+      ],
+      rests: [
+        { state: "idle", since: Date.now() - 12 * MIN, note: note(14, { waits: true }) },
+        "idle",
+        /Idle since .*, last seen at \d/,
+      ],
+    };
+  for (const [id, [more, stands, when]] of Object.entries(says)) {
+    const { row, card, side } = await sidebar({ kept: [session(id, 90, more)] }),
+      its = row(`work-row-cloud-session_${id}`);
+    assert.equal(standsNow(side.sections.cloud.rows[0]), stands, id);
+    assert.equal(findAll(its, (n) => (n.elementId ?? "").startsWith(`step-cloud-session_${id}-`)).length, 5, id);
+    const said = card(`cloud-session_${id}`);
+    assert.match(said, when);
+    assert.doesNotMatch(said, /This is all/, id);
+    if (id === "rests") assert.match(text(its), /Idle for 12m·A second reader goes over it$/);
+    if (id !== "review") continue;
+    assert.match(text(its), /A second reader goes over it$/, "what it's doing now, over what it pushed before");
+    for (const words of [/Review since \d+:\d\d[ap]m/, /NowA second reader goes over it/, /Pushed 12 minutes ago/])
+      assert.match(said, words);
+  }
+});
+
+test("a push says more than an old note, and a fresh note more than a push", async () => {
+  const of = (more) => underSays({ ...session("lists", 90), id: "cloud-x", ...more }).says;
+  assert.equal(of({ push, note: note(14) }), "A second reader goes over it");
+  assert.match(of({ push, note: note(40) }), /^Pushed 12 minutes ago/);
+  assert.equal(of({ note: note(40) }), "A second reader goes over it");
+  assert.equal(of({ note: note(4, { says: null }) }), "The list keeps its place");
+});
+
+test("a row with steps is drawn where an agent's has them, and the narrow list has its one mark", async () => {
+  for (const [width, wide] of [
+    [362, 72],
+    [230, 12],
+  ]) {
+    const { row } = await sidebar({ kept: [session("review", 50, { note: note(2) })], width }),
+      its = row("work-row-cloud-session_review"),
+      steps = findAll(its, (n) => n.elementId === "steps-cloud-session_review");
+    assert.equal(steps.length, wide === 72 ? 1 : 0, `at ${width}`);
+    if (steps.length) assert.equal(style(steps[0], "w"), wide);
+  }
+});
+
+test("the Inbox counts one that says it works, until it says it's done", async () => {
+  const quiet = { started: Date.now() - 300 * MIN, state: null, seen: null };
+  await sidebar({
+    kept: [
+      session("review", 300, { ...quiet, note: note(8) }),
+      session("ready", 300, { ...quiet, note: note(8, { step: "shipped" }) }),
+      session("old", 300, { ...quiet, note: note(60) }),
+    ],
+  });
+  assert.deepEqual(namesInCloud(), ["review"]);
+});
+
 test("the Inbox counts an idle one as nobody at work", async () => {
-  const { namesInCloud } = await loadMod("tc-side/cloud.js");
   await sidebar({ kept: [session("runs", 5), session("stops", 5, { state: "idle", push })] });
   assert.deepEqual(namesInCloud(), ["runs"]);
 });

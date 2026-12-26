@@ -764,7 +764,7 @@ function reviews(set) {
   );
 }
 
-// The sessions in the cloud: one that waits on you, one that has pushed, one that only runs, one nobody has looked at for an hour and an idle one.
+// The sessions in the cloud: one that waits on you, one that builds, one in review, one that waits for its tests, and an idle one that says nothing of itself.
 // With `heavy` they're more than are shown.
 function cloudOf(set) {
   const now = Date.now(),
@@ -786,16 +786,30 @@ function cloudOf(set) {
     ...more,
   });
   const push = { at: now - 12 * MIN, title: "feat(search): rank exact names first", url: "https://example.com/c" };
+  // What one says of itself, `at` and `began` minutes ago. The look is six old, and what's newer than that has the last word.
+  const says = (step, words, at, began, more = {}) => ({
+    ...(at < 6 && { state: null, since: null }),
+    note: { at: now - at * MIN, step, since: now - began * MIN, done: ["plan"], waits: false, says: words, ...more },
+  });
   const few = [
-    one("refund-email", "A refund sends its email once", 38, { state: "needs" }),
+    one("refund-email", "A refund sends its email once", 38, {
+      state: "needs",
+      since: now - 9 * MIN,
+      ...says("build", "Asks which address a refund goes to", 9, 26),
+    }),
+    one("type-check", "The type check runs in half the time", 22, {
+      repo: { host: "example.com", owner: "example", repo: "billing" },
+      ...says("build", "Splitting the check by package", 4, 17),
+    }),
     one("search-order", "The search finds an exact name first", 95, {
       push,
       pr: { number: 236, title: "feat(search): rank exact names first", url: "https://example.com/p", draft: true },
+      ...says("review", "A second reader goes over the ranking", 3, 11, { done: ["plan", "build"] }),
     }),
-    one("type-check", "The type check runs in half the time", 7, {
-      repo: { host: "example.com", owner: "example", repo: "billing" },
+    one("country-taxes", "Each country's tax rule is in one table", 70, {
+      push: { ...push, at: now - 8 * MIN, title: "feat(tax): one table for every country" },
+      ...says("review", "Waiting for its tests", 7, 20, { done: ["build"], waits: true }),
     }),
-    one("tax-rules", "Each country's tax rule is in one table", 210, { seen: now - 64 * MIN }),
     one("photo-upload", "A photo uploads again by itself after a lost connection", 1560, {
       state: "idle",
       since: now - 12 * MIN,
@@ -811,6 +825,9 @@ function cloudOf(set) {
         ...(i < 2 && { state: "needs" }),
         ...(i > 9 && { state: "idle", since: now - i * 200 * MIN }),
         ...(i % 3 === 0 && { push }),
+        ...(i % 4 === 1 &&
+          says("uat", "Tries the banner in every browser the shop's customers still come with", 2, 30)),
+        ...(i % 4 === 2 && { seen: now - 64 * MIN }),
         ...(i === 3 && {
           id: null,
           ref: "a1",

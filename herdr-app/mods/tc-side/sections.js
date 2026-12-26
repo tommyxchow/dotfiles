@@ -31,6 +31,7 @@ import {
   CLOUD,
   Cloud,
   cloudCard,
+  cloudPx,
   cloudEnd,
   cloudMark,
   cloudRing,
@@ -561,14 +562,16 @@ export class Sections {
   // The ring that turns in its row, which the list draws over it where the row is a view of its own (docs/mods.md, "What a drawing costs").
   cloudOver(t, row, width) {
     const { x, top, line } = AGENT_ROW,
-      ring = cloudRing(t, row, stepsPx(width));
+      room = stepsPx(width),
+      ring = cloudRing(t, row, room);
     return (
       ring &&
       div()
         .absolute()
         .top(top + (line - STEPS_H) / 2)
         .right(x)
-        .size(STEPS_H)
+        .w(cloudPx(row, room))
+        .h(STEPS_H)
         .child(ring)
     );
   }
@@ -585,7 +588,15 @@ export class Sections {
       isIdle = standsNow(row) === "idle",
       { lead: name, quiet, isTurned } = namesOf(row.name, row.id),
       // What's beside its name, as an agent's row has it (besideName in agents.js): the project it's in, and before that who it is. Neither cuts the name.
-      free = width - SIDES_PX - INDENT_PX - GAP - STEPS_H - OUT_PX - 8 - textPx(name, TEXT) * NAME_WIDER,
+      free =
+        width -
+        SIDES_PX -
+        INDENT_PX -
+        GAP -
+        cloudPx(row, stepsPx(width)) -
+        OUT_PX -
+        8 -
+        textPx(name, TEXT) * NAME_WIDER,
       fits = (words) => Boolean(words) && textPx(words, TEXT) <= free,
       place = this.cloudIn(row),
       near = fits(place) ? place : "",
