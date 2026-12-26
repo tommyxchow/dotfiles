@@ -2834,8 +2834,8 @@ test("what was asked for is kept with where it stands, and a change names only w
   assert.deepEqual(list(), [
     `1  live       One bar in every panel (bar) | There's one bar now | ${join(home, "a.png").replaceAll("\\", "/")} | ${join(home, "b.md").replaceAll("\\", "/")}`,
   ]);
-  ask("1", "--link", "https://a.test/b.png");
-  assert.match(list()[0], / now \| https:\/\/a\.test\/b\.png$/, "new links take the place of the ones before");
+  ask("1", "--link", "https://a.test/c");
+  assert.match(list()[0], / now \| https:\/\/a\.test\/c$/, "new links take the place of the ones before");
   assert.deepEqual(
     entriesIn([
       readFileSync(
@@ -4193,6 +4193,69 @@ test("one word puts a request in another lane, and that's no news of it", () => 
   assert.deepEqual([now.project, now.at, now.stands, now.more], ["Everyday", was.at, "done", was.more]);
   ask("1", "live", "--project", "setup");
   assert.equal(asksIn(home)[0].project, "Setup");
+});
+
+test("a picture comes beside the links a request has, in the place of the one before it", () => {
+  const home = temp(),
+    ask = (...args) => cli(["ask", ...args], { home }),
+    links = () => asksIn(home)[0].links,
+    to = (n) => `https://github.com/me/shop/pull/${n}`,
+    [before, after, doc] = ["before.png", "after.PNG", "plan.md"].map((name) => {
+      writeFileSync(join(home, name), "");
+      return join(home, name).replaceAll("\\", "/");
+    });
+  ask("Sort the list", "working", "--link", to(1), "--link", doc);
+  assert.equal(ask("1", "live", "It sorts by date", "--link", before).status, 0);
+  assert.deepEqual(links(), [to(1), doc, before]);
+  ask("1", "--link", after);
+  assert.deepEqual(links(), [to(1), doc, after], "they don't pile up");
+
+  ask("1", "--link", to(2), "--link", after);
+  assert.deepEqual(links(), [to(2), after], "with any other link named, those named are all it has");
+  ask("1", "--link", "none", "--link", before);
+  assert.deepEqual(links(), [before]);
+  ask("1", "--link", "none");
+  assert.deepEqual(links(), []);
+
+  ask("1", ...[1, 2, 3, 4].flatMap((n) => ["--link", to(n)]));
+  const full = ask("1", "live", "--link", after);
+  assert.equal(full.status, 64);
+  assert.match(full.stderr, /4 links are the most.*ask 1 keeps 4 beside a picture/);
+  assert.equal(links().length, 4);
+});
+
+test("a request with a picture that waits on a question hears its answer, though it linked to another doc before", () => {
+  const home = temp(),
+    ask = (...args) => cli(["ask", ...args], { home });
+  for (const name of ["plan.md", "picks.md", "a.png"]) writeFileSync(join(home, name), "");
+  ask("Pick a font", "working", "--by", "hq", "--link", join(home, "plan.md"));
+  assert.equal(ask("1", "needs-you", "Pick one", "--question", "41", "--link", join(home, "a.png")).status, 0);
+  const answers = [{ id: "41", at: Date.now() + 1000, doc: join(home, "picks.md"), by: "nav", onBoard: true }];
+  assert.equal(heardIn(asksIn(home), answers)[0].stands, "working");
+});
+
+test("a request whose project was known only by its links keeps it when they change", () => {
+  const project = (was, now, { by = "hq", on = [] } = {}) => {
+    const home = temp(),
+      ask = (...args) => cli(["ask", ...args], { home, cwd: home });
+    writeFileSync(join(home, "plan.md"), "");
+    cli(["add", "shipped", "Totals add up", "--by", "totals"], { home });
+    append({ id: "s", kind: "shipped", title: "Prices", by: "prices", repo: "Shop" }, Date.now(), logIn(home));
+    append({ id: "b", kind: "shipped", title: "A feed", by: "rss", repo: "blog" }, Date.now(), logIn(home));
+    ask("Sort the list", "working", "--by", by, ...on, "--link", was);
+    assert.equal(ask("1", ...now.flatMap((link) => ["--link", link.replace("~", home)])).status, 0);
+    return asksIn(home)[0].project;
+  };
+  const shop = "https://github.com/me/shop/pull/1",
+    blog = "https://github.com/me/blog/pull/1";
+  assert.equal(project(shop, ["~/plan.md"]), "Shop", "as the log has its name");
+  assert.equal(project(shop, [shop, blog]), "Shop", "links to two say nothing");
+  assert.equal(project(shop, [blog]), undefined, "the new link says it");
+  assert.equal(project(shop, ["none"]), undefined, "a wrong one says nothing");
+  assert.equal(project(shop, ["none", "~/plan.md"]), undefined, "nor beside the right ones");
+  assert.equal(project("https://github.com/them/their-app/pull/1", ["~/plan.md"]), undefined, "it's nobody's here");
+  assert.equal(project(shop, ["~/plan.md"], { by: "rss" }), undefined, "its session says it");
+  assert.equal(project(shop, ["~/plan.md"], { on: ["--project", "everyday"] }), "Everyday");
 });
 
 test("a project nobody has heard of is refused with those there are, and the folder of a new one is taken", () => {
