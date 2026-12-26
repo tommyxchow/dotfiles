@@ -631,12 +631,14 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   They were all one width for two days, since one long name pushed the others
   along. That stays fixed another way: 240 is still the most, the widest give
   way first when room runs out, down to 130, and then the row goes sideways with
-  whole tabs from end to end. A tab keeps the room of the pin and the × it has
-  while it's open, so opening one, or pointing at it, changes no width. While
-  the pointer is on the row a tab keeps its width, unless a new one finds no room
-  at all. The one that comes where another closed is as wide as that one was, so
-  its × is under the pointer. Once the pointer leaves they share the room anew. A
-  new name gets its room at once, unless the one before stood for under three
+  whole tabs from end to end. A tab keeps the room of its ×, and a pinned one has
+  its pin there, so opening one, pointing at it, or pinning it changes no width.
+  Pinning is in the right-click menu alone. I picked that over a pin on the open
+  tab, which cost every tab 28px of empty room or moved the row at each press.
+  While the pointer is on the row a tab keeps its width, unless a new one finds no
+  room at all. The one that comes where another closed is as wide as that one was,
+  so its × is under the pointer. Once the pointer leaves they share the room anew.
+  A new name gets its room at once, unless the one before stood for under three
   seconds: then it waits as long, so one that counts up doesn't keep moving the
   others.
   It's Zed's row, with VS Code's way of giving in when room runs out and
