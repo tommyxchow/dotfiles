@@ -1,0 +1,79 @@
+# The sidebar
+
+Its sections, their room and order, the rings and the card at its foot, and how it folds. A page of [Herdr's guide](../../docs/herdr-ui.md).
+
+## Sections and their room
+
+- **No section takes more of the sidebar than it needs**: each shows a few rows however short the window is (`MOST` in `tc-side/sections.js`, five, and seven of Activity),
+  and what's left of a taller one goes a row at a time to the list that has the fewest (`tc-side/room.js`). What failed or waits for me is in
+  sight whatever that says, `needsYou` there, and a list I opened with "Show 15 more" takes no room from the others. For another number, change `MOST`.
+- **By priority an agent's row holds its place**, by one rule, `tc-side/calm-order.js`: those at work or waiting stand as they were started, one goes up
+  the moment it needs you or went wrong, and down once it has been finished for 30 seconds. Its waits are the numbers at the top of that file, with what
+  they were picked from. The keys go by the same order.
+
+## Reviews, PRs and the cloud
+
+- **"Reviews" is the pull requests that ask for you or your team**, in the sidebar and on Home, from
+  every GitHub `gh` is signed in to. `reviews.mjs` in `tc-side` asks, once every two minutes and only to read, `reviews.js`
+  there keeps the answer, and `shared/review-card.js` has the row's words and the card for both places. A GitHub Enterprise
+  Server can be behind github.com, so check a new field against the schema `reviews.mjs` names. To try it, put a stand-in for that
+  script in the private window's copy: `node herdr-app/photos-demo.mjs reviews heavy > <dir>/home/mods/tc-side/reviews.mjs`.
+- **The PRs list covers the repos worked on in the last seven days, less the ones you hid**: a repo stays for a week after the last session here
+  left it, and a cloud session on it counts too. `Pipeline` in `tc-side/pipeline.js` keeps each with its main checkout's folder and asks GitHub
+  about one nobody is in every five minutes, not every one. A cloud session on a repo no session here was ever in has no folder to ask from,
+  so that repo isn't listed. "Hide shop's pull requests" on a row's right click puts a repo away, and the line at the end of PRs brings it
+  back. The hidden ones are a plain list of names in `~/.local/state/herdr-hidden-repos.json`, like `["billing", "me/old-shop"]`, which a session
+  can write too (`shared/hidden-repos.js`). A menu's work ends as it closes, so the sidebar writes that file. A session in a hidden repo
+  still shows its own pull request on its row.
+- **"Cloud" is the sessions that run in the cloud**, Claude's or another system's (`docs/cloud.md`), over the reviews. `bin/cloud-sessions.mjs` has where it's known from, and `cloud.js` in `tc-side` asks it
+  once a minute while the window shows. No script can ask how one stands, so that is what a session here last saw with `ListAgents`, and never said as if it were now, or its own note.
+  **Its note** is how one started by `start-cloud.sh` says its step and what it's doing (`cloud-sessions note`): a small file on the branch `cloud-notes` of its repo, read in the same question at GitHub as its last push. Only a repo with
+  the script has that, and the newer of the look and the note counts.
+  A row is an agent's (`AGENT_ROW` and `stepsPx` in `agents.js`), with what it says it's doing, or else its last push or what it's for, as the second line, and an agent's marks at the same places: its five steps with a note, and one mark without.
+  A ring turns only while a look or a note from the last 25 minutes says it works. An idle one is dimmed, says "Idle for 12m" and stays under the rest until a session here has read its last words, since idle isn't over: it can wait for a review.
+  The heading's tooltip says when it was last checked, which is when GitHub last answered, so there is no button to ask again.
+  Try it with `node herdr-app/photos-demo.mjs cloud heavy > <dir>/home/mods/tc-side/cloud.mjs`.
+- **A push or a pull request CI failed is said and acted on from one place**, `shared/failures.js`, and drawn by `shared/failure-view.js`: who has it, Fix it, Dismiss with its Undo, and why it failed. A new place that shows one takes those. Fix it gives it to whoever had it last, else the session that pushed it, else HQ, else a new session in the repo. What was done about one is kept by its run, so a newer run starts afresh. A failure on a branch with no folder here never shows, unless the session that pushed it is open. `photos-demo.mjs` has a made-up push and pull request that failed.
+
+## The rings and the card at its foot
+
+- **The three rings at the sidebar's foot are `usage-foot.js` in `tc-side`, and `machine.mjs` reads the computer for them.** `meters.js` draws one: a ring around a 12px icon,
+  a pixel to a line. The first is the Claude limit nearest its end, off the sessions' labels, and with no limits the budget as Home last counted it, or not there with neither. CPU is the share of
+  time the cores weren't idle, never Windows' "Processor Utility", which reads near 100% on a PC that only runs fast. Every window shares one reading in
+  `~/.local/state/herdr-machine.json`, taken every 10 seconds and by none that can't be seen. `HIGH` says from where each turns amber.
+  Beside each is its number, and its name too, where that fits past the computer's button (`fit`), so narrower the names go first and then the numbers. With one computer that button is only an icon,
+  and the names show at the widths the sidebar is kept at. With another added it has a name and an arrow again, and then, with all three
+  rings, the numbers show from 421px and the names not at all, since they would need 536 and the sidebar stops at 480. Without a Claude limit there are two rings, and the names show from 415px.
+  The card has every number, and it alone has the rest: GPU, disk, network and what's at work. Those come from `vitals.mjs`, asked again about every three seconds and only while
+  the card is up in a window that can be seen, and a reading that changes nothing draws nothing. As it opens, `vitals.mjs quick` asks beside the first one for what needs no
+  second look: RAM, disk and GPU. The card has its full height at once, with the last numbers if they're under five minutes old, dimmed until the new ones are in, or else bars.
+  **Each reading draws it once, and only digits change** (`usage-past.js`): a number that changes is up against an edge, its unit or its own word, a speed keeps its unit until it's under a tenth of it,
+  and a program keeps its place until one at least twice as busy needs it. What goes up and down by the second, CPU and the network, is a graph of the last minute, and what fills up is a bar.
+  The graphs are only of readings taken anyway, kept in memory: CPU's has the rings' ones from before the card opened, and the network's starts with it. Each goes up to its own most, which is said under it.
+  Beside each part is which one it is, "Ryzen 7 7800X3D". `parts.mjs` finds that out once a day as the card opens, never in a reading, and one it can't find says nothing.
+  Under CPU, your sessions are one line, with all that Herdr's core started, and count in no other. The rest go by a plain name: `program-names.mjs` has the list to add to, and one that
+  isn't in it is called what it says it is, asked for in the reading after it first showed up. "Commands that just ended" is the CPU's time that no program still running explains, which on a PC full of tests is
+  often the most of all: a burst of `git` takes it from 20% to 41%.
+  "Everything else" is what's left of the number above, so the lines add up to it.
+  Each part has one color in its ring, icon, bar and graph (`color` in `usage-foot.js`), mixed from the theme's terminal colors so any theme has them, and none is the amber of nearly full.
+  Neither list in it grows while it's up: it has the room it opened with. What a computer can't say has no line. On a Mac the GPU's heat and watts need `macmon`
+  (`brew install macmon`), and Windows gives CPU heat only through a driver, so it isn't there.
+  The list of machines and Settings beside them are Herdr's, copied in `footer` (`main.js`), so take its changes there.
+- **The sessions in that card are `heavy-sessions.js`**, read only as it opens. "Finished" there is `finish.mjs`'s word, as on "Close finished", and its short reasons are beside the long ones in
+  `WHY` (`shared/session-stands.js`). Its × is the one on a tab, below. A closed one keeps its row
+  while the card is up, so the next press can't hit another.
+- **Leftover programs in that card are `leftover-rows.js`, and `leftovers.mjs` says which there are and ends them.** It goes by the names an agent leaves in the environment of what it starts,
+  never by a program's name alone, and lists one only when its session is over, nothing alive started it, no live terminal works in its folder, and all of that holds for everything it started
+  too. What it can't tell, it leaves out. Ending looks again and kills only the same number with the same start time. `leftovers.ps1` reads other programs' environments, which can hold keys,
+  so it hands on only the names in `MARKS`. Of Herdr's own `hc` only a frozen `hc label` is listed, and a test window's core that lost its window, which `try.sh` notes the session of (`started-by`).
+  One that has been left over for `LEFT_MS` (30 minutes) ends by itself only when it's sure to be idle: a server with an open port nobody is connected to, in a tree with no other step to come and no connection of its own, or Herdr's own command
+  that's done in a moment, that did nothing at all since. Any other script can be a job that's still at work, so it says "may be working" and only its own × ends it. "End all" skips those, and what's in use. A private window is left to close itself, and a private core without one ends only once its `used` file is that old. That runs as the card opens and just after a
+  session ended, on the tick the meters have, so there is no timer for it. Each is a line in `~/.local/state/herdr-leftovers.jsonl` with the session that left it, which is where to look for a wrong one.
+- **"Close finished" on the sidebar's Nothing new heading is `finished.js` and `finish.mjs` in `tc-side`.** The script judges and closes, and
+  the other draws. The reasons a session stays open are `WHY` in `shared/session-stands.js`, and what counts as finished is in the header of `finish.mjs`,
+  which asks as `finished-workers.sh` in the `hq` skill does, so a change to one is worth making in both. Try it on sessions you start in a private window.
+
+## Folded
+
+- **The folded sidebar's sizes are in `shared/folded.js`**: one cell, one gap between groups, and the two blocks that are another height with it folded. The Inbox's cell and the agents' counts are one group, a cell apart, with the gap over it under the pages, and the cells of the sections, like Reviews and Activity, are the next. The spaces, when there are two, stand between the cell and the counts and bring the gap on both their sides, so what isn't there takes no room. They scroll when the window is short, once the cells under them stand as close as 24px, and those only stand closer still, then scroll. **What the open sidebar shows or opens has a place folded too**: pointing at a cell opens its section's own rows in a card beside the strip (`rail.js`, `sections.inCard`), and a row there opens the card it has in the open sidebar, beside that one (`standIn` in `shared/hover-card.js`). The foot has all three rings with their numbers, and in a window under 694 tall (726 on a Mac, for the button it has there) the pages' cells get closer, and under 658 (690) only the ring furthest over is there (`ringsFit`). `resizeSidebar` asks for those blocks along with the width, and `tc-side` draws its lists itself in the draw that folds, or each would be a frame behind.
+- **A folded section says at its right end the one thing it would be opened for** (`foldedSays` in `shared/folded-says.js`): who needs them or what failed, else who's at work by their figures, else the newest one's name, and nothing when none of that is worth it. It never repeats the count or the name, and gives way before either is cut (`headRoom` in `tc-side/parts.js`). Each part keeps what its rows come to beside its rows, in a `worth` of its own. The rows are only read while it's folded, and it fades with the fold's own draws. Decided and the hills say nothing: an answer you gave asks for nothing, and the hills are a picture.

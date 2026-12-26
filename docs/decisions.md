@@ -561,7 +561,7 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   that looked most like a bug weren't one. Shell scripts and docs aren't formatted.
 
 - **Effects and mechanics lean on Herdr's own parts (2026-12-25).** It may ship
-  what we'd build, so `docs/mods.md` says when ours is worth it. Don't add
+  what we'd build, so `herdr-app/guide/look.md` says when ours is worth it. Don't add
   config or a mod for something I can toggle in the UI.
 
 - **Eleven Bearded themes to pick, and Tidy stays the default (2026-12-25).** Of

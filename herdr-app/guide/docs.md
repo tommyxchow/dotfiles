@@ -1,0 +1,61 @@
+# Docs
+
+The doc reader: its list, comments, pictures, videos, marks, and the doc called Today. A page of [Herdr's guide](../../docs/herdr-ui.md).
+
+## The reader and its list
+
+- **Its Docs part**: `docs.js` reads a doc, and `store.js` finds the files and remembers
+  what was read. What other mods use too is in `shared`: `markdown.js` splits a Markdown file
+  into pieces, `page.js` draws them, and `docs-page.js` has the folders it lists, each read one folder deep, since a
+  folder in `~/docs` is one task. `comments.js` draws the comments on a doc's parts, and on all of it at its end, where each is written in place but that last kind, which is written in the floating bar, and `comment-store.js` keeps them
+  and finds each one's part again once the doc is saved. The strip one sits in, the box it's written in and how it reads in a
+  message are in `shared/comments.js`, since Changes draws its comments the same way.
+  `in-order.js` has the order the two arrows beside a doc's bar go through, which is the drawn list's as you opened a doc from it. A new part of the
+  list goes in there too, and its test compares the two.
+  A picture that `picture.mjs` drew has a light copy beside it, `<name>-light.png`. `shared/doc-images.js` finds it by the note in the file, so a photo
+  a session saved under such a name is never taken for one, and `forTheme` picks between the two at each draw. A new place that draws a doc's picture goes through it.
+  A comment on one spot of a picture is a pin, and one on a part of it an area, a box or red ink. The picture's bar has a button for each way of saying something, Comment and Draw, one press each and never a second row:
+  `pins.js` has how they look, where their box goes and what's asked of `close-up.mjs`,
+  which cuts the close-up in headless Chrome as it's sent and reads the panels and marks `picture.mjs` notes in a picture it draws.
+  `ink.js` turns a hand's moves into a line, for the page and for the close-up alike, and `pen.js` draws it. While the button is down only `Pen`
+  is drawn again, a small view that holds just the ink, so keep anything that follows the pen in there and out of the page's own draw.
+- **A comment in Docs is one thing wherever it's kept.** A doc that moved to another folder has its comments in both places for a while, and a page or the Inbox can still know the old one. So whether one is on its way (`isGoing`) and that it went (`commentsWent`), both in `shared/doc-comments.js`, go by its own id and never by its doc. A Send that waits behind another has an entry of its own under its own id (`next` in `shared/doc-answers.js`), which only its page keeps up. Whoever finishes it for a page that's gone takes that entry away first (`takes` in `tc-docs/answers.js`), and one whose entry is gone sends nothing, so it goes once whoever is faster. What went is its words and its drawing (`wayOf`), so either one changed since goes again.
+- **What may have arrived goes again only with a press made after that was said.** `lost` in `shared/doc-answers.js` has when, for an answer and a
+  comment alike, and every way of sending asks `mayHaveSince` with the time of its own press right before it goes. A Send can wait for minutes and be
+  finished by another page, so what it knew at the press is never enough.
+- **The row of open docs looks after itself** (12/24): it holds the doc you're reading, the one before it, and any that still needs you, has something you haven't sent, or that you've pinned. `tc-docs/tidy-tabs.js` has the rule and why, and `tidy` in `tc-docs/main.js` runs it only as a doc with no tab opens, never on a timer or between tabs. No press closes a pinned doc until it's unpinned (`closeByHand`), and one on its tab nudges the pin instead. What closed is in the menu of pages on Docs and over a doc (`closed` in what `shared/page-bar.js` is told). To take the rule out, have `spentTabs` return none.
+- **"Reads"**, the Inbox's last row, is one rule, `tc-docs/reads.js`, which picks from what each doc already has.
+  `tc-side/reads-row.js` draws the row. It never counts as something that needs you, so keep it out of `answers()` and the folded sidebar's strip. It's in the card its Inbox opens.
+
+## The doc called Today
+
+- **The doc called Today pins itself once** (12/25): `~/docs/today/plan.md` is the first tab and the first row of the Docs page until it's unpinned, which sticks, and Home's headline has its word while it's pinned. `bin/today.mjs` has what it holds and `tc-docs/today-page.js` has it written again and lists the earlier days. `isToday` in `shared/docs-page.js` is how any page knows it, and it's never unread, since it's written all day.
+- **Today is drawn as a front page** (12/26, "today is just a boring doc like that"): one story large with its picture, three small, one thing to try with a button, what's on its way and the day by the hour, since how large a thing is says how much it matters. It's still the same doc: `bin/today-front.mjs` keeps the facts in a hidden comment at the end of the file, `shared/today-front.js` reads them and has which part comes first in the morning, in the day and at night (`ORDER`), and `tc-docs/today-front.js` draws them.
+  - A story's picture is one its entry links, then the one its agent saved for its card, then the first in a doc it links (`pictureOf`). With none its title stands on a quiet ground of the same size. It's read once it's near the view, and a small one is drawn from a copy near its size.
+  - The headline is HQ's first line, and else the first story's title. In the morning that's what the night brought, so the headline and the picture under it are of one thing (`headOf`). In a window too short for the whole picture, its words stand beside it.
+  - While I read, it stays as it is. News and another part of the day wait until the page is out of sight or nobody pressed or scrolled for three minutes, and only another day's page comes at once (`keepFront` in `tc-docs/main.js`). `do tc-docs.today=morning`, `day` or `night` shows one for a photo.
+  - Finding in it, a comment on a part that hasn't gone yet, and "Read as plain text" at its end bring the doc's own parts (`frontOn` in `tc-docs/main.js`), and a day with nothing kept, from before this, is a plain doc.
+
+## Pictures and videos
+
+- **A picture in a doc has its room before it's there**: `pictureIn` in `shared/doc-images.js` says how big it is once its file is read, before its copy is made, and
+  remembers that for the next time, and `pictureBlock` in `shared/page.js` draws the block. One never seen before is taken for 16 by 9.
+  To see what a panel shows while it loads, `hold 3` in `win.mjs` makes every `exec`, `hc` and `readTextFile` take 3 seconds longer, right after a start too. What a mod reads
+  through `fs/promises` can't be held, so read it in the code: the list of docs, the activity log, the pictures.
+- **Pictures on touching lines of a doc are a group, in the room of one** (`tc-docs/groups.js`). `splitBlocks` in `shared/markdown.js` gives each its place in it as
+  `nth`, and only Docs draws them so: Files and the phone PDF show one after the other. All of it is drawn where its first picture is, so what goes to a
+  piece asks `seatOf` first. A question's pictures are never one.
+- **A before and an after on one line of a doc lie over each other, with a line you drag** (`tc-docs/pairs.js`): `![Before: …](a.png) ![After: …](b.png)`, or any two
+  names. To the page they're a group of two whose names are `sides`, so what finds, comments on or steps through a picture needs nothing new. `fitsOver` says whether they're the
+  same shape, and two that aren't, or with one gone, are drawn as a plain group. It's a view of its own, so a drag draws that and not the doc:
+  what a press in it changes on the page goes through `onPage`.
+- **A video in a doc plays as short animated pictures, one after the other** (`tc-docs/clip.js`), since Herdr draws no video. `clip.mjs` makes them with ffmpeg, as a
+  WebP for each 8 frames, and only the one that shows and the next are up. One picture with every frame in it is out: Herdr opens all of its
+  frames at once, about a gigabyte for ten seconds. The player is a view of its own, or the whole page would be drawn again for each frame.
+  It stops where nobody sees it: a piece that ends without its view having been drawn again holds there. On a Mac it takes `ffmpeg-full`, since
+  Homebrew's plain `ffmpeg` can't make a WebP; without it a press opens the clip in the computer's own player.
+
+## Marks and older words
+
+- **A mark behind words is ours, with round corners** (`shared/soft-marks.js`), since `highlight_range` paints a square as tall as the line. It uses the same places as the links (`word-boxes.js`), kept by the words and how they were laid out, so a resize, a zoom or another font asks again, and Herdr's square one stands there until they're known. The text stays one `TextView`, so selecting and copying are Herdr's. A mark is `[from, to, color, look]`, with `look` from `lookOf(t).marks`, and a page draws `marksLayer(t, cx)` once for all of its marks. Only a table's cells stay square: nothing says where they are. A line of code is laid out by us, so its marks need no measuring: `codeMark` goes behind the letters inside their own element, `lineShape` rounds a run of filled lines only at its ends, and `freeCorners` does it for picked letters. A row of code in Files is as tall as Herdr was seen to draw it (`codePitch`, from the view's ruler), since it draws each on whole pixels of the screen, and the fills would slip away from the words further down.
+- **What a doc said before is kept in `docs-were`** in Herdr's home, a file for each version you read, two per doc at most (`tc-docs/old-texts.js`). A file is written once and never changed, renamed or merged: a doc's record in `docs-read.json` names its two, so a doc that moves takes them along. Herdr replaces a file in one step but writes a new one in place, so a new one is made empty first, which counts as none. A page can close at any moment and strand what it asked for, so nothing waits for another page's read or write, and `saveNext` does again what wasn't done. A file goes once no record names it, or once its doc has been deleted for a minute and its folder says so. `was.js` compares them with what it says now and only compares: how long a change counts as new is `store.js`'s. `shown.js` reads what a piece says from its Markdown, so nothing is compared by its signs. `woven.js` puts the old words in the text, crossed out right before the new ones, between signs too thin to see (`EDGE` and `JOIN`), which is how a copy leaves them out again. `was-view.js` draws those and what was taken out, names it in the margin, and says what kind of change a stop is. After a change to any of them run `TIMES=5000 node --test herdr-app/mods/tc-docs/was-random.test.mjs`, which changes made-up docs at random and puts the old words back together.
