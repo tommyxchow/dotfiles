@@ -7,7 +7,7 @@ import { iconButton, textButton } from "./shared/buttons.js";
 import { codeBeside } from "./shared/code-font.js";
 import { BAR, TEXT } from "./shared/look.js";
 import { NEXT } from "./shared/motion.js";
-import { notice } from "./shared/notice.js";
+import { notice, trouble } from "./shared/notice.js";
 import { Waits, rowBars } from "./shared/waits.js";
 
 export class SideList {
@@ -102,9 +102,9 @@ export class SideList {
         this.waits.look(!rows && !error, t.motion.cx).over(
           "side-list-wait",
           error
-            ? notice(
+            ? trouble(
+                t,
                 error,
-                t.error,
                 textButton("side-list-again", "Try again", t, (cx) => this.read(cx)),
               )
             : rows?.length

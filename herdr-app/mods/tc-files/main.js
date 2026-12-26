@@ -156,7 +156,7 @@ import {
 import { figures, figuresPx } from "./shared/figures.js";
 import { byName, count, thousands } from "./shared/format.js";
 import { drawnPx, folderIn, textPx, overflows } from "./shared/lines.js";
-import { failed, notice, quoted } from "./shared/notice.js";
+import { failed, notice, quoted, trouble } from "./shared/notice.js";
 import { iconButton, textButton, toggleButton, switcher, switchPx } from "./shared/buttons.js";
 import { pressed } from "./shared/counted.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
@@ -2710,18 +2710,7 @@ export default class Files extends View {
       .flex_1()
       .min_h(0)
       .child(this.fileHeader(t))
-      .when(Boolean(this.launchError), (e) =>
-        e.child(
-          div()
-            .px(14)
-            .py(6)
-            .text_size(TEXT)
-            .text_color(t.error)
-            .border_b(1)
-            .border_color(t.border)
-            .child(this.launchError),
-        ),
-      )
+      .when(Boolean(this.launchError), (e) => e.child(trouble(t, this.launchError).border_b(1).border_color(t.border)))
       .children(this.find.bar(t))
       .child(
         this.waits.file.look(!this.page && !this.code && !this.fileError, t.motion.cx).over(
@@ -2912,9 +2901,9 @@ export default class Files extends View {
                   )
                 : waiting
                   ? v_flex().flex_1()
-                  : notice(
+                  : trouble(
+                      t,
                       "Couldn't list this repository's files",
-                      t.error,
                       textButton("quick-again", "Try again", t, (cx) => {
                         this.list = null;
                         this.loadList(cx);
@@ -2952,9 +2941,9 @@ export default class Files extends View {
                   this.treeScroll,
                 )
               : this.error
-                ? notice(
+                ? trouble(
+                    t,
                     failed("Couldn't read this folder", this.error),
-                    t.error,
                     textButton("files-again", "Try again", t, (cx) => {
                       this.context.dirtyAt = Date.now();
                       this.refresh(cx);
@@ -3026,9 +3015,9 @@ export default class Files extends View {
         this.waits.results.look(Boolean(r?.searching && !r.rows?.length), t.motion.cx).over(
           "results-wait",
           r?.error
-            ? notice(
+            ? trouble(
+                t,
                 r.error,
-                t.error,
                 textButton("search-again", "Try again", t, (cx) => this.search(cx)),
               )
             : r?.rows?.length

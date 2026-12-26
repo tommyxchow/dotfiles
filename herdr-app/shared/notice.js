@@ -5,9 +5,10 @@
 // the slot grows with it. `way`, a button, is the one way on, under the words: clear what was
 // searched, try again, or see what does have something in it.
 
-import { div } from "gpui-kit";
-import { h_flex } from "gpui-base";
-import { TEXT, ROW } from "./look.js";
+import { div, svg } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { TEXT, ROW, ICON } from "./look.js";
+import { markOf } from "./notices.js";
 import { pretty } from "./pretty.js";
 
 export function notice(text, color, way = null) {
@@ -21,9 +22,55 @@ export function notice(text, color, way = null) {
         .items_center()
         .text_size(TEXT)
         .text_color(color)
-        .child(div().min_w(0).child(pretty(text))),
+        .child(
+          div()
+            .min_w(0)
+            .child(typeof text === "string" ? pretty(text) : text),
+        ),
     )
     .when(Boolean(way), (el) => el.child(h_flex().px(8).pt(4).child(way)));
+}
+
+// The same line for something that failed, drawn as a notice about it is: a red sign, then what failed, and why in gray under that. So the
+// sign alone is red, and a long reason stays easy to read.
+export function trouble(t, text, way = null) {
+  const [what, ...why] = text.split(". ");
+  return notice(
+    withSign(
+      t,
+      v_flex()
+        .gap(2)
+        .child(pretty(why.length ? what : text))
+        .when(why.length > 0, (el) =>
+          el.child(
+            div()
+              .text_color(t.muted)
+              .child(pretty(why.join(". "))),
+          ),
+        ),
+    ),
+    t.foreground,
+    way &&
+      h_flex()
+        .pl(ICON + GAP)
+        .child(way),
+  );
+}
+// The sign of what failed before `words`, level with their first line, which is `line` tall.
+const GAP = 8;
+export function withSign(t, words, line = 20) {
+  const [icon, color] = markOf({ level: "error" });
+  return h_flex()
+    .items_start()
+    .gap(GAP)
+    .child(
+      svg(icon)
+        .size(ICON)
+        .mt((line - ICON) / 2)
+        .flex_none()
+        .text_color(color(t)),
+    )
+    .child(div().flex_1().min_w(0).child(words));
 }
 
 // What was searched for, in quotes, as an empty list says it back. A pasted paragraph is cut, since its first words

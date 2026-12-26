@@ -105,6 +105,7 @@ import {
   floatRule,
   floatSteps,
 } from "./shared/float-bar.js";
+import { withSign } from "./shared/notice.js";
 import { slash } from "./shared/doc-paths.js";
 import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
 import { curly, neat } from "./shared/quotes.js";
@@ -2770,13 +2771,17 @@ export class Answers {
                 .items_start()
                 .font_medium()
                 .line_height(20 / 13)
-                .text_color(failed ? t.error_words : t.muted)
+                .text_color(failed ? t.foreground : t.muted)
                 .child(
                   div()
                     .flex_1()
                     .min_w(0)
                     .pr(FLOAT_WORDS)
-                    .child(namedLines(t, aside, [goingTo("answer-aside", gets.name, gets.address)])),
+                    .child(
+                      ((words) => (failed ? withSign(t, words) : words))(
+                        namedLines(t, aside, [goingTo("answer-aside", gets.name, gets.address)]),
+                      ),
+                    ),
                 )
                 .children(late && !failed ? [bothButton(t, "answer-both", told.to.address, told.at)] : []),
             ]
