@@ -470,7 +470,7 @@ const REPORT = {
     ["Wait for the sign-in", "The links stay hidden until the sign-in is checked.", "low", 74, 8],
   ].map(([title, says, risk, add, del], i) => ({
     ...{ title, says, risk, add, del },
-    files: [{ path: `src/${["discount", "invoice", "nav"][i]}.js`, add, del }],
+    files: [{ path: `src/${["invoice", "skeleton", "nav"][i]}.js`, add, del }],
   })),
   left: [
     {
