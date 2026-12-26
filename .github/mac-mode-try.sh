@@ -154,7 +154,6 @@ check "it closed by itself, with its key gone" [ ! -e "$home/authorized_keys" ]
 check "its note says so" grep -q '"closed"' <(address)
 xcrun simctl list devices booted | grep Booted
 end
-[ "$minutes" = 0 ] || exit "$bad"
 
 pid_of() {
   case "$1" in
