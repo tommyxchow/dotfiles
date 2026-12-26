@@ -1,7 +1,7 @@
 // What's known here about a link to GitHub, for the few words on resting on one (link-says.js). It's all out of what the sidebar
 // already has, the activity log and its own look at GitHub, so nothing is asked for one that's here. link-looks.js asks for the rest.
 
-import { beganIn, partsOf, pushOf, toEnd, weighed } from "./activity.js";
+import { beganIn, pushOf, weighed } from "./activity.js";
 import { byDay, same } from "./by-day.js";
 
 // The sidebar tells it (tell.js) under this name, as a Map by `linkKey`, each { what, title, icon, color, says, at }: `what` is "Commit on GitHub", "CI run on
@@ -25,11 +25,6 @@ const PASSED = { icon: "mods/tc-side/check-bold.svg", color: "finished", says: "
   FAILED = { icon: "mods/tc-side/circle-x.svg", color: "wrong", says: "CI failed" };
 
 const COMMIT = "Commit on GitHub"; // It says where a press goes, since a link in a sentence has no arrow.
-// Out of the log's lines, the oldest first: each push names its commits and its runs, and a merge its pull request. In steps, since a week of
-// them takes 45ms.
-export function* linksInSteps(given) {
-  return (yield* linksByDay([partsOf(given)])).links;
-}
 // From the parts of each day (activity.js), and what this gave last time (by-day.js). A later line can say another began sooner, or that
 // it settled nothing, so a day is gone through again where that changed for one of its own.
 export function* linksByDay(parts, was = null) {
@@ -94,4 +89,3 @@ function linksOf({ known, passes, failed }, [line, push, since]) {
     if (push === "failed") failed.push({ key, fact, where, since });
   }
 }
-export const linksIn = (given) => toEnd(linksInSteps(given));

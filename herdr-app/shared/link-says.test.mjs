@@ -2,8 +2,8 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { cpuMs } from "../test/cpu-ms.mjs";
 import { host, loadMod } from "../test/fake-host.mjs";
-import { LINKS, linkKey, linksIn, linksInSteps } from "./links.js";
-import { linesIn } from "./activity.js";
+import { LINKS, linkKey, linksByDay } from "./links.js";
+import { linesIn, partsOf, toEnd } from "./activity.js";
 import { DOC_LIST, NEEDS_DOCS } from "./docs-page.js";
 
 const { tell } = await import("./tell.js");
@@ -35,7 +35,8 @@ const failed = line({
   });
 async function says(lines, docs = {}) {
   host.reset({ home: "C:/Users/me", shared: { [DOC_LIST]: docs.all ?? [], [NEEDS_DOCS]: docs.needs ?? [] } });
-  tell(LINKS, linksIn(linesIn([lines.join("\n")])));
+  const day = partsOf(linesIn([lines.join("\n")]));
+  tell(LINKS, toEnd(linksByDay([day])).links);
   return (await loadMod("../shared/link-says.js")).linkSays;
 }
 
@@ -51,12 +52,12 @@ test("a commit, a run and a pull request are the same however their address is w
 test("a long log's links are read in steps, and come out the same", () => {
   const lines = linesIn([Array.from({ length: 1000 }, (_, i) => (i % 2 ? passed : failed)).join("\n")]);
   let steps = 0;
-  const all = linksInSteps(lines);
+  const all = linksByDay([partsOf(lines)]);
   for (;;) {
     const { done, value } = all.next();
     if (!done) steps++;
     else {
-      assert.deepEqual(value, linksIn(lines));
+      assert.deepEqual(value.links, toEnd(linksByDay([partsOf(lines)])).links);
       break;
     }
   }
