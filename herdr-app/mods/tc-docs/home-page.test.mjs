@@ -1439,6 +1439,15 @@ test("the line over the Agents page counts each under the heading it stands unde
   assert.equal(agentsLine(work(all), true), "1 finished, 1 with nothing new");
 });
 
+test("those that work with no terminal are counted too, and none is said to run only when there are none of them either", async () => {
+  const { agentsLine } = await loadMod("tc-docs/home-needs.js"),
+    alone = [{ name: "tidy-cart", project: "shop" }],
+    says = (all, page = false) => agentsLine({ ...work(all), alone }, page);
+  assert.equal(says([]), "1 agent working in the background");
+  assert.equal(says([], true), "1 working in the background");
+  assert.equal(says([agent("a", "working")]), "1 agent working, 1 in the background");
+});
+
 test("under fewer cards than the headline counts, a line says how many are in your requests and goes to the first of them", async () => {
   const asked = [want(1, "needs-you", HOUR), want(2, "needs-you", HOUR), want(3, "working", HOUR)],
     look = (items, more) => mod({ ...shared(asks(items, { carded: [1], ...more }), work()), asked }),

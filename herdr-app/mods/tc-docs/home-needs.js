@@ -83,13 +83,17 @@ const STANDS = [
 ];
 export function agentsLine(work, all = false, headed = "blocked") {
   if (!work || work.stale) return "";
-  const { agents } = work,
+  const { agents, alone = [] } = work, // `alone` are those with no terminal here, so none of `agents` is one.
+    behind = alone.length > 0 && `${alone.length} in the background`,
     // One you've seen keeps its place under Finished a while, and there the line counts it as its heading does.
     isIn = (agent) => (all && agent.state === "idle" && agent.group === "done" ? "done" : agent.state),
     said = STANDS.filter(([state]) => all || state !== headed)
       .map(([state, say]) => [agents.filter((agent) => isIn(agent) === state).length, say])
       .filter(([n]) => n)
       .map(([n, say]) => say(n));
+  if (!said.length && behind)
+    return `${all ? alone.length : count(alone.length, "agent", "agents")} working in the background`;
+  if (behind) said.push(behind);
   if (!agents.length) return all ? "" : `No agents running${inOnly()}`;
   // The first count says what it counts, "1 agent working, 2 waiting", but not under the word Agents.
   return all
@@ -729,7 +733,7 @@ export function needs(t, view, cx) {
     : can
       ? [can.lead, can.rest].filter(Boolean).join(" ")
       : standsIn(
-          !view.drawsAgents && work && { ...work, agents: view.ours(work.agents) },
+          !view.drawsAgents && view.running,
           view.toReview,
           needs?.quiet?.kind === "wrong" ? "wrong" : "blocked",
         );

@@ -1238,6 +1238,7 @@ export class Inbox {
       went,
       ...(picks.length > 0 && { picks }),
       atWork: this.picks.atWork, // For your requests, which Home sorts by it.
+      alone: this.picks.alone(), // For its count of the agents, since none of these is in its list of them.
       // Who checks what you did your part of, by its number.
       ...(this.checks.list.length > 0 && {
         checks: Object.fromEntries(this.checks.list.map(({ ask, who, has }) => [ask.number, { who, has }])),

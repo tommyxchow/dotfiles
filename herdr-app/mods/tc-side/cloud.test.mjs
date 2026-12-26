@@ -677,3 +677,36 @@ test("only what Home shows of one draws it", async () => {
   assert.equal(told({ seen: 1 }), told({ seen: 2 }), "each look has another time");
   assert.notEqual(told({}), told({ stands: null }), "but when nobody knows any more it's news");
 });
+
+test("one that works here with no terminal is told, and not once it has one or the look is old", async () => {
+  host.reset({});
+  const { aloneNow } = await loadMod("tc-side/cloud.js"),
+    { tell } = await loadMod("../shared/tell.js"),
+    list = [
+      { name: "Tidy-cart", project: "shop", folder: "C:\\trees\\tidy", grew: Date.now() },
+      { name: "in-a-tab", project: "shop", folder: "C:\\trees\\tab", grew: Date.now() },
+      { name: "me-named", project: "shop", folder: "C:\\trees\\named", grew: Date.now() },
+    ],
+    there = [
+      { name: "In-a-tab", folder: null },
+      { name: "Fix the small flaws", folder: "c:/trees/named" },
+    ],
+    names = (terminals = there) => aloneNow(terminals).map(({ name }) => name);
+  tell("tc.side.alone", { at: Date.now(), list });
+  assert.deepEqual(names(), ["Tidy-cart"]);
+  // Both terminals close. What they wrote last was from there, till one of them goes on without.
+  assert.deepEqual(names([]), ["Tidy-cart"]);
+  const on = list.map((one) => (one.name === "me-named" ? { ...one, grew: Date.now() + 60_000 } : one));
+  tell("tc.side.alone", { at: Date.now(), list: on });
+  assert.deepEqual(names([]), ["Tidy-cart", "me-named"]);
+  // One that sat idle in its terminal for longer than a look goes back writes its last line as that closes.
+  tell("tc.side.alone", { at: Date.now(), list: [] });
+  names([{ name: "idle", folder: "C:\\trees\\idle" }]);
+  tell("tc.side.alone", {
+    at: Date.now(),
+    list: [{ name: "idle-branch", project: "shop", folder: "C:\\trees\\idle", grew: Date.now() + 5000 }],
+  });
+  assert.deepEqual(names([]), []);
+  tell("tc.side.alone", { at: Date.now() - 10 * 60_000, list });
+  assert.deepEqual(names(), []);
+});

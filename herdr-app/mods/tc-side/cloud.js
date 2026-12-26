@@ -10,6 +10,7 @@ import { warn } from "./tc.js";
 import { ago, endOf, inPlace, isDone, isIdle, saidOf, standsNow, underSays } from "./shared/cloud-row.js";
 import { duration } from "./shared/format.js";
 import { endPx, rowEnd, rowRing } from "./shared/steps-view.js";
+import { tell, told } from "./shared/tell.js";
 import { helper } from "./shared/where.js";
 
 export const CLOUD = { id: "cloud" };
@@ -30,6 +31,10 @@ const EVERY_MS = 60_000,
   // A change waits while the pointer is on the rows, as in reviews.js.
   HOLD_MS = 30_000,
   KEPT = "cloud",
+  ALONE = "tc.side.alone",
+  HAD = "tc.side.had-terminal", // When each of those was last seen with a terminal.
+  CLOSES_MS = 20_000,
+  HAD_MS = 15 * 60_000, // Longer than alone.mjs counts what was written.
   // Who each one is, by its id, since it has no terminal here to have that on as a label, and what's shared is gone when Herdr starts again.
   ANIMALS = "cloud.animals",
   ANIMALS_KEPT = 40,
@@ -79,6 +84,33 @@ export const namesInCloud = (now = Date.now()) =>
     })
     .map(({ name }) => name?.toLowerCase())
     .filter(Boolean);
+
+// Those that work here with no terminal of their own (alone.mjs), as of the last look. One of them that has a terminal after all, by its folder or its
+// name, is left out. So is one whose terminal has closed, until it writes on after that: what it wrote last was still from there. When each folder last
+// had a terminal is kept for that, for as long as what was written in it can count.
+const pathOf = (one) => (one ?? "").replaceAll("\\", "/").toLowerCase();
+export const aloneNow = (terminals, now = Date.now()) => {
+  const { at = 0, list = [] } = told(ALONE) ?? {},
+    had = told(HAD) ?? {},
+    names = new Set(terminals.map(({ name }) => name?.toLowerCase())),
+    folders = new Set(terminals.map(({ folder }) => pathOf(folder)).filter(Boolean));
+  for (const { name, folder } of list) if (names.has(name.toLowerCase())) folders.add(pathOf(folder));
+  // This is asked at each look, and a few seconds more change nothing.
+  if ([...folders].some((folder) => now - (had[folder] ?? 0) > CLOSES_MS / 4)) {
+    const kept = Object.entries(had).filter(([, when]) => now - when < HAD_MS);
+    tell(
+      HAD,
+      { ...Object.fromEntries(kept), ...Object.fromEntries([...folders].map((one) => [one, now])) },
+      { quiet: true },
+    );
+  }
+  if (now - at >= EVERY_MS * 3) return [];
+  // Its last words can be written as its terminal closes, a moment after it was seen there.
+  return list.filter(({ folder, grew }) => {
+    const key = pathOf(folder);
+    return !folders.has(key) && !(had[key] && grew < had[key] + CLOSES_MS);
+  });
+};
 
 export class Cloud {
   // `isHeld` is whether the pointer is on the rows.
@@ -148,7 +180,8 @@ export class Cloud {
     if (!r) return null;
     if (r.code !== 0) return warn("cloud.mjs", r.stderr.trim().split("\n")[0]);
     try {
-      const { sessions, checked } = JSON.parse(r.stdout);
+      const { sessions, checked, alone = [] } = JSON.parse(r.stdout);
+      tell(ALONE, { at: Date.now(), list: alone }, { quiet: true }); // The Inbox asks for it at each of its own looks.
       return Array.isArray(sessions) ? { said: sessions, checked } : null;
     } catch (err) {
       return warn("cloud.mjs output", err);

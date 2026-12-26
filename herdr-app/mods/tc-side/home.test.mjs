@@ -428,6 +428,7 @@ test("with nothing open Home gets Inbox's own words, which don't call an HQ it c
     open: 0,
     requests: [],
     atWork: ["hq"],
+    alone: [],
     carded: [],
     older: 0,
     quiet: { kind: "clear", says: "Nothing needs you" },

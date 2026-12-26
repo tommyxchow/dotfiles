@@ -2,7 +2,7 @@
 // now, and changing one, also after its question has left the board and its doc.
 
 import { terminals } from "./shared/lists.js";
-import { namesInCloud } from "./cloud.js";
+import { aloneNow, namesInCloud } from "./cloud.js";
 import { isWorkedOn, steadyAtWork } from "./shared/at-work.js";
 import { keepLast, lastKnown, reads, takeOver } from "./shared/carry-on.js";
 import { called, isHq } from "./shared/hq.js";
@@ -62,12 +62,22 @@ export class Picks {
   // only a time changes, which nothing shows.
   sees(now = Date.now()) {
     const worked = told(NOW_AT_WORK) ?? {},
-      works = steadyAtWork(worked, [...this.turning(now), ...namesInCloud(now)], now),
+      alone = this.alone(now).map(({ name }) => name.toLowerCase()),
+      works = steadyAtWork(worked, [...this.turning(now), ...namesInCloud(now), ...alone], now),
       names = Object.keys(works).sort();
     if (works !== worked) tell(NOW_AT_WORK, works, { quiet: true });
     const isOther = names.join("\n") !== [...(this.works?.names ?? [])].join("\n");
     this.works = { names: isOther || !this.works ? new Set(names) : this.works.names, since: works };
     return isOther;
+  }
+  // Those that work with no terminal, as [{ name, project }].
+  alone(now = Date.now()) {
+    return aloneNow(
+      terminals()
+        .filter((k) => k.state === "live" && k.program?.agent)
+        .map((k) => ({ name: nameOf(k), folder: k.cwd })),
+      now,
+    );
   }
   // For Home, also before the first look, so that one finds nothing new and has the Inbox drawn for nothing.
   get atWork() {
