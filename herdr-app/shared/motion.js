@@ -556,7 +556,7 @@ export class Motion {
       .id(`${id}-lit`)
       .absolute()
       .inset_0()
-      .rounded(radius)
+      .map((el) => (typeof radius === "function" ? radius(el) : el.rounded(radius)))
       .bg(held ? color : NO_FILL) // At once: Herdr lays out the whole panel at every step of a fade, so a pointer moving down a list kept it busy.
       .when(on === null, (e) => e.hover((s) => s.bg(color)))
       .on_hover(this.hovering(id))
@@ -1039,7 +1039,8 @@ export const picked = (t) => ({ color: `${t.foreground}0a`, press: `${t.foregrou
 // Something to press that lights up under the pointer: `el` with its id, its highlight and its pressed
 // look. Call it first, since the highlight has to sit behind what comes after. `layer` names the highlight where two things with
 // one id take turns on a page, so the second doesn't come up already lit.
-/** @typedef {{ radius?: number, color?: string, press?: string, on?: boolean | null }} Highlight */
+// `radius` can be what gives the light its corners, for a thing that's round at only some of them.
+/** @typedef {{ radius?: number | ((el: any) => any), color?: string, press?: string, on?: boolean | null }} Highlight */
 export const lit = (
   t,
   id,

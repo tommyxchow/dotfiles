@@ -252,7 +252,9 @@ export class Month {
                 this.cell(t, one, {
                   wide: starts[i + 1] - starts[i],
                   tall,
+                  first: i === 0,
                   last: i === 6,
+                  head: w === 0,
                   foot: w === weeks.length - 1,
                 }),
               ),
@@ -262,10 +264,17 @@ export class Month {
     });
     return { over, rows };
   }
-  cell(t, one, { wide, tall, last, foot }) {
+  cell(t, one, { wide, tall, first, last, head, foot }) {
     const { at, day, number, is, out, shipped = 0, wrong = 0, says = "", commits, strong, known } = one,
       id = `activity-in-${day}`,
-      { rule } = lookOf(t),
+      { rule, box } = lookOf(t),
+      // The box all the days are in is round where it ends, as any other is.
+      round = (el) =>
+        el
+          .when(head && first, (e) => e.rounded_tl(box))
+          .when(head && last, (e) => e.rounded_tr(box))
+          .when(foot && first, (e) => e.rounded_bl(box))
+          .when(foot && last, (e) => e.rounded_br(box)),
       words = wide >= WORDS_AT,
       room = wide - 20,
       went = [`${wrong} went wrong`, `${wrong} wrong`].find((one) => textPx(one, SMALL) <= room),
@@ -288,12 +297,13 @@ export class Month {
       .when(last, (el) => el.border_r(1))
       .when(foot, (el) => el.border_b(1))
       .border_color(rule)
+      .map(round)
       .when(strong > 0, (el) => el.bg(mix(t.background, t.finished, TINTS[strong])))
       .when(out, (el) => el.opacity(0.55));
     const el = any
       ? face
           .cursor_pointer()
-          .map(lights(t, id, { radius: 0, color: `${t.foreground}0d`, press: `${t.foreground}1a` }))
+          .map(lights(t, id, { radius: round, color: `${t.foreground}0d`, press: `${t.foreground}1a` }))
           .on_click(() => this.calendar.page.onPage((cx) => this.calendar.open(at, cx)))
       : face;
     const cell = el.child(
