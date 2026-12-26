@@ -16,7 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { crc32, deflate } from "node:zlib";
-import { CHANNELS, openPng, unfilter } from "../herdr-app/mods/tc-docs/png.mjs";
+import { chunksOf, isSolid, opened, pixelsOf, withoutAlpha } from "../herdr-app/mods/tc-docs/png.mjs";
 import { DAY_MS } from "./when-away.mjs";
 
 const squeeze = promisify(deflate);
@@ -38,17 +38,6 @@ export const blobId = (bytes) => createHash("sha1").update(`blob ${bytes.length}
 
 // ---- one picture
 
-// Its chunks as [kind, whole chunk], or null for one that doesn't end where its last chunk does.
-function chunksOf(bytes) {
-  const chunks = [];
-  for (let at = 8; at + 12 <= bytes.length;) {
-    const end = at + 12 + bytes.readUInt32BE(at);
-    chunks.push([bytes.toString("latin1", at + 4, at + 8), bytes.subarray(at, end)]);
-    if (chunks.at(-1)[0] === "IEND") return end === bytes.length ? chunks : null;
-    at = end;
-  }
-  return null;
-}
 function chunk(kind, data) {
   const out = Buffer.alloc(12 + data.length);
   out.writeUInt32BE(data.length);
@@ -56,37 +45,6 @@ function chunk(kind, data) {
   data.copy(out, 8);
   out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
   return out;
-}
-
-// Its pixels, a byte for each channel, with no filter on them.
-function opened(bytes) {
-  const png = openPng(bytes),
-    step = CHANNELS[png.color],
-    stride = png.width * step,
-    pixels = Buffer.allocUnsafe(stride * png.height);
-  unfilter(png, stride, step, png.height);
-  for (let y = 0; y < png.height; y++) png.raw.copy(pixels, y * stride, y * (stride + 1) + 1, (y + 1) * (stride + 1));
-  return { width: png.width, height: png.height, color: png.color, step, pixels };
-}
-const isSolid = ({ step, pixels }) => {
-  for (let i = 3; i < pixels.length; i += step) if (pixels[i] !== 255) return false;
-  return true;
-};
-function withoutAlpha(picture) {
-  const { width, height, pixels } = picture,
-    out = Buffer.allocUnsafe(width * height * 3);
-  for (let from = 0, to = 0; to < out.length; from += 4, to += 3) {
-    out[to] = pixels[from];
-    out[to + 1] = pixels[from + 1];
-    out[to + 2] = pixels[from + 2];
-  }
-  return { ...picture, color: 2, step: 3, pixels: out };
-}
-// What a picture shows, the same for two files with the same pixels.
-export function pixelsOf(bytes) {
-  const picture = opened(bytes),
-    { width, height, color, pixels } = picture.color === 6 && isSolid(picture) ? withoutAlpha(picture) : picture;
-  return { width, height, color, hash: createHash("sha256").update(pixels).digest("hex") };
 }
 
 // The lines with no filter, which is best for flat screens, and each with the one that leaves the smallest numbers, best for photos.

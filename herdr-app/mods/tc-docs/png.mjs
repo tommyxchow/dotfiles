@@ -4,6 +4,7 @@
 // any other or a broken one, which is still left to the browser. The file can come from anywhere, so nothing in it is believed
 // before it's checked.
 
+import { createHash } from "node:crypto";
 import { crc32, deflateSync, inflateSync } from "node:zlib";
 
 export const CHANNELS = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }; // By the PNG's color type: gray, RGB, palette, gray and RGBA with alpha.
@@ -72,6 +73,61 @@ export function unfilter(png, stride, step, lines) {
       }
       raw[from + i] += add;
     }
+  }
+}
+
+// A PNG's chunks as [kind, whole chunk], or null for one that doesn't end where its last chunk does.
+export function chunksOf(bytes) {
+  const chunks = [];
+  for (let at = 8; at + 12 <= bytes.length;) {
+    const end = at + 12 + bytes.readUInt32BE(at);
+    chunks.push([bytes.toString("latin1", at + 4, at + 8), bytes.subarray(at, end)]);
+    if (chunks.at(-1)[0] === "IEND") return end === bytes.length ? chunks : null;
+    at = end;
+  }
+  return null;
+}
+// Its pixels, a byte for each channel, with no filter on them.
+export function opened(bytes) {
+  const png = openPng(bytes),
+    step = CHANNELS[png.color],
+    stride = png.width * step,
+    pixels = Buffer.allocUnsafe(stride * png.height);
+  unfilter(png, stride, step, png.height);
+  for (let y = 0; y < png.height; y++) png.raw.copy(pixels, y * stride, y * (stride + 1) + 1, (y + 1) * (stride + 1));
+  return { width: png.width, height: png.height, color: png.color, step, pixels };
+}
+export const isSolid = ({ step, pixels }) => {
+  for (let i = 3; i < pixels.length; i += step) if (pixels[i] !== 255) return false;
+  return true;
+};
+export function withoutAlpha(picture) {
+  const { width, height, pixels } = picture,
+    out = Buffer.allocUnsafe(width * height * 3);
+  for (let from = 0, to = 0; to < out.length; from += 4, to += 3) {
+    out[to] = pixels[from];
+    out[to + 1] = pixels[from + 1];
+    out[to + 2] = pixels[from + 2];
+  }
+  return { ...picture, color: 2, step: 3, pixels: out };
+}
+// What a picture shows, the same for two files with the same pixels.
+export function pixelsOf(bytes) {
+  const picture = opened(bytes),
+    { width, height, color, pixels } = picture.color === 6 && isSolid(picture) ? withoutAlpha(picture) : picture;
+  return { width, height, color, hash: createHash("sha256").update(pixels).digest("hex") };
+}
+// Whether two files are one picture, as one that was packed is with what it was before (docs-pictures.mjs): every pixel is the same, and
+// so is all else that's in the file, like a palette. False when it can't be told.
+export function isSamePicture(one, other) {
+  const rest = (bytes) =>
+    Buffer.concat(chunksOf(bytes).flatMap(([kind, whole]) => (["IHDR", "IDAT", "iDOT"].includes(kind) ? [] : [whole])));
+  try {
+    if (String(sizeOf(one)) !== String(sizeOf(other)) || !rest(one).equals(rest(other))) return false;
+    const [was, is] = [one, other].map(pixelsOf);
+    return was.color === is.color && was.hash === is.hash;
+  } catch {
+    return false;
   }
 }
 

@@ -1,8 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chunk, photo, shades } from "../../../bin/docs-pictures.fixture.mjs";
+import { packPng } from "../../../bin/docs-pictures.mjs";
 import { host, loadMod } from "../../test/fake-host.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
-const { areaFrom, areaMoved, areaOn, areaSized, besidePin, lookClose, spotOn } = await loadMod("tc-docs/pins.js");
+const { areaFrom, areaMoved, areaOn, areaSized, besidePin, lookClose, spotOn } = await loadMod("tc-docs/pins.js"),
+  { imageCopier } = await loadMod("../shared/doc-images.js");
 const SIZE = { width: 1000, height: 600 };
 
 test("an area drawn past an edge ends there, and is never empty", () => {
@@ -72,6 +78,74 @@ test("a spot put on a picture's light copy isn't on a changed picture", async ()
     [await changed("now.png"), await changed("now-light.png"), await changed("then.png")],
     [false, false, true],
   );
+});
+
+// The real script reads the real files here, as it does in Herdr.
+test("a picture that was only packed since its pin isn't a changed one, and one with a single pixel changed is", async () => {
+  const root = tempFolder("pins-"),
+    script = new URL("close-up.mjs", import.meta.url),
+    doc = { path: `${root}/plan.md`, blocks: [{ kind: "image", src: "a.png", text: "![A](a.png)" }] },
+    was = photo(300, 200, shades),
+    packed = await packPng(was),
+    light = photo(300, 200, shades, { extra: [chunk("iTXt", Buffer.from('herdr\0\0\0\0\0{"theme":"light"}'))] });
+  mkdirSync(`${root}/docs-images`);
+  const run = (_program, [, asks]) =>
+    new Promise((done) =>
+      execFile(process.execPath, [script.pathname.replace(/^\/(?=\w:)/, ""), asks], (error, stdout, stderr) =>
+        done({ code: error ? 1 : 0, stdout, stderr }),
+      ),
+    );
+  // The pin was put on `seen`, and the files are these by now.
+  const changed = async (seen, files) => {
+    host.reset({ appHome: root, exec: run });
+    for (const name of ["a.png", "a-light.png", "docs-images/seen.png"]) rmSync(`${root}/${name}`, { force: true });
+    for (const [name, bytes] of Object.entries(files)) writeFileSync(`${root}/${name}`, bytes);
+    if (seen) writeFileSync(`${root}/docs-images/seen.png`, seen);
+    const spot = { x: 1, y: 1, of: [300, 200], src: "a.png", file: "seen.png" };
+    const copy = imageCopier("docs-images", () => ["seen.png"]),
+      { c } = await lookClose(doc, [{ id: "c", on: { index: 0, text: "![A](a.png)", spot } }], (file) =>
+        copy(file, doc.path, async () => {}),
+      );
+    return c.changed;
+  };
+  const other = photo(300, 200, (x, y) => (x === 299 && y === 199 ? [0, 0, 0, 255] : shades(x, y)));
+  assert.equal(await changed(was, { "a.png": packed }), false);
+  assert.equal(await changed(was, { "a.png": await packPng(other) }), true, "one pixel of it is another");
+  const lights = { "a-light.png": await packPng(light) };
+  assert.equal(await changed(light, { "a.png": other, ...lights }), false, "its light copy was on screen");
+  assert.equal(
+    await changed(light, { "a.png": photo(400, 500, shades), ...lights }),
+    true,
+    "that's of an older drawing",
+  );
+  assert.equal(await changed(was, { "a.png": photo(300, 201, shades) }), true, "it's another size");
+  assert.equal(await changed(was, {}), true, "it's gone");
+  assert.equal(await changed(null, { "a.png": packed }), true, "what the pin was on is gone, so nobody can tell");
+});
+
+test("what a comment is pinned on stays through a restart until the comment is sent", async () => {
+  const root = tempFolder("pins-kept-"),
+    there = `${root}/docs-images`,
+    pin = (id, file, more) => ({
+      id,
+      text: id,
+      on: { index: 0, spot: { x: 1, y: 1, of: [9, 9], src: "a.png", file } },
+      ...more,
+    });
+  mkdirSync(there);
+  for (const name of ["waits", "written", "went", "old"]) writeFileSync(`${there}/${name}.png`, name);
+  writeFileSync(`${root}/new.png`, photo(9, 9, shades));
+  host.reset({ appHome: root });
+  host.state.shared["tc.docs.comments"] = {
+    "/d/plan.md": {
+      list: [pin("a", "waits.png"), pin("b", "went.png", { sent: 1 })],
+      drafts: [pin("c", "written.png")],
+    },
+    "/d/other.md": { list: [{ id: "d", text: "d", on: { index: 0 } }] },
+  };
+  const { copyImage } = await loadMod("tc-docs/store.js"),
+    { path } = await copyImage("new.png", `${root}/plan.md`, async () => {});
+  assert.deepEqual(readdirSync(there).sort(), [path.split("/").at(-1), "waits.png", "written.png"].sort());
 });
 
 test("a lot of ink goes to the close-ups by a file, since a command holds only so much", async () => {

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { crc32, deflateSync } from "node:zlib";
 import { decodePng } from "../../settle.mjs";
-import { cutPng, openPng, tooBig } from "./png.mjs";
+import { cutPng, isSamePicture, openPng, tooBig } from "./png.mjs";
 
 const chunk = (kind, data) => {
   const out = Buffer.alloc(12 + data.length);
@@ -105,4 +105,20 @@ test("a broken picture, or one that would fill the memory, is refused", () => {
   assert.ok(tooBig(huge));
   assert.throws(() => openPng(huge), /too big/);
   assert.ok(!tooBig(png(2, 3, lines, { size: [3840 * 2, 2160 * 2] })), "a screenshot of a big screen isn't");
+});
+
+test("two files are one picture when their pixels are, and a new palette under the same numbers is another", () => {
+  const lines = (kind) => [
+      [0, [0, 1, 1, 0]],
+      [kind, [1, 1, 0, 0]],
+    ],
+    palette = (...colors) => ({ more: [["PLTE", colors.flat()]] }),
+    [red, blue] = [
+      [255, 0, 0],
+      [0, 0, 255],
+    ];
+  const one = png(3, 1, lines(0), palette(red, blue));
+  assert.equal(isSamePicture(one, png(3, 1, lines(2), palette(red, blue))), true, "written another way");
+  assert.equal(isSamePicture(one, png(3, 1, lines(2), palette(blue, red))), false);
+  assert.equal(isSamePicture(one, Buffer.from("not a picture")), false);
 });

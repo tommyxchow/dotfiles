@@ -9,7 +9,8 @@
 // `files` is the picture as it was on screen when the pin was put there, then the picture's own file. The first that's
 // still there is what's cut. It prints { [id]: { closeUp, panel, mark } }, and for
 // an area { closeUp, crop, size, panels, marks, mark }: the part of the picture that's in the close-up, how big it came out, and
-// what's marked in the area, or the nearest mark when nothing is. A pin whose files are both gone is
+// what's marked in the area, or the nearest mark when nothing is. A pin asked with "changed", when the two files aren't the same, comes back
+// with it false where they're one picture all the same. A pin whose files are both gone is
 // left out, and one that couldn't be cut has no `closeUp`.
 
 import { mkdir, readFile, readdir, stat, unlink, writeFile } from "node:fs/promises";
@@ -18,7 +19,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { curveOf, pointsOf } from "./ink.js";
-import { cutPng, openPng, tooBig } from "./png.mjs";
+import { cutPng, isSamePicture, openPng, tooBig } from "./png.mjs";
 
 const WAITS_MS = 14_000; // For the browser. The page waits a little longer than this for all of it (pins.js), so the names get there without the close-ups.
 const KEPT_MS = 30 * 86_400_000; // A close-up is for the session that gets it, and nobody reads one again after a month.
@@ -246,7 +247,8 @@ const lineOn =
 
 // A PNG is cut here, which takes well under a second. `launch` opens the browser that cuts any other. Without one the spots still go, in words alone.
 export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
-  const found = {},
+  const end = Date.now() + waits,
+    found = {},
     cuts = [],
     say = (what, e) => console.error(`close-up.mjs: ${what}: ${e?.message ?? e}`);
   const files = new Map(), // A picture with ten pins is read once.
@@ -258,6 +260,17 @@ export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
           readFile(file).catch(() => null),
         )
         .get(file);
+  // The picture's light copy is it too, where the page says it has one (`light`), since that's what was on screen in a light theme.
+  const same = new Map(),
+    isSame = ({ files: [seen, file], light }) => {
+      const both = `${seen}|${file}`;
+      if (!same.has(both)) same.set(both, compare(seen, light ? [file, file.replace(/\.png$/i, "-light$&")] : [file]));
+      return same.get(both);
+    },
+    compare = async (seen, may) => {
+      const [was, ...now] = await Promise.all([seen, ...may].map(read));
+      return Boolean(was) && now.some((bytes) => bytes && isSamePicture(was, bytes));
+    };
   for (const pin of pins) {
     const all = await Promise.all(pin.files.map(read)),
       at = all.findIndex(Boolean),
@@ -272,6 +285,7 @@ export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
           pin.area.map((at) => at * scale),
         )
       : nearest(note, { x: pin.x * scale, y: pin.y * scale });
+    if (pin.changed && (await isSame(pin))) found[pin.id].changed = false;
     cuts.push({ pin, bytes, kind: kindOf(pin.files[at]) });
   }
   if (!cuts.length) return found;
@@ -313,7 +327,7 @@ export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
     }
     png = null;
     if (!left.length) return;
-    browser = await launch({ width: MOST, height: MOST, waits: waits - 2000 });
+    browser = await launch({ width: MOST, height: MOST, waits: Math.max(0, end - Date.now() - 2000) });
     const { cdp } = await browser.newPage();
     for (const one of left) {
       const { pin, bytes, kind, crop, scale, size } = one,
@@ -336,7 +350,7 @@ export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
     await Promise.race([
       cut(),
       new Promise((_, fail) => {
-        late = setTimeout(() => fail(new Error("the browser took too long")), waits);
+        late = setTimeout(() => fail(new Error("the browser took too long")), end - Date.now());
       }),
     ]);
   } catch (e) {

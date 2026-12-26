@@ -4,10 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { noteIn } from "../herdr-app/mods/tc-docs/close-up.mjs";
+import { pixelsOf } from "../herdr-app/mods/tc-docs/png.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 import { withNote } from "../plugins/tc/skills/uat/picture.mjs";
 import { chunk, clear, photo, shades } from "./docs-pictures.fixture.mjs";
-import { blobId, namer, notPacked, packJob, packPng, pixelsOf, shrinkPictures } from "./docs-pictures.mjs";
+import { blobId, namer, notPacked, packJob, packPng, shrinkPictures } from "./docs-pictures.mjs";
 
 test("a packed picture has every pixel it had, and what was written in it", async () => {
   const note = { panels: [{ cap: "After", box: [0, 0, 9, 9] }], marks: [] };

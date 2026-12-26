@@ -263,7 +263,8 @@ export async function lookClose(doc, comments, copy) {
       return pinOf(comment, doc.path, changed ? spot.src : (doc.blocks[index]?.src ?? spot.src));
     });
   if (!pins.length) return {};
-  // A copy is named by what's in it, so another name now is another picture. It was the light one in a light theme.
+  // A copy is named by what's in its file, so another name now is another picture, unless the script finds that every pixel is the same, as
+  // after docs-pictures packed it. It was the light one in a light theme.
   const copies = new Map(
     await Promise.all(
       [...new Set(pins.map((pin) => pin.files[1]))].map(
@@ -282,6 +283,8 @@ export async function lookClose(doc, comments, copy) {
       { file, changed: !copies.get(file).includes(seen.split("/").at(-1)) },
     ]),
   );
-  const found = await closeUps(pins);
+  const found = await closeUps(
+    pins.map((pin) => ({ ...pin, changed: files[pin.id].changed, light: Boolean(copies.get(pin.files[1])[1]) })),
+  );
   return Object.fromEntries(pins.map(({ id }) => [id, { ...files[id], ...found[id] }]));
 }
