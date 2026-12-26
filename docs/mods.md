@@ -295,9 +295,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   the other draws. The reasons a session stays open are `WHY` in `shared/session-stands.js`, and what counts as finished is in the header of `finish.mjs`,
   which asks as `finished-workers.sh` in the `hq` skill does, so a change to one is worth making in both. Try it on sessions you start in a private window.
 - **"Cloud" is the sessions that run in the cloud**, Claude's or another system's (`docs/cloud.md`), over the reviews. `bin/cloud-sessions.mjs` has where it's known from, and `cloud.js` in `tc-side` asks it
-  once a minute while the window shows. No script can ask how one stands, so that is what a session here last saw with `ListAgents`, and never said as if it were now.
-  A row is an agent's (`AGENT_ROW` and `stepsPx` in `agents.js`), with its last push or else what it's for as the second line, and an agent's marks at the same places. Its ring turns only while a look from the last 25 minutes
-  says it works, and past that it has no mark. An idle one is dimmed, says "Idle for 12m" and stays under the rest until a session here has read its last words, since idle isn't over: it can wait for a review.
+  once a minute while the window shows. No script can ask how one stands, so that is what a session here last saw with `ListAgents`, and never said as if it were now, or its own note.
+  **Its note** is how one started by `start-cloud.sh` says its step and what it's doing (`cloud-sessions note`): a small file on the branch `cloud-notes` of its repo, read in the same question at GitHub as its last push. Only a repo with
+  the script has that, and the newer of the look and the note counts.
+  A row is an agent's (`AGENT_ROW` and `stepsPx` in `agents.js`), with what it says it's doing, or else its last push or what it's for, as the second line, and an agent's marks at the same places: its five steps with a note, and one mark without.
+  A ring turns only while a look or a note from the last 25 minutes says it works. An idle one is dimmed, says "Idle for 12m" and stays under the rest until a session here has read its last words, since idle isn't over: it can wait for a review.
   The heading's tooltip says when it was last checked, which is when GitHub last answered, so there is no button to ask again.
   Try it with `node herdr-app/photos-demo.mjs cloud heavy > <dir>/home/mods/tc-side/cloud.mjs`.
 - **"Reviews" is the pull requests that ask for you or your team**, in the sidebar and on Home, from
@@ -423,7 +425,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **A name is medium and what's said of it is regular, in one place**: `shared/names.js`, for a session, a task, a space, a push and a question's words. Nothing in
   the sidebar is heavier but a count or what HQ says. In the font we have, medium shows only a little beside regular at 100%, which is meant: Tommy likes the calm look and wanted
   "more variety sometimes" (12/25). A task and the character that does it are `taskWords` and `whoWords` wherever the two stand together, or they read as one sentence.
-- **A name in the sidebar has one brightness, and is red only while it needs you or went wrong**: `nameWords` in `tc-side/parts.js` draws it, in the theme's stronger red for words, for
+- **A name in the sidebar has one brightness, and is red only while it needs you or went wrong**, and an idle one in the cloud is quieter, since that says at a glance what isn't at work: `nameWords` in `tc-side/parts.js` draws it, in the theme's stronger red for words, for
   a session, one in the cloud and a piece of work. An agent whose question is open in the Inbox counts too, while it works on. What it says beside the name still tells the two apart.
   The one that's open, a space too, has only its fill to say so. The Inbox's own rows are never red, since each of them needs you, nor are Activity's, which are over. Working, finished
   and idle had a gray each for two hours, and Tommy read it as a mistake, since nothing there said what a gray meant (12/25).

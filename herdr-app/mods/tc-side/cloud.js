@@ -12,10 +12,13 @@ import { clock, day, dayAt, duration } from "./shared/format.js";
 import { HARNESSES } from "./shared/harness.js";
 import { ICON } from "./shared/look.js";
 import { programMark } from "./shared/program-mark.js";
-import { rowEnd, rowRing } from "./shared/steps-view.js";
+import { stepsOf } from "./shared/steps.js";
+import { endPx, rowEnd, rowRing } from "./shared/steps-view.js";
 import { bare } from "./shared/titles.js";
 import { helper } from "./shared/where.js";
 import { dressedAs, namesOf } from "./shared/who.js";
+import { stepState } from "./shared/work-states.js";
+import { howLong } from "./step-times.js";
 
 export const CLOUD = { id: "cloud" };
 // The cloud can have a name of its own on a computer (docs/cloud.md), which each of its sessions then has as `place`. Every word on
@@ -47,10 +50,33 @@ const EVERY_MS = 60_000,
 export const isCloud = (row) => Boolean(row.cloud);
 export const waitsOnYou = (row) => row.state === "needs";
 
-// How it stands, as the state an agent here has: "blocked", "working", "idle", or null where nobody knows, which has no mark at all.
-export const standsNow = ({ state, seen }, now = Date.now()) =>
-  state === "needs" ? "blocked" : state === "idle" ? "idle" : state && now - seen < HEARD_MS ? "working" : null;
+// Its own note (bin/cloud-sessions.mjs) where that's the newest word of how it stands, or null.
+const saidOf = ({ note, seen, state }) => (note && !state && note.at > (seen ?? 0) ? note : null);
+// Its part is done, and what's left is to land it, which no session in the cloud does.
+const isDone = (note) => note?.step === "shipped" && !note.waits;
+const isFresh = (at, now) => now - at < HEARD_MS;
+// How it stands, as the state an agent here has: "blocked", "working", "waiting", "done", "idle", or null where nobody knows, which has no mark at all.
+export function standsNow(row, now = Date.now()) {
+  const { state, seen, note } = row,
+    said = saidOf(row);
+  if (state === "needs") return "blocked";
+  if (state === "idle") return "idle";
+  if (isDone(said)) return "done";
+  return isFresh(said?.at ?? (state ? seen : 0), now) ? (note?.waits ? "waiting" : "working") : null;
+}
 const isIdle = (row) => row.state === "idle";
+// What its marks go by, as an agent's (endOf in agents.js): the five steps where it says which it's at, with how it stands on that one.
+function endOf(row) {
+  const state = standsNow(row),
+    { note } = row;
+  return {
+    state,
+    steps: note ? stepsOf({ now: note.step, done: note.done }) : null,
+    now: stepState(state === "idle" && isDone(note) ? "done" : state),
+  };
+}
+// How wide they are, of the `room` a row's have.
+export const cloudPx = (row, room) => endPx(row.note, room);
 
 const ago = (at, now) => (now - at < 60_000 ? "just now" : `${duration(now - at, { words: true })} ago`);
 export const pushSays = ({ push }, now = Date.now()) => (push ? `Pushed ${ago(push.at, now)}` : null);
@@ -58,21 +84,25 @@ export const pushSays = ({ push }, now = Date.now()) => (push ? `Pushed ${ago(pu
 export const pushedSays = ({ at }, now = Date.now()) =>
   now - at < 60_000 ? "Pushed just now" : `Pushed ${duration(now - at)} ago`;
 // Its second line, as { lead, says }, each null with nothing to say. `lead` is for how long it's been idle, which nothing cuts. The rest is what it
-// pushed last or else what it's for, where an agent of this computer says what it's doing.
+// says it's doing, as an agent's here, or pushed last where that's news since, or else what it's for.
 export function underSays(row, now = Date.now()) {
   const { quiet, isTurned } = namesOf(row.name, row.id),
-    says = row.push ? `${pushSays(row, now)}: ${bare(row.push.title)}` : goalOf({ task: row.goal, name: row.name });
+    { push, note } = row,
+    own = note && (isFresh(note.at, now) || !(push?.at > note.at)) ? note.says : null,
+    says = own ?? (push ? `${pushSays(row, now)}: ${bare(push.title)}` : goalOf({ task: row.goal, name: row.name }));
   return {
-    lead: isIdle(row) ? `Idle for ${duration(Math.max(60_000, now - row.since))}` : null,
+    lead: isIdle(row) ? (row.since ? `Idle for ${duration(Math.max(60_000, now - row.since))}` : "Idle") : null,
     says: [isTurned && quiet, says].filter(Boolean).join(" · ") || null,
   };
 }
 export const isUnder = (row) => Object.values(underSays(row)).some(Boolean);
-// Why its card has no steps, last words or context, as an agent's here does.
+// Why the card of one that says nothing itself has no steps, as an agent's here does.
 const sharesOf = (row) =>
-  row.other
-    ? `This is all ${row.place ? `the list from ${row.place}` : "the cloud's list"} says of it.`
-    : `This is all Claude shares from ${inPlace(row)}.`;
+  row.note
+    ? null
+    : row.other
+      ? `This is all ${row.place ? `the list from ${row.place}` : "the cloud's list"} says of it.`
+      : `This is all Claude shares from ${inPlace(row)}.`;
 
 // The animal it is, as an agent of this computer has, or for another system's, whose program nobody knows, the group's icon.
 export const cloudMark = (t, row) =>
@@ -82,27 +112,34 @@ export const cloudMark = (t, row) =>
 
 // The right end of its name's line, as an agent's row has it (rowEnd). One that's idle has the plain ring an agent's step has at rest.
 export const cloudEnd = (t, row, room, ring) =>
-  isIdle(row)
+  isIdle(row) && cloudPx(row, room) === MARK_PX
     ? svg("mods/tc-side/circle.svg").size(MARK_PX).flex_none().text_color(t.muted)
-    : rowEnd(t, row.id, { state: standsNow(row) }, { room, ring });
+    : rowEnd(t, row.id, endOf(row), { room, ring });
 // The ring that turns in it, where the list draws that over the row, or null.
-export const cloudRing = (t, row, room) => rowRing(t, row.id, { state: standsNow(row) }, { room });
+export const cloudRing = (t, row, room) => rowRing(t, row.id, endOf(row), { room });
 
-// How it stood when an open session last looked, as the line under the card's title.
+// How it stands and who says so, itself or an open session that looked, as the line under the card's title.
 const CLOCK_MS = 12 * 3_600_000,
-  since = (at, now) => `since ${now - at < CLOCK_MS ? clock(at) : day(at, { now, within: true })}`;
+  since = (at, now) => at && ` since ${now - at < CLOCK_MS ? clock(at) : day(at, { now, within: true })}`;
 const sawOf = (row, now) => {
-  const { state, seen, opened } = row,
+  const { state, seen, opened, note } = row,
+    said = saidOf(row),
+    stands = standsNow(row, now),
     last = `last seen at ${clock(seen)}`;
   if (opened) return "You opened it since it asked for you";
-  if (state === "idle") return `Idle ${since(row.since, now)}, ${last}`;
-  if (state === "needs") return `Needs you ${since(row.since, now)}, ${last}`;
-  if (state) return `${standsNow(row, now) ? "Working" : "Was working"} when ${last}`;
+  if (said) {
+    const how = { working: "Working", waiting: "Waiting", done: "Done with its part" }[stands];
+    return how ? `${how}, as it said at ${clock(note.at)}` : `Last heard from at ${clock(note.at)}`;
+  }
+  if (state === "idle") return `Idle${since(row.since, now) ?? ""}, ${last}`;
+  if (state === "needs") return `Needs you${since(row.since, now) ?? ""}, ${last}`;
+  if (state) return `${{ working: "Working", waiting: "Waiting" }[stands] ?? "Was working"} when ${last}`;
   return seen ? "It pushed since a session last looked" : "Nobody has looked at how it stands yet";
 };
 
 export function cloudCard(t, row, now = Date.now()) {
-  const { id, name, goal, repo, branch, started, push, pr } = row,
+  const { id, name, goal, repo, branch, started, push, pr, note } = row,
+    { steps, now: at } = endOf(row),
     title = push && bare(push.title),
     asks = pr && bare(pr.title),
     // Each title is said once: what it's for leads the card, and a pull request of one commit has its title.
@@ -116,6 +153,10 @@ export function cloudCard(t, row, now = Date.now()) {
     state: standsNow(row, now) ?? "idle",
     when: sawOf(row, now),
     task: goal || null,
+    steps,
+    now: at,
+    time: note && howLong(note.step, null, [], note.since, now),
+    doing: note?.says,
     note: repo ? `in ${repo.repo}` : started || row.other ? null : "Not started from here, so it opens the full list",
     work: [
       started && {
@@ -161,11 +202,11 @@ const keptRows = () => {
 // and is the best sign there is that it runs.
 export const namesInCloud = (now = Date.now()) =>
   keptRows()
-    .filter(
-      ({ state, seen, push, started }) =>
-        !["needs", "idle"].includes(state) &&
-        now - Math.max((state === "running" && seen) || 0, push?.at || 0, started || 0) < FRESH_MS,
-    )
+    .filter((row) => {
+      const { state, seen, push, started, note } = row,
+        heard = Math.max((state === "running" && seen) || 0, push?.at || 0, started || 0, note?.at || 0);
+      return !["needs", "idle"].includes(state) && !isDone(saidOf(row)) && now - heard < FRESH_MS;
+    })
     .map(({ name }) => name?.toLowerCase())
     .filter(Boolean);
 
