@@ -36,8 +36,13 @@ const firstFrom = (hits, line, at) => {
   return from;
 };
 
-export const codePitch = () =>
-  Math.round(settings().font_size * (18 / 14) * (Number(settings().terminal_line_height) || 1));
+const zoom = () => settings().zoom ?? 1;
+// A row's height. Herdr draws each line of a text on whole pixels of the screen, so with the app zoomed a row is a whole number of those too,
+// or what's drawn behind the words would slip further from them on each row.
+export const codePitch = () => {
+  const row = settings().font_size * (18 / 14) * (Number(settings().terminal_line_height) || 1);
+  return Math.round(Math.round(row) * zoom()) / zoom();
+};
 // How wide a letter is, once the first file has been drawn. Herdr says it only when it changes, so the next file has to be told.
 let measured = { font: "", letter: 0 };
 const fontNow = () => {
@@ -45,7 +50,6 @@ const fontNow = () => {
   return [font_family, font_weight, font_size].join();
 };
 const RULER = "0".repeat(100);
-const zoom = () => settings().zoom ?? 1;
 
 export class CodeView {
   constructor(text, path, { wraps = true, width = 0 } = {}) {
