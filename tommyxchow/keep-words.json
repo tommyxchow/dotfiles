@@ -1,1 +1,1 @@
-{"at":1798277525663,"step":"build","since":1798277525663,"done":["plan"],"waits":false,"says":"Finding why each known way to lose typed words happens, one at a time"}
+{"at":1798278625893,"step":"review","since":1798278625893,"done":["plan","build"],"waits":true,"says":"a fresh review and random rounds of typing, before the last push"}
