@@ -391,7 +391,7 @@ export class Inbox {
     this.inSight = new Set(); // And every row it had, by key.
     this.asOf = null; // What `answers` gives while this draws, as { at, answers }.
     this.laid = []; // What the last draw put in the list, in order: { id, margin }.
-    this.spins = []; // Where the rings of picks turn, which the view this is in draws over it: { key, y }.
+    this.spins = []; // Where the rings of picks turn, which the view this is in draws over it: { key, y, end }.
     this.pickItems = []; // The picks the last draw had, and the lines of several.
     this.spinsAt = 0; // How far the list was scrolled when that was worked out.
     this.heights = this.sizes = new Map(); // A row's id -> how tall it was laid out.
@@ -1369,8 +1369,8 @@ export class Inbox {
         { many, pick } = picks.get(id) ?? {},
         at = y + margin + high - (many ? MANY_PX : PICK_PX); // From its end, since what's over the first one is in its height.
       if (high === undefined) return [];
-      if ((many ?? pick)?.turns && !this.picks.open.has(id) && at >= HEAD_PX && at + LINE_PX <= room)
-        rings.push({ key: id, y: at });
+      if ((many ?? pick)?.turns && at >= HEAD_PX && at + LINE_PX <= room)
+        rings.push({ key: id, y: at, end: Boolean(many) });
       y += margin + high;
     }
     return rings;
@@ -4226,24 +4226,28 @@ export class Inbox {
   }
   // How many you set aside, which opens them right under it.
   setAsideLine(t, many) {
-    return this.quietRow(t, "set-aside", `${many} set aside`, null)
-      .on_click((_e, cx) => {
-        this.asides = !this.asides;
-        const { groups, aside, away } = this.answers(),
-          its = here(
-            [
-              ...groups.flatMap((group) =>
-                group.asks.filter((ask) => aside.has(ask)).map((ask) => ({ key: rowOf(group, ask), ask })),
-              ),
-              ...away.map((request) => ({ key: requestKey(request), request })),
-            ],
-            (item) => this.projectOf(item),
-          );
-        // Its line is often the list's last, with no room under it.
-        if (this.asides && its.length) this.reveal = { first: "set-aside", last: its.at(-1).key };
-        cx.notify();
-      })
-      .child(foldArrow(t, "set-aside-arrow", this.asides));
+    return this.quietRow(
+      t,
+      "set-aside",
+      `${many} set aside`,
+      null,
+      foldArrow(t, "set-aside-arrow", this.asides),
+    ).on_click((_e, cx) => {
+      this.asides = !this.asides;
+      const { groups, aside, away } = this.answers(),
+        its = here(
+          [
+            ...groups.flatMap((group) =>
+              group.asks.filter((ask) => aside.has(ask)).map((ask) => ({ key: rowOf(group, ask), ask })),
+            ),
+            ...away.map((request) => ({ key: requestKey(request), request })),
+          ],
+          (item) => this.projectOf(item),
+        );
+      // Its line is often the list's last, with no room under it.
+      if (this.asides && its.length) this.reveal = { first: "set-aside", last: its.at(-1).key };
+      cx.notify();
+    });
   }
   // Ends a row there.
   backButton(t, name, ask) {
@@ -4258,7 +4262,7 @@ export class Inbox {
       .my((LINE_PX - ROW_SEND_PX) / 2);
   }
   // A way on under the rows, its words in line with theirs.
-  quietRow(t, id, words, go) {
+  quietRow(t, id, words, go, arrow = null) {
     return h_flex()
       .id(id)
       .h(ROW)
@@ -4271,7 +4275,7 @@ export class Inbox {
       .text_color(lookOf(t).faint)
       .map(lights(t, id))
       .when(Boolean(go), (el) => el.on_click((_e, cx) => this.leave(cx, go)))
-      .child(div().w(this.lead).flex_none())
+      .child(div().w(this.lead).flex_none().children([arrow].filter(Boolean)))
       .child(words);
   }
 }

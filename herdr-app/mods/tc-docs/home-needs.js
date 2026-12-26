@@ -25,7 +25,7 @@ import { count, day } from "./shared/format.js";
 import { HOME_ANSWERS, heardOf } from "./shared/home-data.js";
 import { tell, told, toldKept } from "./shared/tell.js";
 import { CHECK, HIDDEN, goTo } from "./home-parts.js";
-import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, SMALL } from "./home-style.js";
+import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, REACH, SMALL } from "./home-style.js";
 import { questionsIn } from "./questions.js";
 import { DOC_LIST, NEEDS_DOCS, isDealtWith } from "./shared/docs-page.js";
 import { capital, flat, named, shownLetter } from "./shared/decision.js";
@@ -645,7 +645,7 @@ const PICKS = "home-picks";
 function picked(t, { needs, motion, asks: own, rest }, cards, room, cx) {
   const shown = new Set(cards.map(({ item }) => `${item.path ?? ""} ${item.number ?? item.title}`)),
     picks = (needs?.picks ?? []).filter(({ path, id, title }) => !shown.has(`${path ?? ""} ${id ?? title}`)),
-    at = { lead: 14, gap: 9, px: CARD_X - 3, high: 20, room: room - 2 * CARD_X - 20 }, // Its mark is where a card has its dot.
+    at = { lead: 14, gap: 10, px: REACH, high: 20, room: room - 24 - 20 }, // In the columns of what's under "Your requests".
     grouped = (own.picks = asGrouped(picks, own.picks ?? [], rest.resting)),
     rows = motion.leaving(PICKS, pickItems(grouped, (own.picksOpen ??= new Set())), cx, {
       done: () => false,
@@ -656,17 +656,16 @@ function picked(t, { needs, motion, asks: own, rest }, cards, room, cx) {
   return [
     v_flex()
       .id(PICKS)
+      .mx(-REACH)
       .pt(8)
       .children(
         rows.flatMap(({ item: { key, pick, many }, open }) =>
           motion.folded(`${PICKS}-${key}`, open, () => [
             many
-              ? h_flex().child(
-                  manyRow(t, many, own.picksOpen.has(many.key), at, (cx) => {
-                    opensLine(own.picksOpen, many.key);
-                    cx.notify();
-                  }),
-                )
+              ? manyRow(t, many, own.picksOpen.has(many.key), at, (cx) => {
+                  opensLine(own.picksOpen, many.key);
+                  cx.notify();
+                })
               : pickRow(t, pick, at, {
                   doc: () => openDoc(pick.path, { id: pick.id, key: pick.question }),
                   change: () => tell(CHANGE, { row: pick.row, at: Date.now() }),

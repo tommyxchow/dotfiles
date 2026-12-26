@@ -199,6 +199,7 @@ export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 
     );
 }
 
+// Its arrow is on the left, as on every line that folds, and how it stands at its end, open too, so nothing but the arrow moves.
 export const manyRow = (t, many, open, { lead, gap = 6, size = TEXT, high, px = 8, over = [] }, press) =>
   h_flex()
     .id(many.key)
@@ -217,7 +218,7 @@ export const manyRow = (t, many, open, { lead, gap = 6, size = TEXT, high, px = 
       h_flex()
         .w(lead)
         .flex_none()
-        .children(open ? [] : [workMark(t, many.key, many, over.includes(many.key))]), // Open, each row under it has its own.
+        .child(foldArrow(t, `${many.key}-arrow`, open)),
     )
-    .child(manySays(many))
-    .child(foldArrow(t, `${many.key}-arrow`, open));
+    .child(div().flex_1().min_w(0).truncate().child(manySays(many)))
+    .child(workMark(t, many.key, many, over.includes(many.key)));

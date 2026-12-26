@@ -2217,7 +2217,17 @@ test("several being worked on have one ring, and it holds still in its row while
     inbox.scroll.y = 0;
   }
   inbox.picks.open.add("picks-on");
-  assert.ok(!look().includes("picks-on"), "open, the rows under it have their own");
+  look();
+  later();
+  assert.deepEqual(
+    inbox.spins.map(({ key, end }) => [key.startsWith("pick "), end]),
+    [
+      [false, true],
+      [true, false],
+      [true, false],
+    ],
+    "open too, its ring is at its end, where nothing of its rows is, and theirs lead them",
+  );
 });
 
 test("picks held under their line as they finish have the check there, and an empty circle only before one has begun", async () => {
@@ -2234,6 +2244,18 @@ test("picks held under their line as they finish have the check there, and an em
         manyRow(theme(), { key: "picks-on", count: 2, state, turns: false }, false, { lead: 16, high: 20 }, () => {}),
       );
   assert.deepEqual([line("done"), line("working")], ["2 picks settled", "2 picks not finished yet"]);
+});
+
+test("a line that stands for several picks has its arrow first and how they stand last, closed and open", async () => {
+  const { manyRow } = await loadMod("../shared/pick-rows.js"),
+    look = { key: "picks-settled", count: 2, state: "done", turns: false };
+  for (const open of [false, true]) {
+    const all = findAll(
+      manyRow(theme(), look, open, { lead: 14, high: 20 }, () => {}),
+      (n) => n.kind === "svg" || Boolean(style(n, "truncate")),
+    ).map((n) => (n.kind === "svg" ? n.arg.split("/").at(-1) : text(n)));
+    assert.deepEqual(all, [`chevron-${open ? "down" : "right"}.svg`, "2 picks settled", "check.svg"]);
+  }
 });
 
 test("three picks being worked on and seven settled start as two closed lines in the Inbox", async () => {

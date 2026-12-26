@@ -168,9 +168,17 @@ const LISTS = ["inbox", "spaces", "agents"];
 // What changes as you go to another tab, of all that wakes the parts over the agents.
 const PLACES = new Set(["the focus", "panes", "spaces"]);
 
-// The ring of a pick being worked on, in the column of its row's mark: past the list's 8px and the row's, and centered in the mark's 14.
-const pickRing = (t, y) =>
-  div().absolute().left(17).top(y).h(LINE_PX).flex().items_center().child(stateMark(t, "working"));
+// The ring of a pick being worked on, in the column of its row's mark: past the list's 8px and the row's, and centered in the mark's 14. That's at the
+// row's start, and at its `end` on the line that stands for several.
+const pickRing = (t, { y, end }) =>
+  div()
+    .absolute()
+    .map((el) => (end ? el.right(17) : el.left(17)))
+    .top(y)
+    .h(LINE_PX)
+    .flex()
+    .items_center()
+    .child(stateMark(t, "working"));
 
 export default class SheetSide extends View {
   init(options, cx) {
@@ -708,7 +716,7 @@ export default class SheetSide extends View {
           .w_full()
           .flex_none()
           .child(inbox)
-          .children((narrow ? [] : (this.inside[0]?.inbox?.spins ?? [])).map(({ y }) => pickRing(t, y))),
+          .children((narrow ? [] : (this.inside[0]?.inbox?.spins ?? [])).map((ring) => pickRing(t, ring))),
       )
       .child(div().w_full().flex_none().child(spaces))
       .child(v_flex().w_full().flex_1().min_h(0).child(agents));
