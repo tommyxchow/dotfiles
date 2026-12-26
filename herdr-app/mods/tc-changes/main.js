@@ -315,6 +315,7 @@ import { goingTo, iconPx, namedLines, programAt, tipNaming } from "./shared/sess
 import {
   hung,
   iconButton,
+  lowButton,
   sendWords,
   textButton,
   solidButton,
@@ -4490,7 +4491,7 @@ export default class Changes extends View {
             .items_center()
             .line_height(WORDS_TALL)
             .child(div().min_w(0).truncate().child(removedWords(c.text)))
-            .child(textButton(`comment-undo-${c.id}`, "Undo", t, (cx) => this.undoRemove(c.id, cx)).h(24)),
+            .child(lowButton(`comment-undo-${c.id}`, "Undo", t, (cx) => this.undoRemove(c.id, cx), true)),
         )
     );
   }
