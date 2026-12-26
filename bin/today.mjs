@@ -4,6 +4,7 @@
 // It's one file, rewritten for the day it's about, so a pin, a link and a comment never point at an old one. Two write in it:
 // - This fills in what a program knows: the title, the verdict and three of the lists. It does that anew each time, so they're never behind.
 // - HQ writes the rest, and hands it over with the same command, so neither writes over the other.
+// Under all of that, in a comment, is what the front page Docs draws of it is told (today-front.mjs), which no other reader shows.
 // An earlier day is a version of the file in the history bin/docs-history.mjs keeps, or a copy (`keepDay`) of one that history doesn't have.
 
 import { execFileSync } from "node:child_process";
@@ -12,12 +13,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { dayOf } from "../herdr-app/shared/activity.js";
 import { literal, plain } from "../herdr-app/shared/markdown.js";
+import { headlineOf } from "../herdr-app/shared/stories.js";
+import { STARTS, TOLD, frontIn, withFront, withoutFront } from "../herdr-app/shared/today-front.js";
 import { cut } from "../herdr-app/mods/tc-side/summary.mjs";
 
 export const PAGE = "today/plan.md"; // In ~/docs.
-const HOUR = 3_600_000,
-  STARTS = 5; // The retro's day too, so what's done after midnight is in the day it began, and nobody's page empties while they're up.
-// The day, like 2026-12-25, that `now` is in, and when that began.
+const HOUR = 3_600_000;
+// The day, like 2026-12-25, that `now` is in, and when that began. It's the retro's too, so what's done after midnight is in the day it began,
+// and nobody's page empties while they're up.
 export const theDay = (now) => dayOf(now - STARTS * HOUR);
 export const dayFrom = (now) => new Date(now - STARTS * HOUR).setHours(STARTS, 0, 0, 0);
 
@@ -29,7 +32,7 @@ const PARTS = [
   { name: "Being worked on", of: "working", most: 4, where: "are on Home" },
   { name: "When you have a few minutes" },
   { name: "What I'd do tomorrow" },
-  { name: "Went live", of: "live", most: 3, where: "are in Activity" },
+  { name: "Went live", of: "live", most: TOLD - 1, where: "are in Activity" },
   { name: "Yesterday", of: "before" }, // Its recap (activity.js), once it has one.
 ];
 const LISTED = PARTS.findIndex(({ of }) => of === "live");
@@ -71,7 +74,7 @@ const VERDICT = /^\**verdict:.*(?:\n(?!\s*$|\s*(?:[-*+]|\d+[.)])\s|\s*(?:#|\*\*|
 // { title, lead, parts }: `lead` is all between the verdict and the first heading, and each part { name, body }.
 function split(text) {
   let title = "";
-  const lines = linesOfFile(text),
+  const lines = linesOfFile(withoutFront(text)),
     { inside } = fencesIn(lines),
     lead = [],
     parts = [];
@@ -136,20 +139,42 @@ const named = (day) =>
 const verdictOf = (waits) =>
   `Verdict: ${waits ? "a question or a request waits for you" : "no question or request waits for you"}.`;
 // A web address has its own signs already. One of a file is its name as it is.
-const address = (link) =>
+export const address = (link) =>
   (/^https?:/i.test(link) ? link.replace(/\s/g, "%20") : encodeURI(link).replace(/#/g, "%23").replace(/\?/g, "%3F"))
     .replace(/\(/g, "%28")
     .replace(/\)/g, "%29");
+// Saying where the last one is takes the line it would.
+const shownOf = (all, most) => (all.length > most + 1 ? all.slice(0, most) : all);
 function listOf(all, { most, where }) {
-  // Saying where the last one is takes the line it would.
-  const shown = all.length > most + 1 ? all.slice(0, most) : all;
+  const shown = shownOf(all, most);
   return [
-    ...shown.map(({ title, link }) => {
+    ...shown.map(({ title, link, says }) => {
       const words = literal(cut(plain(title), LONG)); // Whatever wrote it may have used marks of its own.
-      return `- ${link ? `[${words}](${address(link)})` : words}`;
+      return `- ${link ? `[${words}](${address(link)})` : words}${says ? `${/[.!?]$/.test(title) ? "" : "."} ${literal(says)}` : ""}`;
     }),
     ...(shown.length < all.length ? [`- The rest ${where}`] : []),
   ].join("\n");
+}
+
+// The pictures of what went live: the biggest one's over the list, with the Before it's held against on
+// the same line, which is how Docs knows to lay one over the other, and the others' in one row under it.
+const pictured = ({ title, picture }) => {
+  if (!picture) return "";
+  const words = plain(title).replace(/[[\]\\]/g, ""); // Docs draws it as it stands, so nothing in it is marked as meant.
+  return picture.was ? `![Before](${picture.was}) ![After](${picture.src})` : `![${words}](${picture.src})`;
+};
+function liveOf(all, part) {
+  const [first, ...rest] = shownOf(all, part.most); // One the list leaves out has no picture there either.
+  return [
+    first && pictured(first),
+    listOf(all, part),
+    rest
+      .map(({ picture, ...one }) => pictured({ ...one, picture: picture && { src: picture.src } }))
+      .filter(Boolean)
+      .join("\n"),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 // What a day was, as its recap in the log has it.
@@ -157,7 +182,7 @@ const told = ({ theme, happened }) =>
   [`**${literal(theme)}**`, happened && literal(happened)].filter(Boolean).join("\n\n");
 
 // The page with what's true `now`, from the page as it is. `facts` are { waits, working, live }, each [{ title, link }] with what matters most
-// first, and `before`, the recap of the day before, or none. HQ's words stay as they are for as long as the day does. `saved` is when the page was, for one whose title has no date.
+// first, what went live also with what it `says` and its `picture`, and `before`, the recap of the day before, or none. HQ's words stay as they are for as long as the day does. `saved` is when the page was, for one whose title has no date.
 export function filled(text, facts, now, saved = now) {
   const day = theDay(now),
     was = pageDay(text, saved) === day ? split(text) : { lead: "", parts: [] };
@@ -169,7 +194,14 @@ export function filled(text, facts, now, saved = now) {
       ...was.parts.filter(({ name }) => !partOf(name)?.of),
       ...PARTS.filter(({ of }) => of).map((part) => ({
         name: part.name,
-        body: part.most ? listOf(facts[part.of], part) : facts[part.of] ? told(facts[part.of]) : "",
+        body:
+          part.of === "live"
+            ? liveOf(facts.live, part)
+            : part.most
+              ? listOf(facts[part.of], part)
+              : facts[part.of]
+                ? told(facts[part.of])
+                : "",
       })),
     ],
   });
@@ -236,6 +268,14 @@ export function sumOf(text) {
     [now] = isWritten(text) ? sumsUp(lead) : [],
     [next] = linesOf(parts.find(({ name }) => partOf(name)?.name === "What I'd do tomorrow")?.body ?? "");
   return now ? { now, ...(next && { next }) } : null;
+}
+// The same as a headline for the front page, with what stands under it: the rest of that line, or else the next one. Null while nobody has written it.
+export function headOf(text) {
+  if (!isWritten(text)) return null;
+  const [first, second = ""] = sumsUp(split(text).lead);
+  if (!first) return null;
+  const { title, rest } = headlineOf(first);
+  return { title, rest: rest || second };
 }
 export const isWritten = (text) => {
   const { lead } = split(text);
@@ -396,19 +436,32 @@ function versions(history) {
   }
   return all;
 }
+// The front page's own part of a day that's over: its links the whole way too, and its recap for a headline.
+function frontOn(front, from, recap) {
+  if (!front) return null;
+  const whole = (link) => (/^\.\.?\//.test(link) ? path.posix.join(from, link) : link),
+    all = JSON.parse(JSON.stringify(front), (name, value) =>
+      ["src", "was", "light", "link"].includes(name) && typeof value === "string" ? whole(value) : value,
+    );
+  return { ...all, ...(recap && { says: { title: recap.theme, rest: recap.happened ?? "" } }) };
+}
 // Writes one of those where Docs can open it, and says where. It isn't Today, so its title is the day's alone, and its links, which are from
 // the page's own `folder`, say the whole way. Its `recap` stands where what HQ said of it as it went did, so a day is told in one way everywhere.
 export function writeDay(history, { day, title, ...its }, into, folder, recap = null) {
   const was = textOf(history, its),
-    text = recap ? withRecap(was, recap) : was,
     file = path.join(into, `${day}.md`),
-    from = folder.replaceAll("\\", "/");
+    from = folder.replaceAll("\\", "/"),
+    front = frontOn(frontIn(was), from, recap),
+    text = recap ? withRecap(was, recap) : withoutFront(was);
   fs.mkdirSync(into, { recursive: true });
   fs.writeFileSync(
     file,
-    text
-      .replace(/^# .*$/m, `# ${title}`)
-      .replace(/\]\((\.\.?\/[^)\s]+)\)/g, (_, link) => `](${path.posix.join(from, link)})`),
+    withFront(
+      text
+        .replace(/^# .*$/m, `# ${title}`)
+        .replace(/\]\((\.\.?\/[^)\s]+)\)/g, (_, link) => `](${path.posix.join(from, link)})`),
+      front,
+    ),
   );
   return file;
 }

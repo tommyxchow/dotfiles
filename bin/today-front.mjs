@@ -1,0 +1,186 @@
+// What the front page of Today (herdr-app/shared/today-front.js) is told: the day's stories with the biggest first, a picture for each, what
+// went live when, and the day before. All of it comes from the activity log and the files it links to, and no model is asked.
+//
+// Which picture a story has goes by a rule, and one with none is told in words alone. In this order:
+//   - one that it, or what was asked for, links to
+//   - the one its agent saved for its card on Home, from the same work (herdr-app/shared/saved-picture.js has how long that is)
+//   - the first in a doc it links to
+
+import fs from "node:fs";
+import path from "node:path";
+import {
+  imageSize,
+  imagesIn,
+  isVideo,
+  outsideCode,
+  resolvePath,
+  withoutComments,
+} from "../herdr-app/shared/markdown.js";
+import { headlineOf } from "../herdr-app/shared/stories.js";
+import { address } from "./today.mjs";
+import { TOLD, linesUnder, minutesIn } from "../herdr-app/shared/today-front.js";
+
+const DRAWS = /\.(?:png|jpe?g|gif|webp)$/i,
+  CARD_BEFORE = 24 * 3_600_000,
+  CARD_AFTER = 10 * 60_000,
+  MOST_DOC = 1_000_000, // Bytes of a doc that are looked through.
+  SAYS = 150, // As long as the line under a story gets.
+  LOOKED = 12, // How many of the biggest are looked at for a picture, since this runs with each line of the log.
+  WENT = 160,
+  TITLE = 90;
+
+const cutTo = (words, most) => (words.length <= most ? words : `${words.slice(0, most).replace(/\s+\S*$/, "")}…`);
+// A path in ~/docs as an address in the page has it, from its own folder, or null for one that isn't there: a page read on a phone has no other folder.
+const onPage = (docs, file) => {
+  const its = path.relative(docs, file).replaceAll("\\", "/");
+  return its && !its.startsWith("..") && !path.isAbsolute(its) ? address(`../${its}`) : null;
+};
+function bytesOf(file, most) {
+  try {
+    const open = fs.openSync(file, "r");
+    try {
+      const bytes = Buffer.alloc(most);
+      return bytes.subarray(0, fs.readSync(open, bytes, 0, most, 0));
+    } finally {
+      fs.closeSync(open);
+    }
+  } catch {
+    return null; // It's gone, or was never there.
+  }
+}
+// A picture that's there, as { src, size }, and `size` null for a video or where the file doesn't say.
+function shown(docs, file) {
+  const src = (DRAWS.test(file) || isVideo(file)) && onPage(docs, file),
+    head = src && bytesOf(file, 65_536);
+  if (!head?.length) return null;
+  const size = isVideo(file) ? null : imageSize(head);
+  return { src, ...(size && { size: [size.width, size.height] }) };
+}
+// The first in a doc, and with an After the Before it's held against.
+function firstIn(docs, doc) {
+  const text = bytesOf(doc, MOST_DOC)?.toString("utf8");
+  if (!text) return null;
+  const from = doc.replaceAll("\\", "/"),
+    lines = withoutComments(text.split(/\r?\n/)),
+    all = [...outsideCode(lines)].flatMap((i) => imagesIn(lines[i])),
+    at = all.findIndex(([, , wrapped, bare]) => {
+      const file = resolvePath(wrapped ?? bare, from);
+      return file && !file.startsWith("//") && shown(docs, file);
+    });
+  if (at < 0) return null;
+  const its = ([, , wrapped, bare]) => shown(docs, resolvePath(wrapped ?? bare, from) ?? ""),
+    side = (one) => /^(before|after)\b/i.exec(one?.[1] ?? "")?.[1].toLowerCase();
+  const first = its(all[at]),
+    after = side(all[at]) === "before" && side(all[at + 1]) === "after" && its(all[at + 1]);
+  return after ? { ...after, was: first.src } : first;
+}
+// The one an agent saved for its card, whose folder has its name. `small` is that spot alone, for a story that's drawn small.
+function cardOf(docs, story) {
+  const by = story.by || story.asks.find((ask) => ask.by)?.by;
+  if (!/^[\w.-]+$/.test(by ?? "") || /^\.+$/.test(by)) return null;
+  const folder = path.join(docs, by);
+  let card;
+  try {
+    card = JSON.parse(bytesOf(path.join(folder, "card/card.json"), 65_536)?.toString("utf8") ?? "");
+  } catch {
+    return null; // It has none, or it's being written.
+  }
+  const near = [...story.entries.map(({ at }) => at), ...story.asks.map(({ went }) => went)].some(
+      (at) => card.at >= at - CARD_BEFORE && card.at <= at + CARD_AFTER,
+    ),
+    dark = near && shown(docs, path.join(folder, "card/dark-big.png"));
+  if (!dark) return null;
+  const light = card.light && shown(docs, path.join(folder, "card/light-big.png")),
+    ground = Object.values(card.ground ?? {}).every((color) => /^#[0-9a-f]{6}$/.test(color)) ? card.ground : null,
+    whole = typeof card.of === "string" && !/[\\/]/.test(card.of) && shown(docs, path.join(folder, card.of));
+  const small = { ...dark, ...(light && { light: light.src }), ...(ground && { ground }) };
+  return whole ? { ...whole, small } : { ...small, small };
+}
+const fileOf = (link) => (/^[a-z][a-z+.-]+:/i.test(link) || /^[\\/]{2}/.test(link) ? null : link.replace(/#.*$/, ""));
+export function pictureOf(story, docs) {
+  const links = [...story.entries.flatMap(({ links = [] }) => links), ...story.asks.flatMap(({ links = [] }) => links)],
+    files = [...new Set(links.map(fileOf).filter(Boolean))];
+  for (const file of files) {
+    const its = shown(docs, file);
+    if (its) return its;
+  }
+  const card = cardOf(docs, story);
+  if (card) return card;
+  for (const file of files)
+    if (/\.md$/i.test(file) && onPage(docs, file)) {
+      const its = firstIn(docs, file);
+      if (its) return its;
+    }
+  return null;
+}
+
+// The biggest first: what you asked the most of, then what has a picture to show, then the newest.
+const asked = ({ asks }) => asks.length;
+export function bySize(stories, docs) {
+  const first = stories.toSorted((a, b) => asked(b) - asked(a) || b.at - a.at),
+    seen = new Map(first.slice(0, LOOKED).map((story) => [story, pictureOf(story, docs)]));
+  return first
+    .toSorted((a, b) => asked(b) - asked(a) || Boolean(seen.get(b)) - Boolean(seen.get(a)) || b.at - a.at)
+    .map((story) => ({ story, picture: seen.get(story) ?? null }));
+}
+// Where a story leads: the doc it links to, or null, and then its press opens it in Activity.
+const linkOf = (story, docs) =>
+  [...story.asks, ...story.entries]
+    .flatMap(({ links = [] }) => links)
+    .map((link) => fileOf(link) && /\.md$/i.test(fileOf(link)) && onPage(docs, fileOf(link)))
+    .find(Boolean) || null;
+const asTold = ({ story, picture }, docs) => {
+  const says = cutTo(headlineOf(story.says).title, SAYS),
+    link = linkOf(story, docs);
+  return {
+    id: story.id,
+    at: story.at,
+    title: story.title,
+    ...(says && { says: /[.!?…]$/.test(says) ? says : `${says}.` }),
+    ...(link && { link }),
+    ...(picture && { picture }),
+  };
+};
+
+// `stories` are the log's (stories.js), `shipped` all that shipped as { at, title }, which is what's counted (shipped.js), `working` the asks under way as { title, by, link }, `waits` how many wait, and `slept` from when to when
+// (sleptIn). `before` is what `beforeFrom` kept of the last page.
+export function frontOf({ stories, shipped, working, waits, slept, began, before, docs }) {
+  const inNight = ({ at }) => at > slept.from && at <= (slept.to ?? Infinity),
+    told = (isIn) =>
+      bySize(
+        stories.filter((one) => one.kind === "shipped" && isIn(one)),
+        docs,
+      )
+        .slice(0, TOLD)
+        .map((one) => asTold(one, docs)),
+    isToday = ({ at }) => at >= began;
+  return {
+    stories: told(isToday),
+    went: shipped
+      .filter(isToday)
+      .toSorted((a, b) => a.at - b.at)
+      .slice(-WENT)
+      .map(({ at, title }) => [minutesIn(at, began), cutTo(title, TITLE)]),
+    ...(slept && { night: { ...slept, shipped: shipped.filter(inNight).length, stories: told(inNight) } }),
+    working: working
+      .slice(0, TOLD)
+      .map(({ title, by, link }) => ({ title, ...(by && { by }), ...(link && { link: address(link) }) })),
+    under_way: working.length,
+    waits,
+    ...(before && { before }),
+  };
+}
+
+// What a page that's over leaves for the next day's: which day it was, its headline, its first picture, and what HQ would do the day after.
+export function beforeFrom(text, front, day, headline) {
+  const [next] = linesUnder(text, "What I'd do tomorrow"),
+    lead = front?.stories.find(({ picture }) => picture),
+    title = headline ?? front?.stories[0]?.title;
+  if (!title && !next) return null;
+  return {
+    day,
+    ...(title && { title }),
+    ...(lead && { picture: lead.picture.small ?? lead.picture }),
+    ...(next && { next }),
+  };
+}
