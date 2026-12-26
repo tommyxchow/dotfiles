@@ -4,6 +4,8 @@
 //   node herdr-app/presses.mjs                 a minute of it, by hand or for the retro
 //   node herdr-app/presses.mjs --push          the short one, which linux-tests.sh runs beside the tests before a push that changes a panel
 //   node herdr-app/presses.mjs --seed 1234     the same presses as a run that printed that seed
+//   node herdr-app/presses.mjs --on docs       the longest docs in place of a small one, `agents` three times as many of everything, or
+//                                              `empty` a computer with no doc, no request and nothing logged yet
 //   node herdr-app/presses.mjs --code <herdr-app folder>
 //
 // It prints the seed and the last presses before the first error. How long a draw takes is not its business, since a busy computer makes any
@@ -12,7 +14,7 @@
 // Not on a Mac, which asks the person before a program may move the pointer. On a Windows PC with a Linux for private windows
 // (in-linux.mjs) it runs in there, where no other check waits for it.
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { freemem } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +22,7 @@ import { changedFiles, changedPanels } from "./changed-panels.mjs";
 import { NotThere, closeThere, isReady, runThere } from "./in-linux.mjs";
 import { pointerFor } from "./pointer.mjs";
 import { random } from "./random.mjs";
+import { ACTIVITY_DIR } from "./shared/activity.js";
 import { NoAnswer, build, measure } from "./stress.mjs";
 import { folder, lending, take } from "./windows.mjs";
 
@@ -61,11 +64,23 @@ const PAGES = [
   ["tc-docs.press=open=~/docs/small-1/plan.md"],
   ["layout.show", "--id", "panel"],
 ];
+// What else it can be on: other pages, more of everything, or what goes from the made-up home before the window opens.
+export const ON = {
+  usual: {},
+  docs: {
+    pages: ["huge-a", "heavy-a", "pair", "links"].flatMap((name) => [
+      [`tc-docs.press=open=~/docs/${name}/plan.md`],
+      ["tc-docs.press=home"],
+    ]),
+  },
+  agents: { times: 3 },
+  empty: { without: ["docs", ".local/state/hq", ACTIVITY_DIR] },
+};
 const TURN = 12, // Presses on a page before the next one.
   DOWN = 7;
 const SIZE = { width: 1920, height: 1080 };
 // What's pressed, all of it from the seed alone: { do }, { press }, { wheel, by }, { type } or { key }.
-export function pressesFrom(seed, many, { width, height } = SIZE) {
+export function pressesFrom(seed, many, { width, height } = SIZE, pages = PAGES) {
   const next = random(seed),
     under = (most) => Math.floor(next() * most),
     out = [],
@@ -77,7 +92,7 @@ export function pressesFrom(seed, many, { width, height } = SIZE) {
   let last = [0, 0];
   const press = (at) => out.push({ press: (last = at) });
   for (let i = 0; i < many; i++) {
-    if (i % TURN === 0) out.push({ do: PAGES[(i / TURN) % PAGES.length] });
+    if (i % TURN === 0) out.push({ do: pages[(i / TURN) % pages.length] });
     // The first ones on a page go down its middle, where its cards and rows are: one opens as another closes. Anywhere at all, they mostly
     // land beside them, and missed the card of 2026-12-24 in each run.
     if (i % TURN < DOWN) {
@@ -230,15 +245,20 @@ async function pressAll({ app, command }, { say, at }, presses, done) {
 // The programs a press may start. Anything else, like an editor, would come up on the person's own screen.
 const PROGRAMS = ["node", "git", "hc", "gh", "bash", "powershell", "pwsh"];
 // `going` is { done, app } as it goes, and `tells(wrong)` hears how it went before the window closes, which takes a while.
-export async function run({ seed, limits: { presses, installs, line }, code, going, tells }) {
-  const all = pressesFrom(seed, presses),
+export async function run({ seed, on = "usual", limits: { presses, installs, line }, code, going, tells }) {
+  const { pages, times = 1, without = [] } = ON[on],
+    all = pressesFrom(seed, presses, SIZE, pages),
     each = Math.ceil(all.length / (installs + 1)),
     { done } = going;
   return measure({
-    times: 1,
+    times,
     name: "-presses",
     code,
-    build,
+    build: (home, times) => {
+      const had = build(home, times);
+      for (const name of without) rmSync(join(home, name), { recursive: true, force: true });
+      return had;
+    },
     line: { why: null, most: line },
     first: { "tc-side": `globalThis.startsOnly = ${JSON.stringify(PROGRAMS)}; ` },
     scenes: async (its) => {
@@ -309,10 +329,13 @@ if (process.argv[1] && basename(process.argv[1]) === "presses.mjs") {
     taken = (flag) => (args.includes(flag) ? args.splice(args.indexOf(flag), 2)[1] : undefined),
     seed = Number(taken("--seed") ?? Math.floor(Math.random() * 1e6)),
     code = taken("--code"),
+    on = taken("--on") ?? "usual",
     short = args[0] === "--push",
     began = Date.now();
-  if (args.length > (short ? 1 : 0) || !Number.isInteger(seed)) {
-    console.error("usage: node herdr-app/presses.mjs [--push] [--seed <number>] [--code <herdr-app folder>]");
+  if (args.length > (short ? 1 : 0) || !Number.isInteger(seed) || !Object.hasOwn(ON, on)) {
+    console.error(
+      "usage: node herdr-app/presses.mjs [--push] [--seed <number>] [--on docs|agents|empty] [--code <herdr-app folder>]",
+    );
     process.exit(2);
   }
   const limits = short ? LIMITS.push : LIMITS.long,
@@ -359,7 +382,7 @@ if (process.argv[1] && basename(process.argv[1]) === "presses.mjs") {
         `presses: FAILED after ${many} presses, ${took}:`,
         ...wrong.map((says) => `  ${says}`),
         `The last of them: ${going.done.slice(-8).join("; ")}`,
-        `Again: node herdr-app/presses.mjs ${short ? "--push " : ""}--seed ${seed}`,
+        `Again: node herdr-app/presses.mjs ${short ? "--push " : ""}${on === "usual" ? "" : `--on ${on} `}--seed ${seed}`,
       ].join("\n"),
     );
   };
@@ -392,7 +415,7 @@ if (process.argv[1] && basename(process.argv[1]) === "presses.mjs") {
     if (ends !== null) process.exitCode = ends;
   });
   try {
-    const args = [...(short ? ["--push"] : []), "--seed", String(seed)],
+    const args = [...(short ? ["--push"] : []), "--seed", String(seed), "--on", on],
       isDone =
         inLinux &&
         (await runInLinux({ args, line: limits.line, going, says: say }).catch((error) => {
@@ -400,7 +423,7 @@ if (process.argv[1] && basename(process.argv[1]) === "presses.mjs") {
           console.error(`presses: ${error.fallback}`);
           going.stop = null;
         }));
-    if (!isDone) await run({ seed, limits, code, going, tells });
+    if (!isDone) await run({ seed, on, limits, code, going, tells });
   } catch (error) {
     if (ends === null && !(error instanceof NoAnswer) && !/no private window came free/.test(error.message)) {
       console.error(error);

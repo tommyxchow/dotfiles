@@ -1,7 +1,7 @@
 // Tests for what presses.mjs presses and what it takes for an error, with no window. Run: node --test herdr-app/presses.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { failedIn, howItWent, pressesFrom, saysOf, thrownIn } from "./presses.mjs";
+import { ON, failedIn, howItWent, pressesFrom, saysOf, thrownIn } from "./presses.mjs";
 
 test("a seed is the same presses each time, and another seed is others", () => {
   assert.deepEqual(pressesFrom(7, 200), pressesFrom(7, 200));
@@ -34,6 +34,14 @@ test("each page is pressed, and first down its middle, where a card opens as ano
       saysOf(all[at]),
     );
   }
+});
+
+test("on long docs each of them is opened, with the list between two", () => {
+  const does = pressesFrom(1, 96, undefined, ON.docs.pages)
+    .filter((one) => one.do)
+    .map(saysOf);
+  for (const name of ["huge-a", "heavy-a", "pair", "links"]) assert.ok(does.some((says) => says.includes(`/${name}/`)));
+  assert.equal(does.filter((says) => says.endsWith("press=home")).length, 4);
 });
 
 test("a panel's error counts, and a slow draw on a busy computer doesn't", () => {
