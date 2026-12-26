@@ -37,7 +37,8 @@ import {
 } from "../../../../herdr-app/shared/activity.js";
 import { needingDocs } from "../../../../bin/activity.mjs";
 import { decisionsOf, storiesOf, troubleIn } from "../../../../herdr-app/shared/stories.js";
-import { emptyState, listTranscripts, minutes, scan, sessionLabel, stripMessages } from "../hq/watch.mjs";
+import { add, countRules, readKept } from "./kept.mjs";
+import { emptyState, fileLines, listTranscripts, minutes, scan, sessionLabel, stripMessages } from "../hq/watch.mjs";
 
 // The top-model role in hq's dispatch.md model list.
 const TOP_MODEL = /fable/i;
@@ -342,12 +343,6 @@ export function pushTarget(command, cwd = "") {
 
 // One pass over a main transcript for what watch.mjs's scan doesn't keep.
 function readMain(file, label, window, out, { isHq = false } = {}) {
-  let text;
-  try {
-    text = fs.readFileSync(file, "utf8");
-  } catch {
-    return;
-  }
   const models = new Map();
   const commands = {};
   const fakeOutputs = new Set();
@@ -367,7 +362,7 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
     )
       out.corrections.push({ where, text: short(prompt, 140) });
   };
-  text.split("\n").forEach((line, index) => {
+  const readLine = (line, index) => {
     if (
       !line.includes('"type":"user"') &&
       !line.includes('"type":"assistant"') &&
@@ -482,7 +477,9 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
       if (!group.command) group.command = command;
       out.errors.set(key, group);
     }
-  });
+  };
+  let index = 0;
+  for (const line of fileLines(file)) readLine(line, index++);
   if (lastEnd) out.turnEnds.push(lastEnd);
   return [...models].sort((a, b) => b[1] - a[1]).map(([model]) => model.replace(/^claude-/, ""));
 }
@@ -492,21 +489,28 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
 // hc, like `<hc from="t141 clean-exit">reply with the single word ok</hc>`.
 // HQ isn't a worker either and hears from every worker over hc, so the
 // second rule never applies to the session labelled hq.
-export function isTestSession(text, workers, label) {
-  const start = /"cwd":"((?:[^"\\]|\\.)*)"/.exec(text)?.[1];
-  if (start !== undefined && TEST_START.test(JSON.parse(`"${start}"`))) return true;
-  if (workers.has(label) || label === "hq") return false;
-  return [...text.matchAll(/"content":"<hc from=\\"\S+ ([^"\\]+)\\">/g)].some((from) => workers.has(from[1]));
+function isTestSession(lines, workers, label) {
+  const isWork = workers.has(label) || label === "hq";
+  let start;
+  for (const line of lines) {
+    if (start === undefined) {
+      start = /"cwd":"((?:[^"\\]|\\.)*)"/.exec(line)?.[1];
+      if (start !== undefined && TEST_START.test(JSON.parse(`"${start}"`))) return true;
+    }
+    if (isWork ? start !== undefined : workers.has(/"content":"<hc from=\\"\S+ ([^"\\]+)\\">/.exec(line)?.[1]))
+      return !isWork;
+  }
+  return false;
 }
 
 // A subagent counts only when it made a call inside the window, since a
 // transcript changed since the day began may have run only later.
 function ranInWindow(file, window) {
-  const text = fs.readFileSync(file, "utf8");
-  for (const match of text.matchAll(/"timestamp":"([^"]+)"/g)) {
-    const ts = Date.parse(match[1]);
-    if (ts >= window.since && ts < window.until) return true;
-  }
+  for (const line of fileLines(file))
+    for (const match of line.matchAll(/"timestamp":"([^"]+)"/g)) {
+      const ts = Date.parse(match[1]);
+      if (ts >= window.since && ts < window.until) return true;
+    }
   return false;
 }
 
@@ -778,11 +782,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
   const testIds = new Set();
   for (const { file, id, main } of transcripts) {
     if (!main) continue;
-    let text = "";
-    try {
-      text = fs.readFileSync(file, "utf8");
-    } catch {}
-    if (isTestSession(text, workers, sessionLabel(state.sessions[id], id))) testIds.add(id);
+    if (isTestSession(fileLines(file), workers, sessionLabel(state.sessions[id], id))) testIds.add(id);
   }
   const leftOut = [];
   for (const { file, id, main } of transcripts) {
@@ -835,6 +835,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
     ...rest,
     lateWakes,
     warns: [...out.warns.values()],
+    allErrors: [...out.errors.values()],
     errors: [...out.errors.values()]
       .filter((g) => g.sessions.size >= 2 || g.count >= 3)
       .sort((a, b) => b.sessions.size - a.sessions.size || b.count - a.count),
@@ -849,7 +850,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
 }
 
 // The lines of the activity log, every day kept, the oldest first. A request can be days older than the day it's done.
-function logLines(dir = path.join(os.homedir(), ACTIVITY_DIR)) {
+export function logLines(dir = path.join(os.homedir(), ACTIVITY_DIR)) {
   let files = [];
   try {
     files = fs.readdirSync(dir).filter((name) => name.endsWith(".jsonl") && dayIn(name));
@@ -1071,6 +1072,24 @@ export function render(data) {
   return lines;
 }
 
+// Every row of what went wrong, with none left out and one for each time, for the rules that are to stop some of them (better.mjs).
+export function tracesOf(data) {
+  const row = (name, ...words) => `${name} · ${words.join(" · ")}`;
+  return [
+    ...data.flags.map((one) => row("Rule break", one.label, one.text)),
+    ...data.allErrors.flatMap((one) => Array(one.count).fill(row("Error", one.key, one.command ?? ""))),
+    ...data.denials.map((one) => row("Denied", one.command, one.text)),
+    ...data.hookBlocks.map((one) => row("Hook block", one.command, one.text)),
+    ...data.warns.flatMap((one) => Array(one.count).fill(row("Warning", one.key))),
+    ...data.lateWakes.map((one) => row("Late wake", one.where, `${one.minutes} minutes`)),
+    ...data.interrupts.map((one) => row("Interrupt", one.text)),
+    ...data.corrections.map((one) => row("Correction", one.text)),
+    ...data.pushes.filter((one) => one.shared && !one.bySha).map((one) => row("Shared push", one.command)),
+    ...data.closes.filter(closeMissesChecks).map((one) => row("No checks", one.name)),
+    ...(data.recentFixes ?? []).flatMap((repo) => (repo.rows ?? []).map((one) => row("Soon fixed", one.subject))),
+  ];
+}
+
 async function main(argv) {
   if (argv.length === 1 && argv[0] === "due") {
     const { allEntries } = await import("../../../../bin/activity.mjs");
@@ -1105,6 +1124,8 @@ async function main(argv) {
     closeDirs: [path.join(state, "closes"), path.join(state, "closes", "seen"), path.join(state, "closes-archive")],
     window,
   });
+  const day = dayName(window.since);
+  add({ day, found: countRules(tracesOf(data), readKept(), day) });
   console.log(render({ ...data, stories: readStories(logLines(), window, needingDocs()) }).join("\n"));
   return 0;
 }

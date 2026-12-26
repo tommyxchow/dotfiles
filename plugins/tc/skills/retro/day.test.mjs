@@ -2,8 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   collect,
   dayName,
@@ -16,6 +17,7 @@ import {
   recentFixes,
   render,
   setsFakeMachine,
+  tracesOf,
 } from "./day.mjs";
 import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 
@@ -1000,4 +1002,30 @@ test("a question picked again isn't still open because another session's has the
     again.map(({ title, waits }) => [title, waits]),
     [["Which strip?", false]],
   );
+});
+
+test("an error seen once is left out of the digest, and still counted for the rules that should stop it", () => {
+  const dir = tempFolder("retro-once-"),
+    file = join(dir, "projects", "C--one", "aaaa.jsonl"),
+    date = new Date(DAY.since + 12 * 3600e3);
+  mkdirSync(dirname(file), { recursive: true });
+  const entries = [bash("t1", "npm install", 1), fail("t1", "Exit code 1\nthis project uses another manager", 1)];
+  writeFileSync(file, entries.map((one) => `${JSON.stringify(one)}\n`).join(""));
+  utimesSync(file, date, date);
+  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
+  assert.equal(data.errors.length, 0);
+  assert.equal(tracesOf(data).filter((row) => /^Error .*npm install/.test(row)).length, 1);
+});
+
+test("run as a program, it prints the day and keeps what the rules found", () => {
+  const home = tempFolder("retro-home-"),
+    { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL("day.mjs", import.meta.url)), "2026-12-01"],
+      { encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home } },
+    );
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /2026-12-01/);
+  const kept = readFileSync(join(home, ".local", "state", "retro", "better.jsonl"), "utf8");
+  assert.deepEqual(JSON.parse(kept), { day: "2026-12-01", found: {} });
 });

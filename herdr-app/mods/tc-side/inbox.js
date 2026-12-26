@@ -4578,7 +4578,7 @@ export class Inbox {
   older(t, count) {
     return this.quietRow(t, "older-docs", `${count} older waiting`, () => openList());
   }
-  // Over the looks that are live already, which are last, since nothing waits on them.
+  // Over the choices that are live already, which are last, since nothing waits on them.
   pickedRow(t, { pick, many }, room) {
     const at = { lead: this.lead, high: LINE_PX, still: this.narrow, over: this.spins.map(({ key }) => key) };
     if (many)
@@ -4612,7 +4612,7 @@ export class Inbox {
       .items_center()
       .text_color(t.muted)
       .child(div().w(this.lead).flex_none())
-      .child("Live now, change if you like");
+      .child("Decided for you, change if you like");
   }
   // How many you set aside, which opens them right under it.
   setAsideLine(t, many) {
