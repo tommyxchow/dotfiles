@@ -13,12 +13,14 @@ import { hung, textButton } from "./shared/buttons.js";
 import { capital, isHq } from "./shared/decision.js";
 import { openActivity } from "./shared/docs-open.js";
 import { waitsFor } from "./shared/activity.js";
+import { after } from "./shared/asked-settled.js";
 import { clock, day, daysAgo } from "./shared/format.js";
 import { called } from "./shared/hq.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { named, namedPx } from "./shared/session-line.js";
 import { ROW, TEXT } from "./shared/look.js";
 import { foldArrow, putOut, shy, windowTall } from "./shared/motion.js";
+import { AFTER_MS, undoEnds } from "./shared/undo-time.js";
 import { headColor, stateMark } from "./shared/work-states.js";
 import { placeOf } from "./shared/projects.js";
 import { rowsIn } from "./shared/row-views.js";
@@ -56,27 +58,86 @@ import { LEAD, REACH, WHEN } from "./home-style.js";
 const OVER = new Set(["live", "done", "answered"]),
   AWAY_MS = 10 * 60_000,
   SAVE_MS = 10_000,
-  LOOKED = "home.looked";
+  LOOKED = "home.looked",
+  LATE_MS = 3000,
+  GOES_MS = 200; // Its heading has folded away by then.
+const seenAs = ({ id, at }) => `${id} ${at}`; // With the next change of it, it's news again.
 export class LastLook {
   constructor() {
+    this.it = null; // As it's saved: { since, at, seen }, `seen` being what "Mark all as seen" took (`seenAs`).
+    this.read();
+    this.opened = new Set();
+    this.marked = null; // "Mark all as seen" while it can be taken back: { at, rest, leaves, timed, its }, `its` being which (`seenAs`).
+  }
+  // Another Home that's open writes it too.
+  read() {
     try {
       this.it = JSON.parse(localStorage.getItem(LOOKED));
-    } catch {
-      this.it = null;
-    }
-    this.opened = new Set();
+    } catch {} // It goes on with what it has.
+  }
+  // What's from before this look is seen without being named.
+  save() {
+    const { since, seen } = this.it;
+    if (seen) this.it.seen = seen.filter((one) => Number(one.split(" ").at(-1)) > since);
+    localStorage.setItem(LOOKED, JSON.stringify(this.it));
+  }
+  // The ones on show are seen, and no other: one of another project, or that the log only has a moment later, is still new. They're in their place
+  // with an Undo first, for as long as any press has one, and a restart ends that.
+  markAll(asks, now = Date.now()) {
+    this.read();
+    const its = new Set(asks.map(seenAs));
+    this.marked = { at: now, rest: null, leaves: false, timed: false, its };
+    this.it = { ...this.it, seen: [...(this.it?.seen ?? []), ...its] };
+    this.save();
+  }
+  unmark() {
+    if (!this.marked || this.marked.leaves) return false;
+    const { its } = this.marked;
+    this.marked = null;
+    this.read();
+    this.it = { ...this.it, seen: (this.it?.seen ?? []).filter((one) => !its.has(one)) };
+    this.save();
+    return true;
+  }
+  rests(isOn) {
+    if (this.marked) this.marked.rest = { isOn, left: Date.now() };
+  }
+  // From the draw it's in, whose timers and folds these are. The pointer can leave its Undo any time, so it's looked at again till it's over.
+  look(cx, motion) {
+    const { marked } = this;
+    if (!marked || marked.timed) return;
+    marked.timed = true;
+    const goes = (cx) => {
+      const left = undoEnds(marked, marked.rest) - Date.now();
+      if (this.marked !== marked) return;
+      if (left > 0) return void after(cx, Math.min(left, AFTER_MS), goes);
+      // Its heading folds away first, and by then they're under Finished.
+      marked.leaves = true;
+      motion.fold(`asked-group-${NEWS}-gone`, false, cx);
+      after(cx, GOES_MS, (cx) => {
+        if (this.marked !== marked) return;
+        this.isSeen();
+        asksFor("Home's new requests, marked as seen", cx);
+      });
+    };
+    after(cx, AFTER_MS, goes);
+  }
+  isSeen() {
+    this.marked = null;
   }
   // Once a second while Home is the page.
   tick(now = Date.now()) {
+    if (this.marked && now >= undoEnds(this.marked, this.marked.rest) + LATE_MS) this.isSeen(); // Its timer went with the page.
     if (!window()?.visible || !window()?.active) return;
+    this.read();
     // Never looked before, so nothing is news yet. A look later than now is from before the clock went back.
-    if (!(this.it?.at <= now)) this.it = { since: Math.min(this.it?.since || now, now), at: now };
+    if (!(this.it?.at <= now)) this.it = { ...this.it, since: Math.min(this.it?.since || now, now), at: now };
     else if (now - this.it.at > AWAY_MS) {
-      this.it = { since: this.it.at, at: now };
+      this.it = { ...this.it, since: this.it.at, at: now };
       this.opened.clear();
     } else if (now - this.it.at < SAVE_MS) return;
     else this.it = { ...this.it, at: now };
-    localStorage.setItem(LOOKED, JSON.stringify(this.it));
+    this.save();
   }
   // One that was only added isn't news, since you just asked it, unless it was over by then, as when HQ answers in chat and notes both at once.
   // Neither is new wording for one nobody has started, or what you did to one yourself (`before`). One you open keeps its place and loses its
@@ -87,14 +148,15 @@ export class LastLook {
       ask.at > this.it.since &&
       (ask.at > ask.asked || OVER.has(ask.stands)) &&
       ask.stands !== "next" &&
-      !ask.before
+      !ask.before &&
+      (this.marked?.its.has(seenAs(ask)) || !this.it.seen?.includes(seenAs(ask)))
     );
   }
   isNew(ask) {
-    return this.isNews(ask) && !this.opened.has(`${ask.id} ${ask.at}`);
+    return this.isNews(ask) && !this.marked?.its.has(seenAs(ask)) && !this.opened.has(seenAs(ask));
   }
   open(ask) {
-    this.opened.add(`${ask.id} ${ask.at}`);
+    this.opened.add(seenAs(ask));
   }
 }
 
@@ -221,6 +283,7 @@ export function askedIn(asks, { looked, atWork = null }, firsts, hand = new Map(
       left = all.length - shown.length;
     return {
       ...group,
+      all,
       many: all.length,
       had: starts.length ? () => [...starts, ...waits].map((ask) => keyIn(ask, looked)) : () => null, // One that waits its turn is in it too.
       open: all.filter(isOpen).length,
@@ -268,7 +331,10 @@ const MARK = 14,
   APART = 16, // Between two groups, and
   DAYS = 6, // between two days of one, which are nearer to each other.
   WHOM_MOST = 220, // Of who has it, or what it waits on. What's cut there is said whole once the row is open.
-  WHOM_AT = 440; // With less room than this for a row's words, that waits for a press too.
+  WHOM_AT = 440, // With less room than this for a row's words, that waits for a press too.
+  MARK_ALL = "Mark all as seen",
+  NEWS_TIP = "These move to Finished once you've been away from Home for 10 minutes",
+  MARK_TIP = "They move to Finished, as they do once you've been away for 10 minutes";
 
 // Whether what was held under the pointer is what's there now, so letting go of it has nothing to draw.
 export const areSame = (held, now) => held.length === now.length && held.every((ask, i) => ask === now[i]);
@@ -305,6 +371,7 @@ function drawn(whole, view, cx, rows = null) {
     },
     asks = list.settled.over(kept, view.requests, (number) => t.motion.folds.has(`asked-${number}-gone`));
   list.settled.look(view.cx, folds);
+  looked.look?.(view.cx, whole.motion);
   // With another list of work beside them the switch to that is here all the same.
   const unasked = landedOf(view);
   if (!asks.length && !unasked.length)
@@ -312,6 +379,9 @@ function drawn(whole, view, cx, rows = null) {
       ? section("asked", askedHeading(t, view, {}), div().text_color(t.dim).child("Nothing you asked for yet"))
       : null;
   for (const id of [...list.hand.shuts.keys()]) if (!t.motion.folds.has(`asked-group-${id}`)) list.hand.closed(id);
+  // Marked as seen, its rows are gone once they've folded away, as in a group you close.
+  const { marked } = looked,
+    isShut = marked && !t.motion.folds.has(`asked-group-${NEWS}`);
   for (const number of [...list.whole])
     if (!list.open.has(numberIn(number)) && !moves(`asked-${numberIn(number)}`)) list.whole.delete(number);
   const hang = { left: REACH, width: at.main, right: REACH }, // So one keeps its background's sides as it folds away.
@@ -319,12 +389,16 @@ function drawn(whole, view, cx, rows = null) {
     words = at.main - WORDS,
     sessions = running(),
     groups = askedIn([...asks, ...unasked], by, at.rows.asked, list.hand).map((group) =>
-      group.id === "needs-you" ? { ...group, name: needsName(view.needs) } : group,
+      group.id === "needs-you"
+        ? { ...group, name: needsName(view.needs) }
+        : group.id === NEWS && isShut
+          ? { ...group, shown: [], next: 0 }
+          : group,
     );
   tidy(list, groups);
   list.sends = new Map();
   view.notes.look(
-    list.hand.shuts.size ? [] : groups.flatMap(({ shown }) => shown.filter((ask) => isWritten(ask, list))),
+    list.hand.shuts.size || marked ? [] : groups.flatMap(({ shown }) => shown.filter((ask) => isWritten(ask, list))),
     cx,
   );
   const known = knownIn(view.docs),
@@ -555,15 +629,37 @@ function drawn(whole, view, cx, rows = null) {
       }),
     ];
   };
-  const group = ({ id, name, state, besides, open, side, first, shown, next, left, news, had }) => {
+  // At the end of what's new. Taking it back is beside where you pressed, so the second click of a double one isn't on it.
+  const atEnd = (seen, markAll, back) =>
+    seen
+      ? [
+          ...(seen.leaves
+            ? []
+            : [textButton("asked-seen-undo", "Undo", t, back).on_hover((over) => looked.rests(over))]),
+          h_flex().justify_end().min_w(textPx(MARK_ALL, TEXT)).child("Marked as seen"),
+        ]
+      : [
+          textButton("asked-mark-seen", MARK_ALL, t, markAll, null, true)
+            .px(REACH)
+            .mr(-REACH)
+            .map(tipOn(t, "asked-mark-seen", MARK_TIP)),
+        ];
+  const group = ({ id, name, state, all, besides, open, side, first, shown, next, left, news, had }) => {
     const by = `asked-group-${id}`,
-      shuts = list.hand.shuts.has(id),
+      seen = id === NEWS ? marked : null,
+      shuts = list.hand.shuts.has(id) || Boolean(seen),
       isOpen = shown.length > 0 && !shuts,
       // The ring is for what moves, so with every one of them waiting its turn it's their mark.
       mark = state === "working" && side === open ? "waiting" : state,
       more = () => list.hand.open(id, next === left ? { all: true } : { more: shown.length - first + next }),
       head = h_flex().h(HEAD).flex_none().items_center();
+    const back = (cx) => looked.unmark() && t.motion.fold(by, true, cx),
+      markAll = (cx) => {
+        looked.markAll(all);
+        if (isOpen) t.motion.fold(by, false, cx);
+      };
     const press = (cx) => {
+      if (seen) return back(cx);
       if (isOpen) list.hand.close(id, had());
       else if (shown.length) list.hand.stays(id);
       else if (first) list.hand.open(id);
@@ -574,7 +670,7 @@ function drawn(whole, view, cx, rows = null) {
       ...MARKED,
       lines: [drawnPx(name, TEXT) * MEDIUM + 8 + drawnPx(String(open), TEXT)],
       titles: 0,
-      end: side ? drawnPx(besides(side), TEXT) : 0,
+      end: id === NEWS ? drawnPx(MARK_ALL, TEXT) : side ? drawnPx(besides(side), TEXT) : 0,
       up: sizes.length ? PAD + APART : PAD,
       low: PAD,
     });
@@ -606,7 +702,7 @@ function drawn(whole, view, cx, rows = null) {
                   .text_color(t.dim)
                   .child(foldArrow(t, by, isOpen)),
               )
-              .child(standIn(t, mark, Boolean(view.rings?.has(by))))
+              .child(standIn(t, mark, Boolean(view.rings?.has(by))).when(Boolean(seen), (e) => e.opacity(0.4)))
               .child(
                 h_flex()
                   .ml(MARKED.gap)
@@ -616,8 +712,9 @@ function drawn(whole, view, cx, rows = null) {
                   .items_center()
                   .child(
                     div()
+                      .when(id === NEWS, (e) => e.id(`${by}-name`).map(tipOn(t, `${by}-name`, NEWS_TIP)))
                       .font_medium()
-                      .text_color(state === NEWS ? t.foreground : headColor(t, state))
+                      .text_color(seen ? t.dim : state === NEWS ? t.foreground : headColor(t, state))
                       .child(name),
                   )
                   .children(open ? [div().text_color(t.dim).child(figures(open, TEXT))] : []),
@@ -629,7 +726,8 @@ function drawn(whole, view, cx, rows = null) {
                   .items_center()
                   .text_color(t.dim)
                   .children(news && !isOpen && id !== NEWS ? [unreadDot(t, by)] : []) // Open, its rows say it, and one is the new ones' own mark.
-                  .children(side ? [besides(side)] : []),
+                  .children(side ? [besides(side)] : [])
+                  .children(id === NEWS ? atEnd(seen, markAll, back) : []),
               ),
           )
           .children(
@@ -663,8 +761,8 @@ function drawn(whole, view, cx, rows = null) {
           }),
         ],
       );
-    const leaves = shown.every((ask) => ask.leaves);
-    return open ? [el()] : t.motion.folded(`${by}-gone`, !leaves, () => [el()], 0, leaves ? hang : null);
+    const leaves = seen ? seen.leaves && all.every((ask) => !looked.isNew(ask)) : shown.every((ask) => ask.leaves);
+    return open && !seen ? [el()] : t.motion.folded(`${by}-gone`, !leaves, () => [el()], 0, leaves ? hang : null);
   };
   // Nearer to its own rows than to those over it.
   const dayName = (name, i) =>

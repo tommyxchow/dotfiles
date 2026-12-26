@@ -158,7 +158,7 @@ test("the columns are the list's groups, by the same names and in the same order
   // A column says how one stands, and the list has the new ones by themselves besides.
   assert.deepEqual(
     ["needs-you", "new", "working", "next", "finished"].map((id) => text(page.at(`asked-group-${id}`))),
-    [inBoard[0], "New since you looked1", ...inBoard.slice(1, 3), "Finished1"],
+    [inBoard[0], "New since you looked1Mark all as seen", ...inBoard.slice(1, 3), "Finished1"],
   );
 });
 
@@ -566,7 +566,7 @@ test("Finished has the newest few of all that went live, and the rest a press aw
   assert.equal(text(page.at("board-requests-finished-all")), "Show all 13");
   assert.match(text(page.at("landed-s0")), /^Change 0\S+$/, "one nobody asked for says only what it is and when");
   page.click("asked-as-list");
-  assert.match(text(page.at("section-asked")), /New since you looked1Ask 1.*Not started1Finished12$/);
+  assert.match(text(page.at("section-asked")), /New since you looked1Mark all as seenAsk 1.*Not started1Finished12$/);
   page.click("asked-group-finished");
   assert.ok(page.at("landed-s0"));
 });

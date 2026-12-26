@@ -69,6 +69,15 @@ async function inLog({ id, number, at, ask }, cx) {
   }
 }
 
+// A `cx` is good for one call only, so each timer goes by its own.
+export const after = (cx, ms, go) =>
+  cx.timer
+    ? cx.timer.after(ms, go)
+    : cx.spawn(async (cx) => {
+        await cx.sleep(ms); // What draws Home's sections has only this.
+        go(cx);
+      });
+
 export class Settled {
   constructor() {
     this.it = new Map(); // By its number: { press, saved, leaves, left, went, timed }. `went` once the log had it.
@@ -140,14 +149,6 @@ export class Settled {
     for (const one of this.it.values()) {
       if (one.timed) continue;
       one.timed = true;
-      // A `cx` is good for one call only, so each timer goes by its own.
-      const after = (cx, ms, go) =>
-        cx.timer
-          ? cx.timer.after(ms, go)
-          : cx.spawn(async (cx) => {
-              await cx.sleep(ms); // What draws Home's sections has only this.
-              go(cx);
-            });
       const goes = (cx) => {
         const { press, leaves } = one,
           left = endsAt(press) - Date.now();
