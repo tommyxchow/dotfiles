@@ -55,6 +55,12 @@ export function agentsNow(all = terminals()) {
   });
 }
 
+// One that was given something to do and still hasn't said how it is stands at a question its program asks before the first turn, like whether
+// to use the servers in a repo's .mcp.json. Herdr has no status for it until that's answered, where one with nothing to ask had one within
+// two seconds (Claude Code 2.1.358, 12/26). Only for one that has a task: one that was just opened says nothing until you do.
+const SAYS_BY = 20_000;
+export const isHeldUp = (k, now = Date.now()) => !k.status && !k.turn && now - (k.created_ms ?? 0) > SAYS_BY;
+
 // A terminal's status as a row draws it: "waiting" in place of "working" when it only waits, and in place of "error" at its plan's limit.
 export const shownStatus = (k) => (waitingOnly(k) || isLimited(k) ? "waiting" : k?.status);
 
