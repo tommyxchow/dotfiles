@@ -261,6 +261,109 @@ for (const [place, key] of [
       await restarts(it);
       assert.ok(isSomewhere(page, "w1"));
     }));
+// With two windows both sidebars start alike, and both go on with what you were typing. The obvious fix, that only one of them has it, loses words
+// where that one is hidden or closes, so the cases below go together. Tried on 12/26 and taken out again.
+const TWO_START_ALIKE = "both windows go on with the words you were typing as the sidebar starts over";
+// Until the given time the board takes that long to read, and nothing is found to answer.
+const slowBoard = (it, ms) => {
+  const read = host.state.readTextFile,
+    until = it.now + ms;
+  host.state.readTextFile = async (path) => {
+    if (path.endsWith("/board.md") && it.now < until) await new Promise((done) => it.after(until - it.now, done));
+    return read(path);
+  };
+};
+for (const isTwo of [false, true])
+  test(
+    `words typed on while the sidebar starts over are kept once, ${isTwo ? "with two windows" : "with one"}`,
+    {
+      todo: isTwo && TWO_START_ALIKE,
+    },
+    () =>
+      inWindow(async (it, page) => {
+        if (isTwo) await secondInbox(it);
+        await it.pass(2500);
+        for (const late of [300, 800]) {
+          await opens(it, page, "question 10", "side");
+          becomes(it, "Ship");
+          await it.pass(1500);
+          slowBoard(it, late);
+          await it.starts();
+          await it.pass(20); // The first letter comes once the window is drawn with the new copy.
+          for (const letter of " today after all") {
+            becomes(it, it.keyboard.box.value() + letter);
+            await it.pass(90);
+          }
+          await it.pass(3000);
+          assert.deepEqual(notes(), ["Ship today after all"], `${late} ms`);
+        }
+      }),
+  );
+// Minimized, a window isn't drawn and its sidebar's looks do nothing.
+const hides = (panel) => {
+  const { render } = panel,
+    { inbox } = panel.view;
+  Object.assign(panel, { render: () => null });
+  Object.assign(inbox, { tick() {}, closeIfLeft() {} });
+  return () => {
+    Object.assign(panel, { render, isDirty: true });
+    delete inbox.tick;
+    delete inbox.closeIfLeft;
+  };
+};
+for (const place of ["question 10", "request 1"])
+  for (const how of ["is hidden", "closes"])
+    test(
+      `words typed for ${place} as the sidebars start over are kept, though the other window ${how}`,
+      {
+        todo: place === "request 1" && TWO_START_ALIKE,
+      },
+      () =>
+        inWindow(async (it, page) => {
+          const other = await secondInbox(it);
+          await it.pass(2500);
+          await opens(it, page, place, "side");
+          becomes(it, "w1");
+          await it.pass(1500);
+          slowBoard(it, 600);
+          await it.starts();
+          if (how === "is hidden") hides(other);
+          await it.pass(20);
+          await it.type("w2");
+          await it.pass(100);
+          if (how === "closes") it.closes(other);
+          await it.pass(5000);
+          await restarts(it);
+          assert.ok(isSomewhere(page, "w2"));
+        }),
+    );
+test(
+  "words typed as the sidebars start over don't come back over newer ones once the hidden window shows again",
+  {
+    todo: TWO_START_ALIKE,
+  },
+  () =>
+    inWindow(async (it, page) => {
+      const other = await secondInbox(it);
+      await it.pass(2500);
+      await opens(it, page, "question 10", "side");
+      becomes(it, "w1");
+      await it.pass(1500);
+      slowBoard(it, 600);
+      await it.starts();
+      const shows = hides(other);
+      await it.pass(20);
+      await it.type("w2");
+      await it.pass(5000);
+      if (!it.keyboard) await opens(it, page, "question 10", "side");
+      becomes(it, "w3");
+      await it.pass(9500);
+      shows();
+      it.isDirty = true;
+      await it.pass(4000);
+      assert.deepEqual(notes(), ["w3"]);
+    }),
+);
 // With two windows, one of them behind. Herdr tells a box it lost the keyboard only in the one in front.
 test("words typed in one window as another sends the answer before them are written down once, and stay changed on Home", () =>
   inWindow(
