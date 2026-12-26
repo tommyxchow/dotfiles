@@ -15,7 +15,7 @@ import { h_flex } from "gpui-base";
 import { run, window } from "herdr";
 import { iconButton, textButton } from "./shared/buttons.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
+import { ICON, ROW, TEXT } from "./shared/look.js";
 import { FAILED, GONE_MS, HELD, NO_FILL, isStill, lights, pop } from "./shared/motion.js";
 import {
   cardIsUp,
@@ -33,6 +33,7 @@ import {
   stays,
 } from "./shared/notices.js";
 import { takeOver } from "./shared/carry-on.js";
+import { navCorner } from "./shared/nav-button.js";
 import { programMark } from "./shared/program-mark.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 
@@ -168,7 +169,7 @@ export class StripNotice {
         .gap(GAP)
         .when(!small, (el) => el.pl(PAD))
         .when(small, (el) => el.justify_center())
-        .rounded(lookOf(t).corner)
+        .rounded(navCorner(t))
         .bg(stays(one) ? t.selected : t.hover)
         // A thin edge in its color, which no tab has, tells it from one more tab in a full row.
         .when(stays(one), (el) => el.border_1().border_color(`${color(t)}80`))
@@ -176,9 +177,9 @@ export class StripNotice {
         .text_color(t.foreground)
         // On the bare row a press would start to move the window.
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .when(stays(one), (el) => el.child(flare(t, one, isLit(one.id), lookOf(t).corner)))
+        .when(stays(one), (el) => el.child(flare(t, one, isLit(one.id), navCorner(t))))
         // It hears the pointer either way, since its time stands still under it.
-        .map(lights(t, "notice", { color: one.action?.name || !whole ? t.hover : NO_FILL }))
+        .map(lights(t, "notice", { radius: navCorner(t), color: one.action?.name || !whole ? t.hover : NO_FILL }))
         .when(Boolean(one.action?.name) || !whole, (el) => el.cursor_pointer())
         .on_click((_e, cx) => {
           if (!whole) {
@@ -228,10 +229,12 @@ export class StripNotice {
                 },
                 null,
                 true,
+                false,
+                navCorner(t),
               ),
             ),
           )
-          .child(iconButton("notice-close", "mods/tc-docs/x.svg", true, t, close, "Close")),
+          .child(iconButton("notice-close", "mods/tc-docs/x.svg", true, t, close, "Close", navCorner(t))),
       );
   }
 }

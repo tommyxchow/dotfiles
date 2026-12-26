@@ -30,6 +30,8 @@ import SessionHead from "./session/main.js";
 import { questionsIn } from "./docs/questions.js";
 import { NEEDS, TO_SEND } from "./shared/home-data.js";
 import { addNotice } from "./shared/notices.js";
+import { FRAME } from "./shared/frame.js";
+import { CAP } from "./shared/nav-button.js";
 import { SHADE } from "./shared/open-menu.js";
 import { tell } from "./shared/tell.js";
 import SheetSide from "./side/main.js";
@@ -662,7 +664,7 @@ const search = (says, words, more = {}) =>
     ...more,
     later: words && ((it, cx) => (it.input.set_value(words), it.asks(words, cx))),
   });
-const tabs = (says, w, world, then) => page(says, Tabs, [w, 44], { bg: "sidebar", world, then });
+const tabs = (says, w, world, then) => page(says, Tabs, [w, CAP + 2 * FRAME], { bg: "sidebar", world, then });
 const wide = (px) => ({ window: { width: px } });
 const told = (notice) => () => void addNotice(notice);
 // As the row of tabs opens it, which says which notice it's about.
