@@ -67,7 +67,7 @@ export const SAME_WORK_MS = 30 * 60_000;
 // press, so one it saves again is there once. None of them is an entry of the day.
 //
 // A line with `summary` is the day in a few words, { now, next, you }: what's different, what's coming and what needs the person. HQ writes
-// it with `activity summary`, `day` is the one it's about, and the last one written of a day stands (summariesOf).
+// it with `activity today` or `activity summary`, `day` is the one it's about, and the last one written of a day stands (summariesOf).
 export const ACTIVITY_DIR = ".local/state/activity";
 export const REPORTS = "reports";
 

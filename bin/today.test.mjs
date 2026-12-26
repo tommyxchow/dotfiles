@@ -1,0 +1,290 @@
+// Tests for today.mjs. Run: node --test bin/today.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { UNWRITTEN, alone, pageDay, daysKept, filled, theDay, withWords, writeDay } from "./today.mjs";
+import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
+
+const at = (day, hour, minute = 0, month = 11) => new Date(2026, month, day, hour, minute).getTime();
+const NOON = at(25, 12);
+const NOTHING = { waits: [], working: [], live: [] };
+const things = (n, name = "Thing") => Array.from({ length: n }, (_, i) => ({ title: `${name} ${i + 1}` }));
+const headings = (text) => [...text.matchAll(/^## (.+)$/gm)].map(([, name]) => name);
+const WORDS = `**TL;DR**
+
+- The shop exports every invoice now.
+- Two questions wait.
+
+## Worth trying now
+
+- Send yourself a receipt.
+
+## What I'd do tomorrow
+
+- Turn on the new tax rules.
+`;
+
+test("a day nobody wrote about has what a program knows, and says that the rest is missing", () => {
+  const text = filled(
+    "",
+    {
+      waits: [{ title: "41. Which date goes on a resent invoice?", link: "../invoice-export/plan.md" }],
+      working: [{ title: "Round the totals" }],
+      live: [{ title: "Receipts go out again" }],
+    },
+    NOON,
+  );
+  assert.equal(
+    text,
+    `# Today, Friday, December 25
+
+Verdict: a question or a request waits for you.
+
+${UNWRITTEN}
+
+## Waits for you
+
+- [41\\. Which date goes on a resent invoice\\?](../invoice-export/plan.md)
+
+## Being worked on
+
+- Round the totals
+
+## Went live
+
+- Receipts go out again
+`,
+  );
+});
+
+test("each list stops where the page would run past a screen, and says where the rest are", () => {
+  const text = filled("", { waits: things(9, "Ask"), working: things(9, "Work"), live: things(9, "Ship") }, NOON);
+  assert.deepEqual(text.match(/^- (?:Ask|Work|Ship)/gm).length, 10);
+  assert.match(text, /- The rest wait in the Inbox\n/);
+  assert.match(text, /- The rest are on Home\n/);
+  assert.match(text, /- The rest are in Activity\n/);
+});
+test("one more than fits is listed, since saying so takes the same line", () => {
+  const text = filled("", { ...NOTHING, waits: things(4, "Ask") }, NOON);
+  assert.equal(text.match(/^- Ask/gm).length, 4);
+  assert.doesNotMatch(text, /The rest/);
+});
+
+test("HQ's words stand between them, what to try before what was done", () => {
+  const text = withWords(filled("", { waits: things(1), working: things(1), live: things(1) }, NOON), WORDS);
+  assert.deepEqual(headings(text), [
+    "Worth trying now",
+    "Waits for you",
+    "Being worked on",
+    "What I'd do tomorrow",
+    "Went live",
+  ]);
+  assert.doesNotMatch(text, /Nobody has written/);
+  assert.match(text, /\*\*TL;DR\*\*\n\n- The shop exports every invoice now\./);
+});
+
+test("filling it again leaves HQ's words alone, and what's over goes", () => {
+  const before = withWords(filled("", { ...NOTHING, waits: things(2) }, NOON), WORDS),
+    text = filled(before, NOTHING, at(25, 18));
+  assert.deepEqual(headings(text), ["Worth trying now", "What I'd do tomorrow"]);
+  assert.match(text, /^Verdict: no question or request waits for you\.$/m);
+  assert.equal(filled(text, NOTHING, at(25, 19)), text, "and with nothing new it's the same file");
+});
+
+test("words for one part leave the others, and an empty part takes it out", () => {
+  const before = withWords(filled("", NOTHING, NOON), WORDS),
+    text = withWords(
+      before,
+      "## Worth trying now\n\n## When you have a few minutes\n\n- Read how three shops do it.\n",
+    );
+  assert.deepEqual(headings(text), ["When you have a few minutes", "What I'd do tomorrow"]);
+  assert.match(text, /- The shop exports every invoice now\./);
+});
+
+test("a page HQ wrote by hand keeps its words, and gets the lists", () => {
+  const hand = `# Today, December 25\n\nVerdict: needs you: two picks\n\n**TL;DR**\n\n- A big day.\n\n## Worth trying now\n\nThe new page.\n\n## Being worked on\n\nThe old list.\n\n## Something of its own\n\nKept.\n`,
+    text = filled(hand, { ...NOTHING, working: things(1, "Work") }, NOON);
+  assert.match(text, /- A big day\./);
+  assert.match(text, /The new page\./);
+  assert.match(text, /## Something of its own\n\nKept\./);
+  assert.doesNotMatch(text, /The old list|two picks/);
+  assert.match(text, /## Being worked on\n\n- Work 1\n/);
+});
+
+test("the next day starts over, at five in the morning", () => {
+  const friday = withWords(filled("", NOTHING, NOON), WORDS);
+  assert.equal(theDay(at(26, 4, 59)), "2026-12-25");
+  assert.equal(theDay(at(26, 5)), "2026-12-26");
+  assert.match(filled(friday, NOTHING, at(26, 1)), /The shop exports/, "you're still up");
+  const saturday = filled(friday, NOTHING, at(26, 8));
+  assert.match(saturday, /^# Today, Saturday, December 26\n/);
+  assert.doesNotMatch(saturday, /The shop exports/);
+  assert.ok(saturday.includes(UNWRITTEN));
+});
+test("which day a page is about is read from any way of writing it", () => {
+  for (const title of [
+    "Today, Friday, December 25",
+    "Today, December 25",
+    "Today, 12/25",
+    "Today, Dec 25",
+    "Today, 2026-12-25",
+  ])
+    assert.equal(pageDay(`# ${title}\n`, NOON), "2026-12-25", title);
+  assert.equal(pageDay("# Today, Thursday, December 24\n", NOON), "2026-12-24");
+  assert.equal(pageDay("# Today, December 2\n", NOON), "2026-12-02");
+  assert.equal(pageDay("# Today, December 31\n", at(1, 12, 0, 0)), "2025-12-31", "the nearest one");
+});
+
+test("words that would run past a screen are refused, naming the part", () => {
+  const page = filled("", NOTHING, NOON),
+    list = (n) =>
+      things(n)
+        .map(({ title }) => `- ${title}`)
+        .join("\n");
+  assert.throws(() => withWords(page, `**TL;DR**\n\n${list(5)}`), /TL;DR has 5 lines and 4 is the most/);
+  assert.throws(() => withWords(page, `## Worth trying now\n\n${list(4)}`), /Worth trying now has 4 lines and 3/);
+  assert.throws(
+    () => withWords(page, `## Worth trying now\n\n- ${"word ".repeat(60)}`),
+    /300 characters|2\d\d characters/,
+  );
+  assert.throws(() => withWords(page, "## Shipped\n\n- One\n"), /"Shipped" isn't one of them/);
+  assert.throws(() => withWords(page, "## Went live\n\n- One\n"), /fills itself in/);
+  assert.throws(() => withWords(page, "  \n"), /no words/);
+});
+test("a link's address isn't counted, and a list with no label still is the TL;DR", () => {
+  const text = withWords(filled("", NOTHING, NOON), `- Look at [the page](${"a".repeat(300)}).`);
+  assert.match(text, /\*\*TL;DR\*\*\n\n- Look at/);
+});
+test("a wrapped line is one line, and code can have a heading in it", () => {
+  const text = withWords(
+    filled("", NOTHING, NOON),
+    "## Worth trying now\n\n- One that\n  goes on.\n- Two.\n- Three.\n",
+  );
+  assert.match(text, /goes on\.\n- Two/);
+  const fenced = filled("# Today, December 25\n\n## Worth trying now\n\n```\n## Went live\n```\n", NOTHING, NOON);
+  assert.match(fenced, /```\n## Went live\n```/);
+});
+
+test("two that write at once take turns, and one that was killed doesn't stop the next", (t) => {
+  const dir = tempFolder("today-");
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const lock = join(dir, "state/lock");
+  assert.equal(
+    alone(lock, () => 7),
+    7,
+  );
+  assert.ok(!existsSync(lock));
+  mkdirSync(dirname(lock), { recursive: true });
+  writeFileSync(lock, "");
+  assert.throws(() => alone(lock, () => 7, { waits: 50 }), /still writing/);
+  assert.equal(
+    alone(lock, () => 7, { waits: 50, stale: 0 }),
+    7,
+  );
+  assert.throws(
+    () =>
+      alone(lock, () => {
+        throw new Error("its own");
+      }),
+    /its own/,
+  );
+  assert.ok(!existsSync(lock));
+});
+
+// A history as docs-history keeps it, with these versions of the page.
+function history(t, versions) {
+  const home = tempFolder("today-"),
+    dir = join(home, ".local/state/docs-history"),
+    page = join(home, "docs/today/plan.md");
+  t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(dirname(page), { recursive: true });
+  const git = (args, when = NOON) =>
+    execFileSync("git", [`--git-dir=${dir}`, `--work-tree=${join(home, "docs")}`, ...args], {
+      env: {
+        ...process.env,
+        GIT_AUTHOR_DATE: `${Math.floor(when / 1000)} +0000`,
+        GIT_COMMITTER_DATE: `${Math.floor(when / 1000)} +0000`,
+      },
+      stdio: "pipe",
+    });
+  git(["init", "-q"]);
+  for (const [when, text] of versions) {
+    writeFileSync(page, text);
+    git(["add", "-A"], when);
+    git(["-c", "user.name=a", "-c", "user.email=a@a", "-c", "commit.gpgsign=false", "commit", "-qm", "x"], when);
+  }
+  return { home, dir };
+}
+const page = (title, says) => `# Today, ${title}\n\n- ${says}, see [it](../nav/plan.md).\n`;
+
+test("an earlier day is as it was last, and today isn't one", (t) => {
+  const { home, dir } = history(t, [
+    [at(31, 9), page("Thursday, December 31", "Morning")],
+    [at(31, 22), page("Thursday, December 31", "Evening")],
+    [new Date(2027, 0, 1, 9).getTime(), page("Friday, January 1", "New")],
+    [new Date(2027, 0, 2, 9).getTime(), page("Saturday, January 2", "Now")],
+  ]);
+  const now = new Date(2027, 0, 2, 12).getTime(),
+    days = daysKept(dir, now);
+  assert.deepEqual(
+    days.map(({ day, title }) => [day, title]),
+    [
+      ["2027-01-01", "Friday, January 1"],
+      ["2026-12-31", "Thursday, December 31"],
+    ],
+  );
+  const file = writeDay(dir, days[1], join(home, "earlier"), `${home}/docs/today`);
+  const text = readFileSync(file, "utf8");
+  assert.match(file, /2026-12-31\.md$/);
+  assert.match(text, /^# Thursday, December 31\n/);
+  assert.match(text, /Evening/);
+  assert.ok(text.includes(`](${home.replaceAll("\\", "/")}/docs/nav/plan.md)`), "its links still open");
+});
+test("with no history there are no earlier days", (t) => {
+  const { dir } = history(t, []);
+  assert.deepEqual(daysKept(dir, NOON), []);
+  assert.deepEqual(daysKept(join(dir, "none"), NOON), []);
+});
+
+test("a list right under the verdict stays, and only what wraps from it goes", () => {
+  const text = filled("# Today, December 25\n\nVerdict: good,\nall is well\n- A big day.\n- Two.\n", NOTHING, NOON);
+  assert.match(text, /- A big day\.\n- Two\./);
+  assert.doesNotMatch(text, /all is well/);
+});
+
+test("a title with no date is of the day its file was saved", () => {
+  const text = "# Today\n\n**TL;DR**\n\n- By hand.\n";
+  assert.match(filled(text, NOTHING, NOON, NOON - 3_600_000), /By hand/);
+  assert.doesNotMatch(filled(text, NOTHING, NOON, at(24, 12)), /By hand/);
+});
+
+test("a code block with no end is refused, and one in a page written by hand never makes it grow", () => {
+  assert.throws(() => withWords(filled("", NOTHING, NOON), "## Worth trying now\n\n```sh\nls\n"), /has no end/);
+  const facts = { ...NOTHING, working: things(2) },
+    fill = (text) => filled(text, facts, NOON);
+  const once = fill("# Today, December 25\n\n## Worth trying now\n\n```sh\nls\n");
+  assert.equal(fill(fill(once)), once);
+  assert.deepEqual(headings(once), ["Worth trying now", "Being worked on"]);
+  // Three marks in a sentence start none, and the other kind of fence ends none.
+  const both = fill("# Today, December 25\n\n## Worth trying now\n\n```ls``` lists.\n\n```\n~~~\n## Not a part\n```\n");
+  assert.equal(fill(both), both);
+  assert.deepEqual(headings(both), ["Worth trying now", "Not a part", "Being worked on"]);
+  assert.match(both, /~~~\n## Not a part\n```\n\n## Being/);
+});
+
+test("a long title is cut, and a link keeps its own signs", () => {
+  const link = (link) => /\]\((.*)\)$/m.exec(filled("", { ...NOTHING, waits: [{ title: "It", link }] }, NOON))[1];
+  const text = filled("", { ...NOTHING, working: [{ title: "word ".repeat(80) }] }, NOON);
+  assert.ok(/^- (.*)$/m.exec(text)[1].length <= 200);
+  assert.equal(link("https://a.test/x%20y?q=a%2Fb&c=(d) e#f"), "https://a.test/x%20y?q=a%2Fb&c=%28d%29%20e#f");
+  assert.equal(link("../a #1/50%.md"), "../a%20%231/50%25.md");
+});
+
+test("a lock belongs to whoever took it, so one taken over isn't removed by the one before", () => {
+  const lock = join(tempFolder("today-lock-"), "lock");
+  alone(lock, () => writeFileSync(lock, "another's"));
+  assert.equal(readFileSync(lock, "utf8"), "another's");
+});

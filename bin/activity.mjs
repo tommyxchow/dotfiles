@@ -44,6 +44,16 @@
 //                                 the day in a few words, on top of it in Activity. The last one of a day stands. A day past
 //                                 shows only what's different, and a day with little on it shows none.
 //
+//   activity today                fills in what's known of the day in the doc called Today, ~/docs/today/plan.md, and says where it is. Each new
+//                                 line of the log does that too.
+//   activity today -              puts words of yours in it, from stdin, as the doc has them: a TL;DR of at most four lines, and up to
+//                                 three lines under each of "## Worth trying now", "## When you have a few minutes" and
+//                                 "## What I'd do tomorrow". A part you leave out stays, and one with nothing under it goes.
+//                                 The first line of each also is the day's summary above, so that one needs no telling.
+//   activity today --days         the earlier days there are, newest first, as JSON
+//   activity today --day 2026-12-19
+//                                 that day as it was last, in a file it says the path of
+//
 // `find` takes the words in any order, in another form or with a slip, and prints the best match first, one line each: what it
 // is with its number or id, the day, its title, how it ended and its link. It reads only. Like grep, it exits 1 with nothing
 // found and 2 when it couldn't look. activity-find.mjs has what it goes through and how it ranks it.
@@ -90,6 +100,7 @@ import {
   askNumber,
   asksOf,
   heardIn,
+  uncarded,
   isForRun,
   mayWaitFor,
   unanswered,
@@ -118,6 +129,22 @@ import { bare, ownTitle } from "../herdr-app/shared/titles.js";
 import { headlineDue, storiesOf } from "../herdr-app/shared/stories.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
 import { FIND_KINDS, asFound, find, inDocs, inLog, isKind, lineOf } from "./activity-find.mjs";
+import {
+  PAGE,
+  TooMuch,
+  alone,
+  dayFrom,
+  daysKept,
+  filled,
+  isKept,
+  keepDay,
+  keptOf,
+  pageDay,
+  sumOf,
+  theDay,
+  withWords,
+  writeDay,
+} from "./today.mjs";
 import { UNITS_PER_DOLLAR, report as spent } from "./token-spend.mjs";
 import { firstTyped, landingIn, sameWords, titleIn, transcriptTail, typedByPerson } from "./transcript.mjs";
 
@@ -132,6 +159,8 @@ const TITLE_MAX = 140;
 // How many `find` prints, about what one look takes in.
 const MOST = 12;
 
+let isNew = false; // Whether this command added to the log what Today is made from.
+const NOT_WORK = ["wrong", "read"]; // Today has nothing of these.
 export const logDir = () => path.join(os.homedir(), ACTIVITY_DIR);
 
 // Adds one line. The system puts a whole append at the file's end, so writers never mix: twelve at
@@ -153,6 +182,7 @@ export function append(line, now = Date.now(), dir = logDir(), { day = dayOf(now
     file,
     `\n${[...before, { ...line, at: new Date(now).toISOString() }].map((one) => JSON.stringify(one)).join("\n")}\n`,
   );
+  if (!NOT_WORK.includes(line.kind)) isNew = true;
 }
 
 function prune(dir, now) {
@@ -231,6 +261,7 @@ const USES = {
   ask: `activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--said <"their words" | ->] [--words "<better words>"] [--replaces <number>] [--again <number>] [--on <part>] [--copy "<words to paste>"] [--step "<what to do>"]... [--question <its number>]...
        activity ask <number> back`,
   summary: `activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]`,
+  today: `activity today [- | --days | --day YYYY-MM-DD]`,
 };
 const USAGE = `usage: ${Object.values(USES).join("\n       ")}`;
 // Those that programs run, which only their own --help names.
@@ -563,12 +594,13 @@ function ended(args, now = Date.now()) {
 const RECENT = 3; // Days, since a request of today's can be from before it, and all of the log takes seconds.
 function remind(now) {
   const lines = linesIn(dayTexts(logDir()).slice(-RECENT)),
-    today = dayOf(now),
-    due = headlineDue(
-      summariesOf(lines, now).get(today),
-      storiesOf({ entries: entriesOf(lines), asks: asksOf(lines) }),
-      today,
-    );
+    today = dayOf(now);
+  if (today !== theDay(now)) return; // Before 5am HQ's words are still the day before's, so there's none to ask for.
+  const due = headlineDue(
+    summariesOf(lines, now).get(today),
+    storiesOf({ entries: entriesOf(lines), asks: asksOf(lines) }),
+    today,
+  );
   if (due) console.log(due);
 }
 // The docs that still ask something, or undefined where Herdr hasn't said.
@@ -1393,6 +1425,146 @@ export function dayTimes(lines, day, projectsDir, now = Date.now()) {
     .join("\n");
 }
 
+// ---- Today
+
+const stateDir = (...names) => path.join(os.homedir(), ".local", "state", ...names);
+const todayFile = () => path.join(os.homedir(), "docs", ...PAGE.split("/"));
+// A link as the page has it, from its own folder, or none for a file outside the docs, which Docs can't open beside them.
+function linkOn(link) {
+  if (!link || /^https?:/i.test(link)) return link || null;
+  const its = path.relative(path.join(os.homedir(), "docs"), link).replaceAll("\\", "/");
+  return its && !its.startsWith("..") && !path.isAbsolute(its) ? `../${its}` : null;
+}
+// What the log, the requests and the open questions say of the day, as today.mjs takes it.
+function factsNow(now) {
+  const lines = linesIn(dayTexts(logDir()).slice(-RECENT)),
+    answers = answersOf(lines),
+    needing = needingDocs(),
+    asks = heardIn(asksOf(lines), answers, needing);
+  const isAnswered = (ask) =>
+    ask.kept?.sent ||
+    (!ask.kept?.returned &&
+      answers.some((one) => one.key === ask.key && one.doc === (ask.path ?? "") && !one.back && isTo(one, ask)));
+  const open = questionsNow().filter((ask) => !isAnswered(ask)),
+    questions = open.filter(
+      (ask, i) => open.findIndex((one) => one.path === ask.path && sameId(one, String(ask.id))) === i,
+    ),
+    // One the doc has other questions in is in the list by those.
+    docs = (needing ?? []).filter(
+      (doc) => !open.some((ask) => ask.path === doc.path) && doc.path !== slashed(todayFile()),
+    ),
+    items = [
+      ...questions.map((ask) => ({ number: ask.id, path: ask.path, from: ask.who, onBoard: Boolean(ask.board) })),
+      ...docs.map(({ path }) => ({ path })),
+    ];
+  const began = dayFrom(now),
+    asRow = ({ title, links = [] }) => ({ title, link: links.map(linkOn).find(Boolean) }),
+    newest = (some) => some.toSorted((a, b) => b.went - a.went);
+  return {
+    waits: [
+      ...questions.map((ask) => ({
+        title: `${ask.id ? `${ask.id}. ` : ""}${ask.title}`,
+        link: linkOn(ask.path),
+      })),
+      ...newest(uncarded(asks, items)).map(asRow),
+      ...docs.map(({ title, path }) => ({ title, link: linkOn(path) })),
+    ],
+    working: newest(asks.filter(({ stands }) => stands === "working")).map(asRow),
+    // What they asked for first, since that's what they look for.
+    live: storiesOf({ entries: entriesOf(lines), asks: asksOf(lines) })
+      .filter(({ kind, at }) => kind === "shipped" && at >= began)
+      .toSorted((a, b) => (b.asks.length > 0) - (a.asks.length > 0) || b.at - a.at)
+      .map(({ title }) => ({ title })),
+  };
+}
+const slashed = (file) => file.replaceAll("\\", "/");
+// Writes Today as it is `now`, with HQ's `words` in it when it gave some, and gives its text. One command at a time reads it and writes it.
+function writeToday(now, words = null) {
+  const facts = factsNow(now),
+    file = todayFile(),
+    isPast = ({ was, day }) => was && day !== theDay(now);
+  // Before it's this one's turn, since git can take longer than a turn may.
+  const before = pageAt(file, now);
+  if (isPast(before)) saveDocs();
+  const back = !before.was || isPast(before) ? keptOf(HISTORY(), theDay(now), COPIES()) : "";
+  return alone(stateDir("today", "lock"), () => {
+    const its = pageAt(file, now),
+      { was, day, saved } = its;
+    // The day before is only there to be read again from here on, so nothing is written over it that isn't kept for sure.
+    if (isPast(its) && !isKept(HISTORY(), was)) keepDay(COPIES(), day, was);
+    const starts = !was || isPast(its),
+      page = starts ? filled(back, facts, now) : filled(was, facts, now, saved),
+      text = words === null ? page : withWords(page, words);
+    if (text !== was) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(`${file}.new`, text);
+      fs.renameSync(`${file}.new`, file);
+    }
+    return text;
+  });
+}
+const HISTORY = () => stateDir("docs-history"),
+  COPIES = () => stateDir("today", "kept");
+function pageAt(file, now) {
+  const was = ifThere(() => fs.readFileSync(file, "utf8"), ""),
+    saved = was ? fs.statSync(file).mtimeMs : now;
+  return { was, saved, day: pageDay(was, saved) };
+}
+function saveDocs() {
+  try {
+    execFileSync(process.execPath, [fileURLToPath(new URL("docs-history.mjs", import.meta.url)), "save"], {
+      windowsHide: true,
+      timeout: 30_000,
+      stdio: "ignore",
+    });
+  } catch {} // What it didn't keep gets a copy.
+}
+function today(args, now = Date.now()) {
+  const { values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      options: { days: { type: "boolean" }, day: { type: "string" } },
+    }),
+    [words, ...rest] = positionals;
+  if (rest.length || (words !== undefined && words !== "-") || (words && (values.days || values.day)))
+    throw new Misuse("today takes your words from stdin, with a - after it");
+  if (values.days)
+    return console.log(JSON.stringify(daysKept(HISTORY(), now, COPIES()).map(({ day, title }) => ({ day, title }))));
+  if (values.day !== undefined) {
+    const day = dayAsked([values.day]),
+      its = daysKept(HISTORY(), now, COPIES()).find((one) => one.day === day);
+    if (!its) throw new Error(`there is no Today from ${day}`);
+    return console.log(slashed(writeDay(HISTORY(), its, stateDir("today"), path.dirname(todayFile()))));
+  }
+  if (isTrial()) return;
+  if (!words) {
+    writeToday(now);
+    return console.log(slashed(todayFile()));
+  }
+  const gave = fs.readFileSync(0, "utf8");
+  let text;
+  try {
+    text = writeToday(now, gave);
+  } catch (err) {
+    throw err instanceof TooMuch ? new Misuse(err.message) : err;
+  }
+  // Activity's top line has the same words, so nobody writes them twice. Said again, they hold for what went live since.
+  const says = sumOf(text),
+    day = theDay(now),
+    had = summariesOf(linesIn(dayTexts(logDir()).slice(-RECENT)), now).get(day);
+  if (says && (sumOf(gave) || had?.next !== says.next))
+    append({ id: `summary-${newId(now)}`, day, summary: says }, now);
+  isNew = false; // It's written already.
+  console.log(slashed(todayFile()));
+}
+// After a new line in the log. What the command was for is done by then, so whatever stops this is no failure of it, and the next one tries again.
+function followToday() {
+  if (!isNew || !fs.existsSync(path.join(os.homedir(), "docs"))) return;
+  try {
+    writeToday(Date.now());
+  } catch {}
+}
+
 function dayAsked(positionals) {
   const [day = dayOf(Date.now()), ...rest] = positionals;
   if (rest.length || !/^\d{4}-\d\d-\d\d$/.test(day) || dayOf(Date.parse(`${day}T12:00`)) !== day)
@@ -1509,16 +1681,25 @@ function wholeOf(one) {
     .join("\n");
 }
 
+// What is tried in a private window, which herdr-app/try.sh names like this, isn't work.
+const isTrial = () => process.env.HC_SESSION?.startsWith("try-");
 export function main(argv) {
+  isNew = false;
+  try {
+    return run(argv);
+  } finally {
+    followToday();
+  }
+}
+function run(argv) {
   const [part] = argv;
   try {
     if (asksHow(argv)) {
       console.log(helpOn(Object.hasOwn(USES, part) || Object.hasOwn(PROGRAMS, part) ? part : ""));
       return 0;
     }
-    // What is tried in a private window, which herdr-app/try.sh names like this, isn't work.
     if (
-      process.env.HC_SESSION?.startsWith("try-") &&
+      isTrial() &&
       ["add", "answer", "ask", "summary", "ended", "said", "close", "pushed", "merged"].includes(argv[0])
     )
       return 0;
@@ -1528,6 +1709,7 @@ export function main(argv) {
     else if (argv[0] === "answer") answer(argv.slice(1));
     else if (argv[0] === "ask") ask(argv.slice(1));
     else if (argv[0] === "summary") summary(argv.slice(1));
+    else if (argv[0] === "today") today(argv.slice(1));
     else if (argv[0] === "ended") ended(argv.slice(1));
     else if (argv[0] === "said") said(fs.readFileSync(0, "utf8"));
     else if (argv[0] === "close") close(fs.readFileSync(0, "utf8"));
