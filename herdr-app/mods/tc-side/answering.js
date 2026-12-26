@@ -19,6 +19,7 @@ import {
   withoutWords,
   isChanged,
   keepAnswers,
+  keyNow,
   NOT_SENDING,
   marks as marksDoc,
   landed,
@@ -1885,7 +1886,7 @@ export class Answering {
   // later. A sidebar that reloads before then has them all as answers not sent. `docs` are those whose comments go on their own.
   // `chat` is the one they were pressed for, where another panel knows.
   hold(parts, docs = [], chat = undefined) {
-    for (const { key } of docs) this.talking.set(key, Date.now());
+    for (const { key } of docs) this.talking.set(keyNow(key), Date.now());
     this.catchUp(); // A pick isn't kept once it's held.
     const shown = new Map(parts.flatMap(([, asks]) => asks.map((ask) => [ask, this.meant(ask)])));
     closeBoxes([...shown.keys()].flatMap(namesOfAsked));
@@ -2216,6 +2217,10 @@ export class Answering {
   }
   // ---- a doc's comments
 
+  // Which of `talking` are a doc's, wherever it was as that began.
+  talksOf({ key }) {
+    return [...this.talking.keys()].filter((one) => keyNow(one) === keyNow(key));
+  }
   // The docs with comments you made in Docs and haven't sent, as { key, path, title, to, list, writing }: `list` has those that can go, and
   // `writing` says how many are still open in their box, which stay. `to` is who gets them, null where only the doc can send them.
   commented() {
@@ -2227,7 +2232,7 @@ export class Answering {
         to: doc.to.address && !doc.to.guessed ? doc.to : null,
         // A send that doesn't say what of the doc it has holds all of it.
         list:
-          this.talking.has(doc.key) ||
+          this.talksOf(doc).length ||
           this.along.has(doc.key) ||
           queued.has(slash(doc.path)) ||
           (sendUnderWay(doc) && !answersTo(doc).goes)
@@ -2255,23 +2260,28 @@ export class Answering {
   // waits, isn't taken along if it comes back, since it can have arrived: that's said, and it goes with a press of its own.
   // `to` is who they were pressed for, with its `chat`, and `pressed` when, where a reload cut them off.
   async sendComments({ key, at: pressed = null }, cx, ways = null, was = null) {
-    was ??= (shared(COMMENTED) ?? []).find((one) => one.key === key)?.to;
+    const mine = (one) => keyNow(one.key) === key; // Docs says a moment later that a doc has moved.
+    const talks = this.talksOf({ key });
+    key = keyNow(key);
+    was ??= (shared(COMMENTED) ?? []).find(mine)?.to;
     const pressedFor = was?.chat === undefined && was?.address ? chatAt(was.address) : was?.chat;
-    const at = pressed ?? this.talking.get(key) ?? Date.now(),
+    const at = pressed ?? this.talking.get(talks[0]) ?? Date.now(),
       theirs = {},
       sees = () => {
         const kept = answersTo({ key });
         Object.assign(theirs, kept.goes, ...waitsOf(kept).map(([, { goes }]) => goes));
       };
     sees();
+    for (const one of talks) this.talking.delete(one);
     this.talking.set(key, at);
     const since = Date.now();
     while (unsettled({ key }) || waitsForLook({ key }, since)) {
       await cx.sleep(NEXT);
+      key = keyNow(key);
       sees();
     }
-    this.talking.delete(key);
-    const doc = this.commented().find((one) => one.key === key);
+    for (const one of this.talksOf({ key })) this.talking.delete(one);
+    const doc = this.commented().find(mine);
     if (doc?.to) endsCut({ key }, doc.to);
     const list = (doc?.list ?? []).filter(
       (c) => (ways ? ways.includes(wayOf(c)) : !theirs[wayOf(c)]) && !mayHaveSince({ key }, wayOf(c), at),
@@ -2288,7 +2298,7 @@ export class Answering {
         asks: [],
         comments: [{ key, path, title, list, at }],
       };
-    this.unsaid.delete(key);
+    for (const one of this.unsaid.keys()) if (keyNow(one) === keyNow(key)) this.unsaid.delete(one);
     this.outgoing.set(id, going);
     this.keepGoing(going, {
       id: going.id,
@@ -2331,7 +2341,7 @@ export class Answering {
   commentsFailed({ key, list }) {
     const { lost } = answersTo({ key }),
       ones = list.map((c) => lost?.[wayOf(c)]).filter(Boolean),
-      { why, ways = [] } = this.unsaid.get(key) ?? {};
+      { why, ways = [] } = [...this.unsaid].findLast(([one]) => keyNow(one) === keyNow(key))?.[1] ?? {};
     // They can have gone from Docs since.
     return saysOfLost(ones, list.some((c) => ways.includes(wayOf(c))) ? why : null);
   }
