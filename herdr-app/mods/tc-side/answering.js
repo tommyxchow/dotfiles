@@ -2101,6 +2101,9 @@ function noted(ask, answer, words, read, isUnsure = false) {
     asked: { ...asked, ...knownBy(asAsked(ask)) },
   };
 }
+// Asked first, since a draw compares each question with all that's on its way, and spelling out the choices of both each time had Herdr
+// cut the draw off with twenty answers in line (2026-12-25).
+const hasSameId = (a, b) => String(a.id) === String(b.id);
 // Whether two are the same question, the one rule for it from the press until it has gone. HQ or a doc can have worded it
 // another way since, and one a doc asks can have come onto HQ's board. The doc's own question is the same whatever HQ's line says.
 const isOne = (a, b) =>
@@ -2109,9 +2112,14 @@ const isOne = (a, b) =>
     : a.boardKey && b.boardKey
       ? a.boardKey === b.boardKey ||
         isSameInDoc(a, b) ||
-        (isReworded(knownBy({ ...a, options: a.board }), { ...b, options: b.board }) && isTheirs(a, b))
+        (hasSameId(a, b) &&
+          isReworded(knownBy({ ...a, options: a.board }), { ...b, options: b.board }) &&
+          isTheirs(a, b))
       : isSameInDoc(a, b) ||
-        (Boolean(a.doc && b.doc) && a.doc.key === b.doc.key && isReworded(knownBy(asAsked(a)), asAsked(b)));
+        (Boolean(a.doc && b.doc) &&
+          a.doc.key === b.doc.key &&
+          hasSameId(a, b) &&
+          isReworded(knownBy(asAsked(a)), asAsked(b)));
 // The same one still open under the same id, whatever its words are now.
 const isSameAsk = (a, b) => askId(a) === askId(b) || isOne(a, b);
 // Whether one goes on as the other for an answer in words, which no choice can change the meaning of. A doc that moved is known by its

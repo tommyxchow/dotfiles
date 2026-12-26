@@ -5394,6 +5394,42 @@ test("a note with no pick has its Send beside it", async () => {
   assert.match(sent[0][2], /neither, ask again/);
 });
 
+// Each draw compares every question with all that's on its way. With the choices of both spelled out each time, twenty answers behind a draft
+// had Herdr cut every draw off, and picks no longer showed.
+test("a long line of answers waiting for your draft costs a draw nothing much", async () => {
+  const many = Array.from({ length: 41 }, (_, i) => i + 1),
+    files = {
+      [BOARD]: `## Needs you\n${many.map((n) => `- ${n}. hq: which year does footer ${n} show? (a, pick: the first / b: this year / c: none).`).join("\n")}\n`,
+    },
+    { row, rows, cx } = await answerHQ({ files, hc: () => new Promise(() => {}) }),
+    // What spells a choice out, counted on the way through, since a time would depend on the computer.
+    spelledIn = (work) => {
+      const real = String.prototype.toLowerCase;
+      let times = 0;
+      String.prototype.toLowerCase = function () {
+        times++;
+        return real.call(this);
+      };
+      try {
+        work();
+      } finally {
+        String.prototype.toLowerCase = real;
+      }
+      return times;
+    };
+  rows();
+  const before = spelledIn(rows);
+  for (const n of many.slice(0, 20)) {
+    unfold(row, String(n), cx);
+    click(row(`choice-${n}-a`), cx);
+    click(row(`send-${n}`), cx);
+    await settle();
+  }
+  assert.ok(row("question-41"));
+  const after = spelledIn(rows);
+  assert.ok(after < before + 2000, `${after} words spelled out in a draw, and ${before} with none waiting`);
+});
+
 // Send comes up on the choice that was just clicked, where a press right after counts as the second of a double click.
 const quick = (el, n, cx) => {
   el.handlers.on_click({ click_count: n }, cx);
