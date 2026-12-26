@@ -238,6 +238,33 @@ test("a folder it may not read, which Herdr says at once and not as a promise, o
   assert.deepEqual(titles((await pc.start()).docs), ["Pick a font"]);
 });
 
+test("a doc that's saved again leaves the others in its file as the text they are", async (t) => {
+  const files = Object.fromEntries(
+      Array.from({ length: 40 }, (_, i) => [`n${i}.md`, { text: `# Doc ${i}\n\nWords “quoted” in ${i}.\n`, at: OLD }]),
+    ),
+    pc = machine(files);
+  await pc.save((await pc.start()).store);
+  // More docs than files, so one has two.
+  const shared = readdirSync(pc.saved)
+      .map((name) => [...readFileSync(join(pc.saved, name), "utf8").matchAll(/"path":"[^"]*\/(n\d+\.md)"/g)])
+      .find((its) => its.length > 1),
+    [changed, other] = shared.map(([, name]) => name);
+  const { store } = await pc.start();
+  Object.assign(files[changed], { text: "# Changed\n\nOther words.\n", at: OLD + 60 });
+  await store.loadDocs(settle);
+  const { parse } = JSON,
+    apart = t.mock.method(JSON, "parse", (text, ...more) => parse(text, ...more));
+  await pc.save(store);
+  assert.deepEqual(
+    apart.mock.calls.map(({ arguments: [text] }) => text).filter((text) => text.startsWith('{"body"')),
+    [],
+  );
+  const { docs } = await pc.start(),
+    body = (name) => docs.find(({ path }) => path.endsWith(`/${name}`)).body;
+  assert.match(body(changed), /Other words/);
+  assert.match(body(other), new RegExp(`“quoted” in ${other.slice(1, -3)}\\.`));
+});
+
 test("a saved file that's damaged is left out, and written again", async () => {
   const files = { "asks.md": { text: ASKS, at: OLD } },
     pc = machine(files);

@@ -156,6 +156,13 @@ export function changes(was, is) {
     if (before.get(name) !== after.get(name)) news.add(name);
   return news;
 }
+// One of these made in there at each change would hold itself, and with it both lists, until the engine clears (guide/installs.md).
+function differ(a, b, lead, names) {
+  for (const key of new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]))
+    if (!same(a?.[key], b?.[key]))
+      if (!lead && ["labels", "report"].includes(key)) differ(a?.[key], b?.[key], `${key}.`, names);
+      else names.add(lead + key);
+}
 // Which facts of the sessions those were, by name, for the minute's line (stalls.js): each has whoever shows the sessions draw. `labels.` says
 // which label. Only the sessions something is new on are looked into, since this runs at each change.
 export function namesOfNews(was, is) {
@@ -163,15 +170,9 @@ export function namesOfNews(was, is) {
     names = new Set();
   if (is.length !== was.length || is.some(({ address }) => !before.has(address))) names.add("which there are");
   else if (is.some(({ address }, i) => address !== was[i].address)) names.add("their order");
-  const differ = (a, b, lead) => {
-    for (const key of new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]))
-      if (!same(a?.[key], b?.[key]))
-        if (!lead && ["labels", "report"].includes(key)) differ(a?.[key], b?.[key], `${key}.`);
-        else names.add(lead + key);
-  };
   for (const one of is) {
     const old = before.get(one.address);
-    if (old && !same(old, one)) differ(split(old).rest, split(one).rest, "");
+    if (old && !same(old, one)) differ(split(old).rest, split(one).rest, "", names);
   }
   return [...names].sort();
 }

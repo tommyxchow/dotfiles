@@ -38,6 +38,7 @@ const nothing = () => ({
   signs: Array(PARTS).fill(null), // What each file holds, as signOf has it.
   wrote: Array(PARTS).fill(-Infinity),
   uncopied: [], // The long parts still to copy (copyLong).
+  asText: new WeakMap(), // By a doc: what gives its long parts as they were saved, or null once they were asked for.
 });
 let folder = together("docs.saved", globalThis.TC_DOCS_CODE, nothing), // With the docs themselves (store.js), or a next copy would never save.
   ours = null; // The name of the code this copy is, as it first found it.
@@ -109,6 +110,7 @@ function wholeOnceAsked(doc, rest) {
     return whole[name];
   };
   for (const name of LONG) Object.defineProperty(doc, name, { enumerable: true, get: ask(name) });
+  folder.asText.set(doc, () => rest);
   return doc;
 }
 
@@ -128,18 +130,27 @@ const signOf = (docs) => hash(docs.map(({ doc }) => `${stampOf(doc)} ${doc.path}
 // The rest stays in memory as text until it's asked for, and one letter past these makes the engine keep the whole of it at two bytes a
 // letter: 8 MB more for 298 docs.
 const WIDE = /[^\x00-\x7f]/g;
-// The text a doc was read from and all that's in it, but for what says where and when it is.
-function toSave({ doc, text }) {
-  const { path, body, blocks, key: _key, task: _task, at, size, repeats: _repeats, ...short } = doc;
-  const rest = JSON.stringify({ body, blocks }).replace(
+// Its long parts as text, which takes 3 to 14 ms for a long doc. The nine or so docs in a file are written together, and one nobody has asked
+// for the long parts of still has them as they were saved.
+const longOf = (doc) =>
+  folder.asText.get(doc)?.() ??
+  JSON.stringify({ body: doc.body, blocks: doc.blocks }).replace(
     WIDE,
     (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
-  return [
-    JSON.stringify({ path, stamp: stampOf({ at, size }), long: rest.length, doc: short, extra: extraOf(doc) }),
-    text,
-    rest,
-  ];
+// What's left out of the short part: the long ones, and what says where and when it is.
+const APART = new Set([...LONG, "path", "key", "task", "at", "size", "repeats"]);
+// The text a doc was read from and all that's in it, but for what says where and when it is.
+function toSave({ doc, text }) {
+  const { path, at, size } = doc,
+    short = Object.fromEntries(
+      Object.keys(doc)
+        .filter((name) => !APART.has(name))
+        .map((name) => [name, doc[name]]),
+    ),
+    extra = extraOf(doc),
+    rest = longOf(doc);
+  return [JSON.stringify({ path, stamp: stampOf({ at, size }), long: rest.length, doc: short, extra }), text, rest];
 }
 
 // Writes one file that no longer has what `docs` say, of { doc, text }, and gives whether another is left to do. One at a time, each

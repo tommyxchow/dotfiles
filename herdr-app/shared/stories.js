@@ -268,6 +268,23 @@ function done(steps) {
     if (step.done) return step.value;
   }
 }
+// The one of `stories` it goes in: of its project where that's known, else the one its session was in nearest to then, and where that has none
+// `guess`'s. Made anew in there each time, it would hold itself, and with it every story, until the engine clears (guide/installs.md).
+function storyOf(stories, key, at, by, project = null, guess = null) {
+  const day = dayOf(at),
+    id = `${day}/${key}`,
+    all = stories.get(id) ?? stories.set(id, []).get(id);
+  let story = project
+    ? (all.find((one) => one.project === project) ?? all.find((one) => !one.project))
+    : all.toSorted((a, b) => awayFrom(a, at) - awayFrom(b, at))[0];
+  if (!project && guess && !story?.project) return storyOf(stories, key, at, by, guess);
+  if (!story) {
+    story = { id, day, by, project, entries: [], asks: [], decisions: [] };
+    all.push(story);
+  }
+  story.project ??= project;
+  return story;
+}
 export function* storiesBy({
   entries,
   asks = [],
@@ -277,27 +294,11 @@ export function* storiesBy({
   askIn = ({ project }) => project,
 }) {
   const stories = new Map();
-  // The one it goes in: of its project where that's known, else the one its session was in nearest to then, and where that has none `guess`'s.
-  const storyOf = (key, at, by, project = null, guess = null) => {
-    const day = dayOf(at),
-      id = `${day}/${key}`,
-      all = stories.get(id) ?? stories.set(id, []).get(id);
-    let story = project
-      ? (all.find((one) => one.project === project) ?? all.find((one) => !one.project))
-      : all.toSorted((a, b) => awayFrom(a, at) - awayFrom(b, at))[0];
-    if (!project && guess && !story?.project) return storyOf(key, at, by, guess);
-    if (!story) {
-      story = { id, day, by, project, entries: [], asks: [], decisions: [] };
-      all.push(story);
-    }
-    story.project ??= project;
-    return story;
-  };
   const storyIn = new Map(); // An entry's story.
   for (const entry of entries.toReversed()) {
     if (entry.kind === "decided") continue;
     const own = isHq(entry.by),
-      story = storyOf(own ? entry.id : entry.by, entry.at, own ? "" : entry.by, projectOf(entry) || null);
+      story = storyOf(stories, own ? entry.id : entry.by, entry.at, own ? "" : entry.by, projectOf(entry) || null);
     story.entries.unshift(entry);
     storyIn.set(entry, story);
     yield;
@@ -305,7 +306,7 @@ export function* storiesBy({
   const decisions = known ?? (yield* decisionsIn(entries, asks));
   for (const one of decisions) {
     const own = isHq(one.by) ? `question-${one.id || one.key}` : one.by;
-    storyOf(own, one.at, isHq(one.by) ? "" : one.by).decisions.push(one);
+    storyOf(stories, own, one.at, isHq(one.by) ? "" : one.by).decisions.push(one);
   }
   const shipped = Map.groupBy(
     entries.filter(({ kind }) => kind === "shipped"),
@@ -321,7 +322,7 @@ export function* storiesBy({
       near = shipFor(ask, place ? its.filter((one) => (projectOf(one) || place) === place) : its);
     const story = near
       ? storyIn.get(near)
-      : storyOf(isHq(ask.by) ? ask.id : ask.by, ask.went, isHq(ask.by) ? "" : ask.by, place, guess);
+      : storyOf(stories, isHq(ask.by) ? ask.id : ask.by, ask.went, isHq(ask.by) ? "" : ask.by, place, guess);
     story.asks.push(ask);
   }
   const all = [],
