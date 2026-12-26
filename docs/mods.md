@@ -118,7 +118,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the three ways Agents has, cards, steps or a table (`home-table.js`),
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
   charts' colors, and `home-needs.js`, `home-cards.js`, `home-hq.js`, `home-steps.js`, `home-day.js` (what shipped, was decided and
-  went wrong), `home-asked.js` (Your requests, which HQ or a session keeps with `activity ask`, in a group for each place one can stand, in the order of `GROUPS`; one starts open when it needs you or holds something new to you, and `ByHand` keeps what you opened or closed, where one you closed opens again only for something that wasn't in it then, `staysShut` in `shared/stays-shut.js`, as the Inbox and the groups under Agents do too; how many each shows is `ROWS.asked` in `home-style.js`), `asked-pictures.js` (the picture an open one shows), `home-docs.js`,
+  went wrong), `home-asked.js` (Your requests, which HQ or a session keeps with `activity ask`, in a group for each place one can stand, in the order of `GROUPS`; one starts open when it needs you or holds something new to you, and `ByHand` keeps what you opened or closed, where one you closed opens again only for something that wasn't in it then, `staysShut` in `shared/stays-shut.js`, as the Inbox and the groups under Agents do too; how many each shows is `ROWS.asked` in `home-style.js`), `home-board.js` (the same requests as a board, and the switch), `asked-one.js` (one request, all it says and does, which the list and the board share), `asked-pictures.js` (the picture an open one shows), `home-docs.js`,
   `home-repos.js`, and `home-side.js` draw them. `SECTIONS` says
   where each section goes, so that's where one is moved or taken out: the narrow column's are in it twice, in `side`
   and in `halves` for where they sit two abreast. `commits.mjs` reads
@@ -293,7 +293,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Every place where you answer with a button has the box for your own words under them**, a question's choices and a request's "I've done it" alike: `wordsBox` in `shared/own-words.js`, never one of its own. A request's note is in `shared/request-notes.js`, the only place that has those words: a press is one record there, written before anything else, and nothing leaves this PC until its Undo is over. Only then does `Settled` in `shared/asked-settled.js` save it, so an Undo takes away that one record and never has a save to take back. Keep it that way: saving first and undoing after let words go that were taken back. A save goes by the press's own id (`activity ask … --press`), which the log takes once, so one that was cut off is simply done again. What goes with "Not now" is told to whoever asked and is never in the log. Of a question the sidebar owns the draft, since only it can keep one with HQ's board, follow a question HQ rewords, and send, so any other page goes through `HomeWords` in `tc-docs/home-words.js`, and there's one draft everywhere.
 - **Every press that starts something can be taken back where it was made**: before it's sent, with a button that says what you get, like "Keep it as it is" under an answer you're changing, and after, with an Undo that stays as long as `shared/undo-time.js` says, longer while the pointer is on it. An answer you're changing is still answered, so nothing counts it as needing you (`stands` in `answering.js`), and words you typed and then dropped are a press away the next time you change it, never back by themselves, where a Send for all would take them.
 - **A box and its words are one thing, and one step takes them out**: `closeBoxes` in `shared/one-box.js`. Whatever sends or drops words calls it first, before anything waits or draws. It has each box for that question or request, in every panel, hand its words over and be gone, so a key that was still on its way to it goes nowhere. Emptying the box at the next draw, as it was until 12/25, let one more key bring dropped words back. What you type while another answer to the same session is on its way is only in its box until that one has gone, so Herdr closing meanwhile still loses it.
-- **Words you type are tested in any order of events**, since each way they got lost was an order nobody had thought of: a key between a press and the next draw, an update partway, a save that times out. `herdr-app/test/any-order.mjs` is a window with its own clock and `Words`, which keeps the books, and `test/any-order.test.mjs` does things at random to the real sidebar and Home (`your-words.mjs`). `SEED=<n> WORD=w7` does one again and says after each step where that word is, and `RUNS=500` does more. `test/every-press.mjs` finds each button beside your words by itself and presses it with keys around it, so a new one that doesn't close its box fails. A new place to type words gets both.
+- **Words you type are tested in any order of events**, since each way they got lost was an order nobody had thought of: a key between a press and the next draw, an update partway, a save that times out. `herdr-app/test/any-order.mjs` is a window with its own clock and `Words`, which keeps the books, and `test/any-order.test.mjs` does things at random to the real sidebar and Home (`your-words.mjs`). `SEED=<n> WORD=w7` does one again and says after each step where that word is, and `RUNS=500` does more. `test/any-order-board.test.mjs` does the same with your requests as a board. `test/every-press.mjs` finds each button beside your words by itself and presses it with keys around it, so a new one that doesn't close its box fails. A new place to type words gets both.
 - **A count of today comes from one place, wherever it shows**: `decidedOn` and `docsOn` in `shared/today.js`, `shippedOn` in `shared/shipped.js`. The log counts entries, and one of those can hold twenty answers or say again what another said, so a panel that counted for itself said 107 decided beside another that said 102. The log works out its `decisions` once as it is read (`activity-view.js`), since a draw has no time for it.
 - **A page that takes the keyboard passes on a paste**, with `pastes(e, cx)` from `shared/paste.js` first in its `on_key_down`. Herdr pastes only into a terminal, so a dictation, which presses Ctrl+V, was lost once a page had been clicked. `tc-tabs` gives it to the chat last used in the tab, and the keyboard too. A text field takes its own before the page hears it. Never bind the key in `keys.json` outside `terminal`: that takes it from the field in `tc-search`.
 - **`tc-search` is the search over the whole window**, which the search icon at the sidebar's top and `ctrl-shift-p` open: pages, agents, docs, spaces, tabs and commands. It's our copy of Herdr's command list, which isn't one of its mods but a file it writes again at each start, `frame/palette/main.js`. `commands.js` is the table of commands with their names, groups and icons, `places.js` lists everything else, and `find.js` ranks what you type. A command Herdr adds shows up by itself, under a plain name until it gets a line in the table. The docs in it come from `store.js` in `tc-docs`, as `DOC_LIST` in `shared/docs-page.js`. To go back to Herdr's list, change `SEARCH` in `shared/search.js` and run the installer.
@@ -648,6 +648,60 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   header's list of what tc changed current, since it is the license's notice
   and what resync diffs against. A badge change goes in
   `herdr-app/badge.mjs`, which `tc-side`'s spaces list and its agents' work run.
+
+## The board on Home
+
+Your requests show as a list or a board, by the switch at their heading. `herdr-app do tc-docs.requests=board` (or `list`, or `other`) picks one from outside. The files are in `mods/tc-docs`:
+
+- `board-view.js` draws any board from a source: its columns, and cards in one plain shape, `id`, `title`, `state`, `person`, `priority`, `kind`, `when`, `link`, `picture` and `note`. It knows nothing of what the work is.
+- `board-strip.js` has how wide a column is and how the board goes sideways.
+- `asked-board.js` makes your requests into a source, and `COLUMNS` there is which columns there are.
+- `board-source.js` makes one out of what a command prints.
+- `home-board.js` puts the board on Home, with the switch.
+
+For a board with about 90 requests and a second list, run `node herdr-app/photos-demo.mjs board <folder>` on the folder of an open demo window.
+
+### Another list on the board
+
+A computer can have a second list of work there, like the tickets of a tracker. Name a command in `~/.config/tc/board.json`, which is outside the repo:
+
+```json
+{ "name": "Tickets", "command": ["node", "/home/you/bin/tickets.mjs"] }
+```
+
+The switch then has Tickets too. The command prints JSON, with its columns in their order and its cards:
+
+```json
+{
+  "columns": [
+    { "id": "todo", "name": "To do", "mark": "next" },
+    { "id": "doing", "name": "In progress", "mark": "working" },
+    { "id": "done", "name": "Done", "mark": "done" }
+  ],
+  "cards": [
+    {
+      "id": "41",
+      "title": "Search finds nothing after a space at the end",
+      "state": "todo",
+      "person": "Sam",
+      "priority": "Urgent",
+      "kind": "Bug",
+      "when": "2026-12-25T14:00:00Z",
+      "link": "https://tickets.example.com/41",
+      "note": "Two customers wrote about it this week."
+    }
+  ]
+}
+```
+
+- A card needs `title` and `state`, a column's `id`. The rest is left out when it isn't known. `when` is when it last changed, and `picture` a picture in your home folder.
+- `mark` is `needs`, `working`, `waiting`, `next` or `done`, and goes without saying for a column that's none of them. Cards under `needs` are the brightest, and those under `done` the quietest and not counted.
+- It runs as Home comes up and every 10 minutes while you're there, never while the page is drawn, and gets 30 seconds. Its last answer is kept and shown with its age. When it fails, one quiet line says so, and Herdr's log has why.
+- What it prints is data. It's only shown, a link opens only when it's `http` or `https`, and none of it goes into a command or to an agent. The command runs as it's written, with no shell, so put a token where that program looks for one and never in this file.
+- A board has room for 500 cards. Past that the line beside the name says how many of them it shows.
+- With no file nothing runs, and the switch is List and Board.
+
+No tracker is named in this repo, and no adapter for one belongs in it.
 
 ## The type check
 

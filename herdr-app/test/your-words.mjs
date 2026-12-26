@@ -28,8 +28,12 @@ const placeOf = (id = "") => {
 };
 
 // `calm` has everything answer, as it does at the end of each round anyway. `message()` says how the next one to a session goes, like "never". Without `home`
-// there's only the sidebar: a window's code is 14 MB that Node never lets go, and Home's is half of it.
-export async function begins(it, { calm = false, message = () => null, home: hasHome = true } = {}) {
+// there's only the sidebar: a window's code is 14 MB that Node never lets go, and Home's is half of it. With `asBoard` your requests on Home start as a
+// board, and the switch between that and the list is one more thing that's pressed. `extra` are more requests, as the log has them.
+export async function begins(
+  it,
+  { calm = false, message = () => null, home: hasHome = true, asBoard = false, extra = [] } = {},
+) {
   const home = tempFolder("any-order-"),
     dir = `${home}/${ACTIVITY_DIR}`,
     words = new Words(),
@@ -64,6 +68,7 @@ export async function begins(it, { calm = false, message = () => null, home: has
       answers: [{ id: "41", key: "board-41", title: "Push it to main?", pick: "a", says: "yes, push it" }],
     },
   ];
+  lines.push(...extra.map((one) => ({ at: asked, asked, ask: "needs-you", by: "nav", ...one })));
   writeFileSync(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
 
   // What waits for a folder to change, which Herdr says a moment after.
@@ -171,7 +176,7 @@ export async function begins(it, { calm = false, message = () => null, home: has
       );
       return Object.assign(waits, { cancel() {} });
     },
-    localStorage: { active: "home" },
+    localStorage: { active: "home", ...(asBoard && { "home.asked": "board" }) },
   });
   await it.starts({ restart: true });
   const made = async (load, path, cx) => {
@@ -419,6 +424,7 @@ export async function begins(it, { calm = false, message = () => null, home: has
       return `${name} ${isThere ? "goes" : "comes back"}`;
     },
     // HQ writes its board: a question it has the answer to goes, and one can get other words.
+    ...(asBoard && { switches: () => presses(it.some(pressable(/^asked-as-(list|board)$/, docs))) }),
     boards: async () => {
       const said = [10, 11].find(
         (n) => board.has(n) && got.some(({ text }) => new RegExp(`^${n}[ab:]`, "m").test(text)),
@@ -450,7 +456,7 @@ export async function begins(it, { calm = false, message = () => null, home: has
     does,
     kept,
     // For a test that does one thing at a time.
-    by: { side, docs, about, boxOf, got, ROWS },
+    by: { side, docs, about, boxOf, got, sessions, activity, ROWS },
     often: {
       writes: 6,
       types: 4,
@@ -464,6 +470,7 @@ export async function begins(it, { calm = false, message = () => null, home: has
       waits: 3,
       picks: 2,
       opens: 2,
+      ...(asBoard && { switches: 3 }),
     },
     wrong: () => {
       const shown = it.all(({ id }) => placeOf(id) && BOXES.test(id));

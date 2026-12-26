@@ -9,6 +9,7 @@ import { hung, textButton } from "./shared/buttons.js";
 import { clock, dayAt, daysAgo } from "./shared/format.js";
 import { called, isHq } from "./shared/hq.js";
 import { LETTER } from "./shared/choice-letter.js";
+import { isWorkedOn } from "./shared/at-work.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { capital } from "./shared/decision.js";
 import { linkTip } from "./shared/link-says.js";
@@ -35,6 +36,7 @@ import {
 } from "./shared/request-do.js";
 import { pasted, stepList } from "./shared/request-parts.js";
 import { draftOf, notesOut } from "./shared/request-notes.js";
+import { askGroup } from "./shared/today.js";
 import { dressedAs, wornIn } from "./shared/who.js";
 import { PEEK, forget, peek, pictureOf } from "./asked-pictures.js";
 import { docLink } from "./docs.js";
@@ -80,12 +82,13 @@ export const sinceOf = ({ stands, asked, went }) => (stands === "next" ? asked :
 // the board the corner says how long it has been, so `card` says both times whole.
 function datesOf(ask, card) {
   const { stands, asked: from, went } = ask,
+    now = Date.now(),
     says = `Asked ${dayAt(from)}`,
     { came } = STANDS.get(stands),
-    isToday = !card && daysAgo(sinceOf(ask), Date.now()) <= 0;
+    isToday = !card && daysAgo(sinceOf(ask), now) <= 0;
   if (stands === "next" || !(went - from > 60_000)) return isToday ? [] : [says];
   if (isToday) return [says];
-  const sameDay = daysAgo(went, from) === 0;
+  const sameDay = daysAgo(went, from) === 0 && !(card && daysAgo(went, now) > 0); // On a card they're a line each.
   return [says, `${sameDay ? came : came.replace(/ at$/, "")} ${sameDay ? clock(went) : dayAt(went)}`];
 }
 
@@ -138,6 +141,20 @@ export const knownIn = (docs) => (link) => {
   return { name: doc?.title ?? linkName(file) };
 };
 
+// Who is at work, by name, or null until the sidebar has said it. None hops to another place under the pointer.
+export function atWorkIn({ needs, rest }) {
+  const now = needs?.atWork && !needs.stale ? needs.atWork.join("\n") : null,
+    names = rest ? rest.keep("asked-at-work", now) : now;
+  return names === null ? null : new Set(names.split("\n"));
+}
+// Where one stands. One you put away waits for tomorrow, beside what waits for another date. And once it's known who is at work (`atWork`), one whose
+// session isn't has a place of its own, as a pick has a line.
+export function placeIn(ask, atWork, now) {
+  if (!ask.settled && isPutAway(ask)) return "later";
+  const id = askGroup(ask, now);
+  return id === "working" && atWork && !isWorkedOn(atWork, { by: ask.by, at: ask.at }, now) ? "waits" : id;
+}
+
 // How one stands, before anything is measured: `check` once you did your part, `its` the session on it, `whom` what that's called, `has`
 // what's said of it at its edge, and `who` the session named in that. `sessions` are those that run, by name.
 export function standsNow(ask, view, sessions) {
@@ -174,19 +191,34 @@ export function standsNow(ask, view, sessions) {
 // Whether its own note box is in sight, for the page to look after (`notes`, request-words.js).
 export const isWritten = (ask, list) =>
   ask.stands === "needs-you" && !ask.settled && list.open.has(ask.number) && !isPutAway(ask);
+// Whether there's a button for what you do about one, which is known before it's drawn.
+export const hasStep = (ask, sessions) =>
+  Boolean(ask.copy || ask.links.length || sessions.has(ask.by) || [...sessions.values()].some(isHq));
 
 // What `ask` does and shows past its title. `t` is of the view it's drawn in and `whole` the list's or the board's, where one that's settled
 // goes on from. `words` is how wide its words can be, `facts` are from `standsNow` with `isWhole`, whether its edge had room for all it says,
 // and `folds(ask)` gives what starts it on its way out. With `paged` a press that changes the list runs on the page. `cx` is this draw's.
 export function oneOf(
   ask,
-  { cx: drawing, t, whole, view, words, facts, sessions, known, folds, paged = t !== whole, card = false },
+  {
+    cx: drawing,
+    t,
+    whole,
+    view,
+    words,
+    facts,
+    sessions,
+    known,
+    folds,
+    paged = t !== whole,
+    card = false,
+    open = view.list.open.has(ask.number),
+  },
 ) {
   const { looked, list } = view,
     { isYours, isAway, check, its, project, whom, waits, who, has, isWhole } = facts,
     id = `asked-${ask.number}`,
     gone = ask.settled,
-    open = list.open.has(ask.number),
     draft = isYours && !gone ? view.notes.wordsOf(ask).replace(/\s+/g, " ") : "",
     links = ask.links.slice(0, ASK_LINKS_MOST);
   const press = (cx) => {
@@ -201,6 +233,7 @@ export function oneOf(
     list.turn(ask.number, on);
     if (on) view.notes.opens(ask);
     for (const part of [id, `${id}-low`]) t.motion.fold(part, on, cx);
+    if (card) view.notes.redraw(cx); // A press on a card draws its column again, and the page has to hear that a note box came or went.
   };
   // Nobody is on these two yet, so you can take one off the list yourself.
   // With `box`, what its note box shows goes along: for a button beside that, and not for one in the menu of a right-click.
@@ -252,6 +285,7 @@ export function oneOf(
   // What you do about one that needs you, the likeliest first, as in the Inbox (tc-side/request-rows.js): one press starts it, and then it's
   // the one that says you did it.
   const first = isYours && !gone ? startOf(ask) : null,
+    begins = card ? first?.short : first?.label, // A card has no room for the address too.
     isOn = Boolean(first) && isStarted(ask);
   const begin = onList((cx) => {
     start(ask);
@@ -277,9 +311,9 @@ export function oneOf(
         ? [
             {
               id: `${id}-start`,
-              label: wasCopied ? "Copied" : first.label,
-              usual: first.label,
-              tip: first.tip,
+              label: wasCopied ? "Copied" : begins,
+              usual: begins,
+              tip: first.tip ?? (card ? first.label : null),
               out: Boolean(first.page),
               action: begin,
             },
@@ -330,18 +364,6 @@ export function oneOf(
     // Where there's more to press, the session is in the quiet line under it, or it would wrap there by itself.
     session = all.slice(1).find((one) => one.id === `${id}-session`),
     does = all.filter((one) => one !== session);
-  // In the place of the buttons, so it's in sight where you pressed one, however short the pane is: what's over it stays as it is till it goes.
-  const taken = () =>
-    h_flex()
-      .id(`${id}-taken`)
-      .w_full()
-      .h(ROW)
-      .gap(BUTTONS_GAP)
-      .items_center()
-      .child(div().min_w(0).truncate().text_color(t.muted).child(ask.says))
-      .children(
-        ask.leaves ? [] : [textButton(`${id}-undo`, "Undo", t, undo).on_hover((over) => list.settled.rests(ask, over))],
-      );
   // Your words, to read over while you can still take them back.
   const typedLines = gone && ask.typed ? ask.typed.split("\n") : [],
     typed = typedLines.slice(0, TYPED_MOST).map((line, i) =>
@@ -353,6 +375,27 @@ export function oneOf(
         .text_color(t.muted)
         .child(`${line || "\u00a0"}${i === TYPED_MOST - 1 && typedLines.length > TYPED_MOST ? " …" : ""}`),
     );
+  // In the place of the buttons, so it's in sight where you pressed one, however short the pane is: what's over it stays as it is till it goes.
+  // A card has no room for Undo beside what it says. There it's at the right end under it all, so a second click of the same press isn't on it.
+  const behind = () => {
+    const says = div().min_w(0).text_color(t.muted).child(ask.says),
+      undoes = ask.leaves
+        ? []
+        : [textButton(`${id}-undo`, "Undo", t, onList(undo)).on_hover((over) => list.settled.rests(ask, over))],
+      line = h_flex().id(`${id}-taken`).w_full().items_center();
+    return v_flex()
+      .pt(BUTTONS_GAP)
+      .pb(4)
+      .children(
+        card
+          ? [
+              line.py((ROW - LINE) / 2).child(says.line_height(`${LINE}px`)),
+              ...typed,
+              h_flex().h(ROW).mt(4).justify_end().children(undoes),
+            ]
+          : [line.h(ROW).gap(BUTTONS_GAP).child(says.truncate()).children(undoes), ...typed],
+      );
+  };
   // The likeliest is there with the row shut too.
   const main = () =>
     h_flex()
@@ -620,9 +663,8 @@ export function oneOf(
     inMenu,
     does,
     main,
-    undo,
     // While it can still be taken back, in the place of `main`: what you did, and your words with it.
-    behind: () => v_flex().pt(BUTTONS_GAP).pb(4).child(taken()).children(typed),
+    behind,
     under: () => [rest(), noteBox(), ...(ask.said ? [yoursUnder()] : [])],
     todos,
     cameLines,

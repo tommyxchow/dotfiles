@@ -2,7 +2,7 @@
 // draw, and one after. The buttons are found on the drawn panels, so a new one is tried as well. Whatever takes your words out of the box, as
 // sending or dropping them does, has to close it in that same step (`closeBoxes`), or the key that follows brings them back or goes along.
 //
-// Two test files run it, one for each panel: every window has a copy of the code of its own, which Node never lets go, and they're a hundred.
+// Three test files run it, one for each panel and one for the board: every window has a copy of the code of its own, which Node never lets go, and they're a hundred.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Window, Words, heldIn, random, wordsIn } from "./any-order.mjs";
@@ -60,21 +60,21 @@ const controls = ({ by, its, it }, place) => [
   ),
 ];
 
-// Tests for every place in `panel`, "side" for the Inbox or "docs" for Home.
-export function everyPress(panel) {
-  for (const place of Object.keys(ASKS))
+// Tests for every place in `panel`, "side" for the Inbox or "docs" for Home, or for your requests there `asBoard`.
+export function everyPress(panel, { asBoard = false } = {}) {
+  for (const place of Object.keys(ASKS).filter((place) => !asBoard || place.startsWith("request")))
     if (panel === "side" || place !== "again 41")
       for (const before of [
         null,
         ...(place === "again 41" ? ["dropped"] : place === "question 10" && panel === "side" ? ["picked"] : []),
       ])
-        test(`${place} ${panel === "side" ? "in the Inbox" : "on Home"}${before ? ` with ${before === "dropped" ? "words dropped" : "both picked"} before` : ""}: what takes your words closes the box`, async () => {
-          const first = await writing(place, panel, before),
+        test(`${place} ${panel === "side" ? "in the Inbox" : asBoard ? "on the board" : "on Home"}${before ? ` with ${before === "dropped" ? "words dropped" : "both picked"} before` : ""}: what takes your words closes the box`, async () => {
+          const first = await writing(place, panel, before, { asBoard }),
             all = controls(first, place),
             took = [];
           first.it.close();
           for (const id of all) {
-            const { it, by, kept, its, opens, typed } = await writing(place, panel, before),
+            const { it, by, kept, its, opens, typed } = await writing(place, panel, before, { asBoard }),
               says = `${place}, ${id}`;
             await it.type("w2"); // Not drawn yet as the press comes.
             if (id === "enter") await it.enter();
