@@ -113,7 +113,7 @@ import {
   statusBlock,
   statusPx,
   statusWords,
-  stepLight,
+  stepRing,
   stepLine,
   whenOf,
 } from "./shared/steps-view.js";
@@ -714,21 +714,21 @@ export class AgentList {
       .right(ROW_X + (words && words - MARK_PX) + (MARK_PX - RING_PX) / 2)
       .child(stateMark(t, "working", still));
   }
-  // The light that travels along its steps, on the place `status` has them: at the end of the line under the name.
-  lightOver(t, a) {
+  // The ring of the step it's at, on the place `status` has the steps: at the end of the line under the name.
+  stepOver(t, a, held = false) {
     const work = this.work?.of(this.byAddr.get(a.address)) ?? {};
     if (!work.steps || this.roomIn(a).room < STEPS_FROM_PX) return null;
     const wide = this.columnPx() || ROW_PX,
-      light = stepLight(t, a.address, work.steps, stepState(a.status, work.wrong), wide);
+      ring = stepRing(t, a.address, work.steps, stepState(a.status, work.wrong), wide, { held });
     return (
-      light &&
+      ring &&
       div()
         .absolute()
         .top(ROW_Y + LINE_PX + LINES_APART + (STATUS_LINE_PX - STEPS_H) / 2)
         .right(ROW_X)
         .w(wide)
         .h(STEPS_H)
-        .child(light)
+        .child(ring)
     );
   }
   // The bead over the same mark, as it finishes in front of you (finish.js).
@@ -780,7 +780,7 @@ export class AgentList {
   // The line under the name: what the agent says it's doing, or last said, or what went wrong; failing that
   // where it runs, and failing both, its model and effort, but for one that needs you. The five steps sit at its end, while its work is known.
   // Null with nothing to say, so the row is its name line alone. `room`: how wide it is, and `end`, as { el, px }, what goes in the steps' place on a row with none.
-  // `ring` false leaves out the light on its steps, which `lightOver` draws.
+  // `ring` false leaves the place of its step's ring empty, which `stepOver` draws.
   // `machine` is the one it's on, where the name's line has no room for it.
   // `task` is what it's called, where its character has the line over this (shared/who.js).
   // `leave` is whether you can go (shared/leave.js), which HQ's row says in place of its last words, as those are on its card too.
@@ -832,7 +832,7 @@ export class AgentList {
       steps =
         work.steps && room >= STEPS_FROM_PX && fits(wide)
           ? stepLine(t, id, work.steps, stepState(status, work.wrong), wide, {
-              light: ring,
+              ring,
             })
           : end && fits(end.px)
             ? end.el
@@ -1263,7 +1263,16 @@ export class AgentList {
       times = [this.since(k, state, steps), this.work?.stepBegan(k, steps)].map((at) => at && whenOf(at, Date.now()));
     return JSON.stringify([
       [a.status, a.focused, a.pinned, a.pane, a.program, a.space_name, a.tab_name, detail, tab, byPriority],
-      [this.width, machineOf(a.address), projectOf(a), this.usual, isMany(), whoIs(a.address), isNameFirst()],
+      [
+        this.width,
+        machineOf(a.address),
+        projectOf(a),
+        this.usual,
+        isMany(),
+        whoIs(a.address),
+        isNameFirst(),
+        isStill(),
+      ],
       [state, steps, wrong, times, this.quiet(k, state)],
       [k?.parent && this.git[k.cwd], this.rowSays(k, a.status), modelLine(k), this.needsYou(k, a.status)],
       a.status === "idle" && this.unfinished(k),
@@ -1951,7 +1960,7 @@ export class AgentList {
               ? draw(t)
               : this.views.row(t, `agent-${a.address}`, draw, {
                   // What turns shows through whatever covers it, so it holds still for as long as rows pass each other.
-                  over: slides?.moves ? [this.ringOver(t, a, true)] : [this.ringOver(t, a), this.lightOver(t, a)],
+                  over: [this.ringOver(t, a, slides?.moves), this.stepOver(t, a, slides?.moves)],
                   look: unheard(() => this.lookOfRow(a, titles.get(a.address), byPriority)),
                   tall: slides?.tall.get(a.address) ?? TWO_LINES,
                 }),

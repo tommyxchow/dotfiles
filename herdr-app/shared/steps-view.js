@@ -6,7 +6,7 @@
 // The hover card and the table on Agents have them large, with a check inside each one that's done, a slash through one it skipped, and each one's name with it. Only the size and
 // the room between them differ, so marks learned in one place read the same in the next. A one-off's small ones
 // leave out each step it skipped (`omit` in steps.js), and the rest keep their places, so a step is in line down a list and a review that starts moves nothing. When the work moves on under your eyes, the ring slides to
-// its new step once the last one has its check, and the line fills in behind it. While an agent works a light leaves the ring for the next step (stepLight). Any other time it's simply there (`walks` in motion.js). The colors are the look's (look.js).
+// its new step once the last one has its check, and the line fills in behind it. While an agent works that ring turns (stepRing). Any other time it's simply there (`walks` in motion.js). The colors are the look's (look.js).
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -16,7 +16,7 @@ import { textPx } from "./lines.js";
 import { TEXT, lookOf } from "./look.js";
 import { HELD, isStill } from "./motion.js";
 import { STEPS, badCi, nameOf, whereOf } from "./steps.js";
-import { LIVE, canTurn, stateColor, stateMark, stateName, stateWords } from "./work-states.js";
+import { LIVE, canTurn, stateColor, stateMark, stateName, stateWords, turningRing } from "./work-states.js";
 
 // How wide each mark is, in even px so none is blurred: `box` holds the largest, `edge` is the ring's own line, `sign` a disc
 // with something in it, a little over the small ones' box so that can be read, and `icon` what's in it.
@@ -39,15 +39,8 @@ const CHECK = { duration: 160, easing: "ease-out" };
 export const CHECKED_MS = 140;
 const MOVES = { duration: 320, delay: CHECKED_MS, easing: "ease-out" };
 
-// While an agent works, a soft light leaves its ring for the next step, every three seconds. It says that something is going on,
-// never how far along it is, so the line itself fills only when a step is done.
-// Turning a drawing is the only motion that never stops and is cheap in Herdr 0.1.21 (docs/mods.md, "What a drawing costs"), ten steps a
-// second. So the light is one of four on the rim of a wheel far larger than the line, which shows only through a slot as tall as the line. The wheel grows with the stretch, so
-// each light leaves and arrives at the same moment on a short stretch and a long one, and Herdr turns them all by one clock.
-const WHEEL = "mods/tc-side/step-light.svg",
-  TURN = 12_000,
-  RIM = 0.8, // How far out the lights are, as a share of the drawing's half (step-light.svg).
-  HALF_ARC = Math.tan((23 * Math.PI) / 180); // Half the slot against how far the rim is: a light is in it for three quarters of the time.
+// While an agent works the ring of the step it's at turns, as the mark of one at work does everywhere (work-states.js), and the line stands still: it
+// says "here, now" and never how far along it is. A light that ran on to the next step read as progress nobody had measured (Tommy, 12/26).
 
 // The room a row gives its five: under its status in words, and by themselves on a narrow sidebar. All leave whole px between marks.
 // STATUS_PX holds the longest status with the longest time, "Waiting on CI 12:47am". The name comes first, so in a row where it would have
@@ -167,8 +160,8 @@ function marksOf(steps) {
 
 // The marks on their line, `room` px wide. `now` is how the work stands at its step, by a state's name (stepState in
 // work-states.js), which says its color and whether it's a ring or an ×, and none at rest, which is gray. `policy` is how it moves, where something else
-// moves with it. `light` false leaves out the light that travels, for a list that draws it over the row itself (stepLight).
-export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, policy = MOVES, light = true } = {}) {
+// moves with it. `ring` false leaves the place of the ring that turns empty, for a list that draws it over the row itself (stepRing).
+export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, policy = MOVES, ring = true } = {}) {
   const size = large ? LARGE : SMALL,
     { done, plain, ahead, next, skipped } = lookOf(t).steps,
     at = steps.findIndex((step) => step.at === "now"),
@@ -262,6 +255,11 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
   const wrong = now === "wrong" && !bad,
     color = stateColor(t, bad && now === "wrong" ? null : now) ?? t.muted,
     face = () => h_flex().id(`here-${id}-${steps[on].id}`).size_full().items_center().justify_center().rounded_full();
+  // It slides as a plain ring and turns once it's there, which takes one more draw.
+  const works = now === "working" && !shipped && !still,
+    byList = works && !ring && pace === HELD,
+    own = ring && stepRing(t, id, steps, now, room, { large, policy });
+  if (works && !ring && !byList) t.motion.drawAfter((pace.delay ?? 0) + pace.duration);
   const here = () =>
       !wrong
         ? face().border(size.edge).border_color(color)
@@ -281,6 +279,8 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
         ...marks,
         !shipped &&
           kinds[on] !== "ci" &&
+          !own &&
+          !byList &&
           moves(
             div()
               .id(name("now"))
@@ -290,54 +290,30 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
               .size(hereWide),
             "left",
           ).child(here()),
-        light && stepLight(t, id, steps, now, room, { large, policy }),
+        own,
       ].filter(Boolean),
     );
 }
 
-// The light alone, on the place `stepLine` has it, or null where nothing works. Herdr draws what turns over all else, and cheaply only in a panel's own
-// view, so a list whose rows are views of their own draws this over each row.
-export function stepLight(t, id, steps, now, room = ROW_PX, { large = false, policy = MOVES } = {}) {
+// The ring that turns, alone on the place `stepLine` has it, or null where nothing works. Herdr turns one cheaply only in a panel's own view, so a
+// list whose rows are views of their own draws this over each row. `held` is the ring as it stands while rows pass each other.
+export function stepRing(t, id, steps, now, room = ROW_PX, { large = false, policy = MOVES, held = false } = {}) {
   const size = large ? LARGE : SMALL,
-    on = steps.findIndex((step) => step.at === "now"),
-    last = steps.length - 1;
+    on = steps.findIndex((step) => step.at === "now");
   if (isStill() || !canTurn(t)) return null;
-  // The step's change is the bigger moment, so the light waits for the ring to be there. Asked whatever the state, so work that starts on a new
-  // step is known to have come from another.
-  const walking = (t.motion?.walks?.(`light-${room}-${id}`, on, policy) ?? HELD) !== HELD;
-  if (now !== "working" || on < 0) return null;
+  // Asked whatever the state, so work that starts on a new step is known to have come from another. Meanwhile the row's own ring slides there.
+  const walking = (t.motion?.walks?.(`turns-${room}-${id}`, on, policy) ?? HELD) !== HELD;
+  if (now !== "working" || on < 0 || marksOf(steps).kinds[on] === "ci") return null;
   if (walking) {
     t.motion.drawAfter((policy.delay ?? 0) + policy.duration);
     return null;
   }
-  // To the next mark that's drawn. On the last step there's none, so it comes in from the one before, if that's drawn.
-  const { kinds } = marksOf(steps),
-    shown = (i) => large || !steps[i].omit,
-    next = steps.findIndex((_, i) => i > on && shown(i)),
-    from = on < last ? on : steps.findLastIndex((_, i) => i < on && shown(i)),
-    to = on < last ? next : on;
-  if (from < 0 || to < 0) return null;
-  const left = middleOf(from, room, size) + size[kinds[from]] / 2,
-    slot = middleOf(to, room, size) - size[kinds[to]] / 2 - left,
-    rim = slot / 2 / HALF_ARC,
-    wheel = Math.ceil((2 * rim) / RIM);
   return div()
-    .id(`light-${room}-${id}`)
+    .id(`turns-${room}-${id}`)
     .absolute()
-    .left(left)
-    .top((size.box - LINE) / 2)
-    .w(slot)
-    .h(LINE)
-    .overflow_hidden()
-    .child(
-      svg(WHEEL)
-        .absolute()
-        .left((slot - wheel) / 2)
-        .top(LINE / 2 + rim - wheel / 2)
-        .size(wheel)
-        .text_color(on < last ? stateColor(t, now) : lookOf(t).steps.glint)
-        .spin(TURN),
-    );
+    .left(middleOf(on, room, size) - size.now / 2)
+    .top((size.box - size.now) / 2)
+    .child(turningRing(stateColor(t, now), size.now, held));
 }
 
 // What CI came to, in the last one's place. Only a failure has a color that's loud. All are full discs but the ring, since nothing

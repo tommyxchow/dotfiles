@@ -68,7 +68,8 @@ const NOT_ALONE = {
   "programMark, centered, faced, metal": "in the buttons and the icons",
   tabName: "in the row over a page",
   "navButton, navFace": "in the pages' row, and Files and Changes are the same",
-  stepLight: "in the steps of one that works",
+  turningRing: "in the mark of one that works, and in its steps",
+  stepRing: "in the steps of one that works, which stands still here",
   // Only how something moves, waits or is put in its place.
   "Glide, Finishes, Shine, HandOver, Placing, RowViews, Slides, KeepTyping, OwnWords, lights, shaded, tipRoom, scrollAnchor, outAtEnd, Wait, Waits":
     "nothing to see",
