@@ -25,7 +25,7 @@ import { Waits } from "./waits.js";
 import { failSign } from "./notice.js";
 import { pretty } from "./pretty.js";
 import { called } from "./hq.js";
-import { hideWide } from "./work-rows.js";
+import { pullSize } from "./work-rows.js";
 
 const FIX = "Fix it";
 // Shorter than a row, so its fill has the row's highlight around it.
@@ -87,11 +87,10 @@ export const failureMenu =
       leaving(cx);
       putOut(t, cx);
       const stays = Boolean(whoHas(failure).undo);
-      openMenu(
-        e.position,
-        { width: repo ? hideWide([repo]) : 190, height: menuTall((stays ? 1 : 2) + (repo ? 1 : 0)) },
-        { tab: "failure", target: { failure, stays, repo } },
-      );
+      openMenu(e.position, repo ? pullSize(repo, stays ? 1 : 2) : { width: 190, height: menuTall(stays ? 1 : 2) }, {
+        tab: "failure",
+        target: { failure, stays, repo },
+      });
     });
 
 // To where it's read: a run of GitHub's, the pull request itself, or the page of another service that checks it.

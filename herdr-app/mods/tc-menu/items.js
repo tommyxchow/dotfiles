@@ -11,12 +11,12 @@ import { closePane, closeSpace, closeTab, removeWorktree } from "./shared/close-
 import { PLACES, besideWhat, isThere, openAt, openDoc, openPageTab, whyNot } from "./shared/docs-open.js";
 import { goToSession } from "./shared/doc-session.js";
 import { dismiss } from "./shared/failures.js";
-import { hiddenRepos, hideRepo, repoName, showRepo } from "./shared/hidden-repos.js";
+import { hiddenRepos, hideRepo, showRepo } from "./shared/hidden-repos.js";
 import { called } from "./shared/hq.js";
 import { PAGES, pageAt, pageOf } from "./shared/pages.js";
 import { openPage, outArrow } from "./shared/outward.js";
 import { PANELS, openPanelTab } from "./shared/panel-tab.js";
-import { TO_SESSION, menuSays } from "./shared/work-rows.js";
+import { TO_SESSION, menuSays, showSays } from "./shared/work-rows.js";
 import { programMark } from "./shared/program-mark.js";
 import { rename } from "./shared/rename.js";
 import { PIN, REVISIT, UNPIN, WAVED, WAVE_OFF } from "./shared/row-end.js";
@@ -134,7 +134,7 @@ export const failureRows = (t, { failure, stays = false, repo = null }) => [
     go: (cx) => openPage(failure.url, cx),
   },
   ...(stays ? [] : [{ id: "failure-dismiss", label: "Dismiss", icon: "x", go: (cx) => dismiss(failure, cx) }]),
-  ...(repo ? [hides(repo)] : []),
+  ...(repo ? [hides(repo), ...hiddenRows()] : []),
 ];
 
 // A pull request in the sidebar and on Home, and the repos whose own are put away (shared/hidden-repos.js).
@@ -142,11 +142,12 @@ const hides = (repo) => ({ id: "pull-hide", label: menuSays(repo), icon: "eye-of
 export const pullRows = (t, { url, repo }) => [
   { id: "pull-open", label: "Open on GitHub", icon: outArrow(t, t.muted).size(ICON), go: (cx) => openPage(url, cx) },
   hides(repo),
+  ...hiddenRows(),
 ];
 export const hiddenRows = () =>
   hiddenRepos().map((name) => ({
     id: `pull-show-${name}`,
-    label: `Show ${repoName(name)}'s pull requests`,
+    label: showSays(name),
     icon: "eye",
     go: () => showRepo(name),
   }));

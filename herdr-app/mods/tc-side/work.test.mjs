@@ -2458,14 +2458,14 @@ const hiding = (...names) => ({
   shared: { "tc.repos.hidden": names },
   readTextFile: async () => JSON.stringify(names),
 });
-test("the line that says how many repos are hidden takes a row's room from the lists over it", async () => {
+test("a hidden repo takes no room from the visible lists", async () => {
   const rowsWith = async (more) => {
     const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")], prs: drafts(24), ...more }),
       { rows } = placeIn(one, 1300, 440);
     await one.settle(); // Or its read of the list ends in the next one.
     return rows + pullRows(one).length;
   };
-  assert.equal(await rowsWith(hiding("billing")), (await rowsWith(hiding())) - 1);
+  assert.equal(await rowsWith(hiding("billing")), await rowsWith(hiding()));
 });
 
 test("an agent's own pull request in a hidden repo is still on its row, and the others there are out of sight", async () => {
@@ -2475,7 +2475,7 @@ test("an agent's own pull request in a hidden repo is still on its row, and the 
     ...hiding("app"),
   });
   assert.equal(row(`work-pr-${REPO}-101`), null);
-  assert.equal(text(row("prs-hidden")), "1 hidden repo");
+  assert.equal(row("section-prs"), null);
   assert.equal(side.sections.work.of(host.state.terminals[1]).row.state, "changes");
 });
 

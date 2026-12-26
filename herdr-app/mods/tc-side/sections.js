@@ -347,14 +347,13 @@ export class Sections {
 
   // The lists of one line each, in order: the cloud's sessions, since they're agents too, the reviews, then the work, without what a
   // copy of this repo hides.
-  // `whole` has the pull requests' too while there's none, for its line of the repos you put away.
-  groups(whole = false) {
+  groups() {
     const { rows } = this.reviews,
       cloud = this.cloud.group();
     return [
       ...(cloud ? [cloud] : []),
       ...(rows.length ? [{ ...REVIEWS, tip: this.reviews.tip(), rows }] : []),
-      ...grouped(this.work.loose, whole && hiddenRepos().length ? "prs" : null),
+      ...grouped(this.work.loose),
     ].filter(({ id }) => !hides(id));
   }
   // Each section's rows are drawn through here, which notes what they are and how tall they come
@@ -375,7 +374,7 @@ export class Sections {
   // Work with no agent of its own here, like a pull request whose session has closed: a section for each kind, since
   // under the agents it read as more of them. Drawn once they are, since that's what says whose work is whose.
   inWork(t, width) {
-    const all = this.groups(true);
+    const all = this.groups();
     if (isFolded(CLOUD.id) || !all.some(({ id }) => id === CLOUD.id)) this.outAt = null; // As under the rows, below.
     return all.flatMap(({ id, rows }) =>
       this.section(t, id, true, rows.length, () => {
@@ -384,15 +383,13 @@ export class Sections {
           needs = rows.filter(needsYou),
           first = [...needs, ...rows.filter((row) => !needs.includes(row))],
           over = gapsOver(first),
-          gaps = gapsOver(shown),
-          away = id === "prs" ? this.hiddenRow(t) : [];
+          gaps = gapsOver(shown);
         // Herdr never says that the pointer left a row that went.
         if (id === CLOUD.id && !shown.some((row) => this.isOut(row))) this.outAt = null;
         this.listed.set(id, {
           id,
           least: Math.max(MOST[id], needs.length),
           rows: first.map((row, i) => over[i] + tallOf(t, row)),
-          under: away.length * ROW,
         });
         return [
           ...shown.flatMap((row, i) => [
@@ -421,7 +418,6 @@ export class Sections {
             }),
           ]),
           ...(more ? [this.moreRow(t, id, more)] : []),
-          ...away,
         ];
       }),
     );
@@ -441,7 +437,6 @@ export class Sections {
       rows: [
         ...shown.flatMap((row, i) => [...(gaps[i] ? [kindGap(row)] : []), this.loosely(t, row, fits, width)]),
         ...(more ? [this.moreRow(t, id, more)] : []),
-        ...(id === "prs" ? this.hiddenRow(t) : []),
       ],
     };
   }
@@ -504,19 +499,6 @@ export class Sections {
       localStorage.setItem(key, localStorage.getItem(key) === allOf(section) ? "" : allOf(section));
       asksFor("all of a section", cx);
     });
-  }
-  // How many repos' pull requests are put away (shared/hidden-repos.js), a press from having each back.
-  hiddenRow(t) {
-    const { length } = hiddenRepos();
-    if (!length) return [];
-    // Its box is kept from the press, since a click doesn't say where it was.
-    return [
-      this.quietRow(t, "prs-hidden", length === 1 ? "1 hidden repo" : `${length} hidden repos`)
-        .on_mouse_down("left", (e) => {
-          this.hiddenAt = e.bounds;
-        })
-        .on_click(() => openHidden(this.hiddenAt)),
-    ];
   }
   // A line of words under a section's rows, which does something.
   quietRow(t, id, says) {
@@ -1124,7 +1106,7 @@ export class Sections {
 
   /** @returns {{ name?: string, says?: string, tip?: string, rows?: { failure: object | null, name?: string, push?: any, asked?: number, at?: number }[] }} */
   saying(id) {
-    return this.groups(true).find((group) => group.id === id) ?? {};
+    return this.groups().find((group) => group.id === id) ?? {};
   }
   // What `id`'s rows come to while they're folded away (shared/folded-says.js).
   worth(id, { rows = [] }) {
@@ -1223,7 +1205,15 @@ export class Sections {
           marked: Boolean(mark),
           live,
         }),
-      }).map(tipOn(t, `section-${id}${copy}`, live && (tip ? { title: says, under: tip } : says))); // It can be in the list too.
+      })
+        .when(live && id === "prs" && hiddenRepos().length > 0, (el) =>
+          el.on_mouse_down("right", (e, cx) => {
+            cx.stop_propagation();
+            this.cards.goes(cx);
+            openHidden(e.position);
+          }),
+        )
+        .map(tipOn(t, `section-${id}${copy}`, live && (tip ? { title: says, under: tip } : says))); // It can be in the list too.
     }
     return dayHeading(t, id, ACTIVITY, {
       width: this.width,

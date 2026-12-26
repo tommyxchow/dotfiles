@@ -50,6 +50,20 @@ const git = (top, common) => async (_cmd, args) => ({
   stderr: "",
 });
 
+test("a PR's right click brings back a hidden repo, even when the PR failed", async () => {
+  const repo = "github.com/me/shop",
+    url = "https://github.com/me/shop/pull/1";
+  for (const tab of ["pull", "failure"]) {
+    const menu = await open(
+      { tab, target: { repo, url, failure: { url } } },
+      { shared: { "tc.repos.hidden": ["billing"] } },
+    );
+    assert.equal(menu.names().at(-1), "Show billing's pull requests");
+    menu.click("menu-pull-show-billing");
+    assert.deepEqual(host.state.shared["tc.repos.hidden"], []);
+  }
+});
+
 test("a terminal's menu acts on the one that was clicked, and leaves out the pane's rows where it has none", async () => {
   const menu = await open({ tab: "pane", target: { pane: "p1", terminal: "k1" } });
   assert.deepEqual(

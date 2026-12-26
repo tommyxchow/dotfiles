@@ -1061,7 +1061,7 @@ test("a session in the cloud alone keeps its repo's pull requests, until seven d
   assert.equal(has(), false);
 });
 
-test("a hidden repo's pull requests stay out, with a session in it too, and one line brings them back", async (t) => {
+test("hidden repos leave no line or empty section and the PRs heading opens the restore menu", async (t) => {
   const billing = "example.com/me/billing",
     prs = { [SHOP]: [pr(1, "draft")], [billing]: [pr(2, "draft")] },
     { cx, files, has, later, looks, row, settles, side } = await working(t, {
@@ -1070,7 +1070,10 @@ test("a hidden repo's pull requests stay out, with a session in it too, and one 
       terminals: [nav, { ...nav, address: "t-pay", cwd: "/code/billing" }],
     });
   assert.deepEqual([has(), has(billing, 2)], [true, false]);
-  assert.equal(text(row("prs-hidden")), "1 hidden repo");
+  assert.equal(row("prs-hidden"), null);
+  row("section-prs").handlers["on_mouse_down right"]({ position: { x: 20, y: 100 } }, cx);
+  assert.equal(host.ran.at(-1)[1].props.tab, "hidden");
+  assert.ok(host.ran.at(-1)[1].at);
 
   const { hideRepo, showRepo } = await loadMod("../shared/hidden-repos.js");
   hideRepo(SHOP);
@@ -1078,13 +1081,9 @@ test("a hidden repo's pull requests stay out, with a session in it too, and one 
   await settles();
   assert.deepEqual(JSON.parse(files.get("hidden")), ["Billing", "me/shop"]);
   assert.equal(has(), false);
-  assert.equal(text(row("prs-hidden")), "2 hidden repos", "the section stays for the way back");
+  assert.equal(row("prs-hidden"), null);
+  assert.equal(row("section-prs"), null);
   assert.ok(!side.sections.cells().some(({ id }) => id === "prs"), "the folded sidebar has no cell for that alone");
-  const line = row("prs-hidden");
-  line.handlers["on_mouse_down left"]({ bounds: { x: 20, y: 100, width: 300, height: 28 } }, cx);
-  line.handlers.on_click({}, cx);
-  assert.equal(host.ran.at(-1)[1].props.tab, "hidden");
-  assert.ok(host.ran.at(-1)[1].at, "at the line, not wherever Herdr would put it");
   showRepo("Billing");
   row("prs");
   await settles();

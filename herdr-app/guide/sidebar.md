@@ -21,8 +21,8 @@ Its sections, their room and order, the rings and the card at its foot, and how 
 - **The PRs list covers the repos worked on in the last seven days, less the ones you hid**: a repo stays for a week after the last session here
   left it, and a cloud session on it counts too. `Pipeline` in `tc-side/pipeline.js` keeps each with its main checkout's folder and asks GitHub
   about one nobody is in every five minutes, not every one. A cloud session on a repo no session here was ever in has no folder to ask from,
-  so that repo isn't listed. "Hide shop's pull requests" on a row's right click puts a repo away, and the line at the end of PRs brings it
-  back. The hidden ones are a plain list of names in `~/.local/state/herdr-hidden-repos.json`, like `["billing", "me/old-shop"]`, which a session
+  so that repo isn't listed. "Hide shop's pull requests" on a row's right click puts a repo away. Right-click a PR or the PRs heading
+  for "Show shop's pull requests". The hidden ones are a plain list of names in `~/.local/state/herdr-hidden-repos.json`, like `["billing", "me/old-shop"]`, which a session
   can write too (`shared/hidden-repos.js`). A menu's work ends as it closes, so the sidebar writes that file. A session in a hidden repo
   still shows its own pull request on its row.
 - **"Cloud" is the sessions that run in the cloud**, Claude's or another system's (`docs/cloud.md`), over the reviews. `bin/cloud-sessions.mjs` has where it's known from, and `cloud.js` in `tc-side` asks it
