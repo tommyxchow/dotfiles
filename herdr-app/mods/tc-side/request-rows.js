@@ -8,7 +8,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { ASK_LINKS_MOST } from "./shared/activity.js";
 import { fileOf, follow, linkName } from "./shared/activity-view.js";
 import { SETTLES } from "./shared/asked-settled.js";
-import { isTwice, textButton } from "./shared/buttons.js";
+import { isTwice, lowButton, textButton } from "./shared/buttons.js";
 import { day } from "./shared/format.js";
 import { sentences } from "./shared/gist.js";
 import { called } from "./shared/hq.js";
@@ -253,21 +253,28 @@ export function requestRow(
     const end = !ends
       ? null
       : quiet
-        ? textButton(
+        ? lowButton(
             `${name}-${quiet.id}`,
             quiet.label,
             t,
             (cx, e) => {
               if (!isTwice(e)) inbox.pressed(t, cx, quiet.does);
             },
-            null,
             true,
+            END_PX,
           )
         : ends
-          ? textButton(`${name}-end`, ends, t, (cx, e) => {
-              // The second click of a double one on Undo lands here.
-              if (!isTwice(e)) inbox.pressed(t, cx, first.does);
-            })
+          ? lowButton(
+              `${name}-end`,
+              ends,
+              t,
+              (cx, e) => {
+                // The second click of a double one on Undo lands here.
+                if (!isTwice(e)) inbox.pressed(t, cx, first.does);
+              },
+              false,
+              END_PX,
+            )
               .children(first.out ? [outArrow(t)] : [])
               .map(tipOn(t, `${name}-end`, first.tip))
           : null;
@@ -319,7 +326,6 @@ export function requestRow(
               end:
                 end &&
                 end
-                  .h(END_PX)
                   .min_w(quiet ? 0 : endsPx)
                   .mr(quiet ? -8 : 0) // It has no fill, so its words end where the others' fills do.
                   .justify_center()

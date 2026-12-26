@@ -243,8 +243,8 @@ export function textButton(
 
 // The same one 24 tall, for a row whose words are smaller or that has a line to spare above and under it, like Fix it.
 export const LOW = 24;
-export const lowButton = (id, label, t, onClick, quiet = false) =>
-  textButton(id, label, t, onClick, null, quiet, false, shortCorner(t, LOW)).h(LOW);
+export const lowButton = (id, label, t, onClick, quiet = false, tall = LOW) =>
+  textButton(id, label, t, onClick, null, quiet, false, shortCorner(t, tall)).h(tall);
 
 // A quiet link under a list or a text: its words start where the rows' do, and its highlight reaches as far out as theirs.
 const REACH = 8;
