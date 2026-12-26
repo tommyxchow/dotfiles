@@ -3126,7 +3126,7 @@ export default class Docs extends View {
   sendAlone(cx) {
     const { item, answer } = this.askedAlone();
     if (!(answer?.picked || answer?.note) || answer.busy || answer.sending) return;
-    this.writing.press(item, answer.picked, true, cx, true);
+    this.writing.sendShown(item, answer, cx);
     const ask = this.walkAsks().find(({ id }) => id === item.id);
     this.wentAlone.set(item.id, { ...ask, number: item.number, taken: null });
     this.goTour(cx);
@@ -3136,6 +3136,8 @@ export default class Docs extends View {
       { item, answer } = this.askedAlone(),
       turns = (press) => this.answers.turns((cx) => press(cx));
     this.writing.look(item ? [item] : [], item?.key ?? null, cx, () => item.heard);
+    const box = item && this.writing.boxFor(item.key);
+    if (answer) this.writing.drew(item, answer, Boolean(box));
     const open = item?.there
       ? { label: "Open its session", go: () => toSession(item.address) }
       : item?.path
@@ -3154,7 +3156,7 @@ export default class Docs extends View {
         height: this.height,
         top: this.top(),
         scroll: this.askScroll,
-        box: item && this.writing.boxFor(item.key),
+        box,
       },
       {
         pick: (letter, _send, cx) => this.writing.press(item, letter, false, cx),

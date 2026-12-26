@@ -858,6 +858,29 @@ test("a question on its own page takes your own words, alone or with a pick, and
   assert.deepEqual(handed().slice(-2), ["Not this week", ["b", "Not this week", true]]);
 });
 
+test("Send on a question's own page goes with the pick and the choices it shows, not with ones that changed since", async () => {
+  const page = await walk({ asks: () => [loose()] }),
+    { tell, told } = await loadMod("../shared/tell.js"),
+    { NEEDS } = await loadMod("../shared/home-data.js"),
+    becomes = (change) => {
+      const now = structuredClone(LOOSE_ITEM);
+      change(now.answer);
+      tell(NEEDS, { ...told(NEEDS), items: [now] });
+    };
+  becomes((answer) => (answer.picked = "a"));
+  const send = page.at("answers-send").handlers.on_click,
+    [{ name }] = LOOSE_ITEM.answer.options;
+  page.docs.answers.turnedAt = 0;
+  becomes((answer) => {
+    answer.picked = "b";
+    answer.options[0].name = "Something else by now";
+  });
+  send({}, page.cx);
+  await settle();
+  const { letter, name: says, send: goes } = page.pressed().at(-1);
+  assert.deepEqual([letter, says, goes], ["a", name, true]);
+});
+
 test("a second Enter sends nothing on the question that just came up, and the page has the keyboard there", async () => {
   const next = { ...loose(), id: "question 6||", number: "6", key: "6||" },
     page = await walk({ asks: () => [loose(), next] }),

@@ -315,9 +315,11 @@ function card(
     { asks: said, more } = asked(spelled ? item.doc : item.title),
     asks = item.number && !spelled ? `${item.number}. ${said}` : said;
   const { box } = lookOf(t),
+    typed = open ? typing.boxFor(item.key) : null, // The box for your own words.
     red = (part) => mix(t.background, t.needs, part),
     narrow = room < BESIDE_AT,
     words = room - 2 * CARD_X - 2 - MARK_PX - 12;
+  if (answer && open && !done) typing.drew(item, answer, Boolean(typed));
   const told = item.pick ? item : still, // What's recommended, where that's one thing.
     toldSays = told?.pick ? `${advised(told)}: ${sentence(told)}` : "";
   // Made anew for each place it's drawn, since a card that folds draws its line and what's under it at once, and Herdr takes an element once.
@@ -558,7 +560,7 @@ function card(
                 const its = each.find((one) => one.letter === letter);
                 return its ? shown(its, room, each.length - 1) : null;
               },
-              box: open ? typing.boxFor(item.key) : null,
+              box: typed,
               redraw: typing.redraw,
             },
           )
