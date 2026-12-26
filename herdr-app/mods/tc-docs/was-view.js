@@ -118,7 +118,7 @@ export function marksIn(t, parts, tinted, wet, flat = false) {
     });
 }
 // Behind the box that was ticked, which stands right before the words.
-const BOX = { side: 22, before: 26 };
+const BOX = { side: 22, before: 24 };
 const aroundBox =
   (look) =>
   ({ x, y, height }) =>
@@ -147,11 +147,19 @@ const inMargin = (el, room, inset = 0) =>
     .text_size(NOTE)
     .line_height(LINE / NOTE);
 // Blue says something is new, so a label for anything else is gray.
-const labelled = (t, label, wet) =>
-  div()
+// One that moved has the arrow of where it went.
+const ARROWS = { "Moved up": "arrow-up", "Moved down": "arrow-down" };
+const labelled = (t, label, wet) => {
+  const says = div()
     .font_medium()
     .text_color(wet && ISNEW.has(label) ? t.unread_words : t.dim)
     .child(label);
+  if (!ARROWS[label]) return says;
+  return h_flex()
+    .gap(3)
+    .child(svg(`mods/tc-docs/${ARROWS[label]}.svg`).size(12).flex_none().text_color(t.dim))
+    .child(says);
+};
 const ISNEW = new Set(["New", "New picture", "New caption", "Now", "Ticked"]);
 // What stands in the margin beside a piece. `rows` are { y, tall, label, tip }, from the top, each where what it names is.
 export function notes(t, id, rows, room, { wet = true, inset = 0 } = {}) {
@@ -368,14 +376,14 @@ function foldRow(t, id, gone, column, { open, press }) {
         .accessibility_label(open ? "Hide what was taken out" : "Show what was taken out")
         .on_click((_e, cx) => press(cx))
         .child(foldArrow(t, `${id}-arrow`, open).text_color(t.dim))
+        // Open, its first words stand right under it.
         .child(
-          struck(div(), text)
+          (open ? div().child("Hide") : struck(div(), text).child(curly(text)))
             .min_w(0)
             .truncate()
-            .text_color(look.faint ?? t.dim)
-            .child(curly(text)),
+            .text_color(open ? t.dim : (look.faint ?? t.dim)),
         )
-        .when(Boolean(more), (e) => e.child(div().flex_none().text_color(t.dim).child(more))),
+        .when(Boolean(more) && !open, (e) => e.child(div().flex_none().text_color(t.dim).child(more))),
     );
 }
 const linesAt = (text) => {
