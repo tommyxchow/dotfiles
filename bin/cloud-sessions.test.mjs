@@ -107,6 +107,53 @@ test("one that waits on you leads, the rest stay in the order they started, and 
   assert.equal(states({ noted: all, look: part }).length, 3, "one page doesn't say the others are gone");
 });
 
+test("an idle one stays under the rest until its last words are read, since it can wait for something", () => {
+  const all = [noted("review", 300), noted("walks", 200), noted("lists", 100)],
+    idle = look(NOW - MIN, ["review", "idle", NOW - 40 * MIN], ["walks", "idle", NOW - 12 * MIN], ["lists", "running"]),
+    since = (by = {}, from = NOW - 250 * MIN) => ({ from, by });
+  assert.deepEqual(states({ noted: all, look: idle, reads: since() }), ["lists running", "review idle", "walks idle"]);
+  const [, first] = sessionsNow({ noted: all, look: idle, reads: since() }, NOW);
+  assert.deepEqual(
+    [first.since, first.seen],
+    [NOW - 40 * MIN, NOW - MIN],
+    "since when it's idle, not since it started",
+  );
+  const read = (by) => states({ noted: all, look: idle, reads: since(by) });
+  assert.deepEqual(read({ session_review: NOW - 30 * MIN }), ["lists running", "walks idle"], "read");
+  assert.deepEqual(read({ session_review: NOW - 50 * MIN }).length, 3, "read while it still ran");
+  assert.deepEqual(states({ noted: all, look: idle, reads: since({}, NOW - 5 * MIN) }), ["lists running"], "long over");
+  const github = (at) => ({ session_review: at });
+  assert.equal(
+    states({ noted: all, look: idle, reads: since(), github: github({ over: NOW - 20 * MIN }) }).length,
+    2,
+    "its pull request closed",
+  );
+  // It went on and stopped again with nobody looking between, so what was read was something else.
+  const again = {
+    noted: all,
+    look: idle,
+    reads: since({ session_review: NOW - 30 * MIN }),
+    github: github({ push: { at: NOW - 10 * MIN } }),
+  };
+  assert.deepEqual(states(again), ["lists running", "review idle", "walks idle"]);
+  assert.equal(sessionsNow(again, NOW).find(({ name }) => name === "review").since, NOW - 10 * MIN);
+});
+
+test("an idle one asks HQ for no look and holds its wait no longer", () => {
+  const idle = { id: "session_a", name: "lists", state: "idle", since: NOW - 90 * MIN, started: NOW - 200 * MIN };
+  assert.deepEqual(newsOf({ at: NOW - 60 * MIN, sessions: [idle] }, {}, true, NOW).lines, []);
+  const home = withOne({ cloud: "claude" }),
+    log = path.join(home, ".claude/projects/p/one.jsonl"),
+    says = (status) => {
+      mkdirSync(path.dirname(log), { recursive: true });
+      appendFileSync(log, `${answer(Date.now() + 5 * MIN, [row("lists", status)])}\n`);
+      return ran(home, ["wait"]).code;
+    };
+  assert.equal(says("running"), 3);
+  assert.equal(says("idle"), 1);
+  assert.equal(JSON.parse(ran(home, ["list"]).out).sessions[0].state, "idle");
+});
+
 test("a look from before it started or last pushed says nothing of it", () => {
   const one = noted("lists", 10),
     from = { noted: [one], look: look(NOW - 5 * MIN, ["lists", "requires_action"]) };

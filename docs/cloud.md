@@ -49,13 +49,13 @@ Another system in the file takes Claude's place in the middle column. How many s
 
 It prints two lines, the new session's id (letters, digits and `_ . : / -`) and the page to open, and ends with 0. Ending by itself with anything else says that nothing was started, so the task is then done here: do that only when it's sure, with the reason on stderr. One that prints no id and page, or is stopped at its five minutes, counts as maybe running, and nothing is started in its place.
 
-**`list` is optional.** With it the sidebar shows the sessions and HQ hears when one waits on me. It's asked about once a minute and has a minute to answer, and four seconds when HQ's stop hook asks. It prints what `cloud-sessions list` prints, with only the sessions that aren't finished:
+**`list` is optional.** With it the sidebar shows the sessions and HQ hears when one waits on me. It's asked about once a minute and has a minute to answer, and four seconds when HQ's stop hook asks. It prints what `cloud-sessions list` prints, with only the sessions that aren't over:
 
 ```json
 { "sessions": [{ "id": "box-1", "name": "nav-flicker", "url": "https://box.example/s/1", "state": "needs", "started": 1798225200000 }] }
 ```
 
-`id`, `name` and `url` have to be there, and every time is in milliseconds. `state` is `needs` when it waits on me, and anything else counts as running. These can be left out: `goal`, `branch`, `started`, `since` (when its state last changed), `repo` as `{ host, owner, repo }`, `push` as `{ at, title, url }`, and `pr` as `{ number, title, url, draft }`.
+`id`, `name` and `url` have to be there, and every time is in milliseconds. `state` is `needs` when it waits on me and `idle` when its turn is over but its work may not be, which stands last and quiet. Anything else counts as running. These can be left out: `goal`, `branch`, `started`, `since` (when its state last changed), `repo` as `{ host, owner, repo }`, `push` as `{ at, title, url }`, and `pr` as `{ number, title, url, draft }`.
 
 A small made-up one, for a system with a web API at `box.example`:
 

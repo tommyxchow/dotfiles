@@ -764,8 +764,9 @@ function reviews(set) {
   );
 }
 
-// The sessions in the cloud: one that waits on you, one that has pushed and one that only runs, and with `heavy` more than are shown.
-function cloud(set) {
+// The sessions in the cloud: one that waits on you, one that has pushed, one that only runs, one nobody has looked at for an hour and an idle one.
+// With `heavy` they're more than are shown.
+function cloudOf(set) {
   const now = Date.now(),
     MIN = 60_000;
   const one = (name, goal, minutes, more = {}) => ({
@@ -794,6 +795,12 @@ function cloud(set) {
     one("type-check", "The type check runs in half the time", 7, {
       repo: { host: "example.com", owner: "example", repo: "billing" },
     }),
+    one("tax-rules", "Each country's tax rule is in one table", 210, { seen: now - 64 * MIN }),
+    one("photo-upload", "A photo uploads again by itself after a lost connection", 1560, {
+      state: "idle",
+      since: now - 12 * MIN,
+      push: { ...push, at: now - 14 * MIN, title: "fix(photos): try a lost upload again" },
+    }),
   ];
   const heavy = Array.from({ length: 12 }, (_, i) =>
     one(
@@ -802,6 +809,7 @@ function cloud(set) {
       900 - i * 60,
       {
         ...(i < 2 && { state: "needs" }),
+        ...(i > 9 && { state: "idle", since: now - i * 200 * MIN }),
         ...(i % 3 === 0 && { push }),
         ...(i === 3 && {
           id: null,
@@ -815,9 +823,9 @@ function cloud(set) {
       },
     ),
   );
-  const sessions = { few: [], heavy }[set] ?? few;
-  console.log(`console.log(${JSON.stringify(JSON.stringify({ at: now, sessions }))});`);
+  return { at: now, checked: now, sessions: { few: [], heavy }[set] ?? few };
 }
+const cloud = (set) => console.log(`console.log(${JSON.stringify(JSON.stringify(cloudOf(set)))});`);
 
 // Stand-ins for tc-side/badge.mjs and failure.mjs, since GitHub is never asked here: the real one's answer, with a push to main and a
 // pull request that failed, and why.
@@ -869,4 +877,12 @@ else if (first === "parts") addParts(state);
 else if (first === "heavy") addHeavy(state);
 else if (first === "few") addFew(state);
 else if (first === "board") addBoard(state);
-else build(first);
+else {
+  build(first);
+  // The same for a window of win.mjs, which runs the panel's own cloud.mjs in this home.
+  mkdirSync(join(first, ".local/bin"), { recursive: true });
+  writeFileSync(
+    join(first, ".local/bin/cloud-sessions"),
+    `export const listNow = async () => (${JSON.stringify(cloudOf())});\n`,
+  );
+}

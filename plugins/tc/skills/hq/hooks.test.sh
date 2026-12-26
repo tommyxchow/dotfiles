@@ -142,6 +142,10 @@ mkdir -p "$HOME/.local/state/cloud-sessions/noted"
 : >"$HOME/.local/state/cloud-sessions/noted/session_a.json"
 echo '{"sessions": [{"name": "lists"}]}' >"$stub/cloud.json"
 guard false "a cloud session with no wait running" 'a session in the cloud \(lists\) needs the user'
+echo '{"sessions": [{"name": "nav", "state": "idle", "place": "Boxes"}, {"name": "lists", "state": "running"}]}' >"$stub/cloud.json"
+guard false "an idle one in the cloud isn't waited for" 'a session in the cloud \(lists\) needs the user'
+echo '{"sessions": [{"name": "nav", "state": "idle"}]}' >"$stub/cloud.json"
+guard false "with only idle ones in the cloud there's nothing to wait for" quiet
 echo '{"sessions": []}' >"$stub/cloud.json"
 guard false "none in the cloud asks for no wait" quiet
 rm -rf "$HOME/.local/state/cloud-sessions"

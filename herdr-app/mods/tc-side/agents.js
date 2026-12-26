@@ -364,6 +364,9 @@ export const AGENT_ROW = {
   line: LINE_PX,
   status: STATUS_LINE_PX,
 };
+// What the steps at the end of a name's line have, or no more than one mark's room where the list is too narrow for five. It goes by the list and not by
+// the row, so each step is in line down all of them, and what else is in a row (a fold, a machine's name) takes from its name.
+export const stepsPx = (width) => (width - 32 - INDENT_PX >= STEPS_FROM_PX ? ROW_PX : STEPS_H);
 function mark(t, status) {
   return h_flex()
     .w(MARK_PX)
@@ -777,10 +780,8 @@ export class AgentList {
     // The row's padding and the list's 8 on each side.
     return { machine: machineOf(a.address), indent, room: this.width - 32 - indent };
   }
-  // What the steps at the end of a name's line have, or no more than one mark's room where the list is too narrow for five. It goes by the list and not by
-  // the row, so each step is in line down all of them, and what else is in a row (a fold, a machine's name) takes from its name.
   stepsPx() {
-    return this.width - 32 - INDENT_PX >= STEPS_FROM_PX ? ROW_PX : STEPS_H;
+    return stepsPx(this.width);
   }
 
   // What has room on a name's line beside the name: the machine first, which the row's card doesn't say, then the project and its character,
