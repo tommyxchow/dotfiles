@@ -26,7 +26,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   `shared/pages.js` lists the five and knows which one each pane shows, `page-buttons.js` draws the five buttons that open them (`nav-button.js` is the button, for Files and Changes too), in the sidebar's top row
   or, folded or very narrow, under it, and `docs-open.js` opens a page or a doc from
   anywhere, moves it, and closes it. The one row over a page is `shared/page-bar.js`: the page says what's in it (`bar()`),
-  `tc-pane` draws it in the header Herdr puts over each pane of a split, the page itself where it's alone in its tab (`PageRow`), and its buttons send that page `tc-docs.to=<pane> press=<command>`.
+  `tc-pane` draws it in the header Herdr puts over each pane of a split, the page itself where it's alone in its tab (`PageRow`), and its buttons send that page `tc-docs.to=<pane> press=<command>`. Home's has a search box in its middle (`finds`), a door to `tc-search` and none of its own, and in a narrow pane its icon.
   Every page on screen hears a command, so one without `to=` goes to the page that can do it, or else the one used last (`heard` in `main.js`).
   Herdr tells no page which pane it's in, so it hears it from the strip over it, which `tc-pane` draws right before it (`stripOver` in `pages.js`), and alone in the shown tab it's in that one (`aloneShown`).
   An id in its props would be simpler, and would give each page a `localStorage` of its own, with none of your open docs in it.
