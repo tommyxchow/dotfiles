@@ -2772,7 +2772,12 @@ export class Inbox {
           .mb(2)
           .gap(6)
           .items_start()
-          .child(number(t, id ?? "?", faint).w(this.lead))
+          .child(
+            div()
+              .w(this.lead)
+              .flex_none()
+              .child(number(t, id ?? "?", faint)),
+          )
           // The button and the time end the first line, and the second has their room too.
           .child(
             v_flex()
@@ -4851,10 +4856,11 @@ const motionOf = (t) => (t.motion instanceof Motion ? t.motion : null);
 const rowOf = (group, ask) => `question ${nameOfAsk(group, ask)}`;
 // A question's number, or how many wait. On a question it takes an icon's place, where two digits
 // fit, so every question's words start on one column; a third widens it. The widest two run a
-// pixel over, into the gap, so they're kept on one line.
+// pixel over, into the gap, so they're kept on one line. One digit is in the middle of that place, under the icons.
 const number = (t, n, color = t.muted) =>
   div()
     .flex_none()
+    .when(String(n).length === 1, (e) => e.w(ICON).text_center())
     .whitespace_nowrap()
     .h(LINE_PX)
     .line_height(`${LINE_PX}px`)
