@@ -319,6 +319,59 @@ test("a reply finds its comment after the doc moved, and what was there came alo
   assert.equal(newReplies()["~/.claude/plans/moved.md"].length, 2);
 });
 
+test("a box that comes back late after a reload keeps what you're writing in another by then", async () => {
+  const { TextareaState } = await import("../../test/fake-modules/gpui-base.mjs"),
+    page = await answered(),
+    { comments } = page.docs;
+  await page.click(`answer-back-${page.id}-0`);
+  page.type("Half a thought.");
+  const { on } = kept().list[0],
+    was = { comment: { id: "old", on, text: "Typed before", typed: 1 } };
+  comments.typeOn(page.docs.doc(), { was, input: TextareaState.new({ value: "Typed before" }), left: {} });
+  assert.equal(comments.box.id, "old");
+  assert.deepEqual(
+    kept().drafts.map((d) => d.text),
+    ["Half a thought."],
+  );
+});
+
+for (const [what, stand, now, result] of [
+  ["you typed on in the page", "Typed before", "Typed before and after.", "Typed before and after."],
+  ["both got words", "Typed before xyz", "Typed before and after.", "Typed before and after. xyz"],
+  ["only it got words", "Typed before xyz", "Typed before", "Typed before xyz"],
+  ["you took words out just before the reload", "Typed", "Typed before", "Typed"],
+])
+  for (const isOpen of [true, false])
+    test(`a box that comes back late loses no words: ${what}, with that comment ${isOpen ? "open" : "closed"}`, async () => {
+      const { TextareaState } = await import("../../test/fake-modules/gpui-base.mjs"),
+        page = await answered(),
+        { comments } = page.docs;
+      await page.click(`answer-back-${page.id}-0`);
+      const { id, on } = comments.box;
+      page.type(now);
+      comments.keep(); // You rested, so it's saved.
+      if (!isOpen) comments.shut();
+      const base = what.startsWith("you took") ? now : "Typed before",
+        input = TextareaState.new({ value: stand });
+      comments.typeOn(page.docs.doc(), { was: { comment: { id, on, text: base, typed: 0 } }, input, left: {} });
+      assert.equal(comments.box.text, result);
+      assert.equal(comments.input.value(), result);
+      if (what.startsWith("both")) assert.equal(comments.input.selected_range().end, result.length);
+    });
+
+test("a box that comes back late stays shut for a comment you finished since", async () => {
+  const { TextareaState } = await import("../../test/fake-modules/gpui-base.mjs"),
+    page = await answered(),
+    { comments } = page.docs;
+  await page.click(`answer-back-${page.id}-0`);
+  const { id, on } = comments.box;
+  page.type("Typed before and after.");
+  await page.click("comment-add");
+  const input = TextareaState.new({ value: "Typed before" });
+  comments.typeOn(page.docs.doc(), { was: { comment: { id, on, text: "Typed before", typed: 0 } }, input, left: {} });
+  assert.equal(comments.box, null);
+});
+
 test("what's in the box as the doc moves is saved where the doc is now, also before the page has seen the move", async () => {
   const page = await open(),
     to = KEY.replace("plan.md", "sub/plan.md"),

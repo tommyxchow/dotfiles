@@ -64,6 +64,17 @@ const ON_ALL = "Comment on the whole doc", // What the box for one says while it
 
 // One for each page. `box` is the comment being written on the doc on screen, { key, id, on, text, quote, kept, typed, fresh }: `kept` once
 // it's a draft in the shared state, `typed` when it was last typed in since, and `fresh` until it was brought into view.
+// What a comment says that was typed in at two places since it said `was`: `now`, with what the other one put in after that.
+function bothSaid(was, now, other) {
+  if (now === was || now === other) return other;
+  let from = 0,
+    to = 0;
+  while (from < other.length && was[from] === other[from]) from++;
+  while (to < Math.min(was.length, other.length) - from && was.at(-1 - to) === other.at(-1 - to)) to++;
+  const more = other.slice(from, other.length - to).trim();
+  return more ? `${now.trimEnd()} ${more}` : now;
+}
+
 export class Comments {
   // `scrolling` says whether the page is on its way. Every part passes under the pointer then, and each would have the
   // page draw again twice, for a button nobody could press.
@@ -267,7 +278,29 @@ export class Comments {
     this.ready(doc);
     const { comment } = typed.was;
     if (!comment) return keeps.give(typed);
-    if (this.box?.id !== comment.id) this.box = followed(doc, { ...comment, key: doc.key });
+    // You can have opened it again since and typed on, here or in another page, so both sides' words stay.
+    const { list, drafts } = commentsOn(doc),
+      isOpen = this.box?.id === comment.id,
+      isAdded = !isOpen && !drafts.some((d) => d.id === comment.id),
+      now = (isOpen ? this.box : [...drafts, ...list].find((c) => c.id === comment.id))?.text ?? comment.text,
+      words = bothSaid(comment.text, now, typed.input.value()),
+      puts = (input) => {
+        setWords(input, words);
+        input.set_selected_range({ start: words.length, end: words.length });
+      };
+    if (isOpen && !keeps.has(typed)) {
+      if (words !== now) {
+        Object.assign(this.box, { text: words, typed: Date.now() });
+        puts(this.input);
+      }
+      return keeps.give(typed);
+    }
+    if (isAdded && now !== comment.text && words === now) return keeps.give(typed); // You finished it since.
+    if (words !== typed.input.value()) puts(typed.input);
+    if (this.box?.id !== comment.id) {
+      this.letGo(); // You can be writing in another by now, and that waits as a draft.
+      this.box = followed(doc, { ...comment, key: doc.key });
+    }
     this.writing = true;
     this.focused = keeps.has(typed); // Out of view, it's drawn only with the keyboard in it.
     keeps.give(
