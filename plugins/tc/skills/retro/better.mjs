@@ -2,7 +2,7 @@
 // For retro: how well a day's work turned out, in five numbers that judge the setup and never the person. In each, lower is better.
 //
 //   node better.mjs [2026-12-24]                                that day's, which one to work on, and whether earlier changes helped
-//   node better.mjs again [day]                                 that day's requests that may be a finished one back, to judge by hand
+//   node better.mjs again [day]                                 that day's ten likeliest requests to be a finished one back, to judge by hand
 //   node better.mjs lessons [day]                               what the week up to that day taught, by topic, to read
 //   node better.mjs change <number> <commit> <plain line>       notes a change that should bring a number down
 //   node better.mjs rule <commit> <times> <pattern> <plain line>  notes a rule or check that should stop what the pattern finds in the
@@ -153,9 +153,9 @@ const wordsOf = ({ title, said = "" }) =>
       .filter((word) => !COMMON.has(word))
       .map((word) => word.replace(/(?:ing|ed|es|s)$/, "").slice(0, 7)),
   );
-// Each request of that day with the finished ones before it that share the most rare words. Most are about something else, so it's a list to
-// judge and never a count.
-export function mayBeBack(asks, window, { least = 0.3, most = 2 } = {}) {
+// The requests of that day with the finished ones before them that share the most rare words, the closest pairs first. Most are about something
+// else, so it's a list to judge and never a count, and a short one: of 57 pairs on 12/25, two were real.
+export function mayBeBack(asks, window, { least = 0.3, most = 2, pairs = 10 } = {}) {
   const all = asks.map((ask) => ({ ask, words: wordsOf(ask) })),
     seen = new Map();
   for (const { words } of all) for (const word of words) seen.set(word, (seen.get(word) ?? 0) + 1);
@@ -182,7 +182,9 @@ export function mayBeBack(asks, window, { least = 0.3, most = 2 } = {}) {
         .filter(({ alike }) => alike >= least)
         .sort((a, b) => b.alike - a.alike)
         .slice(0, most),
-    );
+    )
+    .sort((a, b) => b.alike - a.alike)
+    .slice(0, pairs);
 }
 
 // The pair the retro counts by hand, "look: we 9, user 2", on that day's line of its trend.
@@ -502,7 +504,7 @@ function main([first, ...rest]) {
     day = dayName(window.since);
   if (part === "again") {
     console.log(
-      "Each new request, and a finished one it may bring back. Mark a real one with: activity ask <new> --again <old>",
+      "The ten closest pairs of a new request and a finished one it may bring back. Mark a real one with: activity ask <new> --again <old>",
     );
     for (const { ask, old } of mayBeBack(asksOf(lines), window))
       console.log(`  ${ask.number} ${ask.title}\n      ${old.number} ${old.title}`);
