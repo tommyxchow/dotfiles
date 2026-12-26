@@ -350,6 +350,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Why:** "that new diff thing looks awesome cool" (12/21).
 - **Source:** 12/21, questions 50 and 58, and my words.
 - **Changed 12/25:** the blue is paler behind a whole new part and hugs the words that changed, with round corners, and what stood there before is in the margin, small and crossed out. I asked for it: the marks felt "like early 2000s stuff", and "I need to be able to really easily parse and enjoy seeing the changes". A session picked this one of three, so it's open to a no.
+- **Changed 12/26:** what stood there before is in the text now, crossed out and quieter, right before what took its place, and a line that was taken out keeps its bullet, number, bold and links. The margin only says "New", "Taken out" or "Moved up". I asked for it: "they lose their bullet point on the taking out mode". A mark shouldn't change what a thing is, so it's known at a glance. A session picked it over old words in the margin, which were cut off there, so it's open to a no too.
 
 ### Small motion, so it feels alive
 

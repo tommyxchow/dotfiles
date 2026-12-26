@@ -78,6 +78,13 @@ const read = (runs, words, open, close, url, over) => {
   }
 };
 
+// Any words in runs that are written alike, whether they can be laid out in pieces or not.
+export const readRuns = (words) => {
+  const runs = [];
+  read(runs, words, "", "", null, 0);
+  return runs;
+};
+
 // A paragraph as `{ lead, runs, text }`: its bullet or number, and its words in runs that are written alike, each { text, open, close, url }.
 export function runsOf(source) {
   const lead = NEXT_ITEM.exec(source)?.[0] ?? "",
@@ -115,6 +122,9 @@ export function slice({ runs }, from, to) {
   }
   return out.trim();
 }
+
+// Words from the middle of a paragraph, laid out by themselves: a sign in front, like ">" or "-", would be read as a quote or a list there.
+const alone = (words) => words.replace(/^(?=[>#+*=-](?![*])(?:\s|$|[>=-]))|(?<=^\d{1,9})(?=[.)](?:\s|$))/, "\\");
 
 // The places a line may end in, which count a curly quote as a straight one and any letter past those as a letter.
 const placesIn = (text) =>
@@ -287,7 +297,13 @@ export async function boxesOf(source, pick, lay, room = null) {
           to = Math.min(ref.to, next),
           empty = ref.from === ref.to && ref.from >= start && ref.from < next;
         if (empty || text.slice(from, to).trim())
-          own.push({ ref, y: top + line * one, inset, upTo: slice(said, start, to), words: slice(said, from, to) });
+          own.push({
+            ref,
+            y: top + line * one,
+            inset,
+            upTo: start ? alone(slice(said, start, to)) : slice(said, start, to),
+            words: alone(slice(said, from, to)),
+          });
       });
       own.forEach((part, i) => Object.assign(part, { first: i === 0, last: i === own.length - 1 }));
       parts.push(...own);

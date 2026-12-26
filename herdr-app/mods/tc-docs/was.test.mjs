@@ -82,7 +82,11 @@ test("a sign that turns the meaning around is marked with what it was", () => {
   assert.deepEqual(words("Sales went -5% there.", "Sales went 5% there."), ["-5%→5%"]);
   assert.deepEqual(words("It takes ~40 minutes.", "It takes 40 minutes."), ["~40→40"]);
   assert.deepEqual(words("We gave 2/3 of it away.", "We gave 3/4 of it away."), ["2/3→3/4"]);
-  assert.deepEqual(words("- Buy the milk", "- ~~Buy the milk~~"), ["Buy the milk→~~Buy the milk~~"], "it's called off");
+  assert.deepEqual(
+    words("- Buy the milk", "- ~~Buy the milk~~"),
+    ["→Buy the milk"],
+    "it's called off, and says the same",
+  );
 });
 
 test("a comma is marked with the word it follows, so there's something to see", () => {
@@ -122,24 +126,117 @@ test("each piece is as it was, changed, new or written anew, and what's gone is 
   assert.equal(LOST.length, 1);
 });
 
-test("a piece that only moved is no news", () => {
-  const [a, b, c] = ["One of them.", "Another one.", "The third."].map((text) => p(text)),
-    { pieces, gone } = whatChanged([a, b, c], [c, a, b]);
-  assert.deepEqual([pieces, gone.size], [[null, null, null], 0]);
+test("a piece that moved says which way and from where, once for all that went together", () => {
+  const says = (was, now) => {
+    const { pieces, moved, gone } = whatChanged(was, now);
+    assert.equal(gone.size, 0);
+    for (const at of moved.keys()) assert.equal(pieces[at], LOST);
+    return [...moved].map(([at, { way, from, quiet }]) => [at, way, from, quiet]);
+  };
+  const [a, b, c] = ["One of them stands here.", "Another one goes on.", "The third is last."].map((text) => p(text));
+  assert.deepEqual(says([a, b, c], [c, a, b]), [[0, "up", null, false]]);
+  const [here, there] = [p("Here", "h2"), p("There", "h2")];
+  assert.deepEqual(says([here, a, b, there, c], [here, there, c, a, b]), [
+    [3, "down", "Here", false],
+    [4, "down", "Here", true],
+  ]);
+  const items = ["- Bread and jam", "- Milk for tea", "- Six brown eggs", "- A bag of rice", "- Green soap bars"].map(
+    (text) => p(text),
+  );
+  assert.deepEqual(
+    says(items, items.toReversed()).map(([, way]) => way),
+    Array(4).fill("order"),
+    "a list most of which moved",
+  );
+});
+
+test("one that moved and was reworded has both, and one of two that say the same can go", () => {
+  const long = (words) => p(`The harbor master keeps ${words} in the wooden cabinet beside the window.`),
+    [a, b] = [p("Before it."), p("After it.")],
+    { marks, moved, gone } = whatChanged([long("the spare keys"), a, b], [a, b, long("two spare keys")]);
+  assert.deepEqual([moved.get(2)?.way, marks[2].map(({ was }) => was), gone.size], ["down", ["the"], 0]);
+  const twice = whatChanged([p("- Call them"), a, p("- Call them")], [a, p("- Call them")]);
+  assert.deepEqual([...twice.gone], [[0, [p("- Call them")]]]);
+});
+
+test("one that was split or joined only says the words that changed", () => {
+  const says = (was, now) => {
+      const { marks, gone, whole } = whatChanged(
+        was.map((text) => p(text)),
+        now.map((text) => p(text)),
+      );
+      return [
+        marks.map((parts, i) => parts?.map(({ from, to, was }) => `${was}→${now[i].slice(from, to)}`) ?? null),
+        gone.size,
+        whole.filter(Boolean).length,
+      ];
+    },
+    [one, two] = ["Water the beds before eight on weekdays.", "Leave the herbs alone until the rain stops."];
+  assert.deepEqual(says([`${one} ${two}`], [one, two]), [[null, null], 0, 0]);
+  assert.deepEqual(says([one, two], [`${one} ${two}`]), [[null], 0, 0]);
+  assert.deepEqual(says([`${one} ${two}`], [one, two.replace("rain", "wind")]), [[null, ["rain→wind"]], 0, 0]);
+});
+
+test("a list that's a table now, and a heading over the same words, say what they were", () => {
+  const table = p("| Thing | Count |\n| --- | --- |\n| Two buckets | 2 |\n| One spade | 1 |", "table"),
+    list = [p("- Two buckets"), p("- One spade")];
+  assert.deepEqual(whatChanged(list, [table]).whole, [list]);
+  assert.deepEqual(whatChanged([table], list).whole, [[table], null]);
+  const under = p("Everyone pays by the end of the month.");
+  assert.deepEqual(whatChanged([p("Who pays", "h2"), under], [p("Money back", "h2"), under]).whole, [
+    [p("Who pays", "h2")],
+    null,
+  ]);
+});
+
+test("another number, bullet, space, or line ending is no news, and a tick or a link that goes elsewhere is", () => {
+  const { pieces, moved, gone } = whatChanged(
+    [p("3. Order   the shoes"), p("* A line\n  * under it")],
+    [p("2) Order the shoes"), p("- A line\n    - under it")],
+  );
+  assert.deepEqual([pieces, moved.size, gone.size], [[null, null], 0, 0]);
+  assert.deepEqual(
+    changedWords("- [ ] Book it", "- [x] Book it").map(({ was, ticked }) => [was, ticked]),
+    [["", true]],
+  );
+  assert.deepEqual(
+    changedWords("- [x] Book it", "- [ ] Book it").map(({ ticked }) => ticked),
+    [false],
+  );
+  assert.deepEqual(words("At [the shop](https://a.example/one).", "At [the shop](https://a.example/two)."), [
+    "a.example/one→the shop",
+  ]);
+});
+
+test("a line that went from under an item is kept as it was, and the item's own line is compared with itself", () => {
+  const [mine, gone] = changedWords(
+    "- Run far, with plans to go over at the end\n  - Shoes\n  - Water in the fridge",
+    "- Walk\n  - Shoes",
+  );
+  assert.equal(mine.from, 2);
+  assert.deepEqual(
+    gone.rows.map(({ lead, body }) => [lead, body]),
+    [["  - ", "Water in the fridge"]],
+  );
 });
 
 test("a table is compared by its cells, and says which one a number stood in", () => {
   const was = "| Part | Cost |\n| --- | --- |\n| Mail | $40 |\n| Desk | $5 |",
     now = "| Part | Cost |\n| --- | --- |\n| Mail | $65 |\n| Phone | $9 |",
-    { marks, gone } = whatChanged([p(was, "table")], [p(now, "table")]);
+    { marks, gone, tables } = whatChanged([p(was, "table")], [p(now, "table")]);
   assert.deepEqual(
     marks[0].map(({ from, to, was, of, row }) => [now.slice(from, to), was, row ? "new row" : of]),
     [
       ["$65", "$40", "Mail, Cost"],
       ["Phone | $9", "", "new row"],
+      ["", "Desk · $5", ""],
     ],
   );
-  assert.deepEqual([...gone.values()], [[{ kind: "row", text: "Desk · $5" }]]);
+  assert.equal(gone.size, 0);
+  assert.equal(
+    tables[0].text.replaceAll("\u2060", ""),
+    "| Part | Cost |\n| --- | --- |\n| Mail | ~~$40~~ $65 |\n| ~~Desk~~ | ~~$5~~ |\n| Phone | $9 |",
+  );
 });
 
 const cells = (was, now) => {
@@ -178,7 +275,7 @@ test("two columns with the same name are each compared with their own", () =>
 test("a column that's gone and a cell that was emptied leave what they said", () => {
   assert.deepEqual(
     cells("| Shop | Owner |\n| --- | --- |\n| Elm | Ann |\n| Oak | Bob |", "| Shop |\n| --- |\n| Elm |\n| Oak |"),
-    { marks: undefined, gone: ["Owner · Ann · Bob"] },
+    { marks: ["Owner · Ann · Bob→"], gone: [] },
   );
   assert.deepEqual(
     cells("| Shop | Owner |\n| --- | --- |\n| Elm | Ann |", "| Shop | Owner |\n| --- | --- |\n| Elm | |").marks,

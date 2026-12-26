@@ -1,23 +1,24 @@
-// How a doc shows what it said before. The text is only ever what's true now, and what it was stands in the margin beside it, small and
-// crossed out, at the height of the words that took its place, the way a corrected page is read. What was taken out leaves a line of its own
-// where it stood. In a pane with no margin the old words are in a tooltip on the new ones. was.js works out what changed, and
-// shared/soft-marks.js draws the marks.
+// How a doc shows what it said before. A change never alters what a thing is: what was taken out is drawn by the same hand as what's there,
+// with its own bullet, number and bold, a step quieter and crossed out, where it stood. Old words stand right before the ones that took their
+// place (woven.js), in a narrow pane as in a wide one, and the margin only names what the marks can't say, like "Moved up". was.js works out what
+// changed, and shared/soft-marks.js draws the marks.
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { textPx, wordLines } from "./shared/lines.js";
-import { TEXT, lookOf } from "./shared/look.js";
-import { literal, plain } from "./shared/markdown.js";
-import { HANG } from "./shared/page.js";
+import { textPx } from "./shared/lines.js";
+import { ICON, lookOf } from "./shared/look.js";
+import { codeOf, literal, plain } from "./shared/markdown.js";
+import { foldArrow } from "./shared/motion.js";
+import { HANG, drawPiece, spaceAround } from "./shared/page.js";
 import { curly } from "./shared/quotes.js";
 import { shownLetter } from "./shared/decision.js";
 import { tipOn } from "./shared/tip.js";
-import { canLay } from "./shared/word-boxes.js";
+import { says, shown } from "./shown.js";
+import { crossedTable, crossedText, wovenCode, wovenText } from "./woven.js";
 
 const NOTE = 13,
   LINE = 18,
   APART = 14, // Between a note and the blue beside it.
-  DOT = 8,
   LEAST = 88, // Under this a note is a word or two to a line.
   MOST = 168;
 // How wide the notes are in the margin before a text that starts `left` in, or 0 with no room for any.
@@ -26,8 +27,76 @@ export const noteRoom = (left) => {
   return room >= LEAST ? room : 0;
 };
 
-const TIP = 400;
-const before = (words) => `Before: ${words.length > TIP ? `${words.slice(0, TIP).trimEnd()}…` : words}`;
+// ---- old words among the new ones
+
+const EMPTY = "#00000000";
+const kept = new WeakMap();
+// How a changed piece says what it said, worked out once: `woven`, the piece as it's drawn with that in it, or null, and `isOver`, whether it
+// stands whole over it, as with one written anew, and with a heading or a picture, which take no other words among their own. A woven one has its
+// `block`, the `parts` to mark in it, how a place in its text goes over (`to`, `toEnd`), where the old words are (`olds`) and, in code, which
+// lines aren't there any more (`lines`). A choice is drawn in parts of its own, each woven as it's drawn (`wovenWords`).
+export function shownAs(was, i, block, isChoice = false) {
+  const parts = was?.marks[i];
+  if (!parts?.length) return { woven: null, isOver: Boolean(was?.whole[i]?.length) };
+  const known = kept.get(parts);
+  if (known?.isChoice === isChoice) return known;
+  const woven = isChoice ? null : weave(was, i, block, parts),
+    says = ({ was, rows, advice }) => Boolean(isChoice ? rows : was) && !advice,
+    its = { isChoice, woven, isOver: !woven && Boolean(was.before[i]) && parts.some(says) };
+  kept.set(parts, its);
+  return its;
+}
+function weave(was, i, block, parts) {
+  const as = (found, left) =>
+    found && {
+      ...found,
+      block: { ...block, text: found.text },
+      parts: left.map((part) => ({ ...part, from: found.to(part.from), to: found.toEnd(part.to) })),
+    };
+  if (block.kind === "table") {
+    const found = was.tables[i];
+    return found && { ...as(found, []), parts: found.marks };
+  }
+  if (block.kind === "code") {
+    const found = wovenCode(block.text, parts);
+    if (!found) return null;
+    let at = 0;
+    const lines = found.text.split("\n").flatMap((line, n) => {
+      const from = at + /^\s*/.exec(line)[0].length;
+      at += line.length + 1;
+      return found.rows.includes(n) ? [[from, at - 2]] : []; // Without the mark at its end.
+    });
+    return {
+      ...as(
+        found,
+        parts.filter(({ from, to }) => from < to).map((part) => ({ ...part, was: "" })),
+      ),
+      lines,
+    };
+  }
+  if (block.kind !== "text") return null;
+  return as(wovenText(block.text, parts), unsaid(parts));
+}
+// The parts as they're marked once what they were is said.
+const unsaid = (parts) =>
+  parts.flatMap((part) => (part.advice || !part.was ? [part] : part.from < part.to ? [{ ...part, was: "" }] : []));
+// The same for some words of a choice, whose `marks` are as marksIn gives them, each at its place in `text`.
+export function wovenWords(text, marks) {
+  const parts = marks.flatMap(([from, to, , look]) =>
+      look?.was && !look.advice ? [{ from, to, was: look.was, old: look.old }] : [],
+    ),
+    found = parts.length ? wovenText(text, parts) : null;
+  if (!found) return { text, marks };
+  return {
+    text: found.text,
+    marks: [
+      ...goneMarks(found.olds),
+      ...marks
+        .filter(([from, to, , look]) => from < to || !look?.was)
+        .map(([from, to, ...how]) => [found.to(from), found.toEnd(to), ...how]),
+    ],
+  };
+}
 
 // One piece's marks as markdown() and soft-marks.js take them. `wet` is whether they're still to be read.
 // `flat` is for a table, whose cells only Herdr can mark, in one color: the strong one while they're to be read.
@@ -38,18 +107,38 @@ export function marksIn(t, parts, tinted, wet, flat = false) {
     return (tinted ?? [])
       .filter(([from, to]) => from < to)
       .map(([from, to]) => [from, to, fill(marks.fresh), { ...marks.fresh, wet }]);
-  return parts.map(({ from, to, was, small, row, advice }) => {
-    const look = small ? marks.small : marks.fresh;
-    return [from, to, fill(look), { ...look, wet, was, small, whole: Boolean(row), advice: advice?.what }];
-  });
+  return parts
+    .filter(({ rows }) => !rows)
+    .map(({ from, to, was, small, row, line, link, advice, ticked, shifted, old }) => {
+      const look = small || link ? marks.small : marks.fresh, // A link is blue itself.
+        its = { ...look, wet, was, old, small, whole: Boolean(row || line), advice: advice?.what };
+      if (ticked !== undefined) Object.assign(its, { label: ticked ? "Ticked" : "Unticked", at: aroundBox(its) });
+      if (shifted) Object.assign(its, { label: "Moved", at: () => div() });
+      return [from, to, fill(look), its];
+    });
 }
-// A tooltip on new words with what they were, where the margin can't say it.
-export const saysBefore = (t, id) => (look, i) =>
-  look.was ? (el) => el.map(tipOn(t, `${id}-was-${i}`, before(look.was))) : null;
+// Behind the box that was ticked, which stands right before the words.
+const BOX = { side: 22, before: 26 };
+const aroundBox =
+  (look) =>
+  ({ x, y, height }) =>
+    div()
+      .absolute()
+      .left(x - BOX.before)
+      .top(y + Math.round((height - BOX.side) / 2))
+      .size(BOX.side)
+      .rounded(6)
+      .bg(look.wet && look.strong ? look.strong : look.fill);
+// The old words among the new ones as marks with no color, so they're found too, and `page` can go over them.
+export const goneMarks = (olds = []) => olds.map(([from, to]) => [from, to, EMPTY, { fill: EMPTY, isGone: true }]);
+const VEIL = 0.42;
+// What goes over a mark: the page's own color over words that are gone, which quiets them.
+export const overMarks = (page) => (look) => (look.isGone ? (el) => el.bg(page).opacity(VEIL) : null);
+
+// ---- the margin
 
 // A line through a sign by itself would hide which one it was.
 const struck = (el, words) => el.when(/[\p{L}\p{N}]/u.test(words), (e) => e.line_through());
-const crossed = (t, words) => struck(div(), words).whitespace_nowrap().text_color(t.muted).child(words);
 const inMargin = (el, room, inset = 0) =>
   el
     .absolute()
@@ -57,156 +146,287 @@ const inMargin = (el, room, inset = 0) =>
     .w(room)
     .text_size(NOTE)
     .line_height(LINE / NOTE);
+// Blue says something is new, so a label for anything else is gray.
 const labelled = (t, label, wet) =>
   div()
     .font_medium()
-    .text_color(wet ? t.unread_words : t.dim)
+    .text_color(wet && ISNEW.has(label) ? t.unread_words : t.dim)
     .child(label);
-// What stands in the margin beside a piece. `rows` are { y, tall, was, label }, from the top, each where its words are, with `was` a list of
-// what each of the changes there was. A row takes no more lines than there are before the next one, and the last has `most`, so none runs into
-// another, nor into the next piece's. What doesn't fit is in a tooltip.
-export function notes(t, id, rows, room, { most = 2, wet = true, inset = 0 } = {}) {
-  return rows.map(({ y, tall, was = [], label }, i) => {
-    const next = rows[i + 1],
-      lines = next ? Math.min(most, Math.max(1, Math.floor((next.y - y) / LINE))) : most,
-      // Two that stood apart have a dot between them, or they'd read as one.
-      each = was.length > lines ? [was.join(" · ")] : was,
-      said = each.flatMap((words, n) => {
-        const rows = wordLines(curly(words), NOTE, room - (each.length > 1 ? DOT : 0), Math.floor(lines / each.length));
-        return n < each.length - 1 ? [...rows.slice(0, -1), `${rows.at(-1)} ·`] : rows;
-      }),
-      cut = said.some((line) => /…( ·)?$/.test(line)) || each.length < was.length;
-    return inMargin(v_flex(), room, inset)
+const ISNEW = new Set(["New", "New picture", "New caption", "Now", "Ticked"]);
+// What stands in the margin beside a piece. `rows` are { y, tall, label, tip }, from the top, each where what it names is.
+export function notes(t, id, rows, room, { wet = true, inset = 0 } = {}) {
+  let last = -Infinity;
+  return rows.map(({ y, tall, label, tip = null }, i) => {
+    const top = Math.max(last, Math.round(y + (tall - LINE) / 2));
+    last = top + LINE;
+    return inMargin(h_flex(), room, inset)
       .id(`${id}-note-${i}`)
-      .top(Math.round(y + (tall - LINE) / 2))
-      .items_end()
-      .children(label ? [labelled(t, label, wet)] : [])
-      .children(said.map((line) => crossed(t, line)))
-      .map(tipOn(t, `${id}-note-${i}`, cut ? before(was.join(" · ")) : null));
+      .top(top)
+      .justify_end()
+      .child(labelled(t, label, wet))
+      .map(tipOn(t, `${id}-note-${i}`, tip));
   });
 }
 // The notes of a piece from where its marks are, one for each line that has any.
 export function notesOf(boxes) {
   const rows = new Map();
-  for (const { y, height, first, look } of boxes ?? []) {
-    if (!first || !look.was) continue;
-    const row = rows.get(y);
-    if (row) row.was.push(look.was);
-    else rows.set(y, { y, tall: height, was: [look.was] });
-  }
+  for (const { y, height, first, look } of boxes ?? [])
+    if (first && look.label && !rows.has(y)) rows.set(y, { y, tall: height, label: look.label });
   return [...rows.values()].sort((a, b) => a.y - b.y);
 }
+// What the margin calls a piece, or null: where it went, and what it is now with what it was over it.
+const WAYS = { up: "Moved up", down: "Moved down", order: "New order" };
+export function labelOf(was, i, block) {
+  const moved = was?.moved?.get(i);
+  if (moved) return moved.quiet ? null : WAYS[moved.way];
+  if (block.kind === "image")
+    return was?.marks[i]?.length ? "New caption" : was?.pieces[i]?.length === 0 ? "New picture" : null;
+  return was?.whole[i]?.length ? "Now" : null;
+}
+// The same on a line of its own over a piece, where there's no margin: only for one that moved, since the marks say the rest.
+export function movedLine(t, id, was, i, block, column) {
+  const label = was?.moved?.get(i) && labelOf(was, i, block);
+  if (!label) return null;
+  return h_flex()
+    .id(`${id}-moved`)
+    .w(column)
+    .pt(6)
+    .gap(4)
+    .text_size(NOTE)
+    .line_height(LINE / NOTE)
+    .child(labelled(t, label, false))
+    .map(tipOn(t, `${id}-moved`, cameFrom(was, i)));
+}
+// Where it came from, for a tooltip.
+export const cameFrom = (was, i) => {
+  const from = was?.moved?.get(i)?.from;
+  return from ? `It was under “${from}”` : null;
+};
 
 // ---- what was taken out
 
-// What stood in a piece that can't have it beside its words, as rows for gonePart: a table, since only Herdr knows where a cell is, and with
-// no `room` in the margin one written anew, code, and words that a tooltip has no place on.
-export function beforeRows(was, i, block, room) {
-  const cell = (text, of = "") => ({ kind: "cell", text, of });
-  if (block?.kind === "table")
-    return (was?.marks[i] ?? []).filter(({ was }) => was).map(({ was, of }) => cell(was, of));
-  const whole = was?.whole[i];
-  if (room || !block || block.kind === "image") return [];
-  if (whole) return [cell(plain(whole))];
-  return block.kind === "code" || !canLay(block.text)
-    ? (was?.marks[i] ?? []).filter(({ was, advice }) => was && !advice).map(({ was }) => cell(was))
-    : [];
+const GONE = 0.62; // How much of the page's own strength it has: 4.5:1 for its words in both looks.
+const isHead = ({ kind }) => kind === "h2" || kind === "h3";
+const crossedAs = new WeakMap();
+// The pieces as they were, crossed out.
+const struckPieces = (gone) => {
+  let its = crossedAs.get(gone);
+  if (!its) {
+    its = gone.map((piece) =>
+      piece.kind === "text"
+        ? { kind: "text", text: crossedText(piece.text) }
+        : piece.kind === "table"
+          ? { kind: "table", text: crossedTable(piece.text) }
+          : { ...piece },
+    );
+    crossedAs.set(gone, its);
+  }
+  return its;
+};
+
+// How tall it would be, near enough, in lines of text.
+const linesIn = ({ kind, text }, width) => {
+  if (kind === "image" || isHead({ kind })) return 1;
+  if (kind === "table") return text.split("\n").length;
+  if (kind === "code") return text.split("\n").length;
+  return shown(text).reduce(
+    (sum, { said }) => sum + Math.max(1, Math.ceil(textPx(said, 16) / Math.max(80, width - 30))),
+    0,
+  );
+};
+const FEW = 4, // As many pieces as are read at a glance, and as many lines.
+  FEW_LINES = 7;
+export const isLong = (gone, width) =>
+  gone.length > FEW || gone.reduce((sum, piece) => sum + linesIn(piece, width), 0) > FEW_LINES;
+
+// What a folded one says: its heading or its first words, crossed out, and how much more there is.
+export function gistOfGone(gone, width = 600) {
+  const [first] = gone,
+    more = gone.length - 1,
+    text =
+      first.kind === "code"
+        ? (codeOf(first)
+            .code.split("\n")
+            .find((line) => line.trim())
+            ?.trim() ?? "Code")
+        : first.kind === "table"
+          ? first.text
+              .split("\n", 1)[0]
+              .replace(/^\s*\||\|\s*$/g, "")
+              .split("|")
+              .map(says)
+              .join(", ")
+          : first.kind === "image"
+            ? `Picture${plain(first.text) ? `: ${plain(first.text)}` : ""}`
+            : isHead(first)
+              ? first.text
+              : (shown(first.text)[0]?.said ?? "");
+  const heads = gone.filter(isHead).length,
+    lines = linesIn(first, width) - 1;
+  return {
+    text,
+    more: !more
+      ? lines > 0
+        ? `and ${lines} more ${lines === 1 ? "line" : "lines"}`
+        : ""
+      : isHead(first)
+        ? heads > 1
+          ? `and ${more} more, with ${heads - 1} more ${heads === 2 ? "heading" : "headings"}`
+          : `and ${more} more under it`
+        : `and ${more} more`,
+  };
 }
 
-// The pieces taken out at one place, as rows of { text, more }: a heading speaks for all that stood under it.
-export function goneRows(gone) {
-  const rows = [];
-  for (const { kind, text, of } of gone) {
-    if (kind === "cell") {
-      rows.push({ label: "Before", of, text });
-      continue;
-    }
-    const heading = kind === "h2" || kind === "h3",
-      last = rows.at(-1);
-    if (!heading && last?.heading) {
-      last.more++;
-      continue;
-    }
-    rows.push({
-      heading,
-      more: 0,
-      text: kind === "code" ? text.split("\n")[1] || text : kind === "image" ? `Picture: ${plain(text)}` : plain(text),
-    });
-  }
-  return rows;
-}
-const LISTED = 3;
-const LABEL = "Taken out",
-  ROW_LINE = 21,
-  LABELS = 0.4; // The most of the row its label takes.
-// They stand in the text's column, since that's where they were, and what they are stands where "New" does: in the margin, or with no `margin`
-// at their start. No fill, since blue behind words is for what's there now. `width` is the column.
-export function gonePart(t, id, gone, width, wet, margin = 0, inset = 0) {
-  const rows = goneRows(gone),
-    shown = rows.slice(0, rows.length > LISTED ? LISTED - 1 : LISTED),
-    labels = margin
-      ? 0
-      : 8 + Math.min(width * LABELS, Math.max(...rows.map(({ label = LABEL }) => textPx(label, TEXT)))),
-    room = width - labels;
-  const named = (i) => rows[i].label ?? LABEL,
-    says = (i) => (i && named(i) === named(i - 1) ? "" : named(i)); // Once for all it's true of.
-  const row = ({ text, more, of = "" }, i) => {
-    const after = more ? `and ${more} more under it` : "",
-      beside = (words) => (words ? textPx(words, TEXT) + 8 : 0),
-      cut = textPx(text, TEXT) > room - beside(after) - beside(of);
-    return h_flex()
-      .id(`${id}-gone-${i}`)
-      .relative()
-      .w_full()
-      .gap(8)
-      .child(
-        margin
-          ? inMargin(h_flex(), margin, inset)
-              .top((ROW_LINE - LINE) / 2)
-              .justify_end()
-              .children(says(i) ? [labelled(t, says(i), wet)] : [])
-          : div()
-              .w(labels - 8)
-              .flex_none()
-              .truncate()
-              .child(labelled(t, says(i), wet)),
-      )
-      .when(Boolean(of), (e) =>
-        e.child(
-          div()
-            .flex_none()
-            .max_w(room / 2)
-            .truncate()
-            .text_color(t.muted)
-            .child(of),
-        ),
-      )
-      .child(
-        struck(div(), text)
-          .min_w(0)
-          .truncate()
-          .text_color(lookOf(t).faint ?? t.dim)
-          .child(text),
-      )
-      .when(Boolean(after), (e) => e.child(div().flex_none().text_color(t.dim).child(after)))
-      .map(tipOn(t, `${id}-gone-${i}`, cut ? before(text) : null));
+const TEXT_LINE = 25.6,
+  ROW_LINE = 26;
+// The pieces taken out at one place, each as it was, a step quieter and crossed out, where it stood. A long one is folded to a line that says
+// how much went, which opens on a press. `label` stands in the margin once, or with no `margin` nowhere, since the line through the words says
+// it. `around` are the pieces over and under it now, so a list keeps its spacing. `fold` is { open, press }, and `draws(piece, id, i)` draws one
+// where a page's own look doesn't fit.
+export function gonePart(t, id, gone, across, more = {}) {
+  const {
+      wet = true,
+      margin = 0,
+      inset = 0,
+      label = "Taken out",
+      around = [],
+      fold = null,
+      draws = null,
+      onSelect = null,
+    } = more,
+    { column } = across,
+    pieces = struckPieces(gone),
+    long = Boolean(fold) && isLong(gone, column),
+    list = [around[0] ?? { kind: "none", text: "" }, ...pieces, around[1] ?? { kind: "none", text: "" }],
+    isImage = !draws && gone[0].kind === "image",
+    first = draws ? 3 : isImage ? 0 : spaceAround(list, 1)[0],
+    tall = draws ? 21 : isImage ? IMAGE_ROW : isHead(gone[0]) ? (gone[0].kind === "h2" ? 27.5 : 23) : TEXT_LINE;
+  const one = (piece, i) => {
+    if (draws) return draws(piece, `${id}-${i}`, i);
+    if (piece.kind === "image") return goneImage(t, `${id}-${i}`, piece, column);
+    return drawPiece(
+      t,
+      `${id}-${i}`,
+      list,
+      i + 1,
+      { column, height: across.height ?? 1000 },
+      {
+        onLink: () => {},
+        picture: () => ({}),
+        crossed: isHead(piece),
+        onSelect: onSelect && ((found, cx) => onSelect(i, found, cx)),
+        code: piece.kind === "code" ? { gone: { lines: linesAt(piece.text), veil: false } } : null,
+        was: numbersOf(t, piece),
+        marks: numberMarks(piece),
+      },
+    );
   };
+  const rows = () => [v_flex().id(`${id}-as-it-was`).w_full().opacity(GONE).children(pieces.map(one))];
   return v_flex()
     .id(`${id}-gone`)
-    .w(width)
-    .my(8)
-    .text_size(TEXT)
-    .line_height(ROW_LINE / TEXT)
-    .children(shown.map(row))
-    .when(rows.length > shown.length, (e) =>
+    .relative()
+    .w(column)
+    .when(Boolean(margin), (e) =>
       e.child(
-        div()
-          .pl(labels)
-          .text_color(t.dim)
-          .child(`and ${rows.length - shown.length} more`),
+        inMargin(h_flex(), margin, inset)
+          .top(Math.round(long ? 4 + (ROW_LINE - LINE) / 2 : first + (tall - LINE) / 2))
+          .justify_end()
+          .child(labelled(t, label, wet)),
       ),
+    )
+    .children(long ? [foldRow(t, id, gone, column, fold)] : [])
+    .children(
+      long
+        ? t.motion?.folded
+          ? t.motion.folded(`${id}-fold`, fold.open, rows, 0, { left: HANG, right: HANG, width: column })
+          : fold.open
+            ? rows()
+            : []
+        : rows(),
     );
 }
+function foldRow(t, id, gone, column, { open, press }) {
+  const { text, more } = gistOfGone(gone, column),
+    look = lookOf(t);
+  return div()
+    .py(4)
+    .child(
+      h_flex()
+        .id(`${id}-gone-row`)
+        .ml(-6)
+        .px(6)
+        .h(ROW_LINE)
+        .w(column + 12)
+        .gap(6)
+        .rounded(look.corner)
+        .text_size(14)
+        .cursor_pointer()
+        .hover((e) => e.bg(look.over))
+        .accessibility_label(open ? "Hide what was taken out" : "Show what was taken out")
+        .on_click((_e, cx) => press(cx))
+        .child(foldArrow(t, `${id}-arrow`, open).text_color(t.dim))
+        .child(
+          struck(div(), text)
+            .min_w(0)
+            .truncate()
+            .text_color(look.faint ?? t.dim)
+            .child(curly(text)),
+        )
+        .when(Boolean(more), (e) => e.child(div().flex_none().text_color(t.dim).child(more))),
+    );
+}
+const linesAt = (text) => {
+  let at = 0;
+  return text.split("\n").flatMap((line, i, all) => {
+    const from = at + /^\s*/.exec(line)[0].length;
+    at += line.length + 1;
+    return i && i < all.length - 1 && line.trim() ? [[from, at - 1]] : [];
+  });
+};
+// A picture that went: its icon and what it was called.
+const IMAGE_ROW = 34;
+const goneImage = (t, id, { text, alt = null }, column) =>
+  h_flex()
+    .id(id)
+    .w(column)
+    .h(IMAGE_ROW)
+    .gap(8)
+    .text_size(14)
+    .child(svg("mods/tc-docs/image.svg").size(ICON).flex_none().text_color(t.foreground))
+    .child(
+      div()
+        .min_w(0)
+        .truncate()
+        .line_through()
+        .child(curly(alt ?? (plain(text) || "Picture"))),
+    );
+// The number of an item is Herdr's own to draw, so the line through it is ours: over each, right before where its words start.
+const NUMBER = { wide: 9, apart: 8 };
+const numberMarks = ({ kind, text }) =>
+  kind === "text"
+    ? shown(text).flatMap(({ mark, number, words }) =>
+        mark === "1" && words.length
+          ? [[words[0].from, words[0].from, EMPTY, { fill: EMPTY, number, at: () => div() }]]
+          : [],
+      )
+    : [];
+const numbersOf = (t, piece) =>
+  numberMarks(piece).length
+    ? (boxes) =>
+        (boxes ?? []).flatMap(({ x, y, height, look }) => {
+          if (look.number === undefined || !x) return [];
+          const wide = String(look.number).length * NUMBER.wide + 4;
+          return [
+            div()
+              .absolute()
+              .left(x - NUMBER.apart - wide)
+              .top(y + Math.round(height / 2))
+              .w(wide)
+              .h(1)
+              .bg(t.foreground),
+          ];
+        })
+    : null;
 
 // A doc that's mostly new, by its headings, in Markdown: which are new, which are gone and which say what they did, since marks on nearly all
 // of it would say nothing. `link(i)` is a link to one. The words are left out where it has no headings.
@@ -261,7 +481,11 @@ const KINDS = {
   words: "Reworded",
   small: "Small change",
   moved: "Date moved",
+  place: "Moved",
+  order: "New order",
   out: "Taken out",
+  ticked: "Ticked",
+  caption: "New caption",
   advice: "New advice",
 };
 export const MIXED = "Changed";
@@ -276,8 +500,13 @@ export function kindOf({ at, end }, pieces, was) {
     if (!piece) continue;
     // Under the last piece is a place of its own.
     if (was.gone.has(i) || (i === pieces.length - 1 && was.gone.has(i + 1))) kinds.add("out");
+    const moved = was.moved?.get(i);
+    if (moved) kinds.add(moved.way === "order" ? "order" : "place");
     if (!piece.length) kinds.add(was.whole[i] ? "anew" : "new");
-    else if (!parts) kinds.add("out"); // As it was, with something gone beside it.
+    else if (!parts) moved || kinds.add("out"); // As it was, with something gone beside it.
+    else if (parts.every(({ caption }) => caption)) kinds.add("caption");
+    else if (parts.every(({ ticked }) => ticked !== undefined)) kinds.add("ticked");
+    else if (parts.every(({ rows }) => rows)) kinds.add("out");
     else if (parts.every(({ small }) => small)) kinds.add(parts.some(({ moved }) => moved) ? "moved" : "small");
     else kinds.add(parts.every(({ was }) => !was) ? "more" : "words");
   }

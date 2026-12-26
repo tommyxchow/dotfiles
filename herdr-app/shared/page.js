@@ -17,7 +17,7 @@ import { END_MOST, hearsPlainly, pretty } from "./pretty.js";
 import { curly, curlyHeading, exactly, heldWords, neat } from "./quotes.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { linkTips } from "./link-spots.js";
-import { asSquares, codeMarks, readIn, softMarks } from "./soft-marks.js";
+import { asSquares, codeMarks, codeStrikes, readIn, softMarks } from "./soft-marks.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
 import { TEXT, ROW, ICON, FLOAT_PAD, UI_FONT, lookOf, seenOver } from "./look.js";
 import { OVER, PULSE } from "./skeleton.js";
@@ -405,6 +405,8 @@ export function withButton(
 // - `act`, { label, tip, click }, is what else its code is for, like typing it into a session.
 // - `side`, { handle, from, to }, is the part of the piece's text to show where it scrolls, like a match far along a line.
 //   The handle's `scroll_to_item(1)` goes to it.
+// - `gone`, { lines, veil, without }, is the lines that aren't in it any more, each [from, to] in the piece's text. `without` is the block, its
+//   `marks` and `code` with none of them.
 // - `colors` gives its code's colors for how many letters a line has room for, and null while there are none.
 const CODE_PAD = 13,
   CODE_ABOVE = 15, // What Herdr has above its code, past its own edge, and the size it sets it in: neither grows with the window's zoom.
@@ -418,17 +420,17 @@ const CODE_PAD = 13,
 const AROUND_MATCH = 40; // About five letters on each side, so a match isn't against the edge.
 const SCROLLS = 6; // Under the last line of one that scrolls, so its bar isn't on the words.
 const codeWidth = (block, char) => Math.ceil(codeOf(block).longest * char) + 2 * CODE_PAD;
-function codeBox(
-  t,
-  id,
-  block,
-  width,
-  page,
-  { copy = null, wrap = { on: true, click: null }, act = null, side = null, char = CHAR, colors = null, heard = null },
-  marks,
-  onLink,
-  onSelect,
-) {
+function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
+  const {
+    copy = null,
+    wrap = { on: true, click: null },
+    act = null,
+    side = null,
+    char = CHAR,
+    colors = null,
+    heard = null,
+    gone = null,
+  } = its;
   // A block still being written can be its first line only.
   const { language, file, named } = codeOf(block),
     fence = (block.text.includes("\n") ? block.text.indexOf("\n") : block.text.length) - named,
@@ -444,6 +446,27 @@ function codeBox(
   const columns = long && !sideways ? Math.floor((width - 2 * CODE_PAD) / char) : Infinity,
     spots = codeSpots(block.text, starts, columns, marks),
     soft = shades ? spots : null; // Without colors the letters are Herdr's own, and so are the marks behind them.
+  const struck =
+    gone &&
+    codeSpots(
+      block.text,
+      starts,
+      columns,
+      gone.lines.map((line) => [...line, null, gone]),
+    );
+  // Where nobody can say how a line wraps, one that's gone would look like one that's there, so it's drawn without them.
+  if (gone && !struck && gone.without)
+    return codeBox(
+      t,
+      id,
+      gone.without.block,
+      width,
+      page,
+      { ...its, ...gone.without.code, gone: null },
+      gone.without.marks,
+      onLink,
+      onSelect,
+    );
   if (spots && heard) {
     // Each line is a whole number of the screen's pixels.
     const tall = Math.round(size * CODE_LINE * zoom) / zoom,
@@ -481,6 +504,18 @@ function codeBox(
           .line_height(CODE_LINE)
           .children(soft ? codeMarks(t, id, soft, char) : [])
           .child(drawColors(t, shades)),
+      ),
+    )
+    .when(Boolean(struck), (e) =>
+      e.child(
+        div()
+          .absolute()
+          .top(CODE_ABOVE / zoom + 1 - CODE_CUT)
+          .left(CODE_PAD)
+          .right(CODE_PAD)
+          .text_size(size)
+          .line_height(CODE_LINE)
+          .children(codeStrikes(t, id, struck, char, { fill: seenOver(page, fill), veil: gone.veil })),
       ),
     );
   // Both ways are its own to scroll, as a wide table's are. It ends inside the box's line, which is see-through, so
@@ -795,6 +830,7 @@ const newDot = (t, id, says, top, big) =>
 // - `copy`, { on, done, over, click } draws a heading's copy button, and `says`, as { el, wide }, goes right after its words.
 //   `newSince` is what resting on the blue dot before it says, which is there where all of its section is new
 // - `was(boxes, tall)` gives what stands beside its words, once it's known where the marks are, and its `over` is as softMarks has it
+// - `crossed` draws a heading that was taken out, whose words are never read as Markdown. Any other piece comes with its words crossed out
 // - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is. Only a page that has it draws quote marks curly,
 //   since it's how a copy gets the doc's own (quotes.js). `picks` hears the same on any other page
 // - `code`, what codeBox takes, with `step` on one stepRow draws, puts buttons on a block of code; without it the block has only its name
@@ -824,6 +860,7 @@ export function drawPiece(
     picks = null,
     linkSays = null,
     was = null,
+    crossed = false,
   },
 ) {
   const block = blocks[index],
@@ -858,6 +895,12 @@ export function drawPiece(
       .map(headed)
       .map(behind(top, bottom))
       .when(Boolean(newSince), (e) => e.relative().child(newDot(t, id, newSince, top, big)));
+    if (crossed)
+      return el.child(
+        TextView.markdown(`${id}-words`, dollars(`~~${literal(pretty(words))}~~`).text)
+          .selectable(true)
+          .when(Boolean(hears), (e) => e.on_selection_change(hears)),
+      );
     const size = big ? 22 : 18,
       line = big ? 1.25 : 1.3,
       both = [...marks, ...found];

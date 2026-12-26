@@ -121,7 +121,7 @@ import { curly, neat } from "./shared/quotes.js";
 import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { asName, isSentBack, listOf, shownLetter } from "./shared/decision.js";
 import { Shine } from "./shared/finish.js";
-import { ICON, ROW, TEXT, UI_FONT, WORDS_TALL, lookOf, nested } from "./shared/look.js";
+import { ICON, ROW, TEXT, UI_FONT, WORDS_TALL, lookOf, nested, seenOver } from "./shared/look.js";
 import { sendWords, solidButton, textButton } from "./shared/buttons.js";
 import { saysEarly, turnedDown } from "./shared/meant.js";
 import { goingTo, iconPx, named as naming, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
@@ -2170,7 +2170,7 @@ export class Answers {
 
   // A choice as a card. `marks` are [from, to, color] in the block's own source.
   // `part` is how it's moving, from Motion.
-  // `noteOn(name, inset)` says what its words were before, for `was` of softly.
+  // `noteOn(name, inset, page)` is what stands beside its words, for `was` of softly, and its `weave(text, marks)` puts what they were before in them.
   card(
     /** @type {Drawn} */ t,
     doc,
@@ -2180,7 +2180,7 @@ export class Answers {
     onLink,
     part,
     width,
-    noteOn = (_name, _inset) => null,
+    noteOn = (_name, _inset, _page) => null,
   ) {
     const answer = this.asDrawn(doc)[q.key] ?? {},
       option = q.options[nth],
@@ -2189,20 +2189,33 @@ export class Answers {
     // On its way to the line it closes to: what's under its name changes places with what became of it.
     const leaves = t.motion?.folds.has(choicesOf(doc, q)) && this.justSent.has(q.key);
     const named = Boolean(option.label.text);
-    const words = (part, name) =>
-      softly(
-        t,
-        `${id}-${name}`,
-        neat(part.text),
-        marks.flatMap(([from, to, color, look]) => {
-          const at = part.range(from, to),
+    const {
+        card: own,
+        marks: { pane: blue },
+      } = lookOf(t),
+      face = fresh ? blue : own,
+      fill = pickedFill(t, answer.sent);
+    const words = (part, name) => {
+      const note = noteOn(name, 14 + LETTER.box + LETTER_GAP, on ? seenOver(face, fill) : face),
+        its = marks.flatMap(([from, to, color, look]) => {
+          // Words that only went are right after the one before them.
+          const at = part.range(from === to ? from - 1 : from, to),
             end = at && Math.min(at[1], part.text.length);
+          if (from === to) return at && look?.was ? [[end, end, color, look]] : [];
           return at && at[0] < end ? [[at[0], end, color, look]] : [];
         }),
+        said = note?.weave?.(part.text, its) ?? { text: part.text, marks: its },
+        drawn = neat(said.text);
+      return softly(
+        t,
+        `${id}-${name}`,
+        drawn,
+        said.marks,
         { size: 16, line: 1.5, font: inUi, bold: named && name === "label" },
-        (left) => markdown(`${id}-${name}`, neat(part.text), left).on_link_click(onLink),
-        noteOn(name, 14 + LETTER.box + LETTER_GAP),
-      ).map(linkTips(t, `${id}-${name}`, neat(part.text), saysIn(t, doc)));
+        (left) => markdown(`${id}-${name}`, drawn, left).on_link_click(onLink),
+        note,
+      ).map(linkTips(t, `${id}-${name}`, drawn, saysIn(t, doc)));
+    };
     // A name over its reason ends without the mark that joined them, so "**a. Yes.**", "**a. Yes,** since" and "**a. Yes**" look the same.
     const // One over a picture keeps the full stop of its sentence, but not a colon that led to the picture.
       name = {
@@ -2260,14 +2273,7 @@ export class Answers {
     // The picked one's fill and edge fade in over the plain card, since a color can't change slowly.
     // A fine line says a choice can be pressed, where the plain fill of the TL;DR's card can't. Herdr draws it over what's inside, so it goes once picked.
     const spot = `choice-${q.key}-${option.letter}`,
-      {
-        box,
-        card: own,
-        marks: { pane: blue },
-        line,
-      } = lookOf(t),
-      face = fresh ? blue : own,
-      fill = pickedFill(t, answer.sent);
+      { box, line } = lookOf(t);
     const card = part
       .box(
         (open

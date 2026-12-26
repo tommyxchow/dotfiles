@@ -46,7 +46,8 @@ import DocsMod from "./docs/main.js";
 import { aboutOf } from "./docs/about.js";
 import { Clips } from "./docs/clip.js";
 import { Groups, groupAt, roomOf } from "./docs/groups.js";
-import { gonePart, notes, notesOf } from "./docs/was-view.js";
+import { whatChanged } from "./docs/was.js";
+import { goneMarks, gonePart, labelOf, marksIn, notes, notesOf, overMarks, shownAs } from "./docs/was-view.js";
 import { Pairs, pairRoom } from "./docs/pairs.js";
 import { Pictures } from "./docs/pictures.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
@@ -2563,56 +2564,63 @@ const LIGHT = {
         not: { chosen: "its button for long lines is the icon that stays lit" },
       },
     ),
-    part("What changed in a doc", (t, v, cx) => {
+    part("What changed in a doc", (t) => {
       const at = { column: 460, left: 180, height: 1000 },
-        { fresh, small, found, now } = lookOf(t).marks;
-      // `marks` are [words, look, what they were].
-      const says = (id, text, marks = [], { isNew = false, wet = true } = {}) => {
-        const all = marks.map(([words, look, was = ""]) => {
-          const from = text.indexOf(words);
-          return [from, from + words.length, look.fill, { ...look, was, wet }];
-        });
-        return div()
-          .relative()
-          .w(at.column)
-          .ml(at.left)
-          .child(
-            drawPiece(t, `changed-${id}`, [{ kind: "text", text }], 0, at, {
-              onLink: none,
-              marks: all,
-              fresh: isNew ? {} : null,
-              was: (boxes, tall) =>
-                notes(t, `changed-${id}`, isNew ? [{ y: 0, tall, label: "New" }] : notesOf(boxes), 130, { wet }),
-            }),
-          );
+        { fresh, small, found, now } = lookOf(t).marks,
+        inPlace = (one) => div().relative().w(at.column).ml(at.left).child(one),
+        line = (text, kind = "text") => ({ kind, text });
+      // A piece as a doc shows it that was read when it said `before`.
+      const says = (id, before, text, { kind = "text", wet = true } = {}) => {
+        const key = `changed-${id}`,
+          block = line(text, kind),
+          was = whatChanged([line(before, kind)], [block]),
+          { woven } = shownAs(was, 0, block),
+          parts = woven?.parts ?? was.marks[0] ?? [],
+          size = was.marks[0]?.map(({ from, to }) => [from, to]) ?? [],
+          label = labelOf(was, 0, block);
+        return inPlace(
+          drawPiece(t, key, [woven?.block ?? block], 0, at, {
+            onLink: none,
+            marks: marksIn(t, parts, size, wet).concat(woven ? goneMarks(woven.olds) : []),
+            was: Object.assign(
+              (boxes, tall) =>
+                notes(t, key, [...(label ? [{ y: 0, tall, label }] : []), ...notesOf(boxes)], 130, { wet }),
+              { over: overMarks(t.background) },
+            ),
+          }),
+        );
       };
-      const gone = [
-        { kind: "h2", text: "Weekends" },
-        { kind: "text", text: "They count." },
-      ];
-      const row = (id, room) =>
-        div()
-          .w(at.column)
-          .ml(at.left)
-          .child(gonePart(t, `changed-${id}`, gone, at.column, true, room));
-      const said = "Orders after 3pm wait for the next day, and weekends don't count.",
-        words = [
-          ["3pm", fresh, "5pm"],
-          ["don't", fresh],
-          [",", small],
+      const plain = (id, text, words) =>
+        inPlace(
+          drawPiece(t, `changed-${id}`, [line(text)], 0, at, {
+            onLink: none,
+            marks: words.map(([its, look]) => [text.indexOf(its), text.indexOf(its) + its.length, look.fill, look]),
+          }),
+        );
+      const gone = [line("- **Rain jackets** for all"), line("- Two stoves, from the [shed](a.md)")],
+        section = [line("Weekends", "h2"), ...Array.from({ length: 5 }, (_, i) => line(`They count, part ${i}.`))],
+        takenOut = (id, all, more = {}) =>
+          inPlace(gonePart(t, `changed-${id}`, all, at, { margin: 130, fold: { open: false, press: none }, ...more })),
+        [was, said] = [
+          "Orders after 5pm wait, and weekends count.",
+          "Orders after 3pm wait, and weekends don't count.",
         ];
       return [
-        ["New words, with the old ones beside them", says("fresh", said, words)],
-        ["Read", says("read", said, words, { wet: false })],
-        ["All new", says("new", "Freight has no date for now.", [], { isNew: true })],
-        ["Taken out", row("gone", 130)],
-        ["Taken out, with no margin", row("narrow", 0)],
+        ["What changed, with what stood there crossed out before it", says("now", was, said)],
+        ["The same, once you've read it", says("read", was, said, { wet: false })],
+        ["A number in a list, and a box that was ticked", says("price", "- It costs $40", "- It costs $65")],
+        ["", says("box", "- [ ] Book it", "- [x] Book it")],
+        ["A small change", plain("small", said, [["wait,", small]])],
+        ["Taken out, as it was", takenOut("gone", gone)],
+        ["Taken out, with no margin beside it", takenOut("narrow", gone, { margin: 0 })],
+        ["A lot taken out, folded", takenOut("long", section)],
+        ["The same, open", takenOut("open", section, { fold: { open: true, press: none } })],
         [
           "Found, over what's new",
-          says("found", said, [
-            ["3pm wait for", fresh],
+          plain("found", said, [
+            ["3pm wait", fresh],
             ["wait", now],
-            ["day", found],
+            ["count", found],
           ]),
         ],
       ];

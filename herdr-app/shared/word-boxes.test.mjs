@@ -52,6 +52,28 @@ test("words are found on the line they're on, over a break and after a bullet", 
   assert.deepEqual(await boxes("- A **carrier** with no answer", "carrier", { wide: 17 }), [[40, 0, 70]]);
 });
 
+test("a sign by itself isn't taken for the start of a quote or a list as it's laid out", async () => {
+  const asked = [];
+  const lay = (list) => {
+    asked.push(...list.map(({ words }) => words));
+    return layer(400)(list);
+  };
+  const at = "Keep it at > 3 bar, or - as said - at 2. for now.";
+  await boxesOf(
+    at,
+    () => [">", "- as", "2. for"].map((its) => ({ from: at.indexOf(its), to: at.indexOf(its) + its.length })),
+    lay,
+  );
+  assert.deepEqual(
+    [">", "- as", "2. for"].filter((its) => asked.includes(its)),
+    [],
+  );
+  assert.deepEqual(
+    ["\\>", "\\- as", "2\\. for"].filter((its) => !asked.includes(its)),
+    [],
+  );
+});
+
 test("a word that only fits without the space after it goes to the next line, as it does on the page", async () => {
   // "One two" is seven letters, and eight with the space after it.
   assert.deepEqual(await boxes("One two three", "two", { wide: 8 }), [[40, 0, 30]]);

@@ -445,18 +445,24 @@ import { newSections, outlineOf, readingAt, standsFor } from "./outline.js";
 import { headingOver, sectionsLeft, ChangesBar, Stepper, counted, landing, placed } from "./changes.js";
 import {
   Seen,
+  cameFrom,
   gistOf,
+  goneMarks,
   gonePart,
   headsIn,
   kindOf,
+  labelOf,
   MIXED,
   marksIn,
+  movedLine,
   noteRoom,
   notes,
   notesOf,
-  saysBefore,
-  beforeRows,
+  overMarks,
+  shownAs,
+  wovenWords,
 } from "./was-view.js";
+import { without, withoutRows } from "./woven.js";
 import { marksLayer, softly } from "./shared/soft-marks.js";
 import { keeps } from "./keeps.js";
 import { PLACES as STOOD, keepPlace, placeIn, minutesLeft } from "./places.js";
@@ -660,6 +666,19 @@ const RECENT = ["Today", "Yesterday"]; // The rest fold: they are most of the do
 // Which sections of the list start open. What's kept is where someone changed that, for these as `shut:<key>`.
 const opensFirst = (key) =>
   /^(?:pinned|waiting|working|reading|kind:.+)$/.test(key) || RECENT.some((day) => key === `day:${day}`);
+const GONE_AT = 0.6, // What was taken out comes between two pieces.
+  isGonePiece = (piece) => piece > GONE_AT - 0.1 && piece % 1 !== 0;
+// Which of the doc's pieces a part of what's selected is drawn with, or -1 for one of the header.
+const seatedWith = (doc, piece) =>
+  isGonePiece(piece) ? Math.min(doc.blocks.length - 1, Math.floor(piece)) : piece < 1 ? -1 : piece - 1;
+// The words selected, from the top, without what isn't in the doc any more, unless that's all there is.
+const OLD_OVER = -24; // How much closer a heading stands to what it was called.
+const NO_BLOCK = { kind: "none", text: "" };
+const saidIn = (parts) => {
+  const all = [...parts].sort(([a], [b]) => a - b),
+    live = all.filter(([piece]) => !isGonePiece(piece));
+  return (live.length ? live : all).map(([, words]) => words);
+};
 // Where each part of a doc's header comes among the words selected, before the first block, which is 1.
 const HEAD = {
   title: -4,
@@ -989,6 +1008,7 @@ export default class Docs extends View {
       this.cleared = null;
       this.changed = new ChangesBar();
       this.seen = new Seen();
+      this.goneOpen = new Set(); // Where a long part that was taken out is open.
       this.askSteps = new Stepper();
       this.handle = cx.focus_handle();
       this.said = new Said();
@@ -3472,10 +3492,11 @@ export default class Docs extends View {
     const { column, reach, past, clear } = across,
       as = [column, reach, past, this.height, this.images.turn].join("|"),
       known = this.wides.get(doc);
-    if (known?.as === as) return known;
+    if (known?.as === as && known.tinted === this.tinted) return known; // A table with its old column in it is wider.
     const wides = doc.blocks.flatMap((b, i) => {
       if (!WIDENS.has(b.kind) || seatOf(doc, i) !== i) return [];
-      const { wide, out, full } = b.kind === "image" ? this.pictureBox(doc, i, across) : blockBox(b, across);
+      const { wide, out, full } =
+        b.kind === "image" ? this.pictureBox(doc, i, across) : blockBox(this.drawnBlock(doc, i), across);
       return full || wide - out - clear > OUTLINE_GAP / 2 ? [i] : [];
     });
     const unread = doc.blocks.flatMap((b, i) => {
@@ -3497,7 +3518,13 @@ export default class Docs extends View {
           (one) => one.under,
         ).values(),
       ].map(sum);
-    const now = { as, wides, unread, longest: sum(rows.filter(({ sub }) => !sub)) + Math.max(0, ...under) };
+    const now = {
+      as,
+      tinted: this.tinted,
+      wides,
+      unread,
+      longest: sum(rows.filter(({ sub }) => !sub)) + Math.max(0, ...under),
+    };
     this.wides.set(doc, now);
     return now;
   }
@@ -4849,20 +4876,77 @@ export default class Docs extends View {
       },
     });
   }
-  // A piece in its place, under what was taken out right over it.
+  // A piece in its place, under what was taken out right over it and what it said itself, where that stands whole.
   seated(t, doc, at, across, cx) {
     const el = this.inPlace(t, doc, at, across, cx),
       over = this.goneAt(doc, at),
-      cells = this.tinted[at] ? beforeRows(this.was, at, doc.blocks[at], this.noteRoom) : [],
-      under = at === doc.blocks.length - 1 ? this.goneAt(doc, at + 1) : null;
-    if (!over && !under && !cells.length) return el;
-    const part = (gone, name) =>
-      gonePart(t, `${doc.key}|${at + 1}-${name}`, gone, across.column, this.isWet(at), this.noteRoom);
-    return v_flex()
-      .children(over ? [part(over, "over")] : [])
-      .child(el)
-      .children(cells.length ? [part(cells, "cells")] : [])
-      .children(under ? [part(under, "under")] : []);
+      last = at === doc.blocks.length - 1,
+      under = last ? this.goneAt(doc, at + 1) : null,
+      block = doc.blocks[at];
+    if (!this.tinted[at] || (at >= doc.tldr?.at && at < doc.tldr.to) || this.shutIn(doc, at)) return el;
+    const id = `${doc.key}|${at + 1}`,
+      { isOver } = this.shownAs(doc, at),
+      moved = this.noteRoom ? null : movedLine(t, id, this.was, at, block, across.column);
+    if (!over && !under && !isOver && !moved) return el;
+    const part = (gone, name, around, label) =>
+      gonePart(
+        t,
+        `${id}-${name}`,
+        gone,
+        { ...across, height: this.height },
+        {
+          wet: this.isWet(at),
+          margin: this.noteRoom,
+          label,
+          around,
+          fold: this.goneFold(`${id}-${name}`),
+          onSelect: this.selectsGone(doc, at + Number(name === "under"), name === "was"),
+        },
+      );
+    const was = isOver ? (this.was.whole[at] ?? this.was.before[at]) : null;
+    return (
+      v_flex()
+        .children(over ? [part(over, "over", [doc.blocks[at - 1], was?.[0] ?? block])] : [])
+        .children(was ? [part(was, "was", [over?.at(-1) ?? doc.blocks[at - 1], block], "Before")] : [])
+        .children(moved ? [moved] : [])
+        // A heading has the space of a new part over it, which the old one has already.
+        .child(was && /^h\d$/.test(block.kind) ? div().mt(OLD_OVER).child(el) : el)
+        .children(under ? [part(under, "under", [block, null])] : [])
+    );
+  }
+  // How a piece says what it said (was-view.js).
+  shownAs(doc, i) {
+    return shownAs(this.was, i, doc.blocks[i], Boolean(this.answers.at(doc, i, this.asks)));
+  }
+  // The piece as the page draws it, so with what it said in it where that's shown there.
+  drawnBlock(doc, i) {
+    return (this.tinted[i] && this.shownAs(doc, i).woven?.block) || doc.blocks[i];
+  }
+  // Whether a piece is among a question's choices that have folded away, and what was said there with them.
+  shutIn(doc, i) {
+    const q = this.asks.find(({ options }) => i > options[0].at && i <= options.at(-1).at);
+    return Boolean(q) && !this.search.open && this.answers.folded(doc, q);
+  }
+  // What was taken out at a place is folded where it's long, until you open it.
+  goneFold(id) {
+    const open = this.goneOpen.has(id);
+    return {
+      open,
+      press: (cx) => {
+        if (open) this.goneOpen.delete(id);
+        else this.goneOpen.add(id);
+        this.motion.fold(`${id}-fold`, !open, cx);
+        cx.notify();
+      },
+    };
+  }
+  // What's selected in what was taken out before the piece at `at`. It comes between the two pieces it stands between.
+  selectsGone(doc, at, isOwn = false) {
+    return (i, found, cx) =>
+      this.selects(doc, at + GONE_AT + (isOwn ? 0.2 : 0) + i / 1e4)(
+        found && { ...found, text: found.text.replaceAll("~~", "") },
+        cx,
+      );
   }
   // A group's others are nothing there.
   inPlace(t, doc, at, across, cx) {
@@ -7537,8 +7621,11 @@ export default class Docs extends View {
     const beside = CARD_SIDE + this.besideParts(this.across(doc), width);
     const from = doc.blocks[at].text.slice(skip).trim() ? at : at + 1; // A label with its words under it isn't drawn.
     const row = (i) => {
-      const source = doc.blocks[i].text,
-        id = `${doc.key}|${i + 1}`,
+      const id = `${doc.key}|${i + 1}`,
+        as = this.tinted[i] ? this.shownAs(doc, i) : undefined,
+        // Its label isn't drawn, so nothing can be put in before that.
+        woven = as?.woven && (i !== at || as.woven.toEnd(skip) === skip) ? as.woven : null,
+        source = (woven?.block ?? doc.blocks[i]).text,
         words = i === at ? source.slice(skip) : source;
       if (i < from || !words.trim()) return [];
       // On its label's line it starts small, and it gets back the stars its label opened.
@@ -7553,7 +7640,12 @@ export default class Docs extends View {
               lit: this.comments.marks(t, i),
             }
           : null;
-      const marks = [...this.marksOf(t, i), ...this.found(t, doc, i + 1)]
+      const hits = this.found(t, doc, i + 1),
+        hears = this.selects(doc, HEAD.tldr(i));
+      const marks = [
+        ...this.marksOf(t, i, as && { woven, isOver: !woven }),
+        ...(woven ? hits.map(([from, to, ...how]) => [woven.to(from), woven.toEnd(to), ...how]) : hits),
+      ]
         .map(([from, to, ...how]) => [Math.max(lead.length, from - moved), Math.max(lead.length, to - moved), ...how])
         .filter(([from, to, , look]) => from < to || look?.was);
       const row = div()
@@ -7569,17 +7661,44 @@ export default class Docs extends View {
             marks,
             { size: 14, line: 1.5, font: reading },
             (left) =>
-              markdown(id, neat(text), left, exactly(this.selects(doc, HEAD.tldr(i)), text, neat(text)))
+              markdown(
+                id,
+                neat(text),
+                left,
+                exactly(
+                  woven ? (found, cx) => hears(found && { ...found, text: without(found.text) }, cx) : hears,
+                  text,
+                  neat(text),
+                ),
+              )
                 .selectable(true)
                 .on_link_click((url, cx) => this.openLink(url, doc)(cx)),
-            this.noteOn(t, doc, i, `tldr-${id}`, CARD_SIDE),
+            this.noteOn(t, doc, i, `tldr-${id}`, CARD_SIDE, lookOf(t).card),
           ).map(linkTips(t, `tldr-${id}`, neat(text), saysIn(t, doc))),
         );
-      const gone = this.goneAt(doc, i, true);
+      const gone = this.goneAt(doc, i, true),
+        was = as?.isOver || (as?.woven && !woven) ? (this.was.whole[i] ?? this.was.before[i]) : null;
+      const over = (gone, name, label) =>
+        gonePart(
+          t,
+          `tldr-${id}-${name}`,
+          gone,
+          { column: width - 2 * CARD_SIDE },
+          {
+            wet: this.isWet(i),
+            margin: this.noteRoom,
+            inset: CARD_SIDE,
+            label,
+            fold: this.goneFold(`tldr-${id}-${name}`),
+            draws: (piece, id) =>
+              div()
+                .py(3)
+                .child(markdown(id, neat(piece.text)).selectable(true)),
+          },
+        );
       return [
-        ...(gone
-          ? [gonePart(t, `tldr-${id}`, gone, width - 2 * CARD_SIDE, this.isWet(i), this.noteRoom, CARD_SIDE)]
-          : []),
+        ...(gone ? [over(gone, "over")] : []),
+        ...(was ? [over(was, "was", "Before")] : []),
         div()
           .on_size_change((size) => {
             this.heights.set(`${doc.key}|tldr|${i}`, size.height / (settings().zoom ?? 1));
@@ -7800,8 +7919,8 @@ export default class Docs extends View {
   // of their own under them, so they get no button.
   commented(t, doc, index, across, el, group = null) {
     if (index >= doc.tldr?.at && index < doc.tldr.to) return el; // In the card at the top, with its comments.
-    const block = doc.blocks[index],
-      { column } = across,
+    const { column } = across,
+      block = this.drawnBlock(doc, index),
       [top, bottom] = spaceAround(doc.blocks, index),
       button = !this.answers.at(doc, index, this.asks);
     const { wide, out, full } = block.kind === "image" ? this.pictureBox(doc, index, across) : blockBox(block, across);
@@ -7950,9 +8069,19 @@ export default class Docs extends View {
   isWet(i) {
     return Boolean(this.tinted[i]) && this.seen.wet(this.tinted, i);
   }
-  // A piece's changes as marks behind its words.
-  marksOf(t, i) {
-    return marksIn(t, this.was?.marks[i], this.tinted[i], this.isWet(i), this.doc()?.blocks[i]?.kind === "table");
+  // A piece's changes as marks behind its words, where they are in it as it's drawn. What stands whole over it isn't said again.
+  marksOf(t, i, { woven, isOver } = { woven: null, isOver: false }) {
+    const parts = woven?.parts ?? this.was?.marks[i];
+    return [
+      ...goneMarks(woven?.olds),
+      ...marksIn(
+        t,
+        isOver ? parts?.map((part) => (part.advice ? part : { ...part, was: "" })) : parts,
+        this.tinted[i],
+        this.isWet(i),
+        this.doc()?.blocks[i]?.kind === "table",
+      ),
+    ];
   }
   // What was taken out over a piece, or null. In the card at the top it's what was in there.
   goneAt(doc, i, card = false) {
@@ -7961,27 +8090,45 @@ export default class Docs extends View {
     if (!gone || at === undefined) return card ? null : (gone ?? null);
     return card === (i >= at && i < to) ? gone : null;
   }
-  // How a piece says what it was: in the margin, `inset` further out than its text, or with no room there in a tooltip on its marks.
-  // Called with where those are it gives the notes, and its `over` is for softMarks.
-  noteOn(t, doc, i, id, inset = 0) {
+  // What the margin says of a piece, `inset` further out than its text. Called with where its marks are it gives the notes, its `over` is for
+  // softMarks, on a `page` of that color, and its `weave` for the words of a choice.
+  noteOn(t, doc, i, id, inset = 0, page = t.background) {
     const room = this.noteRoom,
       wet = this.isWet(i);
     const note = (boxes, tall) => {
       if (!room || !this.tinted[i]) return [];
-      const whole = doc.blocks[i].kind === "image" ? null : this.was?.whole[i];
-      if (!this.isNew(i)) return notes(t, id, notesOf(boxes), room, { inset, wet });
-      const label = doc.blocks[i].kind === "image" ? "New picture" : this.was ? "New" : MIXED;
-      // The first of a run of new ones speaks for all of them.
-      return whole
-        ? notes(t, id, [{ y: 0, tall, was: [plain(whole)] }], room, { inset, wet, most: 3 })
-        : this.isBlue(i) && !(this.isBlue(i - 1) && !this.was?.whole[i - 1])
-          ? notes(t, id, [{ y: 0, tall, label }], room, {
-              inset,
-              wet,
-            })
-          : [];
+      const block = doc.blocks[i],
+        // The first of a run of new ones speaks for all of them.
+        leads = this.isBlue(i) && !(this.isBlue(i - 1) && !this.was?.whole[i - 1]?.length),
+        isNew = block.kind === "image" ? "New picture" : this.was ? "New" : MIXED,
+        label = labelOf(this.was, i, block) ?? (leads ? isNew : null);
+      return notes(
+        t,
+        id,
+        [
+          ...(label ? [{ y: 0, tall, label, tip: cameFrom(this.was, i) }] : []),
+          ...(this.isNew(i) ? [] : notesOf(boxes)),
+        ],
+        room,
+        { inset, wet },
+      );
     };
-    return Object.assign(note, { over: room ? undefined : saysBefore(t, id) });
+    return Object.assign(note, { over: overMarks(page), weave: wovenWords });
+  }
+  // What codeBox takes for a block with the lines that went in it.
+  wovenCode(t, doc, index, code, woven, hits) {
+    const { side } = code;
+    return {
+      ...code,
+      step: false, // What was there has to be read, so it's a block.
+      colors: (columns) => this.code.colors.at(woven.block, columns),
+      side: side && { ...side, from: woven.to(side.from), to: woven.toEnd(side.to) },
+      gone: {
+        lines: woven.lines,
+        veil: true,
+        without: { block: doc.blocks[index], code, marks: [...this.marksOf(t, index), ...hits] },
+      },
+    };
   }
   piece(t, doc, block, index, across, cx, group = null) {
     const inCard = (i) => i >= doc.tldr?.at && i < doc.tldr.to;
@@ -8001,8 +8148,11 @@ export default class Docs extends View {
             lit: this.comments.marks(t, index, group?.first),
           }
         : null;
-    const changed = this.marksOf(t, index);
-    const found = this.found(t, doc, index + 1),
+    const as = this.tinted[index] ? this.shownAs(doc, index) : undefined,
+      woven = as?.woven,
+      changed = this.marksOf(t, index, as);
+    const hits = this.found(t, doc, index + 1),
+      found = woven ? hits.map(([from, to, ...how]) => [woven.to(from), woven.toEnd(to), ...how]) : hits,
       onLink = (url, cx) => this.openLink(url, doc)(cx);
     const asked = this.answers.at(doc, index, this.asks),
       within = asked ? null : this.asks.find((q) => index > q.options[0].at && index < q.options.at(-1).at);
@@ -8027,17 +8177,26 @@ export default class Docs extends View {
         marks: [...changed, ...found],
         onLink,
       });
+    const code = block.kind === "code" ? this.codeAt(doc, index) : null,
+      selects = this.selects(doc, index + 1);
+    // One with old words in it is drawn between the same two, so the space around it stays.
+    const [blocks, at] = woven
+      ? [[doc.blocks[index - 1] ?? NO_BLOCK, woven.block, doc.blocks[index + 1] ?? NO_BLOCK], 1]
+      : [doc.blocks, index];
     const drawn = () =>
       drawPiece(
         t,
         id,
-        doc.blocks,
-        index,
+        blocks,
+        at,
         { ...across, height: this.height },
         {
           onLink,
           linkSays: saysIn(t, doc),
-          onSelect: this.selects(doc, index + 1),
+          onSelect: woven
+            ? (found, cx) =>
+                selects(found && { ...found, text: (block.kind === "code" ? withoutRows : without)(found.text) }, cx)
+            : selects,
           fresh,
           marks: changed,
           found,
@@ -8045,7 +8204,7 @@ export default class Docs extends View {
           copy: this.links.at(id, { doc, block }),
           newSince: this.newSince(doc, index),
           says: this.standsAt(t, doc, index),
-          code: block.kind === "code" ? this.codeAt(doc, index) : null,
+          code: woven && code ? this.wovenCode(t, doc, index, code, woven, hits) : code,
           picture: (b) => ({ ...this.imageOf(b, doc, cx), came: this.motion.arrived(`picture-${doc.key}|${b.src}`) }),
           openPicture: (image, cx) => this.openImage(image, cx, { doc, blocks: doc.blocks, index }),
           pressPicture: (bounds) => {
@@ -8068,7 +8227,7 @@ export default class Docs extends View {
                 .absolute()
                 .top(12)
                 .left(0)
-                .children(this.noteOn(t, doc, index, id)(null, 24)),
+                .children(this.noteOn(t, doc, index, id)(null, block.kind === "table" ? 32 : 24)),
             )
         : el;
     return within
@@ -8138,8 +8297,10 @@ export default class Docs extends View {
                 onLink,
                 part,
                 width,
-                (name, inset) =>
-                  marks.some(([, , , look]) => look?.was) ? this.noteOn(t, doc, index, `${id}-${name}`, inset) : null,
+                (name, inset, page) =>
+                  marks.some(([, , , look]) => look?.was)
+                    ? this.noteOn(t, doc, index, `${id}-${name}`, inset, page)
+                    : null,
               ),
             )
             .when(Boolean(note), (e) =>
@@ -8199,9 +8360,8 @@ export default class Docs extends View {
       stays = (piece) =>
         piece >= 1 ? from.blocks[piece - 1]?.text === doc.blocks[piece - 1]?.text : top(from) === top(doc);
     if (from.hash !== doc.hash && ![...parts.keys()].every(stays)) return null;
-    return [...parts]
-      .sort(([a], [b]) => a - b)
-      .map(([, words]) => words.trim())
+    return saidIn(parts)
+      .map((words) => words.trim())
       .filter(Boolean)
       .join("\n");
   }
@@ -8211,13 +8371,10 @@ export default class Docs extends View {
       { hash, parts, at, y } = picked ?? {};
     if (hash !== doc.hash || !at || !this.pane) return null;
     const zoom = settings().zoom ?? 1,
-      words = [...parts]
-        .sort(([a], [b]) => a - b)
-        .map(([, words]) => words)
-        .join(" "),
+      words = saidIn(parts).join(" "),
       copy = this.copies.at(
         `quote-${doc.key}`,
-        quoteLink(words, doc.key, this.sectionOf(doc, Math.min(...parts.keys()) - 1)),
+        quoteLink(words, doc.key, this.sectionOf(doc, seatedWith(doc, Math.min(...parts.keys())))),
       );
     const done = copy.done && picked.copied; // Not when what was copied is the selection before this one.
     if (picked.gone && !(picked.copied ? done : picked.over)) return null;
@@ -8233,13 +8390,15 @@ export default class Docs extends View {
   // has a note of its own, and the title and the dates take none, so with only those it's null.
   takesComment(doc, parts) {
     const at = (piece) =>
-      piece >= 1
-        ? piece - 1
-        : piece === HEAD.verdict || piece === HEAD.label
-          ? VERDICT
-          : piece > HEAD.says
-            ? Math.round(piece * 1e4) - 1
-            : null;
+      isGonePiece(piece)
+        ? null
+        : piece >= 1
+          ? piece - 1
+          : piece === HEAD.verdict || piece === HEAD.label
+            ? VERDICT
+            : piece > HEAD.says
+              ? Math.round(piece * 1e4) - 1
+              : null;
     return (
       [...parts.keys()]
         .sort((a, b) => b - a)
@@ -8632,7 +8791,10 @@ export default class Docs extends View {
       );
     const picked =
       this.picked?.doc.key === doc.key
-        ? [...this.picked.parts.keys()].map((piece) => (piece < 1 ? 0 : seatOf(doc, piece - 1) + 1))
+        ? [...this.picked.parts.keys()].map((piece) => {
+            const at = seatedWith(doc, piece);
+            return at < 0 ? 0 : seatOf(doc, at) + 1;
+          })
         : [];
     const sweeping = this.sweeping?.hash === doc.hash ? this.sweeping.pieces : null;
     const { rows, unseen } = this.pieces.draw(

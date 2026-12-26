@@ -348,6 +348,7 @@ export const PARTS = {
     session: "A doc: go to its session",
     "undo-done": "A doc: undo done",
     highlights: "A doc: show or hide what changed",
+    "*-gone-row": "A doc: open what was taken out",
     "link-*": "A doc: a link",
     "close-doc": "A doc's bar: close it",
     "copy-title-*": "A doc: copy its link",
