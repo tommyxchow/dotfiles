@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, nested, find, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { openDocs } from "../../test/open-docs.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const PLANS = "/fake/home/.claude/plans",
@@ -66,23 +67,13 @@ async function open({ docs: bodies = DOCS, asks = (all) => all, first = "one", w
   cx.spawn = (fn) => {
     fn(cx);
   };
-  const { default: Docs } = await loadMod("tc-docs/main.js"),
-    docs = new Docs();
-  docs.init(null, cx);
-  docs.born = Infinity;
-  docs.pieces.ahead = Infinity;
-  // It starts with the docs it read last, of the test before.
-  const isRead = () =>
-    docs.docs
-      ?.map(({ size }) => size)
-      .sort()
-      .join() ===
+  const docs = await openDocs(cx);
+  assert.deepEqual(
+    docs.docs.map(({ size }) => size).sort(),
     Object.values(files)
       .map((body) => body.length)
-      .sort()
-      .join();
-  for (let i = 0; i < 50 && !isRead(); i++) await settle();
-  assert.ok(isRead());
+      .sort(),
+  );
   // And until when each asked is kept, or one you go past in between counts as asking anew.
   const isNoted = () =>
     docs.docs.every((doc) => !questionsIn(doc).length || host.state.shared["tc.docs.answers"]?.[doc.key]?.asks);

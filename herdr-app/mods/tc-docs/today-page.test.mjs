@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, nested, find, findAll, style, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { openDocs } from "../../test/open-docs.mjs";
 import { withFront } from "../../shared/today-front.js";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -57,12 +58,8 @@ async function open({ files = FILES, terminals = [], days = DAYS } = {}) {
   cx.spawn = (fn) => {
     fn(cx);
   };
-  const { default: Docs } = await loadMod("tc-docs/main.js"),
-    docs = new Docs();
-  docs.init(null, cx);
-  docs.born = Infinity;
-  docs.pieces.ahead = Infinity;
-  for (let i = 0; i < 60 && docs.docs?.length !== Object.keys(files).length; i++) await settle();
+  const docs = await openDocs(cx);
+  assert.equal(docs.docs.length, Object.keys(files).length);
   Object.assign(docs, { width: 1400, height: 2000 });
   docs.onScreen = () => true;
   docs.newDay(cx);
@@ -224,8 +221,7 @@ const paper = `${today()}\n## Worth trying now\n\n- [Open an old order](../nav/p
 const fronted = (front = FRONT, body = paper) => ({ ...FILES, "today/plan.md": withFront(body, front) });
 async function openFront(front, body) {
   const p = await open({ files: fronted(front, body) });
-  // It starts from the docs the test before it had, until its own are read.
-  for (let i = 0; i < 200 && p.docs.doc(TODAY)?.front?.waits !== (front ?? FRONT).waits; i++) await settle();
+  assert.equal(p.docs.doc(TODAY)?.front?.waits, (front ?? FRONT).waits);
   p.docs.show(TODAY, p.cx);
   p.docs.todayFront.at = "day";
   const drawn = () => findAll(p.draw(), (el) => /^front-row-/.test(el.elementId ?? "")),

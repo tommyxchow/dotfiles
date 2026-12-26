@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, nested, find, findAll, style, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { openDocs } from "../../test/open-docs.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const HOME = "/fake/home",
@@ -57,13 +58,8 @@ async function open(more = {}) {
   cx.spawn = (fn) => {
     fn(cx);
   };
-  const { default: Docs } = await loadMod("tc-docs/main.js"),
-    store = await loadMod("tc-docs/store.js"),
-    docs = new Docs();
-  docs.init(null, cx);
-  docs.born = Infinity;
-  docs.pieces.ahead = Infinity;
-  for (let i = 0; i < 60 && docs.docs?.length !== Object.keys(docsHere).length; i++) await settle();
+  const docs = await openDocs(cx),
+    store = await loadMod("tc-docs/store.js");
   assert.equal(docs.docs?.length, Object.keys(docsHere).length);
   Object.assign(docs, { width: 1400, height: 2000 });
   const doc = (title) => docs.docs.find((one) => one.title === title);
