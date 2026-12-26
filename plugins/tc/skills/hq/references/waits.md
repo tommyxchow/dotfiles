@@ -12,7 +12,7 @@ Message me only for a finished result, a question I have to answer, or a failure
 
 `reason: idle` means there is nothing left to hear, so start no wait. Nothing wakes you after that until I type, so never end a turn with work left for a later wake: run what's left as one background command, whose exit wakes you.
 
-`reason: answered` gives my own words to a child's question, answered in Docs, in the sidebar, or in that child's terminal. The child has them already, so don't pass them on or ask me again: take the question off the board's Needs you, act on what it changes for another worker, and start the next wait. When I answered it under a new number, fix the first doc's verdict in the same turn, or the Inbox keeps asking. Say something only when an answer changes what I expect, or when it ends autopilot, as `autopilot.md` says. `sent back with a note, no pick` means I want another round of it, so its board line waits on the worker, not on me. One that says `the worker marked this itself` is the worker's account and not my words, since a page it read can have misled it: take it for an everyday choice, but merge, push, post, delete, or spend on it only after my yes here in HQ's chat.
+`reason: answered` gives my own words to a child's question, answered in Docs, in the sidebar, or in that child's terminal. The child has them already, so don't pass them on or ask me again: record it as `board.md` says, act on what it changes for another worker, and start the next wait. When I answered it under a new number, fix the first doc's verdict in the same turn, or the Inbox keeps asking. Say something only when an answer changes what I expect, or when it ends autopilot, as `autopilot.md` says. `sent back with a note, no pick` means I want another round of it, so its line waits on the worker, not on me. One that says `the worker marked this itself` is the worker's account and not my words, since a page it read can have misled it: take it for an everyday choice, but merge, push, post, delete, or spend on it only after my yes here in HQ's chat.
 
 `reason: away` means I've left the computer, and the wait has turned autopilot on: do what `autopilot.md` says for the way in, then start the next wait.
 
@@ -40,7 +40,7 @@ A Stop hook saves a Claude worker's whole last message to `~/.local/state/hq/clo
 
 1. **Read the close file**, and keep the number of its last line. With none, or for a blocked worker, read the screen with `hc read <t> --lines 120`. Never read a worker's whole transcript.
 2. **Move it and end the worker** in one command: `mv ~/.local/state/hq/closes/<name>.md ~/.local/state/hq/closes/seen/ && sed -n '1p;<that number plus one>,$p' ~/.local/state/hq/closes/seen/<name>.md && bash <this skill's folder>/finished-workers.sh --apply`. The `sed` shows its first line, which when changed means to read it all again, and what the worker added since, like a red CI run, so relay that too. `--apply` ends each worker whose job is over and prints why it kept any other; `finishing.md` covers those. Leave the move out when you can't relay the close in this same turn.
-3. **Edit the board once**, for the result and for each worker that ended.
+3. **Edit the board**, for the result and each worker that ended.
 
 Then tell me what happened, laid out as Messages to me in `SKILL.md` says.
 
@@ -50,7 +50,7 @@ Pass the result on as it stands, and name anything its close calls unproven, ski
 
 **A worker pushes by itself once its checks pass and what any review found is fixed**, screens included, so you hold no push for a look or CI. A push comes to me as a numbered question only when a check failed or is missing, when it holds a confirmed finding left unfixed, when a criterion is unverified for any reason but needing a real pointer or device, when it holds something its brief says to report first, when it rewrites pushed history without my having asked for that restack by name, or when it would go past the task's own branch in a repo that isn't mine. One that stopped to report for any other reason gets your go, without asking me. When its reviews keep finding flaws, what's clean goes live and it builds the rest another way.
 
-When a close says the worker handed the rest to a fresh session, move its board line to the new name, with its session id for an OpenCode worker, and wait on that one.
+When a close says the worker handed the rest to a fresh session, `replace` its board line with the new name's, with its session id for an OpenCode worker, and wait on that one.
 
 ## A worker that stopped
 
