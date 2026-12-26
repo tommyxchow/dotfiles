@@ -10,7 +10,7 @@ import { WORK } from "./shared/home-data.js";
 import { ICON, lookOf, nested } from "./shared/look.js";
 import { opens } from "./shared/saved-picture.js";
 import { quiets, told } from "./shared/tell.js";
-import { stateColor, stateMark } from "./shared/work-states.js";
+import { opened, stateColor, stateMark } from "./shared/work-states.js";
 import { goTo, icon } from "./home-parts.js";
 import { LOOK, LOOK_NAME, LOOK_X, PICTURE_OPENED, SMALL } from "./home-style.js";
 
@@ -171,7 +171,7 @@ export function openedCard(t, agent, view, own, width) {
       ...cardFacts(t, agent, view.cards.asOpened(own, "said", view.looks.said(agent, view.cards.openingOf(own)))),
       doc: view.cards.asOpened(own, "doc", agent.doc),
       leaving: (cx) => view.cards.hide(cx),
-      shows: look(t, address, run()),
+      shows: look(opened(t), address, run()),
       room: wide - CARD_SIDES,
     });
   };

@@ -286,13 +286,14 @@ test("a step that's done has its check before the ring moves on, and turns again
   assert.equal(draw("uat", ["plan", "build", "review"]).turns, undefined);
 });
 
-test("the ring on the steps stands still in a view within a panel", async () => {
+test("the ring on the steps stands still in a view within a panel, and turns in a card that opened there", async () => {
   const { stepLine } = await loadMod("../shared/steps-view.js"),
     { dress } = await loadMod("../shared/look.js");
-  const turns = (motion) =>
+  const { opened } = await loadMod("../shared/work-states.js");
+  const turns = (motion, as = (t) => t) =>
     findAll(
       stepLine(
-        dress({ ...realTheme("tidy-dark"), motion }),
+        as(dress({ ...realTheme("tidy-dark"), motion })),
         "nav",
         stepsOf({ now: "build", done: ["plan"] }),
         "working",
@@ -301,4 +302,16 @@ test("the ring on the steps stands still in a view within a panel", async () => 
     ).length;
   assert.equal(turns({}), 1);
   assert.equal(turns({ own: { list: {} } }), 0);
+  assert.equal(turns({ own: { list: {} } }, opened), 1);
+});
+
+test("the card over an agent turns the ring of its step, though the row it opened on is a view in a view", async () => {
+  const { agentCard } = await loadMod("../shared/agent-card.js"),
+    { dress } = await loadMod("../shared/look.js"),
+    t = dress({ ...realTheme("tidy-dark"), motion: { own: true } }),
+    steps = stepsOf({ now: "build", done: ["plan"] }),
+    card = agentCard(t, { id: "nav", name: "nav", state: "working", now: "working", steps, work: [], did: [] });
+  const line = findAll(card.whole(), (n) => n.elementId?.startsWith("turns-"));
+  assert.equal(line.length, 1);
+  assert.ok(findAll(line[0], (n) => style(n, "spin")).length);
 });

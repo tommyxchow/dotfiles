@@ -134,8 +134,10 @@ export const rowMark = (t, id, still = false) =>
   id === "blocked" ? stateMark(t, id).size(lookOf(t).dot - 2) : stateMark(t, id, still);
 // Whether what turns is cheap where `t` draws. In a view within a panel's own, as a row or a part is (row-views.js), each step has Herdr lay
 // out the whole panel: with Home on screen that took a quarter of a processor core all day (2026-12-24). So it stands still there, and a
-// list that wants it to turn draws it over the row (docs/mods.md, "What a drawing costs").
-export const canTurn = (t) => !t.motion?.own;
+// list that wants it to turn draws it over the row (docs/mods.md, "What a drawing costs"). A card that opened on a row is up only while you point
+// at it, so there it does turn: `opened` is the row's theme for what's in one.
+export const canTurn = (t) => t.isCard === true || !t.motion?.own;
+export const opened = (t) => Object.assign(Object.create(t), { isCard: true });
 // Its mark, for a 14px slot. A finished turn, or anything that passed, is "done" and has a check, and one at rest has none. `still` is for a
 // place where nothing can turn, or that something passes over, since Herdr draws all that spins over everything else. "held" is the ring itself, as it
 // stands while the list that turns it moves (tc-docs/home-rings.js, the Inbox's `turning`).

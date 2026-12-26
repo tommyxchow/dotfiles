@@ -29,7 +29,7 @@ import { projectOf } from "./projects.js";
 import { copyMark, selectable } from "./select.js";
 import { spentLine } from "./spent.js";
 import { namedSteps } from "./steps-view.js";
-import { stateColor, stateMark, stateName, stateWords, stepState, timeSaid } from "./work-states.js";
+import { opened, stateColor, stateMark, stateName, stateWords, stepState, timeSaid } from "./work-states.js";
 import { tipOn } from "./tip.js";
 import { pretty } from "./pretty.js";
 import { lookOf } from "./look.js";
@@ -342,7 +342,8 @@ function docPart(t, { id, name, task, doc, leaving = (_cx) => {} }) {
     );
 }
 
-export function agentCard(t, facts) {
+export function agentCard(theme, facts) {
+  const t = opened(theme); // Or what turns on the row under it would stand still here.
   const {
     id,
     name,
