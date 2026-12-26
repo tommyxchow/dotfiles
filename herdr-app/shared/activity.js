@@ -207,7 +207,7 @@ const FIELDS = {
   answers: (v) => (Array.isArray(v) ? v.map(answer).filter(Boolean) : null),
 };
 
-const CLEANS = Object.entries(FIELDS);
+const CLEANS = new Map(Object.entries(FIELDS));
 // A line as its id, its time, and the fields it names, or null for one that can't be read, like one
 // a full disk cut off.
 function read(words) {
@@ -221,8 +221,9 @@ function read(words) {
     id = oneLine(said?.id);
   if (!id || !Number.isFinite(at)) return null;
   const line = { id, at };
-  for (const [name, clean] of CLEANS) {
-    const value = name in said && clean(said[name]);
+  // By what the line has, since it's a few of the many it can have, and asking for each took a sixth of reading the log.
+  for (const name of Object.keys(said)) {
+    const value = CLEANS.get(name)?.(said[name]);
     if (value) line[name] = value;
   }
   return line;
