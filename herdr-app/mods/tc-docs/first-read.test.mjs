@@ -41,6 +41,10 @@ test("a page that opens while the docs are first read looks for them once a fram
   const { default: Docs } = await loadMod("tc-docs/main.js"),
     [first, second] = [new Docs(), new Docs()];
   first.init(null, cx);
+  // The second would wait for that too, 20 ms at a time, where a slow computer still works out what Activity's log says (`said` in activity-view.js).
+  const { log } = first.activity;
+  for (const until = performance.now() + 10_000; !log.ready && performance.now() < until;) await settle();
+  assert.equal(log.ready, true);
   const { now } = Date;
   t.after(() => (Date.now = now));
   Date.now = () => now() + 600; // Past the moment in which pages share one read.
@@ -48,9 +52,7 @@ test("a page that opens while the docs are first read looks for them once a fram
   second.init(null, its);
   second.active = "~/.claude/plans/report.md";
   for (let i = 0; i < 40; i++) await settle();
-  // Its waits of 20 ms are for something else, like which tab it's in (`readEarly`), and only a slow computer gets to them.
-  const looks = slept.slice(5).filter((ms) => ms !== 20);
-  assert.deepEqual([looks.length > 15, ...new Set(looks)], [true, 16], "and not at each millisecond");
+  assert.deepEqual([slept.length > 20, ...new Set(slept.slice(5))], [true, 16], "and not at each millisecond");
   come[0]();
   for (const until = performance.now() + 4000; !went.length && performance.now() < until;) await settle();
   assert.deepEqual(went[0], ["The report", 1]); // Before its own read of them starts.
