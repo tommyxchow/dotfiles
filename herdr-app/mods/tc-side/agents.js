@@ -109,7 +109,7 @@ import { called } from "./shared/hq.js";
 import { appIcon } from "./shared/app-icon.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
 import { ROW_PX, STEPS_H, endPx, isShipped, markFrom, rowEnd, rowRing, whereIn } from "./shared/steps-view.js";
-import { asksFor } from "./shared/stalls.js";
+import { asksFor, partOf } from "./shared/stalls.js";
 import { staysShut } from "./shared/stays-shut.js";
 import { tipOn } from "./shared/tip.js";
 import { tell, toldKept } from "./shared/tell.js";
@@ -1763,21 +1763,22 @@ export class AgentList {
   // draw, whether or not the rows are drawn after it.
   // `opens` is for the draw that brings the folded sidebar's list up, which stands right beside its counts.
   arrange(cx = null, opens = false) {
-    const all = terminals();
+    const all = terminals(),
+      named = (name, work) => partOf("their order, in tc-side lists", name, work);
     this.cx = cx;
-    const { list, helpers } = this.current(all),
+    const { list, helpers } = named("who there is", () => this.current(all)),
       listed = new Map(list.map((a) => [a.address, a.status]));
     const byPriority = !groupedBySpace(),
       worst = (all) => all.reduce((top, next) => (urgency(next) > urgency(top) ? next : top), null),
       states = (by) =>
         list.map((a) => ({ agent: a, state: by([a.status, ...helpers.get(a.address).map((k) => k.status)]) }));
     const now = Date.now();
-    this.trackAll({ list, helpers }, now);
+    named("what each did", () => this.trackAll({ list, helpers }, now));
     const stands = states(highest),
       top = byPriority ? stands : states(worst);
     const rests = new Set(top.filter(({ state }) => (state ?? "idle") === "idle").map(({ agent }) => agent.address));
     // By space too, where none of it shows, so nothing is left to settle once the list is by priority again.
-    const moved = this.settle(byPriority ? cx : null, stands, helpers, now, opens);
+    const moved = named("their places", () => this.settle(byPriority ? cx : null, stands, helpers, now, opens));
     if (byPriority) {
       if (moved) for (const [address, kids] of this.trees(list, all)) helpers.set(address, kids);
       for (const item of top) {
@@ -1796,11 +1797,15 @@ export class AgentList {
       rest: others.filter((item) => !item.agent.pinned),
     };
     if (byPriority)
-      this.lookFinished(
-        cx,
-        // One that has just gone back to work can still stand among them.
-        live.rest.filter(({ agent, state }) => state === "idle" && rests.has(agent.address)).map((item) => item.agent),
-        helpers,
+      named("which are done with", () =>
+        this.lookFinished(
+          cx,
+          // One that has just gone back to work can still stand among them.
+          live.rest
+            .filter(({ agent, state }) => state === "idle" && rests.has(agent.address))
+            .map((item) => item.agent),
+          helpers,
+        ),
       );
     const counted = new Map(helpers); // As they are now, whatever is held.
     const { leads, rest } = this.asHeld(live, helpers, now),
