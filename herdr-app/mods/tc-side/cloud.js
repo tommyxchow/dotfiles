@@ -8,9 +8,11 @@ import { svg } from "gpui-kit";
 import { window } from "herdr";
 import { warn } from "./tc.js";
 import { agentCard, goalOf } from "./shared/agent-card.js";
+import { asleep } from "./shared/figure.js";
 import { clock, day, dayAt, duration } from "./shared/format.js";
 import { HARNESSES } from "./shared/harness.js";
 import { ICON } from "./shared/look.js";
+import { cardFigure, rowIcon } from "./shared/plays.js";
 import { programMark } from "./shared/program-mark.js";
 import { stepsOf } from "./shared/steps.js";
 import { endPx, rowEnd, rowRing } from "./shared/steps-view.js";
@@ -105,10 +107,17 @@ const sharesOf = (row) =>
       : `This is all Claude shares from ${inPlace(row)}.`;
 
 // The animal it is, as an agent of this computer has, or for another system's, whose program nobody knows, the group's icon.
-export const cloudMark = (t, row) =>
-  row.other
-    ? svg(CLOUD_ICON).size(ICON).flex_none().text_color(t.muted)
-    : programMark(dressedAs(HARNESSES.claude, row.id), ICON);
+// `moving` is where in its move it is (plays.js).
+export const cloudMark = (t, row, moving = (_move) => null) => {
+  if (row.other) return svg(CLOUD_ICON).size(ICON).flex_none().text_color(t.muted);
+  const its = dressedAs(HARNESSES.claude, row.id);
+  return rowIcon(programMark(its, ICON), its.wears, asleep(restOf(row)), moving);
+};
+// `since` is of what was last seen, so it's only how long it rests where that's still so: one nobody knows of isn't asleep.
+const restOf = (row) => {
+  const state = standsNow(row) ?? "idle";
+  return { state, since: isIdle(row) ? (row.since ?? null) : null, finished: null };
+};
 
 // The right end of its name's line, as an agent's row has it (rowEnd). One that's idle has the plain ring an agent's step has at rest.
 export const cloudEnd = (t, row, room, ring) =>
@@ -137,7 +146,7 @@ const sawOf = (row, now) => {
   return seen ? "It pushed since a session last looked" : "Nobody has looked at how it stands yet";
 };
 
-export function cloudCard(t, row, now = Date.now()) {
+export function cloudCard(t, row, now = Date.now(), moving = (_move) => null) {
   const { id, name, goal, repo, branch, started, push, pr, note } = row,
     { steps, now: at } = endOf(row),
     title = push && bare(push.title),
@@ -150,6 +159,9 @@ export function cloudCard(t, row, now = Date.now()) {
     id,
     name,
     icon: cloudMark(t, row),
+    figure: row.other
+      ? null
+      : cardFigure(t, { ...restOf(row), wears: dressedAs(HARNESSES.claude, row.id).wears }, moving),
     state: standsNow(row, now) ?? "idle",
     when: sawOf(row, now),
     task: goal || null,

@@ -627,7 +627,7 @@ export class Sections {
             div()
               .flex_none()
               .when(isIdle, (e) => e.opacity(IDLE))
-              .child(cloudMark(t, row)),
+              .child(cloudMark(t, row, this.cards.moving(id))),
           )
           .child(
             h_flex()
@@ -667,7 +667,7 @@ export class Sections {
     return div()
       .id(`work-row-${row.id}`)
       .flex_none()
-      .child(this.cards.card(id, t, el, () => cloudCard(t, row), { beside: true }));
+      .child(this.cards.card(id, t, el, () => cloudCard(t, row, Date.now(), this.cards.moving(id)), { beside: true }));
   }
 
   // Every failure there's a card for, to know why before one is opened: the rows', and today's in the log.

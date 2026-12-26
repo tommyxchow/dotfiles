@@ -9,11 +9,13 @@
 
 import { div } from "gpui-kit";
 import { MOVES, frameOf, stillOf } from "./shared/animal-moves.js";
+import { CELL, animal } from "./shared/animals.js";
 import { bodyOf, dressed, poseOf, zs } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
 import { HELD, isStill } from "./shared/motion.js";
 import { CHECKED_MS } from "./shared/steps-view.js";
 import { lookOf } from "./shared/look.js";
+import { moveOf, unseen } from "./shared/plays.js";
 import { lengthOf } from "./shared/ship-times.js";
 
 const LONG = 3 * 3_600_000,
@@ -83,8 +85,13 @@ function works(t, { animal }, step, id, drawn) {
     ]);
 }
 
-// `body()` draws its icon as it is, `size` its square, `id` its own on this page, `card` its card's, and `turn` its place among them. `step` is the one its work is at, by its id, or null.
-export function character(t, agent, body, { size, id, card, turn, entries, arrived = true, step = null }) {
+// `body()` draws its icon as it is, `size` its square, `id` its own on this page, `card` its card's, `turn` its place among them, and `moving` says where in its move it is. `step` is the one its work is at, by its id, or null.
+export function character(
+  t,
+  agent,
+  body,
+  { size, id, card, turn, entries, arrived = true, step = null, moving = (_move) => null },
+) {
   const who = bodyOf(agent),
     faced = Boolean(who),
     box = div().relative().size(size).flex_none(),
@@ -102,13 +109,24 @@ export function character(t, agent, body, { size, id, card, turn, entries, arriv
       }) ?? HELD,
     sleeps = does === "nap",
     cheers = !sleeps && pace !== HELD;
+  // Its own move, once, as the card you rest on it for comes up (shared/plays.js). Asleep it only opens an eye, as it does the moment you point at it.
+  const frame = moving(moveOf(who?.animal, sleeps));
   if (sleeps) {
     const peeks = Boolean(t.motion?.has(card) || t.motion?.has(`${card}-lift`));
     return box
       .child(faced ? drawn(peeks ? "peek" : "nap") : body())
       .children(peeks ? [] : zs(size, today, lookOf(t).faint));
   }
-  if (!cheers) return box.child(faced ? stands() : body());
+  if (!cheers && frame?.as)
+    return box.child(
+      div()
+        .absolute()
+        .left(CELL * frame.on)
+        .top(-CELL * frame.up)
+        .size(size)
+        .child(animal(who.animal, frame.as, size, today)),
+    );
+  if (!cheers) return box.child(faced ? stands() : body()).children(unseen(who?.animal, frame, size, today));
   // Its other poses and what it hops in are there from one draw before the hop, as those of its work are.
   const hops = t.motion.here?.(`hops-${id}`) ?? true;
   const late = AFTER_WALK + (CHEERS === "all" ? turn * APART : 0),

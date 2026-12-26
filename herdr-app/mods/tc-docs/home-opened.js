@@ -168,7 +168,12 @@ export function openedCard(t, agent, view, own, width) {
     const agent = now();
     view.cards.heard = quiets();
     return agentCard(t, {
-      ...cardFacts(t, agent, view.cards.asOpened(own, "said", view.looks.said(agent, view.cards.openingOf(own)))),
+      ...cardFacts(
+        t,
+        agent,
+        view.cards.asOpened(own, "said", view.looks.said(agent, view.cards.openingOf(own))),
+        view.cards.moving(own),
+      ),
       doc: view.cards.asOpened(own, "doc", agent.doc),
       leaving: (cx) => view.cards.hide(cx),
       shows: look(opened(t), address, run()),

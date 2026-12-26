@@ -1,8 +1,9 @@
 // What a card about one agent says, in the order it's asked: what it's for, what it's doing now, how far it got, then
 // what it said last, what it did lately and how full it is. The sidebar's rows open it on hover, and the Home
 // page's cards are made of the same parts. `facts` is plain data, so any view can fill it in:
-// { id, name, icon, state, says, task, note, steps, time, now, work: [{ icon, color, says, code, counts, url, change }], doing, said, model, context: { percent, says, high },
+// { id, name, icon, figure, state, says, task, note, steps, time, now, work: [{ icon, color, says, code, counts, url, change }], doing, said, model, context: { percent, says, high },
 //   did: [{ id, icon, title, at }] }, and every one but `id` and `name` can be missing.
+// `figure` is its animal, larger, which stands in place of the icon (plays.js).
 // `doc` is the one doc its work is written up in, { path, title, says, at }: `says` is where it stands there and `at` when it was saved. A press opens it, after `leaving(cx)`, which takes the card down.
 // `code` is the end of what `says` says that's typed as it is, like a branch. `counts` are the lines a change has, drawn before what `says` of them, and `change` what a press on the line shows (open-changes.js), after `leaving(cx)`. `task` is what it's for, `time` which step it's at, since when and for how long, `note` a quiet line under the name, like whose work it is, with the sessions it names in `who` (session-line.js), and `shows` an element of the view's own.
 // `footnote` is one quiet line under all of it, like why it says no more.
@@ -29,6 +30,7 @@ import { projectOf } from "./projects.js";
 import { copyMark, selectable } from "./select.js";
 import { spentLine } from "./spent.js";
 import { namedSteps } from "./steps-view.js";
+import { cardFigure } from "./plays.js";
 import { opened, stateColor, stateMark, stateName, stateWords, stepState, timeSaid } from "./work-states.js";
 import { tipOn } from "./tip.js";
 import { pretty } from "./pretty.js";
@@ -83,10 +85,12 @@ export const cardFacts = (
     quiet,
   },
   said,
+  moving = (_move) => null, // What `cards.moving(id)` gives, for the animal to do its move as the card comes up.
 ) => ({
   id: address,
   name,
   icon: app && appIcon(dressedAs(app, address), ICON, t),
+  figure: app && cardFigure(t, { wears: dressedAs(app, address).wears, state, since, shippedAt }, moving),
   state,
   ...stands(state, { since, worked, shippedAt, quiet: state === "working" ? quiet : "" }),
   task,
@@ -119,18 +123,30 @@ export const goalOf = ({ task, name }) =>
 // In a card that opens, `picks` lets the words be selected, and its project is always said, since the row it opens from can leave that out. A card on the page is one button, which that would take the press from.
 export function cardHead(
   t,
-  { id, name, icon, state = null, says = null, when = null, task = null, note = null, who = [], steps = null },
+  {
+    id,
+    name,
+    icon,
+    figure = null,
+    state = null,
+    says = null,
+    when = null,
+    task = null,
+    note = null,
+    who = [],
+    steps = null,
+  },
   picks = false,
 ) {
   // The steps under it have its mark on the one it's at, and one agent has one ring on a card too.
   const mark = steps ? null : stateMark(t, state);
   const goal = goalOf({ task, name }),
-    column = icon ? COLUMN : 0,
+    column = icon && !figure ? COLUMN : 0,
     { lead, quiet, isTurned } = namesOf(name, id),
     beside = besides(isTurned ? null : quiet, picks ? projectOf({ address: id, name }) : null, true),
     under = isTurned ? (goal ?? quiet) : goal,
     words = (what, said, color) => (picks ? selectable(`card-${what}-${id}`, said, color) : pretty(said));
-  return v_flex()
+  const all = v_flex()
     .id(`card-head-${id}`)
     .gap(2)
     .child(
@@ -138,7 +154,7 @@ export function cardHead(
         .gap(GAP)
         .items_start()
         // By the first line of a name that takes a few.
-        .when(Boolean(icon), (el) => el.child(onLine(icon)))
+        .when(column > 0, (el) => el.child(onLine(icon)))
         .child(
           div()
             .flex_1()
@@ -203,6 +219,8 @@ export function cardHead(
           .child(who.length ? namedLines(t, note, who) : words("note", note, t.muted)),
       ),
     );
+  // Its words stand beside the animal, however many lines they take.
+  return figure ? h_flex().gap(GAP).items_center().child(figure).child(all.flex_1().min_w(0)) : all;
 }
 
 export const cardMeter = (t, { id, context, model }) =>

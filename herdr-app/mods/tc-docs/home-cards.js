@@ -121,6 +121,7 @@ function walk(t, agent, room, view) {
                   entries: view.log.entries,
                   step: steps?.[at]?.id ?? null,
                   arrived: at === (steps?.length ?? 1) - 1,
+                  moving: view.cards.moving(`home-${address}`),
                 }),
                 says("step", !ahead),
               ]

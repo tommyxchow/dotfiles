@@ -110,6 +110,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   reported last (`reporterOf` in `figure.js`). Beside a name it's its face alone, since a long body is a line at 14.
   One of Claude's in the cloud is one of them too, by its row's id in place of an address, and no agent here is ever the same one (`elsewhere` in `agents.js`). It has no terminal for the label, so
   `cloud.js` keeps which it is (`cloud.animals`). It doesn't walk the hills, where everyone goes by what a terminal here says.
+- **Resting on an agent has its animal do its move once**, on the row and on the larger one in the card that opens (`shared/plays.js`). The row's `HoverCards` starts it as the card
+  comes up, and with one up already only where the pointer rests as long as for a first card. There's a timer only while it plays, one draw of that row for each drawing that
+  differs. A new kind of row says which move it has with `rowIcon` and `cards.moving(id)`, and a card with `cardFigure`. One asleep only opens an eye, and with less motion asked for none moves.
 - **How an animal is drawn** is in `shared/animals.js`, from its drawings in `tc-docs`: `animal-lion-14.svg` beside a name, and `stands`, `naps`,
   `peeks`, `looks`, `calls` and `ghost` for Home and the hills, which also have `steps`, those that look to the `-left` and the frames of its moves. Each is told by its outline and one part drawn larger than life, like a mane or a horn, since that's
   all that's left of it at 14. One of the sea has its patch of water or its floe in every drawing, so it never stands on grass. `program-mark.test.mjs` holds them to whole pixels, an edge that shows on a dark and a light window, no two alike, and no color near a state's, and `town.test.mjs` to standing out from the grass of every hour and season, which the thin dark edge around each is for.

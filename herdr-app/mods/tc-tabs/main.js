@@ -384,7 +384,7 @@ export default class Tabs extends View {
     const found = [...(told(TAB_AGENTS) ?? []), ...(told(STOPPED) ?? [])].find((one) => one.address === agent.address),
       known = this.cards.asOpened(id, "known", Boolean(found)) ? found : null;
     return agentCard(t, {
-      ...cardFacts(t, known ?? { ...agent, state: state ?? "idle" }),
+      ...cardFacts(t, known ?? { ...agent, state: state ?? "idle" }, undefined, this.cards.moving(id)),
       doc: this.cards.asOpened(id, "doc", known?.doc ?? null),
       leaving: (cx) => this.cards.hide(cx),
       note: others.length ? `Also here: ${others.join(", ")}` : null,
