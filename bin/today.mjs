@@ -30,7 +30,9 @@ const PARTS = [
   { name: "When you have a few minutes" },
   { name: "What I'd do tomorrow" },
   { name: "Went live", of: "live", most: 3, where: "are in Activity" },
+  { name: "Yesterday", of: "before" }, // Its recap (activity.js), once it has one.
 ];
+const LISTED = PARTS.findIndex(({ of }) => of === "live");
 const HERS = 3, // How many lines a part of HQ's has at most, so all of it fits on one screen,
   SUMS_UP = 4, // and the TL;DR,
   LONG = 200; // and how long one is.
@@ -89,7 +91,7 @@ function split(text) {
 function joined({ title, verdict, lead, parts }) {
   const order = (name) => {
     const at = PARTS.findIndex((part) => sameName(name, part.name));
-    return at < 0 ? PARTS.length - 1.5 : at; // One HQ wrote by hand under a name of its own goes over what went live.
+    return at < 0 ? LISTED - 0.5 : at; // One HQ wrote by hand under a name of its own goes over what went live.
   };
   return `${[
     `# ${title}`,
@@ -150,8 +152,12 @@ function listOf(all, { most, where }) {
   ].join("\n");
 }
 
+// What a day was, as its recap in the log has it.
+const told = ({ theme, happened }) =>
+  [`**${literal(theme)}**`, happened && literal(happened)].filter(Boolean).join("\n\n");
+
 // The page with what's true `now`, from the page as it is. `facts` are { waits, working, live }, each [{ title, link }] with what matters most
-// first. HQ's words stay as they are for as long as the day does. `saved` is when the page was, for one whose title has no date.
+// first, and `before`, the recap of the day before, or none. HQ's words stay as they are for as long as the day does. `saved` is when the page was, for one whose title has no date.
 export function filled(text, facts, now, saved = now) {
   const day = theDay(now),
     was = pageDay(text, saved) === day ? split(text) : { lead: "", parts: [] };
@@ -161,7 +167,10 @@ export function filled(text, facts, now, saved = now) {
     lead: was.lead || UNWRITTEN,
     parts: [
       ...was.parts.filter(({ name }) => !partOf(name)?.of),
-      ...PARTS.filter(({ of }) => of).map((part) => ({ name: part.name, body: listOf(facts[part.of], part) })),
+      ...PARTS.filter(({ of }) => of).map((part) => ({
+        name: part.name,
+        body: part.most ? listOf(facts[part.of], part) : facts[part.of] ? told(facts[part.of]) : "",
+      })),
     ],
   });
 }
@@ -327,6 +336,17 @@ export function keptOf(history, day, copies) {
   const its = allKept(history, copies).get(day);
   return its ? textOf(history, its) : "";
 }
+function withRecap(text, recap) {
+  // One that leads to a story in Activity is only its words, since a doc can't open that.
+  const lights = (recap.highlights ?? []).map(({ says, link }) =>
+    /[/\\]/.test(link) ? `- [${literal(says)}](${address(link)})` : `- ${literal(says)}`,
+  );
+  return joined({
+    ...split(text),
+    verdict: VERDICT.exec(text)?.[0],
+    lead: [`**${TLDR}**`, told(recap), lights.join("\n")].filter(Boolean).join("\n\n"),
+  });
+}
 const textOf = (history, { commit, file }) =>
   file ? fs.readFileSync(file, "utf8") : git(history, ["show", `${commit}:${PAGE}`]);
 // Every day by its name, as { commit, at } or { file, at }: the last version its title was on, or its copy when that's newer.
@@ -377,9 +397,10 @@ function versions(history) {
   return all;
 }
 // Writes one of those where Docs can open it, and says where. It isn't Today, so its title is the day's alone, and its links, which are from
-// the page's own `folder`, say the whole way.
-export function writeDay(history, { day, title, ...its }, into, folder) {
-  const text = textOf(history, its),
+// the page's own `folder`, say the whole way. Its `recap` stands where what HQ said of it as it went did, so a day is told in one way everywhere.
+export function writeDay(history, { day, title, ...its }, into, folder, recap = null) {
+  const was = textOf(history, its),
+    text = recap ? withRecap(was, recap) : was,
     file = path.join(into, `${day}.md`),
     from = folder.replaceAll("\\", "/");
   fs.mkdirSync(into, { recursive: true });

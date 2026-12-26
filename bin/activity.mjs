@@ -1531,6 +1531,7 @@ function factsNow(now) {
       .filter(({ kind, at }) => kind === "shipped" && at >= began)
       .toSorted((a, b) => (b.asks.length > 0) - (a.asks.length > 0) || b.at - a.at)
       .map(({ title }) => ({ title })),
+    before: summariesOf(lines, now).get(theDay(now - 24 * 60 * 60_000))?.recap,
   };
 }
 const slashed = (file) => file.replaceAll("\\", "/");
@@ -1590,7 +1591,8 @@ function today(args, now = Date.now()) {
     const day = dayAsked([values.day]),
       its = daysKept(HISTORY(), now, COPIES()).find((one) => one.day === day);
     if (!its) throw new Error(`there is no Today from ${day}`);
-    return console.log(slashed(writeDay(HISTORY(), its, stateDir("today"), path.dirname(todayFile()))));
+    const { recap } = summariesOf(linesIn(dayTexts(logDir())), now).get(day) ?? {};
+    return console.log(slashed(writeDay(HISTORY(), its, stateDir("today"), path.dirname(todayFile()), recap)));
   }
   if (isTrial()) return;
   if (!words) {
