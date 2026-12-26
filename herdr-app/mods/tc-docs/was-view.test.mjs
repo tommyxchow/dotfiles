@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { find, loadMod, text, theme } from "../../test/fake-host.mjs";
+import { find, findAll, loadMod, text, theme } from "../../test/fake-host.mjs";
 
 const {
     Seen,
@@ -18,6 +18,7 @@ const {
     labelOf,
     marksIn,
     noteRoom,
+    notes,
     shownAs,
     wovenWords,
   } = await loadMod("tc-docs/was-view.js"),
@@ -392,6 +393,18 @@ test("without a place, a copy goes by what the old words were", () => {
   assert.equal(live({ text: "Five \u200aSeven beds need water today." }, five).text, "Seven beds need water today.");
   assert.equal(live({ text: "40 \u200a$45 now and \u200a$50 \u200a$55 later." }, pay).text, "$45 now and $55 later.");
   assert.equal(live({ text: "Pay \u200a$40 \u200a$45 now" }, pay).text, "Pay $45 now");
+});
+
+test("a name in the margin points to where a piece went, and an open fold says how to close it", () => {
+  const arrow = (label) =>
+    findAll(notes(t, "n", [{ y: 0, tall: 20, label, tip: null }], 200)[0], (n) => n.kind === "svg")[0]?.arg;
+  assert.match(arrow("Moved up"), /arrow-up\.svg/);
+  assert.match(arrow("Moved down"), /arrow-down\.svg/);
+  assert.equal(arrow("Moved"), undefined);
+  const gone = Array.from({ length: 20 }, (_, i) => p(`- Seed packet ${i}`)),
+    said = (open) => text(gonePart(t, "f", gone, { column: 700 }, { margin: 200, fold: { open, press() {} } }));
+  assert.ok(said(true).includes("Hide"));
+  assert.ok(!said(false).includes("Hide"));
 });
 
 test("a line taken out of a nested list stands where it was, however the list is set in", () => {
