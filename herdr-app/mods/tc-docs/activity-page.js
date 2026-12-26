@@ -57,9 +57,10 @@ import { TEXT, ROW, ICON, WORDS_TALL, lookOf } from "./shared/look.js";
 import { ROWS, bar, block, fainter } from "./shared/skeleton.js";
 import { Waits } from "./shared/waits.js";
 import { saysIn } from "./shared/link-says.js";
+import { foldedSmall, isSmall, smallSays } from "./shared/small.js";
 import { divided, isNews, lineDay, look, newestOf, since } from "./shared/new-since.js";
 import { quoted } from "./shared/notice.js";
-import { NO_FILL, lit, more } from "./shared/motion.js";
+import { NO_FILL, foldArrow, lit, more } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { dayWords, has, searchWords } from "./docs.js";
 import { clock, count, daysAgo, longDay, momentTip } from "./shared/format.js";
@@ -206,8 +207,10 @@ const asEntry = (tale, main = mainOf(tale)) => ({
   ],
 });
 const rowPart = (row) => ({ key: `entry-${(isStory(row) && alone(row)?.id) || row.id}`, row, lined: true });
-// A line under a day's heading: a story or an entry, a place's name, or what it folds away.
-const isRow = (part) => Boolean(part?.row || part?.place || part?.folded);
+// A line under a day's heading: a story or an entry, a place's name, what it folds away, or the day's small things.
+const isRow = (part) => Boolean(part?.row || part?.place || part?.folded || part?.small);
+
+const smallsIn = (stories) => smallSays(stories); // One for each row it opens to.
 
 export class ActivityPage {
   constructor(cx) {
@@ -378,9 +381,7 @@ export class ActivityPage {
     const among = !isStory(entry) && kind === entry.kind && this.isListed(entry) ? kind : null;
     const story = !among && this.told().stories.find((one) => holds(one, id));
     if (story) {
-      const those = this.ours(this.told().stories).filter((one) => one.day === story.day),
-        place = placesOf(those).find(({ stories }) => stories.includes(story))?.name;
-      if (place) this.wide.add(wideOf({ day: story.day, place }));
+      this.unfold(story);
     }
     this.dayAt = this.asDay((story || entry).at);
     this.pick(among);
@@ -728,13 +729,27 @@ export class ActivityPage {
     if (its) this.toStory(its, cx);
     else this.follow(link, docs, cx);
   }
+  // So its row is there: what its place folds away, or its day's small things.
+  unfold(story) {
+    const those = this.ours(this.told().stories).filter(({ day }) => day === story.day),
+      place = placesOf(those).find(({ stories }) => stories.includes(story))?.name;
+    if (place) this.wide.add(wideOf({ day: story.day, place }));
+    if (this.isSmall(story)) this.wide.add(`small-${story.day}`);
+  }
+  // A story that's only small things you asked for, with nothing that came of them but the answer.
+  isSmall(row) {
+    return (
+      isStory(row) &&
+      row.asks.length > 0 &&
+      !row.entries.length &&
+      !row.decisions.length &&
+      row.asks.every((ask) => isSmall(ask, this.log.entries))
+    );
+  }
   toStory(story, cx) {
     this.latest();
     this.dayAt = this.asDay(story.at);
-    const place = placesOf(this.ours(this.told().stories).filter(({ day }) => day === story.day)).find(({ stories }) =>
-      stories.includes(story),
-    )?.name;
-    if (place) this.wide.add(wideOf({ day: story.day, place }));
+    this.unfold(story);
     this.pick(null);
     this.open(story.id);
     this.scrollTo = story.id;
@@ -823,7 +838,7 @@ export class ActivityPage {
       return [
         ...(searching ? [{ key: `day-${day}`, day: those[0].at, many: kind ? those.length : 0 }] : []),
         ...(day === lined ? [...fresh.map(rowPart), { key: `since-${line}`, since: line }] : []),
-        ...(byStory && some.length >= BUSY ? this.placed(day, some) : some.map(rowPart)),
+        ...(byStory ? this.quieted(day, some) : some.map(rowPart)),
       ];
     });
     const words = byStory ? this.saysOf(on, today) : null,
@@ -882,6 +897,16 @@ export class ActivityPage {
         some[0].at,
       ),
     );
+  }
+  // A day's stories, with its small things as one line at their end.
+  quieted(day, stories) {
+    const rows = foldedSmall(day, stories, (row) => this.isSmall(row)),
+      fold = rows.at(-1)?.small ? rows.pop() : null;
+    return [
+      ...(rows.length >= BUSY ? this.placed(day, rows) : rows.map(rowPart)),
+      ...(fold ? [{ key: fold.id, small: fold.small }] : []),
+      ...(fold && this.wide.has(fold.id) ? fold.small.map(rowPart) : []),
+    ];
   }
   // A busy day's stories under their places, each with its first few until the rest are asked for.
   placed(day, stories) {
@@ -1114,26 +1139,28 @@ export class ActivityPage {
           ? placeHead(t, part.place, column)
           : part.folded
             ? this.folded(t, part.folded, column)
-            : part.day
-              ? this.day(t, part, column)
-              : part.none
-                ? this.none(t, part.none, cx)
-                : part.since
-                  ? sinceLine(t, part.since, { size: ROW_TEXT, gap: GAP })
-                      .w(column)
-                      .h(LINE + 2 * ROW_PAD)
-                  : part.summary
-                    ? part.summary.recap
-                      ? dayRecap(
-                          t,
-                          part.summary.recap,
-                          { column, time: tight ? 0 : TIME, day: part.summary.day },
-                          (one, cx) => this.toHighlight(one, docs, cx),
-                        )
-                      : dayHeadline(t, part.summary, column)
-                    : part.key === "head"
-                      ? head()
-                      : end();
+            : part.small
+              ? this.smalls(t, part, column)
+              : part.day
+                ? this.day(t, part, column)
+                : part.none
+                  ? this.none(t, part.none, cx)
+                  : part.since
+                    ? sinceLine(t, part.since, { size: ROW_TEXT, gap: GAP })
+                        .w(column)
+                        .h(LINE + 2 * ROW_PAD)
+                    : part.summary
+                      ? part.summary.recap
+                        ? dayRecap(
+                            t,
+                            part.summary.recap,
+                            { column, time: tight ? 0 : TIME, day: part.summary.day },
+                            (one, cx) => this.toHighlight(one, docs, cx),
+                          )
+                        : dayHeadline(t, part.summary, column)
+                      : part.key === "head"
+                        ? head()
+                        : end();
     const list = this.near(
       t,
       scroll,
@@ -1319,9 +1346,9 @@ export class ActivityPage {
     const { parts } = this.listed(),
       list = [];
     // What a row's looks come from, or null for the open one, whose copy button changes by itself.
-    const look = ({ key, row, last, place, folded, heading, slim }) =>
+    const look = ({ key, row, last, place, folded, small, heading, slim }) =>
       !row
-        ? [key, place?.many, folded?.all && folded.says].join("|")
+        ? [key, place?.many, folded?.all && folded.says, small && [this.wide.has(key), smallsIn(small).names]].join("|")
         : this.isOpen(row)
           ? null
           : [
@@ -1486,6 +1513,35 @@ export class ActivityPage {
           ),
         ),
       );
+  }
+  smalls(t, { key, small }, column) {
+    const isOpen = this.wide.has(key),
+      id = `activity-${key}`,
+      { title, names } = smallsIn(small);
+    return lit(t, id, h_flex(), { press: t.selected })
+      .w(column + 2 * PAD)
+      .ml(-PAD)
+      .px(PAD)
+      .h(LINE + 2 * ROW_PAD)
+      .gap(GAP)
+      .items_center()
+      .cursor_pointer()
+      .on_click(() =>
+        this.onPage((cx) => {
+          if (isOpen) this.wide.delete(key);
+          else this.wide.add(key);
+          cx.notify();
+        }),
+      )
+      .child(
+        div()
+          .w(ICON)
+          .flex_none()
+          .text_color(t.dim)
+          .child(foldArrow(t, id, isOpen)),
+      )
+      .child(div().flex_none().text_size(ROW_TEXT).text_color(t.muted).child(title))
+      .children(isOpen ? [] : [div().min_w(0).truncate().text_size(TEXT).text_color(t.dim).child(names)]);
   }
   isOpen(row) {
     return Boolean(this.opened) && (isStory(row) ? holds(row, this.opened) : row.id === this.opened);

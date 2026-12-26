@@ -2387,7 +2387,61 @@ test("a closed request is one line, and one that needs you says what to do witho
   assert.match(row(2), /^Ask 2Nav\d+:\d\d[ap]m$/, "its heading says the rest");
   page.click("asked-group-finished");
   assert.match(row(3), /^Ask 3Not doing/);
-  assert.match(row(4), /^Ask 4Answered/);
+  assert.match(row(4), /^Ask 4Yes\d/, "a small one says its answer");
+});
+
+test("a day's small things are one quiet line at its end in Finished, which opens to each with what came of it", async () => {
+  const page = await mod({
+      ...shared(CLEAR, work()),
+      localStorage: LOOKED,
+      asked: [
+        want(1, "done", 26 * HOUR, {
+          title: "Make the USB drive work",
+          more: "It's FAT32 now. The car reads it.",
+          by: "usb",
+        }),
+        want(2, "live", 27 * HOUR),
+        want(3, "answered", 28 * HOUR, { title: "Can oat milk be frozen?", more: "Yes, for six months." }),
+        want(4, "done", 29 * HOUR, { title: "Free up some disk space" }),
+        want(5, "done", 30 * HOUR, { links: ["https://example.com/doc"] }),
+        want(6, "done", 100 * HOUR, { title: "Rename the photos" }),
+      ],
+      height: 2100,
+    }),
+    line = () =>
+      findAll(page.at("section-asked"), (n) => /^asked-small-[-\d]+$/.test(n.elementId ?? "")).map((n) => n.elementId);
+  assert.match(text(page.at("asked-group-finished")), /Finished6/, "each of them counts");
+  page.click("asked-group-finished");
+  assert.deepEqual(titles(page), [2, 5, 6], "one alone on its day has its own row");
+  assert.match(text(page.at("asked-6")), /^Rename the photosDone/);
+  const [id, ...others] = line();
+  assert.deepEqual(others, []);
+  assert.equal(
+    text(page.at(id)),
+    "3 small thingsMake the USB drive work · Can oat milk be frozen? · Free up some disk space",
+  );
+  page.click(id);
+  assert.deepEqual(titles(page), [2, 5, 1, 3, 4, 6]);
+  assert.match(text(page.at("asked-1")), /^Make the USB drive workIt's FAT32 now\d/);
+  assert.match(text(page.at("asked-3")), /^Can oat milk be frozen\?Yes, for six months\d/);
+  page.click("asked-1");
+  assert.match(text(page.at("asked-1")), /The car reads it/, "a press opens it like any other");
+  page.click(id);
+  page.it.views.views.get("asked").motion.folds.clear(); // It has folded away.
+  assert.deepEqual(titles(page), [2, 5, 6]);
+  page.click(id);
+  assert.doesNotMatch(text(page.at("asked-1")), /The car reads it/, "and it's shut with the line");
+});
+
+test("a small thing that's news has a row of its own until you've seen it", async () => {
+  const page = await mod({
+    ...shared(CLEAR, work()),
+    localStorage: LOOKED,
+    asked: [1, 2, 3].map((n) => want(n, "answered", 60_000 * n, { more: "Yes." })),
+    height: 2100,
+  });
+  assert.deepEqual(titles(page), [1, 2, 3]);
+  assert.match(text(page.at("asked-1")), /Answered/);
 });
 
 test("a request far down an opened group works as one at its top does", async () => {

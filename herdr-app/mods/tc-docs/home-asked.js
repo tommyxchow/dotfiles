@@ -12,7 +12,7 @@ import { entryMenu, running } from "./shared/activity-view.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { capital, isHq } from "./shared/decision.js";
 import { openActivity } from "./shared/docs-open.js";
-import { waitsFor } from "./shared/activity.js";
+import { dayOf as dateOf, waitsFor } from "./shared/activity.js";
 import { clock, day, daysAgo } from "./shared/format.js";
 import { called } from "./shared/hq.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
@@ -22,6 +22,7 @@ import { foldArrow, putOut, shy, windowTall } from "./shared/motion.js";
 import { headColor, stateMark } from "./shared/work-states.js";
 import { placeOf } from "./shared/projects.js";
 import { rowsIn } from "./shared/row-views.js";
+import { answerOf, foldedSmall, isSmall, smallSays } from "./shared/small.js";
 import { asksFor } from "./shared/stalls.js";
 import { staysShut } from "./shared/stays-shut.js";
 import {
@@ -111,6 +112,7 @@ const standIn = (t, state, isOver) =>
 // how many it shows by itself, `next` how many more a press adds, a few at a time, since a list of hundreds takes too long to draw while the pointer moves over it, and
 // `news` whether one that isn't shown is new and unread.
 // A group starts open when it needs you, holds something you haven't seen, or is at work now, and then with no more than that. Otherwise it's closed to its name and count.
+// A day's small things are one of its rows, { small }, by `isQuiet`.
 // `hand` is what you opened or closed yourself (`ByHand`), and `firsts` how many each group that starts open shows.
 const ENDED = "finished",
   STEP = 20;
@@ -188,7 +190,7 @@ const isOver = ({ open, at, had }, all, starts, looked) =>
         starts.map((ask) => keyIn(ask, looked)),
       );
 
-export function askedIn(asks, { looked, atWork = null }, firsts, hand = new Map(), now = Date.now()) {
+export function askedIn(asks, { looked, atWork = null, isQuiet = null }, firsts, hand = new Map(), now = Date.now()) {
   const late = (a, b) => b.at - a.at,
     isNew = (ask) => !ask.ship && looked.isNew(ask),
     // A heading takes about a row's room, so an open group never holds back just one.
@@ -205,7 +207,8 @@ export function askedIn(asks, { looked, atWork = null }, firsts, hand = new Map(
   return GROUPS.map((group) => {
     const { news, rest, waits, later } = under.get(group.id),
       isOpen = (ask) => !ask.settled,
-      leads = [...news.sort(late), ...(group.id === ENDED ? rest.sort((a, b) => b.went - a.went) : rest)],
+      leads = [...news.sort(late), ...(group.id === ENDED ? endedIn(rest, isQuiet) : rest)],
+      each = [...news, ...rest, ...waits, ...later],
       all = [
         ...leads,
         ...waits.sort((a, b) => isNews(b, looked) - isNews(a, looked)),
@@ -219,10 +222,10 @@ export function askedIn(asks, { looked, atWork = null }, firsts, hand = new Map(
       left = all.length - shown.length;
     return {
       ...group,
-      many: all.length,
+      many: each.length,
       had: starts.length ? () => [...starts, ...waits].map((ask) => keyIn(ask, looked)) : () => null, // One that waits its turn is in it too.
-      open: all.filter(isOpen).length,
-      put: all.filter((ask) => ask.settled === "later").length, // Still open, though it goes from here.
+      open: each.filter(isOpen).length,
+      put: each.filter((ask) => ask.settled === "later").length, // Still open, though it goes from here.
       side: [...waits, ...later].filter(isOpen).length,
       first,
       shown,
@@ -234,6 +237,15 @@ export function askedIn(asks, { looked, atWork = null }, firsts, hand = new Map(
   }).filter(({ many }) => many);
 }
 
+// What's over, the latest first, with each day's small things as one row at its end.
+function endedIn(rest, isQuiet) {
+  const all = rest.sort((a, b) => b.went - a.went);
+  if (!isQuiet || !all.some(isQuiet)) return all;
+  return [...Map.groupBy(all, ({ went }) => dateOf(went))].flatMap(([day, those]) => foldedSmall(day, those, isQuiet));
+}
+// Those in sight, the small ones only where their line is open.
+const eachIn = (shown, list) => shown.flatMap((one) => (one.small ? (list.small.has(one.id) ? one.small : []) : [one]));
+
 // How many of them are still to be done, over groups that each count their own. With one of those it would say the same twice.
 export function openIn(groups) {
   const some = groups.filter(({ id, open, put }) => open + put && id !== ENDED && id !== NEWS);
@@ -243,7 +255,7 @@ export function openIn(groups) {
 // What's open goes with what it was in: a group that has none to fold away any more, and a request that isn't in sight.
 function tidy(list, groups) {
   for (const { id, isOver } of groups) if (isOver) list.hand.drop(id);
-  const seen = new Map(groups.flatMap(({ shown }) => shown.map((ask) => [ask.number, ask])));
+  const seen = new Map(groups.flatMap(({ shown }) => eachIn(shown, list).map((ask) => [ask.number, ask])));
   // One you settled stays open till it has folded away, and is shut where it stands from then on.
   for (const { number, leaves } of seen.values()) if (leaves) list.goes.add(number);
   for (const number of [...list.goes]) {
@@ -292,7 +304,9 @@ export function asked(whole, view, cx) {
 }
 function drawn(whole, view, cx, rows = null) {
   const { looked, list, at } = view,
-    by = { looked, atWork: atWorkIn(view) },
+    // One you just settled stays where it was, and so does one that's news.
+    isQuiet = (ask) => !ask.settled && !isNews(ask, looked) && isSmall(ask, view.log.entries),
+    by = { looked, atWork: atWorkIn(view), isQuiet },
     t = whole,
     moves = (id) => t.motion.folds.has(id) || Boolean(rows?.views.get(id)?.motion.folds.has(id)),
     kept = view.held.asks ?? view.requests,
@@ -321,7 +335,9 @@ function drawn(whole, view, cx, rows = null) {
   tidy(list, groups);
   list.sends = new Map();
   view.notes.look(
-    list.hand.shuts.size ? [] : groups.flatMap(({ shown }) => shown.filter((ask) => isWritten(ask, list))),
+    list.hand.shuts.size
+      ? []
+      : groups.flatMap(({ shown }) => eachIn(shown, list).filter((ask) => isWritten(ask, list))),
     cx,
   );
   const known = knownIn(view.docs),
@@ -330,13 +346,6 @@ function drawn(whole, view, cx, rows = null) {
   const factsOf = (ask) => {
     const now = standsNow(ask, view, sessions),
       { isYours, isAway, isNews, project, who, has } = now,
-      // What its heading doesn't say.
-      tail = [
-        isYours && !project && placeOf(null),
-        (ask.stands === "not-doing" || ask.stands === "answered" || (OVER.has(ask.stands) && isNews)) &&
-          STANDS.get(ask.stands).says,
-        isAway && "Put away",
-      ].filter(Boolean),
       // At the edge too, right before since when.
       fits = has && words >= WHOM_AT,
       hasPx = fits ? Math.min(WHOM_MOST, namedPx(has, who)) : 0,
@@ -344,10 +353,24 @@ function drawn(whole, view, cx, rows = null) {
       place = placeIn(ask, by.atWork, Date.now()),
       when = edgeOf(ask, place, isNews), // At the edge, as when a thing shipped is, till the arrow takes its place.
       last = Math.max(WHEN, textPx(when, TEXT)),
-      ends = tail.reduce((sum, one) => sum + textPx(one, TEXT) + 8, last + 10 + (hasPx ? hasPx + 8 : 0)),
+      edge = last + 10 + (hasPx ? hasPx + 8 : 0),
+      // A small one that's shut says what came of it after its title, where that has a line to itself.
+      came =
+        isQuiet(ask) && !list.open.has(ask.number) && wordLines(ask.title, LEAD, words - edge, WHOLE).length === 1
+          ? answerOf(ask)
+          : null,
+      // What its heading doesn't say.
+      tail = [
+        isYours && !project && placeOf(null),
+        (ask.stands === "not-doing" || (ask.stands === "answered" && !came) || (OVER.has(ask.stands) && isNews)) &&
+          STANDS.get(ask.stands).says,
+        isAway && "Put away",
+      ].filter(Boolean),
+      ends = tail.reduce((sum, one) => sum + textPx(one, TEXT) + 8, edge),
       own = isNews ? (words - ends - NEW - 8) / MEDIUM : words - ends;
     return {
       ...now,
+      came,
       stands: place === "waits" ? "waiting" : place === "working" ? (stuckOf(view, ask.by) ?? "working") : null,
       tail,
       hasPx,
@@ -359,7 +382,7 @@ function drawn(whole, view, cx, rows = null) {
   };
   const row = (ask, t = whole) => {
     const facts = factsOf(ask),
-      { isYours, isNew, isNews, stands, tail, who, has, hasPx, when, last, own } = facts,
+      { isYours, isNew, isNews, stands, tail, who, has, hasPx, when, last, own, came } = facts,
       { id, gone, open, press, settles, inMenu, does, main, behind, under, todos, todoLines, inside } = oneOf(ask, {
         cx,
         t,
@@ -394,7 +417,7 @@ function drawn(whole, view, cx, rows = null) {
         .whitespace_nowrap()
         .text_size(LEAD)
         .when(isNew, (e) => e.font_medium())
-        .text_color(gone ? t.dim : open && ask.more && !isYours ? t.muted : t.foreground)
+        .text_color(gone ? t.dim : came || (open && ask.more && !isYours) ? t.muted : t.foreground)
         .child(line),
     );
     const box = h_flex().py(PAD).items_start();
@@ -443,7 +466,16 @@ function drawn(whole, view, cx, rows = null) {
             h_flex()
               .items_start()
               .gap(10)
-              .child(v_flex().flex_1().min_w(0).children(title))
+              .child(
+                came
+                  ? h_flex()
+                      .flex_1()
+                      .min_w(0)
+                      .gap(10)
+                      .child(title[0].flex_none())
+                      .child(div().h(LINE).line_height(`${LINE}px`).min_w(0).truncate().text_size(LEAD).child(came))
+                  : v_flex().flex_1().min_w(0).children(title),
+              )
               .child(
                 h_flex()
                   .h(LINE)
@@ -513,8 +545,57 @@ function drawn(whole, view, cx, rows = null) {
         .child(h_flex().min_w(WHEN).justify_end().flex_none().text_color(t.dim).child(when)),
     ];
   };
+  // A day's small things, which open to a row each where the line stands.
+  const smalls = ({ id, small, went }) => {
+    const name = `asked-${id}`,
+      isOpen = list.small.has(id),
+      { title, names } = smallSays(small),
+      now = Date.now(),
+      when = daysAgo(went, now) < 7 ? "" : day(went, { now }); // Its day is over it, but for those from before a week.
+    sizes.push({
+      inset: WORDS,
+      lines: [Math.min(words, drawnPx(title, LEAD) + 10 + drawnPx(names, TEXT))],
+      titles: 1,
+      end: drawnPx(when, TEXT),
+      up: PAD,
+      low: PAD,
+      size: LEAD,
+    });
+    return [
+      pressable(
+        t,
+        name,
+        h_flex()
+          .h(LINE + 2 * PAD)
+          .items_center(),
+        (cx) => {
+          if (isOpen) list.small.delete(id);
+          else list.small.add(id);
+          t.motion.fold(name, !isOpen, cx);
+        },
+      )
+        .child(
+          div()
+            .w(WORDS)
+            .flex_none()
+            .text_color(t.dim)
+            .child(foldArrow(t, name, isOpen)),
+        )
+        .child(
+          h_flex()
+            .flex_1()
+            .min_w(0)
+            .gap(10)
+            .child(div().flex_none().text_size(LEAD).text_color(t.muted).child(title))
+            .children(isOpen ? [] : [div().min_w(0).truncate().text_color(t.dim).child(names)]),
+        )
+        .children(when ? [div().pl(10).flex_none().text_color(t.dim).child(when)] : []),
+      ...t.motion.folded(name, isOpen, () => small.flatMap((ask) => row(ask))),
+    ];
+  };
   // One that's shut looks the same until something of this changes. One that needs you shows its answer shut too, and one you let go of folds away with the list.
   const apart = (ask) => {
+    if (ask.small) return smalls(ask);
     if (rows && ask.ship)
       return [
         rows.row(t, `landed-${ask.ship.id}`, (t) => v_flex().children(landed(ask, t)), {
@@ -568,7 +649,7 @@ function drawn(whole, view, cx, rows = null) {
       ids = inSight.map(({ number }) => `asked-${number}`),
       dayOf = (i) => (id === ENDED ? dayIn(inSight[i].went, Date.now()) : null);
     const line = (ask, i) => {
-      const own = i < first ? (ask.ship ? landed(ask) : row(ask)) : apart(ask),
+      const own = i < first && !ask.small ? (ask.ship ? landed(ask) : row(ask)) : apart(ask),
         day = dayOf(i);
       return [
         ...(day && (!i || dayOf(i - 1) !== day) ? [dayName(day, i)] : []),

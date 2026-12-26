@@ -364,6 +364,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   `activity lane <project> <lane>` writes, and it wins. What has no project is Everyday. A guess is worked out as the log is read, and only one that was put right, or that's over, is written down.
   The switch lists the lanes with something in them (`lanes`), each with its projects under it. `mods/tc-side/projects.js` works out what's on the go once and tells the rest: a session's folder, today's
   log and every open request count, so nothing that needs you is in a lane the switch leaves out.
+- **A small request is one quiet line, by `shared/small.js`**, whatever its lane: an answer, or a chore that shipped and wrote nothing. Two or more on a day are one line at its end, on Home and in Activity.
+  One that's news keeps its own row until it was seen, and every count still has them all.
 - **A list that scrolls gets `scrollBar` from `shared/scroll-bar.js`**, after it in a `relative()` box, and never Herdr's
   `overflow_y_scrollbar()`, whose square bar can't be changed. It stands in the 8px beside the rows, so nothing that lights up reaches further: where rows end closer, move the bar with `right`, or give a menu's rows `barRoom`. A doc's outline, its "On this page" menu and Changes' list of pending
   comments have none.
