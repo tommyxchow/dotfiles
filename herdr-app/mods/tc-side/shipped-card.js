@@ -22,7 +22,7 @@ import { ICON, TEXT, isDark, lookOf, mix } from "./shared/look.js";
 import { isStill, lights } from "./shared/motion.js";
 import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
 import { PlainPairs, fitsOver } from "./shared/pairs.js";
-import { PICTURE, beforeAfter } from "./shared/request-links.js";
+import { beforeAfter, resultIn } from "./shared/request-pictures.js";
 import { enlarges } from "./shared/saved-picture.js";
 import { shippedOn } from "./shared/shipped.js";
 import { ASKED, ELSE } from "./shared/stories.js";
@@ -178,7 +178,7 @@ export class WhatShipped {
   opened(t, log, nth) {
     const day = this.day(log),
       pairIn = (one) => (this.pairOf(sidesOf(one), t) ? sidesOf(one) : null),
-      // The one it goes by: the before where both can be drawn, and else its first picture, as on Home.
+      // The one it goes by: the before where both can be drawn, and else what came of it, as on Home.
       leadsWith = (one) => pairIn(one)?.[0] ?? pictureOf(one),
       lead = day.mine.find((one) => pictureIn(one) && this.copyOf(leadsWith(one), t)) ?? null;
     return {
@@ -203,7 +203,7 @@ export class WhatShipped {
     });
   }
 }
-const pictureIn = ({ links }) => links.find((link) => PICTURE.test(link)),
+const pictureIn = ({ links }) => resultIn(links),
   pictureOf = (one, link = pictureIn(one)) => ({ file: fileOf(link), at: one.at }),
   // Its before and its after, where it came with both.
   sidesOf = (one) => beforeAfter(one.links)?.map((link) => pictureOf(one, link)) ?? null;

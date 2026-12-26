@@ -22,7 +22,7 @@ import { settings } from "herdr";
 import { iconButton, textButton } from "./shared/buttons.js";
 import { day, dayAt } from "./shared/format.js";
 import { figures } from "./shared/figures.js";
-import { PICTURE } from "./shared/request-links.js";
+import { PICTURE } from "./shared/request-pictures.js";
 import { linkTip } from "./shared/link-says.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf, nested, onLane } from "./shared/look.js";

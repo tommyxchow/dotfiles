@@ -54,7 +54,7 @@ The doc reader: its list, comments, pictures, videos, marks, and the doc called 
   same shape, and two that aren't, or with one gone, are drawn as a plain group. It's a view of its own, so a drag draws that and not the doc:
   what a press in it changes on the page goes through `onPage`. `PlainPairs` is the same with nothing but a press that enlarges it: Files and Changes have it for such a line
   (`inPage`), and a request on Home and the card on what shipped for two pictures a request came with (`one`), whose names are the same but for "before" and "after"
-  (`beforeAfter` in `shared/request-links.js`).
+  (`beforeAfter` in `shared/request-pictures.js`).
 - **A video in a doc plays as short animated pictures, one after the other** (`tc-docs/clip.js`), since Herdr draws no video. `clip.mjs` makes them with ffmpeg, as a
   WebP for each 8 frames, and only the one that shows and the next are up. One picture with every frame in it is out: Herdr opens all of its
   frames at once, about a gigabyte for ten seconds. The player is a view of its own, or the whole page would be drawn again for each frame.

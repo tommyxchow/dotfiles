@@ -3,6 +3,8 @@
 // The session that finishes an ask names its part: `activity ask 12 live "…" --on inbox` (bin/activity.mjs), which takes only a name from
 // here. A part is one heading, or a page by its name in the row over it. With no part named, or one that isn't drawn any more, there's no dot.
 
+import { resultIn } from "./request-pictures.js";
+
 export const PARTS = {
   inbox: "the Inbox",
   spaces: "Spaces in the sidebar",
@@ -34,7 +36,7 @@ export function changesIn(asks, seen = [], entries = [], now = Date.now()) {
       key: `${ask.number}-${ask.went}`,
       title: ask.title,
       at: ask.went,
-      picture: ask.links.find((link) => PICTURE.test(link)) ?? null,
+      picture: resultIn(ask.links.filter((link) => PICTURE.test(link))),
       by: ask.by,
     }));
   const parts = {};

@@ -531,7 +531,6 @@ function drawn(whole, view, cx, rows = null) {
       { id, gone, open, press, settles, inMenu, does, main, behind, over, under, todos, todoLines, inside } = oneOf(
         ask,
         {
-          cx,
           t,
           whole,
           view,

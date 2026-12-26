@@ -4431,7 +4431,32 @@ test("a request that came with a before and an after has them over each other, a
   const line = page.at("pair-asked-1-pair|0");
   assert.equal(findAll(line, (n) => n.kind === "image").length, 2);
   assert.ok(![0, 1].some((n) => page.at(`asked-1-link-${n}`)), "both are in sight");
-  assert.ok(!page.at("pair-asked-2-pair|0") && page.at("asked-2-link-1"), "two of another shape are as they were");
+  assert.ok(!page.at("pair-asked-2-pair|0"), "two of another shape can't lie over each other");
+  assert.ok(
+    page.at("asked-2-link-0") && !page.at("asked-2-link-1"),
+    "so the after is in sight, and the before a press away",
+  );
+});
+
+test("a request's row that's drawn by itself reads its picture through its own draw", async () => {
+  const page = await mod({
+      ...shared(CLEAR, work()),
+      appHome: tempFolder("asked-own-"),
+      asked: [want(1, "live", HOUR, { links: ["/nowhere/own-draw.png"] })],
+      height: 2100,
+      localStorage: opened("finished"),
+    }),
+    reads = [];
+  page.it.onPage = (press) => press(page.cx);
+  page.draw();
+  const { rows } = page.it.views.views.get("asked").motion,
+    own = rows.views.get("asked-1"),
+    its = Object.assign(Object.create(page.cx), { spawn: (work) => void reads.push(work) });
+  page.it.list.open.add(1);
+  own.motion.fold("asked-1", true, page.cx);
+  page.cx.spawn = () => assert.fail("cx is no longer valid"); // The list's draw is over.
+  own.draw(dress(own.motion.on(theme(), its)), its);
+  assert.ok(reads.length > 0);
 });
 
 test("each Home that waits for a request's picture hears when it's read", async () => {

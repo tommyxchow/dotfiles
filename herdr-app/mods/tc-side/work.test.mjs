@@ -1372,37 +1372,51 @@ test("a before and an after that can't lie over each other never stand in for th
   atOne(t);
   const noon = new Date().setHours(12, 0, 0, 0),
     [after, before] = ["after", "before"].map((side) => `/home/me/docs/two/menu-${side}.png`),
-    { side, row, restOn, cx } = await sidebar({
-      home: "/home/me",
-      log: [shippedAt("s1", noon, "feat: one")],
-      wanted: [wantedAt(1, noon, "One", { links: [after, before] })],
-    }),
-    shows = (sizes) => {
-      const { known } = side.agents.shipped.pictures;
-      known.clear();
-      for (const [file, size] of sizes) known.set(file, { path: `images/${file.slice(18)}`, size, gone: !size });
-      side.agents.cards.hide(cx);
-      restOn("hq-shipped");
-      const one = row("shipped-picture");
-      return one ? findAll(one, (n) => n.kind === "image").map((n) => n.arg) : [];
-    },
     wide = { width: 1280, height: 720 };
-  assert.deepEqual(
-    shows([
-      [after, wide],
-      [before, { width: 640, height: 640 }],
-    ]),
-    ["images/menu-after.png"],
-    "of another shape, its first picture stands there, as on Home",
-  );
-  assert.deepEqual(
-    shows([
-      [after, wide],
-      [before, null],
-    ]),
-    ["images/menu-after.png"],
-    "and with the before gone",
-  );
+  for (const links of [
+    [after, before],
+    [before, after],
+  ]) {
+    const { side, row, restOn, cx } = await sidebar({
+        home: "/home/me",
+        log: [shippedAt("s1", noon, "feat: one")],
+        wanted: [wantedAt(1, noon, "One", { links })],
+      }),
+      shows = (sizes) => {
+        const { known } = side.agents.shipped.pictures;
+        known.clear();
+        for (const [file, size] of sizes) known.set(file, { path: `images/${file.slice(18)}`, size, gone: !size });
+        side.agents.cards.hide(cx);
+        restOn("hq-shipped");
+        const one = row("shipped-picture");
+        return one ? findAll(one, (n) => n.kind === "image").map((n) => n.arg) : [];
+      },
+      says = `with the ${links[0] === before ? "before" : "after"} linked first`;
+    assert.deepEqual(
+      shows([
+        [after, wide],
+        [before, { width: 640, height: 640 }],
+      ]),
+      ["images/menu-after.png"],
+      `of another shape, ${says}`,
+    );
+    assert.deepEqual(
+      shows([
+        [after, wide],
+        [before, null],
+      ]),
+      ["images/menu-after.png"],
+      `the before gone, ${says}`,
+    );
+    assert.deepEqual(
+      shows([
+        [after, null],
+        [before, wide],
+      ]),
+      [],
+      `the after gone, ${says}`,
+    );
+  }
 });
 
 test("what went live since you last opened the card has a dot, and the first card ever has none", async (t) => {

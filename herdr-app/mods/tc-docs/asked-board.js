@@ -7,7 +7,7 @@ import { waitsFor } from "./shared/activity.js";
 import { running } from "./shared/asked-now.js";
 import { isHq } from "./shared/hq.js";
 import { isPutAway, isStarted, mayOpen, missedSays } from "./shared/request-do.js";
-import { PICTURE } from "./shared/request-links.js";
+import { PICTURE, resultIn } from "./shared/request-pictures.js";
 import { dressedAs, namesOf, wornIn } from "./shared/who.js";
 import { openActivity } from "./shared/docs-open.js";
 import { entryMenu } from "./shared/activity-view.js";
@@ -99,7 +99,7 @@ export function requestsAs(view, name, cx) {
       link:
         ask.links.find((link) => !PICTURE.test(link) && (mayOpen(link) || !(ask.did || ask.stands === "needs-you"))) ??
         null,
-      picture: ask.links.find((link) => PICTURE.test(link)) ?? null,
+      picture: resultIn(ask.links),
       note: missedSays(ask) || (place === "waits" ? "Waiting its turn" : ask.stands === "answered" ? "Answered" : null),
       isNews: news(ask),
       waits: place === "waits",
@@ -196,7 +196,6 @@ export function requestsAs(view, name, cx) {
         };
       const { ask, open } = itsOf(card),
         one = oneOf(ask, {
-          cx,
           t,
           whole: t,
           view,

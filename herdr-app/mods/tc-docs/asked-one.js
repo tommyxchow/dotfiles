@@ -13,7 +13,8 @@ import { isWorkedOn } from "./shared/at-work.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { capital } from "./shared/decision.js";
 import { linkTip } from "./shared/link-says.js";
-import { PICTURE, beforeAfter, linkLabels } from "./shared/request-links.js";
+import { linkLabels } from "./shared/request-links.js";
+import { beforeAfter, resultIn } from "./shared/request-pictures.js";
 import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
 import { ROW, TEXT } from "./shared/look.js";
@@ -266,11 +267,10 @@ export const hasStep = (ask, sessions) =>
 // What `ask` does and shows past its title. `t` is of the view it's drawn in and `whole` the list's or the board's, where one that's settled
 // goes on from. `words` is how wide its words can be, `facts` are from `standsNow` with `isTurn`, whether nobody is at it just now, and
 // `folds(ask)` gives what starts it on its way out. With `paged` a press that changes the list runs on the page. `out` is how far left of
-// its words the list has its marks, where the icons of who speaks stand too. `cx` is this draw's.
+// its words the list has its marks, where the icons of who speaks stand too.
 export function oneOf(
   ask,
   {
-    cx: drawing,
     t,
     whole,
     view,
@@ -660,11 +660,13 @@ export function oneOf(
         ...(ask.steps ? [stepList(t, id, ask.steps, { tall: LINE, size: LEAD }).max_w(READS)] : []),
         ...(ask.copy ? [pasted(t, id, ask.copy, { tall: LINE }).max_w(READS)] : []),
       ];
-    const picture = links.find((link) => PICTURE.test(link)),
+    // The draw this is in, which on a row drawn again by itself isn't the list's.
+    const { cx } = t.motion,
+      picture = resultIn(links),
       both = beforeAfter(links),
-      sides = both?.map((link) => pictureOf(link, drawing)),
+      sides = both?.map((link) => pictureOf(link, cx)),
       isBoth = Boolean(sides) && isPair(sides),
-      found = picture && !isBoth && pictureOf(picture, drawing),
+      found = picture && !isBoth && pictureOf(picture, cx),
       shown = isBoth ? both : found === null || !picture ? [] : [picture], // One that can't be drawn keeps its button.
       seenPx = isBoth ? PAIR.wide : PEEK,
       beside = shown.length > 0 && words - seenPx - BESIDE >= READS_LEAST,

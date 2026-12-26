@@ -53,6 +53,8 @@ test("a live ask that names its part gets a dot there, the newest three, for sev
     changesIn([ask(1, "inbox", { links: ["/d/plan.md", "/d/two.png"] })], [], [], NOW).inbox.picture,
     "/d/two.png",
   );
+  const both = ["/d/nav-before.png", "/d/nav-after.png"];
+  assert.equal(changesIn([ask(1, "inbox", { links: both })], [], [], NOW).inbox.picture, both[1], "never how it was");
   assert.equal(
     changesIn([ask(1, "inbox", { links: ["https://example.com/two.png"] })], [], [], NOW).inbox.picture,
     null,

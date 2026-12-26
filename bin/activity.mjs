@@ -431,7 +431,7 @@ const COPY_MAX = 4000,
   STEPS_MOST = 8,
   STEP_MAX = 160;
 const SAYS_WHY = ["needs-you", "answered", "not-doing"];
-const PICTURE = /\.(?:png|jpe?g|gif|webp|svg)$/i; // What a button calls one (request-links.js).
+const PICTURE = /\.(?:png|jpe?g|gif|webp|svg)$/i; // What a button calls one (request-pictures.js).
 function ask(args, now = Date.now()) {
   const { values, positionals } = parseArgs({
     args,
