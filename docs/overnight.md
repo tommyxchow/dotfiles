@@ -9,7 +9,7 @@
 
 While I'm gone, HQ keeps going with what I already asked for, picks its own recommendation on anything easy to undo, and saves the rest as questions. It never approves something in my place. When only my answers are left, it puts the computer to sleep right away instead of waiting for the usual timer. If I'm still following along on my phone, I say so, and it stays awake until I say goodnight.
 
-**On battery or in a bag, let it sleep.** The work picks up when I open it. For something that has to run anyway, push first, then start it in the cloud with `claude --cloud "<the task>"`. That's a new session with a copy of the repo, not my own setup.
+**On battery or in a bag, let it sleep.** The work picks up when I open it. For something that has to run anyway, push first, then tell HQ to start it in the cloud, which it does with `start-cloud.sh`. That's a new session with a copy of the repo, not my own setup. Where [the cloud is off](cloud.md), it runs here, so the computer stays awake and plugged in for it.
 
 ## How it works
 

@@ -270,7 +270,7 @@ runs() {
 runs 8
 jq -n 'def ref($name; $ago; $prs): {name: $name, target: {oid: "sha-\($name)", committedDate: (now - $ago * 3600 | todate)}, associatedPullRequests: {nodes: $prs}};
   {data: {viewer: {repositories: {nodes: [{nameWithOwner: "me/app", defaultBranchRef: {name: "main"}, refs: {nodes: [
-    ref("main"; 1; []), ref("me/forgotten"; 5; []), ref("me/landed"; 5; []), ref("me/squashed"; 5; []), ref("me/nav"; 5; []), ref("me/feed"; 5; []), ref("me/in-cloud"; 5; []),
+    ref("main"; 1; []), ref("me/forgotten"; 5; []), ref("me/landed"; 5; []), ref("me/squashed"; 5; []), ref("me/nav"; 5; []), ref("me/feed"; 5; []), ref("me/in-cloud"; 5; []), ref("me/in-box"; 5; []),
     ref("me/paused"; 5; []), ref("me/whole"; 5; []), ref("me/on-board"; 5; []), ref("me/one-shape"; 5; []), ref("me/all-done"; 5; []), ref("me/fresh"; 1; []), ref("me/ancient"; 900; []), ref("me/merged"; 5; [{state: "MERGED", headRefOid: "sha-me/merged"}]),
     ref("me/open"; 5; [{state: "OPEN", headRefOid: "x"}]), ref("me/in-open"; 5; [])]}}]}}}}' >"$stub/refs"
 ahead() { # <branch> <title>...
@@ -289,7 +289,7 @@ jq -n '{data: {repository: {defaultBranchRef: {target: {history: {nodes: [{messa
 git init -q "$tmp/feed" && git -C "$tmp/feed" symbolic-ref HEAD refs/heads/me/feed
 jq -n --arg feed "$tmp/feed" '{terminals: [{address: "t1", name: "hq", state: "live", status: "working"}, {address: "t2", name: "nav", state: "live", status: "working", cwd: "/nowhere"},
   {address: "t3", name: "reader", state: "live", status: "idle", cwd: $feed}, {address: "t4", name: "gone", state: "exited"}]}' >"$stub/terminals"
-echo '{"sessions": [{"name": "clouds", "branch": "me/in-cloud", "repo": {"owner": "me", "repo": "app"}}]}' >"$stub/cloud"
+echo '{"sessions": [{"name": "clouds", "branch": "me/in-cloud", "repo": {"owner": "me", "repo": "app"}}, {"name": "box", "branch": "me/in-box", "repo": null}]}' >"$stub/cloud"
 printf 'session_a 5\tNobody has read the last words of lists\n' >"$stub/unread"
 printf 'me-paused on hold until Monday\nme/whole its whole name\n' >"$hq/kept-branches"
 cat >"$hq/board.md" <<'BOARD'

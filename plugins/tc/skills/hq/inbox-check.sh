@@ -50,7 +50,7 @@ who() {
   hc ls --json >"$at/terminals" 2>/dev/null && [ -s "$at/terminals" ] || return
   echo '{"sessions":[]}' >"$at/cloud"
   ! command -v cloud-sessions >/dev/null || cloud-sessions list >"$at/cloud" 2>/dev/null || return
-  jq -r '.sessions[] | .name, (select(.branch) | "\(.repo.owner)/\(.repo.repo) \(.branch)")' "$at/cloud" || return
+  jq -r '.sessions[] | .name, (select(.branch) | if .repo then "\(.repo.owner)/\(.repo.repo) \(.branch)" else .branch end)' "$at/cloud" || return
   # HQ is open all day, so it doesn't count as anybody's session.
   jq -r --arg me "$HC_TERMINAL_ID" '.terminals[] | select((.state // "live") == "live" and .address != $me) | (.name // empty), (.labels["tc.agent"]? // empty), "\t\(.cwd // "")"' "$at/terminals" | tr -d '\r' | sort -u |
     while IFS= read -r name; do

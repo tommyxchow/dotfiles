@@ -1,19 +1,24 @@
 #!/usr/bin/env node
-// cloud-sessions: the Claude Code sessions that run in the cloud, for Herdr's sidebar and for HQ's wait.
+// cloud-sessions: the sessions that run in the cloud, for Herdr's sidebar and for HQ's wait, and what the cloud is on this computer:
+// Claude's, off, or a system of its owner's. ~/.config/cloud-sessions.json says which, as docs/cloud.md shows, and with no file it's off.
 //
-//   cloud-sessions list [--ask]      those that aren't finished, as JSON. With --ask GitHub is asked for each one's last push
-//                                    and pull request, in one question for all, at most every three minutes
+//   cloud-sessions list [--ask | --soon]   those that aren't finished, as JSON. With --ask GitHub is asked for each one's last push
+//                                    and pull request, in one question for all, at most every three minutes. With --soon
+//                                    another system's list gets four seconds, for a hook
 //   cloud-sessions wait [--looks]    for hq-wait.sh: prints one that waits on the person, once, and with --looks asks for a new
 //                                    look when the last is old. Exit 0 with something to say, 3 while one may still run, 1 with none
 //   cloud-sessions unread            for inbox-check.sh: each that ended over an hour ago and whose last words no session here has read
 //                                    since, as "<what says which end it was><tab><what to say>"
 //   cloud-sessions add <id> <name> <title> <goal> <folder> [branch]   start-cloud.sh notes one it started
+//   cloud-sessions which             for start-cloud.sh: "claude" or "another", or exit 1 with why the cloud is off
+//   cloud-sessions hand-over <name> <goal> <folder> <branch> <model> <effort>   for start-cloud.sh too: gives another system the brief on
+//                                    stdin and prints the new session's id and page. Exit 1 means nothing was started, and 4 that one may run
 //
 // Nothing tells a script here how a cloud session stands: `claude agents --json`, `claude mcp serve` and `claude -p` list only this
 // computer's (2.1.358, tried 2026-12-25). An open session's ListAgents tool does say it, and Claude Code writes that answer in the
 // session's own log, so the last such answer is read from there, with its time. No sign-in is read and nothing at Anthropic is asked.
 // Once `claude agents --json` lists cloud sessions, that can take the logs' place.
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import {
   closeSync,
   fstatSync,
@@ -55,6 +60,114 @@ const clean = (words) =>
   String(words ?? "")
     .replace(/[\p{Cc}\p{Cf}]+/gu, " ")
     .trim();
+
+// ---- which cloud this computer has
+
+const settingIn = (home) => path.join(home, ".config/cloud-sessions.json");
+// A program and its words, as a list. Nothing goes through a shell, so no word of a brief or a path is ever run.
+const isCommand = (it) => Array.isArray(it) && it.every((word) => typeof word === "string") && Boolean(it[0]);
+
+// { claude: true }, { start, list } for another system, where `list` can be null, or { off: why }. Whatever isn't clear is off.
+export function cloudOf(home) {
+  const file = settingIn(home);
+  let text, cloud;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    return { off: error.code === "ENOENT" ? `since ${file} isn't there` : `since ${file} can't be read` };
+  }
+  try {
+    ({ cloud } = JSON.parse(text.replace(/^\uFEFF/, "")));
+  } catch {}
+  if (cloud === "claude") return { claude: true };
+  if (cloud === "off") return { off: `since ${file} says so` };
+  const { start, list = null } = cloud ?? {};
+  return isCommand(start) && (list === null || isCommand(list))
+    ? { start, list }
+    : { off: `since ${file} can't be read` };
+}
+
+// A hook of HQ's has ten seconds for all it does.
+const SOON_MS = 4000;
+// From home, since Windows looks for a program in the folder it's run in first, which here is somebody's repo.
+const runTheirs = ([program, ...words], home, minutes, input = "") =>
+  spawnSync(program, words, {
+    ...{ cwd: home, input, encoding: "utf8", windowsHide: true },
+    ...{ timeout: minutes * MIN, killSignal: "SIGKILL", maxBuffer: 16 << 20 },
+  });
+const whyOf = ({ error, status, stderr }) =>
+  clean(stderr).slice(-300) || error?.message || (status === null ? "it was stopped" : `it ended with ${status}`);
+const pageOf = (url) => {
+  try {
+    const { protocol, href } = new URL(url);
+    return ["https:", "http:"].includes(protocol) ? href : null;
+  } catch {
+    return null;
+  }
+};
+
+// Another system's session in the shape of ours, or null for one with no id, name or page. What it leaves out or has wrong is null, as
+// the sidebar draws a row without.
+function theirs(one, now) {
+  const words = (it) => (["string", "number"].includes(typeof it) && clean(it)) || null,
+    time = (it) => (Number.isFinite(it) && it > 0 ? it : null),
+    id = words(one?.id),
+    name = words(one?.name),
+    url = pageOf(one?.url);
+  if (!id || !name || !url) return null;
+  const { push, pr, repo } = one,
+    started = time(one.started);
+  return {
+    id,
+    name,
+    title: words(one.title) ?? name,
+    goal: words(one.goal),
+    started,
+    repo:
+      words(repo?.owner) && words(repo.repo)
+        ? { host: words(repo.host), owner: words(repo.owner), repo: words(repo.repo) }
+        : null,
+    branch: words(one.branch),
+    url,
+    state: one.state === "needs" ? "needs" : "running",
+    since: time(one.since) ?? started,
+    seen: time(one.seen) ?? now, // It's asked now, where Claude's are as an open session last saw them.
+    push: time(push?.at) && words(push.title) ? { at: push.at, title: words(push.title), url: pageOf(push.url) } : null,
+    pr:
+      Number.isInteger(pr?.number) && words(pr.title) && pageOf(pr.url)
+        ? { number: pr.number, title: words(pr.title), url: pageOf(pr.url), draft: pr.draft === true }
+        : null,
+    other: true,
+  };
+}
+function theirList(command, home, now, soon) {
+  const said = runTheirs(command, home, soon ? SOON_MS / MIN : 1);
+  if (said.status !== 0) throw new Error(`the cloud's list failed: ${whyOf(said)}`);
+  let sessions;
+  try {
+    ({ sessions } = JSON.parse(said.stdout));
+  } catch {}
+  if (!Array.isArray(sessions)) throw new Error("the cloud's list didn't print its sessions as docs/cloud.md shows");
+  return { at: now, sessions: inOrder(sessions.flatMap((one) => theirs(one, now) ?? [])), unread: [] };
+}
+
+// Hands another system a new session as JSON on its stdin, which takes any text at any length. Returns its id and page.
+export function handOver(home, start, session, minutes = 5) {
+  const fail = (code, why) => Object.assign(new Error(why), { code });
+  const said = runTheirs(start, home, minutes, JSON.stringify(session));
+  // Stopped halfway, for its time or for saying too much, it can have started one, and the same task would run twice.
+  if (said.pid && (said.status === null || ["ETIMEDOUT", "ENOBUFS"].includes(said.error?.code)))
+    throw fail(
+      4,
+      `the cloud's start was stopped (${said.error?.code ?? said.signal}), so a session may be running there`,
+    );
+  if (said.status !== 0) throw fail(1, `nothing was started, since the cloud's start failed: ${whyOf(said)}`);
+  const [id = "", page] = said.stdout.split(/\r?\n|\r/).filter(Boolean),
+    url = pageOf(page);
+  if (!/^\w[\w.:/-]*$/.test(id) || !url)
+    throw fail(4, "the cloud's start printed no id and page, so look whether a session may be running there");
+  return { id, url };
+}
 
 // ---- what an open session last saw
 
@@ -209,8 +322,12 @@ export function sessionsNow({ noted = [], look = null, github = {} }, now = Date
       push: null,
       pr: null,
     }));
+  return inOrder([...own, ...others]);
+}
+// Those that wait on the person first, and then the oldest first.
+function inOrder(sessions) {
   const first = ({ state }) => (state === "needs" ? 0 : 1);
-  return [...own, ...others].sort((a, b) => first(a) - first(b) || (a.started ?? a.since) - (b.started ?? b.since));
+  return sessions.sort((a, b) => first(a) - first(b) || (a.started ?? a.since) - (b.started ?? b.since));
 }
 
 // ---- GitHub
@@ -311,7 +428,9 @@ const notedIn = (dir) => {
   }
 };
 
-export async function listNow(home, { asks = false } = {}, now = Date.now()) {
+export async function listNow(home, { asks = false, soon = false } = {}, now = Date.now()) {
+  const { claude, list } = cloudOf(home);
+  if (!claude) return list ? theirList(list, home, now, soon) : { at: null, sessions: [], unread: [] };
   const dir = folderOf(home),
     was = read(path.join(dir, "look.json")) ?? {},
     { files, look, reads } = scan(path.join(home, ".claude/projects"), was, now);
@@ -371,8 +490,34 @@ async function main([command, ...words]) {
     write(path.join(dir, "noted", `${id}.json`), { ...one, repo: repoOf(remote), branch: branch || null });
     return 0;
   }
+  if (command === "which" || command === "hand-over") {
+    const { off, claude, start } = cloudOf(home);
+    if (off) {
+      console.error(
+        `The cloud is off on this computer, ${off}. Nothing was started, so start the task on this computer instead. Only its owner turns the cloud on.`,
+      );
+      return 1;
+    }
+    if (command === "which") {
+      console.log(claude ? "claude" : "another");
+      return 0;
+    }
+    if (claude) throw Object.assign(new Error("the cloud here is Claude's, which start-cloud.sh starts"), { code: 1 });
+    const [name, goal, repo, branch, model, effort] = words;
+    const { id, url } = handOver(home, start, {
+      name,
+      goal,
+      repo,
+      branch,
+      model,
+      effort,
+      brief: readFileSync(0, "utf8"),
+    });
+    console.log(`${id}\n${url}`);
+    return 0;
+  }
   if (command === "list") {
-    const { at, sessions } = await listNow(home, { asks: words.includes("--ask") });
+    const { at, sessions } = await listNow(home, { asks: words.includes("--ask"), soon: words.includes("--soon") });
     console.log(JSON.stringify({ at, sessions }));
     return 0;
   }
@@ -387,13 +532,14 @@ async function main([command, ...words]) {
     const file = path.join(dir, "told.json"),
       was = read(file) ?? { waits: [], asked: 0 },
       now = await listNow(home),
-      { lines, told } = newsOf(now, was, words.includes("--looks"));
+      // Only Claude's need a look, by a tool of its own.
+      { lines, told } = newsOf(now, was, words.includes("--looks") && Boolean(cloudOf(home).claude));
     if (JSON.stringify(told) !== JSON.stringify(was)) write(file, told);
     if (lines.length) console.log(lines.join("\n"));
     return lines.length ? 0 : now.sessions.length ? 3 : 1;
   }
   console.error(
-    "usage: cloud-sessions list [--ask] | wait [--looks] | unread | add <id> <name> <title> <goal> <folder> [branch]",
+    "usage: cloud-sessions list [--ask | --soon] | wait [--looks] | unread | add <id> <name> <title> <goal> <folder> [branch] | which | hand-over <name> <goal> <folder> <branch> <model> <effort>",
   );
   return 64;
 }
@@ -403,5 +549,5 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     process.exitCode = await main(process.argv.slice(2));
   } catch (error) {
     console.error(`cloud-sessions: ${error.message}`);
-    process.exitCode = 2;
+    process.exitCode = Number.isInteger(error.code) ? error.code : 2;
   }

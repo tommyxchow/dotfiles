@@ -124,7 +124,7 @@ touch -t 202601010000 "$HOME/.local/state/hq/restarting"
 guard false "one that was cut off long ago doesn't count" 'No background hc wait'
 rm -f "$HOME/.local/state/hq/restarting"
 # With no child at work, a session in the cloud asks for a wait too.
-printf '#!/bin/bash\ncat "$STUB/cloud.json"\n' >"$stub/bin/cloud-sessions"
+printf '#!/bin/bash\necho "$*" >>"$STUB/cloud.asked"\ncat "$STUB/cloud.json"\n' >"$stub/bin/cloud-sessions"
 chmod +x "$stub/bin/cloud-sessions"
 cp "$stub/ls.json" "$stub/ls.was"
 children idle
@@ -135,6 +135,18 @@ guard false "a cloud session with no wait running" 'a session in the cloud \(lis
 echo '{"sessions": []}' >"$stub/cloud.json"
 guard false "none in the cloud asks for no wait" quiet
 rm -rf "$HOME/.local/state/cloud-sessions"
+echo '{"sessions": [{"name": "lists"}]}' >"$stub/cloud.json"
+guard false "with none noted nobody is asked" quiet
+mkdir -p "$HOME/.config"
+echo '{"cloud": {"start": ["a"], "list": ["b"]}}' >"$HOME/.config/cloud-sessions.json"
+guard false "another system lists its own, so none is noted" 'a session in the cloud \(lists\) needs the user'
+grep -qx "list --soon" "$stub/cloud.asked" || { echo "FAIL  the hook has ten seconds, so it asks for a list that's there soon"; failed=1; }
+rm "$stub/cloud.asked"
+procs "$claude_exe" "$hq_wait" "$hq_wait_fork"
+guard false "with a wait running there's nothing to say, so nobody is asked" quiet
+[ ! -e "$stub/cloud.asked" ] || { echo "FAIL  a list was asked for though a wait runs"; failed=1; }
+procs "$claude_exe" "$wrapper" "$inner" "$single_wait" "$wait_elsewhere"
+rm "$HOME/.config/cloud-sessions.json"
 mv "$stub/ls.was" "$stub/ls.json"
 # A question in HQ's Next block that the Inbox can't show. The real script runs
 # here, since it reads the Inbox's own reader beside it.
