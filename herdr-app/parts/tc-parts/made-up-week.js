@@ -568,7 +568,7 @@ export function week({
 
 const HEAD = "5b1cd3f0a1b2c3d4e5f60718293a4b5c6d7e8f90",
   MAIN = "50ab30c7f417ed0123456789abcdef0123456789";
-const lines = (n, of) => Array.from({ length: n }, (_, i) => of(i + 1));
+export const lines = (n, of) => Array.from({ length: n }, (_, i) => of(i + 1));
 // { path: { patch, text } }: `patch` is what Git prints under a file's own lines, or null for one Git has never seen.
 export const CHANGED = {
   "README.md": {

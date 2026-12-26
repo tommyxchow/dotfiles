@@ -1158,6 +1158,7 @@ export default class Changes extends View {
       this.viewMenu.closeIfLeft(cx);
       this.fileMenu.closeIfLeft(cx);
       if (this.followDraft()) cx.notify();
+      if (this.view() === "reader") this.reader.report.look(cx);
       this.renewSends();
       if (this.bringBack()) cx.notify();
       if (
@@ -6003,6 +6004,9 @@ export default class Changes extends View {
           this.clearLooking(cx);
           this.focusInput.blur();
           this.handle.focus();
+          cx.stop_propagation();
+        } else if (reading && this.reader.inReport) {
+          this.reader.openReport(false, cx);
           cx.stop_propagation();
         } else if (reading && this.reader.deeper.isUp) {
           this.reader.deeper.close(cx);
