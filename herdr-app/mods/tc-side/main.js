@@ -456,6 +456,7 @@ export default class SheetSide extends View {
       agents,
       folders: this.sections.pipeline.folders,
       entries: this.sections.log.entries,
+      clouds: this.sections.cloud.found,
       asks: this.sections.log.asks,
       own: this.sections.log.own,
       spaces: spaces(),

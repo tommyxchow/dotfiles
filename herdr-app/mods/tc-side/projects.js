@@ -14,8 +14,11 @@ export const projectNamed = (main) =>
     .replace(/\.git$/, "") || null;
 
 // `agents` are the live ones as { address, name, folder, isHq }, `folders` the pipeline's, `entries` the log's, newest first,
-// `asks` what was asked for, `spaces` and `panes` Herdr's, and `own` this computer's lists of what's in which lane (lanes.js). HQ is over all of them, so it's in none, and the folder it runs in puts no project on the go.
-export function projectsIn({ agents, folders, entries, asks = [], spaces, panes, own = {} }, now = Date.now()) {
+// `clouds` the cloud's sessions that were started from here, `asks` what was asked for, `spaces` and `panes` Herdr's, and `own` this computer's lists of what's in which lane (lanes.js). HQ is over all of them, so it's in none, and the folder it runs in puts no project on the go.
+export function projectsIn(
+  { agents, folders, entries, clouds = [], asks = [], spaces, panes, own = {} },
+  now = Date.now(),
+) {
   // A session can be called anything, `constructor` too.
   const of = {},
     names = Object.create(null),
@@ -44,6 +47,8 @@ export function projectsIn({ agents, folders, entries, asks = [], spaces, panes,
   // HQ has a hand in all of them, so one thing it did in a repo doesn't make the rest that one's.
   for (const { repo, by } of entries)
     if (repo && by && by.toLowerCase() !== "hq") names[by.toLowerCase()] ??= asLive(repo);
+  // One in the cloud has pushed nothing yet for a while, and is in the repo it was started in from the start.
+  for (const { name, repo } of clouds) if (name && repo) names[name.toLowerCase()] ??= asLive(repo.repo);
   if ([...closed].some((by) => !names[by])) bare.add(EVERYDAY);
   // Every project this computer knows of. A link says nothing of one that isn't, since it can go to anyone's repo.
   const heard = [

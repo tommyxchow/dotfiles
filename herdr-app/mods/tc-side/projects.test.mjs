@@ -43,6 +43,19 @@ const base = {
   ],
 };
 
+test("a cloud session is in the repo it was started in, before its first push", () => {
+  const clouds = [
+    { name: "Export", repo: { host: "github.com", owner: "me", repo: "Billing" } },
+    { name: "elsewhere", repo: null },
+    { name: "nav", repo: { repo: "billing" } },
+  ];
+  const { names } = projectsIn(
+    { ...base, clouds, agents: [agent("nav", tree("shop", "nav")), agent("old", tree("billing", "export"))] },
+    NOW,
+  );
+  assert.deepEqual(names, { nav: "shop", old: "billing", export: "billing" });
+});
+
 test("a worker with no tab is in its repo's project, wherever its worktree is, and HQ is in none", () => {
   const found = projectsIn(
     {
