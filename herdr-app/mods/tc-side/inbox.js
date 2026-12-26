@@ -211,9 +211,10 @@ const TITLE = "Inbox",
   HAD = "answer.had"; // What needed you when you folded it.
 // What you answered lately, as Activity calls it: how many it lists, and from how many days, as Activity's page looks back.
 const PICKS_MS = 1000,
+  LIVES = "inbox.decided-for-you", // localStorage: whether those are open.
   LAST = "inbox.last", // localStorage: what the log last had to say here.
   DAY_MS = 86_400_000;
-const DECIDED = "Decided",
+const DECIDED = "You decided",
   LATELY = 7,
   LATELY_DAYS = 7;
 // What a harness's icon takes of a line, before the name.
@@ -414,6 +415,9 @@ export class Inbox {
     this.allDecided = []; // What was decided in them, with a question or none, for the count of today's (today.js).
     this.news = new Map(); // When each session last said what it did, by its name.
     this.asides = false; // Whether the ones you set aside are in the list, under the line that counts them.
+    this.lives = localStorage.getItem(LIVES) === "true"; // And the ones that were decided for you, as you left them.
+    this.livesPressed = false; // From the press that opens them to the draw that has them.
+    this.livesCount = 0; // How many the last draw's line said, 0 without one.
     this.past = { rows: [], laid: [], over: 0, scroll: ScrollHandle.new() }; // What the last draw had under Decided: none while it's closed, and null for `rows` with nothing in it at all.
     this.reads = new ReadsRow(this);
     this.apps = appsIn([]);
@@ -927,7 +931,12 @@ export class Inbox {
         ...group,
         whole: group,
         asks: group.asks.filter(
-          (ask) => (!sent.has(ask) && (this.asides || !aside.has(ask))) || this.answering.opened === idOf(group, ask),
+          (ask) =>
+            this.answering.opened === idOf(group, ask) ||
+            (!sent.has(ask) &&
+              (this.asides || !aside.has(ask)) &&
+              // An answer that still waits for its Send is never folded away.
+              (this.lives || !live.has(ask) || this.answering.waiting(group).includes(ask))),
         ),
       }))
       .filter((group) => group.asks.length);
@@ -985,6 +994,7 @@ export class Inbox {
   openAsk({ group, ask }, cx) {
     this.sessions = this.agents(); // A row can be pressed before this has drawn.
     if (!isHere(this.projectOf({ ask }))) showOnly(null); // The switch kept it out of the list.
+    if ([...this.answers().live].some((one) => nameOfAsked(one) === nameOfAsked(ask))) this.opensLives(true);
     if (!this.folded()) this.turnsTo(group, ask, cx);
     this.answering.opened = idOf(group, ask);
     this.reveal = rowOf(group, ask);
@@ -992,6 +1002,11 @@ export class Inbox {
     this.cards.reset();
     this.changes(group, ask, cx);
     cx.notify();
+  }
+  opensLives(open) {
+    this.livesPressed ||= open && !this.lives;
+    this.lives = open;
+    localStorage.setItem(LIVES, String(open));
   }
   // One whose answer stands was opened to be changed: the keyboard is in its box, for your words and for Escape.
   changes(group, ask, cx) {
@@ -1624,8 +1639,8 @@ export class Inbox {
   get over() {
     return this.on.size > 0;
   }
-  // The rows as they were when the pointer came on, each saying what's so now. A new one waits, unless you opened it or what you
-  // set aside, which comes and goes with its line, and
+  // The rows as they were when the pointer came on, each saying what's so now. A new one waits, unless you opened it, what you set aside or
+  // what was decided for you, which come and go with their line, and
   // one that went without being dealt with stays, as `gone`. What was dealt with goes its own way, with its check (motion.js).
   asHeld(items) {
     const held = this.split.still.of("inbox");
@@ -1637,7 +1652,11 @@ export class Inbox {
           (item) =>
             now.get(item.key) ??
             // One you were changing and kept has its quiet row back.
-            (this.isSettled(item) || item.rests === "aside" || item.rests === "pick" || item.ask?.again
+            (this.isSettled(item) ||
+            item.rests === "aside" ||
+            item.rests === "pick" ||
+            (item.rests === "live" && !this.lives) ||
+            item.ask?.again
               ? null
               : { ...item, gone: true }),
         )
@@ -1646,7 +1665,7 @@ export class Inbox {
         ({ key, group, ask, request, rests }) =>
           (ask || (request && rests)) &&
           !here.has(key) &&
-          (rests === "aside" || this.answering.opened === idOf(group, ask)),
+          (rests === "aside" || (rests === "live" && this.livesPressed) || this.answering.opened === idOf(group, ask)),
       ),
       // They stay as they are under the pointer by a rule of their own, so all that comes or goes meanwhile is by your press.
       picks = items.filter(({ rests }) => rests === "pick");
@@ -2093,11 +2112,11 @@ export class Inbox {
         cx.notify();
       });
       // The first question left is open from the start, since answering it is what the card is for.
-      const { groups } = this.answers(),
+      const { groups, live } = this.answers(),
         left = new Map(
           groups.flatMap((group) =>
             here(group.asks, (ask) => this.projectOf({ ask }))
-              .filter((ask) => opens(ask) && !answering.shown(group, ask).sent)
+              .filter((ask) => opens(ask) && !answering.shown(group, ask).sent && (this.lives || !live.has(ask)))
               .map((ask) => [idOf(group, ask), rowOf(group, ask)]),
           ),
         );
@@ -2267,13 +2286,16 @@ export class Inbox {
         place,
       ),
     );
+    this.livesPressed = false;
     // One that's no longer asked, or that was set aside, only keeps its place.
     this.inSight = new Set(items.flatMap(({ key, gone }) => (gone || this.notShown.has(key) ? [] : [key])));
     // What you answered shows its check until the pointer is off the sidebar's lists and their cards, however long it rests. Leaving moves
     // everything under it, and a click on the next one's A landed on its B. Anything else that was dealt with waits until the list lets go.
     const { still } = this.split,
-      held = ({ ask, rests: its }) => {
+      held = (item) => {
+        const { ask, rests: its } = item;
         if (its === "aside" && !this.asides) return 0; // You closed them.
+        if (its === "live" && !this.lives && !this.isSettled(item)) return 0;
         if (its === "pick") return 0; // Those hold by themselves (picks.js).
         const rests = ask && still.resting;
         if (rests) still.waits = true;
@@ -2338,6 +2360,22 @@ export class Inbox {
         const over = this.overLine(GROUP_APART);
         return row("set-aside", this.setAsideLine(t, put + goes).mt(over), { rests: true, margin: over, line: true });
       },
+      // How many were decided for you, with those you answered just now while they still show their check.
+      isLive = new Set(
+        answers.groups.flatMap((group) => group.asks.filter((ask) => live.has(ask)).map((ask) => rowOf(group, ask))),
+      ),
+      decided =
+        here(
+          [...live].map((ask) => ({ ask })),
+          place,
+        ).length + drawn.filter(({ item }) => item.rests === "live" && !isLive.has(item.key)).length,
+      // It comes and goes as a row does, not under the pointer.
+      hasLives = firstLive >= 0 || (still.of("inbox") ? this.livesCount : decided) > 0,
+      liveLine = () => {
+        const over = this.overLine(GROUP_APART);
+        this.livesCount = decided || this.livesCount;
+        return row("live-now", this.liveLine(t, this.livesCount).mt(over), { rests: true, margin: over, line: true });
+      },
       pastLine = () => {
         const over = this.overLine(APART);
         return this.lay("decided-heading", this.pastHeading(t, width, true).mt(over).mb(HEADING_BOTTOM), {
@@ -2345,18 +2383,17 @@ export class Inbox {
           past: true,
         });
       };
+    if (!hasLives !== !decided) still.waits = true;
+    if (!hasLives) this.livesCount = 0;
+    // Closed, it stands where its rows would.
+    const livesAt = firstLive >= 0 ? firstLive : firstAside >= 0 ? firstAside : drawn.length;
     return [
       ...(all ? missed : []),
       ...drawn.flatMap(({ item, open, done }, i) => {
         const { agent, group, ask, request, talk, doc } = item,
           rests = Boolean(item.rests),
           apart = (i === firstDoc || i === firstPick) && i > 0;
-        const over =
-          i === firstLive
-            ? [row("live-now", this.liveLine(t).mt(GROUP_APART), { rests: true, margin: GROUP_APART })]
-            : i === firstAside
-              ? [asideLine()]
-              : [];
+        const over = [...(hasLives && i === livesAt ? [liveLine()] : []), ...(i === firstAside ? [asideLine()] : [])];
         const its = folds(
           item.key,
           open,
@@ -2403,6 +2440,7 @@ export class Inbox {
         );
         return [...over, ...its];
       }),
+      ...(hasLives && livesAt === drawn.length ? [liveLine()] : []),
       ...(put && firstAside < 0 ? [asideLine()] : []),
       ...late.map((one, i) =>
         row(
@@ -4705,17 +4743,34 @@ export class Inbox {
       },
     );
   }
-  liveLine(t) {
-    return h_flex()
-      .id("live-now")
-      .h(ROW)
-      .px(8)
-      .gap(6)
-      .flex_none()
-      .items_center()
-      .text_color(t.muted)
-      .child(div().w(this.lead).flex_none())
-      .child(div().flex_1().min_w(0).truncate().child("Decided for you, change if you like"));
+  // What was built the recommended way and can still be changed: how many, which opens them right under it. It says that they can be only
+  // over the ones it's about.
+  liveLine(t, many) {
+    return this.quietRow(
+      t,
+      "live-now",
+      `Decided for you ${many}${this.lives ? ", change if you like" : ""}`,
+      null,
+      foldArrow(t, "live-now-arrow", this.lives),
+    ).on_click((_e, cx) => {
+      const { groups, live } = this.answers(),
+        its = here(
+          groups.flatMap((group) =>
+            group.asks
+              .filter((ask) => live.has(ask))
+              .map((ask) => ({ key: rowOf(group, ask), id: idOf(group, ask), ask })),
+          ),
+          (item) => this.projectOf(item),
+        );
+      this.opensLives(!this.lives);
+      if (this.lives && its.length) this.reveal = { first: "live-now", last: its.at(-1).key };
+      // One that's open closes with them.
+      else if (!this.lives && its.some(({ id }) => id === this.answering.opened)) {
+        this.shuts(cx);
+        this.answering.opened = null;
+      }
+      cx.notify();
+    });
   }
   // How many you set aside, which opens them right under it.
   setAsideLine(t, many) {
@@ -4844,9 +4899,9 @@ const needsIn = ({ only, stopped, waiting, docs, requests }) => [
   ...requests.map(({ number, went }) => [`request ${number} ${went}`]),
 ];
 // Whether it has rows to fold.
-const listed = ({ stopped, shown, docs, requests, settled, checked, away, older, comments, aside }) =>
+const listed = ({ stopped, shown, docs, requests, settled, checked, away, older, comments, aside, live }) =>
   [stopped, shown, docs, requests, settled, checked, away, comments].some((some) => some.length) ||
-  older + aside.size > 0;
+  older + aside.size + live.size > 0;
 // The mark on a doc to read, which is quiet, since the heading's red dot says these need you, and its button says it's a doc.
 const docMark = (t) => h_flex().w(ICON).justify_center().child(div().size(6).rounded(3).bg(t.muted));
 // Whether an answer in the log is to a question here. Numbers are used again, by HQ each session and by a doc in its next

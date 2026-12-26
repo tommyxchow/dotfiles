@@ -7,6 +7,9 @@ The Inbox, what needs you, sending to a session, and keeping every word you type
 - **Which questions need me is `answers().waiting` in `tc-side/inbox.js`**, and every count, notice and dot follows it. It leaves out what's live
   already and what's set aside (`shared/at-rest.js`). The walk through the rest is plain data in `shared/tour.js`: the Docs page keeps where
   it is, and the sidebar still keeps and sends every answer. `herdr-app do tc-docs.tour` starts it.
+- **What waits on nobody is under one line each in the Inbox, all of which fold**: your picks, "Decided for you" (what's live already), what you set
+  aside, and "You decided". A closed one still has everything in it: `inbox.lives` and `asides` only say what's drawn, a link to one opens its
+  line first, and an answer that waits for its Send is never folded away.
 - **What needs you, when a session has stopped**: a session of yours whose last words are a question (`lastAsk` in `shared/last-words.js`), but never HQ or
   what it started, since HQ reads those, and never one whose question is in a doc or on HQ's board already. One at its usage limit waits instead
   (`isLimited` in `shared/waiting.js`), and any other error needs you.

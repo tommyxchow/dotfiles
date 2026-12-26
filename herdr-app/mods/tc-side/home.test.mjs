@@ -362,6 +362,8 @@ test("what's live already or set aside needs nobody: not in the count or on Home
   assert.deepEqual([needs().open, needs().items.map(({ number }) => number)], [2, ["1", "3"]]);
   const went = () => needs().went.filter((id) => id.startsWith("question"));
   assert.deepEqual(went(), [], "one that's live wasn't dealt with");
+  assert.deepEqual(rows(), ["question-1", "question-3", "live-now"]);
+  find({ children: side.inbox.rows(theme(), 362) }, "live-now").handlers.on_click({}, cx);
   assert.deepEqual(rows(), ["question-1", "question-3", "live-now", "question-2"]);
 
   const { id } = needs().items[1];

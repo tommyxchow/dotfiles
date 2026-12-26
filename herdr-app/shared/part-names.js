@@ -115,6 +115,7 @@ export const PARTS = {
     "request-*-back": "Inbox: takes back one you put away",
     "request-*-undo": "Inbox: undo that",
     "request-*": "Inbox: what a request asks you to do",
+    "live-now": "Inbox: what was decided for you",
     "set-aside": "Inbox: the questions you set aside",
     "aside-back-*": "Inbox: takes back one you set aside",
     "inbox-elsewhere": "Inbox: show the other lanes",

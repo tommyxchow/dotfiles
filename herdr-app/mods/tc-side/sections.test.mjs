@@ -9957,7 +9957,7 @@ test("Decided's count is Home's, whatever the log wrote twice, sent back or has 
   const { entries, count } = decidedLog(NOW),
     of = entries.map(({ at, ...entry }) => ({ ...entry, minutes: (NOW - at) / 60_000 }));
   const { row } = await inbox({ entries: () => of });
-  assert.equal(text(row("section-decided")), `Decided${count} today`);
+  assert.equal(text(row("section-decided")), `You decided${count} today`);
 });
 
 test("Decided has the shown project's last answers, though a busier one has seven later", async () => {
@@ -11107,6 +11107,104 @@ test("opening the ones you set aside shows them at once under the pointer, and c
   press("set-aside", "aside-back-10");
   assert.doesNotMatch(at(), /set aside|Bring back|No longer asked/);
   assert.match(at(), /10.*Nav menu/, "back among the rest");
+});
+
+const LIVE = [14, 15].map((n) => `- **${n}.** fonts (live now): font ${n}? a (pick) serif / b sans.`);
+
+test("what was decided for you is one closed line that counts, opens by a press and stays as you left it", async (t) => {
+  localStorage.removeItem("inbox.decided-for-you");
+  const page = await pointed(t),
+    { row, press, write, over, later, side, cx } = page,
+    list = () => text(row("inbox-list"));
+  const rest = () => {
+      over(false);
+      goes();
+    },
+    goes = () => {
+      for (let i = 0; i < 4; i++) {
+        later(1000);
+        list();
+        cx.frames?.();
+      }
+    };
+  rest();
+  assert.equal(row("live-now"), null, "none, no line");
+  await write(NINE, LIVE[0]);
+  rest();
+  assert.match(list(), /Decided for you 1$/);
+  await write(NINE, ...LIVE);
+  rest();
+  assert.match(list(), /Decided for you 2$/, "a new one only changes the count");
+  press("live-now");
+  assert.match(list(), /Decided for you 2, change if you like14.*15/);
+  assert.equal(localStorage.getItem("inbox.decided-for-you"), "true", "for the next start");
+  press("question-row-14");
+  assert.ok(row("choice-14-b"));
+  press("live-now");
+  goes();
+  assert.match(list(), /Decided for you 2$/, "the open one closes with them");
+  assert.equal(localStorage.getItem("inbox.decided-for-you"), "false");
+  press("live-now");
+  press("question-row-14");
+  press("choice-14-b");
+  press("live-now");
+  goes();
+  assert.match(list(), /Decided for you 2.*14/, "but one with an answer that hasn't gone stays in sight");
+  assert.doesNotMatch(list(), /15/);
+  assert.equal(side.inbox.takes().length, 1);
+});
+
+test("the line of what was decided for you comes and goes only while the pointer is off the list", async (t) => {
+  localStorage.removeItem("inbox.decided-for-you");
+  const { row, press, write, over, later, cx } = await pointed(t),
+    draws = () => {
+      for (let i = 0; i < 4; i++) {
+        later(1000);
+        row("inbox-list");
+        cx.frames?.();
+      }
+    };
+  row("inbox-list");
+  await write(NINE, TEN, LIVE[0]);
+  row("inbox-list");
+  assert.equal(row("live-now"), null, "one that comes under it waits");
+  over(false);
+  draws();
+  assert.equal(text(row("live-now")), "Decided for you 1");
+  over(true);
+  row("inbox-list");
+  press("live-now");
+  assert.ok(row("question-row-14"), "your own press opens them at once");
+  await write(NINE, TEN, ...LIVE);
+  assert.equal(text(row("live-now")), "Decided for you 2, change if you like");
+  assert.equal(row("question-row-15"), null, "and a second one is only counted till then");
+  press("live-now");
+  await write(NINE, TEN);
+  assert.ok(row("live-now"), "the last one that goes leaves its line under it");
+  over(false);
+  draws();
+  assert.equal(row("live-now"), null);
+});
+
+test("a link to one that was decided for you opens them first, and the folded sidebar's card opens none of them by itself", async (t) => {
+  localStorage.removeItem("inbox.decided-for-you");
+  const { row, write, over, side, cx } = await pointed(t);
+  over(false);
+  await write(LIVE[0], LIVE[1]);
+  row("inbox-list");
+  const { inbox } = side;
+  inbox.narrow = true;
+  inbox.showCard(true, cx);
+  assert.equal(inbox.answering.opened, null);
+  inbox.showCard(false, cx);
+  inbox.narrow = false;
+  const [found] = inbox
+    .answers()
+    .groups.flatMap((group) => group.asks.map((ask) => ({ group, ask })))
+    .filter(({ ask }) => ask.id === "15");
+  inbox.openAsk(found, cx);
+  assert.match(text(row("inbox-list")), /Decided for you 2, change if you like14.*15/);
+  assert.ok(row("choice-15-b"));
 });
 
 test("one you answer among those set aside is still counted while its check shows, with no Bring back", async (t) => {
