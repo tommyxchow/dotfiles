@@ -2,7 +2,7 @@
 // to that doc when the tab is opened again. Both ask here, so a press always lands on the doc the tab names.
 
 import { shared } from "herdr";
-import { tellOrWrite, toldKept } from "./tell.js";
+import { keepLater, tellKept, toldKept, wake } from "./tell.js";
 import { DOC_LIST, NEEDS_DOCS, asksStill } from "./docs-page.js";
 import { isFor, kept, request, stillThere } from "./pages.js";
 
@@ -11,14 +11,22 @@ import { isFor, kept, request, stillThere } from "./pages.js";
 export const SHOWN = "tc.docs.shown";
 const NEW_MS = 3000; // How long a page that was just made for a doc can take to say so.
 export const docShown = (pane) => kept(toldKept(SHOWN), pane);
-export function sayDoc(pane, said) {
+const unheard = new Set(); // The panes whose doc was said quietly.
+// It's told to those that draw it, the row of tabs and the Inbox. Written, it had Herdr draw every panel in the window, about 60ms, right as the
+// next doc slid in (2026-12-25). `quiet` is for a doc you're already on the way from: they hear of the one you come to.
+export function sayDoc(pane, said, { quiet = false } = {}) {
   const all = toldKept(SHOWN) ?? {},
-    next = { path: null, title: null, away: false, left: {}, ...said };
-  if (JSON.stringify(all[pane]) === JSON.stringify(next)) return;
-  // Whether its tab is behind another is told to the row of tabs alone, since a write draws every panel, on top of the switch itself.
-  tellOrWrite(SHOWN, { ...stillThere(all), [pane]: next }, (all) =>
-    Object.entries(all).map(([pane, { away: _away, ...one }]) => [pane, one]),
-  );
+    next = { path: null, title: null, away: false, left: {}, ...said },
+    isNew = JSON.stringify(all[pane]) !== JSON.stringify(next),
+    now = isNew ? { ...stillThere(all), [pane]: next } : all;
+  if (quiet) {
+    if (isNew) keepLater(SHOWN, now);
+    if (isNew) unheard.add(pane);
+    return;
+  }
+  const late = unheard.delete(pane);
+  if (isNew) tellKept(SHOWN, now);
+  else if (late) wake(SHOWN);
 }
 
 const askedOf = (doc) => doc.asked ?? doc.at;

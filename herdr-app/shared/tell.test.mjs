@@ -7,7 +7,8 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { heldView, host, loadMod } from "../test/fake-host.mjs";
 
-const { hear, saveKept, tellKept, tellOrWrite, tellSame, toldKept, withoutTime } = await loadMod("../shared/tell.js");
+const { hear, holdStill, saveKept, tellKept, tellOrWrite, tellSame, toldKept, withoutTime } =
+  await loadMod("../shared/tell.js");
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 test("a kept fact is there at once, reaches the panels that draw it alone, and shared state only later", async (t) => {
@@ -152,4 +153,28 @@ test("while you're in another app what's kept is saved as you leave, and then ev
   assert.deepEqual([saves, host.state.shared.counted], [1, last], "as you leave");
   pass(60);
   assert.equal(saves, 3);
+});
+
+test("the minute's save waits while a page slides in, also with the clock put back, and one as a panel closes doesn't", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1.8e12 });
+  host.reset({ window: { active: true, visible: true } });
+  saveKept(true);
+  tellKept("slid", 1);
+  t.mock.timers.tick(61_000);
+  holdStill(260);
+  saveKept();
+  assert.equal(host.state.shared.slid, undefined);
+  t.mock.timers.tick(260);
+  saveKept();
+  assert.equal(host.state.shared.slid, 1);
+  tellKept("slid", 2);
+  t.mock.timers.tick(61_000);
+  holdStill(3_600_000);
+  saveKept();
+  assert.equal(host.state.shared.slid, 2, "no slide takes that long");
+  tellKept("slid", 3);
+  holdStill(260);
+  saveKept(true);
+  assert.equal(host.state.shared.slid, 3);
+  holdStill(0);
 });

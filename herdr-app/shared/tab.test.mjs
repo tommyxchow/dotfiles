@@ -306,9 +306,9 @@ test("a row of tabs isn't drawn for a job that starts in a session, since it sho
   assert.deepEqual([...used], ["terminals"]);
 });
 
-test("going to and from a doc's tab writes nothing, which would draw every panel on top of the switch, and is told", async () => {
+test("the doc a page is on is told and never written, which would draw every panel while the next one slides in", async () => {
   const { SHOWN, docShown, sayDoc } = await loadMod("../shared/doc-tab.js"),
-    { hear } = await loadMod("../shared/tell.js"),
+    { hear, saveKept } = await loadMod("../shared/tell.js"),
     settle = () => new Promise((resolve) => setImmediate(resolve));
   host.reset({ panes: [{ pane: "p1", tab: "t1", mod: "tc-docs" }] });
   globalThis.tcKept.facts.clear();
@@ -316,15 +316,26 @@ test("going to and from a doc's tab writes nothing, which would draw every panel
   hear(heldView(), { spawn: (run) => run({}) }, [SHOWN], () => heard++);
   const said = { path: "C:/a.md", title: "A" };
   sayDoc("p1", said);
-  const written = host.state.shared[SHOWN];
-  assert.equal(written.p1.path, "C:/a.md", "the doc itself is written");
+  await settle();
   for (const away of [true, false, true]) {
     sayDoc("p1", { ...said, away });
     await settle();
     assert.equal(docShown("p1").away, away);
   }
-  assert.equal(host.state.shared[SHOWN], written);
-  assert.equal(heard, 3);
+  assert.equal(heard, 4);
+  // One you're already on the way from is said without waking anyone, and heard of with the one you come to, also where that's the same.
+  sayDoc("p1", { path: "C:/b.md", title: "B" }, { quiet: true });
+  await settle();
+  assert.deepEqual([docShown("p1").path, heard], ["C:/b.md", 4]);
+  sayDoc("p1", { path: "C:/b.md", title: "B" });
+  await settle();
+  assert.equal(heard, 5);
+  sayDoc("p1", { path: "C:/b.md", title: "B" });
+  await settle();
+  assert.equal(heard, 5, "nothing new");
+  assert.equal(host.state.shared[SHOWN], undefined);
+  saveKept(true);
+  assert.equal(host.state.shared[SHOWN].p1.path, "C:/b.md", "for the next start");
   globalThis.tcKept.facts.clear();
 });
 

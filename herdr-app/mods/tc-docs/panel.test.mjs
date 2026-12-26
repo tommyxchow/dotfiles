@@ -1894,6 +1894,7 @@ test("a doc with the same text as one that's gone or missing for a moment takes 
 });
 
 const { saveKept } = await loadMod("../shared/tell.js");
+const { docShown } = await loadMod("../shared/doc-tab.js");
 test("an answer changed right after its doc moved is still there when Herdr stops before the minute's save", async () => {
   const files = { ...DOCS },
     { docs, cx } = await open(files, here),
@@ -7049,7 +7050,7 @@ test("what every panel hears of a press waits until the page is in, or until you
     tick = () => {
       for (const fn of cx.ticks) fn(cx);
     },
-    left = () => Object.keys(host.state.shared["tc.docs.shown"][page.me].left);
+    left = () => Object.keys(docShown(page.me).left);
   page.show(key("two.md"), cx, true); // So the one to its right, which closing it goes to, isn't the one that asks.
   page.show(key("notes.md"), cx, true);
   page.arrivesUntil = 0;

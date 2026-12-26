@@ -395,3 +395,62 @@ test("the pictures of the docs beside the open one draw nothing as they come", a
   for (let i = 0; i < 30; i++) await settle();
   assert.ok(news > 0);
 });
+
+// Each write to Herdr's shared state has it draw every panel, about 60ms with the sidebar and the tabs, in the middle of the slide.
+test("turning the page writes nothing to shared state, however fast, and the tab has the doc you came to", async () => {
+  const p = await open(),
+    { docShown } = await loadMod("../shared/doc-tab.js");
+  Object.assign(host.state, {
+    panes: [{ pane: "p1", tab: "t1", mod: "tc-docs" }],
+    spaces: [{ id: "s1", active: true, tabs: [{ id: "t1", active: true }] }],
+  });
+  Object.assign(p.docs, { me: "p1", at: "t1", settled: true });
+  p.docs.show(p.doc("New one").key, p.cx);
+  p.docs.arrivesUntil = 0;
+  p.docs.comeBack();
+  // What the page says of itself. The lists of docs are written once in here, whenever they've been read.
+  const wrote = () => [...globalThis.tcWrote.keys].filter((key) => /shown|shows|bar|places/.test(key));
+  globalThis.tcWrote.keys.clear();
+  for (const id of ["turn-on", "turn-on", "turn-back"]) await p.click(id); // Each before the one before it has landed.
+  p.docs.arrivesUntil = 0;
+  p.docs.comeBack();
+  assert.deepEqual(wrote(), []);
+  assert.equal(docShown("p1").title, p.title());
+  p.docs.close();
+  assert.ok(wrote().includes("tc.docs.shown"), "as the panel goes, what waits is written");
+});
+
+test("a doc you leave for Home before it's in is still told, since the Inbox goes by it", async () => {
+  const p = await open(),
+    { hear } = await loadMod("../shared/tell.js"),
+    { SHOWN } = await loadMod("../shared/doc-tab.js"),
+    held = {};
+  Object.assign(host.state, {
+    panes: [{ pane: "p1", tab: "t1", mod: "tc-docs" }],
+    spaces: [{ id: "s1", active: true, tabs: [{ id: "t1", active: true }] }],
+  });
+  Object.assign(p.docs, { me: "p1", at: "t1", settled: true });
+  p.docs.show(p.doc("New one").key, p.cx);
+  p.docs.arrivesUntil = 0;
+  p.docs.comeBack();
+  let heard = 0;
+  hear(held, { spawn: (run) => run({}) }, [SHOWN], () => heard++);
+  await p.click("turn-on");
+  assert.equal(heard, 0);
+  p.docs.show("home", p.cx);
+  await settle();
+  assert.equal(heard, 1);
+});
+
+test("the page beside one that closed a doc has it in its menu of closed docs, without a draw", async () => {
+  const p = await open();
+  let said = 0;
+  p.docs.sayBarSoon = () => said++;
+  p.docs.seeClosed(p.cx);
+  p.docs.seeClosed(p.cx);
+  assert.equal(said, 0);
+  localStorage.setItem("tabs.closed", JSON.stringify([{ key: p.doc("New two").key, at: 1 }]));
+  p.docs.seeClosed(p.cx);
+  p.docs.seeClosed(p.cx);
+  assert.equal(said, 1);
+});

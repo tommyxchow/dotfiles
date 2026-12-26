@@ -90,8 +90,13 @@ export function hear(view, cx, keys, heard) {
     }
   });
 }
+// While a page slides in, for `ms` from now, nothing is saved: each write would draw every panel in the middle of it.
+const SLIDES = 1000; // None takes longer, so more than this is a clock that was put back.
+export const holdStill = (ms) => (kept.stillUntil = Date.now() + ms);
 // Every second or so from a panel that's always there, and `now` as one closes.
 export function saveKept(now = false) {
+  const still = (kept.stillUntil ?? 0) - Date.now();
+  if (!now && still > 0 && still <= SLIDES) return;
   const away = window()?.active === false,
     left = away && !kept.away;
   kept.away = away;

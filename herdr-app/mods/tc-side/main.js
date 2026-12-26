@@ -54,6 +54,7 @@ import { HomeShare, MarkShare, docsShown } from "./home.js";
 import { REACH } from "./shared/edges.js";
 import { CHANGED, changedDot, changesNow } from "./shared/changed.js";
 import { projectsIn } from "./projects.js";
+import { SHOWN as DOC_SHOWN } from "./shared/doc-tab.js";
 import { SHOWS, shownPages } from "./shared/pages.js";
 import { PROJECTS } from "./shared/projects.js";
 import { TESTING, wantWhy } from "./shared/failures.js";
@@ -214,6 +215,9 @@ export default class SheetSide extends View {
       hear(this, cx, [SPENT], (cx) => this.inbox.cards.on?.startsWith("stopped-") && this.inbox.cards.tell(cx));
       hear(this, cx, [STOPPED], (cx) => this.inbox.cards.on?.startsWith("stopped-") && cx.notify());
       hear(this, cx, [LOOSE, SETTLED], (cx) => asksFor("what you just settled", cx));
+      hear(this, cx, [DOC_SHOWN], (cx) => {
+        if (this.inbox.leavesOut() !== this.leftOut) asksFor("the doc that's up", cx);
+      });
       hear(this, cx, [STARTED], (cx) => {
         cx.notify();
         cx.timer.after(TURNS, (cx) => cx.notify()); // Its button says something else by then.
@@ -1330,6 +1334,7 @@ export default class SheetSide extends View {
       case "foot":
         return panel(windowTall() - blockTall("sidebar-footer"), this.footer(t, narrow, inside));
       case "inbox":
+        this.leftOut = this.inbox.leavesOut();
         return this.inbox.render(t, narrow, inside, cx);
       case "agents": {
         if (!this.agents) return div().size_full();

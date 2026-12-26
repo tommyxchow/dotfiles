@@ -2195,6 +2195,16 @@ export class Inbox {
     const paths = pagesIn(focused()?.tab).map((pane) => docShown(pane)?.path);
     return { docs: paths.filter(Boolean), sorts: canGroup() };
   }
+  // The docs it leaves out for being up, with only a comment you're still writing in them. A page tells which doc it's on without a write, so
+  // the Inbox draws for a turned page only when these are others than it last drew for (main.js).
+  leavesOut() {
+    const { docs } = this.inTab();
+    return this.answering
+      .commented()
+      .filter(({ path, list }) => !list.length && docs.includes(path))
+      .map(({ path }) => path)
+      .join("\n");
+  }
   looking() {
     return this.look !== null;
   }

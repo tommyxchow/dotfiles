@@ -9001,3 +9001,34 @@ test("HQ's own question still has its icon with the cap on once HQ has closed, a
   assert.deepEqual(app("hq"), { ...claude, wears: "cap" });
   assert.deepEqual(app("nav"), claude);
 });
+
+// Which doc is up is told and not written, since a write draws every panel as the page turns.
+test("a comment you're still writing has its row once its doc isn't up, and a turn to another doc draws the Inbox no more", async (t) => {
+  const { sayDoc } = await loadMod("../shared/doc-tab.js"),
+    page = await commented(t, { picks: { drafts: [commentOn("c1", "More ro")] } }),
+    { side, cx, row } = page,
+    up = async (path) => {
+      let asked = 0;
+      const { notify } = cx;
+      cx.notify = (one) => (asked++, notify(one));
+      sayDoc("p1", { path, title: "One" });
+      await settle();
+      cx.notify = notify;
+      return asked;
+    };
+  Object.assign(host.state, {
+    panes: [{ pane: "p1", tab: "t1", mod: "tc-docs" }],
+    spaces: [{ id: "s1", active: true, tabs: [{ id: "t1", active: true }] }],
+    focused: { tab: "t1", pane: "p1" },
+  });
+  text(row("inbox-list"));
+  const shown = () => side.inbox.answers().comments.length;
+  assert.equal(shown(), 1);
+  assert.equal(await up(PICKS), 1);
+  assert.equal(shown(), 0);
+  text(row("inbox-list"));
+  assert.equal(await up(REPORT), 1);
+  text(row("inbox-list"));
+  assert.equal(shown(), 1);
+  assert.equal(await up(`${HOME}/docs/another/plan.md`), 0);
+});

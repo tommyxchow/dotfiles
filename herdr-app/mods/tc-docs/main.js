@@ -190,7 +190,7 @@ import {
 import { Pressed } from "./answer-rows.js";
 import { HomeWords } from "./home-words.js";
 import { askPage } from "./ask-page.js";
-import { hear, news, saveKept, tell, told, toldKept } from "./shared/tell.js";
+import { hear, holdStill, news, saveKept, tell, told, toldKept } from "./shared/tell.js";
 import {
   elsewhere as saysElsewhere,
   here,
@@ -1125,6 +1125,7 @@ export default class Docs extends View {
     this.sayShown();
     this.seePlace();
     this.seePins(cx);
+    this.seeClosed(cx);
     for (const menu of this.menus()) menu.closeIfLeft(cx);
     this.arrive(cx);
     if (this.starts) this.startTour(cx);
@@ -2117,6 +2118,12 @@ export default class Docs extends View {
     if (this.here() === null && kept !== this.keptSeen) cx.notify();
     this.keptSeen = kept;
   }
+  // The menu over this page has the docs that closed, also those of a page beside it.
+  seeClosed(cx) {
+    const closed = localStorage.getItem("tabs.closed") ?? null;
+    if (this.closedSeen !== undefined && closed !== this.closedSeen) this.sayBarSoon(cx);
+    this.closedSeen = closed;
+  }
 
   // Puts a doc's tab before that of `next`, or last with none.
   placeTab(key, next) {
@@ -2147,7 +2154,8 @@ export default class Docs extends View {
   // key is just there, since going between open docs that way happens too often to animate.
   show(key, cx, moving = false) {
     if (!moving && !this.taking && this.goesBeside(key)) return;
-    if (this.owes && !this.turning) this.comeBack(); // Gone on before the tick was there, so it's about the page still here.
+    // Gone on before the tick was there, so it's about the page still here. On the way to another doc that one is told in its place, and Home has none.
+    if (this.owes && !this.turning) this.comeBack(!isPage(key));
     const doc = this.doc(key),
       to = doc || isPage(key) ? key : null;
     if (!moving && this.here() !== to) {
@@ -2263,6 +2271,7 @@ export default class Docs extends View {
   enter(way) {
     this.motion.arrives(way);
     this.arrivesUntil = Date.now() + ARRIVES;
+    holdStill(ARRIVES);
   }
   // While a page comes in, whatever would draw it again or write waits, since it's still in under a quarter of a second.
   comingIn() {
@@ -2361,8 +2370,10 @@ export default class Docs extends View {
   }
   // Back opens a closed doc again.
   close(key, cx) {
-    saveKept(true);
-    // Herdr calls this too, as a view goes, and the Send bar, the sidebar's row and a question's picture have no docs open.
+    // Herdr calls this too, as a view goes, and then what's only told is saved. Not for a doc's own tab, which each turn of the page closes:
+    // that wrote it all in the middle of the slide, and every write draws every panel.
+    if (typeof key !== "string") saveKept(true);
+    // The Send bar, the sidebar's row and a question's picture have no docs open.
     if (this.onlyPicture) {
       this.comments.shut();
       pictureGone(props()?.overlay);
@@ -2378,7 +2389,7 @@ export default class Docs extends View {
     }
     this.save();
     if (this.active === key) {
-      if (this.owes) this.comeBack(); // What the press before this one left to say is about the page before it.
+      if (this.owes) this.comeBack(true); // What the press before this one left to say is about the page before it.
       this.goOn();
       this.past.push(key);
       this.future = [];
@@ -3737,7 +3748,8 @@ export default class Docs extends View {
   }
   // The tab goes by the doc in it, or by one that began to ask while the tab was behind another (doc-tab.js), and then that's
   // what's here once the tab is opened again. What you were reading is a press on Back away.
-  comeBack() {
+  // `quiet` is for a page you're already going on from.
+  comeBack(quiet = false) {
     this.owes = false;
     if (!this.settled || !this.docs) return;
     // On another page the tab has been opened since, so the doc you go to from there is the one you asked for.
@@ -3755,13 +3767,17 @@ export default class Docs extends View {
     if (!tab.active && want && this.isMine(want) && Date.now() - want.at < SOON) return;
     const turns = tab.active && docShown(this.me)?.away ? docIn(this.me, tab, !onHalf(this.at)).turns : null;
     if (turns) turnTo(this.me, turns);
-    else this.sayDoc(!tab.active);
+    else this.sayDoc(!tab.active, quiet);
   }
-  sayDoc(away) {
+  sayDoc(away, quiet = false) {
     const doc = this.doc(),
       gone = this.wentOn;
     this.wentOn = null;
-    sayDoc(this.me, { path: doc?.path ?? null, title: doc?.title ?? null, away, left: leftIn(this.me, gone) });
+    sayDoc(
+      this.me,
+      { path: doc?.path ?? null, title: doc?.title ?? null, away, left: leftIn(this.me, gone) },
+      { quiet },
+    );
   }
   // One still asked for something has yet to turn to it.
   sayShown() {
