@@ -14,8 +14,14 @@ const isOn = (now) => {
 // written down, and what was decided with no question. One sent back isn't decided yet.
 export const decidedOn = (decisions, now = Date.now()) => decisions.filter((one) => !one.back).filter(isOn(now));
 
+// When the day `now` is in starts. A draw asks for it once for each of a few hundred requests, all at one `now`, and a date is slow to make in Herdr.
+let last = { now: NaN, from: NaN };
+export function dayStart(now) {
+  if (last.now !== now) last = { now, from: new Date(now).setHours(0, 0, 0, 0) };
+  return last.from;
+}
 // Which group of Your requests one is in, on the day `now` is in, which starts at `from`.
-export function askGroup(ask, now = Date.now(), from = new Date(now).setHours(0, 0, 0, 0)) {
+export function askGroup(ask, now = Date.now(), from = dayStart(now)) {
   if (waitsFor(ask, now)) return "later";
   if (ASK_OPEN.includes(ask.stands)) return ask.stands;
   if (ask.went < from) return "earlier";

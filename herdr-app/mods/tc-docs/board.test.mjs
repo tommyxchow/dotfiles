@@ -751,6 +751,22 @@ test("another project's columns don't stay for one that has nothing in them", as
   assert.deepEqual(names("billing", "b"), ["requests-b"]);
 });
 
+test("a draw of the board works out no request again that stayed as it was", async () => {
+  let reads = 0;
+  const list = Array.from({ length: 400 }, (_, i) => {
+      const { links, ...ask } = want(i + 1, i < 5 ? "next" : "live", (i + 1) * HOUR);
+      return Object.defineProperty(ask, "links", { enumerable: true, get: () => (reads++, links) });
+    }),
+    page = await mod(list);
+  page.draw();
+  reads = 0;
+  page.draw();
+  assert.ok(reads < 400, "each draw went through all you ever asked, and Herdr stopped it at 50 ms (2026-12-26)");
+  page.held.list = [{ ...want(1, "next"), title: "Another title" }, ...list.slice(1)];
+  page.draw();
+  assert.match(text(page.at("section-asked")), /Another title/);
+});
+
 test("a column that empties while you're there keeps its place until you leave", async () => {
   const page = await mod([want(1, "next"), want(2, "working")]);
   assert.deepEqual(columns(page), ["Not started1", "Working1"]);

@@ -51,6 +51,28 @@ function asideOf({ id, besides }, cards) {
 // Whether a session is on it. HQ keeps this list, so its name on a card says nothing.
 const byOne = ({ by }) => Boolean(by) && by.toLowerCase() !== "hq";
 export const REQUESTS = "requests";
+// What a card has of its request alone. Most of a few hundred are over and never change again, so each is made once and holds until the log
+// has another in its place: making them all took half of what the board needs for a draw (2026-12-26).
+const plain = new WeakMap();
+function plainOf(ask) {
+  if (!plain.has(ask))
+    plain.set(ask, {
+      id: String(ask.number),
+      title: ask.title,
+      person: byOne(ask) ? ask.by : null,
+      number: null,
+      priority: null,
+      kind: null,
+      when: ask.at,
+      // One that needs you, or did, opens only what's safe to, as in the list.
+      link:
+        ask.links.find((link) => !PICTURE.test(link) && (mayOpen(link) || !(ask.did || ask.stands === "needs-you"))) ??
+        null,
+      picture: resultIn(ask.links),
+      isOver: Boolean(ask.settled),
+    });
+  return plain.get(ask);
+}
 // The step its session is at, as the steps themselves say it (shared/steps.js), or null with no session or no step known.
 function stepOf(view, name) {
   const { steps, state } = view.crew?.all.find((agent) => agent.name === name) ?? {};
@@ -90,24 +112,12 @@ export function requestsAs(view, name, cx) {
       state = groupOf(place);
     states.set(String(ask.number), state);
     under.get(state).push({
-      id: String(ask.number),
-      title: ask.title,
+      ...plainOf(ask),
       state,
-      person: byOne(ask) ? ask.by : null,
-      number: null,
-      priority: null,
-      kind: null,
-      when: ask.at,
       from: place === "later" ? fromDay(ask, now) : null,
-      // One that needs you, or did, opens only what's safe to, as in the list.
-      link:
-        ask.links.find((link) => !PICTURE.test(link) && (mayOpen(link) || !(ask.did || ask.stands === "needs-you"))) ??
-        null,
-      picture: resultIn(ask.links),
       note: missedSays(ask) || (place === "waits" ? "Waiting its turn" : ask.stands === "answered" ? "Answered" : null),
       isNews: news(ask),
       waits: place === "waits",
-      isOver: Boolean(ask.settled),
       // In a column of two kinds, those that move or can be begun are over the rest, and those with a date go by it.
       after: place === "waits" ? 1 : place === "later" ? (waitsFor(ask, now) ?? 1) : 0,
       hasStep: state === "needs-you" && hasStep(ask, sessions),
