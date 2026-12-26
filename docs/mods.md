@@ -110,7 +110,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   processor is full too. They stand in the sidebar's own view, since a turn is cheap there alone, and Herdr paints whatever turns over all else in that
   view, so `clearOf` leaves out each that a session, its words or the fold button lies over, and fades a cloud, a bird or a wisp there. `draw-sky.mjs` draws the wheels. To have fewer, lower the numbers
   in `livesIn`, and for none at all have `lives` in `town-strip.js` say `[]`.
-- **The cars, the fog's edge and some of the far windows go on by a clock**, a step every two seconds. That
+- **The cars, the fog's edge and some of the far windows go on by a clock**, a step every two seconds, and about every ten minutes of the night a star falls. All of that
   stops above 95% of the processor and goes on under 88%. While the window is minimized or the hills are folded away nothing in them moves, and with less motion asked for they're a still picture.
 - **All of it is livelier** for as long as the pointer rests on it, and for six seconds as something ships or a session finishes, every
   two minutes at most: the fog drifts, the cars drive, more stars, light and grass join in and those at work work. It starts from where it is and slows down to that again, so

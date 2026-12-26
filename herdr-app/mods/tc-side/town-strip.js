@@ -2,7 +2,8 @@
 // (town-crew.js), HQ first, as they are on Home: one at work does what its step is, one that needs you waves, one long at rest is asleep. Each thing
 // that shipped today is an oak. The list over it gives way (`gives` in sections.js), and where that's too short only the ground with whoever is on it
 // is there. Something small always goes on in it: Herdr itself moves the stars, the light on the water, the clouds and the like (town-alive.js), the cars
-// and the fog's edge creep. All of it is livelier while the pointer rests there, and for a few seconds on news (town-moves.js).
+// and the fog's edge creep, and now and then at night a star falls. All of it is livelier while the pointer rests there, and for a few seconds on
+// news (town-moves.js).
 //
 // Now and then one of them says a few words, one at a time and each thing once a day (SAYINGS). To stop that, empty the list.
 
@@ -194,6 +195,17 @@ const RESTS_FOR_MS = 150,
 const ENDED = ["done", "shipped"],
   RAN = ["working", "waiting"];
 
+// A falling star, once in a long while at night. Herdr's own motion takes it down, so it's three small draws, and for the second it falls Herdr lays out
+// the sidebar again on each frame, so none falls on a full processor, during a scroll or a slide, or while a box of ours has
+// words you haven't sent. Keys that go to a terminal are nothing a panel hears of.
+const FALLS = { least: 6 * 60_000, more: 9 * 60_000, late: 60_000 },
+  FALLS_BY = { x: 92, y: 46 }, // In px, over that second.
+  TAIL = 7; // Its blocks, each fainter than the one before.
+/** @type {Transition} */
+const DOWN = { duration: 750, easing: "linear" },
+  /** @type {Transition} */
+  BURNS = { duration: 330, delay: 400, easing: "ease-out" };
+
 const SAID = "town.said";
 export class TownStrip {
   constructor() {
@@ -222,10 +234,14 @@ export class TownStrip {
     this.away = null; // The last time you were gone for a while, as { from, to }, until what you missed is said.
     this.quietTill = 0;
     this.lastAt = 0;
+    this.star = null; // The one that falls, as { nth, isDown }, and when the next one does.
+    this.fallsAt = null;
+    this.fallen = 0;
+    this.skyView = undefined; // Where they fall.
   }
   // The sidebar is folded, or too short for it.
   leave() {
-    this.form = this.shown = this.under = this.bubble = null;
+    this.form = this.shown = this.under = this.bubble = this.star = this.fallsAt = null;
     this.over = false;
     this.rest = null; // Nothing says that the pointer left what's no longer there.
     this.moves.rest();
@@ -238,6 +254,7 @@ export class TownStrip {
     this.scrolled = scrolled;
     this.checks(cx);
     this.moves.idles(cx, () => this.mayIdle());
+    this.stars(cx, now);
     // It may not have been able to start as the pointer came, right after a scroll, say, or was stopped since.
     if (this.rest?.isLong) this.wakes(cx, "pointer");
     if (this.tickedAt !== null && now - this.tickedAt > GAP_MS) this.leftAt ??= this.tickedAt;
@@ -305,6 +322,77 @@ export class TownStrip {
   }
   keep(now, keys) {
     localStorage.setItem(SAID, JSON.stringify({ day: dayOf(now), keys: [...keys] }));
+  }
+
+  // Has one fall when it's time. One that was due while nobody could see it isn't made up for.
+  stars(cx, now) {
+    const isNight =
+      this.form === "town" && this.shown?.its.light === "night" && !isStill() && window()?.visible !== false;
+    if (!isNight || !this.fallsAt || now - this.fallsAt > FALLS.late) {
+      this.fallsAt = isNight ? now + FALLS.least + chance(Math.floor(now / 1000), 95) * FALLS.more : null;
+      return;
+    }
+    if (now < this.fallsAt || this.star || told(FULL)) return;
+    if (hushed() || isTyping() || now - this.scrolled < SETTLES_MS) return;
+    this.fallsAt = null;
+    const star = (this.star = { nth: ++this.fallen, isDown: false }),
+      draws = (cx, change) => {
+        if (this.star !== star) return;
+        change();
+        this.drawSky(cx);
+      };
+    this.drawSky(cx);
+    cx.timer.after(NEXT, (cx) => draws(cx, () => (star.isDown = true)));
+    cx.timer.after(DOWN.duration + 5 * NEXT, (cx) => draws(cx, () => (this.star = null)));
+  }
+  drawSky(cx) {
+    try {
+      if (this.skyView) cx.notify(this.skyView);
+    } catch {
+      this.skyView = undefined; // Gone, and the next draw has another.
+    }
+  }
+  // The sky it falls through, in a view of its own, so nothing else is drawn for it.
+  falls(t, wide, tall) {
+    this.skyView = t.motion.own?.entity;
+    const { star } = this,
+      side = -1, // Always from the right, as one shower's do.
+      ends = 72, // Over the hills.
+      top =
+        star &&
+        tall - ends - FALLS_BY.y - chance(star.nth, 97) * Math.max(0, Math.min(160, tall - 60 - ends - FALLS_BY.y)),
+      left = star && CELL * Math.round((wide * (0.5 - side * (0.08 + 0.3 * chance(star.nth, 98)))) / CELL);
+    return div()
+      .size_full()
+      .overflow_hidden()
+      .children(
+        star
+          ? [
+              div()
+                .id(`town-star-${star.nth}`)
+                .absolute()
+                .left(left + (star.isDown ? side * FALLS_BY.x : 0))
+                .top(top + (star.isDown ? FALLS_BY.y : 0))
+                .size(CELL)
+                .opacity(star.isDown ? 0 : 1)
+                .transition("left", DOWN)
+                .transition("top", DOWN)
+                .transition("opacity", BURNS)
+                .children(
+                  Array.from({ length: TAIL }, (_, i) =>
+                    div()
+                      .absolute()
+                      .left(-side * 2 * CELL * i)
+                      .top(-CELL * i)
+                      .w(2 * CELL)
+                      .h(CELL)
+                      .bg("#f4f6ff")
+                      .opacity((1 - i / TAIL) ** 1.6),
+                  ),
+                ),
+            ]
+          : [],
+      );
   }
 
   // Whether anything may move in it. Memory that's short or words in a box don't hold it still (12/24).
@@ -400,6 +488,7 @@ export class TownStrip {
   // over it: a press on a section drew all of it twice, 18 ms each time. `people` has no such thing, since a card is never to say what was.
   look(part, wide) {
     if (part === "people") return null;
+    if (part === "falls") return JSON.stringify([wide, this.star]);
     return JSON.stringify([
       this.shown && this.nth,
       this.isIn,
