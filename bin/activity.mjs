@@ -643,7 +643,7 @@ function ownLanesWhole() {
     unspaced = text.replace(/("(?:\\.|[^"\\])*")|\s+/g, "$1");
   if (!Buffer.from(text).equals(bytes) || unspaced !== JSON.stringify(own))
     throw new Error(
-      `${lanesPath().replaceAll("\\", "/")} stays as it is: part of it would be lost, like a lane that's in it twice. Put that right in the file first`,
+      `${lanesPath().replaceAll("\\", "/")} stays as it is: a change here wouldn't keep all of it as you wrote it, like a lane that's in it twice or a letter written as \\u00e9. Put that right in the file first`,
     );
   return own;
 }

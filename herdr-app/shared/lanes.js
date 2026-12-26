@@ -23,7 +23,7 @@ export const isLane = (name) => LANES.some((lane) => lane.name === name);
 // A computer's own file as it's written there, or null for text that isn't one, like a lane with no list.
 export function lanesFile(text) {
   try {
-    const said = JSON.parse(text);
+    const said = JSON.parse(text.replace(/^\uFEFF/, "")); // Windows PowerShell saves one with that mark.
     if (!said || typeof said !== "object" || Array.isArray(said)) return null;
     return Object.entries(said).every(([name, its]) => !laneNamed(name) || Array.isArray(its)) ? said : null;
   } catch {
