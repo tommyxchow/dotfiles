@@ -106,6 +106,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   keeps its own for as long as it exists: the sidebar shares it (`tc.side.worn`) and puts it on the session as the label `tc.character`, which is also
   how a terminal finds it, with `hc ls --label tc.character=wolf`. To change a name, change it there. HQ is HQ and has a captain's
   cap nobody else has (`HQ_WEARS`), on its program's own figure, with the day's hat on top of it, and one that another agent started to help it has none.
+  One of Claude's in the cloud is one of them too, by its row's id in place of an address, and no agent here is ever the same one (`elsewhere` in `agents.js`). It has no terminal for the label, so
+  `cloud.js` keeps which it is (`cloud.animals`). It doesn't walk the hills, where everyone goes by what a terminal here says.
 - **How an animal is drawn** is in `shared/animals.js`, from six drawings each in `tc-docs`: `animal-lion-14.svg` beside a name, and `stands`, `naps`,
   `peeks`, `calls` and `ghost` for Home and the hills, which also have `steps`, those that look to the `-left`, `rests` and the frames of each trick. Each is told by its outline and one part drawn larger than life, like a mane or a horn, since that's
   all that's left of it at 14. `program-mark.test.mjs` holds them to whole pixels, an edge that shows on a dark and a light window, no two alike, and no color near a state's, and `town.test.mjs` to standing out from the grass of every hour and season, which the thin dark edge around each is for.

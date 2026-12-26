@@ -502,6 +502,7 @@ export class AgentList {
     this.still = null; // what holds the list still under the pointer (sidebar.js), set by the view
     this.seen = undefined; // When each was last looked at, by its address, from the first look on (`track`).
     this.work = null; // whose work is whose (work.js), set by the view before each draw
+    this.elsewhere = null; // the sessions in the cloud (cloud.js), each an animal too, set by the view
     this.git = {}; // folder -> { branch, added, removed }, the pipeline's (pipeline.js), set by the view before each draw
     this.width = Infinity; // the sidebar's, set by the view before each draw
     this.hasTimes = () => false; // whether other rows of the list say how long something has been, set by the view: they go along with the agents' own
@@ -1174,9 +1175,13 @@ export class AgentList {
     const worn = this.wornBy(all);
     return all.map((agent) => ({ ...agent, wears: worn[agent.address] ?? null }));
   }
+  // The sessions in the cloud are among them (`elsewhere`, set in main.js), so no agent here is ever the same one as any of those.
   wornBy(all) {
     return wornBy(
-      all.map((one) => ({ ...one, label: this.byAddr.get(one.address)?.labels?.[LABEL] })),
+      [
+        ...all.map((one) => ({ ...one, label: this.byAddr.get(one.address)?.labels?.[LABEL] })),
+        ...(this.elsewhere?.crew() ?? []),
+      ],
       this.wornNow(),
     );
   }
@@ -1193,7 +1198,8 @@ export class AgentList {
       return { address, name, app: k?.program, born: k?.created_ms ?? 0, label: k?.labels?.[LABEL] ?? "" };
     });
     const worn = this.wornBy(all);
-    if (worn !== read(WORN) && all.length) write(WORN, worn);
+    if (worn !== read(WORN) && Object.keys(worn).length) write(WORN, worn);
+    this.elsewhere?.keeps(worn);
     const hqs = [...this.byAddr.values()].filter((k) => isHq(k) && k.labels[LABEL]);
     for (const { address, label } of [...all, ...hqs.map((k) => ({ address: k.address, label: k.labels[LABEL] }))]) {
       const its = labelOf(worn[address]) ?? "";

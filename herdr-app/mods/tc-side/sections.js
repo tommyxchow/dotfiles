@@ -82,7 +82,8 @@ import { imageCopier } from "./shared/doc-images.js";
 import { finder } from "./shared/saved-picture.js";
 import { THUMB, THUMB_GAP, Thumbs, asItIs, thumbnail } from "./shared/thumbs.js";
 import { stateColor, stepState } from "./shared/work-states.js";
-import { NAME_WIDER, nameWeight } from "./shared/names.js";
+import { NAME_WIDER, nameWeight, whoWords } from "./shared/names.js";
+import { isNameFirst, namesOf, whoIs } from "./shared/who.js";
 import { STEPS_H } from "./shared/steps-view.js";
 import { tookLine } from "./shared/took-view.js";
 import { figures } from "./shared/figures.js";
@@ -350,7 +351,14 @@ export class Sections {
                     this.clicks.says(row.id),
                     fits,
                     isShown(row),
-                    isCloud(row) && [standsNow(row), underSays(row), this.cloudIn(row), width],
+                    isCloud(row) && [
+                      standsNow(row),
+                      underSays(row),
+                      this.cloudIn(row),
+                      width,
+                      whoIs(row.id),
+                      isNameFirst(),
+                    ],
                   ]),
               over: isCloud(row) ? this.cloudOver(t, row, width) : null,
             }),
@@ -576,13 +584,14 @@ export class Sections {
       clicked = this.clicks.says(row.id),
       { lead, says } = underSays(row),
       isIdle = standsNow(row) === "idle",
-      name = called(row.name),
+      { lead: name, quiet, isTurned } = namesOf(row.name, row.id),
+      // What's beside its name, as an agent's row has it (besideName in agents.js): the project it's in, and before that who it is. Neither cuts the name.
+      free = width - SIDES_PX - INDENT_PX - GAP - STEPS_H - OUT_PX - 8 - textPx(name, TEXT) * NAME_WIDER,
+      fits = (words) => Boolean(words) && textPx(words, TEXT) <= free,
       place = this.cloudIn(row),
-      // It never cuts the name.
-      placed =
-        place &&
-        width - SIDES_PX - INDENT_PX - GAP - STEPS_H - OUT_PX - 8 >=
-          textPx(name, TEXT) * NAME_WIDER + textPx(place, TEXT);
+      near = fits(place) ? place : "",
+      whole = [isTurned ? "" : quiet, near].filter(Boolean).join(" "),
+      beside = fits(whole) ? whole : near;
     const el = v_flex()
       .id(id)
       .px(x)
@@ -623,7 +632,7 @@ export class Sections {
                       .child(name)
                   : nameWords(t, name, waitsOnYou(row), row.id),
               )
-              .when(Boolean(placed) && !clicked, (e) => e.child(line(place).flex_none().text_color(faint)))
+              .when(Boolean(beside) && !clicked, (e) => e.child(whoWords(t, line(beside).flex_none())))
               .child(outArrow(t)),
           )
           .when(Boolean(clicked), (e) => e.child(line(clicked).flex_none().text_color(faint)))
@@ -981,7 +990,7 @@ export class Sections {
       return rows.map((row) => ({
         says: waitsOnYou(row) ? called(row.name) : row.push && pushedSays(row.push),
         needs: waitsOnYou(row),
-        who: waitsOnYou(row) && !row.other ? { program: HARNESSES.claude } : null,
+        who: waitsOnYou(row) && !row.other ? { program: HARNESSES.claude, address: row.id } : null,
         at: row.push?.at,
       }));
     return rows.map((row) => ({
