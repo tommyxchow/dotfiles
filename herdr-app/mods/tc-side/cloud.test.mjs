@@ -22,9 +22,10 @@ const session = (name, minutes, more = {}) => ({
   pr: null,
   ...more,
 });
+const CLAUDE = { name: "Claude Code", icon: "icons/claude.svg", agent: true };
 const push = { at: Date.now() - 12 * MIN - 1000, title: "fix(list): keep the place", url: "https://x/c" };
 
-async function sidebar({ kept = [], says = () => kept, width = 362, storage = {} } = {}) {
+async function sidebar({ kept = [], says = () => kept, width = 362, storage = {}, agents = [] } = {}) {
   const opened = [],
     asks = [],
     after = [];
@@ -32,8 +33,8 @@ async function sidebar({ kept = [], says = () => kept, width = 362, storage = {}
     props: { part: "agents" },
     sidebarWidth: width,
     spaces: [{ id: "s1", name: "app", tabs: [{ id: "t1", name: "1" }] }],
-    terminals: [],
-    agents: [],
+    terminals: agents.map(({ address, status }) => ({ address, state: "live", status, program: CLAUDE, labels: {} })),
+    agents,
     localStorage: { cloud: JSON.stringify(kept), ...storage },
     exec: async (_node, args) => {
       if (!args[0].endsWith("/cloud.mjs")) return new Promise(() => {});
@@ -128,6 +129,49 @@ test("another system's has the cloud's icon and never Claude's name", async () =
   assert.equal(mark("work-cloud-session_box"), "mods/tc-side/cloud.svg");
   assert.match(card("cloud-session_box"), /This is all the cloud's list says of it\./);
   assert.doesNotMatch(card("cloud-session_box"), /Claude|Not started from here/);
+});
+
+test("each is an animal of its own among the agents, which it keeps through a restart, and no agent is ever the same one", async () => {
+  const { THINGS, WORN } = await loadMod("../shared/worn.js"),
+    agents = Array.from({ length: 6 }, (_, i) => ({
+      address: `t${i}`,
+      status: "working",
+      title: `job-${i}`,
+      program: CLAUDE,
+      tab: "t1",
+      space: "s1",
+    })),
+    kept = [
+      ...["lists", "types", "web", "rows", "tabs"].map((name) => session(name, 5)),
+      session("box", 5, { other: true }),
+    ],
+    mark = (row, id) =>
+      findAll(row(`work-cloud-session_${id}`), (n) => /animal-(\w+)-14/.test(String(n.arg))).map(
+        (n) => String(n.arg).match(/animal-(\w+)-14/)[1],
+      ),
+    worn = () => host.state.shared[WORN];
+  const first = await sidebar({ kept, agents });
+  first.side.agents.nameAll(first.cx);
+  const was = { ...worn() },
+    here = kept.slice(0, 5).map(({ id }) => `cloud-${id}`);
+  assert.equal(new Set(Object.values(was)).size, 11, "six agents here and five there, and no two alike");
+  assert.ok(!("cloud-session_box" in was), "one of another system's keeps its list's own mark");
+  assert.deepEqual(
+    here.map((id) => mark(first.row, id.slice("cloud-session_".length))[0]),
+    here.map((id) => was[id]),
+  );
+  assert.deepEqual(mark(first.row, "box"), []);
+  assert.ok(Object.values(was).every((thing) => THINGS.includes(thing)));
+  const storage = { "cloud.animals": localStorage.getItem("cloud.animals") };
+  // Herdr starts again with nothing written down, and an agent that began before them all.
+  const next = await sidebar({ kept, storage, agents: [{ ...agents[0], address: "new", title: "lists" }] });
+  next.side.agents.nameAll(next.cx);
+  for (const id of here) assert.equal(worn()[id], was[id], id);
+  assert.ok(!here.some((id) => worn()[id] === worn().new), "the new one is another");
+  assert.ok(
+    next.side.agents.pets().every(({ address }) => !address.startsWith("cloud-")),
+    "only who works here walks the hills",
+  );
 });
 
 test("with a name of its own nothing on screen says Cloud, however wide the sidebar is", async () => {

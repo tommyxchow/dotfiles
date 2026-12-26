@@ -15,6 +15,7 @@ import { programMark } from "./shared/program-mark.js";
 import { rowEnd, rowRing } from "./shared/steps-view.js";
 import { bare } from "./shared/titles.js";
 import { helper } from "./shared/where.js";
+import { dressedAs, namesOf } from "./shared/who.js";
 
 export const CLOUD = { id: "cloud" };
 // The cloud can have a name of its own on a computer (docs/cloud.md), which each of its sessions then has as `place`. Every word on
@@ -35,6 +36,9 @@ const EVERY_MS = 60_000,
   // A change waits while the pointer is on the rows, as in reviews.js.
   HOLD_MS = 30_000,
   KEPT = "cloud",
+  // Who each one is, by its id, since it has no terminal here to have that on as a label, and what's shared is gone when Herdr starts again.
+  ANIMALS = "cloud.animals",
+  ANIMALS_KEPT = 40,
   MARK_PX = 12, // As wide as every mark at a row's end.
   FRESH_MS = 30 * 60_000, // HQ looks now and then, and one that runs goes on for about that long.
   HEARD_MS = 25 * 60_000; // HQ looks every 20 minutes. Past this nobody knows, so nothing turns on a guess.
@@ -54,10 +58,14 @@ export const pushedSays = ({ at }, now = Date.now()) =>
   now - at < 60_000 ? "Pushed just now" : `Pushed ${duration(now - at)} ago`;
 // Its second line, as { lead, says }, each null with nothing to say. `lead` is for how long it's been idle, which nothing cuts. The rest is what it
 // pushed last or else what it's for, where an agent of this computer says what it's doing.
-export const underSays = (row, now = Date.now()) => ({
-  lead: isIdle(row) ? `Idle for ${duration(Math.max(60_000, now - row.since))}` : null,
-  says: row.push ? `${pushSays(row, now)}: ${bare(row.push.title)}` : goalOf({ task: row.goal, name: row.name }),
-});
+export function underSays(row, now = Date.now()) {
+  const { quiet, isTurned } = namesOf(row.name, row.id),
+    says = row.push ? `${pushSays(row, now)}: ${bare(row.push.title)}` : goalOf({ task: row.goal, name: row.name });
+  return {
+    lead: isIdle(row) ? `Idle for ${duration(Math.max(60_000, now - row.since))}` : null,
+    says: [isTurned && quiet, says].filter(Boolean).join(" · ") || null,
+  };
+}
 export const isUnder = (row) => Object.values(underSays(row)).some(Boolean);
 // Why its card has no steps, last words or context, as an agent's here does.
 const sharesOf = (row) =>
@@ -65,9 +73,11 @@ const sharesOf = (row) =>
     ? `This is all ${row.place ? `the list from ${row.place}` : "the cloud's list"} says of it.`
     : `This is all Claude shares from ${inPlace(row)}.`;
 
-// Its session's own icon, as an agent of this computer has, or for another system's, whose program nobody knows, the group's.
+// The animal it is, as an agent of this computer has, or for another system's, whose program nobody knows, the group's icon.
 export const cloudMark = (t, row) =>
-  row.other ? svg(CLOUD_ICON).size(ICON).flex_none().text_color(t.muted) : programMark(HARNESSES.claude, ICON);
+  row.other
+    ? svg(CLOUD_ICON).size(ICON).flex_none().text_color(t.muted)
+    : programMark(dressedAs(HARNESSES.claude, row.id), ICON);
 
 // The right end of its name's line, as an agent's row has it (rowEnd). One that's idle has the plain ring an agent's step has at rest.
 export const cloudEnd = (t, row, room, ring) =>
@@ -130,6 +140,13 @@ export function cloudCard(t, row, now = Date.now()) {
   });
 }
 
+const keptAnimals = () => {
+  try {
+    return JSON.parse(localStorage.getItem(ANIMALS)) ?? {};
+  } catch {
+    return {};
+  }
+};
 const keptRows = () => {
   try {
     const rows = JSON.parse(localStorage.getItem(KEPT));
@@ -170,6 +187,20 @@ export class Cloud {
         opened = one.state === "needs" && this.opened.get(id) > one.seen;
       return { ...one, id, cloud: true, state: opened ? null : one.state, opened };
     });
+  }
+  // Each of Claude's as one to be an animal (worn.js), with the one it was, and `keeps` writes down who each is now.
+  crew() {
+    this.animals ??= keptAnimals();
+    return this.rows
+      .filter((row) => !row.other)
+      .map(({ id, name, started }) => ({ address: id, name, born: started ?? 0, label: this.animals[id] }));
+  }
+  keeps(worn) {
+    const came = this.crew().filter(({ address, label }) => worn[address] && worn[address] !== label);
+    if (!came.length) return;
+    const all = { ...this.animals, ...Object.fromEntries(came.map(({ address }) => [address, worn[address]])) };
+    this.animals = Object.fromEntries(Object.entries(all).slice(-ANIMALS_KEPT));
+    localStorage.setItem(ANIMALS, JSON.stringify(this.animals));
   }
   opens({ id }, now = Date.now()) {
     this.opened.set(id, now);
