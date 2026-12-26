@@ -267,7 +267,8 @@ function nearly(word, known) {
 
 // The things a few words find, the best first, each { one, whole, fits }: `whole` says it has every word, and `fits` is how each word was looked for. With three words or more,
 // two in three are enough. A word few things have says the most, and of two as good the newer is first.
-export function find(things, query) {
+export function find(things, said) {
+  const query = said.replace(/\basks? (?=#?\d)/gi, "request "); // A session calls request 41 "ask 41".
   // What a line of this starts with, "request 41", "answer 20c" or an id, is that one.
   const id = query.trim().replace(/^\w+ (?=[\w-]+-)/, ""),
     named = query.trim().toLowerCase(),
