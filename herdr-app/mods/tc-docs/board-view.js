@@ -302,7 +302,8 @@ function drawCard(t, card, its, { mark, each, board, view }) {
   const { x, top, low, titles, foot, gap } = SPOTS,
     { card: fill, over, press: pressed, loud: loudFill } = lookOf(t).lane,
     box = cornersOf(t).card,
-    { id, open, isNew, gone, person, app, quiet, menu, press, inside, main, behind, wears, state, toldWhen } = its,
+    { id, open, isNew, gone, person, app, quiet, menu, press, inside, main, behind, wears, state, step, toldWhen } =
+      its,
     { loud = false, quiet: isOver = false } = MARKS[mark] ?? {},
     does = gone ? behind?.() : main?.(),
     link = does ? null : its.link, // It's where that goes.
@@ -450,7 +451,10 @@ function drawCard(t, card, its, { mark, each, board, view }) {
                       : [],
                   )
                   .children(
-                    quiet && !state && !shows && fitsBeside(person, quiet, words)
+                    step && !shows ? [div().ml(6).flex_none().whitespace_nowrap().text_color(t.dim).child(step)] : [],
+                  )
+                  .children(
+                    quiet && !state && !shows && fitsBeside(person, quiet, words - (step ? 6 + textPx(step, TEXT) : 0))
                       ? [div().ml(6).flex_none().whitespace_nowrap().text_color(t.dim).child(quiet)]
                       : [],
                   ),

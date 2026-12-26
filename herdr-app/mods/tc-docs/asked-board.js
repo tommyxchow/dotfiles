@@ -8,6 +8,7 @@ import { running } from "./shared/asked-now.js";
 import { isHq } from "./shared/hq.js";
 import { isPutAway, isStarted, mayOpen, missedSays } from "./shared/request-do.js";
 import { PICTURE, resultIn } from "./shared/request-pictures.js";
+import { whereIn } from "./shared/steps-view.js";
 import { dressedAs, namesOf, wornIn } from "./shared/who.js";
 import { openActivity } from "./shared/docs-open.js";
 import { entryMenu } from "./shared/activity-view.js";
@@ -50,6 +51,11 @@ function asideOf({ id, besides }, cards) {
 // Whether a session is on it. HQ keeps this list, so its name on a card says nothing.
 const byOne = ({ by }) => Boolean(by) && by.toLowerCase() !== "hq";
 export const REQUESTS = "requests";
+// The step its session is at, as the steps themselves say it (shared/steps.js), or null with no session or no step known.
+function stepOf(view, name) {
+  const { steps, state } = view.crew?.all.find((agent) => agent.name === name) ?? {};
+  return steps?.some(({ at }) => at === "now") ? (whereIn(steps, state)?.name ?? null) : null;
+}
 
 // `asks` are those the page shows, as they were when the pointer came onto the board.
 export function requestsAs(view, name, cx) {
@@ -182,6 +188,7 @@ export function requestsAs(view, name, cx) {
         copied: isYours && list.copied?.startsWith(`${ask.number} `) ? list.copied : null,
         // One that waits its turn has its mark here, as its row in the list has.
         state: (isOne && ask.stands === "working" ? stuckOf(view, ask.by) : null) ?? (card.waits ? "waiting" : null),
+        step: isOne && card.state === "working" && !card.waits ? stepOf(view, ask.by) : null,
         quiet,
       };
     },

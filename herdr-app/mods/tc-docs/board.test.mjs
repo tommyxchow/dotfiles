@@ -344,6 +344,27 @@ test("one that's worked on says so when its session waits for you", async () => 
   assert.deepEqual(says("working"), [null, null]);
 });
 
+test("a card at work says the step its session is at, and nothing where none is known", async () => {
+  const { stepsOf } = await loadMod("../shared/steps.js"),
+    { requestsAs } = await loadMod("tc-docs/asked-board.js"),
+    list = [
+      want(1, "working", HOUR, { by: "nav" }),
+      want(2, "working", HOUR, { by: "gone" }),
+      want(3, "working"),
+      want(4, "needs-you", HOUR, { by: "nav" }),
+    ],
+    page = await mod(list),
+    says = (step, state = "working") => {
+      const crew = { all: [{ name: "nav", address: "nav", state, steps: step && stepsOf(step) }] },
+        view = { ...page.it, crew, requests: list, held: { asks: null } },
+        { cards, says } = requestsAs(view, "Your requests");
+      return cards.toSorted((a, b) => a.id - b.id).map((card) => says(card).step);
+    };
+  assert.deepEqual(says({ step: "build" }), ["Build", null, null, null]);
+  assert.deepEqual(says({ step: "review" }, "blocked"), ["Review", null, null, null]);
+  assert.deepEqual(says(null), [null, null, null, null]);
+});
+
 test("a long title is cut at three lines and whole once the card is open", async () => {
   const title = "Move every saved card and billing address to the new checkout tables, one country at a time, slowly "
       .repeat(2)
