@@ -29,12 +29,14 @@ import {
   groundAt,
   waves,
 } from "./town-bay.js";
+import { STARS, isLive, livelierAt, livesIn } from "./town-alive.js";
 import { STEP } from "./town-moves.js";
 import { CALMER, INK, isCalmer } from "./town-sky.js";
 import { chance, isTree, seasonOf, skyAt } from "./town.js";
 
 export const CELL = 2; // In px.
 export const HIGH = 84;
+const LIGHTS = ["#ffd36b", "#ff7a5c", "#8fd0ff"]; // On the fir.
 const MOST_OAKS = 60; // More than that would hide the hills, and the card has the count in words.
 
 const rgb = (c) => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16));
@@ -150,8 +152,8 @@ export const oaksFor = (shipped, wide) => {
 
 // All of it for a place `wide` cells wide, as { back, front }: lists of shapes, each { fill, runs } or { fill, line }, where a `fill` is a
 // color or two from its top to its bottom. The fog goes between them. The sky is only in it for
-// a card, whose corners are `round`.
-function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
+// a card, whose corners are `round`. What Herdr itself keeps moving over it (town-alive.js) is left out of the drawing, and with `still` nothing is.
+function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   const hour = skyAt(now),
     light = HOURS[hour],
     season = SEASONS[seasonOf(now)],
@@ -165,8 +167,10 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
     calm = (color) => (isCalmer(hour, dark) ? mix(color, INK, CALMER) : color);
   // `color` as it's lit, or in the shade, and so `far` away.
   const seen = (color, away, isLit = true) => calm(mix(lit(color, isLit ? light.sun : light.shade), light.haze, away));
-  const back = [],
+  const isAlive = !round && !still,
+    back = [],
     front = [],
+    stars = [],
     cells = () => new Cells(from, to),
     one = (into, fill, fills) => {
       const its = cells();
@@ -192,6 +196,8 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
       for (let i = 0; i < 26; i++) {
         const x = from + chance(i, 5) * (to - from),
           y = HIGH * (0.64 + (dark || round ? 0.26 : 0.18) * chance(i, 6));
+        stars.push({ x: Math.round(x), y: Math.round(y), nth: i, seed: i });
+        if (isAlive && STARS.has(i)) continue;
         if (!round || x > from + 96 || y < HIGH - 24) its.put(x, y); // A card has its count there.
       }
     });
@@ -230,6 +236,10 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
       for (const { index } of row.matchAll(/#/g)) its.put(x + index - aside, SEA + over + i);
   });
   yield;
+  const lamps = [0, 4].map((on) => ({
+    x: CITY.mast.x + on - aside,
+    y: SEA + CITY.mast.over + CITY.mast.rows.length - 1,
+  }));
   if (hour === "night") {
     // On the water under each tower, in short dashes that get wider apart and fade toward here.
     for (const [part, from, to, least] of [
@@ -247,11 +257,9 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
                 wide + Math.round(chance(down, x + 1)),
               );
       });
-    one(back, CITY.red, (its) => {
-      const { x, over, rows } = CITY.mast;
-      its.put(x - aside, SEA + over + rows.length - 1).put(x + 4 - aside, SEA + over + rows.length - 1);
-    });
+    if (!isAlive) one(back, CITY.red, (its) => lamps.forEach(({ x, y }) => its.put(x, y)));
   }
+  const landAt = back.length;
   yield;
   land(back, far, seen("#4a6a5c", 0.62, false));
   yield;
@@ -317,6 +325,9 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
   }
   // Its far edge, since the oaks of the far hill stand behind it.
   const behind = new Map(lanes.flatMap(({ at }) => at.map(([x, y, high]) => [x, y + high])));
+  const leaves = [],
+    grass = [],
+    lights = [];
   const byRoad = (x) => x > ROAD.from && x < ROAD.low;
   let roadAt = 0;
   yield;
@@ -348,6 +359,12 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
       [bright, seen(mix(season.oak, "#a8b860", 0.35), away)],
     ])
       if (its.rows.size) front.push({ fill, runs: its.runs });
+    if (name === "front")
+      leaves.push(
+        ...bright.runs
+          .filter(({ x, y, wide }) => wide > 2 && y > ground(x) + 1 && (x + wide < HOUSE - 2 || x > TREE + 6))
+          .map(({ x, y, wide }) => ({ x, y, wide: Math.min(4, wide - 1) })),
+      );
     if (name !== "domes") continue;
     yield;
     // With the sun low it's half in the shade, or it would outshine the cars' lights. From dusk until dawn those have it glow a little, each lane
@@ -387,10 +404,14 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
     one(front, seen("#2f5a3c", 0, false), (its) => {
       for (let row = 0; row < high; row++) its.put(TREE - half(row), foot + row, 2 * half(row) + 1);
     });
-    for (const [nth, color] of ["#ffd36b", "#ff7a5c", "#8fd0ff"].entries())
+    for (const [nth, color] of LIGHTS.entries())
       one(front, color, (its) => {
-        for (let row = 1 + nth; row < high - 1; row += 3)
-          its.put(TREE - half(row) + Math.floor(chance(row, nth) * (2 * half(row) + 1)), foot + row);
+        for (let row = 1 + nth; row < high - 1; row += 3) {
+          const x = TREE - half(row) + Math.floor(chance(row, nth) * (2 * half(row) + 1));
+          // One that goes on and off by itself isn't drawn, or it'd be there under its own light.
+          if (chance(row, nth + 5) > 0.4) lights.push({ x, y: foot + row, color });
+          if (!isAlive || chance(row, nth + 5) <= 0.4) its.put(x, foot + row);
+        }
         if (!nth) its.put(TREE - 1, foot + high, 3).put(TREE, foot + high - 1, 1, 3);
       });
   }
@@ -399,7 +420,11 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
   yield;
   one(front, seen(mix(season.grass, season.oak, 0.45), 0), (its) => {
     for (let x = from; x < to; x += 3)
-      if (chance(x, 12) > 0.45) its.put(x, ground(x) - 3 - chance(x, 13) * 9, 1, 1 + Math.round(chance(x, 14)));
+      if (chance(x, 12) > 0.45) {
+        const y = ground(x) - 3 - chance(x, 13) * 9;
+        its.put(x, y, 1, 1 + Math.round(chance(x, 14)));
+        if (y >= 0) grass.push({ x, y: Math.round(y) });
+      }
   });
   yield;
   if (season.blooms)
@@ -409,11 +434,11 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
   // What stands in front of the highway hides its cars too, so there's only a car where its lane is in sight.
   yield;
   const hides = new Set(),
-    highest = Math.max(...lanes.flatMap(({ at }) => at.map(([, y, high]) => y + high)));
+    roadTop = Math.max(...lanes.flatMap(({ at }) => at.map(([, y, high]) => y + high)));
   for (const { fill, runs = [] } of front.slice(roadAt))
     if (fill.length === 7)
       // What's see-through is only shade.
-      for (const { x, y, wide } of runs) if (y < highest) for (let i = 0; i < wide; i++) hides.add(`${x + i} ${y}`);
+      for (const { x, y, wide } of runs) if (y < roadTop) for (let i = 0; i < wide; i++) hides.add(`${x + i} ${y}`);
   yield;
   const road = lanes.map(({ goes, at }) => ({
     goes,
@@ -436,12 +461,81 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
           if (at >= from && at < to && y >= Math.round(Math.max(far(at), ridge(at), domes(at), hills(at))))
             windows.set(`${at} ${y}`, { x: at, y, seed: 100 * (x + i) + up });
         }
+  yield;
+  // What's alive has to be in sight: over all the land, and behind nothing that stands on it.
+  const open = (spots) => {
+    const seen = spots.filter(({ x, y, wide = 1 }) =>
+        [x, x + wide - 1].every(
+          (at) =>
+            at >= from && at < to && y >= Math.round(Math.max(far(at), ridge(at), domes(at), hills(at), ground(at))),
+        ),
+      ),
+      rows = Map.groupBy(seen, ({ y }) => y),
+      hidden = new Set();
+    for (const { fill, runs = [] } of [...back.slice(landAt), ...front])
+      if (fill.length === 7)
+        for (const run of runs)
+          for (const spot of rows.get(run.y) ?? [])
+            if (run.x < spot.x + (spot.wide ?? 1) && spot.x < run.x + run.wide) hidden.add(spot);
+    return seen.filter((spot) => !hidden.has(spot));
+  };
+  // How high the land comes, by what lies in front: `near` hides the fog, and all of it the sky.
+  const highest = (tops, shapes) => {
+      const at = new Map();
+      for (const { fill, runs = [] } of shapes)
+        if (fill.length === 7)
+          for (const { x, y, wide } of runs)
+            for (let on = x; on < x + wide; on++) if (y >= (at.get(on) ?? 0)) at.set(on, y + 1);
+      return (x) => Math.max(...tops.map((top) => Math.round(top(x))), at.get(x) ?? 0);
+    },
+    thinnest = fogAt(0, aside, ridge).at(-1).top;
+  yield;
+  const near = isAlive && highest([domes, hills], front);
+  yield;
+  const sky = isAlive && highest([far, ridge, domes, hills], [...back.slice(landAt), ...front]);
+  yield;
+  const { slots, more } = isAlive
+    ? yield* livesIn({
+        hour,
+        from,
+        to,
+        seaFrom: SEA_FROM - aside,
+        stars,
+        windows: [...windows.values()],
+        mast: lamps,
+        open,
+        land: {
+          near,
+          sky,
+          fog: (x) => (x < FOG_TO - aside ? thinnest(x) : 0),
+          orb: ORBS[hour] && {
+            x: ORBS[hour][0] - (ORBS[hour][0] > 60 ? aside : 0),
+            y: ORBS[hour][1],
+            size: ORBS[hour][2],
+          },
+        },
+        grass,
+        leaves,
+        lights,
+        colors: {
+          window: CITY.lights,
+          lamp: CITY.red.slice(0, 7),
+          isDark: dark,
+          wisp: mix(calm(light.fog), "#ffffff", 0.5),
+          birds: `${mix(light.haze, "#1c2430", 0.7)}d0`,
+          blade: mix(seen(mix(season.grass, season.dry, 0.6), 0), "#fff4d8", 0.08),
+          leaf: mix(seen(season.oak, 0.05), "#d9dc96", 0.4),
+        },
+      })
+    : { slots: [], more: [] };
   return {
     from,
     to,
     aside,
     road,
-    windows: [...windows.values()],
+    windows: [...windows.values()].filter((one) => !isAlive || !isLive(one)),
+    slots,
+    more,
     isLit: hour !== "day",
     ridge,
     back,
@@ -481,13 +575,16 @@ export const pathsOf = (shapes, { from, high = HIGH, px = CELL }) =>
   });
 export const painted = (paths) =>
   paths.map(({ path, fill }) => globalThis.window.paint_path(path, fill).absolute().inset_0().size_full());
+// The time each of the fog's layers is drawn at. They move one after another, a step apart, or all of its edge would go at once.
+const FOG_STEP = 3 * STEP;
+export const fogTimes = (at) => [0, 1, 2].map((i) => FOG_STEP * Math.floor((at + i * STEP) / FOG_STEP) - i * STEP);
 // The fog as the town's clock has it, over the back and behind the front.
 export const fogOf = ({ from, aside, ridge, fog }, at) =>
   pathsOf(
-    fogAt(at, aside, ridge).map(({ top, part }) => ({
-      fill: clear(fog, part),
-      line: outline(from, FOG_TO - aside, top, FOG_FOOT),
-    })),
+    fogTimes(at).map((at, i) => {
+      const { top, part } = fogAt(at, aside, ridge)[i];
+      return { fill: clear(fog, part), line: outline(from, FOG_TO - aside, top, FOG_FOOT) };
+    }),
     { from },
   );
 
@@ -566,9 +663,9 @@ export function windowsAt({ windows }, lived) {
     if (chance(seed, 17 + Math.floor(lived / TURNS_MS + chance(seed, 18))) > 0.58) its.put(x, y);
   return its.runs.length ? [{ fill: CITY.lights, runs: its.runs }] : [];
 }
-// All that also moves with nobody pointing at it.
-export const carsOf = (its, at, { out = null, lived = 0 } = {}) =>
-  pathsOf([...windowsAt(its, lived), ...carsAt(its, at, out)], its);
+// All that also moves with nobody pointing at it, and with `pace` of what the pointer adds.
+export const carsOf = (its, at, { out = null, lived = 0, pace = 0 } = {}) =>
+  pathsOf([...windowsAt(its, lived), ...livelierAt(its, lived, pace), ...carsAt(its, at, out)], its);
 
 // A panel has 50 ms to draw itself, and all of this takes longer in Herdr's engine. So it's made ahead, a slice of a few ms at a time, once for an
 // hour's light, a season, a width and a count, and until then a place shows the one it had.
@@ -578,8 +675,17 @@ const SLICE_MS = 5,
 const kept = new Map(); // By key, each { its, waits, at }: the hills once they're made, and what to call then.
 // The hills for `how` (`madeOf`), or null while they're being made. `ready(cx)` is called once they are.
 export function scene(how, cx, ready) {
-  const { wide, now, dark, shipped = 0, round = 0 } = how,
-    key = JSON.stringify([wide, skyAt(now), seasonOf(now), isTree(now), dark, Math.min(MOST_OAKS, shipped), round]),
+  const { wide, now, dark, shipped = 0, round = 0, still = false } = how,
+    key = JSON.stringify([
+      wide,
+      skyAt(now),
+      seasonOf(now),
+      isTree(now),
+      dark,
+      Math.min(MOST_OAKS, shipped),
+      round,
+      still,
+    ]),
     has = kept.get(key);
   if (has?.its) return has.its;
   if (checking()) return null; // Herdr's check warns of any timer it leaves behind.

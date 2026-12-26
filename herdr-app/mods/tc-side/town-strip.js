@@ -1,7 +1,8 @@
 // The Bay's hills at the sidebar's bottom (town-scene.js), in a place of their own that's always as high, and on them the sessions that run now
 // (town-crew.js), HQ first, as they are on Home: one at work does what its step is, one that needs you waves, one long at rest is asleep. Each thing
 // that shipped today is an oak. The list over it gives way (`gives` in sections.js), and where that's too short only the ground with whoever is on it
-// is there. The cars go on slowly by themselves, and all of it goes while the pointer rests there, and for a few seconds on news (town-moves.js).
+// is there. Something small always goes on in it: Herdr itself moves the stars, the light on the water, the clouds and the like (town-alive.js), the cars
+// and the fog's edge creep. All of it is livelier while the pointer rests there, and for a few seconds on news (town-moves.js).
 //
 // Now and then one of them says a few words, one at a time and each thing once a day (SAYINGS). To stop that, empty the list.
 
@@ -26,9 +27,10 @@ import { FULL } from "./usage-foot.js";
 import { stateSaid, urgency } from "./shared/work-states.js";
 import { called } from "./shared/hq.js";
 import { airOf, beatOf, figure, poseOf, sizeOf, wideOf } from "./town-crew.js";
-import { STEP, TownMoves } from "./town-moves.js";
+import { STEP, TownMoves, paceAt } from "./town-moves.js";
 import { HQ_WEARS } from "./shared/worn.js";
 import { SEA, groundAt } from "./town-bay.js";
+import { clearOf, placed, slot, starSlots } from "./town-alive.js";
 import { CELL, HIGH, carsOf, carsOut, cellsIn, fogOf, layer, scene } from "./town-scene.js";
 import { skyFile } from "./town-sky.js";
 import { chance } from "./town.js";
@@ -37,6 +39,7 @@ const MOST = 7, // HQ and six more.
   ROOM = 56, // For each with what it works on.
   EDGE = 8,
   ASIDE = [0, 1, 0, 1, 0, 1, 0]; // Each place is a little off its middle, or they'd stand there like buttons.
+const FOLD = { top: 8, right: 17, size: 24 }; // Where its button is.
 const placesIn = (wide) => Math.min(MOST, Math.floor((wide - 2 * EDGE) / ROOM));
 /** @type {Transition} */
 const COMES = { duration: 480, easing: "ease-out" };
@@ -370,7 +373,7 @@ export class TownStrip {
       isEnd = [...states].some(([one, state]) => ENDED.includes(state) && RAN.includes(this.states.get(one)));
     this.states = states;
     const was = this.shown,
-      its = scene({ wide: cellsIn(wide), now: Date.now(), dark: isDark(t), shipped }, cx, redraw);
+      its = scene({ wide: cellsIn(wide), now: Date.now(), dark: isDark(t), shipped, still: isStill() }, cx, redraw);
     if (isEnd || (was && was.shipped !== null && shipped > was.shipped))
       cx.timer.after(NEXT, (cx) => this.wakes(cx, "news"));
     if (was) was.shipped = shipped;
@@ -429,19 +432,61 @@ export class TownStrip {
         ),
       )
       .children(
-        // The stars over those the hills have, fewer and fainter the higher, up to where the sky has all but gone.
-        Array.from({ length: isNight ? STARS : 0 }, (_, i) => ({ up: HIGH * CELL - HORIZON - 24 + i * STAR_UP, i }))
-          .filter(({ up }) => up < tall * 0.8)
-          .map(({ up, i }) =>
-            div()
-              .absolute()
-              .left(CELL * Math.round((chance(i, 41) * wide) / CELL))
-              .bottom(up)
-              .size(CELL)
-              .bg("#dfe6ff")
-              .opacity(0.5 * (1 - up / tall)),
-          ),
+        (isNight ? this.starsIn(wide, tall) : [])
+          .filter(({ isLive }) => !isLive)
+          .map(({ left, up, part }) => div().absolute().left(left).bottom(up).size(CELL).bg("#dfe6ff").opacity(part)),
       );
+  }
+  // The stars over those the hills have, fewer and fainter the higher, up to where the sky has all but gone. Every fourth is one that's alive.
+  starsIn(wide, tall) {
+    return Array.from({ length: STARS }, (_, i) => ({
+      i,
+      left: CELL * Math.round((chance(i, 41) * wide) / CELL),
+      up: HIGH * CELL - HORIZON - 24 + i * STAR_UP,
+      // Clear of the list's last rows, which the sky goes a little under, and of the next one, which is there a moment before the sky gives way.
+      isLive: !isStill() && i % 4 === 1 && HIGH * CELL - HORIZON - 24 + i * STAR_UP < tall - 100,
+    }))
+      .filter(({ up }) => up < tall * 0.8)
+      .map((one) => ({ ...one, part: 0.5 * (1 - one.up / tall) }));
+  }
+  // What Herdr moves by itself (town-alive.js), which belongs in the sidebar's own view: the stars up in the "sky", and all the hills have. There's
+  // none with less motion asked for, where only the ground shows, or under what lies over it.
+  lives(where, wide, tall = 0) {
+    if (this.form !== "town" || isStill()) return [];
+    const over = where === "sky" ? [] : this.liesOver(wide);
+    return [this.under?.its, this.shown?.its].filter(Boolean).map((its) =>
+      div()
+        .id(`town-lives-${where}-${its.key}`)
+        .absolute()
+        .inset_0()
+        .opacity(Number((its === this.shown.its) === this.isIn))
+        .transition("opacity", COMES)
+        .children(
+          where === "sky"
+            ? its.light === "night"
+              ? starSlots(this.starsIn(wide, tall).filter(({ isLive }) => isLive))
+              : []
+            : clearOf(placed(its, wide), over).map(slot),
+        ),
+    );
+  }
+  // Whoever stands there with what they work on, what one of them says, and the button that folds it all.
+  liesOver(wide) {
+    const who = this.standing().map((pet) => {
+      const { left, up, across } = this.spot(pet, wide);
+      return { left: left - 16, bottom: up - 2, wide: across + 24, tall: headOf(pet) + 6 };
+    });
+    const says = this.bubble && (!this.bubble.who || this.places.has(this.bubble.who)) ? this.saysAt(wide) : null;
+    return [
+      ...who,
+      ...(says ? [{ left: says.left, bottom: says.bottom - 6, wide: says.px, tall: SAYS_HIGH + 14 }] : []),
+      {
+        left: wide - FOLD.right - FOLD.size,
+        bottom: HIGH * CELL - FOLD.top - FOLD.size,
+        wide: FOLD.size,
+        tall: FOLD.size,
+      },
+    ];
   }
   // Its layers from the back to the front, each for a view of its own, so a step of the clock draws only the fog and the crew.
   back(_t, wide) {
@@ -454,7 +499,7 @@ export class TownStrip {
       .size_full()
       .overflow_hidden()
       .child(
-        layer(its, fogOf(its, this.moves.seenBy("fog", t, 3 * STEP)), wide)
+        layer(its, fogOf(its, this.moves.seenBy("fog", t, this.moves.on ? 3 * STEP : STEP, { by: "road" })), wide)
           .id("town-fog")
           .opacity(this.isIn || this.under ? 1 : 0)
           .transition("opacity", COMES),
@@ -498,9 +543,13 @@ export class TownStrip {
       );
   }
   traffic(t, its, wide, name, there) {
-    const at = this.moves.seenBy(name, t, STEP, { by: "road", there });
+    const at = this.moves.seenBy(name, t, STEP, { by: "road", eases: true, there });
     this.outs[name] = carsOut(its, at, this.outs[name], Date.now());
-    return layer(its, carsOf(its, at, { out: this.outs[name], lived: this.moves.lived }), wide);
+    return layer(
+      its,
+      carsOf(its, at, { out: this.outs[name], lived: this.moves.lived, pace: paceAt(this.moves.glow) }),
+      wide,
+    );
   }
   // Whoever stands there, as a picture alone.
   crew(t, wide) {
@@ -547,8 +596,8 @@ export class TownStrip {
   foldButton(t, does) {
     return div()
       .absolute()
-      .top(8)
-      .right(17) // Over the gear in the foot.
+      .top(FOLD.top)
+      .right(FOLD.right) // Over the gear in the foot.
       .child(
         trade(t, "town-fold", null, {
           id: "town-fold",
@@ -634,23 +683,28 @@ export class TownStrip {
     return Math.min(this.spot(pet, wide).up + headOf(pet), placeOf(this.form) - SAYS_HIGH - 2);
   }
   // Over whoever says it, or over the town's middle.
-  says(t, wide, answer) {
-    const { who, name = "", says, up } = this.bubble,
+  saysAt(wide) {
+    const { who, name = "", says } = this.bubble,
       pet = who ? this.pets.find(({ address }) => address === who) : null,
       px = Math.min(wide - 2 * EDGE, textPx(name + says, SAYS_TEXT) + 2 * SAYS_PAD + 2),
       spot = pet ? this.spot(pet, wide) : null,
       hq = pet && !pet.hq && this.standing().find((one) => one.hq),
       // Past HQ, whose hat is higher than what one beside it says, as far as that still points at who says it.
       least = hq ? Math.min(this.spot(hq, wide).left + sizeOf(hq) + 4, spot.x - POINTS) : EDGE,
-      left = Math.max(EDGE, Math.min(wide - EDGE - px, Math.max(least, Math.round((spot?.x ?? wide / 2) - px / 2))));
+      left = Math.max(EDGE, Math.min(wide - EDGE - px, Math.max(least, Math.round((spot?.x ?? wide / 2) - px / 2)))),
+      bottom =
+        pet || this.form === "pets" ? (pet ? this.sayAt(pet, wide) : LOWEST + HEAD) : placeOf("town") - SAYS_HIGH;
+    return { pet, px, spot, left, bottom };
+  }
+  says(t, wide, answer) {
+    const { name = "", says, up } = this.bubble,
+      { pet, px, spot, left, bottom } = this.saysAt(wide);
     return (
       div()
         .id("town-says")
         .absolute()
         .left(left)
-        .bottom(
-          pet || this.form === "pets" ? (pet ? this.sayAt(pet, wide) : LOWEST + HEAD) : placeOf("town") - SAYS_HIGH,
-        )
+        .bottom(bottom)
         .w(px)
         // What the town itself says is about what shipped, which a press on it opens.
         .when(Boolean(pet), (el) =>

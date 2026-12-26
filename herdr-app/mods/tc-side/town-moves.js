@@ -1,6 +1,6 @@
-// The clock of the hills at the sidebar's bottom (town-strip.js, which has when it runs). The fog, the cars and what those at work do have their
-// places from it. With nobody pointing at it only the cars go on, a cell every two seconds, and at night a window in the far city goes on or off now and
-// then. Under the pointer or on news all of it goes, from where it is, and then it's back to that. So nothing appears as the pointer arrives.
+// The clock of the hills at the sidebar's bottom (town-strip.js, which has when it runs). The fog's edge, the cars and what those at work do have their
+// places from it, and what Herdr moves by itself doesn't (town-alive.js). With nobody pointing at it only the cars go on, a cell every two seconds, the
+// fog's edge with it, one of its layers at a time, and at night a window in the far city goes on or off now and then. Under the pointer or on news all of it goes, from where it is, and then it's back to that. So nothing appears as the pointer arrives.
 //
 // Its pace goes up to 1 and back to 0, so whatever turns it around halfway is as smooth. Herdr's own motions can't be held: a mark that turns
 // follows a clock no panel can read (0.1.21), and what slides lays out the whole sidebar on every frame. A step here draws only the views that
@@ -20,9 +20,10 @@ export const paceAt = (along) => along * along * (3 - 2 * along);
 export class TownMoves {
   constructor() {
     this.at = 0; // The town's clock, in ms.
-    this.road = 0; // The cars' own, which goes on slowly as that one stands,
+    this.road = 0; // The cars' and the fog's own, which goes on slowly as that one stands,
     this.lived = 0; // and the far windows', which goes on as evenly under the pointer, or they'd sparkle.
     this.along = 0; // How far it's on its way from standing still to its full pace.
+    this.glow = 0; // How far along what's only there under the pointer is, which goes there step by step also where that one is cut short.
     this.goes = false; // Where to: that pace, or a stop.
     this.steppedAt = -Infinity;
     this.chain = 0; // Which timer is its own: one that was late runs beside the one that took over for it.
@@ -31,17 +32,17 @@ export class TownMoves {
   }
   // Said by each view that moves as it's drawn, for the time to draw it at. That goes on `every` so many ms, and in between it isn't drawn.
   // One that `rests` looks another way once it has stopped, so it's drawn that once more. `by` is the clock it goes by, and it's forgotten once
-  // it's no longer `there()`.
-  seenBy(name, t, every, { rests = false, by = "at", there = () => true } = {}) {
+  // it's no longer `there()`. One that `eases` has something that comes in with the pace, so it's drawn at each step on the way there and back.
+  seenBy(name, t, every, { rests = false, eases = false, by = "at", there = () => true } = {}) {
     const view = t.motion.own?.entity;
-    if (view) this.views[name] = { view, every, rests, by, there };
+    if (view) this.views[name] = { view, every, rests, eases, by, there };
     return every * Math.floor(this[by] / every);
   }
   // Whether all of it moves, or is on its way to or from that.
   get on() {
     return this.goes || this.along > 0;
   }
-  // `may()` is asked before each step, and without it everything but the cars stands still where it is.
+  // `may()` is asked before each step, and without it what goes by `at` stands still where it is.
   go(cx, may) {
     const isNew = !this.on;
     this.goes = true;
@@ -51,7 +52,7 @@ export class TownMoves {
   rest() {
     this.goes = false;
   }
-  // Has the cars go on by themselves for as long as `may()`, which is asked before each step too.
+  // Has what goes by `road` go on by itself for as long as `may()`, which is asked before each step too.
   idles(cx, may) {
     this.mayIdle = may;
     if (this.isStuck && may()) this.starts(cx);
@@ -66,14 +67,14 @@ export class TownMoves {
   }
   next(cx) {
     const { chain } = this;
-    cx.timer.after(this.on ? STEP : SLOW, (cx) => {
+    cx.timer.after(this.on || this.glow ? STEP : SLOW, (cx) => {
       if (chain === this.chain) this.step(cx);
     });
   }
   step(cx, now = Date.now()) {
     if (this.on && !this.may()) this.goes = Boolean((this.along = 0));
     this.settles(cx);
-    if (!this.on && !this.swings && !this.mayIdle?.()) {
+    if (!this.on && !this.swings && !this.glow && !this.mayIdle?.()) {
       this.steppedAt = -Infinity;
       return;
     }
@@ -81,25 +82,27 @@ export class TownMoves {
     this.steppedAt = now;
     // A draw in the middle of a slide would make that stutter, so it waits, and then starts off again.
     if (hushed()) this.along = 0;
-    else if (this.on || this.mayIdle?.()) {
-      const from = { at: this.at, road: this.road };
-      if (this.on) {
+    else if (this.on || this.glow || this.mayIdle?.()) {
+      const from = { at: this.at, road: this.road, glow: this.glow };
+      if (this.on || this.glow) {
         const was = paceAt(this.along);
-        this.swings = true;
+        this.swings ||= this.on;
         this.along = Math.min(1, Math.max(0, this.along + ((this.goes ? 1 : -1) * ms) / EASES));
         const went = (ms * (was + paceAt(this.along))) / 2,
           slow = STEP / SLOW;
         this.at += went;
         this.road += ms * slow + went * (1 - slow);
         this.lived += ms;
+        this.glow += Math.min(ms / EASES, Math.max(-ms / EASES, this.along - this.glow));
         this.settles(cx);
       } else {
         this.road += STEP; // Exactly one, however late the timer came, or now and then a step would show nothing.
         this.lived += SLOW;
       }
-      for (const [name, { every, by, there }] of Object.entries(this.views))
+      for (const [name, { every, eases, by, there }] of Object.entries(this.views))
         if (!there()) delete this.views[name];
-        else if (Math.floor(from[by] / every) !== Math.floor(this[by] / every)) this.draws(name, cx);
+        else if ((eases && from.glow !== this.glow) || Math.floor(from[by] / every) !== Math.floor(this[by] / every))
+          this.draws(name, cx);
     }
     this.next(cx);
   }
