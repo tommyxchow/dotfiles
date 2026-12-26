@@ -55,9 +55,7 @@ const PLAIN = 10 + 10,
   TAB = 10 + 6 + 20 + 4,
   ARROW = ICON + 2,
   BUBBLED = ICON + 2, // The mark of comments that haven't gone.
-  DOTTED = 20, // The dot, where a pin is after it.
-  PINNED = 24, // The pin of a tab, no smaller, and clear of the × beside it, which does the opposite.
-  CLEAR = 4;
+  DOTTED = 20; // The dot, where a pin is after it.
 // The docs that need you: one shape, with the count that lists them all and then Next, which in a very narrow row is only its arrow.
 // PAST is the clear room after it where the × is beside it, since Next is pressed over and over.
 const ARROWED = 480,
@@ -179,7 +177,7 @@ export class PageBar {
     this.regroups = false; // and whether the page has another by now.
     this.onButton = false; // Whether what's pressed is a tab's pin or ×, which don't pick it up.
     this.middle = null; // The tab the middle button went down on.
-    this.pressedPin = null; // The pin just pressed, as { key, spot, off, inside, movedAt }, until the pointer has been off it for a moment.
+    this.pressedPin = null; // The pin just pressed, as { key, off, inside, movedAt }, until the pointer has been off it for a moment.
     this.lastPin = this.pinDown = null; // The one the last press was on, by its doc, and the one this press is on.
     this.nudged = null; // The pinned tab whose pin is on its way to one side, as { key, px }.
     this.openedAt = null; // When the menu of pages opened, while it's open.
@@ -523,10 +521,11 @@ export class PageBar {
       names = open.map((doc) => doc.name),
       at = open.findIndex((doc) => doc.on),
       room = this.room || Infinity;
-    const wants = ({ name, kept, asks, unsent }) => {
-      const marks = (unsent ? BUBBLED : 0) + (asks ? ARROW : 0);
-      return TAB + namePx(name, TEXT) + (kept ? marks + (asks ? DOTTED : 0) : Math.max(PINNED + CLEAR, marks));
-    };
+    // Whether a tab's pin is in the place of its ×. One just let go stays until the pointer has left it, so the next press there undoes the
+    // last and never closes the doc.
+    const held = (doc) => doc.kept || this.pressedPin?.key === doc.key,
+      marked = (doc) => (doc.unsent ? BUBBLED : 0) + (doc.asks && held(doc) ? DOTTED : 0),
+      wants = (doc) => TAB + namePx(doc.name, TEXT) + marked(doc) + (doc.asks ? ARROW : 0);
     strip.fit(
       open.map((doc) => ({ id: doc.key, name: doc.name, want: wants(doc) })),
       room,
@@ -551,10 +550,6 @@ export class PageBar {
     );
     const { up } = drag;
     const lists = (doc) => doc.asks || (solo && doc.on),
-      pins = (doc) => this.pinSpot(doc) === "beside",
-      held = (doc) => this.pinSpot(doc) === "end",
-      marked = (doc) =>
-        (doc.unsent ? BUBBLED : 0) + (pins(doc) ? PINNED + CLEAR : 0) + (doc.asks && held(doc) ? DOTTED : 0),
       wide = (doc) => (title ? Math.min(room, wants(doc) + (solo && !doc.asks ? ARROW : 0)) : strip.wide(doc.key));
     // Each press gives its own `cx`: Herdr refuses the draw's by then, and the press ended there, so it took a second one.
     const go = (command, doc, cx) => {
@@ -576,7 +571,7 @@ export class PageBar {
         plain = lifted || drag.isOn, // Nothing lights up or says anything while one is dragged.
         over = this.motion.has(id) || lifted,
         // Its × shows on the open one and under the pointer, and only then does the name make room for it.
-        ended = title || boxed || Boolean(doc.asks || doc.unsent || this.pinSpot(doc)),
+        ended = title || boxed || Boolean(doc.asks || doc.unsent || held(doc)),
         ends = ended || over,
         named = wide(doc) - (ends ? TAB : PLAIN) - (doc.on && listed ? ARROW : 0) - marked(doc);
       const { corner, rim, page } = lookOf(t);
@@ -672,16 +667,15 @@ export class PageBar {
                   .child(svg(`${OWN}/message-square.svg`).size(ICON)),
               ),
             )
-            .when(pins(doc), (e) => e.child(this.pin(t, doc, plain).mr(CLEAR)))
             .when(Boolean(doc.asks) && held(doc), (e) => e.child(dot()))
             // Its end is one size: its pin, the dot, or else its ×. The open one's dot gives way to the × under the pointer, and a closed one's
             // doesn't, so a press meant to open what needs you never closes it, nor does the second press of two there. A pinned one has no ×.
             .child(
               held(doc)
                 ? this.pin(t, doc, plain)
-                : doc.asks && !(doc.on && over && !doc.kept)
+                : doc.asks && !(doc.on && over)
                   ? dot()
-                  : doc.kept || (plain && !doc.on)
+                  : plain && !doc.on
                     ? div().size(20).flex_none()
                     : shortButton(t, `close-${doc.key}`, 20, { color: t.dim })
                         .when(!over && !boxed, (e) => e.opacity(0))
@@ -814,14 +808,6 @@ export class PageBar {
     return this.pinned.has(key) ? [0, Math.max(many - 1, at)] : [Math.min(many, at), this.stood.length - 1];
   }
 
-  // Where a tab's pin is: "end", in the place of the × once it's pinned, "beside" that place on the open one, or null. A dot goes before one
-  // at the end, so what's pinned has its pin in one place.
-  // One just pressed stays where it was until the pointer has left it, so the next press there undoes the last and never closes the doc.
-  pinSpot({ key, on, kept, asks, unsent }) {
-    if (this.pressedPin?.key === key) return this.pressedPin.spot;
-    if (kept) return "end";
-    return on && !asks && !unsent ? "beside" : null;
-  }
   // A slip off it and back in under PIN_SLIP looks is no leaving. Nor is it one while the pointer holds still: Herdr doesn't say it's on
   // what came under it as the tab before closed.
   settlePin(cx) {
@@ -844,30 +830,29 @@ export class PageBar {
     if (then.length) cx.timer.after(NUDGE.duration, (cx) => this.nudge(key, cx, then));
   }
 
-  // Pins a doc's tab, which stays then, and unpins it.
+  // The pin of a pinned tab, which lets go of it, and pins it again until the pointer has left. What pins one is its menu.
   pin(t, doc, plain = false) {
     const { key, on, kept } = doc,
       id = `pintab-${key}`,
       free = `${OWN}/pin.svg`,
-      held = `${OWN}/pin-fill.svg`,
-      spot = this.pinSpot(doc);
+      held = `${OWN}/pin-fill.svg`;
     if (plain)
       return h_flex()
-        .size(spot === "end" ? 20 : PINNED)
+        .size(20)
         .flex_none()
         .items_center()
         .justify_center()
         .text_color(!kept ? t.dim : on ? t.foreground : t.muted)
         .child(svg(kept ? held : free).size(12));
     return (
-      lit(t, id, h_flex(), { radius: nested(lookOf(t).corner, spot === "end" ? 4 : 2) })
+      lit(t, id, h_flex(), { radius: nested(lookOf(t).corner, 4) })
         .when(Boolean(kept), (e) =>
           e
             .relative()
             .left(this.nudged?.key === key ? this.nudged.px : 0)
             .transition("left", NUDGE),
         )
-        .size(spot === "end" ? 20 : PINNED)
+        .size(20)
         .flex_none()
         .items_center()
         .justify_center()
@@ -885,7 +870,7 @@ export class PageBar {
           cx.stop_propagation();
           if (this.stray) return;
           const { inside, movedAt } = this.strip;
-          this.pressedPin = { key, spot, off: 0, inside, movedAt };
+          this.pressedPin = { key, off: 0, inside, movedAt };
           this.press(`pin=${key}`);
         })
         .child(swap(t, `${id}-icon`, kept, free, held, 12))
