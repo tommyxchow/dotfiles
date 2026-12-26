@@ -1,1 +1,1 @@
-{"at":1798294037350,"step":"review","since":1798294037350,"done":["plan","build"],"waits":true,"says":"the tests that cover the last fixes"}
+{"at":1798294222750,"step":"shipped","since":1798294222750,"done":["plan","build","review"],"waits":false,"says":"three small faults fixed, ready to land"}
