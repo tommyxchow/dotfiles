@@ -1,7 +1,7 @@
 // Tests for cloud-sessions, each in a throwaway home folder. Run: node --test bin/cloud-sessions.test.mjs
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
@@ -10,6 +10,8 @@ import {
   LOOK_MS,
   QUIET_MS,
   answerFor,
+  cloudOf,
+  handOver,
   listNow,
   lookIn,
   newsOf,
@@ -38,6 +40,17 @@ const noted = (name, ago, more = {}) => ({
   started: NOW - ago * MIN,
   ...more,
 });
+// A home where the cloud is as `cloud` says, or as it is with no file.
+const homeWith = (cloud) => {
+  const home = tempFolder("cloud-home-");
+  if (cloud === undefined) return home;
+  mkdirSync(path.join(home, ".config"), { recursive: true });
+  writeFileSync(
+    path.join(home, ".config/cloud-sessions.json"),
+    typeof cloud === "string" ? cloud : JSON.stringify(cloud),
+  );
+  return home;
+};
 const states = (from, now = NOW) => sessionsNow(from, now).map(({ name, state }) => `${name} ${state}`);
 
 test("a look is a ListAgents answer that names a cloud session, and nothing that only talks of one", () => {
@@ -276,7 +289,7 @@ test("git keeps the command executable", () => {
 });
 
 test("two that write at once both have their answer", async () => {
-  const home = tempFolder("cloud-home-"),
+  const home = homeWith({ cloud: "claude" }),
     dir = path.join(home, ".claude/projects/p");
   mkdirSync(dir, { recursive: true });
   const script = path.join(import.meta.dirname, "cloud-sessions.mjs");
@@ -298,5 +311,223 @@ test("two that write at once both have their answer", async () => {
 });
 
 test("a home with nothing in it has none", async () => {
-  assert.deepEqual(await listNow(tempFolder("cloud-home-"), { asks: true }), { at: null, sessions: [], unread: [] });
+  const home = homeWith({ cloud: "claude" });
+  assert.deepEqual(await listNow(home, { asks: true }), { at: null, sessions: [], unread: [] });
+});
+
+// ---- which cloud this computer has
+
+const SCRIPT = path.join(import.meta.dirname, "cloud-sessions.mjs");
+// The command as a shell runs it, in that home, as { code, out, err }.
+const ran = (home, words, input = "") => {
+  const { status, stdout, stderr } = spawnSync(process.execPath, [SCRIPT, ...words], {
+    env: { ...process.env, HOME: home, USERPROFILE: home },
+    encoding: "utf8",
+    input,
+  });
+  return { code: status, out: stdout, err: stderr };
+};
+// A made-up system's program in that home, as the words that run it.
+const program = (home, name, code) => {
+  const file = path.join(home, `${name}.mjs`);
+  writeFileSync(file, code);
+  return [process.execPath, file];
+};
+// One with a session of Claude's that runs, so what's quiet is so for the setting.
+const withOne = (cloud) => {
+  const home = homeWith(cloud);
+  mkdirSync(path.join(home, ".local/state/cloud-sessions/noted"), { recursive: true });
+  const one = { ...noted("lists", 0), started: Date.now() - MIN };
+  writeFileSync(path.join(home, ".local/state/cloud-sessions/noted/session_lists.json"), JSON.stringify(one));
+  return home;
+};
+
+test("with no file the cloud is off, and so it is with one that says nothing clear", () => {
+  assert.match(cloudOf(homeWith()).off, /isn't there/);
+  assert.match(cloudOf(homeWith({ cloud: "off" })).off, /says so/);
+  for (const wrong of [
+    "claude",
+    "null",
+    "[]",
+    "",
+    {},
+    { cloud: true },
+    { cloud: "Claude" },
+    { cloud: {} },
+    { cloud: { start: "my-start" } },
+    { cloud: { start: [] } },
+    { cloud: { start: ["", "x"] } },
+    { cloud: { start: ["my-start", 2] } },
+    { cloud: { start: ["my-start"], list: "my-list" } },
+    { cloud: { list: ["my-list"] } },
+  ])
+    assert.match(cloudOf(homeWith(wrong)).off ?? "on", /can't be read/, JSON.stringify(wrong));
+});
+
+test("a file that turns it on says which, also as Windows PowerShell saves one", () => {
+  assert.deepEqual(cloudOf(homeWith({ cloud: "claude" })), { claude: true });
+  assert.deepEqual(cloudOf(homeWith('\uFEFF{"cloud": "claude"}\r\n')), { claude: true });
+  assert.deepEqual(cloudOf(homeWith({ cloud: { start: ["a", "b"] } })), { start: ["a", "b"], list: null });
+});
+
+test("`which` names the cloud, or says in one line why there's none and what to do", () => {
+  assert.deepEqual(ran(homeWith({ cloud: "claude" }), ["which"]), { code: 0, out: "claude\n", err: "" });
+  assert.deepEqual(ran(homeWith({ cloud: { start: ["a"] } }), ["which"]), { code: 0, out: "another\n", err: "" });
+  const { code, out, err } = ran(homeWith(), ["which"]);
+  assert.deepEqual([code, out], [1, ""]);
+  assert.match(
+    err,
+    /^The cloud is off on this computer, .*\. Nothing was started, so start the task on this computer.*\n$/,
+  );
+});
+
+test("where the cloud is off the list and the wait are quiet, whatever ran before", async () => {
+  assert.equal((await listNow(withOne({ cloud: "claude" }))).sessions.length, 1);
+  assert.equal(ran(withOne({ cloud: "claude" }), ["wait", "--looks"]).code, 3);
+  for (const cloud of [undefined, { cloud: "off" }, "{", { cloud: { start: ["a"] } }]) {
+    const home = withOne(cloud);
+    assert.deepEqual(await listNow(home, { asks: true }), { at: null, sessions: [], unread: [] });
+    assert.deepEqual(ran(home, ["wait", "--looks"]), { code: 1, out: "", err: "" });
+    assert.deepEqual(ran(home, ["unread"]), { code: 0, out: "", err: "" });
+  }
+});
+
+test("another system's own list is what's shown, with nothing in it that could break a row", async () => {
+  const home = homeWith(),
+    url = "https://box.example/s/1",
+    long = Date.now() - 60 * MIN;
+  const list = {
+    sessions: [
+      { id: "1", name: "lists", url, started: long, goal: "It keeps\nits place", branch: "me/lists", more: 1 },
+      { id: 2, name: "nav\u001b[2J", url, state: "needs", since: long, push: { title: 3 }, pr: "x", repo: "shop" },
+      {
+        id: "3",
+        name: "feed",
+        url,
+        state: "odd",
+        started: long + MIN,
+        repo: { host: "h", owner: "me", repo: "app" },
+        push: { at: long, title: "fix: it", url },
+        pr: { number: 4, title: "fix: it", url, draft: true },
+      },
+      { id: "4", name: "no page" },
+      { id: "5", name: "a page that runs", url: "javascript:alert(1)" },
+      { name: "no id", url },
+      null,
+    ],
+  };
+  const words = program(home, "list", `console.log(${JSON.stringify(JSON.stringify(list))})`);
+  mkdirSync(path.join(home, ".config"));
+  const setting = path.join(home, ".config/cloud-sessions.json");
+  writeFileSync(setting, JSON.stringify({ cloud: { start: ["a"], list: words } }));
+  const { sessions, unread, at } = await listNow(home, {}, NOW);
+  assert.deepEqual([unread, at], [[], NOW]);
+  assert.deepEqual(
+    sessions.map(({ id, name, state }) => [id, name, state]),
+    [
+      ["2", "nav [2J", "needs"],
+      ["1", "lists", "running"],
+      ["3", "feed", "running"],
+    ],
+  );
+  const empty = { goal: null, repo: null, branch: null, push: null, pr: null, other: true, seen: NOW, title: "lists" };
+  assert.deepEqual(sessions[1], {
+    ...empty,
+    ...{ id: "1", name: "lists", url, state: "running", started: long, since: long },
+    ...{ goal: "It keeps its place", branch: "me/lists" },
+  });
+  assert.deepEqual([sessions[0].push, sessions[0].pr, sessions[0].repo, sessions[0].started], [null, null, null, null]);
+  assert.deepEqual(sessions[2].pr, { number: 4, title: "fix: it", url, draft: true });
+  assert.deepEqual(sessions[2].push, { at: long, title: "fix: it", url });
+  assert.deepEqual(sessions[2].repo, { host: "h", owner: "me", repo: "app" });
+
+  // HQ hears once that one waits, and is never sent to look with a tool that can't see them.
+  const first = ran(home, ["wait", "--looks"]);
+  assert.deepEqual([first.code, first.out], [0, `nav [2J: waits on the person, who can only answer it at ${url}\n`]);
+  assert.deepEqual(ran(home, ["wait", "--looks"]), { code: 3, out: "", err: "" });
+});
+
+test("whoever can't wait long for a list isn't held up by a slow one", () => {
+  const home = homeWith();
+  mkdirSync(path.join(home, ".config"));
+  const list = program(
+    home,
+    "list",
+    "process.on('SIGTERM', () => {}); setTimeout(() => console.log('{\"sessions\": []}'), 20_000)",
+  );
+  writeFileSync(path.join(home, ".config/cloud-sessions.json"), JSON.stringify({ cloud: { start: ["a"], list } }));
+  const began = Date.now();
+  assert.equal(ran(home, ["list", "--soon"]).code, 2);
+  assert.ok(Date.now() - began < 10_000);
+});
+
+test("a list that fails says so, and nothing is taken for none", async () => {
+  const home = homeWith();
+  mkdirSync(path.join(home, ".config"));
+  const setting = path.join(home, ".config/cloud-sessions.json");
+  const lists = (list) => writeFileSync(setting, JSON.stringify({ cloud: { start: ["a"], list } }));
+  for (const [code, why] of [
+    ["console.error('no way\\nin'); process.exit(1)", /list failed: .*in$/m],
+    ["console.log('hello')", /didn't print its sessions/],
+    ["console.log('{}')", /didn't print its sessions/],
+  ]) {
+    lists(program(home, "list", code));
+    const { code: end, err } = ran(home, ["wait"]);
+    assert.equal(end, 2);
+    assert.match(err, why);
+  }
+  lists([path.join(home, "none")]);
+  assert.equal(ran(home, ["wait"]).code, 2);
+});
+
+test("another system's start is handed every word as it is, and its answer is the id and the page", () => {
+  const home = homeWith(),
+    got = path.join(home, "got.json"),
+    setting = path.join(home, ".config/cloud-sessions.json");
+  mkdirSync(path.join(home, ".config"));
+  const starts = (code) => {
+    const words = program(home, "start", code);
+    writeFileSync(setting, JSON.stringify({ cloud: { start: [...words, "--size", "a b"] } }));
+  };
+  const hand = (...more) => ran(home, ["hand-over", ...more], brief);
+  const brief = "- fix \"it\"; $(touch x) `y` 'z' %PATH% \\ /model\nsecond — é 🙂\n",
+    goal = '/model lists "every" $HOME';
+  starts(`import { readFileSync, writeFileSync } from "node:fs";
+    writeFileSync(${JSON.stringify(got)}, JSON.stringify({ words: process.argv.slice(2), ...JSON.parse(readFileSync(0, "utf8")) }));
+    console.log("box-1\\r\\nhttps://box.example/s/1\\r");`);
+  assert.deepEqual(hand("lists", goal, "/a repo", "me/lists", "opus", "high"), {
+    code: 0,
+    out: "box-1\nhttps://box.example/s/1\n",
+    err: "",
+  });
+  assert.deepEqual(JSON.parse(readFileSync(got, "utf8")), {
+    ...{ words: ["--size", "a b"], name: "lists", goal, brief },
+    ...{ repo: "/a repo", branch: "me/lists", model: "opus", effort: "high" },
+  });
+
+  const all = ["lists", goal, "/a", "me/lists", "opus", "high"];
+  starts("console.log('box-1'); console.error('full\\nno room'); process.exit(7)");
+  const failed = hand(...all);
+  assert.deepEqual([failed.code, failed.out], [1, ""]);
+  assert.match(failed.err, /nothing was started.*no room/s);
+  // One that was stopped can have started it before, by its time or by too much to say, so nobody starts the task a second time.
+  starts("process.on('SIGTERM', () => process.exit(1)); setInterval(() => {}, 1000)");
+  const start = cloudOf(home).start;
+  assert.throws(() => handOver(home, start, {}, 1000 / MIN), { code: 4, message: /may be running/ });
+  starts("process.stderr.write('x'.repeat(40 << 20))");
+  assert.equal(hand(...all).code, 4);
+  // It ended well with no id or page, so one may be running.
+  for (const said of ["", "box-1", "box-1\\nsoon", "a b\\nhttps://box.example/s/1", "box-1\\njavascript:alert(1)"]) {
+    starts(`console.log("${said}")`);
+    const { code, out, err } = hand(...all);
+    assert.deepEqual([code, out], [4, ""], said);
+    assert.match(err, /may be running/);
+  }
+  writeFileSync(setting, JSON.stringify({ cloud: { start: [path.join(home, "none")] } }));
+  assert.equal(hand(...all).code, 1);
+  // Nothing is handed over where the cloud is Claude's or off.
+  for (const cloud of ["claude", "off"]) {
+    writeFileSync(setting, JSON.stringify({ cloud }));
+    assert.equal(hand(...all).code, 1);
+  }
 });

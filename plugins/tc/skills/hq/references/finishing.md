@@ -58,7 +58,7 @@ EOF
 - **The title counts only what is live**, pushed and installed, never a pick I only said yes to. It starts as "found 7 things, 5 waiting on you". Keep the words "agents learned N things", which Home reads.
 - **The text has at most five lines, one for each thing that changed and why**, in plain words with no R numbers, then one `Left alone:` line for what was found and not changed.
 
-**Once at a busy day's end, get a second look at the whole day**. For a repo of mine with about 25 or more commits on `main` today, fill in the repo, date and count in `second-look.txt` from this skill's folder, and start one cloud session with it as `dispatch.md` says. One worker reproduces what it finds, then fixes it.
+**Once at a busy day's end, get a second look at the whole day**. For a repo of mine with about 25 or more commits on `main` today, fill in the repo, date and count in `second-look.txt` from this skill's folder, and start one session in the cloud with it, or here when the cloud is off, as `dispatch.md` says. One worker reproduces what it finds, then fixes it.
 
 **After every seven retros, start a look back yourself.** Once a retro is relayed, this counts the ones no finished look back has covered, and seven or more means it's due, unless one is running:
 

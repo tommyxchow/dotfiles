@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for start-cloud.sh. Run: bash plugins/tc/skills/hq/start-cloud.test.sh
-# hc, gh and cloud-sessions are stand-ins first on PATH, so no session starts.
+# hc, gh, claude and what notes a session are stand-ins first on PATH, so no session starts.
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
@@ -28,9 +28,23 @@ fake gh <<'EOF'
 [ -f "$FAKE/gh.out" ] || echo me
 EOF
 # In node as the real one is, since on Windows only its own kind of program is given rewritten paths.
+# It only notes: what the cloud is here, and another system's start, are the real one's.
 fake cloud-sessions <<'EOF'
 #!/usr/bin/env node
-require("fs").writeFileSync(require("path").join(__dirname, "../added"), process.argv.slice(2).join("\n") + "\n");
+const words = process.argv.slice(2);
+if (words[0] === "add") require("fs").writeFileSync(require("path").join(__dirname, "../added"), words.join("\n") + "\n");
+else process.exitCode = require("child_process").spawnSync(process.execPath, [process.env.REAL, ...words], { stdio: "inherit" }).status;
+EOF
+export REAL="$here/../../../../bin/cloud-sessions.mjs"
+# By its Windows path, since node asks for that one.
+export USERPROFILE="$HOME"
+if command -v cygpath >/dev/null; then USERPROFILE=$(cygpath -m "$HOME") REAL=$(cygpath -m "$REAL"); fi
+setting="$HOME/.config/cloud-sessions.json"
+mkdir "$HOME/.config"
+# Only hc starts it, never the script by itself.
+fake claude <<'EOF'
+#!/bin/bash
+echo "claude $*" >>"$FAKE/calls"
 EOF
 git init -q "$tmp/repo"
 printf 'Fix the list.\nSee https://claude.ai/code/session_other too.\n' >"$tmp/brief"
@@ -40,7 +54,18 @@ seen() {
 }
 start() { rm -f "$tmp/run" "$tmp/added" "$tmp/calls"; out=$(bash "$here/start-cloud.sh" --repo "$tmp/repo" "$@" 2>&1); code=$?; }
 
+nothing_ran() { [ ! -f "$tmp/run" ] && [ ! -f "$tmp/added" ] && [ ! -f "$tmp/calls" ] || fail "$1 started one"; }
+# Off, with no file at all and by its word, before anything else is looked at.
 seen
+for off in "" '{"cloud": "off"}' 'claude'; do
+  [ -z "$off" ] || printf '%s\n' "$off" >"$setting"
+  start lists "$tmp/brief" "Goal"
+  [ "$code" = 1 ] && [ "$(wc -l <<<"$out" | tr -d ' ')" = 1 ] && grep -q "^The cloud is off on this computer, .*start the task on this computer" <<<"$out" ||
+    fail "with '$off' it says that it's off, got $code: $out"
+  nothing_ran "'$off'"
+done
+
+echo '{"cloud": "claude"}' >"$setting"
 start lists "$tmp/brief" "The list keeps its place"
 [ "$code" = 0 ] && [ "$out" = "session_01Abc
 https://claude.ai/code/session_01Abc" ] || fail "a start prints its id and page, got $code: $out"
@@ -74,7 +99,6 @@ refused() { # <what> <pattern> <words...>
   start "$@"
   [ "$code" != 0 ] && [ ! -f "$tmp/added" ] && grep -q "$pattern" <<<"$out" || fail "$what, got $code: $out"
 }
-nothing_ran() { [ ! -f "$tmp/run" ] || fail "$1 started one"; }
 refused "a name that's no slug" "lowercase slug" "My list" "$tmp/brief" Goal; nothing_ran "a bad name"
 refused "a brief that isn't there" "empty or can't be read" lists "$tmp/none" Goal; nothing_ran "no brief"
 refused "a branch that can't be one" "can't be a branch" --branch "a b" lists "$tmp/brief" Goal; nothing_ran "a bad branch"
@@ -88,13 +112,43 @@ mkdir "$tmp/repo/bin"
 echo 'let text = ""; process.stdin.on("data", (d) => (text += d)).on("end", () => { if (/list\./.test(text)) { console.log("line 1: a name"); process.exit(1); } });' >"$tmp/repo/bin/leak-check.mjs"
 refused "a brief with something private in it" "can't go to this repo: line 1: a name" lists "$tmp/brief" Goal; nothing_ran "a leak"
 
+# Another system: its own command has it all, and neither hc nor Claude is asked.
+cat >"$tmp/their start.sh" <<'EOF'
+#!/bin/bash
+cat >"$FAKE/handed"
+[ ! -f "$FAKE/theirs.fails" ] || { echo "no room" >&2; exit 1; }
+echo box-1
+echo https://box.example/s/1
+EOF
+theirs="$tmp/their start.sh"
+! command -v cygpath >/dev/null || theirs=$(cygpath -m "$theirs")
+jq -n --arg start "$theirs" '{cloud: {start: ["bash", $start]}}' >"$setting"
+printf -- '- fix $(touch %s/ran) `it` "now" \\ é\n' "$tmp" >"$tmp/odd"
+start --branch ABC-1 --effort low lists "$tmp/odd" '/model lists "every" $HOME'
+[ "$code" = 0 ] && [ "$out" = "box-1
+https://box.example/s/1" ] || fail "another system's id and page are printed, got $code: $out"
+nothing_ran "another system's"
+[ "$(jq -r '.name, .goal, .branch, .model, .effort, .repo' "$tmp/handed" | tr -d '\r')" = "lists
+/model lists \"every\" \$HOME
+ABC-1
+opus
+low
+$(git -C "$tmp/repo" rev-parse --show-toplevel)" ] || fail "and it has the rest, got: $(cat "$tmp/handed")"
+said=$(jq -r .brief "$tmp/handed" | tr -d '\r')
+[ "$(head -n 1 <<<"$said")" = "$(cat "$tmp/odd")" ] && [ ! -e "$tmp/ran" ] || fail "the brief goes as it is, got: $said"
+grep -q "to the branch ABC-1 and to no other. Read another" <<<"$said" && ! grep -q list_repos <<<"$said" ||
+  fail "with its branch and none of Claude's tools, got: $said"
+rm "$tmp/handed"
+refused "a brief with something private in it, for another system" "can't go to this repo" lists "$tmp/brief" Goal
+[ ! -f "$tmp/handed" ] || fail "a leak was handed over"
+: >"$tmp/theirs.fails"
+refused "another system that doesn't start it" "nothing was started.*no room" lists "$tmp/odd" Goal
+echo '{"cloud": "claude"}' >"$setting"
+
 # The real command, linked as install.sh links it, in this test's own home: a stand-in once passed where no real start was noted.
 rm -r "$tmp/repo/bin"
 rm "$tmp/bin/cloud-sessions"
 MSYS=winsymlinks:nativestrict ln -s "$here/../../../../bin/cloud-sessions.mjs" "$tmp/bin/cloud-sessions" || fail "the real command can't be linked"
-# By its Windows path, since the script has nothing rewritten for this call.
-export USERPROFILE="$HOME"
-! command -v cygpath >/dev/null || USERPROFILE=$(cygpath -m "$HOME")
 start lists "$tmp/brief" "/model lists every model"
 [ "$code" = 0 ] && ! grep -q "won't show it" <<<"$out" || fail "the real command notes it, got $code: $out"
 noted="$HOME/.local/state/cloud-sessions/noted/session_01Abc.json"

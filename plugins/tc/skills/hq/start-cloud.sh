@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Starts one Claude Code session in the cloud and notes it, so Herdr's sidebar
-# lists it and HQ's wait hears when it waits on Tommy (bin/cloud-sessions.mjs).
-# It works from any chat inside Herdr, with or without HQ. Portable to Git Bash
-# on Windows and bash 3.2 on macOS.
+# Starts one session in the cloud, and nothing else here does. What the cloud is
+# on this computer, Claude's, off or another system, is its owner's to say in
+# ~/.config/cloud-sessions.json (docs/cloud.md), and with no file it's off.
+# Claude's is noted, so Herdr's sidebar lists it and HQ's wait hears when it
+# waits on Tommy (bin/cloud-sessions.mjs). It works from any chat inside Herdr,
+# with or without HQ. Portable to Git Bash on Windows and bash 3.2 on macOS.
 #
 #   start-cloud.sh [options] <name> <brief file> "<goal>"
 #
@@ -12,7 +14,7 @@
 #   --effort <level>   else high
 #
 # Prints its id and its page. Exit 1 means nothing was started, and 4 that its
-# id never showed, so its terminal is left to look at.
+# id never showed, so it may run: its terminal is left to look at.
 usage() { sed -n '/^#   start-cloud/,/^#   --effort/p' "$0" | sed 's/^# \{0,3\}//' >&2; exit 2; }
 stop() { echo "start-cloud: $1" >&2; exit "${2:-1}"; }
 
@@ -31,12 +33,15 @@ while :; do
   esac
 done
 [ $# = 3 ] || usage
+command -v cloud-sessions >/dev/null || stop "cloud-sessions isn't on PATH, so run ./install.sh in the dotfiles repo"
+# It says itself why there's none, and what to do instead.
+cloud=$(cloud-sessions which </dev/null | tr -d '\r')
+case "$cloud" in claude | another) ;; *) exit 1 ;; esac
 name=$1 brief=$2 goal=$3
 printf '%s' "$name" | grep -qE '^[a-z0-9][a-z0-9-]{0,15}$' || stop "\"$name\" has to be a lowercase slug of at most 16 characters"
 [ -n "$goal" ] || stop "the goal is empty"
 message=$(cat "$brief" 2>/dev/null) && [ -n "$message" ] || stop "the brief $brief is empty or can't be read"
 repo=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null) || stop "that isn't in a git repo"
-command -v cloud-sessions >/dev/null || stop "cloud-sessions isn't on PATH, so run ./install.sh in the dotfiles repo"
 
 if [ -z "$branch" ]; then
   user=$(gh config get -h github.com user 2>/dev/null </dev/null | tr -d '\r')
@@ -45,14 +50,26 @@ if [ -z "$branch" ]; then
 fi
 git check-ref-format --branch "$branch" >/dev/null 2>&1 || stop "\"$branch\" can't be a branch's name"
 
-# What every cloud brief needs, whoever wrote it. Each of those tools stops and waits for Tommy's yes, which nobody sees (12/24 and 12/25).
+# What every cloud brief needs, whoever wrote it. Each of Claude's tools here stops and waits for Tommy's yes, which nobody sees (12/24 and 12/25).
+never=""
+[ "$cloud" != claude ] ||
+  never=" Never call list_repos, add_repo, search_sessions, list_sessions, list_events, create_environment or update_environment: each stops for a yes that nobody sees."
 message="$message
 
-You run in the cloud, on this one repo. Push your work to the branch $branch and to no other. Never call list_repos, add_repo, search_sessions, list_sessions, list_events, create_environment or update_environment: each stops for a yes that nobody sees. Read another public repo with a plain git clone. When a site is blocked, say which in your last message and go on with the rest."
+You run in the cloud, on this one repo. Push your work to the branch $branch and to no other.$never Read another public repo with a plain git clone. When a site is blocked, say which in your last message and go on with the rest."
 
 # Nothing checks a push from the cloud in a public repo that has this.
 if [ -f "$repo/bin/leak-check.mjs" ]; then
   found=$(printf '%s\n' "$message" | node "$repo/bin/leak-check.mjs" 2>&1) || stop "the brief can't go to this repo: $found"
+fi
+
+# By its path as Windows has it, since with nothing rewritten node couldn't find it.
+sessions=$(command -v cloud-sessions)
+! command -v cygpath >/dev/null || sessions=$(cygpath -m "$sessions")
+if [ "$cloud" = another ]; then
+  printf '%s' "$message" |
+    MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' node "$sessions" hand-over "$name" "$goal" "$repo" "$branch" "$model" "$effort"
+  exit
 fi
 
 # A first word like "- fix" would be read as a flag.
@@ -78,10 +95,7 @@ done
 [ -n "$id" ] || stop "its id never showed, so look at $address: $(printf '%s\n' "$screen" | grep -v '^ *$' | tail -n 5)" 4
 title=$(printf '%s\n' "$screen" | sed -n 's/^ *Created cloud session: *//p' | head -n 1)
 
-# By its path as Windows has it, since with nothing rewritten node couldn't find it.
-notes=$(command -v cloud-sessions)
-! command -v cygpath >/dev/null || notes=$(cygpath -m "$notes")
-MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' node "$notes" add "$id" "$name" "$title" "$goal" "$repo" "$branch" ||
+MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' node "$sessions" add "$id" "$name" "$title" "$goal" "$repo" "$branch" ||
   echo "start-cloud: it runs, but the sidebar won't show it" >&2
 # Its terminal only started it, and nothing more comes there.
 hc kill "$address" >/dev/null 2>&1 </dev/null
