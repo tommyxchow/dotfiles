@@ -9,7 +9,7 @@ import { together } from "./shared/carry-on.js";
 import { openRequest } from "./shared/docs-open.js";
 import { job } from "./shared/stalls.js";
 import { readdir } from "./shared/where.js";
-import { ready } from "./find.js";
+import { Words } from "./shared/words.js";
 
 const NEWEST = 7, // Days, as many as Home starts with. A request that's still open is in there whole, however old it is.
   PIECE_MS = 6; // How long it works before the window gets to draw.
@@ -23,10 +23,13 @@ const made = () => ({
 // All that shows of one or that finds it. New wording leaves its `at` as it was.
 const sameIn = ({ number, at, stands, title, said, more }) => JSON.stringify([number, at, stands, title, said, more]);
 const items = new Map(); // By number, so nothing is made ready for typing twice.
+const askedWords = together("asked.words", globalThis.TC_WORDS_CODE, () => new Words());
 
 export class Requests {
   constructor() {
     this.held = together("asked", globalThis.TC_LOG_CODE, made);
+    this.words = askedWords; // Every word of them, by `id`.
+    this.byId = new Map();
     this.heard = new Heard();
   }
   // The newest you asked first.
@@ -46,6 +49,7 @@ export class Requests {
         items.set(ask.number, item);
         return item;
       });
+    this.byId = new Map(this.list.map((item) => [item.id, item]));
     return this.list;
   }
   // Reads what's new, and says so with `came` each time there's more to find.
@@ -82,7 +86,7 @@ export class Requests {
         came();
       };
     whole();
-    await this.ready(cx);
+    await this.ready(cx, came);
     const before = newest[0] ?? null;
     if (held.older.before === before) return;
     const old = [];
@@ -96,17 +100,16 @@ export class Requests {
     // With a day it couldn't read just now, the next search reads them again.
     held.older = { before: isShort ? null : before, asks: await inPieces(asksInSteps(old), cx) };
     whole();
-    await this.ready(cx);
+    await this.ready(cx, came);
   }
-  // Typing goes over all of them at each letter, so what it looks in is there before the first.
-  async ready(cx) {
-    await inPieces(readied(this.items()), cx);
-  }
-}
-function* readied(all) {
-  for (const [i, item] of all.entries()) {
-    ready(item);
-    if (i % 20 === 19) yield;
+  // What typing looks in is there before the first letter, but for what's new since the last time.
+  async ready(cx, came) {
+    const { version } = this.words;
+    await inPieces(
+      this.words.follow(this.items().map(({ id, title, more, at }) => ({ key: id, title, text: more, at }))),
+      cx,
+    );
+    if (this.words.version !== version) came();
   }
 }
 

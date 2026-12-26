@@ -15,14 +15,18 @@ import { View, div, svg } from "gpui-kit";
 import { InputState, ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { appHome, checking, closeOverlay, keys, notify, props, settings, theme } from "herdr";
 import { GROUPS, ONCE, commandList, keysOf, modPalettes, runCommand } from "./commands.js";
-import { among, around, find, grouped } from "./find.js";
+import { find, grouped } from "./find.js";
 import { agentItems, docItems, pageItems, placeItems } from "./places.js";
 import { Requests } from "./requests.js";
 import { textButton } from "./shared/buttons.js";
 import { pressed } from "./shared/counted.js";
+import { DOC_WORDS } from "./shared/docs-page.js";
 import { field } from "./shared/field.js";
+import { lineOf, lineSoon, linesFor } from "./shared/found-line.js";
+import { withMarks } from "./shared/found-marks.js";
 import { KeepTyping } from "./shared/keep-typing.js";
 import { day, thousands } from "./shared/format.js";
+import { textPx } from "./shared/lines.js";
 import {
   LINE_TALL,
   FLOAT_CLEAR,
@@ -40,8 +44,10 @@ import { taskWords } from "./shared/names.js";
 import { notice, quoted } from "./shared/notice.js";
 import { row } from "./shared/row.js";
 import { HEARD_MS, PRESSED_AT } from "./shared/search.js";
+import { pretty } from "./shared/pretty.js";
 import { told } from "./shared/tell.js";
 import { stateMark, stateName } from "./shared/work-states.js";
+import { MOST_OF_THEM, isInText, newSpots, spotsIn, Words } from "./shared/words.js";
 import { barRoom, scrollBar } from "./shared/scroll-bar.js";
 
 // Room for a doc's title, its folder and its date on one line, and still short enough that the eye keeps the row.
@@ -69,6 +75,9 @@ const LIST_MAX = 18 * ROW;
 const HEAD = 38,
   FIRST_HEAD = 30;
 const NOTICE_IN = 6; // The room a notice leaves for a list's own padding, which this one hasn't.
+const QUOTE = 18; // The line under a doc's title that says where in it the words are.
+// The most that a row says at its end, which its words keep clear of.
+const ENDS = { agent: 110, request: 130, doc: 70, command: 110 };
 const PAGE = 10; // How far Page Up and Page Down go.
 
 // With nothing typed: what you picked here last, then a few of each kind, then every command. An agent or a doc past
@@ -93,6 +102,12 @@ const RECENT = "recent",
   MORE = "more:";
 const CHEVRON = "mods/tc-docs/chevron-down.svg";
 
+// Of a doc found by what it says, a line of that. Its title and its folder are on its row already.
+const isQuoted = ({ hit }) => Boolean(hit) && isInText(hit);
+const tallOf = (item) => (item.kind === "doc" && isQuoted(item) ? ROW + QUOTE + 6 : ROW); // Nearer its title than the next one's.
+const NEW_WORDS = 400;
+const names = new Words({ short: true }); // Those of all but the docs and what you asked for, so only a new one is looked at as you type.
+
 const keeps = new KeepTyping("tc-search"); // What's typed stays through a reload.
 
 export default class Search extends View {
@@ -111,9 +126,10 @@ export default class Search extends View {
     this.handle = cx.focus_handle();
     this.recent = JSON.parse(localStorage.getItem(RECENT) ?? "[]");
     // Neither changes while it's open, and reading them again on each letter would be most of a draw.
-    this.docs = docItems();
+    this.listDocs();
     this.requests = new Requests();
-    this.asked = null; // Which of those the last search found, as { items, query, found }.
+    this.said = null; // What the last search found, to mark its words by.
+    this.isWhole = true; // Whether something had every word of it.
     // As the last search found them, since any panel of ours can add some and reading them takes a moment.
     this.commands = this.commandItems(globalThis.tcPalettes ?? []);
     this.over = overPressed();
@@ -121,6 +137,14 @@ export default class Search extends View {
     this.input.on("change", (_e, cx) => {
       this.asks(this.input.value(), cx);
     });
+    // The docs' words can still be coming in, just after Herdr starts or as one is saved.
+    const look = (cx) => {
+      if (!this.query.trim() || this.docWords().version === this.wordsAt) return;
+      this.listDocs();
+      this.rows = null;
+      cx.notify();
+    };
+    if (!checking()) cx.timer.every(NEW_WORDS, look);
     this.input.on("submit", (_e, cx) => {
       const item = this.picked();
       if (item) pressed(`search-${item.id}`, cx);
@@ -212,7 +236,7 @@ export default class Search extends View {
       );
     this.close();
     try {
-      item.go();
+      item.go(isQuoted(item) ? lineOf(item.hit.thing, this.said)?.line : null);
     } catch (e) {
       notify({
         title: `Couldn't ${item.kind === "command" ? "run" : "open"} ${item.title}`,
@@ -257,18 +281,25 @@ export default class Search extends View {
       agents = agentItems(t),
       { docs, commands } = this,
       requests = this.requests.items();
-    if (this.query.trim())
-      return grouped(
-        find(
-          [...pages, ...agents, ...docs, ...placeItems(t), ...commands],
-          this.query,
-          this.recent,
-          this.among(requests),
-        ),
-        (item) => GROUP_OF[item.kind],
-        ORDER,
-        most(MOST),
-      );
+    this.said = null;
+    this.isWhole = true;
+    this.wordsAt = this.docWords().version;
+    if (this.query.trim()) {
+      const items = [...pages, ...agents, ...placeItems(t), ...commands];
+      for (const _step of names.follow(items.map(({ id, title, more }) => ({ key: id, title, text: more }))));
+      const { lists, isWhole, said } = find(this.query, {
+        items,
+        names,
+        texts: [
+          { words: this.docWords(), items: this.docsBy },
+          { words: this.requests.words, items: this.requests.byId },
+        ],
+        recent: this.recent,
+      });
+      this.said = said;
+      this.isWhole = isWhole;
+      return grouped(lists, (item) => GROUP_OF[item.kind], ORDER, most(MOST));
+    }
     const by = new Map(
       [
         ...pages,
@@ -301,12 +332,19 @@ export default class Search extends View {
     ].filter((group) => group.items.length);
   }
 
-  // The list draws at each move of the pointer, and there can be thousands of these.
-  among(items) {
-    const { query } = this;
-    if (this.asked?.items !== items || this.asked.query !== query)
-      this.asked = { items, query, found: among(items, query) };
-    return this.asked.found;
+  // Every word of the docs, which the panel that reads them has ready. Until it does, as Herdr starts, only what they're called.
+  listDocs() {
+    this.docs = docItems();
+    this.docsBy = new Map(this.docs.map((item) => [item.path, item]));
+  }
+  docWords() {
+    const all = told(DOC_WORDS);
+    if (all) return all;
+    if (!this.titles) {
+      this.titles = new Words();
+      for (const { path, title, more, at } of this.docs) this.titles.add({ key: path, title, named: more, at });
+    }
+    return this.titles;
   }
 
   // What Enter runs: the lit row, or the first of what's typed when Enter comes before that is drawn.
@@ -360,7 +398,7 @@ export default class Search extends View {
       bottom = top + this.scroll.viewport_size().height,
       { rows, tops } = this;
     if (!rows) return; // Typed since, and not drawn yet.
-    const seen = rows.filter((_item, i) => tops[i] >= top && tops[i] + ROW <= bottom),
+    const seen = rows.filter((item, i) => tops[i] >= top && tops[i] + tallOf(item) <= bottom),
       now = this.picked();
     if (seen.length && !seen.includes(now)) {
       const next = rows.indexOf(now) < rows.indexOf(seen[0]) ? seen[0] : seen.at(-1);
@@ -394,18 +432,43 @@ export default class Search extends View {
       says(stateName(item.state ?? "idle")),
     ];
   }
+  // What stands after a name: with something typed, the words around the found ones where those are in what you asked for, or the word it was
+  // found by where its row doesn't show it.
+  noteOf(item) {
+    const { said } = this;
+    if (!said || item.spots) return item.note;
+    if (item.kind === "request") return isQuoted(item) ? lineSoon(item.hit.thing, said, this.lines)?.says : "";
+    if (
+      item.kind === "doc" ||
+      !item.more ||
+      spotsIn(`${item.title} ${item.note ?? ""} ${GROUP_OF[item.kind]}`, said).length
+    )
+      return item.note;
+    const by = item.more.split(/\s+/).filter((word) => spotsIn(word, said).length);
+    return by.length ? [...new Set(by)].join(" ") : item.note;
+  }
   line(t, item, on) {
     const { faint } = lookOf(t),
+      { said } = this,
       more = item.kind === "more",
-      note = item.kind === "request" && this.query.trim() ? around(item, this.query) : item.note;
+      note = this.noteOf(item),
+      tall = tallOf(item),
+      quote = tall > ROW ? lineSoon(item.hit.thing, said, this.lines) : null, // Undefined while it comes with the next draw.
+      marks = (text, room, spots = said && !more ? spotsIn(text, said) : []) =>
+        withMarks(t, text, spots, { size: TEXT, room });
+    const room = WIDTH - 2 * FLOAT_PAD - 16 - ICON - 8, // Of a line, past its icon.
+      ends = ENDS[item.kind] ?? 0,
+      after = room - ends - Math.min(room - ends, textPx(item.title, TEXT)) - 8;
     return row(t, on, { hovers: false })
       .id(`search-${item.id}`)
       .gap(8)
+      .when(tall > ROW, (e) => e.h(tall - lookOf(t).apart).items_start())
       .on_mouse_move((_e, cx) => this.point(item, cx))
       .on_click((_e, cx) => this.go(item, cx))
       .child(
         h_flex()
-          .size(ICON)
+          .w(ICON)
+          .h(tall > ROW ? ROW - 2 : ICON)
           .flex_none()
           .items_center()
           .justify_center()
@@ -416,24 +479,53 @@ export default class Search extends View {
           ),
       )
       .child(
-        h_flex()
+        v_flex()
           .flex_1()
           .min_w(0)
-          .gap(8)
           .child(
-            div()
+            h_flex()
+              .when(tall > ROW, (e) => e.h(ROW - 2))
               .min_w(0)
-              .truncate()
-              .when(more, (e) => e.text_color(on ? t.foreground : t.muted))
-              .when(item.kind === "agent", (e) => taskWords(t, e))
-              .child(item.title),
+              .gap(8)
+              .items_center()
+              .child(
+                h_flex()
+                  .flex_1()
+                  .min_w(0)
+                  .gap(8)
+                  .child(
+                    marks(item.title, room - ends, item.spots)
+                      .when(more, (e) => e.text_color(on ? t.foreground : t.muted))
+                      .when(item.kind === "agent", (e) => taskWords(t, e)),
+                  )
+                  // It gives way before the name is cut.
+                  .when(Boolean(note), (e) =>
+                    e.child(
+                      marks(note, after, item.spots || !said || more ? [] : newSpots(note, item.title, said))
+                        .flex_shrink(1000)
+                        .text_color(faint),
+                    ),
+                  ),
+              )
+              .children(this.detail(t, item)),
           )
-          // It gives way before the name is cut.
-          .when(Boolean(note), (e) =>
-            e.child(div().min_w(0).flex_shrink(1000).truncate().text_color(faint).child(note)),
+          .when(tall > ROW, (e) =>
+            e.child(
+              h_flex()
+                .h(QUOTE - 4)
+                .min_w(0)
+                .text_color(faint)
+                .child(
+                  quote
+                    ? withMarks(t, quote.says, quote.spots, { size: TEXT, room })
+                    : div()
+                        .min_w(0)
+                        .truncate()
+                        .child(quote === undefined ? "" : "In a part of it that doesn't show, like a link's address"),
+                ),
+            ),
           ),
-      )
-      .children(this.detail(t, item));
+      );
   }
 
   render(cx) {
@@ -444,6 +536,7 @@ export default class Search extends View {
       { box, rim, faint } = lookOf(t),
       groups = this.groups(t),
       typed = this.query.trim();
+    this.lines = linesFor(() => !checking() && cx.timer.after(NEXT, (cx) => cx.notify()));
     this.keep(groups.flatMap((group) => group.items));
     this.tops = [];
     // Rows far from what shows and from the pick keep their place and aren't drawn, so 200 docs shown at once draw as fast as 20.
@@ -459,7 +552,7 @@ export default class Search extends View {
         const head = drawn.length ? HEAD : FIRST_HEAD;
         if (i === 0) y += head;
         this.tops.push(y);
-        y += ROW;
+        y += tallOf(item);
         // One child a row, its heading included, so the arrow keys scroll to the right one.
         drawn.push(
           v_flex()
@@ -467,7 +560,7 @@ export default class Search extends View {
             .when(i === 0, (e) =>
               e.child(h_flex().h(head).px(8).pb(4).gap(6).items_end().text_color(faint).child(name)),
             )
-            .child(near(this.tops.at(-1)) ? this.line(t, item, item === now) : div().h(ROW)),
+            .child(near(this.tops.at(-1)) ? this.line(t, item, item === now) : div().h(tallOf(item))),
         );
       });
     const card = v_flex()
@@ -505,6 +598,9 @@ export default class Search extends View {
           note: this.query ? "" : "Esc",
           clear: this.query ? (cx) => this.clear(cx) : null,
         }),
+      )
+      .children(
+        this.isWhole || !drawn.length ? [] : [div().px(8).pt(10).pb(4).text_color(t.muted).child(pretty(MOST_OF_THEM))],
       )
       .child(
         drawn.length

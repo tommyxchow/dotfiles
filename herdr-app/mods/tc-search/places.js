@@ -92,12 +92,13 @@ export function docItems() {
     return {
       id: `doc:${path}`,
       kind: "doc",
+      path,
       title,
       note: title.toLowerCase().includes(task.toLowerCase()) ? "" : task,
       more: `${task} ${path.slice(path.lastIndexOf("/") + 1)}`,
       icon: "mods/tc-docs/file-text.svg",
       at,
-      go: () => openDoc(path),
+      go: (line = null) => openDoc(path, null, line),
     };
   });
 }

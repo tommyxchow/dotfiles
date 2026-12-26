@@ -996,6 +996,7 @@ const TOP = {
     part("Search", [
       search("As it opens"),
       search("A few letters", "in"),
+      search("Some have only a part of it", "invoice zebra"),
       search("No match", "zebra"),
       search("None open yet", null, { world: NONE }),
     ]),

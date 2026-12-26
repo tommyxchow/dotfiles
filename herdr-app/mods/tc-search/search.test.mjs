@@ -94,7 +94,7 @@ async function open(state = {}) {
     stop_propagation() {},
     spawn: (fn) => work.push(fn(cx)),
     sleep: async () => {},
-    timer: { after() {} },
+    timer: { after() {}, every() {} },
   };
   search.init(null, cx);
   await Promise.all(work);
@@ -530,9 +530,9 @@ test("with nothing typed the five newest requests are there, and with 500 a word
   search.type("refund");
   assert.match(search.rows()[0], /^Refund 1/);
   assert.equal(search.rows().at(-1), "Show 492 more");
-  const { found } = search.search.asked;
+  const { said } = search.search;
   search.draw();
-  assert.equal(search.search.asked.found, found, "and it isn't looked for again as the pointer moves");
+  assert.equal(search.search.said, said, "and it isn't looked for again as the pointer moves");
 });
 
 test("words you added to a request later find it at the next search", async (t) => {
@@ -574,21 +574,9 @@ test("an old day that couldn't be read is read again at the next search", async 
     },
     first = await open(its);
   first.type("wanted");
-  first.rows();
-  assert.equal(first.search.asked.found.length, 11);
+  assert.equal(first.rows().at(-1), "Show 3 more");
   isShut = false;
   const next = await open(its);
   next.type("wanted");
-  next.rows();
-  assert.equal(next.search.asked.found.length, 12);
-});
-
-test("the next letters of a word find no more than the ones before them", async () => {
-  const { among, around } = await loadMod("tc-search/find.js"),
-    one = { title: "Say (hello) first", more: "It says goodbye/farewell at 3:40pm now, and it waves at everyone" };
-  for (const words of ["hello", "say fir", "farewell", "3:40pm", "goodbye say"])
-    assert.equal(among([one], words).length, 1, words);
-  for (const words of ["well", "h say zebra", "4"]) assert.equal(among([one], words).length, 0, words);
-  assert.equal(around(one, "waves"), "…3:40pm now, and it waves at everyone");
-  assert.equal(around(one, "hello"), "");
+  assert.equal(next.rows().at(-1), "Show 4 more");
 });

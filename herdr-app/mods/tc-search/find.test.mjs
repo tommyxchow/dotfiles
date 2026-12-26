@@ -1,11 +1,33 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find } from "./find.js";
+import { loadMod } from "../../test/fake-host.mjs";
+import { Words } from "../../shared/words.js";
+
+const { find } = await loadMod("tc-search/find.js");
 
 const item = (kind, title, more = "") => ({ id: `${kind}:${title}`, kind, title, more });
 const command = (title, more) => item("command", title, more),
   doc = (title, more) => item("doc", title, more);
-const names = (items, query, recent) => find(items, query, recent).map((found) => found.item.title);
+const wordsOf = (items) => {
+  const words = new Words();
+  for (const { id, title, more } of items) words.add({ key: id, title, text: more });
+  return words;
+};
+const all = (items, query, recent) => {
+  const docs = items.filter(({ kind }) => kind === "doc"),
+    named = items.filter((one) => !docs.includes(one));
+  return find(query, {
+    items: named,
+    names: wordsOf(named),
+    texts: [{ words: wordsOf(docs), items: new Map(docs.map((one) => [one.id, one])) }],
+    recent,
+  });
+};
+const names = (...asked) =>
+  all(...asked)
+    .lists.flatMap((its) => (Array.isArray(its) ? its : its.take(Infinity)))
+    .sort((a, b) => b.score - a.score)
+    .map((found) => found.item.title);
 
 const commands = [
   command("New terminal"),
@@ -43,4 +65,19 @@ test("something picked lately wins over one as good, and not over a better one",
     "Tab colors",
     "New tab",
   ]);
+});
+
+test("the letters that found a name are marked, and some of the words count only where nothing has them all", () => {
+  const marked = (query) => {
+    const [{ item, spots }] = all(commands, query).lists[0];
+    return spots.map(([from, to]) => item.title.slice(from, to));
+  };
+  assert.deepEqual(marked("nt"), ["N", "t"]);
+  assert.deepEqual(marked("splr"), ["Spl", "r"]);
+  const some = [command("Split right"), doc("Right side"), doc("Left")];
+  assert.deepEqual(
+    [all(some, "right zebra").isWhole, names(some, "right zebra")],
+    [false, ["Split right", "Right side"]],
+  );
+  assert.deepEqual([all(some, "right").isWhole, names(some, "split zebra")], [true, ["Split right"]]);
 });
