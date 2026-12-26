@@ -1,13 +1,25 @@
 #!/usr/bin/env node
 // Draws the pictures of the sky over the hills at the sidebar's bottom (mods/tc-side/town-sky.js, which has its colors), one for each hour
-// and a calmer one of the bright hours for a dark sidebar, beside it. Run it after changing a color or the shape: `node herdr-app/draw-sky.mjs`. A test fails while they differ.
+// and a calmer one of the bright hours for a dark sidebar, beside it, and the wheels that turn behind what's alive there (`wheels`). Run it after
+// changing a color or a shape: `node herdr-app/draw-sky.mjs`. A test fails while they differ.
 //
 // It thins out unevenly, like real air, so no line runs straight across, and each dot is a hair stronger or weaker than the one beside it: a
 // long dark fade has fewer shades than dots, and even steps between those are stripes.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { deflateSync, crc32 } from "node:zlib";
-import { CALMER, INK, SKY, WIDER, isCalmer, left, skyFile, turned } from "./mods/tc-side/town-sky.js";
+import {
+  CALMER,
+  INK,
+  SKY,
+  WHEELS,
+  WIDER,
+  isCalmer,
+  left,
+  skyFile,
+  turned,
+  wheelFile,
+} from "./mods/tc-side/town-sky.js";
 
 export const TALL = 100,
   WIDE = TALL * WIDER;
@@ -87,5 +99,113 @@ export const pictures = () =>
     })),
   );
 
-if (process.argv[1] === fileURLToPath(import.meta.url))
-  for (const { name, its } of pictures()) writeFileSync(new URL(`./mods/tc-side/${name}`, import.meta.url), png(its));
+// The wheels that turn behind a slot in the hills (mods/tc-side/town-alive.js), as drawings, one color each. At the start its top is in the slot.
+// How strong a small one is all around: `rest`, and brighter toward each of `swells`, as { at, wide, most }, in degrees and in shares of whole.
+const SWELLS = {
+  star: {
+    rest: 0.16,
+    swells: [
+      { at: 0, wide: 52, most: 1 },
+      { at: 140, wide: 34, most: 0.4 },
+      { at: 232, wide: 40, most: 0.75 },
+    ],
+  },
+  glint: {
+    rest: 0,
+    swells: [
+      { at: 0, wide: 30, most: 1 },
+      { at: 82, wide: 22, most: 0.5 },
+      { at: 150, wide: 28, most: 0.8 },
+      { at: 236, wide: 24, most: 0.4 },
+      { at: 296, wide: 22, most: 0.7 },
+    ],
+  },
+  lit: { rest: 0, swells: [{ at: 0, wide: 104, most: 1, edge: 0.08 }] },
+  lamp: { rest: 0.4, swells: [{ at: 0, wide: 100, most: 0.75 }] },
+  gust: {
+    rest: 0,
+    swells: [
+      { at: 0, wide: 46, most: 1 },
+      { at: 165, wide: 32, most: 0.5 },
+    ],
+  },
+};
+const n = (it) => String(Math.round(it * 1000) / 1000);
+function swelling({ rest, swells }, { size, far }) {
+  const half = size / 2,
+    parts = swells.map(({ at, wide, most, edge = 1 }, i) => {
+      const turned = (at / 180) * Math.PI,
+        least = Math.cos((wide / 180) * Math.PI),
+        // Under half of the way around it's stronger toward the rim, so the drawing goes on past the middle for one that's lit longer.
+        span = (1 - least) * edge,
+        stops = [0, 0.25, 0.5, 0.75, 1].map((part) => [(least + span * part + 1) / 2, most * soft(part)]),
+        [x, y] = [far * Math.sin(turned), -far * Math.cos(turned)];
+      return `<linearGradient id="s${i}" gradientUnits="userSpaceOnUse" x1="${n(half - x)}" y1="${n(half - y)}" x2="${n(half + x)}" y2="${n(half + y)}">${stops
+        .map(([offset, part]) => `<stop offset="${n(offset)}" stop-opacity="${n(part)}"/>`)
+        .join("")}</linearGradient>`;
+    }),
+    disk = (more) => `<circle cx="${half}" cy="${half}" r="${half}" ${more}/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}"><defs>${parts.join("")}</defs>${rest ? disk(`fill-opacity="${rest}"`) : ""}${parts.map((_, i) => disk(`fill="url(#s${i})"`)).join("")}</svg>\n`;
+}
+// Long soft patches around the rim, each of another length, as [where in degrees, how long, how thick, how strong, how far out]. They're thin enough
+// to be gone at either end of their slot, where the rim is lower. A cloud is two or three, one on another's shoulder.
+const PATCHES = {
+  wisp: [
+    [0, 50, 8, 1],
+    [58, 34, 7, 0.65],
+    [118, 58, 9, 0.9],
+    [186, 40, 7, 0.75],
+    [240, 54, 8, 1],
+    [304, 36, 7, 0.6],
+  ],
+  cloud: [
+    ...[
+      [2, 104, 9, 0.9],
+      [30, 58, 6, 0.55],
+      [55, 128, 10, 1],
+      [92, 76, 8, 0.75],
+      [117, 44, 5, 0.5],
+      [143, 116, 10, 0.95],
+      [178, 66, 7, 0.65],
+      [205, 98, 9, 0.85],
+      [240, 52, 6, 0.55],
+      [266, 124, 10, 1],
+      [303, 70, 7, 0.7],
+      [332, 90, 8, 0.8],
+    ].flatMap(([at, long, thick, part], i) => [
+      [at, long, thick, part],
+      [at + (i % 2 ? 3 : -4), long * 0.5, thick * 0.7, part * 0.8, 3.5],
+      ...(long > 95 ? [[at + (i % 3 ? 5.5 : -6), long * 0.55, thick * 0.6, part * 0.55, -3]] : []),
+    ]),
+  ],
+};
+const drifting = (patches, { size, far }) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}"><defs><radialGradient id="p">${[
+    0, 0.25, 0.5, 0.75, 1,
+  ]
+    .map((part) => `<stop offset="${part}" stop-opacity="${n(1 - soft(part))}"/>`)
+    .join(
+      "",
+    )}</radialGradient></defs>${patches.map(([at, long, thick, part, out = 0]) => `<ellipse cx="${size / 2}" cy="${n(size / 2 - far - out)}" rx="${n(long / 2)}" ry="${n(thick)}" fill="url(#p)" opacity="${n(part)}" transform="rotate(${at} ${size / 2} ${size / 2})"/>`).join("")}</svg>\n`;
+// Two far birds, the second a good way behind the first, lower and smaller, each with its wings another way.
+const flying = ({ size, far }) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}"><g fill="none" stroke="#000" stroke-width="1.5">${[
+    [0, 0, 1, "M-4.4 0Q-2.6-2.4 0 .6Q2.6-2.4 4.4 0"],
+    [-5, -5, 0.8, "M-4.4-1.4Q-2-1.6 0 .8Q2-1.6 4.4-1.4"],
+  ]
+    .map(
+      ([at, out, times, wings]) =>
+        `<path d="${wings}" transform="rotate(${at} ${size / 2} ${size / 2}) translate(${size / 2} ${n(size / 2 - far - out)}) scale(${times})"/>`,
+    )
+    .join("")}</g></svg>\n`;
+export const wheels = () =>
+  Object.entries(WHEELS).map(([name, how]) => ({
+    name: wheelFile(name),
+    its: PATCHES[name] ? drifting(PATCHES[name], how) : name === "birds" ? flying(how) : swelling(SWELLS[name], how),
+  }));
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const put = (name, its) => writeFileSync(new URL(`./mods/tc-side/${name}`, import.meta.url), its);
+  for (const { name, its } of pictures()) put(name, png(its));
+  for (const { name, its } of wheels()) put(name, its);
+}

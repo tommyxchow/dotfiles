@@ -78,7 +78,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   today, and the parade, so no two can disagree. It counts a change once however many sessions closed on it, and Activity's filter for what shipped lists the same.
 - **The Bay's hills** are one drawing in two places: at the sidebar's bottom (`tc-side/town-strip.js`), and on the card behind the count of what
   shipped (`shipped-card.js`), which is on "N shipped today" in HQ's row, so with no HQ there's no such card.
-  `town-scene.js` paints it, as shapes: no picture, no file and no other program. What makes it the Bay is all in `town-bay.js`: `HOURS` and
+  `town-scene.js` paints it, as shapes: no picture and no other program. What makes it the Bay is all in `town-bay.js`: `HOURS` and
   `SEASONS` are its colors, `LAND` how the hills lie, `ROAD` the highway, `CITY` the skyline beyond the water, and the fog and the first oaks. Another
   place would be a file like that one. `oaksFor` adds an oak for each thing that shipped, 60 at most. From the first of December to the sixth of
   January one fir is lit. To take the city out, empty its three lists.
@@ -100,11 +100,19 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **It has a place of its own under the list**, always as high. `gives()` in `sections.js` gives out the room: Activity has fewer rows for it, and where that
   would leave fewer than seven, only the ground is there with whoever is on it, and nothing once the agents don't fit over that. To take it out, have
   `gives()` say `form: null`.
-- **It holds still, and goes on from there** for as long as the pointer rests on it, and for six seconds as something ships or a session finishes, every
-  two minutes at most: the fog drifts, the cars drive and those at work work. It stops where it is, so nothing ever appears or goes (`town-moves.js`). That needs a clock of its
-  own, since a mark that turns follows one of Herdr's that no panel can read or hold. A step draws only the fog's view and the crew's, which has the cars too, seven times a
-  second, and at rest there's no timer. `canMove` says when it may: not with less motion asked for or behind another window, and none starts during
-  a scroll or a slide. To stop it, have `canMove` say false.
+- **Something small always goes on in them** (`town-alive.js`): stars, the far city's windows, the lights on its mast and the light on the water at night, and by
+  day thin clouds, a pair of far birds, grass and leaves in the wind and light on the water. The fog has a brighter wisp in it from a sidebar of about 360px on, and some of the fir's lights
+  go on and off. Each is a slot over a wheel that `spin` turns, so Herdr moves it by itself, and none of it runs a script or draws the sidebar. It goes on when the
+  processor is full too. They stand in the sidebar's own view, since a turn is cheap there alone, and Herdr paints whatever turns over all else in that
+  view, so `clearOf` leaves out each that a session, its words or the fold button lies over, and fades a cloud, a bird or a wisp there. `draw-sky.mjs` draws the wheels. To have fewer, lower the numbers
+  in `livesIn`, and for none at all have `lives` in `town-strip.js` say `[]`.
+- **The cars, the fog's edge and some of the far windows go on by a clock**, a step every two seconds. That
+  stops above 95% of the processor and goes on under 88%. While the window is minimized or the hills are folded away nothing in them moves, and with less motion asked for they're a still picture.
+- **All of it is livelier** for as long as the pointer rests on it, and for six seconds as something ships or a session finishes, every
+  two minutes at most: the fog drifts, the cars drive, more stars, light and grass join in and those at work work. It starts from where it is and slows down to that again, so
+  nothing ever jumps (`town-moves.js`). That needs a clock of its own, since a mark that turns follows one of Herdr's that no panel can read or hold.
+  A step draws only the views that move, seven times a second. `canMove` says when it may: not with less motion asked for or behind another window, and
+  none starts during a scroll or a slide. To stop it, have `canMove` say false.
 - **A day with more than yesterday** has a rocket on the card, which goes up from behind the hills as the card opens, and again at a press on the sky.
 - **The dot on a part that changed** comes from `activity ask <number> live "…" --on <part>`. `shared/changed-parts.js` lists the parts that can have
   one and picks which do, the sidebar shares them, and `shared/changed.js` draws the dot. Resting on it says what changed, and a press opens its
@@ -359,7 +367,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **A pane is a card with no outline**, since its shade tells it from the frame, and the ones you aren't in are a quarter fainter: `VEIL` in `make-layout.mjs`, and the same number in `shared/page-bar.js` for the row
   over a page, which Herdr doesn't fade. `pane_edge` in a theme is the page's own color, but for one so black that its frame can't be darker, where it's a hairline.
 - **To have something small change brightness for as long as it likes, turn a wheel behind a slot**: an svg whose strength goes up and down around it, seen through a box a few px tall, never looks like it turns, and `spin` is the only motion
-  drawn without the panel around it. That holds in a panel's own view alone. The Inbox's embers glowed that way on 12/24 (`git log -- herdr-app/mods/tc-side/embers.js`).
+  drawn without the panel around it. That holds in a panel's own view alone, where Herdr paints it over everything else that view has, so put a slot only where nothing lies over it
+  (cards and menus still cover it). With something on the wheel's rim, it drifts through a wide slot, like the hills' clouds (`tc-side/town-alive.js`). The Inbox's embers glowed that way on 12/24 (`git log -- herdr-app/mods/tc-side/embers.js`).
 - **A scrolled page melts into its row** (`shared/page-edge.js`), with no line, and each page draws that edge and not itself as it leaves its top.
 - **An agent that finishes has a moment, and only from the real event** (`finish.js`): in front of you, its ring turns into a bead that cools to green, once. One that ended
   while Herdr wasn't in front has only its check, since Tommy found a light that stays on too much (12/23). The check stays until you've opened it. The agent you have open has neither, since you're watching it. Herdr says "done" of one with

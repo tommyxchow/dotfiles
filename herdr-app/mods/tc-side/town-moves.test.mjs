@@ -1,7 +1,7 @@
 // Tests for what moves in the sidebar's town (town-moves.js) and when. Run: node --test herdr-app/mods/tc-side/town-moves.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findAll, host, loadMod, theme } from "../../test/fake-host.mjs";
+import { findAll, host, loadMod, style, theme } from "../../test/fake-host.mjs";
 
 const { EASES, SLOW, STEP, TownMoves } = await loadMod("tc-side/town-moves.js");
 const { TownStrip } = await loadMod("tc-side/town-strip.js");
@@ -10,8 +10,8 @@ const { hush } = await import("../../shared/quiet.js");
 const day = (month, hour = 13) => new Date(2026, month, 22, hour).getTime();
 
 // Timers and a clock that run by hand, in the order of their time.
-function clocked(t) {
-  let now = day(11);
+function clocked(t, from = day(11)) {
+  let now = from;
   const timers = [],
     cx = {
       notify: (view) => view && cx.draws++,
@@ -173,7 +173,9 @@ test("a slide has it wait where it is with no draw, and once it may not move it 
   assert.ok(moves.at > at && moves.at - at < STEP / 2, "then it eases in again");
   may = false;
   const stood = moves.at;
-  pass(1000);
+  pass(STEP);
+  assert.deepEqual([moves.at, moves.on], [stood, false]);
+  pass(EASES + STEP + SLOW); // What the pointer added fades meanwhile.
   assert.deepEqual([moves.at, moves.on, timers.length], [stood, false, 0]);
 });
 
@@ -204,21 +206,21 @@ test("asked again after a freeze, before its late step has come, it still has on
 });
 
 // The strip with a picture all the way in.
-function town(t, { pets = [], shipped = 1 } = {}) {
+function town(t, { pets = [], shipped = 1, hour = 13, wide = 480 } = {}) {
   host.reset({ window: { visible: true } });
   let active = true;
   globalThis.window = { ...globalThis.window, is_window_active: () => active };
   setStill(false);
   hush(0);
-  const clock = clocked(t),
+  const clock = clocked(t, day(11, hour)),
     { cx } = clock,
     told = { shipped },
     strip = new TownStrip(),
     motion = new Motion();
   const draw = (form = "town") => {
     const th = motion.on(theme(), cx);
-    strip.set(th, { form, wide: 480, pets, ...told, cx });
-    return [strip.back(th, 480), strip.fog(th, 480), strip.front(th, 480, () => {}), strip.crew(th, 480)];
+    strip.set(th, { form, wide, pets, ...told, cx });
+    return [strip.back(th, wide), strip.fog(th, wide), strip.front(th, wide, () => {}), strip.crew(th, wide)];
   };
   for (let i = 0; i < 4; i++) {
     draw();
@@ -431,5 +433,146 @@ test("nothing moves with less motion asked for, behind another window, where onl
     assert.deepEqual([strip.canMove(), strip.mayStart()], [can, false], why);
     back();
     assert.ok(strip.mayStart(), why);
+  }
+});
+
+// Every slot Herdr turns, with where it is.
+const turns = (all) =>
+  all
+    .flatMap((el) => findAll(el, (n) => n.calls?.some(([name]) => name === "overflow_hidden")))
+    .map((el) => ({
+      left: style(el, "left"),
+      bottom: style(el, "bottom"),
+      wide: style(el, "w"),
+      tall: style(el, "h"),
+      isSeen: style(el, "opacity") !== 0,
+      ms: style(findAll(el, (n) => n.calls?.some(([name]) => name === "spin"))[0], "spin"),
+    }));
+
+test("what Herdr moves by itself is there at rest by day and at night, clear of all that lies over it, and never with less motion", (t) => {
+  const pets = ["a", "b", "c"].map((address) => ({
+    address,
+    name: address,
+    app: { icon: "icons/claude.svg", tint: false },
+    state: "working",
+    yours: null,
+    since: 0,
+  }));
+  for (const [hour, sky] of [
+    [13, false],
+    [23, true],
+  ]) {
+    const { strip, draw, cx } = town(t, { pets, hour }),
+      land = () => turns(strip.lives("land", 480));
+    const all = land();
+    assert.ok(all.length > 15 && all.every(({ ms }) => ms > 5000), `${all.length}`);
+    assert.equal(turns(strip.lives("sky", 480, 700)).length > 3, sky, "stars, up over the hills");
+    assert.ok(turns(strip.lives("sky", 480, 700)).every(({ bottom }) => bottom < 700 - 100));
+    strip.bubble = { who: "b", name: "Nav flicker ", says: "is done" };
+    const th = new Motion().on(theme(), cx),
+      says = findAll(strip.people(th, { wide: 480, open() {}, answer() {} }), (n) => n.elementId === "town-says")[0],
+      fold = strip.foldButton(th, () => {}),
+      boxes = [
+        { left: style(says, "left"), bottom: style(says, "bottom"), wide: style(says, "w"), tall: 26 },
+        { left: 480 - style(fold, "right") - 24, bottom: 168 - style(fold, "top") - 24, wide: 24, tall: 24 },
+      ];
+    assert.ok(
+      boxes.every((box) => Object.values(box).every(Number.isFinite)),
+      JSON.stringify(boxes),
+    );
+    for (const it of land().filter(({ isSeen }) => isSeen))
+      for (const box of boxes)
+        assert.ok(
+          it.left >= box.left + box.wide ||
+            box.left >= it.left + it.wide ||
+            it.bottom >= box.bottom + box.tall ||
+            box.bottom >= it.bottom + it.tall,
+          `${JSON.stringify(it)} would show over ${JSON.stringify(box)}`,
+        );
+    strip.bubble = null;
+    draw("pets");
+    assert.deepEqual([strip.lives("land", 480), strip.lives("sky", 480, 700)], [[], []], "where only the ground shows");
+    draw();
+    setStill(true);
+    assert.deepEqual([strip.lives("land", 480), strip.lives("sky", 480, 700)], [[], []]);
+    setStill(false);
+  }
+});
+
+test("at rest the fog's edge goes on with the cars, in the same step", (t) => {
+  const { strip, cx, pass, draw } = town(t),
+    drawn = [];
+  for (const layer of ["fog", "cars"]) {
+    const th = new Motion().on(theme(), cx);
+    th.motion.own = { entity: layer };
+    strip[layer](th, 480);
+  }
+  cx.notify = (view) => drawn.push([view, Date.now()]);
+  strip.tick(cx, { log: [], scrolled: 0 });
+  pass(6 * 60_000);
+  const of = (layer) => drawn.filter(([view]) => view === layer).map(([, at]) => at);
+  assert.ok(of("fog").length > 150, `${of("fog").length}`);
+  assert.ok(
+    of("fog").every((at) => of("cars").includes(at)),
+    "a step of its own would cost Herdr as much again",
+  );
+  draw();
+});
+
+test("what the pointer adds is drawn a little stronger or fainter each time, whenever it comes, goes, is held up or loses the window", (t) => {
+  for (let late = 0; late < SLOW; late += 330) {
+    const { cx, pass } = clocked(t),
+      moves = new TownMoves(),
+      drawn = [];
+    let may = true;
+    moves.views.cars = { view: "cars", every: STEP, by: "road", rests: true, eases: true, there: () => true };
+    cx.notify = () => drawn.push(moves.glow);
+    moves.idles(cx, () => true);
+    const smooth = (why, end) => {
+      const all = [...drawn];
+      assert.ok(
+        all.every((one, i) => !i || Math.abs(one - all[i - 1]) < 0.25),
+        `${why}, ${late} ms on: ${all.map((one) => one.toFixed(2))}`,
+      );
+      assert.equal(all.at(-1), end, why);
+    };
+    pass(3 * SLOW + late);
+    moves.go(cx, () => may);
+    pass(2000);
+    smooth("it comes", 1);
+    hush(400);
+    pass(3000);
+    smooth("a slide", 1);
+    moves.rest();
+    pass(3000);
+    smooth("it goes", 0);
+    moves.go(cx, () => may);
+    pass(2000);
+    may = false;
+    pass(3000);
+    smooth("another window is in front", 0);
+    assert.equal(moves.on, false);
+  }
+});
+
+test("clouds and birds are clear of the fold button at every width, and one that words lie over fades instead of vanishing", (t) => {
+  for (const wide of [260, 300, 360, 400, 480, 560, 640]) {
+    const { strip } = town(t, { hour: 12, wide }),
+      drifts = () =>
+        strip
+          .lives("land", wide)
+          .flatMap((el) => findAll(el, (n) => /^alive-(cloud|birds|wisp)-/.test(n.elementId ?? "")));
+    const all = drifts(),
+      count = (kind) =>
+        all.filter((el) => el.elementId.startsWith(`alive-${kind}-`) && style(el, "opacity") === 1).length;
+    assert.deepEqual([count("cloud"), count("birds")], [4, 1], `${wide}`);
+    strip.bubble = { who: null, says: "3 more shipped than yesterday" };
+    const under = drifts();
+    assert.deepEqual(
+      under.map((el) => el.elementId),
+      all.map((el) => el.elementId),
+      `${wide}: each is still there`,
+    );
+    assert.ok(under.some((el) => style(el, "opacity") === 0) && under.every((el) => style(el, "transition")));
   }
 });

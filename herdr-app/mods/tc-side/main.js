@@ -1092,7 +1092,9 @@ export default class SheetSide extends View {
       .h(tall)
       .overflow_hidden()
       .transition("height", SKY_GOES);
-    return this.views.part(t, "town-sky", () => town.sky(tall), room, { look: `${tall} ${town.look("sky")}` });
+    return this.views
+      .part(t, "town-sky", () => town.sky(tall), room, { look: `${tall} ${town.look("sky")}` })
+      .children(town.lives("sky", tall));
   }
   // Tells the foot, which goes on with the hills' ground (`groundUnder`). By a timer, since a draw tells nobody.
   ground(color, cx) {
@@ -1140,6 +1142,8 @@ export default class SheetSide extends View {
         // Each in a view of its own, so a step draws the cars, and neither the hills nor what can be pointed at.
         ["back", "fog", "front", "cars", "crew", "people"].flatMap((layer) => [
           ...(layer === "people" && !sky ? [cutLand(t.chrome, width)] : []),
+          // In this view and no other, or Herdr would lay out all of the sidebar at each step they turn.
+          ...(layer === "crew" ? town.lives("land") : []),
           this.views.part(t, `town-${layer}`, town[layer], div().absolute().inset_0(), {
             look: town.look(layer),
           }),
