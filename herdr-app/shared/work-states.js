@@ -24,21 +24,24 @@ export const WORK_STATES = [
     id: "working",
     name: "Working",
     color: (t) => t.working,
+    // Where it can't turn it's a circle half full, since a ring that stands still looks stuck ("the spinners on the homepage are frozen", Tommy, 12/25).
     draw: (color, _t, still) =>
-      div()
-        .relative()
-        .size(RING)
-        .flex_none()
-        .overflow_hidden()
-        .child(
-          svg(`${OWN}/ring.svg`)
-            .absolute()
-            .top((RING - DRAWN) / 2)
-            .left((RING - DRAWN) / 2)
-            .size(DRAWN)
-            .text_color(color)
-            .when(!still, (el) => el.spin(TURN)),
-        ),
+      still === true
+        ? svg(`${OWN}/circle-half.svg`).size(RING).flex_none().text_color(color)
+        : div()
+            .relative()
+            .size(RING)
+            .flex_none()
+            .overflow_hidden()
+            .child(
+              svg(`${OWN}/ring.svg`)
+                .absolute()
+                .top((RING - DRAWN) / 2)
+                .left((RING - DRAWN) / 2)
+                .size(DRAWN)
+                .text_color(color)
+                .when(!still, (el) => el.spin(TURN)),
+            ),
   },
   { id: "waiting", name: "Waiting", color: (t) => t.working, icon: `${OWN}/circle-dashed.svg` },
   {
@@ -128,8 +131,10 @@ export const rowMark = (t, id, still = false) =>
 // out the whole panel: with Home on screen that took a quarter of a processor core all day (2026-12-24). So it stands still there, and a
 // list that wants it to turn draws it over the row (docs/mods.md, "What a drawing costs").
 export const canTurn = (t) => !t.motion?.own;
-// Its mark, for a 14px slot. A finished turn, or anything that passed, is "done" and has a check, and one at rest has none. `still` holds the
-// working ring, for one something passes over: Herdr draws all that spins over everything else.
+// Its mark, for a 14px slot. A finished turn, or anything that passed, is "done" and has a check, and one at rest has none. `still` is for a
+// place where nothing can turn, or that something passes over, since Herdr draws all that spins over everything else. "held" is the ring itself, as it
+// stands while the list that turns it moves (tc-docs/home-rings.js, the Inbox's `turning`).
+/** @param {boolean | "held"} still */
 export function stateMark(t, id, still = false) {
   const state = id === "done" ? DONE : byId.get(id);
   return state

@@ -1,0 +1,103 @@
+// Where Home draws the rings that turn. A place off by a row would have one turn beside the wrong words.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { div } from "../../test/fake-modules/gpui-kit.mjs";
+import { findAll, loadMod, style } from "../../test/fake-host.mjs";
+
+const { HomeRings } = await loadMod("tc-docs/home-rings.js");
+const sized = (el, height, cx) => el.handlers.on_size_change({ width: 800, height }, cx);
+
+// The page as far as the rings know it: what needs you, 300 high with three lines at its end, 32 over your requests, 200 high.
+function page({ from = 0, height = 1000, folds = 0, inRow = 0, unknown = false } = {}) {
+  const due = [],
+    cx = { timer: { after: (_ms, then) => due.push(then) } },
+    motion = { cx, folds: { size: folds }, rows: { views: new Map([[1, { motion: { folds: { size: inRow } } }]]) } },
+    it = { draws: 0, from },
+    rings = new HomeRings((then) => (then(), it.draws++));
+  rings.at = { top: 90, gap: 32, height, from: () => it.from, parts: ["needs", "asked"] };
+  const lay = (part, low, lines) => {
+    const put = rings.lay(part, motion, low);
+    for (const [id, high, ring] of lines) {
+      const el = put(id, div(), ring);
+      if (!(unknown && id === "two")) sized(el, high, cx);
+    }
+  };
+  lay("needs", 0, [
+    ["many", 32, { key: "many", mid: 16 }],
+    ["one", 54, { key: "one", mid: 16, left: true }],
+    ["two", 54, null],
+  ]);
+  lay("asked", -8, [
+    ["group", 80, { key: "group", mid: 14 }],
+    ["rest", 36, null],
+  ]);
+  sized(rings.over({}, "needs", div()), 300, cx);
+  sized(rings.over({}, "asked", div()), 200, cx);
+  const settle = () => due.splice(0).forEach((then) => then(cx));
+  settle();
+  return { ...it, rings, settle, it, keys: () => rings.on.map(({ key }) => key) };
+}
+
+test("each ring is counted up from the end of its part, so a card that opens over it never moves it off its line", () => {
+  const { rings } = page();
+  assert.deepEqual(rings.on, [
+    { part: "needs", key: "one", up: 54 + 54 - 16, left: true },
+    { part: "needs", key: "many", up: 54 + 54 + 32 - 16, left: false },
+    { part: "asked", key: "group", up: -8 + 36 + 80 - 14, left: false },
+  ]);
+});
+
+test("a ring's middle is where its line says, at its start or its end", () => {
+  const { rings } = page(),
+    drawn = findAll(rings.over({ working: "#fc0" }, "needs", div()), (el) => /^turns-/.test(el.elementId ?? ""));
+  assert.deepEqual(
+    drawn.map((el) => [
+      el.elementId,
+      style(el, "bottom") + style(el, "size") / 2,
+      style(el, "left"),
+      style(el, "right"),
+    ]),
+    [
+      ["turns-one", 92, 1, undefined],
+      ["turns-many", 124, undefined, 1],
+    ],
+  );
+});
+
+test("none turns out of sight or under the bar at the top, and each is back as you scroll to it", () => {
+  const { it, rings, keys } = page({ from: 0, height: 300 });
+  // They're at 90 + 300 - 124 and - 92 down the page, and 90 + 300 + 32 + 200 - 94.
+  assert.deepEqual(keys(), ["many"]);
+  it.from = 240;
+  rings.look();
+  assert.deepEqual(keys(), ["one", "group"], "the first is 26 from the top, under the bar");
+  it.from = 600;
+  rings.look();
+  assert.deepEqual(keys(), []);
+  const { draws } = it;
+  rings.look();
+  assert.equal(it.draws, draws, "and with nothing new the page isn't drawn");
+});
+
+test("while a part's rows fold, or one's height isn't known yet, its rings hold still in their lines", () => {
+  assert.deepEqual(page({ folds: 1 }).keys(), []);
+  assert.deepEqual(page({ inRow: 1 }).keys(), [], "also in a row that's a view of its own");
+  assert.deepEqual(page({ unknown: true }).keys(), ["group"], "only in that part");
+});
+
+test("a press holds the rings in their lines until what it opened is there", () => {
+  const { rings, keys, settle } = page(),
+    box = rings.over({ working: "#fc0" }, "needs", div()),
+    cx = { timer: { after: (_ms, then) => later.push(then) } },
+    later = [];
+  const [down, up] = ["on_mouse_down", "on_mouse_up"].map((name) => box.handlers[name]);
+  assert.equal(keys().length, 3);
+  down({}, cx);
+  assert.deepEqual(keys(), []);
+  rings.look(cx);
+  settle();
+  assert.deepEqual(keys(), [], "however often it looks meanwhile");
+  up({}, cx);
+  later.forEach((then) => then(cx));
+  assert.equal(keys().length, 3);
+});

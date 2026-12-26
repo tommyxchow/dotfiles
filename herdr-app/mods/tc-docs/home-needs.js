@@ -642,10 +642,10 @@ function keyed(items, was = new Map()) {
 
 // What you picked, while its work runs, under what still needs you, as the Inbox has it. A card that still shows its check comes first.
 const PICKS = "home-picks";
-function picked(t, { needs, motion, asks: own, rest }, cards, room, cx) {
+function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
   const shown = new Set(cards.map(({ item }) => `${item.path ?? ""} ${item.number ?? item.title}`)),
     picks = (needs?.picks ?? []).filter(({ path, id, title }) => !shown.has(`${path ?? ""} ${id ?? title}`)),
-    at = { lead: 14, gap: 10, px: REACH, high: 20, room: room - 24 - 20 }, // In the columns of what's under "Your requests".
+    at = { lead: 14, gap: 10, px: REACH, high: 20, room: room - 24 - 20, over: rings?.on.map(({ key }) => key) }, // In the columns of what's under "Your requests".
     grouped = (own.picks = asGrouped(picks, own.picks ?? [], rest.resting)),
     isHeld = asGrouped(picks, [], false).some(({ on }, i) => on !== grouped[i].on),
     rows = motion.leaving(PICKS, pickItems(grouped, own.picksOpen), cx, {
@@ -654,6 +654,7 @@ function picked(t, { needs, motion, asks: own, rest }, cards, room, cx) {
       all: true,
     });
   if (isHeld) rest.waits = true; // Drawn again once the pointer goes.
+  const lay = rings?.lay("needs", t.motion) ?? ((_id, el) => el);
   if (!rows.length) return [];
   return [
     v_flex()
@@ -663,15 +664,19 @@ function picked(t, { needs, motion, asks: own, rest }, cards, room, cx) {
       .children(
         rows.flatMap(({ item: { key, pick, many }, open }) =>
           motion.folded(`${PICKS}-${key}`, open, () => [
-            many
-              ? manyRow(t, many, own.picksOpen.has(many.key), at, (cx) => {
-                  opensLine(own.picksOpen, many.key);
-                  cx.notify();
-                })
-              : pickRow(t, pick, at, {
-                  doc: () => openDoc(pick.path, { id: pick.id, key: pick.question }),
-                  change: () => tell(CHANGE, { row: pick.row, at: Date.now() }),
-                }),
+            lay(
+              key,
+              many
+                ? manyRow(t, many, own.picksOpen.has(many.key), at, (cx) => {
+                    opensLine(own.picksOpen, many.key);
+                    cx.notify();
+                  })
+                : pickRow(t, pick, at, {
+                    doc: () => openDoc(pick.path, { id: pick.id, key: pick.question }),
+                    change: () => tell(CHANGE, { row: pick.row, at: Date.now() }),
+                  }),
+              (many ?? pick).turns ? { key, mid: 16, left: Boolean(pick) } : null,
+            ),
           ]),
         ),
       ),

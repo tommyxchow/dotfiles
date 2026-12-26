@@ -900,6 +900,8 @@ function drawn(whole, view, rows = null) {
   };
   const group = ({ id, name, mark, open, first, shown, next, left, news, had }) => {
     const by = `asked-group-${id}`,
+      turns = mark === "working",
+      isDrawn = turns && Boolean(view.rings?.has(by)),
       isOpen = shown.length > 0 && !list.hand.shuts.has(id),
       more = () => list.hand.open(id, next === left ? { all: true } : { more: shown.length - first + next }),
       head = h_flex()
@@ -921,56 +923,71 @@ function drawn(whole, view, rows = null) {
       up: sizes.length ? PAD + APART : PAD,
       low: PAD,
     });
-    const el = v_flex()
-      .pb(APART)
-      .child(
-        pressable(t, by, head, press)
+    const el = () =>
+      lay(
+        by,
+        v_flex()
+          .pb(APART)
           .child(
-            div()
-              .flex_none()
-              .text_color(t.dim)
-              .child(foldArrow(t, by, isOpen)),
-          )
-          .child(
-            h_flex()
-              .flex_1()
-              .min_w(0)
-              .gap(8)
-              .items_center()
-              .child(div().font_medium().text_color(t.muted).child(name))
-              .children(open ? [div().text_color(t.dim).child(figures(open, TEXT))] : []),
-          )
-          .children(news && !isOpen ? [unreadDot(t, by)] : []) // Open, its rows say it.
-          .children(
-            mark ? [h_flex().size(MARK).flex_none().items_center().justify_center().child(stateMark(t, mark))] : [],
-          ),
-      )
-      .children(
-        t.motion.folded(by, isOpen, () => [
-          ...shown.slice(0, first).flatMap((ask) => row(ask)),
-          ...shown.slice(first).flatMap(apart),
-          ...(next > 0
-            ? [
+            pressable(t, by, head, press)
+              .child(
+                div()
+                  .flex_none()
+                  .text_color(t.dim)
+                  .child(foldArrow(t, by, isOpen)),
+              )
+              .child(
                 h_flex()
-                  .pl(MARK + GAP)
-                  .child(
-                    hung(
-                      textButton(
-                        `${by}-more`,
-                        next < left ? `Show ${next} of ${left} more` : `Show ${next} more`,
-                        t,
-                        more,
-                        null,
-                        true,
+                  .flex_1()
+                  .min_w(0)
+                  .gap(8)
+                  .items_center()
+                  .child(div().font_medium().text_color(t.muted).child(name))
+                  .children(open ? [div().text_color(t.dim).child(figures(open, TEXT))] : []),
+              )
+              .children(news && !isOpen ? [unreadDot(t, by)] : []) // Open, its rows say it.
+              .children(
+                mark
+                  ? [
+                      h_flex()
+                        .size(MARK)
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .children(isDrawn ? [] : [stateMark(t, mark, "held")]),
+                    ]
+                  : [],
+              ),
+          )
+          .children(
+            t.motion.folded(by, isOpen, () => [
+              ...shown.slice(0, first).flatMap((ask) => row(ask)),
+              ...shown.slice(first).flatMap(apart),
+              ...(next > 0
+                ? [
+                    h_flex()
+                      .pl(MARK + GAP)
+                      .child(
+                        hung(
+                          textButton(
+                            `${by}-more`,
+                            next < left ? `Show ${next} of ${left} more` : `Show ${next} more`,
+                            t,
+                            more,
+                            null,
+                            true,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-              ]
-            : []),
-        ]),
+                  ]
+                : []),
+            ]),
+          ),
+        turns ? { key: by, mid: LINE / 2 + PAD } : null,
       );
-    return open ? [el] : t.motion.folded(`${by}-gone`, !shown.every(({ leaves }) => leaves), () => [el]);
+    return open ? [el()] : t.motion.folded(`${by}-gone`, !shown.every(({ leaves }) => leaves), () => [el()]);
   };
+  const lay = view.rings?.lay("asked", t.motion, -APART) ?? ((_id, el) => el);
   const all = groups.flatMap(group);
   view.lists?.("asked", () => sizes);
   return section(

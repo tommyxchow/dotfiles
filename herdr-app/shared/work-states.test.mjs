@@ -15,13 +15,16 @@ test("the edges of the working ring's drawing stay out of its box at every angle
   assert.equal(style(ring, "left"), style(ring, "top"));
 });
 
-test("a ring held still doesn't turn", () => {
+test("where a ring can't turn it's a circle half full, since one that stands still looks stuck", () => {
   assert.ok(style(kids(mark())[0], "spin"));
-  assert.equal(style(kids(mark(true))[0], "spin"), undefined);
+  assert.match(JSON.stringify(mark(true)), /circle-half/);
+  const within = (motion) => JSON.stringify(stateMark({ working: "#fff", motion }, "working"));
+  assert.doesNotMatch(within({}), /circle-half/);
+  assert.match(within({ own: { list: {} } }), /circle-half/, "each step there has Herdr lay out the whole panel");
 });
 
-test("a ring in a view within a panel stands still, since each step there has Herdr lay out the whole panel", () => {
-  const ring = (motion) => style(kids(stateMark({ working: "#fff", motion }, "working"))[0], "spin");
-  assert.ok(ring({}));
-  assert.equal(ring({ own: { list: {} } }), undefined);
+test("a ring that turns over its list is itself while that moves, and holds still", () => {
+  const ring = kids(mark("held"))[0];
+  assert.equal(style(ring, "spin"), undefined);
+  assert.ok(style(ring, "size"));
 });

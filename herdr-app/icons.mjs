@@ -118,6 +118,11 @@ export const ICONS = {
   "circle-check": "check-circle",
   "circle-dashed": "circle-dashed",
   "circle-dot": "radio-button",
+  // Phosphor's has stripes in its half, which run together at 12px.
+  "circle-half": {
+    draws: "M224 128a96 96 0 1 1-192 0a96 96 0 1 1 192 0",
+    fills: "M128 32a96 96 0 0 1 0 192Z",
+  },
   "circle-pause": "pause-circle",
   "circle-slash": "prohibit",
   "circle-x": "x-circle",

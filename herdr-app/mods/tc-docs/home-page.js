@@ -28,6 +28,7 @@ import { HomeSkeleton, isLate } from "./home-skeleton.js";
 import { loose, steps } from "./home-steps.js";
 import { table } from "./home-table.js";
 import { commits, daysOf, hasCommits, hasToday, today } from "./home-side.js";
+import { HomeRings } from "./home-rings.js";
 import { LEAD, SECTION, SECTION_SHORT, layoutOf } from "./home-style.js";
 import { switchPx, switcher, textButton } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
@@ -80,6 +81,8 @@ export const SECTIONS = {
     [decided, repos, commits],
   ].map(kept),
 };
+// Those with rings that turn, which come first.
+const RINGED = new Set([needs, asked]);
 // The two that take longest to draw, for their many dots and squares, and seldom change. Each is a view of its own, drawn again
 // only once what it's from is another reading of the log or of the commits, or its room or the hour changes.
 const OWN = new Map([
@@ -237,6 +240,7 @@ export class HomePage {
         .concat([HOME, AGENTS].flatMap((id) => [`bar-${id}`, `unplaced-${id}`])),
     );
     if (cx) this.views.ahead(cx); // So each part has a draw of its own from the first one on.
+    this.rings = new HomeRings((then) => this.onPage(then));
     this.round = new Round();
     this.parts = new Map();
     this.had = new Map(); // By a part's id: whether the last draw of it had anything, whether what it's made of had been read, and how many of the lines to spare it took.
@@ -302,6 +306,7 @@ export class HomePage {
     this.skeleton.tick();
     this.looks.tick(cx);
     this.pictures.tick(cx);
+    if (id === HOME) this.rings.look(cx); // The page's bar moves it too, and says nothing.
     // Times to go and the day's strip move on by the minute.
     const minute = Math.floor(Date.now() / 60_000);
     if (minute !== this.minute || this.isStale() !== this.staleDrawn) {
@@ -595,15 +600,31 @@ export class HomePage {
 
   home(t, view, cx) {
     const { at } = view,
-      draw = (sections) => sections.map((part) => this.part(t, view, part, cx)).filter(Boolean);
+      drawn = [],
+      draw = (sections) =>
+        sections
+          .map((part) => {
+            const el = this.part(t, view, part, cx);
+            if (el) drawn.push(part);
+            return el && RINGED.has(part) ? this.rings.over(t, part.name, el) : el;
+          })
+          .filter(Boolean);
     const column = (parts, width) =>
       v_flex()
         .w(width)
         .flex_none()
         .gap(at.short ? SECTION_SHORT : SECTION)
         .children(parts);
-    const main = draw(SECTIONS.main),
-      more = draw(SECTIONS.more),
+    const main = draw(SECTIONS.main);
+    // Those with rings come first, so what's under them doesn't count.
+    this.rings.at = {
+      top: view.top,
+      gap: at.short ? SECTION_SHORT : SECTION,
+      height: view.height,
+      from: () => this.scrolls.get(HOME).offset().y,
+      parts: drawn.filter((part) => RINGED.has(part)).map(({ name }) => name),
+    };
+    const more = draw(SECTIONS.more),
       sides = (at.abreast ? SECTIONS.halves : [SECTIONS.side]).map(draw).filter((parts) => parts.length);
     // With nothing for the other half, what there is takes both, so no half stands empty beside cut words.
     if (at.abreast && sides.length === 1) {
@@ -771,6 +792,8 @@ export class HomePage {
       looks: this.looks,
       pictures: this.pictures,
       height,
+      top,
+      rings: id === HOME ? this.rings : null,
       ...withoutCards(log.asks, needs, isShown),
       work,
       reviews: unlisted(reviews),
@@ -838,6 +861,7 @@ export class HomePage {
           .size_full()
           .overflow_y_scroll()
           .track_scroll(scroll)
+          .on_scroll_wheel((_e, cx) => id === HOME && this.rings.soon(cx))
           .children(down(scroll, anchor && scrollAnchor(anchor))) // For one that moved here, which goes on from where it was.
           .child(
             div()

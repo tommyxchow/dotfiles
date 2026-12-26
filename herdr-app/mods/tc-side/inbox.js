@@ -4222,7 +4222,7 @@ export class Inbox {
   }
   // Over the looks that are live already, which are last, since nothing waits on them.
   pickedRow(t, { pick, many }, room) {
-    const at = { lead: this.lead, high: LINE_PX, over: this.spins.map(({ key }) => key) };
+    const at = { lead: this.lead, high: LINE_PX, still: this.narrow, over: this.spins.map(({ key }) => key) };
     if (many)
       return manyRow(t, many, this.picks.open.has(many.key), at, (cx) => {
         const opened = opensLine(this.picks.open, many.key);

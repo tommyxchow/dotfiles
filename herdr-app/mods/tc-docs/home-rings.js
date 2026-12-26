@@ -1,0 +1,139 @@
+// The rings that turn on Home. Each part of the page is a view of its own, where one that turns has Herdr lay out the whole page at each step
+// (docs/mods.md, "What a drawing costs"). So a part leaves the place of its ring empty, says here where that is, and the page draws it over the
+// part. In what scrolls it goes along by itself. Herdr says only how tall a thing comes out, so a place is counted up from the part's end.
+
+import { div } from "gpui-kit";
+import { settings } from "herdr";
+import { NEXT } from "./shared/motion.js";
+import { stateMark } from "./shared/work-states.js";
+
+// In each box's id: Herdr doesn't say the size of one it knew before a reload.
+const LOADED = Date.now();
+const RING = 12,
+  // The middle of a mark is this far in from the edge of its column, on either side.
+  IN = 7;
+const FOLDS_MS = 80, // How often it looks again while rows fold.
+  HELD_MS = 2000; // A press let go of elsewhere is over by then.
+const highOf = ({ height }) => height / (settings().zoom ?? 1);
+
+export class HomeRings {
+  // `redraw(then)` runs `then` and draws the page.
+  constructor(redraw) {
+    this.redraw = redraw;
+    this.parts = new Map(); // What each part laid at its last draw, and how tall each came out, by its name.
+    this.tall = new Map(); // How tall each part is, by its name.
+    this.waits = Infinity; // When it looks next.
+    this.on = []; // What the page draws now, as { part, key, up, left }, `up` from the part's end.
+    this.held = 0; // Since when the pointer is down on a part.
+    this.at = null; // Where the page is, as { top, gap, height, from() }.
+  }
+  // Starts a part's draw. What it gives puts one thing under the last, with its ring as { key, mid, left } where it has one that turns: `mid` is
+  // how far its middle is under the thing's top, and `left` is for one before the words. `low` is what's under the last.
+  lay(part, motion, low = 0) {
+    const its = this.parts.get(part) ?? { heights: new Map() },
+      laid = [];
+    this.parts.set(part, Object.assign(its, { laid, motion, low }));
+    this.soon(motion.cx);
+    return (id, el, ring = null) => {
+      laid.push({ id, ring });
+      return div()
+        .id(`line-${LOADED}-${id}`)
+        .w_full()
+        .flex_none()
+        .on_size_change((size, cx) => {
+          const high = highOf(size);
+          if (its.heights.get(id) === high) return;
+          its.heights.set(id, high);
+          this.soon(cx);
+        })
+        .child(el);
+    };
+  }
+  // Whether rows of a part fold, also those that are views of their own.
+  folds = ({ motion }) =>
+    motion.folds.size > 0 || [...(motion.rows?.views.values() ?? [])].some((row) => row.motion?.folds.size > 0);
+  // A press can open or fold rows, and the first of them would take a ring along until the page is drawn. So while the pointer is down each stands
+  // still in its line, and turns again once what the press did is there.
+  press(cx) {
+    this.held = Date.now();
+    if (this.on.length) this.redraw(() => (this.on = []));
+    this.soon(cx, HELD_MS);
+  }
+  letGo(cx) {
+    this.held = 0;
+    this.soon(cx, FOLDS_MS);
+  }
+  has = (key) => this.on.some((ring) => ring.key === key);
+  // One look for all that asks at once, and only one that finds a change draws the page.
+  soon(cx, after = NEXT) {
+    const due = Date.now() + after;
+    if (this.waits <= due || !cx?.timer) return;
+    this.waits = due;
+    cx.timer.after(after, (cx) => {
+      if (this.waits === due) this.waits = Infinity;
+      this.look(cx);
+    });
+  }
+  look(cx = null) {
+    if (this.held && Date.now() - this.held < HELD_MS) return;
+    this.held = 0;
+    if (this.at?.parts.some((part) => this.parts.has(part) && this.folds(this.parts.get(part))))
+      this.soon(cx, FOLDS_MS);
+    const now = this.places();
+    if (JSON.stringify(now) !== JSON.stringify(this.on)) this.redraw(() => (this.on = now));
+  }
+  // None in a part whose rows still fold, or with a height that isn't known yet, and none that's out of sight or under the bar at the top.
+  places() {
+    if (!this.at) return [];
+    const { top, gap, height, from } = this.at,
+      found = [];
+    let under = top - from();
+    for (const part of this.at.parts) {
+      const tall = this.tall.get(part),
+        its = this.parts.get(part),
+        { laid = [], heights, low = 0 } = its ?? {};
+      if (tall === undefined) return found;
+      if (its && !this.folds(its) && laid.every(({ id }) => heights.has(id))) {
+        let up = low;
+        for (const { id, ring } of [...laid].reverse()) {
+          up += heights.get(id);
+          const y = under + tall - up + (ring?.mid ?? 0);
+          if (ring && y - RING / 2 >= top / 2 && y + RING / 2 <= height)
+            found.push({ part, key: ring.key, up: up - ring.mid, left: Boolean(ring.left) });
+        }
+      }
+      under += tall + gap;
+    }
+    return found;
+  }
+  // A part with its rings over it.
+  over(t, part, el) {
+    return div()
+      .id(`over-${LOADED}-${part}`)
+      .relative()
+      .w_full()
+      .flex_none()
+      .on_mouse_down("left", (_e, cx) => this.press(cx))
+      .on_mouse_up("left", (_e, cx) => this.letGo(cx))
+      .on_size_change((size, cx) => {
+        const high = highOf(size);
+        if (this.tall.get(part) === high) return;
+        this.tall.set(part, high);
+        this.soon(cx);
+      })
+      .child(el)
+      .children(
+        this.on
+          .filter((ring) => ring.part === part)
+          .map(({ key, up, left }) =>
+            div()
+              .id(`turns-${key}`)
+              .absolute()
+              .map((e) => (left ? e.left(IN - RING / 2) : e.right(IN - RING / 2)))
+              .bottom(up - RING / 2)
+              .size(RING)
+              .child(stateMark(t, "working")),
+          ),
+      );
+  }
+}

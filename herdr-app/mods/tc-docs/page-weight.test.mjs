@@ -185,7 +185,9 @@ test("three picks being worked on and seven settled start as two closed lines on
   assert.doesNotMatch(said, /Question \d/);
 });
 
-test("the ring of what you picked stands still on Home, as every ring there does, since one that turns in a section is dear", async () => {
+// "the spinners on the homepage are frozen for some reason" (Tommy, 12/25). In a section's own view one that turns has Herdr lay out the whole page
+// at each step, so the page draws them over the sections (home-rings.js), and a section leaves the place of its own empty.
+test("the rings of what's worked on turn on Home, over the sections and never in one", async () => {
   const picks = ["p1", "p2"].map((row) => ({
       row,
       title: row,
@@ -195,8 +197,18 @@ test("the ring of what you picked stands still on Home, as every ring there does
       says: "",
       on: true,
     })),
-    { draw } = await full("home", 1, { picks });
-  draw();
-  assert.match(words(draw()), /2 picks being worked on/);
-  assert.deepEqual(turning(draw()).turns, []);
+    it = await full("home", 1, { picks }),
+    { rings } = it.docs.home;
+  it.draw();
+  assert.match(words(it.draw()), /2 picks being worked on/);
+  assert.deepEqual(turning(it.draw()).turns, [], "until the page knows where they are");
+  rings.on = [
+    { part: "needs", key: "picks-on", up: 16, left: false },
+    { part: "asked", key: "asked-group-working", up: 90, left: false },
+  ];
+  assert.deepEqual(
+    turning(it.draw()).turns.map(({ within }) => within),
+    [null, null],
+  );
+  assert.deepEqual(dear(it.draw()), []);
 });

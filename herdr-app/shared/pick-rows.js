@@ -89,11 +89,11 @@ export function pickItems(picks, open) {
 export const opensLine = (open, key) => (open.delete(key) ? false : Boolean(open.add(key)));
 
 // How its work stands, as an agent's row says it: the ring, an empty circle for one nobody is on, and a check, which the ring turns into,
-// once nothing is left to do. The ring holds still here, since both lists are in a view of their own, where one that turns has all around it laid
+// once nothing is left to do. The ring holds still here for as long as it isn't drawn over the list, since both lists are in a view of their own, where one that turns has all around it laid
 // out at each step (docs/mods.md, "What a drawing costs"). One of those in `over` has its ring drawn over the list, where it can turn.
-function workMark(t, id, pick, isDrawn) {
+function workMark(t, id, pick, isDrawn, still) {
   const { state, turns } = pick,
-    before = turns && isDrawn ? [] : [stateMark(t, turns ? "working" : "next", true)];
+    before = turns && isDrawn ? [] : [stateMark(t, turns ? "working" : "next", still || "held")];
   return swap(
     t,
     `${id}-mark`,
@@ -107,8 +107,13 @@ function workMark(t, id, pick, isDrawn) {
 }
 
 // `at` is how the list around it is laid out: `lead` how wide the place of its mark is, `gap` what's after that, `room` what its words
-// have, `size` and `high` their lines, `px` what's beside it, and `over` the keys of those whose ring the list draws. `presses` are { doc(cx), change(cx) }.
-export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 8, over = [] }, presses) {
+// have, `size` and `high` their lines, `px` what's beside it, and `over` the keys of those whose ring the list draws, and `still` says it never can. `presses` are { doc(cx), change(cx) }.
+export function pickRow(
+  t,
+  pick,
+  { lead, gap = 6, room, size = TEXT, high, px = 8, over = [], still = false },
+  presses,
+) {
   const name = `pick-${pick.row}`,
     saysPx = pick.says ? textPx(`\u00a0· ${pick.says}`, size) : 0,
     // Your pick has at least half, and what the work says gets the rest.
@@ -139,7 +144,7 @@ export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 
         .h(high)
         .flex_none()
         .items_center()
-        .child(workMark(t, name, pick, over.includes(pickKey(pick)))),
+        .child(workMark(t, name, pick, over.includes(pickKey(pick)), still)),
     )
     .child(
       v_flex()
@@ -201,7 +206,7 @@ export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 
 }
 
 // Its arrow is on the left, as on every line that folds, and how it stands at its end, open too, so nothing but the arrow moves.
-export const manyRow = (t, many, open, { lead, gap = 6, size = TEXT, high, px = 8, over = [] }, press) =>
+export const manyRow = (t, many, open, { lead, gap = 6, size = TEXT, high, px = 8, over = [], still = false }, press) =>
   h_flex()
     .id(many.key)
     .h(high + 12)
@@ -222,4 +227,4 @@ export const manyRow = (t, many, open, { lead, gap = 6, size = TEXT, high, px = 
         .child(foldArrow(t, `${many.key}-arrow`, open)),
     )
     .child(div().flex_1().min_w(0).truncate().child(manySays(many)))
-    .child(workMark(t, many.key, many, over.includes(many.key)));
+    .child(workMark(t, many.key, many, over.includes(many.key), still));
