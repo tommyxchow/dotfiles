@@ -10,7 +10,7 @@ import { READERS } from "./own-code.js";
 import { together } from "./shared/carry-on.js";
 import { recallWorth, worthToSave } from "./reads.js";
 import { hash } from "./shared/markdown.js";
-import { slash } from "./shared/docs-open.js";
+import { slash } from "./shared/doc-paths.js";
 
 // Docs keep to the same one of these files by their path, so a doc that's saved again writes a small part of it all.
 const PARTS = 32,

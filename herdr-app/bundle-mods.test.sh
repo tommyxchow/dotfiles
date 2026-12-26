@@ -83,6 +83,20 @@ done
 [ "$(grep -c '\[true, "[a-z0-9]*"\]' "$tmp/codes") $(grep '\[true, ' "$tmp/codes" | sort -u | grep -c .)" = "3 2" ] ||
   fail "two builds of the same code share a name, and one that keeps something else has its own; got: $(cat "$tmp/codes")"
 
+# A file that has no say in what's handed on, like one that draws, changes the panel and not that name, and one that reads does change it.
+printf 'export const READERS = ["read.js"];\nexport const APART = ["shared/looks.js"];\n' > "$fork/mods/tc-docs/own-code.js"
+printf 'import { color } from "./shared/looks.js";\nexport const reads = (doc) => [doc, color];\n' > "$fork/mods/tc-docs/read.js"
+printf 'import { reads } from "./read.js";\nexport default [globalThis.TC_CARRIES_ON, globalThis.TC_DOCS_CODE, reads];\n' > "$fork/mods/tc-docs/main.js"
+code() { # code <color>: the name with a file of that color
+  printf 'export const color = "%s";\n' "$1" > "$fork/shared/looks.js"
+  "$DOTFILES/.github/bun.sh" "$from/bundle-mods.mjs" "$fork" "$tmp/kept" && grep -q "\"$1\"" "$tmp/kept/tc-docs/main.js" || fail "the Docs panel has the new color"
+  grep -o '"[a-z0-9]*", reads' "$tmp/kept/tc-docs/main.js"
+}
+red="$(code red)" blue="$(code blue)"
+[ -n "$red" ] && [ "$red" = "$blue" ] || fail "a new color leaves what was read of the docs as it is; got: $red and $blue"
+printf 'import { color } from "./shared/looks.js";\nexport const reads = (doc) => [color, doc];\n' > "$fork/mods/tc-docs/read.js"
+[ "$(code blue)" != "$blue" ] || fail "code that reads a doc another way has another name; got: $blue"
+
 # One that Bun can't read leaves no panel half done.
 printf 'export const used = ;\n' > "$from/shared/both.js"
 broken="$(run)"

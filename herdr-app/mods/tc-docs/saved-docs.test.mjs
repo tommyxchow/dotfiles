@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { host, loadMod } from "../../test/fake-host.mjs";
 import { outside } from "../../test/fake-modules/fs-at-once.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
-import { READERS } from "./own-code.js";
+import { APART, READERS } from "./own-code.js";
 
 const here = dirname(fileURLToPath(import.meta.url)),
   PLANS = "/fake/home/.claude/plans",
@@ -314,19 +314,19 @@ test("all the code that reads a doc is known to the saved copy", () => {
   // What these say comes from Herdr's state and the clock, never from a doc's text alone.
   // And a change to the list itself changes what's read by it.
   // How the end of a line is drawn is never saved.
-  const APART = [
-    "shared/pretty.js",
-    "shared/doc-answers.js",
-    "shared/docs-open.js",
-    "shared/carry-on.js",
-    "own-code.js",
-  ];
+  const others = [...APART, "shared/pretty.js", "shared/carry-on.js", "own-code.js"];
   const at = (name) => join(here, name.startsWith("shared/") ? `../../${name}` : name);
   for (const name of READERS)
     for (const [, from] of readFileSync(at(name), "utf8").matchAll(/ from "\.\/([^"]+)";/g)) {
       const file = name.startsWith("shared/") ? `shared/${from}` : from;
-      assert.ok(READERS.includes(file) || APART.includes(file), `${name} reads by ${file}`);
+      assert.ok(READERS.includes(file) || others.includes(file), `${name} reads by ${file}`);
     }
+});
+
+// A doc that's handed on keeps the name it had, and what you've read, what you answered and its tab go by that.
+test("the code that names a doc is known to what's handed on", () => {
+  const [, from] = / keyOf,[^;]* from "\.\/([^"]+)";/.exec(readFileSync(join(here, "store.js"), "utf8"));
+  assert.ok(READERS.includes(from), `it's named by ${from}`);
 });
 
 test("what you've read isn't forgotten when the list of it can't be read once", async () => {

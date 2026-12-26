@@ -5,7 +5,8 @@
 
 import { layout, machines, focused, run, shared, home, notify } from "herdr";
 import { panes, setShared, spaces } from "./one-read.js";
-import { DOC_FOLDERS, taskOf } from "./docs-page.js";
+import { folders, keyOf, slash } from "./doc-paths.js";
+import { taskOf } from "./docs-page.js";
 import { pageSending } from "./doc-answers.js";
 import { leftIn, sayDoc, titleAt } from "./doc-tab.js";
 import { windowTall } from "./motion.js";
@@ -40,9 +41,7 @@ import {
 import { toldKept } from "./tell.js";
 import { helper } from "./where.js";
 
-export const slash = (p) => p.replace(/\\/g, "/");
-export const folders = () => DOC_FOLDERS.map((d) => `${slash(home())}/${d}`);
-export const keyOf = (path) => path.replace(slash(home()), "~");
+export { folders, keyOf, slash };
 // Whether a file is one the page lists, and so can open there.
 export const inDocs = (path) => taskOf(slash(path), slash(home())) !== null;
 

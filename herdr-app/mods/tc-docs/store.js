@@ -39,7 +39,7 @@ import { oneRead, read as readShared, write } from "./shared/one-read.js";
 import { tellOrWrite, tellSame, toldKept, withoutTime } from "./shared/tell.js";
 import { firstFrame } from "./clip.js";
 import { imageCopier } from "./shared/doc-images.js";
-import { folders, keyOf, slash } from "./shared/docs-open.js";
+import { folders, keyOf, slash } from "./shared/doc-paths.js";
 import { job } from "./shared/stalls.js";
 import { readdir } from "./shared/where.js";
 

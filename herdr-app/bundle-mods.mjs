@@ -16,9 +16,10 @@ import { basename, dirname, join, resolve } from "node:path";
 
 // What Herdr itself starts of a panel: the panel, and what opens a file pressed in a terminal, which some have.
 const STARTS = ["main.js", "link.js"];
-// What one copy of a panel may hand on to the next as it is (shared/carry-on.js): its code is the same as long as all these are.
+// What one copy of a panel may hand on to the next as it is (shared/carry-on.js): its code is the same as long as all these are, with all
+// they import but what's `apart`.
 const SAME = {
-  TC_LOG_CODE: () => ["shared/activity.js", "shared/gist.js", "shared/stories.js"],
+  TC_LOG_CODE: () => ({ files: ["shared/activity.js", "shared/gist.js", "shared/stories.js"] }),
   TC_DOCS_CODE: readersOf,
   TC_STORE_CODE: readersOf,
 };
@@ -26,27 +27,31 @@ const SAME = {
 const SHAPES = { TC_LOG_CODE: ["shared/activity-view.js"], TC_STORE_CODE: ["store.js"] };
 async function readersOf(docs) {
   const list = join(docs, "own-code.js");
-  return existsSync(list) ? (await import(list)).READERS : [];
+  if (!existsSync(list)) return { files: [] };
+  const { READERS, APART } = await import(list);
+  return { files: READERS, apart: APART };
 }
 // `docs` is where the Docs panel's own files are.
 export async function sameCode(docs, find) {
   const fileOf = (name) => (name.startsWith("shared/") ? find(name.slice(7)) : join(docs, name));
   const said = await Promise.all(
-    Object.entries(SAME).map(async ([name, files]) => {
-      const its = await Promise.all(
-        (await files(docs))
-          .map(fileOf)
-          .filter(existsSync)
-          .map((file) => bundled(file, find)),
-      );
+    Object.entries(SAME).map(async ([name, listed]) => {
+      const { files, apart } = await listed(docs),
+        its = await Promise.all(
+          files
+            .map(fileOf)
+            .filter(existsSync)
+            .map((file) => bundled(file, find, {}, apart)),
+        );
       for (const file of (SHAPES[name] ?? []).map(fileOf).filter(existsSync)) its.push(readFileSync(file, "utf8"));
       return [`globalThis.${name}`, JSON.stringify(hash(its.join("")).toString(36))];
     }),
   );
   return { "globalThis.TC_CARRIES_ON": "true", ...Object.fromEntries(said) };
 }
-// `find` gives where a shared file is by its name, since a panel finds them in a folder of its own that only an install makes.
-export async function bundled(entry, find, define = {}) {
+// `find` gives where a shared file is by its name, since a panel finds them in a folder of its own that only an install makes. Those in
+// `apart` are only named in what comes out, without their code.
+export async function bundled(entry, find, define = {}, apart = []) {
   const { logs, outputs, success } = await build({
     entrypoints: [entry],
     format: "esm",
@@ -59,7 +64,10 @@ export async function bundled(entry, find, define = {}) {
         setup: (build) =>
           build.onResolve({ filter: /^\.\/(?:shared\/)?[^/]+\.js$/ }, ({ path, importer }) => {
             const [, own, name] = /^\.\/(shared\/)?(.+)$/.exec(path);
-            if (own || /[\\/]shared[\\/][^\\/]+$/.test(importer)) return { path: find(name) }; // One shared file asks for another beside it.
+            if (!own && !/[\\/]shared[\\/][^\\/]+$/.test(importer)) return; // One shared file asks for another beside it.
+            return apart.includes(`shared/${name}`)
+              ? { path: `./shared/${name}`, external: true }
+              : { path: find(name) };
           }),
       },
     ],

@@ -14,6 +14,11 @@ export const READERS = [
   "shared/answer-text.js",
   "shared/custom.js",
   "shared/decision.js",
+  "shared/doc-paths.js",
   "shared/docs-page.js",
   "shared/format.js",
 ];
+// What those import that never changes what's read from a doc: it says what you answered, and brings code that isn't about docs along.
+// With that and what opens a doc in the name, 11 of the 12 updates that changed it on 12/25 had only changed a color or a tooltip, and
+// each had Docs read every doc again.
+export const APART = ["shared/doc-answers.js"];
