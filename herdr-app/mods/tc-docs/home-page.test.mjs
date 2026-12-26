@@ -609,6 +609,30 @@ test("words typed while the answer before them is on its way stay in the box whe
   assert.equal(page.box.value(), "", "but another question with its number has none of them");
 });
 
+test("Send on a card on Home goes with the words the card shows, not with ones another page kept since it was drawn", async () => {
+  const mine = answered("7", { note: "Keep it", draft: "Keep it", ask: { id: "7" } });
+  for (const by of ["enter", "send"]) {
+    const page = await writing([mine]),
+      send = page.at("needs-question 7-send").handlers.on_click,
+      // Its own page, beside Home.
+      other = new page.typing.constructor({
+        pressed: new page.it.asks.pressed.constructor(),
+        send: () => {},
+        left: () => {},
+        redraw: () => {},
+        page: () => "alone",
+      });
+    page.it.asks.openedAt = 0;
+    other.note({ name: "question 7", id: "question 7", ask: { id: "7" } }, "Drop it", "Keep it", null);
+    if (by === "send") send({}, page.cx);
+    else page.typing.own.enter(page.cx);
+    assert.deepEqual(page.handed(), [
+      ["question 7", "Drop it"],
+      ["question 7", null, "Keep it", true],
+    ]);
+  }
+});
+
 test("a card that just went says the words it went with, though they were never told back", async () => {
   const page = await writing([answered("7"), answered("8")]);
   page.type("Neither, ask Sam");

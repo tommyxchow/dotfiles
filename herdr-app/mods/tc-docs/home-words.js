@@ -40,6 +40,7 @@ export class HomeWords extends PageWords {
       briefly: (ask) => ask.ask,
     });
     this.pressed = pressed;
+    this.shown = new Map(); // What each question said as it was last drawn, by its key (`drew`).
     this.heard = new Map(); // What the sidebar had kept as it last told a question's draft here, by its `name`.
   }
 
@@ -98,6 +99,7 @@ export class HomeWords extends PageWords {
   // each, with those items (`heardOf`).
   look(items, open, cx, heard) {
     if (heard) for (const { id } of items) this.heard.set(id, heard(id) ?? this.heard.get(id));
+    for (const key of this.shown.keys()) if (!items.some((item) => item.key === key)) this.shown.delete(key);
     this.asks = items
       .filter(({ answer }) => answer)
       .map(({ id, key, answer: { draft, note, busy, ask = null, read = null } }) => ({
@@ -118,10 +120,29 @@ export class HomeWords extends PageWords {
       words = this.own.draft(key) ?? (ask ? this.kept(ask).note : (this.over(id) ?? answer.note));
     return { ...answer, note: words.trim(), words };
   }
+  // As one is drawn, with `isBox` where its words are in a box to type in. A Send goes by this, since the question's own page, the Inbox or its doc
+  // can have changed its answer in the moment since. The sidebar takes none whose words are others by then, and the card says that.
+  drew(item, answer, isBox) {
+    this.shown.set(item.key, { item, picked: answer.picked ?? null, note: answer.note, isBox });
+  }
+  // The words on screen for one: those in its box, which draws itself, or as they were drawn.
+  onScreen(item) {
+    const { own } = this,
+      shown = this.shown.get(item.key);
+    if (!shown) return this.answer(item, item.answer).note;
+    return shown.isBox && own.at?.id === item.key ? own.input.value().trim() : shown.note;
+  }
+  // The Send of a page that shows just this one, with what's picked there.
+  sendShown(item, answer, cx) {
+    const { item: its, picked } = this.shown.get(item.key) ?? { item, picked: answer.picked };
+    this.press(its, picked, true, cx, true);
+  }
   // What's pressed on one, after the words typed in it, so both are what was on screen. `late` is as for `pressed`.
   // A Send closes every box it has first, so no key after it is part of what goes.
   press(item, letter, send, cx, late = false) {
-    const { note } = this.answer(item, item.answer);
+    const note = this.onScreen(item),
+      shown = this.shown.get(item.key);
+    if (shown && !send) shown.picked = letter; // You just saw yourself do it.
     if (send) closeBoxes(namesOf(item.id, item.answer.ask));
     else this.own.keep();
     this.pressed.press(item.id, item.answer, letter, send, cx, late, note, item.key);
