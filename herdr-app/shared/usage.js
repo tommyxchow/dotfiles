@@ -100,8 +100,7 @@ function after(spans, time) {
   return spans.at(-1)[1];
 }
 // "under", "even", "over", or null while it's too early to tell.
-export const sideOf = ({ ends }) =>
-  ends === null ? null : ends < EVEN[0] ? "under" : ends > EVEN[1] ? "over" : "even";
+const sideOf = ({ ends }) => (ends === null ? null : ends < EVEN[0] ? "under" : ends > EVEN[1] ? "over" : "even");
 
 // The line under a window's bar. `soon` writes the moment it runs out.
 export function windowLine({ used }, pace, { whole }, soon) {
@@ -112,23 +111,6 @@ export function windowLine({ used }, pace, { whole }, soon) {
     ? passed
     : `${passed}, ${side === "over" ? `on pace to run out ${soon(pace.out)}` : side === "even" ? "about even" : `on pace to end at ${Math.round(pace.ends)}%`}`;
 }
-// What a bar and the mark on it come to, as a tooltip (tip-face.js): how it stands first, then what's gone of the time and of the
-// limit. `uses` is the limit's line, and `over` one that's past its aim already. A tenth off is still "a little".
-export function markTip(pace, { passed, uses, over = false }) {
-  const little = pace.ends > 90 && pace.ends < 110;
-  return {
-    title: over
-      ? "Past what you aimed for"
-      : ({
-          under: little ? "A little room to spare" : "Room to spare",
-          even: "About even",
-          over: little ? "Going a little too fast to last" : "Going too fast to last",
-        }[sideOf(pace)] ?? "Too early to say where this ends"),
-    under: ["The line on the bar is the time gone"],
-    rows: [{ label: passed, value: `${Math.floor(pace.gone)}%` }, uses].filter(Boolean),
-  };
-}
-
 // "2h 46m", "3d 3h" or "12m", to the nearest minute and never none.
 export const until = (at, now) => duration(Math.max(1, Math.round((at - now) / 60_000)) * 60_000);
 

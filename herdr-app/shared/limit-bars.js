@@ -13,7 +13,6 @@ import {
   NEARLY,
   budgetLine,
   dollars,
-  markTip,
   paceOf,
   shortDay,
   standing,
@@ -145,6 +144,9 @@ function cells(t, id, room, used, many) {
     );
 }
 
+// All the mark's tooltip has to say: the line under the bar has the numbers, and a tooltip over the card is a layer over a layer.
+const MARK = "The line on the bar is the time gone";
+
 // A plan's window as its bar.
 function windowBar({ id, name, used, resets }, now) {
   const time = timeOf({ id, resets }),
@@ -156,7 +158,7 @@ function windowBar({ id, name, used, resets }, now) {
         pace,
         line: windowLine({ used }, pace, time, whenSoon),
         warns: pace.out !== null,
-        why: markTip(pace, { passed: "Time gone", uses: { label: "Used", value: `${used}%` } }),
+        why: MARK,
       }
     : bar;
 }
@@ -174,20 +176,13 @@ function budgetBar(budget, counted, now) {
     sum = { ...bar, used, says: `about ${dollars(spent)} of ${dollars(aim)}`, from: FROM, beyond: it.beyond };
   // One from another day says so and gives no pace, which would set old dollars against today.
   if (dayOf(at) !== dayOf(now)) return { ...sum, line: `Last counted ${shortDay(at)}` };
-  const why =
-    pace &&
-    markTip(pace, {
-      passed: "Weekdays gone",
-      uses: { label: "Spent", value: `about ${dollars(spent)} of ${dollars(aim)}` },
-      over: it.over !== null,
-    });
   const past = limit ? `Past the gap, the bar goes up to your ${dollars(limit)} limit` : null;
   return {
     ...sum,
     pace,
     line: budgetLine(budget, spent, it, now),
     warns: it.over !== null || Boolean(pace?.out),
-    why: why && past ? { ...why, under: [...why.under, past] } : why || past,
+    why: pace && past ? { title: MARK, under: past } : pace ? MARK : past,
   };
 }
 
