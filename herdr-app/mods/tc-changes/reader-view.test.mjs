@@ -1404,6 +1404,58 @@ test("one commit by its name is what that one changed, with its own words, and a
   assert.equal(none.panel.options.compare, "branch", "and nothing but a commit's name");
 });
 
+test("each commit has Viewed ticks of its own, and ones from when all shared a list go to the commit they fit", async () => {
+  const before = root,
+    ticked = ({ panel }) => panel.files.filter((file) => file.viewed).map(({ path }) => path);
+  root = realpathSync.native(tempFolder("commit-ticks-")).replace(/\\/g, "/");
+  const commit = (name, files) => {
+    for (const [path, body] of Object.entries(files)) write(path, body);
+    git("add", ".");
+    git("commit", "-qm", name);
+    return git("rev-parse", "HEAD").trim();
+  };
+  try {
+    git("init", "-q", "-b", "main");
+    commit("start", { "a.js": "a(0);\n", "b.js": "b(0);\n" });
+    const first = commit("one", { "a.js": "a(1);\n", "b.js": "b(1);\n" }),
+      second = commit("two", { "a.js": "a(2);\n" }), // As many lines of it as in the first.
+      key = (compare) => `viewed::${root}:${compare}`,
+      old = JSON.stringify({ "a.js": "M:1:1", "b.js": "M:1:1" });
+    const show = async (page, compare, commit) => {
+      host.state.shared = pressed(compare, { commit, at: Date.now() + Math.random() });
+      await page.settle(page.draw);
+      return ticked(page);
+    };
+    const page = await open({ spaces: SPACES, shared: pressed("commit", { commit: first }) });
+    for (const file of page.panel.files) page.panel.toggleViewed(page.cx, file, () => {});
+    assert.deepEqual(ticked(page), ["a.js", "b.js"]);
+    assert.deepEqual(await show(page, "commit", second), [], "nobody has opened it there");
+    assert.deepEqual(await show(page, "commit", first), ["a.js", "b.js"], "and the first one's are still there");
+
+    // The last commit is another one after the next.
+    await show(page, "last");
+    page.panel.toggleViewed(page.cx, page.panel.files[0], () => {});
+    assert.deepEqual(ticked(page), ["a.js"]);
+    // Right after an update of the panel, before git has answered.
+    const { panel } = await open({ spaces: SPACES, shared: pressed("last") });
+    Object.assign(panel, { goesOn: [page.panel], head: "" });
+    panel.goOn();
+    assert.equal(panel.viewedKey(), page.panel.viewedKey());
+    commit("three", { "a.js": "a(3);\n" });
+    page.panel.refresh(page.cx, true);
+    await page.settle(page.draw);
+    assert.deepEqual(ticked(page), []);
+
+    localStorage.store.clear();
+    localStorage.setItem(key("commit"), old);
+    assert.deepEqual(await show(page, "commit", second), [], "the second has no b.js, so they aren't its");
+    assert.deepEqual(await show(page, "commit", first), ["a.js", "b.js"]);
+    assert.ok(!localStorage.getItem(key("commit")), "and they went to one commit alone");
+  } finally {
+    root = before;
+  }
+});
+
 test("Unpushed says why there's nothing in it: no remote, a branch gone after its merge, or no commit yet", async () => {
   const before = root,
     base = realpathSync.native(tempFolder("unpushed-none-")).replace(/\\/g, "/");
