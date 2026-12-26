@@ -65,6 +65,7 @@ function programInk(theme, background) {
     muted: foreground,
     dim: mix(0.78),
     hover: mix(0.12),
+    pressed: mix(0.22),
     picked: foreground,
     working: foreground,
     needs: foreground,
@@ -93,6 +94,7 @@ export default class Pane extends View {
       .text_color(color)
       .when(color !== t.dim, (el) => el.bg(t.hover))
       .hover((s) => s.bg(t.hover).text_color(color === t.dim ? t.foreground : color))
+      .active((s) => s.bg(t.pressed))
       .on_click((_e, cx) => {
         cx.stop_propagation();
         act(command, args, cx);
