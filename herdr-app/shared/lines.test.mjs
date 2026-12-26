@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host } from "../test/fake-host.mjs";
-import { evenLines, textPx, twoLines, wide } from "./lines.js";
+import { evenLines, textPx, twoLines, wide, wordLines } from "./lines.js";
 
 test("longer text breaks between words, and keeps every word", () => {
   const { first, rest, cut } = twoLines(
@@ -53,6 +53,17 @@ test("a word too long for a line breaks at its own marks, and the rest stays eve
     return text.length * 12;
   };
   assert.ok(evenLines(words, 13, 200, broad).every((line) => broad(line) <= 200));
+});
+
+test("the same words over the same lines are broken once, as every draw of a row asks again", () => {
+  const says = "Each step waits for the one before it, and the last one says what to look at next.",
+    first = wordLines(says, 14, 160, 2);
+  assert.equal(wordLines(says, 14, 160, 2), first);
+  assert.equal(first.length, 2);
+  assert.match(first[1], /…$/);
+  assert.equal(wordLines(says, 14, 160, 3).length, 3);
+  assert.equal(wordLines(says, 14, 90, 2).length, 2);
+  assert.notDeepEqual(wordLines(says, 14, 90, 2), first);
 });
 
 test("the same words asked for at another room or size aren't given the first answer", () => {

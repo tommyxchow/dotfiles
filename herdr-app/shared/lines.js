@@ -89,7 +89,17 @@ export function twoLines(text, size, room, lead = 0) {
 }
 
 // Up to `most` lines broken between words, for a few that stand on their own. What doesn't fit ends in "…" after a whole word.
+// They're kept, and everyone's: a row asks for them on every draw.
+const inLinesOf = new Map();
 export function wordLines(text, size, room, most) {
+  const key = `${size}|${room}|${most}|${text}`;
+  if (!inLinesOf.has(key)) {
+    if (inLinesOf.size >= KEPT) inLinesOf.clear();
+    inLinesOf.set(key, Object.freeze(inLines(text, size, room, most)));
+  }
+  return inLinesOf.get(key);
+}
+function inLines(text, size, room, most) {
   const out = [];
   for (let left = text; left && out.length < most;) {
     const { first, rest } = twoLines(left, size, room);
