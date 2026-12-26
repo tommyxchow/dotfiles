@@ -12,6 +12,7 @@ import { day } from "./shared/format.js";
 import { drawn, hueIn, stands } from "./shared/agent-card.js";
 import { titleOf } from "./shared/gist.js";
 import { PLANS } from "./shared/docs-page.js";
+import { isHidden } from "./shared/hidden-repos.js";
 import { NO_CHANGE, bare, changeIn, pullMark } from "./shared/titles.js";
 import { lastAsk, lastWords } from "./shared/last-words.js";
 import { STEP_LABEL, labelled } from "./shared/steps.js";
@@ -97,10 +98,10 @@ const stepAt = (steps) => steps.find(({ at }) => at === "now")?.id ?? null;
 const LIVE = new Set(["working", "waiting", "blocked"]),
   turnOf = (k) => `${k.status}|${k.turn ?? ""}`;
 
-// What is left to do of a row no session's own row has. A push whose CI runs or passed is nothing to act on, so only its
+// What is left to do of `all` that is in one folder, for a row no session's own row has. A push whose CI runs or passed is nothing to act on, so only its
 // session says that one, and what else is in its folder stands in its place.
-function toDo(row) {
-  const [first, ...also] = [row, ...row.also].filter((one) => !one.url || one.number || stateOf(one.state).loud);
+function toDo(all) {
+  const [first, ...also] = all.filter((one) => !one.url || one.number || stateOf(one.state).loud);
   return first && { ...first, also };
 }
 
@@ -183,11 +184,13 @@ export class Work {
     for (const row of this.pipeline.rows(now)) {
       for (const one of [row, ...row.also]) this.signed(one, running);
       // Behind a push that's HQ's, the edits in its folder can be one session's.
-      const left = toDo(row),
-        mine = [row, left].find((one) => one && ownerOf(one)),
+      let left = toDo([row, ...row.also]);
+      const mine = [row, left].find((one) => one && ownerOf(one)),
         owner = mine ? ownerOf(mine) : null;
       if (owner) this.owned.set(owner, mine);
       else if (loading()) continue; // Until Herdr knows every agent, whose it is can't be told.
+      // Of a repo you hid, what's only here is still something to see.
+      if (!owner && left?.number && isHidden(left.repo)) left = toDo(left.also.filter((one) => !one.number));
       if (!left) continue;
       const from = (left.whose ?? []).filter((at) => running.has(at) && !isHq(running.get(at))),
         whose = from.filter((at) => !from.includes(running.get(at).parent)),

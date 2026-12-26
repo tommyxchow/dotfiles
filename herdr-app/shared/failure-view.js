@@ -25,6 +25,7 @@ import { Waits } from "./waits.js";
 import { failSign } from "./notice.js";
 import { pretty } from "./pretty.js";
 import { called } from "./hq.js";
+import { hideWide } from "./work-rows.js";
 
 const FIX = "Fix it";
 // Shorter than a row, so its fill has the row's highlight around it.
@@ -77,9 +78,9 @@ export const dismissMark = (t, id, failure) =>
     ? null
     : iconButton(`${id}-dismiss`, "mods/tc-docs/x.svg", true, t, (cx) => dismiss(failure, cx), "Dismiss");
 
-// A right click on its row, on any page: where it's read, and Dismiss until it is. `leaving` is done before the menu opens.
+// A right click on its row, on any page: where it's read, and Dismiss until it is, and for a pull request's the way to hide its `repo`'s. `leaving` is done before the menu opens.
 export const failureMenu =
-  (t, failure, leaving = (_cx) => {}) =>
+  (t, failure, leaving = (_cx) => {}, repo = null) =>
   (el) =>
     el.on_mouse_down("right", (e, cx) => {
       cx.stop_propagation();
@@ -88,8 +89,8 @@ export const failureMenu =
       const stays = Boolean(whoHas(failure).undo);
       openMenu(
         e.position,
-        { width: 190, height: menuTall(stays ? 1 : 2) },
-        { tab: "failure", target: { failure, stays } },
+        { width: repo ? hideWide([repo]) : 190, height: menuTall((stays ? 1 : 2) + (repo ? 1 : 0)) },
+        { tab: "failure", target: { failure, stays, repo } },
       );
     });
 

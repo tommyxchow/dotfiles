@@ -9,7 +9,7 @@
 // `folders`, each one's branch, uncommitted lines, commits to push and their lines, the branch that took them, if one did, and the commits made in it,
 // and `repos`, my recent pushes with their CI and my open pull requests, asked once per repo.
 import { spawnSync } from "node:child_process";
-import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -355,6 +355,21 @@ function remotesOf(checkout) {
   return remotesKnown.get(checkout);
 }
 
+// The folder to ask about a repo from once nobody is in it: its main checkout, or its first one where the repo itself is a bare one. A
+// worktree goes with its work.
+function rootOf(checkout, gitFolder) {
+  const its = join(checkout, ".git");
+  // Only a worktree's says it's one of the repo's, and only a repo with some lists more than itself.
+  if (!lstatSync(its, { throwIfNoEntry: false })?.isFile() || !/[\\/]worktrees[\\/]/.test(readFileSync(its, "utf8")))
+    return checkout;
+  // Git names a repo that's bare, or whose git folder is elsewhere, by that folder, which is no place to ask from.
+  const all = run("git", ["-C", checkout, "worktree", "list", "--porcelain"])
+    .split(/\r?\n\r?\n/)
+    .filter((one) => one.startsWith("worktree ") && !/^bare$/m.test(one))
+    .map((one) => one.split(/\r?\n/)[0].slice("worktree ".length));
+  return all.find((one) => existsSync(join(one, ".git"))) ?? checkout;
+}
+
 // Where a repo is on its server, so two clones of one are one repo, however each was cloned, and
 // its own folder with no origin.
 function repoOf(checkout, gitFolder) {
@@ -391,6 +406,7 @@ export function folderState(folder, repos = new Map()) {
     repos.set(gitFolder, {
       repo: repoOf(checkout, gitFolder),
       hasRemote: remotesOf(checkout).urls.size > 0,
+      root: rootOf(checkout, gitFolder),
     });
   }
   const { repo, hasRemote } = repos.get(gitFolder);
@@ -401,6 +417,7 @@ export function folderState(folder, repos = new Map()) {
   return {
     checkout,
     main: gitFolder.replace(/[\\/]\.git$/, ""),
+    root: repos.get(gitFolder).root,
     repo,
     branch,
     ...diffCounts(at),

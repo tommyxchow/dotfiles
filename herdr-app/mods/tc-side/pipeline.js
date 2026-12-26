@@ -16,6 +16,8 @@ import { bare } from "./shared/titles.js";
 import { labelled, laterOf, stepsOf } from "./shared/steps.js";
 import { waitingOnly } from "./shared/waiting.js";
 import { isDismissed } from "./shared/failures.js";
+import { isIn } from "./shared/pull-address.js";
+import { isHidden, isUnsaved, readHidden, saveHidden } from "./shared/hidden-repos.js";
 import { helper } from "./shared/where.js";
 import { asksFor } from "./shared/stalls.js";
 import { projectNamed } from "./projects.js";
@@ -138,7 +140,8 @@ export const testedAgain = ({ repos = {} } = {}) =>
 // What the script answered, as rows: { id, state, name, title, number, count, added, removed, url,
 // address, whose, also, failure }, where `name` is what the work is, its title or the folder it's in, and `whose` are the addresses it could belong to, the newest first. `sessions` are the agents as { address, name, folder, since }. The work in one
 // checkout is one row, its worst state, with the rest of it in `also`. `failure` is what shared/failures.js takes, on a row CI failed.
-export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
+// `quiet` are the repos worked on lately that none of them is in, whose pull requests and pushes show all the same.
+export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet = []) {
   const byFolder = new Map();
   for (const s of [...sessions].sort((a, b) => b.since - a.since)) {
     const at = folders[s.folder];
@@ -156,10 +159,15 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
     }
 
   const rows = [],
-    live = new Set(checkouts.map(({ at }) => at.repo));
+    live = new Set(checkouts.map(({ at }) => at.repo)),
+    lately = new Map();
+  for (const { repo } of quiet) {
+    const at = stateIn(folders, repo);
+    if (at) lately.set(repo, at);
+  }
   // `where` it is here: the folder its own branch is in, else the repo's main one.
   const failureOf = (repo, { branch, title, state, where, run, url, main = false, number = null, testing }, own) => {
-    const at = (own ?? checkouts.find((one) => one.at.repo === repo)).at;
+    const at = (own ?? checkouts.find((one) => one.at.repo === repo))?.at ?? lately.get(repo);
     return {
       runs: [run ?? url],
       url: run ?? url,
@@ -175,7 +183,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
     };
   };
   for (const [repo, { pushes = [], prs = [], merged = [] }] of Object.entries(repos)) {
-    if (!live.has(repo)) continue;
+    if (!live.has(repo) && !lately.has(repo)) continue;
     for (const pr of prs) {
       const checkout = checkouts.find(({ at }) => at.repo === repo && at.branch === pr.branch);
       const state = prStateOf(pr, now);
@@ -187,6 +195,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
         whose: checkout?.sessions.map((s) => s.address),
         title: pr.title,
         number: pr.number,
+        repo,
         review: pr.review,
         ci: FAILURES.has(pr.ci) && !FAILURES.has(state) ? null : pr.ci, // One you dismissed is off its steps too.
         where: pr.where,
@@ -518,6 +527,22 @@ const asked = (nameOf) =>
     .filter((k) => k.state === "live" && k.program?.agent && k.cwd && !k.address.includes("/"))
     .map((k) => ({ address: k.address, name: nameOf(k), folder: k.cwd, since: k.created_ms ?? 0 }));
 
+// What was last said of any folder of `repo`.
+const stateIn = (folders, repo) => Object.values(folders).find((at) => at?.repo === repo);
+
+// How long a repo stays on the list after someone was last at work on it, and how often GitHub is asked about one that no session here is in:
+// each look is some five calls for each repo, and GitHub gives so many an hour.
+const WORKED_MS = 7 * 24 * 60 * 60_000,
+  QUIET_MS = 5 * EVERY_MS;
+// { [repo]: { folder, at } }, the folder to ask from and when it was last worked on, to the hour, so it isn't written at every look.
+const WORKED = "pipeline.worked",
+  WORKED_MOST = 50,
+  HOUR_MS = 60 * 60_000;
+// The last sign that a session in the cloud was at work, as far as anyone here knows (cloud.js).
+const signOf = ({ state, seen, push, started }) => Math.max((state && seen) || 0, push?.at || 0, started || 0);
+const isRepo = (repo, { host, owner, repo: name }) =>
+  isIn(repo.toLowerCase(), { host: (host ?? "github.com").toLowerCase(), repo: `${owner}/${name}` });
+
 // The repos still looked in that the script had no answer about.
 const kept = (folders, repos = {}) =>
   Object.fromEntries(
@@ -544,9 +569,12 @@ export function untold(news, told) {
 }
 
 export class Pipeline {
-  constructor(cx, persist, nameOf) {
+  // `inCloud` gives the sessions in the cloud (cloud.js).
+  constructor(cx, persist, nameOf, inCloud = () => []) {
     this.persist = persist;
     this.nameOf = nameOf;
+    this.inCloud = inCloud;
+    this.askedAt = new Map(); // When GitHub was last asked about each repo.
     this.heard = undefined; // When each repo last answered, from the first look on (`lapsedIn`).
     this.tried = new Set(); // The folders last asked about, so one that gives no answer isn't asked on every draw.
     // What was last answered, so a new copy of the sidebar draws it on its first frame.
@@ -554,6 +582,11 @@ export class Pipeline {
       this.found = JSON.parse(localStorage.getItem("pipeline")) ?? {};
     } catch {
       this.found = {};
+    }
+    try {
+      this.worked = JSON.parse(localStorage.getItem(WORKED)) ?? {};
+    } catch {
+      this.worked = {};
     }
     if (!persist) return;
     cx.timer.every(EVERY_MS, (cx) => {
@@ -566,19 +599,65 @@ export class Pipeline {
     return this.found.folders ?? {};
   }
   rows(now = Date.now()) {
-    return pipelineRows(this.found, asked(this.nameOf), now);
+    const sessions = asked(this.nameOf);
+    return pipelineRows(this.found, sessions, now, this.quiet(sessions, now));
+  }
+
+  // Each repo worked on lately that none of `sessions` is in, as { repo, folder }, without those you hid.
+  quiet(sessions, now = Date.now()) {
+    const here = new Set(sessions.map(({ folder }) => this.folders[folder]?.repo));
+    return Object.entries(this.worked).flatMap(([repo, { folder, at }]) =>
+      now - at < WORKED_MS && !here.has(repo) && !isHidden(repo) ? [{ repo, folder }] : [],
+    );
+  }
+  // Notes the repos `folders`, those of the sessions here, are of, and the ones a session in the cloud was at work on since.
+  // `looked` is what was said of each folder in this look, by which a repo whose folder is gone or is another's now is left out.
+  notes(folders, states, looked, now = Date.now()) {
+    const worked = Object.fromEntries(
+        Object.entries(this.worked).filter(([repo, { folder }]) => {
+          const said = looked[folder];
+          return said === undefined || said?.error || said?.repo === repo;
+        }),
+      ),
+      hour = (at) => at - (at % HOUR_MS);
+    for (const folder of folders) {
+      const at = states[folder];
+      if (!at?.repo) continue;
+      const stays = at.root ?? at.checkout;
+      for (const [repo, one] of Object.entries(worked)) if (one.folder === stays) delete worked[repo];
+      worked[at.repo] = { folder: stays, at: hour(now) };
+    }
+    // It has no folder here, so it only keeps one that a session here was in once.
+    for (const one of this.inCloud().filter(({ repo }) => repo))
+      for (const [repo, was] of Object.entries(worked))
+        if (isRepo(repo, one.repo)) worked[repo] = { ...was, at: Math.max(was.at, hour(Math.min(signOf(one), now))) };
+    const next = Object.fromEntries(
+      Object.entries(worked)
+        .sort(([, a], [, b]) => b.at - a.at)
+        .slice(0, WORKED_MOST),
+    );
+    if (JSON.stringify(next) === JSON.stringify(this.worked)) return;
+    this.worked = next;
+    localStorage.setItem(WORKED, JSON.stringify(next));
   }
 
   // Asks again at once when an agent starts in a folder not looked at yet, or ends its turn or the wait
   // after it, since that is when there is a commit or a push to show. Called on each draw.
   due(cx) {
     if (!this.persist) return;
+    if (isUnsaved()) cx.spawn(saveHidden);
     const busy = (k) => (waitingOnly(k) ? "waiting" : k.status === "working" ? "working" : "");
     const was = this.was ?? new Map(),
       agents = terminals().filter((k) => k.state === "live" && k.program?.agent && !k.address.includes("/"));
     this.was = new Map(agents.map((k) => [k.address, busy(k)]));
     const settled = agents.some((k) => was.get(k.address) && was.get(k.address) !== busy(k) && busy(k) !== "working");
-    if (!this.looked || settled || agents.some((k) => k.cwd && !(k.cwd in this.folders) && !this.tried.has(k.cwd)))
+    const isNew = (folder) => !(folder in this.folders) && !this.tried.has(folder);
+    if (
+      !this.looked ||
+      settled ||
+      agents.some((k) => k.cwd && isNew(k.cwd)) ||
+      this.quiet(asked(this.nameOf)).some(({ folder }) => isNew(folder)) // One you brought back.
+    )
       this.refresh(cx);
   }
 
@@ -600,22 +679,37 @@ export class Pipeline {
     }
     if (loading()) return;
     this.looked = true;
-    const folders = [...new Set(asked(this.nameOf).map((s) => s.folder))];
+    const at = Date.now(),
+      sessions = asked(this.nameOf),
+      folders = [...new Set(sessions.map((s) => s.folder))],
+      due = this.quiet(sessions, at).filter(
+        ({ repo, folder }) => !(folder in this.folders) || !(at - this.askedAt.get(repo) < QUIET_MS),
+      ),
+      // Those of the sessions last, since the last folder of a repo is the one its pushes are read in.
+      all = [...new Set([...due.map(({ folder }) => folder), ...folders])];
     this.asking = true;
-    this.tried = new Set(folders);
+    this.tried = new Set(all);
     this.again = false;
+    // By itself, since GitHub can take its time and this is only a file.
+    cx.spawn(async (cx) => {
+      if (await readHidden()) cx.notify();
+    });
     cx.spawn(async (cx) => {
       try {
         // Awaited with no folders too: a draw can start this, and Herdr refuses a redraw asked for during one.
-        const found = await (folders.length ? this.look(folders) : { folders: {}, repos: {} });
+        const found = await (all.length ? this.look(all) : { folders: {}, repos: {} });
         if (!found) return;
+        for (const repo of [...Object.keys(found.repos), ...due.map(({ repo }) => repo)]) this.askedAt.set(repo, at);
+        // Only what the sessions here are in says anything of their work.
+        const ours = new Set(folders.map((folder) => found.folders[folder]?.repo)),
+          theirs = Object.fromEntries(Object.entries(found.repos).filter(([repo]) => ours.has(repo)));
         // One that couldn't be asked, though it could before, leaves what it said then, which is no news.
         if (
-          !Object.values(found.folders).some((x) => x?.error) &&
-          !Object.entries(found.repos).some(([repo, x]) => x.error && this.found.repos?.[repo]?.prs)
+          !folders.some((folder) => found.folders[folder]?.error) &&
+          !Object.entries(theirs).some(([repo, x]) => x.error && this.found.repos?.[repo]?.prs)
         )
           this.answered = Date.now();
-        this.lapsed = this.lapsedIn(found.repos);
+        this.lapsed = this.lapsedIn(theirs);
         for (const { error } of [...Object.values(found.folders), ...Object.values(found.repos)].filter(
           (x) => x?.error,
         ))
@@ -634,6 +728,13 @@ export class Pipeline {
             said?.error ? (this.folders[folder] ?? null) : said,
           ]),
         );
+        this.notes(folders, now, found.folders);
+        // One nobody is in stays as it was while it isn't asked about, and when it can't be read. One whose folder is gone goes.
+        for (const { repo, folder } of this.quiet(sessions))
+          if (!now[folder] && (!(folder in found.folders) || found.folders[folder]?.error)) {
+            const was = stateIn(this.folders, repo);
+            if (was) now[folder] = was;
+          }
         const next = { folders: now, repos: { ...kept(now, this.found.repos), ...repos } };
         cx.spawn(() => this.tell(found));
         if (JSON.stringify(next) === JSON.stringify(this.found)) return;

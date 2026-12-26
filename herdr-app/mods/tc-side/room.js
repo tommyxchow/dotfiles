@@ -5,8 +5,9 @@
 import { ROW } from "./shared/look.js";
 
 // A list of `rows`, each as tall as it's drawn, which shows `least` of them however little room there is. What has to be in sight is part of that.
-// It never holds back just one, since the button for the rest takes its room.
-/** @typedef {{ id: string, least: number, rows: number[] }} List */
+// It never holds back just one, since the button for the rest takes its room. `under` is how tall what always stands under them is, which isn't
+// part of what's shared.
+/** @typedef {{ id: string, least: number, rows: number[], under?: number }} List */
 
 // How tall it is with `most` of them showing.
 /** @param {List} list @param {number} most */
