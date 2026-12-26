@@ -1,1 +1,1 @@
-{"at":1798280943183,"step":"plan","since":1798280943183,"done":[],"waits":false,"says":"reading the rules and splitting the day's changes into parts"}
+{"at":1798280967490,"step":"review","since":1798280967490,"done":["plan"],"waits":true,"says":"reading the day's changes in eight parts, each on its own"}
