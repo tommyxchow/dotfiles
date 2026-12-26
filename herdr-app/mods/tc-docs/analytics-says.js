@@ -91,7 +91,7 @@ export function mostWeeks({ id, usual, waits }) {
     return low === high ? low : `${low} to ${high}`;
   }
   if (waits === "reading") return "Still being read";
-  return typeof waits === "number" ? `Known from ${date(waits)}` : "Too few to say";
+  return typeof waits === "number" ? `Ready on ${date(waits)}` : "Too few to say";
 }
 
 // ---- the usage
@@ -213,7 +213,7 @@ export function lineOf({ minutes, parts }) {
   });
 }
 // "Monday 2:10pm to 9:12pm", with the second day too where it's another one.
-export function whenSays({ from, at }) {
+export function whenSays({ from, to: at }) {
   const day = (at) => DAYS[new Date(at).getDay()].slice(0, 3),
     isFar = at - from > 6 * 86_400_000,
     says = (at) => `${isFar ? date(at) : day(at)} ${clock(at)}`;

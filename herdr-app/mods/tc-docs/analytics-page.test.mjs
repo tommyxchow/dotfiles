@@ -179,6 +179,14 @@ test("a program that fails says why once with nothing to show, and Try again run
   assert.ok(it.says().includes("Is this week normal?"));
 });
 
+test("a program that stops with an error says which, not the version Node ends that with", async () => {
+  const stderr = `node:fs:440\n    return binding.open(\n           ^\n\nError: ENOSPC: no space left on device, open '/home/me/x'\n    at main (file:///x.mjs:1:2) {\n  errno: -28\n}\n\nNode.js v24.24.0\n`;
+  const it = open({ make: null, run: () => ({ code: 1, stderr }) });
+  await it.tick();
+  assert.ok(it.says().includes("Error: ENOSPC: no space left on device"), it.says());
+  assert.ok(!it.says().includes("Node.js"));
+});
+
 test("with old numbers and a program that fails, the page keeps them and says from when they are", async () => {
   const it = open({ run: () => new Error("spawn node ENOENT") });
   await it.tick();
@@ -205,7 +213,7 @@ test("in the first days a part keeps its place and says when there will be somet
   for (const question of QUESTIONS) assert.ok(says.includes(question), question);
   assert.ok(says.includes("Reading what was used, 38% so far"));
   assert.ok(says.includes("Claude Code's files are still being read"));
-  assert.ok(says.includes("Known from January 19"));
+  assert.ok(says.includes("Ready on January 19"));
 });
 
 test("the day under the pointer is lit in all three charts, and what it had is said in place of the answer", async () => {

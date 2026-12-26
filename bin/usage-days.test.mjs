@@ -149,6 +149,41 @@ test("a model with no price is said to be there, and counted once there is one",
   assert.deepEqual(dollarsOn(d.read(), NOON), { one: [1, 0] }, "read again from the start, not on top of it");
 });
 
+test("counted anew a piece at a time, what it had the last time is no reason to leave a day out", () => {
+  const d = desk();
+  for (let i = 0; i < 5; i++) d.add(`s${i}.jsonl`, reply(`a${i}`, NOON - i * DAY), NOON - i * DAY);
+  d.add("next.jsonl", reply("b1", NOON, { model: "claude-next-9" }));
+  d.read();
+  writeFileSync(
+    usageFile(d.dir),
+    JSON.stringify({ ...JSON.parse(readFileSync(usageFile(d.dir), "utf8")), priced: "" }),
+  );
+  let it;
+  for (let i = 0; i < 20 && it?.left !== 0; i++) it = d.read({ ms: 0 });
+  assert.equal(it.left, 0);
+  for (let i = 0; i < 5; i++) assert.deepEqual(dollarsOn(it, NOON - i * DAY), { [`s${i}`]: [1, 0] });
+});
+
+test("a reply written on both sides of midnight counts once", () => {
+  const d = desk(),
+    midnight = new Date(2026, 11, 6).getTime(),
+    [first] = reply("a1", midnight - 1000).split("\n"),
+    [second] = reply("a1", midnight + 1000).split("\n");
+  d.add("one.jsonl", `${first}\n${second}\n`);
+  const it = d.read();
+  assert.deepEqual([dollarsOn(it, midnight - DAY), dollarsOn(it, NOON)], [{ one: [1, 0] }, {}]);
+});
+
+test("a day that closed with nothing new to read stays closed", () => {
+  const d = desk(),
+    old = NOON - 7 * DAY;
+  d.add("one.jsonl", reply("a1", old), old);
+  d.read();
+  d.read({ now: NOON + DAY }); // Only the day is another one.
+  d.add("again.jsonl", reply("a1", old) + reply("a2", NOON + DAY), NOON + DAY);
+  assert.deepEqual(dollarsOn(d.read({ now: NOON + DAY }), old), { one: [1, 0] });
+});
+
 test("nothing there, a broken file of its own, and a session that was deleted", () => {
   const d = desk();
   assert.deepEqual([d.read().any, d.read().left], [false, 0]);

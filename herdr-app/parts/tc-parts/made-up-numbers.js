@@ -85,7 +85,7 @@ export function things({ v, days, ships }) {
   const all = days.map(() => []);
   for (const { day, nth, title, minutes, parts } of ships ? ranked(ships.days) : []) {
     const at = ships.at[day][nth];
-    all[day][nth] = { title, from: at - minutes * 60_000, at, minutes, parts };
+    all[day][nth] = { title, from: at - minutes * 60_000, at, to: at, minutes, parts };
   }
   return { v, days: all };
 }

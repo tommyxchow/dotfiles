@@ -76,6 +76,15 @@ test("a month says what a week of it had", () => {
   assert.equal(it.days.length, 28);
 });
 
+test("a month that isn't all kept yet goes by the weeks that are", () => {
+  const things = Array.from({ length: 80 }, (_, day) => shipped(`${day}`, on(day, 9))),
+    valueWith = (first) =>
+      rowOf(spanOf(28, { now: NOW, log: log({ first: on(first), things: things.slice(0, first + 1) }) }), "shipped")
+        .value;
+  assert.equal(valueWith(13), 7);
+  assert.equal(valueWith(4), 5, "and with not one whole week, by what there is of this one");
+});
+
 test("a computer that has none of it has an empty page, and each source that's missing is left out", () => {
   const none = spanOf(7, { now: NOW });
   assert.deepEqual([none.normal, none.usage, none.ships, none.waits], [[], null, null, null]);
@@ -179,6 +188,15 @@ test("the parts of a thing are those between the times that are known, and the t
       ["land", 10],
     ],
     "a review after it was ready isn't one of what it waited for before",
+  );
+  assert.deepEqual(
+    partsOfThing({ asked: at(0), started: at(60), reviewed: at(30), ready: at(90), live: at(120) }),
+    [
+      ["start", 60],
+      ["build-review", 30],
+      ["land", 30],
+    ],
+    "and one from before it was started is some other work's",
   );
 });
 
@@ -355,6 +373,12 @@ test("it leaves its files done, reads the log again only once it has more, and n
   writeFileSync(join(dir, "page.lock"), "");
   utimesSync(join(dir, "page.lock"), NOW / 1000, NOW / 1000);
   assert.equal(analyze({ home, now: NOW }), null);
+});
+
+test("a thing that got a later message still ends when it went live", () => {
+  const one = { ...shipped("a", on(1, 18), 120), from: on(1, 10), to: on(1, 12) },
+    [it] = thingsOf(7, { now: NOW, log: log({ things: [one] }) }).days[5];
+  assert.deepEqual([it.from, it.to], [on(1, 10), on(1, 12)]);
 });
 
 test("a day's things are in the order they went live, so one more that ships moves none of them", () => {
