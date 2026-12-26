@@ -32,6 +32,19 @@ Where a program runs, what Herdr tells a mod, counting use, the copies of Herdr'
   and what resync diffs against. A badge change goes in
   `herdr-app/badge.mjs`, which `tc-side`'s spaces list and its agents' work run.
 
+## What ends the whole window
+
+Two faults in Herdr 0.1.21's script engine close the window without a word, where a mistake in a panel should only lay an error over it.
+Each shows in a second with `herdr-app check` on a small panel, which ends with code 127 (2026-12-26). Terminals live on.
+
+- **Calls more than about 250 deep, or 95 where each goes by `.call` or `.apply`.** Herdr lets the engine use 1MB of stack, which is all a
+  Windows program has, so "too much recursion" never comes. Six of the eight crashes of 12/20 to 12/24 were this, all in private windows. So
+  what goes over nested data has a limit of its own, as `treeRows` in `mods/tc-files/main.js` has, and what goes around a function of Herdr's
+  keeps the first one on `globalThis` and goes around that, as `shared/use-count.js` does, since every load of every panel comes by there.
+- **A function made inside an `async` one that waits,** kept in a list that outlives it and on the very object it waits for, as in
+  [Herdr's issue 1703](https://github.com/herdrdev/herdr-app/issues/1703). The next clearing of memory ends the window. Make the function in
+  a plain method and hand it over. None of ours had that shape on 2026-12-26. The part on it can go once Herdr has quickjs-ng 0.16.
+
 ## The type check
 
 **`.github/type-check.sh` checks the code of every panel and `shared/` against each other and against Herdr**, in under a second. It finds a name nobody has, an

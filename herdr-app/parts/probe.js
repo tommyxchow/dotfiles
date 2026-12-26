@@ -76,7 +76,9 @@ function drawnAs(name) {
   return [...state.drawn].find(([id]) => id.startsWith(start) && id.endsWith(end))?.[1];
 }
 
-const menu = Popover.new;
+// Every load of every panel's copy comes by here, so it goes around Herdr's own and never around an earlier one: each of those is a call
+// deeper, and at about 95 the window ends without a word (12/21, two photo runs).
+const menu = (globalThis.partsMenu ??= Popover.new);
 Popover.new = (id) => {
   const el = menu.call(Popover, id),
     on = el.on_open_change;
