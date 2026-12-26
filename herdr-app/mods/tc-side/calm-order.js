@@ -25,6 +25,7 @@ export class CalmOrder {
     this.places = new Map(kept); // address -> { in, at, since, seen }: its group, when it joined that, since when it stands another way, and when it was last seen to stand there.
     this.movedAt = -Infinity;
     this.due = null; // When the next one moves, or null.
+    this.lookedAt = -Infinity;
   }
 
   // `list` has each as { address, status, at, stays, settles }: `at` is since when it stands so, `stays` is
@@ -33,6 +34,7 @@ export class CalmOrder {
   look(list, now = Date.now(), { opens = false } = {}) {
     const { places } = this,
       off = [];
+    this.lookedAt = now;
     let moved = false;
     for (const { address, status, at = now, stays = false, settles = SETTLES_MS } of list) {
       const to = groupOf(status),
@@ -86,6 +88,10 @@ export class CalmOrder {
 
   in(address) {
     return this.places.get(address)?.in ?? "idle";
+  }
+  // The same for a page beside the list, or null once nobody has drawn the list for a while, when its places are old.
+  shown(address, now = Date.now()) {
+    return now - this.lookedAt < UNSEEN_MS ? (this.places.get(address)?.in ?? null) : null;
   }
   // Which of two is higher, each { address, born }. One not looked at yet is last. At work, by when each was `born`, so a new one joins
   // at the end. What needs you, by who has waited longest, for the same reason. What's finished, the latest first, since you've been past

@@ -249,6 +249,56 @@ test("folded, the Pinned heading has the sign of one in it that needs you, went 
   }
 });
 
+test("an agent whose helper needs you is told to the pages as one of those that do, and so is one of HQ's by space", async () => {
+  const one = async (status, sort) => {
+    reset({
+      agents: [agent("hq", "working"), agent("t1", "working")],
+      terminals: [
+        { address: "hq", state: "live", status: "working", labels: { "tc.agent": "hq" }, program: claude },
+        { address: "t1", state: "live" },
+        { address: "k1", state: "live", parent: "t1", status },
+        { address: "w1", state: "live", parent: "hq", name: "worker", status: "working", program: claude },
+        { address: "k2", state: "live", parent: "w1", name: "helper", status, program: claude },
+      ],
+      spaces: [...space(["tab-hq", "tab-t1"]), { id: "s2", name: "web", tabs: [] }],
+      shared: { "agents.sort": sort },
+    });
+    const { AgentList } = await loadMod("tc-side/agents.js"),
+      list = new AgentList(context().cx, false);
+    list.arrange();
+    return { told: list.states(), groups: Object.fromEntries(list.forHome().map((a) => [a.address, a.group])) };
+  };
+  for (const sort of ["priority", "grouped"]) {
+    const calm = await one("working", sort),
+      asks = await one("blocked", sort);
+    assert.deepEqual([calm.groups.t1, calm.groups.w1], ["working", "working"], sort);
+    assert.deepEqual([asks.groups.t1, asks.groups.w1], ["blocked", "blocked"], sort);
+    assert.notEqual(calm.told, asks.told, sort);
+  }
+});
+
+test("the pages have an agent that just stopped in the group the sidebar still has it in, and where it stands once no sidebar is drawn", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+  reset({
+    agents: [agent("t1", "working"), agent("t2", "working")],
+    terminals: [
+      { address: "t1", state: "live" },
+      { address: "t2", state: "live" },
+    ],
+    spaces: space(["tab-t1", "tab-t2"]),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    list = new AgentList(context().cx, false),
+    group = () => list.forHome().find((a) => a.address === "t1").group;
+  list.arrange();
+  t.mock.timers.tick(5000);
+  host.state.agents[0].status = "done";
+  list.arrange();
+  assert.equal(group(), "working");
+  t.mock.timers.tick(61_000);
+  assert.equal(group(), "done");
+});
+
 // What Claude Code reported on 2026-12-09: HQ after its turn, holding its background wait.
 const HQ_WAITING = {
   report: { app: "claude-code", msg: "ci-handoff build and waiting-state findings still running", state: "done" },

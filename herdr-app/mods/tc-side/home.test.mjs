@@ -1656,6 +1656,7 @@ test("what only an agent's opened card has doesn't draw Home, unless it asks you
       JSON.stringify(onHome({ agents: [was] })) !== JSON.stringify(onHome({ agents: [{ ...was, ...more }] }));
   for (const more of [
     { time: "4m" },
+    { group: "blocked" },
     { context: { percent: 40 } },
     { did: ["a"] },
     { holds: ["+2"], work: [{}] },

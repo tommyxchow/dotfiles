@@ -368,7 +368,8 @@ export class HomePage {
     this.heldRows.drop();
     // Drawn again only for what changed meanwhile, since the pointer goes on and off the page all through a drag of its edge.
     const work = this.fresh(WORK),
-      places = (agents = []) => agents.map((agent) => [agent.address, busy(agent), stepOf(agent), agent.name]),
+      places = (agents = []) =>
+        agents.map((agent) => [agent.address, busy(agent), stepOf(agent), agent.name, agent.group]),
       turns = (needs = []) => needs.map(({ address }) => address);
     if (
       JSON.stringify([held.reviews, places(held.agents), held.loose, held.listed, turns(held.needs)]) !==

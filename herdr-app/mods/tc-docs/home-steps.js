@@ -23,7 +23,7 @@ import { TO_SESSION, byline, changeMenu, grouped, isShown, shareline, showsCode 
 import { named as naming, namedPx, tipNaming, whoAre } from "./shared/session-line.js";
 import { whoHas } from "./shared/failures.js";
 import { failureCard, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
-import { goTo, heading, icon, pressable, rows, section } from "./home-parts.js";
+import { goTo, groupHeading, heading, icon, inGroups, isLoud, pressable, rows, section } from "./home-parts.js";
 import { OUT_GAP, outArrow } from "./shared/outward.js";
 import { LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
 
@@ -109,7 +109,7 @@ function line(t, row, columns, table, room, clicks) {
                     .truncate()
                     .when(Boolean(row.app), (e) => e.text_ellipsis_middle())
                     .text_size(LEAD)
-                    .map((e) => taskWords(t, e))
+                    .map((e) => taskWords(t, e, { needs: isLoud(row) }))
                     .child(lead),
                 )
                 .when(Boolean(row.where), (e) =>
@@ -171,13 +171,13 @@ function line(t, row, columns, table, room, clicks) {
 
 // Agents, by their steps: every one, a session that only sits there too, or the page would seem to have lost it.
 export function steps(t, { crew, at, clicks, usual }) {
-  const rows = crew.all.map((agent) => {
+  const rowOf = (agent) => {
       const project = projectOf(agent),
         place = agent.state === "blocked" && !project ? placeOf(null) : inProject(project, false, usual),
         { quiet, isTurned } = namesOf(agent.name, agent.address),
         where = [!isTurned && quiet, place].filter(Boolean).join(" ");
       return { ...agent, id: agent.address, where, hidden: place ? "" : leftOut(project, false, usual) };
-    }),
+    },
     table = at.main >= TABLE_AT,
     columns = table ? columnsOf(at.main) : { who: 0 };
   return section(
@@ -194,7 +194,18 @@ export function steps(t, { crew, at, clicks, usual }) {
             .when(columns.who > 0, (e) => e.child(div().ml(AFTER_STEPS).child("Now"))),
         ),
       )
-      .children(rows.map((row) => line(t, row, columns, table, at.main, clicks))),
+      .child(
+        v_flex()
+          .when(table, (el) => el.pt(8))
+          .gap(at.short ? SECTION_SHORT : SECTION)
+          .children(
+            inGroups(crew).map((group) =>
+              v_flex()
+                .child(groupHeading(t, group))
+                .children(group.agents.map((agent) => line(t, rowOf(agent), columns, table, at.main, clicks))),
+            ),
+          ),
+      ),
   );
 }
 
