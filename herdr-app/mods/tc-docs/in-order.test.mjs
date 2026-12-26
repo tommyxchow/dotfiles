@@ -96,7 +96,6 @@ function listed(p) {
   const { sections } = docs.lastList;
   for (const key of sections.flatMap(({ key, older }) => [key, ...(older ? [key.replace("kind:", "older:")] : [])]))
     if (!docs.isOpen(key)) docs.fold(key, cx);
-  if (!docs.isOpen("unplaced")) docs.fold("unplaced", cx);
   for (const folder of [`${HOME}/docs/task`]) if (!docs.isOpen(folder)) docs.fold(folder, cx);
   const keys = findAll(p.draw(), (el) => /^doc-~.*\.md$/.test(el.elementId ?? "")).map((el) => el.elementId.slice(4));
   return [...new Set(keys)].map((key) => docs.doc(key).title);

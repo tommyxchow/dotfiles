@@ -116,7 +116,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
 import { lineInset, sectionLine } from "./shared/gaps.js";
-import { LOOSE, NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK, onHome } from "./shared/home-data.js";
+import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK, onHome } from "./shared/home-data.js";
 import { SETTLED } from "./shared/asked-settled.js";
 import { CLOSED } from "./shared/one-box.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
@@ -240,7 +240,7 @@ export default class SheetSide extends View {
       // Only on the card of one, and they change each second.
       hear(this, cx, [SPENT], (cx) => this.inbox.cards.on?.startsWith("stopped-") && this.inbox.cards.tell(cx));
       hear(this, cx, [STOPPED], (cx) => this.inbox.cards.on?.startsWith("stopped-") && cx.notify());
-      hear(this, cx, [LOOSE, SETTLED], (cx) => asksFor("what you just settled", cx));
+      hear(this, cx, [SETTLED], (cx) => asksFor("what you just settled", cx));
       hear(this, cx, [CLOSED], (cx) => asksFor("a box that closed", cx));
       hear(this, cx, [DOC_SHOWN], (cx) => {
         if (this.inbox.leavesOut() !== this.leftOut) asksFor("the doc that's up", cx);
@@ -456,6 +456,8 @@ export default class SheetSide extends View {
       agents,
       folders: this.sections.pipeline.folders,
       entries: this.sections.log.entries,
+      asks: this.sections.log.asks,
+      own: this.sections.log.own,
       spaces: spaces(),
       panes: panes(),
     });

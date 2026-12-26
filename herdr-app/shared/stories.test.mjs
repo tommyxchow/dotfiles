@@ -304,6 +304,24 @@ test("a request goes in a story of the project it says it's for, whatever else i
   );
 });
 
+test("where a request only links somewhere, its session's own story comes first", () => {
+  const askIn = ({ project, links }) => project ?? (links?.length ? "bun" : null),
+    bug = { links: ["https://github.com/oven-sh/bun/issues/123"] },
+    log = (...more) => ({
+      ...logOf(
+        asked(7, at(23, 11), "Work around the bug", "nav", bug),
+        { id: "ask-7", asked: at(23, 11), at: at(23, 12), ask: "answered", more: "It's worked around", ...bug },
+        ...more,
+      ),
+      askIn,
+    }),
+    told = (log) => storiesOf(log).map(({ project, repo, asks }) => [project, repo, asks.length]);
+  assert.deepEqual(told(log(shipped("a", at(23, 9), "Pages open", { by: "nav", repo: "dotfiles" }))), [
+    ["dotfiles", "dotfiles", 1],
+  ]);
+  assert.deepEqual(told(log()), [["bun", "bun", 1]], "with nothing of its session's it's where the links go");
+});
+
 test("a question is one decision however often its answer was written down, and keeps the reason", () => {
   // As Docs writes one down.
   const rings = {

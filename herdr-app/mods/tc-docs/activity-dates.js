@@ -11,7 +11,7 @@ import { daysAgo, longDay } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { FLOAT_ENDS, FLOAT_PAD, ICON, ROW, TEXT, lookOf, mix, nested } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
-import { only } from "./shared/projects.js";
+import { isHere, only } from "./shared/projects.js";
 import { lights } from "./shared/motion.js";
 import { readdir } from "./shared/where.js";
 import { weekWords } from "./activity-week.js";
@@ -81,7 +81,7 @@ export class Dates extends Menu {
   }
   learnsFrom() {
     const { page } = this.calendar;
-    return [page.told(), page.log.more, only(), page.looseIn];
+    return [page.told(), page.log.more, only()];
   }
   // Whether a day has anything to go to. Those the log hadn't read yet have a file, or none, and with a project picked what was kept of them
   // says whether it's in there.
@@ -89,9 +89,8 @@ export class Dates extends Menu {
     if (is === "ahead") return false;
     if (is === "today") return true;
     if (at >= this.knownFrom) return this.known.has(day);
-    const project = only(),
-      kept = project && this.calendar.page.looseIn !== project ? this.calendar.month.recall()[day] : null;
-    return this.files.has(day) && (!kept || Boolean(kept.by[project]));
+    const kept = only() ? this.calendar.month.recall()[day] : null;
+    return this.files.has(day) && (!kept || Object.keys(kept.by).some((project) => isHere(project)));
   }
 
   // What it says, by the view it's over.

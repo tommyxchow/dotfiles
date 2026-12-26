@@ -2581,10 +2581,10 @@ test("with two projects on the go the Inbox says whose each row is, and with one
   }));
   assert.deepEqual(
     [0, 1, 2].filter((n) => find(side.render(cx), `request-${n}-row`)),
-    [0, 2],
+    [0],
     "those Home lists",
   );
-  assert.equal(text(find(side.render(cx), "inbox-elsewhere")), "3 more in billing");
+  assert.equal(text(find(side.render(cx), "inbox-elsewhere")), "4 more in billing and Everyday");
   side.inbox.asks = [];
   find(side.render(cx), "inbox-elsewhere").handlers.on_click({}, cx);
   assert.equal(host.state.shared["tc.projects.only"], null);

@@ -182,12 +182,12 @@ test("the open docs start at the same place on the Docs page and over a doc, and
       doc = drawn(width, { tools });
     assert.equal(list.before, doc.before, `at ${width}`);
     assert.equal(list.room, doc.room, `the tools' room at ${width}`);
-    assert.match(list.all, /Invoices.*All projects/);
-    assert.doesNotMatch(doc.all, /All projects/);
+    assert.match(list.all, /Invoices.*All$/);
+    assert.doesNotMatch(doc.all, /All$/);
   }
   assert.match(
     drawn(1490, { tools: null, docs: [] }).before,
-    /^Docs.*All projects/,
+    /^Docs.*All$/,
     "beside the page's name while no doc is open",
   );
 });

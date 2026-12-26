@@ -711,24 +711,25 @@ test("Activity leaves out the project most of its rows share, and resting on the
   assert.equal(page.at("entry-e-by").tip, undefined, "its row says it all");
 });
 
-test("with a project picked, what has none is behind one line, which opens and hides it, until another is picked", async () => {
-  const page = await open(
-    [
+test("a lane has the lines of all its projects, and Everyday those of none", async () => {
+  const some = [
       { id: "a", by: "nav", repo: "shop" },
       { id: "b", minutes: 1, by: "export", repo: "billing" },
       { id: "c", minutes: 2, by: "old" },
+      { id: "d", minutes: 3, by: "herdr", repo: "dotfiles" },
     ],
-    inProjects("shop"),
-  );
+    told = { active: ["shop", "billing", "dotfiles"], of: {}, names: {}, spaces: {}, bare: ["Everyday"] },
+    page = await open(some, { shared: { "tc.projects": told, "tc.projects.only": "Projects" } });
   page.docs.showPage("activity", page.cx);
-  assert.equal(text(page.at("activity-unplaced")), "1 with no project");
-  await page.click("activity-unplaced");
-  assert.deepEqual(lines(page), ["Work c12:02pmOld", "Work a12:00pmNav"]);
-  assert.equal(text(page.at("activity-unplaced")), "Hide the 1 with no project");
-  host.state.shared["tc.projects.only"] = "billing";
-  assert.equal(text(page.at("activity-unplaced")), "1 with no project");
-  host.state.shared["tc.projects.only"] = null;
-  assert.ok(!page.at("activity-unplaced"));
+  const show = (name) => {
+    host.state.shared["tc.projects.only"] = name;
+    return lines(page);
+  };
+  assert.deepEqual(show("Projects"), ["Work b12:01pmExport in billing", "Work a12:00pmNav in shop"]);
+  assert.deepEqual(show("Everyday"), ["Work c12:02pmOld"]);
+  assert.deepEqual(show("Setup"), ["Work d12:03pmHerdr"]);
+  assert.deepEqual(show("dotfiles"), ["Work d12:03pmHerdr"], "a lane's only project is the lane");
+  assert.equal(show(null).length, 4);
 });
 
 test("a draw looks a doc's project up without going through the log's links, also once an entry was added", async () => {
@@ -1960,7 +1961,7 @@ test("with a project picked, a day of another's is dim, also one the log hasn't 
   localStorage.setItem(
     "activity.days",
     JSON.stringify({
-      as: 3,
+      as: 4,
       days: { "2026-12-05": { all: {}, by: { blog: {} } }, "2026-12-06": { all: {}, by: { app: {} } } },
     }),
   );
@@ -1971,6 +1972,8 @@ test("with a project picked, a day of another's is dim, also one the log hasn't 
   assert.deepEqual([can("05"), can("06")], [true, true]);
   host.state.shared["tc.projects.only"] = "app";
   assert.deepEqual([can("05"), can("06")], [false, true]);
+  host.state.shared["tc.projects.only"] = "Projects";
+  assert.deepEqual([can("05"), can("06")], [true, true], "and a lane has its projects' days");
 });
 
 test("an Earlier that's still reading leaves a search alone", async () => {

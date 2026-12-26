@@ -21,7 +21,7 @@ import { Menu } from "./menu.js";
 import { Motion, NO_FILL, isStill, lit, swap } from "./motion.js";
 import { BAR, PAGES, aloneShown, pageIn, pageOf, stillThere } from "./pages.js";
 import { menuTall, openMenu } from "./open-menu.js";
-import { active, isMany, only, showOnly } from "./projects.js";
+import { isMany, lanes, only, showOnly } from "./projects.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { at } from "./shapes.js";
 import { SEARCH } from "./search.js";
@@ -89,7 +89,7 @@ const UP = { literata: 2, plex: 1 };
 export const keepsKeys = (command) => command !== "find" && command !== "wide" && !command.startsWith("font=");
 // The page called Agents, since the sidebar has an Agents too.
 const PAGE_PARTS = { agents: "agents-page" };
-const ALL = "All projects",
+const ALL = "All",
   PROJECT = 160; // The most of a project's name the header has.
 // How far the end of the button for a doc's sections is from the row's, so their list opens under it: where the page is and the doc's menu are after it.
 const HALF = TOOL + APART; // The × of a half.
@@ -131,7 +131,7 @@ export const rowKey = (pane) =>
     theme(),
     settings().zoom,
     [usual(), whyNot(pane, "beside"), placeOf(pane)],
-    [active(), only()],
+    [lanes(), only()],
     PAGES.map(({ id }) => changeKey(PAGE_PARTS[id] ?? id)),
   ]);
 
@@ -446,7 +446,7 @@ export class PageBar {
       .map(tipOn(t, "next-ask", to ? { title: where ?? "Next doc that needs you", under: to.title } : says));
   }
 
-  // Which project the pages and the Inbox show, over a page with no doc, once there's more than one (projects.js).
+  // What the pages and the Inbox show, a lane or one of its projects, over a page with no doc, once there's more than one (projects.js).
   project(t) {
     const name = only(),
       row = (id, label, value) => ({
@@ -462,8 +462,14 @@ export class PageBar {
         .truncate()
         .text_color(this.projects.open ? t.foreground : t.muted)
         .child(name ?? ALL),
-      [{ ...row("all", ALL, null), line: true }, ...active().map((one) => row(one, one, one))],
-      { width: 210, tint: name && t.selected, tip: "Which project the pages and the Inbox show" },
+      [
+        { ...row("all", ALL, null), line: true },
+        ...lanes().flatMap(({ name, inside }) => [
+          row(name, name, name),
+          ...inside.map((one) => row(one, div().pl(16).truncate().text_color(t.muted).child(one), one)),
+        ]),
+      ],
+      { width: 210, tint: name && t.selected, tip: "What the pages and the Inbox show" },
     );
   }
 

@@ -2,12 +2,13 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { textButton } from "./shared/buttons.js";
 import { NEW, changedDot, unreadDot as dot } from "./shared/changed.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights, lit, shy } from "./shared/motion.js";
-import { inRepo } from "./shared/projects.js";
+import { inRepo, showOnly } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 import { GROUPS, groupOf, headColor, stateName } from "./shared/work-states.js";
 import { LEAD, REACH } from "./home-style.js";
@@ -154,3 +155,6 @@ export const pressable = (t, id, el, onClick) =>
       onClick(cx);
       cx.notify();
     });
+// What needs you in the lanes that aren't shown, a press from being so. Its dot is the one of what needs you, or it'd read as a footnote.
+export const awayButton = (t, id, says) =>
+  textButton(id, says, t, () => showOnly(null), div().size(8).flex_none().rounded_full().bg(t.needs), true);

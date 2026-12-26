@@ -8,7 +8,7 @@ import { CardParts } from "./shared/hover-card.js";
 import { TEXT } from "./shared/look.js";
 import { NO_FILL } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
-import { only } from "./shared/projects.js";
+import { isHere, only } from "./shared/projects.js";
 import { WEEKS, cardOf, countOf, strengths, weeksOf } from "./home-grid.js";
 import { weekIn } from "./home-repos.js";
 import { heading, section } from "./home-parts.js";
@@ -64,11 +64,16 @@ const dayCard = (t, { title, says, rows }) =>
     ],
   });
 
-// Of the project that's shown, or of all.
+// Of the lane or project that's shown, or of all.
 export const daysOf = ({ commits: { days } }) => {
   const name = only();
   return name
-    ? Object.fromEntries(Object.entries(days).map(([day, repos]) => [day, repos[name] ? { [name]: repos[name] } : {}]))
+    ? Object.fromEntries(
+        Object.entries(days).map(([day, repos]) => [
+          day,
+          Object.fromEntries(Object.entries(repos).filter(([repo]) => isHere(repo, name))),
+        ]),
+      )
     : days;
 };
 export const hasCommits = (view) => Boolean(view.commits) && weeksOf(daysOf(view), Date.now()).some(countOf);

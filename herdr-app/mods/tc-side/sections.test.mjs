@@ -9630,7 +9630,7 @@ test("what the switch holds back is there at the press that asks for it, with th
   side.inbox.showCard(true, cx);
   assert.match(side.inbox.answering.opened, /10/, "the card opens with a question that's shown");
   side.inbox.showCard(false, cx);
-  assert.equal(text(row("inbox-elsewhere")), "1 more in billing");
+  assert.equal(text(row("inbox-elsewhere")), "2 more in billing and Everyday");
   side.split.still.rests("lists", true, cx);
   row("inbox-list");
   press("inbox-elsewhere");
@@ -9674,24 +9674,19 @@ test("Decided has the shown project's last answers, though a busier one has seve
   assert.equal(rows().length, 1);
 });
 
-test("Decided counts what has no project only while Home shows it", async () => {
+test("Decided has what was decided in the lane shown, and in none of its projects under Everyday", async () => {
   const entries = () => [
       { id: "e1", kind: "decided", minutes: 5, by: "gone", ...answered("7", "a", "keep it", "b, drop it", null) },
     ],
     shared = {
-      "tc.projects": { active: ["shop", "billing"], of: {}, names: {}, spaces: {} },
-      "tc.projects.only": "shop",
+      "tc.projects": { active: ["shop", "billing"], of: {}, names: {}, spaces: {}, bare: ["Everyday"] },
+      "tc.projects.only": "Projects",
     };
   const { row } = await inbox({ ...OPENED, entries, shared }),
-    { LOOSE } = await loadMod("../shared/home-data.js"),
-    { tell } = await loadMod("../shared/tell.js"),
     says = () => text(row("section-decided"));
   assert.doesNotMatch(says(), /1 today/);
-  tell(LOOSE, "shop");
+  host.state.shared["tc.projects.only"] = "Everyday";
   assert.match(says(), /1 today/);
-  tell(LOOSE, "billing");
-  assert.doesNotMatch(says(), /1 today/, "for the project it was shown for alone");
-  tell(LOOSE, null);
 });
 
 test("each session at rest hears what's open for it, from HQ's board or its own doc, until it's answered", async () => {

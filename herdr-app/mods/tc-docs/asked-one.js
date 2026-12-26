@@ -17,7 +17,7 @@ import { PICTURE, linkLabels } from "./shared/request-links.js";
 import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
 import { ROW, TEXT } from "./shared/look.js";
-import { askIn, here, inProject } from "./shared/projects.js";
+import { askIn, here, placeOf } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 import {
   DID,
@@ -194,7 +194,7 @@ export function replyOf(ask, view, { its, project, check, waits, isTurn = false 
         stands,
         whom,
         app,
-        within: inProject(project),
+        within: placeOf(project),
         went,
         at,
         stuck: isTurn ? "turn" : stuckOf(view, by),
@@ -252,11 +252,7 @@ export function standsNow(ask, view, sessions) {
     whom,
     waits,
     who: whom ? [{ name: whom, app }] : [],
-    has: check
-      ? checkSays(check)
-      : whom
-        ? [whom, inProject(project)].filter(Boolean).join(" ")
-        : waits && capital(waits),
+    has: check ? checkSays(check) : whom ? [whom, placeOf(project)].filter(Boolean).join(" ") : waits && capital(waits),
   };
 }
 

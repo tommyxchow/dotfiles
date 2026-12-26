@@ -4,8 +4,23 @@ import assert from "node:assert/strict";
 import { host, loadMod } from "../../test/fake-host.mjs";
 
 const { projectsIn } = await loadMod("tc-side/projects.js");
-const { ONLY, PROJECTS, askIn, elsewhere, here, inRepo, only, projectIn, projectOf, usualIn, withProject } =
-  await loadMod("../shared/projects.js");
+const {
+  ONLY,
+  PROJECTS,
+  askIn,
+  elsewhere,
+  here,
+  inRepo,
+  isMany,
+  lanes,
+  leftOut,
+  only,
+  placeOf,
+  projectIn,
+  projectOf,
+  usualIn,
+  withProject,
+} = await loadMod("../shared/projects.js");
 
 const NOW = new Date(2026, 11, 23, 13).getTime(),
   HOURS = 3_600_000;
@@ -77,14 +92,17 @@ test("a project whose session closed today is still on the go, and yesterday's i
   assert.deepEqual([found.names.rss, found.names["nav-menu"]], ["blog", "site"]);
 });
 
-const sharing = (active, only = null) =>
+const sharing = (active, only = null, more = {}) =>
   host.reset({
-    shared: { [PROJECTS]: { active, of: { t1: "billing" }, names: { rss: "blog" }, spaces: {} }, [ONLY]: only },
+    shared: {
+      [PROJECTS]: { active, of: { t1: "billing" }, names: { rss: "blog" }, spaces: {}, ...more },
+      [ONLY]: only,
+    },
   });
 const rows = [{ project: "shop" }, { project: "billing" }, { project: "blog" }, { project: "blog" }, { project: null }],
   of = (row) => row.project;
 
-test("a row says its project only while there's more than one and all of them show", () => {
+test("a row says its project only while there's more than one in what shows", () => {
   sharing(["shop"]);
   assert.equal(withProject("nav", "shop"), "nav");
   sharing(["shop", "billing"]);
@@ -98,14 +116,118 @@ test("a row says its project only while there's more than one and all of them sh
   assert.equal(withProject("resend", "customer-email-verification-service"), "resend in customer…service");
 });
 
-test("one project shows its own rows and those of no known project, and counts the rest", () => {
-  sharing(["shop", "billing", "blog"], "shop");
-  assert.deepEqual(here(rows, of).map(of), ["shop", null]);
-  assert.equal(elsewhere(rows, of), "3 more in billing and blog");
+test("one project shows its own rows, a lane those of its projects, and each counts the rest", () => {
+  const all = ["shop", "billing", "blog", "dotfiles"],
+    bare = ["Everyday"],
+    show = (only) => (sharing(all, only, { bare }), here([...rows, { project: "dotfiles" }], of).map(of));
+  assert.deepEqual(show("shop"), ["shop"]);
+  assert.equal(elsewhere(rows, of), "4 more in 3 other places");
+  assert.equal(elsewhere(rows.slice(0, 4), of), "3 more in billing and blog");
   assert.equal(elsewhere(rows.slice(1, 4), of), "3 in billing and blog", "with nothing else listed");
-  sharing(["shop", "billing", "blog"]);
-  assert.equal(here(rows, of).length, 5);
+  assert.deepEqual(show("Projects"), ["shop", "billing", "blog", "blog"]);
+  assert.equal(elsewhere(rows, of), "1 more in Everyday");
+  assert.equal(
+    elsewhere([...rows, { project: "dotfiles" }], of),
+    "2 more in Everyday and Setup",
+    "another lane's by the lane",
+  );
+  assert.deepEqual(show("Everyday"), [null]);
+  assert.deepEqual(show("Setup"), ["dotfiles"]);
+  assert.deepEqual([show("dotfiles"), only()], [["dotfiles"], "Setup"], "a lane's only project goes by the lane");
+  assert.equal(show(null).length, 6);
   assert.equal(elsewhere(rows, of), null);
+});
+
+test("a lane of several says which project a row is from, and what has none says Everyday where it's mixed in", () => {
+  const all = ["shop", "billing", "dotfiles"],
+    bare = ["Everyday"];
+  sharing(all, "Projects", { bare });
+  assert.equal(withProject("nav", "shop"), "nav in shop");
+  sharing(all, "Setup", { bare });
+  assert.equal(withProject("theme", "dotfiles"), "theme");
+  assert.equal(placeOf("dotfiles", true), "in dotfiles", "in a list the switch leaves whole");
+  sharing(all, "Everyday", { bare });
+  assert.deepEqual([placeOf(null), leftOut(null, false, "shop")], ["", ""]);
+  sharing(all, null, { bare });
+  assert.equal(placeOf(null), "in Everyday");
+  assert.equal(leftOut(null, false, "shop"), "in Everyday", "for resting on it, or it'd pass for one in shop");
+});
+
+test("the lanes are those with something in them, by this computer's own lists too", () => {
+  sharing(["shop", "ledger", "dotfiles"], "Work", { own: { Work: ["ledger"] } });
+  assert.deepEqual(
+    lanes().map(({ name, projects, inside }) => [name, projects, inside]),
+    [
+      ["Setup", ["dotfiles"], []],
+      ["Projects", ["shop"], ["shop"]],
+      ["Work", ["ledger"], ["ledger"]], // The lane alone wouldn't say which.
+    ],
+  );
+  assert.deepEqual(here([{ project: "shop" }, { project: "ledger" }], of).map(of), ["ledger"]);
+  sharing(["shop"], "Everyday", { bare: ["Everyday"] });
+  assert.deepEqual([isMany(), only()], [true, "Everyday"]);
+  sharing(["shop"], "Everyday");
+  assert.deepEqual([isMany(), only()], [false, null], "with nothing in it any more it's let go of");
+});
+
+test("what's on the go also has what was asked for, and Everyday has what's in no project", () => {
+  const found = (more) => {
+      const { active, bare } = projectsIn({ ...base, agents: [agent("nav", tree("shop", "nav"))], ...more }, NOW);
+      return [active, bare];
+    },
+    ask = (more) => ({ stands: "next", at: NOW, went: null, links: [], by: "", ...more }),
+    one = [["shop"], []];
+  assert.deepEqual(found({}), one);
+  assert.deepEqual(found({ asks: [ask({ project: "blog" })] }), [["shop", "blog"], []]);
+  assert.deepEqual(found({ asks: [ask({ by: "nav" })] }), one);
+  assert.deepEqual(found({ asks: [ask({})] }), [["shop"], ["Everyday"]]);
+  assert.deepEqual(found({ asks: [ask({ project: "Projects" })] }), [["shop"], ["Projects"]]);
+  const went = (hours) => ask({ stands: "done", went: NOW - hours * HOURS });
+  assert.deepEqual(found({ asks: [went(1)] }), [["shop"], ["Everyday"]]);
+  assert.deepEqual(found({ asks: [went(30)] }), one, "but not for one that was over yesterday");
+  const entry = (by, repo = null) => ({ by, repo, at: NOW });
+  assert.deepEqual(found({ entries: [entry("old")] }), [["shop"], ["Everyday"]]);
+  assert.deepEqual(
+    found({ entries: [entry("nav"), entry("hq")] }),
+    one,
+    "a session known elsewhere, and HQ, say nothing",
+  );
+  assert.deepEqual(found({ entries: [entry("rss"), entry("rss", "blog")] }), [["shop", "blog"], []]);
+  assert.deepEqual(found({ agents: [agent("usb", "C:/Users/me")] }), [[], ["Everyday"]]);
+});
+
+test("a link counts only to a repo that's known here, so someone else's is no project of yours", () => {
+  const to = (repo) => ({ stands: "next", went: null, by: "hq", links: [`https://github.com/x/${repo}/issues/1`] }),
+    at = (repo, more = {}) => {
+      const found = projectsIn(
+        { ...base, agents: [agent("nav", tree("shop", "nav"))], asks: [to(repo)], ...more },
+        NOW,
+      );
+      host.reset({ shared: { [PROJECTS]: found } });
+      return [found.active, found.bare, askIn(to(repo))];
+    };
+  assert.deepEqual(at("table"), [["shop"], ["Everyday"], null]);
+  assert.deepEqual(at("Shop"), [["shop"], [], "shop"]);
+  const old = [{ by: "hq", repo: "blog", at: NOW - 90 * HOURS }];
+  assert.deepEqual(at("blog", { entries: old }), [["shop", "blog"], [], "blog"]);
+  assert.deepEqual(at("ledger", { own: { Work: ["ledger"] } }), [["shop", "ledger"], [], "ledger"]);
+});
+
+test("what's in no project is said as Everyday beside a project that was put there", () => {
+  sharing(["notes", "shop"], "notes", { own: { Everyday: ["notes"] }, bare: ["Everyday"] });
+  const each = (project) => project;
+  assert.equal(elsewhere(["notes", null], each), "1 more in Everyday");
+  assert.equal(elsewhere([null, "shop"], each), "2 in Everyday and Projects");
+});
+
+test("a session can be called anything", () => {
+  for (const by of ["constructor", "__proto__", "toString"]) {
+    const asks = [{ stands: "next", went: null, links: [], by }];
+    const { bare } = projectsIn({ ...base, agents: [], asks }, NOW);
+    assert.deepEqual(bare, ["Everyday"], by);
+    sharing(["shop"]);
+    assert.equal(projectOf({ name: by }), null);
+  }
 });
 
 test("one that's no longer on the go is let go of, so nothing stays hidden with no switch to bring it back", () => {

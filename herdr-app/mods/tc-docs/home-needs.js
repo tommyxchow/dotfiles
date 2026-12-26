@@ -25,14 +25,14 @@ import { tipOn } from "./shared/tip.js";
 import { count, day } from "./shared/format.js";
 import { HOME_ANSWERS, heardOf } from "./shared/home-data.js";
 import { tell, told, toldKept } from "./shared/tell.js";
-import { CHECK, HIDDEN, goTo } from "./home-parts.js";
+import { CHECK, HIDDEN, awayButton, goTo } from "./home-parts.js";
 import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, REACH, SMALL } from "./home-style.js";
 import { numbers } from "./home-numbers.js";
 import { questionsIn } from "./questions.js";
 import { DOC_LIST, NEEDS_DOCS, isDealtWith } from "./shared/docs-page.js";
 import { capital, flat, named, shownLetter } from "./shared/decision.js";
 import { answersTo } from "./shared/doc-answers.js";
-import { elsewhere, here as kept, inOnly, noneHere, placeOf, showOnly } from "./shared/projects.js";
+import { elsewhere, here as kept, inOnly, noneHere, placeOf } from "./shared/projects.js";
 
 // The list of cards that fold away, by a name of its own, since the Docs list has one too.
 export const LEAVING = "home-needs";
@@ -713,7 +713,8 @@ export function needs(t, view, cx) {
           view.toReview,
           needs?.quiet?.kind === "wrong" ? "wrong" : "blocked",
         );
-  const away = elsewhere([...(needs?.items ?? []), ...(needs?.requests ?? [])], ({ project }) => project),
+  const asking = [...(needs?.items ?? []), ...(needs?.requests ?? [])].map(({ project }) => project),
+    away = elsewhere([...asking, ...view.reviewsIn], (project) => project),
     mine = kept(needs?.items ?? [], (item) => item.project),
     keys = (view.asks.keys = keyed(mine, view.asks.keys)),
     items = mine.map((item) => ({ ...item, key: keys.get(item.id).key })),
@@ -941,21 +942,7 @@ export function needs(t, view, cx) {
             ),
           )
           .when(Boolean(away), (row) =>
-            row.child(
-              ((link) => (more === null ? hung(link) : link))(
-                textButton(
-                  "needs-elsewhere",
-                  away,
-                  t,
-                  (cx) => {
-                    showOnly(null);
-                    cx.notify();
-                  },
-                  null,
-                  true,
-                ),
-              ),
-            ),
+            row.child(((link) => (more === null ? hung(link) : link))(awayButton(t, "needs-elsewhere", away))),
           ),
       ),
     )

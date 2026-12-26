@@ -34,6 +34,7 @@ import { appsIn } from "./harness.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { offersCopy } from "./open-menu.js";
 import { isOtherAddress, isWhole, openOrSay, partsOf, pathIn } from "./open-file.js";
+import { LANES_FILE, lanesFrom } from "./lanes.js";
 import { OUT_GAP, isOut, isWeb, openOut, outArrow, outAtEnd } from "./outward.js";
 import { copyButton, withButton } from "./page.js";
 import { pretty } from "./pretty.js";
@@ -343,6 +344,7 @@ export class ActivityLog extends LogReader {
     this.closes = []; // Each session's closing messages, which say when it was at work.
     this.links = undefined; // What it says of links to GitHub, by their key (links.js), once it's read.
     this.apps = appsIn([]);
+    this.own = {}; // This computer's own lists of which project is in which lane.
     this.more = false; // Whether there are days it hasn't read, and midnight the first one it has starts at.
     this.since = undefined;
     this.ready = false;
@@ -361,6 +363,12 @@ export class ActivityLog extends LogReader {
       asked = this.days,
       said = await this.said(cx, !this.ready || asked !== this.shownDays), // Not all that's asked for is on screen.
       { entries } = said;
+    // One that can't be read, as while a hand edits it, leaves the last ones.
+    const own = lanesFrom((await textOf(LANES_FILE)) ?? "{}") ?? this.own;
+    if (JSON.stringify(own) !== JSON.stringify(this.own)) {
+      this.own = own;
+      cx.notify();
+    }
     if (turn >= (this.shown ?? 0)) this.shownDays = asked;
     if (this.shown && this.more === said.more && this.told === said.told && (await this.alike(entries, cx))) return;
     // The headlines a screen can show are there before its rows are, and the rest follow (gist.js).

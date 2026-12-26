@@ -93,10 +93,9 @@ import {
   elsewhere,
   here,
   inProject,
-  isElsewhere,
+  isHere,
   isMany,
   only,
-  ours,
   projectIn,
   projectOf,
   showOnly,
@@ -117,7 +116,7 @@ import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day } from "./shared/format.js";
 import { apart, sectionLine } from "./shared/gaps.js";
-import { HOME_ANSWERS, LOOSE, PRESS_LASTS, SEND_LASTS, STOPPED } from "./shared/home-data.js";
+import { HOME_ANSWERS, PRESS_LASTS, SEND_LASTS, STOPPED } from "./shared/home-data.js";
 import { MARKS } from "./shared/work-states.js";
 import { isAway, isByItself, sayAway } from "./shared/tell-outside.js";
 import { tell, told, toldKept } from "./shared/tell.js";
@@ -985,7 +984,7 @@ export class Inbox {
 
   openAsk({ group, ask }, cx) {
     this.sessions = this.agents(); // A row can be pressed before this has drawn.
-    if (isElsewhere(this.projectOf({ ask }))) showOnly(null); // The switch kept it out of the list.
+    if (!isHere(this.projectOf({ ask }))) showOnly(null); // The switch kept it out of the list.
     this.answering.opened = idOf(group, ask);
     this.reveal = rowOf(group, ask);
     localStorage.setItem(FOLDED, "false");
@@ -1874,8 +1873,7 @@ export class Inbox {
     this.laid = laid;
     return rows;
   }
-  // Today's, since the list ends at the last few and its own count would never change. It's Home's number, so it leaves out what no project
-  // is known for until Home shows that, though the list has it.
+  // Today's, since the list ends at the last few and its own count would never change.
   pastHeading(t, width, inCard = false) {
     const { card } = this,
       open = inCard ? card.look : this.looking();
@@ -1890,7 +1888,7 @@ export class Inbox {
       cx.notify();
     };
     return dayHeading(t, "decided", DECIDED, {
-      today: ours(decidedOn(this.allDecided), projectIn, Boolean(only()) && told(LOOSE) === only()).length,
+      today: here(decidedOn(this.allDecided), projectIn).length,
       note: this.goingSays(),
       width,
       closed: !open,
@@ -2397,6 +2395,7 @@ export class Inbox {
       .rounded(lookOf(t).corner)
       .cursor_pointer()
       .text_color(t.muted)
+      .gap(6)
       .map(lights(t, "inbox-elsewhere"))
       .hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => {
@@ -2404,6 +2403,7 @@ export class Inbox {
         showOnly(null);
         cx.notify();
       })
+      .child(this.start(t, "elsewhere", h_flex().w(ICON).justify_center().child(needsDot(t)), false))
       .child(line(says));
   }
   // What Decided has for this draw.

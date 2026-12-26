@@ -9,7 +9,7 @@ import { figures } from "./shared/figures.js";
 import { day, daysAgo, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, TEXT } from "./shared/look.js";
-import { active, isMany, projectOf, spaceOf } from "./shared/projects.js";
+import { isMany, laneOf, lanes, projectOf, spaceOf } from "./shared/projects.js";
 import { stateMark } from "./shared/work-states.js";
 import { OUT_PX, isOut, isWeb, openOut, outArrow } from "./shared/outward.js";
 import { LINE, LINE_PAD, heading, line, rows, section } from "./home-parts.js";
@@ -44,20 +44,25 @@ export function reposIn(days, pushes, now) {
     .sort((a, b) => b.commits - a.commits || (b.push?.at ?? 0) - (a.push?.at ?? 0));
 }
 
-// Every project on the go, those with the most commits first, so the one you're on stays at the top.
-export function projectsIn(days, pushes, needs, agents, now) {
+// Every lane with something in it, as the switch has them, each with its projects under it, those with the most commits first. A lane that's
+// one project is that one's row by the lane's name.
+export function lanesNow(days, pushes, needs, agents, now) {
   const week = weekIn(days, now),
-    many = (list, of, project) => list.filter((one) => of(one) === project).length,
     working = agents.filter(({ state }) => state === "working");
-  return active()
-    .map((repo) => ({
-      repo,
-      commits: week.get(repo) ?? 0,
-      needs: many(needs, (item) => item.project, repo),
-      working: many(working, projectOf, repo),
-      push: pushes.get(repo) ?? null,
-    }))
-    .sort((a, b) => b.commits - a.commits);
+  const row = (name, isIts, repo = null) => ({
+    name,
+    repo,
+    commits: week.get(repo) ?? 0,
+    needs: needs.filter((item) => isIts(item.project)).length,
+    working: working.filter((agent) => isIts(projectOf(agent))).length,
+    push: pushes.get(repo) ?? null,
+  });
+  return lanes().flatMap(({ name, projects, inside }) => [
+    row(name, (project) => laneOf(project) === name, projects.length === 1 && !inside.length ? projects[0] : null),
+    ...inside
+      .map((repo) => ({ ...row(repo, (project) => project === repo, repo), isInside: true }))
+      .sort((a, b) => b.commits - a.commits),
+  ]);
 }
 // How wide the last push is for these, and its name and one of them drawn. Its mark stands first, in one place on every row, so the times start in one
 // line too, whatever they say.
@@ -71,10 +76,10 @@ function pushes(all) {
     cell = () => h_flex().w(px).flex_none().gap(MARK_GAP).items_center();
   return {
     named: () => cell().child(PUSH),
-    cell: (t, { repo, push }) =>
+    cell: (t, { repo, name = repo, push }) =>
       cell()
-        .id(`ci-${repo}`)
-        .map(tipOn(t, `ci-${repo}`, ciTip(t, push)))
+        .id(`ci-${name}`)
+        .map(tipOn(t, `ci-${name}`, ciTip(t, push)))
         .children(
           push
             ? [
@@ -88,18 +93,13 @@ function pushes(all) {
   };
 }
 function projects(view) {
-  const all = projectsIn(
-    view.commits?.days ?? {},
-    view.log.pushes,
-    view.needs?.items ?? [],
-    view.team ?? [],
-    Date.now(),
-  );
+  const { items = [], requests = [] } = view.needs ?? {}, // As the page's headline counts them.
+    all = lanesNow(view.commits?.days ?? {}, view.log.pushes, [...items, ...requests], view.team ?? [], Date.now());
   const columns = [
       { name: "Needs you", of: ({ needs }) => needs, color: "foreground" },
       { name: "Working", of: ({ working }) => working, color: "muted" },
     ].map((one) => ({ ...one, px: 2 + textPx(one.name, SMALL) })),
-    ci = pushes(all);
+    ci = all.some(({ push }) => push) && pushes(all);
   const leaves = ({ repo, push }) => !spaceOf(repo) && isOut(push?.link),
     out = all.some(leaves);
   const cell = (px) => h_flex().w(px).flex_none().justify_end().items_center();
@@ -112,17 +112,17 @@ function projects(view) {
       .text_color(t.dim)
       .child(div().flex_1())
       .children(columns.map(({ name, px }) => cell(px).child(name)))
-      .child(ci.named())
+      .children(ci ? [ci.named()] : [])
       .children(outCell(t, out, false));
     return section(
       "repos",
-      heading(t, "repos", "Projects"),
+      heading(t, "repos", "Where things stand"),
       rows(
         LINE_PAD,
         named,
         ...all.map((one) => {
-          const { repo, push } = one,
-            id = `project-${repo}`,
+          const { name, repo, push, isInside = false } = one,
+            id = `project-${name}`,
             space = spaceOf(repo),
             go = space
               ? () => run("space.select", { id: space })
@@ -130,6 +130,7 @@ function projects(view) {
                 ? (cx) => openOut(push.link, cx)
                 : null;
           return (go ? line(t, id, go).gap(GAP) : h_flex().id(id).h(LINE).flex_none().gap(GAP).items_center())
+            .children(isInside ? [div()] : []) // In from its lane by the row's own gap.
             .child(
               div()
                 .id(`name-${id}`)
@@ -137,18 +138,19 @@ function projects(view) {
                 .min_w(0)
                 .truncate()
                 .text_ellipsis_middle()
-                .map(tipOn(t, `name-${id}`, repo, { cut: TEXT }))
-                .text_color(t.foreground)
-                .child(repo),
+                .map(tipOn(t, `name-${id}`, name, { cut: TEXT }))
+                .text_color(isInside ? t.muted : t.foreground)
+                .child(name),
             )
             .children(
-              columns.map(({ of, color, px }) =>
-                cell(px)
+              // The first is only as wide as its number, so a name has the room under that column's heading.
+              columns.map(({ of, color, px }, i) =>
+                (i ? cell(px) : h_flex().flex_none())
                   .text_color(t[color])
                   .children(of(one) ? [figures(String(of(one)), TEXT)] : []),
               ),
             )
-            .child(ci.cell(t, one))
+            .children(ci ? [ci.cell(t, one)] : [])
             .children(outCell(t, out, leaves(one)));
         }),
       ),

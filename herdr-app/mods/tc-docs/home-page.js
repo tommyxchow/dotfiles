@@ -26,7 +26,7 @@ import { Pictures } from "./home-pictures.js";
 import { QuestionPictures } from "./question-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
 import { LEAVING, SETTLES, agentsLine, needs, headlineOf } from "./home-needs.js";
-import { HIDDEN } from "./home-parts.js";
+import { awayButton, HIDDEN } from "./home-parts.js";
 import { repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
 import { HomeSkeleton, isLate } from "./home-skeleton.js";
@@ -36,11 +36,11 @@ import { commits, daysOf, hasCommits } from "./home-side.js";
 import { wrong } from "./home-wrong.js";
 import { HomeRings } from "./home-rings.js";
 import { LEAD, SECTION, SECTION_SHORT, alone, layoutOf } from "./home-style.js";
-import { switchPx, switcher, textButton } from "./shared/buttons.js";
+import { hung, switchPx, switcher } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
 import { dayFacts } from "./shared/day-facts.js";
 import { KEEP_DAYS, dayOf, uncarded } from "./shared/activity.js";
-import { HOME_ANSWERS, LOOSE, NEEDS, STALE_MS, WORK, homeData, sayingNow, saysNow } from "./shared/home-data.js";
+import { HOME_ANSWERS, NEEDS, STALE_MS, WORK, homeData, sayingNow, saysNow } from "./shared/home-data.js";
 import { isInBox } from "./shared/keep-typing.js";
 import { quiets, tell, told, wake } from "./shared/tell.js";
 import { Pressed } from "./answer-rows.js";
@@ -52,22 +52,20 @@ import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { NEXT } from "./shared/motion.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { oneRead } from "./shared/one-read.js";
 import { SIDEBAR, expanded, findNode } from "./shared/sidebar.js";
 import {
+  elsewhere,
   inOnly,
+  isHere,
   isMany,
-  isOurs,
+  here,
   namesKey,
   only,
-  ours as oursOf,
   askIn,
   projectIn,
   projectOf,
   showOnly,
-  unplaced,
   usualIn,
-  withNone,
 } from "./shared/projects.js";
 import { Round, RowViews } from "./shared/row-views.js";
 import { changeKey } from "./shared/changed.js";
@@ -170,14 +168,14 @@ let scoped = null;
 const asksYou = ({ stands }) => stands === "needs-you";
 // What you asked for, without what a card at the top already asks you, so it's there once. While the sidebar hasn't said, it's all there, and
 // so is one whose card is another project's than the one shown, which the headline then counts too.
-function withoutCards(asks, needs, isShown) {
+function withoutCards(asks, needs) {
   if (!needs?.carded?.length || needs.stale) return { requests: asks, needs };
   const project = only(),
     carded = asks.filter((ask) => asksYou(ask) && needs.carded.includes(ask.number)),
-    here = project && needs.items.filter((item) => isShown(item.project) || !item.project),
+    those = project && here(needs.items, (item) => item.project),
     // One no card is about at all was just answered.
-    gone = here && new Set(uncarded(carded, needs.items)),
-    away = here ? uncarded(carded, here).filter((ask) => !gone.has(ask)) : [];
+    gone = those && new Set(uncarded(carded, needs.items)),
+    away = those ? uncarded(carded, those).filter((ask) => !gone.has(ask)) : [];
   return {
     requests: asks.filter((ask) => !carded.includes(ask) || away.includes(ask)),
     needs: away.length ? { ...needs, requests: [...(needs.requests ?? []), ...away.map(() => ({ project }))] } : needs,
@@ -188,39 +186,20 @@ const workIn = ({ url, address, by }) => {
   const repo = /github[^/]*\/[^/]+\/([^/]+)\/pull\//.exec(url ?? "")?.[1];
   return projectIn({ repo }) ?? projectOf({ address, name: by?.[0] });
 };
-// A list as the project shown has it. One that needs you shows with no project known too, and says so.
-function shownIn(list, projectOf, loose, needsYou) {
-  const shown = only();
-  if (!shown) return list;
-  return oneRead(() =>
-    list.filter((one) => {
-      const project = projectOf(one);
-      return isOurs(project, loose, shown) || (!project && needsYou(one));
-    }),
-  );
-}
-function logHere(log, loose) {
+function logHere(log) {
   const name = only();
   if (!name) return log;
   const names = namesKey(); // Who's in it can change with neither.
-  if (
-    scoped?.name !== name ||
-    scoped.loose !== loose ||
-    scoped.names !== names ||
-    scoped.entries !== log.entries ||
-    scoped.asks !== log.asks
-  )
+  if (scoped?.name !== name || scoped.names !== names || scoped.entries !== log.entries || scoped.asks !== log.asks)
     scoped = {
       name,
-      loose,
       names,
       entries: log.entries,
       asks: log.asks,
-      none: unplaced(log.entries, projectIn).length > 0 || unplaced(log.asks, askIn).some((ask) => !asksYou(ask)),
       log: Object.create(log, {
-        entries: { value: oursOf(log.entries, projectIn, loose) },
-        asks: { value: shownIn(log.asks, askIn, loose, asksYou) },
-        decisions: { value: oursOf(log.decisions, projectIn, loose) },
+        entries: { value: here(log.entries, projectIn) },
+        asks: { value: here(log.asks, askIn) },
+        decisions: { value: here(log.decisions, projectIn) },
       }),
     };
   return scoped.log;
@@ -306,7 +285,7 @@ export class HomePage {
       [...new Set([...OWN.keys(), ...APART.keys(), ...Object.values(SECTIONS).flat()])]
         .map((part) => part.name)
         .concat(SECTIONS.side.map(wideName), ON_AGENTS)
-        .concat([HOME, AGENTS].flatMap((id) => [`bar-${id}`, `unplaced-${id}`])),
+        .concat([HOME, AGENTS].map((id) => `bar-${id}`)),
     );
     if (cx) this.views.ahead(cx); // So each part has a draw of its own from the first one on.
     this.rings = new HomeRings((then) => this.onPage(then));
@@ -349,7 +328,6 @@ export class HomePage {
       where: () => ({ page: HOME }),
     });
     this.allNeeds = false;
-    this.looseIn = told(LOOSE) ?? null; // As it was before an update, since the sidebar still counts by it.
     // Your requests: the groups you opened or closed yourself, the numbers of the requests unfolded, and of those whose long answer shows whole.
     // `copied` is the one whose words were just copied, and `settled` those you let go or marked as done here.
     this.list = {
@@ -516,7 +494,7 @@ export class HomePage {
     this.reaching = true;
     const { log, list } = this,
       look = this.looked.it?.since,
-      line = () => timelineOf(logHere(log, false).asks, list.way, look, Date.now(), this.knownFrom),
+      line = () => timelineOf(logHere(log).asks, list.way, look, Date.now(), this.knownFrom),
       listed = () => line().days.reduce((sum, { asks }) => sum + asks.length, line().left),
       had = listed();
     cx.spawn(async (cx) => {
@@ -580,7 +558,7 @@ export class HomePage {
   }
   unfold(ask, aim, cx, goes) {
     // The project you look at may not be the one it's of.
-    if (only() && askIn(ask) !== only()) showOnly(null);
+    if (!isHere(askIn(ask))) showOnly(null);
     const as = this.viewFor(ask);
     this.lent = as === this.viewAs() ? null : { as, at: Date.now() };
     // What was held under the pointer may not have it.
@@ -673,14 +651,14 @@ export class HomePage {
     if (!this.log.ready || (reads && !(commits && agents) && now - this.awake < AWAKE_MS)) return null;
     // Of the project that's shown, as every count on the page is.
     const name = only(),
-      loose = Boolean(name) && this.looseIn === name,
-      { entries, decisions, asks } = logHere(this.log, loose);
-    if (commits && (this.counts?.from !== commits.days || this.counts.name !== name))
-      this.counts = { from: commits.days, name, days: daysOf({ commits }) };
+      { entries, decisions, asks } = logHere(this.log);
+    const key = `${name} ${namesKey()}`; // A project can go to another lane too.
+    if (commits && (this.counts?.from !== commits.days || this.counts.key !== key))
+      this.counts = { from: commits.days, key, days: daysOf({ commits }) };
     return (this.dayFacts ??= dayFacts())(
       {
         commits: commits && { ...commits, days: this.counts.days },
-        agents: agents && shownIn(agents, projectOf, loose, () => false),
+        agents: agents && here(agents, projectOf),
         elsewhere: Boolean(name),
         ...{ entries, decisions, asks, windows: this.data.windows(now) },
       },
@@ -897,6 +875,9 @@ export class HomePage {
         ? HIDDEN
         : agentsLine({ ...work, agents: view.ours(work.agents) }, true) ||
           `No agents are running${inOnly()}.${only() ? "" : " Each one you start shows here."}`;
+    // One that waits on you is never out of sight without a word, whichever lane is shown.
+    const stuck = view.team.filter(({ state }) => state === "blocked"),
+      away = elsewhere(stuck, projectOf);
     const both = textPx("Agents", at.headline) + 24 + switchPx(VIEWS.map((one) => one.label)),
       fits = both + 18 + textPx(stands, LEAD) <= room,
       beside = this.rest.keep("agents-beside", fits, room),
@@ -937,6 +918,19 @@ export class HomePage {
               }),
             ),
           ),
+      )
+      .when(Boolean(away), (page) =>
+        page.child(
+          h_flex().child(
+            hung(
+              awayButton(
+                t,
+                "agents-elsewhere",
+                `${away} ${here(stuck, projectOf).length === stuck.length - 1 ? "needs" : "need"} you`,
+              ),
+            ),
+          ),
+        ),
       )
       .child(
         v_flex()
@@ -996,25 +990,14 @@ export class HomePage {
       beside = new Set(sidebarOpen() ? (kept ?? work)?.listed : []),
       unlisted = (rows) => rows.filter(({ id }) => !beside.has(id)),
       crew = crewOf(work, kept?.agents, kept ? kept.needs : this.fresh(NEEDS, now)?.items),
-      loose = Boolean(only()) && this.looseIn === only(),
-      onlyOne = only(),
-      isShown = (project) => isOurs(project, loose, onlyOne),
-      isStuck = (agent) => agent.state === "blocked",
-      ours = (agents) => shownIn(agents, projectOf, loose, isStuck),
-      reviews = shownIn(kept?.reviews ?? work?.reviews ?? [], workIn, loose, () => true), // Each waits for you.
+      ours = (agents) => here(agents, projectOf),
+      reviews = here(kept?.reviews ?? work?.reviews ?? [], workIn),
       unowned = unlisted(kept?.loose ?? work?.loose ?? []),
-      log = logHere(this.log, loose),
+      log = logHere(this.log),
       needs = this.fresh(NEEDS, now);
     lap("who works and what needs you");
-    // Home's line has no number, since agents, work and docs would be counted together.
-    const none =
-        unplaced(id === HOME ? crew.busy : crew.all, projectOf).filter((agent) => !isStuck(agent)).length +
-        unplaced(unowned, workIn).length,
-      anyNone = none > 0 || (id === HOME && Boolean(only()) && scoped.none),
-      what = id === HOME ? "what has no project" : loose ? `the ${withNone(none)}` : withNone(none);
-    lap("what has no project");
     const told = {
-      ...withoutCards(log.asks, needs, isShown),
+      ...withoutCards(log.asks, needs),
       ...(shown === TIMELINE && { requests: log.asks }), // Everything you asked, also what a card asks.
     };
     this.requests = told.requests; // As they are now, whatever is held under the pointer.
@@ -1031,6 +1014,7 @@ export class HomePage {
       work,
       reviews: unlisted(reviews),
       toReview: reviews.length,
+      reviewsIn: (kept?.reviews ?? work?.reviews ?? []).map(workIn), // Of all of them, for what's said of the lanes that aren't shown.
       crew: {
         all: ours(crew.all),
         was: ours(crew.was),
@@ -1041,11 +1025,10 @@ export class HomePage {
       },
       team: crew.all,
       usual: usualIn(this, id, ours(crew.all).map(projectOf)),
-      scope: `${only() ?? ""} ${loose}`, // What's held under the pointer is held only for the same projects.
-      isShown,
+      scope: only() ?? "", // What's held under the pointer is held only for the same projects.
       drawsAgents: SECTIONS.main.includes(agents) && ours(crew.busy).length > 0,
       ours,
-      loose: oursOf(unowned, workIn, loose),
+      loose: here(unowned, workIn),
       log,
       docs,
       commits: data.commits,
@@ -1144,33 +1127,7 @@ export class HomePage {
                   .pb(64)
                   .on_mouse_move((_e, cx) => this.holdRows(cx, id))
                   .on_hover((over, cx) => (over ? this.holdRows(cx, id) : this.freeRows(cx, id)))
-                  .child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx))
-                  .when(anyNone, (e) =>
-                    e.child(
-                      this.views.row(t, `unplaced-${id}`, (t) =>
-                        h_flex()
-                          .pt(SECTION)
-                          .ml(-10) // So its words start at the column's edge.
-                          .child(
-                            textButton(
-                              "page-unplaced",
-                              loose ? `Hide ${what}` : id === HOME ? `Show ${what}` : what,
-                              t,
-                              () => {
-                                this.looseIn = loose ? null : only();
-                                if (id === HOME) {
-                                  tell(LOOSE, this.looseIn, { quiet: true });
-                                  wake(LOOSE);
-                                }
-                                this.onPage(() => {});
-                              },
-                              null,
-                              true,
-                            ),
-                          ),
-                      ),
-                    ),
-                  ),
+                  .child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)),
               ),
           ),
       )

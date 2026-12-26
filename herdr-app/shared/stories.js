@@ -7,7 +7,6 @@ import { sameQuestion } from "./answer-text.js";
 import { askersOf, capital, flat, isHq, isShared, isTheirs, pickedByTitle, toldIn } from "./decision.js";
 import { count } from "./format.js";
 import { isStatus } from "./gist.js";
-import { linkedIn } from "./lanes.js";
 import { areaName } from "./shipped.js";
 import { shippedAs } from "./short-title.js";
 
@@ -269,24 +268,24 @@ function done(steps) {
     if (step.done) return step.value;
   }
 }
-// The project a request says it's for, or that its links do.
-const saidOf = (ask) => ask.project || linkedIn(ask);
 export function* storiesBy({
   entries,
   asks = [],
   decisions: known = null,
   since = null,
   projectOf = ({ repo }) => repo,
+  askIn = ({ project }) => project,
 }) {
   const stories = new Map();
-  // The one it goes in: of its project where that's known, else the one its session was in nearest to then.
-  const storyOf = (key, at, by, project = null) => {
+  // The one it goes in: of its project where that's known, else the one its session was in nearest to then, and where that has none `guess`'s.
+  const storyOf = (key, at, by, project = null, guess = null) => {
     const day = dayOf(at),
       id = `${day}/${key}`,
       all = stories.get(id) ?? stories.set(id, []).get(id);
     let story = project
       ? (all.find((one) => one.project === project) ?? all.find((one) => !one.project))
       : all.toSorted((a, b) => awayFrom(a, at) - awayFrom(b, at))[0];
+    if (!project && guess && !story?.project) return storyOf(key, at, by, guess);
     if (!story) {
       story = { id, day, by, project, entries: [], asks: [], decisions: [] };
       all.push(story);
@@ -315,13 +314,14 @@ export function* storiesBy({
   for (const ask of asks.filter(({ stands }) => FINISHED.includes(stands))) {
     outcome(ask.more);
     yield;
-    const said = saidOf(ask),
-      place = said && (projectOf({ repo: said }) || said),
+    // One that says no project goes by its session's work first, and only then by its links, as the pages have it (projects.js).
+    const guess = askIn(ask) || null,
+      place = ask.project ? guess || ask.project : null,
       its = shipped.get(ask.by) ?? [],
       near = shipFor(ask, place ? its.filter((one) => (projectOf(one) || place) === place) : its);
     const story = near
       ? storyIn.get(near)
-      : storyOf(isHq(ask.by) ? ask.id : ask.by, ask.went, isHq(ask.by) ? "" : ask.by, place);
+      : storyOf(isHq(ask.by) ? ask.id : ask.by, ask.went, isHq(ask.by) ? "" : ask.by, place, guess);
     story.asks.push(ask);
   }
   const all = [],
@@ -416,8 +416,8 @@ function told(story) {
       : (ship?.kind ?? (asks.length ? (went.length ? "shipped" : "done") : first ? "decided" : entries[0].kind)),
     repo:
       [...entries, ...decisions.flatMap((one) => one.entries)].find(({ repo }) => repo)?.repo ??
-      asks.map(saidOf).find(Boolean) ??
-      "",
+      asks.find(({ project }) => project)?.project ??
+      (asks.length && story.project ? story.project : ""),
     areas: entries.flatMap(({ areas = [] }) => areas),
   };
 }

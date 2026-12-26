@@ -30,18 +30,16 @@ import {
 import { running } from "./shared/asked-now.js";
 import { NAME_GAP, iconPx } from "./shared/session-line.js";
 import {
-  isElsewhere,
+  askIn,
+  isHere,
   isMany,
-  isOurs,
   leftOut,
   namesKey,
   only,
-  ours,
+  here,
   projectIn,
   showOnly,
-  unplaced,
   usualIn,
-  withNone,
 } from "./shared/projects.js";
 import { oneRead } from "./shared/one-read.js";
 import { harnessIcon } from "./shared/app-icon.js";
@@ -283,7 +281,7 @@ export class ActivityPage {
   }
   *tellSteps({ entries, asks, decisions, since }) {
     const names = isMany() && namesKey(),
-      { stories, decided } = yield* storiesBy({ entries, asks, decisions, since, projectOf: projectIn });
+      { stories, decided } = yield* storiesBy({ entries, asks, decisions, since, projectOf: projectIn, askIn });
     const single = [
       ...entries.filter(({ kind }) => kind !== "decided"),
       ...decided,
@@ -375,8 +373,7 @@ export class ActivityPage {
     this.wanted = null;
     if (!entry) return;
     this.latest();
-    if (isElsewhere(projectIn(entry))) showOnly(null); // The sidebar lists every project's.
-    if (!isOurs(projectIn(entry))) this.looseIn = only();
+    if (!isHere(projectIn(entry))) showOnly(null); // The sidebar lists every project's.
     // Its kind's list has each thing once, so one another session's row stands for, or a question sent back, is only among all of them.
     const among = !isStory(entry) && kind === entry.kind && this.isListed(entry) ? kind : null;
     const story = !among && this.told().stories.find((one) => holds(one, id));
@@ -553,9 +550,9 @@ export class ActivityPage {
     cx.notify();
   }
 
-  // The project shown's, and what none is known for once its line was pressed, until another is picked.
+  // Those of the lane or project shown.
   ours(entries) {
-    return ours(entries, projectIn, this.looseIn === only());
+    return here(entries, projectIn);
   }
   // What of the log the page lists, from its top.
   listing(entries) {
@@ -671,7 +668,7 @@ export class ActivityPage {
   }
   // What the day that starts at `at` was about, in a few words. Worked out in a timer, since a draw has no time for it.
   leadOf(at, cx) {
-    const from = [at, this.log.entries, this.log.summaries, this.told(), only(), this.looseIn],
+    const from = [at, this.log.entries, this.log.summaries, this.told(), only()],
       isNow = this.lead?.from.every((one, i) => one === from[i]);
     if (!isNow && !this.leading) {
       this.leading = true;
@@ -776,7 +773,6 @@ export class ActivityPage {
       this.kind,
       isMany() && namesKey(),
       only(),
-      this.looseIn,
       this.log.summaries,
       [...this.wide].join(),
       this.told(),
@@ -857,19 +853,9 @@ export class ActivityPage {
       block.unshift(i);
       parts[i].block = block;
     }
-    // Of the same days, and of the kind that's picked.
-    const [first, last] = searching
-        ? [all.length && more ? midnight(all.at(-1).at) : 0, this.before ?? Infinity]
-        : [starts, ends],
-      loose = unplaced(
-        (searching ? this.found : this.log.entries).filter(
-          (entry) => entry.at >= first && entry.at < last && (!kind || entry.kind === kind),
-        ),
-        projectIn,
-      ).length;
     const keys = parts.map((part) => part.key),
       way = older === null ? null : { at: midnight(older), says: kind ? this.kindSays(kind, older) : null };
-    return (this.list = { from, all, many, more, kinds, kind, parts, loose, keys, way, isFirst });
+    return (this.list = { from, all, many, more, kinds, kind, parts, keys, way, isFirst });
   }
   // How much of one kind the day `at` is on has.
   kindSays(kind, at) {
@@ -1027,7 +1013,7 @@ export class ActivityPage {
     this.waits.look(this.waiting() || this.coming(), cx);
     if (this.calendar.view !== "day" && this.log.ready) return this.calendar.draw(t, layout, docs, cx);
     const { left, column, tight, top, height } = layout,
-      { all, many, more, kinds, kind, parts, loose, way } = this.listed(),
+      { all, many, more, kinds, kind, parts, way } = this.listed(),
       searching = Boolean(this.hits);
     this.live = running();
     // For the bars of the next start: whether the kinds are over the days.
@@ -1113,27 +1099,11 @@ export class ActivityPage {
         .pb(64)
         .gap(12)
         .items_start()
-        .when(loose > 0, (el) => {
-          const shown = this.looseIn === only();
-          return el.child(
-            textButton(
-              "activity-unplaced",
-              shown ? `Hide the ${withNone(loose)}` : withNone(loose),
-              t,
-              (cx) => {
-                this.looseIn = shown ? null : only();
-                cx.notify();
-              },
-              null,
-              true,
-            ),
-          );
-        })
         .when(more && !way && !this.coming(), (el) =>
           el.child(
-            (loose > 0 ? (one) => one : hung)(
-              textButton("activity-earlier", "Earlier", t, (cx) => this.earlier(cx), null, true),
-            ).map(tipOn(t, "activity-earlier", searching ? "Show older matches" : "Find the last day before this one")),
+            hung(textButton("activity-earlier", "Earlier", t, (cx) => this.earlier(cx), null, true)).map(
+              tipOn(t, "activity-earlier", searching ? "Show older matches" : "Find the last day before this one"),
+            ),
           ),
         );
     const end = () => foot().when(Boolean(way) && !this.coming(), (el) => el.child(this.way(t, way, layout, cx)));

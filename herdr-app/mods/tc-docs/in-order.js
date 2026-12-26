@@ -6,13 +6,13 @@
 // place. A doc you open from the list, another page or the sidebar has it made again. One you reach from a doc, by an arrow, a link, a tab or
 // Back, goes on in the one there is.
 
-import { byDay, byTask, needsYou } from "./docs.js";
+import { byDay, byTask } from "./docs.js";
 import { KINDS, aboutOf } from "./about.js";
 import { keyNow } from "./shared/doc-answers.js";
 
 // The parts as [name, keys], from the top of the page to its end, each doc in the first that has it. `today` is the one doc called that while it's pinned, `needs` are the cards, `older` those that
-// have waited longer, and `rest` everything the page has, which its last part lists `by` day or kind. `loose` are those no project is known for.
-export function listParts({ today = [], needs, pinned, older, working, unread, rest, by, loose }, kept) {
+// have waited longer, and `rest` everything the page has, which its last part lists `by` day or kind.
+export function listParts({ today = [], needs, pinned, older, working, unread, rest, by }) {
   const had = new Set();
   const part = (name, docs) => {
     const its = docs.filter(({ key }) => !had.has(key));
@@ -43,14 +43,7 @@ export function listParts({ today = [], needs, pinned, older, working, unread, r
             latest(left).filter((doc) => aboutOf(doc).kind === kind),
           ),
         );
-  return [
-    ...over,
-    ...last,
-    ...part(
-      "No project",
-      latest(loose).filter((doc) => !needsYou(doc, kept)),
-    ),
-  ];
+  return [...over, ...last];
 }
 
 const KEPT = "docs.order"; // So an update in the middle of going through them doesn't start over.

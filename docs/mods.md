@@ -210,7 +210,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   big ones went live after it (`stillSays` in `shared/stories.js`), nothing stands there, and `activity ended` tells HQ. No page writes one itself.
 - **A day's recap** takes their place once the retro has written it: a theme, what happened and up to five highlights, in the same `summary` lines of the log. `day-recap.js` draws
   it over the list, `digestOf` has the week and the month say it, and `bin/today.mjs` puts it in Today and its earlier days. `wordsOn` in `shared/stories.js` picks between the two for
-  every page. It's of all projects, so with one picked a day has its old line. A day without one looks as it always did, with nothing in its place.
+  every page. It's of all of them, so with a lane or project picked a day has its old line. A day without one looks as it always did, with nothing in its place.
 - **What shows while a page is first read is `shared/skeleton.js`**: the bars and blocks, the pulse, the fade down the rows, and `Wait`, which says when it
   comes and goes. The list of docs (`docs-skeleton.js`) and Home's parts out of the activity log (`home-skeleton.js`) use it, sized from what they showed last,
   which each keeps as sizes only, Home's for each of the last few sizes of its pane. The card at the sidebar's foot has them for each number of its own (`Wait.around`).
@@ -385,11 +385,13 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   A virtual list tells only itself of a press, so its handler calls `pressed` from `shared/counted.js`. Time on a page stops 3 minutes after the last press, scroll or pointer move, and what you type or scroll in a session isn't seen, so that time comes out short.
 - **Which project a thing is from comes from `shared/projects.js`**, and a row says it only through `inProject`, as "in billing",
   so nothing shows while one project is on the go. A list leaves out the project most of its rows share (`usualIn`), and resting on such a row says it (`leftOut`).
-  A new list of the pages' own goes through `ours`, or the switch over the pages would miss it, with what has none in `unplaced`, behind one line at its end.
-  What needs you goes through `here`, as the Inbox does, which lets that through and says "no project" (`placeOf`), with `elsewhere` for the line that counts the rest and brings it back. An entry of
+  A new list goes through `here`, or the switch over the pages would miss it, and one of what needs you adds `elsewhere`, the line that counts the rest and brings it back.
+  Whether one thing is in what's shown is `isHere`, which takes a lane as well as a project. What has no project says "in Everyday" (`placeOf`) where it's mixed with others. An entry of
   the log goes by `projectIn`, since only a push or a ship has its repo, and a request by `askIn`: the project it says (`activity ask --project`), else its session's, else where its links go.
 - **A project is in a lane, by the lists in `shared/lanes.js`**, the one place to change them. This repo names no work project there. A computer's own list is `~/.local/state/activity/lanes.json`, which
   `activity lane <project> <lane>` writes, and it wins. What has no project is Everyday. A guess is worked out as the log is read, and only one that was put right, or that's over, is written down.
+  The switch lists the lanes with something in them (`lanes`), each with its projects under it. `mods/tc-side/projects.js` works out what's on the go once and tells the rest: a session's folder, today's
+  log and every open request count, so nothing that needs you is in a lane the switch leaves out.
 - **A list that scrolls gets `scrollBar` from `shared/scroll-bar.js`**, after it in a `relative()` box, and never Herdr's
   `overflow_y_scrollbar()`, whose square bar can't be changed. It stands in the 8px beside the rows, so nothing that lights up reaches further: where rows end closer, move the bar with `right`, or give a menu's rows `barRoom`. A doc's outline, its "On this page" menu and Changes' list of pending
   comments have none.

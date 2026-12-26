@@ -419,7 +419,7 @@ test("a line says what you picked or wrote, and what's recommended only until th
 });
 
 // The box for your own words on Home, and typing in it as Herdr has it: the words change, then the mod hears of it.
-const { HOME_ANSWERS: HANDED, LOOSE, NEEDS: NEEDS_KEY } = await loadMod("../shared/home-data.js"),
+const { HOME_ANSWERS: HANDED, NEEDS: NEEDS_KEY } = await loadMod("../shared/home-data.js"),
   { told: toldOf, tell: tellOf } = await loadMod("../shared/tell.js");
 const writing = async (items, needing = {}) => {
   const page = await mod(shared(asks(items, needing), work()));
@@ -4193,7 +4193,11 @@ test("with one project shown, a request whose card is another's is listed and co
   const card = { ...question("1"), number: "7", from: "nav", project: "billing" },
     look = async (items) => {
       const page = await mod({
-        ...shared(asks(items, { carded: [1] }), work([]), projects(["shop", "billing"], "shop")),
+        ...shared(
+          asks(items, { carded: [1] }),
+          work([]),
+          projects(["shop", "billing"], "shop", { names: { nav: "shop" } }),
+        ),
         asked: [want(1, "needs-you", HOUR, { by: "nav", questions: ["7"] })],
       });
       return [titles(page), /1request needs you/.test(text(page.draw()))];
@@ -4208,17 +4212,17 @@ test("with one project shown, Home has its cards, agents and rows, still counts 
     entries: [broke("a", { repo: "shop" }), broke("b", { repo: "billing" })],
     ...inTwo("shop"),
   });
-  assert.equal(cardsOf(page), "23", "one of no known project is never hidden");
+  assert.equal(cardsOf(page), "2");
   assert.match(
     text(page.draw()),
-    /2questions need you/,
+    /1question needs you/,
     "its number is of what's under it, and the line below has the rest",
   );
   assert.ok(page.at("crew-nav-face"));
   assert.equal(page.at("crew-export-face"), null);
   assert.ok(page.at("wrong-a"));
   assert.equal(page.at("wrong-b"), null);
-  assert.equal(text(page.at("needs-elsewhere")), "1 more in billing");
+  assert.equal(text(page.at("needs-elsewhere")), "2 more in billing and Everyday");
   page.click("needs-elsewhere");
   assert.equal(host.state.shared["tc.projects.only"], null);
   const quiet = await mod(
@@ -4237,11 +4241,15 @@ test("with one project shown, Home has its cards, agents and rows, still counts 
       projects(["shop", "billing"], "shop"),
     ),
   );
-  assert.match(text(wants.draw()), /2requests need you/, "and so are your requests, where only those are listed");
-  assert.equal(text(wants.at("needs-elsewhere")), "1 more in billing");
+  assert.match(text(wants.draw()), /1request needs you/, "and so are your requests, where only those are listed");
+  assert.equal(text(wants.at("needs-elsewhere")), "2 more in billing and Everyday");
 });
 
-test("with one project shown, what has none waits behind one line, but an ask or an agent that needs you says so", async () => {
+// Two projects under the lane Projects, dotfiles alone in Setup, and something in none, as most days have.
+const inLanes = (only, more = {}) =>
+  projects(["shop", "billing", "dotfiles"], only, { bare: ["Everyday"], names: { nav: "shop" }, ...more });
+
+test("a lane shows what's in its projects, Everyday what's in none, and the rest that needs you is a press away", async () => {
   const pull = (id, repo) => ({
     ...PR,
     id,
@@ -4251,80 +4259,65 @@ test("with one project shown, what has none waits behind one line, but an ask or
     by: [],
   });
   const on = work(
-    [agent("lost", "blocked"), agent("free", "working"), agent("nav", "working")],
-    [pull("w1", "shop"), pull("w2", "billing"), pull("w3", null)],
-  );
+      [agent("lost", "blocked"), agent("free", "working"), agent("nav", "working")],
+      [pull("w1", "shop"), pull("w2", "billing"), pull("w3", null)],
+    ),
+    needs = asks([
+      { ...question("1"), from: "nav", project: "shop" },
+      { ...question("2"), project: "billing" },
+      { ...question("3"), project: null },
+      { ...question("4"), project: "dotfiles" },
+    ]);
   const page = await mod({
     localStorage: opened("next"),
     entries: [broke("a", { repo: "shop" }), broke("b", { repo: null, by: null })],
-    asked: [want(1, "needs-you", HOUR, { by: "hq" }), want(2, "next", HOUR), want(3, "working", HOUR, { by: "nav" })],
-    shared: {
-      ...shared(CLEAR, on).shared,
-      ...projects(["shop", "billing"], "shop", { names: { nav: "shop" } }),
-    },
+    asked: [want(1, "working", HOUR, { by: "hq" }), want(2, "next", HOUR), want(3, "working", HOUR, { by: "nav" })],
+    shared: { ...shared(needs, on).shared, ...inLanes("Projects") },
   });
   const there = () =>
-    ["asked-1", "asked-2", "asked-3", "crew-lost-face", "crew-free-face", "crew-nav-face", "wrong-a", "wrong-b"].filter(
-      (id) => page.at(id),
-    );
-  assert.deepEqual(there(), ["asked-1", "asked-3", "crew-lost-face", "crew-nav-face", "wrong-a"]);
-  assert.match(text(page.at("asked-1")), /no project/);
-  assert.match(text(page.draw()), /Pull w1/);
-  assert.doesNotMatch(text(page.draw()), /Pull w[23]/);
-  assert.equal(text(page.at("page-unplaced")), "Show what has no project");
-  page.click("page-unplaced");
-  assert.deepEqual(there(), [
-    "asked-1",
-    "asked-2",
-    "asked-3",
-    "crew-lost-face",
-    "crew-free-face",
-    "crew-nav-face",
-    "wrong-a",
-    "wrong-b",
-  ]);
-  assert.match(text(page.draw()), /Pull w3/);
-  assert.doesNotMatch(text(page.draw()), /Pull w2/);
-  assert.equal(text(page.at("page-unplaced")), "Hide what has no project");
-  page.show("agents");
-  assert.match(text(page.at("face-lost")), /no project/);
-  page.show("home");
-  host.state.shared["tc.projects.only"] = null;
-  assert.equal(page.at("page-unplaced"), null);
-});
-
-test("what has no project still shows after an update, as the sidebar counts it", async () => {
-  const its = {
-    entries: [broke("b", { repo: null, by: null })],
-    shared: { ...shared(CLEAR, work([])).shared, ...projects(["shop", "billing"], "shop", { names: {} }) },
-  };
-  tellOf(LOOSE, null);
-  (await mod(its)).click("page-unplaced");
-  const next = await mod(its);
-  assert.equal(text(next.at("page-unplaced")), "Hide what has no project");
-  next.click("page-unplaced");
-  assert.equal(text((await mod(its)).at("page-unplaced")), "Show what has no project");
-});
-
-test("what has no project goes again at the press, under the pointer too, and a doc that needs you isn't part of it", async () => {
-  const its = {
-      ...shared(CLEAR, work([agent("nav", "working")])).shared,
-      ...projects(["shop", "billing"], "shop", { names: { nav: "shop" } }),
-    },
-    page = await mod({
-      localStorage: opened("next"),
-      shared: its,
-      asked: [want(1, "working", HOUR, { by: "nav" }), want(2, "next", HOUR), want(3, "next", HOUR)],
+      ["asked-1", "asked-2", "asked-3", "crew-lost-face", "crew-free-face", "crew-nav-face", "wrong-a", "wrong-b"]
+        .filter((id) => page.at(id))
+        .concat(["w1", "w2", "w3"].filter((id) => text(page.draw()).includes(`Pull ${id}`))),
+    show = (name) => {
+      host.state.shared["tc.projects.only"] = name;
+    };
+  assert.deepEqual(there(), ["asked-3", "crew-nav-face", "wrong-a", "w1", "w2"]);
+  assert.equal(cardsOf(page), "12");
+  assert.match(text(page.at("needs-question 1-card")), /in shop/, "a lane of two says which of them");
+  assert.equal(text(page.at("needs-elsewhere")), "2 more in Everyday and Setup");
+  show("Everyday");
+  assert.deepEqual(there(), ["asked-1", "asked-2", "crew-lost-face", "crew-free-face", "wrong-b", "w3"]);
+  assert.doesNotMatch(text(page.at("needs-question 3-card")), /in Everyday/, "which goes without saying here");
+  assert.equal(text(page.at("needs-elsewhere")), "3 more in Projects and Setup");
+  show(null);
+  assert.match(text(page.at("needs-question 3-card")), /in Everyday/);
+  assert.match(text(page.at("asked-1")), /in Everyday/);
+  const review = { ...pull("review-4", "billing"), number: 4, asked: Date.now(), state: "open" },
+    asked = await mod({
+      shared: { ...shared(CLEAR, { ...work(), reviews: [review] }).shared, ...inLanes("Setup") },
     });
-  assert.deepEqual(titles(page), [1]);
-  pointer(page)(true);
-  page.click("page-unplaced");
-  assert.deepEqual(titles(page), [1, 2, 3]);
-  page.click("page-unplaced");
-  assert.deepEqual(titles(page), [1]);
-  const none = await mod({ shared: its });
-  none.docs.docs = [asking(1, 2)];
-  assert.equal(none.at("page-unplaced"), null);
+  assert.equal(text(asked.at("needs-elsewhere")), "1 in Projects", "a teammate's pull request waits for you too");
+  asked.click("needs-elsewhere");
+  assert.equal(asked.at("needs-elsewhere"), null);
+});
+
+test("an agent that waits on you in another lane is said on the Agents page, a press away", async () => {
+  const page = await mod({
+    page: "agents",
+    shared: {
+      ...shared(CLEAR, work([agent("lost", "blocked"), agent("free", "working")])).shared,
+      ...inLanes("Setup"),
+    },
+  });
+  assert.match(text(page.draw()), /No agents are running in Setup/);
+  assert.equal(
+    text(page.at("agents-elsewhere")),
+    "1 in Everyday needs you",
+    "one that waits on you is never out of sight unsaid",
+  );
+  page.click("agents-elsewhere");
+  assert.equal(host.state.shared["tc.projects.only"], null);
+  assert.equal(page.at("agents-elsewhere"), null);
 });
 
 test("the agents' cards leave out the project most of them share", async () => {
@@ -4351,16 +4344,40 @@ test("with one project shown, Commits has only its own", async () => {
     };
   assert.match(await page(null), /7 in 7 days/);
   assert.match(await page("shop"), /2 in 7 days/);
+  const lane = (own) => projects(["shop", "billing"], "Work", { own }),
+    its = await withCommits(days, { shared: { ...shared(CLEAR, work()).shared, ...lane({ Work: ["shop"] }) } });
+  assert.match(text(its.at("section-commits")), /2 in 7 days/);
+  Object.assign(host.state.shared, lane({ Work: ["shop", "billing"] }));
+  assert.match(text(its.at("section-commits")), /7 in 7 days/, "a project that goes to the lane counts at once");
 });
 
-test("Repos is the projects while there are two, with what needs you and what's working in each, and a press goes to its space", async () => {
+test("Repos is the lanes and their projects while there are two, with what needs you and what's working in each, and a press goes to its space", async () => {
   const page = await mod({ ...inTwo("shop") });
-  assert.match(text(page.at("section-repos")), /^ProjectsNeeds youWorkingLast push/);
+  assert.match(
+    text(page.at("section-repos")),
+    /^Where things standNeeds youWorkingProjects21/,
+    "with no push there's no column for one",
+  );
   assert.equal(text(page.at("project-billing")), "billing11", "one hidden by the switch counts here too");
   assert.equal(text(page.at("project-shop")), "shop1");
   page.click("project-billing");
   assert.deepEqual(said().at(-1), ["space.select", { id: "s2" }]);
   assert.equal(page.at("project-shop").handlers.on_click, undefined, "one with no space and no push opens nothing");
+  const lanes = await mod({ shared: { ...inTwo().shared, ...inLanes(null, { spaces: { dotfiles: "s9" } }) } }),
+    names = findAll(lanes.at("section-repos"), (el) => /^project-[^-]+$/.test(el.elementId ?? "")).map(
+      (el) => el.elementId,
+    );
+  assert.deepEqual(names, ["project-Setup", "project-Projects", "project-shop", "project-billing", "project-Everyday"]);
+  assert.equal(text(lanes.at("project-Everyday")), "Everyday1");
+  lanes.click("project-Setup");
+  assert.deepEqual(said().at(-1), ["space.select", { id: "s9" }], "a lane that's one project is that one");
+  const wants = await mod({
+    shared: {
+      ...shared(asks([], { requests: [{ project: null }, { project: null }] }), work()).shared,
+      ...inLanes(null),
+    },
+  });
+  assert.equal(text(wants.at("project-Everyday")), "Everyday2", "a request with no card counts, as in the headline");
 });
 
 test("a request says the project its session is in", async () => {
@@ -4487,11 +4504,11 @@ async function everySection(more = {}) {
       number: 8,
       asked: at,
       state: "open",
-      url: "https://x/pull/8",
+      url: "https://github.com/me/shop/pull/8",
       repo: "shop",
     },
     ours = { ...PR, url: "https://github.com/me/shop/pull/3" },
-    its = shared(asks([askOf("1")]), {
+    its = shared(asks([{ ...askOf("1"), project: "shop" }]), {
       ...work([agent("nav", "working"), agent("free", "working")], [ours]),
       reviews: [review],
     });
@@ -4599,7 +4616,7 @@ test("the first draw back on Home has what's true by then in every section, and 
     if (away === "another page") page.docs.showPage("activity", page.cx);
     else host.state.focused = { tab: "t2", pane: "p9" };
     page.soon();
-    need([askOf("7")], { went: ["question 1"] });
+    need([{ ...askOf("7"), project: "shop" }], { went: ["question 1"] });
     host.state.shared[WORK] = { ...host.state.shared[WORK], loose: [] };
     page.soon();
     if (away === "another page") page.docs.showPage("home", page.cx);
@@ -4611,7 +4628,7 @@ test("the first draw back on Home has what's true by then in every section, and 
     page.moment();
     assert.deepEqual(page.stale(), [], away);
     assert.match(needs(), /Which 7/, away);
-    need([askOf("8")]);
+    need([{ ...askOf("8"), project: "shop" }]);
     assert.deepEqual(page.stale(), [], away);
     assert.match(needs(), /Which 8/, "and it goes on");
   }
@@ -4744,7 +4761,7 @@ test("what a click on Home says goes from the row clicked before, in another sec
   await press("review-1", "reviews");
   assert.match(text(page.at("section-reviews")), /Opening…/);
   assert.doesNotMatch(text(page.at("section-loose")), /Opening…/);
-  assert.deepEqual(page.opened, ["https://github.com/me/shop/pull/3", "https://x/pull/8"]);
+  assert.deepEqual(page.opened, ["https://github.com/me/shop/pull/3", "https://github.com/me/shop/pull/8"]);
 });
 
 // Herdr stops a draw at about 50ms, and shows an error over the page until one makes it. Here each look at the clock and at a doc takes a
