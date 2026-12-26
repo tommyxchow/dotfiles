@@ -18,6 +18,16 @@ test("what opens an address does it through outward.js, and draws its arrow", ()
   }
 });
 
+// Every row of the sidebar's Cloud leaves Herdr and its heading says so, so there the arrow only comes with the pointer (row-end.js, `sign`).
+const ONLY_UNDER = ["mods/tc-side/sections.js"];
+test("an arrow that waits for the pointer is for the sidebar's Cloud alone", () => {
+  const cwd = fileURLToPath(new URL("..", import.meta.url));
+  const waits = globSync(["mods/*/*.js", "shared/*.js"], { cwd })
+    .map((path) => path.replace(/\\/g, "/"))
+    .filter((file) => /\bOUT_ARROW\b/.test(readFileSync(`${cwd}/${file}`, "utf8")) && file !== "shared/outward.js");
+  assert.deepEqual(waits, ONLY_UNDER, "what leaves the app has its arrow in sight: use outArrow from outward.js");
+});
+
 // A link in a sentence, and the wavy line under a mistake in code.
 const UNDERLINED = ["shared/session-line.js", "mods/tc-files/code-view.js"];
 test("words that are pressed light up as a row does, and only a link in a sentence is underlined", async () => {

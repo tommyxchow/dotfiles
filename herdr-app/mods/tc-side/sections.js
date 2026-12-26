@@ -76,7 +76,7 @@ import { STEPS_H } from "./shared/steps-view.js";
 import { tookLine } from "./shared/took-view.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { LINKS, linkKey } from "./shared/links.js";
-import { OUT_PX, isOut, outArrow } from "./shared/outward.js";
+import { OUT_ARROW, OUT_PX, isOut, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
 import { REVIEWS, reviewCard, waitSays } from "./shared/review-card.js";
 import { HARNESSES } from "./shared/harness.js";
@@ -99,7 +99,7 @@ import {
   pullMenu,
   showsCode,
 } from "./shared/work-rows.js";
-import { trade } from "./shared/row-end.js";
+import { keyStop, trade } from "./shared/row-end.js";
 import { whoAre } from "./shared/session-line.js";
 import { TOP } from "./top-heading.js";
 import { leastTall, shares } from "./room.js";
@@ -164,6 +164,13 @@ const allOf = (id) => (id === "activity" ? String(dayOf(Date.now())) : "true");
 const FAILED_TALL = ROW + 20 + 6;
 // How much of its picture an idle one in the cloud keeps.
 const IDLE = 0.55;
+// Between a cloud session's name and what stands beside it, and how tall the line is that its arrow is the end of: with that its middle is where an
+// agent's last step has its own.
+const BESIDE_NAME = 4,
+  OUT_LINE = 16,
+  REST_MS = 100;
+const isTurning = (row) => standsNow(row) === "working";
+const opensOut = (row) => [row.name, waitsOnYou(row) && "needs you", "opens in the browser"].filter(Boolean).join(", ");
 // A cloud session's is an agent's row, with its second line where there's one.
 const cloudTall = (t, row) => {
   const { top, line, apart, status, under } = AGENT_ROW;
@@ -255,6 +262,7 @@ export class Sections {
     this.laid = []; // What the last draw put in the list, in order: { id, section, margin, heading }.
     this.heights = new Map(); // A row's id -> how tall it was laid out.
     this.within = null; // As the agents' (agents.js).
+    this.outAt = this.restsOn = null; // The cloud session whose arrow is there, and the one the pointer came to last.
     this.views = null; // The same.
     this.kept = ""; // What the last draw kept at the bottom edge, to tell when that changes.
     this.faces = new Map(); // A section's id -> how its heading is drawn over the list (top-heading.js).
@@ -374,6 +382,8 @@ export class Sections {
           over = gapsOver(first),
           gaps = gapsOver(shown),
           away = id === "prs" ? this.hiddenRow(t) : [];
+        // Herdr never says that the pointer left a row that went.
+        if (id === CLOUD.id && !shown.some((row) => this.isOut(row))) this.outAt = null;
         this.listed.set(id, {
           id,
           least: Math.max(MOST[id], needs.length),
@@ -400,6 +410,7 @@ export class Sections {
                       width,
                       whoIs(row.id),
                       isNameFirst(),
+                      this.isOut(row),
                     ],
                   ]),
               over: isCloud(row) ? this.cloudOver(t, row, width) : null,
@@ -626,25 +637,64 @@ export class Sections {
     return row.repo ? inRepo({ repo: row.repo.repo }, true, usual) : "";
   }
 
-  // The ring that turns in its row, which the list draws over it where the row is a view of its own (docs/mods.md, "What a drawing costs").
+  // The ring that turns in its row, which the list draws over it where the row is a view of its own (docs/mods.md, "What a drawing costs"), and
+  // the keyboard's arrow over that. Under the row's own arrow it's gone: Herdr draws what turns over all else, and changes its color for no pointer.
   cloudOver(t, row, width) {
+    if (!isTurning(row)) return null;
     const { x, top, line } = AGENT_ROW,
       room = stepsPx(width),
-      ring = cloudRing(t, row, room);
-    return (
-      ring &&
-      div()
-        .absolute()
-        .top(top + (line - STEPS_H) / 2)
-        .right(x)
-        .w(cloudPx(row, room))
-        .h(STEPS_H)
-        .child(ring)
-    );
+      ring = this.isOut(row) ? null : cloudRing(t, row, room),
+      box = (tall) =>
+        div()
+          .absolute()
+          .top(top + (line - tall) / 2)
+          .right(x)
+          .w(cloudPx(row, room))
+          .h(tall);
+    return [ring && box(STEPS_H).child(ring), box(OUT_LINE).child(keyStop(t, this.outOf(row)))];
+  }
+  // Whether the pointer has rested on it, so its arrow is there. One that only crosses the rows changes none of them, and has none drawn.
+  isOut(row) {
+    return this.outAt === row.id;
+  }
+  rests(row, over, cx) {
+    if (over) this.restsOn = row.id;
+    else {
+      if (this.restsOn === row.id) this.restsOn = null; // Herdr can say it came to the next one before it says it left this one.
+      if (this.isOut(row)) {
+        this.outAt = null;
+        this.cards.redraw(cx);
+      }
+      return;
+    }
+    cx.timer.after(REST_MS, (cx) => {
+      if (this.restsOn !== row.id || waitsOnYou(row)) return;
+      this.outAt = row.id;
+      this.cards.redraw(cx);
+    });
+  }
+  // The arrow at its right end, where its steps or its one mark are, while the pointer or the keyboard is on it (row-end.js).
+  outOf(row) {
+    return {
+      id: `work-${row.id}-out`,
+      icon: OUT_ARROW,
+      tip: opensOut(row),
+      line: OUT_LINE,
+      px: OUT_PX,
+      sign: true,
+      keeps: this.isOut(row),
+      does: (cx) => this.pressOf(row, cx),
+    };
+  }
+  pressOf(row, cx) {
+    this.cards.hide(cx);
+    this.clicks.press(row, cx, goTo);
+    this.cards.redraw(cx);
   }
 
   // A session in the cloud, on an agent's two lines with an agent's marks at the same places, and under its name what's known of its work. A press
-  // opens it in the browser, which the arrow after its name says. An idle one is dimmed, so what's at work reads first.
+  // opens it in the browser, which the heading says of all of them, so only the one you're on has its arrow. What needs you keeps its red mark even
+  // then. An idle one is dimmed, so what's at work reads first.
   // `inList` is off in a view of its own, where the list draws what turns.
   cloudRow(t, row, width, inList) {
     const id = `work-${row.id}`,
@@ -661,16 +711,18 @@ export class Sections {
         INDENT_PX -
         GAP -
         cloudPx(row, stepsPx(width)) -
-        OUT_PX -
-        8 -
+        BESIDE_NAME -
         textPx(name, TEXT) * NAME_WIDER,
       fits = (words) => Boolean(words) && textPx(words, TEXT) <= free,
       place = this.cloudIn(row),
       near = fits(place) ? place : "",
       whole = [isTurned ? "" : quiet, near].filter(Boolean).join(" "),
-      beside = fits(whole) ? whole : near;
+      beside = fits(whole) ? whole : near,
+      end = cloudEnd(t, row, stepsPx(width), inList);
     const el = v_flex()
       .id(id)
+      .role("link")
+      .accessibility_label(opensOut(row))
       .px(x)
       .pt(top)
       .pb(under)
@@ -679,11 +731,8 @@ export class Sections {
       .rounded(corner)
       .cursor_pointer()
       .map(lights(t, id))
-      .on_click((_e, cx) => {
-        this.cards.hide(cx);
-        this.clicks.press(row, cx, goTo);
-        this.cards.redraw(cx);
-      })
+      .on_hover((over, cx) => this.rests(row, over, cx))
+      .on_click((_e, cx) => this.pressOf(row, cx))
       .child(
         h_flex()
           .h(high)
@@ -699,7 +748,7 @@ export class Sections {
             h_flex()
               .flex_1()
               .min_w(0)
-              .gap(4)
+              .gap(BESIDE_NAME)
               .items_center()
               .child(
                 isIdle
@@ -708,11 +757,17 @@ export class Sections {
                       .child(name)
                   : nameWords(t, name, waitsOnYou(row), row.id),
               )
-              .when(Boolean(beside) && !clicked, (e) => e.child(whoWords(t, line(beside).flex_none())))
-              .child(outArrow(t)),
+              .when(Boolean(beside) && !clicked, (e) => e.child(whoWords(t, line(beside).flex_none()))),
           )
           .when(Boolean(clicked), (e) => e.child(line(clicked).flex_none().text_color(faint)))
-          .child(cloudEnd(t, row, stepsPx(width), inList)),
+          .child(
+            waitsOnYou(row)
+              ? end
+              : trade(t, null, h_flex().h(OUT_LINE).items_center().child(end), {
+                  ...this.outOf(row),
+                  stops: inList || !isTurning(row),
+                }),
+          ),
       )
       .when(Boolean(lead || says), (e) =>
         e.child(

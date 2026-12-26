@@ -16,17 +16,21 @@ export const WAVE_OFF = "Don't show this here again",
   WAVED = "tc.reads.waved";
 
 // The button is this much past its line on every side, and so as far from the row's edges as it's round.
-const PAST = 4;
+const PAST = 4,
+  EDGE = 2; // Of the line around the keyboard's.
 
-// `by` is what the row's highlight is called, `rest` the fact or null, and `line` how tall the line it ends is. `keeps` has the button there
-// without the pointer, like while it says Copied.
-export function trade(t, by, rest, { id, icon, tip, does, line, keeps = false }) {
+// `by` is what the row's highlight is called, or null where only `keeps` says when, `rest` the fact or null, and `line` how tall the line it ends is. `keeps` has the button there
+// without the pointer, like while it says Copied. With `sign` what comes is no button but only the icon, for a row whose own press does it
+// and whose icon says where that goes: the row takes the press, and its card stays up. `stops` is off where the list draws the
+// keyboard's stop itself (`keyStop`), over a ring that turns there.
+export function trade(
+  t,
+  by,
+  rest,
+  { id, icon, tip, does, line, keeps = false, sign = false, px = ICON, stops = true },
+) {
   const size = line + PAST,
     radius = nested(lookOf(t).corner, PAST),
-    press = (cx) => {
-      cx.stop_propagation();
-      does(cx);
-    },
     spot = () =>
       div()
         .absolute()
@@ -36,29 +40,48 @@ export function trade(t, by, rest, { id, icon, tip, does, line, keeps = false })
         .items_center()
         .justify_center()
         .rounded(radius),
-    glyph = () => svg(icon).size(ICON).flex_none();
+    glyph = () => svg(icon).size(px).flex_none();
   // Placed by the box around it, since a highlight makes what it's on `relative`.
-  const button = spot()
-    .size(size)
-    .child(
-      div()
-        .id(id)
-        .size_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(radius)
-        .cursor_pointer()
-        .text_color(t.muted)
-        .map(tipOn(t, id, tip))
-        .map(lights(t, id, { radius, color: t.selected }))
-        .hover((s) => s.text_color(t.foreground))
-        .on_click((_e, cx) => press(cx))
-        .child(glyph()),
-    );
-  // Herdr doesn't say when the keyboard gets here, so this has a drawing of its own, over all of the fact. It has no size until
-  // then: an unseen button takes no press, and one there would give this the keyboard, so the next Enter would do it.
-  const stop = div()
+  const button = sign
+    ? spot().size(size).text_color(t.muted).child(glyph())
+    : spot()
+        .size(size)
+        .child(
+          div()
+            .id(id)
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(radius)
+            .cursor_pointer()
+            .text_color(t.muted)
+            .map(tipOn(t, id, tip))
+            .map(lights(t, id, { radius, color: t.selected }))
+            .hover((s) => s.text_color(t.foreground))
+            .on_click((_e, cx) => pressed(cx, does))
+            .child(glyph()),
+        );
+  return div()
+    .relative()
+    .flex_none()
+    .h(line)
+    .min_w(rest ? 0 : ICON)
+    .children(rest ? [keeps ? rest.opacity(0) : shy(t, by, rest, { gives: true })] : [])
+    .children(stops ? [keyStop(t, { id, icon, tip, does, line, px })] : [])
+    .child(keeps ? button : shy(t, by, div().id(`${id}-spot`).absolute().inset_0().child(button)));
+}
+const pressed = (cx, does) => {
+  cx.stop_propagation();
+  does(cx);
+};
+
+// Herdr doesn't say when the keyboard gets there, so this has a drawing of its own, over all of the fact. It has no size until
+// then: an unseen button takes no press, and one there would give this the keyboard, so the next Enter would do it.
+// It goes in a box as wide as the fact and as tall as `line`.
+export const keyStop = (t, { id, icon, tip, does, line, px = ICON }) => {
+  const size = line + PAST;
+  return div()
     .absolute()
     .top(-PAST / 2)
     .left(-PAST)
@@ -74,25 +97,17 @@ export function trade(t, by, rest, { id, icon, tip, does, line, keeps = false })
         .flex_none()
         .items_center()
         .justify_end()
-        .pr(PAST / 2) // Where the button has its icon.
+        .pr((size - px) / 2 - EDGE) // Where the button has its icon.
         .overflow_hidden()
-        .rounded(radius)
+        .rounded(nested(lookOf(t).corner, PAST))
         .role("button")
         .accessibility_label(tip)
         .tab_index(0)
-        .focus((s) => s.w_full().h(size).border(2).border_color(t.focus).bg(t.raised))
+        .focus((s) => s.w_full().h(size).border(EDGE).border_color(t.focus).bg(t.raised))
         .on_key_down((e, cx) => {
           if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
-          press(cx);
+          pressed(cx, does);
         })
-        .child(glyph().text_color(t.foreground)),
+        .child(svg(icon).size(px).flex_none().text_color(t.foreground)),
     );
-  return div()
-    .relative()
-    .flex_none()
-    .h(line)
-    .min_w(rest ? 0 : ICON)
-    .children(rest ? [keeps ? rest.opacity(0) : shy(t, by, rest, { gives: true })] : [])
-    .child(stop)
-    .child(keeps ? button : shy(t, by, div().id(`${id}-spot`).absolute().inset_0().child(button)));
-}
+};

@@ -90,6 +90,7 @@ const NOT_ALONE = {
   sectionLine: "between two of the sidebar's sections, which goes by the window's layout",
   focusRing: "around each kind of text box, which are there with the keyboard in them",
   flare: "there only as something that failed comes in",
+  keyStop: "over a cloud row's steps, only with the keyboard on it",
   Plays: "it draws nothing itself: it says which drawing of a move an animal is in",
   rowIcon: "an animal in the middle of its move beside its name, which is there only while you rest on the row",
   failSign: "before the words of what failed, which A push that failed and A list with none have",

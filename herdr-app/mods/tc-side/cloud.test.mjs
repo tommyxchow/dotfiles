@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { dear, turning } from "../../test/turning.mjs";
 import { host, loadMod, find, findAll, kids, text, focus_handle, nested, style, theme } from "../../test/fake-host.mjs";
 
 const { stateColor } = await loadMod("../shared/work-states.js");
@@ -326,7 +327,8 @@ const { cloudOver } = (await loadMod("tc-side/sections.js")).Sections.prototype;
 const markOf = ({ side, row }, name) => {
   const its = side.sections.cloud.rows.find((one) => one.name === name),
     el = row(`work-${its.id}`);
-  if (cloudOver.call(side.sections, theme(), its, 362)) return "turns";
+  if ([cloudOver.call(side.sections, theme(), its, 362)].flat().some((el) => el && turning(el).turns.length))
+    return "turns";
   if (findAll(el, (n) => style(n, "bg") === stateColor(theme(), "blocked")).length) return "dot";
   return findAll(el, (n) => n.arg === "mods/tc-side/circle.svg").length ? "ring" : "";
 };
@@ -346,6 +348,74 @@ test("only one that was just seen at work turns, one that needs you has the dot,
     ["dot", "turns", "", "", "ring"],
   );
   assert.match(its.card("cloud-session_old"), /Was working when last seen at/);
+});
+
+// "The arrow just kind of like jumps around ... I like it when things are on the edges" (12/26).
+test("the arrow comes in the place of what's at its row's end, only under the pointer, and never of what needs you", async () => {
+  const note = { step: "build", at: Date.now() - MIN, says: "Writing it" },
+    its = await sidebar({
+      kept: [
+        session("steps", 5, { note, state: null, seen: null }),
+        session("runs", 5),
+        session("stops", 1500, { state: "idle" }),
+        session("asks", 5, { state: "needs" }),
+        session("both", 5, { note, state: "needs" }),
+      ],
+    }),
+    ends = (name) => {
+      const row = its.row(`work-cloud-session_${name}`),
+        spot = find(row, `work-cloud-session_${name}-out-spot`);
+      return { row, spot, seen: spot ? style(spot, "opacity") : 1 };
+    };
+  for (const name of ["steps", "runs", "stops"])
+    assert.equal(ends(name).seen, 0, `${name} at rest has no arrow in sight`);
+  for (const name of ["asks", "both"]) {
+    const { row, spot } = ends(name);
+    assert.ok(!spot, `${name} keeps its red mark`);
+    assert.equal(findAll(row, (n) => /arrow-up-right/.test(String(n.arg))).length, 0);
+  }
+  // Crossing the rows draws none of them.
+  const point = (name, over) => its.row(`work-cloud-session_${name}`).handlers.on_hover(over, its.its),
+    asked = (does) => {
+      const was = its.its.redraws;
+      does();
+      return its.its.redraws - was;
+    };
+  assert.equal(
+    asked(() => (point("steps", true), point("steps", false), its.waits())),
+    0,
+  );
+  assert.equal(ends("steps").seen, 0);
+  point("steps", true);
+  its.waits();
+  assert.equal(ends("steps").seen, 1);
+  assert.equal(ends("runs").seen, 0, "the others have what they had");
+  // It's only a sign: the row takes the press and keeps its card up.
+  assert.equal(find(ends("steps").row, "work-cloud-session_steps-out"), null);
+  point("stops", true); // It can hear of the next row before it hears that it left this one.
+  point("steps", false);
+  its.waits();
+  assert.deepEqual([ends("steps").seen, ends("stops").seen], [0, 1]);
+});
+
+test("the ring the list turns over a row goes as the arrow comes, and the keyboard's arrow is over it", async () => {
+  const { side } = await sidebar({ kept: [session("runs", 5)] }),
+    { sections } = side,
+    row = sections.cloud.rows[0],
+    over = () => cloudOver.call(sections, theme(), row, 362),
+    turns = () => [over()].flat().filter((el) => el && turning(el).turns.length);
+  assert.equal(turns().length, 1);
+  assert.deepEqual(
+    over().flatMap((el) => dear(el)),
+    [],
+  );
+  const stop = find(over()[1], `work-${row.id}-out-stop`);
+  assert.equal(style(stop, "tab_index"), 0);
+  assert.equal(style(stop, "accessibility_label"), "runs, opens in the browser");
+  const named = find(sections.cloudRow(theme(), row, 362, true), `work-${row.id}`);
+  assert.equal(style(named, "accessibility_label"), "runs, opens in the browser");
+  sections.outAt = row.id;
+  assert.equal(turns().length, 0);
 });
 
 test("an idle one says for how long before anything else, and its card since when", async () => {
