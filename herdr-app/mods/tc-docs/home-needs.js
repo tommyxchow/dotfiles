@@ -25,7 +25,7 @@ import { tipOn } from "./shared/tip.js";
 import { count, day } from "./shared/format.js";
 import { HOME_ANSWERS, heardOf } from "./shared/home-data.js";
 import { tell, told, toldKept } from "./shared/tell.js";
-import { CHECK, HIDDEN, awayButton, goTo } from "./home-parts.js";
+import { CHECK, HIDDEN, awayButton, goTo, onHeadline } from "./home-parts.js";
 import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, REACH, SMALL } from "./home-style.js";
 import { numbers } from "./home-numbers.js";
 import { questionsIn } from "./questions.js";
@@ -248,6 +248,7 @@ function asksTable(t, name, item, { list, most }, room, counts) {
 const ACTS_GAP = 12;
 // The gap between the headline and what stands beside it.
 const HEAD_GAP = 18;
+const ENDS_FROM = 260; // With less room than this a closed card says only its question, or neither can be read. The rest is on hover and once it's open.
 // What a session has in hand, in words, and what a press on each shows (shared/open-changes.js), which are the same rows of its work.
 const heldBy = (agent) => ({
   holds: agent?.holds ?? [],
@@ -335,7 +336,8 @@ function card(
   const label = !narrow && best ? textPx(tag, TEXT) + 8 : 0,
     own = item.kind === "agent" && item.from && asks.startsWith(item.from) && hasIcon, // It says who, so that has its icon.
     who = best || own || failed ? null : (item.from ?? (spelled ? null : item.doc)),
-    end = failed || best || who,
+    ends = Boolean(failed) || words >= ENDS_FROM,
+    end = ends && (failed || best || who),
     marked = !open && Boolean(item.picture) && !pictures.isGone(item.picture), // A closed one says that it has a picture to look at.
     lead = (own ? ICON + 6 : 0) + (marked ? PICTURED : 0),
     endPx = end
@@ -346,7 +348,8 @@ function card(
       : 0;
   const { lines, tip } = askIn(t, asks, words - lead - (open ? 0 : endPx + ARROW), !open ? 1 : answer ? ASK_MOST : 2),
     // Only for what the line cuts, since the rest is there to read.
-    isCut = tip || (end && label + textPx(end, TEXT) + (who && hasIcon ? iconPx(item.app) : 0) > endPx - ENDS_GAP),
+    isCut =
+      tip || !ends || (end && label + textPx(end, TEXT) + (who && hasIcon ? iconPx(item.app) : 0) > endPx - ENDS_GAP),
     closedTip = isCut && { title: asks, under: failed || (best && `${tag} ${best}`) || who || null };
   const first = h_flex()
     .h(ASK_LINE)
@@ -374,12 +377,12 @@ function card(
           .gap(8)
           .justify_end()
           .when(Boolean(failed), (e) => e.child(div().min_w(0).truncate().text_color(t.error_words).child(failed)))
-          .when(Boolean(best), (e) =>
+          .when(ends && Boolean(best), (e) =>
             e
               .when(label > 0, (e) => e.child(div().flex_none().text_color(t.dim).child(tag)))
               .child(div().min_w(0).truncate().text_color(t.muted).child(best)),
           )
-          .when(Boolean(who), (e) =>
+          .when(ends && Boolean(who), (e) =>
             e.child(
               h_flex()
                 .min_w(0)
@@ -849,7 +852,7 @@ export function needs(t, view, cx) {
         beside: beside && stands ? Math.round(can ? leavePx(can, LEAD) : textPx(stands, LEAD)) : 0,
         under: under === "cheer" || (!beside && stands) ? Math.round(textPx(stands || words, LEAD)) : 0,
         cards: staying.length,
-        more: more !== null || Boolean(away),
+        more: more !== null || Boolean(away) || Boolean(further),
       },
     ]);
   return v_flex()
@@ -889,8 +892,12 @@ export function needs(t, view, cx) {
                 .when(Boolean(said.lead), (e) => e.child(div().flex_none().child(said.lead)))
                 .child(div().min_w(0).child(said.says)),
             )
-            .when(beside && Boolean(line), (e) => e.child(line))
-            .children([needs && !view.numbersOver && numbers(t, view, free)].filter(Boolean)),
+            .when(beside && Boolean(line), (e) => e.child(onHeadline(line, headline)))
+            .children(
+              [needs && !view.numbersOver && numbers(t, view, free)]
+                .filter(Boolean)
+                .map((el) => onHeadline(el, headline, TEXT)),
+            ),
         )
         .when(!beside && Boolean(line), (e) => e.child(line))
         .children(

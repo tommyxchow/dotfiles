@@ -521,11 +521,15 @@ export class AnalyticsPage {
       span,
       { room, question: `Is this ${period} normal?`, answer: once(span, "normal", () => normalSays(span)) },
       v_flex()
-        .child(
-          h_flex()
-            .justify_between()
-            .child(this.label(t, period === "month" ? "A week on average" : " "))
-            .children(SAYS ? [div().w(SAYS).child(this.label(t, "Most weeks"))] : []),
+        .children(
+          SAYS || period === "month"
+            ? [
+                h_flex()
+                  .justify_between()
+                  .child(this.label(t, period === "month" ? "A week on average" : " "))
+                  .children(SAYS ? [div().w(SAYS).child(this.label(t, "Most weeks"))] : []),
+              ]
+            : [],
         )
         .children(span.normal.map(row)),
     );

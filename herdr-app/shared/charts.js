@@ -412,13 +412,16 @@ export function usualLine(t, { room, value, usual, stands }) {
     );
 }
 
+const BAR_LEAST = 40; // Of the bars, or they say nothing, and of the names.
 // Bars in a list, the longest first: names, bars and values each in a column, so every bar starts on one line. A row's `parts` are
 // { value, color }, `from` is where its bar starts, for parts of one thing that came after each other, and `usual` is a thin line where it mostly is. One that's `isQuiet` is what's left, like "38 others", and has no bar: it would be the longest by far, and the ones it's under would all look the same.
 // `where` and `note` stand quietly after a name, like its project and "5 chats". The note is always whole, and what's cut first is the project. `opens`
 // puts a card on the row, which then has the whole name.
 const WHERE = 52; // What a name keeps of its room beside a long project, and that beside a long name.
-export function barRows(t, id, { room, rows, most, label, value = 56, tall = 28, thick = 10 }) {
-  const wide = room - label - value - 20;
+export function barRows(t, id, { room, rows, most, label: named, value = 56, tall = 28, thick = 10 }) {
+  // In a narrow pane the names give way to the bars.
+  const label = Math.min(named, Math.max(BAR_LEAST, room - value - 20 - BAR_LEAST)),
+    wide = room - label - value - 20;
   return v_flex()
     .id(id)
     .w(room)

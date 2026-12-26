@@ -20,6 +20,7 @@ import { only } from "./shared/projects.js";
 import { shippedOn } from "./shared/shipped.js";
 import { tipOn } from "./shared/tip.js";
 import { decidedOn, docsOn } from "./shared/today.js";
+import { onHeadline } from "./home-parts.js";
 import { isTodayUp } from "./tidy-tabs.js";
 
 const MINUTE = 60_000,
@@ -152,4 +153,6 @@ export const numbersOver = (t, view) =>
     .h(Math.round(view.at.headline * 1.2))
     .items_baseline()
     .child(div().w(0).overflow_hidden().text_size(view.at.headline).line_height(1.2).child("\u200b"))
-    .children([numbers(t, view, view.at.side + BESIDE)].filter(Boolean));
+    .children(
+      [numbers(t, view, view.at.side + BESIDE)].filter(Boolean).map((el) => onHeadline(el, view.at.headline, TEXT)),
+    );
