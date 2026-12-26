@@ -76,14 +76,14 @@ export function findSteps(t, { typed, ready = true, at, count, more = "" }, back
 }
 
 // `rows` go over each other in it. `left` and `width` are what it's centered on, or the whole page. It's always at the
-// page's foot, on a short page too. `put` is how it comes and goes. A press on it isn't one on the page under it, unless `through` says so. `bare` is for a row that is all of the bar, with a
+// page's foot, on a short page too. `put` is how it comes and goes. A press on it isn't one on the page under it. `bare` is for a row that is all of the bar, with a
 // line, a color and padding of its own, like a box to write in. `least` keeps it from getting narrower than it was, for one
 // whose words change while you look at it.
 export function floatBar(
   t,
   id,
   rows,
-  { left = 0, width = null, put = (el) => el, through = false, bare = false, onSize = null, least = 0 } = {},
+  { left = 0, width = null, put = (el) => el, bare = false, onSize = null, least = 0 } = {},
 ) {
   const { box, rim } = lookOf(t),
     at = h_flex().id(id).absolute().bottom(FLOAT_UP).left(left).justify_center();
@@ -99,7 +99,7 @@ export function floatBar(
       .text_size(TEXT)
       .line_height(WORDS_TALL)
       .when(Boolean(onSize), (e) => e.on_size_change(onSize))
-      .when(!through, (e) => e.on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .children(rows),
   );
 }
