@@ -555,6 +555,56 @@ test("a send that marks a doc says first that what another one left there may ha
     ["c1"],
   );
 });
+test("a comment you send from the Inbox goes, also where its doc is moved while that waits its turn", () =>
+  inWindow(async (it, { by, does }) => {
+    await it.pass(5000);
+    await adds(it, by, 0, "w1");
+    await untilItGoes(it, () => it.press(it.at("answers-send", by.pages[0])));
+    it.closes(by.pages[0]);
+    await adds(it, by, 1, "w2");
+    by.sendsFromInbox();
+    await it.pass(500);
+    await does.moves();
+    await it.pass(150_000);
+    assert.deepEqual([timesGone(by, "w1"), timesGone(by, "w2")], [1, 1]);
+  }));
+test("a comment you send from the Inbox right after its doc moved goes, and holds up nothing after it", () =>
+  inWindow(async (it, { by, does }) => {
+    await it.pass(5000);
+    await adds(it, by, 0, "w1");
+    const was = by.pages[0].view.doc().key,
+      moved = () => host.state.shared["tc.docs.moved"]?.[was],
+      told = () => host.state.shared["tc.docs.commented"].some(({ key }) => key === was);
+    await does.moves();
+    for (let ms = 0; ms < 5000 && !moved(); ms++) await it.pass(1);
+    assert.ok(moved() && told(), "the Inbox has its old place yet");
+    by.sendsFromInbox();
+    await it.pass(60_000);
+    assert.equal(timesGone(by, "w1"), 1);
+    const { answering } = it.panels.find((panel) => panel.view.answering).view;
+    assert.deepEqual([...answering.talking], []);
+  }));
+test("why a comment you sent from the Inbox was refused still shows once its doc has moved", () =>
+  inWindow(async (it, { by, does }) => {
+    await it.pass(5000);
+    await adds(it, by, 0, "w1");
+    const was = by.pages[0].view.doc().key,
+      { hc } = host.state,
+      { answering } = it.panels.find((panel) => panel.view.answering).view,
+      why = () => answering.commented().map((doc) => answering.commentsFailed(doc));
+    host.state.hc = async (...given) => {
+      if (given[0][0] === "send") throw new Error("no");
+      return hc(...given);
+    };
+    by.sendsFromInbox();
+    await it.pass(5000);
+    const [said] = why();
+    assert.match(said, /no/);
+    await does.moves();
+    for (let ms = 0; ms < 20_000 && answering.commented()[0]?.key === was; ms += 100) await it.pass(100);
+    assert.notEqual(answering.commented()[0].key, was);
+    assert.deepEqual(why(), [said]);
+  }));
 // Herdr can stop a panel's timer at any save. One was going as Docs was loaded again, and one waited behind it.
 test("what a reload cut off still goes, once, at whichever save Herdr stops the page that finishes it", async () => {
   for (let nth = 0, isCut = true; isCut; nth++)
