@@ -13,6 +13,8 @@ failed=0
 # the time it's read.
 ahead=$((12 - 10#$(date -u +%H)))
 [ "$ahead" -lt 0 ] && export TZ="Etc/GMT+${ahead#-}" || export TZ="Etc/GMT-$ahead"
+# From Git Bash, Node on Windows never gets it, so past 4pm in California the two were a day apart.
+[ "$(node -p 'new Date().getHours()' | tr -d '\r')" = "$((10#$(date +%H)))" ] || unset TZ
 export INBOX_CHECK_AGAIN=1 # No second look, which only waits for Docs to share what is new.
 
 hq="$tmp/hq"
@@ -28,7 +30,7 @@ cat >"$stub/bin/hc" <<'EOF'
 #!/bin/bash
 if grep -qx "$*\|$1 $2" "$STUB/fails" 2>/dev/null; then exit 1; fi
 case "$1" in
-  get) printf '{"labels":{"tc.agent":"%s"}}\n' "$(cat "$STUB/label-$2" 2>/dev/null || echo hq)" ;;
+  get) printf '{"labels":{"tc.agent":"%s"%s}}\n' "$(cat "$STUB/label-$2" 2>/dev/null || echo hq)" "$(sed 's/.*/,"tc.goal":"&"/' "$STUB/goal-$2" 2>/dev/null)" ;; # An empty one is a cleared label.
   ls) if [ "$2" = --label ]; then echo '{"terminals":[]}'; else cat "$STUB/ls.json"; fi ;;
 esac
 EOF
@@ -67,7 +69,7 @@ date +%s >"$state/hq/autopilot"
 out=$(run)
 rm -f "$state/hq/autopilot"
 printf '%s\n' "$out" | grep -qE '^Autopilot has been on since [0-9]{2}:[0-9]{2}[AP]M\. Read autopilot\.md\.$' || { echo "FAIL  it says when autopilot is on"; failed=1; }
-[ "$(printf '%s\n' "$out" | grep -c '^Another live session is named hq too, in /x/old (process 7)')" = 1 ] && printf '%s\n' "$out" | grep -q 'session name hq,' || { echo "FAIL  a second live hq is said, and its own isn't, got: $(section You)"; failed=1; }
+[ "$(printf '%s\n' "$out" | grep -c '^Another live session is named hq too (process 7)')" = 1 ] && printf '%s\n' "$out" | grep -q 'session name hq,' || { echo "FAIL  a second live hq is said, and its own isn't, got: $(section You)"; failed=1; }
 pushes=$(section "Pushes to main that CI failed" | sort)
 [ "$pushes" = "CI failed on a push to main in dotfiles, by nav: fix the nav flicker https://github.com/me/dotfiles/actions/runs/1
 CI failed on a push to main in herdr, by nav: older fix https://github.com/me/herdr/actions/runs/1" ] ||
@@ -85,6 +87,7 @@ echo '{"terminals":[{"address":"t2","name":"unlisted","parent":"t9","agent":"cla
   {"address":"t4","name":"starting","parent":"t1","agent":"opencode","status":null,"turn":0,"state":"live","cwd":"/x/c"},
   {"address":"t5","name":"dev-server","parent":"t2","agent":"pnpm","status":null,"turn":0,"state":"live","cwd":"/x/a"}]}' >"$stub/ls.json"
 echo picked-up >"$stub/label-t3"
+echo "A menu" >"$stub/goal-t3"
 for name in unlisted on-board gone; do echo "Done." >"$state/hq/closes/$name.md"; done
 for name in picked-up long-gone; do echo "Done." >"$state/hq/closes/seen/$name.md"; done
 out=$(run)
@@ -96,6 +99,26 @@ section "Inbox against the board" | grep -q "^Question 3 on the board has b as i
 [ "$(section "Pushes to main that CI failed")" = none ] || { echo "FAIL  no failed pushes prints none, got: $(section "Pushes to main that CI failed")"; failed=1; }
 agents=$(section "Live agents" | cut -d' ' -f1 | tr '\n' ' ')
 [ "$agents" = "t2 t3 t4 " ] || { echo "FAIL  a starting agent is listed and a server isn't, got: $agents"; failed=1; }
+section "Live agents" | grep '^t3 ' | grep -q "not yours" || { echo "FAIL  one HQ gave a goal was picked up, so it isn't my own"; failed=1; }
+# With no goal it's mine, whatever other label it has, and so is a helper of its.
+rm "$stub/goal-t3"
+cp "$stub/ls.json" "$stub/ls.was"
+jq -c '.terminals += [{address: "t6", name: "helper", parent: "t3", agent: "claude-code", status: "working", turn: 1, state: "live", cwd: "/Users/t/Documents/private-one"},
+  {address: "t7", name: "orphan", parent: "t99", agent: "claude-code", status: "working", turn: 1, state: "live", cwd: "/Users/t/Documents/private-two"},
+  {address: "t8", name: "nav", parent: "t1", agent: "claude-code", status: "working", turn: 1, state: "live", cwd: "C:\\Users\\t\\Developer\\shop"}]' "$stub/ls.was" >"$stub/ls.json"
+echo 'console.log(process.argv[2] === "list" ? "\"look\" (t3): at rest" : "");' >"$hq/own-sessions.mjs"
+out=$(run)
+section "Live agents" | grep -q '^t3 ' && { echo "FAIL  one with no parent and no goal is my own, got: $(section "Live agents")"; failed=1; }
+[ "$(section "Live agents" | cut -d' ' -f1 | tr '\n' ' ')" = "t2 t4 t7 t8 " ] || { echo "FAIL  a helper of my own is mine too, got: $(section "Live agents")"; failed=1; }
+grep -q private <<<"$out" && { echo "FAIL  a folder outside my code ones was printed, got: $out"; failed=1; }
+section "Live agents" | grep -q '^t8 .*, shop$' || { echo "FAIL  a folder of my code is printed, got: $(section "Live agents")"; failed=1; }
+# HQ can have been started from one of mine, and its workers are its own all the same.
+jq -c '.terminals += [{address: "t1", parent: "t3", agent: "claude-code", status: "working"}]' "$stub/ls.was" >"$stub/ls.json"
+out=$(run)
+section "Live agents" | grep -q '^t4 ' || { echo "FAIL  a worker of an HQ with a parent is listed, got: $(section "Live agents")"; failed=1; }
+cp "$stub/ls.was" "$stub/ls.json"
+out=$(run)
+[ "$(section "Sessions Tommy started")" = '"look" (t3): at rest' ] || { echo "FAIL  how my own sessions stand is printed, got: $(section "Sessions Tommy started")"; failed=1; }
 section "Machine" | grep -qE '^3 live agents, [0-9]+ GB disk free, [0-9]+ GB memory free' || { echo "FAIL  this machine's agents, disk and memory are counted, got: $(section "Machine")"; failed=1; }
 
 # With a session's name unknown, its close can't be told from one a gone session left.

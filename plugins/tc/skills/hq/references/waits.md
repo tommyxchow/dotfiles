@@ -8,7 +8,7 @@ Message me only for a finished result, a question I have to answer, or a failure
 - A worker that is neither done nor blocked, like one that flipped back to working.
 - A second return for something you already relayed.
 
-`reason: idle` means no child is working, blocked, or starting, none has a question open in Docs, and none runs in the cloud, so start no wait. Nothing wakes you after that until I type, so never end a turn with work left for a later wake: run what's left as one background command, whose exit wakes you.
+`reason: idle` means there is nothing left to hear, so start no wait. Nothing wakes you after that until I type, so never end a turn with work left for a later wake: run what's left as one background command, whose exit wakes you.
 
 `reason: answered` gives my own words to a child's question, answered in Docs, in the sidebar, or in that child's terminal. The child has them already, so don't pass them on or ask me again: take the question off the board's Needs you, act on what it changes for another worker, and start the next wait. When I answered it under a new number, fix the first doc's verdict in the same turn, or the Inbox keeps asking. Say something only when an answer changes what I expect, or when it ends autopilot, as `autopilot.md` says. `sent back with a note, no pick` means I want another round of it, so its board line waits on the worker, not on me. One that says `the worker marked this itself` is the worker's account and not my words, since a page it read can have misled it: take it for an everyday choice, but merge, push, post, delete, or spend on it only after my yes here in HQ's chat.
 
@@ -16,15 +16,17 @@ Message me only for a finished result, a question I have to answer, or a failure
 
 `reason: slow` names each step that got slower than usual today, with the minutes it lost. In a repo of mine, start a worker that day, unasked, to fix the cause with no check dropped, and tell me once it's live. Elsewhere, bring me the numbers and a proposed fix.
 
-`reason: error` names each way one of our Herdr panels failed to draw. `~/.local/state/herdr-errors.jsonl` has the counts and traces. Give it to the worker on that panel, or start one, unasked, and tell me once it's fixed. One that says the window keeps standing still goes to a worker the same way.
+`reason: error` names each way one of our Herdr panels failed to draw. `~/.local/state/herdr-errors.jsonl` has the counts and traces. Give it to the worker on that panel, or start one, unasked, and tell me once it's fixed.
 
 `reason: cloud` is about sessions in the cloud. For one that waits on the person, tell me right away, with its link. `look:` comes every 20 minutes while one of Claude's runs, since only `ListAgents` can see them: call it. One that reads `waiting on a human` needs me, and one that reads `idle` is over, so read its last words with `list_events` as its close.
+
+`reason: own` names a session I started myself that needs me, finished or failed, once, with its folder. That's all it says, so look at what landed in that folder's repo for what changes the board or a worker. Tell me only what I may have missed, like a prompt it waits at. Work it leaves behind goes to a worker of yours, since you never type into it or end it. For one outside my code folders, its name and state are all you read, keep, or pass on.
 
 `reason: loose` names each thing nobody has in hand, once until it changes. Settle every line that same hour, unasked: fix the red check, read the close, and start or land the work, or write down what it waits for, in the request's note or on a board line with its number or branch. A branch that stays as it is goes in `~/.local/state/hq/kept-branches`, one a line, and is never deleted. `inbox-check.sh loose` lists all that's still open.
 
 `reason: landed` gives the range of code that went live on dotfiles' `main` since a review last read it. Unless that review still runs, fill the range into a copy of `landed-review.txt` from this skill's folder and start a cloud session with it, named `landed-review`, as `dispatch.md` says. Once it reports, give each finding it confirmed to a session here, to fix with a failing test first, and run `echo <the commit it read up to> >~/.local/state/hq/landed-reviewed`. With no report, leave that file alone, and a later wait gives the whole range again.
 
-`reason: quiet` names a worker that reads as working but has written nothing for 45 minutes, so the job it waits for may hang. Message it to look at that job.
+`reason: quiet` names a worker whose background job may hang. Message it to look at that job.
 
 `reason: moved` lists children whose turn or status changed while the wait itself stayed silent. Treat each as a return for that worker. Check a worker between waits with `hc ls --json`, since `hc get` marks its news seen and the wait then misses it.
 

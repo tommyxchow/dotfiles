@@ -123,7 +123,17 @@ guard false "a restart on its way asks for no wait" quiet
 touch -t 202601010000 "$HOME/.local/state/hq/restarting"
 guard false "one that was cut off long ago doesn't count" 'No background hc wait'
 rm -f "$HOME/.local/state/hq/restarting"
-# With no child at work, a session in the cloud asks for a wait too.
+# With no child at work, a session I started myself asks for a wait too, and one in the cloud.
+cp "$stub/ls.json" "$stub/ls.was"
+children idle
+echo 'if (process.argv[2] === "working") console.log("look\nnav");' >"$hq/own-sessions.mjs"
+guard false "one of my own at work with no wait running" 'a session the user started \(look, nav\) finishes or needs them'
+procs "$claude_exe" "$hq_wait" "$hq_wait_fork"
+guard false "one of my own at work with a wait running" quiet
+procs "$claude_exe" "$wrapper" "$inner" "$single_wait" "$wait_elsewhere"
+rm "$hq/own-sessions.mjs"
+guard false "none of my own at work asks for no wait" quiet
+cp "$stub/ls.was" "$stub/ls.json"
 printf '#!/bin/bash\necho "$*" >>"$STUB/cloud.asked"\ncat "$STUB/cloud.json"\n' >"$stub/bin/cloud-sessions"
 chmod +x "$stub/bin/cloud-sessions"
 cp "$stub/ls.json" "$stub/ls.was"
@@ -339,7 +349,7 @@ start startup s1
 cp "$stub/agents.json" "$stub/one.json"
 jq '. + [{pid: 7, sessionId: "s0", name: "hq", cwd: "/x/old"}]' "$stub/one.json" >"$stub/agents.json"
 start startup s1
-has "^Another live session is named hq too, in /x/old \(process 7\)" "a second live hq is said"
+has "^Another live session is named hq too \(process 7\)" "a second live hq is said"
 cp "$stub/one.json" "$stub/agents.json"
 
 start compact s2

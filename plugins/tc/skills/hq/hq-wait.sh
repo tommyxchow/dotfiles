@@ -12,12 +12,14 @@
 # with a child that reads as working but has written nothing for 45 minutes,
 # once per silence, since its background job can hang, "reason: cloud" with a
 # cloud session that waits on me, or when nobody has looked at one for a while,
-# since only HQ's own ListAgents can (bin/cloud-sessions.mjs), "reason: loose"
+# since only HQ's own ListAgents can (bin/cloud-sessions.mjs), "reason: own"
+# with a session I started myself that needs me, finished or failed
+# (own-sessions.mjs), "reason: loose"
 # with each thing nobody has in hand, looked for once an hour
 # (inbox-check.sh loose), "reason: landed" with the code that went live on this
 # repo's main and that no review has read for three hours, "reason: idle"
-# when no child is working, blocked, or starting, no cloud session may still
-# run, and none has a question open in Docs, or the wait's own `"reason":"timeout"` after two hours. As it starts it
+# when no child is working, blocked, or starting, no cloud session or one of
+# my own may still have news, and none has a question open in Docs, or the wait's own `"reason":"timeout"` after two hours. As it starts it
 # also prints what inbox-check.sh finds, which ends no wait. Herdr lists a session
 # that only holds a background shell under Waiting, so a wait held with
 # nothing to hear would show HQ waiting all day; that is why it returns
@@ -89,6 +91,8 @@ handoff="$HOME/.local/state/hq/wait-children"
 slow="$HOME/.local/state/hq/slow"
 # The same for what's to say of the cloud sessions.
 cloud="$HOME/.local/state/hq/cloud"
+# The same for the sessions I started myself.
+own="$HOME/.local/state/hq/own"
 # And for what nobody has in hand.
 loose="$HOME/.local/state/hq/loose"
 # look_loose: looks for it beside the wait, once an hour. As a program of its own, or hq-waits.sh would take what is left of it for a wait.
@@ -97,30 +101,43 @@ look_loose() {
   : >"$loose-looked"
   bash "$(dirname "$0")/inbox-check.sh" loose "$loose" >/dev/null 2>&1 </dev/null &
 }
-# in_cloud: whether one may still run, asked at most once a minute. The checker and the loop both ask.
-in_cloud() {
-  local new code now at="" last=""
-  [ -d "${cloud%/*}" ] && command -v cloud-sessions >/dev/null || return 1
-  [ ! -f "$cloud-looked" ] || read -r last at <"$cloud-looked"
+# may_run <file> <command...>: whether something HQ has no news of from hc may still run, asked at most once a minute. The command
+# exits 0 with something to say, which goes to <file>, 3 while one may still run, and 1 with none. The checker and the loop both ask.
+may_run() {
+  local new code now at="" last="" failed="" to="$1"
+  shift
+  [ ! -f "$to-looked" ] || read -r last at failed <"$to-looked"
   now=$(date +%s)
   # One of the two asks at a time, or both would hear the same news. The other goes by the last answer, and with none yet one may run.
   # A lock older than two minutes is of a wait that was stopped.
-  [ -z "$(find "$cloud-asking" -maxdepth 0 -mmin +2 2>/dev/null)" ] || rmdir "$cloud-asking" 2>/dev/null
+  [ -z "$(find "$to-asking" -maxdepth 0 -mmin +2 2>/dev/null)" ] || rmdir "$to-asking" 2>/dev/null
   if [ $((now - ${at:-0})) -lt 60 ]; then :
-  elif ! mkdir "$cloud-asking" 2>/dev/null; then last=${last:-3}
+  elif ! mkdir "$to-asking" 2>/dev/null; then last=${last:-3}
   else
-    new=$(mktemp) || { rmdir "$cloud-asking"; return 1; }
-    # Only Claude Code has the tool that looks.
-    cloud-sessions wait ${CLAUDE_CODE_SESSION_ID:+--looks} >"$new" 2>/dev/null </dev/null
+    new=$(mktemp) || { rmdir "$to-asking"; return 1; }
+    "$@" >"$new" 2>/dev/null </dev/null
     code=$?
-    [ "$code" != 0 ] || cat "$new" >>"$cloud"
+    [ "$code" != 0 ] || cat "$new" >>"$to"
     rm -f "$new"
-    # Only 1 says there's none. One that failed says nothing, so the last answer stays.
-    case "$code" in 0 | 1 | 3) last=$code ;; esac
-    echo "${last:-1} $now" >"$cloud-looked"
-    rmdir "$cloud-asking"
+    # Only 1 says there's none. One that failed says nothing, so one may still run, until ten in a row have.
+    failed=$((${failed:-0} + 1))
+    case "$code" in
+      0 | 1 | 3) last=$code failed=0 ;;
+      *) [ "$failed" -lt 10 ] && last=3 || last=1 ;;
+    esac
+    echo "$last $now $failed" >"$to-looked"
+    rmdir "$to-asking"
   fi
   case "${last:-1}" in 0 | 3) return 0 ;; *) return 1 ;; esac
+}
+in_cloud() {
+  [ -d "${cloud%/*}" ] && command -v cloud-sessions >/dev/null || return 1
+  # Only Claude Code has the tool that looks.
+  may_run "$cloud" cloud-sessions wait ${CLAUDE_CODE_SESSION_ID:+--looks}
+}
+his_own() {
+  [ -d "${own%/*}" ] || return 1
+  may_run "$own" node "$(dirname "$0")/own-sessions.mjs" wait
 }
 # Where Herdr's panels log a draw that failed (herdr-app/shared/error-log.js), and which HQ was told of, by the day.
 errors="$HOME/.local/state/herdr-errors.jsonl"
@@ -375,8 +392,8 @@ show_side() {
   esac
   node "$(dirname "$0")/side.mjs" sync ${2:+"$2"}
 }
-# busy also counts one with a question I haven't answered, and a session in the cloud.
-busy() { works "$1" || asking "$1" || in_cloud; }
+# busy also counts one with a question I haven't answered, a session in the cloud, and one I started myself.
+busy() { works "$1" || asking "$1" || in_cloud || his_own; }
 # only_asking: whether my answer is all that is left to hear. Waking HQ every
 # two hours for that would cost a turn and tell it nothing.
 only_asking() { children >"$moved.main" && ! works "$moved.main" && asking "$moved.main"; }
@@ -618,7 +635,8 @@ fi
     fi
     gone_quiet "$moved.now" >"$silent"
     in_cloud
-    if [ -s "$slow" ] || [ -s "$cloud" ] || [ -s "$loose" ] || [ -n "$found" ] || [ -n "$(new_landed)" ] || [ -s "$silent" ]; then
+    his_own
+    if [ -s "$slow" ] || [ -s "$cloud" ] || [ -s "$own" ] || [ -s "$loose" ] || [ -n "$found" ] || [ -n "$(new_landed)" ] || [ -s "$silent" ]; then
       end_loop
       exit 0
     fi
@@ -743,6 +761,12 @@ if [ -s "$cloud" ] && mv "$cloud" "$cloud-told"; then
   echo "reason: cloud"
   cat "$cloud-told"
   rm -f "$cloud-told"
+  code=0
+fi
+if [ -s "$own" ] && mv "$own" "$own-told"; then
+  echo "reason: own"
+  cat "$own-told"
+  rm -f "$own-told"
   code=0
 fi
 if [ -s "$loose" ] && mv "$loose" "$loose-now"; then

@@ -1,6 +1,6 @@
 # Status
 
-When I ask for status, read the board, run `hc ls`, and check each open PR's CI, review, and draft state with `gh`, so those are live rather than what the board last said. Run `inbox-check.sh` too, and settle each line it prints before you answer. List my open PRs with `gh search prs --author=@me --state=open` too, and give each one in a repo a worker line names that no worker carries a row of its own, waiting on me.
+When I ask for status, read the board, run `hc ls`, and check each open PR's CI, review, and draft state with `gh`, so those are live rather than what the board last said. Run `inbox-check.sh` too, and settle each line it prints before you answer, and `node <this skill's folder>/own-sessions.mjs list` for the sessions I started myself. List my open PRs with `gh search prs --author=@me --state=open` too, and give each one in a repo a worker line names that no worker carries a row of its own, waiting on me.
 
 Open with the one thing that matters most right now. Then show the PR pipeline in a code block, grouped under a label per repo or stack, with a stacked PR drawn with `└─` under its base:
 
@@ -20,3 +20,21 @@ Each row is one PR, or one piece of work with no PR yet, like a ticket in prep o
 After it, give each row that needs me one line saying what I have to do, with the full PR link, since the block is too narrow for it. Then say what else is running that has no row, like a research worker. End as Messages to me in `SKILL.md` says.
 
 When I ask to see a worker, open it beside you with `side.mjs show <t>` (`reaching.md`), rather than telling me where it is.
+
+## What you see
+
+Each row was tried on 12/25/2026, another computer with a made-up one. "The wait" is `hq-wait.sh`, and while none runs you hear nothing: one I start then is named as your next turn ends.
+
+| What | Through | How fast you hear | What you can't see |
+|---|---|---|---|
+| **Your workers** | The wait | At once | |
+| **Sessions I started here**: Claude Code anywhere, other agents in Herdr | The wait, from `own-sessions.mjs` | An error in 2 min, a prompt in 4, a finish in 12 | What any of them said, a crash, what one of them started, and what finished before you first looked. One that left something running, like a server, reads as working. Outside Herdr, an error reads as finished, and only Claude Code shows, once its folder is trusted |
+| **Sessions on another computer** | The same, once `hc machine add` connects it | The same | The same, and anything outside its Herdr. `hc machine ls` says which are connected, and there may be none |
+| **My Claude sessions on one that isn't connected** | `ListAgents`, where Remote Control is on | When you call it | Anything but the name and whether it's online |
+| **The cloud** | `ListAgents`, which the wait asks for | 20 min | What one said, until `list_events` |
+| **GitHub**: red checks, loose branches | The wait, from `inbox-check.sh loose` | An hour | Repos that aren't mine, but for my open PRs in a status |
+| **Requests on Home**, and closes nobody read | The same | An hour, once they're an hour old | |
+| **My answers** in Docs, the sidebar, or a worker | The wait | Seconds | |
+| **The board against the docs** | `inbox-check.sh`, as a wait starts | About every two hours | |
+| **Herdr's panels, and slow steps** | The wait | 2 min, and an hour | |
+| **Linux on this PC** | Nothing, until it's connected like another computer | | Every session in it |

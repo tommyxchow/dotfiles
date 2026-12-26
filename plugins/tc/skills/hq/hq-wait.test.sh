@@ -37,6 +37,10 @@ cp "$here/hq-wait.sh" "$here/untouched.sh" "$hq/"
 # What puts a worker beside HQ only notes it was asked, and says one is open while $STUB/side is there.
 echo 'import fs from "node:fs"; const at = process.env.STUB; fs.appendFileSync(`${at}/side-asked`, `${process.argv[2]}\n`);
 if (fs.existsSync(`${at}/side`)) { console.log("Open at the right of HQ: busy (t7w)"); }' >"$hq/side.mjs"
+# The sessions I started myself: what $STUB/own says, once, and else that one runs while $STUB/own-runs is there.
+echo 'import fs from "node:fs"; const at = process.env.STUB; fs.appendFileSync(`${at}/own-asked`, `${process.argv[2]}\n`);
+if (fs.existsSync(`${at}/own`)) { console.log(fs.readFileSync(`${at}/own`, "utf8").trim()); fs.rmSync(`${at}/own`); }
+else process.exitCode = fs.existsSync(`${at}/own-fails`) ? 2 : fs.existsSync(`${at}/own-runs`) ? 3 : 1;' >"$hq/own-sessions.mjs"
 # What nobody has in hand is what $STUB/loose says, and each look for it is noted.
 loose_stub='[ "$1" != loose ] || { echo look >>"$STUB/loose-looks"; [ ! -f "$STUB/loose-hangs" ] || exec "$REAL_SLEEP" 60; [ ! -f "$STUB/loose" ] || cat "$STUB/loose" >>"$2"; exit 0; }'
 real_check() { printf '%s\nexec bash "%s/inbox-check.sh"\n' "$loose_stub" "$here" >"$hq/inbox-check.sh"; }
@@ -151,7 +155,7 @@ autopilot="$HOME/.local/state/hq/autopilot"
 mkdir -p "${handoff%/*}" "$log" "$HOME/.config/herdr-app"
 
 reset() {
-  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/on-ls "$stub"/next "$stub"/count "$stub"/idle "$stub"/news-once "$stub"/untouched "$stub"/looks "$stub"/checks "$stub"/pauses "$stub"/on-pause "$stub"/slow-step "$stub"/step-was-slow "$stub"/side "$stub"/side-asked "$stub"/cloud "$stub"/cloud-runs "$stub"/cloud-fails "$stub"/cloud-asked "$HOME/.local/state/hq"/cloud* "$HOME/.local/state/hq/side" "$autopilot" "$HOME/.local/state/hq/session-id" "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
+  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/on-ls "$stub"/next "$stub"/count "$stub"/idle "$stub"/news-once "$stub"/untouched "$stub"/looks "$stub"/checks "$stub"/pauses "$stub"/on-pause "$stub"/slow-step "$stub"/step-was-slow "$stub"/side "$stub"/side-asked "$stub"/cloud "$stub"/cloud-runs "$stub"/cloud-fails "$stub"/cloud-asked "$stub"/own "$stub"/own-runs "$stub"/own-fails "$stub"/own-asked "$HOME/.local/state/hq"/cloud* "$HOME/.local/state/hq"/own* "$HOME/.local/state/hq/side" "$autopilot" "$HOME/.local/state/hq/session-id" "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
   unset HQ_WAIT_INNER HQ_WAIT_TOTAL HQ_AWAY_AFTER CLAUDE_CODE_SESSION_ID
   export HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1
 }
@@ -470,7 +474,7 @@ children t7g busy 1 done >"$stub/ls"
 touch "$stub/idle" "$stub/cloud-runs"
 quiet_for "a wait with only the cloud at work ended"
 grep -qx "wait" "$stub/cloud-asked" || { echo "FAIL  only Claude Code has the tool that looks"; failed=1; }
-grep -qE '^3 [0-9]+$' "$HOME/.local/state/hq/cloud-looked" || { echo "FAIL  what it heard and when is kept"; failed=1; }
+grep -qE '^3 [0-9]+ 0$' "$HOME/.local/state/hq/cloud-looked" || { echo "FAIL  what it heard and when is kept"; failed=1; }
 # One look that failed says nothing, so what was known stays.
 touch "$stub/cloud-fails"
 echo "3 1" >"$HOME/.local/state/hq/cloud-looked"
@@ -485,6 +489,30 @@ rmdir "$HOME/.local/state/hq/cloud-asking"
 rm -f "$stub/cloud-runs" "$HOME/.local/state/hq/cloud-looked"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "with none there it's idle" 0 "^reason: idle$" "$code" "$out"
+
+# One I started myself is nobody's child, so only this says it finished. While it works, it keeps the wait as the cloud does.
+reset
+echo '"nav" in ~/Developer/shop: finished' >"$stub/own"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a session of my own that finished ends the wait" 0 '^"nav" in ~/Developer/shop: finished$' "$code" "$out"
+grep -qx "reason: own" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
+grep -qvx "wait" "$stub/own-asked" && { echo "FAIL  the wait asks for news alone, got: $(cat "$stub/own-asked")"; failed=1; }
+quiet_for "a session of my own was told twice"
+reset
+children t7g busy 1 done >"$stub/ls"
+touch "$stub/idle" "$stub/own-runs"
+quiet_for "a wait with only a session of my own at work ended"
+# A look that failed doesn't say there's none, whatever the last one said, but one that always fails doesn't hold the wait for good.
+rm -f "$stub/own-runs"
+touch "$stub/own-fails"
+echo "1 1 0" >"$HOME/.local/state/hq/own-looked"
+quiet_for "a look at my own that failed was taken for none"
+echo "3 1 9" >"$HOME/.local/state/hq/own-looked"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "after ten failed looks it's idle" 0 "^reason: idle$" "$code" "$out"
+rm -f "$stub/own-fails" "$HOME/.local/state/hq/own-looked"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "with none of mine at work it's idle" 0 "^reason: idle$" "$code" "$out"
 
 # A panel of ours that couldn't draw. The same one is told once a day, and another at once.
 panel_error() { # <what it says> <day>

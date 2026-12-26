@@ -3,7 +3,7 @@
 # For hq's hooks, wait-guard.sh and session-start.sh: prints one line for
 # each thing HQ might have missed, or nothing. The first names the workers
 # that are working, blocked, or starting while no background wait runs for
-# HQ, or with none of those, the sessions in the cloud; the second names close files left unread in the closes folder, which is
+# HQ, or with none of those, the sessions in the cloud, or the ones I started myself; the second names close files left unread in the closes folder, which is
 # how a worker that finished with no wait running, like one the user typed
 # into, still reaches HQ, skipping a close from a session still working. A close counts only for one of HQ's children or a
 # session the board tracks, since save-close.sh saves one for every named
@@ -25,13 +25,19 @@ if [ -n "$busy" ] && [ -n "$root" ]; then
     count=$(printf '%s\n' "$busy" | wc -l | tr -d ' ')
     echo "No background hc wait --children is running for HQ, so $count worker(s) working or blocked ($(printf '%s\n' "$busy" | join)) could finish unnoticed. Start one now with the Bash tool's run_in_background: bash $here/hq-wait.sh"
   fi
-# Asked only where there can be one: Claude's were noted, or another system lists its own (docs/cloud.md).
-elif [ -n "$root" ] && { [ -n "$(ls "$HOME/.local/state/cloud-sessions/noted" 2>/dev/null)" ] || grep -q '"list"' "$HOME/.config/cloud-sessions.json" 2>/dev/null; }; then
-  [ -n "$waits" ] || waits=$(bash "$here/hq-waits.sh" "$root" 2>/dev/null)
+elif [ -n "$root" ]; then
   cloud=""
-  [ "$waits" != 0 ] || cloud=$(cloud-sessions list --soon 2>/dev/null </dev/null | jq -r '(.sessions[0] // empty | .place // "the cloud"), .sessions[].name' 2>/dev/null | tr -d '\r')
+  # Asked only where there can be one: Claude's were noted, or another system lists its own (docs/cloud.md).
+  if [ -n "$(ls "$HOME/.local/state/cloud-sessions/noted" 2>/dev/null)" ] || grep -q '"list"' "$HOME/.config/cloud-sessions.json" 2>/dev/null; then
+    [ -n "$waits" ] || waits=$(bash "$here/hq-waits.sh" "$root" 2>/dev/null)
+    [ "$waits" != 0 ] || cloud=$(cloud-sessions list --soon 2>/dev/null </dev/null | jq -r '(.sessions[0] // empty | .place // "the cloud"), .sessions[].name' 2>/dev/null | tr -d '\r')
+  fi
   if [ -n "$cloud" ]; then
     echo "No background wait is running for HQ, so nothing says when a session in ${cloud%%$'\n'*} ($(printf '%s\n' "${cloud#*$'\n'}" | join)) needs the user. Start one now with the Bash tool's run_in_background: bash $here/hq-wait.sh"
+  elif [ "${waits:-0}" = 0 ]; then
+    own=$(node "$here/own-sessions.mjs" working 2>/dev/null </dev/null | tr -d '\r')
+    [ -z "$own" ] || [ -n "$waits" ] || waits=$(bash "$here/hq-waits.sh" "$root" 2>/dev/null)
+    [ -z "$own" ] || [ "$waits" != 0 ] || echo "No background wait is running for HQ, so nothing says when a session the user started ($(printf '%s\n' "$own" | join)) finishes or needs them. Start one now with the Bash tool's run_in_background: bash $here/hq-wait.sh"
   fi
 fi
 

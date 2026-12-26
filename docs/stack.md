@@ -12,7 +12,7 @@ Under "Set up by", **installer** means `./install.sh` does it, **resync** means 
 | --- | --- | --- |
 | **Claude Code** | Where the work happens, on Claude models. Its [settings, rules and hooks](../README.md#claude-code) are in this repo. | me, then installer |
 | **Herdr** | The window that holds every terminal and agent, with [my own panels](mods.md) for the sidebar, docs and changes. | me, then installer |
-| **HQ** | One session that hands tasks to others and reports back. I type `/hq` in Herdr. [Leaving it working overnight](overnight.md). | installer |
+| **HQ** | One session that hands tasks to others, watches everything that runs, and reports back. I type `/hq` in Herdr. [What it sees and can't see](../plugins/tc/skills/hq/references/status.md#what-you-see), and [leaving it working overnight](overnight.md). | installer |
 | **My skills** | `review`, `pass`, `pr` and the rest, [listed in the README](../README.md#skills). | installer |
 | **OpenCode** | The backup, and the way to every model that isn't Claude. It shares the same rules and skills. | resync, then me |
 | **Claude on my phone** | Follows and answers sessions running on the computer. The settings here turn that on. | installer, then me |

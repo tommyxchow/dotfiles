@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # hq's pick-up snapshot: the read-only checks pickup.md needs, in one run of
 # about 30 lines plus the board's handoff note, in place of a tool call per
-# check. It reads only. Written for
+# check. It only reads, and notes which of my own sessions it named. Written for
 # Tommy's machines: Windows Git Bash first, with macOS and Linux where cheap.
 [ -n "$HC_TERMINAL_ID" ] || { echo "pickup: HC_TERMINAL_ID is not set, so there is no hq" >&2; exit 1; }
 # Without it a failed hc would hide behind tr and read as nothing running.
@@ -13,6 +13,9 @@ board="$state/board.md"
 terminals=$(hc ls --json | tr -d '\r') || { echo "pickup: hc ls failed" >&2; exit 1; }
 me=$(hc get "$HC_TERMINAL_ID" --json | tr -d '\r')
 label() { hc get "$1" --json 2>/dev/null | jq -r --arg k "$2" '.labels[$k] // empty' | tr -d '\r'; }
+
+# A folder outside my code ones is private, so it's never printed.
+code_folder='def code_folder: gsub("\\\\"; "/") | select(test("^([A-Za-z]:)?/(Users|home)/[^/]+/(Developer|[.]herdr/worktrees)(/|$)"; "i") and (test("/[.][.](/|$)") | not));'
 
 echo "== You"
 session="unknown"
@@ -26,7 +29,7 @@ printf '%s, tc.agent=%s, session name %s, context %s\n' "$HC_TERMINAL_ID" \
 
 # Messages go by name, so with two sessions named hq one can reach the wrong HQ.
 printf '%s' "$live" | jq -r --arg p "$CLAUDE_PID" '.[] | select(.name == "hq" and (.pid | tostring) != $p)
-  | "Another live session is named hq too, in \(.cwd) (process \(.pid)), so a message to hq can reach either one. Tell the user in your first sentence, and see step 1 of pickup.md."' 2>/dev/null
+  | "Another live session is named hq too (process \(.pid)), so a message to hq can reach either one. Tell the user in your first sentence, and see step 1 of pickup.md."' 2>/dev/null
 
 # Autopilot outlives a compaction and the HQ that turned it on.
 if [ -s "$state/autopilot" ]; then
@@ -112,28 +115,41 @@ for f in "$state"/closes/seen/*.md; do
 done
 [ -z "$seen" ] || has_line "$live" "?" || echo "seen/ holds closes of untracked workers (archive):$seen"
 
-echo "== Live agents other than you"
+echo "== Live agents other than you and Tommy's own"
 # hc names a server's program, like pnpm, as its agent, so an agent is told as
 # busy.jq tells one: by its status, or by name in its first seconds.
-agents=$(printf '%s' "$terminals" | jq -r --arg me "$HC_TERMINAL_ID" '
+agents=$(printf '%s' "$terminals" | jq -r --arg me "$HC_TERMINAL_ID" "$code_folder"'
+  (.terminals | map({(.address): .}) | add) as $all
+  | def top: . as $k | if .address != $me and .parent and $all[.parent] then $all[.parent] | top else $k end;
   .terminals[] | select(.address != $me and (.status != null or (.agent // "" | test("^(claude|opencode|codex)"))))
-  | [.address, (.name // "-"), .agent, (.status // "none"), (if .parent == $me then "child" else "not yours" end), .cwd] | @tsv')
+  | [.address, (.name // "-"), .agent, (.status // "none"), (if .parent == $me then "child" else "not yours" end),
+     (top | if .parent or .address == $me then "-" else .address end), ((.cwd // "") | code_folder // "-")] | @tsv')
 count=0
-while IFS=$'\t' read -r address name agent status owner cwd; do
+shown=0
+while IFS=$'\t' read -r address name agent status owner top cwd; do
   [ -n "$address" ] || continue
   count=$((count + 1))
-  cwd=$(printf '%s' "$cwd" | tr '\\' '/')
+  # One I started myself, and any helper of its, is mine, so own-sessions.mjs alone names it, below. HQ's have a goal.
+  if [ "$top" != - ]; then
+    whose=$(hc get "$top" --json 2>/dev/null | jq -r 'if .labels["tc.goal"] or (.labels["tc.agent"] // "" | test("^hq")) then "hq" else "mine" end' | tr -d '\r')
+    [ "$whose" != mine ] || continue
+  fi
   branch=$(git -C "$cwd" branch --show-current 2>/dev/null)
   # hc get marks a child's news seen, which would keep a worker that finished
   # around a /clear from waking the new HQ's wait, so a child, which carries
   # the hc name HQ gave it, isn't asked for its label.
   if [ "$owner" = child ]; then tag="(child)"; else tag=$(label "$address" tc.agent); fi
+  shown=$((shown + 1))
   printf '%s %s, tc.agent=%s, %s %s, %s, %s%s\n' "$address" "$name" "$tag" \
     "$agent" "$status" "$owner" "${cwd##*/}" "${branch:+@$branch}"
 done <<EOF
 $agents
 EOF
-[ "$count" -gt 0 ] || echo "none"
+[ "$shown" -gt 0 ] || echo "none"
+
+echo "== Sessions Tommy started himself"
+own=$(node "$here/own-sessions.mjs" list 2>&1 | tr -d '\r')
+echo "${own:-none}"
 
 echo "== Background waits"
 root=$(printf '%s' "$me" | jq -r '.foreground.pid // empty')

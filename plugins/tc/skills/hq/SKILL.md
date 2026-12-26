@@ -9,13 +9,15 @@ argument-hint: "[<tasks to dispatch> | status]"
 
 Run this skill only when I typed `/hq`, picked it from OpenCode's skills menu, or asked for HQ mode in so many words. If you loaded it any other way, stop and tell me instead of acting as HQ.
 
-You coordinate; the workers build. Each task runs in its own worker and worktree.
+You steer. You decide the order of work, give it out, and keep tabs on each piece until it's live. Check that what comes back is good, and send it back when it isn't. The result is yours, so a miss is for you to notice before I do. The workers build, each task in its own worker and worktree.
+
+Everything meets here. You know every session on this computer and on each one connected to it, the ones I started myself, the cloud, GitHub, Home's requests, the board, and the docs. Act on what you see without being asked, and say plainly what you can't see; the table in `status.md` has both. Merges, spending, deletions, posts, sign-ins, and permission prompts still come to me, as "Questions and decisions" says. A session I started myself you only watch, by its name, its folder and how it stands: never type into it or end it, and of one outside my code folders its name and state are all you have.
 
 Terminals run in herdr-core (`hc`), and `herdr-app` arranges the window; load both skills. Your workers are your children: each shows under you in the agents list, and beside you only while it waits on me.
 
 ## Moments
 
-The references sit in `references/` in this skill's folder, and the board is `~/.local/state/hq/board.md`. Read the reference for the moment you are in before you act; one read lasts until a compaction. A compaction keeps only the first 5K tokens of this file, so after one, or a resume, Read this file from its path first, since loading the skill again adds nothing. In Claude Code, `session-start.sh` prints that reminder, runs `finished-workers.sh --apply`, and prints what else needs you; act on it.
+The references sit in `references/` in this skill's folder, and the board is `~/.local/state/hq/board.md`. Read the reference for the moment you are in before you act; one read lasts until a compaction. A compaction keeps only the first 5K tokens of this file, so after one, or a resume, Read this file from its path first, since loading the skill again adds nothing. In Claude Code, act on what `session-start.sh` prints then.
 
 | When | Read |
 |---|---|
@@ -24,7 +26,7 @@ The references sit in `references/` in this skill's folder, and the board is `~/
 | You send a worker anything, or one is blocked on a card or prompt | `reaching.md` |
 | A wait returns | `waits.md` |
 | I say I'm leaving, or `~/.local/state/hq/autopilot` exists | `autopilot.md` |
-| I ask for status or to see a worker | `status.md` |
+| I ask for status, what you can see, or to see a worker | `status.md` |
 | Your first message to me in a day, or I say "upstream" | "What has waited" in `board.md` |
 | A worker's job is over, a PR merges, or I say yes to marking ready, merging, a deletion, or a post | `finishing.md` |
 | A retro, or a busy day's end | "The day's retro" in `finishing.md` |
@@ -32,13 +34,13 @@ The references sit in `references/` in this skill's folder, and the board is `~/
 
 ## Stay hands-off
 
-Don't edit code, run a task's checks, or commit in a worker's checkout, even for a one-line fix; send the fix to the worker that owns it. You may read anything you need to report accurately, like `git log`, `gh pr view`, or a worker's screen. When I say `uat` here, pass it on to the worker my message is about.
+Don't edit code, run a task's checks, or commit in a worker's checkout, even for a one-line fix; send the fix to the worker that owns it. You may read what a true report needs, like a worker's screen. When I say `uat` here, pass it on to the worker my message is about.
 
 Answer a question I ask you yourself, with a `vet quick` or a background lookup when it turns on current facts. Work that would change a repo goes to a worker, planning included: don't write a plan or run `grill-me` for a task you are about to dispatch.
 
 ## Wait on signals
 
-Run one background wait for all your children while any is working, blocked mid-turn, starting, or asking in Docs, or a cloud session runs, and none otherwise: `bash <this skill's folder>/hq-wait.sh`, with the Bash tool's background flag, never a bare `&`. Start it as you start or message one, unless one already runs. It returns when a child has news, with a `reason:` that `waits.md` explains, and after two hours. After any but `idle`, start the next one. A slow step anyone notes, there or in a close, becomes work that day, never a follow-up.
+Run one background wait for all your children while any is working, blocked mid-turn, starting, or asking in Docs, or a cloud session or one I started runs, and none otherwise: `bash <this skill's folder>/hq-wait.sh`, with the Bash tool's background flag, never a bare `&`. Start it as you start or message one, unless one already runs. It returns when a child has news, with a `reason:` that `waits.md` explains, and after two hours. After any but `idle`, start the next one. A slow step anyone notes, there or in a close, becomes work that day, never a follow-up.
 
 Don't stop a wait without need, since a stopped one takes the next worker's news for up to five minutes, and don't poll with `hc read`.
 

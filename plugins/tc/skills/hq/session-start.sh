@@ -43,7 +43,7 @@ if [ -n "$session" ]; then
   live=$(claude agents --json 2>/dev/null | tr -d '\r')
   name=$(printf '%s' "$live" | jq -r --arg s "$session" '.[] | select(.sessionId == $s) | .name // empty' 2>/dev/null | tr -d '\r')
   printf '%s' "$live" | jq -r --arg s "$session" --arg p "$(printf '%s' "$me" | jq -r '.foreground.pid // empty' | tr -d '\r')" '.[] | select(.name == "hq" and .sessionId != $s and (.pid | tostring) != $p)
-    | "Another live session is named hq too, in \(.cwd) (process \(.pid)), so a message to hq can reach either one. Tell the user in your first sentence, and see step 1 of pickup.md."' 2>/dev/null
+    | "Another live session is named hq too (process \(.pid)), so a message to hq can reach either one. Tell the user in your first sentence, and see step 1 of pickup.md."' 2>/dev/null
   if [ -n "$name" ] && [ "$name" != hq ]; then
     echo "Your session name is $name, not hq, so workers' messages to hq don't reach you. Ask the user to type /rename hq."
   fi
