@@ -2865,12 +2865,11 @@ test("a video plays through a save of its doc, and stops when you go to another"
     return args.includes("first") ? { code: 0, stdout: JSON.stringify(said), stderr: "" } : new Promise(() => {});
   };
   docs.images.clear();
-  for (let i = 0; i < 5; i++) {
-    page.draw();
-    await settle();
-  }
+  const plays = () => findAll(page.draw(), (el) => `${el.elementId ?? ""}`.startsWith("clip-play-"));
+  // Its first frame is asked for and drawn in as many turns as a busy computer takes.
+  for (const by = Date.now() + 5000; !plays().length && Date.now() < by;) await settle();
   assert.ok(asked, "the first frame was asked for");
-  const play = findAll(page.draw(), (el) => `${el.elementId ?? ""}`.startsWith("clip-play-"));
+  const play = plays();
   assert.equal(play.length, 1);
   play[0].handlers.on_click({}, cx);
   const { now } = docs.clips;
