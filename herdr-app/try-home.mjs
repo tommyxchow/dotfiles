@@ -1,7 +1,7 @@
 // For try.sh: writes what keeps a private window's links and copies from the person's browser and clipboard into the home
 // folder it's given. One program for every file, since on Windows a jq or two for each was a third of opening a window.
 //
-//   node try-home.mjs <home>
+//   run-js try-home.mjs <home>
 import fs from "node:fs";
 import path from "node:path";
 

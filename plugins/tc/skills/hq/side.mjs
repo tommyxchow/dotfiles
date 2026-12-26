@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // For hq: a worker that stopped at something only Tommy can clear shows beside HQ while it waits, without ever taking the
 // keyboard, and goes away once it's answered. One at a time: the next opens when the first is answered.
 //

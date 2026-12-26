@@ -63,7 +63,7 @@ The part for me is about one screen here too, with the evidence under `## Detail
 
 **Draw one when I'd otherwise hold three or more parts in my head**: what talks to what, an order with a wait or a way back, what ran at the same time, or what a change adds and takes away. Two parts, a plain order of steps, or a list stays in words.
 
-- Make it with `node ~/.claude/skills/uat/picture.mjs <spec> <out.png>` and a `draw` panel, never Mermaid or a page of your own. The top of that file shows each kind. On GitHub, use Mermaid.
+- Make it with `run-js ~/.claude/skills/uat/picture.mjs <spec> <out.png>` and a `draw` panel, never Mermaid or a page of your own. The top of that file shows each kind. On GitHub, use Mermaid.
 - It makes one point, which its title says, with about seven boxes at most, a few words on each line, and the path it's about marked `main`.
 - It writes a light copy beside the picture, `<name>-light.png`, and Docs shows the one for its theme, so name only the first in the doc. Fix what it warns about, look at both at full size, and put a sentence above it that says what to see. Keep its spec in the doc's folder.
 - **Each photo or render I look at for itself stands alone at the column's full width**, at least 1,900 pixels wide, with its caption as text under it. A sheet of several is for comparing.

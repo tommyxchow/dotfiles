@@ -1,11 +1,11 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // For retro: how well a day's work turned out, in five numbers that judge the setup and never the person. In each, lower is better.
 //
-//   node better.mjs [2026-12-24]                                that day's, which one to work on, and whether earlier changes helped
-//   node better.mjs again [day]                                 that day's requests that may be a finished one back, to judge by hand
-//   node better.mjs lessons [day]                               what the week up to that day taught, by topic, to read
-//   node better.mjs change <number> <commit> <plain line>       notes a change that should bring a number down
-//   node better.mjs rule <commit> <times> <pattern> <plain line>  notes a rule or check that should stop what the pattern finds in the
+//   run-js better.mjs [2026-12-24]                                that day's, which one to work on, and whether earlier changes helped
+//   run-js better.mjs again [day]                                 that day's requests that may be a finished one back, to judge by hand
+//   run-js better.mjs lessons [day]                               what the week up to that day taught, by topic, to read
+//   run-js better.mjs change <number> <commit> <plain line>       notes a change that should bring a number down
+//   run-js better.mjs rule <commit> <times> <pattern> <plain line>  notes a rule or check that should stop what the pattern finds in the
 //                                                               digest's rows (tracesOf in day.mjs), and how often that day had it
 //
 // It keeps a line for each day, change and rule in ~/.local/state/retro/better.jsonl. day.mjs adds what the rules' patterns found.

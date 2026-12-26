@@ -3,7 +3,7 @@
 # could identify an employer, in who made them, the message, a file's path or an
 # added line: bin/leak-check.mjs decides, and prints each hit. A push to any
 # other remote, like a work fork's own, passes untouched. It fails closed:
-# without node, nothing is pushed.
+# without Bun, nothing is pushed.
 # The installer links this file into the repo's hooks folder; its test is
 # pre-push.test.sh.
 remote="$1"
@@ -22,8 +22,11 @@ shopt -u nocasematch
 
 root="$(git rev-parse --show-toplevel)" || exit 1
 checker="$root/bin/leak-check.mjs"
-if ! command -v node >/dev/null 2>&1 || [ ! -f "$checker" ]; then
-  printf 'pre-push: node or %s is missing, so the leak check could not run and the push is stopped.\n' "$checker" >&2
+run_js="$root/bin/run-js"
+# A branch from before run-js has none, so the one beside this file runs its check.
+[ -f "$run_js" ] || run_js="$(dirname "$(readlink "$0" || echo "$0")")/../../bin/run-js"
+if ! command -v bun >/dev/null 2>&1 || [ ! -f "$run_js" ] || [ ! -f "$checker" ]; then
+  printf 'pre-push: Bun, %s or %s is missing, so the leak check could not run and the push is stopped.\n' "$run_js" "$checker" >&2
   exit 1
 fi
 
@@ -40,7 +43,7 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
       git cat-file tag "$at"
       at="$(git cat-file tag "$at" | sed -n '1s/^object //p')"
     done
-  } | node "$checker" >&2 || status=1
+  } | bash "$run_js" "$checker" >&2 || status=1
   if [ -z "${remote_sha//0/}" ] || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
     # A new branch, or a remote tip this clone doesn't have: everything not
     # already on that remote.
@@ -48,7 +51,7 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
   else
     set -- "$remote_sha..$local_sha"
   fi
-  node "$checker" commits "$@" >&2 || status=1
+  bash "$run_js" "$checker" commits "$@" >&2 || status=1
 done
 
 if [ "$status" != 0 ]; then

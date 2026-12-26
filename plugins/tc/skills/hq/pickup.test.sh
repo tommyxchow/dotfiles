@@ -17,11 +17,11 @@ ahead=$((12 - 10#$(date -u +%H)))
 [ "$(node -p 'new Date().getHours()' | tr -d '\r')" = "$((10#$(date +%H)))" ] || unset TZ
 export INBOX_CHECK_AGAIN=1 # No second look, which only waits for Docs to share what is new.
 
-hq="$tmp/hq"
+hq="$tmp/repo/plugins/tc/skills/hq"
 stub="$tmp/stub"
 state="$tmp/home/.local/state"
-mkdir -p "$hq" "$stub/bin" "$state/activity" "$state/hq/closes/seen" "$tmp/home/.config/herdr-app"
-cp "$here/pickup.sh" "$here/hq-waits.sh" "$here/inbox-check.sh" "$here/board.sh" "$hq/"
+mkdir -p "$hq" "$tmp/repo/bin" "$stub/bin" "$state/activity" "$state/hq/closes/seen" "$tmp/home/.config/herdr-app"
+cp "$here/pickup.sh" "$here/hq-waits.sh" "$here/inbox-check.sh" "$here/board.sh" "$hq/" && cp "$here/../../../../bin/run-js" "$tmp/repo/bin/"
 [ -f "$here/process-table.sh" ] && cp "$here/process-table.sh" "$hq/"
 
 # hc get gives a terminal's label from $STUB/label-<address>, hq by default. $STUB/fails names

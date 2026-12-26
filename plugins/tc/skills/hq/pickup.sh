@@ -7,6 +7,8 @@
 # Without it a failed hc would hide behind tr and read as nothing running.
 set -o pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
+run_js="$(cd "$here" && pwd -P)/../../../../bin/run-js" # What this repo's scripts run on.
+export PATH="$PATH:${run_js%/*}" # Where a command's first line finds it, until the installer has linked it.
 state="$HOME/.local/state/hq"
 board="$state/board.md"
 
@@ -148,7 +150,7 @@ EOF
 [ "$shown" -gt 0 ] || echo "none"
 
 echo "== Sessions Tommy started himself"
-own=$(node "$here/own-sessions.mjs" list 2>&1 | tr -d '\r')
+own=$("$run_js" "$here/own-sessions.mjs" list 2>&1 | tr -d '\r')
 echo "${own:-none}"
 
 echo "== Background waits"

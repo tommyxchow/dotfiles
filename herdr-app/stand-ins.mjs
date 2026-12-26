@@ -2,9 +2,9 @@
 // times. Counted from a week of real ones (December 2026), so a screen is always seen with the kinds that come about and not only
 // with a planned task. A kind you meet that isn't here is a line in KINDS.
 //
-//   node stand-ins.mjs start <window folder> <made-up home> <set>   starts them, and waits until each has said how it is.
+//   run-js stand-ins.mjs start <window folder> <made-up home> <set>   starts them, and waits until each has said how it is.
 //                                                                   Prints how many have a tab.
-//   node stand-ins.mjs end <window folder>                          ends them, for a window with no session at all
+//   run-js stand-ins.mjs end <window folder>                          ends them, for a window with no session at all
 //
 // Each is a program that tells Herdr what the real one would, turn and all, since one that ends a turn counts as finished and one
 // that never had one doesn't. Sets: `few` is a single session with no HQ, `parts` and `heavy` add the harder cases of a list.
@@ -204,7 +204,7 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 // Starts each of `list`, the ones under another after that one, and waits until every one has said its last word. `place` gives the
 // Herdr labels of the nth. `atOnce` is how many start together: one at a time they're in the same order in every photo. `program`
 // is what a session runs.
-const itself = (kind) => [process.execPath, here, "be", b64(JSON.stringify(kind))];
+const itself = (kind) => [process.execPath, ...process.execArgv, here, "be", b64(JSON.stringify(kind))];
 export async function start(
   hc,
   home,
@@ -276,7 +276,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(here)) {
       { terminals } = JSON.parse(await hc("ls", "--json"));
     for (const one of terminals.filter((one) => one.status)) await hc("kill", one.address);
   } else {
-    console.error("usage: node stand-ins.mjs start <window folder> <made-up home> <set> | end <window folder>");
+    console.error("usage: run-js stand-ins.mjs start <window folder> <made-up home> <set> | end <window folder>");
     process.exitCode = 2;
   }
 }

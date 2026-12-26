@@ -54,7 +54,7 @@ test("whoever draws some of the light hears of it at once as it changes, and onl
 test("the pictures the window shows are the ones the numbers make", () => {
   const all = pictures(),
     file = (name) => readFileSync(new URL(`../mods/tc-docs/${name}`, import.meta.url)),
-    how = "run node herdr-app/draw-light.mjs";
+    how = "run run-js herdr-app/draw-light.mjs";
   assert.equal(all.length, STANDS.length * THEMES.length);
   // By what's in them, since each version of zlib packs them its own way.
   for (const { name, color, pixels } of all) {

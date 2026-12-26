@@ -32,8 +32,8 @@ case " $parts " in *" $1 "*) ;; *) echo "hq-wait.test.sh: no part named $1, only
 # As deep in its repo as it really is, since it looks at that repo's main.
 hq="$tmp/repo/plugins/tc/skills/hq"
 stub="$tmp/stub"
-mkdir -p "$hq" "$stub/bin"
-cp "$here/hq-wait.sh" "$here/untouched.sh" "$hq/"
+mkdir -p "$hq" "$tmp/repo/bin" "$stub/bin"
+cp "$here/hq-wait.sh" "$here/untouched.sh" "$hq/" && cp "$here/../../../../bin/run-js" "$tmp/repo/bin/"
 # What puts a worker beside HQ only notes it was asked, and says one is open while $STUB/side is there.
 echo 'import fs from "node:fs"; const at = process.env.STUB; fs.appendFileSync(`${at}/side-asked`, `${process.argv[2]}\n`);
 if (fs.existsSync(`${at}/side`)) { console.log("Open at the right of HQ: busy (t7w)"); }' >"$hq/side.mjs"

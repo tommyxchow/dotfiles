@@ -1,13 +1,13 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // For retro: one day's evidence from Claude Code transcripts and HQ's state,
 // printed as a short digest so the retro session reads this instead of the
 // transcripts themselves.
 //
-//   node day.mjs              today so far
-//   node day.mjs 2026-12-06   that day
-//   node day.mjs due          the last day that still needs something, or nothing: "2026-12-06" is a busy one with no finished retro,
+//   run-js day.mjs              today so far
+//   run-js day.mjs 2026-12-06   that day
+//   run-js day.mjs due          the last day that still needs something, or nothing: "2026-12-06" is a busy one with no finished retro,
 //                             "2026-12-06 recap" one whose recap lacks what shipped after it, and "2026-12-06 quiet" a quieter one with none
-//   node day.mjs due tonight  the same, with the day that's still going in it
+//   run-js day.mjs due tonight  the same, with the day that's still going in it
 //
 // A day runs from 5am to 5am, so work after midnight belongs to the day it began and is never in two.
 //

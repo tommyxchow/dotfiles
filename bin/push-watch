@@ -28,6 +28,9 @@ late=300    # how long another app gets to post a check it posted on earlier
             # pushes. Some post only once a build of several minutes is over.
 least=12    # what a look at GitHub gets even at the deadline
 told=20     # how long the activity log gets
+# Where the first line of what logs a push finds run-js, until the installer has linked it: beside the real one of this.
+at=$(readlink "$0"); case $at in /*) ;; *) at=$0 ;; esac
+case $at in */*) export PATH="$PATH:$(cd "$(dirname "$at")" && pwd -P)" ;; esac
 # With nobody at the keyboard, fail rather than wait on a sign-in prompt, and
 # give up on a connection that has gone quiet.
 [ -t 0 ] || export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never

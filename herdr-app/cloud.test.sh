@@ -15,8 +15,8 @@ pass() { printf 'ok    %s\n' "$1"; }
 
 # A checkout with one panel, whose install-mods.sh only writes what cloud.sh looks for.
 repo="$tmp/repo"
-mkdir -p "$repo/herdr-app/mods/tc-docs" "$repo/herdr-app/shared" "$repo/herdr-app/themes" "$repo/fonts/nordwand-mono" "$repo/fonts/symbols-nerd-font"
-cp "$here/cloud.sh" "$here/pointer.sh" "$repo/herdr-app/"
+mkdir -p "$repo/bin" "$repo/herdr-app/mods/tc-docs" "$repo/herdr-app/shared" "$repo/herdr-app/themes" "$repo/fonts/nordwand-mono" "$repo/fonts/symbols-nerd-font"
+cp "$here/cloud.sh" "$here/pointer.sh" "$repo/herdr-app/" && cp "$here/../bin/run-js" "$repo/bin/"
 echo one > "$repo/herdr-app/mods/tc-docs/main.js"
 echo font > "$repo/fonts/nordwand-mono/a.otf"
 echo font > "$repo/fonts/symbols-nerd-font/b.ttf"

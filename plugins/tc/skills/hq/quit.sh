@@ -50,6 +50,7 @@
 # hc starts the --unlist helper with no login shell, so Git Bash's own tools aren't on its path.
 command -v dirname >/dev/null 2>&1 || PATH="/usr/bin:$PATH"
 here="$(cd "$(dirname "$0")" && pwd -P)"
+run_js="$(cd "$here" && pwd -P)/../../../../bin/run-js" # What this repo's scripts run on.
 turn="" look="" pid="" command=/exit
 cr=$'\r'
 pid_now() {
@@ -169,7 +170,7 @@ read_words() {
   done
   kill "$watch" 2>/dev/null
   wait "$watch" 2>/dev/null
-  words=$(node "$here/../../../../herdr-app/mods/tc-side/finish.mjs" typed <"$paint" 2>/dev/null)
+  words=$("$run_js" "$here/../../../../herdr-app/mods/tc-side/finish.mjs" typed <"$paint" 2>/dev/null)
   status=$?
   rm -f "$paint"
   return "$status"

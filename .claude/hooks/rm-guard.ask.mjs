@@ -1,8 +1,8 @@
 // Asks the installed Claude Code about every case in rm-guard.test.sh, and names each one it answers another way than the
 // test says. Run it when a delete stops at a prompt that the guard should have caught, or after a Claude Code update:
 //
-//   node .claude/hooks/rm-guard.ask.mjs                the test's cases
-//   node .claude/hooks/rm-guard.ask.mjs '<command>'    what it says about one command
+//   run-js .claude/hooks/rm-guard.ask.mjs                the test's cases
+//   run-js .claude/hooks/rm-guard.ask.mjs '<command>'    what it says about one command
 //
 // Nothing runs and no tokens are spent. Claude Code talks to a stand-in for its API on this computer, which hands it the
 // commands as if a model had asked for them. It makes its delete check first, then refuses the rest, since auto mode can't

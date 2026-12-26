@@ -1,11 +1,11 @@
 // Times our Herdr panels on made-up data at my real size and at several times that, in a private window (try.sh).
 //
-//   node herdr-app/stress.mjs                                times what this branch's changes draw, and nothing else
-//   node herdr-app/stress.mjs --only "<screen or panel>, ..."  of those, only these, like "typing in the list" or tc-changes
-//   node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]
-//   node herdr-app/stress.mjs --installs [--code <herdr-app folder>]
-//   node herdr-app/stress.mjs --talk [--code <herdr-app folder>]
-//   node herdr-app/stress.mjs <size...> [--code <herdr-app folder>] [--keep] [--json <file>]
+//   run-js herdr-app/stress.mjs                                times what this branch's changes draw, and nothing else
+//   run-js herdr-app/stress.mjs --only "<screen or panel>, ..."  of those, only these, like "typing in the list" or tc-changes
+//   run-js herdr-app/stress.mjs --pointer [--code <herdr-app folder>]
+//   run-js herdr-app/stress.mjs --installs [--code <herdr-app folder>]
+//   run-js herdr-app/stress.mjs --talk [--code <herdr-app folder>]
+//   run-js herdr-app/stress.mjs <size...> [--code <herdr-app folder>] [--keep] [--json <file>]
 //
 // With nothing asked for it's for the end of a change to a panel, once. It works out from the changed files which screens they draw, says
 // so when there's none, and sweeps the pointer over those, scrolls, and types: Home, Agents, the list of docs, a page of links, a heavy
@@ -1640,7 +1640,18 @@ async function talk({ app, work, steps }, results) {
   // What a session does it prints itself, so this is one more session.
   const says = `let i = 0; setInterval(() => process.stdout.write("\\x1b]7501;state=working:app=claude-code:msg=" + Buffer.from("Step " + i++).toString("base64") + "\\x1b\\\\"), ${EVERY_MS})`;
   const one = JSON.parse(
-    await hc("run", "--bg", "--json", "--no-notify", "--no-parent", "--", process.execPath, "-e", says),
+    await hc(
+      "run",
+      "--bg",
+      "--json",
+      "--no-notify",
+      "--no-parent",
+      "--",
+      process.execPath,
+      ...process.execArgv,
+      "-e",
+      says,
+    ),
   );
   await steps([{ name: "Settling", what: "rest", wait: 3000, whole: true }]);
   await whileThey("what a session does", () => {});
@@ -1747,7 +1758,7 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
     flags.some((flag) => !["--keep", "--pointer", "--installs", "--talk"].includes(flag))
   ) {
     console.error(
-      "usage: node herdr-app/stress.mjs [--only <screens or panels>]\n       node herdr-app/stress.mjs <size...> [--code <herdr-app folder>] [--keep] [--json <file>]\n       node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --installs [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --talk [--code <herdr-app folder>]",
+      "usage: run-js herdr-app/stress.mjs [--only <screens or panels>]\n       run-js herdr-app/stress.mjs <size...> [--code <herdr-app folder>] [--keep] [--json <file>]\n       run-js herdr-app/stress.mjs --pointer [--code <herdr-app folder>]\n       run-js herdr-app/stress.mjs --installs [--code <herdr-app folder>]\n       run-js herdr-app/stress.mjs --talk [--code <herdr-app folder>]",
     );
     process.exit(2);
   }

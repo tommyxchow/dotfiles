@@ -445,7 +445,7 @@ function leaveNote(folder, branch, said) {
         commit = git(["commit-tree", tree, ...(on ? ["-p", on] : []), "-m", `note: ${branch} is at ${said.step}`]);
       const checked = spawnSync(
         process.execPath,
-        [fileURLToPath(new URL("leak-check.mjs", import.meta.url)), "commits", "-1", commit],
+        [...process.execArgv, fileURLToPath(new URL("leak-check.mjs", import.meta.url)), "commits", "-1", commit],
         { cwd: folder, encoding: "utf8", windowsHide: true },
       );
       if (checked.status !== 0)

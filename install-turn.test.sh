@@ -78,9 +78,10 @@ case "$open" in *WARN*) ;; *) fail "an install with no lock prints a WARN" "$ope
 
 # install.sh takes its turn. This copy has nothing to install, so it stops
 # where the first script it needs is missing, after the turn is settled.
-mkdir -p "$tmp/repo/herdr-app" "$tmp/home"
+mkdir -p "$tmp/repo/bin" "$tmp/repo/herdr-app" "$tmp/home"
 cp "$here/install.sh" "$here/install-turn.pl" "$tmp/repo/"
 cp "$here/herdr-app/install-mods.sh" "$tmp/repo/herdr-app/"
+cp "$here/bin/run-js" "$tmp/repo/bin/"
 hold "$tmp/home/.local/state/dotfiles/install.lock" "$tmp/real"
 # On Windows pnpm finds its settings through LOCALAPPDATA, so that one is made up too.
 # What it says goes through a cat, which ends once nothing the install started is left.

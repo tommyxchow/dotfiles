@@ -1,6 +1,6 @@
 # Status
 
-When I ask for status, read the board, run `hc ls`, and check each open PR's CI, review, and draft state with `gh`, so those are live rather than what the board last said. Run `inbox-check.sh` too, and settle each line it prints before you answer, and `node <this skill's folder>/own-sessions.mjs list` for the sessions I started myself. List my open PRs with `gh search prs --author=@me --state=open` too, and give each one in a repo a worker line names that no worker carries a row of its own, waiting on me.
+When I ask for status, read the board, run `hc ls`, and check each open PR's CI, review, and draft state with `gh`, so those are live rather than what the board last said. Run `inbox-check.sh` too, and settle each line it prints before you answer, and `run-js <this skill's folder>/own-sessions.mjs list` for the sessions I started myself. List my open PRs with `gh search prs --author=@me --state=open` too, and give each one in a repo a worker line names that no worker carries a row of its own, waiting on me.
 
 Open with the one thing that matters most right now. Then show the PR pipeline in a code block, grouped under a label per repo or stack, with a stacked PR drawn with `└─` under its base:
 

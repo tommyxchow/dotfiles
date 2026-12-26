@@ -10,9 +10,9 @@
 # `winget show --id` and formulae.brew.sh on 2026-12-07, and Bun's with bun.com on 2026-12-23.
 MACHINE_TOOLS='
 jq|needed|winget install --id jqlang.jq -e|brew install jq|the guard hooks let commands through, merge-guard asks on every merge, and the statusline and hq scripts break
-node|needed|winget install --id OpenJS.NodeJS.LTS -e|brew install node|pushes to the dotfiles repo stop, and the uat, retro, and hq scripts and the Herdr layout cannot run
+node|needed|winget install --id OpenJS.NodeJS.LTS -e|brew install node|what the Herdr panels start cannot run, nor can the activity log, the docs history and backup, and the list of cloud sessions
 gh|needed|winget install --id GitHub.cli -e|brew install gh|PR and CI steps and merge-guard cannot reach GitHub
-bun|needed|winget install --id Oven-sh.Bun -e|brew install oven-sh/bun/bun|JS installs cannot run, including the one for typescript-language-server, and nothing formats or checks this repo
+bun|needed|winget install --id Oven-sh.Bun -e|brew install oven-sh/bun/bun|the scripts and most hooks cannot run, pushes to the dotfiles repo stop, and nothing installs, formats or checks JS
 curl|needed|winget install --id cURL.cURL -e|brew install curl|wait-for cannot tell when a server is up
 typescript-language-server|needed|bun add -g typescript-language-server|bun add -g typescript-language-server|the typescript-lsp plugin fails without a message
 chrome-devtools|optional|bun add -g chrome-devtools-mcp|bun add -g chrome-devtools-mcp|sessions cannot test a page in a clean browser or debug one in your own Chrome

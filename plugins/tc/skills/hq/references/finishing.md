@@ -32,7 +32,7 @@ To end one by hand, or when I say to close a session, which covers the session a
 A busy day ends with a retro, which also writes the recap that tops the day in Activity. Once I've said goodnight and the last worker is done, this prints the day that needs one. In the morning the note at your turn's end says it, and `tonight` goes:
 
 ```sh
-node ~/.claude/skills/retro/day.mjs due tonight
+run-js ~/.claude/skills/retro/day.mjs due tonight
 ```
 
 - **A date alone**: start its retro. One that was cut off is due again.
@@ -47,7 +47,7 @@ The retro is a worker named `retro` in the dotfiles main checkout, started as `d
 
 > Open each page of Herdr as Tommy sees it, dark and light, 1920x2160 and 1920x1080, on real data: `TRY_GITHUB=1 win.mjs`, and `--demo` for agents, since real ones there resize Tommy's terminals. Put the same thing from each page side by side, like an agent, a count or a card. Fix what looks off, siblings too, and what `git log --grep="For the look-over:"` names since the last one. Never change what Tommy picked (`docs/design-picks.md`), and ask nothing. Close with one before-and-after picture, which stays on this PC, and what's left with why.
 
-**The retro's `cut` and `dispatch` picks go straight to one worker, without asking me**, each as a commit of its own. The worker's close opens with a plain line for each, with why and how to undo it. Once a cut is live it runs `node ~/.claude/skills/retro/overkill.mjs cut <the number's id, like tests> <commit> "<that line>"`, so later retros check that it held. What should bring down a number of `better.mjs` is noted there: `change <number> <commit> "<that line>"`, and a new rule or check `rule <commit> <times needed that day> "<pattern>" "<that line>"`. Relay only the `ask` picks.
+**The retro's `cut` and `dispatch` picks go straight to one worker, without asking me**, each as a commit of its own. The worker's close opens with a plain line for each, with why and how to undo it. Once a cut is live it runs `run-js ~/.claude/skills/retro/overkill.mjs cut <the number's id, like tests> <commit> "<that line>"`, so later retros check that it held. What should bring down a number of `better.mjs` is noted there: `change <number> <commit> "<that line>"`, and a new rule or check `rule <commit> <times needed that day> "<pattern>" "<that line>"`. Relay only the `ask` picks.
 
 **Keep one Activity entry for it.** The retro's close made one, so change that one, by the id the first command prints, or `retro-<date>` when it prints nothing, as you relay the picks and as each fix goes live or I turn one down:
 

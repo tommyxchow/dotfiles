@@ -226,8 +226,8 @@ start --in "$tmp/app" servers "$tmp/brief.md" high "g"
 case "$said" in *"(browser, docs)"*) ;; *) fail "it says which servers wait for a yes: $said" ;; esac
 [ "$code" = 0 ] && [ "$(printf '%s\n' "$said" | tail -1)" = t9 ] || fail "it still starts, and prints the address last: $code $said"
 case "$said" in *"It couldn't be opened"*"so tell them to open servers"*) ;; *) fail "with no window to open it in, HQ says where it is: $said" ;; esac
-mkdir "$tmp/hq" && cp "$script" "$tmp/hq/" && echo 'console.log("Open at the right of HQ:", ...process.argv.slice(2))' >"$tmp/hq/side.mjs"
-real_script=$script script="$tmp/hq/start-worker.sh"
+mkdir -p "$tmp/repo/plugins/tc/skills/hq" "$tmp/repo/bin" && cp "$script" "$tmp/repo/plugins/tc/skills/hq/" && cp "$here/../../../../bin/run-js" "$tmp/repo/bin/" && echo 'console.log("Open at the right of HQ:", ...process.argv.slice(2))' >"$tmp/repo/plugins/tc/skills/hq/side.mjs"
+real_script=$script script="$tmp/repo/plugins/tc/skills/hq/start-worker.sh"
 start --in "$tmp/app" servers "$tmp/brief.md" high "g"
 case "$said" in *"only Tommy can answer. Open at the right of HQ: open t9"*) ;; *) fail "it opens beside HQ: $said" ;; esac
 script=$real_script

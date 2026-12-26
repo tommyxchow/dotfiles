@@ -11,6 +11,8 @@
 # pass it, and the first line stays out when it can't be read. Portable to
 # Git Bash and bash 3.2 on macOS.
 here="$(cd "$(dirname "$0")" && pwd)"
+run_js="$(cd "$here" && pwd -P)/../../../../bin/run-js" # What this repo's scripts run on.
+export PATH="$PATH:${run_js%/*}" # Where a command's first line finds it, until the installer has linked it.
 root="$1"
 waits="$2"
 state="$HOME/.local/state/hq"
@@ -36,7 +38,7 @@ elif [ -n "$root" ]; then
   if [ -n "$cloud" ]; then
     echo "No background wait is running for HQ, so nothing says when a session in ${cloud%%$'\n'*} ($(printf '%s\n' "${cloud#*$'\n'}" | join)) needs the user. Start one now with the Bash tool's run_in_background: bash $here/hq-wait.sh"
   elif [ "${waits:-0}" = 0 ]; then
-    own=$(node "$here/own-sessions.mjs" working 2>/dev/null </dev/null | tr -d '\r')
+    own=$("$run_js" "$here/own-sessions.mjs" working 2>/dev/null </dev/null | tr -d '\r')
     [ -z "$own" ] || [ -n "$waits" ] || waits=$(bash "$here/hq-waits.sh" "$root" 2>/dev/null)
     [ -z "$own" ] || [ "$waits" != 0 ] || echo "No background wait is running for HQ, so nothing says when a session the user started ($(printf '%s\n' "$own" | join)) finishes or needs them. Start one now with the Bash tool's run_in_background: bash $here/hq-wait.sh"
   fi

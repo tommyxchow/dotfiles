@@ -21,7 +21,7 @@ fresh() {
   git config user.email test@example.com
   git config user.name test
   mkdir -p bin .git/hooks
-  cp "$checker" bin/leak-check.mjs
+  cp "$checker" "$here/../../bin/run-js" bin/
   cp "$hook" .git/hooks/pre-push
   echo base > README.md
   git add . && git commit -q -m "chore: base" && git push -q origin HEAD:main 2>/dev/null
@@ -101,6 +101,14 @@ git tag -a v1-again -m "clean outside" v1 2>/dev/null; git update-ref -d refs/ta
 if git push -q origin v1-again 2>/dev/null; then echo "FAIL  a tag of a tag whose message has a ticket landed"; failed=1; fi
 git tag -d v1-again >/dev/null; git tag -a v2 -m "the second one"
 git push -q origin v2 2>/dev/null || { echo "FAIL  a clean tag is stopped"; failed=1; }
+
+# The hook is a link to the checkout it was installed from, and the branch can be older than run-js.
+fresh github.com/tommyxchow/dotfiles.git
+MSYS=winsymlinks:nativestrict ln -sf "$hook" .git/hooks/pre-push; rm bin/run-js
+echo more >> README.md; git commit -q -am "docs: say more"
+expect landed "a clean commit on a branch from before run-js reaches the public repo"
+echo "clone https://github.quillfeather-corp.com/x" >> README.md; git commit -q -am "docs: add mirror"
+expect stopped "and one that names an employer's host still doesn't"
 
 fresh github.com/tommyxchow/dotfiles.git
 rm bin/leak-check.mjs; git commit -q -am "chore: drop the checker"

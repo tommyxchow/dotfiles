@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // release-check: looks at one npm release before it's let in ahead of the three-day wait. It installs nothing.
 //
 //   release-check vite@8.4.6     that release, and what it brings that's also under three days old

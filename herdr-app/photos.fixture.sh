@@ -16,9 +16,9 @@ check() { if [ "$1" = "$2" ]; then pass "$3"; else fail "$3: got $(printf '%s' "
 
 export XDG_STATE_HOME="$tmp/state" LOG="$tmp/log" PHOTOS_NO_WAIT=1
 repo="$tmp/photos-test-$$"
-mkdir -p "$repo/herdr-app/mods/tc-side" "$tmp/bin" "$tmp/home/.config/herdr-app"
+mkdir -p "$repo/bin" "$repo/herdr-app/mods/tc-side" "$tmp/bin" "$tmp/home/.config/herdr-app"
 export HOME="$tmp/home"
-cp -r "$here/photos.sh" "$here/settle.mjs" "$here/parts" "$here/shared" "$repo/herdr-app/"
+cp -r "$here/photos.sh" "$here/settle.mjs" "$here/parts" "$here/shared" "$repo/herdr-app/" && cp "$here/../bin/run-js" "$repo/bin/"
 printf '{}\n' > "$repo/herdr-app/mods/tc-side/mod.json"
 mkdir -p "$repo/herdr-app/themes" "$repo/fonts/allo-tt" "$repo/fonts/libron"
 printf 'font\n' | tee "$repo/fonts/allo-tt/Demo.ttf" > "$repo/fonts/libron/Reading.ttf"

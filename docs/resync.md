@@ -305,7 +305,7 @@ On a Windows PC with WSL, `.github/linux-tests.sh here changed` runs tests in a 
 own. When GitHub can't run them, the default command stops. `.github/linux-tests.sh setup`
 makes it when `wsl -l -q` doesn't list `dotfiles-tests`, and `.github/linux-tests.sh update`
 updates it and says when WSL itself is behind. Exit 75 means it was busy, so try again later.
-`node herdr-app/in-linux.mjs setup` then lets private Herdr windows open in it, in
+`run-js herdr-app/in-linux.mjs setup` then lets private Herdr windows open in it, in
 about half a minute, when `~/.local/state/herdr-windows/linux-ready` isn't there. `wsl --update` raises an admin prompt, so tell
 Tommy before running it.
 
@@ -328,7 +328,7 @@ tell while Hex is closed: it only says it isn't running, and exits 3. The comman
 on a Mac, or `/Applications/Hex.app/Contents/MacOS/hex` when Homebrew didn't install it, and
 `"$APPDATA/hex/bin/hex.com"` on Windows. Run `hex vocabulary list`. When most of the words
 in `hex/setup.json` are missing from it, this computer's Hex hasn't been set up yet, so run
-`node hex/setup.mjs` with Hex open and put what it prints in the report. When they are
+`run-js hex/setup.mjs` with Hex open and put what it prints in the report. When they are
 there, leave Hex alone: a switch Tommy turned off by hand looks the same to the
 script as one never turned on, so a second run would turn it back on. The exception is a computer
 set up before 12/24/2026, which never got "Only on speakers": when `hex settings list` shows
@@ -425,8 +425,8 @@ and opens the whole log on the Activity page.
 The spaces list reruns the badge when a checkout
 changes, at most every 10 seconds, and the work's state is looked up every minute and when an
 agent's turn ends. When a badge or count looks wrong, run
-`node herdr-app/badge.mjs <folder>` by hand, or
-`node herdr-app/badge.mjs --pipeline <folder>...` for an agent's work: each prints
+`run-js herdr-app/badge.mjs <folder>` by hand, or
+`run-js herdr-app/badge.mjs --pipeline <folder>...` for an agent's work: each prints
 the same JSON the sidebar reads, with the reason in `error` when the GitHub
 lookup failed. The work's states, their order and words, and how long a push
 stays are at the top of `herdr-app/mods/tc-side/pipeline.js`, the one place a
@@ -450,7 +450,7 @@ every file in a mod's folder except its Node tests and the `gpui-kit.d.ts` and
 `jsconfig.json` that `herdr-app check` writes, plus the `herdr-app/shared/`
 files each mod imports into its `shared/` folder, since Herdr refuses an import
 from outside a mod's folder;
-`node --test $(git ls-files 'herdr-app/*.test.mjs')` runs the tests.
+`bash .github/run-tests.sh node` runs the tests.
 The installer copies rather than links because the app reloads a mod only
 when a file in its own folder changes, so rerun it after editing a mod.
 

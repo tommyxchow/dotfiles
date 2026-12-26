@@ -1,5 +1,5 @@
 // The made-up home photos.sh photographs, so two sets differ only by the code
-// and nothing real is ever in one. Run: node photos-demo.mjs <empty folder>
+// and nothing real is ever in one. Run: run-js photos-demo.mjs <empty folder>
 //
 // It holds docs of each kind, and a repo with a change of each kind in it. With
 // `parts`, `heavy`, `board` or `few` and the same folder it adds what those sets of photos.sh need. With `reviews <set>`, `cloud <set>`, `pushes <set>` or `why` it prints a stand-in
@@ -935,7 +935,7 @@ function pushes(set) {
   console.log(`import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 const args = process.argv.slice(2),
-  said = execFileSync(process.execPath, [fileURLToPath(new URL("./badge-real.mjs", import.meta.url)), ...args], { encoding: "utf8" });
+  said = execFileSync(process.execPath, [...process.execArgv, fileURLToPath(new URL("./badge-real.mjs", import.meta.url)), ...args], { encoding: "utf8" });
 if (args[0] !== "--pipeline") process.stdout.write(said);
 else {
   const all = JSON.parse(said);

@@ -1,10 +1,10 @@
 // Presses, scrolls and types at random all over a private Herdr window full of made-up sessions, with an install in the middle that has
 // every panel load again, and fails (exit 1) on any error Herdr or our panels wrote down.
 //
-//   node herdr-app/presses.mjs                 a minute of it, by hand or for the retro
-//   node herdr-app/presses.mjs --push          the short one, which linux-tests.sh runs beside the tests before a push that changes a panel
-//   node herdr-app/presses.mjs --seed 1234     the same presses as a run that printed that seed
-//   node herdr-app/presses.mjs --code <herdr-app folder>
+//   run-js herdr-app/presses.mjs                 a minute of it, by hand or for the retro
+//   run-js herdr-app/presses.mjs --push          the short one, which linux-tests.sh runs beside the tests before a push that changes a panel
+//   run-js herdr-app/presses.mjs --seed 1234     the same presses as a run that printed that seed
+//   run-js herdr-app/presses.mjs --code <herdr-app folder>
 //
 // It prints the seed and the last presses before the first error. How long a draw takes is not its business, since a busy computer makes any
 // draw long: stress.mjs has that, and its --installs what an install leaves in memory, which can't be told while things are pressed. The data is stress.mjs's, at the size of the person's own.
@@ -293,7 +293,7 @@ async function runInLinux({ args, line, going, says }) {
     code = await runThere({
       turn,
       fresh: true,
-      command: ["node", "herdr-app/presses.mjs", ...args],
+      command: ["bin/run-js", "herdr-app/presses.mjs", ...args],
       tell: (line) => said.push(line),
     });
   } finally {
@@ -312,7 +312,7 @@ if (process.argv[1] && basename(process.argv[1]) === "presses.mjs") {
     short = args[0] === "--push",
     began = Date.now();
   if (args.length > (short ? 1 : 0) || !Number.isInteger(seed)) {
-    console.error("usage: node herdr-app/presses.mjs [--push] [--seed <number>] [--code <herdr-app folder>]");
+    console.error("usage: run-js herdr-app/presses.mjs [--push] [--seed <number>] [--code <herdr-app folder>]");
     process.exit(2);
   }
   const limits = short ? LIMITS.push : LIMITS.long,
@@ -359,7 +359,7 @@ if (process.argv[1] && basename(process.argv[1]) === "presses.mjs") {
         `presses: FAILED after ${many} presses, ${took}:`,
         ...wrong.map((says) => `  ${says}`),
         `The last of them: ${going.done.slice(-8).join("; ")}`,
-        `Again: node herdr-app/presses.mjs ${short ? "--push " : ""}--seed ${seed}`,
+        `Again: run-js herdr-app/presses.mjs ${short ? "--push " : ""}--seed ${seed}`,
       ].join("\n"),
     );
   };

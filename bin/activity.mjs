@@ -1683,11 +1683,15 @@ function pageAt(file, now) {
 }
 function saveDocs() {
   try {
-    execFileSync(process.execPath, [fileURLToPath(new URL("docs-history.mjs", import.meta.url)), "save"], {
-      windowsHide: true,
-      timeout: 30_000,
-      stdio: "ignore",
-    });
+    execFileSync(
+      process.execPath,
+      [...process.execArgv, fileURLToPath(new URL("docs-history.mjs", import.meta.url)), "save"],
+      {
+        windowsHide: true,
+        timeout: 30_000,
+        stdio: "ignore",
+      },
+    );
   } catch {} // What it didn't keep gets a copy.
 }
 function today(args, now = Date.now()) {

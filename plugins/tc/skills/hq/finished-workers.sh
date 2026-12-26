@@ -73,6 +73,8 @@ set -o pipefail
 
 self=${0//\\//}
 case "$self" in */*) here=$(cd "${self%/*}" && pwd) ;; *) here=$PWD ;; esac
+run_js="$(cd "$here" && pwd -P)/../../../../bin/run-js" # What this repo's scripts run on.
+export PATH="$PATH:${run_js%/*}" # Where a command's first line finds it, until the installer has linked it.
 # Asked once for every script this one runs, which all need it.
 export HQ_OS="${HQ_OS:-$(uname -s)}"
 state="$HOME/.local/state/hq"
@@ -289,7 +291,7 @@ close_leaves_running() {
     shopt -u nocasematch
     [ "$said" != 0 ] || return 0
     for t in $server_list; do names_it "$text" "$t" && return 0; done
-    said=$(node "$here/still-running.mjs" <"$file" 2>/dev/null)
+    said=$("$run_js" "$here/still-running.mjs" <"$file" 2>/dev/null)
     [ "${said%$cr}" = nothing ] || return 0
   done
   return 1

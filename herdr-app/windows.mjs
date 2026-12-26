@@ -1,10 +1,10 @@
 // Lends out the PC's private Herdr windows: two at once for every session together, a third for a check that says why it needs its
 // own, and where a Linux for them was made (in-linux.mjs) those in there, for what looks the same on made-up data. On 2026-12-24 nine stood open at once, each with a Herdr and up to twelve terminals under it.
 //
-//   node herdr-app/windows.mjs                 who has one, and who waits
-//   node herdr-app/windows.mjs take <dir>      try.sh, before it opens a window in <dir>: waits in line for one
-//   node herdr-app/windows.mjs closing <dir>   try.sh, before it closes that window, so nobody gets it until that's done
-//   node herdr-app/windows.mjs give <dir>      try.sh, once it's closed
+//   run-js herdr-app/windows.mjs                 who has one, and who waits
+//   run-js herdr-app/windows.mjs take <dir>      try.sh, before it opens a window in <dir>: waits in line for one
+//   run-js herdr-app/windows.mjs closing <dir>   try.sh, before it closes that window, so nobody gets it until that's done
+//   run-js herdr-app/windows.mjs give <dir>      try.sh, once it's closed
 //
 // Whoever came first goes first. One that nobody used for two minutes closes by itself (try-safe/idle.mjs). TRY_WHY says why a check needs
 // a third. TRY_HOLDER is the process id of a program that opens and closes its window more than once, which keeps its turn while it runs.
@@ -343,7 +343,7 @@ if (process.argv[1] && basename(process.argv[1]) === "windows.mjs") {
         process.exitCode = 1;
       }
   } else {
-    console.error("usage: node herdr-app/windows.mjs [take|closing|give <dir>]");
+    console.error("usage: run-js herdr-app/windows.mjs [take|closing|give <dir>]");
     process.exitCode = 2;
   }
 }

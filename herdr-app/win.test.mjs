@@ -107,7 +107,7 @@ test("a refused call takes no window and starts no program", () => {
       env: { ...process.env, XDG_STATE_HOME: state, HERDR_APP: "no-such-program" },
     });
     assert.equal(status, 2, stderr);
-    assert.match(stderr, /usage: node herdr-app\/win\.mjs/);
+    assert.match(stderr, /usage: run-js herdr-app\/win\.mjs/);
   }
   assert.ok(!existsSync(join(state, "herdr-windows")));
 });

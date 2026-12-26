@@ -2,7 +2,7 @@
 // for the two on Windows. windows.mjs lends them out, and win.mjs and presses.mjs go there by themselves when what they do looks the same
 // there: made-up data, with no Ctrl held and no GitHub. Everything of a window in there is in in-linux-inside.sh.
 //
-//   node herdr-app/in-linux.mjs setup    once per PC, and again when it says so. It takes about half a minute
+//   run-js herdr-app/in-linux.mjs setup    once per PC, and again when it says so. It takes about half a minute
 //
 // It gets this checkout as it is, edits and new files too, and only pictures and words come out. TRY_LINUX=0 keeps a check on Windows.
 import { execFileSync, spawn } from "node:child_process";
@@ -96,7 +96,7 @@ const UPDATING = "the test Linux is being updated";
 export class NotThere extends Error {
   get fallback() {
     if (this.message === UPDATING) return `${UPDATING}, so this goes to Windows.`;
-    return `that Linux can't be used (${this.message}), so this goes to Windows. \`node herdr-app/in-linux.mjs setup\` puts it right.`;
+    return `that Linux can't be used (${this.message}), so this goes to Windows. \`run-js herdr-app/in-linux.mjs setup\` puts it right.`;
   }
 }
 const STARTED = "in-linux: started"; // in-linux-inside.sh says it.
@@ -134,9 +134,9 @@ export async function runThere({ turn, command, fresh = false, tell = console.lo
   return code ?? 1;
 }
 // WSL ends a Linux in which nobody runs anything, windows and all, so this stays with a window until that closes. It also closes one nobody
-// used for two minutes. It goes on after this program, and by a Node of its own, since WSL's would show a console window that way.
+// used for two minutes. It goes on after this program, and by a Bun of its own, since WSL's would show a console window that way.
 function mind(turn) {
-  spawn(process.execPath, [fileURLToPath(import.meta.url), "mind", turn], {
+  spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), "mind", turn], {
     detached: true,
     stdio: "ignore",
     windowsHide: true,
@@ -183,7 +183,7 @@ export async function drive({ turn, texts, steps, fresh }) {
   const code = await runThere({
     turn,
     fresh,
-    command: ["node", "herdr-app/win.mjs", "--demo", ...there],
+    command: ["bin/run-js", "herdr-app/win.mjs", "--demo", ...there],
     tell: (line) => {
       const [inside, shot] = [...shots].find(([one]) => line.startsWith(`${one} (`)) ?? [];
       if (!shot) return console.log(line);
@@ -221,7 +221,7 @@ if (process.argv[1] && basename(process.argv[1]) === "in-linux.mjs") {
   if (process.argv[2] === "setup") setup();
   else if (process.argv[2] === "mind") minds(process.argv[3]);
   else {
-    console.error("usage: node herdr-app/in-linux.mjs setup");
+    console.error("usage: run-js herdr-app/in-linux.mjs setup");
     process.exitCode = 2;
   }
 }

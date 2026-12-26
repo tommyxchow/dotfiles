@@ -10,7 +10,7 @@
 #                                  side by side on one page, in this checkout. It
 #                                  takes about three minutes, and one of
 #                                  parts/same.mjs's scenes, half of one. The parts
-#                                  themselves are in `node kitchen-sink.mjs`, which takes
+#                                  themselves are in `run-js kitchen-sink.mjs`, which takes
 #                                  under a minute.
 #   photos.sh heavy [scene]...     our screens with far too much in them, and
 #   photos.sh few [scene]...       with next to nothing, for what grows without
@@ -48,6 +48,7 @@ OPEN=430
 PANEL=830
 
 here="$(cd "$(dirname "$0")" && pwd)"
+run_js="$here/../bin/run-js" # What this repo's scripts run on.
 repo="$(cd "$here/.." && pwd)"
 
 die() {
@@ -181,8 +182,8 @@ fi
 mods=()
 for mod in "$tree"/herdr-app/mods/*/mod.json; do mods+=("${mod%/mod.json}"); done
 
-node "$here/photos-demo.mjs" "$work/home" || die "couldn't build the demo home"
-case "$set_name" in parts | heavy | few) node "$here/photos-demo.mjs" "$set_name" "$work/home" || die "couldn't build the demo home" ;; esac
+"$run_js" "$here/photos-demo.mjs" "$work/home" || die "couldn't build the demo home"
+case "$set_name" in parts | heavy | few) "$run_js" "$here/photos-demo.mjs" "$set_name" "$work/home" || die "couldn't build the demo home" ;; esac
 # The mods read docs from the home folder, so the window gets the made-up one.
 export TRY_FOLDER="$work/home/Developer/shop"
 export TRY_SESSIONS="${TRY_SESSIONS:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects}"
@@ -208,17 +209,17 @@ JS
   # Ours, where this code has it.
   [ ! -d "$home/mods/tc-notice" ] || cp "$home/mods/toast/main.js" "$home/mods/tc-notice/main.js" || die "couldn't turn the notices off"
   # The sidebar asks GitHub for the pull requests that wait for you, and a photo has only made-up ones.
-  [ ! -f "$home/mods/tc-side/reviews.mjs" ] || node "$here/photos-demo.mjs" reviews "$set_name" > "$home/mods/tc-side/reviews.mjs" || die "couldn't put the made-up reviews in"
-  [ ! -f "$home/mods/tc-side/cloud.mjs" ] || node "$here/photos-demo.mjs" cloud "$set_name" > "$home/mods/tc-side/cloud.mjs" || die "couldn't put the made-up cloud sessions in"
+  [ ! -f "$home/mods/tc-side/reviews.mjs" ] || "$run_js" "$here/photos-demo.mjs" reviews "$set_name" > "$home/mods/tc-side/reviews.mjs" || die "couldn't put the made-up reviews in"
+  [ ! -f "$home/mods/tc-side/cloud.mjs" ] || "$run_js" "$here/photos-demo.mjs" cloud "$set_name" > "$home/mods/tc-side/cloud.mjs" || die "couldn't put the made-up cloud sessions in"
   # Nor for how your pushes went. The real one is kept beside the stand-in, which asks it for what the made-up repos hold.
   if [ "$set_name" != few ] && [ -f "$home/mods/tc-side/badge.mjs" ]; then
     [ -f "$home/mods/tc-side/badge-real.mjs" ] || cp "$home/mods/tc-side/badge.mjs" "$home/mods/tc-side/badge-real.mjs" || die "couldn't keep the real badge.mjs"
-    { node "$here/photos-demo.mjs" pushes "$set_name" > "$home/mods/tc-side/badge.mjs" && node "$here/photos-demo.mjs" why > "$home/mods/tc-side/failure.mjs"; } || die "couldn't put the made-up pushes in"
+    { "$run_js" "$here/photos-demo.mjs" pushes "$set_name" > "$home/mods/tc-side/badge.mjs" && "$run_js" "$here/photos-demo.mjs" why > "$home/mods/tc-side/failure.mjs"; } || die "couldn't put the made-up pushes in"
   fi
   cp "$tree"/herdr-app/themes/*.json "$home/themes/" || die "couldn't copy the themes"
   cp "$tree"/fonts/*/*.ttf "$home/fonts/" || die "couldn't copy the fonts"
   version="$(herdr-app --version | tr -d '\r' | awk '{print $NF}')"
-  node "$tree/herdr-app/make-layout.mjs" "$home/layouts/main.json" "$version" ${custom:+"$custom"} > "$work/layout.json" || die "make-layout.mjs failed"
+  "$run_js" "$tree/herdr-app/make-layout.mjs" "$home/layouts/main.json" "$version" ${custom:+"$custom"} > "$work/layout.json" || die "make-layout.mjs failed"
   # The theme this code comes with, over the one picked in the window the copy was made from.
   if jq -e .theme "$work/layout.json" >/dev/null && [ -f "$home/layouts/.state/tc.json" ]; then
     jq 'del(.theme)' "$home/layouts/.state/tc.json" > "$work/picks.json" && cp "$work/picks.json" "$home/layouts/.state/tc.json" || die "couldn't put the theme back to this code's"
@@ -233,7 +234,7 @@ open_window() {
   local first hq said sessions builder tries=0
   said="$(close)" || die "the last window didn't close: $said"
   # Here, since what it says while it waits in line would go to the log.
-  node "$here/windows.mjs" take "$work/home/try" || die "no window came free"
+  "$run_js" "$here/windows.mjs" take "$work/home/try" || die "no window came free"
   # The mods are only copied for the first size; the second opens on the same copy.
   # Bash 3.2 calls an empty list unset.
   TRY_SIZE="$1" TRY_SHOW=away try up "$work/home/try" ${mods[@]+"${mods[@]}"} >"$work/up.log" 2>&1 && try wait "$work/home/try" >>"$work/up.log" 2>&1 ||
@@ -242,7 +243,7 @@ open_window() {
   put_looks
   first="$(listed '.spaces[0].tabs[0].id')"
   # It says how many have a tab.
-  sessions="$(node "$here/stand-ins.mjs" start "$work/home/try" "$work/home" "$set_name")" || die "the stand-in sessions didn't start"
+  sessions="$("$run_js" "$here/stand-ins.mjs" start "$work/home/try" "$work/home" "$set_name")" || die "the stand-in sessions didn't start"
   builder="${sessions#* }" sessions="${sessions%% *}"
   until [ "$(listed '[.spaces[].tabs[].terminals[].status | select(. != null)] | length')" = "$sessions" ]; do
     tries=$((tries + 1))
@@ -342,7 +343,7 @@ arrange() {
       app tab.new # A shell, since the window closes with its last tab.
       hq_tab="$(printf '%s' "$said" | jq -r .tab)"
       hq_pane="$(listed ".spaces[].tabs[] | select(.id == \"$hq_tab\").terminals[0].pane")"
-      node "$here/stand-ins.mjs" end "$work/home/try" || die "couldn't end the stand-in session"
+      "$run_js" "$here/stand-ins.mjs" end "$work/home/try" || die "couldn't end the stand-in session"
       home_half on "$2"
       ;;
   esac
@@ -359,7 +360,7 @@ theme() {
 # cut to fit. A photo at twice the size, as on a Mac's screen, is the same shape.
 check_size() {
   local got
-  got="$(node -p 'const b = require("fs").readFileSync(process.argv[1]); b.readUInt32BE(16) + "x" + b.readUInt32BE(20)' "$1")" || die "couldn't read $1"
+  got="$("$run_js" -p 'const b = require("fs").readFileSync(process.argv[1]); b.readUInt32BE(16) + "x" + b.readUInt32BE(20)' "$1")" || die "couldn't read $1"
   [ $((${got%x*} * ${2#*x})) = $((${got#*x} * ${2%x*})) ] ||
     printf 'photos.sh: the %s photos are %s, since this screen has no room for more\n' "$2" "$got" >&2
 }
@@ -384,7 +385,7 @@ JS
 photograph_parts() {
   local home="$work/home/try/home" scene setup command look
   put_probe
-  same() { node "$here/parts/same.mjs" "$@" || die "parts/same.mjs $1 failed"; }
+  same() { "$run_js" "$here/parts/same.mjs" "$@" || die "parts/same.mjs $1 failed"; }
   # Herdr takes a mod's new code within a second, and lists the new sessions.
   pause 2
   HERDR_APP_HOME="$home" herdr-app ls > "$work/ls.json" || die "couldn't list the sessions"

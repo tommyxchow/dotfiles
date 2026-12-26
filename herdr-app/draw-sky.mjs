@@ -1,7 +1,7 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // Draws the pictures of the sky over the hills at the sidebar's bottom (mods/tc-side/town-sky.js, which has its colors), one for each hour
 // and a calmer one of the bright hours for a dark sidebar, beside it, and the wheels that turn behind what's alive there (`wheels`). Run it after
-// changing a color or a shape: `node herdr-app/draw-sky.mjs`. A test fails while they differ.
+// changing a color or a shape: `run-js herdr-app/draw-sky.mjs`. A test fails while they differ.
 //
 // It thins out unevenly, like real air, so no line runs straight across, and each dot is a hair stronger or weaker than the one beside it: a
 // long dark fade has fewer shades than dots, and even steps between those are stripes.

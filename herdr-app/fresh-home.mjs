@@ -1,5 +1,5 @@
 // Makes the home of a shared private window (win.mjs) as a new copy would be, so nothing of the last session's code, settings, layout or
-// data is there for the next: node fresh-home.mjs <your Herdr's home> <the window's>. Only what differs is copied, in a second or two where
+// data is there for the next: run-js fresh-home.mjs <your Herdr's home> <the window's>. Only what differs is copied, in a second or two where
 // a whole copy took most of a minute on a full PC (2026-12-24). try.sh adds the shared state itself.
 import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
 import { basename, dirname, join } from "node:path";

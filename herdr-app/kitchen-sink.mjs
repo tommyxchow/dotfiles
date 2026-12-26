@@ -1,7 +1,7 @@
 // The Kitchen sink: every part of our Herdr UI in every state, drawn and photographed, dark and light. Look at the
 // sections a change touches after it, instead of opening each screen. It also says what it can find without eyes, and how long each part takes.
 //
-//   node herdr-app/kitchen-sink.mjs [section... | all] [--keep]
+//   run-js herdr-app/kitchen-sink.mjs [section... | all] [--keep]
 //
 // Sections are the ones in parts/tc-parts/sections.js, like buttons or home, and in pages.js there, whole pages of ours read from made-up
 // facts, like sidebar or changes-page. With none it draws the ones this branch's changes touch, and with `all` every one, for a change to
@@ -10,7 +10,7 @@
 // sight (try.sh) and closes it. On a Mac that shows meanwhile. With --keep the window stays for the next run, which then takes half as
 // long. The first run without it closes it. It fails for a part that doesn't draw. What else it finds is printed, for you to judge.
 //
-//   node herdr-app/kitchen-sink.mjs --page [--now]
+//   run-js herdr-app/kitchen-sink.mjs --page [--now]
 //
 // is what Docs runs as its Kitchen sink page opens (kitchen-page.mjs). It ends at once when nothing that's drawn has changed since the page was
 // made. Else it draws the sections that did, at low priority, once the computer isn't full, and with nothing looked for or timed. --now
@@ -763,7 +763,7 @@ if (process.argv[1] && basename(process.argv[1]) === "kitchen-sink.mjs") {
     forDocs = flag("--page"),
     now = flag("--now");
   if (args.some((arg) => arg.startsWith("-")) || (forDocs && args.length)) {
-    console.error("usage: node herdr-app/kitchen-sink.mjs [section... | all] [--keep], or --page [--now]");
+    console.error("usage: run-js herdr-app/kitchen-sink.mjs [section... | all] [--keep], or --page [--now]");
     process.exit(2);
   }
   const run = () => {

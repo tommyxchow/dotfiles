@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // phone-picks: the questions in a picks doc as one page to tap through on a phone.
 //
 //   phone-picks <doc.md> [<folder>]   writes picks.html there, tries it at phone size, and says how to put it up

@@ -1,5 +1,5 @@
 // The light behind the window (window-light.js) as numbers: its three colors, its shape and how strong it is where. To change it, change it here,
-// then run `node herdr-app/draw-light.mjs`, which draws the pictures the window shows. No Herdr imports, so Node can read it.
+// then run `run-js herdr-app/draw-light.mjs`, which draws the pictures the window shows. No Herdr imports, so Node can read it.
 
 // How big it is in the window, and its pictures. It's strongest at MIDDLE, over the sidebar.
 export const WIDE = 1480,

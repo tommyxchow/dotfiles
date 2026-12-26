@@ -13,7 +13,8 @@ link() { :; }
 . "$here/install-mods.sh"
 
 mod="$DOTFILES/herdr-app/mods/demo"
-mkdir -p "$mod" "$DOTFILES/herdr-app/shared" "$DOTFILES/herdr-app/themes" "$HERDR_APP_DIR/layouts"
+mkdir -p "$mod" "$DOTFILES/bin" "$DOTFILES/herdr-app/shared" "$DOTFILES/herdr-app/themes" "$HERDR_APP_DIR/layouts"
+cp "$here/../bin/run-js" "$DOTFILES/bin/"
 printf '{ "name": "demo", "version": "0.1.21" }\n' > "$mod/mod.json"
 printf 'export default {};\n' > "$mod/main.js"
 printf 'test\n' > "$mod/main.test.mjs"

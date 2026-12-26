@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // Records a captioned walkthrough video of a page in a headless Chrome of its
 // own, cuts the dead time, and checks the result so nobody has to watch it to
 // know it worked. No packages: Chrome is driven over its DevTools protocol with
@@ -1547,7 +1547,7 @@ export function formatSummary(s) {
   return lines.join("\n");
 }
 
-// `node walk.mjs check <video>` runs the ffmpeg checks on any video.
+// `run-js walk.mjs check <video>` runs the ffmpeg checks on any video.
 // argv keeps the skills link's path while import.meta.url has the real file,
 // so both sides go through realpath. argv[1] may not exist as written, like
 // `node runner` for runner.js, and then this module is being imported.
@@ -1563,7 +1563,7 @@ if (isMain(import.meta.url)) {
   const [command, video] = process.argv.slice(2);
   if (command !== "check" || !video) {
     console.error(
-      "usage: node walk.mjs check <video>\nTo record a walk, import recordWalk; see references/walkthrough.md.",
+      "usage: run-js walk.mjs check <video>\nTo record a walk, import recordWalk; see references/walkthrough.md.",
     );
     process.exit(2);
   }

@@ -1,6 +1,6 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // Draws the three pictures of the light behind the window, for a dark and a light theme, from its colors and shape (shared/light-colors.js) into
-// mods/tc-docs/. Run it after changing one: `node herdr-app/draw-light.mjs`. A test fails while they differ.
+// mods/tc-docs/. Run it after changing one: `run-js herdr-app/draw-light.mjs`. A test fails while they differ.
 //
 // They're pictures since Herdr has no shaders, and draws a one-color svg anew at each size it's shown at. Each is as large as it's shown, a pixel
 // for a pixel, and has fine noise in it: the light falls by some twenty shades over 1,500px, and with nothing between them each shade was a stripe

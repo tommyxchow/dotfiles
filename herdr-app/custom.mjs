@@ -1,7 +1,7 @@
 // Reads a copy's own `herdr-app/custom.js`, which this repo never has, so a sync has nothing to clash with. docs/mods.md,
 // "Customizing", says what it can hold.
 //
-//   node herdr-app/custom.mjs <path to custom.js>
+//   run-js herdr-app/custom.mjs <path to custom.js>
 //
 // Prints what takes the place of shared/custom.js: only what was understood, written out again, so no mistake in the file can
 // stop a panel. What's wrong goes to stderr, a line each, and with a file that can't be read at all it exits 1.
@@ -142,8 +142,10 @@ export async function given(text) {
         first.position?.line ??
         (error instanceof SyntaxError &&
           /^\[stdin\]:(\d+)/m.exec(
-            spawnSync(process.execPath, ["--input-type=module", "--check", "-"], { input: text, encoding: "utf8" })
-              .stderr,
+            spawnSync(process.execPath, [...process.execArgv, "--input-type=module", "--check", "-"], {
+              input: text,
+              encoding: "utf8",
+            }).stderr,
           )?.[1]);
     throw new Error(`${line ? `line ${line}: ` : ""}${first.message.replace(/data:\S+/g, "custom.js")}`);
   }
@@ -152,7 +154,7 @@ export async function given(text) {
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const path = process.argv[2];
   if (!path) {
-    console.error("usage: node custom.mjs <path to custom.js>");
+    console.error("usage: run-js custom.mjs <path to custom.js>");
     process.exit(2);
   }
   console.log = console.error; // What the file prints would land in the middle of what this writes.

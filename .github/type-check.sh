@@ -20,9 +20,9 @@ fetch() { curl -fsSL --connect-timeout 10 --max-time 60 --retry 2 "$@"; }
 # download <release>: what it has for this Linux, by its address and its checksum.
 download() {
   rm -rf "$tmp/app" && [ "$(uname -s)" = Linux ] && fetch "$1" -o "$tmp/release.json" || return
-  read -r url sum <<<"$(node -p 'const its = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).targets["linux-" + process.argv[2]]; its.url + " " + its.sha256' "$tmp/release.json" "$(uname -m)")"
+  read -r url sum <<<"$(bash "$here/../bin/run-js" -p 'const its = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).targets["linux-" + process.argv[2]]; its.url + " " + its.sha256' "$tmp/release.json" "$(uname -m)")"
   [ -n "$sum" ] && fetch "$url" -o "$tmp/app.tar.gz" || return
-  [ "$(node -p 'crypto.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex")' "$tmp/app.tar.gz")" = "$sum" ] ||
+  [ "$(bash "$here/../bin/run-js" -p 'require("crypto").createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex")' "$tmp/app.tar.gz")" = "$sum" ] ||
     { echo "type-check: $url isn't what the release says it is" >&2; return 1; }
   mkdir "$tmp/app" && tar -xzf "$tmp/app.tar.gz" -C "$tmp/app" && app=$(find "$tmp/app" -type f -name herdr-app) && [ -x "$app" ]
 }
@@ -39,7 +39,7 @@ check() { bash "$here/bun.sh" check -p herdr-app/tsconfig.json --no-pretty --all
 version() { "$app" --version | tr -d '\r'; }
 # The newest Herdr that a panel was made for or brought up to (docs/resync.md).
 made_for() {
-  node -p 'const its = fs.readdirSync("herdr-app/mods").flatMap((mod) => { try { return JSON.parse(fs.readFileSync(`herdr-app/mods/${mod}/mod.json`, "utf8")).cloned_from?.version ?? []; } catch { return []; } });
+  bash "$here/../bin/run-js" -p 'const its = fs.readdirSync("herdr-app/mods").flatMap((mod) => { try { return JSON.parse(fs.readFileSync(`herdr-app/mods/${mod}/mod.json`, "utf8")).cloned_from?.version ?? []; } catch { return []; } });
     its.sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1) ?? ""' 2>/dev/null
 }
 

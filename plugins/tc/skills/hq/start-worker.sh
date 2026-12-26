@@ -28,6 +28,7 @@
 # Prints the worker's address, like t7n. Exit 1 means nothing was started, 3
 # that the computer is full or a worker is starting, and 4 that hc didn't say, so look for it first.
 here="$(cd "$(dirname "$0")" && pwd -P)"
+run_js="$(cd "$here" && pwd -P)/../../../../bin/run-js" # What this repo's scripts run on.
 state="$HOME/.local/state/hq"
 # A worker slows the rest once less than this is left. Percentages, so one pair
 # fits a small Mac and a big PC.
@@ -370,7 +371,7 @@ asks=$(cat "$folder/.claude/settings.json" "$folder/.claude/settings.local.json"
   jq -rs --slurpfile servers "$folder/.mcp.json" 'if any(.[]; .enableAllProjectMcpServers == true) then empty
     else [($servers[0].mcpServers // {} | keys[])] - [.[] | (.enabledMcpjsonServers, .disabledMcpjsonServers) // [] | .[]] | select(length > 0) | join(", ") end' 2>/dev/null | tr -d '\r')
 if [ -n "$asks" ]; then
-  where="$(node "$here/side.mjs" open "$address" 2>&1 </dev/null)" || where="It couldn't be opened on their right ($where), so tell them to open $name from the agents list."
+  where="$("$run_js" "$here/side.mjs" open "$address" 2>&1 </dev/null)" || where="It couldn't be opened on their right ($where), so tell them to open $name from the agents list."
   echo "start-worker: $address waits at a prompt about its repo's own servers ($asks), which only Tommy can answer. $where" >&2
 fi
 echo "$address"

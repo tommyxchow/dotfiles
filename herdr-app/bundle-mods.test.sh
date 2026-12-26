@@ -13,8 +13,8 @@ link() { :; }
 . "$here/install-mods.sh"
 
 from="$DOTFILES/herdr-app" to="$HERDR_APP_DIR/mods"
-mkdir -p "$DOTFILES/.github" "$from/shared" "$from/mods/tc-one" "$from/mods/tc-two" "$from/themes" "$tmp/bin"
-cp "$here/../.github/bun.sh" "$DOTFILES/.github/" && cp "$here/../.bun-version" "$DOTFILES/"
+mkdir -p "$DOTFILES/.github" "$DOTFILES/bin" "$from/shared" "$from/mods/tc-one" "$from/mods/tc-two" "$from/themes" "$tmp/bin"
+cp "$here/../.github/bun.sh" "$DOTFILES/.github/" && cp "$here/../.bun-version" "$DOTFILES/" && cp "$here/../bin/run-js" "$DOTFILES/bin/"
 cp "$here/bundle-mods.mjs" "$here/pieces.mjs" "$here/shared/serifs.js" "$from/" && mv "$from/serifs.js" "$from/shared/"
 for name in tc-one tc-two; do printf '{ "name": "%s", "version": "0.1.21" }\n' "$name" > "$from/mods/$name/mod.json"; done
 printf '#!/bin/bash\n[ "$1" != --version ] || echo "herdr-app 0.1.21"\n' > "$tmp/bin/herdr-app"

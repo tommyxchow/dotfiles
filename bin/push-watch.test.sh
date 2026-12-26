@@ -96,4 +96,17 @@ fresh; look 1 "[$passed]"; look 2 hang; jobs 1 "$mac"; start=$SECONDS
 LEAST='looked && !tries ? 1 : 12' AFTER=1 expect 0 'GREEN: *' "a run seen finished counts when the second look hangs" main 10
 ((SECONDS - start < 90)) || fail "it held the output open for $((SECONDS - start))s"
 
+# The log's first line looks for run-js, which is beside the real push-watch, while the one on PATH is a link the installer made.
+fresh; look 1 "[$passed]"; jobs 1 "$mac"
+printf '#!/bin/bash\nexit 0\n' >"$tmp/run-js"; chmod +x "$tmp/run-js"; mkdir "$tmp/linked"
+MSYS=winsymlinks:nativestrict ln -s "$tmp/push-watch" "$tmp/linked/push-watch"
+printf '#!/bin/bash\n[ "$1" != pushed ] || run-js && echo "$1" >>"$FAKE/noted"\n' >"$tmp/bin/activity"
+cmd="$tmp/linked/push-watch" expect 0 'GREEN: *' "a push is logged before the installer has linked run-js"
+noted pushed
+# Started by its bare name it says nothing of where it is, and the folder it's started in is never looked in.
+printf '#!/bin/bash\necho theirs >>"$FAKE/noted"\n' >"$FAKE/clone/run-js"; chmod +x "$FAKE/clone/run-js"
+printf '#!/bin/bash\nPATH="$tmp/linked:$PATH" exec bash push-watch "$@"\n' >"$tmp/by-name"; chmod +x "$tmp/by-name"
+export tmp; cmd="$tmp/by-name" expect 0 'GREEN: *' "it works by its bare name"
+case "$(cat "$FAKE/noted")" in *theirs*) fail "the folder it's in gave it a run-js" ;; esac
+
 finish

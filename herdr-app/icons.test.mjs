@@ -13,7 +13,7 @@ const nameOf = (file) => path.basename(file, ".svg");
 // turns behind the hills (draw-sky.mjs).
 const OTHER =
   /^tc-docs\/(animal|claude|opencode|tool|bench|uses|light)-|^tc-docs\/(beak|feathers|lantern|\w+-hat)\.svg|^tc-side\/(confetti-|bead|ember|ring|turns-)/;
-const HOW = "Give it a line in ICONS in icons.mjs, then run `node herdr-app/icons.mjs <mod>/<name>.svg`";
+const HOW = "Give it a line in ICONS in icons.mjs, then run `run-js herdr-app/icons.mjs <mod>/<name>.svg`";
 
 test("every icon file is in the list, and is the drawing the list has for its name", async () => {
   const seen = new Map();

@@ -34,12 +34,12 @@ use_herdr_custom() {
   local from="$MODS_FROM/herdr-app/custom.js" problems line
   CUSTOM_FROM=""
   [ -f "$from" ] || return 0
-  if ! command -v node >/dev/null 2>&1; then
-    printf "  WARN  herdr-app/custom.js isn't used: node is not on PATH\n"
+  if ! command -v bun >/dev/null 2>&1; then
+    printf "  WARN  herdr-app/custom.js isn't used: Bun isn't installed\n"
     return 0
   fi
-  if problems="$(node "$MODS_FROM/herdr-app/custom.mjs" "$from" 2>&1 >"$1/custom.js")"; then CUSTOM_FROM="$1/custom.js"; fi
-  # Node reads patterns Herdr can't, like /(?i:one)/, and one of those would stop every panel. So Herdr loads it once by itself.
+  if problems="$("$DOTFILES/bin/run-js" "$MODS_FROM/herdr-app/custom.mjs" "$from" 2>&1 >"$1/custom.js")"; then CUSTOM_FROM="$1/custom.js"; fi
+  # Bun reads patterns Herdr can't, like /(?i:one)/, and one of those would stop every panel. So Herdr loads it once by itself.
   if [ -n "$CUSTOM_FROM" ]; then
     mkdir -p "$1/custom-check/shared" && cp "$CUSTOM_FROM" "$1/custom-check/shared/"
     printf '{ "place": "none" }\n' > "$1/custom-check/mod.json"
@@ -160,8 +160,8 @@ put_herdr_pieces() {
     done
   done
   shift
-  [ $# -gt 0 ] && command -v node >/dev/null 2>&1 || return 0
-  PIECES_READ=" $(node "$DOTFILES/herdr-app/read-ahead.mjs" "$HERDR_APP_DIR" "$@" | tr -d '\r' | tr '\n' ' ')" || PIECES_READ=""
+  [ $# -gt 0 ] && command -v bun >/dev/null 2>&1 || return 0
+  PIECES_READ=" $("$DOTFILES/bin/run-js" "$DOTFILES/herdr-app/read-ahead.mjs" "$HERDR_APP_DIR" "$@" | tr -d '\r' | tr '\n' ' ')" || PIECES_READ=""
 }
 # Takes out the pieces of panel $1 that its main.js no longer names. One that's all in one file again has none.
 drop_herdr_pieces() {
@@ -392,8 +392,8 @@ copy_herdr_app_mods() {
   put_herdr_pieces "$aside" $ready || return
   # Their code loads again now, which stops Herdr's window for a moment. An answer on its way from Docs or the Inbox gets there first, and so
   # does the word you're typing: half a minute at most, and then it goes in anyway.
-  if [ -n "$(find "$aside" -mindepth 2 -type f -name '*.js' ! -path "$aside/.one/*" 2>/dev/null | head -n 1)" ] && command -v node >/dev/null 2>&1; then
-    node "$DOTFILES/herdr-app/fresh-engine.mjs" --sent ${PANELS_NOW:+--now} "$HERDR_APP_DIR" || true
+  if [ -n "$(find "$aside" -mindepth 2 -type f -name '*.js' ! -path "$aside/.one/*" 2>/dev/null | head -n 1)" ] && command -v bun >/dev/null 2>&1; then
+    "$DOTFILES/bin/run-js" "$DOTFILES/herdr-app/fresh-engine.mjs" --sent ${PANELS_NOW:+--now} "$HERDR_APP_DIR" || true
   fi
   # Only now. Those that read theirs ahead go in one after another, since each stops the window for a moment, and all of them at once for
   # three times as long (2026-12-25). The others go in together, or the window would stop for each in turn.
@@ -482,11 +482,11 @@ copy_herdr_app_mods() {
   done
   hide_herdr_atom_theme
   # The Bearded themes are made here, since their license keeps them out of the repo (bearded.mjs).
-  # Under set -e an unguarded node failure would end the whole install here.
-  if [ -f "$MODS_FROM/herdr-app/bearded.mjs" ] && command -v node >/dev/null 2>&1 && ! node "$MODS_FROM/herdr-app/bearded.mjs" "$HERDR_APP_DIR/themes"; then
+  # Under set -e an unguarded failure would end the whole install here.
+  if [ -f "$MODS_FROM/herdr-app/bearded.mjs" ] && command -v bun >/dev/null 2>&1 && ! "$DOTFILES/bin/run-js" "$MODS_FROM/herdr-app/bearded.mjs" "$HERDR_APP_DIR/themes"; then
     printf "  WARN  the Bearded themes weren't made: bearded.mjs failed\n"
   fi
-  if command -v node >/dev/null 2>&1 && ! node "$MODS_FROM/herdr-app/check-themes.mjs" "$HERDR_APP_DIR" "$app_version" "$MODS_FROM"/herdr-app/themes/*.json; then
+  if command -v bun >/dev/null 2>&1 && ! "$DOTFILES/bin/run-js" "$MODS_FROM/herdr-app/check-themes.mjs" "$HERDR_APP_DIR" "$app_version" "$MODS_FROM"/herdr-app/themes/*.json; then
     printf "  WARN  herdr-app themes not checked: check-themes.mjs failed\n"
   fi
   write_herdr_app_layout "$app_version" "$held"
@@ -505,9 +505,9 @@ write_herdr_app_keys() {
     printf "  WARN  herdr-app shortcuts not set: %s is missing; open Herdr once and re-run\n" "$target"
     return
   fi
-  # The layout's step has said so already when there's no node.
-  command -v node >/dev/null 2>&1 || return 0
-  if ! node "$MODS_FROM/herdr-app/set-keys.mjs" "$target" > "$target.new"; then
+  # The layout's step has said so already when there's no Bun.
+  command -v bun >/dev/null 2>&1 || return 0
+  if ! "$DOTFILES/bin/run-js" "$MODS_FROM/herdr-app/set-keys.mjs" "$target" > "$target.new"; then
     rm -f "$target.new"
     printf "  WARN  herdr-app shortcuts not set: set-keys.mjs failed on %s\n" "$target"
   elif [ -s "$target.new" ]; then
@@ -528,7 +528,7 @@ start_herdr_app_font() {
   local settings="$HERDR_APP_DIR/settings.json"
   if [ -f "$1" ] && ! grep -q '^  "font":' "$1"; then return 0; fi
   rm -f "$settings.new" # From an install that stopped halfway.
-  if ! node -e '
+  if ! "$DOTFILES/bin/run-js" -e '
     const { existsSync, readFileSync, writeFileSync } = require("node:fs"), [file, font] = process.argv.slice(1);
     const settings = existsSync(file) ? JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")) : {};
     if (!settings.font) writeFileSync(file + ".new", JSON.stringify({ ...settings, font }, null, 2) + "\n");
@@ -546,7 +546,7 @@ switch_herdr_app_gaps() {
   local settings="$HERDR_APP_DIR/settings.json"
   [ -f "$settings" ] || return 0
   rm -f "$settings.new"
-  if ! node -e '
+  if ! "$DOTFILES/bin/run-js" -e '
     const { readFileSync, writeFileSync } = require("node:fs"), [file] = process.argv.slice(1);
     const settings = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")), tc = settings.layouts?.tc;
     if (typeof tc?.pane_gaps !== "string") process.exit(0);
@@ -576,11 +576,11 @@ write_herdr_app_layout() {
     printf "  WARN  herdr-app tc layout not written: %s is missing; open Herdr once and re-run\n" "$main"
     return
   fi
-  if ! command -v node >/dev/null 2>&1; then
-    printf "  WARN  herdr-app tc layout not written: node is not on PATH\n"
+  if ! command -v bun >/dev/null 2>&1; then
+    printf "  WARN  herdr-app tc layout not written: Bun isn't installed\n"
     return
   fi
-  if ! node "$MODS_FROM/herdr-app/make-layout.mjs" "$main" "$app_version" ${CUSTOM_FROM:+"$CUSTOM_FROM"} > "$target.new"; then
+  if ! "$DOTFILES/bin/run-js" "$MODS_FROM/herdr-app/make-layout.mjs" "$main" "$app_version" ${CUSTOM_FROM:+"$CUSTOM_FROM"} > "$target.new"; then
     rm -f "$target.new"
     printf "  WARN  herdr-app tc layout not written: make-layout.mjs failed on %s\n" "$main"
     return

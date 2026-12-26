@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // Reads the Claude Code transcripts under ~/.claude/projects for the retro's
 // digest (retro/day.mjs) and bin/token-spend.mjs: each session's name, active
 // minutes, tokens, and review rounds, plus the rule breaks its
@@ -8,7 +8,7 @@
 // prompt on a Mac, another package manager than the project's (the package guard
 // decides), and a lookup subagent on Fable.
 //
-//   node watch.mjs --hours N  the rule breaks in the last N hours
+//   run-js watch.mjs --hours N  the rule breaks in the last N hours
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";

@@ -42,6 +42,8 @@
 # It starts again with HQ's process id as its argument, so the id is on its
 # command line: hq-waits.sh counts this script as HQ's wait by that id, since
 # on Windows the parent chain from this script up to HQ breaks.
+run_js="$(cd "$(dirname "$0")" && pwd -P)/../../../../bin/run-js" # What this repo's scripts run on.
+export PATH="$PATH:${run_js%/*}" # Where a command's first line finds it, until the installer has linked it.
 foreground() { hc get "$HC_TERMINAL_ID" --json 2>/dev/null | jq -r '.foreground.pid // empty' 2>/dev/null | tr -d '\r'; }
 owner="$1"
 if [ -z "$owner" ]; then
@@ -137,7 +139,7 @@ in_cloud() {
 }
 his_own() {
   [ -d "${own%/*}" ] || return 1
-  may_run "$own" node "$(dirname "$0")/own-sessions.mjs" wait
+  may_run "$own" "$run_js" "$(dirname "$0")/own-sessions.mjs" wait
 }
 # Where Herdr's panels log a draw that failed (herdr-app/shared/error-log.js), and which HQ was told of, by the day.
 errors="$HOME/.local/state/herdr-errors.jsonl"
@@ -390,7 +392,7 @@ show_side() {
     while read -r _ _ _ status _; do [ "$status" != blocked ] || break; done 2>/dev/null <"$1"
     [ "$status" = blocked ] || return 0 ;;
   esac
-  node "$(dirname "$0")/side.mjs" sync ${2:+"$2"}
+  "$run_js" "$(dirname "$0")/side.mjs" sync ${2:+"$2"}
 }
 # busy also counts one with a question I haven't answered, a session in the cloud, and one I started myself.
 busy() { works "$1" || asking "$1" || in_cloud || his_own; }

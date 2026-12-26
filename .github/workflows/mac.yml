@@ -13,6 +13,7 @@ on:
       - '**.jq'
       - 'git/hooks/**'
       - 'bin/push-watch'
+      - 'bin/run-js'
       - 'bin/wait-for'
       - 'herdr-app/set-keys.mjs'
       - 'herdr-app/mods/tc-docs/pictures.js'

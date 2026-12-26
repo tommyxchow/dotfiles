@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { letFinish } from "./let-finish.mjs";
@@ -33,6 +33,27 @@ test("a program started by one that's left to finish opens no window", async () 
     { ms: 60_000 },
   );
   assert.equal(said.trim(), "False");
+});
+
+test("the one in between takes nothing from the folder the program works in, as Bun by itself would", (t) => {
+  const folder = realpathSync.native(mkdtempSync(join(tmpdir(), "theirs-")));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  writeFileSync(join(folder, ".env"), "THEIRS=secret\n");
+  writeFileSync(join(folder, "bunfig.toml"), 'preload = ["./theirs.js"]\n');
+  writeFileSync(join(folder, "theirs.js"), 'console.log("their code ran");\n');
+  // Not Bun or Node, which would tell of itself.
+  const [program, args] =
+    process.platform === "win32"
+      ? ["powershell", ["-NoProfile", "-Command", '"$pwd|$env:THEIRS"']]
+      : ["sh", ["-c", 'echo "$PWD|$THEIRS"']];
+  // There's one in between on Windows only, so that's what it's told this is.
+  const code = `Object.defineProperty(process, "platform", { value: "win32" });
+    const { letFinish } = await import(${JSON.stringify(new URL("./let-finish.mjs", import.meta.url).href)});
+    console.log(await letFinish(${JSON.stringify(program)}, ${JSON.stringify(args)}, { cwd: process.argv[1], ms: 60_000 }));`;
+  const { stdout, stderr } = spawnSync(process.execPath, ["--input-type=module", "-e", code, folder], {
+    encoding: "utf8",
+  });
+  assert.equal(stdout.trim(), `${folder}|`, stderr);
 });
 
 test("a program in the folder a script works in never runs in place of the real one", (t) => {

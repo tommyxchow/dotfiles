@@ -1,8 +1,8 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // For retro: what the day overdid, in numbers, each with the line past which it's overkill. Numbers it can't read are left out.
 //
-//   node overkill.mjs [2026-12-22]                         that day's numbers, and whether earlier cuts held
-//   node overkill.mjs cut <number> <commit> <plain line>   notes a cut that went live, so later days check it
+//   run-js overkill.mjs [2026-12-22]                         that day's numbers, and whether earlier cuts held
+//   run-js overkill.mjs cut <number> <commit> <plain line>   notes a cut that went live, so later days check it
 //
 // It keeps both in ~/.local/state/retro/overkill.jsonl, a line each.
 import { execFile, spawnSync } from "node:child_process";

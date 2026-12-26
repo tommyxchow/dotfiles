@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // For hq: the sessions Tommy started himself, which aren't HQ's children, so `hc wait` says nothing of them. It names each and
 // how it stands, and never opens what one says.
 //

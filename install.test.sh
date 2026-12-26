@@ -13,6 +13,7 @@ repo="$tmp/repo"
 home="$tmp/home"
 mkdir -p "$repo/chrome-devtools" "$repo/herdr-app/shared" "$repo/herdr-app/themes" "$repo/git" "$repo/bin" "$repo/opencode" "$home/AppData/Roaming" "$home/AppData/Local"
 cp "$here"/install*.sh "$here/install-turn.pl" "$here/machine-tools.sh" "$repo/"
+cp "$here/bin/run-js" "$repo/bin/"
 cp "$here/chrome-devtools/config.json" "$repo/chrome-devtools/"
 cp "$here/herdr-app/install-mods.sh" "$here/herdr-app/fresh-engine.mjs" "$repo/herdr-app/"
 cp "$here/herdr-app/shared/serifs.js" "$repo/herdr-app/shared/"
@@ -149,6 +150,14 @@ if command -v cygpath > /dev/null; then
   [ "$got" = "$(printf 'not up after 1s\nexit 1')" ] || fail "wait-for takes a URL with an & in PowerShell and passes on its exit code" "$got"
   got="$(powershell "'nothing private here' | & '$dir\\leak-check.ps1'")"
   case "$got" in "leak-check: clean"*"exit 0") ;; *) fail "leak-check reads what PowerShell pipes to it" "$got" ;; esac
+  # What a folder holds stays out of a script here, as bin/run-js.test.sh says of Bash.
+  mkdir -p "$tmp/theirs"
+  echo 'THEIRS=secret' > "$tmp/theirs/.env"
+  echo 'preload = ["./first.js"]' > "$tmp/theirs/bunfig.toml"
+  echo 'console.log("their code ran");' > "$tmp/theirs/first.js"
+  echo 'console.log(JSON.stringify([process.argv.slice(2), process.env.THEIRS ?? null]));' > "$tmp/says.mjs"
+  got="$(powershell "cd '$(cygpath -w "$tmp/theirs")'; & '$dir\run-js.ps1' '$(cygpath -w "$tmp/says.mjs")' 'one & two' three")"
+  [ "$got" = "$(printf '[["one & two","three"],null]\nexit 0')" ] || fail "run-js in PowerShell runs a script with what it's given, and nothing of the folder it's in" "$got"
   # A made-up host, in two parts so the leak check doesn't stop a push of this file over it.
   host="github.quillfeather-corp"
   got="$(powershell "'clone https://$host.com/x' | & '$dir\\leak-check.ps1'")"
@@ -219,12 +228,12 @@ next_says() { printf 'export const said = %s;\n' "$1" > "$tmp/next/herdr-app/mod
 
 # What's being sent from Docs, and the word you're typing, get there before the panels' code changes (fresh-engine.test.mjs), and an install
 # with nothing new has nothing to wait for. With --now it's told so.
-cat > "$bin/node" <<STUB
+cat > "$bin/bun" <<STUB
 #!/bin/bash
 case "\$*" in *--sent*) { cat "$panel/said.js"; echo "\$*"; } > "$tmp/sent"; exit ;; esac
-exec "$(command -v node)" "\$@"
+exec "$(command -v bun)" "\$@"
 STUB
-chmod +x "$bin/node"
+chmod +x "$bin/bun"
 was="$(cat "$panel/said.js")"
 next_says 9 && eval "$pull"
 out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "an install during a send succeeds" "$out"

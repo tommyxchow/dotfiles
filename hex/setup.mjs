@@ -1,6 +1,6 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // Gives a new computer my Hex dictation settings and words, from setup.json beside it.
-// Run it once Hex is open: node hex/setup.mjs
+// Run it once Hex is open: run-js hex/setup.mjs
 //
 // A setting is changed only while it still has one of Hex's own defaults, so one picked in Hex's
 // window stays. The exception is a switch turned off by hand, which looks the same as one never

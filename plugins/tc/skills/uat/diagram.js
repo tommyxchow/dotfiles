@@ -14,7 +14,7 @@ const KEEP = 12; // How far a line stays from a box it doesn't belong to.
 const PORT = 14; // How far apart lines leave one side of a box.
 const PIN = 20; // A step's number.
 
-// The same set as Herdr's panels (Phosphor's, MIT): `node herdr-app/icons.mjs` in the dotfiles repo writes each again from its list, by the
+// The same set as Herdr's panels (Phosphor's, MIT): `run-js herdr-app/icons.mjs` in the dotfiles repo writes each again from its list, by the
 // name after it. And the mark Herdr puts beside a Claude session (LobeHub's, MIT).
 const ICONS = {
   person:

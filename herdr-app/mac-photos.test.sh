@@ -26,7 +26,7 @@ esac
 S
 chmod +x "$tmp/bin/gh"
 git init -q --bare "$tmp/origin.git"
-cp "$here/mac-photos.sh" "$tmp/shop/herdr-app/" && cp "$here/../bin/leak-check.mjs" "$tmp/shop/bin/"
+cp "$here/mac-photos.sh" "$tmp/shop/herdr-app/" && cp "$here/../bin/leak-check.mjs" "$here/../bin/run-js" "$tmp/shop/bin/"
 cd "$tmp/shop" && git init -q && git add . && git commit -qm start && git remote add origin https://github.com/tommyxchow/dotfiles.git && git config --global "url.$tmp/origin.git.insteadOf" https://github.com/tommyxchow/dotfiles.git && git push -q origin main || exit 1
 git commit -q --allow-empty -m change
 mine="$tmp/state/herdr-photos/shop/mac"

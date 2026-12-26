@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // token-spend [days|today] [--json]: what Claude Code sessions on this machine spent,
 // read from the per-call usage in ~/.claude/projects/**/*.jsonl (main threads
 // and their subagents), broken down by day, model, and session.

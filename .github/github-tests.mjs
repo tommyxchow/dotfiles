@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // Runs the tests for the commit checked out here on GitHub's own computers, which leaves this one free.
 // linux-tests.sh starts it, with what run-tests.sh takes: changed, or node or shell.
 //
@@ -92,9 +92,13 @@ export async function githubTests(
       ),
       // The pre-push hook does this again where it's installed. A clone without it isn't a way round.
       twice(() =>
-        run(process.execPath, [path.join(top, "bin", "leak-check.mjs"), "commits", sha, "--not", "--remotes=origin"], {
-          cwd,
-        }).then(
+        run(
+          process.execPath,
+          [...process.execArgv, path.join(top, "bin", "leak-check.mjs"), "commits", sha, "--not", "--remotes=origin"],
+          {
+            cwd,
+          },
+        ).then(
           () => null,
           (error) => {
             if (error.code === 1 && error.stdout) return error;

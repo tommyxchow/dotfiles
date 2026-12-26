@@ -1,6 +1,6 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // Every icon our panels draw, in one list: our name for it, which the code uses and which never changes, beside the drawing it is in the
-// icon set. `node herdr-app/icons.mjs` fetches those from the set's own release and writes them into the mods' folders, so another set is
+// icon set. `run-js herdr-app/icons.mjs` fetches those from the set's own release and writes them into the mods' folders, so another set is
 // swapped in by changing SET and the names at the right. icons.test.mjs fails while a file and this list differ.
 //
 // The set is Phosphor (MIT, herdr-app/LICENSE-Phosphor), in its bold weight for every icon, the page's you're on too.
@@ -316,7 +316,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       );
     return got.get(url);
   };
-  // A new icon is made by naming its file: `node herdr-app/icons.mjs tc-docs/gift.svg`.
+  // A new icon is made by naming its file: `run-js herdr-app/icons.mjs tc-docs/gift.svg`.
   const all = [...new Set([...files(), ...process.argv.slice(2)])].filter((file) => isListed(nameOf(file)));
   await Promise.all(all.map(async (file) => writeFileSync(path.join(MODS, file), await drawn(nameOf(file), get))));
   for (const file of SCRIPTS) {

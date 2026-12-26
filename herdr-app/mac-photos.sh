@@ -21,7 +21,7 @@ case "$(git config remote.origin.pushurl || git config remote.origin.url)" in
 esac
 sha="$(git rev-parse HEAD)" run="" got=""
 # The repo is public. The pre-push hook reads it too, but only where it's installed.
-node bin/leak-check.mjs commits "$sha" --not --remotes=origin || die "nothing was sent, see what the leak check found"
+bin/run-js bin/leak-check.mjs commits "$sha" --not --remotes=origin || die "nothing was sent, see what the leak check found"
 # A branch under this name that was left behind is cleared by github-tests.mjs an hour later.
 branch="before-push/$(date +%s)-mac$$-$(git rev-parse --short=7 HEAD)"
 leave() {

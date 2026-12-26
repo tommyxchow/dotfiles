@@ -1,5 +1,5 @@
 // Counts what you use in Herdr, on this computer only, to see what to make faster, move or drop. The row of tabs loads it for every
-// panel (tc-tabs), and `node herdr-app/used.mjs` prints it.
+// panel (tc-tabs), and `run-js herdr-app/used.mjs` prints it.
 //
 // What's saved is a number beside a name from part-names.js, by day, in ~/.local/state/herdr-used/<day>.json, and nothing else.
 // An id can have a doc's path in it, so it's never saved: it's looked up, and one that isn't in the list counts as "unnamed".

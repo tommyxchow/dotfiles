@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# run-js <script> [args...]: runs a script of this repo on Bun. It's the one place that says what they run on, so their first line, the
+# hooks, the shell scripts and PowerShell all go through it.
+# They're started in whatever folder a session is in, and by itself Bun reads that folder: its .env and .env.production into the script and
+# all it starts, its bunfig.toml, which can name code to run first, and its tsconfig.json or jsconfig.json, or one of a folder above, which
+# can put code of its own in the place of what a script imports. A repo that's only looked at must do none of that, so all are off.
+# Neither does Bun fetch a package that a script here doesn't have.
+command -v bun >/dev/null 2>&1 || {
+  echo "run-js: Bun isn't installed, and this setup's scripts need it. Install it from https://bun.com, then try again." >&2
+  exit 127
+}
+none=/dev/null
+case "$OSTYPE" in msys* | cygwin*) none=NUL ;; esac # Bun is a Windows program there, and that's its name for it.
+exec bun --no-env-file --no-install --config="$none" --tsconfig-override="$none" "$@"

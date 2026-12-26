@@ -35,7 +35,7 @@ Another system in the file takes Claude's place in the middle column. How many s
 
 ## How one says where it stands
 
-A session here can't ask one in the cloud what it's doing, so that one says it: `node bin/cloud-sessions.mjs note <branch> <step> [--waits] "<a few words>"` leaves a small file on the branch `cloud-notes` of the repo, and the sidebar reads that within three minutes. `start-cloud.sh` asks for it in one sentence at the end of a brief, only in a repo that has both that script and `bin/leak-check.mjs`. In any other the row has no steps, and nothing extra is pushed.
+A session here can't ask one in the cloud what it's doing, so that one says it: `bin/run-js bin/cloud-sessions.mjs note <branch> <step> [--waits] "<a few words>"` leaves a small file on the branch `cloud-notes` of the repo, and the sidebar reads that within three minutes. `start-cloud.sh` asks for it in one sentence at the end of a brief, only in a repo that has both that script and `bin/leak-check.mjs`. In any other the row has no steps, and nothing extra is pushed.
 
 - **`cloud-notes` is never merged and has no history in common with `main`.** Deleting it loses only the steps on screen, and the next note makes it again.
 - **A note is public where the repo is.** So it takes plain words only: one with a slash, a file, a link or a session's id isn't left, and the leak check goes over the rest.

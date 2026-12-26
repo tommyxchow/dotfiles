@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // phone-doc: a Markdown doc as one PDF that reads well on a phone, pictures included.
 //
 //   phone-doc <doc.md> [<folder>]   writes <title>.pdf there, or in ~/docs/phone, and prints its path
@@ -201,7 +201,7 @@ function firstFrame(file) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "phone-doc-")),
     script = fileURLToPath(new URL("../herdr-app/mods/tc-docs/clip.mjs", import.meta.url));
   try {
-    const said = execFileSync(process.execPath, [script, "first", file, folder], {
+    const said = execFileSync(process.execPath, [...process.execArgv, script, "first", file, folder], {
       encoding: "utf8",
       timeout: 40_000,
       windowsHide: true,

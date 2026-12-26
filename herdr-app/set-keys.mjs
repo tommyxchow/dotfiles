@@ -2,7 +2,7 @@
 // or rename something at our own commands, which ask in our own box (shared/own-keys.js). Takes the key that goes to the next
 // layout out, since one slip on it swaps the whole window.
 //
-//   node herdr-app/set-keys.mjs <app home>/keys.json
+//   run-js herdr-app/set-keys.mjs <app home>/keys.json
 //
 // Prints the file with the change, or nothing when there's none to make; install-mods.sh writes it. Only the keys that
 // open the other list change, and only while no key opens the wanted one. So SEARCH is how you go back: a shortcut put

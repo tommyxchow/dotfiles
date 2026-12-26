@@ -247,7 +247,7 @@ grep -q "^t19${tab}3${tab}1${tab}until${tab}" "$state/kept" || { echo "FAIL  --a
 # above. still-running.test.mjs has the many ways to say it.
 eval "$(sed -n -e '/^nl=/p' -e '/^slurp() {/,/^}/p' -e '/^split() {/,/^}/p' -e '/^any_line() {/,/^}/p' \
   -e '/^an_address=/p' -e '/^close_leaves_running() {/,/^}/p' "$script")"
-here=$(dirname "$script")
+here=$(dirname "$script") run_js="$(dirname "$script")/../../../../bin/run-js"
 . "$here/board.sh"
 says_running() {
   printf '%s\n' "$1" >"$tmp/said.md"

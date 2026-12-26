@@ -1,4 +1,4 @@
-// The installer's last step for the Herdr desktop app's panels: node herdr-app/fresh-engine.mjs <app folder> [--now]
+// The installer's last step for the Herdr desktop app's panels: run-js herdr-app/fresh-engine.mjs <app folder> [--now]
 // Once the code of about five installs has piled up in the script engine the panels share, it waits for a quiet moment and has them
 // start a fresh one, which mods/tc-side does (shared/fresh-engine.js says why, and what to take out once Herdr fixes it).
 // Panels blink, toasts close and an open search closes. Typed answers and comments stay, and terminals don't notice.
@@ -171,7 +171,7 @@ export async function freshEngine(app, { now = false, platform = process.platfor
 if (process.argv[1] && basename(process.argv[1]) === "fresh-engine.mjs") {
   const [app] = process.argv.slice(2).filter((arg) => !["--now", "--sent"].includes(arg));
   if (!app) {
-    console.error("usage: node herdr-app/fresh-engine.mjs <app folder> [--now] [--sent]");
+    console.error("usage: run-js herdr-app/fresh-engine.mjs <app folder> [--now] [--sent]");
     process.exit(2);
   }
   if (process.argv.includes("--sent")) {

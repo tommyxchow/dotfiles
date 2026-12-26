@@ -7,6 +7,7 @@ failed=0
 fail() { echo "FAIL  $1"; sed 's/^/        /' <<<"$out"; failed=1; }
 unset HERDR_APP HERDR_RELEASES HERDR_APP_HOME
 mkdir -p "$tmp/repo/herdr-app" "$tmp/bin" "$tmp/net/herdr-app" && cd "$tmp/repo" && git init -q || exit 1
+real=$(command -v bun) # For all but the check, which is what the stand-in is of.
 export PATH="$tmp/bin:$PATH"
 types=herdr-app/types/gpui-kit.d.ts
 # app <file> <version>: a Herdr that fails the check of an empty mod, as the real one does, after writing its types.
@@ -14,7 +15,7 @@ app() {
   printf '#!/bin/bash\n[ "$1" = --version ] && echo "herdr-app %s" && exit\n[ "$1" = check ] && [ -d "$HERDR_APP_HOME" ] && echo "types of %s" >"$2/gpui-kit.d.ts"\nexit 1\n' "$2" "$2" >"$1"
   chmod +x "$1"
 }
-printf '#!/bin/bash\n[ "$1" = --version ] && cat "%s" && exit\necho "bun $*"; cat broken 2>/dev/null && exit 1 || exit 0\n' "$here/../.bun-version" >"$tmp/bin/bun"; chmod +x "$tmp/bin/bun"
+printf '#!/bin/bash\n[ "$1" = --version ] && cat "%s" && exit\n[ "$1" = check ] || exec "%s" "$@"\necho "bun $*"; cat broken 2>/dev/null && exit 1 || exit 0\n' "$here/../.bun-version" "$real" >"$tmp/bin/bun"; chmod +x "$tmp/bin/bun"
 run() { out=$(bash "$here/type-check.sh" "$@" 2>&1); }
 
 app "$tmp/bin/herdr-app" 1.0
@@ -46,8 +47,8 @@ mkdir -p herdr-app/mods/tc-a herdr-app/mods/tc-b "$tmp/net/1.9"
 echo '{ "cloned_from": { "version": "1.9" } }' >herdr-app/mods/tc-a/mod.json; echo '{ "place": "none" }' >herdr-app/mods/tc-b/mod.json
 app "$tmp/old-app" 1.9; mkdir "$tmp/old" && mv "$tmp/old-app" "$tmp/old/herdr-app" && (cd "$tmp/old" && tar -czf "$tmp/net/1.9/app.tar.gz" herdr-app)
 printf '{ "targets": { "linux-x86_64": { "url": "%s/1.9/app.tar.gz", "sha256": "%s" } } }' "$net" "$(sum "$tmp/net/1.9/app.tar.gz")" >"$tmp/net/1.9/manifest.json"
-printf '#!/bin/bash\n[ "$1" = --version ] && cat "%s" && exit\ngrep -q "$(cat bad-with 2>/dev/null || echo none)" %s && echo "a.js(1,2): error with $(cat %s)" && exit 1\nexit 0\n' \
-  "$here/../.bun-version" $types $types >"$tmp/bin/bun"
+printf '#!/bin/bash\n[ "$1" = --version ] && cat "%s" && exit\n[ "$1" = check ] || exec "%s" "$@"\ngrep -q "$(cat bad-with 2>/dev/null || echo none)" %s && echo "a.js(1,2): error with $(cat %s)" && exit 1\nexit 0\n' \
+  "$here/../.bun-version" "$real" $types $types >"$tmp/bin/bun"
 echo 'types of 2.0' >bad-with
 run || fail "errors that only the newest release has don't fail it"
 grep -q '^::warning::.*new with herdr-app 2.0.*made for 1.9' <<<"$out" && grep -q '^a.js.*types of 2.0' <<<"$out" || fail "but it warns, names both and shows them"

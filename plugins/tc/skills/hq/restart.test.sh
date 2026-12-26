@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for restart.sh and quit.sh --to-shell. Run: bash plugins/tc/skills/hq/restart.test.sh
-# hc, opencode and node are stand-ins first on PATH, and home is a throwaway
+# hc, opencode and bun are stand-ins first on PATH, and home is a throwaway
 # folder, so no session is closed or started.
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
@@ -11,12 +11,13 @@ fail() { echo "FAIL  $1"; failed=1; }
 export HOME="$tmp/home" FAKE="$tmp" PATH="$tmp/bin:$PATH" HC_TERMINAL_ID=t1
 unset OPENCODE_SESSION_ID
 state="$HOME/.local/state/hq"
-mkdir -p "$tmp/bin" "$tmp/hq" "$state"
-cp "$here/restart.sh" "$here/quit.sh" "$tmp/hq/"
+hq="$tmp/repo/plugins/tc/skills/hq"
+mkdir -p "$tmp/bin" "$hq" "$tmp/repo/bin" "$state"
+cp "$here/restart.sh" "$here/quit.sh" "$hq/" && cp "$here/../../../../bin/run-js" "$tmp/repo/bin/"
 fake() { cat >"$1" && chmod +x "$1"; }
 # How many background waits run, as hq-waits.sh counts them.
 echo 0 >"$tmp/waits"
-fake "$tmp/hq/hq-waits.sh" <<'EOF'
+fake "$hq/hq-waits.sh" <<'EOF'
 #!/bin/bash
 cat "$FAKE/waits"
 [ ! -f "$FAKE/leftover" ] || { rm "$FAKE/leftover"; echo 0 >"$FAKE/waits"; }
@@ -53,7 +54,7 @@ case "$1" in
 esac
 EOF
 # The words in its input: none, then the /exit that was typed.
-fake "$tmp/bin/node" <<'EOF'
+fake "$tmp/bin/bun" <<'EOF'
 #!/bin/bash
 # No input shows while Claude Code asks something.
 if [ -f "$FAKE/asks" ] && grep -q '^keys t1 enter' "$FAKE/log"; then grep -q '^keys t1 escape' "$FAKE/log"; exit; fi
@@ -96,7 +97,7 @@ fresh() {
   : >"$tmp/screen"; rm -f "$tmp/asks" "$tmp/leftover"
   echo 0 >"$tmp/waits"; echo 3 >"$tmp/turn"; rm -f "$tmp/nosend" "$tmp/typed" "$tmp/stuck" "$tmp/late" "$tmp/blink" "$tmp/clock" "$state/restarting" "$state/restart.log"; : >"$tmp/log"
 }
-ask() { said=$(bash "$tmp/hq/restart.sh" 2>&1); code=$?; }
+ask() { said=$(bash "$hq/restart.sh" 2>&1); code=$?; }
 # refused <words it says> <what the case shows>
 refused() {
   ask
@@ -133,7 +134,7 @@ effort high medium medium "a lower one picked by hand too"
 effort medium medium medium "and it stays through the next restart"
 effort xhigh "" xhigh "with no label, what it was started on counts"
 
-now() { bash "$tmp/hq/restart.sh" --now t1 20 3 "$@" >/dev/null 2>&1; code=$?; }
+now() { bash "$hq/restart.sh" --now t1 20 3 "$@" >/dev/null 2>&1; code=$?; }
 fresh; now claude "claude --name hq /hq"
 [ "$code" = 0 ] && grep -qx 'send t1 claude --name hq /hq' "$tmp/log" && grep -q 'restarted with: claude --name hq /hq' "$state/restart.log" || fail "HQ closes and starts again: $code $(cat "$tmp/log" "$state/restart.log")"
 grep -q '^kill' "$tmp/log" && fail "nothing is killed"
@@ -163,7 +164,7 @@ fresh; echo 20 >"$tmp/shell"; : >"$tmp/nosend"; now claude "claude --name hq /hq
 # --unlist, on a home where process 60 is connected to the list.
 mkdir -p "$HOME/.claude/projects/app"; echo '{"type":"agent-name","agentName":"nav-links","sessionId":"abc-2"}' >"$HOME/.claude/projects/app/abc-2.jsonl"
 mkdir -p "$HOME/.claude/sessions"; echo '{"bridgeSessionId": "session_1"}' >"$HOME/.claude/sessions/60.json"
-unlist() { said=$(bash "$tmp/hq/quit.sh" --unlist "$1"); code=$?; }
+unlist() { said=$(bash "$hq/quit.sh" --unlist "$1"); code=$?; }
 fresh; echo 60 >"$tmp/new"; unlist abc-1
 [ "$code" = 1 ] && ! grep -q '^run' "$tmp/log" || fail "a session that still runs isn't opened a second time: $said"
 fresh; echo 60 >"$tmp/new"; mv "$tmp/bin/claude" "$tmp/claude.off"; printf '#!/bin/bash\nexit 1\n' | fake "$tmp/bin/claude"; unlist abc-2; mv "$tmp/claude.off" "$tmp/bin/claude"
@@ -185,10 +186,10 @@ fresh; echo opencode >"$tmp/app"; : >"$tmp/stuck"; : >"$tmp/late"; now opencode 
 [ "$code" = 1 ] && ! grep -q '^send' "$tmp/log" && grep -q "^activity add wrong HQ didn't restart --more it didn't close, so words may wait" "$tmp/log" && [ "$(grep -c '^keys' "$tmp/log")" = 1 ] || fail "a failed look isn't taken for a closed HQ: $code $(tail -3 "$tmp/log")"
 
 fresh; : >"$tmp/stuck"
-[ "$(bash "$tmp/hq/quit.sh" --to-shell t1 1)" = stayed ] || fail "a session that doesn't quit is said to have stayed"
+[ "$(bash "$hq/quit.sh" --to-shell t1 1)" = stayed ] || fail "a session that doesn't quit is said to have stayed"
 grep -q '^kill' "$tmp/log" && fail "nor is it killed then"
 
-fresh; echo opencode >"$tmp/app"; said=$(OPENCODE_SESSION_ID=ses_old bash "$tmp/hq/restart.sh" 2>&1)
+fresh; echo opencode >"$tmp/app"; said=$(OPENCODE_SESSION_ID=ses_old bash "$hq/restart.sh" 2>&1)
 grep -q -- '--now t1 20 3 opencode opencode -s ses_New1 ses_New1$' "$tmp/log" && grep -q 'session.create.*"id":"m"' "$tmp/log" || fail "OpenCode gets a new session on the same model: $said $(cat "$tmp/log")"
 fresh; now opencode "opencode -s ses_New1" ses_New1
 [ "$code" = 0 ] && grep -q '^keys t1 ctrl+d' "$tmp/log" && grep -q '^send t1 opencode -s ses_New1' "$tmp/log" && grep 'session.prompt' "$tmp/log" | grep -q 'sessionID=ses_New1' || fail "and starts in it, with the skill: $(cat "$tmp/log")"

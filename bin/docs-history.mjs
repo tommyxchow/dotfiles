@@ -553,13 +553,15 @@ const JOBS = [
     },
     run() {
       fs.writeFileSync(TRIMMED, "");
-      return promisify(execFile)(process.execPath, [fileURLToPath(import.meta.url), "trim"], { windowsHide: true });
+      return promisify(execFile)(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), "trim"], {
+        windowsHide: true,
+      });
     },
   },
 ];
 function startDaily() {
   if (!isDue(JOBS, { waiting: WAITING })) return;
-  spawn(process.execPath, [fileURLToPath(import.meta.url), "daily"], {
+  spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), "daily"], {
     cwd: HISTORY,
     detached: true,
     stdio: "ignore",

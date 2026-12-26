@@ -1,6 +1,6 @@
 // Makes the Bearded themes in Herdr's theme picker, out of BeardedBear's VS Code themes.
 //
-//   node herdr-app/bearded.mjs <app home>/themes
+//   run-js herdr-app/bearded.mjs <app home>/themes
 //
 // Their license is GPL-3.0 and this repo's isn't, so none of their colors are in here: each computer makes its own, from the
 // extension where VS Code has it and otherwise from the project's own files on GitHub, at the commit 10.1.0 was made of. (Its
@@ -377,7 +377,7 @@ export async function put(
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   if (!process.argv[2]) {
-    console.error("usage: node bearded.mjs <app home>/themes");
+    console.error("usage: run-js bearded.mjs <app home>/themes");
     process.exit(2);
   }
   for (const line of await put(process.argv[2])) console.log(line);

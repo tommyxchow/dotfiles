@@ -1,6 +1,6 @@
 // Builds the `tc` layout: Herdr's own main layout with our mods in its places.
 //
-//   node herdr-app/make-layout.mjs <app home>/layouts/main.json <app version> [what custom.mjs wrote]
+//   run-js herdr-app/make-layout.mjs <app home>/layouts/main.json <app version> [what custom.mjs wrote]
 //
 // Prints the layout; install.sh compares it with layouts/tc.json and writes it on a
 // change. It starts from the app's main.json, so every change Herdr makes to its
@@ -251,7 +251,7 @@ function missingFrom(layout) {
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [mainPath, version, customPath] = process.argv.slice(2);
   if (!mainPath || !version) {
-    console.error("usage: node make-layout.mjs <path to main.json> <app version> [what custom.mjs wrote]");
+    console.error("usage: run-js make-layout.mjs <path to main.json> <app version> [what custom.mjs wrote]");
     process.exit(2);
   }
   const main = JSON.parse(readFileSync(mainPath, "utf8"));

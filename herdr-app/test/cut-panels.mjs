@@ -1,4 +1,4 @@
-// Loads every panel of a folder bundle-mods.mjs wrote, and fails when one doesn't come out whole: node herdr-app/test/cut-panels.mjs <folder>
+// Loads every panel of a folder bundle-mods.mjs wrote, and fails when one doesn't come out whole: run-js herdr-app/test/cut-panels.mjs <folder>
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";

@@ -1,6 +1,6 @@
 // Checks our themes against the panel colors the installed Herdr reads.
 //
-//   node herdr-app/check-themes.mjs <app home> <app version> <theme.json>...
+//   run-js herdr-app/check-themes.mjs <app home> <app version> <theme.json>...
 //
 // Our themes set every panel color themselves, so a color Herdr adds or renames
 // would otherwise fall back to Herdr's derived one without a sound. The list comes

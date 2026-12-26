@@ -184,7 +184,7 @@ export const sendJob = {
   },
   run() {
     fs.writeFileSync(TRIED, "");
-    return promisify(execFile)(process.execPath, [fileURLToPath(import.meta.url), "send"], {
+    return promisify(execFile)(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), "send"], {
       cwd: HERE,
       windowsHide: true,
     });
@@ -1165,6 +1165,7 @@ function tell(title, more, id) {
     return run(
       process.execPath,
       [
+        ...process.execArgv,
         fileURLToPath(new URL("./activity.mjs", import.meta.url)),
         "add",
         "wrong",

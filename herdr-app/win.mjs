@@ -1,7 +1,7 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // Drives a private Herdr window (try.sh), so nobody needs a script or a sleep of their own for it:
 //
-//   node herdr-app/win.mjs "do tc-docs.page=home" "shot home.png" "theme light" "shot home-light.png"
+//   run-js herdr-app/win.mjs "do tc-docs.page=home" "shot home.png" "theme light" "shot home-light.png"
 //
 // Each step is one argument, and the next one starts once the page has drawn what this one did (settle.mjs), so no step needs a
 // pause. The window is one of the few the PC has for every session (windows.mjs). The first call waits in line for one and opens it with
@@ -216,7 +216,7 @@ async function main(args) {
     );
   if (!steps.length || wrong.length) {
     console.error(
-      `win.mjs: ${wrong.join("\n") || "it needs at least one step"}\nusage: node herdr-app/win.mjs [--demo] <step>..., where the steps are at the top of that file`,
+      `win.mjs: ${wrong.join("\n") || "it needs at least one step"}\nusage: run-js herdr-app/win.mjs [--demo] <step>..., where the steps are at the top of that file`,
     );
     return 2;
   }
@@ -293,7 +293,8 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
     });
     for (const name of ["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST"]) delete env[name];
   }
-  const node = (...args) => execFileSync(process.execPath, args, { env, encoding: "utf8", windowsHide: true }),
+  const node = (...args) =>
+      execFileSync(process.execPath, [...process.execArgv, ...args], { env, encoding: "utf8", windowsHide: true }),
     tryIt = (...args) =>
       new Promise((done, fail) =>
         execFile(

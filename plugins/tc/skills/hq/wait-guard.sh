@@ -29,6 +29,7 @@ read -r is_hq active root <<<"$({ terminal; printf '%s' "$input"; } | jq -rs "$w
 [ "$is_hq" = true ] && [ "${active%$'\r'}" != true ] || exit 0
 root=${root%$'\r'}
 here="$(cd "$(dirname "$0")" && pwd)"
+run_js="$(cd "$here" && pwd -P)/../../../../bin/run-js" # What this repo's scripts run on.
 . "$here/board.sh" || exit 0
 # restart.sh is about to close this session, so a wait started now would hold it.
 [ -z "$(find "$HOME/.local/state/hq/restarting" -mmin -12 2>/dev/null)" ] || exit 0
@@ -86,7 +87,7 @@ not_in_inbox() {
   case "$said" in *Next*) ;; *) return ;; esac
   reader="$(cd "$here" && pwd -P)/../../../../herdr-app/mods/tc-side/asks.js"
   ! command -v cygpath >/dev/null 2>&1 || reader=$(cygpath -m "$reader")
-  printf '%s' "$said" | BOARD="$HOME/.local/state/hq/board.md" READER="$reader" node --input-type=module -e '
+  printf '%s' "$said" | BOARD="$HOME/.local/state/hq/board.md" READER="$reader" "$run_js" -e '
     import { existsSync, readFileSync } from "node:fs";
     import { pathToFileURL } from "node:url";
     const { notShown } = await import(pathToFileURL(process.env.READER));
@@ -108,7 +109,7 @@ retro_due() {
   [ -f "$typed" ] || return
   typed=$(grep -F '"kind":"human"' "$typed" | tail -n 1 | jq -r '.timestamp | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601' 2>/dev/null | tr -d '\r')
   [ "${typed:-0}" -ge "$start" ] 2>/dev/null || return
-  due=$(node "$script" due 2>/dev/null) || return
+  due=$("$run_js" "$script" due 2>/dev/null) || return
   mkdir -p "${asked%/*}" && echo "$day" >"$asked"
   due=${due%$'\r'}
   case "$due" in

@@ -15,7 +15,7 @@ test("the pictures are the ones its colors and shape make now, and there are no 
   for (const { name, its } of all)
     assert.ok(
       decodePng(readFileSync(new URL(name, import.meta.url))).data.equals(its.data),
-      `${name}: run node herdr-app/draw-sky.mjs`,
+      `${name}: run run-js herdr-app/draw-sky.mjs`,
     );
 });
 
@@ -24,7 +24,11 @@ test("the wheels that turn behind the hills are the ones draw-sky.mjs draws now,
     here = readdirSync(import.meta.dirname).filter((name) => name.startsWith("turns-"));
   assert.deepEqual(here.sort(), all.map(({ name }) => name).sort());
   for (const { name, its } of all) {
-    assert.equal(readFileSync(new URL(name, import.meta.url), "utf8"), its, `${name}: run node herdr-app/draw-sky.mjs`);
+    assert.equal(
+      readFileSync(new URL(name, import.meta.url), "utf8"),
+      its,
+      `${name}: run run-js herdr-app/draw-sky.mjs`,
+    );
     assert.doesNotMatch(its, /NaN|undefined/, name);
   }
   for (const [name, { size, far }] of Object.entries(WHEELS)) assert.ok(far < size / 2, `${name}: its slot is on it`);

@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // slow-steps: which step of the work got slower than usual today, so it's fixed that day and not days later.
 //
 //   slow-steps                     what is slow today, whoever was told

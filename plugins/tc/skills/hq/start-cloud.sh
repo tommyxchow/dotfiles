@@ -19,6 +19,8 @@
 usage() { sed -n '/^#   start-cloud/,/^#   --effort/p' "$0" | sed 's/^# \{0,3\}//' >&2; exit 2; }
 stop() { echo "start-cloud: $1" >&2; exit "${2:-1}"; }
 
+run_js="$(cd "$(dirname "$0")" && pwd -P)/../../../../bin/run-js" # What this repo's scripts run on.
+export PATH="$PATH:${run_js%/*}" # Where a command's first line finds it, until the installer has linked it.
 repo=. branch="" model=opus effort=high
 while :; do
   case "$1" in
@@ -64,7 +66,7 @@ note=""
 if [ "$cloud" = claude ] && [ -f "$repo/bin/cloud-sessions.mjs" ] && [ -f "$repo/bin/leak-check.mjs" ]; then
   case "$branch" in
     *[!A-Za-z0-9._/-]*) ;;
-    *) note=" As each step starts, as you wait for a run or a review (--waits), and as your part is done (shipped), run: node bin/cloud-sessions.mjs note $branch <plan|build|review|uat|shipped> [--waits] \"<what you're doing, in a few plain words that anyone on the internet may read, with no name of a person, a company or another repo, no password or code, and no file or link>\"." ;;
+    *) note=" As each step starts, as you wait for a run or a review (--waits), and as your part is done (shipped), run: bin/run-js bin/cloud-sessions.mjs note $branch <plan|build|review|uat|shipped> [--waits] \"<what you're doing, in a few plain words that anyone on the internet may read, with no name of a person, a company or another repo, no password or code, and no file or link>\"." ;;
   esac
 fi
 message="$message
@@ -73,7 +75,7 @@ You run in the cloud, on this one repo. Push your work to the branch $branch and
 
 # Nothing checks a push from the cloud in a public repo that has this.
 if [ -f "$repo/bin/leak-check.mjs" ]; then
-  found=$(printf '%s\n' "$message" | node "$repo/bin/leak-check.mjs" 2>&1) || stop "the brief can't go to this repo: $found"
+  found=$(printf '%s\n' "$message" | "$run_js" "$repo/bin/leak-check.mjs" 2>&1) || stop "the brief can't go to this repo: $found"
 fi
 
 # By its path as Windows has it, since with nothing rewritten node couldn't find it.

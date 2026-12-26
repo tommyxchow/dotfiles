@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // leak-check: finds text that could identify an employer before it leaves a
 // work machine or lands in this public repo. It matches shapes, not meaning:
 // a Git host other than the public ones, a URL whose host isn't on the public

@@ -79,6 +79,8 @@ source_home="${TRY_SOURCE_HOME:-$HOME/.config/herdr-app}"
 # Seconds between polls; the test sets 0.
 poll="${TRY_POLL:-0.2}"
 here="$(cd "$(dirname "$0")" && pwd)"
+run_js="$here/../bin/run-js" # What this repo's scripts run on. In a private window it's beside this one.
+[ ! -f "$here/run-js" ] || run_js="$here/run-js"
 
 usage() {
   sed -n '6,73p' "$0" | sed 's/^# \{0,1\}//' >&2
@@ -397,7 +399,7 @@ copy_mod() {
 # mods open and copy, and Herdr's settings and keys turn
 # off what a terminal copies by itself. Run each time the window opens, since a check can put its own layout in.
 make_safe() {
-  mkdir -p "$1/mods/try-safe/shared" "$1/try-safe" && cp "$here/shared/where.js" "$1/mods/try-safe/shared/" && cp "$here"/try-safe/*.js* "$here/try-safe/idle.mjs" "$here/try.sh" "$here/windows.mjs" "$here/in-linux.mjs" "$1/mods/try-safe/" && node "$here/try-home.mjs" "$1"
+  mkdir -p "$1/mods/try-safe/shared" "$1/try-safe" && cp "$here/shared/where.js" "$1/mods/try-safe/shared/" && cp "$here"/try-safe/*.js* "$here/try-safe/idle.mjs" "$here/try.sh" "$here/windows.mjs" "$here/in-linux.mjs" "$run_js" "$1/mods/try-safe/" && "$run_js" "$here/try-home.mjs" "$1"
 }
 
 # Opens the window of folder $1, whose home is $2, once it's this one's turn.
@@ -447,7 +449,7 @@ look_from_here() {
     [ "$(cat "$1/../app.pid" 2>/dev/null)" = "$mine" ] || return 0
     if window_up "$1"; then
       missed=0
-      HERDR_APP_HOME="$1" node "$1/mods/try-safe/idle.mjs" "$(cat "$1/try-safe/seen" 2>/dev/null || echo 0)"
+      HERDR_APP_HOME="$1" "$run_js" "$1/mods/try-safe/idle.mjs" "$(cat "$1/try-safe/seen" 2>/dev/null || echo 0)"
     else
       missed=$((missed + 1))
     fi
@@ -458,9 +460,9 @@ cmd_up() {
   # An empty folder would put the home at /home.
   [ -n "${1:-}" ] || usage
   # First of all, since the last window in that folder may still be closing.
-  node "$here/windows.mjs" take "$1" || return 1
+  "$run_js" "$here/windows.mjs" take "$1" || return 1
   up_in_turn "$@" && return
-  window_up "$1/home" || node "$here/windows.mjs" give "$1"
+  window_up "$1/home" || "$run_js" "$here/windows.mjs" give "$1"
   return 1
 }
 up_in_turn() {
@@ -471,7 +473,7 @@ up_in_turn() {
     build_home "$home"
     printf 'built %s\n' "$home"
   elif [ -n "${TRY_FRESH:-}" ] && ! window_up "$home"; then
-    node "$here/fresh-home.mjs" "$source_home" "$home" && copy_shared "$home" || return 1
+    "$run_js" "$here/fresh-home.mjs" "$source_home" "$home" && copy_shared "$home" || return 1
   fi
   for mod in "$@"; do
     copy_mod "$mod" "$home" || return 1
@@ -527,7 +529,7 @@ cmd_wait() {
 
 cmd_shot() {
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || usage
-  HERDR_APP_HOME="$1/home" HERDR_APP="$app" node "$here/settle.mjs" "$2" "${3:-10}"
+  HERDR_APP_HOME="$1/home" HERDR_APP="$app" "$run_js" "$here/settle.mjs" "$2" "${3:-10}"
 }
 
 cmd_hc() {
@@ -553,7 +555,7 @@ cmd_down() {
   [ -n "${1:-}" ] || usage
   local home="$1/home" start
   # Nobody gets its turn until all of it is gone. One that was to close for being unused stays when somebody just took it up.
-  node "$here/windows.mjs" closing "$1"
+  "$run_js" "$here/windows.mjs" closing "$1"
   [ $? != 3 ] || return 0
   [ -z "${TRY_UNUSED:-${TRY_OVER:-}}" ] || printf '%s' "${TRY_UNUSED:-$TRY_OVER}" > "$1/closed"
   if window_up "$home"; then
@@ -575,7 +577,7 @@ cmd_down() {
   local failed=0
   stop_app "$1" || failed=1
   end_core "$1" || failed=1
-  [ "$failed" = 1 ] || node "$here/windows.mjs" give "$1"
+  [ "$failed" = 1 ] || "$run_js" "$here/windows.mjs" give "$1"
   return "$failed"
 }
 

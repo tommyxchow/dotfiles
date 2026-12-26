@@ -1,8 +1,8 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // Draws the before and after, options, and report pictures ui.md's picture
 // standard asks for, so every session's look the same and none lays out its own.
 //
-//   node picture.mjs <spec.mjs> <out.png> [phone]
+//   run-js picture.mjs <spec.mjs> <out.png> [phone]
 //
 // `phone` draws the same spec on a narrow page, for a picture sent while I'm on my phone.
 //
@@ -1243,7 +1243,7 @@ if (isMain(import.meta.url)) {
   const [spec, out, ...how] = process.argv.slice(2);
   if (!spec || !out || how.some((word) => word !== "phone")) {
     console.error(
-      "usage: node picture.mjs <spec.mjs> <out.png> [phone]\nIt writes the light copy too. The top of picture.mjs says what a spec holds.",
+      "usage: run-js picture.mjs <spec.mjs> <out.png> [phone]\nIt writes the light copy too. The top of picture.mjs says what a spec holds.",
     );
     process.exit(2);
   }

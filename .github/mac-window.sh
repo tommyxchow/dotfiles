@@ -46,7 +46,7 @@ kill "$first" 2>/dev/null; wait "$first" 2>/dev/null
 export DOTFILES="$repo" HERDR_APP_DIR="$home"
 link() { ln -sf "$DOTFILES/$1" "$2"; }
 (. "$repo/herdr-app/install-mods.sh" && copy_herdr_app_mods && . "$repo/install-fonts.sh" && install_fonts macos) | grep -v '^  \(OK\|COPY\|PRUNE\) '
-node -e '
+"$repo/bin/run-js" -e '
   const fs = require("fs"), at = process.argv[1];
   const put = (file, more) => {
     let was = {};

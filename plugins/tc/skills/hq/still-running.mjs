@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // For finished-workers.sh: whether a close says in words that something the worker started still runs, like an upload or
 // a dev server left up. It reads the close on stdin and prints "running" or "nothing", since Node's own failures exit 1.
 //

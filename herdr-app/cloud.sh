@@ -4,7 +4,7 @@
 #
 #   cloud.sh                    puts what's missing in place, and says what took how long
 #   cloud.sh <command...>       the same, and then runs the command with the window's screen, like
-#                               cloud.sh node herdr-app/win.mjs --demo "do tc-docs.page=home" "shot home.png" close
+#                               cloud.sh run-js herdr-app/win.mjs --demo "do tc-docs.page=home" "shot home.png" close
 #   cloud.sh pictures <folder>  Home, Docs, Changes, Activity and Analytics on made-up data, dark and light, as <folder>/<page>-<theme>.png
 #
 # What it puts in place, each only once: the system's packages (Mesa's Vulkan driver that draws on the processor, a virtual screen, and
@@ -193,4 +193,4 @@ for theme in dark light; do
   # Its diff loads in half a second here, about as long as win.mjs waits for a page to move.
   steps+=("do layout.show --id panel" "do layout.resize --id panel --px 830" "do layout.select --stack panel-body --child changes" still "shot $2/changes-$theme.png" "do layout.hide --id panel")
 done
-exec node "$here/win.mjs" --demo "${steps[@]}" close
+exec "$here/../bin/run-js" "$here/win.mjs" --demo "${steps[@]}" close

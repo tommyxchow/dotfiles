@@ -1,8 +1,8 @@
 // The same thing as each of our screens draws it: what `photos.sh parts` photographs and lines up.
 //
-//   node same.mjs scenes <set> [name]...               the scenes, for photos.sh: a name, how to arrange it, a command
-//   node same.mjs ask <scene> act|mark|rest <work> <home>   what the probe in the window should do for one
-//   node same.mjs draw <set> <photos>                  writes index.html beside the photos, and boxes.json for `parts`
+//   run-js same.mjs scenes <set> [name]...               the scenes, for photos.sh: a name, how to arrange it, a command
+//   run-js same.mjs ask <scene> act|mark|rest <work> <home>   what the probe in the window should do for one
+//   run-js same.mjs draw <set> <photos>                  writes index.html beside the photos, and boxes.json for `parts`
 //
 // To add one, put its place, scene and id in SAME. `{shop}` is the demo's folder, `{docs}` its docs, `{nav-flicker}` that
 // session's address, and an id that ends in * is the first that starts so. For a scene's ids, write {"n":1,"ids":true}
@@ -429,7 +429,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     writeFileSync(join(photos, "boxes.json"), JSON.stringify(boxes, null, 1));
     writeFileSync(join(photos, "index.html"), pageOf({ boxes, sizes }));
   } else {
-    console.error("usage: node same.mjs scenes | ask <scene> act|mark|rest <work> <home> | draw <work> <photos>");
+    console.error("usage: run-js same.mjs scenes | ask <scene> act|mark|rest <work> <home> | draw <work> <photos>");
     process.exitCode = 2;
   }
 }

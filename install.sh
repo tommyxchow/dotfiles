@@ -27,8 +27,8 @@ if [ "${DOTFILES_INSTALL_TURN:-}" != taken ]; then
     # Every install leaves its panels' code in Herdr's memory until they fail, so once some have piled up the panels start afresh.
     # Out here, since it can wait up to four minutes for you to pause, and the next install shouldn't. fresh-engine.mjs says more, and
     # when to take it out.
-    if command -v node > /dev/null 2>&1; then
-      node "$DOTFILES/herdr-app/fresh-engine.mjs" "${HERDR_APP_HOME:-$HOME/.config/herdr-app}" || true
+    if command -v bun > /dev/null 2>&1; then
+      "$DOTFILES/bin/run-js" "$DOTFILES/herdr-app/fresh-engine.mjs" "${HERDR_APP_HOME:-$HOME/.config/herdr-app}" || true
     fi
     exit 0
   fi
@@ -185,6 +185,7 @@ link "opencode/themes/flexoki-neutral.json" "$HOME/.config/opencode/themes/flexo
 # rather than editing a shell profile this repo does not own.
 link "bin/wait-for"                  "$HOME/.local/bin/wait-for"
 link "bin/push-watch"                "$HOME/.local/bin/push-watch"
+link "bin/run-js"                    "$HOME/.local/bin/run-js"
 link "bin/token-spend.mjs"           "$HOME/.local/bin/token-spend"
 link "bin/leak-check.mjs"            "$HOME/.local/bin/leak-check"
 link "bin/docs-history.mjs"          "$HOME/.local/bin/docs-history"
@@ -199,13 +200,13 @@ link "bin/cloud-sessions.mjs"        "$HOME/.local/bin/cloud-sessions"
 if [ "$WINDOWS" = 1 ]; then
   link "bin/push-watch.cmd"          "$HOME/.local/bin/push-watch.cmd"
   link "bin/wait-for.ps1"            "$HOME/.local/bin/wait-for.ps1"
-  for name in token-spend leak-check docs-history docs-backup activity phone-doc phone-picks slow-steps release-check cloud-sessions; do
+  for name in run-js token-spend leak-check docs-history docs-backup activity phone-doc phone-picks slow-steps release-check cloud-sessions; do
     link "bin/node-command.ps1"      "$HOME/.local/bin/$name.ps1"
   done
 fi
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) printf "  OK    ~/.local/bin on PATH\n" ;;
-  *) printf "  WARN  ~/.local/bin not on PATH; add export PATH=\"\$HOME/.local/bin:\$PATH\" to your shell profile so wait-for, push-watch, token-spend, leak-check, docs-history, docs-backup, activity, phone-doc, phone-picks, slow-steps, release-check, and cloud-sessions resolve\n" ;;
+  *) printf "  WARN  ~/.local/bin not on PATH; add export PATH=\"\$HOME/.local/bin:\$PATH\" to your shell profile so wait-for, push-watch, run-js, token-spend, leak-check, docs-history, docs-backup, activity, phone-doc, phone-picks, slow-steps, release-check, and cloud-sessions resolve\n" ;;
 esac
 
 for skill_dir in "$DOTFILES"/plugins/tc/skills/*/; do
@@ -557,5 +558,5 @@ check_tool_search() {
 check_tool_search
 
 printf "\n"
-node "$DOTFILES/bin/slow-steps.mjs" note install "$SECONDS" 2>/dev/null || true
+"$DOTFILES/bin/run-js" "$DOTFILES/bin/slow-steps.mjs" note install "$SECONDS" 2>/dev/null || true
 printf "Done.\n"

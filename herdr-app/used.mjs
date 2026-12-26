@@ -1,8 +1,8 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // Prints what you use in Herdr, from the numbers shared/use-count.js keeps on this computer:
 //
-//   node herdr-app/used.mjs [days]     the list for the last 7 days, or that many
-//   node herdr-app/used.mjs off | on   stops the counting, or starts it again
+//   run-js herdr-app/used.mjs [days]     the list for the last 7 days, or that many
+//   run-js herdr-app/used.mjs off | on   stops the counting, or starts it again
 //
 // It suggests and you decide: a glance isn't counted, nor a keyboard shortcut, and a thing you rarely see can still matter.
 // HERDR_APP_HOME reads or switches a private window's, as with every other Herdr command.
@@ -163,7 +163,7 @@ export function read(from, wanted) {
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [said = "7", ...more] = process.argv.slice(2);
   if (more.length || !/^(on|off|[1-9]\d{0,3})$/.test(said)) {
-    console.error("usage: node herdr-app/used.mjs [days | on | off]");
+    console.error("usage: run-js herdr-app/used.mjs [days | on | off]");
     process.exit(2);
   }
   if (said === "on" || said === "off") {

@@ -105,7 +105,7 @@ fork, or send anything anywhere.
    leave it out and only count it.
 7. Write the note to a temporary file and copy it only through the checker,
    from the copy of this repo that step 1 got, since the fork's own copy can
-   be older: `node <clone>/bin/leak-check.mjs copy <note file>`, or with a
+   be older: `<clone>/bin/run-js <clone>/bin/leak-check.mjs copy <note file>`, or with a
    fetched remote, `git show <remote>/main:bin/leak-check.mjs` saved to a
    temporary file first. It loads the denylist on its own, and on a clean
    note it prints the note and puts it on the clipboard with the platform's

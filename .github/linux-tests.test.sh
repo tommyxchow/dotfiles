@@ -8,8 +8,8 @@ fail() { echo "FAIL  $1"; sed 's/^/        /' <<<"$out"; failed=1; }
 export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 export HOME="$tmp/home" USERPROFILE="$tmp/home" STUB="$tmp" PATH="$tmp/bin:$PATH"
 git config --global core.autocrlf input
-mkdir -p "$tmp/bin" "$HOME" "$tmp/repo/.github" && cd "$tmp/repo" && git init -q || exit 1
-cp "$here/linux-tests.sh" "$here/linux-tests-inside.sh" .github/
+mkdir -p "$tmp/bin" "$HOME" "$tmp/repo/.github" "$tmp/repo/bin" && cd "$tmp/repo" && git init -q || exit 1
+cp "$here/linux-tests.sh" "$here/linux-tests-inside.sh" .github/ && cp "$here/../bin/run-js" bin/
 echo 'echo "run-tests here: $*"; pwd >"$STUB/where"' >.github/run-tests.sh
 # GitHub has no answer, unless a case says what it is.
 printf '%s\n' 'import fs from "node:fs";' 'const at = process.env.STUB + "/github";' \
@@ -170,7 +170,7 @@ grep -qE '^set -- run run-[0-9]+-[0-9]+ 1\.5\.0 shell 1/2$' "$tmp/asked" || { ou
 [ "$(wc -l <"$tmp/asked" | tr -d ' ')" = 1 ] || { out=$(cat "$tmp/asked"); fail "and only that"; }
 run=$(sed -n 's/^set -- run \(run-[^ ]*\) .*/\1/p' "$tmp/asked")
 out=$(git -C "$tmp/linux.git" ls-tree -r --name-only "$run")
-[ "$(grep -v '^\.github/' <<<"$out" | tr '\n' ' ')" = ".bun-version .gitignore added herdr-app/presses.mjs kept staged " ] || fail "edits, new files and deletions go in, and what git ignores doesn't"
+[ "$(grep -v '^\.github/' <<<"$out" | tr '\n' ' ')" = ".bun-version .gitignore added bin/run-js herdr-app/presses.mjs kept staged " ] || fail "edits, new files and deletions go in, and what git ignores doesn't"
 [ "$(git -C "$tmp/linux.git" show "$run:kept")" = edited ] || fail "as they are now"
 [ "$(git -C "$tmp/linux.git" rev-parse "$run-main" "$run^" | sort -u)" = "$(git rev-parse HEAD)" ] || fail "with main and the history"
 out=$(git status --porcelain); [ "$out" = "$before" ] || fail "and the checkout is left as it was"

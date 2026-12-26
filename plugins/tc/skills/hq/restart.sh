@@ -16,6 +16,8 @@
 # ~/.local/state/hq/restart.log, and when it stops it tells HQ or Activity why.
 [ -z "$MSYSTEM$WINDIR" ] || PATH="/usr/bin:$PATH"
 here="$(cd "$(dirname "$0")" && pwd -P)"
+run_js="$here/../../../../bin/run-js"
+export PATH="$PATH:${run_js%/*}" # Where a command's first line finds it, until the installer has linked it.
 state="$HOME/.local/state/hq"
 stop() { echo "restart: $1" >&2; exit 1; }
 # field <address> <jq path>: one fact about a terminal, empty when it can't be read.

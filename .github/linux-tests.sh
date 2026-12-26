@@ -111,12 +111,12 @@ case "$1" in
       pressed=
       if [ "$1" = changed ] && pressed=$(mktemp); then
         trap 'rm -f "$pressed" "$pressed".* "$index"' EXIT
-        PRESSES_BESIDE=$(cygpath -m "$pressed" 2>/dev/null || echo "$pressed") node "$here/../herdr-app/presses.mjs" --push >"$pressed" 2>&1 &
+        PRESSES_BESIDE=$(cygpath -m "$pressed" 2>/dev/null || echo "$pressed") "$here/../bin/run-js" "$here/../herdr-app/presses.mjs" --push >"$pressed" 2>&1 &
         pressing=$!
         # A stop here closes its window too. By a file, since a kill from Git Bash ends it before it can.
         trap ': >"$pressed.stop"; pressed_out 60; exit 130' INT TERM
       fi
-      node "$here/github-tests.mjs" "$1"
+      "$here/../bin/run-js" "$here/github-tests.mjs" "$1"
       code=$?
       if [ -n "$pressed" ]; then
         case "$code" in
@@ -137,7 +137,7 @@ case "$1" in
       [ "$1$code" != changed0 ] || ! command -v slow-steps >/dev/null || slow-steps note tests "$SECONDS"
       case "$code" in 0 | 1) types_fit "$1" || code=1 ;; esac
       case "$code" in
-        126 | 127) echo "linux-tests: Node couldn't start. To run locally: .github/linux-tests.sh here $1" >&2 ;;
+        126 | 127) echo "linux-tests: Bun couldn't start. To run locally: .github/linux-tests.sh here $1" >&2 ;;
       esac
       exit "$code"
     fi ;;

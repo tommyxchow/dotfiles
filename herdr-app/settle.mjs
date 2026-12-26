@@ -1,6 +1,6 @@
 // Saves a Herdr window frame once it has stopped changing. try.sh's `shot` runs it.
 //
-//   node herdr-app/settle.mjs <out.png> [seconds]
+//   run-js herdr-app/settle.mjs <out.png> [seconds]
 //
 // HERDR_APP_HOME picks the window. Herdr has no "frame drawn" signal, so this
 // shoots back to back and keeps the frame once nothing bigger than a working
@@ -213,7 +213,7 @@ export function settle({
 
 function main([out, seconds = "10"]) {
   if (!out) {
-    console.error("usage: node settle.mjs <out.png> [seconds]");
+    console.error("usage: run-js settle.mjs <out.png> [seconds]");
     process.exit(2);
   }
   const app = process.env.HERDR_APP || "herdr-app";

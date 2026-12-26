@@ -13,6 +13,8 @@
 # what nobody has in hand instead, as below. Portable to Git Bash on Windows and bash 3.2
 # on macOS.
 here="$(cd "$(dirname "$0")" && pwd)"
+run_js="$(cd "$here" && pwd -P)/../../../../bin/run-js" # What this repo's scripts run on.
+export PATH="$PATH:${run_js%/*}" # Where a command's first line finds it, until the installer has linked it.
 . "$here/board.sh" || exit 0
 board="$HOME/.local/state/hq/board.md"
 shared="${HERDR_APP_HOME:-$HOME/.config/herdr-app}/shared.json"
@@ -154,7 +156,7 @@ look_branches() {
 # holds for as long as it's there.
 look_requests() {
   [ -e "$at/who.ok" ] || return
-  node --input-type=module -e '
+  "$run_js" -e '
     import { readFileSync, readdirSync } from "node:fs";
     import { pathToFileURL } from "node:url";
     const [shared, log, board, who] = process.argv.slice(1);
@@ -326,7 +328,7 @@ done
 # Read with the Inbox's own reader. Where the doc has that question, the Inbox has the choices from there.
 asks_js="$(cd "$(dirname "$0")" && pwd -P)/../../../../herdr-app/mods/tc-side/asks.js"
 if [ -f "$asks_js" ] && section "Needs you" | grep -q pick; then
-  node --input-type=module -e '
+  "$run_js" -e '
     import { readFileSync } from "node:fs";
     import { pathToFileURL } from "node:url";
     const { bareOn } = await import(pathToFileURL(process.argv[1]));
@@ -347,7 +349,7 @@ fi
 # Read with Docs' own reader, so this finds a question exactly where Docs offers one.
 shared_js="$(cd "$(dirname "$0")" && pwd -P)/../../../../herdr-app/shared"
 asked=$(printf '%s\n' "$found" | tr -d '\r' | grep '^#') || exit 0
-printf '%s\n' "$asked" | node --input-type=module -e '
+printf '%s\n' "$asked" | "$run_js" -e '
   import { existsSync, readFileSync } from "node:fs";
   import { pathToFileURL } from "node:url";
   const [folder, home] = process.argv.slice(1);

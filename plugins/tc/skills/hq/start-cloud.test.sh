@@ -118,7 +118,7 @@ start lists "$tmp/dashes" "Goal"
 [ "$code" = 0 ] && ! asks_note "$tmp/run" || fail "a repo without the script is asked for no note, got $code: $out"
 : >"$tmp/repo/bin/cloud-sessions.mjs"
 start lists "$tmp/dashes" "Goal"
-grep -qF "node bin/cloud-sessions.mjs note me/lists <plan|build|review|uat|shipped> [--waits] \"" "$tmp/run" ||
+grep -qF "bin/run-js bin/cloud-sessions.mjs note me/lists <plan|build|review|uat|shipped> [--waits] \"" "$tmp/run" ||
   fail "one with it is, by its branch, got: $(cat "$tmp/run")"
 grep -q "anyone on the internet may read" "$tmp/run" || fail "and is told who can read it"
 start --branch "me/\$(x)" lists "$tmp/dashes" "Goal"

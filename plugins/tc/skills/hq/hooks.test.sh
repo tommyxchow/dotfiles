@@ -13,10 +13,10 @@ failed=0
 ahead=$((12 - 10#$(date -u +%H)))
 [ "$ahead" -lt 0 ] && export TZ="Etc/GMT+${ahead#-}" || export TZ="Etc/GMT-$ahead"
 
-hq="$tmp/hq"
+hq="$tmp/repo/plugins/tc/skills/hq"
 stub="$tmp/stub"
-mkdir -p "$hq" "$stub/bin" "$tmp/home/.local/state/hq"
-cp "$here/wait-guard.sh" "$here/session-start.sh" "$here/hq-waits.sh" "$here/reminders.sh" "$here/board.sh" "$here/busy.jq" "$hq/"
+mkdir -p "$hq" "$tmp/repo/bin" "$stub/bin" "$tmp/home/.local/state/hq"
+cp "$here/wait-guard.sh" "$here/session-start.sh" "$here/hq-waits.sh" "$here/reminders.sh" "$here/board.sh" "$here/busy.jq" "$hq/" && cp "$here/../../../../bin/run-js" "$tmp/repo/bin/"
 echo 'cat "$STUB/procs"' >"$hq/process-table.sh"
 echo 'cat "$STUB/finished"' >"$hq/finished-workers.sh"
 cat >"$stub/bin/hc" <<'EOF'
@@ -181,8 +181,8 @@ asked '' 'Next I will wait. Nothing needs you.' quiet "a message with no questio
 : >"$board"
 
 # retro <when I last typed> <pattern or quiet> <what the case shows>
-mkdir -p "$tmp/retro"
-due() { echo "console.log(process.argv[2] === 'due' ? '$1' : '')" >"$tmp/retro/day.mjs" && rm -f "$HOME/.local/state/retro/asked"; }
+mkdir -p "$hq/../retro"
+due() { echo "console.log(process.argv[2] === 'due' ? '$1' : '')" >"$hq/../retro/day.mjs" && rm -f "$HOME/.local/state/retro/asked"; }
 due 2026-12-22
 retro() {
   local out
