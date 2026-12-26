@@ -7,6 +7,7 @@
 #
 #   start-worker.sh [options] <name> <brief file> <effort> "<goal>"
 #   start-worker.sh --load
+#   start-worker.sh --reserve-opencode   check room and reserve 20 seconds for an external start
 #
 #   --from <ref>       what the branch starts from, else origin's default branch
 #   --branch <branch>  else <GitHub user>/<name>
@@ -25,7 +26,7 @@
 # as its title, or the one a session before it left, which it carries on.
 #
 # Prints the worker's address, like t7n. Exit 1 means nothing was started, 3
-# that the computer is full, and 4 that hc didn't say, so look for it first. --load only prints how full the computer is, judged the same way.
+# that the computer is full or a worker is starting, and 4 that hc didn't say, so look for it first.
 here="$(cd "$(dirname "$0")" && pwd -P)"
 state="$HOME/.local/state/hq"
 # A worker slows the rest once less than this is left. Percentages, so one pair
@@ -39,6 +40,34 @@ min_free=25
 # uses twice, which errs toward starting one later.
 worker_mb=1600
 settles=20
+# Several starts can see the same session list before Claude Code reports even the first.
+gap=20
+starting="$state/starting"
+claim=
+clear_stale() {
+  [ -d "$starting" ] || return 0
+  local owners=("$starting"/owner-*)
+  [ -n "$(find "$starting" -prune -mmin +1 2>/dev/null)" ] || return 0
+  rm -f "${owners[@]}"
+  rmdir "$starting" 2>/dev/null
+}
+refresh_start() {
+  [ ! -f "$claim" ] || touch -c "$starting"
+}
+release_start() {
+  [ ! -f "$claim" ] || { rm "$claim" && rmdir "$starting"; }
+}
+wait_message() { echo "a worker is just starting; try again in $1 second$([ "$1" = 1 ] || echo s)"; }
+pause_reason() {
+  local last worker left
+  [ -f "$state/last-start" ] && read -r last worker <"$state/last-start" || return 1
+  case "$last" in "" | *[!0-9]*) return 1 ;; esac
+  left=$((last + gap - $(date +%s)))
+  [ "$left" -gt 0 ] && [ "$left" -le "$gap" ] || return 1
+  # OpenCode has no Claude name to wait for.
+  if [ -n "$worker" ] && printf '%s' "$listed" | jq -e --arg n "$worker" 'any(.[]; .name == $n)' >/dev/null 2>&1; then return 1; fi
+  wait_message "$left"
+}
 # Windows refuses memory once programs have reserved all of it and the page file, used or not, and
 # then it stops things: on 12/25 a Blender render had reserved 19 GB, 0.9 of 55 GB was left, and
 # HQ's background jobs went, while a quarter of the memory was still free.
@@ -106,14 +135,40 @@ has_room() {
   [ -n "$busy" ] && [ "$busy" -lt "$max_busy" ] && [ "${free:-100}" -ge "$min_free" ]
 }
 
-from="" branch="" repo=. folder="" subject="" model=opus chrome="" workflow="" continue="" anyway="" its_hooks=""
+reserve() {
+  mkdir -p "$state" || stop "can't record starts; try again in $gap seconds" 3
+  clear_stale
+  if mkdir "$starting" 2>/dev/null; then
+    claim="$starting/owner-$$"
+    touch "$claim" || stop "can't record starts; try again in $gap seconds" 3
+    trap release_start EXIT
+  elif [ -z "$anyway" ]; then
+    stop "$(wait_message "$gap")" 3
+  fi
+  [ -z "$anyway" ] || return 0
+  list_sessions
+  if reason=$(pause_reason); then stop "$reason" 3; fi
+  if ! has_room; then
+    [ -n "$busy" ] || stop "couldn't read how busy the computer is; try again in $gap seconds or use --anyway" 3
+    stop "the computer is full: $load, and a worker needs under $max_busy% and at least $min_free%. Please try again in $gap seconds or use --anyway" 3
+  fi
+}
+record_start() {
+  echo "$(date +%s) $1" >"$state/last-start" || echo "start-worker: couldn't record the start time" >&2
+}
+
+from="" branch="" repo=. folder="" subject="" model=opus chrome="" workflow="" continue="" anyway="" its_hooks="" opencode=""
 while :; do
   case "$1" in
     --from | --branch | --repo | --in | --doc | --model) [ $# -gt 1 ] && [ -n "$2" ] || usage ;;
   esac
   case "$1" in
+    --reserve-opencode) opencode=1; shift ;;
     --load)
+      clear_stale
+      if [ -d "$starting" ]; then wait_message "$gap"; exit 0; fi
       list_sessions
+      if reason=$(pause_reason); then echo "$reason"; exit 0; fi
       if has_room; then echo "there is room for a worker: $load"
       elif [ -n "$busy" ]; then echo "the computer is full: $load"
       else echo "couldn't read how busy the computer is: $load"; fi
@@ -133,6 +188,12 @@ while :; do
     *) break ;;
   esac
 done
+if [ -n "$opencode" ]; then
+  [ $# = 0 ] || usage
+  reserve
+  record_start ""
+  exit 0
+fi
 [ $# = 4 ] || usage
 name=$1 brief=$2 effort=$3 goal=$4
 
@@ -183,10 +244,7 @@ trusted=$(jq --arg p "$main" '($p | ascii_downcase | gsub("\\\\"; "/") | rtrimst
   "$HOME/.claude.json" 2>/dev/null | tr -d '\r')
 [ "$trusted" != false ] || stop "Claude Code doesn't trust $main yet. Ask Tommy to open it there once and trust it"
 
-if [ -z "$anyway" ] && ! has_room; then
-  [ -n "$busy" ] || stop "couldn't read how busy the computer is; --anyway starts it without looking" 3
-  stop "the computer is full: $load, and a worker needs under $max_busy% and at least $min_free%. Wait, or use --anyway" 3
-fi
+reserve
 
 if [ -z "$folder" ]; then
   if [ -z "$branch" ]; then
@@ -199,6 +257,7 @@ if [ -z "$folder" ]; then
     branch="$user/$name"
   fi
   git -C "$main" fetch -q origin </dev/null 2>/dev/null || echo "start-worker: couldn't fetch, so this starts from what's here" >&2
+  refresh_start
   default=$(git -C "$main" symbolic-ref -q --short refs/remotes/origin/HEAD) || default=origin/main
   from=${from:-$default}
   # Trust in the main checkout covers a new worktree, so hooks that someone's branch adds would run as the session starts,
@@ -275,6 +334,7 @@ labels=(--label "tc.goal=$goal")
 # --disallowedTools takes a list, so a single-value flag follows it, or the brief
 # would be read as more tool names.
 errors=$(mktemp)
+refresh_start
 started=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' hc run --bg --json --outlive-parent --no-notify \
   --name "$name" --cwd "$folder" "${labels[@]}" \
   claude --name "$name" --disallowedTools "$off" ${settings[@]+"${settings[@]}"} \
@@ -284,6 +344,10 @@ started="$started $(cat "$errors")"
 rm -f "$errors"
 # A worker that did start keeps its worktree, whatever hc printed.
 [ -n "$address" ] || address=$(address_of_name)
+# An unanswered start may have succeeded. A definite refusal leaves the next start free.
+if [ "$address" != none ]; then
+  record_start "$name"
+fi
 [ -n "$address" ] || stop "hc didn't say whether it started, so look for $name before you try again: $started" 4
 if [ "$address" = none ]; then
   # Only what this run made, so a second try can use the name. No worker ran there,

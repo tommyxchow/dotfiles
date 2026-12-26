@@ -23,6 +23,13 @@ case "$1" in
     else echo '{"terminals": [{"address": "t1", "name": "taken"}]}'; fi ;;
   get) echo '{"pid": 4242}' ;;
   run)
+    if [ -d "$HOME/.local/state/hq/starting" ]; then touch "$FAKE/reserved"; fi
+    if [ -e "$FAKE/slow-start" ]; then
+      turn="$HOME/.local/state/hq/starting"
+      [ "$turn" -nt "$FAKE/before" ] || echo "before hc" >>"$FAKE/stale"
+      mv "$turn" "$FAKE/previous"
+      mkdir "$turn"
+    fi
     nl=$'\n'
     for word in "$@"; do printf '%s\n' "${word//$nl/|}"; done >"$FAKE/run"
     [ ! -f "$FAKE/run.fails" ] || { echo "no core"; exit 1; }
@@ -97,6 +104,8 @@ start() {
   said=$(cd "$tmp/app" && bash "$script" "$@" 2>&1)
   code=$?
   ran=$(cat "$tmp/run" 2>/dev/null)
+  # Independent cases start with no recent launch. The burst below shares its clock and state.
+  [ -n "$burst" ] || rm -f "$HOME/.local/state/hq/last-start"
 }
 # word_after <flag>: what follows it in $ran.
 word_after() { printf '%s\n' "$ran" | awk -v flag="$1" 'on { print; exit } $0 == flag { on = 1 }'; }
@@ -310,6 +319,71 @@ loads
 case "$said" in *"didn't say which workers just started"*) ;; *) fail "--load says when it can't tell what started: $said" ;; esac
 rm "$tmp/claude.down"
 echo "20 60" >"$tmp/load"
+# Simulate a slow fetch and checkout, then another launch taking over while hc answers.
+turn="$HOME/.local/state/hq/starting"
+touch "$tmp/slow-start"
+touch -t 202101010000 "$tmp/before"
+git() {
+  case "$*" in
+    *"fetch -q origin"*) touch -t 202001010000 "$HOME/.local/state/hq/starting" ;;
+    *"worktree add "*)
+      [ "$HOME/.local/state/hq/starting" -nt "$FAKE/before" ] || echo "after fetch" >>"$FAKE/stale"
+      touch -t 202001010000 "$HOME/.local/state/hq/starting" ;;
+  esac
+  command git "$@"
+}
+export -f git
+start --branch me/slow slow "$tmp/brief.md" high g
+unset -f git
+[ "$code" = 0 ] && [ ! -s "$tmp/stale" ] || fail "the start refreshes its reservation: $(cat "$tmp/stale" 2>/dev/null) $said"
+[ -d "$turn" ] || fail "the older launch leaves its successor's reservation alone"
+rmdir "$turn" 2>/dev/null
+rm "$tmp/slow-start"
+burst=1
+rm -f "$tmp/reserved"
+start --anyway --in "$tmp/app" forced "$tmp/brief.md" high g
+[ "$code" = 0 ] && [ -f "$tmp/reserved" ] && [ ! -d "$HOME/.local/state/hq/starting" ] || fail "a forced start reserves its turn through launch and releases it"
+mkdir "$HOME/.local/state/hq/starting"
+start --anyway --in "$tmp/app" forced-again "$tmp/brief.md" high g
+[ "$code" = 0 ] && [ -d "$HOME/.local/state/hq/starting" ] || fail "a forced start leaves another launch's reservation alone"
+NOW=$((NOW + 20))
+refused 3 "try again" "another launch is still being prepared" --in "$tmp/app" overlap "$tmp/brief.md" high g
+touch "$turn/owner-123"
+touch -t 202001010000 "$HOME/.local/state/hq/starting"
+loads
+[[ $said = "there is room"* ]] && [ ! -d "$HOME/.local/state/hq/starting" ] || fail "--load frees a killed launch: $said"
+mkdir -p "$HOME/.local/state/hq/starting"
+touch -t 202001010000 "$HOME/.local/state/hq/starting"
+start --in "$tmp/app" first "$tmp/brief.md" high g
+[ "$code" = 0 ] || fail "the first start fits: $said"
+NOW=$((NOW + 2))
+refused 3 "a worker is just starting; try again in 18 seconds" "a second start before the first is listed" --in "$tmp/app" second "$tmp/brief.md" high g
+loads
+[ "$said" = "a worker is just starting; try again in 18 seconds" ] || fail "--load sees the same wait: $said"
+refused 3 "try again in 18 seconds" "a third start before registration" --in "$tmp/app" third "$tmp/brief.md" high g
+began first=0
+loads
+[[ $said = "there is room"*"(first)"* ]] || fail "a listed worker counts toward memory immediately: $said"
+start --in "$tmp/app" listed "$tmp/brief.md" high g
+[ "$code" = 0 ] || fail "the next worker starts once the first is listed: $said"
+start --anyway --in "$tmp/app" override "$tmp/brief.md" high g
+[ "$code" = 0 ] || fail "--anyway skips the wait: $said"
+NOW=$((NOW + 19))
+refused 3 "try again in 1 second" "a forced start counts too" --in "$tmp/app" fourth "$tmp/brief.md" high g
+NOW=$((NOW + 1))
+start --reserve-opencode
+[ "$code" = 0 ] || fail "OpenCode can claim the next start: $said"
+start --reserve-opencode --anyway
+[ "$code" = 0 ] || fail "OpenCode accepts --anyway last: $said"
+start --anyway --reserve-opencode
+[ "$code" = 0 ] || fail "OpenCode accepts --anyway first: $said"
+NOW=$((NOW + 19))
+refused 3 "try again in 1 second" "OpenCode keeps all 20 seconds" --in "$tmp/app" fifth "$tmp/brief.md" high g
+NOW=$((NOW + 1))
+rm "$tmp/sessions"
+burst=
+start --in "$tmp/app" ready "$tmp/brief.md" high g
+[ "$code" = 0 ] || fail "a worker fits again after 20 seconds: $said"
 refused 1 "t1 already has the name" "a live name" taken "$tmp/brief.md" high g
 # A session outside hc, or renamed since, which hc doesn't know by that name.
 refused 1 "in /x/other already has the name" "a name only Claude Code knows" renamed "$tmp/brief.md" high g

@@ -37,14 +37,14 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
 
    Before starting, read your terminal's `usage` label in `hc get "$HC_TERMINAL_ID" --json`, like `5h 82% 1h 48m · 7d 40%`. Keep starting and running work until either window, the 5-hour or the 7-day, is nearly spent, about 99%. Then start no new worker and let running ones finish. While you hold new work back for any limit, write when it ends to `~/.local/state/hq/holding`, as `until 3:40pm` or `until Monday`, which the sidebar's Inbox shows me, delete that file before you start the next worker, and tell me when it comes back. No label means there is no limit to check. A worker on another company's model doesn't count against these. Ask too when free disk is under 30 GB.
 
-   **How many run here follows the computer, not my usage or a fixed number.** `start-worker.sh` looks at it and refuses when it's full, and `--load` prints that verdict alone. While I'm away, fill it that far; while I'm at it, leave more room, so my window stays quick.
+   **Start as many as the computer has room for.** `start-worker.sh --load` says whether there's room or a worker is still starting. While I'm away, fill it that far; while I'm at it, leave more room, so my window stays quick.
 4. **Start the worker** with the script in this skill's folder, once its brief is in a file:
 
    ```sh
    bash <this skill's folder>/start-worker.sh --repo <checkout> <name> <brief file> <effort> "<goal>"
    ```
 
-   Exit 3 means the computer is full, so wait, or add `--anyway` when I say to go ahead. When it says Claude Code doesn't trust the repo, ask me to open Claude Code there once and trust it, since that prompt is mine to answer. When it says the worker waits at a prompt about its repo's own servers, from `.mcp.json`, it opened beside you, so tell me right away to answer it there.
+   Exit 3 means full or starting. Retry when it says, or add `--anyway` when I say to go ahead. When it says Claude Code doesn't trust the repo, ask me to open Claude Code there once and trust it, since that prompt is mine to answer. When it says the worker waits at a prompt about its repo's own servers, from `.mcp.json`, it opened beside you, so tell me right away to answer it there.
 
    When it says a branch changes hooks, they would run on this computer as the worker starts, so for a branch somebody else made, show me what changed there and wait for my yes before you add `--hooks`.
 
