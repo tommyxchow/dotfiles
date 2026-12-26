@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { kids, loadMod, style } from "../test/fake-host.mjs";
 
-const { stateMark } = await loadMod("../shared/work-states.js");
+const { highest, stateMark } = await loadMod("../shared/work-states.js");
 const mark = (still) => stateMark({ working: "#fff" }, "working", still);
 
 test("the edges of the working ring's drawing stay out of its box at every angle, where Herdr leaves specks", () => {
@@ -27,4 +27,10 @@ test("a ring that turns over its list is itself while that moves, and holds stil
   const ring = kids(mark("held"))[0];
   assert.equal(style(ring, "spin"), undefined);
   assert.ok(style(ring, "size"));
+});
+
+test("a session stands as the most pressing of its helpers does, and one at work outranks one that's done", () => {
+  assert.equal(highest(["done", "working"]), "working");
+  assert.equal(highest(["idle", "waiting", "blocked"]), "blocked");
+  assert.equal(highest(["idle", null]), "idle");
 });

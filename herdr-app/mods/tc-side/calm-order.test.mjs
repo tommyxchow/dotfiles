@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CalmOrder, RUNS_MS, SETTLES_MS, STARTS_MS, highest } from "./calm-order.js";
+import { loadMod } from "../../test/fake-host.mjs";
+
+const { CalmOrder, RUNS_MS, SETTLES_MS, STARTS_MS } = await loadMod("tc-side/calm-order.js");
 
 // Sessions named a, b, c… started in that order. `look` takes how each stands and gives the list from the top.
 function list(kept) {
@@ -127,12 +129,6 @@ test("the places outlive a reload of the panel, and opening a finished one moves
   const other = list();
   other.look({ a: "done", b: "idle", c: "idle" }, 0, { a: { at: 3 }, b: { at: 9 }, c: { at: 1 } });
   assert.equal(other.look({ a: "idle", b: "idle", c: "idle" }, 1000), "bac");
-});
-
-test("a session stands as the most pressing of its helpers does, and one at work outranks one that's done", () => {
-  assert.equal(highest(["done", "working"]), "working");
-  assert.equal(highest(["idle", "waiting", "blocked"]), "blocked");
-  assert.equal(highest(["idle", null]), "idle");
 });
 
 test("one that went wrong is never late either, also with a command of its own running", () => {

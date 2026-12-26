@@ -1,12 +1,7 @@
 // Where each agent stands in the list by priority, so a move there means something: one goes up when it starts to need you, and down
 // when it's finished. Sessions at work keep the order they were started in, whatever each of them just did.
 
-// The groups, from the top. One that waits for CI or for a command of its own isn't finished, so it stays among those at work.
-const GROUPS = ["blocked", "wrong", "working", "done", "idle"];
-export const groupOf = (status) => (status === "waiting" ? "working" : GROUPS.includes(status) ? status : "idle");
-// The one of several states that says where they all stand, like a session's and its helpers'.
-export const highest = (states) =>
-  states.reduce((top, one) => (GROUPS.indexOf(groupOf(one)) < GROUPS.indexOf(groupOf(top)) ? one : top), "idle");
+import { GROUPS, groupOf } from "./shared/work-states.js";
 
 // How long one has to have stopped before it moves down. Its mark says so at once, so nothing waits on this. Of 823 stops on 2026-12-24
 // that went on again, 120 did within 10 seconds and 257 within 30.

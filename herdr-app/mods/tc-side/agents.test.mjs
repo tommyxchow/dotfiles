@@ -211,6 +211,22 @@ test("a pinned agent leads the list with no heading over it", async () => {
   );
 });
 
+test("in the folded sidebar's card, where no group folds, its heading keeps the arrow's column empty, so words start in one line", async () => {
+  reset({
+    agents: [agent("t1", "working")],
+    terminals: [{ address: "t1", state: "live" }],
+    spaces: space(["tab-t1"]),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+  const list = new AgentList(context().cx, false);
+  const first = () => kids(list.rows(theme()).find((r) => r.elementId === "agent-section-status-working"))[0];
+
+  assert.equal(kids(first()).length, 1);
+  list.within = { hide() {} };
+  assert.equal(kids(first()).length, 0);
+  assert.equal(style(first(), "w"), 14);
+});
+
 // What Claude Code reported on 2026-12-09: HQ after its turn, holding its background wait.
 const HQ_WAITING = {
   report: { app: "claude-code", msg: "ci-handoff build and waiting-state findings still running", state: "done" },

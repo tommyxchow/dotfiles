@@ -36,8 +36,9 @@ export const FIRST_TOP = (PANE_STRIP - ROW) / 2;
 // Over the line that parts two sections. From the letters over it to the line is as far as from there to the next heading's, since a row has as much
 // room under its words as a heading has over its own, and some more (Tommy, 12/25: "make sure we're all even").
 export const SECTION_END = 6;
-// A heading inside a list, like Needs you: lower than a section's and nearer its own rows than the ones above.
-export const GROUP_TOP = 10,
+// A heading inside a list, like Needs you: lower than a section's and much nearer its own rows than the ones above, so
+// a group reads as one block with no line around it.
+export const GROUP_TOP = 18,
   GROUP_H = 24;
 export const DOCS_ICONS = "mods/tc-docs";
 
@@ -122,6 +123,12 @@ export const headArrow = (t, id, open) =>
     .flex_none()
     .mr(GAP - BESIDE)
     .child(foldArrow(t, id, open));
+// That column with no arrow in it, for a heading that doesn't fold.
+export const noArrow = () =>
+  div()
+    .w(ICON)
+    .flex_none()
+    .mr(GAP - BESIDE);
 // The same column in a heading that has an icon: the icon at rest, and the fold arrow in its place while the pointer is on the heading, or
 // the keyboard on its stop here, and all the while it's folded. Each is a layer over the whole heading, which Herdr shows and hides by
 // itself, so a pointer passing by draws nothing of ours. It's their color that goes, since a hover that changes opacity makes a ring that turns
