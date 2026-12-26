@@ -2018,6 +2018,7 @@ export default class Docs extends View {
       return;
     }
     if (!this.scrolls.get(doc.key).viewport_size().height) return;
+    if (doc.front) this.todayFront.linkTo(doc); // Where its parts are is known only as text.
     // A long one takes its time on a busy computer, and giving up would leave you at its top without a word.
     if (!this.measured(doc)) {
       this.arriving.until = Date.now() + HANDOFF_MS;
@@ -2316,12 +2317,14 @@ export default class Docs extends View {
       const fresh = this.fromOutside || !(this.doc() || this.fromClosed);
       if (fresh || !this.order.has(key)) this.putInOrder(doc, fresh);
     }
+    const isBack = doc && to !== this.active && this.todayFront.unlink(doc);
     if (to !== this.active) this.cameIn = Boolean(doc) && inPile(doc); // Whether Next took you here, or could have.
     this.active = to;
     this.jumpedTo = null;
     this.held = null;
     this.glide.stop();
     this.arriving = null;
+    if (isBack && this.frontOn(doc)) this.toTop(doc, cx, true); // It was down at the part the link was to.
     this.contents = false;
     this.said.leave();
     this.opening = null;
@@ -4624,6 +4627,7 @@ export default class Docs extends View {
 
   // The same for a link you pressed, which says so when it goes nowhere.
   followSection(doc, link, cx) {
+    if (doc.front) this.todayFront.linkTo(doc);
     if (!this.toSection(doc, link, cx)) this.said.say("Couldn't find that section", this.pointer(), false, cx);
   }
 
@@ -8977,15 +8981,16 @@ export default class Docs extends View {
         motion: this.motion,
       }),
       ...(doc.front
-        ? [this.todayFront.turn(t, this.frontOn(doc), (cx) => this.toTop(doc, cx, true))]
+        ? [this.todayFront.turn(t, doc, this.frontOn(doc), (cx) => this.toTop(doc, cx, true))]
             .filter(Boolean)
             .map((el) => v_flex().items_start().pt(4).child(el))
         : []),
     ];
   }
-  // Whether a doc is drawn as a front page. Finding, a question and a comment on a part all go by the doc's own parts, so those bring them back.
+  // Whether a doc is drawn as a front page. Finding, a question, a comment on a part and a link to one all go by the doc's own parts, so those bring them back.
   frontOn(doc) {
-    if (!doc.front || !(isToday(doc) || isEarlierDay(doc)) || this.todayFront.isText || this.search.open) return false;
+    if (!doc.front || !(isToday(doc) || isEarlierDay(doc)) || this.todayFront.isText(doc)) return false;
+    if (this.search.open || this.arriving) return false;
     const { box } = this.comments,
       // One that was sent is done with, and stays in the list for days. The box counts from when it opens, with nothing in it yet.
       notes = [...this.comments.waiting(doc), ...(box?.key === doc.key ? [box] : [])];

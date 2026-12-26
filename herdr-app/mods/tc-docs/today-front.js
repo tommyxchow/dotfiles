@@ -1,7 +1,7 @@
 // The front page Docs draws of Today and of the days before it, from what bin/today.mjs keeps in the file (shared/today-front.js has what that is,
 // and which part comes first at each hour). How large a thing is says how much it matters: one story large, three small, and the rest as lines.
 //
-// It's drawn in place of the doc's own parts, in the same page: its foot, its bar and its keys are the doc's. Finding in the doc, a question or a comment on a
+// It's drawn in place of the doc's own parts, in the same page: its foot, its bar and its keys are the doc's. Finding in the doc, a question, a comment on a
 // part of it, and "Read as plain text" bring the parts back (`frontOn` in main.js).
 
 import { h_flex, v_flex } from "gpui-base";
@@ -97,15 +97,27 @@ export class TodayFront {
     this.touched = 0;
     this.waiting = null; // How many Home has waiting, as it was drawn.
     this.at = null; // A part of the day it's shown at whatever the hour.
+    this.linked = null; // The page a link went to a part of, by its key and its title, which has the day.
   }
   // Someone pressed something or scrolled, so they're at it.
   touch() {
     this.touched = Date.now();
   }
-  get isText() {
-    return localStorage.getItem(QUIET) === "yes";
+  // As you picked, or since a link went to a part of it, for as long as you're on it.
+  isText({ key, title }) {
+    return localStorage.getItem(QUIET) === "yes" || (this.linked?.key === key && this.linked.title === title);
+  }
+  linkTo({ key, title }) {
+    this.linked = { key, title };
+  }
+  // Whether that was so of a page you're back at, which it is no longer.
+  unlink({ key }) {
+    const was = this.linked?.key === key;
+    if (was) this.linked = null;
+    return was;
   }
   asText(on, cx) {
+    this.linked = null;
     if (on) localStorage.setItem(QUIET, "yes");
     else localStorage.removeItem(QUIET);
     cx.notify();
@@ -813,9 +825,9 @@ export class TodayFront {
   }
   // At the page's end, the way to the same as plain text, and back from it. Each is read from its top (`toTop`), as they're of other lengths.
   // Where something else brought the text, like a find, that has its own way back.
-  turn(t, isFront, toTop) {
+  turn(t, doc, isFront, toTop) {
     const isText = !isFront;
-    if (isText && !this.isText) return null;
+    if (isText && !this.isText(doc)) return null;
     return hung(
       textButton(
         "front-text",
