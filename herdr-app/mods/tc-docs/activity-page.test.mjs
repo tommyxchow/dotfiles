@@ -429,6 +429,10 @@ test("the sidebar's ask opens the page at an entry, whatever was filtered, and i
     ["shipped", "c"],
     "one pressed among what shipped stays there",
   );
+  assert.ok(
+    lines(page).some((line) => line.startsWith("Work c")),
+    "in its own day's list",
+  );
   await ask({ id: "all" });
   assert.deepEqual(
     [page.docs.activity.kind, page.docs.activity.opened],

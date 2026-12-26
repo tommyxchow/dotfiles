@@ -364,7 +364,7 @@ export class ActivityPage {
         place = placesOf(those).find(({ stories }) => stories.includes(story))?.name;
       if (place) this.wide.add(wideOf({ day: story.day, place }));
     }
-    this.dayAt = this.asDay((story ?? entry).at);
+    this.dayAt = this.asDay((story || entry).at);
     this.pick(among);
     this.open(id);
     if (report && !isStory(entry)) this.read(entry, cx);
