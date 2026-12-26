@@ -1130,7 +1130,7 @@ export default class Tabs extends View {
           h_flex()
             .id("grab")
             .flex_1()
-            .min_w(strap ? grab - lent : grab)
+            .min_w(Math.min(grab, grabLeast)) // The row has room for all of it. A drag narrows the window's part a draw sooner, and this gives way to that.
             .h(TAB_HEIGHT)
             .self_end()
             // At its end, so its × stays where it is as the notice narrows and as tabs come and go.

@@ -966,6 +966,14 @@ test("Files and Changes open and close from the keyboard as a press does, and ar
   assert.ok(style(find(draw(), "panel-changes"), "w") > style(find(draw(), "panel-files"), "w"));
 });
 
+test("the stretch beside + gives way as the sidebar's edge is dragged, so the window's buttons aren't pushed out of it", async () => {
+  const { row, draw } = await open();
+  for (const wide of [1400, 700, 520]) {
+    row.rowWidth = wide;
+    assert.ok(style(find(draw(), "grab"), "min_w") <= 10, `${wide}`);
+  }
+});
+
 test("Files and Changes fold into their icons as the row gets narrow, and the tabs get that room once the names have faded", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { row, draw, waits, cx } = await open(),
