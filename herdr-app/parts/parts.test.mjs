@@ -84,7 +84,6 @@ const NOT_ALONE = {
   litCorner: "the light in the first pane's corner, laid over the panes",
   shadeOver: "where the window's light goes out over the panes, at the foot of the row of tabs",
   sectionLine: "between two of the sidebar's sections, which goes by the window's layout",
-  scrollBar: "there only while a pointer is on what scrolls, and in a card taller than one gets",
   focusRing: "around each kind of text box, which are there with the keyboard in them",
   flare: "there only as something that failed comes in",
 };

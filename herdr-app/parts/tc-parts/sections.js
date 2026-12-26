@@ -4,7 +4,7 @@
 // parts.test.mjs fails for a shared part that isn't here.
 
 import { div, image, svg } from "gpui-kit";
-import { h_flex, v_flex, InputState, Textarea, TextareaState } from "gpui-base";
+import { h_flex, v_flex, InputState, ScrollHandle, Textarea, TextareaState } from "gpui-base";
 import { setShared, theme } from "herdr";
 import { ICONS } from "./sink-icons.js";
 import {
@@ -123,6 +123,8 @@ import { dismissMark, failureCard, failureFoot, failureLine, failureStory, rowBu
 import { tell, tellKept } from "./shared/tell.js";
 import { reviewCard } from "./shared/review-card.js";
 import { row } from "./shared/row.js";
+import { scrollBar } from "./shared/scroll-bar.js";
+import { SHADE } from "./shared/open-menu.js";
 import { foldedSays } from "./shared/folded-says.js";
 import { PIN, trade } from "./shared/row-end.js";
 import { copyMark } from "./shared/select.js";
@@ -820,7 +822,7 @@ const FLOATS = {
           "",
           div()
             .relative()
-            .w(448)
+            .w(400 + SHADE.left + SHADE.right) // As wide as its overlay, which has room for its shadow.
             .child(
               dialog(t, {
                 title: "Close nav-flicker?",
@@ -837,6 +839,43 @@ const FLOATS = {
         ],
       ],
       { make: (cx) => cx.focus_handle() },
+    ),
+    part(
+      "Scroll bar",
+      (t, v) => {
+        const list = (id, tall, end) =>
+          div()
+            .relative()
+            .w(230)
+            .h(tall)
+            .child(
+              v_flex()
+                .id(id)
+                .size_full()
+                .overflow_y_scroll()
+                .track_scroll(v.made[id])
+                .children(
+                  ["Home", "Agents", "Docs", "Activity", "Files", "Changes"].map((name) =>
+                    row(t).id(`${id}-${name}`).child(name),
+                  ),
+                ),
+            )
+            .children(scrollBar(t, id, v.made[id], end));
+        return [
+          ["More below", list("scrolls", 4 * ROW, { stays: true })],
+          ["In what floats, where it fades", list("fades", 4 * ROW, { stays: true, fades: t.background })],
+          ["Nothing more", list("fits", 6 * ROW, { stays: true })],
+        ];
+      },
+      {
+        make: () => ({ scrolls: ScrollHandle.new(), fades: ScrollHandle.new(), fits: ScrollHandle.new() }),
+        not: {
+          over: "Herdr widens it under a real pointer",
+          down: "it's as wide while it's dragged as pointed at",
+          chosen: "nothing picks it",
+          off: "a list that fits has none",
+        },
+      },
     ),
     part("Floating bar", (t) => {
       const step = (id, icon) => iconButton(id, own(icon), true, t, none, "Next", floatCorner(t)),
