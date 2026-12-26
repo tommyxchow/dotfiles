@@ -240,6 +240,8 @@ const DO = {
     }
   },
   run: ([command, args]) => run(command, args),
+  // Counts all we do with nothing new, jobs on a timer too, by the lag watch's own names (shared/stalls.js). It says and empties them each minute.
+  stands: () => Object.assign(globalThis.tcStood, { tally: new Map(), talliedAt: Date.now() }),
   // Has a panel leave a note that none of them shows, over and over, until the next step.
   notes: ([every]) => {
     all.notes = { every, next: 0, left: 0 };
@@ -334,7 +336,14 @@ async function timed(
           ...gaps.filter((gap) => gap.at <= one.at + one.ms && gap.at + gap.ms >= one.at).map((gap) => gap.at + gap.ms),
         ) - from
       : null;
-  const drawing = Object.values(by).reduce((sum, ms) => sum + ms, 0);
+  if (what === "stands") {
+    for (const name of Object.keys(panels)) delete panels[name];
+    // A part of a job has the job's name after its own, and is in its time already. After a start the docs are saved one part a second until
+    // all are, which is over soon and no part of standing still.
+    for (const [name, [draws, ms]] of globalThis.tcStood.tally)
+      if (ms && !name.includes(", in ") && name !== "saving what docs say") panels[name] = { draws, ms };
+  }
+  const drawing = Object.values(what === "stands" ? panels : by).reduce((sum, one) => sum + (one.ms ?? one), 0);
   return {
     name,
     shown: after(shown),

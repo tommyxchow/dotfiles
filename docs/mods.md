@@ -476,7 +476,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     of drawing each time, which was most of the lag on 12/24. Now one row reads the list for all, and wakes only the views whose last draw
     used what's new (`shared/lists.js`). So read a session's facts in the draw, and only those you show: a view that reads
     `labels.ctx` is drawn at each change of it. A panel that reads them as it starts waits a moment for that row (`soon`).
-    `node herdr-app/stress.mjs --talk` (a minute) fails when one such change costs over 25 ms, or a note no panel shows over 45.
+    `node herdr-app/stress.mjs --talk` (a minute) fails when one such change costs over 25 ms, a note no panel shows over 45, a line in the activity log over 100, or a second with nothing new over 60.
   - **News has panels draw one after another, never in one frame** (`pass` in `shared/lists.js`). One panel takes about 45 ms with what Herdr
     does for it, two in one frame 63 and six 70, and a press in that time waits for all of it. So a panel woken by a session or a note waits
     until about 60 ms after the last one drew, small ones share a frame, and past 400 ms it goes even beside one that draws at every frame.

@@ -44,6 +44,7 @@
 
 import { execFile, execFileSync, spawn } from "node:child_process";
 import {
+  appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -1558,37 +1559,71 @@ export function waitsOf([{ waits: from }, { waits: to }]) {
 // two. Now only what shows it does (shared/lists.js).
 const TALK_MS = 8000,
   EVERY_MS = 400,
+  A_LINE_EVERY_MS = 2000, // The panels look for one each second or so.
   A_CHANGE_MS = 25,
-  A_NOTE = "a note that no panel shows", // Herdr itself has every panel draw for it, up to 0.1.21, which took 30ms on 12/25/2026 and 55 before.
-  A_NOTE_MS = 45,
+  A_NOTE = "a note that no panel shows",
+  A_LINE = "one line in the activity log",
+  A_SECOND = "a second with nothing new",
+  // By what is timed: at most how long, and how the line starts. The rest is a change to something the sessions say.
+  OTHERS = {
+    [A_NOTE]: { limit: 45, says: "a note that no panel shows" }, // Herdr itself has every panel draw for it, up to 0.1.21: 30ms on 12/25/2026, and 55 before.
+    [A_LINE]: { limit: 100, says: "a line written to the activity log" },
+    [A_SECOND]: { limit: 60, says: "a second with nothing new" },
+  },
   // What a change may leave in memory. The engine frees what nothing holds at once, but not things that hold each other, like a function
   // made in a draw that calls itself: those stay until it clears, which stands the window still for 50ms or more. On 12/25 a draw left all it
   // had read of every session that way, and the engine cleared twice a minute.
   A_CHANGE_KB = 40;
-async function talk({ app, steps }, results) {
+// Makes a change `every` so many ms, as often as fits in the step: one more as that ends would count, and draw too late to be timed.
+export async function sayInStep(says, every, isOver, { for: ms = TALK_MS, pause = sleep } = {}) {
+  let times = 0;
+  for (; !isOver() && times < Math.floor(ms / every); times++) {
+    await says(times);
+    await pause(every);
+  }
+  return times;
+}
+async function talk({ app, work, steps }, results) {
   const hc = coreOf(dirname(app)),
     { terminals } = JSON.parse(await hc("ls", "--json"));
-  const whileThey = async (name, says, does = { what: "rest" }) => {
-    let over = false,
-      times = 0;
-    const saying = async () => {
-      for (; !over; times++) {
-        await says(times);
-        await sleep(EVERY_MS);
-      }
-    };
+  const whileThey = async (name, says, does = { what: "rest" }, every = EVERY_MS) => {
+    let over = false;
     await steps([{ name, what: "left" }]);
     // Together, or one that fails while the other goes on would end this with the window still open.
-    const [[step]] = await Promise.all([
+    const [[step], times] = await Promise.all([
       steps([{ name, ...does, wait: TALK_MS, whole: true, atOnce: true }]).finally(() => {
         over = true;
       }),
-      saying(),
+      sayInStep(says, every, () => over),
     ]);
     const [{ left }] = await steps([{ name, what: "left", args: ["last"] }]);
-    results.push({ ...step, times: step.notes ?? times, left: step.clears.length ? null : left });
+    results.push({
+      ...step,
+      times: name === A_SECOND ? TALK_MS / 1000 : (step.notes ?? times),
+      left: step.clears.length ? null : left,
+    });
   };
-  await steps([{ name: "Settling", what: "rest", wait: 4000, whole: true }]);
+  await steps([{ name: "Settling", what: "rest", wait: 12000, whole: true }]);
+  await whileThey(A_SECOND, () => {}, { what: "stands" });
+  await whileThey(
+    A_LINE,
+    (i) => {
+      const at = new Date(),
+        line = {
+          id: `end-line-${i}`,
+          closed: true,
+          by: `helper-${i}`,
+          session: `line-${i}`,
+          title: said(9, i),
+          more: said(40, i),
+          began: at,
+          at,
+        };
+      appendFileSync(join(work, "home", ACTIVITY_DIR, dayFile(dayOf(at))), `${JSON.stringify(line)}\n`);
+    },
+    undefined,
+    A_LINE_EVERY_MS,
+  );
   await whileThey("how full a session is", (i) =>
     hc("label", terminals[i % terminals.length].address, `ctx=${10 + (i % 60)}% ${i}K/400K`),
   );
@@ -1615,7 +1650,7 @@ export function talkOf({ name, drawing, times, panels = {}, left = null }, main)
   // The row of docs draws for each, so a run in which nothing did has measured nothing.
   const each = drawing / times,
     theirs = main && main.drawing / main.times,
-    limit = name === A_NOTE ? A_NOTE_MS : A_CHANGE_MS,
+    { limit, says } = OTHERS[name] ?? { limit: A_CHANGE_MS, says: `a change to ${name}` },
     much = !(each > 0 && each <= limit),
     // Null where the engine cleared meanwhile.
     kbOf = (one) => (typeof one?.left === "number" && one.times ? one.left / one.times / 1024 : null),
@@ -1633,7 +1668,7 @@ export function talkOf({ name, drawing, times, panels = {}, left = null }, main)
   return {
     over,
     asMain,
-    says: `${over ? "OVER" : asMain ? "main" : "ok  "}  a change to ${name} has our panels draw for ${each.toFixed(1)}ms (at most ${limit})${leaves === null ? "" : ` and leaves ${Math.round(leaves)} KB in memory until the engine clears (at most ${A_CHANGE_KB})`}; ${most.length ? `most went to ${most.join(", ")}` : "none of them drew, so this says nothing: run it again"}${main ? `; main's: ${theirs.toFixed(1)}ms${theirKb === null ? "" : `, ${Math.round(theirKb)} KB`}` : ""}`,
+    says: `${over ? "OVER" : asMain ? "main" : "ok  "}  ${says} has our panels ${name === A_SECOND ? "at work" : "draw"} for ${each.toFixed(1)}ms (at most ${limit})${leaves === null ? "" : ` and leaves ${Math.round(leaves)} KB in memory until the engine clears (at most ${A_CHANGE_KB})`}; ${most.length ? `most went to ${most.join(", ")}` : "none of them drew, so this says nothing: run it again"}${main ? `; main's: ${theirs.toFixed(1)}ms${theirKb === null ? "" : `, ${Math.round(theirKb)} KB`}` : ""}`,
   };
 }
 

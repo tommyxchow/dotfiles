@@ -31,6 +31,7 @@ import {
   sweepsFor,
   tableOf,
   leastOf,
+  sayInStep,
   talkOf,
   talking,
   talksIn,
@@ -103,6 +104,11 @@ test("what sessions say fails when each change has the panels draw for too long,
   for (const times of [0, 20]) assert.equal(over(0, times), true, "nothing drew, so nothing was measured");
   const note = (each) => talkOf({ name: "a note that no panel shows", drawing: each * 20, times: 20 }).over;
   assert.deepEqual([note(30), note(55)], [false, true], "Herdr has every panel draw for that one");
+  const line = (each) => talkOf({ name: "one line in the activity log", drawing: each * 4, times: 4 });
+  assert.deepEqual([line(80).over, line(120).over], [false, true]);
+  const rest = (each) => talkOf({ name: "a second with nothing new", drawing: each * 8, times: 8 });
+  assert.deepEqual([rest(50).over, rest(70).over], [false, true]);
+  assert.match(rest(50).says, /a second with nothing new has our panels at work for 50.0ms/);
   const beside = (mine, main) => talkOf({ name: "it", drawing: mine, times: 20 }, { drawing: main, times: 20 });
   assert.match(beside(760, 700).says, /^main .*38.0ms.*main's: 35.0ms/, "a full PC, not the change");
   assert.equal(beside(760, 700).over, false);
@@ -507,4 +513,24 @@ test("sessions at work that can't be timed stop the run by that name, with main'
     (await talking({ ...its, swap: stuck }, "mine", here, ["tc-docs"])).stopped,
     "Sessions at work: the swap, with main's code in the window",
   );
+});
+
+test("a change is made only as often as fits in the step, since one made as it ends would count and draw too late", async () => {
+  const said = [];
+  let at = 0;
+  const pause = async (ms) => void (at += ms + 10); // A timer is always a little late, and the step ends later still.
+  const times = await sayInStep(
+    (i) => said.push([i, at]),
+    2000,
+    () => at > 8100,
+    { for: 8000, pause },
+  );
+  assert.equal(times, 4);
+  assert.deepEqual(said, [
+    [0, 0],
+    [1, 2010],
+    [2, 4020],
+    [3, 6030],
+  ]);
+  assert.equal(at, 8040, "the last one has its time too, before the next step");
 });
