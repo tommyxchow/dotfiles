@@ -46,9 +46,11 @@ async function open({ docs: bodies = DOCS, asks = (all) => all, first = "one", w
   });
   const { tell, told } = await loadMod("../shared/tell.js"),
     { TO_SEND, HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+    { stillDown, takeOff } = await loadMod("../shared/written-down.js"),
     { answersTo } = await loadMod("../shared/doc-answers.js"),
     { questionsIn } = await loadMod("tc-docs/questions.js");
   tell(HOME_ANSWERS, []);
+  takeOff(() => true);
   tell(TO_SEND, null);
   const cx = {
     new: (View, props) => nested(View, props, cx),
@@ -152,7 +154,7 @@ async function open({ docs: bodies = DOCS, asks = (all) => all, first = "one", w
         pick,
         Boolean(sent),
       ]),
-    pressed: () => told(HOME_ANSWERS),
+    pressed: () => [...stillDown(), ...told(HOME_ANSWERS)].sort((a, b) => a.at - b.at), // With the words written down for it.
     // Its key, as far from the last as two that are both meant.
     async keyed() {
       docs.answers.turnedAt = 0;
@@ -894,8 +896,7 @@ test("a second Enter sends nothing on the question that just came up, and the pa
 });
 
 test("what's typed on Home or a question's own page reaches the sidebar though its tab closes right after the last key", async () => {
-  const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
-    { told } = await loadMod("../shared/tell.js");
+  const { stillDown } = await loadMod("../shared/written-down.js");
   for (const on of ["home", "alone"]) {
     const { docs, cx, item, draw } = await walk({ asks: () => [loose()] });
     draw();
@@ -907,7 +908,7 @@ test("what's typed on Home or a question's own page reaches the sidebar though i
     input.set_value(`Not yet, ${on}`);
     input.listeners.change({}, cx);
     docs.close(undefined, cx);
-    assert.equal(told(HOME_ANSWERS).at(-1)?.words, `Not yet, ${on}`);
+    assert.equal(stillDown().at(-1)?.words, `Not yet, ${on}`);
   }
 });
 

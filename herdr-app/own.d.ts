@@ -98,6 +98,16 @@ declare module "herdr" {
     "tc.wide": Record<string, boolean>;
     // Who writes the report on a pull request now, by its address: since when, the session once it's known, what was there before, and why it failed.
     "tc.changes.reports": Record<string, { at: number; to: string | null; had: string | null; why?: string }>;
+    "tc.words.typed": {
+      box: string;
+      id: string;
+      key: string | null;
+      words: string;
+      had: string;
+      read: unknown;
+      ask: unknown;
+      at: number;
+    }[];
   }
   // A request you did your part of, and who was told to check it (tc-side/did.js).
   interface Checking {

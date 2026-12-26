@@ -41,6 +41,7 @@ const FRAME = 16,
   settle = async (turns = 3) => {
     for (let i = 0; i < turns; i++) await new Promise((done) => setImmediate(done));
   };
+export const STOPPED = "Herdr stopped this";
 const realNow = Date.now,
   views = new WeakSet(); // An element says it has anything it's asked for, so this is how a view in a view is told from one.
 
@@ -176,6 +177,7 @@ export class Window {
     this.timers.push({ at: this.now + Math.max(ms, 1), fn });
   }
   failed(e) {
+    if (e?.message === STOPPED) return; // It goes on with its next timer, as Herdr has it.
     this.errors.push(
       String(e?.stack ?? e)
         .split("\n")
