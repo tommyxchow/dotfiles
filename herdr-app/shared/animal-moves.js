@@ -75,6 +75,26 @@ export const MOVES = {
   octopus: { ms: 280, goes: ["turns", "blends", "blends", "blends", "turns", "stands", "stands", "stands"] },
   // Lifts its tusk out of the water.
   narwhal: { ms: 280, goes: ["rears", "rears", "dips", "dips"] },
+  // Beats its wide wings, and glides.
+  eagle: { ms: 280, goes: ["soars", "glides", "soars", "glides", "glides", "glides"] },
+  // Hops, there and back.
+  kangaroo: {
+    ms: 140,
+    goes: [
+      "hops",
+      ["hops", 1, 1],
+      ["lands", 2],
+      ["hops", 3],
+      ["hops", 4, 1],
+      ["lands", 5],
+      ["hops-left", 4],
+      ["hops-left", 3, 1],
+      ["lands-left", 2],
+      ["hops-left", 1],
+      "lands-left",
+      ...Array(3).fill("stands"),
+    ],
+  },
   // HQ's: a wave goes along its body, and it rises and sinks a little like a cloud.
   dragon: { ms: 280, goes: Array.from({ length: 8 }, (_, i) => rippling("right", i)) },
 };

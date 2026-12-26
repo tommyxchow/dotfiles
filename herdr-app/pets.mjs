@@ -1995,6 +1995,216 @@ export const PETS = {
         .bbbllll`,
     },
   },
+  eagle: {
+    ink: { w: "#F4F1E8", b: "#7A5642", d: "#54392E", y: "#E8CC6A", k: "#2A2726" },
+    near: {
+      stands: `
+        .....wwww..
+        ....wwwwww.
+        ....wwwkwyy
+        ....wwwwwyy
+        ...bwwwww.y
+        ..ddbwbwb..
+        .dddbbbbb..
+        dddbbbbbb..
+        ww..bbbb...
+        w...yy.yy..`,
+      stride: `
+        w....yyy...`,
+      lies: `
+        .....wwww..
+        ....wwwwww.
+        ....wwwkwyy
+        ...bwwwwwyy
+        ..ddbwbwb.y
+        .dddbbbbbb.
+        wwdbbbbbbb.
+        w...yyyy...`,
+      faces: `
+        ...wwww...
+        ..wwwwww..
+        ..wkwwkw..
+        ..wwyyww..
+        .dbwyywbd.
+        ddbbwwbbdd
+        ddbbbbbbdd
+        dd.bbbb.dd
+        ...yy.yy..`,
+      works: `
+        d...........d
+        dd..wwww...dd
+        dddwwwwww.ddd
+        .ddwwwkwyyddd
+        .dddwwwwyydd.
+        ..ddbwbwbddd.
+        ...dbbbbbdd..
+        ....bbbbb....
+        ...yywwwyy...
+        ....wwwww....`,
+      "works-b": `
+        ....wwww.....
+        ...wwwwww....
+        ...wwwkwyy...
+        .ddwwwwwyydd.
+        ddddbwbwbdddd
+        ddddbbbbbdddd
+        d.ddbbbbbdd.d
+        ....bbbbb....
+        ...yywwwyy...
+        ....wwwww....`,
+    },
+    far: {
+      stands: `
+        ...www..
+        ...wkwyy
+        ...wwwwy
+        ..dbbb..
+        .ddbbb..
+        wdbbbb..
+        w..yyy..`,
+      stride: `
+        w...y...`,
+      lies: `
+        ...www..
+        ...wkwyy
+        .ddwwwwy
+        ddbbbbb.
+        w..yyy..`,
+      faces: `
+        .wwww.
+        .kwwk.
+        .wyyw.
+        dbyybd
+        dbbbbd
+        .y..y.`,
+      works: `
+        d..www..d
+        dd.wkwyyd
+        .ddwwwyd.
+        ..dbbbd..
+        ...bbb...
+        ...www...`,
+      "works-b": `
+        ...www...
+        ...wkwyy.
+        .ddwwwyd.
+        dddbbbddd
+        d..bbb..d
+        ...www...`,
+    },
+  },
+  kangaroo: {
+    ink: { a: "#B28865", b: "#8C5F44", c: "#EADBC4", j: "#DDB088", k: "#2A2726" },
+    near: {
+      stands: `
+        ......a.a..
+        ......aaaa.
+        .......akaa
+        .......aacc
+        ......aac..
+        .....aaaaa.
+        b...aaac...
+        bb.aaaajj..
+        bbaabaajj..
+        .bbb.aaaaa.`,
+      stride: `
+        .bb..aaa...`,
+      lies: `
+        ......a.a..
+        ......aaaa.
+        .......akaa
+        ......aaacc
+        .....aaaaa.
+        b...aaac...
+        bb.aaaajj..
+        bbaabaajj..
+        .bbb.aaaaa.`,
+      faces: `
+        ..a..a..
+        ..a..a..
+        ..aaaa..
+        ..kaak..
+        ..acca..
+        ...aa...
+        ..aaaa..
+        .aaccaa.
+        .a.cc.a.
+        ..ajja..
+        .aa..aa.`,
+      works: `
+        ........a.a..
+        ........aaaa.
+        .........akaa
+        .........aacc
+        ........aac..
+        .......aaaaa.
+        b.....aaac...
+        bb...aaaajj..
+        .bbbaabaajj..
+        ...aaaaa.....
+        .....aaa.....
+        .......aaaa..`,
+      "works-b": `
+        .......a.a...
+        .......aaaa..
+        ........akaa.
+        ........aacc.
+        ......aaaa...
+        b....aaacaa..
+        bb..aaaajj...
+        bbbaabaajj...
+        .bbb.aaaaaa..`,
+    },
+    far: {
+      stands: `
+        ....a.a.
+        ....aaa.
+        ....akaa
+        ....aac.
+        b..aaaa.
+        bbaaac..
+        .baaaj..
+        ..b.aaa.`,
+      stride: `
+        .b..aa..`,
+      lies: `
+        ....a.a.
+        ....aaa.
+        ....akaa
+        b..aaac.
+        bbaaaaa.
+        .baaaj..
+        ..b.aaa.`,
+      faces: `
+        .a..a.
+        .a..a.
+        .kaak.
+        .acca.
+        ..aa..
+        .aaaa.
+        a.cc.a
+        .ajja.
+        .a..a.`,
+      works: `
+        .....a.a.
+        .....aaa.
+        .....akaa
+        .....aac.
+        b...aaaa.
+        bb.aaac..
+        .bbaaaj..
+        ...aa....
+        ....aaa..`,
+      "works-b": `
+        .....a.a.
+        .....aaa.
+        .....akaa
+        b...aaac.
+        bb.aaaaa.
+        .bbaaaj..
+        ...b.aaa.`,
+    },
+  },
   dragon: {
     ink: { j: "#3E9E86", d: "#2B7363", y: "#DDB850", h: "#AD8650", c: "#EFE6C8", k: "#1D2422" },
     near: {
@@ -2048,7 +2258,7 @@ const HATS = {
 // Swimmers, whose last row up close is the water they're in.
 const SWIMS = new Set(["dolphin", "whale", "narwhal", "octopus"]),
   // Those that are too upright, or too deep in the water, for half of one to go down alone.
-  UPRIGHT = new Set([...SWIMS, "koala", "penguin", "gorilla", "seal"]),
+  UPRIGHT = new Set([...SWIMS, "koala", "penguin", "gorilla", "seal", "eagle", "kangaroo"]),
   // What an eye is drawn in, where that isn't `k`.
   EYES = { cat: "y", zebra: "e" };
 

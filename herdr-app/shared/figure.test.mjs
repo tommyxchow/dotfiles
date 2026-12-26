@@ -128,6 +128,7 @@ test("the sign of one that needs you is clear of an animal's tail, and of an arm
       gap = LEFT + starts - (signAt(bodyOf({ wears })) + MARK);
     // One that lies low has it no further in than this, or it would stand over its back.
     assert.ok(gap === 3 || (starts > 6 && gap > 3), `${wears}: ${gap}`);
+    assert.ok(gap <= 11, `${wears}: ${gap}, and that far off it's nobody's`);
   }
   const plain = bodyOf({ app: { icon: "icons/claude.svg" } });
   assert.ok(signAt(plain, true) < signAt(plain));
