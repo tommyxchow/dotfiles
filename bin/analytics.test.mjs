@@ -382,7 +382,7 @@ test("a session's wait falls in the hours it was in, and one that ran over anoth
     ],
   );
   assert.equal(waits.rows.length, HOURS.length);
-  assert.deepEqual(waits.longest[0], { name: "t2", isSession: true, minutes: 240 });
+  assert.deepEqual(waits.longest[0], { name: "t2", isSession: true, from: on(1, 23), minutes: 240 });
 });
 
 test("the notes count from the day they began, and a limit near its end counts once for its window", () => {

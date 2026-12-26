@@ -299,6 +299,16 @@ export function waitsOn({ waits }, i) {
     : `Sessions stood ${mins(sum(all))} in all, the most ${when}: ${mins(most)}.`;
 }
 
+// The longest waits as the page lists them, by `nameOf` each. Two of one name are two waits, so each of those says when it began.
+export function waitsIn(span, nameOf) {
+  const all = span.waits.longest.map((one) => ({ ...one, name: nameOf(one) }));
+  return all.map((one) => {
+    if (!one.from || all.filter(({ name }) => name === one.name).length < 2) return one;
+    const { day, time } = beganOn(one.from, span);
+    return { ...one, began: `${day} at ${time}` };
+  });
+}
+
 // How much of Claude Code's files was read, while there's more.
 export const readSays = ({ left, all }) =>
   `Reading what was used, ${Math.min(99, Math.floor((100 * (all - left)) / (all || 1)))}% so far`;

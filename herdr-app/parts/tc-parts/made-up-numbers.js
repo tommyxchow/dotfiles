@@ -190,8 +190,11 @@ export function numbers(now, many = 7) {
         { name: "Push the new tax rounding to main?", by: "tax-rules", minutes: 2 * HOUR + 41, isOpen: true },
         { name: "Can the old export page go?", by: "invoice-export", minutes: 2 * HOUR + 5 },
         { name: "receipts", isSession: true, minutes: 96 },
-        { name: "One footer or two?", by: "help-pages", minutes: 71 },
-      ],
+        { name: "receipts", isSession: true, minutes: 71 },
+      ].map((one, i) => ({
+        ...one,
+        from: midnight(now, i + 1) + 14 * HOUR * 60_000,
+      })),
     },
   };
 }

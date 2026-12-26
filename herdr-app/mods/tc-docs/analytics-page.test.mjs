@@ -369,12 +369,26 @@ test("a row of several chats says how many, and its card has each with its day, 
   }
 });
 
-test("one name in two projects says which each is in", async () => {
+test("one name in two projects says which each is in, and a name that waited twice says when", async () => {
   const it = open({ make: heavy });
   await it.tick();
   const says = it.says();
   assert.ok(says.includes("Tax rules· shop"), says);
   assert.ok(says.includes("Tax rules· a-project-with"), says);
+  const week = open();
+  await week.tick();
+  assert.match(week.says(), /ReceiptsMonday at 2:00pm.*ReceiptsSunday at 2:00pm/);
+  // One of them that isn't over says both.
+  const still = open({
+    make: (now, many) => {
+      const all = numbers(now, many);
+      all.waits.longest.at(-1).isOpen = true;
+      return all;
+    },
+  });
+  await still.tick();
+  assert.match(still.says(), /ReceiptsMonday at 2:00pm.*ReceiptsStill waiting, since Sunday at 2:00pm/);
+  assert.match(still.says(), /main\?Still waiting2h 41mCan/, "a name that's there once has no need to");
 });
 
 test("who used the most has room for a name and its chats at every width, or the list goes under its chart", async () => {
@@ -387,6 +401,15 @@ test("who used the most has room for a name and its chats at every width, or the
     assert.ok(style(name, "w") >= textPx("Invoice export · 3 chats", TEXT), `${width}: ${style(name, "w")}`);
     assert.ok(style(bar, "w") >= 24, `${width}: a bar of ${style(bar, "w")}`);
   }
+});
+
+test("the longest waits all start as far down in their rows, the one that's pressed too", async () => {
+  const it = open();
+  await it.tick();
+  // What was said last of a row's top is what holds.
+  const top = (el) => el.calls.findLast(([name]) => ["pt", "py"].includes(name))[1][0],
+    tops = numbers(NOW).waits.longest.map((_, i) => top(find(it.draw(), `waited-${i}`)));
+  assert.deepEqual([...new Set(tops)], [4]);
 });
 
 test("the dot a press would open is lit first, and opens as lit", async () => {

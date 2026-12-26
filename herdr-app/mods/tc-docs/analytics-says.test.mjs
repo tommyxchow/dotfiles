@@ -16,6 +16,7 @@ const {
   readSays,
   usageOn,
   usageSays,
+  waitsIn,
   waitsOn,
   waitsSay,
   whenSays,
@@ -208,4 +209,22 @@ test("when something began is a day of the week only where no other day in the l
     ["Today 9:10am", "Thursday 9:10am", "Saturday 9:10am", "December 18 9:10am"],
   );
   assert.equal(said(1, numbers(NOW, 28)), "December 24 9:10am");
+});
+
+test("only a name that waited more than once says when", () => {
+  const at = new Date(2026, 11, 24, 9, 10).getTime(),
+    span = week({
+      waits: {
+        longest: [
+          { name: "hq", from: at, minutes: 9 },
+          { name: "nav", from: at, minutes: 8 },
+          { name: "HQ", from: at - 86_400_000, minutes: 7 },
+          { name: "HQ", minutes: 5 }, // From before an update, when that wasn't kept.
+        ],
+      },
+    });
+  assert.deepEqual(
+    waitsIn(span, ({ name }) => name.toUpperCase()).map(({ began }) => began),
+    ["Thursday at 9:10am", undefined, "Wednesday at 9:10am", undefined],
+  );
 });
