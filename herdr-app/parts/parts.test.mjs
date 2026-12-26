@@ -723,6 +723,12 @@ test("lines that nearly start or end on one edge are found", () => {
     "“Two” starts 4px off the line over it, “One”",
   ]);
   assert.deepEqual(found(nearly, [line(0, "One", 2), line(1, "Two", 22, { x: 4 }), line(2, "In", 42, { x: 16 })]), []);
+  const text = { prose: true };
+  assert.deepEqual(
+    found(nearly, [line(0, "Why you have it", 2, text), line(1, "- One\n- Two", 22, { x: 6, ...text })]),
+    [],
+    "a list, whose bullet stands beside the text's edge",
+  );
   const row = (n, y, x) => [
     line(n, `Name ${n}`, y, { within: [n, `row ${n}`, "list"] }),
     line(n + 1, `${n}`, y, { x, wide: 10, within: [n + 1, `row ${n}`, "list"] }),

@@ -504,6 +504,7 @@ export function alone(leaves) {
 // one column.
 const NEAR = 3,
   APART = 6;
+const isListed = ({ leaf: { prose, says } }) => prose && /^\s*(?:[-*•]|\d+\.) /.test(says); // Its bullet has a place of its own beside the text's edge.
 const isMiddle = (a, b) => Math.abs(a.left + a.right - b.left - b.right) <= 3; // Twice how far apart their middles are.
 export function nearly(leaves) {
   const icons = leaves.filter(({ kind, ink }) => kind === "icon" && ink),
@@ -519,6 +520,7 @@ export function nearly(leaves) {
       return ["left", "right"].flatMap((side) => {
         const px = Math.abs(line[side] - over[side]);
         if (px < NEAR || px >= APART || isMiddle(line, over)) return [];
+        if (side === "left" && isListed(line) !== isListed(over)) return [];
         // A line with an icon starts where that does, so one that starts between the two is a button's words or the like.
         const [first, last] = line.left < over.left ? [line, over] : [over, line];
         if (side === "left" && isLed(last) && !isLed(first)) return [];
