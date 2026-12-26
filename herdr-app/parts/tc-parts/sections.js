@@ -134,6 +134,7 @@ import { CAP, CAP_IN, GAP, capsule, navCorner } from "./shared/nav-button.js";
 import { pageColumn, pageLine, pageRow } from "./shared/page-buttons.js";
 import { PAGES } from "./shared/pages.js";
 import { MANY, SETTLED, WAITING, manyRow, pickRow } from "./shared/pick-rows.js";
+import { APART, askedLine, cameLine, speaker } from "./shared/two-parts.js";
 import { pasted, stepList } from "./shared/request-parts.js";
 import { askIn } from "./shared/red-card.js";
 import { DONE, WHY } from "./shared/failures.js";
@@ -1290,6 +1291,30 @@ const ROWS = {
           .child(lineCounts(t, { added: "+1,204", removed: "−40" }, TEXT)),
       ],
     ]),
+    part("What you said and what came back", (t) => {
+      const at = Date.now() - 3 * 3_600_000,
+        by = { whom: "nav-flicker", app: CLAUDE, went: at },
+        two = (id, line, words, room = 380) =>
+          v_flex()
+            .w(room)
+            .gap(APART)
+            .child(speaker(t, `${id}-you`, askedLine(at - 3_600_000), { room }))
+            .child(
+              v_flex()
+                .child(speaker(t, id, line, { room }))
+                .child(div().child(pretty(words))),
+            );
+      return [
+        ["Live", two("two-1", cameLine({ ...by, stands: "live" }), SHORT.title)],
+        ["Being worked on", two("two-2", cameLine({ ...by, stands: "working" }), "Nothing has come back yet.")],
+        ["With nobody's name", two("two-3", cameLine({ stands: "answered", went: at }), SHORT.title)],
+        [
+          "Narrow",
+          two("two-4", cameLine({ ...by, stands: "working", at: Date.now(), within: "in billing" }), SHORT.title, 200),
+        ],
+        ["Long", two("two-5", cameLine({ ...by, whom: SENTENCE, stands: "live" }), SENTENCE)],
+      ];
+    }),
     part(
       "What you picked",
       (t) => {
@@ -1303,6 +1328,7 @@ const ROWS = {
                   {
                     row,
                     title: SHORT.title,
+                    did: "picked",
                     words: "The day it was sent",
                     path: "/d.md",
                     change: "Change your pick",
