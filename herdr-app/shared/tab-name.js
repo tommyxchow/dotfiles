@@ -22,12 +22,14 @@ const KEPT = 500,
   known = new Map(),
   parted = new Map();
 const afterDots = (room) => (room - textEm(DOTS)) * AFTER;
+// A tab's room is a sum of parts, which comes out up to 0.01 short of whole, and with a pixel less "Agents" lost its last letter.
+const wholePx = (px) => Math.floor(px + 0.02);
 // The name in `room` px at `size` as { all, head, fades }: the line it's cut from, what's drawn plain and the letters that go out.
 // `parts` is the letter where it parts from another tab's name, when they'd read the same. It skips there as it would in `least`, its
 // room under the pointer, so more room only shows more of its end.
 export function cutAt(name, room, size, parts = null, least = room) {
-  const ems = (px) => Math.floor(px) / (size * drawn(name)),
-    key = `${size}|${Math.floor(room)}|${Math.floor(least)}|${parts}|${name}`;
+  const ems = (px) => wholePx(px) / (size * drawn(name)),
+    key = `${size}|${wholePx(room)}|${wholePx(least)}|${parts}|${name}`;
   let is = known.get(key);
   if (!is) {
     if (known.size >= KEPT) known.clear();
@@ -76,11 +78,11 @@ function parting(name, names, room, size) {
   const seen = head + fades.slice(0, -1).join(""),
     others = names.filter((other) => other !== name && other.startsWith(seen));
   if (!others.length) return null;
-  const key = [size, Math.floor(room), name, ...others].join("\n");
+  const key = [size, wholePx(room), name, ...others].join("\n");
   let at = parted.get(key);
   if (at === undefined) {
     if (parted.size >= KEPT) parted.clear();
-    parted.set(key, (at = partOf(name, others, afterDots(Math.floor(room) / (size * drawn(name))))));
+    parted.set(key, (at = partOf(name, others, afterDots(wholePx(room) / (size * drawn(name))))));
   }
   return at;
 }

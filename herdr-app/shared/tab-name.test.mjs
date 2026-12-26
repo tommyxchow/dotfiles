@@ -5,7 +5,7 @@ import { loadMod } from "../test/fake-host.mjs";
 import { linesOf, nameSeen } from "../test/name-seen.mjs";
 
 const { textPx } = await loadMod("../shared/lines.js"),
-  { cutAt, tabName } = await loadMod("../shared/tab-name.js");
+  { cutAt, namePx, tabName } = await loadMod("../shared/tab-name.js");
 
 const whole = ({ head, fades }) => head + fades.join("");
 
@@ -113,4 +113,12 @@ test("one that skips its middle does so at rest as under the pointer, and one th
   const [whole, faded] = both(names[0], names, 110).map(nameSeen);
   assert.equal(whole, names[0]);
   assert.ok(faded !== whole && whole.startsWith(faded), faded);
+});
+
+test("a name whose room is short by what adding up is off by is still whole", () => {
+  for (const name of ["Home", "Agents", "Analytics", "Sort orders by date"]) {
+    const room = namePx(name, 13);
+    assert.equal(cutAt(name, room - 0.01, 13).head, name);
+    assert.notEqual(cutAt(name, room - 1, 13).head, name);
+  }
 });
