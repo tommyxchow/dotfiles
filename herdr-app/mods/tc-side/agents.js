@@ -1075,6 +1075,7 @@ export class AgentList {
       const it = kept("shipped", shipped.opened(t, this.work.log, nth));
       return shippedCard(t, it, {
         drawn: shipped.copyOf(it.picture, t),
+        pair: shipped.pairOf(it.sides, t),
         day: kept("day", this.day?.is ?? null),
         rocket: {
           isUp: shipped.launched(nth, t.motion.cx, this.redraw),

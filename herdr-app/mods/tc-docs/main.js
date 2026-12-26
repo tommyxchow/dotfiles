@@ -284,7 +284,7 @@ import { BUBBLE } from "./shared/comments.js";
 import { Clips } from "./clip.js";
 import { Groups, groupAt, roomOf, seatOf } from "./groups.js";
 import { sameParts } from "./same-parts.js";
-import { Pairs, fitsOver, pairRoom } from "./pairs.js";
+import { Pairs, fitsOver, pairRoom } from "./shared/pairs.js";
 import { Pictures } from "./pictures.js";
 import { DRAGGED, PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
 import { inkArea, isBeside } from "./ink.js";

@@ -184,6 +184,7 @@ import {
   SectionLinks,
   CodeButtons,
 } from "./shared/page.js";
+import { COVERED, PlainPairs } from "./shared/pairs.js";
 import { atMost } from "./shared/at-most.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { imageCopier, pictureIn, sameSize, waits } from "./shared/doc-images.js";
@@ -512,6 +513,7 @@ const keeps = new KeepTyping("tc-files"); // What's typed stays through a reload
 export default class Files extends View {
   init(_props, cx) {
     this.motion = new Motion();
+    this.pairs = new PlainPairs();
     this.waits = { tree: new Waits(), matches: new Waits(), file: new Waits(), results: new Waits() };
     this.still = new HeldList();
     this.saved = new Map();
@@ -1898,7 +1900,11 @@ export default class Files extends View {
       page.images.set(block.src, more);
       if (((!there || was.size) && sameSize(was.size, more.size)) || this.page !== page) return;
       // Drawn again, and not forgotten: Herdr says how tall a piece is only when that changes.
-      page.blocks.forEach((b, i) => b.src === block.src && this.drawnAt?.pieces.delete(i + 1));
+      page.blocks.forEach((b, i) => {
+        if (b.src !== block.src) return;
+        this.drawnAt?.pieces.delete(i + 1);
+        if (b.side) this.drawnAt?.pieces.delete(i + 1 - b.nth); // Where both are drawn (pairs.js).
+      });
     };
     let now = asked;
     // Another machine's pictures can't be read from here.
@@ -1996,8 +2002,11 @@ export default class Files extends View {
               ),
           ),
         );
-    const piece = (block, i) =>
-      drawPiece(t, `${file.abs}|${i}`, page.blocks, i, across, {
+    const piece = (block, i) => {
+      const pair = this.pairs.inPage(t, file.abs, page.blocks, i, across, (b) => this.picture(b, cx));
+      if (pair === COVERED) return div();
+      return drawPiece(t, `${file.abs}|${i}`, page.blocks, i, across, {
+        group: pair,
         onLink: (url, cx) => this.followLink(url, cx),
         linkSays: this.linkSays(t),
         picture: (b) => this.picture(b, cx),
@@ -2006,6 +2015,7 @@ export default class Files extends View {
         picks: chooses(`${file.abs}|${i}`, true),
         code: block.kind === "code" ? this.codeButtons.at(file.abs, block) : null,
       });
+    };
     return div()
       .flex_1()
       .min_h(0)

@@ -7,14 +7,17 @@
 
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { Presses } from "./shared/edges.js";
-import { textPx } from "./shared/lines.js";
-import { LINE_TALL, TEXT, lookOf, raised, shortCorner } from "./shared/look.js";
-import { literal } from "./shared/markdown.js";
-import { captionOf, copyable, imageBox, pictureBlock, within } from "./shared/page.js";
-import { isStill, loadedIn } from "./shared/motion.js";
-import { curly, exactly } from "./shared/quotes.js";
-import { RowViews } from "./shared/row-views.js";
+import { showFile } from "./ask-picture.js";
+import { forTheme } from "./doc-images.js";
+import { Presses } from "./edges.js";
+import { textPx } from "./lines.js";
+import { LINE_TALL, TEXT, lookOf, raised, shortCorner } from "./look.js";
+import { literal } from "./markdown.js";
+import { captionOf, copyable, imageBox, pictureBlock, within } from "./page.js";
+import { isStill, loadedIn } from "./motion.js";
+import { curly, exactly } from "./quotes.js";
+import { RowViews } from "./row-views.js";
+import { enlargeSign } from "./saved-picture.js";
 
 const GOES = { duration: 200, easing: "ease-out" };
 const HANDLE = 40, // As the arrows of a group.
@@ -40,9 +43,24 @@ export function fitsOver(group, of) {
   return !a.size || !b.size || Math.abs((a.size.width * b.size.height) / (a.size.height * b.size.width) - 1) < 0.01;
 }
 
+// The before and after a page's block is one of, as { first, all, names, sides }, or null. `key` is the page's own.
+export function pairAt(blocks, index, key) {
+  const { nth, side } = blocks[index],
+    first = index - nth;
+  return side
+    ? {
+        first,
+        all: [first, first + 1],
+        names: new Map([[first, `${key}|${first}|${blocks[first].src}`]]),
+        sides: [blocks[first].side, blocks[first + 1].side],
+      }
+    : null;
+}
+// The larger of two sizes, or null while none is known.
+const larger = (sizes) => sizes.reduce((most, one) => (one && !(most?.width >= one.width) ? one : most), null);
 // The room of the larger one alone, and how big it's drawn in there.
 export function pairRoom(sizes, across) {
-  const size = sizes.reduce((most, one) => (one && !(most?.width >= one.width) ? one : most), null),
+  const size = larger(sizes),
     box = imageBox(size, across),
     shown = size
       ? within(size, box.wide - 2, Infinity)
@@ -333,3 +351,79 @@ export class Pairs {
       );
   }
 }
+
+// The same where a picture has nothing but a press that enlarges it: in a row, on a card, and on a page of Files or Changes. It has no view of
+// its own, since what it's in is a small one already, or is drawn again only while the line is dragged.
+const none = (_cx) => {};
+export class PlainPairs extends Pairs {
+  constructor() {
+    super((press) => press());
+    this.views.part = (t, _key, draw) => draw(t);
+  }
+  plain(t, { doc, group, room, column, picture, opens = null }) {
+    const now = (i) => forTheme(picture(i), t);
+    return this.parts(t, {
+      doc,
+      group,
+      room,
+      column,
+      picture: now,
+      came: () => true,
+      away: false,
+      framed: Object.assign((t, el, i, { over }) => framed(t, over, el, opens && ((cx) => opens(i, cx))), {
+        ask: none,
+      }),
+      pinned: (_t, el) => el,
+      rest: none,
+      open: none,
+      words: () => ({}),
+    });
+  }
+  // One by itself, `wide` and `high` at most. `pictures` are the two as a copier gives them, each with its `file`, undefined while it's read.
+  // `ahead(cx)` runs before one is enlarged, like closing the card this is in.
+  one(t, id, pictures, { wide, high, ahead = none }) {
+    const group = { first: 0, all: [0, 1], names: new Map([[0, id]]), sides: SIDES },
+      size = larger(pictures.map((one) => one?.size)),
+      shown = size ? within(size, wide - 2, high - 2) : { wide: wide - 2, high: high - 2 };
+    return this.plain(t, {
+      doc: { key: id, blocks: [] },
+      group,
+      room: { wide: shown.wide + 2, out: 0, high: shown.high + 2, shown },
+      column: wide,
+      picture: (i) => pictures[i] ?? { loading: true },
+      opens: (i, cx) => {
+        ahead(cx);
+        const { file, path, light, size } = pictures[i];
+        showFile({ file, drawn: { path, light, size }, alt: SIDES[i] });
+      },
+    }).stage();
+  }
+  // What drawPiece takes as `group` for a page's block: a pair where its first picture is, COVERED where its second is, and null for any other.
+  inPage(t, key, blocks, index, across, pictureOf) {
+    const group = pairAt(blocks, index, key),
+      picture = (i) => pictureOf(blocks[i]);
+    if (!group || !fitsOver(group, picture)) return null;
+    if (index !== group.first) return COVERED;
+    const sizes = group.all.map((i) => picture(i).size);
+    return this.plain(t, {
+      doc: { key, blocks },
+      group,
+      room: pairRoom(sizes, across),
+      column: across.column,
+      picture,
+    });
+  }
+}
+export const COVERED = Symbol("under the picture beside it");
+const SIDES = ["Before", "After"];
+const framed = (t, over, el, opens) => {
+  const id = `${over}-frame`;
+  return div()
+    .id(id)
+    .relative()
+    .flex_none()
+    .on_hover(t.motion?.hovering?.(id) ?? none)
+    .when(Boolean(opens), (el) => el.on_click((_e, cx) => cx.stop_propagation())) // Or a press on it would fold the row it's in.
+    .child(el)
+    .children(opens ? [enlargeSign(t, id, false, opens).on_mouse_down("left", (_e, cx) => cx.stop_propagation())] : []);
+};

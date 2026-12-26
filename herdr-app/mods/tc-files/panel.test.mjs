@@ -1294,6 +1294,26 @@ test("a picture's piece is drawn again when its size turns out to be another, an
   assert.equal(await again("none.svg"), true, "one with no size shows it only once it's there");
 });
 
+test("a before and an after on one line lie over each other, and the second has no place of its own", async () => {
+  const dir = tempFolder("tc-files-pair-").replaceAll("\\", "/"),
+    png = Buffer.alloc(41);
+  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  png.writeUInt32BE(1280, 16);
+  png.writeUInt32BE(720, 20);
+  for (const side of ["b", "a"]) writeFileSync(join(dir, `${side}.png`), png);
+  const { panel, run, draw } = await docPanel({
+    [`${dir}/a.md`]: "# One\n\n![Before: it jumped](b.png) ![After: it's still](a.png)\n",
+  });
+  host.state.appHome = `${dir}/app`;
+  await run((cx) => panel.show({ abs: `${dir}/a.md`, path: "a.md" }, cx));
+  for (const block of panel.page.blocks.filter(({ src }) => src)) await run((cx) => panel.picture(block, cx));
+  const page = draw(),
+    pairs = findAll(page, ({ elementId }) => /^pair-(?!before|line|handle|name).*\|0$/.test(elementId)),
+    pictures = (node) => findAll(node, (n) => n.kind === "image").length;
+  assert.deepEqual(pairs.map(pictures), [2]);
+  assert.equal(pictures(page), 2, "and neither is drawn again under it");
+});
+
 test("what a check says stands under its line, goes while you type, and nothing runs on a key", async () => {
   const filler = Array.from({ length: 30 }, (_, i) => `let a${i};`).join("\n"),
     before = `${filler}\n  most = 1;\n${filler}\n`,

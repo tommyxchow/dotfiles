@@ -21,7 +21,8 @@ import { textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, isDark, lookOf, mix } from "./shared/look.js";
 import { isStill, lights } from "./shared/motion.js";
 import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
-import { PICTURE } from "./shared/request-links.js";
+import { PlainPairs, fitsOver } from "./shared/pairs.js";
+import { PICTURE, beforeAfter } from "./shared/request-links.js";
 import { enlarges } from "./shared/saved-picture.js";
 import { shippedOn } from "./shared/shipped.js";
 import { ASKED, ELSE } from "./shared/stories.js";
@@ -39,7 +40,8 @@ const MOST = 4;
 const REACH = 6,
   PAD = 5,
   LINE = 19;
-const PICTURE_HIGH = 150; // About four rows, so a tall one still leaves the words in sight.
+const PICTURE_HIGH = 150, // About four rows, so a tall one still leaves the words in sight.
+  PAIR_HIGH = Math.round((ROOM * 9) / 16) + 2; // Two of a window reach from edge to edge, since they're there to be compared.
 
 // ---- what it says, with nothing drawn
 
@@ -121,7 +123,7 @@ const LOOKED = "shipped.looked", // localStorage: when the card was last opened.
   AGAIN_MS = 60_000; // How often a picture that wasn't there is looked for again.
 export class WhatShipped {
   constructor() {
-    this.pictures = new AskCopies(COPIES, copy, { high: 2 * PICTURE_HIGH, wide: 2 * ROOM });
+    this.pictures = new AskCopies(COPIES, copy, { high: 2 * PAIR_HIGH, wide: 2 * ROOM });
     this.look = { nth: null, since: null, at: Number(localStorage.getItem(LOOKED)) || null };
     this.rocket = { nth: null, isUp: false };
     this.of = null; // What `day` was worked out from.
@@ -142,10 +144,20 @@ export class WhatShipped {
     const copy = picture && this.pictures.of(picture, t);
     return copy?.path && copy.size && !copy.gone ? copy : null;
   }
+  // The copies of a before and an after that can lie over each other, or null.
+  pairOf(sides, t) {
+    const both = sides?.map((one) => this.copyOf(one, t)) ?? [];
+    return both.length && both.every(Boolean) && fitsOver({ sides: true, all: [0, 1] }, (i) => both[i])
+      ? both.map((copy, i) => ({ ...copy, file: sides[i].file }))
+      : null;
+  }
   // By the timer, and never in a draw. `nth` is which opening of the card is up, or null.
   tick(log, nth, cx) {
     const { mine } = this.day(log),
-      wants = mine.filter(pictureIn).slice(0, MOST).map(pictureOf),
+      wants = mine
+        .filter(pictureIn)
+        .slice(0, MOST)
+        .flatMap((one) => sidesOf(one) ?? [pictureOf(one)]),
       key = [Math.floor(Date.now() / AGAIN_MS), ...wants.map(({ file, at }) => `${file} ${at}`)].join();
     if (key !== this.pictured) {
       this.pictured = key;
@@ -166,6 +178,7 @@ export class WhatShipped {
       ...cardOf(day, lead),
       places: day.places,
       picture: lead && pictureOf(lead),
+      sides: lead && sidesOf(lead),
       since: this.look.nth === nth ? this.look.since : this.look.at,
     };
   }
@@ -184,7 +197,9 @@ export class WhatShipped {
   }
 }
 const pictureIn = ({ links }) => links.find((link) => PICTURE.test(link)),
-  pictureOf = (one) => ({ file: fileOf(pictureIn(one)), at: one.at });
+  pictureOf = (one, link = pictureIn(one)) => ({ file: fileOf(link), at: one.at }),
+  // Its before and its after, where it came with both.
+  sidesOf = (one) => beforeAfter(one.links)?.map((link) => pictureOf(one, link)) ?? null;
 
 // `all` is for one that has every project's things, as the card has, whichever project the pages are on.
 const ON_HOME = { command: "tc-docs.page=home", all: true };
@@ -232,6 +247,7 @@ function reward(t, { isUp, again }) {
         .child(drawnRows(ROCKET, (color) => (isDark(t) ? color : mix(color, t.foreground, 0.25)))),
     );
 }
+const pairs = new PlainPairs();
 function pictured(t, { file }, { path, light, size }, close) {
   const { corner, line } = lookOf(t),
     scale = Math.min(1, (ROOM - 2) / size.width, PICTURE_HIGH / size.height),
@@ -262,12 +278,12 @@ function pictured(t, { file }, { path, light, size }, close) {
   );
 }
 
-// The first is what `opened` gave. `drawn` is its picture's copy for the theme on now, `rocket` what `reward` takes, and `go(cx, how)` closes the
+// The first is what `opened` gave. `drawn` is its picture's copy for the theme on now, `pair` those of its before and after, `rocket` what `reward` takes, and `go(cx, how)` closes the
 // card and goes there: { command } or { open }.
 export function shippedCard(
   t,
   { says, count, yours, unshown, also, rest, places, picture, since },
-  { day = null, rocket = null, drawn = null, go },
+  { day = null, rocket = null, drawn = null, pair = null, go },
 ) {
   const all = [...yours, ...also],
     usual = usualIn(
@@ -361,7 +377,16 @@ export function shippedCard(
               row(false)(one),
               i === 0 &&
                 drawn &&
-                pictured(t, picture, drawn, (cx) => go(cx, null))
+                (pair
+                  ? h_flex().child(
+                      pairs.one(t, "shipped-pair", pair, {
+                        wide: ROOM,
+                        high: PAIR_HIGH,
+                        ahead: (cx) => go(cx, null),
+                      }),
+                    )
+                  : pictured(t, picture, drawn, (cx) => go(cx, null))
+                )
                   .pt(2)
                   .pb(PAD + 2),
             ])

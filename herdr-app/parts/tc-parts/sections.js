@@ -48,7 +48,7 @@ import { Clips } from "./docs/clip.js";
 import { Groups, groupAt, roomOf } from "./docs/groups.js";
 import { whatChanged } from "./docs/was.js";
 import { goneMarks, gonePart, labelOf, marksIn, notes, notesOf, overMarks, shownAs } from "./docs/was-view.js";
-import { Pairs, pairRoom } from "./docs/pairs.js";
+import { Pairs, PlainPairs, pairRoom } from "./shared/pairs.js";
 import { Pictures } from "./docs/pictures.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
 import { Inbox } from "./side/inbox.js";
@@ -175,6 +175,12 @@ import { tookLine } from "./shared/took-view.js";
 import { WORK_STATES, headColor, rowMark, stateMark, stateName, stepState } from "./shared/work-states.js";
 import { pretty } from "./shared/pretty.js";
 
+// How the sidebar's face was and is, as two pictures of the same size.
+const WAS_AND_IS = ["needs-dark", "settled-dark"].map((name) => ({
+  file: "",
+  path: `mods/tc-docs/light-${name}.svg`,
+  size: { width: 1600, height: 900 },
+}));
 // A group's pictures, out of the pictures of the window's light: three wide ones and a tall one.
 const SKIES = [
   ["calm-dark", 1600, 900, "The light while nothing needs you"],
@@ -2348,6 +2354,14 @@ const QUESTIONS = {
         ),
       ],
     ]),
+    part(
+      "A before and an after that came with a request",
+      (t, v) => [
+        ["", v.made.one(t, "sample", WAS_AND_IS, { wide: 420, high: 240 })],
+        ["Still reading them, so still loading", v.made.one(t, "sample-reads", [], { wide: 420, high: 240 })],
+      ],
+      { make: () => new PlainPairs() },
+    ),
     part("Shipped", (t) => [
       [
         "",
@@ -2867,11 +2881,9 @@ const LIGHT = {
           // Each sample is a view already, and Herdr stops one that makes more of them as it draws.
           pairs: Object.assign(new Pairs(none), { views: { part: (t, _key, draw) => draw(t) } }),
           frames: new Pictures(cx, none),
-          pictures: ["needs-dark", "settled-dark"].map((name) => ({
-            path: `mods/tc-docs/light-${name}.svg`,
-            size: { width: 1600, height: 900 },
-          })),
+          pictures: WAS_AND_IS,
         }),
+        not: { over: "only its handle lights up, as every button does", off: "it's never off" },
       },
     ),
     part(

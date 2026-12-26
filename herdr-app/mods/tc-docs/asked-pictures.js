@@ -4,6 +4,7 @@
 import { fileOf } from "./shared/activity-view.js";
 import { forTheme, imageCopier } from "./shared/doc-images.js";
 import { lookOf } from "./shared/look.js";
+import { PlainPairs, fitsOver } from "./shared/pairs.js";
 import { drawn, opens } from "./shared/saved-picture.js";
 import { div } from "gpui-kit";
 
@@ -34,6 +35,19 @@ export function pictureOf(link, cx) {
 }
 // Forgotten as its row unfolds, so each look has it as it is by then, and one that folds away keeps it till it's gone.
 export const forget = (link) => known.delete(link);
+
+// A before and an after that came with a request, over each other with a line to drag. `found` are both as `pictureOf` gives them.
+export const PAIR = { wide: 420, high: 240 };
+const pairs = new PlainPairs();
+export const isPair = (found) =>
+  fitsOver({ sides: true, all: [0, 1] }, (i) => (found[i] === undefined ? { loading: true } : (found[i] ?? {})));
+export const pairOf = (t, id, links, found, wide) =>
+  pairs.one(
+    t,
+    id,
+    found.map((picture, i) => picture && { ...picture, file: fileOf(links[i]) }),
+    { ...PAIR, wide: Math.min(wide, PAIR.wide) },
+  );
 
 // The top of one, which has what it's of, with a press that opens all of it big. Its room is there while it's read and stays the same for a
 // flat one, which stands in its middle, so nothing moves.

@@ -13,7 +13,7 @@ import { isWorkedOn } from "./shared/at-work.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { capital } from "./shared/decision.js";
 import { linkTip } from "./shared/link-says.js";
-import { PICTURE, linkLabels } from "./shared/request-links.js";
+import { PICTURE, beforeAfter, linkLabels } from "./shared/request-links.js";
 import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
 import { ROW, TEXT } from "./shared/look.js";
@@ -40,7 +40,7 @@ import { APART, askedLine, cameLine, lineSays, saidAt, speaker } from "./shared/
 import { shortDay } from "./shared/usage.js";
 import { stateName } from "./shared/work-states.js";
 import { dressedAs, wornIn } from "./shared/who.js";
-import { PEEK, forget, peek, pictureOf } from "./asked-pictures.js";
+import { PAIR, PEEK, forget, isPair, pairOf, peek, pictureOf } from "./asked-pictures.js";
 import { docLink } from "./docs.js";
 import { goTo } from "./home-parts.js";
 import { LEAD } from "./home-style.js";
@@ -554,7 +554,7 @@ export function oneOf(
       );
     const own = its && !isHq(its) ? its : null; // HQ keeps this list, and has nothing more to say about it.
     const to = links.flatMap((link, i) => {
-      if (link === shown) return []; // It's in sight.
+      if (shown.includes(link)) return []; // It's in sight.
       const name = `${id}-link-${i}`,
         says = linkTip(t, link),
         opens = !ask.did || mayOpen(link), // The same as while it needed you.
@@ -661,12 +661,18 @@ export function oneOf(
         ...(ask.copy ? [pasted(t, id, ask.copy, { tall: LINE }).max_w(READS)] : []),
       ];
     const picture = links.find((link) => PICTURE.test(link)),
-      found = picture && pictureOf(picture, drawing),
-      shown = found === null ? undefined : picture, // One that can't be drawn keeps its button.
-      beside = Boolean(shown) && words - PEEK - BESIDE >= READS_LEAST,
-      room = beside ? words - PEEK - BESIDE : words,
+      both = beforeAfter(links),
+      sides = both?.map((link) => pictureOf(link, drawing)),
+      isBoth = Boolean(sides) && isPair(sides),
+      found = picture && !isBoth && pictureOf(picture, drawing),
+      shown = isBoth ? both : found === null || !picture ? [] : [picture], // One that can't be drawn keeps its button.
+      seenPx = isBoth ? PAIR.wide : PEEK,
+      beside = shown.length > 0 && words - seenPx - BESIDE >= READS_LEAST,
+      room = beside ? words - seenPx - BESIDE : words,
       all = gone ? [] : buttons(shown),
-      see = shown && peek(t, `${id}-picture`, shown, found);
+      see = isBoth
+        ? pairOf(t, `${id}-pair`, both, sides, words)
+        : shown.length > 0 && peek(t, `${id}-picture`, picture, found);
     return [
       v_flex().pt(6).child(yours()),
       h_flex()
