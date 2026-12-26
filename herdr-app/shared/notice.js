@@ -56,20 +56,18 @@ export function trouble(t, text, way = null) {
         .child(way),
   );
 }
+// The sign by itself, for a line made of pieces.
+export function failSign(t) {
+  const [icon, color] = markOf({ level: "error" });
+  return svg(icon).size(ICON).flex_none().text_color(color(t));
+}
 // The sign of what failed before `words`, level with their first line, which is `line` tall.
 const GAP = 8;
 export function withSign(t, words, line = 20) {
-  const [icon, color] = markOf({ level: "error" });
   return h_flex()
     .items_start()
     .gap(GAP)
-    .child(
-      svg(icon)
-        .size(ICON)
-        .mt((line - ICON) / 2)
-        .flex_none()
-        .text_color(color(t)),
-    )
+    .child(failSign(t).mt((line - ICON) / 2))
     .child(div().flex_1().min_w(0).child(words));
 }
 

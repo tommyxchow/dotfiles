@@ -22,6 +22,7 @@ import { goingTo, named, namedLines, programAt } from "./session-line.js";
 import { bar } from "./skeleton.js";
 import { tipOn } from "./tip.js";
 import { Waits } from "./waits.js";
+import { failSign } from "./notice.js";
 import { pretty } from "./pretty.js";
 import { called } from "./hq.js";
 
@@ -34,10 +35,12 @@ const whoIn = (id, { to }, linked) =>
   !to?.address ? [] : [linked ? goingTo(id, to.name, to.address) : { name: to.name, app: programAt(to.address) }];
 // "Nobody's on it · CI failed on Windows, on main", in the pieces of one line. Who has it leads, since the end is what gets cut.
 // `what` is said in place of what failed, where the row's own words are that.
-export const failureLine = (t, failure, has = whoHas(failure), what = placed(failure)) =>
-  named(t, `${has.says} · ${what}`, whoIn("", has, false)).map((el) =>
-    has.failed ? el.text_color(t.error_words) : el,
-  );
+export const failureLine = (t, failure, has = whoHas(failure), what = placed(failure)) => [
+  ...(has.failed ? [failSign(t).mr(6)] : []),
+  ...named(t, `${has.says} · ${what}`, whoIn("", has, false)).map((el) =>
+    has.failed ? el.text_color(t.foreground) : el,
+  ),
+];
 const placed = (failure) => [whatFailed(failure), inProject(failure.repo, true)].filter(Boolean).join(" ");
 
 // Where Fix it sends it, for its tooltip, since that's not the same each time.

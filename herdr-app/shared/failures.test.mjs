@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, text, theme } from "../test/fake-host.mjs";
+import { host, loadMod, style, text, theme } from "../test/fake-host.mjs";
 
 const {
   anyFixing,
@@ -146,6 +146,13 @@ test("one that couldn't be sent says why, and can be pressed again", async () =>
   host.state.terminals[0].status = "done";
   await fixIt(it, cx);
   assert.match(whoHas(it).says, /^Couldn't give it to Nav: ./);
+  const { failureLine } = await loadMod("../shared/failure-view.js"),
+    [sign, ...words] = failureLine(theme(), it);
+  assert.equal(style(sign, "text_color"), theme().error, "a red sign says it failed");
+  assert.ok(
+    words.every((el) => style(el, "text_color") !== theme().error_words),
+    "and its words aren't red",
+  );
   assert.equal(whoHas(it).can, true);
 });
 
