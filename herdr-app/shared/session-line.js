@@ -7,6 +7,7 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { terminals } from "./one-read.js";
 import { appIcon } from "./app-icon.js";
+import { hasMark } from "./program-mark.js";
 import { goToSession } from "./doc-session.js";
 import { called } from "./hq.js";
 import { textEm, textPx } from "./lines.js";
@@ -19,7 +20,7 @@ import { dressedAs } from "./who.js";
 // Between a session's harness and its name, about a space, so the two read as one thing.
 export const NAME_GAP = 4;
 // What an icon adds to a line, to fit it by.
-export const iconPx = (app) => (app?.icon ? ICON + NAME_GAP : 0);
+export const iconPx = (app) => (hasMark(app) ? ICON + NAME_GAP : 0);
 
 // The program of the session at an address, or null where that isn't an agent's.
 export function programAt(address) {
@@ -44,7 +45,7 @@ function found(words, name) {
 // The words in pieces, { text, app }, each name a piece of its own.
 export function pieces(words, who) {
   const at = who
-      .filter(({ name, app, link }) => name && (app?.icon || (app && link)))
+      .filter(({ name, app, link }) => name && (hasMark(app) || (app && link)))
       .map((one) => ({ ...one, at: found(words, one.name) }))
       .filter((one) => one.at >= 0)
       .sort((a, b) => a.at - b.at),
@@ -97,12 +98,12 @@ export function named(t, words, who) {
     ...all
       .slice(0, last)
       .flatMap(({ text, app, link }) => [
-        ...(app?.icon ? [icon(t, app)] : []),
+        ...(hasMark(app) ? [icon(t, app)] : []),
         link
           ? linked(t, text, link).flex_none().whitespace_nowrap()
           : (text.length > LONG ? div().min_w(0).truncate() : div().flex_none().whitespace_nowrap()).child(kept(text)),
       ]),
-    ...(at.app.icon ? [icon(t, at.app)] : []),
+    ...(hasMark(at.app) ? [icon(t, at.app)] : []),
     ...(at.link
       ? [linked(t, at.text, at.link).truncate(), div().min_w(0).truncate().child(kept(rest))]
       : [
@@ -142,7 +143,7 @@ export function namedLines(t, words, who) {
         ? h_flex()
             .max_w("100%")
             .items_center()
-            .children(app.icon ? [icon(t, app)] : [])
+            .children(hasMark(app) ? [icon(t, app)] : [])
             .children(
               link
                 ? [linked(t, text, link), div().flex_none().child(after)]

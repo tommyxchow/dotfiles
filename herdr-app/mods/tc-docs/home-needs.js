@@ -18,6 +18,7 @@ import { ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leavePx, leaveWords } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { DRIFT, NO_FILL, PICK, checkOver, lifted, lightsWords, lit } from "./shared/motion.js";
+import { hasMark } from "./shared/program-mark.js";
 import { pretty } from "./shared/pretty.js";
 import { askIn, cardsUnder } from "./shared/red-card.js";
 import { tipOn } from "./shared/tip.js";
@@ -319,7 +320,7 @@ function card(
   const told = item.pick ? item : still, // What's recommended, where that's one thing.
     toldSays = told?.pick ? `${advised(told)}: ${sentence(told)}` : "";
   // Made anew for each place it's drawn, since a card that folds draws its line and what's under it at once, and Herdr takes an element once.
-  const hasIcon = Boolean(item.from && item.app?.icon),
+  const hasIcon = Boolean(item.from) && hasMark(item.app),
     icon = (at) => (hasIcon ? harnessIcon(t, `${name}${at}`, item.app, item.runs) : []),
     place = placeOf(item.project),
     failed = answer?.failed, // Why an answer didn't go, which matters more than what's recommended.

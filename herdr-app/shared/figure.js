@@ -5,9 +5,10 @@
 // To change it: DOZES is how long until it falls asleep and TOOLS what it holds at each step. A pose is a drawing in tc-docs, as in CHARACTERS.
 
 import { div, image, svg } from "gpui-kit";
+import { ANIMALS, animal, over, signBeside } from "./animals.js";
 import { HEAD, holiday } from "./holidays.js";
 import { CLAUDE_INK } from "./program-mark.js";
-import { HQ_WEARS, THINGS } from "./worn.js";
+import { HQ_WEARS, isAnimal } from "./worn.js";
 
 const DOZES = 5 * 60_000,
   RESTS = new Set(["idle", "shipped"]);
@@ -16,10 +17,10 @@ const DOZES = 5 * 60_000,
 // shown at one size, which is also how big its grid is, so its edges are on whole pixels: 30, or 36 for the parade's. `tinted`
 // ones are drawn in the color of the words, as their icon is, and what's behind them shows in their `face`, which is where that is as it stands and
 // as it lies, in 30ths. `head` is how far down its 24px square its head starts, `low` how much lower
-// it lies asleep, `own` the things of worn.js's that have a drawing for it alone, and `fits` moves what it wears, by its drawing, from where it sits on Claude's
-// (holidays.js), and with `things` the rest of those, by { left, top }.
+// it lies asleep, `capLifts` how much higher than on Claude's its head has HQ's cap, in 24ths, and `fits` moves the day's hat, by its drawing, from where it
+// sits on Claude's (holidays.js).
 export const CHARACTERS = {
-  "icons/claude.svg": { art: "claude", head: 5, low: 3, own: new Set([...THINGS, HQ_WEARS]) },
+  "icons/claude.svg": { art: "claude", head: 5, low: 3 },
   "icons/opencode.svg": {
     art: "opencode",
     tinted: true,
@@ -27,21 +28,7 @@ export const CHARACTERS = {
     slim: 2,
     head: 2,
     low: 5,
-    own: new Set(["glasses", "shades", "mask", "goggles", "patch"]), // On its face, which is a square where Claude has two eyes.
-    things: {
-      headphones: { top: -3 },
-      bandana: { top: -4 },
-      flower: { left: 1, top: -2 },
-      plume: { left: 1, top: -4 },
-      puff: { left: 1, top: -3 },
-      spikes: { top: -4 },
-      scarf: { top: 1 },
-      cape: { top: 1 },
-      sweater: { top: 1 },
-      bowtie: { top: 1 },
-      ruff: { top: 1 },
-      [HQ_WEARS]: { top: -25 / 6 }, // 5 of the 36 it's drawn on.
-    },
+    capLifts: 10 / 3, // 5 of the 36 it's drawn on.
     // It has no arm to hold the lantern with until it cheers, and its beak goes inside its face.
     fits: {
       lantern: { left: 2, cheering: { left: 0.5 } },
@@ -50,6 +37,12 @@ export const CHARACTERS = {
     },
   },
 };
+// What an agent is drawn as: its animal, whatever program it runs, or its program's own figure for HQ, which is none, and for one past the last animal. Null
+// for one with neither, which is its program's icon.
+export const bodyOf = ({ app = null, wears = null }) =>
+  isAnimal(wears) ? { animal: wears, slim: -3 } : (CHARACTERS[app?.icon] ?? null);
+// Where the sign of one that needs you is, at its shoulder in px: clear of an arm that `waves`, and of a tail.
+export const signAt = (who, waves = false) => (who?.animal ? signBeside(who.animal) : waves ? -15 : -11);
 export const drawing = (t, { art, tinted }, name, size) =>
   svg(`mods/tc-docs/${art}-${name}.svg`)
     .text_color(tinted ? t.foreground : CLAUDE_INK)
@@ -71,8 +64,9 @@ const TOOL_UP = 4,
 export const toolOf = ({ steps = null, hq = false }) =>
   hq ? "hq" : (steps?.find(({ at }) => at === "now")?.id ?? null);
 // That tool, where its hand is.
-export const inHand = (tool, { slim = 0 }, size) => ({
-  left: (-slim * size) / 24,
+// An animal has its box before its paws, or the two are one brown lump.
+export const inHand = (tool, { slim = 0, animal: is }, size) => ({
+  left: ((is && TOOLS[tool] === "box" ? 17 : -slim) * size) / 24,
   top: (-TOOL_UP * size) / 24,
   el: image(`mods/tc-docs/tool-${TOOLS[tool]}.svg`)
     .w(1.5 * size)
@@ -100,10 +94,11 @@ const placedOn = (who, one, thing) => ({
 // How far it comes up over its own square, in px, or less than none when it's lower: its head, what it wears `on` a day, or what it holds on the
 // steps that can be under a card's picture. It's one number for all of those, so a card stays as tall when its agent walks on.
 export function reaches({ app, wears = null }, size, on = holiday()) {
-  const who = CHARACTERS[app?.icon];
+  const who = bodyOf({ app, wears });
   if (!who) return 0;
+  if (who.animal) return Math.max((-POINTER_TOP * size) / 24, (over(who.animal, on) * size) / 30);
   const tops = (on?.wears ?? []).map((one) => placedOn(who, one, wears).top + who.head - HEAD);
-  if (wears === HQ_WEARS) tops.push((who.things?.[HQ_WEARS]?.top ?? 0) * GRID);
+  if (wears === HQ_WEARS) tops.push(-(who.capLifts ?? 0));
   return (-Math.min(who.head, POINTER_TOP, ...tops) * size) / 24;
 }
 
@@ -115,33 +110,21 @@ export const overhead = (size, on = holiday()) =>
       (TOOL_UP * size) / 24,
       on ? 8 : 6,
       ...Object.keys(CHARACTERS).map((icon) => reaches({ app: { icon } }, size, on)),
+      ...Object.keys(ANIMALS).map((wears) => reaches({ app: null, wears }, size, on)),
     ),
   );
 
-// Its own thing is drawn on the whole of its square. It lies a hair lower than what's placed on it does, so this is still on whole pixels there.
-// It ends where its feet do, or a scarf would hang through the floor under one that's asleep.
-const FIRST = CHARACTERS["icons/claude.svg"].art,
-  GRID = 24 / 30; // Its own things are moved by whole pixels of the 30 it's shown at.
-function ownThing({ art, own, head, things = {} }, thing) {
-  if (!thing) return [];
-  const { left = 0, top = 0 } = (!own.has(thing) && things[thing]) || {},
-    at = { left: left * GRID, top: top * GRID + HEAD - head }; // Drawn where it goes, so it isn't moved by where a head starts.
-  return [
-    {
-      art: `${own.has(thing) ? art : FIRST}-wears-${thing}`,
-      w: 24,
-      h: 24,
-      ...at,
-      ends: 20,
-      asleep: { top: at.top + 0.2 },
-    },
-  ];
-}
-// One of its poses, or how it `stands`, which `body` draws, with what it wears `today` over and behind it, and its own `thing` under that. A ghost's
-// sheet hides that one, but for HQ's cap, which goes on over it, and it puts both arms up where another waves.
+// HQ's cap is one drawing for both, on the whole of its square. It lies a hair lower than what's placed on it does, so this is still on whole pixels there.
+const capOf = ({ head, capLifts = 0 }) => {
+  const top = HEAD - head - capLifts; // Drawn where it goes, so it isn't moved by where a head starts.
+  return { art: `claude-wears-${HQ_WEARS}`, w: 24, h: 24, left: 0, top, ends: 20, asleep: { top: top + 0.2 } };
+};
+// One of its poses, or how it `stands`, which `body` draws, with what it wears `today` over and behind it, and HQ's cap under that, where that's its `thing`. The cap
+// goes on over a ghost's sheet too, and a ghost puts both arms up where another waves.
 export function dressed(t, who, name, body, size, today, thing) {
+  if (who.animal) return animal(who.animal, name, size, today);
   const { is } = today ?? {},
-    wears = [...(is && thing !== HQ_WEARS ? [] : ownThing(who, thing)), ...(today?.wears ?? [])],
+    wears = [...(thing === HQ_WEARS ? [capOf(who)] : []), ...(today?.wears ?? [])],
     lies = name === "nap" || name === "peek",
     armsUp = name === "cheer" || name === "waves",
     pose = name === "stands" ? "" : `-${is && armsUp ? "cheer" : name}`,

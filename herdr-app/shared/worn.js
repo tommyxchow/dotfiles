@@ -1,37 +1,37 @@
-// Who's who: every agent is one of these characters for as long as it exists, with a name of its own and the one thing that one always wears, so
-// the one with the scarf is always Wolf. The sidebar says who is who (tc-side/agents.js), figure.js draws it and who.js has its name.
-// No Herdr imports, so Node can test it.
+// Who's who: every agent is one of these animals for as long as it exists, whatever program or model it runs. The sidebar says who is who
+// (tc-side/agents.js), animals.js draws it and who.js has its name. No Herdr imports, so Node can test it.
 //
-// To change it: a character is its name and its thing in CREW, and a drawing of that in tc-docs, like claude-wears-scarf.svg, on the square the
-// standing Claude is drawn on. OpenCode wears the same one moved (figure.js), or its own where it sits on the face. It has to read at that size with a hat and a
-// tool, which leave its left side free. None is red or amber: those say how an agent is doing. A name is an animal everyone
-// knows, easy to say and type as one word, and no two sound or look alike. It's no person's, and no model's or program's that's used around here.
-// Cat is the one that's a command too, which Tommy picked: a name only ever goes into a shell after `tc.character=`, never as a word of its own.
-// `was` is the name its thing had until 12/25, so a session that ran then moves to the new one.
+// To change it: an animal is its name in CREW, and its drawings are in tc-docs (animals.js). None is red or amber: those say how an agent is doing.
+//
+// A name is an animal everyone knows, easy to say and type as one word, and no two sound or look alike. It's no person's, and no model's or program's
+// that's used around here. Cat is the one that's a command too, which Tommy picked: a name only ever goes into a shell after `tc.character=`, never
+// as a word of its own. `was` is what it was called and wore until 12/25, so a session that ran then moves to the new one.
 
 import { hash } from "./markdown.js";
 
 // The first eight are the ones that keep coming back. The rest only come when all of those are here at once.
 export const CREW = [
-  { name: "Giraffe", thing: "glasses", was: "Turtle" },
-  { name: "Cat", thing: "shades", was: "Lizard" },
-  { name: "Dog", thing: "headphones", was: "Warbler" },
-  { name: "Wolf", thing: "scarf", was: "Heron" },
-  { name: "Tiger", thing: "bandana", was: "Bramble" },
-  { name: "Rhino", thing: "spikes", was: "Urchin" },
-  { name: "Seal", thing: "goggles", was: "Osprey" },
-  { name: "Lion", thing: "flower", was: "Clover" },
-  { name: "Raccoon", thing: "mask", was: "Magpie" },
-  { name: "Capybara", thing: "puff", was: "Dandelion" },
-  { name: "Elephant", thing: "ruff", was: "Egret" },
-  { name: "Zebra", thing: "sweater", was: "Nutmeg" },
-  { name: "Penguin", thing: "bowtie", was: "Parsnip" },
-  { name: "Octopus", thing: "patch", was: "Kumquat" },
-  { name: "Fox", thing: "cape", was: "Fennel" },
-  { name: "Narwhal", thing: "plume", was: "Quail" },
+  { name: "Giraffe", was: ["turtle", "glasses"] },
+  { name: "Cat", was: ["lizard", "shades"] },
+  { name: "Dog", was: ["warbler", "headphones"] },
+  { name: "Wolf", was: ["heron", "scarf"] },
+  { name: "Tiger", was: ["bramble", "bandana"] },
+  { name: "Rhino", was: ["urchin", "spikes"] },
+  { name: "Seal", was: ["osprey", "goggles"] },
+  { name: "Lion", was: ["clover", "flower"] },
+  { name: "Raccoon", was: ["magpie", "mask"] },
+  { name: "Capybara", was: ["dandelion", "puff"] },
+  { name: "Elephant", was: ["egret", "ruff"] },
+  { name: "Zebra", was: ["nutmeg", "sweater"] },
+  { name: "Penguin", was: ["parsnip", "bowtie"] },
+  { name: "Octopus", was: ["kumquat", "patch"] },
+  { name: "Fox", was: ["fennel", "cape"] },
+  { name: "Narwhal", was: ["quail", "plume"] },
 ];
 export const REGULARS = 8;
-export const THINGS = CREW.map(({ thing }) => thing);
+// Each by its animal in small letters, as an agent's `wears` and its label have it.
+export const THINGS = CREW.map(({ name }) => name.toLowerCase());
+export const isAnimal = (thing) => THINGS.includes(thing);
 // HQ is none of them, so what it wears is no character's and stays out of that list: a captain's cap, since it's the one in charge. Its big
 // drawing is on a square of 36, the only size HQ stands at.
 export const HQ_WEARS = "cap";
@@ -39,10 +39,10 @@ export const HQ_WEARS = "cap";
 // Its character is on its terminal too, as this label with the name in small letters, so `hc ls --label tc.character=wolf` finds it, and it
 // has the same one after Herdr starts again.
 export const LABEL = "tc.character";
-export const characterOf = (thing) => CREW.find((one) => one.thing === thing)?.name ?? null;
-export const labelOf = (thing) => characterOf(thing)?.toLowerCase() ?? null;
+export const characterOf = (thing) => CREW[THINGS.indexOf(thing)]?.name ?? null;
+export const labelOf = (thing) => (isAnimal(thing) ? thing : null);
 export const thingOf = (label) =>
-  CREW.find(({ name, was }) => [name, was].some((one) => one.toLowerCase() === label?.toLowerCase()))?.thing ?? null;
+  THINGS[CREW.findIndex(({ was }, i) => [THINGS[i], ...was].includes(label?.toLowerCase()))] ?? null;
 
 // { address: thing }, by who came last. Those that are gone stay in it for a while, so one that's only missing for a moment has its own again.
 export const WORN = "tc.side.worn";
@@ -57,14 +57,14 @@ export function wornBy(agents, was = {}) {
     now = new Map(),
     taken = new Set();
   const has = (address, thing) => {
-    if (now.has(address) || !THINGS.includes(thing) || taken.has(thing)) return;
+    if (now.has(address) || !isAnimal(thing) || taken.has(thing)) return;
     now.set(address, thing);
     taken.add(thing);
   };
   for (const { address, label } of older) has(address, thingOf(label));
-  for (const { address } of older) has(address, was[address]);
+  for (const { address } of older) has(address, thingOf(was[address]));
   const gone = Object.keys(was).filter((address) => !here.has(address)),
-    lately = gone.map((address) => was[address]);
+    lately = gone.map((address) => thingOf(was[address]));
   for (const { address, name } of older) {
     if (now.has(address)) continue;
     const from = parseInt(hash(name ?? address), 36),

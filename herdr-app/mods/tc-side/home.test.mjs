@@ -3210,6 +3210,7 @@ async function startedOver(t, how, asks = PICKED, { pressed, ...more } = {}) {
   const before = says(its),
     remembers = () => globalThis.tcKept.facts.get("tc.side.picks") ?? host.state.shared["tc.side.picks"],
     kept = structuredClone(remembers()),
+    worn = structuredClone(host.state.shared["tc.side.worn"]),
     stored = ["inbox.picks", "inbox.last", "pipeline"].map((key) => [key, localStorage.getItem(key)]);
   if (how === "engine") {
     delete globalThis.tcCarriesOn;
@@ -3220,7 +3221,7 @@ async function startedOver(t, how, asks = PICKED, { pressed, ...more } = {}) {
   const next = await part("lists", {
     home: its.home,
     workers: [NAV()],
-    shared: { "tc.side.picks": kept },
+    shared: { "tc.side.picks": kept, "tc.side.worn": worn },
     told: pressed && { "tc.asks.settled": pressed(its.side.inside[0].inbox.every[0]) },
     readTextFile: () => new Promise(() => {}),
     localStorage: Object.fromEntries(stored),
@@ -4248,8 +4249,8 @@ test("a session keeps who it is through a sidebar that starts with nothing kept"
   const labels = { "tc.character": "lion" },
     { tick } = await part("agents", { workers: [worker("nav", { ...own, labels }), worker("docs", own)] });
   tick();
-  assert.equal(host.state.shared["tc.side.worn"].nav, "flower");
-  assert.notEqual(host.state.shared["tc.side.worn"].docs, "flower");
+  assert.equal(host.state.shared["tc.side.worn"].nav, "lion");
+  assert.notEqual(host.state.shared["tc.side.worn"].docs, "lion");
 });
 
 test("one that turns out to be HQ gives its character back, on its terminal too", async () => {
@@ -4259,7 +4260,7 @@ test("one that turns out to be HQ gives its character back, on its terminal too"
   host.state.hc = async (args) => (labels.push(args), { code: 0, stdout: "", stderr: "" });
   side.agents.labelled.clear();
   const hqAt = host.state.terminals.find((k) => k.labels?.["tc.agent"] === "hq").address;
-  host.state.shared["tc.side.worn"] = { [hqAt]: "flower" };
+  host.state.shared["tc.side.worn"] = { [hqAt]: "lion" };
   host.state.terminals = host.state.terminals.map((k) =>
     k.address === hqAt ? { ...k, labels: { ...k.labels, "tc.character": "lion" } } : k,
   );

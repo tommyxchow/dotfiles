@@ -23,7 +23,7 @@ import { dress, shortCorner } from "./shared/look.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
 import { BAR, SHOWS, stripDrawn } from "./shared/pages.js";
-import { programMark } from "./shared/program-mark.js";
+import { hasMark, programMark } from "./shared/program-mark.js";
 import { folderPath, liveTerminals, markOf, stripName } from "./shared/tab.js";
 import { keysFor } from "./shared/shortcut.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
@@ -32,7 +32,7 @@ import { stateMark, stateName } from "./shared/work-states.js";
 import { dressedAs } from "./shared/who.js";
 
 function icon(p, size, color) {
-  return p?.icon ? programMark(p, size, color) : null;
+  return hasMark(p) ? programMark(p, size, color) : null;
 }
 
 /**

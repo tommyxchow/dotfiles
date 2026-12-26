@@ -2392,7 +2392,7 @@ test("a request that's being worked on is drawn again once its session has somet
     },
     at = look();
   assert.ok(at);
-  host.state.shared = { ...host.state.shared, "tc.side.worn": { nav: "scarf" } };
+  host.state.shared = { ...host.state.shared, "tc.side.worn": { nav: "wolf" } };
   assert.notEqual(look(), at);
 });
 

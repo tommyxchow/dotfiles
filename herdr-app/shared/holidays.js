@@ -5,8 +5,9 @@
 // clock. `wears` is what goes on the character or `behind` it: a drawing in tc-docs, how many px wide and tall it is, and where
 // its corner sits on Claude's standing one, whose head is `HEAD` px down a 24px square. `cheering` moves it aside for raised arms, and `asleep` for
 // one lying down. Another harness's says in figure.js where one fits it differently. `capped` is where it goes on HQ, whichever harness that runs in:
-// on top of its cap, or beside the cap's badge. `is` is a drawing in place of the character, with one for
-// each harness and pose.
+// on top of its cap, or beside the cap's badge. An animal has it in the middle of its head (animals.js), but for what
+// `isHeld`, and nothing that `isFace`. `is` is a drawing in place of the character, with one for
+// each animal, and for each harness and pose.
 
 export const HEAD = 5;
 const on =
@@ -43,7 +44,9 @@ export const HOLIDAYS = [
   {
     name: "Lunar New Year",
     on: (d) => isLunar(d) || isLunar(dayAfter(d)),
-    wears: [{ art: "lantern", w: 18, h: 24, left: 0, top: -12, capped: { left: -2 }, cheering: { left: -2.5 } }],
+    wears: [
+      { art: "lantern", w: 18, h: 24, left: 0, top: -12, capped: { left: -2 }, cheering: { left: -2.5 }, isHeld: true },
+    ],
   },
   {
     name: "St. Patrick's Day",
@@ -62,7 +65,7 @@ export const HOLIDAYS = [
     on: (d) => d.getMonth() === 10 && d.getDay() === 4 && Math.ceil(d.getDate() / 7) === 4,
     wears: [
       { art: "feathers", w: 30, h: 15, left: -3, top: -8, behind: true },
-      { art: "beak", w: 6, h: 5, left: 9, top: 10 },
+      { art: "beak", w: 6, h: 5, left: 9, top: 10, isFace: true },
     ],
   },
   {

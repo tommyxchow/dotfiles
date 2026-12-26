@@ -2,12 +2,11 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { findAll, loadMod, style, theme } from "../test/fake-host.mjs";
+import { findAll, loadMod, style } from "../test/fake-host.mjs";
 import { HQ_WEARS, THINGS } from "./worn.js";
 
-const ALL = [...THINGS, HQ_WEARS];
-
-const { programMark } = await loadMod("../shared/program-mark.js");
+const { hasMark, programMark } = await loadMod("../shared/program-mark.js"),
+  { ANIMALS } = await loadMod("../shared/animals.js");
 const drawings = new URL("../mods/tc-docs/", import.meta.url);
 
 test("Claude's and OpenCode's marks are our own at the sizes they're drawn, and Herdr's at any other", () => {
@@ -42,21 +41,84 @@ test("every edge of a character sits on a whole pixel, in one color, at the size
   }
 });
 
-test("so does every edge of what one wears (worn.js), in colors of its own", () => {
-  const files = readdirSync(drawings).filter((name) => /^(claude|opencode)-wears-/.test(name)),
-    small = files.filter((name) => /-14\.svg$/.test(name));
-  assert.deepEqual(
-    files.filter((name) => /^claude-wears-[a-z]+\.svg$/.test(name)).sort(),
-    ALL.map((thing) => `claude-wears-${thing}.svg`).sort(),
+const THEMES = ["tidy-dark", "tidy-light"].map((name) => {
+  const { background, colors } = JSON.parse(readFileSync(new URL(`../themes/${name}.json`, import.meta.url), "utf8"));
+  return { background, ...colors };
+});
+const boxes = (name) => {
+  const source = readFileSync(new URL(name, drawings), "utf8");
+  return [...source.matchAll(/<path fill="(#\w{6})" d="([^"]+)"/g)].flatMap(([, fill, d]) =>
+    [...d.matchAll(/M(\d+) (\d+)H(\d+)V(\d+)H\1z/g)].map(([, ...at]) => [fill, ...at.map(Number)]),
   );
+};
+// The color at each of its cells of `px`, by "x y".
+const cellsOf = (name, px) => {
+  const cells = new Map();
+  for (const [fill, x, y, right, foot] of boxes(name))
+    for (let at = x; at < right; at += px)
+      for (let down = y; down < foot; down += px) cells.set(`${at / px} ${down / px}`, fill);
+  return cells;
+};
+const far = (a, b) =>
+  Math.hypot(...[1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)));
+
+test("every animal has each of its drawings, all of whole boxes on its grid", () => {
+  const poses = ["14", "calls", "ghost", "naps", "peeks", "stands"];
+  assert.deepEqual(Object.keys(ANIMALS).sort(), THINGS.toSorted());
   assert.deepEqual(
-    small.sort(),
-    ["claude", "opencode"].flatMap((art) => ALL.map((thing) => `${art}-wears-${thing}-14.svg`)).sort(),
-    "and the icon beside a name has one of each for either",
+    readdirSync(drawings).filter((name) => /^animal-/.test(name)),
+    THINGS.toSorted().flatMap((thing) => poses.map((pose) => `animal-${thing}-${pose}.svg`)),
   );
+  for (const thing of THINGS)
+    for (const pose of poses) {
+      const name = `animal-${thing}-${pose}.svg`,
+        source = readFileSync(new URL(name, drawings), "utf8"),
+        [px, wide, tall] = pose === "14" ? [1, 14, 14] : [2, 36, 34],
+        all = boxes(name);
+      assert.match(source, new RegExp(`viewBox="0 0 ${wide} ${tall}"`), name);
+      assert.equal(all.length, source.match(/M/g).length, `${name}: nothing but boxes`);
+      for (const [, x, y, right, foot] of all)
+        assert.ok(
+          x < right && right <= wide && y < foot && foot <= tall && [x, y, right, foot].every((n) => n % px === 0),
+        );
+      assert.equal(Math.max(...all.map(([, , , , foot]) => foot)), tall, `${name} stands on the ground`);
+      if (pose === "stands")
+        assert.equal((tall - Math.min(...all.map(([, , y]) => y))) / px, ANIMALS[thing].tall, `${name}: its height`);
+    }
+});
+
+// What tells one from another beside a name is its outline, so that may not get lost in the window.
+test("beside a name an animal's outline shows on a dark and a light window, and no two animals look alike", () => {
+  const all = THINGS.map((thing) => [thing, cellsOf(`animal-${thing}-14.svg`, 1)]);
+  for (const [thing, cells] of all) {
+    const edge = [...cells].filter(([at]) => {
+      const [x, y] = at.split(" ").map(Number);
+      return [
+        [x - 1, y],
+        [x + 1, y],
+        [x, y - 1],
+        [x, y + 1],
+      ].some((beside) => !cells.has(beside.join(" ")));
+    });
+    for (const { background } of THEMES) {
+      const shows = edge.filter(([, fill]) => far(fill, background) > 60).length / edge.length;
+      assert.ok(shows > 0.7, `${thing} on ${background}: ${shows}`);
+    }
+    for (const [other, its] of all) {
+      if (other === thing) continue;
+      const both = new Set([...cells.keys(), ...its.keys()]),
+        same = [...both].filter((at) => cells.has(at) && its.has(at) && far(cells.get(at), its.get(at)) < 60);
+      assert.ok(same.length / both.size < 0.55, `${thing} and ${other}: ${same.length / both.size}`);
+    }
+  }
+});
+
+test("so does every edge of HQ's cap", () => {
+  const files = readdirSync(drawings).filter((name) => /-wears-/.test(name));
+  assert.deepEqual(files, ["claude-wears-cap-14.svg", "claude-wears-cap.svg", "opencode-wears-cap-14.svg"]);
   for (const name of files) {
-    const source = readFileSync(new URL(name, drawings), "utf8");
-    const size = small.includes(name) ? 14 : name.endsWith(`-${HQ_WEARS}.svg`) ? 36 : 30; // HQ is only ever drawn that big.
+    const source = readFileSync(new URL(name, drawings), "utf8"),
+      size = name.endsWith("-14.svg") ? 14 : 36; // HQ is only ever drawn that big.
     assert.match(source, new RegExp(`viewBox="0 0 ${size} ${size}"`), name);
     for (const [, d] of source.matchAll(/ d="([^"]+)"/g))
       assert.match(d, /^[MHVhvz\d -]+$/, `${name}: whole numbers and straight lines only`);
@@ -64,22 +126,29 @@ test("so does every edge of what one wears (worn.js), in colors of its own", () 
   }
 });
 
-test("a session's icon has on what it wears beside words, and nothing does at another size or on another program", () => {
+test("beside words a session is its animal whatever it runs, HQ has its cap on, and one that's neither has its program's icon", () => {
   const art = (program, size) =>
     findAll(programMark(program, size, "#123456"), (n) => n.kind === "image" || n.kind === "svg").map((n) => n.arg);
+  for (const icon of ["icons/claude.svg", "icons/opencode.svg", "icons/codex.svg", "icons/agent.svg", undefined]) {
+    assert.deepEqual(art({ icon, wears: "wolf" }, 14), ["mods/tc-docs/animal-wolf-14.svg"], icon);
+    assert.deepEqual(art({ icon, wears: "wolf" }, 28), ["mods/tc-docs/animal-wolf-14.svg"], icon);
+    assert.ok(hasMark({ icon, wears: "wolf" }));
+    assert.equal(hasMark({ icon, wears: null }), Boolean(icon));
+  }
   for (const who of ["claude", "opencode"]) {
-    const program = { icon: `icons/${who}.svg`, wears: "scarf" };
-    assert.deepEqual(art(program, 14), [`mods/tc-docs/${who}-14.svg`, `mods/tc-docs/${who}-wears-scarf-14.svg`]);
+    const program = { icon: `icons/${who}.svg`, wears: HQ_WEARS };
+    assert.deepEqual(art(program, 14), [`mods/tc-docs/${who}-14.svg`, `mods/tc-docs/${who}-wears-cap-14.svg`]);
     assert.deepEqual(art(program, 30), [`mods/tc-docs/${who}-30.svg`]);
     assert.deepEqual(art({ ...program, wears: null }, 14), [`mods/tc-docs/${who}-14.svg`]);
   }
-  assert.deepEqual(art({ icon: "icons/codex.svg", wears: "scarf" }, 14), ["icons/codex.svg"]);
 });
 
-test("none of what's worn is in a status's color, or it would say one", () => {
-  const { needs, wrong, finished, working } = theme();
-  const statuses = [needs, wrong, finished, working].map((color) => String(color).toUpperCase());
-  for (const name of readdirSync(drawings).filter((name) => /-wears-/.test(name)))
-    for (const [, fill] of readFileSync(new URL(name, drawings), "utf8").matchAll(/fill="(#[^"]+)"/g))
-      assert.ok(!statuses.includes(fill.toUpperCase()), `${name}: ${fill}`);
+test("no animal is in a status's color, or it would say one, and neither is HQ's cap", () => {
+  const files = readdirSync(drawings).filter((name) => /-wears-|^animal-/.test(name));
+  for (const { needs, wrong, finished, working } of THEMES)
+    for (const name of files)
+      for (const [fill, x, y, right, foot] of boxes(name))
+        if ((right - x) * (foot - y) > 4)
+          for (const [state, color] of Object.entries({ needs, wrong, finished, working }))
+            assert.ok(far(fill, color) > 40, `${name}: ${fill} is ${far(fill, color).toFixed()} from ${state}`);
 });

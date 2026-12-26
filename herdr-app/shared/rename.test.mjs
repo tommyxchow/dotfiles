@@ -84,7 +84,7 @@ test("with who it is first, a tab still goes back to its task's name, and one yo
     named = (tab) => {
       setUp({ tab, pane: { program } });
       host.state.terminals = [{ address: "k1", state: "live", program, name: "nav-flicker", labels: {} }];
-      host.state.shared = { "tc.side.worn": { k1: "scarf" }, "tc.names.first": true };
+      host.state.shared = { "tc.side.worn": { k1: "wolf" }, "tc.names.first": true };
       return asked(() => rename("tab", "t1"));
     };
   assert.equal(named({}).hint, "It goes by “Nav flicker” until you name it.");

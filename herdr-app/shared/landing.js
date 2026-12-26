@@ -6,7 +6,7 @@
 
 import { PathBuilder, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { programMark } from "./program-mark.js";
+import { hasMark, programMark } from "./program-mark.js";
 import { ROUND } from "./folded.js";
 import { GAP_PX, apart } from "./gaps.js";
 import { TEXT, isDark, lookOf, mix } from "./look.js";
@@ -158,7 +158,7 @@ export function landing(t, { id, to, open, face, zoom, px }) {
                 .font_medium()
                 .text_color(ink)
                 .whitespace_nowrap()
-                .when(Boolean(face?.icon), (el) => el.child(programMark(face, icon, ink)))
+                .when(hasMark(face), (el) => el.child(programMark(face, icon, ink)))
                 .child(
                   div()
                     .max_w("80%")

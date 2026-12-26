@@ -66,7 +66,7 @@ const NOT_ALONE = {
   "Pieces, withButton, freshFill, Colored, CodeColors, drawColors, linkTips": "in a doc",
   "softly, softMark, wetOver, codeMarks": "in what changed in a doc",
   "inHand, zs, dressed": "on the figures of Home's page and the hills",
-  "programMark, centered, faced, metal": "in the buttons and the icons",
+  "programMark, smallAnimal, centered, faced, metal": "in the buttons and the icons",
   tabName: "in the row over a page",
   "navButton, navFace": "in the pages' row, and Files and Changes are the same",
   turningRing: "in the mark of one that works, and in its steps",
@@ -794,7 +794,7 @@ test("one state or one session with two icons is found, and one name for two thi
       within: [n + 2, `box ${n}`],
     }),
   ];
-  assert.deepEqual(found(twoLooks, [...worn(0, "Home", "mask"), ...worn(3, "Hills", "shades")]), []);
+  assert.deepEqual(found(twoLooks, [...worn(0, "Home", "raccoon"), ...worn(3, "Hills", "cat")]), []);
   const hat = worn(1, "Home", "hat", 2);
   assert.deepEqual(found(offLine, hat), [], "a hat covers the top of what it's on");
 });

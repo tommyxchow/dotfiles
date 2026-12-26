@@ -48,7 +48,7 @@ test("HQ stays HQ, a folder keeps its own spelling, and what goes to an agent ha
 
 test("the task comes first with who it is quiet beside it, and the switch turns that round", () => {
   here({ address: "t1", name: "calm-antivirus" }, { address: "t2", name: "nav" });
-  host.state.shared = { [WORN]: { t1: "scarf" } };
+  host.state.shared = { [WORN]: { t1: "wolf" } };
   assert.equal(whoIs("t1"), "Wolf");
   assert.deepEqual(namesOf("calm-antivirus", "t1"), { lead: "Calm antivirus", quiet: "Wolf", isTurned: false });
   assert.deepEqual(namesOf("nav", "t2"), { lead: "Nav", quiet: null, isTurned: false });
@@ -60,9 +60,16 @@ test("the task comes first with who it is quiet beside it, and the switch turns 
   assert.equal(namesOf("calm-antivirus", "t1").lead, "Calm antivirus");
 });
 
+test("one the sidebar wrote down before the animals has its animal at once", () => {
+  here({ address: "t1", name: "calm-antivirus" });
+  host.state.shared = { [WORN]: { t1: "scarf" } };
+  assert.equal(whoIs("t1"), "Wolf");
+  assert.equal(dressedAs(agent, "t1").wears, "wolf");
+});
+
 test("HQ has its cap and no character's name, also when it was somebody before it said it's HQ", () => {
   here({ address: "t1", name: "hq", labels: { "tc.agent": "hq" } });
-  host.state.shared = { [WORN]: { t1: "flower" } };
+  host.state.shared = { [WORN]: { t1: "lion" } };
   assert.equal(whoIs("t1"), null);
   assert.equal(wearsAt("t1"), "cap");
   assert.deepEqual(dressedAs(agent, "t1"), { ...agent, wears: "cap" });
@@ -87,8 +94,31 @@ test("what's past has the plain icon, as anyone's task there is over, and HQ's h
 
 test("a name you gave a tab leads it either way round, with who's in it beside that", () => {
   here({ address: "t1", name: "calm-antivirus" });
-  host.state.shared = { [WORN]: { t1: "scarf" } };
+  host.state.shared = { [WORN]: { t1: "wolf" } };
   putFirst(true);
   assert.deepEqual(namesOf("release", "t1", true), { lead: "release", quiet: "Wolf", isTurned: false });
   putFirst(false);
+});
+
+test("a program we have no icon for has its animal wherever a session is named, and the room it takes is counted", async () => {
+  const { pieces } = await loadMod("../shared/session-line.js"),
+    { worthOf } = await loadMod("../shared/folded-says.js"),
+    { SessionPicker } = await loadMod("../shared/sessions.js"),
+    { AgentList } = await loadMod("tc-side/agents.js"),
+    program = { name: "Newcomer", key: "newcomer", agent: true };
+  here({ address: "t1", name: "tax-rules", program }, { address: "t2", name: "nobody", program });
+  host.state.shared = { [WORN]: { t1: "lion" } };
+  const app = dressedAs(program, "t1");
+  assert.deepEqual(
+    pieces("Tax rules is done", [{ name: "Tax rules", app }]).map((one) => one.text),
+    ["Tax rules", " is done"],
+  );
+  assert.ok(worthOf([{ says: "Tax rules", needs: true, who: { program, address: "t1" } }]).who);
+  assert.equal(worthOf([{ says: "Tax rules", needs: true, who: { program, address: "t2" } }]).who, null);
+  const px = (app) =>
+    SessionPicker.prototype.px.call({ shown: () => ({ session: { app }, name: "Tax rules" }) }, [], null, {});
+  assert.equal(px(app), px({ ...program, icon: "x.svg" }));
+  const indent = (address) => AgentList.prototype.roomIn.call({ width: 300 }, { address, program }).indent;
+  assert.ok(indent("t1") > 0);
+  assert.equal(indent("t2"), 0);
 });
