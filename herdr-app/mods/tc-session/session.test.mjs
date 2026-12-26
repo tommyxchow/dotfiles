@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, findAll, host, changeShown, loadMod, text, windowOf } from "../../test/fake-host.mjs";
+import { find, findAll, host, changeShown, loadMod, style, text, theme, windowOf } from "../../test/fake-host.mjs";
 
 const { SESSION_FACTS, openSession } = await loadMod("../shared/session-window.js"),
   { tell } = await loadMod("../shared/tell.js"),
@@ -28,6 +28,7 @@ function open({ facts, wide = 1400, ...state } = {}) {
   const draw = () => head.render(cx);
   return {
     says: () => text(draw()),
+    colorOf: (words) => style(findAll(draw(), (n) => text(n) === words && style(n, "text_color"))[0], "text_color"),
     has: () =>
       findAll(draw(), (n) => /^session-(doc|changes|keep|close)$/.test(n.elementId ?? "")).map((n) => n.elementId),
     press: (id) => find(draw(), `session-${id}`).handlers.on_click({}, cx),
@@ -93,6 +94,14 @@ test("one that needs you says so in place of its step, and any other says its st
   assert.doesNotMatch(at("blocked"), /Review/);
   assert.match(at("working"), /Review/);
   assert.doesNotMatch(at("working"), /Needs you/);
+});
+
+test("a name that needs you is red and the words beside its dot aren't, as in the agents list", () => {
+  const at = (state) => open({ facts: { state, says: "Push it to main?" } });
+  assert.equal(at("blocked").colorOf("Nav"), theme().needs_count);
+  assert.equal(at("wrong").colorOf("Nav"), theme().needs_count);
+  assert.equal(at("working").colorOf("Nav"), "#foreground");
+  assert.equal(at("blocked").colorOf("Needs you"), "#foreground");
 });
 
 test("before the sidebar has said, and for a helper it never lists, it says what Herdr knows", () => {
