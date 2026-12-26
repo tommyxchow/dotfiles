@@ -118,3 +118,68 @@ test("a theme that names its own colors for code, for fills and for what's new h
     assert.notEqual(own.look.fresh, t.look.fresh);
   }
 });
+
+// Herdr's own themes as theme() has them in 0.1.21, which name none of our roles. They aren't supported, only readable.
+const NAMES =
+  "background foreground chrome popover muted dim accent blocked working ansi1 ansi2 ansi3 ansi4 ansi5 ansi6 ansi7 ansi8 ansi9 ansi10 ansi11 ansi12 ansi0".split(
+    " ",
+  );
+const HERDRS = Object.entries({
+  graphite:
+    "17191d eeeeef 101114 25272b 98999b 696a6d 96b2d7 f0705f e5c07b dc8c95 a6bd91 d8be87 96b2d7 b5a2ce 8cbdc3 d2d4d9 818793 f0a5ad bad5a2 ead2a1 b0cbef 45484f",
+  ink: "111720 eeeeef 0c1016 1f252d 96989c 65696f 91b6ee f0705f e5c07b e58c9a 89c5aa d9be82 91b6ee b9a0e2 85c4d0 cdd6e4 7f91a7 f5a5b2 a5dec3 edd39c accbfa 414b5a",
+  moss: "151c19 eeeeef 0e1311 232a27 979a99 676c6a 99b9cd f0705f e5c07b df978d a0c4a2 d4bc8b 99b9cd bba4c8 8bbdb5 cdd7ce 82968a f1afa3 b8dab9 e9d2a5 b1d0e2 435248",
+  paper:
+    "ffffff 1b1b1e f1f1ee ffffff 69696b 7f7f81 1f62d0 c93c2c 9a6700 c62a2a 1a7f37 8f5d00 1f62d0 7a45c8 0f6f74 5f6068 7b7e87 d1242f 1f883d 9a6700 0969da 25272c",
+  "atom-one-dark":
+    "21252b eeeeef 16191d 2e3238 9c9ea1 6f7175 61afef e06c75 e5c07b e06c75 98c379 e5c07b 61afef c678dd 56b6c2 abb2bf 767676 e06c75 98c379 e5c07b 61afef 454c59",
+}).map(([name, colors]) => [name, Object.fromEntries(colors.split(" ").map((color, i) => [NAMES[i], `#${color}`]))]);
+
+test("in a theme of Herdr's own every word can be read, and what needs you is as red as its mark", () => {
+  for (const [name, theme] of HERDRS) {
+    const t = dress(theme),
+      words = ["foreground", "muted", "dim", "link", "unread", "picked", "focus", "wrong", "error", "ends", "removed"],
+      grounds = ["chrome", "background", "popover"].map((under) => [under, t[under]]);
+    for (const role of [...words, "needs_count", ...Object.keys(ROLES).filter((one) => one.endsWith("_words"))])
+      for (const [under, ground] of grounds)
+        assert.ok(contrast(t[role], ground) >= 4.5, `${name}: ${role} on ${under} is ${contrast(t[role], ground)}`);
+    for (const role of ["needs", "finished", "working", "changed", "decided", "nearly_full"])
+      for (const [under, ground] of grounds)
+        assert.ok(contrast(t[role], ground) >= 3, `${name}: ${role} on ${under} is ${contrast(t[role], ground)}`);
+    assert.ok(contrast(t.look.faint, t.chrome) >= 4.5, `${name}: faint`);
+    // The match you're on, in Files and in Changes, and then the others.
+    for (const [words, fill] of [
+      [t.ansi0, t.match],
+      [t.ansi0, on(t.background, `${t.match}e0`)],
+      [t.foreground, on(t.background, `${t.match}55`)],
+    ])
+      assert.ok(contrast(words, fill) >= 4.5, `${name}: ${words} on a match is ${contrast(words, fill)}`);
+    assert.ok(contrast(codeColors(t).comment, t.background) >= 4.5, `${name}: a comment in code`);
+    assert.ok(contrast(t.needs_count, on(t.chrome, `${t.needs}33`)) >= 4.4, `${name}: the count on its own red`);
+    for (const role of ["needs", "needs_words", "needs_count"]) {
+      const [r, g, b] = channels(t[role]);
+      assert.ok(r - Math.max(g, b) >= 90, `${name}: ${role} is ${t[role]}, which isn't red`);
+    }
+  }
+});
+
+test("a theme that names some of our colors keeps those, and another theme never gets the last one's", () => {
+  const [[, dark], [, other]] = HERDRS;
+  assert.equal(dress({ ...dark, link: "#ffffff" }).link, "#ffffff");
+  assert.notEqual(dress(dark).link, "#ffffff");
+  assert.notEqual(dress(dark).dim, dress(other).dim);
+  assert.equal(dress(dress(dark)).dim, dress(dark).dim);
+});
+
+test("in Herdr 98's theme, whose page is as black as its words, links stay navy and red stays red", () => {
+  const t = dress(
+    JSON.parse(
+      `{"background": "#000000", "foreground": "#000000", "chrome": "#f1f1ee", "popover": "#c0c0c0", "muted": "#404040", "dim": "#808080", "accent": "#000080", "blocked": "#ff0000", "working": "#808000", "ansi0": "#555555", "ansi1": "#aa0000", "ansi2": "#00aa00", "ansi3": "#aa5500", "ansi4": "#0000bb", "ansi5": "#aa00aa", "ansi6": "#00aaaa", "ansi7": "#aaaaaa", "ansi8": "#555555", "ansi9": "#ff5555", "ansi10": "#55ff55", "ansi11": "#ffff55", "ansi12": "#5555ff", "ansi13": "#ff55ff", "ansi14": "#55ffff", "ansi15": "#ffffff"}`,
+    ),
+  );
+  assert.equal(t.link, "#000080");
+  for (const role of ["needs_words", "error"]) {
+    const [r, g, b] = channels(t[role]);
+    assert.ok(r - Math.max(g, b) >= 90 && contrast(t[role], t.popover) >= 4.5, `${role} is ${t[role]}`);
+  }
+});

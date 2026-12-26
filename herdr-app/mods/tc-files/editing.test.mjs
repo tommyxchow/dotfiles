@@ -4,6 +4,7 @@ import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { dress } from "../../shared/look.js";
 import { host, loadMod, find, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -536,6 +537,27 @@ test("a switch between light and dark keeps the words, the caret and the keyboar
   assert.ok(strip().startsWith("Unsaved"), strip());
   await type("three\n");
   assert.equal(kept()[0].text, "one\ntwo\nthree\n");
+});
+
+test("in a theme that isn't ours the box you type in is made once, in the colors the panel draws with", async () => {
+  const names =
+      "foreground muted accent accent_foreground blocked working border input canvas raised solid solid_foreground",
+    pale = [...names.split(" "), ...Array.from({ length: 16 }, (_, i) => `ansi${i}`)].map((name) => [name, "#aabbcc"]),
+    theme = {
+      ...Object.fromEntries(pale),
+      background: "#171717",
+      chrome: "#101010",
+      popover: "#252525",
+      dim: "#555555",
+    };
+  disk[`${ROOT}/a.js`] = "one\n";
+  const { panel, cx, settled, open, press } = await filesPanel({ theme });
+  await open("a.js");
+  await press("edit-file");
+  const { code } = panel;
+  panel.recolorCode(dress(theme), cx);
+  await settled();
+  assert.equal(panel.code, code);
 });
 
 test("an unsaved file of this computer opens from here, though the folder shown is another's with the same path", async () => {

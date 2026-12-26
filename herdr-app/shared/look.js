@@ -260,7 +260,7 @@ const LOOK = approved;
 // What each color is for. A mod asks for one of these by name, like `t.needs`, and never for a color, like `t.ansi1`
 // or `t.accent`, so a color can change in one of its jobs and stay in the rest. Our theme files set each one beside
 // Herdr's own (which already name the backgrounds, the words, and `working`). This is what each comes to in a theme
-// that doesn't, like Herdr's own ones: a color it does have. Code keeps the
+// that doesn't, like Herdr's own ones: a color it does have, made readable in `filled` below. Code keeps the
 // terminal's colors, and so do the kinds of things told apart by hue alone: a space, a doc's kind and a file's icon.
 const lightness = (color) =>
   parts(color).reduce((sum, part, i) => {
@@ -273,9 +273,9 @@ const deeper = (a, b) => (lightness(b) < lightness(a) ? b : a);
 export const ROLES = {
   // Something waits for you: its mark and its fills, then its words.
   needs: (t) => t.blocked,
-  needs_words: (t) => t.ansi9,
+  needs_words: (t) => deeper(t.blocked, t.ansi9), // The brighter red is a pink in Herdr's dark themes.
   // How many, as a number alone on the folded sidebar: a deeper red, since it's on a wash of the same one.
-  needs_count: (t) => t.ansi9,
+  needs_count: (t) => deeper(t.blocked, t.ansi9),
   // An agent stopped with something wrong: halfway from the theme's red to its amber.
   wrong: (t) => mix(t.ansi1, t.ansi3, 0.5),
   working_words: (t) => t.ansi11,
@@ -349,7 +349,9 @@ export const contrast = (a, b) => {
 const READS = 4.5;
 export function inkOn(t, color, fill, under = fill) {
   const ground = fill.length > 7 ? mix(under, fill, parseInt(fill.slice(7, 9), 16) / 255) : fill;
-  const reads = (one) => contrast(one, ground) >= READS;
+  return untilRead(t, color, (one) => contrast(one, ground) >= READS);
+}
+function untilRead(t, color, reads) {
   if (reads(color)) return color;
   const most = Math.max(1, ...parts(color)),
     brightest = isDark(t)
@@ -371,13 +373,41 @@ export function inkOn(t, color, fill, under = fill) {
     }
   return t.foreground;
 }
+// Every role, for a theme that names none, like Herdr's own. They aren't supported, so this only sees to it that what's written can be read:
+// each color words have, and the gray of details, on the sidebar, a page and what floats.
+const MARKS = new Set("needs finished decided added changed folder match nearly_full pane_edge".split(" ")),
+  MADE_FROM = [
+    ..."background foreground chrome popover dim accent blocked".split(" "),
+    ...[0, 1, 2, 3, 4, 6, 9, 10, 11, 12].map((i) => `ansi${i}`),
+    ...Object.keys(ROLES),
+  ];
+const last = { key: "", colors: {} }; // Every panel asks for them at each draw.
+function filled(t) {
+  const key = MADE_FROM.map((name) => t[name]).join();
+  if (key === last.key) return last.colors;
+  // A page its own words can't be read on, as under Herdr 98's black terminals, has none of ours.
+  const grounds = [t.chrome, t.background, t.popover].filter((ground) => contrast(t.foreground, ground) >= READS),
+    word = (color, on = grounds) => untilRead(t, color, (one) => on.every((ground) => contrast(one, ground) >= READS)),
+    colors = { dim: word(t.dim) };
+  for (const [role, from] of Object.entries(ROLES)) {
+    const color = t[role] ?? from(t);
+    colors[role] = MARKS.has(role) ? color : word(color);
+  }
+  colors.needs_count = word(colors.needs_count, [...grounds, mix(t.chrome, colors.needs, 0.2)]);
+  // The match you're on is written on in the theme's darkest, and in Changes the page shows through it a little.
+  const found = colors.match,
+    clear = () =>
+      [colors.match, mix(t.background, colors.match, 0.87)].every((fill) => contrast(t.ansi0, fill) >= READS);
+  for (let tenths = 1; !t.match && !clear() && tenths <= 10; tenths++)
+    colors.match = mix(found, "#ffffff", tenths / 10);
+  Object.assign(last, { key, colors });
+  return colors;
+}
+const rolesOf = (t) =>
+  t.needs ? Object.fromEntries(Object.entries(ROLES).map(([role, from]) => [role, t[role] ?? from(t)])) : filled(t);
 // The theme with every role in it, for a view that isn't dressed.
 /** @type {<T extends object>(t: T) => T} */
-export const named = (t) =>
-  Object.assign(
-    Object.create(t),
-    Object.fromEntries(Object.entries(ROLES).map(([role, from]) => [role, t[role] ?? from(t)])),
-  );
+export const named = (t) => Object.assign(Object.create(t), rolesOf(t));
 
 // The theme wearing the look, with its roles. Its hover and selected fills are the look's, so all that lights up follows.
 /**
