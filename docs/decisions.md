@@ -522,8 +522,8 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   type check: `bun check` gave 722 findings on untyped code, and the ones read
   that looked most like a bug weren't one. Shell scripts and docs aren't formatted.
 
-- **Herdr's own look is a starting point, not a limit (reworded 2026-12-22).**
-  Replace a default when ours would be better, as `docs/mods.md` says. Don't add
+- **Effects and mechanics lean on Herdr's own parts (2026-12-25).** It may ship
+  what we'd build, so `docs/mods.md` says when ours is worth it. Don't add
   config or a mod for something I can toggle in the UI.
 
 - **Eleven Bearded themes to pick, and Tidy stays the default (2026-12-25).** Of
