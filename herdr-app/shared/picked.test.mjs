@@ -179,3 +179,34 @@ test("one that can't be undone never says that it can", () => {
     /has started, and hears of a change once you send it/,
   );
 });
+
+// Tommy's pick 412 (12/25): the look was live 75 seconds before he picked it, and the request was tied to the question after that, so the
+// pick turned as "Working on it" for as long as its session had other work.
+test("a request said to be live after the pick settles it, whenever it went live and however busy its session is", () => {
+  const live = ask("live", { went: AT - 75 * S, at: AT + 3 * MIN, more: "It shows the pane you'd get" });
+  assert.equal(standsAt(pick(41), { asks: [live], run: busy, now: AT + HOUR }).state, "done");
+  const before = { ...live, at: AT - 75 * S };
+  assert.equal(
+    standsAt(pick(41), { asks: [before], run: busy, now: AT + HOUR }).state,
+    "working",
+    "nobody said so since",
+  );
+});
+
+test("a pick with more than one request goes by the one that's worked on, then by one still to do", () => {
+  const questions = ["393"],
+    over = ask("live", { questions, number: 3, at: AT + 9 * MIN }),
+    hqs = ask("working", { questions, number: 1, by: "hq", at: AT + 8 * MIN }),
+    its = ask("working", { questions, number: 2, by: "linux", at: AT + 2 * MIN }),
+    byOf = (asks, isOn) => standsAt(pick(393), { asks, isOn, now: AT + HOUR }).by;
+  assert.equal(
+    byOf([over, hqs, its], ({ by }) => by === "linux"),
+    "linux",
+  );
+  assert.equal(byOf([over, hqs, its]), "hq", "the newest of two nobody is on");
+  assert.equal(standsAt(pick(393), { asks: [over, its], now: AT + HOUR }).state, "working");
+  assert.equal(standsAt(pick(393), { asks: [over], now: AT + HOUR }).state, "done");
+  // Numbers are used again: an old one that never began is about another question with that number.
+  const old = [ask("next", { questions, at: AT - HOUR }), ask("needs-you", { questions, at: AT - 200 * HOUR })];
+  assert.equal(standsAt(pick(393), { asks: [over, ...old], run: busy, now: AT + HOUR }).state, "done");
+});

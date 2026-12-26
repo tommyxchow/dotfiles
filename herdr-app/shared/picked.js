@@ -16,18 +16,27 @@ const BEGINS_MS = MINUTE,
   SEEN_MS = 20_000, // It stays this long once you've been there to see it.
   SENT_MS = 3 * MINUTE; // How long one that waits says it was sent. After that it only hasn't started.
 
-// The request a pick is for: the newest of those tied to its question that was still open when you answered.
-export const askFor = (one, asks) =>
+// What's still to do comes before what's over, when more than one request is tied to a question.
+const FIRST = ["working", "next", "needs-you"],
+  // One that hasn't begun counts only once something was said of it since the pick: an old one can be about another question with that number.
+  rankOf = ({ stands, at }, one) => {
+    const rank = FIRST.indexOf(stands);
+    return rank < 0 || (rank > 0 && at < one.at) ? FIRST.length : rank;
+  };
+// The request a pick is for, of all that are tied to its question and were still open when you answered, or were said to be over since: one a session
+// is at work on, then one that's still to do, then the newest. `isOn(ask)` is whether its session is at work now.
+export const askFor = (one, asks, isOn = (_ask) => false) =>
   asks
     .filter(
       (ask) =>
         // Numbers are used again, so one nobody touched for a day is about another question, unless it still waits on this one.
         (Math.abs(ask.at - one.at) < DAY ||
           (ask.stands === "needs-you" && ask.at < one.at && ask.questions?.length > 0)) &&
-        (["next", "working", "needs-you"].includes(ask.stands) || ask.went >= one.at - MINUTE) &&
+        (["next", "working", "needs-you"].includes(ask.stands) || ask.at >= one.at || ask.went >= one.at - MINUTE) &&
         isFrom(ask, one),
     )
-    .sort((a, b) => b.at - a.at)[0] ?? null;
+    .map((ask) => ({ ask, rank: ask.stands === "working" && isOn(ask) ? -1 : rankOf(ask, one) }))
+    .sort((a, b) => a.rank - b.rank || b.ask.at - a.ask.at)[0]?.ask ?? null;
 
 // Where it stands: { state, says, by }, `state` one of
 //   sent      its session has it and hasn't begun
@@ -35,8 +44,8 @@ export const askFor = (one, asks) =>
 //   done      that work is finished, `says` what came of it
 //   none      nothing works on it, so it only settled something
 // `run` is the session that asked, { name, address, atWork }, or null when it has ended, and `kept` what's remembered of this pick, { worked, done }.
-export function standsAt(one, { asks = [], run = null, kept: { worked = false } = {}, now = Date.now() }) {
-  const ask = askFor(one, asks);
+export function standsAt(one, { asks = [], run = null, kept: { worked = false } = {}, isOn, now = Date.now() }) {
+  const ask = askFor(one, asks, isOn);
   if (ask) {
     const said = ask.at >= one.at ? (sentences(ask.more ?? "")[0] ?? "") : "";
     if (["live", "done", "answered"].includes(ask.stands)) return { state: "done", says: said, by: ask.by };
@@ -86,7 +95,7 @@ export function picksNow(
       its[one.row] = old;
       continue;
     }
-    const at = standsAt(one, { asks, run: runOf(one), kept: old, now }),
+    const at = standsAt(one, { asks, run: runOf(one), kept: old, isOn: (ask) => runs(ask, one), now }),
       next = { ...old };
     if (at.state === "working") {
       next.worked = true;
