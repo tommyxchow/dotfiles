@@ -51,17 +51,19 @@ export const PETS = {
     },
     far: {
       stands: `
-        s...o.o
-        o...oko
-        ososooc
-        .ososo.
-        .o..o..`,
+        s....o..o
+        o....oooo
+        osososoko
+        .sososocc
+        .ososoco.
+        .c...c...`,
       stride: `
-        ..o.o..`,
+        ..c.c....`,
       lies: `
-        ....o.o
-        sosooko
-        ososooc`,
+        .....o..o
+        .....oooo
+        sososooko
+        osososocc`,
       faces: `
         .o....o.
         .osooso.
@@ -69,15 +71,17 @@ export const PETS = {
         ..occo..
         ..o..o..`,
       works: `
-        s...o.o
-        .osooko
-        .sosooc
-        .o..o..`,
+        s....o..o
+        o....oooo
+        .osososko
+        .sososocc
+        .o....o..`,
       "works-b": `
-        ....o.o
-        soosoko
-        .sosooc
-        ..o..o.`,
+        .....o..o
+        os...oooo
+        .osososko
+        .sososocc
+        ..o..o...`,
     },
   },
   lion: {
@@ -421,18 +425,20 @@ export const PETS = {
     },
     far: {
       stands: `
-        ...g..g
-        .wwwwww
-        wwwwgwg
-        wwggwkw
-        gg.gg..`,
+        ...gg.gg
+        ...wwwww
+        .wwwgwgw
+        wwwwwkww
+        wwwggww.
+        gg.gg...`,
       stride: `
-        .gg.gg.`,
+        .gg.gg..`,
       lies: `
-        ...g..g
-        .wwwwww
-        wwwgwgw
-        ggggwkg`,
+        ...gg.gg
+        ...wwwww
+        .wwwgwgw
+        wwwwwkww
+        ggggwwgg`,
       faces: `
         .gg..gg.
         .wwwwww.
@@ -514,17 +520,19 @@ export const PETS = {
     far: {
       stands: `
         ....b.b.
-        .bbbbbb.
-        bbbbbkbn
-        bbbbbbn.
-        dd.dd...`,
+        .bb.bbb.
+        bbbbbkbb
+        bbbbbbnk
+        bbbbbnn.
+        dd..dd..`,
       stride: `
         .dd.dd..`,
       lies: `
         ....b.b.
-        .bbbbkbn
-        bbbbbbn.
-        dbbbddd.`,
+        .bbbbbb.
+        bbbbbkbb
+        bbbbbbnk
+        dbbbddnn`,
       faces: `
         .bb..bb.
         .bbbbbb.
@@ -603,18 +611,21 @@ export const PETS = {
     },
     far: {
       stands: `
-        ....d.d
-        d...gkl
-        ddddggl
-        .gggl..
-        .g..g..`,
+        ...d.d...
+        ...ggg...
+        d..gkgllk
+        ddddggl..
+        .dggll...
+        .g..g....
+        .l..l....`,
       stride: `
-        ..gg...`,
+        ..gg.....
+        ..ll.....`,
       lies: `
-        ....d.d
-        .dggkgk
-        ddggggl
-        .ddll..`,
+        ...d.d...
+        ...ggg...
+        .ddgkgllk
+        ddddgglll`,
       faces: `
         .d....d.
         .gggggg.
@@ -696,18 +707,21 @@ export const PETS = {
     },
     far: {
       stands: `
-        ...ddd.
-        .ssgkfk
-        sssgfff
-        ssgggg.
-        dd..dd.`,
+        ....ddd.
+        ...ddddd
+        .ssgkfkd
+        ssgggffd
+        sggggggg
+        gg...ggg
+        dd...dd.`,
       stride: `
-        .dd.dd.`,
+        .dd.dd..`,
       lies: `
-        ...ddd.
-        .ssgkfk
-        sssgfff
-        ddgggdd`,
+        ....ddd.
+        ...ddddd
+        .ssgkfkd
+        ssgggffd
+        ddgggddd`,
       faces: `
         ..dddd..
         .gkffkg.
@@ -903,12 +917,12 @@ export const PETS = {
     ink: { b: "#4F9DB8", d: "#377A93", w: "#E0EDF1", k: "#2A2726", a: "#7FB4D2", v: "#E2F0F5" },
     near: {
       stands: `
-        .....d......
-        ....dbbb....
-        d..bbbbbb...
-        dd.bbbbbkb..
-        .dbbbbbbbbb.
-        .bbbbbwwww..
+        ....d.......
+        ....dd......
+        ..bbbbbbb...
+        d.bbbbbkbb..
+        ddbbbbbbbbbb
+        d.bbwwwww...
         avaaaavaaava`,
       faces: `
         .....dd.....
@@ -941,10 +955,11 @@ export const PETS = {
     },
     far: {
       stands: `
-        ...d....
-        d.bbbb..
-        ddbbbkb.
-        .bbbwwww`,
+        ...d.....
+        ..bbbb...
+        d.bbbkb..
+        ddbbbbbbb
+        .bwwwww..`,
       faces: `
         ...dd...
         ..bbbb..
@@ -1091,18 +1106,20 @@ export const PETS = {
     },
     far: {
       stands: `
-        ....kw.
-        ....weg
-        kwkwkw.
-        wkwkw..
-        .w..w..
-        .k..k..`,
+        ...k.k..
+        ...kweg.
+        ...kwwgg
+        kwkwkw..
+        kwkwkw..
+        .w..w...
+        .g..g...`,
       stride: `
-        ..ww...
-        ..kk...`,
+        ..ww....
+        ..gg....`,
       lies: `
-        ....kw..
-        ....weg.
+        ...k.k..
+        ...kweg.
+        ...kwwgg
         kwkwkw..
         kwkwkkk.`,
       faces: `
@@ -1113,17 +1130,19 @@ export const PETS = {
         .kwkwkw.
         ..k..k..`,
       works: `
-        .....kw.
-        .....weg
-        .kwkwkw.
-        kwkwkw..
-        w.....k.`,
+        ....k.k..
+        ....kweg.
+        ....kwwgg
+        .kwkwkw..
+        .kwkwkw..
+        w.....k..`,
       "works-b": `
-        .....kw.
-        .....weg
-        .kwkwkw.
-        .wkwkw..
-        ..kw.k..`,
+        ....k.k..
+        ....kweg.
+        ....kwwgg
+        .kwkwkw..
+        .kwkwkw..
+        ..kw.k...`,
     },
   },
   horse: {
@@ -1181,20 +1200,24 @@ export const PETS = {
     },
     far: {
       stands: `
-        ....mr.
-        ....rkr
-        mrrrrr.
-        mrrrr..
-        .r..r..
-        .d..d..`,
+        ....r.r..
+        ...mrkrr.
+        ...mrrrww
+        ..mrr....
+        mrrrrr...
+        mrrrrr...
+        .r..r....
+        .d..d....`,
       stride: `
-        ..rr...
-        ..dd...`,
+        ..rr.....
+        ..dd.....`,
       lies: `
-        ....mr..
-        ....rkr.
-        mrrrrr..
-        mrrrddd.`,
+        ....r.r..
+        ...mrkrr.
+        ...mrrrww
+        ..mrr....
+        mrrrrr...
+        mrrrddd..`,
       faces: `
         .r....r.
         .rkwwkr.
@@ -1203,17 +1226,21 @@ export const PETS = {
         .rrrrrr.
         ..d..d..`,
       works: `
-        .....mr.
-        m....rkr
-        .mrrrrr.
-        .rrrrr..
-        d.....d.`,
+        .....r.r..
+        ....mrkrr.
+        ....mrrrww
+        ...mrr....
+        m.rrrrr...
+        .rrrrrr...
+        d......d..`,
       "works-b": `
-        .....mr.
-        .....rkr
-        mrrrrrr.
-        .rrrrr..
-        ..dr.d..`,
+        .....r.r..
+        ....mrkrr.
+        ....mrrrww
+        ...mrr....
+        mrrrrrr...
+        .rrrrr....
+        ..dr.d....`,
     },
   },
   rhino: {
@@ -1345,17 +1372,19 @@ export const PETS = {
     },
     far: {
       stands: `
-        ....o.o
-        cc..oko
-        .ooooc.
-        ..ooc..
-        ..b.b..`,
+        .....b.b.
+        cc...ooo.
+        coo..okoo
+        .oooooccc
+        ..oooo...
+        ..b..b...`,
       stride: `
-        ..bb...`,
+        ..bb.....`,
       lies: `
-        ....o.o.
-        .oooooko
-        ccooooc.`,
+        .....b.b.
+        .....ooo.
+        .oooookoo
+        ccooooccc`,
       faces: `
         .o....o.
         .oooooo.
@@ -1430,17 +1459,19 @@ export const PETS = {
     },
     far: {
       stands: `
-        gg.gg
-        gkgkg
-        ggkgg
-        .lll.
-        .d.d.`,
+        gg...gg
+        gwgggwg
+        .kgkgk.
+        .ggkgg.
+        .lllll.
+        .dd.dd.`,
       stride: `
-        ..dd.`,
+        ..ddd..`,
       lies: `
-        gg.gg..
-        gkgkgg.
-        ggkgggg`,
+        gg...gg.
+        gwgggwgg
+        .kgkgkgg
+        .ggkgggg`,
       faces: `
         .gg.gg..
         .kgggk..
@@ -1448,21 +1479,22 @@ export const PETS = {
         ..lll...
         ..d.d...`,
       works: `
-        ......T.
-        gg.gg.T.
-        gkgkg.T.
-        ggkgggT.
-        .lllgdT.
-        .d.d..T.
-        ......T.`,
+        .......T.
+        gg...ggT.
+        gwgggwgT.
+        .kgkgkdT.
+        .ggkgg.T.
+        .lllgddT.
+        .d.d...T.`,
       "works-b": `
-        gg.gg.T.
-        gkgkg.T.
-        ggkgggT.
-        .lllgdT.
-        .d.d..T.
-        ......T.
-        ......T.`,
+        gg...ggT.
+        gwgggwgT.
+        .kgkgk.T.
+        .ggkggdT.
+        .lllgd.T.
+        .d.ddddT.
+        .......T.
+        .......T.`,
     },
   },
   penguin: {
@@ -1624,22 +1656,23 @@ export const PETS = {
     ink: { g: "#9A9BA1", d: "#45464F", l: "#CFCDCB", w: "#F6F4EC", k: "#1F2024" },
     near: {
       stands: `
-        d......d..d
-        l......gggg
-        d......dwdw
-        l.....gddkd
-        dggggggwwk.
-        .gggggggw..
-        .d.d.d.d...`,
+        ......d..d.
+        dd....gggg.
+        ll...gwwwwg
+        dd...dkddkd
+        llgggwwddww
+        ddggggwkkw.
+        .gggggggg..
+        .d.d..d.d..`,
       stride: `
         ..dd..dd...`,
       lies: `
-        .......d..d
-        .......gggg
-        ..gggggdwdw
-        .ggggggddkd
-        dlggggwwk..
-        .dldl.dd...`,
+        ......d..d.
+        ......gggg.
+        ..ggggwwwwg
+        .ggggdkddkd
+        ddlggwwddww
+        ddlddlwkkw.`,
       faces: `
         .d......d.
         .gg....gg.
@@ -1650,35 +1683,41 @@ export const PETS = {
         ..gllllg..
         ..dd..dd..`,
       works: `
-        d......d..d
-        l......gggg
-        d......dwdw
-        l.....gddkd
-        dggggggwwk.
-        .ggggggg.d.
-        .d.d...VWWW`,
+        ......d..d..
+        dd....gggg..
+        ll...gwwwwg.
+        dd...dkddkd.
+        llgggwwddww.
+        ddggggwkkwd.
+        .ggggggg..d.
+        .d.d...VWWWW`,
       "works-b": `
-        d......d..d
-        l......gggg
-        d......dwdw
-        l.....gddkd
-        dggggggwwkd
-        .ggggggggd.
-        .d.d..WWVWW`,
+        ......d..d..
+        dd....gggg..
+        ll...gwwwwg.
+        dd...dkddkd.
+        llgggwwddww.
+        ddggggwkkw..
+        .gggggggddd.
+        .d.d..WWVWWW`,
     },
     far: {
       stands: `
-        d...d.d
-        l...ddd
-        dggggwk
-        .gggg..
-        .d..d..`,
+        .....d.d
+        dd...ggg
+        ll..wwww
+        dd..dkdk
+        llggwwwk
+        .ggggg..
+        .d..d...`,
       stride: `
-        ..dd...`,
+        ..dd....`,
       lies: `
-        ....d.d
-        .ggdwdw
-        dlgggwk`,
+        .....d.d
+        .....ggg
+        .gggwwww
+        ggggdkdk
+        ddllwwwk`,
       faces: `
         .d....d.
         .gggggg.
@@ -1686,17 +1725,21 @@ export const PETS = {
         ..wkkw..
         ..d..d..`,
       works: `
-        d...d.d.
-        l...ddd.
-        dggggwk.
-        .gggg.d.
-        .d..dVWW`,
+        .....d.d.
+        dd...ggg.
+        ll..wwww.
+        dd..dkdk.
+        llggwwwkd
+        .ggggg..d
+        .d..dVWWV`,
       "works-b": `
-        d...d.d.
-        l...ddd.
-        dggggwkd
-        .gggg...
-        .d..WWVW`,
+        .....d.d.
+        dd...ggg.
+        ll..wwww.
+        dd..dkdk.
+        llggwwwk.
+        .ggggg.d.
+        .d..dWVWW`,
     },
   },
   capybara: {
@@ -1752,18 +1795,22 @@ export const PETS = {
     },
     far: {
       stands: `
-        ....y..
-        ...bbb.
-        bbbbkbd
-        bdbbbb.
-        .d..d..`,
+        ....g...
+        ....yy..
+        ...bbbbb
+        bbbbkbbd
+        bbbbbbbd
+        bbbbbb..
+        .d..d...`,
       stride: `
-        ..d.d..`,
+        ..d.d...`,
       lies: `
-        ....y..
-        ..bbbb.
-        bbbbkbd
-        bdbbdd.`,
+        ....g...
+        ....yy..
+        ...bbbbb
+        bbbbkbbd
+        bbbbbbbd
+        bdbbdd..`,
       faces: `
         ...yy...
         ..bbbb..
@@ -1771,17 +1818,20 @@ export const PETS = {
         .bbddbb.
         ..d..d..`,
       works: `
-        .....y..
-        .bbbbb..
-        bbbbbkbG
-        bdbbbbdG
-        .d..d.GG`,
+        .....g...
+        .....yy..
+        .bbbbbbb.
+        bbbbbkbdG
+        bbbbbbbdG
+        bbbbbb.GG
+        .d..d..GG`,
       "works-b": `
-        ........
-        .bbb.y..
-        bbbbbbb.
-        bdbbbkbd
-        .d..d.GG`,
+        .....g...
+        .bbb.yy..
+        bbbbbbbb.
+        bbbbbkbdG
+        bbbbbbbdG
+        .d..d..GG`,
     },
   },
   octopus: {
@@ -1840,31 +1890,35 @@ export const PETS = {
     },
     far: {
       stands: `
-        .ppp..
-        plppp.
-        pkpkp.
-        ppppp.
-        d.p.d.`,
+        ..ppp..
+        .plppp.
+        .pkpkp.
+        .ppppp.
+        pdpdpdp
+        d.d.d.d`,
       stride: `
-        .d.p.d`,
+        .d.d.d.`,
       faces: `
-        .ppp..
-        plppp.
-        kpppk.
-        ppppp.
-        d.p.d.`,
+        ..ppp..
+        .plppp.
+        .kpppk.
+        .ppppp.
+        dpdpdpd
+        .d.d.d.`,
       works: `
-        .qqq..
-        qrqqq.
-        qkqkq.
-        qqqqq.
-        s.q.s.`,
+        ..qqq..
+        .qrqqq.
+        .qkqkq.
+        .qqqqq.
+        qsqsqsq
+        s.s.s.s`,
       "works-b": `
-        ......
-        .qqq..
-        qkqkq.
-        qqqqq.
-        .s.q.s`,
+        .......
+        ..qqq..
+        .qkqkq.
+        .qqqqq.
+        sqsqsqs
+        .s.s.s.`,
     },
   },
   narwhal: {
