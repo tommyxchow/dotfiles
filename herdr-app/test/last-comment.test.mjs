@@ -43,6 +43,19 @@ const draftsNow = () =>
   Object.values(host.state.shared["tc.docs.comments"] ?? {}).flatMap(({ drafts }) => drafts.map(({ text }) => text));
 const listNow = () =>
   Object.values(host.state.shared["tc.docs.comments"] ?? {}).flatMap(({ list }) => list.map(({ text }) => text));
+test("Remove on what the pages drew before a reload takes no comment away, since its Undo would be gone with them", () =>
+  inWindow(async (it, { by }) => {
+    await it.pass(5000);
+    await opens(it, inPane(by, 0));
+    await it.type("w1");
+    await it.pass(20);
+    await it.press(it.at("comment-add", by.pages[0]));
+    await it.pass(100);
+    const remove = it.all(({ id, on }) => on.on_click && /^remove-/.test(id ?? ""))[0];
+    await it.starts();
+    await it.press(remove);
+    assert.deepEqual(listNow(), ["w1"]);
+  }));
 // Both panes have the same comment open, and one is typed in and left before the other has looked again.
 const inBoth = async (it, by) => {
   await it.pass(5000);
