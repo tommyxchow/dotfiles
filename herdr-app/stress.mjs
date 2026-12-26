@@ -1614,7 +1614,6 @@ async function talk({ app, work, steps }, results) {
     });
   };
   await steps([{ name: "Settling", what: "rest", wait: 12000, whole: true }]);
-  await whileThey(A_SECOND, () => {}, { what: "stands" });
   await whileThey(
     A_LINE,
     (i) => {
@@ -1647,6 +1646,10 @@ async function talk({ app, work, steps }, results) {
   await hc("kill", one.address); // Or it would go on in the next one's time.
   await steps([{ name: "Settling", what: "rest", wait: 3000, whole: true }]);
   await whileThey(A_NOTE, () => {}, { what: "notes", args: [EVERY_MS] });
+  // Last, since a window that opened 12 seconds ago is still reading the activity log for the first time. On 12/26 that made it 108ms where the
+  // same second later in the same window took 32 and 25.
+  await steps([{ name: "Settling", what: "rest", wait: 3000, whole: true }]);
+  await whileThey(A_SECOND, () => {}, { what: "stands" });
 }
 // The better of two runs, for how long the panels drew and for what they left, each by itself.
 export const leastOf = (a, b) => {
