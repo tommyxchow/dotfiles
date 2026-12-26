@@ -6119,6 +6119,72 @@ test("a row's Send only sends what the row says, also once the row was drawn aga
   assert.match(sent[0][2], /yes do it now/);
 });
 
+// The heading is drawn with the list, and each row a moment after it.
+test("Send all only sends what the rows say, also before one of them has drawn what's new", async (t) => {
+  const sent = [],
+    { row, side, cx, later } = await moving(t, {
+      hc: async (args) => (sent.push(args[2]), { code: 0, stdout: "", stderr: "" }),
+    }),
+    { inbox } = side,
+    all = () => inbox.answers().groups.flatMap((group) => group.asks.map((ask) => ({ group, ask })));
+  inbox.answering.press(
+    all().map((one) => ({ ...one, letter: "a" })),
+    cx,
+  );
+  inbox.answering.keepAll();
+  for (let i = 0; i < 2; i++) (row("question-row-10"), later(100));
+  const { ask } = all().find(({ ask }) => ask.id === "10"),
+    screen = () => text(inbox.parts.views.get("question-10").entity.view.render(cx));
+  screen();
+  inbox.answering.keep(ask, { ...inbox.answering.answer(ask), note: "but not on Fridays" }); // On Home.
+  const button = row("send-all");
+  click(button, cx);
+  await settle();
+  assert.deepEqual(
+    [sent, inbox.unheeded?.says],
+    [[], "An answer changed just now, so nothing was sent. Look again, then press Send."],
+  );
+  row("send-all");
+  assert.match(screen(), /Fridays/);
+  later(3000);
+  click(row("send-all"), cx);
+  for (let i = 0; i < 6; i++) await settle();
+  assert.match(sent.join(), /but not on Fridays/);
+});
+
+test("an answered question set aside while the pointer keeps its row is no part of Send all, and holds up no other", async (t) => {
+  const { setAside } = await loadMod("../shared/at-rest.js"),
+    sent = [],
+    { row, side, cx, later } = await moving(t, {
+      hc: async (args) => (sent.push(args[2]), { code: 0, stdout: "", stderr: "" }),
+    }),
+    { inbox } = side,
+    all = () => inbox.answers().groups.flatMap((group) => group.asks.map((ask) => ({ group, ask }))),
+    draws = () => {
+      for (let i = 0; i < 3; i++) {
+        row("inbox-list");
+        later(400);
+        for (const [id, own] of inbox.parts.views) if (id.startsWith("question-")) own.entity.view.render(cx);
+      }
+    };
+  host.state.window = { visible: true, active: true };
+  inbox.answering.press(
+    all().map((one) => ({ ...one, letter: "a" })),
+    cx,
+  );
+  inbox.answering.keepAll();
+  draws();
+  row("sheet-inbox-part").handlers.on_hover(true, cx);
+  setAside(`question ${all().find(({ ask }) => ask.id === "10").ask.boardKey}`, "hq");
+  draws();
+  assert.ok(row("question-10"), "its row keeps its place");
+  assert.equal(row("send-all"), null, "with one left, its own Send is all there is");
+  click(row("send-9"), cx);
+  for (let i = 0; i < 6; i++) await settle();
+  assert.match(sent.join(), /^9a\b/);
+  assert.doesNotMatch(sent.join(), /10a/);
+});
+
 test("a Send held up by another answer to its doc says so", async () => {
   const [one] = asking().questions,
     doc = asking({ questions: [one, { ...one, key: "k2", id: "2", title: "And out?" }] }),

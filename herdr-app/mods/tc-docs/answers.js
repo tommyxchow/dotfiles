@@ -116,6 +116,7 @@ import { asName, isSentBack, listOf, shownLetter } from "./shared/decision.js";
 import { Shine } from "./shared/finish.js";
 import { ICON, ROW, TEXT, UI_FONT, WORDS_TALL, lookOf, nested } from "./shared/look.js";
 import { sendWords, solidButton, textButton } from "./shared/buttons.js";
+import { saysEarly, turnedDown } from "./shared/meant.js";
 import { goingTo, iconPx, named as naming, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
 import { sendKeys } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
@@ -889,6 +890,7 @@ export class Answers {
     this.comments = comments;
     this.made = Date.now();
     this.sends = `answers-send ${++made}`; // Its Send's name for meant.js, since two Docs panes each have one.
+    this.barSaid = null; // What the bar's last draw had of each answer, as { key, said }, for its Send to be held against.
     comments.since = (doc, comment) => this.since(doc, wayOf(comment));
     this.outgoing = new Map();
     this.pressing = new Map();
@@ -1414,6 +1416,8 @@ export class Answers {
     if (!note.typed) return;
     const { read } = note;
     note.typed = 0;
+    if (this.barSaid?.key === doc.key)
+      this.barSaid.said[q.key] = { ...this.barSaid.said[q.key], note: note.input.value() }; // As `pick` does.
     const kept = answersTo(doc).said[q.key],
       value = typedOver(kept?.sent ? null : kept?.note, note.had, note.input.value());
     note.had = note.input.value();
@@ -1472,12 +1476,13 @@ export class Answers {
   heard(doc) {
     return this.told?.key === doc.key && !this.told.begun && begun(this.told);
   }
-  tick(doc) {
+  // `rested` is how long the typing has to have rested.
+  tick(doc, rested = NOTE_IDLE) {
     this.move();
     if (keyNow(doc.key) !== doc.key) return; // The page finds out in a moment, and a blank box would take the place of the one that went.
     adopt(doc);
     this.catchUp(doc);
-    this.keepNotes(doc, NOTE_IDLE);
+    this.keepNotes(doc, rested);
     this.ready(doc);
     if (this.typesNext) this.notes.get(this.typesNext)?.input.focus();
     this.typesNext = null;
@@ -1494,6 +1499,7 @@ export class Answers {
     )
       return;
     this.failures.delete(doc.key);
+    if (this.barSaid?.key === doc.key) this.barSaid.said[q.key] = { ...this.barSaid.said[q.key], pick }; // You just saw yourself do it.
     if (this.adds(doc, q, { pick, read: readInDoc(asSidebar(q)) })) return;
     say(doc, q, {
       pick,
@@ -1510,6 +1516,34 @@ export class Answers {
   }
   recommend(doc) {
     for (const q of this.leftToRecommend(doc)) this.pick(doc, q, q.options.find((o) => o.recommended).letter);
+  }
+
+  // Whether what waits here is what the page showed as it was last drawn. Another window, the Inbox or Home can have changed an answer
+  // since. Words in a box on this page are on screen as you type them, but not those another box put there meanwhile, which would go along
+  // (`typedOver`). `just` as for `send`.
+  isAsShown(doc, just = null) {
+    const { key, said = {} } = this.barSaid ?? {},
+      now = this.seen(doc),
+      words = (one) => one?.trim() ?? "",
+      isRead = (q) => {
+        const note = this.notes.get(this.noteKey(doc, q)),
+          kept = answersTo(doc).said[q.key];
+        return note?.typed
+          ? Boolean(kept?.sent) || words(kept?.note) === words(note.had)
+          : words(now[q.key].note) === words(said[q.key]?.note);
+      };
+    return (
+      key !== doc.key ||
+      this.waiting(doc).every(
+        (q) =>
+          (just && !just.includes(q.key)) || ((now[q.key].pick ?? null) === (said[q.key]?.pick ?? null) && isRead(q)),
+      )
+    );
+  }
+  turnDown(doc, cx) {
+    this.tick(doc, 0); // Words from two boxes stand together in this one now, for the next press.
+    turnedDown(this.sends);
+    saysEarly(this.sends, cx, true);
   }
 
   waiting(doc) {
@@ -2624,8 +2658,9 @@ export class Answers {
         ],
       };
     }
-    const said = this.seen(doc),
-      asked = askedIn(doc, said),
+    const said = this.seen(doc);
+    this.barSaid = { key: doc.key, said: { ...said } };
+    const asked = askedIn(doc, said),
       answered = asked.filter((q) => isAnswered(said[q.key])).length,
       sent = asked.filter((q) => said[q.key]?.sent).length,
       sending = this.blocked(doc),

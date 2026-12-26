@@ -56,14 +56,15 @@ export function turnedDown(id) {
   if (last?.id === id) last = { ...last, took: false, sent: Boolean(last.before) };
 }
 
-// Has the button say that its press didn't count, for a moment.
-export function saysEarly(id, cx) {
-  early = { id, says: last?.id === id ? last.says : "", at: Date.now() };
+// Has the button say that its press didn't count, for a moment. `isNew` where that's because of what it stands for by now.
+export function saysEarly(id, cx, isNew = false) {
+  early = { id, says: isNew ? null : last?.id === id ? last.says : "", at: Date.now() };
   cx.notify();
   cx.timer?.after(AGAIN_MS + 20, (cx) => cx.notify());
 }
 // `says` as for `stands`: once it stands for something else that's no longer about it.
-export const isEarly = (id, says = "") => early?.id === id && early.says === says && Date.now() - early.at < AGAIN_MS;
+export const isEarly = (id, says = "") =>
+  early?.id === id && [null, says].includes(early.says) && Date.now() - early.at < AGAIN_MS;
 export const pressedWell = (id) => {
   if (early?.id === id) early = null;
 };

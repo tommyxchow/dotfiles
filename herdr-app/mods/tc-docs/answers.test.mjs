@@ -3937,3 +3937,102 @@ test("an answer moved to its question's new words stays, with another marked in 
   page.look();
   assert.deepEqual([kept()[two]?.pick, kept()[one].off], ["a", false]);
 });
+
+test("Docs' Send only sends what the page shows, and says so when an answer changed elsewhere", async () => {
+  const page = await open();
+  await page.click(page.choice(0, "b"));
+  const { answers } = page.docs,
+    elsewhere = (change) => {
+      const all = host.state.shared["tc.docs.answers"],
+        [key] = Object.keys(all),
+        said = all[key].said;
+      host.state.shared["tc.docs.answers"] = {
+        ...all,
+        [key]: { ...all[key], said: { ...said, [page.q[0]]: { ...said[page.q[0]], ...change } } },
+      };
+    };
+  for (const change of [{ note: "but not on Fridays" }, { pick: "a" }]) {
+    const button = find(page.draw(), "answers-send");
+    elsewhere(change);
+    answers.turnedAt = 0;
+    button.handlers.on_click({}, page.cx);
+    await settle();
+    assert.deepEqual(page.sent, []);
+    assert.equal(text(find(page.draw(), "answers-send")), "Press again");
+  }
+  // One picked on this page is what you just did, so it goes also before the page has drawn it.
+  const button = find(page.draw(), "answers-send");
+  answers.pick(page.docs.doc(), answers.shown(page.docs.doc())[0], "b");
+  answers.turnedAt = 0;
+  button.handlers.on_click({}, page.cx);
+  for (let i = 0; i < 6; i++) await settle();
+  assert.match(page.sent.join(), /b\n.*but not on Fridays/s);
+});
+test("Docs' Send goes at the first press with a note you just typed, unless its words changed elsewhere meanwhile", async () => {
+  for (const how of ["still typed", "left", "rested", "changed elsewhere", "changed elsewhere, then drawn"]) {
+    const page = await open();
+    await page.click(page.choice(0, "b"));
+    const { answers } = page.docs,
+      input = page.type(0, "b");
+    input.listeners.focus({}, page.cx);
+    const button = find(page.draw(), "answers-send");
+    page.type(0, "but only for docs"); // The bar isn't drawn again for each key.
+    if (how === "left") input.listeners.blur({}, page.cx);
+    if (how === "rested") {
+      answers.notes.forEach((note) => note.typed && (note.typed = 1));
+      answers.tick(page.docs.doc());
+    }
+    if (how.startsWith("changed elsewhere")) {
+      const all = host.state.shared["tc.docs.answers"],
+        [key] = Object.keys(all),
+        { said } = all[key];
+      host.state.shared["tc.docs.answers"] = {
+        ...all,
+        [key]: { ...all[key], said: { ...said, [page.q[0]]: { ...said[page.q[0]], note: "not on Fridays" } } },
+      };
+    }
+    answers.turnedAt = 0;
+    (how.endsWith("drawn") ? find(page.draw(), "answers-send") : button).handlers.on_click({}, page.cx);
+    for (let i = 0; i < 6; i++) await settle();
+    assert.equal(page.sent.length, how.startsWith("changed elsewhere") ? 0 : 1, how);
+    if (page.sent.length) continue;
+    const again = find(page.draw(), "answers-send");
+    assert.match(input.value(), /not on Fridays[^]*but only for docs/, "now you can see both");
+    answers.turnedAt = 0;
+    again.handlers.on_click({}, page.cx);
+    for (let i = 0; i < 6; i++) await settle();
+    assert.match(page.sent.join(), /not on Fridays[^]*but only for docs/);
+  }
+});
+test("a press on Docs' Send that sends nothing loses no word, also as the doc has just moved", async () => {
+  const page = await open(),
+    { answers } = page.docs;
+  await page.click(page.choice(0, "b"));
+  const input = page.type(0, "Only after tests");
+  input.listeners.focus({}, page.cx);
+  const button = find(page.draw(), "answers-send"),
+    all = host.state.shared["tc.docs.answers"],
+    { said } = all[KEY];
+  host.state.shared["tc.docs.answers"] = {
+    ...all,
+    [KEY]: { ...all[KEY], said: { ...said, [page.q[0]]: { ...said[page.q[0]], note: "not on Fridays" } } },
+  };
+  page.files["moved.md"] = page.files["picks.md"];
+  delete page.files["picks.md"];
+  for (const one of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) one.box = one.left = null;
+  const other = new (await loadMod("tc-docs/main.js")).default(); // Another window's page, which reads the folder first.
+  other.init(null, { ...page.cx, ticks: [], timer: { every() {}, after() {} } });
+  await settle();
+  answers.turnedAt = 0;
+  button.handlers.on_click({}, page.cx);
+  for (let i = 0; i < 6; i++) await settle();
+  assert.deepEqual(page.sent, []);
+  await page.docs.load(page.cx);
+  const doc = page.docs.doc();
+  for (let i = 0; i < 3; i++) {
+    answers.notes.forEach((note) => note.typed && (note.typed = 1));
+    answers.tick(doc);
+    page.draw();
+  }
+  assert.match(answers.notes.get(`${doc.key}|${page.q[0]}`).input.value(), /not on Fridays[^]*Only after tests/);
+});

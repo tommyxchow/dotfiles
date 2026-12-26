@@ -2796,9 +2796,11 @@ export default class Docs extends View {
   }
   // What a press on it does, and its key: sends what's here, and opens the next doc at once. One that doesn't go comes back (`comesBack`).
   // Where it goes is worked out now, since you can have typed, or answered another elsewhere, since it was drawn.
-  // Gives false for a press that came too soon to be about what's there now, which its button says.
+  // Gives false for a press that came too soon to be about what's there now, which its button says. One where an answer changed elsewhere since
+  // it was drawn sends nothing and says so too.
   sendOn(doc, cx, keeps = false) {
     if (!this.answers.meant()) return false;
+    if (!this.answers.isAsShown(doc, this.mayGo(doc))) return this.answers.turnDown(doc, cx);
     cx.spawn((cx) =>
       this.answers.send(doc, cx, {
         just: this.mayGo(doc),

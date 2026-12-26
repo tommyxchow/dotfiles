@@ -422,6 +422,7 @@ export class Inbox {
     this.leaves = []; // What the last draw had on its way out.
     this.notShown = new Set(); // The rows that couldn't be drawn, each said once in the log.
     this.inSight = new Set(); // And every row it had, by key.
+    this.onScreen = new Map(); // What each question's row last said of its answer (`saysOf`), by `idOf`, null where it said none. Open, it's drawn with the list.
     this.tookAll = []; // The picks "Use recommended" made, as [id, letter], until one goes or its Undo is pressed.
     this.asOf = null; // What `answers` gives while this draws, as { at, answers }.
     this.laid = []; // What the last draw put in the list, in order: { id, margin }.
@@ -2211,7 +2212,8 @@ export class Inbox {
         place,
       ),
     );
-    this.inSight = new Set(items.map(({ key }) => key).filter((key) => !this.notShown.has(key)));
+    // One that's no longer asked, or that was set aside, only keeps its place.
+    this.inSight = new Set(items.flatMap(({ key, gone }) => (gone || this.notShown.has(key) ? [] : [key])));
     // What you answered shows its check until the pointer is off the sidebar's lists and their cards, however long it rests. Leaving moves
     // everything under it, and a click on the next one's A landed on its B. Anything else that was dealt with waits until the list lets go.
     const { still } = this.split,
@@ -3286,6 +3288,8 @@ export class Inbox {
     const copies = open && !gone && !answer.sent && !changes; // Copy, at the end of its quiet line.
     const forCopy = () => questionForChat(ask, answering.shown(group, ask), owner); // As it is once pressed, with what you've typed.
     const head = (t) => {
+      if (open) this.onScreen.delete(id);
+      else this.onScreen.set(id, seen);
       const row = h_flex()
         .id(`question-row-${name}`)
         .px(8)
@@ -3984,6 +3988,14 @@ export class Inbox {
       ),
     };
   }
+  // The same for all of them, by what each row says by now. It's drawn a moment after the list, which had this.
+  asOnScreen(said) {
+    const asks = said?.asks.map((ask) => {
+      const row = this.onScreen.get(ask.id);
+      return row === undefined ? ask : row?.asks[0];
+    });
+    return asks && { ...said, asks: asks.filter(Boolean), seen: said.seen && asks.every(Boolean) };
+  }
   typedIn() {
     const { own, answering } = this;
     return (id) => own.at?.id === id && answering.opened === id;
@@ -4147,7 +4159,7 @@ export class Inbox {
             const isEarly = pressOf(e, id) === "early";
             this.pressed(t, cx, (cx) => {
               if (isEarly) this.turnDown(of, EARLY, cx);
-              else if (this.send(of, cx, card, said) === false) turnedDown(id);
+              else if (this.send(of, cx, card, of === null ? this.asOnScreen(said) : said) === false) turnedDown(id);
             });
           }),
       );
