@@ -39,4 +39,3 @@ export const kindsOn = (entries, decisions, now = Date.now()) => ({
   wrong: entries.filter(({ kind }) => kind === "wrong").filter(isOn(now)),
   read: docsOn(entries, now),
 });
-export const manyIn = (kinds) => Object.values(kinds).reduce((sum, some) => sum + some.length, 0);

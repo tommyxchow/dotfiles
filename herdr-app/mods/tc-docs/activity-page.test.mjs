@@ -192,7 +192,8 @@ test("the numbers over the page are what its day has of each kind, each thing on
   ]);
   page.docs.showPage("activity", page.cx);
   const says = () => text(kids(page.at("activity-list"))[1]);
-  assert.match(says(), /All2Shipped2DecidedWent wrongTo read$/, "one the day has none of has no number");
+  assert.match(says(), /All4Shipped2DecidedWent wrongTo read$/, "one the day has none of has no number");
+  assert.equal(lines(page).length, 4, "and All has two sessions' work on one change as two rows");
   await page.click("activity-kind-shipped");
   assert.equal(lines(page).length, 2, "as many rows as it says");
   await page.click("activity-kind-shipped");
@@ -207,6 +208,25 @@ test("the numbers over the page are what its day has of each kind, each thing on
   assert.deepEqual(lines(page), ["Nothing went wrong yesterday."]);
   await page.click("activity-kind-all");
   assert.equal(page.docs.activity.kind, null);
+});
+
+test("a number over the page is how many rows its press shows, so All counts a session's three changes as the one story they are", async () => {
+  const page = await open([
+    { id: "a1", minutes: 1, by: "nav", title: "The bar holds still" },
+    { id: "a2", minutes: 2, by: "nav", title: "Its words are bolder" },
+    { id: "a3", minutes: 3, by: "nav", title: "It opens at once" },
+    { id: "b1", minutes: 30, by: "totals", title: "Every total is round" },
+    { id: "w1", minutes: 40, by: "totals", kind: "wrong", title: "CI failed" },
+  ]);
+  page.docs.showPage("activity", page.cx);
+  const count = (kind) => Number(/\d*$/.exec(text(page.at(`activity-kind-${kind}`)))[0]),
+    all = count("all");
+  assert.equal(all, 2);
+  assert.equal(lines(page).length, all);
+  await page.click("activity-kind-shipped");
+  assert.equal(count("shipped"), 4);
+  assert.equal(lines(page).length, 4, "one kind is a line for each");
+  assert.equal(count("all"), all, "and the other numbers stay as they were");
 });
 
 test("an entry opens in place with its story and its whole report, and closes again", async () => {

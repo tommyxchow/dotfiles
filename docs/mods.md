@@ -143,7 +143,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   `activity-dates.js` draws the one control for it, the week and the month, with the small month under its date. A search is the one list over several
   days. A day the log hasn't read shows the page's skeleton (`bring`), and the week before the oldest one read comes in ahead of you. A list of every
   day had yesterday at the end of today's 111 rows, and its counts were only the newest day's. What one day costs is one kind over a whole week, so
-  the line at a day's end goes to the last day that has any of the kind that's picked.
+  the line at a day's end goes to the last day that has any of the kind that's picked. The number on a chip over the list is how many rows its press shows:
+  All counts the day's stories, and a kind its single entries, so one session's three changes are 1 in All and 3 in Shipped.
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the three ways Agents has, cards, steps or a table (`home-table.js`),
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
   charts' colors, and `home-needs.js`, `home-cards.js`, `home-hq.js`, `home-steps.js`, `home-day.js` (what shipped, was decided and
