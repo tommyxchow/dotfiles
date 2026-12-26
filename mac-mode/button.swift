@@ -3,6 +3,13 @@
 // everything when this app ends in any way, since this app holds its stdin.
 import AppKit
 
+/// Does this on the main thread even while a box is open, which holds up what's sent to DispatchQueue.main from inside it. Otherwise
+/// a box that asks to turn it on would stay there after it's been turned off somewhere else.
+private func onMain(_ work: @escaping () -> Void) {
+    RunLoop.main.perform(inModes: [.common], block: work)
+    CFRunLoopWakeUp(CFRunLoopGetMain())
+}
+
 final class Button: NSObject, NSApplicationDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
@@ -62,11 +69,11 @@ final class Button: NSObject, NSApplicationDelegate {
         said.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             if data.isEmpty { handle.readabilityHandler = nil }
-            DispatchQueue.main.async { self?.hear(data) }
+            onMain { self?.hear(data) }
         }
         hold.terminationHandler = { [weak self] _ in
             let last = String(decoding: errors.fileHandleForReading.availableData, as: UTF8.self)
-            DispatchQueue.main.async {
+            onMain {
                 // It says so itself when it closes, so one that ends without a word was stopped by something else.
                 self?.end("Mac Mode is off", last.isEmpty ? "It stopped by itself, so nothing is open." : last)
             }

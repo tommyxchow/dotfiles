@@ -112,7 +112,13 @@ press() {
   lines=$(cat "$home/log.txt" 2>/dev/null | wc -l)
   open "$app"
   # The first time, and after it ended without being told to, it asks.
-  for _ in $(seq 20); do ui 'click button "Turn On" of window 1' | grep -q 'button Turn On' && break; is_open && break; sleep 0.5; done
+  # A click that comes before the box is ready does nothing, so it goes on until there's no such button.
+  local clicked=
+  for _ in $(seq 40); do
+    is_open && break
+    if ui 'click button "Turn On" of window 1' | grep -q '^button Turn On'; then clicked=1; elif [ -n "$clicked" ]; then break; fi
+    sleep 0.5
+  done
   until_ 150 is_open
 }
 # What's left of it, but this script and what it calls.
@@ -181,6 +187,14 @@ for part in "the button" "the program that holds it open" "the tunnel" "the shel
   tail -n 1 "$home/log.txt"
   end
 done
+group "Turn it off while its box is open"
+# The last one was killed, so it asks before it opens.
+gone || mm off
+open "$app"
+until_ 20 ui 'get name of button "Turn On" of window 1' >/dev/null; shot asks-again
+mm off
+until_ 20 gone && ok "the box went away with it" || { no "something is left"; left; }
+end
 group "Take it away"
 echo y | mm uninstall
 check "the app is gone" [ ! -e "$app" ]
