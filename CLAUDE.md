@@ -12,15 +12,19 @@ repoints the machine's live links, so never run it from a worktree: wait until
 the changes reach the permanent checkout, then install there. A session that
 pushed from a worktree does both itself: `git -C ~/Developer/dotfiles pull --ff-only`,
 then `./install.sh` there. It checks mechanics, not judgment, so it never
-substitutes for the review step in `.claude/CLAUDE.md`.
+stands in for a review.
+
+**A change HQ dispatched is reviewed after it's live.** It goes out once its
+tests, its own look, and the local check pass, and HQ has what landed reviewed
+every few hours. Still reviewed before the push: what could cost words or data,
+a sign-in, a permission, privacy, a deletion, or a migration, what posts or
+sends, and any change made without HQ. The `Checked:` line says which it was.
 
 ## CI
 
 `.github/workflows/check.yml` runs every test on Windows on each push to
-`main`, in parts side by side, the suites that cover the push in the first. A push here is
-watched like any other, as the global push rule says, and `push-watch main`
-pushes and watches in one go. Neither workflow runs the installer, so the check
-above still gates a change. CI runs only on `main`, so a push to any other
+`main`, in parts side by side, the suites that cover the
+push in the first. Neither workflow runs the installer. CI runs only on `main`, so a push to any other
 branch here ends in `NO RESULT`.
 
 `mac.yml` runs the same tests on a Mac once a night, and on a push that
@@ -39,9 +43,8 @@ Node tests and shell suites that cover the changed files on GitHub's free
 computers in about a minute, which leaves this PC free. It also fails when a JS
 file isn't formatted, which `.github/bun.sh fmt` fixes, or when the linter, or
 the type check of Herdr's pages, finds a bug. The commit goes to a branch there that's deleted right after, once the
-leak check has read it. With edits that aren't committed, or when GitHub has no
-answer, it says so and runs the tests on this computer, as it always does in a
-fork. To keep a commit off GitHub until its push, run
+leak check has read it. When it can't use GitHub, as with uncommitted
+edits or in a fork, it says so and runs them here. To keep a commit off GitHub until its push, run
 `.github/linux-tests.sh here changed`. For a change to what a script does only on
 Windows, run `.github/run-tests.sh changed` instead, which stays on Windows. A
 session landing several branches runs every Node test once, with
@@ -63,7 +66,7 @@ repo, or a work-only tool.
 ## Works with or without HQ
 
 Every mod, script, and skill here works in a plain single session as well as
-under HQ, and nothing depends on HQ running.
+under HQ.
 
 ## Sessions do the work
 
@@ -118,11 +121,9 @@ or a paste into a web app, say so in the close.
   `.claude/CLAUDE.md`, an installer check that only warns, a reference file,
   a skill, or how HQ reports, doesn't wait on a question: it is built, pushed
   to `main`, and quoted word for word in the close under "Built this way, say
-  if not", and I veto after reading it. Still asked first: anything hard to
-  undo or outside the repo, spending, billing, or a paid resource, deletions,
-  posts, reversing something I chose, taking away something I use,
-  a new dependency, and a new hook, script, or always-loaded rule, which waits
-  until its problem has shown up twice.
+  if not", and I veto after reading it. Still asked first: the global ask
+  list, deletions, posts, and a new hook, script, or always-loaded rule, which
+  waits until its problem has shown up twice.
 
 - **Flexible over strict (2026-12-15).** Prefer a default with room to bend
   over a freeze, a cap, or a hard gate, and keep a hard line only where the
