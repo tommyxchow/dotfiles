@@ -49,7 +49,7 @@ import {
 import { NEW, pressable, reaching, section, unreadDot } from "./home-parts.js";
 import { landedOf } from "./asked-landed.js";
 import { askedHeading } from "./home-board.js";
-import { LEAD, REACH } from "./home-style.js";
+import { LEAD, REACH, WHEN } from "./home-style.js";
 
 // A look lasts while Home is on screen in the window you're using, and going to a session and back within this is still
 // the same one. So what's new stays marked until you've been away.
@@ -267,8 +267,6 @@ const MARK = 14,
   APART_OPEN = 10, // Under an opened one, less the 2px the next opened one goes up, so two of them are two cards.
   APART = 16, // Between two groups, and
   DAYS = 6, // between two days of one, which are nearer to each other.
-  // As wide as the longest time, so the names beside them end in one line too.
-  WHEN = textPx("12:00pm", TEXT),
   WHOM_MOST = 220, // Of who has it, or what it waits on. What's cut there is said whole once the row is open.
   WHOM_AT = 440; // With less room than this for a row's words, that waits for a press too.
 
@@ -330,7 +328,15 @@ function drawn(whole, view, cx, rows = null) {
     cx,
   );
   const known = knownIn(view.docs),
-    sizes = [];
+    sizes = [],
+    now = Date.now(),
+    edge = (ask) => edgeOf(ask, placeIn(ask, by.atWork, now), looked.isNews(ask), now),
+    // One place for when over the whole list. Only a new one has a dot before it, so no other makes it wider, like "From Jan 4" does its own.
+    whens = groups.reduce(
+      (most, { shown }) =>
+        shown.reduce((most, ask) => (isNews(ask, looked) ? Math.max(most, textPx(edge(ask), TEXT)) : most), most),
+      WHEN,
+    );
   // What a row says while it's shut, and how much room that leaves its words.
   const factsOf = (ask) => {
     const now = standsNow(ask, view, sessions),
@@ -345,7 +351,7 @@ function drawn(whole, view, cx, rows = null) {
       hasPx = fits ? Math.min(WHOM_MOST, namedPx(has, who)) : 0,
       place = placeIn(ask, by.atWork, Date.now()),
       when = edgeOf(ask, place, isNews), // At the edge, as when a thing shipped is, till the arrow takes its place.
-      last = Math.max(WHEN, textPx(when, TEXT)),
+      last = Math.max(whens, textPx(when, TEXT)),
       ends = tail.reduce((sum, one) => sum + textPx(one, TEXT) + 8, last + 10 + (hasPx ? hasPx + 8 : 0)),
       own = isNews ? (words - ends - NEW - 8) / MEDIUM : words - ends;
     return {
@@ -521,7 +527,7 @@ function drawn(whole, view, cx, rows = null) {
         .map(entryMenu(ship, (cx) => putOut(t, cx)))
         .child(div().ml(WORDS).flex_1().min_w(0).truncate().text_size(LEAD).text_color(t.muted).child(title))
         .children(whom ? [div().max_w(WHOM_MOST).flex_none().truncate().text_color(t.dim).child(whom)] : [])
-        .child(h_flex().min_w(WHEN).justify_end().flex_none().text_color(t.dim).child(when)),
+        .child(h_flex().min_w(whens).justify_end().flex_none().text_color(t.dim).child(when)),
     ];
   };
   // One that's shut looks the same until something of this changes. One that needs you shows its answer shut too, and one you let go of folds away with the list.
@@ -529,7 +535,7 @@ function drawn(whole, view, cx, rows = null) {
     if (rows && ask.ship)
       return [
         rows.row(t, `landed-${ask.ship.id}`, (t) => v_flex().children(landed(ask, t)), {
-          look: JSON.stringify([ask, words]),
+          look: JSON.stringify([ask, words, whens]),
           tall: LINE + 2 * PAD,
         }),
       ];

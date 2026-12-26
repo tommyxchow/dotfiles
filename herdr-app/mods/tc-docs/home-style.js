@@ -4,9 +4,13 @@
 
 import { bodyOf } from "./shared/figure.js";
 import { STEPS } from "./shared/steps.js";
-import { mix } from "./shared/look.js";
+import { textPx } from "./shared/lines.js";
+import { TEXT, mix } from "./shared/look.js";
 
 // The page's text sizes over the shared 13: the headline, and what a card asks. `SMALL` is under a chart.
+// The room a list keeps for when, which is that of the widest a time gets within a week, whatever each row has there. So a dot or a name before it
+// stands in one column down the whole list, and stays there as "12:02am" turns into "Yesterday".
+export const WHEN = Math.max(...["12:00pm", "Yesterday"].map((says) => textPx(says, TEXT)));
 export const HEADLINE = 30,
   HEADLINE_SMALL = 24,
   ASK = 16,
