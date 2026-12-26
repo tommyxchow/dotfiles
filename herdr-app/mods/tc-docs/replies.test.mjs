@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findAll, host, loadMod, style, text } from "../../test/fake-host.mjs";
-import { ASKS, KEY, kept, open, settle } from "../../test/doc-page.mjs";
+import { ASKS, HQ, KEY, NAV, kept, open, settle } from "../../test/doc-page.mjs";
 
 const { setStill } = await import("../../shared/motion.js"); // The one the page has.
 const { WHOLE } = await loadMod("tc-docs/comment-store.js");
@@ -51,6 +51,59 @@ test("HQ passes comments on, so its message asks for the terminal of whoever ans
   assert.match(command, /@<terminal> Mine\.$/);
   await page.says(command.replace("<terminal>", "t22"));
   assert.deepEqual(said(idOf("Which session?")), [["nav-flicker", "Mine."]]);
+});
+
+// Tommy's window, 12/26: "t14k" over HQ's answer, on a page whose own bar said HQ.
+test("HQ's answer is signed HQ under its dragon, also once HQ has ended or its terminal is another's", async () => {
+  const hq = { ...HQ, name: null, program: { ...HQ.program, icon: "claude.svg" } },
+    page = await open({ body: ASKS, from: { address: "t14", name: "hq" }, terminals: [hq, NAV] });
+  await page.write("Why we ask", "Which session?");
+  await page.click("answers-send");
+  await page.says(commandIn(page.sent[0][2], "Which session?", "Mine.").replace("<terminal>", "t14"));
+  const id = idOf("Which session?"),
+    card = () => text(page.at(`comment-card-${id}`)),
+    icon = () => findAll(page.at(`reply-${id}-0`), (el) => el.arg).map((el) => el.arg);
+  assert.deepEqual(said(id), [["HQ", "Mine."]]);
+  assert.match(card(), /HQ.*Mine\./);
+  const dragon = icon();
+  assert.match(dragon.join(), /dragon/);
+  for (const [then, terminal] of [
+    ["a shell", { ...hq, labels: {}, program: null }],
+    ["another session", { ...hq, name: "nav", labels: {} }],
+    ["gone", null],
+  ]) {
+    host.state.terminals = host.state.terminals.filter(({ address }) => address !== "t14").concat(terminal ?? []);
+    assert.match(card(), /HQ/, then);
+    assert.doesNotMatch(card(), /t14/, then);
+    assert.deepEqual(icon(), dragon, then);
+  }
+});
+
+test("an answer from before names were kept is signed HQ as Docs starts where it's HQ's, and nobody else's is guessed", async () => {
+  const { nameReplies, signedBy } = await loadMod("../shared/doc-threads.js"),
+    from = (address, name = null) => ({ at: 1, by: { address, name, app: null }, text: "Done." });
+  await open({
+    terminals: [
+      { ...HQ, name: null },
+      // It can be another session than the one that answered, in the same terminal.
+      { ...HQ, address: "t15", name: "nav-menu", labels: {} },
+    ],
+  });
+  host.state.shared = {
+    "tc.docs.threads": {
+      a: {
+        replies: [from("t14"), from("t15"), from("t99"), from(null), from("t15", "totals")],
+        seen: 2,
+      },
+    },
+  };
+  nameReplies();
+  const { replies, seen } = threads().a;
+  assert.deepEqual(
+    replies.map(({ by }) => signedBy(by)),
+    ["HQ", "A session", "A session", "A session", "Totals"],
+  );
+  assert.equal(seen, 2);
 });
 
 test("nothing says how to reply where that couldn't work: on another computer, or in a copy", async () => {

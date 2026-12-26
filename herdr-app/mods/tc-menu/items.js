@@ -24,6 +24,7 @@ import { STARTS } from "./shared/start-agent.js";
 import { shortcutFor } from "./shared/shortcut.js";
 import { ICON } from "./shared/look.js";
 import { paneName } from "./shared/tab.js";
+import { nameOf } from "./shared/titles.js";
 
 const command = (label, icon, name, args, more) => ({
   id: `${name}-${args?.direction ?? args?.to ?? ""}`,
@@ -72,7 +73,7 @@ export function paneRows({ pane, terminal }) {
       ),
     // A helper that was kept can go back under the agent that started it, still running.
     parent &&
-      command(`Send back to ${called(parent.name, parent.address) || parent.address}`, "terminal", "terminal.park", {
+      command(`Send back to ${called(nameOf(parent) || parent.address, parent.address)}`, "terminal", "terminal.park", {
         terminal: term.address,
       }),
     inTab && command("Close pane", "x", "pane.close", { pane }, { line: true, go: () => closePane(pane) }),

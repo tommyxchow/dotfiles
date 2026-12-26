@@ -279,7 +279,7 @@ import {
   openOn,
   unsentOn,
 } from "./shared/doc-comments.js";
-import { addReply, answersOn, markSeen, replyIn } from "./shared/doc-threads.js";
+import { addReply, answersOn, markSeen, nameReplies, replyIn } from "./shared/doc-threads.js";
 import { BUBBLE } from "./shared/comments.js";
 import { Clips } from "./clip.js";
 import { Groups, groupAt, roomOf, seatOf } from "./groups.js";
@@ -1066,7 +1066,10 @@ export default class Docs extends View {
     if (this.row) lend(this.motion, cx);
     firstRun();
     fromBefore();
-    if (this.row) forgetReplies();
+    if (this.row) {
+      forgetReplies();
+      nameReplies();
+    }
     this.wasTyping = this.row || this.onlyPicture ? null : keeps.back();
     if (this.onlyPicture && !this.onlyPicture.doc) {
       cx.spawn((cx) => this.openAlone(cx));

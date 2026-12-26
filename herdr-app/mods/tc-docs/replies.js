@@ -6,13 +6,12 @@ import { whenIn } from "./docs.js";
 import { BETWEEN, LINE, PAD, SIDE, WORDS, WORDS_AT } from "./shared/comments.js";
 import { appIcon } from "./shared/app-icon.js";
 import { hung, textButton } from "./shared/buttons.js";
-import { signedBy } from "./shared/doc-threads.js";
+import { drawnBy, signedBy } from "./shared/doc-threads.js";
 import { wide } from "./shared/lines.js";
 import { ICON, TEXT, UI_FONT } from "./shared/look.js";
 import { markdown } from "./shared/page.js";
 import { chooses } from "./shared/pretty.js";
 import { exactly, neat } from "./shared/quotes.js";
-import { dressedAs } from "./shared/who.js";
 
 const DOT = 8; // The one an unread doc has.
 export const replyId = (id, i) => `${id}-${i}`;
@@ -36,9 +35,7 @@ export function reply(t, { id, i, by, at, text, isNew, isAnswered }, width, line
         .h(LINE)
         .flex_none()
         .items_center()
-        .child(
-          appIcon(dressedAs(by.app, by.address), ICON, t) ?? svg("mods/tc-docs/bot.svg").size(ICON).text_color(t.muted),
-        ),
+        .child(appIcon(drawnBy(by), ICON, t) ?? svg("mods/tc-docs/bot.svg").size(ICON).text_color(t.muted)),
     )
     .child(
       v_flex()

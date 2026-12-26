@@ -2,8 +2,10 @@
 // first as `on.re`, so it's kept, waits and goes as they all do. Only what comes back is here, on its own, so nothing that arrives writes over
 // what you're typing.
 
-import { called } from "./hq.js";
+import { called, isHq } from "./hq.js";
 import { read, shared, terminals, write } from "./one-read.js";
+import { sessionName } from "./sessions.js";
+import { dressedAs, wornIn } from "./who.js";
 
 // In Herdr's shared state, by the id of the comment it answers, wherever its doc is by now: { [id]: { replies: [{ at, by, text }], seen } }.
 // `by` is who said it, { address, name, app }, with `app` as { icon, name, tint } so it's drawn once the session is gone too, and `seen` how many
@@ -41,6 +43,22 @@ export function forgetGone(isThere, at = Date.now()) {
   if (kept.length < Object.keys(all).length) write(THREADS, Object.fromEntries(kept));
 }
 
+// Who a session is, for as long as its words are kept: its terminal goes on as a shell, or is another session's, once it has ended. HQ's own
+// terminal has no name, only a mark that it's HQ.
+const HQ = "HQ",
+  whoSaid = (k) => (isHq(k) ? HQ : (k && sessionName(k, k.cwd ?? "")) || null);
+// Replies from before that was written down have only the address, and those HQ gave get its name, as the panel starts. Nobody else's do: it's kept
+// for good, and another session can go on in the same terminal, with nothing in Herdr's list that says when it began.
+export function nameReplies() {
+  const all = now(),
+    fromHq = ({ address, name }) => !name && terminals().some((k) => k.address === address && isHq(k)),
+    named = (one) => (fromHq(one.by) ? { ...one, by: { ...one.by, name: HQ } } : one);
+  const next = Object.fromEntries(
+    Object.entries(all).map(([id, it]) => [id, { ...it, replies: it.replies.map(named) }]),
+  );
+  if (JSON.stringify(next) !== JSON.stringify(all)) write(THREADS, next);
+}
+
 // The first comment of the thread one is in. One whose first is gone stands for itself.
 export function rootOf(list, comment) {
   let at = comment;
@@ -57,8 +75,12 @@ const REPLY = /^reply=([^\s@]+)(?:@(\S+))?\s+(\S[\s\S]*)$/;
 export function replyIn(command) {
   const [, id, address = null, words] = REPLY.exec(command) ?? [];
   if (!id) return null;
-  const { name = null, program } = terminals().find((k) => k.address === address) ?? {},
+  const k = terminals().find((k) => k.address === address),
+    name = whoSaid(k),
+    program = k?.program,
     app = program?.icon ? { icon: program.icon, name: program.name, ...(program.tint && { tint: true }) } : null;
   return { id, by: { address, name, app }, text: words.trim() };
 }
-export const signedBy = ({ address, name }) => (name ? called(name, address) : (address ?? "A session"));
+// Never its address, which says nothing to a person.
+export const signedBy = ({ address, name }) => (name ? called(name, address) : "A session");
+export const drawnBy = ({ address, name, app }) => (name === HQ ? wornIn(app, name) : dressedAs(app, address));

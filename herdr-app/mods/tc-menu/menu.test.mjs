@@ -71,6 +71,16 @@ test("a terminal's menu acts on the one that was clicked, and leaves out the pan
     },
   );
   assert.deepEqual(helper.names(), ["Send back to Nav"]);
+  const byHq = await open(
+    { tab: "pane", target: { pane: "block", terminal: "k1" } },
+    {
+      terminals: [
+        { address: "k1", parent: "k0" },
+        { address: "k0", name: null, labels: { "tc.agent": "hq" } },
+      ],
+    },
+  );
+  assert.deepEqual(byHq.names(), ["Send back to HQ"], "HQ's own terminal has no name");
 });
 
 test("the row that zooms a pane says what it does to one that's zoomed already", async () => {

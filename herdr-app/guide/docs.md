@@ -13,7 +13,7 @@ The doc reader: its list, comments, pictures, videos, marks, and the doc called 
   thread, and `shared/doc-threads.js` keeps what a session answered on it, under the comment's id. The message a comment goes in ends with the one
   command that puts an answer there (`howToReply` in `shared/doc-comments.js`), so no rule or hook tells a session to, and `addReply` is the one door
   for every kind of answer. What you write on a thread is a comment like any other, with the first one's id as `on.re`, so it waits, goes and is kept
-  as they all do. `replies.js` draws an answer.
+  as they all do. `replies.js` draws an answer, signed with the name its session has in the sidebar as it answers. That is kept with it, so it holds once the session is over, and an address is never shown.
   `in-order.js` has the order the two arrows beside a doc's bar go through, which is the drawn list's as you opened a doc from it. A new part of the
   list goes in there too, and its test compares the two.
   A picture that `picture.mjs` drew has a light copy beside it, `<name>-light.png`. `shared/doc-images.js` finds it by the note in the file, so a photo
