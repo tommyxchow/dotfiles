@@ -251,6 +251,26 @@ test("a write draws each view whose last draw, or a row's in it, read that note,
   assert.deepEqual(await news("tc.a"), ["root"], "by its last draw");
 });
 
+// The list asks at every draw, and a copy of all your answers of its own took 8ms of each (2026-12-25).
+test("who's on another round of a question is told from the one copy of your answers, until one is written", async () => {
+  const key = "tc.docs.answers",
+    all = { [key]: { doc: { said: { 20: { sent: Date.now(), back: true, asked: { to: "t1", id: "20" } } } } } },
+    looks = [];
+  host.reset({
+    copies: true,
+    terminals: [{ address: "t1", state: "live", status: "working", program: { agent: true } }],
+    shared: new Proxy(all, { get: (of, name) => (looks.push(name), structuredClone(of[name])) }),
+  });
+  const { reworking } = await loadMod("../shared/sent-back.js"),
+    { write } = await import("./one-read.js"); // The copy that sent-back.js has.
+  assert.deepEqual([...reworking()], [["t1", ["20"]]]);
+  reworking();
+  reworking();
+  assert.equal(looks.filter((name) => name === key).length, 1);
+  write(key, {});
+  assert.deepEqual([...reworking()], [], "an answer that's written shows at once");
+});
+
 // Which a view inside another would never hear of (`shared` in one-read.js).
 test("nothing the Inbox and Spaces draw from takes a note straight from Herdr", () => {
   const root = new URL("../", import.meta.url),
