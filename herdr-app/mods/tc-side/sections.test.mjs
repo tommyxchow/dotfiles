@@ -3209,6 +3209,7 @@ test("an answer that waits has Send both now on its own row while the pointer ke
   host.state.shared["tc.send.drafts"] = { t1: Date.now() };
   assert.equal(row("late-hq"), null);
   assert.equal(text(row("both-10")), "Send both now");
+  await settle(); // It's sent by then, and not in the next test.
 });
 
 test("a row of the Inbox draws again only when what's on it changed, and its Send still goes", async (t) => {
@@ -4672,6 +4673,127 @@ test("a second answer sent while the first is on its way goes right after it, on
   }
 });
 
+test("an answer for another chat isn't put in one message with the one before it, and one from Home is for who was there at its press", async (t) => {
+  const { sendBoth } = await loadMod("../shared/deliver.js"),
+    { tell } = await loadMod("../shared/tell.js"),
+    { HOME_ANSWERS } = await loadMod("../shared/home-data.js");
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const went = [],
+    { row, cx, sections } = await open({
+      terminals: [hq],
+      files: { [BOARD]: THREE, [PICKS]: "# Picks" },
+      hc: async (args) => (args[0] === "send" && went.push(args[2]), { code: 0, stdout: "", stderr: "" }),
+    }),
+    soon = async () => {
+      for (let i = 0; i < 40; i++) await settle();
+    },
+    at = (id) => {
+      host.state.chats = () => ({ pid: 10, id });
+    };
+  let box = "draft";
+  host.state.boxes = () => box;
+  cx.sleep = () => settle();
+  at("one");
+  for (const id of ["question-row-10", "choice-10-b", "send-10"]) click(row(id), cx);
+  await soon();
+  at("two");
+  for (const id of ["question-row-9", "choice-9-a", "send-9"]) click(row(id), cx);
+  await soon();
+  at("one");
+  await sendBoth(hq.address, 1, cx);
+  await soon();
+  assert.equal(went.length, 1);
+  assert.match(went[0], /^10b\n/);
+  assert.doesNotMatch(went[0], /9a/);
+  const { answering } = sections.inbox,
+    why = (id) => {
+      const { group, ask } = asked(id);
+      return answering.failure(group, ask) ?? "";
+    };
+  box = "empty";
+  await soon();
+  assert.match(why("9"), /the chat it was for isn't in that terminal any more/);
+
+  // The sidebar gets to a press on Home only a while after it.
+  const pressed = async (chat) => {
+    const press = { id: "question 8|hq||Rename it|ayes", name: "Yes", letter: "a", note: "", send: true };
+    tell(HOME_ANSWERS, [{ ...press, at: Date.now(), chat }]);
+    sections.inbox.fromHome(cx);
+    for (const then of cx.after.splice(0)) then(cx);
+    await soon();
+    t.mock.timers.tick(5000);
+  };
+  await pressed(Promise.resolve("10 two"));
+  assert.equal(went.length, 1);
+  assert.match(why("8"), /the chat it was for isn't in that terminal any more/);
+  await pressed(new Promise(() => {})); // Home reloaded in the middle of its look.
+  assert.equal(went.length, 1);
+  assert.match(why("8"), /nothing here can tell which chat is in that terminal/);
+});
+test("of two that wait behind one on its way, each goes only to the chat its own Send was for", async () => {
+  const went = [],
+    { row, cx, sections } = await open({
+      terminals: [hq],
+      files: { [BOARD]: THREE, [PICKS]: "# Picks" },
+      hc: async (args) => (args[0] === "send" && went.push(args[2]), { code: 0, stdout: "", stderr: "" }),
+    }),
+    soon = async () => {
+      for (let i = 0; i < 40; i++) await settle();
+    };
+  let box = "draft";
+  host.state.boxes = () => box;
+  cx.sleep = () => settle();
+  for (const [chat, id, letter] of [
+    ["one", "10", "b"],
+    ["one", "8", "a"],
+    ["two", "9", "a"],
+  ]) {
+    host.state.chats = () => ({ pid: 10, id: chat });
+    for (const at of [`question-row-${id}`, `choice-${id}-${letter}`, `send-${id}`]) click(row(at), cx);
+    await soon();
+  }
+  host.state.chats = () => ({ pid: 10, id: "one" });
+  box = "empty";
+  await soon();
+  assert.deepEqual(went.map((words) => words.split("\n")[0]).join(), "10b,8a");
+  const { group, ask } = asked("9");
+  assert.match(
+    sections.inbox.answering.failure(group, ask) ?? "",
+    /the chat it was for isn't in that terminal any more\. Your answer is still here/,
+  );
+});
+test("one for the chat that's there goes, though the one before it was for a chat that left", async () => {
+  const went = [],
+    { row, cx, sections } = await open({
+      terminals: [hq],
+      hc: async (args) => (args[0] === "send" && went.push(args[2]), { code: 0, stdout: "", stderr: "" }),
+    }),
+    soon = async () => {
+      for (let i = 0; i < 40; i++) await settle();
+    };
+  let box = "draft";
+  host.state.boxes = () => box;
+  cx.sleep = () => settle();
+  for (const [chat, id, letter] of [
+    ["one", "10", "b"],
+    ["two", "9", "a"],
+  ]) {
+    host.state.chats = () => ({ pid: 10, id: chat });
+    for (const at of [`question-row-${id}`, `choice-${id}-${letter}`, `send-${id}`]) click(row(at), cx);
+    await soon();
+  }
+  box = "empty";
+  await soon();
+  assert.deepEqual(
+    went.map((words) => words.split("\n")[0]),
+    ["9a"],
+  );
+  const { group, ask } = asked("10");
+  assert.match(
+    sections.inbox.answering.failure(group, ask) ?? "",
+    /the chat it was for isn't in that terminal any more/,
+  );
+});
 test("where nothing can tell whether both arrived, neither is marked as sent and nothing goes again", async (t) => {
   const { sendBoth } = await loadMod("../shared/deliver.js");
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
@@ -4815,24 +4937,36 @@ for (const [how, stays, isPressed] of [
   });
 // Two windows, your draft and a slow `hc`, in an order drawn from the run's number: windows that stand still and go on, or close and open again,
 // presses in either, and messages that hang, whether they arrived or not. Each answer goes once at most, and is never said to be sent when it isn't.
-test("whatever two windows do, and however `hc` hangs, an answer never goes twice or counts as sent when it didn't", async (t) => {
+test("whatever two windows do, and however `hc` hangs, an answer never goes twice, to another chat, or counts as sent when it didn't", async (t) => {
   await oneCopy(t);
   t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
   const { sendBoth } = await loadMod("../shared/deliver.js"),
     only = Number(process.env.RUN ?? 0);
   // In 87 both windows took turns at a send with one waiting behind it, which then neither went nor said why.
-  for (const run of only ? [only] : [...Array(40).keys(), 86].map((n) => n + 1)) {
-    let seed = run * 7919 + 3;
-    const random = () => {
+  // In 1599 one that waited went to the chat of the one before it, after a reload.
+  // In 1728 one pressed again went by its first press all the same.
+  // In 12628 Send both now was stuck for minutes, and put back behind nothing what had been given up on.
+  for (const run of only
+    ? [only]
+    : [...Array(Number(process.env.RUNS ?? 40)).keys(), 86, 1598, 1727, 12_627].map((n) => n + 1)) {
+    const from = (seed) => () => {
         seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9) | 0;
         return ((seed ^ (seed >>> 13)) >>> 0) / 2 ** 32;
       },
+      random = from(run * 7919 + 3),
+      chance = from(run * 104729 + 5), // For which chat is there, so the runs that once failed stay as they were.
       one = (list) => list[Math.floor(random() * list.length)],
       went = [],
       did = [],
       pressed = new Set(),
-      naps = [];
-    let box = "draft",
+      naps = [],
+      pressedFor = new Map(),
+      strays = [],
+      told = new Set(); // Those that a window said why of before it was opened again, which keeps the answer and not the reason.
+    let chat = 1,
+      pressing = null,
+      runs = null, // The window whose turn it is, which a look is for: one that's cut off or closed never hears how it ended.
+      box = "draft",
       isCalm = false;
     const nap = (ms, owner = null) => new Promise((wake) => naps.push({ at: Date.now() + ms, wake, owner })),
       turns = async (n = 12) => {
@@ -4840,6 +4974,8 @@ test("whatever two windows do, and however `hc` hangs, an answer never goes twic
       },
       hc = async (args, how = {}) => {
         if (args[0] !== "send") return { code: 0, stdout: "", stderr: "" };
+        for (const id of ["9", "10"])
+          if (args[2].includes(`${id}${PICKED[id]}`) && pressedFor.get(id) !== chat) strays.push(id);
         const limit = how.timeout ?? 40_000,
           [arrives, says] = isCalm
             ? [true, 100]
@@ -4862,6 +4998,16 @@ test("whatever two windows do, and however `hc` hangs, an answer never goes twic
       },
       { cx: base } = await open({ terminals: [hq], hc });
     host.state.boxes = () => box;
+    host.state.chats = () => ({ pid: 1, id: `chat-${chat}` });
+    // A look takes a while, more so on a busy computer, and says who's there as it ends.
+    host.state.looks = async () => {
+      const id = pressing,
+        took = isCalm ? 50 : [50, 50, 120, 300, 900, 9000, run % 2 ? 100_000 : 200_000][Math.floor(chance() * 7)];
+      await nap(took, runs);
+      if (id) pressedFor.set(id, chat);
+      const code = !isCalm && chance() < 0.05 ? 1 : 0;
+      return { code, stdout: JSON.stringify({ state: "live", foreground: { pid: 1 } }), stderr: "" };
+    };
     host.state.arrived = (_at, _since, words) =>
       !isCalm && random() < 0.1 ? "unknown" : went.some((one) => one.includes(words)) ? "yes" : "no";
     globalThis.tcSendWaits.clear();
@@ -4887,6 +5033,7 @@ test("whatever two windows do, and however `hc` hangs, an answer never goes twic
           }
           naps.splice(naps.indexOf(next), 1);
           t.mock.timers.tick(Math.max(0, next.at - Date.now()));
+          runs = next.owner;
           next.wake();
           await turns(4);
         }
@@ -4894,11 +5041,14 @@ test("whatever two windows do, and however `hc` hangs, an answer never goes twic
       // As the sidebar's own timers do, each second or so.
       live = async (ms) => {
         for (let left = ms; left > 0; left -= 2000) {
-          for (const { page, cx, isAsleep } of windows)
+          for (const w of windows) {
+            const { page, cx, isAsleep } = w;
             if (!isAsleep) {
+              runs = w;
               page.answering.renew(cx);
               page.answering.resume(cx);
             }
+          }
           await pass(Math.min(left, 2000));
         }
       },
@@ -4918,7 +5068,11 @@ test("whatever two windows do, and however `hc` hangs, an answer never goes twic
           if (!ask || isMaybe(id) || answering.answer(ask).sent || answering.holds(group, ask)) return;
           if (!answering.answer(ask).pick) answering.pick(group, ask, PICKED[id]);
           pressed.add(id);
+          pressing = id;
+          pressedFor.set(id, chat); // Until its look says so.
+          told.delete(id);
           void answering.send(group, w.cx, [`${group.id}|${ask.boardKey ?? ask.key}`]);
+          pressing = null;
         },
         both: (w) => void sendBoth(hq.address, 1, w.cx),
         // Herdr cuts off all that this window is in the middle of, and its timers go on.
@@ -4926,6 +5080,10 @@ test("whatever two windows do, and however `hc` hangs, an answer never goes twic
         standsStill: (w) => (w.isAsleep = true),
         goesOn: (w) => (w.isAsleep = false),
         opensAgain: async (w) => {
+          for (const id of ["9", "10"]) {
+            const { group, ask } = its(w, id);
+            if (ask && w.page.answering.failure(group, ask)) told.add(id);
+          }
           w.isClosed = true;
           windows[windows.indexOf(w)] = await start();
         },
@@ -4941,7 +5099,9 @@ test("whatever two windows do, and however `hc` hangs, an answer never goes twic
           : "send",
         w = one(windows);
       if (w.isAsleep && ["send", "both"].includes(name)) continue;
+      if (chance() < 0.15) did.push(`chat ${(chat = 1 + Math.floor(chance() * 3))}`);
       did.push(`${name} ${windows.indexOf(w)}`);
+      runs = w;
       await steps[name](w);
       await turns();
     }
@@ -4958,10 +5118,12 @@ test("whatever two windows do, and however `hc` hangs, an answer never goes twic
         why = windows
           .flatMap(({ page }) => (isMaybe(id) ? group.asks : [ask]).map((ask) => page.answering.failure(group, ask)))
           .find((says) => says && (says.includes("may have") || !isMaybe(id)));
+      assert.ok(!strays.includes(id), `${id} went to another chat, ${at}`);
       assert.ok(times <= 1, `${id} went ${times} times, ${at}`);
       if (answer.sent) assert.equal(times, 1, `${id} says it was sent, ${at}`);
       else if (times) assert.ok(isMaybe(id), `${id} went and nothing says so, ${at}`);
-      else if (pressed.has(id)) assert.ok(why, `${id} never went and nothing says why, ${at}`);
+      else if (pressed.has(id))
+        assert.ok(answer.pick && (why || told.has(id)), `${id} never went and nothing says why, ${at}`);
     }
     for (const { page } of windows)
       assert.deepEqual([page.answering.outgoing.size, page.answering.queued.size], [0, 0], at);
@@ -5129,6 +5291,7 @@ async function reloaded(quiet) {
   const page = await slowly();
   host.state.boxes = () => "empty";
   page.press("recommend-all", "send-10", "send-9");
+  await settle(); // It's known by then which chat they're for.
   const { BOARD_ANSWERS } = await import("../../shared/doc-answers.js"),
     kept = structuredClone(host.state.shared[BOARD_ANSWERS]),
     ran = [];
@@ -5223,6 +5386,21 @@ for (const [has, sent] of [
     const { out, lost, sending } = page.shared();
     assert.deepEqual([out, lost, sending], [{}, [], {}]);
   });
+test("what a reload cut off doesn't go to another agent that started in that terminal, and says so", async () => {
+  const page = await reloaded(66_000);
+  host.state.arrived = () => "no";
+  host.state.chats = () => ({ pid: 11, id: "billing" });
+  page.ran.length = 0;
+  for (let i = 0; i < 3; i++) page.looks();
+  for (let i = 0; i < 8; i++) await settle();
+  assert.deepEqual(page.ran, []);
+  for (const id of ["10", "9"])
+    assert.match(
+      page.failed(id),
+      /^Couldn't send to HQ: the chat it was for isn't in that terminal any more\. Your answer is still here\./,
+    );
+  assert.equal(went("10"), "");
+});
 test("a message that isn't there yet is waited for as long as it can still arrive", async () => {
   const page = await reloaded(45_000);
   let looked = 0;
@@ -9759,7 +9937,7 @@ test("Send for all takes the comments on those docs in the same message, and on 
   press("question-row-10", "choice-10-b", "question-row-10");
   assert.equal(text(row("send-all")), "Send 1 and 2 comments");
   await go("send-all");
-  const [toHq, toReport] = sent;
+  const [toHq, toReport] = sent.toSorted(([, one], [, other]) => one.localeCompare(other));
   assert.equal(sent.length, 2, "one message for each session");
   assert.equal(toHq[1], "t1");
   assert.match(
@@ -9863,7 +10041,7 @@ test("a send that fails keeps the answers and the comments, says so, and the nex
   sent.length = 0;
   await go("send-all");
   assert.equal(sent.length, 2);
-  assert.match(sent[0][2], /More room\./);
+  assert.match(sent.find(([, to]) => to === "t1")[2], /More room\./);
   assert.ok(kept(PICKS).list[0].sent && kept(REPORT).list[0].sent);
 });
 

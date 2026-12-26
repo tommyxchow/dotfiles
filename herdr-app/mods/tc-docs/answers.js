@@ -76,6 +76,7 @@ import {
   LATE_MS,
   bothButton,
   bothFailed,
+  chatAt,
   deliver,
   hasArrived,
   heldTip,
@@ -1134,10 +1135,10 @@ export class Answers {
       doc = whereNow(doc);
     }
     this.queue(doc, next, false);
-    this.goOn(doc, next.goes, next.went, goesTo, cx);
+    this.goOn(doc, next.goes, next.went, { ...goesTo, chat: next.chat }, cx);
   }
   // Sends what hasn't gone, `went` being the answers as you sent them. One that's another by now, or whose question is, comes back instead,
-  // and so do all of them with nobody there to get them any more.
+  // and so do all of them with nobody there to get them any more. `to` has the chat they were pressed for, and no other gets them.
   goOn(doc, goes, went, to, cx) {
     const now = sendsTo(doc),
       said = this.said(doc),
@@ -1160,7 +1161,7 @@ export class Answers {
       this.tellLost?.(doc, lostSays(back.map(() => how)));
       cx.notify();
     }
-    if (now.address && Object.keys(left).length) this.send(doc, cx, { again: left });
+    if (now.address && Object.keys(left).length) this.send(doc, cx, { again: left, chat: to?.chat ?? null });
   }
   // Marks as sent what a message had that has arrived. Its session can have taken the question out since, as it does with an answered one,
   // so this goes by what was kept with the send.
@@ -1210,14 +1211,16 @@ export class Answers {
     }
   }
   // What waits its turn behind another send of the doc, kept beside that one for the sidebar, or taken out again.
-  queue(doc, { goes, went }, waits = true) {
+  queue(doc, { goes, went, chat }, waits = true) {
     const { next } = answersTo(doc);
     if (!waits && !next) return;
     const now = (had, more) =>
         waits ? { ...had, ...more } : Object.fromEntries(Object.entries(had ?? {}).filter(([key]) => !(key in goes))),
       left = now(next?.goes, goes);
     keepAnswers(doc, {
-      next: Object.keys(left).length ? { at: Date.now(), goes: left, went: now(next?.went, went) } : null,
+      next: Object.keys(left).length
+        ? { at: Date.now(), goes: left, went: now(next?.went, went), chat: next?.chat ?? chat }
+        : null,
     });
   }
 
@@ -1596,7 +1599,8 @@ export class Answers {
   // `just` has the keys of the only answers that may go, on the walk through every question, which asks for one at a time.
   // `again` has the keys of what a reload cut off (`takeUp`), which is all that goes. `then` is called in the press itself, once your words
   // are taken and it shows as sent, for the page to go on without waiting for it. Not for a copy, which you paste next.
-  async send(doc, cx, { only = false, just = null, again = null, then = null } = {}) {
+  // `chat` is which one of that session's `again` is for (deliver.js).
+  async send(doc, cx, { only = false, just = null, again = null, then = null, chat = undefined } = {}) {
     if (this.blocked(doc) || this.pressing.has(doc.key)) return null;
     const asks = needsYou(doc, state());
     if (asks) {
@@ -1613,6 +1617,7 @@ export class Answers {
     }
     const to = sendsTo(doc);
     if (!list.length && !comments.length) return null;
+    const pressedFor = chat === undefined && to.address ? chatAt(to.address) : chat;
     const went = this.said(doc),
       began = Date.now(),
       id = `page-${began}-${Math.random()}@${this.pane() ?? ""}`,
@@ -1673,7 +1678,7 @@ export class Answers {
             { ...asSent(q, null), was: went[q.key].was ? { sent: went[q.key].was.sent } : null, ask: asSidebar(q) },
           ]),
         ),
-      waiting = { goes: goesAs, went: wentAs() };
+      waiting = { goes: goesAs, went: wentAs(), chat: null };
     let back = false;
     const says = () => {
       this.onWay.set(id, { key: doc.key, keys, at: began, answers: list.length > 0 });
@@ -1702,6 +1707,11 @@ export class Answers {
     if (waits) {
       this.queue(doc, waiting);
       this.queued.set(id, { doc, ...waiting });
+      // Kept for a reload once it's known, a moment after the press.
+      Promise.resolve(pressedFor).then((chat) => {
+        waiting.chat = chat;
+        if (this.queued.has(id)) this.queue(whereNow(doc), waiting);
+      });
     }
     if (to.address)
       cx.spawn(async (cx) => {
@@ -1772,8 +1782,12 @@ export class Answers {
         };
       if (!text) throw new Error("what you were sending changed before its turn came");
       if (to.address && pinned) keep({ words: text });
-      if (to.address) await deliver(to.address, text, cx, (until) => keep({ until }));
-      else cx.write_to_clipboard(text);
+      if (to.address) {
+        const { address, name } = to,
+          chat = await pressedFor;
+        keep({ goesTo: { address, name, chat } });
+        await deliver({ address, chat }, text, cx, (until) => keep({ until }));
+      } else cx.write_to_clipboard(text);
     } catch (e) {
       back = true;
       told.going = false;

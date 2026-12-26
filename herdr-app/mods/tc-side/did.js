@@ -10,7 +10,7 @@
 
 import { notify } from "herdr";
 
-import { deliver, hasArrived, SAID_MS } from "./shared/deliver.js";
+import { chatAt, deliver, hasArrived, SAID_MS } from "./shared/deliver.js";
 import { reads, takeOver } from "./shared/carry-on.js";
 import { called, isHq } from "./shared/hq.js";
 import { terminals } from "./shared/lists.js";
@@ -121,7 +121,8 @@ export class Checks {
     this.gone.delete(key);
     if (note) begins(note.id, true);
     this.note(key, { did, to, who, words, began: now, last: now, until: 0, sent: false });
-    this.run(job, to, cx, (cx) => deliver(to, words, cx, (until) => this.note(key, { until })));
+    const its = { address: to, chat: chatAt(to) };
+    this.run(job, to, cx, (cx) => deliver(its, words, cx, (until) => this.note(key, { until })));
   }
   // One whose panel went while it was sending it.
   takeUp(job, { to, words, began, last, until }, cx) {

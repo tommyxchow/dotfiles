@@ -373,7 +373,17 @@ import {
   removedWords,
   tuckCorner,
 } from "./shared/comments.js";
-import { bothButton, bothFailed, deliver, heldTip, isHeld, isLate, onItsWay, waitsIn } from "./shared/deliver.js";
+import {
+  bothButton,
+  bothFailed,
+  chatAt,
+  deliver,
+  heldTip,
+  isHeld,
+  isLate,
+  onItsWay,
+  waitsIn,
+} from "./shared/deliver.js";
 import { SEND_LIMIT } from "./shared/doc-answers.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { slash } from "./shared/doc-paths.js";
@@ -2487,6 +2497,7 @@ export default class Changes extends View {
       root = this.root,
       on = this.on;
     if (!target) return;
+    const to = { address: target.address, chat: chatAt(target.address) };
     // One whose words went while it was being edited, and that says them again, has nothing left to send.
     const due = this.pending().filter((c) => !this.onWay(c)),
       key = this.commentsKey(),
@@ -2529,8 +2540,7 @@ export default class Changes extends View {
       this.outgoing.add(key);
       this.noteSend(key, Date.now());
       try {
-        if (list.length)
-          await deliver(target.address, reviewMessage(await linesNow(list, git, { base, nameOf }), root), cx);
+        if (list.length) await deliver(to, reviewMessage(await linesNow(list, git, { base, nameOf }), root), cx);
         // Comments added, removed or reworded while the send was out are left as they are. One being reworded now has gone too, unless it says something else once that edit ends.
         const sent = new Map(list.map((c) => [c.id, c.text]));
         this.setPending(

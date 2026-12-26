@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { host, loadMod } from "../test/fake-host.mjs";
 import { keyless } from "./send.js";
 
-const { bothFailed, deliver, isHeld, sendBoth } = await loadMod("../shared/deliver.js");
+const { bothFailed, chatAt, chatOnceUp, deliver, isHeld, sendBoth } = await loadMod("../shared/deliver.js");
 const after = async (said, ms) => {
   const calls = [];
   let now = Date.now();
@@ -23,7 +23,7 @@ const after = async (said, ms) => {
   const { now: real } = Date;
   Date.now = () => now;
   try {
-    await deliver("t1", "10b", { spawn() {} });
+    await deliver({ address: "t1", chat: "90001 a" }, "10b", { spawn() {} });
     return { calls };
   } catch (e) {
     return { calls, why: e.message };
@@ -95,7 +95,7 @@ const sending = async (looks, { stuck = false, during = () => {}, at = () => {} 
     },
   };
   try {
-    await deliver("t1", "10b", cx);
+    await deliver({ address: "t1", chat: "90001 a" }, "10b", cx);
     return { did, pressed: host.ran, held: isHeld("t1", 1) };
   } catch (e) {
     return { did, pressed: host.ran, held: isHeld("t1", 1), why: e.message };
@@ -104,6 +104,83 @@ const sending = async (looks, { stuck = false, during = () => {}, at = () => {} 
   }
 };
 const CLEARS = ["terminal.send_key", { keys: "ctrl-u", terminal: "t1" }];
+// A send pressed for nav, in t1, where `changes(looks)` says who's there by the time of each look at the box.
+const pressedForNav = async (boxes, changes, id = "nav") => {
+  const sent = [];
+  let chat = { pid: 10, id },
+    agent = true,
+    looks = 0;
+  host.reset({
+    terminals: [{ address: "t1", name: "nav", status: "idle", turn: 1, program: { agent: true } }],
+    chats: () => chat,
+    boxes: () => {
+      const now = changes(++looks);
+      if (now !== undefined) ((chat = now), (agent = now?.agent ?? true));
+      host.state.terminals = [{ ...host.state.terminals[0], program: { agent } }];
+      return boxes[Math.min(looks, boxes.length) - 1];
+    },
+    hc: async (args) => (sent.push(args), ok),
+  });
+  const cx = { spawn() {}, sleep: async () => {} },
+    to = { address: "t1", chat: chatAt("t1") };
+  await to.chat;
+  const why = await deliver(to, "words for nav", cx).then(
+    () => null,
+    (e) => e.message,
+  );
+  return { sent: sent.length, why };
+};
+const billing = { pid: 11, id: "billing" };
+test("words held by a draft don't go to another agent that started there meanwhile", async () => {
+  // As it was seen: nav is closed while its draft holds them, and billing starts in its terminal.
+  const { sent, why } = await pressedForNav(["draft", "draft", "empty"], (looks) =>
+    looks === 3 ? billing : undefined,
+  );
+  assert.equal(sent, 0);
+  assert.equal(why, "the chat it was for isn't in that terminal any more");
+  assert.deepEqual(await pressedForNav(["draft", "draft", "empty"], () => {}), { sent: 1, why: null });
+});
+test("nor with an empty box, to a chat that /clear began, or to one nothing can tell", async () => {
+  const gone = "the chat it was for isn't in that terminal any more";
+  for (const [now, why] of [
+    [billing, gone],
+    [{ pid: 10, id: "cleared" }, gone],
+    [{ pid: 10, id: null }, gone], // Claude Code always says which, while it's there.
+    [{ pid: 12, id: null, agent: false }, "no agent is running there any more, only a shell"],
+    [null, "nothing here can tell which chat is in that terminal"],
+  ])
+    assert.deepEqual(await pressedForNav(["empty"], () => now), { sent: 0, why });
+  // It began another chat, and its own file can't be read just then.
+  const why = "nothing here can tell which chat is in that terminal";
+  assert.deepEqual(await pressedForNav(["empty"], () => ({ pid: 10, id: "?" })), { sent: 0, why });
+  assert.deepEqual(await pressedForNav(["empty"], () => ({ pid: 10, id: "cleared" }), "?"), { sent: 0, why });
+  assert.deepEqual(await pressedForNav(["empty"], () => {}, null), { sent: 1, why: null }, "another agent has no file");
+});
+test("a look that never ends, as in a panel that reloads, holds up no send after it", async () => {
+  // Herdr leaves what a reloaded panel waited for without an end, and the next panel presses Send to the same terminal.
+  const sent = [],
+    there = { pid: 10, id: "nav" };
+  host.reset({ boxes: () => "empty", chats: () => "never", hc: async (args) => (sent.push(args), ok) });
+  chatAt("t1");
+  await new Promise((resolve) => setImmediate(resolve));
+  host.state.chats = () => there;
+  for (const mod of [await loadMod("../shared/deliver.js"), { chatAt, deliver }])
+    await mod.deliver({ address: "t1", chat: mod.chatAt("t1") }, "words", { spawn() {}, sleep: async () => {} });
+  assert.equal(sent.length, 2);
+});
+test("the chat of a session that just started is kept as soon as anything is known, and never another one's", async () => {
+  const kept = async (...looks) => {
+    const all = [];
+    host.reset({ chats: () => (looks.length > 1 ? looks.shift() : looks[0]) });
+    await chatOnceUp("t1", { sleep: async () => {} }, (chat) => all.push(chat));
+    return all;
+  };
+  const up = { pid: 10, id: null };
+  assert.deepEqual(await kept(null, up, up, { pid: 10, id: "fix" }), ["10 ", "10 fix"]);
+  assert.deepEqual(await kept(up, billing), ["10 "]);
+  assert.deepEqual(await kept(up), ["10 "], "another agent never says more");
+  assert.deepEqual(await kept(null), []);
+});
 test("an empty box gets it at once, and nothing is pressed", async () => {
   assert.deepEqual(await sending(["empty"]), { did: ["empty", "send"], pressed: [], held: false });
 });
@@ -186,6 +263,40 @@ test("nor one that hung while you began your next draft", async () => {
   assert.equal(did.filter((one) => one === "send").length, 1);
   assert.match(why, /^it may have arrived already/);
 });
+test("one that another window took over during the last look isn't sent by this one too", async () => {
+  for (const isBoth of [false, true]) {
+    const went = [];
+    let isOurs = true,
+      box = isBoth ? "draft" : "empty";
+    globalThis.tcSendWaits.clear();
+    host.reset({
+      terminals: [{ address: "t1", status: "idle", turn: 3 }],
+      boxes: () => box,
+      // Ours can't start, so it looks who's there once more and has Herdr's own send it.
+      hc: async (args, how) => {
+        if (args[0] !== "send") return ok;
+        if (!how) return (went.push(args[2]), ok);
+        host.state.looks = async () => {
+          isOurs = false;
+          return { ...ok, stdout: JSON.stringify({ state: "live", foreground: { pid: 90001 } }) };
+        };
+        throw new Error("not found");
+      },
+    });
+    const cx = { spawn: (fn) => void fn(cx), sleep: () => new Promise((resolve) => setImmediate(resolve)) },
+      sent = deliver({ address: "t1", chat: "90001 a" }, "10b", cx, null, null, () => isOurs).then(
+        () => "sent",
+        (e) => e.message,
+      );
+    if (isBoth) {
+      for (let i = 0; i < 40; i++) await new Promise((resolve) => setImmediate(resolve));
+      await sendBoth("t1", 1, cx);
+      box = "empty";
+    }
+    assert.equal(await sent, "another window sends it now");
+    assert.deepEqual(went, [], isBoth ? "with Send both now" : "alone");
+  }
+});
 test("one Herdr's own `hc` was stopped at is looked up before it counts as not sent", async () => {
   const { now: real } = Date,
     ends = {};
@@ -207,7 +318,7 @@ test("one Herdr's own `hc` was stopped at is looked up before it counts as not s
       sleep: async (ms) => ((now += ms), new Promise((resolve) => setImmediate(resolve))),
     };
     try {
-      await deliver("t1", "10b", cx);
+      await deliver({ address: "t1", chat: "90001 a" }, "10b", cx);
       ends[said] = "sent";
     } catch (e) {
       ends[said] = e.message;
@@ -310,6 +421,9 @@ const both = async (
     later: takes = 0,
     arrived = () => "unknown",
     dies = false,
+    chats = null,
+    lookTakes = 0,
+    sendTakes = 0,
   } = {},
 ) => {
   const did = [],
@@ -334,6 +448,11 @@ const both = async (
       }
       now += takes;
       during();
+      if (sendTakes && did.filter((what) => what === args[2]).length === 1) {
+        box = "empty"; // The draft went with the keys, and what waits sees that.
+        now += sendTakes;
+        for (let i = 0; i < 400; i++) await new Promise((resolve) => setImmediate(resolve));
+      }
       // As `exec` ends one that has run for its whole time.
       const is = reply();
       if (is !== "slow") return is;
@@ -345,6 +464,7 @@ const both = async (
       return waits ? waits.then(() => box) : box;
     },
     arrived: (_address, _since, words) => arrived(words, did),
+    ...(chats && { chats: () => chats(did) }),
   });
   host.refuse = (command, args) => {
     if (command !== "terminal.send_key") return false;
@@ -357,8 +477,8 @@ const both = async (
     // It's over for all of them at the end, with the draft sent by hand.
     sleep: (ms) => new Promise((resolve) => setImmediate(() => ((now += over ? 4000 : Math.min(ms, 100)), resolve()))),
   };
-  const went = all.map(({ words, more = null }) =>
-    deliver("t1", words, cx, null, more).then(
+  const went = all.map(({ words, more = null, chat = "90001 a" }) =>
+    deliver({ address: "t1", chat }, words, cx, null, more).then(
       () => did.push(`${words} is done`),
       (e) => did.push(`${words} failed: ${e.message}`),
     ),
@@ -368,6 +488,16 @@ const both = async (
   };
   await turns();
   now += after;
+  if (lookTakes)
+    // Whatever waits has its turns meanwhile.
+    host.state.looks = async () => {
+      host.state.looks = null;
+      for (let i = 0; i < 40; i++) await new Promise((resolve) => setImmediate(resolve));
+      now += lookTakes;
+      for (let i = 0; i < 4; i++) await new Promise((resolve) => setImmediate(resolve)); // What waits is awake again first.
+      const { pid } = host.state.chats?.() ?? { pid: 90001 };
+      return { ...ok, stdout: JSON.stringify({ state: "live", foreground: { pid } }) };
+    };
   const press = sendBoth("t1", 1, cx),
     twice = sendBoth("t1", 1, cx);
   if (dies) (await turns(4), (now += 130_000));
@@ -383,6 +513,52 @@ const both = async (
   host.refuse = null;
   return { did: at, why, later: did.slice(at.length) };
 };
+test("Send both now takes nothing along that was meant for another chat than the one your draft is for", async () => {
+  // As it can be: 10b waited for nav, nav was closed, and billing has started there, with a draft and an answer of its own.
+  const left = "the chat it was for isn't in that terminal any more",
+    forBilling = { words: "11a", chat: "11 billing" },
+    one = await both([{ words: "10b", chat: "10 nav" }, forBilling], { chats: () => billing });
+  assert.deepEqual(
+    one.did.filter((what) => !what.startsWith("10b")),
+    [...KEYS, "11a", "11a is done"],
+  );
+  assert.ok([...one.did, ...one.later].includes(`10b failed: ${left}`), "it's back with you at once");
+  const alone = await both([{ words: "10b", chat: "10 nav" }], { chats: () => billing });
+  assert.deepEqual([...alone.did, ...alone.later], [`10b failed: ${left}`], "no key goes into billing's box");
+  assert.match(alone.why, /^Couldn't send both: the chat it was for/);
+});
+test("one for another chat never counts as sent, however long the look at who's there takes", async () => {
+  const { did, later } = await both(
+    [
+      { words: "10b", chat: "10 nav" },
+      { words: "11a", chat: "11 billing" },
+    ],
+    { chats: () => billing, lookTakes: 900 },
+  );
+  assert.ok(![...did, ...later].includes("10b is done"), "nobody got it");
+  assert.ok([...did, ...later].includes("10b failed: the chat it was for isn't in that terminal any more"));
+  assert.equal([...did, ...later].filter((what) => what === "11a").length, 1);
+});
+test("a look the computer slept through ends the press, and what waited still goes once", async () => {
+  const { did, why, later } = await both([{ words: "10b" }], { lookTakes: 130_000 });
+  assert.match(why ?? "", /it took too long\. Press it again/);
+  assert.ok(!did.includes("ctrl-u"), "no key goes in");
+  assert.equal([...did, ...later].filter((what) => what === "10b").length, 1);
+});
+test("a slow send after a slow look isn't sent again by what waited for it", async () => {
+  // The look takes 100 s, as when the computer sleeps, and the send 35: together more than what waits gives one press.
+  const { did, later } = await both([{ words: "10b" }], { lookTakes: 100_000, sendTakes: 35_000, arrived: () => "no" });
+  assert.equal([...did, ...later].filter((what) => what === "10b").length, 1);
+  assert.ok([...did, ...later].includes("10b is done"));
+});
+test("one that starts while the keys go in gets no words, and nothing is taken back out of its box", async () => {
+  const { did, why, later } = await both([{ words: "10b", chat: "10 nav" }], {
+    chats: (did) => (did.includes("ctrl-u") ? billing : { pid: 10, id: "nav" }),
+  });
+  assert.deepEqual(did, KEYS);
+  assert.match(why, /the chat it was for isn't in that terminal any more\.$/);
+  assert.deepEqual(later, ["10b failed: the chat it was for isn't in that terminal any more"]);
+});
 test("Send both now sends your draft and all that waits as one message, once, with the keys pressed as you would", async () => {
   const { did, why, later } = await both([
     { words: "10b", more: async () => ({ words: "11a", back() {} }) },
@@ -478,7 +654,7 @@ test("a send whose panel went in the middle doesn't count as held for ever", asy
   globalThis.tcSendHolds.clear();
   const real = Date.now;
   Date.now = () => 1_797_999_900_000; // Before the press below, by longer than a send takes.
-  void deliver("t1", "10b", { spawn() {}, sleep: () => new Promise(() => {}) });
+  void deliver({ address: "t1", chat: "90001 a" }, "10b", { spawn() {}, sleep: () => new Promise(() => {}) });
   await until(() => globalThis.tcSendHolds.size);
   Date.now = real;
   const { did, why } = await both([]);
@@ -544,12 +720,12 @@ test("one that went by itself isn't taken along by the next Send both now", asyn
     spawn: (fn) => void fn(cx),
     sleep: (ms) => new Promise((resolve) => setImmediate(() => ((now += Math.min(ms, 50)), resolve()))),
   };
-  const first = deliver("t1", "10b", cx);
+  const first = deliver({ address: "t1", chat: "90001 a" }, "10b", cx);
   await until(() => globalThis.tcSendWaits.size);
   box = "empty";
   await first;
   box = "draft";
-  const second = deliver("t1", "11a", cx);
+  const second = deliver({ address: "t1", chat: "90001 a" }, "11a", cx);
   await until(() => [...globalThis.tcSendWaits].some((one) => one.words === "11a"));
   await sendBoth("t1", 1, cx);
   await second;

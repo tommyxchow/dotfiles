@@ -136,6 +136,7 @@ import {
   heldTip,
   isHeld,
   isLate,
+  knownSoon,
   onItsWay,
   waitsIn,
 } from "./shared/deliver.js";
@@ -1344,7 +1345,8 @@ export class Inbox {
       const { pick, note: words } = answering.answer(ask);
       if ((pick ?? null) !== letter) answering.pick(group, ask, letter ?? pick);
       const goes = send && !answering.holds(group, ask) && answering.waiting(group).includes(ask);
-      if (goes && (words?.trim() ?? "") === note) this.letGo([[group, [ask]]], cx);
+      if (goes && (words?.trim() ?? "") === note)
+        this.letGo([[group, [ask]]], cx, [], press.chat && knownSoon(press.chat, cx));
     }
     this.wordsWait = beforeWaiting();
     this.asOf = null;
@@ -4079,9 +4081,9 @@ export class Inbox {
       : [];
   }
   // `docs` are those whose comments go on their own. The others go with the answers to their doc.
-  letGo(parts, cx, docs = []) {
+  letGo(parts, cx, docs = [], chat = undefined) {
     // It looks sent first, since all that a send keeps draws every mod in the window again.
-    const held = this.answering.hold(parts, docs);
+    const held = this.answering.hold(parts, docs, chat);
     cx.notify();
     cx.timer.after(NEXT, (cx) =>
       cx.spawn((cx) =>

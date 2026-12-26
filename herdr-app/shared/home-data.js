@@ -77,8 +77,9 @@ export const TAB_AGENTS = "tc.side.tab-agents";
 export const NEEDS = "tc.home.needs";
 // Up to when words typed for the question `id` are in the draft it's told with.
 export const heardOf = (needs, id) => needs?.held?.[id] ?? needs?.heard;
-// What was pressed on those cards, for the sidebar to take, which keeps and sends every answer: [{ id, name, letter, note, send, at }], or { id, show, at } to open
-// that one in the Inbox. `letter` is the pick from now on, or null for none, `name` that choice's words, and `note` your words as the card has them.
+// What was pressed on those cards, for the sidebar to take, which keeps and sends every answer: [{ id, name, letter, note, send, at, chat }], or { id, show, at } to open
+// that one in the Inbox. `letter` is the pick from now on, or null for none, `name` that choice's words, `note` your words as the card has them, and `chat` a promise of who a Send is
+// for (`chatAt` in deliver.js).
 export const HOME_ANSWERS = "tc.home.answers";
 // Or { id, words, had, ask, read, at }: what was typed in its box, over `had`, what that last had of what's kept. Those are never too old, and
 // they're before what was pressed after them, since they're taken in this order.

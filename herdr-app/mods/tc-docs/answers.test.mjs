@@ -3083,6 +3083,26 @@ async function together(opened = {}) {
   };
 }
 
+test("a Send that waited its turn doesn't go to another agent that started in that terminal meanwhile", async () => {
+  const { docs, cx, side, group, sent, lands, asks, kept } = await together(),
+    { answers } = docs;
+  side.pick(group(), group().asks[0], "b");
+  side.send(group(), cx);
+  await settle();
+  answers.pick(docs.doc(), asks[1], "a");
+  answers.send(docs.doc(), cx);
+  await settle();
+  assert.equal(Object.values(kept())[0].next.chat, "90001 a", "a reload knows it too");
+  host.state.chats = () => ({ pid: 11, id: "billing" });
+  await lands(0);
+  for (let i = 0; i < 6; i++) await settle();
+  assert.deepEqual(sent, ["20b"]);
+  assert.match(
+    answers.failedOn(docs.doc()),
+    /^Couldn't send to HQ: the chat it was for isn't in that terminal any more\. Your answers? (is|are) still here\.$/,
+  );
+  assert.equal(answers.said(docs.doc())[asks[1].key].pick, "a");
+});
 test("a Send in Docs behind the sidebar's goes once, and the sidebar knows it's on its way", async () => {
   const { docs, cx, side, group, sent, lands, asks } = await together(),
     { answers } = docs;
@@ -3229,7 +3249,7 @@ test("what was on its way when Docs closed comes back saying it may have arrived
   );
   answers.pick(docs.doc(), asks[0], "b");
   assert.equal(answers.failedOn(docs.doc()), null, "nothing is left to send again");
-  gone({ next: { at, goes: { [q[0]]: at }, went: { [q[0]]: { pick: "b" } } }, sending: null });
+  gone({ next: { at, goes: { [q[0]]: at }, went: { [q[0]]: { pick: "b" } }, chat: "90001 a" }, sending: null });
   const list = sent.length;
   second();
   second();

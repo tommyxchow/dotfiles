@@ -9,6 +9,7 @@ import { pressedOn } from "./shared/meant.js";
 import { wordsBox } from "./shared/own-words.js";
 import { LETTER, letterBox } from "./shared/choice-letter.js";
 import { count } from "./shared/format.js";
+import { chatAt } from "./shared/deliver.js";
 import { HOME_ANSWERS, PRESS_SHOWS, SEND_SHOWS } from "./shared/home-data.js";
 import { REASON_LINES } from "./shared/decision.js";
 import { linesOf, textPx, wordLines } from "./shared/lines.js";
@@ -102,7 +103,14 @@ export class Pressed {
       name = answer.options.find((option) => option.letter === letter)?.name ?? null;
     this.now.set(id, { ...one, key });
     // Quiet, since it's for the Inbox, which looks for it. As news it had Home draw itself for its own press.
-    const pressed = { id, name, note: words ?? answer.note, ...one };
+    // Who it's for is who's there now, and the sidebar can take a while to get to it.
+    const pressed = {
+      id,
+      name,
+      note: words ?? answer.note,
+      ...one,
+      ...(send && answer.at && { chat: chatAt(answer.at) }),
+    };
     tell(HOME_ANSWERS, [...(told(HOME_ANSWERS) ?? []), pressed], { quiet: true });
     cx.notify();
     cx.timer.after(PRESS_SHOWS + 20, (cx) => cx.notify()); // It didn't take, so the row is as it was.

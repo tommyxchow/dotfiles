@@ -713,7 +713,8 @@ test("what's typed on Home goes on after an install, or goes to the sidebar wher
 test("an answer on Home shows at once, goes to the sidebar with Send, and the next question opens", async () => {
   const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
     { told, tell, news } = await loadMod("../shared/tell.js"),
-    page = await mod(shared(asks([answered("7"), answered("8")]), work())),
+    seven = answered("7"),
+    page = await mod(shared(asks([{ ...seven, answer: { ...seven.answer, at: "t1" } }, answered("8")]), work())),
     asked = () => (told(HOME_ANSWERS) ?? []).map(({ id, name, letter, send }) => [id, name, letter, send]),
     red = (id) => style(page.at(`needs-question ${id}-red`), "opacity");
   tell(HOME_ANSWERS, []);
@@ -724,6 +725,7 @@ test("an answer on Home shows at once, goes to the sidebar with Send, and the ne
   assert.equal(text(page.at("needs-question 7-send")), "Send to HQ");
   page.click("needs-question 7-send");
   assert.deepEqual(asked()[1], ["question 7", "The second", "b", true]);
+  assert.equal(await told(HOME_ANSWERS)[1].chat, "90001 a", "with who's there now, since the sidebar can take a while");
   page.click("needs-question 7-answer-a");
   assert.equal(asked().length, 2, "nothing more while it's on its way");
   assert.equal(red(7), 1, "and red till it's there");

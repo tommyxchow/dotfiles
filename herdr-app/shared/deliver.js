@@ -4,7 +4,7 @@
 // there. Then it pastes them behind the draft and sends both. It also goes by the keys alone, so a box emptied with Esc or Ctrl+W
 // waits like a full one. So this looks in the box first: what a draft holds up waits here, and only an empty box gets it.
 
-import { exec, hc, run } from "herdr";
+import { exec, hc, home, readTextFile, run } from "herdr";
 import { setShared, shared, terminals } from "./one-read.js";
 import { textButton } from "./buttons.js";
 import { textPx } from "./lines.js";
@@ -63,6 +63,79 @@ function mustRun(address) {
   const program = sessionAt(address)?.program;
   if (program && !program.agent) throw new Error("no agent is running there any more, only a shell");
 }
+// A terminal keeps its address while one agent quits and another starts in it, and `/clear` begins another chat there. So words go
+// with the chat they were pressed for, and `deliver` looks who's there right before it types: with another one, they stay with you.
+//
+// Which chat is there, by the program that runs and, for Claude Code here, the chat it's in, which it writes down itself. Null where nothing
+// can tell. Ask it in the press itself, before anything is waited for. Many answers of one press ask once, and no longer than that: what a
+// panel that reloads was waiting for never ends, so nobody else can wait for it too.
+const asking = new Map();
+export function chatAt(address) {
+  if (!asking.has(address)) {
+    asking.set(
+      address,
+      chatNow(address).catch(() => null),
+    );
+    Promise.resolve().then(() => asking.delete(address));
+  }
+  return asking.get(address);
+}
+// What another panel asked, which has no end where that one reloaded meanwhile. Nothing can tell then.
+export const knownSoon = (chat, cx) => Promise.race([chat, cx.sleep(LOOK_MS).then(() => null)]);
+// The one in a session that has only just started. Claude Code writes down which it is up to half a minute after it's there, and another
+// agent never does, so then it's the program alone. `keeps` gets each better answer as it comes, since a reload can end this.
+const UP_MS = 60_000;
+export async function chatOnceUp(address, cx, keeps) {
+  let chat = null;
+  for (let waited = 0; waited < UP_MS && !chat?.split(" ")[1]; waited += AGAIN_MS) {
+    if (waited) await cx.sleep(AGAIN_MS);
+    const now = await chatAt(address);
+    if (chat && now && !isSame(chat, now)) return; // Another one started there.
+    if (now && now !== chat) keeps((chat = now));
+  }
+}
+async function chatNow(address) {
+  const args = ["get", address, "--json"],
+    said = await exec("hc", args, { timeout: LOOK_MS }).catch(() => hc(args));
+  if (said.code !== 0) throw new Error(sendFailure(said));
+  const pid = JSON.parse(said.stdout).foreground?.pid;
+  if (!pid) return null;
+  return machineOf(address) ? `${pid} ` : `${pid} ${await claudeIn(pid)}`;
+}
+// The chat Claude Code has in that program, and nothing for another agent, which has no such file. One that's there and can't be read tells
+// nothing, so that's no answer.
+async function claudeIn(pid) {
+  for (let left = 3; ; left--)
+    try {
+      const its = await readTextFile(`${home()}/.claude/sessions/${pid}.json`);
+      return its === null ? "" : (JSON.parse(its).sessionId ?? "");
+    } catch (e) {
+      if (left <= 1) throw new Error(CANT_TELL, { cause: e });
+    }
+}
+export const CANT_TELL = "nothing here can tell which chat is in that terminal";
+// One with no id was asked before its file was there, or is another agent's.
+function isSame(was, now) {
+  const [pid, id] = was.split(" "),
+    [its, chat] = now.split(" ");
+  return pid === its && (!id || id === chat);
+}
+// `to` is { address, chat }, with what `chatAt` gave. Null where nothing can tell.
+export async function isStillIn({ address, chat }) {
+  const was = await chat,
+    now = was && (await chatAt(address));
+  return now ? isSame(was, now) : null;
+}
+// `isElse` tells it from what would hold back the next one too.
+const hasLeft = () => Object.assign(new Error("the chat it was for isn't in that terminal any more"), { isElse: true });
+// Nothing that sends waits for anything between this and `hc`.
+async function mustBe(address, was) {
+  mustRun(address);
+  const now = await chatNow(address);
+  if (!was || !now) throw new Error(CANT_TELL);
+  if (!isSame(was, now)) throw hasLeft();
+  mustRun(address); // It can have quit during the look.
+}
 // An empty box that's still taken for a full one gets Ctrl+U, which clears nothing there and tells herdr-core so. It's pressed
 // once, right after the look: `hc keys` would keep it until a pause, and it could then take words typed meanwhile.
 async function freeBox(address, isGoing, seen, cx) {
@@ -105,12 +178,13 @@ const BLOCKED = "it's waiting on a prompt. Answer it there first",
   TYPED = "you typed there again, so it waits for that",
   LOOKED_UP = "Herdr was updated while it waited, and is looking up whether it arrived. It goes by itself",
   MAY_HAVE = "it may have arrived already. Look there before you send it again",
+  SLEPT = "it took too long. Press it again",
   LINE_LEFT = "Your draft has a blank line at its end now";
 
-// What waits here for a draft to go, in the order it was sent: each { address, words, more, seen, by, back }. The Inbox, Docs and Changes
+// What waits here for a draft to go, in the order it was sent: each { address, chat, words, more, seen, by, back }. The Inbox, Docs and Changes
 // each have a copy of this file, so they share it. `more` gives what's behind it in line, as { words, back }, and `by` is the press that
 // has it, as { at, went }. `seen` is when its own wait last ran. One whose panel reloaded can still be taken along for a while, since the
-// panel's next copy first looks up whether it arrived, but what's behind it in line is that copy's.
+// panel's next copy first looks up whether it arrived, but what's behind it in line is that copy's. `why` ends the wait of one meant for another chat.
 const waits = (globalThis.tcSendWaits ??= new Set()),
   holds = (globalThis.tcSendHolds ??= new Set()); // What herdr-core has itself, each { address, until }, since one that's cut off never says it's over.
 const isHolding = (address) => [...holds].some((one) => one.address === address && Date.now() < one.until);
@@ -118,7 +192,7 @@ const ASLEEP_MS = 3000,
   GONE_MS = 5000; // Its panel's next copy stops looking for it well after this and a send.
 const waitingAt = (address) => {
   for (const one of waits) if (Date.now() - one.seen > GONE_MS) waits.delete(one);
-  return [...waits].filter((one) => one.address === address && !one.by && one.isOurs?.() !== false);
+  return [...waits].filter((one) => one.address === address && !one.by && !one.isElse && one.isOurs?.() !== false);
 };
 
 // The last press for each session, by its address: when, until when it's under way, and why it didn't work if it didn't. It's where all of
@@ -138,14 +212,26 @@ const note = (address, press) => setShared(PRESSES, { ...shared(PRESSES), [addre
 export async function sendBoth(address, since, cx) {
   if (isJoining(address, since)) return;
   const at = Date.now(),
-    its = waitingAt(address);
-  let says,
+    by = { at },
+    // A computer that slept during a look, or what waits having gone by itself since: what was pressed then is no longer so.
+    goesOn = () => {
+      if (Date.now() - at >= OVER_MS || its.some((one) => one.by !== by)) throw new Error(SLEPT);
+    };
+  let its = [],
+    says,
     typed = null; // How the keys went in, and when.
   note(address, { at, until: at + OVER_MS });
-  const by = { at, went: new Promise((resolve) => (says = resolve)) };
-  for (const one of its) one.by = by;
+  by.went = new Promise((resolve) => (says = resolve));
   try {
     mayType(address);
+    const now = waitingAt(address).length ? await chatNow(address) : null;
+    goesOn();
+    // Only what waits after that look is this press's, and only what's for the chat that's there, as the draft is. The rest is back with you.
+    const all = waitingAt(address);
+    if (all.length && !now) throw new Error(CANT_TELL);
+    its = all.filter(({ chat }) => isSame(chat, now));
+    for (const one of all) its.includes(one) ? (one.by = by) : (one.isElse = true);
+    if (!its.length && all.length) throw hasLeft();
     if (!its.length && !isHolding(address)) throw new Error(LOOKED_UP); // A draft ended for nothing would only have a blank line under it.
     const words = [];
     for (const one of its) {
@@ -156,21 +242,28 @@ export async function sendBoth(address, since, cx) {
       words.push(more.words);
     }
     typed = { way: await endDraft(address), at: Date.now() };
-    if (its.some((one) => one.isOurs?.() === false)) throw new Error(LOOKED_UP);
-    if (its.length) await sendNow(address, words.join("\n\n"), cx);
+    if (its.length) await mustBe(address, now);
+    // What waits gives up on this press by its own clock, which starts as the words go, or it could send them again while they're on their way.
+    const types = () => {
+      goesOn();
+      if (its.some((one) => one.isOurs?.() === false)) throw new Error(LOOKED_UP);
+      by.at = Date.now();
+    };
+    if (its.length) await sendNow({ address, chat: now }, words.join("\n\n"), cx, types);
     note(address, { at, until: its.length ? 0 : at + JOINS_MS });
     says("yes");
   } catch (e) {
     let why = e?.message ?? String(e);
     if (!e?.maybe) for (const one of its) letBack(one, by);
     says(e?.maybe ? "maybe" : "no");
-    if (typed && !e?.isHeld && !e?.maybe && !undoEnd(address, typed) && hasAgent(address)) why += `. ${LINE_LEFT}`;
+    if (typed && !e?.isHeld && !e?.isElse && !e?.maybe && !undoEnd(address, typed) && hasAgent(address))
+      why += `. ${LINE_LEFT}`;
     note(address, { at, until: 0, why });
   }
 }
 // It waits on as it did, with what's behind it.
 function letBack(one, by) {
-  if (one.by !== by) return; // Another press has it by now.
+  if (one.by !== by || one.over) return; // Another press has it by now, or it was given up on, which has been said.
   one.back?.();
   one.by = one.back = null;
   one.tried = true;
@@ -247,11 +340,13 @@ async function byHerdr(address, args, words, cx) {
     throw came === "maybe" ? mayHave() : e;
   }
 }
-async function sendNow(address, words, cx) {
+// `types` is called right before each try, and stops it by throwing.
+async function sendNow({ address, chat }, words, cx, types) {
   mayType(address); // Its agent can have quit, or asked something, while the keys went in.
   const args = ["send", address, keyless(words)],
     began = Date.now();
   let result;
+  types();
   try {
     result = await exec("hc", args, { timeout: BEHIND_MS });
   } catch {
@@ -262,7 +357,8 @@ async function sendNow(address, words, cx) {
       if (came === "yes") return;
       throw came === "maybe" ? mayHave() : Object.assign(new Error(TYPED), { isHeld: true });
     }
-    mustRun(address);
+    await mustBe(address, chat);
+    types();
     result = await byHerdr(address, args, words, cx);
   }
   if (result.code !== 0) throw new Error(sendFailure(result));
@@ -338,10 +434,13 @@ export async function hasArrived(address, { text, since, last, until = 0 }, cx) 
 // Gives up with an error that says why, in words to put after "Couldn't send to HQ:". `holds` hears when a message that can't be
 // stopped sooner is over, for `hasArrived`. `more` gives what's behind this one in line, which goes along with it in Send both now.
 // `isOurs` says whether it's still for this panel to send, asked right before it goes, where another can take it over.
-export async function deliver(address, words, cx, holds = null, more = null, isOurs = null) {
+// `to` is { address, chat }: the chat that was there when Send was pressed (`chatAt`).
+export async function deliver({ address, chat: asked }, words, cx, holds = null, more = null, isOurs = null) {
   const began = Date.now(),
+    chat = await asked,
     seen = { draft: false }; // Kept for the whole of it: only a box seen empty, or room made under the draft, says it's no longer in the way.
   try {
+    if (!chat) throw new Error(CANT_TELL); // Said at once, however long a draft is in the way.
     for (;;) {
       let box = await boxOf(address);
       // One look can fail on a busy computer. Where there's no box to read, like in another program, it goes as `hc` sends it.
@@ -354,12 +453,13 @@ export async function deliver(address, words, cx, holds = null, more = null, isO
       const isReadable = seen.draft || box === "empty";
       if (seen.draft) {
         noteDraft(address, Date.now());
-        if (await draftEnds(address, began, { words, more, isOurs }, cx)) return;
+        if (await draftEnds(address, began, { chat, words, more, isOurs }, cx)) return;
         seen.draft = false;
       }
+      await mustBe(address, chat);
       if (isOurs?.() === false) throw new Error(TAKEN);
       if (!isReadable) holds?.(Date.now() + LONGEST_MS);
-      if (await send(address, words, isReadable, seen, cx)) return;
+      if (await send(address, chat, words, isReadable, seen, isOurs, cx)) return;
       if (Date.now() - began >= LONGEST_MS) throw new Error(HELD_TOO_LONG);
     }
   } finally {
@@ -368,13 +468,14 @@ export async function deliver(address, words, cx, holds = null, more = null, isO
 }
 // Until the draft there was sent or cleared, or Send both now has sent this with it, which gives true. Only a box seen empty says it's gone:
 // after a look that failed `hc` could paste right behind it. A session that has closed is left to `hc`, which says so.
-async function draftEnds(address, began, { words, more, isOurs }, cx) {
-  const one = { address, words, more, isOurs, seen: Date.now(), by: null, back: null, tried: false, over: false };
+async function draftEnds(address, began, { chat, words, more, isOurs }, cx) {
+  const one = { address, chat, words, more, isOurs, seen: Date.now(), by: null, back: null, tried: false, over: false };
   // A look at the box takes seconds on a busy computer, and a press during one doesn't wait for it.
   const next = async () => {
     await cx.sleep(STEP_MS);
     one.seen = Date.now();
     if (!one.over) waits.add(one); // Taken off by a computer that stood still for longer than that. This can still run once it has gone.
+    if (one.isElse) throw hasLeft();
     if (one.by) return tookAlong(one, cx);
     if (isOurs?.() === false) throw new Error(TAKEN);
     return false;
@@ -413,7 +514,7 @@ async function draftEnds(address, began, { words, more, isOurs }, cx) {
 const TAKEN = "another window sends it now";
 const HELD_TOO_LONG = "words of yours were waiting there for ten minutes. Send or clear those, then send again";
 // Whether it went. Where the box can be read it's stopped before herdr-core would paste it behind a draft begun since.
-async function send(address, words, isReadable, seen, cx) {
+async function send(address, chat, words, isReadable, seen, isOurs, cx) {
   const args = ["send", address, keyless(words)],
     began = Date.now(),
     timeout = isReadable ? BEHIND_MS : LONGEST_MS;
@@ -434,7 +535,8 @@ async function send(address, words, isReadable, seen, cx) {
       return came === "yes";
     }
     // It rejects this soon only when it couldn't start, like where the shell's path lacks hc, so nothing went.
-    mustRun(address);
+    await mustBe(address, chat);
+    if (isOurs?.() === false) throw new Error(TAKEN);
     result = await byHerdr(address, args, words, cx);
   } finally {
     going = false;

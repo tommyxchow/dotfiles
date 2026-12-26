@@ -156,6 +156,61 @@ test("one that couldn't be sent says why, and can be pressed again", async () =>
   assert.equal(whoHas(it).can, true);
 });
 
+test("a second Fix it doesn't go to another agent in the terminal that had it, but on to HQ", async (t) => {
+  // As it was seen: nav had it, was closed, and billing started in its terminal.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  let pid = 10;
+  const { sent, cx } = start({
+      terminals: [live("t1", "nav"), live("t9", "hq")],
+      chats: (address) => (address === "t1" ? { pid, id: null } : { pid: 99, id: "hq" }),
+    }),
+    one = failure({ from: ["t1"] }),
+    to = () => sent.filter(([what]) => what === "send").map(([, address]) => address),
+    fixes = async (its) => {
+      await fixIt(its, cx);
+      t.mock.timers.tick(3600_000); // It's at rest by then, and CI still fails.
+    };
+  await fixes(one);
+  await fixes({ ...one, from: [] });
+  assert.deepEqual(to(), ["t1", "t1"], "nav had it, and is there still");
+  pid = 11;
+  host.state.terminals = [live("t1", "billing"), live("t9", "hq")];
+  await fixes(one);
+  assert.deepEqual(to(), ["t1", "t1", "t9"], "though what it pushed says that address too");
+});
+test("a second Fix it goes nowhere else while the first one may be there still", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  let id = "nav";
+  const { sent, cx } = start({
+      terminals: [live("t1", "nav"), live("t9", "hq")],
+      chats: (address) => (address === "t1" ? { pid: 10, id } : { pid: 99, id: "hq" }),
+      copies: true,
+    }),
+    one = failure({ from: [] }),
+    to = () => sent.filter(([what]) => what === "send").map(([, address]) => address),
+    fixes = async (its) => {
+      await fixIt(its, cx);
+      t.mock.timers.tick(3600_000);
+    };
+  // A reload cut the first off while a draft held it.
+  const { hc } = host.state;
+  host.state.hc = (...args) => (sent.push(args[0]), new Promise(() => {}));
+  fixIt({ ...one, from: ["t1"] }, cx);
+  for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+  host.state.hc = hc;
+  t.mock.timers.tick(3600_000);
+  assert.deepEqual(to(), ["t1"]);
+  await fixes(one);
+  assert.deepEqual(to(), ["t1", "t1"], "it's known whose it was");
+  // One look fails.
+  id = "?";
+  await fixIt(one, cx);
+  assert.deepEqual(to(), ["t1", "t1"]);
+  assert.match(JSON.stringify(whoHas(one)), /nothing here can tell which chat is in that terminal/);
+  id = "nav";
+  await fixes(one);
+  assert.deepEqual(to(), ["t1", "t1", "t1"]);
+});
 test("with neither open it starts a session in the repo, with the words as its first message", async () => {
   const { cx, sent } = start({ knownAgents: [{ key: "claude", installed: true, run: ["claude"] }] }),
     it = failure({ branch: "topic/new-nav", main: false });
@@ -185,6 +240,36 @@ test("with neither open it starts a session in the repo, with the words as its f
   assert.equal(sends(sent).length, 0, "nothing is typed into it");
 });
 
+test("a session it started is known by the chat it has once that's written down, a while after it's up", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  let looks = 0,
+    id = "fix";
+  const at = () => (looks++ < 1 ? null : looks < 6 ? { pid: 10, id: null } : { pid: 10, id }),
+    { cx, sent } = start({
+      knownAgents: [{ key: "claude", installed: true, run: ["claude"] }],
+      chats: (address) => (address === "t5" ? at() : { pid: 99, id: "hq" }),
+      copies: true,
+    }),
+    it = failure({ branch: "topic/new-nav", main: false }),
+    goes = async () => {
+      sent.length = 0;
+      await fixIt(it, cx);
+      t.mock.timers.tick(3600_000);
+      return sends(sent).map(([, address]) => address);
+    };
+  cx.sleep = (ms) => new Promise((resolve) => (ms === 3000 || ms <= 1000 ? setImmediate(resolve) : null));
+  const going = goes();
+  while (!host.ran.length) await new Promise((resolve) => setImmediate(resolve));
+  host.state.spaces = [{ id: "s1", tabs: [{ id: "c", name: "fix-new-nav" }] }];
+  host.state.panes = [{ pane: "p5", tab: "c", terminal: "t5" }];
+  host.state.terminals = [live("t5", "fix-new-nav")];
+  await going;
+  assert.equal(whoHas(it).to?.address ?? "t5", "t5");
+  host.state.terminals = [live("t5", "fix-new-nav"), live("t9", "hq")]; // HQ opens meanwhile.
+  assert.deepEqual(await goes(), ["t5"]);
+  id = "cleared";
+  assert.deepEqual(await goes(), ["t9"]);
+});
 test("one a reload cut off says so, and can be pressed again", async () => {
   const { cx } = start({ terminals: [live("t1", "nav")], hc: () => new Promise(() => {}) }),
     given = failure({ from: ["t1"] }),

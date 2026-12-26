@@ -42,6 +42,7 @@ export async function begins(
     got = [], // The messages that arrived: { to, text, at }.
     began = it.now - MIN,
     asked = new Date(began).toISOString(),
+    chats = { hq: 1, nav: 1 }, // Which chat each terminal has now. Another agent can start in it, and `/clear` begins another too.
     isCalm = () => calm;
   let board = new Set([10, 11]),
     more = "",
@@ -114,8 +115,23 @@ export async function begins(
     return it.answers(timeout, rejects);
   };
   const live = (to) => host.state.terminals.find(({ address, state }) => address === to && state === "live");
+  // A press is for the chat that's there then. A request's note goes again by itself, to whoever has the name by then (did.js).
+  const isWritten = words.sends;
+  words.sends = (shown) => {
+    const press = isWritten.call(words, shown);
+    for (const word of shown) if (words.all.has(word)) words.all.get(word).chats = { ...chats };
+    return press;
+  };
+  const otherChat = (to, text) =>
+    Words.in(text)
+      .filter((word) => {
+        const one = words.all.get(word);
+        return one?.chats && !one.place.startsWith("request") && one.chats[to] !== chats[to];
+      })
+      .map((word) => `${word} went to another chat than the one it was pressed for`);
   // A message arrives, finds nobody there, or waits behind a draft for as long as anyone lets it. A panel that goes meanwhile doesn't stop it.
   const sends = (to, text, { timeout = 40_000 } = {}) => {
+    wrong.push(...otherChat(to, text)); // As it's handed to herdr-core, which has it from there.
     const how = message() ?? (calm ? 300 : it.some([300, 300, 300, 2500, 12_000, "never", "refused"]));
     if (how === "never") return it.answers(timeout, rejects);
     if (how === "refused") return it.answers(200, () => ({ code: 1, stdout: "", stderr: "no" }));
@@ -162,6 +178,7 @@ export async function begins(
       command === "node" && args[0].endsWith("/bin/activity") ? saves(args.slice(1), opts) : never(),
     hc: (args, opts) => (args[0] === "send" ? sends(args[1], args[2], opts) : Promise.resolve({ code: 0, stdout: "" })),
     boxes: () => (calm || it.chance(0.9) ? "empty" : "draft"),
+    chats: (address) => ({ pid: address === "hq" ? 1 : 2, id: `${address}-${chats[address]}` }),
     arrived: (to, since, text) =>
       got.some((one) => one.to === to && one.at >= Number(since) && one.text.trim() === text.trim()) ? "yes" : "no",
     notify: ({ title }) => notes.push(title),
@@ -423,6 +440,12 @@ export async function begins(
       await it.pass(it.some([300, 3000]));
       return `${name} ${isThere ? "goes" : "comes back"}`;
     },
+    switches: async () => {
+      const name = it.some(["hq", "nav"]);
+      chats[name]++;
+      await it.pass(it.some([20, 300, 3000]));
+      return `${name} has another chat`;
+    },
     // HQ writes its board: a question it has the answer to goes, and one can get other words.
     ...(asBoard && { switches: () => presses(it.some(pressable(/^asked-as-(list|board)$/, docs))) }),
     boards: async () => {
@@ -468,6 +491,7 @@ export async function begins(
       escapes: 3,
       putsBack: 6,
       waits: 3,
+      switches: 2,
       picks: 2,
       opens: 2,
       ...(asBoard && { switches: 3 }),

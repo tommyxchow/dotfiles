@@ -7,7 +7,7 @@
 // pushed it, open or closed, `from` the addresses of those that are open, and `testing` is set while CI runs on a newer push there.
 
 import { SEND_LIMIT } from "./doc-answers.js";
-import { deliver, isHeld, isLate, onItsWay, waitsIn } from "./deliver.js";
+import { CANT_TELL, chatAt, chatOnceUp, deliver, isHeld, isStillIn, isLate, onItsWay, waitsIn } from "./deliver.js";
 import { called, isHq } from "./hq.js";
 import { panes, read, setShared, shared, spaces, terminals } from "./one-read.js";
 import { projectIn, projectOf, spaceOf } from "./projects.js";
@@ -19,7 +19,7 @@ import { waitingOnly } from "./waiting.js";
 import { helper } from "./where.js";
 
 // What you did about each, by the address of its run, so a newer run starts afresh: { at, runs, dismissed, fresh } or
-// { at, runs, to, state, why }, where `runs` are all it's kept under and `to` is { name, address }, with no address until a new session is up. Herdr keeps it past a restart.
+// { at, runs, to, state, why }, where `runs` are all it's kept under and `to` is { name, address, chat }, with no address until a new session is up, and `chat` which one it is there (deliver.js). Herdr keeps it past a restart.
 export const DONE = "tc.failures";
 const KEEP_MS = 14 * 86400_000; // Twice as long as the sidebar lists one.
 // Longer than a send can take (deliver.js). One still going then went with the panel that sent it, so nobody has it.
@@ -93,12 +93,16 @@ const WAITS_MS = 3_600_000,
   isGoingOn = (k, given, now) => isBusy(k) || (waitingOnly(k) && now - given < WAITS_MS);
 export const NEW = "a new session";
 
-// Who Fix it gives it to: whoever had it last, else a session that pushed it, else HQ, else a new one, which has no address.
-export function takerOf(failure) {
-  const last = sessionAt(doneTo(failure)?.to?.address),
-    pushed = failure.from.map(sessionAt).filter(Boolean),
+// Who Fix it gives it to: whoever had it last, else a session that pushed it, else HQ, else a new one, which has no address. `afresh` is
+// without whoever had it, and `gone` the address where another chat is now.
+export function takerOf(failure, { afresh = false, gone = null } = {}) {
+  const last = !afresh && sessionAt(doneTo(failure)?.to?.address),
+    pushed = failure.from
+      .filter((address) => address !== gone)
+      .map(sessionAt)
+      .filter(Boolean),
     to = last || (pushed.find(isBusy) ?? pushed[0]) || terminals().find((k) => isHq(k) && !k.address.includes("/"));
-  return to ? { name: nameAt(to), address: to.address } : { name: NEW, address: null };
+  return to ? { name: nameAt(to), address: to.address, chat: null } : { name: NEW, address: null, chat: null };
 }
 
 // Who has it, as { says, to, on, can, undo, going }: the words, the session they name as { name, address } or null, whether
@@ -291,8 +295,10 @@ export const startFix = (failure, cx) => cx.spawn((cx) => fixIt(failure, cx), { 
 export async function fixIt(failure, cx) {
   if (!whoHas(failure).can) return;
   const at = Date.now(),
-    to = takerOf(failure);
-  let isOver = false;
+    had = doneTo(failure)?.to;
+  let to = takerOf(failure),
+    isOver = false;
+  if (to.address && to.address === had?.address) to = { ...to, chat: had.chat }; // Until it's looked who's there now.
   const beat = () => failure.runs.forEach((run) => fixing.set(run, Date.now()));
   beat();
   note(failure, { at, to, state: "going" });
@@ -304,24 +310,47 @@ export async function fixIt(failure, cx) {
   );
   // Only this press's own, since it can have been dismissed meanwhile.
   const ends = (what) => doneTo(failure, shared(DONE) ?? {})?.at === at && note(failure, { at, to, ...what });
+  let chat = to.address && chatAt(to.address),
+    started = false,
+    given = null;
   try {
+    // Another agent can have started in that terminal since. With no chat kept nothing says whose it was, so it's picked afresh.
+    if (to.address && to.address === had?.address) {
+      const isThere = had.chat ? await isStillIn(had) : false;
+      if (isThere === null) throw new Error(CANT_TELL); // It may well be there, so nobody else gets it.
+      if (!isThere) {
+        to = takerOf(failure, { afresh: true, gone: had.chat ? had.address : null });
+        chat = to.address && chatAt(to.address);
+      }
+    }
+    if (to.address) {
+      to.chat = (await chat) ?? to.chat;
+      ends({ state: "going" }); // So a press after a reload knows whose it was.
+    }
     const why = await Promise.race([askWhy(failure), cx.sleep(BRIEF_MS).then(() => null)]),
       words = fixWords(failure, why);
     if (to.address) {
       if (!sessionAt(to.address)) throw new Error("it has closed");
-      await deliver(to.address, words, cx);
+      await deliver(to, words, cx);
     } else {
       const name = newName(failure),
         folder = failure.folder ?? folderOf(failure.repo);
       if (!folder) throw new Error(`${failure.repo} isn't open here`);
       to.address = await startAgent({ name, folder, space: spaceOf(failure.repo), task: words }, cx);
       to.name = called(name);
+      started = true;
     }
     // It has it from now, however long a draft of yours was in the way.
-    ends({ at: Date.now(), state: "gone" });
+    given = Date.now();
+    ends({ at: given, state: "gone" });
   } catch (e) {
     ends({ why: e?.message ?? String(e) });
   } finally {
     isOver = true;
   }
+  if (!started) return;
+  await chatOnceUp(to.address, cx, (chat) => {
+    if (doneTo(failure, shared(DONE) ?? {})?.at === given)
+      note(failure, { at: given, to: { ...to, chat }, state: "gone" });
+  });
 }

@@ -112,7 +112,7 @@ export const shared = (key) => host.state.shared[key];
 Object.defineProperty(shared, "isItself", { get: () => !host.state.copies });
 export const setShared = (key, value) => {
   host.refuseShared?.(key); // Throws where a test has Herdr stop what runs too long.
-  host.state.shared[key] = value;
+  host.state.shared[key] = host.state.copies && value ? structuredClone(value) : value;
 };
 export const setAgentOrder = (order) => {
   host.order = order;
@@ -140,19 +140,37 @@ export const updates = () => ({ app: {} });
 export const checking = () => Boolean(host.state.checking);
 export const appHome = () => host.state.appHome ?? "/fake/herdr-app";
 export const home = () => host.state.home ?? "/fake/home";
-// `hc` run that way is the same `hc`.
+// `hc` run that way is the same `hc`, but for the look at who's in a terminal (chatAt in shared/deliver.js): the program there and its chat, which a
+// test says with `chats`, as { pid, id }, null where nothing can tell. Without it a terminal has the same one all along.
+// `id` null is a program with no such file, and "?" one whose file can't be read. "never" is a look that never ends.
+const chatIn = (address) => (host.state.chats ? host.state.chats(address) : { pid: 90001, id: "a" });
 // A session has no box to look in (shared/deliver.js) unless a test says what's in it, with `boxes`, nor anything to say whether a
 // message arrived, unless one does with `arrived`.
 export const exec = (command, args, ...more) =>
-  command === "hc"
-    ? host.state.hc(args, ...more)
-    : command === "node" && args[1] === "box"
-      ? Promise.resolve({ code: 0, stdout: host.state.boxes?.(args[2]) ?? "none", stderr: "" })
-      : command === "node" && args[1] === "arrived"
-        ? Promise.resolve({ code: 0, stdout: host.state.arrived?.(...args.slice(2)) ?? "unknown", stderr: "" })
-        : host.state.exec(command, args, ...more);
+  command === "hc" && args[0] === "get"
+    ? new Promise((done) => {
+        const { looks } = host.state;
+        if (looks) return void looks(args[1]).then(done); // A test that says how long a look takes answers it too.
+        const chat = chatIn(args[1]);
+        if (chat !== "never")
+          done({ code: 0, stdout: JSON.stringify({ state: "live", foreground: { pid: chat?.pid } }), stderr: "" });
+      })
+    : command === "hc"
+      ? host.state.hc(args, ...more)
+      : command === "node" && args[1] === "box"
+        ? Promise.resolve({ code: 0, stdout: host.state.boxes?.(args[2]) ?? "none", stderr: "" })
+        : command === "node" && args[1] === "arrived"
+          ? Promise.resolve({ code: 0, stdout: host.state.arrived?.(...args.slice(2)) ?? "unknown", stderr: "" })
+          : host.state.exec(command, args, ...more);
 export const hc = (...args) => host.state.hc(...args);
-export const readTextFile = (...args) => host.state.readTextFile(...args);
+export const readTextFile = (path, ...more) => {
+  const pid = /\/\.claude\/sessions\/(\d+)\.json$/.exec(path)?.[1],
+    chat =
+      pid &&
+      [...host.state.terminals.map(({ address }) => address), ""].map(chatIn).find((one) => String(one?.pid) === pid);
+  if (!chat) return host.state.readTextFile(path, ...more); // A test can have written that one itself.
+  return Promise.resolve(chat.id === "?" ? '{"sess' : chat.id ? JSON.stringify({ sessionId: chat.id }) : null);
+};
 export const writeTextFile = async (...args) => host.state.writeTextFile?.(...args);
 export const watchFolder = (dir) => {
   if (host.state.watchFolder) return host.state.watchFolder(dir);

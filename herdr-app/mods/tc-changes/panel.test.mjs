@@ -2515,6 +2515,21 @@ test("comments look sent at once, the next ones go right behind them, and ones t
   await settle();
   assert.deepEqual([shows(), panel.sent], [["two"], null]);
   assert.match(panel.sendError, /^Couldn't send to API: it's waiting on a prompt.*Your comments are still here\.$/);
+
+  // One that waits its turn is for the chat that was there at its press.
+  panel.send(live);
+  await settle();
+  write("three");
+  panel.send(live);
+  await settle();
+  host.state.chats = () => ({ pid: 11, id: "billing" });
+  answers[2]({ code: 0, stdout: "", stderr: "" });
+  await settle();
+  assert.deepEqual([sent.length, shows()], [3, ["three"]]);
+  assert.match(
+    panel.sendError,
+    /^Couldn't send to API: the chat it was for isn't in that terminal any more\. Your comments are still here\.$/,
+  );
 });
 
 test("Send both now goes to the session with the first comment that waits, not the one picked since", async (t) => {
