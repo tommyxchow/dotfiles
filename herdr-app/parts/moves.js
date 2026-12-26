@@ -45,11 +45,6 @@ export const SCENES = {
   analytics: page("page=analytics"),
   docs: page("home"),
   doc: page("open=nav-flicker/plan.md"),
-  files: panel("files"),
-  changes: panel("changes"),
-  // Late, since a press here that misses opens an agent. Its list back at its top each time, since a press on a heading at its foot scrolls to that.
-  side: { ...page("page=analytics"), panel: "side", each: ({ wheel }) => wheel("220 700", 40) },
-  // After the sidebar, since a comment that isn't sent is a row in its Inbox.
   comments: {
     ...page("open=releases/guide.md"),
     // A comment on its first lines, with an answer, so what opens there has the rest of the doc under it.
@@ -64,6 +59,10 @@ export const SCENES = {
       await app("do", `tc-docs.reply=${first.id}@{nav-flicker} Since the note waits for it.`);
     },
   },
+  files: panel("files"),
+  changes: panel("changes"),
+  // Late, since a press here that misses opens an agent. Its list back at its top each time, since a press on a heading at its foot scrolls to that.
+  side: { ...page("page=analytics"), panel: "side", each: ({ wheel }) => wheel("220 700", 40) },
 };
 
 const hover = (id) => ({ open: [[id, "hover"]], close: [["to:1590,990"]], half: null, waits: true, full: 1200 }),
@@ -88,7 +87,7 @@ export const MOVES = [
     moves: ["mods/tc-side/main.js fold this.part"],
   },
   {
-    name: "sidebar-cloud",
+    name: "sidebar-cloud", // Unpushed and Activity fold as it does.
     scene: "side",
     open: [["section-cloud"]],
     half: null,
@@ -97,8 +96,6 @@ export const MOVES = [
       "mods/tc-side/main.js sprung block.h(under.off ? this.goes.from - und",
     ],
   },
-  { name: "sidebar-unpushed", scene: "side", open: [["section-folder"]], half: null, moves: [] },
-  { name: "sidebar-activity", scene: "side", open: [["section-activity"]], half: null, moves: [] },
   {
     name: "sidebar-fold",
     scene: "side",
@@ -262,6 +259,7 @@ export const MOVES = [
     view: [660, 220, 700, 330],
     scene: "comments",
     open: [["answer-back-*-0"]],
+    half: null, // Cancel is still on its way then, and a press that misses leaves it open.
     close: [["comment-cancel"]],
     moves: [],
   },

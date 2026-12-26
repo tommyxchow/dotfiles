@@ -403,8 +403,15 @@ export async function filmAll(names, { code = here, keep = null, tell = console.
     const where = new Map();
     let scene = null;
     for (const [name, its] of Map.groupBy(lines, (line) => line.scene)) {
-      await arrange(room, name, scene);
+      const failed = await arrange(room, name, scene).catch((error) => error);
       scene = name;
+      if (failed) {
+        for (const line of its) {
+          found.push({ name: line.name, kind: "missed" });
+          tell(`${line.name}: not filmed, since ${name} couldn't be got ready (${failed.message})`);
+        }
+        continue;
+      }
       const films = new Map(its.map((line) => [line, []]));
       // Each once, looked at while the next is filmed, and then again what looks wrong.
       for (let left = its, nth = 1; left.length; left = left.filter((line) => !isDone(films.get(line))), nth++) {
