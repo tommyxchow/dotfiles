@@ -72,7 +72,7 @@ import { failureFoot, failureStory } from "./shared/failure-view.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down } from "./shared/stays-down.js";
-import { kindsOn, manyIn } from "./shared/today.js";
+import { kindsOn } from "./shared/today.js";
 import {
   FIRST,
   SUMS_UP,
@@ -751,7 +751,9 @@ export class ActivityPage {
         : { all: this.ours(this.told().single.filter(within)), more: this.log.more },
       days = searching ? new Set(all.map((row) => dayOf(row.at))) : new Set([on]),
       found = this.kindsBy(all),
-      many = searching ? all.length : found.reduce((sum, kinds) => sum + manyIn(kinds), 0),
+      stories = searching ? [] : this.ours(this.told().stories.filter(({ day }) => day === on)),
+      // Each number is how many rows its press shows: a day's are its stories, and one kind's are single entries.
+      many = searching ? all.length : stories.length,
       // A day has every kind over it, also those it has nothing of, so they stand still as you go from day to day.
       kinds = KINDS.filter(({ id }) =>
         searching ? found.some((kinds) => kinds[id].length) : this.log.entries.length > 0,
@@ -759,7 +761,7 @@ export class ActivityPage {
     const kind = kinds.some(([one]) => one.id === this.kind) ? this.kind : null,
       byStory = !kind && !searching;
     const shown = byStory
-      ? this.ours(this.told().stories.filter(({ day }) => day === on))
+      ? stories
       : kind
         ? found.flatMap((kinds) => kinds[kind])
         : this.ours(this.hits).filter((row) => days.has(dayOf(row.at)));
