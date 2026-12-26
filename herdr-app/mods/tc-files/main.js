@@ -1498,7 +1498,7 @@ export default class Files extends View {
 
   // The box to type in.
   editorFor(file, value) {
-    const syntax = syntaxColors(theme()),
+    const syntax = syntaxColors(dress(theme())), // As `recolorCode` has them, or it would never be done.
       name = basename(file.path),
       ext = name.includes(".") ? name.split(".").pop() : "txt",
       font = settings();
