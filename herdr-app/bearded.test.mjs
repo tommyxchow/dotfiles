@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from "node:path";
 import { apart, calmed, contrast, convert, on, put, readable, trueRed } from "./bearded.mjs";
 import { themeGaps } from "./check-themes.mjs";
-import { BEARDED } from "./shared/bearded.js";
+import { BEARDED, OUR_THEMES } from "./shared/bearded.js";
 import { ROLES, dress } from "./shared/look.js";
 import { tempFolder } from "./test/temp-folder.mjs";
 
@@ -306,4 +306,11 @@ test("a swap waits until the new one is there, and a name in other capitals is t
 test("bright white can be read on a color in a light terminal, as a failed test's mark is", () => {
   const { ansi } = convert({ ...LIGHT, colors: { ...LIGHT.colors, "terminal.ansiBrightWhite": "#555555" } }); // Theirs is a gray.
   for (const color of ansi.slice(1, 7)) assert.ok(contrast(ansi[15], color) >= 2.7, color);
+});
+
+test("every Tidy theme and every Bearded one is on the list of what's offered, and nothing else", () => {
+  const tidy = readdirSync(new URL("./themes", import.meta.url))
+    .filter((file) => file.startsWith("tidy-"))
+    .map((file) => file.slice(0, -5));
+  assert.deepEqual([...OUR_THEMES].sort(), [...tidy, ...BEARDED.map(([name]) => name)].sort());
 });

@@ -382,6 +382,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   alphabet. The one you use stays when it leaves the list, since Herdr doesn't open a layout whose theme is gone.
   In a dark one no big surface is lighter than the theme's own darkest, and what's behind words keeps only a hint of its color (`calmed` and `backdrop` there): Arc Reversed's blue made a mud of the red
   light, and Tommy picks a dark theme for its dark. What needs you is a true red in each, never the theme's orange.
+- **Only our own themes are supported: Tidy and the Bearded ones**, since Herdr's name none of the colors our panels ask for. Whatever offers a theme takes `OUR_THEMES` from `shared/bearded.js`. With one of Herdr's on, `filled` in `look.js` only keeps what's written readable and what needs you red, so don't tune how one looks.
 - **A step of the work has one set of names and one drawing.** The names are in `shared/steps.js`, and `shared/steps-view.js`
   draws them wherever they show: five marks on a line that fills in up to the one the work is at. A green dot is done, a ring in the
   state's color is where it's at, a disc with an × is where it went wrong, a small faint dot is ahead, planned or not, and a hollow one was
@@ -697,7 +698,7 @@ Every part can be left out. To change something:
   in `panels`. A name that doesn't start with `tc-` never meets one of ours. It can import from `./shared/` as ours do, so
   it looks like the rest, and it's hidden while the sidebar is folded.
   With Pane gaps on, put what it draws in `sidePanel` from `./shared/frame.js`, at its `y` in the window, and it's part of the sidebar's raised panel; without, it goes from edge to edge.
-- **Colors:** a theme file of its own in `herdr-app/themes`, picked in the theme menu.
+- **Colors:** a theme file of its own in `herdr-app/themes`, picked under Settings > Look. The search offers only the ones this repo has.
 - **What a month may cost:** `herdr-app do "tc-docs.budget=300 month"`, kept on each computer.
 - **Where pages open:** the button at a page's top right, kept on each computer.
 
