@@ -1499,7 +1499,7 @@ const measured = ({ side, cx }, tall) => {
   for (const [id, height] of [
     ["sheet-agents-part", tall],
     ["sheet-agents-room", tall],
-    ["agents-block", 200],
+    ["agents-rows", 200],
   ])
     find(side.render(cx), `${id}-size`).handlers.on_size_change({ height }, cx);
 };
@@ -1603,7 +1603,7 @@ const placeIn = (one, total, agents) => {
     const size = (id, height) => find(root, `${id}-size`)?.handlers.on_size_change({ height }, cx);
     size("sheet-agents-part", total + TOP);
     size("sheet-agents-room", total - townTall(root));
-    size("agents-block", agents);
+    size("agents-rows", agents);
     for (const { id, heading } of side.sections.laid) if (heading) size(id.replace(" ", "-"), 28);
     size("rows-activity", 28 * ((side.sections.fits?.activity ?? 7) + 1));
     side.sections.moved(cx);

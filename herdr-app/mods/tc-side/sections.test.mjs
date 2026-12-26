@@ -7281,7 +7281,7 @@ async function short(room, { above = 300, y = 0, tall = 28, ...state } = UNDER) 
     side.scroll.y = at.y;
     const root = draw();
     const size = (id, height) => find(root, `${id}-size`)?.handlers.on_size_change({ height }, cx);
-    size("agents-block", above);
+    size("agents-rows", above);
     // The 6px under the list scrolls with its last row, so it counts in the list's height.
     size("sheet-agents-room", (at.room ?? room) + 6 * (state.settings?.zoom ?? 1));
     for (const { id } of side.sections.laid) size(id.replace(" ", "-"), tall);

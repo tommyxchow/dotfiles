@@ -1524,7 +1524,8 @@ export class AgentList {
   }
 
   trees(list, all) {
-    const born = ({ address, created_ms }) => ({ address, born: created_ms ?? 0 }),
+    // One whose terminal isn't listed yet has only just started, so it's the last.
+    const born = ({ address, created_ms }) => ({ address, born: created_ms ?? Number.MAX_SAFE_INTEGER }),
       order = groupedBySpace() ? null : (x, y) => this.order.sort(born(x), born(y));
     return helperTrees(list, all, (k, state) => this.shownAs(k, state), order);
   }
@@ -1804,7 +1805,7 @@ export class AgentList {
       for (const item of top) {
         item.state = this.order.in(item.agent.address);
         item.address = item.agent.address;
-        item.born = this.byAddr.get(item.address)?.created_ms ?? 0;
+        item.born = this.byAddr.get(item.address)?.created_ms ?? Number.MAX_SAFE_INTEGER;
       }
       top.sort((a, b) => this.order.sort(a, b) || a.agent.seq - b.agent.seq);
     }
@@ -2006,9 +2007,21 @@ export class AgentList {
           if (leads || isOpen(group)) order.push(a.address);
           else inside.set(a.address, group.id);
       }
-      const folds = groups.some(({ id }) => t.motion.folds.has(`rows-${id}`)) || t.motion.folds.has("agents");
       const busy = this.pointed || Date.now() - this.scrolled < SCROLLS;
-      slides.look(order, inside, heads, t.motion.cx, missed || folds || busy);
+      // A new one has no height yet to slide by, so it opens up, with its heading where that's new too.
+      if (slides.order && !missed && !busy) {
+        const isNew = (id) => !slides.order.includes(id) && !t.motion.folds.has(`comes-${id}`),
+          comes = order.filter((id) => !heads.has(id) && isNew(id) && !slides.tall.has(id));
+        if (comes.length)
+          for (const id of [...comes, ...order.filter((id) => heads.has(id) && isNew(id))])
+            t.motion.opensItself(`comes-${id}`, t.motion.cx);
+      }
+      const { folds } = t.motion,
+        folding =
+          folds.has("agents") ||
+          groups.some(({ id }) => folds.has(`rows-${id}`)) ||
+          order.some((id) => folds.has(`comes-${id}`));
+      slides.look(order, inside, heads, t.motion.cx, missed || folding || busy, missed);
     }
     const byAddress = new Map(ordered.map((item) => [item.agent.address, item]));
     return groups.flatMap((group) => {
@@ -2019,7 +2032,16 @@ export class AgentList {
       const fills = { page: t.chrome, lit: lookOf(t).over, corner: lookOf(t).corner };
       // `again` is `rowsOf`, handed on: two that name each other stay in memory, with the whole list, until the engine clears.
       const placed = (one, what, again) =>
-        slides ? [slides.place(one, what, fills, (gone) => again(byAddress.get(gone), null))] : what;
+        slides
+          ? [
+              slides.place(
+                one,
+                t.motion.spread(`comes-${one}`, true, () => what),
+                fills,
+                (gone) => again(byAddress.get(gone), null),
+              ),
+            ]
+          : what;
       const rowsOf = ({ agent: a }, again) => {
         const kids = helpers.get(a.address);
         const { forced, folded } = foldedOf(a);
@@ -2028,17 +2050,19 @@ export class AgentList {
           draw = (t) => this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced, t === list);
         // One on its way into a folded group is drawn again there, so it's no view.
         if (!again) return [draw(t)];
+        const row =
+          kids.length || this.within || !this.views
+            ? draw(t)
+            : this.views.row(t, `agent-${a.address}`, draw, {
+                // What turns shows through whatever covers it, so it holds still for as long as rows pass each other.
+                over: this.ringOver(t, a, slides?.moves),
+                look: unheard(() => this.lookOfRow(a, titles.get(a.address), byPriority)),
+                tall: slides?.tall.get(a.address) ?? TWO_LINES,
+              });
         return placed(
           a.address,
           [
-            kids.length || this.within || !this.views
-              ? draw(t)
-              : this.views.row(t, `agent-${a.address}`, draw, {
-                  // What turns shows through whatever covers it, so it holds still for as long as rows pass each other.
-                  over: this.ringOver(t, a, slides?.moves),
-                  look: unheard(() => this.lookOfRow(a, titles.get(a.address), byPriority)),
-                  tall: slides?.tall.get(a.address) ?? TWO_LINES,
-                }),
+            slides ? slides.holds(a.address, [row]) : row,
             ...t.motion.folded(`helpers-${a.address}`, !folded, () =>
               kids.map((k) => this.subRow(t, a.address, k, shown, listed)),
             ),

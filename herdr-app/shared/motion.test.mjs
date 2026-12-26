@@ -39,6 +39,21 @@ test("a section opens to the height its rows measure, and its rows stay until it
   assert.equal(text(draw(false)), "");
 });
 
+test("what opens by itself starts slowly, where one you press starts at once, and what's in it shows once its room is there", () => {
+  const m = moving(),
+    how = (el, side) => el.calls.find(([name, [of]]) => name === "transition" && of === side)[1][1],
+    of = (id) => {
+      const [box] = m.motion.folded(id, true, () => [div().child("row")]);
+      return [how(box, "height"), how(find(box, `${id}-folded`), "opacity")];
+    };
+  m.motion.fold("press", true, m.cx);
+  m.motion.opensItself("came", m.cx);
+  assert.equal(of("press")[0].easing, "ease-out");
+  const [room, fill] = of("came");
+  assert.equal(room.easing, "ease-in-out");
+  assert.equal(fill.delay, room.duration);
+});
+
 test("a page comes in from its side with the one draw its press makes, in a box that stood there empty", () => {
   const motion = new Motion(),
     boxes = () =>

@@ -56,6 +56,11 @@ export const DRAW = { duration: 260, easing: "ease-out" };
 const LET_GO = { duration: 140, easing: "ease-out" },
   COME = { duration: 160, delay: 100, easing: "ease-out" },
   CLOSE_UP = { duration: 260, delay: 80, easing: "ease-in-out" };
+// Something that comes by itself, like a question or a new agent. It answers no press, so it starts slowly: a fold's own curve is fastest at its
+// start, and the first picture of it, which comes late, had it nearly open already.
+const OPEN_UP = { duration: 260, easing: "ease-in-out" },
+  OPEN_UP_FILL = { ...FILL, delay: OPEN_UP.duration },
+  OPEN_UP_MS = OPEN_UP_FILL.delay + OPEN_UP_FILL.duration;
 // How long that is, with room for a draw that comes late.
 export const GOES_MS = CLOSE_UP.delay + CLOSE_UP.duration + 220;
 // What only follows along behind something else, like the bar of today's docs.
@@ -746,7 +751,7 @@ export class Motion {
 
   // Call it as a section opens or closes, then draw its rows with `folded`. `known` is how tall they are, for rows that
   // `spread` draws, which nothing has measured.
-  fold(id, open, cx, known = null, swaps = false) {
+  fold(id, open, cx, known = null, swaps = false, itself = false) {
     const turn = ++this.turn,
       held = this.folds.get(id),
       tall = Math.min(known ?? this.sizes.get(id) ?? 0, windowTall());
@@ -769,6 +774,7 @@ export class Motion {
     }
     if (!held) this.redraws = Date.now() + NEXT;
     if (open) {
+      const ms = (itself ? OPEN_UP_MS : swaps ? SWAP_MS : OPENS_MS) + 3 * NEXT;
       // Turned around on its way shut, it's drawn already, so nothing measures it again.
       this.folds.set(id, {
         turn,
@@ -776,7 +782,8 @@ export class Motion {
         tall: held ? tall : 0,
         up: Boolean(held),
         swaps,
-        until: Date.now() + (swaps ? SWAP_MS : OPENS_MS) + 3 * NEXT,
+        itself,
+        until: Date.now() + ms,
       });
       if (!held)
         later(NEXT, () => {
@@ -787,7 +794,7 @@ export class Motion {
             tall: swaps ? Math.min(this.sizes.get(id) ?? 0, windowTall()) : now.tall,
           });
         });
-      later((swaps ? SWAP_MS : OPENS_MS) + 3 * NEXT, () => this.folds.delete(id));
+      later(ms, () => this.folds.delete(id));
       return;
     }
     // From its own height, which it has to be given before it can change.
@@ -796,6 +803,10 @@ export class Motion {
     this.folds.set(id, { turn, open, tall, up: true, swaps, until });
     later(held ? 0 : NEXT, () => this.folds.set(id, { turn, open, tall: 0, up: false, swaps, until }));
     later(ms, () => this.folds.delete(id));
+  }
+  // One that comes by itself, which nobody pressed.
+  opensItself(id, cx) {
+    this.fold(id, true, cx, null, false, true);
   }
   // `shut` folds away as `open` comes in, for several of which one is open. Draw both with `folded`.
   swap(shut, open, cx) {
@@ -982,7 +993,7 @@ export class Motion {
     // One that goes with an answer moves as its `part`s do.
     const zoom = settings()?.zoom ?? 1,
       goes = Boolean(fold?.moves),
-      policy = fold?.moves ?? (fold?.swaps ? SWAP : fold?.open ? FOLD : SHUT),
+      policy = fold?.moves ?? (fold?.swaps ? SWAP : fold?.itself ? OPEN_UP : fold?.open ? FOLD : SHUT),
       tall = goes ? (fold.up ? (this.sizes.get(id) ?? windowTall()) : 0) : fold?.tall,
       seen = goes ? !fold.gone : tall > 0;
     return [
@@ -1010,7 +1021,10 @@ export class Motion {
             .when(Boolean(fold), (e) =>
               e
                 .opacity(seen ? 1 : 0)
-                .transition("opacity", fold.fades ?? (!fold.open ? EMPTY : fold.swaps ? SWAP_FILL : FILL)),
+                .transition(
+                  "opacity",
+                  fold.fades ?? (!fold.open ? EMPTY : fold.swaps ? SWAP_FILL : fold.itself ? OPEN_UP_FILL : FILL),
+                ),
             )
             .on_size_change((size, cx) => {
               const whole = size.height / zoom,

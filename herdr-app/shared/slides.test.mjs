@@ -70,6 +70,124 @@ test("a row that changes group starts where it was and goes with what makes room
   assert.equal(l.carried("a").by, "c");
 });
 
+test("what stands under the list goes along as it gets shorter or taller, also when it's turned around on the way", () => {
+  const l = list(),
+    long = ["#working", "a", "b", "#idle"],
+    short = ["#working", "b", "#idle"];
+  l.draw(long);
+  assert.equal(l.slides.under, null, "at rest it's as tall as it is");
+  l.draw(short, { a: "#idle" });
+  assert.deepEqual(l.slides.under, { px: 20, stood: 0, off: false }, "still where it was, 20 lower than it goes");
+  l.next();
+  l.draw(short, { a: "#idle" });
+  assert.equal(l.slides.under.off, true);
+  l.slides.left -= 60;
+  l.draw(long);
+  const { px, stood } = l.slides.under;
+  near(stood - px, 20);
+  assert.ok(stood > 0 && stood < 20, "it goes on from where it is");
+});
+
+test("a row that gets a line more opens to it, and what's under the list counts it in", () => {
+  const l = list();
+  l.draw(["#working", "a", "b", "#idle"]);
+  const holds = () => l.slides.holds("a", ["row"]),
+    says = (height) => find(holds(), "own-a").handlers.on_size_change({ height }, { notify() {} });
+  says(20);
+  assert.equal(style(holds(), "h"), 20);
+  l.draw(["#working", "b", "a", "#idle"]);
+  const { px } = l.slides.under ?? {};
+  says(39);
+  assert.equal(style(holds(), "h"), 39);
+  assert.equal(l.slides.under.px, px - 19);
+});
+
+test("a row that gets a line more on its way over the others has the room for it as it lands", () => {
+  const l = list(),
+    after = ["#working", "b", "a", "#idle", "c"];
+  const says = (height) =>
+    find(l.slides.holds("a", ["row"]), "own-a").handlers.on_size_change({ height }, { notify() {} });
+  l.draw(["#working", "a", "b", "#idle", "c"]);
+  says(20);
+  // 2026-12-26: under one that started to work, "Finished" and the rest dropped by its new line once it had landed.
+  l.slides.group.set("a", "#other");
+  l.draw(after);
+  assert.equal(l.carried("a").by, "c");
+  l.next();
+  l.draw(after);
+  const top = () => style(l.carried("a").copy, "top"),
+    was = top();
+  says(39);
+  l.draw(after);
+  assert.equal(style(l.el("a"), "h"), 39);
+  assert.equal(top(), was - 19, "it stays where it is, as what draws it goes down");
+});
+
+test("as the last row goes, what's under the list goes up with it", () => {
+  const l = list();
+  l.draw(["#working", "a", "b"]);
+  l.draw(["#working", "a"]);
+  assert.deepEqual(l.slides.under, { px: 20, stood: 0, off: false });
+  l.next();
+  assert.equal(l.slides.under.off, true);
+  l.next();
+  assert.equal(l.slides.under, null);
+});
+
+test("a row that got a line more while nobody looked has it at once, and one that's gone leaves nothing behind", () => {
+  const l = list(),
+    cx = { notify() {} },
+    order = ["#working", "a", "b"];
+  l.draw(order);
+  const holds = () => l.slides.holds("a", ["row"]),
+    says = (height) => find(holds(), "own-a").handlers.on_size_change({ height }, cx);
+  says(20);
+  l.slides.look(order, new Map(), new Set(["#working"]), cx, true, true);
+  assert.equal(style(holds(), "h"), undefined, "as tall as it is, whatever it was");
+  says(39);
+  assert.equal(l.slides.grows.size, 0);
+  l.draw(order);
+  assert.equal(style(holds(), "h"), 39);
+  l.slides.forget();
+  assert.equal(style(holds(), "h"), undefined);
+  l.draw(order);
+  says(39);
+  l.draw(["#working", "b"]);
+  assert.equal(l.slides.own.has("a"), false);
+});
+
+test("helpers that come under a row as it slides count for what's under the list, and its own line only once", () => {
+  const l = list(),
+    asked = [],
+    cx = { notify: () => asked.push(1), timer: { after: (_ms, fn) => later.push(fn) } },
+    later = [],
+    asks = () => {
+      asked.length = 0;
+      for (const fn of later.splice(0)) fn(cx);
+      return asked.length;
+    };
+  l.draw(["#working", "a", "b", "#idle"]);
+  const holds = () => l.slides.holds("a", ["row"]),
+    is = (own, shown, whole) => {
+      find(holds(), "own-a").handlers.on_size_change({ height: own }, cx);
+      holds().handlers.on_size_change({ height: shown }, cx);
+      l.slides.place("a", ["a"], FILLS, () => []).handlers.on_size_change({ height: whole }, cx);
+    };
+  is(20, 20, 20);
+  l.draw(["#working", "b", "a", "#idle"]);
+  const { px } = l.slides.under;
+  is(20, 20, 38);
+  assert.equal(l.slides.under.px, px - 18);
+  assert.equal(asks(), 1);
+  is(39, 20, 38);
+  assert.equal(l.slides.under.px, px - 37);
+  asks();
+  is(39, 30, 48);
+  assert.equal(asks(), 0, "no draw for each step of it");
+  is(39, 39, 57);
+  assert.equal(l.slides.under.px, px - 37);
+});
+
 test("one that goes into a folded group is seen going under the rest to its heading, and one that comes out starts there", () => {
   const l = list(),
     without = ["#working", "b", "#idle"];

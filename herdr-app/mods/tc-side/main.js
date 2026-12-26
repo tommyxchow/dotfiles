@@ -127,7 +127,7 @@ import { LINE_TALL, TEXT, ROW, ICON, RAIL_W, WORDS_TALL, dress, lookOf } from ".
 import { Menu } from "./shared/menu.js";
 import { FRAME, floats, insideOf, onFrame, sidePanel } from "./shared/frame.js";
 import { LIGHT } from "./shared/window-light.js";
-import { Motion, afterScroll, lights, swap, windowTall } from "./shared/motion.js";
+import { GLIDE, Motion, afterScroll, lights, sprung, swap, windowTall } from "./shared/motion.js";
 import { keysFor } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { YOURS, rowMark, stateMark } from "./shared/work-states.js";
@@ -780,6 +780,14 @@ export default class SheetSide extends View {
     this.told(cx);
   }
 
+  // How tall the agents' block is while rows of it trade places, so the sections under it go along with them (shared/slides.js).
+  agentsGo(block) {
+    const { under, turn } = this.agents.slides;
+    if (!under || this.agentsHeight === undefined) return block;
+    if (this.goes?.turn !== turn) this.goes = { turn, from: this.agentsHeight + under.stood };
+    return sprung(block.h(under.off ? this.goes.from - under.px : this.goes.from), under.off ? GLIDE : null, "height");
+  }
+
   // The line under Spaces, which drags it taller or shorter. Folded it has nothing to give room to, and the folded sidebar has no line.
   grip(t) {
     const id = "spaces-grip",
@@ -1325,38 +1333,45 @@ export default class SheetSide extends View {
                           if (over) this.split.still.moves("agents");
                           else this.split.still.leaves("agents", cx);
                         })
-                        .when(!sectionRows.length, (block) => block.pb(LIST_END))
-                        // In the slot of the status header it stands in for: 5px above and below an 18px line make
-                        // its 28px, so the first line centers where that header's text would, wrapped or not.
-                        .children(
-                          this.motion.folded("agents", !folded, () =>
-                            empty && !loading()
-                              ? [
-                                  div()
-                                    .mt(4)
-                                    .py(5)
-                                    .pl(8 + COLUMN)
-                                    .pr(8)
-                                    .line_height("18px")
-                                    .text_color(t.dim)
-                                    .map(
-                                      tipOn(t, "agents-block", {
-                                        title: "One that runs can be missing here",
-                                        under: "Older versions, and agents inside tmux, may not say they're running",
-                                      }),
-                                    )
-                                    .child(pretty("No agents to show yet. Each one you start shows here.")),
-                                ]
-                              : rows,
-                          ),
-                        )
-                        .map(
-                          sized("agents-block", (tall, cx) => {
-                            const first = this.agentsHeight === undefined;
-                            this.agentsHeight = tall;
-                            if (first) asksFor("the height of the agents", cx);
-                            else this.sections.moved(cx, { above: this.agentsHeight });
-                          }),
+                        .map((block) => this.agentsGo(block))
+                        .child(
+                          v_flex()
+                            .id("agents-rows")
+                            .flex_none()
+                            .when(!sectionRows.length, (block) => block.pb(LIST_END))
+                            // In the slot of the status header it stands in for: 5px above and below an 18px line make
+                            // its 28px, so the first line centers where that header's text would, wrapped or not.
+                            .children(
+                              this.motion.folded("agents", !folded, () =>
+                                empty && !loading()
+                                  ? [
+                                      div()
+                                        .mt(4)
+                                        .py(5)
+                                        .pl(8 + COLUMN)
+                                        .pr(8)
+                                        .line_height("18px")
+                                        .text_color(t.dim)
+                                        .map(
+                                          tipOn(t, "agents-block", {
+                                            title: "One that runs can be missing here",
+                                            under:
+                                              "Older versions, and agents inside tmux, may not say they're running",
+                                          }),
+                                        )
+                                        .child(pretty("No agents to show yet. Each one you start shows here.")),
+                                    ]
+                                  : rows,
+                              ),
+                            )
+                            .map(
+                              sized("agents-rows", (tall, cx) => {
+                                const first = this.agentsHeight === undefined;
+                                this.agentsHeight = tall;
+                                if (first) asksFor("the height of the agents", cx);
+                                else this.sections.moved(cx, { above: this.agentsHeight });
+                              }),
+                            ),
                         ),
                     )
                     .children(inList),

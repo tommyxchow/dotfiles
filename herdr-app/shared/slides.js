@@ -4,6 +4,7 @@
 // What goes to another group is over all the others, a little lit, as if picked up and set down. What goes into a folded one is under them,
 // so nothing is printed over anything. Herdr draws later ones over earlier ones, so the first is drawn by the last of the list and the
 // second by its first.
+// What stands under the whole list goes along, by the list's own height (`under`), or the rows would pass over it.
 // Nothing moves under the pointer or while the list scrolls: the list says so with `quiet`.
 
 import { div } from "gpui-kit";
@@ -30,11 +31,18 @@ export class Slides {
     this.order = null; // What was drawn last, from the top, and in which heading each one out of sight is.
     this.inside = new Map();
     this.group = new Map();
-    this.at = new Map(); // Where each belongs in that order.
+    this.at = new Map(); // Where each belongs in that order, how tall each was then, and how much one got taller since.
+    this.high = new Map();
+    this.grew = new Map();
     this.from = new Map(); // What's on its way: how far from its place it starts, how much of it is seen there, and whether it's over the others.
     this.goes = new Map(); // What went into a folded group: the same two, counted from the heading it goes to.
     this.over = []; // Those over the others, as this draw has them so far.
     this.left = null; // When they were let go, or null while they stand where they were.
+    this.under = null; // While rows move, what stands under the list: how far from its new place it starts, how far it was from the last one, and whether it was let go.
+    this.own = new Map(); // A row's own height, without what's open under it, and until when it grows or shrinks to that.
+    this.grows = new Map();
+    this.shown = new Map(); // How tall its whole box is right now, and the part of that `holds` eases.
+    this.more = null; // How much what's beside that part changed in this frame.
     this.turn = 0;
     this.trips = new Map(); // On which turn each one last moved, for a new id: Herdr puts one it knows a frame late, and all would flash by in the new order.
   }
@@ -60,7 +68,9 @@ export class Slides {
 
   // Before each draw: `order` is what it has from the top, `heads` which of those are headings, and `inside` the heading each one is
   // folded into. With `quiet` they're there at once, as when nobody saw them go or a fold is moving them already.
-  look(order, inside, heads, cx, quiet = false) {
+  // `missed` is while nobody saw the list, when a row has its new line at once too.
+  look(order, inside, heads, cx, quiet = false, missed = false) {
+    this.missed = missed;
     const was = this.order,
       group = this.groups(order, heads),
       wasUnder = this.group;
@@ -74,6 +84,9 @@ export class Slides {
     const wasIn = this.inside;
     this.order = order;
     this.inside = inside;
+    for (const id of this.own.keys())
+      if (!order.includes(id) && !inside.has(id))
+        for (const kept of [this.own, this.grows, this.shown]) kept.delete(id);
     // Headings are all as tall, so a new one is known before it's drawn. With a row that isn't, the rest would start at the wrong place.
     const tall = this.tall.get([...heads].find((id) => this.tall.has(id)));
     if (tall !== undefined) for (const id of heads) if (!this.tall.has(id)) this.tall.set(id, tall);
@@ -98,6 +111,8 @@ export class Slides {
       goes = new Map(),
       far = windowTall();
     const near = (px) => Math.max(-far, Math.min(far, px));
+    const whole = (order) => order.reduce((sum, id) => sum + (this.tall.get(id) ?? 0), 0),
+      stands = (this.under?.px ?? 0) * still;
     for (const id of order) {
       const at = stood(id) ?? stood(wasIn.get(id)),
         px = at === undefined ? 0 : near(at - tops.get(id));
@@ -112,16 +127,23 @@ export class Slides {
       goes.set(id, { to, px: near(stood(id) - tops.get(to)), seen: seen(id) });
     }
     this.at = tops;
+    this.high = new Map(this.tall);
+    this.grew.clear();
     this.from = from;
     this.goes = goes;
+    this.under = { px: near(whole(was) + stands - whole(order)), stood: stands, off: false };
     this.left = null;
     const turn = ++this.turn;
     for (const id of from.keys()) this.trips.set(id, turn);
     for (const id of this.trips.keys()) if (!tops.has(id)) this.trips.delete(id);
-    if (!from.size && !goes.size) return;
+    if (!from.size && !goes.size && Math.abs(this.under.px) < 1) {
+      this.under = null;
+      return;
+    }
     cx.timer.after(NEXT, (cx) => {
       if (this.turn !== turn) return;
       this.left = Date.now();
+      this.under.off = true;
       asksFor("rows that slide", cx);
     });
     cx.timer.after(NEXT + SETTLES_MS, (cx) => {
@@ -133,13 +155,77 @@ export class Slides {
   // The list was out of sight, so whatever changed meanwhile isn't news.
   forget() {
     this.order = null;
+    for (const kept of [this.own, this.grows, this.shown]) kept.clear();
     this.rest();
   }
   rest() {
     this.turn++;
     this.from = new Map();
     this.goes = new Map();
-    this.left = null;
+    this.left = this.under = null;
+  }
+
+  // The row itself, which can get a line more or less than it had. What's under it makes room for that as it does for one that comes.
+  holds(id, what) {
+    const px = this.missed ? undefined : this.own.get(id);
+    return sprung(div().id(`holds-${id}`), px === undefined ? null : GLIDE, "height")
+      .w_full()
+      .flex_none()
+      .when(px !== undefined, (el) => el.h(px))
+      .when(Date.now() < (this.grows.get(id) ?? 0), (el) => el.overflow_hidden())
+      .on_size_change(({ height }, cx) => this.beside(id, { its: height }, cx))
+      .child(
+        div()
+          .id(`own-${id}`)
+          .w_full()
+          .flex()
+          .flex_col()
+          .flex_none()
+          .on_size_change(({ height }, cx) => {
+            const was = this.own.get(id),
+              now = height / (settings()?.zoom ?? 1);
+            this.own.set(id, now);
+            if (this.missed || was === undefined || Math.abs(now - was) < 1) return;
+            this.grows.set(id, Date.now() + SETTLES_MS);
+            this.grow(id, now - was);
+            asksFor("a row that says a line more or less", cx);
+          })
+          .children(what),
+      );
+  }
+
+  // One got taller as the list slides: what's under it goes down by that much, and so does what's under them all.
+  grow(id, px) {
+    if (!this.under) return;
+    this.under.px -= px;
+    this.grew.set(id, (this.grew.get(id) ?? 0) + px);
+  }
+  stands(id) {
+    let y = this.at.get(id);
+    for (const over of this.order) {
+      if (over === id) break;
+      y += this.grew.get(over) ?? 0;
+    }
+    return y;
+  }
+
+  // What else is in a row's box, like its helpers, whose room nothing eases: `whole` is the box, and `its` the part `holds` is easing.
+  beside(id, tall, cx) {
+    const zoom = settings()?.zoom ?? 1,
+      now = this.shown.get(id) ?? {},
+      had = now.whole - now.its;
+    for (const part in tall) now[part] = tall[part] / zoom;
+    this.shown.set(id, now);
+    const more = now.whole - now.its - had;
+    if (!this.under || !(Math.abs(more) >= 1)) return;
+    this.grow(id, more);
+    // Herdr tells of the two one after the other, so as a line eases in they're apart until it has told of both.
+    if (this.more === null)
+      cx.timer.after(0, (cx) => {
+        if (Math.abs(this.more) >= 1) asksFor("helpers that come or go as rows slide", cx);
+        this.more = null;
+      });
+    this.more = (this.more ?? 0) + more;
   }
 
   // One of them, `what` it's made of, in a box that moves it. `page` is the page's own color, so words that pass each other can be read,
@@ -147,7 +233,7 @@ export class Slides {
   place(id, what, { page, lit, corner = 0 }, drawn) {
     const own = this.from.get(id),
       off = this.left !== null,
-      { order, at } = this,
+      { order } = this,
       trip = this.trips.get(id) ?? 0;
     const box = (name, px, seen, moves) =>
       sprung(div().id(name).top(px), moves ? GLIDE : null, "top")
@@ -156,7 +242,11 @@ export class Slides {
         .flex_col()
         .opacity(seen)
         .transition("opacity", moves ? FADES : HELD);
-    const measured = (el, id) => el.on_size_change(({ height }) => this.tall.set(id, height / (settings()?.zoom ?? 1))),
+    const measured = (el, id) =>
+        el.on_size_change(({ height }, cx) => {
+          this.tall.set(id, height / (settings()?.zoom ?? 1));
+          if (this.own.has(id)) this.beside(id, { whole: height }, cx);
+        }),
       light = (id) =>
         div()
           .id(`lit-${id}-${this.turn}`)
@@ -168,7 +258,7 @@ export class Slides {
           .transition("opacity", off ? SETS_DOWN : HELD);
     // Drawn by `id`, whose own box may be on its way too.
     const carried = (one, to, { px, seen }, end, what) => {
-      const rests = to - at.get(id);
+      const rests = to - this.stands(id);
       return box(`goes-${this.turn}-${one}`, off ? rests : rests + px - (own?.px ?? 0), off ? end : seen, off)
         .absolute()
         .left(0)
@@ -178,7 +268,10 @@ export class Slides {
     const last = order.at(-1);
     if (own?.over && id !== last) {
       this.over.push([id, what]);
-      return div().id(`place-${id}-${trip}`).flex_none().w_full().h(this.tall.get(id));
+      return sprung(div().id(`place-${id}-${trip}`), GLIDE, "height")
+        .flex_none()
+        .w_full()
+        .h(this.high.get(id) + (this.grew.get(id) ?? 0));
     }
     const under = id === order[0] ? [...this.goes] : [],
       over = id === last ? this.over : [];
@@ -191,10 +284,10 @@ export class Slides {
       .when(this.moves, (el) => el.bg(page))
       .when(Boolean(own?.over), (el) => el.child(light(id)))
       .children(what)
-      .children(under.map(([one, trip]) => carried(one, at.get(trip.to), trip, 0, drawn(one))))
+      .children(under.map(([one, trip]) => carried(one, this.stands(trip.to), trip, 0, drawn(one))))
       .children(
         over.map(([one, what]) =>
-          measured(carried(one, at.get(one), this.from.get(one), 1, [light(one), ...what]), one),
+          measured(carried(one, this.stands(one), this.from.get(one), 1, [light(one), ...what]), one),
         ),
       );
   }

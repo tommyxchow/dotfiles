@@ -1642,6 +1642,78 @@ test("an agent slides to its new group, but not under the pointer, in a scroll o
   }
 });
 
+test("a new agent joins at the end of those at work before its terminal is listed, and what's under it makes room", async () => {
+  const one = (address) => ({
+    address,
+    state: "live",
+    program: claude,
+    status: "working",
+    name: address,
+    created_ms: 5,
+  });
+  reset({
+    agents: [agent("t1", "working"), agent("t2", "working")],
+    terminals: [one("t1"), one("t2")],
+    spaces: space(["tab-t1", "tab-t2", "tab-t3"]),
+    window: { visible: true, active: true },
+    sidebarWidth: 420,
+    shared: { "agents.sort": "priority" },
+  });
+  const { default: SheetSide } = await loadMod("tc-side/main.js"),
+    { cx, over } = context(),
+    side = new SheetSide();
+  side.init({}, cx);
+  const draw = () => {
+    const drawn = side.render(cx),
+      all = findAll(drawn, (el) => /^place-/.test(el.elementId ?? ""));
+    for (const el of all) el.handlers?.on_size_change?.({ height: 40 }, cx);
+    return { drawn, rows: all.map((el) => /^place-(t\d)/.exec(el.elementId)?.[1]).filter(Boolean) };
+  };
+  for (let i = 0; i < 3; i++) {
+    assert.equal(
+      findAll(draw().drawn, (el) => /^comes-/.test(el.elementId ?? "")).length,
+      0,
+      "those there first just are",
+    );
+    over();
+  }
+  Object.assign(side.motion, { seenAt: Date.now(), back: 0 });
+  host.state.agents = [...host.state.agents, agent("t3", "working")];
+  const { drawn, rows } = draw();
+  assert.deepEqual(rows, ["t1", "t2", "t3"]);
+  assert.equal(style(find(drawn, "comes-t3-fold"), "h"), 0, "it opens from nothing");
+});
+
+test("an agent that comes out of a folded group it was never drawn in opens up too, instead of all of it snapping", async () => {
+  const names = ["t1", "t2", "t3"],
+    are = (last) => names.map((name) => agent(name, name === "t3" ? last : "working"));
+  reset({
+    agents: are("idle"),
+    spaces: space(names.map((name) => `tab-${name}`)),
+    window: { visible: true, active: true },
+    sidebarWidth: 420,
+    shared: { "agents.sort": "priority" },
+  });
+  const { default: SheetSide } = await loadMod("tc-side/main.js"),
+    { cx, over } = context(),
+    side = new SheetSide();
+  side.init({}, cx);
+  const draw = () => {
+    const drawn = side.render(cx);
+    for (const el of findAll(drawn, (el) => /^place-/.test(el.elementId ?? "")))
+      el.handlers?.on_size_change?.({ height: 40 }, cx);
+    return drawn;
+  };
+  for (let i = 0; i < 3; i++) {
+    draw();
+    over();
+  }
+  assert.ok(!side.agents.slides.tall.has("t3"), "it's folded away");
+  Object.assign(side.motion, { seenAt: Date.now(), back: 0 });
+  host.state.agents = are("blocked");
+  assert.equal(style(find(draw(), "comes-t3-fold"), "h"), 0);
+});
+
 test("a row drawn alone after the sidebar's timer has looked is still heard asking for its session's figures", async () => {
   const { AgentList } = await loadMod("tc-side/agents.js"),
     { inDraw, terminals } = await import("../../shared/one-read.js"), // The copy the list has.
