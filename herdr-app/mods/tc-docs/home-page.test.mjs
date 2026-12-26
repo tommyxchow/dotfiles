@@ -1945,6 +1945,60 @@ test("what the open sidebar lists isn't said again on Home or Agents, and is the
   assert.equal(has(), "true,true,true", "its section was closed");
 });
 
+test("a pointer that stops on Home draws the page again only for rows that changed meanwhile", async () => {
+  const page = await mod(shared(CLEAR, work([agent("a", "working"), agent("b", "working")])));
+  page.draw();
+  const stops = () => {
+    page.it.awake = 0;
+    page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+    page.it.minute = Math.floor(Date.now() / 60_000);
+    const before = page.drew();
+    page.it.heldRows.at -= 6000;
+    page.it.tick(page.cx, "home", page.it.motion ?? {}, true);
+    assert.equal(page.it.heldRows.asks, null);
+    return page.drew() - before;
+  };
+  assert.equal(stops(), 0);
+  page.it.awake = 0;
+  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  host.state.shared[WORK] = { at: Date.now(), ...work([agent("b", "working")]) };
+  assert.ok(stops() > 0);
+});
+
+test("the agents' table is in its new order once the pointer stops or leaves, whatever it's sorted by", async () => {
+  const has = (a, b) => [
+      agent("a", "working", { context: { percent: a } }),
+      agent("b", "working", { context: { percent: b } }),
+    ],
+    page = await mod({ page: "agents", ...shared(CLEAR, work(has(10, 50))) });
+  localStorage.setItem("agents.view", "table");
+  localStorage.setItem("agents.sort", "context down");
+  const listed = () =>
+    [...new Set(findAll(page.draw(), (n) => /^work-\w$/.test(n.elementId ?? "")).map((n) => n.elementId.at(-1)))].join(
+      "",
+    );
+  for (const lets of [
+    () => {
+      page.it.heldRows.at -= 6000;
+      page.it.tick(page.cx, "agents", page.it.motion ?? {}, true);
+    },
+    () => page.at("page-rows").handlers.on_hover(false, page.cx),
+  ]) {
+    host.state.shared[WORK] = { at: Date.now(), ...work(has(10, 50)) };
+    assert.equal(listed(), "ba");
+    page.it.awake = 0;
+    page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+    host.state.shared[WORK] = { at: Date.now(), ...work(has(90, 50)) };
+    assert.equal(listed(), "ba", "not under the pointer");
+    page.it.minute = Math.floor(Date.now() / 60_000);
+    page.it.staleDrawn = page.it.isStale();
+    const before = page.drew();
+    lets();
+    assert.ok(page.drew() > before, "or nothing shows it until the next news");
+    assert.equal(listed(), "ab");
+  }
+});
+
 test("a pull request no agent has keeps its place under a moving pointer once it's merged", async () => {
   const pr = (n) => ({ ...PR, id: `pr${n}`, name: `Part ${n}`, number: n }),
     page = await mod(shared(CLEAR, work([], [pr(1), pr(2)])));

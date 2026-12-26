@@ -316,7 +316,9 @@ export class HomePage {
     this.look();
     if (id === HOME) this.looked.tick();
     if (id === HOME && this.parade.waits && this.atTop(looking)) cx.notify();
-    if ([this.held, this.heldRows].filter((list) => list.tick()).length) cx.notify();
+    if (this.held.tick()) cx.notify();
+    const { asks } = this.heldRows;
+    if (this.heldRows.tick()) this.freeRows(cx, id, asks);
     this.followCard(cx, id);
     this.data.tick(cx);
     this.skeleton.tick();
@@ -360,7 +362,7 @@ export class HomePage {
   }
   // A new review moves every row under it, and an agent that starts, closes or changes state every card after it, so while the pointer
   // moves over the page they stay as they were, as the sidebar's agents do. Never from old or missing facts, which would then stay up.
-  holdRows(cx, now = Date.now()) {
+  holdRows(cx, id, now = Date.now()) {
     const work = this.fresh(WORK, now),
       held = this.heldRows;
     if (!work || work.stale || now - this.awake < AWAKE_MS) return;
@@ -377,16 +379,18 @@ export class HomePage {
         now,
       );
     } else if (now - this.holdFrom < HOLD_MOST) held.hold(held.asks, now);
-    else this.freeRows(cx);
+    else this.freeRows(cx, id);
   }
-  freeRows(cx) {
-    const held = this.heldRows.asks;
+  freeRows(cx, id, held = this.heldRows.asks) {
     if (!held) return;
     this.heldRows.drop();
     // Drawn again only for what changed meanwhile, since the pointer goes on and off the page all through a drag of its edge.
     const work = this.fresh(WORK),
+      // Agents can be sorted by anything an agent has.
       places = (agents = []) =>
-        agents.map((agent) => [agent.address, busy(agent), stepOf(agent), agent.name, agent.group]),
+        id === AGENTS
+          ? agents
+          : agents.map((agent) => [agent.address, busy(agent), stepOf(agent), agent.name, agent.group]),
       turns = (needs = []) => needs.map(({ address }) => address);
     if (
       JSON.stringify([held.reviews, places(held.agents), held.loose, held.listed, turns(held.needs)]) !==
@@ -911,8 +915,8 @@ export class HomePage {
                   .pl(at.left)
                   .pt(top)
                   .pb(64)
-                  .on_mouse_move((_e, cx) => this.holdRows(cx))
-                  .on_hover((over, cx) => (over ? this.holdRows(cx) : this.freeRows(cx)))
+                  .on_mouse_move((_e, cx) => this.holdRows(cx, id))
+                  .on_hover((over, cx) => (over ? this.holdRows(cx, id) : this.freeRows(cx, id)))
                   .child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx))
                   .when(anyNone, (e) =>
                     e.child(

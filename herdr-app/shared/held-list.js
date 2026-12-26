@@ -5,8 +5,10 @@ import { within } from "./hover-card.js";
 import { NEXT } from "./motion.js";
 
 // The list as it was when the pointer came onto it, so no row moves as you go to press it. A pointer left lying there lets
-// go of it soon, and so does a window you aren't in.
+// go of it soon, and sooner in a window you aren't in. Not at once there: a pointer moving over it holds it again, and each time it lets go
+// the list is drawn, which on Home was the whole page every second.
 const HOLD_MS = 5000,
+  BEHIND_MS = 1000,
   LOOK_MS = 100;
 export class HeldList {
   asks = null;
@@ -22,7 +24,7 @@ export class HeldList {
   }
   // Once a second. True when it just let go.
   tick(now = Date.now()) {
-    if (!this.asks || (window()?.active && now - this.at < HOLD_MS)) return false;
+    if (!this.asks || now - this.at < (window()?.active ? HOLD_MS : BEHIND_MS)) return false;
     this.drop();
     return true;
   }

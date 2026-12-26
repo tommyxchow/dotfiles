@@ -47,3 +47,22 @@ test("a wait ends once nothing wants what was found", async (t) => {
   await list.settles(cx, () => gone() < 300);
   assert.equal(gone(), 300);
 });
+
+test("behind another window it holds while the pointer moves over it, and lets go a second after, not once each second", (t) => {
+  const was = host.state.window;
+  t.after(() => (host.state.window = was));
+  host.state.window = { ...was, active: false };
+  const list = new HeldList();
+  let went = 0;
+  for (let ms = 0; ms <= 6000; ms += 100) {
+    list.hold(true, START + ms);
+    if (ms % 1000 === 500 && list.tick(START + ms + 50)) went++;
+  }
+  assert.equal(went, 0, "each time the whole page would be drawn");
+  assert.equal(list.tick(START + 6900), false);
+  assert.equal(list.tick(START + 7000), true, "a pointer left lying there");
+  host.state.window = { ...was, active: true };
+  list.hold(true, START);
+  assert.equal(list.tick(START + 4900), false, "five in the one you're in");
+  assert.equal(list.tick(START + 5000), true);
+});
