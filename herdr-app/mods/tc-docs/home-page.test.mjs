@@ -2576,7 +2576,11 @@ test("the timeline has everything you asked under its day, with its hour first, 
   const needs = { ...asks([doc(1)], { open: 1 }), carded: [1] },
     asked = [
       want(1, "needs-you", HOUR, { asked: Date.now() - 1 * HOUR, more: "Do it" }), // A card at the top asks it.
-      want(2, "live", 2 * HOUR, { asked: Date.now() - 2 * HOUR, said: "Stop the menu jumping", more: "It stays put now." }),
+      want(2, "live", 2 * HOUR, {
+        asked: Date.now() - 2 * HOUR,
+        said: "Stop the menu jumping",
+        more: "It stays put now.",
+      }),
       want(3, "not-doing", HOUR, { asked: Date.now() - 24 * HOUR }),
       want(4, "working", HOUR, { asked: Date.now() - 25 * HOUR }),
     ],
@@ -2605,6 +2609,70 @@ test("the timeline has everything you asked under its day, with its hour first, 
   assert.deepEqual(titles(page), [3, 4]);
   page.it.openAsk(2, page.cx);
   assert.deepEqual(titles(page), [1, 2, 3, 4], "one opened from elsewhere is in sight, open");
+});
+
+test("one opened from the search opens its group only as far as it, and the page goes to it", async () => {
+  const page = await mod({
+      ...shared(CLEAR, work()),
+      localStorage: LOOKED,
+      asked: Array.from({ length: 60 }, (_, i) => want(i + 1, "live", (30 + i) * HOUR)),
+      height: 1080,
+    }),
+    { rings, list } = page.it,
+    went = [],
+    quick = { ...page.cx, sleep: async () => {} };
+  quick.spawn = (fn) => void fn(quick);
+  // How tall a row is only Herdr can say.
+  rings.places = () => (rings.aimAt = 900);
+  page.it.openAsk(30, quick, { goes: async (_scroll, top) => went.push(top) });
+  assert.deepEqual(titles(page).length, 30, "the ones after it stay folded away");
+  assert.match(text(page.at("asked-group-finished-more")), /^Show 20 of 30 more/);
+  assert.ok(list.open.has(30));
+  await page.settle();
+  assert.deepEqual([went, list.aim], [[780], null], "once, a little over it");
+});
+
+test("one hundreds of rows down opens on its day in the timeline, for that look alone", async () => {
+  const page = await mod({
+    ...shared(CLEAR, work()),
+    localStorage: LOOKED,
+    asked: Array.from({ length: 500 }, (_, i) =>
+      want(i + 1, "live", (30 + i) * HOUR, { asked: Date.now() - (31 + i) * HOUR }),
+    ),
+    height: 1080,
+  });
+  page.it.openAsk(400, page.cx);
+  assert.ok(page.at("asked-week"), "on the timeline");
+  assert.ok(titles(page).includes(400) && titles(page).length < 60);
+  assert.ok(!localStorage.getItem("home.asked"), "the view you left it in stays");
+  page.it.openAsk(3, page.cx);
+  assert.equal(page.at("asked-week"), null, "and one near the top opens in that");
+  page.it.openAsk(400, page.cx);
+  const now = Date.now();
+  page.it.look(now + 1000);
+  page.it.look(now + 5000);
+  assert.equal(page.at("asked-week"), null, "as it is again once you've been elsewhere");
+});
+
+test("one from before the days that are read has them read, and one the log no longer has says so", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), localStorage: LOOKED, asked: [want(1, "live")], height: 1080 }),
+    { log, list } = page.it,
+    all = log.asks,
+    quick = { ...page.cx, sleep: async () => {} };
+  quick.spawn = (fn) => void fn(quick);
+  Object.assign(log, { ready: true, more: true });
+  log.load = async () => {
+    if (log.days >= 41) all.push(want(2, "live", 40 * 24 * HOUR));
+  };
+  page.it.openAsk(2, quick, { asked: Date.now() - 40 * 24 * HOUR });
+  await page.settle();
+  assert.deepEqual([log.days, list.open.has(2)], [41, true], "all of them in one go");
+  log.more = false;
+  let said;
+  host.state.notify = (note) => (said = note.title);
+  page.it.openAsk(3, quick, { asked: Date.now() });
+  await page.settle();
+  assert.equal(said, "Couldn't open that request");
 });
 
 test("one you let go of stays where you asked it on the timeline", async () => {

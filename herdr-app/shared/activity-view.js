@@ -4,7 +4,6 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home, readTextFile, run } from "herdr";
-import { shared, terminals } from "./one-read.js";
 import {
   ACTIVITY_DIR,
   Heard,
@@ -26,13 +25,11 @@ import { forget, ready } from "./gist.js";
 import { gistLines } from "./gist-view.js";
 import { answersStory } from "./decided-view.js";
 import { goToSession, sessionFinder } from "./doc-session.js";
-import { called, isHq, toldAs } from "./hq.js";
+import { called, toldAs } from "./hq.js";
 import { linkTip } from "./link-says.js";
 import { linksInSteps } from "./links.js";
 import { codeWords } from "./code-font.js";
 import { inDocs } from "./docs-open.js";
-import { NEEDS_DOCS } from "./docs-page.js";
-import { NEEDS, homeData } from "./home-data.js";
 import { appsIn } from "./harness.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { offersCopy } from "./open-menu.js";
@@ -45,7 +42,7 @@ import { inRepo, projectIn, withProject } from "./projects.js";
 import { tipOn } from "./tip.js";
 import { decisionsIn } from "./stories.js";
 import { answered } from "./decision.js";
-import { ownTitle } from "./titles.js";
+import { nowOf } from "./asked-now.js";
 import { wornIn } from "./who.js";
 import { lendTo, reads, together, trying } from "./carry-on.js";
 import { typeInto } from "./type-into.js";
@@ -428,13 +425,7 @@ export class ActivityLog extends LogReader {
   // log, so a draw calls this too.
   hear() {
     if (!this.wanted) return;
-    const runs = new Map(
-      [...running()].filter(([by, k]) => by && !isHq(k)).map(([by, k]) => [by.toLowerCase(), k.created_ms ?? 0]),
-    );
-    this.asks = this.heard.in(this.wanted, this.answers, shared(NEEDS_DOCS), {
-      runs,
-      items: homeData(NEEDS)?.items, // As the Inbox has it now.
-    });
+    this.asks = nowOf(this.heard, this.wanted, this.answers);
   }
   // The few words on a day, or none. What was next and what needed you go with the day itself, however long ago the log was read.
   summaryOf(day, today = dayOf(Date.now())) {
@@ -486,15 +477,6 @@ export const sinceLine = (t, line, { now = Date.now(), size = TEXT, gap = 8 } = 
     )
     .child(div().flex_1().h(1).bg(t.border));
 
-// The sessions running now, by the name the agents list gives each: { address, program }. The newest of a name, since a
-// session started again keeps it. Asked once for a draw, since every row looks in it.
-export const running = () =>
-  new Map(
-    terminals()
-      .filter((k) => k.state === "live" && k.program?.agent)
-      .sort((a, b) => (a.created_ms ?? 0) - (b.created_ms ?? 0))
-      .map((k) => [k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address), k]),
-  );
 // The harness an entry's session ran in: as the entry's own session says, else a session of that name that runs now,
 // else the last one of it in the log, and HQ's dragon where it was HQ. Null for an entry of no known session.
 export const appOf = ({ entries, names }, { id, by }, live) => {

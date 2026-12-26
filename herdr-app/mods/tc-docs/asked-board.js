@@ -4,7 +4,7 @@
 // To change it: GROUPS in asked-one.js is which columns there are, in their order, and AS how each is marked here.
 
 import { waitsFor } from "./shared/activity.js";
-import { running } from "./shared/activity-view.js";
+import { running } from "./shared/asked-now.js";
 import { isHq } from "./shared/hq.js";
 import { isPutAway, isStarted, mayOpen, missedSays } from "./shared/request-do.js";
 import { PICTURE } from "./shared/request-links.js";

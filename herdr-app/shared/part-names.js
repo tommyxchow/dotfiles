@@ -603,6 +603,7 @@ export const PARTS = {
   "tc-search": {
     "search-page:*": "Go to a page",
     "search-agent:*": "Go to an agent",
+    "search-ask:*": "Go to something you asked for",
     "search-doc:*": "Open a doc",
     "search-space:*": "Go to a space",
     "search-tab:*": "Go to a tab",

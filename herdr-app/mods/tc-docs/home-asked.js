@@ -4,11 +4,12 @@
 // finished while you were away, what's still open, and what's over. Every row does the same when it's pressed: it unfolds, with what you said and when, all that came of it, and a button for each place it can take you (asked-one.js).
 // The same requests as a board are in asked-board.js.
 
-import { div, svg } from "gpui-kit";
+import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { window } from "herdr";
 import { figures } from "./shared/figures.js";
-import { entryMenu, running } from "./shared/activity-view.js";
+import { entryMenu } from "./shared/activity-view.js";
+import { STANDS, running, standsMark } from "./shared/asked-now.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { capital, isHq } from "./shared/decision.js";
 import { openActivity } from "./shared/docs-open.js";
@@ -33,7 +34,6 @@ import {
   NEWS,
   LINE,
   MEDIUM,
-  STANDS,
   WHOLE,
   isWritten,
   knownIn,
@@ -253,7 +253,8 @@ const isOver = ({ open, at, had }, all, starts, looked) =>
         starts.map((ask) => keyIn(ask, looked)),
       );
 
-export function askedIn(asks, { looked, atWork = null }, firsts, hand = new Map(), now = Date.now()) {
+// `aim` is the number of one to have in sight, and `aimed` its place in the group that has it, or -1.
+export function askedIn(asks, { looked, atWork = null, aim = null }, firsts, hand = new Map(), now = Date.now()) {
   const late = (a, b) => b.at - a.at,
     isNew = (ask) => !ask.ship && looked.isNew(ask),
     // A heading takes about a row's room, so an open group never holds back just one.
@@ -292,6 +293,7 @@ export function askedIn(asks, { looked, atWork = null }, firsts, hand = new Map(
       side: [...waits, ...later].filter(isOpen).length,
       first,
       shown,
+      aimed: aim === null ? -1 : all.findIndex(({ number }) => number === aim),
       next: upTo(Math.min(STEP, left), left),
       left,
       news: all.slice(shown.length).some(isNew),
@@ -330,6 +332,7 @@ const MARK = 14,
   GUTTER = MARK + 8, // From a mark to the words.
   HOUR = Math.max(...["12:00am", "12:00pm"].map((says) => textPx(says, TEXT))), // On the timeline, before the mark.
   LATER = HOUR + 12 + GUTTER, // And where its words start.
+  OVER_AIM = "asked-over-aim", // What stands over the one the page goes to, in its group or its day.
   OPENS = 18, // Its arrow, at the end of a row there.
   MARKED = { mark: true, inset: STAND, gap: WORDS - STAND - MARK }, // For its bars while it loads (home-skeleton.js).
   APART_OPEN = 10, // Under an opened one, less the 2px the next opened one goes up, so two of them are two cards.
@@ -349,14 +352,8 @@ const dayIn = (at, now) => {
   return days <= 0 ? "Today" : days < 7 ? capital(day(at, { now, spelled: true })) : "Earlier";
 };
 // On the timeline, one that isn't going to happen. In a list its words say so.
-const notDoing = (t) =>
-  h_flex()
-    .w(MARK)
-    .h(LINE)
-    .flex_none()
-    .items_center()
-    .justify_center()
-    .child(svg("mods/tc-side/circle-slash.svg").size(12).flex_none().text_color(t.dim));
+const wontBe = (t) =>
+  h_flex().w(MARK).h(LINE).flex_none().items_center().justify_center().child(standsMark(t, "not-doing"));
 // The timeline has each one in its place, also while what you pressed on it is on its way to the log.
 const PRESSED = { dropped: "not-doing", done: "done" };
 const everyOne = (asks, left, settled) => {
@@ -378,7 +375,7 @@ function edgeOf(ask, place, isNew, now = Date.now()) {
 // them every move of the pointer drew them all, for 19 ms.
 export function asked(whole, view, cx) {
   const rows = view.onPage ? rowsIn(whole.motion) : null; // Not before the list has a view of its own.
-  if (!rows || (!view.list.hand.isLong && !rows.views.size && view.askedAs.shown !== TIMELINE))
+  if (!rows || (!view.list.hand.isLong && !view.list.aim && !rows.views.size && view.askedAs.shown !== TIMELINE))
     return drawn(whole, view, cx);
   return rows.drawing(whole.motion.cx, () => drawn(whole, view, cx, rows));
 }
@@ -418,9 +415,21 @@ function drawn(whole, view, cx, rows = null) {
     words = at.main - lead,
     sessions = running(),
     line = isTimed ? timelineOf(asks, list.way, looked.it?.since) : null,
-    groups = isTimed
+    { aim = null } = list,
+    grouped = () => askedIn([...asks, ...unasked], { ...by, aim: aim?.number }, at.rows.asked, list.hand);
+  let all = isTimed ? [] : grouped();
+  // Opened from elsewhere, its group opens just as far as it, so what else it holds back stays so.
+  if (aim && !isTimed) {
+    const its = all.find(({ aimed }) => aimed >= 0);
+    aim.isAway = !its; // A card at the top of the page has it.
+    if (its && its.aimed >= its.shown.length) {
+      list.hand.open(its.id, { more: Math.max(0, its.aimed + 1 - its.first) });
+      all = grouped();
+    }
+  }
+  const groups = isTimed
       ? []
-      : askedIn([...asks, ...unasked], by, at.rows.asked, list.hand).map((group) =>
+      : all.map((group) =>
           group.id === "needs-you"
             ? { ...group, name: needsName(view.needs) }
             : group.id === NEWS && isShut
@@ -565,10 +574,7 @@ function drawn(whole, view, cx, rows = null) {
           .children(
             stands && !gone
               ? [
-                  (stands === "none"
-                    ? notDoing(t)
-                    : standIn(t, stands, Boolean(view.rings?.has(id)), isTimed || "held")
-                  )
+                  (stands === "none" ? wontBe(t) : standIn(t, stands, Boolean(view.rings?.has(id)), isTimed || "held"))
                     .map(isTimed ? tipOn(t, `${id}-stands`, STANDS.get(ask.stands)?.says, { within: id }) : (e) => e)
                     .absolute()
                     .left(lead - GUTTER)
@@ -780,7 +786,7 @@ function drawn(whole, view, cx, rows = null) {
           )
           .children(
             t.motion.folded(by, isOpen, () => [
-              ...inSight.flatMap(line),
+              ...overAim(ids, inSight.map(line)),
               ...(next > 0
                 ? [
                     h_flex()
@@ -802,6 +808,7 @@ function drawn(whole, view, cx, rows = null) {
             ]),
           ),
         [
+          ...aimIn(ids, HEAD),
           ...(mark === "working" ? [{ key: by, mid: HEAD / 2, left: STAND }] : []),
           ...turning.map((ask) => {
             const key = `asked-${ask.number}`;
@@ -821,7 +828,18 @@ function drawn(whole, view, cx, rows = null) {
       .items_center()
       .text_color(t.dim)
       .child(name);
-  const lay = view.rings?.lay("asked", t.motion, -APART) ?? Object.assign((_id, el) => el, { sized: (_id, el) => el });
+  const lay =
+    view.rings?.lay("asked", t.motion, isTimed ? -PAD : -APART) ??
+    Object.assign((_id, el) => el, { sized: (_id, el) => el });
+  // What's over the request the page goes to is measured as one, which says how far down that is.
+  const aimAt = (ids) => (aim ? ids.indexOf(`asked-${aim.number}`) : -1),
+    overAim = (ids, rows) => {
+      const i = aimAt(ids);
+      return i < 0
+        ? rows.flat()
+        : [lay.sized(OVER_AIM, v_flex().children(rows.slice(0, i).flat())), ...rows.slice(i).flat()];
+    },
+    aimIn = (ids, mid) => (aimAt(ids) < 0 ? [] : [{ key: OVER_AIM, isAim: true, mid, under: [OVER_AIM] }]);
   // The timeline's: the days to go back to, then each day's own.
   const timed = () => {
     const go = (day, cx) => {
@@ -830,42 +848,47 @@ function drawn(whole, view, cx, rows = null) {
     };
     const { can, back } = view.reach,
       arrows = weekArrows(t, line, can, go, back);
+    const week = lay("asked-week", weekOf(t, line, at.main, go));
     sizes.push({ inset: 0, lines: [at.main], titles: 0, end: 0, up: PAD, low: PAD });
     const days = line.days.map((day) => {
+      const ids = day.asks.map(({ number }) => `asked-${number}`);
       sizes.push({ inset: 0, lines: [80], titles: 0, end: 0, up: PAD + APART, low: PAD });
-      return v_flex()
-        .pt(APART)
-        .child(dayHead(t, day, HEAD))
-        .children(day.asks.flatMap(apart));
+      return lay(
+        `asked-day-${day.at}`,
+        v_flex()
+          .pt(APART)
+          .child(dayHead(t, day, HEAD))
+          .children(overAim(ids, day.asks.map(apart))),
+        aimIn(ids, APART + HEAD),
+      );
     });
     const { next, left } = line,
       more = (label, press) =>
         h_flex()
           .pl(lead)
-          .child(hung(textButton("asked-timeline-more", label, t, press, null, true)));
-    return section(
-      "asked",
-      askedHeading(t, view, {}, [arrows]),
-      v_flex()
-        .mb(-PAD)
-        .child(weekOf(t, line, at.main, go))
-        .children(days)
-        .children(
-          next > 0
-            ? [
+          .child(hung(textButton("asked-timeline-more", label, t, press, null, true))),
+      rest =
+        next > 0
+          ? [
+              lay(
+                "asked-rest",
                 more(next < left ? `Show ${next} of ${left} more` : `Show ${next} more`, (cx) => {
                   list.way.more += next;
                   cx.notify();
                 }),
-              ]
-            : [],
-        ),
+              ),
+            ]
+          : [];
+    return section(
+      "asked",
+      askedHeading(t, view, {}, [arrows]),
+      v_flex().mb(-PAD).child(week).children(days).children(rest),
     );
   };
-  const all = isTimed ? [] : groups.flatMap(group),
+  const laid = isTimed ? [] : groups.flatMap(group),
     drew = isTimed
       ? timed()
-      : section("asked", askedHeading(t, view, { many: openIn(groups) }), v_flex().mt(-PAD).mb(-APART).children(all));
+      : section("asked", askedHeading(t, view, { many: openIn(groups) }), v_flex().mt(-PAD).mb(-APART).children(laid));
   view.lists?.("asked", () => sizes);
   return drew
     .on_mouse_move(() => view.held.hold(kept))
