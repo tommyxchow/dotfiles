@@ -90,6 +90,7 @@ export function requestsAs(view, name, cx) {
       title: ask.title,
       state,
       person: byOne(ask) ? ask.by : null,
+      number: null,
       priority: null,
       kind: null,
       when: ask.at,
@@ -116,6 +117,7 @@ export function requestsAs(view, name, cx) {
       title,
       state: "finished",
       person: null, // Quieter than what you asked for: only what it is, and when.
+      number: null,
       priority: null,
       kind: null,
       when: at,

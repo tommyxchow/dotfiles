@@ -1,7 +1,7 @@
 // A board of any list of work: a column for each state, side by side, with a card for each thing in it. It knows nothing of what the work is. What it
 // draws is a source, made by whoever has the work (asked-board.js for your requests, board-source.js for what a command prints):
 //
-//   { id, name, columns: [{ id, name, mark }], cards: [{ id, title, state, person, priority, kind, when, link, picture, note }] }
+//   { id, name, columns: [{ id, name, mark }], cards: [{ id, title, state, number, person, priority, kind, when, link, picture, note }] }
 //
 // `state` is a column's id and `when` a time in ms, and a card has null for what it doesn't know. One with `isOver` was just settled and isn't counted, and `hasStep`
 // says that there's a button under it (`main`, below). A column's `mark` is one of MARKS, and the order of the two lists is the order on screen. A column that shows no more
@@ -37,6 +37,7 @@ import { headColor, stateMark } from "./shared/work-states.js";
 import { HeldList } from "./shared/held-list.js";
 import { PEEK, peek, pictureOf } from "./asked-pictures.js";
 import { BoardStrip, GAP, columnsIn } from "./board-strip.js";
+import { NUMBER, hasPriority, isWay, numberLine, priorityMark, prioritySaid } from "./ticket-marks.js";
 import { NEW, unreadDot } from "./home-parts.js";
 import { LEAD, WHEN } from "./home-style.js";
 
@@ -50,13 +51,12 @@ export const MARKS = {
   done: { mark: "done", quiet: true },
 };
 
-// A card, from its top: the title in up to `titles` lines, one line of what's said of it, and a foot with who's on it at the left and, at the
+// A card, from its top: its number where it has one, the title in up to `titles` lines, one line of what's said of it, and a foot with how much it matters and who's on it at the left and, at the
 // right, the one thing it links to and when it last changed. What isn't known leaves no hole.
 const SPOTS = { x: 12, top: 10, low: 8, titles: 3, line: 20, note: 20, foot: 20, gap: 4 },
   UNDER = 8, // Between two cards.
   NAMES = 36, // A column's name with the space under it.
   MEDIUM = 1.06, // How much wider a new one's title is than the weight the lines are measured in.
-  LOUD = new Set(["urgent", "high"]), // Another priority helps nobody pick, so it waits till the card is open.
   WHOLE_MOST = 8, // How many columns can show all they have at once.
   AHEAD = 400; // How far past what's in sight a long column is drawn.
 // How much of a column shows until you ask for all of it, on a short page, a usual one and one as tall as my screen. At least LEAST_SHOWN, and one
@@ -120,6 +120,8 @@ export class Board {
 // What's said on a card past its shape, for a source that knows no more of it: { open, isNew, gone, note, person, app, quiet, link }. `gone` is for one
 // that was just settled, as what it says till it goes, `app` the program of who's on it, for its icon, `quiet` a second name, and `state` how
 // that one stands where the column doesn't say so (work-states.js).
+// Its number is the way to where it links, and with none that's in its corner.
+const cornerLink = (card) => (isWay(card) ? card.picture : (card.link ?? card.picture));
 const keyOf = (of, card) => `${of}/${card.id}`;
 const plainSays = (card, board, of) => ({
   open: board.open.has(keyOf(of, card)),
@@ -130,7 +132,7 @@ const plainSays = (card, board, of) => ({
   app: null,
   state: null,
   quiet: null,
-  link: card.link ?? card.picture,
+  link: cornerLink(card),
 });
 // And what it does: { id, press, menu, inside, main, behind, rest, wears }, `main` the button that stays in sight, `behind` what's there instead once it's
 // settled and can still be taken back, `rest` those under it once it's open, and `wears` what else its card needs. A press opens it in its place, with all
@@ -158,7 +160,7 @@ function plainDoes(card, { t, board, of, words }) {
 function insideOf(card, id, { t, words }) {
   const { note, person, priority, kind, when, link, picture } = card,
     found = picture && pictureOf(picture, t.motion.cx),
-    says = [kind, priority && `${priority} priority`, person && `with ${person}`].filter(Boolean).join(", "),
+    says = [kind, hasPriority(card) && prioritySaid(priority), person && `with ${person}`].filter(Boolean).join(", "),
     dim = (text) => wordLines(text, TEXT, words, Infinity).map((line) => lineOf(line, TEXT).text_color(t.dim));
   return [
     ...(note ? wordLines(note, LEAD, words, 12).map((line) => lineOf(line, LEAD).text_color(t.muted)) : []),
@@ -198,7 +200,6 @@ const whenPx = ({ link, picture = null, isNew = false, when, from }) =>
   when ? Math.max(link || picture || isNew ? WHEN : 0, textPx(edgeOf({ when, from }), TEXT)) : 0;
 const cornerPx = ({ link, picture = null, isNew = false, when, from }) =>
   (link || picture ? SPOTS.foot + 6 : 0) + (isNew ? NEW + 6 : 0) + whenPx({ link, picture, isNew, when, from });
-const isUrgent = ({ priority }) => LOUD.has(priority?.toLowerCase());
 // What you do about one is under it, with the corner beside it where nobody is on it.
 const BUTTON = 8 + ROW + 4;
 // The words of a title, which one that's new or needs you has bolder.
@@ -209,15 +210,18 @@ const isShared = (its, lines, last, words) =>
   !its.person &&
   !its.note &&
   !its.hasStep &&
-  !isUrgent(its) &&
+  !hasPriority(its) &&
   lines <= SPOTS.titles &&
   last + 12 + cornerPx(its) <= words;
 // How tall a shut one is, which is known before it's drawn: every line of it is one of ours.
 const tallOf = (card, lines, last, words) =>
   SPOTS.top +
+  (card.number ? NUMBER : 0) +
   Math.min(lines, SPOTS.titles) * SPOTS.line +
-  (card.note || isUrgent(card) ? SPOTS.note : 0) +
-  (isShared(card, lines, last, words) || (card.hasStep && !card.person) ? 0 : SPOTS.gap + SPOTS.foot) +
+  (card.note ? SPOTS.note : 0) +
+  (isShared({ ...card, link: cornerLink(card), picture: null }, lines, last, words) || (card.hasStep && !card.person)
+    ? 0
+    : SPOTS.gap + SPOTS.foot) +
   (card.hasStep ? BUTTON : 0) +
   SPOTS.low +
   UNDER;
@@ -242,9 +246,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
     shows = open || folds,
     first = isCut && !shows ? wordLines(card.title, LEAD, room, titles) : all.slice(0, titles),
     ink = gone ? t.dim : isOver && !isNew && !open ? t.muted : t.foreground,
-    urgent = isUrgent(card) && card.priority,
     note = firstLine(its.note),
-    hasNote = Boolean(note || urgent),
     shares =
       !gone &&
       isShared(
@@ -267,13 +269,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
       .when(isBold, (e) => e.font_medium())
       .text_color(ink);
   const short = () =>
-    h_flex()
-      .h(SPOTS.note)
-      .gap(6)
-      .items_center()
-      .text_color(t.muted)
-      .children(urgent && !gone ? [div().flex_none().font_medium().text_color(t.foreground).child(urgent)] : [])
-      .children(note ? [div().min_w(0).truncate().child(note)] : []);
+    h_flex().h(SPOTS.note).gap(6).items_center().text_color(t.muted).child(div().min_w(0).truncate().child(note));
   const corner = () => [
     ...(link && !gone
       ? [
@@ -326,6 +322,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
     })
     .map(wears)
     .when(menu.length > 0 && !gone, (e) => e.on_mouse_down("right", (e, cx) => view.menu(menu, e, cx)))
+    .children(card.number ? [numberLine(t, id, card)] : [])
     .children(
       first.map((line, i) =>
         shares && i === first.length - 1
@@ -336,11 +333,11 @@ function drawCard(t, card, its, { mark, each, board, view }) {
     .child(
       div()
         .id(`${id}-body`)
-        .min_h(hasNote ? SPOTS.note : 0) // What it says opens out of this line, so nothing under it moves up first.
+        .min_h(note ? SPOTS.note : 0) // What it says opens out of this line, so nothing under it moves up first.
         .children(
           shows
             ? t.motion.folded(id, open, () => [...all.slice(titles).map(title), v_flex().pt(4).children(inside())])
-            : hasNote
+            : note
               ? [short()]
               : [],
         ),
@@ -362,6 +359,16 @@ function drawCard(t, card, its, { mark, each, board, view }) {
                   .items_center()
                   .overflow_hidden()
                   .text_color(isOver ? t.dim : t.muted)
+                  .children(
+                    hasPriority(card) && !shows // Open, it's in words.
+                      ? [
+                          h_flex()
+                            .mr(6)
+                            .flex_none()
+                            .child(priorityMark(t, id, card.priority, isOver)),
+                        ]
+                      : [],
+                  )
                   .children(person && !shows ? named(t, person, app ? [{ name: person, app }] : []) : [])
                   .children(
                     state && !shows // Open, the line over what came of it says who has it.

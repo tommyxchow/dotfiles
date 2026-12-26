@@ -740,7 +740,7 @@ function addBoard(home) {
   ]);
   // And a second list of work beside them, as docs/mods.md has it.
   const at = (hours) => new Date(now - hours * 3_600_000).toISOString(),
-    ticket = (id, state, title, rest = {}) => ({ id, state, title, ...rest }),
+    ticket = (id, state, title, rest = {}) => ({ id, number: `ABC-${id}`, state, title, ...rest }),
     tickets = {
       columns: [
         { id: "todo", name: "To do", mark: "next" },
@@ -758,9 +758,19 @@ function addBoard(home) {
         }),
         ticket("44", "todo", "Offer a second address at checkout", {
           kind: "Feature",
+          priority: "Medium",
           when: at(50),
           link: "https://tickets.example.com/44",
         }),
+        ticket("47", "todo", "Let a shop hide a carrier", { priority: "Low", when: at(75) }),
+        ticket("48", "todo", "Labels in the customer's own language", {
+          person: "Robin",
+          priority: "Someday",
+          when: at(98),
+          link: "https://tickets.example.com/48",
+        }),
+        // One with no number, as from a list that has none.
+        ticket("49", "todo", "Ask what the export is used for", { number: null, when: at(120) }),
         ticket("38", "doing", "Totals differ by a cent between the cart and the receipt", {
           person: "Sam",
           priority: "High",
@@ -770,10 +780,11 @@ function addBoard(home) {
         }),
         ticket("35", "review", "Show the carrier's own times", {
           person: "Robin",
+          priority: "High",
           when: at(5),
           link: "https://tickets.example.com/35",
         }),
-        ticket("30", "done", "The export takes every country", { person: "Sam", when: at(26) }),
+        ticket("30", "done", "The export takes every country", { person: "Sam", priority: "High", when: at(26) }),
       ],
     };
   mkdirSync(join(home, ".config/tc"), { recursive: true });

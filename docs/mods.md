@@ -743,10 +743,11 @@ Your requests show as a list, a board or a timeline, by the switch at their head
 
 The files are in `mods/tc-docs`:
 
-- `board-view.js` draws any board from a source: its columns, and cards in one plain shape, `id`, `title`, `state`, `person`, `priority`, `kind`, `when`, `link`, `picture` and `note`. It knows nothing of what the work is.
+- `board-view.js` draws any board from a source: its columns, and cards in one plain shape, `id`, `title`, `state`, `number`, `person`, `priority`, `kind`, `when`, `link`, `picture` and `note`. It knows nothing of what the work is.
 - `board-strip.js` has how wide a column is and how the board goes sideways.
 - `asked-board.js` makes your requests into a source, with a column for each place one can stand, which are the list's groups (`GROUPS` in `asked-one.js`) by the same name and in the same order.
 - `asked-landed.js` says what went live today that nobody asked for, which Finished has too, in the list and on the board. One that came from a request is only there as that request.
+- `ticket-marks.js` draws what only a ticket has: its number, and how much it matters.
 - `board-source.js` makes one out of what a command prints.
 - `home-board.js` puts the board on Home, with the switch.
 
@@ -774,6 +775,7 @@ The switch then has Tickets too. The command prints JSON, with its columns in th
       "id": "41",
       "title": "Search finds nothing after a space at the end",
       "state": "todo",
+      "number": "ABC-41",
       "person": "Sam",
       "priority": "Urgent",
       "kind": "Bug",
@@ -786,6 +788,9 @@ The switch then has Tickets too. The command prints JSON, with its columns in th
 ```
 
 - A card needs `title` and `state`, a column's `id`. The rest is left out when it isn't known. `when` is when it last changed, and `picture` a picture in your home folder.
+- `number` is what people call it by. It's at the top of its card, and with a `link` a press on it opens that.
+- `priority` is one small mark at the card's foot, with its word on hover: a block for the likes of Urgent, Critical and P0, three bars for High, two for Medium, one for Low, and
+  a flag for a word it doesn't know. The first two are bright. `LEVELS` in `ticket-marks.js` has the words.
 - `mark` is `needs`, `working`, `waiting`, `next` or `done`, and goes without saying for a column that's none of them. Cards under `needs` are the brightest, and those under `done` the quietest and not counted.
 - It runs as Home comes up and every 10 minutes while you're there, never while the page is drawn, and gets 28 seconds. `run-list.mjs` starts it, and at the limit ends it with everything it started. Its last answer is kept and shown with its age. When it fails, one quiet line says so, and Herdr's log has why.
 - What it prints is data. It's only shown, a link opens only when it's `http` or `https`, and none of it goes to an agent or through a shell. Resting on a link asks for its title (`link-title.mjs`), with the address as one argument. The command runs as it's written, with no shell, so put a token where that program looks for one and never in this file.

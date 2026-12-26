@@ -133,7 +133,7 @@ export function board(t, view, cx) {
             t,
             view,
             isOther
-              ? { name: source.name, many: open || null, says: null, line: source.line }
+              ? { name: source.name, many: open ? `${open} open` : null, says: null, line: source.line }
               : { many: open ? `${open} open` : null },
             strip.fits || at.board.room < HEAD_LEAST
               ? []
