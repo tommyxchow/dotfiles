@@ -120,7 +120,11 @@ timed() {
 if [ "$1" = node ]; then
   mine=$(git ls-files '*.test.mjs' | timed | share node)
   [ -n "$mine" ] || { echo "::error::no Node test is in part $part"; exit 1; }
-  nodes --test-reporter=spec --test-reporter-destination=stdout \
+  # Node 24 sorts the files by path. With the Windows runner's default of three at once, the 150s
+  # files under herdr-app/test start too late to finish in five minutes, even in equal parts.
+  parallel=()
+  if [ "$RUNNER_OS" = Windows ]; then parallel=(--test-concurrency=5); fi
+  nodes "${parallel[@]}" --test-reporter=spec --test-reporter-destination=stdout \
     --test-reporter=tap --test-reporter-destination="$out/tap" $mine
   code=$?
   # Named as errors, since those are what push-watch can read while the other jobs still run.
