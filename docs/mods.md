@@ -84,6 +84,13 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   January one fir is lit. To take the city out, empty its three lists.
 - **It's made ahead**, in slices of about 5 ms, since Herdr stops a panel's draw after 50 ms and all of it takes longer (`scene`). The last eight are kept.
   A change to what it goes by belongs in that function's key.
+- **Each hour has a light of its own**, all of it in `HOURS` in `town-bay.js`: what the sun or the moon lights and what's in the shade, which side that's on, how
+  long shadows are, the thin edge along a hilltop and how much the lamps show. Morning light comes from the left, the evening's and the moon's from the
+  right. At night the land has little color of its own and what's lit has it: headlights on the road, the house's window, the fir and the far city. One
+  hour goes over into the next in 32 steps over 40 minutes (`lightAt` in `town.js`). At rest nothing draws the sidebar, so `lights` in `town-strip.js` has each
+  step made and then drawn once, with no fade, and not while you type or scroll. For a darker or a brighter night change `sun`, `shade`, `haze` and `fog`
+  under `night`. The sky's own colors, with where the sun glows, are in `town-sky.js`, and `node herdr-app/draw-sky.mjs` draws its pictures again. A test
+  holds the night dark, and whoever stands there clear of the ground's color all day.
 - **Who stands there** is HQ and every other session, each the same figure as on Home. `shared/figure.js` alone says who one is, what it wears, the
   day's hat, the tool for its step and when it's asleep, and both take it from there, which `figure.test.mjs` holds them to for every step, state and
   holiday. What only the hills have is `WORKS` in `town-crew.js`: what a tool is used on at each step, and where it goes as the town moves. At rest a tool

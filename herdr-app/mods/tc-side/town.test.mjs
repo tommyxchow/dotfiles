@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findAll, loadMod, theme } from "../../test/fake-host.mjs";
 
-const { dayIn, happens, isTree, saysOf, seasonOf, skyAt } = await loadMod("tc-side/town.js");
+const { dayIn, happens, isTree, lightAt, saysOf, seasonOf, skyAt } = await loadMod("tc-side/town.js");
 const { CITY, SEA, fogAt, groundAt } = await loadMod("tc-side/town-bay.js");
 const { HIGH, carsAt, carsOut, fogTimes, oaksFor, outline, scene, sceneOf, trafficAt, windowsAt } =
   await loadMod("tc-side/town-scene.js");
@@ -12,6 +12,7 @@ const { paceAt } = await loadMod("tc-side/town-moves.js");
 const { ROCKET, WORKS, beatOf, figure, poseOf, shapesOf } = await loadMod("tc-side/town-crew.js");
 const { TOOLS } = await import("../../shared/figure.js");
 const { STEPS } = await import("../../shared/steps.js");
+const { sunTimes } = await import("../../shared/sun.js");
 const at = (month, hour, day = 22) => new Date(2026, month, day, hour).getTime();
 const cellsOf = (shapes) => shapes.reduce((sum, { runs }) => sum + runs.reduce((all, { wide }) => all + wide, 0), 0);
 
@@ -69,6 +70,144 @@ test("each season, each part of the day and each theme has colors of its own, an
     [0, 3, 6, 9].map((month) => seasonOf(at(month, 12))),
     ["winter", "spring", "summer", "fall"],
   );
+});
+
+const rgbOf = (color) => [1, 3, 5].map((i) => Number.parseInt(color.slice(i, i + 2), 16)),
+  far = (a, b) => Math.hypot(...rgbOf(a).map((n, i) => n - rgbOf(b)[i])),
+  bright = (color) => rgbOf(color).reduce((sum, n) => sum + n) / 3,
+  // Right in the middle of each part of a day.
+  middleOf = (month, light) => {
+    const day = at(month, 0),
+      { rise, set } = sunTimes(day);
+    return day + { night: 23.7, dawn: rise + 0.3, day: 13, dusk: set - 0.25 }[light] * 3_600_000;
+  };
+
+test("one hour's light goes over into the next a little at a time, and no color of the hills ever jumps", () => {
+  for (const month of [11, 6]) {
+    let was = null,
+      turning = 0;
+    for (let minute = 0; minute < 24 * 60; minute += 2) {
+      const now = at(month, 0) + minute * 60_000,
+        light = lightAt(now),
+        is = sceneOf({ wide: 160, now, dark: true });
+      assert.equal(light.is, skyAt(now));
+      assert.ok(light.part >= 0 && light.part < 1);
+      if (light.part) {
+        turning++;
+        assert.equal(light.is, light.part < 0.5 ? light.was : light.next);
+      } else assert.deepEqual([light.was, light.next], [light.is, light.is]);
+      if (was)
+        for (const what of ["foot", "fog"])
+          assert.ok(far(was[what], is[what]) < 24, `${what} at ${minute}: ${was[what]} ${is[what]}`);
+      was = is;
+    }
+    assert.ok(turning >= 4 * 18 && turning <= 4 * 22, `${2 * turning} minutes of a day`);
+  }
+});
+
+test("what only one hour has fades out before the next one's comes in", () => {
+  const { set } = sunTimes(at(11, 0)),
+    its = (minutes) => sceneOf({ wide: 240, now: at(11, 0) + (set + 0.7) * 3_600_000 + minutes * 60_000, dark: true }),
+    strong = ({ slots }, kinds) =>
+      Math.max(
+        0,
+        ...slots
+          .filter(({ wheel }) => kinds.includes(wheel))
+          .map(({ color }) => Number.parseInt(color.slice(7) || "ff", 16)),
+      );
+  const clouds = [-30, -12, -3].map((minutes) => strong(its(minutes), ["cloud"])),
+    stars = [3, 12, 30].map((minutes) => strong(its(minutes), ["star", "lamp"]));
+  assert.ok(clouds[0] > clouds[1] && clouds[1] > clouds[2] && clouds[2] < 25, `${clouds}`);
+  assert.ok(stars[2] > stars[1] && stars[1] > stars[0] && stars[0] < 50, `${stars}`);
+  // The fir is lit at every hour.
+  assert.equal(strong(its(0), ["lit"]), 255);
+});
+
+test("at night it's dark in every season and either theme, the season is only a hint, and what's lit stands out", () => {
+  const colorful = (color) => Math.max(...rgbOf(color)) - Math.min(...rgbOf(color));
+  for (const month of [0, 3, 6, 9])
+    for (const dark of [true, false]) {
+      const [night, day] = ["night", "day"].map((light) => sceneOf({ wide: 240, now: middleOf(month, light), dark })),
+        why = `${month} ${dark}`;
+      assert.ok(
+        bright(night.foot) < (dark ? 45 : 70) && bright(night.foot) < bright(day.foot) / 2,
+        `${why}: ${night.foot}`,
+      );
+      assert.ok(colorful(night.foot) < colorful(day.foot) / 2, why);
+      const lands = night.front.flatMap(({ fill }) => (Array.isArray(fill) ? fill : []));
+      assert.ok(lands.length > 4 && lands.every((color) => bright(color) < 75), `${why}: ${lands}`);
+      // The road itself is as dark as the land, and a car's lights are far from it.
+      const [lane] = night.road,
+        [x, { y }] = [...lane.at][0],
+        paved = night.front.find(
+          ({ fill, runs = [] }) =>
+            fill.length === 7 && runs.some((run) => run.y === y && run.x <= x && x < run.x + run.wide),
+        ).fill;
+      assert.ok(bright(paved) < 60, `${why}: ${paved}`);
+      const lamps = carsAt(night, 0).filter(({ fill }) => fill.length === 7);
+      assert.ok(lamps.length === 2 && lamps.every(({ fill }) => far(fill, paved) > 150));
+    }
+});
+
+test("whoever stands there stands out from the ground all day long, in every season and either theme", () => {
+  const CLAUDE = "#d97757",
+    INKS = { dark: "#fafafa", light: "#171717" },
+    light = (color) => {
+      const [r, g, b] = rgbOf(color).map((n) =>
+        n / 255 <= 0.04 ? n / 255 / 12.92 : ((n / 255 + 0.055) / 1.055) ** 2.4,
+      );
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+    },
+    apart = (a, b) => Math.max(light(a), light(b)) / Math.min(light(a), light(b));
+  for (const month of [0, 3, 6, 9])
+    for (let hour = 0; hour < 24; hour += 0.1)
+      for (const dark of [true, false]) {
+        const { foot, front, isDarkOut } = sceneOf({ wide: 160, now: at(month, 0) + hour * 3_600_000, dark }),
+          [ground] = front.findLast(({ fill }) => Array.isArray(fill)).fill,
+          ink = dark || isDarkOut ? INKS.dark : INKS.light;
+        for (const color of [foot, ground]) {
+          const why = `${month} at ${hour.toFixed(1)}, ${dark ? "dark" : "light"}: ${color}`;
+          assert.ok(far(color, CLAUDE) > 34, `${why}, ${far(color, CLAUDE)}`);
+          // In a dark sidebar the ink is light by day too, over grass that's calmer.
+          assert.ok(apart(ink, color) > (dark ? 1.6 : 3), `${why}, ${apart(ink, color)}`);
+        }
+      }
+});
+
+test("the morning's light comes from the left and the evening's from the right, with long shadows, and at noon they're short", () => {
+  const [dawn, day, dusk, night] = ["dawn", "day", "dusk", "night"].map(
+    (light) => sceneOf({ wide: 240, now: middleOf(3, light), dark: true }).casts,
+  );
+  assert.ok(dawn > 2 && dusk < -2 && Math.abs(day) < 0.5 && night === 0);
+});
+
+test("a car's lights reach the road and the grass by it, and nothing that stands before it", () => {
+  for (const shipped of [0, 60]) {
+    const its = sceneOf({ wide: 240, now: at(11, 22), dark: true, shipped }),
+      roads = new Set(
+        its.road.flatMap(({ at }) =>
+          [...at].flatMap(([x, { y, high }]) => Array.from({ length: high }, (_, i) => `${x} ${y + i}`)),
+        ),
+      ),
+      roadAt = its.front.findLastIndex(({ runs = [] }) => runs.some(({ x, y }) => roads.has(`${x} ${y}`)));
+    const stands = new Set(
+        its.front
+          .slice(roadAt + 1)
+          .filter(({ fill }) => fill.length === 7)
+          .flatMap(({ runs = [] }) =>
+            runs.flatMap(({ x, y, wide }) => Array.from({ length: wide }, (_, i) => `${x + i} ${y}`)),
+          ),
+      ),
+      lit = new Set();
+    for (let clock = 0; clock < 156 * 140; clock += 140)
+      for (const { runs } of carsAt(its, clock))
+        for (const { x, y, wide } of runs) for (let i = x; i < x + wide; i++) lit.add(`${i} ${y}`);
+    assert.ok(lit.size > roads.size, "the grass too");
+    assert.deepEqual(
+      [...lit].filter((cell) => stands.has(cell)),
+      [],
+    );
+  }
 });
 
 test("the rocket has no cell twice, which Herdr would leave out", () => {
