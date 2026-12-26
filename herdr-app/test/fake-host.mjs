@@ -29,7 +29,7 @@ const app = new URL("../", import.meta.url).href,
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier in map) return { url: map[specifier], shortCircuit: true };
-    if (specifier === "fs/promises" && /\/tc-docs\/(saved-docs|clip)\.js/.test(context.parentURL)) {
+    if (specifier === "fs/promises" && /\/tc-docs\/(saved-docs|clip|old-texts)\.js/.test(context.parentURL)) {
       return { url: `${fakes}fs-at-once.mjs`, shortCircuit: true };
     }
     if (specifier === "process" && /\/where\.js/.test(context.parentURL)) {

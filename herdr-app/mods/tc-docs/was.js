@@ -1,6 +1,6 @@
 // What a doc said before, set against what it says now, piece by piece: which words are new, what stood there instead, and what was taken
-// out. docs.js knows what changed from the short keys of each line, which can't say what a line was, so this one needs the old text.
-// It only compares: how long a change counts as new isn't decided here.
+// out. docs.js knows what changed from the short keys of each line, which can't say what a line was, so this one needs the old text
+// (old-texts.js). It only compares: how long a change counts as new isn't decided here.
 
 import { adviceIn } from "./shared/questions.js";
 
@@ -270,7 +270,7 @@ export function alike(one, other) {
 const ENOUGH = { text: 0.45, code: 0.3, table: 0.25, image: 0.5, h2: 0.4, front: 0 };
 
 // Of the pieces between two that stayed, which became which, as [old, new]. A heading or a picture alone on both sides was renamed.
-function pairedIn(old, now, olds, news) {
+function* pairedIn(old, now, olds, news) {
   if (olds.length * news.length > 900) return []; // A doc written anew, where a pair would be chance.
   const only = (list, all, family) => list.filter((i) => familyOf(all[i]) === family).length === 1;
   const score = (i, j) => {
@@ -282,7 +282,11 @@ function pairedIn(old, now, olds, news) {
   };
   const wide = news.length + 1,
     best = new Float64Array((olds.length + 1) * wide),
-    scores = olds.map((i) => news.map((j) => score(i, j)));
+    scores = [];
+  for (const i of olds) {
+    scores.push(news.map((j) => score(i, j)));
+    yield;
+  }
   for (let i = olds.length - 1; i >= 0; i--)
     for (let j = news.length - 1; j >= 0; j--)
       best[i * wide + j] = Math.max(
@@ -452,6 +456,13 @@ function changedTable(was, now) {
 // all of a piece was before, and `gone` is what was taken out, by the place of the piece it stood over. `share` is how much of the doc is new.
 export const LOST = [[0, 0]]; // A piece that's as it was, with something taken out of it or over it.
 export function whatChanged(old, now) {
+  const work = changeSteps(old, now);
+  let step = work.next();
+  while (!step.done) step = work.next();
+  return step.value;
+}
+// The same in small steps, since a long doc that was much edited takes longer than one draw has.
+export function* changeSteps(old, now) {
   const oldKeys = old.map(keyOf),
     keys = now.map(keyOf),
     olds = new Set(oldKeys),
@@ -465,7 +476,7 @@ export function whatChanged(old, now) {
   for (const [x, y] of spots) {
     const between = (from, to, all, known) =>
       Array.from({ length: Math.max(0, to - from) }, (_, n) => from + n).filter((n) => !known.has(all[n]));
-    for (const [from, to] of pairedIn(old, now, between(i, x, oldKeys, news), between(j, y, keys, olds)))
+    for (const [from, to] of yield* pairedIn(old, now, between(i, x, oldKeys, news), between(j, y, keys, olds)))
       became.set(to, from);
     i = x + 1;
     j = y + 1;
@@ -481,6 +492,7 @@ export function whatChanged(old, now) {
     all += piece.text.length;
     pieces[n] = marks[n] = whole[n] = null;
     if (olds.has(keys[n])) continue;
+    yield;
     const its = old[became.get(n)];
     let parts = null;
     if (its && piece.kind === "table") {

@@ -45,9 +45,17 @@ test("what changed in the open doc is worked out before the draw that shows it",
 
   // The bar with the arrows between changes tells by the list itself that it's still the same, so a slower page doesn't bring another.
   kept.delete(page.doc().blocks);
+  // What a draw finds before then is without the words that were there.
   let first = null;
-  await marksReady(page.doc(), async () => (first = marks(page.doc())));
-  assert.equal(marks(page.doc()), first);
+  const seen = [],
+    ready = async () => {
+      await marksReady(page.doc(), async () => (first ??= marks(page.doc())));
+      seen.push(marks(page.doc()));
+    };
+  await Promise.all([ready(), ready()]);
+  assert.equal(first.was, undefined);
+  assert.ok(seen[0].was);
+  assert.equal(seen[1], seen[0]);
 });
 
 test("after an update the docs are there at once, one that's saved since is kept as read, and newer code reads them itself", async (t) => {
