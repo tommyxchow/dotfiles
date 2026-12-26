@@ -631,9 +631,11 @@ export function linesOf(code, { line: head }, most = 8) {
   while (to < code.count && to - head < most) {
     const deep = indentIn(code, to);
     if (deep !== null && deep <= out) {
-      if (/^\s*[)\]}]/.test(rawOf(code, to))) to++;
+      const isEnd = /^\s*[)\]}]/.test(rawOf(code, to));
+      if (isEnd) to++;
       if (!/[({[]\s*$|=>\s*$/.test(rawOf(code, to - 1))) break;
-      continue;
+      if (isEnd) continue;
+      // Right under a line that opens something it's in there, however far in it is.
     }
     to++;
   }
