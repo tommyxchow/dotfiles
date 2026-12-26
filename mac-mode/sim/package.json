@@ -1,0 +1,8 @@
+{
+  "name": "mac-mode-sim",
+  "private": true,
+  "description": "What mac-mode setup installs on the Mac to show its iPhone simulator, with exact versions in bun.lock.",
+  "dependencies": {
+    "@expo/serve-sim": "0.15.2"
+  }
+}

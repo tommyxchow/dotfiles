@@ -102,6 +102,9 @@ export const PUBLIC_HOSTS = [
   "mobbin.com",
   // Where Herdr's own README says to download it, for GitHub's Mac.
   "releases.herdr.dev",
+  // Cloudflare's tunnels that need no account, whose addresses are random words, and its public resolver, for mac-mode.
+  "trycloudflare.com",
+  "cloudflare-dns.com",
   // VS Code's extensions, on a domain whose other names are companies' own.
   "marketplace.visualstudio.com",
   // RFC 2606 names reserved for examples.

@@ -1,0 +1,118 @@
+name: mac mode
+
+# Mac mode between two real computers of GitHub's: .github/mac-mode-try.sh says what each one does. Only ever by hand, since
+# GitHub has few Macs. `gh workflow run mac-mode.yml`, or with `-f minutes=180` to see whether the tunnel holds that long.
+on:
+  push:
+    branches: [tommyxchow/mac-mode]
+  workflow_dispatch:
+    inputs:
+      pc:
+        description: The PC
+        type: choice
+        options: [windows-latest, ubuntu-latest]
+      minutes:
+        description: How long the PC stays before it lets go
+        type: string
+        default: '0'
+
+# The two find each other in a ref of this repo's, refs/mac-mode/…, which is no branch and is taken away at the end.
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-mode
+
+env:
+  MEETING: https://github.com/${{ github.repository }}.git
+  MAC_MODE_ANY_REPO: '1'
+  MINUTES: ${{ inputs.minutes || '0' }}
+
+jobs:
+  clear:
+    name: take old notes away
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - &signin
+        name: Let git push the notes, as someone signed in to GitHub could
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+
+      - &clear
+        run: |
+          git init -q x && cd x
+          for name in $(git ls-remote "$MEETING" 'refs/mac-mode/*' | cut -f2); do git push -q "$MEETING" ":$name"; done
+
+  mac:
+    needs: clear
+    runs-on: macos-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - *signin
+
+      - run: .github/mac-mode-try.sh mac "$MINUTES"
+
+  pc:
+    needs: clear
+    runs-on: ${{ inputs.pc || 'windows-latest' }}
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf input
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Herdr's core and cloudflared
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ~/.local/bin
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -NoProfile -Command "irm https://releases.herdr.dev/core/install.ps1 | iex"
+            gh release download -R cloudflare/cloudflared -p cloudflared-windows-amd64.exe -O ~/.local/bin/cloudflared.exe
+            cygpath -w "$LOCALAPPDATA/Programs/herdr-core" >> "$GITHUB_PATH"
+            cygpath -w ~/.local/bin >> "$GITHUB_PATH"
+          else
+            curl -fsSL https://releases.herdr.dev/app/install.sh | sh
+            gh release download -R cloudflare/cloudflared -p cloudflared-linux-amd64 -O ~/.local/bin/cloudflared
+            chmod +x ~/.local/bin/cloudflared
+            echo ~/.local/bin >> "$GITHUB_PATH"
+          fi
+
+      - *signin
+
+      - run: .github/mac-mode-try.sh pc "$MINUTES"
+
+  after:
+    name: take the notes away
+    needs: [mac, pc]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - *signin
+
+      - *clear
