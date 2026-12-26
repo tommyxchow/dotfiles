@@ -1,7 +1,9 @@
-// The Claude Code sessions that run in the cloud, under the agents of this computer (sections.js draws them). bin/cloud-sessions.mjs has
+// The sessions that run in the cloud, under the agents of this computer (sections.js draws them). bin/cloud-sessions.mjs has
 // where it's known from: how one stands is only what an open session last saw, so a row never says it stands so now, and its card
-// says when that was. With none there's nothing to see, and one that finished leaves by itself.
+// says when that was. With none there's nothing to see, and one that finished leaves by itself. One with `other` is of a system that isn't
+// Claude's (docs/cloud.md), whose list says how it stands.
 
+import { svg } from "gpui-kit";
 import { window } from "herdr";
 import { warn } from "./tc.js";
 import { agentCard, goalOf } from "./shared/agent-card.js";
@@ -12,7 +14,7 @@ import { programMark } from "./shared/program-mark.js";
 import { bare } from "./shared/titles.js";
 import { helper } from "./shared/where.js";
 
-export const CLOUD = { id: "cloud", name: "Cloud", says: "Claude Code sessions that run in the cloud" };
+export const CLOUD = { id: "cloud", name: "Cloud", says: "Sessions that run in the cloud" };
 export const CLOUD_ICON = "mods/tc-side/cloud.svg";
 // The script reads only what was added to a few files, and asks GitHub at most every three minutes by itself.
 const EVERY_MS = 60_000,
@@ -40,10 +42,12 @@ export const pushedSays = ({ at }, now = Date.now()) =>
 export const underSays = (row, now = Date.now()) =>
   row.push ? `${pushSays(row, now)}: ${bare(row.push.title)}` : goalOf({ task: row.goal, name: row.name });
 // Why its card has no steps, last words or context, as an agent's here does.
-const SHARES = "This is all Claude shares from the cloud.";
+const SHARES = "This is all Claude shares from the cloud.",
+  LISTS = "This is all the cloud's list says of it.";
 
-// Its session's own icon, as an agent of this computer has.
-export const cloudMark = () => programMark(HARNESSES.claude, ICON);
+// Its session's own icon, as an agent of this computer has, or for another system's, whose program nobody knows, the group's.
+export const cloudMark = (t, row) =>
+  row.other ? svg(CLOUD_ICON).size(ICON).flex_none().text_color(t.muted) : programMark(HARNESSES.claude, ICON);
 
 // How it stood when an open session last looked, as the line under the card's title.
 const sawOf = ({ state, seen, opened }) => {
@@ -63,11 +67,11 @@ export function cloudCard(t, row, now = Date.now()) {
   return agentCard(t, {
     id,
     name,
-    icon: cloudMark(),
+    icon: cloudMark(t, row),
     state: waitsOnYou(row) ? "blocked" : "idle",
     when: sawOf(row),
     task: goal || null,
-    note: repo ? `in ${repo.repo}` : started ? null : "Not started from here, so it opens the full list",
+    note: repo ? `in ${repo.repo}` : started || row.other ? null : "Not started from here, so it opens the full list",
     work: [
       started && {
         icon: "mods/tc-docs/history.svg",
@@ -88,7 +92,7 @@ export function cloudCard(t, row, now = Date.now()) {
         url: pr.url,
       },
     ].filter(Boolean),
-    footnote: SHARES,
+    footnote: row.other ? LISTS : SHARES,
   });
 }
 

@@ -580,7 +580,7 @@ export class Sections {
           .h(high)
           .gap(GAP)
           .items_center()
-          .child(cloudMark())
+          .child(cloudMark(t, row))
           .child(
             h_flex()
               .flex_1()
@@ -955,7 +955,7 @@ export class Sections {
       return rows.map((row) => ({
         says: waitsOnYou(row) ? called(row.name) : row.push && pushedSays(row.push),
         needs: waitsOnYou(row),
-        who: waitsOnYou(row) ? { program: HARNESSES.claude } : null,
+        who: waitsOnYou(row) && !row.other ? { program: HARNESSES.claude } : null,
         at: row.push?.at,
       }));
     return rows.map((row) => ({
