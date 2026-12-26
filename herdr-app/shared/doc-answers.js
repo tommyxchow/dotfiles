@@ -8,7 +8,8 @@ import { readForAll } from "./read-words.js";
 // { [doc's key]: { from: { address, name }, said: { [question's key]: { pick, note, sent, copied } } } }.
 // `sent` is when it went, `was` is the answer that went before one changed since, `corrects` is { sent, note, copied } of one opened again in Docs, and `sending` beside `from` is when a send still under way began,
 // with `sendId` naming it, "page-..." for one from the Docs page and "side-..." with the doc's key for one from the sidebar, which can be for several docs,
-// `goes` which questions' answers are in it, by when their Send was pressed, and `next`, { at, goes, went }, the same for those behind it. `goesTo` is who the Docs page is sending to, `went` those
+// `goes` which questions' answers are in it, by when their Send was pressed, and `next` the Sends that wait behind it, { [id]: { at, goes, went, chat } }, each kept up by the page
+// it's in and nobody else, so `at` says whether that page is still there. `goesTo` is who the Docs page is sending to, `went` those
 // answers as they went, each with its question as `ask`, `words` the message, null until it's about to go, and `until` when one that can't be stopped is over, for a reload to finish it by (`takeUp` in answers.js), and `lost`,
 // { [answer or comment]: { to, maybe, by } }, what it was sending when it closed (`lostSays` in deliver.js).
 // An answer that went also has `back`, for a question sent back, and `asked` (sent-back.js). `returned` marks
@@ -176,6 +177,18 @@ export const anySending = () =>
 // seconds after that limit (`bringBack` in tc-docs). Taken for over before that, it would be sent again, or its mark written over.
 const FOUND_OUT = 15_000;
 const underWay = (at, isPages) => Date.now() - (at ?? 0) < SEND_LIMIT + (isPages ? FOUND_OUT : 0);
+// The Sends that wait, as [id, { at, goes, went }]. The version before 12/26 had one of them all together, with none of their names.
+export const waitsOf = ({ next }) => Object.entries(next ?? {}).filter(([, one]) => one?.goes && one.at);
+// Every place that has the one with this id: a doc that moved has it in both.
+export const waitingAt = (id) =>
+  Object.entries(read(ANSWERS) ?? {})
+    .filter(([, { next }]) => next?.[id])
+    .map(([key]) => ({ key }));
+export function keepWait(doc, id, one) {
+  const { [id]: _was, ...others } = answersTo(doc).next ?? {},
+    now = one ? { ...others, [id]: one } : others;
+  keepAnswers(doc, { next: Object.keys(now).length ? now : null });
+}
 const isPages = ({ sendId, goes, goesTo }) => Boolean(goes && goesTo && sendId?.startsWith("page-"));
 export const unsettled = (doc) => {
   const kept = answersTo(doc);
@@ -189,27 +202,47 @@ export const sendsStill = ({ sending }) => underWay(sending);
 // `goingSince` too, which is when its Send was pressed, or 0.
 export const goingSince = (doc, key) => {
   const kept = answersTo(doc),
-    { sending, goes, next } = kept;
+    { sending, goes } = kept;
   return (
-    (underWay(sending, isPages(kept)) && goes?.[key]) || (underWay(next?.at, isPages(kept)) && next.goes[key]) || 0
+    (underWay(sending, isPages(kept)) && goes?.[key]) ||
+    waitsOf(kept).find(([, one]) => one.goes[key] && underWay(one.at, true))?.[1].goes[key] ||
+    0
   );
 };
+// The same for one that's its own wherever it's kept, as a comment is.
+export const goingAnywhere = (key) =>
+  Math.max(
+    0,
+    ...Object.entries(read(ANSWERS) ?? {})
+      .filter(([, { goes, next }]) => goes?.[key] || next) // Few of them have either, and each draw asks this of each comment.
+      .map(([at]) => goingSince({ key: at }, key)),
+  );
 // Whether a Docs page is sending anything now, or has more waiting its turn, which closing the page would cut short. With `pane`,
-// not one known to be another page's, whose id ends in "@" and its pane. What waits behind a send doesn't say whose it is.
+// not one known to be another page's, whose id ends in "@" and its pane.
 export const pageSending = (pane = null) =>
-  Object.values(read(ANSWERS) ?? {}).some(({ sendId, sending, next }) => {
-    const [id, by] = (sendId ?? "").split("@"),
-      mine = id.startsWith("page-") && !(pane && by && by !== pane);
-    return [mine && sending, next?.at].some((at) => Date.now() - (at || 0) < SEND_LIMIT);
-  });
+  Object.values(read(ANSWERS) ?? {}).some((kept) =>
+    [[kept.sendId, { at: kept.sending }], ...waitsOf(kept)].some(([sendId, { at }]) => {
+      const [id, by] = (sendId ?? "").split("@");
+      return id.startsWith("page-") && !(pane && by && by !== pane) && Date.now() - (at || 0) < SEND_LIMIT;
+    }),
+  );
 // Whether the send a doc is held by is another than `id`. That one's mark is its own, so nobody else writes over it or ends it.
 export const isAnothers = (doc, id) => unsettled(doc) && answersTo(doc).sendId !== id;
-// Every place a doc's send is kept: its own, and where it was moved during the send, since the
+// Where the docs that moved last went, { [from]: to }, for what a page or the Inbox has of one. Shared, since any window's page can be the
+// one that sees the move (`followMoves` in tc-docs/store.js).
+export const MOVED = "tc.docs.moved";
+export function keyNow(key) {
+  const to = read(MOVED) ?? {};
+  while (to[key]) key = to[key];
+  return key;
+}
+// Every place a doc's send is kept: its own, where that was moved to, and where the send itself was, since the
 // answers and the send still under way go with it.
 export const sentAs = (doc, id) =>
   [
     ...new Set([
       doc.key,
+      keyNow(doc.key),
       ...Object.entries(read(ANSWERS) ?? {})
         .filter(([, kept]) => kept.sendId === id)
         .map(([key]) => key),

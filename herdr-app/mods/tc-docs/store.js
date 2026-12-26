@@ -31,7 +31,7 @@ import { recallQuestions } from "./shared/questions.js";
 import { copyLong, forgetSaved, savedDocs, saveOne, stampOf } from "./saved-docs.js";
 import { isAllOnWay, isAtRest } from "./answers.js";
 import { restsNow } from "./shared/at-rest.js";
-import { ANSWERS, answersTo, askedAt, keepAnswers } from "./shared/doc-answers.js";
+import { ANSWERS, MOVED, answersTo, askedAt, keepAnswers, keyNow } from "./shared/doc-answers.js";
 import { isFromBefore } from "./shared/sent-back.js";
 import { COMMENTS } from "./shared/doc-comments.js";
 import { atMost } from "./shared/at-most.js";
@@ -442,15 +442,7 @@ export function firstRun() {
 // A copy whose original is deleted later, or a path once used by another doc, starts over as
 // new, since asking twice is better than hiding a question.
 const LISTED = "tc.docs.listed";
-// Where the docs that moved last went, { [from]: to }, for what a page has of one. Shared, since any window's page can be the
-// one that sees the move.
-const MOVED = "tc.docs.moved",
-  MOST_MOVED = 50;
-export function keyNow(key) {
-  const to = readShared(MOVED) ?? {};
-  while (to[key]) key = to[key];
-  return key;
-}
+const MOST_MOVED = 50; // How many of those that moved are remembered (`MOVED`).
 function followMoves(docs) {
   const last = toldKept(LISTED);
   // Nearly always they're all where they were, with other words in one of them at most, and the rest of this took half the time of a list.

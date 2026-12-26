@@ -35,6 +35,7 @@
 31 herdr-app/try-starts.test.sh
 30 herdr-app/test/any-order.test.mjs
 30 herdr-app/test/any-order-more.test.mjs
+30 herdr-app/test/comments-any-order.test.mjs
 30 herdr-app/test/any-order-board.test.mjs
 4 herdr-app/test/board-in-window.test.mjs
 30 herdr-app/test/every-press-inbox.test.mjs

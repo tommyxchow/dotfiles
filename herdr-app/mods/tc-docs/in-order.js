@@ -8,7 +8,7 @@
 
 import { byDay, byTask, needsYou } from "./docs.js";
 import { KINDS, aboutOf } from "./about.js";
-import { keyNow } from "./store.js";
+import { keyNow } from "./shared/doc-answers.js";
 
 // The parts as [name, keys], from the top of the page to its end, each doc in the first that has it. `today` is the one doc called that while it's pinned, `needs` are the cards, `older` those that
 // have waited longer, and `rest` everything the page has, which its last part lists `by` day or kind. `loose` are those no project is known for.

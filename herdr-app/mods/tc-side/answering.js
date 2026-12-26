@@ -25,6 +25,7 @@ import {
   merged,
   lostTo,
   pageSending,
+  waitsOf,
   say,
   sendUnderWay,
   unsettled,
@@ -2138,17 +2139,24 @@ export class Answering {
       for (const place of sentAs({ key }, idIn(id, { key }))) commentsWent(place, list, { at, to: group.to.address });
   }
   // Sends a doc's comments on their own, once nothing else of it is on its way. Of two that wait, the first takes all there is.
-  // `ways` are the only ones to send, where a reload cut those off. One that something else had on its way at the press isn't taken along
-  // if it comes back, since it can have arrived: that's said, and it goes with a press of its own.
+  // `ways` are the only ones to send, where a reload cut those off. One that something else has on its way, at the press or while this
+  // waits, isn't taken along if it comes back, since it can have arrived: that's said, and it goes with a press of its own.
   // `to` is who they were pressed for, with its `chat`.
   async sendComments({ key }, cx, ways = null, was = null) {
     was ??= (shared(COMMENTED) ?? []).find((one) => one.key === key)?.to;
     const pressedFor = was?.chat === undefined && was?.address ? chatAt(was.address) : was?.chat;
     const at = this.talking.get(key) ?? Date.now(),
-      { goes, next } = answersTo({ key }),
-      theirs = { ...goes, ...next?.goes };
+      theirs = {},
+      sees = () => {
+        const kept = answersTo({ key });
+        Object.assign(theirs, kept.goes, ...waitsOf(kept).map(([, { goes }]) => goes));
+      };
+    sees();
     this.talking.set(key, at);
-    while (unsettled({ key })) await cx.sleep(NEXT);
+    while (unsettled({ key })) {
+      await cx.sleep(NEXT);
+      sees();
+    }
     this.talking.delete(key);
     const doc = this.commented().find((one) => one.key === key),
       list = (doc?.list ?? []).filter((c) => (ways ? ways.includes(wayOf(c)) : !theirs[wayOf(c)]));

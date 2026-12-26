@@ -15,13 +15,14 @@ import {
   COMMENTS,
   commentsOn,
   commentsWent,
+  fromWay,
   isBare,
   listOn,
   unsentOn,
   wayOf,
 } from "./shared/doc-comments.js";
 import { lookClose } from "./pins.js";
-import { copyImage, state, setDone, askAgain, followSends, keyNow, stillAsRead } from "./store.js";
+import { copyImage, state, setDone, askAgain, followSends, stillAsRead } from "./store.js";
 import { plain, resolvePath } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
@@ -35,9 +36,12 @@ import {
   lostTo,
   askedAt,
   correctsAt,
+  goingAnywhere,
   goingSince,
   isChanged,
   keepAnswers,
+  keepWait,
+  keyNow,
   landed,
   say,
   sendUnderWay,
@@ -47,6 +51,8 @@ import {
   takeEarly,
   typedOver,
   unchanged,
+  waitingAt,
+  waitsOf,
   SEND_LIMIT,
 } from "./shared/doc-answers.js";
 import { OWN_ANSWER, inDoc, ownAnswers, sameOnceTold, sameQuestion, useWays } from "./shared/answer-text.js";
@@ -321,16 +327,21 @@ const questionNow = (doc, key, { asked }) => {
     all.find((q) => q.id && q.id === asked.id && sameQuestion(asked.title, plain(q.title)))
   );
 };
+const QUIET_MS = 3000; // Several looks of a page that still sends (`renew`).
 const isOver = (at) => Date.now() - (at ?? 0) >= SEND_LIMIT;
-const cutShort = ({ sending, sendId, goes, goesTo, next }) =>
-  isOver(sending)
-    ? { left: goesTo && sendId?.startsWith("page-") ? goes : null, behind: next && isOver(next.at) ? next.goes : null }
-    : {};
+// `left` is what was going, and `behind` the ids of the Sends that waited. Each is one of a page that's gone by its own time.
+const cutShort = (kept) => ({
+  left: isOver(kept.sending) && kept.goesTo && kept.sendId?.startsWith("page-") ? kept.goes : null,
+  behind: waitsOf(kept)
+    .filter(([, { at }]) => isOver(at))
+    .map(([id]) => id),
+});
 function lose(key, doc) {
   const kept = answersTo({ key }),
-    { left, behind } = cutShort(kept),
-    all = { ...left, ...behind };
-  if (!left && !behind) return null;
+    { left, behind: waited } = cutShort(kept),
+    behind = doc ? [] : waited, // Those go yet, but for a doc that's gone itself.
+    all = Object.assign({}, left, ...behind.map((id) => kept.next[id].goes));
+  if (!left && !behind.length) return null;
   const isOpen = (one) =>
       kept.said[one] ? !kept.said[one].sent : listOn({ key }).some((c) => !c.sent && wayOf(c) === one),
     to = kept.goesTo ?? (doc && sendsTo(doc)),
@@ -341,14 +352,8 @@ function lose(key, doc) {
         .map((one) => [one, { to: who, maybe: Boolean(left?.[one]) }]),
     ),
     was = Object.fromEntries(Object.entries(kept.lost ?? {}).filter(([one]) => isOpen(one)));
-  keepAnswers(
-    { key },
-    {
-      ...(left && NOT_SENDING),
-      ...(behind && { next: null }),
-      lost: { ...back, ...was },
-    },
-  );
+  for (const id of behind) keepWait({ key }, id, null);
+  keepAnswers({ key }, { ...(left && NOT_SENDING), lost: { ...back, ...was } });
   return saysOfLost(Object.values(back));
 }
 // The ones that may have arrived come first, since sending those again would send them twice.
@@ -357,17 +362,14 @@ function saysOfLost(ones) {
     some = maybe.length ? maybe : ones;
   return some.length ? lostSays(some) : null;
 }
-// Finds those, as { doc, kept } for one to finish (`takeUp`), or { doc, says }. A doc has to be quiet twice, since a computer that wakes can run this before the page that's
+// Finds those, as { doc, kept, behind } for one to finish (`takeUp`). A doc has to be quiet twice, since a computer that wakes can run this before the page that's
 // still sending says so.
 const quiet = new Set();
-// Whether it says who it was going to, as one of a page does. One that only waited its turn hasn't gone.
-const isKnown = ({ sendId, goes, goesTo, next }) =>
-  goes ? Boolean(goesTo && sendId?.startsWith("page-")) : Boolean(next);
 export function bringBack(docs) {
   const back = [];
   for (const [key, kept] of Object.entries(read(ANSWERS) ?? {})) {
     const { left, behind } = cutShort(kept);
-    if (!left && !behind) {
+    if (!left && !behind.length) {
       quiet.delete(key);
       continue;
     }
@@ -376,12 +378,11 @@ export function bringBack(docs) {
       continue;
     }
     const doc = docs.find((one) => one.key === key);
-    if (doc && isKnown(kept)) {
-      back.push({ doc, kept });
+    if (doc) {
+      back.push({ doc, kept: left && kept, behind });
       continue;
     }
-    const says = lose(key, doc);
-    if (doc && says) back.push({ doc, says });
+    lose(key, doc);
   }
   return back;
 }
@@ -892,14 +893,18 @@ export class Answers {
     this.made = Date.now();
     this.sends = `answers-send ${++made}`; // Its Send's name for meant.js, since two Docs panes each have one.
     this.barSaid = null; // What the bar's last draw had of each answer, as { key, said }, for its Send to be held against.
-    comments.since = (doc, comment) => this.since(doc, wayOf(comment));
+    // One is its own wherever it's kept: a doc that moved has it in both places for a while.
+    comments.since = (_doc, comment) => {
+      const way = wayOf(comment);
+      return [...this.onWay.values()].findLast(({ keys }) => keys.includes(way))?.at ?? goingAnywhere(way);
+    };
     this.outgoing = new Map();
     this.pressing = new Map();
     this.closing = new Set();
     this.closed = new Set();
     this.onWay = new Map();
     this.behind = new Map();
-    this.queued = new Map();
+    this.queued = new Set();
     this.busy = 0;
     this.pane = () => null; // The page's own, as those a page sets are, which are none until it does.
     this.stands = this.grew = this.took = this.wentBy = this.cameBack = this.tellLost = undefined;
@@ -1086,23 +1091,37 @@ export class Answers {
     const own = this.pane();
     if (!own) return;
     for (const [key, kept] of Object.entries(read(ANSWERS) ?? {})) {
-      const [, began, by] = /^page-(\d+)-[^@]*@(.+)$/.exec(kept.sendId ?? "") ?? [];
-      if (!kept.sending || by !== own || Number(began) >= this.made || !isKnown(kept)) continue;
+      const isMine = (id) => {
+        const [, began, by] = /^page-(\d+)-[^@]*@(.+)$/.exec(id ?? "") ?? [];
+        return by === own && Number(began) < this.made;
+      };
+      const left = kept.sending && kept.goes && kept.goesTo && isMine(kept.sendId) ? kept : null,
+        behind = waitsOf(kept)
+          .map(([id]) => id)
+          .filter(isMine);
       const doc = docs.find((one) => one.key === key);
-      if (doc && !this.outgoing.has(key)) cx.spawn((cx) => this.takeUp(doc, kept, cx));
+      if (doc && (left || behind.length)) cx.spawn((cx) => this.takeUp(doc, left, behind, cx));
     }
   }
-  // Goes on with a send that a reload cut off, and with what waited behind it: what has arrived counts as sent, and what hasn't is
-  // sent, as far as it's still what you sent. `words` are the message as it went, which it had only once it was about to go.
-  async takeUp(doc, { sending: last, sendId, goes, goesTo, words, until, went, next }, cx) {
+  nameOf(began) {
+    return `page-${began}-${Math.random()}@${this.pane() ?? ""}`;
+  }
+  // Goes on with a send that a reload cut off (`left`), and with those that waited behind it (`behind`, their ids): what has arrived counts as
+  // sent, and what hasn't is sent, as far as it's still what you sent. `words` are the message as it went, which it had only once it was about to go.
+  async takeUp(doc, left, behind, cx) {
     if (this.outgoing.has(doc.key)) return;
-    if (goes) {
+    // Both are this one's from here on, by names of its own, so nobody else finds them to finish.
+    const waits = this.takes(doc, behind),
+      sendId = this.nameOf(Date.now()),
+      its = left ? sentAs(doc, left.sendId).filter((at) => answersTo(at).sendId === left.sendId) : [];
+    for (const at of its) keepAnswers(at, { sendId });
+    if (its.length) {
+      const { sending: last, goes, goesTo, words, until, went } = left;
       let isHere = false,
         lost = null;
       // It's said to be on its way meanwhile, as it was, and so is what waits.
       this.outgoing.set(doc.key, { doc, id: sendId });
-      if (next) this.queued.set(sendId, { doc, goes: next.goes, went: next.went });
-      keepAnswers(doc, { sending: Date.now(), ...(next && { next: { ...next, at: Date.now() } }) });
+      keepAnswers(doc, { sending: Date.now() });
       try {
         // One a version before this one kept says neither.
         if (words === undefined || !went) throw new Error("it doesn't say what went");
@@ -1113,29 +1132,56 @@ export class Answers {
       }
       // A press just now has the doc for two frames, and nothing else goes from it in those.
       while (!lost && !isHere && this.pressing.has(doc.key)) await cx.sleep(NEXT);
-      this.queued.delete(sendId);
       this.outgoing.delete(doc.key);
       doc = whereNow(doc);
+      // A doc that moved during it has all of it in both places. Still on its way in the old one, it couldn't go again from the new one.
+      for (const at of sentAs(doc, sendId))
+        if (!isHere && at.key !== doc.key && answersTo(at).sendId === sendId) keepAnswers(at, NOT_SENDING);
       if (lost) {
         console.log(`tc-docs: couldn't finish what ${doc.key} was sending: ${lost}`);
-        keepAnswers(doc, { sending: 1, ...(next && { next: { ...answersTo(doc).next, at: 1 } }) });
+        keepAnswers(doc, { sending: 1 });
         const says = lose(doc.key, doc);
         if (says) this.tellLost?.(doc, says);
         cx.notify();
-        return;
-      }
-      if (isHere) await this.arrived(doc, { sendId, goes, goesTo, went }, cx);
+      } else if (isHere) await this.arrived(doc, { sendId, goes, goesTo, went }, cx);
       else {
         keepAnswers(doc, NOT_SENDING);
         this.goOn(doc, goes, went, goesTo, cx);
       }
-      if (!next) return;
-      // What waited goes right behind it, as one pressed meanwhile does.
-      while (this.pressing.has(doc.key)) await cx.sleep(NEXT);
-      doc = whereNow(doc);
     }
-    this.queue(doc, next, false);
-    this.goOn(doc, next.goes, next.went, { ...goesTo, chat: next.chat }, cx);
+    // What waited goes right behind it, as one pressed meanwhile does.
+    for (const { id, goes, went, chat } of waits) {
+      while (this.pressing.has((doc = whereNow(doc)).key) || this.blocked(doc)) await cx.sleep(NEXT);
+      if (this.stopsWaiting(id)) this.goOn(doc, goes, went, { ...(left?.goesTo ?? sendsTo(doc)), chat }, cx);
+    }
+  }
+  // Takes over the Sends that waited in a page that's gone. That page finds none of them left if it wakes.
+  takes(doc, ids) {
+    return waitsOf(answersTo(doc))
+      .filter(([was]) => ids.includes(was))
+      .map(([was, one]) => {
+        const id = this.nameOf(Date.now());
+        for (const at of waitingAt(was)) keepWait(at, was, null);
+        this.waitsBehind(doc, id, one, one.chat);
+        return { ...one, id };
+      });
+  }
+  // Notes that a Send waits, for the sidebar, the other pages, and for whoever finishes it if this page goes (`renew` keeps it up). Which chat
+  // it's for is known a moment after the press.
+  waitsBehind(doc, id, waits, chat) {
+    this.queued.add(id);
+    // Also where a doc that moved is by now, as this page can still have it in its old place, which nobody opens again.
+    for (const key of new Set([doc.key, keyNow(doc.key)])) keepWait({ key }, id, { ...waits, at: Date.now() });
+    Promise.resolve(chat).then((chat) => {
+      for (const at of waitingAt(id)) keepWait(at, id, { ...answersTo(at).next[id], chat });
+    });
+  }
+  // Takes that out again as its turn comes, and gives whether it was still there: one that somebody took over is theirs to send.
+  stopsWaiting(id) {
+    const places = waitingAt(id);
+    this.queued.delete(id);
+    for (const at of places) keepWait(at, id, null);
+    return places.length > 0;
   }
   // Sends what hasn't gone, `went` being the answers as you sent them. One that's another by now, or whose question is, comes back instead,
   // and so do all of them with nobody there to get them any more. `to` has the chat they were pressed for, and no other gets them.
@@ -1170,7 +1216,7 @@ export class Answers {
       since = Math.min(...Object.values(goes)),
       comments = Object.keys(goes)
         .filter((key) => !went[key])
-        .map((way) => ({ id: way.slice(0, way.indexOf(" ")), text: way.slice(way.indexOf(" ") + 1) }));
+        .map(fromWay);
     for (const place of sentAs(doc, sendId)) {
       commentsWent(place, comments, { at, to: goesTo.address, copied: false });
       const { said } = answersTo(place),
@@ -1205,23 +1251,11 @@ export class Answers {
       for (const at of sentAs(doc, id)) {
         if (isOld(answersTo(at).sending)) keepAnswers(at, { sending: Date.now() });
       }
-    for (const { doc, ...waits } of this.queued.values()) {
-      const at = whereNow(doc);
-      if (isOld(answersTo(at).next?.at)) this.queue(at, waits);
-    }
-  }
-  // What waits its turn behind another send of the doc, kept beside that one for the sidebar, or taken out again.
-  queue(doc, { goes, went, chat }, waits = true) {
-    const { next } = answersTo(doc);
-    if (!waits && !next) return;
-    const now = (had, more) =>
-        waits ? { ...had, ...more } : Object.fromEntries(Object.entries(had ?? {}).filter(([key]) => !(key in goes))),
-      left = now(next?.goes, goes);
-    keepAnswers(doc, {
-      next: Object.keys(left).length
-        ? { at: Date.now(), goes: left, went: now(next?.went, went), chat: next?.chat ?? chat }
-        : null,
-    });
+    for (const id of this.queued)
+      for (const at of waitingAt(id)) {
+        const one = answersTo(at).next[id];
+        if (isOld(one.at)) keepWait(at, id, { ...one, at: Date.now() });
+      }
   }
 
   noteKey(doc, q) {
@@ -1620,7 +1654,7 @@ export class Answers {
     const pressedFor = chat === undefined && to.address ? chatAt(to.address) : chat;
     const went = this.said(doc),
       began = Date.now(),
-      id = `page-${began}-${Math.random()}@${this.pane() ?? ""}`,
+      id = this.nameOf(began),
       from = doc,
       before = this.behind.get(doc.key),
       waits = Boolean(before) || this.sending(doc),
@@ -1678,7 +1712,8 @@ export class Answers {
             { ...asSent(q, null), was: went[q.key].was ? { sent: went[q.key].was.sent } : null, ask: asSidebar(q) },
           ]),
         ),
-      waiting = { goes: goesAs, went: wentAs(), chat: null };
+      waiting = { goes: goesAs, went: wentAs(), chat: null },
+      wasLost = answersTo(doc).lost;
     let back = false;
     const says = () => {
       this.onWay.set(id, { key: doc.key, keys, at: began, answers: list.length > 0 });
@@ -1704,15 +1739,7 @@ export class Answers {
         if (!back && !again && !just) this.wentBy?.(doc, list, cx); // The walk goes on by itself, to the one it's at.
       };
     let shown = to.address ? shows() : null;
-    if (waits) {
-      this.queue(doc, waiting);
-      this.queued.set(id, { doc, ...waiting });
-      // Kept for a reload once it's known, a moment after the press.
-      Promise.resolve(pressedFor).then((chat) => {
-        waiting.chat = chat;
-        if (this.queued.has(id)) this.queue(whereNow(doc), waiting);
-      });
-    }
+    if (waits) this.waitsBehind(doc, id, waiting, pressedFor);
     if (to.address)
       cx.spawn(async (cx) => {
         await cx.sleep(LATE_MS + NEXT);
@@ -1724,28 +1751,45 @@ export class Answers {
       console.log(`tc-docs: couldn't go on from ${doc.key}: ${e?.message ?? e}`); // It still has to go.
     }
     if (before) await before;
-    while (this.sending((doc = whereNow(doc)))) await cx.sleep(NEXT); // The sidebar, or another page, has some of it on its way.
+    for (;;) {
+      while (this.sending((doc = whereNow(doc)))) await cx.sleep(NEXT); // The sidebar, or another page, has some of it on its way.
+      // One that a reload cut off and nobody finished, as where the page didn't know its own pane yet, is looked up first, or it could go again.
+      const isCut = () => Boolean(cutShort(answersTo(doc)).left),
+        { sending, sendId } = answersTo(doc);
+      if (!to.address || !isCut()) break;
+      // It waits from here on, if it didn't yet, or another page could send the same meanwhile.
+      if (!this.queued.has(id)) this.waitsBehind(doc, id, waiting, pressedFor);
+      // A computer that wakes can run this before the page that's still sending says so, so it has to be quiet twice.
+      await cx.sleep(QUIET_MS);
+      doc = whereNow(doc);
+      const cut = answersTo(doc);
+      if (!isCut() || cut.sending !== sending || cut.sendId !== sendId) continue;
+      // What waits behind it is left to the pages it waits in, like this one.
+      await this.takeUp(doc, cut, [], cx);
+    }
     // What waited its turn goes only as it was when it was sent, from wherever its doc is by then.
-    if (waits) {
-      this.queued.delete(id);
-      this.queue(from, waiting, false);
-      this.queue(doc, waiting, false);
+    if (this.queued.has(id)) {
+      const isMine = this.stopsWaiting(id);
       if (asks) adopt(doc);
       told.key = doc.key;
       if (this.onWay.has(id)) this.onWay.get(id).key = doc.key;
       const wanted = list,
         now = answersTo(doc).said,
         same = unchanged(went, this.said(doc)),
+        { lost } = answersTo(doc),
+        // Since the press it turned out that one of them may have arrived already. That was said, and it goes with a press of its own.
+        isSure = (key) => !lost?.[key]?.maybe || Boolean(wasLost?.[key]?.maybe),
         here = new Set(
           this.comments
             .all(doc)
             .filter((c) => !c.sent)
             .map(wayOf),
         );
-      list = list.filter((q) => !now[q.key]?.sent && same(q));
-      comments = comments.filter((c) => here.has(wayOf(c)));
-      // All of it went another way meanwhile, so nothing is left to send or to say.
-      if (!list.length && !comments.length && wanted.every((q) => now[q.key]?.sent)) {
+      for (const key of keys) if (!isSure(key)) delete goesAs[key];
+      list = list.filter((q) => isMine && isSure(q.key) && !now[q.key]?.sent && same(q));
+      comments = comments.filter((c) => isMine && isSure(wayOf(c)) && here.has(wayOf(c)));
+      // All of it went another way meanwhile, or is another's to send, so nothing is left to send or to say.
+      if (!list.length && !comments.length && (!isMine || wanted.every((q) => now[q.key]?.sent || !isSure(q.key)))) {
         told.going = false;
         await (shown ?? drawn);
         this.pressing.delete(from.key);

@@ -7,8 +7,8 @@ import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { whenIn } from "./docs.js";
 import { WHOLE, anchorOf, followParts, followed, placeOf, saidOf } from "./comment-store.js";
 import { caretInSight, setWords } from "./shared/caret-in-sight.js";
-import { commentsOn, into, isBare, keepComments, received, saysOf } from "./shared/doc-comments.js";
-import { keyNow } from "./store.js";
+import { commentsOn, into, isBare, isSaved, keepComments, received, saysOf, spotOf } from "./shared/doc-comments.js";
+import { keyNow } from "./shared/doc-answers.js";
 import {
   BETWEEN,
   BUBBLE,
@@ -192,7 +192,12 @@ export class Comments {
       setWords(this.input, saved.text);
       return true;
     }
-    if (box && (box.typed || (own ? own.text === box.text : !box.kept))) return false;
+    if (box && (box.typed || (own ? own.text === box.text : !box.kept))) {
+      // Its mark can have been moved in the other page all the same. What's moved here is in the draft at once (`reshape`).
+      if (!own?.on.spot || !box.on.spot || spotOf(own) === spotOf(box)) return false;
+      box.on = own.on;
+      return true;
+    }
     const next = own ?? (opens ? drafts.findLast((d) => d.on.kind !== "doc" && !d.shut && !isBare(d)) : null); // One on the whole doc would take the bar's place, so it waits at the end.
     if (!next && !box) return false;
     this.box = next ? { ...next, key: doc.key, kept: true, typed: 0 } : null;
@@ -211,8 +216,7 @@ export class Comments {
     // Going by the draft, since another page can have typed more in it than the box here knows of.
     const { list, drafts } = commentsOn(box),
       own = drafts.find((d) => d.id === box.id);
-    if (own && list.some((c) => c.id === own.id && c.text === saysOf(own) && spotOf(c) === spotOf(own)))
-      keepComments(box, { drafts: without(drafts, own.id) });
+    if (own && isSaved(list, own)) keepComments(box, { drafts: without(drafts, own.id) });
   }
   // Closes the box and keeps what's in it as a draft, which waits under its part with the comments not sent yet.
   // `closed` is by your own hand, and then it goes with a Send from the Inbox too, where one still being written stays.
@@ -1022,7 +1026,6 @@ function markShut(doc, id, shut) {
   if (drafts.some((d) => d.id === id && Boolean(d.shut) !== shut))
     keepComments(doc, { drafts: drafts.map((d) => (d.id === id ? { ...d, shut } : d)) });
 }
-const spotOf = (c) => JSON.stringify(c.on.spot ?? null); // All there is of its place on a picture, since only a draft can have the newest of it.
 const without = (list, id) => list.filter((c) => c.id !== id);
 // `list` with a removed comment back in it, right after the last of those that were ahead of it.
 function putBack(list, comment, before) {

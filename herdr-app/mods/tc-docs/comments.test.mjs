@@ -1578,6 +1578,86 @@ test("what you drew or moved on a comment that has gone is kept as you leave it,
     }
 });
 
+test("a changed drawing on a comment that has gone goes again though its words end as they began, with Add and with the doc's Send", async () => {
+  const { commentsWent, unsentOn, wayOf } = await loadMod("../shared/doc-comments.js"),
+    goes = (doc) => {
+      const sent = unsentOn(doc);
+      commentsWent(doc, sent, { at: 5, to: "t14" });
+      return sent.map(wayOf);
+    };
+  for (const how of ["add", "take"]) {
+    const page = await marking(),
+      { comments } = page.docs,
+      doc = page.docs.doc();
+    await page.stroke(...loop(600, 500, 200));
+    page.type("Too close");
+    comments.add(doc);
+    const [first] = goes(doc);
+    page.docs.openPin(ids()[0]);
+    page.type("Too close!");
+    await page.stroke([600, 500], [700, 600]);
+    page.type("Too close");
+    const { ink } = comments.box.on.spot;
+    comments[how](doc);
+    assert.deepEqual([kept().list[0].on.spot.ink, kept().list[0].sent, kept().drafts], [ink, undefined, []], how);
+    const [second] = goes(doc);
+    assert.notEqual(first, second);
+    assert.deepEqual([kept().list[0].sent, unsentOn(doc)], [5, []]);
+  }
+});
+
+test("a drawing changed while its comment is on its way goes again", async () => {
+  const { commentsWent, fromWay, unsentOn, wayOf } = await loadMod("../shared/doc-comments.js"),
+    page = await marking(),
+    { comments } = page.docs,
+    doc = page.docs.doc();
+  await page.stroke(...loop(600, 500, 200));
+  page.type("Too close");
+  comments.add(doc);
+  const went = unsentOn(doc).map(wayOf);
+  comments.reshape(doc, ids()[0], { area: [0, 0, 9, 9] });
+  commentsWent(doc, went.map(fromWay), { at: 5, to: "t14" }); // As a page that was reloaded has it.
+  assert.deepEqual([kept().list[0].sent, kept().list[0].was, unsentOn(doc).length], [undefined, 5, 1]);
+  commentsWent(doc, unsentOn(doc).map(wayOf).map(fromWay), { at: 6, to: "t14" });
+  assert.equal(kept().list[0].sent, 6);
+});
+
+test("a comment opened while it's on its way and left as it was isn't one that's not saved yet", async () => {
+  const { commentsWent, openOn, unsentOn } = await loadMod("../shared/doc-comments.js"),
+    page = await open(),
+    { comments } = page.docs,
+    doc = page.docs.doc();
+  comments.open(doc, page.part("First"));
+  page.type("Mine");
+  comments.shut(true);
+  const went = unsentOn(doc);
+  assert.equal(went.length, 1);
+  comments.edit(doc, went[0].id);
+  comments.open(doc, page.part("Second"));
+  commentsWent(doc, went, { at: 5, to: "t14" });
+  assert.deepEqual([kept().list[0].sent, openOn(doc), unsentOn(doc)], [5, [], []]);
+});
+
+test("of two pages on one edit, the one that didn't move its mark takes the new place, also with its words as they were", async () => {
+  const one = await marking(),
+    doc = one.docs.doc();
+  await one.stroke(...loop(600, 500, 200));
+  one.type("Too close");
+  one.docs.comments.add(doc);
+  const [id] = ids(),
+    two = await one.page();
+  one.docs.comments.edit(doc, id);
+  one.type("Too close!");
+  one.docs.comments.keep();
+  two.docs.comments.edit(doc, id);
+  two.docs.comments.reshape(doc, id, { area: [0, 0, 9, 9] });
+  one.type("Too close");
+  one.docs.comments.tick(doc);
+  one.type("Not here");
+  one.docs.comments.add(doc);
+  assert.deepEqual([kept().list[0].text, kept().list[0].on.spot.area], ["Not here", [0, 0, 9, 9]]);
+});
+
 test("whatever a draft has on its picture that its comment hasn't, it stays as you leave it", async () => {
   // Every field a mark or a pin has, also one it gets later: each changed, taken away, and one more.
   const pinned = await pinning();
@@ -3106,4 +3186,477 @@ test("a video plays through a save of its doc, and stops when you go to another"
   assert.equal(docs.clips.now, now);
   docs.show("~/.claude/plans/other.md", cx);
   assert.equal(docs.clips.now, null);
+});
+
+// ---- a send that was cut off, and what's sent after it
+
+const NEW = "~/docs/new/plan.md",
+  saysIn = (args) => args[2].match(/(One|Two|Three)\./g).join("");
+// A page whose waits take a turn each, with `then` run each second of `n`.
+const waits = (page) => {
+  page.cx.sleep = () => new Promise((done) => setImmediate(done));
+};
+const seconds = async (t, pages, n, step = 1000) => {
+  for (let i = 0; i < n; i++) {
+    t.mock.timers.tick(step);
+    for (const { docs } of pages) docs.answers.renew();
+    for (let k = 0; k < 6; k++) await settle();
+  }
+};
+// The first comment on its way as a page that didn't know its own pane yet left it, `more` being what else is kept with it.
+async function leftGoing(t, by = "", more = {}) {
+  const { wayOf } = await loadMod("../shared/doc-comments.js"),
+    way = wayOf(kept().list[0]),
+    answers = host.state.shared["tc.docs.answers"];
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 1000 });
+  const at = Date.now();
+  host.state.shared["tc.docs.answers"] = {
+    [KEY]: {
+      ...answers[KEY],
+      sending: at,
+      sendId: `page-${at}-0.5@${by}`,
+      goes: { [way]: at },
+      went: {},
+      goesTo: { address: "t14", name: "hq", chat: "90001 a" },
+      words: "the message",
+      ...more,
+    },
+  };
+  t.mock.timers.tick(1000);
+}
+const moves = (page) => {
+  const { length } = page.files["plan.md"];
+  host.state.exec = async () => ({
+    code: 0,
+    stdout: `${Date.now()} ${length} /fake/home/docs/new/plan.md`,
+    stderr: "",
+  });
+  return page.docs.load(page.cx);
+};
+// The page after a reload, once it has had `n` seconds to finish what the one before was sending.
+async function reloads(t, key, n) {
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    docs = new Docs(),
+    cx = context([]),
+    told = [];
+  waits({ cx });
+  docs.init(null, cx);
+  await settle();
+  Object.assign(docs, { me: "p9", width: 1400 });
+  docs.answers.tellLost = (_doc, says) => told.push(says);
+  docs.show(key, cx);
+  docs.answers.made = Date.now();
+  docs.answers.resume(docs.docs, cx);
+  await seconds(t, [{ docs }], n);
+  return { docs, told };
+}
+
+for (const fails of ["is refused", "may have arrived"])
+  test(`of two Sends behind one that was cut off, the last goes once, also where it ${fails}`, async (t) => {
+    const page = await open(),
+      went = [];
+    waits(page);
+    await page.write("First", "One.");
+    await leftGoing(t);
+    let has = "yes";
+    host.state.boxes = () => "empty";
+    host.state.arrived = () => has;
+    host.state.hc = async (args) => {
+      if (args[0] !== "send") return { code: 0, stdout: "" };
+      went.push(saysIn(args));
+      if (went.at(-1) !== "Three.") return { code: 0, stdout: "", stderr: "" };
+      if (fails === "is refused") return { code: 1, stdout: "", stderr: "it is busy" };
+      has = "unknown";
+      t.mock.timers.tick(41_000);
+      throw new Error("timeout");
+    };
+    for (const [part, words] of [
+      ["First", "Two."],
+      ["Second", "Three."],
+    ]) {
+      await page.write(part, words);
+      page.docs.answers.send(page.docs.doc(), page.cx);
+      await seconds(t, [page], 2);
+    }
+    await seconds(t, [page], 120);
+    assert.deepEqual(went, ["Two.", "Three."]);
+    assert.ok(page.docs.answers.failedOn(page.docs.doc()));
+  });
+
+test("where nobody can tell whether a cut-off one arrived, only that one comes back, and those behind it go", async (t) => {
+  const page = await open(),
+    went = [],
+    told = [];
+  waits(page);
+  await page.write("First", "One.");
+  await leftGoing(t);
+  host.state.boxes = () => "empty";
+  host.state.arrived = () => "unknown";
+  host.state.hc = async (args) => {
+    if (args[0] === "send") went.push(saysIn(args));
+    return { code: 0, stdout: "", stderr: "" };
+  };
+  page.docs.answers.tellLost = (_doc, says) => told.push(says);
+  for (const [part, words] of [
+    ["First", "Two."],
+    ["Second", "Three."],
+  ]) {
+    await page.write(part, words);
+    page.docs.answers.send(page.docs.doc(), page.cx);
+    await seconds(t, [page], 2);
+  }
+  await seconds(t, [page], 120);
+  assert.deepEqual(went, ["Two.", "Three."]);
+  assert.equal(told.length, 1);
+  assert.match(told[0], /may have this already/);
+  const { lost } = host.state.shared["tc.docs.answers"][KEY];
+  assert.deepEqual(
+    Object.entries(lost).map(([way, { maybe }]) => [way.split(" ")[1], maybe]),
+    [["One.", true]],
+  );
+});
+
+test("a Send that waits as the computer sleeps doesn't take over the one it waits for", async (t) => {
+  const went = [],
+    lands = Promise.withResolvers(),
+    done = { code: 0, stdout: "", stderr: "" };
+  const one = await open({
+      hc: (args) => (args[0] !== "send" ? Promise.resolve(done) : went.push(saysIn(args)) === 1 ? lands.promise : done),
+    }),
+    two = await one.page();
+  [one, two].forEach(waits);
+  host.state.boxes = () => "empty";
+  host.state.arrived = () => "no";
+  const send = async (page, part, words) => {
+    await page.write(part, words);
+    page.docs.answers.send(page.docs.doc(), page.cx);
+    for (let k = 0; k < 20; k++) await settle();
+  };
+  await send(two, "First", "One.");
+  await send(one, "Second", "Two.");
+  assert.deepEqual(went, ["One."]);
+  // It wakes, and the page that waits looks before the one that sends has said it's still at it, which takes a moment.
+  const said = Promise.withResolvers();
+  one.cx.sleep = (ms) => (ms < 1000 ? settle() : said.promise);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 700_000 });
+  for (let k = 0; k < 12; k++) await settle();
+  for (const { docs } of [two, one]) docs.answers.renew();
+  said.resolve();
+  for (let k = 0; k < 60; k++) await settle();
+  lands.resolve(done);
+  for (let k = 0; k < 90; k++) await settle();
+  assert.deepEqual(went, ["One.", "Two."]);
+});
+
+for (const [has, then] of [
+  ["no", ["One.", "Two."]],
+  ["yes", ["Two."]],
+])
+  test(`comments cut off as their doc moved still go, where the session says ${has} to having the first`, async (t) => {
+    const page = await open({ hc: () => new Promise(() => {}) });
+    page.docs.me = "p9";
+    waits(page);
+    await page.write("First", "One.");
+    await page.click("answers-send");
+    for (let k = 0; k < 9; k++) await settle();
+    await page.write("Second", "Two.");
+    page.docs.answers.send(page.docs.doc(), page.cx);
+    for (let k = 0; k < 9; k++) await settle();
+    await moves(page);
+    page.cx.sleep = () => new Promise(() => {}); // It's gone.
+    const went = [];
+    host.state.arrived = () => has;
+    host.state.hc = async (args) => {
+      if (args[0] === "send") went.push(saysIn(args));
+      return { code: 0, stdout: "", stderr: "" };
+    };
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 5000 });
+    const { told } = await reloads(t, NEW, 700);
+    assert.deepEqual([went, told], [then, []]);
+    assert.ok(host.state.shared["tc.docs.comments"][NEW].list.every(({ sent }) => sent));
+  });
+
+// The sidebar's row, which looks each second, and a wait that lasts as long as it says.
+const looksOn = async (t, pages, row, n) => {
+    for (let i = 0; i < n; i++) {
+      await seconds(t, [...pages, { docs: { answers: { renew: () => row.docs.finishes?.renew() } } }], 1);
+      row.docs.bringBack(row.cx);
+      await settle();
+    }
+  },
+  clocked = (page) => {
+    page.cx.sleep = async (ms) => {
+      const until = Date.now() + ms;
+      do await settle();
+      while (Date.now() < until);
+    };
+  };
+
+for (const has of ["yes", "no"])
+  test(`a Send behind one of a page that's gone goes once as the row finishes that, also where it's refused, and the session says ${has}`, async (t) => {
+    const page = await open(),
+      row = await page.page(),
+      went = [];
+    [page, row].forEach(clocked);
+    await page.write("First", "One.");
+    await leftGoing(t);
+    host.state.boxes = () => "empty";
+    host.state.arrived = () => has;
+    host.state.hc = async (args) => {
+      if (args[0] === "send") went.push(saysIn(args));
+      const isRefused = args[0] === "send" && went.at(-1) === "Two.";
+      return isRefused ? { code: 1, stdout: "", stderr: "it is busy" } : { code: 0, stdout: "", stderr: "" };
+    };
+    await page.write("Second", "Two.");
+    page.docs.answers.send(page.docs.doc(), page.cx);
+    await looksOn(t, [page], row, 160);
+    assert.deepEqual(went, has === "yes" ? ["Two."] : ["One.", "Two."]);
+  });
+
+test("a Send that finds one of a page that's gone is on its way for every page from the press, and goes once", async (t) => {
+  const page = await open(),
+    two = await page.page(),
+    row = await page.page(),
+    went = [];
+  [page, two, row].forEach(clocked);
+  await page.write("First", "One.");
+  await leftGoing(t);
+  host.state.boxes = () => "empty";
+  host.state.arrived = () => "yes";
+  host.state.hc = async (args) => {
+    if (args[0] === "send") went.push(saysIn(args));
+    return { code: 0, stdout: "", stderr: "" };
+  };
+  await page.write("Second", "Two.");
+  await seconds(t, [page, two], 60);
+  page.docs.answers.send(page.docs.doc(), page.cx);
+  await looksOn(t, [page, two], row, 1);
+  two.docs.answers.send(two.docs.doc(), two.cx);
+  await looksOn(t, [page, two], row, 90);
+  assert.deepEqual(went, ["Two."]);
+});
+
+test("a Send that another page took over, as the computer slept, doesn't go from its own page too", async (t) => {
+  const page = await open(),
+    row = await page.page(),
+    went = [];
+  [page, row].forEach(clocked);
+  await page.write("First", "One.");
+  await leftGoing(t);
+  host.state.boxes = () => "empty";
+  host.state.arrived = () => "yes";
+  host.state.hc = async (args) => {
+    if (args[0] === "send") went.push(saysIn(args));
+    return { code: went.length > 1 ? 0 : 1, stdout: "", stderr: "it is busy" };
+  };
+  await page.write("Second", "Two.");
+  page.docs.answers.send(page.docs.doc(), page.cx);
+  const { sleep } = page.cx;
+  page.cx.sleep = async (ms) => {
+    await sleep(ms);
+    while (!went.length) await settle(); // It hears nothing until the row has sent it, and it came back.
+  };
+  await looksOn(t, [], row, 200);
+  assert.deepEqual(went, ["Two."]);
+});
+
+const lets = async (t, going) => {
+    let isDone = false;
+    going.then(() => (isDone = true));
+    for (let i = 0; i < 400 && !isDone; i++) {
+      t.mock.timers.tick(10);
+      await settle();
+    }
+    assert.ok(isDone);
+  },
+  // A page that loads now, on a clock that runs, as the one in `pane`.
+  loadsIn = async (t, pane, key = KEY) => {
+    const { default: Docs } = await loadMod("tc-docs/main.js"),
+      docs = new Docs(),
+      cx = context([]);
+    clocked({ cx });
+    docs.init(null, cx);
+    await seconds(t, [], 5, 30);
+    Object.assign(docs, { me: pane, width: 1400 });
+    docs.show(key, cx);
+    docs.answers.made = Date.now();
+    return { docs, cx };
+  };
+
+for (const then of ["the doc moves back", "both pages reload"])
+  test(`a Send pressed where the page still has the old place of its doc goes once, also as ${then}`, async (t) => {
+    const page = await open(),
+      two = await page.page(),
+      went = [],
+      first = Promise.withResolvers(),
+      done = { code: 0, stdout: "", stderr: "" };
+    Object.assign(page.docs, { me: "p1" });
+    Object.assign(two.docs, { me: "p2" });
+    await page.write("First", "One.");
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 1000 });
+    [page, two].forEach(clocked);
+    host.state.boxes = () => "empty";
+    host.state.arrived = () => "yes";
+    host.state.hc = async (args) => {
+      if (args[0] !== "send") return done;
+      went.push(saysIn(args));
+      return went.length > 1 ? done : first.promise;
+    };
+    page.docs.answers.send(page.docs.doc(), page.cx);
+    await seconds(t, [page, two], 2);
+    await two.write("Second", "Two.");
+    const old = two.docs.doc(),
+      was = host.state.exec;
+    await lets(t, moves(page));
+    two.docs.answers.send(old, two.cx);
+    await seconds(t, [page, two], 2);
+    if (then === "the doc moves back") {
+      host.state.exec = was;
+      await lets(t, page.docs.load(page.cx));
+      first.resolve(done);
+      await seconds(t, [page, two], 100);
+    } else {
+      for (const { cx } of [page, two]) cx.sleep = () => new Promise(() => {});
+      const pages = [await loadsIn(t, "p1", NEW), await loadsIn(t, "p2", NEW)],
+        row = await loadsIn(t, null, NEW);
+      for (let i = 0; i < 100; i++) {
+        for (const { docs, cx } of pages) docs.answers.resume(docs.docs, cx);
+        await looksOn(t, pages, row, 1);
+      }
+    }
+    assert.deepEqual(went, ["One.", "Two."]);
+  });
+
+test("a send that the row looks up isn't taken up by its own page too, as that loads meanwhile", async (t) => {
+  const page = await open(),
+    row = await page.page(),
+    went = [];
+  [page, row].forEach(clocked);
+  await page.write("First", "One.");
+  await leftGoing(t, "p1");
+  page.cx.sleep = () => new Promise(() => {});
+  const began = Date.now();
+  // Its session's box has a draft in it for a while, so nothing goes yet.
+  host.state.boxes = () => (Date.now() - began < 170_000 ? "draft" : "empty");
+  host.state.arrived = () => "no";
+  host.state.hc = async (args) => {
+    if (args[0] === "send") went.push(saysIn(args));
+    return { code: 0, stdout: "", stderr: "" };
+  };
+  await looksOn(t, [], row, 61);
+  const mine = await loadsIn(t, "p1");
+  for (let i = 0; i < 300; i++) {
+    mine.docs.answers.resume(mine.docs.docs, mine.cx);
+    await looksOn(t, [mine], row, 1);
+  }
+  assert.deepEqual(went, ["One."]);
+});
+
+test("one that may have arrived stays when a Send pressed before anyone could tell comes to its turn", async (t) => {
+  const page = await open(),
+    went = [],
+    told = [];
+  clocked(page);
+  await page.write("First", "One.");
+  await leftGoing(t);
+  t.mock.timers.tick(600_000);
+  host.state.boxes = () => "empty";
+  host.state.arrived = () => "unknown";
+  host.state.hc = async (args) => {
+    if (args[0] === "send") went.push(saysIn(args));
+    return { code: 0, stdout: "", stderr: "" };
+  };
+  page.docs.answers.tellLost = (_doc, says) => told.push(says);
+  page.docs.answers.send(page.docs.doc(), page.cx);
+  await seconds(t, [page], 30);
+  assert.deepEqual([went, told.length], [[], 1], "with nothing else to send");
+  assert.equal(page.docs.answers.told, null);
+  assert.equal(page.docs.answers.failedOn(page.docs.doc())?.why ?? null, null);
+  await page.write("Second", "Two.");
+  page.docs.answers.send(page.docs.doc(), page.cx);
+  await seconds(t, [page], 30);
+  assert.deepEqual(
+    went.map((says) => [...says.matchAll(/One|Two/g)].map(String).sort().join()),
+    ["One,Two"],
+    "and goes with the next press, once you were told",
+  );
+});
+
+test("a Send from the Inbox that waits takes nothing that was sent from Docs after it was pressed", async (t) => {
+  const page = await open(),
+    { Answering } = await loadMod("tc-side/answering.js"),
+    side = new Answering(() => []),
+    cx = context([]),
+    went = [],
+    first = Promise.withResolvers(),
+    done = { code: 0, stdout: "", stderr: "" };
+  await page.write("First", "One.");
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 1000 });
+  [page, { cx }].forEach(clocked);
+  host.state.boxes = () => "empty";
+  host.state.arrived = () => "unknown";
+  host.state.hc = async (args) => {
+    if (args[0] !== "send") return done;
+    went.push(saysIn(args));
+    if (went.length === 1) return first.promise;
+    if (went.length > 2) return done;
+    t.mock.timers.tick(41_000);
+    throw new Error("timeout"); // It may have arrived.
+  };
+  page.docs.answers.send(page.docs.doc(), page.cx);
+  await seconds(t, [page], 2);
+  await page.write("Second", "Two.");
+  host.state.shared["tc.docs.commented"] = [
+    { key: KEY, path: `${DIR}/plan.md`, title: "Plan", to: { address: "t14", name: "hq" } },
+  ];
+  side.sendComments({ key: KEY }, cx);
+  await seconds(t, [page], 2);
+  await page.write("One", "Three.");
+  page.docs.answers.send(page.docs.doc(), page.cx);
+  await seconds(t, [page], 1);
+  first.resolve(done);
+  for (let i = 0; i < 100; i++) {
+    side.renew();
+    await seconds(t, [page], 1);
+  }
+  assert.equal(went.length, 2, went.join(" | "));
+});
+
+test("a comment on a picture that the version before this one was sending is finished too, and so is what it said of one", async (t) => {
+  const page = await open();
+  await page.write("First", "One.");
+  const [one] = kept().list,
+    old = `${one.id} One.`,
+    spot = { x: 1, y: 2, of: [100, 100], src: "a.png", file: "a.png" };
+  host.state.shared["tc.docs.comments"] = {
+    [KEY]: { list: [{ ...one, on: { ...one.on, spot } }], drafts: [], gone: [] },
+  };
+  const { [KEY]: answers } = host.state.shared["tc.docs.answers"];
+  host.state.shared["tc.docs.answers"] = { [KEY]: { ...answers, lost: { [old]: { to: "HQ", maybe: true } } } };
+  const again = await reloads(t, KEY, 0);
+  assert.match(again.docs.answers.failedOn(again.docs.doc()), /may have this already/);
+  // Also of one in a box you closed, which goes with a Send from the Inbox.
+  const { list } = kept();
+  host.state.shared["tc.docs.comments"] = {
+    [KEY]: { list: [], drafts: list.map((c) => ({ ...c, shut: true })), gone: [] },
+  };
+  host.state.shared["tc.docs.answers"][KEY] = { ...answers, lost: { [old]: { to: "HQ", maybe: true } } };
+  const closed = await reloads(t, KEY, 0);
+  assert.match(closed.docs.answers.failedOn(closed.docs.doc()), /may have this already/);
+  host.state.shared["tc.docs.comments"] = { [KEY]: { list, drafts: [], gone: [] } };
+
+  const went = [],
+    since = { [old]: Date.now() };
+  await leftGoing(t, "p9", {
+    lost: null,
+    goes: since,
+    next: { at: Date.now(), goes: since, went: {}, chat: "90001 a" },
+  });
+  host.state.arrived = () => "no";
+  host.state.hc = async (args) => {
+    if (args[0] === "send") went.push(saysIn(args));
+    return { code: 0, stdout: "", stderr: "" };
+  };
+  await reloads(t, KEY, 700);
+  assert.deepEqual(went, ["One."]);
 });

@@ -140,7 +140,6 @@ import {
   folderThere,
   openDocs,
   staleDocs,
-  keyNow,
   lookedAt,
   lookedTimes,
   picturesNew,
@@ -251,7 +250,7 @@ import {
   settleNamed,
 } from "./answers.js";
 import { asName, capital, named, shownLetter } from "./shared/decision.js";
-import { answersTo, askedAt, goingSince, isChanged } from "./shared/doc-answers.js";
+import { answersTo, askedAt, goingSince, isChanged, keyNow } from "./shared/doc-answers.js";
 import { isUnsent } from "./shared/sent-back.js";
 import { Widths } from "./shared/widths.js";
 import { oneRead, read, setShared, terminals, TIMER, writes } from "./shared/one-read.js";
@@ -271,7 +270,7 @@ import { isUp, pictureGone, sayUnsent, shutForPaste, shutPicture, strayed, takes
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, startsIn, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, WHOLE, anchorOf, placeOf } from "./comment-store.js";
-import { commentsOn, openOn, unsentOn } from "./shared/doc-comments.js";
+import { commentsOn, fromBefore, openOn, unsentOn } from "./shared/doc-comments.js";
 import { BUBBLE } from "./shared/comments.js";
 import { Clips } from "./clip.js";
 import { Groups, groupAt, roomOf, seatOf } from "./groups.js";
@@ -1033,6 +1032,7 @@ export default class Docs extends View {
     if (checking()) return;
     if (this.row) lend(this.motion, cx);
     firstRun();
+    fromBefore();
     this.wasTyping = this.row || this.onlyPicture ? null : keeps.back();
     if (this.onlyPicture && !this.onlyPicture.doc) {
       cx.spawn((cx) => this.openAlone(cx));
@@ -1200,15 +1200,14 @@ export default class Docs extends View {
 
   // The row finishes what a page was sending that isn't there anymore, or that's in a tab Herdr loads only once it's shown.
   bringBack(cx) {
-    for (const { doc, says, kept } of bringBack(this.docs))
-      if (kept) {
-        if (!this.finishes) {
-          this.finishes = new Answers((key, cx) => this.latest(key, cx), new Comments(() => false));
-          this.finishes.tellLost = (doc, says) => this.sayLost(doc, says);
-          this.finishes.cameBack = (doc, failed) => this.sayBack(doc, failed);
-        }
-        cx.spawn((cx) => this.finishes.takeUp(doc, kept, cx));
-      } else this.sayLost(doc, says);
+    for (const { doc, kept, behind } of bringBack(this.docs)) {
+      if (!this.finishes) {
+        this.finishes = new Answers((key, cx) => this.latest(key, cx), new Comments(() => false));
+        this.finishes.tellLost = (doc, says) => this.sayLost(doc, says);
+        this.finishes.cameBack = (doc, failed) => this.sayBack(doc, failed);
+      }
+      cx.spawn((cx) => this.finishes.takeUp(doc, kept, behind, cx));
+    }
   }
   // A doc as it's saved now, for what just went from it.
   async latest(key, cx) {

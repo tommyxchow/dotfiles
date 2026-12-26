@@ -10359,6 +10359,42 @@ test("comments cut off go again as they were sent, without one written since", a
   );
 });
 
+// What Docs does once it finds a doc in another folder: its comments and what's being sent are there too, and stay where it was.
+function movesDoc(from, to) {
+  const { shared } = host.state;
+  for (const key of ["tc.docs.comments", "tc.docs.answers"])
+    if (shared[key]?.[from]) shared[key] = { ...shared[key], [to]: shared[key][from] };
+  shared["tc.docs.moved"] = { [from]: to };
+}
+for (const reloads of [false, true])
+  test(`comments whose doc moved while they were on their way are sent in both places${reloads ? ", also where a reload cut that off" : ""}`, async (t) => {
+    const { unsentOn } = await loadMod("../shared/doc-comments.js"),
+      key = REPORT.replace(HOME, "~"),
+      moved = "~/docs/elsewhere/plan.md";
+    let ends;
+    const { side, cx, go, later, kept } = await commented(t, {
+        report: { list: [commentOn("c2", "Say when.")] },
+        hc: () => new Promise((end) => (ends = end)),
+      }),
+      { answering } = side.inbox;
+    await go(`send-comments-${REPORT}`);
+    movesDoc(key, moved);
+    assert.deepEqual([unsentOn({ key }), unsentOn({ key: moved })], [[], []], "on its way from both");
+    if (reloads) {
+      answering.outgoing.clear();
+      host.state.arrived = () => "yes";
+      later(20_000);
+      answering.resume(cx);
+      answering.resume(cx);
+    } else ends({ code: 0, stdout: "", stderr: "" });
+    await spin();
+    await spin();
+    const all = host.state.shared["tc.docs.comments"];
+    assert.ok(kept(REPORT).list[0].sent);
+    assert.ok(all[moved].list[0].sent);
+    assert.ok(!host.state.shared["tc.docs.answers"][moved].sending);
+  });
+
 test("a note on its own that a reload cut off is over by itself, whether its session has it or not", async () => {
   for (const has of ["yes", "no"]) {
     const page = await slowly("## Needs you\n- 10. nav-menu: menu look (a, pick: three sections / b: one list).\n"),

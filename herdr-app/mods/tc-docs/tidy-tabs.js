@@ -7,7 +7,8 @@
 // - How far you read says nothing here. Of 11 open docs on 2026-12-24, 7 had been left partway, and each opens where it was left anyway.
 
 import { TODAY } from "./shared/docs-page.js";
-import { keyNow, lookedTimes, openDocs } from "./store.js";
+import { lookedTimes, openDocs } from "./store.js";
+import { keyNow } from "./shared/doc-answers.js";
 
 const read = (key) => JSON.parse(localStorage.getItem(key) ?? "[]").map(keyNow); // A doc can have moved since.
 const write = (key, all) => localStorage.setItem(key, JSON.stringify(all));

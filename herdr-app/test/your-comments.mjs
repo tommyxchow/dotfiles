@@ -1,0 +1,553 @@
+// The comments you write on docs, for a test: two panes of Docs on the same two docs, the sidebar's row that finishes what a page was sending, the Inbox's
+// way of sending comments, and an HQ that gets them late, not at all, or never says. comments-any-order.test.mjs does things to them at random.
+import { Words, heldIn } from "./any-order.mjs";
+import { div } from "./fake-modules/gpui-kit.mjs";
+import { InputState } from "./fake-modules/gpui-base.mjs";
+import { host } from "./fake-host.mjs";
+import { tempFolder } from "./temp-folder.mjs";
+
+const MIN = 60_000,
+  GRACE = 6000,
+  DIR = "/fake/home/.claude/plans",
+  PLAN = "~/.claude/plans/plan.md",
+  OTHER = "~/.claude/plans/other.md",
+  BODY =
+    "# Plan\n\nVerdict: good, nothing for you.\n\n## One\n\nFirst part.\n\nSecond part.\n\n![Pic](one.png)\n\nLast part.\n";
+const claude = { name: "Claude Code", key: "claude", agent: true, icon: "claude.svg", tint: "#d97757" };
+
+// Many Sends of comments that are written at once and never edited, with pages that close partway and waits as long as it takes to notice.
+export const sendsOnly = (it) => begins(it, { isSends: true });
+export async function begins(it, { isSends = false } = {}) {
+  const files = new Map([
+      [`${DIR}/plan.md`, { text: BODY, at: it.now - MIN }],
+      [`${DIR}/other.md`, { text: BODY.replace("# Plan", "# Other"), at: it.now - MIN }],
+    ]),
+    words = new Words(), // Only its counting. What's wrong here goes by the comments, since one you add to goes again as a whole.
+    dropped = new Map(), // The words you erased, cancelled, or removed and left without an Undo, and how.
+    got = [], // The messages that arrived: { text, at }.
+    missing = new Map(), // Since when a word is nowhere.
+    wrong = [];
+  let calm = false,
+    movedAt = -Infinity, // When the doc last went to another folder,
+    savedAt = -Infinity, // and when it was last rewritten.
+    saves = 0;
+  const hq = {
+    address: "t14",
+    name: "hq",
+    state: "live",
+    status: "idle",
+    program: claude,
+    labels: { "tc.agent": "hq" },
+    report: { app: "claude-code" },
+    cwd: "/work",
+    created_ms: 1,
+    turn: 1,
+  };
+  // Each comment of a message, as the words of yours in it.
+  const commentsIn = (text) =>
+    text
+      .split(/\n\n(?=Comment \d)/)
+      .slice(1)
+      .map((one) => Words.in(one).join(" "))
+      .filter(Boolean);
+  // A send that was cut off, and that no page could finish, can have arrived. Docs says so, keeps the comment, and your next Send takes it along.
+  const mayHaveGone = (one) =>
+    Object.values(host.state.shared["tc.docs.answers"] ?? {}).some(({ lost }) =>
+      Object.entries(lost ?? {}).some(([way, { maybe }]) => maybe && Words.in(way).join(" ") === one),
+    );
+  const arrives = (text) => {
+    const before = new Set(got.flatMap((one) => commentsIn(one.text)));
+    for (const one of commentsIn(text)) {
+      if (before.has(one) && !mayHaveGone(one)) wrong.push(`the comment "${one}" went twice`);
+      for (const word of one.split(" "))
+        if (dropped.get(word) === "erased") wrong.push(`${word} went after you erased it`);
+    }
+    got.push({ text, at: it.now });
+  };
+  // A message arrives, is refused, or waits for as long as anyone lets it. A page that goes meanwhile doesn't stop it.
+  const sends = (text, { timeout = 40_000 } = {}) => {
+    for (const one of commentsIn(text)) if (refused.has(one)) wrong.push(`"${one}" went again with no press`);
+    const how = calm ? 300 : it.some([300, ...(isSends ? ["refused"] : [300, 300]), 2500, 12_000, "never", "refused"]);
+    if (how === "never")
+      return it.answers(timeout, () => {
+        throw new Error("it took too long");
+      });
+    if (how === "refused") {
+      const before = gone;
+      return it.answers(200, () => {
+        if (gone === before) for (const one of commentsIn(text)) refused.add(one);
+        return { code: 1, stdout: "", stderr: "no" };
+      });
+    }
+    it.after(how, () => {
+      hq.turn++;
+      arrives(text);
+    });
+    return it.answers(how + 100, () => ({ code: 0, stdout: "", stderr: "" }));
+  };
+  // One that was refused is back with you, so nothing sends it again before you press.
+  const refused = new Set();
+  let draftTill = 0;
+  let gone = 0; // How many pages have closed. One that did never heard it, so what it sent is finished by another.
+  const watching = new Set();
+  // One page can hear of a save, or read the docs, well after another.
+  const changed = () => {
+    for (const ends of [...watching]) it.after(it.some([1, 1, 400, 3000]), ends);
+    watching.clear();
+  };
+  host.reset({
+    appHome: tempFolder("your-comments-"),
+    window: { platform: "macos", visible: true, active: true },
+    focused: { tab: "t1", pane: "p1" },
+    panes: [
+      { pane: "p1", tab: "t1", mod: "tc-docs" },
+      { pane: "p2", tab: "t1", mod: "tc-docs" },
+    ],
+    spaces: [{ id: "s1", name: "app", active: true, folder: "/code", tabs: [{ id: "t1", name: "1" }] }],
+    props: null,
+    terminals: [hq],
+    shared: {
+      "tc.docs.answers": Object.fromEntries(
+        [PLAN, OTHER].map((key) => [key, { from: { address: "t14", name: "hq" }, said: {} }]),
+      ),
+    },
+    exec: (command, args) =>
+      command === "sh"
+        ? it.answers(calm ? 20 : it.some([20, 20, 20, 300, 1500]), () => ({
+            code: 0,
+            stdout: [...files].map(([path, { text, at }]) => `${at} ${text.length} ${path}`).join("\n"),
+            stderr: "",
+          }))
+        : it.answers(100, () => ({ code: 1, stdout: "", stderr: "not in this test" })), // A close-up of a picture, which a comment goes without.
+    readTextFile: async (path) => files.get(path)?.text ?? null,
+    hc: (args, opts) => (args[0] === "send" ? sends(args[2], opts) : Promise.resolve({ code: 0, stdout: "" })),
+    boxes: () => (!calm && it.now < draftTill ? "draft" : calm || it.chance(0.9) ? "empty" : "draft"),
+    arrived: (_to, since, text) =>
+      !calm && it.chance(0.1)
+        ? "unknown"
+        : got.some((one) => one.at >= Number(since) && one.text.trim() === text.trim())
+          ? "yes"
+          : "no",
+    watchFolder: () => {
+      const { promise, resolve } = Promise.withResolvers();
+      watching.add(resolve);
+      promise.cancel = () => {};
+      return promise;
+    },
+  });
+  it.isBrisk = true;
+  await it.starts({ restart: true });
+
+  const on = { p1: PLAN, p2: PLAN }; // What each pane was on, for a page that starts again there.
+  const pages = [];
+  const starts = async (pane) => {
+    const page = await it.add(
+      async (cx, load) => {
+        const { default: Docs } = await load("mods/tc-docs/main.js"),
+          view = new Docs();
+        view.init(null, cx);
+        view.pieces.ahead = Infinity;
+        Object.assign(view, { width: 1400, height: 1000 });
+        view.imageOf = ({ src }) => ({ path: `docs-images/${src}`, size: { width: 2000, height: 1000 } });
+        // The strip over it says which pane it's in, sooner for one than for the other.
+        cx.timer.after(it.some([1, 30, 400, 2500]), (cx) => {
+          view.foundPane(pane, cx);
+          goesOn(view, cx);
+        });
+        const goesOn = (view, cx) => {
+          if (!view.docs) return cx.timer.after(50, (cx) => goesOn(view, cx));
+          if (!view.wasTyping && !view.doc()) view.show(now(on[pane]), cx);
+        };
+        return view;
+      },
+      { closes: (view, cx) => it.chance(0.7) && view.close(undefined, cx) },
+    );
+    return Object.assign(page, { pane });
+  };
+  for (const pane of ["p1", "p2"]) pages.push(await starts(pane));
+  // The sidebar, as far as comments go: its row for Docs, and what its Inbox sends.
+  const side = await it.add(
+    async (cx, load) => {
+      const { default: Docs } = await load("mods/tc-docs/main.js"),
+        { Answering } = await load("mods/tc-side/answering.js"),
+        row = new Docs(),
+        answering = new Answering(() => []);
+      host.state.props = { part: "row" };
+      row.init({ part: "row" }, cx);
+      host.state.props = null;
+      cx.timer.every(1000, (cx) => {
+        answering.renew();
+        answering.resume(cx);
+      });
+      return { row, answering };
+    },
+    { render: () => div() },
+  );
+
+  const moved = () => host.state.shared["tc.docs.moved"] ?? {};
+  const now = (key) => {
+    while (moved()[key]) key = moved()[key];
+    return key;
+  };
+  const record = () => {
+    const all = host.state.shared["tc.docs.comments"] ?? {};
+    return [PLAN, OTHER].map(now).map((key) => all[key] ?? {});
+  };
+  const comments = ({ view }) => view.comments,
+    standIn = () => globalThis[Symbol.for("tc.typing")]?.["tc-docs"]?.left?.had;
+  // Every place a word can still come from.
+  const kept = () => ({
+    list: record().flatMap(({ list = [] }) => list),
+    drafts: record().flatMap(({ drafts = [] }) => drafts),
+    boxes: pages.map((page) => comments(page).box?.text),
+    removed: pages.flatMap((page) => comments(page).removed),
+    standIn: standIn(),
+    going: pages.map(({ view: { wasTyping: back } }) => back && (!back.left.over || back.to?.input) && back.left.had), // Not once its words were taken out.
+  });
+  const drops = (text, how) => {
+    for (const word of Words.in(text)) if (!dropped.has(word)) dropped.set(word, how);
+  };
+  // An Undo is there until its page goes on or is loaded again.
+  const undoEnds = (page) => {
+    for (const { comment, added, draft } of comments(page).removed)
+      for (const one of [comment, added, draft]) drops(one?.text, "removed");
+  };
+  const front = (page) => {
+    host.state.focused = { tab: "t1", pane: page.pane };
+  };
+  const types = async () => {
+    const { box } = it.keyboard ?? {};
+    if (!box) return false;
+    const word = words.next();
+    words.typed(word, "a comment");
+    // The box went with its copy, or a press just before it closed the box, so the key is for nobody.
+    const got = await it.type(word);
+    if (!heldIn(kept(), word).length) {
+      if (got && !closed) wrong.push(`${word} went nowhere`);
+      dropped.set(word, "typed at a box that was closed");
+    }
+    return word;
+  };
+  let closed = false;
+  const looks = async () => {
+    await it.pass(it.some([20, 20, 40, 700]));
+    closed = false;
+  };
+  const presses = async (part, before = () => {}) => {
+    if (!part) return false;
+    front(part.panel);
+    refused.clear();
+    before(part.panel);
+    if (!(await it.press(part))) return false;
+    closed = true;
+    let said = `${part.panel.pane} ${part.id}`;
+    if (!isSends && it.chance(0.4)) {
+      const typed = await types();
+      if (typed) said += `, then ${typed}`;
+    }
+    await looks();
+    return said;
+  };
+  const pressable = (like) => it.all(({ id, on }) => on.on_click && like.test(id ?? ""));
+  const reading = () => pages.filter((page) => page.view.doc());
+  const opens = async (page = it.some(reading())) => {
+    if (!page) return null;
+    const { view } = page,
+      doc = view.doc(),
+      say = it.some(["First", "Second", "Last"]);
+    if (it.chance(0.15)) return (await presses(it.at("comment-whole", page))) ? page : null;
+    if (it.chance(0.15)) {
+      // The marker on a picture. What's drawn is its own test's (image-view), so this goes in where a stroke ends.
+      const spot = {
+        shape: "ink",
+        ink: [
+          [
+            [1, 2],
+            [3, 4],
+          ],
+        ],
+        area: [1, 2, 3, 4],
+        of: [2000, 1000],
+        src: "one.png",
+        file: "one.png",
+      };
+      front(page);
+      view.comments.pin(
+        doc,
+        doc.blocks.findIndex(({ kind }) => kind === "image"),
+        spot,
+      );
+      page.cx.notify();
+      await looks();
+      return page;
+    }
+    const index = doc.blocks.findIndex(({ text }) => text?.includes(say)),
+      part = it.at(`part-${doc.key}|${index}`, page);
+    if (!part) return null;
+    part.on.on_hover(true, part.cx);
+    await it.pass(20);
+    return (await presses(it.at(`comment-${index}`, page))) ? page : null;
+  };
+  const written = (view) => view.comments.box?.on.kind === "doc" || view.comments.box;
+  const goes = async (page, key) => {
+    undoEnds(page);
+    on[page.pane] = key;
+    page.view.show(now(key), page.cx);
+    page.cx.notify();
+  };
+
+  const does = {
+    opens: async () => {
+      const page = await opens();
+      return page ? `in ${page.pane}` : false;
+    },
+    writes: async () => {
+      const page = it.some(reading());
+      if (!page) return false;
+      if (!written(page.view) || it.chance(0.2)) if (!(await opens(page))) return false;
+      if (!comments(page).box) return false;
+      front(page);
+      await it.press(it.at("comment-box", page));
+      await it.pass(20);
+      const typed = await types();
+      await it.pass(it.some([0, 0, 30, 700]));
+      return typed && `${typed} in ${page.pane}`;
+    },
+    types: async () => {
+      const typed = await types();
+      await it.pass(it.some([0, 30, 700]));
+      return typed;
+    },
+    erases: async () => {
+      const page = pages.find((page) => it.keyboard?.box === comments(page).input && comments(page).box),
+        { box } = page ? comments(page) : {};
+      if (!box?.text.trim()) return false;
+      // Emptied, one you had added says what it said, so only a new one's words are gone for good.
+      drops(box.text, kept().list.some(({ id }) => id === box.id) ? "erased in an edit" : "erased");
+      const input = comments(page).input;
+      input.set_value("");
+      it.tells(input, "change", page);
+      await it.pass(it.some([0, 30, 700]));
+    },
+    adds: () => presses(it.some(pressable(/^comment-add$/))),
+    cancels: () =>
+      presses(it.some(pressable(/^comment-cancel$/)), (page) => {
+        const { box } = comments(page);
+        if (box && kept().list.some(({ id }) => id === box.id)) drops(box.text, "cancelled");
+      }),
+    edits: () => presses(it.some(pressable(/^edit-/))),
+    removes: () => presses(it.some(pressable(/^remove-/))),
+    undoes: () => presses(it.some(pressable(/^undo-/))),
+    escapes: async () => {
+      if (!(await it.key("escape"))) return false;
+      await looks();
+    },
+    leaves: async () => {
+      if (!it.keyboard) return false;
+      InputState.focused = null;
+      it.isDirty = true;
+      await looks();
+    },
+    sends: () => presses(it.some(pressable(/^answers-send$/))),
+    inbox: async () => {
+      const { answering } = side.view,
+        some = it.some(answering.commented().filter(({ list, to }) => list.length && to));
+      if (!some) return false;
+      refused.clear();
+      side.cx.spawn((cx) => answering.sendComments(some, cx));
+      await it.pass(it.some([0, 40, 700]));
+      return some.key;
+    },
+    goes: async () => {
+      const page = it.some(pages);
+      if (!page.view.docs) return false;
+      front(page);
+      await goes(page, it.some([PLAN, PLAN, OTHER]));
+      await looks();
+      return `${page.pane} to ${on[page.pane]}`;
+    },
+    waits: async () => {
+      const ms = it.some([100, 1000, 3000, 30_000]);
+      await it.pass(ms);
+      return `${ms} ms`;
+    },
+    // Docs is loaded again, now and then twice, and what's done next can come before either page has its docs, its pane or its box.
+    updates: async () => {
+      pages.forEach(undoEnds);
+      const isNew = it.chance(0.7);
+      await it.starts({ isNew });
+      if (it.chance(0.2)) {
+        await it.pass(it.some([0, 20, 300]));
+        await it.starts({ isNew: false });
+      }
+      await it.pass(it.some([0, 20, 60, 400, 3000]));
+      return isNew ? "to other code" : "with the same code";
+    },
+    restarts: async () => {
+      await it.pass(2500);
+      pages.forEach(undoEnds);
+      await it.starts({ restart: true });
+      await it.pass(it.some([20, 400, 3000]));
+    },
+    // Never right after a move, nor the other way around: one that's both before Docs has looked is a new doc to it, and what was said of the
+    // old one stays there.
+    saves: async () => {
+      if (it.now - movedAt < 10_000) return false;
+      const path = files.has(`${DIR}/plan.md`) ? `${DIR}/plan.md` : `${DIR}/sub/plan.md`,
+        { text } = files.get(path);
+      files.set(path, {
+        text: text.includes("Zero") ? BODY : BODY.replace("First part.", "Zero part.\n\nFirst part."),
+        at: it.now + ++saves,
+      });
+      savedAt = it.now;
+      changed();
+      await it.pass(it.some([0, 200, 1000, 5000]));
+    },
+    moves: async () => {
+      if (it.now - savedAt < 10_000) return false;
+      const [from, to] = files.has(`${DIR}/plan.md`) ? ["plan.md", "sub/plan.md"] : ["sub/plan.md", "plan.md"];
+      files.set(`${DIR}/${to}`, files.get(`${DIR}/${from}`));
+      files.delete(`${DIR}/${from}`);
+      movedAt = it.now;
+      changed();
+      await it.pass(it.some([0, 200, 1000, 5000]));
+      return `to ${to}`;
+    },
+  };
+  const some = {
+    says: async () => {
+      const page = it.some(reading());
+      if (!page || !(await opens(page)) || !comments(page).box) return false;
+      front(page);
+      await it.press(it.at("comment-box", page));
+      await it.pass(20);
+      const typed = it.keyboard?.panel === page && (await types());
+      if (!typed) return false;
+      await it.pass(20);
+      await it.press(it.at("comment-add", page));
+      await it.pass(it.some([20, 700]));
+      return `${typed} in ${page.pane}`;
+    },
+    sends: async () => {
+      const send = it.some(pressable(/^answers-send$/));
+      if (!send) return false;
+      front(send.panel);
+      refused.clear();
+      await it.press(send);
+      await it.pass(it.some([20, 200, 1000]));
+      return send.panel.pane;
+    },
+    // Its tab closes, and the doc is opened in another.
+    closes: async () => {
+      const at = it.some([0, 1]),
+        old = pages[at],
+        pane = `p${++opened}`;
+      undoEnds(old);
+      gone++;
+      if (it.chance(0.5)) old.view.close(undefined, old.cx);
+      it.closes(old);
+      on[pane] = on[old.pane];
+      host.state.panes = host.state.panes.map((one) => (one.pane === old.pane ? { ...one, pane } : one));
+      pages[at] = await starts(pane);
+      await it.pass(it.some([20, 700, 3000]));
+      return `${old.pane}, and ${pane} opens`;
+    },
+    waits: async () => {
+      const ms = it.some([500, 2000, 9000, 40_000, 58_000, 61_000]) + Math.floor(it.roll() * 3000);
+      await it.pass(ms);
+      return `${ms} ms`;
+    },
+    inbox: does.inbox,
+    updates: does.updates,
+    // What's written on a doc in the very second it moves isn't about sending, but a Send can be pressed then, on a page that hasn't seen it.
+    moves: async () => {
+      const to = await does.moves(),
+        by = [];
+      if (!to) return false;
+      for (let times = 0; times < 3; times++) {
+        const pane = it.chance(0.5) && (await some.sends());
+        if (pane) by.push(pane);
+        await it.pass(it.some([20, 300]));
+      }
+      await it.pass(5000);
+      return `${to}${by.length ? `, with a Send in ${by.join(" and ")}` : ""}`;
+    },
+    // One Send behind another, and what they went from is gone. By themselves the steps above seldom come in this order.
+    cutsOff: async () => {
+      const did = [];
+      for (let times = 0; times < 2; times++) did.push(await some.says(), await some.sends());
+      if (it.chance(0.3)) did.push(await some.moves());
+      did.push(it.chance(0.7) ? await some.closes() : await some.updates());
+      await it.pass(50_000 + Math.floor(it.roll() * 40_000));
+      return did.filter(Boolean).join(", ");
+    },
+    // Nothing is taken while something is being typed in its terminal, so a send is on its way for as long.
+    drafts: async () => {
+      if (it.now < draftTill) return false;
+      const ms = it.some([20_000, 70_000, 170_000]);
+      draftTill = it.now + ms;
+      return `for ${ms / 1000} s`;
+    },
+  };
+  let opened = pages.length;
+  return {
+    does: isSends ? some : does,
+    kept,
+    by: { pages, side, got, dropped },
+    often: {
+      writes: 9,
+      types: 5,
+      adds: 4,
+      edits: 4,
+      removes: 2,
+      undoes: 4,
+      sends: 4,
+      inbox: 3,
+      waits: 3,
+      updates: 2,
+      goes: 2,
+      ...(isSends && { says: 8, sends: 8, closes: 4, waits: 5, drafts: 2, moves: 2, inbox: 2, cutsOff: 6, updates: 1 }),
+    },
+    wrong: () => {
+      const all = kept(),
+        out = [...wrong];
+      // While Docs is loaded again a word can be only in the copy before for a moment.
+      for (const word of words.all.keys())
+        if (dropped.has(word) || heldIn(all, word).length) missing.delete(word);
+        else if (it.now - (missing.get(word) ?? missing.set(word, it.now).get(word)) > GRACE)
+          out.push(`${word} is lost`);
+      // In one comment and its draft, never in two.
+      const by = new Map();
+      for (const { id, text } of [...all.list, ...all.drafts])
+        for (const word of Words.in(text)) by.set(word, (by.get(word) ?? new Set()).add(id));
+      for (const [word, ids] of by) if (ids.size > 1) out.push(`${word} is in two comments`);
+      return out;
+    },
+    // You send all there is from each doc, and then everything you wrote and didn't drop has arrived.
+    ends: async () => {
+      calm = true;
+      await it.pass(2 * MIN);
+      const [page] = pages;
+      for (const key of [PLAN, OTHER]) {
+        await goes(page, key);
+        await it.pass(1000);
+        for (let times = 0; times < 4; times++) {
+          // A doc that's open in the other pane is shown there.
+          const send = pages.map((one) => it.at("answers-send", one)).find((one) => one?.on.on_click);
+          if (!send) break;
+          refused.clear();
+          await it.press(send);
+          await it.pass(5000);
+        }
+        await it.pass(MIN);
+      }
+      const all = got.map(({ text }) => text).join("\n"),
+        undone = pages.flatMap((page) => comments(page).removed),
+        out = [...wrong];
+      for (const word of words.all.keys())
+        if (!dropped.has(word) && !Words.in(all).includes(word) && !heldIn(undone, word).length)
+          out.push(`${word} never arrived, and nothing says so`);
+      return out;
+    },
+  };
+}

@@ -1752,7 +1752,7 @@ test("a note being typed as its doc moves keeps its box, with no moment without 
 
 test("every doc of a big folder that moves is followed", async () => {
   const page = await open(),
-    { keyNow } = await loadMod("tc-docs/store.js"),
+    { keyNow } = await loadMod("../shared/doc-answers.js"),
     body = page.files["picks.md"];
   for (let i = 0; i < 60; i++) page.files[`d${i}.md`] = `# Doc ${i}\n`;
   await page.docs.load(page.cx);
@@ -3114,7 +3114,7 @@ test("a Send that waited its turn doesn't go to another agent that started in th
   answers.pick(docs.doc(), asks[1], "a");
   answers.send(docs.doc(), cx);
   await settle();
-  assert.equal(Object.values(kept())[0].next.chat, "90001 a", "a reload knows it too");
+  assert.equal(Object.values(Object.values(kept())[0].next)[0].chat, "90001 a", "a reload knows it too");
   host.state.chats = () => ({ pid: 11, id: "billing" });
   await lands(0);
   for (let i = 0; i < 6; i++) await settle();
@@ -3271,7 +3271,10 @@ test("what was on its way when Docs closed comes back saying it may have arrived
   );
   answers.pick(docs.doc(), asks[0], "b");
   assert.equal(answers.failedOn(docs.doc()), null, "nothing is left to send again");
-  gone({ next: { at, goes: { [q[0]]: at }, went: { [q[0]]: { pick: "b" } }, chat: "90001 a" }, sending: null });
+  gone({
+    next: { "page-1-0@": { at, goes: { [q[0]]: at }, went: { [q[0]]: { pick: "b" } }, chat: "90001 a" } },
+    sending: null,
+  });
   const list = sent.length;
   second();
   second();
@@ -3335,7 +3338,7 @@ const PAST = 11 * 60_000; // By then nothing can still arrive.
 for (const [has, then] of [
   ["yes", ["21a"]],
   ["no", ["20b", "21a"]],
-  ["unknown", []],
+  ["unknown", ["21a"]],
 ])
   test(`a page that reloads while it sends finishes that by itself, where the session says ${has} to having it`, async (t) => {
     const one = await cutOff(t, {
@@ -3356,10 +3359,11 @@ for (const [has, then] of [
     assert.deepEqual(one.went, then);
     const { sending, next, words, said } = one.kept();
     assert.deepEqual([sending, next, words], [null, null, null]);
+    assert.ok(said[q[1]].sent, "what waited behind it goes, whatever became of the first");
     if (has === "unknown")
       assert.match(again.answers.failedOn(again.doc()), /^HQ may have this already: Docs closed while it was sending/);
     else {
-      assert.ok(said[q[0]].sent && said[q[1]].sent);
+      assert.ok(said[q[0]].sent);
       assert.ok(done());
       assert.equal(again.answers.failedOn(again.doc()), null);
     }
@@ -3505,6 +3509,56 @@ test("another Send right after such a reload waits it out, and the one before it
   );
 });
 
+for (const [arrived, went] of [
+  ["yes", ["21a"]],
+  ["no", ["21a", "20b"]],
+])
+  test(`a Send of a page that didn't know its pane yet, cut off by a reload, is looked up before the next one goes, where the session says ${arrived}`, async (t) => {
+    const one = await cutOff(t, {
+        arrived,
+        change: (kept) => {
+          kept.sendId = kept.sendId.replace(/@.*/, "@"); // As one pressed right after a reload has it.
+        },
+      }),
+      { next, cx } = await one.again(),
+      { answers } = next;
+    await one.looksOn({ next, cx });
+    assert.deepEqual([one.looks.length, one.kept().sending > 0], [0, true], "no page can say it's its own");
+    cx.sleep = () => new Promise((done) => setImmediate(done)); // The clock here moves only between those.
+    answers.pick(next.doc(), next.answers.shown(next.doc())[1], "a");
+    answers.send(next.doc(), cx);
+    await settle();
+    assert.deepEqual(one.went, []);
+    for (let i = 0; i < 60; i++) {
+      t.mock.timers.tick(arrived === "no" ? PAST / 50 : 1000);
+      answers.renew();
+      await settle();
+    }
+    for (let i = 0; i < 8; i++) await settle();
+    assert.deepEqual([one.went, one.told], [went, []]);
+    assert.ok(one.page.q.every((key) => one.kept().said[key].sent));
+  });
+
+for (const arrived of ["unknown", "no"])
+  test(`a send cut off as its doc moved is over in the old place too, where the session says ${arrived}`, async (t) => {
+    const OLD = "~/.claude/plans/old.md",
+      { goingAnywhere } = await loadMod("../shared/doc-answers.js"),
+      ahead = arrived === "no" ? PAST : 2000;
+    const one = await cutOff(t, {
+        arrived,
+        ahead,
+        change: (kept) => {
+          const old = { ...structuredClone(kept), said: {}, sending: Date.now() + ahead };
+          host.state.shared["tc.docs.answers"][OLD] = old;
+        },
+      }),
+      [way] = Object.keys(one.kept().goes);
+    assert.ok(goingAnywhere(way));
+    await one.ends();
+    assert.equal(one.went.length, arrived === "no" ? 1 : 0);
+    assert.equal(goingAnywhere(way), 0, "or nobody could send it again for a minute");
+  });
+
 test("the sidebar never takes over a doc Docs is sending from, though it has another answer out", async () => {
   const { docs, cx, side, sent, lands, asks } = await together(),
     { answers } = docs,
@@ -3630,14 +3684,15 @@ test("each answer cut short keeps its own reason, whichever comes later, until i
       goes: { [q[0]]: at },
       goesTo: { address: "t14", name: "hq" },
       words: "20b",
-      next: { at: at + 30_000, goes: { [q[1]]: at } },
+      next: { "page-1-0@": { at: at + 30_000, goes: { [q[1]]: at }, went: { [q[1]]: { pick: "b" } } } }, // It was changed since.
     },
   };
   const maybe = "HQ may have this already: Docs closed while it was sending. Look there before you send again.";
   t.mock.timers.enable({ apis: ["Date"], now: at + 61_000 });
   for (const wait of [0, 60_000]) {
     t.mock.timers.tick(wait);
-    for (const { doc, kept } of [...bringBack(docs.docs), ...bringBack(docs.docs)]) await answers.takeUp(doc, kept, cx);
+    for (const { doc, kept, behind } of [...bringBack(docs.docs), ...bringBack(docs.docs)])
+      await answers.takeUp(doc, kept, behind, cx);
     assert.equal(answers.failedOn(docs.doc()), maybe);
   }
   say(docs.doc(), asks[0], { sent: Date.now() });

@@ -531,10 +531,14 @@ test("the × closes a page while another one sends, and what was being typed goe
   closeHalf("new2");
   assert.ok(it.state.panes.some((p) => p.pane === "new2"));
   const waits = {
-    "~/docs/one.md": { sendId: "page-1-0.5@new2", sending: Date.now(), next: { at: Date.now(), goes: {} } },
+    "~/docs/one.md": {
+      sendId: "page-1-0.5@new2",
+      sending: Date.now(),
+      next: { "page-1-0@": { at: Date.now(), goes: {} } },
+    },
   };
   setShared("tc.docs.answers", waits);
-  assert.equal(pageSending("new1"), true, "answers behind that one can be anyone's");
+  assert.equal(pageSending("new1"), true, "one of nobody it knows can be anyone's");
   setShared("tc.docs.answers", { "~/docs/one.md": { ...waits["~/docs/one.md"], next: null } });
   closeHalf("new1");
   assert.ok(!it.state.panes.some((p) => p.pane === "new1"));

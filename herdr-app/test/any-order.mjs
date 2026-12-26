@@ -75,6 +75,7 @@ export class Window {
     this.isDirty = true;
     this.drew = 0;
     this.boxes = [];
+    this.isBrisk = false;
     InputState.focused = null;
   }
   close() {
@@ -140,6 +141,7 @@ export class Window {
           },
         },
         ...more,
+        isOver,
       };
     return cx;
   }
@@ -200,11 +202,20 @@ export class Window {
   }
 
   // `make(cx, load)` gives the panel's view, and is asked again after an update: `load(path)` is `import` of this copy's code, from herdr-app.
-  async add(make, { render = (view, cx) => view.render(cx), more = {} } = {}) {
-    const panel = { make, render, more, view: null, cx: null };
+  // `closes(view, cx)` is what Herdr tells the copy before as it goes, which can still be read then.
+  async add(make, { render = (view, cx) => view.render(cx), more = {}, closes = null } = {}) {
+    const panel = { make, render, more, closes, view: null, cx: null };
     this.panels.push(panel);
     await this.start(panel);
     return panel;
+  }
+  // Its tab closes: nothing it waited for comes back, and nothing it wrote down goes with it.
+  closes(panel) {
+    panel.isGone = true;
+    this.panels = this.panels.filter((one) => one !== panel);
+    this.screens.delete(panel);
+    if (this.keyboard?.panel !== panel) return;
+    this.keyboard = this.told = InputState.focused = null;
   }
   async start(panel) {
     panel.cx = this.cx(panel, panel.more);
@@ -226,8 +237,22 @@ export class Window {
       this.ends(old);
     }
     this.copy++;
+    const before = this.panels.map(
+      ({ closes, view, cx }) =>
+        () =>
+          closes?.(view, cx),
+    );
     for (const panel of this.panels) await this.start(panel);
-    if (!restart) this.ends(old);
+    if (!restart) {
+      for (const closes of before) {
+        try {
+          closes();
+        } catch (e) {
+          this.failed(e);
+        }
+      }
+      this.ends(old);
+    }
     this.isDirty = true;
     await settle();
   }
@@ -292,14 +317,16 @@ export class Window {
   shows(panel, box) {
     return Boolean(this.screens.get(panel)) && some(this.screens.get(panel), (one) => one.box === box);
   }
-  // Time goes by: what's due is done in its order, with a draw after whatever asks for one.
+  // Time goes by: what's due is done in its order, with a draw after whatever asks for one. A panel that something moves in all the time draws
+  // each frame, so with `isBrisk` a long wait looks less often.
   async pass(ms) {
-    const until = this.now + ms;
+    const until = this.now + ms,
+      frame = this.isBrisk ? Math.max(FRAME, ms / 60) : FRAME;
     await settle();
     for (;;) {
       this.timers.sort((a, b) => a.at - b.at);
       const [next] = this.timers,
-        draws = this.isDirty ? Math.max(this.now, this.drew + FRAME) : Infinity,
+        draws = this.isDirty ? Math.max(this.now, this.drew + frame) : Infinity,
         at = Math.min(draws, next?.at ?? Infinity);
       if (at > until) break;
       this.now = Math.max(this.now, at);
@@ -337,7 +364,8 @@ export class Window {
     try {
       one.on.on_click({ click_count: 1, ...e }, one.cx);
     } catch (error) {
-      this.failed(error);
+      // What's still on screen of a copy that's gone does nothing but fail, at its first box. What it did before that stands.
+      if (!one.cx.isOver()) this.failed(error);
     }
     await settle(1);
     return true;
