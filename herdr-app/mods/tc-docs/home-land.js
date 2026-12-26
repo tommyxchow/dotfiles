@@ -8,6 +8,14 @@ import { isNight } from "./shared/sun.js";
 
 // How large those of the land are, how far apart two rows' pieces of it are, and how far over its foot a mark stands.
 export const LAND = { wide: 1400, high: 80 };
+// How far down each of the land's pictures starts and how high it is, which is only as much of it as shows (`ROWS` in steps-land.mjs).
+export const LAYERS = {
+  far: { top: 20, high: 36 },
+  near: { top: 28, high: 36 },
+  grass: { top: 56, high: 24 },
+  edge: { top: 56, high: 8 },
+  tufts: { top: 64, high: 16 },
+};
 const NEXT = 260,
   STANDS = 16,
   FLOATS = 4;
@@ -37,7 +45,13 @@ export function land(t, rows, steps, room, now = Date.now()) {
     const left = -(i * NEXT) % (LAND.wide - room);
     // Each is one color laid over the last, as a picture of them all has a dark line where it ends in the open.
     const layer = ([name, color]) =>
-      svg(`mods/tc-docs/steps-${name}.svg`).absolute().left(left).top(0).w(LAND.wide).h(LAND.high).text_color(color);
+      svg(`mods/tc-docs/steps-${name}.svg`)
+        .absolute()
+        .left(left)
+        .top(LAYERS[name].top)
+        .w(LAND.wide)
+        .h(LAYERS[name].high)
+        .text_color(color);
     const [far, near, ...front] = Object.entries(colors).map(layer),
       marks = steps.filter(({ id, row }) => MARKS[id] && row === i),
       mark = ({ id, x, w }) => {

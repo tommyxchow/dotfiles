@@ -15,8 +15,8 @@ const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
   { putFirst } = await loadMod("../shared/who.js"),
   { WORN } = await loadMod("../shared/worn.js"),
   { laidIn, lineOf, standsAt } = await loadMod("tc-docs/home-hq.js"),
-  { LAND, MARKS } = await loadMod("tc-docs/home-land.js"),
-  { landFiles, sizeOf } = await import("../../steps-land.mjs");
+  { LAND, LAYERS, MARKS } = await loadMod("tc-docs/home-land.js"),
+  { ROWS, landFiles, sizeOf } = await import("../../steps-land.mjs");
 const agent = (name, state = "working", more = {}) => ({
   address: name,
   name,
@@ -506,7 +506,42 @@ test("the land's pictures are what steps-land.mjs draws, as large as Home puts t
     assert.ok(its.length < 5000, `${name} is small`);
   }
   for (const [id, { wide, high }] of Object.entries(MARKS)) assert.deepEqual([wide, high], sizeOf(id), id);
-  assert.match(landFiles()[0].its, new RegExp(`width="${LAND.wide}" height="${LAND.high}"`));
+  for (const [name, { high }] of Object.entries(LAYERS))
+    assert.match(
+      landFiles().find((one) => one.name === `steps-${name}.svg`).its,
+      new RegExp(`width="${LAND.wide}" height="${high}"`),
+      name,
+    );
+});
+
+test("what each of the land's pictures leaves out is empty or under the next one", () => {
+  for (const [name, [from, to]] of Object.entries(ROWS))
+    assert.deepEqual(LAYERS[name], { top: 2 * from, high: 2 * (to - from) }, `${name} is where it was cut from`);
+  // Which cells of 2px each has, by how far down the land they are.
+  const cells = Object.fromEntries(
+    Object.entries(LAYERS).map(([name, { top }]) => {
+      const { its } = landFiles().find((one) => one.name === `steps-${name}.svg`),
+        has = new Set();
+      for (const [, x, y, w] of its.matchAll(/M(\d+) (-?\d+)h(\d+)/g)) {
+        assert.ok(Number(y) >= 0, `${name} is cut off at its top`);
+        for (let at = 0; at < w; at += 2) has.add(`${Number(x) + at} ${Number(y) + top}`);
+      }
+      return [name, has];
+    }),
+  );
+  const isWhole = (name, y) =>
+    Array.from({ length: LAND.wide / 2 }, (_, x) => `${2 * x} ${y}`).every((at) => cells[name].has(at));
+  for (const [name, over] of [
+    ["far", "near"],
+    ["near", "grass"],
+  ]) {
+    const { top, high } = LAYERS[name];
+    assert.ok(isWhole(over, top + high - 2), `${name} ends under ${over}`);
+  }
+  assert.ok(isWhole("grass", LAND.high - 2), "and the grass goes to the foot");
+  assert.equal(cells.edge.size, LAND.wide / 2, "with its bright edge all along");
+  const ends = Math.max(...[...cells.tufts].map((at) => Number(at.split(" ")[1])));
+  assert.equal(ends, 76, "the tufts are all there");
 });
 
 test("every step has its mark on the land also with nobody there, by day on a light window and at night on a dark one", async () => {
