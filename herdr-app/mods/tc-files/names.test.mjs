@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { runInNewContext } from "node:vm";
 import "../../test/fake-host.mjs";
 const { CodeLines } = await import("./code-lines.js");
 const names = await import("./names.js");
@@ -208,6 +209,19 @@ test("a definition shows with what's said over it, and ends where it does", () =
   });
   assert.deepEqual(show("const a = 1;\nconst b = 2;", 0).lines, ["const a = 1;"]);
   assert.equal(show(`f(\n${"  a,\n".repeat(30)});`, 0, 8).lines.length, 8);
+});
+
+test("a definition whose first line inside isn't further in still ends", () => {
+  // Stops what goes round for ever, which a test's own limit can't.
+  const show = (text) =>
+    runInNewContext("show()", { show: () => names.linesOf(codeOf(text), { line: 0 }) }, { timeout: 5000 });
+  const ends = (text) => assert.deepEqual([...show(`${text}\nnext();`).lines], text.split("\n"));
+  ends("function start() {\n// begin\n  go();\n}");
+  ends("const all = [\n// one\n  1,\n];");
+  ends("start(\n// begin\n  go,\n);");
+  ends("const start = () =>\n// begin\n  go();");
+  ends("function start(\n  one,\n) {\n// begin\n  go();\n}");
+  assert.equal(show(`f(${"\n{".repeat(30)}`).lines.length, 8);
 });
 
 test("a line of minified code has no names to go from, since each look along it takes too long", () => {
