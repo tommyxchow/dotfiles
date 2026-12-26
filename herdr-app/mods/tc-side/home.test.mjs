@@ -4342,3 +4342,58 @@ test("what's alive in the hills turns in the sidebar's own view with nothing bes
   assert.ok(wheels().every(({ within }) => within === null));
   assert.deepEqual(dear(side.render(cx)), []);
 });
+
+test("what a doc's first line asks is in the list once, when a question or a request there asks it already", async () => {
+  const at = Date.now(),
+    path = "/fake/home/docs/ring/plan.md",
+    needs = (ask) => ({
+      "tc.docs.shows": { t9: "home" },
+      "tc.docs.needs": [{ path, title: "Every icon", ask, at, asked: at }],
+      "tc.docs.questions": [],
+    }),
+    kinds = (inbox) => inbox.side.inbox.forHome().items.map(({ kind }) => kind),
+    board = "## Needs you\n- **461.** docs: is it the ring, or rounded spokes? (a, pick: the ring / b: spokes).\n";
+  const look = async (ask, files = {}) => {
+    const inbox = await part("inbox", { files, shared: needs(ask) });
+    inbox.tick();
+    return inbox;
+  };
+  assert.deepEqual(kinds(await look("Is it the ring, or rounded spokes?", { "board.md": board })), ["question"]);
+  assert.deepEqual(kinds(await look("Is the menu too wide?", { "board.md": board })), ["question", "doc"]);
+
+  const inbox = await look("Close the window and open it again"),
+    ask = {
+      number: 957,
+      stands: "needs-you",
+      title: "Find why the window closed",
+      more: "Close it once",
+      links: [path],
+      by: "ring",
+    };
+  assert.deepEqual(kinds(inbox), ["doc"]);
+  inbox.side.inbox.asks = [{ ...ask, steps: ["Close the window and open it again", "Look at the sidebar"] }];
+  assert.deepEqual(kinds(inbox), [], "the request says what to do");
+  inbox.side.inbox.asks = [ask];
+  assert.deepEqual(kinds(inbox), ["doc"], "with no steps the doc is what says it");
+  inbox.side.inbox.asks = [{ ...ask, steps: ["Delete the old icons", "Look at the sidebar"] }];
+  assert.deepEqual(kinds(inbox), ["doc"], "the request asks something else of the same doc");
+
+  inbox.side.inbox.asks = [{ ...ask, steps: ["Close the window and open it"] }];
+  assert.deepEqual(kinds(inbox), ["doc"], "a step that's only the first part of it leaves the rest unasked");
+  const both = [{ ...ask, steps: ["Close the window and open it again"] }];
+  inbox.side.inbox.asks = both;
+  assert.deepEqual(kinds(inbox), []);
+  inbox.side.inbox.asks = [{ ...both[0], project: "another-one" }];
+  assert.deepEqual(kinds(inbox), ["doc"], "in another project the switch can hide the request alone");
+  inbox.side.inbox.asks = both;
+  inbox.side.inbox.settled.it.set(957, { press: { number: 957, at: Date.now(), as: "dropped", ask: both[0] } });
+  assert.deepEqual(kinds(inbox), ["doc"], "you settled the request, and the log hasn't read it yet");
+
+  // Few words can be anyone's, and what hid it can be settled first: neither leaves a doc that waits nowhere.
+  const common = "## Needs you\n- **461.** shop: does this look right? (a, pick: yes / b: no).\n";
+  assert.deepEqual(kinds(await look("Does this look right?", { "board.md": common })), ["question", "doc"]);
+  const answered = await look("Is it the ring, or rounded spokes?", {
+    "board.md": board.replace("docs:", "docs (live now):"),
+  });
+  assert.ok(kinds(answered).includes("doc"), "the question is live already, and the doc still asks");
+});

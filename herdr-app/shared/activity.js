@@ -439,6 +439,7 @@ const tellsOf = (ask) => {
 };
 // Whether an ask is about a question, { id, doc, by }, or a doc's card, which has no number. Docs each count theirs from 1, so a small number is one of
 // the doc the ask links to, or with none linked, of a doc whose session is on the ask. One on HQ's board has HQ's own number, whatever doc it names.
+/** @param {any} ask @param {{ id?: any, doc?: any, by?: any, onBoard?: any }} item */
 export function isAbout(ask, { id, doc, by, onBoard }) {
   const { docs, numbers } = tellsOf(ask),
     isIts = Boolean(doc) && (docs.length ? docs.includes(slashed(doc)) : isSame(plainly(ask.by), plainly(by))), // A card has the name as it reads.

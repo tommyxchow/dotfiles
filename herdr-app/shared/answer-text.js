@@ -75,6 +75,19 @@ export const sameQuestion = (one, other) =>
   wordsIn(one)
     ? wordsIn(one) === wordsIn(other) || allOf(one) === allOf(other)
     : Boolean(one) && alike(one) === alike(other ?? "");
+// Whether one whole sentence of `told` says just what `asked` does, but for when to do it. A sentence that's only a part of it leaves the rest unsaid, and
+// under five words can be anyone's, like "Does this look right?".
+const WHENEVER =
+  /,?\s*\b(?:when(?:ever)? (?:it suits you|you can|you like|you have (?:a moment|time))|at some point)[.!]*$/i;
+export function isSaidIn(asked, told) {
+  const words = (asked ?? "").replace(WHENEVER, "");
+  return (
+    wordsOf(words).length >= 5 &&
+    told
+      .flatMap((text) => (text ?? "").split(/[.!?;\n]+(?:\s|$)/))
+      .some((one) => sameQuestion(one.replace(WHENEVER, ""), words))
+  );
+}
 // Whether `told` is what `asked` asks, or asks it as a heading does once it's settled: "How does a question look?" is then
 // "How a question looks". Every other word is the same and in the same place.
 export function sameOnceTold(asked, told) {

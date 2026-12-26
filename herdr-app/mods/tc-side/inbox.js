@@ -102,13 +102,14 @@ import {
   showOnly,
   usualIn,
 } from "./shared/projects.js";
-import { Heard, answersOf, isSettledBy, uncarded } from "./shared/activity.js";
+import { Heard, answersOf, isAbout, isSettledBy, uncarded } from "./shared/activity.js";
 import {
   NO_CHOICES,
   OWN_ANSWER,
   isAnswered,
   ownAnswers,
   sameChoice,
+  isSaidIn,
   sameQuestion,
   useWays,
   wordless,
@@ -854,6 +855,30 @@ export class Inbox {
     return onceADraw(this, () => this.answers());
   }
 
+  // Whether something else in the list asks what a doc's own first line does, which has no number to tie the two by: a question in the same words, like
+  // HQ's, or a request that says what to do about that doc, one step at a time. A doc with questions of its own asks more than either. Only what still
+  // waits (`waiting`) counts, and only in the same project, or a doc would be nowhere once the other is settled, set aside or out of the switch.
+  isAskedBeside(doc, waiting) {
+    if ((toldKept(DOC_QUESTIONS) ?? []).some(({ path }) => path === doc.path)) return false;
+    // Whose a doc is isn't known before the first look at the sessions.
+    const isWith = (item) => Boolean(this.sessions) && this.projectOf(item) === this.projectOf({ doc });
+    return (
+      waiting.some(
+        (ask) => (!ask.path || ask.path === doc.path) && isSaidIn(doc.ask, [ask.title]) && isWith({ ask }),
+      ) ||
+      this.asks.some(
+        (request) =>
+          request.stands === "needs-you" &&
+          (request.steps || request.copy) &&
+          !isPutAway(request) &&
+          !this.settled.it.has(request.number) &&
+          isAbout(request, { doc: doc.path }) &&
+          isSaidIn(doc.ask, [request.title, request.more, ...(request.steps ?? [])]) &&
+          isWith({ request }),
+      )
+    );
+  }
+
   // What waits on the person: the agents stopped on a prompt, the questions, in groups that each go to
   // one session, and the docs that ask something no question here does. `open` is how many of them
   // still wait, and `older` how many more docs do that asked before yesterday. `only` is the
@@ -866,10 +891,7 @@ export class Inbox {
     const groups = this.answering.groups(questions, hq && { address: hq.address, name: nameOf(hq) });
     // One opened again to change it has left its doc, so that isn't asked here.
     const asked = new Set(groups.filter(({ again }) => !again).flatMap((group) => group.asks.map((ask) => ask.path)));
-    const needs = toldKept(NEEDS_DOCS) ?? [], // With when each was saved last.
-      docs = needs.filter(
-        (doc) => asksStill(doc) && (!asked.has(doc.path) || this.answering.asksMore(doc.path, groups)),
-      );
+    const needs = toldKept(NEEDS_DOCS) ?? []; // With when each was saved last.
     const older = needs.filter(
       (doc) => !asksStill(doc) && (!asked.has(doc.path) || this.answering.asksMore(doc.path, groups)),
     ).length;
@@ -880,7 +902,13 @@ export class Inbox {
       live = new Set(left.filter((ask) => ask.live && !aside.has(ask))),
       // Nor what you answered and may change, since until that goes your answer stands.
       changing = new Set(groups.flatMap((group) => group.asks.filter((ask) => this.answering.stands(group, ask)))),
-      waiting = left.filter((ask) => !aside.has(ask) && !live.has(ask) && !changing.has(ask));
+      waiting = left.filter((ask) => !aside.has(ask) && !live.has(ask) && !changing.has(ask)),
+      docs = needs.filter(
+        (doc) =>
+          asksStill(doc) &&
+          (!asked.has(doc.path) || this.answering.asksMore(doc.path, groups)) &&
+          !this.isAskedBeside(doc, waiting),
+      );
     const all = loading() ? [] : terminals(),
       needing = new Set(needingYou(listedAgents(all), all));
     const stopped = all
