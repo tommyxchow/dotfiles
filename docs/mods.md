@@ -585,8 +585,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     when Herdr fixes #1681, #1578 and #1643.
   - **The engine clears its memory in the middle of whatever runs**, once it holds half as much again as was left the last time, and that
     stops everything: 25 ms at rest and 80 to 130 on a busy PC with my real docs in it. In a draw it gets that draw cut off however short
-    it is, so `tc-side/clearing.js` has it clear from a timer, between draws, once 8 MB of rubbish are there, or 12 while you type or point, and an install makes it start over
-    with that. Freeing the rubbish is what takes the time: about 45 ms for 6 MB of it and 130 for 38 (12/26). `stress.mjs` says how many came in the middle of one. Less
+    it is, so `tc-side/clearing.js` has it clear from a timer, between draws, once 8 MB of rubbish are there, or 24 while you type or point, and an install makes it start over
+    with that. In a test freeing the rubbish took the time, about 45 ms for 6 MB of it and 130 for 38, but in the real window clearing at 12 MB instead of 24 took no less, 118 ms against 88, twice as often (12/26). So judge a change here by the draw log, never by a test alone. `stress.mjs` says how many came in the middle of one. Less
     made in each draw and each quick timer still means fewer of them: what comes from the whole log is kept until the log changes, as
     `ofToday` in `tc-side/work.js` does.
   - **Only things that hold each other wait for that clearing; the rest is freed at once.** Most come from a function made in a draw, a timer

@@ -2,8 +2,9 @@
 // and then clears its memory, and with your own docs and log in it that stops everything for 25ms at rest and over 80 on a busy
 // computer. It comes once the engine holds half as much again as was left the last time, at whatever is being made just then, and that's
 // mostly a draw: the draw is then cut off however short it is. So the sidebar's foot has it clear between two draws, and long before it would
-// by itself: what takes the time is freeing the rubbish, not going over what stays. With 96MB in use on a busy PC it stood still for 43 to 51ms
-// with 6MB of rubbish, 73 to 78 with 22 and 104 to 159 with 38, and it came at about 40 (2026-12-26, `herdr-app check` in Herdr's own engine).
+// by itself. In a test with 96MB in use on a busy PC it stood still for 43 to 51ms with 6MB of rubbish, 73 to 78 with 22 and 104 to 159
+// with 38, and it came at about 40 (2026-12-26, `herdr-app check` in Herdr's own engine). In the real window half the rubbish took no less
+// time, probably since far more small things stay there, and going over those is most of it.
 // Herdr has no call for it, so this makes rubbish until the engine clears. It leaves the point where the engine does that by itself alone:
 // one that ends up past the 256MB there are would never come, and then every panel fails (fresh-engine.js).
 
@@ -14,7 +15,7 @@ const MB = 1 << 20,
   ALL = 256, // MB, what Herdr gives the engine.
   // How many MB of rubbish there may be once the pointer rests and nobody types, and at the latest. Draws leave 8 to 18 a minute.
   RESTS = 8,
-  LATEST = 12, // With 24 it took 72 to 113ms while someone was at the window (12/26). Twice as often, each is far shorter.
+  LATEST = 24, // At 12 each took as long (118ms against 88, 12/26) and there were twice as many.
   OWN = 1.45, // Never past this much of what was left the last time, since at 1.5 the engine does it by itself.
   PIECE = 4,
   WAITS = 1; // How many looks a pointer that keeps moving puts off the first one after the engine cleared by itself.
