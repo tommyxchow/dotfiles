@@ -15,6 +15,14 @@ const folder = (t) => {
 };
 const names = (root, { paths }) => paths.map((path) => relative(root, path).replaceAll("\\", "/"));
 const later = (ms) => new Promise((done) => setTimeout(done, ms));
+// Looks until it's told of nothing. A Mac can tell a watcher that has only just begun what was changed right before it
+// (https://github.com/nodejs/node/issues/54450), and what's told each time is still told at the end of these two seconds.
+const untilQuiet = async (root, how) => {
+  for (const until = Date.now() + 2000; ;) {
+    const said = await changed(root, how);
+    if (!said.paths.length || Date.now() > until) return said;
+  }
+};
 
 test("it ends with what changed, however deep", async (t) => {
   const root = folder(t),
@@ -26,7 +34,7 @@ test("it ends with what changed, however deep", async (t) => {
 
 test("what changed while nobody waited is told at once, and only once", async (t) => {
   const root = folder(t),
-    first = await changed(root, { most: 50 });
+    first = await untilQuiet(root, { most: 50 });
   assert.deepEqual(first.paths, []);
   await later(30);
   appendFileSync(join(root, "deep/er/file"), "two");
@@ -36,7 +44,7 @@ test("what changed while nobody waited is told at once, and only once", async (t
   assert.ok(names(root, next).includes("deep/new"));
   assert.ok(names(root, next).includes("deep/er"), "a file that's gone shows as its folder");
   await later(30);
-  assert.deepEqual((await changed(root, { since: next.at + 20, most: 200 })).paths, []);
+  assert.deepEqual((await untilQuiet(root, { since: next.at + 20, most: 200 })).paths, []);
 });
 
 test("a file dated ahead of now isn't a change each time", async (t) => {
@@ -44,8 +52,8 @@ test("a file dated ahead of now isn't a change each time", async (t) => {
     ahead = new Date(Date.now() + 3600_000);
   utimesSync(join(root, "deep/er/file"), ahead, ahead);
   await later(30);
-  const first = await changed(root, { most: 50 });
-  assert.deepEqual((await changed(root, { since: first.at + 20, most: 200 })).paths, []);
+  const first = await untilQuiet(root, { most: 50 });
+  assert.deepEqual((await untilQuiet(root, { since: first.at + 20, most: 200 })).paths, []);
 });
 
 test("a save made while it's still going through the folders is told", async (t) => {
@@ -83,7 +91,7 @@ test("what Git ignores and its own objects are left out", async (t) => {
   execFileSync("git", ["init", "-q", root]);
   writeFileSync(join(root, ".gitignore"), "node_modules\n");
   mkdirSync(join(root, "node_modules/a"), { recursive: true });
-  await later(30);
+  await untilQuiet(root, { most: 50 });
   const waits = changed(root, { most: 1200 });
   await later(300);
   writeFileSync(join(root, "node_modules/a/b"), "");
