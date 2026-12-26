@@ -72,8 +72,9 @@
 // found and 2 when it couldn't look. activity-find.mjs has what it goes through and how it ranks it.
 //
 // Five more are run by programs, and write nothing they aren't sure of:
-//   activity ended <name> <live|done> --close <file> [--since <when it began, in ms>]
-//                                 a session was closed and its work was live, or its result read. Each ask by that
+//   activity ended <name> <live|unsure> --close <file> [--since <when it began, in ms>]
+//                                 a session was closed and its work was live, or it made no commit and nothing says
+//                                 whether it was done or handed on, which only lists its asks. Else each ask by that
 //                                 session that still said working stands there now, with the first sentence of its
 //                                 closing message, and so does one that said next where it's all a session of that
 //                                 name ever had. One changed since that message was saved is about newer work, so
@@ -297,7 +298,7 @@ const USES = {
 const USAGE = `usage: ${Object.values(USES).join("\n       ")}`;
 // Those that programs run, which only their own --help names.
 const PROGRAMS = {
-  ended: `activity ended <name> <live|done> --close <file> [--since <when it began, in ms>]`,
+  ended: `activity ended <name> <live|unsure> --close <file> [--since <when it began, in ms>]`,
   said: `activity said    (a message the person typed, as a hook's JSON on stdin)`,
   close: `activity close    (the end of a turn, as a hook's JSON on stdin)`,
   pushed: `activity pushed <passed|failed> --branch <name> [--commit <sha>] [--since <seconds>] [--at <ms>] [--by <name>] [--title "<title>"] [--link <url>]...`,
@@ -693,8 +694,8 @@ function ended(args, now = Date.now()) {
       options: { close: { type: "string" }, since: { type: "string" } },
     }),
     [by, stands, ...rest] = positionals;
-  if (!by || !["live", "done"].includes(stands) || rest.length || !values.close)
-    throw new Misuse("ended takes a session's name, live or done, and --close <file>");
+  if (!by || !["live", "unsure"].includes(stands) || rest.length || !values.close)
+    throw new Misuse("ended takes a session's name, live or unsure, and --close <file>");
   const saved = fs.statSync(values.close).mtimeMs,
     more = storyIn(fs.readFileSync(values.close, "utf8")).title;
   const lines = linesIn(dayTexts(logDir()));
@@ -717,6 +718,12 @@ function ended(args, now = Date.now()) {
               ? null
               : `it's older than this ${by}`;
   for (const one of its.filter(isDue)) {
+    if (stands === "unsure" && !one.did) {
+      console.log(
+        `ask ${one.number} still says ${one.stands}, since ${by} made no commit: say where this stands: ${one.title}`,
+      );
+      continue;
+    }
     const left = one.stands === "next" && why(one);
     if (left) {
       console.log(`ask ${one.number} still says next, since ${left}: say where it stands: ${one.title}`);
