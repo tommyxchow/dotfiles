@@ -413,6 +413,50 @@ test("the sidebar's ask opens the page at an entry, whatever was filtered, and i
   assert.ok(page.at("activity-list"), "one that's gone still opens the page");
 });
 
+test("an ask for an entry from weeks ago opens its day, though the page reads one week", async () => {
+  const page = await open([
+      ...SOME,
+      { id: "old", days: 40, title: "Invoices add the tax" },
+      { id: "older", days: 47, title: "Invoices have a number" },
+      ...[...Array(9)].map((_, i) => ({ id: `f${i}`, days: 10 + i })),
+    ]),
+    ask = async (id) => {
+      saidNow["tc.docs.open"] = {
+        activity: { id },
+        pane: page.docs.me,
+        at: Date.now() + (ask.n = (ask.n ?? 0) + 1),
+      };
+      await page.tick();
+      await settle();
+    };
+  await ask("old");
+  assert.equal(page.docs.activity.opened, "old");
+  assert.ok(page.at("entry-old"), "its day is on the page");
+  assert.ok(!page.at("entry-c"), "at the top, with the days after it a press away");
+  await ask("shipped/older");
+  assert.deepEqual([page.docs.activity.kind, page.docs.activity.opened], ["shipped", "older"]);
+  assert.ok(page.at("entry-older"), "among its kind, too");
+  const again = await open([
+    ...SOME,
+    ...[...Array(9)].map((_, i) => ({ id: `f${i}`, days: 10 + i })),
+    { id: "old", days: 40 },
+  ]);
+  again.docs.activity.box.set_value("work");
+  again.docs.activity.box.listeners.change({}, again.cx);
+  again.docs.activity.ask("old", false, again.cx);
+  await settle();
+  assert.equal(again.docs.activity.opened, "old", "also while a search is reading that far");
+  await ask("c");
+  assert.ok(page.at("entry-c"), "one from this week is on the latest page");
+  assert.equal(page.docs.activity.before, null);
+  await ask("gone");
+  assert.deepEqual(
+    [page.docs.activity.opened, page.docs.activity.wanted],
+    ["c", null],
+    "one that's nowhere changes nothing",
+  );
+});
+
 test("search looks in every day kept, at the title, the story, the name, the kind and the day", async () => {
   const page = await open([
     ...SOME,
