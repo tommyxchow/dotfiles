@@ -28,8 +28,8 @@ test("an arrow that waits for the pointer is for the sidebar's Cloud alone", () 
   assert.deepEqual(waits, ONLY_UNDER, "what leaves the app has its arrow in sight: use outArrow from outward.js");
 });
 
-// A link in a sentence, and the wavy line under a mistake in code.
-const UNDERLINED = ["shared/session-line.js", "mods/tc-files/code-view.js"];
+// A link in a sentence, and the wavy line under a mistake.
+const UNDERLINED = ["shared/session-line.js", "shared/soft-marks.js"];
 test("words that are pressed light up as a row does, and only a link in a sentence is underlined", async () => {
   const cwd = fileURLToPath(new URL("..", import.meta.url));
   for (const file of globSync(["mods/*/*.js", "shared/*.js"], { cwd }).map((path) => path.replace(/\\/g, "/")))

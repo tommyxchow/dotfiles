@@ -11,7 +11,7 @@ import { SQUARE, SQUARE_IN, colorSquare } from "./shared/color-square.js";
 import { codeColors, lookOf } from "./shared/look.js";
 import { NEXT } from "./shared/motion.js";
 import { scrollBar } from "./shared/scroll-bar.js";
-import { CODE_LINE, codeMark, freeCorners, lineShape } from "./shared/soft-marks.js";
+import { CODE_LINE, codeMark, freeCorners, lineShape, wavy } from "./shared/soft-marks.js";
 import { indentOf } from "./edit.js";
 import { CodeLines, Layout, inOrder } from "./code-lines.js";
 
@@ -510,7 +510,7 @@ export class CodeView {
         .bg(colors[kind]),
     ];
   }
-  // A wavy one under what's wrong, as far as the end of the row it starts in. Herdr draws one only under text, so it's under spaces.
+  // A wavy one under what's wrong, as far as the end of the row it starts in.
   waved({ t, pitch, size }, from, to, top) {
     const { code } = this;
     return this.waves.flatMap(({ line, at, to: end, isWarning }) => {
@@ -521,17 +521,12 @@ export class CodeView {
       const last = code.part(line, row - code.rowOf(line)).to,
         long = Math.max(1, Math.min(code.drawnAt(line, end), last, code.line(line).length) - start);
       return [
-        div()
+        wavy(div(), isWarning ? t.changed : t.error, long)
           .absolute()
           .top(top + (row - from) * pitch)
           .left(across * this.letter)
           .h(pitch)
-          .whitespace_nowrap()
-          .text_size(size)
-          .text_color(isWarning ? t.changed : t.error)
-          .underline()
-          .text_decoration_wavy()
-          .child("\u00a0".repeat(long)),
+          .text_size(size),
       ];
     });
   }

@@ -227,12 +227,12 @@ export const asSquares = (marks) =>
 // The marks of a paragraph, as { behind, over, square, boxes, beside }: what goes behind the text and over it in a `relative` box as wide as the text, what's left for
 // Herdr to paint, and where each mark is, or null while that isn't known. `source` is the Markdown just as it's drawn, `marks` are
 // [from, to, color, look], where a `look` says it can be soft and what it is (lookOf(t).marks), and `style` how it's drawn: { room, size, line, font, bold }.
-const marksOf = (t) => (t.motion instanceof Motion ? (t.motion.marks ??= new Marks()) : null);
+export const marksFor = (t) => (t.motion instanceof Motion ? (t.motion.marks ??= new Marks()) : null);
 export function softMarks(t, id, source, marks, style, over = (_look, _i) => null) {
   const soft = marks.filter(([, , , look]) => look),
     plain = marks.filter(([, , , look]) => !look);
   if (!soft.length) return { behind: [], over: [], square: marks, boxes: null, beside: null };
-  const asks = marksOf(t),
+  const asks = marksFor(t),
     key = [
       Math.round(style.room * 10),
       style.size,
@@ -284,7 +284,7 @@ export function softly(t, id, source, marks, style, make, was = null) {
       .relative()
       .child(make(marks))
       .children(was?.(null, style.size * style.line) ?? []);
-  const { rooms } = marksOf(t) ?? {},
+  const { rooms } = marksFor(t) ?? {},
     { behind, over, square, beside } = softMarks(
       t,
       id,
@@ -355,6 +355,10 @@ export const wetOver = (id, { strong = null, wet = false }, round = MARK.round) 
           .transition("opacity", DRIES),
       ]
     : [];
+
+// The wavy line under what's wrong. Herdr draws one only under text, so it's under spaces, `long` of them.
+export const wavy = (el, color, long) =>
+  el.whitespace_nowrap().text_color(color).underline().text_decoration_wavy().child("\u00a0".repeat(long));
 
 // What a page draws once for all of them.
 export const marksLayer = (t, cx) => (t.motion instanceof Motion ? (t.motion.marks?.layer(t, cx) ?? []) : []);

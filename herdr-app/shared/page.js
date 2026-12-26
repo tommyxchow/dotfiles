@@ -16,6 +16,7 @@ import { dollars } from "./dollars.js";
 import { END_MOST, hearsPlainly, pretty } from "./pretty.js";
 import { curly, curlyHeading, exactly, heldWords, neat } from "./quotes.js";
 import { SERIFS, facesOf } from "./serifs.js";
+import { deadLines } from "./dead-links.js";
 import { linkTips } from "./link-spots.js";
 import { asSquares, codeMarks, codeStrikes, readIn, softMarks } from "./soft-marks.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
@@ -834,6 +835,7 @@ const newDot = (t, id, says, top, big) =>
 // - `fresh` puts the blue of what's new behind the whole piece, as freshFill has it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
 // - `copy`, { on, done, over, click } draws a heading's copy button, and `says`, as { el, wide }, goes right after its words.
 //   `newSince` is what resting on the blue dot before it says, which is there where all of its section is new
+// - `linkSays(url)` is what a link's tooltip says, and `dead` the links that are known to lead nowhere (dead-links.js)
 // - `was(boxes, tall)` gives what stands beside its words, once it's known where the marks are, and its `over` is as softMarks has it
 // - `crossed` draws a heading that was taken out, whose words are never read as Markdown. Any other piece comes with its words crossed out
 // - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is. Only a page that has it draws quote marks curly,
@@ -864,6 +866,7 @@ export function drawPiece(
     onSelect = null,
     picks = null,
     linkSays = null,
+    dead = null,
     was = null,
     crossed = false,
   },
@@ -1180,6 +1183,7 @@ export function drawPiece(
               .child(text)
               .children(soft.over)
               .children(was?.(soft.beside, 16 * 1.6) ?? [])
+              .map(deadLines(t, id, said, dead, { size: 16, line: 1.6, font: reading }))
               .map(linkTips(t, id, said, linkSays)),
     );
 }

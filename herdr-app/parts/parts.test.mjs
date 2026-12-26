@@ -67,6 +67,7 @@ const NOT_ALONE = {
   "cardHead, cardWords, cardTop, cardIcon, askLine": "in the cards",
   "choiceRows, choiceWords, pickWords, checkMark, letterAt": "in a question's card",
   "Pieces, withButton, freshFill, Colored, CodeColors, drawColors, linkTips": "in a doc",
+  "DeadLinks, deadLines, wavy": "under a link in a doc that leads nowhere, and a mistake in Files",
   "softly, softMark, wetOver, codeMarks, codeStrikes": "in what changed in a doc",
   "zs, dressed": "on the figures of Home's page and the hills",
   "programMark, smallAnimal, centered, faced, metal": "in the buttons and the icons",
