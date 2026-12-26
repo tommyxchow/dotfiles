@@ -272,12 +272,19 @@ function connected(config, hello, port) {
 
 /** One at a time on this PC, since the second would take away what the first added. The system lets go of it with this program. */
 async function alone() {
+  makeHome();
   const door = windows
     ? `\\\\.\\pipe\\mac-mode-${createHash("sha256").update(at()).digest("hex").slice(0, 16)}`
     : at("running");
+  let why;
   const take = () =>
     new Promise((done) => {
-      const server = net.createServer((other) => other.destroy()).on("error", () => done(false));
+      const server = net
+        .createServer((other) => other.destroy())
+        .on("error", (error) => {
+          why = error.message;
+          done(false);
+        });
       server.listen(door, () => done(!!server.unref()));
     });
   if (await take()) return;
@@ -288,12 +295,12 @@ async function alone() {
     // Left by one that was killed.
     fs.rmSync(door, { force: true });
     if (await take()) return;
+    throw new Told(`mac-mode couldn't see whether it already runs on this PC: ${why}`);
   }
   throw new Told("mac-mode already runs on this PC. Use that one, or press Ctrl+C there first.");
 }
 
 export async function connect() {
-  makeHome();
   await alone();
   try {
     await stayWith(await pin());

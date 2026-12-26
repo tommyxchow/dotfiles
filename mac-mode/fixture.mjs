@@ -13,6 +13,7 @@ import { sshConfig } from "./pc.mjs";
 
 export const script = fileURLToPath(new URL("mac-mode.mjs", import.meta.url));
 
+const where = (name) => spawnSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).stdout?.trim();
 const programs = {
   cloudflared: `#!${process.execPath}
 const net = require("node:net"), fs = require("node:fs"), http = require("node:http"), relay = __dirname + "/../relay";
@@ -51,8 +52,9 @@ if (verb === "add") {
   // The real one, but slow to push while there's a file that says so, as over a bad network.
   git: `#!/bin/sh
 case " $* " in *" push "*) [ -e "$(dirname "$0")/../git.slow" ] && sleep 3 ;; esac
-exec "${spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout?.trim()}" "$@"
+exec "${where("git")}" "$@"
 `,
+  ps: `#!/bin/sh\n"${where("ps")}" "$@"\n[ ! -e "$(dirname "$0")/../ps.slow" ] || sleep 1\n`,
   caffeinate: "#!/bin/sh\nexec sleep 600\n",
   pmset: `#!/bin/sh\necho "Now drawing from '$(cat "$(dirname "$0")/../power" 2>/dev/null || echo AC) Power'"\n`,
   xcrun: `#!/bin/sh\necho "xcrun $*" >> "$(dirname "$0")/../calls"\necho '{"devices":{}}'\n`,

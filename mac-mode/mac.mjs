@@ -131,7 +131,7 @@ function endParts() {
 }
 
 const processes = () =>
-  (tryRun("/bin/ps", ["-A", "-o", "pid=,ppid=,uid=,command="], { maxBuffer: 1 << 26 }).stdout || "")
+  (tryRun("ps", ["-A", "-o", "pid=,ppid=,uid=,command="], { maxBuffer: 1 << 26 }).stdout || "")
     .split("\n")
     .map((line) => /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(line))
     .filter(Boolean)
@@ -241,17 +241,22 @@ export async function hold() {
     // A note that says it's open could still be on its way.
     opening.abort();
     const when = Date.now();
-    // The button only waits for this, and a Mac that's busy takes seconds to list its programs for the rest.
-    say({ state: "closed", why, byHand: !!how.byHand });
-    endTree([...sshds].map(({ pid }) => pid));
-    sweep();
-    // None of this may keep it from ending, like a disk that's full.
-    try {
-      saveJson("holding.json", { pid: process.pid, closing: true });
-      saveJson("last.json", { at: when, why, ask: !!how.ask });
-      log(`closed: ${why}`);
-    } catch {}
-    shutSimulator();
+    // None of what's left may keep it from ending, like a disk that's full.
+    const rest = [
+      () => saveJson("holding.json", { pid: process.pid, closing: true }),
+      // The button only waits for this, and a Mac that's busy takes seconds to list its programs for the rest.
+      () => say({ state: "closed", why, byHand: !!how.byHand }),
+      () => endTree([...sshds].map(({ pid }) => pid)),
+      sweep,
+      () => saveJson("last.json", { at: when, why, ask: !!how.ask }),
+      () => log(`closed: ${why}`),
+      shutSimulator,
+    ];
+    for (const step of rest) {
+      try {
+        step();
+      } catch {}
+    }
     // The PC says why from this. After a sleep the network takes a moment to come back, and nothing is open meanwhile.
     for (const end = Date.now() + (how.quick ? 5 : 60) * SECOND; ;) {
       try {
@@ -262,8 +267,11 @@ export async function hold() {
         await wait(3 * SECOND);
       }
     }
-    remove("holding.json");
-    process.exit(0);
+    try {
+      remove("holding.json");
+    } finally {
+      process.exit(0);
+    }
   }
 
   // From here on it ends by itself however it's told to.
@@ -295,9 +303,12 @@ export async function hold() {
   if (other && !other.closing) throw new Told("It's already on.");
   if (other) {
     // Only its last note to the PC is left, and this one replaces that.
-    process.kill(other.pid, "SIGUSR2");
-    if (!(await untilGone(other.pid, 5 * SECOND))) process.kill(other.pid, "SIGKILL");
+    try {
+      process.kill(other.pid, "SIGUSR2");
+      if (!(await untilGone(other.pid, 5 * SECOND))) process.kill(other.pid, "SIGKILL");
+    } catch {} // It had just ended by itself.
   }
+  if (closing) return;
   const last = readJson("holding.json");
   const crashed = !!last && !last.closing && !other;
   saveJson("holding.json", { pid: process.pid });
@@ -414,16 +425,18 @@ export async function hold() {
       if (knocking.size >= MOST_KNOCKING) knocking.values().next().value.destroy();
       knocking.add(outside);
       const inside = net.connect({ port: inner, host: "127.0.0.1", localAddress: "127.0.0.1" });
-      inside.on("connect", () => outsides.set(inside.localPort, outside));
+      let from;
+      inside.on("connect", () => outsides.set((from = inside.localPort), outside));
       const done = () => {
         knocking.delete(outside);
-        outsides.delete(inside.localPort);
+        outsides.delete(from);
         outside.destroy();
         inside.destroy();
       };
       for (const each of [outside, inside]) each.on("error", done).on("close", done).setNoDelay();
       outside.pipe(inside).pipe(outside);
     });
+    if (closing) return;
 
     const address = await new Promise((done, failed) => {
       let found;

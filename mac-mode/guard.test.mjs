@@ -6,7 +6,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { answers, eventually, nothingLeft, open, pair, reach, skip } from "./fixture.mjs";
+import { answers, eventually, nothingLeft, open, Pair, pair, reach, skip } from "./fixture.mjs";
 import { checkRepo } from "./mac.mjs";
 import { standing } from "./pc.mjs";
 
@@ -98,11 +98,31 @@ test("off is heard while its first note is still on its way, and the last note w
   hold.stdin.write("off\n");
   await hold.until(({ state }) => state === "closed");
   assert.ok(Date.now() - asked < 2000);
-  // Pressed again before the first one's last note is out.
-  const next = await open(it);
-  await wait(4000);
-  assert.match(it.run("pc", ["status"]).stdout, /^Mac mode is open/);
+  // Pressed again while the first one's last note is on its way, and told to stop at once.
+  const closing = () => it.left().some((line) => / push /.test(line) && !line.includes(first));
+  const first =
+    it
+      .left()
+      .find((line) => / push /.test(line))
+      ?.trim() ?? "none";
+  assert.ok(await eventually(closing));
+  const short = it.hold();
+  short.stdin.write("off\n");
+  await short.until(({ state }) => state === "closed");
+  await wait(300);
+  assert.equal(fs.existsSync(it.file("mac", "authorized_keys")), false);
+  assert.equal(
+    it.left().some((line) => /cloudflared tunnel/.test(line)),
+    false,
+  );
+  assert.ok(await eventually(() => it.left().some((line) => / push /.test(line))));
+  // Once more, with a network that's quick again, so an old note that's still going would land on top of this one.
   fs.rmSync(slow);
+  const next = await open(it);
+  const { until } = next.said.find(({ state }) => state === "open");
+  await wait(4000);
+  const note = spawnSync("git", ["--git-dir", it.repo, "show", "refs/mac-mode/open:note.json"], { encoding: "utf8" });
+  assert.equal(JSON.parse(note.stdout).until, until);
   next.stdin.write("off\n");
   await next.ended;
   await nothingLeft(it);
@@ -112,10 +132,17 @@ test("strangers at the door can't keep the PC out", { skip }, async () => {
   const it = pair();
   const hold = await open(it);
   reach(it);
+  const first = spawn("ssh", ["-F", it.file("pc", "ssh_config"), "mac-mode", "echo in; cat"], { env: it.env("pc") });
+  await new Promise((done) => first.stdout.once("data", done));
+  await hold.until(({ connected }) => connected);
   const relay = +fs.readFileSync(path.join(it.dir, "relay"), "utf8");
   const strangers = Array.from({ length: 60 }, () => net.connect(relay, "127.0.0.1").on("error", () => {}));
   await wait(500);
+  const ps = spawnSync("ps", ["-A", "-o", "ppid=,command="], { encoding: "utf8" }).stdout.split("\n");
+  const doors = ps.filter((line) => Number.parseInt(line) === hold.pid && line.includes("sshd")).length;
+  assert.ok(doors > 5 && doors <= 43, `${doors} at once`);
   assert.equal(it.ssh("echo in").stdout, "in\n");
+  assert.equal(first.exitCode, null);
   strangers.forEach((each) => each.destroy());
   hold.stdin.write("off\n");
   await hold.ended;
@@ -151,6 +178,25 @@ test("the PC waits out a network that's gone for a moment, and runs once", { ski
   await hold.ended;
   assert.equal(it.run("pc", []).status, 3);
   assert.doesNotMatch(machines(), /"mac"/);
+});
+
+test("pressed again right after off, it opens", { skip }, async () => {
+  const it = pair();
+  // As slow as a busy Mac is to list its programs.
+  fs.writeFileSync(path.join(it.dir, "ps.slow"), "");
+  for (let press = 0; press < 3; press++) {
+    const hold = await open(it);
+    hold.stdin.write("off\n");
+    await hold.until(({ state }) => state === "closed");
+  }
+  await it.holds.at(-1).ended;
+  await nothingLeft(it);
+});
+
+test("a PC that was never set up isn't told that something runs", { skip }, () => {
+  const it = new Pair();
+  const forget = it.run("pc", ["forget"]);
+  assert.equal(forget.status, 0, forget.stderr);
 });
 
 test("the PC takes away the command it made and nobody else's", { skip }, () => {
