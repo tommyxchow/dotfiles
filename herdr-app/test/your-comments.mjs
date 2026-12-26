@@ -223,6 +223,12 @@ export async function begins(it, { isSends = false, calm = false } = {}) {
       { render: () => div() },
     );
   let side = await sideStarts();
+  // The Inbox's Send for a doc's comments, which says so at once and begins two frames later (`letGo` in inbox.js).
+  const sendsAlone = (some) => {
+    const { answering } = side.view;
+    answering.hold([], [some]);
+    side.cx.timer.after(32, (cx) => cx.spawn((cx) => answering.sendComments(some, cx)));
+  };
 
   const moved = () => host.state.shared["tc.docs.moved"] ?? {};
   const now = (key) => {
@@ -434,7 +440,7 @@ export async function begins(it, { isSends = false, calm = false } = {}) {
         some = it.some(answering.commented().filter(({ list, to }) => list.length && to));
       if (!some) return false;
       pressing();
-      side.cx.spawn((cx) => answering.sendComments(some, cx));
+      sendsAlone(some);
       await it.pass(it.some([0, 40, 700]));
       return some.key;
     },
@@ -590,7 +596,18 @@ export async function begins(it, { isSends = false, calm = false } = {}) {
   return {
     does: isSends ? some : does,
     kept,
-    by: { pages, got, dropped },
+    by: {
+      pages,
+      got,
+      dropped,
+      closesSide: () => it.closes(side),
+      opensSide: async () => (side = await sideStarts()),
+      // As the Inbox's Send does with the comments of the doc that's there now.
+      sendsFromInbox: () => {
+        const [some] = side.view.answering.commented().filter(({ list, to }) => list.length && to);
+        sendsAlone(some);
+      },
+    },
     often: {
       writes: 9,
       types: 5,

@@ -17,6 +17,7 @@ import {
   commentsWent,
   howToReply,
   fromWay,
+  isStillYours,
   isBare,
   listOn,
   unsentOn,
@@ -33,6 +34,9 @@ import {
   ANSWERS,
   BOARD_ANSWERS,
   answersTo,
+  NOT_SENDING,
+  endsCut,
+  isCut,
   isAnothers,
   lostTo,
   mayHaveSince,
@@ -43,6 +47,7 @@ import {
   isChanged,
   keepAnswers,
   keepWait,
+  marks,
   keyNow,
   landed,
   say,
@@ -323,7 +328,6 @@ const whereNow = (doc) => {
 
 // What a page was sending, or had waiting its turn, when it closed or reloaded, and `takeUp` couldn't finish. Nothing can tell
 // whether it arrived, so it comes back with `lost` saying so. Gives those words, or null when nothing of the doc's was cut short.
-const NOT_SENDING = { sending: null, sendId: null, goes: null, goesTo: null, words: null, until: null, went: null };
 // The question of a kept answer: the one it was for, or that one written another way (`follow`).
 const questionNow = (doc, key, { asked }) => {
   const all = questionsIn(doc);
@@ -347,8 +351,8 @@ function lose(key, doc) {
     behind = doc ? [] : waited, // Those go yet, but for a doc that's gone itself.
     all = Object.assign({}, left, ...behind.map((id) => kept.next[id].goes));
   if (!left && !behind.length) return null;
-  const isOpen = (one) =>
-      kept.said[one] ? !kept.said[one].sent : listOn({ key }).some((c) => !c.sent && wayOf(c) === one),
+  const isOpen = (one) => (kept.said[one] ? !kept.said[one].sent : isStillYours({ key }, one)),
+    isHere = (one) => Boolean(kept.said[one]) || listOn({ key }).some((c) => wayOf(c) === one),
     to = kept.goesTo ?? (doc && sendsTo(doc)),
     who = called(to?.name, to?.address);
   const back = Object.fromEntries(
@@ -359,7 +363,11 @@ function lose(key, doc) {
     was = Object.fromEntries(Object.entries(kept.lost ?? {}).filter(([one]) => isOpen(one)));
   for (const id of behind) keepWait({ key }, id, null);
   keepAnswers({ key }, { ...(left && NOT_SENDING), lost: withLost(was, back) });
-  return saysOfLost(Object.values(back));
+  return saysOfLost(
+    Object.keys(back)
+      .filter(isHere)
+      .map((one) => back[one]),
+  );
 }
 // Finds those, as { doc, kept, behind } for one to finish (`takeUp`). A doc has to be quiet twice, since a computer that wakes can run this before the page that's
 // still sending says so.
@@ -1772,18 +1780,18 @@ export class Answers {
     for (;;) {
       while (this.sending((doc = whereNow(doc)))) await cx.sleep(NEXT); // The sidebar, or another page, has some of it on its way.
       // One that a reload cut off and nobody finished, as where the page didn't know its own pane yet, is looked up first, or it could go again.
-      const isCut = () => Boolean(cutShort(answersTo(doc)).left),
-        { sending, sendId } = answersTo(doc);
-      if (!to.address || !isCut()) break;
+      const { sending, sendId } = answersTo(doc);
+      if (!to.address || !isCut(doc)) break;
       // It waits from here on, if it didn't yet, or another page could send the same meanwhile.
       if (!this.queued.has(id)) this.waitsBehind(doc, id, waiting, pressedFor);
       // A computer that wakes can run this before the page that's still sending says so, so it has to be quiet twice.
       await cx.sleep(QUIET_MS);
       doc = whereNow(doc);
       const cut = answersTo(doc);
-      if (!isCut() || cut.sending !== sending || cut.sendId !== sendId) continue;
-      // What waits behind it is left to the pages it waits in, like this one.
-      await this.takeUp(doc, cut, [], cx);
+      if (!isCut(doc) || cut.sending !== sending || cut.sendId !== sendId) continue;
+      // What waits behind it is left to the pages it waits in, like this one. The sidebar's it finishes itself, once it's back.
+      if (cutShort(cut).left) await this.takeUp(doc, cut, [], cx);
+      else endsCut(doc, to);
     }
     // What waited its turn goes only as it was when it was sent, from wherever its doc is by then.
     if (this.queued.has(id)) {
@@ -1824,14 +1832,18 @@ export class Answers {
         .filter(Boolean)
         .join("\n\n");
     const pinned = comments.some(({ on }) => on.spot);
-    keepAnswers(doc, {
-      sending: Date.now(),
-      sendId: id,
-      words: to.address && !pinned ? messageOf() : null, // For `takeUp`.
-      goes: to.address ? goesAs : null,
-      went: to.address ? wentAs() : null,
-      goesTo: to.address ? { address: to.address, name: to.name } : null,
-    });
+    marks(
+      doc,
+      {
+        sending: Date.now(),
+        sendId: id,
+        words: to.address && !pinned ? messageOf() : null, // For `takeUp`.
+        goes: to.address ? goesAs : null,
+        went: to.address ? wentAs() : null,
+        goesTo: to.address ? { address: to.address, name: to.name } : null,
+      },
+      to,
+    );
     cx.notify();
     const turn = isOnIt({ to: to.address }) ? null : turnOf(to.address);
     try {
