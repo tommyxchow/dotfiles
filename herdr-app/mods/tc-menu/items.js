@@ -11,11 +11,12 @@ import { closePane, closeSpace, closeTab, removeWorktree } from "./shared/close-
 import { PLACES, besideWhat, isThere, openAt, openDoc, openPageTab, whyNot } from "./shared/docs-open.js";
 import { goToSession } from "./shared/doc-session.js";
 import { dismiss } from "./shared/failures.js";
+import { hiddenRepos, hideRepo, repoName, showRepo } from "./shared/hidden-repos.js";
 import { called } from "./shared/hq.js";
 import { PAGES, pageAt, pageOf } from "./shared/pages.js";
-import { openOut, outArrow } from "./shared/outward.js";
+import { openPage, outArrow } from "./shared/outward.js";
 import { PANELS, openPanelTab } from "./shared/panel-tab.js";
-import { TO_SESSION } from "./shared/work-rows.js";
+import { TO_SESSION, menuSays } from "./shared/work-rows.js";
 import { programMark } from "./shared/program-mark.js";
 import { rename } from "./shared/rename.js";
 import { PIN, REVISIT, UNPIN, WAVED, WAVE_OFF } from "./shared/row-end.js";
@@ -124,15 +125,30 @@ export const changeRows = ({ address, folder }) => [
 ];
 
 // A push that CI failed, in the sidebar and on Home, and `stays` once it's dismissed, when its row has Undo. `go` is given the menu's own `cx`.
-export const failureRows = (t, { failure, stays = false }) => [
+export const failureRows = (t, { failure, stays = false, repo = null }) => [
   {
     id: "failure-open",
     label: /\/\/github\.com\//.test(failure.url) ? "Open on GitHub" : "Open its page",
     icon: outArrow(t, t.muted).size(ICON),
-    go: (cx) => openOut(failure.url, cx),
+    go: (cx) => openPage(failure.url, cx),
   },
   ...(stays ? [] : [{ id: "failure-dismiss", label: "Dismiss", icon: "x", go: (cx) => dismiss(failure, cx) }]),
+  ...(repo ? [hides(repo)] : []),
 ];
+
+// A pull request in the sidebar and on Home, and the repos whose own are put away (shared/hidden-repos.js).
+const hides = (repo) => ({ id: "pull-hide", label: menuSays(repo), icon: "eye-off", go: () => hideRepo(repo) });
+export const pullRows = (t, { url, repo }) => [
+  { id: "pull-open", label: "Open on GitHub", icon: outArrow(t, t.muted).size(ICON), go: (cx) => openPage(url, cx) },
+  hides(repo),
+];
+export const hiddenRows = () =>
+  hiddenRepos().map((name) => ({
+    id: `pull-show-${name}`,
+    label: `Show ${repoName(name)}'s pull requests`,
+    icon: "eye",
+    go: () => showRepo(name),
+  }));
 
 // A question you answered, in the sidebar: its doc, there, or its entry in Activity when the doc has gone since, as a press on its row does.
 export const decidedRows = ({ path, id, entry }) => [

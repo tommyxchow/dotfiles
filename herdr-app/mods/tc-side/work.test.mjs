@@ -2311,6 +2311,32 @@ test("a section that's folded gives its room to the others, and has the rows it 
   assert.deepEqual(placeIn(one, 1700, 520), before);
 });
 
+// With `names` in the list of hidden repos.
+const hiding = (...names) => ({
+  shared: { "tc.repos.hidden": names },
+  readTextFile: async () => JSON.stringify(names),
+});
+test("the line that says how many repos are hidden takes a row's room from the lists over it", async () => {
+  const rowsWith = async (more) => {
+    const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")], prs: drafts(24), ...more }),
+      { rows } = placeIn(one, 1300, 440);
+    await one.settle(); // Or its read of the list ends in the next one.
+    return rows + pullRows(one).length;
+  };
+  assert.equal(await rowsWith(hiding("billing")), (await rowsWith(hiding())) - 1);
+});
+
+test("an agent's own pull request in a hidden repo is still on its row, and the others there are out of sight", async () => {
+  const { side, row } = await sidebar({
+    workers: [worker("nav")],
+    prs: [PR("nav", "changes"), ...pulls(["fix: the cart"])],
+    ...hiding("app"),
+  });
+  assert.equal(row(`work-pr-${REPO}-101`), null);
+  assert.equal(text(row("prs-hidden")), "1 hidden repo");
+  assert.equal(side.sections.work.of(host.state.terminals[1]).row.state, "changes");
+});
+
 test("a section that comes after the others were laid out has the rows there's room for at once", async (t) => {
   atOne(t);
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
@@ -2325,6 +2351,22 @@ test("a section that comes after the others were laid out has the rows there's r
   sections.moved(one.cx);
   assert.ok(pullRows(one).length > 7, `${pullRows(one).length} pull requests, and no wait`);
   assert.ok(sections.fits.activity < activity);
+});
+
+test("hiding a repo leaves what's only here in sight", async () => {
+  const two = ["nav", "menu"].map((name) => worker(name, { cwd: "/code/nav" })),
+    { side, cx } = await sidebar({
+      terminals: [hq, ...two],
+      workers: [worker("nav")],
+      folders: { nav: { ahead: 2, added: 3, removed: 1 } },
+      prs: [PR("nav", "draft")],
+      ...hiding("app"),
+    });
+  side.render(cx);
+  assert.deepEqual(
+    side.sections.work.loose.map(({ number, state }) => [number ?? null, state]),
+    [[null, "push"]],
+  );
 });
 
 test("the folded sidebar's card has a dozen rows of a section, since it has the window's whole height", async () => {

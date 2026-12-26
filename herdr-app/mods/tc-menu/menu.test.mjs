@@ -24,6 +24,7 @@ async function open(props, state = {}) {
     notify() {},
     stop_propagation() {},
     spawn: (fn) => work.push(fn(cx)),
+    open_url: (url) => host.ran.push(["browser", url]),
     timer: { after: (_ms, fn) => after.push(fn) },
   };
   menu.init(null, cx);
@@ -383,9 +384,29 @@ test("what comes on a sidebar row under the pointer is in its menu too, for a to
   assert.deepEqual(await names("failure", { failure }), ["Open on GitHub", "Dismiss"]);
   assert.deepEqual(await names("failure", { failure, stays: true }), ["Open on GitHub"]);
   assert.deepEqual(await names("failure", { failure: { url: "https://ci.example/1" } }), ["Open its page", "Dismiss"]);
+  const repo = "github.com/me/shop",
+    hide = "Hide shop's pull requests";
+  assert.deepEqual(await names("failure", { failure, repo }), ["Open on GitHub", "Dismiss", hide]);
+  assert.deepEqual(await names("pull", { url: "https://github.com/me/shop/pull/1", repo }), ["Open on GitHub", hide]);
+  const hidden = await open({ tab: "hidden", target: {} }, { shared: { "tc.repos.hidden": ["billing", "me/shop"] } });
+  assert.deepEqual(hidden.names(), ["Show billing's pull requests", "Show shop's pull requests"]);
   const read = await open({ tab: "read", target: { path: "/docs/nav/plan.md" } });
   assert.deepEqual(read.names(), ["Open it", "Don't show this here again"]);
   read.click("menu-read-off");
   assert.equal(host.state.shared["tc.reads.waved"].path, "/docs/nav/plan.md");
   assert.ok(host.ran.some(([name]) => name === "tc-docs.wave-off=/docs/nav/plan.md"));
+});
+
+test("Open on GitHub goes to the browser, also where a press on the row opens the pull request here", async () => {
+  const repo = "github.com/me/shop",
+    url = `https://${repo}/pull/1`,
+    state = { shared: { "tc.checkouts": { [repo]: { folder: "/code/shop", on: null } } } };
+  for (const [tab, target] of [
+    ["pull", { url, repo }],
+    ["failure", { failure: { url }, repo }],
+  ]) {
+    const menu = await open({ tab, target }, state);
+    menu.click(`menu-${tab}-open`);
+    assert.deepEqual(menu.ran(), [["browser", url]]);
+  }
 });

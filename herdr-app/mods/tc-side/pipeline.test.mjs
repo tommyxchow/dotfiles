@@ -878,3 +878,251 @@ test("news of a repo nobody could ask for a while says so, also beside one that 
   assert.equal(look({ a: ok, b: ok }, 3 * 3_600_000 + 60_000), true, "b can be asked again");
   assert.equal(look({ a: ok, b: ok }, 3 * 3_600_000 + 90_000), false);
 });
+
+// A sidebar whose pull requests are `prs`, in repos named like GitHub's, over looks a minute apart. `at` is the time it is.
+const SHOP = "example.com/me/shop",
+  HIDDEN_FILE = "/herdr-hidden-repos.json";
+async function working(t, { cloud = [], hidden = null, prs = { [SHOP]: [pr(1, "draft")] }, terminals = [nav] } = {}) {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const files = new Map(hidden ? [["hidden", hidden]] : []),
+    isList = (path) => path.replace(/\\/g, "/").endsWith(HIDDEN_FILE),
+    said = { offline: false, unread: false },
+    looks = [];
+  const known = {},
+    roots = { "/code/nav": SHOP, "/code/shop": SHOP, "/code/billing": "example.com/me/billing" };
+  const rootsOf = (one) => (one in known ? known[one] : roots[one]);
+  const page = await sidebar(null, {
+    terminals,
+    readTextFile: async (path) => (isList(path) ? (files.get("hidden") ?? null) : null),
+    writeTextFile: async (path, text, was) => {
+      assert.ok(isList(path), path);
+      assert.equal(was, files.get("hidden") ?? null);
+      files.set("hidden", text);
+    },
+    exec: async (_command, args) => {
+      if (/cloud\.mjs$/.test(args[0])) return { code: 0, stderr: "", stdout: JSON.stringify({ sessions: cloud }) };
+      if (args[1] !== "--pipeline") return new Promise(() => {});
+      const folders = args.slice(2);
+      looks.push(folders);
+      return {
+        code: 0,
+        stderr: "",
+        stdout: JSON.stringify({
+          folders: Object.fromEntries(
+            folders.map((one) => [
+              one,
+              said.unread
+                ? { error: "git: busy" }
+                : folder(one, {
+                    repo: rootsOf(one),
+                    root: one === "/code/nav" ? "/code/shop" : one,
+                  }),
+            ]),
+          ),
+          repos: Object.fromEntries(
+            folders.map((one) => [
+              rootsOf(one),
+              said.offline ? { error: "gh: offline" } : { pushes: [], prs: prs[rootsOf(one)] ?? [], merged: [] },
+            ]),
+          ),
+        }),
+      };
+    },
+  });
+  const settles = async () => {
+    for (let i = 0; i < 8; i++) await page.settle();
+  };
+  const later = async (ms) => {
+    t.mock.timers.setTime(Date.now() + ms);
+    page.minute();
+    await settles();
+  };
+  await later(MIN);
+  return {
+    ...page,
+    files,
+    said,
+    looks,
+    known,
+    later,
+    settles,
+    has: (repo = SHOP, number = 1) => Boolean(page.row(`work-pr-${repo}-${number}`)),
+  };
+}
+const leaves = () => void (host.state.terminals = []);
+
+test("the pull requests of a repo stay after its last session ends, for seven days", async (t) => {
+  const { has, later, looks } = await working(t);
+  assert.ok(has());
+  leaves();
+  assert.ok(has(), "at once, before anyone asks again");
+  await later(MIN);
+  assert.ok(has());
+  assert.deepEqual(looks.at(-1), ["/code/shop"], "from the folder that stays, since a worktree goes with its work");
+  await later(6 * DAY);
+  assert.ok(has());
+  await later(DAY);
+  assert.equal(has(), false);
+});
+
+test("a repo nobody is in is asked about every five minutes, and stays as it was between and while GitHub can't be asked", async (t) => {
+  const { has, later, looks, said } = await working(t);
+  leaves();
+  said.unread = true;
+  await later(MIN);
+  assert.ok(has(), "also when the first look since then finds nothing out");
+  said.unread = false;
+  await later(5 * MIN);
+  const { length } = looks;
+  for (let i = 0; i < 4; i++) await later(MIN);
+  assert.equal(looks.length, length);
+  assert.ok(has());
+  said.offline = true;
+  await later(MIN);
+  assert.equal(looks.length, length + 1);
+  assert.ok(has());
+  Object.assign(said, { offline: false, unread: true });
+  await later(5 * MIN);
+  assert.ok(has(), "nor while git can't read its folder");
+});
+
+test("being asked about a quiet repo again says nothing of the work of the sessions here", async (t) => {
+  const pay = { ...nav, address: "t-pay", cwd: "/code/billing" },
+    { later, looks, side } = await working(t, { terminals: [nav, pay] });
+  host.state.terminals = [pay];
+  for (let i = 0; i < 7; i++) {
+    await later(MIN);
+    assert.equal(side.sections.pipeline.lapsed, false);
+  }
+  assert.ok(looks.at(-1).length === 1 && looks.slice(-6).some((folders) => folders.length === 2));
+});
+
+test("a failed pull request of a repo nobody is in says so, and can be given to a session in the folder that stays", async (t) => {
+  const { later, row, side } = await working(t, {
+    prs: { [SHOP]: [pr(3, "draft", { ci: "failed", run: "https://ci/3" })] },
+  });
+  leaves();
+  await later(MIN);
+  assert.match(text(row(`work-pr-${SHOP}-3`)), /CI failed/);
+  assert.equal(side.sections.work.failures()[0].folder, "/code/shop");
+});
+
+test("a session in the cloud alone keeps its repo's pull requests, until seven days after it last pushed", async (t) => {
+  const one = {
+    id: "c1",
+    name: "tidy-cart",
+    repo: { host: "example.com", owner: "Me", repo: "shop" },
+    started: NOW,
+    push: { at: NOW + 3 * DAY, title: "fix: the cart", url: "https://example.com/c" },
+  };
+  const { has, later } = await working(t, { cloud: [one] });
+  leaves();
+  await later(4 * DAY);
+  await later(5 * DAY);
+  assert.ok(has(), "nine days after the last session here");
+  await later(2 * DAY);
+  assert.equal(has(), false);
+});
+
+test("a hidden repo's pull requests stay out, with a session in it too, and one line brings them back", async (t) => {
+  const billing = "example.com/me/billing",
+    prs = { [SHOP]: [pr(1, "draft")], [billing]: [pr(2, "draft")] },
+    { cx, files, has, later, looks, row, settles, side } = await working(t, {
+      hidden: '["Billing"]',
+      prs,
+      terminals: [nav, { ...nav, address: "t-pay", cwd: "/code/billing" }],
+    });
+  assert.deepEqual([has(), has(billing, 2)], [true, false]);
+  assert.equal(text(row("prs-hidden")), "1 hidden repo");
+
+  const { hideRepo, showRepo } = await loadMod("../shared/hidden-repos.js");
+  hideRepo(SHOP);
+  row("prs");
+  await settles();
+  assert.deepEqual(JSON.parse(files.get("hidden")), ["Billing", "me/shop"]);
+  assert.equal(has(), false);
+  assert.equal(text(row("prs-hidden")), "2 hidden repos", "the section stays for the way back");
+  assert.ok(!side.sections.cells().some(({ id }) => id === "prs"), "the folded sidebar has no cell for that alone");
+  const line = row("prs-hidden");
+  line.handlers["on_mouse_down left"]({ bounds: { x: 20, y: 100, width: 300, height: 28 } }, cx);
+  line.handlers.on_click({}, cx);
+  assert.equal(host.ran.at(-1)[1].props.tab, "hidden");
+  assert.ok(host.ran.at(-1)[1].at, "at the line, not wherever Herdr would put it");
+  showRepo("Billing");
+  row("prs");
+  await settles();
+  assert.ok(has(billing, 2));
+  assert.equal(has(), false);
+
+  leaves();
+  const { length } = looks;
+  await later(10 * MIN);
+  assert.ok(!looks.slice(length).flat().includes("/code/shop"), "GitHub isn't asked about one nobody is in");
+  showRepo("me/shop");
+  row("prs");
+  await settles();
+  assert.ok(has(), "asked about at once, with nobody in it");
+});
+
+test("a repo that got another address is asked about as seldom as any other", async (t) => {
+  const { has, known, later, looks } = await working(t);
+  Object.assign(known, { "/code/nav": "example.com/me/store", "/code/shop": "example.com/me/store" });
+  await later(MIN);
+  leaves();
+  const { length } = looks;
+  for (let i = 0; i < 20; i++) await later(MIN);
+  assert.ok(looks.length - length <= 5, `${looks.length - length} looks in 20 minutes`);
+  assert.equal(has(), false);
+});
+
+test("a repo whose folder is gone goes, and isn't looked for again", async (t) => {
+  const { has, known, later, looks } = await working(t);
+  leaves();
+  known["/code/shop"] = null;
+  await later(MIN);
+  assert.equal(has(), false);
+  const { length } = looks;
+  for (let i = 0; i < 7; i++) await later(MIN);
+  assert.equal(looks.length, length);
+});
+
+test("a session in the cloud keeps a repo that's cloned through an SSH alias", async (t) => {
+  const one = {
+    id: "c1",
+    name: "tidy-cart",
+    repo: { host: "example.com", owner: "Me", repo: "shop" },
+    started: NOW,
+    push: { at: NOW + 3 * DAY, title: "fix: the cart", url: "https://example.com/c" },
+  };
+  const alias = "work-server/me/shop",
+    { has, known, later } = await working(t, { cloud: [one], prs: { [alias]: [pr(1, "draft")] } });
+  Object.assign(known, { "/code/nav": alias, "/code/shop": alias });
+  await later(MIN);
+  leaves();
+  await later(4 * DAY);
+  await later(5 * DAY);
+  assert.ok(has(alias));
+});
+
+test("a list of hidden repos that can't be read is left as it is", async (t) => {
+  const { files, has, row, settles } = await working(t, { hidden: "billing, shop" });
+  assert.ok(has());
+  const { hideRepo } = await loadMod("../shared/hidden-repos.js");
+  hideRepo(SHOP);
+  row("prs");
+  await settles();
+  assert.equal(files.get("hidden"), "billing, shop");
+});
+
+test("a right click on a pull request offers to hide its repo's", async (t) => {
+  const failed = pr(3, "draft", { ci: "failed", run: "https://ci/3" }),
+    { cx, row } = await working(t, { prs: { [SHOP]: [pr(1, "draft"), failed] } });
+  for (const [number, tab] of [
+    [1, "pull"],
+    [3, "failure"],
+  ]) {
+    row(`work-pr-${SHOP}-${number}`).handlers["on_mouse_down right"]({ position: { x: 100, y: 100 } }, cx);
+    const { props } = host.ran.at(-1)[1];
+    assert.deepEqual([props.tab, props.target.repo], [tab, SHOP]);
+  }
+});

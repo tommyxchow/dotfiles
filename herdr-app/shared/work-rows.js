@@ -5,10 +5,13 @@ import { focused } from "herdr";
 import { whoHas } from "./failures.js";
 import { called } from "./hq.js";
 import { computer } from "./leave.js";
+import { hiddenRepos, repoName } from "./hidden-repos.js";
 import { isChangeShown, openChange } from "./open-changes.js";
 import { isPullShown, staysHere } from "./open-pull.js";
 import { menuTall, openMenu } from "./open-menu.js";
 import { openOut } from "./outward.js";
+import { textPx } from "./lines.js";
+import { TEXT } from "./look.js";
 
 // In order. They never go by "agent", since under that they read as sessions that had closed. Each name is one word, and `says` is
 // what the word leaves out, for its tooltip.
@@ -23,12 +26,13 @@ const GROUPS = [
   { id: "folder", name: "Unpushed", says: () => `Only on ${computer()}, not on GitHub yet`, has: ({ url }) => !url },
 ];
 // The groups that have any of `rows`, each { id, name, rows }.
-export const grouped = (rows) =>
+// `stays` is the id of one that's there without any, for what it says of itself.
+export const grouped = (rows, stays = null) =>
   GROUPS.map(({ has, says, ...group }) => ({
     ...group,
     says: typeof says === "function" ? says() : says,
     rows: rows.filter(has),
-  })).filter((group) => group.rows.length);
+  })).filter((group) => group.rows.length || group.id === stays);
 
 // Whether a press on `row` shows its code: work that's only on this computer, with no page of its own to go to. Home's rows have its state
 // as `code`, since theirs is how it stands.
@@ -57,6 +61,26 @@ export const changeMenu = (row, leaving) => (el) =>
       { tab: "change", target: { address: row.address, folder: row.folder } },
     );
   });
+
+// A pull request's, and the one on the line that says how many repos are put away (shared/hidden-repos.js), which brings each back.
+export const hideWide = (names) =>
+  Math.max(190, Math.min(340, 70 + Math.max(...names.map((name) => textPx(menuSays(name), TEXT)))));
+export const menuSays = (repo) => `Hide ${repoName(repo)}'s pull requests`;
+export const pullMenu = (row, leaving) => (el) =>
+  el.on_mouse_down("right", (e, cx) => {
+    cx.stop_propagation();
+    leaving?.(cx);
+    openMenu(
+      e.position,
+      { width: hideWide([row.repo]), height: menuTall(2) },
+      { tab: "pull", target: { url: row.url, repo: row.repo } },
+    );
+  });
+// `line` is that line's box, which the menu opens under.
+export const openHidden = (line) => {
+  const names = hiddenRepos();
+  openMenu(line, { width: hideWide(names), height: menuTall(names.length) }, { tab: "hidden", target: {} });
+};
 
 // "shared by nav and menu": the sessions in one folder it could be from, since Git can't say which did it, or "by nav".
 // Null for one that's no session's here.

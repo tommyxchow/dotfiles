@@ -150,6 +150,8 @@ export const ICONS = {
   expand: "arrows-out-simple",
   file: "file",
   "file-text": "file-text",
+  eye: "eye",
+  "eye-off": "eye-slash",
   flask: "flask",
   folder: "folder",
   "folder-open": "folder-open",

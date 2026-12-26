@@ -165,6 +165,7 @@ export const PARTS = {
     "cloud-more": "Sessions on another computer: more",
     "reviews-more": "Reviews in the sidebar: more",
     "prs-more": "PRs in the sidebar: more",
+    "prs-hidden": "PRs in the sidebar: the hidden repos",
     "pushes-more": "Failed in the sidebar: more",
     "folder-more": "Unpushed in the sidebar: more",
     "activity-all": "Activity in the sidebar: all",

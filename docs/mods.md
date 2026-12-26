@@ -234,6 +234,13 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   test, a box for a build and a broom for the rest, from `CHANGES` in `shared/titles.js`, which reads it off the title's `fix(chat):`. A title with none has the
   mark of a pull request. The mark's color is still how it stands, and the words at the end are too, except on a draft, which has the part it's of there, since the heading says how many are drafts.
   Those to act on come first, then each kind with a little room before the next (`placeOf` in `tc-side/work.js`), and one that failed stays there once somebody is on it, or a press on Fix it would send its row away.
+- **The PRs list covers the repos worked on in the last seven days, less the ones you hid**: a repo stays for a week after the last session here
+  left it, and a cloud session on it counts too. `Pipeline` in `tc-side/pipeline.js` keeps each with its main checkout's folder and asks GitHub
+  about one nobody is in every five minutes, not every one. A cloud session on a repo no session here was ever in has no folder to ask from,
+  so that repo isn't listed. "Hide shop's pull requests" on a row's right click puts a repo away, and the line at the end of PRs brings it
+  back. The hidden ones are a plain list of names in `~/.local/state/herdr-hidden-repos.json`, like `["billing", "me/old-shop"]`, which a session
+  can write too (`shared/hidden-repos.js`). A menu's work ends as it closes, so the sidebar writes that file. A session in a hidden repo
+  still shows its own pull request on its row.
 - **Every row of Activity has its kind's icon**, in the sidebar too. An ordinary shipped row had a quiet dot there for an evening
   (259a), and I took it back on 12/24: it looked left out for no reason.
 - **"New since 10:02am"** in Activity and the sidebar's list is one rule, `shared/new-since.js`: when I last had either in view, how long I have to be

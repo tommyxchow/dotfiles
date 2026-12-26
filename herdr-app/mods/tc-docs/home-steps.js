@@ -19,7 +19,16 @@ import { called } from "./shared/hq.js";
 import { isLoud, taskWords, whoWords } from "./shared/names.js";
 import { inLine, namesOf } from "./shared/who.js";
 import { trade } from "./shared/row-end.js";
-import { TO_SESSION, byline, changeMenu, grouped, isShown, shareline, showsCode } from "./shared/work-rows.js";
+import {
+  TO_SESSION,
+  byline,
+  changeMenu,
+  grouped,
+  isShown,
+  pullMenu,
+  shareline,
+  showsCode,
+} from "./shared/work-rows.js";
 import { named as naming, namedPx, tipNaming, whoAre } from "./shared/session-line.js";
 import { whoHas } from "./shared/failures.js";
 import { failureCard, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
@@ -217,7 +226,7 @@ function failed(t, row, clicks, cards) {
     leaving(cx);
     clicks.press(row, cx, goTo);
   })
-    .map(failureMenu(t, failure, leaving))
+    .map(failureMenu(t, failure, leaving, row.repo))
     .h(ROW)
     .gap(8)
     .items_center()
@@ -288,6 +297,7 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
     return pressable(t, `loose-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo))
       .when(isShown(row), (e) => e.bg(t.selected))
       .when(code, (e) => e.map(changeMenu(row)))
+      .when(Boolean(row.repo), (e) => e.map(pullMenu(row)))
       .h(ROW)
       .gap(8)
       .items_center()

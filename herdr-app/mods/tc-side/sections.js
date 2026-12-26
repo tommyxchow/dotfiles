@@ -101,12 +101,23 @@ import { NEXT, lights, putOut } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { called } from "./shared/hq.js";
 import { changeIn } from "./shared/titles.js";
-import { TO_SESSION, Clicks, byline, changeMenu, grouped, isShown, showsCode } from "./shared/work-rows.js";
+import {
+  TO_SESSION,
+  Clicks,
+  byline,
+  changeMenu,
+  grouped,
+  isShown,
+  openHidden,
+  pullMenu,
+  showsCode,
+} from "./shared/work-rows.js";
 import { trade } from "./shared/row-end.js";
 import { whoAre } from "./shared/session-line.js";
 import { TOP } from "./top-heading.js";
 import { leastTall, shares } from "./room.js";
 import { failureIn, whoHas } from "./shared/failures.js";
+import { hiddenRepos } from "./shared/hidden-repos.js";
 import {
   dismissMark,
   failureCard,
@@ -271,7 +282,7 @@ export class Sections {
     this.cameAt = -Infinity; // When the sidebar last unfolded. As it does, all the room there is is given out at once.
     this.freeAt = null; // Since when there's room nobody has taken.
     this.whole = null; // How high the list is with the town under it, which the view measures: a room measured without it can be one draw old.
-    this.pipeline = new Pipeline(cx, persist, nameOf);
+    this.pipeline = new Pipeline(cx, persist, nameOf, () => this.cloud?.found ?? []);
     this.work = new Work(this.pipeline, this.log, persist);
     this.reviews = new Reviews(
       cx,
@@ -299,6 +310,7 @@ export class Sections {
         id: row.id,
         name: row.name,
         number: row.number ?? null,
+        repo: (row.number && row.repo) || null,
         icon: markOf(row),
         kind: kindOf(row),
         hue: isOn(row) ? "muted" : hueName(row),
@@ -338,13 +350,14 @@ export class Sections {
 
   // The lists of one line each, in order: the cloud's sessions, since they're agents too, the reviews, then the work, without what a
   // copy of this repo hides.
-  groups() {
+  // `whole` has the pull requests' too while there's none, for its line of the repos you put away.
+  groups(whole = false) {
     const { rows } = this.reviews,
       cloud = this.cloud.group();
     return [
       ...(cloud ? [cloud] : []),
       ...(rows.length ? [{ ...REVIEWS, tip: this.reviews.tip(), rows }] : []),
-      ...grouped(this.work.loose),
+      ...grouped(this.work.loose, whole && hiddenRepos().length ? "prs" : null),
     ].filter(({ id }) => !hides(id));
   }
   // Each section's rows are drawn through here, which notes what they are and how tall they come
@@ -365,18 +378,20 @@ export class Sections {
   // Work with no agent of its own here, like a pull request whose session has closed: a section for each kind, since
   // under the agents it read as more of them. Drawn once they are, since that's what says whose work is whose.
   inWork(t, width) {
-    return this.groups().flatMap(({ id, rows }) =>
+    return this.groups(true).flatMap(({ id, rows }) =>
       this.section(t, id, true, rows.length, () => {
         const fits = roomFor(rows, width),
           { shown, more } = this.cut(id, rows),
           needs = rows.filter(needsYou),
           first = [...needs, ...rows.filter((row) => !needs.includes(row))],
           over = gapsOver(first),
-          gaps = gapsOver(shown);
+          gaps = gapsOver(shown),
+          away = id === "prs" ? this.hiddenRow(t) : [];
         this.listed.set(id, {
           id,
           least: Math.max(MOST[id], needs.length),
           rows: first.map((row, i) => over[i] + tallOf(t, row)),
+          under: away.length * ROW,
         });
         return [
           ...shown.flatMap((row, i) => [
@@ -404,6 +419,7 @@ export class Sections {
             }),
           ]),
           ...(more ? [this.moreRow(t, id, more)] : []),
+          ...away,
         ];
       }),
     );
@@ -423,6 +439,7 @@ export class Sections {
       rows: [
         ...shown.flatMap((row, i) => [...(gaps[i] ? [kindGap(row)] : []), this.loosely(t, row, fits, width)]),
         ...(more ? [this.moreRow(t, id, more)] : []),
+        ...(id === "prs" ? this.hiddenRow(t) : []),
       ],
     };
   }
@@ -481,6 +498,26 @@ export class Sections {
     const id = `${section}-more`,
       key = `${section}.all`;
     this.motion = t.motion; // It knows when the pointer is on this.
+    return this.quietRow(t, id, says).on_click((_e, cx) => {
+      localStorage.setItem(key, localStorage.getItem(key) === allOf(section) ? "" : allOf(section));
+      asksFor("all of a section", cx);
+    });
+  }
+  // How many repos' pull requests are put away (shared/hidden-repos.js), a press from having each back.
+  hiddenRow(t) {
+    const { length } = hiddenRepos();
+    if (!length) return [];
+    // Its box is kept from the press, since a click doesn't say where it was.
+    return [
+      this.quietRow(t, "prs-hidden", length === 1 ? "1 hidden repo" : `${length} hidden repos`)
+        .on_mouse_down("left", (e) => {
+          this.hiddenAt = e.bounds;
+        })
+        .on_click(() => openHidden(this.hiddenAt)),
+    ];
+  }
+  // A line of words under a section's rows, which does something.
+  quietRow(t, id, says) {
     return h_flex()
       .id(id)
       .h(ROW)
@@ -493,10 +530,6 @@ export class Sections {
       .text_color(t.muted)
       .map(lights(t, id))
       .hover((s) => s.text_color(t.foreground))
-      .on_click((_e, cx) => {
-        localStorage.setItem(key, localStorage.getItem(key) === allOf(section) ? "" : allOf(section));
-        asksFor("all of a section", cx);
-      })
       .child(says);
   }
 
@@ -533,6 +566,7 @@ export class Sections {
       .map(lights(t, `work-${row.id}`))
       .when(isShown(row), (e) => e.bg(t.selected))
       .when(code, (e) => e.map(changeMenu(row, leaving)))
+      .when(Boolean(row.number && row.repo && !isReview(row)), (e) => e.map(pullMenu(row, leaving)))
       .on_click((_e, cx) => {
         this.cards.hide(cx);
         this.clicks.press(row, cx, goTo);
@@ -744,7 +778,7 @@ export class Sections {
         this.cards.redraw(cx);
         if (goes) this.within?.hide(cx);
       })
-      .map(failureMenu(t, failure, (cx) => this.cards.goes(cx)))
+      .map(failureMenu(t, failure, (cx) => this.cards.goes(cx), row.number ? row.repo : null))
       .child(
         h_flex()
           .h(ROW + 2)
@@ -1038,7 +1072,7 @@ export class Sections {
 
   /** @returns {{ name?: string, says?: string, tip?: string, rows?: { failure: object | null, name?: string, push?: any, asked?: number, at?: number }[] }} */
   saying(id) {
-    return this.groups().find((group) => group.id === id) ?? {};
+    return this.groups(true).find((group) => group.id === id) ?? {};
   }
   // What `id`'s rows come to while they're folded away (shared/folded-says.js).
   worth(id, { rows = [] }) {
@@ -1278,7 +1312,7 @@ export class Sections {
       lists = [...this.listed.values()],
       others = placed.reduce(
         (tall, { id, section }) => (id === `rows ${section}` ? tall - (this.heights.get(id) ?? ROW) : tall),
-        placed.at(-1)?.end ?? above,
+        lists.reduce((tall, { under = 0 }) => tall + under, placed.at(-1)?.end ?? above),
       ),
       takes = {
         town: lists.reduce((tall, list) => tall + leastTall(list), others),
