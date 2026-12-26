@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AWAY_MS, STAYS_MS, STILL_MS, divided, isThere, lineDay, looked, newestOf } from "./new-since.js";
+import { AWAY_MS, STILL_MS, divided, isThere, lineDay, looked, newestOf } from "./new-since.js";
 
 const T = new Date(2026, 11, 24, 10, 2).getTime(),
   MIN = 60_000;
@@ -18,10 +18,25 @@ test("a short break isn't leaving, so a line keeps its place and none turns up",
   assert.equal(looked({ ...was, line: T - 60 * MIN }, T + MIN, T).line, T - 60 * MIN);
 });
 
-test("it goes once you've had time to read it, never under the pointer", () => {
-  const was = { seen: T + STAYS_MS - 1000, visit: T, line: T - 60 * MIN };
-  assert.equal(looked(was, T + STAYS_MS, T).line, null);
-  assert.equal(looked(was, T + STAYS_MS, T, true).line, was.line);
+test("it stands all the while you're there, with what comes meanwhile over it", () => {
+  const left = new Date(2026, 11, 26, 2, 33).getTime(),
+    back = new Date(2026, 11, 26, 9, 31).getTime();
+  let was = looked({ seen: left, visit: left - MIN, line: null }, back, back - 60 * MIN);
+  assert.equal(was.line, left);
+  for (let now = back; now < back + 180 * MIN; now += MIN) was = looked(was, now, now);
+  assert.equal(was.line, left, "all morning");
+  const gone = was.seen;
+  assert.equal(looked(was, gone + AWAY_MS, gone + MIN).line, gone, "back again, it stands where you left");
+  assert.equal(looked(was, gone + AWAY_MS, gone).line, null, "and with nothing new there's none");
+});
+
+test("it never moves under the pointer, and does once that's off the list", () => {
+  const was = { seen: T, visit: T - MIN, line: T - 60 * MIN },
+    back = T + 40 * MIN,
+    held = looked(was, back, T + MIN, true);
+  assert.equal(held.line, was.line);
+  assert.equal(looked(held, back + MIN, T + MIN).line, T);
+  assert.equal(looked({ ...was, line: null }, back, T, true).seen, back, "with no line to move you're simply back");
 });
 
 test("a clock set back, or weeks away, starts over", () => {

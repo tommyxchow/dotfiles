@@ -1,13 +1,12 @@
 // What came to Activity since you last looked, for its line "New since 10:02am" in the sidebar and on its page. Looking is a visit: it
 // goes on while either list is in sight in a window you're using, and a break of AWAY_MS starts the next one. The line stands where the
-// last visit ended, and stays put for STAYS_MS, so nothing moves while you read. Then what's above it is old news too.
+// last visit ended for all of this one, with whatever comes meanwhile over it. It went 10 minutes into a visit until 12/26, which looked random.
 // Calls nothing of Herdr's, so Node can test it: the sidebar says what's in sight, and keeps it between starts.
 
 import { dayOf } from "./activity.js";
 
 // Long enough that a look at the browser, or a chat you type in, isn't being away.
 export const AWAY_MS = 15 * 60_000,
-  STAYS_MS = 10 * 60_000,
   // With no move of the pointer for this long nobody is reading.
   STILL_MS = 3 * 60_000,
   // For a file that's older than this, a line would stand under more than anyone reads.
@@ -18,12 +17,13 @@ export const isNews = ({ kind }) => kind !== "decided";
 export const newestOf = (entries) => entries.find(isNews)?.at ?? 0;
 
 // One look at `now` with something in sight. `was` is { seen, visit, line }: when you were last there, when this visit began, and
-// where its line stands, or null. `newest` is when the last news came, and `held` says the pointer is on the list, so no row may move.
+// where its line stands, or null. `newest` is when the last news came, and `held` says the pointer is on the list, so no row may move and
+// you count as back only once it's off it.
 export function looked(was, now, newest, held = false) {
   if (!was?.seen || now < was.seen || now - was.seen > OLD_MS) return { seen: now, visit: now, line: null };
-  if (now - was.seen >= AWAY_MS) return { seen: now, visit: now, line: newest > was.seen ? was.seen : null };
-  const over = was.line !== null && now - was.visit >= STAYS_MS && !held;
-  return { seen: now, visit: was.visit, line: over ? null : was.line };
+  if (now - was.seen < AWAY_MS) return { ...was, seen: now };
+  const line = newest > was.seen ? was.seen : null;
+  return held && line !== was.line ? was : { seen: now, visit: now, line };
 }
 
 // ---- the one in this window, which both lists share

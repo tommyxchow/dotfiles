@@ -228,6 +228,7 @@ export class ActivityPage {
     );
     this.wasOpen = new Set(); // The stories that have been open, by their row.
     this.visit = null; // Where the line over what you've seen stands while the page is up (new-since.js).
+    this.pointed = false; // Whether the pointer came onto the list and hasn't scrolled it since.
     this.wide = new Set(); // The places that show all their stories, each by its day.
     this.copy = new ChatCopy();
     this.kind = localStorage.getItem("activity.kind") || null;
@@ -761,15 +762,22 @@ export class ActivityPage {
     cx.notify();
   }
 
-  // Where the line stands. It's settled as the page opens and moves only once you've been away, so nothing you read moves.
+  // Where the line stands. It's settled as the page opens and moves only once you've been away, and then not under the pointer: it waits until
+  // that's off the list or scrolls it.
   lineAt() {
     if (!this.visit && this.log.ready && window()?.active) look(Date.now(), newestOf(this.log.entries));
     const { visit = null, line = null } = since() ?? {};
-    if (this.visit?.visit !== visit) this.visit = { visit, line };
+    if (this.visit?.visit !== visit && !(this.visit && this.pointed && this.visit.line !== line))
+      this.visit = { visit, line };
     return this.visit.line;
+  }
+  points(on, cx) {
+    this.pointed = on;
+    if (!on && this.visit && this.visit.visit !== since()?.visit) cx.notify();
   }
   left(cx) {
     this.visit = null;
+    this.pointed = false;
     if (this.calendar.dates.open) this.calendar.dates.setOpen(false, cx);
     this.views.leave(cx);
   }
@@ -1036,7 +1044,10 @@ export class ActivityPage {
     this.overnight(docs.shows, cx);
     this.bring(cx);
     this.waits.look(this.waiting() || this.coming(), cx);
-    if (this.calendar.view !== "day" && this.log.ready) return this.calendar.draw(t, layout, docs, cx);
+    if (this.calendar.view !== "day" && this.log.ready) {
+      this.pointed = false; // Nothing says it's off a list that's gone.
+      return this.calendar.draw(t, layout, docs, cx);
+    }
     const { left, column, tight, top, height } = layout,
       { all, many, more, kinds, kind, parts, way } = this.listed(),
       searching = Boolean(this.hits);
@@ -1203,7 +1214,9 @@ export class ActivityPage {
           .size_full()
           .overflow_y_scroll()
           .track_scroll(scroll)
+          .on_hover((on, cx) => this.points(on, cx))
           .on_scroll_wheel((_e, cx) => {
+            this.points(false, cx);
             this.anchor = this.aim = null;
             this.pieces.movedAt = Date.now();
             if (this.pieces.near(scroll.offset().y)) cx.notify();

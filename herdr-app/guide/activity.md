@@ -43,8 +43,9 @@ The day, the week and the month, what an entry says, and the charts. A page of [
   than the whole one. It's worked out from the entry, so nothing has to log a second title.
 - **Every row of Activity has its kind's icon**, in the sidebar too. An ordinary shipped row had a quiet dot there for an evening
   (259a), and I took it back on 12/24: it looked left out for no reason.
-- **"New since 10:02am"** in Activity and the sidebar's list is one rule, `shared/new-since.js`: when I last had either in view, how long I have to be
-  away for the line to come, and how long it stays once I'm back. What I decided myself is never news.
+- **"New since 10:02am"** in Activity and the sidebar's list is one rule, `shared/new-since.js`: when I last had either in view, and how long I have to be
+  away for the line to come. It then stands for as long as I'm there, with what comes meanwhile over it, and never moves a row under the pointer. It went by
+  itself 10 minutes into a visit until 12/26, which I took for a bug. What I decided myself is never news.
 
 ## Analytics
 

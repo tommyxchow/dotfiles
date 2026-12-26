@@ -10990,7 +10990,8 @@ test("a row under Unpushed says in words what it is, as many as fit whole, and i
   assert.match(card, /It isn't in a commit yet, so a push leaves it out and this PC has the only copy\./);
 });
 
-test("looking is kept about once a minute, and what comes while you're away has its line until you've been back a while", async () => {
+test("looking is kept about once a minute, and what comes while you're away has its line for as long as you're back", async () => {
+  globalThis.tcSince ??= { state: null, spot: "", moved: 0 };
   globalThis.tcSince.state = null;
   const { side, cx } = await activity([{ id: "a", minutes: 1 }], {
       window: { platform: "windows", visible: true, active: true },
@@ -11025,12 +11026,17 @@ test("looking is kept about once a minute, and what comes while you're away has 
     sections.log.entries = [{ id: "m", kind: "shipped", title: "Newer", at: back + 500 }, ...sections.log.entries];
     sections.lookAgain(cx, true, back + 500);
     assert.equal(sections.hasNews(), false, "nor does what comes while you look give it one");
+    stays(back, 40 * 60);
+    assert.equal(globalThis.tcSince.state.line, left, "it stands for as long as you're there");
+
+    const again = back + 80 * 60_000;
+    sections.log.entries = [{ id: "o", kind: "shipped", title: "Newest", at: again - 60_000 }, ...sections.log.entries];
     sections.cards.over.add("activity-n");
-    stays(back, 11 * 60);
+    stays(again, 10);
     assert.equal(globalThis.tcSince.state.line, left, "nothing moves under the pointer");
     sections.cards.over.clear();
-    stays(back + 11 * 60_000 + 2000, 0);
-    assert.equal(globalThis.tcSince.state.line, null);
+    stays(again + 12_000, 0);
+    assert.equal(globalThis.tcSince.state.line, back + 40 * 60_000, "and off it, it's where you left this time");
   } finally {
     localStorage.setItem = set;
     globalThis.tcSince.state = null;

@@ -1571,6 +1571,33 @@ test("on its page the line goes over what you've seen, stays while you read, and
   globalThis.tcSince.state = null;
 });
 
+test("on a page you come back to, the line waits until the pointer is off the list or scrolls it", async () => {
+  const at = noon(1, 1).getTime() + 30_000,
+    now = Date.now(),
+    comesBack = (visit, line) => (globalThis.tcSince.state = { seen: now, visit, line });
+  globalThis.tcSince ??= { state: null, spot: "", moved: 0 };
+  comesBack(now - 3, null);
+  const page = await open(SOME, { window: { platform: "macos", visible: true, active: true } });
+  page.docs.showPage("activity", page.cx);
+  const has = () => lines(page).join().includes("New since"),
+    list = () => page.at("activity-list").handlers;
+  try {
+    assert.equal(has(), false);
+    list().on_hover(true, page.cx);
+    comesBack(now - 2, at);
+    assert.equal(has(), false, "no row moves under the pointer");
+    list().on_hover(false, page.cx);
+    assert.equal(has(), true);
+    list().on_hover(true, page.cx);
+    comesBack(now - 1, null);
+    assert.equal(has(), true);
+    list().on_scroll_wheel({}, page.cx);
+    assert.equal(has(), false, "a scroll moves them anyway");
+  } finally {
+    globalThis.tcSince.state = null;
+  }
+});
+
 // ---- the day shown, and the one control over it
 
 const shown = (page) => text(page.at("activity-date-button")),
