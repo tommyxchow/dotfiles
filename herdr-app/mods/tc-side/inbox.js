@@ -291,7 +291,9 @@ const LIST = "inbox",
   PEEK = "answer-peek"; // The folded sidebar's cell, to its card.
 // The folds of all that waits, under the Inbox's own heading, and of what Decided opens.
 const ALL = "answer",
-  PAST = "decided";
+  PAST = "decided",
+  FEW = 3, // How many of what a line opens come in sight at least.
+  FOLDS = [ALL, PAST, READS_FOLD]; // What moves all that's under the Inbox.
 
 // Less than Herdr lets a draw go on.
 const DRAW_MS = 40;
@@ -934,9 +936,9 @@ export class Inbox {
           (ask) =>
             this.answering.opened === idOf(group, ask) ||
             (!sent.has(ask) &&
-              (this.asides || !aside.has(ask)) &&
+              (this.isOut("aside", this.asides) || !aside.has(ask)) &&
               // An answer that still waits for its Send is never folded away.
-              (this.lives || !live.has(ask) || this.answering.waiting(group).includes(ask))),
+              (this.isOut("live", this.lives) || !live.has(ask) || this.answering.waiting(group).includes(ask))),
         ),
       }))
       .filter((group) => group.asks.length);
@@ -1002,6 +1004,25 @@ export class Inbox {
     this.cards.reset();
     this.changes(group, ask, cx);
     cx.notify();
+  }
+  // Whether what one of the list's own lines opens is in it: also while it still closes.
+  isOut(line, open) {
+    return open || Boolean(this.moves?.folds.has(this.under(line)));
+  }
+  under(line, list = this.list) {
+    return `${list}-under-${line}`;
+  }
+  // As a press opens or closes what's under one of them. The line stays where it is: they get the room there is under it, and only with next to
+  // none does the list go up, by the first few of them.
+  foldsUnder(line, open, cx, first = line) {
+    const under = this.under(line),
+      isList = this.list === LIST,
+      scroll = isList ? this.scroll : this.card.rows.scroll,
+      room = isList ? this.most().own - HEAD_PX : (scroll.viewport_size()?.height ?? 0),
+      ends = this.tall(this.laid.slice(0, this.laid.findIndex(({ id }) => id === first) + 1)) - scroll.offset().y;
+    this.moves?.rooms.set(under, Math.max(room - ends, Math.min(FEW * TWO_LINES, room - LINE_PX - 2 * 6)));
+    this.moves?.fold(under, open, cx, open ? null : this.tall(this.laid.filter((row) => row.under === under)));
+    if (open) this.reveal = { first, under };
   }
   opensLives(open) {
     this.livesPressed ||= open && !this.lives;
@@ -1500,7 +1521,10 @@ export class Inbox {
     if (this.persist && !this.folding() && this.split.inbox !== this.need()) this.fitSoon(cx);
   }
   folding() {
-    return [ALL, PAST, READS_FOLD].some((id) => this.motion?.folds.has(id));
+    const { folds } = this.motion ?? {};
+    return (
+      Boolean(folds?.size) && [...folds.keys()].some((id) => FOLDS.includes(id) || id.startsWith(`${LIST}-under-`))
+    );
   }
   // After rows changed size, once for all that did in one draw. Only what that divides is drawn again.
   fitSoon(cx) {
@@ -1564,8 +1588,8 @@ export class Inbox {
   // Each row is drawn through here, which notes what it is and how tall it comes out. Herdr says a size
   // only when it changes, by the element's own id, so `id` has to change exactly when that one does: a
   // question HQ reworded, noted under its words, had no height and was cut off after its first line.
-  lay(id, el, { margin = 0, past = false, rests = false, line = false, goes = false } = {}) {
-    this.laid.push({ id, margin, past, rests, line, goes });
+  lay(id, el, { margin = 0, past = false, rests = false, line = false, goes = false, under = null } = {}) {
+    this.laid.push({ id, margin, past, rests, line, goes, under });
     const { heights } = this;
     return el.on_size_change((size, cx) => {
       const high = size.height / (settings().zoom ?? 1),
@@ -1601,15 +1625,26 @@ export class Inbox {
   scrollTo(cx, scroll = this.scroll) {
     const { laid, opening } = this,
       find = (id) => laid.findIndex((row) => row.id === id),
-      last = find(this.reveal?.last),
-      at = find(this.reveal?.last ? this.reveal.first : this.reveal),
+      { under } = this.reveal ?? {},
+      at = find(under ? this.reveal.first : this.reveal),
       starts = this.tall(laid.slice(0, at)),
       ends = this.tall(laid.slice(0, at + 1)),
       shutsOver = laid.slice(0, Math.max(0, at)).some(({ id }) => id === opening?.row);
     this.reveal = this.opening = null;
     if (at < 0) return;
-    if (last >= 0) scroll.scroll_to_item(last); // As much of a group as there's room for.
-    else scroll.scroll_to_item(at);
+    // What a line opens has it stay where it is, and the list only follows their end where there's no room under it, as they come.
+    if (under) {
+      const { moves } = this,
+        follow = (cx) => {
+          const box = this.laid.findIndex((row) => row.under === under);
+          if (box < 0) return;
+          scroll.scroll_to_item(moves?.folds.has(under) ? box : at);
+          if (moves?.lasts(under)) cx.timer.after(NEXT, follow);
+        };
+      cx.timer.after(NEXT, follow);
+      return;
+    }
+    scroll.scroll_to_item(at);
     // A request runs after layout, and only the last one made before it.
     cx.timer.after(50, (cx) => {
       if (opening?.moves) {
@@ -2236,7 +2271,7 @@ export class Inbox {
     this.heights = all ? this.card.heights : this.sizes; // The card's rows wrap at its own width.
     // This computer's first, then the newest, so a name two sessions share goes to the likelier one.
     this.sessions = this.agents();
-    const list = all ? CARD_LIST : LIST,
+    const list = (this.list = all ? CARD_LIST : LIST),
       motion = motionOf(t);
     this.moves = motion; // For a press, which moves what was drawn last.
     const answers = this.answers();
@@ -2264,7 +2299,10 @@ export class Inbox {
         }),
       ),
       are = (what) => asks.filter(({ rests = null }) => rests === what);
-    this.pickItems = pickItems(this.pickRows(shown), this.picks.open);
+    const { open: opened } = this.picks,
+      underLine = ({ rests, under }) => (rests === "pick" ? (under ?? null) : (rests ?? null)),
+      isOpen = { live: this.lives, aside: this.asides };
+    this.pickItems = pickItems(this.pickRows(shown), { has: (key) => this.isOut(key, opened.has(key)) });
     const items = this.asHeld(
       here(
         [
@@ -2281,7 +2319,11 @@ export class Inbox {
           // What waits on nobody, under a line of its own.
           ...are("live"),
           ...are("aside"),
-          ...(this.asides ? later : []).map((request) => ({ key: requestKey(request), request, rests: "aside" })),
+          ...(this.isOut("aside", this.asides) ? later : []).map((request) => ({
+            key: requestKey(request),
+            request,
+            rests: "aside",
+          })),
         ],
         place,
       ),
@@ -2307,6 +2349,11 @@ export class Inbox {
             done: (item) => this.isSettled(item),
             held,
             seen: SEEN_IN_A_ROW,
+            // Closed with their line, they've gone with it.
+            stays: (item) => {
+              const line = underLine(item);
+              return Boolean(line) && !(isOpen[line] ?? opened.has(line)) && !this.isSettled(item);
+            },
             // What you press for is just there, like what's under a line you open and another project's.
             comes: !loading() && isSame && (({ rests }) => !rests),
             // HQ or its doc wrote it another way, and it stays where it is.
@@ -2387,59 +2434,71 @@ export class Inbox {
     if (!hasLives) this.livesCount = 0;
     // Closed, it stands where its rows would.
     const livesAt = firstLive >= 0 ? firstLive : firstAside >= 0 ? firstAside : drawn.length;
-    return [
-      ...(all ? missed : []),
-      ...drawn.flatMap(({ item, open, done }, i) => {
+    const lines = (draw) => ({ under: null, open: true, draw: () => [draw()] }),
+      listed = drawn.flatMap(({ item, open, done }, i) => {
         const { agent, group, ask, request, talk, doc } = item,
           rests = Boolean(item.rests),
           apart = (i === firstDoc || i === firstPick) && i > 0;
-        const over = [...(hasLives && i === livesAt ? [liveLine()] : []), ...(i === firstAside ? [asideLine()] : [])];
-        const its = folds(
-          item.key,
-          open,
-          () => {
-            // What one that waits for its draw keeps free, so what's under it stays put. An open question's height has its choices too.
-            const tall = this.heights.get(item.key);
-            const isOpen = ask ? this.answering.opened === idOf(group, ask) : request && this.todo === request.number;
-            this.standing = tall && !isOpen ? tall - (apart ? APART : 0) : null;
-            const its = () =>
-              item.rests === "pick"
-                ? this.pickedRow(t, item, room).when(apart, (el) => el.mt(APART))
-                : agent
-                  ? this.stoppedRow(t, agent, done)
-                  : ask
-                    ? this.question(
-                        t,
-                        group,
-                        ask,
-                        room,
-                        done && item.answer,
-                        item.gone,
-                        item.rests === "aside" && !done,
-                      )
-                    : request
-                      ? requestRow(this, t, request, room - this.lead + ICON + 2, {
-                          done,
-                          gone: item.gone,
-                          leaves: !open,
-                          check: request.check,
-                          away: item.rests === "aside" && !done,
-                        })
-                      : talk
-                        ? this.comments(t, talk, room, done)
-                        : this.doc(t, doc, now, apart, room - this.lead + ICON + 2, done);
-            try {
-              const el = its();
-              this.notShown.delete(item.key);
-              return el;
-            } catch (e) {
-              return this.cantShow(t, item, e);
-            }
-          },
-          { margin: apart ? APART : 0, rests, line: rests, goes: !open },
-        );
-        return [...over, ...its];
-      }),
+        const over = [
+          ...(hasLives && i === livesAt ? [lines(liveLine)] : []),
+          ...(i === firstAside ? [lines(asideLine)] : []),
+        ];
+        // An answer that waits for its Send, and one that shows its check, stay as their line closes.
+        const line = underLine(item),
+          isShut = Boolean(line) && !(isOpen[line] ?? opened.has(line)),
+          isKept =
+            isShut && (done || Boolean(ask && answers.groups.some((one) => this.answering.waiting(one).includes(ask)))),
+          under = line && !isKept ? this.under(line, list) : null;
+        const its = () =>
+          folds(
+            item.key,
+            open,
+            () => {
+              // What one that waits for its draw keeps free, so what's under it stays put. An open question's height has its choices too.
+              const tall = this.heights.get(item.key);
+              const isOpen = ask ? this.answering.opened === idOf(group, ask) : request && this.todo === request.number;
+              this.standing = tall && !isOpen ? tall - (apart ? APART : 0) : null;
+              const its = () =>
+                item.rests === "pick"
+                  ? this.pickedRow(t, item, room).when(apart, (el) => el.mt(APART))
+                  : agent
+                    ? this.stoppedRow(t, agent, done)
+                    : ask
+                      ? this.question(
+                          t,
+                          group,
+                          ask,
+                          room,
+                          done && item.answer,
+                          item.gone,
+                          item.rests === "aside" && !done,
+                        )
+                      : request
+                        ? requestRow(this, t, request, room - this.lead + ICON + 2, {
+                            done,
+                            gone: item.gone,
+                            leaves: !open,
+                            check: request.check,
+                            away: item.rests === "aside" && !done,
+                          })
+                        : talk
+                          ? this.comments(t, talk, room, done)
+                          : this.doc(t, doc, now, apart, room - this.lead + ICON + 2, done);
+              try {
+                const el = its();
+                this.notShown.delete(item.key);
+                return el;
+              } catch (e) {
+                return this.cantShow(t, item, e);
+              }
+            },
+            { margin: apart ? APART : 0, rests, line: rests, goes: !open || Boolean(under && isShut), under },
+          );
+        return [...over, { under, open: !isShut, draw: its }];
+      });
+    return [
+      ...(all ? missed : []),
+      ...(motion ? motion.underLines(listed) : listed.flatMap(({ draw }) => draw())),
       ...(hasLives && livesAt === drawn.length ? [liveLine()] : []),
       ...(put && firstAside < 0 ? [asideLine()] : []),
       ...late.map((one, i) =>
@@ -2924,7 +2983,8 @@ export class Inbox {
       free = room - 2 * GAP - ARROW_PX - (all ? all.px + GAP : 0),
       tour = this.tour(t, groups, open, free),
       left = free - (tour ? tour.px + GAP : 0) - 2 * SEND_X;
-    return [tour?.el, this.recommendAll(t, groups, open, left, Boolean(all || tour)), all?.el].filter(Boolean);
+    // The one that comes as you pick is first, so the others stay where they are.
+    return [all?.el, tour?.el, this.recommendAll(t, groups, open, left, Boolean(all || tour))].filter(Boolean);
   }
   // The way through a long list: one press, and each question comes up by itself in Docs (shared/tour.js).
   tour(t, groups, open, room) {
@@ -2938,17 +2998,28 @@ export class Inbox {
       (words) => !twoLines(`${TITLE} ${open} ${words}`, TEXT, room).rest,
     );
     if (!label) return null;
+    // As wide for any number of two digits, so one more or less moves nothing.
+    const px =
+      Math.ceil(
+        textPx(
+          label.replace(/\d+/, (n) => "0".repeat(Math.max(2, n.length))),
+          TEXT,
+        ),
+      ) +
+      2 * SEND_X;
     return {
-      px: textPx(label, TEXT) + 2 * SEND_X,
+      px,
       el: this.headButton(t, "go-through", label, () => {
         this.sharesAhead();
         openTour();
-      }).map(
-        tipOn(t, "go-through", {
-          title: "One question at a time",
-          lesson: { name: "go-through", under: "Quick ones first" },
-        }),
-      ),
+      })
+        .w(px)
+        .map(
+          tipOn(t, "go-through", {
+            title: "One question at a time",
+            lesson: { name: "go-through", under: "Quick ones first" },
+          }),
+        ),
     };
   }
   // A press in the heading that doesn't fold it. It has a button's fill, since as words alone it read as a label, and is as tall as Send there.
@@ -4732,16 +4803,11 @@ export class Inbox {
   }
   // Over the choices that are live already, which are last, since nothing waits on them.
   pickedRow(t, { pick, many }, room) {
-    const at = { lead: this.lead, high: LINE_PX, still: this.narrow, over: this.spins.map(({ key }) => key) };
+    const at = { lead: this.lead, high: LINE_PX, over: this.spins.map(({ key }) => key) };
     if (many)
       return manyRow(t, many, this.picks.open.has(many.key), at, (cx) => {
-        const opened = opensLine(this.picks.open, many.key);
+        this.foldsUnder(many.key, opensLine(this.picks.open, many.key), cx);
         this.picks.keep();
-        if (opened) {
-          const items = pickItems(this.picks.shown, this.picks.open),
-            first = items.findIndex(({ key }) => key === many.key);
-          this.reveal = { first: many.key, last: items[first + many.count].key };
-        }
         cx.notify();
       });
     return pickRow(
@@ -4774,9 +4840,9 @@ export class Inbox {
           (item) => this.projectOf(item),
         );
       this.opensLives(!this.lives);
-      if (this.lives && its.length) this.reveal = { first: "live-now", last: its.at(-1).key };
+      this.foldsUnder("live", this.lives, cx, "live-now");
       // One that's open closes with them.
-      else if (!this.lives && its.some(({ id }) => id === this.answering.opened)) {
+      if (!this.lives && its.some(({ id }) => id === this.answering.opened)) {
         this.shuts(cx);
         this.answering.opened = null;
       }
@@ -4793,18 +4859,7 @@ export class Inbox {
       foldArrow(t, "set-aside-arrow", this.asides),
     ).on_click((_e, cx) => {
       this.asides = !this.asides;
-      const { groups, aside, away } = this.answers(),
-        its = here(
-          [
-            ...groups.flatMap((group) =>
-              group.asks.filter((ask) => aside.has(ask)).map((ask) => ({ key: rowOf(group, ask), ask })),
-            ),
-            ...away.map((request) => ({ key: requestKey(request), request })),
-          ],
-          (item) => this.projectOf(item),
-        );
-      // Its line is often the list's last, with no room under it.
-      if (this.asides && its.length) this.reveal = { first: "set-aside", last: its.at(-1).key };
+      this.foldsUnder("aside", this.asides, cx, "set-aside");
       cx.notify();
     });
   }

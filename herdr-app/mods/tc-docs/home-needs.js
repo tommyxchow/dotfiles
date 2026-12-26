@@ -661,10 +661,14 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
     at = { lead: 14, gap: 10, px: REACH, high: 20, room: room - 24 - 20, over: rings?.on.map(({ key }) => key) }, // In the columns of what's under "Your requests".
     grouped = (own.picks = asGrouped(picks, own.picks ?? [], rest.resting)),
     isHeld = asGrouped(picks, [], false).some(({ on }, i) => on !== grouped[i].on),
-    rows = motion.leaving(PICKS, pickItems(grouped, own.picksOpen), cx, {
+    underOf = (line) => (line ? `${PICKS}-under-${line}` : null),
+    isShut = (line) => Boolean(line) && !own.picksOpen.has(line),
+    // Those under a line you closed are there until they've folded.
+    has = (line) => !isShut(line) || motion.folds.has(underOf(line)),
+    rows = motion.leaving(PICKS, pickItems(grouped, { has }), cx, {
       done: () => false,
-      // Those under a line you closed go at once, since that was your press.
-      held: ({ many, under }) => (many || (under && !own.picksOpen.has(under)) ? 0 : rest.held()),
+      stays: ({ under }) => isShut(under),
+      held: ({ many }) => (many ? 0 : rest.held()),
       all: true,
     });
   if (isHeld) rest.waits = true; // Drawn again once the pointer goes.
@@ -676,22 +680,27 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
       .mx(-REACH)
       .pt(8)
       .children(
-        rows.flatMap(({ item: { key, pick, many }, open }) =>
-          motion.folded(`${PICKS}-${key}`, open, () => [
-            lay(
-              key,
-              many
-                ? manyRow(t, many, own.picksOpen.has(many.key), at, (cx) => {
-                    opensLine(own.picksOpen, many.key);
-                    cx.notify();
-                  })
-                : pickRow(t, pick, at, {
-                    doc: () => openDoc(pick.path, { id: pick.id, key: pick.question }),
-                    change: () => tell(CHANGE, { row: pick.row, at: Date.now() }),
-                  }),
-              (many ?? pick).turns ? [{ key, mid: 16, left: pick ? 0 : null }] : [],
-            ),
-          ]),
+        motion.underLines(
+          rows.map(({ item: { key, pick, many, under }, open }) => ({
+            under: underOf(under),
+            open: !isShut(under),
+            draw: () =>
+              motion.folded(`${PICKS}-${key}`, open, () => [
+                lay(
+                  key,
+                  many
+                    ? manyRow(t, many, own.picksOpen.has(many.key), at, (cx) => {
+                        motion.fold(underOf(many.key), opensLine(own.picksOpen, many.key), cx);
+                        cx.notify();
+                      })
+                    : pickRow(t, pick, at, {
+                        doc: () => openDoc(pick.path, { id: pick.id, key: pick.question }),
+                        change: () => tell(CHANGE, { row: pick.row, at: Date.now() }),
+                      }),
+                  (many ?? pick).turns ? [{ key, mid: 16, left: pick ? 0 : null }] : [],
+                ),
+              ]),
+          })),
         ),
       ),
   ];

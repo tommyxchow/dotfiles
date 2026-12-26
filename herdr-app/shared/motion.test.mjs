@@ -445,3 +445,18 @@ test("what stands around a place that moves asks for no draw at each step of it"
   p.grows(true, 43);
   assert.equal(asked, 1, "its own height does");
 });
+
+test("what's under a line of a list opens and closes as one, and what has to stay as it closes does", () => {
+  const m = moving(),
+    row = (id, under = null, open = true) => ({ under, open, draw: () => [div().id(id)] }),
+    ids = (rows) => {
+      m.on();
+      return findAll(div().children(m.motion.underLines(rows)), ({ elementId }) => elementId).map((el) => el.elementId);
+    };
+  const all = (open) => [row("line"), row("a", "u", open), row("kept"), row("b", "u", open), row("last")];
+  assert.deepEqual(ids(all(true)), ["line", "a", "kept", "b", "last"], "at rest they're rows of the list itself");
+  m.motion.fold("u", false, m.cx, 40);
+  assert.deepEqual(ids(all(false)), ["line", "u-fold", "u-folded", "a", "kept", "last"]);
+  m.motion.folds.delete("u");
+  assert.deepEqual(ids(all(false)), ["line", "kept", "last"]);
+});

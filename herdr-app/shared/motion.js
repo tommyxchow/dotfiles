@@ -1146,6 +1146,24 @@ export class Motion {
     return this.folds.has(id) ? this.folded(id, open, rows) : open ? rows() : [];
   }
 
+  // The rows of a list of `leaving` with lines in it that open and close those under them: `rows` in order, each { under, open, draw } with the
+  // fold it's in, or null for one that's there either way. Those under one line go as one, as a section's do. Until they've closed the list
+  // still has to have them (`folds.has`), and then they're gone at once, which `stays` says to `leaving`.
+  underLines(rows) {
+    const had = new Set(),
+      out = [];
+    for (let from = 0, to = 0; from < rows.length; from = to) {
+      const { under, open } = rows[from];
+      while (to < rows.length && rows[to].under === under) to++;
+      const all = rows.slice(from, to),
+        draws = () => all.flatMap(({ draw }) => draw());
+      // One that's apart from the rest of them, by a row that has to stay, has no fold of its own.
+      out.push(...(!under || had.has(under) ? (!under || open ? draws() : []) : this.spread(under, open, draws)));
+      had.add(under);
+    }
+    return out;
+  }
+
   // The rows of a section, in a list to spread among its siblings: none while it's closed. `rows` is
   // called only when they show. The space above the first one folds with them, so draw this in a parent
   // with no gap of its own, or the last of a close would jump by it. `hang` is { left, right, width } for rows with
