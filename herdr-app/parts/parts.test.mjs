@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { focus_handle, host, loadMod, nested, theme } from "../test/fake-host.mjs";
+import { focus_handle, host, loadMod, nested, text, theme } from "../test/fake-host.mjs";
 import { DRAWS_FOR, drawnTwice, still } from "../kitchen-sink.mjs";
 import { decodePng, encodePng } from "../settle.mjs";
 import {
@@ -165,6 +165,7 @@ test("each part in the kitchen sink draws, in each state its code has", async ()
     new: (View) => new View(),
   };
   const failed = [],
+    blank = [],
     loose = [],
     drawn = [];
   for (const { id, parts } of SECTIONS)
@@ -181,9 +182,10 @@ test("each part in the kitchen sink draws, in each state its code has", async ()
         motion.drawing(cx, () => {
           const t = dress(motion.on(theme(), cx));
           const cells = draw(t, v, cx);
-          for (const [, el] of cells) {
+          for (const [says, el] of cells) {
             const one = typeof el === "function" ? el() : el;
             assert.ok(one);
+            if (id === "home" && !text(one).trim()) blank.push(`${name}: ${says}`); // Home draws nothing until it's told what's there.
             loose.push(...looseIn(one).map((words) => `${id}: ${name}: ${words}`));
           }
           drawn.push({ name, not, code: `${draw} ${make}`, captions: cells.map(([says]) => says) });
@@ -192,7 +194,7 @@ test("each part in the kitchen sink draws, in each state its code has", async ()
         failed.push(`${id}: ${name}: ${error.message}`);
       }
     }
-  assert.deepEqual(failed, []);
+  assert.deepEqual([failed, blank], [[], []]);
   assert.deepEqual([...new Set(loose)], [], LOOSE);
   const missing = all.flatMap(({ name, code }) => {
     const on = drawn.filter((part) => new RegExp(`\\b${name}\\b`).test(part.code));
