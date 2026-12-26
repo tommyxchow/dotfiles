@@ -188,6 +188,9 @@ const isGlow = ({ kind, says }) => kind === "icon" && /\/(light-\w+-\w+|bead)\.s
   // An animal bigger than the words' own stands on a line of its own, as the hills behind the steps do.
   isScene = ({ says }) => /\/(animal-[a-z]+-[a-z]+|steps-[a-z]+)\.svg$/.test(says);
 
+// The hills behind the steps, in front of which a step has its name.
+const isFar = ({ says }) => /\/steps-far\.svg$/.test(says);
+
 // A doc's code, and its colors: the same words laid over it, each line set in by spaces. So much of that mixes that there it can come out as
 // anything, and nothing over it is told.
 const isCode = ({ prose, says }) => (prose && says.startsWith("```")) || /^\s\s/.test(says);
@@ -199,7 +202,7 @@ export function overlaps(pairs) {
       ({ a, b, px }) =>
         px >= OVER_PX &&
         [a, b].some(({ kind }) => kind === "words") &&
-        ![a, b].some((one) => isGlow(one) || one.kind === "picture"),
+        ![a, b].some((one) => isGlow(one) || isFar(one) || one.kind === "picture"),
     )
     .filter(({ a, b }) => !(a.page && a.floats !== b.floats))
     .map(({ a, b }) => ({ part: a.part, says: `“${short(a.says)}” and “${short(b.says)}” are over each other` }));

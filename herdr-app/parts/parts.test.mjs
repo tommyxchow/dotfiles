@@ -777,13 +777,19 @@ test("words under what floats over a page aren't over each other, nor is code in
   assert.equal(pair({ page: true, floats: 7 }, { page: true, floats: null }), 0);
   assert.equal(pair({ page: true, floats: 7 }, { page: true, floats: 7 }), 1, "both in one menu");
   assert.equal(pair({ floats: 7 }, { floats: null }), 1, "a part floats over nothing");
+  const over = (says) => pair({ kind: "icon", says: `mods/tc-docs/${says}.svg` }, {});
+  assert.deepEqual([over("steps-far"), over("check")], [0, 1], "a step's name is in front of the hills");
   assert.equal(pair({ prose: true, says: "It waits." }, { says: "11:10pm" }), 1, "a time that runs into a doc's words");
   const block = (says) => [
     leaf(0, "words", says, [[2, 4, 40, 10]], { prose: true }),
     leaf(1, "words", "const", [[39, 4, 12, 10]]),
   ];
-  const over = (leaves) => overlaps(ink(lit(60, 20, leaves), leaves)).length;
-  assert.deepEqual([over(block("```\nconst to = 2;\n```")), over(block("It waits."))], [0, 1], "code in its colors");
+  const overIn = (leaves) => overlaps(ink(lit(60, 20, leaves), leaves)).length;
+  assert.deepEqual(
+    [overIn(block("```\nconst to = 2;\n```")), overIn(block("It waits."))],
+    [0, 1],
+    "code in its colors",
+  );
 });
 
 test("an icon a few far pixels were taken for is measured without them", () => {
