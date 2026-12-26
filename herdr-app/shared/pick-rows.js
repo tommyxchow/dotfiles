@@ -211,7 +211,7 @@ export const manyRow = (t, many, open, { lead, gap = 6, size = TEXT, high, px = 
     .cursor_pointer()
     .text_size(size)
     .text_color(t.muted)
-    .hover((s) => s.bg(t.hover))
+    .map(lights(t, many.key))
     .on_click((_e, cx) => press(cx))
     .child(
       h_flex()

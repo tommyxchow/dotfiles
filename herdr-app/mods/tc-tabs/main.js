@@ -1067,6 +1067,7 @@ export default class Tabs extends View {
                   .rounded(lookOf(t).corner)
                   .text_color(t.muted)
                   .hover((s) => s.bg(t.hover).text_color(t.foreground))
+                  .active((s) => s.bg(t.pressed))
                   .focus((s) => s.bg(t.selected))
                   .accessibility_label("Show sidebar")
                   .on_mouse_down("left", (_e, cx) => this.down(cx))
