@@ -17,11 +17,15 @@ async function writing(place, panel, before = null, more = {}) {
     { by, kept } = await begins(it, { calm: true, home: panel === "docs", ...more }),
     its = by[panel],
     own = () => by.about(place, its).find(({ id, on }) => on.on_click && id.startsWith("own-")),
+    // On a slow computer what's read in can come after the step that waits for it, and its clock is a real one, which the window's isn't.
+    waits = async () => {
+      await new Promise((done) => setTimeout(done, 15));
+      await it.pass(100);
+    },
     opens = async () => {
       const row = () => by.about(place, its).find(({ id, on }) => on.on_click && by.ROWS.test(id));
-      // On a slow computer what's read in can come after the step that waits for it.
-      for (let n = 0; n < 20 && !own() && !row(); n++) await it.pass(100);
-      if (!own() && (await it.press(row()))) for (let n = 0; n < 20 && !own(); n++) await it.pass(100);
+      for (let n = 0; n < 20 && !own() && !row(); n++) await waits();
+      if (!own() && (await it.press(row()))) for (let n = 0; n < 20 && !own(); n++) await waits();
       await it.pass(400);
     },
     types = async (word) => {
@@ -30,7 +34,8 @@ async function writing(place, panel, before = null, more = {}) {
       await it.pass(40);
       let box = await it.type(word); // Null, with nothing typed, until the keyboard is in it.
       for (let n = 0; n < 20 && !box; n++) {
-        await it.pass(100);
+        await waits();
+        if (n % 5 === 4) await it.press(own()); // The press can have come before the box could be pressed.
         box = await it.type(word);
       }
       assert.ok(box, `${place} has a box to type in`);
