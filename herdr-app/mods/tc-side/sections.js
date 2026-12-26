@@ -14,6 +14,7 @@ import {
   HEADING_TOP,
   SECTION_END,
   INDENT_PX,
+  iconFirst,
   SIDES_PX,
   dayHeading,
   goTo,
@@ -572,10 +573,11 @@ export class Sections {
         if (!row.url && !this.clicks.says(row.id)) this.within?.hide(cx);
       })
       .child(
-        svg(markOf(row))
-          .size(ICON)
-          .flex_none()
-          .text_color(isReview(row) ? t.muted : hueOf(t, row)),
+        iconFirst(
+          svg(markOf(row))
+            .size(ICON)
+            .text_color(isReview(row) ? t.muted : hueOf(t, row)),
+        ),
       )
       .child(nameWords(t, (!clicked && plain) || row.name, loud, row.id).flex_1())
       // Where there's no room for it, the mark's color and the card say it, and only what a click did takes the name's.
@@ -738,12 +740,7 @@ export class Sections {
           .h(high)
           .gap(GAP)
           .items_center()
-          .child(
-            div()
-              .flex_none()
-              .when(isIdle, (e) => e.opacity(IDLE))
-              .child(cloudMark(t, row, this.cards.moving(id))),
-          )
+          .child(iconFirst(cloudMark(t, row, this.cards.moving(id))).when(isIdle, (e) => e.opacity(IDLE)))
           .child(
             h_flex()
               .flex_1()
@@ -826,10 +823,11 @@ export class Sections {
           .gap(GAP)
           .items_center()
           .child(
-            svg(markOf(row))
-              .size(ICON)
-              .flex_none()
-              .text_color(has.on ? t.muted : hueOf(t, row)),
+            iconFirst(
+              svg(markOf(row))
+                .size(ICON)
+                .text_color(has.on ? t.muted : hueOf(t, row)),
+            ),
           )
           .child(nameWords(t, row.name, !has.on, id).flex_1())
           .children(does)
@@ -1518,14 +1516,15 @@ export class Sections {
           }),
         )
         .child(
-          h_flex()
-            .relative()
-            .h_full()
-            .w(ICON)
-            .flex_none()
-            .items_center()
-            .children(joint(t, { last, top: (ROW - ICON) / 2 }))
-            .child(kindIcon(t, kind)),
+          iconFirst(
+            h_flex()
+              .relative()
+              .h_full()
+              .w(ICON)
+              .items_center()
+              .children(joint(t, { last, top: (ROW - ICON) / 2 }))
+              .child(kindIcon(t, kind)),
+          ).h_full(),
         )
         // The count goes with the title, whose it is, and stands off from the time: a title that's cut fills its place, so only
         // the two gaps say which of them it belongs to. The time is only as wide as it is, so a cut title ends right before it.

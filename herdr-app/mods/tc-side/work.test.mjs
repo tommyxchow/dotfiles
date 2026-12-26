@@ -2225,6 +2225,23 @@ const pullRows = (one) =>
     text(row),
   ]);
 
+test("a row's icon and the gap after it are one box, so its name starts where the heading's words do at 125% too", async () => {
+  const { side, cx } = await sidebar({
+      localStorageMore: { "prs.all": "true" },
+      prs: pulls(["fix(chat): keep trying"], ["build: check first", "draft", "failed"]),
+    }),
+    rows = [
+      ...findAll(side.render(cx), (n) => /^work-row-/.test(n.elementId ?? "")),
+      ...findAll(side.render(cx), (n) => /^agent-(?!icon)/.test(n.elementId ?? "")),
+    ];
+  assert.ok(rows.length > 2);
+  for (const one of rows) {
+    if (!icons(one).length) continue; // A program we have no mark for.
+    const [box] = findAll(one, (n) => style(n, "mr") !== undefined && icons(n).length === 1);
+    assert.deepEqual([style(box, "w"), style(box, "mr")], [22, -8], one.elementId);
+  }
+});
+
 test("the mark in front of a pull request says what kind of change it is, what needs you comes first and the rest go by kind, and drafts say it once", async () => {
   const { side, cx, row, restOn } = await sidebar({
     localStorageMore: { "prs.all": "true" },
