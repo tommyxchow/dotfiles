@@ -198,6 +198,33 @@ test("nobody is left out and no name is cut or on another, with one or forty of 
     }
 });
 
+test("the sign of the first one at a step is clear of what the step is known by, whichever animal it is and however close they stand", async () => {
+  const { ANIMALS } = await import("../../shared/animals.js"),
+    { signAt } = await import("../../shared/figure.js"),
+    { WALKER } = await loadMod("tc-docs/home-style.js"),
+    near = [];
+  for (const now of ["plan", "build", "review", "uat", "shipped"])
+    for (const wears of [...Object.keys(ANIMALS), null])
+      for (const n of [1, 2, 5, 9, 12])
+        for (const room of [420, 560, 666, 700, 838]) {
+          const all = Array.from({ length: n }, (_, i) =>
+              agent(`${NAMES[i % NAMES.length]} ${i}`, "blocked", {
+                ...at(i ? ["plan", "build", "review", "uat"][i % 4] : now),
+                wears,
+              }),
+            ),
+            { places, titles } = laidIn(standsAt(all), room, lineOf(), 60);
+          for (const { id, x, all } of titles) {
+            if (!all.length || !MARKS[id] || MARKS[id].isWater) continue;
+            const first = places.find(({ agent }) => agent === all[0]),
+              sign = first.x + (first.w - WALKER.size) / 2 + signAt(wears && { animal: wears }, true);
+            if (sign < x + MARKS[id].wide + 2)
+              near.push(`${wears} at ${id}, ${n} in ${room}px: ${sign - x - MARKS[id].wide}px`);
+          }
+        }
+  assert.deepEqual(near.slice(0, 8), [], `${near.length} in all`);
+});
+
 test("eleven on half of my screen have every name on one line, since what's spare goes to the longest first", () => {
   const all = [
     ["Gift cards", "plan"],
