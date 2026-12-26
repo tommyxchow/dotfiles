@@ -804,6 +804,7 @@ update of Herdr.
 - **Herdr's types come from the Herdr that's installed**, written again each time, into `herdr-app/types/`, which git ignores. With none installed it's the
   newest release, on Linux only. Where that one finds errors and is newer than `cloned_from.version` in our `mod.json`s, GitHub checks against that version too, and
   only warns when it has none: they came with the release. An installed Herdr's errors always fail. What those types leave out or get wrong is in `herdr-app/own.d.ts`, and so is what each key of the shared state holds.
+  To look something up, the installed ones are at `~/.config/herdr-app/gpui-kit.d.ts`, what a page draws with, and `herdr.d.ts` beside it, what it asks of the app, so never search the disk for them. Where Herdr isn't installed, as in a cloud session, `.github/type-check.sh types` writes the first to `herdr-app/types/`.
 - **A class says what it holds in its constructor**, one plain line each, also for what only comes later: `this.dayFacts = undefined; // Made with the first draw.`
   `Object.assign(this, { … })` hides it from the check. `undefined` is what an unset one was anyway, while `null` can differ, since a default only stands in for
   `undefined`. Don't declare it as a class field: that runs after the parent's constructor and wipes what it set.

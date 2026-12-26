@@ -44,7 +44,7 @@ Read closely: the session handling, the payments webhook, the migration.
 Skimmed: 40 files of regenerated types, the test fixture renames.
 ```
 
-Read the diff, not the whole repo. Open the callers of a changed function, the types it uses, and its tests, and stop there unless a finding needs more. Don't search the web. If a finding depends on how a vendor API behaves, do one targeted check or hand it to `vet`.
+Read the diff, not the whole repo. Open the callers of a changed function, the types it uses, and its tests, and stop there unless a finding needs more. Herdr's own types are at `~/.config/herdr-app/gpui-kit.d.ts` and `herdr.d.ts` beside it, or in a cloud session the first is in dotfiles' `herdr-app/types/`, so never search the disk for them. Don't search the web. If a finding depends on how a vendor API behaves, do one targeted check or hand it to `vet`.
 
 ## 3. Lenses
 
