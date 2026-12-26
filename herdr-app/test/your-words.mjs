@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { main as activityMain } from "../../bin/activity.mjs";
 import { ACTIVITY_DIR, dayFile, dayOf } from "../shared/activity.js";
-import { Words, heldIn, wordsIn } from "./any-order.mjs";
+import { Words, wordsIn } from "./any-order.mjs";
 import { host } from "./fake-host.mjs";
 import { tempFolder } from "./temp-folder.mjs";
 
@@ -253,11 +253,13 @@ export async function begins(
     return `${word} in ${panel === side ? "Inbox" : "Home"}'s ${place}${isLate ? " after the press" : ""}`;
   };
   // The heading of an answer you're changing, and Escape there, close it as "Keep it as it is" does, and any other question's just folds.
-  const setsAside = (place, isOpen) => {
-    const aside = Object.entries(host.state.shared["tc.side.answers"]?.shelved ?? {}).filter(
-        ([id]) => (/again #41/.test(id) ? "again 41" : `question ${/\|(\d+)\|/.exec(id)?.[1]}`) === place,
-      ),
-      its = aside.flatMap(([, note]) => Words.in(note)).filter((word) => words.all.get(word)?.is !== "dropped");
+  // `before` is what had been put aside for it until then.
+  const asideOf = (place) =>
+    Object.entries(host.state.shared["tc.side.answers"]?.shelved ?? {})
+      .filter(([id]) => (/again #41/.test(id) ? "again 41" : `question ${/\|(\d+)\|/.exec(id)?.[1]}`) === place)
+      .flatMap(([, note]) => Words.in(note));
+  const setsAside = (place, isOpen, before) => {
+    const its = asideOf(place).filter((word) => !before.includes(word) && words.all.get(word)?.is !== "dropped");
     if (!isOpen && !its.length) return;
     words.drops(its, place);
     closed = place;
@@ -279,8 +281,10 @@ export async function begins(
     if (/^(send-|needs-question .*-send$)/.test(id)) return () => (words.sends(shown), (closed = place));
     if (/^keep-/.test(id)) return () => (words.drops(shown, place), (closed = place));
     if (/^question-row-/.test(id)) {
-      const isOpen = about(place, panel).some((one) => /^keep-/.test(one.id));
-      return () => setsAside(place, isOpen);
+      // As the row was last drawn: one that's still folding shut has its buttons on screen, and a press opens it again.
+      const isOpen = /again #41/.test(side.view.inbox.drawnOpen ?? "") && place === "again 41",
+        before = asideOf(place);
+      return () => setsAside(place, isOpen, before);
     }
     if (/-undo$/.test(id))
       return () => {
@@ -398,8 +402,9 @@ export async function begins(
       const place = where(),
         { panel } = it.keyboard ?? {};
       if (!place) return false;
+      const before = asideOf(place);
       await it.key("escape");
-      setsAside(place, place === "again 41");
+      setsAside(place, place === "again 41", before);
       const typed = it.chance(0.5) && (await types());
       await looks();
       return `in ${panel === side ? "Inbox" : "Home"}'s ${place}${typed ? `, then ${typed}` : ""}`;
@@ -423,12 +428,6 @@ export async function begins(
     // Herdr closes with nothing half typed, as it does for an update of its own.
     restarts: async () => {
       await it.pass(2500);
-      // What was typed while another answer was on its way is only in its box until that has gone, and that's gone with Herdr.
-      const { out = {} } = answersNow(),
-        isBehind = (place) => Boolean(place === "again 41" ? out["again #41"] : !place.startsWith("request") && out.hq),
-        lasts = { ...kept(), boxes: null, told: null, facts: null };
-      for (const [word, one] of words.all)
-        if (one.is === "draft" && isBehind(one.place) && !heldIn(lasts, word).length) one.is = "late";
       await it.starts({ restart: true });
       await it.pass(it.some([400, 3000]));
     },

@@ -78,8 +78,8 @@ export const heardOf = (needs, id) => needs?.held?.[id] ?? needs?.heard;
 // that one in the Inbox. `letter` is the pick from now on, or null for none, `name` that choice's words, `note` your words as the card has them, and `chat` a promise of who a Send is
 // for (`chatAt` in deliver.js).
 export const HOME_ANSWERS = "tc.home.answers";
-// Or { id, words, had, ask, read, at }: what was typed in its box, over `had`, what that last had of what's kept. Those are never too old, and
-// they're before what was pressed after them, since they're taken in this order.
+// What's typed in a box there isn't one of these but written down (written-down.js), and both are taken in the order of their `at`. A page from before
+// that, on 12/26, has them here, as { id, words, had, ask, read, at }.
 // Or { id, aside, at } to set that question aside, or with `aside` false to take it back (at-rest.js).
 // One with `late` was on a page that has gone on since, so it's taken however late, where a card has said by then that it didn't go.
 // How long a card shows what was pressed before it goes back to what the sidebar says. The sidebar takes none that's nearly as old, so nothing

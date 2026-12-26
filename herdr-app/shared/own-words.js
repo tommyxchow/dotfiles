@@ -7,7 +7,8 @@
 //
 // A box and its words are one thing. Whatever sends or drops them takes them out and closes the box in that same step (`close`, by one-box.js),
 // before anything waits or draws. Herdr gives a key to whatever had the keyboard as the window was last drawn, so one can still come for the old
-// box after that: it's another box by then, and what comes for the old one is heard by nobody.
+// box after that: it's another box by then, and what comes for the old one is heard by nobody. Where nobody pressed anything, as when HQ closes and its
+// questions go, that key is yours all the same, so there the old one is heard until the next box closes (`stray`).
 //
 // `answering` keeps the answers: the sidebar's own (tc-side/answering.js), or Docs' go-between, which hands them to that
 // (tc-docs/home-words.js). What's typed along with a request's buttons is kept by shared/request-words.js.
@@ -55,6 +56,7 @@ export class OwnWords {
     this.had = ""; // What was last kept of it, or taken from there.
     this.back = null; // What's still coming back into it after a reload (keep-typing.js).
     this.keeping = null; // While it's kept: { words, as }, what the box had and what that is with what came from elsewhere.
+    this.stray = null; // The box that closed by itself, with the question it was for: { input, ask, had, read }.
     this.input = this.made();
     answering.typing = this;
     joinBoxes(this);
@@ -66,10 +68,10 @@ export class OwnWords {
         if (this.input === input) does(e, cx);
       };
     input.set_auto_grow(1, ROWS);
-    input.on(
-      "change",
-      hears((_e, cx) => this.changed(cx)),
-    );
+    input.on("change", (_e, cx) => {
+      if (this.input === input) this.changed(cx);
+      else if (this.stray?.input === input) this.strayed(cx);
+    });
     input.on(
       "submit",
       hears((e, cx) => {
@@ -88,12 +90,14 @@ export class OwnWords {
   }
   // The one step by which words leave the box: whoever keeps the answers has them from here on, and here there's none of them left. The box
   // that's here next is a new one, for no question and with nothing in it to undo back to.
-  close() {
+  // `byItself` is where no press closed it.
+  close(byItself = false) {
     if (!this.at) return;
     this.keeps.ends(this.back);
     this.back = null;
     this.keep();
     const { input } = this;
+    this.stray = byItself ? { input, ask: this.at.ask, had: input.value(), read: this.read } : null;
     this.at = this.read = null;
     this.typed = 0;
     this.words = this.before = this.had = "";
@@ -102,7 +106,9 @@ export class OwnWords {
     this.input = this.made();
   }
   closeFor(names) {
-    const isIts = Boolean(this.at) && this.namesOf(this.at.ask).some((name) => names.includes(name));
+    const isFor = (ask) => this.namesOf(ask).some((name) => names.includes(name)),
+      isIts = Boolean(this.at) && isFor(this.at.ask);
+    if (this.stray && isFor(this.stray.ask)) this.stray = null;
     if (isIts) this.close();
     return isIts;
   }
@@ -163,6 +169,15 @@ export class OwnWords {
       this.redraw(cx);
     }
   }
+  // A key that came for the box after it had closed by itself, before the window was drawn without it.
+  strayed(cx) {
+    const { input, ask, had, read } = this.stray,
+      words = input.value();
+    if (words.trim() === had.trim()) return;
+    this.stray.had = words;
+    this.answering.take(ask, words, had, read ?? this.answering.reading(ask));
+    this.redraw(cx);
+  }
   // Enter puts a line in before it says so. Where that took the place of words that were selected, they come back.
   undoLine() {
     const words = this.input.value(),
@@ -181,9 +196,19 @@ export class OwnWords {
   draft(id) {
     return this.typed && this.at?.id === id ? this.input.value() : null;
   }
-  // Not while its question's answer is on its way from somewhere else, since they're about what's asked after that.
+  // While its question's answer is on its way from somewhere else they're about what's asked after that, so until then they're only written down.
   keep(always = true) {
-    if (!this.typed || (!always && this.answering.sending(this.at.group, [this.at.ask]))) return;
+    if (!this.typed) return;
+    const taken = this.answering.keptOf();
+    this.had = taken ?? this.had;
+    // Another window's Inbox has kept just these. Kept again, they'd be added to what you've made of them since, or be back once you dropped them.
+    if (taken === this.input.value()) {
+      this.answering.waitsNoMore();
+      this.typed = 0;
+      return;
+    }
+    if (!always && this.answering.sending(this.at.group, [this.at.ask]))
+      return this.answering.waits(this.at.ask, this.input.value(), this.had, this.read);
     this.renew(this.groups());
     const words = this.input.value(),
       { note, sent } = this.answering.kept(this.at.ask);
@@ -192,6 +217,7 @@ export class OwnWords {
     const as = typedOver(sent ? null : note, this.had, words);
     this.keeping = { words, as };
     this.answering.note(this.at.ask, as, this.had, this.read);
+    this.answering.waitsNoMore();
     this.typed = 0;
     this.had = words;
     this.keeping = null;
@@ -245,7 +271,7 @@ export class OwnWords {
     this.renew(groups);
     const now = this.open(groups);
     // With nobody asking it any more its words are kept all the same: `wrote` in answering.js has them.
-    if (this.at && this.at.id !== now?.id) this.close();
+    if (this.at && this.at.id !== now?.id) this.close(true);
     if (this.resumes !== this.answering.opened) this.resumes = null;
     if (now) {
       this.at = now;
@@ -337,6 +363,11 @@ export class PageWords {
     return [];
   }
   unfail() {}
+  // Nothing in these boxes waits for an answer to go (`sending`).
+  keptOf() {
+    return null;
+  }
+  waitsNoMore() {}
   // Whether what's in the box of this one is on its way since a press, so it has none until that's over.
   isShut(_id) {
     return false;
@@ -358,8 +389,8 @@ export class PageWords {
     this.waits = true;
     cx.timer.after(REST_MS + 20, (cx) => {
       this.waits = false;
+      if (this.own.typed) this.restsSoon(cx); // First, since Herdr can stop what follows on a busy computer, and then it has to be tried again.
       if (this.own.rest(this.groups())) this.redraw(cx);
-      if (this.own.typed) this.restsSoon(cx);
     });
   }
   // Whether this one's box is there to type in, or null where it only has its words.

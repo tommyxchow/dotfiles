@@ -189,6 +189,7 @@ import { staysShut } from "./shared/stays-shut.js";
 import { tipOn } from "./shared/tip.js";
 import { decidedOn } from "./shared/today.js";
 import { YOURS } from "./shared/work-states.js";
+import { stillDown, writtenDown } from "./shared/written-down.js";
 import { lightNow, onLight, sayLight } from "./shared/window-light.js";
 import { metal } from "./shared/metal.js";
 import { REVISIT, trade } from "./shared/row-end.js";
@@ -360,12 +361,11 @@ const titleLines = (title, room, ends) => {
 // Whether two of what waits ask the same in two places, like in a doc and on HQ's board.
 const asksSame = ({ ask }, one) => Boolean(ask && one.ask) && isAskedOn(ask, one.ask);
 
-// The questions with words from Home that still wait to be kept, each with the moment before the first of them.
+// The questions with words that still wait to be kept, each with the moment before the first of them.
 const beforeWaiting = () =>
   Object.fromEntries(
-    (told(HOME_ANSWERS) ?? [])
-      .filter(({ words }) => words !== undefined)
-      .toReversed()
+    [...writtenDown(), ...(told(HOME_ANSWERS) ?? []).filter(({ words }) => words !== undefined)]
+      .sort((a, b) => b.at - a.at)
       .map(({ id, at }) => [id, at - 1]),
   );
 
@@ -1286,12 +1286,17 @@ export class Inbox {
   // Takes what was pressed there. A pick is kept as one made here is, and Send sends just what its card said, so one whose choices or
   // words have changed since waits for another press. `show` opens it here, for one that's in no doc, and with `picture` also that one of its
   // pictures big beside it, so its choices are there to press while you look. `words` are what was typed in its box, which are kept however
-  // late, whatever became of their question: with the one it is by now, or else over the list, as those of a box here.
+  // late, whatever became of their question: with the one it is by now, or else over the list, as those of a box here. Those are written down
+  // (shared/written-down.js), as what a box here had while it waited is, and stay so until they're kept.
   fromHome(cx) {
-    const pressed = told(HOME_ANSWERS);
-    if (!pressed?.length || loading() || this.board === undefined) return; // Kept until there's something to find them in.
-    const { groups } = this.answers(),
-      { answering } = this;
+    const { answering } = this,
+      isDown = writtenDown().length > 0,
+      presses = told(HOME_ANSWERS) ?? [];
+    if ((!presses.length && !isDown) || loading() || this.board === undefined) return; // Kept until there's something to find them in.
+    const typed = isDown ? stillDown().filter(({ box }) => box !== answering.box) : [],
+      pressed = typed.length ? [...typed, ...presses].sort((a, b) => a.at - b.at) : presses;
+    if (!pressed.length) return;
+    const { groups } = this.answers();
     const has = (ask) => groups.find(({ asks }) => asks.includes(ask)),
       asked = (id) => groups.flatMap(({ asks }) => asks).find((one) => nameOfAsked(one) === id),
       its = ({ id, ask }) => asked(id) ?? answering.heir(ask, groups);
@@ -1308,11 +1313,17 @@ export class Inbox {
       return !stays;
     });
     if (!now.length) return;
-    tell(HOME_ANSWERS, later);
+    if (presses.length)
+      tell(
+        HOME_ANSWERS,
+        later.filter(({ box }) => !box),
+      );
     for (const press of now) {
       const { id, name, letter, note, send, show, picture, aside, late, at, words: typed } = press;
       if (typed !== undefined) {
-        answering.take(its(press) ?? press.ask, typed, press.had, press.read);
+        const ask = its(press) ?? press.ask;
+        if (press.box) answering.takeDown(ask, press);
+        else answering.take(ask, typed, press.had, press.read);
         this.keptUpTo = Math.max(this.keptUpTo, at);
         continue;
       }

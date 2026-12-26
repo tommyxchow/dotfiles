@@ -19,6 +19,7 @@ import { NO_FILL, PICK, lights } from "./shared/motion.js";
 import { goingTo, iconPx, namedLines } from "./shared/session-line.js";
 import { tell, told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
+import { nextAt } from "./shared/written-down.js";
 import { edgeRed } from "./glow.js";
 
 const ROW = 38,
@@ -99,7 +100,7 @@ export class Pressed {
   // `words` are those on screen in its box (home-words.js), which hands them over first, so what goes is what you see.
   press(id, answer, letter, send, cx, late = false, words = null, key = null) {
     if (send) this.did(id);
-    const one = { letter, send, at: Date.now(), ...(late && { late }) },
+    const one = { letter, send, at: nextAt(), ...(late && { late }) },
       name = answer.options.find((option) => option.letter === letter)?.name ?? null;
     this.now.set(id, { ...one, key });
     // Quiet, since it's for the Inbox, which looks for it. As news it had Home draw itself for its own press.

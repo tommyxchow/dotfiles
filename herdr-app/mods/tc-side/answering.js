@@ -52,7 +52,7 @@ import { asksStill, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/doc-paths.js";
 import { logDecision } from "./shared/decided.js";
 import { called } from "./shared/hq.js";
-import { closeBoxes, namesOfAsked } from "./shared/one-box.js";
+import { closeBoxes, nameOfAsked, namesOfAsked } from "./shared/one-box.js";
 import { capital, shownLetter } from "./shared/decision.js";
 import {
   askedAgain,
@@ -72,6 +72,7 @@ import {
 import { isAgent } from "./shared/sessions.js";
 import { chatAt, deliver, hasArrived, isLate, lostSays, SAID_MS, saysOfLost, TOO_SLOW } from "./shared/deliver.js";
 import { NEXT } from "./shared/motion.js";
+import { becomes, nextAt, stillDown, takeOff, writeDown } from "./shared/written-down.js";
 
 // When the newest answer typed in chat that was looked at here was given, so none is taken twice, and the ones
 // from before then that still wait for HQ or its board, by name.
@@ -225,6 +226,8 @@ export class Answering {
   constructor(now = () => []) {
     this.now = now;
     this.typing = this.moved = null;
+    this.box = `side ${Math.random()}`; // What the words of that box are written down under while they wait, and the last of those (`waits`).
+    this.down = null;
     this.outgoing = new Map();
     this.pressing = new Map();
     this.pressedAt = new Map();
@@ -1030,17 +1033,40 @@ export class Answering {
       out = own().out[id];
     return out ? { at: out.asks[0].at, to: { address: out.at, name: out.to } } : (this.leaving.get(id) ?? null);
   }
+  // What was typed while the answer before it is on its way, which is only in its box: written down until it's kept, for a restart meanwhile.
+  waits(ask, words, had, read) {
+    const one = { box: this.box, id: nameOfAsked(ask), key: null, words, had, read, ask: briefly(ask), at: nextAt() };
+    // By what's there and not by `down`, since Herdr can have stopped this before it was set.
+    writeDown(one, stillDown().findLast(({ box }) => box === this.box)?.at);
+    this.down = { words };
+  }
+  // What of it another window's Inbox has kept already, or null.
+  keptOf() {
+    return this.down && !stillDown().some(({ box }) => box === this.box) ? this.down.words : null;
+  }
+  waitsNoMore() {
+    if (!this.down) return;
+    takeOff(({ box }) => box === this.box);
+    this.down = null;
+  }
   putAway({ ask, note }) {
     this.setWrote(own().wrote.filter((one) => one.note !== note || !isSameAsk(one.ask, ask)));
     this.unfail([ask]);
   }
   // Words handed over by another box than the Inbox's, or typed as it was started over: over what that box `had`, and with what its question
   // got meanwhile. With HQ closed or the question gone it's `ask` as it was, or something older would come back in their place.
-  take(ask, words, had, read) {
+  take(ask, words, had, read, first = (_as) => {}) {
     const { note, sent } = this.kept(ask),
       wrote = note == null && !sent && own().wrote.find((one) => isSameAsk(one.ask, ask));
     if (wrote) this.keep(ask, { ...this.kept(ask), pick: wrote.pick, note: wrote.note, read: wrote.read }, wrote.note); // `forget` had it go, and its pick with it.
-    this.note(ask, typedOver(sent ? null : note, had, words), had, read);
+    const as = typedOver(sent ? null : note, had, words);
+    first(as);
+    this.note(ask, as, had, read);
+  }
+  // What was written down (shared/written-down.js): all of it is kept, and only then it's taken off there.
+  takeDown(ask, one) {
+    this.take(ask, one.words, one.had, one.read, (as) => becomes(one, as));
+    takeOff(({ box, at }) => box === one.box && at === one.at);
   }
 
   // The open one stays open in its new words, with the keyboard in its box.

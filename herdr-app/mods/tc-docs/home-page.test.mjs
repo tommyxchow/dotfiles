@@ -420,10 +420,17 @@ test("a line says what you picked or wrote, and what's recommended only until th
 
 // The box for your own words on Home, and typing in it as Herdr has it: the words change, then the mod hears of it.
 const { HOME_ANSWERS: HANDED, NEEDS: NEEDS_KEY } = await loadMod("../shared/home-data.js"),
-  { told: toldOf, tell: tellOf } = await loadMod("../shared/tell.js");
+  { told: toldOf, tell: tellOf } = await loadMod("../shared/tell.js"),
+  { stillDown, takeOff } = await loadMod("../shared/written-down.js");
+// All that was handed to the sidebar and that it hasn't taken: the words written down for it, and the presses it was told. And as it takes them.
+const handedOver = () => [...stillDown(), ...(toldOf(HANDED) ?? [])].sort((a, b) => a.at - b.at),
+  takesAll = () => {
+    tellOf(HANDED, []);
+    takeOff(() => true);
+  };
 const writing = async (items, needing = {}) => {
   const page = await mod(shared(asks(items, needing), work()));
-  tellOf(HANDED, []);
+  takesAll();
   globalThis[Symbol.for("tc.handed")].clear();
   const { typing } = page.it,
     box = typing.own.input,
@@ -456,7 +463,7 @@ const writing = async (items, needing = {}) => {
     // Half a second without a key.
     rest: () => later(600, () => typing.own.rest(typing.groups())),
     handed: () =>
-      toldOf(HANDED).map(({ id, words, letter, note, send }) =>
+      handedOver().map(({ id, words, letter, note, send }) =>
         words === undefined ? [id, letter, note, send] : [id, words],
       ),
   };
@@ -548,7 +555,8 @@ test("a draft is one on Home and in the Inbox, and what was handed over stays on
   assert.deepEqual(page.handed(), [["question 7", "From the Inbox and Home "]]);
   page.follow();
   assert.equal(page.box.value(), "From the Inbox and Home ", "the sidebar hasn't looked yet");
-  const [{ at }] = toldOf(HANDED);
+  const [{ at }] = handedOver();
+  takesAll();
   need([answered("7", { note: "Both", draft: "Both" })], { heard: at });
   page.follow();
   assert.equal(page.box.value(), "Both", "what's kept, which its doc can have added to");
@@ -591,7 +599,7 @@ test("words typed while the answer before them is on its way stay in the box whe
     page = await writing([one("question 7", "first")]);
   page.type("One more thing");
   page.rest();
-  const [{ at }] = toldOf(HANDED);
+  const [{ at }] = handedOver();
   // The sidebar has looked since, and leaves them waiting.
   need([one("question 7 in other words", "first", { draft: "" })], { heard: at + 1000 });
   page.follow();
@@ -634,8 +642,8 @@ test("what was handed over is what a card goes by until it's drawn with it, also
   const page = await writing([answered("7", { note: "Red", draft: "Red" })]);
   page.type("Blue");
   page.rest();
-  const [{ at }] = toldOf(HANDED);
-  tellOf(HANDED, []);
+  const [{ at }] = handedOver();
+  takesAll();
   // The sidebar has it, and Home hasn't looked yet.
   tellOf(NEEDS_KEY, { ...toldOf(NEEDS_KEY), heard: at });
   page.type("Blue two");
@@ -669,7 +677,8 @@ test("words that wait for one question's send don't have another's show an older
   const page = await writing([answered("7"), answered("8")]);
   page.type("Mine");
   page.typing.own.keep();
-  const { at } = toldOf(HANDED).at(-1);
+  const { at } = handedOver().at(-1);
+  takesAll();
   // Changed in the Inbox since, with something for 8 still held back.
   need([answered("7", { note: "The Inbox's", draft: "The Inbox's" }), answered("8")], {
     heard: at + 5,
@@ -679,7 +688,7 @@ test("words that wait for one question's send don't have another's show an older
   assert.equal(page.box.value(), "The Inbox's");
   page.type("Mine again");
   page.typing.own.keep();
-  const now = toldOf(HANDED).at(-1).at;
+  const now = handedOver().at(-1).at;
   need([answered("7", { note: "The Inbox's", draft: "The Inbox's" }), answered("8")], {
     heard: now + 5,
     held: { "question 7": now - 1 },
