@@ -8,7 +8,7 @@ import { loadMod } from "../../test/fake-host.mjs";
 
 const { whatChanged } = await loadMod("tc-docs/was.js"),
   { shown, says, cellWords } = await loadMod("tc-docs/shown.js"),
-  { crossedText, wovenCode, wovenText, without, withoutRows } = await loadMod("tc-docs/woven.js"),
+  { crossedText, liveCode, wovenCode, wovenText } = await loadMod("tc-docs/woven.js"),
   { splitBlocks, splitFront } = await loadMod("../shared/markdown.js");
 
 // ---- a doc
@@ -25,7 +25,7 @@ const randomly = (seed) => {
   return { next, upTo, one: (list) => list[upTo(list.length)], odds: (p) => next() < p };
 };
 const WORDS =
-  "ferry cabin lake seven early Mara the a of not and to for tomatoes $40 6:30am 12/24 1,200 don't well-known 5% garden path quiet Friday user_id shed lamp blue over under water map notes keep river stone bread open closed paper".split(
+  "ferry cabin lake seven early Mara the a of not and to for tomatoes $40 6:30am 12/24 1,200 don't well-known 5% garden path quiet Friday user_id shed lamp blue over under water map notes keep river stone bread open closed paper 三つのランタン 👩‍🌾".split(
     " ",
   );
 const wordIn = (r) => {
@@ -38,6 +38,8 @@ const wordIn = (r) => {
   if (how < 0.15) return `~~${word}~~`;
   if (how < 0.17) return `“${word}”`;
   if (how < 0.18) return `(${word})`;
+  if (how < 0.2) return `**${word}.**`;
+  if (how < 0.21) return `*${word === "user_id" ? "map" : word}!*`;
   return word;
 };
 const sentence = (r, n = 3 + r.upTo(12)) => {
@@ -66,7 +68,7 @@ const piece = (r) =>
     () => ({
       is: "table",
       rows: Array.from({ length: 2 + r.upTo(4) }, (_, n) =>
-        Array.from({ length: 3 }, (_, k) => (n ? `${r.one(WORDS)} ${r.upTo(99)}` : `Name ${k}`)),
+        Array.from({ length: 3 }, (_, k) => (n ? `${wordIn(r)} ${r.upTo(99)}` : `Name ${k}`)),
       ),
     }),
   ])();
@@ -142,6 +144,26 @@ const CHANGES = [
     const at = doc.findIndex(({ is }, i) => is === "words" && doc[i + 1]?.is === "words");
     if (at >= 0) doc.splice(at, 2, { is: "words", text: `${doc[at].text} ${doc[at + 1].text}` });
   },
+  // An item set in under the one over it, one that comes out again, and one joined with the next.
+  (r, doc) => {
+    const lists = doc.filter(({ is, items }) => is === "list" && items.length > 1);
+    if (!lists.length) return;
+    const { items } = r.one(lists),
+      at = 1 + r.upTo(items.length - 1),
+      from = items.findIndex(({ under }) => under.length),
+      how = r.upTo(3);
+    if (how === 0) items[at - 1].under.push(...items.splice(at, 1).flatMap(({ text, under }) => [text, ...under]));
+    else if (how === 1 && from >= 0) {
+      const { text = "", under } = items[from];
+      items.splice(
+        from,
+        1,
+        { ...items[from], text, under: under.slice(1) },
+        { text: under[0], done: false, under: [] },
+      );
+    } else if (!items[at].under.length && !items[at - 1].under.length)
+      items[at - 1].text += ` ${items.splice(at, 1)[0].text}`;
+  },
   (r, doc) => {
     const it = doc.find(({ is }) => is === "code");
     if (!it) return;
@@ -154,7 +176,7 @@ const CHANGES = [
     if (!it) return;
     const how = r.upTo(4),
       at = 1 + r.upTo(it.rows.length - 1);
-    if (how === 0) it.rows[at][r.upTo(3)] = `${r.one(WORDS)} ${r.upTo(99)}`;
+    if (how === 0) it.rows[at][r.upTo(3)] = r.odds(0.5) ? wordIn(r) : `${r.one(WORDS)} ${r.upTo(99)}`;
     else if (how === 1 && it.rows.length > 2) it.rows.splice(at, 1);
     else if (how === 2)
       it.rows.splice(
@@ -167,6 +189,29 @@ const CHANGES = [
 ];
 
 // ---- what's shown of it
+
+// Whether each star and tilde of some Markdown opens or closes something, by the rules of CommonMark, which look at the letters on both sides.
+// The page's own reader is easier on them, and would take for bold what Herdr shows with its stars.
+function allPair(text) {
+  const kindOf = (c) => (!c || /\s/.test(c) ? 1 : /[\p{P}\p{S}]/u.test(c) ? 2 : 0);
+  for (const line of text.split(/\n|(?<!\\)\|/)) {
+    const said = line.replace(/^\s*[*+-] /, "").replace(/(`+)[^`]*\1/g, (code) => "x".repeat(code.length)),
+      open = [];
+    for (const { 0: run, index } of said.matchAll(/(?<!\\)(\*+|~~)/g)) {
+      const [before, after] = [
+          kindOf([...said.slice(0, index)].at(-1)),
+          kindOf([...said.slice(index + run.length)][0]),
+        ],
+        opens = after !== 1 && (after !== 2 || before > 0),
+        closes = before !== 1 && (before !== 2 || after > 0);
+      if (closes && open.at(-1) === run) open.pop();
+      else if (opens) open.push(run);
+      else return false;
+    }
+    if (open.length) return false;
+  }
+  return true;
+}
 
 const flat = (text) =>
   text
@@ -193,6 +238,9 @@ const apart = (one, other) => {
     });
   return { more: more.join(""), missing: left.join("") };
 };
+// A woven piece without what was put in.
+const without = (woven) =>
+  woven.replace(/\u200a[^\u200a]*\u200a/g, "").replace(/^.*?~~[^\u2060\n]*\u2060[^\u2060]*\u2060[^\n]*(?:\n|$)/gm, "");
 // The old words of a piece, from its new ones and what stood there.
 function putBack(block, parts) {
   if (block.kind === "table") {
@@ -207,7 +255,7 @@ function putBack(block, parts) {
         : [...row.matchAll(/[^|]+/g)].flatMap(({ 0: cell, index }) => {
             const from = start + index + /^\s*/.exec(cell)[0].length,
               text = cell.trim();
-            return !text || isNew(from, from + text.length) ? [] : [text];
+            return !text || isNew(from, from + text.length) ? [] : cellWords(text).map(({ word }) => word);
           });
     });
     return [...stayed, ...parts.map(({ was }) => was.replace(/ · |\n/g, ""))];
@@ -215,7 +263,7 @@ function putBack(block, parts) {
   const its =
     block.kind === "text"
       ? shown(block.text).flatMap(({ words }) => words)
-      : [...block.text].map((word, from) => ({ word, from, to: from + 1 }));
+      : block.text.split("").map((word, from) => ({ word, from, to: from + 1 }));
   return [
     ...its
       .filter(
@@ -237,18 +285,20 @@ const NOTHING = [];
 function check(was, now) {
   const old = splitBlocks(was).map(({ kind, text }) => ({ kind, text })),
     blocks = splitBlocks(now),
-    { pieces, marks, whole, gone, moved } = whatChanged(old, blocks);
+    { pieces, marks, whole, gone, moved, tables } = whatChanged(old, blocks);
   // All that was there: what stayed, what stood where something's new, and what went.
   const all = [...[...gone.values()].flat(), ...whole.flatMap((its) => its ?? [])].flatMap(wordsOf);
   for (const [n, block] of blocks.entries())
     if (!pieces[n] || pieces[n].length) all.push(...putBack(block, marks[n] ?? NOTHING));
   assert.deepEqual(apart(all, old.flatMap(wordsOf)), { more: "", missing: "" }, "the old words, put back");
 
+  const isSetElsewhere = // A line that stands under another item now, which the one it was under doesn't say.
+    [...moved.values()].some(({ way }) => way === "place") || marks.some((its) => its?.some(({ shifted }) => shifted));
   const before = new Set(old.map((it) => flat(wordsOf(it).join("")))),
     keys = old.map((it) => it.text);
   for (const [n, block] of blocks.entries()) {
     const text = block.text;
-    if (moved.get(n)?.way !== "order" && marks[n] === null)
+    if (moved.get(n)?.way !== "order" && marks[n] === null && !isSetElsewhere)
       assert.ok(before.has(flat(wordsOf(block).join(""))) || !pieces[n], "one that only moved is as it was");
     if (keys.filter((key) => key === text).length >= blocks.filter((it) => it.text === text).length)
       assert.notEqual(pieces[n]?.length, 0, `it was there already: ${text}`);
@@ -271,6 +321,7 @@ function check(was, now) {
       if (!woven) continue;
       const said = says(woven.text);
       assert.ok(!/\*\*|~~|\]\(/.test(said), `the woven one is still Markdown: ${woven.text}`);
+      assert.ok(!allPair(text) || allPair(woven.text), `every star is part of a mark: ${JSON.stringify(woven.text)}`);
       assert.equal(flat(says(without(woven.text))), flat(says(text)), "a copy of it is what's there now");
       for (const [i, held] of woven.text.split("\u200a").entries())
         if (i % 2) assert.match(held, /^\s*~~[\s\S]*~~\s*$/, "all that was put in is crossed out");
@@ -290,9 +341,13 @@ function check(was, now) {
             `mark ${k} is on its words`,
           );
     }
+    if (block.kind === "table" && tables[n]) {
+      assert.ok(allPair(tables[n].text), `every star is part of a mark: ${JSON.stringify(tables[n].text)}`);
+      assert.ok(!/\*\*|~~/.test(wordsOf({ kind: "table", text: tables[n].text }).join(" ")), tables[n].text);
+    }
     if (block.kind === "code") {
       const woven = wovenCode(text, marks[n]);
-      if (woven) assert.equal(withoutRows(woven.text), text);
+      if (woven) assert.equal(liveCode({ text: woven.text }, woven.text).text, text);
     }
   }
   for (const { kind, text } of [...gone.values()].flat())

@@ -6,10 +6,23 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { find, loadMod, text, theme } from "../../test/fake-host.mjs";
 
-const { Seen, gistOf, gistOfGone, gonePart, headsIn, isLong, kindOf, labelOf, marksIn, noteRoom, shownAs, wovenWords } =
-    await loadMod("tc-docs/was-view.js"),
+const {
+    Seen,
+    cameFrom,
+    gistOf,
+    gistOfGone,
+    gonePart,
+    headsIn,
+    isLong,
+    kindOf,
+    labelOf,
+    marksIn,
+    noteRoom,
+    shownAs,
+    wovenWords,
+  } = await loadMod("tc-docs/was-view.js"),
   { whatChanged, LOST } = await loadMod("tc-docs/was.js"),
-  { without, withoutRows } = await loadMod("tc-docs/woven.js"),
+  { live, liveCode, oldsIn } = await loadMod("tc-docs/woven.js"),
   { dress } = await loadMod("../shared/look.js");
 // Real colors, since a mark's are mixed from them.
 const real = JSON.parse(readFileSync(new URL("../../themes/tidy-dark.json", import.meta.url), "utf8")),
@@ -38,9 +51,7 @@ test("old words stand crossed out right before the new ones, and a selection lea
     [["**does**"], ["doesn't"]],
   );
   assert.equal(isOver, false);
-  assert.equal(without(woven.block.text), now.text);
-  assert.equal(without(woven.block.text.slice(0, woven.olds[0][1])), "The ferry ", "from the middle of what went");
-  assert.equal(without("\u200a~~does~~\u200a"), "does", "and by itself it's what was meant");
+  assert.deepEqual(live({ text: woven.block.text }, woven.block.text), { text: now.text, isOld: false });
   const quote = as(
     p("> Water early, before the sun is on the beds.\n>\n> Never at noon."),
     p("> Water early, before the sun is on the beds.\n>\n> Only after dark."),
@@ -63,7 +74,7 @@ test("a changed line of code has the old one over it, which a selection leaves o
     woven.lines.map(([a, b]) => woven.block.text.slice(a, b)),
     ["trip add --nights 3"],
   );
-  assert.equal(withoutRows(woven.block.text), now.text);
+  assert.equal(liveCode({ text: woven.block.text }, woven.block.text).text, now.text);
 });
 
 test("what takes no other words among its own has what it said over it, whole", () => {
@@ -251,4 +262,169 @@ test("the change you step to is bright again for a moment, and still counts as s
   seen.watch(pieces, () => view, cx);
   cx.pass(1);
   assert.deepEqual([seen.wet(pieces, 0), cx.next], [false, null]);
+});
+
+// Every selection there is in a drawn piece, as Herdr says it: the letters that show, trimmed, and where the first of them is.
+function* selections(source, marks = /~~|\*\*|^ *(?:- |> ?)|\|/gm) {
+  const hidden = new Set([...source.matchAll(marks)].flatMap(({ 0: it, index }) => [...it].map((_, i) => index + i))),
+    letters = [...source].flatMap((c, at) => (hidden.has(at) ? [] : [{ c, at }]));
+  for (let from = 0; from < letters.length; from++)
+    for (let to = from + 1; to <= letters.length; to++) {
+      const its = letters.slice(from, to);
+      while (its.length && !its[0].c.trim()) its.shift();
+      while (its.length && !its.at(-1).c.trim()) its.pop();
+      if (its.length)
+        yield { text: its.map(({ c }) => c).join(""), range: { start: its[0].at, end: its.at(-1).at + 1 }, its };
+    }
+}
+test("a copy never has a word that isn't there any more, wherever it starts and ends", () => {
+  for (const [was, now] of [
+    [p("Five beds need water today."), p("Seven beds need water today.")],
+    [p("Pay $40 now and $50 later, please."), p("Pay $45 now and $55 later, please.")],
+    [
+      p("- Call Mara\n  - Never at noon\n  - Bring **three** cans"),
+      p("- Call Mara\n  - After dark\n  - Bring **four** cans"),
+    ],
+    [p("> Quiet at **10pm.** Not by the lake."), p("> Quiet at **9pm.** Not by the lake.")],
+    [
+      p("| Bed | Cost |\n| --- | --- |\n| North | $40 |\n| South | $50 |", "table"),
+      p("| Bed | Cost |\n| --- | --- |\n| North | $45 |", "table"),
+    ],
+  ]) {
+    const { text: source } = as(was, now).woven.block,
+      olds = oldsIn(source);
+    assert.ok(olds.length, source);
+    for (const { its, ...found } of selections(source)) {
+      const { text, isOld } = live(found, source),
+        there = its.filter(
+          ({ c, at }) => !/[\s\u200a\u2060]/.test(c) && !olds.some(([from, to]) => at > from && at < to),
+        );
+      const meant = there.length ? there : its.filter(({ c }) => !/[\s\u200a\u2060]/.test(c));
+      assert.equal(text.replace(/\s/g, ""), meant.map(({ c }) => c).join(""), `${JSON.stringify(found)} in ${source}`);
+      assert.equal(isOld, !there.length, `${JSON.stringify(found)} in ${source}`);
+      assert.doesNotMatch(text, /[\u200a\u2060]/);
+    }
+  }
+});
+test("nor does a copy of code", () => {
+  const source = as(p("```js\na(1)\n  b(2)\nc(3)\n```", "code"), p("```js\na(1)\n  b(4)\nc(3)\n```", "code")).woven
+    .block.text;
+  for (const { its, ...found } of selections(source.slice(0, -4), /^```js\n/g)) {
+    const { text, isOld } = liveCode(found, source),
+      lineAt = (at) => source.slice(0, at).split("\n").length - 1,
+      there = its.filter(({ c, at }) => /\S/.test(c) && !source.split("\n")[lineAt(at)].endsWith("\u200a"));
+    assert.equal(isOld, !there.length, JSON.stringify(found));
+    assert.equal(
+      text.replace(/\s/g, ""),
+      (there.length ? there : its)
+        .map(({ c }) => c)
+        .join("")
+        .replace(/\s/g, ""),
+      JSON.stringify(found),
+    );
+  }
+});
+
+test("the sign that says where old words start and end never stands between a mark and its words", () => {
+  const cell = (words) => p(`| It | Says |\n| --- | --- |\n| One | ${words} |`, "table");
+  for (const [was, now, drawn] of [
+    [cell("**Yes.**"), cell("**No.**"), "~~**¦Yes.¦**~~ **No.**"],
+    [cell("**$5**"), cell("**$7**"), "~~**¦$5¦**~~ **$7**"],
+    [p("- One\n  - **Do it now.**\n  - Two"), p("- One\n  - Two"), "  - ~~**¦Do it now.¦**~~"],
+    [p("- One\n  - Do it *so.*\n  - Two"), p("- One\n  - Two"), "  - ~~¦Do it *so.¦*~~"],
+    [
+      p("See <https://a.example/x> now."),
+      p("See <https://a.example/y> now."),
+      "See ~~https://a.example/x~~ <https://a.example/y> now.",
+    ],
+    [p("- One\n  - **[Plan](a.md)**\n  - Two"), p("- One\n  - Two"), "  - ~~**[¦Plan¦](a.md)**~~"],
+  ])
+    assert.ok(
+      as(was, now).woven.block.text.replaceAll("\u2060", "¦").replaceAll("\u200a", "").includes(drawn),
+      as(was, now).woven.block.text,
+    );
+});
+
+test("a changed fence is no line of code", () => {
+  for (const [was, now] of [
+    ["```\na(1)\n```", "```js\na(1)\n```"],
+    ["```js\na(1)\n```", "```ts\na(1)\n```"],
+    ["```js\na(1)\n```", "```\na(1)\n```"],
+    ["```js\na(1)\n```", "````js\na(1)\n````"],
+  ]) {
+    const { woven, isOver } = as(p(was, "code"), p(now, "code"));
+    assert.equal(woven, null, now);
+    assert.equal(isOver, false, now);
+  }
+});
+test("a block of code whose file has another name says so", () => {
+  const now = p("```js b.js\na(1)\n```", "code"),
+    was = whatChanged([p("```js a.js\na(1)\n```", "code")], [now]);
+  assert.deepEqual([labelOf(was, 0, now), cameFrom(was, 0)], ["Renamed", "It was “a.js”"]);
+  assert.equal(shownAs(was, 0, now).woven, null);
+  assert.equal(kindOf({ at: 0, end: 0 }, was.pieces, was), "Renamed");
+});
+test("old words with such a sign of their own never break a copy", () => {
+  const cell = (words) => p(`| It | Says |\n| --- | --- |\n| One | ${words} |`, "table");
+  for (const [was, now] of [
+    [p("Take the up\u2060date to the shed now."), p("Take the note to the shed now.")],
+    [p("- Trip\n  - Pack bread\n  - North\u200a—\u200aSouth\n  - Go"), p("- Trip\n  - Pack bread\n  - Go")],
+    [cell("10\u200akg"), cell("12 kg")],
+  ]) {
+    const { text } = as(was, now).woven.block,
+      drawn = text.replace(/~~|^ *- |\||---/gm, "");
+    assert.equal([...text.matchAll(/[\u200a\u2060]/g)].length % 2, 0, text);
+    assert.equal(
+      live({ text: drawn, range: { start: 0, end: text.length } }, text)
+        .text.replace(/\s+/g, " ")
+        .trim(),
+      now.text
+        .replace(/^ *- |\||---/gm, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+      text,
+    );
+  }
+});
+test("without a place, a copy goes by what the old words were", () => {
+  const five = "\u200a~~Five~~ \u200aSeven beds need water today.",
+    pay = "Pay \u200a~~\\$40~~ \u200a$45 now and \u200a~~\\$50~~ \u200a$55 later.";
+  assert.equal(live({ text: "Five \u200aSeven beds need water today." }, five).text, "Seven beds need water today.");
+  assert.equal(live({ text: "40 \u200a$45 now and \u200a$50 \u200a$55 later." }, pay).text, "$45 now and $55 later.");
+  assert.equal(live({ text: "Pay \u200a$40 \u200a$45 now" }, pay).text, "Pay $45 now");
+});
+
+test("a line taken out of a nested list stands where it was, however the list is set in", () => {
+  const depths = [0, 1, 2, 2, 1, 2, 3, 1],
+    styles = [
+      (d) => `${"  ".repeat(d)}- `,
+      (d) => `${"    ".repeat(d)}- `,
+      (d) => `${"\t".repeat(d)}- `,
+      (d) => `${"\t".repeat(d)}1. `,
+      (d) => `${"  ".repeat(d)}- [x] `,
+      (d) => `${"  ".repeat(d)}- [ ] `,
+    ];
+  for (const lead of styles) {
+    const lines = depths.map((d, i) => `${lead(d)}Item ${"abcdefgh"[i]} is ${["here", "there"][i % 2]}`);
+    for (const [i, d] of depths.entries()) {
+      if (!d || depths[i + 1] > d) continue;
+      const { woven } = as(p(lines.join("\n")), p(lines.toSpliced(i, 1).join("\n")));
+      assert.equal(woven?.block.text.replace(/~~|\u2060/g, ""), lines.join("\n"));
+    }
+  }
+});
+test("without a place, words that are part of the old ones, or a link's, are still told apart", () => {
+  const beds = "We have \u200a~~30~~ \u200a3 tables.",
+    plan = "- Trip\n  - ~~\u2060See [the plan](a.md) first\u2060~~\n  - Pack bags now";
+  assert.equal(live({ text: "30 \u200a3" }, beds).text, "3");
+  assert.equal(live({ text: "have \u200a30 \u200a3" }, beds).text, "have 3");
+  assert.equal(live({ text: "See the plan first\u2060\nPack bags" }, plan).text, "Pack bags");
+});
+test("old words with only the sign after them are copied as old words", () => {
+  const { text } = as(p("We go by car or by ferry."), p("We go by car.")).woven.block,
+    said = text.slice(text.indexOf("or by")).replace(/~~/g, "");
+  assert.deepEqual(live({ text: said, range: { start: text.indexOf("or by"), end: text.length } }, text), {
+    text: "or by ferry.",
+    isOld: true,
+  });
 });

@@ -175,16 +175,18 @@ export function notesOf(boxes) {
   return [...rows.values()].sort((a, b) => a.y - b.y);
 }
 // What the margin calls a piece, or null: where it went, and what it is now with what it was over it.
-const WAYS = { up: "Moved up", down: "Moved down", order: "New order" };
+const WAYS = { up: "Moved up", down: "Moved down", order: "New order", place: "Moved" };
 export function labelOf(was, i, block) {
   const moved = was?.moved?.get(i);
   if (moved) return moved.quiet ? null : WAYS[moved.way];
   if (block.kind === "image" && was?.marks[i]?.length) return "New caption";
+  if (renamedIn(was, i)) return "Renamed";
   return was?.whole[i]?.length ? "Now" : null;
 }
-// The same on a line of its own over a piece, where there's no margin: only for one that moved, since the marks say the rest.
+const renamedIn = (was, i) => was?.marks?.[i]?.find(({ renamed }) => renamed !== undefined);
+// The same on a line of its own over a piece, where there's no margin: only for one that moved or has another name, since the marks say the rest.
 export function movedLine(t, id, was, i, block, column) {
-  const label = was?.moved?.get(i) && labelOf(was, i, block);
+  const label = (was?.moved?.get(i) || renamedIn(was, i)) && labelOf(was, i, block);
   if (!label) return null;
   return h_flex()
     .id(`${id}-moved`)
@@ -196,9 +198,11 @@ export function movedLine(t, id, was, i, block, column) {
     .child(labelled(t, label, false))
     .map(tipOn(t, `${id}-moved`, cameFrom(was, i)));
 }
-// Where it came from, for a tooltip.
+// Where it came from, or what its name was, for a tooltip.
 export const cameFrom = (was, i) => {
-  const from = was?.moved?.get(i)?.from;
+  const from = was?.moved?.get(i)?.from,
+    { renamed } = renamedIn(was, i) ?? {};
+  if (renamed) return `It was “${renamed}”`;
   return from ? `It was under “${from}”` : null;
 };
 
@@ -485,6 +489,7 @@ const KINDS = {
   out: "Taken out",
   ticked: "Ticked",
   caption: "New caption",
+  renamed: "Renamed",
   advice: "New advice",
 };
 export const MIXED = "Changed";
@@ -504,6 +509,7 @@ export function kindOf({ at, end }, pieces, was) {
     if (!piece.length) kinds.add(was.whole[i] ? "anew" : "new");
     else if (!parts) moved || kinds.add("out"); // As it was, with something gone beside it.
     else if (parts.every(({ caption }) => caption)) kinds.add("caption");
+    else if (parts.every(({ renamed }) => renamed !== undefined)) kinds.add("renamed");
     else if (parts.every(({ ticked }) => ticked !== undefined)) kinds.add("ticked");
     else if (parts.every(({ rows }) => rows)) kinds.add("out");
     else if (parts.every(({ small }) => small)) kinds.add(parts.some(({ moved }) => moved) ? "moved" : "small");

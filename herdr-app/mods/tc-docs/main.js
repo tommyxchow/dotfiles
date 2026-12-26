@@ -462,7 +462,7 @@ import {
   shownAs,
   wovenWords,
 } from "./was-view.js";
-import { without, withoutRows } from "./woven.js";
+import { live, liveCode } from "./woven.js";
 import { marksLayer, softly } from "./shared/soft-marks.js";
 import { keeps } from "./keeps.js";
 import { PLACES as STOOD, keepPlace, placeIn, minutesLeft } from "./places.js";
@@ -674,11 +674,12 @@ const seatedWith = (doc, piece) =>
 // The words selected, from the top, without what isn't in the doc any more, unless that's all there is.
 const OLD_OVER = -24; // How much closer a heading stands to what it was called.
 const NO_BLOCK = { kind: "none", text: "" };
-const saidIn = (parts) => {
-  const all = [...parts].sort(([a], [b]) => a - b),
-    live = all.filter(([piece]) => !isGonePiece(piece));
-  return (live.length ? live : all).map(([, words]) => words);
-};
+const thereIn = ({ parts, olds }) => {
+    const all = [...parts].sort(([a], [b]) => a - b),
+      there = all.filter(([piece]) => !olds.has(piece));
+    return new Map(there.length ? there : all);
+  },
+  saidIn = (picked) => [...thereIn(picked).values()];
 // Where each part of a doc's header comes among the words selected, before the first block, which is 1.
 const HEAD = {
   title: -4,
@@ -4930,11 +4931,12 @@ export default class Docs extends View {
   }
   // What's selected in what was taken out before the piece at `at`. It comes between the two pieces it stands between.
   selectsGone(doc, at, isOwn = false) {
-    return (i, found, cx) =>
-      this.selects(doc, at + GONE_AT + (isOwn ? 0.2 : 0) + i / 1e4)(
-        found && { ...found, text: found.text.replaceAll("~~", "") },
-        cx,
-      );
+    return (i, found, cx) => this.selectsOld(doc, at + GONE_AT + (isOwn ? 0.2 : 0) + i / 1e4)(found, cx);
+  }
+  // Words that aren't there any more, which a copy only has with none beside them that are.
+  selectsOld(doc, piece) {
+    const hears = this.selects(doc, piece);
+    return (found, cx) => hears(found && { ...found, isOld: true }, cx);
   }
   // A group's others are nothing there.
   inPlace(t, doc, at, across, cx) {
@@ -7654,7 +7656,7 @@ export default class Docs extends View {
                 neat(text),
                 left,
                 exactly(
-                  woven ? (found, cx) => hears(found && { ...found, text: without(found.text) }, cx) : hears,
+                  woven ? (found, cx) => hears(found && { ...found, ...live(found, neat(text)) }, cx) : hears,
                   text,
                   neat(text),
                 ),
@@ -7678,10 +7680,21 @@ export default class Docs extends View {
             inset: CARD_SIDE,
             label,
             fold: this.goneFold(`tldr-${id}-${name}`),
-            draws: (piece, id) =>
+            draws: (piece, id, k) =>
               div()
                 .py(3)
-                .child(markdown(id, neat(piece.text)).selectable(true)),
+                .child(
+                  markdown(
+                    id,
+                    neat(piece.text),
+                    [],
+                    exactly(
+                      this.selectsOld(doc, HEAD.tldr(i) - (name === "was" ? 2e-5 : 4e-5) + k / 1e6),
+                      piece.text,
+                      neat(piece.text),
+                    ),
+                  ).selectable(true),
+                ),
           },
         );
       return [
@@ -8114,7 +8127,7 @@ export default class Docs extends View {
     return { inset: out, room: out ? noteRoom(this.marginLeft - out) : this.noteRoom };
   }
   // What codeBox takes for a block with the lines that went in it.
-  wovenCode(t, doc, index, code, woven, hits) {
+  wovenCode(t, doc, index, code, woven, hits, selects) {
     const { side } = code;
     return {
       ...code,
@@ -8124,7 +8137,7 @@ export default class Docs extends View {
       gone: {
         lines: woven.lines,
         veil: true,
-        without: { block: doc.blocks[index], code, marks: [...this.marksOf(t, index), ...hits] },
+        without: { block: doc.blocks[index], code, marks: [...this.marksOf(t, index), ...hits], onSelect: selects },
       },
     };
   }
@@ -8193,7 +8206,10 @@ export default class Docs extends View {
           linkSays: saysIn(t, doc),
           onSelect: woven
             ? (found, cx) =>
-                selects(found && { ...found, text: (block.kind === "code" ? withoutRows : without)(found.text) }, cx)
+                selects(
+                  found && { ...found, ...(block.kind === "code" ? liveCode : live)(found, woven.block.text) },
+                  cx,
+                )
             : selects,
           fresh,
           marks: changed,
@@ -8202,7 +8218,7 @@ export default class Docs extends View {
           copy: this.links.at(id, { doc, block }),
           newSince: this.newSince(doc, index),
           says: this.standsAt(t, doc, index),
-          code: woven && code ? this.wovenCode(t, doc, index, code, woven, hits) : code,
+          code: woven && code ? this.wovenCode(t, doc, index, code, woven, hits, selects) : code,
           picture: (b) => ({ ...this.imageOf(b, doc, cx), came: this.motion.arrived(`picture-${doc.key}|${b.src}`) }),
           openPicture: (image, cx) => this.openImage(image, cx, { doc, blocks: doc.blocks, index }),
           pressPicture: (bounds) => {
@@ -8325,7 +8341,8 @@ export default class Docs extends View {
   selects(doc, piece) {
     return (found, cx) => {
       const was = this.picked?.hash === doc.hash && !(this.picked.gone && found) ? this.picked : null,
-        parts = new Map(was?.parts);
+        parts = new Map(was?.parts),
+        olds = new Set(was?.olds); // Of those, the ones where all that's selected isn't there any more.
       // A press on the button clears the selection first, and the button has to be there for the release.
       if (!found && was?.over) {
         was.gone = true;
@@ -8334,12 +8351,15 @@ export default class Docs extends View {
       }
       if (found) parts.set(piece, found.text);
       else parts.delete(piece);
+      if (found?.isOld) olds.add(piece);
+      else olds.delete(piece);
       // The pointer can be on the button already, as it is for a select all, and then nothing says so again.
       this.picked = parts.size
         ? {
             doc,
             hash: doc.hash,
             parts,
+            olds,
             over: this.picked?.hash === doc.hash && this.picked.over,
             at: found?.position ?? was?.at,
             y: found?.position ? this.scrolls.get(doc.key).offset().y : was?.y,
@@ -8360,7 +8380,7 @@ export default class Docs extends View {
       stays = (piece) =>
         piece >= 1 ? from.blocks[piece - 1]?.text === doc.blocks[piece - 1]?.text : top(from) === top(doc);
     if (from.hash !== doc.hash && ![...parts.keys()].every(stays)) return null;
-    return saidIn(parts)
+    return saidIn(this.picked)
       .map((words) => words.trim())
       .filter(Boolean)
       .join("\n");
@@ -8368,10 +8388,11 @@ export default class Docs extends View {
   // Where the button for what's selected goes and what it copies, or null with nothing selected on the page.
   quoteAt(doc) {
     const picked = this.picked,
-      { hash, parts, at, y } = picked ?? {};
+      { hash, at, y } = picked ?? {};
     if (hash !== doc.hash || !at || !this.pane) return null;
     const zoom = settings().zoom ?? 1,
-      words = saidIn(parts).join(" "),
+      parts = thereIn(picked),
+      words = saidIn(picked).join(" "),
       copy = this.copies.at(
         `quote-${doc.key}`,
         quoteLink(words, doc.key, this.sectionOf(doc, seatedWith(doc, Math.min(...parts.keys())))),

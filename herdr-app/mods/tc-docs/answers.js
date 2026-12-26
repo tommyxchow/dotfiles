@@ -2156,9 +2156,12 @@ export class Answers {
         its = marks.flatMap(([from, to, color, look]) => {
           // Words that only went are right after the one before them.
           const at = part.range(from === to ? from - 1 : from, to),
+            // What runs on from the name has said there what stood in its place.
+            isOn = name === "body" && named && Boolean(option.label.range(from, to)),
+            its = isOn && look?.was ? { ...look, was: "" } : look,
             end = at && Math.min(at[1], part.text.length);
-          if (from === to) return at && look?.was ? [[end, end, color, look]] : [];
-          return at && at[0] < end ? [[at[0], end, color, look]] : [];
+          if (from === to) return at && its?.was ? [[end, end, color, its]] : [];
+          return at && at[0] < end ? [[at[0], end, color, its]] : [];
         }),
         said = note?.weave?.(part.text, its) ?? { text: part.text, marks: its },
         drawn = neat(said.text);
