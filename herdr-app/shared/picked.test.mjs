@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../test/fake-host.mjs";
 
-const { changeSays, picksNow, standsAt } = await loadMod("../shared/picked.js");
+const { changeSays, picksNow, standsAt, workSays } = await loadMod("../shared/picked.js");
 const AT = 1_800_000_000_000,
   S = 1000,
   MIN = 60 * S,
@@ -123,6 +123,32 @@ test("the request tied to its question says where the work stands before the ses
     "working",
     "another question had that number before",
   );
+});
+
+test("one that waits says what for, or that it hasn't started, and never that it was sent hours ago", () => {
+  const next = (more, at = AT + MIN) => ask("next", { at, more }),
+    of = (asks, after) => {
+      const { picks } = picksNow(
+        [pick(41, { by: "hq" })],
+        { from: AT - 1, its: {} },
+        { asks, runOf: () => busy, place: "", inSight: () => false, now: AT + after },
+      );
+      return workSays(picks[0], "HQ");
+    };
+  assert.equal(of([next("Built, goes live after the new Home.")], HOUR), "Built, goes live after the new Home.");
+  assert.equal(of([next("")], 2 * MIN), "Sent to HQ");
+  assert.equal(of([next("")], HOUR), "Not started yet");
+  assert.equal(of([ask("working", { at: AT + MIN })], HOUR), "Not started yet", "nobody was ever on it");
+  // Said to be next since the pick, so its session is busy with something else. Said before, the pick may be just what it's on.
+  assert.equal(standsAt(pick(41), { asks: [next("")], run: busy }).state, "sent");
+  assert.equal(standsAt(pick(41), { asks: [next("", AT - MIN)], run: busy }).state, "working");
+});
+
+test("a pick of what's live already has nothing to do, however busy its session is, unless you asked for more", () => {
+  const kept = { live: true };
+  assert.equal(standsAt(pick(41, kept), { asks: [], run: busy }).state, "none");
+  assert.equal(standsAt(pick(41, { ...kept, note: "but bigger" }), { asks: [], run: busy }).state, "working");
+  assert.equal(standsAt(pick(41, kept), { asks: [ask("working")], run: idle }).state, "working");
 });
 
 test("an open doc keeps its line, which goes as you leave the doc", () => {

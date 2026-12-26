@@ -1972,7 +1972,7 @@ test("your requests stand under where they stand, what's new first in each, and 
   assert.deepEqual(titles(page), [4, 5, 8, 3, 7], "one you only just asked isn't news, and what you've seen is closed");
   const { askedIn } = await loadMod("tc-docs/home-asked.js"),
     groups = (asks, firsts = {}) =>
-      askedIn(asks, unread, firsts).map(({ name, many, shown }) => [name, many, shown.length]);
+      askedIn(asks, { looked: unread }, firsts).map(({ name, many, shown }) => [name, many, shown.length]);
   assert.deepEqual(groups(list, { "needs-you": 2, new: 3, working: 1 }), [
     ["Needs you", 1, 1],
     ["Being worked on", 3, 1],
@@ -1984,6 +1984,26 @@ test("your requests stand under where they stand, what's new first in each, and 
     groups([want(1, "working"), want(2, "working")], { working: 1 }),
     [["Being worked on", 2, 2]],
     "an open group never holds back just one",
+  );
+  // Once the sidebar has said who is at work, those nobody is on have a group of their own.
+  assert.deepEqual(
+    askedIn(list, { looked: unread, atWork: new Set(["nav", "hq"]) }, {})
+      .map(({ name, many }) => [name, many])
+      .slice(1, 3),
+    [
+      ["Being worked on", 3],
+      ["Not started", 1],
+    ],
+  );
+  assert.deepEqual(
+    askedIn(list, { looked: unread, atWork: new Set(["hq"]) }, {})
+      .map(({ name, shown }) => [name, shown.length])
+      .slice(1, 4),
+    [
+      ["Being worked on", 0],
+      ["Waiting their turn", 0],
+      ["Not started", 0],
+    ],
   );
   const late = { ...want(8, "live", HOUR), went: Date.now() - 72 * HOUR };
   assert.deepEqual(groups([late, want(9, "live", 80 * HOUR)]), [["Finished earlier", 2, 0]], "noted again today");
@@ -2009,7 +2029,7 @@ test("a thousand requests are sorted into their groups without reading their wor
     all = Array.from({ length: 1000 }, (_, i) =>
       want(i + 1, i % 2 ? "next" : "live", i * 60_000, i % 10 === 1 ? waits : { more: "What came of it, in a line" }),
     ),
-    many = () => askedIn(all, unread, {}).map(({ id, many }) => [id, many]),
+    many = () => askedIn(all, { looked: unread }, {}).map(({ id, many }) => [id, many]),
     { exec } = RegExp.prototype;
   let reads = 0;
   RegExp.prototype.exec = function (words) {
@@ -2031,7 +2051,7 @@ test("a thousand requests are sorted into their groups without reading their wor
     assert.deepEqual([new Map(many()).get("later"), reads > once], [99, true], "till its words change");
     const said = want(1, "next", 0, { title: "Do it tomorrow" }),
       later = said.at + 48 * HOUR,
-      isIn = (ask) => askedIn([ask], unread, {}, new Map(), later)[0].id;
+      isIn = (ask) => askedIn([ask], { looked: unread }, {}, new Map(), later)[0].id;
     assert.deepEqual(
       [isIn(said), isIn({ ...said, at: later })],
       ["next", "later"],
@@ -2226,7 +2246,7 @@ test("a group's heading opens the rest of it, a few more with each press, and fo
   assert.equal(many(), 20, "turned around on its way shut, it stays open");
   const [all] = askedIn(
     Array.from({ length: 21 }, (_, i) => want(i + 1, "next")),
-    unread,
+    { looked: unread },
     {},
   );
   assert.equal(all.next, 21, "and never one left over");

@@ -409,6 +409,7 @@ test("with nothing open Home gets Inbox's own words, which don't call an HQ it c
   assert.deepEqual(says, {
     open: 0,
     requests: [],
+    atWork: ["hq"],
     carded: [],
     older: 0,
     quiet: { kind: "clear", says: "Nothing needs you" },
@@ -2049,7 +2050,8 @@ const decided = (more = {}, over = "") => ({
   SINCE = { "tc.side.picks": { from: Date.now() - 3600_000, its: {} } },
   NAV = () => worker("nav", { status: "working" });
 
-test("what you picked keeps a quiet row while its session works, with where its request stands, and needs nobody", async () => {
+test("what you picked keeps a quiet row while its session works, with where its request stands, and needs nobody", async (t) => {
+  const pass = minutes(t);
   const { side, cx, at } = await requested([decided()], { shared: SINCE, workers: [NAV()] }),
     row = () => text(at("pick-#41"))?.replaceAll("\u00a0", " ");
   assert.match(row(), /Push it to main\?.*Yes, push it · Working on it$/);
@@ -2060,8 +2062,11 @@ test("what you picked keeps a quiet row while its session works, with where its 
     side.inbox.forHome().picks.map(({ title, words, state }) => [title, words, state]),
     [["Push it to main?", "Yes, push it", "working"]],
   );
-  // Its turn ends, and its line says so.
+  // Its turn ends, and its line says so once no other follows for a few minutes.
   host.state.terminals.find(({ address }) => address === "nav").status = "done";
+  side.inbox.lookAtPicks(cx);
+  assert.match(row(), /Working on it/);
+  pass();
   side.inbox.lookAtPicks(cx);
   assert.match(row(), /Nav has finished/);
 });
@@ -2101,16 +2106,31 @@ async function sidebarOf(asks, more = {}) {
   return { ...it, look };
 }
 
-test("a pick's ring turns only while a session works on it, here or in the cloud, and where a turn is cheap", async () => {
+// Some minutes later, by the clock alone.
+const REST = 4 * 60_000;
+function minutes(t) {
+  const { now } = Date;
+  let on = 0;
+  t.mock.method(Date, "now", () => now() + on);
+  return (ms = REST) => (on += ms);
+}
+
+test("a pick's ring turns only while a session works on it, here or in the cloud, and where a turn is cheap", async (t) => {
   const asked = (ask) => [decided(), { id: "ask-2", ask, title: "Close them", by: "nav", questions: ["41"] }],
     looks = async (...of) => (await sidebarOf(...of)).look().length;
-  const { side, cx, inbox, look } = await sidebarOf(asked("working"), { workers: [NAV()] });
+  const pass = minutes(t),
+    { side, cx, inbox, look } = await sidebarOf(asked("working"), { workers: [NAV()] });
   assert.equal(look().length, 1);
   assert.equal(turning(side.render(cx)).turns.length, 1 + 2, "beside the agents' own");
   assert.deepEqual(dear(side.render(cx)), []);
   const nav = host.state.terminals.find(({ address }) => address === "nav");
   for (const status of ["blocked", "done", "idle"]) {
+    nav.status = "working";
+    inbox.lookAtPicks(cx);
     nav.status = status;
+    inbox.lookAtPicks(cx);
+    assert.equal(look().length, 1, `${status}, between two turns`);
+    pass();
     inbox.lookAtPicks(cx);
     assert.deepEqual([look(), inbox.picks.shown[0].state], [[], "working"], status);
   }
@@ -2120,21 +2140,32 @@ test("a pick's ring turns only while a session works on it, here or in the cloud
   });
   assert.equal(await looks(asked("working"), cloud()), 1, "one in the cloud");
   assert.equal(await looks(asked("working"), cloud({ state: "needs" })), 0);
-  assert.equal(await looks(asked("working"), cloud({ seen: Date.now() - 3600_000 })), 0, "nobody has looked since");
+  const old = Date.now() - 3600_000;
+  assert.equal(await looks(asked("working"), cloud({ seen: old })), 0, "nobody has looked since");
+  // It pushed after the last look, which takes its state away (Tommy's window, 12/25).
+  assert.equal(
+    await looks(
+      asked("working"),
+      cloud({ state: null, seen: old, push: { at: Date.now() - 60_000, title: "Close them" } }),
+    ),
+    1,
+  );
+  assert.equal(await looks(asked("working"), cloud({ state: null, seen: null, started: Date.now() - 60_000 })), 1);
   assert.equal(await looks(asked("live"), { workers: [NAV()] }), 0, "done, though its session works on something else");
 });
 
 // Tommy, 12/25: "the top left spinner doesn't spin, four picks being worked on". Their sessions were out of a turn, with their tests running.
-test("picks say they're being worked on exactly while their ring turns, also while a session only waits on what it runs", async () => {
+test("picks say they're being worked on exactly while their ring turns, also while a session only waits on what it runs", async (t) => {
   const two = [decided({ id: "41" }), decided({ id: "42", key: "board-42", title: "Which color?" })].flatMap(
       (one, i) => [
         one,
         { id: `ask-${i + 1}`, ask: "working", title: "Do it", by: "nav", questions: [one.answers[0].id] },
       ],
     ),
+    pass = minutes(t),
     { cx, inbox, look, at } = await sidebarOf(two, { workers: [NAV()] }),
     nav = host.state.terminals.find(({ address }) => address === "nav"),
-    says = () => text(at("picks-on")),
+    says = () => text(at("picks-on") ?? at("picks-waiting")),
     stands = (more) => {
       Object.assign(nav, { report: undefined, records: undefined }, more);
       inbox.lookAtPicks(cx);
@@ -2147,12 +2178,28 @@ test("picks say they're being worked on exactly while their ring turns, also whi
   };
   assert.deepEqual(stands({ status: "working" }), [1, "2 picks being worked on"]);
   assert.deepEqual(stands(waits), [1, "2 picks being worked on"]);
-  for (const status of ["blocked", "done", "idle", "error"])
-    assert.deepEqual(stands({ status }), [0, "2 picks not finished yet"], status);
+  for (const status of ["blocked", "done", "idle", "error"]) {
+    assert.deepEqual(stands({ status }), [1, "2 picks being worked on"], `${status}, between two turns`);
+    pass();
+    assert.deepEqual(stands({ status }), [0, "2 picks waiting their turn"], status);
+    assert.deepEqual(stands({ status: "working" }), [1, "2 picks being worked on"], "back at once");
+  }
+  // Another with its name is at work, so which of them has it can't be told, but somebody does.
+  host.state.terminals.push({ ...NAV(), address: "nav-2" });
+  pass();
+  assert.deepEqual(stands({ status: "idle" }), [1, "2 picks being worked on"], "one of two with that name");
+  host.state.terminals.pop();
+  // A dev server it left running never ends.
+  assert.deepEqual(stands(waits), [1, "2 picks being worked on"]);
+  pass(3_600_000);
+  stands(waits);
+  pass();
+  assert.deepEqual(stands(waits), [0, "2 picks waiting their turn"]);
 });
 
-test("HQ's own picks aren't being worked on while all it does is wait for the others", async () => {
-  const { cx, inbox, look, at } = await sidebarOf(
+test("HQ's own picks aren't being worked on while all it does is wait for the others", async (t) => {
+  const pass = minutes(t),
+    { cx, inbox, look, at } = await sidebarOf(
       [decided({}, ""), { id: "ask-1", ask: "working", title: "Do it", by: "hq", questions: ["41"] }],
       { workers: [NAV()] },
     ),
@@ -2167,7 +2214,12 @@ test("HQ's own picks aren't being worked on while all it does is wait for the ot
     report: { app: "claude-code", msg: "Two are building", state: "done" },
     records: { b4foqi6pe: { app: "claude-code", state: "working", title: "Wait for news" } },
   };
+  stands(waits);
+  pass();
   assert.deepEqual(stands(waits), [0, "Not finished yet"]);
+  assert.deepEqual(stands({}), [1, "Working on it"]);
+  pass(3_600_000);
+  assert.deepEqual(stands({}), [0, "Not finished yet"], "that it's busy says nothing of one it has had for long");
   assert.ok(at("pick-#41"));
 });
 
@@ -2183,12 +2235,13 @@ test("a pick with no request of its own isn't finished while its session's own t
   assert.deepEqual([state, turns, says], ["working", true, "Working on it"]);
   // A dev server it left running never ends, and the pick would have stayed all day.
   const { inbox } = side;
-  inbox.picks.look(
-    inbox.today,
-    inbox.every,
-    { place: "", isSeen: false, pointed: false, read: [] },
-    Date.now() + 3_700_000,
-  );
+  for (const later of [3_700_000, 3_700_000 + REST])
+    inbox.picks.look(
+      inbox.today,
+      inbox.every,
+      { place: "", isSeen: false, pointed: false, read: [] },
+      Date.now() + later,
+    );
   assert.equal(inbox.picks.shown[0].state, "done");
 });
 
@@ -2233,7 +2286,7 @@ test("several being worked on have one ring, and it holds still in its row while
 test("picks held under their line as they finish have the check there, and an empty circle only before one has begun", async () => {
   const { asGrouped, pickItems } = await loadMod("../shared/pick-rows.js"),
     of = (...states) => {
-      const before = states.map((_, row) => ({ row, state: "working" }));
+      const before = states.map((_, row) => ({ row, state: "working", turns: true }));
       const picks = states.map((state, row) => ({ row, state, turns: false, says: "" }));
       return pickItems(asGrouped(picks, asGrouped(before, [], false), true), new Set())[0].many.state;
     };
@@ -2243,7 +2296,7 @@ test("picks held under their line as they finish have the check there, and an em
       text(
         manyRow(theme(), { key: "picks-on", count: 2, state, turns: false }, false, { lead: 16, high: 20 }, () => {}),
       );
-  assert.deepEqual([line("done"), line("working")], ["2 picks settled", "2 picks not finished yet"]);
+  assert.deepEqual([line("done"), line("working")], ["2 picks settled", "2 picks being worked on"]);
 });
 
 test("a line that stands for several picks has its arrow first and how they stand last, closed and open", async () => {
@@ -2279,13 +2332,22 @@ test("a closed line of picks never has a loose row under it, and each says how m
   const { pickItems } = await loadMod("../shared/pick-rows.js"),
     of = (states, ...open) =>
       pickItems(
-        [...states].map((one, row) => ({ row, state: { w: "working", d: "done", n: "none" }[one], says: "" })),
+        [...states].map((one, row) => ({
+          row,
+          state: { w: "working", r: "working", s: "sent", d: "done", n: "none" }[one],
+          turns: one === "w",
+          says: "",
+        })),
         new Set(open),
       ).map(({ key, many }) => (many ? `${key} ${many.count} ${many.state}` : key));
   assert.deepEqual(of("dwddwdwddd"), ["picks-on 3 working", "picks-settled 7 done"], "as in Tommy's window on 12/25");
   assert.deepEqual(of("wdwn"), ["picks-on 2 working", "picks-settled 2 none"]);
   assert.deepEqual(of("wdwd", "picks-on"), ["picks-on 2 working", "pick 0", "pick 2", "picks-settled 2 done"]);
   assert.deepEqual(of("wwd"), ["pick 2", "picks-on 2 working"]);
+  // "it says 8 pics being worked on, but it says only 3 are in progress" (Tommy, 12/25).
+  assert.deepEqual(of("wrwrswrr"), ["picks-on 3 working", "picks-waiting 5 working"]);
+  assert.deepEqual(of("rsd", "picks-waiting"), ["pick 2", "picks-waiting 2 working", "pick 0", "pick 1"]);
+  assert.deepEqual(of("wr"), ["pick 0", "pick 1"], "one alone has its own row");
   assert.deepEqual(of("wdd"), ["pick 0", "picks-settled 2 done"]);
 });
 
@@ -2535,7 +2597,8 @@ test("words sent to change one with no number aren't left over after", async () 
   assert.deepEqual(host.state.shared["tc.side.answers"].wrote, []);
 });
 
-test("one that finishes under the pointer stays in the folded line till the pointer is off", async () => {
+test("one that finishes under the pointer stays in the folded line till the pointer is off", async (t) => {
+  const pass = minutes(t);
   const { side, cx, at } = await requested(
     [decided({ id: "41" }), decided({ id: "42", key: "board-42", title: "Which color?", who: "web" })],
     {
@@ -2547,10 +2610,12 @@ test("one that finishes under the pointer stays in the folded line till the poin
   side.inbox.on.add("list");
   host.state.terminals.find(({ address }) => address === "web").status = "done";
   side.inbox.lookAtPicks(cx);
+  pass();
+  side.inbox.lookAtPicks(cx);
   assert.match(text(at("picks-on")), /2 picks/);
   side.inbox.on.clear();
   side.inbox.lookAtPicks(cx);
-  assert.equal(side.inbox.picks.shown.filter(({ on }) => on).length, 1);
+  assert.equal(side.inbox.picks.shown.filter(({ on }) => on === "picks-on").length, 1);
   assert.match(text(at("pick-#42")), /Web has finished/, "by who asked, though another's name is on the message");
 });
 

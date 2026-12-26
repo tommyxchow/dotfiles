@@ -268,6 +268,7 @@ export class Answering {
         options: from?.options || q.options,
         alone: Boolean(from?.alone || q.alone),
         live: Boolean(from?.live || q.live),
+        kept: from?.kept,
         board: q.options,
         doc: use ? { key: use.doc } : null,
         path: q.doc,

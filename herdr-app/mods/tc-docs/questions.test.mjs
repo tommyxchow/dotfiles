@@ -134,6 +134,20 @@ test("a heading that ends in (live now) asks about what's already live, and stay
   assert.equal(said[0].live, undefined);
 });
 
+test("which choice is live already is said by that mark, or in the words over the choices", () => {
+  const over = (words, title = "Which direction for Files?") =>
+    questionsIn(
+      doc(
+        `## 20. ${title}\n\n${words}\n\n- **a. The list.** Recommended: it reuses what is there.\n- **b. One long scroll.** Files fold.`,
+      ),
+    )[0].kept;
+  assert.equal(over("All three show where the tab would land, and a is live now."), "a"); // Asked on 12/25.
+  assert.equal(over("**b** is already live, so nothing waits."), "b");
+  assert.equal(over("Nothing waits on it.", "Which direction for Files? (live now)"), "a", "with the pick");
+  for (const none of ["A is built and waits.", "It is live now.", "d is live now.", "Once a is live, b goes."])
+    assert.equal(over(none), undefined, none);
+});
+
 test("the answers read like a reply typed in chat, with notes under them", () => {
   const qs = questionsIn(doc(PICKS)),
     [one, two] = qs.map((q) => q.key);

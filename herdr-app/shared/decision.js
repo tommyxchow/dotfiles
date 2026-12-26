@@ -113,6 +113,7 @@ export const recorded = (asks, answers, { to = null, path = null }) =>
       ...(says && { says }),
       ...(why && ended(why) !== ended(capital(says)) && { why }),
       ...(note?.trim() && { note: note.trim() }),
+      ...(pick && pick === ask.kept && { live: true }),
       ...(isSentBack(ask, answers[ask.key]) && { back: true }),
       ...(doc && { doc }),
       ...(ask.board && ask.who && { who: ask.who }), // One on HQ's board, which has HQ's own number.

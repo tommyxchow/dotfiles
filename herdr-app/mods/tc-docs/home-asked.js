@@ -25,6 +25,7 @@ import { stateMark } from "./shared/work-states.js";
 import { inProject, placeOf, projectOf } from "./shared/projects.js";
 import { rowsIn } from "./shared/row-views.js";
 import { tipOn } from "./shared/tip.js";
+import { isWorkedOn } from "./shared/at-work.js";
 import { askGroup } from "./shared/today.js";
 import {
   DID,
@@ -121,6 +122,7 @@ export const GROUPS = [
   // Finished and answered while you were away. They go under the closed ones once you've been away again.
   { id: "new", name: "New since you looked", mark: "done" },
   { id: "working", name: "Being worked on", mark: "working" },
+  { id: "waits", name: "Waiting their turn", mark: null }, // Begun or given to a session, and nobody is on it now.
   { id: "next", name: "Not started", mark: null },
   { id: "later", name: "Waits for a date", mark: null }, // Apart, so the count over it is what could be begun now.
   { id: "today", name: "Finished today", mark: "done" },
@@ -130,9 +132,11 @@ export const GROUPS = [
 const ENDED = ["today", "answers", "earlier"],
   STEP = 20;
 // One you put away waits for tomorrow, beside what waits for another date.
-function groupOf(ask, looked, now) {
+// Once the sidebar has said who is at work (`atWork`), a request whose session isn't has a group of its own, as a pick has a line.
+function groupOf(ask, { looked, atWork = null }, now) {
   if (!ask.settled && isPutAway(ask)) return "later";
   const id = askGroup(ask, now);
+  if (id === "working" && atWork && !isWorkedOn(atWork, { by: ask.by, at: ask.at }, now)) return "waits";
   return ENDED.includes(id) && !ask.settled && looked.isNews(ask) ? "new" : id;
 }
 
@@ -197,14 +201,15 @@ const isOver = ({ open, at, had }, id, all, looked) =>
     ? looked.it?.since > at - SAVE_MS && all.some((ask) => cameTo(id, ask) > at)
     : all.some((ask) => !had.includes(keyIn(id, ask)));
 
-export function askedIn(asks, looked, firsts, hand = new Map(), now = Date.now()) {
-  const late = (a, b) => b.at - a.at,
+export function askedIn(asks, by, firsts, hand = new Map(), now = Date.now()) {
+  const { looked } = by,
+    late = (a, b) => b.at - a.at,
     isNew = (ask) => looked.isNew(ask),
     // A heading takes about a row's room, so an open group never holds back just one.
     upTo = (n, all) => (all - n <= 1 ? all : n);
   // Each is looked at once, since this runs in every draw and there are hundreds.
   const under = new Map(GROUPS.map(({ id }) => [id, { news: [], rest: [] }]));
-  for (const ask of asks) under.get(groupOf(ask, looked, now))[looked.isNews(ask) ? "news" : "rest"].push(ask);
+  for (const ask of asks) under.get(groupOf(ask, by, now))[looked.isNews(ask) ? "news" : "rest"].push(ask);
   return GROUPS.map((group) => {
     const { news, rest } = under.get(group.id),
       all = [...news.sort(late), ...(ENDED.includes(group.id) ? rest.sort(late) : rest)],
@@ -323,12 +328,16 @@ export function asked(whole, view) {
 }
 function drawn(whole, view, rows = null) {
   const { looked, list, at } = view,
+    // None hops to another group under the pointer.
+    working = view.needs?.atWork && !view.needs.stale ? view.needs.atWork.join("\n") : null,
+    names = view.rest ? view.rest.keep("asked-at-work", working) : working,
+    by = { looked, atWork: names === null ? null : new Set(names.split("\n")) },
     t = whole,
     moves = (id) => t.motion.folds.has(id) || Boolean(rows?.views.get(id)?.motion.folds.has(id)),
     kept = view.held.asks ?? view.requests,
     // Pressed here or in the Inbox, a row goes the same way.
     folds = (ask) => (cx) => {
-      for (const part of [`asked-${ask.number}`, `asked-group-${groupOf(ask, looked, Date.now())}`])
+      for (const part of [`asked-${ask.number}`, `asked-group-${groupOf(ask, by, Date.now())}`])
         whole.motion.fold(`${part}-gone`, false, cx);
     },
     asks = list.settled.over(kept, view.requests, (number) => t.motion.folds.has(`asked-${number}-gone`));
@@ -339,7 +348,7 @@ function drawn(whole, view, rows = null) {
     if (!list.open.has(number) && !moves(`asked-${number}`)) list.whole.delete(number);
   const words = at.main - MARK - GAP,
     sessions = running(),
-    groups = askedIn(asks, looked, at.rows.asked, list.hand);
+    groups = askedIn(asks, by, at.rows.asked, list.hand);
   tidy(list, groups);
   // What a link is called, by the page's own rule for docs. Only the docs whose paths are as long are compared, since each unfolded row asks again in every draw.
   const known = (link) => {
@@ -369,7 +378,7 @@ function drawn(whole, view, rows = null) {
       tail = [
         isYours && !project && placeOf(null),
         (ask.stands === "not-doing" ||
-          groupOf(ask, looked, Date.now()) === "new" ||
+          groupOf(ask, by, Date.now()) === "new" ||
           (ask.stands === "answered" && daysAgo(ask.went, Date.now()) > 0)) &&
           STANDS.get(ask.stands).says,
         gone && SETTLES[gone],

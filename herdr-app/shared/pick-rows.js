@@ -9,7 +9,7 @@ import { count } from "./format.js";
 import { textPx } from "./lines.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { foldArrow, lights, swap } from "./motion.js";
-import { RESTS, WORKING, changeSays, isFinal, workSays } from "./picked.js";
+import { WORKING, changeSays, isFinal, workSays } from "./picked.js";
 import { tipOn } from "./tip.js";
 import { stateMark } from "./work-states.js";
 
@@ -18,17 +18,19 @@ const CHECK = "mods/tc-docs/check.svg",
 // A press on Home that the Inbox carries out, as { row, at }: it has the choices and the box for your own words.
 export const CHANGE = "tc.picks.change";
 export const pickKey = ({ row }) => `pick ${row}`;
-// The lines that stand for several: those being worked on, and those whose work is done or that needed none, which can still be changed.
+// The lines that stand for several: those whose session is at work now, those that wait for one, and those whose work is done or that needed
+// none, which can still be changed. "8 picks being worked on" with nobody on five of them misled (Tommy, 12/25).
 export const MANY = "picks-on",
+  WAITING = "picks-waiting",
   SETTLED = "picks-settled";
 const isOver = ({ state }) => state === "done" || state === "none";
 // Those that finish while the pointer is on the list stay under the line they were in.
 const manySays = (many) =>
-  `${count(many.count, "pick")} ${isOver(many) ? "settled" : many.turns ? "being worked on" : "not finished yet"}`;
+  `${count(many.count, "pick")} ${isOver(many) ? "settled" : many.key === MANY ? "being worked on" : "waiting their turn"}`;
 
 // Plain, so Home can have it from the Inbox: `from` is one of picksNow's, `who` whose work it is as it's called, or null, and `can` whether
 // anybody is there to hear a change.
-export function shownPick({ one, state, says, turns = false }, who, can) {
+export function shownPick({ one, state, says, turns = false, began, isSent }, who, can) {
   return {
     row: one.row,
     id: one.id,
@@ -40,21 +42,22 @@ export function shownPick({ one, state, says, turns = false }, who, can) {
         : `\u201c${one.note.trim()}\u201d`,
     state,
     turns,
-    says: workSays({ state, says, turns }, who),
+    says: workSays({ state, says, turns, began, isSent }, who),
     path: one.doc ? one.doc.replaceAll("\\", "/") : null,
     question: String(one.id ?? one.key),
     // What can't be undone only takes your words.
     change: can ? (isFinal(one) ? "Add a comment" : "Change your pick") : null,
-    tip: changeSays({ one, state }, who) || null,
+    tip: changeSays({ one, state, began }, who) || null,
   };
 }
-const isOn = ({ state }) => state === "working" || state === "sent";
+// The line it's in.
+const lineOf = (pick) => (isOver(pick) ? SETTLED : pick.turns ? MANY : WAITING);
 // The same picks, each still under the line it was in while the pointer is on the list, since one that finishes would move the others.
 export function asGrouped(picks, before, isHeld) {
   const was = new Map(before.map((pick) => [pick.row, pick.on]));
-  return picks.map((pick) => ({ ...pick, on: isHeld && was.has(pick.row) ? was.get(pick.row) : isOn(pick) }));
+  return picks.map((pick) => ({ ...pick, on: isHeld && was.has(pick.row) ? was.get(pick.row) : lineOf(pick) }));
 }
-// The mark of several at once: their work turns while any of it does.
+// The mark of several at once: their work turns while any of it does, which none that waits has.
 const marksOf = (picks) => ({
   state: ["working", "sent", "none"].find((one) => picks.some(({ state }) => state === one)) ?? "done",
   turns: picks.some(({ turns }) => turns),
@@ -63,22 +66,20 @@ const marksOf = (picks) => ({
 // under it while it's open. The rows come before the lines, since one right under a closed line reads as what's in it. The line of those being
 // worked on says so for all of them, so there only what the work says of itself follows a pick.
 export function pickItems(picks, open) {
-  const on = picks.filter((pick) => pick.on ?? isOn(pick)),
-    groups = [
-      { key: MANY, picks: on },
-      { key: SETTLED, picks: picks.filter((pick) => !on.includes(pick)) },
-    ],
+  const groups = [MANY, WAITING, SETTLED].map((key) => ({
+      key,
+      picks: picks.filter((pick) => (pick.on ?? lineOf(pick)) === key),
+    })),
     lines = groups.filter(({ picks }) => picks.length > 1);
   const itemOf = (pick) => ({ key: pickKey(pick), pick });
   return [
     ...groups.filter((one) => !lines.includes(one)).flatMap(({ picks }) => picks.map(itemOf)),
     ...lines.flatMap(({ key, picks }) => {
-      const marks = marksOf(picks),
-        said = marks.turns ? WORKING : RESTS;
+      const marks = marksOf(picks);
       return [
         { key, many: { key, count: picks.length, ...marks } },
         ...(open.has(key) ? picks : []).map((pick) =>
-          itemOf(key === MANY && pick.says === said ? { ...pick, says: "" } : pick),
+          itemOf(key === MANY && pick.says === WORKING ? { ...pick, says: "" } : pick),
         ),
       ];
     }),

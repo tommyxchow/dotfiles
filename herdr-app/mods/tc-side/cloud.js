@@ -22,7 +22,7 @@ const EVERY_MS = 60_000,
   // A change waits while the pointer is on the rows, as in reviews.js.
   HOLD_MS = 30_000,
   KEPT = "cloud",
-  FRESH_MS = 15 * 60_000;
+  FRESH_MS = 30 * 60_000; // HQ looks now and then, and one that runs goes on for about that long.
 
 export const isCloud = (row) => Boolean(row.cloud);
 export const waitsOnYou = (row) => row.state === "needs";
@@ -100,12 +100,18 @@ const keptRows = () => {
     return [];
   }
 };
-// Whether the one of that name ran a moment ago, for the Inbox, which is a panel of its own. That's only known as of when a session last
-// looked, so one nobody has looked at for a while counts as not running.
-export const runsInCloud = (name, now = Date.now()) =>
-  keptRows().some(
-    (row) => row.state === "running" && now - row.seen < FRESH_MS && row.name?.toLowerCase() === name.toLowerCase(),
-  );
+// The names of those that ran a while ago, in lowercase, for the Inbox. That's only known as of when a session last looked, when it was started or
+// when it pushed, whichever is newest, so one with none of those for a while counts as not running. A push since the look takes its state away,
+// and is the best sign there is that it runs.
+export const namesInCloud = (now = Date.now()) =>
+  keptRows()
+    .filter(
+      ({ state, seen, push, started }) =>
+        !waitsOnYou({ state }) &&
+        now - Math.max((state === "running" && seen) || 0, push?.at || 0, started || 0) < FRESH_MS,
+    )
+    .map(({ name }) => name?.toLowerCase())
+    .filter(Boolean);
 
 export class Cloud {
   // `isHeld` is whether the pointer is on the rows.

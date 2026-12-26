@@ -931,6 +931,17 @@ test("sending from a second doc keeps the first one's send locked", async (t) =>
   assert.deepEqual([send.sent, page.copied.length], [["20b"], 1]);
 });
 
+test("which choice is live already goes along to the Inbox, where most answers are given", async () => {
+  const page = await open({ body: PICKS.replace(/^(## \d+\. .*)$/m, "$1\n\nBoth show it, and b is live now.") }),
+    { publishQuestions } = await loadMod("tc-docs/answers.js"),
+    { Answering } = await loadMod("tc-side/answering.js");
+  publishQuestions([page.docs.doc()]);
+  assert.deepEqual(
+    new Answering().groups([], null)[0].asks.map(({ kept }) => kept),
+    ["b", undefined],
+  );
+});
+
 test("a pick or a send in the sidebar shows on the page, and one made on the page shows in the sidebar", async () => {
   const page = await open(),
     { publishQuestions, settle: finish } = await loadMod("tc-docs/answers.js"),

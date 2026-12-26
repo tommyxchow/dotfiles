@@ -140,8 +140,13 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   so it's this computer's Claude Code at list prices, and its pace counts Monday to Friday. `home-facts.js` still counts it while a page is on screen, for the ring.
   `shared/usage.js` works out how each bar stands and what it says.
   Your requests leaves out one a card at the top asks already: the Inbox says which those are (`carded` in `inbox.js`), so the headline's number and the list go by one answer. The rest that need you are rows there too (`request-rows.js`), and what you settle in either place goes through `shared/asked-settled.js`, so both show it at once with the same Undo.
-  What you picked keeps a line in the Inbox and on Home while its work runs. `shared/picked.js` says how that's known and when the line goes, `shared/pick-rows.js` draws it, and the Inbox alone works it out (`picks.js`) and tells Home.
+  What you picked keeps a line in the Inbox and on Home while its work runs. `shared/picked.js` says how that's known and when the line goes, `shared/pick-rows.js` draws it, and the Inbox alone works it out (`picks.js`) and tells Home. A pick or a request counts as being
+  worked on only while its session is at work, here or in the cloud (`shared/at-work.js`), and stays so for three minutes after its last turn, so none hops between two lines. The others are "waiting their turn".
+  "it says 8 pics being worked on, but it says only 3 are in progress" (Tommy, 12/25).
   A request that needs you is done the same way in both: `shared/request-do.js` says what its one press starts and when it says "I've done it", `shared/request-parts.js` draws the steps and the words, and `tc-side/did.js` tells whoever asked to check it.
+- **A line that folds has its arrow in the left column, and how it stands at its right end**, in the Inbox, on Home and in the sidebar's groups, open and closed, so nothing but the arrow moves. It stays
+  at the right only where something else you use has the left: a question's number, the circle of what you're asked to do, an agent's character, and a computer's or a menu's icon.
+  A day in Activity's week has it there too, since its words share their left edge with the lines under them.
 - **A day in Activity is its stories**, and `shared/stories.js` alone says what one is: a session's work in a day with what I asked of it and what
   I picked, titled with what came of the first thing I asked, or my own words where nothing says. The sidebar's rows are the same stories (`day-rows.js`). `PLACES` there lists the parts of the app a busy day is sorted by, by commit scope and then by word, so a
   new part gets a line there. A part opens with its biggest story, by how much I asked for in it, and only that one says more than a line. Every count

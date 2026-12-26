@@ -30,6 +30,8 @@ const INSTEAD = /[.;:!?]["”')*]*\s+(?:instead|otherwise)\b(?!\s+of\b)/i;
 // The end of a question's heading, "## 231. What stands beside it? (live now)", for a look that's already live with the pick, so nothing waits
 // on the answer. That exact mark is all that says so. HQ's board has it too (tc-side/asks.js).
 const LIVE = /\s*\(live now\)$/;
+// The choice that's live already, as "All three show where the tab would land, and a is live now." says over them. Keeping it takes no work.
+const IS_LIVE = /(?:^|[\s(])([a-z]) is (?:already live|live (?:now|already))\b/;
 
 // Part of a choice's source as it's drawn, and where a range of that source lands in it: null
 // for one outside. `cuts` are the stretches left out.
@@ -203,7 +205,7 @@ function endOf(blocks, at, level) {
   return at;
 }
 
-// Each is { key, id, title, options }, with `alone` on one that needs its own answer and `live` on one about what's live already: `id` is its number, "20" or "R1", or null, and each option's
+// Each is { key, id, title, options }, with `alone` on one that needs its own answer and `live` on one about what's live already, `kept` the choice that's live now: `id` is its number, "20" or "R1", or null, and each option's
 // `at` is its block, as the question's own is the one that names it. `key` stays the same while the
 // question and what its choices say do, so a pick never moves to a choice that now says something else. For one with no words
 // that's what its picture shows and which file it is, since "Option A" stays when the files are swapped.
@@ -244,6 +246,10 @@ function read(doc) {
       for (let n = 2; taken.has(key); n++) key = hash(`${base}|${n}`);
       taken.add(key);
       const from = Math.max(by.at, (found.at(-1)?.options.at(-1).at ?? -1) + 1),
+        over = blocks.slice(from, options[0].at).map((block) => plain(block.text ?? "")),
+        kept = by.live
+          ? options.find((o) => o.recommended)?.letter
+          : over.map((text) => IS_LIVE.exec(text)?.[1]).find((letter) => options.some((o) => o.letter === letter)),
         alone = needsOwnAnswer(
           [
             by.title,
@@ -258,6 +264,7 @@ function read(doc) {
         at: by.at,
         ...(alone && { alone }),
         ...(by.live && { live: true }),
+        ...(kept && { kept }),
       });
       above = by;
       name = section = null;

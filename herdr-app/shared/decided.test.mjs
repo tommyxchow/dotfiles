@@ -80,6 +80,10 @@ test("the answers go in the record word for word, each with its doc and the term
       },
     ],
   );
+  // One that's live already says so, for the line of what you picked (picked.js).
+  const kept = (pick) => recorded([{ ...tax, kept: "b" }], { t: { pick } }, {}),
+    live = (answers) => answersIn([JSON.stringify({ id: "e1", at: "2026-12-21T09:00:00Z", answers })])[0].live;
+  assert.deepEqual([live(kept("b")), live(kept("a"))], [true, undefined]);
   const [read] = answersIn([
     JSON.stringify({ id: "e1", at: "2026-12-21T09:00:00Z", answers: recorded([tax], { t: { pick: "b" } }, {}) }),
   ]);

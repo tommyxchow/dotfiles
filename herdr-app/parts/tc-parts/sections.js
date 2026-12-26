@@ -101,7 +101,7 @@ import { wordsBox } from "./shared/own-words.js";
 import { CAP, CAP_IN, GAP, capsule } from "./shared/nav-button.js";
 import { pageColumn, pageLine, pageRow } from "./shared/page-buttons.js";
 import { PAGES } from "./shared/pages.js";
-import { MANY, SETTLED, manyRow, pickRow } from "./shared/pick-rows.js";
+import { MANY, SETTLED, WAITING, manyRow, pickRow } from "./shared/pick-rows.js";
 import { pasted, stepList } from "./shared/request-parts.js";
 import { askIn } from "./shared/red-card.js";
 import { DONE, WHY } from "./shared/failures.js";
@@ -1206,6 +1206,7 @@ const ROWS = {
           ["Long", pick("p4", { title: SENTENCE, words: SENTENCE, state: "working", turns: true, says: SENTENCE })],
           ["With nobody on it", pick("p6", { state: "working", turns: false, says: "Not finished yet" })],
           ["Several", manyRow(t, { key: MANY, count: 3, state: "working", turns: true }, false, at, none)],
+          ["Several waiting", manyRow(t, { key: WAITING, count: 3, state: "working" }, false, at, none)],
           ["Several settled", manyRow(t, { key: SETTLED, count: 7, state: "done" }, false, at, none)],
         ];
       },

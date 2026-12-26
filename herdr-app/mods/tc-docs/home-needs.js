@@ -647,11 +647,13 @@ function picked(t, { needs, motion, asks: own, rest }, cards, room, cx) {
     picks = (needs?.picks ?? []).filter(({ path, id, title }) => !shown.has(`${path ?? ""} ${id ?? title}`)),
     at = { lead: 14, gap: 10, px: REACH, high: 20, room: room - 24 - 20 }, // In the columns of what's under "Your requests".
     grouped = (own.picks = asGrouped(picks, own.picks ?? [], rest.resting)),
+    isHeld = asGrouped(picks, [], false).some(({ on }, i) => on !== grouped[i].on),
     rows = motion.leaving(PICKS, pickItems(grouped, (own.picksOpen ??= new Set())), cx, {
       done: () => false,
       held: ({ many }) => (many ? 0 : rest.held()),
       all: true,
     });
+  if (isHeld) rest.waits = true; // Drawn again once the pointer goes.
   if (!rows.length) return [];
   return [
     v_flex()

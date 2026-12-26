@@ -2,15 +2,17 @@
 // now, and changing one, also after its question has left the board and its doc.
 
 import { terminals } from "./shared/lists.js";
-import { runsInCloud } from "./cloud.js";
+import { namesInCloud } from "./cloud.js";
+import { isWorkedOn, steadyAtWork } from "./shared/at-work.js";
 import { called, isHq } from "./shared/hq.js";
 import { asGrouped, shownPick } from "./shared/pick-rows.js";
 import { changeSays, picksNow } from "./shared/picked.js";
-import { tellKept, toldKept } from "./shared/tell.js";
+import { tell, tellKept, told, toldKept } from "./shared/tell.js";
 import { nameOf } from "./shared/titles.js";
 import { isLimited, waitingOnly } from "./shared/waiting.js";
 
 const KEPT = "tc.side.picks",
+  NOW_AT_WORK = "tc.side.at-work", // Through a reload only, since after a restart nobody was at work a moment ago.
   AT_WORK = new Set(["working", "blocked"]),
   WAITS_MS = 3_600_000;
 
@@ -29,29 +31,67 @@ export class Picks {
   constructor() {
     this.list = []; // What picksNow gave last.
     this.shown = []; // The same as rows, plain.
+    this.works = null; // The names of the sessions at work now, here and in the cloud, as `sees` had them.
+    this.waited = new Map(); // Since when each session only waits on what it runs, by its address.
     this.open = new Set(); // The lines of several that are open (pick-rows.js).
+  }
+  // The names of those in a turn at this moment, also of two that share one, or waiting on their own tests or CI. After an hour of that it's
+  // something like a dev server, which never ends. HQ always waits on something, which says nothing.
+  turning(now) {
+    const names = new Set();
+    for (const k of terminals()) {
+      if (k.state !== "live" || !k.program?.agent) continue;
+      const waits = waitingOnly(k);
+      if (!waits) this.waited.delete(k.address);
+      else if (!this.waited.has(k.address)) this.waited.set(k.address, now);
+      const isHqs = isHq(k),
+        name = isHqs ? "hq" : nameOf(k)?.toLowerCase();
+      if (!name || k.status !== "working") continue;
+      if (!waits || (!isHqs && now - this.waited.get(k.address) < WAITS_MS)) names.add(name);
+    }
+    return names;
+  }
+  // Who is at work, with when each came to rest (shared/at-work.js). Gives whether another name is among them than was. Between two turns
+  // only a time changes, which nothing shows.
+  sees(now = Date.now()) {
+    const worked = told(NOW_AT_WORK) ?? {},
+      works = steadyAtWork(worked, [...this.turning(now), ...namesInCloud(now)], now),
+      names = Object.keys(works).sort();
+    if (works !== worked) tell(NOW_AT_WORK, works, { quiet: true });
+    const isOther = names.join("\n") !== [...(this.works?.names ?? [])].join("\n");
+    this.works = { names: isOther || !this.works ? new Set(names) : this.works.names, since: works };
+    return isOther;
+  }
+  // For Home, also before the first look, so that one finds nothing new and has the Inbox drawn for nothing.
+  get atWork() {
+    if (!this.works) this.sees();
+    return [...this.works.names];
   }
   // `at` is { place, isSeen, pointed, read }. Gives whether anything shows another way than it did.
   look(answers, asks, at, now = Date.now()) {
     const before = toldKept(KEPT) ?? null,
-      byName = sessionsByName();
+      byName = sessionsByName(),
+      isOther = this.sees(now),
+      { names, since } = this.works;
     const runOf = ({ by, at: from = now }) => {
       const k = byName.get((by || "hq").toLowerCase());
       if (!k) return null;
-      // Out of its turn with its tests or its watch on CI still running, it's at work as well, and Herdr has it as working. HQ always waits on
-      // something, which says nothing of a pick. What still runs an hour after a pick with no request of its own is something like a dev server,
-      // which never ends. One at its plan's limit goes on once that resets.
+      // Out of its turn with its tests or its watch on CI still running, it's at work as well, and Herdr has it as working, for an hour as
+      // above. One at its plan's limit goes on once that resets.
       const waits = waitingOnly(k);
       return {
         address: k.address,
-        atWork: (AT_WORK.has(k.status) && !(waits && now - from > WAITS_MS)) || isLimited(k),
-        turns: k.status === "working" && !(waits && isHq(k)),
+        // Between two of its turns it isn't done yet.
+        atWork:
+          (AT_WORK.has(k.status) && !(waits && now - from > WAITS_MS)) ||
+          isLimited(k) ||
+          since[(by || "hq").toLowerCase()] > 0,
       };
     };
     const { picks, kept } = picksNow(answers, before, {
       asks,
       runOf,
-      runs: ({ by }) => runOf({ by })?.turns || runsInCloud(by || "hq", now),
+      runs: ({ by }, one) => isWorkedOn(names, { by, at: one.at }, now),
       place: at.place,
       inSight: () => at.isSeen,
       pointed: at.pointed,
@@ -72,7 +112,7 @@ export class Picks {
       this.shown,
       at.pointed,
     );
-    return JSON.stringify(this.shown) !== was;
+    return isOther || JSON.stringify(this.shown) !== was;
   }
   // `hq` is told by the Inbox, which knows the one on this computer.
   hq = () => null;

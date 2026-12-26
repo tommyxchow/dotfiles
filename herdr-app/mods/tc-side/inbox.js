@@ -1062,6 +1062,7 @@ export class Inbox {
       older,
       went,
       ...(picks.length > 0 && { picks }),
+      atWork: this.picks.atWork, // For your requests, which Home sorts by it.
       // Who checks what you did your part of, by its number.
       ...(this.checks.list.length > 0 && {
         checks: Object.fromEntries(this.checks.list.map(({ ask, who, has }) => [ask.number, { who, has }])),

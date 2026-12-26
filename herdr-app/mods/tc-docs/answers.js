@@ -507,6 +507,7 @@ export function publishQuestions(docs, sessions = sessionFinder()) {
             options: choices(q),
             ...(q.alone && { alone: true }),
             ...(q.live && { live: true }),
+            ...(q.kept && { kept: q.kept }),
             ...(doc.blocks[index]?.src && { picture: picture(index) }),
             ...(each.length && { pictures: each.map(({ index, letter }) => ({ letter, ...picture(index) })) }),
           };

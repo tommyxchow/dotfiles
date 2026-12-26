@@ -13,7 +13,8 @@ const MINUTE = 60_000,
 // A session begins on an answer within moments. One that hasn't by then had nothing to do for it.
 const BEGINS_MS = MINUTE,
   LEAST_MS = 10_000, // A pick with no work behind it stays at least this long.
-  SEEN_MS = 20_000; // It stays this long once you've been there to see it.
+  SEEN_MS = 20_000, // It stays this long once you've been there to see it.
+  SENT_MS = 3 * MINUTE; // How long one that waits says it was sent. After that it only hasn't started.
 
 // The request a pick is for: the newest of those tied to its question that was still open when you answered.
 export const askFor = (one, asks) =>
@@ -41,7 +42,11 @@ export function standsAt(one, { asks = [], run = null, kept: { worked = false } 
     if (["live", "done", "answered"].includes(ask.stands)) return { state: "done", says: said, by: ask.by };
     if (ask.stands === "not-doing") return { state: "none", says: "", by: ask.by };
     if (ask.stands === "working") return { state: "working", says: said, by: ask.by };
+    // Said to be next since you picked it, so that its session is busy is about something else.
+    if (ask.stands === "next" && ask.at >= one.at) return { state: "sent", says: said, by: ask.by ?? one.by };
   }
+  // You kept what's live already, with nothing to add, so there's nothing to do for it, however busy its session is.
+  if (!ask && one.live && !one.note) return { state: "none", says: "", by: one.by };
   // HQ works on many things at once, so that it's busy says nothing of this one.
   if (isHq(one.by)) return { state: ask ? "sent" : "none", says: "", by: one.by };
   if (run?.atWork) return { state: "working", says: "", by: one.by };
@@ -50,14 +55,14 @@ export function standsAt(one, { asks = [], run = null, kept: { worked = false } 
 }
 
 // The picks whose line still shows, the newest first. `kept` is { from, its: { [row]: { at, worked, done, seen, place, gone } } }, which outlives Herdr:
-// `runOf({ by })` gives the session of that name as `standsAt` has it, and `runs({ by })` whether it works at this moment, here or in the cloud.
+// `runOf({ by })` gives the session of that name as `standsAt` has it, and `runs({ by }, one)` whether it's at work now, here or in the cloud (at-work.js).
 // `from` is when this was first looked at, since what you answered before that is in Decided already. Gives { picks, kept }, with `kept` the same
 // object while nothing in it changed. `place` is where in the window you are, `inSight(row)` whether its line is on screen in the window you use,
 // `pointed` whether the pointer is on the list, which then stays as it is, and `read` the docs open now.
 export function picksNow(
   answers,
   before,
-  { asks, runOf, runs = (_at) => false, place, inSight, pointed = false, read = [], now = Date.now() },
+  { asks, runOf, runs = (_at, _one) => false, place, inSight, pointed = false, read = [], now = Date.now() },
 ) {
   const from = before?.from ?? now,
     was = before?.its ?? {},
@@ -92,11 +97,13 @@ export function picksNow(
       if (next.place !== place) next.moved = true;
       if (!pointed && next.moved && now - one.at >= LEAST_MS) next.gone = true;
     }
+    // A request can say it's being worked on long after its session ended or came to rest.
+    const turns = at.state === "working" && Boolean(runs(at, one));
+    // Whether anybody was on it yet, which such a request doesn't show.
+    if (turns || (at.state === "working" && !askFor(one, asks))) next.began = true;
     const isSame = JSON.stringify(old) === JSON.stringify(next) && was[one.row] === old;
     its[one.row] = isSame ? old : next;
-    // A request can say it's being worked on long after its session ended or came to rest.
-    const turns = at.state === "working" && Boolean(runs(at));
-    if (!next.gone) picks.push({ one, ...at, turns });
+    if (!next.gone) picks.push({ one, ...at, turns, began: Boolean(next.began), isSent: now - one.at < SENT_MS });
   }
   const isSame =
     before &&
@@ -112,17 +119,19 @@ export const isFinal = ({ title = "", says = "", why = "" }) =>
   );
 // What its quiet line says of its work, and what changing it now means, for the line and for when it's open to change.
 export const WORKING = "Working on it",
-  RESTS = "Not finished yet"; // Begun, and nobody is on it at this moment.
-export const workSays = ({ state, says, turns = true }, who) =>
+  RESTS = "Not finished yet", // Begun, and nobody is on it at this moment.
+  WAITS = "Not started yet";
+export const workSays = ({ state, says, turns = true, began = true, isSent = true }, who) =>
   says ||
   {
-    sent: `Sent${who ? ` to ${who}` : ""}`,
-    working: turns ? WORKING : RESTS,
+    sent: isSent ? `Sent${who ? ` to ${who}` : ""}` : WAITS,
+    working: turns ? WORKING : began ? RESTS : WAITS,
     done: `${who || "Its session"} has finished`,
     none: "",
   }[state];
-export function changeSays({ one, state }, who) {
-  const its = who || "Its session";
+export function changeSays({ one, state: stands, began = true }, who) {
+  const its = who || "Its session",
+    state = stands === "working" && !began ? "sent" : stands;
   if (isFinal(one))
     return state === "sent"
       ? "Once it has begun, this can't be undone."
