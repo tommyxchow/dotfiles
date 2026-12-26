@@ -289,6 +289,21 @@ test("a session that worked in two repos has a story in each, and a day older th
   );
 });
 
+test("a request goes in a story of the project it says it's for, whatever else its session did that day", () => {
+  const log = logOf(
+    shipped("a", at(23, 9), "Shop work", { by: "nav", repo: "shop" }),
+    asked(7, at(23, 11), "Sort the recipes", "nav", { project: "recipes" }),
+    { id: "ask-7", asked: at(23, 11), at: at(23, 12), ask: "answered", more: "They sort by name" },
+  );
+  assert.deepEqual(
+    storiesOf(log).map(({ repo, asks }) => [repo, asks.length]),
+    [
+      ["recipes", 1],
+      ["shop", 0],
+    ],
+  );
+});
+
 test("a question is one decision however often its answer was written down, and keeps the reason", () => {
   // As Docs writes one down.
   const rings = {

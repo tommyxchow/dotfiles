@@ -3193,7 +3193,7 @@ test("an ask a session writes down is its own, HQ says whose it is, and a change
 
 test("a newer ask takes an older one's place, and a number is never used again", () => {
   const home = temp(),
-    ask = (...args) => cli(["ask", ...args], { home }),
+    ask = (...args) => cli(["ask", ...args], { home, cwd: home }),
     list = () =>
       ask()
         .stdout.trim()
@@ -3362,7 +3362,7 @@ test("two changes to one ask at the same moment both count", async () => {
           env: { ...setting(home), ...clocked() },
         }).on("close", done),
       );
-  cli(["ask", "Fix the menu", "working"], { home });
+  cli(["ask", "Fix the menu", "working"], { home, cwd: home });
   for (let n = 1; n <= 6; n++) {
     await Promise.all([
       run("1", "live", `Out ${n}`),
@@ -4113,4 +4113,123 @@ test("the day before is kept as it was last, and opens from the history", () => 
   const one = cli(["today", "--day", "2026-12-18"], { home });
   assert.match(readFileSync(one.stdout.trim(), "utf8"), /^# Friday, December 18\n\n- Its last words\.\n/);
   assert.equal(cli(["today", "--day", "2026-12-01"], { home }).status, 1);
+});
+
+// A checkout of its own, by its folder's name, and the requests of a home folder as they are now.
+function checkout(name) {
+  const folder = join(temp(), name);
+  mkdirSync(folder);
+  spawnSync("git", ["init", "-q", folder]);
+  return folder;
+}
+const asksIn = (home) =>
+  asksOf(
+    linesIn(
+      readdirSync(logIn(home))
+        .filter((name) => name.endsWith(".jsonl"))
+        .sort()
+        .map((name) => readFileSync(join(logIn(home), name), "utf8")),
+    ),
+  );
+
+test("a request keeps the project of the session that wrote it down, and one said by HQ has the one HQ names", () => {
+  const home = temp(),
+    shop = checkout("shop"),
+    ask = (args, cwd = shop) => cli(["ask", ...args], { home, cwd });
+  ask(["Sort the list by date"]);
+  ask(["Can oat milk be frozen?", "answered", "Yes, for six months"], temp());
+  ask(["Move the hills", "--by", "hills"]);
+  ask(["Bigger prices", "--by", "prices", "--project", "SHOP"]);
+  assert.deepEqual(
+    asksIn(home).map(({ project }) => project),
+    ["shop", undefined, undefined, "shop"],
+  );
+  assert.match(cli(["ask"], { home }).stdout, /Sort the list by date \| in shop/);
+});
+
+test("one word puts a request in another lane, and that's no news of it", () => {
+  const home = temp(),
+    ask = (...args) => cli(["ask", ...args], { home, cwd: checkout("shop") });
+  ask("Make the drive work in the car", "done", "It's FAT32 now");
+  const [was] = asksIn(home);
+  assert.equal(ask("1", "--project", "everyday").status, 0);
+  const [now] = asksIn(home);
+  assert.deepEqual([now.project, now.at, now.stands, now.more], ["Everyday", was.at, "done", was.more]);
+  ask("1", "live", "--project", "setup");
+  assert.equal(asksIn(home)[0].project, "Setup");
+});
+
+test("a project nobody has heard of is refused with those there are, and the folder of a new one is taken", () => {
+  const home = temp(),
+    ask = (...args) => cli(["ask", ...args], { home, cwd: temp() });
+  ask("Sort the list", "--project", checkout("shop"));
+  assert.equal(asksIn(home)[0].project, "shop");
+  const wrong = ask("Sort it again", "--project", "shpo");
+  assert.equal(wrong.status, 64);
+  assert.match(wrong.stderr, /"shpo".*shop.*Setup, Projects, Work or Everyday/);
+  assert.equal(asksIn(home).length, 1);
+});
+
+test("a request that's over keeps the project its session worked in, once the log no longer has that session", () => {
+  const home = temp(),
+    shop = checkout("shop"),
+    ask = (...args) => cli(["ask", ...args], { home, cwd: temp() });
+  ask("Sort the list", "working", "--by", "sorting");
+  assert.equal(asksIn(home)[0].project, undefined, "another session can still take it");
+  cli(["close"], {
+    home,
+    cwd: shop,
+    env: tempIn(home),
+    input: JSON.stringify({
+      session_id: "s1",
+      cwd: shop,
+      name: "sorting",
+      last_assistant_message: "The list sorts by date.\n\nChecks: the tests ran.",
+    }),
+  });
+  ask("1", "live", "It sorts by date");
+  assert.equal(asksIn(home)[0].project, "shop");
+});
+
+test("a project goes to another lane with one word, in a file of this computer's own", () => {
+  const home = temp(),
+    lane = (...args) => cli(["lane", ...args], { home }),
+    file = join(logIn(home), "lanes.json");
+  cli(["ask", "Sort the list", "--project", checkout("shop")], { home });
+  assert.equal(lane().stdout, "Setup     dotfiles\nProjects  shop\nWork\nEveryday\n");
+  assert.equal(lane("Shop", "work").stdout, "shop is in Work now\n");
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { Work: ["shop"] });
+  assert.match(lane().stdout, /^Work {6}shop$/m);
+  assert.equal(lane("shop", "wrok").status, 64);
+  assert.equal(lane("shpo", "work").status, 64);
+  writeFileSync(file, "{ oops");
+  const broken = lane("shop", "setup");
+  assert.equal(broken.status, 1);
+  assert.match(broken.stderr, /lanes\.json can't be read/);
+  assert.equal(readFileSync(file, "utf8"), "{ oops", "what's in it isn't written over");
+  for (const odd of ['{ "Work": ["shop"], "Work": ["b"] }', Buffer.from('{ "Work": ["caf\xe9"] }', "latin1")]) {
+    writeFileSync(file, odd);
+    assert.match(lane("shop", "setup").stderr, /stays as it is/);
+    assert.deepEqual(readFileSync(file), Buffer.from(odd), "nor what a reading of it would drop");
+  }
+  writeFileSync(file, '{\n  "Client": ["a \\"b\\" c", 3],\n  "Work": [ "café" ]\n}\n');
+  assert.equal(lane("shop", "work").status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { Client: ['a "b" c', 3], Work: ["café", "shop"] });
+});
+
+test("projects moved at the same moment are all moved", async () => {
+  const home = temp(),
+    many = ["a", "b", "c", "d", "e"].map((one) => `repo-${one}`);
+  for (const name of many) cli(["ask", `Sort ${name}`, "--project", checkout(name)], { home });
+  await Promise.all(
+    many.map(
+      (name) =>
+        new Promise((done) =>
+          spawn(process.execPath, [SCRIPT, "lane", name, "work"], {
+            env: { ...process.env, HOME: home, USERPROFILE: home },
+          }).on("close", done),
+        ),
+    ),
+  );
+  assert.deepEqual(JSON.parse(readFileSync(join(logIn(home), "lanes.json"), "utf8")).Work.sort(), many);
 });

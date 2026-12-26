@@ -17,7 +17,7 @@ import { PICTURE, linkLabels } from "./shared/request-links.js";
 import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
 import { ROW, TEXT } from "./shared/look.js";
-import { here, inProject, projectOf } from "./shared/projects.js";
+import { askIn, here, inProject } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 import {
   DID,
@@ -238,7 +238,7 @@ export function standsNow(ask, view, sessions) {
       ask.stands === "next" &&
       ask.questions?.length > 0 &&
       `after question${ask.questions.length > 1 ? "s" : ""} ${ask.questions.join(" and ")}`,
-    project = projectOf({ name: ask.by }),
+    project = askIn(ask),
     app =
       whom && (dressedAs(its?.program, its?.address) ?? wornIn(view.log.apps?.names.get(ask.by.toLowerCase()), ask.by));
   return {

@@ -4,6 +4,7 @@
 // a list leaves out the one most of its rows share (`usualIn`), Docs always says it, and so does every hover card. One switch over the
 // pages (page-bar.js) shows all of them or one.
 
+import { EVERYDAY, linkedIn } from "./lanes.js";
 import { oneRead, read, readSteady, write } from "./one-read.js";
 import { toldKept } from "./tell.js";
 
@@ -26,11 +27,17 @@ export const showOnly = (name) => write(ONLY, name);
 // A session's: by its address while it runs, else by its name, which the log knows of a closed one.
 export const projectOf = ({ address = null, name = null }) =>
   known().of[address] ?? known().names[name?.toLowerCase()] ?? null;
-// What was asked for is where the session that has it is.
-export const askIn = ({ by }) => projectOf({ name: by });
+// What was asked for is where it says it is, else where the session that has it is, or where its links go.
+export const askIn = (ask) =>
+  ask.project ? projectIn({ repo: ask.project }) : (projectOf({ name: ask.by }) ?? projectIn({ repo: linkedIn(ask) }));
 // An entry of the log's, whose repo is only there on what was pushed or shipped. The rest have the session's name.
+// One that was put in Everyday by hand has none, whoever it's by.
 export const projectIn = ({ repo = null, by = null }) =>
-  repo ? (active().find((name) => name.toLowerCase() === repo.toLowerCase()) ?? repo) : projectOf({ name: by });
+  repo === EVERYDAY
+    ? null
+    : repo
+      ? (active().find((name) => name.toLowerCase() === repo.toLowerCase()) ?? repo)
+      : projectOf({ name: by });
 // What a session's project goes by, for what's kept until it changes, and what only the names above do.
 export const projectsKey = () => JSON.stringify([known().active, known().of, known().names]);
 export const namesKey = () => JSON.stringify([known().names, known().active]);
