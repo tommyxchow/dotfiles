@@ -1,7 +1,7 @@
 // What the hours, the season and the day make of the Bay's hills (town-scene.js), as facts, with nothing drawn.
 
 import { shippedOn } from "./shared/shipped.js";
-import { hourOf, sunTimes } from "./shared/sun.js";
+import { hourOf, nightTurns, sunTimes } from "./shared/sun.js";
 
 // Looks random, and comes out the same every time.
 export const chance = (a, b = 0) => {
@@ -11,12 +11,13 @@ export const chance = (a, b = 0) => {
 };
 
 const turnsOf = (at) => {
-  const { rise, set } = sunTimes(at);
+  const { rise, set } = sunTimes(at),
+    { ends, starts } = nightTurns(at);
   return /** @type {[number, string, string][]} */ ([
-    [rise - 0.6, "night", "dawn"],
+    [ends, "night", "dawn"],
     [rise + 1.2, "dawn", "day"],
     [set - 1.2, "day", "dusk"],
-    [set + 0.7, "dusk", "night"],
+    [starts, "dusk", "night"],
   ]);
 };
 export const skyAt = (at) => turnsOf(at).findLast(([from]) => hourOf(at) >= from)?.[2] ?? "night";

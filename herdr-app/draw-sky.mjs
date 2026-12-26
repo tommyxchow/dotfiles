@@ -9,6 +9,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { deflateSync, crc32 } from "node:zlib";
 import { petFiles } from "./pets.mjs";
+import { landFiles } from "./steps-land.mjs";
 import {
   CALMER,
   DEEP,
@@ -213,7 +214,8 @@ export const wheels = () =>
   }));
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const put = (name, its) => writeFileSync(new URL(`./mods/tc-side/${name}`, import.meta.url), its);
+  const put = (name, its, mod = "tc-side") => writeFileSync(new URL(`./mods/${mod}/${name}`, import.meta.url), its);
   for (const { name, its } of pictures()) put(name, png(its));
   for (const { name, its } of [...wheels(), ...petFiles()]) put(name, its);
+  for (const { name, its } of landFiles()) put(name, its, "tc-docs");
 }
