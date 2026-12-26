@@ -570,11 +570,12 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     `node herdr-app/stress.mjs --installs` fails when an install leaves over 18. Herdr
     starts a new engine once a panel on screen has a changed file, its time alone too, while over 75% is in use or a load runs out.
     The installer gets there on purpose after about five of those, once you've paused for a minute: `herdr-app/fresh-engine.mjs`, whose
-    `--now` does it at once. With under 40 MB free the sidebar does it by itself, installer or not. That file says how to take it out
+    `--now` does it at once. With 150 MB kept after a clearing, or under 40 MB free, the sidebar does it by itself, installer or not. That file says how to take it out
     when Herdr fixes #1681, #1578 and #1643.
   - **The engine clears its memory in the middle of whatever runs**, once it holds half as much again as was left the last time, and that
     stops everything: 25 ms at rest and 80 to 130 on a busy PC with my real docs in it. In a draw it gets that draw cut off however short
-    it is, so `tc-side/clearing.js` has it clear from a timer, between draws, and an install makes it start over with that. `stress.mjs` says how many came in the middle of one. Less
+    it is, so `tc-side/clearing.js` has it clear from a timer, between draws, once 8 MB of rubbish are there, and an install makes it start over
+    with that. Freeing the rubbish is what takes the time: about 45 ms for 6 MB of it and 130 for 38 (12/26). `stress.mjs` says how many came in the middle of one. Less
     made in each draw and each quick timer still means fewer of them: what comes from the whole log is kept until the log changes, as
     `ofToday` in `tc-side/work.js` does.
   - **Only things that hold each other wait for that clearing; the rest is freed at once.** Most come from a function made in a draw, a timer

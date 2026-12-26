@@ -1,18 +1,21 @@
 // Herdr stops a draw at 50ms and shows "This view could not be re-rendered" in its place. All panels run in one script engine, which now
 // and then clears its memory, and with your own docs and log in it that stops everything for 25ms at rest and over 80 on a busy
 // computer. It comes once the engine holds half as much again as was left the last time, at whatever is being made just then, and that's
-// mostly a draw: the draw is then cut off however short it is. So the sidebar's foot has it clear between two draws, just before it would
-// by itself, and a little sooner while the pointer rests.
+// mostly a draw: the draw is then cut off however short it is. So the sidebar's foot has it clear between two draws, and long before it would
+// by itself: what takes the time is freeing the rubbish, not going over what stays. With 96MB in use on a busy PC it stood still for 43 to 51ms
+// with 6MB of rubbish, 73 to 78 with 22 and 104 to 159 with 38, and it came at about 40 (2026-12-26, `herdr-app check` in Herdr's own engine).
 // Herdr has no call for it, so this makes rubbish until the engine clears. It leaves the point where the engine does that by itself alone:
 // one that ends up past the 256MB there are would never come, and then every panel fails (fresh-engine.js).
 
+import { isTyping } from "./shared/keep-typing.js";
 import { counts, job } from "./shared/stalls.js";
 
 const MB = 1 << 20,
   ALL = 256, // MB, what Herdr gives the engine.
-  // How much it may hold, of what was left the last time, once the pointer rests and at the latest. The engine does it at 1.5.
-  RESTS = 1.4,
-  LATEST = 1.45,
+  // How many MB of rubbish there may be once the pointer rests and nobody types, and at the latest. Draws leave 8 to 18 a minute.
+  RESTS = 8,
+  LATEST = 24,
+  OWN = 1.45, // Never past this much of what was left the last time, since at 1.5 the engine does it by itself.
   PIECE = 4,
   WAITS = 1; // How many looks a pointer that keeps moving puts off the first one after the engine cleared by itself.
 export const CLEAR_MS = 500; // How often to look. Panels at work make about 1MB in that time.
@@ -52,7 +55,11 @@ function clear() {
   let mark;
   try {
     mark = rubbish();
-    while (mark.deref() && made.length * PIECE < ALL) made.push(rubbish(PIECE));
+    // The last ones are small. With 165MB in use it comes just before there's no more room, and the one it comes at counts as what's left.
+    for (let mb = PIECE, sum = 0; mark.deref() && sum < ALL; sum += mb) {
+      if (holds(all.left * 1.5 - 2 * PIECE)) mb = 1;
+      made.push(rubbish(mb));
+    }
   } catch {
     // No room to get there.
   }
@@ -65,14 +72,16 @@ function clear() {
 }
 
 // Called from a timer, so never in a draw.
-export function clearBetween() {
+export function clearBetween(types = isTyping) {
   const at = JSON.stringify(globalThis.window?.mouse_position?.() ?? null),
-    rests = at === all.pointer;
+    rests = at === all.pointer && !types();
   all.pointer = at;
   if (all.over || globalThis.tcEngine?.held.length) return; // Or it's being filled up on purpose, for a new one to start.
   // In a new engine, or after one that came by itself, as an install brings, what was left isn't known, so one of ours finds out. At
   // rest if that's soon: under a pointer that kept moving, the engine's own would come next, half a minute later and in any draw.
-  const due = all.mark?.deref() ? holds(all.left * (rests ? RESTS : LATEST)) : rests || (all.waited ?? 0) >= WAITS;
+  const due = all.mark?.deref()
+    ? holds(Math.min(all.left + (rests ? RESTS : LATEST), all.left * OWN))
+    : rests || (all.waited ?? 0) >= WAITS;
   if (!due) {
     if (!all.mark?.deref()) all.waited = (all.waited ?? 0) + 1;
     return;

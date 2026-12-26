@@ -129,6 +129,52 @@ test("with little room left it starts afresh by itself: once the pointer rests, 
   assert.equal(await look((now += 2000)), 1, "nearly full, so at once: the box would fail with its panel");
 });
 
+test("one that keeps so much that it soon couldn't clear starts afresh at rest, however much room its last clearing left", async (t) => {
+  const all = globalThis.tcEngine,
+    was = globalThis.tcClearing,
+    typing = (globalThis[Symbol.for("tc.typing")] ??= {});
+  let saved = 0;
+  const at = { x: 1, y: 1 };
+  globalThis.window = { mouse_position: () => at };
+  delete typing["tc-docs"]; // Words from the test before.
+  t.after(() => {
+    delete globalThis.window;
+    delete typing["tc-docs"];
+    globalThis.tcClearing = was;
+  });
+  host.reset({
+    window: { active: true },
+    readTextFile: async () => null,
+    writeTextFile: async (path) => void (saved += path.endsWith("/tc-side/engine.json") ? 1 : 0),
+  });
+  let now = 90_000_000;
+  // In Node nothing is ever full, so what's kept is all it can go by.
+  const rests = async (kept) => {
+    Object.assign(all, { held: [], busy: 0, ownAt: now, pointer: undefined, movedAt: now });
+    globalThis.tcClearing = kept;
+    saved = 0;
+    globalThis.ArrayBuffer = room;
+    await tendEngine(cx, (now += 600_000)); // The first look has the pointer come to where it rests.
+    const early = saved;
+    await tendEngine(cx, (now += 60_000));
+    globalThis.ArrayBuffer = Buffer;
+    all.held.length = 0;
+    return [early, saved];
+  };
+  const Buffer = globalThis.ArrayBuffer;
+  t.after(() => (globalThis.ArrayBuffer = Buffer));
+  const room = class {
+    constructor(size) {
+      if (size / (1 << 20) > 80 - all.held.length * 4) throw new Error("out of memory");
+    }
+  };
+  assert.deepEqual(await rests({ left: 140, over: false }), [0, 0]);
+  assert.deepEqual(await rests({ left: 152, over: false }), [0, 1], "one more install and it never clears again");
+  assert.deepEqual(await rests({ left: 100, over: true }), [0, 1], "it couldn't clear");
+  typing["tc-docs"] = { box: { input: { value: () => "half a comm" } } };
+  assert.deepEqual(await rests({ left: 156, over: false }), [0, 0], "words in a box would be lost");
+});
+
 test("it starts afresh before so much is waited for that every panel would be refused, and not for a moment's work", async (t) => {
   const Buffer = globalThis.ArrayBuffer;
   t.after(() => ((globalThis.ArrayBuffer = Buffer), (waits = 160)));

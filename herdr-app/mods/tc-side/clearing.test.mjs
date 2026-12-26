@@ -11,7 +11,8 @@ function engine(t, used) {
   const own = { used, waste: 0, full: used * 1.5, clears: 0, pieces: [] };
   const { ArrayBuffer, WeakRef, window } = globalThis;
   t.after(() => Object.assign(globalThis, { ArrayBuffer, WeakRef, window }));
-  own.holds = () => own.used + own.waste + 4 * own.pieces.filter((one) => one.self === one).length;
+  own.holds = () =>
+    own.pieces.reduce((sum, one) => sum + (one.self === one ? one.held.size / MB : 0), own.used + own.waste);
   own.makes = (kept = []) => {
     if (own.holds() <= own.full) return false;
     own.waste = 0;
@@ -22,6 +23,7 @@ function engine(t, used) {
   };
   globalThis.ArrayBuffer = class {
     constructor(size) {
+      this.size = size;
       own.makes();
       if (own.holds() + size / MB > 256) throw new Error("out of memory");
       assert.ok(size >= 0);
@@ -42,19 +44,19 @@ function engine(t, used) {
   globalThis.window = { mouse_position: () => own.pointer };
   Object.assign(globalThis.tcClearing, { left: 0, mark: null, pointer: null, over: false, waited: 0 });
   // Half a second of drawing, and then a look. Says whether the engine cleared by itself meanwhile, and how often in the look.
-  own.look = ({ waste = 0, moves = false, grows = 0 } = {}) => {
+  own.look = ({ waste = 0, moves = false, grows = 0, types = false } = {}) => {
     own.waste += waste;
     own.used += grows;
     const itself = own.makes();
     if (moves) own.pointer = { x: own.pointer.x + 1, y: 1 };
     const was = own.clears;
-    clearBetween();
+    clearBetween(() => types);
     return { itself, ours: own.clears - was };
   };
   return own;
 }
 
-test("the engine never clears in a draw, and not much more often than it would by itself", (t) => {
+test("the engine never clears in a draw, and each time there's little to free", (t) => {
   for (const used of [48, 92, 116, 150])
     for (const moves of [() => false, () => true, (i) => i % 40 > 10]) {
       const own = engine(t, used);
@@ -67,7 +69,7 @@ test("the engine never clears in a draw, and not much more often than it would b
         assert.ok(got.ours <= 1, "never two in a row");
         ours += got.ours;
       }
-      assert.ok(ours > 0 && ours <= 1.35 * Math.ceil(2000 / (used * 0.5)), `${ours} with ${used}MB in use`);
+      assert.ok(ours > 2000 / 25 && ours <= 2000 / 8, `${ours} with ${used}MB in use`);
       assert.ok(
         own.pieces.every((one) => one.self === null),
         "none of ours stays",
@@ -75,13 +77,23 @@ test("the engine never clears in a draw, and not much more often than it would b
     }
 });
 
-test("one that's due waits for the pointer to rest, though not past the point where it would come by itself", (t) => {
+test("one that's due waits for the pointer to rest, though not for long", (t) => {
   const own = engine(t, 100);
   own.look();
   own.look();
-  assert.equal(own.look({ waste: 42, moves: true }).ours, 0);
+  assert.equal(own.look({ waste: 7 }).ours, 0);
+  assert.equal(own.look({ waste: 13, moves: true }).ours, 0);
   assert.equal(own.look().ours, 1);
-  assert.equal(own.look({ waste: 47, moves: true }).ours, 1, "so close to it that it can't wait");
+  assert.equal(own.look({ waste: 25, moves: true }).ours, 1, "with this much to free it would take long");
+});
+
+test("one that's due waits while you type, as it does for the pointer", (t) => {
+  const own = engine(t, 100);
+  own.look();
+  own.look();
+  assert.equal(own.look({ waste: 20, types: true }).ours, 0);
+  assert.equal(own.look({ waste: 5, types: true }).ours, 1, "words can lie in a box all day");
+  assert.equal(own.look({ waste: 9 }).ours, 1);
 });
 
 test("when what's in use grows a lot, the engine still clears by itself below what it has", (t) => {
@@ -94,6 +106,15 @@ test("when what's in use grows a lot, the engine still clears by itself below wh
   }
   assert.equal(globalThis.tcClearing.over, false);
   assert.ok(own.holds() < own.full);
+});
+
+test("it still clears close to where the engine can't, however much rubbish there is just then", (t) => {
+  for (const used of [150, 155, 160, 163, 165])
+    for (const waste of [0.3, 0.7, 1, 1.9, 3]) {
+      const own = engine(t, used);
+      for (let i = 0; i < 300; i++) own.look({ waste, moves: i % 5 > 0 });
+      assert.equal(globalThis.tcClearing.over, false, `${used}MB in use, ${waste} more at each look`);
+    }
 });
 
 test("after one that came by itself, one at rest finds out what's left", (t) => {
@@ -117,7 +138,7 @@ test("a pointer that never rests after an install puts ours off by a moment, and
     ours += got.ours;
     if (i === 1) assert.equal(ours, 1);
   }
-  assert.ok(ours < 12, `${ours} in all`);
+  assert.ok(ours < 20, `${ours} in all`);
 });
 
 test("one that's being filled up on purpose, for a new one to start, is left alone", (t) => {
@@ -149,7 +170,7 @@ test("the minute's line says how often it cleared, and not how often it looked",
   tally.clear();
   let ours = 0;
   for (let i = 0; i < 200; i++) ours += own.look({ waste: 1 }).ours;
-  assert.ok(ours > 1 && ours < 20, `${ours}`);
+  assert.ok(ours > 1 && ours < 30, `${ours}`);
   assert.equal(tally.get("clearing memory")[0], ours);
   assert.equal(tally.get("memory in use, about 90MB")[0], ours);
 });

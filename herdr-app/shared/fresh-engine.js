@@ -15,10 +15,12 @@ const MB = 1 << 20,
   ONE = 4, // MB
   FREE = 9, // Of those, what's given back so the panels still draw until the new engine is there: 36MB, so it's six sevenths full.
   GOOD_MS = 45_000; // An older ask is from an install that gave up.
-// The engine clears what isn't used once it holds half as much again as was left the last time. With under 40MB free after that, 144MB
-// or more is in use for good, and from 171 on it never clears again and every panel fails within minutes. Counting loads can't
-// tell: with your own docs and log in them they hold twice what a tidy private window does.
-const LOW = 40, // MB. Then it starts afresh once nobody has moved the pointer for a while or has words in a box or on their way, since the panels blink,
+// The engine clears what isn't used once it holds half as much again as was left the last time, so from 171MB in use for good on it never
+// does again and every panel fails within minutes. An install adds up to 18. Since it's cleared long before that point (clearing.js), what's
+// free says little of how much is in use for good, so what its last clearing left counts as well. Counting loads can't tell: with your own docs
+// and log in them they hold twice what a tidy private window does.
+const KEPT = 150, // MB, or a clearing that didn't work,
+  LOW = 40, // or no more than this free. Then it starts afresh once nobody has moved the pointer for a while or has words in a box or on their way, since the panels blink,
   LAST = 16, // and with this little left, at once.
   STILL_MS = 60_000,
   AGAIN_MS = 600_000; // Where a new engine didn't come of it, or it was full as soon as it had loaded.
@@ -70,12 +72,13 @@ const isCrowded = (cx, now) => {
   }
   return all.crowded && !hasRoom(cx, ROOM); // It may be over since.
 };
+const isNearlyFull = ({ left, over } = globalThis.tcClearing ?? {}) => Boolean(over) || left >= KEPT || !fits(LOW);
 const isTight = (cx, now) => {
   const at = JSON.stringify(globalThis.window?.mouse_position?.() ?? null);
   if (at !== all.pointer) Object.assign(all, { pointer: at, movedAt: now });
   if (now - (all.ownAt ?? -Infinity) < AGAIN_MS) return false;
   if (!hasRoom(cx, LAST_ROOM)) return true;
-  if (!isCrowded(cx, now) && fits(LOW)) return false;
+  if (!isCrowded(cx, now) && !isNearlyFull()) return false;
   if (!fits(LAST)) return true;
   const isBusy = isTyping() || anySending() || changesSending() || anyFixing();
   return !isBusy && (window()?.active === false || now - all.movedAt >= STILL_MS);
