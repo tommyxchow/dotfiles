@@ -124,10 +124,11 @@ export function faceOf(
     code,
     rows = [],
     picture = null,
+    whole = false, // For what was cut short in its place, like a long line to paste, which nothing else shows.
   } = given(draws ? tip : parted(tip));
   const lead = icon ? ICON + MARK_GAP : 0,
     tail = (keys.length ? keysPx(keys) : 0) + ends.reduce((sum, { text }) => sum + MARK_GAP + textPx(text, TEXT), 0);
-  const short = shortener(aside ? MOST_ASIDE : MOST),
+  const short = shortener(aside || whole ? MOST_ASIDE : MOST),
     more = (words) => (typeof adds === "function" ? adds(words) : adds),
     broken = (words, room) =>
       short(words)

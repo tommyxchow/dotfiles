@@ -629,6 +629,7 @@ test("its circle says you did it, the words Copy takes are in sight once it's op
   assert.match(says(2), /Gone one/);
   click("request-1-row");
   assert.match(text(at("request-1-pasted")), /TXT mail.*v=spf1/s);
+  assert.ok(at("request-1-pasted-1").tipLayer, "a line cut at the row's end shows all of it under the pointer");
   assert.match(says(1), /Gone one/);
   click("request-1-tick");
   await settle();

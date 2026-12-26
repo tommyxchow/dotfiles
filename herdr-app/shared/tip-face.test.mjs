@@ -26,6 +26,12 @@ test("a long text of more than one sentence has its first one as the title", () 
   assert.equal(faceOf(t, short).tall, faceOf(t, named).tall, "a short form doesn't end one");
 });
 
+test("a long line to paste is shown whole, where other words end at about seven lines", () => {
+  const line = `v=DKIM1; k=rsa; p=${"MIIBIjANBgkq".repeat(35)}`;
+  assert.ok(shown(line).endsWith("…"));
+  assert.equal(shown({ title: line, whole: true }).replace(/\s/g, ""), line.replace(/\s/g, ""));
+});
+
 test("two long parts share one allowance, so it isn't twice as tall", () => {
   const long = "words that go on ".repeat(30).trim(),
     one = faceOf(t, long).tall;

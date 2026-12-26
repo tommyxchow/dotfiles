@@ -2,12 +2,13 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { codeFont } from "./code-font.js";
+import { codeFont, codeWordsPx } from "./code-font.js";
 import { textPx } from "./lines.js";
 import { TEXT, lookOf } from "./look.js";
 import { pretty } from "./pretty.js";
+import { tipOn } from "./tip.js";
 
-// What Copy takes, as it is: its first lines, each cut where the row ends.
+// What Copy takes, as it is: its first lines, each cut where the row ends, with all of it on hover.
 const PASTED_MOST = 4;
 export function pasted(t, name, words, { tall }) {
   const lines = words.trim().split(/\r?\n/),
@@ -22,12 +23,16 @@ export function pasted(t, name, words, { tall }) {
     .map(codeFont())
     .text_size(TEXT - 1)
     .children(
-      lines.slice(0, more === 1 ? PASTED_MOST + 1 : PASTED_MOST).map((line) =>
+      lines.slice(0, more === 1 ? PASTED_MOST + 1 : PASTED_MOST).map((line, i) =>
         div()
+          .id(`${name}-pasted-${i}`)
           .min_w(0)
           .truncate()
           .line_height(`${tall}px`)
-          .child(line || "\u00a0"),
+          .child(line || "\u00a0")
+          .map(
+            tipOn(t, `${name}-pasted-${i}`, line && { title: line, whole: true }, { cut: TEXT, px: codeWordsPx(line) }),
+          ),
       ),
     )
     .when(more > 1, (el) =>
