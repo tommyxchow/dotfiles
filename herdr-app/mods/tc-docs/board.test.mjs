@@ -3,7 +3,7 @@ import "../../test/midday.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { find, findAll, host, icons, loadMod, style, text } from "../../test/fake-host.mjs";
+import { find, findAll, host, icons, kids, loadMod, style, text } from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -189,6 +189,22 @@ test("what you do about one that needs you is in sight on its card, open or shut
   assert.doesNotMatch(text(page.at("asked-1")), /Not now/);
   page.click("asked-1");
   assert.match(text(page.at("asked-1")), /Copy and open.*Not now/);
+});
+
+test("the dots of new cards stand in one column, however wide the time after each is", async () => {
+  const day = 24 * HOUR,
+    page = await mod(
+      [HOUR, day, 3 * day].map((ago, i) => want(i + 1, "answered", ago, { asked: Date.now() - 9 * day, more: "Yes." })),
+      { localStorage: { ...BOARD, "home.looked": JSON.stringify({ since: Date.now() - 8 * day, at: Date.now() }) } },
+    );
+  const after = [1, 2, 3].map((n) => {
+    const corner = findAll(page.at(`asked-${n}`), (one) =>
+      kids(one).some((kid) => kid.elementId === `new-asked-${n}`),
+    ).at(-1);
+    return style(kids(corner).at(-1), "min_w");
+  });
+  assert.ok(after[0] > 0);
+  assert.equal(new Set(after).size, 1);
 });
 
 test("an open card says when over its two parts, and not in its corner as well", async () => {
