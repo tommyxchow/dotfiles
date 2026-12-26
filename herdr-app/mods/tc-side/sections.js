@@ -482,7 +482,7 @@ export class Sections {
           .flex_none()
           .text_color(isReview(row) ? t.muted : hueOf(t, row)),
       )
-      .child(nameWords(t, (!clicked && plain) || row.name, loud).flex_1())
+      .child(nameWords(t, (!clicked && plain) || row.name, loud, row.id).flex_1())
       // Where there's no room for it, the mark's color and the card say it, and only what a click did takes the name's.
       .when((fits && !plain) || clicked, (e) =>
         e.child(
@@ -586,7 +586,7 @@ export class Sections {
               .flex_1()
               .min_w(0)
               .gap(4)
-              .child(nameWords(t, called(row.name), needs, { holds: fits.place }))
+              .child(nameWords(t, called(row.name), needs, row.id))
               .when(fits.place && !clicked, (e) => e.child(line(place).flex_none().text_color(lookOf(t).faint))),
           )
           .when((needs || fits.says) && !clicked, (e) =>
@@ -665,7 +665,7 @@ export class Sections {
               .flex_none()
               .text_color(has.on ? t.muted : hueOf(t, row)),
           )
-          .child(nameWords(t, row.name, !has.on).flex_1())
+          .child(nameWords(t, row.name, !has.on, id).flex_1())
           .children(does)
           .children(
             does.length && !goes

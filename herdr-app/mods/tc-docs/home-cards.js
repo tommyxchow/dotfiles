@@ -18,7 +18,8 @@ import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shar
 import { LIVE, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { WALK, character } from "./characters.js";
 import { CHARACTERS, asleep, reaches, toolOf } from "./shared/figure.js";
-import { inLine, namesOf } from "./shared/who.js";
+import { taskWords, whoWords } from "./shared/names.js";
+import { namesOf } from "./shared/who.js";
 import { hqCard, hqLine } from "./home-hq.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
@@ -143,7 +144,7 @@ function same(one, other) {
   );
 }
 
-// What a card has to say: { over, inFolder, title, lines }. `over` is the quiet words above the title: whose work it is, or the folder of
+// What a card has to say: { over, own, who, inFolder, title, lines }. `over` is the words above the title, `own` and `who` apart: whose work it is, or the folder of
 // one with no goal known, whose own name is the title then. `usual` is the project most cards share, which none of those says. A line is there only when something said it: what the agent
 // reports now, red or orange when that's what stops it, and what it finished last. One that ended has just the last, unless it did
 // something else since.
@@ -160,11 +161,13 @@ export function saysOf(t, agent, usual = null) {
       : [task, agent.name].some((one) => same(place, one)) || (place === project && isMany())
         ? ""
         : place,
-    whose = inLine(own, !isTurned && quiet),
-    over =
+    by = !isTurned && quiet,
+    // Who does it, after what it's called, and where.
+    who =
       project || state !== "blocked"
-        ? withProject(whose, project, false, usual)
-        : [whose, placeOf(project)].filter(Boolean).join(", "),
+        ? withProject(by, project, false, usual)
+        : [by, placeOf(project)].filter(Boolean).join(", "),
+    over = [own, who].filter(Boolean).join(" "),
     doing = says ?? (state === "blocked" ? "Needs an answer" : null),
     told = finished && !same(finished.title, says),
     rested = says && { words: says, color: t.muted };
@@ -183,6 +186,8 @@ export function saysOf(t, agent, usual = null) {
   if (isTurned) lines.unshift({ words: goal ?? task, color: t.foreground });
   return {
     over,
+    own,
+    who,
     inFolder: !goal && Boolean(own),
     title: isTurned ? name : (goal ?? name),
     lines: lines.filter(Boolean),
@@ -253,7 +258,14 @@ function laidOut(t, agent, view, width) {
 }
 
 // `over` is empty where the title would only say it again, and the title goes up to its line then. `tall` is its row's.
-function card(t, agent, view, width, tall, { over, inFolder, title, picture, room, words, lines, timed }) {
+function card(
+  t,
+  agent,
+  view,
+  width,
+  tall,
+  { over, own: task, who, inFolder, title, picture, room, words, lines, timed },
+) {
   const { box, card: fill, cardOver, cardPress } = lookOf(t),
     now = Date.now();
   const { address, state } = agent,
@@ -275,13 +287,20 @@ function card(t, agent, view, width, tall, { over, inFolder, title, picture, roo
         .children(inFolder ? [icon("mods/tc-files/folder.svg", lookOf(t).faint)] : [])
         .child(
           over
-            ? div()
+            ? h_flex()
                 .flex_1()
                 .min_w(0)
-                .truncate()
-                .when(!over.includes("…"), (e) => e.text_ellipsis_middle())
-                .text_color(t.muted)
-                .child(over)
+                .gap(6)
+                .children(
+                  [
+                    task &&
+                      taskWords(t, div().min_w(0).truncate(), { under: true })
+                        .when(!task.includes("…"), (e) => e.text_ellipsis_middle())
+                        .child(task),
+                    // It gives way before the task is cut.
+                    who && whoWords(t, div().min_w(0).flex_shrink(1000).truncate()).child(who),
+                  ].filter(Boolean),
+                )
             : titled(t, title).flex_1().min_w(0).text_ellipsis_middle(),
         )
         .children([stateMark(t, state)].filter(Boolean))

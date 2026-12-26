@@ -363,10 +363,13 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   `ROLES` in `look.js`, each with the color it takes in a theme that doesn't set it, and our theme files set them all, which
   `check-themes.mjs` checks. A test fails on a hue in a mod. A job with no name yet gets one, there and in each theme file. Only code, spaces,
   file icons and a doc's kind keep the terminal's colors, and a theme can name its own for code (`OPTIONAL` there), which Files, Changes and docs all take from `codeColors`.
-- **A name in the sidebar has one brightness, and is bold only while it needs you or went wrong**: `nameWords` in `tc-side/parts.js` draws it, for a session, one in
-  the cloud and a piece of work. The line under it is `muted`, or red where it went wrong, and what's beside a name `faint`. The one that's open, a space too, has only its fill to say so.
-  Two places are never bold: the Inbox, where every row needs you, and Activity, which is what's over. Working, finished and idle had a gray each for two hours, and
-  Tommy read it as a mistake, since nothing there said what a gray meant (12/25). With words right after it, a name is as wide as in bold at all times, so none of them moves.
+- **A name is medium and what's said of it is regular, in one place**: `shared/names.js`, for a session, a task, a space, a push and a question's words. Nothing in
+  the sidebar is heavier but a count or what HQ says. In the font we have, medium shows only a little beside regular at 100%, which is meant: Tommy likes the calm look and wanted
+  "more variety sometimes" (12/25). A task and the character that does it are `taskWords` and `whoWords` wherever the two stand together, or they read as one sentence.
+- **A name in the sidebar has one brightness, and is red only while it needs you or went wrong**: `nameWords` in `tc-side/parts.js` draws it, in the theme's stronger red for words, for
+  a session, one in the cloud and a piece of work. An agent whose question is open in the Inbox counts too, while it works on. What it says beside the name still tells the two apart.
+  The one that's open, a space too, has only its fill to say so. The Inbox's own rows are never red, since each of them needs you, nor are Activity's, which are over. Working, finished
+  and idle had a gray each for two hours, and Tommy read it as a mistake, since nothing there said what a gray meant (12/25).
 - **The Bearded themes are made on each computer** (`herdr-app/bearded.mjs`), since their GPL-3.0 license keeps them out of this repo. `shared/bearded.js` is the
   list: swap a line there for another file of the extension, and the next install makes it and takes the old one away. A color that can't be read in our panels is moved
   lighter or darker there by its contrast, so change how they're mapped in `convert`, never a made file. Settings shows about 13 letters of a name, in the order of the

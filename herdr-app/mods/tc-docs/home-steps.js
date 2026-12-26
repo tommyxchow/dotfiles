@@ -16,6 +16,7 @@ import { columnNames, sinceOf, statusBlock, statusPx, stepColumns } from "./shar
 import { tipOn } from "./shared/tip.js";
 import { stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { called } from "./shared/hq.js";
+import { taskWords, whoWords } from "./shared/names.js";
 import { inLine, namesOf } from "./shared/who.js";
 import { trade } from "./shared/row-end.js";
 import { TO_SESSION, byline, changeMenu, grouped, isShown, shareline, showsCode } from "./shared/work-rows.js";
@@ -108,14 +109,11 @@ function line(t, row, columns, table, room, clicks) {
                     .truncate()
                     .when(Boolean(row.app), (e) => e.text_ellipsis_middle())
                     .text_size(LEAD)
-                    .font_medium()
-                    .text_color(t.foreground)
+                    .map((e) => taskWords(t, e))
                     .child(lead),
                 )
                 .when(Boolean(row.where), (e) =>
-                  e.child(
-                    div().flex_none().h(20).line_height("20px").text_size(LEAD).text_color(t.dim).child(row.where),
-                  ),
+                  e.child(whoWords(t, div().flex_none().h(20).line_height("20px").text_size(LEAD)).child(row.where)),
                 ),
             )
             .when(Boolean(under), (e) =>

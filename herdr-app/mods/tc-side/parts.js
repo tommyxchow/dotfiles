@@ -10,7 +10,8 @@ import { railWidth } from "./sidebar.js";
 import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, WORDS_TALL, lookOf, nested, raised } from "./shared/look.js";
 import { windowRoom } from "./shared/place.js";
 import { textPx } from "./shared/lines.js";
-import { NO_FILL, foldArrow, lights, shy } from "./shared/motion.js";
+import { nameRed, nameWeight } from "./shared/names.js";
+import { LIT, NO_FILL, foldArrow, lights, shy } from "./shared/motion.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { spoken } from "./shared/titles.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
@@ -78,19 +79,37 @@ export const sized = (id, tell) => (el) =>
 
 export const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).truncate().child(text);
 
-// What a row here is called, a session or one of its pushes. Every name has one brightness, and one that needs you or went wrong is bold, as mail has what's
-// unread: three grays said nothing beside them of what they meant (Tommy, 12/25). `holds` is for one with words right after it: it's as wide
-// as it would be in bold at all times, by an unseen copy, so nothing moves as it turns.
-export const nameWords = (t, words, calls, { holds = false } = {}) => {
-  const its = () => div().h(LINE_PX).line_height(`${LINE_PX}px`).min_w(0).truncate(),
-    bold = () => its().font_semibold().child(words);
-  if (calls) return bold().text_color(t.foreground);
-  if (!holds) return its().text_color(t.foreground).child(words);
+// A name in the sidebar (shared/names.js). Its color says whose turn it is: one that needs you or went wrong is red, and
+// every other has one brightness (Tommy, 12/25: "maybe they should change color when they need my attention", in place of bold). As it turns, one
+// color fades over the other, which takes an `id`.
+const TURNED_MS = 2 * LIT.duration;
+export const nameWords = (t, words, needs = false, id = null) => {
+  const its = (color) =>
+    nameWeight(div().h(LINE_PX).line_height(`${LINE_PX}px`).min_w(0).truncate())
+      .text_color(color)
+      .child(words);
+  if (!id || !t.motion?.aside) return its(needs ? nameRed(t) : t.foreground);
+  const key = `needs-${id}`;
+  let isUp = false;
+  const comes = t.motion.aside(key, needs, "name", (el, up) => {
+    isUp = up;
+    return el.opacity(up ? 1 : 0).transition("opacity", LIT);
+  });
+  if (!comes) return its(t.foreground);
+  // Both are there only while it turns. At rest the red one keeps its policy, or it would go at once, without a fade.
+  const { up, since = 0 } = t.motion.asides.get(key),
+    red = comes(its(nameRed(t)).id(key));
+  if (needs && up && Date.now() - since > TURNED_MS) return div().relative().min_w(0).child(red);
   return div()
     .relative()
     .min_w(0)
-    .child(bold().invisible())
-    .child(its().absolute().inset_0().text_color(t.foreground).child(words));
+    .child(
+      its(t.foreground)
+        .id(`calm-${id}`)
+        .opacity(isUp ? 0 : 1)
+        .transition("opacity", LIT),
+    )
+    .child(red.absolute().inset_0());
 };
 
 // Between the parts of a heading.

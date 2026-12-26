@@ -75,6 +75,7 @@ import { Picks } from "./picks.js";
 import { Checks } from "./did.js";
 import { openOut } from "./shared/outward.js";
 import { TURNS, bringBack, isPutAway, start } from "./shared/request-do.js";
+import { nameWeight, taskWords } from "./shared/names.js";
 import { CHANGE, manyRow, opensLine, pickItems, pickRow } from "./shared/pick-rows.js";
 import { SIDEBAR, findNode } from "./shared/sidebar.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
@@ -2816,7 +2817,7 @@ export class Inbox {
             h_flex()
               .gap(NAME_GAP)
               .items_center()
-              .child(line(name).id(`stopped-name-${address}`).min_w(0))
+              .child(nameWeight(line(name)).id(`stopped-name-${address}`).min_w(0))
               .children(this.place(t, project).map((el) => el.ml(-NAME_GAP)))
               .when(Boolean(goal), (el) => el.child(line(`· ${goal}`).flex_1().min_w(0).text_color(lookOf(t).faint))),
           )
@@ -2915,7 +2916,7 @@ export class Inbox {
         .min_w(0)
         .truncate()
         .when(Boolean(words), (el) => el.max_w(most))
-        .text_color(lookOf(t).faint)
+        .map((el) => taskWords(t, el, { under: true }))
         .child(name)
         .map(tipOn(t, `owner-${id}`, name, { cut: TEXT }))
         .when(Boolean(address), (el) =>
@@ -3071,7 +3072,7 @@ export class Inbox {
               h_flex()
                 .items_start()
                 .gap(GAP)
-                .child(line(first).flex_1().min_w(0))
+                .child(nameWeight(line(first)).flex_1().min_w(0))
                 // What every row has is at the edge, and what only some have goes before it, so none leaves a blank.
                 .when(Boolean(ask.path), (el) =>
                   el.child(
@@ -3093,7 +3094,7 @@ export class Inbox {
                 ),
             )
             .when(Boolean(rest), (el) =>
-              el.child(open ? div().line_height(`${LINE_PX}px`).child(pretty(rest)) : line(rest)),
+              el.child(nameWeight(open ? div().line_height(`${LINE_PX}px`).child(pretty(rest)) : line(rest))),
             ) // All of it on the one you're answering.
             .child(
               this.says(t, name, owner, says, room, {
@@ -4023,7 +4024,7 @@ export class Inbox {
             .child(
               h_flex()
                 .gap(GAP)
-                .child(line(doc.title).id(`doc-title-${doc.path}`).flex_1().min_w(0))
+                .child(nameWeight(line(doc.title)).id(`doc-title-${doc.path}`).flex_1().min_w(0))
                 .child(line(saved).id(`saved-${doc.path}`).flex_none().text_color(lookOf(t).faint))
                 .child(this.docButton(t, `needs-open-${doc.path}`, "Open it", () => openDoc(doc.path))),
             )
@@ -4098,7 +4099,7 @@ export class Inbox {
               h_flex()
                 .gap(GAP)
                 .child(
-                  line(title)
+                  nameWeight(line(title))
                     .id(`${name}-title`)
                     .map(tipOn(t, `${name}-title`, title, { cut: TEXT }))
                     .flex_1()

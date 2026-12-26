@@ -50,6 +50,7 @@ import { DRAWN, tipOn } from "./shared/tip.js";
 import { BETWEEN, CELL } from "./shared/folded.js";
 import { countsOf } from "./pipeline.js";
 import { headRoom } from "./parts.js";
+import { nameWeight } from "./shared/names.js";
 import { popupSpot } from "./popup-spot.js";
 import { takeOver } from "./shared/carry-on.js";
 
@@ -1280,6 +1281,7 @@ export class SpaceList {
               .id(`name-${w.id}`)
               .min_w(tail.length > 0 ? Math.min(NAME_FLOOR_PX, textPx(shown, TEXT)) : 0)
               .truncate()
+              .map(nameWeight)
               .text_color(t.foreground)
               .child(shown),
           )

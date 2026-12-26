@@ -24,6 +24,7 @@ import { KeepTyping } from "./shared/keep-typing.js";
 import { day, thousands } from "./shared/format.js";
 import { FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf, raised } from "./shared/look.js";
 import { Motion, NEXT, afterScroll } from "./shared/motion.js";
+import { taskWords } from "./shared/names.js";
 import { notice, quoted } from "./shared/notice.js";
 import { row } from "./shared/row.js";
 import { stateMark, stateName } from "./shared/work-states.js";
@@ -358,6 +359,7 @@ export default class Search extends View {
               .min_w(0)
               .truncate()
               .when(more, (e) => e.text_color(on ? t.foreground : t.muted))
+              .when(item.kind === "agent", (e) => taskWords(t, e))
               .child(item.title),
           )
           // It gives way before the name is cut.

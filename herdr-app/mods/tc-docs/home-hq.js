@@ -19,6 +19,7 @@ import { lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { terminals } from "./shared/one-read.js";
 import { STEPS, nameOf } from "./shared/steps.js";
+import { NAME_WIDER, taskWords, whoWords } from "./shared/names.js";
 import { namesOf, wearsAt, whoIs } from "./shared/who.js";
 import { stateMark } from "./shared/work-states.js";
 
@@ -36,7 +37,7 @@ const TITLE = 16,
 const FLOOR = 2,
   UNDER_FLOOR = 3,
   NAME = 16,
-  QUIET = 14; // Its other name's line, under that.
+  QUIET = 16; // Its other name's line, under that and a little apart from it.
 // The highlight of one: the room it has over the tallest hat of the day, under its name, whose line has 2 more under its descenders, and
 // beside the name. Then how far it stays from the card's own edge.
 const OVER = 6,
@@ -83,7 +84,7 @@ export function standsAt(agents, was = agents) {
 }
 const roomOf = ({ name, address }) => {
   const { lead, quiet } = namesOf(name, address);
-  return Math.max(PLACE, Math.ceil(Math.max(textPx(lead, SMALL), textPx(quiet ?? "", SMALL))) + 2 * ASIDE);
+  return Math.max(PLACE, Math.ceil(Math.max(textPx(lead, SMALL) * NAME_WIDER, textPx(quiet ?? "", SMALL))) + 2 * ASIDE);
 };
 const titleOf = ({ name, all }) =>
   Math.ceil(textPx(name, SMALL) + (all.length ? 6 + figuresPx(String(all.length), SMALL) : 0));
@@ -194,7 +195,7 @@ const drawn = (t, agent, how) =>
 
 // One in its place. Its state is at its shoulder, clear of what it holds and wears, and only where that asks something of you.
 function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }) {
-  const { address, name, state } = agent,
+  const { address, name, state, needs } = agent,
     { lead, quiet } = namesOf(name, address),
     { size, under } = WALKERS[agent.app?.icon] ?? WALKER,
     id = `crew-${address}`,
@@ -235,7 +236,7 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }) {
         .text_size(SMALL)
         .text_center()
         .truncate()
-        .text_color(loud ? t.foreground : t.muted)
+        .map((e) => taskWords(t, e, { needs: needs ?? loud }))
         .child(lead),
     )
     .when(Boolean(quiet), (e) =>
@@ -247,7 +248,7 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }) {
           .text_size(SMALL)
           .text_center()
           .truncate()
-          .text_color(lookOf(t).faint)
+          .map((e) => whoWords(t, e))
           .child(quiet),
       ),
     );

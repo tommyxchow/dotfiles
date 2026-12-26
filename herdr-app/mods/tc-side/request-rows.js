@@ -17,6 +17,7 @@ import { linkTip } from "./shared/link-says.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
 import { foldArrow, lights } from "./shared/motion.js";
+import { nameWeight } from "./shared/names.js";
 import { isOut, outArrow } from "./shared/outward.js";
 import {
   DID,
@@ -296,7 +297,7 @@ export function requestRow(
             h_flex()
               .items_start()
               .gap(GAP)
-              .child(inbox.oneLine(line).flex_1().min_w(0))
+              .child(nameWeight(inbox.oneLine(line)).flex_1().min_w(0))
               .when(!off, (el) =>
                 el.child(
                   h_flex()
@@ -309,7 +310,7 @@ export function requestRow(
               ),
           )
           .when(Boolean(rest), (el) =>
-            el.child(open ? div().line_height(`${LINE_PX}px`).child(pretty(rest)) : inbox.oneLine(rest)),
+            el.child(nameWeight(open ? div().line_height(`${LINE_PX}px`).child(pretty(rest)) : inbox.oneLine(rest))),
           )
           .child(
             // Shut, what to do comes before who asked, which its card says.

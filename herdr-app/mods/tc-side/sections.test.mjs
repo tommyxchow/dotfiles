@@ -8950,7 +8950,10 @@ test("a row under the agents is drawn again only when it says something else, an
       "CI failed it": () => change("pr-web-7", { state: "failed" }),
       "it's approved": () => change("pr-web-7", { state: "approved" }),
       "it has no page": () => change("pr-web-7", { url: null }),
-      "a review waited longer": () => t.mock.timers.tick(5 * 3_600_000),
+      "a review waited longer": () => {
+        t.mock.timers.tick(5 * 3_600_000);
+        for (const fn of cx.after.splice(0)) fn(cx); // A name that turned back from red is one again.
+      },
       "a review is the whole team's": () => change("review-web-8", { mine: false }),
       "a press on one says so": () => (side.sections.clicks.last = { id: "pr-web-7", words: "Opening…" }),
       "and stops": () => (side.sections.clicks.last = null),

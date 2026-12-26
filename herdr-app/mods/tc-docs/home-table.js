@@ -13,6 +13,7 @@ import { lightsWords, lit } from "./shared/motion.js";
 import { projectOf } from "./shared/projects.js";
 import { sinceOf, whereIn } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
+import { taskWords, whoWords } from "./shared/names.js";
 import { besides, inLine, namesOf } from "./shared/who.js";
 import { stateMark, stateName, stateWords } from "./shared/work-states.js";
 import { goTo, pressable, section } from "./home-parts.js";
@@ -168,8 +169,7 @@ const CELLS = {
                   .truncate()
                   .when(Boolean(row.app), (el) => el.text_ellipsis_middle())
                   .text_size(LEAD)
-                  .font_medium()
-                  .text_color(t.foreground)
+                  .map((el) => taskWords(t, el))
                   .map(
                     tipOn(
                       t,
@@ -180,7 +180,7 @@ const CELLS = {
                   .child(lead),
               )
               .when(Boolean(place), (el) =>
-                el.child(div().flex_none().mt(LOWER).line_height("20px").text_color(t.dim).child(place)),
+                el.child(whoWords(t, div().flex_none().mt(LOWER).line_height("20px")).child(place)),
               ),
           )
           .when(Boolean(under), (el) =>

@@ -32,7 +32,9 @@ import { namedSteps } from "./steps-view.js";
 import { stateColor, stateMark, stateName, stateWords, stepState, timeSaid } from "./work-states.js";
 import { tipOn } from "./tip.js";
 import { pretty } from "./pretty.js";
-import { besides, dressedAs, inLine, namesOf } from "./who.js";
+import { lookOf } from "./look.js";
+import { taskWords, whoWords } from "./names.js";
+import { besides, dressedAs, namesOf } from "./who.js";
 
 // `LEAD` is the size of what an agent is for, a step over the words around it, and `LINE` how tall a line of a card's words is.
 export const LINE = 19;
@@ -140,28 +142,22 @@ export function cardHead(
             .flex_1()
             .min_w(0)
             .map((el) =>
-              // One line of quiet words over what it's for, or its name as the title with those beside it, on the next line where there's no room.
-              goal && !isTurned
-                ? el.text_color(t.muted).child(words("name", inLine(lead, beside), t.muted))
-                : el
-                    .flex()
-                    .flex_wrap()
-                    .gap_x(6)
-                    .child(
-                      // Or a long one is one line past the card's edge.
-                      div()
-                        .min_w(0)
-                        .max_w_full()
-                        .font_semibold()
-                        .child(words("name", lead, null)),
-                    )
-                    .when(Boolean(beside), (el) =>
-                      el.child(
-                        div()
-                          .text_color(t.muted)
-                          .child(words("beside", beside, t.muted)),
-                      ),
-                    ),
+              // Its task and who does it, a step under what it's for, or as the title where nothing says that. On the next line where there's no room.
+              el
+                .flex()
+                .flex_wrap()
+                .gap_x(6)
+                .child(
+                  // Or a long one is one line past the card's edge.
+                  div()
+                    .min_w(0)
+                    .max_w_full()
+                    .map((e) => (goal && !isTurned ? taskWords(t, e, { under: true }) : e.font_semibold()))
+                    .child(words("name", lead, goal && !isTurned ? t.muted : null)),
+                )
+                .when(Boolean(beside), (el) =>
+                  el.child(whoWords(t, div()).child(words("beside", beside, lookOf(t).faint))),
+                ),
             ),
         )
         .when(Boolean(says), (el) =>

@@ -80,17 +80,16 @@ test("a session you stopped partway is idle in the list, where Herdr says it fin
   assert.deepEqual([list("done"), list("idle")], ["done", "idle"]);
 });
 
-test("every name has one brightness, and only one that needs you or went wrong is bold, in the same place", async () => {
+test("every name is medium and has one brightness, and only one that needs you or went wrong is red, in the same place", async () => {
   const { AgentList } = await loadMod("tc-side/agents.js"),
     { dress } = await loadMod("../shared/look.js"),
     t = Object.assign(dress(TIDY), { motion: theme().motion }),
-    // The name that's seen, and whether an unseen bold one holds its place.
-    look = (el, name) => {
-      const all = findAll(el, (n) => text(n) === name && style(n, "truncate")),
-        [it] = all.filter((n) => !style(n, "invisible"));
-      return { ink: style(it, "text_color"), bold: Boolean(style(it, "font_semibold")), copies: all.length };
-    };
-  for (const [status, focused, bold] of [
+    look = (el, name) =>
+      findAll(el, (n) => text(n) === name && style(n, "truncate")).map((it) => [
+        style(it, "text_color"),
+        Boolean(style(it, "font_medium")),
+      ]);
+  for (const [status, focused, red] of [
     ["blocked", false, true],
     ["wrong", false, true],
     ["working", true, false],
@@ -111,12 +110,67 @@ test("every name has one brightness, and only one that needs you or went wrong i
     const rows = new AgentList(context().cx, false).rows(t),
       at = (id) => rows.map((row) => find(row, id)).find(Boolean),
       says = `${status}${focused ? ", the one you're in" : ""}`;
-    // Its fold follows the name, so a quiet one is as wide as a bold one.
-    assert.deepEqual(look(at("agent-t1"), "nav"), { ink: t.foreground, bold, copies: bold ? 1 : 2 }, says);
+    const ink = red ? t.needs_count : t.foreground;
+    assert.deepEqual(look(at("agent-t1"), "nav"), [[ink, true]], says);
     // One that's done has nothing to read, so it's idle.
-    if (status !== "done")
-      assert.deepEqual(look(at("helper-t1-t2"), "Helper"), { ink: t.foreground, bold, copies: 1 }, `a helper, ${says}`);
+    if (status !== "done") assert.deepEqual(look(at("helper-t1-t2"), "Helper"), [[ink, true]], `a helper, ${says}`);
   }
+});
+
+test("an agent that works on while its question is open in the Inbox has a red name, and only until it's answered", async () => {
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    { YOURS } = await loadMod("../shared/work-states.js"),
+    { dress } = await loadMod("../shared/look.js"),
+    { Motion } = await loadMod("../shared/motion.js"),
+    t = dress(TIDY),
+    motion = new Motion(),
+    { cx } = context();
+  reset({
+    theme: TIDY,
+    agents: [agent("t1", "working", { title: "nav" })],
+    terminals: [{ address: "t1", state: "live", status: "working" }],
+    spaces: space(["tab-t1"]),
+  });
+  const list = new AgentList(cx, false),
+    names = () => {
+      const row = list
+        .rows(Object.assign(dress(TIDY), { motion }))
+        .map((row) => find(row, "agent-t1"))
+        .find(Boolean);
+      return findAll(row, (n) => text(n) === "nav" && style(n, "truncate"));
+    },
+    at = () => names().at(-1),
+    inks = () => names().map((n) => [style(n, "text_color"), style(n, "opacity") ?? 1]);
+  assert.deepEqual(inks(), [[t.foreground, 1]]);
+  host.state.shared[YOURS] = { t1: { says: "Answer 409: Does it go live?", id: "409", path: null, question: "409" } };
+  // It comes in over the other, which holds its place.
+  assert.deepEqual(inks(), [
+    [t.foreground, 1],
+    [t.needs_count, 0],
+  ]);
+  Object.assign(motion.asides.get("needs-t1"), { up: true });
+  assert.deepEqual(inks(), [
+    [t.foreground, 0],
+    [t.needs_count, 1],
+  ]);
+  motion.asides.get("needs-t1").since -= 1000;
+  assert.deepEqual(inks(), [[t.needs_count, 1]]);
+  assert.equal(at().elementId, "needs-t1", "it keeps its policy, or it would go at once and not fade");
+  assert.ok(style(at(), "transition"));
+  assert.deepEqual(
+    list.forHome().map(({ state, needs }) => [state, needs]),
+    [["working", true]],
+    "Home has it red too",
+  );
+  host.state.shared[YOURS] = {};
+  assert.deepEqual(inks(), [
+    [t.foreground, 1],
+    [t.needs_count, 0],
+  ]);
+  // HQ's list has it as yours, with nothing in the Inbox to press.
+  motion.asides.clear();
+  host.state.shared[YOURS] = { t1: { says: "Try it on your phone", alone: true } };
+  assert.deepEqual(inks(), [[t.foreground, 1]]);
 });
 
 test("rows are grouped by status, most urgent first, and that order drives agent navigation", async () => {

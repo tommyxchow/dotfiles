@@ -60,6 +60,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { focused, machines, hc, run, shared, setAgentOrder, window } from "herdr";
 import { unheard } from "./shared/lists.js";
 import { inDraw, isDrawing, onceADraw, read, terminals, spaces, write } from "./shared/one-read.js";
+import { whoWords } from "./shared/names.js";
 import { dressedAs, isNameFirst, namesOf, wearsAt, whoIs } from "./shared/who.js";
 import { LABEL, WORN, labelOf, wornBy } from "./shared/worn.js";
 import { beingRedone } from "./answering.js";
@@ -607,6 +608,12 @@ export class AgentList {
   // What it stopped for, where that isn't a prompt of its own: { says, path, question }, or null.
   waitsOnYou(k, status) {
     return status === "blocked" && k && kidStatus(k) !== "blocked" ? (this.yours?.[k.address] ?? null) : null;
+  }
+  // Whether its name is red: it stopped for you or went wrong, or a question of its own is open in the Inbox, also while it works on.
+  // What nothing in the Inbox asks (`alone`) counts only once it stopped for that, or a name would stay red with nothing to press.
+  needsYou(k, status) {
+    const its = this.yours?.[k?.address];
+    return ASKS.has(status) || Boolean(its && !its.alone);
   }
   // Its mark: work that's live keeps its check once the session rests.
   // One that just ended has it too until you've opened it, for the bead to leave.
@@ -1258,7 +1265,7 @@ export class AgentList {
       [a.status, a.focused, a.pinned, a.pane, a.program, a.space_name, a.tab_name, detail, tab, byPriority],
       [this.width, machineOf(a.address), projectOf(a), this.usual, isMany(), whoIs(a.address), isNameFirst()],
       [state, steps, wrong, times, this.quiet(k, state)],
-      [k?.parent && this.git[k.cwd], this.rowSays(k, a.status), modelLine(k)],
+      [k?.parent && this.git[k.cwd], this.rowSays(k, a.status), modelLine(k), this.needsYou(k, a.status)],
       a.status === "idle" && this.unfinished(k),
     ]);
   }
@@ -1371,15 +1378,9 @@ export class AgentList {
           .child(
             ((name) =>
               (beside
-                ? h_flex()
-                    .min_w(0)
-                    .gap(NAME_GAP)
-                    .child(name)
-                    .child(div().flex_none().text_color(look.faint).child(beside))
+                ? h_flex().min_w(0).gap(NAME_GAP).child(name).child(whoWords(t, div().flex_none()).child(beside))
                 : name
-              ).when(!members.length, (el) => el.flex_1()))(
-              nameWords(t, title, ASKS.has(a.status), { holds: Boolean(beside) || members.length > 0 }),
-            ),
+              ).when(!members.length, (el) => el.flex_1()))(nameWords(t, title, this.needsYou(k, a.status), a.address)),
           )
           .when(far, (el) =>
             el.child(
@@ -1472,7 +1473,7 @@ export class AgentList {
           .gap(GAP)
           .items_center()
           .when(Boolean(pic), (el) => el.child(div().w(ICON).flex_none().child(pic)))
-          .child(nameWords(t, called(helperName(k), k.address), ASKS.has(status)).flex_1())
+          .child(nameWords(t, called(helperName(k), k.address), this.needsYou(k, status), k.address).flex_1())
           // With no mark to come, the name has the whole line.
           .when(!plain, (el) => el.child(this.stands(t, k, status))),
       )
@@ -1561,6 +1562,7 @@ export class AgentList {
           address,
           name,
           ...this.looksOf(k, status),
+          needs: this.needsYou(k, status),
           worked: this.changed[address]?.worked ?? null,
           quiet: this.progress.says(address),
           shippedAt: (k && this.work?.shippedAt(k)) ?? null,
