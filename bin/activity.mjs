@@ -80,7 +80,8 @@
 //                                 closing message, and so does one that said next where it's all a session of that
 //                                 name ever had. One changed since that message was saved is about newer work, so
 //                                 it stays, and so does one from before the session began, or that waits for a day.
-//                                 It says what it marked and what it left, and when the day's few words are missing or behind.
+//                                 It says what it marked, what it left and why, and which of those to settle, and when the
+//                                 day's few words are missing or behind.
 //   activity said                 a message the person typed, as a Claude Code hook gets it on stdin. What
 //                                 it answers of the questions open now (chat-answers.js) is written down.
 //   activity close                the end of a turn, as a Claude Code hook gets it on stdin. A closing
@@ -119,6 +120,7 @@ import {
   isForRun,
   mayWaitFor,
   unanswered,
+  waitsFor,
   dayFile,
   dayIn,
   dayOf,
@@ -720,43 +722,43 @@ function ended(args, now = Date.now()) {
   const lines = linesIn(dayTexts(logDir()));
   // One they've answered is being worked on too, though the log still says it needs them, as Home has it (heardIn).
   const answers = answersOf(lines),
-    its = heardIn(asksOf(lines), answers, needingDocs()).filter((ask) => ask.by?.toLowerCase() === by.toLowerCase()),
+    asks = asksOf(lines),
+    its = heardIn(asks, answers, needingDocs()).filter((ask) => ask.by?.toLowerCase() === by.toLowerCase()),
     isDue = ({ stands }) => stands === "working" || stands === "next",
     since = Number(values.since) || saved,
     work = its.filter((ask) => !["answered", "dropped"].includes(ask.stands)),
+    // What one rightly waits for, so it's nobody's to settle. One of those `heardIn` changed has its answer.
+    waits = (one) => {
+      const open = asks.includes(one) ? unanswered(one, answers) : [];
+      return waitsFor(one, now)
+        ? "it waits for a day"
+        : open.length
+          ? `it waits for their answer to ${open.join(" and ")}`
+          : null;
+    },
     // One nobody marked as begun was what the session was for only where it's all that name ever had. Beside others, done ones too, the close can't
     // say which it's about.
     why = (one) =>
-      work.length > 1
+      stands === "live" && work.length > 1
         ? `${by} had more than one`
         : mayWaitFor(one, now)
           ? "it waits for a day"
-          : unanswered(one, answers).length
-            ? `it waits for their answer to ${unanswered(one, answers).join(" and ")}`
-            : isForRun(one, since)
-              ? null
-              : `it's older than this ${by}`;
+          : isForRun(one, since)
+            ? null
+            : `it's older than this ${by}`;
   for (const one of its.filter(isDue)) {
-    if (stands === "unsure" && !one.did) {
-      console.log(
-        `ask ${one.number} still says ${one.stands}, since ${by} made no commit: say where this stands: ${one.title}`,
-      );
-      continue;
-    }
-    const left = one.stands === "next" && why(one);
-    if (left) {
-      console.log(`ask ${one.number} still says next, since ${left}: say where it stands: ${one.title}`);
-      continue;
-    }
-    // What they say they did is true once somebody looked, and a close can be about anything.
-    if (one.did) {
-      console.log(
-        `ask ${one.number} still says working, since they did their part and nobody said yet that it's right: ${one.title}`,
-      );
-      continue;
-    }
-    if (Math.max(one.at, one.went) > saved) {
-      console.log(`ask ${one.number} still says ${one.stands}, since it changed after that close: ${one.title}`);
+    const isNext = one.stands === "next",
+      isUnsure = stands === "unsure",
+      left = isNext && why(one);
+    // The surest reason first. What they say they did is true once somebody looked, and a close can be about anything.
+    const stays = one.did
+      ? "they did their part and nobody said yet that it's right"
+      : ((isNext || isUnsure) && waits(one)) ||
+        ((isUnsure || !left) && Math.max(one.at, one.went) > saved && "it changed after that close") ||
+        (left && `${left}: say where it stands`) ||
+        (isUnsure && `${by} made no commit: say where this stands`);
+    if (stays) {
+      console.log(`ask ${one.number} still says ${one.stands}, since ${stays}: ${one.title}`);
       continue;
     }
     const project = !one.project && repoOf(by, lines);
