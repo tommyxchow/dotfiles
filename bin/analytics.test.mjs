@@ -331,7 +331,7 @@ test("the notes count from the day they began, and a limit near its end counts o
 });
 
 test("days stay days where the clocks change", () => {
-  const was = process.env.TZ;
+  const was = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone; // By name, since on Windows deleting it later leaves the last one set.
   process.env.TZ = "America/New_York"; // 1 November 2026 has 25 hours there.
   try {
     const now = new Date(2026, 10, 3, 15).getTime(),
@@ -345,8 +345,7 @@ test("days stay days where the clocks change", () => {
       [28, 29, 30, 31, 1, 2, 3],
     );
   } finally {
-    if (was === undefined) delete process.env.TZ;
-    else process.env.TZ = was;
+    process.env.TZ = was;
   }
 });
 

@@ -601,6 +601,7 @@ async function other(file, answers = [TICKETS], { localStorage = BOARD, home = h
         runs.push([program, args, options]);
         const said = answers.length > 1 ? answers.shift() : answers[0];
         if (said instanceof Error) throw said;
+        if (said instanceof Promise) return said; // One that never ends.
         return typeof said === "string"
           ? { code: 0, stdout: said, stderr: "" }
           : (said.code ?? 0)
@@ -752,17 +753,22 @@ test("with a Linux inside Windows the file is the one in that Linux", async () =
         : { code: 1, stdout: "", stderr: "no" },
   });
   assert.equal(text(page.at("asked-as-other")), "Tickets");
+  while (page.it.other.runs) await page.settle(); // Or it could end in the next test, and take a turn there.
 });
 
 test("a run that Herdr ended partway doesn't keep the next one from its turn", async () => {
-  const page = await other(NAMED, [TICKETS], { localStorage: { ...BOARD, "home.asked": "other" } }),
-    from = page.runs.length;
-  page.it.other.runs = Date.now(); // Nothing after the place it was cut off at runs, so nobody says it's over.
-  await later(11 * 60_000, async () => {
-    page.tick();
-    await page.settle();
-    assert.equal(page.runs.length, from + 1);
+  // Nothing after the place it was cut off at runs, so nobody ever says it's over.
+  const page = await other(NAMED, [new Promise(() => {}), TICKETS], {
+    localStorage: { ...BOARD, "home.asked": "other" },
   });
+  assert.equal(page.runs.length, 1);
+  // Home ticks on, so a file that can't be read just once only makes it a little later.
+  for (const s of [60, 90, 120])
+    await later(s * 1000, async () => {
+      page.tick();
+      await page.settle();
+    });
+  assert.equal(page.runs.length, 2);
 });
 
 test("a large answer is gone through in short steps", async () => {

@@ -119,7 +119,7 @@ test("a step starts where the clock does, and what's read later joins its own", 
 });
 
 test("a step of hours starts at one of the clock's own, wherever that is", async () => {
-  const zone = process.env.TZ;
+  const zone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone; // By name, since on Windows deleting it later leaves the last one set.
   try {
     for (const name of ["America/Los_Angeles", "Asia/Kolkata", "UTC"]) {
       process.env.TZ = name;
@@ -131,8 +131,7 @@ test("a step of hours starts at one of the clock's own, wherever that is", async
       assert.deepEqual([step, at.getHours() % 3, at.getMinutes()], [3 * HOUR, 0, 0], name);
     }
   } finally {
-    if (zone === undefined) delete process.env.TZ;
-    else process.env.TZ = zone;
+    process.env.TZ = zone;
   }
 });
 

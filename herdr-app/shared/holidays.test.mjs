@@ -10,7 +10,7 @@ const { HOLIDAYS, LUNAR, holiday } = await import("./holidays.js"),
 const at = (...date) => holiday(new Date(...date))?.name ?? null;
 
 test("each holiday starts and ends at this computer's own midnight, wherever it is", () => {
-  const was = process.env.TZ;
+  const was = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone; // By name, since on Windows deleting it later leaves the last one set.
   try {
     for (const zone of ["America/Los_Angeles", "America/New_York", "UTC", "Asia/Tokyo"]) {
       process.env.TZ = zone;
@@ -37,8 +37,7 @@ test("each holiday starts and ends at this computer's own midnight, wherever it 
       );
     }
   } finally {
-    if (was === undefined) delete process.env.TZ;
-    else process.env.TZ = was;
+    process.env.TZ = was;
   }
 });
 
