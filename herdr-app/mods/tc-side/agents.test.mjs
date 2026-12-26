@@ -347,6 +347,27 @@ test("by priority, one that only waits stands among those at work, and folded th
   assert.match(text(new AgentList(context().cx, false).rows(theme())[0]), /^Waiting11$/);
 });
 
+test("the helper whose terminal is on screen is drawn and lit under its agent, HQ too", async () => {
+  const { AgentList } = await loadMod("tc-side/agents.js");
+  for (const labels of [{}, { "tc.agent": "hq" }]) {
+    reset({
+      agents: [agent("t1", "working")],
+      terminals: [
+        { address: "t1", state: "live", status: "working", program: claude, labels },
+        // A command and no agent, which stays under HQ, where an agent of its own has a row among the others.
+        { address: "k1", state: "live", parent: "t1", name: "helper", argv: ["bun", "run", "dev"] },
+      ],
+      spaces: space(["tab-t1"]),
+      focused: { agent: "k1" },
+    });
+    const list = new AgentList(context().cx, false);
+    list.arrange();
+    const row = find({ children: list.rows(theme()) }, "helper-t1-k1");
+    assert.ok(row, JSON.stringify(labels));
+    assert.equal(style(row, "bg"), theme().selected, JSON.stringify(labels));
+  }
+});
+
 test("the Working heading counts who waits and who just finished as far as there's room, and not one that hasn't begun", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
   const all = ["t1", "t2", "t3", "t4"];

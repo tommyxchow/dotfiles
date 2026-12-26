@@ -2158,8 +2158,8 @@ export class AgentList {
         fits = (many) =>
           needs(`${label} ${whole ? "" : `${count} `}${wordsOf(many)}`) <=
           room - (close.length ? closePx(short) + CLEAR : 0),
-        shown = [2, 1].find((many) => many <= besides.length && fits(many)) ?? 0,
-        says = shown > 0,
+        fitting = [2, 1].find((many) => many <= besides.length && fits(many)) ?? 0,
+        says = fitting > 0,
         marked = !open && !state && top && top !== "idle";
       // Those with nothing new have what they left instead, and the way to close them. A space, or Pinned, says who needs you or went wrong with their
       // sign before the name, so it has none of its own then.
@@ -2176,7 +2176,7 @@ export class AgentList {
                 this.width,
                 label,
                 says && whole ? 0 : count,
-                (says ? textPx(`${whole ? "" : "\u00b7 "}${wordsOf(shown)}`, TEXT) + 8 + 4 * shown : 0) +
+                (says ? textPx(`${whole ? "" : "\u00b7 "}${wordsOf(fitting)}`, TEXT) + 8 + 4 * fitting : 0) +
                   (state === "blocked" ? ICON + 6 : 0) +
                   (signed ? ICON + 6 : 0),
               ),
@@ -2206,7 +2206,7 @@ export class AgentList {
         .when(!open && state === "blocked", (el) => el.child(rowMark(t, state)))
         .when((byPriority || !open) && !(says && whole), (el) => el.child(div().child(figures(count, TEXT))))
         .when(says && working, (el) =>
-          el.children(besides.slice(0, shown).flatMap(({ n, does }) => ["\u00b7", leftOver(t, n, does)])),
+          el.children(besides.slice(0, fitting).flatMap(({ n, does }) => ["\u00b7", leftOver(t, n, does)])),
         )
         .when(says && whole && !working, (el) => el.child(leftOver(t, besides[0].n, besides[0].does)))
         .when(!all, (el) =>
