@@ -1072,7 +1072,7 @@ export default class Docs extends View {
     cx.timer.every(TICK, (cx) => job("a page's tick", () => oneRead(() => this.tick(cx), TIMER)));
     cx.timer.every(1000, (cx) => {
       if (this.onScreen() && [HOME, AGENTS].includes(this.active))
-        job("Home's tick", () => this.home.tick(cx, this.active, this.looking()));
+        job("Home's tick", () => this.home.tick(cx, this.active, this.motion, this.looking()));
     });
     cx.timer.every(VISIT_MS, (cx) => {
       if (this.doc()?.visits && this.onScreen()) cx.spawn((cx) => this.visitAgain(cx));

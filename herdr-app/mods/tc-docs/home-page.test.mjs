@@ -4162,3 +4162,24 @@ test("closing a line of picks takes them away at once, and one that's done waits
   page.click("picks-on");
   assert.deepEqual(settles(), []);
 });
+
+test("as a minute turns Home's times move on in their turn, as for news, so its parts don't all draw in one frame", async () => {
+  const page = await mod(shared(CLEAR, work()));
+  for (let i = 0; i < 2; i++) {
+    page.tick();
+    await page.settle();
+    page.draw();
+  }
+  page.docs.cheers = null; // Nothing needs you, and that draws each second for as long as it's looked at.
+  const { motion } = page.docs;
+  let drawn = 0;
+  page.cx.notify = (one) => void (one || drawn++);
+  motion.newsAt = null;
+  page.it.minute = Math.floor(Date.now() / 60_000);
+  page.tick();
+  assert.deepEqual([drawn, motion.newsAt], [0, null], "the same minute");
+  later(60_000, () => {
+    page.tick();
+    assert.deepEqual([drawn, motion.newsAt], [1, Date.now()]);
+  });
+});

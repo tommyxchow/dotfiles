@@ -40,6 +40,7 @@ import { Pressed } from "./answer-rows.js";
 import { HomeWords } from "./home-words.js";
 import { RequestWords } from "./shared/request-words.js";
 import { keeps } from "./keeps.js";
+import { hasRoom } from "./shared/lists.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
@@ -311,7 +312,7 @@ export class HomePage {
   }
 
   // Once a second while `id` is the page on screen. `looking` is whether the window is in front too.
-  tick(cx, id, looking = false) {
+  tick(cx, id, motion, looking = false) {
     this.look();
     if (id === HOME) this.looked.tick();
     if (id === HOME && this.parade.waits && this.atTop(looking)) cx.notify();
@@ -322,9 +323,9 @@ export class HomePage {
     this.looks.tick(cx);
     this.pictures.tick(cx);
     if (id === HOME) this.rings.look(cx); // The page's bar moves it too, and says nothing.
-    // Times to go and the day's strip move on by the minute.
+    // Times to go and the day's strip move on by the minute. Nobody pressed anything, so it waits its turn, and its parts come a few at a time.
     const minute = Math.floor(Date.now() / 60_000);
-    if (minute !== this.minute || this.isStale() !== this.staleDrawn) {
+    if ((minute !== this.minute || this.isStale() !== this.staleDrawn) && hasRoom(motion)) {
       this.minute = minute;
       cx.notify();
     }
