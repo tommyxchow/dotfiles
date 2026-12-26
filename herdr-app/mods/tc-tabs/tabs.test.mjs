@@ -864,7 +864,7 @@ test("the card over a tab keeps the doc it opened with, so a save meanwhile does
   cx.notify();
 });
 
-test("the card over a tab has the icon with what its session wears, as its row does", async () => {
+test("the card over a tab has the animal of its session, at work as it is", async () => {
   const { row, draw } = await open();
   const { tell } = await loadMod("../shared/tell.js"),
     { TAB_AGENTS } = await loadMod("../shared/home-data.js"),
@@ -876,7 +876,7 @@ test("the card over a tab has the icon with what its session wears, as its row d
   const app = { ...claude, icon: "icons/claude.svg" };
   tell(TAB_AGENTS, [{ address: "t1", name: "nav", state: "working", app }]);
   const card = row.cardFor(theme(), "a", { about: { agent: { address: "t1", name: "nav", app } }, others: [] });
-  assert.ok(findAll(card.whole(), (n) => /animal-wolf-14/.test(n.arg)).length);
+  assert.ok(findAll(card.whole(), (n) => /animal-wolf-howls/.test(n.arg)).length);
 });
 
 test("a tab's ring turns where a step of it is cheap", async () => {

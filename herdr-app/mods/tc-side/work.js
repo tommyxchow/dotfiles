@@ -450,7 +450,7 @@ export class Work {
   }
 
   // What its card says (shared/agent-card.js).
-  facts(t, k, { name, status, since, worked, quiet = "", model, icon, opened, asks = null }, cx) {
+  facts(t, k, { name, status, since, worked, quiet = "", model, icon, figure = null, opened, asks = null }, cx) {
     const work = this.of(k),
       { steps, wrong } = work,
       live = status === "idle" && steps && isShipped(steps),
@@ -459,6 +459,7 @@ export class Work {
       id: k.address,
       name,
       icon,
+      figure,
       state: live ? "shipped" : status,
       ...stands(live ? "shipped" : status, { since, worked, shippedAt: this.shippedAt(k), quiet }),
       model,

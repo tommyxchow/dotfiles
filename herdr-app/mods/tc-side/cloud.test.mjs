@@ -80,6 +80,10 @@ async function sidebar({
     opened,
     asks,
     whole: () => text(side.render(cx)),
+    // Everything that waits on a timer, one turn of it.
+    waits: () => {
+      for (const fn of after.splice(0)) fn(cx);
+    },
     card: (id) => {
       side.render(cx);
       for (const fn of after.splice(0)) fn(cx);
@@ -182,6 +186,47 @@ test("each is an animal of its own among the agents, which it keeps through a re
     next.side.agents.pets().every(({ address }) => !address.startsWith("cloud-")),
     "only who works here walks the hills",
   );
+});
+
+test("one of Claude's has its animal large in its card and does its move when you rest on it, and another system's has neither", async () => {
+  const kept = [session("lists", 5), session("box", 5, { other: true })],
+    { side, cx, row, card, waits } = await sidebar({ kept });
+  side.agents.nameAll(cx);
+  const { cards } = side.sections,
+    drawn = (id) => findAll(row(id), (n) => /animal-/.test(String(n.arg))).map((n) => String(n.arg)),
+    large = (id) => drawn(id).filter((path) => !/-14/.test(path));
+  assert.deepEqual(large("work-cloud-session_lists"), [], "still, it's the small picture");
+  card("cloud-session_lists");
+  assert.ok(large("work-cloud-session_lists-inside").length, "its card has the large one");
+  for (let i = 0; i < 9 && !cards.plays.on.size; i++) waits();
+  assert.ok(cards.plays.on.has("work-cloud-session_lists"), "and it plays");
+  for (let i = 0; i < 9 && !large("work-cloud-session_lists").length; i++) waits();
+  assert.ok(large("work-cloud-session_lists").length, "on its row as well");
+  const other = await sidebar({ kept });
+  other.side.agents.nameAll(other.cx);
+  other.card("cloud-session_box");
+  for (let i = 0; i < 9; i++) other.waits();
+  assert.equal(other.side.sections.cards.plays.on.size, 0);
+  assert.deepEqual(
+    findAll(other.row("work-cloud-session_box-inside"), (n) => /animal-/.test(String(n.arg))),
+    [],
+  );
+});
+
+test("only one that's idle sleeps: nobody knows how one stands that was last seen a while ago", async () => {
+  const ago = { since: Date.now() - 120 * MIN, seen: Date.now() - 40 * MIN },
+    kept = [session("lists", 120, ago), session("web", 120, { ...ago, state: "idle" })],
+    { side, cx, row, card } = await sidebar({ kept }),
+    sleeps = (name) => {
+      card(`cloud-session_${name}`);
+      return findAll(row(`work-cloud-session_${name}-inside`), (n) => /animal-\w+-naps/.test(String(n.arg))).length > 0;
+    };
+  side.agents.nameAll(cx);
+  assert.ok(!sleeps("lists"));
+  const idle = await sidebar({ kept });
+  idle.side.agents.nameAll(idle.cx);
+  idle.card("cloud-session_web");
+  assert.ok(findAll(idle.row("work-cloud-session_web-inside"), (n) => /animal-\w+-naps/.test(String(n.arg))).length);
 });
 
 test("with a name of its own nothing on screen says Cloud, however wide the sidebar is", async () => {

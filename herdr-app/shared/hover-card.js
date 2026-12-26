@@ -11,6 +11,7 @@ import { HandOver, LATE, dragsTab } from "./hand-over.js";
 import { textPx } from "./lines.js";
 import { FLOAT_PAD, TEXT, lookOf, raised } from "./look.js";
 import { pop, GONE_MS, Motion, NEXT, drawRow } from "./motion.js";
+import { Plays } from "./plays.js";
 import { Placing, anchorOf, gapTo, slideFrom, unzoomed } from "./place.js";
 import { copiesPlainly, forgetCards } from "./pretty.js";
 import { moreAt, scrollBar } from "./scroll-bar.js";
@@ -195,6 +196,8 @@ export class HoverCards {
     this.beside = new Set(); // Those of other views next to it, and it (`nextTo`).
     this.heard = undefined; // On Home, how much news the open card had as it was drawn (home-opened.js).
     this.redraw = (cx) => cx.notify();
+    this.plays = new Plays(); // The animals on its rows, each of which does its move once as its card comes up.
+    this.played = null; // The row whose animal has, for as long as the pointer is there: a card that's back from giving way starts none.
   }
 
   // For rows that are in a card themselves, as the folded sidebar's lists are: `holder` has that card, or is null where they stand on
@@ -281,7 +284,10 @@ export class HoverCards {
     } = {},
   ) {
     // A row that went from a view of its own into the list, or back, is drawn anew, and Herdr never says the pointer left it.
-    if (this.on === id && this.rows.has(id) && this.rows.get(id).own !== t.motion?.own) this.reset();
+    if (this.on === id && this.rows.has(id) && this.rows.get(id).own !== t.motion?.own) {
+      this.plays.ends(id);
+      this.reset();
+    }
     const mine = this.on === id,
       last = !mine && this.hand.last?.id === id ? this.hand.last : null,
       up = last ? last.up : this.up;
@@ -648,7 +654,7 @@ export class HoverCards {
     this.warm = false;
     this.up = false;
     this.coming = null; // The row whose card is on its way up.
-    this.next = this.box = null;
+    this.next = this.box = this.played = null;
     this.pressed = this.ending = this.deaf = false;
     this.place.clear();
     this.turn++;
@@ -676,7 +682,11 @@ export class HoverCards {
       this.reset();
       this.hand.clear();
     }
-    for (const [id, row] of this.rows) if (row.own === own) this.rows.delete(id);
+    for (const [id, row] of this.rows)
+      if (row.own === own) {
+        this.plays.ends(id);
+        this.rows.delete(id);
+      }
     return left;
   }
 
@@ -756,6 +766,13 @@ export class HoverCards {
           });
         cx.timer.after(LATE, (cx) => {
           if (this.on === id && this.place.settle()) this.tell(cx, id);
+        });
+        // Its card is up at once, and its animal waits for the pointer to rest here, or each one passed on the way down would start.
+        const { count } = this.opening;
+        cx.timer.after(this.open, (cx) => {
+          if (!this.shows(id) || !this.over.size || this.opening.count !== count) return;
+          this.moves(id, cx);
+          this.tell(cx, id);
         });
       }
       if (draws) this.tell(cx);
@@ -961,9 +978,19 @@ export class HoverCards {
       this.up = true;
       this.coming = null;
       this.place.settle();
+      this.moves(id, cx);
       this.tell(cx);
     };
     cx.timer.after(NEXT, (cx) => rise(cx, LATE - NEXT));
+  }
+  // For what draws an animal on `id`'s row or in its card (plays.js): says which move it has, and hears where in it that is.
+  moving(id) {
+    return (move) => this.plays.frame(id, move);
+  }
+  moves(id, cx) {
+    if (this.played === id) return;
+    this.played = id;
+    this.plays.begins(id, cx, (cx) => this.tell(cx, id));
   }
   // Opens `id`'s card without the wait, for a press on its row. What's up already stays as it is.
   now(id, cx) {
@@ -995,6 +1022,7 @@ export class HoverCards {
   leave(id, part, cx) {
     if (part === "row") this.lost.delete(id); // Said after all, so it will say when the pointer is back too.
     if (this.next?.id === id) this.next = null;
+    if (this.played === id && ![...this.over].some((one) => one !== part)) this.played = null;
     if (this.on !== id || !this.over.delete(part)) return;
     if (part === "card") this.staysOver(cx);
     if (this.over.size || this.pressed) return;

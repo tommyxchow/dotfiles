@@ -116,8 +116,8 @@ const HEADS = {
   "narwhal-rears": [12, 8],
   "narwhal-dips": [10.5, 10],
 };
-const CELL = 2,
-  // Its grid and, but for under its feet, a thin dark edge around whatever is on it, or a lion would be lost in dry grass.
+export const CELL = 2; // In px, in a square of its own size.
+const // Its grid and, but for under its feet, a thin dark edge around whatever is on it, or a lion would be lost in dry grass.
   EDGE = 1,
   MARGIN = 2, // What a drawing has around that grid, a whole cell, so at half its size each cell is still one pixel.
   ROWS = 17,

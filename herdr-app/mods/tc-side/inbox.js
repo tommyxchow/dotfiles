@@ -3088,7 +3088,7 @@ export class Inbox {
       t,
       row,
       () => {
-        const it = cardFacts(t, facts());
+        const it = cardFacts(t, facts(), undefined, this.cards.moving(`stopped-${address}`));
         return agentCard(t, {
           ...it,
           doc: this.cards.asOpened(`stopped-${address}`, "doc", it.doc),

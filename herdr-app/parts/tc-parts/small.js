@@ -25,6 +25,13 @@ const one = (says, w, h, draw) => ({ says, w, h, draw });
 const icon = (name, color = "foreground") =>
   one(name.split("/").pop(), 20, 20, (t) => svg(`mods/${name}.svg`).size(ICON).text_color(t[color]));
 
+const stood = (says, thing, pose, today = null) =>
+  one(says, 40, 44, () =>
+    div()
+      .size(30)
+      .mt(10)
+      .child(animal(thing, pose, 30, today)),
+  );
 export const SMALL_THINGS = {
   "Colors in code": [
     ["Red", "#fb2c36ff"],
@@ -84,28 +91,27 @@ export const SMALL_THINGS = {
     ([says, app, wears]) => one(says, 20, 20, (t) => programMark({ ...app, wears }, ICON, t.foreground)),
   ),
   // And as large as on Home and the hills, each on the square it stands in, and one of them in all it does.
-  Animals: [
-    ...THINGS.map((thing) => [characterOf(thing), thing, "stands"]),
-    ...THINGS.map((thing) => [`${characterOf(thing)} at work`, thing, "works"]),
-    ["Looks round", "lion", "looks"],
-    ["Asleep", "lion", "nap"],
-    ["One eye open", "lion", "peek"],
-    ["Calls you", "lion", "waves"],
-    ["On Halloween", "lion", "stands", { is: "ghost" }],
-    ["At Christmas", "lion", "stands", HOLIDAYS.find(({ name }) => name === "Christmas")],
-  ].map(([says, thing, pose, today = null]) =>
-    one(says, 40, 44, () =>
-      div()
-        .size(30)
-        .mt(10)
-        .child(animal(thing, pose, 30, today)),
+  Animals: THINGS.map((thing) => stood(characterOf(thing), thing, "stands")),
+  "Animals at work": [
+    ...THINGS.map((thing) => stood(characterOf(thing), thing, "works")),
+    stood("Looks round", "lion", "looks"),
+    stood("Asleep", "lion", "nap"),
+    stood("One eye open", "lion", "peek"),
+    stood("Calls you", "lion", "waves"),
+    stood("On Halloween", "lion", "stands", { is: "ghost" }),
+    stood(
+      "At Christmas",
+      "lion",
+      "stands",
+      HOLIDAYS.find(({ name }) => name === "Christmas"),
     ),
-  ),
+  ],
   HQ: ["stands", "right", "left", "up"].map((pose) =>
-    one(`HQ ${pose}`, 40, 60, () =>
+    one(`HQ ${pose}`, 56, 60, () =>
       div()
         .size(36)
         .mt(20)
+        .ml(6)
         .child(animal(HQ_WEARS, pose, 36)),
     ),
   ),

@@ -228,6 +228,7 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
             turn: i,
             entries: view.log.entries,
             step,
+            moving: view.cards.moving(id),
           }),
         )
         .when(loud, (e) =>
@@ -347,7 +348,24 @@ export function hqCard(t, view, room, doing) {
   // The others are all to its right, and so whoever reported last is.
   const looks = reporterOf(line.places.map(({ agent }) => agent)) ? "right" : "stands",
     itself = hq && { app: hq.program, name: "hq", state: "working", hq: true, looks, wears: wearsAt(hq.address) };
-  const own = hq ? drawn(t, itself, { size: BIG, id: "hq", card: "agent-hq", turn: 0, entries: [] }) : [];
+  // Its dragon moves as you rest on it too, though it has no card.
+  const { plays } = view.cards;
+  const own = hq
+    ? drawn(t, itself, {
+        size: BIG,
+        id: "hq",
+        card: "agent-hq",
+        turn: 0,
+        entries: [],
+        moving: view.cards.moving("hq"),
+      }).map((el) =>
+        div()
+          .id("hq-itself")
+          .flex_none()
+          .on_hover(plays.rests("hq", (cx) => cx.notify()))
+          .child(el),
+      )
+    : [];
   const says = div().font_medium().text_color(t.foreground).whitespace_nowrap().child("HQ");
   // On the same line as the first row, or alone over the rest, where its tail starts at the edge the words do.
   const who = !hq
