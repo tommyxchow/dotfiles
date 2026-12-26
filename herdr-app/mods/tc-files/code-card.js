@@ -6,6 +6,7 @@ import { v_flex } from "gpui-base";
 import { settings } from "herdr";
 import { LINE_TALL, TEXT, lookOf, raised } from "./shared/look.js";
 import { GONE_MS, NEXT, pop } from "./shared/motion.js";
+import { slideFrom } from "./shared/place.js";
 import { copiesPlainly } from "./shared/pretty.js";
 
 const WIDTH = 360,
@@ -78,7 +79,7 @@ export class CodeCard {
         .w(width)
         .map((el) => (isOver ? el.bottom(view.height - top + OFF) : el.top(foot + OFF)))
         .child(
-          pop(v_flex(), now.up, { top: isOver ? RISE : -RISE })
+          pop(v_flex(), now.up, slideFrom(isOver ? "above" : "below", RISE))
             .id(`code-card-${now.nth}`) // Each its own, or Herdr has no size to tell of one as tall as the last.
             .max_h(Math.max(80, isOver ? over : under))
             .overflow_y_scroll()

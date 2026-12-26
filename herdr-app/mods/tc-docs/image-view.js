@@ -25,7 +25,8 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { floatRule } from "./shared/float-bar.js";
 import { FLOAT_PAD, ICON, ROW, TEXT, WORDS_TALL, isDark, lookOf, raised } from "./shared/look.js";
-import { fadedIn, isStill, lit, pop } from "./shared/motion.js";
+import { PICK, fadedIn, isStill, lit, pop } from "./shared/motion.js";
+import { slideFrom } from "./shared/place.js";
 import { forTheme } from "./shared/doc-images.js";
 import { plain } from "./shared/markdown.js";
 import { noPicture, pictureBlock } from "./shared/page.js";
@@ -1042,15 +1043,16 @@ export class ImageView {
           return px > -GAP && px < wide + GAP && py > -GAP && py < this.boxTall + GAP;
         }),
       ),
-      { x: left, y: top } = covers ? by(areaOf(at)) : first;
-    return quiet(pop(v_flex().id(id), t.motion?.here(id) ?? true, {}))
+      { x: left, y: top, side } = covers ? by(areaOf(at)) : first;
+    return quiet(v_flex().id(id))
       .on_mouse_down("right", (_e, cx) => cx.stop_propagation())
       .absolute()
       .left(left)
       .top(top)
       .w(wide)
       .when(Boolean(keys), (e) => e.key_context(keys))
-      .when(Boolean(this.drawing()) || this.drag?.shape === "ink", (e) => e.opacity(0))
+      .opacity(this.drawing() || this.drag?.shape === "ink" ? 0 : 1)
+      .transition("opacity", PICK)
       .on_size_change((size, cx) => {
         const tall = size.height / (settings().zoom ?? 1);
         if (Math.abs(tall - this.boxTall) > 0.5) {
@@ -1058,7 +1060,12 @@ export class ImageView {
           cx.notify();
         }
       })
-      .child(draw(wide).map(raised.menu));
+      .child(
+        // Out of its pin. Its own box moves with the picture, so what slides is inside it.
+        pop(div(), t.motion?.here(id) ?? true, side ? slideFrom(side, 4) : {})
+          .id(`${id}-in`)
+          .child(draw(wide).map(raised.menu)),
+      );
   }
 }
 

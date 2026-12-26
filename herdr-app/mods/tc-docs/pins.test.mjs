@@ -36,13 +36,20 @@ test("a comment's box is beside its area on the first side with room, and over i
   const box = { wide: 320, tall: 84 },
     pane = { left: 16, top: 16, right: 984, bottom: 700 },
     at = (area) => {
-      const { x, y } = besidePin({ x: area.x + area.wide, y: area.y }, box, pane, area);
-      return { x, y };
+      return besidePin({ x: area.x + area.wide, y: area.y }, box, pane, area);
     };
   const clear = (area) => {
-    const { x, y } = at(area);
+    const { x, y, side } = at(area);
     assert.ok(x >= pane.left && x + 320 <= pane.right && y >= pane.top && y + 84 <= pane.bottom);
-    return x >= area.x + area.wide || x + 320 <= area.x || y + 84 <= area.y || y >= area.y + area.high;
+    // Where it says it is, which is what it slides out of.
+    const is = {
+      right: x >= area.x + area.wide,
+      left: x + 320 <= area.x,
+      above: y + 84 <= area.y,
+      below: y >= area.y + area.high,
+    };
+    if (side) assert.ok(is[side], side);
+    return Object.values(is).some(Boolean) && side;
   };
   assert.deepEqual(
     [
@@ -52,7 +59,7 @@ test("a comment's box is beside its area on the first side with room, and over i
       clear({ x: 100, y: 20, wide: 800, high: 400 }),
       clear({ x: 20, y: 20, wide: 960, high: 670 }),
     ],
-    [true, true, true, true, false],
+    ["right", "left", "above", "below", false],
   );
 });
 

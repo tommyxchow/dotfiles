@@ -212,27 +212,30 @@ export const handleAt = ({ x, y, wide, high }, shape, [right, down]) =>
 // Where a pin's box goes, `wide` by `tall`, in a pane whose room for it is { left, top, right, bottom }: at the pin's right, and with no
 // room there over it, or else under the spot. What was pinned is around the pin's corner, down and to the left of it, so a box at
 // its left would cover that. It slides along to stay whole. One on an area, { x, y, wide, high }, goes on the first side of that with
-// room for it, and only over an area that fills the pane. A pin that goes `left` has its box at the left first.
+// room for it, and only over an area that fills the pane. `side` is where that is of it, or null over it. A pin that goes `left` has its box at the left first.
 export function besidePin({ x, y, left: toLeft = false }, { wide, tall }, { left, top, right, bottom }, area = null) {
   const GAP = 8,
     CLEAR = 28,
     within = (at, least, most) => Math.max(least, Math.min(most, at)),
     after = Math.max(x + 1 + PIN, area ? area.x + area.wide + 4 : 0) + GAP; // CLEAR is about a button's height.
   const before = area ? (toLeft ? Math.min(area.x, x - 1 - PIN) : area.x) - 4 - GAP - wide : 0;
-  if (toLeft && before >= left) return { x: before, y: within(y - PIN - 1, top, bottom - tall) };
-  if (after + wide <= right) return { x: after, y: within(y - PIN - 1, top, bottom - tall) };
+  if (toLeft && before >= left) return { x: before, y: within(y - PIN - 1, top, bottom - tall), side: "left" };
+  if (after + wide <= right) return { x: after, y: within(y - PIN - 1, top, bottom - tall), side: "right" };
   if (area) {
     const above = Math.min(area.y - 4, y - PIN - 1) - GAP - tall,
       below = area.y + area.high + 4 + GAP,
       along = within(area.x + area.wide - wide, left, right - wide);
-    if (before >= left) return { x: before, y: within(area.y - 4, top, bottom - tall) };
-    if (above >= top) return { x: along, y: above };
-    return below + tall <= bottom ? { x: along, y: below } : { x: right - wide, y: bottom - tall };
+    if (before >= left) return { x: before, y: within(area.y - 4, top, bottom - tall), side: "left" };
+    if (above >= top) return { x: along, y: above, side: "above" };
+    return below + tall <= bottom
+      ? { x: along, y: below, side: "below" }
+      : { x: right - wide, y: bottom - tall, side: null };
   }
   const over = y - PIN - 1 - GAP - tall;
   return {
     x: within(x + 1 + PIN - wide, left, right - wide),
     y: over >= top ? over : within(y + CLEAR, top, bottom - tall),
+    side: over >= top ? "above" : "below",
   };
 }
 
