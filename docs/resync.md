@@ -163,7 +163,8 @@ Read `.claude/settings.json` `enabledPlugins` **after** the pull. That list is
 what should be installed at **user** scope. `enabledPlugins` does not install;
 `claude plugin list` is the truth.
 
-For each plugin in `enabledPlugins` that is missing at user scope:
+For each plugin `enabledPlugins` has set to `true` that is missing at user scope
+(one set to `false` stays uninstalled):
 
 ```bash
 claude plugin install <name> --scope user
