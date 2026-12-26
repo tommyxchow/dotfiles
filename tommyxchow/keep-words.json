@@ -1,1 +1,1 @@
-{"at":1798277370430,"step":"plan","since":1798277370430,"done":[],"waits":false,"says":"Reading how Herdr keeps the words you type, and replaying the known ways they get lost"}
+{"at":1798277525663,"step":"build","since":1798277525663,"done":["plan"],"waits":false,"says":"Finding why each known way to lose typed words happens, one at a time"}
