@@ -26,7 +26,7 @@ concurrency:
 env:
   MEETING: https://github.com/${{ github.repository }}.git
   MAC_MODE_ANY_REPO: '1'
-  MINUTES: ${{ inputs.minutes || '150' }}
+  MINUTES: ${{ inputs.minutes || '0' }}
 
 jobs:
   clear:
