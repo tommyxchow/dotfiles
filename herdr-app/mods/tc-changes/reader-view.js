@@ -30,6 +30,7 @@ import { rowLit, rowText, rowTint } from "./row-text.js";
 import { Deeper } from "./deeper.js";
 import { bodyOf, findIn, focusOf, knownOf, piecesBeside, viewOf, warningsOf, withFiles, wordsOf } from "./focus.js";
 import { drawFocus, focusTall, modePx, modeSwitch, stacksUp } from "./focus-view.js";
+import { Report } from "./report-view.js";
 import { askPull, commitsAfter, commitsSince } from "./shared/pull-commits.js";
 import { listIn } from "./shared/focus-list.js";
 import { pullOf, reviewedAt, splitPath } from "./shared/pull-address.js";
@@ -122,6 +123,8 @@ export class Reader {
     this.height = 0;
     this.view = freshView();
     this.deeper = new Deeper(this);
+    this.report = new Report(this);
+    this.inReport = false; // Whether the page is the report on the pull request instead of its files.
     this.looked = 0;
   }
 
@@ -132,6 +135,7 @@ export class Reader {
     this.landed = null;
     this.moving = null;
     this.view = freshView();
+    this.inReport = false;
     this.deeper.clear();
     this.known = null;
     this.looked++;
@@ -147,6 +151,7 @@ export class Reader {
       // Or the words over it would come without their pull request first. The last copy hears no answer any more, so what it still asked is asked again.
       pulls: new Map([...pulls].map(([key, pull]) => [key, pull.answered ? pull : { ...pull, at: 0 }])),
       view: { ...reader.view },
+      inReport: Boolean(reader.inReport),
       page: {
         ...page,
         files,
@@ -192,6 +197,12 @@ export class Reader {
         : isPull
           ? focusing.then((its) => still() && this.readSections(this.wanted(its, files), before, options, still, cx))
           : this.readSections(files, before, options, still, cx);
+    const reporting = isPull
+      ? this.report.read(options.pull, panel.base, page?.report).catch((error) => {
+          console.log(`tc-changes: couldn't read the report: ${error?.message ?? error}`);
+          return null;
+        })
+      : null;
     reading?.catch(() => {}); // Thrown where it's awaited, if this look gets that far.
     // Focus can move to another session here while this one's words are read, so then they're read again.
     do {
@@ -200,7 +211,9 @@ export class Reader {
       if (!still()) return;
     } while (this.quotesAnother(summary));
     this.askedOf = null; // Answered, by whichever session was the one shown by then.
-    if (known && JSON.stringify(summary) === JSON.stringify(page.summary)) return;
+    const report = await reporting;
+    if (!still()) return;
+    if (known && JSON.stringify(summary) === JSON.stringify(page.summary) && report === (page.report ?? null)) return;
     const about = isPull
       ? known
         ? page
@@ -228,7 +241,7 @@ export class Reader {
           images: new Map(),
           items: [],
         }),
-        { summary, files, focus, notes, stack },
+        { summary, files, focus, notes, stack, report },
       );
     for (const picture of its().images.values()) picture.old = true;
     this.holdPlace();
@@ -365,6 +378,38 @@ export class Reader {
       this.fill(cx);
     }
     this.goTo(file.path);
+    cx.notify();
+  }
+  // The report in place of the page's files, and back to where you were in them.
+  openReport(isUp, cx) {
+    const { page } = this;
+    if (isUp === this.inReport || (isUp && !page?.report?.report)) return;
+    this.settle();
+    this.deeper.clear();
+    if (isUp) page.leftAt = page.scroll.offset().y;
+    this.inReport = isUp;
+    this.landed = null;
+    this.want = null;
+    this.compose();
+    this.hold(page.items[0], 0, isUp ? 0 : -(page.leftAt ?? 0));
+    cx.notify();
+    if (!isUp) this.fill(cx);
+  }
+  openFromReport(path, cx) {
+    this.openReport(false, cx);
+    if (this.places(path)) this.goTo(path);
+    else this.panel.toList(path, null, cx);
+    cx.notify();
+  }
+  // Whether the page has room for a file. Past its limits List has it.
+  places(path) {
+    return shownHere(this.page.files).some((file) => file.path === path);
+  }
+  // One that was just written.
+  showReport(report, cx) {
+    this.page.report = report;
+    this.holdPlace();
+    this.compose();
     cx.notify();
   }
   // Finds files by your own words, a moment after the last letter.
@@ -656,6 +701,12 @@ export class Reader {
       });
       if (long) add(foldKey, { kind: "rest", foldKey, open });
     };
+    if (this.inReport && !page.report?.report) this.inReport = false; // The one that was up no longer holds.
+    if (this.inReport) {
+      this.report.items(add);
+      Object.assign(page, { items, changes: [], shown: [] });
+      return;
+    }
     add("title", { kind: "title" });
     const { focus } = page,
       inFocus = Boolean(focus) && !this.view.all;
@@ -674,6 +725,7 @@ export class Reader {
     }
     if (summary.commits.length > CAPS.commits + 1)
       add("commits", { kind: "commits", count: summary.commits.length - commits.length });
+    if (page.report) add("report", { kind: "rentry" });
     if (page.stack) add("stack", { kind: "fstack", ...page.stack });
     if (files.length && !inFocus) add("files", { kind: "files" });
     page.biggest = biggestFirst(files).slice(0, CAPS.listed); // Here and not as it draws, since there can be thousands.
@@ -881,6 +933,11 @@ export class Reader {
 
   // To a file, or the item nearest a line of it. Asked for before its changes are there, it waits.
   goTo(path, line = null) {
+    if (this.inReport) {
+      this.inReport = false; // Its page has no files to go to.
+      this.unread = true;
+      this.compose();
+    }
     this.want = { path, line };
   }
   // To the page's top.
@@ -1289,6 +1346,8 @@ export class Reader {
       box = () => div().w(column),
       { kind } = item;
     if (kind === "title") return this.title(t, column);
+    const ofReport = this.report.draw(item, t, column);
+    if (ofReport) return ofReport;
     const inFocus = drawFocus(this, kind === "frow" ? { ...item, stacked: this.stacksAt(column) } : item, t, column);
     if (inFocus) return inFocus;
     if (kind === "fbeside")

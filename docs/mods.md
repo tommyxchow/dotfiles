@@ -790,6 +790,15 @@ The switch then has Tickets too. The command prints JSON, with its columns in th
 
 No tracker is named in this repo, and no adapter for one belongs in it.
 
+## The report on a pull request
+
+Changes shows one screen that explains a pull request: what it does, how risky it is and why, and a map of its parts. A session writes the words, and nothing starts one until you press **Write a report**.
+
+- `plugins/tc/skills/tldr/references/report.md` says how to write it. `report.mjs` beside that skill gives the session git's own list of files, and keeps its report only once it passes.
+- `shared/report-file.js` is the file's shape and its checks: every changed file is in one part or left out, and the counts are git's. The script and the panel both use it, so a report that no longer matches says why and leaves the list of files up. It also says which parts later commits touched.
+- `mods/tc-changes/report-view.js` draws it as items of Reader's page, and `report-map.js` works out the map.
+- Reports are in `~/.local/state/tldr/reports/`, one for each pull request.
+
 ## The type check
 
 **`.github/type-check.sh` checks the code of every panel and `shared/` against each other and against Herdr**, in under a second. It finds a name nobody has, an

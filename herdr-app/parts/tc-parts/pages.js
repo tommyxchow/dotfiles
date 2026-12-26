@@ -20,6 +20,7 @@ import {
   checkedOut,
   dayPage,
   gitOf,
+  lines,
   manyDocs,
   recapped,
   week,
@@ -448,6 +449,60 @@ const shop = (changed, more) => ({
 const changes = (says, size, world, more) =>
   page(says, Changes, size, { world: { props: { bare: true }, ...world }, ...more });
 const asList = { then: (it) => (it.looseView = "list") };
+// The report on a pull request, which `opened` has up in place of the files. The words are set here, since git has no such pull request.
+const REPORT = {
+  pull: "https://github.com/ada/shop/pull/12",
+  commit: "b".repeat(40),
+  base: "a".repeat(40),
+  what: "Shop is a small online store. A customer's invoice now takes a discount off once and rounds the total to the cent. Before, two discounts could each round it, so a bill was sometimes a cent off.",
+  risk: {
+    level: "medium",
+    why: "An invoice sent before this can show another total when it's opened again. No test covers an invoice in a currency without cents.",
+    guess: "Old invoices are worked out again each time they're opened.",
+  },
+  flow: {
+    before: ["Take the discount off", "Round", "Add the tax", "Round"],
+    after: ["Take the discount off", "Add the tax", "Round once"],
+  },
+  parts: [
+    ["Take the discount off once", "The discount comes off the whole order, not off every line.", "high", 210, 34],
+    ["Round once, at the end", "Everything before the last step keeps its fractions of a cent.", "medium", 96, 12],
+    ["Wait for the sign-in", "The links stay hidden until the sign-in is checked.", "low", 74, 8],
+  ].map(([title, says, risk, add, del], i) => ({
+    ...{ title, says, risk, add, del },
+    files: [{ path: `src/${["discount", "invoice", "nav"][i]}.js`, add, del }],
+  })),
+  left: [
+    {
+      why: "Generated code",
+      ...{ add: 412, del: 380 },
+      files: lines(9, (i) => ({ path: `src/made/part-${i}.js`, add: 46 - i, del: 42 })),
+    },
+  ],
+};
+// As long as a report's may be.
+const LONG_SAYS =
+  "Every kind of discount comes off the whole order once, before the tax, and never off each line, so a line with two of them no longer has a total that's off by one cent.";
+const LONG_TITLE = "Take every kind of discount off exactly once";
+const reported = (
+  says,
+  size,
+  { report = REPORT, wrong = null, since = null, asked = null, opened = true, picks } = {},
+) =>
+  changes(says, size, shop(CHANGED), {
+    rests: 250,
+    later: (it, cx) =>
+      cx.spawn(async (cx) => {
+        while (!it.reader.page?.sections.size) await cx.sleep(10);
+        it.refresh = () => {}; // It would ask GitHub for a pull request that isn't there, and wait.
+        Object.assign(it.options, { compare: "pull", pull: REPORT.pull }); // The same object, since what's still being read is given up for another.
+        it.reader.page.summary = { ...it.reader.page.summary, title: "Take the discount off once" };
+        if (asked) it.reader.report.note(REPORT.pull, { at: Date.now() - 75_000, to: null, had: null, ...asked });
+        it.reader.showReport({ text: "", to: null, base: null, report, since, wrong }, cx);
+        if (opened) it.reader.openReport(true, cx);
+        if (picks !== undefined) it.reader.report.pick(picks, cx);
+      }),
+  });
 const CHANGES = {
   id: "changes-page",
   name: "Changes",
@@ -463,6 +518,47 @@ const CHANGES = {
         later: (it) => {
           it.sel = { path: it.open, a: 3, b: 4, side: null };
         },
+      }),
+    ]),
+    part("The report on a pull request", [
+      reported("A normal one, with one part's files open", [700, 900], { picks: 0 }),
+      reported("Narrow", [440, 1100]),
+    ]),
+    part("The report, full and behind", [
+      reported("The longest words, eight parts, high risk", [700, 1100], {
+        report: {
+          ...REPORT,
+          risk: { ...REPORT.risk, level: "high" },
+          flow: undefined,
+          parts: lines(8, (i) => ({
+            ...REPORT.parts[i % 3],
+            title: LONG_TITLE,
+            says: LONG_SAYS,
+            add: 4000 / i ** 2,
+          })).map((one) => ({ ...one, add: Math.round(one.add) })),
+        },
+      }),
+      reported("Commits came after it", [700, 900], { since: { commits: 2, parts: [1], fresh: ["src/tax.js"] } }),
+    ]),
+    part("Its press, over the files", [
+      reported("One to open", [700, 460], { opened: false }),
+      reported("None yet, narrow", [440, 460], { report: null, opened: false }),
+      reported("Being written", [700, 460], { report: null, opened: false, asked: {} }),
+      reported("A new one being written, with one to read meanwhile", [700, 460], { opened: false, asked: {} }),
+    ]),
+    part("Its press, when it went wrong", [
+      reported("Couldn't start", [700, 460], {
+        report: null,
+        opened: false,
+        asked: { why: "Claude Code isn't installed" },
+      }),
+      reported("Wrong, since it doesn't match git", [700, 460], {
+        ...{ report: null, opened: false },
+        wrong: "It doesn't cover src/tax.js",
+      }),
+      reported("A new one that couldn't start, in the one before", [700, 460], {
+        since: { commits: 2, parts: [1], fresh: [] },
+        asked: { why: "Claude Code isn't installed" },
       }),
     ]),
     part("With nothing to show", [
