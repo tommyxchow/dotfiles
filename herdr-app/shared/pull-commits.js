@@ -5,7 +5,7 @@
 // What GitHub answers is written by strangers, so a name or a commit out of it is checked before it goes into a command.
 // Nothing here is of Herdr's, so Node tests it directly: `git` and `gh` take their arguments and give { code, stdout, stderr }.
 
-import { isIn, placeOf } from "./shared/pull-address.js";
+import { isIn, placeOf } from "./pull-address.js";
 
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const STACK_MOST = 3;

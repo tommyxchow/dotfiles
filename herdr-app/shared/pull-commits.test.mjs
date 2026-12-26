@@ -3,10 +3,9 @@ import { execFile } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { before, test } from "node:test";
-import { loadMod } from "../../test/fake-host.mjs";
-import { tempFolder } from "../../test/temp-folder.mjs";
+import { tempFolder } from "../test/temp-folder.mjs";
 
-const { askPull, commitsAfter, isRef, pullBase, refsOf } = await loadMod("tc-changes/pull.js");
+import { askPull, commitsAfter, isRef, pullBase, refsOf } from "./pull-commits.js";
 
 const PULL = { host: "github.com", repo: "Ada/Shop", number: 7, url: "https://github.com/Ada/Shop/pull/7" };
 let top, git, inSource, shas;

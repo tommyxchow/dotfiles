@@ -352,7 +352,7 @@ import { Motion, foldArrow, gapArrow, lights, swap } from "./shared/motion.js";
 import { forChat } from "./shared/for-chat.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { carryMarks, isOld, keptText, lineMover, linesNow, moverIn, readsLike, textOf } from "./line-now.js";
-import { pullBase } from "./pull.js";
+import { pullBase } from "./shared/pull-commits.js";
 import { pullOf, samePull } from "./shared/pull-address.js";
 import { reviewMessage } from "./review-message.js";
 import {

@@ -30,7 +30,7 @@ import { rowLit, rowText, rowTint } from "./row-text.js";
 import { Deeper } from "./deeper.js";
 import { bodyOf, findIn, focusOf, knownOf, piecesBeside, viewOf, warningsOf, withFiles, wordsOf } from "./focus.js";
 import { drawFocus, focusTall, modePx, modeSwitch, stacksUp } from "./focus-view.js";
-import { askPull, commitsAfter, commitsSince } from "./pull.js";
+import { askPull, commitsAfter, commitsSince } from "./shared/pull-commits.js";
 import { listIn } from "./shared/focus-list.js";
 import { pullOf, reviewedAt, splitPath } from "./shared/pull-address.js";
 import { isCss } from "./shared/color-spots.js";
