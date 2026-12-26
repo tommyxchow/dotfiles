@@ -29,8 +29,8 @@ export async function tellDay({ entries, asks, decisions }, projectOf, cx, first
   return stories;
 }
 
-// Each row as { key, at, kind, title, entry, more, many }, `title` only where that isn't the entry's own: `entry` is the one its card and a press on it open, `more` the others of the same
-// work, and `many` how many things it stands for. With nothing yet today there are the `before` last ones from before it.
+// Each row as { key, at, kind, title, entry, more }, `title` only where that isn't the entry's own: `entry` is the one its card and a press on it open, `more` the others of the same
+// work. With nothing yet today there are the `before` last ones from before it.
 export function dayRows(stories, { now = Date.now(), before = 0 } = {}) {
   const day = dayOf(now),
     done = stories.filter((one) => one.entries.length),
@@ -48,7 +48,6 @@ function rowOf(story) {
     title: says,
     entry,
     more: entries.filter((one) => one !== entry),
-    many: entries.length,
   };
 }
 // How much a row's work comes to, "3 changes": all of it, since "2 more" beside a title reads as rows that are hidden there.

@@ -35,7 +35,6 @@ import { Work, hueName, hueOf, linesOf, ofToday } from "./work.js";
 import { dayOf } from "./shared/activity.js";
 import { allSays, dayRows, moreSays, tellDay, titleIn } from "./day-rows.js";
 import { pretty } from "./shared/pretty.js";
-import { kindsOn, manyIn } from "./shared/today.js";
 import { asksFor } from "./shared/stalls.js";
 import { shippedAs } from "./shared/stories.js";
 import { CUSTOM } from "./shared/custom.js";
@@ -226,7 +225,6 @@ export class Sections {
     this.kept = ""; // What the last draw kept at the bottom edge, to tell when that changes.
     this.faces = new Map(); // A section's id -> how its heading is drawn over the list (top-heading.js).
     this.top = null; // That strip, set by the view.
-    this.shippedOver = (_t, _id, el, _how) => el; // The card on what shipped today, where HQ's row doesn't have it, set by the view.
     this.form = isFolded(HILLS) ? "shut" : "town"; // What the town under the list is, one of FORMS, and how high as that, which the view knows.
     this.townHigh = (_form) => 0;
     this.airIn = (_whole) => 0; // How much of a list so high Activity leaves the sky over the town, which the view knows as well.
@@ -358,7 +356,7 @@ export class Sections {
     this.motion = t.motion;
     this.width = width;
     const top = (count) => this.heading(t, id, count, null, null).mb(HEADING_BOTTOM);
-    if (id === "activity") return { top: top(this.today()), rows: this.dayLines(t, width).lines() };
+    if (id === "activity") return { top: top(0), rows: this.dayLines(t, width).lines() };
     const rows = this.saying(id).rows ?? [],
       { shown, more } = this.cut(id, rows),
       fits = roomFor(rows, width);
@@ -399,16 +397,15 @@ export class Sections {
   }
 
   // A team can be asked for more than there's room for, and a busy day's Activity would bury the rest. It never folds
-  // just one, since the button takes its room. `many` is how many things a row stands for, as the heading counts them.
-  // `less` is how many rows' room something else takes.
-  cut(id, rows, many = (_row) => 1, less = 0) {
+  // just one, since the button takes its room. `less` is how many rows' room something else takes.
+  cut(id, rows, less = 0) {
     const day = this.within ? CARD_MOST : (this.fit ?? MOST.activity),
       most = (id === "activity" ? day : (MOST[id] ?? Infinity)) - less;
     if (rows.length <= most + 1) return { shown: rows, more: null };
     const all = localStorage.getItem(`${id}.all`) === allOf(id);
     return {
       shown: all ? rows : rows.slice(0, most),
-      more: all ? "Show fewer" : `Show ${rows.slice(most).reduce((sum, row) => sum + many(row), 0)} more`,
+      more: all ? "Show fewer" : `Show ${rows.length - most} more`,
     };
   }
   moreRow(t, section, says) {
@@ -777,7 +774,7 @@ export class Sections {
     }
     const { shown, tall, lines, bars } = this.dayLines(t, width);
     if (tall !== this.activityTall) localStorage.setItem(ROWS_KEPT, String((this.activityTall = tall)));
-    return this.section(t, "activity", this.hasActivity(), this.today(), () =>
+    return this.section(t, "activity", this.hasActivity(), 0, () =>
       !this.activityWaits.wait
         ? lines()
         : [
@@ -798,7 +795,7 @@ export class Sections {
     const timeOf = (row) => row && day(row.at, { now });
     // What's new stands over a line, which takes one row's place. With all of it new, the line is under the last one in sight.
     const line = rows.length && divided(rows, since()?.line, undefined, isNews).fresh.length,
-      { shown, more: rest } = this.cut("activity", rows, ({ many }) => many, line ? 1 : 0),
+      { shown, more: rest } = this.cut("activity", rows, line ? 1 : 0),
       under = Math.min(line, shown.length) - 1;
     this.gists.want(shown.map(({ entry }) => entry));
     const tall = shown.length + (under >= 0) + (rest !== null);
@@ -852,15 +849,6 @@ export class Sections {
     const rows = dayRows(made ?? [], { now, before: BEFORE });
     this.rowsOf = { made, day, rows };
     return rows;
-  }
-  // How many things today has, as the Activity page counts them.
-  today(now = Date.now()) {
-    const { entries, decisions } = this.log,
-      day = dayOf(now),
-      was = this.counted;
-    if (was?.entries !== entries || was.day !== day)
-      this.counted = { entries, day, many: manyIn(kindsOn(ofToday(entries, now), decisions, now)) };
-    return this.counted.many;
   }
 
   // Notes that you're looking at Activity, here or on its page, and draws both once the line in it moves. `open` is whether
@@ -974,8 +962,7 @@ export class Sections {
   }
   // `marked` is whether the heading has the mark of a failure nobody has, which is then the one to name, with no mark of its own.
   endOf(t, id, says, count, { open, copy, more = 0, marked = false, live = true, gives = false }) {
-    const iconOf = ({ wrong, icon }) => (wrong && !marked ? { path: stateOf(icon).icon, color: t.wrong } : null),
-      words = id === "activity" ? `${ACTIVITY} ${count} today` : says.name;
+    const iconOf = ({ wrong, icon }) => (wrong && !marked ? { path: stateOf(icon).icon, color: t.wrong } : null);
     return foldedSays(
       t,
       `${id}${copy}`,
@@ -983,7 +970,7 @@ export class Sections {
       {
         open,
         fold: `rows-${id}`,
-        room: headRoom(this.width, words, id === "activity" ? 0 : count, more),
+        room: headRoom(this.width, says.name, count, more),
         dot: false,
         tip: live,
         gives,
@@ -1034,7 +1021,6 @@ export class Sections {
       }).map(tipOn(t, `section-${id}${copy}`, live && (tip ? { title: says, under: tip } : says))); // It can be in the list too.
     }
     return dayHeading(t, id, ACTIVITY, {
-      today: count,
       width: this.width,
       label: t.foreground,
       closed,
@@ -1048,8 +1034,7 @@ export class Sections {
             run("tc-docs.activity=all");
           }
         : null,
-      says: this.endOf(t, id, {}, count, { open: !folded, copy, live, gives: true }), // "See all" is there.
-      over: live ? (el, past) => this.shippedOver(t, `shipped-today${copy}`, el, { past }) : undefined,
+      says: this.endOf(t, id, { name: ACTIVITY }, 0, { open: !folded, copy, live, gives: true }), // "See all" is there.
     });
   }
 
@@ -1122,7 +1107,7 @@ export class Sections {
     this.kept = this.edge();
     if (!headings.length) return null;
     const counts = {
-      activity: this.today(),
+      activity: 0, // It says no number: HQ's row has what shipped today, and the page the rest.
       ...Object.fromEntries(this.groups().map(({ id, rows }) => [id, rows.length])),
     };
     return v_flex()

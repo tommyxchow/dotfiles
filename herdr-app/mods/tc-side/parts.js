@@ -254,17 +254,16 @@ export const headRoom = (width, title, count = 0, more = 0) =>
   (count ? BESIDE + figuresPx(count, TEXT) : 0) -
   more;
 // One whose count is today's, which says so where there's room, with the way to all of them at its end while it's open,
-// which shows while the pointer is on the heading. Too narrow for both, the count and that way share a spot.
+// which shows while the pointer is on the heading. Too narrow for both, the count and that way share a spot. Activity's has no count.
 // Without `all` that's only drawn, for a copy that takes no presses.
 export const SEE_ALL = "See all";
-// `note` is what to say in place of the count, longest first, for a while. `over(el, past)` puts a card on the count's words, which end `past` px
-// before the sidebar's edge.
+// `note` is what to say in place of the count, longest first, for a while.
 export function dayHeading(
   t,
   id,
   title,
   {
-    today,
+    today = 0,
     width,
     label = lookOf(t).faint,
     closed,
@@ -274,7 +273,6 @@ export function dayHeading(
     icon = null,
     all,
     note = [],
-    over = (el, _past) => el,
     says: ends = null,
   },
 ) {
@@ -321,12 +319,7 @@ export function dayHeading(
     icon,
     extra: shares
       ? shy(t, by, div().id(`${id}-today`).flex_none().child(figures(today, TEXT)), { gives: true })
-      : whole &&
-        (said || today > 0) &&
-        over(
-          div().id(`${id}-today`).font_normal().child(says),
-          width - SIDES_PX / 2 - ICON - BESIDE - textPx(`${title}${says}`, TEXT) - BESIDE,
-        ),
+      : whole && (said || today > 0) && div().id(`${id}-today`).font_normal().child(says),
     end: closed ? [] : [seeAll()],
     says: ends,
   });

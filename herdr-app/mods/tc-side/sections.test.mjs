@@ -6715,10 +6715,10 @@ test("folded, Activity says what went wrong today, else what's newest, and nothi
     { id: "a", title: "The nav is steady", minutes: 9 },
     { id: "b", title: "Invoices export", minutes: 4 },
   ];
-  assert.match(await says(done), /^Activity2 todayInvoices export$/);
+  assert.match(await says(done), /^ActivityInvoices export$/);
   assert.match(
     await says([...done, { id: "c", title: "The totals are off", kind: "wrong", minutes: 7 }]),
-    /todayThe totals are off$/,
+    /^ActivityThe totals are off$/,
   );
   assert.equal(await says([{ id: "a", title: "The nav is steady", minutes: 60 * 30 }]), "Activity");
   // "See all" comes where the words were.
@@ -9029,7 +9029,7 @@ test("Activity's rows are pieces of work, each titled with what came of it, and 
       .map((id) => text(row(id))),
     ["Edges go back2 changes11:58am", "The PC sleeps at night11:56am", "The fan is quiet11:55am"],
   );
-  assert.match(text(row("section-activity")), /7 today/);
+  assert.equal(text(row("section-activity")), "ActivitySee all", "the rows are the count");
   const card = text(rest("activity-s1"));
   for (const words of ["Edges go back", "The button is the same as the rest", "The menu closes"])
     assert.ok(card.includes(words), `${words} in ${card}`);

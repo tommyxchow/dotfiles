@@ -972,10 +972,7 @@ const ROWS = {
         ["Something needs you", at("h3", { dot: true, color: t.needs_words })],
         [
           "Of a day",
-          wide(
-            268,
-            dayHeading(t, "h4", "Activity", { today: 22, width: 268, closed: false, onClick: none, all: none }),
-          ),
+          wide(268, dayHeading(t, "h4", "Decided", { today: 22, width: 268, closed: false, onClick: none, all: none })),
         ],
         ["Of a group", h_flex().h(GROUP_H).items_center().px(8).text_color(t.dim).child("Needs you")],
       ];

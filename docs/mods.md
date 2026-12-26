@@ -77,7 +77,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **What shipped** is one list, `shared/shipped.js`, for the count in HQ's row and its card (`tc-side/shipped-card.js`), Home's list and its count for
   today, and the parade, so no two can disagree. It counts a change once however many sessions closed on it, and Activity's filter for what shipped lists the same.
 - **The Bay's hills** are one drawing in two places: at the sidebar's bottom (`tc-side/town-strip.js`), and on the card behind the count of what
-  shipped (`shipped-card.js`), which is on "N shipped today" in HQ's row, or on "N today" in Activity's heading while no row of HQ's in sight has it.
+  shipped (`shipped-card.js`), which is on "N shipped today" in HQ's row, so with no HQ there's no such card.
   `town-scene.js` paints it, as shapes: no picture, no file and no other program. What makes it the Bay is all in `town-bay.js`: `HOURS` and
   `SEASONS` are its colors, `LAND` how the hills lie, `ROAD` the highway, `CITY` the skyline beyond the water, and the fog and the first oaks. Another
   place would be a file like that one. `oaksFor` adds an oak for each thing that shipped, 60 at most. From the first of December to the sixth of

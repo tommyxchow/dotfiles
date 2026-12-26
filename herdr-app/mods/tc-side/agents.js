@@ -1145,13 +1145,6 @@ export class AgentList {
     this.day = { key, is: dayIn({ entries: log.entries, from }, shipped.length) };
     this.redraw(cx);
   }
-  // The same over the words in Activity's heading, for when no row of HQ's in sight has it (`shippedToday`).
-  shippedAlone(t, id, el, how) {
-    const hasHq = this.current(terminals()).list.some(
-      (a) => this.isHq(a) && !this.isFolded && this.roomIn(a).room >= SHIPPED_FROM_PX,
-    );
-    return (hasHq && !this.within) || !this.work?.shipped?.length ? el : this.shippedOver(t, id, el, how);
-  }
   // The town under the list (town-strip.js) as this `form`, as { high, points } and what's drawn in it from the back to the front, or null with none.
   townAt(t, form, wide) {
     const { strip } = this,
