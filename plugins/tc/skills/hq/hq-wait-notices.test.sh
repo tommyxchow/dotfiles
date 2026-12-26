@@ -1,0 +1,375 @@
+#!/usr/bin/env bash
+# Tests for hq-wait.sh, with untouched.sh and inbox-check.sh. Run with bash.
+parts="answers away landed sessions quiet"
+. "$(dirname "$0")/hq-wait.fixture.sh" || exit 1
+
+if [ "$1" = answers ]; then
+# answer <to> <answer's other fields as JSON> [typed]: a line as activity.mjs
+# writes it, given now, to the millisecond, since two can come within a second.
+answer() {
+  jq -nc --arg to "$1" --argjson more "$2" --arg typed "${3:-}" \
+    'now as $now | "\($now | floor | todate | rtrimstr("Z")).\("00\([$now * 1000 % 1000 | floor, 1] | max)"[-3:])Z" as $at | {id: "x", kind: "decided", title: "Said", answers: [$more + {to: $to} + (if $typed == "" then {} else {typed: $typed} end)], at: $at}' >>"$log/$(date +%Y-%m-%d).jsonl"
+}
+
+# My answer to a worker reaches HQ in my words, though the worker still works.
+reset
+children t7g stuck-watch 1 working >"$stub/ls"
+(within 30 started; answer t7g '{"id":"12","pick":"b","title":"Which one?","note":"the\nsecond","doc":"/d/a.md"}') &
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "an answer to a child ends the wait" 0 "^reason: answered$" "$code" "$out"
+check "with whose it is" 0 "^t7g stuck-watch$" "$code" "$out"
+check "with the number, the pick and the question" 0 "^  12b: Which one\?$" "$code" "$out"
+check "with the note, line for line" 0 "^      second$" "$code" "$out"
+check "with its doc" 0 "^    in /d/a.md$" "$code" "$out"
+quiet_for "an answer HQ was told of came back again"
+answer t7g '{"id":"13","title":"And this?","note":"why","back":true}'
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "an answer given between two runs comes back at the next" 0 "^  13 sent back with a note, no pick: And this" "$code" "$out"
+
+answer t7g '{"id":"14","pick":"a","title":"Merge it?","marked":true}' t7g
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "an answer the worker marked itself says so" 0 "^  14a \(the worker marked this itself, .*\): Merge it" "$code" "$out"
+answer t7g '{"id":"15","pick":"a","title":"Merge it?"}' t7g
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "one I typed to the worker doesn't" 0 "^  15a: Merge it" "$code" "$out"
+
+reset
+children t7g stuck-watch 1 working >"$stub/ls"
+not_for_hq() { answer t9 '{"id":"1","pick":"a"}'; answer t7g '{"id":"2","pick":"a"}' t4r; echo 'not json' >>"$log/$(date +%Y-%m-%d).jsonl"; }
+quiet_for "an answer to someone else's agent, or one typed to HQ, ended the wait" not_for_hq
+
+# A worker that asked and stopped has nothing running, and my answer is still
+# to come.
+reset
+children t7g stuck-watch 1 done >"$stub/ls"
+asks t7g
+export HQ_WAIT_INNER=1 HQ_WAIT_TOTAL=2
+# Its fourth wait of a second starts past the two in all.
+quiet_for "a wait on a worker's open question ended as idle or timed out" within 30 started_at_least 4
+unset HQ_WAIT_INNER HQ_WAIT_TOTAL
+asks t9
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "someone else's open question doesn't hold the wait" 0 "^reason: idle$" "$code" "$out"
+
+# A worker whose turn ends as my answer comes in is news of its own.
+reset
+children t7g stuck-watch 7 working >"$stub/ls"
+children t7g stuck-watch 8 done >"$stub/next"
+echo 'ls "$HOME/.local/state/activity"/*.jsonl >/dev/null 2>&1 && [ -f "$STUB/next" ] && mv "$STUB/next" "$STUB/ls"' >"$stub/on-ls"
+# It comes during a pause, after which the wrapper looks for one first. At any other time it can list the children before
+# it finds the answer, and then it rightly tells both at once.
+export -f answer
+echo '[ ! -f "$STUB/hc.pid" ] || [ ! -f "$STUB/next" ] || log="$HOME/.local/state/activity" answer t7g "{\"id\":\"12\",\"pick\":\"b\",\"title\":\"Which one?\"}"' >"$stub/on-pause"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "the answer ends the wait" 0 "^reason: answered$" "$code" "$out"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "and the turn that ended beside it is told next" 0 "^t7g stuck-watch: turn 7 to 8, done$" "$code" "$out"
+
+# Docs drops its question as it writes my answer, here just after a look at the
+# log: the count-th time the children are listed once an hc wait has started. A
+# worker with a $STUB/next goes on to it the first of those times.
+answer_at_ls() {
+  cat >"$stub/on-ls" <<'EOF'
+[ -f "$STUB/hc.pid" ] || return 0
+[ -f "$STUB/next" ] && mv "$STUB/next" "$STUB/ls"
+if [ -f "$STUB/count" ]; then
+  count=$(cat "$STUB/count")
+  if [ "$count" -gt 1 ]; then echo $((count - 1)) >"$STUB/count"; else
+    rm -f "$STUB/count" "$HOME/.config/herdr-app/shared.json"
+    printf '{"id":"x","kind":"decided","title":"Said","answers":[{"id":"12","pick":"b","title":"Which one?","to":"t7g"}],"at":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%S.999Z)" >>"$HOME/.local/state/activity/$(date +%Y-%m-%d).jsonl"
+  fi
+fi
+EOF
+  echo "$1" >"$stub/count"
+}
+reset
+children t7g stuck-watch 1 done >"$stub/ls"
+asks t7g
+answer_at_ls 1
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "an answer that comes in as the last question closes is told, not idle" 0 "^reason: answered$" "$code" "$out"
+reset
+children t7g stuck-watch 1 done >"$stub/ls"
+answer_at_ls 1
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "and so is one at the very end of a start with nothing working" 0 "^reason: answered$" "$code" "$out"
+# The check that finds it quiet lists the children twice, and the end once more.
+reset
+children t7g stuck-watch 1 working >"$stub/ls"
+children t7g stuck-watch 1 done >"$stub/next"
+answer_at_ls 3
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "and one at the very end of a wait whose last worker went quiet" 0 "^reason: answered$" "$code" "$out"
+reset
+children t7g stuck-watch 1 working >"$stub/ls"
+answer_at_ls 1
+(within 30 started; echo '{"children":[{"terminal":"t7g","turn":1}],"reason":"children"}' >"$stub/news") &
+out=$(HQ_WATCH_EVERY=60 bash "$hq/hq-wait.sh"); code=$?
+check "and one that lands as a worker's news ends the wait" 0 "^reason: answered$" "$code" "$out"
+check "beside that news" 0 '"terminal":"t7g"' "$code" "$out"
+fi
+
+if [ "$1" = away ]; then
+# typed <seconds ago>: HQ's transcript, with something I typed to it then and a
+# worker's message and a tool's output since.
+typed() {
+  local at now
+  now=$(date +%s)
+  at=$(jq -nr --argjson t "$((now - $1))" '$t | todate | sub("Z$"; ".123Z")')
+  echo 1234 >"$HOME/.local/state/hq/session-id"
+  mkdir -p "$HOME/.claude/projects/C--repo"
+  {
+    jq -nc --arg at "$at" '{type: "user", origin: {kind: "human"}, message: {content: "hi"}, timestamp: $at}'
+    jq -nc '{type: "user", origin: {kind: "peer"}, message: {content: "done, {\"kind\":\"human\"}"}, timestamp: (now | todate)}'
+  } >"$HOME/.claude/projects/C--repo/1234.jsonl"
+}
+# A worker that works all along and says nothing.
+reset
+export HQ_AWAY_AFTER=1200
+echo 1300 >"$stub/untouched"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "nobody at the computer for 20 minutes ends the wait" 0 "^reason: away$" "$code" "$out"
+[ "$(tail -n 1 "$autopilot")" = "by itself" ] || { echo "FAIL  it should say that nobody asked for it"; failed=1; }
+[ $(($(date +%s) - $(head -n 1 "$autopilot"))) -lt 60 ] || { echo "FAIL  autopilot should be on from now"; failed=1; }
+quiet_for "autopilot already on was told again"
+typed 1300
+printf '%s\nby itself\n' $(($(date +%s) - 1200)) >"$autopilot"
+quiet_for "one that came on by itself after I typed was told again"
+echo $(($(date +%s) - 1400)) >"$autopilot"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "one I typed after is over, so leaving again is told" 0 "^reason: away$" "$code" "$out"
+
+reset
+export HQ_AWAY_AFTER=1200
+echo 1300 >"$stub/untouched"
+typed 100
+quiet_for "typing to HQ from my phone counted as being away"
+# A new HQ, with the one before it still recorded.
+echo 0000 >"$HOME/.local/state/hq/session-id"
+export CLAUDE_CODE_SESSION_ID=1234
+quiet_for "typing to a new HQ from my phone counted as being away"
+unset CLAUDE_CODE_SESSION_ID
+echo 100 >"$stub/untouched"
+rm -f "$HOME/.local/state/hq/session-id" "$stub/looks"
+looked() { [ -s "$stub/looks" ]; }
+quiet_for "someone at the computer counted as away" within 30 looked
+[ "$(wc -l <"$stub/looks" | tr -d ' ')" = 1 ] || { echo "FAIL  it should look once until I could be gone, looked: $(wc -l <"$stub/looks")"; failed=1; }
+rm -f "$stub/untouched"
+quiet_for "a computer that can't say counted as away"
+reset
+export HQ_AWAY_AFTER=4
+echo 2 >"$stub/untouched"
+(within 30 test -s "$stub/looks"; echo 5 >"$stub/untouched") &
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "it looks again when I could be gone" 0 "^reason: away$" "$code" "$out"
+unset HQ_AWAY_AFTER
+
+reset
+rm -f "$HOME/.local/state/hq/slow-looked" "$stub/slow-looks"
+echo "The installer: 2 min now" >"$stub/slow"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a step that got slower ends the wait" 0 "^The installer: 2 min now$" "$code" "$out"
+grep -qx "reason: slow" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
+quiet_for "a slow step was told twice"
+[ "$(wc -l <"$stub/slow-looks" | tr -d ' ')" = 1 ] || { echo "FAIL  it should look once an hour"; failed=1; }
+
+# What nobody has in hand ends the wait once, and it's looked for once an hour, beside it.
+reset
+rm -f "$HOME/.local/state/hq/loose-looked" "$stub/loose-looks"
+echo "Request 7 has nobody" >"$stub/loose"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "something nobody has in hand ends the wait" 0 "^Request 7 has nobody$" "$code" "$out"
+grep -qx "reason: loose" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
+quiet_for "a loose end was told twice"
+[ "$(wc -l <"$stub/loose-looks" | tr -d ' ')" = 1 ] || { echo "FAIL  it should look for loose ends once an hour"; failed=1; }
+rm -f "$HOME/.local/state/hq/loose-looked" "$stub/loose"
+touch "$stub/loose-hangs"
+echo '{"children":[{"status":"done","terminal":"t3","turn":2}],"ended":true,"reason":"children"}' >"$stub/news"
+start=$(date +%s)
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a look for loose ends that hangs doesn't hold up the news" 0 '"terminal":"t3"' "$code" "$out"
+[ $(($(date +%s) - start)) -lt 50 ] || { echo "FAIL  the wait ended only with the look"; failed=1; }
+rm -f "$stub/loose-hangs"
+fi
+
+if [ "$1" = landed ]; then
+# Code that went live with no review yet ends the wait, three hours after the last review or the last time it was told.
+reset
+reviewed="$HOME/.local/state/hq/landed-reviewed"
+repo() { git -C "$tmp/repo" -c user.name=me -c user.email=me@example.com "$@"; }
+land() { # <file>: lands a commit with it, as a push from here leaves origin/main
+  echo "$RANDOM" >>"$tmp/repo/$1"
+  repo add "$1" && repo commit -qm "$1" && repo update-ref refs/remotes/origin/main HEAD
+}
+long_ago() { touch -t 202001010000 "$reviewed" "$reviewed-told"; }
+main_now() { repo rev-parse HEAD; }
+repo init -q
+land panel.js
+land plugins/tc/skills/hq/landed-review.txt
+first=$(main_now)
+quiet_for "what was live before these reviews began was told"
+land panel.js
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "with no review noted, all since they began is told" 0 "^1 commit with code .*: $first\.\.$(main_now)$" "$code" "$out"
+first=$(main_now)
+echo "$first" >"$reviewed"
+long_ago
+land notes.md
+quiet_for "a change of words alone was told"
+land panel.js
+touch "$reviewed"
+quiet_for "what landed was told within three hours of a review"
+long_ago
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "code nobody reviewed ends the wait, with its range" 0 "^1 commit with code .*: $first\.\.$(main_now)$" "$code" "$out"
+grep -qx "reason: landed" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
+[ "$(cat "$reviewed")" = "$first" ] || { echo "FAIL  only a review that reported moves the last reviewed commit"; failed=1; }
+quiet_for "what landed was told twice"
+# Three hours on with no report, and with nothing at work, so no wait is left to say it later.
+long_ago
+children t7g busy 1 done >"$stub/ls"
+touch "$stub/idle"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a review that never reported is asked for again, as a wait ends idle too" 0 "^reason: landed$" "$code" "$out"
+rm -f "$stub/ls" "$stub/idle"
+# What a failed echo leaves, a word git knows, and a commit that isn't here.
+repo checkout -q --detach
+for bad in "" HEAD 1234567890; do
+  echo "$bad" >"$reviewed"
+  long_ago
+  out=$(bash "$hq/hq-wait.sh"); code=$?
+  check "\"$bad\" as the last reviewed commit is told, never taken for none landed" 0 "^No commit .*$reviewed" "$code" "$out"
+done
+rm -rf "$tmp/repo/.git" "$reviewed" "$reviewed-told"
+fi
+
+if [ "$1" = sessions ]; then
+# A session in the cloud that waits on me, which no child's news says.
+reset
+echo "lists: waits on the person" >"$stub/cloud"
+export CLAUDE_CODE_SESSION_ID=nobody
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a cloud session that waits on me ends the wait" 0 "^lists: waits on the person$" "$code" "$out"
+grep -qx "reason: cloud" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
+grep -qx "wait --looks" "$stub/cloud-asked" || { echo "FAIL  Claude Code can look, so it's asked for looks"; failed=1; }
+quiet_for "a cloud session was told twice"
+# With no child at work, one in the cloud still keeps the wait, and the last one's end lets it go.
+reset
+children t7g busy 1 done >"$stub/ls"
+touch "$stub/idle" "$stub/cloud-runs"
+quiet_for "a wait with only the cloud at work ended"
+grep -qx "wait" "$stub/cloud-asked" || { echo "FAIL  only Claude Code has the tool that looks"; failed=1; }
+grep -qE '^3 [0-9]+ 0$' "$HOME/.local/state/hq/cloud-looked" || { echo "FAIL  what it heard and when is kept"; failed=1; }
+# One look that failed says nothing, so what was known stays.
+touch "$stub/cloud-fails"
+echo "3 1" >"$HOME/.local/state/hq/cloud-looked"
+quiet_for "a wait whose look at the cloud failed ended"
+rm -f "$stub/cloud-fails" "$stub/cloud-asked"
+# The checker and the loop never ask at once, or both would hear the same news.
+mkdir "$HOME/.local/state/hq/cloud-asking"
+echo "3 1" >"$HOME/.local/state/hq/cloud-looked"
+quiet_for "a wait ended while its other half asked"
+[ ! -f "$stub/cloud-asked" ] || { echo "FAIL  the cloud was asked twice at once"; failed=1; }
+rmdir "$HOME/.local/state/hq/cloud-asking"
+rm -f "$stub/cloud-runs" "$HOME/.local/state/hq/cloud-looked"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "with none there it's idle" 0 "^reason: idle$" "$code" "$out"
+
+# One I started myself is nobody's child, so only this says it finished. While it works, it keeps the wait as the cloud does.
+reset
+echo '"nav" in ~/Developer/shop: finished' >"$stub/own"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a session of my own that finished ends the wait" 0 '^"nav" in ~/Developer/shop: finished$' "$code" "$out"
+grep -qx "reason: own" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
+grep -qvx "wait" "$stub/own-asked" && { echo "FAIL  the wait asks for news alone, got: $(cat "$stub/own-asked")"; failed=1; }
+quiet_for "a session of my own was told twice"
+reset
+children t7g busy 1 done >"$stub/ls"
+touch "$stub/idle" "$stub/own-runs"
+quiet_for "a wait with only a session of my own at work ended"
+# A look that failed doesn't say there's none, whatever the last one said, but one that always fails doesn't hold the wait for good.
+rm -f "$stub/own-runs"
+touch "$stub/own-fails"
+echo "1 1 0" >"$HOME/.local/state/hq/own-looked"
+quiet_for "a look at my own that failed was taken for none"
+echo "3 1 9" >"$HOME/.local/state/hq/own-looked"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "after ten failed looks it's idle" 0 "^reason: idle$" "$code" "$out"
+rm -f "$stub/own-fails" "$HOME/.local/state/hq/own-looked"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "with none of mine at work it's idle" 0 "^reason: idle$" "$code" "$out"
+fi
+
+if [ "$1" = quiet ]; then
+# A panel of ours that couldn't draw. The same one is told once a day, and another at once.
+panel_error() { # <what it says> <day>
+  printf '{"key":"tc-docs | %s","first":"2026-12-01T01:00:00.000Z","last":"%sT01:00:00.000Z","count":3,"panel":"tc-docs","drawing":"needs","says":"%s","trace":["card (mods/tc-docs/home-needs.js:251)"]}\n' "$1" "$2" "$1"
+}
+reset
+rm -f "$HOME/.local/state/hq/errors-told"
+panel_error "stopped at the limit" 2026-12-23 >"$HOME/.local/state/herdr-errors.jsonl"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a panel that couldn't draw ends the wait" 0 "^tc-docs: stopped at the limit, drawing needs, 3 in all, last 2026-12-23T01:00:00.000Z. At card \(mods/tc-docs/home-needs.js:251\)$" "$code" "$out"
+grep -qx "reason: error" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
+# With no pause: one logged in the second the last was told is told too.
+{ panel_error "stopped at the limit" 2026-12-23; panel_error "no title" 2026-12-23; } >"$HOME/.local/state/herdr-errors.jsonl"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "another one ends the next" 0 "^tc-docs: no title" "$code" "$out"
+grep -q "stopped at the limit" <<<"$out" && { echo "FAIL  the first was told again: $out"; failed=1; }
+{ panel_error "stopped at the limit" 2026-12-23; panel_error "no title" 2026-12-23; } >"$HOME/.local/state/herdr-errors.jsonl"
+quiet_for "an error told today was told again"
+panel_error "no title" 2026-12-24 >"$HOME/.local/state/herdr-errors.jsonl"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "and one that's back another day is told again" 0 "^tc-docs: no title" "$code" "$out"
+rm -f "$HOME/.local/state/herdr-errors.jsonl"
+
+# last_said <minutes ago> <what>: how the transcript of the worker `busy` ends, with nothing after it.
+last_said() {
+  mkdir -p "$HOME/.claude/sessions" "$HOME/.claude/projects/C--w/77"
+  echo '{"sessionId":"77","name":"busy"}' >"$HOME/.claude/sessions/10.json"
+  {
+    jq -nc --arg text "$2" '{type: "assistant", message: {stop_reason: "end_turn", content: [{type: "text", text: $text}]}}'
+    echo '{"type":"system","subtype":"turn_duration"}'
+  } >>"$HOME/.claude/projects/C--w/77.jsonl"
+  aged "$1" "$HOME/.claude/projects/C--w/77.jsonl"
+}
+aged() { node -e 'const at = Date.now() / 1000 - process.argv[1] * 60; require("node:fs").utimesSync(process.argv[2], at, at)' "$1" "$2"; }
+# Two real ones, whose sessions read as working all along (2026-12-24 at 5:37pm and 12-25 at 7:07am).
+reset
+last_said 46 'The timing is waiting in line for a private window: `main` and this branch take turns, twice each.'
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a worker whose job never came back ends the wait" 0 "^t7w busy: " "$code" "$out"
+grep -qx "reason: quiet" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
+quiet_for "the same silence was told twice"
+last_said 117 'The tests are running. If both come back clean, I push and install right away.'
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "its next silence is told too" 0 "^t7w busy: " "$code" "$out"
+last_said 40 'The tests are running.'
+quiet_for "40 minutes was told as a silence"
+last_said 50 'The final review is running.'
+echo '{}' >"$HOME/.claude/projects/C--w/77/agent.jsonl"
+quiet_for "a worker whose own helper is at work was told as silent"
+aged 50 "$HOME/.claude/projects/C--w/77/agent.jsonl"
+asks t7w
+quiet_for "a worker that waits for my answer was told as silent"
+rm -f "$HOME/.config/herdr-app/shared.json"
+last_said 50 "$(printf 'It is live.\n\n`Checks:` all ran.')"
+quiet_for "a worker that finished, with a server still running, was told as silent"
+last_said 50 'CI passed on that push.'
+quiet_for "a worker that added a line under its close was told as silent"
+echo '{"type":"user","origin":{"kind":"peer"},"message":{"content":"One more thing."}}' >>"$HOME/.claude/projects/C--w/77.jsonl"
+last_said 50 'The tests are running.'
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a silence in what it was given after its close is told" 0 "^t7w busy: " "$code" "$out"
+rm -rf "$HOME/.claude/sessions" "$HOME/.claude/projects/C--w"
+
+# The real command, on the machine this runs on.
+real=$(PATH="$real_path" bash "$here/untouched.sh")
+case "$(PATH="$real_path" uname -s)" in
+  MINGW* | MSYS* | CYGWIN* | Darwin)
+    case "$real" in "" | *[!0-9]*) echo "FAIL  this computer should say how long it has gone untouched, said: $real"; failed=1 ;; esac ;;
+esac
+fi
+
+[ "$failed" = 0 ] && echo "hq-wait.sh $1: all passed"
+exit "$failed"
