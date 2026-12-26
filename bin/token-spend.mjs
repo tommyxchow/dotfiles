@@ -16,7 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
+import { fileLines, listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
 
 // Dollars per million tokens: base input, 5-minute cache write, 1-hour cache
 // write, cache read, output. Read from
@@ -179,13 +179,7 @@ export function report({ projectsDir, days, now = Date.now(), ids = null }) {
   for (const { file, id, main } of files) {
     if (!metas.has(id)) metas.set(id, {});
     const meta = metas.get(id);
-    let text;
-    try {
-      text = fs.readFileSync(file, "utf8");
-    } catch {
-      continue;
-    }
-    for (const line of text.split("\n")) {
+    for (const line of fileLines(file)) {
       if (main && (!meta.cwd || line.startsWith('{"type":"agent-name"') || line.startsWith('{"type":"custom-title"'))) {
         try {
           readMeta(meta, line);

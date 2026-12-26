@@ -5,7 +5,7 @@ import { appendFileSync, cpSync, mkdirSync, readFileSync, utimesSync, writeFileS
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { askPnpmGuard, commandBreaks, cookiesIn, emptyState, minutes, run, scan } from "./watch.mjs";
+import { askPnpmGuard, commandBreaks, cookiesIn, emptyState, fileLines, minutes, run, scan } from "./watch.mjs";
 import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 import { under } from "../../../../herdr-app/test/under.mjs";
 
@@ -127,6 +127,16 @@ function transcript(name = "worker", start = START) {
     at,
   };
 }
+
+test("a file read in pieces gives the lines it has, wherever a piece ends", () => {
+  const file = join(tempFolder("lines-"), "a.jsonl");
+  for (const text of ["one\n\ntwo é日本 🙂 words\nthree\n", "no end", "\n", "", "a\nb"]) {
+    writeFileSync(file, text);
+    const lines = text.replace(/\n$/, "").split("\n");
+    for (const piece of [1, 2, 3, 7, 1000])
+      assert.deepEqual([...fileLines(file, piece)], text ? lines : [], `${JSON.stringify(text)} by ${piece}`);
+  }
+});
 
 test("a session's tokens include its subagents', and its minutes leave out the time between turns", () => {
   const session = transcript();

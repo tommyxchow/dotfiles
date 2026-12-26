@@ -485,6 +485,32 @@ export function listTranscripts(projectsDir, since) {
   return [...main, ...sub];
 }
 
+// A file's lines one after another, read in pieces, since a session's transcript can be more than the longest text Node holds, half a GB.
+// One that's gone by now has none.
+export function* fileLines(file, piece = 1 << 20) {
+  let fd;
+  try {
+    fd = fs.openSync(file, "r");
+  } catch (err) {
+    if (err.code === "ENOENT") return;
+    throw err;
+  }
+  try {
+    let left = Buffer.alloc(0);
+    for (;;) {
+      const next = Buffer.allocUnsafe(piece),
+        size = fs.readSync(fd, next, 0, piece, null),
+        all = Buffer.concat([left, next.subarray(0, size)]),
+        end = size ? all.lastIndexOf(10) + 1 : all.length; // Whole lines only, so no letter is cut in two.
+      if (end) yield* all.toString("utf8", 0, end).replace(/\n$/, "").split("\n");
+      if (!size) return;
+      left = all.subarray(end);
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 function topModelLookup(file) {
   try {
     const meta = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8"));
@@ -511,13 +537,7 @@ export function scan({ projectsDir, state, listSince, windowStart, askGuard = as
       const description = topModelLookup(file);
       if (description) emit(mtimeMs, `lookup subagent on Fable: ${description}`);
     }
-    const text = fs.readFileSync(file, "utf8");
-    for (let start = 0; start < text.length;) {
-      let stop = text.indexOf("\n", start);
-      if (stop < 0) stop = text.length;
-      if (stop > start) readLine(text.slice(start, stop), session, main, emit, askGuard);
-      start = stop + 1;
-    }
+    for (const line of fileLines(file)) if (line) readLine(line, session, main, emit, askGuard);
   }
   for (const event of events) event.label = sessionLabel(state.sessions[event.id], event.id);
   return events;
