@@ -46,7 +46,7 @@ import {
 import { SECTION_ICONS } from "./section-icons.js";
 import { AGENT_ROW, stepsPx } from "./agents.js";
 import { isOnlyHere, onHome, saysOf, whyOf } from "./only-here.js";
-import { Work, hueName, hueOf, kindOf, linesOf, markOf, ofToday } from "./work.js";
+import { Work, hueName, hueOf, isYours, kindOf, linesOf, markOf, ofToday, placeOf } from "./work.js";
 import { dayOf } from "./shared/activity.js";
 import { allSays, dayRows, moreSays, tellDay, titleIn } from "./day-rows.js";
 import { pretty } from "./shared/pretty.js";
@@ -87,7 +87,7 @@ import { NAME_WIDER, nameWeight, whoWords } from "./shared/names.js";
 import { isNameFirst, namesOf, whoIs } from "./shared/who.js";
 import { STEPS_H } from "./shared/steps-view.js";
 import { tookLine } from "./shared/took-view.js";
-import { figures } from "./shared/figures.js";
+import { figures, figuresPx } from "./shared/figures.js";
 import { LINKS, linkKey } from "./shared/links.js";
 import { OUT_PX, isOut, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
@@ -105,6 +105,7 @@ import { TO_SESSION, Clicks, byline, changeMenu, grouped, isShown, showsCode } f
 import { trade } from "./shared/row-end.js";
 import { whoAre } from "./shared/session-line.js";
 import { TOP } from "./top-heading.js";
+import { leastTall, shares } from "./room.js";
 import { failureIn, whoHas } from "./shared/failures.js";
 import {
   dismissMark,
@@ -125,15 +126,16 @@ const lineOver = (id, line) => div().id(`rule-${id}`).relative().flex_none().h(1
 const ACTIVITY = "Activity";
 const isFolded = (id) => localStorage.getItem(`${id}.folded`) === "true";
 const hides = (id) => CUSTOM.hide.sidebar.includes(id);
-// How long the sidebar holds still before Activity takes its room or gives it back.
+// How long the sidebar holds still before a section takes its room or gives it back.
 const SETTLE_MS = 150;
 // What the town under the list can be, the highest first.
 const FORMS = ["town", "pets", null],
   SHUT = ["shut", null]; // And folded away, as its heading alone.
 const HILLS = "hills";
-// How many more rows there has to be room for before Activity has more again, or the town is higher again: more than a session takes with the
+// How many more rows there has to be room for before the sections have more again, or the town is higher again: more than a session takes with the
 // heading of a group it's alone in, so one that ends and one that starts change neither.
 const SPARE = 4;
+const isSame = (one, other) => JSON.stringify(one) === JSON.stringify(other);
 // Less than that is taken too once it has been free this long, or a gap would stay over the town.
 const FREE_MS = 2 * 60_000;
 const OPENS_MS = 2000; // By then every row has said how tall it is, also on a busy computer.
@@ -148,11 +150,11 @@ const NAME_LEAST = 90;
 const CARD = 360;
 // With a picture it's a little wider, so the picture doesn't take all of its room from the title.
 const PICTURED = 400;
-// How many rows of a section show before the rest are a press away: a morning's worth of reviews, with your own work still
-// in sight under them, and what Activity had since you last looked.
-// A tall window has room for more of Activity (`fits`), and never shows fewer than this.
-const MOST = { [CLOUD.id]: 5, [REVIEWS.id]: 5, activity: 7 };
-// And of Activity in the folded sidebar's card, which has the whole height of the window.
+// How many rows of a section show in a short window before the rest are a press away: enough to see what kind of work it is, with the ones
+// under it still in sight, and what Activity had since you last looked. What's left of a taller one they share (room.js), and what needs
+// you is in sight whatever these say.
+const MOST = { [CLOUD.id]: 5, [REVIEWS.id]: 5, prs: 5, pushes: 5, folder: 5, activity: 7 };
+// And in the folded sidebar's card, which has the whole height of the window.
 const CARD_MOST = 12;
 // The ones that say how many they are on the folded sidebar's strip.
 const COUNTED = new Set([CLOUD.id, REVIEWS.id]);
@@ -169,6 +171,11 @@ const cloudTall = (t, row) => {
   const { top, line, apart, status, under } = AGENT_ROW;
   return top + line + (isUnder(row) ? apart + status : 0) + under + lookOf(t).apart;
 };
+// The room over each of `rows`: a little where another kind of pull request starts, so those alike read as one group.
+const KIND_GAP = 8;
+const gapsOver = (rows) =>
+  rows.map((row, i) => (i && row.number && !isReview(row) && placeOf(row) !== placeOf(rows[i - 1]) ? KIND_GAP : 0));
+const kindGap = (row) => div().id(`kind-gap-${row.id}`).h(KIND_GAP).flex_none();
 const tallOf = (t, row) => (row.failure ? FAILED_TALL : isCloud(row) ? cloudTall(t, row) : ROW);
 // How much of the list its headings take at most, the one over it and the ones under it together, since the rows matter more.
 const KEPT_SHARE = 1 / 3;
@@ -212,6 +219,7 @@ const draftsSay = (rows) => {
     word = length === 1 ? "draft" : "drafts";
   return !length ? null : length === rows.length ? word : `· ${length} ${word}`;
 };
+const needsYou = (row) => (isCloud(row) ? waitsOnYou(row) : !isReview(row) && isYours(row));
 const standsOf = (row) =>
   isCloud(row) ? "" : isReview(row) ? waitSays(row) : row.number ? stateOf(row.state).says : wordsOf(row);
 const roomFor = (rows, width) =>
@@ -253,9 +261,11 @@ export class Sections {
     this.kept = ""; // What the last draw kept at the bottom edge, to tell when that changes.
     this.faces = new Map(); // A section's id -> how its heading is drawn over the list (top-heading.js).
     this.top = null; // That strip, set by the view.
+    this.listed = new Map(); // A section's id -> its rows as room.js takes them, while it's open.
+    this.fits = null; // A section's id -> how many of them there's room for, once that's known.
     this.form = isFolded(HILLS) ? "shut" : "town"; // What the town under the list is, one of FORMS, and how high as that, which the view knows.
     this.townHigh = (_form) => 0;
-    this.airIn = (_whole) => 0; // How much of a list so high Activity leaves the sky over the town, which the view knows as well.
+    this.airIn = (_whole) => 0; // How much of a list so high the sections leave the sky over the town, which the view knows as well.
     this.skyIn = (_form, _whole, _free) => null; // How high that is with so much free under the list, or null where there's none.
     this.sky = null; // The same as it is now.
     this.cameAt = -Infinity; // When the sidebar last unfolded. As it does, all the room there is is given out at once.
@@ -274,7 +284,7 @@ export class Sections {
       () => this.motion?.has("cloud-more") || [this.cards, this.within].some((cards) => cards?.over.size > 0),
     );
     if (!persist) return;
-    takeOver("sections", this, ["kept", "form", "fit", "sky"], ["heights", "whole"]);
+    takeOver("sections", this, ["kept", "form", "fits", "sky"], ["heights", "whole"]);
     this.looked = { at: 0, kept: 0 };
     if (!since()) keepSince(JSON.parse(localStorage.getItem(SINCE) ?? "null"));
     cx.spawn((cx) => this.log.watch(cx));
@@ -358,9 +368,19 @@ export class Sections {
     return this.groups().flatMap(({ id, rows }) =>
       this.section(t, id, true, rows.length, () => {
         const fits = roomFor(rows, width),
-          { shown, more } = this.cut(id, rows);
+          { shown, more } = this.cut(id, rows),
+          needs = rows.filter(needsYou),
+          first = [...needs, ...rows.filter((row) => !needs.includes(row))],
+          over = gapsOver(first),
+          gaps = gapsOver(shown);
+        this.listed.set(id, {
+          id,
+          least: Math.max(MOST[id], needs.length),
+          rows: first.map((row, i) => over[i] + tallOf(t, row)),
+        });
         return [
-          ...shown.map((row) =>
+          ...shown.flatMap((row, i) => [
+            ...(gaps[i] ? [kindGap(row)] : []),
             this.own(t, `work-${row.id}`, (its) => this.loosely(its, row, fits, width, its === t), {
               tall: tallOf(t, row),
               // One that failed says who's on it, which changes with no word of it in the row.
@@ -382,7 +402,7 @@ export class Sections {
                   ]),
               over: isCloud(row) ? this.cloudOver(t, row, width) : null,
             }),
-          ),
+          ]),
           ...(more ? [this.moreRow(t, id, more)] : []),
         ];
       }),
@@ -396,10 +416,14 @@ export class Sections {
     if (id === "activity") return { top: top(0), rows: this.dayLines(t, width).lines() };
     const rows = this.saying(id).rows ?? [],
       { shown, more } = this.cut(id, rows),
-      fits = roomFor(rows, width);
+      fits = roomFor(rows, width),
+      gaps = gapsOver(shown);
     return {
       top: top(rows.length),
-      rows: [...shown.map((row) => this.loosely(t, row, fits, width)), ...(more ? [this.moreRow(t, id, more)] : [])],
+      rows: [
+        ...shown.flatMap((row, i) => [...(gaps[i] ? [kindGap(row)] : []), this.loosely(t, row, fits, width)]),
+        ...(more ? [this.moreRow(t, id, more)] : []),
+      ],
     };
   }
 
@@ -440,15 +464,16 @@ export class Sections {
     this.reveal = id;
   }
 
-  // A team can be asked for more than there's room for, and a busy day's Activity would bury the rest. It never folds
-  // just one, since the button takes its room. `less` is how many rows' room something else takes.
+  // A team can be asked for more than there's room for, a long list of drafts would bury the rest, and so would a busy day's Activity. It
+  // never folds just one, since the button takes its room, nor what needs you. `less` is how many rows' room something else takes.
   cut(id, rows, less = 0) {
-    const day = this.within ? CARD_MOST : (this.fit ?? MOST.activity),
-      most = (id === "activity" ? day : (MOST[id] ?? Infinity)) - less;
+    const needs = id === "activity" ? 0 : rows.filter(needsYou).length,
+      most = Math.max((this.within ? CARD_MOST : (this.fits?.[id] ?? MOST[id])) - less, needs);
     if (rows.length <= most + 1) return { shown: rows, more: null };
     const all = localStorage.getItem(`${id}.all`) === allOf(id);
+    let others = most - needs;
     return {
-      shown: all ? rows : rows.slice(0, most),
+      shown: all ? rows : rows.filter((row) => (needs && needsYou(row)) || others-- > 0),
       more: all ? "Show fewer" : `Show ${rows.length - most} more`,
     };
   }
@@ -819,6 +844,7 @@ export class Sections {
 
   rows(t, width) {
     this.laid = [];
+    this.listed.clear();
     this.motion = t.motion;
     this.faces.clear();
     this.width = width;
@@ -831,34 +857,41 @@ export class Sections {
     if (this.activityWaits.look(this.isReading(), t.motion.cx).waiting) {
       const rows = this.keptRows();
       if (!rows) return [];
-      return this.section(t, "activity", true, null, () => [
-        this.activityWaits
-          .box(
-            "activity-room",
-            div()
-              .id("activity-room")
-              .relative()
-              .h(rows * ROW)
-              .flex_none(),
-            rows * ROW,
-          )
-          .children(this.activityBars(t, rows)),
-      ]);
+      return this.section(t, "activity", true, null, () => {
+        this.listDay(rows);
+        return [
+          this.activityWaits
+            .box(
+              "activity-room",
+              div()
+                .id("activity-room")
+                .relative()
+                .h(rows * ROW)
+                .flex_none(),
+              rows * ROW,
+            )
+            .children(this.activityBars(t, rows)),
+        ];
+      });
     }
-    const { shown, tall, lines, bars } = this.dayLines(t, width);
+    const { shown, tall, whole, lines, bars } = this.dayLines(t, width);
     if (tall !== this.activityTall) localStorage.setItem(ROWS_KEPT, String((this.activityTall = tall)));
-    return this.section(t, "activity", this.hasActivity(), 0, () =>
-      !this.activityWaits.wait
+    return this.section(t, "activity", this.hasActivity(), 0, () => {
+      this.listDay(whole);
+      return !this.activityWaits.wait
         ? lines()
         : [
             this.activityWaits
               .box("activity-room", v_flex().id("activity-room").relative().flex_none(), tall * ROW || undefined)
               .child(this.activityWaits.fade(v_flex().id("activity-rows")).flex_none().children(lines()))
               .children(this.activityBars(t, shown.length, bars)),
-          ],
-    );
+          ];
+    });
   }
-  // Its rows, how many lines they take, and how wide their words are for the bars that stand in for them.
+  listDay(rows) {
+    this.listed.set("activity", { id: "activity", least: MOST.activity, rows: Array(rows).fill(ROW) });
+  }
+  // Its rows, how many lines they take, how many all of them would, and how wide their words are for the bars that stand in for them.
   dayLines(t, width) {
     const now = Date.now(),
       room = width - SIDES_PX - INDENT_PX,
@@ -906,7 +939,7 @@ export class Sections {
           end: time ? drawnPx(time, TEXT) : 0,
         };
       });
-    return { shown, tall, lines, bars };
+    return { shown, tall, whole: rows.length + (line > 0), lines, bars };
   }
   activityBars(t, rows, real) {
     return this.activityWaits.bars("activity-wait", (come) =>
@@ -1083,14 +1116,24 @@ export class Sections {
         folded,
         onClick,
         copy,
-        extra: drafts ? div().flex_none().text_color(t.dim).child(figures(drafts, TEXT)) : null,
+        // Words after the number, so a space stands between them and not the room a heading has beside its own.
+        extra: drafts
+          ? div()
+              .flex_none()
+              .ml(textPx(" ", TEXT) - BESIDE)
+              .text_color(t.dim)
+              .child(figures(drafts, TEXT))
+          : null,
         mark,
         icon,
         iconColor: own ? t.wrong : null,
         says: this.endOf(t, id, { name, rows }, counts.count, {
           open: !folded,
           copy,
-          more: (counts.dot ? DOT_PX : 0) + (mark ? ICON + 6 : 0) + (drafts ? BESIDE + figuresPx(drafts, TEXT) : 0),
+          more:
+            (counts.dot ? DOT_PX : 0) +
+            (mark ? ICON + 6 : 0) +
+            (drafts ? textPx(" ", TEXT) + figuresPx(drafts, TEXT) : 0),
           marked: Boolean(mark),
           live,
         }),
@@ -1222,20 +1265,23 @@ export class Sections {
     return this.below(scroll, above, room).join("|");
   }
 
-  // How the room is given out: what the town under the list is (`placeOf` in town-strip.js), and how many rows of Activity fill what that
-  // leaves under everything over them, less the one that shows the rest. The town is whole while Activity keeps the rows it has at least,
-  // and small while every agent is in sight, over the headings kept for the rest. Null before anything was measured, as `fit` is with no
-  // Activity. Room that comes free is only taken at once when it's more than SPARE, and else when it has been free for a while.
+  // How the room is given out: what the town under the list is (`placeOf` in town-strip.js), and how many rows each section has of what that
+  // leaves (room.js). The town is whole while every section has its few at least, and small while every agent is in sight, over the headings
+  // kept for the rest. One that shows all of its rows counts as if it didn't, so a press for the rest moves nothing but what's under them.
+  // Null before anything was measured. Room that comes free is only taken at once when it's more than SPARE, and else when it has been free
+  // for a while.
   gives(now = Date.now()) {
     const { above } = this.look ?? {},
       { whole } = this;
     if (above === undefined || !whole) return null;
     const placed = this.placed(above),
-      tall = placed.some(({ id }) => id === "rows activity") ? (this.heights.get("rows activity") ?? 0) : 0,
-      others = (placed.at(-1)?.end ?? above) - tall,
-      start = placed.find((row) => row.heading && row.section === "activity")?.end,
+      lists = [...this.listed.values()],
+      others = placed.reduce(
+        (tall, { id, section }) => (id === `rows ${section}` ? tall - (this.heights.get(id) ?? ROW) : tall),
+        placed.at(-1)?.end ?? above,
+      ),
       takes = {
-        town: others + Math.min(tall, (MOST.activity + 1) * ROW),
+        town: lists.reduce((tall, list) => tall + leastTall(list), others),
         pets: Math.min(others, above + keptTall(placed.filter((row) => row.heading).length)),
       };
     takes.shut = takes.pets;
@@ -1246,45 +1292,59 @@ export class Sections {
           const more = forms.indexOf(form) < forms.indexOf(this.form) ? spare * ROW : 0;
           return whole - this.townHigh(form) >= takes[form] + more;
         }),
-        room = whole - this.townHigh(form),
-        fit = start
-          ? Math.max(MOST.activity, Math.floor((room - (form === "shut" ? 0 : this.airIn(whole)) - start) / ROW) - 1)
-          : null;
-      return { form, fit: fit > this.fit && fit <= this.fit + spare ? this.fit : fit };
+        fits = shares(lists, whole - this.townHigh(form) - (form === "shut" ? 0 : this.airIn(whole)) - others),
+        // One that had none yet takes its own at once.
+        grown = lists.filter(({ id }) => this.shows(id) !== null && this.shows(id, fits) > this.shows(id)),
+        by = grown.reduce((all, { id }) => all + this.shows(id, fits) - this.shows(id), 0);
+      if (by <= spare) for (const { id } of grown) fits[id] = this.fits[id];
+      return { form, fits };
     };
     const calm = given(SPARE),
       all = given(0);
-    this.freeAt = calm.form === all.form && calm.fit === all.fit ? null : (this.freeAt ?? now);
+    this.freeAt = isSame(calm, all) ? null : (this.freeAt ?? now);
     return (this.freeAt !== null && now - this.freeAt >= FREE_MS) || now - this.cameAt < OPENS_MS ? all : calm;
   }
-  has({ form, fit }) {
-    return form === this.form && (fit === null || fit === this.fit);
+  // How many rows of a section are in sight by `fits`, all of them being one more than it can hold back, or null before that's known.
+  shows(id, fits = this.fits) {
+    const most = fits?.[id];
+    return most === undefined ? null : Math.min(most, Math.max(0, this.listed.get(id).rows.length - 1));
+  }
+  has({ form, fits }) {
+    return form === this.form && Object.keys(fits).every((id) => this.shows(id) === this.shows(id, fits));
+  }
+  take({ form, fits }) {
+    this.form = form;
+    this.fits = { ...this.fits, ...fits }; // One that's folded keeps what it had, for when it opens.
   }
   // Takes that on once it has held for a moment, so a fold or a drag over it adds no rows on the way, and never while the
-  // pointer is on Activity.
+  // pointer is on a section's rows or on the button for the rest of them.
   get isPointedAt() {
-    return this.motion?.has("activity-more") || this.cards.over.size > 0;
+    return this.cards.over.size > 0 || Object.keys(MOST).some((id) => this.motion?.has(`${id}-more`));
   }
   settle(cx) {
     const start = this.gives();
-    if (!start || this.has(start) || this.settling) return;
-    if (this.fit === undefined && start.fit !== null) {
-      const isNew = start.fit !== MOST.activity || start.form !== this.form;
-      Object.assign(this, start);
+    if (!start) return;
+    // One that just came has its share at once, and the others make way for it, since its coming moved them already.
+    if ([...this.listed.keys()].some((id) => this.shows(id) === null)) {
+      const isNew =
+        start.form !== this.form ||
+        Object.keys(start.fits).some((id) => start.fits[id] !== (this.fits?.[id] ?? MOST[id]));
+      this.take(start);
       if (isNew) asksFor("how many rows fit", cx);
       return;
     }
+    if (this.settling) return;
+    if (this.has(start)) return this.take(start); // With what there's room for beyond the rows there are, for one that comes.
     this.settling = true;
     const look = (cx, last) =>
       cx.timer.after(SETTLE_MS, (cx) => {
         // Each look goes on from its own `cx`, since the one before is over.
         const now = this.gives(),
           isNew = Boolean(now) && !this.has(now);
-        if (isNew && (now.form !== last.form || now.fit !== last.fit || this.isPointedAt)) return look(cx, now);
+        if (isNew && (!isSame(now, last) || this.isPointedAt)) return look(cx, now);
         this.settling = false;
         if (!isNew) return;
-        this.form = now.form;
-        this.fit = now.fit ?? this.fit;
+        this.take(now);
         asksFor("how many rows fit", cx);
       });
     look(cx, start);
@@ -1306,7 +1366,7 @@ export class Sections {
     if (this.skyWaits || this.skyNow() === this.sky) return;
     this.skyWaits = true;
     // The rows too, since new ones are measured only once they're drawn.
-    const stands = () => [this.skyNow(), this.form, this.fit].join(),
+    const stands = () => JSON.stringify([this.skyNow(), this.form, this.fits]),
       look = (cx, last) =>
         cx.timer.after(SETTLE_MS, (cx) => {
           if (stands() !== last || (this.settling && !this.isPointedAt)) return look(cx, stands());

@@ -35,13 +35,13 @@ export const hueOf = (t, row) => hueIn(t, hueName(row));
 export const markOf = (row) => (row.number ? pullMark(row) : stateOf(row.state).icon);
 // What that mark means, like "Fix in chat", or null for what has none.
 export const kindOf = (row) => (row.number ? (changeIn(row.title)?.says ?? null) : null);
-// Whether it waits for you: it failed with nobody on it, someone wants changes, or it's approved and only has to go in.
-export const isYours = (row) =>
-  row.state === "approved" || (Boolean(stateOf(row.state).loud) && !(row.failure && whoHas(row.failure).on));
+// Whether it's one to act on: it failed, someone wants changes, or it's approved and only has to go in. One that failed stays that with
+// somebody on it, or a press on Fix it would send its row away from under the pointer.
+export const isYours = (row) => row.state === "approved" || Boolean(stateOf(row.state).loud);
 // Those come first, and the other pull requests go by their kind, so what's alike stands together. `rowOf` gives the row of one of `list`,
 // and what isn't one of these stays where it is.
+export const placeOf = (row) => (isYours(row) ? -1 : row.number ? (changeIn(row.title)?.order ?? NO_CHANGE) : 0);
 function inOrder(list, rowOf) {
-  const placeOf = (row) => (isYours(row) ? -1 : row.number ? (changeIn(row.title)?.order ?? NO_CHANGE) : 0);
   for (const isPull of [true, false]) {
     const at = list.flatMap((one, i) => (rowOf(one).url && Boolean(rowOf(one).number) === isPull ? [i] : [])),
       sorted = at.map((i) => ({ one: list[i], place: placeOf(rowOf(list[i])) })).sort((a, b) => a.place - b.place);
