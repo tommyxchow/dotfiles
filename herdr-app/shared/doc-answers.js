@@ -1,6 +1,7 @@
 // What was picked for each doc's questions, kept once, so the Docs page and the sidebar's
 // Inbox show the same answer and never send it twice.
 
+import { called } from "./hq.js";
 import { read, write } from "./one-read.js";
 import { readForAll } from "./read-words.js";
 
@@ -12,6 +13,7 @@ import { readForAll } from "./read-words.js";
 // it's in and nobody else, so `at` says whether that page is still there. `goesTo` is who the Docs page is sending to, `went` those
 // answers as they went, each with its question as `ask`, `words` the message, null until it's about to go, and `until` when one that can't be stopped is over, for a reload to finish it by (`takeUp` in answers.js), and `lost`,
 // { [answer or comment]: { to, maybe, by, at } }, what it was sending when it closed (`lostSays` in deliver.js), `at` being when that was said.
+// `has` is on one from the sidebar, { to, goes }: whom it's to, and what of it has a name, also where the whole doc is held and `goes` is null.
 // An answer that went also has `back`, for a question sent back, and `asked` (sent-back.js). `returned` marks
 // one whose session has closed since, and `told` is the note its last round was sent back with. `held` is a verdict that waits for the doc's session to
 // stop before it asks, `ready` one that session said is ready now, and `settled` what the doc asked when its
@@ -210,6 +212,50 @@ export const unsettled = (doc) => {
   const kept = answersTo(doc);
   return underWay(kept.sending, isPages(kept));
 };
+// Whether a page's send was cut off and is still to be looked up, though its time is over, as where the sidebar was closed or the computer
+// asleep. The next one to send from the doc gives the sidebar's row this long from its press, `since`, to do that.
+export const waitsForLook = (doc, since) =>
+  !unsettled(doc) && isPages(answersTo(doc)) && Date.now() - since < FOUND_OUT;
+export const NOT_SENDING = {
+  sending: null,
+  sendId: null,
+  goes: null,
+  goesTo: null,
+  words: null,
+  until: null,
+  went: null,
+  has: null,
+};
+// What of the sidebar's send in it a doc's mark names, or null with a page's there, or none.
+const sides = ({ sendId, has }) => (sendId?.startsWith("side-") && has) || null;
+// Whether what a doc is marked with is a send whose time is over with nobody who said how it went.
+export const isCut = (doc) => {
+  const kept = answersTo(doc);
+  return Date.now() - (kept.sending ?? 0) >= SEND_LIMIT && Boolean(kept.goes ?? sides(kept));
+};
+// Ends a send that was cut off and that nobody could look up, and says that what it had may have arrived. Each way of sending asks this
+// before it chooses what goes, or it would send the same again. `now` is who the doc's things go to, for one from before it said whom it was to.
+export function endsCut(doc, now) {
+  const kept = answersTo(doc),
+    { sendId, words, goesTo } = kept,
+    side = sides(kept),
+    goes = kept.goes ?? side?.goes,
+    isPage = isPages(kept),
+    whom = isPage ? goesTo : (side?.to ?? now),
+    to = called(whom.name, whom.address);
+  if (!goes || unsettled(doc)) return;
+  for (const at of sentAs(doc, sendId)) {
+    if (answersTo(at).sendId !== sendId) continue;
+    // A page keeps the words right before they go.
+    lostTo(at, Object.keys(goes), { to, maybe: !isPage || words !== null, ...(!isPage && { by: "sidebar" }) });
+    keepAnswers(at, NOT_SENDING);
+  }
+}
+// Marks a doc as being sent from, by the send `mark.sendId`. What another one left there is all that knows of that one, so it's ended first.
+export function marks(doc, mark, to) {
+  if (answersTo(doc).sendId !== mark.sendId) endsCut(doc, to);
+  keepAnswers(doc, { ...NOT_SENDING, ...mark });
+}
 // Docs itself goes on once the limit is over, since it says of a cut-off one that it may have arrived before it sends its own.
 export const sendUnderWay = (doc) => sendsStill(answersTo(doc));
 // The same of what's kept of one, for whoever has that already.

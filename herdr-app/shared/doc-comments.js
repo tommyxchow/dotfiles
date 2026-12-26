@@ -85,6 +85,14 @@ export const forgetReplies = () => forgetGone(isOnSome);
 export const COMMENTED = "tc.docs.commented";
 // A comment as a send has it. One edited or drawn another way meanwhile is another, since what goes is the old one.
 export const wayOf = (c) => `${c.id}${c.on?.spot ? `~${hash(spotOf(c))}` : ""} ${c.text}`;
+// Whether one that a send had is still yours to send, going by its way. One you removed meanwhile is in no list, and counts: Undo brings it back,
+// and then it has to say what came of that send.
+export function isStillYours(doc, way) {
+  const { list, gone } = commentsOn(doc),
+    { id } = fromWay(way),
+    now = list.find((c) => c.id === id);
+  return now ? !now.sent && wayOf(now) === way : !gone.some((c) => c.id === id);
+}
 // What `commentsWent` needs of one, from its way alone, which is all a send has after a reload.
 export function fromWay(way) {
   const at = way.indexOf(" "),

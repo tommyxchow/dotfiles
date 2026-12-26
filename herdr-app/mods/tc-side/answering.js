@@ -19,8 +19,11 @@ import {
   withoutWords,
   isChanged,
   keepAnswers,
+  NOT_SENDING,
+  marks as marksDoc,
   landed,
   leaveEarly,
+  endsCut,
   isAnothers,
   merged,
   lostTo,
@@ -30,6 +33,7 @@ import {
   say,
   sendUnderWay,
   unsettled,
+  waitsForLook,
   sentAs,
   unchanged,
   SEND_LIMIT,
@@ -42,7 +46,7 @@ import {
   commentsWent,
   countOf,
   howToReply,
-  listOn,
+  isStillYours,
   openOn,
   textOf,
   unsentOn,
@@ -994,7 +998,7 @@ export class Answering {
     const pressedFor = to.chat === undefined ? chatAt(to.address) : to.chat;
     const id = leftId(one),
       at = Date.now(),
-      going = { group: { id, asks: [] }, id: `side-${at}-${Math.random()}` };
+      going = { group: { id, to, asks: [] }, id: `side-${at}-${Math.random()}` };
     if (this.leavingOf(one)?.at) return;
     this.leaving.delete(id);
     this.outgoing.set(id, going);
@@ -1305,10 +1309,17 @@ export class Answering {
     else beats.delete(id);
     const marks = this.marksOf(going, at);
     keepOwn({ sending: at ? { ...own().sending, [group.id]: at } : without(own().sending, group.id) });
-    for (const { place, sendId, goes } of marks) keepAnswers(place, { sending: at, sendId: at && sendId, goes });
+    for (const { place, sendId, goes, named } of marks)
+      if (at)
+        marksDoc(
+          place,
+          { sending: at, sendId, goes, has: { to: { address: group.to.address, name: group.to.name }, goes: named } },
+          group.to,
+        );
+      else keepAnswers(place, NOT_SENDING);
   }
-  // The marks a send has in what Docs keeps, as { place, sendId, goes }: those to leave while it's under way, or those to take off.
-  marksOf({ group, id, comments = [], kept }, at) {
+  // The marks a send has in what Docs keeps, as { place, sendId, goes, named }, `named` being all of it that has a name there: those to leave while it's under way, or those to take off.
+  marksOf({ group, id, comments = [], kept, back }, at) {
     const { asks = [], next = [] } = own().out[group.id] ?? {},
       // One pressed since another window's send was taken over isn't in its group, and has its mark all the same.
       docs = docsOf({ asks: [...group.asks, ...asks, ...next, ...(kept?.next ?? [])] }),
@@ -1317,19 +1328,27 @@ export class Answering {
     // One Docs hasn't been read for has no name there, so then the whole doc waits.
     const ways = (doc) =>
       comments.filter(({ key }) => key === doc.key).flatMap(({ list, at }) => list.map((c) => [wayOf(c), at]));
-    const goes = (doc) =>
-      at && mine(doc).every((ask) => ask.doc)
-        ? Object.fromEntries([...mine(doc).map((ask) => [ask.key, ask.pressed ?? ask.at]), ...ways(doc)])
-        : null;
+    const named = (doc) =>
+      Object.fromEntries([
+        ...mine(doc)
+          .filter((ask) => ask.doc)
+          .map((ask) => [ask.key, ask.pressed ?? ask.at]),
+        ...ways(doc),
+      ]);
     return [...docs, ...comments.filter(({ key }) => !docs.some((doc) => doc.key === key))].flatMap((doc) => {
       const sendId = idIn(id, doc);
       return sentAs(doc, sendId)
         .filter((place) =>
           at
-            ? (mine(doc).length || ways(doc).length) && !isAnothers(place, sendId)
+            ? (mine(doc).length || ways(doc).length) && !isAnothers(place, sendId) && !waitsForLook(place, back) // Docs can still find out about that one.
             : answersTo(place).sendId === sendId,
         )
-        .map((place) => ({ place, sendId, goes: goes(doc) }));
+        .map((place) => ({
+          place,
+          sendId,
+          goes: mine(doc).every((ask) => ask.doc) ? named(doc) : null,
+          named: named(doc),
+        }));
     });
   }
   // Every mark is looked at each time, since one can be lost, as with a doc that's moved onto its path. Only then, or once one is
@@ -1764,6 +1783,7 @@ export class Answering {
           asks: [...was.asks, ...was.next],
         },
         going = { group, id: was.id, asks: was.asks, comments: was.comments ?? [], next: was.next, kept: was };
+      going.back = Date.now();
       going.seen = Math.max(Date.now(), was.until ?? 0); // It looks for longer than one step takes.
       this.keepGoing(going, {}); // Ours now.
       this.outgoing.set(id, going);
@@ -1854,8 +1874,8 @@ export class Answering {
     }
     for (const doc of was.comments ?? []) {
       // Those of an answer say it under that too, and go again only with a press all the same.
-      const waits = listOn(doc).filter((c) => !c.sent && doc.list.some((one) => wayOf(one) === wayOf(c)));
-      lostTo(doc, waits.map(wayOf), { to, maybe, by: slow ? "slow" : "sidebar" });
+      const waits = doc.list.map(wayOf).filter((one) => isStillYours(doc, one));
+      lostTo(doc, waits, { to, maybe, by: slow ? "slow" : "sidebar" });
     }
     cx.notify();
   }
@@ -1943,6 +1963,7 @@ export class Answering {
       }
       return;
     }
+    if (!came) for (const doc of docsOf(group)) endsCut(doc, group.to);
     // One that waited, or that a reload cut off, was pressed before.
     const pressedAt = (ask) => this.pressedAt.get(idOf(group, ask)) ?? Date.now(),
       list = came
@@ -2244,15 +2265,17 @@ export class Answering {
       };
     sees();
     this.talking.set(key, at);
-    while (unsettled({ key })) {
+    const since = Date.now();
+    while (unsettled({ key }) || waitsForLook({ key }, since)) {
       await cx.sleep(NEXT);
       sees();
     }
     this.talking.delete(key);
-    const doc = this.commented().find((one) => one.key === key),
-      list = (doc?.list ?? []).filter(
-        (c) => (ways ? ways.includes(wayOf(c)) : !theirs[wayOf(c)]) && !mayHaveSince({ key }, wayOf(c), at),
-      );
+    const doc = this.commented().find((one) => one.key === key);
+    if (doc?.to) endsCut({ key }, doc.to);
+    const list = (doc?.list ?? []).filter(
+      (c) => (ways ? ways.includes(wayOf(c)) : !theirs[wayOf(c)]) && !mayHaveSince({ key }, wayOf(c), at),
+    );
     if (!list.length || !doc.to) {
       cx.notify();
       return;

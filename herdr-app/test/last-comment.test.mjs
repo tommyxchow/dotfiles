@@ -2,7 +2,7 @@
 // comments-any-order.test.mjs comes by them once in tens of rounds or not at all.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { STOPPED, Window, heldIn, random } from "./any-order.mjs";
+import { STOPPED, Window, Words, heldIn, random } from "./any-order.mjs";
 import { host } from "./fake-host.mjs";
 import { begins } from "./your-comments.mjs";
 
@@ -362,3 +362,196 @@ test("words typed right before their tab closes are kept, also where Herdr doesn
     await it.pass(2500);
     assert.ok(isKept("w1"));
   }));
+
+const timesGone = ({ got }, word) => got.filter(({ text }) => heldIn(text, word).length).length,
+  // Until it's on its way there, where it arrives whatever closes here.
+  untilItGoes = async (it, press) => {
+    const { hc } = host.state;
+    let isOff = false;
+    host.state.hc = (...given) => {
+      isOff ||= given[0][0] === "send";
+      return hc(...given);
+    };
+    await press();
+    for (let ms = 0; !isOff && ms < 5000; ms += 10) await it.pass(10);
+    host.state.hc = hc;
+    assert.ok(isOff);
+  };
+test("a comment that arrived as its tab closed isn't sent again after the Inbox sent another of that doc", () =>
+  inWindow(async (it, { by }) => {
+    await it.pass(5000);
+    await adds(it, by, 0, "w1");
+    await untilItGoes(it, () => it.press(it.at("answers-send", by.pages[0])));
+    it.closes(by.pages[0]);
+    await adds(it, by, 1, "w2");
+    by.closesSide();
+    await it.pass(90_000); // Nobody is there to find out whether it arrived.
+    assert.equal(timesGone(by, "w1"), 1);
+    await by.opensSide();
+    by.sendsFromInbox();
+    await it.pass(1300);
+    await it.press(it.at("answers-send", by.pages[1]));
+    await it.pass(120_000);
+    assert.deepEqual([timesGone(by, "w1"), timesGone(by, "w2")], [1, 1]);
+  }));
+test("a comment that arrived as the sidebar closed isn't sent again by a Send in the doc", () =>
+  inWindow(async (it, { by }) => {
+    await it.pass(5000);
+    await adds(it, by, 0, "w1");
+    await untilItGoes(it, by.sendsFromInbox);
+    by.closesSide();
+    await it.starts(); // So nothing here hears that it arrived.
+    await it.pass(90_000);
+    assert.equal(timesGone(by, "w1"), 1);
+    await adds(it, by, 0, "w2");
+    await it.press(it.at("answers-send", by.pages[0]));
+    await it.pass(120_000);
+    assert.deepEqual([timesGone(by, "w1"), timesGone(by, "w2")], [1, 1]);
+  }));
+// A page's Send that arrived as the page closed, with the sidebar closed too, so nobody has looked it up.
+const isCutInPage = async (it, by, word) => {
+  await adds(it, by, 0, word);
+  await untilItGoes(it, () => it.press(it.at("answers-send", by.pages[0])));
+  it.closes(by.pages[0]);
+  await it.starts({ isNew: false }); // So nothing here hears that it arrived.
+  await it.pass(90_000);
+  assert.equal(timesGone(by, word), 1);
+};
+const cutsNow = () =>
+  Object.values(host.state.shared["tc.docs.answers"]).flatMap(({ lost }) => Object.entries(lost ?? {}));
+test("a comment that arrived as its tab closed isn't sent again after the sidebar came back to one of its own", () =>
+  inWindow(async (it, { by }) => {
+    await it.pass(5000);
+    await adds(it, by, 0, "w1");
+    await untilItGoes(it, by.sendsFromInbox);
+    by.closesSide();
+    await it.starts();
+    await it.pass(90_000);
+    await isCutInPage(it, by, "w2");
+    await by.opensSide();
+    await it.pass(36_000);
+    await adds(it, by, 1, "w3");
+    await it.press(it.at("answers-send", by.pages[1]));
+    await it.pass(60_000);
+    assert.deepEqual(
+      ["w1", "w2", "w3"].map((word) => timesGone(by, word)),
+      [1, 1, 1],
+    );
+  }));
+// HQ's board can ask something of a doc that Docs itself hasn't found in it, and the doc's comments go along with that answer.
+const answersFromInbox = (it, doc, isKnown = false) => {
+  const side = it.panels.find((panel) => panel.view.answering),
+    { answering } = side.view,
+    { path } = doc,
+    ask = {
+      doc: isKnown ? doc : null,
+      key: "q1",
+      boardKey: "b1",
+      id: "7",
+      title: "Which one?",
+      path,
+      who: "hq",
+      options: [{ letter: "A", label: "x", text: "x" }],
+    },
+    group = { id: "hq", title: null, to: { address: "t14", name: "hq" }, asks: [ask] };
+  Object.assign(answering, {
+    now: () => [group],
+    waiting: () => [ask],
+    answer: () => ({ pick: "A", note: "" }),
+    spelled: (q) => q,
+    link() {},
+  });
+  side.cx.spawn((cx) => answering.send(group, cx, ["hq|b1"]));
+};
+test("a comment that arrived with an answer from the Inbox as the sidebar closed isn't sent again by a Send in the doc", () =>
+  inWindow(async (it, { by }) => {
+    await it.pass(5000);
+    await adds(it, by, 0, "w1");
+    await untilItGoes(it, () => answersFromInbox(it, by.pages[0].view.doc()));
+    by.closesSide();
+    await it.starts();
+    await it.pass(90_000);
+    assert.equal(timesGone(by, "w1"), 1);
+    await adds(it, by, 0, "w2");
+    await it.press(it.at("answers-send", by.pages[0]));
+    await it.pass(60_000);
+    assert.deepEqual([timesGone(by, "w1"), timesGone(by, "w2")], [1, 1]);
+  }));
+test("a comment that arrived as its tab closed isn't taken along by an answer from the Inbox", () =>
+  inWindow(async (it, { by }) => {
+    await it.pass(5000);
+    by.closesSide();
+    await isCutInPage(it, by, "w1");
+    await by.opensSide();
+    await it.pass(20);
+    answersFromInbox(it, by.pages[0].view.doc());
+    await it.pass(60_000);
+    assert.equal(timesGone(by, "w1"), 1);
+  }));
+test("a comment removed while a reload finds out whether it arrived says after Undo that it may have", () =>
+  inWindow(async (it, { by }) => {
+    await it.pass(5000);
+    await adds(it, by, 0, "w1");
+    await untilItGoes(it, () => it.press(it.at("answers-send", by.pages[0])));
+    host.state.arrived = async () => {
+      await new Promise((done) => it.after(1000, done));
+      return "unknown";
+    };
+    await it.pass(20);
+    await it.starts({ isNew: false });
+    const { view } = by.pages[1],
+      way = () => cutsNow().map(([key, { maybe }]) => [Words.in(key).join(), maybe]);
+    for (let ms = 0; ms < 5000 && !view.doc(); ms += 10) await it.pass(10);
+    const { id } = view.comments.all(view.doc())[0];
+    view.comments.remove(view.doc(), id);
+    assert.deepEqual(way(), [], "nobody has said how it went yet");
+    await it.pass(5000);
+    view.comments.undo(view.doc(), id);
+    await it.pass(20);
+    assert.deepEqual([listNow(), way()], [["w1"], [["w1", true]]]);
+    assert.match(view.answers.failedOn(view.doc()), /may have this already/);
+  }));
+test("an answer that may have arrived as its tab closed isn't sent by the Inbox before it has said so", () =>
+  inWindow(async (it, { by }) => {
+    await it.pass(5000);
+    const doc = by.pages[0].view.doc(),
+      began = Date.now() - 90_000,
+      mark = { sending: began, sendId: `page-${began}-0@p9`, goes: { q1: began }, words: "7A", went: {} };
+    host.state.shared["tc.docs.answers"] = { [doc.key]: { ...mark, goesTo: { address: "t14", name: "hq" }, said: {} } };
+    answersFromInbox(it, doc, true);
+    await it.pass(100);
+    assert.deepEqual(
+      cutsNow().map(([key, { maybe }]) => [key, maybe]),
+      [["q1", true]],
+    );
+    await it.pass(60_000);
+    assert.deepEqual(by.got, []);
+  }));
+test("a send that nobody could look up says whom it was to, also where the doc goes to another session by now", async () => {
+  const { endsCut } = await import("../shared/doc-answers.js"),
+    old = { sending: Date.now() - 90_000, goes: { c1: 1 }, words: "x", went: {} };
+  for (const mark of [
+    { ...old, sendId: "page-1-0@p1", goesTo: { address: "t14", name: "Old one" } },
+    { ...old, sendId: "side-1", goes: null, has: { to: { address: "t14", name: "Old one" }, goes: { c1: 1 } } },
+  ]) {
+    host.reset({ shared: { "tc.docs.answers": { d: mark } } });
+    endsCut({ key: "d" }, { address: "t15", name: "New one" });
+    assert.deepEqual(
+      cutsNow().map(([key, { to, maybe }]) => [key, to, maybe]),
+      [["c1", "Old one", true]],
+    );
+  }
+});
+test("a send that marks a doc says first that what another one left there may have arrived", async () => {
+  const { marks } = await import("../shared/doc-answers.js"),
+    goesTo = { address: "t14", name: "Old one" },
+    began = Date.now() - 90_000;
+  host.reset({
+    shared: { "tc.docs.answers": { d: { sending: began, sendId: "page-1-0@p1", goes: { c1: 1 }, goesTo } } },
+  });
+  marks({ key: "d" }, { sending: Date.now(), sendId: "side-2", goes: { c2: 1 } }, goesTo);
+  assert.deepEqual(
+    cutsNow().map(([key]) => key),
+    ["c1"],
+  );
+});

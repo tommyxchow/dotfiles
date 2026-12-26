@@ -22,7 +22,9 @@ The Inbox, what needs you, sending to a session, and keeping every word you type
   seconds, and herdr-core holds a message for up to a minute after the last key in that session, so a Send of its own would fail there.
   It goes by keys, so a box emptied with Esc or Ctrl+W still counts as a draft. `deliver` looks in the box first, holds what a draft is in the way of
   itself, and frees a box that's really empty. Only `isHeld` says a draft holds a send: `isLate` is time alone, and a slow computer is late too, so it says "on its way" and never asks for anything.
-  What's kept says sent only once it has arrived, so a reload never takes one for gone. What's drawn asks `goingSince` in
+  What's kept says sent only once it has arrived, so a reload never takes one for gone. While it goes, its mark in `tc.docs.answers` is all that knows of it,
+  so a Send leaves its own with `marks` in `shared/doc-answers.js`, which first says of one nobody could look up that it may have arrived (`endsCut`).
+  Written over without that, it went a second time (12/26). What's drawn asks `goingSince` in
   `shared/doc-answers.js` (Docs), `shown` in `tc-side/answering.js` (the Inbox) or `goes` on a comment (Changes) too.
   **It takes `{ address, chat }`, with `chat` from `chatAt(address)` asked in the press itself.** An address outlives its agent: another one can
   start in that terminal, and `/clear` begins another chat, while words wait for a draft, for their turn or for a reload (2026-12-25). So it looks who's there
