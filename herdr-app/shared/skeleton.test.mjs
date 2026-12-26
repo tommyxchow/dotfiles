@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, host, loadMod, style, text } from "../test/fake-host.mjs";
+import { find, findAll, host, loadMod, style, text } from "../test/fake-host.mjs";
 
 host.reset({ window: { platform: "macos", visible: true } });
 const { Wait, bar } = await loadMod("../shared/skeleton.js"),
@@ -146,6 +146,13 @@ function barsUp(wait) {
   next();
   return { cx, next };
 }
+
+test("a bar has round ends whatever its height, so a title's and a line's are one shape", () => {
+  for (const size of [11, 13, 16, 27]) {
+    const drawn = findAll(bar(t, 100, size, 40), (n) => style(n, "bg"))[0];
+    assert.ok(style(drawn, "rounded") * 2 >= style(drawn, "h"), `${size}px`);
+  }
+});
 
 test("each bar goes to the length of its own words as they come, and keeps its name", () => {
   const wait = new Wait(),

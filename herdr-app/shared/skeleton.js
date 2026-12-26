@@ -40,7 +40,7 @@ export const bar = (t, width, size, line) =>
         .w(Math.round(width))
         .max_w_full()
         .h(Math.round(size * 0.73))
-        .rounded(4)
+        .rounded(Math.ceil((size * 0.73) / 2)) // Round ends, whatever the size of the words.
         .bg(t.selected),
     );
 export const block = (t, width, height, corner) => div().w(width).h(height).flex_none().rounded(corner).bg(t.selected);
