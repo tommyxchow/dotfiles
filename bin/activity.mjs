@@ -4,6 +4,8 @@
 //   activity                      today's entries, newest first
 //   activity 2026-12-19           that day's
 //   activity --json [day]         the same, one JSON object a line
+//   activity find <words>...      finds a request, an answer, an entry of any day, or a doc by its title, headings and picks
+//   activity <part> --help        how one of these is used
 //   activity add <kind> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>] [--answers <json>]
 //
 // `--answers` is what was said to a session's questions, for programs: see activity.js. `add` prints the entry's id, and adding with that id again changes the entry: only what is named
@@ -38,6 +40,10 @@
 //   activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]
 //                                 the day in a few words, on top of it in Activity. The last one of a day stands. A day past
 //                                 shows only what's different, and a day with little on it shows none.
+//
+// `find` takes the words in any order, in another form or with a slip, and prints the best match first, one line each: what it
+// is with its number or id, the day, its title, how it ended and its link. It reads only. Like grep, it exits 1 with nothing
+// found and 2 when it couldn't look. activity-find.mjs has what it goes through and how it ranks it.
 //
 // Five more are run by programs, and write nothing they aren't sure of:
 //   activity ended <name> <live|done> --close <file> [--since <when it began, in ms>]
@@ -108,6 +114,7 @@ import { PARTS } from "../herdr-app/shared/changed-parts.js";
 import { bare, ownTitle } from "../herdr-app/shared/titles.js";
 import { headlineDue, storiesOf } from "../herdr-app/shared/stories.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
+import { FIND_KINDS, asFound, find, inDocs, inLog, isKind, lineOf } from "./activity-find.mjs";
 import { UNITS_PER_DOLLAR, report as spent } from "./token-spend.mjs";
 import { firstTyped, landingIn, sameWords, titleIn, transcriptTail, typedByPerson } from "./transcript.mjs";
 
@@ -118,6 +125,9 @@ process.umask(0o077); // Another account on a Mac or Linux has no business in wh
 // A title is one plain sentence that a sidebar shows in two lines. The longest on 12/19, picked by
 // hand, had 66 characters, so twice that is already a story and belongs in --more.
 const TITLE_MAX = 140;
+
+// How many `find` prints, about what one look takes in.
+const MOST = 12;
 
 export const logDir = () => path.join(os.homedir(), ACTIVITY_DIR);
 
@@ -208,13 +218,42 @@ function myTerminal() {
   }
 }
 
-const USAGE = `usage: activity [--json] [YYYY-MM-DD]
-       activity times [YYYY-MM-DD]
-       activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>]
-       activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]
-       activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--said <"their words" | ->] [--words "<better words>"] [--replaces <number>] [--on <part>] [--copy "<words to paste>"] [--step "<what to do>"]... [--question <its number>]...
-       activity ask <number> back
-       activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]`;
+// How each part is used, by its first word, and "" for a day's entries.
+const USES = {
+  "": `activity [--json] [YYYY-MM-DD]`,
+  find: `activity find <words>... [--kind <${FIND_KINDS.join("|")}>] [--since YYYY-MM-DD] [--most <n>] [--full] [--json] [--open]`,
+  times: `activity times [YYYY-MM-DD]`,
+  add: `activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>]`,
+  answer: `activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]`,
+  ask: `activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--said <"their words" | ->] [--words "<better words>"] [--replaces <number>] [--on <part>] [--copy "<words to paste>"] [--step "<what to do>"]... [--question <its number>]...
+       activity ask <number> back`,
+  summary: `activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]`,
+};
+const USAGE = `usage: ${Object.values(USES).join("\n       ")}`;
+// Those that programs run, which only their own --help names.
+const PROGRAMS = {
+  ended: `activity ended <name> <live|done> --close <file> [--since <when it began, in ms>]`,
+  said: `activity said    (a message the person typed, as a hook's JSON on stdin)`,
+  close: `activity close    (the end of a turn, as a hook's JSON on stdin)`,
+  pushed: `activity pushed <passed|failed> --branch <name> [--commit <sha>] [--since <seconds>] [--at <ms>] [--by <name>] [--title "<title>"] [--link <url>]...`,
+  merged: `activity merged <url> --branch <name> --title "<title>" [--more "<text>"] [--at <ms>] [--by <name>]`,
+};
+// What a line of usage doesn't say by itself.
+const HELP = {
+  "": `Lists a day's entries, today's with no day, the newest first.
+The rest of what this does, each with a --help of its own:
+       ${Object.values(USES).slice(1).join("\n       ")}`,
+  find: `Searches every day kept, what they asked for, what they answered, and the docs' titles, headings and picks.
+Any order, another form of a word or a slip in it is fine. The best match is first:
+       <kind> <number or id> | <day> | <title> | <how it ended> | <link>
+--full has all of each, --most says how many (${MOST} without it), and --kind decided has their answers too.
+--open shows the best one in Herdr, which moves what they look at, so only when they ask to see it.
+It exits 1 with nothing found and 2 when it couldn't look.`,
+};
+const helpOn = (part) => [`usage: ${USES[part] ?? PROGRAMS[part]}`, HELP[part]].filter(Boolean).join("\n");
+// Whether the words ask how it's used. Past a "--" they're only words.
+const asksHow = (argv) =>
+  argv.slice(0, argv.includes("--") ? argv.indexOf("--") : undefined).some((one) => one === "--help" || one === "-h");
 
 class Misuse extends Error {}
 
@@ -1348,9 +1387,8 @@ function list(args) {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
-    options: { json: { type: "boolean" }, help: { type: "boolean", short: "h" } },
+    options: { json: { type: "boolean" } },
   });
-  if (values.help) return console.log(USAGE);
   const day = dayAsked(positionals),
     entries = entriesOn(day);
   // `more` has the answers in words already.
@@ -1362,8 +1400,97 @@ function list(args) {
     );
 }
 
+// Finds what a few words mean in the log and the docs, and gives what `find` exits with.
+function search(args) {
+  const { values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      options: {
+        kind: { type: "string" },
+        since: { type: "string" },
+        most: { type: "string", default: String(MOST) },
+        full: { type: "boolean" },
+        json: { type: "boolean" },
+        open: { type: "boolean" },
+      },
+    }),
+    query = positionals.join(" "),
+    { kind } = values,
+    most = Number(values.most);
+  if (!query.trim()) throw new Misuse("find what? a few words, or a number like 20c");
+  if (kind !== undefined && !FIND_KINDS.includes(kind))
+    throw new Misuse(`"${kind}" isn't a kind to find, use ${FIND_KINDS.join(", ")}`);
+  if (!Number.isInteger(most) || most < 1) throw new Misuse(`--most takes a number from 1, not "${values.most}"`);
+  const since = values.since === undefined ? 0 : Date.parse(`${dayAsked([values.since])}T00:00`);
+  const missed = [];
+  const all = [
+    ...(kind === "doc" ? [] : inLog(linesIn(dayTexts(logDir())), needingDocs())),
+    ...(!kind || kind === "doc" ? inDocs(os.homedir(), (file) => missed.push(file)) : []),
+  ].filter((one) => one.at >= since && isKind(one, kind));
+  const found = find(all, query),
+    shown = found.slice(0, values.open ? 1 : most).map(asFound);
+  if (missed.length)
+    console.error(`Couldn't read ${missed[0]}${missed.length > 1 ? ` and ${missed.length - 1} more` : ""}.`);
+  if (!found.length) {
+    console.error(
+      `Nothing found for "${query}"${kind ? ` of the kind ${kind}` : ""}${since ? ` since ${values.since}` : ""}.`,
+    );
+    return missed.length ? 2 : 1;
+  }
+  if (!found.some(({ whole }) => whole)) console.error("Nothing has all of these words, so these are the closest.");
+  for (const one of shown) {
+    const { near, more, rest, parts, opens, at, report, ...says } = one;
+    if (values.json)
+      console.log(
+        JSON.stringify({
+          ...says,
+          at: new Date(at).toISOString(),
+          ...(near && !parts && { near }),
+          ...(more && { more }),
+          ...(report && { report: path.join(logDir(), REPORTS, report).replaceAll("\\", "/") }),
+          opens: `tc-docs.${opens}`,
+        }),
+      );
+    else console.log(values.full ? wholeOf(one) : lineOf(one));
+  }
+  if (values.open)
+    execFileSync("herdr-app", ["do", `tc-docs.${shown[0].opens}`], {
+      timeout: 10_000,
+      windowsHide: true,
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+  else if (found.length > shown.length)
+    console.error(`${found.length - shown.length} more: add a word, --kind or --since, or say --most.`);
+  return 0;
+}
+// All there is of one thing found, its session's report too.
+function wholeOf(one) {
+  const report =
+    one.report && ifThere(() => fs.readFileSync(path.join(logDir(), REPORTS, one.report), "utf8"), "").trim();
+  return [
+    `${`${one.kind} ${one.number ?? one.id ?? ""}`.trim()} | ${dayOf(one.at)} ${clock(one.at)}`,
+    one.title,
+    one.ended,
+    one.kind === "request" && one.near && `In their words: ${one.near}`,
+    one.kind === "answer" && one.more,
+    one.rest,
+    one.parts?.map(({ name, more }) => [`  ${name}`, ...more.map((line) => `    ${line}`)].join("\n")).join("\n"),
+    one.by && `By ${one.by}`,
+    ...(one.links ?? [one.link]),
+    report && `Its whole report:\n${report}`,
+    "",
+  ]
+    .filter((line, i, all) => line || i === all.length - 1)
+    .join("\n");
+}
+
 export function main(argv) {
+  const [part] = argv;
   try {
+    if (asksHow(argv)) {
+      console.log(helpOn(Object.hasOwn(USES, part) || Object.hasOwn(PROGRAMS, part) ? part : ""));
+      return 0;
+    }
     // What is tried in a private window, which herdr-app/try.sh names like this, isn't work.
     if (
       process.env.HC_SESSION?.startsWith("try-") &&
@@ -1371,6 +1498,7 @@ export function main(argv) {
     )
       return 0;
     if (argv[0] === "add") add(argv.slice(1));
+    else if (part === "find") return search(argv.slice(1));
     else if (argv[0] === "times") times(argv.slice(1));
     else if (argv[0] === "answer") answer(argv.slice(1));
     else if (argv[0] === "ask") ask(argv.slice(1));
@@ -1385,7 +1513,7 @@ export function main(argv) {
   } catch (err) {
     const misuse = err instanceof Misuse || err.code?.startsWith("ERR_PARSE_ARGS");
     console.error(`activity: ${err.message}${misuse ? `\n${USAGE}` : ""}`);
-    return misuse ? 64 : 1;
+    return misuse ? 64 : part === "find" ? 2 : 1; // Its 1 says that nothing was found.
   }
 }
 
