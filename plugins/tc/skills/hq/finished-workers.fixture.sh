@@ -164,7 +164,7 @@ cat >"$stub/bin/activity" <<'EOF'
 #!/bin/bash
 [ -s "$5" ] || exit 1
 echo "$1 $2 $3 $(head -n 1 "$5")" >>"$STUB/asks"
-echo "ask 5 is $3 now: Fix it"
+[ "$3" = live ] && echo "ask 5 is live now: Fix it" || echo "ask 5 still says working: say where this stands: Fix it"
 EOF
 chmod +x "$stub/bin/hc" "$stub/bin/gh" "$stub/bin/activity"
 # No time passes in quit.sh. Its short sleep, which gives hc attach time to draw, takes until that has drawn: attach is

@@ -763,8 +763,9 @@ logins_on() {
 a_worktree="[^[:space:]\`'\"()]*\.herdr/worktrees/[^[:space:]\`'\"()/]+/[^[:space:]\`'\"()/]+"
 
 # Sets $asks_stand to where an ended worker's asks stand now: live once all its
-# work is on the default branch or in its own merged PR, done when its own
-# worktree never got a commit and its result was read. It stays empty while work
+# work is on the default branch or in its own merged PR, unsure when its own
+# worktree never got a commit, since its result can be what was asked for or a
+# handoff (of five marked done on 12/24 and 12/25, four weren't). It stays empty while work
 # waits somewhere, like in the branch of a session that lands several, which
 # marks them itself. In a shared checkout only commits its close names, all on
 # the default branch, prove anything, since who did the rest can't be told. Read
@@ -779,7 +780,7 @@ judge_asks() {
   done <<<"$named"
   if [ -n "$own" ]; then
     worktree_waits "$cwd" "$own_merged" && return 0
-    asks_stand=done
+    asks_stand=unsure
     head_log "$cwd"
     split "$log"
     any_line '^[^ ]+ (commit|cherry-pick|revert)' && asks_stand=live
@@ -793,7 +794,8 @@ judge_asks() {
   return 0
 }
 
-# Marks them on Home, by the closing message at $1, and says which. The last
+# Marks the live ones on Home, by the closing message at $1, and says which, and
+# which are for hq to look at. The last
 # full close save-close.sh kept says more than a later note, like "CI passed".
 mark_asks() {
   local from=$1 full="$closes/reports/$name-$address.md" said

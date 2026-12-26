@@ -2937,10 +2937,11 @@ test("closing a session marks only its own asks that still said working, and not
   );
   utimesSync(close, new Date(), new Date(Date.now() - 60_000));
   assert.match(
-    cli(["ended", "tabs", "done", "--close", close], { home }).stdout,
+    cli(["ended", "tabs", "live", "--close", close], { home }).stdout,
     /^ask 2 still says working, since it changed after that close/,
   );
   assert.match(ask().stdout, /2 {2}working/);
+  assert.equal(cli(["ended", "tabs", "done", "--close", close], { home }).status, 64, "no program can tell that");
   assert.equal(cli(["ended", "tabs", "next", "--close", close], { home }).status, 64);
 
   // Nobody marked it as begun, and it's all the session was for.
@@ -2954,6 +2955,24 @@ test("closing a session marks only its own asks that still said working, and not
     cli(["ended", "clock", "live", "--close", close], { home }).stdout,
     "ask 5 is live now: Fix the clock\n",
   );
+});
+
+test("a session that made no commit marks none of its asks, and names each one to look at", () => {
+  const home = temp(),
+    ask = (...args) => cli(["ask", ...args], { home }),
+    close = join(home, "close.md");
+  ask("Fix the menu", "working", "--by", "nav");
+  ask("Fix the bar", "next", "--by", "nav");
+  ask("Which font?", "answered", "Inter", "--by", "nav");
+  ask("Fix the tabs", "working", "--by", "tabs");
+  const before = ask().stdout;
+  writeFileSync(close, "The menu still closes too early. The next session takes it from here.\n\nChecks: all ran.\n");
+  utimesSync(close, new Date(), new Date(Date.now() + 5000));
+  assert.equal(
+    cli(["ended", "nav", "unsure", "--close", close], { home }).stdout,
+    "ask 1 still says working, since nav made no commit: say where this stands: Fix the menu\nask 2 still says next, since nav made no commit: say where this stands: Fix the bar\n",
+  );
+  assert.equal(ask().stdout, before);
 });
 
 test("a close says when the day has no headline, until HQ writes one", () => {

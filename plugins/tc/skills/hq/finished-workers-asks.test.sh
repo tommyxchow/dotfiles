@@ -3,8 +3,8 @@
 # finished-workers.fixture.sh has the rest of its parts and what they share.
 . "$(dirname "$0")/finished-workers.fixture.sh" || exit 1
 
-# One whose commit is rebased onto main below, with no PR, one that made none, and one that
-# only links a merged PR while its own commit waits on its branch.
+# One whose commit is rebased onto main below, with no PR, two that made none, which was right for
+# one while the other handed its work on, and one that only links a merged PR while its own commit waits on its branch.
 worktree landed;    worker t950 landed   "$tmp/wt/landed"    claude-code done
 close landed "The menu stays open now."
 echo x >"$tmp/wt/landed/menu.txt" && git -C "$tmp/wt/landed" add menu.txt 2>/dev/null && git -C "$tmp/wt/landed" commit -q -m "menu"
@@ -12,6 +12,9 @@ git -C "$tmp/main" update-ref refs/remotes/origin/landed landed
 git -C "$tmp/main" worktree add -q -b looked "$tmp/wt/looked" 2>/dev/null
 worker t951 looked "$tmp/wt/looked" claude-code done
 close looked "The report is saved."
+git -C "$tmp/main" worktree add -q -b handed-on "$tmp/wt/handed-on" 2>/dev/null
+worker t954 handed-on "$tmp/wt/handed-on" claude-code done
+close handed-on "The menu still closes too early, so the goal isn't met. A new session takes it from here."
 worktree not-yet;   worker t952 not-yet  "$tmp/wt/not-yet"   claude-code done
 echo x >"$tmp/wt/not-yet/new.txt" && git -C "$tmp/wt/not-yet" add new.txt 2>/dev/null && git -C "$tmp/wt/not-yet" commit -q -m "waits"
 git -C "$tmp/main" update-ref refs/remotes/origin/not-yet not-yet
@@ -26,7 +29,7 @@ git -C "$tmp/wt/left-it" checkout -q --detach origin/main
 close left-it "The fix is on its branch."
 worker t955 no-name "$tmp/main" claude-code done
 close no-name "The fix is on a branch for now."
-gone="$gone t950 t951 t952 t953 t955"
+gone="$gone t950 t951 t952 t953 t954 t955"
 
 # Someone's unsent words: in a worker's input, in that of an agent it started,
 # typed as /exit goes in, and maybe under a menu. Nothing of theirs is sent or
@@ -69,12 +72,15 @@ apply
 
 stopped
 
-# Asks are marked only once the work landed, or there was none.
-for want in "landed live The menu stays open now." "looked done The report is saved."; do
+# Asks are marked only once the work landed. With no commit nothing says whether it was done or handed on, so they're HQ's to judge.
+for want in "landed live The menu stays open now." "looked unsure The report is saved." "handed-on unsure The menu still closes too early"; do
   grep -q "^ended $want" "$stub/asks" || { echo "FAIL  --apply marks the asks as: $want"; failed=1; }
 done
 grep -qE "^ended (not-yet|left-it|no-name) " "$stub/asks" && { echo "FAIL  --apply leaves the asks of one whose work waits, or that it left open"; failed=1; }
 printf '%s\n' "$out" | grep -A2 '^      ended landed (t950)' | grep -q "^        ask 5 is live now: Fix it$" || { echo "FAIL  --apply says which asks it marked"; failed=1; }
+for name in looked handed-on; do
+  printf '%s\n' "$out" | grep -A2 "^      ended $name (" | grep -q "^        ask 5 still says working: say where this stands: Fix it$" || { echo "FAIL  --apply says which asks of $name to look at"; failed=1; }
+done
 
 # Unsent words are never sent and never lost.
 [ "$(cat "$stub/box-t922" "$stub/box-t925" "$stub/box-t926")" = "also fix the navand the footerwait, " ] && [ ! -e "$stub/sent-t926" ] &&
