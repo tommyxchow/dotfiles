@@ -7,7 +7,9 @@ import { FLOAT_PAD, ROW, raised } from "./look.js";
 import { Motion, pop } from "./motion.js";
 import { placed, slideFrom, unzoomed, windowRoom } from "./place.js";
 
-export const SHADE = 24; // As far as a menu's shadow goes, a little further down than to the sides.
+// As far as a menu's shadow (`raised.menu`) can be seen in light, where it's darkest: anything less ends it in a straight edge.
+export const SHADE = { left: 80, top: 48, right: 80, bottom: 120 };
+const CLEAR = 24; // What a menu keeps from the window's edges where it has to slide or be cut short.
 // The height of `rows` rows with one divider among them.
 export const menuTall = (rows) => 2 * (FLOAT_PAD + 1) + 11 + rows * ROW;
 
@@ -19,8 +21,8 @@ export const menuTall = (rows) => 2 * (FLOAT_PAD + 1) + 11 + rows * ROW;
 export function openMenu(at, { width, height }, given, mod = "tc-menu", { gap = 0, spot = false } = {}) {
   const zoom = settings()?.zoom ?? 1,
     view = windowRoom(),
-    tall = Math.min(height, Math.floor(view.bottom - view.top) - 2 * SHADE);
-  let shade = { left: SHADE, top: SHADE, right: SHADE, bottom: SHADE },
+    tall = Math.min(height, Math.floor(view.bottom - view.top) - 2 * CLEAR);
+  let shade = SHADE,
     corner = null,
     up = false;
   if (at) {
@@ -29,17 +31,17 @@ export function openMenu(at, { width, height }, given, mod = "tc-menu", { gap = 
     const box = { ...asked, x: held(asked.x, view.left, view.right), y: held(asked.y, view.top, view.bottom) };
     const { side, end } = spot ? { side: "below" } : placed(box, { width, height: tall }, "below", { gap });
     up = side === "above";
-    // Where there's room on neither side it slides over what was pressed, with room for its whole shadow.
+    // Where there's room on neither side it slides over what was pressed.
     const kept = (from, size, least, most) =>
-        from >= least && from + size <= most ? from : held(from, least + SHADE, most - SHADE - size),
-      room = (px) => held(px, 0, SHADE);
+        from >= least && from + size <= most ? from : held(from, least + CLEAR, most - CLEAR - size),
+      room = (side, px) => held(px, 0, SHADE[side]);
     const x = kept(end ? box.x + box.width - width : box.x, width, view.left, view.right),
       y = kept(up ? box.y - gap - tall : box.y + box.height + gap, tall, view.top, view.bottom);
     shade = {
-      left: room(x - view.left),
-      top: room(y - view.top),
-      right: room(view.right - x - width),
-      bottom: room(view.bottom - y - tall),
+      left: room("left", x - view.left),
+      top: room("top", y - view.top),
+      right: room("right", view.right - x - width),
+      bottom: room("bottom", view.bottom - y - tall),
     };
     corner = { x: (x - shade.left) * zoom, y: (y - shade.top) * zoom };
   }
@@ -71,9 +73,9 @@ export const offersCopy =
 
 // A press in the room around `menu` closes it, as one beside it does. One that opened up keeps its foot where it was asked
 // for, since it can come out shorter than it was said to be. With `t` it fades in, out of what was pressed, as a panel's own
-// menus do; without, whatever holds it does that.
-export function shaded(menu, close, t = null) {
-  const { left = SHADE, top = SHADE, right = SHADE, bottom = SHADE, tall, up } = props()?.shade ?? {},
+// menus do; without, whatever holds it does that. `around` is the room it has on each side.
+export function shaded(menu, close, t = null, around = props()?.shade) {
+  const { left, top, right, bottom, tall, up } = { ...SHADE, ...around },
     inside = (_e, cx) => cx.stop_propagation();
   return div()
     .id("menu-shade")

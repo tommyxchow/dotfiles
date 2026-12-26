@@ -30,6 +30,7 @@ import SessionHead from "./session/main.js";
 import { questionsIn } from "./docs/questions.js";
 import { NEEDS, TO_SEND } from "./shared/home-data.js";
 import { addNotice } from "./shared/notices.js";
+import { SHADE } from "./shared/open-menu.js";
 import { tell } from "./shared/tell.js";
 import SheetSide from "./side/main.js";
 import Tabs from "./tabs/main.js";
@@ -698,29 +699,33 @@ const TOP = {
     ]),
   ],
 };
-const ask = (says, props, h, world) => page(says, Ask, [420, h], { world: { props, ...world } });
-const menu = (says, props, h, w = 260) =>
-  page(says, RightClick, [w, h], { world: { props: { overlay: "o", ...props } } });
+// With the room each has for its shadow (shared/open-menu.js), so one that ends too soon is seen here.
+const ask = (says, props, h, world) =>
+  page(says, Ask, [400 + 2 * SHADE.left, h + 2 * SHADE.bottom], { world: { props, ...world } });
+const menu = (says, props, h) =>
+  page(says, RightClick, [212 + SHADE.left + SHADE.right, h + SHADE.top + SHADE.bottom], {
+    world: { props: { overlay: "o", ...props } },
+  });
 const OVER = {
   id: "over-page",
   name: "Questions and menus over a page",
   not: { failed: "what fails goes in a notice", narrow: "they have one width" },
   parts: [
     part("Before it closes", [
-      ask("One at work", { close: "tab", id: "t-k8" }, 260),
-      ask("A whole space", { close: "space", id: "shop" }, 420),
-      ask("Far more than fits", { close: "space", id: "shop" }, 420, { set: "heavy" }),
-      ask("Nothing in it", { close: "tab", id: "t-shell" }, 260),
+      ask("One at work", { close: "tab", id: "t-k8" }, 180),
+      ask("A whole space", { close: "space", id: "shop" }, 250),
+      ask("Far more than fits", { close: "space", id: "shop" }, 320, { set: "heavy" }),
+      ask("Nothing in it", { close: "tab", id: "t-shell" }, 140),
     ]),
     part("Name", [
-      ask("Empty", { title: "New space", command: { name: "space.new", args: {} } }, 200),
-      ask("The longest", { title: "Rename tab", name: LONG, command: { name: "tab.rename", args: {} } }, 200),
+      ask("Empty", { title: "New space", command: { name: "space.new", args: {} } }, 150),
+      ask("The longest", { title: "Rename tab", name: LONG, command: { name: "tab.rename", args: {} } }, 150),
     ]),
     part("Menu", [
-      menu("New tab, still reading which agents there are", { tab: "new" }, 380),
-      menu("A tab", { tab: "tab", target: { id: "t-k2" } }, 260),
-      menu("A space", { tab: "space", target: { id: "shop", git: null } }, 260),
-      menu("A page", { tab: "page", target: "docs" }, 260),
+      menu("New tab, still reading which agents there are", { tab: "new" }, 304),
+      menu("A tab", { tab: "tab", target: { id: "t-k2" } }, 226),
+      menu("A space", { tab: "space", target: { id: "shop", git: null } }, 110),
+      menu("A page", { tab: "page", target: "docs" }, 220),
     ]),
   ],
 };

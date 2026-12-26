@@ -98,7 +98,7 @@ export class NoticeCard {
         .border_1()
         .border_color(lookOf(t).rim)
         .bg(t.popover)
-        .map(raised.menu)
+        .map(raised.tip) // It stays up while you work, so it covers little beside itself: a shadow that fits `CARD_SHADE`.
         .text_size(TEXT)
         .line_height(WORDS_TALL)
         .text_color(t.foreground)

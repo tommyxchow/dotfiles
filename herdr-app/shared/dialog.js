@@ -9,6 +9,7 @@ import { TEXT, lookOf } from "./look.js";
 import { pop } from "./motion.js";
 import { pastes } from "./paste.js";
 import { SHADE, shaded } from "./open-menu.js";
+import { windowRoom } from "./place.js";
 import { tipRoom } from "./tip.js";
 import { pretty } from "./pretty.js";
 
@@ -17,11 +18,23 @@ const WIDE = 400,
   PAD = 18;
 export const INSIDE = WIDE - 2 * (PAD + 1);
 
+// The room round it for its shadow, as much over it as under it, so it's still in the window's middle. Less in a small window, where Herdr starts
+// a box that doesn't fit at the top: `TALLEST` is one with a full list in it.
+const TALLEST = 320;
+const around = () => {
+  const { left, top, right, bottom } = windowRoom(),
+    half = (room, size, most) => Math.max(0, Math.min(most, Math.floor((room - size) / 2))),
+    side = half(right - left, WIDE, SHADE.left),
+    end = half(bottom - top, TALLEST, SHADE.bottom);
+  return { left: side, right: side, top: end, bottom: end };
+};
+
 const last = (globalThis[Symbol.for("tc.dialog")] ??= { id: null });
 export function openDialog(given) {
   if (last.id) closeOverlay(last.id);
   // With no height it's as tall as what it says, also when that changes.
-  last.id = openOverlay({ mod: "tc-ask", kind: "dialog", frame: "none", width: WIDE + 2 * SHADE, props: given });
+  const { left, right } = around();
+  last.id = openOverlay({ mod: "tc-ask", kind: "dialog", frame: "none", width: left + WIDE + right, props: given });
 }
 export const shut = () => closeOverlay(props().overlay);
 
@@ -89,6 +102,8 @@ export function dialog(t, { title, shown, handle, keys, pressed = null, body = [
           .children(body)
           .child(h_flex().mt(PAD).gap(12).justify_end().children(buttons)),
         shut,
+        null,
+        around(),
       ),
     );
 }

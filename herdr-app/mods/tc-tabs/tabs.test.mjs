@@ -623,7 +623,7 @@ test("the count at the end lists every tab under itself, and turns red and says 
   list().handlers.on_click(null, r.cx);
   const [spec] = r.ran("openOverlay");
   assert.deepEqual(spec.props.hidden, MANY);
-  assert.deepEqual(spec.at, { x: 400 - SHADE, y: 60 - SHADE }, "less the room its shadow takes");
+  assert.deepEqual(spec.at, { x: 400 - SHADE.left, y: 60 - SHADE.top }, "less the room its shadow takes");
 });
 
 test("a dictation while the list of tabs is open goes to the chat, and the list closes", async () => {
