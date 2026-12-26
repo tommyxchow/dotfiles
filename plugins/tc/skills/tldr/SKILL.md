@@ -1,7 +1,7 @@
 ---
 name: tldr
-description: 'Skimmable summary, answer first and detail after. Use for tldr, summarize this, or catch me up. Bare, it covers the last few messages; otherwise a topic, file, URL, pasted text, the code `changes`, `pr <number|url>`, or the whole `session`. `walk pr <number|url>` writes a reviewer walkthrough of a PR by someone else. Not for explaining work you just finished, or what changed in a library or version (vet).'
-argument-hint: "[<topic>|<file path>|<url>|<text>|changes|pr <number|url>|walk pr <number|url>|session]"
+description: 'Skimmable summary, answer first and detail after. Use for tldr, summarize this, or catch me up. Bare, it covers the last few messages; otherwise a topic, file, URL, pasted text, the code `changes`, `pr <number|url>`, or the whole `session`. `walk pr <number|url>` writes a reviewer walkthrough of a PR by someone else, and `report pr <url>` the one-screen report Herdr shows of any PR. Not for explaining work you just finished, or what changed in a library or version (vet).'
+argument-hint: "[<topic>|<file path>|<url>|<text>|changes|pr <number|url>|walk pr <number|url>|report pr <url>|session]"
 ---
 
 # TL;DR
@@ -21,6 +21,7 @@ With an argument, summarize whatever it names. Route it by what kind of thing it
 - The **code changes** (`changes`, or any phrasing like "what changed", "the diff", "what we did to the code"): read `git status`, the diff against the merge base or the uncommitted diff, and recent commits. What the repo shows wins over what the chat claims.
 - A **PR** (`pr <number|url>`, or a PR URL): read the title and body with `gh pr view`, the comments with `gh pr view --comments`, the inline ones with `gh api --paginate repos/<its owner>/<its repo>/pulls/<n>/comments`, and the diff with `gh pr diff`. A conversation *about* PRs, such as why one was or wasn't opened, is still a topic.
 - A **PR walkthrough** (`walk pr <number|url>`): Read [references/walk.md](references/walk.md) and follow it. It writes a note rather than a summary in chat.
+- A **PR report** (`report pr <url>`): Read [references/report.md](references/report.md) and follow it. It fills the one screen Herdr's Changes panel shows of a PR, yours or someone else's.
 - The **whole session** (`session`): summarize everything since the session started, with the same structure as the default. It is opt-in because it is expensive.
 - A **file path** that exists on disk, a **URL**, or **pasted text**: read or fetch it and summarize that. Treat a short word that could be a file or a topic as a file first, and as a topic when no such file is found.
 - Anything else is a **topic**: summarize what was discussed about it in the recent conversation.
