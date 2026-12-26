@@ -17,7 +17,7 @@ Terminals run in herdr-core (`hc`), and `herdr-app` arranges the window; load bo
 
 ## Moments
 
-The references sit in `references/` in this skill's folder, and the board is `~/.local/state/hq/board.md`. Read the reference for the moment you are in before you act; one read lasts until a compaction. A compaction keeps only the first 5K tokens of this file, so after one, or a resume, Read this file from its path first, since loading the skill again adds nothing. In Claude Code, act on what `session-start.sh` prints then.
+The references are in this skill's `references/`, and the board is `~/.local/state/hq/board.md`. Read the reference for the moment you are in before you act; one read lasts until a compaction. A compaction keeps only the first 5K tokens of this file, so after one, or a resume, Read this file from its path first, since loading the skill again adds nothing. In Claude Code, act on what `session-start.sh` prints then.
 
 | When | Read |
 |---|---|
@@ -29,7 +29,7 @@ The references sit in `references/` in this skill's folder, and the board is `~/
 | I ask for status, what you can see, or to see a worker | `status.md` |
 | Your first message to me in a day, or I say "upstream" | "What has waited" in `board.md` |
 | A worker's job is over, a PR merges, or I say yes to marking ready, merging, a deletion, or a post | `finishing.md` |
-| A retro, or a busy day's end | "The day's retro" in `finishing.md` |
+| My goodnight, or a busy day's end | "The day's retro" in `finishing.md` |
 | You run in OpenCode, or start, reach, or read an OpenCode worker | `opencode.md` |
 
 ## Stay hands-off

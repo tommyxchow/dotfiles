@@ -1,14 +1,14 @@
 ---
 name: retro
-description: 'Daily retro: reads one day of agent sessions on this machine (transcripts, closes and their Checks: lines, HQ''s board, token spend, commits) and writes one picks doc of what was overdone, red flags, repeated friction, spend, lasting preferences nobody has written down yet, and proposed fixes, each marked as a cut to make without asking, safe to dispatch, or a question for the user. Use when the user says retro, run the retro, or what went wrong today, or when HQ starts it the morning after a busy day. Takes an optional date, like retro 2026-12-06, or `look back` for what the last seven or more retros add up to. Proposes and never edits instructions, code, or the board; it only adds misheard words to the machine''s dictation tool. Not the setup audit (docs/audit.md in dotfiles), a code review (review), or a session summary (tldr session).'
-argument-hint: "[YYYY-MM-DD | look back]"
+description: 'Daily retro: reads one day of agent sessions on this machine (transcripts, closes and their Checks: lines, HQ''s board, token spend, commits) and writes one picks doc of what was overdone, red flags, repeated friction, spend, lasting preferences nobody has written down yet, and proposed fixes, each marked as a cut to make without asking, safe to dispatch, or a question for the user. It also puts that day right in Activity and writes the recap the day opens with there. Use when the user says retro, run the retro, or what went wrong today, or when HQ starts it at a busy day''s end. Takes an optional date, like retro 2026-12-06, `recap 2026-12-06` for that day''s recap alone, or `look back` for what the last seven or more retros add up to. Proposes and never edits instructions, code, or the board. Not the setup audit (docs/audit.md in dotfiles), a code review (review), or a session summary (tldr session).'
+argument-hint: "[YYYY-MM-DD | recap YYYY-MM-DD | look back]"
 ---
 
 # Retro
 
-You read one day of work at once, so the same friction stops repeating across days, and you write what should change. You run in a session of your own so the day's transcripts never fill HQ's context. You propose and never edit: no instruction file, skill, code, board, or memory changes, and no commits. The one exception is the dictation tool's word list, in step 9. HQ acts on your doc: it sends your cuts and small fixes to a worker, and the user's taste decides the real choices.
+You read one day of work at once, so the same friction stops repeating across days, and you write what should change. You run in a session of your own so the day's transcripts never fill HQ's context. You propose and never edit: no instruction file, skill, code, board, or memory changes, and no commits. There are two exceptions: the dictation tool's word list, in step 9, and the day in Activity, which your last step corrects and recaps. HQ acts on your doc: it sends your cuts and small fixes to a worker, and the user's taste decides the real choices.
 
-When the argument is `look back`, do only that section, at the end. Otherwise the day is the one the argument names, or else the one `node <this skill's folder>/day.mjs due` prints, or else today. **It runs from 5am to 5am**, so work after midnight belongs to the day it began and is never counted twice; transcripts store UTC timestamps, so convert the window before you grep, which `day.mjs` does for you and prints at the top.
+When the argument is `look back`, do only that section, at the end. With `recap <date>`, do only "The day in Activity" for that day and write no doc. Otherwise the day is the one the argument names, or else the one `node <this skill's folder>/day.mjs due` prints, or else today. When it prints `recap` or `quiet` after the date, that day needs only its recap too. **It runs from 5am to 5am**, so work after midnight belongs to the day it began and is never counted twice; transcripts store UTC timestamps, so convert the window before you grep, which `day.mjs` does for you and prints at the top.
 
 ## Gather
 
@@ -95,7 +95,7 @@ The shape, with the reasoning in full sentences:
 
 Verdict: needs you: R1 is a question.
 
-**Why you have this:** HQ runs one the morning after a busy day, and eleven things shipped on 12/6.
+**Why you have this:** HQ runs one at a busy day's end, and eleven things shipped on 12/6.
 
 Two or three sentences on the day: how many sessions and what they shipped, the worst thing that went wrong, and what it cost.
 
@@ -148,7 +148,7 @@ One line each: the word as heard and as meant, and whether it was added. Never a
 
 ### This retro
 
-Whether its earlier cuts held, what the last retro missed or got wrong, and the pick that changes this skill for it.
+Whether its earlier cuts held, what the last retro missed or got wrong, and the pick that changes this skill for it. Then one line on what you corrected in Activity.
 
 ### For the next session
 
@@ -161,9 +161,35 @@ Write This retro last, with only that list after it, since a doc without it coun
 
 Picks go worst first, weighing each pattern by what it took to recover as well as its count, and number `R1`, `R2`, and so on. Each has a recommended `a` that says what it rests on and a `b`, usually leaving it and what that costs. Keep the doc under about 120 lines; past that, cut the weakest picks.
 
+## The day in Activity
+
+For each day you cover. The page opens a day on its recap, and both are only as right as the log under it.
+
+**Make the log right before you write This retro**, which says what you corrected. Start from "Likely wrong in Activity" in the digest, then lay the day's commits and closes beside its log for something that shipped and has no entry. Change only what a commit or a close proves, and leave a doubt as it is. `--at` says when it happened, since a line without it lands on today:
+
+```sh
+activity ask 12 live "The list sorts by date" --link <commit or doc> --at "2026-12-06 11:40pm"   # still at working, and it's live
+activity ask 12 --link <commit or doc>                                                          # live with no link
+activity add shipped "Search finds accents" --by search --link <commit> --at "2026-12-06 4:30pm" # no entry, or the wrong day with --id
+```
+
+**Write the recap last**, once the doc is done, also for a day that has one, since the newest stands:
+
+```sh
+activity summary --day 2026-12-06 --theme "Checkout became one page, and paying broke on the way" \
+  --happened "Checkout went from three pages to one. The new card form asked for a field the bank doesn't send, so nobody could pay for eleven minutes. A test now sends what the bank sends." \
+  --highlight "The cart stays in sight => 12" --highlight "Why paying can't break that way again => <commit>" --highlight "Which invoices still fail => ~/docs/invoice-export/plan.md"
+```
+
+- **The theme** is what the user would answer when a friend asks about the day, never a count or a list.
+- **What happened** is two or three plain sentences on what changed for them, with what went wrong when it mattered.
+- **The highlights** are three to five, best first by what they would notice and not by size. Each adds something the theme doesn't say, in other words than its own entry's title. One on what broke links to the entry that says so, and gets that entry's mark.
+
+A quiet day takes one or two sentences and no highlights. The command refuses what's too long or leads nowhere, and says why.
+
 ## Close
 
-End with a short close for HQ: the doc's path, the day in one sentence, then the picks as one line each with their number, route, and few words, `cut` ones first and `dispatch` next, how many outdated notes the doc lists for HQ to correct, and what you couldn't read (OpenCode sessions, a transcript too big). End with the `Checks:` line the global rules ask for; this skill runs no tests, so it names what you read and what you skipped.
+End with a short close for HQ: the doc's path, the day's theme, then the picks as one line each with their number, route, and few words, `cut` ones first and `dispatch` next, how many outdated notes the doc lists for HQ to correct, and what you couldn't read (OpenCode sessions, a transcript too big). End with the `Checks:` line the global rules ask for; this skill runs no tests, so it names what you read and what you skipped.
 
 ## Look back
 

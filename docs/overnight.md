@@ -5,7 +5,8 @@
 1. **Plug it in and leave the lid open.** At a desk, a MacBook's lid can be closed while a display, a keyboard, a mouse and power are all connected.
 2. **Say "heading out" to HQ in Herdr.** It answers with anything that would stop the work: a session waiting on me, a sign-in, how much usage is left, or a computer that would fall asleep. Fix those before I go.
 3. **Leave Herdr open and walk away.** If I forget to say it, HQ notices after 20 minutes without a key or the mouse, but a computer set to sleep sooner than that can fall asleep first.
-4. **In the morning, wake it and say anything to HQ.** I get one short message: what's live, what waits on me, and what nobody checked.
+4. **Say goodnight when I'm done for the day.** While I sleep, HQ has the day's retro run and its recap put on top of that day in Activity. When I forget, it does that in the morning.
+5. **In the morning, wake it and say anything to HQ.** I get one short message: what's live, what waits on me, and what nobody checked.
 
 While I'm gone, HQ keeps going with what I already asked for, picks its own recommendation on anything easy to undo, and saves the rest as questions. It never approves something in my place. When only my answers are left, it puts the computer to sleep right away instead of waiting for the usual timer. If I'm still following along on my phone, I say so, and it stays awake until I say goodnight.
 

@@ -29,15 +29,19 @@ To end one by hand, or when I say to close a session, which covers the session a
 
 ## The day's retro
 
-Start the retro yourself the morning after a busy day. The note at the end of your turn says when one is due, and this prints that day:
+A busy day ends with a retro, which also writes the recap that tops the day in Activity. Once I've said goodnight and the last worker is done, this prints the day that needs one. In the morning the note at your turn's end says it, and `tonight` goes:
 
 ```sh
-node ~/.claude/skills/retro/day.mjs due
+node ~/.claude/skills/retro/day.mjs due tonight
 ```
 
-One that was cut off is due again. Run one at a time, and ask that again once it's relayed.
+- **A date alone**: start its retro. One that was cut off is due again.
+- **With `recap`**, more shipped after it. In the morning, start the same worker with the brief "run the `retro` skill with `recap <date>`".
+- **With `quiet`**, write the recap yourself, one or two sentences on what I'd notice: `activity summary --day <date> --theme "<what it was about>" --happened "<them>"`.
 
-It is a worker named `retro` in the dotfiles main checkout, started as `dispatch.md` says, on the daily driver at `medium`, with `--doc "retro/Retro <date>.md"` and the brief "run the `retro` skill for <date>".
+Run one at a time, and ask that again once it's relayed.
+
+The retro is a worker named `retro` in the dotfiles main checkout, started as `dispatch.md` says, on the daily driver at `medium`, with `--doc "retro/Retro <date>.md"` and the brief "run the `retro` skill for <date>".
 
 **When a screen changed since the last one, start a look-over beside it**. After a `git fetch` there, `git -C ~/Developer/dotfiles log --oneline --since="<the last one's date>" origin/main -- herdr-app/mods herdr-app/shared` says so. It's a worker named `look-over` on this PC, like the retro's, with this brief:
 
@@ -55,8 +59,8 @@ Left alone: the CI notices stay on, as you chose.
 EOF
 ```
 
-- **The title counts only what is live**, pushed and installed, never a pick I only said yes to. It starts as "found 7 things, 5 waiting on you". Keep the words "agents learned N things", which Home reads.
-- **The text has at most five lines, one for each thing that changed and why**, in plain words with no R numbers, then one `Left alone:` line for what was found and not changed.
+- **The title counts only what is live**, never a pick I only said yes to, and starts as "found 7 things, 5 waiting on you". Home reads the words "agents learned N things".
+- **The text has at most five lines, one for each thing that changed and why**, with no R numbers, then one `Left alone:` line.
 
 **Once at a busy day's end, get a second look at the whole day**. For a repo of mine with about 25 or more commits on `main` today, fill in the repo, date and count in `second-look.txt` from this skill's folder, and start one session in the cloud with it, or here when the cloud is off, as `dispatch.md` says. One worker reproduces what it finds, then fixes it.
 
