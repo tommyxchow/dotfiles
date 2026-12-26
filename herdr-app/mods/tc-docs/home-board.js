@@ -13,7 +13,7 @@ import { bar, block, fainter } from "./shared/skeleton.js";
 import { tipOn } from "./shared/tip.js";
 import { requestsAs } from "./asked-board.js";
 import { GAP, PAD } from "./board-strip.js";
-import { MARKS, NAMES, UNDER, barsOf, cornersOf, drawBoard } from "./board-view.js";
+import { EDGE, MARKS, NAMES, UNDER, barsOf, cornersOf, drawBoard } from "./board-view.js";
 import { WORDS, heading, section } from "./home-parts.js";
 import { LEAD } from "./home-style.js";
 
@@ -184,7 +184,7 @@ export const boardBars = (t, { rows = [] }) =>
           .child(
             h_flex()
               .h(NAMES)
-              .px(12)
+              .px(EDGE)
               .items_center()
               .child(bar(t, 110, TEXT, WORDS)),
           )

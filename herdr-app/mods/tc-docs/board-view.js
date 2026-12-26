@@ -33,7 +33,7 @@ import { down } from "./shared/stays-down.js";
 import { rowsIn } from "./shared/row-views.js";
 import { moreAt, scrollBar } from "./shared/scroll-bar.js";
 import { named } from "./shared/session-line.js";
-import { headColor, stateMark } from "./shared/work-states.js";
+import { flushMark, headColor, stateMark } from "./shared/work-states.js";
 import { HeldList } from "./shared/held-list.js";
 import { PEEK, peek, pictureOf } from "./asked-pictures.js";
 import { at, box, down as fadeDown, solid } from "./shared/shapes.js";
@@ -58,10 +58,11 @@ export const MARKS = {
 const SPOTS = { x: 12, top: 10, low: 8, titles: 3, line: 20, note: 20, foot: 20, gap: 4 },
   UNDER = PAD, // Between two cards, as around them.
   NAMES = 36, // A column's name with the space over and under it.
+  EDGE = 3, // How far in from its cards' edges that is, at both ends: it's the column's, and not in line with a card's words.
   OVER = 8, // From the board's heading to the board (`section` in home-parts.js).
   MEDIUM = 1.06, // How much wider a new one's title is than the weight the lines are measured in.
   SCROLLS = 16, // As many columns as your requests and another list have together.
-  WORDS = 28, // What's said where there are no cards.
+  EMPTY = 60, // The place in a column with no cards, as tall as a card with one line and a time.
   FADE = 10, // Under a name that cards go by under.
   CUT = 44, // How much shows of the first card that doesn't fit: a line of its title, going into the edge.
   LOW = 2, // Under a column that scrolls, where a cut card is still clear of the round corners.
@@ -677,7 +678,7 @@ function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOw
       // It draws by itself too, and a board that changed out of its sight has only told it so.
       draw = (t) => drawColumn(t, board, board.column(one.id).now);
     if (!inSight(i) && !one.held.size)
-      return box.h(NAMES + (one.cards.length ? one.tall : WORDS + PAD) + (one.isLong ? LOW : 0));
+      return box.h(NAMES + (one.cards.length ? one.tall : EMPTY + PAD) + (one.isLong ? LOW : 0));
     return rows ? rows.part(t, key, draw, box, { look: columnLook(rows, key, board, one) }) : box.child(draw(t));
   };
   const el = () =>
@@ -729,7 +730,7 @@ function names(theme, all, { board, pitch, each, scroll }) {
       .left(i * pitch + PAD / 2) // A little past its cards at either side, which go by under it.
       .w(each - PAD)
       .h(NAMES)
-      .px(SPOTS.x + PAD / 2)
+      .px(EDGE + PAD / 2)
       .gap(8)
       .items_center()
       .when(isDown, (e) =>
@@ -743,11 +744,7 @@ function names(theme, all, { board, pitch, each, scroll }) {
             .child(solid(box(0, 0, each - PAD, FADE, 0), fadeDown(fill, at(fill, 0)))),
         ),
       )
-      .children(
-        [stateMark(t, MARKS[mark]?.mark, true)]
-          .filter(Boolean)
-          .map((el) => h_flex().size(ICON).flex_none().items_center().justify_center().child(el)),
-      )
+      .children(MARKS[mark] ? [flushMark(t, MARKS[mark].mark, true)] : [])
       .child(
         div()
           .min_w(0)
@@ -759,7 +756,7 @@ function names(theme, all, { board, pitch, each, scroll }) {
       .child(div().text_color(t.dim).child(many))
       .children(
         // Whole or not at all, as half of it says nothing.
-        aside && taken + textPx(aside, TEXT) <= wordsIn(each)
+        aside && taken + textPx(aside, TEXT) <= each - 2 * (PAD + EDGE)
           ? [h_flex().flex_1().justify_end().whitespace_nowrap().text_color(t.dim).child(aside)]
           : [],
       );
@@ -901,6 +898,18 @@ function turnedOver(board, id, scroll, e, cx) {
   if (board.turns.now === id) board.glide.stop();
 }
 
+// Where a card would stand in a column that has none.
+const emptyPlace = (t, id) =>
+  h_flex()
+    .id(`board-empty-${id}`)
+    .h(EMPTY)
+    .items_center()
+    .justify_center()
+    .rounded(cornersOf(t).card)
+    .bg(at(lookOf(t).lane.card, 0.5))
+    .text_color(t.dim)
+    .child("Nothing here");
+
 // The cards near what's in sight and those open, with the room of the others between them. A card that went to another column closes up here
 // as it opens there. Both know how tall it is, so nothing is measured on the way.
 function drawCards(theme, board, one) {
@@ -981,7 +990,7 @@ function drawCards(theme, board, one) {
           ]
         : [],
     )
-    .children(cards.length ? [] : [h_flex().h(WORDS).px(SPOTS.x).text_color(t.dim).child("Nothing here")]);
+    .children(cards.length ? [] : [emptyPlace(t, id)]);
 }
 // How tall a card is drawn, which moves those under it, and has a column that scrolls grow by what's open in it.
 function sized(board, one, card, px, cx) {
@@ -1011,4 +1020,4 @@ export const barsOf = (all) =>
     each,
     cards: [...cards.slice(0, first).map((card) => guess(card) - UNDER), ...(isLong ? [CUT - UNDER] : [])],
   }));
-export { NAMES, UNDER, cornersOf };
+export { EDGE, NAMES, UNDER, cornersOf };

@@ -2,6 +2,7 @@
 // card, the Home page and HQ's status. The list is the order they matter in.
 
 import { div, svg } from "gpui-kit";
+import { h_flex } from "gpui-base";
 import { clock, day, dayAt, daysAgo, duration } from "./format.js";
 import { lookOf } from "./look.js";
 
@@ -163,6 +164,21 @@ export const rowMark = (t, id, still = false) =>
 // at it, so there it does turn: `opened` is the row's theme for what's in one.
 export const canTurn = (t) => t.isCard === true || !t.motion?.own;
 export const opened = (t) => Object.assign(Object.create(t), { isCard: true });
+// How far in the drawn part of a mark starts, in the box it's drawn in: the icons' own drawings don't reach it. So a mark can line up with what's over or under
+// it by what's seen (`flushMark`). Keep it with the icons, whose paths it's from.
+const EMPTY = { working: 0.6, waiting: 0, wrong: 0.6, shipped: 0.5, done: 1.7 };
+// Its mark with the drawn part right at the left edge of a slot as wide as the widest one, so the words after each start in one place.
+export const flushMark = (t, id, still = false) =>
+  h_flex()
+    .w(RING)
+    .flex_none()
+    .items_center()
+    .child(
+      h_flex()
+        .ml(-(EMPTY[id] ?? 0))
+        .flex_none()
+        .child(stateMark(t, id, still)),
+    );
 // Its mark, for a 14px slot. A finished turn, or anything that passed, is "done" and has a check, and one at rest has none. `still` is for a
 // place where nothing can turn, or that something passes over, since Herdr draws all that spins over everything else. "held" is the ring itself, as it
 // stands while the list that turns it moves (tc-docs/home-rings.js, the Inbox's `turning`).

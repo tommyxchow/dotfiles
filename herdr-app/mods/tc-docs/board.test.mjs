@@ -3,7 +3,7 @@ import "../../test/midday.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { findAll, host, icons, kids, loadMod, style, text } from "../../test/fake-host.mjs";
+import { findAll, host, icons, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -157,6 +157,25 @@ test("a column's name covers the cards that go by under it, and each has its own
     names.map(() => PAD / 2),
   );
   assert.ok(names.every((name) => style(name, "w") > wide - 2 * PAD));
+});
+
+test("a column's mark starts by what's drawn of it just inside its cards' edge, and every name in one place after it", async () => {
+  const { flushMark, stateMark } = await loadMod("../shared/work-states.js"),
+    t = theme(),
+    drawnFrom = (id) => {
+      const mark = kids(flushMark(t, id, true))[0];
+      return style(mark, "ml");
+    };
+  assert.deepEqual(["blocked", "next"].map(drawnFrom).map(Math.abs), [0, 0], "drawn up to their own edge");
+  assert.ok(["working", "done", "shipped"].every((id) => drawnFrom(id) < 0));
+  assert.equal(new Set(["blocked", "working", "done"].map((id) => style(flushMark(t, id, true), "w"))).size, 1);
+  assert.ok(stateMark(t, "done"));
+  const page = await mod([want(1, "next"), want(2, "working"), want(3, "needs-you")]),
+    card = PAD;
+  for (const name of findAll(page.at("board"), (n) => /^board-name-/.test(n.elementId ?? ""))) {
+    const from = PAD / 2 + style(name, "px");
+    assert.ok(from > card && from <= card + 4, `${from} where a card starts at ${card}`);
+  }
 });
 
 test("one whose session isn't at work waits for its turn, as in the list, once the sidebar has said who is", async () => {
@@ -483,7 +502,7 @@ test("a column that scrolls is cut inside a card, and fades where there's more",
   const { page } = await longOne(),
     { now } = page.it.board.columns.get("requests-next"),
     tops = now.cards.slice(0, 20).reduce((all, card) => [...all, all.at(-1) + now.guess(card)], [0]),
-    cut = tops.findLast((top) => top < now.tall);
+    cut = tops.findLast((top) => top <= now.tall);
   assert.ok(now.tall - cut >= 24, "a line of the next one's title shows");
   assert.ok(
     findAll(page.at("board-column-requests-next-box"), (n) => n.arg?.id === "board-scroll-requests-next-more").length,
@@ -729,7 +748,11 @@ test("a column that empties while you're there keeps its place until you leave",
   assert.deepEqual(columns(page), ["Not started1", "Working1"]);
   page.held.list = [want(1, "working"), want(2, "working")];
   assert.deepEqual(columns(page), ["Not started0", "Working2"]);
-  assert.match(text(page.at("board")), /Nothing here/);
+  const place = page.at("board-empty-requests-next"),
+    card = findAll(page.at("board"), (n) => /^board-row-requests-working-/.test(n.elementId ?? ""))[0];
+  assert.equal(text(place), "Nothing here");
+  assert.ok(card && style(place, "h") >= 60, "as tall as a short card");
+  assert.ok(!place.handlers?.on_click && !place.handlers?.on_hover, "and there's nothing to press");
   page.show("agents");
   page.show("home");
   assert.deepEqual(columns(page), ["Working2"]);
