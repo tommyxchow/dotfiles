@@ -5,7 +5,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { home, machines, settings } from "herdr";
 import { figures, figuresPx } from "./shared/figures.js";
-import { CELL } from "./shared/folded.js";
+import { CELL, PANE_STRIP } from "./shared/folded.js";
 import { railWidth } from "./sidebar.js";
 import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, WORDS_TALL, lookOf, nested, raised } from "./shared/look.js";
 import { windowRoom } from "./shared/place.js";
@@ -30,6 +30,8 @@ export const LINE_PX = 18;
 export const HEADING_TOP = 8,
   HEADING_BOTTOM = 2,
   LIST_END = HEADING_TOP; // Under the last thing in the sidebar.
+// Over the first heading of all, after the part's own pixel: its words are on one line with those in the strip over the pane beside it, by the letters.
+export const FIRST_TOP = (PANE_STRIP - ROW) / 2;
 // Over the line that parts two sections. From the letters over it to the line is as far as from there to the next heading's, since a row has as much
 // room under its words as a heading has over its own, and some more (Tommy, 12/25: "make sure we're all even").
 export const SECTION_END = 6;

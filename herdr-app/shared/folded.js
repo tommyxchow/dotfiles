@@ -14,6 +14,10 @@ export const CELL = 32,
   GROUP = 18;
 // What's left around the panels, with Pane gaps on.
 export const FRAME = 8;
+// The corner of what stands in the frame: the sidebar's panel, each pane and what's laid over one. It's the roundest Herdr makes a pane, so all are one kind.
+export const ROUND = 13;
+// How tall the strip over each pane of a split is there. Its words are on one line with the sidebar's first heading (parts.js, `FIRST_TOP`).
+export const PANE_STRIP = 40;
 export const stacked = (cells) => cells * CELL + (cells - 1) * BETWEEN;
 
 // The blocks of the sidebar that are another height with it folded, by their ids in the layout: the pages, which are in the top

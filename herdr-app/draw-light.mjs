@@ -7,6 +7,7 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { LIGHTS, MIDDLE, REACH, TALL, WIDE, left } from "./shared/light-colors.js";
+import { FRAME, ROUND } from "./shared/folded.js";
 
 const STOPS = 32;
 export function picture([color, strong]) {
@@ -22,10 +23,12 @@ export const pictures = () =>
   );
 
 // The shade around the corner where the first pane begins (window-light.js), in one color, which the window gives it. It bends around the middle that
-// the pane's own corner has, 8 in from its edges, and is whole as far out as the tip of that one.
+// the pane's own corner has, and is whole as far out as the straight ones are.
+const BEND = FRAME + ROUND,
+  WHOLE = ((ROUND + 4) / BEND).toFixed(4).slice(1);
 export const CORNER = {
   name: "light-corner.svg",
-  svg: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><defs><radialGradient id="a" gradientUnits="userSpaceOnUse" cx="16" cy="16" r="16"><stop offset=".7071" stop-color="#000"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs><rect width="16" height="16" fill="url(#a)"/></svg>\n`,
+  svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${BEND}" height="${BEND}" viewBox="0 0 ${BEND} ${BEND}"><defs><radialGradient id="a" gradientUnits="userSpaceOnUse" cx="${BEND}" cy="${BEND}" r="${BEND}"><stop offset="${WHOLE}" stop-color="#000"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs><rect width="${BEND}" height="${BEND}" fill="url(#a)"/></svg>\n`,
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url))

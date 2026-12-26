@@ -20,7 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { CUSTOM } from "./shared/custom.js";
-import { DEFAULT_SIDEBAR_WIDTH, FRAME, PAGES_OPEN, panelId } from "./shared/folded.js";
+import { DEFAULT_SIDEBAR_WIDTH, FRAME, PAGES_OPEN, PANE_STRIP, ROUND, panelId } from "./shared/folded.js";
 import { SERIFS } from "./shared/serifs.js";
 
 // The family name of the Allo files in fonts/allo-tt.
@@ -122,17 +122,19 @@ const joined = (root, tall) => ({
 // makes what was picked before a yes or no (install-mods.sh). Herdr refuses a layout with a choice that changes a part it doesn't have, so
 // one another version has renamed is left as it is.
 const ON = "8";
-// Herdr's gaps have the sidebar's color. Ours have the frame's. Its corners get as round as the gap is wide, since Herdr fills what a corner
-// cuts off with one plain color, where the light can't show (window-light.js), and a small one hides that.
+// Herdr's gaps have the sidebar's color. Ours have the frame's, and its corners are as round as the sidebar's panel beside them.
 const inFrame = (set) =>
   JSON.parse(JSON.stringify(set).replaceAll('"chrome"', '"canvas"'), (key, it) =>
-    key === "radii" ? it.map(() => FRAME) : it,
+    key === "radii" ? it.map(() => ROUND) : it,
   );
 const gapsSwitch = ({ label, set }, main, tall) => {
   const { main: panes, ...nodes } = inFrame(set[ON]),
     on = {
       ...nodes,
-      main: { ...panes, content: { ...panes?.content, pane: { ...panes?.content?.pane, ...CARD } } },
+      main: {
+        ...panes,
+        content: { ...panes?.content, pane: { ...panes?.content?.pane, ...CARD, header: { height: PANE_STRIP } } },
+      },
       ...apart(main.id, tall),
     };
   return {

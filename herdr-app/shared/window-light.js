@@ -7,7 +7,7 @@
 
 import { div, image, svg } from "gpui-kit";
 import { settings } from "herdr";
-import { FRAME } from "./folded.js";
+import { FRAME, ROUND } from "./folded.js";
 import { isDark, mix, contrast } from "./look.js";
 import { across, at as part, box, down, solid } from "./shapes.js";
 import { LIGHTS, LINES, MIDDLE, TALL, WIDE, strengthAt } from "./light-colors.js";
@@ -61,17 +61,13 @@ export const onLight = (t) => mix(t.muted, t.foreground, 0.7);
 
 // A pane stands before the light and shades the last of the gap beside it, down to the frame's plain color. So the light never ends in a hard edge
 // at one: Herdr fills what a pane's round corner leaves, and the frame on its far side, with that one color. That piece's own tip is a little out from
-// the round edge (`TIP`), so the shade is whole that far out on every side, and what's seen of it bends around the corner as the pane does. A shade
+// the round edge, so the shade is whole nearly that far out on every side (`DARK`), and what's seen of it bends around the corner as the pane does. A shade
 // that began at the pane's edge had to have a square corner there (Tommy, 12/25: "a sharp box because of the shadow").
 // `over` is the whole strip over the panes, and `beside` the one at the sidebar's right, from the corner where the two meet down to where the light ends.
-const TIP = FRAME * (Math.SQRT2 - 1), // Its corner is as round as the gap is wide (make-layout.mjs).
-  WHOLE = 1 - TIP / FRAME;
-const shadeCorner = (t) =>
-  svg("mods/tc-docs/light-corner.svg")
-    .absolute()
-    .top(0)
-    .size(2 * FRAME)
-    .text_color(t.canvas);
+const DARK = 4; // A pixel short of the tip, which is 5.4 out: whole all the way there it was a black band around the pane.
+const BEND = FRAME + ROUND, // How far the corner's picture goes: the gap, and as far along the pane as its own corner.
+  WHOLE = 1 - DARK / FRAME;
+const shadeCorner = (t) => svg("mods/tc-docs/light-corner.svg").absolute().top(0).size(BEND).text_color(t.canvas);
 export const shadeOver = (t, wide) =>
   div()
     .relative()
@@ -83,26 +79,26 @@ export const shadeOver = (t, wide) =>
       div()
         .absolute()
         .top(0)
-        .left(FRAME)
-        .w(wide - FRAME)
+        .left(ROUND)
+        .w(wide - ROUND)
         .h(FRAME)
-        .child(solid(box(0, 0, wide - FRAME, FRAME, 0), down(part(t.canvas, 0), t.canvas, 0, WHOLE))),
+        .child(solid(box(0, 0, wide - ROUND, FRAME, 0), down(part(t.canvas, 0), t.canvas, 0, WHOLE))),
     );
 export function shadeBeside(t, y) {
   const at = panesAt(),
-    tall = TALL - at - FRAME;
+    tall = TALL - at - ROUND;
   return div()
     .absolute()
     .top(at - FRAME - y)
     .right(0)
     .w(FRAME)
-    .h(tall + 2 * FRAME)
+    .h(tall + BEND)
     .overflow_hidden()
     .child(shadeCorner(t).left(0))
     .child(
       div()
         .absolute()
-        .top(2 * FRAME)
+        .top(BEND)
         .left(0)
         .w(FRAME)
         .h(tall)

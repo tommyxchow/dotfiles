@@ -23,6 +23,7 @@ import {
   ARROW_PX,
   CARD_PAD,
   DOT_PX,
+  FIRST_TOP,
   GAP,
   HEADING_BOTTOM,
   HEADING_TOP,
@@ -214,12 +215,12 @@ const step = (name, work) => job(name, () => oneRead(work, TIMER));
 const NOTICED = 400; // How soon a picture is read, and one that is up goes once its question was answered.
 const CLEAR = "Nothing needs you";
 // The heading and the room under the last row, or under the heading alone, each with the pixel at the part's end.
-const HEAD_PX = 1 + HEADING_TOP + ROW + HEADING_BOTTOM,
+const HEAD_PX = 1 + FIRST_TOP + ROW + HEADING_BOTTOM,
   END_PX = SECTION_END + 1;
 // How tall an Inbox with nothing in it is.
 const LEAST_PX = HEAD_PX + END_PX;
 // Decided closed: the same heading and room, without the pixels at the part's ends.
-const PAST_PX = HEAD_PX + END_PX - 2;
+const PAST_PX = HEADING_TOP + ROW + HEADING_BOTTOM + SECTION_END;
 // Bolder than the icons around it, since it's the one that says you're done.
 const CHECK = "mods/tc-side/check-bold.svg",
   PENCIL = "mods/tc-side/pencil.svg",
@@ -2415,7 +2416,7 @@ export class Inbox {
       width,
       high: HEAD_PX + (this.past.rows || reads ? this.pastLeast() + (reads ? READS_PX : 0) : END_PX - 1),
       x: SIDES_PX / 2 + ICON / 2 + (this.checkLeads(this.answers()) ? 0 : ICON + GAP + TITLE_PX + 6), // The check's middle, wherever it stands.
-      y: 1 + HEADING_TOP + ROW / 2,
+      y: 1 + FIRST_TOP + ROW / 2,
     };
     this.split.light = LIT;
     const wide = () => div().absolute().left(0).right(0),
@@ -2477,7 +2478,7 @@ export class Inbox {
             })
           : null,
     });
-    return inCard ? el : el.mx(8).mt(HEADING_TOP).mb(HEADING_BOTTOM);
+    return inCard ? el : el.mx(8).mt(FIRST_TOP).mb(HEADING_BOTTOM);
   }
 
   // In the count's place, shorter on a narrow sidebar. `leads` is whether the check is before the name already.

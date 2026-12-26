@@ -6641,7 +6641,9 @@ test("a question's picture stays up for a comment that's still going, and Escape
     docs.height = 900;
     docs.imageOf = () => ({ path: "docs-images/two.png", size: { width: 2000, height: 1000 } });
     docs.aloneTick(cx);
-    docs.render(cx);
+    host.state.layoutOptions = { pane_gaps: true };
+    assert.equal(style(docs.render(cx), "rounded"), 13, "with gaps it has the corner of the pane it's over");
+    host.state.layoutOptions = {};
     docs.answers.busy = 1;
     docs.aloneTick(cx);
     assert.equal(hasUnsent(), true);

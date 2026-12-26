@@ -7,7 +7,7 @@
 import { PathBuilder, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { programMark } from "./program-mark.js";
-import { FRAME } from "./folded.js";
+import { ROUND } from "./folded.js";
 import { GAP_PX, apart } from "./gaps.js";
 import { TEXT, isDark, lookOf, mix } from "./look.js";
 import { GLIDE, LIT, UNLIT, fadedIn, isStill, sprung } from "./motion.js";
@@ -36,9 +36,9 @@ const filled = (fill) => globalThis.window.paint_path(WHOLE, fill).absolute().in
 // What a round corner leaves of its square, for each of the four, since Herdr rounds no gradient and cuts no terminal.
 const K = 0.4477; // How far a curve's handle is from the corner, of a quarter circle.
 const cutOf = (x, y) => {
-  const X = (n) => (x ? FRAME - n : n),
-    Y = (n) => (y ? FRAME - n : n),
-    r = FRAME;
+  const X = (n) => (x ? ROUND - n : n),
+    Y = (n) => (y ? ROUND - n : n),
+    r = ROUND;
   return PathBuilder.fill()
     .move_to(X(0), Y(0))
     .line_to(X(r), Y(0))
@@ -50,7 +50,7 @@ const CUTS = [0, 1].flatMap((x) => [0, 1].map((y) => ({ x, y, path: cutOf(x, y) 
 const cut = (x, y, color) =>
   globalThis.window
     .paint_path(CUTS.find((one) => one.x === x && one.y === y).path, color)
-    .size(FRAME)
+    .size(ROUND)
     .absolute();
 
 const accent = (t) => (isDark(t) ? mix(t.picked, "#ffffff", 0.18) : t.picked);
@@ -88,7 +88,7 @@ const seam = (t, side, on, gap) => {
         [0, 1].map((end) =>
           // The open pane's corner is the far one of the two, seen from here.
           (upright ? cut(side === "left" ? 1 : 0, end, color) : cut(end, side === "top" ? 1 : 0, color))
-            [side](-FRAME)
+            [side](-ROUND)
             [end ? to : from](0),
         ),
       ),
@@ -117,7 +117,7 @@ export function landing(t, { id, to, open, face, zoom, px }) {
   const { solid, wash, edge, line, icon, name } = LANDINGS[LOOK],
     color = accent(t),
     free = apart(),
-    round = free ? FRAME : 0,
+    round = free ? ROUND : 0,
     at = landingBox(to, open, zoom, px),
     ink = t.muted;
   return sprung(

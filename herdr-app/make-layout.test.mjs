@@ -78,7 +78,12 @@ test("with no gaps the sheet is square, fills the window and has a line beside t
     {
       background: "canvas",
       content: {
-        pane: { gap: 8, border: { width: 1, color: "pane_edge" }, focus: { width: 1, color: "pane_edge" } },
+        pane: {
+          gap: 8,
+          border: { width: 1, color: "pane_edge" },
+          focus: { width: 1, color: "pane_edge" },
+          header: { height: 40 },
+        },
       },
     },
     "Herdr's own patch stays, in the frame's color, and no pane has an outline",

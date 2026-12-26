@@ -4,8 +4,9 @@
 
 import { closeOverlay, focused, layout, openOverlay, run, settings, shared } from "herdr";
 import { apart } from "./gaps.js";
+import { FRAME } from "./folded.js";
 import { request, shownPage } from "./pages.js";
-import { findNode } from "./sidebar.js";
+import { findNode, panesAt } from "./sidebar.js";
 
 const none = {
   id: null,
@@ -82,8 +83,8 @@ function openBig(of, left, card, picture) {
   shutPicture(false);
   const zoom = settings().zoom ?? 1,
     { width, height } = windowSize(),
-    top = px("tabs", 46),
-    past = (id) => (apart() ? px(id, 8) : 0), // What's kept clear beside and under the pane,
+    top = apart() ? panesAt() : px("tabs", 46),
+    past = (id) => (apart() ? px(id, FRAME) : 0), // What's kept clear beside and under the pane,
     from = left + (apart() ? 0 : 1); // and the line beside the sidebar.
   // `at` is in the window's own pixels, and the size isn't.
   const id = openOverlay({

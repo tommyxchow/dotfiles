@@ -7,7 +7,7 @@
 
 import { div } from "gpui-kit";
 import { isDark, lookOf } from "./look.js";
-import { FRAME } from "./folded.js";
+import { FRAME, ROUND } from "./folded.js";
 import { COVERS } from "./light-colors.js";
 import { floats, insideOf, panesAt } from "./sidebar.js";
 import { apart } from "./gaps.js";
@@ -15,8 +15,7 @@ import { at as part, box, down, solid } from "./shapes.js";
 import { brightLine, meets, shadeBeside, windowLight } from "./window-light.js";
 import { windowTall } from "./motion.js";
 
-export { FRAME, floats, insideOf };
-export const ROUND = 16;
+export { FRAME, ROUND, floats, insideOf };
 export const onFrame = (narrow) => narrow && apart();
 
 // `y` is where the block starts in the window.

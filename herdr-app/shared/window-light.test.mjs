@@ -10,7 +10,7 @@ const { theme } = await import("herdr"),
   { LOOKS, contrast, dress, mix } = await import("./look.js"),
   { LIGHT, brightLine, lineColor, onLight, sayLight, shadeBeside, shadeOver, windowLight } =
     await import("./window-light.js"),
-  { sidePanel } = await import("./frame.js"),
+  { ROUND, sidePanel } = await import("./frame.js"),
   { div } = await import("gpui-kit"),
   { hear } = await import("./tell.js");
 
@@ -168,6 +168,49 @@ test("with gaps the sidebar's panel begins level with the panes, and the light b
   host.reset();
 });
 
+test("the sidebar's panel, the panes beside it and a picture over one start and end at one height, with one corner and their first words on one line", async () => {
+  const { tcLayout } = await import("../make-layout.mjs"),
+    { main } = await import("../test/herdr-layout.mjs"),
+    { showFile, shutPicture } = await import("./ask-picture.js"),
+    { FIRST_TOP } = await import("../mods/tc-side/parts.js"),
+    from = main();
+  from.children[0].children[0].size = { px: 46 };
+  from.children[1].children[0].size = { px: 46 };
+  from.children[1].children.push({ id: "sheet-right-margin", size: { px: 8 } }, { id: "work-bottom", size: { px: 8 } });
+  from.options.pane_gaps.set[8].main.content.pane.corners = { radii: [11, 11, 11, 11], outside: "chrome" };
+  const layout = tcLayout(from, "0.1.21"),
+    { set } = layout.options.pane_gaps,
+    pane = set.on.main.content.pane;
+  host.reset({ layoutOptions: { pane_gaps: true }, layout });
+  const high = 900,
+    starts = set.on.tabs.size.px,
+    ends = high - 8;
+  // Each corner of a drawn box begins that far from its side.
+  const { paint_path } = globalThis.window,
+    corners = [];
+  globalThis.window.paint_path = (path, fill) => (corners.push(path.calls[0][1]), paint_path(path, fill));
+  // The panel: each of its slices is a part of one box as tall as `h`.
+  const box = findAll(
+    sidePanel(ours("dark"), { y: 0, width: 480 }, div()),
+    (n) => style(n, "top") === -0 && style(n, "left") === 0 && style(n, "h") > 300 && style(n, "w") === 464,
+  )[0];
+  assert.deepEqual([starts, starts + style(box, "h")], [54, ends]);
+  globalThis.window.paint_path = paint_path;
+  showFile({ file: "/a.png" });
+  const [, overlay] = host.ran.findLast(([name]) => name === "openOverlay");
+  assert.deepEqual([overlay.at.y, overlay.at.y + overlay.height], [starts, ends]);
+  shutPicture(false);
+  // The sidebar's letters stand a pixel over the middle of their row, whose first pixel is the part's own.
+  assert.equal(1 + FIRST_TOP + 28 / 2 - 1, pane.header.height / 2);
+  assert.ok(ROUND <= 13, "the most Herdr rounds a pane");
+  assert.deepEqual(new Set(pane.corners.radii), new Set([ROUND]));
+  assert.ok(
+    corners.some(([x, y]) => x === ROUND && y === 0),
+    corners.join(" "),
+  );
+  host.reset();
+});
+
 test("the bright line runs along a box in pieces that meet, and isn't there before the light is", () => {
   const t = ours("dark"),
     draw = (stands) => brightLine(t, { from: 8, to: 472, y: 8, ground: t.canvas, round: 16 }, stands);
@@ -216,12 +259,15 @@ test("the shade around the first pane bends as its corner does, and is whole whe
     return [style(pic, "left"), style(pic, "top"), style(pic, "size")];
   });
   assert.deepEqual(places, [
-    [-8, 0, 16],
-    [0, 0, 16],
+    [-8, 0, 21],
+    [0, 0, 21],
   ]);
   // The straight parts are whole from as far out as the picture's middle part is, or the two would meet in a step.
   for (const drawn of [shadeOver(t, 900), shadeBeside(t, 0)]) {
     const [, whole] = findAll(drawn, (n) => n.kind === "paint_path")[0].arg.stops;
-    assert.ok(Math.abs(16 - whole.position * 8 - 16 * Math.SQRT1_2) < 0.01, `${whole.position}`);
+    assert.ok(
+      Math.abs(21 - whole.position * 8 - 21 * Number(CORNER.svg.match(/offset="(\.\d+)"/)[1])) < 0.01,
+      `${whole.position}`,
+    );
   }
 });

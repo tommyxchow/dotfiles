@@ -2196,7 +2196,7 @@ test("several being worked on have one ring, and it holds still in its row while
   const two = [decided({ id: "41" }), decided({ id: "42", key: "board-42", title: "Which color?" })],
     { cx, side, inbox, later, look } = await sidebarOf(two, { workers: [NAV()] });
   assert.deepEqual(look(), ["picks-on"]);
-  assert.equal(inbox.spins[0].y, 39 + 6 + 6, "under the heading, the 6px over the first pick, and the row's own 6");
+  assert.equal(inbox.spins[0].y, 37 + 6 + 6, "under the heading, the 6px over the first pick, and the row's own 6");
   const [{ y }] = inbox.spins,
     at = (from) => {
       inbox.scroll.y = from;
