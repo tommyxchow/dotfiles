@@ -129,6 +129,15 @@ const columnsOf = (names, across, place = PLACE) =>
   );
 // How many rows a step stands in.
 const deepOf = ({ all, across }) => Math.max(1, Math.ceil(all.length / (across || 1)));
+// How far past the start of its place the first one at a step stands, for what the step is known by. The sign of one that needs you is at its shoulder and is
+// clear of that too. Its room is there with no sign, so nobody moves as one comes.
+const CLEAR = 2;
+function pastIn({ id, all }, wide) {
+  const mark = MARKS[id];
+  if (!mark || mark.isWater || !all.length) return pastOf(id);
+  const sign = Math.floor((wide[0] - TALL) / 2) + signAt(bodyOf(all[0]), true);
+  return Math.max(mark.past, mark.wide + CLEAR - sign);
+}
 const spareIn = (list, room) => room - sum(list.map(({ w }) => w)) - APART * (list.length - 1);
 
 // Everybody on land `room` px wide: { tall, titles, rows, places }, each at its own x and y, and `rows` how far down each piece of land starts. A step's room
@@ -138,15 +147,17 @@ const spareIn = (list, room) => room - sum(list.map(({ w }) => w)) - APART * (li
 export function laidIn(list, room, row, head = 0) {
   const steps = list.map((one) => ({ ...one, names: one.all.map(nameOn) }));
   const step = (one, across, place = PLACE) => {
-    const wide = columnsOf(one.names, across, place);
-    return { ...one, across, wide, w: Math.max(LEAST, textPx(one.name, SMALL), pastOf(one.id) + sum(wide)) };
+    const wide = columnsOf(one.names, across, place),
+      past = pastIn(one, wide);
+    return { ...one, across, wide, past, w: Math.max(LEAST, textPx(one.name, SMALL), past + sum(wide)) };
   };
   const wrapped = (list, first, place) => {
     const lines = [[]],
       free = () => room - (lines.length > 1 ? 0 : first);
     for (const one of list) {
       let across = one.all.length;
-      while (across > 1 && pastOf(one.id) + sum(columnsOf(one.names, across, place)) > free()) across--;
+      const over = (wide) => pastIn(one, wide) + sum(wide) > free();
+      while (across > 1 && over(columnsOf(one.names, across, place))) across--;
       const next = step(one, across, place);
       if (lines.at(-1).length && spareIn([...lines.at(-1), next], free()) < 0) lines.push([]);
       lines.at(-1).push(next);
@@ -222,9 +233,9 @@ function onLine({ tall, titles, rows, places }, list, room, row, head) {
       w = widths[i],
       had = step.wide.map((px) => Math.min(px, w)), // A longer name breaks.
       spare = Math.max(0, w - sum(had)),
-      gets = shared(wantsIn({ ...step, wide: had }), spare - pastOf(id)),
+      gets = shared(wantsIn({ ...step, wide: had }), spare - step.past),
       wide = had.map((px, c) => px + gets[c]),
-      past = Math.min(roomPast(id), spare - sum(gets)), // All of its mark where there's room for that.
+      past = Math.min(Math.max(roomPast(id), step.past), spare - sum(gets)), // All of its mark where there's room for that.
       free = w - past - sum(wide),
       more = across ? Math.max(0, Math.min(STRETCH, Math.floor(free / across))) : 0,
       aside = Math.max(0, Math.floor((free - across * more) / 2)); // So they stand in the middle of what their mark leaves.
