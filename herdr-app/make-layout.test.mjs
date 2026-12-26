@@ -101,7 +101,7 @@ test("the strip over each terminal is ours, the one you're in has no line around
     pane: {
       gap: 1,
       focus: { width: 1, color: "background" },
-      veil: 0.25,
+      veil: 0.12,
       lone: false,
       header: { size: 30, content: { mod: "tc-pane" } },
     },

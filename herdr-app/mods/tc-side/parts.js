@@ -135,6 +135,7 @@ export const noArrow = () =>
 // anywhere in the panel dear (docs/mods.md, "What a drawing costs"). `press` is null for its look alone, with nothing to press. `says` is its name, and `words`
 // what color that has, which both take, or `color` for the icon. One that's closed only since its rows are out of sight isn't `folded`.
 export function headMark(t, id, open, { icon, color = null, words = t.muted, folded = !open, press, says }) {
+  const arrowUp = folded || pressedHead.get(t.motion) === id;
   const layer = (name, shown, color) =>
       div()
         .id(`${id}-${name}`)
@@ -175,11 +176,18 @@ export function headMark(t, id, open, { icon, color = null, words = t.muted, fol
       })
       .child(glyph(open ? CHEVRONS.open : CHEVRONS.closed).text_color(t.foreground));
   return [
-    layer("icon", !folded, color ?? words)
-      .when(!folded && Boolean(press), (el) => el.hover((s) => s.text_color(NO_FILL)))
+    layer("icon", !arrowUp, color ?? words)
+      .when(!arrowUp && Boolean(press), (el) => el.hover((s) => s.text_color(NO_FILL)))
       .child(glyph(icon)),
-    layer("arrow", folded, words)
-      .when(!folded && Boolean(press), (el) => el.hover((s) => s.text_color(words)))
+    layer("arrow", arrowUp, words)
+      .when(!arrowUp && Boolean(press), (el) => el.hover((s) => s.text_color(words)))
+      .when(Boolean(press), (el) =>
+        el.on_hover((on, cx) => {
+          if (on || pressedHead.get(t.motion) !== id) return;
+          pressedHead.delete(t.motion);
+          cx.notify();
+        }),
+      )
       .child(foldArrow(t, id, open)),
     div()
       .relative()
@@ -189,6 +197,10 @@ export function headMark(t, id, open, { icon, color = null, words = t.muted, fol
       .children(press ? [stop()] : []),
   ];
 }
+// The heading pressed last in each view, until the pointer leaves it. Herdr looks at what's pointed at only as the pointer moves, so one that
+// just opened under a pointer that rests would show its icon there and take the arrow away.
+const pressedHead = new WeakMap();
+export const pressHead = (t, id) => pressedHead.set(t.motion, id);
 const STOP_PAST = 4, // Its ring is this far past the arrow, as a button at a row's end is past its icon.
   CHEVRONS = { open: "mods/tc-docs/chevron-down.svg", closed: "mods/tc-docs/chevron-right.svg" };
 // The red dot in a heading, and what it takes of the line with the gap beside it.
@@ -240,7 +252,10 @@ export function heading(
       el
         .map(lights(t, `section-${id}${copy}`))
         .cursor_pointer()
-        .on_click((e, cx) => onClick(cx, e)),
+        .on_click((e, cx) => {
+          if (icon) pressHead(t, `arrow-${id}${copy}`);
+          onClick(cx, e);
+        }),
     )
     .when(closed !== null, (el) =>
       el.relative().children(

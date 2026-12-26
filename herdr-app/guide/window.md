@@ -27,7 +27,7 @@ The light behind the window, the raised sidebar, Pane gaps, panes as cards and t
 - **Everything filled along the window's top is as tall and as high**: the page you're on, the open tab, Files and Changes (`buttonTall`).
 - **Herdr says how tall a block is with no gaps**, whatever Pane gaps makes of it, so where something starts in the window comes from `panesAt` and
   `listsAt` in `shared/sidebar.js`, never from a block's own `size`.
-- **A pane is a card with no outline**, since its shade tells it from the frame, and the ones you aren't in are a quarter fainter: `VEIL` in `make-layout.mjs`, and the same number in `shared/page-bar.js` for the row
+- **A pane is a card with no outline**, since its shade tells it from the frame, and the ones you aren't in are a little fainter (12%, since at 25% light's second gray fell under 4.5 to 1): `VEIL` in `make-layout.mjs`, and the same number in `shared/page-bar.js` for the row
   over a page, which Herdr doesn't fade. `pane_edge` in a theme is the page's own color, but for one so black that its frame can't be darker, where it's a hairline.
 - **A double click on any edge that drags puts it back** (`shared/edges.js`, 12/24): the sidebar to 480 or what a narrow window has room for (`sidebarStart`), the side panel to 368, the panes of that split to equal
   shares, and the line under Spaces to its rows' height. Herdr has no such thing and tells no mod of a press on its own edges, so the row of tabs hears presses and

@@ -226,6 +226,7 @@ test("one press takes every recommended pick, sends nothing, and leaves a pick a
   const { row, cx, sent } = await answerHQ({ shared: { "tc.docs.needs": [], "tc.docs.questions": [other] } });
   for (const id of ["question-row-10", "choice-10-b"]) click(row(id), cx);
   assert.equal(row("recommend-all").tip, "Pick 9A, 1A\nNothing goes out until you press Send");
+  assert.ok(style(row("recommend-all"), "border_color"), "it's a button, and isn't words alone");
   let stopped = 0;
   cx.stop_propagation = () => {
     stopped++;
@@ -9460,7 +9461,13 @@ test("Decided opens what you last answered, with every choice on its own line an
     over = () => cx.after.splice(0).forEach((fn) => fn(cx));
   assert.deepEqual([rows(), arrows()], [[], ["chevron-right.svg"]], "closed until you ask");
   click(row("section-decided"), cx);
-  assert.deepEqual(arrows(), [], "open, its icon is back in the arrow's place");
+  // Herdr says nothing of a pointer that rests, so the one it just opened under keeps its arrow until it leaves.
+  const layer = () => find(row("section-decided"), "arrow-decided-arrow");
+  assert.deepEqual(arrows(), ["chevron-down.svg"]);
+  layer().handlers.on_hover(true, cx);
+  assert.deepEqual(arrows(), ["chevron-down.svg"]);
+  layer().handlers.on_hover(false, cx);
+  assert.deepEqual(arrows(), [], "its icon is back in the arrow's place");
   assert.notEqual(style(find(row("section-decided"), "arrow-decided-arrow").hoverStyle, "text_color"), NO_FILL);
   assert.deepEqual(rows(), [`${doc}#10`, `${doc}#11`, "#7"]);
   const ten = row(`decided-${doc}#10`);

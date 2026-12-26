@@ -90,8 +90,9 @@ const LIGHTS = [15, 19];
 const OPTIONS = ["pane_gaps"];
 
 // The pane you're in is the one at full strength, with the others faded a little: a line around it would lie right beside the lines that are
-// there. With gaps a pane is a card and has no line at all, since its shade tells it from the frame.
-const VEIL = 0.25;
+// there. With gaps a pane is a card and has no line at all, since its shade tells it from the frame. The fade is small enough to read
+// through: at a quarter, light's second gray fell under 4.5 to 1.
+const VEIL = 0.12;
 const NO_FOCUS = { width: 1, color: "background" },
   // Each theme says what color that edge is: the page's own, or a hairline in a theme so black that its frame can't be darker (bearded.mjs).
   EDGE = { width: 1, color: "pane_edge" },

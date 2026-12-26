@@ -143,7 +143,7 @@ const PIN_SLIP = 1;
 // A slide of tabs that hasn't begun by now has lost its timer.
 const LATE_MS = 1000;
 
-const VEIL = 0.25; // make-layout.mjs has the same.
+const VEIL = 0.12; // make-layout.mjs has the same.
 /** @import { MenuRow } from "./menu.js" */
 export class PageBar {
   constructor(cx) {
