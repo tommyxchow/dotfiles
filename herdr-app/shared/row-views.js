@@ -68,8 +68,11 @@ export function onView(cx) {
       open_url: (url) => cx.open_url(url),
       write_to_clipboard: (text) => cx.write_to_clipboard(text),
       read_from_clipboard: () => cx.read_from_clipboard(),
-      timer: { after: (ms, then) => cx.timer.after(ms, () => run(then)) },
-      spawn: (task) => cx.spawn((cx) => task(as(cx, () => run(() => {})))),
+      // Herdr gives both to the view that's running, which is the row or the card that was pressed, and ends them without a word as that
+      // closes. So they're no view's (2026-12-25: an answer sent from a card never went, nor did any after it). Such a one still ends with
+      // the page it's in or a reload, as it was seen to in a window. Naming the view itself fails: it can't own a task from another's turn.
+      timer: { after: (ms, then, how) => cx.timer.after(ms, () => run(then), { owner: null, ...how }) },
+      spawn: (task, how) => cx.spawn((cx) => task(as(cx, () => run(() => {}))), { owner: null, ...how }),
     });
     const own = as(cx, () => {}); // It's drawn after each press anyway, and a quiet one has nothing to show.
     for (;;) {

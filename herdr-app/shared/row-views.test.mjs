@@ -156,6 +156,22 @@ test("a row past those in sight leaves its room until its view is there, and one
   assert.equal(text(draw()), "abcde");
 });
 
+test("what a press puts off is no view's, so it goes on once the row or the card that was pressed has closed", async () => {
+  const owners = [],
+    task = {
+      notify() {},
+      spawn: (_fn, how) => owners.push(how?.owner),
+      timer: { after: (_ms, _fn, how) => owners.push(how?.owner) },
+    },
+    press = onView({ spawn: (fn) => fn(task) });
+  press((cx) => {
+    cx.spawn(() => {});
+    cx.timer.after(1, () => {});
+  });
+  for (let i = 0; i < 4; i++) await null;
+  assert.deepEqual(owners, [null, null]);
+});
+
 test("what a press on the view puts off is run on the view too, and drawn", async () => {
   // As in Herdr: a timer started in a task redraws nothing by its own `cx`.
   const timers = [],
