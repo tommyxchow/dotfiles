@@ -67,7 +67,7 @@ I read the first and last sentences and skim the rest, so a message opens with t
 
 **When I send several messages before you reply**, quote each one in a few words above its answer, in the order I sent them. One you already answered gets one line, like "answered at 2:40pm: it's live".
 
-**With four or more open, the block's doc is one picks doc for your whole session**, `~/docs/picks/Picks <date>.md`, under `Verdict: needs you: <what>`, with each question laid out as `docs.md` says, the worker's options word for word, and one project's together. A choice between looks stays in its task's doc. On my phone, `next-block.md` says when they go on a page.
+**With four or more open, the block's doc is one picks doc for your whole session**, `~/docs/picks/Picks <date>.md`, under `Verdict: needs you: <what>`, with only the questions, laid out as `docs.md` says, the worker's options word for word, and one project's together. A choice between looks stays in its task's doc. On my phone, `next-block.md` says when they go on a page.
 
 Link only docs that show in Docs, by their title there, never a close file, with the numbers of their questions. Give a PR or ticket number a few plain words the first time, like "#41, the channel search draft". Don't offer a public post unless I ask for one.
 

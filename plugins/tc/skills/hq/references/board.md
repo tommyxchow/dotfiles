@@ -19,7 +19,7 @@ The other sections:
 
 What went live, what I picked, and what went wrong aren't board lines: the activity log keeps those, and `activity <date>` prints a day of it. Closes, pushes, and answers I send from Docs or the sidebar log themselves, so once you've told me something is live, delete its line. An answer I type here by its number, like `7a`, logs itself too. When I answer a numbered question in other words, mark it before you touch its doc or line, with `activity answer 7a`, or `activity answer 7 --note "<my words>"` when I sent it back with no pick. Log anything else I decide in this chat yourself: `activity add decided "<one plain sentence>" --more "<what it beat, and why>" --by <the worker it's for>`.
 
-**Write the day in a few words for the top of Activity**, when a close says it's missing or behind, and once more at the day's end: `activity summary "<what's different now>" --next "<what's coming>" --you "<what needs me>"`, each one line in words I'd use, about what I'd notice. Its first sentence is the day's headline, so give that to the biggest change. The last one stands, and a past day keeps only its first line.
+**Write your part of Today, the one doc I catch up from**, when a close says it's missing or behind, and once more at the day's end, with `activity today -`, which takes a `**TL;DR**` list, `## Worth trying now`, `## When you have a few minutes` and `## What I'd do tomorrow`, in words I'd use, about what I'd notice. The rest fills itself in. Its first line tops Activity too, so give that to the biggest change.
 
 When I ask for something you can't finish this turn, like a follow-up or a check, write it on the board before you reply, since a compaction can drop an ask kept only in conversation. The board holds state, not rules: a rule I give that no file holds yet gets one line at the top until it is saved to one.
 
@@ -29,7 +29,7 @@ What I ask for goes on Home too, under "Your requests", since I forget. Write ea
 
 Your first message to me in a day, or the recap when I was away, also lists once, in a line each, what has waited on me for over a day: work I was asked for, something to run, or an offer you made. Look through every section, Parked and Reminders too, and any notes file the board keeps later or offered things in. Open numbered questions are already in the Next block. A line that waits on me says since when, before its last ` · me`, like `· since 12/22 · me`, an offer gets its line the turn you make it, and `Waits listed 12/24` at the board's top keeps a fresh HQ from listing them again. When your session began on an earlier day, the same message says a fresh `/hq` is due.
 
-When I say "upstream", that same reply brings every upstream reminder on the board and in those notes, whatever else it answers.
+When I say "upstream", that same reply brings every upstream reminder on the board and in those notes.
 
 ## Rewriting it
 
