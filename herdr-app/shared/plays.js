@@ -1,4 +1,4 @@
-// An animal's own move, played once as the card of its row comes up (hover-card.js): on the row, and on the larger one in the card. Off the hills there's
+// An animal's own move, played once as the card of its row comes up (hover-card.js): on the row and in the card. Off the hills there's
 // no clock to keep, so this is a timer from one drawing to the next that differs. It's there only while a move plays, and with the last one it's gone.
 //
 // A row says in its draw which move it has (`frame`), and hears which drawing of it to show, or null for how it is at rest. The pointer that leaves
@@ -7,17 +7,17 @@
 // Herdr shows nothing for a drawing it still has to read, so the first step has all of them read, out of sight, while the animal stands as it did. And
 // it ends the timers of a view that goes, without a word, so a step that's long overdue is one that will never come.
 //
-// To change it: SIZE is how large the animal in a card is, and STIRS what one asleep does.
+// To change it: STIRS is what one asleep does.
 
 import { div } from "gpui-kit";
 import { MOVES, drawingsOf, frameOf } from "./animal-moves.js";
 import { animal, smallAnimal } from "./animals.js";
-import { asleep, poseOf, reaches, zs } from "./figure.js";
-import { holiday } from "./holidays.js";
-import { ICON, lookOf } from "./look.js";
+import { appIcon } from "./app-icon.js";
+import { asleep } from "./figure.js";
+import { ICON } from "./look.js";
 import { isStill } from "./motion.js";
 import { hushed } from "./quiet.js";
-import { HQ_WEARS, THINGS, isDrawn } from "./worn.js";
+import { HQ_WEARS, isDrawn } from "./worn.js";
 
 const RESTS = 600; // As long as the pointer rests before a card opens, for one with none.
 const READS = 140, // As long as a step of the hills' clock.
@@ -129,38 +129,11 @@ export function rowIcon(icon, wears, sleeps, moving) {
 // The drawings a move still has to have read, for what draws the animal.
 export const unseen = (wears, frame, size, today = null) =>
   (frame?.next ?? []).map((as) => animal(wears, as, size, today).absolute().opacity(0));
-const ownSize = (wears) => (wears === HQ_WEARS ? 36 : 30);
-
-// The same animal in the card that opens there, as large as on Home and as it stands, lies or sleeps now. Null for one that's none, whose card has its icon.
-const FEET = 5 / 6, // How far down its square they are.
-  WIDE = { 30: 34, 36: 48 }, // What it takes of the line, with the tail that's past its square.
-  IN = { 30: 2, 36: 6 };
-export function cardFigure(t, { wears, state, since = null, shippedAt = null }, moving) {
-  if (!isDrawn(wears)) return null;
-  const hq = wears === HQ_WEARS,
-    of = { hq, state, since, finished: shippedAt ? { at: shippedAt } : null },
-    sleeps = !hq && asleep(of),
-    frame = moving(moveOf(wears, sleeps)),
-    size = ownSize(wears),
-    today = holiday(),
-    // As much as the tallest of them, or what's under it would move from one card to the next.
-    over = Math.max(
-      0,
-      ...(hq ? [wears] : THINGS).map((one) => Math.ceil(reaches({ app: null, wears: one }, size, today))),
-    );
-  return div()
-    .relative()
-    .w(WIDE[size])
-    .h(over + size * FEET)
-    .flex_none()
-    .child(
-      div()
-        .absolute()
-        .left(IN[size])
-        .top(over - (frame ? 2 * frame.up : 0))
-        .size(size)
-        .child(animal(wears, frame?.as ?? poseOf(of), size, today))
-        .children(sleeps && !frame?.as ? zs(size, today, lookOf(t).faint) : [])
-        .children(unseen(wears, frame, size, today)),
-    );
-}
+// The icon of one agent as `dressedAs` gives it, in its row and at the top of its card. `is` is how it stands: { state, since, shippedAt }.
+export const agentIcon = (t, program, { state, since = null, shippedAt = null }, moving) =>
+  rowIcon(
+    appIcon(program, ICON, t),
+    program?.wears,
+    program?.wears !== HQ_WEARS && asleep({ state, since, finished: shippedAt ? { at: shippedAt } : null }),
+    moving,
+  );

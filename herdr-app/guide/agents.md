@@ -64,9 +64,9 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
 - **How an animal is drawn** is in `shared/animals.js`, from its drawings in `tc-docs`: `animal-lion-14.svg` beside a name, and `stands`, `naps`,
   `peeks`, `looks`, `calls`, `ghost` and the frames of its move for Home. Each is told by its outline and one part drawn larger than life, like a mane or a horn, since that's
   all that's left of it at 14. One of the sea has its patch of water or its floe in every drawing, so it never stands on grass. `program-mark.test.mjs` holds them to whole pixels, an edge that shows on a dark and a light window, no two alike, and no color near a state's. `town.test.mjs` holds the miniatures to standing out from the grass of every hour and season, which the thin dark edge around each is for.
-- **Resting on an agent has its animal do its move once**, on the row and on the larger one in the card that opens (`shared/plays.js`). The row's `HoverCards` starts it as the card
+- **Resting on an agent has its animal do its move once**, on the row and in the card that opens (`shared/plays.js`), where it is the same small one on the name's line, so every line of a card starts at one edge. The row's `HoverCards` starts it as the card
   comes up, and with one up already only where the pointer rests as long as for a first card. There's a timer only while it plays, one draw of that row for each drawing that
-  differs. A new kind of row says which move it has with `rowIcon` and `cards.moving(id)`, and a card with `cardFigure`. One asleep only opens an eye, and with less motion asked for none moves.
+  differs. A new kind of row says which move it has with `agentIcon` and `cards.moving(id)`, and so does its card. One asleep only opens an eye, and with less motion asked for none moves.
 
 ## What it's for, its doc and its session
 

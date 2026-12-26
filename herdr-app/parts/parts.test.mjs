@@ -95,7 +95,7 @@ const NOT_ALONE = {
   flare: "there only as something that failed comes in",
   keyStop: "over a cloud row's steps, only with the keyboard on it",
   Plays: "it draws nothing itself: it says which drawing of a move an animal is in",
-  rowIcon: "an animal in the middle of its move beside its name, which is there only while you rest on the row",
+  rowIcon: "what `agentIcon` draws in the middle of a move, which is there only while you rest on the row",
   failSign: "before the words of what failed, which A push that failed and A list with none have",
 };
 // One that only puts others together: it takes the theme first and gives back one of ours.

@@ -3,12 +3,10 @@
 
 import { svg } from "gpui-kit";
 import { agentCard, goalOf } from "./agent-card.js";
-import { asleep } from "./figure.js";
 import { clock, day, dayAt, duration } from "./format.js";
 import { HARNESSES } from "./harness.js";
 import { ICON } from "./look.js";
-import { cardFigure, rowIcon } from "./plays.js";
-import { programMark } from "./program-mark.js";
+import { agentIcon } from "./plays.js";
 import { sinceSaid, stepsOf } from "./steps.js";
 import { bare } from "./titles.js";
 import { dressedAs, namesOf } from "./who.js";
@@ -73,13 +71,12 @@ const sharesOf = (row) =>
 // `moving` is where in its move it is (plays.js).
 export const cloudMark = (t, row, moving = (_move) => null) => {
   if (row.other) return svg(CLOUD_ICON).size(ICON).flex_none().text_color(t.muted);
-  const its = dressedAs(HARNESSES.claude, row.id);
-  return rowIcon(programMark(its, ICON), its.wears, asleep(restOf(row)), moving);
+  return agentIcon(t, dressedAs(HARNESSES.claude, row.id), restOf(row), moving);
 };
 // `since` is of what was last seen, so it's only how long it rests where that's still so: one nobody knows of isn't asleep.
 const restOf = (row) => {
   const state = standsNow(row) ?? "idle";
-  return { state, since: isIdle(row) ? (row.since ?? null) : null, finished: null };
+  return { state, since: isIdle(row) ? (row.since ?? null) : null };
 };
 
 // How it stands and who says so, itself or an open session that looked, as the line under the card's title.
@@ -113,10 +110,7 @@ export function cloudCard(t, row, now = Date.now(), moving = (_move) => null) {
   return agentCard(t, {
     id,
     name,
-    icon: cloudMark(t, row),
-    figure: row.other
-      ? null
-      : cardFigure(t, { ...restOf(row), wears: dressedAs(HARNESSES.claude, row.id).wears }, moving),
+    icon: cloudMark(t, row, moving),
     state: standsNow(row, now) ?? "idle",
     when: sawOf(row, now),
     task: goal || null,

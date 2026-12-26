@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findAll, loadMod, style } from "../test/fake-host.mjs";
+import { findAll, host, kids, loadMod, style, theme } from "../test/fake-host.mjs";
 
 const { div } = await import("gpui-kit"),
-  { Plays, cardFigure, rowIcon } = await loadMod("../shared/plays.js"),
+  { Plays, agentIcon, rowIcon } = await loadMod("../shared/plays.js"),
   { MOVES, stillOf } = await loadMod("../shared/animal-moves.js"),
   { HoverCards } = await loadMod("../shared/hover-card.js"),
   { setStill } = await import("./motion.js"),
@@ -220,8 +220,6 @@ test("its drawings are all read, out of sight, before the first of them shows", 
   const row = rowIcon(icon, "horse", false, moving);
   assert.deepEqual(unseen(row).sort(), all.toSorted());
   assert.ok(findAll(row, (n) => n === icon).length, "while its icon stays");
-  const card = cardFigure(t, { wears: "horse", state: "working", since: Date.now() }, moving);
-  assert.deepEqual(unseen(card).sort(), all.toSorted());
   waits.shift()(cx);
   assert.deepEqual(unseen(rowIcon(icon, "horse", false, moving)), []);
 });
@@ -296,26 +294,60 @@ test("in a row the animal is as large beside its name as it was, and asleep it s
   assert.equal(style(rowIcon(div(), "dragon", false, at("right")), "size"), 14);
 });
 
-test("a card has the animal as it is now, its move as that plays, and an eye that opens where it sleeps", () => {
-  const asked = [],
-    card = (of, as = null) =>
-      screenOf(
-        cardFigure(t, of, (move) => {
-          asked.push(move);
-          return as && { as, on: 0, up: 0 };
-        }),
-      ),
-    now = Date.now();
-  assert.match(card({ wears: "dog", state: "working", since: now }), /animal-dog-digs/);
+test("the same icon leads an agent's row and its card, with its move in it, and HQ never sleeps", () => {
+  const claude = { icon: "icons/claude.svg", name: "Claude Code" },
+    asked = [],
+    moving = (move) => {
+      asked.push(move);
+      return null;
+    },
+    icon = (wears, is) => agentIcon(t, { ...claude, wears }, is, moving),
+    hours = Date.now() - 3_600_000;
+  assert.match(screenOf(icon("dog", { state: "working", since: hours })), /animal-dog-14/);
   assert.deepEqual(asked.at(-1), MOVES.dog);
-  assert.match(card({ wears: "dog", state: "working", since: now }, "scoops"), /animal-dog-scoops/);
-  assert.match(card({ wears: "dog", state: "blocked", since: now }), /animal-dog-calls/);
-  assert.match(card({ wears: "dog", state: "idle", since: now - 3_600_000 }), /animal-dog-naps/);
-  assert.deepEqual(new Set(asked.at(-1).goes), new Set(["peeks"]));
-  assert.match(card({ wears: "dragon", state: "idle", since: now - 3_600_000 }), /animal-dragon-stands/);
+  icon("dog", { state: "idle", since: hours });
+  assert.deepEqual(new Set(asked.at(-1).goes), new Set(["peeks"]), "one asleep only opens an eye");
+  icon("dog", { state: "shipped", since: hours, shippedAt: Date.now() - 1000 });
+  assert.deepEqual(asked.at(-1), MOVES.dog, "it went live only now");
+  icon("dragon", { state: "idle", since: hours });
   assert.deepEqual(asked.at(-1), MOVES.dragon);
+  assert.match(screenOf(icon(null, { state: "working" })), /claude/);
+  assert.equal(asked.at(-1), null);
   assert.equal(
-    cardFigure(t, { wears: null, state: "working" }, () => null),
+    agentIcon(t, null, { state: "working" }, () => null),
     null,
   );
+});
+
+// Tommy, 12/26: "New animal on the tooltip now looks kind of too big ... I did like that gutter we had before".
+test("on a card the animal is the small icon on its name's line, and every line under that starts where the name does", async () => {
+  const { COLUMN, cardFacts, cardHead } = await loadMod("../shared/agent-card.js"),
+    { ICON } = await loadMod("../shared/look.js"),
+    app = { icon: "icons/claude.svg", name: "Claude Code", agent: true };
+  for (const [wears, state] of [
+    ["dog", "working"],
+    ["dog", "blocked"],
+    ["dragon", "done"],
+  ])
+    for (const as of [null, stillOf(wears)]) {
+      host.reset({
+        shared: { "tc.side.worn": wears === "dragon" ? {} : { t9: wears } },
+        terminals:
+          wears === "dragon" ? [{ address: "t9", state: "live", labels: { "tc.agent": "hq" }, program: app }] : [],
+      });
+      const facts = cardFacts(
+          t,
+          { address: "t9", name: "nav-flicker", app, state, since: 1, task: "One, two\nand three lines" },
+          null,
+          () => as && { as, on: 0, up: 0, next: [] },
+        ),
+        [name, ...under] = kids(cardHead(theme(), { ...facts, note: "in shop" }));
+      assert.equal(style(facts.icon, "size"), ICON, wears);
+      assert.match(screenOf(facts.icon), new RegExp(`animal-${wears}`));
+      assert.equal(kids(kids(name)[0])[0], facts.icon);
+      assert.deepEqual(
+        under.map((line) => style(line, "pl")),
+        [COLUMN, COLUMN, COLUMN],
+      );
+    }
 });

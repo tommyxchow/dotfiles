@@ -66,7 +66,7 @@ import { linkTip } from "./shared/link-says.js";
 import { credit, joint, kindIcon, linkRow, linkTo, sinceLine, story } from "./shared/activity-view.js";
 import { KINDS } from "./shared/activity.js";
 import { agentCard, cardMeter, stands } from "./shared/agent-card.js";
-import { cardFigure } from "./shared/plays.js";
+import { agentIcon } from "./shared/plays.js";
 import { fullBar } from "./shared/full-bar.js";
 import { SPENT, spentLine } from "./shared/spent.js";
 import { harnessIcon } from "./shared/app-icon.js";
@@ -1684,7 +1684,7 @@ const WORKERS = {
               agentCard(t, { id: state, name: "nav-flicker", icon: picture(CLAUDE), state, when, task: AGENT.task }),
             ),
           ]),
-          // Its animal as large as on Home, still here, as it is before and after its move.
+          // Its animal, still here, as it is before and after its move.
           ...[
             ["At work, with its animal", "working", "panda", 0],
             ["Needs you", "blocked", "wolf", 0],
@@ -1697,8 +1697,7 @@ const WORKERS = {
               agentCard(t, {
                 id: `with-${wears}`,
                 name: wears === "dragon" ? "hq" : "nav-flicker",
-                icon: picture(CLAUDE),
-                figure: cardFigure(t, { wears, state, since: Date.now() - ago }, () => null),
+                icon: agentIcon(t, { ...CLAUDE, wears }, { state, since: Date.now() - ago }, () => null),
                 ...stands(state, { since: Date.now() - ago }),
                 state,
                 task: wears === "dragon" ? null : AGENT.task,

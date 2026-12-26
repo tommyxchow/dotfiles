@@ -108,8 +108,7 @@ import { failureFoot } from "./shared/failure-view.js";
 import { COLUMN, agentCard } from "./shared/agent-card.js";
 import { called } from "./shared/hq.js";
 import { appIcon } from "./shared/app-icon.js";
-import { asleep } from "./shared/figure.js";
-import { cardFigure, rowIcon } from "./shared/plays.js";
+import { agentIcon } from "./shared/plays.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
 import { ROW_PX, STEPS_H, endPx, isShipped, markFrom, rowEnd, rowRing, whereIn } from "./shared/steps-view.js";
 import { asksFor, partOf } from "./shared/stalls.js";
@@ -925,10 +924,10 @@ export class AgentList {
           since: this.began(k.address),
           worked: this.changed[k.address]?.worked ?? null,
           quiet: status === "working" ? this.progress.says(k.address) : "",
-          icon: appIcon(dressedAs(k.program, k.address), ICON, t),
-          figure: cardFigure(
+          icon: agentIcon(
             t,
-            { wears: dressedAs(k.program, k.address)?.wears, state: status, since: this.began(k.address) },
+            dressedAs(k.program, k.address),
+            { state: status, since: this.began(k.address) },
             this.cards.moving(id),
           ),
           opened: this.cards.openingOf(id),
@@ -1289,10 +1288,10 @@ export class AgentList {
     const lead = this.isHq(a),
       look = lookOf(t);
     const its = dressedAs(a.program, a.address),
-      pic = rowIcon(
-        appIcon(its, ICON, t, t.foreground),
-        its?.wears,
-        !lead && asleep({ state: a.status, since: this.began(a.address), finished: null }),
+      pic = agentIcon(
+        t,
+        its,
+        { state: a.status, since: this.began(a.address) },
         this.cards.moving(`agent-${a.address}`),
       );
     const full = byPriority || a.pinned || lead;
