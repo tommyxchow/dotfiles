@@ -279,3 +279,14 @@ test("the last day's name is under its own column, however narrow that is", asyn
     middle = style(today, "left") + textPx("Today", 12) / 2;
   assert.ok(Math.abs(middle - (slots[27].x + slots[27].w / 2)) <= 2, `${middle}`);
 });
+
+test("in a room too narrow for its names, a list of bars still ends where the room does", async () => {
+  const { barRows } = await charts(),
+    rows = [{ name: "Invoice export", says: "$455", parts: [{ value: 40, color: "#808080" }] }];
+  for (const room of [218, 300, 500]) {
+    const [name, bar, value] = kids(kids(barRows(t, "bars", { room, label: 140, value: 62, most: 40, rows }))[0]),
+      px = [name, bar, value].map((one) => style(one, "w"));
+    assert.equal(px[0] + px[1] + px[2] + 20, room, `at ${room}`);
+    assert.ok(px[1] >= 40, `a bar of ${px[1]} at ${room}`);
+  }
+});

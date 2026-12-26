@@ -1346,6 +1346,7 @@ test("under fewer cards than the headline counts, a line says how many are in yo
   assert.match(text(page.draw()), /2things need you/);
   assert.equal(cardsOf(page), "1");
   assert.equal(text(page.at("needs-requests")), "1 more in your requests");
+  assert.equal(page.it.skeleton.sizes.get("needs")().rows[0].more, true, "and its loading bars have it");
   page.click("needs-requests");
   assert.deepEqual(said().at(-1), ["tc-docs.request=2"]);
   const all = await look([question("1")], { carded: [1, 2] });
@@ -1621,6 +1622,25 @@ test("each repo has its week's commits and how its last push ended, which opens 
   page.click("repo-app");
   assert.deepEqual(page.opened, ["https://github.com/x/app/actions/runs/1"]);
   assert.equal(page.at("repo-site").handlers.on_click, undefined, "one with no run known opens nothing");
+});
+
+test("in a narrow pane a closed card has only its question, and the rest is on hover", async () => {
+  const items = [question("1"), question("2", { title: "Which day goes on it?", doc: "Invoices" })],
+    ends = async (width) => {
+      const page = await mod({ ...shared(asks(items), work()), width });
+      return text(findAll(page.draw(), (n) => /question 2.*-best$/.test(n.elementId ?? ""))[0]);
+    };
+  assert.equal(await ends(900), "Invoices");
+  assert.equal(await ends(300), "");
+});
+
+test("what stands beside a headline is on the line its letters stand on", async () => {
+  const { onHeadline } = await loadMod("tc-docs/home-parts.js"),
+    { div } = await import("gpui-kit"),
+    up = (headline, size, tall) => style(onHeadline(div(), headline, size, tall), "bottom");
+  // 30px letters stand 10.8 under the middle of 36, so 7.2 from its end, and 14px ones 5.46 from the end of 21.
+  assert.ok(Math.abs(up(30, 14, 21) - (7.2 - 5.46)) < 1e-9);
+  assert.equal(up(14, 14, 16.8), 0, "as big as it, it stays where it is");
 });
 
 test("how the agents stand goes under the page's name and its switch where the three don't fit on one line", async () => {

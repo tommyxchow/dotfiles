@@ -27,7 +27,7 @@ import { Pictures } from "./home-pictures.js";
 import { QuestionPictures } from "./question-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
 import { LEAVING, SETTLES, agentsLine, needs, headlineOf } from "./home-needs.js";
-import { awayButton, HIDDEN } from "./home-parts.js";
+import { HIDDEN, awayButton, onHeadline } from "./home-parts.js";
 import { repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
 import { HomeSkeleton, isLate } from "./home-skeleton.js";
@@ -926,7 +926,16 @@ export class HomePage {
       across = () => h_flex().gap(24).items_center().justify_between();
     // Where the three don't fit on one line the words go under the other two, as wide as the page, and in a pane too narrow for those the switch is last.
     const head = beside
-      ? across().child(h_flex().items_baseline().gap(18).min_w(0).child(name).children(says)).children(pick)
+      ? across()
+          .child(
+            h_flex()
+              .items_baseline()
+              .gap(18)
+              .min_w(0)
+              .child(name)
+              .children(says.map((el) => onHeadline(el, at.headline))),
+          )
+          .children(pick)
       : both <= room
         ? v_flex().gap(4).child(across().child(name).children(pick)).children(says)
         : v_flex().gap(12).items_start().child(v_flex().gap(4).min_w(0).child(name).children(says)).children(pick);
