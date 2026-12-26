@@ -102,7 +102,9 @@ export function wordLines(text, size, room, most) {
 function inLines(text, size, room, most) {
   const out = [];
   for (let left = text; left && out.length < most;) {
-    const { first, rest } = twoLines(left, size, room);
+    const evened = twoLines(left, size, room),
+      // Past the first line, the last one gets its second word only where that leaves at least half of the one before.
+      { first, rest } = out.length && wide(evened.first, size) < room / 2 ? split(left, size, room, 0) : evened;
     out.push(first);
     left = rest;
     if (!left || out.length < most) continue;

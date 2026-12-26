@@ -73,3 +73,11 @@ test("the same words asked for at another room or size aren't given the first an
   assert.ok(at(20, 200) > at(13, 200));
   assert.ok(at(13, 100) > at(13, 200), "and the first still has its own");
 });
+
+test("a line in the middle isn't left nearly empty so the last has two words", () => {
+  assert.deepEqual(wordLines("Reading how each country rounds", 12, 90, 4), ["Reading how", "each country", "rounds"]);
+  assert.deepEqual(wordLines("A second reader goes over the ranking", 12, 100, 4).slice(-2), [
+    "goes over",
+    "the ranking",
+  ]);
+});
