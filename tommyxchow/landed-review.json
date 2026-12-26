@@ -1,1 +1,1 @@
-{"at":1798293240291,"step":"shipped","since":1798293240291,"done":["plan","review"],"waits":false,"says":"the read of what went live is done, and what it found is in the closing message"}
+{"at":1798304304944,"step":"review","since":1798304304944,"done":["plan"],"waits":false,"says":"reading the changes that went live"}
