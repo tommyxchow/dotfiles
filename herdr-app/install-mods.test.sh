@@ -383,5 +383,49 @@ case "$said" in *"  WRITE to "*"/app/themes"*) ;; *) echo "FAIL  the Bearded the
 printf 'process.exit(1);\n' > "$stand_in"
 said="$(set -e; run)" && case "$said" in *"  WARN  the Bearded themes weren't made"*) ;; *) false ;; esac || { echo "FAIL  an install goes on without them, and warns; got: $said"; failed=1; }
 
+# Herdr's Atom One Dark, which it writes back at each start unless the file is somebody else's.
+atom="$HERDR_APP_DIR/themes/atom-one-dark.json" picks="$HERDR_APP_DIR/layouts/.state/tc.json"
+mkdir -p "$HERDR_APP_DIR/layouts/.state"
+herdrs_atom() {
+  cat <<'EOF'
+{
+  "background": "#21252b",
+  "foreground": "#abb2bf",
+  "selection": "#323844",
+  "cursor": "#abb2bf",
+  "ansi": [
+    "#454c59", "#e06c75", "#98c379", "#e5c07b", "#61afef", "#c678dd", "#56b6c2", "#abb2bf",
+    "#767676", "#e06c75", "#98c379", "#e5c07b", "#61afef", "#c678dd", "#56b6c2", "#abb2bf"
+  ]
+}
+EOF
+}
+# $1 is what the file is, $2 what Herdr has on, $3 whether it's hidden after an install, and $4 what that means.
+atom_after() {
+  local was hidden=no
+  "$1" > "$atom"
+  was="$(cksum < "$atom")"
+  printf '{ "theme": { "light": "tidy-light", "dark": "%s" } }\n' "$2" > "$picks"
+  said="$(set -e; run)" || said="the install stopped: $said"
+  ! grep -q '"background"' "$atom" && hidden=yes
+  if [ "$hidden" != "$3" ] || { [ "$3" = no ] && [ "$(cksum < "$atom")" != "$was" ]; }; then
+    echo "FAIL  $4; got: $(cat "$atom") $said"
+    failed=1
+  fi
+}
+windows_atom() { herdrs_atom | sed "s/\$/$(printf '\r')/"; }
+edited_atom() { herdrs_atom | sed 's/#21252b/#000000/'; }
+atom_after herdrs_atom tidy-dark yes "Herdr's own Atom One Dark is hidden"
+case "$said" in *"  HIDE  $atom"*) ;; *) echo "FAIL  and the install says so; got: $said"; failed=1 ;; esac
+said="$(run)"
+case "$said" in *"  HIDE  "*) echo "FAIL  once is enough; got: $said"; failed=1 ;; esac
+atom_after windows_atom tidy-dark yes "one with Windows line endings is Herdr's too"
+atom_after edited_atom tidy-dark no "one you edited stays as it is"
+atom_after herdrs_atom atom-one-dark no "one that's on stays, or Herdr wouldn't open the layout"
+case "$said" in *"  NOTE  Herdr's Atom One Dark is still offered"*) ;; *) echo "FAIL  and the install says why; got: $said"; failed=1 ;; esac
+rm -f "$atom"
+run >/dev/null
+if [ -e "$atom" ]; then echo "FAIL  with no such file none is made"; failed=1; fi
+
 [ "$failed" = 0 ] && echo "ok"
 exit "$failed"

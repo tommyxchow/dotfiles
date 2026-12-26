@@ -275,6 +275,31 @@ fonts/SourceSerif4-Italic.ttf 368025399
 fonts/SourceSerif4-BoldItalic.ttf 2589954389
 themes/flexoki-dark.json 4081657417 1916941499 2289847291 377687208 1579376970 923435329 1149315919
 themes/flexoki-light.json 1569632043 3919537162 1107047421 2618492813 213507001 278398452 4227824129 3520637226"
+# The checksums of Atom One Dark as Herdr writes it, without Windows line endings: 0.1.21's.
+HERDRS_ATOM="748029086"
+# Takes Herdr's Atom One Dark off every list of themes, since our panels don't support it (2026-12-25). Herdr writes the file back at each start
+# but leaves one that isn't its own alone, so what's put there stays, and holds no theme. One you edited stays yours. So does one that a layout or
+# your settings name: Herdr doesn't open a layout whose theme can't be read. It can go once Herdr brings no such file, or can leave a theme out itself.
+hide_herdr_atom_theme() {
+  local name=atom-one-dark file found
+  local target="$HERDR_APP_DIR/themes/$name.json"
+  [ -f "$target" ] || return 0
+  case " $HERDRS_ATOM " in *" $(tr -d '\r' < "$target" | cksum | cut -d' ' -f1) "*) ;; *) return 0 ;; esac
+  for file in "$HERDR_APP_DIR"/settings.json "$HERDR_APP_DIR"/layouts/*.json "$HERDR_APP_DIR"/layouts/.state/*.json; do
+    [ -f "$file" ] || continue
+    # 1 is a file without it. One that can't be read may have it.
+    found=0
+    grep -qF "\"$name\"" "$file" 2>/dev/null || found=$?
+    if [ "$found" != 1 ]; then
+      printf "  NOTE  Herdr's Atom One Dark is still offered, since %s has it on or can't be read; pick another theme and run this again\n" "$file"
+      return 0
+    fi
+  done
+  # Whole at once, since an open window reads a theme the moment it changes.
+  printf '{ "hidden": "herdr-app/install-mods.sh in the dotfiles repo put this here. Delete it, and Herdr brings its theme back when it next starts." }\n' > "$aside/$name.json"
+  mv -f "$aside/$name.json" "$target"
+  printf "  HIDE  %s (Herdr's own, which our panels don't support)\n" "$target"
+}
 copy_herdr_app_mods() {
   local dir name file files from to src target shared same app_version mod_version dropped held="" ready="" first=""
   local inside=0 folder folders json version='"version": *"([^"]*)"'
@@ -455,6 +480,7 @@ copy_herdr_app_mods() {
     [ -f "$target" ] || continue
     case " $sums " in *" $(cksum < "$target" | cut -d' ' -f1) "*) rm -f "$target" 2>/dev/null || true ;; esac
   done
+  hide_herdr_atom_theme
   # The Bearded themes are made here, since their license keeps them out of the repo (bearded.mjs).
   # Under set -e an unguarded node failure would end the whole install here.
   if [ -f "$MODS_FROM/herdr-app/bearded.mjs" ] && command -v node >/dev/null 2>&1 && ! node "$MODS_FROM/herdr-app/bearded.mjs" "$HERDR_APP_DIR/themes"; then

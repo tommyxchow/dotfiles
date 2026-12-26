@@ -531,6 +531,14 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   beside them, "just only bearded themes, nothing else". The three light ones
   are HQ's picks until I name mine.
 
+- **Only our own themes are supported, Tidy and the Bearded ones (2026-12-25).**
+  Herdr's name none of the colors our panels ask for, so they look off there,
+  and I tried one and "it was weird". Our search offers only ours, and the
+  installer hides Atom One Dark. Herdr 0.1.21 writes that file back at each
+  start, but leaves a changed one alone. Graphite, ink, moss and paper are
+  built into the app, so its own Settings, its command list and the right-click
+  menu of its own layouts still show them.
+
 - **Tabs leave 120px of their row to grab the window by (2026-12-21).** With
   15 tabs open there were about 17px left, so the window was hard to move. A
   title line over the tabs would do it too and takes a row from every screen.
