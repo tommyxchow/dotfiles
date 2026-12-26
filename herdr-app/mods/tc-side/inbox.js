@@ -68,7 +68,7 @@ import {
 } from "./shared/inbox-cards.js";
 import { wordsBox } from "./shared/own-words.js";
 import { PEEK_MS } from "./rail.js";
-import { READS_FOLD, READS_PX, ReadsRow } from "./reads-row.js";
+import { READS_FOLD, ReadsRow } from "./reads-row.js";
 import { requestKey, requestRow } from "./request-rows.js";
 import { Picks } from "./picks.js";
 import { Checks } from "./did.js";
@@ -1351,7 +1351,7 @@ export class Inbox {
   // two thirds, since you asked to see it and it closes by itself.
   // The most each takes: { own, past, reads }, what waits, Decided and what's worth a read.
   most() {
-    const reads = this.reads.docs.length ? READS_PX : 0,
+    const reads = this.reads.docs.length ? this.reads.least(true) : 0, // As tall as it is open, or it'd take the rest from a full list at the press.
       past = this.pastLeast(),
       waits = HEAD_PX + this.tall() + (past || reads ? 1 : END_PX),
       both = this.split.below(),
@@ -2537,7 +2537,7 @@ export class Inbox {
     const reads = this.reads.docs.length > 0;
     const box = {
       width,
-      high: HEAD_PX + (this.past.rows || reads ? this.pastLeast() + (reads ? READS_PX : 0) : END_PX - 1),
+      high: HEAD_PX + (this.past.rows || reads ? this.pastLeast() + (reads ? this.reads.least(false) : 0) : END_PX - 1),
       x: SIDES_PX / 2 + ICON / 2 + (this.checkLeads(this.answers()) ? 0 : ICON + GAP + TITLE_PX + 6), // The check's middle, wherever it stands.
       y: 1 + FIRST_TOP + ROW / 2,
     };
