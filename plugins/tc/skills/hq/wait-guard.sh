@@ -97,7 +97,7 @@ not_in_inbox() {
   ' 2>/dev/null | tr -d '\r'
 }
 # Once Tommy has written on a new day, which starts at 5am as the retro's does:
-# that the last busy day's retro is due. `asked` holds the last day this
+# that the last day's retro or recap is due. `asked` holds the last day this
 # looked, so the rest of a day costs one read.
 retro_due() {
   local asked="$HOME/.local/state/retro/asked" script="$here/../retro/day.mjs" day start typed due
@@ -110,7 +110,14 @@ retro_due() {
   [ "${typed:-0}" -ge "$start" ] 2>/dev/null || return
   due=$(node "$script" due 2>/dev/null) || return
   mkdir -p "${asked%/*}" && echo "$day" >"$asked"
-  [ -z "$due" ] || echo "The retro for ${due%$'\r'} is due. Start it in the background, as \"The day's retro\" in finishing.md says."
+  due=${due%$'\r'}
+  case "$due" in
+    '') return ;;
+    *' recap') due="The recap of ${due% *} lacks what shipped after it. Start its second pass" ;;
+    *' quiet') due="${due% *} was a quiet day with no recap yet. Write it yourself" ;;
+    *) due="The retro for $due is due. Start it in the background" ;;
+  esac
+  echo "$due, as \"The day's retro\" in finishing.md says."
 }
 message=$({ bash "$here/reminders.sh" "$root"; left_open; not_in_inbox; retro_due; } | awk 'NR > 1 { printf " " } { printf "%s", $0 }')
 [ -n "$message" ] || exit 0

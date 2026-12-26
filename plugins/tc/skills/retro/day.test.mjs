@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import {
   collect,
   dayName,
+  doubtsOf,
   dueDay,
   isFinished,
   localDay,
@@ -675,16 +676,55 @@ test("a day runs from 5am to 5am, so the hours after midnight are in one day onl
   assert.deepEqual([dayName(time(23, 4)), dayName(time(23, 5))], ["2026-12-22", "2026-12-23"]);
 });
 
-test("the retro due is the last busy day's that ended with none finished, three days back at most", () => {
+test("what's due is the last day with a retro or a recap to write, three days back at most", () => {
   const time = (day, hour) => new Date(2026, 11, day, hour).getTime(),
     busy = (day, n = 8) => Array.from({ length: n }, (_, i) => time(day, 20) + i),
-    due = (shipped, done = [], now = time(23, 17)) => dueDay(shipped, (day) => done.includes(day), now);
-  assert.equal(due([...busy(21), ...busy(22)]), "2026-12-22");
-  assert.equal(due([...busy(21), ...busy(22)], ["2026-12-22"]), "2026-12-21", "then the one missed before it");
-  assert.equal(due(busy(22, 7)), null, "a quiet day has none");
-  assert.equal(due([...busy(22, 7), time(23, 3)]), "2026-12-22", "work after midnight is that day's");
-  assert.equal(due(busy(22), [], time(23, 4)), null, "a day still going isn't due");
-  assert.deepEqual([due(busy(20)), due(busy(19))], ["2026-12-20", null]);
+    said = (one) => one && `${one.day} ${one.needs}`,
+    due = (shipped, { done = [], recaps = {}, now = time(23, 17), tonight } = {}) =>
+      said(dueDay({ shipped, isDone: (day) => done.includes(day), recapped: (day) => recaps[day], now, tonight })),
+    all = { done: ["2026-12-22"], recaps: { "2026-12-22": time(22, 23) } };
+  assert.equal(due([...busy(21), ...busy(22)]), "2026-12-22 retro");
+  assert.equal(due([...busy(21), ...busy(22)], all), "2026-12-21 retro", "then the one missed before it");
+  assert.equal(due(busy(22), { done: ["2026-12-22"] }), "2026-12-22 recap", "a retro from before there were recaps");
+  assert.equal(due([...busy(22), time(23, 3)], all), "2026-12-22 recap", "work after midnight is that day's");
+  assert.equal(due([...busy(22), time(23, 6)], all), null, "and from 5am on it's the next one's");
+  assert.equal(due(busy(22, 7)), "2026-12-22 quiet", "a quiet day has no retro");
+  assert.equal(due(busy(22, 7), { recaps: all.recaps }), null);
+  assert.equal(due(busy(22), { now: time(23, 4) }), null, "a day still going isn't due");
+  assert.equal(due(busy(22), { now: time(23, 4), tonight: true }), "2026-12-22 retro", "but on the way to bed it is");
+  const dawn = { now: new Date(2026, 11, 23, 5, 30).getTime(), tonight: true };
+  assert.equal(
+    due([...busy(22), time(23, 5)], dawn),
+    "2026-12-22 retro",
+    "a night that ends after 5am is still the day before's",
+  );
+  assert.equal(due([time(23, 5)], dawn), null);
+  assert.deepEqual([due(busy(20)), due(busy(19))], ["2026-12-20 retro", null]);
+});
+
+test("what the log likely has wrong of a day is listed, and what's right isn't", () => {
+  const ask = (n, stands, hour, more = {}) => ({
+      ...{ id: `ask-${n}`, ask: stands, asked: Date.parse(at(-20)), at: Date.parse(at(hour)), title: `Ask ${n}` },
+      ...{ by: "nav", links: [], ...more },
+    }),
+    shipped = (id, by, hour, sha = "0000000") => ({
+      ...{ id, at: Date.parse(at(hour)), kind: "shipped", title: `Did ${id}`, more: "", by },
+      links: [`https://example.com/shop/commit/${sha}89ab`],
+    }),
+    lines = [
+      ask(1, "working", 1),
+      ask(2, "working", 1, { by: "side" }),
+      ask(3, "live", 2),
+      ask(4, "live", 2, { links: ["https://example.com/4"] }),
+      shipped("a", "nav", 3),
+      shipped("late", "export", 30, "abcdef1"),
+      shipped("next", "export", 31, "abcdef2"),
+    ],
+    doubts = doubtsOf(lines, DAY, ["abcdef1"]);
+  assert.equal(doubts.length, 3);
+  assert.match(doubts[0], /^Request 1, Ask 1, is still at working, and nav shipped "Did a" after that$/);
+  assert.match(doubts[1], /^Request 3, Ask 3, is live with no link$/);
+  assert.match(doubts[2], /^late, Did late, is on \d{4}-\d\d-\d\d, and its commit is from this day$/);
 });
 
 test("a retro cut off before its last part isn't finished", () => {
