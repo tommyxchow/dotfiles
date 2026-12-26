@@ -32,7 +32,7 @@ import { down } from "./shared/stays-down.js";
 import { rowsIn } from "./shared/row-views.js";
 import { moreAt, scrollBar } from "./shared/scroll-bar.js";
 import { named } from "./shared/session-line.js";
-import { stateMark } from "./shared/work-states.js";
+import { headColor, stateMark } from "./shared/work-states.js";
 import { HeldList } from "./shared/held-list.js";
 import { PEEK, peek, pictureOf } from "./asked-pictures.js";
 import { BoardStrip, GAP, columnsIn } from "./board-strip.js";
@@ -445,10 +445,10 @@ export function drawBoard(t, view, source, at) {
 }
 
 const MOST_NAMED = 6;
-// "Nothing in Not started or Waits for a date."
+// Nothing in “Not started” or “Waits for a date”, each in quotes, since a name can read as part of the sentence.
 function emptyLine(t, empty, room) {
   if (!empty.length) return [];
-  const names = empty.slice(0, MOST_NAMED).map(({ name }) => name),
+  const names = empty.slice(0, MOST_NAMED).map(({ name }) => `“${name}”`),
     last = names.pop(),
     says = `Nothing in ${names.length ? `${names.join(", ")} or ` : ""}${last}`;
   return [div().id("board-empty").pt(8).max_w(room).truncate().text_color(t.dim).child(says)];
@@ -585,7 +585,7 @@ function names(t, all, { board, pitch, each, scroll }) {
           .min_w(0)
           .truncate()
           .font_medium()
-          .text_color(MARKS[mark]?.loud ? t.foreground : t.muted)
+          .text_color(MARKS[mark] && mark !== "next" ? headColor(t, MARKS[mark].mark) : t.muted) // As the list's groups have it.
           .child(name),
       )
       .child(

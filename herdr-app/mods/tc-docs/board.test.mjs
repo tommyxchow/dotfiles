@@ -100,7 +100,19 @@ test("each request is under where it stands, with what's new on top, and a colum
   ]);
   assert.deepEqual(columns(page), ["Needs you1", "Being worked on2", "Not started1", "Finished today2"]);
   assert.deepEqual(cards(page, "working"), ["asked-3", "asked-2"]);
-  assert.equal(text(page.at("board-empty")), "Nothing in Waits for a date");
+  assert.equal(text(page.at("board-empty")), "Nothing in “Waits for a date”");
+});
+
+test("a column's name has the color its group has in the list", async () => {
+  const LIST = [want(1, "needs-you"), want(2, "working"), want(3, "next"), want(4, "answered")],
+    colors = (page) =>
+      ["Needs you", "Being worked on", "Not started", "Finished today"].map((name) => {
+        const words = findAll(page.at("section-asked"), (n) => text(n) === name && style(n, "text_color"));
+        return style(words[0], "text_color");
+      }),
+    board = colors(await mod(LIST));
+  assert.deepEqual(board, colors(await mod(LIST, { localStorage: LOOKED })));
+  assert.equal(new Set(board).size, 4);
 });
 
 test("one whose session isn't at work waits for its turn, as in the list, once the sidebar has said who is", async () => {
@@ -394,6 +406,20 @@ test("a column and its cards are drawn again when what they say changes", async 
   }
 });
 
+test("a card is drawn again when its request was begun elsewhere, or its session is on another terminal", async () => {
+  const { start } = await loadMod("../shared/request-do.js"),
+    ask = want(1, "needs-you", HOUR, { links: ["https://domains.example.com/shop"], went: 1 }),
+    page = await mod([ask, want(2, "working", HOUR, { by: "nav-flicker" })]),
+    stale = keepRows(page.cx, page.it.views, () => page.draw());
+  assert.match(text(page.at("asked-1")), /^(?!.*I've done it)/);
+  start(ask);
+  await later(2500, async () => {
+    assert.deepEqual(stale(), []);
+    page.draw();
+    assert.match(text(page.at("asked-1")), /I've done it/);
+  });
+});
+
 // ---- what went live today besides
 
 const live = (id, by, title, ago = HOUR, more = {}) => ({
@@ -530,8 +556,13 @@ async function other(file, answers = [TICKETS], { localStorage = BOARD, home = h
     page = await mod([want(1, "next")], {
       home,
       localStorage,
-      exec: async (program, args, options) => {
-        if (!String(args[0]).includes("tickets")) return { code: 1, stdout: "", stderr: "no" };
+      // It's started by run-list.mjs, which ends all of it at the limit.
+      exec: async (node, [starts, ms, program, ...args], options) => {
+        if (!/\/run-list\.mjs$/.test(starts)) return { code: 1, stdout: "", stderr: "no" };
+        assert.ok(
+          node === "node" && Number(ms) < options.timeout,
+          "it's over before Herdr ends only the first program",
+        );
         runs.push([program, args, options]);
         const said = answers.length > 1 ? answers.shift() : answers[0];
         if (said instanceof Error) throw said;
@@ -543,9 +574,16 @@ async function other(file, answers = [TICKETS], { localStorage = BOARD, home = h
       },
       ...more,
     });
+  page.cx.sleep = async () => {};
+  // The file is read from the disk, which takes as long as it does.
+  const settle = async () => {
+    do await page.settle();
+    while (page.it.other.looking);
+    await page.settle();
+  };
   page.tick();
-  await page.settle();
-  return { ...page, runs, home };
+  await settle();
+  return { ...page, settle, runs, home };
 }
 
 test("with no file nothing runs and there's no more to pick", async () => {
@@ -623,7 +661,7 @@ test("two Homes run it once between them and both show what it said", async () =
       stderr: "",
     }),
   });
-  const cx = { notify() {}, spawn: (work) => work(cx) },
+  const cx = { notify() {}, spawn: (work) => work(cx), sleep: async () => {} },
     pages = [new OtherBoard(), new OtherBoard()],
     rest = () => new Promise((done) => setImmediate(done)),
     was = runs;
@@ -631,7 +669,9 @@ test("two Homes run it once between them and both show what it said", async () =
     await later(s * 1000, async () => {
       for (const page of pages) {
         page.tick(cx);
-        await rest();
+        do await rest();
+        while (page.looking);
+        for (let i = 0; i < 4; i++) await rest();
       }
     });
   assert.ok(runs - was <= 3, `${runs - was} runs in 25 minutes`);
@@ -652,6 +692,72 @@ test("a file that can't be read says what it needs, and runs nothing", async () 
     assert.deepEqual(page.runs, []);
     assert.match(text(page.at("section-asked")), /Couldn't read ~\/\.config\/tc\/board\.json/);
   }
+});
+
+test("a file that's only in the way for a moment takes nothing away", async () => {
+  const page = await other(NAMED, [TICKETS], { localStorage: { ...BOARD, "home.asked": "other" } }),
+    file = `${page.home}/.config/tc/board.json`;
+  rmSync(file);
+  mkdirSync(file); // Reading it fails, and it is there.
+  await later(30_000, async () => {
+    page.tick();
+    await page.settle();
+    assert.deepEqual(columns(page), ["In progress1", "Done1"]);
+    assert.ok(localStorage.getItem("home.board.said"));
+  });
+});
+
+test("with a Linux inside Windows the file is the one in that Linux", async () => {
+  const page = await other(NAMED, [TICKETS], {
+    home: "/home/ada",
+    settings: { wsl: "Ubuntu" },
+    exec: async (program, args) =>
+      program === "cat" && args.at(-1) === "/home/ada/.config/tc/board.json"
+        ? { code: 0, stdout: JSON.stringify(NAMED), stderr: "" }
+        : { code: 1, stdout: "", stderr: "no" },
+  });
+  assert.equal(text(page.at("asked-as-other")), "Tickets");
+});
+
+test("a run that Herdr ended partway doesn't keep the next one from its turn", async () => {
+  const page = await other(NAMED, [TICKETS], { localStorage: { ...BOARD, "home.asked": "other" } }),
+    from = page.runs.length;
+  page.it.other.runs = Date.now(); // Nothing after the place it was cut off at runs, so nobody says it's over.
+  await later(11 * 60_000, async () => {
+    page.tick();
+    await page.settle();
+    assert.equal(page.runs.length, from + 1);
+  });
+});
+
+test("a large answer is gone through in short steps", async () => {
+  const { cardsSoon } = await loadMod("tc-docs/board-source.js"),
+    text = JSON.stringify({
+      cards: Array.from({ length: 480 }, (_, i) => ({
+        id: i,
+        title: `Card ${i}`,
+        state: "a",
+        note: "a\n\n".repeat(600),
+      })),
+    }),
+    real = Date.now;
+  let now = real(),
+    since = 0,
+    longest = 0;
+  // Each look at the clock is a millisecond later, so what's counted is the work between two rests and never this computer's speed.
+  Date.now = () => (since++, ++now);
+  try {
+    const said = await cardsSoon(text, {
+      sleep: async () => {
+        longest = Math.max(longest, since);
+        since = 0;
+      },
+    });
+    assert.deepEqual(said, cardsIn(text));
+  } finally {
+    Date.now = real;
+  }
+  assert.ok(longest > 0 && longest < 40, `${longest}`);
 });
 
 test("taking the file away takes the list and all that was kept of it", async () => {
@@ -710,6 +816,10 @@ test("what a command prints is only data, and what isn't a card is left out", ()
   );
   const twice = cardsIn(JSON.stringify({ cards: [1, 2, 3].map(() => ({ title: "Same words", state: "a" })) })).cards;
   assert.equal(new Set(twice.map(({ id }) => id)).size, 3, "two with the same words and no id are two");
+  const long = cardsIn(
+    JSON.stringify({ cards: [1, 2, 3].map((n) => ({ title: `${"The same start ".repeat(9)}${n}`, state: "a" })) }),
+  ).cards;
+  assert.ok(new Set(long.map(({ id }) => id)).size === 3 && long.every(({ id }) => id.length <= 100));
   assert.equal(
     cardsIn('\ufeff{"cards":[{"title":"One","state":"a"}]}').cards.length,
     1,
@@ -744,7 +854,10 @@ test("only a web address is a link, and only a picture of your own is shown", ()
     "https://a/b.png",
     "\\\\there\\c\\a.png",
     "/home/you2/a.png",
+    "~/%2e%2e/you2/a.png",
+    "~/%2E%2E%2Fa.png",
   ])
     assert.equal(pictureIn(no, "/home/you"), null, no);
+  assert.equal(pictureIn("~/50% off.png", "/home/you"), "/home/you/50% off.png");
   assert.deepEqual(namedIn(JSON.stringify(NAMED)), NAMED);
 });
