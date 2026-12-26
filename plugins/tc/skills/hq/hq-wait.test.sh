@@ -29,7 +29,8 @@ if [ $# = 0 ]; then
 fi
 case " $parts " in *" $1 "*) ;; *) echo "hq-wait.test.sh: no part named $1, only $parts" >&2; exit 64 ;; esac
 
-hq="$tmp/hq"
+# As deep in its repo as it really is, since it looks at that repo's main.
+hq="$tmp/repo/plugins/tc/skills/hq"
 stub="$tmp/stub"
 mkdir -p "$hq" "$stub/bin"
 cp "$here/hq-wait.sh" "$here/untouched.sh" "$hq/"
@@ -404,6 +405,55 @@ out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a look for loose ends that hangs doesn't hold up the news" 0 '"terminal":"t3"' "$code" "$out"
 [ $(($(date +%s) - start)) -lt 50 ] || { echo "FAIL  the wait ended only with the look"; failed=1; }
 rm -f "$stub/loose-hangs"
+
+# Code that went live with no review yet ends the wait, three hours after the last review or the last time it was told.
+reset
+reviewed="$HOME/.local/state/hq/landed-reviewed"
+repo() { git -C "$tmp/repo" -c user.name=me -c user.email=me@example.com "$@"; }
+land() { # <file>: lands a commit with it, as a push from here leaves origin/main
+  echo "$RANDOM" >>"$tmp/repo/$1"
+  repo add "$1" && repo commit -qm "$1" && repo update-ref refs/remotes/origin/main HEAD
+}
+long_ago() { touch -t 202001010000 "$reviewed" "$reviewed-told"; }
+main_now() { repo rev-parse HEAD; }
+repo init -q
+land panel.js
+land plugins/tc/skills/hq/landed-review.txt
+first=$(main_now)
+quiet_for "what was live before these reviews began was told"
+land panel.js
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "with no review noted, all since they began is told" 0 "^1 commit with code .*: $first\.\.$(main_now)$" "$code" "$out"
+first=$(main_now)
+echo "$first" >"$reviewed"
+long_ago
+land notes.md
+quiet_for "a change of words alone was told"
+land panel.js
+touch "$reviewed"
+quiet_for "what landed was told within three hours of a review"
+long_ago
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "code nobody reviewed ends the wait, with its range" 0 "^1 commit with code .*: $first\.\.$(main_now)$" "$code" "$out"
+grep -qx "reason: landed" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
+[ "$(cat "$reviewed")" = "$first" ] || { echo "FAIL  only a review that reported moves the last reviewed commit"; failed=1; }
+quiet_for "what landed was told twice"
+# Three hours on with no report, and with nothing at work, so no wait is left to say it later.
+long_ago
+children t7g busy 1 done >"$stub/ls"
+touch "$stub/idle"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a review that never reported is asked for again, as a wait ends idle too" 0 "^reason: landed$" "$code" "$out"
+rm -f "$stub/ls" "$stub/idle"
+# What a failed echo leaves, a word git knows, and a commit that isn't here.
+repo checkout -q --detach
+for bad in "" HEAD 1234567890; do
+  echo "$bad" >"$reviewed"
+  long_ago
+  out=$(bash "$hq/hq-wait.sh"); code=$?
+  check "\"$bad\" as the last reviewed commit is told, never taken for none landed" 0 "^No commit .*$reviewed" "$code" "$out"
+done
+rm -rf "$tmp/repo/.git" "$reviewed" "$reviewed-told"
 
 # A session in the cloud that waits on me, which no child's news says.
 reset

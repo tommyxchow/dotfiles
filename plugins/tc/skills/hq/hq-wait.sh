@@ -14,7 +14,8 @@
 # cloud session that waits on me, or when nobody has looked at one for a while,
 # since only HQ's own ListAgents can (bin/cloud-sessions.mjs), "reason: loose"
 # with each thing nobody has in hand, looked for once an hour
-# (inbox-check.sh loose), "reason: idle"
+# (inbox-check.sh loose), "reason: landed" with the code that went live on this
+# repo's main and that no review has read for three hours, "reason: idle"
 # when no child is working, blocked, or starting, no cloud session may still
 # run, and none has a question open in Docs, or the wait's own `"reason":"timeout"` after two hours. As it starts it
 # also prints what inbox-check.sh finds, which ends no wait. Herdr lists a session
@@ -130,6 +131,28 @@ new_errors() {
   tr -d '\r' <"$errors" |
     jq -r '"\(.key) \(.last | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601 - 18000 | strflocaltime("%Y-%m-%d"))\t\(.panel): \(.says)\(if .drawing == "" then "" else ", drawing " + .drawing end), \(.count) in all, last \(.last)\(if .trace[0] then ". At " + .trace[0] else "" end)"' 2>/dev/null |
     tr -d '\r' | TOLD="$errors_told" awk -F '\t' 'BEGIN { while ((getline line < ENVIRON["TOLD"]) > 0) told[line] = 1 } !($1 in told)'
+}
+# new_landed: the code on this repo's main since the last commit a review read, which HQ keeps in $reviewed, once three hours have
+# passed since then and since HQ was last told. With none noted, it's all since landed-review.txt began. origin/main is
+# as the last push or fetch here left it, so nothing asks GitHub.
+reviewed="$HOME/.local/state/hq/landed-reviewed"
+new_landed() {
+  local repo head last count
+  [ -d "${reviewed%/*}" ] && [ -z "$(find "$reviewed" "$reviewed-told" -mmin -180 2>/dev/null)" ] || return 0
+  repo="$(cd "$(dirname "$0")" && pwd -P)/../../../.."
+  head=$(git -C "$repo" rev-parse --verify --quiet origin/main 2>/dev/null) || return 0
+  if [ -e "$reviewed" ]; then last=$(tr -d '\r\n' <"$reviewed")
+  else
+    last=$(git -C "$repo" log -1 --diff-filter=A --format=%H "$head" -- plugins/tc/skills/hq/landed-review.txt 2>/dev/null)
+    [ -n "$last" ] || return 0
+  fi
+  # Git takes nothing at all, or a name like HEAD, for wherever this checkout is.
+  case "$last" in "" | *[!0-9a-f]*) count="" ;; *) count=$(git -C "$repo" rev-list --count "$last..$head" -- . ':(exclude)*.md' 2>/dev/null) ;; esac
+  if [ -z "$count" ]; then
+    echo "No commit \"$last\" is here, so write the last one a review read to $reviewed"
+  elif [ "$count" != 0 ]; then
+    echo "$count commit$([ "$count" = 1 ] || echo s) with code went live since the last review: $last..$head"
+  fi
 }
 # gone_quiet <list>: the working children in it whose transcript, and their helpers', stood still that long, once per silence.
 # Between turns each still has a job in the background, or it wouldn't read as working. One that sent its full close
@@ -595,7 +618,7 @@ fi
     fi
     gone_quiet "$moved.now" >"$silent"
     in_cloud
-    if [ -s "$slow" ] || [ -s "$cloud" ] || [ -s "$loose" ] || [ -n "$found" ] || [ -s "$silent" ]; then
+    if [ -s "$slow" ] || [ -s "$cloud" ] || [ -s "$loose" ] || [ -n "$found" ] || [ -n "$(new_landed)" ] || [ -s "$silent" ]; then
       end_loop
       exit 0
     fi
@@ -726,6 +749,12 @@ if [ -s "$loose" ] && mv "$loose" "$loose-now"; then
   echo "reason: loose"
   cat "$loose-now"
   rm -f "$loose-now"
+  code=0
+fi
+landed=$(new_landed)
+if [ -n "$landed" ] && : >"$reviewed-told"; then
+  echo "reason: landed"
+  printf '%s\n' "$landed"
   code=0
 fi
 failed=$(new_errors)
