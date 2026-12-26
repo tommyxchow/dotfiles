@@ -372,7 +372,7 @@ export class Usage {
       .accessibility_label(
         all.map(({ name, used }) => (used === null ? `${name} not known` : `${name} ${used}%`)).join(", "),
       )
-      .map(lights(t, ID, { on: this.cards.live(ID) }))
+      .map(lights(t, ID, { on: this.cards.lit(ID) }))
       .on_click((_e, cx) => this.cards.now(ID, cx));
     const shows = narrow ? RINGS : this.shows;
     const ring = (one) =>

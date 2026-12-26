@@ -186,6 +186,7 @@ export class HoverCards {
     this.still = false;
     this.quiet = false; // Whether a row the pointer only crosses isn't drawn for it: for a list whose rows don't show which one it's on.
     this.ending = false;
+    this.litBy = new Set(); // The cells its card lights (`lit`).
     this.took = false; // Whether a press in the card has taken the keyboard, for a list it's beside to have it back once.
     this.blocked = false; // Whether one next to it was kept open as this one was due, so it waits for the pointer to move.
     this.deaf = false; // Whether the pointer is off the card though Herdr never said so (`moved`).
@@ -625,6 +626,11 @@ export class HoverCards {
   live(id) {
     return this.on === id && (this.warm || this.over.size > 0);
   }
+  // The same for a cell that's lit by it, which then has to be drawn again as the pointer leaves it before its card is up.
+  lit(id) {
+    this.litBy.add(id);
+    return this.live(id);
+  }
   // Whether `id`'s row is drawn with a card: its own, or one that shows until the next row's is there. For a row whose look is null then
   // (row-views.js). `on` alone won't do, since it stays on the last row the pointer was on, which then drew with every draw of its list.
   holds(id) {
@@ -994,6 +1000,7 @@ export class HoverCards {
     if (this.over.size || this.pressed) return;
     this.held = 0;
     this.closes(cx, this.close);
+    if (!this.warm && this.litBy.has(id)) this.tell(cx);
   }
 
   // Takes the card down in `ms` unless the pointer comes back to it, or gives it to the row the pointer has stopped on.

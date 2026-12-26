@@ -171,6 +171,22 @@ test("a row the pointer only crosses is drawn for nothing where that's asked for
   assert.ok(drawsOf(false) >= 3, "where the row lights up by it, as the rail's counts do");
 });
 
+test("what's lit by its card is drawn again as the pointer leaves it before the card is up", () => {
+  const leaves = (lit) => {
+    const r = rows();
+    let draws = 0;
+    r.to("a");
+    assert.equal(r.cards[lit]("a"), true);
+    r.pass(50);
+    r.cx.notify = () => draws++;
+    r.off("a");
+    assert.equal(r.cards[lit]("a"), false);
+    return draws;
+  };
+  assert.equal(leaves("lit"), 1);
+  assert.equal(leaves("live"), 0, "and a row that lights up by itself isn't");
+});
+
 test("a row is drawn with its card from when the pointer comes until it's gone, and like any other after that", () => {
   const r = rows(),
     holds = () => ["a", "b"].filter((id) => r.cards.holds(id)).join();

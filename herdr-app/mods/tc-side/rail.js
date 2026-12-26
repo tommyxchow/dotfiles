@@ -165,7 +165,7 @@ export class Rail {
       .flex_none()
       .rounded(lookOf(t).corner)
       .cursor_pointer()
-      .map(lights(t, id, { on: cards.live(id) }))
+      .map(lights(t, id, { on: cards.lit(id) }))
       .on_click(() => {
         cards.reset();
         press();
