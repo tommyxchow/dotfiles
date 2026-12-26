@@ -1,8 +1,8 @@
 # Resync: pull, install, then clean leftovers
 
-Make **this machine** match the canonical layout in the dotfiles repo. Also
-check whether copied skills have drifted from upstream, but do not apply that
-here. This is not a docs rewrite or a plugin redesign, and it never runs the
+Make **this machine** match the canonical layout in the dotfiles repo.
+Third-party skill updates are covered under Outside updates.
+This is not a docs rewrite or a plugin redesign, and it never runs the
 `refresh` skill, which is for packages in a product repo.
 
 Harnesses: **Claude Code** and **OpenCode 2**, the two agent CLIs. The
@@ -445,14 +445,15 @@ command list, `tc-pane` of `sheet-pane`, the strip over each terminal, and `tc-n
 `~/docs`, where each task has a folder, `~/.claude/plans` and this repo's
 `docs/`, with the ones that need me first. `tc-session` is our copy of `peek`, the row over
 a session's window. Five buttons at the sidebar's top open them in a tab, or on a side of the
-session, wherever the button at a page's top right last put one. A right click on one opens it on any side of the pane you're in, so several can be up at once. The installer copies
-every file in a mod's folder except its Node tests and the `gpui-kit.d.ts` and
+session, wherever the button at a page's top right last put one. A right click on one opens it on any side of the pane you're in, so several can be up at once. The installer uses
+`herdr-app/bundle-mods.mjs` to bundle each mod's code with Bun. When it can't,
+it copies every file in a mod's folder except its Node tests and the `gpui-kit.d.ts` and
 `jsconfig.json` that `herdr-app check` writes, plus the `herdr-app/shared/`
 files each mod imports into its `shared/` folder, since Herdr refuses an import
 from outside a mod's folder;
 `node --test $(git ls-files 'herdr-app/*.test.mjs')` runs the tests.
 The installer copies rather than links because the app reloads a mod only
-when a file in its own folder changes, so rerun it after editing a mod.
+when a file in its own folder changes, so rerun it after committing a mod edit.
 
 The installer also writes the `tc` layout that shows them, with
 `herdr-app/make-layout.mjs`: it reads the app's own `layouts/main.json` and
