@@ -94,9 +94,6 @@ export function runsOf(source) {
   read(runs, said, "", "", null, lead.length);
   return { lead, runs, text: runs.map((run) => run.text).join("") };
 }
-// Whether all of it can be laid out in pieces.
-export const canLay = (source) =>
-  !NOT.test(source) && itemsOf(source).every(({ words }) => !NOT.test(words) && !NOT_ONE.test(words));
 // A place in a paragraph's source as one in its `text`. One on the marks around a word is at that word's edge.
 export function placeIn({ runs, text }, at) {
   let over = 0;
