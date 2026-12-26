@@ -16,6 +16,7 @@ import { div, svg } from "gpui-kit";
 import { Textarea, TextareaState, h_flex } from "gpui-base";
 import { caretInSight, setWords } from "./caret-in-sight.js";
 import { typedOver } from "./doc-answers.js";
+import { focusRing } from "./field.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { joinBoxes } from "./one-box.js";
 
@@ -415,7 +416,7 @@ export function wordsBox(
     end = null,
   },
 ) {
-  const { corner, faint, field, fieldLine, fieldLineOver } = lookOf(t),
+  const { corner, faint, field, fieldLine, fieldLineOver, fieldOver } = lookOf(t),
     on = Boolean(own?.focused),
     words = own ? own.input.value() : (answer.note ?? ""),
     hint = says ?? (answer.pick ? NOTE : hasChoices ? OWN : ANSWER);
@@ -441,7 +442,7 @@ export function wordsBox(
     .when(Boolean(own), (el) =>
       el
         .cursor_text()
-        .when(!on, (el) => el.hover((s) => s.border_color(fieldLineOver)))
+        .when(!on, (el) => el.hover((s) => s.border_color(fieldLineOver).bg(fieldOver)))
         .on_click((_e, cx) => {
           cx?.stop_propagation?.(); // On a card, a press on the rest of it goes somewhere.
           own.input.focus();
@@ -455,6 +456,7 @@ export function wordsBox(
           redraw(cx);
         }),
     )
+    .when(on, (el) => el.child(focusRing(t, corner, 1)))
     .child(
       h_flex()
         .w(mark)

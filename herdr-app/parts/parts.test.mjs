@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { focus_handle, host, loadMod, nested, text, theme } from "../test/fake-host.mjs";
+import { findAll, focus_handle, host, loadMod, nested, style, text, theme } from "../test/fake-host.mjs";
 import { DRAWS_FOR, drawnTwice, still } from "../kitchen-sink.mjs";
 import { decodePng, encodePng } from "../settle.mjs";
 import {
@@ -85,6 +85,7 @@ const NOT_ALONE = {
   shadeOver: "where the window's light goes out over the panes, at the foot of the row of tabs",
   sectionLine: "between two of the sidebar's sections, which goes by the window's layout",
   scrollBar: "there only while a pointer is on what scrolls, and in a card taller than one gets",
+  focusRing: "around each kind of text box, which are there with the keyboard in them",
   flare: "there only as something that failed comes in",
 };
 // One that only puts others together: it takes the theme first and gives back one of ours.
@@ -137,6 +138,26 @@ test("a shared part that draws is in the kitchen sink, or its place is said here
     [],
     "in NOT_ALONE, and gone",
   );
+});
+
+test("each box you type in has the same soft ring while it has the keyboard", async () => {
+  const { dress } = await import("../shared/look.js"),
+    { field } = await import("../shared/field.js"),
+    { commentBox } = await import("../shared/comments.js"),
+    { wordsBox } = await import("../shared/own-words.js"),
+    { InputState, h_flex } = await import("../test/fake-modules/gpui-base.mjs"),
+    t = dress(theme()),
+    input = InputState.new(),
+    own = (focused) => ({ input, focused, leave() {}, keep() {} }),
+    at = { answer: {}, hasChoices: true, padX: 8, padY: 8, gap: 8, line: 20, mark: 14 };
+  const kinds = {
+    search: (on) => field(t, "f", input, on),
+    comment: (on) => commentBox(h_flex(), t, on),
+    "your own words": (on) => wordsBox(t, "w", own(on), at),
+  };
+  const rings = (el) => findAll(el, (n) => style(n, "border_color") === `${t.focus}38`).length;
+  for (const [name, box] of Object.entries(kinds))
+    assert.deepEqual([rings(box(true)), rings(box(false))], [1, 0], name);
 });
 
 test("each color of a theme is in the kitchen sink with its job", () => {

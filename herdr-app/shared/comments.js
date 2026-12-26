@@ -3,6 +3,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
+import { focusRing } from "./field.js";
 import { ICON, UI_FONT, lookOf, nested } from "./look.js";
 import { NO_FILL } from "./motion.js";
 
@@ -68,17 +69,5 @@ export function commentBox(el, t, focused, ring = true, round = lookOf(t).box, s
           .bg(field),
       ),
     )
-    .when(ring && focused, (e) =>
-      e.child(
-        div()
-          .absolute()
-          .top(-4)
-          .bottom(-4)
-          .left(-4)
-          .right(-4)
-          .rounded(round + 3)
-          .border(3)
-          .border_color(`${t.focus}38`),
-      ),
-    );
+    .when(ring && focused, (e) => e.child(focusRing(t, round, 1)));
 }
