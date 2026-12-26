@@ -33,7 +33,7 @@ import { isAllOnWay, isAtRest } from "./answers.js";
 import { restsNow } from "./shared/at-rest.js";
 import { ANSWERS, MOVED, answersTo, askedAt, keepAnswers, keyNow } from "./shared/doc-answers.js";
 import { isFromBefore } from "./shared/sent-back.js";
-import { COMMENTS, newReplies } from "./shared/doc-comments.js";
+import { COMMENTS, commentsOn, newReplies } from "./shared/doc-comments.js";
 import { atMost } from "./shared/at-most.js";
 import { together } from "./shared/carry-on.js";
 import { DOC_LIST, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
@@ -1062,7 +1062,13 @@ export function lookedAt(key) {
   localStorage.setItem("looked", JSON.stringify({ ...lookedTimes(), [key]: Date.now() }));
 }
 
-export const copyImage = imageCopier("docs-images", undefined, firstFrame);
+// What a comment was pinned on stays until that's sent, for its close-up, and to tell whether the picture is another by then (pins.js).
+const pinnedOn = () =>
+  Object.keys(readShared(COMMENTS) ?? {})
+    .map((key) => commentsOn({ key }))
+    .flatMap(({ list, drafts }) => [...list, ...drafts])
+    .flatMap(({ on, sent }) => (on?.spot?.file && !sent ? [on.spot.file] : []));
+export const copyImage = imageCopier("docs-images", pinnedOn, firstFrame);
 
 export const folderThere = (dir) =>
   readdir(dir).then(
