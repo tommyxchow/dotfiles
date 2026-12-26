@@ -1,5 +1,6 @@
 // Tests for characters.js. Run: node --test herdr-app/mods/tc-docs/characters.test.mjs
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { findAll, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
@@ -210,6 +211,36 @@ test("the boxes of a hop, and the two drawings of one at work, are there from on
   assert.deepEqual(draw(), [[0], ["digs", "calls", "digs"]]);
   later(50);
   assert.deepEqual(draw()[0], [-13]);
+});
+
+test("every animal that comes to a step goes between two drawings that are there, in a hat too", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 25, 12).getTime() });
+  const { MOVES } = await import("../../shared/animal-moves.js"),
+    cx = { notify() {}, spawn() {}, timer: { after() {} } };
+  for (const wears of Object.keys(MOVES)) {
+    const motion = new Motion();
+    const draw = (step) => {
+      motion.seen();
+      let el;
+      motion.drawing(cx, () => {
+        el = character(
+          motion.on(theme(), cx),
+          { name: "nav", app: { icon: "icons/claude.svg" }, state: "working", wears },
+          () => ({ children: [] }),
+          { size: 30, id: "w", card: "c", turn: 0, entries: [], step },
+        );
+        return el;
+      });
+      return findAll({ children: [el] }, (n) => /animal-/.test(n.arg ?? "")).map((n) => n.arg);
+    };
+    for (let i = 0; i < 8; i++) {
+      draw("build");
+      t.mock.timers.tick(500); // What it does as the page opens isn't a walk.
+    }
+    const drawings = new Set(draw("review"));
+    assert.equal(drawings.size, 2, `${wears}: ${[...drawings].join(", ")}`);
+    for (const file of drawings) assert.ok(existsSync(new URL(`../../${file}`, import.meta.url)), file);
+  }
 });
 
 test("how far one comes up over its square, with what it wears, is what a card leaves room for", async () => {

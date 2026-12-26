@@ -8,7 +8,7 @@
 // "own" is the one whose work it was, and "all" every one that's awake, one after the other like a wave in a stadium.
 
 import { div } from "gpui-kit";
-import { MOVES, frameOf, stillOf } from "./shared/animal-moves.js";
+import { MOVES, drawingsOf, stillOf } from "./shared/animal-moves.js";
 import { CELL, animal } from "./shared/animals.js";
 import { bodyOf, dressed, poseOf, zs } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
@@ -70,7 +70,8 @@ function works(t, { animal }, step, id, drawn) {
   if (!animal || pace === HELD || isStill()) return own;
   const on = t.motion.here?.(`worked-${id}`) ?? true,
     still = stillOf(animal),
-    other = MOVES[animal].goes.map((one) => frameOf(one).as).find((as) => as !== still && !as.endsWith("-left")),
+    others = drawingsOf(MOVES[animal]).filter((as) => as !== still),
+    other = others.find((as) => !as.endsWith("-left")) ?? others[0], // It doesn't turn round, but a gorilla beats with one arm and then the other.
     [once, twice] = [0, 1].map((i) => WORKS.from + i * WORKS.apart),
     part = (name, from, to, as) => between(`${id}-works-${name}`, on, from, to, drawn(as));
   return div()
