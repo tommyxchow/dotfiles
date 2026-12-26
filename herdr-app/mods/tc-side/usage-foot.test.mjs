@@ -373,6 +373,8 @@ test("the card has the week in seven, a mark at now and where it ends", async (t
   assert.ok(rest.every((w) => w === 0));
   assert.ok(find(it, "limit-7d-even") && find(it, "limit-5h-even"), "and each has its mark");
   assert.equal(find(it, "limit-5h-bar-2"), null, "only the week is in days");
+  // The line under the bar has the numbers already.
+  assert.equal(find(it, "limit-7d-pace").tip, "The line on the bar is the time gone");
 
   assert.match(text(await bars(live({ usage: "7d 60%" }))), /7 days60%/, "the older label, with no reset");
   assert.doesNotMatch(

@@ -6,7 +6,6 @@ import { findAll, host, loadMod, style, text } from "../test/fake-host.mjs";
 
 const { faceOf, pathTip, saysOf } = await loadMod("../shared/tip-face.js");
 const { keysFor, searchTip } = await import("./shortcut.js");
-const { markTip } = await import("./usage.js");
 const { badgeColor, badgeTip } = await loadMod("tc-side/tc.js");
 const { dress, inkOn, tipFill } = await import("./look.js");
 const { contrast } = await import("../bearded.mjs");
@@ -82,14 +81,6 @@ test("a CI run that failed has the one color of what went wrong, on its badge an
     assert.equal(badgeTip(own, badge).rows.at(-1).color, "orange");
   }
   assert.equal(badgeColor(own, "#12 changes"), "red", "a change asked of you still needs you");
-});
-
-test("a limit's mark says how it stands, then the numbers", () => {
-  const says = (ends, more) => saysOf(markTip({ gone: 60.4, ends }, { passed: "Time gone", ...more }));
-  assert.match(says(60), /^Room to spare\n.*\nTime gone 60%$/);
-  assert.match(says(95), /^A little room to spare/);
-  assert.match(says(180, { uses: { label: "Used", value: "90%" } }), /^Going too fast to last\n[^]*Used 90%$/);
-  assert.match(says(180, { over: true }), /^Past what you aimed for/);
 });
 
 test("keys are the ones that are set, and asking for them on every draw reads Herdr's once", (it) => {
