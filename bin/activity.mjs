@@ -27,7 +27,8 @@
 //                                 working, needs-you, live, done, answered or not-doing, and dropped takes it off.
 //                                 needs-you, answered and not-doing say why or what. It prints the ask's number, and
 //                                 later calls change it by that: only what's named changes, and `--link`, as many as
-//                                 you like, takes the place of the ones before. `--replaces <number>` takes an older
+//                                 you like, takes the place of the ones before. A picture alone takes only the place of
+//                                 pictures, and `--link none` takes all off. `--replaces <number>` takes an older
 //                                 ask off, for one that overtakes it. `--again <number>` says this is a finished one back, since it wasn't
 //                                 right after all, and `--again none` takes that back. `--on <part>` names the part of Herdr it changes,
 //                                 which gets a dot once it's live, and `--on none` takes that back. `--project <repo>` says which project
@@ -288,7 +289,7 @@ const USES = {
   times: `activity times [YYYY-MM-DD]`,
   add: `activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>] [--at <"YYYY-MM-DD 11:40pm" | same>]`,
   answer: `activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]`,
-  ask: `activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--said <"their words" | ->] [--words "<better words>"] [--replaces <number>] [--again <number>] [--on <part>] [--project <repo or lane>] [--copy "<words to paste>"] [--step "<what to do>"]... [--question <its number>]...
+  ask: `activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file | none>]... [--by <name>] [--said <"their words" | ->] [--words "<better words>"] [--replaces <number>] [--again <number>] [--on <part>] [--project <repo or lane>] [--copy "<words to paste>"] [--step "<what to do>"]... [--question <its number>]...
        activity ask <number> back`,
   lane: `activity lane [<project> <${LANES.map(({ name }) => name.toLowerCase()).join("|")}>]`,
   summary: `activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]
@@ -425,6 +426,7 @@ const COPY_MAX = 4000,
   STEPS_MOST = 8,
   STEP_MAX = 160;
 const SAYS_WHY = ["needs-you", "answered", "not-doing"];
+const PICTURE = /\.(?:png|jpe?g|gif|webp|svg)$/i; // What a button calls one (request-links.js).
 function ask(args, now = Date.now()) {
   const { values, positionals } = parseArgs({
     args,
@@ -517,13 +519,21 @@ function ask(args, now = Date.now()) {
   if (was && again >= was.number) throw new Misuse(`ask ${was.number} comes after the one it brings back`);
   if (was && stands === undefined && !Object.keys(values).length)
     throw new Misuse(`that is ask ${was.number} already: say where it stands`);
-  if (values.link?.length > ASK_LINKS_MOST)
-    throw new Misuse(`${ASK_LINKS_MOST} links are the most, since each is a button on Home`);
   if (values.at !== undefined && !stands) throw new Misuse("--at says when it came to stand somewhere, so say where");
   const at = stands ?? was?.stands ?? "next",
     went = values.at && timeFrom(values.at, now),
     says = oneLine(typed(more, "what came of it")),
-    links = values.link?.map((one) => linkFrom(one));
+    named = values.link?.filter((one) => one !== "none").map((one) => linkFrom(one)),
+    // Whoever adds the picture of what came of it seldom knows what else it links to, so the rest stays. Not where it waits on a question,
+    // since a doc it links to says whose question that is (isAbout).
+    waitsOn = values.question ?? (at === was?.stands && was.questions),
+    besides = was && !waitsOn && named?.length === values.link?.length && named?.every((one) => PICTURE.test(one)),
+    kept = besides ? was.links.filter((one) => !PICTURE.test(one)) : [],
+    links = named && [...kept, ...named];
+  if (links?.length > ASK_LINKS_MOST)
+    throw new Misuse(
+      `${ASK_LINKS_MOST} links are the most, since each is a button on Home${kept.length ? `, and ask ${was.number} keeps ${kept.length} beside a picture: name all it should have, after \`--link none\`` : ""}`,
+    );
   if (SAYS_WHY.includes(at) && !says && !(at === was?.stands && was.more))
     throw new Misuse(
       `${at} needs a few words after it: ${{ "needs-you": "what they have to do", answered: "the answer", "not-doing": "why not" }[at]}`,
@@ -603,6 +613,10 @@ function ask(args, now = Date.now()) {
   const settles = stands && !isOpen({ stands }) && whose && !project && !was?.project,
     worked = settles && repoOf(whose, linesIn(dayTexts(logDir())));
   if (worked) said.project = worked;
+  else if (named && was && !project && !values.link.includes("none")) {
+    const known = lostWith(was, { links, on: values.on ?? was.on, by: whose });
+    if (known) said.project = known;
+  }
   const own = was?.number ?? newAsk({ ask: at, asked: new Date(now).toISOString(), title, ...said }, now);
   if (was) change(was, { ...(stands && { ask: stands }), ...(numbered && title && { title }), ...said });
   if (old) change(old, { ask: "dropped", more: `Replaced by ask ${own}` });
@@ -619,6 +633,11 @@ const repoOf = (by, lines) =>
   /^hq$/i.test(by)
     ? ""
     : (lines.findLast((line) => line.repo && line.by?.toLowerCase() === by.toLowerCase())?.repo ?? "");
+// The project only the links that go said, as askIn in projects.js has it, for one that would be in none without them.
+function lostWith(was, now) {
+  const linked = !was.project && !linkedIn(now) && linkedIn(was);
+  return linked && !repoOf(now.by, linesIn(dayTexts(logDir()))) ? projectsKnown().get(linked.toLowerCase()) : "";
+}
 // The projects the log has heard of, as they're written there, the setup's own first.
 function projectsKnown() {
   const said = linesIn(dayTexts(logDir())).flatMap(({ repo, project }) => [repo, project]),
