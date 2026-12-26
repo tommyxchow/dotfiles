@@ -281,7 +281,6 @@ const PICK_PX = 2 * LINE_PX + 2 + 6,
   SCROLLED_MS = 200; // A list that hasn't moved for this long has stopped.
 // Over the first doc under the questions, and over what you answered at another time than the one above. A row's measured height leaves it out.
 const APART = 6,
-  HEAD_APART = 10, // More between the heading's two buttons, or the light under one touches the other's words.
   GROUP_APART = 10, // Over the line that starts what waits on nobody, so it isn't read as the last row's.
   SENT_APART = 8;
 // The rows of the open sidebar and of the folded one's card, for what leaves each (motion.js).
@@ -2825,7 +2824,7 @@ export class Inbox {
       ),
       free = room - 2 * GAP - ARROW_PX - (all ? all.px + GAP : 0),
       tour = this.tour(t, groups, open, free),
-      left = free - (tour ? tour.px + 2 * GAP : 0);
+      left = free - (tour ? tour.px + GAP : 0) - 2 * SEND_X;
     return [tour?.el, this.recommendAll(t, groups, open, left, Boolean(all || tour)), all?.el].filter(Boolean);
   }
   // The way through a long list: one press, and each question comes up by itself in Docs (shared/tour.js).
@@ -2841,39 +2840,21 @@ export class Inbox {
     );
     if (!label) return null;
     return {
-      px: textPx(label, TEXT) + HEAD_APART,
+      px: textPx(label, TEXT) + 2 * SEND_X,
       el: this.headButton(t, "go-through", label, () => {
         this.sharesAhead();
         openTour();
-      })
-        .mr(HEAD_APART - 6)
-        .text_color(t.foreground)
-        .map(
-          tipOn(t, "go-through", {
-            title: "One question at a time",
-            lesson: { name: "go-through", under: "Quick ones first" },
-          }),
-        ),
+      }).map(
+        tipOn(t, "go-through", {
+          title: "One question at a time",
+          lesson: { name: "go-through", under: "Quick ones first" },
+        }),
+      ),
     };
   }
-  // Words in the heading that can be pressed, without folding it.
+  // A press in the heading that doesn't fold it. It has a button's fill, since as words alone it read as a label, and is as tall as Send there.
   headButton(t, id, label, press) {
-    return h_flex()
-      .id(id)
-      .h(ROW - 4)
-      .px(6)
-      .mx(-6)
-      .flex_none()
-      .items_center()
-      .rounded(lookOf(t).corner)
-      .cursor_pointer()
-      .font_normal()
-      .map(lights(t, id, { color: t.selected }))
-      .on_click((e, cx) => {
-        cx.stop_propagation();
-        if (!isTwice(e)) press(cx, e);
-      })
-      .child(label);
+    return lowButton(id, label, t, (cx, e) => !isTwice(e) && press(cx, e), false, SEND_PX).px(SEND_X);
   }
   // Once two or more wait to go, one press sends them all, each session its own, with the comments on their docs. Dimmed while they're on their way.
   sendAll(t, fits = (_label) => true) {
@@ -2945,7 +2926,7 @@ export class Inbox {
       asks = left.flatMap(([, some]) => some);
     const undo = this.untakeAll(t, groups);
     if (!asks.length) return undo;
-    const fits = (label) => !twoLines(`${TITLE} ${open} ${label}`, TEXT, room).rest;
+    const fits = (label, left = room) => !twoLines(`${TITLE} ${open} ${label}`, TEXT, left).rest;
     const n = asks.length,
       { aside } = this.answers(),
       asked = (some) => groups.flatMap(some).filter((ask) => !aside.has(ask)),
@@ -2968,23 +2949,15 @@ export class Inbox {
       ];
       pressedOn(e, "send-all"); // Which comes up right here.
       this.answering.recommend(left, cx);
-    })
-      .text_color(t.muted)
-      .hover((s) => s.text_color(t.foreground))
-      .map(
-        tipOn(t, "recommend-all", {
-          title: `Pick ${picks}`,
-          under: [own.length && ownAnswers(named(own)), bare.length && wordless(named(bare))]
-            .filter(Boolean)
-            .join(". "),
-          lesson: PICKS_WAIT,
-        }),
-      );
-    return undo && fits(`${label} ${UNDO_ALL}  `)
-      ? h_flex()
-          .gap(2 * GAP)
-          .child(undo)
-          .child(button)
+    }).map(
+      tipOn(t, "recommend-all", {
+        title: `Pick ${picks}`,
+        under: [own.length && ownAnswers(named(own)), bare.length && wordless(named(bare))].filter(Boolean).join(". "),
+        lesson: PICKS_WAIT,
+      }),
+    );
+    return undo && fits(`${label}${UNDO_ALL}`, room - 2 * SEND_X - GAP)
+      ? h_flex().gap(GAP).child(undo).child(button)
       : button;
   }
 
@@ -3008,10 +2981,7 @@ export class Inbox {
     return this.headButton(t, "untake-all", UNDO_ALL, (cx) => {
       this.tookAll = [];
       this.answering.press(back, cx);
-    })
-      .text_color(t.muted)
-      .hover((s) => s.text_color(t.foreground))
-      .map(tipOn(t, "untake-all", { title: `Take back ${count(back.length, "pick")}`, under: "Nothing has gone out" }));
+    }).map(tipOn(t, "untake-all", { title: `Take back ${count(back.length, "pick")}`, under: "Nothing has gone out" }));
   }
 
   // Opens in place to its choices, one question at a time. One whose choices can't be read opens

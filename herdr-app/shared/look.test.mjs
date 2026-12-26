@@ -92,6 +92,9 @@ test("the colors that words have can be read in the sidebar, on a page and on wh
     ])
       for (const under of ["chrome", "background", "popover"])
         assert.ok(contrast(t[role], t[under]) >= 4.5, `${name}: ${role} on ${under} is ${contrast(t[role], t[under])}`);
+    // A count in the sidebar that's pointed at, and one on the window's frame. On a picked row it's `faint`.
+    for (const [where, ground] of Object.entries({ frame: t.canvas, hover: on(t.chrome, t.hover) }))
+      assert.ok(contrast(t.dim, ground) >= 4.5, `${name}: a count on ${where} is ${contrast(t.dim, ground)}`);
   }
 });
 

@@ -78,6 +78,7 @@ import {
   SECTION_END,
   cardAs,
   headMark,
+  pressHead,
   heading,
   isHq,
   loading,
@@ -569,7 +570,10 @@ export default class SheetSide extends View {
           el
             .map(lights(t, `section-${this.part}`))
             .cursor_pointer()
-            .on_click((_e, cx) => press(cx)),
+            .on_click((_e, cx) => {
+              pressHead(t, `arrow-${this.part}`);
+              press(cx);
+            }),
         )
         .children(
           headMark(t, `arrow-${this.part}`, !closed, {
@@ -1367,7 +1371,7 @@ export default class SheetSide extends View {
                         .children(
                           // Into the plain color even where the light over a short Inbox just reaches: it has all but ended there, and a row
                           // cut under the heading with no fade says nothing of the ones above it.
-                          scrollBar(t, "sheet-agents", this.scroll, { fades: t.chrome }),
+                          scrollBar(t, "sheet-agents", this.scroll, { fades: t.chrome, stays: true }),
                         ),
                     div().absolute().inset_0(),
                   ),
