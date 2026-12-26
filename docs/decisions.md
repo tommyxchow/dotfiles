@@ -41,6 +41,13 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   reads aren't checked (2.1.358 on Windows). A shell search over a whole folder still reads them.
   A plain `.env` stays open, because a deny also stops the copy a fresh
   worktree needs.
+  Since 2026-12-26 (443a, my pick) it also holds the login folders `.ssh`,
+  `.aws`, `.gnupg` and `.kube`, Docker's, netrc's and git's password files, and
+  key and certificate files by kind anywhere, like `*.pem`, `*.key` and
+  `id_ed25519`. I asked to keep it to what Claude Code's docs recommend, so
+  there is no hook, script or `autoMode` line behind it, and `.npmrc` and
+  public files like `.crt` and `.pub` outside `.ssh` stay readable. A `.pem`
+  that is public or a test's, like Flutter's `dummy-cert.pem`, is refused too.
 
 - **The `GIT_CONFIG_*` lines in the settings `env` block keep git's manual out
   of my browser (2026-12-22, my pick).** On Windows `git <command> --help`
