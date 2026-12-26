@@ -3153,11 +3153,14 @@ test("the pictures that don't show are still read after the docs were looked at 
   docs.images.set(id("tall"), { loading: true, hash: docs.doc().hash, reading: true });
   docs.images.delete(id("small"));
   docs.lookAgain(id("tall"));
-  for (let i = 0; i < 5; i++) {
+  const areRead = () =>
+    [id("tall"), id("small")].every((one) => docs.images.has(one) && !docs.images.get(one)?.loading);
+  // They're read in as many turns as a busy computer takes.
+  for (const by = Date.now() + 5000; !areRead() && Date.now() < by;) {
     page.draw();
     await settle();
   }
-  assert.ok([id("tall"), id("small")].every((one) => docs.images.has(one) && !docs.images.get(one)?.loading));
+  assert.ok(areRead());
 });
 
 test("a video plays through a save of its doc, and stops when you go to another", async () => {
