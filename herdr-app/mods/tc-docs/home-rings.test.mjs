@@ -185,3 +185,43 @@ test("where each thing a part laid is, by which a heading stays in sight, goes a
   assert.equal(rings.past("asked").end, end - 500);
   assert.equal(page({ unknown: true }).rings.past("needs"), null, "nothing while one isn't measured");
 });
+
+test("on a board the working column's name has its ring where the columns stand, and none while they move or its name goes down with the page", async () => {
+  const { ringSpots } = await loadMod("tc-docs/board-view.js"),
+    board = {
+      head: 32,
+      strip: { isStill: true, pitch: 260, starts: [0, 209, 520], px: 0 },
+      lies: {
+        all: [
+          { id: "next", mark: "next", cards: [] },
+          { id: "working", mark: "working", cards: [{ waits: true }, { waits: false }] },
+        ],
+        left: 40,
+        room: 700,
+        each: 252,
+      },
+    },
+    { rings, settle, it } = page(),
+    cx = { timer: { after: () => {} } };
+  assert.deepEqual(ringSpots(board, 0), [{ key: "board-name-working", x: 260 + 8 + 3 + 6, y: 32 + 8 + 18 }]);
+  assert.deepEqual(ringSpots(board, 90), [], "the page is past the board's top");
+  board.lies.all[1].cards.pop();
+  assert.deepEqual(ringSpots(board, 0), [], "nothing in it is being worked on");
+  board.lies.all[1].cards.push({});
+  board.strip.px = 400;
+  assert.deepEqual(ringSpots(board, 0), [], "cut at the board's edge");
+  board.strip.px = 0;
+  rings.parts.delete("asked");
+  rings.spots.set("asked", (down) => ringSpots(board, down));
+  const keys = () => rings.places().map(({ key }) => key);
+  assert.ok(keys().includes("board-name-working"));
+  board.strip.isStill = false;
+  assert.ok(!keys().includes("board-name-working") && rings.waitsFor, "and it looks again till they rest");
+  board.strip.isStill = true;
+  settle();
+  rings.look(cx);
+  assert.ok(rings.has("board-name-working"));
+  rings.moved(cx);
+  assert.ok(!rings.has("board-name-working") && rings.has("one"), "only what went sideways");
+  it.from = 0;
+});

@@ -24,6 +24,7 @@ export class HomeRings {
     this.redraw = redraw;
     this.parts = new Map(); // What each part laid at its last draw, and how tall each came out, by its name.
     this.tall = new Map(); // How tall each part is, by its name.
+    this.spots = new Map(); // What says where the rings of a part are that isn't laid line by line, the board: each { key, x, y } from its corner.
     this.waits = Infinity; // When it looks next.
     this.told = []; // What `changed` compares with.
     this.on = []; // What the page draws now, as { part, key, up, left }, `up` from the part's end.
@@ -67,6 +68,12 @@ export class HomeRings {
     if (this.on.length) this.redraw(() => (this.on = []));
     this.soon(cx, HELD_MS);
   }
+  // What a part's rings stand on goes sideways, which they'd stay behind for.
+  moved(cx) {
+    if (this.on.some(({ x }) => x !== undefined))
+      this.redraw(() => (this.on = this.on.filter(({ x }) => x === undefined)));
+    this.soon(cx, FOLDS_MS);
+  }
   letGo(cx) {
     this.held = 0;
     this.soon(cx, FOLDS_MS);
@@ -99,6 +106,7 @@ export class HomeRings {
     if (this.at?.parts.some((part) => this.parts.has(part) && this.folds(this.parts.get(part))))
       this.soon(cx, FOLDS_MS);
     const now = this.places();
+    if (this.waitsFor) this.soon(cx, FOLDS_MS);
     if (JSON.stringify(now) !== JSON.stringify(this.on)) this.redraw(() => (this.on = now));
   }
   // None in a part whose rows still fold, or with a height that isn't known yet, and none that's out of sight or under the bar at the top.
@@ -108,11 +116,16 @@ export class HomeRings {
       found = [];
     let under = top - from();
     this.aimAt = null;
+    this.waitsFor = false;
     for (const part of this.at.parts) {
       const tall = this.tall.get(part),
         its = this.parts.get(part),
         { laid = [], heights, low = 0 } = its ?? {};
       if (tall === undefined) return found;
+      const spots = this.spots.has(part) ? this.spots.get(part)(-under) : [];
+      this.waitsFor ||= spots === null;
+      for (const { key, x, y } of spots ?? [])
+        if (under + y - RING / 2 >= top / 2 && under + y + RING / 2 <= height) found.push({ part, key, x, y });
       if (its && !this.folds(its) && laid.every(({ id }) => heights.has(id))) {
         let up = low;
         for (const { id, rings } of [...laid].reverse()) {
@@ -167,12 +180,15 @@ export class HomeRings {
       .children(
         this.on
           .filter((ring) => ring.part === part)
-          .map(({ key, up, left }) =>
+          .map(({ key, up, left, x, y }) =>
             div()
               .id(`turns-${key}`)
               .absolute()
-              .map((e) => (left === null ? e.right(IN - RING / 2) : e.left(left + IN - RING / 2)))
-              .bottom(up - RING / 2)
+              .map((e) =>
+                x !== undefined
+                  ? e.left(x - RING / 2).top(y - RING / 2)
+                  : (left === null ? e.right(IN - RING / 2) : e.left(left + IN - RING / 2)).bottom(up - RING / 2),
+              )
               .size(RING)
               .child(stateMark(t, "working")),
           ),

@@ -281,13 +281,13 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
           : mark.bg(behind);
   });
   // An × is where it went wrong, so one on Shipped leaves the step it's at a plain ring.
-  // Where it can't turn it's the half circle its state has there (work-states.js), since a ring that stands still looks stuck.
+  // Where it can't turn it's its state's ring all the same, holding still (work-states.js).
   const stands = bad && now === "wrong" ? null : (now ?? (shipped ? "done" : null)),
     turnsHere = !still && (canTurn(t) || !ring),
     color = stands === "done" ? t.finished : (stateColor(t, stands) ?? t.muted),
     sign =
       now === "working" && isHere && !turnsHere
-        ? svg("mods/tc-side/circle-half.svg").size(size.now).flex_none().text_color(color)
+        ? turningRing(color, size.now, true)
         : stands === "done" && !shipped
           ? null
           : face(t, stands, size, ink);
@@ -379,7 +379,7 @@ export function rowRing(t, id, { state, steps = null, now = null }, { room = ROW
         .absolute()
         .right(0)
         .top(0)
-        .child(stateMark(t, state, isStill() || (held ? "held" : false)))
+        .child(stateMark(t, state, isStill() || held))
     : null;
 }
 // How far its state's mark is from its right edge, middle to edge.

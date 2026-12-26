@@ -31,9 +31,9 @@ import { isWeb, openOut, outArrow } from "./shared/outward.js";
 import { Glide, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
 import { down } from "./shared/stays-down.js";
 import { rowsIn } from "./shared/row-views.js";
-import { moreAt, scrollBar } from "./shared/scroll-bar.js";
+import { levelWith, moreAt, scrollBar } from "./shared/scroll-bar.js";
 import { named } from "./shared/session-line.js";
-import { flushMark, headColor, stateMark } from "./shared/work-states.js";
+import { RING, flushMark, headColor, stateMark } from "./shared/work-states.js";
 import { HeldList } from "./shared/held-list.js";
 import { PEEK, peek, pictureOf } from "./asked-pictures.js";
 import { at, box, down as fadeDown, solid } from "./shared/shapes.js";
@@ -672,6 +672,8 @@ function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOw
       return !strip.isStill || (x + each > -left && x < room + beyond);
     };
   board.views = rows?.views ?? null;
+  board.lies = { all, left, room, each };
+  board.rings = view.rings;
   const column = (one, i) => {
     const key = `board-column-${one.id}`,
       box = v_flex().id(`${key}-box`).w(each).flex_none().rounded(cornersOf(t).column).bg(lookOf(t).lane.fill),
@@ -716,6 +718,28 @@ function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOw
   return rows ? rows.drawing(t.motion.cx, el) : el();
 }
 
+// Where the page draws the rings that turn in the columns' names, from the board's corner: a ring in here would have the whole page laid out at each
+// step (home-rings.js). `down` is how far the page is past the board's top. One whose name goes down with the page, or that's cut at the board's edge,
+// has a ring that holds still, and so has each while the columns are moved.
+export function ringSpots(board, down) {
+  const { all, left, room, each } = board.lies ?? {},
+    { strip } = board,
+    top = board.head + OVER;
+  if (!strip.isStill) return null; // Till they rest.
+  if (!all || down > top) return [];
+  return all.flatMap(({ id, mark, cards }, i) => {
+    const starts = i * strip.pitch - strip.px, // Where it stands: what the strip calls `starts` is where it stops.
+      x = starts + PAD + EDGE;
+    return MARKS[mark]?.mark === "working" &&
+      cards.some(({ waits }) => !waits) && // With all in it waiting their turn, nothing moves.
+      x >= -left &&
+      x + RING <= Math.min(room, starts + each)
+      ? [{ key: turnsAt(id), x: x + RING / 2, y: top + NAMES / 2 }]
+      : [];
+  });
+}
+const turnsAt = (id) => `board-name-${id}`;
+
 // The columns' names, which go down with the page for as long as their columns do. One row in a list of its own: Herdr asks for it on each frame,
 // so they're never a step behind and nothing of ours is drawn for it (shared/scroll-bar.js has its bar the same way).
 function names(theme, all, { board, pitch, each, scroll }) {
@@ -744,7 +768,13 @@ function names(theme, all, { board, pitch, each, scroll }) {
             .child(solid(box(0, 0, each - PAD, FADE, 0), fadeDown(fill, at(fill, 0)))),
         ),
       )
-      .children(MARKS[mark] ? [flushMark(t, MARKS[mark].mark, true)] : [])
+      .children(
+        !MARKS[mark]
+          ? []
+          : board.rings?.has(turnsAt(id))
+            ? [div().w(RING).flex_none()] // The page turns it there.
+            : [flushMark(t, MARKS[mark].mark, true)],
+      )
       .child(
         div()
           .min_w(0)
@@ -880,7 +910,13 @@ function drawColumn(theme, board, one) {
                     .children(down(scroll, anchor && scrollAnchor(anchor))), // For one an update brought, which goes on from where it was.
                 ),
               )
-              .children(scrollBar(t, name, scroll, { right: -PAD - 1, fades: lookOf(t).lane.fill })),
+              .children(
+                scrollBar(t, name, scroll, {
+                  right: -PAD,
+                  ends: levelWith(0, UNDER), // From the first card's top to the last one's foot.
+                  fades: lookOf(t).lane.fill,
+                }),
+              ),
       );
   return rows ? rows.drawing(t.motion.cx, el) : el();
 }

@@ -162,7 +162,8 @@ const approved = (t) => {
     tint = t.tint ?? mix(t.foreground, t.working, dark ? 0.26 : 0.36),
     step = (part) => mix(t.background, tint, part);
   const on = `${tint}${dark ? "1b" : "1d"}`,
-    field = dark ? mix(t.background, "#000000", 0.45) : step(0.095);
+    field = dark ? mix(t.background, "#000000", 0.45) : step(0.095),
+    quietGreen = (green) => mix(t.background, green, dark ? 0.74 : 0.88); // The same step down in every theme.
   return {
     // Under the pointer, then selected or open: far enough apart to tell at a glance. Then a selected one with the pointer on
     // it, and any while it's pressed, which is the strongest. `picked` is a switch's chosen side.
@@ -209,11 +210,13 @@ const approved = (t) => {
     // The page left between two rows, so a lit one beside the open one doesn't run into it, and how far under its button a menu opens.
     apart: 1,
     drop: 4,
+    // What's finished but not shipped, as a heading's words (work-states.js). Its mark has the green of a step that's done.
+    done_words: quietGreen(t.finished_words),
     // The five steps (steps-view.js): what's done, dots and line alike, in a quieter green than work that shipped,
     // the gray for what nothing proves, the line ahead, the dot on it for a step to come, and the
     // edge of one that was skipped. The one it's at has its state's color.
     steps: {
-      done: mix(t.background, t.finished, dark ? 0.74 : 0.88),
+      done: quietGreen(t.finished),
       plain: mix(t.background, t.muted, dark ? 0.62 : 0.66),
       ahead: step(0.26),
       next: mix(t.background, t.muted, 0.46),

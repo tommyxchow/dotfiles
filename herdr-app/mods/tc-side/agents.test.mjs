@@ -245,9 +245,11 @@ test("folded, the Pinned heading has the sign of one in it that needs you, went 
     list.width = 240;
     const heading = find({ children: list.rows(theme()) }, "agent-section-pinned"),
       { workState } = await loadMod("../shared/work-states.js"),
-      color = status === "done" ? theme().finished : workState(status).color(theme());
-    assert.ok(color);
-    assert.equal(findAll(heading, (n) => [style(n, "bg"), style(n, "text_color")].includes(color)).length, 1, status);
+      isSign = (n) =>
+        status === "done"
+          ? n.arg === "mods/tc-docs/check.svg"
+          : [style(n, "bg"), style(n, "text_color")].includes(workState(status).color(theme()));
+    assert.equal(findAll(heading, isSign).length, 1, status);
   }
 });
 

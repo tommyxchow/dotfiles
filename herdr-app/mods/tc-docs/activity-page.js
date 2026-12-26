@@ -8,6 +8,7 @@ import { InputState, h_flex, v_flex } from "gpui-base";
 import { loggedBy } from "./logged-in.js";
 import { checking, home, readTextFile, settings, window } from "herdr";
 import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
+import { doneColor } from "./shared/work-states.js";
 import { textPx } from "./shared/lines.js";
 import {
   ActivityLog,
@@ -1738,7 +1739,9 @@ export class ActivityPage {
           .items_center()
           .map(tipOn(t, `${id}-kind`, (kindOf(entry.kind) ?? DONE).says, { within: id }))
           .child(
-            kindOf(entry.kind) ? kindIcon(t, entry.kind) : svg(DONE.icon).size(ICON).flex_none().text_color(t.finished),
+            kindOf(entry.kind)
+              ? kindIcon(t, entry.kind)
+              : svg(DONE.icon).size(ICON).flex_none().text_color(doneColor(t)),
           ),
       )
       .child(title().flex_1().min_w(0))

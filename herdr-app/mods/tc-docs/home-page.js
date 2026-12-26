@@ -14,7 +14,7 @@ import { ByHand, LastLook, areSame, asked } from "./home-asked.js";
 import { groupOf, placeIn } from "./asked-one.js";
 import { BOARD, LIST, OTHER, TIMELINE, askedAs, board, boardAt, choicesWith, keepAskedAs } from "./home-board.js";
 import { OtherBoard } from "./board-source.js";
-import { Board } from "./board-view.js";
+import { Board, ringSpots } from "./board-view.js";
 import { Dates } from "./activity-dates.js";
 import { AskedDays } from "./asked-dates.js";
 import { REQUESTS } from "./asked-board.js";
@@ -365,6 +365,7 @@ export class HomePage {
     this.lent = null; // The view one request is shown in while you look at it, whatever you left it in, as { as, at }.
     this.dates = cx && new Dates(new AskedDays(this, () => logHere(this.log).asks), cx); // Over the timeline.
     this.board = new Board();
+    this.board.strip.moves = (cx) => this.rings.moved(cx);
     this.other = new OtherBoard();
     this.overBoard = new Map(); // How tall each part over it is.
     this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
@@ -870,7 +871,7 @@ export class HomePage {
         sections
           .map((part) => {
             const el = this.part(t, view, as(part), cx),
-              rings = el && MEASURED.has(as(part)); // What turns on a board stands still there.
+              rings = el && MEASURED.has(part);
             if (rings) drawn.push(part);
             const all = rings ? this.rings.over(t, part.name, el, this.skeleton.lifts(part.name)) : el;
             return over.includes(part) && part !== asked ? this.above(part, all) : all;
@@ -884,6 +885,10 @@ export class HomePage {
         .gap(at.short ? SECTION_SHORT : SECTION)
         .children(parts);
     const main = draw(SECTIONS.main);
+    // As a board it says where they are by its columns, and not line by line.
+    if (at.board) this.rings.parts.delete(asked.name);
+    if (at.board) this.rings.spots.set(asked.name, (down) => ringSpots(this.board, down));
+    else this.rings.spots.delete(asked.name);
     this.rings.at = {
       top: view.top,
       gap: at.short ? SECTION_SHORT : SECTION,
@@ -928,7 +933,7 @@ export class HomePage {
       ? ""
       : work.stale
         ? HIDDEN
-        : agentsLine({ ...work, agents: view.ours(work.agents) }, true) ||
+        : agentsLine(view.running, true) ||
           `No agents are running${inOnly()}.${only() ? "" : " Each one you start shows here."}`;
     // One that waits on you is never out of sight without a word, whichever lane is shown.
     const stuck = view.team.filter(({ state }) => state === "blocked"),
@@ -1078,6 +1083,12 @@ export class HomePage {
       rings: id === HOME ? this.rings : null,
       ...told,
       work,
+      // Those of what's shown, for the line that counts them.
+      running: work && {
+        ...work,
+        agents: ours(work.agents ?? []),
+        alone: here(needs?.alone ?? [], ({ project }) => project),
+      },
       reviews: unlisted(reviews),
       toReview: reviews.length,
       reviewsIn: (kept?.reviews ?? work?.reviews ?? []).map(workIn), // Of all of them, for what's said of the lanes that aren't shown.

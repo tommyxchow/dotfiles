@@ -10,8 +10,8 @@ const OWN = "mods/tc-side";
 // Herdr's own spinner.svg with room around it. The edges of a turning icon pick up specks of the one Herdr keeps beside it, so the drawing is
 // larger than the ring's box, which cuts them off. Herdr turns it in ten steps a second, so a slower turn has smaller ones. A `loop`, which goes
 // faster, draws the whole panel at each step (Herdr 0.1.21).
-const RING = 12,
-  TURN = 1200,
+export const RING = 12;
+const TURN = 1200,
   ACROSS = 22 / 40; // The ring's part of the drawing (ring.svg).
 // It at any size, in a box `px` wide, which it fills. `held` is as it stands while what turns it moves.
 export function turningRing(color, px = RING, held = false) {
@@ -43,11 +43,9 @@ export const WORK_STATES = [
     id: "working",
     name: "Working",
     color: (t) => t.working,
-    // Where it can't turn it's a circle half full, since a ring that stands still looks stuck ("the spinners on the homepage are frozen", Tommy, 12/25).
-    draw: (color, _t, still) =>
-      still === true
-        ? svg(`${OWN}/circle-half.svg`).size(RING).flex_none().text_color(color)
-        : turningRing(color, RING, Boolean(still)),
+    // One icon for it everywhere (461a, 12/26), so where it can't turn it's the same ring, holding still. A list or a board that can turns it over
+    // the row, since a ring that stands still looks stuck ("the spinners on the homepage are frozen", Tommy, 12/25).
+    draw: (color, _t, still) => turningRing(color, RING, still),
   },
   { id: "waiting", name: "Waiting", color: (t) => t.waiting, icon: `${OWN}/circle-dots.svg` },
   {
@@ -77,7 +75,8 @@ export function headed(group, states) {
 }
 // A check says something is done or passed, like a finished turn or a CI run. That it's live is the rocket, and on the five steps a check in a disc
 // on the last of them (steps-view.js), which no turn that only finished has.
-const DONE = { color: (t) => t.finished, icon: "mods/tc-docs/check.svg" };
+// It's a step quieter than Shipped, since what went live is what's worth noticing (464a, 12/26).
+const DONE = { color: (t) => lookOf(t).steps.done, icon: "mods/tc-docs/check.svg" };
 const byId = new Map(WORK_STATES.map((state) => [state.id, state]));
 // The state with its time as one phrase, for a tooltip: "Working for 23 minutes", "Needs you since 11:20pm", "Finished 5 minutes ago".
 // `since` is when it got that way. What's up next or shipped, a state under a minute old, and one whose time isn't known, is only its name.
@@ -122,11 +121,12 @@ export const highest = (states) =>
   states.reduce((top, one) => (GROUPS.indexOf(groupOf(one)) < GROUPS.indexOf(groupOf(top)) ? one : top), "idle");
 // The words of a group's heading, in the color of its state, so each is known before it's read (Tommy, 12/25: "it's all gray, so it looks almost the
 // same"). Yellow and green have a deeper one for words, since the marks' own are 3:1 in light. Its count stays quiet, and one at rest has no color.
-const HEADS = { working: "working_words", waiting: "waiting_words", done: "finished_words", shipped: "finished_words" };
-export const headColor = (t, id) => t[HEADS[id]] ?? stateColor(t, id) ?? t.dim;
+const HEADS = { working: "working_words", waiting: "waiting_words", shipped: "finished_words" };
+export const headColor = (t, id) => (id === "done" ? lookOf(t).done_words : t[HEADS[id]]) ?? stateColor(t, id) ?? t.dim;
 export const workState = (id) => byId.get(id) ?? null;
 // The ones that say something about now, whatever the work behind it came to.
 export const LIVE = new Set(["blocked", "wrong", "working", "waiting"]);
+export const doneColor = DONE.color;
 export const stateColor = (t, id) => byId.get(id)?.color(t);
 // Words about it. The dot beside them has already said that it needs you, so those are ordinary: red on both made one
 // question look like several things to do.
@@ -179,9 +179,8 @@ export const flushMark = (t, id, still = false) =>
         .child(stateMark(t, id, still)),
     );
 // Its mark, for a 14px slot. A finished turn, or anything that passed, is "done" and has a check, and one at rest has none. `still` is for a
-// place where nothing can turn, or that something passes over, since Herdr draws all that spins over everything else. "held" is the ring itself, as it
-// stands while the list that turns it moves (tc-docs/home-rings.js, the Inbox's `turning`).
-/** @param {boolean | "held"} still */
+// place where nothing can turn, or that something passes over, since Herdr draws all that spins over everything else, and while the list that turns it
+// moves (tc-docs/home-rings.js, the Inbox's `turning`).
 export function stateMark(t, id, still = false) {
   const state = id === "done" ? DONE : byId.get(id);
   return state

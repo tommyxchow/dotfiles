@@ -10,7 +10,7 @@ export function ringsIn(el) {
     (n) =>
       !unseen.has(n) &&
       (n.kind === "svg"
-        ? /\/(ring|circle-dots|circle-half)\.svg$/.test(n.arg)
+        ? /\/(ring|circle-dots)\.svg$/.test(n.arg)
         : /^here-/.test(n.elementId ?? "") && style(n, "border_color") !== undefined),
   ).length;
 }

@@ -153,7 +153,7 @@ import { dayIn } from "./town.js";
 // A status's color as text: the darker amber, which reads at this size, and none for what needs you, which has a dot: on
 // its row, or in the group's heading while that's folded.
 const statusText = (t, status) =>
-  ({ blocked: t.foreground, wrong: stateColor(t, "wrong"), working: t.working_words, done: t.finished_words })[
+  ({ blocked: t.foreground, wrong: stateColor(t, "wrong"), working: t.working_words, done: headColor(t, "done") })[
     status
   ] ?? t[status];
 // Those that need you or stopped with something wrong.
@@ -2231,7 +2231,8 @@ export class AgentList {
             .text_color(state ? headColor(t, state) : t.dim)
             .child(label),
         )
-        .when(!open && state === "blocked", (el) => el.child(rowMark(t, state)))
+        // Open too, though its rows have their own by then: without it the count would move over.
+        .when(state === "blocked", (el) => el.child(rowMark(t, state)))
         .when((byPriority || !open) && !(says && whole) && count !== null, (el) =>
           el.child(div().child(figures(count, TEXT))),
         )
