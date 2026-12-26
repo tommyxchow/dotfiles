@@ -614,7 +614,8 @@ export async function anyOrder(seed, steps, begins) {
 // `runs` tests of it, each from its own seed. `STEPS=<n>` says how long one is, and `SAYS=1` has it print what it did.
 // More than `AT_ONCE` go in a program of their own by that many, one after the other, since the code each loads is never let go: forty in one took 3 GB.
 const AT_ONCE = 8;
-export function rounds(name, { from, runs, begins }) {
+// `known` are rounds that fail and why, { [seed]: reason }, for a fault that can't be mended yet.
+export function rounds(name, { from, runs, begins, known = {} }) {
   const { STEPS = 30, SAYS } = process.env;
   if (runs > AT_ONCE) {
     const { NODE_TEST_CONTEXT: _, ...env } = process.env; // With it, Node takes the program for a part of this one.
@@ -632,7 +633,7 @@ export function rounds(name, { from, runs, begins }) {
     return;
   }
   for (let seed = from; seed < from + runs; seed++)
-    test(`${name} (${seed})`, async () => {
+    test(`${name} (${seed})`, { todo: known[seed] ?? false }, async () => {
       const done = await anyOrder(seed, Number(STEPS), begins);
       if (SAYS) console.log(done.join("\n"));
     });

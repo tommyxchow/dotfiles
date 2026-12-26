@@ -506,6 +506,31 @@ export async function begins(
     },
     // HQ writes its board: a question it has the answer to goes, and one can get other words.
     ...(asBoard && { switches: () => presses(it.some(pressable(/^asked-as-(list|board)$/, docs))) }),
+    // A column scrolls under what you're writing, or the page does and every column lets go of the wheel.
+    ...(asBoard && {
+      scrolls: async () => {
+        const { board } = docs.view.home,
+          id = it.some(["next", "working", "needs-you", "finished"].map((one) => `requests-${one}`)),
+          y = it.some([0, 300, 900]),
+          isPages = it.chance(0.3),
+          scroll = board.scrollOf(id);
+        scroll.offset = () => ({ x: 0, y });
+        scroll.viewport_size = () => ({ width: 200, height: 500 });
+        scroll.content_size = () => ({ width: 200, height: 1400 });
+        if (isPages) board.turned(docs.cx);
+        else board.columns.get(id)?.looks?.(docs.cx);
+        await it.pass(it.some([20, 400]));
+        return isPages ? "the page" : `${id} to ${y}`;
+      },
+      // One goes to another column, which can be the only one there, so that column opens or closes beside the card you're on.
+      moves: async () => {
+        const n = it.some([1, 2, 3, 4]),
+          to = it.some(["next", "working", "needs-you"]);
+        activity(["ask", String(n), to, `Step ${takes++}`, ...(to === "needs-you" ? ["--step", "Paste it"] : [])]);
+        await it.pass(it.some([300, 2500]));
+        return `request ${n} to ${to}`;
+      },
+    }),
     boards: async () => {
       const said = [10, 11].find(
         (n) => board.has(n) && got.some(({ text }) => new RegExp(`^${n}[ab:]`, "m").test(text)),
@@ -553,7 +578,7 @@ export async function begins(
       switches: 2,
       picks: 2,
       opens: 2,
-      ...(asBoard && { switches: 3 }),
+      ...(asBoard && { switches: 3, scrolls: 4, moves: 3 }),
     },
     wrong: () => {
       const isLooking = (panel) => last && panel !== last.panel && sides.includes(panel) && it.now - last.at < 1000,
