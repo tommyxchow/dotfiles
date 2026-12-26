@@ -1,6 +1,6 @@
 Find real defects in today's work on this repo's main branch, and only report them. Change nothing, push nothing, open no pull request or issue, and post nothing anywhere.
 
-Scope: every commit on origin/main of <repo> from <date> 00:00 US Pacific until now, about <count> commits, read as one combined diff against the last commit before that. Read AGENTS.md or CLAUDE.md first. Each change already had one fresh review of its own, so look for what a single review misses: two changes from different sessions that break each other, a fix one place has and its sibling lacks, a guard that a later commit removed, and state that is saved in one shape and read in another.
+Scope: every commit on origin/main of <repo> from <date> 00:00 US Pacific until now, about <count> commits, read as one combined diff against the last commit before that. Read AGENTS.md or CLAUDE.md first. Each change gets one fresh review besides this, so look for what a single review misses: two changes from different sessions that break each other, a fix one place has and its sibling lacks, a guard that a later commit removed, and state that is saved in one shape and read in another.
 
 Rank by harm. First: words or data a person could lose, anything private that could reach a public place or a log, a deletion that could hit the wrong thing, a screen that fails to draw. Then what a user would notice right away. Leave out style, naming and anything you can't tie to a concrete input and a wrong result.
 
