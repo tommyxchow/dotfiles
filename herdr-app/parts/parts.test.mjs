@@ -79,6 +79,7 @@ const NOT_ALONE = {
   OffRow: "over the whole window, only while a tab is dragged off its row",
   enlarges: "over a picture, only while a pointer is on it",
   shadeBeside: "the last of the gap beside a pane, where the window's light ends",
+  shadeOver: "the same over the panes, at the foot of the row of tabs",
   sectionLine: "between two of the sidebar's sections, which goes by the window's layout",
   scrollBar: "there only while a pointer is on what scrolls, and in a card taller than one gets",
   flare: "there only as something that failed comes in",

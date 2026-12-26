@@ -60,27 +60,53 @@ export const onLight = (t) => mix(t.muted, t.foreground, 0.7);
 // ---- where the panes begin
 
 // A pane stands before the light and shades the last of the gap beside it, down to the frame's plain color. So the light never ends in a hard edge
-// at one: Herdr fills what a pane's round corner leaves, and the frame on its far side, with that one color.
+// at one: Herdr fills what a pane's round corner leaves, and the frame on its far side, with that one color. That piece's own tip is a little out from
+// the round edge (`TIP`), so the shade is whole that far out on every side, and what's seen of it bends around the corner as the pane does. A shade
+// that began at the pane's edge had to have a square corner there (Tommy, 12/25: "a sharp box because of the shadow").
 // `over` is the whole strip over the panes, and `beside` the one at the sidebar's right, from the corner where the two meet down to where the light ends.
-export const shadeOver = (t, wide) => solid(box(0, 0, wide, FRAME, 0), down(part(t.canvas, 0), t.canvas));
+const TIP = FRAME * (Math.SQRT2 - 1), // Its corner is as round as the gap is wide (make-layout.mjs).
+  WHOLE = 1 - TIP / FRAME;
+const shadeCorner = (t) =>
+  svg("mods/tc-docs/light-corner.svg")
+    .absolute()
+    .top(0)
+    .size(2 * FRAME)
+    .text_color(t.canvas);
+export const shadeOver = (t, wide) =>
+  div()
+    .relative()
+    .w(wide)
+    .h(FRAME)
+    .overflow_hidden()
+    .child(shadeCorner(t).left(-FRAME))
+    .child(
+      div()
+        .absolute()
+        .top(0)
+        .left(FRAME)
+        .w(wide - FRAME)
+        .h(FRAME)
+        .child(solid(box(0, 0, wide - FRAME, FRAME, 0), down(part(t.canvas, 0), t.canvas, 0, WHOLE))),
+    );
 export function shadeBeside(t, y) {
   const at = panesAt(),
-    tall = TALL - at;
+    tall = TALL - at - FRAME;
   return div()
     .absolute()
     .top(at - FRAME - y)
     .right(0)
     .w(FRAME)
-    .h(tall + FRAME)
-    .child(svg("mods/tc-docs/light-corner.svg").absolute().top(0).left(0).size(FRAME).text_color(t.canvas))
+    .h(tall + 2 * FRAME)
+    .overflow_hidden()
+    .child(shadeCorner(t).left(0))
     .child(
       div()
         .absolute()
-        .top(FRAME)
+        .top(2 * FRAME)
         .left(0)
         .w(FRAME)
         .h(tall)
-        .child(solid(box(0, 0, FRAME, tall, 0), across(part(t.canvas, 0), t.canvas))),
+        .child(solid(box(0, 0, FRAME, tall, 0), across(part(t.canvas, 0), t.canvas, 0, WHOLE))),
     );
 }
 

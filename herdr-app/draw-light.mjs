@@ -21,10 +21,11 @@ export const pictures = () =>
     Object.entries(themes).map(([theme, light]) => ({ name: `light-${id}-${theme}.svg`, svg: picture(light) })),
   );
 
-// The shade at the corner where the first pane begins (window-light.js), in one color, which the window gives it.
+// The shade around the corner where the first pane begins (window-light.js), in one color, which the window gives it. It bends around the middle that
+// the pane's own corner has, 8 in from its edges, and is whole as far out as the tip of that one.
 export const CORNER = {
   name: "light-corner.svg",
-  svg: `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8"><defs><radialGradient id="a" gradientUnits="userSpaceOnUse" cx="8" cy="8" r="8"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs><rect width="8" height="8" fill="url(#a)"/></svg>\n`,
+  svg: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><defs><radialGradient id="a" gradientUnits="userSpaceOnUse" cx="16" cy="16" r="16"><stop offset=".7071" stop-color="#000"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs><rect width="16" height="16" fill="url(#a)"/></svg>\n`,
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url))

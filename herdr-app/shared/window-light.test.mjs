@@ -8,7 +8,8 @@ import { COVERS, LIGHTS, strengthAt } from "./light-colors.js";
 
 const { theme } = await import("herdr"),
   { LOOKS, contrast, dress, mix } = await import("./look.js"),
-  { LIGHT, brightLine, lineColor, onLight, sayLight, windowLight } = await import("./window-light.js"),
+  { LIGHT, brightLine, lineColor, onLight, sayLight, shadeBeside, shadeOver, windowLight } =
+    await import("./window-light.js"),
   { sidePanel } = await import("./frame.js"),
   { div } = await import("gpui-kit"),
   { hear } = await import("./tell.js");
@@ -160,7 +161,7 @@ test("with gaps the sidebar's panel begins level with the panes, and the light b
   sayLight("needs");
   const tops = findAll(
     sidePanel(t, { y: 0, width: 480 }, div()),
-    (n) => style(n, "overflow_hidden") !== undefined && style(n, "top") > 0,
+    (n) => style(n, "overflow_hidden") !== undefined && style(n, "top") > 0 && style(n, "right") !== 0, // Not the shade beside the panes.
   ).map((n) => [style(n, "top"), style(n, "left")]);
   assert.deepEqual(tops[0], [54, 8]);
   assert.ok(tops.some(([top]) => Math.abs(top - 138) <= 10) && tops.some(([top]) => Math.abs(top - 338) <= 10));
@@ -205,4 +206,22 @@ test("a small box's line starts past its bend and is as bright as can be over it
       assert.ok(Math.abs(middle - wide / 2) <= 12, `${middle} of ${wide} at ${zoom}`);
     }
   host.reset();
+});
+
+test("the shade around the first pane bends as its corner does, and is whole where Herdr fills what that leaves", () => {
+  const t = ours("dark");
+  // Both blocks draw their part of one picture, 8 further left in the one over the pane.
+  const places = [shadeOver(t, 900), shadeBeside(t, 0)].map((drawn) => {
+    const pic = findAll(drawn, (n) => n.kind === "svg")[0];
+    return [style(pic, "left"), style(pic, "top"), style(pic, "size")];
+  });
+  assert.deepEqual(places, [
+    [-8, 0, 16],
+    [0, 0, 16],
+  ]);
+  // The straight parts are whole from as far out as the picture's middle part is, or the two would meet in a step.
+  for (const drawn of [shadeOver(t, 900), shadeBeside(t, 0)]) {
+    const [, whole] = findAll(drawn, (n) => n.kind === "paint_path")[0].arg.stops;
+    assert.ok(Math.abs(16 - whole.position * 8 - 16 * Math.SQRT1_2) < 0.01, `${whole.position}`);
+  }
 });
