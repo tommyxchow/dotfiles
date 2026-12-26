@@ -1,1 +1,1 @@
-{"at":1798282394871,"step":"review","since":1798282394871,"done":["plan","build"],"waits":true,"says":"The last look, at the path an answer takes"}
+{"at":1798282953084,"step":"shipped","since":1798282953084,"done":["plan","build","review"],"waits":false,"says":"Pushed, stopped after the third review, not ready to go live"}
