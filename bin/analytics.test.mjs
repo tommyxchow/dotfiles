@@ -124,6 +124,80 @@ test("usage goes by who used it, and the sessions that used the most come first"
   assert.deepEqual(it.others, { many: 0, dollars: 0 });
 });
 
+test("the sessions that used the most are listed by who did it, and all of it still adds up to the cent", () => {
+  const shop = { project: "shop", cwd: "/code/shop" },
+    hq = (ago) => ({ name: "hq", project: "notes", cwd: "/code/notes", start: on(ago, 9) }),
+    worker = (hour) => ({ ...shop, name: "invoice-export", worker: true, start: on(1, hour) }),
+    unnamed = (hour) => ({ ...shop, start: on(2, hour) }),
+    nav = (project) => ({ name: "nav", project, cwd: `/code/${project}`, start: on(3, 8) }),
+    sessions = {
+      h1: hq(0),
+      h2: hq(1),
+      h3: hq(2),
+      h4: { ...hq(3), project: "shop" }, // HQ is one job, wherever it was started.
+      h5: hq(9), // It began before the week and went on into it.
+      w1: worker(9),
+      w2: worker(11),
+      w3: worker(15),
+      u1: unnamed(9),
+      u2: unnamed(10),
+      n1: nav("shop"),
+      n2: nav("billing"),
+    },
+    byDay = {
+      0: { h1: [10.004, 1.333] },
+      1: { h1: [0.336, 0], h2: [20.005, 0.007], w1: [5.114, 2.223], w2: [4.446, 0], w3: [3.337, 0.002] },
+      2: { h3: [7.777, 0], u1: [9.994, 0], u2: [8.886, 0] },
+      3: { h4: [6.666, 0.001], n1: [12.345, 0], n2: [11.115, 0] },
+      6: { h5: [1.111, 0] },
+    },
+    { usage: it } = spanOf(7, { now: NOW, usage: usageOf(byDay, { sessions, workers: ["invoice-export"] }) });
+  assert.deepEqual(
+    it.sessions.map(({ name, where, dollars, chats }) => [name, where, dollars, chats?.length]),
+    [
+      ["hq", undefined, 47.24, 5],
+      ["invoice-export", undefined, 15.12, 3],
+      ["nav", "shop", 12.35, undefined],
+      ["nav", "billing", 11.12, undefined],
+      ["shop 12-23 9:00am", undefined, 9.99, undefined],
+    ],
+  );
+  // Each chat with when it began and what it used in the week, the newest first.
+  assert.deepEqual(it.sessions[0].chats, [
+    { at: on(0, 9), dollars: 11.67 },
+    { at: on(1, 9), dollars: 20.01 },
+    { at: on(2, 9), dollars: 7.78 },
+    { at: on(3, 9), dollars: 6.67 },
+    { at: on(9, 9), dollars: 1.11 },
+  ]);
+  assert.equal(it.others.many, 1, "rows, not chats");
+  const cents = (list) => Math.round(list.reduce((all, n) => all + n, 0) * 100),
+    all = cents(Object.values(byDay).flatMap((by) => Object.values(by).flat()));
+  assert.equal(cents([...it.sessions.map(({ dollars }) => dollars), it.others.dollars]), all);
+});
+
+test("one name in two folders that are in no project is two, told apart by the folder", () => {
+  const usage = usageOf(
+      { 0: { a: [3, 0], b: [2, 0], c: [1, 0] } },
+      {
+        sessions: {
+          a: { name: "nav", project: "", cwd: "C:\\tmp\\one", start: on(0) },
+          b: { name: "nav", project: "", cwd: "/tmp/two", start: on(0) },
+          c: { name: "nav", start: on(0) }, // Nobody knows where it was, so it's nobody else's.
+        },
+      },
+    ),
+    { sessions } = spanOf(7, { now: NOW, usage }).usage;
+  assert.deepEqual(
+    sessions.map(({ where, dollars }) => [where, dollars]),
+    [
+      ["one", 3],
+      ["two", 2],
+      [undefined, 1],
+    ],
+  );
+});
+
 test("the same usage goes by project too, with what shipped there, and past four the rest is one", () => {
   const by = Object.fromEntries(["a", "b", "c", "d", "e", "f"].map((id, i) => [id, [10 - i, 0]])),
     project = { a: "shop", b: "billing", c: "docs", d: "shop", e: "site", f: "" },

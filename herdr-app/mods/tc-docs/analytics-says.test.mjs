@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 import { empty, first, numbers } from "../../parts/tc-parts/made-up-numbers.js";
 const {
+  beganOn,
   fasterOn,
   NORMAL,
   fasterSays,
@@ -197,4 +198,14 @@ test("with waits in the list beside it, nobody says that nothing waited", () => 
     waitsSay({ ...week(), waits: { ...waits, since: null, longest } }),
     "The longest wait was 3h 20m. How long sessions stand waiting for you is counted from now on.",
   );
+});
+
+test("when something began is a day of the week only where no other day in the list has that name", () => {
+  const at = (ago, hour = 9) => new Date(2026, 11, 25 - ago, hour, 10).getTime(),
+    said = (ago, span = numbers(NOW)) => Object.values(beganOn(at(ago), span)).join(" ");
+  assert.deepEqual(
+    [0, 1, 6, 7].map((ago) => said(ago)),
+    ["Today 9:10am", "Thursday 9:10am", "Saturday 9:10am", "December 18 9:10am"],
+  );
+  assert.equal(said(1, numbers(NOW, 28)), "December 24 9:10am");
 });

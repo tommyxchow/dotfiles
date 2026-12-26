@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { empty, first, heavy, numbers, things } from "../../parts/tc-parts/made-up-numbers.js";
-import { find, findAll, host, loadMod, nested, style, text, theme } from "../../test/fake-host.mjs";
+import { find, findAll, host, kids, loadMod, nested, style, text, theme } from "../../test/fake-host.mjs";
+import { textPx } from "../../shared/lines.js";
+import { TEXT } from "../../shared/look.js";
 
 const { plainly } = await import("../../shared/pretty.js");
 const { AnalyticsPage } = await loadMod("tc-docs/analytics-page.js");
@@ -340,6 +342,51 @@ test("a session is named in plain words here too, as everywhere it's seen", asyn
   const says = it.says();
   for (const name of ["HQ", "Invoice export", "Receipts"]) assert.ok(says.includes(name), name);
   assert.ok(!says.includes("invoice-export"));
+});
+
+test("a row of several chats says how many, and its card has each with its day, its time and its dollars", async () => {
+  const it = open();
+  await it.tick();
+  assert.ok(it.says().includes("HQ· 5 chats$455"), it.says());
+  assert.ok(it.says().includes("Search speed$221"), "one of a single chat says nothing of it");
+  Object.assign(it.page.cards, { on: "who-hq-", warm: true, up: true });
+  const says = it.says();
+  assert.ok(says.includes("5 chats, by when each began"));
+  assert.match(says, /beganToday8:43am\$\d+Thursday9:24am\$\d+Wednesday\S+?\$\d+Tuesday\S+?\$\d+Monday/);
+  // It goes with what it's on: another period, another list, or a row that's no longer in it.
+  for (const goes of [
+    () => it.press("analytics-period-month"),
+    () => it.press("analytics-split-project"),
+    async () => {
+      it.put((now, many) => ({ ...numbers(now, many), usage: null }), NOW + 60_000);
+      await it.tick(it.page.ranAt + 60_000);
+    },
+    () => it.page.leave(it.cx),
+  ]) {
+    Object.assign(it.page.cards, { on: "who-hq-", warm: true, up: true });
+    await goes();
+    assert.equal(it.page.cards.on, null);
+  }
+});
+
+test("one name in two projects says which each is in", async () => {
+  const it = open({ make: heavy });
+  await it.tick();
+  const says = it.says();
+  assert.ok(says.includes("Tax rules· shop"), says);
+  assert.ok(says.includes("Tax rules· a-project-with"), says);
+});
+
+test("who used the most has room for a name and its chats at every width, or the list goes under its chart", async () => {
+  for (const width of [390, 700, 800, 860, 900, 1000, 1300]) {
+    const it = open({ width });
+    await it.tick();
+    const row = find(it.draw(), "usage-by-1"),
+      [name, bar] = kids(row);
+    assert.equal(text(name), "Invoice export· 3 chats");
+    assert.ok(style(name, "w") >= textPx("Invoice export · 3 chats", TEXT), `${width}: ${style(name, "w")}`);
+    assert.ok(style(bar, "w") >= 24, `${width}: a bar of ${style(bar, "w")}`);
+  }
 });
 
 test("the dot a press would open is lit first, and opens as lit", async () => {

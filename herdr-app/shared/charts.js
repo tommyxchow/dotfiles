@@ -412,6 +412,9 @@ export function usualLine(t, { room, value, usual, stands }) {
 
 // Bars in a list, the longest first: names, bars and values each in a column, so every bar starts on one line. A row's `parts` are
 // { value, color }, `from` is where its bar starts, for parts of one thing that came after each other, and `usual` is a thin line where it mostly is. One that's `isQuiet` is what's left, like "38 others", and has no bar: it would be the longest by far, and the ones it's under would all look the same.
+// `where` and `note` stand quietly after a name, like its project and "5 chats". The note is always whole, and what's cut first is the project. `opens`
+// puts a card on the row, which then has the whole name.
+const WHERE = 52; // What a name keeps of its room beside a long project, and that beside a long name.
 export function barRows(t, id, { room, rows, most, label, value = 56, tall = 28, thick = 10 }) {
   const wide = room - label - value - 20;
   return v_flex()
@@ -419,7 +422,18 @@ export function barRows(t, id, { room, rows, most, label, value = 56, tall = 28,
     .w(room)
     .flex_none()
     .children(
-      rows.map(({ name, says, parts, from = 0, usual = null, isQuiet = false }, i) => {
+      rows.map((row, i) => {
+        const {
+          name,
+          says,
+          parts,
+          from = 0,
+          usual = null,
+          isQuiet = false,
+          where = null,
+          note = null,
+          opens = null,
+        } = row;
         let x = most > 0 ? Math.min(wide - 2, Math.round((from / most) * wide)) : 0;
         const all = stackOf(
           parts.map((part) => part.value),
@@ -430,20 +444,32 @@ export function barRows(t, id, { room, rows, most, label, value = 56, tall = 28,
           x += w;
           return w ? [it] : [];
         });
-        return h_flex()
+        const quiet = (words) => div().pl(4).text_color(t.dim).child(words),
+          after = note ? textPx(`· ${note}`, TEXT) + 4 : 0,
+          its = where ? Math.min(WHERE, textPx(`· ${where}`, TEXT) + 4) : 0,
+          words = [name, where].filter(Boolean).join(" · ");
+        const drawn = h_flex()
           .id(`${id}-${i}`)
           .h(tall)
           .gap(10)
           .items_center()
           .text_size(TEXT)
           .child(
-            div()
+            h_flex()
               .w(label)
               .flex_none()
-              .truncate()
-              .text_color(isQuiet ? t.dim : t.foreground)
-              .child(name)
-              .map(tipOn(t, `${id}-${i}-name`, name, { cut: TEXT })),
+              .whitespace_nowrap()
+              .child(
+                div()
+                  .truncate()
+                  .when(!where, (el) => el.min_w(0))
+                  .when(Boolean(where), (el) => el.flex_none().max_w(Math.max(WHERE, label - after - its)))
+                  .text_color(isQuiet ? t.dim : t.foreground)
+                  .child(name),
+              )
+              .children(where ? [quiet(`· ${where}`).min_w(0).truncate()] : [])
+              .children(note ? [quiet(`· ${note}`).flex_none()] : [])
+              .when(!opens, tipOn(t, `${id}-${i}-name`, words, { cut: TEXT })),
           )
           .child(
             div()
@@ -475,6 +501,7 @@ export function barRows(t, id, { room, rows, most, label, value = 56, tall = 28,
               .text_color(isQuiet ? t.dim : t.muted)
               .child(figures(says, TEXT)),
           );
+        return opens ? opens(drawn) : drawn;
       }),
     );
 }
