@@ -7,6 +7,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { home, readTextFile, run, window } from "herdr";
 import {
+  BESIDE,
   DOT_PX,
   GAP,
   HEADING_BOTTOM,
@@ -45,7 +46,7 @@ import {
 import { SECTION_ICONS } from "./section-icons.js";
 import { AGENT_ROW, stepsPx } from "./agents.js";
 import { isOnlyHere, onHome, saysOf, whyOf } from "./only-here.js";
-import { Work, hueName, hueOf, linesOf, ofToday } from "./work.js";
+import { Work, hueName, hueOf, kindOf, linesOf, markOf, ofToday } from "./work.js";
 import { dayOf } from "./shared/activity.js";
 import { allSays, dayRows, moreSays, tellDay, titleIn } from "./day-rows.js";
 import { pretty } from "./shared/pretty.js";
@@ -90,7 +91,7 @@ import { figures } from "./shared/figures.js";
 import { LINKS, linkKey } from "./shared/links.js";
 import { OUT_PX, isOut, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
-import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
+import { REVIEWS, reviewCard, waitSays } from "./shared/review-card.js";
 import { HARNESSES } from "./shared/harness.js";
 import { drawnPx, textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
@@ -99,6 +100,7 @@ import { Waits, rowBars } from "./shared/waits.js";
 import { NEXT, lights, putOut } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { called } from "./shared/hq.js";
+import { changeIn } from "./shared/titles.js";
 import { TO_SESSION, Clicks, byline, changeMenu, grouped, isShown, showsCode } from "./shared/work-rows.js";
 import { trade } from "./shared/row-end.js";
 import { whoAre } from "./shared/session-line.js";
@@ -195,11 +197,28 @@ const nowOf = ({ state }) => stepState(isPending(state) ? "waiting" : null, stat
 
 // A pull request's number is in its card. One that waits for you says for how long.
 const isReview = (row) => Boolean(row.asked);
+const isDraft = (row) => Boolean(row.number) && row.state === "draft";
+// A draft has the part it's of at its end, since the heading says how many are drafts, where that leaves its name whole or enough of it to be
+// told from the next: about 22 letters, and more than a state does, since the state is worth more than a part.
+const BESIDE_PART = 160;
+const partOf = (row, width) => {
+  const part = changeIn(row.title)?.part,
+    name = Math.min(BESIDE_PART, textPx(row.name, TEXT));
+  return part && width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - textPx(part, TEXT) >= name ? part : null;
+};
+// "24 drafts" or "24 · 20 drafts" in the heading, whose own number is the first.
+const draftsSay = (rows) => {
+  const { length } = rows.filter(isDraft),
+    word = length === 1 ? "draft" : "drafts";
+  return !length ? null : length === rows.length ? word : `· ${length} ${word}`;
+};
 const standsOf = (row) =>
   isCloud(row) ? "" : isReview(row) ? waitSays(row) : row.number ? stateOf(row.state).says : wordsOf(row);
 const roomFor = (rows, width) =>
   width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - Math.max(...rows.map((row) => textPx(standsOf(row), TEXT))) >=
   NAME_LEAST;
+// What a row says at its end, or null. `fits` is whether the longest of its list has room there.
+const endsWith = (row, fits, width) => (isDraft(row) ? partOf(row, width) : fits ? standsOf(row) : null);
 // What one that's only on this computer says, in the most words that fit whole, or null for any other row.
 const plainly = (row, width) => {
   if (!isOnlyHere(row)) return null;
@@ -270,7 +289,8 @@ export class Sections {
         id: row.id,
         name: row.name,
         number: row.number ?? null,
-        icon: stateOf(row.state).icon,
+        icon: markOf(row),
+        kind: kindOf(row),
         hue: isOn(row) ? "muted" : hueName(row),
         state: standing(row),
         says: spelled(row),
@@ -296,8 +316,9 @@ export class Sections {
       if (!key || (known.has(key) && !row.number)) continue;
       known.set(key, {
         what: row.number ? `Pull request #${row.number} on GitHub` : "CI run on GitHub",
+        kind: kindOf(row),
         title: row.title ?? row.name,
-        icon: isReview(row) ? REVIEW_ICON : stateOf(row.state).icon,
+        icon: markOf(row),
         color: isReview(row) ? "muted" : hueName(row),
         says: isReview(row) ? "waiting for your review" : stateOf(row.state).says,
       });
@@ -347,9 +368,8 @@ export class Sections {
                 ? null
                 : this.lookOfRow(`work-${row.id}`, [
                     row,
-                    plainly(row, width) ?? standsOf(row),
+                    plainly(row, width) ?? endsWith(row, fits, width),
                     this.clicks.says(row.id),
-                    fits,
                     isShown(row),
                     isCloud(row) && [
                       standsNow(row),
@@ -471,9 +491,10 @@ export class Sections {
   loosely(t, row, fits, width, inList = true) {
     if (row.failure) return this.failed(t, row);
     if (isCloud(row)) return this.cloudRow(t, row, width, inList);
-    const { icon, loud } = isReview(row) ? { icon: REVIEW_ICON } : stateOf(row.state),
+    const loud = !isReview(row) && stateOf(row.state).loud,
       clicked = this.clicks.says(row.id),
       plain = plainly(row, width),
+      says = clicked ?? (plain ? null : endsWith(row, fits, width)),
       code = showsCode(row),
       leaving = (cx) => this.cards.goes(cx);
     const el = h_flex()
@@ -494,16 +515,16 @@ export class Sections {
         if (!row.url && !this.clicks.says(row.id)) this.within?.hide(cx);
       })
       .child(
-        svg(icon)
+        svg(markOf(row))
           .size(ICON)
           .flex_none()
           .text_color(isReview(row) ? t.muted : hueOf(t, row)),
       )
       .child(nameWords(t, (!clicked && plain) || row.name, loud, row.id).flex_1())
       // Where there's no room for it, the mark's color and the card say it, and only what a click did takes the name's.
-      .when((fits && !plain) || clicked, (e) =>
+      .when(Boolean(says), (e) =>
         e.child(
-          line(clicked ?? standsOf(row))
+          line(says)
             .flex_none()
             .text_color(loud && !clicked ? stateColor(t, "wrong") : lookOf(t).faint),
         ),
@@ -705,7 +726,7 @@ export class Sections {
           .gap(GAP)
           .items_center()
           .child(
-            svg(stateOf(row.state).icon)
+            svg(markOf(row))
               .size(ICON)
               .flex_none()
               .text_color(has.on ? t.muted : hueOf(t, row)),
@@ -754,7 +775,8 @@ export class Sections {
               t,
               {
                 id: row.id,
-                icon: stateOf(row.state).icon,
+                icon: markOf(row),
+                kind: kindOf(row),
                 title: row.name,
                 failure,
                 rest: row.also.flatMap((one) => linesOf(t, { ...one, also: [] }, null)),
@@ -771,10 +793,10 @@ export class Sections {
       id: row.id,
       name: row.name,
       leaving: (cx) => this.cards.goes(cx),
-      icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)),
+      icon: svg(markOf(row)).size(ICON).flex_none().text_color(hueOf(t, row)),
       who: whoAre(row.by),
       note:
-        [byline(row.by), !row.url && !showsCode(row) && row.opens && `opens ${called(row.opens)}`]
+        [kindOf(row), byline(row.by), !row.url && !showsCode(row) && row.opens && `opens ${called(row.opens)}`]
           .filter(Boolean)
           .join(", ") || null,
       steps,
@@ -1051,7 +1073,9 @@ export class Sections {
         // Out of sight it counts only those that need you, as the Inbox's red number does.
         needs =
           closed || copy ? (this.saying(id).rows ?? []).filter((row) => isCloud(row) && waitsOnYou(row)).length : 0,
-        counts = needs ? { count: needs, color: t.foreground, dot: true } : { count };
+        counts = needs ? { count: needs, color: t.foreground, dot: true } : { count },
+        // What most of its rows would say each, said once.
+        drafts = count && draftsSay(this.saying(id).rows ?? []);
       return heading(t, id, name, {
         label: t.foreground,
         ...counts,
@@ -1059,13 +1083,14 @@ export class Sections {
         folded,
         onClick,
         copy,
+        extra: drafts ? div().flex_none().text_color(t.dim).child(figures(drafts, TEXT)) : null,
         mark,
         icon,
         iconColor: own ? t.wrong : null,
         says: this.endOf(t, id, { name, rows }, counts.count, {
           open: !folded,
           copy,
-          more: (counts.dot ? DOT_PX : 0) + (mark ? ICON + 6 : 0),
+          more: (counts.dot ? DOT_PX : 0) + (mark ? ICON + 6 : 0) + (drafts ? BESIDE + figuresPx(drafts, TEXT) : 0),
           marked: Boolean(mark),
           live,
         }),

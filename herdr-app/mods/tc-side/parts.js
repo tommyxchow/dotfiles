@@ -114,7 +114,7 @@ export const nameWords = (t, words, needs = false, id = null) => {
 };
 
 // Between the parts of a heading.
-const BESIDE = 6;
+export const BESIDE = 6;
 export const ARROW_PX = GAP + ICON;
 // A heading's fold arrow, first in it, in the column its rows have their icons in, so its words start where theirs do. A row that has
 // a mark of its own there has its arrow at its end.

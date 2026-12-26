@@ -12,7 +12,7 @@ import { day } from "./shared/format.js";
 import { drawn, hueIn, stands } from "./shared/agent-card.js";
 import { titleOf } from "./shared/gist.js";
 import { PLANS } from "./shared/docs-page.js";
-import { bare } from "./shared/titles.js";
+import { NO_CHANGE, bare, changeIn, pullMark } from "./shared/titles.js";
 import { lastAsk, lastWords } from "./shared/last-words.js";
 import { STEP_LABEL, labelled } from "./shared/steps.js";
 import { waitingOn } from "./shared/waiting.js";
@@ -30,6 +30,24 @@ export const hueName = (row) => {
   return loud ? "wrong" : color;
 };
 export const hueOf = (t, row) => hueIn(t, hueName(row));
+
+// The mark in front of such a row's name: what kind of change a pull request is, and for the rest how it stands, since that's all they are.
+export const markOf = (row) => (row.number ? pullMark(row) : stateOf(row.state).icon);
+// What that mark means, like "Fix in chat", or null for what has none.
+export const kindOf = (row) => (row.number ? (changeIn(row.title)?.says ?? null) : null);
+// Whether it waits for you: it failed with nobody on it, someone wants changes, or it's approved and only has to go in.
+export const isYours = (row) =>
+  row.state === "approved" || (Boolean(stateOf(row.state).loud) && !(row.failure && whoHas(row.failure).on));
+// Those come first, and the other pull requests go by their kind, so what's alike stands together. `rowOf` gives the row of one of `list`,
+// and what isn't one of these stays where it is.
+function inOrder(list, rowOf) {
+  const placeOf = (row) => (isYours(row) ? -1 : row.number ? (changeIn(row.title)?.order ?? NO_CHANGE) : 0);
+  for (const isPull of [true, false]) {
+    const at = list.flatMap((one, i) => (rowOf(one).url && Boolean(rowOf(one).number) === isPull ? [i] : [])),
+      sorted = at.map((i) => ({ one: list[i], place: placeOf(rowOf(list[i])) })).sort((a, b) => a.place - b.place);
+    for (const [n, i] of at.entries()) list[i] = sorted[n].one;
+  }
+}
 
 const counted = (counts) => (counts.added || counts.removed ? counts : null); // A renamed file or a changed picture has no lines.
 
@@ -184,6 +202,8 @@ export class Work {
         by,
       });
     }
+    inOrder(this.loose, (row) => row);
+    inOrder(this.all, ({ row }) => row);
     // When each one's step label last changed, and when it last went `back` to the start, which a later step keeps. One that was there from the start could be from any time.
     let changed = false;
     for (const [at, k] of live) {

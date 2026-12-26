@@ -6,7 +6,8 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { hung, textButton } from "./shared/buttons.js";
 import { ROW } from "./shared/look.js";
-import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
+import { REVIEWS, reviewCard, waitSays } from "./shared/review-card.js";
+import { pullMark } from "./shared/titles.js";
 import { heading, icon, pressable, rows, section } from "./home-parts.js";
 import { isOut, outArrow } from "./shared/outward.js";
 import { LEAD } from "./home-style.js";
@@ -31,7 +32,7 @@ function drawn(t, { list, at, cards, clicks }) {
         .h(ROW)
         .gap(8)
         .items_center()
-        .child(icon(REVIEW_ICON, t.muted))
+        .child(icon(pullMark(review), t.muted))
         // The name is larger than the words after it, so they share a baseline. The waits are compared, so they end on one line.
         .child(
           h_flex()

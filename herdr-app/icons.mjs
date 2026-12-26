@@ -91,6 +91,7 @@ export const ICONS = {
   bot: { draws: `${FACE}M128 80V40M96 132V152M160 132V152` },
   box: "cube",
   braces: "brackets-curly",
+  broom: "broom",
   // The set's own and the bold one, up into the middle of their frame. A check has its weight at its foot, so the 0.4px they
   // stand low reads as sunk beside a word.
   calendar: "calendar-blank",
@@ -149,6 +150,7 @@ export const ICONS = {
   expand: "arrows-out-simple",
   file: "file",
   "file-text": "file-text",
+  flask: "flask",
   folder: "folder",
   "folder-open": "folder-open",
   ...steps("folder-tip", 4, tipped),
@@ -229,6 +231,7 @@ export const ICONS = {
   "square-pen": "note-pencil",
   terminal: "terminal",
   "square-terminal": "terminal-window",
+  star: "star",
   "text-cursor": "cursor-text",
   "text-select": "selection",
   tray: "tray",
@@ -240,6 +243,7 @@ export const ICONS = {
   },
   "window-restore": "copy",
   // Phosphor has none for wrapped lines, and its arrow that turns back is Undo's mirrored.
+  wrench: "wrench",
   "wrap-text": { draws: "M40 64H216M40 128H184a32 32 0 0 1 0 64H136M160 168L136 192L160 216M40 192H88" },
   x: "x",
   "x-bold": { draws: line([56, 56], [200, 200]) + line([200, 56], [56, 200]), line: 36 },

@@ -245,9 +245,11 @@ const pushedBy = ({ by, from }) =>
     : ` by ${by.length > 2 ? `one of ${by.length} sessions` : by.map((name) => called(name)).join(" or ")}${from.length ? "" : ", which has closed"}`;
 // The card on its row. `leaving` is done before a press goes elsewhere.
 // `rest` is what else its folder holds, as an agent's card lists its work.
-export function failureCard(t, { id, icon, title, failure, rest = [] }, leaving) {
+export function failureCard(t, { id, icon, kind = null, title, failure, rest = [] }, leaving) {
   const { number, branch, repo, main, by, from } = failure,
-    note = number ? `#${number} in ${repo}, on ${branch}` : `Pushed to ${branch} in ${repo}${pushedBy(failure)}`;
+    note = number
+      ? [kind, `#${number} in ${repo}`, `on ${branch}`].filter(Boolean).join(", ")
+      : `Pushed to ${branch} in ${repo}${pushedBy(failure)}`;
   return new CardParts({
     long: tooLong(title, TEXT, CARD_ROOM - COLUMN),
     top: cardHead(

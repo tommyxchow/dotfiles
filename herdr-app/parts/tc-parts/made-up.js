@@ -159,6 +159,7 @@ export const AGENT = {
 };
 export const REVIEW = {
   id: "review",
+  title: "feat(orders): show tax on the order page",
   name: "Show tax on the order page",
   number: 228,
   repo: "shop",

@@ -186,12 +186,18 @@ export function linkSays(link, from = null, { page = {}, inFiles = false, away =
   const key = linkKey(link),
     fact = key && told(LINKS)?.get(key);
   if (fact) {
-    const says = fact.what.startsWith("CI") ? fact.says.replace(/^CI /, "") : fact.says; // "CI run, passed".
+    const says = fact.what.startsWith("CI") ? fact.says.replace(/^CI /, "") : fact.says, // "CI run, passed".
+      what = fact.what.replace(/ on GitHub$/, "");
     return {
       title: oneLine(bare(fact.title)),
       icon: fact.icon,
       hue: fact.color,
-      under: standing(fact.what.replace(/ on GitHub$/, ""), "on GitHub", says, fact.at),
+      under: standing(
+        fact.kind ? `${fact.kind}, ${what.charAt(0).toLowerCase()}${what.slice(1)}` : what,
+        "on GitHub",
+        says,
+        fact.at,
+      ),
     };
   }
   if (isWeb(link)) return onTheWeb(link);
