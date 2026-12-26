@@ -215,6 +215,17 @@ export const ICONS = {
   "pin-fill": { icon: "push-pin", weight: "fill" },
   "pin-off": "push-pin-slash",
   plus: "plus",
+  // How much a ticket matters: bars as on a phone's signal, faint where one isn't lit, and for the most a block with a mark in it. The
+  // set's own bars say nothing of how many there could be.
+  "priority-high": { draws: "M56 200V160M128 200V108M200 200V56", line: 40 },
+  "priority-low": { draws: "M56 200V160", faint: "M128 200V108M200 200V56", line: 40 },
+  "priority-medium": { draws: "M56 200V160M128 200V108", faint: "M200 200V56", line: 40 },
+  "priority-other": "flag",
+  "priority-urgent": {
+    draws: "M56 40H200a16 16 0 0 1 16 16V200a16 16 0 0 1-16 16H56a16 16 0 0 1-16-16V56a16 16 0 0 1 16-16Z",
+    fills: "M40 40V216H216V40ZM114 76H142V144H114ZM114 164H142V188H114Z",
+    line: 16,
+  },
   pointer: { icon: "cursor", weight: "fill" },
   play: "play",
   power: "power",
@@ -269,6 +280,7 @@ export async function drawn(name, get) {
       weight = "bold",
       draws,
       fills = null,
+      faint = null,
       like = "",
       line = SET.line,
       room,
@@ -276,7 +288,9 @@ export async function drawn(name, get) {
   const across = ACROSS[name];
   if (draws) {
     const shows = room ?? (like === "folder-tip" ? SET.grid : /^chevron|-bold$/.test(name) ? SET.bare : SET.shows);
-    return `${open(shows, across)}${fills ? `<path d="${fills}"/>` : ""}<path d="${draws}" fill="none" stroke="currentColor" stroke-width="${line}" stroke-linecap="round" stroke-linejoin="round"/></svg>\n`;
+    const drawn = (d, more = "") =>
+      `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${line}" stroke-linecap="round" stroke-linejoin="round"${more}/>`;
+    return `${open(shows, across)}${fills ? `<path d="${fills}"/>` : ""}${faint ? drawn(faint, ' opacity="0.35"') : ""}${drawn(draws)}</svg>\n`;
   }
   return `${open(roomOf(icon), across)}${inside(await get(SET.file(icon, weight)))}</svg>\n`;
 }

@@ -3,7 +3,7 @@ import "../../test/midday.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { find, findAll, host, icons, kids, loadMod, style, text } from "../../test/fake-host.mjs";
+import { findAll, host, icons, kids, loadMod, style, text } from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -671,12 +671,79 @@ test("the command in the file runs straight, and its cards fill the same board i
   page.click("asked-as-other");
   assert.deepEqual(columns(page), ["In progress1", "Done1"]);
   const [card] = findAll(page.at("section-asked"), isCard);
-  assert.match(text(card), /^Refunds go out twiceUrgentOnly on FridaysRosa Lind/);
-  assert.match(text(page.at("section-asked")), /Checked \d/);
+  assert.match(text(card), /^Refunds go out twiceOnly on FridaysRosa Lind/);
+  assert.match(text(page.at("section-asked")), /Tickets\d open.*Checked \d/);
   page.click(card.elementId);
   assert.match(text(page.at(card.elementId)), /Bug, Urgent priority, with Rosa Lind/);
   page.click(`${card.elementId}-go`);
   assert.deepEqual(page.opened, ["https://tickets.example.com/1"]);
+});
+
+const LINK = "https://tickets.example.com/7",
+  ticket = (more) => ({ id: "7", title: "Refunds go out twice", state: "doing", ...more });
+async function withTicket(more) {
+  const page = await other(NAMED, [{ columns: TICKETS.columns, cards: [ticket(more)] }], {
+    localStorage: { ...BOARD, "home.asked": "other" },
+  });
+  const [card] = findAll(page.at("section-asked"), isCard);
+  return { page, card, id: card.elementId };
+}
+
+test("a ticket's number is the first thing on its card, and a press on it opens the ticket and not the card", async () => {
+  const { page, card, id } = await withTicket({ number: "ABC-41", link: LINK });
+  assert.match(text(card), /^ABC-41Refunds go out twice/);
+  assert.ok(icons(page.at(`${id}-number`)).includes("arrow-up-right.svg"));
+  assert.equal(page.at(`${id}-to`), null, "one way to it is enough");
+  let stopped = 0;
+  page.at(`${id}-number`).handlers.on_click({}, { ...page.cx, stop_propagation: () => stopped++ });
+  assert.deepEqual(page.opened, [LINK]);
+  assert.equal(stopped, 1, "or the card would open as well");
+  assert.doesNotMatch(text(page.at(id)), /Open/, "the card stays shut");
+});
+
+test("a number with no page to go to is only words, and a card without one is as it was", async () => {
+  const bare = await withTicket({ number: "ABC-41", link: "javascript:alert(1)" });
+  assert.match(text(bare.card), /^ABC-41/);
+  assert.equal(bare.page.at(`${bare.id}-number`), null);
+  const none = await withTicket({ link: LINK });
+  assert.match(text(none.card), /^Refunds/);
+  assert.ok(none.page.at(`${none.id}-to`), "its link is in its corner");
+});
+
+test("every priority a list gives has its mark on the shut card, the high ones brighter, with its word on hover", async () => {
+  const { levelOf, priorityMark } = await loadMod("tc-docs/ticket-marks.js"),
+    drawn = (says, isOver) => {
+      const mark = priorityMark({ foreground: "bright", dim: "quiet" }, "a", says, isOver);
+      return style(findAll(mark, (n) => style(n, "text_color"))[0], "text_color");
+    };
+  for (const [says, mark] of [
+    ["Urgent", "urgent"],
+    ["High", "high"],
+    ["Medium", "medium"],
+    ["Low", "low"],
+    ["Someday", "other"],
+  ]) {
+    const { page, card, id } = await withTicket({ priority: says }),
+      el = page.at(`${id}-priority`);
+    assert.deepEqual(icons(el), [`priority-${mark}.svg`]);
+    assert.doesNotMatch(text(card), new RegExp(says), "its word isn't on the card");
+    assert.equal(el.calls.find(([name]) => name === "accessibility_label")[1][0], `${says} priority`);
+    page.click(id);
+    assert.match(text(page.at(id)), new RegExp(`${says} priority`));
+  }
+  assert.deepEqual(
+    ["Urgent", "High", "Medium", "Low", "Someday"].map((says) => drawn(says)),
+    ["bright", "bright", "quiet", "quiet", "quiet"],
+  );
+  assert.equal(drawn("Urgent", true), "quiet", "a finished one asks for nothing");
+  assert.deepEqual(
+    ["Highest", "P0", "P1 - soon", "normal", "Lowest", "p3", "Not urgent"].map((says) => levelOf(says).mark),
+    ["urgent", "urgent", "high", "medium", "low", "low", "other"],
+  );
+  for (const none of ["None", "No priority", null]) {
+    const { page, id } = await withTicket({ priority: none });
+    assert.equal(page.at(`${id}-priority`), null);
+  }
 });
 
 test("the last answer is kept with its age, and a run that fails is one quiet line", async () => {

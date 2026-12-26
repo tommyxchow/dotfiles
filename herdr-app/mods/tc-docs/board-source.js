@@ -31,7 +31,17 @@ const FILE = ".config/tc/board.json",
   KEPT = "home.board.said",
   NEXT = "home.board.next",
   NAMED = "home.board.named";
-const MOST = { cards: 500, columns: 12, letters: 2_000_000, id: 100, title: 400, note: 1000, name: 60, link: 2000 };
+const MOST = {
+  cards: 500,
+  columns: 12,
+  letters: 2_000_000,
+  id: 100,
+  title: 400,
+  note: 1000,
+  name: 60,
+  number: 24,
+  link: 2000,
+};
 
 // Words on one line, or null. What steers a terminal or turns the reading direction around isn't words.
 const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu,
@@ -121,6 +131,7 @@ function* cleaning(text) {
       title,
       state,
       person: words(one.person, MOST.name),
+      number: words(one.number, MOST.number),
       priority: words(one.priority, MOST.name),
       kind: words(one.kind, MOST.name),
       when: timeOf(one.when),
