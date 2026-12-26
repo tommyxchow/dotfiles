@@ -44,7 +44,7 @@ Check what would stop while I'm gone, say it in one message, then carry on witho
 
 ## When the work is done
 
-When everything you can do without my input is done, sleep the computer right away, open questions or not, never leaving it to the idle timer. Done means no worker is working, what was pushed is installed with its CI finished, private windows are closed, the board and Today are current, the keep-awake command is stopped, and this message is sent.
+When everything you can do without my input is done, sleep the computer right away, open questions or not, never leaving it to the idle timer. Done means no worker is working, the day's recap is written if I said goodnight (`finishing.md`), what was pushed is installed with its CI finished, private windows are closed, the board and Today are current, the keep-awake command is stopped, and this message is sent.
 
 Stay awake instead while I'm on my phone or at work, since a sleeping computer cuts me off from HQ, until I say goodnight or that I'm done. Keep an empty `~/.local/state/hq/stay-awake` for just that long, so Home's "You can go" says the computer stays on.
 

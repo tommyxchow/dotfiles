@@ -114,7 +114,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Activity's week and month**: `activity-calendar.js` draws the switch and the week, and `activity-month.js` the month. What they say is worked
   out in `activity-week.js`, `month-days.js` and `shared/spans.js`, which Node tests. That happens at a press or in a timer and never in a draw,
   since a day can have sixty sessions. A day says the same in both: `digestOf` in `month-days.js` picks its biggest stories. In the week a press on a day
-  unfolds its sessions. The month keeps its older days in local storage, so raise `KEPT_AS` when a day's words are picked another way. To take a view
+  goes to it, and one on its arrow or its hours unfolds its sessions. The month keeps its older days in local storage, so raise `KEPT_AS` when a day's words are picked another way. To take a view
   out, drop its line in `VIEWS`.
 - **Activity's Day is one whole day**, today until I go to another: `dayAt` in `activity-page.js`, where null is today, so it's right past midnight too.
   `activity-dates.js` draws the one control for it, the week and the month, with the small month under its date. A search is the one list over several
@@ -168,6 +168,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **The day in a few words** on top is the first line HQ wrote in Today (`activity today -`), or a line from `activity summary`, and `summariesOf` in `shared/activity.js` reads it for any page
   that says what happened while I was away. Its first sentence is the day's headline. With none written, on a day with under five stories, or once two
   big ones went live after it (`stillSays` in `shared/stories.js`), nothing stands there, and `activity ended` tells HQ. No page writes one itself.
+- **A day's recap** takes their place once the retro has written it: a theme, what happened and up to five highlights, in the same `summary` lines of the log. `day-recap.js` draws
+  it over the list, `digestOf` has the week and the month say it, and `bin/today.mjs` puts it in Today and its earlier days. `wordsOn` in `shared/stories.js` picks between the two for
+  every page. It's of all projects, so with one picked a day has its old line. A day without one looks as it always did, with nothing in its place.
 - **What shows while a page is first read is `shared/skeleton.js`**: the bars and blocks, the pulse, the fade down the rows, and `Wait`, which says when it
   comes and goes. The list of docs (`docs-skeleton.js`) and Home's parts out of the activity log (`home-skeleton.js`) use it, sized from what they showed last,
   which each keeps as sizes only, Home's for each of the last few sizes of its pane. The card at the sidebar's foot has them for each number of its own (`Wait.around`).
