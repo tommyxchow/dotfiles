@@ -6,7 +6,8 @@ import { findAll, loadMod, style } from "../test/fake-host.mjs";
 import { HQ_WEARS, THINGS } from "./worn.js";
 
 const { hasMark, programMark } = await loadMod("../shared/program-mark.js"),
-  { ANIMALS } = await loadMod("../shared/animals.js");
+  { ANIMALS, RESTS } = await loadMod("../shared/animals.js"),
+  { TRICKS } = await loadMod("tc-side/town-tricks.js");
 const drawings = new URL("../mods/tc-docs/", import.meta.url);
 
 test("Claude's and OpenCode's marks are our own at the sizes they're drawn, and Herdr's at any other", () => {
@@ -63,27 +64,49 @@ const far = (a, b) =>
   Math.hypot(...[1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)));
 
 test("every animal has each of its drawings, all of whole boxes on its grid", () => {
-  const poses = ["14", "calls", "ghost", "naps", "peeks", "stands"];
+  const poses = ["14", "calls", "ghost", "naps", "peeks", "stands", "stands-left", "steps", "steps-left"],
+    of = (thing) => [
+      ...poses,
+      ...(RESTS.has(thing) ? ["rests"] : []),
+      ...new Set((TRICKS[thing]?.goes ?? []).map((one) => [one].flat()[0])),
+    ];
   assert.deepEqual(Object.keys(ANIMALS).sort(), THINGS.toSorted());
   assert.deepEqual(
-    readdirSync(drawings).filter((name) => /^animal-/.test(name)),
-    THINGS.toSorted().flatMap((thing) => poses.map((pose) => `animal-${thing}-${pose}.svg`)),
+    readdirSync(drawings)
+      .filter((name) => /^animal-/.test(name))
+      .sort(),
+    THINGS.flatMap((thing) => [...new Set(of(thing))].map((pose) => `animal-${thing}-${pose}.svg`)).sort(),
   );
   for (const thing of THINGS)
-    for (const pose of poses) {
+    for (const pose of of(thing)) {
       const name = `animal-${thing}-${pose}.svg`,
         source = readFileSync(new URL(name, drawings), "utf8"),
-        [px, wide, tall] = pose === "14" ? [1, 14, 14] : [2, 36, 34],
+        // The big ones have a thin edge around them, in a color of its own.
+        edge = pose === "14" ? 0 : 1,
+        [px, wide, tall] = edge ? [2, 36, 34] : [1, 14, 14],
+        own = source.replace(/<path opacity="\.45" fill="#1d211c" d="[^"]+"\/>/, ""),
         all = boxes(name);
-      assert.match(source, new RegExp(`viewBox="0 0 ${wide} ${tall}"`), name);
-      assert.equal(all.length, source.match(/M/g).length, `${name}: nothing but boxes`);
+      assert.match(source, edge ? /viewBox="-1 -1 38 35"/ : /viewBox="0 0 14 14"/, name);
+      assert.equal(own.length < source.length, Boolean(edge), name);
+      assert.equal(all.length, own.match(/M/g).length, `${name}: nothing but boxes`);
       for (const [, x, y, right, foot] of all)
         assert.ok(
           x < right && right <= wide && y < foot && foot <= tall && [x, y, right, foot].every((n) => n % px === 0),
         );
-      assert.equal(Math.max(...all.map(([, , , , foot]) => foot)), tall, `${name} stands on the ground`);
+      assert.ok(
+        Math.max(...all.map(([, , , , foot]) => foot)) >= tall - (pose === "leaps" ? px : 0),
+        `${name} stands on the ground`,
+      );
       if (pose === "stands")
         assert.equal((tall - Math.min(...all.map(([, , y]) => y))) / px, ANIMALS[thing].tall, `${name}: its height`);
+      if (pose.endsWith("-left")) {
+        const other = cellsOf(name.replace("-left", ""), px),
+          mirrored = [...cellsOf(name, px)].map(([at, fill]) => [
+            at.replace(/^\d+/, (x) => String(17 - Number(x))),
+            fill,
+          ]);
+        assert.deepEqual(new Map(mirrored.sort()), new Map([...other].sort()), `${name} is the other one, mirrored`);
+      }
     }
 });
 

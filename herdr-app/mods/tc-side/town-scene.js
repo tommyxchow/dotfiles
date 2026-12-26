@@ -83,7 +83,7 @@ const known = (top, from, to) => {
   return (x) => at[Math.round(x) - from] ?? top(x);
 };
 // A narrow place has the land this much further to the left, or the sea would be out of sight.
-const asideIn = (wide) => Math.max(0, Math.round(SEEN_TO - wide / 2));
+export const asideIn = (wide) => Math.max(0, Math.round(SEEN_TO - wide / 2));
 
 // Cells of one color, each only once, however much of what's put there overlaps: Herdr leaves out what a path covers twice.
 export class Cells {

@@ -1,0 +1,363 @@
+// Tests for town-roam.js. Run: node --test herdr-app/mods/tc-side/town-roam.test.mjs
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { test } from "node:test";
+import { loadMod } from "../../test/fake-host.mjs";
+
+const { OFTEN, Roam, SPOTS, landIn, spotsIn } = await loadMod("tc-side/town-roam.js"),
+  { TRICKS, trickAt } = await loadMod("tc-side/town-tricks.js"),
+  { asideIn, cellsIn } = await loadMod("tc-side/town-scene.js"),
+  { LAND, groundAt } = await loadMod("tc-side/town-bay.js"),
+  { REGULARS, THINGS } = await import("../../shared/worn.js");
+const WIDTHS = [240, 300, 368, 440, 576, 760],
+  ROOM = 56,
+  EDGE = 8;
+const pet = (address, more = {}) => ({ address, state: "working", wears: THINGS[Number(address.slice(1))], ...more });
+const crew = (n = 6) => [
+  { address: "hq", hq: true, state: "idle", wears: "cap" },
+  ...Array.from({ length: n }, (_, i) => pet(`a${i}`)),
+];
+const homes = new Map([
+  ["hq", { left: 8, up: 8 }],
+  ...Array.from({ length: 16 }, (_, i) => [`a${i}`, { left: 64 + 60 * i, up: 8 }]),
+]);
+function roaming(pets = crew(), wide = 576) {
+  const roam = new Roam(),
+    settle = (pets, more = {}) =>
+      roam.settle({
+        pets,
+        home: (address) => homes.get(address),
+        spots: spotsIn(wide, asideIn(cellsIn(wide)), EDGE),
+        land: landIn(wide, asideIn(cellsIn(wide))),
+        wide,
+        may: true,
+        ...more,
+      });
+  settle(pets);
+  const lives = (now, more = {}) => roam.lives(now, { asleep: () => false, ...more });
+  // Till nobody is on the way, with what `each` step saw.
+  const ends = (each = () => {}) => {
+    let steps = 0;
+    while (roam.goes) {
+      each(roam);
+      roam.step(roam.ms);
+      assert.ok(++steps < 400, "it gets there");
+    }
+    return steps;
+  };
+  return { roam, settle, lives, ends };
+}
+
+test("the spots are on the land, in sight at any width, clear of each other and over the heads of the row at the front", () => {
+  for (const wide of WIDTHS) {
+    const spots = spotsIn(wide, asideIn(cellsIn(wide)), EDGE);
+    assert.ok(spots.length >= (wide < 300 ? 1 : wide < 368 ? 2 : 3), `${spots.length} at ${wide}`);
+    for (const { id, left, up } of spots) {
+      assert.ok(left >= EDGE + ROOM && left + ROOM <= wide - EDGE, `${id} at ${wide}`);
+      assert.ok(left % 2 === 0 && up % 2 === 0, "whole cells");
+      assert.ok(up >= 38, id);
+      for (const other of spots)
+        if (other.id !== id)
+          assert.ok(
+            Math.abs(other.left - left) >= ROOM || Math.abs(other.up - up) >= 26,
+            `${id} and ${other.id} at ${wide}`,
+          );
+    }
+  }
+  for (const [id, { x, up }] of Object.entries(SPOTS))
+    for (let at = x - 7; at <= x + 7; at++)
+      assert.ok(
+        up <= Math.max(LAND.front(at), LAND.domes(at)) && up > groundAt(at),
+        `${id} has land under its feet at ${at}`,
+      );
+});
+
+test("some are out on the land from the start, with nobody walking, and HQ never goes", () => {
+  const { roam } = roaming();
+  assert.equal(roam.goes, false);
+  assert.equal(roam.at.size, 3);
+  assert.equal(new Set(roam.at.values()).size, 3);
+  assert.equal(roam.where("hq").up, 8);
+  assert.deepEqual([...roaming().roam.at], [...roam.at], "the same each time");
+});
+
+test("over an hour each gets about, one at a time, and no two ever stand on each other", () => {
+  const { roam, lives, ends } = roaming(),
+    been = new Map(),
+    HOUR = 60 * 60_000;
+  let [walks, tricks, draws] = [0, 0, 0];
+  for (let now = 0; now < HOUR; now += 1000) {
+    if (!lives(now)) continue;
+    assert.equal(roam.walks.size + Number(roam.trick !== null), 1);
+    if (roam.trick) tricks++;
+    else walks++;
+    draws += ends();
+    const stand = crew().map(({ address }) => ({ address, ...roam.where(address) }));
+    for (const one of stand)
+      for (const other of stand)
+        if (one !== other)
+          assert.ok(
+            Math.abs(one.left - other.left) >= 48 || Math.abs(one.up - other.up) >= 26,
+            `${one.address} ${other.address}`,
+          );
+    for (const { address, isOut } of stand)
+      if (isOut) been.set(address, (been.get(address) ?? new Set()).add(roam.at.get(address)));
+  }
+  assert.equal(been.has("hq"), false);
+  assert.equal(been.size, 6, "all of them were out");
+  assert.ok(walks >= 20 && walks <= 45, `${walks} walks`);
+  assert.ok(tricks >= 8 && tricks <= 20, `${tricks} tricks`);
+  assert.ok(draws / 60 < 20, `${draws / 60} draws a minute`);
+});
+
+test("a walk goes on by whole cells, a little at a time, looks where it goes and stands on another spot at its end", () => {
+  const { roam, lives, ends } = roaming();
+  for (let now = 0, seen = 0; seen < 12; now += 1000) {
+    if (!lives(now) || roam.trick) {
+      ends();
+      continue;
+    }
+    seen++;
+    const [[address, { from, to }]] = roam.walks;
+    let was = roam.where(address);
+    ends(() => {
+      const is = roam.where(address);
+      assert.ok(is.left % 2 === 0 && is.up % 2 === 0);
+      assert.ok(Math.abs(is.left - was.left) <= 8 && Math.abs(is.up - was.up) <= 8);
+      assert.ok(is.up <= landIn(576, asideIn(cellsIn(576)))(is.left), "with land under its feet");
+      if (is.as) assert.equal(is.as.endsWith("-left"), to.left < from.left);
+      was = is;
+    });
+    const { left, up, as } = roam.where(address);
+    assert.deepEqual({ left, up, as }, { left: to.left, up: to.up, as: undefined });
+  }
+});
+
+test("the drawings a walk or a trick is about to use are known a step ahead, so none is blank as it first shows", () => {
+  const { roam, lives, ends } = roaming();
+  let seen = 0;
+  for (let now = 0; seen < 30; now += 1000) {
+    if (!lives(now)) continue;
+    seen++;
+    const address = roam.trick?.address ?? [...roam.walks.keys()][0];
+    let ahead = roam.where(address);
+    assert.equal(ahead.as, undefined, "it still stands as it did");
+    assert.ok(ahead.next.includes("stands"));
+    ends(() => {
+      const is = roam.where(address);
+      if (is.as) assert.ok(ahead.next.includes(is.as), is.as);
+      ahead = is;
+    });
+    assert.equal(roam.where(address).next, undefined);
+  }
+});
+
+test("a leap comes down on the land, also where that falls away", () => {
+  const { roam, settle } = roaming(),
+    address = crew().find(({ wears }) => wears === "tiger").address;
+  settle(crew());
+  const land = landIn(576, asideIn(cellsIn(576)));
+  roam.at.clear();
+  roam.at.set(address, "summit");
+  assert.ok(roam.tricks(address));
+  while (roam.trick) {
+    const { left, up, as } = roam.where(address);
+    if (as !== "leaps") assert.ok(up <= land(left), `${as} at ${left}: ${up} over ${land(left)}`);
+    roam.step(roam.ms);
+  }
+});
+
+test("one that needs you hurries back to its place at the front from wherever it is, and stays till that's over", () => {
+  const { roam, settle, lives, ends } = roaming(),
+    [address] = roam.at.keys(),
+    asks = crew().map((one) => (one.address === address ? { ...one, state: "blocked" } : one));
+  settle(asks);
+  assert.ok(roam.walks.has(address));
+  assert.ok(ends() * 140 < 6000);
+  assert.deepEqual(roam.where(address), { ...homes.get(address), isOut: false });
+  for (let now = 0; now < 60 * 60_000; now += 1000) {
+    if (lives(now)) ends();
+    assert.equal(roam.at.has(address), false);
+  }
+  // Also in the middle of a walk.
+  const other = roaming();
+  let now = 0;
+  while (
+    !other.lives(now) ||
+    other.roam.trick ||
+    ![...other.roam.at.keys()].includes([...other.roam.walks.keys()][0])
+  ) {
+    other.ends();
+    now += 1000;
+  }
+  const [walks] = other.roam.walks.keys();
+  other.roam.step(other.roam.ms);
+  const from = other.roam.where(walks);
+  other.settle(crew().map((one) => (one.address === walks ? { ...one, state: "wrong" } : one)));
+  assert.equal(other.roam.where(walks).left, from.left, "from where it was");
+  other.ends();
+  assert.equal(other.roam.where(walks).left, homes.get(walks).left);
+});
+
+test("one walks in from the edge as its session starts and off as it ends, but not as the hills come into sight", () => {
+  const { roam, settle, ends } = roaming(crew(3));
+  assert.equal(roam.goes, false);
+  settle(crew(4));
+  assert.ok(roam.where("a3").left < -36);
+  ends();
+  assert.equal(roam.where("a3").left, homes.get("a3").left);
+  const [out] = roam.at.keys(),
+    from = roam.where(out);
+  settle(crew(4).filter(({ address }) => address !== out));
+  assert.deepEqual([...roam.leaving.keys()], [out]);
+  assert.equal(roam.where(out).left, from.left);
+  let last = null;
+  ends(() => (last = roam.where(out)));
+  assert.ok(last.left < -30 || last.left > 570, `${last.left}`);
+  assert.equal(roam.leaving.size, 0);
+  assert.equal(roam.at.has(out), false, "and its spot is free");
+  // Gone again before its first step in.
+  settle(crew(6));
+  settle(crew(5));
+  assert.equal(roam.leaving.has("a5"), false);
+  roam.stops();
+  settle(crew(5));
+  assert.equal(roam.goes, false);
+});
+
+test("where nothing may move, or the sidebar has another width, everybody is where they go to at once", () => {
+  const { roam, settle } = roaming(crew(4));
+  settle(crew(5));
+  assert.ok(roam.goes);
+  settle(crew(5), { still: true });
+  assert.equal(roam.goes, false);
+  assert.equal(roam.where("a4").left, homes.get("a4").left);
+  settle(crew(4), { still: true });
+  assert.equal(roam.leaving.size, 0);
+});
+
+test("one that sleeps, speaks or is pointed at stays, and one at work goes more often than one at rest", () => {
+  const goes = new Map(),
+    pets = crew(4).map((one, i) => ({ ...one, state: i === 1 || i === 2 ? "working" : "idle" })),
+    { roam, lives, ends } = roaming(pets);
+  for (let now = 0; now < 30 * 60 * 60_000; now += 5000)
+    if (lives(now, { asleep: ({ address }) => address === "a3", stays: ["a1"] })) {
+      if (!roam.trick) goes.set([...roam.walks.keys()][0], (goes.get([...roam.walks.keys()][0]) ?? 0) + 1);
+      ends();
+    }
+  assert.deepEqual([...goes.keys()].sort(), ["a0", "a2"]);
+  assert.ok(goes.get("a0") > goes.get("a2") * 1.5, JSON.stringify([...goes]));
+});
+
+test("each of the regular ones has a trick of its own that ends where it began, and does it as its work ships", () => {
+  assert.deepEqual(Object.keys(TRICKS).sort(), THINGS.slice(0, REGULARS).sort());
+  for (const wears of Object.keys(TRICKS)) {
+    let [i, ms] = [0, 0];
+    for (let now; (now = trickAt(wears, i)); i++) {
+      ms += TRICKS[wears].ms;
+      assert.ok(existsSync(new URL(`../tc-docs/animal-${wears}-${now.as}.svg`, import.meta.url)), `${wears} ${now.as}`);
+    }
+    assert.ok(ms >= 1200 && ms <= 3000, `${wears}: ${ms}`);
+    assert.deepEqual([trickAt(wears, i - 1).on, trickAt(wears, i - 1).up], [0, 0], wears);
+  }
+  const { roam, lives, ends } = roaming();
+  roam.due = "a3";
+  assert.ok(lives(0));
+  assert.equal(roam.trick.wears, "wolf");
+  ends();
+  roam.due = "a3";
+  assert.equal(lives(0, { plain: true }), false, "none under a ghost's sheet");
+  assert.ok(OFTEN.trick > 1);
+});
+
+test("one that turns out to be HQ is at the head of the row, wherever it was", () => {
+  const { roam, settle } = roaming(),
+    [address] = roam.at.keys(),
+    hq = crew().map((one) => (one.address === address ? { ...one, hq: true, wears: "cap" } : one));
+  settle(hq);
+  assert.deepEqual(roam.where(address), { ...homes.get(address), isOut: false });
+});
+
+test("everyone who can gets a turn at a trick", () => {
+  const { roam, lives, ends } = roaming(),
+    did = new Map();
+  for (let now = 0; now < 8 * 60 * 60_000; now += 1000) {
+    if (!lives(now)) continue;
+    if (roam.trick) did.set(roam.trick.address, (did.get(roam.trick.address) ?? 0) + 1);
+    ends();
+  }
+  assert.equal(did.size, 6);
+  assert.ok(Math.min(...did.values()) >= 5, [...did].join());
+});
+
+test("a trick that takes a run never ends up on somebody else, over the edge or in the row at the front", () => {
+  for (const wide of [368, 440, 576, 760])
+    for (const { id } of spotsIn(wide, asideIn(cellsIn(wide)), EDGE))
+      for (const wears of ["tiger", "rhino"]) {
+        const pets = crew().map((one) => (one.address === "a0" ? { ...one, wears } : one)),
+          { roam, settle } = roaming(pets, wide);
+        settle(pets);
+        roam.at.clear();
+        roam.at.set("a0", id);
+        const rest = roam.spots.filter((spot) => spot.id !== id);
+        rest.slice(0, 5).forEach((spot, i) => roam.at.set(`a${i + 1}`, spot.id));
+        if (!roam.tricks("a0")) continue;
+        while (roam.trick) {
+          const { left, up, as } = roam.where("a0");
+          assert.ok(left + 36 <= wide, `${wears} at ${id} in ${wide}`);
+          for (const spot of as === "leaps" ? [] : rest.slice(0, 5))
+            assert.ok(
+              Math.abs(spot.left - left) >= 44 || Math.abs(spot.up - up) >= 24,
+              `${wears} from ${id} on ${spot.id} in ${wide}`,
+            );
+          roam.step(roam.ms);
+        }
+      }
+});
+
+test("while a scroll or words of yours hold it up, a draw leaves those on their way where they are", () => {
+  const { roam, settle, lives } = roaming();
+  for (let now = 0; !roam.walks.size; now += 1000) {
+    roam.trick = null;
+    lives(now);
+  }
+  const [address] = roam.walks.keys();
+  roam.step(roam.ms);
+  roam.step(roam.ms);
+  const was = roam.where(address);
+  settle(crew(), { may: false });
+  assert.deepEqual(roam.where(address), was);
+  // One that comes, goes or needs you meanwhile is there or gone at once.
+  settle(
+    crew(7).filter(({ address: one }) => one !== address),
+    { may: false },
+  );
+  assert.equal(roam.goes, false);
+  assert.deepEqual(roam.where("a6"), { ...homes.get("a6"), isOut: false });
+});
+
+test("one that gives its place to another doesn't walk off, since it still runs, nor does that other walk in", () => {
+  const { roam, settle } = roaming(crew(4)),
+    all = crew(6).map(({ address }) => address);
+  settle(crew(4), { all });
+  settle(
+    crew(5).filter(({ address }) => address !== "a1"),
+    { all },
+  );
+  assert.equal(roam.leaving.size, 0);
+  assert.equal(roam.goes, false);
+});
+
+test("one that's back while it walks off turns around where it is, and one that comes to ask you something hurries", () => {
+  const { roam, settle } = roaming(crew(4));
+  settle(crew(3));
+  roam.step(roam.ms);
+  roam.step(roam.ms);
+  const { left } = roam.where("a3");
+  settle(crew(4));
+  assert.equal(roam.leaving.size, 0);
+  assert.equal(roam.where("a3").left, left);
+  const other = roaming(crew(3));
+  other.settle(crew(4).map((one) => (one.address === "a3" ? { ...one, state: "blocked" } : one)));
+  assert.ok(other.ends() * 140 < 6000);
+});

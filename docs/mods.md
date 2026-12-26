@@ -103,8 +103,13 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   how a terminal finds it, with `hc ls --label tc.character=wolf`. To change a name, change it there. HQ is HQ and has a captain's
   cap nobody else has (`HQ_WEARS`), on its program's own figure, with the day's hat on top of it, and one that another agent started to help it has none.
 - **How an animal is drawn** is in `shared/animals.js`, from six drawings each in `tc-docs`: `animal-lion-14.svg` beside a name, and `stands`, `naps`,
-  `peeks`, `calls` and `ghost` for Home and the hills. Each is told by its outline and one part drawn larger than life, like a mane or a horn, since that's
-  all that's left of it at 14. `program-mark.test.mjs` holds them to whole pixels, an edge that shows on a dark and a light window, no two alike, and no color near a state's.
+  `peeks`, `calls` and `ghost` for Home and the hills, which also have `steps`, those that look to the `-left`, `rests` and the frames of each trick. Each is told by its outline and one part drawn larger than life, like a mane or a horn, since that's
+  all that's left of it at 14. `program-mark.test.mjs` holds them to whole pixels, an edge that shows on a dark and a light window, no two alike, and no color near a state's, and `town.test.mjs` to standing out from the grass of every hour and season, which the thin dark edge around each is for.
+- **The animals live on all of the hills**, by `tc-side/town-roam.js`: each has its own place in the row at the front, and `SPOTS` is where else one can be, by the
+  house, the tree and the road, up the hill or at the water. Every 75 to 105 seconds one of them walks to another spot or does the one thing only it does (`TRICKS` in
+  `town-tricks.js`), and one whose work ships does that at once. A walk is a straight line at 4 steps a second between two drawings, with no path to find, and nobody stops on
+  somebody else. One that needs you hurries back to the row. HQ never goes. A step draws the view with whoever stands there and nothing else, and there's
+  none in a scroll, with the processor full, while words of yours lie in a box, or out of sight. To have less of it, raise `OFTEN.walks`.
 - **A session's name is in plain words wherever a person reads it**, `calm-antivirus` as "Calm antivirus", through `called` in `shared/hq.js`. The name
   itself stays in all that is sent, matched or searched, and `toldAs` is for words to an agent. `shared/who.js` puts the two names together: the task
   first with the character quiet beside it, where none of the task's words go for it. `do tc-docs.names=first` turns that round, and `names=task` puts it back.
