@@ -30,7 +30,9 @@
 //                                 you like, takes the place of the ones before. `--replaces <number>` takes an older
 //                                 ask off, for one that overtakes it. `--again <number>` says this is a finished one back, since it wasn't
 //                                 right after all, and `--again none` takes that back. `--on <part>` names the part of Herdr it changes,
-//                                 which gets a dot once it's live, and `--on none` takes that back. A session's own ask is by that session, and
+//                                 which gets a dot once it's live, and `--on none` takes that back. `--project <repo>` says which project
+//                                 it's for, or `--project everyday` that it's for none: any lane's name will do. A session's own request has
+//                                 its repo by itself, and one with none said has its session's. A session's own ask is by that session, and
 //                                 HQ says whose with `--by`. `--at <when>` says when it came to stand there, for one marked
 //                                 late. With nothing after `ask` it lists them.
 //                                 One that needs them takes something to press on Home: a `--link`, a `--by` to go to, or
@@ -41,6 +43,10 @@
 //                                 if it's right, or `needs-you "<what's missing>"`, which keeps its words, page and steps. What they typed
 //                                 along with that press, or with "Not needed", is `--note`, which only Herdr writes, and so are `--press`, its id,
 //                                 and `--seen`, when the request had last changed as they pressed: one that has changed since stays as it is.
+//
+//   activity lane <project> <lane>
+//                                 puts a project in Setup, Projects, Work or Everyday, for this computer: the pages show one lane or all.
+//                                 With nothing after `lane` it lists them. herdr-app/shared/lanes.js says how a thing finds its lane.
 //
 //   activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]
 //                                 the day in a few words, on top of it in Activity. The last one of a day stands. A day past
@@ -125,6 +131,7 @@ import {
   summariesOf,
   weighed,
 } from "../herdr-app/shared/activity.js";
+import { LANES, LANES_FILE, laneIn, laneNamed, lanesFile, lanesFrom, movedTo } from "../herdr-app/shared/lanes.js";
 import { clock, count, duration } from "../herdr-app/shared/format.js";
 import { middle, usualOf } from "../herdr-app/shared/ship-times.js";
 import { alike, sameChoice, sameQuestion } from "../herdr-app/shared/answer-text.js";
@@ -266,8 +273,9 @@ const USES = {
   times: `activity times [YYYY-MM-DD]`,
   add: `activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>] [--at <"YYYY-MM-DD 11:40pm" | same>]`,
   answer: `activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]`,
-  ask: `activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--said <"their words" | ->] [--words "<better words>"] [--replaces <number>] [--again <number>] [--on <part>] [--copy "<words to paste>"] [--step "<what to do>"]... [--question <its number>]...
+  ask: `activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--said <"their words" | ->] [--words "<better words>"] [--replaces <number>] [--again <number>] [--on <part>] [--project <repo or lane>] [--copy "<words to paste>"] [--step "<what to do>"]... [--question <its number>]...
        activity ask <number> back`,
+  lane: `activity lane [<project> <${LANES.map(({ name }) => name.toLowerCase()).join("|")}>]`,
   summary: `activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]
        activity summary --theme "<what the day was about>" [--happened "<two or three sentences>"] [--highlight "<a few words> => <link>"]... [--day YYYY-MM-DD]`,
   today: `activity today [- | --days | --day YYYY-MM-DD]`,
@@ -409,6 +417,7 @@ function ask(args, now = Date.now()) {
       said: { type: "string" },
       replaces: { type: "string" },
       on: { type: "string" },
+      project: { type: "string" },
       again: { type: "string" },
       copy: { type: "string" },
       step: { type: "string", multiple: true },
@@ -432,7 +441,7 @@ function ask(args, now = Date.now()) {
     // As Home has it: one they've answered is with its session again, though nobody has marked it.
     for (const one of heardIn(asks, answersOf(linesIn(dayTexts(logDir()))), needingDocs()))
       console.log(
-        `${String(one.number).padStart(4)}  ${one.stands.padEnd(9)}  ${[`${one.title}${one.by ? ` (${one.by})` : ""}`, one.more, one.note && `they wrote: ${oneLine(one.note.words)}`, ...one.links].filter(Boolean).join(" | ")}`,
+        `${String(one.number).padStart(4)}  ${one.stands.padEnd(9)}  ${[`${one.title}${one.by ? ` (${one.by})` : ""}`, one.project && `in ${one.project}`, one.more, one.note && `they wrote: ${oneLine(one.note.words)}`, ...one.links].filter(Boolean).join(" | ")}`,
       );
     const gone = letGo().filter(({ at }) => dayOf(at) === dayOf(now));
     if (gone.length) console.log("They let these go on Home today, so leave them:");
@@ -545,12 +554,19 @@ function ask(args, now = Date.now()) {
     throw new Misuse(
       'needs-you takes something they can press on Home: --link <the doc, picture or page>, --copy "<words to paste>", --step "<what to do>", --question <the number of the one that waits for them>, or --by <the session to go to>',
     );
+  const project =
+    values.project !== undefined
+      ? projectNamed(values.project)
+      : was || values.by !== undefined || me?.labels?.["tc.agent"] === "hq"
+        ? ""
+        : repoAt(process.cwd());
   const said = {
       ...(heard && { said: heard }),
       ...(says && { more: says }),
       ...(by && { by }),
       ...(links && { links }),
       ...(values.on && { on: values.on }),
+      ...(project && { project }),
       ...(again && { again }),
       ...(values.copy && { copy: typed(values.copy, "what to copy") }),
       ...(steps && { steps }),
@@ -565,10 +581,86 @@ function ask(args, now = Date.now()) {
       ...(values.own && { own: true }),
     },
     change = (one, fields) => appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ...fields }, now, one);
+  const settles = stands && !isOpen({ stands }) && whose && !project && !was?.project,
+    worked = settles && repoOf(whose, linesIn(dayTexts(logDir())));
+  if (worked) said.project = worked;
   const own = was?.number ?? newAsk({ ask: at, asked: new Date(now).toISOString(), title, ...said }, now);
   if (was) change(was, { ...(stands && { ask: stands }), ...(numbered && title && { title }), ...said });
   if (old) change(old, { ask: "dropped", more: `Replaced by ask ${own}` });
   console.log(own);
+}
+// The repo a session last closed in. HQ has a hand in all of them, so what it did in one says nothing.
+const repoOf = (by, lines) =>
+  /^hq$/i.test(by)
+    ? ""
+    : (lines.findLast((line) => line.repo && line.by?.toLowerCase() === by.toLowerCase())?.repo ?? "");
+// The projects the log has heard of, as they're written there, the setup's own first.
+function projectsKnown() {
+  const said = linesIn(dayTexts(logDir())).flatMap(({ repo, project }) => [repo, project]),
+    lists = [...LANES.flatMap(({ projects }) => projects), ...Object.values(lanesFrom(lanesText()) ?? {}).flat()],
+    known = new Map();
+  for (const name of [...lists, ...said])
+    if (name && !laneNamed(name) && !known.has(name.toLowerCase())) known.set(name.toLowerCase(), name);
+  return known;
+}
+const LANE_NAMES = LANES.map(({ name }) => name)
+  .join(", ")
+  .replace(/, ([^,]+)$/, " or $1");
+// A project from how it's typed, or a lane's name. One that nothing here has heard of is a slip, but for a new repo's folder.
+function projectNamed(words, lanes = true) {
+  const name = oneLine(words),
+    known = projectsKnown(),
+    folder = path.resolve(name.replace(/^~(?=[\\/])/, os.homedir())),
+    found = (lanes && laneNamed(name)) || known.get(name.toLowerCase()) || (/[\\/]/.test(name) && repoAt(folder));
+  if (found) return found;
+  throw new Misuse(
+    `no project here is called "${name}". There is ${[...known.values()].join(", ")}${lanes ? `, or a lane: ${LANE_NAMES}` : ""}. A new one goes by its repo's folder`,
+  );
+}
+
+// This computer's own lists of which project is in which lane.
+const lanesPath = () => path.join(logDir(), LANES_FILE);
+const lanesText = () => ifThere(() => fs.readFileSync(lanesPath(), "utf8"), "{}");
+function ownLanes() {
+  const own = lanesFile(lanesText());
+  if (!own) throw new Error(`${lanesPath().replaceAll("\\", "/")} can't be read: it takes { "Work": ["a project"] }`);
+  return own;
+}
+// The same to write back with a change. What a reading would drop without a word, like a list that's there twice or a letter in another
+// encoding, would be gone for good then, so a file that doesn't read back as it's written is left alone.
+function ownLanesWhole() {
+  const own = ownLanes(),
+    bytes = ifThere(() => fs.readFileSync(lanesPath()), Buffer.from("{}")),
+    text = bytes.toString("utf8"),
+    unspaced = text.replace(/("(?:\\.|[^"\\])*")|\s+/g, "$1");
+  if (!Buffer.from(text).equals(bytes) || unspaced !== JSON.stringify(own))
+    throw new Error(
+      `${lanesPath().replaceAll("\\", "/")} stays as it is: part of it would be lost, like a lane that's in it twice. Put that right in the file first`,
+    );
+  return own;
+}
+function lane(args) {
+  const [words, to, ...rest] = parseArgs({ args, allowPositionals: true }).positionals;
+  if (words === undefined) {
+    ownLanes(); // Says so where it can't be read.
+    const own = lanesFrom(lanesText()),
+      known = [...projectsKnown().values()],
+      wide = Math.max(...LANES.map(({ name }) => name.length)) + 2;
+    for (const { name } of LANES)
+      console.log(`${name.padEnd(wide)}${known.filter((one) => laneIn(one, own) === name).join(", ")}`.trimEnd());
+    return;
+  }
+  const name = to && laneNamed(to);
+  if (!name || rest.length) throw new Misuse(`lane takes a project and where it goes: ${LANE_NAMES}`);
+  const project = projectNamed(words, false),
+    file = lanesPath();
+  // Read once it's this one's turn, or a move by another command in between would be lost.
+  const move = () => {
+    fs.writeFileSync(`${file}.new`, `${JSON.stringify(movedTo(ownLanesWhole(), project, name), null, 2)}\n`);
+    fs.renameSync(`${file}.new`, file); // Whole or not at all, for who reads it meanwhile.
+  };
+  alone(`${file}.lock`, move, { what: LANES_FILE });
+  console.log(`${project} is in ${name} now`);
 }
 function ended(args, now = Date.now()) {
   const { values, positionals } = parseArgs({
@@ -617,7 +709,18 @@ function ended(args, now = Date.now()) {
       console.log(`ask ${one.number} still says ${one.stands}, since it changed after that close: ${one.title}`);
       continue;
     }
-    appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ask: stands, ...(more && { more }) }, now, one);
+    const project = !one.project && repoOf(by, lines);
+    appendAsk(
+      {
+        id: one.id,
+        asked: new Date(one.asked).toISOString(),
+        ask: stands,
+        ...(more && { more }),
+        ...(project && { project }),
+      },
+      now,
+      one,
+    );
     console.log(`ask ${one.number} is ${stands} now: ${one.title}`);
   }
   if (stands !== "live") return;
@@ -1822,7 +1925,7 @@ function run(argv) {
     }
     if (
       isTrial() &&
-      ["add", "answer", "ask", "summary", "ended", "said", "close", "pushed", "merged"].includes(argv[0])
+      ["add", "answer", "ask", "lane", "summary", "ended", "said", "close", "pushed", "merged"].includes(argv[0])
     )
       return 0;
     if (argv[0] === "add") add(argv.slice(1));
@@ -1830,6 +1933,7 @@ function run(argv) {
     else if (argv[0] === "times") times(argv.slice(1));
     else if (argv[0] === "answer") answer(argv.slice(1));
     else if (argv[0] === "ask") ask(argv.slice(1));
+    else if (argv[0] === "lane") lane(argv.slice(1));
     else if (argv[0] === "summary") summary(argv.slice(1));
     else if (argv[0] === "today") today(argv.slice(1));
     else if (argv[0] === "ended") ended(argv.slice(1));

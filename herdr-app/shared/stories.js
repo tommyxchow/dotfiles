@@ -7,6 +7,7 @@ import { sameQuestion } from "./answer-text.js";
 import { askersOf, capital, flat, isHq, isShared, isTheirs, pickedByTitle, toldIn } from "./decision.js";
 import { count } from "./format.js";
 import { isStatus } from "./gist.js";
+import { linkedIn } from "./lanes.js";
 import { areaName } from "./shipped.js";
 import { shippedAs } from "./short-title.js";
 
@@ -268,6 +269,8 @@ function done(steps) {
     if (step.done) return step.value;
   }
 }
+// The project a request says it's for, or that its links do.
+const saidOf = (ask) => ask.project || linkedIn(ask);
 export function* storiesBy({
   entries,
   asks = [],
@@ -312,10 +315,13 @@ export function* storiesBy({
   for (const ask of asks.filter(({ stands }) => FINISHED.includes(stands))) {
     outcome(ask.more);
     yield;
-    const near = shipFor(ask, shipped.get(ask.by) ?? []);
+    const said = saidOf(ask),
+      place = said && (projectOf({ repo: said }) || said),
+      its = shipped.get(ask.by) ?? [],
+      near = shipFor(ask, place ? its.filter((one) => (projectOf(one) || place) === place) : its);
     const story = near
       ? storyIn.get(near)
-      : storyOf(isHq(ask.by) ? ask.id : ask.by, ask.went, isHq(ask.by) ? "" : ask.by);
+      : storyOf(isHq(ask.by) ? ask.id : ask.by, ask.went, isHq(ask.by) ? "" : ask.by, place);
     story.asks.push(ask);
   }
   const all = [],
@@ -408,7 +414,10 @@ function told(story) {
     kind: trouble
       ? "wrong"
       : (ship?.kind ?? (asks.length ? (went.length ? "shipped" : "done") : first ? "decided" : entries[0].kind)),
-    repo: [...entries, ...decisions.flatMap((one) => one.entries)].find(({ repo }) => repo)?.repo ?? "",
+    repo:
+      [...entries, ...decisions.flatMap((one) => one.entries)].find(({ repo }) => repo)?.repo ??
+      asks.map(saidOf).find(Boolean) ??
+      "",
     areas: entries.flatMap(({ areas = [] }) => areas),
   };
 }

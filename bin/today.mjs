@@ -248,7 +248,7 @@ const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0,
 const ageOf = (file) => Date.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
 // One at a time reads the page and writes it, or what one had just written would be lost. A lock as old as `stale` is from one that was killed,
 // and `work` has to be far shorter than that.
-export function alone(lock, work, { waits = 3000, stale = 15_000 } = {}) {
+export function alone(lock, work, { waits = 3000, stale = 15_000, what = "Today" } = {}) {
   const token = randomUUID();
   fs.mkdirSync(path.dirname(lock), { recursive: true });
   for (const end = Date.now() + waits; ; nap(20)) {
@@ -258,7 +258,7 @@ export function alone(lock, work, { waits = 3000, stale = 15_000 } = {}) {
     } catch (err) {
       if (!["EEXIST", "EPERM", "EACCES"].includes(err.code)) throw err; // Windows says the other two of one that's just going.
       if (ageOf(lock) >= stale) moveOff(lock, `${lock}.${token}`, stale);
-      if (Date.now() > end) throw new Error("another program is still writing Today");
+      if (Date.now() > end) throw new Error(`another program is still writing ${what}`);
     }
   }
   try {

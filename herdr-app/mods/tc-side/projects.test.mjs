@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { host, loadMod } from "../../test/fake-host.mjs";
 
 const { projectsIn } = await loadMod("tc-side/projects.js");
-const { ONLY, PROJECTS, elsewhere, here, inRepo, only, projectIn, projectOf, usualIn, withProject } =
+const { ONLY, PROJECTS, askIn, elsewhere, here, inRepo, only, projectIn, projectOf, usualIn, withProject } =
   await loadMod("../shared/projects.js");
 
 const NOW = new Date(2026, 11, 23, 13).getTime(),
@@ -206,4 +206,14 @@ test("one session more or less doesn't change which project a list leaves out, a
   assert.deepEqual([at(2, 3), at(3, 3), at(2, 4), at(3, 4)], [null, null, "billing", "billing"]);
   assert.equal(at(1, 1), null, "with next to nothing left each says its own");
   assert.equal(usualIn(page, "activity", many(1, 5)), "billing", "each list has its own");
+});
+
+test("a request is in the project it says, else in its session's, else where its links go", () => {
+  sharing(["shop", "billing"]);
+  const to = (repo) => [`https://github.com/me/${repo}/commit/1a2b3c`];
+  assert.equal(askIn({ by: "rss", project: "Shop", links: [] }), "shop", "as the switch has its name");
+  assert.equal(askIn({ by: "rss", links: to("shop") }), "blog");
+  assert.equal(askIn({ by: "hq", links: to("shop") }), "shop");
+  assert.equal(askIn({ by: "rss", project: "Everyday", links: to("shop") }), null, "one put in Everyday is in none");
+  assert.equal(askIn({ by: "", links: [] }), null);
 });

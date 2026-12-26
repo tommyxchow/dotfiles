@@ -359,7 +359,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   so nothing shows while one project is on the go. A list leaves out the project most of its rows share (`usualIn`), and resting on such a row says it (`leftOut`).
   A new list of the pages' own goes through `ours`, or the switch over the pages would miss it, with what has none in `unplaced`, behind one line at its end.
   What needs you goes through `here`, as the Inbox does, which lets that through and says "no project" (`placeOf`), with `elsewhere` for the line that counts the rest and brings it back. An entry of
-  the log goes by `projectIn`, since only a push or a ship has its repo.
+  the log goes by `projectIn`, since only a push or a ship has its repo, and a request by `askIn`: the project it says (`activity ask --project`), else its session's, else where its links go.
+- **A project is in a lane, by the lists in `shared/lanes.js`**, the one place to change them. This repo names no work project there. A computer's own list is `~/.local/state/activity/lanes.json`, which
+  `activity lane <project> <lane>` writes, and it wins. What has no project is Everyday. A guess is worked out as the log is read, and only one that was put right, or that's over, is written down.
 - **A list that scrolls gets `scrollBar` from `shared/scroll-bar.js`**, after it in a `relative()` box, and never Herdr's
   `overflow_y_scrollbar()`, whose square bar can't be changed. It stands in the 8px beside the rows, so nothing that lights up reaches further: where rows end closer, move the bar with `right`, or give a menu's rows `barRoom`. A doc's outline, its "On this page" menu and Changes' list of pending
   comments have none.

@@ -62,7 +62,7 @@ export const SAME_WORK_MS = 30 * 60_000;
 //
 // Something the person asked for is lines with an id like ask-12 and `asked`, when it was. The first says `ask`, where it
 // stands (ASK_STANDS), and `title`, the ask in one line as they'd say it, and later ones only what changed: those two, `said`, their
-// own words for it, `more`, what came of it, `by`, who is on it, `links`, what to open, `copy`, words to paste somewhere, `questions`, the numbers of those it waits on, `on`, the part of Herdr it changes (changed-parts.js), or `again`, the number of an older one that wasn't right after all and is asked for again here. `kept`
+// own words for it, `more`, what came of it, `by`, who is on it, `links`, what to open, `copy`, words to paste somewhere, `questions`, the numbers of those it waits on, `on`, the part of Herdr it changes (changed-parts.js), `project`, the repo it's for or a lane's name (lanes.js), or `again`, the number of an older one that wasn't right after all and is asked for again here. `kept`
 // marks the whole of one, written again into a new day. `own` marks a change the person made on Home, like letting one go, which a line with
 // `back` takes back, `note` what they typed along with it, { as, words }, where `as` is "did" or "dropped", and `press` the id Herdr gave that
 // press, so one it saves again is there once. None of them is an entry of the day.
@@ -196,6 +196,7 @@ const FIELDS = {
   ask: (v) => (ASK_STANDS.includes(v) ? v : ""),
   said: text,
   on: oneLine,
+  project: oneLine,
   again: (v) => (v === "none" || (Number.isInteger(v) && v > 0) ? v : 0),
   copy: text,
   steps: (v) => (Array.isArray(v) && v.length ? v.map(oneLine).filter(Boolean) : null),
@@ -309,9 +310,9 @@ export function summariesOf(lines, now = Date.now()) {
 // `did` is when the person said they had done their part, which its session checks next. Its words to paste and its steps stay for that, and
 // `missed` says it came back from there with something still to do.
 export const askNumber = (id) => Number(/^ask-(\d+)$/.exec(id)?.[1] ?? 0);
-// What a line that only words an ask better has. It isn't a change of the ask, so `at`, when it last changed, stays. Nor is a link that one
+// What a line that only words an ask better, or says where it belongs, has. It isn't a change of the ask, so `at`, when it last changed, stays. Nor is a link that one
 // already live or done lacked.
-const WORDING = new Set(["id", "at", "asked", "title", "said", "again"]),
+const WORDING = new Set(["id", "at", "asked", "title", "said", "again", "project"]),
   ENDED = new Set(["live", "done"]);
 // `note` is what they typed along with a press on it, { as, words, at }, and stays with it until they press another.
 // `all` keeps those that were dropped. `before` is one as it stood until the person changed it themselves.
@@ -334,6 +335,7 @@ export function* asksInSteps(lines, all = false) {
     const stands = line.ask ?? was.stands,
       stays = stands === was?.stands,
       on = line.on ?? was?.on,
+      project = line.project ?? was?.project,
       said = line.said ?? was?.said,
       again = line.again ?? was?.again,
       at =
@@ -369,6 +371,7 @@ export function* asksInSteps(lines, all = false) {
       went: line.went ?? (stays && line.ask !== "needs-you" ? was.went : line.at), // Put back to them, it asks anew.
       ...(said && { said }),
       ...(on && { on }),
+      ...(project && { project }),
       ...(again && again !== "none" && { again }),
       ...(copy && { copy }),
       ...(steps && { steps }),
@@ -603,6 +606,7 @@ export const askLine = ({
   by,
   links,
   on,
+  project,
   again,
   copy,
   steps,
@@ -624,6 +628,7 @@ export const askLine = ({
   ...(by && { by }),
   ...(links.length && { links }),
   ...(on && { on }),
+  ...(project && { project }),
   ...(again && { again }),
   ...(copy && { copy }),
   ...(steps && { steps }),
