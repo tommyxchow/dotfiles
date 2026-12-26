@@ -1392,6 +1392,19 @@ test("the month has how much shipped and the day's one big thing, for days befor
   // The month is this one or the one before, by the day the test runs on.
   if (noon(12).getMonth() !== new Date().getMonth()) await page.click("activity-before");
   assert.match(text(page.at(`activity-in-${dayName(12)}`)), /Thing 12/);
+  // Round where the box ends, as every other box is, and square where a day meets the next.
+  const drawn = findAll(page.draw(), (n) => /^activity-in-[\d-]+$/.test(n.elementId ?? "")),
+    rounds = drawn.map((n) => ["tl", "tr", "bl", "br"].filter((at) => style(n, `rounded_${at}`)).join());
+  assert.equal(drawn.length % 7, 0);
+  assert.deepEqual(
+    rounds.flatMap((at, i) => (at ? [[i, at]] : [])),
+    [
+      [0, "tl"],
+      [6, "tr"],
+      [drawn.length - 7, "bl"],
+      [drawn.length - 1, "br"],
+    ],
+  );
   await page.click(`activity-in-${dayName(12)}`);
   assert.match(text(page.at("activity-list")), /Thing 12/, "a press reads back to that day");
 });
