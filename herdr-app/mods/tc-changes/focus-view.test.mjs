@@ -1602,6 +1602,36 @@ test("a session keeps the view it was left in, whatever a whole file was looked 
   assert.equal(panel.view(), "list");
 });
 
+test("a whole file looked at from Reader ends once you're at another session, whose first press on Reader opens it", async () => {
+  const other = tempFolder("focus-view-other-").replaceAll("\\", "/");
+  await run(other, ["init", "-q", "-b", "main"]);
+  writeFileSync(join(other, "a.txt"), "one\n");
+  for (const cwd of [other, root]) {
+    const it = await open({ isUp: false }),
+      { panel, cx } = it,
+      at = async (terminal, cwd) => {
+        host.state.focused = { terminal, cwd };
+        it.draw();
+        await it.settle();
+      };
+    host.state.terminals = [...host.state.terminals, { ...host.state.terminals[0], address: "t2", cwd, name: "b" }];
+    await at("t2", cwd);
+    panel.showView("list", cx);
+    await it.settle();
+    await at("t1", root);
+    panel.wholeFile("src/chat/merge.ts", 3, cx);
+    await it.settle();
+    assert.deepEqual([panel.view(), panel.options.wholeFile], ["list", true]);
+    await at("t2", cwd);
+    assert.deepEqual([panel.view(), panel.options.wholeFile], ["list", false], "in List as it was left");
+    panel.showView("reader", cx);
+    assert.equal(panel.view(), "reader");
+    await it.settle();
+    await at("t1", root);
+    assert.equal(panel.view(), "reader", "where the look at the whole file began");
+  }
+});
+
 test("Escape still closes it once the session a whole file was looked at from has ended", async () => {
   const it = await open({ isUp: false });
   await go(it, { compare: "branch", pull: null, target: "t1" });
