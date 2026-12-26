@@ -18,6 +18,8 @@ const WIDE = 32,
 // One that moves by less looks still, and this many spots have to move together, or it's one letter that looks like another.
 const LEAST = 2,
   TOGETHER = 4;
+// How far apart two boxes are at most for what's in them to be the same, a step later.
+const BESIDE = 8;
 // How long before and after another step of the same trip can be. A busy PC holds a picture for up to about 100ms.
 const TRIP_MS = 130,
   BACK_MS = 330,
@@ -277,6 +279,30 @@ export function judge(steps) {
       );
     if (back) out.push({ ...one, kind: "back" });
     else if (!along) out.push({ ...one, kind: "jump" });
+  }
+  // One that turns around in small steps has none large enough to be seen above, so those of each way are added up.
+  // What's right beside them can be on its way elsewhere, so only what's in the same spot counts.
+  for (const one of steps) {
+    const sum = (steps) => steps.reduce((sum, step) => sum + far(step), 0),
+      near = steps.filter((other) => meets(one.box, other.box, BESIDE)),
+      last = near.filter(
+        (other) => sign(other) === sign(one) && one.at - other.at >= 0 && one.at - other.at <= BACK_MS,
+      ),
+      after = near.filter((other) => other.at > one.at && other.at - one.at <= BACK_MS),
+      turns = after.length > 0 && after[0].at - one.at <= TRIP_MS && sign(after[0]) !== sign(one),
+      back = after.slice(
+        0,
+        after.findIndex((other) => sign(other) === sign(one)) >>> 0, // All of them when none goes on.
+      );
+    const goesBack = back.every(({ dx, dy }) => sign({ dx: -dx, dy: -dy }) === sign(one));
+    const most = (steps) => Math.max(...steps.map(far));
+    if (!turns || !goesBack || Math.min(sum(last), sum(back)) < 4 || Math.min(most(last), most(back)) >= 4) continue;
+    if (
+      out.some((other) => other.kind === "back" && Math.abs(other.at - one.at) <= BACK_MS && meets(one.box, other.box))
+    )
+      continue;
+    const way = Math.sign(one.dx + one.dy) * sum(last);
+    out.push({ ...one, dx: one.dx && way, dy: one.dy && way, kind: "back" });
   }
   return out;
 }

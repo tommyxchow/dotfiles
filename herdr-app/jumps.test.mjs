@@ -44,6 +44,18 @@ test("a step alone jumps, several one way are motion, and one that turns around 
   );
 });
 
+test("one that turns around in small steps goes back too, by all of what it went", () => {
+  const small = [step(500, -3), step(517, -3), step(533, -2), step(567, 2), step(583, 3), step(600, 3)],
+    [back, ...more] = judge(small);
+  assert.deepEqual([back.kind, back.dy, back.at, more.length], ["back", -8, 533, 0]);
+  assert.deepEqual(kinds(small.slice(0, 3)), []);
+  assert.deepEqual(
+    kinds([step(500, 9), step(517, 5), step(533, 2), step(1200, -9), step(1217, -5)]),
+    [],
+    "two presses",
+  );
+});
+
 test("what's there for one picture flashes, but not where something moves by", () => {
   const empty = picture([]),
     flash = {
