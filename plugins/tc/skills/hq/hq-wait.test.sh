@@ -1011,6 +1011,17 @@ check "a slow look at the Inbox doesn't hold up the wait, and is still told" 0 "
 check "beside the news" 0 '"terminal":"t3"' "$code" "$out"
 real_check
 
+# What a cut left of an answer is finished before the Inbox is looked at.
+reset
+mkdir -p "$HOME/.local/state/hq/events"
+echo 'console.log(process.argv[2] === "finish" ? "the rest is done" : "asked wrongly");' >"$hq/record.mjs"
+printf '%s\n' '[ "$1" = loose ] || echo "then the check"' >"$hq/inbox-check.sh"
+echo '{"children":[{"status":"done","terminal":"t3","turn":2}],"ended":true,"reason":"children"}' >"$stub/news"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "an answer that was cut off is finished, and then the Inbox is checked" 0 "^the rest is done then the check " "$code" "$(printf '%s' "$out" | tr '\n' ' ')"
+rm -rf "$HOME/.local/state/hq/events" "$hq/record.mjs"
+real_check
+
 # With no child working or blocked, nothing can bring news, so the wait
 # returns rather than keep HQ's row busy for two hours.
 reset

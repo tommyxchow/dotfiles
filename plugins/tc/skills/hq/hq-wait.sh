@@ -521,8 +521,12 @@ trap 'kill "$!" "$watch_pid" 2>/dev/null; rm -f "$can_go" "$can_go.$$"; hand_off
 # Here too, since a wait with nothing at work ends before its first check.
 look_loose
 
-# Beside the wait, so it starts no later for it.
-bash "$(dirname "$0")/inbox-check.sh" &
+# Beside the wait, so it starts no later for it. What a cut left of an answer is
+# finished first, since the check would tell of it.
+{
+  [ ! -d "$HOME/.local/state/hq/events" ] || node "$(dirname "$0")/record.mjs" finish 2>&1
+  bash "$(dirname "$0")/inbox-check.sh"
+} &
 inbox_pid=$!
 
 say_can_go

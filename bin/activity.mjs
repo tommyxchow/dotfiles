@@ -317,7 +317,7 @@ function linkFrom(value, whose = "--link") {
 }
 
 // Text as it was typed. Git Bash makes a path of what starts with a /, which can't be undone here.
-function typed(value, what) {
+export function typed(value, what) {
   if (process.env.MSYSTEM && /^[A-Z]:\//.test(value))
     throw new Misuse(
       `${what} starts with a path, "${value.slice(0, 40)}", which Git Bash makes of text that starts with a /: put a word before it`,
@@ -1252,7 +1252,7 @@ export function openQuestions(shared, board, home = os.homedir()) {
       })),
   ];
 }
-const questionsNow = () =>
+export const questionsNow = () =>
   openQuestions(
     readJson(path.join(appHome(), "shared.json")),
     ifThere(() => fs.readFileSync(path.join(os.homedir(), ".local/state/hq/board.md"), "utf8"), ""),
@@ -1314,26 +1314,53 @@ const asAnswers = (fresh, me, { typedAt, marked } = {}) =>
     ...(typedAt && { typedAt }),
     ...(marked && { marked }),
   }));
-function writeAnswers(found, me, now, how) {
-  const fresh = unsaid(found, now, how.typedAt, how.marked),
-    asks = fresh.map(({ ask }) => ask);
-  if (!asks.length) return [];
-  const said = saidIn(fresh),
+// The entry of what was answered, each { ask, pick, note }.
+function entryOf(fresh, me, now, how) {
+  const asks = fresh.map(({ ask }) => ask),
     paths = [...new Set(asks.map((ask) => ask.path).filter(Boolean))],
     who = [...new Set(asks.map((ask) => ask.who).filter(Boolean))];
-  const answers = asAnswers(fresh, me, how);
-  append(
-    {
-      id: newId(now),
-      kind: "decided",
-      ...decision(asks, said),
-      by: who.length === 1 ? who[0] : "",
-      links: paths.filter((file) => fs.existsSync(file)),
-      answers,
-    },
-    now,
-  );
-  return asks;
+  return {
+    id: newId(now),
+    kind: "decided",
+    ...decision(asks, saidIn(fresh)),
+    by: who.length === 1 ? who[0] : "",
+    links: paths.filter((file) => fs.existsSync(file)),
+    answers: asAnswers(fresh, me, how),
+  };
+}
+function writeAnswers(found, me, now, how) {
+  const fresh = unsaid(found, now, how.typedAt, how.marked);
+  if (fresh.length) append(entryOf(fresh, me, now, how), now);
+  return fresh.map(({ ask }) => ask);
+}
+
+// For HQ's record.mjs, which writes an answer down in its own list first, so that a cut can't lose it, and then has the log follow. `asks` is one
+// question as the board and as its doc have it. Gives the `entry` the log is to have, or null where it has this answer, and the `note` the person
+// typed or sent with it. `isBehind` says that an answer to it is still to be logged, so what's there isn't the last.
+export function toLog(asks, { pick, note, isBehind = false }, now = Date.now()) {
+  const last = lately().findLast((one) =>
+      asks.some((ask) => one.id === ask.id && sameQuestion(one.title, plain(ask.title))),
+    ),
+    isSaid =
+      !isBehind &&
+      last?.pick === (pick ?? "") &&
+      asks.some((ask) => isTo(last, ask)) &&
+      (!note || last.note.trim() === note);
+  if (isSaid) return { entry: null, note: last.note };
+  const entry = entryOf([{ ask: asks[0], pick, note }], myTerminal() ?? { address: "" }, now, { marked: true });
+  return { entry: { ...entry, at: new Date(now).toISOString() }, note };
+}
+// Adds that entry to the file of `day`, the one it was made on, unless it's there. The day is told, since after a change of time zone it's another.
+export function logOnce(entry, day) {
+  const its = ifThere(() => fs.readFileSync(path.join(logDir(), dayFile(day)), "utf8"), "");
+  if (!linesIn([its]).some(({ id }) => id === entry.id)) append(entry, Date.parse(entry.at), logDir(), { day });
+}
+// The open requests on Home that wait on the question `id`, each { number, waits }, with whether it still waits on the person.
+export function requestsOn(id) {
+  const lines = linesIn(dayTexts(logDir()).slice(-2)); // An open one is written again into each new day.
+  return heardIn(asksOf(lines), answersOf(lines), needingDocs())
+    .filter((ask) => isOpen(ask) && ask.questions?.includes(id))
+    .map(({ number, stands }) => ({ number, waits: stands === "needs-you" }));
 }
 
 // Whether something else sent the message, though it reads as typed. The first prompt of a session started with one, like HQ's
@@ -1730,7 +1757,7 @@ function today(args, now = Date.now()) {
   console.log(slashed(todayFile()));
 }
 // After a new line in the log. What the command was for is done by then, so whatever stops this is no failure of it, and the next one tries again.
-function followToday() {
+export function followToday() {
   if (!isNew || !fs.existsSync(path.join(os.homedir(), "docs"))) return;
   try {
     writeToday(Date.now());
@@ -1854,7 +1881,7 @@ function wholeOf(one) {
 }
 
 // What is tried in a private window, which herdr-app/try.sh names like this, isn't work.
-const isTrial = () => process.env.HC_SESSION?.startsWith("try-");
+export const isTrial = () => process.env.HC_SESSION?.startsWith("try-");
 export function main(argv) {
   isNew = false;
   try {
