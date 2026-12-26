@@ -697,9 +697,9 @@ The switch then has Tickets too. The command prints JSON, with its columns in th
 
 - A card needs `title` and `state`, a column's `id`. The rest is left out when it isn't known. `when` is when it last changed, and `picture` a picture in your home folder.
 - `mark` is `needs`, `working`, `waiting`, `next` or `done`, and goes without saying for a column that's none of them. Cards under `needs` are the brightest, and those under `done` the quietest and not counted.
-- It runs as Home comes up and every 10 minutes while you're there, never while the page is drawn, and gets 30 seconds. Its last answer is kept and shown with its age. When it fails, one quiet line says so, and Herdr's log has why.
-- What it prints is data. It's only shown, a link opens only when it's `http` or `https`, and none of it goes into a command or to an agent. The command runs as it's written, with no shell, so put a token where that program looks for one and never in this file.
-- A board has room for 500 cards. Past that the line beside the name says how many of them it shows.
+- It runs as Home comes up and every 10 minutes while you're there, never while the page is drawn, and gets 28 seconds. `run-list.mjs` starts it, and at the limit ends it with everything it started. Its last answer is kept and shown with its age. When it fails, one quiet line says so, and Herdr's log has why.
+- What it prints is data. It's only shown, a link opens only when it's `http` or `https`, and none of it goes to an agent or through a shell. Resting on a link asks for its title (`link-title.mjs`), with the address as one argument. The command runs as it's written, with no shell, so put a token where that program looks for one and never in this file.
+- A board has room for 500 cards in 12 columns. Past 500 the line beside the name says how many of them it shows. An answer of over 2 million letters isn't read, and Herdr's log says so.
 - With no file nothing runs, and the switch is List and Board.
 
 No tracker is named in this repo, and no adapter for one belongs in it.

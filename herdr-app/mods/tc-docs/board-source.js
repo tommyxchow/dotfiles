@@ -5,22 +5,29 @@
 // and prints its columns in their order and its cards, in the shape board-view.js has. With no file nothing here runs and Home is as it was.
 // docs/mods.md, "Another list on the board", has all of it with an example.
 //
-// The command runs in the background as Home comes up and every few minutes while it's there, never in a draw, and straight, with no shell. Its last
+// The command runs in the background as Home comes up and every few minutes while it's there, never in a draw, and straight, with no shell, by
+// run-list.mjs, which ends it at the limit with all it started. Its last
 // answer is kept and shown with its age. What it prints is only ever shown: `cardsIn` is the one way in, and takes nothing it doesn't know, cuts what's too long,
-// leaves out a link that isn't http or https, and none of it goes into a command or to an agent.
+// leaves out a link that isn't http or https, and none of it goes to an agent or through a shell.
 //
 // To change it: EVERY_MS is how often it runs, LIMIT_MS how long it may take, and MOST what a board has room for.
 
-import { exec, home } from "herdr";
-import * as fs from "fs/promises";
+import { home } from "herdr";
 import { clock, dayAt, daysAgo } from "./shared/format.js";
+import { isMissing } from "./shared/open-file.js";
+import { helper, readFile } from "./shared/where.js";
 import { MARKS } from "./board-view.js";
 
 const FILE = ".config/tc/board.json",
+  VERSION = 1, // Of what's kept. Another shape of it isn't read.
   LOOKS_MS = 20_000, // How often the file is looked for.
   EVERY_MS = 10 * 60_000,
   BACK_MS = 60_000, // As Home comes up it runs again when its answer is older than this.
-  LIMIT_MS = 30_000,
+  LIMIT_MS = 28_000,
+  // A program of ours that hangs is Herdr's to stop, and what it ends partway never says that it's over.
+  OVER_MS = LIMIT_MS + 2000,
+  LOST_MS = OVER_MS + 5000,
+  STEP_MS = 8, // How long an answer is gone through before the window has its turn.
   KEPT = "home.board.said",
   NEXT = "home.board.next",
   NAMED = "home.board.named";
@@ -37,6 +44,7 @@ const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu,
       .trim();
     return said ? (said.length > most ? `${said.slice(0, most - 1)}…` : said) : null;
   };
+const isSaid = (it) => typeof it === "number" || (typeof it === "string" && /\S/.test(it.slice(0, 200)));
 const FIRST = Date.UTC(1990, 0),
   timeOf = (it) => {
     const at = typeof it === "number" ? it : typeof it === "string" && it.length < 60 ? Date.parse(it) : NaN;
@@ -51,8 +59,14 @@ export function pictureIn(it, root = home()) {
   if (typeof it !== "string" || it.length > MOST.link) return null;
   const path = it.replace(/\\/g, "/").replace(/^~(?=\/)/, root.replace(/\\/g, "/")),
     base = `${root.replace(/\\/g, "/")}/`;
+  let read = path; // As Herdr reads it, which takes `%2e%2e` for the folder above.
+  try {
+    read = decodeURIComponent(path).replace(/\\/g, "/");
+  } catch {
+    /* A name with a % of its own. */
+  }
   return path.toLowerCase().startsWith(base.toLowerCase()) &&
-    !path.split("/").includes("..") &&
+    ![path, read].some((one) => one.split("/").includes("..")) &&
     /\.(?:png|jpe?g|gif|webp)$/i.test(path)
     ? path
     : null;
@@ -63,7 +77,8 @@ const listIn = (it) => (Array.isArray(it) ? it : []).filter((one) => one && type
 
 // What a command printed as { columns, cards, all }, `all` how many there were before the board was full, or null for what isn't that. A card in a state no column has gets one of its own at the end, so none
 // is lost, and one with no title is left out.
-export function cardsIn(text) {
+// It rests after each column and each card, since a large one takes longer than Herdr gives one step.
+function* cleaning(text) {
   if (typeof text !== "string" || text.length > MOST.letters) return null;
   let said;
   try {
@@ -78,18 +93,29 @@ export function cardsIn(text) {
     if (id && !columns.has(id) && columns.size < MOST.columns)
       columns.set(id, { id, name: name ?? id, mark: Object.hasOwn(MARKS, mark) ? mark : null });
   };
-  for (const { id, name, mark } of listIn(said.columns)) add(words(id, MOST.id), words(name, MOST.name), mark);
+  yield;
+  for (const { id, name, mark } of listIn(said.columns)) {
+    if (columns.size >= MOST.columns) break;
+    add(words(id, MOST.id), words(name, MOST.name), mark);
+    yield;
+  }
   let all = 0;
   for (const one of listIn(said.cards)) {
+    yield;
+    // Past what a board has room for they're only counted.
+    if (cards.size >= MOST.cards) {
+      if (isSaid(one.title) && isSaid(one.state)) all++;
+      continue;
+    }
     const title = words(one.title, MOST.title),
       own = words(one.id, MOST.id),
       state = words(one.state, MOST.id);
     if (!title || !state || (own && cards.has(own))) continue;
     all++;
-    if (cards.size >= MOST.cards) continue;
     add(state, null, null);
     if (!columns.has(state)) continue;
-    const id = own ?? (cards.has(title) ? `${title} ${all}` : title);
+    const short = title.slice(0, MOST.id - 10), // Room for its number.
+      id = own ?? (cards.has(short) ? `${short} ${all}` : short);
     cards.set(id, {
       id,
       title,
@@ -105,6 +131,24 @@ export function cardsIn(text) {
   }
   return { columns: [...columns.values()], cards: [...cards.values()], all };
 }
+export function cardsIn(text) {
+  const its = cleaning(text);
+  let step;
+  do step = its.next();
+  while (!step.done);
+  return step.value;
+}
+export async function cardsSoon(text, cx) {
+  const its = cleaning(text);
+  for (;;) {
+    const from = Date.now();
+    let step;
+    do step = its.next();
+    while (!step.done && Date.now() - from < STEP_MS);
+    if (step.done) return step.value;
+    await cx.sleep(0);
+  }
+}
 
 // The file as { name, command }, or { name, wrong } with what's wrong in it.
 export function namedIn(text) {
@@ -119,12 +163,13 @@ export function namedIn(text) {
     : { name, wrong: `Couldn't read ~/${FILE}. It needs a name and a command, as a list of its parts.` };
 }
 
-// Herdr throws at once, and not as a promise, for a file it may not read.
+// Null where there's none, and undefined where it can't be told just now, as while it's being saved. Herdr throws at once, and not as a promise,
+// for a file it may not read.
 async function read(path) {
   try {
-    return await fs.readFile(path, "utf8");
+    return await readFile(path, "utf8");
   } catch {
-    return null;
+    return (await isMissing(path)) ? null : undefined;
   }
 }
 const keptName = () => {
@@ -142,28 +187,37 @@ export class OtherBoard {
     this.isRead = false; // Whether the file was looked for since the start. Nothing runs before that.
     this.named = keptName(); // What the file says, or null with none. Until it's read, what it said the last time.
     this.looked = 0;
-    this.looking = false;
-    this.runs = false;
+    this.looking = 0; // Since when it's being read, or 0.
+    this.runs = 0; // Since when the command runs.
     this.failed = false;
     this.here = 0; // When Home was last seen on screen.
     this.warned = new Set();
     this.due = false;
-    this.said = this.kept(); // { of, at, columns, cards, all }, the last answer.
+    this.had = undefined; // The last answer, or null, once it was asked for.
     this.seen = null; // What NEXT had when that was read.
+  }
+  // { of, at, columns, cards, all }, the last answer. What was kept is read as Home first draws, since every page of Docs makes one of these.
+  get said() {
+    if (this.had === undefined) this.had = this.kept();
+    return this.had;
+  }
+  set said(said) {
+    this.had = said;
   }
   // Once a second while Home is on screen.
   tick(cx, now = Date.now()) {
     const isBack = now - this.here > 5000;
     this.here = now;
-    if (this.looking || (!isBack && now - this.looked < LOOKS_MS)) {
+    if (now - this.looking < LOST_MS || (!isBack && now - this.looked < LOOKS_MS)) {
       this.runDue(cx, now);
       return;
     }
-    this.looking = true;
+    this.looking = now;
     this.looked = now;
     cx.spawn(async (cx) => {
       const text = await read(`${home()}/${FILE}`);
-      this.looking = false;
+      this.looking = 0;
+      if (text === undefined) return;
       this.isRead = true;
       const named = text === null ? null : namedIn(text);
       if (JSON.stringify(named) !== JSON.stringify(this.named)) {
@@ -183,8 +237,8 @@ export class OtherBoard {
     if (!this.named?.command) return null;
     try {
       const it = JSON.parse(localStorage.getItem(KEPT)),
-        said = it?.of === this.of && Number.isFinite(it.at) && cardsIn(JSON.stringify(it));
-      return said ? { ...said, of: it.of, at: it.at, all: Math.max(said.all, Number(it.all) || 0) } : null;
+        isOurs = it?.of === this.of && it.v === VERSION;
+      return isOurs ? it : null; // It was cleaned before it was kept.
     } catch {
       return null;
     }
@@ -203,42 +257,45 @@ export class OtherBoard {
     localStorage.setItem(NEXT, `${at} ${this.of}`);
   }
   runDue(cx, now = Date.now()) {
-    if (this.runs || !this.isRead || !this.named?.command) return;
+    if (now - this.runs < LOST_MS || !this.isRead || !this.named?.command) return;
     const next = this.next(now),
       ran = next - EVERY_MS; // When it last came to its end, unless one is at it now.
     if (next) this.catchUp(next, ran, cx);
-    const isOld = this.due && next - now > LIMIT_MS && now - ran > BACK_MS;
+    const isOld = this.due && next - now > OVER_MS && now - ran > BACK_MS;
     this.due = false;
     if (next && !isOld) return;
-    this.runs = true;
-    this.setNext(now + LIMIT_MS);
+    this.runs = now;
+    this.setNext(now + OVER_MS);
     cx.spawn((cx) => this.run(cx));
   }
   // Another Home had its turn: what it got, or that it got nothing.
   catchUp(next, ran, cx) {
-    if (next === this.seen || next - Date.now() <= LIMIT_MS) return;
+    if (next === this.seen || next - Date.now() <= OVER_MS) return;
     this.seen = next;
     if (this.said?.at !== ran) this.said = this.kept() ?? this.said;
     this.failed = this.said?.at !== ran;
     cx.notify();
   }
   async run(cx) {
-    const { of } = this,
-      [program, ...args] = this.named.command;
+    const { of, runs } = this;
     let why = "it printed no cards",
       said = null;
     try {
-      const { code, stdout, stderr } = await exec(program, args, { timeout: LIMIT_MS });
-      if (code === 0) said = cardsIn(stdout);
+      const { code, stdout, stderr } = await helper("tc-docs/run-list.mjs", [String(LIMIT_MS), ...this.named.command], {
+        timeout: OVER_MS,
+      });
+      if (code === 0 && stdout.length > MOST.letters) why = "it printed more than a board takes";
+      else if (code === 0) said = await cardsSoon(stdout, cx);
       else why = String(stderr).trim().split("\n")[0] || `it ended with ${code}`;
     } catch (err) {
       why = String(err?.message ?? err);
     }
-    this.runs = false;
+    if (this.runs !== runs) return; // It was given up on, and another has its turn.
+    this.runs = 0;
     if (of !== this.of) return; // The file names another one by now.
     const now = Date.now();
     if (said) {
-      this.said = { of, at: now, ...said };
+      this.said = { v: VERSION, of, at: now, ...said };
       localStorage.setItem(KEPT, JSON.stringify(this.said));
     } else if (!this.warned.has(why)) {
       console.log(`tc-docs: ${FILE}: ${why.slice(0, 300)}`);
