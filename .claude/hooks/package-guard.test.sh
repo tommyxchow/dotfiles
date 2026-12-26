@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# Tests for pnpm-guard.sh. Run: bash .claude/hooks/pnpm-guard.test.sh
+# Tests for package-guard.sh. Run: bash .claude/hooks/package-guard.test.sh
 # Each case feeds the guard the JSON Claude Code sends a PreToolUse hook and
 # checks its exit code: 2 blocks the command, 0 lets it run.
-guard="$(cd "$(dirname "$0")" && pwd)/pnpm-guard.sh"
+guard="$(cd "$(dirname "$0")" && pwd)/package-guard.sh"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 
-mkdir -p "$tmp/pnpm-app/src" "$tmp/npm-app" "$tmp/pnpm-app/vendored-npm" "$tmp/bare"
-touch "$tmp/pnpm-app/pnpm-lock.yaml" "$tmp/npm-app/package-lock.json" \
-  "$tmp/pnpm-app/vendored-npm/package-lock.json"
+mkdir -p "$tmp/pnpm-app/src" "$tmp/npm-app" "$tmp/yarn-app" "$tmp/pnpm-app/vendored-npm" "$tmp/bare" \
+  "$tmp/bun-app/src" "$tmp/old-bun-app" "$tmp/moving" "$tmp/npm-and-bun"
+touch "$tmp/pnpm-app/pnpm-lock.yaml" "$tmp/npm-app/package-lock.json" "$tmp/yarn-app/yarn.lock" \
+  "$tmp/pnpm-app/vendored-npm/package-lock.json" "$tmp/bun-app/bun.lock" "$tmp/old-bun-app/bun.lockb" \
+  "$tmp/moving/pnpm-lock.yaml" "$tmp/moving/bun.lock" "$tmp/npm-and-bun/package-lock.json" "$tmp/npm-and-bun/bun.lock"
 
 # expect <exit code> <folder> <command> <what the case shows>
 expect() {
@@ -36,6 +38,21 @@ expect 0 "$tmp/pnpm-app"     'grep -r npm docs'               "npm as an argumen
 expect 0 "$tmp/npm-app"      'npm install'                    "npm runs in an npm project"
 expect 0 "$tmp/pnpm-app/vendored-npm" 'npm install'           "the nearest lockfile decides"
 expect 0 "$tmp/bare"         'npx create-next-app'            "a folder with no lockfile is left alone"
+
+for command in 'npm install' 'npx tsc' 'yarn add left-pad' 'pnpm install' 'pnpm dlx tsx x' 'pnpx tsx x' 'pnx tsx x'; do
+  expect 2 "$tmp/bun-app"    "$command"                       "another manager is blocked in a Bun project"
+done
+expect 2 "$tmp/bun-app/src"  'git pull && pnpm test'          "and from a subfolder of one"
+expect 2 "$tmp/old-bun-app"  'pnpm install'                   "Bun's older lockfile counts too"
+expect 0 "$tmp/bun-app"      'bun install && bunx --no-install tsc && npm view left-pad' "Bun itself and npm view run"
+expect 0 "$tmp/bun-app"      'cat pnpm-lock.yaml; git commit -m "drop pnpm"' "pnpm as an argument is not a command"
+expect 0 "$tmp/pnpm-app"     'pnpx tsx x && pnx tsx x && pnpm view left-pad' "all of pnpm's commands run in a pnpm project"
+expect 0 "$tmp/pnpm-app"     'bun install'                    "Bun runs in a pnpm project, which is how one moves to it"
+expect 0 "$tmp/moving"       'pnpm install'                   "a project with both lockfiles keeps pnpm"
+expect 2 "$tmp/moving"       'npm install'                    "but npm is no part of it"
+expect 0 "$tmp/npm-and-bun"  'npm ci'                         "and one with npm's lockfile and Bun's keeps npm"
+expect 0 "$tmp/yarn-app"     'yarn install'                   "yarn runs in a yarn project"
+expect 0 "$tmp/npm-app"      'pnpm --version'                 "an npm project is left alone"
 
 expect 2 "$tmp/pnpm-app"     'if true; then npm install; fi'  "npm after a shell keyword is blocked"
 expect 2 "$tmp/bare"         "cd $tmp/pnpm-app && npm install" "a leading cd into a pnpm project is blocked"
@@ -64,12 +81,17 @@ if [ $? != 0 ]; then echo "FAIL  input that is not JSON is let through"; failed=
 jq -n '{tool_input: {command: "npm install"}}' | bash "$guard" 2>/dev/null
 if [ $? != 0 ]; then echo "FAIL  input with no folder is let through"; failed=1; fi
 
-blocked_message=$(jq -n --arg cwd "$tmp/pnpm-app" '{cwd: $cwd, tool_input: {command: "npm install"}}' |
-  bash "$guard" 2>&1 >/dev/null)
-case "$blocked_message" in
-  *pnpm*) ;;
-  *) echo "FAIL  a blocked command says to use pnpm, got: $blocked_message"; failed=1 ;;
-esac
+# says <folder> <what the message has to hold>
+says() {
+  local got
+  got=$(jq -n --arg cwd "$1" '{cwd: $cwd, tool_input: {command: "npm install"}}' | bash "$guard" 2>&1 >/dev/null)
+  case "$got" in
+    *"$2"*) ;;
+    *) echo "FAIL  a blocked command names what to use, \`$2\`, got: $got"; failed=1 ;;
+  esac
+}
+says "$tmp/pnpm-app" 'pnpm add'
+says "$tmp/bun-app" 'bun add'
 
-[ "$failed" = 0 ] && echo "pnpm-guard: all cases pass"
+[ "$failed" = 0 ] && echo "package-guard: all cases pass"
 exit "$failed"

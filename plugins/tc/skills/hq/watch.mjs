@@ -5,7 +5,7 @@
 // commands show on their own: a force push, a destructive database script, a
 // read of a production env file, a traced shell startup, a sign-in cookie
 // printed in a command's output, a raw browser launch that raises a keychain
-// prompt on a Mac, a bare npm, npx, or yarn in a pnpm project (the pnpm guard
+// prompt on a Mac, another package manager than the project's (the package guard
 // decides), and a lookup subagent on Fable.
 //
 //   node watch.mjs --hours N  the rule breaks in the last N hours
@@ -216,7 +216,7 @@ const changesDatabase = (script) =>
     .split(/[^a-z]+/)
     .some((word) => /^(?:db)?(?:migrate|push|drop|reset)(?:db)?$/.test(word));
 
-// Rule breaks a shell command shows on its own, without the pnpm guard.
+// Rule breaks a shell command shows on its own, without the package guard.
 export function commandBreaks(command, platform = process.platform) {
   const text = stripMessages(command);
   const found = [];
@@ -239,14 +239,14 @@ export function commandBreaks(command, platform = process.platform) {
 }
 
 export function mentionsOtherManager(command) {
-  return /(?:^|[\s;&|(])(?:npm|npx|yarn)(?=\s|$)/.test(stripMessages(command));
+  return /(?:^|[\s;&|(])(?:npm|npx|pnpm|pnpx|pnx|yarn)(?=\s|$)/.test(stripMessages(command));
 }
 
-// Asks the pnpm guard hook whether it would block the command, so the two
+// Asks the package guard hook whether it would block the command, so the two
 // can't disagree. A missing hook answers "missing", since a check that turns
 // itself off silently reads as a clean day; any other doubt, like a missing
 // folder, is a no.
-export function askPnpmGuard(command, cwd, guard = path.join(os.homedir(), ".claude", "hooks", "pnpm-guard.sh")) {
+export function askPackageGuard(command, cwd, guard = path.join(os.homedir(), ".claude", "hooks", "package-guard.sh")) {
   if (!fs.existsSync(guard)) return "missing";
   if (!cwd || !fs.existsSync(cwd)) return false;
   const input = JSON.stringify({ tool_input: { command }, cwd });
@@ -325,7 +325,7 @@ function readEntry(session, entry, { main, emit, askGuard }) {
         const { command } = input;
         for (const found of commandBreaks(command)) emit(ts, `${found}: ${short(command)}`);
         if (mentionsOtherManager(command) && askGuard(command, entry.cwd ?? session.cwd) === true) {
-          emit(ts, `npm, npx, or yarn in a pnpm project: ${short(command)}`);
+          emit(ts, `another package manager than the project's: ${short(command)}`);
         }
         if (main) session.pending[block.id] = true;
       } else if (block.name === "Read" && /\.env\.prod(?:uction)?(?:\.local)?$/.test(input.file_path ?? "")) {
@@ -525,7 +525,7 @@ function topModelLookup(file) {
 // Reads every transcript changed since `listSince` into `state.sessions`, and
 // returns the rule breaks at or after `windowStart` as { ts, id, label, text },
 // since a file can hold an old session's history.
-export function scan({ projectsDir, state, listSince, windowStart, askGuard = askPnpmGuard }) {
+export function scan({ projectsDir, state, listSince, windowStart, askGuard = askPackageGuard }) {
   const events = [];
   for (const { file, id, main, size, mtimeMs } of listTranscripts(projectsDir, listSince)) {
     if (size === 0) continue;
@@ -555,7 +555,7 @@ export function emptyState() {
 }
 
 // The lines the command prints: each rule break in the last `hours`, by time.
-export function run({ projectsDir, hours, now = Date.now(), askGuard: ask = askPnpmGuard }) {
+export function run({ projectsDir, hours, now = Date.now(), askGuard: ask = askPackageGuard }) {
   let guardMissing = false;
   const askGuard = (command, cwd) => {
     const answer = ask(command, cwd);
@@ -568,7 +568,7 @@ export function run({ projectsDir, hours, now = Date.now(), askGuard: ask = askP
     .map((event) => `${event.label} ${clock(event.ts)}: ${event.text}`);
   if (guardMissing)
     lines.push(
-      "The pnpm guard (~/.claude/hooks/pnpm-guard.sh) isn't installed, so npm, npx, and yarn went unchecked; the dotfiles installer links it.",
+      "The package guard (~/.claude/hooks/package-guard.sh) isn't installed, so npm, pnpm, and yarn went unchecked; the dotfiles installer links it.",
     );
   return lines;
 }

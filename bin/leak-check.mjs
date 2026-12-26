@@ -51,6 +51,7 @@ export const PUBLIC_HOSTS = [
   // Docs for the stacks and tools the repo's files name.
   "nodejs.org",
   "npmjs.com",
+  "bun.com",
   "pnpm.io",
   "nextjs.org",
   "vercel.com",

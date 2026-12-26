@@ -34,6 +34,10 @@ stops '`node --test --test-name-pattern="$n" a.test.mjs`' 'for n in a b; do node
 stops '`pnpm run typecheck`' 'pnpm run typecheck | tail -20 && git push origin HEAD'
 stops '`pnpm exec tsc --noEmit`' 'pnpm exec tsc --noEmit | head && echo clean'
 stops '`pnpm vitest related a.ts`' 'pnpm vitest related a.ts | tail -5 || echo FAILED'
+stops '`bun fmt --check`' 'bun fmt --check | tail -5 && git push'
+stops '`bun run typecheck`' 'bun run typecheck | tail -5 && git push'
+stops '`bunx --no-install tsc --noEmit`' 'bunx --no-install tsc --noEmit | head && echo clean'
+passes 'bun fmt | tail -5 && git add -u'
 stops '`npx eslint .`' 'npx eslint . |& tail -5 && echo ok'
 stops '`pytest -v`' 'pytest -v | tail -5 && git push'
 

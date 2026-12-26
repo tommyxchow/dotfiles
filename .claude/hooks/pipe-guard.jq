@@ -32,9 +32,10 @@ def is_check:
     elif $name == "playwright" then $first == "test"
     elif $name | IN("cargo", "go", "flutter", "dart") then $first | IN("test", "clippy", "vet", "analyze", "check")
     elif $name | IN("npm", "pnpm", "yarn", "bun") then
-      ($args | past_flags | if .[0] // "" | IN("run", "exec", "dlx") then .[1:] | past_flags else . end)
+      ($args | past_flags | if .[0] // "" | IN("run", "exec", "dlx", "x") then .[1:] | past_flags else . end)
       | (.[0] // "" | unquote | test("^(test|tests|lint|typecheck|type-check|check|format:check)(:|$)")) or (length > 0 and is_check)
-    elif $name | IN("npx", "pnpx", "bunx") then $args | past_flags | length > 0 and is_check
+        or ($name == "bun" and .[0] == "fmt" and any(.[]; IN("--check", "-c")))
+    elif $name | IN("npx", "pnpx", "pnx", "bunx") then $args | past_flags | length > 0 and is_check
     else false end;
 
 # Whether the last command's own exit code is the point: grep -q, a search for

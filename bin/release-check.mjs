@@ -4,11 +4,11 @@
 //   release-check vite@8.4.6     that release, and what it brings that's also under three days old
 //   release-check vite           its newest
 //
-// It ends with 0 when nothing is off, 1 when something is, and 2 when it couldn't check. npm's and pnpm's own audits read
-// packages that are already installed, so they come too late for this.
+// It ends with 0 when nothing is off, 1 when something is, and 2 when it couldn't check. npm's and Bun's own audits read
+// packages that are already in the lockfile, so they come too late for this.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createWriteStream, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createWriteStream, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
@@ -202,16 +202,10 @@ export async function check(spec, api) {
   }
 }
 
-// Windows has pnpm as a .cmd, which only cmd runs. It gets one line of our own flags and a spec that's letters, digits and a
-// few marks by then.
 const run = (command, args, options = {}) =>
   new Promise((resolve) =>
-    execFile(
-      options.shell ? [command, ...args].join(" ") : command,
-      options.shell ? [] : args,
-      { timeout: 60_000, maxBuffer: 1 << 24, windowsHide: true, ...options },
-      (error, out, err) =>
-        resolve({ failed: Boolean(error), missing: error?.code === "ENOENT", out, all: `${out}\n${err}` }),
+    execFile(command, args, { timeout: 60_000, maxBuffer: 1 << 24, windowsHide: true, ...options }, (error, out, err) =>
+      resolve({ failed: Boolean(error), missing: error?.code === "ENOENT", out, all: `${out}\n${err}` }),
     ),
   );
 
@@ -232,6 +226,69 @@ async function inFolder(work) {
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+}
+
+const inBun = (args, cwd) => run("bun", args, { cwd });
+
+// What a release brings that's under three days old too, each as name@version. Bun works out what it needs, in a lockfile in
+// this empty folder, and installs nothing. It stops at a package whose only fitting versions are too new, and leaves out an
+// optional one like that without a word, as with a tool's build for each system. So those are let in and it goes again.
+export async function youngOnesWith(spec, folder, { registry, now }, bun = inBun) {
+  const letIn = new Set();
+  let locked;
+  for (;;) {
+    // Anew each time, since Bun keeps to a lockfile that's there.
+    rmSync(path.join(folder, "bun.lock"), { force: true });
+    writeFileSync(path.join(folder, "package.json"), '{ "name": "release-check", "private": true }\n');
+    const { failed, missing, all } = await bun(
+      [
+        "add",
+        spec,
+        "--lockfile-only",
+        "--ignore-scripts",
+        "--registry=https://registry.npmjs.org/",
+        `--minimum-release-age=${WAIT_MINUTES * 60}`,
+        `--minimum-release-age-excludes=${[spec, ...letIn].join(",")}`,
+      ],
+      folder,
+    );
+    if (missing) throw new Error("Bun isn't installed");
+    // Said as it stops, or as a warning when only a peer is held back.
+    const held = [...all.matchAll(/for (?:specifier|peer dependency) "([^"]+)" \(blocked by minimum-release-age/g)].map(
+      ([, name]) => name,
+    );
+    if (!failed) {
+      // Bun's lockfile is JSON with a comma after each last item.
+      const text = readFileSync(path.join(folder, "bun.lock"), "utf8").replace(/,(\s*[}\]])/g, "$1");
+      locked = Object.entries(JSON.parse(text).packages ?? {});
+      const there = new Set(locked.map(([where]) => where));
+      for (const [, [, , needs]] of locked) {
+        const optional = needs?.optionalDependencies ?? {};
+        // `unresolved` names one that's left out while another version of it is there.
+        for (const name of [...Object.keys(optional).filter((one) => !there.has(one)), ...(needs?.unresolved ?? [])]) {
+          const from = sourceOf(optional[name] ?? "");
+          held.push(from.startsWith("npm:") ? from.slice(4) : name);
+        }
+      }
+    }
+    const more = [...new Set(held)].filter((name) => !letIn.has(name));
+    for (const name of more) {
+      if (!NAME.test(name)) throw new Error("Bun named something that isn't a package");
+      letIn.add(name);
+    }
+    if (failed && !more.length) throw new Error("Bun couldn't work out what it brings");
+    if (!failed && !more.length) break;
+  }
+  const young = new Set();
+  for (const [where, [one]] of locked) {
+    const [name, version] = splitSpec(one);
+    // Where it sits is its name, after the names of what it sits in. One asked for under another name is let in by that one.
+    const asked = [...letIn].some((other) => other === name || where === other || where.endsWith(`/${other}`));
+    if (!asked || one === spec) continue;
+    if (!VERSION.test(version)) throw new Error("Bun named something that isn't a release");
+    if (!(Date.parse((await registry(name)).time?.[version]) < now - WAIT_MINUTES * 60_000)) young.add(one);
+  }
+  return [...young];
 }
 
 const HIDDEN = "hides which package.json is its own";
@@ -299,7 +356,7 @@ function realApi() {
   const kept = new Map();
   const once = (key, make) => kept.get(key) ?? kept.set(key, make()).get(key);
   const file = fourAtATime(readFile);
-  return {
+  const api = {
     now: Date.now(),
     file: (name, release) => file(release),
     registry: (name) =>
@@ -334,31 +391,9 @@ function realApi() {
         if (!missing && /HTTP (404|422)/.test(all)) return null;
         throw new Error(missing ? "gh isn't installed" : `GitHub didn't answer: ${all.trim().split("\n")[0]}`);
       }),
-    // pnpm works out what the release needs, takes only what is three days old, and names what it couldn't. It writes a
-    // lockfile in a folder of its own and installs nothing.
-    brings: (spec) =>
-      inFolder(async (folder) => {
-        writeFileSync(path.join(folder, "package.json"), '{ "name": "release-check", "private": true }\n');
-        const { failed, all } = await run(
-          "pnpm",
-          [
-            "add",
-            spec,
-            "--lockfile-only",
-            "--ignore-scripts",
-            "--registry=https://registry.npmjs.org/",
-            `--minimum-release-age=${WAIT_MINUTES}`,
-            `--minimum-release-age-exclude=${spec}`,
-          ],
-          { cwd: folder, env: { ...process.env, CI: "1" }, shell: process.platform === "win32" },
-        );
-        const young = [...new Set([...all.matchAll(/^\s+(\S+@\S+) was published at /gm)].map(([, one]) => one))];
-        if (failed && !young.length) throw new Error("pnpm couldn't work out what it brings");
-        for (const [name, version] of young.map(splitSpec))
-          if (!NAME.test(name) || !VERSION.test(version)) throw new Error("pnpm named something that isn't a release");
-        return young;
-      }),
+    brings: (spec) => inFolder((folder) => youngOnesWith(spec, folder, api)),
   };
+  return api;
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

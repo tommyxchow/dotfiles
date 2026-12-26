@@ -228,9 +228,9 @@ ever pushed to this repo.
 
    Last, sync the rest up to `<remote>/main`, as any other time.
 
-   Nothing has to be installed: without Bun, `.github/bun.sh` fetches the right
-   version through pnpm. Where that's blocked, `pnpm dlx oxfmt@0.84.0` in place of
-   the whole `bash .github/bun.sh fmt` gives the same result.
+   It needs Bun, in any version: `.github/bun.sh` fetches the right one with it. Where
+   that's blocked, `bunx oxfmt@0.84.0` in place of the whole `bash .github/bun.sh fmt`
+   gives the same result.
 
 3. Take the shared files as they are here, adapted wording included, since
    shared files stay identical. Bring over the rest of what this repo tracks

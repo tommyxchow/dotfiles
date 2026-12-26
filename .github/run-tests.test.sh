@@ -156,7 +156,7 @@ grep -q '^bun check ' <<<"$out" && grep -q '^::error::the type check found a mis
 out=$(HERDR_APP=no-herdr HERDR_RELEASES=file:///nowhere bash "$run" changed 2>&1) || fail "where Herdr's types can't be had, the rest still counts"
 grep -q "^::warning::type-check: couldn't get Herdr's types" <<<"$out" || fail "and it says that nothing was checked"
 rm -r not-check herdr-app
-printf '#!/bin/bash\nexit 1\n' | tee "$tmp/bin/bun" >"$tmp/bin/pnpm"; chmod +x "$tmp/bin/pnpm"
+printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/bun"
 out=$(bash "$run" changed) && fail "with no Bun to be had it fails"
 grep -q '^::error::the Bun that .bun-version names' <<<"$out" && ! grep -q 'not formatted\|found a bug' <<<"$out" || fail "and doesn't blame the code"
 rm .oxfmtrc.json .oxlintrc.json

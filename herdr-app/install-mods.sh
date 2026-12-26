@@ -64,9 +64,9 @@ bundle_herdr_mods() {
   local bun="$DOTFILES/.github/bun.sh" to="$1" problems
   BUNDLED_FROM=""
   [ -f "$bun" ] && [ -f "$MODS_FROM/herdr-app/bundle-mods.mjs" ] || return 0
-  # One try, since with no network pnpm would go on for over a minute.
-  if ! pnpm_config_fetch_retries=0 bash "$bun" --version >/dev/null 2>&1; then
-    printf "  NOTE  the panels go in as many files, so each opens slower the first time: no Bun here, and pnpm couldn't fetch it\n"
+  # One try, since with no network Bun would go on for over a minute.
+  if ! BUN_CONFIG_HTTP_RETRY_COUNT=0 bash "$bun" --version >/dev/null 2>&1; then
+    printf "  NOTE  the panels go in as many files, so each opens slower the first time: no Bun here, or it couldn't fetch the version this repo uses\n"
     return 0
   fi
   mkdir -p "$to"

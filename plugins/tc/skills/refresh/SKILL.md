@@ -22,7 +22,7 @@ If this workspace **is the dotfiles/chow config repo**, which you can tell by an
 |---|---|
 | *(none)* / `optimal` | Take the latest on the current major, plus the required migrations. Holds stay. Majors are listed, not applied. **This is the default, with no picker.** |
 | `full` | Optimal plus every major that is not a documented hold. Breaking a hold still means asking first. |
-| `minimal` | Patches, the lockfile, and security or compatibility fixes that unblock the gate or fix a GHSA. It takes no feature minors, no framework story, and no shadcn style. `pnpm update <pkg>` follows the manifest range and can take a minor, so name the patch (`pnpm update foo@1.2.1`) and check that the lockfile stayed on the same minor. |
+| `minimal` | Patches, the lockfile, and security or compatibility fixes that unblock the gate or fix a GHSA. It takes no feature minors, no framework story, and no shadcn style. `bun update <pkg>` follows the manifest range and can take a minor, so name the patch (`bun update foo@1.2.1`) and check that the lockfile stayed on the same minor. |
 | `audit` / `plan` | Report only, with no edits. |
 | `packages` | Dependencies, the lockfile, and verification. Skip docs and UI unless a bump requires them. |
 | `docs` | Check AGENTS.md, README, and CI comments against vendor docs. Still mention holds that have a GHSA against them. |
@@ -44,11 +44,11 @@ A mode or custom instruction passed in the arguments is the answer, so don't pro
 
 ## Hard rules
 
-- JS commands here are pnpm's. In a repo whose lockfile belongs to another manager, use its equivalents, as the global rule allows, and say which steps had none. For Flutter, use `flutter` / `dart`.
+- JS commands here are Bun's. In a repo whose lockfile belongs to another manager, use its equivalents, and say which steps had none. For Flutter, use `flutter` / `dart`.
 - Don't add a dependency, linter, formatter, CI gate, or scanner (Snyk, Socket, osv-scanner, Dependabot config) unless the user asks.
-- Never run a blanket `pnpm update --latest`. Target the Apply packages with `pnpm update <pkg…>` ([pnpm update](https://pnpm.io/cli/update)), which keeps the range operator and writes the resolved version. Exclude holds (`\!typescript`). For an approved major, use `pnpm update foo@2`.
-- `catalog:` dependencies change in `pnpm-workspace.yaml`.
-- Honor **`minimumReleaseAge`**, three days on this machine unless the repo sets its own. Don't add an exclude except for a GHSA, or for a version the user asked for, as `~/.claude/references/installs.md` says. **Security:** `pnpm audit --fix=update` may add a targeted exclude for the patched version ([pnpm audit](https://pnpm.io/cli/audit)). Leave that exclude in place and mention it.
+- Never run a blanket `bun update --latest`. Target the Apply packages with `bun update <pkg…>` ([bun update](https://bun.com/docs/pm/cli/update)), which keeps the range operator and also moves the package where only others ask for it. It leaves an exact version alone, so where package.json pins them, name the new one (`bun update foo@1.4.0`). Exclude holds (`'!typescript'`). For an approved major, use `bun update foo@2`.
+- `catalog:` dependencies change in the root package.json.
+- Honor **`minimumReleaseAge`**, three days on this machine unless the repo sets its own. Don't add an exclude except for a GHSA, or for a version the user asked for, as `~/.claude/references/installs.md` says. **Security:** `bun audit fix` installs a fix that's newer than the wait and marks it so ([bun audit](https://bun.com/docs/pm/cli/audit)). Run `release-check` on each one it marks in the dry run, and mention it.
 - Don't stash or reset a dirty tree. Show `git status`, then work on top of it, or stop if the uncommitted changes are unrelated.
 - **Vet** the Must items and the framework line against the vendor changelog or [GHSA](https://github.com/advisories), starting from the installed version. Don't assert "latest" or "safe" from memory.
 - For the rest of Apply, the batched `outdated` and `audit` output plus registry metadata settles a routine patch or minor. Open a changelog or migration guide only for a major, an advisory, a deprecation, or a package whose API the repo calls directly. The outdated table alone does not settle anything. Don't read changelogs for Skip rows.
@@ -56,9 +56,9 @@ A mode or custom instruction passed in the arguments is the answer, so don't pro
 - Don't load the full `vet` skill unless a claim is disputed. If a bump looks broken or a Must is disputed, search that package's issues, then confirm in its changelog or releases. Don't cite an issue thread as the spec.
 - Don't take a canary, RC, or any dist-tag other than `latest` unless the user asked for it.
 - Don't rewrite AGENTS or README to use a CLI that the pinned version doesn't ship. Match `packageManager` / the SDK pin.
-- Don't add `allowBuilds` entries, or `build` entries under `permissions`, which allow a new postinstall, unless the user agreed ([pnpm supply chain](https://pnpm.io/supply-chain-security)).
+- Don't add `trustedDependencies` entries, which allow a new postinstall, unless the user agreed ([lifecycle scripts](https://bun.com/docs/pm/lifecycle)).
 - Verify with the local check (see [references/stacks.md](references/stacks.md) for this stack), and let CI run the whole suite and any extra jobs in the default CI workflow. A bump changes no source file, so the affected tests are the ones that exercise the bumped package. If the gate is already red, say so before bumping.
-- Don't add `audit.ignore` / `ignored_advisories` entries unless the user has read the GHSA. Don't use `pnpm audit --ignore-unfixable`.
+- Don't put `--ignore` in the repo's audit command unless the user has read the GHSA.
 - Don't break a hold to quiet the audit. Being outdated is not the same as being vulnerable.
 
 ## Flow
@@ -77,11 +77,11 @@ Batch the independent CLI calls: `git status`, outdated, audit, and Dependabot i
 
 Run each of these when its tool exists:
 
-- **Outdated:** Run `pnpm outdated`, adding `-r` in a workspace with packages and `--include-github-actions` when the installed pnpm supports it. Compare Wanted against Latest. Don't pass `--compatible` as the only view, because the majors vanish from it. `outdated` and `install` can disagree on `minimumReleaseAge`, and install is the gate. Confirm this against the installed pnpm's changelog or releases. For Flutter, run `flutter pub outdated`. Take the framework's current stable from the vendor's blog or GitHub releases, not from memory.
-- **Security:** Run `pnpm audit --audit-level high`, and glance at the lower severities so moderate ones aren't invisible. Check production dependencies first, then note whether the rest is dev-only. For Flutter, `flutter pub get` prints GHSAs ([Dart advisories](https://dart.dev/tools/pub/security-advisories)). Run `gh api repos/<owner>/<repo>/dependabot/alerts?state=open` when `gh` works. Treat the alerts as a signal and the GHSA as the source.
-- **Deprecated:** On pnpm 12.24 or later, find deprecations with `pnpm audit deprecations --json`, which exits 1 when it finds any; on older pnpm, use `pnpm outdated --format json` (`isDeprecated`) and the audit output. Never `pnpm view` on the tree. Also look for committed config keys the vendor now flags, such as Next route exports, Action inputs, and in-repo editor settings. A documented replacement on the same major is Must. Don't migrate `~` user settings; that belongs to the machine playbook.
+- **Outdated:** Run `bun outdated`, adding `-r` in a workspace with packages. Compare Update against Latest. For Flutter, run `flutter pub outdated`. Take the framework's current stable from the vendor's blog or GitHub releases, not from memory.
+- **Security:** Run `bun audit --audit-level=high`, and glance at the lower severities so moderate ones aren't invisible. Check production dependencies first (`--prod`), then note whether the rest is dev-only. GitHub has no Dependabot updates for Bun, so this is the check that counts. For Flutter, `flutter pub get` prints GHSAs ([Dart advisories](https://dart.dev/tools/pub/security-advisories)). Run `gh api repos/<owner>/<repo>/dependabot/alerts?state=open` when `gh` works. Treat the alerts as a signal and the GHSA as the source.
+- **Deprecated:** `bun install` warns of a deprecated package only when it resolves it fresh, so ask the registry about each direct dependency's installed version (`npm view <pkg>@<version> deprecated`), never about the whole tree. Also look for committed config keys the vendor now flags, such as Next route exports, Action inputs, and in-repo editor settings. A documented replacement on the same major is Must. Don't migrate `~` user settings; that belongs to the machine playbook.
 - **Stale:** A direct dependency is stale when it is two or more minors behind on the same major, or a whole major behind and not a hold. A framework is stale when it is several stables behind current. A toolchain pin lagging the SDK is stale too, and it blocks every other upgrade.
-- **Tooling:** Compare `packageManager` against `pnpm -v`. A new package-manager major is Ask; check the vendor rather than asserting RC or stable from this file. Compare `.nvmrc` / `engines.node` against the `@types/node` major. For Actions tags, moving `vN` to `vN+1` with the same `with:` is Apply on Optimal. Don't run `pnpm update --include-github-actions` unless the repo already pins commit SHAs, because that command rewrites tags to hashes. Run shadcn `ui:diff` (never `shadcn diff`) only if that CLI is in the repo and the mode includes UI. Check AGENTS.md against current vendor docs unless the mode is `packages` / `minimal`.
+- **Tooling:** Compare `packageManager` against `bun --version`. A new package-manager major is Ask; check the vendor rather than asserting RC or stable from this file. Compare `.nvmrc` / `engines.node` against the `@types/node` major. For Actions tags, moving `vN` to `vN+1` with the same `with:` is Apply on Optimal. Run shadcn `ui:diff` (never `shadcn diff`) only if that CLI is in the repo and the mode includes UI. Check AGENTS.md against current vendor docs unless the mode is `packages` / `minimal`.
 
 ### 3. Classify
 
@@ -89,19 +89,19 @@ Run each of these when its tool exists:
 
 **Apply** depends on the mode. In Optimal it is the latest on the current major plus Must. In Minimal it is Must plus patches only. In Full it is Optimal plus the majors that aren't holds.
 
-**Ask** covers a new major (unless the mode is `full`), breaking a hold, a new dependency, a shadcn style preset, and a `pnpm audit --fix` override, since that writes workspace overrides. A hold that is itself Must stays Ask.
+**Ask** covers a new major (unless the mode is `full`), breaking a hold, a new dependency, a shadcn style preset, and an `overrides` entry for a fix that a parent's range blocks. A hold that is itself Must stays Ask.
 
 **Skip** covers unused starter dependencies the user kept, intentional registry forks, secrets in committed config, and moderate or low transitive dependencies with no fix or no production path. Count those transitives rather than padding Apply with them. Name unfixable GHSAs instead of hiding them.
 
 ### 4. Apply
 
-Apply the Must items first, then the rest. The official order is to update first and then handle the GHSAs that are left ([pnpm audit](https://pnpm.io/cli/audit)):
+Apply the Must items first, then the rest. The official order is to update first and then handle the GHSAs that are left:
 
 1. Update the toolchain pin, staying on the same major.
-2. Update the framework, React, react-dom, `@types/react*`, and first-party plugins as one unit, with `pnpm update`, not `--latest`.
-3. Update the remaining Apply packages with `pnpm update`, excluding holds.
+2. Update the framework, React, react-dom, `@types/react*`, and first-party plugins as one unit, with `bun update`, not `--latest`.
+3. Update the remaining Apply packages with `bun update`, excluding holds.
 4. Run the named official migration codemods when the guide lists them. Don't run a catch-all `upgrade latest`, because a non-TTY agent accepts every default: React majors, Turbopack, and all recommended codemods.
-5. Run `pnpm audit --fix=update` for GHSAs that are still open. Don't use bare `--fix`, which writes `overrides`, unless the user agreed.
+5. Run `bun audit fix --dry-run` for GHSAs that are still open, then `bun audit fix`. Read the plan first: it once stepped a package down and crossed a major on an exact pin, and those go by `bun update <pkg>@<version>` or not at all. Don't use `--latest`, or add `overrides`, unless the user agreed.
 6. For generated UI, inspect what an overwrite would change and take only the real supersedes.
 7. Update AGENTS.md / README: add new gotchas, prune stale ones, and record new holds.
 

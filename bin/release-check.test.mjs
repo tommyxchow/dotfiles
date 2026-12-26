@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
-import { check, manifestIn } from "./release-check.mjs";
+import { check, manifestIn, youngOnesWith } from "./release-check.mjs";
 
 const COMMIT = "b".repeat(40),
   HASH = "ab".repeat(64);
@@ -300,4 +300,119 @@ test("a leftover tag in an old major version doesn't cover for a release made to
   assert.equal(code, 1);
   assert.match(lines[1], /has a tag for 1\.0\.6 in me\/tool that's from long before it came out/);
   assert.equal((await on("2026-12-11T00:00:00Z")).code, 0);
+});
+
+// A Bun that holds back each of `held` until it's let in, then locks `locked`. It leaves out one of `optional`, which the
+// first one locked asks for, without a word.
+const bunThat =
+  (held, locked, optional = []) =>
+  async (args, folder) => {
+    const letIn = args.find((arg) => arg.startsWith("--minimum-release-age-excludes=")).split(/[=,]/);
+    const next = held.find((name) => !letIn.includes(name));
+    if (next)
+      return {
+        failed: true,
+        all: `error: No version matching "~1.6.0" found for specifier "${next}" (blocked by minimum-release-age: 259200 seconds)`,
+      };
+    const nameOf = (one) => one.replace(/@[^@]*$/, "");
+    const wants = JSON.stringify({
+      optionalDependencies: Object.fromEntries(optional.map((one) => [nameOf(one), "1"])),
+    });
+    const lines = [...locked, ...optional.filter((one) => letIn.includes(nameOf(one)))].map(
+      (one, i) =>
+        `    "${one.endsWith("@1.0.0") ? "in/" : ""}${nameOf(one)}": ["${one}", "", ${i ? "{}" : wants}, "sha512-x"],`,
+    );
+    writeFileSync(path.join(folder, "bun.lock"), `{\n  "packages": {\n${lines.join("\n")}\n  }\n}\n`);
+    return { failed: false, all: "Saved lockfile" };
+  };
+const times = {
+  now: Date.parse("2026-12-20T00:00:00.000Z"),
+  registry: async () => ({ time: { "1.0.0": "2026-12-01T00:00:00.000Z", "1.6.0": "2026-12-19T00:00:00.000Z" } }),
+};
+
+test("what a release brings that is as new is found one after the other, and older ones aren't named", async () => {
+  const young = (held, locked) => youngOnesWith("tool@1.1.0", tempFolder("brings-"), times, bunThat(held, locked));
+  assert.deepEqual(await young([], ["tool@1.1.0", "left@1.0.0"]), []);
+  assert.deepEqual(
+    await young(
+      ["rolldown", "@rolldown/x64"],
+      ["tool@1.1.0", "rolldown@1.6.0", "rolldown@1.0.0", "@rolldown/x64@1.6.0"],
+    ),
+    ["rolldown@1.6.0", "@rolldown/x64@1.6.0"],
+  );
+  const some = bunThat([], ["tool@1.1.0"], ["@tool/x64@1.6.0", "@tool/old@1.0.0"]);
+  assert.deepEqual(await youngOnesWith("tool@1.1.0", tempFolder("brings-"), times, some), ["@tool/x64@1.6.0"]);
+  // One that's nowhere to be had stays out, and doesn't make it go round forever.
+  const gone = (args, folder) =>
+    some(
+      args.map((arg) => arg.split(",")[0]),
+      folder,
+    );
+  assert.deepEqual(await youngOnesWith("tool@1.1.0", tempFolder("brings-"), times, gone), []);
+});
+
+test("a Bun that isn't there, fails, or takes something that's no release never passes", async () => {
+  const young = (bun) => youngOnesWith("tool@1.1.0", tempFolder("brings-"), times, bun);
+  await assert.rejects(
+    young(async () => ({ failed: true, missing: true, all: "" })),
+    /Bun isn't installed/,
+  );
+  await assert.rejects(
+    young(async () => ({ failed: true, all: "error: ConnectionRefused" })),
+    /couldn't work out/,
+  );
+  await assert.rejects(young(bunThat(["odd"], ["tool@1.1.0", "odd@github:me/odd#1"])), /isn't a release/);
+});
+
+// A Bun whose answers come in turn, each the lockfile's packages and what it says, by whether `name` was let in.
+const bunOnce =
+  (name, before, after, says = "Saved lockfile") =>
+  async (args, folder) => {
+    const letIn = args.find((arg) => arg.startsWith("--minimum-release-age-excludes=")).split(/[=,]/);
+    const packages = letIn.includes(name) ? { ...before, ...after } : before;
+    writeFileSync(path.join(folder, "bun.lock"), JSON.stringify({ packages }));
+    return { failed: false, all: letIn.includes(name) ? "Saved lockfile" : says };
+  };
+
+test("one Bun left out is found when an older copy is there, when it's a peer, and under another name", async () => {
+  const young = (bun) => youngOnesWith("tool@1.1.0", tempFolder("brings-"), times, bun);
+  const main = (needs) => ({ tool: ["tool@1.1.0", "", needs, "sha512-x"] });
+  assert.deepEqual(
+    await young(
+      bunOnce(
+        "@esb/x64",
+        {
+          ...main({}),
+          "@esb/x64": ["@esb/x64@1.0.0", "", {}, "sha512-x"],
+          "tool/esb": [
+            "esb@1.6.0",
+            "",
+            { optionalDependencies: { "@esb/x64": "1.6.0" }, unresolved: ["@esb/x64"] },
+            "sha512-x",
+          ],
+        },
+        { "tool/esb/@esb/x64": ["@esb/x64@1.6.0", "", {}, "sha512-x"] },
+      ),
+    ),
+    ["@esb/x64@1.6.0"],
+  );
+  assert.deepEqual(
+    await young(
+      bunOnce(
+        "dep",
+        main({ peerDependencies: { dep: "1.6.0" } }),
+        { dep: ["dep@1.6.0", "", {}, "sha512-x"] },
+        'warn: No version matching "1.6.0" found for peer dependency "dep" (blocked by minimum-release-age: 259200 seconds)',
+      ),
+    ),
+    ["dep@1.6.0"],
+  );
+  assert.deepEqual(
+    await young(
+      bunOnce("@me/dep", main({ optionalDependencies: { nick: "npm:@me/dep@1.6.0" } }), {
+        nick: ["@me/dep@1.6.0", "", {}, "sha512-x"],
+      }),
+    ),
+    ["@me/dep@1.6.0"],
+  );
 });

@@ -8,7 +8,7 @@ argument-hint: "[quick] [staged | unstaged | branch | all | <focus>]"
 
 This skill improves the **shape** of working code. It scopes the work, runs the existing formatter and linter as prep, reviews through four lenses, then applies and verifies the high-confidence cleanups. If you discover a correctness defect, send it to `tdd` as a review finding. Never disguise a behavior change as polish.
 
-It is tuned for React + TypeScript (Next.js, Expo, Vite, etc.) with **Prettier + ESLint**, and portable: when the tools are missing, skip autofix and don't invent formatting findings. Use only installed local binaries (e.g. `pnpm exec prettier` / `node_modules/.bin`). **Never install** packages or use `npx`/`pnpm dlx`/`bunx`/`npm exec` to fetch tools for polish.
+It is tuned for React + TypeScript (Next.js, Expo, Vite, etc.) with **Prettier + ESLint**, and portable: when the tools are missing, skip autofix and don't invent formatting findings. Use only installed local binaries (in `node_modules/.bin`). **Never install** packages or use `bunx` (even `--no-install` falls back to an old copy from its cache), `npx`, `pnpm dlx`, or `npm exec` to fetch tools for polish.
 
 Format-on-save in the harness is unreliable across Claude Code and OpenCode 2, so batch the autofix first, then spend the lens reviews on judgment.
 
@@ -25,7 +25,7 @@ Build the pool, the set of files this run covers, by following [references/scope
 1. Read `AGENTS.md` / `CLAUDE.md`. The repo's house style wins over the baseline taste below.
 2. Note what the framework or compiler already owns (React Compiler memoization, typed routes, caches).
 3. Detect **Prettier + ESLint** from their config and/or the package.json deps. Also note any `format` / `lint` / `check` scripts.
-4. Confirm the **runnable local binaries** (e.g. `pnpm exec prettier --version`, `pnpm exec eslint --version`, or `node_modules/.bin/*`). A config without a binary means that tool is absent, so skip it.
+4. Confirm the **runnable local binaries** (e.g. `node_modules/.bin/prettier --version`, `node_modules/.bin/eslint --version`). A config without a binary means that tool is absent, so skip it.
 5. Pick the gate, the check Phase 3 runs after applying cleanups. Prefer the local check from the global instructions. If the repo has none of its parts, say so. Don't invent a gate.
 6. Note paths that a CLI or generator owns (e.g. prettierignored `ui/`). Skip them unless the diff intentionally owns them.
 7. If the pool spans several repos, repeat detection and Phase 0.5 **per repo**. A repo with no tools skips autofix.
@@ -56,8 +56,8 @@ Size from the pool file set, not `git diff` (see the post-commit case in `refere
 
 1. If neither tool is runnable in this repo, skip to Phase 1 (the no-toolchain rule applies).
 2. Autofix **only the pool paths for this repo**:
-   - Prefer running the local CLIs on the file list: `pnpm exec prettier --write <files>`, then `pnpm exec eslint --fix <files>` (or `node_modules/.bin/...`).
-   - Use project scripts (`pnpm format`, etc.) **only** if they accept the same path list.
+   - Prefer running the local CLIs on the file list: `node_modules/.bin/prettier --write <files>`, then `node_modules/.bin/eslint --fix <files>`.
+   - Use project scripts (`bun run format`, etc.) **only** if they accept the same path list.
    - If a script can't be scoped to the file list, **skip** that step and note it in the summary. **Never** format or lint the whole repo.
 3. Don't let unfixable ESLint findings abort polish. Read the logs yourself instead of dumping them on the user.
 4. **Refresh pool:** inspect the post-autofix diff for ownership and scope. Undo only autofix-owned changes outside the pool. Re-read touched untracked and Source-B paths when they are in scope.

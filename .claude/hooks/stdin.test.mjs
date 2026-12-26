@@ -133,6 +133,12 @@ for (const tool of ["Bash", "PowerShell"]) {
     assert.match(result.stderr, /git push origin <sha>:main/);
   });
 
+  test(`settings: pnpm is blocked in a Bun project through ${tool}`, () => {
+    const result = feed("settings", "pnx cowsay hi", {}, ["bun.lock"], tool);
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /Bun project/);
+  });
+
   for (const command of ["npm install", "npx cowsay hi", "yarn add x"]) {
     test(`settings: ${command} is blocked in a pnpm project through ${tool}`, () => {
       const result = feed("settings", command, {}, ["pnpm-lock.yaml"], tool);

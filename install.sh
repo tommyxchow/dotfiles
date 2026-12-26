@@ -235,6 +235,10 @@ for hook in "$DOTFILES"/.claude/hooks/*.sh "$DOTFILES"/.claude/hooks/*.jq; do
   case "$name" in *.test.sh) continue ;; esac
   link ".claude/hooks/$name" "$HOME/.claude/hooks/$name"
 done
+# The package guard's name until 2026-12-26. This step can go in February 2027.
+for name in pnpm-guard.sh pnpm-guard.jq; do
+  [ ! -L "$HOME/.claude/hooks/$name" ] || [ -e "$HOME/.claude/hooks/$name" ] || rm "$HOME/.claude/hooks/$name"
+done
 
 # npm and pnpm wait three days before they take a new release, as Bun does through its linked file. Each is a line in the
 # manager's own file and not a link, since both keep sign-ins there. A wait set anywhere else, like a work machine's,

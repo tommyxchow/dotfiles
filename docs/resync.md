@@ -289,16 +289,15 @@ install line.
 
 ## Machine tools
 
-gh, Node, npm, and pnpm don't come from this repo, but its skills call them.
+gh, Node, npm, and Bun don't come from this repo, but its skills call them.
 Compare each with its latest release: `gh --version` against
 `gh api repos/cli/cli/releases/latest -q .tag_name`, `npm --version` against the newest of its major, `node --version` against
 the newest release on the same major in `https://nodejs.org/dist/index.json`,
-and `pnpm --version` against `npm view pnpm version`. Update a minor or patch
-release with whatever installed that copy, such as winget or Homebrew for gh
-and `pnpm self-update` for pnpm. Refresh the package manager's catalog first (`winget source update`, `brew update`), since a stale local copy offers an old version as the newest. When the catalog is still behind the vendor's latest after that, take what it has and say how far behind it is, rather than installing around the package manager. A new major waits for the user.
+and `bun --version` against `npm view bun version`. Update a minor or patch
+release with whatever installed that copy, such as winget or Homebrew. Refresh the package manager's catalog first (`winget source update`, `brew update`), since a stale local copy offers an old version as the newest. When the catalog is still behind the vendor's latest after that, take what it has and say how far behind it is, rather than installing around the package manager. A new major waits for the user.
 
 `chrome-devtools --version` is compared with `npm view chrome-devtools-mcp version` and
-updated with `pnpm add -g chrome-devtools-mcp@latest`. The connection to Tommy's Chrome keeps
+updated with `bun add -g chrome-devtools-mcp@latest`. The connection to Tommy's Chrome keeps
 the old version until it restarts, so run `chrome-devtools stop --sessionId cafe` after an
 update, when no other session is using it, and say that the next use asks for an Allow.
 

@@ -236,6 +236,14 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   lockfile was made without one, and Homebrew has turned the setting down. The
   skill scanner, the one thing here that uses uv, has its own fixed date.
 
+- **Bun is the package manager here and in my repos, and pnpm isn't needed any
+  more (2026-12-24, "I just want to get off of pnpm completely").** A repo whose
+  lockfile is another manager's still uses that one, which `package-guard` holds
+  to. `bun add -g` puts commands in `~/.local/bin`, since Bun's own folder isn't
+  on PATH when winget or Homebrew installed it. Bun leaves out an optional
+  package its wait holds back and says nothing, so `release-check` asks for those
+  by name.
+
 - **The Claude Code sandbox stays off.** It doesn't run on native Windows, where
   I use this setup. On macOS or Linux it would be real OS-level containment
   that auto mode's classifier doesn't replace, so turn it back on if one of

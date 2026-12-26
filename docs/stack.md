@@ -30,7 +30,7 @@ Under "Set up by", **installer** means `./install.sh` does it, **resync** means 
 | Tool | What it's for | Set up by |
 | --- | --- | --- |
 | **VS Code** | The Flutter debugger, and typing for longer than a small edit, which Files in Herdr does. Its settings, keys and [fonts](../README.md#what-gets-linked) come from here; its extensions don't. | me, then installer |
-| **Command-line tools** | `jq`, `node`, `gh`, `pnpm`, `curl`, `typescript-language-server`, `chrome-devtools`, `bun`, `uv`, `ffmpeg`, and `zsh` on a Mac. [What breaks without each](../machine-tools.sh). | me |
+| **Command-line tools** | `jq`, `node`, `gh`, `bun`, `curl`, `typescript-language-server`, `chrome-devtools`, `uv`, `ffmpeg`, and `zsh` on a Mac. [What breaks without each](../machine-tools.sh). | me |
 | **Flutter** | Phone apps, with Android Studio, and Xcode on a Mac. | me |
 | **Ghostty** | A plain terminal, Mac only. | me, then installer |
 
@@ -58,7 +58,7 @@ In this order. From step 3 on, a session can help with the rest.
 
 1. **The basics.** On a Mac, [Homebrew](https://brew.sh). On Windows, [Git](https://git-scm.com/downloads/win) and Developer Mode (Settings > System > For developers).
 2. **[Claude Code](https://code.claude.com/docs/en/setup)**, signed in with my claude.ai account.
-3. **This repo:** [clone it](../README.md#install), open it in Claude Code and say **resync**. Run the install lines it prints, then `gh auth login`. Once `pnpm` is in, run `pnpm setup` and open a new terminal before the `pnpm add -g` lines.
+3. **This repo:** [clone it](../README.md#install), open it in Claude Code and say **resync**. Run the install lines it prints, then `gh auth login`. Open a new terminal after `bun` is in, before the `bun add -g` lines.
 4. **[Herdr](https://github.com/herdrdev/herdr-app#install).** On a Mac that's `brew install --cask herdr-app`. Open it, then say **resync** again for my panels.
 5. **Claude Code's dictation.** Type `/voice hold` once in Herdr and allow the microphone. [If nothing asks](https://code.claude.com/docs/en/voice-dictation#terminal-not-listed-in-macos-microphone-settings), its docs have the fix.
 6. **Chrome:** add the [Claude in Chrome extension](https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn), sign in, and turn it on by default in `/chrome`. For `chrome-devtools`, turn on the switch at `chrome://inspect/#remote-debugging`, and press Allow when Chrome asks.

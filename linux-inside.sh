@@ -91,12 +91,12 @@ case "$1" in
       ln -sf bun /usr/local/bin/bunx
     fi
     # Three days old at least, and none of their own scripts run.
-    npm install --global --prefix /usr/local --min-release-age=3 --ignore-scripts --no-fund --no-audit --loglevel=error --no-update-notifier pnpm typescript typescript-language-server >/dev/null
+    npm install --global --prefix /usr/local --min-release-age=3 --ignore-scripts --no-fund --no-audit --loglevel=error --no-update-notifier typescript typescript-language-server >/dev/null
     # git asks gh for GitHub's sign-in, so signing in there needn't write into the git settings that are linked from this repo.
     hub=https://github.com
     git config --system "credential.$hub.helper" '!gh auth git-credential'
     . /etc/os-release
-    echo "linux: $PRETTY_NAME, Node $(node --version), Bun $(bun --version), pnpm $(pnpm --version), Claude Code $(claude --version | cut -d' ' -f1)"
+    echo "linux: $PRETTY_NAME, Node $(node --version), Bun $(bun --version), Claude Code $(claude --version | cut -d' ' -f1)"
     ;;
   dotfiles)
     bundle=$2 from=$3
@@ -107,7 +107,7 @@ case "$1" in
     # herdr-core, by its maker's installer, which checks what it fetched. One that's there is brought up to date with its terminals kept.
     fetch https://releases.herdr.dev/core/install.sh -o "$core" # Whole before any of it runs.
     sh "$core" >/dev/null
-    grep -q 'PNPM_HOME=' ~/.profile 2>/dev/null || printf '\nexport PNPM_HOME="$HOME/.local/share/pnpm"\nPATH="$PNPM_HOME/bin:$HOME/.local/bin:$PATH"\n' >>~/.profile
+    grep -q '\.local/bin:' ~/.profile 2>/dev/null || printf '\nPATH="$HOME/.local/bin:$PATH"\n' >>~/.profile
     repo=$HOME/Developer/dotfiles
     sent=refs/linux/sent # What this last put in there.
     if [ ! -e "$repo" ]; then

@@ -10,7 +10,7 @@ failed=0
 
 # Every tool on the list except ffmpeg (optional) and jq (needed).
 mkdir -p "$tmp/bin"
-for tool in node gh pnpm curl typescript-language-server chrome-devtools bun uv zsh; do
+for tool in node gh bun curl typescript-language-server chrome-devtools uv zsh; do
   printf '#!/bin/sh\n' > "$tmp/bin/$tool"
   chmod +x "$tmp/bin/$tool"
 done
@@ -45,15 +45,15 @@ expect macos "  NOTE  ffmpeg is missing (optional): uat walkthrough videos come 
 expect other "  NOTE  ffmpeg is missing (optional): uat walkthrough videos come out bigger and skip the black and frozen frame checks; run install ffmpeg" \
   "another platform gets a plain install line"
 
-expect windows "  OK    node, gh, pnpm, curl, typescript-language-server, chrome-devtools, bun, uv on PATH" \
+expect windows "  OK    node, gh, bun, curl, typescript-language-server, chrome-devtools, uv on PATH" \
   "present tools share one OK line on Windows, without zsh, which Windows doesn't check"
-expect macos "  OK    node, gh, pnpm, curl, typescript-language-server, chrome-devtools, bun, uv, zsh on PATH" \
+expect macos "  OK    node, gh, bun, curl, typescript-language-server, chrome-devtools, uv, zsh on PATH" \
   "present tools share one OK line on macOS"
 refute windows "node is missing" "a present tool prints no WARN on Windows"
 refute macos "node is missing" "a present tool prints no WARN on macOS"
 
 rm "$tmp/bin/typescript-language-server"
-expect other "  WARN  typescript-language-server is missing (needed): the typescript-lsp plugin fails without a message; run pnpm add -g typescript-language-server" \
+expect other "  WARN  typescript-language-server is missing (needed): the typescript-lsp plugin fails without a message; run bun add -g typescript-language-server" \
   "another platform gets the shared line when Windows and macOS match"
 printf '#!/bin/sh\n' > "$tmp/bin/typescript-language-server"
 chmod +x "$tmp/bin/typescript-language-server"

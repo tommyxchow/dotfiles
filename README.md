@@ -55,7 +55,7 @@ first, then stops without changing anything (`install-turn.pl`; test:
 |-----------|--------|
 | `git/.gitconfig` | `~/.gitconfig` |
 | `git/ignore` | `~/.config/git/ignore` |
-| `bun/.bunfig.toml` | `~/.bunfig.toml` (Bun and `bunx` wait three days before taking a new release; npm and pnpm get the same wait as a line in their own settings) |
+| `bun/.bunfig.toml` | `~/.bunfig.toml` (Bun and `bunx` wait three days before taking a new release, and `bun add -g` puts a tool's command in `~/.local/bin`; npm, and pnpm where it's installed, get the same wait as a line in their own settings) |
 | `vscode/settings.json` | VS Code user settings, and Cursor's where Cursor is set up |
 | `vscode/keybindings.json` | VS Code user keybindings, and Cursor's where Cursor is set up |
 | `ghostty/config` | `~/.config/ghostty/config` |
@@ -228,7 +228,7 @@ what a session must not change about them.
 | `PreToolUse`, Bash and PowerShell | `.claude/hooks/guards.sh` | Reads the command once and starts only the guards below whose words are in it, so an ordinary command starts none. | `stdin.test.mjs` |
 | through `guards.sh`, Bash | `.claude/hooks/shell-parse-guard.sh` | Parses the command with `zsh -n` under Claude Code's shell options and blocks one that doesn't parse. With no zsh, as on Windows, or a Claude Code shell other than zsh, it lets everything run, so it only works on a Mac; a `bash -n` branch for Git Bash is a follow-up with no replay behind it yet. | `shell-parse-guard.test.sh` |
 | through `guards.sh`, Bash | `.claude/hooks/rm-guard.sh` | Blocks a delete Claude Code would stop at a permission prompt even in auto mode, like `$DIR/*`, `$DIR/{a,b}`, `$DIR/$name`, a bare `*`, or `old/*` after a `cd`, and says how to write it. `rm-guard.ask.mjs` tries its cases on the installed Claude Code. It also blocks a command holding `$${` or `$$(` where Claude Code can't read it and would ask. | `rm-guard.test.sh` |
-| through `guards.sh` | `.claude/hooks/pnpm-guard.sh` | Blocks a bare `npm`, `npx`, or `yarn` where the nearest lockfile is `pnpm-lock.yaml`, and allows `npm view`. The global package manager line keeps the rule in words for OpenCode, which runs no such hook. | `pnpm-guard.test.sh` |
+| through `guards.sh` | `.claude/hooks/package-guard.sh` | Blocks a bare command of another package manager where the nearest lockfile is Bun's or pnpm's, names the right one, and allows `npm view`. The global package manager line keeps the rule in words for OpenCode, which runs no such hook. | `package-guard.test.sh` |
 | through `guards.sh`, Bash | `.claude/hooks/pipe-guard.sh` | Blocks a test, lint, or type check piped into another command when the next step acts on its exit code, with `&&`, `\|\|`, or `$?`, and says to add `set -o pipefail`. | `pipe-guard.test.sh` |
 | through `guards.sh` | `.claude/hooks/push-guard.sh` | Blocks a `git push` that publishes the default branch by name from any terminal with an ancestor labeled `tc.agent=hq` or `hq-retired` (read with `hc ls`, since `hc get` marks a worker's news seen), and says to push `<sha>:<dest>`. | `push-guard.test.sh` |
 | through `guards.sh` | `.claude/hooks/window-guard.sh` | Blocks an hq worker's `herdr-app do` that would act on the user's own window, apart from the `tc-docs` commands that list, mark, or open a doc. `under-hq.sh` tells it and the push guard who is a worker. | `window-guard.test.sh` |

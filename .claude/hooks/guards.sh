@@ -48,7 +48,7 @@ flag='[^A-Za-z0-9_-]-[A-Za-z]*c'
 body='[(][)] *[{(]|function |case .* in|(for|while|until) .*[(]'
 [[ $input =~ $deletes || $input =~ $unreadable || $input =~ $between ]] ||
   { [[ $input == *rm* && $input =~ $shell && $input =~ $flag && $input =~ $body ]]; } && guard rm-guard
-case "$input" in *npm* | *npx* | *yarn*) guard pnpm-guard ;; esac
+case "$input" in *npm* | *npx* | *pnx* | *yarn*) guard package-guard ;; esac
 # A check's name, then a pipe, then something that acts on an exit code.
 checks='(--test|[.]test[.]sh|vitest|jest|pytest|mocha|playwright|tsc|lint|biome|prettier|check|(npm|pnpm|yarn|bun|cargo|go|flutter|dart) [^|]*(test|vet|analyze|clippy))[^|]*[|].*(&&|[|][|]|[$][{]?[?])'
 [[ $input =~ $checks ]] && guard pipe-guard

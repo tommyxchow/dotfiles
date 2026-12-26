@@ -5,7 +5,7 @@ import { appendFileSync, cpSync, mkdirSync, readFileSync, utimesSync, writeFileS
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { askPnpmGuard, commandBreaks, cookiesIn, emptyState, fileLines, minutes, run, scan } from "./watch.mjs";
+import { askPackageGuard, commandBreaks, cookiesIn, emptyState, fileLines, minutes, run, scan } from "./watch.mjs";
 import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 import { under } from "../../../../herdr-app/test/under.mjs";
 
@@ -380,25 +380,26 @@ test("only the asked hours are listed, from a session that began before them", (
   assert.match(lines[0], /force push: git push --force origin new-branch/);
 });
 
-test("the pnpm guard is asked only about a command that runs npm, npx, or yarn", () => {
+test("the package guard is asked only about a command that runs a manager other than Bun", () => {
   const session = transcript();
   const asked = [];
   session.shell(1, "npm install left-pad", "added 1 package");
   session.shell(2, 'git commit -m "stop using npm here"', "[main 1a2b3c4] stop using npm here");
-  session.shell(3, "pnpm install", "Done");
-  const lines = session.breaks(4, (command) => asked.push(command) > 0);
-  assert.deepEqual(asked, ["npm install left-pad"]);
-  assert.match(lines.join("\n"), /npm, npx, or yarn in a pnpm project: npm install left-pad/);
+  session.shell(3, "bun install", "Done");
+  session.shell(4, "pnpm test", "Done");
+  const lines = session.breaks(5, (command) => asked.push(command) > 0);
+  assert.deepEqual(asked, ["npm install left-pad", "pnpm test"]);
+  assert.match(lines.join("\n"), /another package manager than the project's: npm install left-pad/);
 });
 
-test("the real pnpm guard blocks npm in a pnpm project and lets it run elsewhere", () => {
-  const guard = join(here, "..", "..", "..", "..", ".claude", "hooks", "pnpm-guard.sh");
+test("the real package guard blocks npm in a pnpm project and lets it run elsewhere", () => {
+  const guard = join(here, "..", "..", "..", "..", ".claude", "hooks", "package-guard.sh");
   const pnpmProject = tempFolder("pnpm-");
   writeFileSync(join(pnpmProject, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
   const npmProject = tempFolder("npm-");
   writeFileSync(join(npmProject, "package-lock.json"), "{}\n");
-  assert.equal(askPnpmGuard("npm install", pnpmProject, guard), true);
-  assert.equal(askPnpmGuard("npm install", npmProject, guard), false);
+  assert.equal(askPackageGuard("npm install", pnpmProject, guard), true);
+  assert.equal(askPackageGuard("npm install", npmProject, guard), false);
 });
 
 test("force pushes and database scripts are found in the command, not in its message", () => {
