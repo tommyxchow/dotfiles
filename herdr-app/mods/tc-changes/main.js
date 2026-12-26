@@ -297,7 +297,8 @@ import {
 } from "./diff.js";
 import { Reader } from "./reader-view.js";
 import { DIFF_FORMAT, isLink, shortNames, splitDiff } from "./reader.js";
-import { rowText, rowTint } from "./row-text.js";
+import { rowText } from "./row-text.js";
+import { CODE_LINE, lineShape } from "./shared/soft-marks.js";
 import { isCss } from "./shared/color-spots.js";
 import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
 import { earlier, giveBack, lendTo, reads, trying } from "./shared/carry-on.js";
@@ -584,8 +585,7 @@ const BAR_IN = (BAR - 1 - ROW) / 2; // From Send to the edges of the row at the 
 const rowHeight = (size) => rowPitch(size, Number(settings().terminal_line_height) || 1);
 // Kept clear at a wrapped line's right end, so its last characters don't sit under the scrollbar.
 const WRAP_MARGIN = 10;
-// How strong the blue on a picked line is, in hex: 25%. It takes the place of the green or red, since over them code fell to 3:1.
-const PICKED = "40";
+const ALONE = { above: false, below: false };
 // How wide a diff is at its readable width: about 100 characters of code after its numbers, past which a
 // line is hard to follow back to its start. It goes by the font alone, so it's the same for every file.
 const codeCap = (size) => Math.round(116 * charWidth(size));
@@ -3977,14 +3977,16 @@ export default class Changes extends View {
 
   // One diff line: its line numbers (one column side by side, where the before side shows the old
   // one; old and new in one column) and code. A picked line is blue in place of its green or red, which its
-  // sign still tells; one with a comment has only its number in bold blue, over the comment's card.
+  // sign still tells; one with a comment has only its number in bold blue, over the comment's card. `run` is which of the lines around it are
+  // tinted too, so they're one shape.
   // `lines` is how many lines the row draws while wrapping: its numbers stay on the first.
-  lineCell(row, index, /** @type {Drawn} */ t, size, marked, selected, numbers, shift = null, lines = 1) {
+  lineCell(row, index, /** @type {Drawn} */ t, size, marked, selected, numbers, run = ALONE, shift = null, lines = 1) {
     const { kind } = row,
       numbered = row.number !== undefined,
       commented = numbered && marked.size > 0 && marked.has(mark(row));
     const breaks = this.drawnWraps(size).breaks.get(index) ?? null,
-      fill = selected ? t.picked + PICKED : rowTint(kind, t),
+      { lines: tints } = lookOf(t).marks,
+      tint = selected ? tints.picked : tints[kind],
       code = this.rowText(row, index, t, size, breaks, selected),
       sign = kind === "+" ? "+" : kind === "-" ? "−" : null,
       signed = div()
@@ -4001,13 +4003,18 @@ export default class Changes extends View {
         .gap(7)
         .when(lines > 1, (e) => e.items_start())
         .map(this.codeFont)
-        .when(Boolean(fill), (e) => e.bg(fill))
-        .when(numbered, (e) =>
-          e.cursor_pointer().child(
+        .when(numbered, (e) => e.cursor_pointer())
+        .when(numbered || Boolean(tint), (e) =>
+          e.child(
             div()
               .absolute()
-              .inset_0()
-              .hover((s) => s.bg(`${t.foreground}14`)),
+              .top(0)
+              .bottom(0)
+              .left(CODE_LINE.side)
+              .right(CODE_LINE.side)
+              .map((e) => lineShape(e, tint ? run : ALONE))
+              .when(Boolean(tint), (e) => e.bg(tint.fill))
+              .hover((s) => s.bg(tint ? tint.over : `${t.foreground}14`)),
           ),
         )
         // mr(3) with the row's gap of 7: Herdr's 10px from the numbers to the code.
@@ -4626,6 +4633,23 @@ export default class Changes extends View {
     );
   }
 
+  // Whether list row `k` has a fill, side by side on that side, where a blank half has one too.
+  isTinted(k, side) {
+    const cell = side ? this.cells[k] : null,
+      index = side ? cell?.[side === "before" ? "left" : "right"] : k;
+    if (index === null) return true;
+    const kind = this.rows[index]?.kind;
+    return kind === "+" || kind === "-" || (kind !== undefined && kind !== "@" && this.inSelection(k, side));
+  }
+  // Which of the rows around it are one shape with it. A comment under a row parts them.
+  runAt(k, side) {
+    const { cards } = this.inline;
+    return {
+      above: !cards.has(k - 1) && this.isTinted(k - 1, side),
+      below: !cards.has(k) && this.isTinted(k + 1, side),
+    };
+  }
+
   diffRow(row, index, t, size, marked) {
     if (row.kind === "@") return this.hunkRow(row, t, size, this.codeInset(this.numberColumns.length, size), index);
     const numbers = this.numberColumns.map((column) =>
@@ -4639,6 +4663,7 @@ export default class Changes extends View {
       marked,
       this.inSelection(index, undefined),
       numbers,
+      this.runAt(index),
       null,
       this.drawnWraps(size).lines.get(index) ?? 1,
     ).w_full();
@@ -4660,7 +4685,19 @@ export default class Changes extends View {
         .text_color(t.dim)
         .child(this.rows[cell.note].text);
     const half = (index, side) => {
-      if (index === null) return div().flex_1().min_w(0).h_full().bg(`${t.raised}80`);
+      if (index === null)
+        return div()
+          .flex_1()
+          .min_w(0)
+          .relative()
+          .h_full()
+          .pl(10) // As lineCell's, so each half is as wide as the other.
+          .child(
+            lineShape(
+              div().absolute().top(0).bottom(0).left(CODE_LINE.side).right(CODE_LINE.side).bg(`${t.raised}80`),
+              this.runAt(k, side),
+            ),
+          );
       const row = this.rows[index];
       return this.lineCell(
         row,
@@ -4670,6 +4707,7 @@ export default class Changes extends View {
         marked,
         this.inSelection(k, side),
         [side === "before" ? oldNumber(row) : row.number],
+        this.runAt(k, side),
         this.diffX,
         lines,
       )

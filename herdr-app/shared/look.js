@@ -127,6 +127,14 @@ const marksOf = (t) => {
     },
     small: { fill: step(dark ? 0.25 : 0.1), glass: glass(blue, dark ? 0.27 : 0.13), line: t.unread },
     pane: step(dark ? 0.13 : 0.055),
+    // A line of code that was added, taken out or picked, under the pointer (`over`), and the words that changed in it.
+    // A picked line's blue takes the place of the green or red, since over them code fell to 3:1, and it's the same under the pointer, or one
+    // sweep would look like two.
+    lines: {
+      "+": { fill: glass(t.added, dark ? 0.13 : 0.15), over: glass(t.added, 0.22), word: glass(t.added, 0.38) },
+      "-": { fill: glass(t.removed, dark ? 0.13 : 0.12), over: glass(t.removed, 0.21), word: glass(t.removed, 0.32) },
+      picked: { fill: glass(t.picked, 0.25), over: glass(t.picked, 0.25) },
+    },
     found: { fill: mix(t.background, t.match, dark ? 0.32 : 0.34), glass: glass(t.match, 0.34) },
     now: { fill: mix(t.background, t.match, dark ? 0.5 : 0.62), glass: glass(t.match, 0.5), edge: t.match },
   };

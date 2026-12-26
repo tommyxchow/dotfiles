@@ -3444,3 +3444,78 @@ test("a look that showed nothing leaves its place to the next one's bars", async
   assert.ok(firsts.every(Boolean), "and says nothing it doesn't know meanwhile");
   assert.match(text(panel.render(cx)), /Couldn't load the changes/);
 });
+
+// ---- the fill behind changed lines
+
+const cornersOf = (row) => {
+  const fill = findAll(row, (el) => style(el, "bg") && style(el, "left") === 4 && style(el, "right") === 4)[0];
+  return fill
+    ? [style(fill, "rounded_t") > 0, style(fill, "rounded_b") > 0].map((is) => (is ? "round" : "flat"))
+    : null;
+};
+const DIFF = ["@@ -1,4 +1,4 @@", " a", "-old", "-older", "+new", " b", "+last"];
+
+test("a run of changed lines is one shape, round only at its first and last line", async () => {
+  const panel = await panelWithDiff(DIFF);
+  const t = theme(),
+    fills = () => panel.rows.map((row, i) => cornersOf(panel.diffRow(row, i, t, 11, new Map())));
+  assert.deepEqual(fills(), [
+    null,
+    null,
+    ["round", "flat"],
+    ["flat", "flat"],
+    ["flat", "round"],
+    null,
+    ["round", "round"],
+  ]);
+  panel.inline.cards.set(3, [{}]);
+  assert.deepEqual(fills()[3], ["flat", "round"], "a comment under a line parts it from the next");
+  assert.deepEqual(fills()[4], ["round", "round"]);
+});
+
+test("picked lines are one shape over the note that a file has no last newline", async () => {
+  const panel = await panelWithDiff(["@@ -1 +1 @@", "-old", "\\ No newline at end of file", "+new"]);
+  panel.inSelection = (k) => k > 0;
+  assert.deepEqual(
+    panel.rows.slice(1).map((row, i) => cornersOf(panel.diffRow(row, i + 1, theme(), 11, new Map()))),
+    [
+      ["round", "flat"],
+      ["flat", "flat"],
+      ["flat", "round"],
+    ],
+  );
+});
+
+test("side by side each half has shapes of its own, and a blank half goes on with the one over it", async () => {
+  const panel = await panelWithDiff(DIFF);
+  panel.toggleSplit();
+  panel.render(cx);
+  assert.ok(panel.split);
+  const k = panel.cells.findIndex((cell) => cell.right === null && cell.left !== null);
+  assert.ok(k > 0);
+  assert.deepEqual(panel.runAt(k - 1, "after"), { above: false, below: true });
+  assert.deepEqual(panel.runAt(k, "after"), { above: true, below: false });
+  assert.deepEqual(panel.runAt(k, "before"), { above: true, below: false });
+  const [left, , right] = kids(panel.splitRow(panel.cells[k], k, theme(), 11, new Map()));
+  assert.equal(style(right, "pl"), style(left, "pl"), "the same room at its side, or the line between them would step");
+  assert.deepEqual(cornersOf(right), ["flat", "round"]);
+});
+
+test("a changed line still has its sign, and a changed word a mark behind letters that stay on their line", async () => {
+  const panel = await panelWithDiff(["@@ -1 +1 @@", "-const from = 17;", "+const from = 15;"]);
+  const drawn = panel.rows.slice(1).map((row, i) => panel.diffRow(row, i + 1, theme(), 11, new Map()));
+  assert.deepEqual(
+    drawn.map((row) => ["+", "\u2212"].filter((sign) => findAll(row, (el) => text(el) === sign).length)),
+    [["\u2212"], ["+"]],
+  );
+  for (const [row, word] of [
+    [drawn[0], "17"],
+    [drawn[1], "15"],
+  ]) {
+    const piece = findAll(row, (el) => text(el) === word && kids(el).length === 2)[0];
+    assert.ok(piece, word);
+    const mark = kids(piece)[0];
+    assert.deepEqual([style(mark, "top"), style(mark, "bottom"), style(piece, "h")], [2, 2, undefined]);
+    assert.ok(style(mark, "rounded_l") > 0 && style(mark, "rounded_r") > 0);
+  }
+});

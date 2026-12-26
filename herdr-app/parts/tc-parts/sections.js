@@ -89,6 +89,8 @@ import { pageEdge } from "./shared/page-edge.js";
 import { at } from "./shared/shapes.js";
 import { brightLine, windowLight } from "./shared/window-light.js";
 import { CARD_RADIUS, ICON, RADIUS, ROW, TEXT, WORDS_TALL, isDark, lookOf, nested, raised } from "./shared/look.js";
+import { CODE_LINE, codeMark, lineShape } from "./shared/soft-marks.js";
+import { codeFont } from "./shared/code-font.js";
 import { taught } from "./shared/lessons.js";
 import { pageOf as docOf } from "./shared/markdown.js";
 import { Menu } from "./shared/menu.js";
@@ -2303,6 +2305,63 @@ const LIGHT = {
             ["day", found],
           ]),
         ],
+      ];
+    }),
+    part("Marks on lines of code", (t) => {
+      const { found, now, lines } = lookOf(t).marks,
+        word = (kind) => ({ fill: lines[kind].word });
+      // Each line is [its sign, its fill's look, ...its words], where words in a pair have the mark that comes with them.
+      const code = (...rows) =>
+        v_flex()
+          .w(420)
+          .map(codeFont())
+          .text_size(14)
+          .children(
+            rows.map(([sign, fill, ...words], i) =>
+              h_flex()
+                .relative()
+                .h(20)
+                .pl(12)
+                .when(Boolean(fill), (e) =>
+                  e.child(
+                    lineShape(div(), { above: Boolean(rows[i - 1]?.[1]), below: Boolean(rows[i + 1]?.[1]) })
+                      .absolute()
+                      .top(0)
+                      .bottom(0)
+                      .left(CODE_LINE.side)
+                      .right(CODE_LINE.side)
+                      .bg(fill.fill),
+                  ),
+                )
+                .child(div().w(16).flex_none().text_color(t.dim).child(sign))
+                .children(
+                  words.map((one) =>
+                    typeof one === "string"
+                      ? div().flex_none().whitespace_nowrap().child(one)
+                      : div().relative().flex_none().child(codeMark(one[1])).child(one[0]),
+                  ),
+                ),
+            ),
+          );
+      return [
+        [
+          "Changed lines, as one shape",
+          code(
+            ["", null, "export function deliveryDay(order) {"],
+            ["\u2212", lines["-"], "  const last = ", ["17", word("-")], ";"],
+            ["+", lines["+"], "  const last = ", ["15", word("+")], ";"],
+            ["+", lines["+"], "  const day = nextMorning(order);"],
+            ["", null, "}"],
+          ),
+        ],
+        [
+          "Found, the first being the one you're on",
+          code(
+            ["", null, "  if (", ["order", now], ".hour > last)"],
+            ["+", lines["+"], "  return addDays(", ["order", found], ".at, 1);"],
+          ),
+        ],
+        ["Picked", code(["\u2212", lines.picked, "  const icon = null;"], ["+", lines.picked, "  const icon = van;"])],
       ];
     }),
     part(
