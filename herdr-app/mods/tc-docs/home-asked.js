@@ -264,6 +264,8 @@ export function askedIn(
   now = Date.now(),
 ) {
   const late = (a, b) => b.at - a.at,
+    // What's open goes by the time its row shows, the one that has stood there longest first, so another joins at the end.
+    stood = (a, b) => (sinceOf(a) ?? 0) - (sinceOf(b) ?? 0) || a.number - b.number,
     isNew = (ask) => !ask.ship && looked.isNew(ask),
     // A heading takes about a row's room, so an open group never holds back just one.
     upTo = (n, all) => (all - n <= 1 ? all : n);
@@ -279,11 +281,11 @@ export function askedIn(
   return GROUPS.map((group) => {
     const { news, rest, waits, later } = under.get(group.id),
       isOpen = (ask) => !ask.settled,
-      leads = [...news.sort(late), ...(group.id === ENDED ? endedIn(rest, isQuiet) : rest)],
+      leads = [...news.sort(late), ...(group.id === ENDED ? endedIn(rest, isQuiet) : rest.sort(stood))],
       each = [...news, ...rest, ...waits, ...later],
       all = [
         ...leads,
-        ...waits.sort((a, b) => isNews(b, looked) - isNews(a, looked)),
+        ...waits.sort((a, b) => isNews(b, looked) - isNews(a, looked) || stood(a, b)),
         ...later.sort((a, b) => (waitsFor(a, now) ?? 0) - (waitsFor(b, now) ?? 0)), // One you put away is back tomorrow.
       ],
       starts = firsts[group.id] ? leads : [],
@@ -353,7 +355,8 @@ const MARK = 14,
   OVER_AIM = "asked-over-aim", // What stands over the one the page goes to, in its group or its day.
   OPENS = 18, // Its arrow, at the end of a row there.
   MARKED = { mark: true, inset: STAND, gap: WORDS - STAND - MARK }, // For its bars while it loads (home-skeleton.js).
-  APART_OPEN = 10, // Under an opened one, less the 2px the next opened one goes up, so two of them are two cards.
+  APART_OPEN = 4, // Over and under an opened one, clear of the highlight of the row there. Two of them are as far apart as the cards at the top.
+  AIR = PAD / 2, // And over its words, besides a row's own.
   APART = 16, // Between two groups, and
   DAYS = 6, // between two days of one, which are nearer to each other.
   WHOM_MOST = 220, // Of who has it, or what it waits on. What's cut there is said whole once the row is open.
@@ -482,8 +485,9 @@ function drawn(whole, view, cx, rows = null) {
   const factsOf = (ask) => {
     const now = standsNow(ask, view, sessions),
       { isYours, isAway, isNews, project, who, has } = now,
-      // At the edge too, right before since when.
-      fits = has && words >= WHOM_AT,
+      isOpen = list.open.has(ask.number),
+      // At the edge too, right before since when. Open, the line over what came of it says it, so its title has that room.
+      fits = has && !isOpen && words >= WHOM_AT,
       hasPx = fits ? Math.min(WHOM_MOST, namedPx(has, who)) : 0,
       place = placeIn(ask, by.atWork, Date.now()),
       when = isTimed ? clock(ask.asked) : edgeOf(ask, place, isNews), // At the edge, as when a thing shipped is, till the arrow takes its place.
@@ -491,10 +495,7 @@ function drawn(whole, view, cx, rows = null) {
       atEdge = last + 10 + (hasPx ? hasPx + 8 : 0),
       // A small one that's shut says what came of it after its title, where that has a line to itself.
       came =
-        !isTimed &&
-        isQuiet(ask) &&
-        !list.open.has(ask.number) &&
-        wordLines(ask.title, LEAD, words - atEdge, WHOLE).length === 1
+        !isTimed && isQuiet(ask) && !isOpen && wordLines(ask.title, LEAD, words - atEdge, WHOLE).length === 1
           ? answerOf(ask)
           : null,
       stood =
@@ -502,7 +503,7 @@ function drawn(whole, view, cx, rows = null) {
         (ask.stands === "not-doing" || (ask.stands === "answered" && !came) || (OVER.has(ask.stands) && isNews)) &&
         STANDS.get(ask.stands).says,
       // What its heading doesn't say.
-      tail = [isYours && !project && placeOf(null), stood, isAway && "Put away"].filter(Boolean),
+      tail = [isYours && !project && placeOf(null), !isOpen && stood, isAway && "Put away"].filter(Boolean),
       ends = tail.reduce((sum, one) => sum + textPx(one, TEXT) + 8, atEdge),
       own = isNews ? (words - ends - NEW - 8) / MEDIUM : words - ends;
     return {
@@ -518,7 +519,6 @@ function drawn(whole, view, cx, rows = null) {
               ? (STANDS.get(ask.stands)?.mark ?? "none")
               : null,
       tail,
-      stood,
       hasPx,
       when,
       last,
@@ -527,7 +527,7 @@ function drawn(whole, view, cx, rows = null) {
   };
   const row = (ask, t = whole) => {
     const facts = factsOf(ask),
-      { isYours, isNew, isNews, stands, tail, stood, who, has, hasPx, when, last, own, came } = facts,
+      { isYours, isNew, isNews, stands, tail, who, has, hasPx, when, last, own, came } = facts,
       { id, gone, open, press, settles, inMenu, does, main, behind, over, under, todos, todoLines, inside } = oneOf(
         ask,
         {
@@ -543,7 +543,6 @@ function drawn(whole, view, cx, rows = null) {
           out: GUTTER,
         },
       );
-    // One you open still has a new one's room, so its lines stay as they are.
     const titled = wordLines(ask.title, LEAD, own, WHOLE),
       lines = [
         ...titled.map((line) => drawnPx(line, LEAD) * (isNew ? MEDIUM : 1)),
@@ -583,9 +582,8 @@ function drawn(whole, view, cx, rows = null) {
       .when(open, (e) =>
         e
           .bg(t.hover)
-          // A little into the row over it, so your words have air and still stay where they were, and apart from the row under it.
-          .mt(-PAD / 2)
-          .pt(PAD * 1.5)
+          .mt(APART_OPEN)
+          .pt(PAD + AIR)
           .mb(APART_OPEN),
       )
       .child(
@@ -642,10 +640,9 @@ function drawn(whole, view, cx, rows = null) {
                   .gap(8)
                   .items_center()
                   .text_color(t.dim)
-                  // Open, the line over what came of it says who and how it stands, so here that's left out.
-                  .children(open ? tail.filter((one) => one !== stood) : tail)
+                  .children(tail)
                   .children(
-                    hasPx && !open
+                    hasPx
                       ? [
                           h_flex()
                             .max_w(hasPx)
@@ -910,7 +907,8 @@ function drawn(whole, view, cx, rows = null) {
           ...(mark === "working" ? [{ key: by, mid: HEAD / 2, left: STAND }] : []),
           ...turning.map((ask) => {
             const key = `asked-${ask.number}`;
-            return { key, mid: HEAD + PAD + LINE / 2, left: STAND, under: ids.slice(0, ids.indexOf(key)) };
+            const down = list.open.has(ask.number) ? APART_OPEN + AIR : 0;
+            return { key, mid: HEAD + PAD + LINE / 2 + down, left: STAND, under: ids.slice(0, ids.indexOf(key)) };
           }),
         ],
       );

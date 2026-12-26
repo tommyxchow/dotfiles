@@ -62,6 +62,16 @@ export const WORK_STATES = [
 // only its own words can say that of a plain session.
 const ENDED = { done: "Finished", idle: "Nothing new" };
 export const stateName = (id) => ENDED[id] ?? byId.get(id)?.name;
+// What the heading over a group of agents says, by the state of each in it. Working counts those at work, and beside that how many only wait. One that
+// just finished keeps its place there a while (calm-order.js) and is in neither number, or "Working 7" could stand over two rings.
+export function headed(group, states) {
+  const those = (state) => states.filter((one) => one === state).length,
+    works = group === "working" ? those("working") : 0,
+    waits = group === "working" ? those("waiting") : 0;
+  return works
+    ? { name: stateName(group), count: works, waits }
+    : { name: stateName(waits ? "waiting" : group), count: waits || states.length, waits: 0 };
+}
 // A check says something is done or passed, like a finished turn or a CI run. That it's live is the rocket, and on the five steps a check in a disc
 // on the last of them (steps-view.js), which no turn that only finished has.
 const DONE = { color: (t) => t.finished, icon: "mods/tc-docs/check.svg" };

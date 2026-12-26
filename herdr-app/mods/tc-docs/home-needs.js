@@ -736,6 +736,19 @@ export function needs(t, view, cx) {
     held: ({ key }) => (here.has(key) ? 0 : rest.held()),
     all: true,
   });
+  // The headline counts what needs you in Your requests too, so under fewer cards than its number the last line says where the rest are.
+  const further =
+      cards.length > 0 &&
+      view.further.length > 0 &&
+      textButton(
+        "needs-requests",
+        `${view.further.length} more in your requests`,
+        t,
+        () => run(`tc-docs.request=${view.further[0].number}`),
+        null,
+        true,
+      ),
+    first = (isFirst, link) => (isFirst ? hung(link) : link);
   // One on HQ's board has a card of its own.
   const carded = new Set(
     [...items, ...cards.map(({ item }) => item)]
@@ -920,7 +933,7 @@ export function needs(t, view, cx) {
         ),
       ),
     )
-    .when(more !== null || Boolean(away), (e) =>
+    .when(more !== null || Boolean(away) || Boolean(further), (e) =>
       e.child(
         h_flex()
           .pt(8)
@@ -943,8 +956,9 @@ export function needs(t, view, cx) {
                 ),
             ),
           )
+          .when(Boolean(further), (row) => row.child(first(more === null, further)))
           .when(Boolean(away), (row) =>
-            row.child(((link) => (more === null ? hung(link) : link))(awayButton(t, "needs-elsewhere", away))),
+            row.child(first(more === null && !further, awayButton(t, "needs-elsewhere", away))),
           ),
       ),
     )

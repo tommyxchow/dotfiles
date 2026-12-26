@@ -24,14 +24,14 @@ import { menuTall, openMenu } from "./open-menu.js";
 import { isMany, lanes, only, showOnly } from "./projects.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { at } from "./shapes.js";
-import { SEARCH } from "./search.js";
+import { PRESSED_AT, SEARCH } from "./search.js";
 import { findKey, isKept, searchTip } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
 import { TabDrag } from "./tab-drag.js";
 import { isCut, namePx, tabName } from "./tab-name.js";
 import { NARROW, TabStrip } from "./tab-strip.js";
 import { tipOn, tipRoom } from "./tip.js";
-import { hear, tellKept, toldKept } from "./tell.js";
+import { hear, tell, tellKept, toldKept } from "./tell.js";
 import { rowMark } from "./work-states.js";
 
 const OWN = "mods/tc-docs";
@@ -328,7 +328,11 @@ export class PageBar {
   // Home is where you look for what you asked, so the search over the whole window has a box here that says what it finds. It's a door to that
   // search and none of its own, so typing is the same wherever you started. The sidebar's stays an icon, where a box had no room (82d in docs/design-picks.md).
   finds(t, width) {
-    const go = () => run(SEARCH.name, SEARCH.args),
+    const go = () => {
+        if (this.findAt) tell(PRESSED_AT, { box: this.findAt, at: Date.now() });
+        this.findAt = null; // The next can be from the keyboard.
+        run(SEARCH.name, SEARCH.args);
+      },
       tip = searchTip();
     if (width < TIGHT) return iconButton("home-search", `${OWN}/search.svg`, true, t, go, tip);
     const keyed = width >= KEYED;
@@ -336,6 +340,9 @@ export class PageBar {
       .h(ROW - 4) // Its line is clear of the one over the row.
       .w(FINDS_WIDE)
       .flex_shrink(1)
+      .on_mouse_down("left", ({ bounds }) => {
+        this.findAt = bounds ?? null;
+      })
       .map(keyed ? (e) => e : tipOn(t, "home-search", tip));
   }
 

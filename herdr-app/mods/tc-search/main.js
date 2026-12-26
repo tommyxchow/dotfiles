@@ -28,13 +28,29 @@ import { Motion, NEXT, afterScroll } from "./shared/motion.js";
 import { taskWords } from "./shared/names.js";
 import { notice, quoted } from "./shared/notice.js";
 import { row } from "./shared/row.js";
+import { HEARD_MS, PRESSED_AT } from "./shared/search.js";
+import { told } from "./shared/tell.js";
 import { stateMark, stateName } from "./shared/work-states.js";
 import { barRoom, scrollBar } from "./shared/scroll-bar.js";
 
 // Room for a doc's title, its folder and its date on one line, and still short enough that the eye keeps the row.
 const WIDTH = 640;
 // How far down the window its top is. Above the middle, so the list has room to grow under it.
-const TOP = "14%";
+const TOP = "14%",
+  SIDE = 16; // The least it leaves of the window beside it.
+// Opened from Home's box it stands where that is, so what you type is in the box you pressed: { top, left }, or null from a key or an icon.
+function overPressed(now = Date.now()) {
+  const from = told(PRESSED_AT);
+  if (!from?.box || now - from.at > HEARD_MS) return null;
+  const zoom = settings()?.zoom ?? 1,
+    { x, y, width, height } = from.box,
+    room = (globalThis.window?.viewport_size?.().width ?? 0) / zoom - WIDTH - SIDE;
+  if (room < SIDE) return null;
+  return {
+    top: Math.max(0, Math.round((y + height / 2) / zoom - ROW / 2 - FLOAT_PAD - 1)),
+    left: Math.round(Math.min(Math.max((x + width / 2) / zoom - WIDTH / 2, SIDE), room)),
+  };
+}
 // The most rows it shows before it scrolls, as our menus do: about half of a 1080px-tall window.
 // In a taller one, half of it.
 const LIST_MAX = 18 * ROW;
@@ -89,6 +105,7 @@ export default class Search extends View {
     this.asked = null; // Which of those the last search found, as { items, query, found }.
     // As the last search found them, since any panel of ours can add some and reading them takes a moment.
     this.commands = this.commandItems(globalThis.tcPalettes ?? []);
+    this.over = overPressed();
     this.input = InputState.new({ placeholder: "Search requests, docs, agents, spaces and commands" });
     this.input.on("change", (_e, cx) => {
       this.asks(this.input.value(), cx);
@@ -520,7 +537,18 @@ export default class Search extends View {
       .on_window_mouse_move((_e, cx) => this.dragged(cx))
       .on_window_mouse_up("left", (_e, cx) => afterScroll(cx, (cx) => this.dragged(cx)))
       .child(
-        h_flex().absolute().top(TOP).bottom(16).left(0).right(0).px(16).items_start().justify_center().child(card),
+        this.over
+          ? h_flex().absolute().top(this.over.top).bottom(SIDE).left(this.over.left).w(WIDTH).items_start().child(card)
+          : h_flex()
+              .absolute()
+              .top(TOP)
+              .bottom(SIDE)
+              .left(0)
+              .right(0)
+              .px(SIDE)
+              .items_start()
+              .justify_center()
+              .child(card),
       );
   }
   clear(cx) {

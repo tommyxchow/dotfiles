@@ -119,6 +119,7 @@ import {
   GROUPS,
   YOURS,
   groupOf,
+  headed,
   headColor,
   highest,
   rowMark,
@@ -317,7 +318,7 @@ function labelsFor(list, ownName) {
 // How many of a folded Nothing new have work left, after its count.
 // `CLEAR` is what keeps those words off the button after them, or the two read as one phrase.
 const UNFINISHED = "unfinished",
-  WAITING = "waiting", // And how many of a folded Working only wait.
+  WAITING = "waiting", // And how many under Working only wait.
   CLEAR = 8,
   leftOver = (t, n, words = UNFINISHED) =>
     h_flex().flex_none().gap(4).text_color(t.dim).child(figures(n, TEXT)).child(words);
@@ -2074,11 +2075,11 @@ export class AgentList {
           its = state ? all.filter(({ status }) => status && groupOf(status) === state) : all;
         return its.length ? its : [own];
       });
-      const count = counts.length,
-        stand = (status) => counts.filter((one) => one.status === status).length,
-        waits = working ? stand("waiting") : 0,
-        onlyWait = waits > 0 && !stand("working"),
-        label = state ? stateName(onlyWait ? "waiting" : state) : group.label;
+      const { name, count, waits } = headed(
+          state,
+          counts.map(({ status }) => status),
+        ),
+        label = state ? name : group.label;
       // Folded, the ones it counts are named on hover, helpers too.
       const named = () =>
           counts
@@ -2096,8 +2097,9 @@ export class AgentList {
             .map((one) => ({ ...one, left: idle ? this.unfinished(one.k) : null })),
         everyone = open ? [] : named();
       const unfinished = everyone.filter((one) => one.left).length,
-        left = unfinished || (open || onlyWait ? 0 : waits),
-        word = unfinished ? UNFINISHED : WAITING;
+        left = unfinished || waits,
+        word = unfinished ? UNFINISHED : WAITING,
+        whole = unfinished === count;
       if (unfinished) everyone.sort((a, b) => Number(!a.left) - Number(!b.left));
       // How wide the heading is with `words` in it, and what it has.
       const needs = (words) => figuresPx(words, TEXT) + ICON + 18,
@@ -2114,10 +2116,9 @@ export class AgentList {
         : [];
       // Beside that button on a narrow sidebar there's no room for it, and the card has it.
       const fits =
-          needs(`${label} ${left < count ? `${count} ` : ""}${left} ${word}`) <=
+          needs(`${label} ${whole ? "" : `${count} `}${left} ${word}`) <=
           room - (close.length ? closePx(short) + CLEAR : 0),
         says = left > 0 && fits && leftOver(t, left, word),
-        whole = left === count,
         marked = !open && !state && top && top !== "idle";
       // Those with nothing new have what they left instead, and the way to close them. A space, or Pinned, says who needs you or went wrong with their
       // sign before the name, so it has none of its own then.

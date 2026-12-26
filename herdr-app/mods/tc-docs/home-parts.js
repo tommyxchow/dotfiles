@@ -10,7 +10,7 @@ import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights, lit, shy } from "./shared/motion.js";
 import { inRepo, showOnly } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
-import { GROUPS, groupOf, headColor, stateName } from "./shared/work-states.js";
+import { GROUPS, groupOf, headColor, headed } from "./shared/work-states.js";
 import { LEAD, REACH } from "./home-style.js";
 
 // What the page says in place of the sidebar's facts, once those are known to be old.
@@ -102,15 +102,26 @@ export function inGroups({ all, was }) {
     agents: (under.get(id) ?? []).map(({ address }) => now.get(address)).filter(Boolean),
   })).filter(({ agents }) => agents.length);
 }
-export const groupHeading = (t, { id, agents }) =>
-  h_flex()
+export function groupHeading(t, { id, agents }) {
+  const { name, count, waits } = headed(
+    id,
+    agents.map(({ state }) => state),
+  );
+  return h_flex()
     .id(`group-${id}`)
     .h(20)
     .flex_none()
     .gap(8)
     .items_center()
-    .child(div().font_medium().text_color(headColor(t, id)).child(stateName(id)))
-    .child(div().text_color(t.dim).child(figures(agents.length, TEXT)));
+    .child(div().font_medium().text_color(headColor(t, id)).child(name))
+    .child(
+      h_flex()
+        .gap(6)
+        .text_color(t.dim)
+        .child(figures(count, TEXT))
+        .children(waits ? ["\u00b7", h_flex().gap(4).child(figures(waits, TEXT)).child("waiting")] : []),
+    );
+}
 export const section = (id, ...children) => v_flex().id(`section-${id}`).w_full().flex_none().gap(8).children(children);
 
 // What's under a heading, in lines 20 high with `pad` over and under each. The first line sits as far under every heading, and the

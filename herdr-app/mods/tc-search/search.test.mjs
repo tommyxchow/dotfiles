@@ -133,6 +133,24 @@ async function open(state = {}) {
   };
 }
 
+test("it opens over the box you pressed on Home, inside the window, and in the middle from a key", async (t) => {
+  const { tell } = await loadMod("../shared/tell.js"),
+    { PRESSED_AT } = await loadMod("../shared/search.js"),
+    was = globalThis.window;
+  t.after(() => {
+    globalThis.window = was;
+    tell(PRESSED_AT, undefined);
+  });
+  const leftFrom = async (x, ago = 0) => {
+    tell(PRESSED_AT, { box: { x, y: 60, width: 356, height: 28 }, at: Date.now() - ago });
+    globalThis.window = { ...was, viewport_size: () => ({ width: 1600, height: 1000 }) };
+    return (await open()).search.over?.left ?? null;
+  };
+  assert.equal(await leftFrom(700), 700 + 178 - 320, "its middle over the box's");
+  assert.equal(await leftFrom(1240), 1600 - 640 - 16, "and no further than the window goes");
+  assert.equal(await leftFrom(700, 10_000), null, "a press from before says nothing");
+});
+
 test("with nothing typed it shows the pages, the agents that need you first, the docs and every command with its keys", async () => {
   const search = await open(),
     rows = search.rows();
