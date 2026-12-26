@@ -25,7 +25,7 @@ export function badgeTip(t, text) {
     {
       "✓": ["passed", t.finished_words, "check-bold"],
       "✗": ["failed", t.wrong, "circle-x"],
-      "◌": ["running", t.working_words, "circle-dashed"],
+      "◌": ["running", t.working_words, "circle-dots"],
       "⊘": ["cancelled", t.wrong, "circle-slash"],
       "–": ["GitHub had no machine for it", null],
     }[text.match(/[✓✗◌⊘–]/u)?.[0]] ?? [];

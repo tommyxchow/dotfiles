@@ -189,7 +189,7 @@ test("Home gets every agent but HQ with the state its own row shows, worst first
     "and not one that only runs",
   );
   for (const { address } of agents)
-    assert.ok(find(side.render(cx), `mark-${address}`), `${address} has a row in the sidebar too`);
+    assert.ok(find(side.render(cx), `agent-${address}`), `${address} has a row in the sidebar too`);
 });
 
 test("a pull request that waits says so on Home with a session on it and without", async () => {

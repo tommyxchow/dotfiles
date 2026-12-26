@@ -116,7 +116,14 @@ export const ICONS = {
   circle: "circle",
   "circle-arrow-up": "arrow-circle-up",
   "circle-check": "check-circle",
-  "circle-dashed": "circle-dashed",
+  // What waits. The set's has dashes, which run together at 12px and pass for the ring that turns.
+  "circle-dots": {
+    draws: [30, 90, 150, 210, 270, 330]
+      .map((angle) => (angle * Math.PI) / 180)
+      .map((angle) => dot(+(128 + 94 * Math.sin(angle)).toFixed(2), +(128 - 94 * Math.cos(angle)).toFixed(2)))
+      .join(""),
+    line: 52,
+  },
   "circle-dot": "radio-button",
   // Phosphor's has stripes in its half, which run together at 12px.
   "circle-half": {

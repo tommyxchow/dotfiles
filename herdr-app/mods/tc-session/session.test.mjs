@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { find, findAll, host, changeShown, loadMod, style, text, theme, windowOf } from "../../test/fake-host.mjs";
+import { ringsIn } from "../../test/rings.mjs";
+import { stepsOf } from "../../shared/steps.js";
 
 const { SESSION_FACTS, openSession } = await loadMod("../shared/session-window.js"),
   { tell } = await loadMod("../shared/tell.js"),
@@ -28,6 +30,7 @@ function open({ facts, wide = 1400, ...state } = {}) {
   const draw = () => head.render(cx);
   return {
     says: () => text(draw()),
+    rings: () => ringsIn(draw()),
     colorOf: (words) => style(findAll(draw(), (n) => text(n) === words && style(n, "text_color"))[0], "text_color"),
     has: () =>
       findAll(draw(), (n) => /^session-(doc|changes|keep|close)$/.test(n.elementId ?? "")).map((n) => n.elementId),
@@ -94,6 +97,18 @@ test("one that needs you says so in place of its step, and any other says its st
   assert.doesNotMatch(at("blocked"), /Review/);
   assert.match(at("working"), /Review/);
   assert.doesNotMatch(at("working"), /Needs you/);
+});
+
+test("one agent has one ring over its session, on its steps where those fit and beside its state where they don't", () => {
+  const steps = stepsOf({ now: "review", done: ["plan", "build"] });
+  for (const state of ["working", "waiting", "blocked", "wrong", "done", "idle"])
+    for (const wide of [1400, 700, 360])
+      for (const known of [steps, null]) {
+        const count = open({ facts: { state, steps: known, wrong: state === "wrong" }, wide }).rings();
+        assert.ok(count <= 1, `${count} rings for ${state} at ${wide}`);
+        // The narrowest has room for its name and what it needs from you alone.
+        if (state === "working" && wide > 360) assert.equal(count, 1, `${wide}, ${known ? "with" : "no"} steps`);
+      }
 });
 
 test("a name that needs you is red and the words beside its dot aren't, as in the agents list", () => {

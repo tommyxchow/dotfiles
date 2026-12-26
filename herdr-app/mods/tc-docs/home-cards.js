@@ -271,7 +271,7 @@ function card(
 ) {
   const { box, card: fill, cardOver, cardPress } = lookOf(t),
     now = Date.now();
-  const { address, state } = agent,
+  const { address, state, steps, wrong } = agent,
     needs = isLoud(agent),
     go = () => goTo(address),
     id = `agent-${address}`,
@@ -310,7 +310,8 @@ function card(
                 .min_w(0)
                 .text_ellipsis_middle(),
         )
-        .children([stateMark(t, state)].filter(Boolean))
+        // The step it stands on has its mark, and one agent has one ring.
+        .children([steps ? null : stateMark(t, state)].filter(Boolean))
         .child(
           div()
             .flex_none()

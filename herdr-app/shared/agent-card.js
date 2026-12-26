@@ -4,7 +4,7 @@
 // { id, name, icon, state, says, task, note, steps, time, now, work: [{ icon, color, says, code, counts, url, change }], doing, said, model, context: { percent, says, high },
 //   did: [{ id, icon, title, at }] }, and every one but `id` and `name` can be missing.
 // `doc` is the one doc its work is written up in, { path, title, says, at }: `says` is where it stands there and `at` when it was saved. A press opens it, after `leaving(cx)`, which takes the card down.
-// `code` is the end of what `says` says that's typed as it is, like a branch. `counts` are the lines a change has, drawn before what `says` of them, and `change` what a press on the line shows (open-changes.js), after `leaving(cx)`. `task` is what it's for, `time` how long it's been at its step, `note` a quiet line under the name, like whose work it is, with the sessions it names in `who` (session-line.js), and `shows` an element of the view's own.
+// `code` is the end of what `says` says that's typed as it is, like a branch. `counts` are the lines a change has, drawn before what `says` of them, and `change` what a press on the line shows (open-changes.js), after `leaving(cx)`. `task` is what it's for, `time` which step it's at, since when and for how long, `note` a quiet line under the name, like whose work it is, with the sessions it names in `who` (session-line.js), and `shows` an element of the view's own.
 // `footnote` is one quiet line under all of it, like why it says no more.
 
 import { div, svg } from "gpui-kit";
@@ -119,9 +119,11 @@ export const goalOf = ({ task, name }) =>
 // In a card that opens, `picks` lets the words be selected, and its project is always said, since the row it opens from can leave that out. A card on the page is one button, which that would take the press from.
 export function cardHead(
   t,
-  { id, name, icon, state = null, says = null, when = null, task = null, note = null, who = [] },
+  { id, name, icon, state = null, says = null, when = null, task = null, note = null, who = [], steps = null },
   picks = false,
 ) {
+  // The steps under it have its mark on the one it's at, and one agent has one ring on a card too.
+  const mark = steps ? null : stateMark(t, state);
   const goal = goalOf({ task, name }),
     column = icon ? COLUMN : 0,
     { lead, quiet, isTurned } = namesOf(name, id),
@@ -167,7 +169,7 @@ export function cardHead(
               .gap(6)
               .items_center()
               .text_color(stateWords(t, state, t.muted))
-              .children([stateMark(t, state), div().child(says)].filter(Boolean)),
+              .children([mark, div().child(says)].filter(Boolean)),
           ),
         ),
     )
@@ -189,7 +191,7 @@ export function cardHead(
           .items_start()
           .text_color(stateWords(t, state, t.muted))
           // One at rest has no mark, and Herdr draws nothing of a card with an empty child in it.
-          .children([stateMark(t, state)].filter(Boolean).map((mark) => onLine(mark)))
+          .children([mark].filter(Boolean).map((one) => onLine(one)))
           .child(div().flex_1().min_w(0).child(pretty(when))),
       ),
     )

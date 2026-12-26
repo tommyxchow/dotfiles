@@ -530,7 +530,7 @@ test("helpers show until you fold them, except one that needs you, which always 
   assert.ok(rows("blocked", true).includes("helper-t1-t2"));
 });
 
-test("the column with an agent's status and steps is as wide in every row, whatever else is in it", async () => {
+test("steps that turn up move no mark and no line of a row, and until then its name has their room", async () => {
   const names = ["plain", "helped", "folded", "pinned", "far"],
     address = (name) => (name === "far" ? "studio-mac/far" : name);
   reset({
@@ -546,22 +546,109 @@ test("the column with an agent's status and steps is as wide in every row, whate
     { STEPS } = await loadMod("../shared/steps.js"),
     list = new AgentList(context().cx, false),
     steps = STEPS.map((step, i) => ({ ...step, at: i < 1 ? "done" : i === 1 ? "now" : "ahead" }));
-  list.work = { of: () => ({ steps }), look() {}, shippedAt: () => null, stepBegan: () => null };
+  // Half of them have steps, and then all do.
+  let known = new Set();
+  list.work = { of: (k) => ({ steps: known.has(k?.address) ? steps : null }), look() {}, shippedAt: () => null };
   const ids = [...names.map(address), "helped-kid"];
   let drawn = 0;
   // As the sidebar is dragged from its narrowest to its widest.
   for (let width = 180; width <= 480; width += 3) {
     list.width = width;
-    const rows = list.rows(theme()),
-      wide = (id) => rows.map((row) => find(row, id)).find(Boolean);
-    // One with too little room, like a helper further in, has no steps at all.
-    const lines = ids.map((id) => wide(`steps-${id}`)).flatMap((el) => (el ? [style(el, "w")] : []));
-    assert.ok(new Set(lines).size <= 1, `the steps at ${width}: ${lines}`);
-    if (width > 340) drawn = Math.max(drawn, lines.length);
-    const marks = names.map((name) => style(wide(`mark-${address(name)}`), "w"));
-    assert.equal(new Set(marks).size, 1, `the words at ${width}: ${marks}`);
+    const drawnWith = (some) => {
+      known = new Set(some);
+      const rows = list.rows(theme()),
+        by = (id) => rows.map((row) => find(row, id)).find(Boolean);
+      return ids.map((id) => {
+        const row = by(`agent-${id}`) ?? by(`helper-helped-${id}`),
+          [name] = kids(row),
+          end = kids(name).at(-1);
+        if (/^steps-/.test(end.elementId)) drawn++;
+        assert.match(end.elementId, new RegExp(`^(steps|state)-${id}$`), "it ends the line of its name");
+        const wide = style(end, "w") ?? style(end, "size");
+        assert.equal(wide, /^steps-/.test(end.elementId) ? 72 : 12, `${id} at ${width}`);
+        // What's before it, and as many lines.
+        return [kids(row).length, kids(name).length, style(row, "pr") ?? style(row, "px")].join();
+      });
+    };
+    const none = drawnWith([]);
+    assert.deepEqual(drawnWith(ids.slice(0, 3)), none, `with some of them at ${width}`);
+    assert.deepEqual(drawnWith(ids), none, `with all of them at ${width}`);
   }
-  assert.equal(drawn, ids.length, "each was there to compare");
+  assert.ok(drawn > 0, "steps were there to compare");
+});
+
+test("pointing at a row's marks says them in words, with the step and since when", async () => {
+  const claude = { name: "Claude Code", agent: true },
+    says = "Build since 7:40am, at work for 22m",
+    { AgentList } = await loadMod("tc-side/agents.js"),
+    { STEPS } = await loadMod("../shared/steps.js"),
+    at = (now) => STEPS.map((step, i) => ({ ...step, at: i < now ? "done" : i === now ? "now" : "next" })),
+    since = new Date();
+  since.setHours(0, 1, 0, 0);
+  const tip = (status, steps, k = {}) => {
+    const one = { address: "t1", state: "live", program: claude, status, ...k };
+    reset({ agents: [agent("t1", status)], terminals: [one], spaces: space(["tab-t1"]) });
+    const list = new AgentList(context().cx, false);
+    list.work = { of: () => ({ steps }), look() {}, shippedAt: () => since.getTime(), timeOn: () => says };
+    list.began = () => since.getTime();
+    return list.standing(one, status);
+  };
+  assert.deepEqual(tip("working", at(1)), { title: "Working since 12:01am", under: [says] });
+  assert.deepEqual(tip("blocked", at(1)), { title: "Needs you since 12:01am", under: [says] });
+  assert.deepEqual(tip("blocked", null), { title: "Needs you since 12:01am", under: [] });
+  // One whose turn is over with a command still running, by what that was called.
+  const runs = (title) => ({
+    status: "working",
+    report: { app: "claude-code", state: "done", msg: "Pushed" },
+    records: { b1: { app: "claude-code", state: "working", title } },
+  });
+  for (const [title, words] of [
+    ["Run the test suite", "Waiting for its tests"],
+    ["Watch CI", "Waiting for CI"],
+    ["Start the test server", "Waiting for a command it runs"],
+    ["Watch the test deploy", "Waiting for a command it runs"],
+  ])
+    assert.deepEqual(tip("waiting", at(3), runs(title)), { title: `${words} since 12:01am`, under: [says] });
+  const limited = { status: "error", report: { app: "claude-code", msg: "You've hit your 5-hour limit · resets 7pm" } };
+  // The time is since it waits, and what for can be newer, so the two are apart.
+  assert.deepEqual(tip("waiting", at(0), limited), {
+    title: "Its usage limit resets 7pm",
+    under: ["Waiting since 12:01am", says],
+  });
+  const past = tip("waiting", null, {
+    ...limited,
+    labels: { limits: "5h:100:1766273400" },
+  });
+  assert.deepEqual(past, { title: "Limit reset at 7pm", under: ["Waiting since 12:01am"] });
+  assert.equal(tip("waiting", null, { report: null }).title, "Waiting since 12:01am", "with nothing known of it");
+  assert.equal(tip("idle", null), null, "at rest with no steps it has no mark");
+  assert.match(tip("idle", at(5)).title, /^Shipped at 12:01am/);
+  assert.deepEqual(tip("idle", at(5)).under, [], "which says it already");
+});
+
+test("only the row under the pointer has its marks' tooltip, a helper's too", async () => {
+  reset({
+    agents: [agent("t1", "working"), agent("t2", "blocked")],
+    terminals: [
+      { address: "t1", state: "live", program: { name: "Claude Code", agent: true }, status: "working" },
+      { address: "t2", state: "live", program: { name: "Claude Code", agent: true }, status: "blocked" },
+      { address: "kid", state: "live", parent: "t1", status: "working" },
+    ],
+    spaces: space(["tab-t1", "tab-t2"]),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    list = new AgentList(context().cx, false),
+    says = (over = null) => {
+      const t = theme();
+      t.motion.has = (id) => id === over;
+      const rows = { children: list.rows(t) };
+      return ["t1", "t2", "kid"].filter((id) => find(rows, `state-${id}`).tip);
+    };
+  assert.deepEqual(says(), []);
+  list.hovered = "t2";
+  assert.deepEqual(says(), ["t2"]);
+  list.hovered = "t1";
+  assert.deepEqual(says("helper-t1-kid"), ["t1", "kid"]);
 });
 
 test("the card over a folded group names each session and dresses its icon as its row does", async () => {
@@ -590,9 +677,12 @@ test("a crowded row keeps room for its name: the project goes, and the machine m
   });
   const { AgentList } = await loadMod("tc-side/agents.js"),
     { textPx } = await loadMod("../shared/lines.js"),
+    { STEPS } = await loadMod("../shared/steps.js"),
     list = new AgentList(context().cx, false),
     seen = new Set();
-  for (let width = 334; width <= 480; width += 2) {
+  const steps = STEPS.map((step, i) => ({ ...step, at: i ? "next" : "now" }));
+  list.work = { of: () => ({ steps }), look() {}, shippedAt: () => null };
+  for (let width = 250; width <= 480; width += 2) {
     list.width = width;
     const row = list
         .rows(theme())
@@ -600,7 +690,7 @@ test("a crowded row keeps room for its name: the project goes, and the machine m
         .find(Boolean),
       machine = find(row, `machine-${far}`),
       room = width - 32, // The made-up program has no icon.
-      column = style(find(row, `mark-${far}`), "w"),
+      column = style(find(row, `steps-${far}`), "w"),
       // The fold and the free width after it, the pin's slot and the column, each with 8 before it.
       left =
         room -
@@ -623,24 +713,28 @@ test("a crowded row keeps room for its name: the project goes, and the machine m
       project: "in dotfiles",
       machine: null,
       folds: false,
+      steps: [],
       ...more,
     });
   };
-  assert.deepEqual(beside(429, {}), { far: false, beside: "in dotfiles" });
-  assert.deepEqual(beside(340, { folds: true }), { far: false, beside: "" });
-  assert.deepEqual(beside(380, { machine: "studio-mac" }), { far: true, beside: "" });
+  assert.deepEqual(beside(340, {}), { far: false, beside: "in dotfiles" });
+  assert.deepEqual(beside(330, { folds: true }), { far: false, beside: "" });
+  assert.deepEqual(beside(340, { machine: "studio-mac" }), { far: true, beside: "" });
   // Who it is comes before that, once the name has enough to be read.
-  assert.deepEqual(beside(480, { who: "Wolf" }), { far: false, beside: "Wolf in dotfiles" });
-  assert.deepEqual(beside(360, { who: "Wolf", project: "in customer-emails" }), { far: false, beside: "Wolf" });
-  assert.deepEqual(beside(340, { who: "Wolf", folds: true }), { far: false, beside: "" });
-  // The task is what's looked for, so none of its words go for who does it. The icon says that too.
-  assert.deepEqual(beside(480, { title: "Send the receipts again", who: "Cat" }), {
+  assert.deepEqual(beside(340, { who: "Wolf" }), { far: false, beside: "Wolf in dotfiles" });
+  assert.deepEqual(beside(340, { who: "Wolf", project: "in customer-emails" }), { far: false, beside: "Wolf" });
+  assert.deepEqual(beside(310, { who: "Wolf", folds: true }), { far: false, beside: "" });
+  // The task is what's looked for, so none of its words go for who does it or for where. The icon and the card say that too.
+  assert.deepEqual(beside(300, { title: "Checkout totals" }), { far: false, beside: "" });
+  assert.deepEqual(beside(390, { title: "Send the receipts again", who: "Cat" }), {
     far: false,
     beside: "in dotfiles",
   });
+  // With no steps its name has their room, on the narrowest list too.
+  assert.deepEqual(beside(300, { who: "Wolf", steps: null }), { far: false, beside: "Wolf in dotfiles" });
 });
 
-test("what went wrong is said whole before the steps are drawn beside it, and what needs you is its steps alone", async () => {
+test("the line under a name has the row's whole width, and what went wrong comes first on it", async () => {
   const kid = "kid";
   reset({ agents: [], terminals: [{ address: kid, state: "live", parent: "t1", status: "working" }], spaces: [] });
   const { AgentList } = await loadMod("tc-side/agents.js"),
@@ -649,15 +743,13 @@ test("what went wrong is said whole before the steps are drawn beside it, and wh
   list.work = { of: () => ({ steps: STEPS.map((step, i) => ({ ...step, at: i ? "ahead" : "now" })) }), look() {} };
   list.says = () => "The migration failed";
   list.width = 340;
-  const steps = (status, room) =>
-    Boolean(find(list.status(theme(), { address: kid }, status, { room }), `steps-${kid}`));
-  assert.deepEqual([steps("wrong", 220), steps("wrong", 229)], [false, false], "there isn't room for both");
-  assert.equal(steps("blocked", 220), true);
-  const line = (status, room = 220) =>
-    text(list.status(theme(), { address: kid }, status, { room, machine: "studio-mac" }));
-  assert.equal(line("wrong"), "The migration failed · studio-mac", "what went wrong comes first");
-  assert.equal(line("blocked"), "studio-mac", "the Inbox has the question");
-  assert.equal(line("working"), "studio-mac · The migration failed");
+  const line = (status, room = 220) => list.status(theme(), { address: kid }, status, { room, machine: "studio-mac" });
+  for (const status of ["wrong", "blocked", "working"])
+    assert.equal(kids(line(status)).length, 1, `its words alone, ${status}`);
+  assert.equal(text(line("wrong")), "The migration failed · studio-mac");
+  assert.equal(text(line("blocked")), "studio-mac", "the Inbox has the question");
+  assert.equal(text(line("working")), "studio-mac · The migration failed");
+  assert.equal(list.status(theme(), { address: kid }, "blocked", { room: 220 }), null, "with nothing to say, no line");
 });
 
 test("what shipped is beside what HQ says only where the two don't meet", async () => {
@@ -821,7 +913,7 @@ test("while the pointer is on the agents no row changes place, and each still sa
   now({ ...two, status: "blocked" }, three, agent("t4", "blocked")); // One needs you, one went and one is new.
   assert.deepEqual(rows(), before);
   assert.deepEqual([...host.order].sort(), ["t2", "t3"], "no key goes to the one that went");
-  const mark = () => icons(find(draw(), "mark-t2")).join(),
+  const mark = () => icons(find(draw(), "state-t2")).join(),
     held = mark();
   side.split.still.free();
   assert.deepEqual([...rows()].sort(), ["t2", "t3", "t4"]);
@@ -1112,11 +1204,16 @@ const LEFT = {
 test("an agent that finishes has its bead on its row in front of you, and only its check if Herdr wasn't, one HQ runs with no tab too", async () => {
   const { AgentList } = await loadMod("tc-side/agents.js"),
     { Motion } = await import("../../shared/motion.js");
-  for (const [tab, active] of [
-    [true, true],
-    [true, false],
-    [false, true],
-    [false, false],
+  const { STEPS } = await loadMod("../shared/steps.js"),
+    toShip = STEPS.map((step, i) => ({ ...step, at: i < 4 ? "done" : "now" }));
+  for (const [tab, active, steps] of [
+    [true, true, null],
+    [true, false, null],
+    [false, true, null],
+    [false, false, null],
+    [true, true, toShip],
+    [false, true, toShip],
+    [false, false, toShip],
   ]) {
     const { cx, over } = context(),
       motion = new Motion(),
@@ -1143,19 +1240,24 @@ test("an agent that finishes has its bead on its row in front of you, and only i
     at("working");
     const list = new AgentList(cx, false),
       has = (id) => Boolean(find({ children: list.rows(Object.create(theme(), { motion: { value: motion } })) }, id));
-    const case_ = JSON.stringify({ tab, active });
+    list.work = { of: (k) => ({ steps: k?.address === "t1" ? steps : null }), look() {}, shippedAt: () => null };
+    const case_ = JSON.stringify({ tab, active, steps: Boolean(steps) });
     assert.equal(has("t1-bead"), false, case_);
     at("done");
     assert.equal(has("t1-bead"), active, case_);
-    const says = () =>
-      text(find({ children: list.rows(Object.create(theme(), { motion: { value: motion } })) }, "agent-t1"));
+    const checked = () => {
+      const rows = list.rows(Object.create(theme(), { motion: { value: motion } }));
+      return steps // With work left to ship it's a green ring there, since a check on the steps is live work's.
+        ? style(find({ children: rows }, "here-t1-shipped"), "border_color") === theme().finished
+        : icons(find({ children: rows }, "state-t1")).some((icon) => /check/.test(icon));
+    };
     over();
     assert.equal(has("t1-bead"), active, case_);
     over();
     assert.equal(has("finish-t1"), false, `${case_}: once`);
-    assert.match(says(), /Finished/, "it has its check");
+    assert.equal(checked(), true, `${case_}: it has its check`);
     at(tab ? "idle" : "seen");
-    assert.doesNotMatch(says(), /Finished/, "until you've opened it");
+    assert.equal(checked(), false, "until you've opened it");
   }
 });
 
