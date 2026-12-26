@@ -228,6 +228,40 @@ test("the same usage goes by project too, with what shipped there, and past four
   );
 });
 
+test("each project has what it used the week before, up to the same time, and HQ's is no project's", () => {
+  const sessions = { a: { project: "shop" }, b: {}, h: { name: "hq", project: "dotfiles" } },
+    of = (more = {}) =>
+      spanOf(7, {
+        now: NOW,
+        log: log({ things: [{ ...shipped("one", on(1)), repo: "shop" }] }),
+        usage: usageOf(
+          {
+            0: { a: [2, 1], h: [5, 0] },
+            1: { b: [4, 0] },
+            7: { a: [6, 0] },
+            9: { a: [1, 1], h: [3, 0] },
+            14: { a: [90, 0] },
+          },
+          { sessions, ...more },
+        ),
+      }).usage.effort;
+  assert.deepEqual(of(), {
+    projects: [
+      { name: "", dollars: 4, before: 0, shipped: 0 },
+      { name: "shop", dollars: 3, before: 8, shipped: 1 },
+    ],
+    hq: { dollars: 5, before: 3 },
+  });
+  assert.equal(of({ hour: 20 }).projects[1].before, 2, "what came later than this time of day isn't in it yet");
+  assert.equal(of({ whole: on(8, 0) }).hq.before, null, "nor is a week that's half read held against this one");
+  const late = usageOf({ 0: { a: [2, 1] }, 8: { b: [6, 0] } }, { sessions });
+  assert.equal(
+    spanOf(7, { now: NOW, usage: late }).usage.effort.projects[0].before,
+    null,
+    "or one that began partway through",
+  );
+});
+
 test("days that aren't read yet never look like days with little usage", () => {
   const first = spanOf(7, { now: NOW, usage: usageOf({ 0: { a: [2, 0] } }, { whole: on(3, 0), left: 1e9 }) });
   assert.deepEqual(first.usage, { waits: "reading" });

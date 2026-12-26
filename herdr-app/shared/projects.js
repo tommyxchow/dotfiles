@@ -39,6 +39,8 @@ export function laneOf(project) {
 }
 // The lanes with something in them, for the switch and wherever a page counts by them.
 export const lanes = () => work().lanes;
+// The same of any projects, as Analytics has those of a month.
+export const lanesAmong = (projects, bare = []) => lanesOf(projects, bare, known().own);
 export const isMany = () => active().length > 1 || (known().bare?.length > 0 && lanes().length > 1);
 // The lane or project shown. One with nothing in it any more isn't held to, or its switch would be gone with the rest still hidden. A project
 // that's the whole of its lane goes by the lane, as in the switch.

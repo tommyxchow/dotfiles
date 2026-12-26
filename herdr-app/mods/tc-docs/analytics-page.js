@@ -37,10 +37,12 @@ import {
   waitsSay,
   whenSays,
 } from "./analytics-says.js";
+import { effortDrawn, effortIn, effortSays } from "./analytics-effort.js";
 import { iconButton, switchPx, switcher, textButton } from "./shared/buttons.js";
 import { onLog, slotsIn } from "./shared/chart-math.js";
 import {
   Pointed,
+  AXIS,
   SMALL,
   barRows,
   dayCells,
@@ -534,7 +536,8 @@ export class AnalyticsPage {
       { plot, slots, list: listRoom } = this.sizes(span, size),
       tall = size.tall ? 210 : 150,
       { usage } = span,
-      hasSplit = (usage.projects?.filter(({ name }) => name).length ?? 0) > 1,
+      its = effortIn(usage), // It's a few sums, and a word to HQ can have a project in another lane by now.
+      hasSplit = Boolean(its) || (usage.projects?.filter(({ name }) => name).length ?? 0) > 1,
       split = hasSplit ? this.split : "who",
       answer = once(span, `usage ${split}`, () => usageSays(span, split)),
       question = "Where did the usage go?";
@@ -544,6 +547,14 @@ export class AnalyticsPage {
         span,
         { room, question, answer },
         this.days(t, span, slots, waitingColumns(t, { room: plot, tall, slots }), div()),
+      );
+    const end = hasSplit ? this.splitBy(t, split) : null;
+    if (its && split === "project")
+      return this.ask(
+        t,
+        span,
+        { room, question, answer: effortSays(its, span), end },
+        effortDrawn(t, its, span, { room, chart: size.wide, list: listRoom, stacked, low: stacked ? 0 : tall + AXIS }),
       );
     const { parts, most, tops } = once(span, `parts ${split} ${hue(t, "usage")}`, () => {
       const parts = usageParts(usage, split).map((part, k) => ({ ...part, color: hue(t, "usage", k) })),
@@ -614,26 +625,6 @@ export class AnalyticsPage {
             ],
             WHO,
           );
-    const end = hasSplit
-      ? {
-          px: switchPx(["Who", "Project"]),
-          of: switcher(
-            "analytics-split",
-            [
-              { id: "who", label: "Who" },
-              { id: "project", label: "Project" },
-            ],
-            split,
-            t,
-            (id, cx) => {
-              this.cards.reset();
-              this.split = id;
-              localStorage.setItem("analytics.split", id);
-              cx.notify();
-            },
-          ),
-        }
-      : null;
     return this.ask(
       t,
       span,
@@ -656,6 +647,27 @@ export class AnalyticsPage {
       () => chatsCard(t, span, one),
       { width: CHATS },
     );
+  }
+
+  splitBy(t, split) {
+    return {
+      px: switchPx(["Who", "Project"]),
+      of: switcher(
+        "analytics-split",
+        [
+          { id: "who", label: "Who" },
+          { id: "project", label: "Project" },
+        ],
+        split,
+        t,
+        (id, cx) => {
+          this.cards.reset();
+          this.split = id;
+          localStorage.setItem("analytics.split", id);
+          cx.notify();
+        },
+      ),
+    };
   }
 
   faster(t, span, size) {
