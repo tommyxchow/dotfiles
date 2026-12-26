@@ -21,14 +21,19 @@ async function writing(place, panel, before = null, more = {}) {
       const row = () => by.about(place, its).find(({ id, on }) => on.on_click && by.ROWS.test(id));
       // On a slow computer what's read in can come after the step that waits for it.
       for (let n = 0; n < 20 && !own() && !row(); n++) await it.pass(100);
-      if (!own()) await it.press(row());
+      if (!own() && (await it.press(row()))) for (let n = 0; n < 20 && !own(); n++) await it.pass(100);
       await it.pass(400);
     },
     types = async (word) => {
       await opens();
       await it.press(own());
       await it.pass(40);
-      assert.ok(await it.type(word), `${place} has a box to type in`);
+      let box = await it.type(word); // Null, with nothing typed, until the keyboard is in it.
+      for (let n = 0; n < 20 && !box; n++) {
+        await it.pass(100);
+        box = await it.type(word);
+      }
+      assert.ok(box, `${place} has a box to type in`);
       await it.pass(700);
     };
   if (before === "picked")
