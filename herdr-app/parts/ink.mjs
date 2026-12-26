@@ -1,7 +1,8 @@
 // Finds what's wrong in the kitchen sink without eyes, from the five photos in which each piece of text and each icon is lit in a
 // number of its own (tc-parts/ink.js): words over other words, words that are cut with no way to read the rest, an icon off the
 // middle of the words beside it, a line a little further from the next than the others, one that nearly starts where the next does, a word
-// alone on the last line, an icon on a picture, and one thing with two icons. It says nothing of color, of empty room or of what moves.
+// alone on the last line, Markdown that shows its signs, an icon on a picture, one thing with two icons, and what a page has to have in sight
+// and hasn't. It says nothing of color, of empty room or of what moves.
 
 // These match ink.js.
 export const PHOTOS = 5,
@@ -384,6 +385,81 @@ export function uneven(leaves) {
         },
       ];
     });
+  });
+}
+
+// Closed lines that fold, one right under another, look alike, so they stand as far apart, which is too far for `uneven`. One further off than
+// `FAR_OFF` is in another group.
+const FAR_OFF = 3.5, // Times the size of the text.
+  ARROWED = 24; // From the arrow to its words, at most.
+export function folds(leaves) {
+  const words = leaves.filter(({ kind, lines }) => kind === "words" && lines?.length),
+    columns = [];
+  for (const { part, ink } of leaves.filter(({ says, ink }) => ink && says.endsWith("/chevron-right.svg"))) {
+    const name = words.find(
+      (one) =>
+        one.part === part &&
+        one.ink.left >= ink.right &&
+        one.ink.left - ink.right <= ARROWED &&
+        one.lines[0].top < ink.bottom &&
+        one.lines[0].bottom > ink.top,
+    );
+    if (!name) continue;
+    const column = columns.find(([one]) => one.part === part && Math.abs(one.ink.left - name.ink.left) <= 2);
+    if (column) column.push(name);
+    else columns.push([name]);
+  }
+  return columns.flatMap((names) => {
+    const all = names.toSorted((a, b) => a.ink.top - b.ink.top),
+      steps = all
+        .slice(1)
+        .map((one, i) => ({ one, over: all[i], by: one.lines[0].foot - all[i].lines[0].foot }))
+        .filter(
+          ({ one, over, by }) =>
+            by <= one.size * FAR_OFF &&
+            !words.some(
+              ({ part, ink }) => part === one.part && ink.top > over.lines[0].foot && ink.bottom < one.ink.top,
+            ),
+        )
+        .sort((a, b) => a.by - b.by),
+      [least, most] = [steps[0], steps.at(-1)];
+    if (!most || most.by - least.by < UNEVEN) return [];
+    return [
+      {
+        part: most.one.part,
+        says: `“${short(most.one.says)}” is ${most.by}px under the line that folds over it, and “${short(least.one.says)}” ${least.by}px`,
+      },
+    ];
+  });
+}
+
+// The signs of Markdown in words that are drawn as they are.
+const SIGNS = /^\s*[-*] \S|\*\*\S/;
+export function signs(leaves) {
+  return leaves
+    .filter(({ kind, says, prose, code, ink }) => kind === "words" && ink && !prose && !code && SIGNS.test(says))
+    .map(({ part, says }) => ({ part, says: `“${short(says)}” shows the signs of its Markdown` }));
+}
+
+// What a made-up page has to have in sight (`shows` in pages.js), as the words' start, and which icon at its foot, by its file. `wants` are
+// { part, tall, shows, foot }, `tall` how tall the page is.
+const FOOT = 64;
+export function unseen(leaves, wants) {
+  return wants.flatMap(({ part, tall, shows, foot }) => {
+    const seen = leaves.filter((leaf) => leaf.part === part && leaf.ink),
+      end = Math.min(...seen.map(({ ink }) => ink.top)) + tall;
+    return [
+      shows &&
+        !seen.some(({ kind, says }) => kind === "words" && says.startsWith(shows)) && {
+          part,
+          says: `“${shows}” isn't in sight`,
+        },
+      foot &&
+        !seen.some(({ says, ink }) => says.endsWith(`/${foot}`) && ink.bottom > end - FOOT) && {
+          part,
+          says: `${foot} isn't at the foot`,
+        },
+    ].filter(Boolean);
   });
 }
 

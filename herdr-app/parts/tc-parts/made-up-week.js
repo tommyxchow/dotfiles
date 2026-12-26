@@ -134,6 +134,22 @@ export const pipeline = () => ({
     },
   },
 });
+// Far more of them than the sidebar has room for, of a few kinds.
+export function manyPrs() {
+  const { folders, repos } = pipeline(),
+    kinds = ["feat(orders)", "fix(totals)", "test(nav)", "docs(help)"];
+  const prs = Array.from({ length: 24 }, (_, i) => ({
+    number: 240 + i,
+    title: `${kinds[i % 4]}: ${["show who placed an order", "round each line once", "open the menu twice"][i % 3]}`,
+    branch: `job-${i}`,
+    review: "draft",
+    ci: "passed",
+    run: `${RUNS}/${20 + i}`,
+    url: `https://github.com/example/shop/pull/${240 + i}`,
+    at: now() - (50 + i * 37) * MIN,
+  }));
+  return { folders, repos: { "github.com/example/shop": { ...repos["github.com/example/shop"], pushes: [], prs } } };
+}
 const review = (number, title, by, hours, more = {}) => ({
   number,
   title,
@@ -397,6 +413,24 @@ export const busy = () => {
     ask(7, "done", "Make the help pages open in the shop", "They open in the same tab.", 120),
   ];
 };
+// What you asked for days ago and got since, at times as wide as they come.
+export const newAsks = () => {
+  const days = (n) => new Date(now() - n * 24 * HOUR).toISOString();
+  return ["Stop the menu from jumping", "Say when a parcel left", "Find why some invoices don't export"].map(
+    (title, i) => ({
+      ...{
+        id: `ask-${i + 1}`,
+        kind: "ask",
+        ask: "live",
+        title,
+        more: "It's in the shop now.",
+        by: "nav-flicker",
+        repo: "shop",
+      },
+      ...{ links: [], asked: days(9), at: days([0.05, 1, 3][i]) },
+    }),
+  );
+};
 // The same with sessions at work on each of the last days, `many` a day, for the week and the month: some short, some for hours, and one over midnight.
 export const worked = (many = 8, days = 12) => [
   ...entries(),
@@ -466,6 +500,23 @@ const listing = (all) =>
 
 // No HQ, and nothing done or waiting.
 export const NOTHING = { board: null, log: [], work: { folders: {}, repos: {} }, waits: { hosts: {} } };
+// Nothing waits for you, with two picks being worked on and one from before those.
+export const nothingWaits = () => ({
+  set: sessions().filter(({ name }) => name === "invoice-export"), // Only who has the picks: more would sway what the other pages' icons are judged by.
+  board: "# Board\n",
+  waits: { hosts: {} },
+  log: entries().flatMap((one) =>
+    one.kind === "decided"
+      ? ["19", "18", "17"].map((id, i) => ({
+          ...one,
+          id: `p-${id}`,
+          at: new Date(now() - (20 + i * 30) * MIN).toISOString(),
+          by: "invoice-export",
+          answers: [{ ...one.answers[0], id, key: id }],
+        }))
+      : [one],
+  ),
+});
 // `set` is how many sessions there are (stand-ins.mjs), or [] for none.
 export function week({
   set = "after",

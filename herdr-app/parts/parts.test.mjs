@@ -13,13 +13,16 @@ import {
   PHOTOS,
   alone,
   cuts,
+  folds,
   nearly,
   offLine,
   onPictures,
   overlaps,
   read as ink,
+  signs,
   twoLooks,
   uneven,
+  unseen,
 } from "./ink.mjs";
 import { looseIn } from "../test/loose-ends.mjs";
 import { JOBS } from "./tc-parts/colors.js";
@@ -633,6 +636,45 @@ test("a gap that parts two groups isn't uneven, nor are a list's items, another 
   const beside = (n, x, ...at) =>
     at.map((y, i) => line(n + i, `Line ${n + i}`, y, { x, within: [n + i, `side ${n}`, "both"] }));
   assert.deepEqual(found(uneven, [...beside(0, 2, 2, 22, 42), ...beside(3, 60, 2, 26, 50)]), []);
+});
+
+test("closed lines that fold stand as far from each other, however wide that is", () => {
+  // Reads under Decided before 299f2ed4: 38px, where the others stand 30 apart.
+  const row = (n, says, y) => [
+      leaf(n, "icon", "mods/tc-docs/chevron-right.svg", [[2 + ((n / 2) % 2), y, 5, 8]], { row: [y] }), // A pixel off, as the photo has it.
+      line(n + 1, says, y, { x: 23 }),
+    ],
+    all = (...at) => at.flatMap((y, i) => row(2 * i, ["Picks", "Decided", "Reads"][i], y));
+  assert.deepEqual(found(folds, all(2, 32, 70)), [
+    "“Reads” is 38px under the line that folds over it, and “Decided” 30px",
+  ]);
+  assert.deepEqual(found(folds, all(2, 32, 62)), []);
+  assert.deepEqual(found(folds, all(2, 32, 100)), [], "one far off is in another group");
+  assert.deepEqual(found(folds, [...all(2, 32, 70), line(6, "A row", 52, { x: 16 })]), [], "with a row between them");
+});
+
+test("Markdown that shows is found, and not where it's drawn or in code", () => {
+  const says = (words, more) => found(signs, [line(0, words, 2, more)]).length;
+  assert.deepEqual(found(signs, [line(0, "- Two stoves", 2)]), ["“- Two stoves” shows the signs of its Markdown"]);
+  assert.equal(says("**Rain jackets** for all"), 1);
+  assert.deepEqual(
+    [says("- Two", { prose: true }), says("- Two", { code: true }), says("8 - 2, or 2 * 4"), says("+ 3 more")],
+    [0, 0, 0, 0],
+  );
+});
+
+test("what a page has to have in sight is missed when it isn't, or when it isn't at the foot", () => {
+  const page = { part: "p", tall: 160 },
+    top = line(0, "Title", 2),
+    bar = (y) => leaf(1, "icon", "mods/x/bubble.svg", [[40, y, 10, 10]]),
+    says = (wants, ...leaves) => found((all) => unseen(all, [{ ...page, ...wants }]), leaves);
+  assert.deepEqual(says({ shows: "The help pages" }, top, line(1, "The help pages open", 40)), []);
+  assert.deepEqual(says({ shows: "The help pages" }, top, line(1, "The help pages open", [])), [
+    "“The help pages” isn't in sight",
+  ]);
+  assert.deepEqual(says({ foot: "bubble.svg" }, top, bar(130)), []);
+  assert.deepEqual(says({ foot: "bubble.svg" }, top, bar(60)), ["bubble.svg isn't at the foot"]);
+  assert.deepEqual(says({ foot: "bubble.svg" }, top), ["bubble.svg isn't at the foot"]);
 });
 
 test("a word alone on the last line is found, and not two of them, a long text's or a page's own paragraph", () => {
