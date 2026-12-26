@@ -45,8 +45,8 @@ export const SAME_WORK_MS = 30 * 60_000;
 // they were called there, since a rebase on the way gives them other names.
 //
 // `answers` is what the person said to a session's questions, however they said it, word for word:
-//   { id, key, title, pick, says, note, back, live, doc, who, to, typed, typedAt, marked }
-// `id` is the question's number and `key` the one the Docs page knows it by, `says` the picked choice in words, `back` marks a note with no
+//   { id, key, title, pick, rec, says, note, back, live, doc, who, to, typed, typedAt, marked }
+// `id` is the question's number and `key` the one the Docs page knows it by, `rec` the choice it recommended, `says` the picked choice in words, `back` marks a note with no
 // pick, which asks for another round, `live` a pick of what was live already, `who` is whose question it is for one on HQ's board, `to` is the terminal of the session that asked, and `typed` the
 // terminal it was typed in, for one that was, with `typedAt` for when, in ms, since an answer can be read
 // and written down a while after. `marked` is on one a session wrote down itself, so it isn't sure to be the person's. HQ's wait (hq-wait.sh) wakes on a new one for a session it
@@ -61,7 +61,7 @@ export const SAME_WORK_MS = 30 * 60_000;
 //
 // Something the person asked for is lines with an id like ask-12 and `asked`, when it was. The first says `ask`, where it
 // stands (ASK_STANDS), and `title`, the ask in one line as they'd say it, and later ones only what changed: those two, `said`, their
-// own words for it, `more`, what came of it, `by`, who is on it, `links`, what to open, `copy`, words to paste somewhere, `questions`, the numbers of those it waits on, or `on`, the part of Herdr it changes (changed-parts.js). `kept`
+// own words for it, `more`, what came of it, `by`, who is on it, `links`, what to open, `copy`, words to paste somewhere, `questions`, the numbers of those it waits on, `on`, the part of Herdr it changes (changed-parts.js), or `again`, the number of an older one that wasn't right after all and is asked for again here. `kept`
 // marks the whole of one, written again into a new day. `own` marks a change the person made on Home, like letting one go, which a line with
 // `back` takes back, `note` what they typed along with it, { as, words }, where `as` is "did" or "dropped", and `press` the id Herdr gave that
 // press, so one it saves again is there once. None of them is an entry of the day.
@@ -116,11 +116,12 @@ export const oneLine = (value) => {
 // A note keeps its lines, since it is read as it was written.
 function answer(said) {
   if (!said || typeof said !== "object") return null;
-  const [id, key, title, pick, says, why, doc, who, to, typed] = [
+  const [id, key, title, pick, rec, says, why, doc, who, to, typed] = [
       "id",
       "key",
       "title",
       "pick",
+      "rec",
       "says",
       "why",
       "doc",
@@ -135,6 +136,7 @@ function answer(said) {
         key,
         title,
         pick,
+        ...(rec && { rec }),
         says,
         ...(why && { why }),
         note,
@@ -187,6 +189,7 @@ const FIELDS = {
   ask: (v) => (ASK_STANDS.includes(v) ? v : ""),
   said: text,
   on: oneLine,
+  again: (v) => (v === "none" || (Number.isInteger(v) && v > 0) ? v : 0),
   copy: text,
   steps: (v) => (Array.isArray(v) && v.length ? v.map(oneLine).filter(Boolean) : null),
   did: (v) => v === true || (typeof v === "string" && Date.parse(v)) || 0,
@@ -277,7 +280,7 @@ export function summariesOf(lines, now = Date.now()) {
 // `missed` says it came back from there with something still to do.
 export const askNumber = (id) => Number(/^ask-(\d+)$/.exec(id)?.[1] ?? 0);
 // What a line that only words an ask better has. It isn't a change of the ask, so `at`, when it last changed, stays.
-const WORDING = new Set(["id", "at", "asked", "title", "said"]);
+const WORDING = new Set(["id", "at", "asked", "title", "said", "again"]);
 // `note` is what they typed along with a press on it, { as, words, at }, and stays with it until they press another.
 // `all` keeps those that were dropped. `before` is one as it stood until the person changed it themselves.
 export const asksOf = (lines, all = false) => toEnd(asksInSteps(lines, all));
@@ -300,6 +303,7 @@ export function* asksInSteps(lines, all = false) {
       stays = stands === was?.stands,
       on = line.on ?? was?.on,
       said = line.said ?? was?.said,
+      again = line.again ?? was?.again,
       at =
         was && Object.keys(line).every((name) => WORDING.has(name) || (name === "by" && line.by === was.by))
           ? was.at
@@ -329,6 +333,7 @@ export function* asksInSteps(lines, all = false) {
       went: stays && line.ask !== "needs-you" ? was.went : line.at, // Put back to them, it asks anew.
       ...(said && { said }),
       ...(on && { on }),
+      ...(again && again !== "none" && { again }),
       ...(copy && { copy }),
       ...(steps && { steps }),
       ...(did && { did }),
@@ -562,6 +567,7 @@ export const askLine = ({
   by,
   links,
   on,
+  again,
   copy,
   steps,
   did,
@@ -582,6 +588,7 @@ export const askLine = ({
   ...(by && { by }),
   ...(links.length && { links }),
   ...(on && { on }),
+  ...(again && { again }),
   ...(copy && { copy }),
   ...(steps && { steps }),
   ...(did && { did: new Date(did).toISOString() }),

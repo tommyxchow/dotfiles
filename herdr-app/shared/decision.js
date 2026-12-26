@@ -103,6 +103,7 @@ export const recorded = (asks, answers, { to = null, path = null }) =>
     const { pick, note } = answers[ask.key],
       doc = ask.path ?? path,
       option = pick && ask.options.find((o) => o.letter === pick),
+      rec = ask.options?.find((o) => o.recommended)?.letter,
       says = option && named(option),
       why = option && reasonOf(option);
     return {
@@ -110,6 +111,7 @@ export const recorded = (asks, answers, { to = null, path = null }) =>
       key: ask.key,
       title: flat(ask.title),
       ...(pick && { pick }),
+      ...(rec && { rec }),
       ...(says && { says }),
       ...(why && ended(why) !== ended(capital(says)) && { why }),
       ...(note?.trim() && { note: note.trim() }),

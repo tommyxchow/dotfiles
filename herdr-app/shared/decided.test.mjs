@@ -80,6 +80,13 @@ test("the answers go in the record word for word, each with its doc and the term
       },
     ],
   );
+  // What was recommended is there whatever was picked, and when it was sent back, since nothing else keeps it.
+  const offered = { ...tax, options: tax.options.map((one) => ({ ...one, recommended: one.letter === "b" })) },
+    rec = (said) =>
+      answersIn([
+        JSON.stringify({ id: "e1", at: "2026-12-21T09:00:00Z", answers: recorded([offered], { t: said }, {}) }),
+      ])[0].rec;
+  assert.deepEqual([rec({ pick: "a" }), rec({ pick: "b" }), rec({ note: "neither" })], ["b", "b", "b"]);
   // One that's live already says so, for the line of what you picked (picked.js).
   const kept = (pick) => recorded([{ ...tax, kept: "b" }], { t: { pick } }, {}),
     live = (answers) => answersIn([JSON.stringify({ id: "e1", at: "2026-12-21T09:00:00Z", answers })])[0].live;

@@ -27,7 +27,8 @@
 //                                 needs-you, answered and not-doing say why or what. It prints the ask's number, and
 //                                 later calls change it by that: only what's named changes, and `--link`, as many as
 //                                 you like, takes the place of the ones before. `--replaces <number>` takes an older
-//                                 ask off, for one that overtakes it. `--on <part>` names the part of Herdr it changes,
+//                                 ask off, for one that overtakes it. `--again <number>` says this is a finished one back, since it wasn't
+//                                 right after all, and `--again none` takes that back. `--on <part>` names the part of Herdr it changes,
 //                                 which gets a dot once it's live, and `--on none` takes that back. A session's own ask is by that session, and
 //                                 HQ says whose with `--by`. With nothing after `ask` it lists them.
 //                                 One that needs them takes something to press on Home: a `--link`, a `--by` to go to, or
@@ -227,7 +228,7 @@ const USES = {
   times: `activity times [YYYY-MM-DD]`,
   add: `activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>]`,
   answer: `activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]`,
-  ask: `activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--said <"their words" | ->] [--words "<better words>"] [--replaces <number>] [--on <part>] [--copy "<words to paste>"] [--step "<what to do>"]... [--question <its number>]...
+  ask: `activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--said <"their words" | ->] [--words "<better words>"] [--replaces <number>] [--again <number>] [--on <part>] [--copy "<words to paste>"] [--step "<what to do>"]... [--question <its number>]...
        activity ask <number> back`,
   summary: `activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]`,
 };
@@ -343,6 +344,7 @@ function ask(args, now = Date.now()) {
       said: { type: "string" },
       replaces: { type: "string" },
       on: { type: "string" },
+      again: { type: "string" },
       copy: { type: "string" },
       step: { type: "string", multiple: true },
       did: { type: "boolean" },
@@ -417,6 +419,8 @@ function ask(args, now = Date.now()) {
     gone = !was && letGo().find((one) => alike(one.title) === alike(title) && dayOf(one.at) === dayOf(now));
   if (gone) leaveIt(gone);
   if (old && old === was) throw new Misuse(`ask ${old.number} can't replace itself`);
+  const again = values.again === undefined || values.again === "none" ? values.again : byNumber(values.again).number;
+  if (was && again >= was.number) throw new Misuse(`ask ${was.number} comes after the one it brings back`);
   if (was && stands === undefined && !Object.keys(values).length)
     throw new Misuse(`that is ask ${was.number} already: say where it stands`);
   if (values.link?.length > ASK_LINKS_MOST)
@@ -479,6 +483,7 @@ function ask(args, now = Date.now()) {
       ...(by && { by }),
       ...(links && { links }),
       ...(values.on && { on: values.on }),
+      ...(again && { again }),
       ...(values.copy && { copy: typed(values.copy, "what to copy") }),
       ...(steps && { steps }),
       ...(values.did && {
@@ -1346,21 +1351,26 @@ function answer(args, now = Date.now()) {
   console.log(wrote.length ? `Marked ${wrote.map((ask) => ask.id).join(", ")} answered.` : "Already marked.");
 }
 
+// What shipped at the times `during` takes, with the id of the session each is from and how many things such a session ever shipped.
+export function shippedBy(lines, during) {
+  const all = entriesOf(lines).filter((entry) => entry.kind === "shipped"),
+    by = new Map(
+      lines.filter((line) => (line.closed || line.merged) && line.session).map((line) => [line.id, line.session]),
+    ),
+    sessionOf = ({ id }) => by.get(id) ?? by.get(id.slice(0, -13)), // Work pushed after a pull request merged has the commit at the end of its id.
+    its = Map.groupBy(all, sessionOf);
+  return { shipped: all.filter(({ at }) => during(at)), sessionOf, many: (session) => its.get(session)?.length ?? 0 };
+}
+
 // What shipped on a day in a few numbers, for the retro. A session's cost is one thing's only when that's all it shipped, so
 // the others are left out, and so is one with no price here, like OpenCode's.
 const DAY_STARTS = 5; // The retro's day, from 5am, so the work after midnight is in the day it began.
 const SPENT_DAYS = 3; // The day itself, and those before it that work on it can have begun on. What a session spent later is other work.
 export function dayTimes(lines, day, projectsDir, now = Date.now()) {
-  const all = entriesOf(lines).filter((entry) => entry.kind === "shipped"),
-    shipped = all.filter((entry) => dayOf(entry.at - DAY_STARTS * 3600_000) === day),
+  const { shipped, sessionOf, many } = shippedBy(lines, (at) => dayOf(at - DAY_STARTS * 3600_000) === day),
     tooks = shipped.map((entry) => entry.took).filter(Boolean);
   if (!shipped.length) return `Nothing shipped on ${day}.`;
-  const by = new Map(
-      lines.filter((line) => (line.closed || line.merged) && line.session).map((line) => [line.id, line.session]),
-    ),
-    whose = ({ id }) => by.get(id) ?? by.get(id.slice(0, -13)),
-    its = Map.groupBy(all, whose); // Work pushed after a pull request merged has the commit at the end of its id.
-  const ids = new Set(shipped.map(whose).filter((id) => id && its.get(id).length === 1)),
+  const ids = new Set(shipped.map(sessionOf).filter((id) => id && many(id) === 1)),
     end = Math.min(now, new Date(`${day}T00:00`).setHours(24 + DAY_STARTS) - 1);
   const costs = (ids.size ? spent({ projectsDir, days: SPENT_DAYS, now: end, ids }).bySession : [])
     .filter((one) => one.units && !one.unpricedTokens)

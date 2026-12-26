@@ -3049,6 +3049,37 @@ test("a newer ask takes an older one's place, and a number is never used again",
   assert.deepEqual(list(), ["2  next       A second thing", "4  next       A fourth"]);
 });
 
+test("an ask can say it's an old one back, which is no news of it, and can take that back", () => {
+  const home = temp(),
+    ask = (...args) => cli(["ask", ...args], { home }),
+    log = join(home, ".local/state/activity"),
+    all = () =>
+      asksOf(
+        linesIn([
+          readFileSync(
+            join(
+              log,
+              readdirSync(log).find((name) => name.endsWith(".jsonl")),
+            ),
+            "utf8",
+          ),
+        ]),
+      );
+  ask("The menu stays open");
+  ask("1", "live");
+  assert.equal(ask("The menu closes by itself again", "working", "--again", "1").stdout, "2\n");
+  assert.equal(all()[1].again, 1);
+  assert.equal(all()[0].stands, "live", "the old one is as it was");
+  assert.equal(asksOf(linesIn([JSON.stringify(askLine(all()[1]))]))[0].again, 1, "also on the next day");
+  ask("A third thing");
+  ask("3", "live");
+  const { at, went } = all()[2];
+  ask("3", "--again", "1");
+  assert.deepEqual([all()[2].again, all()[2].at, all()[2].went], [1, at, went]);
+  ask("3", "--again", "none");
+  assert.equal(all()[2].again, undefined);
+});
+
 test("an ask that can't be told apart, or says too little, is refused and nothing is written", () => {
   const home = temp(),
     ask = (...args) => cli(["ask", ...args], { home }),
@@ -3067,6 +3098,8 @@ test("an ask that can't be told apart, or says too little, is refused and nothin
     [["1", "live", "a", "b"], "one pair of quotes"],
     [["1", "--replaces", "1"], "can't replace itself"],
     [["New", "--replaces", "7"], "no ask is number 7"],
+    [["1", "--again", "1"], "comes after the one it brings back"],
+    [["New", "--again", "7"], "no ask is number 7"],
     [["  "], "is empty"],
     [["1", "--words", " "], "is empty"],
     [["New", "--words", "Newer"], "takes the number"],
