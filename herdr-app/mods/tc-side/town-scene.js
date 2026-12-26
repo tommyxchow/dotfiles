@@ -1,4 +1,4 @@
-// Draws the hills at the sidebar's bottom (town-strip.js) and on the card behind "48 shipped today" (shipped-card.js), and nothing else does. From
+// Draws the hills at the sidebar's bottom (town-strip.js), and nothing else does. From
 // the back to the front there's the sky, the sea with a far city on it and the coast's hills running down to it, a dark ridge with firs, the fog
 // that spills over it, bare hills with oaks and a highway along the far one, and the ground whoever is at work stands on. What makes it the Bay is
 // all in town-bay.js: the colors by the hour and the season, and how everything lies. Each thing that shipped today is an oak on the hills.

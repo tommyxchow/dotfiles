@@ -197,9 +197,7 @@ export class TownStrip {
     this.moves = new TownMoves();
     this.others = () => false; // Whether something else in the sidebar moves, set by the view.
     this.turned = (_cx) => {}; // As the pointer comes or goes, set by the view, for the fold button.
-    this.outs = {}; // The cars on the road, here and on the card.
-    this.card = () => false; // Whether the card on what shipped is open.
-    this.onCard = new Map(); // Who stands where on it.
+    this.out = null; // The cars on the road.
     this.movedAt = -Infinity;
     this.scrolled = 0;
     this.states = new Map(); // How each session stood at the last draw.
@@ -311,7 +309,7 @@ export class TownStrip {
   // The cars go on by themselves wherever the hills can be seen, also behind the window you're in.
   mayIdle() {
     return (
-      (this.form === "town" || this.card()) &&
+      this.form === "town" &&
       !isStill() &&
       window()?.visible !== false &&
       !told(FULL) &&
@@ -491,16 +489,16 @@ export class TownStrip {
       .size_full()
       .overflow_hidden()
       .child(
-        this.traffic(t, its, wide, "cars")
+        this.traffic(t, its, wide)
           .id("town-cars")
           .opacity(this.isIn || this.under ? 1 : 0)
           .transition("opacity", COMES),
       );
   }
-  traffic(t, its, wide, name, there) {
-    const at = this.moves.seenBy(name, t, STEP, { by: "road", there });
-    this.outs[name] = carsOut(its, at, this.outs[name], Date.now());
-    return layer(its, carsOf(its, at, { out: this.outs[name], lived: this.moves.lived }), wide);
+  traffic(t, its, wide) {
+    const at = this.moves.seenBy("cars", t, STEP, { by: "road" });
+    this.out = carsOut(its, at, this.out, Date.now());
+    return layer(its, carsOf(its, at, { out: this.out, lived: this.moves.lived }), wide);
   }
   // Whoever stands there, as a picture alone.
   crew(t, wide) {
@@ -511,7 +509,7 @@ export class TownStrip {
       .overflow_hidden()
       .children(this.standing().flatMap((pet) => this.stands(t, pet, this.spot(pet, wide), this.moves.on ? at : null)));
   }
-  stands(t, pet, { left, up, across, pose, late }, at, id = "town-crew") {
+  stands(t, pet, { left, up, across, pose, late }, at) {
     return [
       // What keeps it on the ground.
       div()
@@ -524,23 +522,11 @@ export class TownStrip {
         .opacity(isDark(t) ? 0.34 : 0.2),
       // At rest a tool is on its work, wherever the clock stopped.
       div()
-        .id(`${id}-${pet.address}`)
+        .id(`town-crew-${pet.address}`)
         .absolute()
         .left(left)
         .bottom(up - airOf(pet))
         .child(figure(t, pet, pose, pose.does === "works" ? beatOf(pose.tool, at, late) : null)),
-    ];
-  }
-  // The same on the card's hills for whoever of `pets` is at work now, with the cars, while the card is `there()`.
-  onCardAs(t, its, wide, pets, there) {
-    this.card = there;
-    const now = pets.filter(({ state }) => state === "working");
-    this.onCard = placesOf(this.onCard, now, placesIn(wide));
-    return [
-      this.traffic(t, its, wide, "card", there),
-      ...now
-        .filter(({ address }) => this.onCard.has(address))
-        .flatMap((pet) => this.stands(t, pet, this.spot(pet, wide, this.onCard), null, "card-crew")),
     ];
   }
   // Folds the hills away. It's there only while the pointer is on them, or the keyboard is on its stop, up in the sky and so over nobody.
@@ -579,11 +565,11 @@ export class TownStrip {
     );
   }
   // Where one stands, in px: its middle `x`, its `left`, how far `up`, and how much it takes `across` with what it works on.
-  spot(pet, wide, places = this.places) {
+  spot(pet, wide) {
     const pose = poseOf(pet),
       size = sizeOf(pet),
       across = Math.max(size, wideOf(pose)),
-      place = places.get(pet.address),
+      place = this.places.get(pet.address),
       step = (wide - 2 * EDGE) / placesIn(wide),
       // By its own body, so it stays where it is as it starts and ends. What it works on stands to its right.
       left = CELL * Math.round((EDGE + step * (place + 0.5) - ROOM / 2) / CELL + ASIDE[place]),
