@@ -8,9 +8,10 @@ import { openPng } from "../mods/tc-docs/png.mjs";
 import { COVERS, LIGHTS, TALL, WIDE, strengthAt } from "./light-colors.js";
 
 const { theme } = await import("herdr"),
-  { LOOKS, contrast, dress, mix } = await import("./look.js"),
-  { LIGHT, brightLine, lineColor, litCorner, onLight, sayLight, windowLight } = await import("./window-light.js"),
+  { LOOKS, contrast, dress, lookOf, mix, seenOver } = await import("./look.js"),
+  { LIGHT, litCorner, onLight, sayLight, windowLight } = await import("./window-light.js"),
   { ROUND, sidePanel } = await import("./frame.js"),
+  { capsule } = await import("./nav-button.js"),
   { div } = await import("gpui-kit"),
   { hear } = await import("./tell.js");
 
@@ -37,11 +38,6 @@ const behind = (t, name, stands, x, y) => {
 };
 const inPanel = (t, name, stands, x, y) => mix(behind(t, name, stands, x, y), t.chrome, cover(y - 8)),
   inBox = (t) => LOOKS.approved(t).cap;
-
-const inPanelAtTop = (t, name, stands) => {
-  const [color, strong] = LIGHTS[stands][name];
-  return mix(mix(t.chrome, color, strengthAt(240, 0, strong)), t.chrome, COVERS[0][1]);
-};
 
 test("whoever draws some of the light hears of it at once as it changes, and only then", async () => {
   const heard = [],
@@ -133,32 +129,6 @@ test("with gaps the folded sidebar's icons and counts read well with the light b
   }
 });
 
-test("the bright line is about as easy to see in red and in green, and at rest there is none", () => {
-  const LIT = STANDS.filter((stands) => stands !== "calm");
-  assert.equal(brightLine(ours("dark"), { from: 0, to: 480, y: 8, ground: ours("dark").canvas }, "calm"), null);
-  for (const [name, least] of [
-    ["dark", 4],
-    ["light", 3],
-  ]) {
-    const t = ours(name);
-    for (const stands of LIT) {
-      for (const [gaps, back, spot] of [
-        ["gaps", behind(t, name, stands, 240, 8), { y: 8, ground: t.canvas }],
-        ["no gaps", inPanelAtTop(t, name, stands), { y: 0, ground: t.chrome, covers: COVERS[0][1] }],
-      ]) {
-        const drawn = findAll(brightLine(t, { from: 0, to: 480, ...spot }, stands), (n) => n.kind === "paint_path"),
-          line = lineColor(t, stands, back),
-          ratio = contrast(line, back);
-        assert.ok(ratio >= least && ratio < least * 1.2, `${stands} in ${name}, ${gaps}: ${ratio.toFixed(2)}`);
-        assert.ok(
-          drawn.some(({ arg }) => arg.stops[0].color.startsWith(line)),
-          `${stands} in ${name}, ${gaps}: that's the one that is drawn`,
-        );
-      }
-    }
-  }
-});
-
 test("one of the three shows, whole and at once, and all are there before they're needed", () => {
   const t = dress(theme());
   for (const stands of [...STANDS, null]) {
@@ -178,14 +148,46 @@ test("the pieces of the light meet on whole pixels however large the screen or t
   for (const zoom of [1, 1.1, 1.2, 1.5]) {
     host.reset({ settings: { zoom } });
     sayLight("needs");
-    const line = brightLine(t, { from: 8, to: 472, y: 8, ground: t.canvas, round: 16 }, "needs"),
-      panel = sidePanel(t, { y: 54, width: 480 }, div());
-    for (const scale of [1, 1.2, 1.25, 1.5, 1.75, 2, 2.25]) {
-      for (const piece of findAll(line, (n) => style(n, "h") === 1 && style(n, "left") !== undefined).slice(1))
-        whole(style(piece, "left"), scale * zoom);
+    const panel = sidePanel(t, { y: 54, width: 480 }, div());
+    for (const scale of [1, 1.2, 1.25, 1.5, 1.75, 2, 2.25])
       for (const slice of findAll(panel, (n) => style(n, "overflow_hidden") !== undefined && style(n, "top") > 0))
         whole(style(slice, "top") + 54, scale * zoom);
-    }
+  }
+  host.reset();
+});
+
+// A see-through line darker than both sides reads as an outline drawn on, in the light and out of it.
+test("in light the line around a raised box isn't darker than the frame it's over", () => {
+  const t = ours("light"),
+    line = seenOver(t.canvas, LOOKS.approved(t).capLine);
+  assert.ok(contrast(line, "#000000") >= contrast(t.canvas, "#000000"), line);
+});
+
+// Tommy, 12/26: "when the lighting shows up and does it on the edges, it feels too fake". So nothing is drawn for it: the light shows through the line.
+test("a raised box's fill ends inside its line, so the light behind is the line's color", () => {
+  host.reset({ layoutOptions: { pane_gaps: true } });
+  for (const name of THEMES) {
+    const t = ours(name),
+      box = capsule(t, 0, 200),
+      fills = findAll(box, (n) => style(n, "bg") === lookOf(t).cap);
+    assert.equal(LOOKS.approved(t).capLine.length, 9, "it's see-through");
+    assert.equal(style(box, "bg"), undefined);
+    assert.deepEqual([fills.length, style(fills[0], "rounded")], [1, style(box, "rounded") - 1]);
+  }
+  // In dark the same for the sidebar's panel, of which each slice draws the part it shows. In light its line needs the panel under it.
+  const { paint_path } = globalThis.window;
+  for (const [name, from] of [
+    ["dark", 1],
+    ["light", 0],
+  ]) {
+    const starts = { line: new Set(), fill: new Set() };
+    globalThis.window.paint_path = (path, fill) => {
+      starts[typeof fill === "string" ? "line" : "fill"].add(path.calls[0][1][1]);
+      return paint_path(path, fill);
+    };
+    sidePanel(ours(name), { y: 0, width: 481 + from }, div());
+    globalThis.window.paint_path = paint_path;
+    assert.deepEqual(starts, { line: new Set([0]), fill: new Set([from]) }, name);
   }
   host.reset();
 });
@@ -246,46 +248,6 @@ test("the sidebar's panel, the panes beside it and a picture over one start and 
     corners.some(([x, y]) => x === ROUND && y === 0),
     corners.join(" "),
   );
-  host.reset();
-});
-
-test("the bright line runs along a box in pieces that meet, and isn't there before the light is", () => {
-  const t = ours("dark"),
-    draw = (stands) => brightLine(t, { from: 8, to: 472, y: 8, ground: t.canvas, round: 16 }, stands);
-  assert.equal(draw(null), null);
-  const ends = findAll(draw("needs"), (n) => style(n, "h") === 1 && style(n, "left") !== undefined)
-    .slice(1) // The first is the whole of it.
-    .map((n) => [style(n, "left"), style(n, "left") + style(n, "w")]);
-  assert.ok(ends.length > 4);
-  assert.deepEqual([ends[0][0], ends.at(-1)[1]], [0, 464]);
-  ends.slice(1).forEach(([from], i) => assert.equal(from, ends[i][1]));
-});
-
-test("a small box's line starts past its bend and is as bright as can be over its middle", () => {
-  const t = ours("dark");
-  for (const zoom of [0.5, 0.8, 1, 1.2, 1.5])
-    for (const wide of [56, 60, 64, 68, 110]) {
-      host.reset({ settings: { zoom } });
-      const line = brightLine(t, { from: 408, to: 408 + wide, y: 8, ground: t.canvas, round: 19 }, "needs");
-      if (!line) {
-        assert.ok(zoom < 1, `none ${wide} wide at ${zoom}`);
-        continue;
-      }
-      // Each piece as where it is and how strong, by its gradient.
-      const pieces = findAll(line, (n) => style(n, "h") === 1 && style(n, "left") !== undefined)
-          .slice(1)
-          .map((n) => {
-            const [a, b] = findAll(n, (one) => one.kind === "paint_path")[0].arg.stops,
-              strong = ({ color }) => parseInt(color.slice(7), 16),
-              place = ({ position }) => style(n, "left") + style(n, "w") * position;
-            return [place(a), strong(a), place(b), strong(b)];
-          }),
-        most = Math.max(...pieces.flatMap(([, one, , other]) => [one, other]));
-      assert.ok(pieces[0][0] > 12 && pieces[0][1] === 0 && pieces.at(-1)[2] < wide - 12 && pieces.at(-1)[3] === 0);
-      const full = pieces.filter(([, one]) => one === most).map(([at]) => at),
-        middle = (Math.min(...full) + Math.max(...full)) / 2;
-      assert.ok(Math.abs(middle - wide / 2) <= 12, `${middle} of ${wide} at ${zoom}`);
-    }
   host.reset();
 });
 

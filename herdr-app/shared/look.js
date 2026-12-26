@@ -166,9 +166,10 @@ const approved = (t) => {
     // shadow. What lies flat never has it.
     line: `${tint}2e`,
     rim: `${tint}${dark ? "3a" : "2e"}`,
-    // The capsule the tabs lie in, which floats in the frame, and its edge.
+    // The capsule the tabs lie in, which floats in the frame, and its edge. The window's light shows through that, under some of its own shadow.
+    // A dark line there would be darker than either side, so in light it's white.
     cap: dark ? mix(t.chrome, tint, 0.045) : "#ffffff",
-    capLine: `${tint}${dark ? "21" : "1f"}`,
+    capLine: dark ? `${tint}21` : "#ffffff66",
     // Around the sidebar's panel, which is told from the frame by its shade first.
     panelLine: `${tint}${dark ? "17" : "14"}`,
     rule: step(dark ? 0.2 : 0.22),

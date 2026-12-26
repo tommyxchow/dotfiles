@@ -13,7 +13,7 @@ import { floats, insideOf, panesAt } from "./sidebar.js";
 import { sidebarGrip } from "./sidebar-grip.js";
 import { apart } from "./gaps.js";
 import { at as part, box, down, solid } from "./shapes.js";
-import { brightLine, meets, windowLight } from "./window-light.js";
+import { meets, windowLight } from "./window-light.js";
 import { windowTall } from "./motion.js";
 
 export { FRAME, ROUND, floats, insideOf };
@@ -34,8 +34,11 @@ export function sidePanel(t, { y, width, narrow }, el) {
     over = free ? panesAt() : 0, // Level with the panes beside it. Over it are the page buttons, in the frame as the tabs are (tc-side/top.js).
     high = windowTall() - over - edge,
     wide = width - 2 * edge,
-    it = box(0, 0, wide, high, free ? ROUND : 0),
-    slice = (from, to, fill, ring = 0) =>
+    whole = box(0, 0, wide, high, free ? ROUND : 0),
+    // In dark it ends inside its line, which is see-through, so that's as red as the light is right there. In light the line needs the panel under it:
+    // over the frame a dark one is darker than both sides, and a white one is lost at rest.
+    inside = free && isDark(t) ? box(1, 1, wide - 2, high - 2, ROUND - 1) : whole,
+    slice = (from, to, it, fill, ring = 0) =>
       div()
         .absolute()
         .top(over + from - y)
@@ -66,13 +69,8 @@ export function sidePanel(t, { y, width, narrow }, el) {
       .children(
         steps.slice(1).map(([to, more], i) => {
           const [from, some] = steps[i];
-          return slice(from, to, down(part(t.chrome, some), part(t.chrome, more), from / high, to / high));
+          return slice(from, to, inside, down(part(t.chrome, some), part(t.chrome, more), from / high, to / high));
         }),
-      )
-      .children(
-        [y || free ? null : brightLine(t, { from: 0, to: width, ground: t.chrome, covers: COVERS[0][1] })].filter(
-          Boolean,
-        ),
       )
       .child(
         div()
@@ -81,7 +79,7 @@ export function sidePanel(t, { y, width, narrow }, el) {
           .child(el),
       )
       // Over what's in it, where a list's fade would cut it.
-      .when(free, (e) => e.child(slice(0, high, lookOf(t).panelLine, 1)))
+      .when(free, (e) => e.child(slice(0, high, whole, lookOf(t).panelLine, 1)))
       .children([sidebarGrip(width, Math.max(0, over - y), free)].filter(Boolean))
   );
 }

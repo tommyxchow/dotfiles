@@ -396,8 +396,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Everything filled along the window's top is as tall and as high**: the page you're on, the open tab, Files and Changes (`buttonTall`).
 - **Herdr says how tall a block is with no gaps**, whatever Pane gaps makes of it, so where something starts in the window comes from `panesAt` and
   `listsAt` in `shared/sidebar.js`, never from a block's own `size`.
-- **The bright line** along the top of the panel and of the tabs is the one crisp edge the light has (`brightLine`). It's there in red and green, and at rest there's none, since a shine with no light to cause it looks fake. Its color is worked out from what's behind it, so it's as easy to see in red
-  and green, in every theme: about 4 to 1 in dark and 3 to 1 in light. Nothing else in the window has a lit edge, or it stops being the light's.
+- **Nothing is drawn on an edge for the light.** A box's line is see-through and its fill ends inside it (`capsule`, and `inside` in `sidePanel`), so the line is as red as the light is right there, round the corners too, and
+  goes out along with it. In light a box's line is white, since a dark one was darker than either side of it, and the panel's keeps the fill under it, since at rest a white one is lost there. A line drawn on top, worked out to stand out from what's behind it, looked fake however it was tuned (Tommy, 12/26).
 - **A pane is a card with no outline**, since its shade tells it from the frame, and the ones you aren't in are a quarter fainter: `VEIL` in `make-layout.mjs`, and the same number in `shared/page-bar.js` for the row
   over a page, which Herdr doesn't fade. `pane_edge` in a theme is the page's own color, but for one so black that its frame can't be darker, where it's a hairline.
 - **To have something small change brightness for as long as it likes, turn a wheel behind a slot**: an svg whose strength goes up and down around it, seen through a box a few px tall, never looks like it turns, and `spin` is the only motion

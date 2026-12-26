@@ -10,15 +10,9 @@ export const WIDE = 1480,
 // one is near the red and a cool one near the green, and then it would seem to say something.
 // Each light's color, and how strong it is at its middle.
 export const LIGHTS = {
-  needs: { dark: ["#d9444a", 0.46], light: ["#e2585c", 0.4] },
-  settled: { dark: ["#58b161", 0.32], light: ["#4aa64f", 0.36] },
+  needs: { dark: ["#d9444a", 0.4], light: ["#e2585c", 0.34] },
+  settled: { dark: ["#58b161", 0.28], light: ["#4aa64f", 0.31] },
   calm: { dark: ["#fff3dc", 0.09], light: ["#fffaf0", 0.7] },
-};
-// Where a bright line's color goes until it's clear enough against what's behind it: lighter in dark, and in light deeper but as strong a color, since
-// one that only got darker looked like dirt.
-export const LINES = {
-  dark: { needs: "#ffffff", settled: "#ffffff" },
-  light: { needs: "#c00018", settled: "#006e20" },
 };
 // How much of it is left so far from its middle, from 0 to 1.
 export const left = (far) => (far >= 1 ? 0 : (1 - far) ** 1.8);

@@ -94,7 +94,7 @@ import { SIDEBAR, findNode, lightsRoom, rememberWidth, toggleSidebar } from "./s
 import { needsTint, rowMark } from "./shared/work-states.js";
 import { FRAME } from "./shared/frame.js";
 import { COVERS } from "./shared/light-colors.js";
-import { LIGHT, brightLine, shadeOver, windowLight } from "./shared/window-light.js";
+import { LIGHT, shadeOver, windowLight } from "./shared/window-light.js";
 import { at as part } from "./shared/shapes.js";
 
 const TAB_HEIGHT = 36; // Even, or its name is half a pixel off the ones beside it.
@@ -1005,24 +1005,6 @@ export default class Tabs extends View {
             .children(this.corner && !sidebar?.hidden ? [this.corner] : [])
             .pb(FRAME + (CAP - TAB_HEIGHT) / 2)
             .when(Boolean(shown.length), (e) => e.child(capsule(t, left, capWide).top(FRAME))),
-        )
-        .children(
-          [
-            shown.length &&
-              brightLine(
-                t,
-                apart()
-                  ? {
-                      from: from + left,
-                      to: from + left + capWide,
-                      x: from,
-                      y: FRAME,
-                      ground: t.canvas,
-                      round: CAP / 2,
-                    }
-                  : { from, to: from + rowWidth, x: from, ground: t.chrome, covers: COVERS[0][1] },
-              ),
-          ].filter(Boolean),
         )
         .when(!apart(), (el) =>
           el.child(div().id("sheet-top-line").absolute().left(0).right(0).bottom(0).h(1).bg(t.border)),
