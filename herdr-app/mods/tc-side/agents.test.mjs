@@ -462,24 +462,27 @@ test("a crowded row keeps room for its name: the project goes, and the machine m
   });
 });
 
-test("a helper that needs you is said whole before its steps are drawn beside it", async () => {
+test("what went wrong is said whole before the steps are drawn beside it, and what needs you is its steps alone", async () => {
   const kid = "kid";
-  reset({ agents: [], terminals: [{ address: kid, state: "live", parent: "t1", status: "blocked" }], spaces: [] });
+  reset({ agents: [], terminals: [{ address: kid, state: "live", parent: "t1", status: "working" }], spaces: [] });
   const { AgentList } = await loadMod("tc-side/agents.js"),
     { STEPS } = await loadMod("../shared/steps.js"),
     list = new AgentList(context().cx, false);
   list.work = { of: () => ({ steps: STEPS.map((step, i) => ({ ...step, at: i ? "ahead" : "now" })) }), look() {} };
-  list.says = () => "Allow the migration?";
+  list.says = () => "The migration failed";
   list.width = 340;
-  const steps = (room) => Boolean(find(list.status(theme(), { address: kid }, "blocked", { room }), `steps-${kid}`));
-  assert.deepEqual([steps(220), steps(229)], [false, false], "with 130 for the steps there isn't room for both");
+  const steps = (status, room) =>
+    Boolean(find(list.status(theme(), { address: kid }, status, { room }), `steps-${kid}`));
+  assert.deepEqual([steps("wrong", 220), steps("wrong", 229)], [false, false], "there isn't room for both");
+  assert.equal(steps("blocked", 220), true);
   const line = (status, room = 220) =>
     text(list.status(theme(), { address: kid }, status, { room, machine: "studio-mac" }));
-  assert.equal(line("blocked"), "Allow the migration? · studio-mac", "the question comes first");
-  assert.equal(line("working"), "studio-mac · Allow the migration?");
+  assert.equal(line("wrong"), "The migration failed · studio-mac", "what went wrong comes first");
+  assert.equal(line("blocked"), "studio-mac", "the Inbox has the question");
+  assert.equal(line("working"), "studio-mac · The migration failed");
   assert.equal(
     line("working", 420),
-    "studio-macAllow the migration?",
+    "studio-macThe migration failed",
     "with room, what it does now has a fill of its own",
   );
   const name = () =>

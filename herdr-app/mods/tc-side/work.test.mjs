@@ -930,11 +930,16 @@ test("a session at rest that a question is open for needs you, whatever its comm
       folders: { nav: folder },
       shared: { "tc.yours": yours },
     });
-    assert.deepEqual([text(row(NEEDS)), row(REST), text(row("says-nav"))], ["Needs you1", null, "Type yes here"]);
+    assert.deepEqual([text(row(NEEDS)), row(REST), row("says-nav")], ["Needs you1", null, null]);
   }
   const at = async (state) => {
     const { row, side } = await sidebar({ workers: [state], shared: { "tc.yours": yours } });
-    return [Boolean(row(NEEDS)), text(row("says-nav")), side.agents.tabMarks(), side.agents.stopped().length];
+    return [
+      Boolean(row(NEEDS)),
+      row("says-nav") && text(row("says-nav")),
+      side.agents.tabMarks(),
+      side.agents.stopped().length,
+    ];
   };
   assert.deepEqual(await at(worker("nav", { status: "working", report: { msg: "Fixing it" } })), [
     false,
@@ -943,13 +948,27 @@ test("a session at rest that a question is open for needs you, whatever its comm
     0,
   ]);
   const asked = await at(worker("nav", { status: "blocked", report: { msg: "Run this?" } }));
-  assert.deepEqual([asked[1], asked[3]], ["Run this?", 1], "a prompt of its own says itself");
-  const { row, side } = await sidebar({ workers: [rested("nav")], shared: { "tc.yours": yours } });
+  assert.deepEqual([asked[1], asked[3]], [null, 1], "the Inbox has a prompt of its own");
+  const { row, side, restOn } = await sidebar({ workers: [rested("nav")], shared: { "tc.yours": yours } });
   assert.equal(side.agents.stopped().length, 0, "the Inbox has the question, so the session isn't there too");
   assert.equal(side.agentsSays(true).needs, 1);
   assert.equal(side.agents.forHome().find(({ address }) => address === "nav").says, "Type yes here");
+  assert.match(text(restOn("agent-nav")), /Type yes here/, "and so does its card");
   host.state.shared["tc.yours"] = {};
   assert.deepEqual([row(NEEDS), text(row(REST))], [null, "Nothing new1"]);
+});
+
+test("one that needs you keeps no empty line where its words were, as one at work with none does for a moment", async () => {
+  const { side, row } = await sidebar({
+      workers: [worker("nav", { status: "working", report: { msg: "Fixing it" } })],
+    }),
+    empty = (status) => {
+      host.state.terminals.find(({ address }) => address === "nav").status = status;
+      return findAll(row("agent-nav"), (n) => style(n, "h") === 18 && !text(n)).length;
+    };
+  assert.ok(text(row("agent-nav")).includes("Fixing it"));
+  side.agents.status = () => null;
+  assert.deepEqual([empty("working"), empty("blocked")], [1, 0]);
 });
 
 test("a session at rest says why it's still here before its last words", async () => {

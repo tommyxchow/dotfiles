@@ -7,10 +7,11 @@
 //   six the whole setup uses (shared/work-states.js), in place of Herdr's dot, bang and words. On hover the
 //   pin comes in beside it, in a slot kept for it, so the name doesn't move. Resting on a row opens its card (shared/agent-card.js), which has the rest: the task, its
 //   steps, who has it, its last words, how long and how full (Herdr prints the age, and has a tooltip).
-// - The line under the name says what the agent reports it's doing, or last did, red when it waits on you and
-//   orange when its work went wrong; "Reworking question 20" while it reworks a question; with no report, where it runs (a
+// - The line under the name says what the agent reports it's doing, or last did, orange when its work went wrong;
+//   "Reworking question 20" while it reworks a question; with no report, where it runs (a
 //   named tab, the space when no space header is above, or a paneless worker's branch and uncommitted lines,
 //   since it has no space row of its own); and failing those, the model and effort, like "Fable · medium".
+//   One that waits on you says nothing of what it asks, since the Inbox and its card do.
 //   The five steps its work goes through sit at its end (shared/steps-view.js, work.js).
 // - HQ (`tc.agent=hq`) leads the list with no pin, and by priority the sessions it started have rows of their own,
 //   grouped by state like the rest (Herdr nests them under it). Its row is like any other, with what shipped today where
@@ -678,6 +679,11 @@ export class AgentList {
       : says;
   }
 
+  // The same in a list. What one that needs you asks is in the Inbox and on its card, so its row has the red mark and its step alone.
+  rowSays(k, status) {
+    return status === "blocked" ? null : this.says(k, status);
+  }
+
   // How it stands, at the end of its name's line: in words where there's room, else its mark alone. One at rest that no
   // step is known of has neither, so a list of them stays quiet and the name has the line.
   stands(t, k, status, { ring = true } = {}) {
@@ -783,7 +789,7 @@ export class AgentList {
   }
 
   // The line under the name: what the agent says it's doing, or last said, or what went wrong; failing that
-  // where it runs, and failing both, its model and effort. The five steps sit at its end, while its work is known.
+  // where it runs, and failing both, its model and effort, but for one that needs you. The five steps sit at its end, while its work is known.
   // Null with nothing to say, so the row is its name line alone. `room`: how wide it is, and `end`, as { el, px }, what goes in the steps' place on a row with none.
   // `ring` false leaves out the light on its steps, which `lightOver` draws.
   // `machine` is the one it's on, where the name's line has no room for it.
@@ -822,18 +828,17 @@ export class AgentList {
       where && div().min_w(0).truncate().child(where),
     ].filter(Boolean);
     const can = leave && leaveWords(leave, room - (end ? end.px + GAP : 0), TEXT),
-      yours = this.waitsOnYou(k, status),
       left = status === "idle" ? this.unfinished(k) : null, // Why it's still here.
-      own = [left, this.says(k, status)].filter(Boolean),
-      asks = ASKS.has(status), // Then the machine's name is what's cut.
+      own = [left, this.rowSays(k, status)].filter(Boolean),
+      isWrong = status === "wrong", // Then the machine's name is what's cut.
       says = can
         ? `${can.lead} ${can.rest}`
-        : (own.length || task ? (asks ? [task, ...own, machine] : [task, machine, ...own]) : [])
+        : (own.length || task ? (isWrong ? [task, ...own, machine] : [task, machine, ...own]) : [])
             .filter(Boolean)
             .join(" · ") || null,
-      model = !says && !place.length ? modelLine(k) : null;
-    // On a narrow sidebar what needs you or went wrong is said whole before anything is drawn beside it, `px` wide.
-    const fits = (px) => room >= STEPS_BESIDE_PX || !asks || !says || textPx(says, TEXT) <= room - px - GAP;
+      model = !says && !place.length && status !== "blocked" ? modelLine(k) : null;
+    // On a narrow sidebar what went wrong is said whole before anything is drawn beside it, `px` wide.
+    const fits = (px) => room >= STEPS_BESIDE_PX || !isWrong || !says || textPx(says, TEXT) <= room - px - GAP;
     const wide = this.columnPx() || ROW_PX,
       steps =
         work.steps && room >= STEPS_FROM_PX && fits(wide)
@@ -849,11 +854,7 @@ export class AgentList {
       px = steps ? (steps === end?.el ? end.px : wide) + GAP : 0,
       // What's going on right now stands apart from what was last said, but never by cutting the name before it.
       live =
-        status === "working" &&
-        !can &&
-        !yours &&
-        own.length > 0 &&
-        (!whose || textPx(whose, TEXT) + 5 + CHIP_LEAST <= room - px);
+        status === "working" && !can && own.length > 0 && (!whose || textPx(whose, TEXT) + 5 + CHIP_LEAST <= room - px);
     return h_flex()
       .id(`status-${id}`)
       .flex_none()
@@ -884,12 +885,6 @@ export class AgentList {
                       .id(`says-${id}`)
                       .min_w(0)
                       .truncate()
-                      .when(Boolean(yours?.question || yours?.path), (el) =>
-                        el.map(lightsWords(t, `says-${id}`, { inside: true })).on_click((_e, cx) => {
-                          cx.stop_propagation();
-                          this.answer(cx, yours);
-                        }),
-                      )
                       .when(live, (el) => el.flex_none())
                       .child(live ? whose : words),
                     live && nowChip(t, own.join(" · "), !whose).id(`${whose ? "now" : "says"}-${id}`),
@@ -984,7 +979,7 @@ export class AgentList {
         )
         .when(left > 0, (el) => el.child(leftOver(t, left))),
       body: everyone.slice(0, GROUP_MOST).map(({ k, address, program, status, name, left }) => {
-        const says = [left, this.says(k, status)].filter(Boolean).join(" · "),
+        const says = [left, this.rowSays(k, status)].filter(Boolean).join(" · "),
           work = this.work?.of(k) ?? {},
           state = this.marked(k, status);
         return h_flex()
@@ -1304,7 +1299,7 @@ export class AgentList {
       [a.status, a.focused, a.pinned, a.pane, a.program, a.space_name, a.tab_name, detail, tab, byPriority],
       [this.width, machineOf(a.address), projectOf(a), this.usual, isMany(), whoIs(a.address), isNameFirst()],
       [state, steps, wrong, times, this.quiet(k, state)],
-      [k?.parent && this.git[k.cwd], this.waitsOnYou(k, a.status), this.says(k, a.status), modelLine(k)],
+      [k?.parent && this.git[k.cwd], this.rowSays(k, a.status), modelLine(k)],
       a.status === "idle" && this.unfinished(k),
     ]);
   }
@@ -1351,7 +1346,7 @@ export class AgentList {
       ring,
     });
     // By space rows are as tall as what they say.
-    const lined = byPriority && a.status !== "idle" && this.lined.has(a.address);
+    const lined = byPriority && !["idle", "blocked"].includes(a.status) && this.lined.has(a.address);
     if (status) this.lined.add(a.address);
     const under = lead ? this.holding(t, room) : null,
       inWords = !lead && this.columnPx();
