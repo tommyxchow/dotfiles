@@ -1,10 +1,10 @@
-// How long each agent has been on its step, and how long that step usually takes, for the card that opens on it: "Review for 6m,
-// usually 10 to 30m". Only the time it was at work counts, so a wait for you or for a review on GitHub isn't in it, and its
+// Which step each agent is at, since when, for how long, and how long that step usually takes, for the card that opens on it: "Review since
+// 7:40am, at work for 6m, usually 10 to 30m". Its row has only the step's mark, so the card is where these are. Only the time it was at work counts, so a wait for you or for a review on GitHub isn't in it, and its
 // card's head says that one. There's no guess at when the whole job ends: tried on 38 past jobs from halfway through each, a range
 // learned from the ones before it was right for 5 of 19.
 
 import { STEPS } from "./shared/steps.js";
-import { duration } from "./shared/format.js";
+import { clock, day, duration } from "./shared/format.js";
 
 // How many minutes the last ones took, from the sessions of 12/21 to 12/23, oldest first. Each new one takes the oldest's place.
 // Too few were ever at the other steps to say what's usual there yet.
@@ -47,11 +47,17 @@ export function usualOf(past = []) {
   return { low, high: Math.max(high, low + 5) };
 }
 
-// How long it's been, in words, next to what's usual, or null under a minute.
-export function howLong(step, ms, past) {
-  if (!NAME.has(step) || ms < MINUTE) return null;
+// Since when, the clock for half a day, past midnight too, and then the day.
+const CLOCK_MS = 12 * 60 * MINUTE;
+const from = (at, now) => (now - at < CLOCK_MS ? clock(at) : day(at, { now, within: true }));
+// The step, since when (`began`) and how long it's been, in words, next to what's usual. `ms` is left out for one that's at rest, and under a minute.
+// Null with neither known.
+export function howLong(step, ms, past, began = null, now = Date.now()) {
+  if (!NAME.has(step)) return null;
+  const since = began && `${NAME.get(step)} since ${from(began, now)}`;
+  if (ms === null || ms < MINUTE) return since;
   const usual = usualOf(past),
-    so = `${NAME.get(step)} for ${duration(ms)}`;
+    so = since ? `${since}, at work for ${duration(ms)}` : `${NAME.get(step)} for ${duration(ms)}`;
   if (!usual) return so;
   const { low, high } = usual,
     most = duration(high * MINUTE);
@@ -137,8 +143,11 @@ export class StepTimes {
     const its = this.on.get(address);
     return its?.known && step && its.step === step ? (its.began ?? null) : null;
   }
-  says(address, step, now = Date.now()) {
+  // `rests` is one whose turn is over, whose time at work is no news.
+  says(address, step, now = Date.now(), rests = false) {
     const its = this.on.get(address);
-    return its?.known && step && its.step === step ? howLong(step, this.spent(its, now), this.past[step]) : null;
+    return its?.known && step && its.step === step
+      ? howLong(step, rests ? null : this.spent(its, now), this.past[step], its.began, now)
+      : null;
   }
 }

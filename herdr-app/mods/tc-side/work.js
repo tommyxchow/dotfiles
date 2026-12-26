@@ -327,7 +327,7 @@ export class Work {
     return begun() !== was;
   }
   timeOn(k, steps) {
-    return steps && LIVE.has(k.status) ? this.times.says(k.address, stepAt(steps)) : null;
+    return steps ? this.times.says(k.address, stepAt(steps), Date.now(), !LIVE.has(k.status)) : null;
   }
 
   // When it came to the step it's at, or null where that isn't known.
