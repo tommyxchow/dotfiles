@@ -166,6 +166,7 @@ export class HomeSkeleton {
     this.failed = false; // Whether the last read of the log ended in an error. Another one follows.
     this.sizes = new Map();
     this.high = new Map(); // How tall each part's words are, once they've been drawn.
+    this.lifted = new Map(); // How far up each part last drawn goes, over the space before it.
     this.held = new Map(); // The room each part had as the bars came up, and what they stood for.
     this.kept = {};
   }
@@ -281,6 +282,7 @@ export class HomeSkeleton {
     const gap = hasBars ? this.gap : 0,
       all = (px) => (px > 0 ? px + gap : px),
       goes = !wait.ends || !ready ? px : el ? this.high.get(name) : 0;
+    this.lifted.set(name, gap);
     return wait
       .box(`late-${name}`, div().id(`late-${name}`).relative().w_full().flex_none().mt(-gap), all(goes))
       .when(hasBars ? !wait.ends : !ready, (e) => e.h(all(px)))
@@ -309,6 +311,10 @@ export class HomeSkeleton {
           )
           .children(px ? this.bars(t, name, ready) : []),
       );
+  }
+  // For what a part is drawn in, which has to go up in its place: a margin inside it takes nothing off the space around it.
+  lifts(name) {
+    return this.lifted.get(name) ?? 0;
   }
   // What it had as the bars came up, for as long as they're there. A size that comes meanwhile is for the next start.
   room(name, { bars }) {

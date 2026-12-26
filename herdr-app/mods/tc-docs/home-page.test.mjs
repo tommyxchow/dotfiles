@@ -98,6 +98,23 @@ test("the headline counts what waits by its kind, and says so when nothing can b
   );
 });
 
+const tookIn = (minutes, at) => ({
+  id: `went-${minutes}`,
+  at,
+  kind: "shipped",
+  title: `Took ${minutes}`,
+  more: "",
+  by: "",
+  links: [],
+  took: { asked: { at: at - minutes * 60_000, by: "ask" }, live: { at, by: "push" } },
+});
+test("what went live today is on Home with nothing asked for, as a list and as a board", async () => {
+  const noon = new Date(2026, 11, 24, 12).getTime(),
+    page = await mod({ ...shared(CLEAR, work()), now: noon, entries: [tookIn(10, noon - 1)], width: 1500 });
+  assert.match(text(page.at("section-asked")), /Finished today1/);
+  page.click("asked-as-board");
+  assert.match(text(page.at("section-asked")), /Finished today1/);
+});
 test("the line under an all clear ends with no word alone", async () => {
   const page = await mod(shared(CLEAR, work()));
   page.docs.cheer = () => "None of today's numbers are invited, and tomorrow starts in less than an hour.";

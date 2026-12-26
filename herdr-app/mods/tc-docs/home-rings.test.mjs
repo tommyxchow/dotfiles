@@ -47,6 +47,16 @@ test("each ring is counted up from the end of its part, so a card that opens ove
   ]);
 });
 
+test("a part whose loader goes up over the space before it does so as a whole, and no ring counts that space twice", () => {
+  const { rings } = page(),
+    late = div().mt(-32),
+    el = rings.over({ working: "#fc0" }, "needs", late, 32);
+  assert.deepEqual([style(el, "mt"), style(late, "mt")], [-32, 0]);
+  const cx = { timer: { after() {} } };
+  sized(el, 332, cx);
+  assert.equal(rings.tall.get("needs"), 300);
+});
+
 test("a ring's middle is where its line says, at its start or its end", () => {
   const { rings } = page(),
     drawn = findAll(rings.over({ working: "#fc0" }, "needs", div()), (el) => /^turns-/.test(el.elementId ?? ""));

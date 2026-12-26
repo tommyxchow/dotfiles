@@ -263,7 +263,8 @@ function drawn(whole, view, cx, rows = null) {
     asks = list.settled.over(kept, view.requests, (number) => t.motion.folds.has(`asked-${number}-gone`));
   list.settled.look(view.cx, folds);
   // With another list of work beside them the switch to that is here all the same.
-  if (!asks.length)
+  const unasked = landedOf(view);
+  if (!asks.length && !unasked.length)
     return view.askedAs?.other
       ? section("asked", askedHeading(t, view, {}), div().text_color(t.dim).child("Nothing you asked for yet"))
       : null;
@@ -273,7 +274,7 @@ function drawn(whole, view, cx, rows = null) {
   const hang = { left: REACH, width: at.main, right: REACH }, // So one keeps its background's sides as it folds away.
     words = at.main - MARK - GAP,
     sessions = running(),
-    groups = askedIn([...asks, ...landedOf(view)], by, at.rows.asked, list.hand).map((group) =>
+    groups = askedIn([...asks, ...unasked], by, at.rows.asked, list.hand).map((group) =>
       group.id === "needs-you" ? { ...group, name: needsName(view.needs) } : group,
     );
   tidy(list, groups);

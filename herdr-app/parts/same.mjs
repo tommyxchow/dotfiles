@@ -36,7 +36,7 @@ const PLAN = "{docs}/nav-flicker/plan.md",
 
 // Each scene: how photos.sh arranges it, a command to give then, and what to press.
 export const SCENES = {
-  home: ["open-home", "", headings("section-activity-lit", "agents-heading", "today-heading")],
+  home: ["open-home", "", headings("section-activity-lit", "agents-heading", "wrong-heading")],
   rail: ["rail-home"],
   "card-agent": ["open", "", over("agent-{nav-flicker}")],
   "card-stopped": ["open", "", over("stopped-{nav-flicker}")],
@@ -47,7 +47,7 @@ export const SCENES = {
   "card-count": ["open", "", over("hq-shipped")],
   "card-group": ["open", "", over("agent-section-status-idle")],
   question: ["open-home", "", { act: [["needs-question 41*-card", "on_click", {}]] }],
-  "card-home": ["open-home", "", over("home-{nav-flicker}")],
+  "card-home": ["open-home", "", over("crew-{nav-flicker}")],
   "menu-tab": ["open", "", asked("tab-adopt:tb:{nav-flicker}")],
   "menu-space": ["open", "", asked("space-try")],
   agents: ["page", "tc-docs.page=agents tc-docs.agents=cards"],
@@ -111,7 +111,7 @@ export const SAME = [
       ["Sidebar, in Inbox", "home", "stopped-{nav-flicker}"],
       ["Sidebar, in Agents", "home", "agent-{nav-flicker}"],
       ["Home, on top", "home", "needs-agent {nav-flicker}-card"],
-      ["Home, in Agents", "home", "agent-{nav-flicker}-card"],
+      ["Home, in Agents", "home", "crew-{nav-flicker}-face"],
       ["Agents, as cards", "agents", "agent-{nav-flicker}-card"],
       ["Agents, as steps", "steps", "work-{nav-flicker}"],
       ["Search", "search", "search-agent:{nav-flicker}"],
@@ -122,7 +122,7 @@ export const SAME = [
     "An agent at work",
     [
       ["Sidebar", "home", "agent-{export-retry}"],
-      ["Home", "home", "agent-{export-retry}-card"],
+      ["Home", "home", "crew-{export-retry}-face"],
       ["Agents, as steps", "steps", "work-{export-retry}"],
       ["Search", "search", "search-agent:{export-retry}"],
       ["Its tab", "home", "tab-adopt:tb:{export-retry}"],
@@ -164,7 +164,7 @@ export const SAME = [
       ["Sidebar, a group", "home", "agent-section-status-working"],
       ["Sidebar, Activity", "home", "section-activity"],
       ["Home", "home", "tc-docs/section-agents", 30],
-      ["Home, at the side", "home", "section-today", 30],
+      ["Home, your requests", "home", "section-asked", 30],
       ["Activity", "activity", "tc-docs/docs", 300],
       ["Search", "search", "search", 90],
       ["Agents, as steps", "steps", "section-steps", 90],
@@ -175,7 +175,6 @@ export const SAME = [
     "The five steps",
     [
       ["Sidebar", "home", "tc-side/steps-{nav-flicker}"],
-      ["Home", "home", "tc-docs/steps-{nav-flicker}"],
       ["Agents, as steps", "steps", "tc-docs/steps-{nav-flicker}"],
     ],
   ],
@@ -239,7 +238,7 @@ export const SAME = [
       ["Sidebar, Inbox", "home", "recommend-all"],
       ["Sidebar, Activity", "home", "activity-all"],
       ["Home, Agents", "home", "agents-more"],
-      ["Home, today", "home", "today-more"],
+      ["Home, Went wrong", "home", "wrong-more"],
     ],
   ],
   [
@@ -255,7 +254,7 @@ export const SAME = [
     [
       ["An agent", "card-agent", "agent-{nav-flicker}-inside"],
       ["The same one, in Inbox", "card-stopped", "stopped-{nav-flicker}-inside"],
-      ["The same one, on Home", "card-home", "home-{nav-flicker}-inside"],
+      ["The same one, on Home", "card-home", "crew-{nav-flicker}-inside"],
       ["A question", "card-question", "question-41-inside"],
       ["A doc", "card-doc", `needs-${PLAN}-inside`],
       ["Something that happened", "card-activity", "activity-p2-inside"],

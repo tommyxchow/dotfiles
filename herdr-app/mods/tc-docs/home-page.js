@@ -16,6 +16,7 @@ import { Board } from "./board-view.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
 import { stepOf } from "./home-hq.js";
+import { landedOf } from "./asked-landed.js";
 import { HomeData } from "./home-facts.js";
 import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";
@@ -107,7 +108,9 @@ const OWN = new Map([
 // the page, so no one draw may be most of it, and what the pointer lights up in one draws that one alone. Presses in them go
 // through `onPage`, since a row's own `cx` draws only the row.
 const hasAsked = (view) =>
-  (view.held.asks ?? view.requests).length + view.list.settled.it.size > 0 || Boolean(view.askedAs.other);
+  (view.held.asks ?? view.requests).length + view.list.settled.it.size > 0 ||
+  Boolean(view.askedAs.other) ||
+  landedOf(view).length > 0; // What went live unasked is under Finished today, and nowhere else on Home.
 const APART = new Map([
   [needs, () => true],
   [asked, hasAsked],
@@ -678,7 +681,7 @@ export class HomePage {
             const el = this.part(t, by, as(part), cx),
               rings = el && MEASURED.has(as(part)); // What turns on a board stands still there.
             if (rings) drawn.push(part);
-            const all = rings ? this.rings.over(t, part.name, el) : el;
+            const all = rings ? this.rings.over(t, part.name, el, this.skeleton.lifts(part.name)) : el;
             return over.includes(part) && part !== asked ? this.above(part, all) : all;
           })
           .filter(Boolean);
