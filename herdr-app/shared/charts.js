@@ -131,6 +131,8 @@ export function dayNames(t, { slots, names, pointed }) {
                 .absolute()
                 .top(5)
                 .left(left(i))
+                .w(px(i))
+                .text_center()
                 .whitespace_nowrap()
                 .text_size(SMALL)
                 .line_height("16px")
