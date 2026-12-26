@@ -25,7 +25,7 @@ import { PICTURE } from "./shared/request-links.js";
 import { linkTip } from "./shared/link-says.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
-import { afterScroll, isStill, lit } from "./shared/motion.js";
+import { afterScroll, isStill, lit, more } from "./shared/motion.js";
 import { isWeb, openOut, outArrow } from "./shared/outward.js";
 import { pieceAt, topsOf } from "./shared/page.js";
 import { down } from "./shared/stays-down.js";
@@ -294,11 +294,11 @@ function drawCard(t, card, its, { mark, each, board, view }) {
     .px(x)
     .pt(top)
     .pb(low)
-    .bg(loud && !gone ? cardOver : fill);
+    .bg(loud && !gone ? cardPress : fill); // Past what the pointer gives any other, or one under it looks like it needs you.
   return (
     gone
       ? el.id(id).rounded(box)
-      : lit(t, id, el, { radius: box, color: loud ? cardPress : cardOver, press: cardPress })
+      : lit(t, id, el, { radius: box, ...(loud ? more(t) : { color: cardOver, press: cardPress }) })
           .cursor_pointer()
           .on_click((_e, cx) => {
             press(cx);

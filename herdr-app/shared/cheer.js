@@ -232,7 +232,7 @@ export const LINES = [
     id: "nobody",
     about: "agents",
     fits: (f) => f.agents === 0,
-    says: () => "No agents are running. So this is what it sounds like.",
+    says: () => "So this is what quiet sounds like.",
   },
   // The time and the day
   {

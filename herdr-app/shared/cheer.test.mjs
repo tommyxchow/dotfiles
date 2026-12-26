@@ -231,9 +231,9 @@ test("a line that's up says what the page says: a new number at once, and it goe
   assert.equal(JSON.parse(localStorage.getItem("cheer")).since, NOON);
   // Another project is picked, and it has nothing like that.
   assert.doesNotMatch(look({ decided: 0 }), /decided/);
-  up("nobody", "No agents are running. So this is what it sounds like.");
-  assert.doesNotMatch(look({ agents: 3, working: 3 }), /No agents/);
-  up("nobody", "No agents are running. So this is what it sounds like.");
+  up("nobody", "So this is what quiet sounds like.");
+  assert.doesNotMatch(look({ agents: 3, working: 3 }), /what quiet/);
+  up("nobody", "So this is what quiet sounds like.");
   // Behind another window it takes no new one.
   assert.equal(look({ agents: 3, working: 3 }, { looking: false }), BLANK);
   assert.equal(JSON.parse(localStorage.getItem("cheer")).id, "nobody");
