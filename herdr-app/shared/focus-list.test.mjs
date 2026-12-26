@@ -539,3 +539,67 @@ test("the description without its list keeps every other line, a comment over it
   assert.equal(withoutList(`${over}${list}`.replaceAll("\n", "\r\n"), files), over.trimEnd());
   assert.equal(withoutList(over, files), over);
 });
+
+test("a list written as a table has the path of its first cell and the why of another, with no bars", () => {
+  const table = (...rows) => picked(TITLED + rows.join("\n")),
+    both = [
+      ["src/a.js", "", "the core"],
+      ["src/b.js", "", "asks it"],
+    ];
+  assert.deepEqual(
+    table(
+      "",
+      "| File | Size | Why |",
+      "|---|--:|---|",
+      "| `src/a.js` | +12 / -3 | the core |",
+      "| `src/b.js` | +1 | asks it |",
+    ),
+    both,
+  );
+  // The why's own column is the one that counts, wherever it stands.
+  assert.deepEqual(
+    table(
+      "| File | Why read it | Size |",
+      "|:--|:-:|--:|",
+      "| `src/a.js` | the core | 12 |",
+      "| `src/b.js` | asks it | 1 |",
+    ),
+    both,
+  );
+  // With no name to go by it's the last cell with words in it.
+  assert.deepEqual(table("| | | |", "|-|-|-|", "| `src/a.js` | 12 | the core |", "| `src/b.js` | asks it | 1 |"), both);
+  assert.deepEqual(
+    table("| # | File | Why |", "|-|-|-|", "| 1 | `src/a.js` | the core |", "| 2 | `src/b.js` | asks it |"),
+    both,
+  );
+  // Nothing but a path stands in that cell, so it's one without its backticks too, or as a link's words.
+  assert.deepEqual(
+    table(
+      "File | Why",
+      "--- | ---",
+      "src/a.js | the core",
+      "[src/b.js](https://github.com/o/r/blob/x/src/b.js) | asks it",
+    ),
+    both,
+  );
+  assert.deepEqual(table("| File | Why |", "|-|-|", "| `src/a.js` | one \\| two |"), [["src/a.js", "", "one | two"]]);
+  assert.deepEqual(table("| File | Why |", "|-|-|", "| `src/a.js` |"), [["src/a.js", "", ""]]);
+  assert.deepEqual(table("| File | Why |", "|-|-|", "| **Sign-in** | |", "| `src/a.js` | the core |"), [
+    ["src/a.js", "Sign-in", "the core"],
+  ]);
+  assert.equal(
+    listIn(`${TITLED}| File | Why |\n|-|-|\n| src/gone.js | went |\n| \`src/a.js\` | is |`, FILES).unmatched,
+    1,
+  );
+});
+
+test("a table's title may be the name of its first column, and what comes after the table isn't in it", () => {
+  const table = "| Read these first | Why |\n|---|---|\n| `src/a.js` | the core |\n",
+    after = "\nCan be skipped: `src/b.js`.\n\n## Testing\n| `src/b.js` | by hand |";
+  assert.deepEqual(picked(table + after), [["src/a.js", "", "the core"]]);
+  assert.equal(withoutList(`What it does.\n\n${table}${after}`, FILES), `What it does.\n\n${after.slice(1)}`);
+  const long = `| File | Why |\n|-|-|\n| ${".".repeat(100_000)} x | ${"|".repeat(20_000)}`,
+    began = performance.now();
+  assert.equal(listIn(TITLED + long, FILES).items.length, 0);
+  assert.ok(performance.now() - began < 500, "a table made to be slow isn't");
+});

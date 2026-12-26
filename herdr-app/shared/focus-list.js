@@ -1,6 +1,7 @@
 // The files a pull request's own description says to read first. Whoever opened it wrote that text, so it only ever picks among the
 // files that changed, what it says is shown as plain words, and nothing in it can make this slow: every pattern below either starts at
 // one place or stops at the next character it looks for, and files are found by halving a sorted list, never by trying each one.
+import { tablesAsLists } from "./focus-table.js";
 
 // GitHub takes 65,536 characters in a description, and an emoji is one of those but two of ours. The rest are for the screen.
 const TEXT_MOST = 131_072,
@@ -232,7 +233,7 @@ function scan(description, files) {
     entry = null,
     from = 0,
     to = Infinity;
-  for (const [at, line] of seenLines(description.slice(0, TEXT_MOST)).entries()) {
+  for (const [at, line] of tablesAsLists(seenLines(description.slice(0, TEXT_MOST))).entries()) {
     const body = line.trim(),
       wasBlank = isBlank;
     isBlank = !body;
