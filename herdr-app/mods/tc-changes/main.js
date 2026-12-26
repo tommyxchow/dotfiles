@@ -1398,7 +1398,8 @@ export default class Changes extends View {
   // All of a file, in List, at a line of it. Reader has it back where you were.
   wholeFile(path, line, cx) {
     if (!this.options.wholeFile) {
-      this.lentWhole = { target: this.location().target, isPull: this.visit()?.compare === "pull" }; // Only for this look, so it isn't saved.
+      // Only for this look, so it isn't saved.
+      this.lentWhole = { key: this.key(), target: this.location().target, isPull: this.visit()?.compare === "pull" };
       this.options = { ...this.options, wholeFile: true };
     }
     this.toList(path, line, cx);
@@ -1411,6 +1412,16 @@ export default class Changes extends View {
     this.lentWhole = null;
     this.options = { ...this.options, wholeFile: false };
     this.setView("reader", target, isPull);
+  }
+
+  // Or by going to another session or folder, which is in a view of its own.
+  leaveWhole(cx) {
+    if (!this.lentWhole) return;
+    const { key, target } = this.lentWhole,
+      stays = key === this.key();
+    if (stays && target === this.location().target) return;
+    this.giveWhole();
+    if (stays) this.refresh(cx, true); // Its files are here with all their lines, and another folder's are read anyway.
   }
 
   // List, at a file and a line of it as it is now, or as List was left.
@@ -5772,6 +5783,7 @@ export default class Changes extends View {
     this.widening.now();
     if (shared(BACK_HANDOFF)) this.takeBack(cx);
     this.followVisit(cx);
+    this.leaveWhole(cx);
     if (this.wasTyping) cx.timer.after(0, (cx) => this.typeOn(cx));
     if (this.key() !== this.context?.key) this.refresh(cx);
     else if (
