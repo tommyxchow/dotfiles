@@ -64,7 +64,7 @@ import { codeBeside, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { landingSlot } from "./shared/landing.js";
-import { TEXT, ROW, ICON, dress, isDark, liftedTab, lookOf, mix, nested, raised } from "./shared/look.js";
+import { TEXT, ROW, ICON, WORDS_TALL, dress, isDark, liftedTab, lookOf, mix, nested, raised } from "./shared/look.js";
 import { Motion, NO_FILL, PICK, lights, lit } from "./shared/motion.js";
 import {
   BESIDE,
@@ -590,6 +590,7 @@ export default class Tabs extends View {
         .items_center()
         .flex_none()
         .text_size(TEXT)
+        .line_height(WORDS_TALL)
         .text_color(ink)
         .font_medium()
         .h(open ? ROW : tall)
@@ -887,6 +888,7 @@ export default class Tabs extends View {
         .items_center()
         .justify_center()
         .text_size(TEXT)
+        .line_height(WORDS_TALL)
         .font_medium()
         .text_color(red ? t.foreground : t.muted)
         .when(!apart(), (e) => e.bg(red ? needsTint(t) : lookOf(t).tab.rest))

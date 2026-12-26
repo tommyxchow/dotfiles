@@ -18,7 +18,7 @@ import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shar
 import { LIVE, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { WALK, character } from "./characters.js";
 import { CHARACTERS, asleep, reaches, toolOf } from "./shared/figure.js";
-import { taskWords, whoWords } from "./shared/names.js";
+import { nameRed, taskWords, whoWords } from "./shared/names.js";
 import { namesOf } from "./shared/who.js";
 import { hqCard, hqLine } from "./home-hq.js";
 import { menuOf, openedCard } from "./home-opened.js";
@@ -144,6 +144,9 @@ function same(one, other) {
   );
 }
 
+// Whether it waits on you or went wrong, which its name says in red.
+const isLoud = ({ needs, state }) => needs ?? ["blocked", "wrong"].includes(state);
+
 // What a card has to say: { over, own, who, inFolder, title, lines }. `over` is the words above the title, `own` and `who` apart: whose work it is, or the folder of
 // one with no goal known, whose own name is the title then. `usual` is the project most cards share, which none of those says. A line is there only when something said it: what the agent
 // reports now, red or orange when that's what stops it, and what it finished last. One that ended has just the last, unless it did
@@ -183,13 +186,14 @@ export function saysOf(t, agent, usual = null) {
       ? [rested, done]
       : [done || rested];
   // With the character first, what it's for is the first line under it.
-  if (isTurned) lines.unshift({ words: goal ?? task, color: t.foreground });
+  if (isTurned) lines.unshift({ words: goal ?? task, color: !goal && isLoud(agent) ? nameRed(t) : t.foreground });
   return {
     over,
     own,
     who,
     inFolder: !goal && Boolean(own),
     title: isTurned ? name : (goal ?? name),
+    isNamed: !isTurned && !goal, // Whether that's the agent's own name.
     lines: lines.filter(Boolean),
   };
 }
@@ -203,8 +207,8 @@ function sinceOf(agent, now, timed) {
   return LIVE.has(state) ? whenOf(since, now) : day(since, { now });
 }
 
-const titled = (t, words) =>
-  div().h(LINE).truncate().text_size(GOAL).line_height(`${LINE}px`).font_medium().text_color(t.foreground).child(words);
+const titled = (t, words, needs = false) =>
+  taskWords(t, div().h(LINE).truncate().text_size(GOAL).line_height(`${LINE}px`), { needs }).child(words);
 // Over the lines, between the words and the one that walks, and how far over the bottom of their line words end.
 const LINES_GAP = 6,
   WALK_GAP = 6,
@@ -264,11 +268,12 @@ function card(
   view,
   width,
   tall,
-  { over, own: task, who, inFolder, title, picture, room, words, lines, timed },
+  { over, own: task, who, inFolder, isNamed, title, picture, room, words, lines, timed },
 ) {
   const { box, card: fill, cardOver, cardPress } = lookOf(t),
     now = Date.now();
   const { address, state } = agent,
+    needs = isLoud(agent),
     go = () => goTo(address),
     id = `agent-${address}`,
     own = `home-${address}`,
@@ -294,14 +299,17 @@ function card(
                 .children(
                   [
                     task &&
-                      taskWords(t, div().min_w(0).truncate(), { under: true })
+                      taskWords(t, div().min_w(0).truncate(), { under: true, needs: needs && !inFolder })
                         .when(!task.includes("…"), (e) => e.text_ellipsis_middle())
                         .child(task),
                     // It gives way before the task is cut.
                     who && whoWords(t, div().min_w(0).flex_shrink(1000).truncate()).child(who),
                   ].filter(Boolean),
                 )
-            : titled(t, title).flex_1().min_w(0).text_ellipsis_middle(),
+            : titled(t, title, needs && isNamed)
+                .flex_1()
+                .min_w(0)
+                .text_ellipsis_middle(),
         )
         .children([stateMark(t, state)].filter(Boolean))
         .child(
@@ -317,7 +325,7 @@ function card(
         v_flex()
           .id(`title-${address}`)
           .flex_none()
-          .children(words.map((one) => titled(t, one))),
+          .children(words.map((one) => titled(t, one, needs && isNamed))),
       ),
     )
     .child(

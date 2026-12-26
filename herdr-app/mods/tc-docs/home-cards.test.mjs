@@ -40,7 +40,7 @@ const RUN = "https://github.com/o/r/actions/runs/7",
 
 // What looks.js knows of an agent outlives a page, so each test that looks at one names its own.
 // A page with these agents. `found` is what look.mjs answers, and `words` what each terminal says.
-async function home(agents, { found = {}, words = {}, open = true, ...state } = {}) {
+async function home(agents, { found = {}, words = {}, open = true, shared, ...state } = {}) {
   const asked = [],
     page = await homePage({
       panes: [PAGE],
@@ -55,6 +55,7 @@ async function home(agents, { found = {}, words = {}, open = true, ...state } = 
           items: [],
         },
         [WORK]: { at: Date.now() + 1000, agents, loose: [] },
+        ...shared,
       },
       exec: async (_node, args) => {
         if (!args[0].endsWith("/look.mjs")) return { code: 1, stdout: "", stderr: "no" };
@@ -113,6 +114,33 @@ test("a card says what its agent is for, what it's doing, what it finished and w
     text(page.at("face-nav")),
     `navWorking${clock(since)}A calmer menuMoving the menuThe menu has a test12:33amBuild`,
   );
+});
+
+test("the name of one that waits on you is red on its card, over what it's for or as the title, and no other is", async () => {
+  const theme = new Proxy(
+    {},
+    { get: (_all, key) => (key === "look" ? undefined : key === "needs_count" ? "#ff0011" : "#808080") },
+  );
+  const reds = async (more) => {
+    const all = [
+        agent("menu", "blocked", { task: "Stop the flicker" }),
+        agent("asks", "blocked"),
+        agent("open", "working", { needs: true }),
+        agent("calm", "working", { task: "Tidy up" }),
+      ],
+      page = await home(all, { theme, height: 2000, ...more }),
+      isRed = (n) => n.calls?.some(([how, [color]]) => how === "text_color" && color === "#ff0011");
+    return all.map(({ name }) =>
+      findAll(page.at(`face-${name}`), isRed)
+        .map(text)
+        .join(),
+    );
+  };
+  assert.deepEqual(await reds(), ["menu", "asks", "open", ""]);
+  // With the character first, that one's name stays as it is, also as the title.
+  const turned = { "tc.names.first": true, "tc.side.worn": { menu: "scarf", asks: "scarf" } },
+    names = await reds({ shared: turned });
+  assert.deepEqual(names, ["menu", "asks", "open", ""]);
 });
 
 test("the card that opens has the whole sentences of what the agent said last, and nothing asks GitHub for one with no run", async () => {

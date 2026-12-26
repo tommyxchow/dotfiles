@@ -1662,7 +1662,7 @@ test("what only an agent's opened card has doesn't draw Home, unless it asks you
     { says: "Next" },
   ])
     assert.equal(drawsFor(more), false, Object.keys(more).join());
-  for (const more of [{ state: "done" }, { steps: [] }, { doc: { path: "a" } }])
+  for (const more of [{ state: "done" }, { needs: true }, { steps: [] }, { doc: { path: "a" } }])
     assert.equal(drawsFor(more), true, Object.keys(more).join());
   assert.equal(
     drawsFor({ holds: ["+2"] }, { ...nav, state: "blocked" }),
