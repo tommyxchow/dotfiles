@@ -439,7 +439,9 @@ export class ActivityLog extends LogReader {
   // The few words on a day, or none. What was next and what needed you go with the day itself, however long ago the log was read.
   summaryOf(day, today = dayOf(Date.now())) {
     const summary = this.summaries.get(day);
-    return summary && day !== today ? { now: summary.now, at: summary.at } : summary;
+    if (!summary || day === today) return summary;
+    const { next, you, ...stays } = summary;
+    return stays;
   }
   // Herdr ends a task that takes its engine half a second, as reading the log can on a busy PC. Nothing says so, and that look
   // would be the last one. So a draw calls this, and one that has been under way for too long is started again. All pages take turns at that,

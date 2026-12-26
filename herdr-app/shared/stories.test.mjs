@@ -6,6 +6,7 @@ import {
   headlineDue,
   headlineOf,
   stillSays,
+  wordsOn,
   decisionsOf,
   eventsOf,
   holds,
@@ -383,6 +384,49 @@ test("a day has its last summary, without what an answer or midnight made untrue
   ]);
   assert.deepEqual(read(said, at(25, 0, 1))[1], ["2026-12-24", { now: "The card is live" }]);
   assert.deepEqual(logOf(...said).entries, [], "and it's no entry of the day");
+});
+
+test("a day's recap and its few words each stand by themselves, whichever was written last", () => {
+  const recap = {
+      theme: "Invoices got their totals right",
+      happened: "Rounding was the cause. It's fixed.",
+      highlights: [{ says: "Totals add up", link: "ask-4" }],
+    },
+    sum = (when, summary) => ({ id: `summary-${when}`, at: when, day: "2026-12-23", summary }),
+    read = (...said) =>
+      summariesOf(linesIn([said.map((line) => JSON.stringify(line)).join("\n")]), Date.parse(at(24, 12))).get(
+        "2026-12-23",
+      );
+  const few = { now: "The bar was redone", at: Date.parse(at(24, 1)) },
+    whole = { ...recap, at: Date.parse(at(23, 23)) };
+  assert.deepEqual(read(sum(at(23, 23), recap), sum(at(24, 1), { now: few.now, next: "Docs" })), {
+    ...few,
+    recap: whole,
+  });
+  assert.deepEqual(read(sum(at(23, 23), recap)), { recap: whole });
+  assert.deepEqual(read(sum(at(23, 23), recap), sum(at(24, 2), { theme: "A new pass" })).recap, {
+    theme: "A new pass",
+    at: Date.parse(at(24, 2)),
+  });
+  assert.equal(read(sum(at(23, 23), { happened: "With no theme over it." })), undefined);
+});
+
+test("a day that's over keeps its recap, and today's steps aside for the few words once big things went live after it", () => {
+  const story = (when) => ({
+      ...{ at: when, kind: "shipped", day: "2026-12-24", entries: [] },
+      asks: Array(3).fill({ stands: "live", went: when }),
+    }),
+    recap = { theme: "The bar was redone", at: 100 },
+    few = { now: "The card is live", at: 200 },
+    later = [story(120), story(130)];
+  assert.deepEqual(wordsOn({ ...few, recap }, later, false), { recap });
+  assert.deepEqual(wordsOn({ ...few, recap }, later.slice(1), true), { recap });
+  assert.deepEqual(wordsOn({ ...few, recap }, later, true), few);
+  assert.equal(wordsOn({ recap }, later, true), null);
+  assert.equal(wordsOn(undefined, later, true), null);
+  const many = [...later, story(90), story(91), story(92)];
+  assert.equal(headlineDue({ recap: { ...recap, at: 140 } }, many, "2026-12-24"), "", "a recap is a headline too");
+  assert.match(headlineDue({ recap }, many, "2026-12-24"), /is hidden/);
 });
 
 test("the day's few words step aside once two big things went live after them, and HQ hears it", () => {

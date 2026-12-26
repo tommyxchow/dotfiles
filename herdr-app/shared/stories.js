@@ -425,10 +425,17 @@ export const stillSays = ({ at }, stories) =>
       isLater = !ships.length || ships.some((entry) => liveAt(entry) > at);
     return isLater && asks.filter((ask) => ask.stands === "live" && ask.went > at).length >= BIG;
   }).length < MOVED_ON;
+// Which words of a day's `summary` (summariesOf) stand on it, as { recap } or { now, next, you, at }, or null. Its recap comes before the few
+// words, and a day that's over keeps it: it was written of all of that day.
+export function wordsOn(summary, stories, isToday) {
+  const { recap, ...few } = summary ?? {};
+  if (recap && (!isToday || stillSays(recap, stories))) return { recap };
+  return few.now && stillSays(few, stories) ? few : null;
+}
 // What HQ hears as a session closes, or "" while the day's words are there and still say it. `stories` are all of the log's.
 export function headlineDue(summary, stories, day) {
   const its = stories.filter((one) => one.day === day);
-  if (its.length < SUMS_UP || (summary && stillSays(summary, its))) return "";
+  if (its.length < SUMS_UP || wordsOn(summary, its, true)) return "";
   return summary
     ? "Today's headline in Activity is hidden, since bigger things went live after it. Write Today again with activity today -."
     : "Today has no headline in Activity yet. Write Today with activity today -, which gives it one.";
@@ -491,11 +498,12 @@ export function restSays(stories) {
   return fixes > many / 2 ? `${many} more, mostly small fixes` : `${many} more`;
 }
 
-// Whether some words, or an id, are of a story: its own id, or an entry's in it.
+// Whether an id is of a story: its own, or one of an entry, a request or a decision in it.
 export const holds = (story, id) =>
   story.id === id ||
   story.began === id ||
   story.entries.some((entry) => entry.id === id) ||
+  story.asks.some((ask) => ask.id === id) ||
   story.decisions.some(({ entries }) => entries.some((entry) => entry.id === id));
 
 // A decision as a story of only that, for a list of what was decided.

@@ -6,10 +6,11 @@
 //   activity --json [day]         the same, one JSON object a line
 //   activity find <words>...      finds a request, an answer, an entry of any day, or a doc by its title, headings and picks
 //   activity <part> --help        how one of these is used
-//   activity add <kind> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>] [--answers <json>]
+//   activity add <kind> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>] [--at <when>] [--answers <json>]
 //
 // `--answers` is what was said to a session's questions, for programs: see activity.js. `add` prints the entry's id, and adding with that id again changes the entry: only what is named
-// changes, and it moves to the top. Text given to a session's own entry takes its report's place. `--more -` reads the text from stdin, which spares it the
+// changes, and it moves to the top. `--at "2026-12-19 11:40pm"` says when it was, for one written down late or on the wrong day, and `--at same`
+// leaves an entry's time as it is. Text given to a session's own entry takes its report's place. `--more -` reads the text from stdin, which spares it the
 // shell's quoting. Git Bash rewrites text that starts with a /, like a slash command, into a path, so
 // such a title is refused: put a word before it.
 //
@@ -30,7 +31,8 @@
 //                                 ask off, for one that overtakes it. `--again <number>` says this is a finished one back, since it wasn't
 //                                 right after all, and `--again none` takes that back. `--on <part>` names the part of Herdr it changes,
 //                                 which gets a dot once it's live, and `--on none` takes that back. A session's own ask is by that session, and
-//                                 HQ says whose with `--by`. With nothing after `ask` it lists them.
+//                                 HQ says whose with `--by`. `--at <when>` says when it came to stand there, for one marked
+//                                 late. With nothing after `ask` it lists them.
 //                                 One that needs them takes something to press on Home: a `--link`, a `--by` to go to, or
 //                                 `--copy "<words>"` for what they have to paste. `--question <number>` says which question it waits on, as
 //                                 many as you like, and their answers settle it. They can let one go there, which `back` takes back.
@@ -43,6 +45,11 @@
 //   activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]
 //                                 the day in a few words, on top of it in Activity. The last one of a day stands. A day past
 //                                 shows only what's different, and a day with little on it shows none.
+//   activity summary --theme "<what the day was about>" [--happened "<two or three sentences>"] [--highlight "<a few words> => <link>"]... [--day YYYY-MM-DD]
+//                                 the day's recap, which the retro writes once it's over. It takes the place of the few words above, in the week
+//                                 and the month too, and both can go in one command. A day with no --day is the retro's, from 5am. Three to five
+//                                 highlights, the best first, or none on a quiet day, and each leads to a request's number, an entry's id or its
+//                                 commit, a doc, or a web address the log has.
 //
 //   activity today                fills in what's known of the day in the doc called Today, ~/docs/today/plan.md, and says where it is. Each new
 //                                 line of the log does that too.
@@ -126,7 +133,8 @@ import { decision, named as optionWords, recorded } from "../herdr-app/shared/de
 import { questionsOn } from "../herdr-app/mods/tc-side/asks.js";
 import { PARTS } from "../herdr-app/shared/changed-parts.js";
 import { bare, ownTitle } from "../herdr-app/shared/titles.js";
-import { headlineDue, storiesOf } from "../herdr-app/shared/stories.js";
+import { sentences } from "../herdr-app/shared/gist.js";
+import { headlineDue, headlineOf, holds, storiesOf } from "../herdr-app/shared/stories.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
 import { FIND_KINDS, asFound, find, inDocs, inLog, isKind, lineOf } from "./activity-find.mjs";
 import {
@@ -256,11 +264,12 @@ const USES = {
   "": `activity [--json] [YYYY-MM-DD]`,
   find: `activity find <words>... [--kind <${FIND_KINDS.join("|")}>] [--since YYYY-MM-DD] [--most <n>] [--full] [--json] [--open]`,
   times: `activity times [YYYY-MM-DD]`,
-  add: `activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>]`,
+  add: `activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>] [--at <"YYYY-MM-DD 11:40pm" | same>]`,
   answer: `activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]`,
   ask: `activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--said <"their words" | ->] [--words "<better words>"] [--replaces <number>] [--again <number>] [--on <part>] [--copy "<words to paste>"] [--step "<what to do>"]... [--question <its number>]...
        activity ask <number> back`,
-  summary: `activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]`,
+  summary: `activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]
+       activity summary --theme "<what the day was about>" [--happened "<two or three sentences>"] [--highlight "<a few words> => <link>"]... [--day YYYY-MM-DD]`,
   today: `activity today [- | --days | --day YYYY-MM-DD]`,
 };
 const USAGE = `usage: ${Object.values(USES).join("\n       ")}`;
@@ -292,10 +301,10 @@ const asksHow = (argv) =>
 class Misuse extends Error {}
 
 // A web address as it is, and a file by its full path, since whoever opens it is in another folder.
-function linkFrom(value) {
+function linkFrom(value, whose = "--link") {
   if (/^https?:\/\//i.test(value)) return value;
   const file = path.resolve(value.replace(/^~(?=[\\/])/, os.homedir()));
-  if (!fs.existsSync(file)) throw new Misuse(`--link ${value} is neither a web address nor a file that exists`);
+  if (!fs.existsSync(file)) throw new Misuse(`${whose} ${value} is neither a web address nor a file that exists`);
   return file.replaceAll("\\", "/");
 }
 
@@ -308,6 +317,23 @@ function typed(value, what) {
   return value;
 }
 
+// A time as whoever corrects the log says it, like "2026-12-25 11:40pm", by this computer's clock.
+function timeFrom(value, now = Date.now()) {
+  const [, day, hour, minute, half] = /^(\d{4}-\d\d-\d\d)[ T](\d{1,2}):(\d\d) ?([ap]m)?$/i.exec(value.trim()) ?? [],
+    of12 = half && hour >= 1 && hour <= 12 ? (hour % 12) + (/^p/i.test(half) ? 12 : 0) : half ? 24 : Number(hour),
+    at = day
+      ? of12 < 24 && minute < 60
+        ? new Date(`${dayAsked([day])}T00:00`).setHours(of12, minute)
+        : NaN
+      : /^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:?\d\d)$/.test(value)
+        ? Date.parse(value)
+        : NaN;
+  if (Number.isNaN(at)) throw new Misuse(`--at takes a time like "2026-12-19 11:40pm", not "${value}"`);
+  if (at > now) throw new Misuse(`--at ${value} is still to come`);
+  if (tooOld(at, logDir())) throw new Misuse(`--at ${value} is from before the log`);
+  return at;
+}
+
 function add(args) {
   const { values, positionals } = parseArgs({
     args,
@@ -317,6 +343,7 @@ function add(args) {
       link: { type: "string", multiple: true },
       by: { type: "string" },
       id: { type: "string" },
+      at: { type: "string" },
       answers: { type: "string" },
     },
   });
@@ -333,7 +360,7 @@ function add(args) {
       `the title has ${title.length} characters and ${TITLE_MAX} is the most: say it in one sentence and put the rest in --more`,
     );
   const more = values.more === "-" ? fs.readFileSync(0, "utf8") : typed(values.more, "--more"),
-    links = values.link?.map(linkFrom);
+    links = values.link?.map((one) => linkFrom(one));
   if (more?.trim() === "") throw new Misuse("--more is empty");
   let answers;
   try {
@@ -343,18 +370,25 @@ function add(args) {
   }
   // Changing an entry doesn't change whose it is.
   const id = oneLine(values.id) || newId(),
-    by = values.by ?? (values.id && allEntries().some((entry) => entry.id === id) ? "" : whoami());
+    was = values.id && allEntries().find((entry) => entry.id === id),
+    by = values.by ?? (was ? "" : whoami());
+  if (values.at === "same" && !was) throw new Misuse("--at same is for a change, so it takes the --id of an entry");
+  const when = values.at === "same" ? was.at : values.at && timeFrom(values.at);
   if (kind === "decided" && !answers && !values.id) answers = answersNamed(title);
   // `over` is for words written over a session's own.
-  append({
+  // One from another day goes in that day's file, for whoever reads only that one. A change comes after what it changes.
+  const day = when && !was && fs.existsSync(path.join(logDir(), dayFile(dayOf(when)))) ? dayOf(when) : undefined;
+  const said = {
     id,
     kind,
     title,
     ...(more && { more, ...(values.id && { over: true }) }),
     ...(by && { by }),
     ...(links && { links }),
+    ...(when && { when: new Date(when).toISOString() }),
     ...(answers?.length && { answers }),
-  });
+  };
+  append(said, Date.now(), logDir(), { day });
   console.log(id);
 }
 
@@ -380,6 +414,7 @@ function ask(args, now = Date.now()) {
       step: { type: "string", multiple: true },
       did: { type: "boolean" },
       question: { type: "string", multiple: true },
+      at: { type: "string" },
       own: { type: "boolean" },
       note: { type: "string" },
       press: { type: "string" },
@@ -456,9 +491,11 @@ function ask(args, now = Date.now()) {
     throw new Misuse(`that is ask ${was.number} already: say where it stands`);
   if (values.link?.length > ASK_LINKS_MOST)
     throw new Misuse(`${ASK_LINKS_MOST} links are the most, since each is a button on Home`);
+  if (values.at !== undefined && !stands) throw new Misuse("--at says when it came to stand somewhere, so say where");
   const at = stands ?? was?.stands ?? "next",
+    went = values.at && timeFrom(values.at, now),
     says = oneLine(typed(more, "what came of it")),
-    links = values.link?.map(linkFrom);
+    links = values.link?.map((one) => linkFrom(one));
   if (SAYS_WHY.includes(at) && !says && !(at === was?.stands && was.more))
     throw new Misuse(
       `${at} needs a few words after it: ${{ "needs-you": "what they have to do", answered: "the answer", "not-doing": "why not" }[at]}`,
@@ -524,6 +561,7 @@ function ask(args, now = Date.now()) {
       ...(questions && { questions }),
       ...(values.note !== undefined && { note: { as: values.did ? "did" : stands, words: values.note.trim() } }),
       ...(values.press && { press: values.press }),
+      ...(went && { went: new Date(went).toISOString() }),
       ...(values.own && { own: true }),
     },
     change = (one, fields) => appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ...fields }, now, one);
@@ -609,30 +647,112 @@ export function needingDocs() {
     return readJson(path.join(appHome(), "shared.json"))?.["tc.docs.needs"];
   } catch {}
 }
-// The day in a few words, for the top of its page in Activity. The last one of a day stands, so it's written again as the day goes on.
-const SUMMARY_MAX = 200; // Two lines on the page.
+// The day in a few words, for the top of its page in Activity, and its recap once it's over. The last one of a day stands, so it's written
+// again as the day goes on.
+const SUMMARY_MAX = 200, // Two lines on the page.
+  THEME_MAX = 90, // One, or two where it's narrow.
+  HAPPENED_MAX = 360,
+  HAPPENED_MOST = 3, // Sentences.
+  HIGHLIGHT_MAX = 60,
+  HIGHLIGHTS = [3, 5],
+  DAYS_READ = 7; // How many of the last days Activity always reads.
 function summary(args, now = Date.now()) {
   const { values, positionals } = parseArgs({
       args,
       allowPositionals: true,
-      options: { next: { type: "string" }, you: { type: "string" }, day: { type: "string" } },
+      options: {
+        next: { type: "string" },
+        you: { type: "string" },
+        theme: { type: "string" },
+        happened: { type: "string" },
+        highlight: { type: "string", multiple: true },
+        day: { type: "string" },
+      },
     }),
-    [words, ...rest] = positionals;
+    [words, ...rest] = positionals,
+    { theme, happened, highlight } = values,
+    called = (name) => (name === "now" ? "what's different now" : `--${name}`);
   const says = Object.fromEntries(
-    Object.entries({ now: words, next: values.next, you: values.you })
-      .map(([name, value]) => [name, oneLine(typed(value, name === "now" ? "what's different now" : `--${name}`))])
+    Object.entries({ now: words, next: values.next, you: values.you, theme, happened })
+      .map(([name, value]) => [name, oneLine(typed(value, called(name)))])
       .filter(([, value]) => value),
   );
-  if (!says.now) throw new Misuse("what's different now is missing");
+  if (!says.now && (!says.theme || says.next || says.you)) throw new Misuse("what's different now is missing");
   if (rest.length) throw new Misuse(`what's different now goes in one pair of quotes, not also "${rest[0]}"`);
-  const long = Object.entries(says).find(([, value]) => value.length > SUMMARY_MAX);
-  if (long)
+  if (!says.theme && (says.happened || highlight))
     throw new Misuse(
-      `${long[0] === "now" ? "what's different now" : `--${long[0]}`} has ${long[1].length} characters and ${SUMMARY_MAX} is the most: each is one line to read at a glance`,
+      `${says.happened ? "--happened" : "--highlight"} is part of a day's recap, which opens with its --theme`,
     );
-  const day = dayAsked(values.day === undefined ? [] : [values.day]);
-  append({ id: `summary-${newId(now)}`, day, summary: says }, now);
+  for (const [name, value] of Object.entries(says)) {
+    const most = { theme: THEME_MAX, happened: HAPPENED_MAX }[name] ?? SUMMARY_MAX;
+    if (value.length > most)
+      throw new Misuse(
+        `${called(name)} has ${value.length} characters and ${most} is the most: ${name === "happened" ? "it's read in ten seconds" : "each is one line to read at a glance"}`,
+      );
+  }
+  if (says.theme && headlineOf(says.theme).rest)
+    throw new Misuse("--theme is one sentence, which names what the day was about: the rest goes in --happened");
+  const many = sentences(says.happened ?? "").length;
+  if (many > HAPPENED_MOST) throw new Misuse(`--happened has ${many} sentences and ${HAPPENED_MOST} is the most`);
+  // A recap is the retro's, whose day goes on to 5am.
+  const day = dayAsked([values.day ?? (says.theme ? theDay(now) : dayOf(now))]);
+  if (says.theme && day > dayOf(now)) throw new Misuse(`${day} is still to come, so it has no recap`);
+  if (highlight) says.highlights = highlightsOf(highlight, day);
+  // In the day's own file, where whoever reads only that day has it. One from before the log has none.
+  const isKept = says.theme && fs.existsSync(path.join(logDir(), dayFile(day)));
+  const line = { id: `summary-${newId(now)}`, day, summary: says };
+  append(line, now, logDir(), isKept ? { day } : {});
+  // Activity reads only the last days again, and goes by this for one its month has counted already.
+  if (isKept && day <= dayOf(new Date(now).setDate(new Date(now).getDate() - DAYS_READ))) append(line, now);
   console.log(`On top of ${day} in Activity.`);
+}
+// A recap's highlights as { says, link }, from "a few words => what it's about". A link nobody could follow would be a dead word on the page, so
+// each is looked for: a story in the days around, a doc that exists, or an address the log has.
+function highlightsOf(given, day) {
+  const [least, most] = HIGHLIGHTS;
+  if (given.length < least || given.length > most)
+    throw new Misuse(
+      `a recap has ${least} to ${most} highlights, or none on a quiet day, and this has ${given.length}`,
+    );
+  const all = dayFiles(logDir()),
+    at = all.findLastIndex((name) => dayIn(name) <= day),
+    near = all.slice(Math.max(0, at - RECENT), at + RECENT + 1),
+    lines = linesIn(near.map((name) => fs.readFileSync(path.join(logDir(), name), "utf8"))),
+    entries = entriesOf(lines),
+    asks = asksOf(lines),
+    stories = storiesOf({ entries, asks });
+  return given.map((one) => {
+    const [, words, to] = /^(.*\S)\s+=>\s+(\S.*)$/.exec(oneLine(typed(one, "--highlight"))) ?? [];
+    if (!words) throw new Misuse(`a highlight is "<a few words> => <what it's about>", not "${one.slice(0, 60)}"`);
+    if (words.length > HIGHLIGHT_MAX)
+      throw new Misuse(
+        `a highlight has ${words.length} characters and ${HIGHLIGHT_MAX} is the most, since it's a few words: "${words}"`,
+      );
+    const link = highlightTo(to, { entries, asks }),
+      story = stories.find((story) => holds(story, link)),
+      isId = !/[/\\]/.test(link);
+    if (isId && !story)
+      throw new Misuse(
+        `nothing in Activity around ${day} is ${to}: a highlight leads to a finished request's number, an entry's id or its commit (\`activity --json ${day}\` has them), a doc, or a web address the log has`,
+      );
+    if (story && [story, ...story.asks].some(({ title }) => alike(title) === alike(words)))
+      throw new Misuse(`"${words}" is that story's own title, which stands in the list under it: say why it matters`);
+    return { says: words, link };
+  });
+}
+// Where a highlight leads, as the log has it: an entry by its commit, so it opens there and not on GitHub.
+function highlightTo(to, { entries, asks }) {
+  const number = /^(?:ask[- ]?|#)?(\d{1,6})$/i.exec(to)?.[1],
+    sha = /^[0-9a-f]{7,40}$/i.test(to) ? to.toLowerCase() : /\/commit\/([0-9a-f]{7,40})/i.exec(to)?.[1].toLowerCase();
+  if (number) return `ask-${number}`;
+  const its = (fits) => entries.find(({ links }) => links.some(fits));
+  const pushed = sha && its((link) => link.toLowerCase().includes(`/commit/${sha}`));
+  if (pushed) return pushed.id;
+  if (/^https?:\/\//i.test(to)) {
+    if (its((link) => link === to) || asks.some(({ links }) => links.includes(to))) return to;
+    throw new Misuse(`the log has nothing with ${to}: lead to what it's about, or give that its --link first`);
+  }
+  return entries.some(({ id }) => id === to) ? to : /[/\\~]|\.md$/i.test(to) ? linkFrom(to, "a highlight's") : to;
 }
 const isOpen = (one) => ASK_OPEN.includes(one.stands);
 // Asks are read in the order they're written, so a line never goes to a day before the newest there is, as it would once a
