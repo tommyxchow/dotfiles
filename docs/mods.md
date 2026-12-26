@@ -529,6 +529,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     `takeOver`, as plain data. It may come from older code, so a first draw that fails on it gives it back and draws without. What's
     slow to work out goes in `together`, by the name `bundle-mods.mjs` gives the code that makes it (`SAME`): add a file there when
     it changes what comes out. Only one-file panels do this, so `win.mjs` and `try.sh` don't show it.
+    So whatever a list shows that was read is handed over by the part that reads it, with which of its lines are open, and until it has read
+    for itself that part doesn't go by an empty list: the picks in the Inbox were gone for as long as the log took, and a look at no answers
+    forgot what each had been through (12/25). `lastKnown` has the same from disk for an engine that starts afresh. What's open on Home goes
+    over with its place (`unfoldedOn`). `startedOver` in `tc-side/home.test.mjs` compares the sidebar's words before and after.
   - **A scrolled page or list starts at its top in the next copy**, since Herdr gives a new scroll there and takes a place only a frame later.
     So the copy calls `staysDown` with the old scroll as it starts, or `staysAt` with a place it noted, and its list has `down(scroll)` as
     its first children (`shared/stays-down.js`). That draws the first frame shifted, and the page says it's where it was from the start.

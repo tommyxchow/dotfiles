@@ -90,6 +90,24 @@ export function takeOver(name, owner, fields, sizes = [], also = null) {
   return true;
 }
 
+// For an engine that starts afresh, as after some updates and with Herdr itself. Nothing is left in memory then, so this has it from disk: what
+// `owner` gave `keepLast` under this name goes in its fields until it has read them itself. `made` turns what was kept into them. Gives whether there
+// was any.
+export function lastKnown(name, owner, made = (was) => was) {
+  try {
+    const was = JSON.parse(localStorage.getItem(name) ?? "null");
+    if (was) lendTo(owner, made(was));
+    return Boolean(was);
+  } catch (e) {
+    console.log(`what was kept of ${name} can't be read: ${e?.message ?? e}`);
+    return false;
+  }
+}
+export function keepLast(name, its) {
+  const text = JSON.stringify(its);
+  if (text !== localStorage.getItem(name)) localStorage.setItem(name, text);
+}
+
 // What all copies of the same code keep together, or `make` for the first of them. Whoever asks holds on to it, or it goes. Newer code starts on its own: a first draw that worked out
 // 300 docs again would be cut off, and Herdr then has nothing to fall back on.
 export function together(name, code, make) {

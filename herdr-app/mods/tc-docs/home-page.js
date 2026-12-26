@@ -194,6 +194,28 @@ const sidebarOpen = () => {
   return Boolean(it) && !it.hidden && expanded(it.size?.px);
 };
 
+// What you have open on a Home, for the copy of it an update brings (main.js), and that opened there. The one it's asked of can be of older code.
+export const unfoldedOn = ({ asks, list, allNeeds }) => ({
+  card: asks.openId ?? null,
+  picks: [...(asks.picksOpen ?? [])],
+  requests: [...list.open],
+  whole: [...list.whole],
+  allNeeds,
+});
+export function unfold(home, { card = null, picks = [], requests = [], whole = [], allNeeds = false } = {}) {
+  const { asks, list } = home;
+  home.allNeeds = allNeeds;
+  asks.open = card;
+  asks.picksOpen = new Set(picks);
+  for (const [open, those] of [
+    [list.open, requests],
+    [list.whole, whole],
+  ]) {
+    open.clear();
+    for (const number of those) open.add(number);
+  }
+}
+
 export class HomePage {
   // `log` is the activity log, which the Activity page reads too, `onPage` runs a press as if on the page (row-views.js), and `cx` can
   // make views, as in the page's `init`. `gaveUp` is told as the box for your own words lets the keyboard go.
@@ -228,6 +250,7 @@ export class HomePage {
     this.asks = {
       were: new Map(),
       open: null,
+      picksOpen: new Set(), // The lines of several picks that are open (shared/pick-rows.js).
       openedAt: 0,
       pressed: new Pressed(),
       pictures: new QuestionPictures(),

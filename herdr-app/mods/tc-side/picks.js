@@ -4,6 +4,7 @@
 import { terminals } from "./shared/lists.js";
 import { namesInCloud } from "./cloud.js";
 import { isWorkedOn, steadyAtWork } from "./shared/at-work.js";
+import { keepLast, lastKnown, reads, takeOver } from "./shared/carry-on.js";
 import { called, isHq } from "./shared/hq.js";
 import { asGrouped, shownPick } from "./shared/pick-rows.js";
 import { changeSays, picksNow } from "./shared/picked.js";
@@ -13,6 +14,7 @@ import { isLimited, waitingOnly } from "./shared/waiting.js";
 
 const KEPT = "tc.side.picks",
   NOW_AT_WORK = "tc.side.at-work", // Through a reload only, since after a restart nobody was at work a moment ago.
+  LAST = "inbox.picks", // localStorage: what showed last.
   AT_WORK = new Set(["working", "blocked"]),
   WAITS_MS = 3_600_000;
 
@@ -28,12 +30,17 @@ export function sessionsByName() {
 }
 
 export class Picks {
-  constructor() {
+  constructor(persist = false) {
+    this.persist = persist;
     this.list = []; // What picksNow gave last.
+    this.hasAll = true; // Whether `look` gets every answer there is, or a day of the log can't be read.
     this.shown = []; // The same as rows, plain.
     this.works = null; // The names of the sessions at work now, here and in the cloud, as `sees` had them.
     this.waited = new Map(); // Since when each session only waits on what it runs, by its address.
     this.open = new Set(); // The lines of several that are open (pick-rows.js).
+    // The log takes seconds to read, and until 2026-12-25 every pick was gone for that long after an update.
+    if (persist && !takeOver("picks", this, ["list", "shown", "open", "waited"]))
+      lastKnown(LAST, this, ({ open, ...was }) => ({ ...was, open: new Set(open) }));
   }
   // The names of those in a turn at this moment, also of two that share one, or waiting on their own tests or CI. After an hour of that it's
   // something like a dev server, which never ends. HQ always waits on something, which says nothing.
@@ -67,7 +74,11 @@ export class Picks {
     if (!this.works) this.sees();
     return [...this.works.names];
   }
-  // `at` is { place, isSeen, pointed, read }. Gives whether anything shows another way than it did.
+  keep() {
+    if (this.persist) keepLast(LAST, { list: this.list, shown: this.shown, open: [...this.open] });
+  }
+  // `at` is { place, isSeen, pointed, read }. Gives whether anything shows another way than it did. Only with answers that were read: with none
+  // it forgets what each pick has been through.
   look(answers, asks, at, now = Date.now()) {
     const before = toldKept(KEPT) ?? null,
       byName = sessionsByName(),
@@ -97,6 +108,7 @@ export class Picks {
       pointed: at.pointed,
       read: at.read,
       now,
+      hasAll: this.hasAll,
     });
     if (kept !== before) tellKept(KEPT, kept);
     const was = JSON.stringify(this.shown);
@@ -112,7 +124,10 @@ export class Picks {
       this.shown,
       at.pointed,
     );
-    return isOther || JSON.stringify(this.shown) !== was;
+    reads(this);
+    if (JSON.stringify(this.shown) === was) return isOther;
+    this.keep();
+    return true;
   }
   // `hq` is told by the Inbox, which knows the one on this computer.
   hq = () => null;

@@ -7761,7 +7761,7 @@ const inbox = ({ entries, none, gone, opened, board: said, ...state } = {}) =>
       },
       "inbox",
     );
-    await until(() => page.side.inbox.lately.length || none);
+    await until(() => page.side.inbox.answered.length || none);
     if (opened) page.side.inbox.look = "";
     const row = (id) => atNoonNow(() => find(page.draw(), id)),
       rows = () =>

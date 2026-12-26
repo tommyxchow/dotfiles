@@ -275,21 +275,27 @@ export class LogReader {
     };
   }
 
+  // Whether what it gave has a day missing that it'll soon try again.
+  get goesAgain() {
+    return Boolean(this.isShort) && this.agains < AGAINS;
+  }
+
   // Watching starts again before each load, so an entry written during one isn't missed.
   async watch(cx, load) {
     const mine = {};
     const watching = (this.watching = (this.watching ?? 0) + 1), // Started again, the one before stops at its next step.
       old = () => this.watching !== watching;
-    let agains = 0; // Never on and on: an old day's file can be broken for good.
+    this.agains = 0; // Never on and on: an old day's file can be broken for good.
     while (!old()) {
       try {
         let next = watchFolder(dir(), mine);
         next.catch(() => {});
         await load(cx);
         for (;;) {
-          if (!this.isShort) agains = 0;
+          if (!this.isShort) this.agains = 0;
           // A day that couldn't be read shows as nothing, and its file opening again is no change to the folder.
-          const isAgain = this.isShort && agains++ < AGAINS;
+          const isAgain = this.goesAgain;
+          if (isAgain) this.agains++;
           const came = next.then(() => true),
             hasCome = await (isAgain ? Promise.race([came, cx.sleep(RETRY_MS).then(() => false)]) : came);
           if (old()) return;

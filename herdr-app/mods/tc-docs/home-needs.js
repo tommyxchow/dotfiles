@@ -648,7 +648,7 @@ function picked(t, { needs, motion, asks: own, rest }, cards, room, cx) {
     at = { lead: 14, gap: 10, px: REACH, high: 20, room: room - 24 - 20 }, // In the columns of what's under "Your requests".
     grouped = (own.picks = asGrouped(picks, own.picks ?? [], rest.resting)),
     isHeld = asGrouped(picks, [], false).some(({ on }, i) => on !== grouped[i].on),
-    rows = motion.leaving(PICKS, pickItems(grouped, (own.picksOpen ??= new Set())), cx, {
+    rows = motion.leaving(PICKS, pickItems(grouped, own.picksOpen), cx, {
       done: () => false,
       held: ({ many }) => (many ? 0 : rest.held()),
       all: true,

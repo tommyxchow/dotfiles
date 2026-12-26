@@ -212,7 +212,7 @@ import { SERIFS } from "./shared/serifs.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { docPath, loggedIn } from "./logged-in.js";
 import { RowViews, onView } from "./shared/row-views.js";
-import { AGENTS, HOME, HomePage } from "./home-page.js";
+import { AGENTS, HOME, HomePage, unfold, unfoldedOn } from "./home-page.js";
 import { TALL } from "./home-style.js";
 import { signIcon, goTo as toSession } from "./home-parts.js";
 import { setBudget } from "./home-facts.js";
@@ -3211,6 +3211,7 @@ export default class Docs extends View {
     return {
       pages: pages.map((key) => [key, standsAt(this.scrolls.get(key))]),
       home: [...this.home.scrolls].map(([key, scroll]) => [key, standsAt(scroll)]),
+      open: unfoldedOn(this.home),
       doc: at && { key: doc.key, hash: doc.hash, at },
     };
   }
@@ -3220,6 +3221,7 @@ export default class Docs extends View {
     const place = lasting("places").get(pane);
     if (!place && !this.standsAs) return;
     this.standsAs = place ? pane : null;
+    unfold(this.home, place?.open);
     const doc = this.doc();
     for (const [scrolls, places] of [
       [this.scrolls, new Map(place?.pages)],

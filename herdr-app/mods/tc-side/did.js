@@ -5,6 +5,7 @@
 // was cut off is looked up in the session (`hasArrived`) before it's sent again. In a session that can't be read, like OpenCode's, nothing can
 // tell. That one goes again once the first can't be on its way any more: checking twice costs little, and one that's lost would stay for good.
 
+import { reads, takeOver } from "./shared/carry-on.js";
 import { shared } from "herdr";
 
 import { deliver, hasArrived, SAID_MS } from "./shared/deliver.js";
@@ -21,10 +22,12 @@ const TOLD = "tc.asks.did", // By the request's number: { did, to, who, words, b
   GONE_MS = 120_000; // A session started again, or whose machine dropped out for a moment, is still the one that was told.
 
 export class Checks {
-  constructor() {
+  constructor(persist = false) {
     this.list = []; // { ask, who, has }, `who` null while nobody is there to check it.
+    if (persist) takeOver("checks", this, ["list"]);
     this.going = new Map(); // Where each is being sent from here, by the request's number.
     this.again = new Map(); // Not before then, after one that failed.
+    this.hasAll = true; // Whether `look` gets every request there is, or a day of the log can't be read.
     this.gone = new Map(); // Since when the session that was told isn't there.
   }
   // `asks` are all there are, and `isTakenBack` whether you pressed Undo on one. Gives whether anything shows another way.
@@ -56,7 +59,8 @@ export class Checks {
       if (next && !isTakenBack(ask) && now - did >= UNDO_MS) this.tell(ask, next, who, cx, now, told?.began);
       return { ask, who: who || null, has: false };
     });
-    this.forget(asks, mine);
+    if (this.hasAll) this.forget(asks, mine);
+    reads(this);
     return JSON.stringify(this.list) !== was;
   }
   // Those that were settled since need no remembering.

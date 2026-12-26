@@ -189,7 +189,7 @@ import { REVISIT, trade } from "./shared/row-end.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, staysDown } from "./shared/stays-down.js";
 import { job } from "./shared/stalls.js";
-import { reads, takeOver } from "./shared/carry-on.js";
+import { keepLast, lastKnown, reads, takeOver } from "./shared/carry-on.js";
 import { copiesPlainly, pretty } from "./shared/pretty.js";
 import { watchFolder } from "./shared/where.js";
 import { dressedAs, wornIn } from "./shared/who.js";
@@ -199,6 +199,7 @@ const TITLE = "Inbox",
   FOLDED = "answer.folded";
 // What you answered lately, as Activity calls it: how many it lists, and from how many days, as Activity's page looks back.
 const PICKS_MS = 1000,
+  LAST = "inbox.last", // localStorage: what the log last had to say here.
   DAY_MS = 86_400_000;
 const DECIDED = "Decided",
   LATELY = 7,
@@ -369,8 +370,9 @@ export class Inbox {
     this.peeks.nextTo(split.strip);
     this.pictures = new AskPictures();
     this.questions = [];
-    this.today = []; // Each answer of the last day, and every request there is, for what became of a pick (picks.js).
+    this.today = null; // Each answer of the last day, null until the log was read, and every request there is, for what became of a pick (picks.js).
     this.every = [];
+    this.knows = false; // Whether this copy read those itself.
     this.lately = []; // The last few answered (shared/decision.js).
     this.asks = []; // Your requests that need you, which Home lists (`activity ask`).
     this.requested = new Heard();
@@ -406,8 +408,8 @@ export class Inbox {
       const address = oneNamed(name);
       return address ? { address, name } : null;
     };
-    this.picks = new Picks();
-    this.checks = new Checks();
+    this.picks = new Picks(persist);
+    this.checks = new Checks(persist);
     this.picks.hq = hqTerminal;
     this.answering.hq = () => {
       const hq = hqTerminal();
@@ -435,14 +437,22 @@ export class Inbox {
           "allDecided",
           "apps",
           "goals",
+          "today",
+          "every",
+          "dealt",
+          "asides",
+          "look",
         ],
         ["sizes"],
-        (was) => staysDown(this.scroll, was.scroll),
+        (was) => {
+          staysDown(this.scroll, was.scroll);
+          staysDown(this.past.scroll, was.past?.scroll);
+        },
       )
     ) {
       this.heights = this.sizes;
       this.said = null; // Or a log that says the same as an empty one would leave the last copy's there.
-    }
+    } else if (persist && lastKnown(LAST, this)) this.said = null;
     this.answering.went = (group, ask) => this.confetti.sent(rowOf(group, ask));
     this.own = new OwnWords(this.answering, {
       groups: () => this.answers().groups,
@@ -512,7 +522,7 @@ export class Inbox {
         this.hear();
       }),
     );
-    const log = new LogReader(LATELY_DAYS);
+    const log = (this.reader = new LogReader(LATELY_DAYS));
     cx.spawn((cx) =>
       log.watch(cx, async (cx) => {
         // All from one read, so an answer never shows before or after the request it's for goes.
@@ -556,12 +566,27 @@ export class Inbox {
           );
           return said === this.said ? null : { apps, asks, dealt, given, said };
         });
-        // Before the rest, since a request that's done now changes no row but its pick's.
-        Object.assign(this, { today, every });
-        this.lookAtPicks(cx);
+        // Before the rest, since a request that's done now changes no row but its pick's. With a day missing, a pick would forget what it's been
+        // through, and a session would hear twice that you did your part.
+        if (!log.goesAgain) {
+          Object.assign(this, { today, every, knows: true });
+          this.checks.hasAll = this.picks.hasAll = !log.isShort;
+          reads(this, "today", "every");
+          this.lookAtPicks(cx);
+        } else if (this.today || this.said === null) return; // There's something to show till then.
         if (!news) return;
         Object.assign(this, { ...news, lately, answered: all, allDecided: decisions });
-        reads(this, "apps", "asks", "given", "lately", "answered", "allDecided");
+        reads(this, "apps", "asks", "given", "lately", "answered", "allDecided", "dealt");
+        if (persist) {
+          // With the answers they've had, or one you've dealt with would need you again.
+          const about = new Set(news.asks.flatMap(({ questions }) => questions ?? []).map((id) => id.toLowerCase()));
+          keepLast(LAST, {
+            asks: news.asks,
+            given: given.filter(({ id }) => about.has(String(id ?? "").toLowerCase())),
+            lately,
+            allDecided: decidedOn(decisions),
+          });
+        }
         cx.notify();
       }),
     );
@@ -903,6 +928,7 @@ export class Inbox {
   lookAtPicks(cx) {
     if (loading()) return;
     this.answering.closeAgain();
+    if (!this.today) return;
     const { docs } = this.inTab(),
       onHome = pagesIn(focused()?.tab).some((pane) => keptPage(pane) === "home");
     const isNew = this.picks.look(this.today, this.every, {
@@ -911,8 +937,10 @@ export class Inbox {
       pointed: this.over || Boolean(this.split.still.of("inbox")),
       read: docs,
     });
-    const isTakenBack = ({ number }) => this.settled.it.get(number)?.press.as === null;
-    if (this.checks.look(this.every, this.hqAt(), cx, isTakenBack) || isNew) cx.notify();
+    // What the copy before had read can be older than your Undo, and telling a session that you did your part can't be taken back.
+    const isTakenBack = ({ number }) => this.settled.isTakenBack(number),
+      isChecked = this.knows && this.checks.look(this.every, this.hqAt(), cx, isTakenBack);
+    if (isChecked || isNew) cx.notify();
   }
   // Those with a row of their own now: the question's own, which still shows its check or is open to be changed, comes first.
   pickRows(shown) {
@@ -1650,6 +1678,7 @@ export class Inbox {
                     .pb(reads ? 0 : END_PX - 1)
                     .overflow_y_scroll()
                     .track_scroll(this.past.scroll)
+                    .children(down(this.past.scroll))
                     .children(motionOf(t)?.folded(PAST, this.past.open, () => past) ?? past),
                 )
                 .children(
@@ -4196,7 +4225,9 @@ export class Inbox {
     const at = { lead: this.lead, high: LINE_PX, over: this.spins.map(({ key }) => key) };
     if (many)
       return manyRow(t, many, this.picks.open.has(many.key), at, (cx) => {
-        if (opensLine(this.picks.open, many.key)) {
+        const opened = opensLine(this.picks.open, many.key);
+        this.picks.keep();
+        if (opened) {
           const items = pickItems(this.picks.shown, this.picks.open),
             first = items.findIndex(({ key }) => key === many.key);
           this.reveal = { first: many.key, last: items[first + many.count].key };

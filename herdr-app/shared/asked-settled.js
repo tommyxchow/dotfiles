@@ -67,6 +67,11 @@ export class Settled {
     }
     for (const [number, { press }] of this.it) if (press.sent.failed) this.it.delete(number); // Back to what's saved.
   }
+  // Whether the last you pressed on it was Undo, also right before this copy started, when the log may not have it yet.
+  isTakenBack(number) {
+    const last = (told(SETTLED) ?? []).findLast(({ ask, sent }) => ask.number === number && !sent.failed);
+    return (last ?? this.it.get(number)?.press)?.as === null;
+  }
   // Each one's time to go, from a draw or a press. `foldsOf(ask)` gives what starts its row on its way out.
   look(cx, foldsOf) {
     for (const one of this.it.values()) {

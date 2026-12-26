@@ -77,6 +77,7 @@ async function part(name, { files = {}, pushes = [], prs = [], workers = [], ...
     repos: { [REPO]: { pushes, prs } },
   };
   globalThis.tcTold.by.clear();
+  for (const [key, value] of Object.entries(state.told ?? {})) globalThis.tcTold.by.set(key, value);
   host.reset({
     focused: { tab: "t9" },
     panes: [{ pane: "p9", tab: "t9", mod: "tc-docs" }],
@@ -113,7 +114,8 @@ async function part(name, { files = {}, pushes = [], prs = [], workers = [], ...
     notify() {},
     stop_propagation() {},
     // The short ones only let the window draw between two steps. The rest it wakes from by itself, long after.
-    sleep: (ms) => new Promise((done) => ms > 100 || setImmediate(done)),
+    sleep: (ms) =>
+      new Promise((done) => (state.quick ? setTimeout(done, ms / state.quick) : ms > 100 || setImmediate(done))),
     spawn: (fn) => tasks.push(fn(cx)),
   };
   const { default: SheetSide } = await loadMod("tc-side/main.js"),
@@ -535,7 +537,7 @@ async function requested(
   cx.timer.after = (ms, fn) => after.push([ms, fn]);
   cx.write_to_clipboard = (words) => copied.push(words);
   cx.open_url = (url) => opened.push(url);
-  await until(() => inbox.heard && (inbox.every.length || inbox.today.length || !asks.length));
+  await until(() => inbox.heard && (inbox.every.length || inbox.today?.length || !asks.length));
   tick();
   const at_ = (id) => find(side.render(cx), id);
   const says = (n) => text(at_(`request-${n}`))?.replaceAll("\u00a0", " "),
@@ -2087,6 +2089,146 @@ test("several being worked on are one line, which opens, and one that's done has
   click("picks-on");
   assert.ok(at("pick-#41"));
   assert.doesNotMatch(text(at("pick-#41")), /Working on it/, "the line over it says so");
+});
+
+// The sidebar with picks and requests of every kind, some of them open, and then its next copy with nothing read yet, as every file it asks for
+// never comes. `how` is "update", or "engine" for one that starts with the memory of the one before gone. `says` gives its words.
+const PICKED = [
+  decided({ id: "41" }),
+  decided({ id: "42", key: "board-42", title: "Which color?" }),
+  decided({ id: "43", key: "board-43", title: "Close the threads?" }),
+  { id: "ask-9", ask: "live", title: "Close them", more: "All 114 are closed.", by: "nav", questions: ["43"] },
+  { by: "hq", more: "Do it" },
+];
+async function startedOver(t, how, asks = PICKED, { pressed, ...more } = {}) {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const its = await requested(asks, { shared: SINCE, name: "lists", workers: [NAV()] }),
+    says = ({ side, cx }) => ((side.split.total = 1200), text(side.render(cx)).replaceAll("\u00a0", " "));
+  if (asks === PICKED) {
+    its.click("picks-on");
+    its.later();
+  }
+  const before = says(its),
+    remembers = () => globalThis.tcKept.facts.get("tc.side.picks") ?? host.state.shared["tc.side.picks"],
+    kept = structuredClone(remembers()),
+    stored = ["inbox.picks", "inbox.last", "pipeline"].map((key) => [key, localStorage.getItem(key)]);
+  if (how === "engine") {
+    delete globalThis.tcCarriesOn;
+    globalThis.tcKept.facts.clear();
+    const { read, worked } = its.side.inside[0].inbox.reader.held;
+    [read, worked].forEach((one) => one.clear());
+  }
+  const next = await part("lists", {
+    home: its.home,
+    workers: [NAV()],
+    shared: { "tc.side.picks": kept },
+    told: pressed && { "tc.asks.settled": pressed(its.side.inside[0].inbox.every[0]) },
+    readTextFile: () => new Promise(() => {}),
+    localStorage: Object.fromEntries(stored),
+    ...more,
+  });
+  return { ...next, before, kept, remembers, says: () => says(next) };
+}
+
+test("after an update the sidebar says all it did from its first draw, with what was open still open", async (t) => {
+  const { before, says, tick, kept, remembers } = await startedOver(t, "update");
+  assert.match(before, /2 picks being worked on.*Push it to main\?.*Which color\?/);
+  assert.equal(says(), before);
+  tick();
+  assert.equal(says(), before, "and while the log is still being read");
+  assert.deepEqual(
+    Object.keys(remembers().its),
+    Object.keys(kept.its),
+    "and what each pick has been through isn't forgotten",
+  );
+});
+
+test("in an engine that starts afresh your picks are there from the first draw too, open as they were", async (t) => {
+  const { before, says, tick, kept, remembers } = await startedOver(t, "engine");
+  assert.match(before, /Close the threads\?.*2 picks being worked on.*Push it to main\?.*Which color\?/);
+  assert.equal(says(), before);
+  tick();
+  assert.equal(says(), before);
+  assert.deepEqual(remembers(), kept);
+});
+
+test("a request you've answered doesn't need you again in an engine that starts afresh", async (t) => {
+  const { before, says } = await startedOver(t, "engine", [
+    { title: "Push the branch", more: "Say yes", questions: ["41"] },
+    { ...decided({ id: "41" }), at: new Date().toISOString() },
+  ]);
+  assert.match(before, /Nothing needs you/);
+  assert.doesNotMatch(says(), /Push the branch|Nothing needs you/, "which it says only once it knows");
+});
+
+test("nobody is told that you did your part before the sidebar has read the log itself, since you can have pressed Undo", async (t) => {
+  const sent = [],
+    hc = async (args) => (sent.push(...args.filter((one) => one === "send")), { code: 0, stdout: "", stderr: "" }),
+    { side, cx, before, says } = await startedOver(
+      t,
+      "update",
+      [{ ask: "working", by: "nav", more: "You did your part", did: true, copy: "x", title: "Allow the sites" }],
+      { hc },
+    );
+  assert.match(before, /Allow the sites/);
+  assert.equal(says(), before);
+  side.inside[0].inbox.lookAtPicks(cx);
+  await new Promise((done) => setTimeout(done, 20));
+  assert.deepEqual(sent, []);
+});
+
+test("an Undo pressed right before an update is heeded by the next copy, though the log can't have it yet", async (t) => {
+  const asks = [
+    { ask: "working", by: "nav", more: "You did your part", did: true, copy: "x", title: "Allow the sites" },
+  ];
+  for (const isUndone of [true, false]) {
+    const sent = [],
+      { side, cx } = await startedOver(t, "update", asks, {
+        pressed: (ask) => {
+          const did = { ask, as: "did", until: Date.now() + 5000, undoes: null, sent: {} };
+          return [did, ...(isUndone ? [{ ...did, as: null, undoes: did }] : [])];
+        },
+        hc: async (args) => (sent.push(...args.filter((one) => one === "send")), { code: 0, stdout: "", stderr: "" }),
+        readTextFile: async (path) => readFileSync(path, "utf8"),
+      }),
+      { inbox } = side.inside[0];
+    await until(() => inbox.knows);
+    inbox.lookAtPicks(cx);
+    await new Promise((done) => setTimeout(done, 20));
+    assert.deepEqual(sent, isUndone ? [] : ["send"]);
+  }
+});
+
+test("a log that's shut for a moment as the sidebar starts loses none of your picks", async (t) => {
+  const { before, says, remembers, kept, side, cx } = await startedOver(t, "engine", PICKED, {
+      quick: 100,
+      readTextFile: async () => {
+        throw new Error("another program has it open");
+      },
+    }),
+    { inbox } = side.inside[0];
+  await until(() => inbox.reader.isShort);
+  await new Promise((done) => setTimeout(done, 50));
+  assert.equal(says(), before);
+  assert.deepEqual(remembers(), kept);
+  assert.equal(inbox.knows, false);
+  // Past the last try too, when what can be read is taken.
+  await until(() => inbox.knows);
+  inbox.lookAtPicks(cx);
+  assert.deepEqual(remembers(), kept);
+});
+
+test("Decided stays open through an update", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const { side, cx, home, click } = await requested([decided()], { shared: {}, name: "lists" }),
+    says = (side, cx) => ((side.split.total = 1200), text(side.render(cx)));
+  assert.doesNotMatch(says(side, cx), /Push it to main/);
+  click("section-decided");
+  assert.match(says(side, cx), /Push it to main/);
+  const next = await part("lists", { home, readTextFile: () => new Promise(() => {}) });
+  assert.match(says(next.side, next.cx), /Push it to main/);
 });
 
 // The whole sidebar with these in its log, once each row of the Inbox has said how tall it is: `look()` gives the picks whose ring turns.

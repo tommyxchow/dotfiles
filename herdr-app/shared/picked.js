@@ -58,15 +58,26 @@ export function standsAt(one, { asks = [], run = null, kept: { worked = false } 
 // `runOf({ by })` gives the session of that name as `standsAt` has it, and `runs({ by }, one)` whether it's at work now, here or in the cloud (at-work.js).
 // `from` is when this was first looked at, since what you answered before that is in Decided already. Gives { picks, kept }, with `kept` the same
 // object while nothing in it changed. `place` is where in the window you are, `inSight(row)` whether its line is on screen in the window you use,
-// `pointed` whether the pointer is on the list, which then stays as it is, and `read` the docs open now.
+// `pointed` whether the pointer is on the list, which then stays as it is, and `read` the docs open now, and `hasAll` whether these are all the answers there are.
 export function picksNow(
   answers,
   before,
-  { asks, runOf, runs = (_at, _one) => false, place, inSight, pointed = false, read = [], now = Date.now() },
+  {
+    asks,
+    runOf,
+    runs = (_at, _one) => false,
+    place,
+    inSight,
+    pointed = false,
+    read = [],
+    now = Date.now(),
+    hasAll = true,
+  },
 ) {
   const from = before?.from ?? now,
     was = before?.its ?? {},
-    its = {},
+    // With a day of the log missing, each it can't tell of stays as it was.
+    its = hasAll ? {} : Object.fromEntries(Object.entries(was).filter(([, { at }]) => now - at <= DAY)),
     picks = [];
   for (const one of answers) {
     if (one.at < from || now - one.at > DAY) continue;

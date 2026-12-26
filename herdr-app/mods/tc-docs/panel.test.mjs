@@ -2787,6 +2787,61 @@ test("after an update each page and list you'd scrolled is where it was from its
   }
 });
 
+test("what you've opened on Home is open in its first draw after an update", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const card = (id) => ({ id, kind: "agent", title: `${id} asks`, says: "", from: id, address: id, project: null }),
+    pick = (row, title) => ({
+      row,
+      id: row,
+      title,
+      words: "Yes",
+      state: "working",
+      turns: true,
+      says: "",
+      path: null,
+      question: row,
+    }),
+    { docs, cx } = await open(DOCS, {
+      ...here,
+      focused: { tab: "tab1", pane: "p2" },
+      panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }],
+      shared: {
+        "tc.home.needs": {
+          at: Date.now(),
+          open: 2,
+          older: 0,
+          quiet: null,
+          items: [card("one"), card("two")],
+          picks: [pick("41", "Push it?"), pick("42", "Which color?")],
+        },
+      },
+    }),
+    says = (page) => text(page.render(cx)).replaceAll("\u00a0", " ");
+  docs.showPage("home", cx);
+  assert.doesNotMatch(says(docs), /Which color/);
+  click(find(docs.render(cx), "picks-on"), cx);
+  docs.home.asks.open = "two";
+  docs.home.list.open.add(7);
+  docs.copy = null; // Of the code before the update.
+  Object.assign(docs.scrolls.get("list"), { viewport: 700, content: 4000 });
+  const before = says(docs),
+    { default: Docs } = await docsMod(),
+    next = new Docs();
+  assert.match(before, /Which color/);
+  next.init(null, cx);
+  assert.match(says(next), /Which color/);
+  assert.equal(next.home.asks.openId, "two");
+  assert.deepEqual([...next.home.list.open], [7]);
+  // It took itself for the only Home in sight, and is one with nothing open, or one nobody has noted a place of.
+  next.takesPlace("p9");
+  assert.deepEqual([next.home.asks.open, next.home.list.open.size, next.home.asks.picksOpen.size], [null, 0, 0]);
+  next.takesPlace("p2");
+  next.home.list.open.add(9);
+  next.takesPlace("p2");
+  assert.deepEqual([...next.home.list.open], [7], "and not what was open on the other as well");
+});
+
 test("after an update the list keeps its place until the docs are read again, and older days of Activity have none", async (t) => {
   t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
   globalThis.TC_CARRIES_ON = true;
