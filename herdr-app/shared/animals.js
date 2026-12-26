@@ -39,6 +39,8 @@ export const ANIMALS = {
   capybara: { tall: 14, low: 5, head: [12, 3], back: 3 },
   octopus: { tall: 13, low: 2, head: [9, 0], back: 1, swims: true },
   narwhal: { tall: 12, low: 2, head: [8.5, 4], works: 15, swims: true },
+  eagle: { tall: 15, low: 3, head: [11.5, 0], back: 2, works: 16 },
+  kangaroo: { tall: 15, low: 3, head: [12.5, 2], back: 4, works: 16 },
 };
 // HQ's dragon, longer than any of them, in a square of its own size, 36. It drifts a little over the ground, and each way it looks is there four times
 // (`rippling` in animal-moves.js) for the wave that goes along its body.
@@ -107,6 +109,12 @@ const HEADS = {
   "narwhal-looks": [9.5, 9],
   "narwhal-rears": [12, 8],
   "narwhal-dips": [10.5, 10],
+  "eagle-looks": [10.5, 2],
+  "eagle-soars": [8.5, 2],
+  "eagle-glides": [8.5, 2],
+  "kangaroo-looks": [11.5, 4],
+  "kangaroo-hops": [13.5, 3],
+  "kangaroo-lands": [12.5, 6],
 };
 export const CELL = 2; // In px, in a square of its own size.
 const // Its grid and, but for under its feet, a thin dark edge around whatever is on it, or a lion would be lost in dry grass.

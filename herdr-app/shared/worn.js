@@ -10,8 +10,9 @@
 import { hash } from "./markdown.js";
 
 // The common ones first, by how well loved they are: the wild ones as "The twenty most charismatic species" ranks them (PLOS One, 2018), with the
-// everyday ones added. Leopard and cheetah are on that list too and left out, since this small they're the tiger and the cat again.
-export const COMMON = 15;
+// everyday ones added, and two as famous that stand for a place: the bald eagle of the United States and the kangaroo of Australia. Leopard and
+// cheetah are on that list too and left out, since this small they're the tiger and the cat again.
+export const COMMON = 17;
 export const CREW = [
   { name: "Tiger", was: ["bramble", "bandana"] },
   { name: "Lion", was: ["clover", "flower"] },
@@ -28,6 +29,8 @@ export const CREW = [
   { name: "Zebra", was: ["nutmeg", "sweater"] },
   { name: "Horse", was: [] },
   { name: "Rhino", was: ["urchin", "spikes"] },
+  { name: "Eagle", was: [] },
+  { name: "Kangaroo", was: [] },
   // The rare guests.
   { name: "Fox", was: ["fennel", "cape"] },
   { name: "Koala", was: [] },

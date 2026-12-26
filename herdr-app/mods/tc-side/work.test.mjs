@@ -1590,9 +1590,10 @@ test("a session Herdr says has an error, or is in no state we know, stands in th
 
 test("a session in the small town has the card of its row on a rest, its doc in it, the row's menu on a right click, and a click goes to it", async (t) => {
   atOne(t);
+  // One of the land, since those of the sea are out in the bay, at the edge.
   const one = await sidebar({
       ...town(),
-      terminals: [hq, worker("nav"), rested("menu")],
+      terminals: [hq, worker("nav", { labels: { "tc.character": "wolf" } }), rested("menu")],
     }),
     { row, side, cx, settle, restOn } = one;
   measured(one, 900);

@@ -48,6 +48,16 @@ export const MOVES = {
   capybara: { ms: 280, goes: [A, A, B, B, B] }, // Grazes.
   octopus: { ms: 280, goes: [A, A, B, B, A, "stands", "stands", "stands"] }, // Changes color.
   narwhal: { ms: 280, goes: [A, A, B, B] }, // Lifts its tusk.
+  eagle: { ms: 280, goes: [A, B, A, B, B, B] }, // Beats its wings, and glides.
+  // Hops, there and back.
+  kangaroo: {
+    ms: 140,
+    goes: [
+      ...[A, [A, 1, 1], [B, 2], [A, 3], [A, 4, 1], [B, 5]],
+      ...[[`${A}-left`, 4], [`${A}-left`, 3, 1], [`${B}-left`, 2], [`${A}-left`, 1], `${B}-left`],
+      ...["stands", "stands", "stands"],
+    ],
+  },
 };
 // What some do now and then in place of that.
 const OWN = {
