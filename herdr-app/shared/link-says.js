@@ -88,7 +88,7 @@ const KINDS = {
   pull: { icon: PULL, name: ({ id }) => `Pull request #${id}`, is: ({ id }) => `Pull request #${id}` },
   issue: { icon: `${SIDE}circle-dot.svg`, name: ({ id }) => `Issue #${id}`, is: ({ id }) => `Issue #${id}` },
   commit: { icon: `${SIDE}git-commit.svg`, name: ({ id }) => `Commit ${id.slice(0, 7)}`, is: () => "Commit" },
-  run: { icon: `${SIDE}circle-dashed.svg`, name: () => "CI run", is: () => "CI run" },
+  run: { icon: `${SIDE}circle-dots.svg`, name: () => "CI run", is: () => "CI run" },
   release: { icon: GLOBE, name: ({ id }) => `Release ${id}`, is: () => "Release" },
   repo: { icon: GLOBE, name: ({ repo }) => repo, is: () => "Repo" },
   file: { icon: "mods/tc-docs/file-text.svg", name: ({ id }) => id },

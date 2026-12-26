@@ -137,7 +137,8 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** 177a, agents and their progress in one list. After my note, a skipped step became a hollow slot, and the step's name moved to hover.
 - **Lost:** two separate lists, and a dot for a skipped step.
 - **Why:** "that dot still feels a bit off weird and it does feel a tad bit cluttered". I had to ask what the dot meant.
-- **Source:** 12/20, `home-page`. Live.
+- **Since then** (435a, 12/26): the steps stand at the end of the name's line with the state as the mark of the one it's at, and the words under them have the full width. It began as "I'm just seeing double spinners now, right?" Quiet words beside the steps lost, since the dotted ring already says it waits, and so did steps as arcs around the picture: "it is low-key unreadable", and "hard to compare when I'm scanning down".
+- **Source:** 12/20, `home-page`, and 12/26, question 435. Live.
 
 ### A timeline entry keeps its icon
 
@@ -392,7 +393,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **A session is its icon and its name** (12/22): "if you're gonna reference a session you gotta include that icon."
 - **Don't ask me to check what the app knows** (12/22), on "Check it's the right session." over Send: "Isn't it supposed to automatically send to the right session".
 - **Decided is the Inbox's last quiet row** (12/22), with no line over it: "Why is it explicitly divided from the inbox?" The line under it, before Spaces, stays.
-- **Once is enough** (12/25, 365a to 369a): a step has the time it began in place of "3 of 5", which its dots say, Usage is only in the ring's card, with the week still "split to days and estimates like that", Your requests leaves out what a card asks, and the only space isn't listed, as long as I "see where we're working though somewhere right".
+- **Once is enough** (12/25, 365a to 369a): a step has the time it began in place of "3 of 5", which its dots say and since 435a that's on hover, Usage is only in the ring's card, with the week still "split to days and estimates like that", Your requests leaves out what a card asks, and the only space isn't listed, as long as I "see where we're working though somewhere right".
 - **Say the project only where it differs** (12/23), on rows that each ended "in dotfiles": "maybe we don't need in dotfiles everywhere we need it in the docs homepage. my consistency thing might be too strict."
 - **A detailed shader card, now and then** (12/23), after a page of shader samples: "one example, like I would definitely use in the real world is like that card example, like as a fun page, like if you can see your profile or information". It has to mesh "well with the rest of the UI" and not be "too annoying". Fancy text and a theme's own material are welcome too, "if we do it in a like a not weird goofy annoying overkill overboard way".
 

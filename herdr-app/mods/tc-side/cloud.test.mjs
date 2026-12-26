@@ -2,8 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { host, loadMod, find, findAll, kids, text, focus_handle, nested, style } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, text, focus_handle, nested, style, theme } from "../../test/fake-host.mjs";
 
+const { stateColor } = await loadMod("../shared/work-states.js");
 const MIN = 60_000;
 const session = (name, minutes, more = {}) => ({
   id: `session_${name}`,
@@ -289,11 +290,16 @@ test("one you opened is quiet until the next look says it still waits", async ()
   let said = asks(now - 5 * MIN);
   const { row, cx, tick, whole, side } = await sidebar({ kept: said, says: () => said });
   row("work-cloud-session_lists").handlers.on_click({}, cx);
-  assert.doesNotMatch(whole(), /Needs you/);
+  const waits = () => {
+    const its = row("work-cloud-session_lists");
+    assert.doesNotMatch(text(its), /Needs you/, "its dot says so alone, as an agent's does");
+    return findAll(its, (n) => style(n, "bg") === stateColor(theme(), "blocked")).length;
+  };
+  assert.equal(waits(), 0);
   said = asks(now + MIN);
   await tick(now + 2 * MIN);
   side.sections.clicks.last = null; // What the press said goes by itself after a moment.
-  assert.match(whole(), /Needs you/);
+  assert.equal(waits(), 1);
 });
 
 test("it's asked once a minute while the window shows, only a change draws, and no answer leaves what was there", async () => {

@@ -122,6 +122,7 @@ export default class SessionHead extends View {
       loud = needs || state === "wrong",
       doing = (loud ? says || task : task || says) || "",
       step = whereIn(steps, state),
+      now = stepState(state, wrong),
       { name: at } = (!needs && step) || { name: stateName(state) ?? "" },
       stands = ICON + 4 + textPx(at, TEXT) + (needs ? 8 : 2),
       app = appIcon(dressedAs(k?.program, k?.address), ICON, t),
@@ -240,8 +241,10 @@ export default class SessionHead extends View {
               .flex_none()
               .gap(GAP)
               .items_center()
-              .child(statusWords(t, terminal, { state, steps }, { width: stands }))
-              .when(line, (el) => el.child(stepLine(t, `session-${terminal}`, steps, stepState(state, wrong), STEPS)))
+              .child(
+                statusWords(t, terminal, { state, steps }, { width: line ? stands - ICON - 4 : stands, mark: !line }),
+              )
+              .when(line, (el) => el.child(stepLine(t, `session-${terminal}`, steps, now, STEPS)))
               .when(timed, (el) => el.child(figures(time, TEXT).text_color(lookOf(t).faint)))
               .map(standing),
           ),

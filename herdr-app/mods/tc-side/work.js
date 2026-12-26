@@ -251,9 +251,7 @@ export class Work {
         ?.find(
           (entry) => entry.at >= (k.created_ms ?? 0) && (k.status !== "working" || dayOf(entry.at) === this.today),
         ),
-      label = k.labels?.[STEP_LABEL],
-      { now: at, done = [] } = labelled(label) ?? {},
-      said = [at, ...done];
+      label = k.labels?.[STEP_LABEL];
     // At work a good while after it shipped it's on something new, and until it says what, its last job's check isn't where that stands.
     // A push since then is the next job's own, whose line in the log comes only once its CI is done.
     const shipped = this.shippedAt(k),
@@ -282,7 +280,6 @@ export class Work {
         label,
         ready,
         anew,
-        oneOff: !plan && !goalOf(k) && !isHq(this.running.get(k.parent)) && !said.includes("plan"),
         shipped: last?.kind === "shipped" && !anew ? last : null,
       });
     return {

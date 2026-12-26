@@ -14,7 +14,7 @@ import {
   nested,
 } from "../../test/fake-host.mjs";
 
-const { stateColor, workState } = await loadMod("../shared/work-states.js"),
+const { stateColor } = await loadMod("../shared/work-states.js"),
   { Work } = await loadMod("../mods/tc-side/work.js"),
   { storiesOf } = await loadMod("../shared/stories.js"),
   { dress } = await loadMod("../shared/look.js"),
@@ -22,8 +22,14 @@ const { stateColor, workState } = await loadMod("../shared/work-states.js"),
   { setStill } = await import("../../shared/motion.js");
 // A step still ahead and one that's done, as the sidebar's look has them.
 const { next: ahead, done, skipped } = dress(theme()).look.steps;
-// What a status says without its time, which is when the test ran.
-const stands = (el) => text(el).replace(/\d+:\d\d[ap]m$/, "");
+// The step a row's own mark is on, by its id. Its name is on the card, so the row has no word for it.
+const standsAt = (el) => {
+  const step = (n) =>
+    n.elementId?.match(/^here-.*-(\w+)$/)?.[1] ??
+    // In a list the ring that turns is over the row, and its place has the check that waits unseen.
+    (style(n, "opacity") === 0 ? n.elementId?.match(/^step-.*-(\w+)$/)?.[1] : null);
+  return el ? (findAll(el, step).map(step)[0] ?? null) : null;
+};
 const REPO = "/code/app/.git",
   claude = { name: "Claude Code", key: "claude", agent: true };
 const push = (sha, state, more = {}) => ({
@@ -179,10 +185,15 @@ async function sidebar({
           style(findAll(slot, (n) => n.kind === "svg")[0], "text_color"))
       );
     });
-  const markOf = (id) => {
-    const [mark] = findAll(row(`mark-${id}`), (n) => n.kind === "svg" || style(n, "rounded_full"));
-    return mark && [mark.arg ?? "dot", style(mark, "text_color")];
-  };
+  // The right end of a row's first line, and the mark there of how it stands: its icon and that mark's color.
+  const end = (id) => row(`steps-${id}`) ?? row(`state-${id}`),
+    markOf = (id) => {
+      const its = (n) => /^(here|state)-/.test(n.elementId ?? ""),
+        [mark] = findAll(end(id), its).concat(row(`step-${id}-shipped`) ?? []),
+        [sign] = findAll(mark, (n) => n.kind === "svg"),
+        disc = findAll(mark, (n) => style(n, "bg"))[0];
+      return [sign ? sign.arg.split("/").at(-1) : "dot", disc ? style(disc, "bg") : sign && style(sign, "text_color")];
+    };
   const away = (id) => {
     row(`row-agent-${id}`).handlers.on_hover(false, cx);
     for (const fn of timers.splice(0)) fn(cx);
@@ -197,6 +208,7 @@ async function sidebar({
     away,
     settle,
     slots,
+    end,
     markOf,
     fire: () => {
       for (const fn of timers.splice(0)) fn(cx);
@@ -222,15 +234,15 @@ async function sidebar({
 
 test("work shows on its own agent's row, as the five steps and what went wrong, and isn't listed again", async () => {
   const t = theme(),
-    { row, slots, markOf } = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "failed")] });
+    { row, end, slots, markOf } = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "failed")] });
   assert.deepEqual(
     slots("nav"),
     [skipped, t.finished, skipped, skipped, stateColor(t, "wrong")],
     "it went in all the same, and what failed is on Shipped",
   );
   assert.match(text(row("status-nav")), /^CI failed/);
-  assert.equal(stands(row("mark-nav")), "Shipped", "it went in, and the line under its name says what failed");
-  assert.deepEqual(markOf("nav"), [workState("wrong").icon, stateColor(t, "wrong")]);
+  assert.equal(text(end("nav")), "", "its marks say it, and the line under its name says what failed");
+  assert.deepEqual(markOf("nav"), ["x-bold.svg", stateColor(t, "wrong")]);
   assert.equal(row(`work-push-${REPO}-main-nav`), null);
   assert.equal(row("steps-hq"), null, "HQ has no task of its own");
 });
@@ -443,7 +455,7 @@ test("work another session took to land has nothing left, so it rests under Idle
     page = await sidebar(some),
     idle = "agent-section-status-idle";
   assert.deepEqual([page.row("agent-section-status-working"), text(page.row(idle))], [null, "Nothing new1"]);
-  assert.equal(stands(page.row("mark-nav")), "To ship");
+  assert.equal(standsAt(page.end("nav")), "shipped");
   assert.match(text(page.rest("nav")), /3 commits in\slanding/);
   // It went through its steps while the sidebar ran, as nearly every one does.
   const labels = JSON.stringify([["nav", { value: "build,review", at: 9, back: 5 }]]),
@@ -452,7 +464,7 @@ test("work another session took to land has nothing left, so it rests under Idle
       workers: [worker("nav", { turn: 1, labels: { "tc.step": "build,review" } })],
       localStorageMore: { "work.labels": labels },
     });
-  assert.equal(stands(been.row("mark-nav")), "To ship");
+  assert.equal(standsAt(been.end("nav")), "shipped");
   assert.equal(
     text((await sidebar({ ...some, localStorageMore: { "idle.open": "false" } })).row(idle)),
     "Nothing new1",
@@ -517,14 +529,14 @@ test("a session that went back to the start after a push is on the next thing, a
     page.side.render(page.cx);
     nav.labels["tc.step"] = "build,review";
     page.side.render(page.cx); // Further with it, and still not at the one before.
-    return [text(page.row("mark-nav")), findAll(page.row("step-nav-shipped"), (n) => n.kind === "svg").length];
+    return [standsAt(page.end("nav")), findAll(page.row("step-nav-shipped"), (n) => n.kind === "svg").length];
   };
   assert.deepEqual(
     [await look("running"), await look("passed"), await look("failed")],
     [
-      ["Review", 0],
-      ["Review", 0],
-      ["Review", 1],
+      ["review", 0],
+      ["review", 0],
+      ["review", 1],
     ],
   );
 });
@@ -575,8 +587,8 @@ test("an agent at rest whose fixes are in waits on the re-review, and one with c
         .join(),
     ];
   };
-  assert.deepEqual(await look("rereview"), ["mods/tc-side/circle-dashed.svg", "waiting on re-review", "Waiting1"]);
-  assert.deepEqual(await look("changes"), [workState("wrong").icon, "changes requested", "Went wrong1"]);
+  assert.deepEqual(await look("rereview"), ["circle-dots.svg", "waiting on re-review", "Waiting1"]);
+  assert.deepEqual(await look("changes"), ["x-bold.svg", "changes requested", "Went wrong1"]);
   const { side, row } = await sidebar({ workers: [worker("nav")], prs: [PR("gone", "rereview")] });
   row("agent-nav");
   assert.deepEqual(
@@ -797,13 +809,11 @@ const rested = (name, more = {}) => worker(name, { turn: 1, ...more }),
     at: Date.now(),
   });
 // A row in a view of its own can't draw what turns, or its whole mod is drawn again ten times a second (docs/mods.md, "What a drawing costs").
-test("the ring of a row's step is drawn over the row by the list, right on the row's own line, and only while it works", async () => {
+test("the ring of a row's step is drawn over the row by the list, right on the line of its name, and only while it works", async () => {
   for (const [width, line] of [
-    [455, 162],
-    [430, 146], // The same with no picture of its program, as here, as with one.
-    [415, 130],
-    [362, 130],
-    [260, 70],
+    [455, 72],
+    [300, 72], // The same with no picture of its program, as here, as with one.
+    [246, 72],
   ]) {
     const open = async (status) => {
         const { row, rest } = await sidebar({
@@ -825,11 +835,10 @@ test("the ring of a row's step is drawn over the row by the list, right on the r
     assert.deepEqual(by(`turns-${line}-nav`, over), rings);
     const [row] = by("agent-nav"),
       [steps] = by("steps-nav", row),
-      [status] = by("status-nav", row),
       [name] = findAll(row, (n) => n.kind === "h_flex");
     assert.deepEqual([style(over, "w"), style(over, "h")], [style(steps, "w"), style(steps, "h")]);
     assert.equal(style(over, "right"), style(row, "px"));
-    const down = style(row, "pt") + style(name, "h") + style(row, "gap") + (style(status, "h") - style(steps, "h")) / 2;
+    const down = style(row, "pt") + (style(name, "h") - style(steps, "h")) / 2;
     assert.equal(style(over, "top"), down);
     assert.equal(by(`turns-${line}-nav`, await open("idle")).length, 0);
   }
@@ -837,22 +846,23 @@ test("the ring of a row's step is drawn over the row by the list, right on the r
 
 test("a session whose turn is over and whose commits only wait to be pushed says so, as one that waits and past Build", async () => {
   const t = theme(),
-    { row, markOf, slots } = await sidebar({
+    { row, end, markOf, slots } = await sidebar({
       workers: [rested("nav", { report: { msg: "The nav holds still now" } }), worker("plain")],
       folders: { nav: { ahead: 3 } },
     });
   assert.deepEqual([text(row(WAITING)), text(row("agent-section-status-idle"))], ["Waiting1", "Nothing new1"]);
   assert.equal(text(row("status-nav")), READY);
-  assert.equal(markOf("nav")[0], "mods/tc-side/circle-dashed.svg");
-  assert.equal(stands(row("mark-nav")), "To ship");
+  assert.deepEqual(markOf("nav"), ["circle-dots.svg", stateColor(t, "waiting")]);
+  assert.equal(standsAt(end("nav")), "shipped");
   assert.equal(slots("nav")[1], done, "Build is behind it");
   assert.equal(slots("nav")[4], stateColor(t, "waiting"));
   const working = await sidebar({ workers: [rested("nav", { status: "working" })], folders: { nav: { ahead: 3 } } });
-  assert.equal(text(working.row("mark-nav")), "Build", "one at work again is back to building");
+  assert.equal(standsAt(working.end("nav")), "build", "one at work again is back to building");
 });
 
-test("a row says when its step began, not its last turn, and nothing where nobody saw that", async () => {
+test("the card says which step it's at and since when, not its last turn, and the row has no word of either", async () => {
   const at = Date.now() - 45 * 60_000,
+    since = clock(at),
     kept = (more) => ({
       localStorageMore: {
         "step.times": JSON.stringify({
@@ -866,16 +876,16 @@ test("a row says when its step began, not its last turn, and nothing where nobod
         }),
       },
     }),
-    says = async (more) =>
-      text(
-        (
-          await sidebar({ workers: [rested("nav", { status: "working" })], folders: { nav: { added: "+3" } }, ...more })
-        ).row("mark-nav"),
-      );
-  assert.equal(await says(kept()), `Build${clock(at)}`);
-  assert.equal(await says(kept({ known: false })), "Build");
-  assert.equal(await says(kept({ step: "plan" })), "Build", "the time of another step");
-  assert.equal(await says(), "Build");
+    says = async (more, k = { status: "working" }) => {
+      const page = await sidebar({ workers: [rested("nav", k)], folders: { nav: { added: "+3" } }, ...more });
+      assert.equal(text(page.end("nav")), "");
+      return text(page.rest("nav")).match(/Build (since|for) [\d:apm]+/)?.[0] ?? null;
+    };
+  assert.equal(await says(kept()), `Build since ${since}`);
+  assert.equal(await says(kept(), {}), `Build since ${since}`, "at rest too, when its row has only a plain ring there");
+  assert.equal(await says(kept({ known: false })), null);
+  assert.equal(await says(kept({ step: "plan" })), null, "the time of another step");
+  assert.equal(await says(), null);
 });
 
 test("only a session at rest, with nothing loose and nothing sooner in the way, is ready to push", async () => {
@@ -986,21 +996,19 @@ test("a session at rest says why it's still here before its last words", async (
 
 test("what was in the folder before a session's first turn doesn't put it at Build", async () => {
   const step = async (at, k) => {
-    const mark = (await sidebar({ workers: [rested("nav", k)], folders: { nav: at } })).row("mark-nav");
-    return mark && text(mark);
+    return standsAt((await sidebar({ workers: [rested("nav", k)], folders: { nav: at } })).end("nav"));
   };
   for (const at of [{ added: "+3" }, { ahead: 2 }]) {
-    for (const status of ["idle", null])
-      assert.doesNotMatch((await step(at, { turn: 0, status })) ?? "", /Build/, `${status}`);
-    assert.equal(await step(at, { turn: 0, status: "working" }), "Build", "its first turn can have made them");
+    for (const status of ["idle", null]) assert.notEqual(await step(at, { turn: 0, status }), "build", `${status}`);
+    assert.equal(await step(at, { turn: 0, status: "working" }), "build", "its first turn can have made them");
   }
-  assert.equal(await step({ added: "+3" }, {}), "Build");
+  assert.equal(await step({ added: "+3" }, {}), "build");
 });
 
 test("a changed picture, which has no lines, is work left like any other change", async () => {
   for (const at of [{ loose: true }, { loose: true, ahead: 3 }]) {
-    const { row, rest } = await sidebar({ workers: [rested("nav")], folders: { nav: at } });
-    assert.deepEqual([text(row("agent-section-status-idle")), text(row("mark-nav"))], ["Nothing new1", "Build"]);
+    const { row, end, rest } = await sidebar({ workers: [rested("nav")], folders: { nav: at } });
+    assert.deepEqual([text(row("agent-section-status-idle")), standsAt(end("nav"))], ["Nothing new1", "build"]);
     assert.match(text(rest("nav")), /not committed/);
   }
 });
@@ -1071,9 +1079,9 @@ test("work with no lines to count, like a renamed file, has no counts on its car
   assert.equal(of({ state: "push", count: 1, lines: [4, 0] }).added, "+4");
 });
 
-test("a session nobody planned shows only the steps it does, and one HQ started or with a plan has all five", async () => {
+test("a session nobody planned has all five steps in its row, as one HQ started or with a plan has", async () => {
   const marks = async (more, state = {}) => {
-    const { row, slots, rest } = await sidebar({
+    const { end, slots, rest } = await sidebar({
       workers: [worker("nav", { status: "working", ...more })],
       folders: { nav: { added: "+3" } },
       agents: [
@@ -1094,26 +1102,18 @@ test("a session nobody planned shows only the steps it does, and one HQ started 
       ],
       ...state,
     });
-    return [
-      stands(row("mark-nav")),
-      slots("nav").map(Boolean),
-      findAll(rest("nav"), (n) => text(n) === "UAT").length > 0,
-    ];
+    return [standsAt(end("nav")), slots("nav").map(Boolean), findAll(rest("nav"), (n) => text(n) === "UAT").length > 0];
   };
   const own = { parent: null },
     all = [true, true, true, true, true];
   // The step it's at is a ring of its own, which every one has.
-  assert.deepEqual(await marks(own), ["Build", [false, true, false, false, true], true]);
-  assert.deepEqual(await marks({}), ["Build", all, true], "HQ's");
-  assert.deepEqual(await marks({ ...own, labels: { "tc.goal": "Fix the nav" } }), ["Build", all, true]);
-  assert.deepEqual(await marks({ ...own, labels: { "tc.step": "plan,build" } }), ["Build", all, true]);
+  assert.deepEqual(await marks(own), ["build", all, true]);
+  assert.deepEqual(await marks({}), ["build", all, true], "HQ's");
+  assert.deepEqual(await marks({ ...own, labels: { "tc.goal": "Fix the nav" } }), ["build", all, true]);
+  assert.deepEqual(await marks({ ...own, labels: { "tc.step": "plan,build" } }), ["build", all, true]);
   const plans = { shared: { "tc.docs.plans": [{ address: "nav", title: "Nav" }] } };
-  assert.deepEqual(await marks(own, plans), ["Build", all, true]);
-  assert.deepEqual(await marks({ ...own, labels: { "tc.step": "build,review" } }), [
-    "Review",
-    [false, true, true, false, true],
-    true,
-  ]);
+  assert.deepEqual(await marks(own, plans), ["build", all, true]);
+  assert.deepEqual(await marks({ ...own, labels: { "tc.step": "build,review" } }), ["review", all, true]);
 });
 
 const shippedAt = (id, at, change, more = {}) => ({
@@ -1890,33 +1890,35 @@ test("what a session's last words ask is read off its terminal once a turn", asy
   assert.equal(await read(), null);
 });
 
-test("a status with no count says since when, for live work when it shipped, and leaves out a time that doesn't fit", async () => {
+test("a status in words says since when, past midnight by the day, and leaves out a time that doesn't fit", async () => {
   const { clock, day } = await loadMod("../shared/format.js"),
+    { statusPx, statusWords } = await loadMod("../shared/steps-view.js"),
+    { dress } = await loadMod("../shared/look.js"),
     MIN = 60_000,
     now = Date.now(),
-    at = async (ago, more = {}, width = 455) => {
-      const { row } = await sidebar({ workers: [worker("nav", { status_ms: now - ago, ...more })], width });
-      return text(row("mark-nav"));
-    };
-  const stopped = { status: "blocked", report: { msg: "Run this?" } };
-  assert.equal(await at(65 * MIN, stopped), `Needs you${clock(now - 65 * MIN)}`);
-  assert.equal(await at(65 * MIN, { status: "working" }), `Working${clock(now - 65 * MIN)}`);
-  assert.equal(await at(11 * 60 * MIN, stopped), `Needs you${clock(now - 11 * 60 * MIN)}`, "past midnight too");
-  assert.equal(await at(72 * 60 * MIN, stopped), `Needs you${day(now - 72 * 60 * MIN)}`);
-  assert.equal(await at(24 * 60 * MIN, stopped, 362), "Needs you", "Yesterday has no room there");
-  const live = {
-    log: [
+    says = (state, ago, width) =>
+      text(statusWords(dress(theme()), "nav", { state, steps: null, since: now - ago }, { width, now }));
+  assert.equal(says("blocked", 65 * MIN), `Needs you${clock(now - 65 * MIN)}`);
+  assert.equal(says("working", 65 * MIN), `Working${clock(now - 65 * MIN)}`);
+  assert.equal(says("blocked", 11 * 60 * MIN), `Needs you${clock(now - 11 * 60 * MIN)}`, "past midnight too");
+  assert.equal(says("blocked", 72 * 60 * MIN), `Needs you${day(now - 72 * 60 * MIN)}`);
+  assert.equal(says("blocked", 24 * 60 * MIN, statusPx(0)), "Needs you", "Yesterday has no room there");
+});
+
+test("live work goes by when it shipped, and neither a later turn nor a doc moves that", async () => {
+  const MIN = 60_000,
+    now = Date.now(),
+    log = [
       { id: "e2", at: now - 80 * MIN, kind: "read", title: "How the nav waits", by: "nav", links: [] },
       { id: "e1", at: now - 90 * MIN, kind: "shipped", title: "The nav waits", by: "nav", links: [] },
     ],
-    pushes: [push("nav", "passed")],
-    localStorageMore: { "agents.changed": JSON.stringify({ nav: { s: "idle", at: now - 5 * MIN } }) },
-    width: 455,
-  };
-  const { row } = await sidebar({ workers: [worker("nav")], ...live });
-  assert.equal(text(row("mark-nav")), `Shipped${clock(now - 90 * MIN)}`, "neither a later turn nor a doc moves it");
-  const unknown = await sidebar({ workers: [worker("nav")], ...live, log: [] });
-  assert.equal(text(unknown.row("mark-nav")), "Shipped", "and one that isn't in the log says no time");
+    shippedAt = async (log) => {
+      const { side, row } = await sidebar({ workers: [worker("nav")], log, pushes: [push("nav", "passed")] });
+      row("agent-nav");
+      return side.sections.work.shippedAt(host.state.terminals.find(({ address }) => address === "nav"));
+    };
+  assert.equal(await shippedAt(log), now - 90 * MIN);
+  assert.equal(await shippedAt([]), null, "and one that isn't in the log has no time");
 });
 
 test("the card of any agent draws, in each state Herdr can say it's in", async (t) => {
