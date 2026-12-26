@@ -2,15 +2,18 @@
 // arrows do, and where it was left. A row of tabs moves the same way (shared/tab-strip.js), resting on whole ones, so only what a board does
 // besides is here.
 //
-// To change it: LEAST and MOST are how wide a column gets, GAP is between two, and PEEK how much of the next one shows at the page's edge.
+// To change it: LEAST and MOST are how wide a column gets, PAD is what it keeps around its cards, GAP is between two, and PEEK how much of the next one
+// shows at the page's edge.
 
 import { HELD } from "./shared/motion.js";
 import { TabStrip } from "./shared/tab-strip.js";
 
-// Under LEAST a title takes a fourth line too often. Four fit beside each other on half of a 4K screen. Past MOST a card is mostly air.
-export const LEAST = 232,
-  MOST = 320,
-  GAP = 16;
+// On a card under 232 a title takes a fourth line too often. Four columns fit beside each other on half of a 4K screen. On one past 330, with which three fill that,
+// it's mostly air.
+export const PAD = 6,
+  LEAST = 232 + 2 * PAD,
+  MOST = 330 + 2 * PAD,
+  GAP = 8;
 const PEEK = 36,
   MOVES = 4, // How far a press goes before it's a drag.
   PLACE = "home.board.at",

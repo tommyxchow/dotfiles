@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ROLES, codeColors, dress, inkOn } from "./look.js";
+import { ROLES, codeColors, dress, inkOn, lookOf, onLane } from "./look.js";
 
 // Our themes as Herdr hands them over, and what a see-through color comes out as on a solid one.
 const themes = ["tidy-dark", "tidy-light"].map((name) => {
@@ -92,6 +92,28 @@ test("the colors that words have can be read in the sidebar, on a page and on wh
     ])
       for (const under of ["chrome", "background", "popover"])
         assert.ok(contrast(t[role], t[under]) >= 4.5, `${name}: ${role} on ${under} is ${contrast(t[role], t[under])}`);
+  }
+});
+
+test("a card on the board is a step off its column and that off the page, and the words on each can be read", () => {
+  for (const [name, theme] of themes) {
+    const t = dress(theme),
+      { fill, card, over, press, loud } = lookOf(t).lane;
+    assert.equal(new Set([t.background, fill].map(light)).size, 2);
+    // Up from the column to a card, and on to one that needs you: each lighter than the one before, in both themes.
+    const steps = [fill, card, loud].map(light);
+    assert.deepEqual(
+      steps.toSorted((a, b) => a - b),
+      steps,
+      name,
+    );
+    assert.ok(contrast(card, loud) >= 1.06, `${name}: one that needs you is ${contrast(card, loud)} off the rest`);
+    for (const role of ["foreground", "muted", "dim", "needs_words", "working_words", "finished_words"])
+      assert.ok(contrast(onLane(t)[role], fill) >= 4.5, `${name}: ${role} on a column`);
+    const { foreground, muted, dim } = onLane(t);
+    for (const [role, color] of Object.entries({ foreground, muted, dim }))
+      for (const [where, under] of Object.entries({ card, over, press, loud }))
+        assert.ok(contrast(color, under) >= 4.5, `${name}: ${role} on ${where} is ${contrast(color, under)}`);
   }
 });
 

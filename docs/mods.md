@@ -744,7 +744,8 @@ Your requests show as a list, a board or a timeline, by the switch at their head
 The files are in `mods/tc-docs`:
 
 - `board-view.js` draws any board from a source: its columns, and cards in one plain shape, `id`, `title`, `state`, `number`, `person`, `priority`, `kind`, `when`, `link`, `picture` and `note`. It knows nothing of what the work is.
-- `board-strip.js` has how wide a column is and how the board goes sideways.
+- `board-strip.js` has how wide a column is, the room it keeps around its cards, and how the board goes sideways.
+- `lane` in `shared/look.js` has the colors of a column and of the cards on it, each a step lighter than what it lies on. All columns are as tall as the tallest, so an empty one keeps its place.
 - `asked-board.js` makes your requests into a source, with a column for each place one can stand, which are the list's groups (`GROUPS` in `asked-one.js`) by the same name and in the same order.
 - `asked-landed.js` says what went live today that nobody asked for, which Finished has too, in the list and on the board. One that came from a request is only there as that request.
 - `ticket-marks.js` draws what only a ticket has: its number, and how much it matters.
