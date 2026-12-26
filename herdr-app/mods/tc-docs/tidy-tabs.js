@@ -65,7 +65,7 @@ export function isFirstTidy() {
 // are open again or gone.
 const CLOSED = "tabs.closed",
   MOST = 100;
-export const IN_MENU = 7;
+export const IN_MENU = 5;
 // Each is { key, at }, with when it closed, or its key alone from before times were kept (2026-12-24).
 export const closedTimes = () =>
   JSON.parse(localStorage.getItem(CLOSED) ?? "[]")
