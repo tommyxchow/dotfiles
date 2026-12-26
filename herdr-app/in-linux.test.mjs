@@ -34,7 +34,15 @@ function pc(says = []) {
     `import { appendFileSync, readFileSync } from "node:fs";
      import { spawnSync } from "node:child_process";
      const words = process.argv.slice(2), what = words.slice(words.indexOf("-e") + 1), at = ${JSON.stringify(at)};
-     if (what[0] === "git") process.exit(spawnSync("git", [what[1], at + "/there.git"], { stdio: "inherit" }).status);
+     if (what[0] === "git") throw Error("unlocked Git transfer");
+     if (what[0] === "flock") throw Error("unbounded Git transfer");
+     if (what[0] === "bash" && what[1] === "-c") {
+       const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash";
+       const fake = 'flock() { [[ "$*" = "-s -w 60 -E 75 /opt/linux-tests git receive-pack "* ]] || exit 2; [ "$BUSY" != yes ] || return 75; git receive-pack "$BARE"; }; ';
+       process.exit(spawnSync(bash, ["-c", fake + what[2], ...what.slice(3)], {
+         stdio: "inherit", env: { ...process.env, BARE: at + "/there.git" }
+       }).status);
+     }
      if (what[0] === "cat") process.stdout.write("picture of " + what[1]);
      else {
        const asked = readFileSync(0, "utf8").split("\\n")[0];
@@ -128,6 +136,20 @@ test("what fails there fails here, and so does a picture that can't be written",
   assert.equal(said.status, 1);
   assert.match(said.stderr, /couldn't be brought out/);
   assert.equal(existsSync(join(it.at, "pics/a.png")), false);
+});
+
+test("a transfer that times out during an update falls back without asking for setup", () => {
+  const it = pc(),
+    said = it.run(
+      `try { await its.runThere({ turn: "L1", command: ["node"] }); } catch (error) {
+        if (!(error instanceof its.NotThere)) throw error;
+        console.log(error.fallback);
+      }`,
+      { BUSY: "yes" },
+    );
+  assert.match(said.stdout, /test Linux is being updated.*Windows/);
+  assert.doesNotMatch(said.stdout, /setup/);
+  assert.equal(existsSync(join(it.at, "asked")), false);
 });
 
 test("when that Linux doesn't get going it says why, so the call can go to Windows", () => {

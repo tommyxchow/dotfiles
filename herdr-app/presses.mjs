@@ -17,7 +17,7 @@ import { freemem } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changedFiles, changedPanels } from "./changed-panels.mjs";
-import { NotThere, REPAIR, closeThere, isReady, runThere } from "./in-linux.mjs";
+import { NotThere, closeThere, isReady, runThere } from "./in-linux.mjs";
 import { pointerFor } from "./pointer.mjs";
 import { random } from "./random.mjs";
 import { NoAnswer, build, measure } from "./stress.mjs";
@@ -397,7 +397,7 @@ if (process.argv[1] && basename(process.argv[1]) === "presses.mjs") {
         inLinux &&
         (await runInLinux({ args, line: limits.line, going, says: say }).catch((error) => {
           if (!(error instanceof NotThere)) throw error;
-          console.error(`presses: that Linux can't be used (${error.message}), so this goes to Windows. ${REPAIR}`);
+          console.error(`presses: ${error.fallback}`);
           going.stop = null;
         }));
     if (!isDone) await run({ seed, limits, code, going, tells });

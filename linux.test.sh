@@ -55,6 +55,8 @@ printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/curl"
 chmod +x "$tmp"/bin/*
 asked() { sed -E 's/-[0-9]+\.bundle/.bundle/' "$tmp/asked" 2>/dev/null; rm -f "$tmp/asked"; }
 
+out=$(bash linux.sh dotfiles-tests 2>&1) && fail "the test Linux is reserved"
+[ ! -s "$tmp/asked" ] || fail "the personal installer never restarts the test Linux"
 out=$(bash linux.sh box 2>&1) || fail "it makes one"
 out=$(asked); [ "$out" = "--install Ubuntu-26.04 --name box --no-launch
 root first annb

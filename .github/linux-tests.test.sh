@@ -31,13 +31,40 @@ cat >"$tmp/bin/wsl.exe" <<'STUB'
 #!/bin/bash
 case "$*" in
   "-l -q") cat "$STUB/names" 2>/dev/null ;;
+  *"ps -eo user=") printf 'root\nsystemd+\n'; [ ! -e "$STUB/active" ] || cat "$STUB/active"; exit 0 ;;
+  *"ps -eo"*) printf '1 init(dotfiles-t\n42 Relay(43)\n43 systemd\n' ;;
+  --terminate*) echo stopped >>"$STUB/stops" ;;
   --version) printf 'WSL version: 3.0.5.0\r\n' ;;
-  --install*) echo dotfiles-tests >>"$STUB/names" ;;
+  --install*)
+    if [ -e "$STUB/replaced" ]; then echo other >"$HOME/.local/state/linux-tests/setting-up"; exit 1; fi
+    echo dotfiles-tests >>"$STUB/names" ;;
   "--unregister dotfiles-tests") grep -v dotfiles-tests "$STUB/names" >"$STUB/left"; mv "$STUB/left" "$STUB/names" ;;
-  *" git receive-pack "*) cd "$STUB" && git receive-pack linux.git ;;
-  *"bash -s") read -r first; cat >/dev/null; echo "$first" >>"$STUB/asked"; exit "$(cat "$STUB/code-${first:7:3}" 2>/dev/null || echo 0)" ;;
+  *"bash -c "*"receive-pack "*)
+    cd "$STUB" || exit 1
+    flock() { [ "$1" != -n ] || [ ! -e "$STUB/updating" ]; }
+    git() { command git receive-pack linux.git; }
+    export -f flock git
+    bash -c "${10//\/opt\/linux-tests/.}" _ receive-pack /home/tests/repo.git ;;
+  *"bash -s")
+    read -r first
+    if [ "$first" = "set -- update" ]; then
+      # Only the two lock attempts, with a fake tools directory. No package commands.
+      locks=$(sed -n '/^  update)/,/^    export DEBIAN_FRONTEND/{ /^  update)/d; /^    export DEBIAN_FRONTEND/d; p; }')
+      [[ -n $locks && $locks != *apt-get* ]] || exit 1
+      tools="$STUB/tools" bash -c "$locks" || exit $?
+    else cat >/dev/null; fi
+    echo "$first" >>"$STUB/asked"; exit "$(cat "$STUB/code-${first:7:3}" 2>/dev/null || echo 0)" ;;
 esac
 STUB
+cat >"$tmp/bin/flock" <<'STUB'
+#!/bin/bash
+if [ -e "$STUB/held" ] && [ "${!#}" = "$(cat "$STUB/held")" ]; then
+  [ "$1" = -n ] || { echo "would block"; exit 1; }
+  exit 1
+fi
+exit 0
+STUB
+chmod +x "$tmp/bin/flock"
 printf '#!/bin/bash\necho "  \\"tag_name\\": \\"$(cat "$STUB/newest")\\","\n' >"$tmp/bin/curl"
 chmod +x "$tmp/bin/wsl.exe" "$tmp/bin/curl"
 echo 3.0.5 >"$tmp/newest"
@@ -96,6 +123,15 @@ rm -f "$tmp/github" "$tmp/hangs" "$tmp/pressing" "$tmp/stopped"
 # Making it, beside a Linux of the user's own.
 state="$HOME/.local/state/linux-tests"
 echo Ubuntu >"$tmp/names"
+mkdir -p "$state"
+echo first >"$state/setting-up"
+out=$(bash .github/linux-tests.sh setup 2>&1) && fail "a second setup during the download is refused"
+[ "$(cat "$state/setting-up" 2>/dev/null)" = first ] && [ "$(cat "$tmp/names")" = Ubuntu ] || fail "the download keeps its marker"
+rm -f "$state/setting-up"
+touch "$tmp/replaced"
+out=$(bash .github/linux-tests.sh setup 2>&1)
+[ "$(cat "$state/setting-up" 2>/dev/null)" = other ] || fail "a failed setup leaves a replacement marker alone"
+rm -f "$state/setting-up" "$tmp/replaced"
 echo 1 >"$tmp/code-set"
 out=$(bash .github/linux-tests.sh setup 2>&1) && fail "a setup that fails says so"
 [ "$(cat "$tmp/names")" = Ubuntu ] && [ ! -e "$HOME/.wslconfig" ] || { out=$(cat "$tmp/names"); fail "and leaves nothing of it, and the user's own"; }
@@ -105,6 +141,16 @@ echo dotfiles-tests >>"$tmp/names"; touch "$state/setting-up"
 out=$(bash .github/linux-tests.sh here changed 2>&1); [ "$out" = "run-tests here: changed" ] || fail "while it's being made, the tests run here"
 out=$(bash .github/linux-tests.sh setup 2>&1) && fail "two setups at once"
 touch -t 202601010000 "$state/setting-up"
+echo tests >"$tmp/active"
+out=$(bash .github/linux-tests.sh setup 2>&1) && fail "setup leaves a running Linux alone"
+grep -qx dotfiles-tests "$tmp/names" && [ ! -s "$tmp/stops" ] || fail "no restart during setup recovery"
+echo Ubuntu >"$tmp/names"
+out=$(bash .github/linux-tests.sh setup 2>&1) && fail "another job joined during setup"
+grep -qx dotfiles-tests "$tmp/names" && [ ! -s "$tmp/stops" ] || fail "setup neither stops nor removes a busy Linux"
+echo windows >"$tmp/active"
+out=$(bash .github/linux-tests.sh setup 2>&1) && fail "a private window also blocks a restart"
+[ ! -s "$tmp/stops" ] && [ ! -e "$state/setting-up" ] || fail "an interrupted setup can retry as soon as the window closes"
+rm "$tmp/active"
 out=$(bash .github/linux-tests.sh setup 2>&1) || fail "a setup after one that was cut off works"
 [ "$(tr '\n' ' ' <"$tmp/names")" = "Ubuntu dotfiles-tests " ] || { out=$(cat "$tmp/names"); fail "and makes it anew, once"; }
 grep -qx memory=8GB "$HOME/.wslconfig" || fail "with a limit on what WSL takes"
@@ -116,7 +162,10 @@ printf 'Ubuntu\r\ndotfiles-tests\r\n' >"$tmp/names"; : >"$tmp/asked"
 touch "$HOME/.local/state/linux-tests/updated"
 echo edited >kept; rm gone; echo new >added; echo secret >ignored; echo staged >staged; git add staged
 before=$(git status --porcelain)
+touch "$tmp/updating"
 out=$(bash .github/linux-tests.sh shell 1/2 2>&1) || fail "passing tests pass"
+[[ $out = *waiting*update* && $out != *$'\n'* ]] || fail "a transfer waiting on an update says so once"
+rm "$tmp/updating"
 grep -qE '^set -- run run-[0-9]+-[0-9]+ 1\.5\.0 shell 1/2$' "$tmp/asked" || { out=$(cat "$tmp/asked"); fail "it runs what was asked, and updates nothing within a week"; }
 [ "$(wc -l <"$tmp/asked" | tr -d ' ')" = 1 ] || { out=$(cat "$tmp/asked"); fail "and only that"; }
 run=$(sed -n 's/^set -- run \(run-[^ ]*\) .*/\1/p' "$tmp/asked")
@@ -132,7 +181,14 @@ rm "$tmp/code-run"
 
 # A week on, and the last try too.
 old() { rm -f "$state/tried"; touch -t 202601010000 "$HOME/.local/state/linux-tests/updated"; : >"$tmp/asked"; }
-old; out=$(bash .github/linux-tests.sh here node 2>&1)
+old; echo 8 >"$tmp/held"
+out=$(bash .github/linux-tests.sh update 2>&1) && fail "a skipped manual update returns failure"
+[[ $out = *busy* && $out != *"would block"* && $out != *$'\n'* ]] && [ ! -s "$tmp/asked" ] || fail "a manual update skips a busy Linux"
+echo 5 >"$tmp/held"
+out=$(bash .github/linux-tests.sh here node 2>&1) || fail "the weekly check lets tests continue"
+[[ $out = *busy* && $out != *$'\n'* ]] && [ "$(cut -d' ' -f3 "$tmp/asked")" = run ] && [ ! -e "$state/tried" ] || fail "busy skips the weekly update until next time"
+rm "$tmp/held"; : >"$tmp/asked"
+out=$(bash .github/linux-tests.sh here node 2>&1)
 [ "$(cut -d' ' -f3 "$tmp/asked" | tr '\n' ' ')" = "update run " ] || { out=$(cat "$tmp/asked"); fail "after a week it's updated first"; }
 ! grep -q WSL <<<"$out" || fail "and nothing is said of a WSL that's current"
 : >"$tmp/asked"; out=$(bash .github/linux-tests.sh here node 2>&1); ! grep -q update "$tmp/asked" || fail "then not again"

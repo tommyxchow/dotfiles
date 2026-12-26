@@ -33,6 +33,7 @@ as() {
 
 case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) ;; *) say "this isn't Windows, so ./install.sh is all it needs"; exit 0 ;; esac
 [[ $name =~ ^[a-z][a-z0-9-]*$ ]] || stop "a name is small letters, numbers and dashes, not $name"
+[ "$name" != dotfiles-tests ] || stop "dotfiles-tests belongs to .github/linux-tests.sh"
 command -v wsl.exe >/dev/null && wsl.exe --version >/dev/null 2>&1 ||
   stop "WSL isn't on this PC. \`wsl --install --no-distribution\` puts it there: it raises an admin prompt and needs a restart, so it's yours to run"
 

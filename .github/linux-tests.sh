@@ -19,11 +19,22 @@ updated="$state/updated"
 there() { [ -e "$state/ready" ] && listed; }
 listed() { command -v wsl.exe >/dev/null && wsl.exe -l -q 2>/dev/null | tr -d '\r' | grep -qx "$name"; }
 inside() { { printf 'set --'; printf ' %q' "$@"; echo; cat "$here/linux-tests-inside.sh"; } | MSYS_NO_PATHCONV=1 wsl.exe -d "$name" -u root --cd / -e bash -s; }
+# WSL and Ubuntu have their own background processes. Only tests and private windows use these accounts.
+alone() {
+  local jobs
+  jobs=$(MSYS_NO_PATHCONV=1 wsl.exe -d "$name" -u root --cd / -e ps -eo user=) || return 1
+  [ -n "$jobs" ] && ! grep -Eq '^[[:space:]]*(tests|windows)[[:space:]]*$' <<<"$jobs"
+}
 update() {
   mkdir -p "$state"
   # Before it starts, so other sessions don't start it too, and one that fails or is cut off is tried again a day later.
   touch "$state/tried"
-  inside update || { echo "linux-tests: the update failed, so it's tried again tomorrow" >&2; return 1; }
+  inside update
+  case $? in
+    0) ;;
+    75) rm -f "$state/tried"; return 75 ;;
+    *) echo "linux-tests: the update failed, so it's tried again tomorrow" >&2; return 1 ;;
+  esac
   touch "$updated"
   # WSL itself asks for an admin, so a person has to be there for it.
   local has newest
@@ -57,25 +68,34 @@ cd "$here/.." || exit 1
 case "$1" in
   setup)
     command -v wsl.exe >/dev/null || { echo "linux-tests: this is only for Windows with WSL" >&2; exit 1; }
-    ! there || { echo "linux-tests: $name is already here" >&2; exit 1; }
     mkdir -p "$state"
+    marker="$state/setting-up"
+    # Claim the download before WSL lists it. Only the setup that claimed it can release it.
+    [ ! -e "$marker" ] || find "$marker" -mmin +29 -exec rm -f {} \;
+    (set -C; echo "$$" >"$marker") 2>/dev/null || { echo "linux-tests: another setup is making $name" >&2; exit 1; }
+    trap '[ "$(cat "$marker" 2>/dev/null)" != "$$" ] || rm -f "$marker"' EXIT
     if listed; then
-      [ -z "$(find "$state/setting-up" -mmin -30 2>/dev/null)" ] || { echo "linux-tests: another setup is making $name" >&2; exit 1; }
+      [ ! -e "$state/ready" ] || { echo "linux-tests: $name is already here" >&2; exit 1; }
+      alone || { echo "linux-tests: $name may be busy. Skipping setup." >&2; exit 1; }
       # One that was cut off left it half made.
       wsl.exe --unregister "$name" >/dev/null || exit 1
     fi
     rm -f "$state/ready"
-    touch "$state/setting-up"
     wsl.exe --install "$image" --name "$name" --no-launch || exit 1
-    if inside setup && wsl.exe --terminate "$name" >/dev/null && update; then
+    inside setup
+    made=$?
+    alone || { echo "linux-tests: $name may be busy. Leaving setup unfinished." >&2; exit 1; }
+    if [ "$made" = 0 ] && wsl.exe --terminate "$name" >/dev/null && update; then
       touch "$state/ready"
       # For every Linux in WSL, from its next start, so the PC stays usable while tests run. One that's there is left as it is.
       [ -e "$HOME/.wslconfig" ] || printf '[wsl2]\nmemory=8GB\nprocessors=8\n' >"$HOME/.wslconfig"
+    elif [ "$?" = 75 ]; then
+      exit 75
     else
+      alone || { echo "linux-tests: setup failed and $name may be busy. Leaving it in place." >&2; exit 1; }
       echo "linux-tests: setup failed, so the half-made $name is taken away again" >&2
       wsl.exe --unregister "$name" >/dev/null
     fi
-    rm -f "$state/setting-up"
     [ -e "$state/ready" ]
     exit ;;
   update) there && update; exit ;;
@@ -135,9 +155,10 @@ now=$(GIT_INDEX_FILE=$index bash -c 'git add -A && git write-tree') &&
   now=$(git -c user.name=tests -c user.email=tests@localhost commit-tree -p HEAD -m "the checkout as it is" "$now") || exit 1
 run=run-$(date +%s)-$$
 # Git sends only what that Linux doesn't have yet, over a program it starts, whose spaces are written as "% ". No hook,
-# since nothing leaves this PC.
+# since nothing leaves this PC. Share the tools lock during the transfer too, in case an update started just before it.
+receive='exec 8</opt/linux-tests || exit 1; flock -n -s 8 || { echo "linux-tests: waiting for the update before sending the checkout" >&2; flock -s 8 || exit 1; }; git "$@"'
 MSYS_NO_PATHCONV=1 git -c protocol.ext.allow=always -c core.hooksPath=/dev/null push -q --force \
-  "ext::bash -c exec% wsl.exe% -d% $name% -u% tests% --cd% /% -e% git% %s% /home/tests/repo.git" "$now:refs/heads/$run" "origin/main:refs/heads/$run-main" || exit 1
+  "ext::bash -c exec% wsl.exe% \"\$@\" _ -d $name -u tests --cd / -e bash -c ${receive// /% } _ %s /home/tests/repo.git" "$now:refs/heads/$run" "origin/main:refs/heads/$run-main" || exit 1
 inside run "$run" "$(cat .bun-version)" "$@"
 code=$?
 types_fit "$1" || code=1

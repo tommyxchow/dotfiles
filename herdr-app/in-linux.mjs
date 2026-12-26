@@ -55,7 +55,9 @@ function send(name) {
     const who = ["-c", "user.name=windows", "-c", "user.email=windows@localhost"],
       commit = git([...who, "commit-tree", "-p", "HEAD", "-m", "the checkout as it is", git(["write-tree"], { env })]);
     // Git sends only what isn't there yet, over a program it starts, in whose words a space is written as "% ".
-    const [program, args] = wsl(USER, "git", "%s", `/home/${USER}/repo.git`),
+    // Git hides the transport's exit code. Send the lock timeout back on stderr.
+    const receive = `flock -s -w 60 -E 75 /opt/linux-tests git "$@"; code=$?; if [ "$code" = 75 ]; then echo "${UPDATING}" >&2; fi; exit "$code"`,
+      [program, args] = wsl(USER, "bash", "-c", receive, "_", "%s", `/home/${USER}/repo.git`),
       through = [program, ...args]
         .map((word) => (word === "%s" ? word : word.replaceAll("%", "%%").replaceAll(" ", "% ")))
         .join(" ");
@@ -90,8 +92,13 @@ const versionHere = () => {
 };
 
 // That Linux didn't get as far as the command, so it can still be done on Windows.
-export class NotThere extends Error {}
-export const REPAIR = "`node herdr-app/in-linux.mjs setup` puts it right.";
+const UPDATING = "the test Linux is being updated";
+export class NotThere extends Error {
+  get fallback() {
+    if (this.message === UPDATING) return `${UPDATING}, so this goes to Windows.`;
+    return `that Linux can't be used (${this.message}), so this goes to Windows. \`node herdr-app/in-linux.mjs setup\` puts it right.`;
+  }
+}
 const STARTED = "in-linux: started"; // in-linux-inside.sh says it.
 
 // Runs a command with the window of one turn there, in this checkout, and gives its exit code. `fresh` closes what the last one left.
@@ -100,11 +107,10 @@ export async function runThere({ turn, command, fresh = false, tell = console.lo
   try {
     send(turn);
   } catch (error) {
-    throw new NotThere(
-      String(error.stderr || error.message)
-        .trim()
-        .split("\n")[0],
-    );
+    const lines = String(error.stderr || error.message)
+      .trim()
+      .split(/\r?\n/);
+    throw new NotThere(lines.includes(UPDATING) ? UPDATING : lines[0]);
   }
   const [program, args] = wsl(USER, "bash", "-s"),
     size = process.env.TRY_SIZE || "",

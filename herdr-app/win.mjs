@@ -50,7 +50,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changedFiles, changedPanels, drawnWith, panels } from "./changed-panels.mjs";
-import { NotThere, REPAIR, drive as driveInLinux, fits } from "./in-linux.mjs";
+import { NotThere, drive as driveInLinux, fits } from "./in-linux.mjs";
 import { pointerFor } from "./pointer.mjs";
 import { decodePng, encodePng, settle } from "./settle.mjs";
 import { sessionsIn } from "./try-safe/idle.mjs";
@@ -254,13 +254,13 @@ async function main(args) {
       return await driveInLinux({ turn: got.turn, texts, steps, fresh: !kept });
     } catch (error) {
       if (!(error instanceof NotThere)) throw error;
-      off = error.message;
+      off = error.fallback;
     } finally {
       writeFileSync(`${at}/used`, "");
       if (off || steps.at(-1).name === "close") lent.give(at, true);
       else lent.letGo(at);
     }
-    console.error(`win.mjs: that Linux can't be used (${off}), so this goes to Windows. ${REPAIR}`);
+    console.error(`win.mjs: ${off}`);
     process.env.TRY_LINUX = "0";
     return main(["--demo", ...texts]);
   }

@@ -64,11 +64,12 @@ CONF
     ;;
   update)
     set -e
-    flock -w 300 8
+    busy() { echo "linux-tests: dotfiles-tests is busy. Skipping the update until next time." >&2; exit 75; }
+    flock -n 8 || busy
     # Private Herdr windows in here use the same programs, and hold their folder while they do (herdr-app/in-linux-inside.sh).
     mkdir -p "$tools"
     exec 5<"$tools"
-    flock -w 300 5
+    flock -n 5 || busy
     export DEBIAN_FRONTEND=noninteractive
     # The tests of pictures and PDFs draw them in Chrome. jq is Ubuntu's own, so its fixes come with the rest.
     {

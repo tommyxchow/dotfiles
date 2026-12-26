@@ -304,7 +304,8 @@ update, when no other session is using it, and say that the next use asks for an
 On a Windows PC with WSL, `.github/linux-tests.sh here changed` runs tests in a Linux of their
 own. When GitHub can't run them, the default command stops. `.github/linux-tests.sh setup`
 makes it when `wsl -l -q` doesn't list `dotfiles-tests`, and `.github/linux-tests.sh update`
-updates it and says when WSL itself is behind. `node herdr-app/in-linux.mjs setup` then lets private Herdr windows open in it, in
+updates it and says when WSL itself is behind. Exit 75 means it was busy, so try again later.
+`node herdr-app/in-linux.mjs setup` then lets private Herdr windows open in it, in
 about half a minute, when `~/.local/state/herdr-windows/linux-ready` isn't there. `wsl --update` raises an admin prompt, so tell
 Tommy before running it.
 
