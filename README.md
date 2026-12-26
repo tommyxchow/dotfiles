@@ -8,6 +8,9 @@ sessions may need a reload or restart to use revised instructions.
 **[My stack](docs/stack.md)** is the page to open on a new computer: every tool I
 use, what it's for, and what to set up by hand.
 
+**[Mac mode](mac-mode/README.md)** opens a MacBook to one PC for a day with one press.
+The installer never touches it. It has a setup of its own.
+
 ## Install
 
 ```bash

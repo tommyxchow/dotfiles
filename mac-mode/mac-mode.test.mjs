@@ -55,12 +55,15 @@ const nothingLeft = async (it) => {
 
 test("it closes after a day by either clock, after a sleep, and once unplugged or offline for long", () => {
   const now = Date.UTC(2026, 11, 26, 18);
-  const at = { wall: now, ran: 0, lastWall: now - 5000, until: now + limits.open };
+  const at = { wall: now, ran: 0, lastWall: now - 5000, until: now + limits.open, woke: () => true };
   assert.equal(whyClose(at), undefined);
   assert.match(whyClose({ ...at, wall: at.until, lastWall: at.until - 5000 }), /24 hours/);
   // Someone set the clock back.
   assert.match(whyClose({ ...at, ran: limits.open }), /24 hours/);
   assert.match(whyClose({ ...at, lastWall: now - 21_000 }), /fell asleep/);
+  // A build that takes all of the Mac's time isn't a sleep.
+  assert.equal(whyClose({ ...at, lastWall: now - 21_000, woke: () => false }), undefined);
+  assert.match(whyClose({ ...at, lastWall: now - 121_000, woke: () => false }), /fell asleep/);
   assert.equal(whyClose({ ...at, batterySince: now - limits.battery + 1 }), undefined);
   assert.match(whyClose({ ...at, batterySince: now - limits.battery }), /unplugged/);
   assert.equal(whyClose({ ...at, tunnelDownSince: now - limits.tunnelDown + 1 }), undefined);
@@ -257,6 +260,19 @@ test(
     await sleeper.ended;
     await nothingLeft(it);
     assert.match(it.run("pc", ["status"]).stdout, /off since .*fell asleep/);
+
+    // The lid was shut before it had finished opening.
+    fs.writeFileSync(path.join(it.dir, "relay.slow"), "");
+    const early = it.hold({ slept: 1500 });
+    await early.until(({ state }) => state === "opening");
+    await eventually(() => it.left().some((line) => /cloudflared tunnel/.test(line)));
+    early.kill("SIGSTOP");
+    await new Promise((done) => setTimeout(done, 2000));
+    early.kill("SIGCONT");
+    assert.match((await early.until(({ state }) => state === "closed")).why, /fell asleep/);
+    await early.ended;
+    await nothingLeft(it);
+    fs.rmSync(path.join(it.dir, "relay.slow"));
 
     fs.writeFileSync(path.join(it.dir, "power"), "Battery");
     const unplugged = await open(it, it.hold({ battery: 1500 }));

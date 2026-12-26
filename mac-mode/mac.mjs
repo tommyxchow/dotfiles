@@ -41,8 +41,9 @@ export const limits = {
   battery: 8 * MINUTE,
   // The tunnel finds its own way back after a short loss, with the same address.
   tunnelDown: 8 * MINUTE,
-  // Twenty seconds is more than a busy Mac is ever late by, so past that it slept.
-  slept: 20 * SECOND,
+  // Past this it may have slept, and macOS says whether it did. Past the second it did, whatever macOS says.
+  late: 20 * SECOND,
+  slept: 2 * MINUTE,
   tick: 5 * SECOND,
   look: 30 * SECOND,
 };
@@ -55,8 +56,9 @@ const MOST_AT_ONCE = 40;
  * Why it has to close now, or undefined. `wall` is the time of day and `ran` a clock that nobody can set back, so neither one
  * alone keeps it open past the day.
  */
-export function whyClose({ wall, ran, lastWall, until, batterySince, tunnelDownSince }) {
-  if (wall - lastWall > limits.slept) return `this Mac fell asleep at about ${time(lastWall, wall)}`;
+export function whyClose({ wall, ran, lastWall, until, batterySince, tunnelDownSince, woke }) {
+  if (wall - lastWall > limits.slept || (wall - lastWall > limits.late && woke(lastWall)))
+    return `this Mac fell asleep at about ${time(lastWall, wall)}`;
   if (wall >= until || ran >= limits.open) return "its 24 hours were over";
   if (batterySince && wall - batterySince >= limits.battery)
     return `it was unplugged for ${limits.battery / MINUTE} minutes`;
@@ -280,7 +282,8 @@ export async function hold() {
     process.kill(other.pid, "SIGKILL");
     await untilGone(other.pid, 5 * SECOND);
   }
-  const crashed = !!readJson("holding.json") && !other;
+  const last = readJson("holding.json");
+  const crashed = !!last && !last.closing && !other;
   saveJson("holding.json", { pid: process.pid });
   sweep();
   shutSimulator();
@@ -323,6 +326,27 @@ export async function hold() {
       partEnded("what keeps it awake"),
     );
 
+    let lastWall = wall,
+      metrics,
+      looked = -Infinity,
+      tunnelDownSince;
+    // From the start, since the lid can be shut while it's still opening.
+    const tick = async () => {
+      const now = Date.now();
+      const ran = performance.now() - began;
+      const why = whyClose({ wall: now, ran, lastWall, until, batterySince, tunnelDownSince, woke });
+      lastWall = now;
+      if (why) return close(why);
+      if (ran - looked < limits.look) return undefined;
+      looked = ran;
+      const was = batterySince;
+      batterySince = onBattery() ? (was ?? now) : undefined;
+      if (was !== batterySince) status();
+      tunnelDownSince = (await ready(metrics)) ? undefined : (tunnelDownSince ?? now);
+      return undefined;
+    };
+    timer = setInterval(tick, limits.tick);
+
     server = net.createServer({ pauseOnConnect: true }, (socket) => {
       socket.on("error", () => {});
       if (closing || sshds.size >= MOST_AT_ONCE) return socket.destroy();
@@ -360,7 +384,6 @@ export async function hold() {
     };
     await new Promise((done, failed) => server.once("error", failed).listen(0, "127.0.0.1", done));
 
-    let metrics;
     const address = await new Promise((done, failed) => {
       let found;
       const late = setTimeout(() => failed(new Told("the tunnel didn't start within a minute")), MINUTE);
@@ -399,32 +422,17 @@ export async function hold() {
     opened = { state: "open", until };
     log(`opened by the button on this Mac for ${config.pcName}, until ${new Date(until).toISOString()}`);
 
-    let lastWall = Date.now(),
-      looked = -Infinity,
-      tunnelDownSince;
-    const tick = async () => {
-      const now = Date.now();
-      const ran = performance.now() - began;
-      const why = whyClose({ wall: now, ran, lastWall, until, batterySince, tunnelDownSince });
-      lastWall = now;
-      if (why) return close(why);
-      if (ran - looked < limits.look) return undefined;
-      looked = ran;
-      const was = batterySince;
-      batterySince = onBattery() ? (was ?? now) : undefined;
-      if (was !== batterySince) status();
-      tunnelDownSince = (await ready(metrics)) ? undefined : (tunnelDownSince ?? now);
-      return undefined;
-    };
     status();
-    await tick();
-    timer = setInterval(tick, limits.tick);
-    if (closing) clearInterval(timer);
   } catch (error) {
     await close(`it couldn't open: ${error.message}`);
   }
 }
 
+/** Whether macOS woke up since then, which a build that takes all of the Mac's time isn't. */
+function woke(since) {
+  const said = /sec = (\d+)/.exec(tryRun("/usr/sbin/sysctl", ["-n", "kern.waketime"]).stdout ?? "");
+  return !said || said[1] * SECOND > since - MINUTE;
+}
 const onBattery = () => /from 'Battery Power'/.test(tryRun("pmset", ["-g", "ps"]).stdout || "");
 /**
  * Waits until the internet knows a new address, which took over half a minute on 2026-12-26. A PC that asks before that is told

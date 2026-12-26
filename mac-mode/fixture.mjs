@@ -24,7 +24,7 @@ if (process.argv[2] === "access") {
       console.error("INF Requesting new quick Tunnel on trycloudflare.com...");
       console.error("INF |  https://four-made-up-words.trycloudflare.com  |");
       console.error("INF Starting metrics server on 127.0.0.1:" + metrics.address().port + "/metrics");
-      console.error("INF Registered tunnel connection connIndex=0");
+      if (!fs.existsSync(relay + ".slow")) console.error("INF Registered tunnel connection connIndex=0");
     });
   });
 }

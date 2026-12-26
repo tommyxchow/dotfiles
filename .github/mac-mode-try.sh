@@ -30,7 +30,7 @@ if [ "$role" = pc ]; then
   printf '%s\ny\nn\ny\ny\n' "$MEETING" | mm setup || no "setup failed"
   end
   group "Wait for the Mac"
-  until_ 900 note open && ok "the Mac opened" || no "the Mac never opened"
+  until_ 5400 note open && ok "the Mac opened" || no "the Mac never opened"
   end
   group "Get in"
   (echo y; sleep 20000) | mm > mm.log 2>&1 &
