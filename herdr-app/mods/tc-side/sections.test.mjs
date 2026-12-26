@@ -8081,6 +8081,51 @@ test("Reads stays as you left it, opens a doc, and isn't there while something w
   assert.equal(row("section-reads"), null, "nothing worth reading");
 });
 
+test("Reads closed stands as one more line that folds, and open it has a heading's room, with the Inbox as much taller", async () => {
+  for (const lately of [[], [{ row: "#3", id: "3", at: Date.now() }]]) {
+    const { row, cx, side } = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),
+      { inbox: own } = side,
+      look = () => {
+        own.lately = lately;
+        const over = style(row("section-reads"), "mt") + (style(row("reads-over-gap-0"), "h") ?? 0);
+        return [over, own.need() - own.tall(own.reads.laid)];
+      };
+    const settle = () => {
+      for (let i = 0; i < 3; i++) (look(), cx.after.splice(0).forEach((fn) => fn(cx)));
+    };
+    const [closed, tall] = look();
+    assert.equal(closed, 0);
+    assert.equal(Boolean(row("section-decided")), lately.length > 0);
+    tap(row("section-reads"), cx);
+    assert.equal(look()[0], 0, "it moves with its rows, and not at once");
+    settle();
+    assert.deepEqual(look(), [8, tall + 8]);
+    tap(row("section-reads"), cx);
+    settle();
+    assert.deepEqual(look(), [closed, tall]);
+  }
+});
+
+test("under a list that's full, Reads takes nothing more from it as it opens or closes, or it would jump", async () => {
+  const { row, cx, side } = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),
+    { inbox: own } = side;
+  own.missed = (t) => [own.lay("tall", own.quietRow(t, "tall", "Tall", null))];
+  own.sizes.set("tall", 2000);
+  const room = () => style(row("inbox-room"), "max_h"),
+    closed = room(),
+    seen = [];
+  for (let press = 0; press < 2; press++) {
+    tap(row("section-reads"), cx);
+    for (let i = 0; i < 3; i++) {
+      seen.push(room());
+      cx.after.splice(0).forEach((fn) => fn(cx));
+    }
+    seen.push(room());
+  }
+  assert.ok(closed > 0 && closed < 2000);
+  assert.deepEqual([...new Set(seen)], [closed]);
+});
+
 test("a right click on a doc under Reads puts its row out, and one waved off from that menu keeps its place with Undo", async () => {
   const { row, cx, side } = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),
     id = `read-${READS[0].path}`,
