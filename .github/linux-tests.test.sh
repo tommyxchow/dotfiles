@@ -18,7 +18,7 @@ printf '%s\n' 'import fs from "node:fs";' 'const at = process.env.STUB + "/githu
 # The random presses say nothing, as for a change to no panel, unless a case says how they end.
 mkdir herdr-app
 printf '%s\n' 'import fs from "node:fs";' 'const at = process.env.STUB + "/presses";' \
-  'if (process.env.PRESSES_BESIDE && fs.existsSync(process.env.STUB + "/hangs")) { const by = process.env.PRESSES_BESIDE, until = Date.now() + 20000; while (Date.now() < until && !fs.existsSync(by + ".stop")); fs.writeFileSync(process.env.STUB + "/stopped", String(fs.existsSync(by + ".stop"))); }' \
+  'if (process.env.PRESSES_BESIDE && fs.existsSync(process.env.STUB + "/hangs")) { fs.writeFileSync(process.env.STUB + "/pressing", ""); const by = process.env.PRESSES_BESIDE, until = Date.now() + 20000; while (Date.now() < until && !fs.existsSync(by + ".stop")); fs.writeFileSync(process.env.STUB + "/stopped", String(fs.existsSync(by + ".stop"))); }' \
   'if (fs.existsSync(at)) { console.log("presses: " + process.argv.slice(2)); process.exitCode = Number(fs.readFileSync(at)); }' >herdr-app/presses.mjs
 printf '#!/bin/bash\necho "$*" >>"$STUB/noted"\n' >"$tmp/bin/slow-steps"; chmod +x "$tmp/bin/slow-steps"
 echo 1.5.0 >.bun-version; echo one >kept; echo two >gone; echo ignored >.gitignore
@@ -82,9 +82,9 @@ rm "$tmp/github" "$tmp/types" "$tmp/types-end" herdr-app/tsconfig.json .github/t
 echo 0 >"$tmp/github"; : >"$tmp/hangs"
 bash .github/linux-tests.sh changed >/dev/null 2>&1 &
 stops=$!
-sleep 3; kill -TERM "$stops"; wait "$stops"
+for _ in $(seq 200); do [ ! -e "$tmp/pressing" ] || break; sleep 0.1; done; kill -TERM "$stops"; wait "$stops"
 out=$(cat "$tmp/stopped" 2>&1); [ "$out" = true ] || fail "a stop has the presses close their window"
-rm -f "$tmp/github" "$tmp/hangs" "$tmp/stopped"
+rm -f "$tmp/github" "$tmp/hangs" "$tmp/pressing" "$tmp/stopped"
 
 # Making it, beside a Linux of the user's own.
 state="$HOME/.local/state/linux-tests"
