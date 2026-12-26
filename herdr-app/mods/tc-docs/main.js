@@ -113,6 +113,8 @@ import {
   HEARD_MS,
   LET_GO,
   readAlone,
+  areReady,
+  recallMarks,
   linesAbove,
   readVisitor,
   state,
@@ -1162,6 +1164,7 @@ export default class Docs extends View {
     const doc = this.doc();
     this.answers.rest(doc);
     if (doc) {
+      if (!areReady(doc)) this.recall(doc, cx); // As after it's marked unread again, when its marks go by another version.
       this.answers.tick(doc);
       if (this.comments.tick(doc)) asksFor("a comment's box in a doc", cx);
       else if (this.answers.heard(doc)) asksFor("a session that began on answers", cx);
@@ -1461,7 +1464,10 @@ export default class Docs extends View {
       // What changed in the open doc is worked out here, or the draw that brings it would do it.
       const ready = async (docs) => {
         const open = this.row ? null : docs.find(({ key }) => key === this.active);
-        if (open) await marksReady(open, wait);
+        if (open) {
+          this.recall(open, cx); // Not waited for: the list is worth more than the words that were there before.
+          await marksReady(open, wait);
+        }
         return docs;
       };
       let docs = await loadDocs(wait, {
@@ -2166,6 +2172,13 @@ export default class Docs extends View {
     else openPage(isPage(key) ? key : "docs");
     return true;
   }
+  // What a doc said before is mostly here as it's opened (`readyOld` in store.js). When it only comes now, the page is drawn again with it.
+  recall(doc, cx) {
+    cx.spawn(async (cx) => {
+      const wait = () => cx.sleep(this.motion.scrolling() ? SCROLLED : 1);
+      if ((await recallMarks(doc, wait)) && this.doc()?.key === doc.key) cx.notify();
+    });
+  }
   // Shows a doc, opening it if it isn't, another page, or the list for null. Opening one fades in. A tab or a
   // key is just there, since going between open docs that way happens too often to animate.
   show(key, cx, moving = false) {
@@ -2211,6 +2224,7 @@ export default class Docs extends View {
     this.answers.dropped = [];
     if (key !== this.active) this.answers.told = null;
     this.sync();
+    if (doc) this.recall(doc, cx);
     this.over = this.copies.over = null;
     this.resting.here.clear();
     this.cards.reset();
@@ -2585,7 +2599,7 @@ export default class Docs extends View {
     cx.spawn(async (cx) => {
       for (const next of [beside.on, beside.back]) {
         if (!next) continue;
-        await marksReady(next.doc, () => cx.sleep(this.motion.scrolling() ? SCROLLED : 1));
+        await recallMarks(next.doc, () => cx.sleep(this.motion.scrolling() ? SCROLLED : 1));
         if (this.readied !== id) return;
         for (const block of next.doc.blocks.filter(({ kind }) => kind === "image").slice(0, READY_PICTURES))
           this.imageOf(block, next.doc, cx, () => this.doc()?.key !== next.doc.key);

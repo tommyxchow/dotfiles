@@ -21,9 +21,11 @@ import {
   lastAsked,
   verdictIn,
   forgetPieces,
+  REWRITTEN,
 } from "./docs.js";
 import { listing, trustNoMore } from "./listing.js";
 import { readForCard } from "./next.js";
+import { idsOf, isDue, isKept, keepOld, loadOld, newId, oldPieces, tidyOld } from "./old-texts.js";
 import { askOf, questionsIn } from "./questions.js";
 import { recallQuestions } from "./shared/questions.js";
 import { copyLong, forgetSaved, savedDocs, saveOne, stampOf } from "./saved-docs.js";
@@ -42,6 +44,7 @@ import { imageCopier } from "./shared/doc-images.js";
 import { folders, keyOf, slash } from "./shared/doc-paths.js";
 import { job } from "./shared/stalls.js";
 import { readdir } from "./shared/where.js";
+import { changeSteps, LOST } from "./was.js";
 
 // Files parsed so far by path, shared by every copy of the page, so a refresh reads only
 // what was saved since. `turn` is the load that read it, and `whole` is whether its questions were read too.
@@ -183,6 +186,18 @@ function paced(wait, busy = BUSY) {
   };
   return Object.assign(rest, { ended });
 }
+// The same for what nobody waits for: a load doesn't give way to it.
+function aside(wait) {
+  const ended = lifeline();
+  let since = Date.now();
+  return async () => {
+    ended();
+    if (Date.now() - since < BUSY) return;
+    await wait();
+    since = Date.now();
+    ended();
+  };
+}
 
 // The sidebar row and each page ask for the first read at once. One does it and the others wait for that, unless it stops
 // getting on, since the page doing it can close midway. Listing alone has taken over two seconds on a full PC. One that asks
@@ -209,7 +224,7 @@ export async function loadDocs(wait = async () => {}, { opens = false, meanwhile
     firstAt = firstFrom = Date.now();
     return await readDocs(async () => {
       await wait();
-      firstAt = Date.now();
+      if (firstAt !== null) firstAt = Date.now(); // What goes on after the read waits by this too.
     }, FIRST);
   } finally {
     firstAt = null;
@@ -236,6 +251,7 @@ export async function readAlone(key, wait) {
   const known = (toldKept(DOC_LIST) ?? []).find((one) => keyOf(one.path) === key);
   if (!known) return null;
   await loadLines();
+  void loadOld(textsOf(key));
   const rest = paced(wait, FIRST);
   try {
     const doc = await readKnown(known, rest);
@@ -394,6 +410,9 @@ async function readDocs(wait, busy) {
       publishList();
       publishReads();
     });
+    listed = new Set(files.map(({ path }) => keyOf(path)));
+    tidying(tidy);
+    readyOld(held.latest, aside(wait)).catch(() => {}); // It ends as this copy lets its docs go.
   }
   return held.latest;
 }
@@ -478,7 +497,13 @@ function followMoves(docs) {
       waved: carry(s.waved),
     });
     for (const key of [ANSWERS, COMMENTS]) if (readShared(key)) write(key, carry(readShared(key)));
-    for (const [to, from] of moved) if (linesOf(from)) keepLines(to, linesOf(from));
+    // Another doc can have been at the new path, and its words aren't this one's.
+    for (const [to, from] of moved)
+      if (linesOf(from)) {
+        keepLines(to, linesOf(from));
+        // The words went along, or a name that only changed its capitals would keep them twice.
+        if (textsOf(from).length) keepLines(from, { ...linesOf(from), text: undefined, beforeText: undefined });
+      } else if (textsOf(to).length) keepLines(to, { ...linesOf(to), text: undefined, beforeText: undefined });
   }
   // Each save changes a hash here, which no panel shows. Which docs there are and which left goes in at once: with an older record, the
   // next start would carry the answers of one that moved over again, onto what was said since.
@@ -720,7 +745,7 @@ function reopen(doc) {
 // its own, the last to write took out what the other had read since.
 const LINES = "docs-read.json",
   READ_LINES = Symbol.for("tc-docs.read-lines");
-// { home, lines, here }, `here` once the file was read, for the one app folder it's from.
+// { home, lines, here, saved }, `here` once the file was read, for the one app folder it's from, and `saved` the lines as the file has them.
 function kept() {
   const home = appHome();
   if (globalThis[READ_LINES]?.home !== home) globalThis[READ_LINES] = { home, lines: {}, here: false };
@@ -740,13 +765,16 @@ const loadLines = async () => {
   }
   try {
     const saved = JSON.parse(text ?? "{}");
-    if (!all.here)
+    if (!all.here) {
+      const isAsSaved = !Object.keys(all.lines).length;
       all.lines = Object.fromEntries(
         [...new Set([...Object.keys(saved), ...Object.keys(all.lines)])].map((key) => [
           key,
           { ...saved[key], ...all.lines[key] },
         ]),
       );
+      if (isAsSaved) all.saved = all.lines;
+    }
   } catch {} // Cut off as it was written.
   all.here = true;
 };
@@ -780,27 +808,76 @@ export function inTurn() {
   );
 }
 const saving = inTurn();
-export const saveNext = () => saving.next();
+export const saveNext = () => {
+  const { tried, lines, saved } = kept();
+  if (tried && saved !== lines && Date.now() - tried > SAVE_AGAIN) saving(saveLines);
+  saving.next();
+  if (isDue()) tidying(tidy);
+  tidying.next();
+};
+// The words of what you read (old-texts.js), by the names the record has of their files.
+const textsOf = (key) => idsOf(linesOf(key));
+let listed = null; // The keys of the docs in the last list.
+const tidying = inTurn(),
+  tidy = () =>
+    tidyOld({
+      record: () => kept().lines,
+      isListed: listed && ((key) => listed.has(key)),
+      isSaved: () => kept().here && kept().saved === kept().lines,
+    });
+// What changed in the docs that did since you read them, so opening one has it with the old words for its first draw.
+const READY = 30;
+async function readyOld(docs, rest) {
+  const changed = docs.filter((doc) => !seenAsIs(doc) && linesOf(doc.key)?.text);
+  for (const doc of changed.sort((a, b) => b.at - a.at).slice(0, READY)) await recallMarks(doc, rest);
+}
+// Reads the words that a doc's marks go by. A doc that says what it said when you read it, with no words kept of
+// that, was read before they were, or Herdr closed too soon, so they're kept from here on.
+async function recallOld(doc) {
+  await loadLines();
+  await loadOld(textsOf(doc.key));
+  const read = linesOf(doc.key);
+  if (read?.lines != null && seenAsIs(doc) && !oldPieces(read.text) && read.lines === keysOf(doc)) {
+    const text = read.text ?? newId();
+    keepOld(text, doc.blocks);
+    if (!read.text) keepLines(doc.key, { ...read, text });
+    tidying(tidy);
+  }
+}
+// The same with the marks worked out by them, and whether there's more to draw than when it was asked.
+export async function recallMarks(doc, rest) {
+  const was = marked.get(doc.blocks);
+  await recallOld(doc);
+  await marksReady(doc, rest);
+  return marked.get(doc.blocks) !== was;
+}
 // `saw` is the version last on screen, which a glance is enough for, so it's apart from those the change marks go by.
 function keepLines(key, lines) {
   const all = kept(),
     saw = all.lines[key]?.saw;
   all.lines = { ...all.lines, [key]: { ...(saw != null && { saw }), ...lines } };
-  saving(async () => {
-    await loadLines();
-    if (!all.here) return console.log(`tc-docs: can't read ${LINES}, so nothing is written over it`);
-    // Again when more came meanwhile, since the other copy's write can end before this one does. Herdr's own write puts the file there
-    // in one step: one cut off halfway, as Herdr closed, read as empty at the next start, and the next save wrote over what you'd read.
-    for (let wrote; wrote !== all.lines;) {
-      wrote = all.lines;
-      try {
-        const path = `${slash(all.home)}/${LINES}`;
-        await writeTextFile(path, JSON.stringify(wrote), await readTextFile(path));
-      } catch (e) {
-        return console.log(`tc-docs: can't save ${LINES}: ${e?.message ?? e}`);
-      }
+  saving(saveLines);
+}
+const SAVE_AGAIN = 60_000; // After one that failed, or that ended with its page.
+async function saveLines() {
+  const all = kept(),
+    path = `${slash(all.home)}/${LINES}`;
+  all.tried = Date.now();
+  await loadLines();
+  if (!all.here) return console.log(`tc-docs: can't read ${LINES}, so nothing is written over it`);
+  // Again when more came meanwhile, since the other copy's write can end before this one does. Herdr's own write puts the file there
+  // in one step: one cut off halfway, as Herdr closed, read as empty at the next start, and the next save wrote over what you'd read.
+  for (let wrote; wrote !== all.lines;) {
+    try {
+      const there = await readTextFile(path);
+      wrote = all.lines; // Only now, or it could be older than what another copy wrote while this one read.
+      await writeTextFile(path, JSON.stringify(wrote), there);
+      all.saved = wrote;
+    } catch (e) {
+      return console.log(`tc-docs: can't save ${LINES}: ${e?.message ?? e}`);
     }
-  });
+  }
+  tidying(tidy); // What it named before can go now.
 }
 // Someone had the doc on screen. Its dot or Done in the list can mark it read before that, and
 // then nothing in it has been seen, so there's nothing for a change to be marked against.
@@ -822,7 +899,16 @@ export function markOpened(doc) {
   write(STATE, { ...s, seen, opened: { ...s.opened, [doc.key]: doc.hash } });
   keepLines(doc.key, { ...linesOf(doc.key), saw: keysOf(doc) });
   publishReads();
-  if (seen[doc.key] === doc.hash) keepLines(doc.key, { lines: keysOf(doc), at: Date.now() });
+  if (seen[doc.key] === doc.hash) wasRead(doc, {});
+}
+// What it said is kept too, so the next version can show what stood there (old-texts.js).
+function wasRead(doc, before) {
+  const lines = keysOf(doc),
+    had = linesOf(doc.key),
+    text = had?.lines === lines && isKept(had.text, doc.blocks) ? had.text : newId();
+  keepOld(text, doc.blocks);
+  keepLines(doc.key, { lines, at: Date.now(), text, ...before });
+  tidying(tidy);
 }
 export function markRead(doc) {
   return markAllRead([doc]);
@@ -832,13 +918,10 @@ function markAllRead(all) {
     docs = all.filter((doc) => s.seen[doc.key] !== doc.hash);
   if (!docs.length) return false;
   for (const doc of docs)
-    if (s.opened[doc.key])
-      keepLines(doc.key, {
-        lines: keysOf(doc),
-        at: Date.now(),
-        before: linesOf(doc.key)?.lines,
-        beforeAt: linesOf(doc.key)?.at,
-      });
+    if (s.opened[doc.key]) {
+      const { lines: before, at: beforeAt, text: beforeText } = linesOf(doc.key) ?? {};
+      wasRead(doc, { before, beforeAt, beforeText });
+    }
   const sent = { ...s.sent };
   for (const doc of docs) delete sent[doc.key];
   write(STATE, { ...s, sent, seen: { ...s.seen, ...Object.fromEntries(docs.map((doc) => [doc.key, doc.hash])) } });
@@ -857,14 +940,21 @@ export function markUnread(doc) {
   const s = state(),
     read = linesOf(doc.key),
     before = read?.before ?? read?.seenBefore;
-  if (before != null) keepLines(doc.key, { lines: before, at: read.beforeAt });
+  if (before != null) keepLines(doc.key, { lines: before, at: read.beforeAt, text: read.beforeText });
   write(STATE, { ...s, seen: { ...s.seen, [doc.key]: null } });
 }
 // Opened again with nothing new: last time's marks have been seen. They're kept aside for markUnread.
 export const forgetMarks = (doc) => {
   const read = linesOf(doc.key);
   if (read?.before != null)
-    keepLines(doc.key, { lines: read.lines, at: read.at, seenBefore: read.before, beforeAt: read.beforeAt });
+    keepLines(doc.key, {
+      lines: read.lines,
+      at: read.at,
+      text: read.text,
+      seenBefore: read.before,
+      beforeAt: read.beforeAt,
+      beforeText: read.beforeText,
+    });
 };
 
 // What changed since the doc was last read. Until this version counts as read, that is the
@@ -872,31 +962,65 @@ export const forgetMarks = (doc) => {
 // Handed to the next copy of the same code along with the docs, or its first draw would work them out again.
 const marked = together("docs.marks", globalThis.TC_STORE_CODE, () => new WeakMap()),
   seenAsIs = (doc) => state().seen[doc.key] === doc.hash;
+// A draw takes them as they are, and those that came with no old words yet are worked out anew before the next one (`recallMarks`): comparing
+// a long doc's words takes longer than a draw has.
 export function marks(doc) {
-  const work = markSteps(doc);
+  const known = marksNow(doc);
+  if (known) return known.marks;
+  const work = markSteps(doc, null);
   let step = work.next();
   while (!step.done) step = work.next();
   return step.value;
 }
-function* markSteps(doc) {
-  const read = seenAsIs(doc);
-  const before = linesOf(doc.key)?.[read ? "before" : "lines"];
+// Which version a doc's marks go by.
+function markedBy(doc) {
+  const read = seenAsIs(doc),
+    { [read ? "before" : "lines"]: before, [read ? "beforeText" : "text"]: text } = linesOf(doc.key) ?? {};
+  return { before, old: before == null ? null : oldPieces(text) };
+}
+// The marks as they were last worked out, or undefined when they're of another version. The hash leaves out a header block, and adding one
+// moves every piece.
+function marksNow(doc) {
   const known = marked.get(doc.blocks);
-  // The hash leaves out a header block, and adding one moves every piece.
-  if (known && known.hash === doc.hash && known.before === before) return known.marks;
+  return known?.hash === doc.hash && known.before === markedBy(doc).before ? known : undefined;
+}
+// Whether nothing is left to work out before a draw.
+export const areReady = (doc) => {
+  const known = marksNow(doc),
+    { old } = markedBy(doc);
+  return Boolean(known) && (!old || known.old === old);
+};
+const SMALL = {}; // A step that's only worth a wait once a few of them took a while.
+function* markSteps(doc, old = markedBy(doc).old) {
+  const { before } = markedBy(doc);
   const found = changedLines(doc.body, before);
   yield;
-  found.pieces = changedPieces(doc.blocks, found.lines, before);
+  if (old) {
+    // With the words themselves it says more: what stood there, what was taken out, and how much of it is really new. By whole lines, a
+    // doc with a word changed in most of its paragraphs counted as rewritten.
+    const work = changeSteps(old, doc.blocks);
+    let step = work.next();
+    for (; !step.done; step = work.next()) yield SMALL;
+    const was = step.value,
+      last = doc.blocks.length - 1;
+    for (const at of was.gone.keys()) if (last >= 0) was.pieces[Math.min(at, last)] ??= LOST;
+    Object.assign(found, { was, pieces: was.pieces, rewritten: was.share > REWRITTEN });
+    // Bold alone, or a piece that moved, is a changed line and no news.
+    found.parts = was.pieces.some(Boolean) ? Math.max(found.parts, was.gone.size) : 0;
+  } else found.pieces = changedPieces(doc.blocks, found.lines, before);
   found.news = Boolean(doc.news) && changedLines(doc.news, before).parts > 0; // What it says has changed is about this time.
-  marked.set(doc.blocks, { hash: doc.hash, before, marks: found });
+  marked.set(doc.blocks, { hash: doc.hash, before, old, marks: found });
   return found;
 }
 // The same before the doc is drawn, with a wait between the steps. For a long one it's half of what a first draw takes.
 export async function marksReady(doc, rest) {
-  const was = marked.get(doc.blocks);
-  for (const _step of markSteps(doc)) {
+  if (areReady(doc)) return;
+  let since = performance.now();
+  for (const step of markSteps(doc)) {
+    if (step === SMALL && performance.now() - since < BUSY) continue;
     await rest();
-    if (marked.get(doc.blocks) !== was) return; // Another page has them meanwhile.
+    if (areReady(doc)) return; // Another page has them meanwhile.
+    since = performance.now();
   }
 }
 // When the version that marks() compares with was read, or undefined for one read before times were kept.

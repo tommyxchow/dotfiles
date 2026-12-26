@@ -2,7 +2,7 @@
 import "../../test/midday.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync, rmSync, mkdirSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, rmSync, mkdirSync, realpathSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import {
@@ -106,7 +106,15 @@ async function open(files = DOCS, { width = 1400, ...state } = {}) {
     appHome: tempFolder("docs-test-"),
     window: { platform: "macos", visible: true },
     exec: async () => ({ code: 0, stdout: read(), stderr: "" }),
-    readTextFile: async (path) => files[path.slice(PLANS.length + 1)] ?? null,
+    readTextFile: async (path) =>
+      path.includes("/docs-were/")
+        ? existsSync(path)
+          ? readFileSync(path, "utf8")
+          : null
+        : (files[path.slice(PLANS.length + 1)] ?? null),
+    writeTextFile: async (path, text) => {
+      if (path.includes("/docs-were/")) writeFileSync(path, text);
+    },
     ...(state.props === ROW && { layout: sidebarAt(48) }), // Folded, where the part has the page buttons.
     ...state,
   });
@@ -683,12 +691,20 @@ test("a doc opened for the first time marks no changes, and one saved while open
 
 // The pieces of the open doc that are all new, with the blue behind them, and the lines of its TL;DR that are.
 const { dress, lookOf } = await loadMod("../shared/look.js"),
-  FRESH = lookOf(dress(theme())).marks.pane;
+  { fresh: MARK, small: SMALL, pane: FRESH } = lookOf(dress(theme())).marks;
 const isFill = (n) => style(n, "bg") === FRESH;
 const filled = (node) =>
   findAll(
     node,
     (n) => /^(?:piece|tldr)-.*\|(?:new-)?[1-9]\d*$/.test(String(n.elementId ?? "")) && findAll(n, isFill).length > 0,
+  );
+
+// The words marked as changed, by where they are, from Herdr's own mark: nothing here has a size, so none of ours is up yet.
+const marked = (node) =>
+  findAll(node, ({ calls }) => calls?.some(([name]) => name === "highlight_range")).flatMap(({ calls }) =>
+    calls
+      .filter(([name, [, , color]]) => name === "highlight_range" && [MARK.fill, SMALL.fill].includes(color))
+      .map(([, [from, to]]) => [from, to]),
   );
 
 test("the highlights on what changed go off and on from the button beside the count, until the doc is closed", async () => {
@@ -701,21 +717,21 @@ test("the highlights on what changed go off and on from the button beside the co
   assert.equal(find(draw(), "highlights"), null, "nothing changed, so no button");
   files[name] = files[name].replace("Second line.", "Third line.");
   await docs.load(cx);
-  assert.equal(filled(draw()).length, 1);
+  assert.equal(marked(draw()).length, 1);
 
   click(find(draw(), "highlights"), cx);
-  assert.equal(filled(draw()).length, 0);
+  assert.equal(marked(draw()).length, 0);
   assert.ok(oneNew(draw()), "the line stays");
   docs.show(null, cx);
   docs.show(key(name), cx);
-  assert.equal(filled(draw()).length, 0, "back from the list");
+  assert.equal(marked(draw()).length, 0, "back from the list");
   click(find(draw(), "highlights"), cx);
-  assert.equal(filled(draw()).length, 1);
+  assert.equal(marked(draw()).length, 1);
 
   click(find(draw(), "highlights"), cx);
   docs.close(key(name), cx);
   docs.show(key(name), cx);
-  assert.equal(filled(draw()).length, 1, "opened again");
+  assert.equal(marked(draw()).length, 1, "opened again");
 });
 
 // A doc read, then saved with changes, as { page, ... }: every piece 200 tall in a view of 400.
@@ -795,7 +811,7 @@ test("the bar is the same row from the top of a doc to its end, with Close at it
   find(draw(), "changes-next").handlers.on_click({}, page.cx);
   assert.deepEqual(
     [700, 420, 380].map((width) => says(width).replace(/ since .*/, " since")),
-    ["1 of 2 · Changed", "1 of 2", "1 of 2"],
+    ["1 of 2 · Added to", "1 of 2", "1 of 2"],
   );
 });
 
@@ -821,9 +837,9 @@ test("a section that's all new has a dot before its heading and no blue, and new
   );
   assert.match(style(dots()[0], "accessibility_label"), /^New since /);
   assert.deepEqual(
-    findAll(draw(), (n) => text(n) === "Changed" && n.elementId).map((n) => n.elementId),
+    findAll(draw(), (n) => text(n) === "New" && n.elementId).map((n) => n.elementId),
     [`${key("dots.md")}|${at("added here")}-note-0`],
-    "and only what changed among the old says so beside it",
+    "and only what's new among the old says so beside it",
   );
   assert.deepEqual(
     filled(draw()).map((n) => n.elementId),
@@ -832,6 +848,64 @@ test("a section that's all new has a dot before its heading and no blue, and new
   assert.equal(docs.changesIn(docs.doc()) > 1, true, "both are still there to step to");
   press("highlights");
   assert.equal(dots().length, 0, "the switch hides it with the rest");
+});
+
+test("advice that moved is crossed out on the choice it left, and marked on the one it went to", async () => {
+  const doc = (a, b) =>
+      `# Pick\n\nVerdict: needs you: 1\n\n## 1. Which one?\n\n- **1a. Red.** ${a}\n- **1b. Green.** ${b}\n\n## Rest\n\nThe last words of it.\n\n${"And a good many more words that stay just as they were. ".repeat(6)}`,
+    { draw, press } = await reread(
+      "advice.md",
+      doc("Recommended: it's calm.", "It's loud."),
+      doc("It's calm.", "Recommended: it's loud."),
+    ),
+    tags = () =>
+      findAll(
+        draw(),
+        (n) =>
+          text(n) === "Recommended" && n.calls?.some(([name]) => name === "font_medium" || name === "line_through"),
+      )
+        .map((n) => [Boolean(n.calls.some(([name]) => name === "line_through")), style(n, "bg")])
+        .filter(([gone, bg]) => gone || bg);
+  assert.deepEqual(tags(), [
+    [true, undefined],
+    [false, lookOf(dress(theme())).marks.fresh.strong],
+  ]);
+  press("highlights");
+  assert.deepEqual(tags(), [], "hidden with the rest");
+});
+
+test("what stood there before is beside what changed, and what was taken out leaves a line where it stood", async () => {
+  const was = ["# Long", "Top.", "It costs $40 a month.", "We drop this one.", "The last."].join("\n\n"),
+    { docs, draw, press } = await reread(
+      "olds.md",
+      was,
+      was.replace("$40", "$65").replace("We drop this one.\n\n", ""),
+    ),
+    out = () => find(draw(), `${key("olds.md")}|3-over-gone`);
+  assert.deepEqual(marked(draw()), [[9, 12]]);
+  assert.equal(docs.changesIn(docs.doc()), 1, "side by side, so one stop");
+  assert.match(text(out()), /Taken out/);
+  assert.match(text(out()), /We drop this one\./);
+  press("highlights");
+  assert.equal(out(), null, "hidden with the rest");
+});
+
+test("a doc opened from the list after a restart shows what stood there right away, and one with only bold in it nothing", async () => {
+  const was = ["# Long", "Top.", "It costs $40 a month.", "It stays."].join("\n\n"),
+    first = await reread("olds.md", was, was.replace("$40", "$65")),
+    said = () => first.docs.was?.marks.flat().find(Boolean)?.was;
+  first.draw();
+  assert.equal(said(), "$40");
+  delete globalThis[Symbol.for("tc-docs.old-texts")]; // As a new start does.
+  first.docs.show(null, first.cx);
+  first.docs.show(key("olds.md"), first.cx);
+  await settle();
+  first.draw();
+  assert.equal(said(), "$40");
+
+  const bold = await reread("bold.md", was, was.replace("It stays.", "It **stays**."));
+  assert.equal(bold.docs.changesIn(bold.docs.doc()), 0);
+  assert.equal(find(bold.draw(), "since-read"), null);
 });
 
 test("a line under a new section doesn't make it an old one", async () => {
@@ -866,7 +940,7 @@ test("the bar counts what changed since the doc was read, and steps to each", as
   );
   press("changes-next");
   assert.equal(bar(), "1 of 3");
-  assert.match(text(find(docs.render(context()), "changes-bar")), /^1 of 3 · Changed$/);
+  assert.match(text(find(docs.render(context()), "changes-bar")), /^1 of 3 · Added to$/);
   // Its piece starts 800 down, and it lands a quarter down what shows over the bar, 338 of a view of 400.
   assert.equal(lands(), 715);
   scroll.y = 715;
@@ -6283,7 +6357,11 @@ test("a mostly rewritten doc hides what changed until its one button at the top 
     ),
     button = () => find(page.draw(), "highlights"),
     shows = () => page.docs.highlighted(page.docs.doc());
-  assert.match(topLine(page), /^\*\*Mostly rewritten since you read it[^*]*\.\*\* *$/, "the line only says so");
+  assert.equal(
+    topLine(page).replace(/ at [^*]*(?=\.\*\*)/, ""),
+    "**Mostly rewritten since you read it.** New: [Another](#another), [And one more](#and-one-more). Taken out: ~~The order~~, ~~The total~~.",
+    "the line says so, and which parts are new and gone",
+  );
   for (const width of [1200, 380]) {
     page.docs.width = width;
     assert.match(text(button()), /^\d+ changes?$/);

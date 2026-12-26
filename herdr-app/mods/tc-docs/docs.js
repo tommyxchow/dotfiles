@@ -571,7 +571,7 @@ function changedIn(block, lines, known, sentencesKept, cut) {
 // With more than this share of a doc's text new, marking it all says nothing about where to look.
 // Of 22 times a doc in the plans folder was saved again after a break, 19 changed 6 to 52% of the
 // text and 3 were rewrites, at 77 to 98%. This sits in the gap between them.
-const REWRITTEN = 2 / 3;
+export const REWRITTEN = 2 / 3;
 
 // The lines that weren't there when `before` was taken, how many runs of them there are, and
 // whether they're most of the text, by length, since a paragraph is one line and so is a list item.
