@@ -907,35 +907,33 @@ export class HomePage {
           .text_size(LEAD)
           .text_color(t.muted)
           .child(pretty(stands));
+    const name = div()
+        .flex_none()
+        .text_size(at.headline)
+        .line_height(1.2)
+        .font_semibold()
+        .text_color(t.foreground)
+        .child("Agents"),
+      pick = any
+        ? [
+            switcher("agents-view", VIEWS, shown.id, t, (id, cx) => {
+              this.pick(id);
+              cx.notify();
+            }),
+          ]
+        : [],
+      says = line ? [line] : [],
+      across = () => h_flex().gap(24).items_center().justify_between();
+    // Where the three don't fit on one line the words go under the other two, as wide as the page, and in a pane too narrow for those the switch is last.
+    const head = beside
+      ? across().child(h_flex().items_baseline().gap(18).min_w(0).child(name).children(says)).children(pick)
+      : both <= room
+        ? v_flex().gap(4).child(across().child(name).children(pick)).children(says)
+        : v_flex().gap(12).items_start().child(v_flex().gap(4).min_w(0).child(name).children(says)).children(pick);
     return v_flex()
       .w(room)
       .gap(at.short ? 12 : 20)
-      .child(
-        // The switch goes under the heading in a pane too narrow for both.
-        (both <= room ? h_flex().gap(24).items_center().justify_between() : v_flex().gap(12).items_start())
-          .child(
-            (beside ? h_flex().items_baseline().gap(18) : v_flex().gap(4))
-              .min_w(0)
-              .child(
-                div()
-                  .flex_none()
-                  .text_size(at.headline)
-                  .line_height(1.2)
-                  .font_semibold()
-                  .text_color(t.foreground)
-                  .child("Agents"),
-              )
-              .when(Boolean(line), (e) => e.child(line)),
-          )
-          .when(any, (e) =>
-            e.child(
-              switcher("agents-view", VIEWS, shown.id, t, (id, cx) => {
-                this.pick(id);
-                cx.notify();
-              }),
-            ),
-          ),
-      )
+      .child(head)
       .when(Boolean(away), (page) =>
         page.child(
           h_flex().child(
