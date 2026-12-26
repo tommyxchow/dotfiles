@@ -181,9 +181,11 @@ export class OwnWords {
   draft(id) {
     return this.typed && this.at?.id === id ? this.input.value() : null;
   }
-  // Not while its question's answer is on its way from somewhere else, since they're about what's asked after that.
+  // Not while its question's answer is on its way from somewhere else, since they're about what's asked after that. Nor while only another
+  // window has read the question in its new words: kept for the old ones, what was there before is left over as words of their own.
   keep(always = true) {
-    if (!this.typed || (!always && this.answering.sending(this.at.group, [this.at.ask]))) return;
+    if (!this.typed) return;
+    if (!always && (this.answering.sending(this.at.group, [this.at.ask]) || this.answering.isAhead?.())) return;
     this.renew(this.groups());
     const words = this.input.value(),
       { note, sent } = this.answering.kept(this.at.ask);

@@ -1710,6 +1710,52 @@ test("what you typed after a pause goes on in its box, whichever window reads th
     }
 });
 
+test("what you type stays in its box while only another window has read the reworded question, whatever comes in meanwhile", async () => {
+  for (const comes of ["news from a chat", "a rest"]) {
+    const files = { [BOARD]: lines(`10. ${MENU_LINE}`) },
+      page = await answerHQ({ files }),
+      { inbox } = page.sections,
+      { Inbox } = await loadMod("tc-side/inbox.js"),
+      other = new Inbox(page.cx, true);
+    await other.load(page.cx);
+    await until(() => inbox.heard); // Its first look at the log, which would otherwise come at any moment.
+    unfold(page.row, "10", page.cx);
+    type("menu words", page.cx);
+    inbox.own.keep();
+    type("menu words too", page.cx);
+    files[BOARD] = lines(`10. ${REWORDED}`);
+    await other.load(page.cx);
+    if (comes === "a rest") {
+      inbox.own.typed = 1;
+      inbox.own.rest(inbox.answers().groups);
+    } else inbox.hear();
+    assert.equal(ownBox().value(), "menu words too", comes);
+    await page.sections.load(page.cx);
+    assert.deepEqual([says(page), ownBox().value()], [[["10 menu words too"], []], "menu words too"], comes);
+  }
+});
+
+test("what you type is saved as you go on a question that's back in its first words, though a line it left before is still known", async (t) => {
+  const HOUR = 3600_000,
+    file = ". In ~/.claude/plans/picks.md",
+    files = { [BOARD]: lines(`10. ${MENU_LINE}${file}`), [PICKS]: "# Picks" };
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const page = await answerHQ({ files }),
+    { inbox } = page.sections;
+  // Reworded, off the board for over a day, and asked again as it was at first.
+  for (const [says, after] of [[[`10. ${REWORDED}${file}`]], [[]], [[], 25 * HOUR], [[`10. ${MENU_LINE}${file}`]]]) {
+    t.mock.timers.tick(after ?? 60_000);
+    files[BOARD] = lines(...says);
+    await page.sections.load(page.cx);
+  }
+  unfold(page.row, "10", page.cx);
+  type("my long answer", page.cx);
+  t.mock.timers.tick(1000);
+  inbox.own.rest(inbox.answers().groups);
+  assert.equal(inbox.own.typed, 0);
+  assert.deepEqual(says(page), [["10 my long answer"], []]);
+});
+
 test("only the words that went leave a doc's answer, and a pick that didn't go stays", async () => {
   const options = [
       { letter: "a", label: "x one", why: "", recommended: true },

@@ -594,12 +594,16 @@ export class Answering {
       this.join(ask);
     }
   }
+  // Whether another window has read the question you're typing at in its new words, and this one hasn't yet.
+  isAhead() {
+    const at = this.typing?.at?.ask.boardKey;
+    return Boolean(at) && this.opened === `hq|${at}` && this.isBehind({ boardKey: at });
+  }
   // What is kept for the board, without the questions it no longer asks.
   forget(questions) {
     // Where another window read the board first, what you're typing goes on its line in its new words, in place of what was kept.
     const from = this.opened,
-      at = this.typing?.at?.ask.boardKey,
-      ahead = Boolean(at) && from === `hq|${at}` && (own().lines ?? []).some(({ was }) => was.includes(at));
+      ahead = this.isAhead();
     if (!ahead) this.typing?.keep();
     this.catchUp();
     const went = this.pair(questions);
