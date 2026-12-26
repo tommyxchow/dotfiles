@@ -1605,6 +1605,21 @@ test("what's kept of a late part for the next start has none of its words, and n
   assert.match(text(next.at("late-asked")), /Couldn't read these\. Trying again soon\./);
 });
 
+test("a page with no side column holds no room for Today while the log is read, and one with it does", async () => {
+  const kept = { today: { px: 120, rows: [{ lines: [90], end: 20, up: 4 }] } },
+    late = async (width) => {
+      const page = await mod({ ...shared(CLEAR, work()), width, height: 1000 }),
+        { HomeSkeleton } = await loadMod("tc-docs/home-skeleton.js");
+      localStorage.setItem("home.shapes", JSON.stringify([["900,300,,", kept]]));
+      page.it.log.ready = false;
+      page.docs.home.skeleton = new HomeSkeleton();
+      page.docs.home.skeleton.wait.bars = 1;
+      return page.at("late-today");
+    };
+  assert.ok(await late(1500));
+  assert.equal(await late(700), null);
+});
+
 test("a part that never has its turn holds up the others' words for two seconds at most", async () => {
   const page = await mod(shared(CLEAR, work())),
     { skeleton } = page.it,
