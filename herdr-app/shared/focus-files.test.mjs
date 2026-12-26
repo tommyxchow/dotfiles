@@ -250,7 +250,7 @@ test("a huge pull request with a hostile description takes no time", () => {
   const lines = ["`a`", "`a/a/a`", "`x1.ts`", "`", "[`a`](", "<!--", "**", "`a` ".repeat(50), `\`${deep}\``];
   // Each alone is a case of focus-list.test.mjs.
   for (const line of ["`a`", lines.join("\n")]) {
-    const started = performance.now();
+    const began = process.cpuUsage(); // Its own work, since a busy computer takes longer over anything.
     const found = focusFiles({
       files,
       description: list(
@@ -259,7 +259,7 @@ test("a huge pull request with a hostile description takes no time", () => {
       ),
     });
     // Each takes about half a second. Trying each line on every file would take minutes.
-    assert.ok(performance.now() - started < 5000, line.slice(0, 20));
+    assert.ok(process.cpuUsage(began).user < 5_000_000, line.slice(0, 20));
     assert.equal(everyFile(found).length, 3000);
   }
 });

@@ -360,9 +360,9 @@ test("a hostile description stays fast", () => {
     for (const start of starts)
       for (const end of ["x", ")x"]) {
         const text = start + fill(piece) + end,
-          from = performance.now();
+          from = process.cpuUsage(); // Its own work, since a busy computer takes longer over anything.
         listIn(text, FILES);
-        const took = performance.now() - from;
+        const took = process.cpuUsage(from).user / 1000;
         assert.ok(took < 1000, `${JSON.stringify([start, piece, end])} took ${took}`);
       }
 });
@@ -390,9 +390,9 @@ test("a huge description, and huge paths named by thousands of lines, stay fast"
   };
   const cased = files.map((file) => ({ ...file, path: file.path.replace("src", "SrcFolder") }));
   for (const [name, text] of Object.entries(texts)) {
-    const from = performance.now(),
+    const from = process.cpuUsage(),
       { items } = listIn(TITLED + text, name === "letter case" ? cased : files);
-    const took = performance.now() - from;
+    const took = process.cpuUsage(from).user / 1000;
     if (process.env.TIMES) console.log(name, Math.round(took), items.length);
     assert.ok(took < 4000, `${name} took ${took}`);
     if (["folder", "letter case", "nested", "joined"].includes(name)) assert.equal(items.length, 3000, name);
@@ -636,7 +636,7 @@ test("a table's title may be the name of its first column, and what comes after 
   assert.deepEqual(picked(table + after), [["src/a.js", "", "the core"]]);
   assert.equal(withoutList(`What it does.\n\n${table}${after}`, FILES), `What it does.\n\n${after.slice(1)}`);
   const long = `| File | Why |\n|-|-|\n| ${".".repeat(100_000)} x | ${"|".repeat(20_000)}`,
-    began = performance.now();
+    began = process.cpuUsage();
   assert.equal(listIn(TITLED + long, FILES).items.length, 0);
-  assert.ok(performance.now() - began < 500, "a table made to be slow isn't");
+  assert.ok(process.cpuUsage(began).user < 500_000, "a table made to be slow isn't");
 });

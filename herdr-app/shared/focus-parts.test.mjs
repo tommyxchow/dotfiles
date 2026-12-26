@@ -140,10 +140,10 @@ test("thousands of files with endless paths don't hold up the panel, and their w
     ];
   for (const shape of shapes) {
     const files = Array.from({ length: 3000 }, (_, i) => file(shape(i), i % 9)),
-      start = performance.now();
+      began = process.cpuUsage(); // Its own work, since a busy computer takes longer over anything.
     files.forEach(kindOf);
     const parts = partsOf(files);
-    assert.ok(performance.now() - start < 2000);
+    assert.ok(process.cpuUsage(began).user < 2_000_000);
     assert.equal(parts.flatMap(({ files }) => files).length, 3000);
     assert.ok(parts.every(({ part }) => part.length < 100));
   }
