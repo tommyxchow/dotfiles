@@ -6,7 +6,12 @@ tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 state="$tmp/home/.local/state/hq"
-mkdir -p "$tmp/bin" "$state"
+hq="$tmp/hq"
+mkdir -p "$tmp/bin" "$state" "$hq"
+cp "$here/sleep-now.sh" "$here/untouched.sh" "$hq/"
+# The sessions started outside Herdr that are at work, one a line in $STUB/outside, and with no such file it can't tell.
+echo 'import fs from "node:fs"; try { if (process.argv[2] === "outside") process.stdout.write(fs.readFileSync(`${process.env.STUB}/outside`, "utf8")); }
+catch { process.exitCode = 2; }' >"$hq/own-sessions.mjs"
 
 # uname answers from $STUB/system, and the last key or mouse is $STUB/untouched seconds ago.
 cat >"$tmp/bin/uname" <<'EOS'
@@ -47,10 +52,11 @@ after() {
   date +%s >"$state/autopilot"
   rm -f "$state/stay-awake" "$tmp/slept" "$tmp/waited"
   echo 900 >"$tmp/untouched"
+  : >"$tmp/outside"
   echo "{\"terminals\":[$idle]}" >"$tmp/ls.json"
   echo "$1" >"$tmp/meanwhile"
   local said
-  said=$(HOME="$tmp/home" STUB="$tmp" HC_TERMINAL_ID=t1 PATH="$tmp/bin:$PATH" bash "$here/sleep-now.sh" 2>&1)
+  said=$(HOME="$tmp/home" STUB="$tmp" HC_TERMINAL_ID=t1 PATH="$tmp/bin:$PATH" bash "$hq/sleep-now.sh" 2>&1)
   [ "$said" = "$2" ] && [ "$(cat "$tmp/slept" 2>/dev/null)" = "$3" ] && [ "$(cat "$tmp/waited")" = 60 ] ||
     { echo "FAIL  on $system, after: ${1:-nothing}: wanted '$2' and '$3', got '$said' and '$(cat "$tmp/slept" 2>/dev/null)'"; failed=1; }
 }
@@ -63,8 +69,15 @@ after ': >"$STUB/untouched"' "Stayed awake: a key or the mouse was used in the l
 after "$(also '{"address":"t7","name":"nav","status":"working","turn":2}')" "Stayed awake: nav is at work."
 after "$(also '{"address":"t7","name":null,"agent":"claude","status":null,"turn":0}')" "Stayed awake: t7 is at work."
 after ': >"$STUB/ls.json"' "Stayed awake: hc didn't say what is at work."
+outside_too() {
+  after 'echo shop >"$STUB/outside"' "Stayed awake: shop is at work."
+  after 'printf "shop\nsite\n" >"$STUB/outside"' "Stayed awake: shop, site is at work."
+  after 'rm "$STUB/outside"' "Stayed awake: what is at work outside Herdr can't be read."
+}
+outside_too
 system=MINGW64_NT-10.0
 after "" "Going to sleep." windows
+outside_too
 after 'echo 3 >"$STUB/untouched"' "Stayed awake: a key or the mouse was used in the last ten minutes, or that can't be read."
 
 [ "$failed" = 0 ] && echo "All sleep-now tests pass."

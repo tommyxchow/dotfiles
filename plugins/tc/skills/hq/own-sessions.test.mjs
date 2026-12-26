@@ -33,6 +33,7 @@ function computer() {
     say: (line) => at.out.push(...line.split("\n")),
   };
   return Object.assign(at, {
+    world,
     async ask(command) {
       at.out = [];
       return [await main([command], world), at.out];
@@ -248,6 +249,64 @@ test("with no answer from claude or hc nobody can be told apart, so nothing is s
     assert.deepEqual(await at.ask("list"), [2, []]);
     assert.deepEqual(at.notes, {});
   }
+});
+
+test("what keeps the computer awake is each session outside Herdr that works, however long, or doesn't say", async () => {
+  const at = computer();
+  at.session("nav", "busy");
+  at.session("shop", "idle");
+  at.session("site", "waiting");
+  at.session("new", undefined);
+  at.session("theirs", "busy", { pid: 7 });
+  at.terminal("t5", { name: "theirs" }, { foreground: { pid: 7 } });
+  at.terminal("mac/t3", { name: "far" });
+  const before = structuredClone(at.notes);
+  assert.deepEqual(await at.ask("outside"), [0, ["nav", "new"]], "hc says how one in Herdr stands");
+  assert.deepEqual(at.notes, before, "and no news is taken from the wait");
+  await at.ask("wait");
+  await stand(at, OLD_MS);
+  assert.ok(!(await at.ask("working"))[1].includes("nav"));
+  assert.deepEqual(await at.ask("outside"), [0, ["nav", "new"]]);
+  at.sessions = null;
+  assert.equal((await at.ask("outside"))[0], 2);
+});
+
+test("one that works outside Herdr keeps the computer awake whatever it's called and wherever it is", async () => {
+  const outside = async (set) => {
+    const at = computer();
+    set(at);
+    return (await at.ask("outside"))[1];
+  };
+  assert.deepEqual(await outside((at) => at.session("shop", "busy", { cwd: "/tmp/shop" })), ["shop"]);
+  assert.deepEqual(await outside((at) => at.session("test-login", "busy")), ["test-login"]);
+  assert.deepEqual(await outside((at) => at.session("hq", "busy", { sessionId: "another" })), ["hq"]);
+  assert.deepEqual(
+    await outside((at) => at.session("hq", "busy", { sessionId: "hq-session" })),
+    [],
+    "that's HQ itself",
+  );
+  const idleNav = (more) => (at) => {
+    at.session("nav", "busy", { pid: 8 });
+    at.terminal("t5", { name: "nav", status: "idle", turn: 3, ...more }, { foreground: { pid: more.pid } });
+  };
+  assert.deepEqual(await outside(idleNav({ parent: "t1" })), ["nav"], "a child of HQ's that has its name");
+  assert.deepEqual(await outside(idleNav({ name: "old", state: "exited" })), ["nav"], "one that ended in its folder");
+  assert.deepEqual(await outside(idleNav({ state: "exited", pid: 8 })), ["nav"], "a number that's another's by now");
+  const far = (at) => {
+    at.session("nav", "busy", { pid: 8 });
+    at.terminal("mac/t3", { status: "idle" }, { foreground: { pid: 8 } });
+  };
+  assert.deepEqual(await outside(far), ["nav"], "another computer has numbers of its own");
+  assert.deepEqual(await outside(idleNav({ state: "live", pid: 8 })), [], "hc says how that one stands");
+});
+
+test("a claude that can't be found is a doubt where HQ is one of its sessions, and no session where it isn't", async () => {
+  const at = computer();
+  at.sessions = undefined;
+  assert.equal((await at.ask("outside"))[0], 2);
+  assert.equal((await at.ask("list"))[0], 0);
+  at.world.session = undefined;
+  assert.deepEqual(await at.ask("outside"), [0, []]);
 });
 
 test("a name is one short line, whatever a chat called itself", async () => {
