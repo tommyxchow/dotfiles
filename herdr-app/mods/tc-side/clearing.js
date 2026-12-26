@@ -14,7 +14,7 @@ const MB = 1 << 20,
   ALL = 256, // MB, what Herdr gives the engine.
   // How many MB of rubbish there may be once the pointer rests and nobody types, and at the latest. Draws leave 8 to 18 a minute.
   RESTS = 8,
-  LATEST = 24,
+  LATEST = 12, // With 24 it took 72 to 113ms while someone was at the window (12/26). Twice as often, each is far shorter.
   OWN = 1.45, // Never past this much of what was left the last time, since at 1.5 the engine does it by itself.
   PIECE = 4,
   WAITS = 1; // How many looks a pointer that keeps moving puts off the first one after the engine cleared by itself.

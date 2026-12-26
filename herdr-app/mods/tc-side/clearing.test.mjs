@@ -82,17 +82,17 @@ test("one that's due waits for the pointer to rest, though not for long", (t) =>
   own.look();
   own.look();
   assert.equal(own.look({ waste: 7 }).ours, 0);
-  assert.equal(own.look({ waste: 13, moves: true }).ours, 0);
+  assert.equal(own.look({ waste: 3, moves: true }).ours, 0);
   assert.equal(own.look().ours, 1);
-  assert.equal(own.look({ waste: 25, moves: true }).ours, 1, "with this much to free it would take long");
+  assert.equal(own.look({ waste: 13, moves: true }).ours, 1, "with this much to free it would take long");
 });
 
 test("one that's due waits while you type, as it does for the pointer", (t) => {
   const own = engine(t, 100);
   own.look();
   own.look();
-  assert.equal(own.look({ waste: 20, types: true }).ours, 0);
-  assert.equal(own.look({ waste: 5, types: true }).ours, 1, "words can lie in a box all day");
+  assert.equal(own.look({ waste: 10, types: true }).ours, 0);
+  assert.equal(own.look({ waste: 3, types: true }).ours, 1, "words can lie in a box all day");
   assert.equal(own.look({ waste: 9 }).ours, 1);
 });
 
@@ -138,7 +138,7 @@ test("a pointer that never rests after an install puts ours off by a moment, and
     ours += got.ours;
     if (i === 1) assert.equal(ours, 1);
   }
-  assert.ok(ours < 20, `${ours} in all`);
+  assert.ok(ours <= 400 / 11, `${ours} in all`);
 });
 
 test("one that's being filled up on purpose, for a new one to start, is left alone", (t) => {
