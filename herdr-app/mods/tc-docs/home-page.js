@@ -24,7 +24,7 @@ import { Pictures } from "./home-pictures.js";
 import { QuestionPictures } from "./question-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
 import { LEAVING, SETTLES, agentsLine, needs, headlineOf } from "./home-needs.js";
-import { HIDDEN, WORDS } from "./home-parts.js";
+import { HIDDEN } from "./home-parts.js";
 import { repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
 import { HomeSkeleton, isLate } from "./home-skeleton.js";
@@ -123,8 +123,7 @@ const APART = new Map([
   [steps, (view) => view.crew.all.length > 0],
   [table, (view) => view.crew.all.length > 0],
 ]);
-// And the rest are lists. What each says is worked out with the page, by `part(view)`, since those in the side column share how many lines
-// there are to spare. That gives what draws it, with (theme, { show, clicks }), or null with nothing to show.
+// And the rest are lists. What each says is worked out with the page, by `part(view)`, so an empty one has no view. That gives what draws it, with (theme, { show, clicks }), or null with nothing to show.
 const isList = (part) => !OWN.has(part) && !APART.has(part);
 // What a section is called where its usual name is taken: on Agents, and as wide as a page with nothing else for the side.
 const ON_AGENTS = "loose-agents",
@@ -201,8 +200,6 @@ const VIEW = "agents.view",
 const AWAKE_MS = 3000;
 // How old what the sidebar shared can be for a line to count its agents. It shares again each minute.
 const SAID_MS = 70_000;
-// What the side column keeps under it before its words give their second lines back.
-const SIDE_FOOT = 24;
 // The longest the reviews stay as they were under a pointer that keeps moving. The sidebar's rows have the same limit.
 const HOLD_MOST = 30_000;
 
@@ -266,8 +263,7 @@ export class HomePage {
     this.rings = new HomeRings((then) => this.onPage(then));
     this.round = new Round();
     this.parts = new Map();
-    this.had = new Map(); // By a part's id: whether the last draw of it had anything, whether what it's made of had been read, and how many of the lines to spare it took.
-    this.lines = new Map(); // How many of the lines to spare each list has on screen.
+    this.had = new Map(); // By a part's id: whether the last draw of it had anything, whether what it's made of had been read.
     this.clicks = new Clicks();
     this.looked = new LastLook();
     this.held = new HeldList();
@@ -512,28 +508,23 @@ export class HomePage {
 
   // `id` is its view's name. One out of the activity log has a skeleton over it until that's read.
   part(t, view, part, cx, id = part.name) {
-    const { spare } = view,
-      { used } = spare;
     // One that's old from being away has its turn however late, as its view draws again anyway, and would draw what was true before.
     if (!this.round.has(id, view.motion) && !(this.views.isOld(id) && this.round.skips !== id))
       return this.asItWas(t, view, part, id);
     const el = this.drawn(t, view, part, cx, id);
     this.had.set(id, {
       any: Boolean(el),
-      used: spare.used - used,
       knew: !isLate(part.name) || this.skeleton.knows(part.name, view.log.ready),
     });
     return this.lateIn(t, view, part, el);
   }
-  // One this draw has no time for, with the lines to spare it took. One never drawn has only the room it had the last time Herdr ran.
+  // One this draw has no time for. One never drawn has only the room it had the last time Herdr ran.
   asItWas(t, view, part, id) {
-    const { any = true, used = 0, knew = true } = this.had.get(id) ?? {};
+    const { any = true, knew = true } = this.had.get(id) ?? {};
     // It had nothing while what it's made of was read, which can be there by now. Its bars stay until its turn comes.
     const waits = () => this.skeleton.part(t, part.name, null, { ready: view.log.ready, holds: true });
     if (!any && !knew) return waits();
     if (!any) return this.lateIn(t, view, part, null);
-    view.spare.used += used;
-    view.spare.left -= used;
     const el = this.views.still(id);
     if (el) return this.lateIn(t, view, part, el);
     if (isLate(part.name)) return waits() ?? div();
@@ -573,21 +564,9 @@ export class HomePage {
     return this.parts.get(id).any ? this.views.row(t, id, (t) => part(t, view, cx), { look }) : null;
   }
 
-  // One of the lists. Its view draws a moment after the page, so what it has of the lines to spare counts from then.
   listed(t, view, part, id) {
-    const { used } = view.spare,
-      draw = part(view),
-      lines = view.spare.used - used;
-    return (
-      draw &&
-      this.views.row(t, id, (t) => {
-        this.lines.set(id, lines);
-        return draw(t, this.within(t, view));
-      })
-    );
-  }
-  linesShown() {
-    return [...this.views.draws.keys()].reduce((all, id) => all + (this.lines.get(id) ?? 0), 0);
+    const draw = part(view);
+    return draw && this.views.row(t, id, (t) => draw(t, this.within(t, view)));
   }
 
   // One of APART, in the page until its own view is made and in that from then on, with what moves in it kept there.
@@ -633,35 +612,6 @@ export class HomePage {
   forgetLeaving(motion) {
     motion.forget(LEAVING);
     this.needsMotion?.forget(LEAVING);
-  }
-
-  // How many more lines the words in the side column can have before it runs past the page's bottom edge: a cut line over an empty column
-  // says less than it could, and in a full one a second line would push the rest out of sight. With one column all of it scrolls, so
-  // only a short page has none. `sideAt` is how tall the column is without them, so what they add never changes the answer.
-  // While the log is read its parts have the room they had last time, second lines and all, so the column says nothing new until then.
-  spareIn({ two: beside, short, board }, room) {
-    const two = beside && !board; // Under a board the column is as far down as that is tall, and nothing is pushed out of sight.
-    this.sideAt ??= this.skeleton.kept.side;
-    const left = !two
-      ? short
-        ? 0
-        : Infinity
-      : this.sideAt === undefined
-        ? 0
-        : Math.max(0, Math.floor((room - this.sideAt) / WORDS));
-    return { left: this.isRead ? this.rest.keep("side-lines", left, two) : left, used: 0 };
-  }
-  get isRead() {
-    return this.log.ready;
-  }
-  sideIs(tall, used, cx) {
-    if (!this.isRead && this.skeleton.kept.side !== undefined) return;
-    const at = tall / (settings().zoom ?? 1) - used * WORDS;
-    // Kept while it's still read, it would shut out every size after it.
-    if (this.isRead) this.skeleton.isSide(Math.round(at));
-    if (Math.abs(at - (this.sideAt ?? -Infinity)) <= 1) return; // Sizes come back rounded.
-    this.sideAt = at;
-    asksFor("the height of Home's side", cx);
   }
 
   // What stands over the board says how tall it is, which is where the board starts.
@@ -731,13 +681,7 @@ export class HomePage {
         .items_start()
         .gap(at.gap)
         .children(main.length || !at.board ? [column(main, at.main)] : [])
-        .children(
-          side.map((one) =>
-            at.board || beside.length
-              ? one
-              : one.pt(4).on_size_change((size, cx) => this.sideIs(size.height, this.linesShown(), cx)),
-          ),
-        );
+        .children(side.map((one) => (at.board || beside.length ? one : one.pt(4))));
       return at.board ? column([...wide, both], at.both) : both;
     }
     return column([...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : [])], at.main);
@@ -864,7 +808,6 @@ export class HomePage {
     this.requests = told.requests; // As they are now, whatever is held under the pointer.
     const view = {
       at,
-      spare: this.spareIn(at, height - top - SIDE_FOOT),
       motion,
       looks: this.looks,
       pictures: this.pictures,
