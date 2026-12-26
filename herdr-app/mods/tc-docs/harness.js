@@ -39,7 +39,7 @@ export class Harnesses {
   // `own` is the doc's session, from sessionFinder.
   of(doc, own) {
     const program = own?.address ? this.running.get(own.address) : null;
-    if (program?.icon) return dressedAs(program, own.address);
+    if (program) return dressedAs(program, own.address);
     return (own && wornIn(this.seen[doc.key] ?? this.saves.get(own.name.toLowerCase()), own.name)) || null;
   }
 

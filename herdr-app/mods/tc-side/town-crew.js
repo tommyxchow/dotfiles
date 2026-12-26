@@ -6,7 +6,7 @@
 
 import { div, image, svg } from "gpui-kit";
 import { appIcon } from "./shared/app-icon.js";
-import { CHARACTERS, TOOLS, asleep, dressed, inHand, toolOf, zs } from "./shared/figure.js";
+import { TOOLS, asleep, bodyOf, dressed, inHand, signAt, toolOf, zs } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
 import { stateMark } from "./shared/work-states.js";
 import { CELL, Cells, painted, pathsOf } from "./town-scene.js";
@@ -78,7 +78,7 @@ const placed = (art, left, top, { wide, tall }) =>
 // One of them in its square, `pose` as `poseOf` says it and `beat` as `beatOf` does. Its state is at its shoulder where that asks something of you, as on Home.
 export function figure(t, pet, { does, tool }, beat = null) {
   const app = pet.app?.icon ? pet.app : PLAIN,
-    who = CHARACTERS[app.icon],
+    who = bodyOf({ ...pet, app }),
     size = sizeOf(pet),
     today = who ? holiday() : null,
     lies = does === "naps",
@@ -87,7 +87,7 @@ export function figure(t, pet, { does, tool }, beat = null) {
       ? [
           div()
             .absolute()
-            .left(does === "waves" ? -15 : -11)
+            .left(signAt(who, does === "waves"))
             .top(1)
             .child(stateMark(t, pet.state, true)),
         ]

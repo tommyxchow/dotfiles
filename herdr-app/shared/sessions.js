@@ -13,6 +13,7 @@ import { figures } from "./figures.js";
 import { textPx } from "./lines.js";
 import { TEXT, ICON } from "./look.js";
 import { Menu, MENU_BUTTON_PX } from "./menu.js";
+import { hasMark } from "./program-mark.js";
 import { shownStatus } from "./waiting.js";
 import { stateMark } from "./work-states.js";
 import { dressedAs } from "./who.js";
@@ -149,7 +150,7 @@ export class SessionPicker {
       PICKER_MAX,
       MENU_BUTTON_PX +
         (session ? 14 + 6 : 0) +
-        (session?.app?.icon ? ICON + 6 : 0) +
+        (hasMark(session?.app) ? ICON + 6 : 0) +
         textPx(name, TEXT) +
         (pinned ? 6 + PIN : 0),
     );

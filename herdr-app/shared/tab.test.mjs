@@ -100,7 +100,7 @@ test("a name someone gave wins, and one Herdr made from the program doesn't", ()
 
 test("a tab knows who its session is, also under a name you gave it", () => {
   const live = [{ address: "k1", name: "nav-flicker" }],
-    shared = { "tc.side.worn": { k1: "scarf" } };
+    shared = { "tc.side.worn": { k1: "wolf" } };
   assert.equal(face([pane()], { live, shared }).quiet, "Wolf");
   assert.equal(face([pane()], { live }).quiet ?? null, null);
   assert.match(heard(face([pane()], { live, shared })), /Wolf/);

@@ -2,6 +2,7 @@
 // from the look every panel wears (shared/look.js). Only the small gaps between words and icons are written where they
 // are. Sizes are pixels at zoom 1.
 
+import { bodyOf } from "./shared/figure.js";
 import { STEPS } from "./shared/steps.js";
 import { mix } from "./shared/look.js";
 
@@ -131,8 +132,9 @@ export const LOOK = 126,
 // square's bottom, so it stands on the line. Those with a character (shared/figure.js) have feet that end there; the rest fill theirs.
 export const WALK_ROOM = 40,
   WALK_BARE = 27, // With no steps to stand on.
-  WALKERS = { "icons/claude.svg": { size: 30, under: 5 }, "icons/opencode.svg": { size: 30, under: 5 } },
-  WALKER = { size: 18, under: 0 };
+  WALKER = { size: 30, under: 5 },
+  PLAIN_WALKER = { size: 18, under: 0 },
+  walkerOf = (agent) => (bodyOf(agent) ? WALKER : PLAIN_WALKER);
 // Today's strip: a dot, how far apart they stack, and how tall the stacks run before they close up.
 export const DOT = 6,
   STACK = 8,

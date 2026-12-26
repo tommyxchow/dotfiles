@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { findAll, loadMod, style, theme } from "../test/fake-host.mjs";
 
-const { CHARACTERS, TOOLS, asleep, reaches, toolOf } = await import("./figure.js"),
+const { CHARACTERS, TOOLS, asleep, bodyOf, inHand, reaches, signAt, toolOf } = await import("./figure.js"),
   { HOLIDAYS } = await import("./holidays.js"),
   { STEPS } = await import("./steps.js"),
   { HQ_WEARS, THINGS } = await import("./worn.js"),
@@ -24,14 +24,14 @@ test("on Home and on the hills an agent is the same figure, in the same clothes 
   let compared = 0;
   for (const day of days) {
     t.mock.timers.setTime(day.getTime());
-    for (const icon of Object.keys(CHARACTERS))
-      for (const wears of [null, ...THINGS])
+    for (const icon of [...Object.keys(CHARACTERS), "icons/agent.svg", null])
+      for (const wears of icon in CHARACTERS ? [null, ...THINGS] : THINGS)
         for (const { id } of STEPS)
           for (const state of ["working", "waiting", "done", "idle"]) {
             const agent = {
               address: "a",
               name: "nav",
-              app: { icon },
+              app: icon && { icon },
               state,
               wears,
               steps: STEPS.map((step) => ({ id: step.id, at: step.id === id ? "now" : "todo" })),
@@ -134,4 +134,28 @@ test("it has the tool of the step its work is at, and none before the first, pas
   assert.equal(toolOf({ steps: null }), null);
   assert.equal(toolOf({ hq: true }), "hq");
   assert.equal(asleep({ state: "idle" }), false);
+});
+
+test("the sign of one that needs you is clear of an animal's tail, and of an arm that waves", () => {
+  const LEFT = -3, // Where an animal's drawing starts in its square,
+    MARK = 12, // how wide the sign is,
+    ROWS = [10, 22]; // and which of the drawing's px it stands beside.
+  for (const wears of THINGS) {
+    const boxes = [...read(`animal-${wears}-calls`).matchAll(/<path fill="#\w+" d="([^"]+)"/g)].flatMap(([, d]) =>
+        [...d.matchAll(/M(\d+) (\d+)H\d+V(\d+)/g)].map((one) => one.slice(1).map(Number)),
+      ),
+      starts = Math.min(...boxes.filter(([, top, foot]) => foot > ROWS[0] && top < ROWS[1]).map(([x]) => x)),
+      gap = LEFT + starts - (signAt(bodyOf({ wears })) + MARK);
+    // One that lies low has it no further in than this, or it would stand over its back.
+    assert.ok(gap === 3 || (starts > 6 && gap > 3), `${wears}: ${gap}`);
+  }
+  const plain = bodyOf({ app: { icon: "icons/claude.svg" } });
+  assert.ok(signAt(plain, true) < signAt(plain));
+});
+
+test("an animal's box stands before its paws, not over them", () => {
+  const who = bodyOf({ wears: "giraffe" }),
+    at = (step) => inHand(step, who, 30).left;
+  assert.ok(at("shipped") + 5.8 * 1.25 >= 27, `${at("shipped")}`);
+  assert.ok(at("shipped") > at("build"));
 });

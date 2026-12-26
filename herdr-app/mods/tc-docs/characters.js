@@ -7,7 +7,7 @@
 // "own" is the one whose work it was, and "all" every one that's awake, one after the other like a wave in a stadium.
 
 import { div } from "gpui-kit";
-import { CHARACTERS, asleep, dressed, inHand, zs } from "./shared/figure.js";
+import { asleep, bodyOf, dressed, inHand, zs } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
 import { HELD, isStill } from "./shared/motion.js";
 import { CHECKED_MS } from "./shared/steps-view.js";
@@ -96,7 +96,7 @@ function holds(t, tool, who, { size, id }) {
 
 // `body()` draws its icon as it is, `size` its square, `id` its own on this page, `card` its card's, and `turn` its place among them. `tool` is the step it works on, by its id, or null.
 export function character(t, agent, body, { size, id, card, turn, entries, arrived = true, tool = null }) {
-  const who = CHARACTERS[agent.app?.icon],
+  const who = bodyOf(agent),
     faced = Boolean(who),
     box = div().relative().size(size).flex_none(),
     today = faced ? holiday() : null,

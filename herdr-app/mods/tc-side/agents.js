@@ -62,6 +62,7 @@ import { unheard } from "./shared/lists.js";
 import { inDraw, isDrawing, onceADraw, read, terminals, spaces, write } from "./shared/one-read.js";
 import { whoWords } from "./shared/names.js";
 import { dressedAs, isNameFirst, namesOf, wearsAt, whoIs } from "./shared/who.js";
+import { hasMark } from "./shared/program-mark.js";
 import { LABEL, WORN, labelOf, wornBy } from "./shared/worn.js";
 import { beingRedone } from "./answering.js";
 import { CalmOrder, RUNS_MS } from "./calm-order.js";
@@ -102,7 +103,6 @@ import { NO_FILL, foldArrow, isStill, lights, lightsWords, picked } from "./shar
 import { agentsNow, cutOff, isLimited, shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { failureFoot } from "./shared/failure-view.js";
 import { COLUMN, agentCard } from "./shared/agent-card.js";
-import { CHARACTERS } from "./shared/figure.js";
 import { called } from "./shared/hq.js";
 import { appIcon } from "./shared/app-icon.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
@@ -338,14 +338,15 @@ const LABEL_AGAIN_MS = 5 * 60_000; // How long till a label that didn't take is 
 export const wrongSign = (t) => ({ path: workState("wrong").icon, color: stateColor(t, "wrong") });
 const activity = (k) => (typeof k?.report === "string" ? k.report : k?.report?.msg) || null;
 
-// "Fable · medium" from the model and effort labels the dotfiles status line
-// publishes (the OpenCode plugin too); either part drops out when unknown.
+// "Fable · medium" from the model and effort labels the dotfiles status line publishes (the OpenCode plugin too); either part drops out when unknown.
+// Its picture is its animal and says no program, so this names it, but for Claude Code where a model of Claude's says that already.
 function modelLine(k) {
   const raw = k?.labels?.model;
   // Claude names like "Fable 5.2" read as the family; anything else shows as given.
   const family = raw?.match(/fable|opus|sonnet|haiku/i)?.[0].toLowerCase();
   const model = family ? family[0].toUpperCase() + family.slice(1) : raw;
-  return [model, k?.labels?.effort].filter(Boolean).join(" · ") || null;
+  const program = family && k.program?.icon === "icons/claude.svg" ? null : k?.program?.name;
+  return [program, model, k?.labels?.effort].filter(Boolean).join(" · ") || null;
 }
 
 // The states of its work whose CI run is worth looking into: one still going, and one that didn't pass.
@@ -776,7 +777,7 @@ export class AgentList {
   }
   // The room a row's words have.
   roomIn(a) {
-    const indent = a.program?.icon ? INDENT_PX : 0;
+    const indent = hasMark(dressedAs(a.program, a.address)) ? INDENT_PX : 0;
     // The row's padding and the list's 8 on each side.
     return { machine: machineOf(a.address), indent, room: this.width - 32 - indent };
   }
@@ -1218,16 +1219,15 @@ export class AgentList {
       born: k?.created_ms ?? 0,
     };
   }
-  // Each of `all` as the character it is, by the one thing that wears (worn.js), or none for a program with no figure. Who's new is written down by a timer and never in a draw, and till then
+  // Each of `all` as the character it is, one animal each (worn.js) whatever program that runs. Who's new is written down by a timer and never in a draw, and till then
   // each asks for the same list and so has the same answer.
   dressed(all) {
     const worn = this.wornBy(all);
     return all.map((agent) => ({ ...agent, wears: worn[agent.address] ?? null }));
   }
   wornBy(all) {
-    const some = all.filter(({ app }) => app?.icon in CHARACTERS);
     return wornBy(
-      some.map((one) => ({ ...one, label: this.byAddr.get(one.address)?.labels?.[LABEL] })),
+      all.map((one) => ({ ...one, label: this.byAddr.get(one.address)?.labels?.[LABEL] })),
       this.wornNow(),
     );
   }

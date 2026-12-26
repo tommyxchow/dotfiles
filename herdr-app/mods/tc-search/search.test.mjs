@@ -421,7 +421,7 @@ test("a worktree is made or opened from here, for the project of the terminal yo
 });
 
 test("a session is found by who it is, too", async () => {
-  const { type, rows } = await open({ shared: { ...STATE.shared, "tc.side.worn": { k2: "scarf" } } });
+  const { type, rows } = await open({ shared: { ...STATE.shared, "tc.side.worn": { k2: "wolf" } } });
   type("wolf");
   assert.equal(rows().length, 1);
   assert.match(rows()[0], /^Nav flicker/);

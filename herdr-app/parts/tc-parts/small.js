@@ -4,19 +4,21 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { CLAUDE, OPENCODE, STEPS } from "./made-up.js";
 import { meter } from "./side/meters.js";
+import { animal } from "./shared/animals.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { iconButton, sendWords, solidButton, switcher, textButton } from "./shared/buttons.js";
 import { switchMark } from "./shared/changed.js";
 import { letterBox, SMALL_LETTER } from "./shared/choice-letter.js";
 import { colorSquare } from "./shared/color-square.js";
 import { bead } from "./shared/finish.js";
+import { HOLIDAYS } from "./shared/holidays.js";
 import { ICON } from "./shared/look.js";
 import { programMark } from "./shared/program-mark.js";
 import { copyMark } from "./shared/select.js";
 import { named } from "./shared/session-line.js";
 import { STATUS_PX, stepLine } from "./shared/steps-view.js";
 import { WORK_STATES, stateMark, stepState } from "./shared/work-states.js";
-import { CREW, HQ_WEARS } from "./shared/worn.js";
+import { HQ_WEARS, THINGS, characterOf } from "./shared/worn.js";
 
 const none = () => {};
 const one = (says, w, h, draw) => ({ says, w, h, draw });
@@ -78,9 +80,25 @@ export const SMALL_THINGS = {
     one("Copy", 28, 28, (t) => h_flex().children(copyMark(t, "z-copy", ""))),
   ],
   // Every one of them, so two that look alike at this size show.
-  Characters: [CLAUDE, OPENCODE].flatMap((app) =>
-    [...CREW, { name: "HQ", thing: HQ_WEARS }].map(({ name, thing }) =>
-      one(name, 20, 20, (t) => programMark({ ...app, wears: thing }, ICON, t.foreground)),
+  Characters: [
+    ...THINGS.map((thing) => [characterOf(thing), CLAUDE, thing]),
+    ["HQ", CLAUDE, HQ_WEARS],
+    ["HQ in OpenCode", OPENCODE, HQ_WEARS],
+  ].map(([says, app, wears]) => one(says, 20, 20, (t) => programMark({ ...app, wears }, ICON, t.foreground))),
+  // And as large as on Home and the hills, each on the square it stands in, and one of them in all it does.
+  Animals: [
+    ...THINGS.map((thing) => [characterOf(thing), thing, "stands"]),
+    ["Asleep", "lion", "nap"],
+    ["One eye open", "lion", "peek"],
+    ["Calls you", "lion", "waves"],
+    ["On Halloween", "lion", "stands", { is: "ghost" }],
+    ["At Christmas", "lion", "stands", HOLIDAYS.find(({ name }) => name === "Christmas")],
+  ].map(([says, thing, pose, today = null]) =>
+    one(says, 40, 44, () =>
+      div()
+        .size(30)
+        .mt(10)
+        .child(animal(thing, pose, 30, today)),
     ),
   ),
   Icons: [

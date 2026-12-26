@@ -77,10 +77,10 @@ test("every drawing is there, for each harness's character in each pose", () => 
         (pose) => art + pose,
       ),
     ),
-    ...who.filter(({ wears }) => wears).flatMap(({ art }) => THINGS.map((thing) => `${art}-wears-${thing}`)),
     ...HOLIDAYS.flatMap(({ is, wears = [] }) => [
       ...wears.map(({ art }) => art),
       ...(is ? who.flatMap(({ art }) => ["", ...poses].map((pose) => `${art}-${is}${pose}`)) : []),
+      ...(is ? THINGS.map((thing) => `animal-${thing}-${is}`) : []),
     ]),
   ];
   assert.deepEqual(

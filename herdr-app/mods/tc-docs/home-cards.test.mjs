@@ -138,7 +138,7 @@ test("the name of one that waits on you is red on its card, over what it's for o
   };
   assert.deepEqual(await reds(), ["menu", "asks", "open", ""]);
   // With the character first, that one's name stays as it is, also as the title.
-  const turned = { "tc.names.first": true, "tc.side.worn": { menu: "scarf", asks: "scarf" } },
+  const turned = { "tc.names.first": true, "tc.side.worn": { menu: "wolf", asks: "wolf" } },
     names = await reds({ shared: turned });
   assert.deepEqual(names, ["menu", "asks", "open", ""]);
 });

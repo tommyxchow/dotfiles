@@ -12,6 +12,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { appIcon } from "./app-icon.js";
+import { hasMark } from "./program-mark.js";
 import { figures, figuresPx } from "./figures.js";
 import { textPx } from "./lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./look.js";
@@ -28,7 +29,7 @@ const told = ({ says, needs = false, icon = null, who = null }) => ({
   says,
   needs,
   icon,
-  who: who?.program?.icon ? who : null,
+  who: hasMark(dressedAs(who?.program, who?.address)) ? who : null,
 });
 
 // What needs you comes first, then what went wrong, then what's moving, then the newest.
@@ -36,7 +37,7 @@ export function worthOf(rows) {
   const loud = rows.find((row) => row.needs && row.says) ?? rows.find((row) => row.wrong && row.says);
   if (loud) return told(loud);
   const moving = rows.filter((row) => row.moves);
-  const crew = moving.flatMap(({ who }) => (who?.program?.icon ? who : [])); // One that's on its way up has no figure yet.
+  const crew = moving.flatMap(({ who }) => (hasMark(dressedAs(who?.program, who?.address)) ? who : [])); // One that's on its way up has no figure yet.
   if (crew.length) return { crew };
   const newest = (moving.length ? moving : rows)
     .filter((row) => row.says)

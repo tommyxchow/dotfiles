@@ -47,6 +47,7 @@ function context() {
 }
 
 const claude = { name: "Claude Code", key: "claude", agent: true };
+const { characterOf } = await import("../../shared/worn.js");
 const agent = (address, status, extra = {}) => ({
   address,
   status,
@@ -372,6 +373,41 @@ test("folded, a group says who needs you, who's at work by their figures, and wh
   assert.equal(ends.idle, null, "it says what they left instead");
 });
 
+test("an agent of any program is an animal, also one Herdr has no icon for, and its card says what it runs in words", async () => {
+  const runs = {
+    t1: [
+      { name: "Claude Code", icon: "icons/claude.svg", agent: true },
+      { model: "Opus 5", effort: "high" },
+      "Opus · high",
+    ],
+    t2: [{ name: "Claude Code", icon: "icons/claude.svg", agent: true }, {}, "Claude Code"],
+    t3: [{ name: "OpenCode", icon: "icons/opencode.svg", agent: true }, { model: "Opus 5" }, "OpenCode · Opus"],
+    t4: [{ name: "Newcomer", icon: "icons/newcomer.svg", agent: true }, { model: "New 1" }, "Newcomer · New 1"],
+    t5: [{ name: "Unheard of", agent: true }, {}, "Unheard of"],
+  };
+  reset({
+    agents: Object.keys(runs).map((name) => agent(name, "working")),
+    terminals: Object.entries(runs).map(([address, [program, labels]], i) => ({
+      address,
+      state: "live",
+      status: "working",
+      created_ms: 1000 + i,
+      program,
+      labels,
+    })),
+    spaces: space(Object.keys(runs).map((name) => `tab-${name}`)),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    list = new AgentList(context().cx, true),
+    pets = list.pets();
+  assert.equal(new Set(pets.map(({ wears }) => wears)).size, 5);
+  assert.ok(pets.every(({ wears }) => characterOf(wears)));
+  assert.deepEqual(
+    Object.fromEntries(list.forHome().map(({ address, model }) => [address, model])),
+    Object.fromEntries(Object.entries(runs).map(([address, [, , says]]) => [address, says])),
+  );
+});
+
 test("a list of sessions at work holds still through short stops, and moves only for one that needs you or has finished", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-24T21:27:00") });
   const names = ["t1", "t2", "t3", "t4"],
@@ -532,14 +568,14 @@ test("the card over a folded group names each session and dresses its icon as it
   const program = { name: "Claude Code", icon: "icons/claude.svg", agent: true },
     k = { address: "t1", state: "live", name: "calm-antivirus", program };
   reset({ agents: [], terminals: [k], spaces: [] });
-  host.state.shared["tc.side.worn"] = { t1: "scarf" };
+  host.state.shared["tc.side.worn"] = { t1: "wolf" };
   const { AgentList } = await loadMod("tc-side/agents.js"),
     card = new AgentList(context().cx, false).groupCard(theme(), "Nothing new", [
       { k, address: "t1", program, status: "idle", name: "calm-antivirus" },
     ]),
     [row] = card.body;
   assert.match(text(row), /^Calm antivirus/);
-  assert.equal(findAll(row, (el) => String(el.arg).endsWith("claude-wears-scarf-14.svg")).length, 1);
+  assert.equal(findAll(row, (el) => String(el.arg).endsWith("animal-wolf-14.svg")).length, 1);
 });
 
 test("a crowded row keeps room for its name: the project goes, and the machine moves to the line under it", async () => {

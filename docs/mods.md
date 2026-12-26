@@ -89,11 +89,15 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   holiday. What only the hills have is `WORKS` in `town-crew.js`: what a tool is used on at each step, and where it goes as the town moves. At rest a tool
   always lies on its work, since a hammer held up says nothing in a still picture. One that needs you waves. Resting on one opens the card of its row,
   and a right click that row's menu. What they say is the `SAYINGS` list, once a day each. To stop that, empty the list.
-- **Who each one is** comes from `CREW` in `shared/worn.js`: an animal everyone knows, whose name and what it wears always go together, so Wolf is the one with the scarf. The
+- **Who each one is** comes from `CREW` in `shared/worn.js`: an animal everyone knows, which is its picture everywhere too, whatever program or model it
+  runs, so the lion in the list is the lion on the hills. The program and model are words in its card. The
   first eight come round again and again, and the other eight only stand in while more run at once, so no two on screen are ever the same. A session
   keeps its own for as long as it exists: the sidebar shares it (`tc.side.worn`) and puts it on the session as the label `tc.character`, which is also
   how a terminal finds it, with `hc ls --label tc.character=wolf`. To change a name, change it there. HQ is HQ and has a captain's
-  cap nobody else has (`HQ_WEARS`), with the day's hat on top of it, and one that another agent started to help it has none.
+  cap nobody else has (`HQ_WEARS`), on its program's own figure, with the day's hat on top of it, and one that another agent started to help it has none.
+- **How an animal is drawn** is in `shared/animals.js`, from six drawings each in `tc-docs`: `animal-lion-14.svg` beside a name, and `stands`, `naps`,
+  `peeks`, `calls` and `ghost` for Home and the hills. Each is told by its outline and one part drawn larger than life, like a mane or a horn, since that's
+  all that's left of it at 14. `program-mark.test.mjs` holds them to whole pixels, an edge that shows on a dark and a light window, no two alike, and no color near a state's.
 - **A session's name is in plain words wherever a person reads it**, `calm-antivirus` as "Calm antivirus", through `called` in `shared/hq.js`. The name
   itself stays in all that is sent, matched or searched, and `toldAs` is for words to an agent. `shared/who.js` puts the two names together: the task
   first with the character quiet beside it, where none of the task's words go for it. `do tc-docs.names=first` turns that round, and `names=task` puts it back.
@@ -289,13 +293,12 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **A count of today comes from one place, wherever it shows**: `decidedOn` and `docsOn` in `shared/today.js`, `shippedOn` in `shared/shipped.js`. The log counts entries, and one of those can hold twenty answers or say again what another said, so a panel that counted for itself said 107 decided beside another that said 102. The log works out its `decisions` once as it is read (`activity-view.js`), since a draw has no time for it.
 - **A page that takes the keyboard passes on a paste**, with `pastes(e, cx)` from `shared/paste.js` first in its `on_key_down`. Herdr pastes only into a terminal, so a dictation, which presses Ctrl+V, was lost once a page had been clicked. `tc-tabs` gives it to the chat last used in the tab, and the keyboard too. A text field takes its own before the page hears it. Never bind the key in `keys.json` outside `terminal`: that takes it from the field in `tc-search`.
 - **`tc-search` is the search over the whole window**, which the search icon at the sidebar's top and `ctrl-shift-p` open: pages, agents, docs, spaces, tabs and commands. It's our copy of Herdr's command list, which isn't one of its mods but a file it writes again at each start, `frame/palette/main.js`. `commands.js` is the table of commands with their names, groups and icons, `places.js` lists everything else, and `find.js` ranks what you type. A command Herdr adds shows up by itself, under a plain name until it gets a line in the table. The docs in it come from `store.js` in `tc-docs`, as `DOC_LIST` in `shared/docs-page.js`. To go back to Herdr's list, change `SEARCH` in `shared/search.js` and run the installer.
-- **A session's name has its harness's icon before it.** `harnessIcon` in `shared/app-icon.js` draws it, faded once the
+- **A session's name has its animal or its harness's icon before it.** `harnessIcon` in `shared/app-icon.js` draws it, faded once the
   session has closed. A running session's comes from Herdr, and a closed one's from the activity log, through `shared/harness.js`.
   Draw a program's icon only through `programMark` in `shared/program-mark.js`, or `appIcon` over it. Herdr's `image()` mixes the edges of a drawing toward black, a gray line around it, and `svg()` in one color doesn't.
   So Claude's and OpenCode's are our own drawings, one a size, with every edge on a whole pixel, and a new size needs a new one: `program-mark.test.mjs` checks them.
-  Beside a name it has on what its session wears, once its program has gone through `dressedAs` in `shared/who.js`. Each outfit is drawn anew at 14,
-  one for either harness (`claude-wears-scarf-14.svg`), since the big one made smaller is a smudge and one band of its color makes most alike. OpenCode's
-  keeps its square frame there, which tells the two apart. Activity has the plain icon, since a character has had many tasks by then,
+  An agent's picture beside its name is its animal instead, once its program has gone through `dressedAs` in `shared/who.js`, and HQ's icon has its cap on. The cap is drawn anew at 14,
+  one for either harness, since the big one made smaller is a smudge. Activity has the program's plain icon, since an animal has had many tasks by then,
   but for HQ, which is always the same one (`wornIn`).
 - **What Tommy uses is counted by `shared/use-count.js`**, which `tc-tabs` loads for every panel, and `node herdr-app/used.mjs` prints the list
   (`off` and `on` switch it). It listens where Herdr's elements take `on_click`, `on_mouse_down` and `id`, on the prototype they all share, so a new button

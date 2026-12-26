@@ -9,9 +9,10 @@ import { h_flex, v_flex } from "gpui-base";
 import { WALK, character } from "./characters.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { goTo } from "./home-parts.js";
-import { AGENT_X, AGENT_Y, GOAL, SMALL, WALKER, WALKERS } from "./home-style.js";
+import { AGENT_X, AGENT_Y, GOAL, SMALL, WALKER, walkerOf } from "./home-style.js";
 import { appIcon } from "./shared/app-icon.js";
-import { overhead, reaches, toolOf } from "./shared/figure.js";
+import { hasMark } from "./shared/program-mark.js";
+import { bodyOf, overhead, reaches, signAt, toolOf } from "./shared/figure.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { isHq } from "./shared/hq.js";
 import { textPx } from "./shared/lines.js";
@@ -49,8 +50,8 @@ const ROWS_MOST = 4;
 // How much further a title is from the names over it than from its own line, so it reads as what's under it.
 const BETWEEN = 8;
 // Where they stand in a row, from its top, and how tall it is, `on` a holiday or not.
-const TALL = WALKERS["icons/claude.svg"].size,
-  FEET = WALKERS["icons/claude.svg"].under; // The air a drawing has under its feet, which the line is moved up by, so they stand on it.
+const TALL = WALKER.size,
+  FEET = WALKER.under; // The air a drawing has under its feet, which the line is moved up by, so they stand on it.
 const BIG_FEET = Math.round((FEET * BIG) / TALL);
 // `two` is whether anybody there has a second name to show.
 export function lineOf(on, two = false) {
@@ -189,15 +190,17 @@ function onLine({ tall, titles, floors, places }, list, room, row) {
   return { tall: from + TITLE + Math.max(...list.map(deepOf)) * row.tall, titles, floors, places };
 }
 
-// A program with no icon has nothing to stand there.
+// One that is no animal and whose program has no icon has nothing to stand there.
 const drawn = (t, agent, how) =>
-  agent.app?.icon ? [character(t, agent, () => appIcon(agent.app, how.size, t), how)] : [];
+  hasMark({ ...agent.app, wears: agent.wears })
+    ? [character(t, agent, () => appIcon(agent.app, how.size, t), how)]
+    : [];
 
 // One in its place. Its state is at its shoulder, clear of what it holds and wears, and only where that asks something of you.
 function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }) {
   const { address, name, state, needs } = agent,
     { lead, quiet } = namesOf(name, address),
-    { size, under } = WALKERS[agent.app?.icon] ?? WALKER,
+    { size, under } = walkerOf(agent),
     id = `crew-${address}`,
     // Once it's live it holds nothing, and neither does one that came to its first step under your pointer, till it goes there.
     works = step !== NONE.id && toolOf(agent) !== null,
@@ -225,7 +228,15 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }) {
             tool: works ? (step === TO_SHIP.id ? LAST.id : step) : null,
           }),
         )
-        .when(loud, (e) => e.child(div().absolute().left(-11).top(1).child(stateMark(t, state)))),
+        .when(loud, (e) =>
+          e.child(
+            div()
+              .absolute()
+              .left(signAt(bodyOf(agent)))
+              .top(1)
+              .child(stateMark(t, state)),
+          ),
+        ),
     )
     .child(
       div()

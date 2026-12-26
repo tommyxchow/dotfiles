@@ -124,6 +124,7 @@ import { tell, told, toldKept } from "./shared/tell.js";
 import { TOUR_FROM } from "./shared/tour.js";
 import { isLimited, shownStatus } from "./shared/waiting.js";
 import { appIcon, harnessIcon } from "./shared/app-icon.js";
+import { hasMark } from "./shared/program-mark.js";
 import { REASON_LINES, asName, capital, listOf, named, shownLetter } from "./shared/decision.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { choiceRows, idBesideIcons } from "./shared/decided-view.js";
@@ -1337,7 +1338,7 @@ export class Inbox {
   // The harness a session runs in, as another mod can draw its icon.
   ran({ app, address }) {
     return {
-      app: app?.icon
+      app: hasMark(app)
         ? { name: app.name, icon: app.icon, tint: Boolean(app.tint), ...(app.wears && { wears: app.wears }) }
         : null,
       runs: Boolean(address),
@@ -2598,7 +2599,7 @@ export class Inbox {
   // In the count's place, shorter on a narrow sidebar. `leads` is whether the check is before the name already.
   quietLine(t, { kind, says, or = [], go = undefined, app = undefined }, wide, leads) {
     const clear = kind === "clear" && !leads,
-      room = wide - GAP - (clear ? ICON + 4 : app?.icon ? APP_PX : 0);
+      room = wide - GAP - (clear ? ICON + 4 : hasMark(app) ? APP_PX : 0);
     const words = [says, ...or].find((some) => !twoLines(`${TITLE} ${some}`, TEXT, room).rest) ?? or.at(-1) ?? says,
       fits = words === says;
     return (

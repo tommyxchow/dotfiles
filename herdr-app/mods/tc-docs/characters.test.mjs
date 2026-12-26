@@ -4,9 +4,10 @@ import { test } from "node:test";
 import { findAll, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
 const { character, cheeredAt } = await loadMod("tc-docs/characters.js"),
-  { asleep } = await import("../../shared/figure.js"),
+  { CHARACTERS, asleep, dressed } = await import("../../shared/figure.js"),
   { appIcon } = await import("../../shared/app-icon.js"),
-  { Motion } = await import("../../shared/motion.js");
+  { Motion } = await import("../../shared/motion.js"),
+  { div } = await import("gpui-kit");
 const NOW = new Date(2026, 11, 22, 12).getTime(),
   MINUTE = 60_000;
 
@@ -218,7 +219,7 @@ test("how far one comes up over its square, with what it wears and holds, is wha
   assert.equal(of("gear", party), 0, "one with no character wears nothing");
 });
 
-test("each wears its own thing in every pose, under the day's hat, and a ghost's sheet or another program's character has none", (t) => {
+test("an agent is its animal in every pose, whatever it runs, with the day's hat on and its tool over it", (t) => {
   t.mock.timers.enable({ apis: ["Date"] });
   const drawn = (more, date, tool = null) => {
     t.mock.timers.setTime(date.getTime());
@@ -228,7 +229,7 @@ test("each wears its own thing in every pose, under the day's hat, and a ghost's
         app: { icon: "icons/claude.svg" },
         state: "working",
         since: date.getTime() - 60 * MINUTE,
-        wears: "scarf",
+        wears: "wolf",
         ...more,
       },
       el = character(new Motion().on(theme(), null), agent, () => ({ children: [] }), {
@@ -243,49 +244,38 @@ test("each wears its own thing in every pose, under the day's hat, and a ghost's
   };
   const plain = new Date(2026, 5, 10, 12),
     christmas = new Date(2026, 11, 25, 12);
-  assert.ok(drawn({}, plain).includes("claude-wears-scarf"));
-  assert.ok(drawn({ state: "idle" }, plain).includes("claude-wears-scarf"), "asleep too");
-  assert.deepEqual(drawn({ state: "idle" }, christmas), ["claude-wears-scarf", "santa-hat"]);
-  assert.deepEqual(
-    drawn({}, plain, "build").slice(0, 2),
-    ["claude-wears-scarf", "tool-hammer"],
-    "what it holds is over it",
-  );
-  const none = (...of) => assert.ok(!drawn(...of).some((name) => /wears/.test(name)));
-  none({}, new Date(2026, 9, 31, 12));
-  const open = { app: { icon: "icons/opencode.svg" } };
-  assert.ok(drawn(open, plain).includes("claude-wears-scarf"), "OpenCode has the same scarf round its own neck");
-  assert.ok(
-    drawn({ ...open, wears: "glasses" }, plain).includes("opencode-wears-glasses"),
-    "and glasses for its own face",
-  );
-  none({ wears: null }, plain);
-  none({ wears: undefined }, plain);
+  for (const app of [{ icon: "icons/claude.svg" }, { icon: "icons/opencode.svg" }, { icon: "icons/agent.svg" }, null]) {
+    assert.deepEqual(drawn({ app }, plain), ["animal-wolf-stands"]);
+    assert.deepEqual(drawn({ app, state: "idle" }, plain), ["animal-wolf-naps"]);
+    assert.deepEqual(drawn({ app, state: "idle" }, christmas), ["animal-wolf-naps", "santa-hat"]);
+    assert.deepEqual(drawn({ app }, plain, "build"), ["animal-wolf-stands", "tool-hammer"]);
+    assert.deepEqual(drawn({ app }, new Date(2026, 9, 31, 12)), ["animal-wolf-ghost"]);
+    assert.deepEqual(
+      drawn({ app }, new Date(2026, 10, 26, 12)),
+      ["feathers", "animal-wolf-stands"],
+      "with its own nose",
+    );
+  }
+  for (const wears of [null, undefined]) assert.ok(!drawn({ wears }, plain).some((name) => /animal|wears/.test(name)));
 });
 
-test("asleep, its own thing ends where its body does, so a scarf doesn't hang through the floor", (t) => {
+test("asleep, HQ's cap ends where its body does", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 5, 10, 12).getTime() });
-  const size = 30,
-    boxOf = (state) => {
-      const agent = {
-          address: "t1",
-          name: "nav",
-          app: { icon: "icons/claude.svg" },
-          state,
-          since: Date.now() - 60 * MINUTE,
-          wears: "scarf",
-        },
-        el = character(new Motion().on(theme(), null), agent, () => ({ children: [] }), {
-          size,
-          id: "w",
-          card: "c",
-          turn: 0,
-          entries: [],
-        });
-      const scarf = (n) => /wears-scarf/.test(n.arg ?? "");
-      return findAll({ children: [el] }, (n) => n.kind === "div" && findAll(n, scarf).length > 0).at(-1);
-    },
-    asleep = boxOf("idle");
+  const boxOf = (name) => {
+    const el = dressed(
+      new Motion().on(theme(), null),
+      CHARACTERS["icons/claude.svg"],
+      name,
+      () => div(),
+      30,
+      null,
+      "cap",
+    );
+    return findAll({ children: [el] }, (n) => n.kind === "div" && n.calls.some(([call]) => call === "top"))
+      .filter((n) => findAll(n, (one) => /wears-cap/.test(one.arg ?? "")).length > 0)
+      .at(-1);
+  };
+  const asleep = boxOf("nap");
   assert.equal(Math.round((style(asleep, "top") + style(asleep, "h")) * 10) / 10, 25, "the bottom of its body");
-  assert.equal(style(boxOf("working"), "h"), undefined, "standing, all of it is there");
+  assert.equal(style(boxOf("stands"), "h"), undefined, "standing, all of it is there");
 });

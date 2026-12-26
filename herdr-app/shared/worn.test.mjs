@@ -1,22 +1,15 @@
 // Tests for worn.js. Run: node --test herdr-app/shared/worn.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CREW, REGULARS, THINGS, labelOf, thingOf, wornBy } from "./worn.js";
+import { CREW, REGULARS, THINGS, characterOf, labelOf, thingOf, wornBy } from "./worn.js";
 
 const agents = (...names) => names.map((name, i) => ({ address: `t-${name}`, name, born: i })),
   many = (n) => agents(...Array.from({ length: n }, (_, i) => `job-${i}`)),
   things = (worn) => Object.values(worn);
 
-test("no two characters share a name or a thing or could be typed for each other, and none is a word that means something else here", () => {
-  const all = (of) => new Set(CREW.map(of)).size;
-  assert.equal(
-    all(({ name }) => name),
-    CREW.length,
-  );
-  assert.equal(
-    all(({ thing }) => thing),
-    CREW.length,
-  );
+test("no two characters share a name, before or now, or could be typed for each other, and none is a word that means something else here", () => {
+  const all = CREW.flatMap(({ name, was }) => [name.toLowerCase(), ...was]);
+  assert.equal(new Set(all).size, 3 * CREW.length);
   const apart = (a, b) => {
     let row = [...b, ""].map((_one, i) => i);
     for (const [i, letter] of [...a].entries())
@@ -34,10 +27,8 @@ test("no two characters share a name or a thing or could be typed for each other
   for (const { name } of CREW) {
     assert.match(name, /^[A-Z][a-z]{2,8}$/, name);
     assert.doesNotMatch(name, TAKEN);
-    assert.equal(
-      thingOf(labelOf(CREW.find((one) => one.name === name).thing)),
-      CREW.find((one) => one.name === name).thing,
-    );
+    assert.equal(characterOf(thingOf(name)), name);
+    assert.equal(thingOf(labelOf(name.toLowerCase())), name.toLowerCase());
   }
 });
 
@@ -80,42 +71,43 @@ test("once all the regulars have been here, a new one is the one that's been gon
 
 test("what its terminal says counts for more than what was written down, and of two that say the same the older has it", () => {
   const [one, other] = agents("one", "other");
-  assert.equal(wornBy([{ ...one, label: "wolf" }], { "t-one": "glasses" })["t-one"], "scarf");
+  assert.equal(wornBy([{ ...one, label: "wolf" }], { "t-one": "giraffe" })["t-one"], "wolf");
   const both = wornBy([
     { ...other, label: "wolf" },
     { ...one, label: "wolf" },
   ]);
-  assert.equal(both["t-one"], "scarf");
-  assert.ok(both["t-other"] && both["t-other"] !== "scarf");
+  assert.equal(both["t-one"], "wolf");
+  assert.ok(both["t-other"] && both["t-other"] !== "wolf");
   assert.ok(THINGS.includes(wornBy([{ ...one, label: "nobody" }])["t-one"]));
 });
 
-test("one that runs with a name from before has the new name of the same thing, and never none", () => {
+test("one that ran before the animals has the animal its old name became, and never none", () => {
   const OLD = {
-    turtle: "glasses",
-    lizard: "shades",
-    warbler: "headphones",
-    heron: "scarf",
-    bramble: "bandana",
-    magpie: "mask",
-    osprey: "goggles",
-    clover: "flower",
-    quail: "plume",
-    dandelion: "puff",
-    fennel: "cape",
-    nutmeg: "sweater",
-    parsnip: "bowtie",
-    kumquat: "patch",
-    egret: "ruff",
-    urchin: "spikes",
+    turtle: ["glasses", "giraffe"],
+    lizard: ["shades", "cat"],
+    warbler: ["headphones", "dog"],
+    heron: ["scarf", "wolf"],
+    bramble: ["bandana", "tiger"],
+    urchin: ["spikes", "rhino"],
+    osprey: ["goggles", "seal"],
+    clover: ["flower", "lion"],
+    magpie: ["mask", "raccoon"],
+    dandelion: ["puff", "capybara"],
+    egret: ["ruff", "elephant"],
+    nutmeg: ["sweater", "zebra"],
+    parsnip: ["bowtie", "penguin"],
+    kumquat: ["patch", "octopus"],
+    fennel: ["cape", "fox"],
+    quail: ["plume", "narwhal"],
   };
-  const ran = Object.keys(OLD).map((label, i) => ({ address: label, name: `job-${i}`, born: i, label })),
-    worn = wornBy(ran);
-  assert.deepEqual(worn, OLD);
-  for (const [was, thing] of Object.entries(OLD)) {
-    assert.notEqual(labelOf(thing), was, "its label says the new name from then on");
-    assert.equal(thingOf(labelOf(worn[was])), thing);
-  }
+  const now = Object.fromEntries(Object.entries(OLD).map(([was, [, animal]]) => [was, animal])),
+    ran = Object.keys(OLD).map((was, i) => ({ address: was, name: `job-${i}`, born: i })),
+    kept = Object.fromEntries(Object.entries(OLD).map(([was, [thing]]) => [was, thing]));
+  assert.deepEqual(wornBy(ran.map((one) => ({ ...one, label: one.address }))), now, "by the label on its terminal");
+  assert.deepEqual(wornBy(ran, kept), now, "by what the sidebar wrote down");
+  assert.deepEqual(new Set(things(wornBy(ran, kept))), new Set(THINGS), "and that's written down again");
+  const next = wornBy([{ address: "next", name: "job-0", born: 99 }], { gone: "scarf" });
+  assert.notEqual(next.next, "wolf", "one that has gone still counts as here lately");
 });
 
 test("it doesn't grow without end, and never forgets one that's there", () => {

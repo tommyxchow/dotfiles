@@ -8,6 +8,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { goalOf } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
+import { hasMark } from "./shared/program-mark.js";
 import { day } from "./shared/format.js";
 import { laterThan } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
@@ -17,7 +18,7 @@ import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shared/steps-view.js";
 import { LIVE, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { WALK, character } from "./characters.js";
-import { CHARACTERS, asleep, reaches, toolOf } from "./shared/figure.js";
+import { asleep, bodyOf, reaches, toolOf } from "./shared/figure.js";
 import { nameRed, taskWords, whoWords } from "./shared/names.js";
 import { namesOf } from "./shared/who.js";
 import { hqCard, hqLine } from "./home-hq.js";
@@ -36,8 +37,7 @@ import {
   SECTION,
   SECTION_SHORT,
   SMALL,
-  WALKER,
-  WALKERS,
+  walkerOf,
   WALK_BARE,
   WALK_ROOM,
 } from "./home-style.js";
@@ -59,8 +59,8 @@ const CLEAR = 3; // Between its feet and the mark, which can stand a px over the
 // It walks with its ring, so only when its step has just changed (`walks` in motion.js). The five names are on the card that opens.
 function walk(t, agent, room, view) {
   const { address, steps, state, wrong } = agent,
-    { size, under } = WALKERS[agent.app?.icon] ?? WALKER,
-    body = Boolean(agent.app?.icon);
+    { size, under } = walkerOf(agent),
+    body = hasMark({ ...agent.app, wears: agent.wears });
   const now = steps ? steps.findIndex(({ at }) => at === "now") : -1,
     at = !steps ? 0 : now < 0 ? steps.length - 1 : now,
     stand = (steps ? STEPS_H + CLEAR : 0) - under,
@@ -71,7 +71,7 @@ function walk(t, agent, room, view) {
     ahead = x + size + BESIDE + size * TOOL_ROOM + textPx(name, SMALL) > room,
     moves = !isStill(),
     id = `${room}-${address}`,
-    tool = CHARACTERS[agent.app?.icon] && !asleep(agent) ? toolOf(agent) : null,
+    tool = bodyOf(agent) && !asleep(agent) ? toolOf(agent) : null,
     beside = BESIDE + (tool ? Math.round(size * TOOL_ROOM) : 0);
   const pace = steps ? (t.motion?.walks?.(`walker-${id}`, at, WALK) ?? HELD) : HELD;
   const says = (id, on) =>
@@ -215,8 +215,8 @@ const LINES_GAP = 6,
   PICTURE_TOP = LINE + PICTURE_GAP - UNDER_WORDS;
 // How far it comes up over the row it walks in, with what it wears and holds, or less than none.
 function overRow(agent) {
-  const { app, steps } = agent,
-    { size, under } = WALKERS[app?.icon] ?? WALKER,
+  const { steps } = agent,
+    { size, under } = walkerOf(agent),
     stand = (steps ? STEPS_H + CLEAR : 0) - under;
   return Math.ceil(reaches(agent, size) - ((steps ? WALK_ROOM : WALK_BARE) - stand - size));
 }
