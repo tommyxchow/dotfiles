@@ -718,7 +718,7 @@ const marked = (node) =>
       .map(([, [from, to]]) => [from, to]),
   );
 
-test("the highlights on what changed go off and on from the button beside the count, until the doc is closed", async () => {
+test("the highlights on what changed go off and on from the square in the bar, until the doc is closed", async () => {
   const name = "toggled.md",
     files = { [name]: DOCS["report.md"] },
     page = await open(files, here),
@@ -927,18 +927,37 @@ test("a line under a new section doesn't make it an old one", async () => {
   assert.equal(filled(draw()).length, 0);
 });
 
-test("with what changed hidden from the top its steps leave the bar, and come back with it", async () => {
+test("with what changed hidden its steps leave the bar and the square stays, in any pane", async () => {
   const { docs, draw, press, bar } = await reread("long.md", LONG, LONGER),
     doc = docs.doc(),
-    said = bar();
-  assert.equal(find(draw(), "changes-show"), null, "the switch is only at the top");
+    said = bar(),
+    rows = () => kids(find(draw(), `float-${doc.key}-in`)).length;
+  for (const width of [1400, 700, 420, 300]) {
+    docs.width = width;
+    const all = rows();
+    press("highlights");
+    assert.deepEqual([bar(), rows(), Boolean(find(draw(), "highlights"))], [null, all, true], `${width} wide`);
+    press("highlights");
+  }
+  docs.width = 1400;
   press("highlights");
   assert.equal(docs.tintedIn(doc).length, 0);
-  assert.equal(bar(), null);
   assert.ok(find(draw(), "comment-whole"), "and the comment button stays");
   press("highlights");
   assert.equal(docs.tintedIn(doc).length > 0, true);
   assert.equal(bar(), said);
+});
+
+test("showing or hiding what changed keeps the line being read where it is", async () => {
+  const was = ["# Long", "Top.", "We drop this one.", ...Array.from({ length: 12 }, (_, i) => `Line ${i}.`)].join(
+      "\n\n",
+    ),
+    { docs, scroll, press, measure, lands } = await reread("held.md", was, was.replace("We drop this one.\n\n", ""));
+  scroll.y = 1000;
+  press("highlights");
+  assert.equal(docs.highlighted(docs.doc()), false);
+  measure((i) => (i === 1 ? 120 : 200)); // The line that was taken out had stood there.
+  assert.equal(lands(), 920);
 });
 
 test("the bar counts what changed since the doc was read, and steps to each", async () => {
@@ -6417,13 +6436,14 @@ const topLine = (page) => {
 };
 const sinceRead = (page) => topLine(page)?.match(/^\*\*Since you read it[^*]*:\*\* (.*)$/)?.[1];
 
-test("a mostly rewritten doc hides what changed until its one button at the top shows it, in a narrow panel too", async () => {
+test("a mostly rewritten doc hides what changed until the square in its bar shows it, in a narrow panel too", async () => {
   const page = await reread(
       "new.md",
       topped(WHY),
       `# One page\n\nVerdict: good.\n\n${WHY}\n\n## Another\n\n${"All of this is other words. ".repeat(20)}\n\n## And one more\n\n${"So is this. ".repeat(20)}\n`,
     ),
     button = () => find(page.draw(), "highlights"),
+    counts = () => text(find(page.draw(), "changed-words")),
     shows = () => page.docs.highlighted(page.docs.doc());
   assert.equal(
     topLine(page).replace(/ at [^*]*(?=\.\*\*)/, ""),
@@ -6432,7 +6452,7 @@ test("a mostly rewritten doc hides what changed until its one button at the top 
   );
   for (const width of [1200, 380]) {
     page.docs.width = width;
-    assert.match(text(button()), /^\d+ changes?$/);
+    assert.match(counts(), /^\d+ changes?$/);
     assert.equal(shows(), false);
     click(button(), page.cx);
     assert.equal(shows(), true);

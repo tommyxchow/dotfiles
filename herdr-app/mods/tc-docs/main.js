@@ -281,7 +281,6 @@ import { DRAGGED, PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn, spotTo } fr
 import { inkArea, isBeside } from "./ink.js";
 import { Pen, RED, marksOf } from "./pen.js";
 import { RightMenu } from "./right-menu.js";
-import { switchMark, switchTip } from "./shared/changed.js";
 import { PageRow, barIn, isZoomed, keepsKeys, pastContents, rowKey, sayBar } from "./shared/page-bar.js";
 import { PAGE_COUNTS, sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
@@ -615,9 +614,8 @@ const SINCE = 440,
   TOLD = 7, // The card on what changed: its width and the most sections it names.
   LISTED = 4; // And how many the line at the top does.
 const APART = 16,
-  PILL = 33,
   OWNER = 120,
-  NAMED = 60; // Between two facts under a title, what a button there has around its words, and what a session's name with its icon keeps before the length goes, and before the time does.
+  NAMED = 60; // Between two facts under a title, and what a session's name with its icon keeps before the length goes, and before the time does.
 const factPx = (words) => textPx(words, 13); // How wide a fact there draws.
 // Comment in a picture's bar. On, it's blue like the area it draws, and Draw is red like its ink: the fill alone is too faint for what changes a drag.
 const AREA = "mods/tc-docs/message-area.svg",
@@ -1688,7 +1686,7 @@ export default class Docs extends View {
     else if (command === "bring-back") this.reopen(wentTogether());
     else if (command === "done" && this.doc()) setDone(this.doc(), needsYou(this.doc(), state()));
     else if (command === "unread" && this.doc()) this.toggleRead(this.doc());
-    else if (command === "highlights" && this.doc()) this.setHighlighted(this.doc(), !this.highlighted(this.doc()));
+    else if (command === "highlights" && this.doc()) this.showChanges(this.doc(), !this.highlighted(this.doc()), cx);
     else if (command.startsWith("font=")) this.pickFont(command.slice(5));
     else if (command.startsWith("project=")) showOnly(command === "project=all" ? null : command.slice(8));
     else if (command.startsWith("move=") && command.slice(5) in PLACES) {
@@ -3099,7 +3097,7 @@ export default class Docs extends View {
   }
 
   // Whether what changed is showing: tinted, with the bar that steps through it. It is unless most of the doc
-  // changed. The button under the doc's title is its switch, and it holds until the doc is closed.
+  // changed. The square in the bar over the page's foot is its switch, and it holds until the doc is closed.
   // Once it has shown for what's new since one reading, a save that rewrites the doc doesn't hide it either.
   highlighted(doc) {
     const set = localStorage.getItem(`highlights:${doc.key}`);
@@ -3113,6 +3111,13 @@ export default class Docs extends View {
   }
   setHighlighted(doc, on) {
     localStorage.setItem(`highlights:${doc.key}`, on ? "1" : "0");
+  }
+
+  // What was taken out is there only while this shows, so the line being read is held where it is.
+  showChanges(doc, on, cx) {
+    this.holdPlace();
+    this.setHighlighted(doc, on);
+    cx.notify();
   }
 
   // How many changes there are to go to, showing or not.
@@ -7574,14 +7579,14 @@ export default class Docs extends View {
       px = factPx,
       length = `${doc.minutes} min read`,
       named = own ? px(own.name) + 20 : 0;
-    const rest = width - (px("88 changes") + PILL) - APART;
+    const rest = width - px("88 changes") - APART;
     const fits = (words, name) => rest - px(words) - APART >= Math.min(named, name);
     const said = fits(updatedAt(doc), OWNER) ? updatedAt(doc) : fits(when(doc.at), NAMED) ? when(doc.at) : day(doc.at),
       saved = px(said) + (own ? APART : 0),
       long = rest - saved - px(length) - APART >= Math.min(named, OWNER) && said === updatedAt(doc);
     const room = rest - saved - (long ? px(length) + APART : 0),
       left = Math.min(named, room) + saved + (long ? px(length) + APART : 0);
-    const brief = says && left + APART + px(says) + PILL > width ? says.replace(/ since you read it$/, "") : says;
+    const brief = says && left + APART + px(says) > width ? says.replace(/ since you read it$/, "") : says;
     return h_flex()
       .flex_wrap()
       .items_center()
@@ -7645,39 +7650,17 @@ export default class Docs extends View {
       .cursor_pointer()
       .on_click(() => goToSession(address));
   }
-  // What changed since it was read, as the switch for showing it. An even line height keeps it level with the letters, with no half pixel to round.
+  // How much changed since it was read, only as words: the bar over the page's foot has the switch for showing it.
   changes(t, doc, says) {
-    const shows = this.highlighted(doc);
-    const words = lit(t, "highlights", h_flex(), more(t))
-      .flex_none()
-      .gap(7)
-      .items_center()
-      .px(8)
-      .py(4)
-      .line_height(20 / 13)
-      .cursor_pointer()
-      .bg(t.hover)
-      .text_color(t.muted)
-      .hover((s) => s.text_color(t.foreground))
-      .on_click((_e, cx) => {
-        this.cards.hide(cx);
-        this.setHighlighted(doc, !shows);
-        cx.notify();
-      })
-      .child(switchMark(t, shows))
-      .child(says);
-    return div()
-      .my(-4)
-      .child(
-        this.cards.card(`since-${doc.key}`, t, words, () => this.sinceRead(t, doc, shows), {
-          width: Math.min(SINCE, this.across(doc).column),
-        }),
-      );
+    const words = div().id("changed-words").flex_none().whitespace_nowrap().child(says);
+    return this.cards.card(`since-${doc.key}`, t, words, () => this.sinceRead(t, doc), {
+      width: Math.min(SINCE, this.across(doc).column),
+    });
   }
   // What resting on those words opens: when it was read, and the sections that changed since, each a way to go there.
   // When it was saved and whose doc it is are on the page right above. Who made each change isn't known: most saves in the
   // history of ~/docs (bin/docs-history.mjs) only name a session that finished a turn around then.
-  sinceRead(t, doc, shows) {
+  sinceRead(t, doc) {
     const { pieces, was } = marks(doc),
       read = lastRead(doc);
     const stops = this.placesOf(doc, pieces);
@@ -7744,9 +7727,6 @@ export default class Docs extends View {
               ),
             ),
       ],
-      foot: div()
-        .text_color(t.dim)
-        .child(`Click to ${switchTip(shows).toLowerCase()}`),
     });
   }
 
@@ -8860,6 +8840,8 @@ export default class Docs extends View {
         corner,
       );
     if (doc.visits) return bar([floatRow().child(top())]);
+    const hidden = !now && !this.tooFlat(doc) && !this.highlighted(doc) ? this.stopsIn(doc) : NOTHING,
+      told = now ?? (hidden.length ? { stops: hidden, at: -1, next: -1, back: -1 } : null); // What the square in it is about, showing or not.
     const tools = (el) => h_flex().gap(2).flex_none().items_center().child(el).child(top()),
       el = tools(iconButton("comment-whole", BUBBLE, true, t, comment, says, corner));
     const named = () =>
@@ -8870,7 +8852,9 @@ export default class Docs extends View {
       alone = () => tools(named().flex_1().justify_center()).w_full(),
       both = { el, wide: 2 * ROW + 2 + rule };
     const steps = (room, start) =>
-      this.changed.row(t, now, {
+      this.changed.row(t, told, {
+        shows: Boolean(now),
+        turn: (on, cx) => this.showChanges(doc, on, cx),
         read: lastRead(doc),
         room,
         start,
@@ -8888,7 +8872,7 @@ export default class Docs extends View {
       {
         room,
         short,
-        tools: now ? null : both,
+        tools: told ? null : both,
         arrows: tour ? null : arrows,
         tour: tour && {
           ...tour,
@@ -8908,7 +8892,7 @@ export default class Docs extends View {
       ending = out ? [out.el] : [],
       endsPx = out ? FLOAT_GAP + out.wide : 0;
     const closing = () => (out ? floatRow().w_full().justify_between().child(tools(named())).child(out.el) : alone());
-    if (!now)
+    if (!told)
       return bar(
         answers ? [...answers.rows, ...(answers.led || short ? [] : [floatRule(t, true), alone()])] : [closing()],
       );

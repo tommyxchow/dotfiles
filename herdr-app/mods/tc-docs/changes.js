@@ -1,14 +1,15 @@
 // What changed in a doc since it was last read, as stops to step through, and the small bar that does it. It's there
-// for as long as that shows, wherever the page is scrolled. The switch for it, the blue square, is only at the top: in the row over the
-// page and under the doc's title. It floats over the page in one bar with your answers, and main.js keeps the page clear
+// for as long as that shows, wherever the page is scrolled. The switch for it, the blue square, is first in it and is all that's left of it while
+// that's hidden. It floats over the page in one bar with your answers, and main.js keeps the page clear
 // of it. What it steps with (Stepper) steps through a doc's questions too, so the two bars go the same way.
 
 import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
+import { switchMark, switchTip } from "./shared/changed.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { floatCorner, floatSteps, STEPS_ALONE } from "./shared/float-bar.js";
+import { FLOAT_WORDS, floatCorner, floatSteps, STEPS_ALONE } from "./shared/float-bar.js";
 import { sectionAt } from "./shared/markdown.js";
-import { TEXT } from "./shared/look.js";
+import { ROW, TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import { whenIn } from "./docs.js";
 import { LONGEST } from "./was-view.js";
@@ -113,6 +114,7 @@ export const landing = ({ from, bottom }, tall) =>
 // "10:49pm", or "yesterday 10:49pm" in the middle of a line.
 const since = (at) => (at ? whenIn(at) : "you read it");
 export const counted = (n) => count(n, "change");
+const MARK = ROW + 2; // The square, with the gap after it.
 const keyOf = (now) => now && [now.at, now.next, now.back, now.stops.length].join("|");
 
 // Where one bar's arrows are among its stops, `at` being the one it was stepped to, or -1. `on` is what the stops are of,
@@ -194,8 +196,9 @@ export class ChangesBar extends Stepper {
   // Its row in the bar that floats over the page, as { el, wide }, the same alone and over the answers' row. `read` is when
   // the doc was read, `start` as for floatSteps, and `now` what it says, which stays as it fades out. `kind(stop)` is what kind of change one
   // is, and `seen(stop)` whether it has been on screen a moment. So it says how many changes there are, then how many are left, and that it's
-  // all of them once none is, which is what someone reading on wants from it.
-  row(t, now, { read, room, start = false, go, kind = null, seen = null }) {
+  // all of them once none is, which is what someone reading on wants from it. The square is first, and `turn(on, cx)` is what it does. With what
+  // changed hidden (`shows`) it's there alone, and `wide` is still what all of it takes, so the rows of the bar are the same either way.
+  row(t, now, { read, room, start = false, go, kind = null, seen = null, shows = true, turn }) {
     const { stops, at } = now,
       stop = stops[at],
       n = stops.length,
@@ -205,7 +208,8 @@ export class ChangesBar extends Stepper {
       more = (i) => `${thousands(i)} not seen yet`,
       of = (i) => `${thousands(i)} of ${thousands(n)}`,
       named = (i, what) => (kind ? `${of(i)} · ${what}` : of(i) + when);
-    // With no room for when or for its kind it has neither. Its room is what the longest of them takes, so nothing moves as they change.
+    // With no room for when or for its kind it has neither. Its room is what the longest of them takes, so nothing moves as they change. With all
+    // of them seen it says no more by itself, so then it's as wide as its words.
     const ways = [
         { rest: counted(n) + when, step: named },
         { rest: counted(n), step: named },
@@ -213,22 +217,38 @@ export class ChangesBar extends Stepper {
       ],
       px = ({ rest, step, some = more }) =>
         Math.max(...[rest, step(n, LONGEST), ...(seen ? [some(n), all] : [])].map((says) => figuresPx(says, TEXT))) + 2,
-      way = ways.find((one) => px(one) + STEPS_ALONE <= room) ?? ways.at(-1),
-      slot = px(way);
+      way = ways.find((one) => px(one) + STEPS_ALONE + MARK <= room) ?? ways.at(-1),
+      slot = px(way),
+      steps = slot + STEPS_ALONE + MARK <= room, // In a sliver of a pane the arrows go first, then the words.
+      counts = steps || slot + 2 * FLOAT_WORDS + MARK <= room;
+    const isOver = !stop && !left && Boolean(seen),
+      says = stop ? way.step(at + 1, kind?.(stop)) : isOver ? all : left < n ? (way.some ?? more)(left) : way.rest,
+      holds = isOver ? figuresPx(all, TEXT) + 2 : slot;
     const words = h_flex()
       .id("changes-words")
-      .child(
-        figures(
-          stop ? way.step(at + 1, kind?.(stop)) : !left && seen ? all : left < n ? (way.some ?? more)(left) : way.rest,
-          TEXT,
-        ),
-      )
+      .child(figures(says, TEXT))
       .map(tipOn(t, "changes-words", stop?.name ?? null));
+    const mark = iconButton(
+        "highlights",
+        switchMark(t, shows),
+        true,
+        t,
+        (cx) => turn(!shows, cx),
+        switchTip(shows),
+        floatCorner(t),
+      ),
+      row = h_flex().gap(2).items_center().flex_none().child(mark);
+    if (!shows || !counts) return { wide: MARK - 2 + (counts ? slot + STEPS_ALONE + 2 : 0), el: row };
     return {
-      wide: slot + STEPS_ALONE,
-      el: floatSteps(t, words, slot, ...this.arrows(t, "changes", now, "change", go), null, start)
-        .id("changes-bar")
-        .flex_none(),
+      wide: MARK + slot + (steps ? STEPS_ALONE : 2 * FLOAT_WORDS),
+      el: row.child(
+        (steps
+          ? floatSteps(t, words, holds, ...this.arrows(t, "changes", now, "change", go), null, start)
+          : h_flex().px(FLOAT_WORDS).font_medium().child(words)
+        )
+          .id("changes-bar")
+          .flex_1(),
+      ),
     };
   }
 }
