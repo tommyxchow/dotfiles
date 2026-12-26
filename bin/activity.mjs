@@ -269,10 +269,13 @@ const nameOf = (me) =>
 const whoami = () => nameOf(myTerminal());
 function myTerminal() {
   const terminal = process.env.HC_TERMINAL_ID;
-  if (!terminal) return null;
+  return terminal ? hcSays("get", terminal) : null;
+}
+// What Herdr's own command answers, or null where it can't.
+function hcSays(...args) {
   try {
     return JSON.parse(
-      execFileSync("hc", ["get", terminal, "--json"], {
+      execFileSync("hc", [...args, "--json"], {
         encoding: "utf8",
         timeout: 5000,
         windowsHide: true,
@@ -616,7 +619,7 @@ function ask(args, now = Date.now()) {
     worked = settles && repoOf(whose, linesIn(dayTexts(logDir())));
   if (worked) said.project = worked;
   else if (named && was && !project && !values.link.includes("none")) {
-    const known = lostWith(was, { links, on: values.on ?? was.on, by: whose });
+    const known = lostWith(was, { links, on: values.on ?? was.on, by: whose, stands: at });
     if (known) said.project = known;
   }
   const own = was?.number ?? newAsk({ ask: at, asked: new Date(now).toISOString(), title, ...said }, now);
@@ -625,7 +628,7 @@ function ask(args, now = Date.now()) {
   console.log(own);
   // One noted down for someone else has only what it's told. A session's own is of the folder it's in, or of none.
   const isFor = values.by !== undefined || me?.labels?.["tc.agent"] === "hq";
-  if (!was && !project && isFor && !linkedIn(said) && !(by && repoOf(by, linesIn(dayTexts(logDir())))))
+  if (!was && !project && isFor && !linkedIn(said) && !placeOf(by))
     console.error(
       `activity: ask ${own} is in ${EVERYDAY}, since nothing says its project. For another: activity ask ${own} --project <repo>`,
     );
@@ -635,10 +638,25 @@ const repoOf = (by, lines) =>
   /^hq$/i.test(by)
     ? ""
     : (lines.findLast((line) => line.repo && line.by?.toLowerCase() === by.toLowerCase())?.repo ?? "");
+// The project the sidebar has a session in, also one that runs and closed nothing yet. The sidebar shares that up to a minute late, and is
+// the only one here that knows of a cloud session, so Herdr itself is asked too.
+function placeOf(by) {
+  if (!by || /^hq$/i.test(by)) return "";
+  const isIt = (name) => name.toLowerCase() === by.toLowerCase(),
+    closed = repoOf(by, linesIn(dayTexts(logDir())));
+  if (closed) return closed;
+  const shared = Object.entries(sharedNote("tc.projects")?.names ?? {}).find(([name]) => isIt(name))?.[1];
+  if (shared) return shared;
+  const runs = hcSays("ls")?.terminals?.find((one) => (one.state ?? "live") === "live" && isIt(nameOf(one)));
+  return runs?.cwd ? repoAt(runs.cwd) : "";
+}
 // The project only the links that go said, as askIn in projects.js has it, for one that would be in none without them.
 function lostWith(was, now) {
   const linked = !was.project && !linkedIn(now) && linkedIn(was);
-  return linked && !repoOf(now.by, linesIn(dayTexts(logDir()))) ? projectsKnown().get(linked.toLowerCase()) : "";
+  if (!linked) return "";
+  // Its session says it for as long as that runs, which is over soon once the request is.
+  const place = placeOf(now.by);
+  return place ? (isOpen(now) ? "" : place) : projectsKnown().get(linked.toLowerCase());
 }
 // The projects the log has heard of, as they're written there, the setup's own first.
 function projectsKnown() {
@@ -797,9 +815,11 @@ function remind(now) {
   if (due) console.log(due);
 }
 // The docs that still ask something, or undefined where Herdr hasn't said.
-export function needingDocs() {
+export const needingDocs = () => sharedNote("tc.docs.needs");
+// What one of Herdr's pages shares under `key`, or undefined.
+function sharedNote(key) {
   try {
-    return readJson(path.join(appHome(), "shared.json"))?.["tc.docs.needs"];
+    return readJson(path.join(appHome(), "shared.json"))?.[key];
   } catch {}
 }
 // The day in a few words, for the top of its page in Activity, and its recap once it's over. The last one of a day stands, so it's written
