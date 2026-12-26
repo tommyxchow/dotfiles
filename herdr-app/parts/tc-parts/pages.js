@@ -18,6 +18,7 @@ import {
   NOTHING,
   busy,
   checkedOut,
+  dayPage,
   gitOf,
   manyDocs,
   recapped,
@@ -230,6 +231,13 @@ const daysBack = (days) => (it, cx) => it.activity.goDay(Date.now() - days * 86_
     it.activity.calendar.dates.setOpen(true, cx);
   };
 const PLAN = "~/docs/nav-flicker/plan.md";
+// Today's front page, as it is at a part of the day.
+const front = (says, size, at, isQuiet) =>
+  docs(says, size, {
+    world: { pages: dayPage(isQuiet) },
+    does: ["open=~/docs/today/plan.md", `today=${at}`],
+    rests: 250,
+  });
 // What the sidebar tells for the walk: a question that no doc asks, with `picked` its answer so far, and the plan's two.
 const walks =
   (picked = null) =>
@@ -300,6 +308,9 @@ const DOCS = {
         does: [`open=${PLAN}`, "answer=20a", "comment=whole Does this also hold with no network?"],
       }),
     ]),
+    part("Today, as a front page", [front("In the day", [900, 1040], "day")]),
+    part("Today, as a front page late at night", [front("Narrow", [517, 1040], "night")]),
+    part("Today on a quiet day", [front("Nothing yet", [640, 560], "morning", true)]),
     part("The walk through every question", [
       docs("One that's in no doc, picked", [900, 460], { tells: walks("a"), does: ["tour"] }),
       docs("One in its doc", [900, 700], { tells: walks(), does: ["tour", "tour=skip"], rests: 250 }),

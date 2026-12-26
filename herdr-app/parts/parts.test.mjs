@@ -68,6 +68,7 @@ const NOT_ALONE = {
   "inHand, zs, dressed": "on the figures of Home's page and the hills",
   "programMark, smallAnimal, centered, faced, metal": "in the buttons and the icons",
   tabName: "in the row over a page",
+  cornersOver: "in a picture's round corners, and on Today's front page",
   "navButton, navFace": "in the pages' row, and Files and Changes are the same",
   turningRing: "in the mark of one that works, and in its steps",
   "stepRing, rowRing": "in the steps of one that works, which stands still here",

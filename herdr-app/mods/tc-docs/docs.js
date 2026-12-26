@@ -21,6 +21,7 @@ import { aboutOf } from "./about.js";
 import { quotedIn, tldrOf, unquoted } from "./tldr.js";
 import { askedAt } from "./shared/doc-answers.js";
 import { DOC_FOLDERS, isToday } from "./shared/docs-page.js";
+import { frontIn } from "./shared/today-front.js";
 import { day, daysAgo } from "./shared/format.js";
 
 const MONTHS = [
@@ -191,6 +192,7 @@ export function parseDoc(...args) {
 export function* readingDoc(file, text, year) {
   const { front, source } = splitFront(text),
     lines = withoutComments(source.split("\n"));
+  const kept = frontIn(source);
   yield;
   let title = null,
     titled = null, // With its quote marks as they're drawn, when only its Markdown can tell which are in code.
@@ -240,6 +242,7 @@ export function* readingDoc(file, text, year) {
     step: verdict?.kind === "needs" ? stepOf(blocks) : null,
     body,
     hash: hash(source),
+    ...(kept && { front: kept }), // What Today's front page is drawn from (today-front.js).
     words,
     minutes: Math.max(1, Math.round(words / 230)),
     blocks,

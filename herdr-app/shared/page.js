@@ -83,6 +83,11 @@ const edges = (t) =>
   [0, 1].map(() =>
     div().absolute().top(0).left(0).size_full().rounded(lookOf(t).box).border_1().border_color(t.border),
   );
+// The page's color over the four corners of something square, for what's drawn in a box that only cuts straight. `page` is what it's on.
+export const cornersOver = (t, page = t.background) =>
+  CORNERS.map(([y, x, shape]) =>
+    div().absolute()[y](0)[x](0).size(lookOf(t).box).child(globalThis.window.paint_path(shape, page).size_full()),
+  );
 // It hides what is behind it, since a wide one can pass over the contents list as that fades.
 // `cut` is how much of its top goes, its own edge and all, and `page` the color it's on.
 const rounded = (t, child, cut = 1, page = t.background) =>
@@ -91,11 +96,7 @@ const rounded = (t, child, cut = 1, page = t.background) =>
     .rounded(lookOf(t).box)
     .bg(page)
     .child(div().overflow_hidden().child(div().m(-1).mt(-cut).child(child)))
-    .children(
-      CORNERS.map(([y, x, shape]) =>
-        div().absolute()[y](0)[x](0).size(lookOf(t).box).child(globalThis.window.paint_path(shape, page).size_full()),
-      ),
-    )
+    .children(cornersOver(t, page))
     .children(edges(t));
 
 // Herdr draws a table's header even when it's blank, as an empty gray strip, so a table with nothing in it is
