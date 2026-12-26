@@ -200,7 +200,7 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 export const FIRST = {
   title: "Open this Mac to your PC?",
   text:
-    "While it's on, your PC can do everything your account on this Mac can: read and change files, run programs, and use what you're signed in to.\n" +
+    "While it's on, your PC can do everything your account on this Mac can: read and change files, run programs, and use what you're signed in to.\n\n" +
     "It turns itself off after 24 hours, or sooner if the Mac sleeps, restarts, or is unplugged for 8 minutes.",
   button: "Turn On",
 };

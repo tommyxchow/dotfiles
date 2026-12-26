@@ -36,20 +36,21 @@ if [ "$role" = pc ]; then
   (echo y; sleep 20000) | mm > mm.log 2>&1 &
   until_ 400 grep -q 'simulator is at\|be shown\|Mac mode is off\|answer' mm.log; cat mm.log
   check "Herdr has the Mac" grep -q 'In Herdr it' mm.log
+  # Nothing here waits for ever, and each says when it began.
+  hc() { date -u "+%T hc $1 $2" >&2; timeout -k 5 120 hc "$@" < /dev/null; }
   hc machine ls
   check "a command runs on the Mac through Herdr" grep -q Darwin <(hc exec --on mac uname -a)
   hc run --bg --on mac --name job sleep 3000
   check "a program started there from here runs" grep -q job <(hc ls --table)
   conf="$home/ssh_config"
   ssh_="ssh"; [ "${OS:-}" != Windows_NT ] || ssh_=/c/Windows/System32/OpenSSH/ssh.exe
-  mac() { "$ssh_" -F "$conf" mac-mode "$@"; }
+  mac() { date -u +%T >&2; timeout -k 5 60 "$ssh_" -n -F "$conf" mac-mode "$@"; }
   check "the Mac's desktop is what it's in" grep -q Aqua <(mac launchctl managername)
   check "it reaches the keychain" grep -q FAKE-value <(mac security find-generic-password -s mac-mode-try -w)
   "${ssh_}" -V
   ssh-keygen -q -t ed25519 -N '' -f other
-  "$ssh_" -F "$conf" -o IdentityFile=other -o IdentityFile=none mac-mode true > /dev/null 2> other.log && true
   sed "s|IdentityFile .*|IdentityFile \"$(pwd -W 2>/dev/null || pwd)/other\"|" "$conf" > other_config
-  "$ssh_" -F other_config mac-mode echo in > other.log 2>&1; cat other.log
+  timeout -k 5 60 "$ssh_" -n -F other_config mac-mode echo in > other.log 2>&1; cat other.log
   check "another key is turned away" grep -q 'Permission denied (publickey)' other.log
   end
   group "The simulator"
@@ -66,7 +67,7 @@ const { execFileSync } = require("node:child_process");
   await page.goto(url);
   await page.waitForTimeout(12000);
   await page.screenshot({ path: "awake.jpg", type: "jpeg", quality: 45 });
-  const mac = (line) => { try { return execFileSync(steps[0], ["-F", steps[1], "mac-mode", line], { encoding: "utf8" }); } catch (error) { return String(error.stderr); } };
+  const mac = (line) => { try { return execFileSync(steps[0], ["-n", "-F", steps[1], "mac-mode", line], { encoding: "utf8", timeout: 60000 }); } catch (error) { return String(error.stderr); } };
   // The nearest thing here to a shut lid: the Mac runs on with its screen off.
   console.log(mac("pmset displaysleepnow; sleep 4; xcrun simctl openurl booted https://example.com; sleep 12; pmset -g log | grep -i 'display is turned' | tail -2"));
   await page.waitForTimeout(3000);
@@ -74,13 +75,13 @@ const { execFileSync } = require("node:child_process");
   await browser.close();
 })();
 JS
-  (cd shots && node shot.cjs "$url" "$ssh_" "$conf") && { picture simulator-awake shots/awake.jpg; picture simulator-display-off shots/display-off.jpg; } || no "no picture of the simulator"
+  (cd shots && timeout -k 5 240 node shot.cjs "$url" "$ssh_" "$conf") && { picture simulator-awake shots/awake.jpg; picture simulator-display-off shots/display-off.jpg; } || no "no picture of the simulator"
   end
   if [ "$minutes" -gt 0 ]; then
     group "Stay for $minutes minutes"
     lost=0 last=$((SECONDS + minutes * 60)) said=$SECONDS
     while [ "$SECONDS" -lt "$last" ]; do
-      mac true < /dev/null || { lost=$((lost + 1)); echo "$(date -u +%T) lost it"; }
+      mac true 2>/dev/null || { lost=$((lost + 1)); echo "$(date -u +%T) lost it"; }
       [ "$SECONDS" -lt "$((said + 600))" ] || { said=$SECONDS; echo "$(date -u +%T) still in, lost $lost times"; }
       sleep 30
     done
@@ -94,7 +95,7 @@ JS
   until_ 300 grep -q 'Mac mode is off' mm.log && ok "it says the Mac is off" || no "it never said the Mac is off"
   cat mm.log
   check "Herdr no longer has the Mac" [ -z "$(hc machine ls --json | grep '"name":"mac"')" ]
-  check "nobody answers at the address" [ -z "$(cloudflared access ssh --hostname "$address" < /dev/null 2>/dev/null | head -c 4)" ]
+  check "nobody answers at the address" [ -z "$(timeout -k 5 30 cloudflared access ssh --hostname "$address" < /dev/null 2>/dev/null | head -c 4)" ]
   mm status
   mm; [ $? = 3 ] && ok "asked again, it says so and stops" || no "it didn't stop"
   end
@@ -114,7 +115,7 @@ press() {
 # What's left of it, but this script and what it calls.
 left() { ps -A -o pid=,command= | grep -E "cloudflared|caffeinate|mac-mode.mjs|sshd|serve-sim|Mac Mode" | grep -v -E "grep|mac-mode-try|/usr/libexec|sshd-keygen"; }
 gone() { [ -z "$(left)" ]; }
-answers() { [ "$(cloudflared access ssh --hostname "$1" < /dev/null 2>/dev/null | head -c 4)" = SSH- ]; }
+answers() { [ "$(perl -e "alarm 25; exec @ARGV" cloudflared access ssh --hostname "$1" < /dev/null 2>/dev/null | head -c 4)" = SSH- ]; }
 address() { git -c core.hooksPath=/dev/null fetch -q "$MEETING" +refs/mac-mode/open:refs/mac-mode/open && git show refs/mac-mode/open:note.json; }
 
 group "Set up the Mac"
@@ -134,7 +135,7 @@ press && ok "it's open" || { no "it didn't open"; cat "$home/log.txt"; left; }
 pmset -g assertions | grep caffeinate
 lsof -nP -iTCP -sTCP:LISTEN | grep -v -E 'rapportd|ControlCe'
 sudo launchctl print system/com.openssh.sshd | grep state
-sleep 2; ui 'click menu bar item 1 of menu bar 2'; sleep 1; shot menu; ui 'key code 53'
+sleep 2; ui 'click menu bar item 1 of menu bar 1'; sleep 1; shot menu; ui 'key code 53'
 end
 
 group "Wait for the PC to be done"
@@ -142,8 +143,8 @@ until_ $((minutes * 60 + 1500)) [ -f "$HOME/mac-mode-pc-done" ] && ok "the PC is
 end
 group "Turn it off"
 was=$(address | sed -n 's/.*"address": "\(.*\)".*/\1/p')
-ui 'click menu bar item 1 of menu bar 2'; ui 'click menu item "Turn Off" of menu 1 of menu bar item 1 of menu bar 2'
-until_ 60 gone && ok "nothing is left" || { no "something is left"; left; }
+ui 'click menu bar item 1 of menu bar 1'; ui 'click menu item "Turn Off" of menu 1 of menu bar item 1 of menu bar 1'
+until_ 60 gone && ok "nothing is left" || { no "something is left"; left; mm off; }
 answers "$was" && no "it still answers" || ok "nobody answers at its address"
 address; cat "$home/log.txt"; ls "$home"
 xcrun simctl list devices booted | grep Booted
@@ -162,6 +163,7 @@ pid_of() {
 }
 for part in "the button" "the program that holds it open" "the tunnel" "the shell beside the tunnel" "what keeps it awake" "both the button and the program"; do
   group "Kill $part"
+  gone || mm off
   press || { no "it didn't open again"; tail -3 "$home/log.txt"; left; end; continue; }
   was=$(address | sed -n 's/.*"address": "\(.*\)".*/\1/p')
   until_ 60 answers "$was" && ok "it answers at $was" || no "it doesn't answer before the kill"

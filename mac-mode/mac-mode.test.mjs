@@ -330,7 +330,7 @@ test("only one at a time, only from the Mac itself, and the first time it says w
   const hold = it.hold();
   assert.match(
     (await hold.until(({ state }) => state === "ask")).text,
-    /everything your account on this Mac can.*\n.*24 hours/,
+    /everything your account on this Mac can.*\n\n.*24 hours/,
   );
   hold.stdin.write("yes\n");
   await open(it, hold);
