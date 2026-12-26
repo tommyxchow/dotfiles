@@ -405,7 +405,7 @@ const ACTS = `export const ACTS = {
     cx.notify();
     return () => Boolean(ids[at]) && inbox.drawnOpen === ids[at];
   },
-  requests: (view, [many], cx) => { for (const id of ["next", "today", "earlier"]) many ? view.home.list.hand.open(id, { more: many }) : view.home.list.hand.drop(id); cx.notify(); },
+  requests: (view, [many], cx) => { for (const id of ["next", "finished", "today", "earlier"]) many ? view.home.list.hand.open(id, { more: many }) : view.home.list.hand.drop(id); cx.notify(); },
   marker: (view, _args, cx) => { view.marking = { on: true, shape: "ink" }; view.pen ??= view.penOut?.(cx); cx.notify(); },
   jump: (view, [share], cx) => { const doc = view.doc(), heads = doc.blocks.flatMap((b, i) => (b.kind === "h2" ? [i] : [])); view.jump(doc, heads[Math.floor((heads.length - 1) * share)], cx); },
 };

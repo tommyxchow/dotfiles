@@ -677,7 +677,7 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
                     doc: () => openDoc(pick.path, { id: pick.id, key: pick.question }),
                     change: () => tell(CHANGE, { row: pick.row, at: Date.now() }),
                   }),
-              (many ?? pick).turns ? { key, mid: 16, left: Boolean(pick) } : null,
+              (many ?? pick).turns ? [{ key, mid: 16, left: pick ? 0 : null }] : [],
             ),
           ]),
         ),

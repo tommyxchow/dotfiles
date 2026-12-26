@@ -18,7 +18,7 @@ const shipsBy = keptForDay((entries, day) => {
     ({ by }) => by,
   );
 });
-// Only a request that's under Finished today itself takes one, so nothing goes missing, and one that went live with it or before: what a session ships
+// Only a request that finished today itself takes one, so nothing goes missing, and one that went live with it or before: what a session ships
 // long after is another thing.
 export function aloneIn(entries, asks, now = Date.now()) {
   const by = shipsBy(entries, now),

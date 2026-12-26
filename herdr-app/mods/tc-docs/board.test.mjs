@@ -3,7 +3,7 @@ import "../../test/midday.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { find, findAll, host, loadMod, style, text } from "../../test/fake-host.mjs";
+import { find, findAll, host, icons, loadMod, style, text } from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -82,7 +82,7 @@ test("Home opens on the list, and keeps the board once it's picked", async () =>
   assert.ok(page.at("asked-group-next"), "the list the first time");
   assert.equal(page.at("board"), null);
   page.click("asked-as-board");
-  assert.deepEqual(columns(page), ["Being worked on1", "Not started1"]);
+  assert.deepEqual(columns(page), ["Working1", "Not started1"]);
   assert.equal(localStorage.getItem("home.asked"), "board");
   page.click("asked-as-list");
   assert.ok(page.at("asked-group-next"));
@@ -98,19 +98,54 @@ test("each request is under where it stands, with what's new on top, and a colum
     want(5, "live", 0.2 * HOUR),
     want(6, "answered", 2 * HOUR),
   ]);
-  assert.deepEqual(columns(page), ["Needs you1", "Being worked on2", "Not started1", "Finished today2"]);
+  assert.deepEqual(columns(page), ["Needs you1", "Working2", "Not started1", "Finished2"]);
   assert.deepEqual(cards(page, "working"), ["asked-3", "asked-2"]);
-  assert.equal(text(page.at("board-empty")), "Nothing in Waits for a date");
+  assert.equal(page.at("board-empty"), null);
+  const some = await mod([want(2, "working")]);
+  assert.equal(text(some.at("board-empty")), "Nothing in Needs you, Not started or Finished");
 });
 
 test("one whose session isn't at work waits for its turn, as in the list, once the sidebar has said who is", async () => {
   const list = [want(1, "working", HOUR, { by: "nav" }), want(2, "working", 2 * HOUR, { by: "totals" })],
     now = Date.now(),
     shared = (more) => ({ [NEEDS]: { at: now, ...CLEAR, ...more }, [WORK]: { at: now, agents: [], loose: [] } });
-  assert.deepEqual(columns(await mod(list)), ["Being worked on2"]);
+  assert.deepEqual(columns(await mod(list)), ["Working2"]);
   const page = await mod(list, { shared: shared({ atWork: ["nav"] }) });
-  assert.deepEqual(columns(page), ["Being worked on1", "Waiting their turn1"]);
-  assert.deepEqual(cards(page, "waits"), ["asked-2"]);
+  assert.deepEqual(columns(page), ["Working21 waiting its turn"]);
+  assert.deepEqual(cards(page, "working"), ["asked-1", "asked-2"], "the one that moves is first");
+  assert.doesNotMatch(text(page.at("asked-1")), /Waiting/);
+  assert.match(text(page.at("asked-2")), /Waiting its turn/);
+  assert.deepEqual(
+    ["asked-1", "asked-2"].map((id) => icons(page.at(id)).includes("circle-dashed.svg")),
+    [false, true],
+  );
+});
+
+test("the columns are the list's groups, by the same names and in the same order, with what's new to you on top of Finished", async () => {
+  const soon = new Date(Date.now() + 5 * 24 * HOUR),
+    page = await mod(
+      [
+        want(1, "live", 72 * HOUR),
+        want(2, "next", HOUR, { more: `From ${soon.getMonth() + 1}/${soon.getDate()} on` }),
+        want(3, "needs-you"),
+        want(4, "working"),
+        want(5, "next", 30 * HOUR),
+        want(6, "answered", 0.2 * HOUR),
+      ],
+      { height: 2100 },
+    ),
+    inBoard = columns(page);
+  assert.deepEqual(inBoard, ["Needs you1", "Working1", "Not started21 starts later", "Finished2"]);
+  assert.deepEqual(cards(page, "next"), ["asked-5", "asked-2"], "one that waits for a date is last");
+  assert.match(text(page.at("asked-2")), /From \w+ \d+$/, "and says from when, as in the list");
+  assert.deepEqual(cards(page, "finished"), ["asked-6", "asked-1"]);
+  assert.ok(page.at("new-asked-6"));
+  page.click("asked-as-list");
+  // A column says how one stands, and the list has the new ones by themselves besides.
+  assert.deepEqual(
+    ["needs-you", "new", "working", "next", "finished"].map((id) => text(page.at(`asked-group-${id}`))),
+    [inBoard[0], "New since you looked1", ...inBoard.slice(1, 3), "Finished1"],
+  );
 });
 
 test("a card says what helps you pick the next one, and the rest once it's open", async () => {
@@ -319,7 +354,7 @@ test("a card that changes state opens in its new column as it closes in the old 
   hovers.on_hover(false, page.cx);
   page.draw();
   assert.ok(cards(page, "working").includes("asked-1"));
-  assert.deepEqual(columns(page), ["Being worked on2", "Not started1"]);
+  assert.deepEqual(columns(page), ["Working2", "Not started1"]);
 });
 
 test("another project's columns don't stay for one that has nothing in them", async () => {
@@ -345,13 +380,13 @@ test("another project's columns don't stay for one that has nothing in them", as
 
 test("a column that empties while you're there keeps its place until you leave", async () => {
   const page = await mod([want(1, "next"), want(2, "working")]);
-  assert.deepEqual(columns(page), ["Being worked on1", "Not started1"]);
+  assert.deepEqual(columns(page), ["Working1", "Not started1"]);
   page.held.list = [want(1, "working"), want(2, "working")];
-  assert.deepEqual(columns(page), ["Being worked on2", "Not started0"]);
+  assert.deepEqual(columns(page), ["Working2", "Not started0"]);
   assert.match(text(page.at("board")), /Nothing here/);
   page.show("agents");
   page.show("home");
-  assert.deepEqual(columns(page), ["Being worked on2"]);
+  assert.deepEqual(columns(page), ["Working2"]);
 });
 
 test("a column and its cards are drawn again when what they say changes", async () => {
@@ -420,7 +455,7 @@ test("only a request that went live today takes what went live today", async () 
         ({ entry }) => entry.id,
       );
   assert.deepEqual(alone("live", 1 * HOUR), [], "marked live an hour after its work was");
-  assert.deepEqual(alone("live", 16 * HOUR), ["s1"], "yesterday's stands under Finished earlier");
+  assert.deepEqual(alone("live", 16 * HOUR), ["s1"], "yesterday's stands under Yesterday");
   assert.deepEqual(
     alone("done", 30 * 24 * HOUR, { by: "", title: "Update the packages" }),
     ["s1"],
@@ -436,22 +471,22 @@ test("a change two sessions closed on is the request's all the same", async () =
   assert.deepEqual(aloneIn(entries, [want(1, "live", HOUR, { by: "nav", went: Date.now() - HOUR })]), []);
 });
 
-test("Finished today has the newest few of all that went live, and the rest is in Activity", async () => {
+test("Finished has the newest few of all that went live, and the rest a press away", async () => {
   const entries = Array.from({ length: 12 }, (_, i) => live(`s${i}`, `one-${i}`, `Change ${i}`, (i + 1) * 60_000)),
     asks = [want(1, "live", 90_000, { went: Date.now() - 90_000 }), want(2, "next")],
     page = await mod(asks, { height: 2100 });
   Object.defineProperty(page.it.log, "entries", { get: () => entries, set() {} });
-  assert.deepEqual(columns(page), ["Not started1", "Finished today13"]);
+  assert.deepEqual(columns(page), ["Not started1", "Finished13"]);
   assert.deepEqual(
     today(page),
     ["asked-2", "asked-1", ...[0, 1, 2, 3, 4, 5].map((n) => `landed-s${n}`)],
     "one you haven't seen is on top",
   );
-  assert.equal(text(page.at("board-requests-today-all")), "See all in Activity");
+  assert.equal(text(page.at("board-requests-finished-all")), "Show all 13");
   assert.match(text(page.at("landed-s0")), /^Change 0\S+$/, "one nobody asked for says only what it is and when");
   page.click("asked-as-list");
-  assert.match(text(page.at("section-asked")), /New since you looked1Ask 1.*Not started1Finished today12$/);
-  page.click("asked-group-today");
+  assert.match(text(page.at("section-asked")), /New since you looked1Ask 1.*Not started1Finished12$/);
+  page.click("asked-group-finished");
   assert.ok(page.at("landed-s0"));
 });
 
@@ -460,14 +495,14 @@ test("nothing that lands moves the list while the pointer is on it", async () =>
     page = await mod([want(1, "live", 2 * HOUR), want(2, "next")]);
   let now = entries;
   Object.defineProperty(page.it.log, "entries", { get: () => now, set() {} });
-  assert.deepEqual(columns(page), ["Not started1", "Finished today2"]);
+  assert.deepEqual(columns(page), ["Not started1", "Finished2"]);
   const { handlers } = page.at("section-asked");
   handlers.on_mouse_move({}, page.cx);
   page.draw();
   now = [live("s2", "pay", "Refunds go out", 1000), ...entries];
-  assert.deepEqual(columns(page), ["Not started1", "Finished today2"]);
+  assert.deepEqual(columns(page), ["Not started1", "Finished2"]);
   handlers.on_hover(false, page.cx);
-  assert.deepEqual(columns(page), ["Not started1", "Finished today3"]);
+  assert.deepEqual(columns(page), ["Not started1", "Finished3"]);
 });
 
 // ---- another list of work

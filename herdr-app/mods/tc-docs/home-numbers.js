@@ -1,5 +1,5 @@
 // A few quiet numbers of today at the right end of the headline's row, each a word that opens the page it's from: how much you decided, how many
-// docs came to read, and how fast things went live. Only what no other part of Home says: what shipped is under Finished today, and what went wrong
+// docs came to read, and how fast things went live. Only what no other part of Home says: what shipped is under Finished, and what went wrong
 // has a section. As many are there as fit beside the headline's own words, the first ones first, so none of those is ever cut for them.
 
 import { div } from "gpui-kit";
