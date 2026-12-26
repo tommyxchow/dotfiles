@@ -105,6 +105,12 @@ async function drawing(work, now, room = 118, options) {
       ];
     }),
   );
+  // One that works has the ring that turns in its place.
+  for (const n of under("turns-")) {
+    const [ring] = findAll(n, (one) => one.kind === "svg"),
+      wide = style(findAll(n, (one) => style(one, "size"))[0], "size");
+    marks[work.now] = { left: style(n, "left"), wide, color: style(ring, "text_color"), icon: null };
+  }
   const pieces = [...under("fill-"), ...under("ahead-")].map((n) => {
     const from = style(n, "left"),
       right = style(n, "right");
@@ -183,16 +189,21 @@ test("work that shipped and then went back a step shows where it is now, not a f
   assert.equal(pieces.at(-1)[2], t.look.steps.ahead);
 });
 
-// The light on a drawing, as { from, to, wheel }, in px along the line, or null.
-async function lightOf(work, now, options, room = 118) {
+// The ring that turns on a drawing, as { left, wide }, and the plain one, or null for one that isn't there.
+async function ringsOf(work, now, options, room = 118) {
   const { line } = await drawing(work, now, room, options),
-    [slot] = findAll(line, (n) => n.elementId?.startsWith("light-"));
-  if (!slot) return null;
-  const [wheel] = findAll(slot, (n) => n.kind === "svg");
-  return { from: style(slot, "left"), to: style(slot, "left") + style(slot, "w"), wheel, slot };
+    [turns] = findAll(line, (n) => n.elementId?.startsWith("turns-")),
+    [plain] = findAll(line, (n) => n.elementId?.startsWith("now-"));
+  if (turns) assert.equal(findAll(turns, (n) => style(n, "spin")).length, 1);
+  return {
+    turns: turns
+      ? { left: style(turns, "left"), wide: style(findAll(turns, (n) => style(n, "size"))[0], "size") }
+      : null,
+    plain: plain ? { left: style(plain, "left"), wide: style(plain, "size") } : null,
+  };
 }
 
-test("only a session that works has the light on its steps, and a step it's stuck on, waits at or shipped has none", async () => {
+test("the ring of a step turns only while a session works on it, right where it stands otherwise", async () => {
   assert.deepEqual(
     ["working", "waiting", "blocked", "wrong", null].map((status) => stepState(status, status === "wrong")),
     ["working", "waiting", "blocked", "wrong", null],
@@ -200,88 +211,35 @@ test("only a session that works has the light on its steps, and a step it's stuc
   assert.equal(stateColor({ working: "#fa0" }, "waiting"), "#fa0", "waiting looks as it did, and holds still");
   const work = { now: "review", done: ["plan", "build"] };
   for (const large of [false, true]) {
-    assert.ok(await lightOf(work, "working", { large }));
+    const { turns, plain } = await ringsOf(work, "working", { large }),
+      waits = await ringsOf(work, "waiting", { large });
+    assert.equal(plain, null, "one ring, and never one over the other");
+    assert.deepEqual(turns, waits.plain);
     for (const now of ["waiting", "blocked", "wrong", null])
-      assert.equal(await lightOf(work, now, { large }), null, now);
+      assert.equal((await ringsOf(work, now, { large })).turns, null, now);
   }
-  assert.equal(await lightOf({ now: null, done: ["build"] }, "working"), null, "shipped");
-  assert.equal(await lightOf(work, "working", { light: false }), null, "a list draws it over the row instead");
-});
-
-test("the light goes from the ring to the next mark that shows, and on the last step it comes in to the ring", async () => {
-  const at = async (work, options) => {
-    const { from, to } = await lightOf(work, "working", options);
-    return [from, to];
-  };
-  // The marks stand 27px apart in 118, the ring is 10px wide, a dot ahead 4 and one behind 6.
-  assert.deepEqual(await at({ now: "build", done: ["plan"], expected: ["review"] }), [37, 57]);
-  assert.deepEqual(await at({ now: "build", oneOff: true }), [37, 111], "past the steps a one-off leaves out");
-  assert.deepEqual(await at({ now: "shipped", done: ["plan", "build", "review", "uat"] }), [89, 108]);
-  assert.deepEqual(await at({ now: "shipped", done: ["build"], oneOff: true }), [35, 108]);
-  assert.equal(
-    await lightOf({ now: "shipped", oneOff: true }, "working"),
-    null,
-    "no mark behind it, so no line to run on",
+  assert.equal((await ringsOf({ now: null, done: ["build"] }, "working")).turns, null, "shipped");
+  assert.deepEqual(
+    await ringsOf(work, "working", { ring: false }),
+    { turns: null, plain: null },
+    "its place is empty where a list draws it over the row",
   );
-  // It stops at the edge of a bigger mark ahead, since it's drawn over all else: a CI that failed is 12px, one that's done 6.
-  assert.deepEqual(await at({ now: "review", done: ["build"], oneOff: true, ci: CI.failed }), [64, 107]);
-  assert.deepEqual(await at({ now: "build", done: ["plan", "review"] }), [37, 56]);
 });
 
-test("every light turns by one clock and is in its slot for the same share of a turn, on a short stretch and a long one", async () => {
-  const all = await Promise.all([
-    lightOf({ now: "build" }, "working", {}, 70),
-    lightOf({ now: "build" }, "working", {}, 118),
-    lightOf({ now: "build", oneOff: true }, "working", {}, 118),
-    lightOf({ now: "build" }, "working", { large: true }, 310),
-  ]);
-  assert.equal(new Set(all.map(({ wheel }) => style(wheel, "spin"))).size, 1);
-  for (const { from, to, wheel, slot } of all) {
-    const size = style(wheel, "size"),
-      middle = style(wheel, "left") + size / 2;
-    assert.ok(style(slot, "overflow_hidden"), "or the rest of the wheel shows");
-    assert.ok(Math.abs(middle - (to - from) / 2) < 0.01, "the wheel is under the middle of its slot");
-    assert.ok(Math.abs(size / (to - from) - 2.94) < 0.13, `${size} for ${to - from}`);
-  }
-});
-
-test("the light stands out from the line it runs on, in every theme, on the last step too", async () => {
-  const { dress } = await loadMod("../shared/look.js"),
-    { stepLine } = await loadMod("../shared/steps-view.js"),
-    bright = (color) =>
-      [0.2126, 0.7152, 0.0722].reduce((sum, part, i) => {
-        const c = parseInt(color.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
-        return sum + part * (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-      }, 0.05);
-  for (const name of ["tidy-dark", "tidy-light"])
-    for (const [now, under] of [
-      ["build", "ahead"],
-      ["shipped", "done"],
-    ]) {
-      const t = dress(realTheme(name)),
-        line = stepLine(t, "nav", stepsOf({ now, done: ["plan"] }), "working"),
-        [slot] = findAll(line, (n) => n.elementId?.startsWith("light-")),
-        [low, high] = [style(findAll(slot, (n) => n.kind === "svg")[0], "text_color"), t.look.steps[under]]
-          .map(bright)
-          .sort((a, b) => a - b);
-      assert.ok(high / low > 1.8, `${name}, ${under}: ${(high / low).toFixed(2)}`);
-    }
-});
-
-test("with less motion asked for, the light is gone and the rest of the drawing is the same", async () => {
+test("with less motion asked for, the ring stands still, also in a row whose list would turn it", async () => {
   const { setStill } = await import("./motion.js"),
     work = { now: "review", done: ["plan", "build"] },
-    { marks } = await drawing(work, "working");
+    { plain } = await ringsOf(work, "waiting");
   setStill(true);
   try {
-    assert.equal(await lightOf(work, "working"), null);
-    assert.deepEqual((await drawing(work, "working")).marks, marks);
+    for (const ring of [true, false])
+      assert.deepEqual(await ringsOf(work, "working", { ring }), { turns: null, plain });
   } finally {
     setStill(false);
   }
 });
 
-test("a step that's done has its check before the ring moves on, and the light comes back once the ring is there", async (t) => {
+test("a step that's done has its check before the ring moves on, and turns again once it's there", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
   const { stepLine } = await loadMod("../shared/steps-view.js"),
     { Motion } = await import("./motion.js"), // The same one the drawing has.
@@ -298,19 +256,19 @@ test("a step that's done has its check before the ring moves on, and the light c
       check: one("step-nav-build"),
       next: one("step-nav-review"),
       ring: one("now-70-nav"),
-      light: one("light-70-nav"),
+      turns: one("turns-70-nav"),
     };
   };
   const policy = (n, side) => n.calls.find(([name, [on]]) => name === "transition" && on === side)?.[1][1];
   const before = draw("build", ["plan"]);
   assert.equal(style(before.check, "opacity"), 0, "there already, since only what was there can fade in");
   assert.ok(policy(before.check, "opacity"));
-  assert.ok(before.light);
+  assert.ok(before.turns);
   const after = draw("review", ["plan", "build"]);
   assert.equal(style(after.check, "opacity"), 1);
   assert.ok(!policy(after.check, "opacity").delay, "the check comes at once");
   assert.ok(policy(after.ring, "left").delay > 0, "and the ring waits for it");
-  assert.equal(after.light, undefined);
+  assert.equal(after.turns, undefined);
   assert.ok(policy(before.next, "opacity"));
   assert.equal(style(after.next, "size"), style(before.next, "size"), "the dot it comes to stays as it was");
   assert.ok(policy(after.next, "opacity").delay > policy(after.ring, "left").delay, "until the ring gets there");
@@ -321,14 +279,14 @@ test("a step that's done has its check before the ring moves on, and the light c
   t.mock.timers.tick(again[0][0]);
   again[0][1](cx);
   assert.equal(draws, 1);
-  assert.ok(draw("review", ["plan", "build"]).light, "back once the ring is there");
+  assert.ok(draw("review", ["plan", "build"]).turns, "back once the ring is there");
   assert.equal(timers.filter(([ms]) => ms >= long).length, 0, "and nothing goes on drawing");
-  // Stuck, and then at work on the next step at once: the light still lets the ring get there.
+  // Stuck, and then at work on the next step at once: it still slides there first.
   draw("review", ["plan", "build"], "blocked");
-  assert.equal(draw("uat", ["plan", "build", "review"]).light, undefined);
+  assert.equal(draw("uat", ["plan", "build", "review"]).turns, undefined);
 });
 
-test("the light on the steps stands still in a view within a panel, as the ring does", async () => {
+test("the ring on the steps stands still in a view within a panel", async () => {
   const { stepLine } = await loadMod("../shared/steps-view.js"),
     { dress } = await loadMod("../shared/look.js");
   const turns = (motion) =>

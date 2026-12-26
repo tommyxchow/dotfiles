@@ -10,8 +10,26 @@ const OWN = "mods/tc-side";
 // larger than the ring's box, which cuts them off. Herdr turns it in ten steps a second, so a slower turn has smaller ones. A `loop`, which goes
 // faster, draws the whole panel at each step (Herdr 0.1.21).
 const RING = 12,
-  DRAWN = 20,
-  TURN = 1200;
+  TURN = 1200,
+  ACROSS = 22 / 40; // The ring's part of the drawing (ring.svg).
+// It at any size, in a box `px` wide, which it fills. `held` is as it stands while what turns it moves.
+export function turningRing(color, px = RING, held = false) {
+  const drawn = 2 * Math.floor(px / ACROSS / 2);
+  return div()
+    .relative()
+    .size(px)
+    .flex_none()
+    .overflow_hidden()
+    .child(
+      svg(`${OWN}/ring.svg`)
+        .absolute()
+        .top((px - drawn) / 2)
+        .left((px - drawn) / 2)
+        .size(drawn)
+        .text_color(color)
+        .when(!held, (el) => el.spin(TURN)),
+    );
+}
 export const WORK_STATES = [
   {
     id: "blocked",
@@ -28,20 +46,7 @@ export const WORK_STATES = [
     draw: (color, _t, still) =>
       still === true
         ? svg(`${OWN}/circle-half.svg`).size(RING).flex_none().text_color(color)
-        : div()
-            .relative()
-            .size(RING)
-            .flex_none()
-            .overflow_hidden()
-            .child(
-              svg(`${OWN}/ring.svg`)
-                .absolute()
-                .top((RING - DRAWN) / 2)
-                .left((RING - DRAWN) / 2)
-                .size(DRAWN)
-                .text_color(color)
-                .when(!still, (el) => el.spin(TURN)),
-            ),
+        : turningRing(color, RING, Boolean(still)),
   },
   { id: "waiting", name: "Waiting", color: (t) => t.working, icon: `${OWN}/circle-dashed.svg` },
   {

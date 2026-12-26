@@ -203,8 +203,6 @@ const approved = (t) => {
       ahead: step(0.26),
       next: mix(t.background, t.muted, 0.46),
       skipped: `${mix(t.dim, t.muted, 0.5)}b3`,
-      // The light that runs over what's done, to the last step. On a light page amber is as dark as that green, so there it's a brighter one.
-      glint: dark ? t.working : "#ffc31f",
     },
     // The dot that says something needs you.
     dot: 10,
@@ -260,7 +258,6 @@ const today = (t) => ({
     ahead: `${t.dim}59`,
     next: `${t.dim}a6`,
     skipped: `${t.dim}66`,
-    glint: t.working,
   },
   dot: 8,
   tab: { tall: 36, icon: 0.6, rest: NONE, over: t.hover },

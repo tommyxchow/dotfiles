@@ -395,10 +395,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   the last step, with the words for it, and before the work is live only a failure shows there. `stepLine` is the small one for a row and for every card on Home, `stepColumns` and `namedSteps` the large
   one with names, for the table and the card that opens. Its ring slides only when the step changed while it was on screen (`walks` in `shared/motion.js`), so anything
   else that stands on a step moves by that too. Hand them a state from `stepState`, never a color, and never draw steps by hand.
-  While an agent works a soft light leaves the ring for the next step, every three seconds, and only `working` has it: waiting, stuck, wrong,
-  idle and shipped hold still, and nothing fills by itself, so it never claims progress nobody knows. It's `stepLight`, a wheel of four lights turned under a slot
-  as tall as the line, all on Herdr's one clock, so a list of them moves as one. A step that's done has its check first, and the ring moves on after it.
-  On the last step nothing lies ahead, so the light comes in over the green behind it, a brighter amber in a light theme (`steps.glint` in `look.js`).
+  While an agent works the ring of its step turns, as its mark in the list does, and the line stands still: it says "here, now", and never how far
+  along the work is. Only `working` turns: waiting, stuck, wrong, idle and shipped hold still. A step that's done has its check first, the ring moves on after it as a plain
+  one, and it turns once it's there. A list draws it over the row (`stepRing`, for a row with `ring: false`).
   A one-off's small marks leave out each step it skipped, on purpose, and the rest keep their places: that's a session with no plan that HQ
   didn't start, marked `omit` in `steps.js`. The large ones always have all five.
 - **How long an agent has been on its step is worked out in one place**, `tc-side/step-times.js`, and reaches every card as `time`.
@@ -568,7 +567,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     `Popover`, `Menu`, `scrollBar` or `.hover()` that changes opacity anywhere in that view. With one of those, or in a view inside
     another, Herdr lays out the whole mod at each step, eight times a second for as long as an agent works: 21ms for the sidebar, 27ms
     for Files. So put the other thing in a view of its own with `RowViews.part`, and draw a row's mark over it from the list, with
-    `row`'s `over`, as the sidebar does with the working ring and the light on the steps. Home's sections leave the place of theirs empty and the page
+    `row`'s `over`, as the sidebar does with the ring of a session at work and the one of its step. Home's sections leave the place of theirs empty and the page
     draws them over (`tc-docs/home-rings.js`): seven there cost no more than none (12/25), and a card or tooltip still covers them. Where neither fits,
     the mark is a circle half full, since a ring that stands still looks stuck, and one in a view within another is that by itself (`canTurn` in shared/work-states.js). A test of a panel that's on screen all day has
     `dear` in `herdr-app/test/turning.mjs` say that none of its marks costs that: Home's did on 12/24, for a quarter of a core.
@@ -576,8 +575,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     like the hills' (`tc-side/town-moves.js`).
   - **`spin` is the only motion that never stops and is cheap** (Herdr 0.1.21). Any `loop`, opacity too, draws its whole panel 30 times a second, and `frames`
     at each of its steps: a working ring that also faded took the window from a tenth of one core to over a third. `gpui-kit.d.ts` says `spin` runs at 30 a second
-    too, and it's ten. Herdr's main branch had made `spin` in any view and an opacity `loop` on a plain icon or an empty filled box cheap by 12/21, and no other loop, so look again after an update: the light on the steps
-    (`stepLight`) could then move at 30 steps a second and the ring breathe with it. Judge motion by a recording at real size, never by frames.
+    too, and it's ten. Herdr's main branch had made `spin` in any view and an opacity `loop` on a plain icon or an empty filled box cheap by 12/21, and no other loop, so look again after an update: a soft ping
+    round the ring of a step (tried 12/25, over twice the work of a ring that turns) could then be cheap. Judge motion by a recording at real size, never by frames.
   - **Don't draw what's closed.** `HoverCards` adds its card only while it's open. One closed `Popup` for each row took more
     than half the time of a hover in the sidebar.
   - **`setShared` draws every mod in the window**, so tell the others once something settles, never at each step of it, and only when

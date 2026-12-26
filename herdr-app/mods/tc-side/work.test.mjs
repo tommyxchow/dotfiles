@@ -795,7 +795,7 @@ const rested = (name, more = {}) => worker(name, { turn: 1, ...more }),
     at: Date.now(),
   });
 // A row in a view of its own can't draw what turns, or its whole mod is drawn again ten times a second (docs/mods.md, "What a drawing costs").
-test("the light on a row's steps is drawn over the row by the list, right on the row's own line, and only while it works", async () => {
+test("the ring of a row's step is drawn over the row by the list, right on the row's own line, and only while it works", async () => {
   for (const [width, line] of [
     [455, 162],
     [430, 146], // The same with no picture of its program, as here, as with one.
@@ -814,13 +814,13 @@ test("the light on a row's steps is drawn over the row by the list, right on the
       },
       view = await open("working"),
       by = (id, inside = view) => findAll(inside, (n) => n.elementId === id),
-      lights = by(`light-${line}-nav`),
+      rings = by(`turns-${line}-nav`),
       [over] = findAll(
         view,
         (n) => n.elementId === undefined && style(n, "w") === line && style(n, "top") !== undefined,
       );
-    assert.equal(lights.length, 1, "the list's, and none of the row's own");
-    assert.deepEqual(by(`light-${line}-nav`, over), lights);
+    assert.equal(rings.length, 1, "the list's, and none of the row's own");
+    assert.deepEqual(by(`turns-${line}-nav`, over), rings);
     const [row] = by("agent-nav"),
       [steps] = by("steps-nav", row),
       [status] = by("status-nav", row),
@@ -829,7 +829,7 @@ test("the light on a row's steps is drawn over the row by the list, right on the
     assert.equal(style(over, "right"), style(row, "px"));
     const down = style(row, "pt") + style(name, "h") + style(row, "gap") + (style(status, "h") - style(steps, "h")) / 2;
     assert.equal(style(over, "top"), down);
-    assert.equal(by(`light-${line}-nav`, await open("idle")).length, 0);
+    assert.equal(by(`turns-${line}-nav`, await open("idle")).length, 0);
   }
 });
 
@@ -1260,6 +1260,20 @@ test("past yesterday's count a rocket goes up as the card opens, and again on a 
   setStill(true);
   try {
     assert.equal(top(), stands);
+  } finally {
+    setStill(false);
+  }
+});
+
+test("a row is drawn again once less motion is known to be asked for, or its step would have no ring", async () => {
+  const { side } = await sidebar({ workers: [worker("nav")] }),
+    a = side.agents.everyone().find(({ address }) => address === "nav"),
+    looks = () => side.agents.lookOfRow(a, { detail: null, tab: null }, false),
+    before = looks();
+  assert.ok(before);
+  setStill(true);
+  try {
+    assert.notEqual(looks(), before);
   } finally {
     setStill(false);
   }
