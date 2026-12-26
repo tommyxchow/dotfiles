@@ -102,12 +102,21 @@ export function heldBar(was, column, on, cx) {
 
 // `rows` go over each other in it. `left` and `width` are what it's centered on, or the whole page. It's always at the
 // page's foot, on a short page too. `put` is how it comes and goes. A press on it isn't one on the page under it. `bare` is for a row that is all of the bar, with a
-// line, a color and padding of its own, like a box to write in. `held` is as for heldBar, and `onHover` is what calls that.
+// line, a color and padding of its own, like a box to write in. `held` is as for heldBar, and `onHover` is what calls that. `shift` is what Motion's `reshaped` says.
 export function floatBar(
   t,
   id,
   rows,
-  { left = 0, width = null, put = (el) => el, bare = false, onSize = null, held = null, onHover = null } = {},
+  {
+    left = 0,
+    width = null,
+    put = (el) => el,
+    bare = false,
+    onSize = null,
+    held = null,
+    onHover = null,
+    shift = null,
+  } = {},
 ) {
   const { box, rim } = lookOf(t),
     { at: from = null, wide = 0, eases = null } = held ?? {},
@@ -124,6 +133,10 @@ export function floatBar(
       .id(`${id}-in`)
       .flex_none()
       .when(isHeld, (e) => e.min_w(wide))
+      // On what's in it, so its own place follows the page's edge at once.
+      .when(Boolean(shift && !eases), (e) =>
+        e.left(shift.by).when(Boolean(shift.moves), (e) => e.transition("left", shift.moves)),
+      )
       .when(Boolean(eases), (e) =>
         e
           .left(eases.shift)

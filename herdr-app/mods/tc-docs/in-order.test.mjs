@@ -281,6 +281,7 @@ test("the arrows cover no words and are as far from them on both sides, in every
         p.docs.show(p.doc(title).key, p.cx);
         Object.assign(p.docs, { width, height });
         p.docs.setWide(p.docs.doc(), wide);
+        p.docs.motion.shapes.clear(); // As it opens at this width, with nothing still easing over.
         const { left, column, outlined, list } = p.docs.across(p.docs.doc()),
           [back, on] = spots(),
           says = `${title}, ${width} × ${height}${wide ? ", its text too" : ""}`;
@@ -295,6 +296,66 @@ test("the arrows cover no words and are as far from them on both sides, in every
   assert.ok(lists > 3);
   p.docs.width = 340;
   assert.deepEqual([p.at("turn-back"), Boolean(p.at("to-top"))], [null, true]);
+});
+
+test("as the list of sections comes or goes the text eases to its new place, and the bar and arrows go along", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const p = await open({
+    "listed/plan.md": ["# Listed\n\nVerdict: good, nothing for you.\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc", 6],
+  });
+  const { key } = p.doc("Listed"),
+    due = [];
+  p.cx.timer.after = (_ms, then) => due.push(then);
+  p.docs.show(key, p.cx);
+  Object.assign(p.docs, { width: 1400, height: 900 });
+  const [text, back] = [`scroll-${key}`, "turn-back-bar-in"],
+    left = (id) => style(p.at(id), "left"),
+    // How far the text and the arrow are from their places, in the first draw, in the next, and once it's all over.
+    goes = (width) => {
+      p.docs.width = width;
+      const seen = [[left(text), left(back)]];
+      for (const then of due.splice(0)) then(p.cx);
+      seen.push([left(text), left(back)]);
+      t.mock.timers.tick(2000);
+      return [...seen, [left(text), left(back)]];
+    };
+  assert.equal(left(text), undefined, "a page that opens is in its place");
+  const place = () => p.docs.across(p.docs.doc()).left,
+    listed = place(),
+    [first, then, end] = goes(1050),
+    alone = place();
+  assert.notEqual(listed, alone);
+  assert.deepEqual(first, [listed - alone, listed - alone], "first it's drawn where it was");
+  assert.deepEqual(then, [0, 0]);
+  assert.deepEqual(end, [undefined, undefined], "and at rest it has nothing on it");
+  assert.equal(goes(1400)[0][0], alone - listed, "and back");
+
+  const eases = (id) => p.at(id).calls.some(([what, [of]]) => what === "transition" && of === "left"),
+    turn = (width) => {
+      p.docs.width = width;
+      return left(text);
+    },
+    next = () => {
+      for (const then of due.splice(0)) then(p.cx);
+      return [left(text), eases(text)];
+    };
+  turn(1050);
+  assert.equal(eases("turn-back-bar"), false, "the arrow's own place follows the page's edge at once");
+  next();
+  t.mock.timers.tick(90 + 100);
+  const half = turn(1400);
+  assert.ok(half < 0 && half > alone - listed, "crossing back midway, it's where it had got to");
+  assert.equal(eases(text), false, "at once");
+  assert.deepEqual(next(), [half, true]);
+  assert.deepEqual(next(), [0, true], "and goes back from there");
+
+  t.mock.timers.tick(2000);
+  p.draw();
+  p.docs.show("home", p.cx);
+  p.docs.width = 1050;
+  p.draw();
+  p.docs.show(key, p.cx);
+  assert.equal(left(text), undefined, "back on it at another width, it's in its place");
 });
 
 test("a doc ends in the one the right arrow goes to, unless it still asks something or is the last", async () => {

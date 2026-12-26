@@ -328,6 +328,7 @@ export class Motion {
     this.cx = null;
     this.lists = new Map();
     this.asides = new Map();
+    this.shapes = new Map(); // By what moves as a page takes another shape (`reshaped`).
     this.icons = new Map();
     this.iconsDrawn = new Set();
     this.draws = 0;
@@ -622,6 +623,47 @@ export class Motion {
       was.now = now;
     }
     return was?.since !== undefined && Date.now() - was.since < SETTLES_MS ? ASIDE : null;
+  }
+
+  // What gets another place as the page takes another `shape`: how many px it still is from there, and how that goes, or null at rest.
+  // It's drawn once where it was, since Herdr moves only what had a policy the draw before, and then goes over. `at` is as for
+  // `aside`, and back after a draw without it, it's in its place too. `wait` ms are for what has to fade from there first.
+  // A shape that turns back while it still goes takes it from where it had got to: that draw has no `moves`, so it's there at once.
+  reshaped(id, place, shape, at, wait = 0) {
+    const was = this.shapes.get(id),
+      now = Date.now(),
+      goesOn = was?.at === at && was.drawn >= this.draws - 1;
+    if (goesOn && was.shape === shape) {
+      Object.assign(was, { place, drawn: this.draws });
+      if (!was.by) was.went ||= now; // Herdr starts it with this draw, which can be a while after it was asked for.
+      return now < was.until ? { by: was.by, moves: was.moves } : null;
+    }
+    const mid = goesOn && now < was.until,
+      along = mid && was.went ? Math.min(1, Math.max(0, now - was.went - was.wait) / ASIDE.duration) : mid ? 0 : 1,
+      by = goesOn && !still ? Math.round(was.place + was.from * (1 - eased(along)) - place) : 0,
+      its = { at, shape, place, drawn: this.draws, from: by, by, moves: null, wait, went: 0, until: 0 };
+    this.shapes.set(id, its);
+    if (!by) return null;
+    const moves = { ...ASIDE, delay: wait },
+      // Out of a draw only the timer's own `cx` works.
+      next = (then, cx = this.cx) =>
+        cx?.timer.after(NEXT, (cx) => {
+          if (this.shapes.get(id) !== its) return;
+          then(cx);
+          this.asks("a page in another shape", cx);
+        }),
+      go = () => (its.by = 0);
+    its.until = now + (mid ? NEXT : 0) + wait + SETTLES_MS;
+    if (mid)
+      next((cx) => {
+        its.moves = moves;
+        next(go, cx);
+      });
+    else {
+      its.moves = moves;
+      next(go);
+    }
+    return { by, moves: its.moves };
   }
 
   // Another draw for icons that are ready to turn, asked for once this one is finished: one that's cut off has its own

@@ -570,6 +570,7 @@ const TOP = 52,
 // headings, 20 for the list's asks (16 past three), 22 for sections, and 30 for a page's title, 24 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
 const OUTLINE_FROM = 3;
+const LEAVES = 90; // How long the text waits, in ms, for the list to fade from where it goes.
 const picturesIn = (blocks) => blocks.flatMap((block, index) => (block.kind === "image" ? [{ block, index }] : []));
 const pictured = new WeakMap(),
   picturesOf = (blocks) => {
@@ -2772,7 +2773,7 @@ export default class Docs extends View {
             floatCorner(t),
           ).when(turns.wide < TURN, (e) => e.w(turns.wide - 2 * FLOAT_PAD - 2)),
         ],
-        { left: back ? turns.back : turns.on, width: turns.wide },
+        { left: back ? turns.back : turns.on, width: turns.wide, shift: this.shift },
       ).on_hover(covers);
     };
     return [one(-1, around.back), one(1, around.on)];
@@ -9013,6 +9014,9 @@ export default class Docs extends View {
     this.newIn = newSections(doc.blocks, (i) => this.isNew(i)); // Once a draw, not for every piece.
     this.was = this.tinted === NOTHING ? undefined : marks(doc).was;
     this.marginLeft = left;
+    // As the list comes or goes the text has another place, and what floats at its foot goes along. The list fades from there first.
+    this.shift = this.motion.reshaped("text", left, outlined, `${doc.key}|${across.sections}`, outlined ? 0 : LEAVES);
+    const { shift } = this;
     this.noteRoom = noteRoom(left);
     this.seen.watch(this.tinted, () => this.changesInView(doc), cx);
     this.asks = this.answers.shown(doc);
@@ -9083,6 +9087,8 @@ export default class Docs extends View {
           .child(
             v_flex()
               .id(`scroll-${doc.key}`)
+              .when(Boolean(shift), (e) => e.relative().left(shift.by))
+              .when(Boolean(shift?.moves), (e) => e.transition("left", shift.moves))
               .size_full()
               .overflow_y_scroll()
               .track_scroll(this.scrolls.get(doc.key))
@@ -9168,6 +9174,7 @@ export default class Docs extends View {
     this.font = pageFont();
     this.drawn = true;
     this.listAway = null;
+    this.shift = null;
     this.contents = false;
     this.comments.look(doc, this.tight());
     // What a part of the doc is drawn by (`seated`), as nothing in it is marked here.
@@ -9302,6 +9309,7 @@ export default class Docs extends View {
       floatBar(t, `float-${doc.key}`, rows, {
         left,
         width: column,
+        shift: this.shift,
         put,
         bare,
         held: bare ? null : was, // Sending your answers takes Send away, and nothing moves back under your hand.
