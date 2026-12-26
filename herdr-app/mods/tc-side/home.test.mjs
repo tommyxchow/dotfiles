@@ -2279,21 +2279,39 @@ test("Home hears in the same look when a session asks you something in its chat,
   assert.equal(open(), 0);
 });
 
-test("whether you can go is told without a write, which draws every panel, and the sidebar's lists draw it at once", async () => {
+test("whether you can go is told without a write, which draws every panel, and wakes only a list that shows it", async () => {
   const { LEAVE } = await loadMod("../shared/leave.js"),
-    { side, tick } = await part("inbox", { files: { "board.md": "## Needs you\n" } });
+    { side, tick } = await part("inbox", {
+      files: { "board.md": "## Needs you\n" },
+      shared: { [LEAVE]: { fact: null, clear: false, stops: [] } }, // From the last run.
+    });
   side.inbox.forLeave = () => ({ fact: null, clear: true, stops: [{ name: "nav" }] });
   tick();
   assert.deepEqual(saidOf(LEAVE).stops, [{ name: "nav" }]);
-  assert.equal(host.state.shared[LEAVE], undefined);
+  assert.deepEqual(host.state.shared[LEAVE].stops, []);
 
   const { side: agents, cx } = await part("agents");
   let drawn = 0;
   await until(() => agents.sections.log.ready);
   cx.notify = () => drawn++;
-  tellKept(LEAVE, { fact: null, clear: true, stops: [] });
+  agents.render(cx);
+  drawn = 0;
+  side.inbox.forLeave = () => ({ fact: null, clear: false, stops: [{ name: "menu" }] });
+  tick();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(drawn, 1);
+  assert.deepEqual([saidOf(LEAVE).stops, drawn], [[{ name: "menu" }], 0], "no row of HQ's, so it isn't on it");
+
+  const withHq = await part("agents", {
+    terminals: [{ ...hq, status: "done", turn: 4 }],
+    agents: [{ address: "hq", status: "done", pane: "p1", tab: "t1", space: "s1", title: "", program: claude, seq: 1 }],
+  });
+  await until(() => withHq.side.sections.log.ready);
+  withHq.side.render(withHq.cx);
+  const uses = [withHq.side.motion.used, ...(withHq.side.motion.within?.values() ?? [])];
+  assert.ok(
+    uses.some((used) => used.has(LEAVE)),
+    "a list with HQ in it is woken for it",
+  );
 });
 
 test("HQ's row and Home say you can go from HQ's file, and stay while a session waits on an answer", async () => {

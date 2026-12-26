@@ -124,7 +124,9 @@ test("whether you can go takes the counts' place only while Home agrees and it's
       terminals,
       window: { platform: "windows" },
     });
-    return text(page.at("section-needs"));
+    const says = text(page.at("section-needs"));
+    assert.ok(page.it.views.views.get("needs").motion.used.has(LEAVE), "so it's drawn again as that changes");
+    return says;
   };
   assert.match(await line(CLEAR), /You can go\.Nav finishes alone, then this PC sleeps\./);
   assert.match(await line(CLEAR, { fact: null }), /1 agent working/);

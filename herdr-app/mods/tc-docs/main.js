@@ -177,7 +177,6 @@ import { ASKING, HOME_ANSWERS, NEEDS, TO_SEND, heardOf, homeData } from "./share
 import { SETTLED } from "./shared/asked-settled.js";
 import { CLOSED } from "./shared/one-box.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
-import { LEAVE } from "./shared/leave.js";
 import {
   isOpen,
   isSame,
@@ -1052,7 +1051,7 @@ export default class Docs extends View {
       if (doc && doc === this.doc() && goesTo(oneRead(() => this.nextUp(doc))) !== to) cx.notify();
     });
     hear(this, cx, [LOOKED], (cx) => this.here() === ACTIVITY && cx.notify());
-    hear(this, cx, [LEAVE, SETTLED], (cx) => this.here() === HOME && cx.notify());
+    hear(this, cx, [SETTLED], (cx) => this.here() === HOME && cx.notify());
     hear(this, cx, [STARTED], (cx) => {
       if (this.here() !== HOME) return;
       cx.notify();

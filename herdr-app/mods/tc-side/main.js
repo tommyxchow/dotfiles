@@ -250,7 +250,7 @@ export default class SheetSide extends View {
       });
       this.inbox = new Inbox(cx, persist, this.split, this.told);
       const home = new HomeShare(NEEDS, () => this.inbox.forHome(), { away: true }),
-        leave = new MarkShare(() => this.inbox.forLeave(), LEAVE, undefined, { keeps: true }),
+        leave = new MarkShare(() => this.inbox.forLeave(), LEAVE, undefined, { readers: true }), // HQ's row and Home's headline.
         yours = new MarkShare(() => this.inbox.forYou(), YOURS, undefined, { readers: true }),
         docs = new HomeShare(TO_SEND, () => this.inbox.forDocs(), { shown: docsShown, keeps: false, away: true });
       // `yours` first, since the others count by it.
@@ -334,7 +334,6 @@ export default class SheetSide extends View {
         if (button) cx.notify(button);
       };
       onList = this.onList = onView(cx);
-      hear(this, cx, [LEAVE], (cx) => asksFor("what you can leave to HQ", cx)); // On HQ's row.
       this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = redraw;
       this.rail = new Rail(this.split);
       this.rail.cards.redraw = redraw;
