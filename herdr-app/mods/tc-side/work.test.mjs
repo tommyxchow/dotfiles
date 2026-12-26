@@ -1360,11 +1360,49 @@ test("a request that came with a before and an after has both on the card, one o
     },
     wide = { width: 1280, height: 720 };
   known([wide, { width: 640, height: 640 }]);
+  const alone = () => findAll(row("shipped-picture"), (n) => n.kind === "image").map((n) => n.arg);
   assert.deepEqual(shows(), [false, true], "two of another shape can't lie over each other");
   known([wide, wide]);
   assert.deepEqual(shows(), [true, false]);
   const drawn = findAll(row("pair-shipped-pair|0"), (n) => n.kind === "image").map((n) => n.arg);
   assert.deepEqual(drawn.toSorted(), ["shipped-images/0.png", "shipped-images/1.png"]);
+});
+
+test("a before and an after that can't lie over each other never stand in for the result on the card", async (t) => {
+  atOne(t);
+  const noon = new Date().setHours(12, 0, 0, 0),
+    [after, before] = ["after", "before"].map((side) => `/home/me/docs/two/menu-${side}.png`),
+    { side, row, restOn, cx } = await sidebar({
+      home: "/home/me",
+      log: [shippedAt("s1", noon, "feat: one")],
+      wanted: [wantedAt(1, noon, "One", { links: [after, before] })],
+    }),
+    shows = (sizes) => {
+      const { known } = side.agents.shipped.pictures;
+      known.clear();
+      for (const [file, size] of sizes) known.set(file, { path: `images/${file.slice(18)}`, size, gone: !size });
+      side.agents.cards.hide(cx);
+      restOn("hq-shipped");
+      const one = row("shipped-picture");
+      return one ? findAll(one, (n) => n.kind === "image").map((n) => n.arg) : [];
+    },
+    wide = { width: 1280, height: 720 };
+  assert.deepEqual(
+    shows([
+      [after, wide],
+      [before, { width: 640, height: 640 }],
+    ]),
+    ["images/menu-after.png"],
+    "of another shape, its first picture stands there, as on Home",
+  );
+  assert.deepEqual(
+    shows([
+      [after, wide],
+      [before, null],
+    ]),
+    ["images/menu-after.png"],
+    "and with the before gone",
+  );
 });
 
 test("what went live since you last opened the card has a dot, and the first card ever has none", async (t) => {

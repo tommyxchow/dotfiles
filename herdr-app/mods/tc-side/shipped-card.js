@@ -157,7 +157,11 @@ export class WhatShipped {
       wants = mine
         .filter(pictureIn)
         .slice(0, MOST)
-        .flatMap((one) => sidesOf(one) ?? [pictureOf(one)]),
+        .flatMap((one) => {
+          const first = pictureOf(one),
+            sides = sidesOf(one) ?? [];
+          return [first, ...sides.filter(({ file }) => file !== first.file)];
+        }),
       key = [Math.floor(Date.now() / AGAIN_MS), ...wants.map(({ file, at }) => `${file} ${at}`)].join();
     if (key !== this.pictured) {
       this.pictured = key;
@@ -173,12 +177,15 @@ export class WhatShipped {
   // What the card has as it opens, which it keeps for as long as it's up.
   opened(t, log, nth) {
     const day = this.day(log),
+      pairIn = (one) => (this.pairOf(sidesOf(one), t) ? sidesOf(one) : null),
+      // The one it goes by: the before where both can be drawn, and else its first picture, as on Home.
+      leadsWith = (one) => pairIn(one)?.[0] ?? pictureOf(one),
       lead = day.mine.find((one) => pictureIn(one) && this.copyOf(leadsWith(one), t)) ?? null;
     return {
       ...cardOf(day, lead),
       places: day.places,
       picture: lead && leadsWith(lead),
-      sides: lead && sidesOf(lead),
+      sides: lead && pairIn(lead),
       since: this.look.nth === nth ? this.look.since : this.look.at,
     };
   }
@@ -199,9 +206,7 @@ export class WhatShipped {
 const pictureIn = ({ links }) => links.find((link) => PICTURE.test(link)),
   pictureOf = (one, link = pictureIn(one)) => ({ file: fileOf(link), at: one.at }),
   // Its before and its after, where it came with both.
-  sidesOf = (one) => beforeAfter(one.links)?.map((link) => pictureOf(one, link)) ?? null,
-  // The one it goes by, which with those is the before: no other of its pictures is read then.
-  leadsWith = (one) => sidesOf(one)?.[0] ?? pictureOf(one);
+  sidesOf = (one) => beforeAfter(one.links)?.map((link) => pictureOf(one, link)) ?? null;
 
 // `all` is for one that has every project's things, as the card has, whichever project the pages are on.
 const ON_HOME = { command: "tc-docs.page=home", all: true };
