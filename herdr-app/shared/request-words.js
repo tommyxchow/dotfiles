@@ -48,8 +48,9 @@ export class RequestWords extends PageWords {
   // `asks` are those whose buttons are in sight, as the page is drawn.
   look(asks, cx) {
     this.asks = asks;
-    this.shown.clear();
     const has = (number) => asks.some((ask) => ask.number === number);
+    // Those still in sight stay till they're drawn, which on the board is a moment later.
+    for (const number of this.shown.keys()) if (!has(number)) this.shown.delete(number);
     this.opened = has(this.last) ? this.last : (asks[0]?.number ?? null);
     this.drawn(cx);
   }

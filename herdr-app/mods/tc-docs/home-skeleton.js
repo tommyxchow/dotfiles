@@ -7,6 +7,7 @@ import { settings } from "herdr";
 import { dayOf } from "./shared/activity.js";
 import { ROW, TEXT, lookOf } from "./shared/look.js";
 import { ROWS, Wait, bar, block, fainter } from "./shared/skeleton.js";
+import { boardBars } from "./home-board.js";
 import { LINE_PAD, WORDS, heading, rows, section } from "./home-parts.js";
 import { ASK, LEAD, SECTION, SECTION_SHORT } from "./home-style.js";
 
@@ -144,6 +145,7 @@ const headed = (t, { px, rows: [top] }) => {
 const LATE = {
   needs: [null, headed], // Its headline is what it waits for.
   asked: ["Your requests", listOf(8)],
+  board: ["Your requests", boardBars],
   today: ["Today", dayOfDots],
   shipped: ["Shipped", listOf(LINE_PAD)],
   decided: ["You decided", listOf(6)],
@@ -189,9 +191,9 @@ export class HomeSkeleton {
   }
   // Each draw says first how the page lies, from `layoutOf`. `kept` is what it was in a pane like that, or else in the one nearest to it: { side, [name]: ... }, `side` for
   // how tall the side column is with every line cut to one.
-  lies({ main, side, short, tall, headline }) {
+  lies({ main, side, short, tall, headline, board = null }) {
     this.headline = headline;
-    const pane = [main, side, short, tall].join();
+    const pane = [main, side, short, tall, ...(board ? ["board"] : [])].join();
     if (pane === this.pane) return;
     this.tick();
     this.pane = pane;
