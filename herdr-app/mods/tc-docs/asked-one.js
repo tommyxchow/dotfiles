@@ -18,7 +18,7 @@ import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
 import { namedLines, namedPx } from "./shared/session-line.js";
 import { ROW, TEXT } from "./shared/look.js";
-import { inProject, projectOf } from "./shared/projects.js";
+import { here, inProject, projectOf } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 import {
   DID,
@@ -56,6 +56,11 @@ export const STANDS = new Map(
     "not-doing": { says: "Not doing", came: "turned down at" },
   }),
 );
+
+// What the ones that need you go under. The headline counts them with the cards under it, so by the cards they're what's left of its number, and
+// with none there they are all of it.
+export const needsName = (needs) =>
+  !needs?.stale && here(needs?.items ?? [], ({ project }) => project).length ? "Also needs you" : "Needs you";
 
 export const LINE = 20,
   BUTTONS_GAP = 8,

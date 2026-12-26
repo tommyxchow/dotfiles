@@ -32,6 +32,7 @@ import {
   isWritten,
   knownIn,
   atWorkIn,
+  needsName,
   oneOf,
   placeIn,
   sinceOf,
@@ -97,7 +98,7 @@ export class LastLook {
 // `hand` is what you opened or closed yourself (`ByHand`), and `firsts` how many each group that starts open shows.
 /** @type {{ id: string, name: string, mark: string | null, head?: string }[]} */
 export const GROUPS = [
-  { id: "needs-you", name: "Needs you", mark: "blocked", head: "blocked" },
+  { id: "needs-you", name: "Needs you", mark: "blocked", head: "blocked" }, // By `needsName`.
   // Finished and answered while you were away. They go under the closed ones once you've been away again.
   { id: "new", name: "New since you looked", mark: "done" },
   { id: "working", name: "Being worked on", mark: "working", head: "working" },
@@ -276,7 +277,9 @@ function drawn(whole, view, cx, rows = null) {
   const hang = { left: REACH, width: at.main, right: REACH }, // So one keeps its background's sides as it folds away.
     words = at.main - MARK - GAP,
     sessions = running(),
-    groups = askedIn([...asks, ...landedOf(view)], by, at.rows.asked, list.hand);
+    groups = askedIn([...asks, ...landedOf(view)], by, at.rows.asked, list.hand).map((group) =>
+      group.id === "needs-you" ? { ...group, name: needsName(view.needs) } : group,
+    );
   tidy(list, groups);
   list.sends = new Map();
   view.notes.look(
