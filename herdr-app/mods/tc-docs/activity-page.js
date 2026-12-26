@@ -62,7 +62,10 @@ import { divided, isNews, lineDay, look, newestOf, since } from "./shared/new-si
 import { quoted } from "./shared/notice.js";
 import { NO_FILL, foldArrow, lit, more } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
-import { dayWords, has, searchWords } from "./docs.js";
+import { dayWords } from "./search-docs.js";
+import { lineOf } from "./shared/found-line.js";
+import { withMarks, wrapMarked } from "./shared/found-marks.js";
+import { MOST_OF_THEM, Words, hasAll, isSlipped, look as search, spotsIn, typedIn } from "./shared/words.js";
 import { clock, count, daysAgo, longDay, momentTip } from "./shared/format.js";
 import { FoldField } from "./shared/fold-field.js";
 import { findKeys } from "./shared/shortcut.js";
@@ -85,7 +88,17 @@ import {
   wordsOn,
 } from "./shared/stories.js";
 import { dayRecap } from "./day-recap.js";
-import { EVENT_IN, UNDER, dayHeadline, placeHead, quietLine, storyEvents, storyKey, storyUnder } from "./story-rows.js";
+import {
+  EVENT_IN,
+  UNDER,
+  dayHeadline,
+  markFound,
+  placeHead,
+  quietLine,
+  storyEvents,
+  storyKey,
+  storyUnder,
+} from "./story-rows.js";
 import { keeps } from "./keeps.js";
 import { Calendar, VIEWS_PX, titleFits, isView } from "./activity-calendar.js";
 import { dateWords } from "./activity-dates.js";
@@ -114,7 +127,7 @@ const ENOUGH = 20, // How far into a draw it still measures more, as a row there
   MEASURED = 24; // Rows measured out of sight in one draw. They're drawn after they're picked, so the time that takes can't stop it.
 const BLOCK = 8,
   AHEAD = 0.25; // Rows to a view (`drawnIn`), and how much of a screen is drawn past each end of what shows.
-const BATCH = 200; // Entries a search goes through at once.
+const STEP_MS = 8; // How long the rows' words are read before Herdr gets a turn.
 // What a row says, a step under a doc's own text, as the list's rows have it.
 const ROW_TEXT = 14,
   LINE = 20;
@@ -130,38 +143,37 @@ const TIME = figuresPx("12:59pm", TEXT);
 
 // A row is an entry of the log or a story of a few, and only a story has decisions.
 const isStory = (row) => Boolean(row?.decisions);
-const texts = new WeakMap(); // A row -> all a search looks in, and the day that was, since "today" is in it.
-function textOf(row) {
-  const day = dayOf(Date.now()),
-    known = texts.get(row);
-  if (known?.day !== day)
-    texts.set(row, {
-      day,
-      text: [
-        row.title,
-        row.more,
-        row.last,
-        row.by,
-        row.repo,
-        (kindOf(row.kind) ?? DONE).says,
-        dayWords(row.at, Date.now()),
-        ...(row.links ?? []),
-        ...(row.asks ?? []).flatMap(({ title, more }) => [title, more]),
-        ...(row.decisions ?? []).flatMap(({ id, pick, says, over, why, note, title }) => [
-          id && `${id}${pick}`,
-          title,
-          says,
-          why,
-          note,
-          ...over.map((one) => one.says),
-        ]),
-      ]
-        .filter(Boolean)
-        .join("\n")
-        .toLowerCase(),
-    });
-  return texts.get(row).text;
-}
+// A row as the searches know it (shared/words.js). Its text is only what can be quoted.
+const wordsIn = (row, key) => ({
+  key,
+  title: row.title,
+  named: [
+    row.by,
+    row.repo,
+    (kindOf(row.kind) ?? DONE).says,
+    dayWords(row.at, Date.now()),
+    ...(row.decisions ?? []).map(({ id, pick }) => id && `${id}${pick}`),
+  ]
+    .filter(Boolean)
+    .join("\n"),
+  text: [
+    row.more,
+    row.last,
+    ...(row.links ?? []),
+    ...(row.asks ?? []).flatMap(({ title, more }) => [title, more]),
+    ...(row.decisions ?? []).flatMap(({ says, over, why, note, title }) => [
+      title,
+      says,
+      why,
+      note,
+      ...over.map((one) => one.says),
+    ]),
+  ]
+    .filter(Boolean)
+    .join("\n\n"), // Each is quoted by itself.
+  at: row.at,
+  item: row,
+});
 
 // What a story is made of, and which of those a row that's one thing by itself is.
 const inIt = ({ entries, decisions }) => [...entries, ...decisions],
@@ -226,6 +238,7 @@ export class ActivityPage {
       (said, cx) => this.tell(said, cx),
       "the page",
     );
+    this.words = new Words(); // Every row's, for the search (readWords).
     this.wasOpen = new Set(); // The stories that have been open, by their row.
     this.visit = null; // Where the line over what you've seen stands while the page is up (new-since.js).
     this.pointed = false; // Whether the pointer came onto the list and hasn't scrolled it since.
@@ -358,7 +371,8 @@ export class ActivityPage {
   }
   find(cx) {
     // The log has grown since the search on screen.
-    if (this.looked !== this.log.entries && searchWords(this.query).length) cx.spawn((cx) => this.look(cx));
+    if ((this.looked !== this.log.entries || this.lookedIn !== only()) && typedIn(this.query).length)
+      cx.spawn((cx) => this.look(cx));
     // Its session has closed again since the report on screen.
     const reading = this.reading && this.log.entries.find((one) => one.id === this.reading);
     if (reading) this.fetch(reading, cx);
@@ -485,8 +499,9 @@ export class ActivityPage {
   search(query, cx) {
     this.query = query;
     this.before = null;
-    if (searchWords(query).length) this.calendar.view = "day"; // What it finds is a list.
-    if (searchWords(query).length) cx.spawn((cx) => this.look(cx));
+    const isAsked = typedIn(query).length > 0;
+    if (isAsked) this.calendar.view = "day"; // What it finds is a list.
+    if (isAsked) cx.spawn((cx) => this.look(cx));
     else {
       this.hits = null;
       this.turn += 1;
@@ -506,41 +521,69 @@ export class ActivityPage {
     this.toTop = true;
     this.finder.open(cx);
   }
-  // Goes through the log a little at a time and never as the page draws, since it can be thousands
-  // long and Herdr stops a slow draw. What the last search found stays up until this one is done.
+  // The words of every row, read a little at a time and never as the page draws, since the log can be thousands long and Herdr stops a slow
+  // draw. Only what's new since the last time is read again. False once `isOver`.
+  async readWords(cx, isOver) {
+    const { single, stories } = this.told(),
+      day = dayOf(Date.now()); // "today" is among a row's words.
+    if (this.worded?.stories === stories && this.worded.day === day) return true;
+    const keys = new Set(),
+      { words } = this,
+      told = new Set(stories);
+    let began = Date.now();
+    for (const row of [...single, ...stories]) {
+      let key = `${told.has(row) ? "story" : "row"} ${row.id}`; // A decision by itself has the shape of a story too.
+      while (keys.has(key)) key += "+"; // An old line's id can be there twice.
+      keys.add(key);
+      for (const _step of words.adding(wordsIn(row, key))) {
+        if (Date.now() - began < STEP_MS) continue;
+        await cx.sleep(0);
+        if (isOver()) return false;
+        began = Date.now();
+      }
+      if (Date.now() - began < STEP_MS) continue;
+      await cx.sleep(0);
+      if (isOver()) return false;
+      began = Date.now();
+    }
+    words.keepOnly(keys);
+    this.worded = { stories, day };
+    return true;
+  }
+  // What the last search found stays up until this one is done.
   async look(cx) {
     const turn = (this.turn += 1),
-      words = searchWords(this.query),
-      inAll = (text) => words.every((word) => has(text, word));
+      { query } = this;
     if (this.log.days < KEEP_DAYS) {
       this.log.days = KEEP_DAYS;
       await this.log.load(cx);
     }
     if (this.turn !== turn) return;
     this.looked = this.log.entries;
-    // Those of `rows` that `fits`, or null once a newer search has started.
-    const among = async (rows, fits) => {
-      const some = [];
-      for (let i = 0; i < rows.length; i += BATCH) {
-        some.push(...rows.slice(i, i + BATCH).filter(fits));
-        await cx.sleep(0);
-        if (this.turn !== turn) return null;
-      }
-      return some;
-    };
-    const { single, stories } = this.told(),
-      things = await among(single, (row) => inAll(textOf(row)));
-    if (!things) return;
+    this.lookedIn = only();
+    if (!(await this.readWords(cx, () => this.turn !== turn))) return;
+    const { words } = this,
+      isHere = this.lookedIn && new Set(this.ours([...words.things.values()].map(({ item }) => item))),
+      said = search(
+        query,
+        [words],
+        isHere && {
+          among: { has: (key) => isHere.has(words.things.get(key).item) },
+          might: () => false,
+          has: () => false,
+        },
+      ),
+      all = said.by[0],
+      sure = all.filter((hit) => !isSlipped(hit)), // A list by day can't have the slips after the rest.
+      hits = new Map((sure.length ? sure : all).map(({ thing }) => [thing.item, thing]));
     // What you asked for is only a story's, with none of it on the things in it. One found by what it's called stands for those, unless that's
     // its session's name as well, and by any other of its words only where none of them was found.
-    const its = new Set(things.map(thingOf)),
-      isTitled = ({ asks, by }) => asks.some(({ title }) => inAll(title.toLowerCase())) && !inAll(by.toLowerCase()),
+    const isTale = (row) => hits.get(row).key.startsWith("story "),
+      things = [...hits.keys()].filter((row) => !isTale(row)),
+      its = new Set(things.map(thingOf)),
+      isTitled = ({ asks, by }) => asks.some(({ title }) => hasAll(title, said)) && !hasAll(by, said),
       hasAny = (one) => inIt(one).some((thing) => its.has(thing)),
-      tales = await among(
-        stories.filter((one) => one.asks.length && inIt(one).length),
-        (one) => isTitled(one) || (inAll(textOf(one)) && !hasAny(one)),
-      );
-    if (!tales) return;
+      tales = [...hits.keys()].filter((one) => isTale(one) && one.asks.length && (isTitled(one) || !hasAny(one)));
     const told = new Set(tales.flatMap(inIt)),
       newest = (a, b) => b.at - a.at,
       found = [...things, ...tales.filter((one) => !hasAny(one))].sort(newest);
@@ -548,10 +591,17 @@ export class ActivityPage {
     if (this.turn !== turn) return;
     // By its kind each thing is there by itself, as with no search.
     this.found = found;
+    this.said = { ...said, query, hits };
     this.hits = [...things.filter((row) => !told.has(thingOf(row))), ...tales].sort(newest);
     cx.notify();
   }
 
+  // What a search found of the row: where it is in some words, and the line that has it, for a row that shows none of it.
+  foundIn(row) {
+    const { said } = this,
+      thing = said.hits.get(row);
+    return { spotsOf: (text) => spotsIn(text, said), line: () => thing && lineOf(thing, said) };
+  }
   // Those of the lane or project shown.
   ours(entries) {
     return here(entries, projectIn);
@@ -1119,6 +1169,9 @@ export class ActivityPage {
               ),
           ),
         )
+        .when(searching && all.length > 0 && !this.said.isWhole, (el) =>
+          el.child(div().text_size(ROW_TEXT).line_height(`${LINE}px`).text_color(t.muted).child(pretty(MOST_OF_THEM))),
+        )
         .when(searching && this.before !== null, (el) =>
           el.child(
             h_flex().child(
@@ -1264,6 +1317,7 @@ export class ActivityPage {
           open = this.isOpen(row),
           whom = [whose(row, this.usual), Boolean(appOf(this.log.apps, row, this.live))], // Whether it has a line for them, and where that breaks.
           said = [
+            this.hits && this.said.query,
             heading,
             slim,
             ...whom,
@@ -1366,6 +1420,7 @@ export class ActivityPage {
           ? null
           : [
               key,
+              this.hits && this.said.query,
               row.kind,
               row.at,
               isStory(row) ? storyKey(row) : titleOf(row),
@@ -1560,19 +1615,27 @@ export class ActivityPage {
     return Boolean(this.opened) && (isStory(row) ? holds(row, this.opened) : row.id === this.opened);
   }
   row(t, { row, last, heading, slim }, layout, docs) {
-    if (!isStory(row)) return this.entry(t, row, last, layout, docs);
+    if (!isStory(row)) return this.entry(t, row, last, layout, docs, { found: row });
     const entry = alone(row);
     return this.entry(t, entry ?? row, last, layout, docs, {
       tale: entry ? null : row,
       brief: Boolean(entry),
       heading,
       slim,
+      found: row,
     });
   }
   // Its hover and its open fill reach past the column, so the text inside keeps the page's edge. `tale` is the story of a row that's one, `brief` is for one among them,
   // whose title leaves out how many more changes it has, `heading` the place it stands under, and `slim` one after the place's first, which is
-  // its title and its time until it's opened. Whose it is starts the line under the title, never a column of its own.
-  entry(t, entry, last, layout, docs, { tale = null, brief = false, heading = null, slim = false } = {}) {
+  // its title and its time until it's opened. `found` is what a search has it as. Whose it is starts the line under the title, never a column of its own.
+  entry(
+    t,
+    entry,
+    last,
+    layout,
+    docs,
+    { tale = null, brief = false, heading = null, slim = false, found = entry } = {},
+  ) {
     const { column, tight } = layout,
       open = this.isOpen(entry),
       name = whose(entry, this.usual),
@@ -1601,7 +1664,7 @@ export class ActivityPage {
             .when(Boolean(hidden) || textPx(name, TEXT) > nameMax, (el) =>
               el.map(tipOn(t, `${id}-by`, hidden ? { title: name, under: hidden } : name, { within: id })),
             )
-            .child(name),
+            .child(marks?.line(name, nameMax) ?? name),
         ); // Cut in the middle, since names from one job start alike.
     const moment = momentTip(entry.at); // One with no session has no name to say its project on.
     const time = () =>
@@ -1620,6 +1683,9 @@ export class ActivityPage {
               ? shippedAs({ title: titleOf(entry) })
               : titleOf(entry),
       );
+    const searched = this.hits && !open ? this.foundIn(found) : null,
+      spots = searched?.spotsOf(said) ?? [],
+      marks = searched ? markFound(t, searched.spotsOf) : undefined;
     // What the title has, past the time. The button's room is kept while it's closed, and it never turns
     // bold, so its lines break at the same words as it opens.
     const titlePx = column - text - (tight ? 0 : TIME + GAP);
@@ -1636,7 +1702,9 @@ export class ActivityPage {
                 width: titlePx,
                 size: ROW_TEXT,
               })
-            : said,
+            : spots.length
+              ? wrapMarked(t, said, spots)
+              : said,
         );
     const row = lit(t, id, h_flex(), { color: open ? NO_FILL : t.hover, press: t.selected })
       .w(column + 2 * PAD)
@@ -1679,7 +1747,7 @@ export class ActivityPage {
     const who = name
         ? { el: by(), px: iconPx(icon.length ? app : null) + Math.min(textPx(name, TEXT), nameMax) }
         : null,
-      closed = tale && !open ? { heading, room, slim } : null,
+      closed = tale && !open ? { heading, room, slim, marks } : null,
       lines = tight
         ? [
             h_flex()
@@ -1692,6 +1760,15 @@ export class ActivityPage {
         : closed
           ? storyUnder(t, tale, { ...closed, who: slim ? null : who })
           : quietLine(t, slim && !open ? null : who, "", room);
+    const why = searched && !spots.length && !marks.any && searched.line();
+    if (why)
+      lines.push(
+        withMarks(t, why.says, why.spots, { size: TEXT, room })
+          .h(LINE)
+          .line_height(`${LINE}px`)
+          .text_size(TEXT)
+          .text_color(t.muted),
+      );
     if (lines.length)
       row
         .flex_wrap()

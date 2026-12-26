@@ -560,7 +560,7 @@ test("search looks in every day kept, at the title, the story, the name, the kin
   const real = Date.now;
   Date.now = () => real() + 86400_000;
   try {
-    assert.deepEqual(await type("decided yesterday"), [], "a page left open past midnight");
+    assert.deepEqual(await type("yesterday"), [], "a page left open past midnight");
   } finally {
     Date.now = real;
   }
@@ -1469,8 +1469,56 @@ test("a quiet day has no summary and no places, and search finds what was asked 
   const [first, ...others] = await type("inbox");
   assert.match(first, story, "also where one thing in it says the same");
   assert.deepEqual(others, [], "which isn't listed beside it");
-  assert.match((await type("a")).join("\n"), /^Each question has.*\nA doc shows 0/, "in the order of time");
+  assert.match((await type("answer shows")).join("\n"), /^Each question has.*\nA doc shows 0/, "in the order of time");
   assert.equal((await type("in-0")).length, 2, "whose name it is finds each thing they did, as before");
+});
+
+test("search finds any form of a word and a slip, marks it, and says the line that has it", async () => {
+  const page = await open([
+    {
+      id: "a",
+      by: "tax",
+      title: "Invoices add the tax",
+      more: "A total was off by a cent.\nThe rounding held.",
+      days: 3,
+    },
+    { id: "b", by: "nav", title: "The menu closes by itself", days: 2 },
+    { id: "c", by: "nav", title: "An invoice can be sent twice", days: 1 },
+  ]);
+  page.docs.showPage("activity", page.cx);
+  const { activity } = page.docs,
+    list = () => page.at("activity-list");
+  const type = async (words) => {
+    activity.box.set_value(words);
+    activity.box.listeners.change({}, page.cx);
+    await settle();
+    return activity.listed().all.map(({ id }) => id);
+  };
+  const marked = () => findAll(list(), (n) => style(n, "rounded") === 4 && style(n, "bg") && text(n)).map(text);
+  assert.deepEqual(await type("invoicing"), ["c", "a"]);
+  assert.deepEqual(marked(), ["invoice", "Invoices"]);
+  assert.deepEqual(await type("invocie"), ["c", "a"], "a slip");
+  assert.deepEqual(await type("rounded"), ["a"]);
+  assert.match(text(list()), /The rounding held\./);
+  assert.deepEqual(marked(), ["rounding"]);
+  assert.doesNotMatch(text(list()), /Nothing has all/);
+  assert.deepEqual(await type("rounding menus zeppelin"), ["b", "a"]);
+  assert.match(text(list()), /Nothing has all of these words\. These have the most of them\./);
+});
+
+test("search finds what you asked that was only answered, by its words and by the answer", async () => {
+  const its = { kind: undefined, ask: "answered", asked: noon(1).toISOString() },
+    page = await open([
+      { ...its, id: "ask-1", by: "tea", title: "Can oat milk be frozen?", more: "Yes, for six months." },
+      { ...its, id: "ask-2", by: "keys", minutes: 2, title: "Which key opens the search?", more: "Ctrl+K." },
+    ]);
+  page.docs.showPage("activity", page.cx);
+  for (const words of ["milks", "month"]) {
+    page.docs.activity.box.set_value(words);
+    page.docs.activity.box.listeners.change({}, page.cx);
+    await settle();
+    assert.match(lines(page).slice(1).join("\n"), /^Can oat milk be frozen\?[^\n]*$/, words);
+  }
 });
 
 // Activity on a computer that takes `r` ms for each row, where a draw past 50ms is stopped, as Herdr does it.
