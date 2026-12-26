@@ -4,7 +4,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { run, shared } from "herdr";
+import { run } from "herdr";
 import { toldKept } from "./shared/tell.js";
 import { SECTION_ICONS } from "./section-icons.js";
 import { GAP, HEADING_BOTTOM, HEADING_TOP, LINE_PX, SECTION_END, headRoom, heading, line } from "./parts.js";
@@ -20,6 +20,7 @@ import { WAVED, WAVE_OFF, trade } from "./shared/row-end.js";
 import { tipOn } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { UNDO_MS } from "./shared/undo-time.js";
+import { shared } from "./shared/one-read.js";
 
 const TITLE = "Reads",
   SAYS = "Docs worth a read when nothing waits on you",

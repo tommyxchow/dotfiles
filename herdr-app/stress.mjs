@@ -24,7 +24,7 @@
 // to what it asks for as it starts.
 //
 // `--talk` takes about a minute: twelve sessions at work say how full they are and what they do, as real ones do all day, and it fails when one
-// such change has our panels draw for too long. It's for a change to what a panel reads of the sessions, or to how it's told of them.
+// such change, or a note one panel writes for others, has our panels draw for too long. It's for a change to what a panel reads of the sessions, or to how it's told of them.
 //
 // A size is how many times my real one: 1 is 3 spaces, 12 agents in two projects, 300 docs, 560 asks and 18 questions (December 2026).
 // `--keep` leaves the window open and prints how to close it.
@@ -1559,6 +1559,8 @@ export function waitsOf([{ waits: from }, { waits: to }]) {
 const TALK_MS = 8000,
   EVERY_MS = 400,
   A_CHANGE_MS = 25,
+  A_NOTE = "a note that no panel shows", // Herdr itself has every panel draw for it, up to 0.1.21, which took 30ms on 12/25/2026 and 55 before.
+  A_NOTE_MS = 45,
   // What a change may leave in memory. The engine frees what nothing holds at once, but not things that hold each other, like a function
   // made in a draw that calls itself: those stay until it clears, which stands the window still for 50ms or more. On 12/25 a draw left all it
   // had read of every session that way, and the engine cleared twice a minute.
@@ -1566,7 +1568,7 @@ const TALK_MS = 8000,
 async function talk({ app, steps }, results) {
   const hc = coreOf(dirname(app)),
     { terminals } = JSON.parse(await hc("ls", "--json"));
-  const whileThey = async (name, says) => {
+  const whileThey = async (name, says, does = { what: "rest" }) => {
     let over = false,
       times = 0;
     const saying = async () => {
@@ -1578,13 +1580,13 @@ async function talk({ app, steps }, results) {
     await steps([{ name, what: "left" }]);
     // Together, or one that fails while the other goes on would end this with the window still open.
     const [[step]] = await Promise.all([
-      steps([{ name, what: "rest", wait: TALK_MS, whole: true, atOnce: true }]).finally(() => {
+      steps([{ name, ...does, wait: TALK_MS, whole: true, atOnce: true }]).finally(() => {
         over = true;
       }),
       saying(),
     ]);
     const [{ left }] = await steps([{ name, what: "left", args: ["last"] }]);
-    results.push({ ...step, times, left: step.clears.length ? null : left });
+    results.push({ ...step, times: step.notes ?? times, left: step.clears.length ? null : left });
   };
   await steps([{ name: "Settling", what: "rest", wait: 4000, whole: true }]);
   await whileThey("how full a session is", (i) =>
@@ -1598,6 +1600,8 @@ async function talk({ app, steps }, results) {
   await steps([{ name: "Settling", what: "rest", wait: 3000, whole: true }]);
   await whileThey("what a session does", () => {});
   await hc("kill", one.address); // Or it would go on in the next one's time.
+  await steps([{ name: "Settling", what: "rest", wait: 3000, whole: true }]);
+  await whileThey(A_NOTE, () => {}, { what: "notes", args: [EVERY_MS] });
 }
 // The better of two runs, for how long the panels drew and for what they left, each by itself.
 export const leastOf = (a, b) => {
@@ -1611,14 +1615,15 @@ export function talkOf({ name, drawing, times, panels = {}, left = null }, main)
   // The row of docs draws for each, so a run in which nothing did has measured nothing.
   const each = drawing / times,
     theirs = main && main.drawing / main.times,
-    much = !(each > 0 && each <= A_CHANGE_MS),
+    limit = name === A_NOTE ? A_NOTE_MS : A_CHANGE_MS,
+    much = !(each > 0 && each <= limit),
     // Null where the engine cleared meanwhile.
     kbOf = (one) => (typeof one?.left === "number" && one.times ? one.left / one.times / 1024 : null),
     leaves = kbOf({ left, times }),
     theirKb = kbOf(main),
     piles = leaves > A_CHANGE_KB,
     over =
-      (much && !(each > 0 && theirs > A_CHANGE_MS && each <= theirs * DIFFERS)) ||
+      (much && !(each > 0 && theirs > limit && each <= theirs * DIFFERS)) ||
       (piles && !(theirKb > A_CHANGE_KB && leaves <= theirKb * DIFFERS)),
     asMain = !over && (much || piles),
     most = Object.entries(panels)
@@ -1628,7 +1633,7 @@ export function talkOf({ name, drawing, times, panels = {}, left = null }, main)
   return {
     over,
     asMain,
-    says: `${over ? "OVER" : asMain ? "main" : "ok  "}  a change to ${name} has our panels draw for ${each.toFixed(1)}ms (at most ${A_CHANGE_MS})${leaves === null ? "" : ` and leaves ${Math.round(leaves)} KB in memory until the engine clears (at most ${A_CHANGE_KB})`}; ${most.length ? `most went to ${most.join(", ")}` : "none of them drew, so this says nothing: run it again"}${main ? `; main's: ${theirs.toFixed(1)}ms${theirKb === null ? "" : `, ${Math.round(theirKb)} KB`}` : ""}`,
+    says: `${over ? "OVER" : asMain ? "main" : "ok  "}  a change to ${name} has our panels draw for ${each.toFixed(1)}ms (at most ${limit})${leaves === null ? "" : ` and leaves ${Math.round(leaves)} KB in memory until the engine clears (at most ${A_CHANGE_KB})`}; ${most.length ? `most went to ${most.join(", ")}` : "none of them drew, so this says nothing: run it again"}${main ? `; main's: ${theirs.toFixed(1)}ms${theirKb === null ? "" : `, ${Math.round(theirKb)} KB`}` : ""}`,
   };
 }
 

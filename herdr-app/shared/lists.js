@@ -14,6 +14,7 @@
 
 import { checking, terminals as own } from "herdr";
 import { hasHelp, onlyWaits } from "./jobs.js";
+import { sliding } from "./quiet.js";
 import { counts } from "./stalls.js";
 
 // `lender` is { list, at, by, facts } of the row that keeps it now, or of whoever does in its place, and `ears` who to wake, held weakly, since Herdr never says that a panel is
@@ -189,6 +190,7 @@ export function lend(motion, cx) {
   motion.lends = isRow = true;
   look();
   cx.timer.every(BEAT_MS, () => look());
+  cx.timer.every(PASS_MS, () => pass());
 }
 // Herdr refuses a redraw asked for in a draw, and what's woken here asks from a task of its own.
 // What's new is told before it's kept, since Herdr can cut a draw off in here, and the next look then finds it again. `used` is that of the
@@ -221,6 +223,10 @@ export function follow(motion, cx) {
   if (checking()) return;
   const { own: row } = motion;
   if (motion.lends) return void cx.timer?.after(0, () => look()); // Herdr draws this one at each change.
+  motion.took = motion.spent;
+  motion.forNews = within(motion.newsAt, SOON_MS);
+  motion.newsAt = null;
+  drewNow(motion);
   if (!row) return hearing(motion, cx);
   let top = row.list?.motion;
   while (top?.own) top = top.own.list?.motion;
@@ -228,18 +234,107 @@ export function follow(motion, cx) {
   if (!motion.used.size) top.within?.delete(row);
   else (top.within ??= new Map()).set(row, motion.used);
 }
+
+// ---- one panel a frame
+
+// Panels woken by the same news draw one after another: one alone takes about 45ms with what Herdr does for it, two in the same frame 63 and
+// six 70 (2026-12-25), in which nothing you press or type shows. The one you're using draws by itself, and the rest after it. Small ones
+// share a frame, going by their last draw, since each frame costs Herdr about 20ms. One that draws at every frame holds the others up for
+// a while only, and so does a page that slides.
+// They wait in a line that the row's timer goes through (`lend`), and none waits by itself: what runs when a view is woken is in the turn of
+// the panel that woke it, so a sleep there ends with that one, and never comes back once it has closed.
+export const APART_MS = 60;
+const PASS_MS = 30,
+  LONGEST_WAIT_MS = 400,
+  LONGEST_SLIDE_MS = 1000,
+  A_FRAME_MS = 12,
+  SOON_MS = 250, // A draw later than this after news asked for it is of a panel that's back, or for something else.
+  STOPPED_MS = 500; // With no pass for this long there's no row, or one from before this, and everyone draws at once.
+const within = (from, ms) => {
+  const since = Date.now() - (from ?? 0);
+  return since >= 0 && since < ms;
+};
+// By what the draw used, which no other view has and which holds nothing in memory.
+const drewNow = (motion) => Object.assign(all, { drewAt: Date.now(), drewBy: motion.used });
+const takesTurn = (motion) => {
+  all.takes = motion.took ?? Infinity;
+  drewNow(motion);
+};
+function lineUp(ear) {
+  const line = (all.line ??= new Map());
+  if (!within(all.passedAt, STOPPED_MS) || ear.isUnseen()) return ear.goes();
+  if (!line.size && !sliding() && !within(all.drewAt, APART_MS)) {
+    takesTurn(ear.motion);
+    return ear.goes();
+  }
+  if (!line.has(ear)) line.set(ear, Date.now());
+}
+function pass() {
+  all.passedAt = Date.now();
+  const { line } = all;
+  if (!line?.size) return void (all.slidesFrom = null);
+  if (sliding() && within((all.slidesFrom ??= Date.now()), LONGEST_SLIDE_MS)) {
+    for (const ear of line.keys()) line.set(ear, Date.now()); // From then on they wait as long as ever.
+    return;
+  }
+  all.slidesFrom = null;
+  let isFirst = true;
+  for (const [ear, from] of line) {
+    // One that has drawn by now, as each does at a write up to Herdr 0.1.21, has it already.
+    if (!ear.waits() || ear.isUnseen()) {
+      line.delete(ear);
+      ear.goes();
+      continue;
+    }
+    if (isFirst) {
+      const isLate = !within(from, LONGEST_WAIT_MS) && !within(all.wokeAt, APART_MS);
+      if (within(all.drewAt, APART_MS) && all.drewBy !== ear.motion.used && !isLate) continue;
+      takesTurn(ear.motion);
+      all.wokeAt = Date.now();
+      isFirst = false;
+    } else {
+      if (!(all.takes + (ear.motion.took ?? Infinity) <= A_FRAME_MS)) continue;
+      all.takes += ear.motion.took;
+    }
+    line.delete(ear);
+    ear.goes();
+  }
+}
+// The same for a view that looks for news on a timer of its own: whether it may draw at this look, or at a later one.
+export function hasRoom(motion) {
+  motion.waitsSince ??= Date.now();
+  if (within(all.drewAt, APART_MS) && all.drewBy !== motion.used && within(motion.waitsSince, LONGEST_WAIT_MS))
+    return false;
+  motion.waitsSince = null;
+  motion.newsAt = Date.now();
+  takesTurn(motion);
+  return true;
+}
 function hearing(motion, cx) {
   if (motion.ear || !cx?.spawn || !cx.timer?.every || !(motion.used.size || motion.within?.size)) return;
   let wake = null,
-    lateAt = null;
-  const heard = new Set(),
+    lateAt = null,
+    asked = null; // What the last draw had used as the next one was asked for.
+  const heard = new Map(), // With what the last draw then had used: a later draw had the news already.
     drawing = new Set(), // What's heard in this view's own draw, which has it already. Its rows may not.
+    // Those the last draw didn't have. One that Herdr cut off had none of them.
+    late = () => [...heard].filter(([, used]) => used === motion.used || motion.whole === false).map(([one]) => one),
+    rows = () => [...(motion.within?.values() ?? [])],
     ear = {
+      motion,
+      goes: () => wake?.(),
+      // Asked to draw and never did, as in a tab behind another or once it's closed. It's asked again, for when it's back, and holds nobody up.
+      isUnseen: () => asked === motion.used,
+      waits: () => {
+        const news = new Set([...heard.keys(), ...drawing]);
+        return meets(motion.used, new Set(late())) || rows().some((used) => meets(used, news));
+      },
       hears(news, used) {
-        if (!meets(motion.used, news) && ![...(motion.within?.values() ?? [])].some((used) => meets(used, news)))
-          return;
-        for (const one of news) (used && used === motion.used ? drawing : heard).add(one);
-        wake?.();
+        if (!meets(motion.used, news) && !rows().some((used) => meets(used, news))) return;
+        for (const one of news)
+          if (used && used === motion.used) drawing.add(one);
+          else heard.set(one, motion.used);
+        lineUp(ear);
       },
     };
   motion.ear = ear; // It lives as long as its view does.
@@ -249,8 +344,8 @@ function hearing(motion, cx) {
   async function listens(cx) {
     for (;;) {
       if (!heard.size && !drawing.size) await new Promise((go) => (wake = go));
-      const news = new Set([...heard, ...drawing]),
-        asks = meets(motion.used, heard),
+      const news = new Set([...heard.keys(), ...drawing]),
+        asks = meets(motion.used, new Set(late())),
         whole = asks || meets(motion.used, drawing);
       heard.clear();
       drawing.clear();
@@ -259,6 +354,9 @@ function hearing(motion, cx) {
           whose = facts.every((name) => name.startsWith("tc.")) ? "" : "the sessions' ";
         counts(`woken by ${whose}${[...new Set(facts)].sort().join(", ")}: ${motion.panel ?? "a panel"}`);
         motion.byLists = whose ? "a session" : "a note";
+        // A press can have written a note, and what it changes moves together.
+        motion.newsAt = whose ? Date.now() : null;
+        asked = motion.used;
         cx.notify();
       }
       for (const [row, used] of [...(motion.within ?? [])]) {
@@ -276,6 +374,11 @@ function hearing(motion, cx) {
   // Without the row this one reads for all of them, which has Herdr draw it from then on.
   cx.timer.every(LOST_MS / 2, (cx) => {
     const { lender } = all;
+    if (!within(all.passedAt, STOPPED_MS)) {
+      const left = [...(all.line?.keys() ?? [])];
+      all.line?.clear();
+      for (const ear of left) ear.goes();
+    }
     if (isInItsPlace()) return look();
     if (!lender) return;
     const late = Date.now() - lender.at >= LOST_MS;

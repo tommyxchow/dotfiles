@@ -2,7 +2,7 @@
 // once, from what's known here already. What isn't, like a web page's title, has `looks`, which asks for it once you rest on it
 // (link-looks.js), and the link's own address stands there till then, or for good.
 
-import { home, shared } from "herdr";
+import { home } from "herdr";
 import { DOC_LIST, NEEDS_DOCS } from "./docs-page.js";
 import { clock, day, daysAgo } from "./format.js";
 import { textPx, wordLines } from "./lines.js";
@@ -17,6 +17,7 @@ import { plain, resolvePath, sectionOf } from "./markdown.js";
 import { told, toldKept } from "./tell.js";
 import { LINE } from "./tip-face.js";
 import { bare } from "./titles.js";
+import { shared } from "./one-read.js";
 
 const ROOM = LINE - ICON - 6; // What a line has beside the icon.
 const oneLine = (words, room = ROOM) => wordLines(words, TEXT, room, 1)[0] ?? "";

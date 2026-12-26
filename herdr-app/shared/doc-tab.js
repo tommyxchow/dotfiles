@@ -1,10 +1,10 @@
 // Which doc a tab with Docs in it is about, for its name and mark in the row of tabs (tab.js) and for the page, which turns
 // to that doc when the tab is opened again. Both ask here, so a press always lands on the doc the tab names.
 
-import { shared } from "herdr";
 import { keepLater, tellKept, toldKept, wake } from "./tell.js";
 import { DOC_LIST, NEEDS_DOCS, asksStill } from "./docs-page.js";
 import { isFor, kept, request, stillThere } from "./pages.js";
+import { shared } from "./one-read.js";
 
 // A page's pane -> { path, title, away, left }: the doc in it, with neither on the list of docs, whether its tab is behind
 // another one, and the docs you went on from there while they asked, each with when it had asked.

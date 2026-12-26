@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { host, loadMod } from "../test/fake-host.mjs";
 
 // A mod's own copy of the file, over state that counts how often it's copied out.
@@ -167,6 +168,8 @@ test("a copy of what's shared serves every panel until that is written, or for h
       inDraw(() => assert.equal(read("tc.a").n, all["tc.a"].n));
     }
   };
+  looks(); // Each panel's first asks Herdr itself.
+  one.write("tc.a", { n: 2 });
   assert.equal(times(looks), 1);
   // A write of it anywhere, and the next look has it, also in the middle of a stretch. One of something else is nothing to it.
   other.write("tc.a", { n: 3 });
@@ -202,4 +205,70 @@ test("a copy of what's shared serves every panel until that is written, or for h
   one.read("layout");
   all.layout = "wide";
   assert.equal(one.read("layout"), "wide");
+});
+
+test("a write draws each view whose last draw, or a row's in it, read that note, unless Herdr drew it meanwhile", async () => {
+  host.reset({ shared: { "tc.a": 1, "tc.b": 1, "tc.c": 1 } });
+  const { inDraw, read, readSteady, setShared, shared } = await loadMod("../shared/one-read.js"),
+    { follow } = await loadMod("../shared/lists.js"),
+    drawn = [];
+  const view = (name) => {
+    const motion = { used: new Set(), own: null },
+      cx = {
+        notify: (row = name) => drawn.push(row),
+        spawn: (task) => task(cx),
+        timer: { every() {}, after: (_ms, run) => run(cx) },
+      };
+    const draw = (of, reads) => {
+      of.used = new Set();
+      inDraw(reads, of.used);
+      follow(of, cx);
+    };
+    return { motion, draw: (reads) => draw(motion, reads), row: (id, reads) => draw(held(motion, id), reads) };
+  };
+  const rows = []; // They're held only by their list, as a view is by Herdr.
+  const held = (motion, id) => rows[rows.push({ used: new Set(), own: { entity: id, list: { motion } } }) - 1];
+  const inbox = view("inbox"),
+    root = view("root");
+  inbox.draw(() => [read("tc.a"), readSteady("tc.b"), shared("layout")]);
+  inbox.row("a row", () => shared("tc.c"));
+  root.draw(() => [read("tc.a"), read("tc.c")]);
+  const news = async (key, value = Math.random()) => {
+    setShared(key, value);
+    await new Promise((resolve) => setImmediate(resolve));
+    return drawn.splice(0);
+  };
+  assert.deepEqual(await news("tc.none"), [], "nobody shows it");
+  assert.deepEqual(
+    await news("tc.a"),
+    ["inbox", "root"],
+    "a panel whose copy came from another's too, which Herdr's next version knows nothing of",
+  );
+  assert.deepEqual(await news("tc.b"), ["inbox"]);
+  assert.deepEqual(await news("layout"), ["inbox"]);
+  assert.deepEqual(await news("tc.c"), ["a row", "root"], "a row that read it is drawn alone");
+  inbox.draw(() => read("tc.b"));
+  assert.deepEqual(await news("tc.a"), ["root"], "by its last draw");
+});
+
+// Which a view inside another would never hear of (`shared` in one-read.js).
+test("nothing the Inbox and Spaces draw from takes a note straight from Herdr", () => {
+  const root = new URL("../", import.meta.url),
+    seen = new Set(),
+    straight = [];
+  const look = (path) => {
+    if (seen.has(path)) return;
+    seen.add(path);
+    const code = readFileSync(new URL(path, root), "utf8"),
+      [, names = ""] = /import \{([^}]*)\} from "herdr";/.exec(code) ?? [];
+    if (names.split(",").some((name) => /^\s*shared\b/.test(name)) && path !== "shared/one-read.js")
+      straight.push(path);
+    for (const [, from] of code.matchAll(/from "(\.[^"]+\.js)"/g))
+      look(
+        from.startsWith("./shared/") ? from.slice(2) : new URL(from, new URL(path, root)).href.slice(root.href.length),
+      );
+  };
+  for (const list of ["inbox", "spaces"]) look(`mods/tc-side/${list}.js`);
+  assert.ok(seen.size > 100, `${seen.size} files`);
+  assert.deepEqual(straight, []);
 });

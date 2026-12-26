@@ -8,13 +8,13 @@
 // What you typed along with it goes in the same message. "Not now" and "Not needed" tell nobody anything, unless you typed something with them
 // (request-notes.js), which goes the same way. When your words can't go yet a notice says so, once, since you may count on them being read.
 
-import { notify, shared } from "herdr";
+import { notify } from "herdr";
 
 import { deliver, hasArrived, SAID_MS } from "./shared/deliver.js";
 import { reads, takeOver } from "./shared/carry-on.js";
 import { called, isHq } from "./shared/hq.js";
 import { terminals } from "./shared/lists.js";
-import { read, write } from "./shared/one-read.js";
+import { read, shared, write } from "./shared/one-read.js";
 import { checkIt, isChecked, noteOn } from "./shared/request-do.js";
 import { begins, isOver, notesOut, openOn } from "./shared/request-notes.js";
 import { sessionsByName } from "./picks.js";

@@ -2,7 +2,7 @@
 // or one an agent saved (saved-picture.js). It's the picture view of Docs (tc-docs, `part: "picture"`), and closing it leaves everything as it was.
 // Every copy of the sidebar and of Docs shares which one is up: `of` is the question's id or the file, and `unsent` whether a comment on it waits.
 
-import { closeOverlay, focused, layout, openOverlay, run, settings, shared } from "herdr";
+import { closeOverlay, focused, layout, openOverlay, run, settings } from "herdr";
 import { apart } from "./gaps.js";
 import { FRAME } from "./folded.js";
 import { request, shownPage } from "./pages.js";

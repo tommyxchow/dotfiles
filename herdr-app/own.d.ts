@@ -142,6 +142,11 @@ declare module "herdr" {
     says?: string;
   }
   export function shared<Key extends keyof Kept>(key: Key): Kept[Key] | null;
+  // The same as one-read.js gives it, with the way Herdr itself has it for any other key.
+  export type Shared = {
+    <Key extends keyof Kept>(key: Key): Kept[Key] | null;
+    (key: string): unknown;
+  };
   // Set where `shared` hands out the value itself and no copy of it (one-read.js).
   export namespace shared {
     let isItself: boolean | undefined;

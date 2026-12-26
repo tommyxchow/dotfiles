@@ -101,6 +101,8 @@ test("what sessions say fails when each change has the panels draw for too long,
   assert.equal(over(100, 20), false);
   assert.equal(over(1160, 20), true);
   for (const times of [0, 20]) assert.equal(over(0, times), true, "nothing drew, so nothing was measured");
+  const note = (each) => talkOf({ name: "a note that no panel shows", drawing: each * 20, times: 20 }).over;
+  assert.deepEqual([note(30), note(55)], [false, true], "Herdr has every panel draw for that one");
   const beside = (mine, main) => talkOf({ name: "it", drawing: mine, times: 20 }, { drawing: main, times: 20 });
   assert.match(beside(760, 700).says, /^main .*38.0ms.*main's: 35.0ms/, "a full PC, not the change");
   assert.equal(beside(760, 700).over, false);

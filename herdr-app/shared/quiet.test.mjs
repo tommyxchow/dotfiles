@@ -17,3 +17,12 @@ test("what can wait does so until the slide is over, and a second slide only mak
   hush(0);
   assert.equal(hushed(), 0);
 });
+
+test("each mod waits for its own slides, and what's for every panel waits for anyone's", async () => {
+  const { loadMod } = await import("../test/fake-host.mjs"),
+    [docs, tabs] = [await loadMod("../shared/quiet.js"), await loadMod("../shared/quiet.js")];
+  docs.hush(300);
+  assert.deepEqual([docs.hushed() > 0, tabs.hushed(), tabs.sliding()], [true, 0, true]);
+  docs.hush(0);
+  assert.equal(tabs.sliding(), false);
+});

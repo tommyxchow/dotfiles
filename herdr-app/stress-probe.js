@@ -2,6 +2,7 @@
 // page). It hears of the steps by a file, does each as a press would, and writes what it took.
 
 import { appHome, checking, readTextFile, run, setShared, writeTextFile } from "herdr";
+import { setShared as leave } from "./shared/one-read.js";
 import { ACTS, KEYS } from "./stress-acts.js";
 
 // One for the whole window: every mod's draws, the programs they start, and the gaps between the beats of a quick timer, which
@@ -174,6 +175,10 @@ export function probe(view, cx, mod) {
     const at = JSON.stringify(globalThis.window?.mouse_position?.() ?? null);
     if (at !== all.pointer) all.moved = (all.moved ?? 0) + 1;
     all.pointer = at;
+    if (all.notes && now >= all.notes.next) {
+      all.notes.next = now + all.notes.every;
+      leave("tc.stress.note", ++all.notes.left);
+    }
   });
   cx.timer.every(100, (cx) => {
     if (busy) return;
@@ -235,6 +240,10 @@ const DO = {
     }
   },
   run: ([command, args]) => run(command, args),
+  // Has a panel leave a note that none of them shows, over and over, until the next step.
+  notes: ([every]) => {
+    all.notes = { every, next: 0, left: 0 };
+  },
   space: ([at]) => run("space.select", { index: at + 1 }),
   // A page that starts within ten seconds of a press elsewhere, as Agents' was here, would go where that one asked.
   forget: () => {
@@ -291,7 +300,9 @@ async function timed(
     };
   else DO[what]?.(args);
   if (wait) await cx.sleep(wait);
-  else {
+  const notes = all.notes?.left;
+  all.notes = null;
+  if (!wait) {
     const cutOff = () => {
       const last = pressed === null ? null : its().findLast((one) => one.at >= pressed);
       return last?.cut && Date.now() - last.at > CUT;
@@ -339,6 +350,7 @@ async function timed(
     moved: all.moved ?? 0, // How often the pointer was somewhere else than a beat before.
     before,
     execs: all.execs,
+    notes,
     clears: (all.clears ?? []).splice(0),
     saw: [...new Set(its().map((one) => String(one.key)))],
   };

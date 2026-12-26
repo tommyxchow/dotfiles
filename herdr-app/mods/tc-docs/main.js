@@ -250,7 +250,7 @@ import { answersTo, askedAt, goingSince, isChanged } from "./shared/doc-answers.
 import { isUnsent } from "./shared/sent-back.js";
 import { Widths } from "./shared/widths.js";
 import { oneRead, read, setShared, terminals, TIMER, writes } from "./shared/one-read.js";
-import { lend, steady } from "./shared/lists.js";
+import { hasRoom, lend, steady } from "./shared/lists.js";
 import { isMissing, partsOf, openFile, isPassed, openLink, openPassed, openOutside } from "./shared/open-file.js";
 import { isWeb, openOut } from "./shared/outward.js";
 import { saysIn } from "./shared/link-says.js";
@@ -1097,7 +1097,10 @@ export default class Docs extends View {
       }
       const home = [HOME, AGENTS].includes(this.active);
       (home ? this.home.rest : this.resting).left(cx);
-      if (home && this.newsDrawn !== news() && !hushed()) cx.notify(); // What the sidebar told it draws nothing by itself.
+      // What the sidebar told it draws nothing by itself.
+      if (home && this.newsDrawn !== news() && !hushed()) {
+        if (hasRoom(this.motion)) cx.notify();
+      }
       // Nor does the end of its wait for a sidebar that's hidden.
       else if (home && !this.home.skeleton.hasNeeds && this.home.knowsNeeds()) cx.notify();
     });

@@ -7,9 +7,13 @@ import { v_flex } from "gpui-base";
 import { checking, theme } from "herdr";
 import { takeOver } from "./carry-on.js";
 import { dress } from "./look.js";
+import { APART_MS } from "./lists.js";
 import { Motion, NEXT } from "./motion.js";
 import { asksFor } from "./stalls.js";
 import { Tips } from "./tip.js";
+
+// How much of one frame the rows and parts drawn again for news may take, by their last draws (`pass` in lists.js).
+const A_GROUP_MS = 15;
 
 // The rows of a long list that is itself in a row, like your requests on Home, each a view of its own too. They go when that one does.
 export const rowsIn = (motion) => (motion.rows ??= new RowViews());
@@ -247,6 +251,7 @@ export class RowViews {
 
   settle(cx) {
     this.mend(cx);
+    const again = [];
     // A row can draw after this. Only the first draws can fail so, and `carried` is where rows were handed on.
     if (this.carried && Date.now() - this.carried < MENDS_MS) cx.timer.after(MEND_MS, (cx) => this.mend(cx));
     let made = false;
@@ -259,7 +264,7 @@ export class RowViews {
         // By what it really drew last, since being told isn't being drawn.
         const same = now === own.shown || [own.look, own.shown?.look].every((look) => look && look === now.look);
         if (now !== own.told) this.tell(own, now); // Or one left as it was would take back a look that was put out.
-        if (!same) cx.notify(own.entity);
+        if (!same) again.push(own);
         continue;
       }
       this.make(cx, id, now);
@@ -283,7 +288,30 @@ export class RowViews {
       own.entity.release();
       this.views.delete(id);
     }
+    this.redraw(again, cx);
     if (made) asksFor("rows that are new", cx);
+  }
+  // Home's parts take 33ms together, so for news of a session they come a few at a time, each group in a frame of its own. What you pressed has them all
+  // at once, since what moves in one can go with what moves in another.
+  redraw(again, cx) {
+    const groups = [[]];
+    let ms = 0;
+    for (const own of again) {
+      const { took = 0 } = own.motion ?? {};
+      if (ms && ms + took > A_GROUP_MS && own.list?.motion.forNews) {
+        groups.push([]);
+        ms = 0;
+      }
+      groups.at(-1).push(own);
+      ms += took;
+    }
+    groups.forEach((group, i) => {
+      if (!i) return group.forEach((own) => cx.notify(own.entity));
+      // One that has drawn by then has what it was told.
+      cx.timer.after(i * APART_MS, (cx) =>
+        group.forEach((own) => !own.gone && own.shown !== own.told && cx.notify(own.entity)),
+      );
+    });
   }
 }
 

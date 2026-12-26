@@ -1,9 +1,16 @@
 // Reads Herdr's shared state once for a stretch of work. Herdr copies a value whole each time it's
 // asked for, so a draw or a timer that asks again for each doc or piece spends most of its time copying.
 
-import { agents as agentsNow, panes as panesNow, setShared as setNow, shared, spaces as spacesNow } from "herdr";
-import { terminals as terminalsNow, terminalsFor } from "./lists.js";
+import {
+  agents as agentsNow,
+  panes as panesNow,
+  setShared as setNow,
+  shared as sharedNow,
+  spaces as spacesNow,
+} from "herdr";
+import { terminals as terminalsNow, terminalsFor, wakeReaders } from "./lists.js";
 
+let using = null; // What the draw under way asked for, which `inDraw` hands on.
 let held = null,
   since = 0, // What's been read in the stretch under way, by key, and when it began.
   most = 0; // And how long it may go on.
@@ -13,11 +20,20 @@ const LONGEST = 40;
 const under = () => held && Date.now() - since < most;
 
 // What's under `key`, to read and never to change. A change goes through `write`.
+// A draw notes each it asked for, by which a view inside another hears of a write (`setShared`).
 export function read(key) {
+  using?.add(key);
   if (!under()) return copyOf(key);
   if (!held.has(key)) held.set(key, copyOf(key));
   return held.get(key);
 }
+// A copy of its own, straight from Herdr. Take it from here and never from "herdr", or a view inside another never hears that it changed
+// (one-read.test.mjs).
+/** @type {import("herdr").Shared} */
+export const shared = (key) => {
+  using?.add(key);
+  return sharedNow(key);
+};
 // Every panel's writes go through here, and `writes` says how many there have been. Each has Herdr draw every panel, which one that was only
 // woken for the list of terminals has to tell from that (tc-side/main.js).
 const wrote = (globalThis.tcWrote ??= { times: 0 });
@@ -38,7 +54,7 @@ wrote.since ??= Date.now();
 // Code from before an update can go on for a while and only counts its writes, so one of those drops every copy, as it did then.
 const stamp = (key) => `${by.get(key) ?? 0} ${wrote.times - wrote.named}`;
 function copyOf(key) {
-  if (shared.isItself || !key.startsWith("tc.")) return shared(key);
+  if (sharedNow.isItself || !key.startsWith("tc.")) return sharedNow(key);
   const now = Date.now(),
     kept = copies.get(key),
     old = now - wrote.since;
@@ -48,10 +64,13 @@ function copyOf(key) {
     now - kept.at < (old >= 0 && old < SWAP_MS ? SWAP_COPY_MS : COPY_MS)
   )
     return kept.value;
-  const value = shared(key);
+  const value = sharedNow(key);
   copies.set(key, { value, stamp: stamp(key), times: wrote.times, at: now }); // `times` is for that older code.
   return value;
 }
+// Up to 0.1.21 Herdr draws every panel at a write, but none of the views inside one. The version after that draws only the panels that asked it
+// for this key, and one served by another panel's copy never did. So each view that read it is woken from here, and one that Herdr has
+// drawn meanwhile isn't drawn again (`pass` in lists.js).
 export function setShared(key, value) {
   wrote.times++;
   wrote.named++;
@@ -59,6 +78,7 @@ export function setShared(key, value) {
   // For the lag watch, which empties it (stalls.js). Only the kind, since that goes in a log, and a folder's path or a layout's name can follow.
   (wrote.keys ??= new Set()).add(/^(?:\[")?([a-z]+(?:[.-][a-z]+)*)/i.exec(key)?.[1] ?? "another");
   setNow(key, value);
+  wakeReaders(key);
 }
 export function write(key, value) {
   held?.delete(key);
@@ -88,6 +108,7 @@ export function oneRead(work, longest = LONGEST) {
 // there's nothing a press could write over with it. Without that a slow draw copied such a list again for each row, up to 200 times, and
 // got far slower still (2026-12-24).
 export function readSteady(key) {
+  using?.add(key);
   if (!held?.drawn || Date.now() - since >= TIMER) return read(key);
   if (!held.has(key)) held.set(key, copyOf(key));
   return held.get(key);
@@ -96,7 +117,6 @@ export function readSteady(key) {
 // The same for the lists Herdr hands out whole at each asking, over a tenth of a millisecond apiece with a few sessions open: in
 // one draw they can't change, so it asks once. In a press or a timer each asking is a new one, since a command may just have run.
 // They're to read and never to change. `used` hears what the draw used of the terminals (lists.js).
-let using = null;
 export function inDraw(draw, used = null) {
   const was = using;
   using = used;

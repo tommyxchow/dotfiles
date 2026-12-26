@@ -2,8 +2,8 @@
 // same of an agent and one look at Git and GitHub serves both. Plain data, with no colors: a page takes those
 // from the theme it draws in.
 
-import { shared } from "herdr";
 import { told } from "./tell.js";
+import { shared } from "./one-read.js";
 
 // Both have `at`, when the sidebar last said so. While a Home is on screen it says it again each minute, so one older than this is from a
 // sidebar that stopped, like one hidden since Herdr started.

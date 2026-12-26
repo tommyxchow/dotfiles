@@ -4,8 +4,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { shared } from "herdr";
-import { setShared } from "./one-read.js";
+import { setShared, shared } from "./one-read.js";
 import { changesIn } from "./changed-parts.js";
 import { openActivity, openPicture } from "./docs-open.js";
 import { tipOn } from "./tip.js";

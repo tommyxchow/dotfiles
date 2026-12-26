@@ -3,8 +3,8 @@
 // wherever the menu on a page last put one. `openAt` puts one on the side you pick. What to show is told (`makeRequest`), since a command only
 // reaches a page on screen.
 
-import { layout, machines, focused, run, shared, home, notify } from "herdr";
-import { panes, setShared, spaces } from "./one-read.js";
+import { layout, machines, focused, run, home, notify } from "herdr";
+import { panes, setShared, shared, spaces } from "./one-read.js";
 import { folders, keyOf, slash } from "./doc-paths.js";
 import { taskOf } from "./docs-page.js";
 import { pageSending } from "./doc-answers.js";

@@ -41,6 +41,7 @@ function list(ids, inList = []) {
   };
   const it = {
     cx,
+    motion,
     ids,
     inList,
     cards,
@@ -510,4 +511,40 @@ test("a row that fails on what an older copy handed on shows nothing for a momen
   const el = draw();
   for (const run of waits.splice(0)) run(cx);
   assert.equal(text(el), "read again");
+});
+
+test("rows drawn again for news come a few at a time, and all at once for a press", () => {
+  const it = list(["a", "b", "c", "d"]),
+    { motion } = it,
+    takes = { a: 8, b: 6, c: 8, d: 2 };
+  it.draw(); // Each has its view by now.
+  it.pass(0);
+  const again = (forNews) => {
+    it.told.length = 0;
+    for (const [id, own] of it.views.views) own.motion.took = takes[id];
+    it.draw();
+    motion.forNews = forNews;
+  };
+  const all = () => it.told.splice(0).join("");
+  again(false);
+  it.pass(0);
+  assert.equal(all(), "abcd");
+  again(true);
+  it.pass(0);
+  assert.equal(all(), "ab");
+  it.pass(59);
+  assert.equal(all(), "");
+  it.pass(1);
+  assert.equal(all(), "cd");
+  // A press in between has them all, and the ones that waited aren't drawn twice.
+  again(true);
+  it.pass(0);
+  assert.equal(all(), "ab");
+  it.draw();
+  motion.forNews = false;
+  it.pass(0);
+  assert.equal(all(), "abcd");
+  for (const own of it.views.views.values()) own.shown = own.told;
+  it.pass(1000);
+  assert.equal(all(), "");
 });

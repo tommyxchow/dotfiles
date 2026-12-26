@@ -23,7 +23,8 @@ async function panel() {
     view,
     drawn,
     lend: () => lend(view, cx),
-    beat: () => timers.forEach(({ run }) => run(cx)),
+    // All of its timers, or those due at `now`.
+    beat: (now = 0) => timers.forEach(({ ms, run }) => now % ms || run(cx)),
     // What a draw does, as shared/motion.js has it. `row` is one in a view's list.
     draw(uses, row = null) {
       const motion = row ? { used: new Set(), own: { entity: row, list: { motion: view } } } : view;
@@ -72,6 +73,212 @@ test("a view is drawn for what it shows, and not for what changes all the time o
   assert.deepEqual(await news(one("t1", { status: "done" }), one("t2")), [1, 1, 1], "how it stands is everyone's");
   assert.deepEqual(await news(one("t1", { status: "done" })), [1, 1, 1], "and so is one that went");
   assert.equal(names.terminals().length, 1);
+});
+
+// Panels that wait for their turn: `pass` lets time go by with the row's timers, and `drew` says how often each was drawn.
+async function inTurns(t, count) {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  reset(one("t1"));
+  for (const key of ["line", "passedAt", "drewAt", "drewBy", "wokeAt", "slidesFrom", "takes"])
+    delete globalThis.tcLists[key];
+  const row = await panel(),
+    all = [];
+  for (let i = 0; i < count; i++) all.push(await panel());
+  row.lend();
+  const pass = async (ms) => {
+      for (let i = 0; i < ms; i += 10) {
+        t.mock.timers.tick(10);
+        row.beat(Date.now());
+        await tick();
+      }
+    },
+    shows = (one) => one.draw((list) => list.map((k) => k.status));
+  await pass(30);
+  all.forEach(shows);
+  await pass(1000);
+  return {
+    all,
+    pass,
+    shows,
+    drew: () => all.map(({ drawn }) => drawn.splice(0).length),
+    news: async (status) => {
+      host.state.terminals = [one("t1", { status })];
+      row.draw(() => {});
+      await tick();
+    },
+  };
+}
+
+test("panels woken by the same news draw one after another, and one that drew by itself meanwhile isn't drawn again", async (t) => {
+  const { all, pass, shows, drew, news } = await inTurns(t, 3);
+  await news("done");
+  assert.deepEqual(drew(), [1, 0, 0], "the first at once");
+  shows(all[0]);
+  await pass(50);
+  assert.deepEqual(drew(), [0, 0, 0]);
+  await pass(40);
+  assert.deepEqual(drew(), [0, 1, 0], "the next in a frame of its own");
+  shows(all[1]);
+  await pass(90);
+  assert.deepEqual(drew(), [0, 0, 1]);
+  shows(all[2]);
+  await pass(1000);
+  assert.deepEqual(drew(), [0, 0, 0], "each once");
+
+  // The panel you press draws by itself, so the news waits for that, and it has it already.
+  await news("working");
+  shows(all[0]);
+  shows(all[1]);
+  await pass(1000);
+  assert.deepEqual(drew(), [1, 0, 1]);
+  shows(all[2]);
+});
+
+test("a panel with nothing left to draw holds up nobody, and one that was cut off has its turn again", async (t) => {
+  const { all, pass, shows, drew, news } = await inTurns(t, 6);
+  await news("done");
+  drew();
+  all.slice(0, 5).forEach(shows); // As Herdr has it up to 0.1.21 at a write: every outer view, and not the last one, which is in another.
+  await pass(90);
+  assert.deepEqual(drew(), [0, 0, 0, 0, 0, 1]);
+  shows(all[5]);
+  await pass(1000);
+  await news("working");
+  drew();
+  all.forEach(shows);
+  all[2].view.whole = false;
+  await pass(1000);
+  assert.deepEqual(drew(), [0, 0, 1, 0, 0, 0]);
+});
+
+test("nobody waits long for a page that draws at every frame, nor for a clock that was set back", async (t) => {
+  const { all, pass, shows, drew, news } = await inTurns(t, 3);
+  await news("done");
+  drew();
+  for (let i = 0; i < 55; i++) {
+    shows(all[0]);
+    await pass(10);
+  }
+  assert.deepEqual(drew(), [0, 1, 1]);
+  all.forEach(shows);
+  await pass(1000);
+  t.mock.timers.setTime(0);
+  await news("blocked");
+  await pass(500);
+  assert.deepEqual(drew(), [1, 1, 1]);
+});
+
+test("a panel in a tab behind another, which Herdr doesn't draw, takes no turn from the ones you see", async (t) => {
+  const { all, pass, shows, drew, news } = await inTurns(t, 6),
+    seen = all[5];
+  await news("done");
+  await pass(1000); // Each had its turn, and only one was drawn.
+  shows(seen);
+  drew();
+  await pass(1000);
+  await news("working");
+  assert.deepEqual(drew(), [1, 1, 1, 1, 1, 1], "asked all the same, for when it's back");
+  shows(seen);
+  all.forEach(shows); // They're back.
+  await pass(1000);
+  await news("done");
+  assert.deepEqual(drew(), [1, 0, 0, 0, 0, 0], "in turns again");
+});
+
+test("a view knows it draws for a session's news, and not for a note, which a press can have written", async (t) => {
+  const { all, pass, shows, news } = await inTurns(t, 1),
+    { wakeReaders } = await loadMod("../shared/lists.js"),
+    [{ view }] = all;
+  await news("done");
+  shows(all[0]);
+  assert.equal(view.forNews, true);
+  await pass(1000);
+  view.used.add("tc.projects.only");
+  wakeReaders("tc.projects.only");
+  await tick();
+  assert.equal(all[0].drawn.length, 2, "it was woken");
+  shows(all[0]);
+  assert.equal(view.forNews, false);
+});
+
+test("small panels share a frame, as long as that's a short one together", async (t) => {
+  const { all, pass, shows, drew, news } = await inTurns(t, 3);
+  const takes = async (...times) => {
+    times.forEach((ms, i) => (all[i].view.spent = ms));
+    all.forEach(shows);
+    await pass(1000);
+  };
+  await takes(20, 5, 4);
+  await news("working");
+  await news("done");
+  assert.deepEqual(drew(), [1, 0, 0]);
+  shows(all[0]);
+  await pass(90);
+  assert.deepEqual(drew(), [0, 1, 1]);
+  await takes(20, 5, 8);
+  await news("working");
+  drew();
+  shows(all[0]);
+  await pass(90);
+  assert.deepEqual(drew(), [0, 1, 0]);
+  shows(all[1]);
+  await pass(90);
+  assert.deepEqual(drew(), [0, 0, 1]);
+});
+
+test("while a page slides in news waits, and after it panels still draw one by one", async (t) => {
+  const { all, pass, shows, drew, news } = await inTurns(t, 3),
+    { hush } = await import("./quiet.js"); // The copy that lists.js has.
+  hush(500);
+  await news("done");
+  await pass(490);
+  assert.deepEqual(drew(), [0, 0, 0]);
+  for (const _ of all) {
+    await pass(80);
+    const now = drew();
+    assert.equal(now.filter(Boolean).length, 1, now.join());
+    shows(all[now.indexOf(1)]);
+  }
+  // One slide after another doesn't hold it for ever.
+  await pass(1000);
+  await news("working");
+  drew();
+  for (let i = 0; i < 160; i++) {
+    hush(300);
+    await pass(10);
+  }
+  hush(0);
+  assert.ok(drew().filter(Boolean).length > 0);
+});
+
+test("news still comes with no row to keep the turns, and when that row goes while some wait", async (t) => {
+  const { all, pass, shows, drew, news } = await inTurns(t, 3);
+  await news("done");
+  assert.deepEqual(drew(), [1, 0, 0]);
+  t.mock.timers.tick(3000); // No pass comes any more.
+  all[2].beat();
+  await tick();
+  assert.deepEqual(drew(), [0, 1, 1]);
+  all.forEach(shows);
+  await news("working");
+  assert.deepEqual(drew(), [1, 1, 1], "all at once, as before there were turns");
+  await pass(0);
+});
+
+test("a view that looks for news on a timer of its own waits for its turn too", async (t) => {
+  const { all, pass, shows } = await inTurns(t, 2),
+    { hasRoom } = await loadMod("../shared/lists.js");
+  shows(all[0]);
+  assert.deepEqual([hasRoom(all[1].view), hasRoom(all[0].view)], [false, true]);
+  await pass(60);
+  assert.equal(hasRoom(all[1].view), true);
+  let looks = 0;
+  do {
+    shows(all[0]);
+    await pass(10);
+    looks++;
+  } while (!hasRoom(all[1].view));
+  assert.ok(looks * 10 < 450, `${looks * 10}ms`);
 });
 
 test("the minute's line says which facts of the sessions had everyone draw, and never what they are", async () => {

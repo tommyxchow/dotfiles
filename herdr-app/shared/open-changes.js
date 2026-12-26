@@ -5,8 +5,8 @@
 // panel reads it (`visit` in tc-changes/main.js): { id, folder, on, target, compare, commit, path, line, back, at }. `id` is the row that asked, `target` the session its comments
 // go to, and `back` how the side was before.
 
-import { focused, layout, panes, run, shared, spaces } from "herdr";
-import { setShared } from "./one-read.js";
+import { focused, layout, panes, run, spaces } from "herdr";
+import { setShared, shared } from "./one-read.js";
 import { openChangesOf } from "./panel-tab.js";
 import { findNode } from "./sidebar.js";
 

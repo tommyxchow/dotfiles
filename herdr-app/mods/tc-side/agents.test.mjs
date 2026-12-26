@@ -981,6 +981,13 @@ test("going to another tab draws Spaces, and the Inbox only when a doc it could 
     ["inbox", "spaces"],
     "with something else new too",
   );
+  // Each hears by itself of a note it shows, so one that neither does has neither drawn, whatever else was written with it.
+  const { write } = await import("../../shared/one-read.js");
+  write("tc.stress.note", 1);
+  assert.deepEqual(drawn(), []);
+  write("tc.stress.note", 2);
+  assert.deepEqual(to("tab-t1"), ["spaces"], "beside what's new to one of them");
+  to("tab-t2");
   // One that waits for Spaces alone, when something the Inbox shows changes before it's told.
   Object.assign(host.state, { focused: { space: "s1", tab: "tab-t1", pane: "p-t1" } });
   draw();

@@ -5,12 +5,15 @@
 // How long a page takes to come in after a press on its button, with the draw before it, and a little more.
 export const SLIDES = 360;
 let until = 0;
+const all = (globalThis.tcSlides ??= { until: 0 }); // The last one in any mod, for what has several panels draw (lists.js).
 const MOST = 1000;
 export function hush(ms) {
-  until = ms ? Math.max(until, Date.now() + ms) : 0;
+  all.until = until = ms ? Math.max(until, Date.now() + ms) : 0;
 } // None ends it.
 // How long is left of it, or 0. A clock set back in the middle doesn't make it longer.
-export const hushed = () => {
-  const left = until - Date.now();
+const leftOf = (end) => {
+  const left = end - Date.now();
   return left > 0 && left <= MOST ? left : 0;
 };
+export const hushed = () => leftOf(until);
+export const sliding = () => leftOf(all.until) > 0;

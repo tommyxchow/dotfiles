@@ -1,8 +1,8 @@
 // Files and Changes, which open at the window's right side, as a tab: from the + menu, on the folder of the terminal it's
 // opened from. In a tab each follows the terminal last used, as it does at the side.
 
-import { focused, panes, run, shared, spaces } from "herdr";
-import { setShared } from "./one-read.js";
+import { focused, panes, run, spaces } from "herdr";
+import { setShared, shared } from "./one-read.js";
 import { SEND_LIMIT } from "./doc-answers.js";
 
 export const PANELS = [

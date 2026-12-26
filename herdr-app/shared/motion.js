@@ -346,6 +346,9 @@ export class Motion {
     this.used = new Set(); // What the last draw used of Herdr's lists, and whether only news of those asked for the next (lists.js).
     this.byLists = false;
     this.panel = null; // Whose it is, for the log.
+    this.took = undefined; // How long the last draw took, when news of a session last had it draw, and whether the last draw was for that (lists.js).
+    this.newsAt = null;
+    this.forNews = false;
     this.own = undefined; // What the list keeps of the row this is of (row-views.js). A whole view has none.
     /** @type {import("./tip.js").Tips | null} */
     this.tips = null; // Made by the first tooltip (tip.js), which keeps inside `tipsWithin`, a width a view can set.

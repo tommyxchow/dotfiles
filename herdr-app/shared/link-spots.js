@@ -7,13 +7,14 @@
 
 import { div } from "gpui-kit";
 import { TextView } from "gpui-base";
-import { settings, shared } from "herdr";
+import { settings } from "herdr";
 import { dollars } from "./dollars.js";
 import { within } from "./hover-card.js";
 import { NEXT, Motion, drawRow } from "./motion.js";
 import { Row } from "./row-views.js";
 import { tipOn } from "./tip.js";
 import { boxesOf, runsOf } from "./word-boxes.js";
+import { shared } from "./one-read.js";
 
 export { runsOf };
 

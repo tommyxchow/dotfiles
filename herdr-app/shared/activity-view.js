@@ -3,8 +3,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { home, readTextFile, run, shared } from "herdr";
-import { terminals } from "./one-read.js";
+import { home, readTextFile, run } from "herdr";
+import { shared, terminals } from "./one-read.js";
 import {
   ACTIVITY_DIR,
   Heard,

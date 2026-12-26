@@ -57,9 +57,9 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { focused, machines, hc, run, shared, setAgentOrder, window } from "herdr";
+import { focused, machines, hc, run, setAgentOrder, window } from "herdr";
 import { unheard } from "./shared/lists.js";
-import { inDraw, isDrawing, onceADraw, read, terminals, spaces, write } from "./shared/one-read.js";
+import { inDraw, isDrawing, onceADraw, read, shared, spaces, terminals, write } from "./shared/one-read.js";
 import { whoWords } from "./shared/names.js";
 import { dressedAs, isNameFirst, namesOf, wearsAt, whoIs } from "./shared/who.js";
 import { LABEL, WORN, labelOf, wornBy } from "./shared/worn.js";

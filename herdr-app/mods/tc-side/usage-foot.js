@@ -15,8 +15,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { checking, home, readTextFile, shared, window } from "herdr";
-import { terminals } from "./shared/one-read.js";
+import { checking, home, readTextFile, window } from "herdr";
+import { shared, terminals } from "./shared/one-read.js";
 import { soon } from "./shared/lists.js";
 import { HeavySessions, OLD_MS, gigabytes } from "./heavy-sessions.js";
 import { LeftoverRows } from "./leftover-rows.js";

@@ -27,8 +27,8 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, shared, window, checking, settings } from "herdr";
-import { setShared } from "./shared/one-read.js";
+import { spaces, machines, panes, run, openOverlay, exec, hc, window, checking, settings } from "herdr";
+import { setShared, shared } from "./shared/one-read.js";
 import { helper, watchFolder } from "./shared/where.js";
 import { BADGE, badgeColor, badgeTip, warn } from "./tc.js";
 import { centered } from "./shared/centered.js";

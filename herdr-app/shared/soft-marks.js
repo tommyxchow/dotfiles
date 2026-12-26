@@ -6,12 +6,13 @@
 
 import { div } from "gpui-kit";
 import { TextView } from "gpui-base";
-import { settings, shared } from "herdr";
+import { settings } from "herdr";
 import { dollars } from "./dollars.js";
 import { lookOf } from "./look.js";
 import { Motion, NEXT, drawRow } from "./motion.js";
 import { Row } from "./row-views.js";
 import { boxesOf, placeIn } from "./word-boxes.js";
+import { shared } from "./one-read.js";
 
 const FAR = 10_000, // Where they're laid out unseen, out of the pointer's way: a press on these words would hand their link to the system.
   PASS = 40, // How many are laid out in one draw, and how many letters.
