@@ -1650,3 +1650,32 @@ test("Home's cards stand in the order of the sidebar's groups: those at work com
     ["t4", "t3", "t2", "t1"],
   );
 });
+
+test("each helper's state is worked out once, however many there are", async () => {
+  const { helperTrees } = await loadMod("tc-side/agents.js"),
+    helper = (address, parent, status = "working", more = {}) => ({
+      address,
+      parent,
+      state: "live",
+      program: claude,
+      status,
+      labels: {},
+      ...more,
+    }),
+    all = [
+      helper("hq", null),
+      ...Array.from({ length: 30 }, (_, i) => helper(`k${i}`, "hq", i % 3 ? "working" : "idle")),
+      helper("deep", "k4"),
+      helper("gone", "hq", "working", { state: "ended" }),
+      helper("orphan", "gone"),
+    ],
+    asked = [];
+  const trees = helperTrees([{ address: "hq" }], all, (k, status) => {
+    asked.push(k.address);
+    return status;
+  });
+  const kids = trees.get("hq").map(({ terminal }) => terminal.address);
+  assert.equal(kids.length, 31);
+  assert.equal(kids[kids.indexOf("k4") + 1], "deep", "right under its own");
+  assert.equal(asked.length, new Set(asked).size, "none is asked for twice");
+});

@@ -221,18 +221,37 @@ export const kidStatus = (k) => {
 // depth is how many helpers sit above it. A sub-agent with a pane has its own row, so
 // it isn't repeated under its parent.
 export function helperTrees(list, all, shownAs = (_k, status) => status, order = null) {
-  // One that hasn't said how it is yet is idle, as it is among the listed agents.
-  const statusOf = (k) => shownAs(k, kidStatus(k) ?? (isPlain(k) ? null : "idle"));
-  const listed = new Set(list.map((a) => a.address));
-  const families = new Map();
-  for (const k of all) {
-    if (!k.parent || k.state !== "live" || listed.has(k.address)) continue;
-    if (!families.has(k.parent)) families.set(k.parent, []);
-    families.get(k.parent).push(k);
-  }
+  // Each one's once, since the sort asks again at every comparison, and each answer goes through all that's known of it.
+  const states = new Map(),
+    statusOf = (k) => {
+      // One that hasn't said how it is yet is idle, as it is among the listed agents.
+      if (!states.has(k)) states.set(k, shownAs(k, kidStatus(k) ?? (isPlain(k) ? null : "idle")));
+      return states.get(k);
+    };
+  const families = familiesOf(list, all);
   // Needs you first, then working, waiting and idle, so a helper that needs you is on top. In the list they hold still as its rows do (`order`).
   const by = order ?? ((x, y) => urgency(statusOf(y)) - urgency(statusOf(x)));
   return new Map(list.map((a) => [a.address, treeUnder(a.address, families, statusOf, by)]));
+}
+// The helpers right under each terminal, by its address. One with a row of its own is nobody's.
+function familiesOf(list, all) {
+  const listed = new Set(list.map((a) => a.address)),
+    families = new Map();
+  for (const k of all) {
+    const { parent } = k;
+    if (!parent || k.state !== "live" || listed.has(k.address)) continue;
+    if (!families.has(parent)) families.set(parent, []);
+    families.get(parent).push(k);
+  }
+  return families;
+}
+// The addresses of those listed and of every helper under them.
+function everyAddress(list, all) {
+  const families = familiesOf(list, all),
+    found = new Set(list.map((a) => a.address));
+  // A set goes on through what's added to it meanwhile.
+  for (const address of found) for (const kid of families.get(address) ?? []) found.add(kid.address);
+  return found;
 }
 // On its own, since a function made in each draw that calls itself keeps all it reads in memory until the engine clears.
 const treeUnder = (parent, families, statusOf, by, depth = 0) =>
@@ -1500,14 +1519,7 @@ export class AgentList {
     this.yours = shared(YOURS) ?? {};
     this.looked = byAddress(all);
     const found = listedAgents(all);
-    this.work?.look(
-      new Set(
-        [...helperTrees(found, all)].flatMap(([address, kids]) => [
-          address,
-          ...kids.map((kid) => kid.terminal.address),
-        ]),
-      ),
-    );
+    this.work?.look(everyAddress(found, all));
     const list = found.map((agent) => {
       // Herdr counts a background command as work; a session out of its turn only waits.
       if (agent.status === "working" && waitingOnly(this.byAddr.get(agent.address)))
