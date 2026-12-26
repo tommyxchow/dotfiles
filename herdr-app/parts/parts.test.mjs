@@ -85,6 +85,7 @@ const NOT_ALONE = {
   sectionLine: "between two of the sidebar's sections, which goes by the window's layout",
   focusRing: "around each kind of text box, which are there with the keyboard in them",
   flare: "there only as something that failed comes in",
+  failSign: "before the words of what failed, which A push that failed and A list with none have",
 };
 // One that only puts others together: it takes the theme first and gives back one of ours.
 const PUTS =
