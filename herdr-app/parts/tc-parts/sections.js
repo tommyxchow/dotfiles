@@ -99,7 +99,7 @@ import { answeredCard, cardIcon, cardTop, docCard, questionCard } from "./shared
 import { FRAME, ROUND } from "./shared/frame.js";
 import { pageEdge } from "./shared/page-edge.js";
 import { at } from "./shared/shapes.js";
-import { brightLine, windowLight } from "./shared/window-light.js";
+import { windowLight } from "./shared/window-light.js";
 import { ICON, ROW, TEXT, WORDS_TALL, isDark, lookOf, nested, raised, shortCorner } from "./shared/look.js";
 import { CODE_LINE, codeMark, lineShape } from "./shared/soft-marks.js";
 import { codeFont } from "./shared/code-font.js";
@@ -2481,10 +2481,11 @@ const LIGHT = {
             .rounded(lookOf(t).corner)
             .bg(t.canvas)
             .child(windowLight(t, {}, stands))
+            .child(capsule(t, FRAME, 270).top(FRAME))
             .child(
               div()
                 .absolute()
-                .top(FRAME)
+                .top(2 * FRAME + CAP)
                 .left(FRAME)
                 .w(270)
                 .h(110)
@@ -2494,11 +2495,6 @@ const LIGHT = {
                 .pt(14)
                 .font_medium()
                 .child(says),
-            )
-            .children(
-              [brightLine(t, { from: FRAME, to: 330, y: FRAME, ground: t.canvas, round: ROUND }, stands)].filter(
-                Boolean,
-              ),
             );
         return [
           ["Something needs you", light("needs", "Inbox 2")],

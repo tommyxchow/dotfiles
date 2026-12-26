@@ -16,7 +16,8 @@ export const buttonTall = () => (apart() ? ROW : TALL);
 export const navCorner = (t) => (apart() ? ROW / 2 : lookOf(t).corner);
 // What fills the one that's up, or is held down, unless it's given its own. In a box it's what fills the open tab right beside it.
 const onFill = (t) => (apart() && !isDark(t) ? t.canvas : lookOf(t).page);
-// What floats in the window's frame along its top: a box with round ends, and what's in it lies as far in on every side.
+// What floats in the window's frame along its top: a box with round ends, and what's in it lies as far in on every side. Its fill ends inside its
+// line, which is see-through, so the line is as red as the window's light is right there (window-light.js).
 export const CAP = 38,
   CAP_IN = (CAP - ROW) / 2;
 export const capsule = (t, left, wide) =>
@@ -26,10 +27,16 @@ export const capsule = (t, left, wide) =>
     .map((el) => (wide === null ? el.right(0) : el.w(wide)))
     .h(CAP)
     .rounded(CAP / 2)
-    .bg(lookOf(t).cap)
     .border_1()
     .border_color(lookOf(t).capLine)
-    .map(raised.card);
+    .map(raised.card)
+    .child(
+      div()
+        .absolute()
+        .inset_0()
+        .rounded(CAP / 2 - 1)
+        .bg(lookOf(t).cap),
+    );
 // What's between two of them, and between the last and the button of another kind beside it. They're closer to each other, so they read as one set.
 export const GAP = 2,
   BREAK = 4;

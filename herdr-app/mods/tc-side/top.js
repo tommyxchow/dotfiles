@@ -9,7 +9,6 @@ import { run } from "herdr";
 import { apart } from "./shared/gaps.js";
 import { EDGE, ENDS, buttonPx, buttonTall, pageRow, pagesPlace, rowStart } from "./shared/page-buttons.js";
 import { CAP, CAP_IN, GAP, capsule, navCorner } from "./shared/nav-button.js";
-import { brightLine } from "./shared/window-light.js";
 import { FRAME } from "./shared/frame.js";
 import { lightsRoom, toggleSidebar } from "./sidebar.js";
 import { iconButton } from "./shared/buttons.js";
@@ -38,19 +37,6 @@ function floating(t, width, pages, tools, button) {
           .h(CAP)
           .child(capsule(t, 0, null))
           .child(h_flex().relative().size_full().px(CAP_IN).items_center().gap(GAP).children(els)),
-      ),
-    )
-    .children(
-      boxes.flatMap(
-        ([left, right]) =>
-          brightLine(t, {
-            from: FRAME + left,
-            to: FRAME + right,
-            x: FRAME,
-            y: FRAME,
-            ground: t.canvas,
-            round: CAP / 2,
-          }) ?? [],
       ),
     );
 }
