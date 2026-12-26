@@ -258,6 +258,17 @@ test("in a narrow month a day's name gives way to the last one's, and both to th
   }
 });
 
+test("a day's name stands in the middle under its column", async () => {
+  const { Pointed, dayNames } = await charts(),
+    slots = slotsIn(7, 640, 16),
+    names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Today"];
+  kids(dayNames(t, { slots, names, pointed: new Pointed(() => {}) })).forEach((one, i) => {
+    const middle = style(one, "left") + style(one, "w") / 2;
+    assert.ok(Math.abs(middle - slots[i].x - slots[i].w / 2) <= 0.5, `${names[i]} at ${middle}`);
+    assert.equal(style(one, "text_center"), true);
+  });
+});
+
 test("the last day's name is under its own column, however narrow that is", async () => {
   const { Pointed, dayNames } = await charts(),
     slots = slotsIn(28, 196, 5),
