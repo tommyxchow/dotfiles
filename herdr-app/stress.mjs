@@ -62,6 +62,7 @@ import { deflateSync } from "node:zlib";
 import { ACTIVITY_DIR, dayFile, dayOf } from "./shared/activity.js";
 import { changedFiles, changedPages, changedPanels } from "./changed-panels.mjs";
 import { pointerFor } from "./pointer.mjs";
+import { DEFAULT_SIDEBAR_WIDTH } from "./shared/folded.js";
 import { KINDS, coreOf, start, written } from "./stand-ins.mjs";
 import { lending, take } from "./windows.mjs";
 
@@ -860,6 +861,14 @@ async function allDocs({ steps, command, again }, out) {
 // Over what the pointer goes, in px of the window at zoom 1, `of` which panels, and what's done first. `rows` are the small views in one. `down` keeps the button down.
 // `page` is the one it's on, for what a change is only about (PAGES). With none, any change to the panel is.
 const HOME = { name: "", what: "run", args: ["tc-docs.page=home"], key: "home" };
+const FOLDED_PX = 48,
+  sidebarTo = (px) => ({
+    name: "",
+    what: "run",
+    args: ["layout.resize", { id: "sidebar", px }],
+    whole: true,
+    wait: 1000,
+  });
 const PAGES = {
   home: /^mods\/tc-docs\/(home-|asked-)/,
   activity: /^mods\/tc-docs\/(activity-|month-)/,
@@ -974,6 +983,15 @@ export const SWEEPS = [
     first: [{ name: "", what: "run", args: ["tc-docs.press=home"], key: null }],
     types: "type",
     after: { name: "", what: "type", args: [""] },
+  },
+  // Its strip, the lists that open from that, and the cards that open from those.
+  {
+    name: "Over the folded sidebar",
+    x: [6, 300],
+    y: [280, 800],
+    of: ["tc-side agents", "tc-side inbox", "tc-side rows"],
+    first: [sidebarTo(FOLDED_PX)],
+    last: [sidebarTo(DEFAULT_SIDEBAR_WIDTH)],
   },
   { name: "Over the page buttons", x: [16, 470], y: [26, 30], of: ["tc-side top", "tc-side rows"], whole: 16 }, // Their row, in 3ms.
   // Each spot is pressed twice, so all is back as it was: Spaces, and then the agents at work.
