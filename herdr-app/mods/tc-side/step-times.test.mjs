@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod } from "../../test/fake-host.mjs";
 
-const { StepTimes, howLong, usualOf } = await loadMod("tc-side/step-times.js");
+const { StepTimes, howLong, usualOf } = await loadMod("tc-side/step-times.js"),
+  { clock } = await loadMod("../shared/format.js");
 const MIN = 60_000,
   T0 = 1_700_000_000_000;
 const agent = (step, busy = true, born = T0, more) => ({ address: "a", step, sure: true, busy, born, ...more });
@@ -33,8 +34,25 @@ test("time it waits for you isn't in it", () => {
   run(times, agent("build"), 0, 5);
   run(times, agent("build", false), 5, 45);
   run(times, agent("build"), 45, 48);
-  assert.match(says(times, "build", 48), /^Build for 8m, usually/);
+  assert.match(says(times, "build", 48), /^Build since .+, at work for 8m, usually/);
   assert.equal(says(times, "review", 48), null, "another step than the one it's known at");
+});
+
+test("since when it's at its step comes before how long, and is all there is of one at rest or only just there", () => {
+  const now = Date.now(),
+    past = [10, 10, 10, 15, 20, 20, 30, 30, 30],
+    began = now - 25 * MIN;
+  assert.equal(
+    howLong("review", 6 * MIN, past, began, now),
+    `Review since ${clock(began)}, at work for 6m, usually 10 to 30m`,
+  );
+  assert.equal(howLong("review", 0.5 * MIN, past, began, now), `Review since ${clock(began)}`);
+  assert.equal(howLong("review", null, past, began, now), `Review since ${clock(began)}`);
+  assert.equal(howLong("review", null, past, null, now), null);
+  const times = fresh();
+  run(times, agent("build"), 0, 5);
+  const at = T0 + 5 * MIN;
+  assert.equal(times.says("a", "build", at, true), `Build since ${clock(T0)}`, "at rest its time at work is no news");
 });
 
 test("when a step began is known only where that was seen, and stays through turns and reloads", () => {
@@ -72,11 +90,11 @@ test("a reload goes on counting, and a computer asleep makes it unknown", () => 
   run(times, agent("build"), 0, 5);
   const again = new StepTimes(true);
   run(again, agent("build"), 5.2, 7);
-  assert.match(says(again, "build", 7), /^Build for 7m/);
+  assert.match(says(again, "build", 7), /^Build since .+, at work for 7m/);
   run(again, agent("build"), 90, 92);
   assert.equal(says(again, "build", 92), null);
   run(again, agent("review"), 92, 95);
-  assert.match(says(again, "review", 95), /^Review for 3m/);
+  assert.match(says(again, "review", 95), /^Review since .+, at work for 3m/);
 });
 
 test("steps not known for a moment change nothing, and a broken record starts over", () => {
@@ -85,7 +103,7 @@ test("steps not known for a moment change nothing, and a broken record starts ov
   run(times, unsure(""), 3, 4);
   run(times, agent(""), 4, 4.5);
   run(times, agent("build"), 4, 6);
-  assert.match(says(times, "build", 6), /^Build for 6m/);
+  assert.match(says(times, "build", 6), /^Build since .+, at work for 6m/);
   host.reset({ localStorage: { "step.times": "{nope" } });
   assert.equal(new StepTimes(true).past.build.length, 40);
   for (const kept of [
@@ -105,7 +123,11 @@ test("while its step can't be told, only its time at work counts, and a step it 
   run(times, agent("build"), 0, 4);
   run(times, unsure("", false), 4, 94);
   run(times, agent("build"), 94, 96);
-  assert.match(says(times, "build", 96), /^Build for 6m/, "an idle hour and a half beside another agent isn't in it");
+  assert.match(
+    says(times, "build", 96),
+    /^Build since .+, at work for 6m/,
+    "an idle hour and a half beside another agent isn't in it",
+  );
   run(times, unsure("build"), 96, 280);
   run(times, agent("review"), 280, 283);
   assert.equal(says(times, "review", 283), null);
