@@ -431,6 +431,21 @@ import { quoted } from "./shared/notice.js";
 import { glow } from "./glow.js";
 import { newSections, outlineOf, readingAt, standsFor } from "./outline.js";
 import { headingOver, sectionsLeft, ChangesBar, Stepper, counted, landing, placed } from "./changes.js";
+import {
+  Seen,
+  gistOf,
+  gonePart,
+  headsIn,
+  kindOf,
+  MIXED,
+  marksIn,
+  noteRoom,
+  notes,
+  notesOf,
+  saysBefore,
+  beforeRows,
+} from "./was-view.js";
+import { marksLayer, softly } from "./shared/soft-marks.js";
 import { keeps } from "./keeps.js";
 import { PLACES as STOOD, keepPlace, placeIn, minutesLeft } from "./places.js";
 import {
@@ -581,8 +596,9 @@ const ASKS = { pad: 14, under: 10 },
 const CARD_FOOT = 12,
   HEAD_FOOT = 14; // Under the last line of the TL;DR, in its card and then under that.
 const AFTER = 96; // The space after a doc's last piece.
-const SINCE = 300,
-  LISTED = 4; // The card on what changed: its width and the most sections it names, which leaves it room over the words that open it.
+const SINCE = 440,
+  TOLD = 7, // The card on what changed: its width and the most sections it names.
+  LISTED = 4; // And how many the line at the top does.
 const APART = 16,
   PILL = 33,
   OWNER = 120,
@@ -615,10 +631,8 @@ const NEXT_MOST = 340; // The most the button after the last answer takes, with 
 
 const TINT = 0.11; // How much of a verdict's color is behind it. It's mixed into the page, since over the card's gray red turns brown.
 
-// The editor's yellow behind a match, stronger for the one being looked at. Herdr can't recolor
-// the words on it, so both stay light enough to read through. It's solid, since over the blue of what's new a
-// see-through yellow turns gray.
-const tint = (t, current) => mix(t.background, t.match, current ? 0.46 : 0.3);
+// The editor's yellow behind a match (look.js).
+const tint = (t) => lookOf(t).marks.found.fill;
 
 // A kind's color, and the one its word is in: with a tenth of the text color, amber on its own tint reads
 // at 4.5:1 in light. A quiet one is half gray, and still reads at that.
@@ -955,6 +969,7 @@ export default class Docs extends View {
       this.back = 0;
       this.cleared = null;
       this.changed = new ChangesBar();
+      this.seen = new Seen();
       this.askSteps = new Stepper();
       this.handle = cx.focus_handle();
       this.said = new Said();
@@ -3063,6 +3078,22 @@ export default class Docs extends View {
     if (this.tooFlat(doc)) return null;
     return this.changed.look(doc, this.tintedIn(doc), this.viewOf(doc), this.going(doc));
   }
+  // The places of the changed pieces on screen, null while nobody's at it, and false once another page is up.
+  changesInView(doc) {
+    if (this.doc() !== doc) return false;
+    const view = this.viewOf(doc);
+    if (!view || this.going(doc) || !(this.glance?.idle < IDLE)) return null;
+    const { tops, y, tall } = view,
+      out = [];
+    this.tinted.forEach((piece, i) => {
+      if (!piece) return;
+      const card = this.inCard(doc, i),
+        top = card ? card.top : tops[i + 1],
+        bottom = card ? card.top + card.tall : tops[i + 2];
+      if (Math.min(bottom, y + tall) - Math.max(top, y) >= Math.min(26, bottom - top)) out.push(i);
+    });
+    return out;
+  }
   // The answers come first in a pane with room for one row.
   tooFlat(doc) {
     return this.height > 0 && this.height < FLAT + (this.answers.shows(doc) ? ROW : 0);
@@ -3105,6 +3136,7 @@ export default class Docs extends View {
   // Or to a question, whose heading (`head`) is what the list of sections marks.
   goToChange(doc, stop, cx) {
     const down = landing(stop, this.overBar(doc));
+    if (stop.head === undefined) this.seen.light(this.tinted, stop); // So it's plain which one this is. A question's step has a `head`.
     this.jump(doc, stop.head ?? stop.at, cx, this.inCard(doc, stop.at) ? -1 : stop.lead, down); // In the card, it's part of the header.
   }
   stepChange(doc, on, cx) {
@@ -4228,7 +4260,10 @@ export default class Docs extends View {
     this.hits(doc);
     return (this.search.byPiece.get(piece) ?? [])
       .filter((h) => h.in === where)
-      .map((h) => [h.from, h.to, tint(t, h.i === this.search.at)]);
+      .map((h) => {
+        const look = lookOf(t).marks[h.i === this.search.at ? "now" : "found"];
+        return [h.from, h.to, look.fill, { ...look, found: true }];
+      });
   }
 
   findBar(t, doc) {
@@ -4675,8 +4710,23 @@ export default class Docs extends View {
       },
     });
   }
-  // A piece in its place. A group's others are nothing there.
+  // A piece in its place, under what was taken out right over it.
   seated(t, doc, at, across, cx) {
+    const el = this.inPlace(t, doc, at, across, cx),
+      over = this.goneAt(doc, at),
+      cells = this.tinted[at] ? beforeRows(this.was, at, doc.blocks[at], this.noteRoom) : [],
+      under = at === doc.blocks.length - 1 ? this.goneAt(doc, at + 1) : null;
+    if (!over && !under && !cells.length) return el;
+    const part = (gone, name) =>
+      gonePart(t, `${doc.key}|${at + 1}-${name}`, gone, across.column, this.isWet(at), this.noteRoom);
+    return v_flex()
+      .children(over ? [part(over, "over")] : [])
+      .child(el)
+      .children(cells.length ? [part(cells, "cells")] : [])
+      .children(under ? [part(under, "under")] : []);
+  }
+  // A group's others are nothing there.
+  inPlace(t, doc, at, across, cx) {
     const group = groupAt(doc, at);
     if (!group) return this.commented(t, doc, at, across, this.piece(t, doc, doc.blocks[at], at, across, cx));
     if (at !== group.first) return div();
@@ -5293,7 +5343,7 @@ export default class Docs extends View {
       div()
         .flex_none()
         .child(text.slice(spots[i - 1]?.[1] ?? 0, from)),
-      div().flex_none().rounded(3).bg(tint(t, false)).text_color(t.foreground).child(text.slice(from, to)),
+      div().flex_none().rounded(4).bg(tint(t)).text_color(t.foreground).child(text.slice(from, to)),
     ]);
     return line.flex().children([
       ...parts,
@@ -7227,7 +7277,7 @@ export default class Docs extends View {
   // The one line at a doc's top, or null: why you have it, or once it has changed since you read it, what did. A session writes both
   // in the doc (docs.js), and a section that changed with no word on it is named after them. `of` is which one it is.
   saysOf(doc) {
-    const { parts, news, rewritten, pieces } = marks(doc),
+    const { parts, news, rewritten, pieces, was } = marks(doc),
       read = lastRead(doc),
       at = read && whenIn(read),
       since = `since you read it${at ? ` ${/^\d/.test(at) ? "at " : ""}${at}` : ""}`;
@@ -7237,7 +7287,7 @@ export default class Docs extends View {
         of: news ? "news" : null,
         since: true,
         label: `Mostly rewritten ${since}.`,
-        words: news ? capital(doc.news) : "",
+        words: news ? capital(doc.news) : was ? headsIn(doc.blocks, was, (i) => this.linkTo(doc, i)) : "",
       };
     if (!(doc.why || doc.news)) return null;
     if (!parts && !news)
@@ -7246,12 +7296,7 @@ export default class Docs extends View {
         : { of: "news", label: "What changed:", words: doc.news };
     const words = news ? doc.news : "",
       left = sectionsLeft(doc.blocks, stops, words),
-      names = left.slice(0, LISTED).map((i) => {
-        const { text, written } = doc.blocks[i],
-          words = literal(text.replace(/^\d+\.\s+/, ""));
-        // Its quote marks need no backslash, and with one they'd stay straight, as those in code do.
-        return `[${written ? words : words.replace(/\\(["'])/g, "$1")}](#${slugsOf(doc.blocks)[i]})`;
-      });
+      names = left.slice(0, LISTED).map((i) => this.linkTo(doc, i));
     if (left.length > LISTED) names.push(`${left.length - LISTED} more`);
     const rest = names.length
       ? `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ` : ""}${names.at(-1)} ${words ? "also " : ""}changed.`
@@ -7268,6 +7313,13 @@ export default class Docs extends View {
       label: `S${since.slice(1)}:`,
       words: words && rest ? `${words}${/[.?!…:]["'”’)*_]*$/.test(words) ? "" : "."} ${rest}` : words || rest,
     };
+  }
+  // A link to a section, with its heading's words.
+  linkTo(doc, i) {
+    const { text, written } = doc.blocks[i],
+      words = literal(text.replace(/^\d+\.\s+/, ""));
+    // Its quote marks need no backslash, and with one they'd stay straight, as those in code do.
+    return `[${written ? words : words.replace(/\\(["'])/g, "$1")}](#${slugsOf(doc.blocks)[i]})`;
   }
   says(t, doc, { of, label, words }, above) {
     const lead = `**${label}** `,
@@ -7321,24 +7373,33 @@ export default class Docs extends View {
               lit: this.comments.marks(t, i),
             }
           : null;
-      const marks = [...(parts ?? []).map(([from, to]) => [from, to, lookOf(t).fresh]), ...this.found(t, doc, i + 1)]
-        .map(([from, to, color]) => [Math.max(lead.length, from - moved), to - moved, color])
-        .filter(([from, to]) => from < to);
+      const marks = [...this.marksOf(t, i), ...this.found(t, doc, i + 1)]
+        .map(([from, to, ...how]) => [Math.max(lead.length, from - moved), Math.max(lead.length, to - moved), ...how])
+        .filter(([from, to, , look]) => from < to || look?.was);
       const row = div()
         .id(`tldr-${id}`)
         .map(reading)
         .py(3)
         .when(Boolean(fresh), (e) => freshFill(t, fresh, 0, 0, { column: width - 2 * CARD_SIDE })(e))
         .child(
-          div()
-            .child(
-              markdown(id, neat(text), marks, exactly(this.selects(doc, HEAD.tldr(i)), text, neat(text)))
+          softly(
+            t,
+            `tldr-${id}`,
+            neat(text),
+            marks,
+            { size: 14, line: 1.5, font: reading },
+            (left) =>
+              markdown(id, neat(text), left, exactly(this.selects(doc, HEAD.tldr(i)), text, neat(text)))
                 .selectable(true)
                 .on_link_click((url, cx) => this.openLink(url, doc)(cx)),
-            )
-            .map(linkTips(t, `tldr-${id}`, neat(text), saysIn(t, doc))),
+            this.noteOn(t, doc, i, `tldr-${id}`, CARD_SIDE),
+          ).map(linkTips(t, `tldr-${id}`, neat(text), saysIn(t, doc))),
         );
+      const gone = this.goneAt(doc, i, true);
       return [
+        ...(gone
+          ? [gonePart(t, `tldr-${id}`, gone, width - 2 * CARD_SIDE, this.isWet(i), this.noteRoom, CARD_SIDE)]
+          : []),
         div()
           .on_size_change((size) => {
             this.heights.set(`${doc.key}|tldr|${i}`, size.height / (settings().zoom ?? 1));
@@ -7492,7 +7553,7 @@ export default class Docs extends View {
   // When it was saved and whose doc it is are on the page right above. Who made each change isn't known: most saves in the
   // history of ~/docs (bin/docs-history.mjs) only name a session that finished a turn around then.
   sinceRead(t, doc, shows) {
-    const { pieces } = marks(doc),
+    const { pieces, was } = marks(doc),
       read = lastRead(doc);
     const stops = this.placesOf(doc, pieces);
     const go = (i) => (_e, cx) => {
@@ -7504,10 +7565,22 @@ export default class Docs extends View {
     };
     // A section with a few changes is there once, and goes to its first. Two may share a name, so where each is counts.
     const sections = [
-      ...new Map(
-        stops.map((stop, i) => [`${headingOver(doc.blocks, stop.end)}|${stop.name}`, { stop, i }]).reverse(),
+      ...Map.groupBy(
+        stops.map((stop, i) => ({ stop, i })),
+        ({ stop }) => `${headingOver(doc.blocks, stop.end)}|${stop.name}`,
       ).values(),
-    ].reverse();
+    ].map(([first, ...rest]) => ({ ...first, others: rest.length }));
+    // What it was and what it is, where a few words say it, and else what kind of change it is.
+    const gist = (stop) => {
+      const said = gistOf(stop, doc.blocks, was),
+        row = h_flex().flex_none().gap(6).text_color(t.dim);
+      return said
+        ? row
+            .children(said.of ? [div().child(said.of)] : [])
+            .children(said.was ? [div().line_through().child(said.was)] : [])
+            .children(said.now ? [div().text_color(t.foreground).child(said.now)] : [])
+        : row.child(kindOf(stop, pieces, was));
+    };
     return new CardParts({
       top: div()
         .font_semibold()
@@ -7518,12 +7591,13 @@ export default class Docs extends View {
             .mx(-8)
             .my(-3) // The room its rows have of their own.
             .children(
-              sections.slice(0, LISTED).map(({ stop, i }) =>
+              sections.slice(0, TOLD).map(({ stop, i, others }) =>
                 lit(t, `since-${i}`, h_flex())
                   .px(8)
                   .py(3)
                   .cursor_pointer()
                   .on_click(go(i))
+                  .gap(12)
                   .child(
                     div()
                       .flex_1()
@@ -7531,16 +7605,17 @@ export default class Docs extends View {
                       .truncate()
                       .text_color(t.muted)
                       .child(stop.name ?? "The start"),
-                  ),
+                  )
+                  .child(gist(stop).when(others > 0, (e) => e.child(`and ${others} more`))),
               ),
             )
-            .when(sections.length > LISTED, (e) =>
+            .when(sections.length > TOLD, (e) =>
               e.child(
                 div()
                   .px(8)
                   .py(3)
                   .text_color(t.dim)
-                  .child(`and ${sections.length - LISTED} more`),
+                  .child(`and ${sections.length - TOLD} more`),
               ),
             ),
       ],
@@ -7710,12 +7785,48 @@ export default class Docs extends View {
       wide: STANDS + 4,
     };
   }
+  // Whether what changed in a piece is still to be read: it hasn't been on screen for a moment.
+  isWet(i) {
+    return Boolean(this.tinted[i]) && this.seen.wet(this.tinted, i);
+  }
+  // A piece's changes as marks behind its words.
+  marksOf(t, i) {
+    return marksIn(t, this.was?.marks[i], this.tinted[i], this.isWet(i), this.doc()?.blocks[i]?.kind === "table");
+  }
+  // What was taken out over a piece, or null. In the card at the top it's what was in there.
+  goneAt(doc, i, card = false) {
+    const gone = this.was?.gone.get(i),
+      { at, to } = doc.tldr ?? {};
+    if (!gone || at === undefined) return card ? null : (gone ?? null);
+    return card === (i >= at && i < to) ? gone : null;
+  }
+  // How a piece says what it was: in the margin, `inset` further out than its text, or with no room there in a tooltip on its marks.
+  // Called with where those are it gives the notes, and its `over` is for softMarks.
+  noteOn(t, doc, i, id, inset = 0) {
+    const room = this.noteRoom,
+      wet = this.isWet(i);
+    const note = (boxes, tall) => {
+      if (!room || !this.tinted[i]) return [];
+      const whole = doc.blocks[i].kind === "image" ? null : this.was?.whole[i];
+      if (!this.isNew(i)) return notes(t, id, notesOf(boxes), room, { inset, wet });
+      const label = doc.blocks[i].kind === "image" ? "New picture" : this.was ? "New" : MIXED;
+      // The first of a run of new ones speaks for all of them.
+      return whole
+        ? notes(t, id, [{ y: 0, tall, was: [plain(whole)] }], room, { inset, wet, most: 3 })
+        : this.isBlue(i) && !(this.isBlue(i - 1) && !this.was?.whole[i - 1])
+          ? notes(t, id, [{ y: 0, tall, label }], room, {
+              inset,
+              wet,
+            })
+          : [];
+    };
+    return Object.assign(note, { over: room ? undefined : saysBefore(t, id) });
+  }
   piece(t, doc, block, index, across, cx, group = null) {
     const inCard = (i) => i >= doc.tldr?.at && i < doc.tldr.to;
     if (inCard(index)) return div(); // At the top, with the verdict.
     const id = `${doc.key}|${index + 1}`,
-      width = across.column,
-      parts = this.tinted[index];
+      width = across.column;
     const blue = (i) => {
       const its = groupAt(doc, i);
       return this.isBlue(its ? this.groups.shown(doc, its) : i);
@@ -7729,7 +7840,7 @@ export default class Docs extends View {
             lit: this.comments.marks(t, index, group?.first),
           }
         : null;
-    const changed = (parts ?? []).map(([from, to]) => [from, to, lookOf(t).fresh]);
+    const changed = this.marksOf(t, index);
     const found = this.found(t, doc, index + 1),
       onLink = (url, cx) => this.openLink(url, doc)(cx);
     const asked = this.answers.at(doc, index, this.asks),
@@ -7752,7 +7863,7 @@ export default class Docs extends View {
         open,
         width,
         fresh,
-        marks: [...changed, ...found.map((hit) => [...hit, true])],
+        marks: [...changed, ...found],
         onLink,
       });
     const drawn = () =>
@@ -7769,6 +7880,7 @@ export default class Docs extends View {
           fresh,
           marks: changed,
           found,
+          was: this.tinted[index] ? this.noteOn(t, doc, index, id) : null,
           copy: this.links.at(id, { doc, block }),
           newSince: this.newSince(doc, index),
           says: this.standsAt(t, doc, index),
@@ -7784,11 +7896,25 @@ export default class Docs extends View {
             this.pinnedIn(t, this.framed(t, el, picture, doc), picture, { doc, blocks: doc.blocks, index }),
         },
       );
+    // What drawPiece has no line of text to put a note beside gets it at its top.
+    const noted = (el) =>
+      block.kind === "image" || block.kind === "table"
+        ? div()
+            .relative()
+            .child(el)
+            .child(
+              div()
+                .absolute()
+                .top(12)
+                .left(0)
+                .children(this.noteOn(t, doc, index, id)(null, 24)),
+            )
+        : el;
     return within
       ? div()
           .w_full()
           .children(folds(() => [drawn()]))
-      : drawn(); // A picture or code between two choices goes with them.
+      : noted(drawn()); // A picture or code between two choices goes with them.
   }
 
   // A choice of a question, the first with the line over it once it's answered. All of them move as one.
@@ -7839,12 +7965,20 @@ export default class Docs extends View {
               answers.card(
                 t,
                 doc,
-                { question: q, nth, fresh: Boolean(fresh), isNew: Boolean(fresh) && this.newInOld(doc, q) },
+                {
+                  question: q,
+                  nth,
+                  fresh: Boolean(fresh),
+                  isNew: Boolean(fresh) && this.newInOld(doc, q),
+                  isWet: this.isWet(index),
+                },
                 id,
                 marks,
                 onLink,
                 part,
                 width,
+                (name, inset) =>
+                  marks.some(([, , , look]) => look?.was) ? this.noteOn(t, doc, index, `${id}-${name}`, inset) : null,
               ),
             )
             .when(Boolean(note), (e) =>
@@ -8046,6 +8180,11 @@ export default class Docs extends View {
       changed: (i) => Boolean(this.tinted[i]),
       questions: this.answers.standings(doc),
     });
+    const wet = new Set(
+      outlineOf(doc.blocks, () => true, { changed: (i) => this.isWet(i) }).flatMap(({ at, fresh }) =>
+        fresh ? [at] : [],
+      ),
+    );
     // A dot for a change hangs before the name, so the changed ones can be counted down the left edge.
     const row = ({ at, sub, fresh, asks, state, letter }) => {
       const here = !sub && at === section,
@@ -8098,8 +8237,14 @@ export default class Docs extends View {
                 .flex()
                 .items_center()
                 .justify_center()
-                .map(tipOn(t, `fresh-${at}`, "Changed since you read it"))
-                .child(div().size(6).rounded(3).bg(t.unread)),
+                .map(tipOn(t, `fresh-${at}`, wet.has(at) ? "Changed since you read it" : "Changed, and you've seen it"))
+                // Only its ring is left once all of it has been on screen.
+                .child(
+                  div()
+                    .size(6)
+                    .rounded(3)
+                    .map((dot) => (wet.has(at) ? dot.bg(t.unread) : dot.border_1().border_color(t.dim))),
+                ),
             ),
           )
           .child(div().flex_1().min_w(0).child(curlyHeading(doc.blocks[at])))
@@ -8400,6 +8545,9 @@ export default class Docs extends View {
     if (!put) this.unrolled = null; // Back, it's as it should be from the start.
     this.tinted = this.tintedIn(doc);
     this.newIn = newSections(doc.blocks, (i) => this.isNew(i)); // Once a draw, not for every piece.
+    this.was = this.tinted === NOTHING ? undefined : marks(doc).was;
+    this.noteRoom = noteRoom(left);
+    this.seen.watch(this.tinted, () => this.changesInView(doc), cx);
     this.asks = this.answers.shown(doc);
     this.foldAnswers(doc, cx);
     this.comments.look(doc, this.tight()); // Asked once a draw, not for every piece.
@@ -8583,6 +8731,8 @@ export default class Docs extends View {
         room,
         start,
         go: (stop, cx) => this.goToChange(doc, stop, cx),
+        kind: (stop) => kindOf(stop, this.tinted, this.was),
+        seen: (stop) => this.seen.all(this.tinted, stop),
       });
     const tour = this.touring(doc),
       asks = this.askSteps.now,
@@ -9698,6 +9848,7 @@ export default class Docs extends View {
         // Not in the page, which moves a little as it comes in, and these stay under your pointer.
         .children(doc && !covered && !(this.height < FLAT) ? this.turns(t, doc) : [])
         .child(this.code.ruler(cx))
+        .children(marksLayer(t, cx))
         // Over the edge, which would fade its top.
         .when(Boolean(doc && !covered && this.search.open), (e) => e.child(this.findBar(t, doc)))
         .children(doc ? this.contentsMenu(t, doc) : [])

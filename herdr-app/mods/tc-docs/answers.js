@@ -96,6 +96,7 @@ import { textPx } from "./shared/lines.js";
 import { markdown } from "./shared/page.js";
 import { saysIn } from "./shared/link-says.js";
 import { linkTips } from "./shared/link-spots.js";
+import { softly } from "./shared/soft-marks.js";
 import {
   FLOAT_GAP,
   FLOAT_WORDS,
@@ -111,7 +112,7 @@ import { curly, neat } from "./shared/quotes.js";
 import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { asName, isSentBack, listOf, shownLetter } from "./shared/decision.js";
 import { Shine } from "./shared/finish.js";
-import { ICON, ROW, TEXT, WORDS_TALL, lookOf, nested } from "./shared/look.js";
+import { ICON, ROW, TEXT, UI_FONT, WORDS_TALL, lookOf, nested } from "./shared/look.js";
 import { sendWords, solidButton, textButton } from "./shared/buttons.js";
 import { goingTo, iconPx, named as naming, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
 import { sendKeys } from "./shared/shortcut.js";
@@ -873,6 +874,8 @@ const waitsThere = (told) => isSlow(told) && isHeld(told.to.address, told.at);
 // Only for one that was at rest: the turn after a busy one can be about anything that was waiting.
 const turnOf = (address) => terminals().find((k) => address && k.address === address)?.turn ?? null;
 const begun = (told) => (told.begun ||= told.turn != null && turnOf(told.to.address) > told.turn);
+
+const inUi = (el) => el.font_family(UI_FONT);
 
 export class Answers {
   // `latest` reads the doc again and gives it back, or null once it's gone or when it can't be read.
@@ -2047,15 +2050,17 @@ export class Answers {
 
   // A choice as a card. `marks` are [from, to, color] in the block's own source.
   // `part` is how it's moving, from Motion.
+  // `noteOn(name, inset)` says what its words were before, for `was` of softly.
   card(
     /** @type {Drawn} */ t,
     doc,
-    { question: q, nth, fresh = false, isNew = false },
+    { question: q, nth, fresh = false, isNew = false, isWet = true },
     id,
     marks,
     onLink,
     part,
     width,
+    noteOn = (_name, _inset) => null,
   ) {
     const answer = this.asDrawn(doc)[q.key] ?? {},
       option = q.options[nth],
@@ -2063,43 +2068,54 @@ export class Answers {
       open = !answer.sent && !answer.going && !this.blocked(doc) && !this.holdsOpen(doc, q);
     // On its way to the line it closes to: what's under its name changes places with what became of it.
     const leaves = t.motion?.folds.has(choicesOf(doc, q)) && this.justSent.has(q.key);
+    const named = Boolean(option.label.text);
     const words = (part, name) =>
-      div()
-        .child(
-          markdown(
-            `${id}-${name}`,
-            neat(part.text),
-            marks.flatMap(([from, to, color]) => {
-              const at = part.range(from, to),
-                end = at && Math.min(at[1], part.text.length);
-              return at && at[0] < end ? [[at[0], end, color]] : [];
-            }),
-          ).on_link_click(onLink),
-        )
-        .map(linkTips(t, `${id}-${name}`, neat(part.text), saysIn(t, doc)));
+      softly(
+        t,
+        `${id}-${name}`,
+        neat(part.text),
+        marks.flatMap(([from, to, color, look]) => {
+          const at = part.range(from, to),
+            end = at && Math.min(at[1], part.text.length);
+          return at && at[0] < end ? [[at[0], end, color, look]] : [];
+        }),
+        { size: 16, line: 1.5, font: inUi, bold: named && name === "label" },
+        (left) => markdown(`${id}-${name}`, neat(part.text), left).on_link_click(onLink),
+        noteOn(name, 14 + LETTER.box + LETTER_GAP),
+      ).map(linkTips(t, `${id}-${name}`, neat(part.text), saysIn(t, doc)));
     // A name over its reason ends without the mark that joined them, so "**a. Yes.**", "**a. Yes,** since" and "**a. Yes**" look the same.
-    const named = Boolean(option.label.text),
-      // One over a picture keeps the full stop of its sentence, but not a colon that led to the picture.
+    const // One over a picture keeps the full stop of its sentence, but not a colon that led to the picture.
       name = {
         ...option.label,
         text: option.body.text ? asName(option.label.text) : option.label.text.replace(/:$/, ""),
       };
     // Find can land on the word the tag stands for.
     const hit =
-      option.tagAt && marks.find(([from, to, , found]) => found && from < option.tagAt[1] && to > option.tagAt[0]);
+      option.tagAt && marks.find(([from, to, , look]) => look?.found && from < option.tagAt[1] && to > option.tagAt[0]);
+    // It came to this choice, or went from it, since the doc was read.
+    const moved = marks.find(([, , , look]) => look?.advice)?.[3],
+      given = moved?.advice === "given" && moved;
     const tag = () =>
       div()
         .flex_none()
         .mt(2)
-        .rounded(3)
+        .rounded(4)
+        .when(Boolean(given), (e) =>
+          e
+            .px(5)
+            .mx(-5)
+            .bg(given.wet ? given.strong : given.fill),
+        )
         .when(Boolean(hit), (e) => e.bg(hit[2]))
         .text_size(13)
         .font_medium()
-        .text_color(t.muted)
+        .text_color(given ? t.foreground : t.muted)
         .child("Recommended");
+    const untag = () => div().flex_none().mt(2).text_size(13).line_through().text_color(t.muted).child("Recommended");
     // It ends the choice's first line, its name or else its only text, and goes over one that wouldn't fit beside it.
     const tagged = option.recommended && (!(on && answer.sent) || leaves || Boolean(hit)),
-      tags = [isNew && (!answer.sent || leaves) && "New", tagged && "Recommended"].filter(Boolean);
+      untagged = !tagged && moved?.advice === "gone",
+      tags = [isNew && (!answer.sent || leaves) && "New", (tagged || untagged) && "Recommended"].filter(Boolean);
     const over =
       tags.length > 0 &&
       textPx(plain((named ? name : option.body).text), 16) >
@@ -2108,14 +2124,28 @@ export class Answers {
     const withTags = (el) =>
       el
         .when(tags[0] === "New", (e) =>
-          e.child(div().flex_none().mt(2).text_size(13).font_medium().text_color(t.unread_words).child("New")),
+          e.child(
+            div()
+              .flex_none()
+              .mt(2)
+              .text_size(13)
+              .font_medium()
+              .text_color(isWet ? t.unread_words : t.dim)
+              .child("New"),
+          ),
         )
-        .when(tagged, (e) => e.child(tag()));
+        .when(tagged, (e) => e.child(tag()))
+        .when(untagged, (e) => e.child(untag()));
     const tagRow = () => withTags(h_flex().flex_none().gap(10));
     // The picked one's fill and edge fade in over the plain card, since a color can't change slowly.
     // A fine line says a choice can be pressed, where the plain fill of the TL;DR's card can't. Herdr draws it over what's inside, so it goes once picked.
     const spot = `choice-${q.key}-${option.letter}`,
-      { box, card: own, fresh: blue, line } = lookOf(t),
+      {
+        box,
+        card: own,
+        marks: { pane: blue },
+        line,
+      } = lookOf(t),
       face = fresh ? blue : own,
       fill = pickedFill(t, answer.sent);
     const card = part

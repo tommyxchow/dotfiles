@@ -683,7 +683,7 @@ test("a doc opened for the first time marks no changes, and one saved while open
 
 // The pieces of the open doc that are all new, with the blue behind them, and the lines of its TL;DR that are.
 const { dress, lookOf } = await loadMod("../shared/look.js"),
-  FRESH = lookOf(dress(theme())).fresh;
+  FRESH = lookOf(dress(theme())).marks.pane;
 const isFill = (n) => style(n, "bg") === FRESH;
 const filled = (node) =>
   findAll(
@@ -740,7 +740,7 @@ async function reread(name, was, now) {
   // Where it is without the time, which "the bar counts..." below checks.
   const bar = () => {
     const drawn = find(draw(), "changes-bar");
-    return drawn && text(drawn).replace(/^(\d+ of \d+) since .*/, "$1");
+    return drawn && text(drawn).replace(/^(\d+ of \d+) ·.*/, "$1");
   };
   const lands = () => docs.heldAt(docs.doc(), docs.held).top;
   return {
@@ -795,7 +795,7 @@ test("the bar is the same row from the top of a doc to its end, with Close at it
   find(draw(), "changes-next").handlers.on_click({}, page.cx);
   assert.deepEqual(
     [700, 420, 380].map((width) => says(width).replace(/ since .*/, " since")),
-    ["1 of 2 since", "1 of 2 changes", "1 of 2"],
+    ["1 of 2 · Changed", "1 of 2", "1 of 2"],
   );
 });
 
@@ -820,7 +820,11 @@ test("a section that's all new has a dot before its heading and no blue, and new
     "a heading inside a new section has its own, or it would look like an old one",
   );
   assert.match(style(dots()[0], "accessibility_label"), /^New since /);
-  assert.equal(findAll(draw(), (n) => text(n) === "New").length, 0);
+  assert.deepEqual(
+    findAll(draw(), (n) => text(n) === "Changed" && n.elementId).map((n) => n.elementId),
+    [`${key("dots.md")}|${at("added here")}-note-0`],
+    "and only what changed among the old says so beside it",
+  );
   assert.deepEqual(
     filled(draw()).map((n) => n.elementId),
     [docs.boxOf(docs.doc(), at("added here"))],
@@ -862,7 +866,7 @@ test("the bar counts what changed since the doc was read, and steps to each", as
   );
   press("changes-next");
   assert.equal(bar(), "1 of 3");
-  assert.match(text(find(docs.render(context()), "changes-bar")), /^1 of 3 since \d+:\d\d[ap]m$/);
+  assert.match(text(find(docs.render(context()), "changes-bar")), /^1 of 3 · Changed$/);
   // Its piece starts 800 down, and it lands a quarter down what shows over the bar, 338 of a view of 400.
   assert.equal(lands(), 715);
   scroll.y = 715;

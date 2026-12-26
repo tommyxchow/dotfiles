@@ -344,6 +344,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Lost:** the thin blue bar down the side, and a calmer version of the fill.
 - **Why:** "that new diff thing looks awesome cool" (12/21).
 - **Source:** 12/21, questions 50 and 58, and my words.
+- **Changed 12/25:** the blue is paler behind a whole new part and hugs the words that changed, with round corners. I asked for it: the marks felt "like early 2000s stuff", and "I need to be able to really easily parse and enjoy seeing the changes". A session picked this one of three, so it's open to a no.
 
 ### Small motion, so it feels alive
 

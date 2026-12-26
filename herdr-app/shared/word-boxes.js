@@ -87,6 +87,9 @@ export function runsOf(source) {
   read(runs, said, "", "", null, lead.length);
   return { lead, runs, text: runs.map((run) => run.text).join("") };
 }
+// Whether all of it can be laid out in pieces.
+export const canLay = (source) =>
+  !NOT.test(source) && itemsOf(source).every(({ words }) => !NOT.test(words) && !NOT_ONE.test(words));
 // A place in a paragraph's source as one in its `text`. One on the marks around a word is at that word's edge.
 export function placeIn({ runs, text }, at) {
   let over = 0;
@@ -205,7 +208,7 @@ export async function boxesOf(source, pick, lay, room = null) {
     insets = insetsOf(every);
   const items = every.flatMap(({ before, words }, i) => {
     const said = runsOf(words),
-      ranges = said ? pick(said, before) : [];
+      ranges = said ? pick(said, before, words) : [];
     if (!ranges.length) return [];
     const all = [...placesIn(said.text), said.text.length],
       end = Math.max(...ranges.map(({ to }) => to)),

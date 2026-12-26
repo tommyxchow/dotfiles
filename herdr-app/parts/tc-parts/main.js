@@ -19,6 +19,7 @@ import { ROOM, placed } from "./zoom.js";
 import { followCodeFont } from "./shared/code-font.js";
 import { TEXT, UI_FONT, dress, isDark, lookOf } from "./shared/look.js";
 import { Motion, setStill } from "./shared/motion.js";
+import { marksLayer } from "./shared/soft-marks.js";
 import { oneRead } from "./shared/one-read.js";
 import { Tips } from "./shared/tip.js";
 
@@ -119,6 +120,8 @@ export class Part extends View {
       // The captions are its own, so they aren't among what's checked.
       ink.leaves = null;
       return h_flex()
+        .relative()
+        .children(marksLayer(t, cx)) // Once for the part, which draws many times over while it's timed.
         .w(WIDE - 2 * PAD)
         .items_start()
         .gap(16)

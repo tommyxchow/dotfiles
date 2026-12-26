@@ -11,6 +11,7 @@ import { sectionAt } from "./shared/markdown.js";
 import { TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import { whenIn } from "./docs.js";
+import { LONGEST } from "./was-view.js";
 import { count, thousands } from "./shared/format.js";
 
 const headed = (block) => block?.kind === "h2" || block?.kind === "h3";
@@ -191,25 +192,37 @@ export class ChangesBar extends Stepper {
     return this.among(pieces, this.stops(doc, pieces, view?.tops, view?.card, view?.seat, view?.hidden), view, going);
   }
   // Its row in the bar that floats over the page, as { el, wide }, the same alone and over the answers' row. `read` is when
-  // the doc was read, `start` as for floatSteps, and `now` what it says, which stays as it fades out.
-  row(t, now, { read, room, start = false, go }) {
+  // the doc was read, `start` as for floatSteps, and `now` what it says, which stays as it fades out. `kind(stop)` is what kind of change one
+  // is, and `seen(stop)` whether it has been on screen a moment. So it says how many changes there are, then how many are left, and that it's
+  // all of them once none is, which is what someone reading on wants from it.
+  row(t, now, { read, room, start = false, go, kind = null, seen = null }) {
     const { stops, at } = now,
       stop = stops[at],
-      n = stops.length;
-    // Both end with when, so they're about as long and leave no hole. With no room for it, neither has it, and then the count alone names them.
+      n = stops.length,
+      left = seen ? stops.filter((one) => !seen(one)).length : n;
     const when = ` since ${since(read)}`,
-      of = (i) => `${thousands(i)} of `,
-      ways = [
-        (i) => (i === null ? counted(n) : of(i) + thousands(n)) + when,
-        (i) => (i === null ? counted(n) : of(i) + counted(n)),
-        (i) => (i === null ? counted(n) : of(i) + thousands(n)),
+      all = `All ${thousands(n)} seen`,
+      more = (i) => `${thousands(i)} not seen yet`,
+      of = (i) => `${thousands(i)} of ${thousands(n)}`,
+      named = (i, what) => (kind ? `${of(i)} · ${what}` : of(i) + when);
+    // With no room for when or for its kind it has neither. Its room is what the longest of them takes, so nothing moves as they change.
+    const ways = [
+        { rest: counted(n) + when, step: named },
+        { rest: counted(n), step: named },
+        { rest: counted(n), step: of, some: (i) => `${thousands(i)} not seen` },
       ],
-      px = (says) => Math.max(figuresPx(says(null), TEXT), figuresPx(says(n), TEXT)) + 2,
-      says = ways.find((one) => px(one) + STEPS_ALONE <= room) ?? ways.at(-1),
-      slot = px(says);
+      px = ({ rest, step, some = more }) =>
+        Math.max(...[rest, step(n, LONGEST), ...(seen ? [some(n), all] : [])].map((says) => figuresPx(says, TEXT))) + 2,
+      way = ways.find((one) => px(one) + STEPS_ALONE <= room) ?? ways.at(-1),
+      slot = px(way);
     const words = h_flex()
       .id("changes-words")
-      .child(figures(says(stop ? at + 1 : null), TEXT))
+      .child(
+        figures(
+          stop ? way.step(at + 1, kind?.(stop)) : !left && seen ? all : left < n ? (way.some ?? more)(left) : way.rest,
+          TEXT,
+        ),
+      )
       .map(tipOn(t, "changes-words", stop?.name ?? null));
     return {
       wide: slot + STEPS_ALONE,

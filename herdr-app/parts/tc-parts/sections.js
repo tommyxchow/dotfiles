@@ -45,6 +45,7 @@ import DocsMod from "./docs/main.js";
 import { aboutOf } from "./docs/about.js";
 import { Clips } from "./docs/clip.js";
 import { Groups, groupAt, roomOf } from "./docs/groups.js";
+import { gonePart, notes, notesOf } from "./docs/was-view.js";
 import { Pairs, pairRoom } from "./docs/pairs.js";
 import { Pictures } from "./docs/pictures.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
@@ -2250,6 +2251,60 @@ const LIGHT = {
         not: { chosen: "its button for long lines is the icon that stays lit" },
       },
     ),
+    part("What changed in a doc", (t, v, cx) => {
+      const at = { column: 460, left: 180, height: 1000 },
+        { fresh, small, found, now } = lookOf(t).marks;
+      // `marks` are [words, look, what they were].
+      const says = (id, text, marks = [], { isNew = false, wet = true } = {}) => {
+        const all = marks.map(([words, look, was = ""]) => {
+          const from = text.indexOf(words);
+          return [from, from + words.length, look.fill, { ...look, was, wet }];
+        });
+        return div()
+          .relative()
+          .w(at.column)
+          .ml(at.left)
+          .child(
+            drawPiece(t, `changed-${id}`, [{ kind: "text", text }], 0, at, {
+              onLink: none,
+              marks: all,
+              fresh: isNew ? {} : null,
+              was: (boxes, tall) =>
+                notes(t, `changed-${id}`, isNew ? [{ y: 0, tall, label: "New" }] : notesOf(boxes), 130, { wet }),
+            }),
+          );
+      };
+      const gone = [
+        { kind: "h2", text: "Weekends" },
+        { kind: "text", text: "They count." },
+      ];
+      const row = (id, room) =>
+        div()
+          .w(at.column)
+          .ml(at.left)
+          .child(gonePart(t, `changed-${id}`, gone, at.column, true, room));
+      const said = "Orders after 3pm wait for the next day, and weekends don't count.",
+        words = [
+          ["3pm", fresh, "5pm"],
+          ["don't", fresh],
+          [",", small],
+        ];
+      return [
+        ["New words, with the old ones beside them", says("fresh", said, words)],
+        ["Read", says("read", said, words, { wet: false })],
+        ["All new", says("new", "Freight has no date for now.", [], { isNew: true })],
+        ["Taken out", row("gone", 130)],
+        ["Taken out, with no margin", row("narrow", 0)],
+        [
+          "Found, over what's new",
+          says("found", said, [
+            ["3pm wait for", fresh],
+            ["wait", now],
+            ["day", found],
+          ]),
+        ],
+      ];
+    }),
     part(
       "A group of pictures in a doc",
       (t, v, cx) => {
