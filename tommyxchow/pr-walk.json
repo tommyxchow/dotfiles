@@ -1,1 +1,1 @@
-{"at":1798281834734,"step":"review","since":1798281834734,"done":["plan","build"],"waits":false,"says":"A second reader goes over the one-screen report on a pull request"}
+{"at":1798282311556,"step":"build","since":1798282311556,"done":["plan"],"waits":false,"says":"Fixing what the second reader found in the one-screen report"}
