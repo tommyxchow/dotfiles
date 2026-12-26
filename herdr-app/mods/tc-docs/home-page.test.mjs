@@ -3777,3 +3777,34 @@ test("Today's counts end where its chart does, and none is narrower than its wor
         if (many > 2 && columns > 1) assert.equal(line, Math.floor(room), where);
       }
 });
+
+// "trying to expand and collapse this is pretty laggy" (Tommy, 12/25): the line's arrow turned, and its picks stayed for as long as the
+// pointer was on the page.
+test("closing a line of picks takes them away at once, and one that's done waits for the pointer to go", async () => {
+  const pick = (row, turns = true) => ({
+      row,
+      title: `Question ${row}`,
+      words: "Yes",
+      state: turns ? "working" : "done",
+      turns,
+      says: "",
+    }),
+    picks = [pick("1"), pick("2"), pick("3")],
+    page = await mod({ ...shared({ ...CLEAR, picks }, work()), window: { active: true } }),
+    { rest, asks: own } = page.docs.home,
+    rows = () => [1, 2, 3].filter((n) => page.at(`pick-${n}`)),
+    settles = () => {
+      page.at("section-needs");
+      for (const { motion } of page.docs.home.views.views.values()) motion?.folds.clear(); // No timer ends one here.
+      return rows();
+    };
+  rest.here.add("lists");
+  assert.deepEqual(rows(), []);
+  page.click("picks-on");
+  assert.deepEqual(rows(), [1, 2, 3]);
+  host.state.shared[NEEDS] = { ...host.state.shared[NEEDS], picks: picks.slice(1) };
+  assert.deepEqual(settles(), [1, 2, 3], "one that went stays under the pointer");
+  assert.ok(own.picksOpen.size);
+  page.click("picks-on");
+  assert.deepEqual(settles(), []);
+});

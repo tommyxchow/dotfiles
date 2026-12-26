@@ -650,7 +650,8 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
     isHeld = asGrouped(picks, [], false).some(({ on }, i) => on !== grouped[i].on),
     rows = motion.leaving(PICKS, pickItems(grouped, own.picksOpen), cx, {
       done: () => false,
-      held: ({ many }) => (many ? 0 : rest.held()),
+      // Those under a line you closed go at once, since that was your press.
+      held: ({ many, under }) => (many || (under && !own.picksOpen.has(under)) ? 0 : rest.held()),
       all: true,
     });
   if (isHeld) rest.waits = true; // Drawn again once the pointer goes.

@@ -64,7 +64,7 @@ const marksOf = (picks) => ({
 });
 // In the order they're shown, `open` having the key of each line that's open. One of a kind has its own row, and several are one line with those
 // under it while it's open. The rows come before the lines, since one right under a closed line reads as what's in it. The line of those being
-// worked on says so for all of them, so there only what the work says of itself follows a pick.
+// worked on says so for all of them, so there only what the work says of itself follows a pick. `under` is the line one is under.
 export function pickItems(picks, open) {
   const groups = [MANY, WAITING, SETTLED].map((key) => ({
       key,
@@ -78,9 +78,10 @@ export function pickItems(picks, open) {
       const marks = marksOf(picks);
       return [
         { key, many: { key, count: picks.length, ...marks } },
-        ...(open.has(key) ? picks : []).map((pick) =>
-          itemOf(key === MANY && pick.says === WORKING ? { ...pick, says: "" } : pick),
-        ),
+        ...(open.has(key) ? picks : []).map((pick) => ({
+          ...itemOf(key === MANY && pick.says === WORKING ? { ...pick, says: "" } : pick),
+          under: key,
+        })),
       ];
     }),
   ];
