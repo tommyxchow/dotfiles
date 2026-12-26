@@ -399,6 +399,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     const [set, photos] = rest,
       scenes = readdirSync(photos)
         .filter((name) => name.endsWith("-dark.png"))
+        .sort()
         .map((name) => name.slice(0, -9)),
       boxes = {},
       sizes = {};

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { registerHooks } from "node:module";
+import { registerHooks } from "../../test/module-hooks.mjs";
 import { fileURLToPath } from "node:url";
 import { host, loadMod } from "../../test/fake-host.mjs";
 import { outside } from "../../test/fake-modules/fs-at-once.mjs";

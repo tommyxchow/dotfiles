@@ -93,7 +93,7 @@ test("a program for the PC gives back its words and code, says why it couldn't s
     'two "words"',
   ]);
   assert.deepEqual(said, { code: 3, stdout: `two "words" ${appHome}\n`, stderr: "héllo\n" });
-  await assert.rejects(onPc("no-such-program", []), /ENOENT/);
+  await assert.rejects(onPc("no-such-program", []), /no-such-program/);
   await assert.rejects(
     onPc("node", ["-e", "setTimeout(() => {}, 60_000)"], { timeout: 300 }),
     /took longer than 0.3 s/,

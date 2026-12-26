@@ -719,7 +719,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   open the change in the window the way I'd meet it: a first open, before anything has been
   measured, and my real docs or a real repo, not only a short sample.
 - **A test's folder comes from `tempFolder` in `herdr-app/test/temp-folder.mjs`**, which removes it again, and a
-  stand-in for a program like `gh` from `nodeAs` in `node-as.mjs` there. Hand-made ones left 543 GB on my PC.
+  stand-in for a program like `gh` from `standIn` or `nodeAs` in `node-as.mjs` there. Hand-made ones left 543 GB on my PC.
 - **Herdr's border color is see-through.** A line drawn over another comes out stronger than
   a single one, so draw each edge the same number of times all the way around.
 - **The other `herdr-app/mods` are Apache-2.0 copies of Herdr's own mods.** Keep each

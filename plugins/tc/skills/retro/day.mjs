@@ -569,7 +569,7 @@ export function readCloses(dirs, window) {
   for (const dir of dirs) {
     let names;
     try {
-      names = fs.readdirSync(dir);
+      names = fs.readdirSync(dir).sort();
     } catch {
       continue;
     }

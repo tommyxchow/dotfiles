@@ -90,7 +90,10 @@ export function inLog(lines, needing) {
 function docFiles(home, missed) {
   const within = (dir, isTop) => {
     try {
-      return fs.readdirSync(dir, { withFileTypes: true }).filter(({ name }) => !name.startsWith("."));
+      return fs
+        .readdirSync(dir, { withFileTypes: true })
+        .filter(({ name }) => !name.startsWith("."))
+        .sort((a, b) => (a.name < b.name ? -1 : 1));
     } catch (err) {
       // A link beside the tasks can go to a file.
       if (err.code !== "ENOENT" && (isTop || err.code !== "ENOTDIR")) missed(dir);

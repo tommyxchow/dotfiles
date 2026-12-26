@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { summaryIn } from "./mods/tc-side/summary.mjs";
 import { folderState, formatBadge, pushesFrom, runsBadge, standingChecks } from "./badge.mjs";
-import { nodeAs } from "./test/node-as.mjs";
+import { standIn } from "./test/node-as.mjs";
 import { under } from "./test/under.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
 
@@ -418,22 +418,18 @@ async function printed(args, env) {
 // The same check for an answer that's on its way.
 const sayThat = async (told, is, why) => assert.deepEqual(await told, is, why);
 
-// A `gh` that is node under another name, so it starts on Windows too, where only a real program
-// does. It notes what it was asked and gives the answer kept for it, and one that `waits` only once `letGo` was called.
+// A `gh` that is a real program, so it starts on Windows too. It notes what it was asked and gives the answer kept for it, and one that `waits` only once `letGo` was called.
 function withGh(name, answers, waits = false) {
   const bin = join(root, `${name}-bin`),
     log = join(bin, "log"),
     go = join(bin, "go"),
-    told = join(bin, "told"),
-    fake = join(bin, "fake.cjs");
+    told = join(bin, "told");
   mkdirSync(bin);
-  nodeAs(join(bin, "gh"));
   writeFileSync(log, "");
   writeFileSync(told, "");
-  writeFileSync(
-    fake,
-    `if (/(^|[\\\\/])gh(\\.exe)?$/.test(process.argv0)) {
-    const args = process.execArgv.concat(process.argv.slice(1)).map((a, i) => (i ? a : require("path").basename(a)));
+  standIn(
+    join(bin, "gh"),
+    `const args = process.argv.slice(2);
     require("fs").appendFileSync(${JSON.stringify(log)}, args.join(" ") + "\\n");
     require("fs").appendFileSync(${JSON.stringify(told)}, (process.env.GH_REPO ?? "") + "\\n");
     if (${waits}) {
@@ -444,14 +440,11 @@ function withGh(name, answers, waits = false) {
     }
     const answers = ${JSON.stringify(answers)};
     if (args.includes("schedule")) process.stdout.write(JSON.stringify(JSON.parse(answers.nights ?? "[]").slice(0, Number(args[args.indexOf("--limit") + 1]))));
-    else process.stdout.write(answers[args.slice(0, 2).join(" ")] ?? "");
-    process.exit(0);
-  }`,
+    else process.stdout.write(answers[args.slice(0, 2).join(" ")] ?? "");`,
   );
   const env = {
     ...process.env,
     PATH: `${bin}${delimiter}${process.env.PATH}`,
-    NODE_OPTIONS: `--require=${JSON.stringify(fake.replaceAll("\\", "/"))}`,
   };
   delete env.Path;
   delete env.GH_REPO;

@@ -7,6 +7,8 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { runsFirst } from "../herdr-app/test/node-as.mjs";
+import { unreadable } from "../herdr-app/test/unreadable.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const script = fileURLToPath(new URL("./docs-history.mjs", import.meta.url));
@@ -233,16 +235,12 @@ test("what a killed save left staged isn't put under the next session's name", (
   ]);
 });
 
-// Windows can't open a file named nul, and elsewhere a file nobody may read does the same.
 test(
   "a file git can't read doesn't stop the rest, and init names it",
   { skip: process.getuid?.() === 0 && "root reads anything" },
   (t) => {
     const h = started(t);
-    const bad = process.platform === "win32" ? "nul" : "secret.md";
-    const full = path.join(h.dir, "docs", "nav", bad);
-    fs.writeFileSync(process.platform === "win32" ? `\\\\?\\${full}` : full, "x", { mode: 0o000 });
-    t.after(() => fs.rmSync(process.platform === "win32" ? `\\\\?\\${full}` : full, { force: true }));
+    const bad = unreadable(t, path.join(h.dir, "docs", "nav"));
     h.write("nav/plan.md", "two\n");
     h.turn("nav", [["Write", { file_path: h.doc("nav/plan.md") }]]);
     assert.equal(h.git("show", "HEAD:nav/plan.md"), "two\n");
@@ -362,7 +360,7 @@ Date.now = () => start + waited;
 Atomics.wait = (array, index, value, ms) => { waited += ms; ${code} };
 `,
   );
-  h.env.NODE_OPTIONS = `--import=${pathToFileURL(file).href}`;
+  Object.assign(h.env, runsFirst(pathToFileURL(file).href, h.env));
 }
 // Gives up on a lock after half a second of that clock, for a test where nothing lets go of it.
 const hurried = (h) => {
@@ -528,7 +526,9 @@ syncBuiltinESMExports();
 `,
   );
   h.write("nav/plan.md", "two\n");
-  spawnSync(process.execPath, ["--import", pathToFileURL(slow).href, script, "save"], { env: h.env });
+  spawnSync(process.execPath, [script, "save"], {
+    env: { ...h.env, ...runsFirst(pathToFileURL(slow).href, h.env) },
+  });
   assert.ok(fs.existsSync(lock));
   old(lock);
   old(index);
@@ -549,11 +549,8 @@ test("two saves that find the same old lock still run one after the other", asyn
   const seen = () => fs.readFileSync(events, "utf8").trim().split("\n");
   const save = (who) =>
     new Promise((resolve) => {
-      const env = { ...h.env, WHO: who, EVENTS: events };
-      spawn(process.execPath, ["--import", pathToFileURL(slow).href, script, "save"], { env, stdio: "inherit" }).on(
-        "exit",
-        resolve,
-      );
+      const env = { ...h.env, ...runsFirst(pathToFileURL(slow).href, h.env), WHO: who, EVENTS: events };
+      spawn(process.execPath, [script, "save"], { env, stdio: "inherit" }).on("exit", resolve);
     });
   const late = save("late");
   while (!seen().includes("late saw")) await new Promise((resolve) => setTimeout(resolve, 20));

@@ -127,11 +127,14 @@ export function build(app, stamp) {
   );
 }
 const iconFiles = (kind = /\.svg$/) =>
-  readdirSync(join(here, "mods")).flatMap((name) =>
-    readdirSync(join(here, "mods", name))
-      .filter((file) => kind.test(file))
-      .map((file) => `mods/${name}/${file}`),
-  );
+  readdirSync(join(here, "mods"))
+    .sort()
+    .flatMap((name) =>
+      readdirSync(join(here, "mods", name))
+        .filter((file) => kind.test(file))
+        .sort()
+        .map((file) => `mods/${name}/${file}`),
+    );
 // What an open window reads only once: this checkout's icons, themes and fonts, each as [where it is, its place in the app].
 export function still() {
   const fonts = join(here, "../fonts");
@@ -542,19 +545,22 @@ function claim(lock) {
 }
 // Icons of one name that aren't one drawing, since a mod keeps its own copy of each.
 export function drawnTwice(folder = join(here, "mods")) {
-  const all = readdirSync(folder).flatMap((mod) =>
-    readdirSync(join(folder, mod))
-      .filter((file) => file.endsWith(".svg"))
-      .map((file) => ({
-        mod,
-        file,
-        says: readFileSync(join(folder, mod, file), "utf8")
-          .replace(/ class="[^"]*"/, "")
-          .replace(/\s*([<>])\s*/g, "$1")
-          .replace(/\s+/g, " ")
-          .replace(/ ?(\/?>)/g, "$1"),
-      })),
-  );
+  const all = readdirSync(folder)
+    .sort()
+    .flatMap((mod) =>
+      readdirSync(join(folder, mod))
+        .filter((file) => file.endsWith(".svg"))
+        .sort()
+        .map((file) => ({
+          mod,
+          file,
+          says: readFileSync(join(folder, mod, file), "utf8")
+            .replace(/ class="[^"]*"/, "")
+            .replace(/\s*([<>])\s*/g, "$1")
+            .replace(/\s+/g, " ")
+            .replace(/ ?(\/?>)/g, "$1"),
+        })),
+    );
   return Object.values(Object.groupBy(all, ({ file }) => file))
     .filter((same) => new Set(same.map(({ says }) => says)).size > 1)
     .map((same) => ({

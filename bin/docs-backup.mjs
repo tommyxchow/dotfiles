@@ -369,7 +369,9 @@ function filesOf(part) {
   const walk = (folder) => {
     let inside;
     try {
-      inside = fs.readdirSync(path.join(part.tree, folder), { withFileTypes: true });
+      inside = fs
+        .readdirSync(path.join(part.tree, folder), { withFileTypes: true })
+        .sort((a, b) => (a.name < b.name ? -1 : 1));
     } catch (err) {
       if (!folder) throw err; // With nothing to go by, every file would count as deleted.
       if (err.code !== "ENOENT") kept.push({ file: folder, why: "can't be read" });
@@ -414,7 +416,9 @@ function filesOf(part) {
       else if (stat) files.push(name);
     }
   else
-    for (const project of fs.readdirSync(part.tree, { withFileTypes: true })) {
+    for (const project of fs
+      .readdirSync(part.tree, { withFileTypes: true })
+      .sort((a, b) => (a.name < b.name ? -1 : 1))) {
       const file = `${project.name}/memory`,
         stat = project.isDirectory() && fs.lstatSync(path.join(part.tree, file), { throwIfNoEntry: false });
       if (stat && stat.isSymbolicLink()) kept.push({ file, why: "a link" });

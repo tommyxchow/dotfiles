@@ -134,5 +134,5 @@ test("a run on a server you aren't signed in to is never asked about", (t) => {
     "https://github.com@evil.example/me/app/actions/runs/1",
   ])
     assert.equal(why(url), "no run to ask about", url);
-  assert.match(why(RUN), /ENOENT/);
+  assert.match(why(RUN), /\bgh\b/);
 });

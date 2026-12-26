@@ -50,20 +50,18 @@ test("Thanksgiving is the fourth Thursday, whichever date that is", () => {
   assert.deepEqual(dates, ["26", "25", "23", "22", "28", "27", "25", "24", "23", "22", "27", "26"]);
 });
 
-// What Node has agrees with the Observatory but for the two years its new moon is minutes off, so this catches a mistyped date.
+// Bun's own calendar agrees with the Observatory. Node's does but for the two years its new moon is minutes off. So this catches a mistyped date.
 test("the lunar dates are the first of the first month", () => {
-  const says = new Intl.DateTimeFormat("en-u-ca-chinese", { month: "numeric", day: "numeric", timeZone: "UTC" });
+  const says = new Intl.DateTimeFormat("en-u-ca-chinese", { month: "numeric", day: "numeric", timeZone: "UTC" }),
+    first = (y, m, d) =>
+      says
+        .format(new Date(Date.UTC(y, m - 1, d)))
+        .replace(/\D+/g, "/")
+        .replace(/^\/|\/$/g, "") === "1/1";
   for (const date of LUNAR) {
     const [y, m, d] = date.split("-").map(Number),
       off = { 2027: 1, 2030: -1 }[y] ?? 0;
-    assert.equal(
-      says
-        .format(new Date(Date.UTC(y, m - 1, d + off)))
-        .replace(/\D+/g, "/")
-        .replace(/^\/|\/$/g, ""),
-      "1/1",
-      date,
-    );
+    assert.ok(first(y, m, d) || first(y, m, d + off), date);
   }
 });
 

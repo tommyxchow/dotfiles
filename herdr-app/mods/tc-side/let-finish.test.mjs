@@ -19,7 +19,7 @@ test("what a program printed comes back, or why it failed", async () => {
     out: "half\n",
   });
   await assert.rejects(node("process.exitCode = 3"), /ended with code 3/);
-  await assert.rejects(letFinish("no-such-program", []), /ENOENT/);
+  await assert.rejects(letFinish("no-such-program", []), /no-such-program/);
 });
 
 test("a program started by one that's left to finish opens no window", async () => {
@@ -49,7 +49,7 @@ test("a program in the folder a script works in never runs in place of the real 
   assert.match(
     ask(`const { letFinish } = await import(${at("./let-finish.mjs")});
       console.log(await letFinish("planted-gh", [], { cwd: process.argv[1] }).then(() => "ran", (error) => error.message));`),
-    /ENOENT/,
+    /planted-gh/,
   );
   for (const file of ["activity", "docs-history", "docs-backup", "leak-check"])
     assert.equal(

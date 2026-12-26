@@ -1,0 +1,3 @@
+# For `bun test`, from this folder. The Bun settings of a whole computer are in bun/.bunfig.toml.
+[test]
+preload = ["./herdr-app/test/like-node.mjs"]

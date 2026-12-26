@@ -38,7 +38,7 @@ import {
 } from "../herdr-app/shared/activity.js";
 import { clock } from "../herdr-app/shared/format.js";
 import { frontIn, withoutFront } from "../herdr-app/shared/today-front.js";
-import { nodeAs } from "../herdr-app/test/node-as.mjs";
+import { nodeAs, runsFirst } from "../herdr-app/test/node-as.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const SCRIPT = fileURLToPath(new URL("activity.mjs", import.meta.url));
@@ -58,9 +58,7 @@ let ahead = at(19, 12) - realNow();
 mock.method(Date, "now", () => realNow() + ahead);
 after(() => mock.restoreAll());
 // The same clock for a program of its own.
-const clocked = () => ({
-  NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=data:text/javascript,const%20now=Date.now;Date.now=()=>now()+(${ahead})`,
-});
+const clocked = () => runsFirst(`data:text/javascript,const%20now=Date.now;Date.now=()=>now()+(${ahead})`);
 
 // Each command has a home folder of its own, and is outside Herdr unless told otherwise.
 const setting = (home, env) => ({ ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "", ...env });

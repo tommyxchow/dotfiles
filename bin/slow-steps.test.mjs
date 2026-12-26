@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { runsFirst } from "../herdr-app/test/node-as.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 import { linesOf, runsOf, sayOf, slowOn, stillTold, unheard, waitsOf, week } from "./slow-steps.mjs";
 
@@ -138,7 +139,7 @@ test("a tool that ran says what is slow once, stays quiet under HQ, and writes n
     dir = path.join(home, ".local/state/slow-steps"),
     script = fileURLToPath(new URL("slow-steps.mjs", import.meta.url)),
     // It's always noon here, since a run over 5am would leave its first notes in the day before.
-    noon = `${process.env.NODE_OPTIONS ?? ""} --import=data:text/javascript,const%20now=Date.now;Date.now=()=>now()+(${at(19, 12) - Date.now()})`;
+    noon = runsFirst(`data:text/javascript,const%20now=Date.now;Date.now=()=>now()+(${at(19, 12) - Date.now()})`);
   const cli = (args, env = {}) => {
     const r = spawnSync(process.execPath, [script, ...args], {
       encoding: "utf8",
@@ -148,7 +149,7 @@ test("a tool that ran says what is slow once, stays quiet under HQ, and writes n
         USERPROFILE: home,
         HC_TERMINAL_ID: "",
         HC_SESSION: "",
-        NODE_OPTIONS: noon,
+        ...noon,
         ...env,
       },
     });

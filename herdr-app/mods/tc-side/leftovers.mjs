@@ -206,6 +206,7 @@ export function claudesNow(folder = join(claudeFolder(), "sessions")) {
   try {
     return readdirSync(folder)
       .filter((name) => /^\d+\.json$/.test(name))
+      .sort()
       .map((name) => {
         const pid = Number.parseInt(name, 10);
         try {

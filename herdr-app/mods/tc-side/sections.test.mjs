@@ -8023,6 +8023,7 @@ test("a send to HQ under way before Docs reads its doc holds the doc too, so Doc
   for (const id of ["question-row-10", "choice-10-b", "send-10"]) click(row(id), cx);
   const { sendUnderWay } = await loadMod("../shared/doc-answers.js");
   assert.ok(sendUnderWay({ key: asking().key }), "Docs sees the send under way");
+  await until(() => finish); // It asks which chat HQ is in first.
   finish({ code: 1, stdout: "", stderr: "no such terminal" });
   await settle();
   assert.ok(!sendUnderWay({ key: asking().key }), "and lets go of the doc when it fails");
@@ -10847,6 +10848,7 @@ test("a comment you're still writing has its row once its doc isn't up, and a tu
     spaces: [{ id: "s1", active: true, tabs: [{ id: "t1", active: true }] }],
     focused: { tab: "t1", pane: "p1" },
   });
+  await until(() => side.inbox.heard && side.inbox.knows); // Its first looks at the log, each of which draws it.
   text(row("inbox-list"));
   const shown = () => side.inbox.answers().comments.length;
   assert.equal(shown(), 1);

@@ -288,9 +288,11 @@ export const isListed = (name) => name in ICONS;
 export const files = () =>
   readdirSync(MODS)
     .filter((mod) => existsSync(path.join(MODS, mod, "mod.json")))
+    .sort()
     .flatMap((mod) =>
       readdirSync(path.join(MODS, mod))
         .filter((file) => file.endsWith(".svg"))
+        .sort()
         .map((file) => `${mod}/${file}`),
     );
 

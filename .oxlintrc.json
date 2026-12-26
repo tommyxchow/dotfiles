@@ -3,7 +3,7 @@
   "categories": { "correctness": "off" },
   "env": { "es2026": true, "node": true },
   // What a script hands to a browser page to run there.
-  "globals": { "document": "readonly", "getComputedStyle": "readonly", "innerWidth": "readonly", "Image": "readonly" },
+  "globals": { "Bun": "readonly", "document": "readonly", "getComputedStyle": "readonly", "innerWidth": "readonly", "Image": "readonly" },
   "rules": {
     "array-callback-return": "error",
     "constructor-super": "error",
@@ -49,7 +49,7 @@
       "env": { "node": false },
       "globals": {
         "console": "readonly", "localStorage": "readonly", "performance": "readonly",
-        "document": "off", "getComputedStyle": "off", "innerWidth": "off", "Image": "off"
+        "Bun": "off", "document": "off", "getComputedStyle": "off", "innerWidth": "off", "Image": "off"
       }
     }
   ]

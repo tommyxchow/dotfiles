@@ -125,7 +125,7 @@ export function besides(mods, names, find) {
     }
   };
   for (const mod of names)
-    for (const name of readdirSync(join(mods, mod)))
+    for (const name of readdirSync(join(mods, mod)).sort())
       if (/^[^.].*\.(?!js$)/.test(name) && !/\.test\.|^(?:gpui-kit\.d\.ts|jsconfig\.json|mod\.json)$/.test(name))
         add(mod, name, false);
   return new Map(
@@ -161,7 +161,9 @@ if (import.meta.main && process.argv[2] === "--here") {
   const [from, to, custom] = process.argv.slice(2).map((path) => path && resolve(path)),
     mods = join(from, "mods"),
     find = (name) => (custom && name === "custom.js" ? custom : join(from, "shared", name));
-  const names = readdirSync(mods).filter((name) => existsSync(join(mods, name, "mod.json"))),
+  const names = readdirSync(mods)
+      .filter((name) => existsSync(join(mods, name, "mod.json")))
+      .sort(),
     lines = (list) => list.map((one) => `${one}\n`).join("");
   const define = await sameCode(join(mods, "tc-docs"), find).catch(() => ({})); // What's wrong with a file is said below.
   const said = await Promise.allSettled(

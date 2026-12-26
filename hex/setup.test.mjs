@@ -2,10 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { nodeAs } from "../herdr-app/test/node-as.mjs";
+import { standIn } from "../herdr-app/test/node-as.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const SCRIPT = fileURLToPath(new URL("setup.mjs", import.meta.url));
@@ -16,16 +16,12 @@ const noHex = { skip: !["win32", "darwin"].includes(process.platform) && "Hex is
 
 // Hex as its docs/cli.md describes it: it keeps its settings in state.json and answers in JSON.
 function fakeHex(file) {
-  const { basename } = require("node:path"),
-    fs = require("node:fs");
-  if (!/^hex(\.com)?$/i.test(basename(process.argv0))) return;
-  // Node reads the first word as a script to run, so it comes back as a full path.
-  const [first, ...rest] = process.argv.slice(1).filter((arg) => arg !== "--json");
-  const args = [basename(first), ...rest],
+  const fs = require("node:fs");
+  const args = process.argv.slice(2).filter((arg) => arg !== "--json"),
     state = JSON.parse(fs.readFileSync(file, "utf8"));
   const answer = (reply, code = 0) => {
     fs.writeFileSync(file, JSON.stringify(state));
-    process.stdout.write(JSON.stringify(reply));
+    fs.writeSync(1, JSON.stringify(reply));
     process.exit(code);
   };
   const done = (changed) => answer({ status: "done", changed });
@@ -71,13 +67,11 @@ function fakeHex(file) {
 // A computer with Hex freshly installed, apart from what `state` says is different.
 function computer(state = {}, { installed = true } = {}) {
   const root = tempFolder("hex-setup-"),
-    file = join(root, "state.json"),
-    fake = join(root, "fake.cjs");
+    file = join(root, "state.json");
   const program = join(root, windows ? "hex/bin/hex" : "hex");
   if (installed) {
     mkdirSync(dirname(program), { recursive: true });
-    nodeAs(program);
-    if (windows) renameSync(`${program}.exe`, `${program}.com`);
+    standIn(program, `(${fakeHex})(${JSON.stringify(file)});`, ".com");
   }
   const { settings, ...others } = state;
   const fresh = Object.fromEntries(
@@ -94,12 +88,10 @@ function computer(state = {}, { installed = true } = {}) {
       settings: { ...fresh, ...settings },
     }),
   );
-  writeFileSync(fake, `(${fakeHex})(${JSON.stringify(file)});`);
   const env = {
     ...process.env,
     APPDATA: root,
     PATH: root,
-    NODE_OPTIONS: `--require=${JSON.stringify(fake.replaceAll("\\", "/"))}`,
   };
   delete env.Path;
   const now = () => JSON.parse(readFileSync(file, "utf8"));

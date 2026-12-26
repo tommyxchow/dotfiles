@@ -502,7 +502,7 @@ const planAsks = (path) => {
 };
 const transcriptOf = (id) => {
   const projects = `${home()}/.claude/projects`;
-  for (const folder of readdirSync(projects)) {
+  for (const folder of readdirSync(projects).sort()) {
     const file = `${projects}/${folder}/${id}.jsonl`;
     try {
       statSync(file);

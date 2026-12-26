@@ -309,8 +309,8 @@ test("what the questions come to is worked out twice a second for all that's tol
     from.push(new Error().stack);
     return groups(...given);
   };
-  // Those for what's told, and not for the Inbox's own steps.
-  const times = () => from.filter((stack) => /for(You|Leave|Home|Docs) /.test(stack)).length;
+  // Those for what's told, and not for the Inbox's own steps. `forYou` only hands on to `yoursNow`, and Bun leaves such a one out.
+  const times = () => from.filter((stack) => /(for(You|Leave|Home|Docs)|yoursNow) /.test(stack)).length;
   tick();
   assert.equal(times(), 2);
   assert.equal(homeData(NEEDS).open, 1);

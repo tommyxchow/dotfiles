@@ -3,6 +3,7 @@
 import { lstatSync, mkdtempSync, readdirSync, rmdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import "./like-node.mjs";
 
 // run-tests.sh names its own the same way, and runs this file by itself to clear old ones. Never with "dotfiles" in the name,
 // since install-sweep.sh takes a link to any such path for one of ours.

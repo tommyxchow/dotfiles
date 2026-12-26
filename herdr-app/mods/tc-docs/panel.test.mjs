@@ -1241,8 +1241,9 @@ const keeps = (cx) => {
     });
   return waits;
 };
+// A draw always asks for one more, so it ends after a while: long enough that how fast the day's log was read doesn't change what was reached.
 const runs = (waits, draw, cx) => {
-  for (let i = 0; waits.length && i < 50; i++) {
+  for (let i = 0; waits.length && i < 100; i++) {
     waits.shift()(cx);
     draw();
   }

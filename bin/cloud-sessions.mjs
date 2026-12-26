@@ -576,6 +576,7 @@ const notedIn = (dir) => {
   try {
     return readdirSync(path.join(dir, "noted"))
       .filter((name) => name.endsWith(".json"))
+      .sort()
       .map((name) => read(path.join(dir, "noted", name)))
       .filter((one) => isId(one?.id) && one.started > 0);
   } catch {

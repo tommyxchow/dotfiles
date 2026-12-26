@@ -119,10 +119,13 @@ export function waitedDays({ cache, since, first, dayStart, root = path.join(os.
   }
   const { files } = kept,
     from = Math.max(since, kept.from);
-  for (const project of fs.existsSync(root) ? fs.readdirSync(root) : []) {
+  for (const project of fs.existsSync(root) ? fs.readdirSync(root).sort() : []) {
     let names = [];
     try {
-      names = fs.readdirSync(path.join(root, project)).filter((name) => name.endsWith(".jsonl"));
+      names = fs
+        .readdirSync(path.join(root, project))
+        .filter((name) => name.endsWith(".jsonl"))
+        .sort();
     } catch {
       continue; // Not a folder.
     }

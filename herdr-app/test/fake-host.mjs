@@ -12,7 +12,7 @@
 //   const { AgentList } = await loadMod("tc-side/agents.js");
 
 import { readFileSync } from "node:fs";
-import { registerHooks } from "node:module";
+import { registerHooks } from "./module-hooks.mjs";
 
 const fakes = new URL("./fake-modules/", import.meta.url).href;
 const modsDir = new URL("../mods/", import.meta.url).href,

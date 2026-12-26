@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { host, loadMod, find, findAll, text, focus_handle, nested } from "../../test/fake-host.mjs";
-import { nodeAs } from "../../test/node-as.mjs";
+import { standIn } from "../../test/node-as.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { hostsIn, reviewOf } from "./reviews.mjs";
 
@@ -73,12 +73,11 @@ test("the servers are the ones gh is signed in to, and nothing else in its file 
   assert.deepEqual(hostsIn(""), []);
 });
 
-// Runs the script with a `gh` that is node under another name. `answers` is { stdout, stderr, code } for each server, with
+// Runs the script with a stand-in for `gh`. `answers` is { stdout, stderr, code } for each server, with
 // `fewer` as what it says when it's asked again for a smaller number.
 function run(answers) {
   const root = tempFolder("reviews-"),
-    log = join(root, "log"),
-    fake = join(root, "fake.cjs");
+    log = join(root, "log");
   mkdirSync(join(root, "gh"));
   writeFileSync(
     join(root, "gh/hosts.yml"),
@@ -87,22 +86,18 @@ function run(answers) {
       .join(""),
   );
   mkdirSync(join(root, "bin"));
-  nodeAs(join(root, "bin/gh"));
   writeFileSync(log, "");
-  writeFileSync(
-    fake,
-    `if (/(^|[\\\\/])gh(\\.exe)?$/.test(process.argv0)) {
-    const args = process.execArgv.concat(process.argv.slice(1)), all = ${JSON.stringify(answers)}[args[args.indexOf("--hostname") + 1]], it = args.includes("most=10") ? all.fewer : all;
+  standIn(
+    join(root, "bin/gh"),
+    `const args = process.argv.slice(2), all = ${JSON.stringify(answers)}[args[args.indexOf("--hostname") + 1]], it = args.includes("most=10") ? all.fewer : all;
     require("fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
     process.stdout.write(it.stdout ?? ""); process.stderr.write(it.stderr ?? "");
-    process.exit(it.code ?? 0);
-  }`,
+    process.exitCode = it.code ?? 0;`,
   );
   const env = {
     ...process.env,
     PATH: `${join(root, "bin")}${delimiter}${process.env.PATH}`,
     GH_CONFIG_DIR: join(root, "gh"),
-    NODE_OPTIONS: `--require=${JSON.stringify(fake.replaceAll("\\", "/"))}`,
   };
   for (const name of ["Path", "GH_HOST", "GH_TOKEN", "GITHUB_TOKEN"]) delete env[name];
   const out = execFileSync(process.execPath, [fileURLToPath(new URL("./reviews.mjs", import.meta.url))], {

@@ -456,14 +456,14 @@ export function listTranscripts(projectsDir, since) {
   const sub = [];
   let projects;
   try {
-    projects = fs.readdirSync(projectsDir, { withFileTypes: true });
+    projects = fs.readdirSync(projectsDir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
   } catch {
     return [];
   }
   for (const project of projects) {
     if (!project.isDirectory()) continue;
     const dir = path.join(projectsDir, project.name);
-    for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+    for (const item of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
       if (!item.isFile() || !item.name.endsWith(".jsonl")) continue;
       const file = path.join(dir, item.name);
       const stat = fs.statSync(file);
@@ -472,7 +472,7 @@ export function listTranscripts(projectsDir, since) {
       main.push({ file, id, main: true, size: stat.size, mtimeMs: stat.mtimeMs });
       const subDir = path.join(dir, id, "subagents");
       if (!fs.existsSync(subDir)) continue;
-      for (const name of fs.readdirSync(subDir, { recursive: true })) {
+      for (const name of fs.readdirSync(subDir, { recursive: true }).sort()) {
         // A workflow's are in folders of their own there.
         if (!name.endsWith(".jsonl")) continue;
         const subFile = path.join(subDir, name);

@@ -204,7 +204,9 @@ function pngsIn(docs) {
   const walk = (folder) => {
     let inside;
     try {
-      inside = fs.readdirSync(path.join(docs, folder), { withFileTypes: true });
+      inside = fs
+        .readdirSync(path.join(docs, folder), { withFileTypes: true })
+        .sort((a, b) => (a.name < b.name ? -1 : 1));
     } catch (err) {
       if (!folder) throw err;
       return; // It went meanwhile, or can't be read.

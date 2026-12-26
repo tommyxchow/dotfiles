@@ -16,7 +16,7 @@
 //   A restart takes the engine's memory along as well (`globalThis`), and leaves shared state and localStorage.
 
 import { spawnSync } from "node:child_process";
-import { registerHooks } from "node:module";
+import { registerHooks } from "./module-hooks.mjs";
 import { test } from "node:test";
 import { random } from "../random.mjs";
 import { RAW } from "./fake-modules/gpui-kit.mjs";
@@ -608,12 +608,15 @@ export function rounds(name, { from, runs, begins }) {
     for (let seed = from; seed < from + runs; seed += AT_ONCE) {
       const now = Math.min(AT_ONCE, from + runs - seed);
       test(`${name} (${seed} to ${seed + now - 1})`, () => {
-        const { status, stdout, stderr } = spawnSync(process.execPath, [process.argv[1]], {
+        const run = process.versions.bun ? ["test", process.argv[1]] : [process.argv[1]];
+        const { status, stdout, stderr } = spawnSync(process.execPath, run, {
           env: { ...env, SEED: seed, RUNS: now },
           encoding: "utf8",
         });
         if (SAYS) console.log(stdout);
-        if (status) throw new Error(/Error: (seed [^]*?)\n\s+at /.exec(stdout)?.[1] ?? `${stdout}\n${stderr}`);
+        // Bun says what failed on the other one.
+        if (status)
+          throw new Error(/[Ee]rror: (seed [^]*?)\n\s+at /.exec(`${stdout}\n${stderr}`)?.[1] ?? `${stdout}\n${stderr}`);
       });
     }
     return;

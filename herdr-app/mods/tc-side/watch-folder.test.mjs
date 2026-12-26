@@ -48,7 +48,13 @@ test("a file dated ahead of now isn't a change each time", async (t) => {
   assert.deepEqual((await changed(root, { since: first.at + 20, most: 200 })).paths, []);
 });
 
-test("a save made while it's still going through the folders is told", async (t) => {
+// Bun's fs.watch on a Mac comes back before it watches (`reschedule` in its fs_events.rs, 1.5.0), so a save right then is lost there. Nothing
+// here runs into that: this helper only ever runs in a Linux, and on Node.
+const todo =
+  Boolean(process.versions.bun) &&
+  process.platform === "darwin" &&
+  "Bun's fs.watch on a Mac isn't watching yet as it returns";
+test("a save made while it's still going through the folders is told", { todo }, async (t) => {
   const root = folder(t);
   for (let i = 0; i < 300; i++) {
     mkdirSync(join(root, `many/${i}`), { recursive: true });

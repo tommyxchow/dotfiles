@@ -173,7 +173,7 @@ test("as a day begins, the notes that are older than what's kept go, of every ki
   writeFileSync(join(folder, "limits", "other.txt"), "");
   note(folder, { at: NOW, busy: 1, memory: 2 });
   const left = [KEEP_DAYS - 1, 1].map((days) => `${dayOf(ago(days))}.jsonl`);
-  assert.deepEqual(readdirSync(join(folder, "stood")), left);
-  assert.deepEqual(readdirSync(join(folder, "machine")), [...left, `${dayOf(NOW)}.jsonl`]);
-  assert.deepEqual(readdirSync(join(folder, "limits")), [...left, "other.txt"]);
+  assert.deepEqual(readdirSync(join(folder, "stood")).sort(), left);
+  assert.deepEqual(readdirSync(join(folder, "machine")).sort(), [...left, `${dayOf(NOW)}.jsonl`]);
+  assert.deepEqual(readdirSync(join(folder, "limits")).sort(), [...left, "other.txt"]);
 });

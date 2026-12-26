@@ -161,6 +161,6 @@ test("a file with no default export, or one that can't be read, says so in a lin
     custom: NOTHING,
     problems: ["it has to start with: export default {"],
   });
-  await assert.rejects(given("export default {\n  kinds: [\n};\n"), /^Error: line 3: Unexpected token '}'$/);
+  await assert.rejects(given("export default {\n  kinds: [\n};\n"), /^Error: line 3: Unexpected (?:token '}'|})$/);
   await assert.rejects(given("export default nope;"), /^Error: nope is not defined$/);
 });

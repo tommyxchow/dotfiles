@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { KEY, PROJECT, computer, sent, startedOver, stillThere, until } from "./docs-backup.fixture.mjs";
+import { unreadable } from "../herdr-app/test/unreadable.mjs";
 
 test("a computer it wasn't switched on for sends nothing, by a turn's end or by hand", (t) => {
   const c = computer(t, { on: false });
@@ -273,13 +274,7 @@ test("a file that can't be read or is a link is told of once, and keeps nothing 
   const other = path.join(path.dirname(path.dirname(path.dirname(c.noteFile("x")))), "another");
   fs.mkdirSync(other);
   fs.symlinkSync(out, path.join(other, "memory"), "junction");
-  // Windows keeps the name `nul` for itself, so git can't read a file called that. Elsewhere it's one nobody may open.
-  const bad = path.join(c.docs, process.platform === "win32" ? "nul" : "locked.md");
-  fs.writeFileSync(process.platform === "win32" ? path.toNamespacedPath(c.docs) + "\\nul" : bad, "x");
-  if (process.platform !== "win32") fs.chmodSync(bad, 0);
-  t.after(() => {
-    if (process.platform === "win32") fs.rmSync(`${path.toNamespacedPath(c.docs)}\\nul`, { force: true });
-  });
+  const bad = unreadable(t, c.docs);
   c.doc("nav/plan.md", "two\n");
   c.doc("inner/new.md", "new\n");
   execFileSync("git", ["init", "--quiet", path.join(c.docs, "inner")]);
@@ -292,8 +287,7 @@ test("a file that can't be read or is a link is told of once, and keeps nothing 
   assert.deepEqual(c.files("memory"), [`${PROJECT}/memory/MEMORY.md`]);
   assert.equal(c.log().length, 2, "one for the docs and one for the notes");
   assert.match(c.log()[0].more, /docs\/link \(a link\)/);
-  if (process.getuid?.() !== 0)
-    assert.match(c.log()[0].more, new RegExp(`docs/${path.basename(bad)} \\(can't be read\\)`));
+  if (process.getuid?.() !== 0) assert.match(c.log()[0].more, new RegExp(`docs/${bad} \\(can't be read\\)`));
   fs.renameSync(c.remote, `${c.remote}.away`);
   assert.equal(c.run("send").code, 1);
   assert.equal(c.log().length, 3, "a send that fails is told of all the same");

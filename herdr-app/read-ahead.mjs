@@ -43,7 +43,7 @@ if (process.argv[1] && basename(process.argv[1]) === "read-ahead.mjs") {
     const of = Object.fromEntries(
       panels.map((one) => {
         const [, mod, folder] = /^([^=]+)=(.+)$/.exec(one);
-        return [mod, readdirSync(folder)];
+        return [mod, readdirSync(folder).sort()];
       }),
     );
     for (const mod of await readAhead(app, of)) console.log(mod);

@@ -416,8 +416,11 @@ test("the log is read once for all who show it, and leaves memory with the last 
       return new WeakRef(mine[0]);
     };
   const line = await show();
-  await soon();
-  collect();
+  // Bun lets go of it a little later than Node, so this looks for a while. A line that's really kept is never gone.
+  for (let i = 0; i < 60 && line.deref(); i++) {
+    await new Promise((done) => setTimeout(done, 50));
+    collect();
+  }
   assert.equal(line.deref(), undefined);
 });
 

@@ -37,7 +37,9 @@ export function drawnWith(mod, { root = here, without = () => false } = {}) {
   return seen;
 }
 export const panels = (root = here) =>
-  readdirSync(join(root, "mods")).filter((name) => existsSync(join(root, "mods", name, "mod.json")));
+  readdirSync(join(root, "mods"))
+    .filter((name) => existsSync(join(root, "mods", name, "mod.json")))
+    .sort();
 
 // Each panel the changed files reach: one with a file of its own among them, or that draws with one.
 export function changedPanels(changed, root = here) {

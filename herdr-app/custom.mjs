@@ -136,13 +136,16 @@ export async function given(text) {
   try {
     return (await import(`data:text/javascript,${encodeURIComponent(text)}`)).default;
   } catch (error) {
-    // Only Node's own check says which line.
-    const line =
-      error instanceof SyntaxError &&
-      /^\[stdin\]:(\d+)/m.exec(
-        spawnSync(process.execPath, ["--input-type=module", "--check", "-"], { input: text, encoding: "utf8" }).stderr,
-      )?.[1];
-    throw new Error(`${line ? `line ${line}: ` : ""}${error.message.replace(/data:\S+/g, "custom.js")}`);
+    // Bun says which line by itself, once or for each thing wrong with it. In Node only its own check does.
+    const first = error.errors?.[0] ?? error,
+      line =
+        first.position?.line ??
+        (error instanceof SyntaxError &&
+          /^\[stdin\]:(\d+)/m.exec(
+            spawnSync(process.execPath, ["--input-type=module", "--check", "-"], { input: text, encoding: "utf8" })
+              .stderr,
+          )?.[1]);
+    throw new Error(`${line ? `line ${line}: ` : ""}${first.message.replace(/data:\S+/g, "custom.js")}`);
   }
 }
 
