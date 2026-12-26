@@ -48,7 +48,9 @@ test("a page that opens while the docs are first read looks for them once a fram
   second.init(null, its);
   second.active = "~/.claude/plans/report.md";
   for (let i = 0; i < 40; i++) await settle();
-  assert.deepEqual([slept.length > 20, ...new Set(slept.slice(5))], [true, 16], "and not at each millisecond");
+  // Its waits of 20 ms are for something else, like which tab it's in (`readEarly`), and only a slow computer gets to them.
+  const looks = slept.slice(5).filter((ms) => ms !== 20);
+  assert.deepEqual([looks.length > 15, ...new Set(looks)], [true, 16], "and not at each millisecond");
   come[0]();
   for (const until = performance.now() + 4000; !went.length && performance.now() < until;) await settle();
   assert.deepEqual(went[0], ["The report", 1]); // Before its own read of them starts.
