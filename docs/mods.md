@@ -298,6 +298,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   once a minute while the window shows. No script can ask how one stands, so that is what a session here last saw with `ListAgents`, and never said as if it were now.
   A row is an agent's (`AGENT_ROW` and `stepsPx` in `agents.js`), with its last push or else what it's for as the second line, and an agent's marks at the same places. Its ring turns only while a look from the last 25 minutes
   says it works, and past that it has no mark. An idle one is dimmed, says "Idle for 12m" and stays under the rest until a session here has read its last words, since idle isn't over: it can wait for a review.
+  The heading's tooltip says when it was last checked, which is when GitHub last answered, so there is no button to ask again.
   Try it with `node herdr-app/photos-demo.mjs cloud heavy > <dir>/home/mods/tc-side/cloud.mjs`.
 - **"Reviews" is the pull requests that ask for you or your team**, in the sidebar and on Home, from
   every GitHub `gh` is signed in to. `reviews.mjs` in `tc-side` asks, once every two minutes and only to read, `reviews.js`

@@ -823,7 +823,7 @@ function cloudOf(set) {
       },
     ),
   );
-  return { at: now, checked: now, sessions: { few: [], heavy }[set] ?? few };
+  return { at: now, checked: now - 2 * MIN, sessions: { few: [], heavy }[set] ?? few };
 }
 const cloud = (set) => console.log(`console.log(${JSON.stringify(JSON.stringify(cloudOf(set)))});`);
 
