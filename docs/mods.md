@@ -76,8 +76,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   words away. With no HQ nothing is said. To see it in a private window, write that file there with the sessions' addresses.
 - **What shipped** is one list, `shared/shipped.js`, for the count in HQ's row and its card (`tc-side/shipped-card.js`)
   and the parade, so no two can disagree. It counts a change once however many sessions closed on it, and Activity's filter for what shipped lists the same.
-- **The Bay's hills** are one drawing in two places: at the sidebar's bottom (`tc-side/town-strip.js`), and on the card behind the count of what
-  shipped (`shipped-card.js`), which is on "N shipped today" in HQ's row, so with no HQ there's no such card.
+- **The card behind "N shipped today"** in HQ's row says what's new for you: how many of the things you asked for went live, up to four of them, the
+  newest that has a picture first with it, a line to Home for any more of yours, and one to Activity for the rest of the day's changes. With no HQ there's no such card. Which change came of
+  which request is `shared/landed.js`, for Home's cards too, and where a change was is the place Activity has for it. A line has the dot of what's new
+  when it went live since the card was last open.
+- **The Bay's hills** are at the sidebar's bottom (`tc-side/town-strip.js`).
   `town-scene.js` paints it, as shapes: no picture, no file and no other program. What makes it the Bay is all in `town-bay.js`: `HOURS` and
   `SEASONS` are its colors, `LAND` how the hills lie, `ROAD` the highway, `CITY` the skyline beyond the water, and the fog and the first oaks. Another
   place would be a file like that one. `oaksFor` adds an oak for each thing that shipped, 60 at most. From the first of December to the sixth of
@@ -105,7 +108,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   own, since a mark that turns follows one of Herdr's that no panel can read or hold. A step draws only the fog's view and the crew's, which has the cars too, seven times a
   second, and at rest there's no timer. `canMove` says when it may: not with less motion asked for or behind another window, and none starts during
   a scroll or a slide. To stop it, have `canMove` say false.
-- **A day with more than yesterday** has a rocket on the card, which goes up from behind the hills as the card opens, and again at a press on the sky.
+- **A day with more than yesterday** has a rocket at the right of that card's first line, which goes up as the card opens, and again at a press on it.
 - **The dot on a part that changed** comes from `activity ask <number> live "…" --on <part>`. `shared/changed-parts.js` lists the parts that can have
   one and picks which do, the sidebar shares them, and `shared/changed.js` draws the dot. Resting on it says what changed, and a press opens its
   picture, or else its entry in Activity, and takes the dot off. After 7 days it goes by itself. A new heading takes `changedDot` and a line in

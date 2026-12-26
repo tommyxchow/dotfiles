@@ -97,7 +97,7 @@ import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PIN, UNPIN, trade } from "./shared/row-end.js";
 import { openSession } from "./shared/session-window.js";
 import { Slides } from "./shared/slides.js";
-import { NO_FILL, foldArrow, isStill, lights, lightsWords, picked } from "./shared/motion.js";
+import { NO_FILL, foldArrow, lights, lightsWords, picked } from "./shared/motion.js";
 import { agentsNow, cutOff, isLimited, shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { failureFoot } from "./shared/failure-view.js";
 import { COLUMN, agentCard } from "./shared/agent-card.js";
@@ -134,7 +134,7 @@ import {
 import { holdsOf, isPending, spelled, wordsOf } from "./pipeline.js";
 import { standsSince } from "./status-times.js";
 import { addNote } from "./shared/add-note.js";
-import { SHIPPED_WIDTH, shippedCard, shippedHills, shippedTown } from "./shipped-card.js";
+import { SHIPPED_WIDTH, WhatShipped, shippedCard } from "./shipped-card.js";
 import { TownStrip, placeOf } from "./town-strip.js";
 import { dayIn } from "./town.js";
 
@@ -253,7 +253,6 @@ const WORDS_FROM_PX = 280;
 const SAYS_PX = 200;
 // And from this much "1 shipped" is there at all, beside "Stay a minute."
 const SHIPPED_FROM_PX = 184;
-const LAUNCHES_MS = 350; // The card has come in by then.
 // Its id, and how far its press area reaches past its words: as near the row's edge as its bottom, short of HQ's own mark over it.
 const SHIPPED = "hq-shipped",
   PRESS_X = 4,
@@ -472,7 +471,7 @@ export class AgentList {
     this.finished = new Finished();
     this.strip = new TownStrip(); // The Bay's hills at the list's bottom.
     this.day = null; // What today's count is beside the days' before, as { key, is } (countDay).
-    this.rocket = { nth: null, isUp: false }; // The one on the card on what shipped, for the `nth` time that's open.
+    this.shipped = new WhatShipped(); // What the card on today's count says.
     this.views = null; // each row's own (shared/row-views.js), set by the view
     this.finishes = new Finishes(); // which just finished
     this.slides = new Slides(); // which are on their way to another group
@@ -1056,7 +1055,7 @@ export class AgentList {
       .cursor_pointer()
       .map(lights(t, SHIPPED, { radius: nested(lookOf(t).corner, PRESS_X) }))
       .hover((s) => s.text_color(t.foreground))
-      .on_click((_e, cx) => this.openShipped("shipped", cx))
+      .on_click((_e, cx) => this.openShipped(cx))
       .child(stateMark(t, "shipped"))
       .child(says);
     return {
@@ -1066,68 +1065,44 @@ export class AgentList {
         .my(-PRESS_Y),
     };
   }
-  openShipped(what, cx) {
+  openShipped(cx) {
     cx.stop_propagation();
-    if (what === "shipped") showOnly(null); // The count is of every project's.
-    this.go(cx, () => run(`tc-docs.activity=${what}`));
+    showOnly(null); // The count is of every project's.
+    this.go(cx, () => run("tc-docs.activity=shipped"));
   }
   // The card on what shipped today, over `el`.
   shippedOver(t, id, el, how = {}) {
-    const { cards } = this,
-      rows = cards.asOpened(id, "rows", this.work.shipped),
-      isUp = cards.on === id || cards.hand.last?.id === id;
-    const head = () =>
-      shippedTown(
-        t,
-        rows,
-        {
-          day: cards.asOpened(id, "day", this.day?.is ?? null),
-          isUp: this.launched(cards.openingOf(id), t.motion.cx),
+    const { cards, shipped } = this,
+      nth = cards.openingOf(id),
+      kept = (name, value) => cards.asOpened(id, name, value);
+    const content = () => {
+      const it = kept("shipped", shipped.opened(t, this.work.log, nth));
+      return shippedCard(t, it, {
+        drawn: shipped.copyOf(it.picture, t),
+        day: kept("day", this.day?.is ?? null),
+        rocket: {
+          isUp: shipped.launched(nth, t.motion.cx, this.redraw),
           again: (cx) => {
-            this.launch(this.rocket.nth, cx);
+            shipped.launch(nth, cx, this.redraw);
             this.redraw(cx);
           },
-          // In a view of its own where the card isn't in a row's, or a step of the cars would draw the whole list.
-          on: (its, wide) => {
-            const all = (t) => this.strip.onCardAs(t, its, wide, this.pets(), () => cards.on === id);
-            return t.motion.own || !this.views
-              ? all(t)
-              : [
-                  this.views.part(
-                    t,
-                    "town-card",
-                    (t) => div().size_full().children(all(t)),
-                    div().absolute().inset_0(),
-                  ),
-                ];
-          },
         },
-        shippedHills(t, rows, this.redraw),
-      );
-    return cards.card(id, t, el, () => shippedCard(t, rows, (what, cx) => this.openShipped(what, cx)), {
-      beside: true,
-      head: isUp ? head() : null,
-      width: SHIPPED_WIDTH,
-      ...how,
-    });
-  }
-  // Whether the rocket is up on the card that's open for the `nth` time. It goes up as that comes.
-  launched(nth, cx) {
-    if (this.rocket.nth !== nth) this.launch(nth, cx);
-    return this.rocket.isUp || isStill();
-  }
-  launch(nth, cx) {
-    const mine = (this.rocket = { nth, isUp: false });
-    cx.timer.after(LAUNCHES_MS, (cx) => {
-      mine.isUp = true;
-      if (this.rocket === mine) this.redraw(cx);
-    });
+        go: (cx, does) => {
+          cx.stop_propagation();
+          if (does?.all) showOnly(null);
+          this.go(cx, () => (does?.command ? run(does.command) : does?.open(cx)));
+        },
+      });
+    };
+    return cards.card(id, t, el, content, { beside: true, width: SHIPPED_WIDTH, ...how });
   }
   // What today is beside the days before it, by the timer and never in a draw, since it goes through a week of the log. Again only once
   // something shipped, the log was read or it's another day.
   countDay(cx) {
     const { shipped, log } = this.work ?? {};
     if (!log?.ready || !shipped) return;
+    if (shipped.length)
+      this.shipped.tick(log, this.cards.on === SHIPPED && this.cards.warm ? this.cards.openingOf(SHIPPED) : null, cx);
     const key = `${new Date().toDateString()} ${shipped.length}`;
     if (this.day?.key === key) return;
     const from = log.from?.() ?? Math.min(Date.now(), ...log.entries.map(({ at }) => at));
@@ -1146,8 +1121,6 @@ export class AgentList {
       day: this.day?.is ?? null,
       cx: t.motion.cx,
     });
-    // The card's too, by the list itself, since they take a moment to be made and a row can go before they are.
-    if (this.day && shipped.length) shippedHills(t, shipped, () => {});
     if (!form) return null;
     return {
       high: placeOf(form),
@@ -1157,7 +1130,7 @@ export class AgentList {
       look: (layer) => strip.look(layer, wide),
       back: (t) => strip.back(t, wide),
       fog: (t) => strip.fog(t, wide),
-      front: (t) => strip.front(t, wide, (cx) => this.openShipped("shipped", cx)),
+      front: (t) => strip.front(t, wide, (cx) => this.openShipped(cx)),
       cars: (t) => strip.cars(t, wide),
       crew: (t) => strip.crew(t, wide),
       people: (t) =>

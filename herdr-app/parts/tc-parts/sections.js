@@ -2172,14 +2172,27 @@ const QUESTIONS = {
           t,
           shippedCard(
             t,
-            [1, 2, 3].map((id) => ({
-              entry: { id, at: ago(id * 40), by: "nav-flicker" },
-              words:
-                id === 2
-                  ? `The banner asks customers to check their email before the first order`
-                  : "The nav waits for the session",
-            })),
-            none,
+            {
+              says: "2 things you asked for went live today",
+              count: 22,
+              yours: [
+                { id: 1, words: "Stop the nav flicker on sign-in", at: ago(5), from: {}, links: [] },
+                {
+                  id: 2,
+                  words: "Ask customers to check their email before the first order",
+                  at: ago(80),
+                  from: {},
+                  links: [],
+                },
+              ],
+              unshown: 0,
+              also: [],
+              rest: [...Array(20)].map((_, id) => ({ entry: { id } })),
+              places: new Map([...Array(20)].map((_, id) => [id, id < 12 ? "Orders" : "Checkout"])),
+              picture: null,
+              since: ago(30),
+            },
+            { day: { beats: true, more: 8 }, rocket: { isUp: true, again: none }, go: none },
           ),
           390,
         ),
