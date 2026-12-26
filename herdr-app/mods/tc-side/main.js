@@ -754,11 +754,6 @@ export default class SheetSide extends View {
         : 0
       : HEADING + this.rowsTall() + SPACES_END + 1;
   } // The 1 is the line under it.
-  // How tall Spaces is on the screen, for the list under it. `split.spaces` is how tall it is open, folded or not.
-  spacesShown() {
-    const { spaces, shut } = this.split;
-    return !spaces ? 0 : shut ? HEADING + SPACES_END + 1 : Math.min(spaces, this.split.spacesMost());
-  }
   measured(cx, soon = false) {
     const tall = this.spacesTall();
     // Folded from the start, its rows were never drawn, so they count as plain ones.
