@@ -1,6 +1,6 @@
 // The comments you write on docs, for a test: two panes of Docs on the same two docs, the sidebar's row that finishes what a page was sending, the Inbox's
 // way of sending comments, and an HQ that gets them late, not at all, or never says, and that answers some of them under the comment itself. comments-any-order.test.mjs does things to them at random.
-import { Words, heldIn } from "./any-order.mjs";
+import { STOPPED, Words, heldIn, random } from "./any-order.mjs";
 import { div } from "./fake-modules/gpui-kit.mjs";
 import { InputState } from "./fake-modules/gpui-base.mjs";
 import { host } from "./fake-host.mjs";
@@ -17,8 +17,8 @@ const claude = { name: "Claude Code", key: "claude", agent: true, icon: "claude.
 
 // Many Sends of comments that are written at once and never edited, with pages that close partway and waits as long as it takes to notice.
 export const sendsOnly = (it) => begins(it, { isSends: true });
-// `calm` is where nothing odd happens by itself: each send arrives at once.
-export async function begins(it, { isSends = false, calm = false } = {}) {
+// `stops` is how often Herdr stops a panel right before or after it saves something, and `calm` is what it is there (your-words.mjs).
+export async function begins(it, { isSends = false, calm = false, stops = Number(process.env.STOPS ?? 0) } = {}) {
   const files = new Map([
       [`${DIR}/plan.md`, { text: BODY, at: it.now - MIN }],
       [`${DIR}/other.md`, { text: BODY.replace("# Plan", "# Other"), at: it.now - MIN }],
@@ -110,7 +110,8 @@ export async function begins(it, { isSends = false, calm = false } = {}) {
         throw new Error("it took too long");
       });
     if (how === "refused") {
-      const before = gone;
+      // A page that closed can have got as far as its next send, and hears of neither.
+      const before = isFromGone(commentsIn(text)) ? -1 : gone;
       return it.answers(200, () => {
         if (gone === before) for (const one of commentsIn(text)) refused.add(one);
         return { code: 1, stdout: "", stderr: "no" };
@@ -123,6 +124,15 @@ export async function begins(it, { isSends = false, calm = false } = {}) {
     });
     return it.answers(how + 100, () => ({ code: 0, stdout: "", stderr: "" }));
   };
+  const isFromGone = (ones) =>
+    Object.values(host.state.shared["tc.docs.answers"] ?? {}).some(({ sendId, goes }) => {
+      const [, pane] = /^page-.*@(.+)$/.exec(sendId ?? "") ?? [];
+      return (
+        pane &&
+        !pages.some((page) => page.pane === pane) &&
+        Object.keys(goes ?? {}).some((way) => ones.includes(Words.in(way).join(" ")))
+      );
+    });
   // One that was refused is back with you, so nothing sends it again before you press.
   const refused = new Set();
   let draftTill = 0;
@@ -229,6 +239,14 @@ export async function begins(it, { isSends = false, calm = false } = {}) {
     answering.hold([], [some]);
     side.cx.timer.after(32, (cx) => cx.spawn((cx) => answering.sendComments(some, cx)));
   };
+
+  if (stops) {
+    const roll = random(1 + Math.floor(it.roll() * 1e6)); // Of its own, so the rest goes as it would without.
+    host.refuseShared = host.afterShared = (key) => {
+      if (!calm && it.isTimer && /^tc\.docs\.(comments|answers|threads|moved)$/.test(key) && roll() < stops / 2)
+        throw new Error(STOPPED);
+    };
+  }
 
   const moved = () => host.state.shared["tc.docs.moved"] ?? {};
   const now = (key) => {
@@ -661,6 +679,8 @@ export async function begins(it, { isSends = false, calm = false } = {}) {
       for (const { id, text } of [...all.list, ...all.drafts])
         for (const word of Words.in(text)) by.set(word, (by.get(word) ?? new Set()).add(id));
       for (const [word, ids] of by) if (ids.size > 1) out.push(`${word} is in two comments`);
+      for (const text of [...all.list, ...all.drafts].map((c) => c.text).concat(all.boxes.filter(Boolean)))
+        if (new Set(Words.in(text)).size < Words.in(text).length) out.push(`"${text}" has a word twice`);
       return out;
     },
     // You send all there is from each doc, and then everything you wrote and didn't drop has arrived.

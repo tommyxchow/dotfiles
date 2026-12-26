@@ -2,6 +2,7 @@
 //
 //   RUNS=500 node --test herdr-app/test/comments-any-order.test.mjs     more of them
 //   SEED=17 node --test herdr-app/test/comments-any-order.test.mjs      the one that failed, and with WORD=w7 where that word was after each step
+//   STOPS=0.05 has Herdr stop one save in twenty that a timer makes, right before it or right after
 import { rounds } from "./any-order.mjs";
 import { begins, sendsOnly } from "./your-comments.mjs";
 
