@@ -1,1 +1,1 @@
-{"at":1798287359397,"step":"build","since":1798287359397,"done":["plan"],"waits":false,"says":"Writing the failing tests, then the waiting state on the report page"}
+{"at":1798287973423,"step":"review","since":1798287973423,"done":["plan","build"],"waits":true,"says":"A fresh review and the tests that cover it"}
