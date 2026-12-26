@@ -18,6 +18,8 @@ const VERSION = 1,
   WEEK = 7 * 86_400_000,
   // A session that's resumed later than this repeats a day that's closed, which is then left as it is.
   OPEN_DAYS = 8,
+  // Claude Code deletes a chat after 30 days, so an older day can't be counted again.
+  CHATS_DAYS = 29,
   // Enough of a message id to tell it from every other one of its day.
   ID_END = 12;
 const USED = Buffer.from('"usage":{'),
@@ -34,11 +36,17 @@ const fresh = () => ({
   unpriced: false,
 });
 export const usageFile = (dir) => path.join(dir, "usage.json");
-export function loadUsage(dir) {
+export function loadUsage(dir, now = Date.now()) {
   try {
     const state = JSON.parse(fs.readFileSync(usageFile(dir), "utf8"));
     if (state?.v !== VERSION) return fresh();
-    return state.priced === PRICED ? state : state.unpriced ? fresh() : { ...state, priced: PRICED };
+    if (state.priced === PRICED) return state;
+    if (!state.unpriced) return { ...state, priced: PRICED };
+    // Counted anew at the new prices, but for the days whose chats may be gone.
+    const gone = dayOf(windowStart(CHATS_DAYS + 1, now)),
+      closed = state.closed < gone ? state.closed : gone,
+      days = Object.fromEntries(Object.entries(state.days).filter(([day]) => day <= closed));
+    return { ...fresh(), days, sessions: state.sessions, closed };
   } catch {
     return fresh();
   }
@@ -193,7 +201,7 @@ const nameOf = ({ file, id }) => file.slice(file.lastIndexOf(id));
 // Reads on for `ms`. Gives { state, left, all, unread }: how many bytes there still are to read, and of how many, and `unread` has each file with
 // some, by when it was last written.
 export function readUsage(dir, { projectsDir, now = Date.now(), ms = Infinity, clock = Date.now }) {
-  const state = loadUsage(dir),
+  const state = loadUsage(dir, now),
     ids = new Ids(dir),
     from = windowStart(KEEP_DAYS, now),
     began = clock();

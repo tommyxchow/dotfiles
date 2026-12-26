@@ -207,3 +207,19 @@ test("a session's project is its repo, also from a worktree, one that's gone, an
   assert.equal(projectOf(join(home, ".herdr", "worktrees", "billing", "gone")), "billing");
   assert.equal(projectOf("C:\\Users\\sam\\.herdr\\worktrees\\billing\\gone"), "billing");
 });
+
+test("a new price leaves the days whose chats Claude Code has deleted as they were counted", () => {
+  const d = desk();
+  d.add("old.jsonl", reply("a1", NOON - 40 * DAY), NOON - 40 * DAY);
+  d.add("new.jsonl", reply("b1", NOON) + reply("b2", NOON, { model: "claude-next" }));
+  d.read();
+  rmSync(d.path("old.jsonl"));
+  writeFileSync(
+    usageFile(d.dir),
+    JSON.stringify({ ...JSON.parse(readFileSync(usageFile(d.dir), "utf8")), priced: "2026-01-01" }),
+  );
+  const it = d.read();
+  assert.deepEqual(dollarsOn(it, NOON - 40 * DAY), { old: [1, 0] });
+  assert.equal(it.state.sessions.old.cwd, "/code/shop");
+  assert.deepEqual(dollarsOn(it, NOON), { new: [1, 0] }, "and one still there is counted anew, once");
+});
