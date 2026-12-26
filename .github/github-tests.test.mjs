@@ -41,7 +41,7 @@ const log = (said) =>
   ]
     .map((line) => `2026-12-25T05:29:36.2409741Z ${line}\n`)
     .join("");
-const passed = { said: ["1 shell suites and 20 Node test files cover what changed, and all passed."] },
+const passed = { said: ["1 shell suites and 20 test files cover what changed, and all passed."] },
   red = {
     red: true,
     said: [
@@ -49,7 +49,7 @@ const passed = { said: ["1 shell suites and 20 Node test files cover what change
       "FAIL  it broke",
       "##[endgroup]",
       "##[error]a.test.sh failed: FAIL  it broke",
-      "2 shell suites and 0 Node test files cover what changed, and some failed, see above.",
+      "2 shell suites and 0 test files cover what changed, and some failed, see above.",
     ],
   };
 
@@ -169,7 +169,7 @@ test("the commit is tested on a branch of its own, which is gone after and never
   const index = readFileSync(join(mine, ".git/index"));
   const { code, out } = await go();
   assert.equal(code, 0, out);
-  assert.match(out, new RegExp(`2 shell suites and 40 Node test files cover .* all passed on ${sha.slice(0, 7)}`));
+  assert.match(out, new RegExp(`2 shell suites and 40 test files cover .* all passed on ${sha.slice(0, 7)}`));
   assert.doesNotMatch(out, /changed since/);
   assert.deepEqual(
     seen.runs.map((one) => [one.sha, one.what]),
@@ -211,7 +211,7 @@ test("a failing test fails it, with what its part said and no other", async (t) 
   assert.equal(code, 1);
   assert.match(out, /^::group::a\.test\.sh failed in 1s\nFAIL {2}it broke\n::endgroup::\n::error::a\.test\.sh failed/m);
   assert.doesNotMatch(out, /and all passed/);
-  assert.match(out, /3 shell suites and 20 Node test files cover what changed, and some failed/);
+  assert.match(out, /3 shell suites and 20 test files cover what changed, and some failed/);
   assert.deepEqual([left(), seen.cancelled], ["main", 0]);
 });
 

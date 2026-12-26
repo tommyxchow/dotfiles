@@ -55,7 +55,7 @@ echo more >>a/one.sh; echo more >>a/shared.sh; echo more >>notes.md; echo "echo 
 out=$(bash "$run" changed)
 [ "$(ran | sort | tr '\n' ' ')" = ".b/four.test.sh a/one-more.test.sh a/one.test.sh new.test.sh " ] ||
   fail "changed runs the suites named for a script, naming it, or new, and no other"
-grep -qx '4 shell suites and 0 Node test files cover what changed, and all passed.' <<<"$out" || fail "and says so"
+grep -qx '4 shell suites and 0 test files cover what changed, and all passed.' <<<"$out" || fail "and says so"
 grep -qE '^note tests [0-9]+$' "$tmp/noted" || fail "and how long it took is noted"
 out=$(cd a && bash "$run" changed); [ "$(ran | grep -c .)" = 4 ] || fail "and the same from a folder further down"
 split changed "of what covers a change" ".b/four.test.sh a/one-more.test.sh a/one.test.sh new.test.sh"
@@ -93,50 +93,56 @@ until [ -e alive ]; do sleep 0.2; done; kill -HUP -- "-$closed"; wait "$closed" 
 ends || fail "a closed terminal ends the suites too"
 printf 'echo "FAIL  it broke"\necho after\nexit 1\n' >six.test.sh
 printf 'import test from "node:test";\ntest("adds up", () => {});\ntest("holds", () => { throw new Error("no"); });\n' >a/sum.test.mjs; git add a
-out=$(bash "$run" node 1/1) && fail "a red Node test fails the run"
-[ "$(grep '^::error::' <<<"$out")" = "::error::a Node test failed: holds" ] || fail "and is named, with no other"
+out=$(bash "$run" node 1/1) && fail "a red test file fails the run"
+[ "$(grep '^::error::' <<<"$out")" = "::error::a/sum.test.mjs failed: holds" ] || fail "and is named, with no other"
 for name in two three four; do printf 'import test from "node:test";\ntest("in %s", () => {});\n' $name >a/$name.test.mjs; done; git add a
 out=$(for part in 1/3 2/3 3/3; do bash "$run" node "$part"; done)
-[ "$(grep -oE '(in (two|three|four)|adds up) \(' <<<"$out" | sort | tr '\n' ' ')" = "adds up ( in four ( in three ( in two ( " ] || fail "every Node test runs in exactly one part"
-# One that spins, which only a stop from outside ends, and one that holds something open once its tests are through.
+[ "$(sed -nE 's/^(::group::)?a\/([a-z]*)\.test\.mjs(: Ran 1 test| failed) in .*/\2/p' <<<"$out" | sort | tr '\n' ' ')" = "four sum three two " ] || fail "every test file runs in exactly one part"
+# One that spins, which only a stop from outside ends, and one that never gets through what it does before its tests.
 printf 'import test from "node:test";\nimport { existsSync } from "node:fs";\ntest("goes on", () => { while (existsSync("running")); process.exit(); });\n' >a/spins.test.mjs
-printf 'import test from "node:test";\nimport { existsSync, writeFileSync } from "node:fs";\ntest("ends", () => {});\nsetInterval(() => (existsSync("running") ? writeFileSync("alive", "") : process.exit()), 200);\n' >a/open.test.mjs; git add a
+printf 'import test from "node:test";\nimport { existsSync, writeFileSync } from "node:fs";\ntest("ends", () => {});\nconsole.log("it waits");\nwhile (existsSync("running")) { writeFileSync("alive", ""); await new Promise((done) => setTimeout(done, 200)); }\n' >a/open.test.mjs; git add a
 for what in node changed; do
   begins
-  out=$(NODE_LIMIT=5 bash "$run" $what) && fail "$what: Node tests that hang fail the run"
-  grep -qx '::error::the Node tests hung: stopped after 5s, and what was still running is above' <<<"$out" || fail "$what: and it says so"
-  grep -q 'spins.test.mjs' <<<"$out" && grep -q 'open.test.mjs' <<<"$out" || fail "$what: and names each file"
+  out=$(NODE_LIMIT=5 bash "$run" $what) && fail "$what: test files that hang fail the run"
+  grep -qx '::error::the test files hung: stopped after 5s, and what was still running is above' <<<"$out" || fail "$what: and it says so"
+  grep -q '^::group::a_spins.test.mjs was still running' <<<"$out" && grep -q '^::group::a_open.test.mjs was' <<<"$out" && grep -qx 'it waits' <<<"$out" ||
+    fail "$what: and names each file, with what it said"
   ends || fail "$what: what they started ends with them"
 done
 git rm -qf a/spins.test.mjs a/open.test.mjs
-# A file that dies, as one that's out of memory does.
-printf 'import test from "node:test";\ntest("lives", () => {});\nsetTimeout(() => { process.stderr.write("why it died\\n"); process.exit(7); }, 50);\nawait new Promise(() => {});\n' >a/dies.test.mjs; git add a
-out=$(bash "$run" changed) && fail "a Node test file that dies fails the run"
-grep -q 'dies.test.mjs died with exit code 7, signal ~\. The last it wrote:$' <<<"$out" && grep -qx ' *# why it died' <<<"$out" || fail "and it says how it died, and what of"
+# A file that dies, as one that's out of memory does. One that ends itself partway is no better for ending well.
+printf 'import test from "node:test";\ntest("lives", () => {});\nsetTimeout(() => { process.stderr.write("why it died\\n"); process.exit(7); }, 50);\nawait new Promise(() => {});\n' >a/dies.test.mjs
+printf 'import test from "node:test";\ntest("lives", () => {});\ntest("stops", () => process.exit(0));\ntest("never runs", () => { throw 1; });\n' >a/quits.test.mjs
+printf 'import test from "node:test";\nimport "./nowhere.mjs";\ntest("never runs", () => {});\n' >a/lost.test.mjs; git add a
+out=$(bash "$run" changed) && fail "a test file that dies fails the run"
+grep -qx '::error::a/dies.test.mjs died with exit code 7, and the last it wrote is above' <<<"$out" && grep -qx 'why it died' <<<"$out" || fail "and it says how it died, and what of"
+grep -q '^::error::a/quits.test.mjs died with exit code 0' <<<"$out" || fail "and so does one that ends itself before its last test"
+grep -q "^::error::a/lost.test.mjs failed: error: Cannot find module './nowhere.mjs'" <<<"$out" || fail "one that imports what isn't there says that"
 ! grep -q 'sum.test.mjs died' <<<"$out" || fail "and says that of no file whose test only failed"
-git rm -qf a/dies.test.mjs
+git rm -qf a/dies.test.mjs a/quits.test.mjs a/lost.test.mjs
 git rm -qf a/two.test.mjs a/three.test.mjs a/four.test.mjs
 git commit -qam red && git update-ref refs/remotes/origin/main HEAD
 mkdir a/shared
 echo 'export const two = 2;' >a/shared/two.mjs; echo 'export * from "./shared/two.mjs";' >a/more.mjs
 printf 'import test from "node:test";\nimport "./more.mjs";\ntest("far", () => {});\n' >a/far.test.mjs; git add a; git commit -qm more; git update-ref refs/remotes/origin/main HEAD
 echo '// new' >>a/shared/two.mjs
-out=$(bash "$run" changed) && grep -qx '0 shell suites and 1 Node test files cover what changed, and all passed.' <<<"$out" || fail "a Node test covers what it imports, through another file too, and one that doesn't isn't run"
+out=$(bash "$run" changed) && grep -qx '0 shell suites and 1 test files cover what changed, and all passed.' <<<"$out" || fail "a test file covers what it imports, through another file too, and one that doesn't isn't run"
 for name in near next; do printf 'import test from "node:test";\nimport "./more.mjs";\ntest("%s", () => { console.log("ran %s"); });\n' $name $name >a/$name.test.mjs; done
 out=$(for part in 1/2 2/2; do bash "$run" changed "$part" || echo "part $part failed"; done)
-[ "$(grep -c '^0 shell suites and [12] Node test files cover what changed, and all passed.$' <<<"$out")" = 2 ] || fail "the Node tests that cover a change are split between the parts too"
+[ "$(grep -c '^0 shell suites and [12] test files cover what changed, and all passed.$' <<<"$out")" = 2 ] || fail "the test files that cover a change are split between the parts too"
 rm a/near.test.mjs a/next.test.mjs
 git commit -qam landed; was=$(git rev-parse HEAD~1); git update-ref refs/remotes/origin/main HEAD
-out=$(bash "$run" changed); grep -q '^0 shell suites and 0 Node' <<<"$out" || fail "a change that landed is no change any more"
-out=$(BEFORE=$was bash "$run" changed); grep -q '^0 shell suites and 1 Node' <<<"$out" || fail "unless it's told what to count from"
+out=$(bash "$run" changed); grep -q '^0 shell suites and 0 test' <<<"$out" || fail "a change that landed is no change any more"
+out=$(BEFORE=$was bash "$run" changed); grep -q '^0 shell suites and 1 test' <<<"$out" || fail "unless it's told what to count from"
 out=$(BEFORE=nothing bash "$run" changed 2>&1) && fail "which has to be a commit"
 git update-ref refs/remotes/origin/main "$was"; git reset -q --soft "$was"; git reset -q
 echo 'throw new Error("broke");' >>a/shared/two.mjs
 rm "$tmp/noted"
-out=$(bash "$run" changed) && fail "a red Node test that covers the change fails it"
+out=$(bash "$run" changed) && fail "a red test that covers the change fails it"
 [ ! -e "$tmp/noted" ] || fail "how long a failed run took says nothing of the usual"
 git checkout -q a
-printf '#!/bin/bash\n[ "$1" = --version ] && cat "%s" && exit\necho "bun $*"; [ ! -e "not-$1" ]\n' "$(dirname "$run")/../.bun-version" >"$tmp/bin/bun"; chmod +x "$tmp/bin/bun"
+# A stand-in for what looks at the code. The rest is Bun's own work here too. It says it's where it is, as Bun does.
+printf '#!/bin/bash\ncase "$1" in fmt | lint | check) echo "bun $*"; [ ! -e "not-$1" ]; exit ;; -p) echo "$0"; exit ;; esac\nexec "%s" "$@"\n' "$(bun -p process.execPath | tr '\\' /)" >"$tmp/bin/bun"; chmod +x "$tmp/bin/bun"
 echo '{}' | tee .oxfmtrc.json >.oxlintrc.json
 out=$(bash "$run" changed) || fail "formatted code with no bug passes"
 touch not-fmt
@@ -159,6 +165,7 @@ rm -r not-check herdr-app
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/bun"
 out=$(bash "$run" changed) && fail "with no Bun to be had it fails"
 grep -q '^::error::the Bun that .bun-version names' <<<"$out" && ! grep -q 'not formatted\|found a bug' <<<"$out" || fail "and doesn't blame the code"
+rm "$tmp/bin/bun"
 rm .oxfmtrc.json .oxlintrc.json
 mkdir -p bin; echo 'console.log("leak: " + process.argv.slice(2).join(" ")); process.exitCode = 1;' >bin/leak-check.mjs
 out=$(bash "$run" changed) && fail "what the leak check finds in a commit fails it"
@@ -173,7 +180,7 @@ out=$(in_temp); [ "$(grep -c 'tc-tests-.*/tmp/tmp\.' <<<"$out")" = 2 ] && [ -z "
 touch hang; in_temp >/dev/null 2>&1 & killed=$!
 until [ -e hanging ]; do sleep 0.2; done
 # The run itself, which the function above only starts.
-at=$(ls "$tmp/temp"); pid=${at#tc-tests-}; node -e 'process.kill(+process.argv[1], "SIGKILL")' "${pid%-*}"; wait "$killed" 2>/dev/null
+at=$(ls "$tmp/temp"); pid=${at#tc-tests-}; bun -e 'process.kill(+process.argv[1], "SIGKILL")' "${pid%-*}"; wait "$killed" 2>/dev/null
 rm hang; out=$(in_temp); [ "$(ls "$tmp/temp")" = "$at" ] || fail "a run killed just now keeps its folder, since what it started can still be going"
 # The suite it had started still writes there as it ends, which would make the folder new again.
 until grep -q '^::endgroup::' "$tmp/temp/$at/suite-leaves.test.sh.said" 2>/dev/null; do sleep 0.2; done

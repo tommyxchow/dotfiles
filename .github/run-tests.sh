@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the tests, from the repo's root. It must stay portable to Git Bash on
 # Windows and bash 3.2 on macOS.
-#   run-tests.sh node [i/n]    the Node tests, or one part of them
+#   run-tests.sh node [i/n]    the tests in *.test.mjs, which Bun runs and which are written with `node:test`, or one part of them
 #   run-tests.sh shell [i/n]   the shell suites, or one part of them
 #   run-tests.sh changed [i/n] only what covers the difference from origin/main, of both, or one part of it, and in the first
 #                              part whether every file is formatted and whether the linter or the type check finds a bug
@@ -24,9 +24,10 @@ seconds=${TEST_SECONDS:-$here/test-seconds}
 [ -f "$seconds" ] || seconds=/dev/null
 
 at_once=${AT_ONCE:-$([ -n "$CI" ] && echo 2 || echo 4)}
-# The memory a test file may take, which Node otherwise fills with leftovers for as long as some is free: one took 1.7 GB on 2026-12-24,
-# and none needs more than 0.6. One that runs out holds on to something.
-heap=--max-old-space-size=768
+# Bun itself, asked once: each test file starts it anew.
+bun=$(bash "$here/bun.sh" -p process.execPath 2>/dev/null) && [ -n "$bun" ] ||
+  { echo "::error::the Bun that .bun-version names couldn't run, so nothing was tested"; exit 1; }
+export bun=${bun//\\//}
 
 # Reads `<0 when it covers a change, else 1> <seconds> <file>` a line, the slowest first, and prints this part's: each file goes
 # to the part with the least to do so far. The first part takes as many covering ones as run at once, so it ends as soon as it can.
@@ -50,7 +51,7 @@ share() {
 
 # Everything the tests leave behind goes with this folder. It's named for this process as Windows knows it, so when this run is
 # killed, herdr-app/test/temp-folder.mjs can tell and takes the folder away on a later one, as it does here for earlier ones.
-node "$here/../herdr-app/test/temp-folder.mjs"
+"$bun" "$here/../herdr-app/test/temp-folder.mjs"
 pid=$(cat "/proc/$$/winpid" 2>/dev/null || echo "$$")
 temp=${TMPDIR:-/tmp} # Which ends in a slash on a Mac.
 out=$(mktemp -d "${temp%/}/tc-tests-$pid-XXXXXX") && mkdir "$out/tmp" || exit 1
@@ -99,19 +100,55 @@ limited() {
   trap - INT TERM HUP
   return "$code"
 }
-# How long all the Node tests of a run may take together, where one file that never ended once held a session for two hours (2026-12-25).
+# How long all of these may take together, where one file that never ended once held a session for two hours (2026-12-25).
 # They need a minute of it, or a few on a busy PC. GitHub's is under the four minutes that github-tests.mjs waits for its answer.
 # With `node`, which runs them all, GitHub's own limits come first.
 node_limit=${NODE_LIMIT:-$(if [ "$1" = node ]; then echo 900; elif [ -n "$CI" ]; then echo 200; else echo 420; fi)}
-# nodes <node's arguments...>: Node names the files it was still at once it's asked to stop.
-nodes() {
-  local code
-  limited "$node_limit" "$out/node.hung" node "$heap" --test "$@"
+# Each file is a run of Bun's own, so nothing one leaves in memory reaches the next, and it cleans up after itself as it ends: all of
+# them in one, even with --isolate, share the process, and with --parallel their Temp folders stay (Bun 1.5.0, 2026-12-26).
+# What it said is kept until it ends, so two never mix. Its last line counts its tests, so a file without it died partway, whatever its exit code.
+file_test() {
+  local log=$out/js-${1//\//_} start=$SECONDS code last
+  : >"$log.at"
+  "$bun" test "./$1" </dev/null >"$log.log" 2>&1
   code=$?
-  [ ! -e "$out/node.hung" ] || echo "::error::the Node tests hung: stopped after ${node_limit}s, and what was still running is above"
-  return "$code"
+  last=$(tail -n 1 "$log.log")
+  if [[ $last == Ran\ [0-9]*\ test* ]]; then
+    [ "$code" = 0 ] || sed -n "s|^(fail) \(.*\) \[[0-9.]*m*s\]\$|::error::$1 failed: \1|p" "$log.log" >"$log.failed"
+    # Something outside a test, like an import that isn't there.
+    [ "$code" = 0 ] || [ -s "$log.failed" ] || echo "::error::$1 failed: $(grep -m 1 -i '^error: ' "$log.log" || echo "exit code $code")" >"$log.failed"
+  else
+    echo "::error::$1 died with exit code $code, and the last it wrote is above" >"$log.failed"
+  fi
+  rm "$log.at"
+  if [ -e "$log.failed" ]; then
+    echo "::group::$1 failed in $((SECONDS - start))s"; cat "$log.log"; echo "::endgroup::"
+  else
+    echo "$1: ${last% across*} in $((SECONDS - start))s"
+  fi >"$log.said"
+  cat "$log.said"
 }
-# The Node tests named on stdin, as share reads them. One the list doesn't have takes a second or two.
+export -f file_test
+each_file() { tr '\n' '\0' <"$out/files" | xargs -0 -P "$1" -n 1 bash -c 'file_test "$1"' _; }
+# nodes <how many at once>: the files named on stdin, one a line.
+nodes() {
+  local each all said
+  cat >"$out/files"
+  limited "$node_limit" "$out/node.hung" each_file "$1"
+  # What each was at, above the errors.
+  for each in "$out"/js-*.at; do
+    [ -e "$each" ] || continue
+    each=${each%.at}
+    echo "::group::${each##*/js-} was still running"; tail -n 40 "$each.log"; echo "::endgroup::"
+  done
+  all=$(grep -c . "$out/files") said=$(ls "$out" | grep -c '^js-.*\.said$')
+  # Named as errors, since those are what push-watch can read while the other jobs still run.
+  cat "$out"/js-*.failed 2>/dev/null | head -n 8
+  if [ -e "$out/node.hung" ]; then echo "::error::the test files hung: stopped after ${node_limit}s, and what was still running is above"
+  elif [ "$said" != "$all" ]; then echo "::error::only $said of $all test files ran"; fi
+  [ "$said" = "$all" ] && [ ! -e "$out/node.hung" ] && ! cat "$out"/js-*.failed 2>/dev/null | grep -q .
+}
+# Test files named on stdin, as share reads them. One the list doesn't have takes a second or two.
 timed() {
   SECONDS_IN=$seconds awk '
     BEGIN { while ((getline each < ENVIRON["SECONDS_IN"]) > 0) { split(each, its, " "); takes[its[2]] = its[1] } }
@@ -119,13 +156,9 @@ timed() {
 }
 if [ "$1" = node ]; then
   mine=$(git ls-files '*.test.mjs' | timed | share node)
-  [ -n "$mine" ] || { echo "::error::no Node test is in part $part"; exit 1; }
-  nodes --test-reporter=spec --test-reporter-destination=stdout \
-    --test-reporter=tap --test-reporter-destination="$out/tap" $mine
-  code=$?
-  # Named as errors, since those are what push-watch can read while the other jobs still run.
-  [ "$code" = 0 ] || sed -n 's/^ *not ok [0-9]* - /::error::a Node test failed: /p' "$out/tap" | head -n 8
-  exit "$code"
+  [ -n "$mine" ] || { echo "::error::no test file is in part $part"; exit 1; }
+  nodes "${AT_ONCE:-4}" <<<"$mine"
+  exit
 fi
 # The seconds a suite may take. The slowest, hq-wait.test.sh, took 258 to 422 on GitHub in one evening. The job has 14 minutes for all of them.
 export SUITE_LIMIT=${SUITE_LIMIT:-600}
@@ -150,33 +183,26 @@ if [ "$1" = changed ]; then
   # Every file, since that takes no longer than a few.
   code=
   if [ -f .oxfmtrc.json ] && [ "${part%/*}" = 1 ]; then
-    bun=$here/bun.sh
-    if bash "$bun" --version >"$out/code.log" 2>&1; then
-      bash "$bun" fmt --check >"$out/code.log" 2>&1 || code="not formatted: run .github/bun.sh fmt"
-      bash "$bun" lint . >>"$out/code.log" 2>&1 || code="${code:+$code, and }the linter found a bug, see above"
-      if [ -f herdr-app/tsconfig.json ] && [ -z "$TYPES_ELSEWHERE" ]; then # Set where linux-tests.sh does it itself.
-        # 75 is a computer without Herdr that can't fetch its types either. GitHub's own check of the push has them.
-        bash "$here/type-check.sh" >"$out/types.log" 2>&1
-        case $? in 0) ;; 75) echo "::warning::$(tail -n 1 "$out/types.log")" ;;
-          *) cat "$out/types.log" >>"$out/code.log"; code="${code:+$code, and }the type check found a mistake in Herdr's pages, see above" ;; esac
-      fi
-    else
-      code="the Bun that .bun-version names couldn't run, so nothing looked at the formatting or for bugs"
+    "$bun" fmt --check >"$out/code.log" 2>&1 || code="not formatted: run .github/bun.sh fmt"
+    "$bun" lint . >>"$out/code.log" 2>&1 || code="${code:+$code, and }the linter found a bug, see above"
+    if [ -f herdr-app/tsconfig.json ] && [ -z "$TYPES_ELSEWHERE" ]; then # Set where linux-tests.sh does it itself.
+      # 75 is a computer without Herdr that can't fetch its types either. GitHub's own check of the push has them.
+      bash "$here/type-check.sh" >"$out/types.log" 2>&1
+      case $? in 0) ;; 75) echo "::warning::$(tail -n 1 "$out/types.log")" ;;
+        *) cat "$out/types.log" >>"$out/code.log"; code="${code:+$code, and }the type check found a mistake in Herdr's pages, see above" ;; esac
     fi
   fi
   # The push looks for an employer's name again (git/hooks/pre-push). Here it's heard of before anything is ready to go. GitHub has no list of names.
   if [ -z "$CI" ] && [ -f bin/leak-check.mjs ] && [ "${part%/*}" = 1 ]; then
-    node bin/leak-check.mjs commits HEAD --not --remotes=origin >>"$out/code.log" 2>&1 || code="${code:+$code, and }the leak check found something in a commit, see above"
+    "$bun" bin/leak-check.mjs commits HEAD --not --remotes=origin >>"$out/code.log" 2>&1 || code="${code:+$code, and }the leak check found something in a commit, see above"
   fi
   changed=$(git diff --name-only "$base"; git ls-files -o --exclude-standard)
   # Beside the suites, and told after them. Eight at a time leaves the machine room for other sessions.
-  tests=$(node "$here/covering.mjs" <<<"$changed") || exit 1
+  tests=$("$bun" "$here/covering.mjs" <<<"$changed") || exit 1
   # Counted from the last part, so the slowest of these isn't beside the slowest suite.
   n=${part#*/}
   [ -z "$tests" ] || tests=$(timed <<<"$tests" | part=$((n + 1 - ${part%/*}))/$n share node)
-  # Unquoted, a file each, as with `node` above.
-  [ -z "$tests" ] || nodes --test-concurrency=8 --test-reporter=dot --test-reporter-destination=stdout \
-    --test-reporter=tap --test-reporter-destination="$out/node.tap" $tests >"$out/node.log" 2>&1 &
+  [ -z "$tests" ] || nodes 8 <<<"$tests" >"$out/node.log" 2>&1 &
   node_run=$!
 elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
   changed=$(git diff --name-only "$BEFORE" HEAD)
@@ -225,21 +251,12 @@ good=
 if [ -n "$node_run" ]; then
   wait "$node_run" || good=
   [ ! -s "$out/node.log" ] || cat "$out/node.log"
-  # The dots say only "test failed" of a file that died, so its exit code, its signal and the last it wrote come from here.
-  [ ! -s "$out/node.tap" ] || awk '
-    /^not ok / { its = $0; sub(/^not ok [0-9]* - /, "", its) }
-    /^# / && !/^# (Subtest: |tests |suites |pass |fail |cancelled |skipped |todo |duration_ms )/ && !/^# *[0-9]+: / { last[++n] = $0 }
-    /^  exitCode: / { code = $2 }
-    /^  signal: / {
-      print its " died with exit code " code ", signal " $2 ". The last it wrote:"
-      for (i = n > 12 ? n - 11 : 1; i <= n; i++) print "  " last[i]
-    }' "$out/node.tap"
   if [ -n "$code" ]; then
     good=
     cat "$out/code.log"
     echo "::error::$code"
   fi
-  echo "$all shell suites and $(grep -c . <<<"$tests") Node test files cover what changed, and $([ -n "$good" ] && echo all passed || echo "some failed, see above")."
+  echo "$all shell suites and $(grep -c . <<<"$tests") test files cover what changed, and $([ -n "$good" ] && echo all passed || echo "some failed, see above")."
   [ -z "$good" ] || [ -n "$CI" ] || ! command -v slow-steps >/dev/null || slow-steps note tests "$SECONDS"
 elif [ "$all" = 0 ]; then
   good=

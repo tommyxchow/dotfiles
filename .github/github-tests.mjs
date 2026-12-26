@@ -150,7 +150,7 @@ export async function githubTests(
     const took = `in ${Math.round((Date.now() - began) / SECOND)}s`,
       counted = said.every((one) => COVER.test(one ?? "")) && said.map((one) => COVER.exec(one).slice(1).map(Number)),
       covered = counted
-        ? `${counted.reduce((n, [suites]) => n + suites, 0)} shell suites and ${counted.reduce((n, [, files]) => n + files, 0)} Node test files cover what changed, and `
+        ? `${counted.reduce((n, [suites]) => n + suites, 0)} shell suites and ${counted.reduce((n, [, files]) => n + files, 0)} test files cover what changed, and `
         : "";
     if (failed.length) say(`github-tests: ${covered}some failed on ${short}, see above, ${took}. ${started.html_url}`);
     else say(`github-tests: ${covered}all passed on ${short}, ${took}.`);
@@ -234,7 +234,7 @@ async function finished(ask, id, limits, began) {
   }
 }
 
-const COVER = /^(\d+) shell suites and (\d+) Node test files cover what changed/m;
+const COVER = /^(\d+) shell suites and (\d+) test files cover what changed/m;
 // What run-tests.sh printed in a job, or null.
 async function logOf(ask, job, limits) {
   for (let tries = 1; tries <= 3; tries++)

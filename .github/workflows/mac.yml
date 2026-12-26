@@ -48,11 +48,11 @@ jobs:
           # As in check.yml.
           fetch-depth: 50
 
+      # As in check.yml.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
-      # For the test of the panels' one file each (herdr-app/bundle-mods.test.sh).
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
@@ -61,7 +61,7 @@ jobs:
         timeout-minutes: 12
 
       - run: .github/run-tests.sh shell
-        # After a Node failure too, so one run shows both.
+        # After a failure there too, so one run shows both.
         if: ${{ !cancelled() }}
         timeout-minutes: 18
         env:

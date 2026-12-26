@@ -63,11 +63,11 @@ jobs:
           # Deep enough to hold the commit before the push, which run-tests.sh compares with.
           fetch-depth: 50
 
+      # Some scripts still run on Node (docs/decisions.md says which), so the suites that start them need it.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
-      # For the test of the panels' one file each (herdr-app/bundle-mods.test.sh).
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
@@ -76,3 +76,29 @@ jobs:
         timeout-minutes: 14
         env:
           BEFORE: ${{ github.event.before }}
+
+  # The panels start their helper programs with Node, so their tests hold on that too for as long as they do. It goes with the last of those.
+  on-node:
+    name: the same on Node (windows)
+    runs-on: windows-latest
+    timeout-minutes: 25 # All of them in one go take 10 to 15.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf input
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      # The memory a file may take, which Node otherwise fills with leftovers for as long as some is free.
+      - run: git ls-files '*.test.mjs' | xargs node --max-old-space-size=768 --test
