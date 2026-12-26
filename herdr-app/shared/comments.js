@@ -30,7 +30,6 @@ export const MARK_IN = 8; // From a comment's own two, Edit and remove, to its e
 export const tuckCorner = (t) => nested(lookOf(t).box, TUCK),
   markCorner = (t) => nested(lookOf(t).box, MARK_IN);
 export const BUBBLE = "mods/tc-docs/message-square.svg",
-  FILLED = "mods/tc-docs/message-square-fill.svg",
   PENCIL = "mods/tc-changes/pencil.svg",
   CLOSE = "mods/tc-docs/x.svg";
 

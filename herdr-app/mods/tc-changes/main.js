@@ -353,7 +353,6 @@ import { reviewMessage } from "./review-message.js";
 import {
   BUBBLE,
   CLOSE,
-  FILLED,
   LINE,
   MARK_IN,
   PAD,
@@ -4392,7 +4391,7 @@ export default class Changes extends View {
       .pt(INLINE_TOP)
       .pl(left)
       .child(
-        commentRow(h_flex().id(`comment-card-${c.id}`), FILLED, t.foreground)
+        commentRow(h_flex().id(`comment-card-${c.id}`), BUBBLE, t.foreground)
           .w(width)
           .h(cardHeight(entry) - INLINE_GAP)
           .rounded(box)
@@ -4512,7 +4511,7 @@ export default class Changes extends View {
           t,
           this.commenting,
         ),
-        FILLED,
+        BUBBLE,
         t.foreground,
         1,
       )
