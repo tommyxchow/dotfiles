@@ -957,8 +957,8 @@ export class Motion {
   part(name, id, open, low = 0) {
     const fold = this.folds.get(name);
     if (!open && !fold) return null;
-    const policy = fold?.moves ?? (fold?.open ? FOLD : SHUT),
-      fading = fold?.fades ?? (fold?.open ? FILL : EMPTY),
+    const policy = fold?.moves ?? (fold?.open ? (fold.itself ? OPEN_UP : FOLD) : SHUT),
+      fading = fold?.fades ?? (fold?.open ? (fold.itself ? OPEN_UP_FILL : FILL) : EMPTY),
       up = fold?.up ?? true,
       gone = fold?.gone ?? !up;
     return {

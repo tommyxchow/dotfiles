@@ -1133,7 +1133,7 @@ export default class SheetSide extends View {
   }
   // The hills at the bottom, or their heading while they're folded away. `goes` is how they get from one to the other, and null once they're
   // away: then none of them is drawn, and nothing there has a timer.
-  hills(t, town, { isShut, goes, sky, width }) {
+  hills(t, town, { isShut, givesWay, goes, sky, width }) {
     const room = div()
       .id("town-room")
       .relative()
@@ -1187,7 +1187,7 @@ export default class SheetSide extends View {
     return goes
       .box(room)
       .child(goes.fades(goes.inside(strip)))
-      .children(this.motion.folds.has("hills") ? [goes.comes(head())] : []);
+      .children(!givesWay && this.motion.folds.has("hills") ? [goes.comes(head())] : []);
   }
   // `lap` names each piece of it in the log (`laps` in stalls.js).
   agentList(t, width, cx, lap) {
@@ -1216,8 +1216,12 @@ export default class SheetSide extends View {
     // Folded away it's not drawn at all, but on its way there it's still what it was.
     const { form } = this.sections,
       isShut = form === "shut",
-      hillsGo = isShut || form ? this.motion.part("hills", "hills", !isShut, placeOf("shut")) : null,
-      town = this.agents.townAt(t, !isShut ? form : hillsGo ? this.sections.wasTown : null, width);
+      { givesWay } = this.sections,
+      hillsGo =
+        form || (givesWay && this.motion.folds.has("hills"))
+          ? this.motion.part("hills", "hills", Boolean(form) && !isShut, givesWay ? 0 : placeOf("shut"))
+          : null,
+      town = this.agents.townAt(t, form && !isShut ? form : hillsGo ? this.sections.wasTown : null, width);
     Object.assign(this.sections, {
       townHigh: placeOf,
       airIn,
@@ -1396,7 +1400,7 @@ export default class SheetSide extends View {
             .when(Boolean(below), (el) => el.child(below)),
         )
         // Under the list and what's kept there, and never of its room, so it's there however long the list is.
-        .children(town || isShut ? [this.hills(t, town, { isShut, goes: hillsGo, sky, width })] : [])
+        .children(town || isShut ? [this.hills(t, town, { isShut, givesWay, goes: hillsGo, sky, width })] : [])
         // After the list, since Herdr then places it once the list has moved, or it'd be a step behind.
         .child(
           this.views.part(

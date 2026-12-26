@@ -1751,6 +1751,52 @@ test("the hills fold away to a heading, Activity gets their room, folded they co
   assert.ok(!has("town-shut"));
 });
 
+test("hills that give way to the agents close from under the list instead of vanishing, and open as there's room again", async (t) => {
+  atOne(t);
+  const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
+    { side, cx } = one,
+    { sections, motion } = side;
+  placeIn(one, 555, 440);
+  const { form } = sections;
+  assert.equal(form, "pets");
+  Object.assign(motion, { seenAt: Date.now(), back: 0 });
+  const takes = (form) => {
+    sections.take({ form, fits: {} }, cx);
+    side.render(cx);
+  };
+  const room = () => find(side.render(cx), "town-room"),
+    tall = () => style(room(), "h");
+  takes(null);
+  assert.ok(find(room(), "town-strip-all"), "they're still there to go");
+  assert.ok(!find(room(), "town-shut"), "with no heading, since nobody folded them");
+  for (let i = 0; i < 4 && motion.folds.has("hills"); i++) {
+    t.mock.timers.tick(300);
+    one.fire();
+  }
+  assert.equal(room(), null, "and then nothing of them is drawn");
+  Object.assign(motion, { seenAt: Date.now(), back: 0 });
+  takes(form);
+  assert.equal(tall(), 0, "they open from nothing");
+  // Folded away by a press as they give way, they go on closing.
+  for (const gives of [{ form }, null]) {
+    motion.folds.clear();
+    localStorage.removeItem("hills.folded");
+    Object.assign(motion, { seenAt: Date.now(), back: 0 });
+    Object.assign(sections, { form, gives: () => gives && { form: "shut" } });
+    takes(null);
+    sections.foldTown(cx);
+    side.render(cx);
+    assert.ok(find(room(), "town-strip-all"), gives ? "into their heading" : "with no room for a heading either");
+  }
+  delete sections.gives;
+  localStorage.removeItem("hills.folded");
+  // Not in front of you, or with motion off, they're just there or gone.
+  motion.folds.clear();
+  motion.back = Date.now();
+  takes(null);
+  assert.equal(room(), null);
+});
+
 test("a short sidebar with no town has none in the first draw after an update either", async (t) => {
   atOne(t);
   t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));

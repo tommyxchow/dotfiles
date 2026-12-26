@@ -270,6 +270,7 @@ export class Sections {
     this.top = null; // That strip, set by the view.
     this.listed = new Map(); // A section's id -> its rows as room.js takes them, while it's open.
     this.fits = null; // A section's id -> how many of them there's room for, once that's known.
+    this.givesWay = false; // Whether they went or came for the rows' room by themselves, with no heading left or coming.
     this.form = isFolded(HILLS) ? "shut" : "town"; // What the town under the list is, one of FORMS, and how high as that, which the view knows.
     this.townHigh = (_form) => 0;
     this.airIn = (_whole) => 0; // How much of a list so high the sections leave the sky over the town, which the view knows as well.
@@ -1077,9 +1078,10 @@ export class Sections {
   foldTown(cx) {
     const opens = isFolded(HILLS);
     localStorage.setItem(`${HILLS}.folded`, String(!opens));
-    if (!opens) this.wasTown = this.form;
+    if (!opens && this.form) this.wasTown = this.form; // On their way out for the rows' room, it's what they were.
     this.cameAt = Date.now();
     this.form = this.gives()?.form ?? null;
+    this.givesWay = !this.form; // With no room for their heading either, they go as those do.
     if (opens) this.sky = this.skyNow(); // With them, and not once the list has held still.
     this.motion.fold(HILLS, opens, cx);
     asksFor("the hills folded", cx);
@@ -1393,7 +1395,20 @@ export class Sections {
   has({ form, fits }) {
     return form === this.form && Object.keys(fits).every((id) => this.shows(id) === this.shows(id, fits));
   }
-  take({ form, fits }) {
+  take({ form, fits }, cx = null) {
+    // Hills that the agents need the room of close from under the list, and open as there's room again, which nobody pressed.
+    if (
+      cx &&
+      !isFolded(HILLS) &&
+      !form !== !this.form &&
+      this.form !== undefined &&
+      this.motion &&
+      !this.motion.catchingUp()
+    ) {
+      if (!form) this.wasTown = this.form;
+      this.givesWay = true;
+      this.motion.fold(HILLS, Boolean(form), cx, null, false, true);
+    }
     this.form = form;
     this.fits = { ...this.fits, ...fits }; // One that's folded keeps what it had, for when it opens.
   }
@@ -1410,7 +1425,7 @@ export class Sections {
       const isNew =
         start.form !== this.form ||
         Object.keys(start.fits).some((id) => start.fits[id] !== (this.fits?.[id] ?? MOST[id]));
-      this.take(start);
+      this.take(start, cx);
       if (isNew) asksFor("how many rows fit", cx);
       return;
     }
@@ -1425,7 +1440,7 @@ export class Sections {
         if (isNew && (!isSame(now, last) || this.isPointedAt)) return look(cx, now);
         this.settling = false;
         if (!isNew) return;
-        this.take(now);
+        this.take(now, cx);
         asksFor("how many rows fit", cx);
       });
     look(cx, start);
