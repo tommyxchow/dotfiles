@@ -768,7 +768,9 @@ export default class Docs extends View {
     // Not one that has a place to get to, which it finds only once all of it is measured.
     this.pieces.waits = () => this.comingIn() && !this.held?.resuming && !this.arriving;
     this.pieces.strayed = () => {
-      if (this.glide.goal === null) this.letGo();
+      if (this.glide.goal !== null) return;
+      this.letGo();
+      this.arriving = null; // They're somewhere by themselves, so a link that still waits takes them nowhere.
     };
     this.sizes = new Map();
     this.sized = { pieces: new Set(), drawn: [] }; // Which pieces are measured, for each doc as it lay last, and for the one up.
@@ -1985,7 +1987,12 @@ export default class Docs extends View {
       this.arriving = null;
       return;
     }
-    if (!this.scrolls.get(doc.key).viewport_size().height || !this.measured(doc)) return;
+    if (!this.scrolls.get(doc.key).viewport_size().height) return;
+    // A long one takes its time on a busy computer, and giving up would leave you at its top without a word.
+    if (!this.measured(doc)) {
+      this.arriving.until = Date.now() + HANDOFF_MS;
+      return;
+    }
     this.arriving = null;
     if (section) {
       this.followSection(doc, section, cx);
@@ -3463,6 +3470,7 @@ export default class Docs extends View {
   // down the view that lands. It stays there while pictures above come in, which make the page longer.
   jump(doc, index, cx, from = index, down = isClose(doc, from) ? MELTS : 0) {
     if (from >= doc.blocks.length) return;
+    this.arriving = null;
     this.groups.show(doc, index);
     const { kind, text } = doc.blocks[from] ?? {}; // The header, at -1, is always there.
     from = seatOf(doc, from);
@@ -4500,6 +4508,7 @@ export default class Docs extends View {
   }
 
   toTop(doc, cx) {
+    this.arriving = null;
     this.jumpedTo = null;
     this.held = null;
     const place = () => {
@@ -8733,6 +8742,7 @@ export default class Docs extends View {
               .font_family(UI_FONT)
               .on_scroll_wheel((_e, cx) => {
                 this.letGo();
+                this.arriving = null;
                 this.glide.stop();
                 this.pieces.movedAt = Date.now();
                 this.followScroll(cx);

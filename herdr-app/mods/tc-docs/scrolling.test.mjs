@@ -225,6 +225,47 @@ test("Find opens on a doc longer than it reads at once, and is right as soon as 
   assert.ok(page.shows("Line 900 "));
 });
 
+// A link gives up after a while, for a doc that never comes. This one is only long, on a slow computer.
+const linked = async (page) => {
+  await page.run(3);
+  page.docs.arriving = { question: "part-380", until: clock + 300 };
+  page.cx.notify();
+};
+test("a link into a doc that takes long to measure waits for that, and gets to its section", async () => {
+  const page = await open(400);
+  await linked(page);
+  await page.measured();
+  await page.run(200);
+  assert.equal(page.scroll().y, page.top(page.piece("Part 380")));
+});
+
+test("someone who scrolls while a link still waits stays where they are", async () => {
+  const page = await open(400);
+  await linked(page);
+  await page.run(5);
+  page.scroll().y = 500;
+  page.wheel();
+  await page.measured();
+  await page.run(200);
+  assert.ok(page.scroll().y < 2000, `${page.scroll().y}`);
+});
+
+test("neither does it pull away someone who dragged the scroll bar or went to another section meanwhile", async () => {
+  for (const goes of [
+    (page) => (page.scroll().y = 500),
+    (page) => page.docs.jump(page.docs.doc(), page.piece("Part 20") - 1, page.cx),
+    (page) => page.docs.toTop(page.docs.doc(), page.cx),
+  ]) {
+    const page = await open(400);
+    await linked(page);
+    await page.run(5);
+    goes(page);
+    await page.measured();
+    await page.run(200);
+    assert.ok(page.scroll().y < 4000, `${page.scroll().y} after ${goes}`);
+  }
+});
+
 test("a jump made just after a doc opens gets to its section", async () => {
   const page = await open(400);
   await page.run(3);
