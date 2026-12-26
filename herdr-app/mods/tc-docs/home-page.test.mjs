@@ -3459,7 +3459,7 @@ test("a section drawn again on its own says the same, and one whose facts change
     says = () => PARTS.map((id) => text(page.views.get(id).entity)),
     were = says();
   for (const id of PARTS) page.stale.cxOf(id).notify();
-  assert.deepEqual(says(), were, "the lines there are to spare are shared out once");
+  assert.deepEqual(says(), were);
   host.state.shared[WORK] = {
     ...host.state.shared[WORK],
     loose: [{ ...host.state.shared[WORK].loose[0], name: "Renamed" }],
