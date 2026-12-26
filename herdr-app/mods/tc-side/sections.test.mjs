@@ -34,6 +34,7 @@ const { NEXT, NO_FILL } = await loadMod("../shared/motion.js"),
   { SEARCH } = await loadMod("../shared/search.js"),
   { nameOfAsked } = await loadMod("../shared/one-box.js"),
   { nextAt, stillDown, writeDown } = await loadMod("../shared/written-down.js"),
+  { heardOf } = await loadMod("../shared/home-data.js"),
   { lightNow } = await loadMod("../shared/window-light.js");
 const HOME = "/fake/home",
   BOARD = `${HOME}/.local/state/hq/board.md`,
@@ -11478,3 +11479,228 @@ test("the Inbox says which comments may have arrived before anything else that w
   await settle();
   assert.ok(says().includes(`${maybe} Couldn't send to Report: it is busy.`), says());
 });
+
+// ---- where Herdr stops a save, or an entry is still written down (shared/written-down.js)
+
+const notesUp = (inbox) => inbox.answers().left.map(({ note }) => note);
+test("words you dismiss before the sidebar has taken them off the list don't come back with the next look", async () => {
+  const files = { [BOARD]: plain },
+    { row, cx, sections } = await answerHQ({ files }),
+    { inbox } = sections,
+    { id, answer } = inbox.forHome().items.find(({ number }) => number === "10");
+  files[BOARD] = GONE;
+  await sections.load(cx);
+  const at = nextAt() + 60_000;
+  writeDown({ box: "home 10", id, words: "Two lists", had: "", read: null, ask: answer.ask, at });
+  host.refuseShared = (key) => {
+    if (key !== "tc.words.typed") return;
+    delete host.refuseShared;
+    throw new Error("stopped");
+  };
+  assert.throws(() => inbox.fromHome(cx), /stopped/);
+  assert.match(text(row("left-over-0")), /Two lists/);
+  click(row("put-away-0"), cx);
+  inbox.fromHome(cx);
+  redraw(inbox, cx);
+  assert.deepEqual([notesUp(inbox), stillDown()], [[], []]);
+  assert.ok(inbox.keptUpTo >= at, "Home hears that they went");
+});
+test("a Dismiss leaves words on the list that say more than its row did", async () => {
+  const files = { [BOARD]: plain },
+    { row, cx, sections } = await answerHQ({ files }),
+    { inbox } = sections,
+    { id, answer } = inbox.forHome().items.find(({ number }) => number === "10");
+  unfold(row, "10", cx);
+  type("Two", cx);
+  inbox.own.keep();
+  files[BOARD] = GONE;
+  await sections.load(cx);
+  redraw(inbox, cx);
+  writeDown({ box: "home 10", id, words: "Two lists", had: "Two", read: null, ask: answer.ask, at: nextAt() });
+  click(row("put-away-0"), cx);
+  inbox.fromHome(cx);
+  redraw(inbox, cx);
+  assert.deepEqual(notesUp(inbox), ["Two lists"]);
+});
+test("words you dismiss don't come back with HQ's line, where their question got its doc while an answer was on its way", async () => {
+  const files = { [BOARD]: board, [PICKS]: "# Picks" },
+    { row, cx, sections } = await answerHQ({
+      files,
+      hc: () => new Promise(() => {}),
+      shared: { "tc.docs.needs": [], "tc.docs.questions": [] },
+    }),
+    { inbox } = sections,
+    { answering } = inbox;
+  unfold(row, "10", cx);
+  type("Two lists", cx);
+  inbox.own.keep();
+  unfold(row, "10", cx);
+  unfold(row, "9", cx);
+  click(row("choice-9-a"), cx);
+  click(row("send-9"), cx);
+  await settle();
+  host.state.shared["tc.docs.questions"] = docWith([LOOK]);
+  inbox.asOf = null;
+  redraw(inbox, cx);
+  answering.bringBack(inbox.answers().groups);
+  const { terminals } = host.state;
+  host.state.terminals = terminals.filter(({ address }) => address === "t9");
+  host.state.shared["tc.docs.questions"] = [];
+  redraw(inbox, cx);
+  answering.putAway(inbox.answers().left.find(({ note }) => note === "Two lists"));
+  host.state.terminals = terminals;
+  redraw(inbox, cx);
+  const { groups } = inbox.answers();
+  assert.deepEqual(
+    groups.flatMap(({ asks }) => asks.map((ask) => answering.answer(ask).note ?? "")).filter(Boolean),
+    [],
+  );
+});
+test("Home hears of words that Keep it as it is dropped while they waited", async () => {
+  const { row, cx, inbox, all, set, holds } = await withDocs(),
+    its = () => {
+      const group = inbox.answers().groups.find((one) => one.asks.some((ask) => ask.key === "k1"));
+      return { group, ask: group.asks.find((ask) => ask.key === "k1") };
+    };
+  row(`choice-${PICKS}-k1-a`).handlers.on_click({ click_count: 1 }, cx);
+  cx.frames();
+  set({ said: { k1: { ...all().said.k1, pick: "a", sent: Date.now() - 5000 } } });
+  inbox.answering.opened = null;
+  inbox.openAsk(its(), cx);
+  holds(true);
+  const at = nextAt() + 60_000,
+    id = nameOfAsked(its().ask);
+  writeDown({ box: "home k1", id, words: "no, wait", had: "", read: null, ask: its().ask, at });
+  inbox.fromHome(cx);
+  assert.equal(heardOf(inbox.forHome(), id), at - 1, "they wait");
+  inbox.keepAsItIs(its().group, its().ask, cx);
+  assert.deepEqual([stillDown(), all().said.k1.note ?? null], [[], null]);
+  assert.ok(heardOf(inbox.forHome(), id) >= at);
+});
+test("words you replaced aren't up as unsent, where Herdr stopped the save after their doc had the new ones", async (t) => {
+  t.after(() => delete host.afterShared);
+  const { cx, inbox, all } = await withDocs(),
+    wrote = () => host.state.shared["tc.side.answers"].wrote.map(({ note }) => note);
+  type("Ship", cx);
+  inbox.own.keep();
+  assert.deepEqual(wrote(), ["Ship"]);
+  type("other", cx);
+  host.afterShared = (key) => {
+    if (key !== "tc.docs.answers") return;
+    delete host.afterShared;
+    throw new Error("stopped");
+  };
+  assert.throws(() => inbox.own.keep(), /stopped/);
+  inbox.own.keep();
+  assert.deepEqual([all().said.k1.note, wrote()], ["other", ["other"]]);
+});
+// Herdr stops the next `times` saves of that, right before each or right after.
+const stopsNext = (key, when = "afterShared", times = 1) => {
+  let left = times;
+  host[when] = (its) => {
+    if (its !== key) return;
+    if (!--left) delete host[when];
+    throw new Error("stopped");
+  };
+};
+// As after a restart, when what this Inbox wrote down is another's.
+const startsAnew = (inbox, cx) => {
+  inbox.answering.box = "side after a restart";
+  inbox.fromHome(cx);
+};
+test("words that waited for another answer aren't on the list for good, where Herdr stopped the save that wrote them down", async (t) => {
+  t.after(() => delete host.afterShared);
+  const { cx, inbox, all, holds } = await withDocs();
+  holds(true);
+  type("Ship", cx);
+  stopsNext("tc.words.typed");
+  assert.throws(() => inbox.own.keep(false), /stopped/);
+  holds(false);
+  inbox.own.keep(false);
+  assert.deepEqual([all().said.k1.note, stillDown()], ["Ship", []]);
+  type("other", cx);
+  inbox.own.keep();
+  startsAnew(inbox, cx);
+  assert.equal(all().said.k1.note, "other");
+});
+test("words you replaced don't come back where Herdr stopped their save, and what replaced them had to wait", async (t) => {
+  t.after(() => delete host.afterShared);
+  const { cx, inbox, all, holds } = await withDocs();
+  type("Ship", cx);
+  inbox.own.keep();
+  type("old words", cx);
+  stopsNext("tc.docs.answers");
+  assert.throws(() => inbox.own.keep(false), /stopped/);
+  holds(true);
+  type("other", cx);
+  inbox.own.keep(false);
+  holds(false);
+  startsAnew(inbox, cx);
+  assert.equal(all().said.k1.note, "other");
+});
+for (const [words, then, whatNow] of [
+  ["Shi", "Ship to", "are there once"],
+  ["Ship", "", "stay taken back"],
+])
+  test(`words gone on with on Home while the ones before are kept and still on the list ${whatNow}`, async (t) => {
+    t.after(() => delete host.refuseShared);
+    const { cx, sections } = await answerHQ({ files: { [BOARD]: plain } }),
+      { inbox } = sections,
+      { id, answer } = inbox.forHome().items.find(({ number }) => number === "10"),
+      one = { box: "home 10", id, read: null, ask: answer.ask },
+      at = writeDown({ ...one, words, had: "", at: nextAt() });
+    stopsNext("tc.words.typed", "refuseShared", 2);
+    for (const _ of [1, 2]) assert.throws(() => inbox.fromHome(cx), /stopped/);
+    writeDown({ ...one, words: then, had: words, at: nextAt() }, at);
+    inbox.fromHome(cx);
+    const kept = inbox.answers().groups.flatMap(({ asks }) => asks.map((ask) => inbox.answering.answer(ask).note));
+    assert.deepEqual(kept.filter(Boolean), then ? [then] : []);
+  });
+// What was typed while an answer was on its way is kept, and Herdr stops it before it's off the list. Then it's replaced, mostly as a next answer goes.
+for (const [what, wants, does] of [
+  [
+    "in the Inbox, after they had been changed once more",
+    "other",
+    ({ inbox, cx }) => {
+      type("old words", cx);
+      stopsNext("tc.words.typed", "refuseShared");
+      assert.throws(() => inbox.own.keep(false), /stopped/);
+    },
+  ],
+  [
+    "in the Inbox, with words from elsewhere",
+    "K\nother",
+    ({ inbox, all, set }) => {
+      set({ said: { ...all().said, k1: { ...all().said.k1, note: "K" } } });
+      stopsNext("tc.words.typed", "refuseShared", 2);
+      for (const _ of [1, 2]) assert.throws(() => inbox.own.keep(false), /stopped/);
+    },
+  ],
+  ["here, as the other window kept them", "other", ({ others }) => others()],
+  ["here, as the other window kept them and nothing more goes", "other", ({ others }) => others(), false],
+].map(([what, wants, does, goesOn = true]) => [what, wants, (page) => (does(page), goesOn)]))
+  test(`words that waited don't come back once you replaced them ${what}`, async (t) => {
+    t.after(() => delete host.refuseShared);
+    const page = await withDocs(),
+      { cx, inbox, all, holds } = page,
+      { answering } = inbox;
+    holds(true);
+    type("Ship", cx);
+    inbox.own.keep(false);
+    holds(false);
+    const others = () => {
+        const { box } = answering;
+        answering.box = "the other window's";
+        stopsNext("tc.words.typed", "refuseShared");
+        assert.throws(() => inbox.fromHome(cx), /stopped/);
+        answering.box = box;
+      },
+      goesOn = does({ ...page, others });
+    assert.equal(stillDown().length, 1);
+    if (goesOn) holds(true);
+    type("other", cx);
+    inbox.own.keep(false);
+    holds(false);
+    startsAnew(inbox, cx);
+    assert.deepEqual([all().said.k1.note, stillDown()], [wants, []]);
+  });

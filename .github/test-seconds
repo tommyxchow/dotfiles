@@ -45,6 +45,7 @@
 15 herdr-app/test/every-press-home.test.mjs
 6 herdr-app/test/every-press-board.test.mjs
 6 herdr-app/test/last-key.test.mjs
+70 herdr-app/test/stopped-saves.test.mjs
 2 herdr-app/mods/tc-side/town.test.mjs
 24 bin/phone-doc.test.mjs
 24 plugins/tc/skills/hq/inbox-check.test.sh

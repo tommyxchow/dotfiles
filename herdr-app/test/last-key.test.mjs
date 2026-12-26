@@ -167,7 +167,7 @@ test("words from Home are still there when Herdr stops the sidebar halfway throu
   inWindow(async (it, page) => {
     await opens(it, page, "question 10", "docs");
     await it.type("w1");
-    stopsAt((key) => key === "tc.side.answers" && notes().includes("w1"));
+    stopsAt((key) => key === "tc.words.typed" && notes().includes("w1")); // They're kept, and still on the list.
     await it.pass(2000);
     assert.equal(host.refuseShared, undefined, "it was stopped");
     assert.deepEqual([stillDown(), kept().wrote.map(({ note }) => note)], [[], ["w1"]]);

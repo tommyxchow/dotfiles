@@ -525,7 +525,7 @@ export class Inbox {
     // When the last words typed on Home that are kept by now were handed over (tc-docs/home-words.js). The one before a reload kept what
     // isn't waiting still, and may not have said so.
     this.keptUpTo = Date.now() - 1;
-    this.wordsWait = beforeWaiting();
+    this.answering.heard = (at) => (this.keptUpTo = Math.max(this.keptUpTo, at));
     this.wasTyping = persist ? keeps.back() : null; // What was being typed as the sidebar was started over.
     if (this.wasTyping?.was.box === "request") this.todo ??= this.wasTyping.was.request; // Its box is only in an open one.
     if (!persist) return;
@@ -1190,7 +1190,7 @@ export class Inbox {
       }),
       quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says } : null,
       heard: this.keptUpTo,
-      held: this.wordsWait,
+      held: beforeWaiting(), // As it is right then, since a list can get shorter by a press as well, or by one that was stopped after it.
       items,
     };
   }
@@ -1333,8 +1333,10 @@ export class Inbox {
       if (typed !== undefined) {
         const ask = its(press) ?? press.ask;
         if (press.box) answering.takeDown(ask, press);
-        else answering.take(ask, typed, press.had, press.read);
-        this.keptUpTo = Math.max(this.keptUpTo, at);
+        else {
+          answering.take(ask, typed, press.had, press.read);
+          answering.heard(at);
+        }
         continue;
       }
       if (aside !== undefined) {
@@ -1368,7 +1370,6 @@ export class Inbox {
       if (goes && (words?.trim() ?? "") === note)
         this.letGo([[group, [ask]]], cx, [], press.chat && knownSoon(press.chat, cx));
     }
-    this.wordsWait = beforeWaiting();
     this.asOf = null;
     cx.notify();
     this.turned();

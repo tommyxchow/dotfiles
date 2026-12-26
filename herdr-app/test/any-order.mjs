@@ -607,6 +607,7 @@ export async function anyOrder(seed, steps, begins) {
     return done;
   } finally {
     delete host.refuseShared;
+    delete host.afterShared;
     it.close();
   }
 }

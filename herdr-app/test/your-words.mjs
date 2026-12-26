@@ -30,7 +30,7 @@ const placeOf = (id = "") => {
 // `calm` has everything answer, as it does at the end of each round anyway. `message()` says how the next one to a session goes, like "never". Without `home`
 // there's only the sidebar: a window's code is 14 MB that Node never lets go, and Home's is half of it. With `asBoard` your requests on Home start as a
 // board, and the switch between that and the list is one more thing that's pressed. `isTwo` has a second window, with a sidebar of its own. `extra` are more requests, as the log has them.
-// `stops` is how often Herdr stops a panel right before it saves something, as it does on a busy computer. Never in the middle of a press, which you'd do again.
+// `stops` is how often Herdr stops a panel right before or after it saves something, as it does on a busy computer. Never in the middle of a press, which you'd do again.
 export async function begins(
   it,
   {
@@ -235,8 +235,9 @@ export async function begins(
   await it.pass(2500);
   if (stops) {
     const roll = random(1 + Math.floor(it.roll() * 1e6)); // Of its own, so the rest goes as it would without.
-    host.refuseShared = (key) => {
-      if (!calm && it.isTimer && /^tc\.(side\.answers|words\.typed|asks\.words)$/.test(key) && roll() < stops)
+    // Half of them right before what's saved, and half right after it.
+    host.refuseShared = host.afterShared = (key) => {
+      if (!calm && it.isTimer && /^tc\.(side\.answers|words\.typed|asks\.words)$/.test(key) && roll() < stops / 2)
         throw new Error(STOPPED);
     };
   }

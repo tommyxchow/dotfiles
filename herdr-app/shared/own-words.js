@@ -55,7 +55,7 @@ export class OwnWords {
     this.words = this.before = ""; // What it had after the last change, and before it.
     this.had = ""; // What was last kept of it, or taken from there.
     this.back = null; // What's still coming back into it after a reload (keep-typing.js).
-    this.keeping = null; // While it's kept: { words, as }, what the box had and what that is with what came from elsewhere.
+    this.keeping = null; // While it's kept: { words, as, first }, what the box had, what that is with what came from elsewhere, and what was kept before.
     this.stray = null; // The box that closed by itself, with the question it was for: { input, ask, had, read }.
     this.input = this.made();
     answering.typing = this;
@@ -207,16 +207,24 @@ export class OwnWords {
       this.typed = 0;
       return;
     }
+    // Herdr can stop this anywhere on a busy computer. They count as typed until they're kept, and one that was kept isn't added again.
+    const first = this.keeping?.first ?? this.had,
+      catchesUp = () => {
+        const { note } = this.answering.kept(this.at.ask),
+          { down } = this.answering;
+        if (this.keeping && note === this.keeping.as) this.had = this.keeping.words;
+        else if (down && note === down.words) this.had = note; // Another window's Inbox kept what waited here, and hasn't taken it off yet.
+      };
+    catchesUp();
     if (!always && this.answering.sending(this.at.group, [this.at.ask]))
       return this.answering.waits(this.at.ask, this.input.value(), this.had, this.read);
     this.renew(this.groups());
+    catchesUp(); // Its answer can be in another place now.
     const words = this.input.value(),
-      { note, sent } = this.answering.kept(this.at.ask);
-    // Herdr can stop this anywhere on a busy computer. They count as typed until they're kept, and one that was kept isn't added again.
-    if (this.keeping && note === this.keeping.as) this.had = this.keeping.words;
-    const as = typedOver(sent ? null : note, this.had, words);
-    this.keeping = { words, as };
-    this.answering.note(this.at.ask, as, this.had, this.read);
+      { note, sent } = this.answering.kept(this.at.ask),
+      as = typedOver(sent ? null : note, this.had, words);
+    this.keeping = { words, as, first };
+    this.answering.note(this.at.ask, as, this.had, this.read, first);
     this.answering.waitsNoMore();
     this.typed = 0;
     this.had = words;

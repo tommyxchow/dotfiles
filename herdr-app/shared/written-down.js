@@ -10,7 +10,7 @@
 
 import { read, shared, write } from "./one-read.js";
 
-// [{ box, id, key, words, had, read, ask, at }], the oldest first: `box` is whose words they are, `id` the question by its name for every panel (`nameOfAsked`),
+// [{ box, id, key, words, had, tried, read, ask, at }], the oldest first: `box` is whose words they are, `id` the question by its name for every panel (`nameOfAsked`),
 // `key` what Home knows it by, `had` what the box last had of what's kept, `read` what you read as you typed, `ask` the question as it was, and `at` when.
 const TYPED = "tc.words.typed";
 
@@ -25,11 +25,21 @@ export function nextAt() {
 }
 // More typed in the same box takes the place of what it had here, the entry from `over`. One it doesn't know of stays beside it: another copy of its page
 // wrote that. Says when what stands was written, which is what the sidebar says it has heard up to.
-export function writeDown(one, over = null) {
+// What it had here can be kept already, where Herdr stopped the sidebar before it took it off. So `tried` goes along, for the sidebar to know those by:
+// [{ as, had }], each as it would be kept and what the box had then. `before` is that for the Inbox's own box, which knows itself what of it is kept, so
+// `had` is right as it says it. One on Home goes by what it handed over last.
+export function writeDown(one, over = null, before = null) {
   const all = stillDown(),
     was = all.find(({ box, at }) => box === one.box && at === over);
   if (was && was.words === one.words && was.id === one.id) return was.at;
-  write(TYPED, [...all.filter((other) => other !== was), was ? { ...one, had: was.had } : one]);
+  const tried = was && [
+    ...(was.tried ?? []).filter(({ as }) => as !== was.words),
+    { as: was.words, had: before ?? one.had },
+  ];
+  write(TYPED, [
+    ...all.filter((other) => other !== was),
+    was ? { ...one, had: before === null ? was.had : one.had, tried } : one,
+  ]);
   return one.at;
 }
 // What the one `box` wrote at that moment makes with what its question has already.

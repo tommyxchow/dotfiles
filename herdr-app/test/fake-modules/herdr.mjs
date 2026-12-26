@@ -113,6 +113,7 @@ Object.defineProperty(shared, "isItself", { get: () => !host.state.copies });
 export const setShared = (key, value) => {
   host.refuseShared?.(key); // Throws where a test has Herdr stop what runs too long.
   host.state.shared[key] = host.state.copies && value ? structuredClone(value) : value;
+  host.afterShared?.(key); // The same with this much saved.
 };
 export const setAgentOrder = (order) => {
   host.order = order;

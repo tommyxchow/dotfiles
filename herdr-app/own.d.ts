@@ -104,6 +104,7 @@ declare module "herdr" {
       key: string | null;
       words: string;
       had: string;
+      tried?: { as: string; had: string }[];
       read: unknown;
       ask: unknown;
       at: number;

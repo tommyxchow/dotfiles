@@ -242,6 +242,7 @@ export class Answering {
     this.opened = this.carded = null;
     this.seen = {};
     this.went = (_group, _ask) => {};
+    this.heard = (_at) => {}; // Told up to when what another box handed over is kept or dropped, before it's off the list (shared/written-down.js).
   }
 
   // The groups of questions, each sent as one message: { id, to, title, asks }, and the paths of
@@ -550,19 +551,20 @@ export class Answering {
     if (ask.doc) {
       say(ask.doc, ask, value);
       if (ask.boardKey) this.join(ask);
-    } else keepOwn({ said: { ...own().said, [ask.key]: value } });
-    this.track(ask, value, before, from);
+    }
+    this.track(ask, value, before, from, ask.doc ? null : { said: { ...own().said, [ask.key]: value } });
   }
   // Keeps what you wrote with a question's answer. One that went is changed by it, as by another pick, and Docs has to hear of
   // that, since its doc may count as done.
-  // `had` is what of it was kept last, which its question may have lost since, and `read` what you read as you wrote it.
-  note(ask, words, had = null, read = this.reading(ask)) {
+  // `had` is what of it was kept last, which its question may have lost since, and `read` what you read as you wrote it. `first` is what was kept before
+  // Herdr stopped this the last time, where that's another.
+  note(ask, words, had = null, read = this.reading(ask), first = had) {
     this.catchUp();
     const kept = this.saved(ask), // A pick that still waits goes on top of it.
       next = noted(ask, kept, words, read, this.isUnsure(ask, kept)),
       early = this.early(ask);
     if (next === kept) return;
-    this.keep(ask, next, kept.note ?? had);
+    this.keep(ask, next, [kept.note, had, first]);
     if (ask.doc && ask.path && (Boolean(kept.sent) !== Boolean(next.sent) || (early && isChanged(next))))
       tellDocs(`changed=${ask.path}`);
   }
@@ -835,12 +837,13 @@ export class Answering {
   }
 
   // Everything you wrote in your own words and haven't sent is also in `wrote`, whatever becomes of its question and whichever
-  // place keeps its answer, so it can always be shown. Every answer kept here goes through this. `before` is what it said till now.
-  track(ask, value, before = null, from = null) {
+  // place keeps its answer, so it can always be shown. Every answer kept here goes through this. `before` is what it said till now, one or more.
+  // `more` is what's kept in the same save, since Herdr can stop this between two, and then what you replaced would stay as unsent.
+  track(ask, value, before = null, from = null, more = null) {
     const { wrote } = own(),
       note = isUnsent(value) && value.note?.trim() ? value.note : null,
       its = (one) =>
-        (one.note === before || hasWords(value.note, one.note)) &&
+        ([before].flat().includes(one.note) || hasWords(value.note, one.note)) &&
         (follows(one.ask, ask) || Boolean(from && isSameAsk(one.ask, from)));
     const at = wrote.findIndex(its),
       left = wrote.filter((one) => !its(one));
@@ -852,10 +855,10 @@ export class Answering {
         read: value.read,
         ...(ask.doc && hasWords(answersTo(ask.doc).said[ask.key]?.note, note) && { inDoc: true }),
       }); // In its place, so nothing is written where nothing changed.
-    this.setWrote(left);
+    this.setWrote(left, more);
   }
-  setWrote(wrote) {
-    if (JSON.stringify(wrote) !== JSON.stringify(own().wrote)) keepOwn({ wrote });
+  setWrote(wrote, more = null) {
+    if (more || JSON.stringify(wrote) !== JSON.stringify(own().wrote)) keepOwn({ ...more, wrote });
   }
   // The question that goes on with what was written for `ask`: the same one, or with no pick to lose the same with other choices.
   // Or HQ's line that its own went on as, once `reword` has moved what it could: `onLine` is for the box you're in, which waits for that.
@@ -1037,39 +1040,53 @@ export class Answering {
   waits(ask, words, had, read) {
     const one = { box: this.box, id: nameOfAsked(ask), key: null, words, had, read, ask: briefly(ask), at: nextAt() };
     // By what's there and not by `down`, since Herdr can have stopped this before it was set.
-    writeDown(one, stillDown().findLast(({ box }) => box === this.box)?.at);
+    const was = stillDown().findLast(({ box }) => box === this.box);
+    writeDown(one, was?.at, this.down?.words ?? was?.words);
     this.down = { words };
   }
   // What of it another window's Inbox has kept already, or null.
   keptOf() {
     return this.down && !stillDown().some(({ box }) => box === this.box) ? this.down.words : null;
   }
+  // Also where `down` says nothing, since Herdr can have stopped `waits` right after its save.
   waitsNoMore() {
-    if (!this.down) return;
     takeOff(({ box }) => box === this.box);
     this.down = null;
   }
-  // It's dropped from its question's answer too, or it would be up again once that's asked again. A doc that still asks it has it in its box, where
-  // you see it, so there it stays.
+  // It's dropped from its question's answer too, or it would be up again once that's asked again, and from what's written down for it. A doc that
+  // still asks it has it in its box, where you see it, so there it stays.
   putAway({ ask, note }) {
-    if (!isAskedInDoc(ask)) dropThere({ ask, note });
+    // Not one that says more than the row did, since you haven't seen that.
+    this.offList((one) => one.box !== this.box && one.ask && isSameAsk(one.ask, ask) && hasWords(note, one.words));
+    if (!isAskedInDoc(ask)) {
+      dropThere({ ask, note });
+      // Where it got its doc while an answer was on its way, HQ's line can still have it as well.
+      if (ask.doc && ask.boardKey) dropThere({ ask: { ...ask, doc: null, key: ask.boardKey }, note });
+    }
     this.setWrote(own().wrote.filter((one) => one.note !== note || !isSameAsk(one.ask, ask)));
     this.unfail([ask]);
   }
   // Words handed over by another box than the Inbox's, or typed as it was started over: over what that box `had`, and with what its question
   // got meanwhile. With HQ closed or the question gone it's `ask` as it was, or something older would come back in their place.
-  take(ask, words, had, read, first = (_as) => {}) {
+  // `tried` are those that box had here before, which can be kept by now (`writeDown`), and then what it had is those.
+  take(ask, words, before, read, first = (_as) => {}, tried = []) {
     const { note, sent } = this.kept(ask),
       wrote = note == null && !sent && own().wrote.find((one) => isSameAsk(one.ask, ask));
     if (wrote) this.keep(ask, { ...this.kept(ask), pick: wrote.pick, note: wrote.note, read: wrote.read }, wrote.note); // `forget` had it go, and its pick with it.
-    const as = typedOver(sent ? null : note, had, words);
+    const had = tried.findLast(({ as }) => !sent && as === note)?.had ?? before,
+      as = typedOver(sent ? null : note, had, words);
     first(as);
     this.note(ask, as, had, read);
   }
   // What was written down (shared/written-down.js): all of it is kept, and only then it's taken off there.
   takeDown(ask, one) {
-    this.take(ask, one.words, one.had, one.read, (as) => becomes(one, as));
-    takeOff(({ box, at }) => box === one.box && at === one.at);
+    this.take(ask, one.words, one.had, one.read, (as) => becomes(one, as), one.tried);
+    this.offList(({ box, at }) => box === one.box && at === one.at);
+  }
+  // Heard first: stopped in between, its page still shows what's on the list, where the other way round it would show those words for good.
+  offList(isIts) {
+    for (const one of stillDown()) if (isIts(one)) this.heard(one.at);
+    takeOff(isIts);
   }
 
   // The open one stays open in its new words, with the keyboard in its box.
