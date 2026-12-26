@@ -1578,12 +1578,12 @@ const placeIn = (one, total, agents) => {
     size("sheet-agents-room", total - townTall(root));
     size("agents-block", agents);
     for (const { id, heading } of side.sections.laid) if (heading) size(id.replace(" ", "-"), 28);
-    size("rows-activity", 28 * (side.sections.fit === undefined ? 8 : side.sections.fit + 1));
+    size("rows-activity", 28 * ((side.sections.fits?.activity ?? 7) + 1));
     side.sections.moved(cx);
     fire();
   }
   root = side.render(cx);
-  return { town: townTall(root), rows: side.sections.fit };
+  return { town: townTall(root), rows: side.sections.fits?.activity };
 };
 const { TOP } = await loadMod("tc-side/top-heading.js"),
   { HORIZON } = await loadMod("tc-side/town-strip.js"),
@@ -1734,7 +1734,7 @@ test("a short sidebar with no town has none in the first draw after an update ei
   assert.equal(high, 0);
   const { side, cx } = await sidebar(how());
   assert.equal(find(side.render(cx), "town-strip-all"), null);
-  assert.deepEqual([side.sections.fit, side.agentsHeight, side.listHeight], [rows, 440, was.side.listHeight]);
+  assert.deepEqual([side.sections.fits.activity, side.agentsHeight, side.listHeight], [rows, 440, was.side.listHeight]);
 });
 
 test("after an update the sidebar's lists are where you'd scrolled them from the first draw", async (t) => {
@@ -2237,6 +2237,17 @@ test("the mark in front of a pull request says what kind of change it is, what n
   assert.equal(text((await sidebar({ prs: pulls(["fix: a", "open"]) })).row("section-prs")), "PRs1");
 });
 
+test("a little room parts one kind of pull request from the next, and what needs you from the rest", async () => {
+  const { side, cx } = await sidebar({
+    localStorageMore: { "prs.all": "true" },
+    prs: pulls(["fix: a", "changes"], ["feat: b", "approved"], ["feat: c"], ["fix: d"], ["fix: e"], ["test: f"]),
+  });
+  const starts = findAll(side.render(cx), (n) => /^(work-row-pr|kind-gap)/.test(n.elementId ?? "")).map((n) =>
+    n.elementId.startsWith("kind") ? "|" : text(n)[0],
+  );
+  assert.equal(starts.join(""), "AB|C|DE|F");
+});
+
 test("the part a draft is of gives way before its name does, and a longer sidebar has room for it", async () => {
   const prs = pulls(["fix(checkout): keep the menu open while the pointer is on its way there"]),
     says = async (width) => pullRows(await sidebar({ prs, width }))[0][1].endsWith("checkout");
@@ -2255,7 +2266,117 @@ test("Home has the same marks in the same order, with what each means", async ()
   );
 });
 
-test("one that failed doesn't wait for you while somebody is on it", async () => {
+const drafts = (many) => pulls(...Array.from({ length: many }, (_, i) => [`fix: thing ${i}`]));
+
+test("pull requests and Activity share a tall window evenly, a short one leaves each a few, and one with fewer leaves its room to the other", async (t) => {
+  atOne(t);
+  const day = { ...busyDay(), terminals: [hq, worker("nav")] },
+    one = await sidebar({ ...day, prs: drafts(24) }),
+    shown = () => findAll(one.side.render(one.cx), (n) => /^work-row-pr/.test(n.elementId ?? "")).length;
+  const tall = placeIn(one, 1700, 520);
+  assert.equal(tall.town, 168);
+  assert.ok(Math.abs(shown() - tall.rows) <= 1 && tall.rows > 7, `${shown()} and ${tall.rows}`);
+  assert.equal(text(one.row("prs-more")), `Show ${24 - shown()} more`);
+  const short = placeIn(one, 800, 440);
+  assert.deepEqual([shown(), short.rows], [5, 7]);
+  const few = placeIn(await sidebar({ ...day, prs: drafts(3) }), 1700, 520);
+  assert.ok(few.rows > tall.rows + 4, `${few.rows} after ${tall.rows}`);
+});
+
+test("showing all of the pull requests moves nothing over them, and changes neither the hills nor what the others show", async (t) => {
+  atOne(t);
+  const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")], prs: drafts(24) }),
+    before = placeIn(one, 1700, 520);
+  one.row("prs-more").handlers.on_click(null, one.cx);
+  assert.equal(text(one.row("prs-more")), "Show fewer");
+  assert.equal(pullRows(one).length, 24);
+  assert.deepEqual(placeIn(one, 1700, 520), before);
+  one.row("prs-more").handlers.on_click(null, one.cx);
+  assert.deepEqual(placeIn(one, 1700, 520), before);
+});
+
+test("a section that's folded gives its room to the others, and has the rows it had as it opens again", async (t) => {
+  atOne(t);
+  const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")], prs: drafts(24) }),
+    before = placeIn(one, 1700, 520),
+    shown = pullRows(one).length;
+  const press = () => {
+    one.row("section-prs").handlers.on_click({}, one.cx);
+    t.mock.timers.tick(1000);
+  };
+  press();
+  assert.ok(placeIn(one, 1700, 520).rows > before.rows + shown / 2);
+  press();
+  assert.equal(pullRows(one).length, shown, "from the first draw");
+  assert.deepEqual(placeIn(one, 1700, 520), before);
+});
+
+test("a section that comes after the others were laid out has the rows there's room for at once", async (t) => {
+  atOne(t);
+  const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
+    { sections } = one.side;
+  placeIn(one, 1700, 440);
+  const { activity } = sections.fits;
+  sections.pipeline.found = {
+    ...sections.pipeline.found,
+    repos: { [REPO]: { pushes: [], prs: drafts(24), merged: [] } },
+  };
+  one.side.render(one.cx);
+  sections.moved(one.cx);
+  assert.ok(pullRows(one).length > 7, `${pullRows(one).length} pull requests, and no wait`);
+  assert.ok(sections.fits.activity < activity);
+});
+
+test("the folded sidebar's card has a dozen rows of a section, since it has the window's whole height", async () => {
+  const { side, row } = await sidebar({ prs: drafts(24) });
+  row("agent-hq");
+  side.sections.within = {};
+  const { rows } = side.sections.inCard(theme(), "prs", 400);
+  assert.deepEqual([rows.length, text(rows.at(-1))], [13, "Show 12 more"]);
+});
+
+test("no list changes its rows while the pointer is on one of them or on the button for the rest", async (t) => {
+  atOne(t);
+  const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")], prs: drafts(24) }),
+    before = placeIn(one, 1700, 440),
+    { sections } = one.side;
+  sections.cards.over.add("work");
+  assert.equal(placeIn(one, 1300, 440).rows, before.rows);
+  sections.cards.over.clear();
+  for (const id of ["prs-more", "activity-more"]) {
+    one.side.motion.over.add(id);
+    assert.equal(placeIn(one, 1300, 440).rows, before.rows, id);
+    one.side.motion.over.delete(id);
+  }
+  assert.ok(placeIn(one, 1300, 440).rows < before.rows);
+});
+
+test("what failed or waits for you is in sight however many there are, and the rest are a press away", async (t) => {
+  atOne(t);
+  const many = [
+      ...drafts(9),
+      ...pulls(...Array.from({ length: 6 }, (_, i) => [`fix: broken ${i}`, i % 2 ? "approved" : "changes"])).map(
+        (pr) => ({
+          ...pr,
+          number: pr.number + 50,
+          url: `${pr.url}-wants`,
+        }),
+      ),
+    ],
+    one = await sidebar({ prs: many });
+  assert.deepEqual(
+    pullRows(one).map(([, says]) => /(?:approved|changes requested)$/.test(says)),
+    Array(6).fill(true),
+  );
+  assert.equal(text(one.row("prs-more")), "Show 9 more");
+  // They take their room from the others, down to the few those keep.
+  const wants = pulls(...Array.from({ length: 30 }, (_, i) => [`fix: broken ${i}`, "changes"])),
+    long = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")], prs: wants });
+  assert.equal(placeIn(long, 1700, 520).rows, 7);
+  assert.equal(pullRows(long).length, 30);
+});
+
+test("one that failed keeps its place once somebody is on it, so a press on Fix it doesn't send the row away", async () => {
   const both = (status) => ["nav", "menu"].map((name) => worker(name, { cwd: "/code/nav", status })),
     marks = async (status) =>
       pullRows(
@@ -2269,5 +2390,15 @@ test("one that failed doesn't wait for you while somebody is on it", async () =>
         }),
       ).map(([mark]) => mark);
   assert.deepEqual(await marks("done"), ["flask", "star"]);
-  assert.deepEqual(await marks("working"), ["star", "flask"]);
+  assert.deepEqual(await marks("working"), ["flask", "star"]);
+});
+
+test("pull requests that come where there's room are all in sight from the first draw", async (t) => {
+  atOne(t);
+  const one = await sidebar({ terminals: [hq, worker("nav")], prs: drafts(3) }),
+    { pipeline } = one.side.sections;
+  placeIn(one, 860, 440);
+  placeIn(one, 1700, 440);
+  pipeline.found = { ...pipeline.found, repos: { [REPO]: { pushes: [], prs: drafts(12), merged: [] } } };
+  assert.equal(pullRows(one).length, 12);
 });

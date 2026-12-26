@@ -117,8 +117,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **A session's name is in plain words wherever a person reads it**, `calm-antivirus` as "Calm antivirus", through `called` in `shared/hq.js`. The name
   itself stays in all that is sent, matched or searched, and `toldAs` is for words to an agent. `shared/who.js` puts the two names together: the task
   first with the character quiet beside it, where none of the task's words go for it. `do tc-docs.names=first` turns that round, and `names=task` puts it back.
-- **It has a place of its own under the list**, always as high. `gives()` in `sections.js` gives out the room: Activity has fewer rows for it, and where that
-  would leave fewer than seven, only the ground is there with whoever is on it, and nothing once the agents don't fit over that. To take it out, have
+- **It has a place of its own under the list**, always as high. `gives()` in `sections.js` gives out the room: the lists over it have fewer rows for it, and where that
+  would leave one of them fewer than its few (`MOST`), only the ground is there with whoever is on it, and nothing once the agents don't fit over that. To take it out, have
   `gives()` say `form: null`.
 - **Something small always goes on in them** (`town-alive.js`): stars, the far city's windows, the lights on its mast and the light on the water at night, and by
   day thin clouds, a pair of far birds, grass and leaves in the wind and light on the water. The fog has a brighter wisp in it from a sidebar of about 360px on, and some of the fir's lights
@@ -224,9 +224,13 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   In the sidebar it's the longest short form of it that fits the row (`shared/short-title.js`): the first clause, a decision's answer before what was
   asked, or else a cut at a word with its dots. A clause goes without dots only when it just adds something, so a short title never claims more
   than the whole one. It's worked out from the entry, so nothing has to log a second title.
+- **No section takes more of the sidebar than it needs**: each shows a few rows however short the window is (`MOST` in `tc-side/sections.js`, five, and seven of Activity),
+  and what's left of a taller one goes a row at a time to the list that has the fewest (`tc-side/room.js`). What failed or waits for me is in
+  sight whatever that says, `needsYou` there, and a list I opened with "Show 15 more" takes no room from the others. For another number, change `MOST`.
 - **The mark in front of a pull request is what kind of change it is**, wherever one is listed: a star for a feature, a wrench for a fix, a flask for a
   test, a box for a build and a broom for the rest, from `CHANGES` in `shared/titles.js`, which reads it off the title's `fix(chat):`. A title with none has the
   mark of a pull request. The mark's color is still how it stands, and the words at the end are too, except on a draft, which has the part it's of there, since the heading says how many are drafts.
+  Those to act on come first, then each kind with a little room before the next (`placeOf` in `tc-side/work.js`), and one that failed stays there once somebody is on it, or a press on Fix it would send its row away.
 - **Every row of Activity has its kind's icon**, in the sidebar too. An ordinary shipped row had a quiet dot there for an evening
   (259a), and I took it back on 12/24: it looked left out for no reason.
 - **"New since 10:02am"** in Activity and the sidebar's list is one rule, `shared/new-since.js`: when I last had either in view, how long I have to be
