@@ -229,6 +229,34 @@ test("a number over the page is how many rows its press shows, so All counts a s
   assert.equal(count("all"), all, "and the other numbers stay as they were");
 });
 
+test("what a search finds is counted as its rows are too, a request once with all that shipped for it", async () => {
+  const asked = { id: "ask-3", asked: noon(1).toISOString(), by: "nav", kind: undefined, title: undefined };
+  const page = await open([
+    { ...asked, ask: "working", title: "Make the menu calm" },
+    ...[2, 3, 4].map((n) => ({ id: `a${n}`, minutes: n, by: "nav", title: `The menu, part ${n}` })),
+    { ...asked, ask: "live", minutes: 7 },
+    { id: "w1", minutes: 40, by: "totals", kind: "wrong", title: "CI failed on the menu" },
+  ]);
+  page.docs.showPage("activity", page.cx);
+  page.docs.activity.box.set_value("menu");
+  page.docs.activity.box.listeners.change({}, page.cx);
+  await settle();
+  const rows = lines(page).filter((line) => /[ap]m/.test(line));
+  assert.equal(text(page.at("activity-kind-all")), `All${rows.length}`);
+});
+
+test("with a project picked, a day that only a decision of its session is in lists that one", async () => {
+  const page = await open(
+    [
+      { id: "a", by: "nav", repo: "billing" },
+      { id: "b", kind: "decided", minutes: 1, by: "nav" },
+    ],
+    inProjects("shop", { nav: "shop" }),
+  );
+  page.docs.showPage("activity", page.cx);
+  assert.deepEqual([text(page.at("activity-kind-all")), lines(page)], ["All1", ["Work b12:01pmNav"]]);
+});
+
 test("an entry opens in place with its story and its whole report, and closes again", async () => {
   const page = await open();
   page.docs.showPage("activity", page.cx);
@@ -1683,6 +1711,37 @@ test("a list of one kind opened from elsewhere is on the last day that has any",
     ["Today", ["Nothing came to read today."]],
     "and on today where none has",
   );
+});
+
+test("a kind asked for before the page has read its log is on its last day once it has", async () => {
+  const page = await open(
+      [
+        { id: "a", kind: "wrong", days: 2 },
+        { id: "b", days: 0 },
+      ],
+      { today: true },
+    ),
+    { activity } = page.docs,
+    { entries, made } = activity.log;
+  page.docs.showPage("activity", page.cx);
+  Object.assign(activity.log, { ready: false, entries: [], made: null });
+  activity.showKind("wrong", page.cx);
+  page.draw();
+  Object.assign(activity.log, { ready: true, entries, made });
+  activity.find(page.cx);
+  assert.deepEqual([shown(page), lines(page)], [longName(2), ["Work a12:00pm"]]);
+});
+
+test("a day you go to while an entry of another is still looked for stays the one you're on", async () => {
+  const page = await open(MANY, { today: true }),
+    { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  activity.ask("d15", false, page.cx, noon(15).getTime());
+  assert.ok(activity.coming());
+  await page.click("activity-before");
+  for (let i = 0; i < 20 && activity.coming(); i++) await turn();
+  await settle();
+  assert.equal(shown(page), longName(16));
 });
 
 test("a page that moves is on the same day where it goes", async () => {

@@ -2944,6 +2944,30 @@ test("after an update the list keeps its place until the docs are read again, an
   assert.ok(find(next.render(cx), "stays-down"));
 });
 
+test("after an update Activity is on the day it was on, as far down", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const { docs, cx } = await open(DOCS, {
+      ...here,
+      focused: { tab: "tab1", pane: "p2" },
+      panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }],
+    }),
+    yesterday = new Date(new Date().setHours(0, 0, 0, 0));
+  yesterday.setDate(yesterday.getDate() - 1);
+  for (const key of ["list", "activity"])
+    Object.assign(docs.scrolls.get(key), { y: 480, viewport: 700, content: 4000 });
+  docs.copy = null;
+  docs.activity.dayAt = yesterday.getTime();
+  const { default: Docs } = await docsMod(),
+    next = new Docs();
+  next.init(null, cx);
+  assert.equal(next.activity.dayAt, yesterday.getTime());
+  assert.notEqual(next.scrolls.get("activity").offset().y, 0);
+  // It took itself for the only page in sight, and is another.
+  next.takesPlace("p9");
+  assert.equal(next.activity.dayAt, null);
+});
+
 test("a tab takes only its own pane's place, and none where nothing was updated", async (t) => {
   t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
   globalThis.TC_CARRIES_ON = true;
