@@ -2675,18 +2675,176 @@ test("one from before the days that are read has them read, and one the log no l
   assert.equal(said, "Couldn't open that request");
 });
 
-test("one you let go of stays where you asked it on the timeline", async () => {
+test("one you don't need leaves the timeline as it leaves the log's list, and one you marked as done stays", async () => {
   const page = await mod({
-    ...shared(CLEAR, work()),
-    localStorage: { ...LOOKED, "home.asked": "timeline" },
-    asked: [want(1, "next", HOUR), want(2, "live", 2 * HOUR)],
+      ...shared(CLEAR, work()),
+      localStorage: { ...LOOKED, "home.asked": "timeline" },
+      asked: [want(1, "next", HOUR), want(2, "live", 2 * HOUR), want(3, "next", HOUR)],
+      height: 1080,
+    }),
+    { settled } = page.it.list,
+    [first, , third] = page.it.log.asks;
+  settled.settle(first, "dropped", page.cx, () => () => {});
+  settled.settle(third, "done", page.cx, () => () => {});
+  assert.match(text(page.at("asked-1")), /Not needed/);
+  for (const number of [1, 3]) Object.assign(settled.it.get(number), { leaves: true, left: true });
+  assert.deepEqual(titles(page), [2, 3]);
+});
+
+const quickOf = (page) => {
+    const quick = { ...page.cx, sleep: async () => {} };
+    quick.spawn = (fn) => void fn(quick);
+    return quick;
+  },
+  AWAY = { "home.looked": JSON.stringify({ since: Date.now() - 9 * HOUR, at: Date.now() - 20 * 60_000 }) };
+
+test("one opened from the search after a while away stays open as the new look starts", async () => {
+  const one = want(1, "live", 2 * HOUR, { said: "own words", more: "What came back" }),
+    page = await mod({ ...shared(CLEAR, work()), page: "docs", localStorage: AWAY, asked: [one], height: 1080 });
+  page.docs.takes({ page: "home", request: { number: 1, asked: one.asked } }, page.cx);
+  assert.match(text(page.at("section-asked")), /What came back/);
+  page.it.list.aim = null;
+  page.tick();
+  assert.match(text(page.at("section-asked")), /What came back/);
+
+  const many = Array.from({ length: 50 }, (_, i) =>
+      want(i + 1, "live", 2 * HOUR, { asked: Date.now() - (i + 1) * 6 * HOUR }),
+    ),
+    days = await mod({
+      ...shared(CLEAR, work()),
+      localStorage: { ...AWAY, "home.asked": "timeline" },
+      asked: many,
+      height: 1080,
+    });
+  days.it.openAsk(48, days.cx);
+  days.it.looked.tick();
+  assert.ok(titles(days).includes(48) && days.it.list.open.has(48), "on its day in the timeline too");
+});
+
+test("one opened from the search is there though the list was held under the pointer without it", async () => {
+  const page = await mod({
+    ...shared(CLEAR, work(), projects(["shop", "billing"], "shop", { names: { a: "shop", b: "billing" } })),
+    localStorage: LOOKED,
+    asked: [want(1, "live", 60_000, { by: "a" }), want(2, "live", 60_000, { by: "b" })],
     height: 1080,
   });
-  const { settled } = page.it.list;
-  settled.settle(page.it.log.asks[0], "dropped", page.cx, () => () => {});
-  assert.match(text(page.at("asked-1")), /Not needed/);
-  Object.assign(settled.it.get(1), { leaves: true, left: true });
-  assert.deepEqual(titles(page), [1, 2]);
+  page.at("section-asked").handlers.on_mouse_move({}, page.cx);
+  assert.deepEqual(titles(page), [1]);
+  page.it.openAsk(2, page.cx);
+  assert.ok(titles(page).includes(2) && page.it.list.open.has(2));
+});
+
+test("one opened from the search shows in the list while the other list of work is up, for that look alone", async () => {
+  const page = await mod({
+    ...shared(CLEAR, work()),
+    localStorage: { ...LOOKED, "home.asked": "other" },
+    asked: [want(1, "working")],
+    height: 1080,
+  });
+  page.it.other.source = () => ({ id: "other", of: "other", name: "Tickets", columns: [], cards: [], line: null });
+  page.it.openAsk(1, page.cx);
+  assert.deepEqual(titles(page), [1]);
+  assert.equal(localStorage.getItem("home.asked"), "other");
+});
+
+test("one opened from the search on a narrow board has its column brought in sight", async () => {
+  const page = await mod({
+      ...shared(CLEAR, work()),
+      localStorage: { ...LOOKED, "home.asked": "board" },
+      asked: [want(1, "needs-you"), want(2, "working"), want(3, "next"), want(4, "live", 5 * HOUR)],
+      height: 1080,
+      width: 700,
+    }),
+    { strip } = page.it.board;
+  page.draw();
+  assert.ok(strip.at === 0 && strip.whole < 4);
+  page.it.openAsk(4, quickOf(page));
+  await page.settle();
+  assert.equal(strip.at + strip.whole, 4);
+});
+
+// A log of which only what's after `since` is read, with what each week more has.
+const partly = async (asked, more, height = 1080) => {
+  const page = await mod({
+      ...shared(CLEAR, work()),
+      localStorage: { ...LOOKED, "home.asked": "timeline" },
+      asked,
+      height,
+    }),
+    { log } = page.it;
+  let reads = 0;
+  Object.assign(log, { ready: true, more: true, days: 7, since: Date.now() - 7 * DAY });
+  log.load = async () => {
+    reads++;
+    log.since = Date.now() - log.days * DAY;
+    asked.push(...more.splice(0).filter((ask) => ask.asked >= log.since || !more.push(ask)));
+    if (log.days >= 90) log.more = false;
+  };
+  const cx = quickOf(page);
+  page.cx.spawn = cx.spawn;
+  return Object.assign(page, { log, reads: () => reads, quick: cx });
+};
+const from = (number, days, stands = "live") =>
+  want(number, stands, days * DAY, { asked: Date.now() - days * DAY - HOUR });
+
+test("the timeline says nothing of days it hasn't read, and reads them as you go back or on", async () => {
+  const start = () => [from(1, 0), from(2, 40, "next")],
+    page = await partly(start(), [from(3, 10), from(4, 30)]);
+  assert.deepEqual(titles(page), [1], "an open one from long ago waits, or the weeks between would look empty");
+  page.click("asked-week-back");
+  await page.settle();
+  assert.deepEqual(titles(page), [3]);
+  assert.ok(page.reads() >= 1);
+  const on = await partly(start(), [from(3, 10), from(4, 30)]);
+  assert.equal(text(on.at("asked-timeline-more")), "Show earlier");
+  for (const has of [
+    [1, 3],
+    [1, 3, 4],
+    [1, 2, 3, 4],
+  ]) {
+    on.click("asked-timeline-more");
+    await on.settle();
+    assert.deepEqual(titles(on).toSorted(), has);
+  }
+  on.log.more = false;
+  assert.equal(on.at("asked-timeline-more"), null);
+});
+
+test("one from long ago opens on the timeline with its days read, which are given back after a while away", async () => {
+  const page = await partly([from(1, 0), from(2, 40, "next")], [from(3, 10)]);
+  page.it.openAsk(2, page.quick);
+  await page.settle();
+  assert.ok(titles(page).includes(2) && page.it.list.open.has(2));
+  assert.ok(page.log.days > 40);
+  const goAway = () => {
+    const { it } = page.it.looked;
+    localStorage.setItem("home.looked", JSON.stringify({ ...it, at: it.at - 20 * 60_000 }));
+  };
+  goAway();
+  page.it.lookOn();
+  assert.equal(page.log.days, 7);
+  page.it.reads(20);
+  page.log.days = 90; // The activity page asked for these.
+  goAway();
+  page.it.lookOn();
+  assert.equal(page.log.days, 90);
+});
+
+test("a day you picked on the timeline stays as marking the rest as seen is over", async () => {
+  const page = await mod({
+    ...shared(CLEAR, work()),
+    localStorage: LOOKED,
+    asked: [
+      want(1, "live", 60_000, { asked: Date.now() - HOUR }),
+      want(2, "live", 30 * HOUR, { asked: Date.now() - 2 * DAY }),
+    ],
+    height: 1080,
+  });
+  page.click("asked-mark-seen");
+  page.click("asked-as-timeline");
+  page.click("asked-day-2");
+  page.it.looked.isSeen();
+  assert.deepEqual(titles(page), [2]);
 });
 
 // "Mark all as seen" takes them all from the group in one press, and Undo puts them back.

@@ -51,7 +51,7 @@ import {
 import { NEW, pressable, reaching, section, unreadDot } from "./home-parts.js";
 import { landedOf } from "./asked-landed.js";
 import { TIMELINE, askedHeading } from "./home-board.js";
-import { dayHead, timelineOf, weekArrows, weekOf } from "./asked-timeline.js";
+import { dayHead, dayInSight, timelineOf, weekArrows, weekOf } from "./asked-timeline.js";
 import { LEAD, REACH, WHEN } from "./home-style.js";
 
 // A look lasts while Home is on screen in the window you're using, and going to a session and back within this is still
@@ -330,7 +330,7 @@ const MARK = 14,
   PAD = 4, // Over and under a row, which makes it as tall as every other list's.
   HEAD = LINE + 2 * PAD,
   GUTTER = MARK + 8, // From a mark to the words.
-  HOUR = Math.max(...["12:00am", "12:00pm"].map((says) => textPx(says, TEXT))), // On the timeline, before the mark.
+  HOUR = Math.ceil(Math.max(...["12:00am", "12:00pm"].map((says) => textPx(says, TEXT)))), // On the timeline, before the mark.
   LATER = HOUR + 12 + GUTTER, // And where its words start.
   OVER_AIM = "asked-over-aim", // What stands over the one the page goes to, in its group or its day.
   OPENS = 18, // Its arrow, at the end of a row there.
@@ -354,13 +354,15 @@ const dayIn = (at, now) => {
 // On the timeline, one that isn't going to happen. In a list its words say so.
 const wontBe = (t) =>
   h_flex().w(MARK).h(LINE).flex_none().items_center().justify_center().child(standsMark(t, "not-doing"));
-// The timeline has each one in its place, also while what you pressed on it is on its way to the log.
-const PRESSED = { dropped: "not-doing", done: "done" };
+// The timeline has each one in its place, also while what you pressed on it is on its way to the log. Only one you don't need goes, since that
+// takes it off the log's list too.
+const isLetGo = (settled, { number }) => settled.it.get(number)?.press.as === "dropped";
 const everyOne = (asks, left, settled) => {
   const now = new Map(left.map((ask) => [ask.number, ask]));
-  return asks.map((ask) => {
-    const stands = PRESSED[settled.it.get(ask.number)?.press.as];
-    return now.get(ask.number) ?? (stands ? { ...ask, stands } : ask);
+  return asks.flatMap((ask) => {
+    if (now.has(ask.number)) return [now.get(ask.number)];
+    if (isLetGo(settled, ask)) return [];
+    return [settled.it.get(ask.number)?.press.as === "done" ? { ...ask, stands: "done" } : ask];
   });
 };
 // What a row says at its edge: when it came to stand there, or for one that can't be begun yet, from when it can.
@@ -390,7 +392,7 @@ function drawn(whole, view, cx, rows = null) {
     lead = isTimed ? LATER : WORDS,
     // Pressed here or in the Inbox, a row goes the same way.
     folds = (ask) => (cx) => {
-      if (isTimed) return; // It stays where it was asked.
+      if (isTimed && !isLetGo(list.settled, ask)) return; // It stays where it was asked.
       for (const part of [`asked-${ask.number}`, `asked-group-${groupOf(placeIn(ask, by.atWork, Date.now()))}`])
         whole.motion.fold(`${part}-gone`, false, cx);
     },
@@ -414,7 +416,7 @@ function drawn(whole, view, cx, rows = null) {
     speaks = { left: GUTTER, right: 0, width: at.main - lead }, // For who speaks, whose icon is in the column of the marks.
     words = at.main - lead,
     sessions = running(),
-    line = isTimed ? timelineOf(asks, list.way, looked.it?.since) : null,
+    line = isTimed ? timelineOf(asks, list.way, looked.it?.since, Date.now(), view.reach.from) : null,
     { aim = null } = list,
     grouped = () => askedIn([...asks, ...unasked], { ...by, aim: aim?.number }, at.rows.asked, list.hand);
   let all = isTimed ? [] : grouped();
@@ -846,7 +848,7 @@ function drawn(whole, view, cx, rows = null) {
       list.way.go(day, looked.it?.since);
       cx.notify();
     };
-    const { can, back } = view.reach,
+    const { can, back, on } = view.reach,
       arrows = weekArrows(t, line, can, go, back);
     const week = lay("asked-week", weekOf(t, line, at.main, go));
     sizes.push({ inset: 0, lines: [at.main], titles: 0, end: 0, up: PAD, low: PAD });
@@ -878,11 +880,23 @@ function drawn(whole, view, cx, rows = null) {
                 }),
               ),
             ]
-          : [];
+          : can && line.days.length // What's older isn't read yet, and the days would seem to end here.
+            ? [lay("asked-rest", more("Show earlier", on))]
+            : [];
     return section(
       "asked",
       askedHeading(t, view, {}, [arrows]),
-      v_flex().mb(-PAD).child(week).children(days).children(rest),
+      v_flex()
+        .relative()
+        .mb(-PAD)
+        .child(week)
+        .children(days)
+        .children(rest)
+        .children(
+          view.past
+            ? [dayInSight(t, line.days, { tall: HEAD, over: APART, side: REACH, lines: () => view.past("asked") })]
+            : [],
+        ),
     );
   };
   const laid = isTimed ? [] : groups.flatMap(group),

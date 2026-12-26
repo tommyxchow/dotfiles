@@ -132,6 +132,21 @@ export class HomeRings {
     }
     return found;
   }
+  // Where each thing a part laid starts, by its id, and its end: how far that is from the window's top edge, under nought once it's gone past it.
+  // Null while that can't be told.
+  past(name) {
+    const { parts = [], top, gap, from } = this.at ?? {},
+      { laid = [], heights, low = 0 } = this.parts.get(name) ?? {},
+      over = parts.slice(0, parts.indexOf(name) + 1).map((part) => this.tall.get(part));
+    if (!laid.length || !over.length || over.includes(undefined) || !laid.every(({ id }) => heights.has(id)))
+      return null;
+    let y = top - from() + over.reduce((sum, tall) => sum + tall + gap, -gap) - low;
+    const end = y;
+    return {
+      end,
+      starts: new Map(laid.toReversed().map(({ id }) => [id, (y -= heights.get(id))])),
+    };
+  }
   // A part with its rings over it. One with a loader that goes `lift` up, over the space before it, takes that along.
   over(t, part, el, lift = 0) {
     return div()

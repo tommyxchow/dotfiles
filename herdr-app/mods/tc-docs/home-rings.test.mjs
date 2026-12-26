@@ -170,3 +170,18 @@ test("how far down the page a request it goes to is, by what's over it, or nothi
   rings.places();
   assert.equal(rings.aimAt, 90 + 300 + 32 + 28 + 68, "wherever the page is");
 });
+
+test("where each thing a part laid is, by which a heading stays in sight, goes along with the page", () => {
+  const { rings, it } = page(),
+    end = 90 + 300 + 32 + 200 + 8;
+  assert.deepEqual(rings.past("asked"), {
+    end,
+    starts: new Map([
+      ["rest", end - 36],
+      ["group", end - 36 - 80],
+    ]),
+  });
+  it.from = 500;
+  assert.equal(rings.past("asked").end, end - 500);
+  assert.equal(page({ unknown: true }).rings.past("needs"), null, "nothing while one isn't measured");
+});
