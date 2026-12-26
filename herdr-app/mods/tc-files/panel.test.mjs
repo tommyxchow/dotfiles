@@ -186,7 +186,7 @@ test("a list or a folder that couldn't be read can be tried again", async () => 
   panel.entries = new Map();
   panel.error = "Error: access is denied";
   panel.refresh = () => asked.push("folder");
-  assert.ok(text(panel.render(cx)).includes("Couldn't read this folder. access is denied"));
+  assert.ok(text(panel.render(cx)).includes("Couldn't read this folderaccess is denied"));
   find(panel.render(cx), "files-again").handlers.on_click({}, cx);
   assert.deepEqual(asked, ["folder"]);
 });

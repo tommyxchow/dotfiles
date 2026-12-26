@@ -13,6 +13,7 @@ import { HOME_ANSWERS, PRESS_SHOWS, SEND_SHOWS } from "./shared/home-data.js";
 import { REASON_LINES } from "./shared/decision.js";
 import { linesOf, textPx, wordLines } from "./shared/lines.js";
 import { TEXT, lookOf, mix, nested } from "./shared/look.js";
+import { withSign } from "./shared/notice.js";
 import { NO_FILL, PICK, lights } from "./shared/motion.js";
 import { goingTo, iconPx, namedLines } from "./shared/session-line.js";
 import { tell, told } from "./shared/tell.js";
@@ -274,8 +275,8 @@ export function answerRows(
     .when(Boolean(failed), (el) =>
       el.child(
         div()
-          .text_color(t.error_words)
-          .child(namedLines(t, failed, [goingTo(`${name}-failed`, to, at)])),
+          .text_color(t.foreground)
+          .child(withSign(t, namedLines(t, failed, [goingTo(`${name}-failed`, to, at)]))),
       ),
     );
 }

@@ -294,7 +294,7 @@ test("a save that fails says why and keeps the words", async () => {
   await press("edit-file");
   await type("two\n");
   await save();
-  assert.ok(text(draw()).includes("Couldn't save it. Access is denied."));
+  assert.ok(text(draw()).includes("Couldn't save itAccess is denied."));
   assert.equal(panel.code.value(), "one\ntwo\n");
   assert.equal(kept()[0].text, "one\ntwo\n");
 });

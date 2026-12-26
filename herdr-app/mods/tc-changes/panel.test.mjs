@@ -524,14 +524,18 @@ test("with no agent to receive the send, each session in the folder shows the co
 // The element that draws a state line's text, like "No uncommitted changes".
 const stateLine = (root, words) => findAll(root, (node) => style(node, "min_h") === 28 && text(node) === words)[0];
 
-test("a git error says what failed in the error color, and tries again; a folder with no repo isn't an error", async () => {
+test("a git error says what failed under a red sign, with why in gray, and tries again; a folder with no repo isn't an error", async () => {
   const panel = await panelOnRepo([]),
     asked = [];
   panel.error = "Error: fatal: unable to read index file";
   panel.refresh = (_cx, force) => asked.push(force);
 
-  const line = stateLine(panel.render(cx), "Couldn't load the changes. fatal: unable to read index file");
-  assert.equal(style(line, "text_color"), theme().error);
+  const drawn = panel.render(cx),
+    colorOf = (words) => findAll(drawn, (node) => text(node) === words).map((node) => style(node, "text_color"));
+  const line = stateLine(drawn, "Couldn't load the changesfatal: unable to read index file");
+  assert.equal(style(line, "text_color"), theme().foreground);
+  assert.ok(colorOf("fatal: unable to read index file").includes(theme().muted));
+  assert.equal(findAll(line, (node) => style(node, "text_color") === theme().error).length, 1, "only its sign is red");
   find(panel.render(cx), "state-way").handlers.on_click({}, cx);
   assert.deepEqual(asked, [true]);
 

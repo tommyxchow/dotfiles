@@ -309,7 +309,7 @@ import { closeTab } from "./shared/close-tab.js";
 import { compact, count, thousands } from "./shared/format.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { drawnPx, folderIn, textEm, textPx } from "./shared/lines.js";
-import { failed, notice, quoted } from "./shared/notice.js";
+import { failed, notice, quoted, trouble, withSign } from "./shared/notice.js";
 import { pretty } from "./shared/pretty.js";
 import { goingTo, iconPx, namedLines, programAt, tipNaming } from "./shared/session-line.js";
 import {
@@ -3845,9 +3845,9 @@ export default class Changes extends View {
     if (this.error)
       return this.error === NO_REPO
         ? notice(NO_REPO, t.muted)
-        : notice(
+        : trouble(
+            t,
             failed("Couldn't load the changes", this.error),
-            t.error,
             textButton("state-way", "Try again", t, (cx) => this.refresh(cx, true)),
           );
     if (this.isFirst()) return div().id("changes-wait"); // Its bars are drawn over it (Waits).
@@ -5844,8 +5844,8 @@ export default class Changes extends View {
                 .px(8)
                 .pb(6)
                 .text_size(TEXT)
-                .text_color(t.error)
-                .child(namedLines(t, this.sendError, whoGot)),
+                .text_color(t.foreground)
+                .child(withSign(t, namedLines(t, this.sendError, whoGot))),
             ),
           ),
     ].filter(Boolean);
@@ -6112,9 +6112,9 @@ export default class Changes extends View {
           .border_color(t.border)
           .child(pretty(`Showing the first ${thousands(LIMITS.maxRows)} lines of these changes`)),
       this.note &&
-        notice(
+        trouble(
+          t,
           this.note,
-          t.error,
           textButton("diff-again", "Try again", t, (cx) => this.pick(this.open, cx)),
         ),
     ].filter(Boolean);

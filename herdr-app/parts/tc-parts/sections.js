@@ -107,7 +107,7 @@ import { pageOf as docOf } from "./shared/markdown.js";
 import { Menu } from "./shared/menu.js";
 import { checkOver, foldArrow, folderIcon, gapArrow, lifted, lit, swap } from "./shared/motion.js";
 import { outArrow } from "./shared/outward.js";
-import { failed, notice, quoted } from "./shared/notice.js";
+import { failed, notice, quoted, trouble, withSign } from "./shared/notice.js";
 import { CodeButtons, SectionLinks, copyButton, drawPiece, pictureBlock } from "./shared/page.js";
 import { codeBars, pageBars, rowBars } from "./shared/waits.js";
 import { PageBar } from "./shared/page-bar.js";
@@ -1314,11 +1314,14 @@ const ROWS = {
           wide(
             340,
             div()
-              .text_color(t.error_words)
+              .text_color(t.foreground)
               .child(
-                namedLines(t, `Couldn't send to nav-flicker: ${sendFailure(BLOCKED)}. Your answer is still here.`, [
-                  { name: "nav-flicker", app: CLAUDE, link: { id, go: none } },
-                ]),
+                withSign(
+                  t,
+                  namedLines(t, `Couldn't send to nav-flicker: ${sendFailure(BLOCKED)}. Your answer is still here.`, [
+                    { name: "nav-flicker", app: CLAUDE, link: { id, go: none } },
+                  ]),
+                ),
               ),
           ),
         ]),
@@ -1369,13 +1372,15 @@ const ROWS = {
         "Failed",
         wide(
           280,
-          notice(
-            failed("Couldn't load the docs", new Error("Access is denied.")),
-            t.error_words,
+          trouble(
+            t,
+            failed("Couldn't load the changes", new Error("Access is denied.")),
             textButton("again", "Try again", t, none),
           ),
         ),
       ],
+      ["Failed, in one line", wide(280, trouble(t, "Couldn't list this repository's files"))],
+      ["Failed, over what's there", wide(280, withSign(t, "Couldn't send to nav-flicker"))],
     ]),
   ],
 };

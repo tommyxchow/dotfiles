@@ -76,6 +76,7 @@ import { openOut } from "./shared/outward.js";
 import { TURNS, isPutAway, start } from "./shared/request-do.js";
 import { RequestWords } from "./shared/request-words.js";
 import { nameWeight, taskWords } from "./shared/names.js";
+import { withSign } from "./shared/notice.js";
 import { CHANGE, manyRow, opensLine, pickItems, pickRow } from "./shared/pick-rows.js";
 import { SIDEBAR, findNode } from "./shared/sidebar.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
@@ -4129,9 +4130,9 @@ export class Inbox {
       ? [
           div()
             .id(`send-failed-${name}`)
-            .text_color(t.error_words)
+            .text_color(t.foreground)
             .line_height(`${LINE_PX}px`)
-            .child(namedLines(t, why, [this.linked(`send-failed-${name}`, group.to)])),
+            .child(withSign(t, namedLines(t, why, [this.linked(`send-failed-${name}`, group.to)]), LINE_PX)),
         ]
       : [];
   }
@@ -4157,9 +4158,11 @@ export class Inbox {
             div()
               .flex_1()
               .min_w(0)
-              .text_color(t.error_words)
+              .text_color(t.foreground)
               .line_height(`${LINE_PX}px`)
-              .child(namedLines(t, says, [this.linked(`send-missed-${i}`, { name: to, address: at })])),
+              .child(
+                withSign(t, namedLines(t, says, [this.linked(`send-missed-${i}`, { name: to, address: at })]), LINE_PX),
+              ),
           )
           .child(
             h_flex()
@@ -4499,9 +4502,9 @@ export class Inbox {
               el.child(
                 div()
                   .id(`${name}-failed`)
-                  .text_color(t.error_words)
+                  .text_color(t.foreground)
                   .line_height(`${LINE_PX}px`)
-                  .child(namedLines(t, why, to ? [this.linked(`${name}-failed`, to)] : [])),
+                  .child(withSign(t, namedLines(t, why, to ? [this.linked(`${name}-failed`, to)] : []), LINE_PX)),
               ),
             )
             .children(done ? [] : this.unsentBy(t, talkOf(talk), name)),

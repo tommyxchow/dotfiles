@@ -814,6 +814,15 @@ async function enlarged(body = PICTURES) {
   return { ...page, enlarge, keys, whole, say, icon, tool, sits, onPage: () => onPage };
 }
 
+test("a send that failed has a red sign and plain words over a picture too", async () => {
+  const page = await enlarged();
+  page.docs.answers.failedOn = () => "Couldn't send to Nav";
+  const [said] = findAll(page.draw(), (n) => n.elementId === "zoomed-failed");
+  assert.match(text(said), /Couldn't send to Nav/);
+  assert.equal(icons(said).length, 1);
+  assert.equal(style(said, "text_color"), "#foreground");
+});
+
 test("a comment written on an enlarged picture is the page's own, and leaves the picture as it was", async () => {
   const page = await enlarged(),
     { docs } = page,

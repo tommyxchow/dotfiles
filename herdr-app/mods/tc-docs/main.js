@@ -388,6 +388,7 @@ import { FoldField } from "./shared/fold-field.js";
 import { findKeys, isKept, keepKey } from "./shared/shortcut.js";
 import { BLANK, cheer, seeing } from "./shared/cheer.js";
 import { PAGE, bindCopy, copiesExactly, curly, curlyHeading, exactly, neat } from "./shared/quotes.js";
+import { withSign } from "./shared/notice.js";
 import { selectable } from "./shared/select.js";
 import { SPENT } from "./shared/spent.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
@@ -9196,7 +9197,13 @@ export default class Docs extends View {
       line: gone
         ? comments.gone(t, doc, gone, true)
         : failed
-          ? div().px(12).py(8).text_size(TEXT_PX).text_color(t.error_words).child(failed)
+          ? div()
+              .id("zoomed-failed")
+              .px(12)
+              .py(8)
+              .text_size(TEXT_PX)
+              .text_color(t.foreground)
+              .child(withSign(t, div().child(failed)))
           : null,
     };
   }
