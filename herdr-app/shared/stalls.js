@@ -86,6 +86,17 @@ export async function saveDraws(now = Date.now()) {
     console.log(`What drew couldn't be saved: ${e?.message ?? e}`); // The next minute has its own.
   }
 }
+// Runs a part of a draw and gives what it gives, for the minute's line alone: the draw it's in counts for a stall already. The name says which draw,
+// as "its rows, in tc-side lists", since what adds up all we do leaves out every part that says ", in ".
+export function partOf(draw, name, work) {
+  const from = Date.now();
+  try {
+    return work();
+  } finally {
+    tallied(`${name}, in ${draw}`, "", Date.now() - from);
+  }
+}
+
 // Runs a job that comes again and again, and gives what it gives. One within another counts as the outer one.
 export function job(name, work) {
   const from = Date.now();

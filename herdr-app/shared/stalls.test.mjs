@@ -142,7 +142,7 @@ test("a panel that loads says so, and each draw says how long it took, one that 
 
 test("a job says how long it took, and one that was cut off had half a second", async (t) => {
   const w = await watched(),
-    { job } = await loadMod("../shared/stalls.js"),
+    { job, partOf } = await loadMod("../shared/stalls.js"),
     { tcStood } = globalThis;
   tcStood.startedAt = START;
   t.mock.timers.enable({ apis: ["Date"], now: START });
@@ -160,6 +160,9 @@ test("a job says how long it took, and one that was cut off had half a second", 
     ],
   );
   assert.deepEqual(tcStood.tally.get("within it, in reading"), [1, 30], "the minute's line has a job's part by itself");
+  assert.equal(partOf("tc-side lists", "its rows", takes(12)), "done");
+  assert.deepEqual(tcStood.tally.get("its rows, in tc-side lists"), [1, 12]);
+  assert.equal(tcStood.drew.size, 2, "its draw counts for a stall already");
   const cut = () => (takes(600)(), job("c", () => "said"));
   assert.equal(
     job("a", () => job("b", cut)),

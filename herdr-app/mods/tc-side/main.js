@@ -94,7 +94,7 @@ import { Sections } from "./sections.js";
 import { textPx } from "./shared/lines.js";
 import { Usage } from "./usage-foot.js";
 import { saveErrors } from "./shared/error-log.js";
-import { BEAT_MS, asksFor, beat, counts, job, saveDraws } from "./shared/stalls.js";
+import { BEAT_MS, asksFor, beat, counts, job, partOf, saveDraws } from "./shared/stalls.js";
 import { tendEngine } from "./shared/fresh-engine.js";
 import { tendPieces } from "./shared/read-ahead.js";
 import { CLEAR_MS, clearBetween } from "./clearing.js";
@@ -1172,9 +1172,9 @@ export default class SheetSide extends View {
     this.sections.pipeline.due(cx);
     this.agents.git = this.sections.pipeline.folders;
     const folded = this.folded(),
-      at = this.agents.arrange(cx),
-      rows = this.agents.rows(t, at);
-    const sectionRows = this.sections.rows(t, width);
+      at = partOf("tc-side lists", "their order", () => this.agents.arrange(cx)),
+      rows = partOf("tc-side lists", "the agents", () => this.agents.rows(t, at));
+    const sectionRows = partOf("tc-side lists", "the rows under them", () => this.sections.rows(t, width));
     this.sections.scrollTo(this.scroll, 2, cx);
     const below = this.sections.bottom(t, this.scroll, this.agentsHeight, this.listHeight);
     // Folded away it's not drawn at all, but on its way there it's still what it was.
@@ -1418,20 +1418,22 @@ export default class SheetSide extends View {
         // News of the terminals and a write wake them by themselves, where they show any of it (shared/lists.js), and what the pointer does to a group's
         // heading is nothing to them, so with nothing else new they're left alone. Ten seconds is for what this can't see.
         const { byLists } = this.motion,
-          rest = Object.entries({
-            [WRITE]: writes(),
-            "its width": width,
-            "its height": this.split.total,
-            "the focus": focused(),
-            "the window": window(),
-            settings: settings(),
-            theme: theme(),
-            "the agents": agents().map(({ focused: _in, ...one }) => one), // The one you're in is the focus.
-            panes: panes(),
-            spaces: spaces(),
-            computers: machines(),
-            "the layout": layout(),
-          }).map(([name, one]) => [name, JSON.stringify(one)]),
+          rest = partOf("tc-side lists", "what's new", () =>
+            Object.entries({
+              [WRITE]: writes(),
+              "its width": width,
+              "its height": this.split.total,
+              "the focus": focused(),
+              "the window": window(),
+              settings: settings(),
+              theme: theme(),
+              "the agents": agents().map(({ focused: _in, ...one }) => one), // The one you're in is the focus.
+              panes: panes(),
+              spaces: spaces(),
+              computers: machines(),
+              "the layout": layout(),
+            }).map(([name, one]) => [name, JSON.stringify(one)]),
+          ),
           changed = rest.flatMap(([name, one], i) => (one === this.toldOf?.[i][1] ? [] : [name])),
           news = changed.filter((name) => name !== WRITE),
           onlyLists = !this.asked && !news.length && Date.now() - this.toldAt < 10_000,
