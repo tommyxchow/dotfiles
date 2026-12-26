@@ -53,9 +53,12 @@ case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) windows=1 ;; esac
 # Reads the processor over five seconds into $busy and the memory left into
 # $free, as whole percentages, empty when they can't be read, all the memory
 # there is into $total, in MB, and what can still be reserved into $reservable.
-# That's empty on a Mac, which has no such limit: the level read there is what it goes by itself.
+# That's empty on a Mac, which has no such limit. Its level also counts as free what
+# programs use right now and only leaves out what's locked or compressed (Apple's
+# vm_pageout.c, read 12/26), so it stays high for long. macOS's own word for short,
+# from about half of that on, goes into $short: 1 is fine, 2 a warning, 4 critical.
 sample() {
-  busy="" free="" total="" reservable=""
+  busy="" free="" total="" reservable="" short=""
   if [ -n "$windows" ]; then
     read -r busy free total reservable <<<"$(powershell.exe -NoProfile -NonInteractive -Command '
       $busy = (Get-Counter "\Processor(_Total)\% Processor Time" -SampleInterval 5).CounterSamples[0].CookedValue
@@ -65,6 +68,7 @@ sample() {
     # The first reading covers the time since the Mac started.
     busy=$(LC_ALL=C top -l 2 -s 5 -n 0 2>/dev/null | awk '/^CPU usage/ { idle = $(NF - 1) } END { if (idle != "") printf "%.0f", 100 - idle }')
     free=$(sysctl -n kern.memorystatus_level 2>/dev/null)
+    case "$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null)" in 2 | 4) short=1 ;; esac
     total=$(sysctl -n hw.memsize 2>/dev/null | awk '{ printf "%.0f", $1 / 1048576 }')
   fi
   case "$busy" in *[!0-9]*) busy="" ;; esac
@@ -90,6 +94,10 @@ has_room() {
     free=$((free - (count * worker_mb * 100 + total - 1) / total))
     [ "$free" -ge 0 ] || free=0
     load="$load, $free% once room is left for what started in the last $settles minutes ($names)"
+  fi
+  if [ -n "$short" ]; then
+    load="$load, but macOS says memory is short"
+    return 1
   fi
   if [ -n "$reservable" ] && [ "$reservable" -lt "$min_reservable_mb" ]; then
     load="$load, but programs can still reserve $((reservable / 1000)) GB and a worker needs $((min_reservable_mb / 1000))"

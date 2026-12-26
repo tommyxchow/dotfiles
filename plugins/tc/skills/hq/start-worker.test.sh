@@ -62,7 +62,10 @@ echo "CPU usage: $busy.0% user, 0.0% sys, $((100 - busy)).0% idle"
 EOF
 fake sysctl <<'EOF'
 #!/bin/bash
-case "$*" in *hw.memsize*) echo $((32000 * 1048576)); exit ;; esac
+case "$*" in
+  *hw.memsize*) echo $(($(cat "$FAKE/memory" 2>/dev/null || echo 32000) * 1048576)); exit ;;
+  *vm_pressure_level*) cat "$FAKE/pressure" 2>/dev/null || echo 1; exit ;;
+esac
 read -r _ free <"$FAKE/load"
 echo "$free"
 EOF
@@ -278,6 +281,21 @@ loads
 [ "$code" = 0 ] && case "$said" in "the computer is full: "*"23% once room"*"(list-a, list-b, list-c, list-d)"*) ;; *) false ;; esac || fail "--load judges the same way: $code $said"
 start --anyway pushy-two "$tmp/brief.md" high g
 [ "$code" = 0 ] && [ -n "$ran" ] || fail "--anyway starts one whatever just started: $said"
+# A Mac laptop of 16 GB, where each worker's room is 10%, and macOS's own word that memory is short, which its level says late.
+if [ -z "$WINDIR" ]; then
+  echo 16384 >"$tmp/memory"; echo "20 60" >"$tmp/load"
+  began list-a=1 list-b=4 list-c=12
+  loads
+  case "$said" in "there is room for a worker: "*"30% once room"*) ;; *) fail "a small Mac takes a fourth: $said" ;; esac
+  began list-a=1 list-b=4 list-c=12 list-d=19
+  refused 3 "20% once room" "and no fifth right after" new "$tmp/brief.md" high g
+  began hq=2
+  for level in 2 4; do
+    echo "$level" >"$tmp/pressure"
+    refused 3 "macOS says memory is short" "a Mac at pressure $level" new "$tmp/brief.md" high g
+  done
+  rm "$tmp/memory" "$tmp/pressure"; echo "20 43" >"$tmp/load"
+fi
 began list-a=1 list-b=4 list-c=12 list-d=21 hq=2 test-quit=3
 loads
 [ "$code" = 0 ] && case "$said" in "there is room for a worker: "*"28% once room"*"(list-a, list-b, list-c)"*) ;; *) false ;; esac || fail "after 20 minutes a worker's use shows by itself: $code $said"
