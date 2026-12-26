@@ -5690,6 +5690,43 @@ test("what you type never goes to a question worded anew since its Send was draw
   );
 });
 
+// A row in a view of its own draws itself again, as the pointer comes over it, with the words the list gave it.
+test("a row's Send only sends what the row says, also once the row was drawn again by itself", async () => {
+  const { row, cx, sections, sent } = await answerHQ({ files: { [BOARD]: board, [PICKS]: "# Picks" } }),
+    { inbox } = sections,
+    { apart } = inbox,
+    draws = {};
+  unfold(row, "10", cx);
+  type("yes do it", cx);
+  unfold(row, "10", cx);
+  await settle();
+  inbox.apart = function (t, id, draw, looks) {
+    draws[id] = draw;
+    return apart.call(this, t, id, draw, looks);
+  };
+  row("send-10");
+  delete inbox.apart;
+  const again = () => draws["question-10"](theme());
+  assert.match(text(again()), /yes do it/);
+  const [{ ask }] = inbox
+    .answers()
+    .groups.flatMap((group) => group.asks.map((ask) => ({ ask })))
+    .filter(({ ask }) => ask.id === "10");
+  sections.answering.keep(ask, { ...sections.answering.answer(ask), note: "yes do it now" }); // On Home.
+  const el = again();
+  assert.doesNotMatch(text(el), /do it now/);
+  quick(find(el, "send-10"), 1, cx);
+  await settle();
+  assert.deepEqual(
+    [sent, inbox.unheeded?.says],
+    [[], "This changed just now, so nothing was sent. Look again, then press Send."],
+  );
+  click(row("send-10"), cx);
+  await settle();
+  assert.equal(sent.length, 1);
+  assert.match(sent[0][2], /yes do it now/);
+});
+
 test("a Send held up by another answer to its doc says so", async () => {
   const [one] = asking().questions,
     doc = asking({ questions: [one, { ...one, key: "k2", id: "2", title: "And out?" }] }),

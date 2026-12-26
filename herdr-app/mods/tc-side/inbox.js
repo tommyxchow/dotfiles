@@ -3281,7 +3281,8 @@ export class Inbox {
       }
       this.leave(cx, () => openDoc(ask.path, ask));
     };
-    const lone = waits && wordsOf(this.saysOf([[group, [ask]]]));
+    const lone = waits && wordsOf(this.saysOf([[group, [ask]]])),
+      seen = waits ? this.saysOf([[group, [ask]]], id) : null; // For its Send, since the row can be drawn again with these words.
     const copies = open && !gone && !answer.sent && !changes; // Copy, at the end of its quiet line.
     const forCopy = () => questionForChat(ask, answering.shown(group, ask), owner); // As it is once pressed, with what you've typed.
     const head = (t) => {
@@ -3357,7 +3358,7 @@ export class Inbox {
                         .h(ROW_SEND_PX)
                         .my((LINE_PX - ROW_SEND_PX) / 2)
                     : waits && !open && !(answering.carded === id && answer.pick)
-                      ? this.sendButton(t, `send-${name}`, id, { sending, tall: ROW_SEND_PX })
+                      ? this.sendButton(t, `send-${name}`, id, { sending, tall: ROW_SEND_PX, seen })
                       : aside && !open
                         ? this.backButton(t, name, ask)
                         : copies
@@ -3444,6 +3445,7 @@ export class Inbox {
       id = `question-${name}`,
       column = columnOf(ask.id),
       pick = off ? null : ask.options.find(({ letter }) => letter === answer.pick),
+      seen = pick ? this.saysOf([[group, [ask]]], idOf(group, ask)) : null,
       // Loaded before the card opens. The rest is made only once it does, since four long questions' choices were most of a draw.
       picture = this.picture(t, group, ask, `${name}-card`, CARD_ROOM - column).map((el) => el.ml(column));
     const choices = (footed) => [
@@ -3461,6 +3463,7 @@ export class Inbox {
               column,
               name: id,
               footed,
+              seen,
             }),
           ),
         )
@@ -3482,6 +3485,7 @@ export class Inbox {
           this.sendButton(t, `send-${name}-card`, idOf(group, ask), {
             sending: this.answering.holds(group, ask) || Boolean(answer.sent),
             card: id,
+            seen,
           }),
         );
     const card = ({ scrolls }) => {
@@ -3927,6 +3931,7 @@ export class Inbox {
                 ? this.sendButton(t, `send-${name}${inCard ? "-card" : ""}`, its, {
                     sending: sending || Boolean(answer.sent),
                     card: inCard?.name,
+                    seen: inCard?.seen,
                   }).mr(SEND_OUT)
                 : null,
           })
@@ -4094,12 +4099,13 @@ export class Inbox {
   // Send, right beside what it sends: the question `of`, or all of them. It's dim while that can't go, and as it closes with
   // what went, and as wide, so nothing moves. A board's question goes to HQ whoever asked it, which its tooltip says. A row's is
   // flat while two or more wait, since the heading's sends them all.
-  sendButton(t, id, of, { label = SEND, sending = false, card = null, tip = null, tall = SEND_PX } = {}) {
+  // `seen` is what's said beside it (`saysOf`), where that was worked out before this is drawn.
+  sendButton(t, id, of, { label = SEND, sending = false, card = null, tip = null, tall = SEND_PX, seen = null } = {}) {
     const radius = shortCorner(t, tall),
       parts = this.takes(of),
       { along, alone } = this.talks(parts, of),
       to = parts[0]?.[0].to ?? alone[0]?.to;
-    const said = to ? this.saysOf(parts, of) : null;
+    const said = to ? (seen ?? this.saysOf(parts, of)) : null;
     if (to && !sending) stands(id, wordsOf(said));
     const el = h_flex()
       .id(id)
@@ -4491,7 +4497,8 @@ export class Inbox {
         textPx([called(owner.name, owner.address), place].filter(Boolean).join(" ") + ` · ${words}`, TEXT) <= free,
       whose = fits(all, inProject(owner.project, false, this.usual)) ? owner : { ...owner, project: null },
       words = sends && !fits(all) ? count(n, "comment") : all,
-      saying = sends && wordsOf(this.saysOf([], talkOf(talk)));
+      seen = sends ? this.saysOf([], talkOf(talk)) : null,
+      saying = seen && wordsOf(seen);
     const draw = (t) =>
       h_flex()
         .id(name)
@@ -4525,7 +4532,7 @@ export class Inbox {
             )
             .child(
               this.says(t, name, whose, words, sends ? free + ICON + NAME_GAP : room, {
-                end: sends ? this.sendButton(t, `send-${name}`, talkOf(talk), { tall: ROW_SEND_PX }) : null,
+                end: sends ? this.sendButton(t, `send-${name}`, talkOf(talk), { tall: ROW_SEND_PX, seen }) : null,
               }),
             )
             .when(Boolean(why) && !done, (el) =>
