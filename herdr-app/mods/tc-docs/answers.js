@@ -106,6 +106,7 @@ import { PICKS_WAIT } from "./shared/lessons.js";
 import { textPx } from "./shared/lines.js";
 import { markdown } from "./shared/page.js";
 import { saysIn } from "./shared/link-says.js";
+import { deadLines } from "./shared/dead-links.js";
 import { linkTips } from "./shared/link-spots.js";
 import { softly } from "./shared/soft-marks.js";
 import {
@@ -894,6 +895,7 @@ export class Answers {
   constructor(latest, comments) {
     this.latest = latest;
     this.comments = comments;
+    this.dead = null; // The page's, for the links in a choice (dead-links.js).
     this.made = Date.now();
     this.sends = `answers-send ${++made}`; // Its Send's name for meant.js, since two Docs panes each have one.
     this.barSaid = null; // What the bar's last draw had of each answer, as { key, said }, for its Send to be held against.
@@ -2204,7 +2206,8 @@ export class Answers {
       open = !answer.sent && !answer.going && !this.blocked(doc) && !this.holdsOpen(doc, q);
     // On its way to the line it closes to: what's under its name changes places with what became of it.
     const leaves = t.motion?.folds.has(choicesOf(doc, q)) && this.justSent.has(q.key);
-    const named = Boolean(option.label.text);
+    const named = Boolean(option.label.text),
+      dead = this.dead?.of(doc);
     const {
         card: own,
         marks: { pane: blue },
@@ -2233,7 +2236,16 @@ export class Answers {
         { size: 16, line: 1.5, font: inUi, bold: named && name === "label" },
         (left) => markdown(`${id}-${name}`, drawn, left).on_link_click(onLink),
         note,
-      ).map(linkTips(t, `${id}-${name}`, drawn, saysIn(t, doc)));
+      )
+        .map(
+          deadLines(t, `${id}-${name}`, drawn, dead, {
+            size: 16,
+            line: 1.5,
+            font: inUi,
+            bold: named && name === "label",
+          }),
+        )
+        .map(linkTips(t, `${id}-${name}`, drawn, saysIn(t, doc, { dead })));
     };
     // A name over its reason ends without the mark that joined them, so "**a. Yes.**", "**a. Yes,** since" and "**a. Yes**" look the same.
     const // One over a picture keeps the full stop of its sentence, but not a colon that led to the picture.

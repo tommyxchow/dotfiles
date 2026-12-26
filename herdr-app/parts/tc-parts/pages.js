@@ -344,6 +344,18 @@ const TRIP = "~/docs/trip/plan.md",
   };
 const trip = (bullets) =>
   `# What to pack\n\nVerdict: good, nothing for you\n\nIt rains there in May.\n\n${bullets.map((one) => `- ${one}\n`).join("")}\nThe rest is in the car.\n`;
+const ASTRAY = `# Where the packing list went
+
+Verdict: good, nothing for you
+
+TL;DR:
+- The [list](gone/list.md) moved, and [the plan](plan.md) stayed.
+
+It was in [the old folder, with the maps and everything else we took along last May](../packing/list.md), and [this one](plan.md) says so.
+
+- See [what we left at home](#left-at-home) first.
+- Then [the weather](https://example.com/weather).
+`;
 const DOCS = {
   id: "docs-page",
   name: "Docs",
@@ -376,6 +388,13 @@ const DOCS = {
         then: readAs(trip(["Boots", "**Rain jackets** for all", "Two stoves, from the shed", "A map"])),
         does: [`open=${TRIP}`],
         rests: 250,
+      }),
+    ]),
+    part("A doc with links that lead nowhere", [
+      docs("In its words, a list and its TL;DR", [640, 560], {
+        world: { pages: { "trip/plan.md": [ASTRAY, 5] } },
+        does: [`open=${TRIP}`],
+        rests: 1200,
       }),
     ]),
     part("Today, as a front page", [front("In the day", [900, 1040], "day")]),

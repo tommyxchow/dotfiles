@@ -260,6 +260,7 @@ import { isInFront, isPullShown, openPull } from "./shared/open-pull.js";
 import { isInBox } from "./shared/keep-typing.js";
 import { pullOf } from "./shared/pull-address.js";
 import { saysIn } from "./shared/link-says.js";
+import { DeadLinks, deadLines } from "./shared/dead-links.js";
 import { linkTips } from "./shared/link-spots.js";
 import { SLIDES, hush, hushed } from "./shared/quiet.js";
 import { pastes } from "./shared/paste.js";
@@ -957,6 +958,7 @@ export default class Docs extends View {
         this.handle.focus();
       }; // Or Escape and the arrows would reach nothing.
       this.answers = new Answers((key, cx) => this.latest(key, cx), this.comments);
+      this.dead = this.answers.dead = new DeadLinks();
       this.answers.pane = () => this.me;
       this.answers.wentBy = (doc, list, cx) => {
         if (!this.onlyPicture) this.toNext(doc, list.at(-1), cx);
@@ -7434,7 +7436,8 @@ export default class Docs extends View {
       stops = this.changesIn(doc),
       line = this.saysOf(doc),
       size = short ? 24 : titleSize(width);
-    const read = v && verdictIn(v);
+    const read = v && verdictIn(v),
+      dead = this.dead.of(doc);
     // The theme's stronger green, since the plain one is hard to read on its own tint.
     const ink = asks ? t.foreground : v?.kind === "good" ? t.verdict_words : color;
     const picked = done ? this.answers.pickedIn(doc) : null,
@@ -7472,7 +7475,16 @@ export default class Docs extends View {
           e.child(copyable(`picked-${doc.key}`, picked.text, t.muted, this.selects(doc, HEAD.verdict))),
         )
         .when(Boolean(read.text) && (!picked || hits.length > 0), (e) =>
-          e.child(says()).map(linkTips(t, `verdict-${doc.key}`, neat(read.text), saysIn(t, doc))),
+          e
+            .child(says())
+            .map(
+              deadLines(t, `verdict-${doc.key}`, neat(read.text), dead, {
+                size: 16,
+                line: 1.5,
+                font: (el) => el.font_medium(),
+              }),
+            )
+            .map(linkTips(t, `verdict-${doc.key}`, neat(read.text), saysIn(t, doc, { dead }))),
         );
     // A doc clears itself, by its answers, its step or its agent. One with no session left to do that is marked done from its menu,
     // in the row over the page or in the list, since a button for it here was more to read than what the card asks.
@@ -7707,6 +7719,7 @@ export default class Docs extends View {
   // The doc's TL;DR, as the second part of its top card: smaller than the page, each point its own piece, with
   // the blue of what's new. With no verdict over it, it says what it is.
   tldr(t, doc, named, width, above) {
+    const dead = this.dead.of(doc);
     const { at, to, skip, lead: open } = doc.tldr;
     const beside = CARD_SIDE + this.besideParts(this.across(doc), width);
     const from = doc.blocks[at].text.slice(skip).trim() ? at : at + 1; // A label with its words under it isn't drawn.
@@ -7764,7 +7777,9 @@ export default class Docs extends View {
                 .selectable(true)
                 .on_link_click((url, cx) => this.openLink(url, doc)(cx)),
             this.noteOn(t, doc, i, `tldr-${id}`, CARD_SIDE, lookOf(t).card),
-          ).map(linkTips(t, `tldr-${id}`, neat(text), saysIn(t, doc))),
+          )
+            .map(deadLines(t, `tldr-${id}`, neat(text), dead, { size: 14, line: 1.5, font: reading }))
+            .map(linkTips(t, `tldr-${id}`, neat(text), saysIn(t, doc, { dead }))),
         );
       const gone = this.goneAt(doc, i, true),
         was = as?.isOver || (as?.woven && !woven) ? (this.was.whole[i] ?? this.was.before[i]) : null;
@@ -8293,6 +8308,7 @@ export default class Docs extends View {
     const [blocks, at] = woven
       ? [[doc.blocks[index - 1] ?? NO_BLOCK, woven.block, doc.blocks[index + 1] ?? NO_BLOCK], 1]
       : [doc.blocks, index];
+    const dead = this.dead.of(doc);
     const drawn = () =>
       drawPiece(
         t,
@@ -8302,7 +8318,8 @@ export default class Docs extends View {
         { ...across, height: this.height },
         {
           onLink,
-          linkSays: saysIn(t, doc),
+          linkSays: saysIn(t, doc, { dead }),
+          dead,
           onSelect: woven
             ? (found, cx) =>
                 selects(
@@ -8966,6 +8983,7 @@ export default class Docs extends View {
   }
   page(t, doc, cx) {
     const lap = laps("tc-docs"); // Each piece of a doc's draw has a name in the log.
+    this.dead.look(doc, cx);
     // Aa here or on another page changes it, and the text above would push what's being read away.
     if (this.font && this.font !== pageFont()) this.holdPlace();
     this.font = pageFont();

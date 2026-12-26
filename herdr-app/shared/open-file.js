@@ -81,6 +81,31 @@ export async function isMissing(path) {
     return !isOutside(e);
   }
 }
+// Which of some paths are missing for sure, with each folder read once. One that can't be read says nothing of what's in it, unless it's missing itself.
+const NO_FOLDER = /os error [23]\b|no such|cannot find|not found|ENOENT|ENOTDIR/i;
+export async function missingOf(paths) {
+  const folders = new Map(),
+    namesIn = (folder) =>
+      folders.get(folder) ??
+      folders
+        .set(
+          folder,
+          readdir(folder).then(
+            (names) => new Set(names.map(sameName)),
+            (e) => (!isOutside(e) && NO_FOLDER.test(String(e?.message ?? e)) ? new Set() : null),
+          ),
+        )
+        .get(folder),
+    missing = await Promise.all(
+      paths.map(async (path) => {
+        const bare = path.replace(/\/+$/, ""),
+          at = bare.lastIndexOf("/") + 1,
+          names = bare && !/^[a-z]:$/i.test(bare) ? await namesIn(bare.slice(0, at) || "/") : null;
+        return names && !names.has(sameName(bare.slice(at)));
+      }),
+    );
+  return new Set(paths.filter((_, i) => missing[i]));
+}
 // Where a mod can't look, a program can still be started only in a folder.
 export const isFolder = (path) =>
   readdir(path).then(

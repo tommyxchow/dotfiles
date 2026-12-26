@@ -79,6 +79,7 @@ const PLACES = {
         : PLACES[to];
   };
 
+const NOWHERE = "There's nothing there"; // A file or a folder that a link in a doc names.
 const SIDE = "mods/tc-side/",
   GLOBE = `${SIDE}globe.svg`,
   PULL = `${SIDE}git-pull-request.svg`,
@@ -179,8 +180,9 @@ function onThisPage(link, { title = null, blocks = null, tldr = null }) {
 
 // `from` is the doc the link is in, for one written from there, or null when nobody knows. `page` is that one as it's read, { title, blocks },
 // for a link to a part of it. `inFiles` is for a page Files or Changes shows, where Markdown opens in Files too, all of it or only
-// what's in the folder it names, and what Herdr can't open isn't copied. `away` is for a page on another computer. Null where there's nothing to say.
-export function linkSays(link, from = null, { page = {}, inFiles = false, away = false } = {}) {
+// what's in the folder it names, and what Herdr can't open isn't copied. `away` is for a page on another computer, and `dead` has the links
+// that are known to lead nowhere (dead-links.js). Null where there's nothing to say.
+export function linkSays(link, from = null, { page = {}, inFiles = false, away = false, dead = null } = {}) {
   if (!link) return null;
   if (link.startsWith("#")) return onThisPage(link, page);
   const key = linkKey(link),
@@ -239,7 +241,7 @@ export function linkSays(link, from = null, { page = {}, inFiles = false, away =
   return path
     ? {
         title: shortAddress(fold(path).startsWith(`${fold(root)}/`) ? `~${path.slice(root.length)}` : path),
-        under: whereTo(path, at.line, isIn(path)),
+        under: dead?.has(link) ? NOWHERE : whereTo(path, at.line, isIn(path)),
       }
     : null;
 }
