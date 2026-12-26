@@ -4149,7 +4149,7 @@ test("each is labeled with who it is once, so a terminal finds it, and with noth
 });
 
 test("a session keeps who it is through a sidebar that starts with nothing kept", async () => {
-  const labels = { "tc.character": "clover" },
+  const labels = { "tc.character": "lion" },
     { tick } = await part("agents", { workers: [worker("nav", { ...own, labels }), worker("docs", own)] });
   tick();
   assert.equal(host.state.shared["tc.side.worn"].nav, "flower");
@@ -4165,7 +4165,7 @@ test("one that turns out to be HQ gives its character back, on its terminal too"
   const hqAt = host.state.terminals.find((k) => k.labels?.["tc.agent"] === "hq").address;
   host.state.shared["tc.side.worn"] = { [hqAt]: "flower" };
   host.state.terminals = host.state.terminals.map((k) =>
-    k.address === hqAt ? { ...k, labels: { ...k.labels, "tc.character": "clover" } } : k,
+    k.address === hqAt ? { ...k, labels: { ...k.labels, "tc.character": "lion" } } : k,
   );
   tick(60_000);
   assert.deepEqual(Object.keys(worn()), ["nav"]);

@@ -594,11 +594,11 @@ test("a crowded row keeps room for its name: the project goes, and the machine m
   assert.deepEqual(beside(340, { folds: true }), { far: false, beside: "" });
   assert.deepEqual(beside(380, { machine: "studio-mac" }), { far: true, beside: "" });
   // Who it is comes before that, once the name has enough to be read.
-  assert.deepEqual(beside(480, { who: "Heron" }), { far: false, beside: "Heron in dotfiles" });
-  assert.deepEqual(beside(360, { who: "Heron", project: "in customer-emails" }), { far: false, beside: "Heron" });
-  assert.deepEqual(beside(340, { who: "Heron", folds: true }), { far: false, beside: "" });
+  assert.deepEqual(beside(480, { who: "Wolf" }), { far: false, beside: "Wolf in dotfiles" });
+  assert.deepEqual(beside(360, { who: "Wolf", project: "in customer-emails" }), { far: false, beside: "Wolf" });
+  assert.deepEqual(beside(340, { who: "Wolf", folds: true }), { far: false, beside: "" });
   // The task is what's looked for, so none of its words go for who does it. The icon says that too.
-  assert.deepEqual(beside(480, { title: "Send the receipts again", who: "Lizard" }), {
+  assert.deepEqual(beside(480, { title: "Send the receipts again", who: "Cat" }), {
     far: false,
     beside: "in dotfiles",
   });
