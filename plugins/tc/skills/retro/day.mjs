@@ -11,7 +11,8 @@
 //
 // A day runs from 5am to 5am, so work after midnight belongs to the day it began and is never in two.
 //
-// It prints the sessions, leaving out throwaway test sessions, with their time, tokens, and reviews;
+// It prints the sessions, leaving out throwaway test sessions, with their time, tokens, and reviews, and which are on trial
+// with a shorter chat;
 // subagents by model, with any gathering job on Fable; tool errors
 // and hook blocks seen in more than one session or three times; every hook
 // block on its own, since one is often a miss caught in time; the user's
@@ -767,7 +768,26 @@ function gitHistory(cwds, window) {
   };
 }
 
-export function collect({ projectsDir, closeDirs, window, commits = true }) {
+// When the session of this transcript began, and the most tokens a call of its took in, for the trial of a shorter chat.
+function trialFacts(file) {
+  let began = 0,
+    largest = 0;
+  for (const line of fileLines(file)) {
+    began ||= Date.parse(/"timestamp":"([^"]+)"/.exec(line)?.[1] ?? "") || 0;
+    if (!line.includes('"type":"assistant"')) continue;
+    try {
+      const { message, isSidechain } = JSON.parse(line),
+        used = message?.usage ?? {};
+      if (isSidechain) continue;
+      const took =
+        (used.input_tokens ?? 0) + (used.cache_read_input_tokens ?? 0) + (used.cache_creation_input_tokens ?? 0);
+      largest = Math.max(largest, took);
+    } catch {} // Cut off as it's written.
+  }
+  return { began, largest };
+}
+
+export function collect({ projectsDir, closeDirs, window, commits = true, kept = [] }) {
   const state = emptyState();
   const flags = scan({
     projectsDir,
@@ -791,6 +811,14 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
     hqCalls: [],
   };
   const sessions = [];
+  // Those start-worker.sh started with --shorten. A name can come back for another task, so the time tells which session it was.
+  const shortened = kept.filter((one) => one.shortens && one.at < window.until),
+    onTrial = (label, file) => {
+      if (!shortened.length) return {};
+      const { began, largest } = trialFacts(file),
+        its = shortened.find((one) => one.name === label && Math.abs(one.at - began) < 10 * 60_000);
+      return { largest, shortens: its?.shortens };
+    };
   const workers = workersWithCloses(closeDirs);
   const transcripts = listTranscripts(projectsDir, window.since).filter(({ id }) => state.sessions[id]);
   // A test session, and its subagents, aren't the day's work.
@@ -823,6 +851,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
       tokens: session.tokens,
       calls: session.calls,
       reviews: session.reviews,
+      ...onTrial(label, file),
     });
   }
   sessions.sort((a, b) => b.tokens - a.tokens);
@@ -845,6 +874,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
   return {
     window,
     sessions,
+    shortened,
     leftOut,
     flags,
     ...rest,
@@ -986,7 +1016,7 @@ export function render(data) {
   data.sessions.slice(0, 25).forEach((s, i) => {
     const hq = s.label === "hq" ? `  <- HQ, #${i + 1} by tokens` : "";
     lines.push(
-      `  ${s.label.padEnd(18)} ${s.models.join("+").padEnd(16)} ${String(s.minutes).padStart(4)}m ${millions(s.tokens).padStart(6)} ${String(s.calls).padStart(4)} calls ${s.reviews} reviews${hq}`,
+      `  ${s.label.padEnd(18)} ${s.models.join("+").padEnd(16)} ${String(s.minutes).padStart(4)}m ${millions(s.tokens).padStart(6)} ${String(s.calls).padStart(4)} calls ${s.reviews} reviews${s.largest ? `, largest call ${millions(s.largest)}` : ""}${s.shortens ? `, shortens at ${millions(s.shortens)}` : ""}${hq}`,
     );
   });
   if (data.sessions.length > 25) lines.push(`  ...and ${data.sessions.length - 25} more`);
@@ -996,6 +1026,10 @@ export function render(data) {
       `  Left out ${data.leftOut.length} test sessions, started in a scratchpad, cache, or worktree subfolder, or by a worker: ${data.leftOut.slice(0, 8).join(", ")}${more}`,
     );
   }
+  if (data.shortened?.length)
+    lines.push(
+      `  On trial: ${data.shortened.length} session${data.shortened.length === 1 ? "" : "s"} so far started with a chat that shortens at ${millions(data.shortened[0].shortens)}. docs/decisions.md in dotfiles says what settles it.`,
+    );
   // Flagged rows always print, first; the rest fill up to the row cap.
   const section = (title, items, format, flagged = () => false, most = MAX_ROWS) => {
     lines.push("", `${title} (${items.length})`);
@@ -1157,13 +1191,15 @@ async function main(argv) {
     console.error(`day.mjs: ${argv[0]} is not a date`);
     return 2;
   }
+  const kept = readKept();
   const data = collect({
     projectsDir: path.join(os.homedir(), ".claude", "projects"),
     closeDirs: closeDirsIn(os.homedir()),
     window,
+    kept,
   });
   const day = dayName(window.since);
-  add({ day, found: countRules(tracesOf(data), readKept(), day) });
+  add({ day, found: countRules(tracesOf(data), kept, day) });
   const log = logLines(),
     shas = data.commits.flatMap(({ lines }) => lines.map((line) => line.slice(0, 7)));
   console.log(

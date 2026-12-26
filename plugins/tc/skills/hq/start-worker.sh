@@ -19,6 +19,7 @@
 #   --chrome           keep Tommy's Chrome within reach, for research
 #   --workflow         let it run one dynamic workflow
 #   --continue         let it carry on by itself after a usage limit
+#   --shorten          on trial since 12/26: a window of 250,000 tokens, so its chat is shortened near 217,000
 #   --anyway           start even when the computer is full
 #   --hooks            start from a branch that changes hooks, once Tommy has read them
 #
@@ -29,6 +30,8 @@
 # that the computer is full or a worker is starting, and 4 that hc didn't say, so look for it first.
 here="$(cd "$(dirname "$0")" && pwd -P)"
 state="$HOME/.local/state/hq"
+# The window on trial (docs/decisions.md). Claude Code shortens a chat about 33,000 under it, and takes 100,000 or more.
+shortens=250000
 # A worker slows the rest once less than this is left. Percentages, so one pair
 # fits a small Mac and a big PC.
 max_busy=80
@@ -157,7 +160,7 @@ record_start() {
   echo "$(date +%s) $1" >"$state/last-start" || echo "start-worker: couldn't record the start time" >&2
 }
 
-from="" branch="" repo=. folder="" subject="" model=opus chrome="" workflow="" continue="" anyway="" its_hooks="" opencode=""
+from="" branch="" repo=. folder="" subject="" model=opus chrome="" workflow="" continue="" shorten="" anyway="" its_hooks="" opencode=""
 while :; do
   case "$1" in
     --from | --branch | --repo | --in | --doc | --model) [ $# -gt 1 ] && [ -n "$2" ] || usage ;;
@@ -182,6 +185,7 @@ while :; do
     --chrome) chrome=1; shift ;;
     --workflow) workflow=1; shift ;;
     --continue) continue=1; shift ;;
+    --shorten) shorten=1; shift ;;
     --anyway) anyway=1; shift ;;
     --hooks) its_hooks=1; shift ;;
     -*) usage ;;
@@ -318,12 +322,16 @@ fi
 off="Artifact,ReportFindings,ScheduleWakeup"
 [ -n "$workflow" ] || off="$off,Workflow"
 [ -n "$chrome" ] || off="$off,mcp__claude-in-chrome"
-settings=()
+chosen=
 if [ -n "$workflow" ]; then
-  settings=(--settings '{"ultracode":true}')
+  chosen='"ultracode":true'
 elif [ -z "$continue" ]; then
-  settings=(--settings '{"autoContinueAtUsageLimit":false}')
+  chosen='"autoContinueAtUsageLimit":false'
 fi
+# The variable beats a window saved in any settings, and unlike --autocompact it's there for the status line to read.
+[ -z "$shorten" ] || chosen="$chosen${chosen:+,}\"env\":{\"CLAUDE_CODE_AUTO_COMPACT_WINDOW\":\"$shortens\"}"
+settings=()
+[ -z "$chosen" ] || settings=(--settings "{$chosen}")
 # Git Bash otherwise rewrites what looks like a Unix path, in the brief too.
 [ -z "$windows" ] || folder=$(cygpath -m "$folder")
 # New work starts at its plan, so its row reads "Plan 1 of 5" until it says more.
@@ -358,6 +366,12 @@ if [ "$address" = none ]; then
   stop "hc didn't start it: $started"
 fi
 
+# Who had it, where the retro's digest reads it (kept.mjs, whose lines start and end this way too).
+if [ -n "$shorten" ]; then
+  trial="$HOME/.local/state/retro"
+  mkdir -p "$trial" && printf '\n{"at":%s000,"shortens":%s,"name":"%s"}\n' "$(date +%s)" "$shortens" "$name" >>"$trial/better.jsonl" ||
+    echo "start-worker: $address runs, but the retro has no note that its chat is shortened" >&2
+fi
 # So a build or a test it runs gives way to the window Tommy is using.
 if [ -n "$windows" ]; then
   pid=$(hc get "$address" --json 2>/dev/null </dev/null | jq -r '.pid // empty' | tr -d '\r')

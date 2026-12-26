@@ -1,4 +1,5 @@
 // What better.mjs keeps from day to day, in a file of its own, since day.mjs writes there too and better.mjs reads day.mjs.
+// hq/start-worker.sh adds a line there for each session on trial with a shorter chat.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
