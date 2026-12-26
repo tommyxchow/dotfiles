@@ -1,73 +1,64 @@
-// Today, first in Home's side column and level with the headline: a heading that opens the doc called Today, and under it a few numbers of the day, each
-// a line that opens the page it's from: how much you decided, how many docs came to read, and how fast things went live. Only what no other
-// part of Home says: what shipped is under Finished, and what went wrong has a section. With nothing to count yet it says what's in the doc.
-// With no side column beside the headline, the way to the doc ends the headline's row, while there's room, and it has no numbers then.
+// Today, first in Home's side column and level with the headline. Its heading opens the doc called Today. Under it is the day as a picture: a line from
+// midnight to midnight, with a brick over it for each thing that went live and one under it for each thing you decided, at the hour it was, so a busy hour
+// stands tall. The hours still to come have a usual day's as empty bricks, as the days still to come have among the commits. Then a few numbers of
+// the day, large, each with what's usual under it, and a press on one opens the page it's from. It's as tall on every day, so nothing under it moves as
+// the day fills up. With no side column beside the headline, the way to the doc ends the headline's row, while there's room, and there's no picture then.
 
 import { div, svg } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { home, shared } from "herdr";
+import { hue } from "./shared/charts.js";
 import { slash } from "./shared/doc-paths.js";
 import { openActivity, openDoc, openPage } from "./shared/docs-open.js";
 import { DOC_LIST, TODAY } from "./shared/docs-page.js";
-import { figures, figuresPx } from "./shared/figures.js";
+import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
+import { CardParts } from "./shared/hover-card.js";
 import { drawnPx, textPx } from "./shared/lines.js";
-import { TEXT } from "./shared/look.js";
+import { TEXT, lookOf } from "./shared/look.js";
 import { lightsWords } from "./shared/motion.js";
-import { lengthOf, middle } from "./shared/ship-times.js";
+import { pretty } from "./shared/pretty.js";
 import { only } from "./shared/projects.js";
-import { shippedOn } from "./shared/shipped.js";
+import { paint, pathOf } from "./shared/shapes.js";
 import { tipOn } from "./shared/tip.js";
-import { decidedOn, docsOn } from "./shared/today.js";
-import { LINE_PAD, heading, line, rows, section } from "./home-parts.js";
+import { bricksIn, dayIn, hourAt, hoursIn, mostOf, numbersOf, stackIn } from "./home-day.js";
+import { LINE_PAD, heading, line, pressable, rows, section } from "./home-parts.js";
+import { DAY, REACH, SMALL, ahead } from "./home-style.js";
 import { isTodayUp } from "./tidy-tabs.js";
 
 const MINUTE = 60_000,
-  IN_IT = "What to try, what waits and what went live";
-// Each counts as the page it opens does: Activity's own counts, and Analytics' time from being asked for to being live.
-const NUMBERS = [
-  {
-    id: "decided",
-    says: "You decided",
-    of: ({ decisions }, now) => decidedOn(decisions ?? [], now).length,
-    go: () => openActivity("decided"),
-  },
-  {
-    id: "read",
-    says: "New docs",
-    of: ({ entries }, now) => docsOn(entries, now).length,
-    go: () => openActivity("read"),
-  },
-  {
-    id: "live",
-    says: "Usual time to ship",
-    of({ entries }, now) {
-      const took = shippedOn(entries, now)
-        .filter(({ entry }) => entry.took)
-        .map(({ entry }) => Math.max(1, Math.round(lengthOf(entry.took) / MINUTE)))
-        .sort((a, b) => a - b);
-      return took.length ? duration(Math.round(middle(took)) * MINUTE) : 0;
-    },
-    tip: (n) => `Half of what shipped today was live within ${n} of being asked for`,
+  LONG = 10 * 60, // From this many minutes on, only the hours, or it would run into the next number.
+  IN_IT = "What to try, what waits and what went live",
+  NONE_YET = "Nothing yet today.";
+// The two halves of the picture, each counted and colored as Activity has it, which is where a press on one goes.
+const HALVES = [
+  { id: "live", kind: "shipped", hue: "shipped", many: (n) => `${n} live`, up: true },
+  { id: "decided", kind: "decided", hue: "you", many: (n) => `${n} decided`, up: false },
+];
+// By this time of day, as the days before had it, and what that is.
+const byNow = (_n, usual, before) =>
+  usual !== null && {
+    title: `Usually ${usual} by this time of day`,
+    under: `The middle one of the last ${before} days with anything in them`,
+  };
+// Each number counts as the page it opens does: Activity's own counts, and Analytics' time from being asked for to being live.
+const NUMBERS = {
+  live: { says: "live", hue: "shipped", shown: String, tip: byNow, go: () => openActivity("shipped") },
+  took: {
+    says: "to ship",
+    shown: (n) => duration(n < LONG ? n * MINUTE : Math.round(n / 60) * 60 * MINUTE),
+    tip: (n, usual) => ({
+      title: `Half of what shipped today was live within ${duration(n * MINUTE)} of being asked for`,
+      ...(usual !== null && { under: `On the days before, within ${duration(usual * MINUTE)}` }),
+    }),
     go: () => openPage("analytics"),
   },
-];
-
-// The log can have thousands of entries and the page is drawn often, so they're counted once for each reading of it and day.
-let last = null;
-export function numbersIn(log, now = Date.now()) {
-  const { entries, decisions } = log,
-    day = new Date(now).setHours(0, 0, 0, 0);
-  if (last?.entries !== entries || last.decisions !== decisions || last.day !== day)
-    last = {
-      entries,
-      decisions,
-      day,
-      all: NUMBERS.map((one) => ({ ...one, n: one.of(log, now) })).filter(({ n }) => n),
-    };
-  // Analytics has all your projects, so its number would be another one than the page it opens shows.
-  return only() ? last.all.filter(({ id }) => id !== "live") : last.all;
-}
+  decided: { says: "decided", hue: "you", shown: String, tip: byNow, go: () => openActivity("decided") },
+  read: { says: "new docs", one: "new doc", shown: String, tip: byNow, go: () => openActivity("read") },
+};
+// Analytics has all your projects, so its number would be another one than the page it opens shows.
+export const numbersIn = (log, now = Date.now()) =>
+  numbersOf(dayIn(log, now), now).filter(({ id }) => id !== "took" || !only());
 
 // The way to Today, while there is one and you haven't unpinned it.
 function todayAt() {
@@ -75,33 +66,295 @@ function todayAt() {
   return isTodayUp() && (shared(DOC_LIST) ?? []).some((doc) => doc.path === path) ? path : null;
 }
 
-export function today(view) {
+// ---- the day
+
+const hourName = (hour) => `${hour % 12 || 12}${hour % 24 < 12 ? "am" : "pm"}`;
+// All the bricks of a day, once for each reading of the log, hour and room: a day can have two hundred, and the page is drawn often.
+const drawn = new WeakMap();
+function bricksOf(day, hour, room) {
+  const was = drawn.get(day);
+  if (was?.hour === hour && was.room === room) return was;
+  // With square corners: a round one is a curve that's worked out at each draw, which was half of what the picture took.
+  const at = hoursIn(room),
+    one = bricksIn(mostOf(day), DAY.half),
+    stack = (n, i, up) => stackIn(n, { x: at.x[i], w: at.w, line: DAY.line, up, ...one });
+  const halves = HALVES.map((half) => ({
+    ...half,
+    path: pathOf(day[half.id].flatMap(({ had }, i) => stack(had.length, i, half.up))),
+    still: pathOf(
+      day[half.id].flatMap(({ usual }, i) => (i > hour ? stack(usual, i, half.up) : [])),
+      1,
+    ),
+  }));
+  const it = { hour, room, at, halves };
+  drawn.set(day, it);
+  return it;
+}
+// A brick of one of its halves, before the words that say what that is.
+const MARK = 6;
+const markOf = (t, name) => div().size(MARK).flex_none().bg(hue(t, name));
+const small = (color, words) =>
+  div().absolute().whitespace_nowrap().text_size(SMALL).line_height("16px").text_color(color).child(words);
+
+// What an hour's card says: what went live in it and what you decided, each by its mark, or what's usual in one still to come.
+const CARD_ROWS = 5;
+function hourCard(t, day, hour, now) {
+  const isAhead = hour > new Date(now).getHours(),
+    halves = HALVES.map((half) => ({ ...half, ...day[half.id][hour] })),
+    counts = halves.map(({ had, usual, many }) => [isAhead ? usual : had.length, many]).filter(([n]) => n);
+  if (!counts.length) return null;
+  const says = counts.map(([n, many]) => many(n)).join(", "),
+    listed = halves.flatMap(({ id, had, hue: name }) => {
+      const shown = had.length > CARD_ROWS + 1 ? had.slice(0, CARD_ROWS) : had;
+      return [
+        ...shown.map((one) => ({
+          mark: name,
+          // What was asked is quiet beside what you picked, where that's known.
+          asked: id === "decided" && one.says ? one.title : null,
+          words: id === "live" ? one.words : one.says || one.title,
+        })),
+        ...(shown.length < had.length ? [{ mark: null, asked: null, words: `${had.length - shown.length} more` }] : []),
+      ];
+    });
+  return new CardParts({
+    top: v_flex()
+      .child(
+        div()
+          .font_semibold()
+          .child(`${hourName(hour)} to ${hourName(hour + 1)}`),
+      )
+      .child(
+        div()
+          .text_color(t.muted)
+          .child(isAhead ? `Usually ${says}` : says),
+      ),
+    body: listed.map(({ mark, asked, words }) =>
+      h_flex()
+        .items_start()
+        .gap(8)
+        .child(
+          div()
+            .mt(8)
+            .child(mark ? markOf(t, mark) : div().size(MARK)),
+        )
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .when(!mark, (e) => e.text_color(t.dim))
+            .when(Boolean(asked), (e) => e.child(div().text_color(t.dim).child(pretty(asked))))
+            .child(pretty(words)),
+        ),
+    ),
+    gap: 4,
+  });
+}
+
+function picture(t, view, day, now) {
+  const hour = new Date(now).getHours(),
+    { at, halves } = bricksOf(day, hour, view.at.side),
+    { line, tall, axis } = DAY,
+    here = at.x[hour] + at.w + 1; // Between what was and what's still to come.
+  const isPointed = () => String(view.day()).startsWith("hour-"),
+    pointed = () => (isPointed() ? Number(view.day().slice(5)) : null),
+    on = pointed();
+  // Where the pointer is, in our own pixels, from the picture's left edge and its top.
+  const spot = (e) => {
+      const zoom = e.bounds?.width / at.wide;
+      return e.local_position && zoom ? { x: e.local_position.x / zoom, y: e.local_position.y / zoom } : null;
+    },
+    kindAt = ({ x, y }) => {
+      const i = hourAt(at, x),
+        its = HALVES.filter(({ id }) => day[id][i].had.length);
+      return (its.find(({ up }) => up === y <= line) ?? its[0])?.kind;
+    };
+  const chart = div()
+    .id("today-hours")
+    .relative()
+    .w(at.wide)
+    .h(tall)
+    .when(on !== null && HALVES.some(({ id }) => day[id][on].had.length), (e) => e.cursor_pointer())
+    .on_mouse_move((e, cx) => {
+      const its = spot(e),
+        to = its && `hour-${hourAt(at, its.x)}`;
+      if (to && view.day() !== to) view.point(to, cx);
+    })
+    .on_hover((over, cx) => {
+      if (!over && isPointed()) view.point(null, cx);
+    })
+    .on_mouse_down("left", (e, cx) => {
+      const its = spot(e),
+        kind = its && kindAt(its);
+      if (!kind) return;
+      openActivity(kind);
+      cx.notify();
+    })
+    .when(on !== null, (e) =>
+      e.child(
+        div()
+          .absolute()
+          .top(0)
+          .h(tall)
+          .left(at.x[on] - 1)
+          .w(at.w + 2)
+          .rounded(3)
+          .bg(lookOf(t).over),
+      ),
+    )
+    .child(div().absolute().left(0).right(0).top(line).h(1).bg(lookOf(t).rule))
+    .children(halves.map(({ still }) => paint(still, ahead(t))))
+    .children(halves.map(({ path, hue: name }) => paint(path, hue(t, name))))
+    .child(div().absolute().left(here).top(0).w(1).h(tall).bg(t.dim));
+  const names = [0, 6, 12, 18].map((i) => ({ i, says: hourName(i), x: at.x[i] })),
+    nowPx = textPx("Now", SMALL),
+    nowAt = Math.max(0, Math.min(at.wide - nowPx, here - nowPx / 2)),
+    under = names.filter(({ says, x }) => x + textPx(says, SMALL) + 10 < nowAt || x > nowAt + nowPx + 10);
+  return div()
+    .relative()
+    .w(at.wide)
+    .h(tall + axis)
+    .mt(-DAY.closer)
+    .text_size(SMALL)
+    .child(
+      div()
+        .absolute()
+        .top(0)
+        .left(0)
+        .child(
+          view.cards.card(
+            "today",
+            t,
+            chart,
+            () => {
+              const i = pointed();
+              return i === null ? null : hourCard(t, day, i, now);
+            },
+            { width: at.wide },
+          ),
+        ),
+    )
+    .child(
+      div()
+        .absolute()
+        .left(0)
+        .top(tall + 3)
+        .w(at.wide)
+        .h(16)
+        .children(under.map(({ says, x }) => small(t.dim, says).left(x)))
+        .child(small(t.foreground, "Now").left(nowAt)),
+    );
+}
+
+// ---- its numbers
+
+const named = ({ says, one = says }, n) => (n === 1 ? one : says);
+// A number with its units small, so the eye lands on the number: "1" and "h", "10" and "m".
+const UNIT_DOWN = Math.round(0.36 * (DAY.figure - TEXT)); // From where it'd stand in the middle to the number's own line (`onHeadline` in home-parts.js).
+const large = (words) =>
+  h_flex()
+    .h(DAY.number)
+    .children(
+      [...words.matchAll(/(\d+)([a-z]*)/g)].flatMap(([, n, unit], i) => [
+        div()
+          .when(i > 0, (e) => e.ml(5))
+          .text_size(DAY.figure)
+          .line_height(`${DAY.number}px`)
+          .font_semibold()
+          .child(figures(n, DAY.figure)),
+        ...(unit
+          ? [
+              div()
+                .relative()
+                .top(UNIT_DOWN)
+                .ml(1)
+                .text_size(TEXT)
+                .line_height(`${DAY.number}px`)
+                .font_medium()
+                .child(unit),
+            ]
+          : []),
+      ]),
+    );
+// As many as have their room, which is four in the column as wide as it gets.
+const NUMBER_LEAST = 78,
+  NUMBERS_MOST = 4;
+const numbers = (t, shown, side, before) => {
+  const across = Math.min(NUMBERS_MOST, Math.floor(side / NUMBER_LEAST)),
+    px = Math.floor(side / across);
+  return h_flex()
+    .items_start()
+    .children(
+      shown.slice(0, across).map(({ id, n, usual }) => {
+        const its = NUMBERS[id];
+        return h_flex()
+          .w(px)
+          .flex_none()
+          .child(
+            pressable(t, `today-${id}`, v_flex(), () => its.go())
+              .map(tipOn(t, `today-${id}`, its.tip(n, usual, before)))
+              .whitespace_nowrap()
+              .text_color(t.foreground)
+              .child(large(its.shown(n)))
+              .child(
+                h_flex()
+                  .gap(6)
+                  .items_center()
+                  .text_color(t.muted)
+                  .children(its.hue ? [markOf(t, its.hue)] : []) // Which of the picture's halves it counts.
+                  .child(named(its, n)),
+              )
+              .child(
+                div()
+                  .h(18)
+                  .line_height("18px")
+                  .text_size(SMALL)
+                  .text_color(t.dim)
+                  .children(usual === null ? [] : [`usual ${its.shown(usual)}`]),
+              ),
+          );
+      }),
+    );
+};
+
+export function today(view, now = Date.now()) {
   const { at, log } = view;
   if (!at.two || !log.ready) return null; // Until the log is read it has its bars (home-skeleton.js).
   const path = todayAt(),
-    shown = numbersIn(log);
-  if (!shown.length && !path) return null;
+    day = dayIn(log, now),
+    shown = numbersIn(log, now),
+    isDrawn = day.isKnown || shown.length > 0;
+  if (!isDrawn && !path) return null;
   view.lists?.("today", () =>
-    shown.length
-      ? shown.map(({ says, n }) => ({ lines: [drawnPx(says, TEXT)], end: figuresPx(n, TEXT), up: LINE_PAD }))
-      : [{ lines: [drawnPx(IN_IT, TEXT)], up: LINE_PAD }],
+    !isDrawn
+      ? [{ lines: [drawnPx(IN_IT, TEXT)], up: LINE_PAD }]
+      : shown.length
+        ? shown.map(({ id, n }) => ({
+            day: true,
+            lines: [Math.ceil(textPx(NUMBERS[id].shown(n), DAY.figure)), drawnPx(named(NUMBERS[id], n), TEXT)],
+          }))
+        : [{ day: true, lines: [drawnPx(NONE_YET, TEXT)] }],
   );
   const open = path && { says: "Open", go: () => openDoc(path) };
   return (t) =>
     section(
       "today",
-      heading(t, "today", "Today", null, open, shown.length && path ? IN_IT : null),
-      rows(
-        LINE_PAD,
-        ...(shown.length
-          ? shown.map(({ id, says, n, tip, go }) =>
-              line(t, `today-${id}`, go)
-                .map(tipOn(t, `today-${id}`, tip?.(n)))
-                .child(div().flex_1().text_color(t.foreground).child(says))
-                .child(div().flex_none().text_color(t.foreground).child(figures(n, TEXT))),
-            )
-          : [line(t, "today-in-it", open.go).child(div().min_w(0).truncate().text_color(t.dim).child(IN_IT))]),
-      ),
+      heading(t, "today", "Today", null, open, isDrawn && path ? IN_IT : null),
+      ...(isDrawn
+        ? [
+            picture(t, view, day, now),
+            div()
+              .h(DAY.numbers)
+              .pt(DAY.over)
+              .child(
+                shown.length ? numbers(t, shown, at.side, day.before.length) : div().text_color(t.dim).child(NONE_YET),
+              ),
+          ]
+        : [
+            rows(
+              LINE_PAD,
+              line(t, "today-in-it", open.go).child(div().min_w(0).truncate().text_color(t.dim).child(IN_IT)),
+            ),
+          ]),
     );
 }
 

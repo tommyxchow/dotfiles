@@ -122,7 +122,7 @@ const withToday = (needs, its) => {
   state.shared["tc.docs.list"] = [{ path: TODAY_PATH, title: "Today, December 24", at: Date.now() }];
   return state;
 };
-test("Today stands over the side column with a few numbers under it, and each line opens its page", async () => {
+test("Today stands over the side column as the day by its hours with a few numbers under it, and each opens its page", async () => {
   const { decidedLog } = await import("../../test/decided-log.mjs"),
     noon = new Date(2026, 11, 24, 12).getTime(),
     { entries, count } = decidedLog(noon),
@@ -136,12 +136,13 @@ test("Today stands over the side column with a few numbers under it, and each li
       page.click(id);
       return JSON.stringify(request());
     };
-  assert.equal(text(page.at("section-today")), `TodayOpenYou decided${count}New docs1Usual time to ship42m`);
+  assert.equal(text(page.at("section-today")), `TodayOpen12am6am6pmNow3live42mto ship${count}decided1new doc`);
   assert.match(text(page.at("home-side-0")), /^Today/, "over the rest of that column");
   assert.equal(page.at("today-doc"), null, "there once");
   assert.match(opened("today-decided"), /decided/);
   assert.match(opened("today-read"), /read/);
-  assert.match(opened("today-live"), /analytics/);
+  assert.match(opened("today-live"), /shipped/);
+  assert.match(opened("today-took"), /analytics/);
   page.click("today-name");
   assert.equal(request().path, TODAY_PATH);
 
@@ -152,7 +153,7 @@ test("Today stands over the side column with a few numbers under it, and each li
     "no row of zeros",
   );
   const noDoc = { ...shared(needs, work()) };
-  assert.equal(text((await at(noDoc)).at("section-today")).startsWith("TodayYou decided"), true, "with no doc to open");
+  assert.equal(text((await at(noDoc)).at("section-today")).startsWith("Today12am"), true, "with no doc to open");
   assert.equal((await at({ ...noDoc, entries: [] })).at("section-today"), null, "and with neither it isn't there");
   localStorage.setItem("today.pinned", "1");
   assert.equal(quiet.at("section-today"), null, "unpinned");
@@ -170,7 +171,7 @@ test("with no side column beside the headline only the way to Today is at its en
   const board = await at(1500);
   board.click("asked-as-board");
   assert.equal(board.at("today-doc"), null);
-  assert.match(text(board.at("home-side-0")), /^TodayOpenUsual time to ship42m/);
+  assert.match(text(board.at("home-side-0")), /^TodayOpen.*1live42mto ship$/);
 });
 
 test("switching between the list, the board and the timeline moves and draws nothing else", async () => {
@@ -205,14 +206,56 @@ test("the way to Today goes before a word of the headline or its line is cut", a
   assert.deepEqual([0, 30, 300].map(has), [false, false, true]);
 });
 
-test("today's numbers are counted once for each reading of the log, and again on another day", async () => {
-  const { numbersIn } = await loadMod("tc-docs/home-numbers.js"),
-    noon = new Date(2026, 11, 24, 12).getTime(),
-    log = { entries: [tookIn(42, noon - 1)], decisions: [] },
-    all = numbersIn(log, noon);
-  assert.equal(all.length, 1);
-  assert.equal(numbersIn(log, noon), all);
-  assert.deepEqual(numbersIn(log, noon + 24 * HOUR), []);
+test("an hour of the day opens a card of what it had, and a press goes to that part of Activity", async () => {
+  const noon = new Date(2026, 11, 24, 12).getTime(),
+    { request } = await import("../../shared/pages.js"),
+    decided = { id: "d", at: noon - 3 * HOUR, kind: "decided", title: "Which red?", more: "", by: "", links: [] },
+    page = await mod({
+      ...shared(CLEAR, work()),
+      now: noon,
+      entries: [tookIn(10, noon - 3 * HOUR), decided],
+      width: 1500,
+    }),
+    chart = () => page.at("today-hours"),
+    { hoursIn } = await loadMod("tc-docs/home-day.js"),
+    its = hoursIn(style(chart(), "w"));
+  const at = (hour, y) => ({
+    bounds: { width: its.wide * 1.5 },
+    local_position: { x: (its.x[hour] + 2) * 1.5, y: y * 1.5 },
+  });
+  const pressed = (hour, y) => {
+    chart().handlers.on_mouse_move(at(hour, y), page.cx);
+    page.draw();
+    chart().handlers.on_mouse_down(at(hour, y), page.cx);
+    return JSON.stringify(request());
+  };
+  assert.match(pressed(9, 10), /shipped/, "over the line is what went live");
+  assert.match(pressed(9, 80), /decided/, "and under it what you decided");
+  assert.equal(page.it.day, "hour-9");
+  const was = request();
+  pressed(5, 10);
+  assert.equal(request(), was, "an hour with nothing opens nothing");
+  assert.equal(style(chart(), "cursor_pointer"), undefined);
+  chart().handlers.on_hover(false, page.cx);
+  assert.equal(page.it.day, null, "and nothing is lit once the pointer has gone");
+  pressed(9, 10);
+  page.it.leave({ forget() {} }, page.cx);
+  assert.equal(page.it.day, null, "nor as you come back from the page it opened");
+});
+
+test("Today is as tall with nothing yet as on a full day, so nothing under it moves", async () => {
+  const noon = new Date(2026, 11, 24, 12).getTime(),
+    before = [1, 2, 3].map((ago) => tookIn(10, noon - ago * 24 * HOUR)),
+    tall = async (entries) => {
+      const page = await mod({ ...shared(CLEAR, work()), now: noon, entries, width: 1500 }),
+        [, chart, numbers] = kids(page.at("section-today"));
+      return { says: text(numbers), tall: [chart, numbers].map((el) => style(el, "h")) };
+    },
+    none = await tall(before),
+    full = await tall([...Array.from({ length: 40 }, (_, i) => tookIn(10 + i, noon - i * 60_000)), ...before]);
+  assert.equal(none.says, "Nothing yet today.");
+  assert.match(full.says, /^40liveusual 1/);
+  assert.deepEqual(none.tall, full.tall);
 });
 
 test("with one project picked, no number is another one than the page it opens shows", async () => {
@@ -221,14 +264,14 @@ test("with one project picked, no number is another one than the page it opens s
     { ONLY, PROJECTS } = await loadMod("../shared/projects.js"),
     log = { entries: [tookIn(42, noon - 1)], decisions: [] },
     ids = () => numbersIn(log, noon).map(({ id }) => id);
-  assert.deepEqual(ids(), ["live"]);
+  assert.deepEqual(ids(), ["live", "took"]);
   Object.assign(host.state.shared, {
     [PROJECTS]: { active: ["shop", "site"], of: {}, names: {}, spaces: {} },
     [ONLY]: "shop",
   });
-  assert.deepEqual(ids(), []);
-  host.state.shared[PROJECTS] = { active: [], of: {}, names: {}, spaces: {} };
   assert.deepEqual(ids(), ["live"]);
+  host.state.shared[PROJECTS] = { active: [], of: {}, names: {}, spaces: {} };
+  assert.deepEqual(ids(), ["live", "took"]);
 });
 
 test("the line under an all clear ends with no word alone", async () => {

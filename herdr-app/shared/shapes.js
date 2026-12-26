@@ -137,10 +137,14 @@ export function lit(it, x, reach, color, peak, edge = 0) {
 }
 
 // Many boxes as one drawing, for a chart with a hundred bars: an element each is most of what its draw takes. Each is { x, y, w, h, r }.
-// `pathOf` is the part of it to keep, where they're the same in many draws.
-export const pathOf = (all) => {
+// `pathOf` is the part of it to keep, where they're the same in many draws. `edge` leaves only that much of each, all the way around.
+export const pathOf = (all, edge = 0) => {
   const path = PathBuilder.fill();
-  for (const { x, y, w, h, r = 0 } of all) boxed(path, box(x, y, w, h, r));
+  for (const { x, y, w, h, r = 0 } of all) {
+    const it = box(x, y, w, h, r);
+    boxed(path, it);
+    if (edge) boxed(path, inner(it, edge));
+  }
   return path.build();
 };
 export const boxes = (all, fill) => paint(pathOf(all), fill);

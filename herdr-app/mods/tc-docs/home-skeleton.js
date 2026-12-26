@@ -8,7 +8,7 @@ import { ROW, TEXT, lookOf } from "./shared/look.js";
 import { ROWS, Wait, bar, block, fainter } from "./shared/skeleton.js";
 import { boardBars } from "./home-board.js";
 import { LINE_PAD, WORDS, heading, rows, section } from "./home-parts.js";
-import { ASK, LEAD, SECTION, SECTION_SHORT } from "./home-style.js";
+import { ASK, DAY, LEAD, SECTION, SECTION_SHORT } from "./home-style.js";
 
 const MARK = 14,
   KEPT = "home.shapes",
@@ -123,13 +123,39 @@ const headed = (t, { px, rows: [top] }) => {
     );
 };
 
+// The day (home-numbers.js): the line its squares stand on, and a bar for each part of its numbers, or one for what it says with none of them.
+const theDay = (t, { rows: its = [] }) =>
+  its[0]?.day
+    ? v_flex()
+        .child(
+          div()
+            .relative()
+            .h(DAY.tall + DAY.axis)
+            .mt(-DAY.closer)
+            .child(div().absolute().left(0).right(0).top(DAY.line).h(1).bg(lookOf(t).rule)),
+        )
+        .child(
+          h_flex()
+            .pt(DAY.over)
+            .items_start()
+            .children(
+              its.map(({ lines: [first, second] }, i) =>
+                fainter(v_flex(), i)
+                  .flex_1()
+                  .child(second ? bar(t, first, DAY.figure, DAY.number) : bar(t, first, TEXT, WORDS))
+                  .children(second ? [bar(t, second, TEXT, WORDS)] : []),
+              ),
+            ),
+        )
+    : listOf(LINE_PAD)(t, { rows: its });
+
 // By the name of the part's function: what it's headed and what stands for its rows. All but what needs you come out of the log.
 const LATE = {
   needs: [null, headed], // Its headline is what it waits for.
   asked: ["Your requests", listOf(8)],
   board: ["Your requests", boardBars],
   wrong: ["Went wrong", listOf(LINE_PAD)],
-  today: ["Today", listOf(LINE_PAD)],
+  today: ["Today", theDay],
 };
 // `was` with the lengths of what came, in the same bars: one goes to another length, never to another place. What only one of them has stays.
 const goesTo = (was, came = []) =>

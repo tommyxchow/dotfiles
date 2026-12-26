@@ -153,6 +153,20 @@ export function gridOf(room, weeks) {
     left = (week) => from + week * pitch - (week < weeks - 1 ? NOW_GAP : 0);
   return { wide, pitch, size, round: size > 14 ? 4 : 3, tall: 7 * pitch - SQUARE_GAP, left, months: wide - NOW };
 }
+// The day drawn over Home's side column (home-numbers.js), as tall on every day: `half` for what's over its line and as much for what's under it, then the
+// names of the hours, and the numbers of the day, each a large one over two lines of words.
+const HALF = 54;
+export const DAY = {
+  half: HALF,
+  line: HALF,
+  tall: 2 * HALF + 2,
+  axis: 22,
+  closer: 6, // Up to its heading, since most hours leave room over them.
+  over: 10,
+  figure: HEADLINE_SMALL,
+  number: 30,
+  numbers: 10 + 30 + 20 + 18,
+};
 // The least room a month's name takes under the grid.
 export const MONTH = 30;
 

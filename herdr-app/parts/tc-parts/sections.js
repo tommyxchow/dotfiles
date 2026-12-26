@@ -2459,6 +2459,70 @@ function aDay() {
     decisions: Array.from({ length: 12 }, (_, i) => ({ at, id: String(i), back: false })),
   };
 }
+// A day as the log has it, up to `now`, and six before it: { live, decided } are how many each hour of today had, and of a usual day.
+function daysTo(now, { live = [], decided = [], docs = 0, took = 44 }, usual = null) {
+  const entries = [],
+    decisions = [],
+    WORDS = ["The nav waits for the session", "Refunds say when they arrive", "The export keeps its columns"];
+  const put = (ago, its) => {
+    const at = (hour, i) => new Date(now).setHours(hour, i % 60, 0, 0) - ago * 24 * 60 * MINUTE,
+      each = (counts, make) => counts.forEach((n, hour) => Array.from({ length: n }, (_, i) => make(at(hour, i), i)));
+    each(its.live ?? [], (at, i) =>
+      entries.push({
+        id: `${at} ${i}`,
+        at,
+        kind: "shipped",
+        title: `${WORDS[i % 3]}, part ${new Date(at).getHours() * 60 + i + 1}`,
+        links: [],
+        took: { asked: { at: at - (its.took ?? 67) * MINUTE }, live: { at } },
+      }),
+    );
+    each(its.decided ?? [], (at, i) =>
+      decisions.push({ id: `${at} ${i}`, at, title: "Which date goes on a resent invoice?", back: false }),
+    );
+    for (let i = 0; i < (its.docs ?? 0); i++)
+      entries.push({ id: `${ago} doc ${i}`, at: at(0, i), kind: "read", title: "Read it", links: [`/d/${i}.md`] });
+  };
+  put(0, { live, decided, docs, took });
+  if (usual) for (let ago = 1; ago <= 6; ago++) put(ago, usual);
+  return { entries, decisions, asks: [], ready: true };
+}
+const USUAL_DAY = {
+    live: [2, 3, 2, 1, 1, 0, 1, 1, 0, 2, 3, 4, 3, 1, 4, 2, 3, 2, 3, 4, 2, 3, 5, 3],
+    decided: [3, 4, 2, 0, 0, 0, 0, 0, 0, 2, 3, 2, 1, 2, 0, 3, 2, 1, 2, 3, 4, 2, 5, 2],
+    docs: 3,
+  },
+  MORNING = {
+    live: [2, 3, 5, 2, 4, 0, 1, 2, 0, 2, 2, 5],
+    decided: [4, 4, 10, 3, 0, 0, 0, 0, 0, 0, 3],
+    docs: 2,
+  },
+  FULL_DAY = {
+    live: [5, 6, 7, 8, 1, 2, 0, 1, 3, 6, 14, 5, 2, 3, 4, 1, 7, 6, 5, 6, 4, 8, 17, 4],
+    decided: [7, 6, 5, 0, 0, 0, 0, 0, 0, 5, 22, 9, 4, 3, 4, 5, 12, 6, 7, 4, 3, 8, 5, 2],
+    docs: 6,
+  };
+// Each once, since a week of entries takes longer to make up than a draw has.
+const madeDays = new Map();
+const theDay = (t, cards, [hour, minute], its, usual, { side = 360, day = null } = {}) => {
+  const now = new Date(2026, 11, 26, hour, minute).getTime(),
+    key = JSON.stringify([now, its, usual]);
+  if (!madeDays.has(key)) madeDays.set(key, daysTo(now, its, usual));
+  return div()
+    .w(side)
+    .child(
+      today(
+        {
+          at: { two: true, side, board: false },
+          log: madeDays.get(key),
+          cards,
+          day: () => day,
+          point: none,
+        },
+        now,
+      )(t),
+    );
+};
 const HOMES = {
   id: "home",
   name: "Cards and lists on Home",
@@ -2483,7 +2547,7 @@ const HOMES = {
           "",
           div()
             .w(WITH_SIDE)
-            .h(170)
+            .h(260)
             .child(
               home(t, v, cx, [needs], {
                 needs: { open: 0, items: [], quiet: { kind: "clear", says: "Nothing needs you" } },
@@ -2495,6 +2559,19 @@ const HOMES = {
         ],
       ],
       { make: () => make(aDay()) },
+    ),
+    part(
+      "The day",
+      (t, v) => [
+        ["A morning, with a usual day's hours still to come", theDay(t, v.made, [11, 24], MORNING, USUAL_DAY)],
+        ["Late on a full day", theDay(t, v.made, [23, 10], FULL_DAY, USUAL_DAY)],
+        ["Just after midnight, nothing yet", theDay(t, v.made, [0, 20], {}, USUAL_DAY)],
+        ["One you weren't here", theDay(t, v.made, [15, 5], { live: MORNING.live }, USUAL_DAY)],
+        ["Nothing usual yet", theDay(t, v.made, [10, 40], { live: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1], took: 95 }, null)],
+        ["The pointer on an hour", theDay(t, v.made, [11, 24], MORNING, USUAL_DAY, { day: "hour-2" })],
+        ["In the narrowest column", theDay(t, v.made, [11, 24], { ...MORNING, took: 610 }, USUAL_DAY, { side: 280 })],
+      ],
+      { make: () => new HoverCards() },
     ),
     part(
       "Agents",

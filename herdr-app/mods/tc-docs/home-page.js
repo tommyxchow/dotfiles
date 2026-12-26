@@ -213,6 +213,7 @@ function logHere(log) {
       asks: log.asks,
       log: Object.create(log, {
         entries: { value: here(log.entries, projectIn) },
+        all: { value: log.entries },
         asks: { value: here(log.asks, askIn) },
         decisions: { value: here(log.decisions, projectIn) },
       }),
@@ -424,6 +425,7 @@ export class HomePage {
   away(motion, cx) {
     this.typing.away();
     this.notes.away();
+    this.day = null; // Nothing says that the pointer left a page that went.
     this.forgetLeaving(motion); // What's dealt with meanwhile isn't there as you come back, not even to show its check.
     this.views.away(cx);
   }
