@@ -17,6 +17,7 @@ import { labelled, laterOf, stepsOf } from "./shared/steps.js";
 import { waitingOnly } from "./shared/waiting.js";
 import { isDismissed } from "./shared/failures.js";
 import { helper } from "./shared/where.js";
+import { asksFor } from "./shared/stalls.js";
 import { projectNamed } from "./projects.js";
 
 const OWN = "mods/tc-side";
@@ -638,7 +639,7 @@ export class Pipeline {
         if (JSON.stringify(next) === JSON.stringify(this.found)) return;
         this.found = next;
         localStorage.setItem("pipeline", JSON.stringify(next));
-        cx.notify();
+        asksFor("the work on GitHub", cx);
       } finally {
         this.asking = false;
         if (this.again) this.refresh(cx);

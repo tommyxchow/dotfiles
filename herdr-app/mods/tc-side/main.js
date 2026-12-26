@@ -94,7 +94,7 @@ import { Sections } from "./sections.js";
 import { textPx } from "./shared/lines.js";
 import { Usage } from "./usage-foot.js";
 import { saveErrors } from "./shared/error-log.js";
-import { BEAT_MS, asksFor, beat, counts, job, partOf, saveDraws } from "./shared/stalls.js";
+import { BEAT_MS, asksFor, beat, counts, job, laps, partOf, saveDraws } from "./shared/stalls.js";
 import { tendEngine } from "./shared/fresh-engine.js";
 import { tendPieces } from "./shared/read-ahead.js";
 import { CLEAR_MS, clearBetween } from "./clearing.js";
@@ -195,8 +195,9 @@ export default class SheetSide extends View {
     this.part = options?.part ?? props()?.part ?? "lists";
     if (options?.part) this.motion.panel = `tc-side ${this.part}`; // Which Herdr has as the lists, with whom it's in one panel.
     if (this.part === "top") hear(this, cx, [...PAGE_COUNTS, SHOWS], (cx) => cx.notify()); // On their buttons.
-    if (this.part === "foot") hear(this, cx, [GROUND], (cx) => cx.notify());
-    if (["top", "lists"].includes(this.part)) hear(this, cx, [LIGHT], (cx) => cx.notify()); // It's behind both.
+    if (this.part === "foot") hear(this, cx, [GROUND], (cx) => asksFor("the ground under the hills", cx));
+    if (["top", "lists"].includes(this.part))
+      hear(this, cx, [LIGHT], (cx) => asksFor("the light behind the window", cx)); // It's behind both.
     // All three are Agents' view, with Inbox and Spaces over it as views of their own, so what changes in one of those draws
     // only that one. Agents can't be one in it: Herdr lays out the whole sidebar at each step of a mark that turns in a view
     // in a view, eight times a second for as long as any agent works. It does the same for one in this view while a scroll bar
@@ -707,7 +708,7 @@ export default class SheetSide extends View {
         const tall = size.height / (settings().zoom ?? 1);
         if (tall === this.split.total) return;
         this.split.total = tall;
-        cx.notify();
+        asksFor("the sidebar's height", cx);
       }) // Not for its width, which each step of a drag changes.
       .child(
         div()
@@ -1167,7 +1168,8 @@ export default class SheetSide extends View {
       .child(goes.fades(goes.inside(strip)))
       .children(this.motion.folds.has("hills") ? [goes.comes(head())] : []);
   }
-  agentList(t, width, cx) {
+  // `lap` names each piece of it in the log (`laps` in stalls.js).
+  agentList(t, width, cx, lap) {
     if (this.wasRail) this.sections.cameAt = Date.now();
     this.wasRail = false;
     this.agents.width = width;
@@ -1180,10 +1182,14 @@ export default class SheetSide extends View {
     // The agents' rows show the git the pipeline looked up, so one lookup serves both.
     this.sections.pipeline.due(cx);
     this.agents.git = this.sections.pipeline.folders;
+    lap("getting ready");
     const folded = this.folded(),
-      at = partOf("tc-side lists", "their order", () => this.agents.arrange(cx)),
-      rows = partOf("tc-side lists", "the agents", () => this.agents.rows(t, at));
-    const sectionRows = partOf("tc-side lists", "the rows under them", () => this.sections.rows(t, width));
+      at = this.agents.arrange(cx);
+    lap("their order");
+    const rows = this.agents.rows(t, at);
+    lap("the agents");
+    const sectionRows = this.sections.rows(t, width);
+    lap("the rows under them");
     this.sections.scrollTo(this.scroll, 2, cx);
     const below = this.sections.bottom(t, this.scroll, this.agentsHeight, this.listHeight);
     // Folded away it's not drawn at all, but on its way there it's still what it was.
@@ -1198,6 +1204,7 @@ export default class SheetSide extends View {
         form === "town" ? skyTall({ town: placeOf(form), horizon: HORIZON, free, whole, wide: width }) : null,
     });
     this.ground((!isShut && !this.motion.folds.has("hills") && town?.foot) || null, cx);
+    lap("the town and what's under the list");
     const sky = town?.high === placeOf("town") ? this.sections.sky : null;
     const empty = !at.ordered.length, // One that closed under the pointer still has its row.
       says = this.agentsSays(folded);
@@ -1272,7 +1279,7 @@ export default class SheetSide extends View {
               sized("sheet-agents-room", (tall, cx) => {
                 const first = !this.listHeight;
                 this.listHeight = tall - LIST_END;
-                if (first) cx.notify();
+                if (first) asksFor("the room for the list", cx);
                 else this.sections.moved(cx, { room: this.listHeight });
               }),
             )
@@ -1335,7 +1342,7 @@ export default class SheetSide extends View {
                           sized("agents-block", (tall, cx) => {
                             const first = this.agentsHeight === undefined;
                             this.agentsHeight = tall;
-                            if (first) cx.notify();
+                            if (first) asksFor("the height of the agents", cx);
                             else this.sections.moved(cx, { above: this.agentsHeight });
                           }),
                         ),
@@ -1414,8 +1421,10 @@ export default class SheetSide extends View {
         if (flips) this.split.folds(narrow);
         this.wasNarrow = narrow;
         const draw = () =>
-          this.views.drawing(cx, () => (narrow ? this.agentRail(t, cx) : this.agentList(t, inside, cx)));
+          this.views.drawing(cx, () => (narrow ? this.agentRail(t, cx) : this.agentList(t, inside, cx, lap)));
+        const lap = laps("tc-side lists");
         let list = draw();
+        lap("the list around them");
         if (!this.over) return list;
         // In the draw that folds or opens it Herdr has the old ones of the two views over it at hand, and tells them only after, so
         // for that one frame they're drawn right here. How close the folded counts stand goes by their heights.

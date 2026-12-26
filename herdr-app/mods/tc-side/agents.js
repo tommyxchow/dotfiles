@@ -495,7 +495,7 @@ export class AgentList {
     this.slides = new Slides(); // which are on their way to another group
     this.pointed = false; // whether the pointer is on them, also once it has rested there so long that the list goes on
     this.scrolled = -Infinity; // when the sidebar last scrolled
-    this.redraw = (cx) => cx.notify(); // for what a row changes in the list, set by the view
+    this.redraw = (cx) => asksFor("what a row changed in the list", cx); // for what a row changes in the list, set by the view
     this.still = null; // what holds the list still under the pointer (sidebar.js), set by the view
     this.seen = undefined; // When each was last looked at, by its address, from the first look on (`track`).
     this.work = null; // whose work is whose (work.js), set by the view before each draw
@@ -824,7 +824,7 @@ export class AgentList {
             cx.stop_propagation(); // The rest of the row goes to the session.
             this.cards.goes(cx);
             openChange({ id: `lines-${id}`, folder: k.cwd, target: k.address, compare: "uncommitted" });
-            cx.notify();
+            asksFor("the changes of an agent, opened", cx);
           })
           .children(counts),
     ].filter(Boolean);
@@ -893,7 +893,7 @@ export class AgentList {
     t.motion.away();
     this.hovered = null;
     this.cards.goes(cx);
-    cx.notify();
+    asksFor("the pointer that left the agents", cx);
     openMenu(
       e.position,
       { width: 190, height: menuTall(pins === null ? 2 : 3) },
@@ -1257,7 +1257,7 @@ export class AgentList {
       cx.stop_propagation();
       saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
       t.motion.fold(`helpers-${a.address}`, folded, cx);
-      cx.notify();
+      asksFor("helpers folded", cx);
     };
     const { machine, indent, room } = this.roomIn(a);
     const lead = this.isHq(a),
@@ -1337,7 +1337,7 @@ export class AgentList {
       .on_hover((over, cx) => {
         if (over) this.hovered = a.address;
         else if (this.hovered === a.address) this.hovered = null;
-        cx.notify();
+        asksFor("the agent under the pointer", cx);
       })
       .on_click((_e, cx) => this.go(cx, () => open(a)))
       .on_mouse_down("right", (e, cx) => this.menuOf(t, k, e, cx))
@@ -2032,7 +2032,7 @@ export class AgentList {
           this.keepFolded();
         }
         t.motion.fold(`rows-${id}`, !open, cx);
-        cx.notify();
+        asksFor("a group of agents folded", cx);
       };
       const top = members.reduce((top, { state: worst }) => (urgency(worst) > urgency(top) ? worst : top), null);
       // A status section counts the agents in its state, helpers included, folded or not, so

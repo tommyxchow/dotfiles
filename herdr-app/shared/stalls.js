@@ -101,6 +101,16 @@ export function partOf(draw, name, work) {
   }
 }
 
+// The same for a draw too long to run part by part: each name it's told is what was done since the last one.
+export function laps(draw) {
+  let from = Date.now();
+  return (name) => {
+    const now = Date.now();
+    tallied(`${name}, in ${draw}`, "", now - from);
+    from = now;
+  };
+}
+
 // Runs a job that comes again and again, and gives what it gives. One within another counts as the outer one.
 export function job(name, work) {
   const from = Date.now();

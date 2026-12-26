@@ -444,7 +444,7 @@ export class Sections {
       .hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => {
         localStorage.setItem(key, localStorage.getItem(key) === allOf(section) ? "" : allOf(section));
-        cx.notify();
+        asksFor("all of a section", cx);
       })
       .child(says);
   }
@@ -906,7 +906,7 @@ export class Sections {
     this.form = this.gives()?.form ?? null;
     if (opens) this.sky = this.skyNow(); // With them, and not once the list has held still.
     this.motion.fold(HILLS, opens, cx);
-    cx.notify();
+    asksFor("the hills folded", cx);
   }
   // A heading that folds its rows.
   section(t, id, any, count, rows) {
@@ -916,7 +916,7 @@ export class Sections {
     const press = (cx) => {
       localStorage.setItem(key, String(!folded));
       t.motion.fold(`rows-${id}`, folded, cx);
-      cx.notify();
+      asksFor("a section folded", cx);
     };
     // Folded from over the list, its heading stays where it was pressed, with what's under the section right below it.
     // Drawn between two draws too, so what it says is settled here: its rows can all have gone since.
@@ -1140,7 +1140,7 @@ export class Sections {
               localStorage.setItem(`${id}.folded`, "false");
               t.motion.fold(`rows-${id}`, true, cx);
               this.reveal = id;
-              cx.notify();
+              asksFor("a section folded", cx);
             },
             "-kept",
             true,
@@ -1282,7 +1282,7 @@ export class Sections {
       }
       const start = this.spots().find((spot) => spot.id === want)?.at;
       if (start < scroll.offset().y + TOP) this.top.goes(start, cx);
-      else cx.notify();
+      else asksFor("the list at a section", cx);
     };
     cx.timer.after(50, follow);
   }

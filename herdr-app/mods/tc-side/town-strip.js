@@ -30,6 +30,7 @@ import { called } from "./shared/hq.js";
 import { airOf, beatOf, figure, poseOf, sizeOf, wideOf } from "./town-crew.js";
 import { STEP, TownMoves, paceAt } from "./town-moves.js";
 import { HQ_WEARS } from "./shared/worn.js";
+import { asksFor } from "./shared/stalls.js";
 import { SEA, groundAt } from "./town-bay.js";
 import { clearOf, placed, slot, starSlots } from "./town-alive.js";
 import { Roam, landIn, spotsIn } from "./town-roam.js";
@@ -146,7 +147,7 @@ const skiesOf = ({ sky: { was, next, part }, dark }) =>
     ...(part ? [[skyFile(next, dark), part]] : []),
   ]);
 
-const redraw = (cx) => cx.notify(); // One for all, so whoever waits for the hills is told once.
+const redraw = (cx) => asksFor("the hills' pictures", cx); // One for all, so whoever waits for the hills is told once.
 const AWAY_MS = 5 * 60_000, // Gone for less than this, you missed nothing, and this long after you're back it's no longer said.
   RESTS_MS = 27 * 60_000, // Between two that can wait,
   SOON_MS = 60_000, // and before one that can't, or several who need you would talk your ear off.
@@ -330,22 +331,22 @@ export class TownStrip {
     this.lastAt = now;
     this.keep(now, said.add(next.key));
     this.bubble = { ...next, at: now, up: false };
-    cx.notify();
+    asksFor("what an animal on the hills says", cx);
     cx.timer.after(NEXT, (cx) => {
       if (this.bubble?.key !== next.key) return;
       this.bubble.up = true;
-      cx.notify();
+      asksFor("what an animal on the hills says", cx);
     });
   }
   hush(cx, now) {
     const { key } = this.bubble;
     this.bubble.up = false;
     this.quietTill = now + SETTLES_MS;
-    cx.notify();
+    asksFor("what an animal on the hills says", cx);
     cx.timer.after(200, (cx) => {
       if (this.bubble?.key !== key || this.bubble.up) return;
       this.bubble = null;
-      cx.notify();
+      asksFor("what an animal on the hills says", cx);
     });
   }
   said(now) {
@@ -368,7 +369,7 @@ export class TownStrip {
     const goesOn = (cx) => {
       if (!this.how) return;
       this.litAt = now;
-      if (this.shown?.its !== scene({ ...this.how, now }, cx, redraw)) cx.notify();
+      if (this.shown?.its !== scene({ ...this.how, now }, cx, redraw)) asksFor("the light on the hills", cx);
     };
     if (scene({ ...this.how, now }, cx, goesOn)) goesOn(cx);
   }
@@ -382,7 +383,7 @@ export class TownStrip {
     if (roam.goes && (isTyping() || told(FULL))) {
       roam.lands();
       this.moves.draws("crew", cx);
-      cx.notify();
+      asksFor("an animal that walked on the hills", cx);
       return;
     }
     if (!this.mayIdle()) return;
@@ -402,7 +403,7 @@ export class TownStrip {
           const isThere = roam.step(ms);
           this.moves.draws("crew", cx);
           // What lives on its own there is to stay clear of where it stands now (`liesOver`), which only the sidebar's own draw does.
-          if (isThere) cx.notify();
+          if (isThere) asksFor("an animal that walked on the hills", cx);
           else if (this.over) this.drawPeople(cx);
           if (roam.goes) next(cx);
         });
@@ -598,11 +599,11 @@ export class TownStrip {
     cx.timer.after(NEXT, (cx) => {
       if (!isMine()) return;
       this.isIn = true;
-      cx.notify();
+      asksFor("the hills coming in", cx);
       cx.timer.after(COMES.duration + NEXT, (cx) => {
         if (!isMine()) return;
         this.under = null;
-        cx.notify();
+        asksFor("the hills coming in", cx);
       });
     });
   }

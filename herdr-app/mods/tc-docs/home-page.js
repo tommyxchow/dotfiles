@@ -71,7 +71,7 @@ import { scrollAnchor } from "./shared/page.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, goesFree, standsAt } from "./shared/stays-down.js";
 import { pretty } from "./shared/pretty.js";
-import { asksFor } from "./shared/stalls.js";
+import { asksFor, laps, partOf } from "./shared/stalls.js";
 
 export const HOME = "home",
   AGENTS = "agents";
@@ -511,7 +511,7 @@ export class HomePage {
     // One that's old from being away has its turn however late, as its view draws again anyway, and would draw what was true before.
     if (!this.round.has(id, view.motion) && !(this.views.isOld(id) && this.round.skips !== id))
       return this.asItWas(t, view, part, id);
-    const el = this.drawn(t, view, part, cx, id);
+    const el = partOf("tc-docs", `Home's ${id}`, () => this.drawn(t, view, part, cx, id));
     this.had.set(id, {
       any: Boolean(el),
       knew: !isLate(part.name) || this.skeleton.knows(part.name, view.log.ready),
@@ -772,6 +772,7 @@ export class HomePage {
     { width, height, top, motion, docs, show, actionOn, follow, menu, cheer, looking = false, anchor = null },
     cx,
   ) {
+    const lap = laps("tc-docs");
     if (window()?.visible) this.look();
     this.staleDrawn = this.isStale();
     this.minute = Math.floor(Date.now() / 60_000);
@@ -793,6 +794,7 @@ export class HomePage {
       this.pictures.want([]);
     }
     this.looks.cx = cx;
+    lap("getting ready");
     const work = this.fresh(WORK, now),
       kept = work && !work.stale ? this.heldRows.asks : null,
       beside = new Set(sidebarOpen() ? (kept ?? work)?.listed : []),
@@ -807,14 +809,17 @@ export class HomePage {
       unowned = unlisted(kept?.loose ?? work?.loose ?? []),
       log = logHere(this.log, loose),
       needs = this.fresh(NEEDS, now);
+    lap("who works and what needs you");
     // Home's line has no number, since agents, work and docs would be counted together.
     const none =
         unplaced(id === HOME ? crew.busy : crew.all, projectOf).filter((agent) => !isStuck(agent)).length +
         unplaced(unowned, workIn).length,
       anyNone = none > 0 || (id === HOME && Boolean(only()) && scoped.none),
       what = id === HOME ? "what has no project" : loose ? `the ${withNone(none)}` : withNone(none);
+    lap("what has no project");
     const told = withoutCards(log.asks, needs, isShown);
     this.requests = told.requests; // As they are now, whatever is held under the pointer.
+    lap("your requests");
     const view = {
       at,
       motion,
@@ -881,13 +886,15 @@ export class HomePage {
         this.onPage(() => {});
       },
     };
+    lap("what its sections go by");
     const said = headlineOf(view.needs);
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) this.forgetLeaving(motion);
     // In the room over the headline, which a short page doesn't have. A view of its own, since what turns there would redraw the page.
     const marching = id === HOME && top >= HIGH ? this.parade.look(this.log, cx, this.atTop(looking), now) : null;
     this.parade.across(marching, width, cx);
-    return div()
+    lap("the animals over it");
+    const el = div()
       .relative()
       .size_full()
       .text_size(TEXT)
@@ -972,5 +979,7 @@ export class HomePage {
           div().absolute().inset_0(),
         ),
       );
+    lap("its sections");
+    return el;
   }
 }
