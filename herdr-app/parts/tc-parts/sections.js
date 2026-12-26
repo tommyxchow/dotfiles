@@ -85,7 +85,7 @@ import { BUBBLE, WORDS, commentBox, commentRow, removedWords } from "./shared/co
 import { answersStory, choiceRow } from "./shared/decided-view.js";
 import { bothButton, heldTip } from "./shared/deliver.js";
 import { dialog, ringed } from "./shared/dialog.js";
-import { field } from "./shared/field.js";
+import { field, fieldDoor } from "./shared/field.js";
 import { FoldField } from "./shared/fold-field.js";
 import { figures, lineCounts } from "./shared/figures.js";
 import { bead, shine } from "./shared/finish.js";
@@ -560,6 +560,11 @@ const FLOATS = {
           ["Has the keyboard", el("f3", box("focus"), true)],
           ["Typed, one found", el("f4", box("typed"), true, { note: "1 of 12", clear: none })],
           ["Long", el("f6", box("long"), false, { clear: none })],
+          [
+            "A door to the search",
+            wide(380, fieldDoor(t, "f11", "Search requests, docs and agents", "Ctrl ⇧ P", none)),
+          ],
+          ["A door, short of room", wide(150, fieldDoor(t, "f12", "Search", "", none))],
           ["For a name", el("f7", box("name"), false, { search: false })],
           ...[
             ["Folded", "f8", "folded", false, ""],

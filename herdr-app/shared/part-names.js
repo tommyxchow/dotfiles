@@ -184,6 +184,7 @@ export const PARTS = {
   },
   "tc-docs": {
     back: "Back",
+    "home-search": "Home: search",
     "pick-*-doc": "Home: open the doc of what you picked",
     "pick-*": "Home: change what you picked",
     "picks-on": "Home: what you picked that's being worked on",
@@ -533,6 +534,7 @@ export const PARTS = {
   "tc-pane": {
     back: "Back",
     forward: "Forward",
+    "home-search": "Home: search",
     "pane-head-*": "The bar over a terminal",
     "ph-r-*": "Split right",
     "ph-d-*": "Split down",

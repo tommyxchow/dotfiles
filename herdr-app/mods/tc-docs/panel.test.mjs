@@ -4326,6 +4326,29 @@ test("the row over a page draws while the docs it closed together aren't read ye
   assert.ok(find(draw([{ key: "a", title: "Nav", left: null }]), "bring-back"));
 });
 
+test("Home's row has the search in its middle, a door to the one over the window, and in a narrow pane its icon", async () => {
+  const { PageBar } = await loadMod("../shared/page-bar.js"),
+    { SEARCH } = await loadMod("../shared/search.js");
+  host.reset({ keys: [{ section: "global", keys: "ctrl-shift-p", action: "mod.open:tc-search" }] });
+  const cx = context(),
+    row = new PageBar(cx),
+    at = (width, page = "home") => {
+      row.width = width;
+      return find(row.draw(row.motion.on(theme(), cx), { pane: "p1", tab: "t1" }, { page }, cx), "home-search");
+    };
+  assert.match(text(at(1200)), /^Search requests, docs and agents/);
+  assert.equal(text(at(700)), "Search requests, docs and agents", "without its keys");
+  assert.equal(text(at(570)), "Search requests, docs and agents");
+  assert.match(at(570).tip, /^Search or run/);
+  assert.equal(text(at(500)), "");
+  for (const width of [1200, 500]) {
+    host.ran = [];
+    at(width).handlers.on_click({}, cx);
+    assert.deepEqual(host.ran, [[SEARCH.name, SEARCH.args]]);
+  }
+  for (const page of ["agents", "docs", "activity"]) assert.equal(at(1200, page), null, page);
+});
+
 // What a doc's tab has to press at its end, from the left.
 const tabEnds = (el, key) =>
   [
