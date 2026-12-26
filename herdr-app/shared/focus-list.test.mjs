@@ -593,6 +593,43 @@ test("a list written as a table has the path of its first cell and the why of an
   );
 });
 
+test("a table's paths need no backticks, however they're written", () => {
+  const files = ["app/(auth)/page.tsx", "app/[id]/page.tsx", "src/a.ts", "src/b.ts", "Makefile"].map((path) => ({
+      path,
+    })),
+    read = (cell) => {
+      const { items, unmatched } = listIn(`${TITLED}| File | Why |\n|-|-|\n| ${cell} | the core |`, files);
+      return [items.map(({ file, why }) => [file.path, why]), unmatched];
+    };
+  for (const [cell, ...paths] of [
+    ["app/(auth)/page.tsx", "app/(auth)/page.tsx"],
+    ["app/[id]/page.tsx", "app/[id]/page.tsx"],
+    ["[app/[id]/page.tsx](https://github.com/o/r/blob/x/app/[id]/page.tsx)", "app/[id]/page.tsx"],
+    ["**src/a.ts**", "src/a.ts"],
+    ["Makefile", "Makefile"],
+    ["src/a.ts, src/b.ts", "src/a.ts", "src/b.ts"],
+    ["`src/a.ts` and `src/b.ts`", "src/a.ts", "src/b.ts"],
+  ])
+    assert.deepEqual(read(cell), [paths.map((path) => [path, "the core"]), 0], cell);
+  for (const cell of ["src/(gone)/x.ts", "src/gone.ts"]) assert.deepEqual(read(cell), [[], 1], cell);
+});
+
+test("a description is gone through once, however often its list is asked for", () => {
+  const files = [{ path: "src/a.js" }];
+  let reads = 0;
+  const found = new Proxy(files, {
+    get(all, key) {
+      if (key === "filter") reads++;
+      return all[key];
+    },
+  });
+  const text = `Words.\n\n${TITLED}- \`src/a.js\` why`;
+  listIn(text, found);
+  withoutList(text, found);
+  listIn(text, found);
+  assert.equal(reads, 1);
+});
+
 test("a table's title may be the name of its first column, and what comes after the table isn't in it", () => {
   const table = "| Read these first | Why |\n|---|---|\n| `src/a.js` | the core |\n",
     after = "\nCan be skipped: `src/b.js`.\n\n## Testing\n| `src/b.js` | by hand |";

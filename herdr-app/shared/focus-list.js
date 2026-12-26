@@ -218,9 +218,18 @@ export function withoutList(description, files) {
   return [...lines.slice(0, list.from), ...lines.slice(list.to)].join("\n");
 }
 const ALSO_MOST = 7;
+// A page asks for the same one several times, and a long one takes a while to go through.
+const scanned = new WeakMap();
 function scan(description, files) {
   if (typeof description !== "string") return null;
-  const find = finder(files ?? []),
+  if (!files) return scanNow(description, []);
+  if (!scanned.has(files)) scanned.set(files, new Map());
+  const known = scanned.get(files);
+  if (!known.has(description)) known.set(description, scanNow(description, files));
+  return known.get(description);
+}
+function scanNow(description, files) {
+  const find = finder(files),
     items = [],
     taken = new Map(),
     handled = new Set();

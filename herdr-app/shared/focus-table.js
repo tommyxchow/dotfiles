@@ -5,12 +5,18 @@ const PATHS = /^(?:files?|paths?|where|read these first)\b/i,
   WHYS = /\b(?:why|reasons?|because|notes?)\b/i;
 // The line under a table's head, like "|---|:-:|". It's one only with both marks in it.
 const isUnderHead = (line) => /^[\s|:-]+$/.test(line) && line.includes("|") && line.includes("-");
-// A path that stands alone in its cell, with no backticks or as a link's words. A stranger wrote it, so nothing here tries a letter twice.
-const ALONE = /^\[?([^\s`|[\]()<>*]+)(?:\]\([^\s()]*\))?$/;
-const aloneIn = (cell) => {
-  const name = ALONE.exec(cell)?.[1];
-  return name && /[./]/.test(name) ? name : null;
-};
+// One or more paths that stand alone in a cell, without backticks: bold, or as a link's words, or neither. A stranger wrote it, so
+// nothing here tries a letter twice.
+const BOLD = /^(\*\*|__)(.+)\1$/;
+const isPath = (word) => /^[^\s`|<>*]+$/.test(word) && /[./]/.test(word);
+function pathsIn(cell, isNamed) {
+  const inside = BOLD.exec(cell)?.[2] ?? cell,
+    ends = inside.indexOf("]("),
+    words = inside.startsWith("[") && ends > 0 && inside.endsWith(")") ? inside.slice(1, ends) : inside,
+    all = words.split(",").map((word) => word.trim());
+  // In the paths' own column one word is a name as well, like Makefile.
+  return all.every(isPath) || (isNamed && /^[\w.-]+$/.test(words)) ? all : null;
+}
 const hasWords = (cell) => /\p{L}/u.test(cell);
 
 // A bar with a backslash before it is one of the cell's own words.
@@ -21,10 +27,10 @@ function cellsOf(line) {
   return cells.map((cell) => cell.replaceAll("\0", "|").trim());
 }
 
-const codeIn = (cell) => {
-  const alone = aloneIn(cell);
-  return alone ? `\`${alone}\`` : cell;
-};
+const codeIn = (cell, isNamed) =>
+  pathsIn(cell, isNamed)
+    ?.map((path) => `\`${path}\``)
+    .join(", ") ?? cell;
 
 function rowIn(line, { path, why }) {
   const cells = cellsOf(line);
@@ -35,11 +41,11 @@ function rowIn(line, { path, why }) {
         ? path
         : Math.max(
             0,
-            cells.findIndex((cell) => cell.includes("`") || aloneIn(cell)),
+            cells.findIndex((cell) => cell.includes("`") || pathsIn(cell, false)),
           ),
     others = cells.filter((cell, i) => i !== at && hasWords(cell)),
     says = why >= 0 ? cells[why] : others.at(-1);
-  return `- ${codeIn(cells[at] ?? "")}: ${says ?? ""}`;
+  return `- ${codeIn(cells[at] ?? "", path >= 0)}: ${says ?? ""}`;
 }
 
 // The same lines, with those of each table as a list's.

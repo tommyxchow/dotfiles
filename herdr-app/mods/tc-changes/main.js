@@ -351,9 +351,9 @@ import { isWide, setWide, widens, widthRow } from "./shared/width-switch.js";
 import { Motion, foldArrow, gapArrow, lights, swap } from "./shared/motion.js";
 import { forChat } from "./shared/for-chat.js";
 import { offersCopy } from "./shared/open-menu.js";
-import { linesNow } from "./line-now.js";
+import { carryMarks, isOld, keptText, lineMover, linesNow, moverIn, readsLike, textOf } from "./line-now.js";
 import { pullBase } from "./pull.js";
-import { pullOf } from "./shared/pull-address.js";
+import { pullOf, samePull } from "./shared/pull-address.js";
 import { reviewMessage } from "./review-message.js";
 import {
   BUBBLE,
@@ -779,6 +779,7 @@ const canShow = ({ compare = null, commit = null, pull = null }) =>
   (compare === "commit" && /^[0-9a-f]{7,64}$/.test(commit ?? "")) ||
   (compare === "pull" && pullOf(pull) !== null);
 const COMPARE_TIPS = { unpushed: "Commits that aren't on GitHub yet" };
+const withDraft = (list, id, draft) => [...list.filter((d) => d.id !== id), ...(draft ? [draft] : [])];
 const staysOn = ({ cwd, on, target = undefined }) => ({ folder: cwd, on, target });
 // The file and line a press asked for, as the next load opens it, or null.
 const wantedBy = (from) => (from?.path ? { path: from.path, line: from.line ?? null, revealed: true } : null);
@@ -931,6 +932,7 @@ export default class Changes extends View {
     this.sel = null;
     this.draft = "";
     this.base = null;
+    this.oldAt = ""; // The commit it starts from, by a name that stays that one's.
     // The id of the pending comment open in the box for editing, and the selection and draft the box
     // held before, which come back once the edit is saved or cancelled.
     this.editing = null;
@@ -1008,6 +1010,14 @@ export default class Changes extends View {
     // Each comment's marks as this panel last placed or saw them, by id. Stored marks that differ
     // were moved by another panel on the same list, against a diff this panel never drew.
     this.placedMarks = new Map();
+    this.unkept = []; // Drafts that couldn't be written, as { key, id, draft }.
+    this.viewedTo = null; // The commit the diff on screen ends at, which its lines count in. Null is the files as they are.
+    this.viewedText = null; // The words of the open file, where those are the files as they are and the panel read them.
+    // Where each comment is on the diff on screen, as { marks, lines }, by its id. One written on a commit's lines keeps those numbers
+    // for good, and each copy finds it from them, since another copy can show another commit.
+    this.places = new Map();
+    this.sought = new Set(); // Those looked for since, and not found.
+    this.moves = null; // Where lines counted in another commit went, for that diff (movesTo).
     this.pullAt = undefined; // The pull request `root` was read for.
     // Comments removed here that Undo can still bring back, oldest first, as { c, before, key, from }:
     // `before` is the ids of the comments ahead of it, which place it again whatever else was removed
@@ -1037,6 +1047,9 @@ export default class Changes extends View {
         path: this.open,
         revealed: this.revealed.has(this.open),
         gaps: this.gaps,
+        lent: this.lent ? this.options : null,
+        staysOn: this.staysOn,
+        viewedTo: this.viewedTo,
         lines: this.linesOf(this.sel),
         editing: this.editing,
         stash: this.stash && { lines: this.linesOf(this.stash.sel), draft: this.stash.draft },
@@ -1454,7 +1467,7 @@ export default class Changes extends View {
   }
   pullOf() {
     const { compare, pull } = this.options;
-    return (compare === "pull" && pull) || undefined;
+    return (compare === "pull" && pull && samePull(pull)) || undefined;
   }
 
   sessions() {
@@ -1498,7 +1511,9 @@ export default class Changes extends View {
   // The ones to show. One you sent looks gone from the press, and it's kept, with `goes` saying what went and when, until it has
   // arrived. A copy that opens meanwhile goes by that too, and shows it again once nobody waits on that send any more.
   shownComments(root = this.root, on = this.on) {
-    return this.pending(root, on).filter((c) => c.id === this.editing || !this.onWay(c, root, on));
+    return this.pending(root, on)
+      .filter((c) => c.id === this.editing || !this.onWay(c, root, on))
+      .map((c) => this.hereOf(c) ?? c);
   }
   onWay(c, root = this.root, on = this.on) {
     return c.goes?.text === c.text && this.isSending(this.commentsKey(root, on));
@@ -1559,20 +1574,37 @@ export default class Changes extends View {
     if (!sel) return null;
     const { marks, side } = sel.whole ?? { marks: new Set(this.rowsIn(sel).map(mark)), side: sel.side };
     const rows = this.rows.filter((row) => row.number !== undefined && marks.has(mark(row)));
-    return { marks: rows.map(mark), quote: quoteRows(rows), side, up: sel.a > sel.b };
+    return {
+      ...{ marks: rows.map(mark), quote: quoteRows(rows), side, up: sel.a > sel.b, on: sel.whole?.on },
+      isNear: sel.whole?.isNear,
+      lines: rows.length ? lineLabel(rows, sideOf(sel)) : "",
+    };
   }
   // The selection, and one set aside for an edit, on the same lines once the agent saves the file, so the box stays open and
-  // a drag goes on. `held` are their quotedLines from `before`. A line that was rewritten keeps its place, as a comment does.
+  // a drag goes on. `held` are their quotedLines from `before`. A line that was rewritten keeps its place, as a comment does. Lines of
+  // a commit stay what the words are on (`on`) whatever is shown next, and where they aren't in that the box only stands near (`isNear`).
   followSelection(held, before) {
     const after = lineView(this.diffLines, this.viewLines),
       beforeView = before.view();
     const find = (lines) => {
       if (!lines) return null;
-      const { marks } = followMarks(lines.marks, lines.quote, after, beforeView, before.base === this.diffBase),
-        whole = { marks: new Set(marks), side: lines.side };
+      const was = lines.on ?? this.countedIn(before, before.path, lines),
+        isHere = this.countsHere(was),
+        direct = this.exactly(was, after, isHere && lines.on),
+        exact =
+          !direct?.found && lines.on && !lines.isNear
+            ? this.exactly(this.countedIn(before, before.path, lines), after)
+            : direct,
+        { marks } = exact?.found
+          ? exact
+          : followMarks(lines.marks, lines.quote, after, beforeView, before.base === this.diffBase),
+        on = (isHere && !lines.on) || (exact?.found && this.isHeldHere(was)) ? undefined : was,
+        whole = { marks: new Set(marks), side: lines.side, on, isNear: Boolean(on) && !exact?.found };
       // Put back as it was, a line is between the changes now, where a fold would hide it and the box with it.
       let found = this.selectionOn(whole);
       if (!found && this.openGapAt(marks[0])) found = this.selectionOn(whole);
+      // Its box may have the keyboard, and a box that's gone takes no letters.
+      if (!found && on) found = this.selectionOn({ ...whole, marks: this.markBy(marks[0]), isNear: true });
       // A drag upward goes on from its lower end, and picks its lines anew.
       return (
         found && { ...found, ...(lines.up && { a: found.b, b: found.a }), ...(this.dragging && { whole: undefined }) }
@@ -1581,6 +1613,26 @@ export default class Changes extends View {
     // One after the other, since a gap opened for the second renumbers the first.
     if (this.stash) this.stash.sel = find(held[1]);
     this.sel = find(held[0]);
+  }
+
+  // Where lines counted in `was` are now, for sure, or not found or null. `byWords` takes the ones that read the same instead of null.
+  exactly(was, after, byWords = false) {
+    if (!this.countsHere(was)) return this.carried(was, after);
+    return this.movedHere(was, after) ?? (byWords ? followMarks(was.marks, was.quote, after) : null);
+  }
+  // Whether what's on lines `was` names, found on screen, goes by what's on screen from there on: it does unless they're a commit's,
+  // or taken out of another one, which say where they are for good.
+  isHeldHere(was) {
+    return this.countsHere(was) || (!was.at && !isOld(was.marks));
+  }
+
+  // The marks of the row nearest one that isn't there.
+  markBy(gone) {
+    const far = (row) => Math.abs(row.number - Number(gone.slice(1))),
+      near = this.rows
+        .filter((row) => row.number !== undefined)
+        .reduce((best, row) => (best && far(best) <= far(row) ? best : row), null);
+    return new Set(near ? [mark(near)] : []);
   }
 
   // Switches between one column and side by side, with the selection, and one set aside for an edit, still on
@@ -1996,8 +2048,9 @@ export default class Changes extends View {
   }
 
   // The panel was reloaded while one of its boxes was typed in, so it goes back to that session and file.
-  comeBack({ pinned, lastFocus, path, revealed, gaps }) {
-    Object.assign(this, { pinned, lastFocus });
+  comeBack({ pinned, lastFocus, path, revealed, gaps, lent, staysOn }) {
+    Object.assign(this, { pinned, lastFocus, staysOn });
+    if (lent) this.borrow(lent);
     this.setView("list"); // The only view with a box.
     if (path) this.wantOpen = { path, revealed, gaps };
   }
@@ -2013,7 +2066,7 @@ export default class Changes extends View {
       return;
     }
     if (typed.to || (this.loading && !keeps.overdue(typed))) return;
-    const { box, path, lines, editing, stash, query, findAt, root, machine, pullAt, typedId, on } = typed.was;
+    const { box, path, lines, editing, stash, query, findAt, root, machine, pullAt, typedId, on, viewedTo } = typed.was;
     // Another checkout was gone to while it loaded, so the words wait in theirs, as `keepTyped` leaves them.
     if (root !== this.root || machine !== this.on || pullAt !== this.pullAt) {
       const words = box === "comment" ? typed.input.value() : typed.was.draft,
@@ -2026,14 +2079,8 @@ export default class Changes extends View {
           machine,
         );
       const rest = [stash?.draft, edits ? "" : words].filter((part) => part?.trim()).join("\n\n"),
-        others = this.drafts(root, machine, pullAt).filter((d) => d.id !== typedId);
-      if (root)
-        this.setDrafts(
-          rest ? [...others, { id: typedId ?? commentId(), words: rest, on, edit: null }] : others,
-          root,
-          machine,
-          pullAt,
-        );
+        id = typedId ?? commentId();
+      if (root) this.setDraftOf(id, rest ? { id, words: rest, on, edit: null } : null, root, machine, pullAt);
       keeps.give(typed);
       cx.notify();
       return;
@@ -2044,7 +2091,9 @@ export default class Changes extends View {
       edits = editing && this.pending().some((c) => c.id === editing);
     let words = box === "comment" ? typed.input.value() : typed.was.draft;
     if (edits) this.editing = editing;
-    if (edits && here) this.stash = { sel: this.selectionOn(stash?.lines), draft: stash?.draft ?? "" };
+    // The lines may count in another commit by now. `on` are the ones the new comment is on.
+    const lineOf = (kept) => (viewedTo === this.viewedTo ? this.selectionOn(kept) : on && this.selectionFor(on));
+    if (edits && here) this.stash = { sel: lineOf(stash?.lines), draft: stash?.draft ?? "" };
     else {
       // With its file gone, an edit goes on its comment. With the comment gone too, its words wait with those set aside.
       if (edits) {
@@ -2059,7 +2108,7 @@ export default class Changes extends View {
           typed.input.set_selected_range({ start: words.length, end: words.length });
         }
       }
-      this.sel = here ? this.selectionOn(editing ? stash?.lines : lines) : null;
+      this.sel = here ? lineOf(editing ? stash?.lines : lines) : null;
     }
     this.setDraft(words);
     if (box === "filter")
@@ -2112,10 +2161,31 @@ export default class Changes extends View {
   // The drafts of a checkout, { id, words, on, edit }, one for each panel something is typed in. They're in Herdr's shared state,
   // so they outlast a reload and a closed tab.
   drafts(root = this.root, on = this.on, pull = this.pullAt) {
-    return shared(this.draftsKey(root, on, pull)) ?? [];
+    const key = this.draftsKey(root, on, pull);
+    return this.unkept.reduce(
+      (list, one) => (one.key === key ? withDraft(list, one.id, one.draft) : list),
+      shared(key) ?? [],
+    );
   }
-  setDrafts(list, root = this.root, on = this.on, pull = this.pullAt) {
-    setShared(this.draftsKey(root, on, pull), list.length ? list : null);
+  // Keeps one, or drops it with null. What can't be written now is still the draft here, and each tick tries again.
+  setDraftOf(id, draft, root = this.root, on = this.on, pull = this.pullAt) {
+    const key = this.draftsKey(root, on, pull);
+    this.unkept = [...this.unkept.filter((one) => one.key !== key || one.id !== id), { key, id, draft }];
+    this.keepAgain();
+  }
+  keepAgain() {
+    this.unkept = this.unkept.filter(({ key, id, draft }) => {
+      const list = shared(key) ?? [];
+      if (!draft && !list.some((d) => d.id === id)) return false;
+      try {
+        const next = withDraft(list, id, draft);
+        setShared(key, next.length ? next : null);
+        return false;
+      } catch (e) {
+        console.log(`tc-changes: couldn't keep what's typed yet: ${e?.message ?? e}`);
+        return true;
+      }
+    });
   }
   // A pull request's are its own, since the same words can stand on another line in the next one.
   /** @returns {`comments:${string}`} */
@@ -2138,16 +2208,26 @@ export default class Changes extends View {
   // The picked lines of the open file as a draft keeps them, or null.
   draftLines(sel) {
     const lines = sel?.path === this.open ? this.quotedLines(sel) : null;
-    return lines?.marks.length ? { path: sel.path, ...lines } : null;
+    if (!lines?.marks.length) return null;
+    if (lines.on) return lines.on;
+    return this.countedIn({ to: this.viewedTo, base: this.diffBase, text: this.viewedText }, sel.path, lines);
+  }
+  // Lines with what they're numbered in: the commit `to`, or the file as it is, whose words are `text`, and for lines taken out the file at `base`.
+  countedIn({ to, base, text }, path, { marks, quote, side, up, lines }) {
+    const its = isOld(marks) ? { from: base } : !to && text ? { textId: keptText(text) } : null;
+    return { path, at: to, marks, quote, side, up, lines, ...its };
+  }
+  // Whether that's what is on screen now, so their numbers name the same lines.
+  countsHere({ at = null, from = undefined, marks }) {
+    return isOld(marks) && from !== undefined ? from === this.diffBase : at === this.viewedTo;
   }
   // Every mod draws again when shared state changes, so it's kept once the typing has rested for `rested` ms.
   keepDraft(rested = 0) {
     if (!this.root || !this.typedAt || Date.now() - this.typedAt < rested) return;
     this.typedAt = 0;
     const typed = this.typedNow(),
-      list = this.drafts(),
-      others = list.filter((d) => d.id !== this.typedId);
-    if (typed || others.length < list.length) this.setDrafts(typed ? [...others, typed] : others);
+      { typedId } = this;
+    if (typedId) this.setDraftOf(typedId, typed);
     if (typed) Object.assign(this, { kept: typed, mine: true });
     else Object.assign(this, { typedId: null, wordsOn: null, comesBack: false, kept: null, mine: false });
   }
@@ -2159,6 +2239,7 @@ export default class Changes extends View {
   // by what's kept (`kept`, as this copy last wrote or took it). One that came back (`restored`) has no such copy yet, so its
   // lines are kept from here too. Says whether this one took something new.
   followDraft() {
+    if (this.unkept.length) this.keepAgain();
     this.keepDraft(DRAFT_RESTS);
     if (!this.root || this.typedAt || !this.kept) return false;
     const kept = this.drafts().find((d) => d.id === this.typedId);
@@ -2173,7 +2254,14 @@ export default class Changes extends View {
     }
     // On other lines now: picked, or moved by a save.
     const { mine } = this,
-      on = (mine || this.restored) && !this.dragging && this.draftLines(this.editing ? this.stash?.sel : this.sel);
+      { on: was } = this.kept,
+      // Shown in another commit, it has other numbers, which is no news to the copy it's typed in.
+      isTheirs = !mine && was?.at !== undefined && was.at !== this.viewedTo,
+      on =
+        (mine || this.restored) &&
+        !isTheirs &&
+        !this.dragging &&
+        this.draftLines(this.editing ? this.stash?.sel : this.sel);
     if (on && this.kept.words.trim() && JSON.stringify(on) !== JSON.stringify(this.kept.on)) {
       this.settleDraft();
       this.mine = mine;
@@ -2194,7 +2282,9 @@ export default class Changes extends View {
     }
   }
   takeDraft(kept) {
-    const { id = null, words = "", on = null, edit = null } = kept ?? {};
+    const { id = null, words = "", on = null, edit = null } = kept ?? {},
+      // Only its words are news, so its box stays where it is.
+      stays = on && !edit && !this.editing && this.sel && JSON.stringify(on) === JSON.stringify(this.wordsOn);
     // With its comment sent or removed meanwhile, an edit's words wait with the new ones. One its comment says already is done.
     const there = this.pending().find((c) => c.id === edit?.id),
       edits = there && this.rewords(edit);
@@ -2205,8 +2295,8 @@ export default class Changes extends View {
       editedWas: there?.text,
       typedId: id,
       wordsOn: on,
-      comesBack: Boolean(on),
-      sel: null,
+      comesBack: Boolean(on) && !stays,
+      sel: stays ? this.sel : null,
       editing: edits ? edit.id : null,
       stash: edits ? { sel: null, draft: words } : null,
     });
@@ -2219,14 +2309,20 @@ export default class Changes extends View {
   placeDraft() {
     const on = this.wordsOn;
     if (!this.comesBack || !this.rows.length || this.commentFile(on) !== this.open) return;
-    const { marks, lines } = followMarks(on.marks, on.quote, lineView(this.diffLines, this.viewLines)),
-      found = marks.filter((_, i) => lines[i]);
-    const put = () => this.selectionOn({ marks: new Set(found), side: on.side });
-    let sel = put();
-    if (!sel && this.openGapAt(found[0])) sel = put();
+    const sel = this.selectionFor(on);
     if (sel) this.comesBack = false;
     if (this.editing) this.stash.sel ??= sel;
     else this.sel ??= sel;
+  }
+
+  // The lines a draft was on, in the diff that's shown now, or null with none of them there.
+  selectionFor(on) {
+    const after = lineView(this.diffLines, this.viewLines),
+      was = on.at === undefined ? { ...on, at: this.viewedTo } : on, // One kept by an older build doesn't say.
+      { marks, lines } = this.exactly(was, after, true),
+      found = marks.filter((_, i) => lines[i]),
+      put = () => this.selectionOn({ marks: new Set(found), side: on.side, on: this.isHeldHere(was) ? undefined : on });
+    return put() ?? (this.openGapAt(found[0]) ? put() : null);
   }
 
   // A set-aside selection is row indices, so it goes wherever the live one does when the rows
@@ -2273,16 +2369,21 @@ export default class Changes extends View {
       text = this.draft.trim();
     if (!rows.length || !text || !this.root) return null;
     const id = commentId(),
-      marks = rows.map(mark);
+      own = this.sel.whole?.on,
+      { at, from, textId, quote, marks, lines, path } = own ?? this.draftLines(this.sel);
     this.placedMarks.set(id, marks.join(","));
+    if (own && !this.sel.whole.isNear)
+      this.places.set(id, { marks: rows.map(mark), lines: lineLabel(rows, sideOf(this.sel)) });
     return {
       id,
-      path: this.sel.path,
+      path,
       side: sideOf(this.sel),
-      lines: lineLabel(rows, sideOf(this.sel)),
+      lines,
       ...(this.pullAt && { pull: this.pullAt }), // Its lines are looked for there only.
-      ...(this.base?.to && { at: this.base.to }), // The commit those are counted in, or none for the file as it is.
-      quote: quoteRows(rows),
+      ...(at && { at }), // The commit those are counted in, or none for the file as it is.
+      ...(from !== undefined && { from }),
+      ...(textId && { textId }),
+      quote,
       marks,
       text,
     };
@@ -2364,7 +2465,8 @@ export default class Changes extends View {
 
   jumpToMark() {
     if (!this.jump) return;
-    const target = this.pending().find((c) => c.id === this.jump)?.marks[0];
+    const c = this.pending().find((c) => c.id === this.jump),
+      target = c && this.hereOf(c)?.marks[0];
     let index = target ? this.rows.findIndex((row) => row.number !== undefined && mark(row) === target) : -1;
     // A comment on a shown line whose gap is closed: open that gap first.
     if (index < 0 && this.openGapAt(target))
@@ -2389,7 +2491,9 @@ export default class Changes extends View {
     const due = this.pending().filter((c) => !this.onWay(c)),
       key = this.commentsKey(),
       at = Date.now(),
-      git = this.gitIn();
+      git = this.gitIn(),
+      base = this.oldAt,
+      nameOf = this.namesNow();
     let list = due.filter((c) => c.went !== c.text);
     if (list.length < due.length) {
       this.setPending(this.pending().filter((c) => c.went !== c.text));
@@ -2425,7 +2529,8 @@ export default class Changes extends View {
       this.outgoing.add(key);
       this.noteSend(key, Date.now());
       try {
-        if (list.length) await deliver(target.address, reviewMessage(await linesNow(list, git), root), cx);
+        if (list.length)
+          await deliver(target.address, reviewMessage(await linesNow(list, git, { base, nameOf }), root), cx);
         // Comments added, removed or reworded while the send was out are left as they are. One being reworded now has gone too, unless it says something else once that edit ends.
         const sent = new Map(list.map((c) => [c.id, c.text]));
         this.setPending(
@@ -3476,6 +3581,7 @@ export default class Changes extends View {
         this.branch = branch;
         this.hasHead = hasHead;
         this.base = base;
+        this.oldAt = (base?.sha ?? "").replace(/^HEAD/, commit); // HEAD is another commit after the next one.
         this.files = files;
         told = true;
         this.loose = entries.length;
@@ -3576,8 +3682,13 @@ export default class Changes extends View {
   // The listed file a comment is on: its own path, or once that's gone from the list, the file
   // it was renamed to. The comment itself, and what Send says, keep the path you commented on.
   commentFile(c) {
-    if (this.files.some((f) => f.path === c.path)) return c.path;
-    return this.files.find((f) => f.oldPath === c.path)?.path ?? c.path;
+    return this.namesNow()(c.path);
+  }
+  // Gives the name a file goes by in what's shown now, also once another folder's is.
+  namesNow() {
+    const { files } = this;
+    return (path) =>
+      files.some((f) => f.path === path) ? path : (files.find((f) => f.oldPath === path)?.path ?? path);
   }
 
   // A file's words at the end of what's compared: as it is now, or as it was in the commit that ends it. Null for one that can't be read.
@@ -3628,7 +3739,7 @@ export default class Changes extends View {
     if (!hiddenReason(next)) this.readDiff(next, context, this.options).catch(() => {});
   }
 
-  async load(path, context, cx = null) {
+  async load(path, context, cx = null, isAgain = false) {
     const file = this.files.find((f) => f.path === path),
       root = this.root,
       on = this.on,
@@ -3648,6 +3759,7 @@ export default class Changes extends View {
       return;
     }
     let lines,
+      words = null,
       fileLines = null,
       textLines = null,
       answer = null;
@@ -3672,6 +3784,7 @@ export default class Changes extends View {
         if (this.showsAnswer(answer)) return;
         // Not fileLines, which would add an end gap: only the comment re-find reads these.
         textLines = splitLines(text);
+        words = text;
         lines = [`@@ -0,0 +1,${file.add} @@`, ...textLines.slice(0, LIMITS.maxRows).map((l) => `+${l}`)];
       }
     } else {
@@ -3702,21 +3815,31 @@ export default class Changes extends View {
         !isLink(versions.get(path)) &&
         file.status !== "D" &&
         file.status !== "U" &&
-        !options.wholeFile &&
+        !(options.wholeFile && this.base?.to) &&
         lines.length <= LIMITS.maxRows
       ) {
         const text = await this.textOf(path);
-        if (text !== null && !text.includes("\0")) fileLines = splitLines(text);
+        if (text !== null && !text.includes("\0") && !options.wholeFile) fileLines = splitLines(text);
+        words = text;
       }
     }
     lines = lines.slice(0, LIMITS.maxRows + 1).map(capLine);
     const cut = lines.length > LIMITS.maxRows;
     if (cut) lines.pop();
     const rows = diffRows(lines);
+    // The file was saved since git was asked, as for one read ahead. Its lines are followed by the file's words, so both have to be of now.
+    if (!isAgain && answer?.base !== undefined && words !== null && !this.base?.to && !readsLike(rows, words)) {
+      this.diffsKept?.by.delete(path);
+      if (turn === this.loads) await this.load(path, context, cx, true);
+      return;
+    }
     if (cx && rows.length > WRAP_NOW) {
       await measured(rows, this.wrapColumns(settings().font_size, rows), cx);
       if (turn !== this.loads) return; // A later look at it, or another file, began meanwhile.
     }
+    const diffBase = `${this.oldAt}:${file.oldPath ?? path}`,
+      moves = this.current(context) && this.open === path ? await this.movesTo(path, diffBase, words) : null;
+    if (turn !== this.loads) return;
     if (this.current(context) && this.open === path && this.options === options) {
       this.hidden = null;
       this.truncated = cut;
@@ -3725,10 +3848,20 @@ export default class Changes extends View {
       const { diffLines, viewLines } = this;
       const before =
         this.drawnFrom && (this.drawnFrom.path === path || this.drawnFrom.path === file.oldPath)
-          ? { view: () => lineView(diffLines, viewLines), base: this.diffBase }
+          ? {
+              view: () => lineView(diffLines, viewLines),
+              base: this.diffBase,
+              path: this.drawnFrom.path,
+              to: this.viewedTo,
+              text: this.viewedText,
+            }
           : null;
+      this.moves = moves;
+      this.viewedTo = this.base?.to ?? null;
+      // Read after the diff, so a save between the two leaves words the lines on screen aren't numbered in.
+      this.viewedText = words !== null && !this.viewedTo && readsLike(rows, words) ? words : null;
       // The old file this diff starts from, which old-side line numbers count in.
-      this.diffBase = `${this.base?.sha ?? ""}:${file.oldPath ?? path}`;
+      this.diffBase = diffBase;
       const held = before && [this.sel, this.stash?.sel].map((sel) => this.quotedLines(sel));
       this.setLines(lines, syntaxFor(path), fileLines, rows);
       this.wrapped(settings().font_size, true);
@@ -3748,7 +3881,7 @@ export default class Changes extends View {
   // line quoted, so a comment whose line was rewritten never marks another line in its place.
   commentedMarks(comments) {
     const marked = new Set(),
-      mine = comments.filter((c) => this.commentFile(c) === this.open);
+      mine = comments.filter((c) => this.commentFile(c) === this.open).flatMap((c) => this.hereOf(c) ?? []);
     if (!mine.length) return marked;
     if (this.rowsByMark?.rows !== this.rows)
       this.rowsByMark = {
@@ -3764,14 +3897,104 @@ export default class Changes extends View {
     return marked;
   }
 
+  // Where the lines of what's written on this file went, for each commit they were counted in that isn't the one on screen now.
+  // `shown` is the file's words as the rows have them, or null for a commit's or with those unknown.
+  async movesTo(path, base, shown) {
+    const to = this.base?.to ?? null,
+      git = this.gitIn(),
+      /** @type {Map<string, () => ReturnType<typeof lineMover>>} */
+      by = new Map(),
+      want = (at, from) => {
+        if (at === undefined || at === to) return;
+        const key = `${at ?? ""}:${from}`;
+        if (!by.has(key)) by.set(key, () => lineMover(git, { at, from }, { to, path }));
+      },
+      // Lines taken out are numbered in the file as it was, which is another one once the change starts from another commit.
+      wantOld = (from) => {
+        const [was, now] = [from, base].map((one) => ({
+          sha: one.slice(0, one.indexOf(":")),
+          path: one.slice(one.indexOf(":") + 1),
+        }));
+        if (from === base || by.has(`old ${from}`) || !was.sha || !now.sha) return;
+        by.set(`old ${from}`, () => lineMover(git, { at: was.sha, from: was.path }, { to: now.sha, path: now.path }));
+      },
+      wantFor = (on) => {
+        if (on.from !== undefined && isOld(on.marks)) wantOld(on.from);
+        else want(on.at, on.path);
+      };
+    for (const c of [...this.pending(), ...this.removed.map((r) => r.c)])
+      if (this.commentFile(c) === path && c.pull === this.pullAt) wantFor({ ...c, at: c.at ?? null });
+    for (const on of [this.wordsOn, this.wasTyping?.was.on, ...this.drafts().map((d) => d.on)])
+      if (on && this.commentFile(on) === path) wantFor(on);
+    for (const sel of [this.sel, this.stash?.sel]) if (sel?.whole?.on) wantFor(sel.whole.on);
+    // And from what's on screen, for what's found on that.
+    if (by.size || this.sel || this.stash?.sel || this.places.size) {
+      want(this.viewedTo, this.drawnFrom?.path ?? path);
+      if (this.diffBase) wantOld(this.diffBase);
+    }
+    if (!by.size) return null;
+    // Git goes by the file as it is, so its words are read before that and again after. With a save between the two, lines that go from that
+    // file or to it stay unplaced till the next load, since the wrong commit's number would stay.
+    const isOfFile = [...by.keys()].some((key) => (to ? key.startsWith(":") : !key.startsWith("old "))),
+      words = isOfFile ? await this.wordsNow(path) : null,
+      moves = new Map();
+    await Promise.all([...by].map(async ([key, ask]) => moves.set(key, await ask().catch(() => null))));
+    const text = isOfFile && words === (await this.wordsNow(path)) ? words : null;
+    // Rows from before a save have a commit's lines where they were then.
+    if (!to && isOfFile && shown !== null && text !== shown) {
+      const back = text === null ? () => null : moverIn(text, shown);
+      for (const [key, move] of moves)
+        if (move && !key.startsWith("old "))
+          moves.set(key, (n) => {
+            const now = move(n);
+            return now === null ? null : back(now);
+          });
+    }
+    return { to, base, text, by: moves };
+  }
+  wordsNow(path) {
+    return readTextFile(under(this.root, path), { on: this.on }).catch(() => null);
+  }
+  // Where lines that don't count here are now, or none of them found.
+  carried(was, after) {
+    const { at = null, from, path, marks, quote } = was,
+      { moves } = this,
+      seen = textOf(was.textId);
+    if (isOld(marks)) {
+      if (from === undefined) return followMarks(marks, quote, after);
+      return carryMarks(marks, quote, after, moves?.base === this.diffBase ? moves.by.get(`old ${from}`) : null);
+    }
+    const move = moves?.to === this.viewedTo ? moves.by.get(`${at ?? ""}:${path}`) : null;
+    if (at !== null || !move) return carryMarks(marks, quote, after, move);
+    if (!seen || !moves.text) return carryMarks(marks, quote, after, null);
+    const sinceSeen = moverIn(seen, moves.text);
+    return carryMarks(marks, quote, after, (n) => {
+      const now = sinceSeen(n);
+      return now === null ? null : move(now);
+    });
+  }
+  // The same for lines of the files as they are, once those were saved again, or null when there's no telling exactly.
+  movedHere(was, after) {
+    const { marks, quote } = was,
+      seen = textOf(was.textId);
+    if (this.viewedTo && !isOld(marks)) return carryMarks(marks, quote, after, (n) => n); // A commit's lines go nowhere.
+    if (!seen || !this.viewedText || isOld(marks)) return null;
+    return carryMarks(marks, quote, after, moverIn(seen, this.viewedText));
+  }
+
   // Moves the marks of each pending comment on this file onto the same lines in the diff just
   // drawn (followMarks), so its bar and its click follow lines the agent added or removed
   // above. When every line was found, its label (sent with it) names where they are now; one
-  // with a line the agent rewrote keeps the label you commented on. Stored only when it changed.
+  // with a line the agent rewrote keeps the label you commented on. Between two commits git says where a line went, since many
+  // can read alike. Stored only when it changed, and only for one that's numbered in the files as they are: from the first commit
+  // it's found in, that one's numbers are what it keeps, and where it is on another diff is known here alone (`places`).
   followComments(path, before) {
     const list = this.pending(),
       key = this.commentsKey(),
-      gone = this.removed.filter((r) => r.key === key);
+      gone = this.removed.filter((r) => r.key === key),
+      were = this.places;
+    this.places = new Map();
+    this.sought = new Set();
     if (![...list, ...gone.map((r) => r.c)].some((c) => this.commentFile(c) === path)) return;
     const after = lineView(this.diffLines, this.viewLines),
       beforeView = before?.view();
@@ -3779,20 +4002,41 @@ export default class Changes extends View {
       if (this.commentFile(c) !== path || c.pull !== this.pullAt) return c;
       // Followed from this panel's last view only when that's where its marks were placed.
       const placedHere = this.placedMarks.get(c.id) === c.marks.join(",");
-      const { marks, lines, found } = followMarks(
-        c.marks,
-        c.quote,
-        after,
-        placedHere ? beforeView : null,
-        before?.base === this.diffBase,
-      );
+      const isHere = this.countsHere(c),
+        isFollowed = placedHere && before?.to === this.viewedTo;
+      const direct = this.exactly(c, after),
+        was = were.get(c.id),
+        exact =
+          !direct?.found && was && before
+            ? this.exactly(this.countedIn(before, before.path, { ...c, ...was }), after)
+            : direct;
+      if (exact?.found) this.places.set(c.id, { marks: exact.marks, lines: lineLabel(exact.lines, c.side) });
+      // Its marks still count in what it names.
+      if (exact?.found ? !this.isHeldHere(c) || (isHere && c.at) : !isHere) return c;
+      const { marks, lines, found } = exact?.found
+        ? exact
+        : followMarks(c.marks, c.quote, after, isFollowed ? beforeView : null, before?.base === this.diffBase);
+      // One that's found by its words alone may be another line that reads the same, so from there on nothing says where it is exactly.
+      const isSure = found && (exact?.found || textOf(c.textId) === undefined),
+        textId = isSure && this.viewedText && !isOld(marks) ? keptText(this.viewedText) : undefined,
+        // Rewritten since, it can be on the line as it was, which is numbered in the file the change starts from.
+        from = !isOld(marks) ? undefined : found ? this.diffBase : c.from;
       this.placedMarks.set(c.id, marks.join(","));
+      if (found) this.places.set(c.id, { marks, lines: lineLabel(lines, c.side) });
+      if (c.at) return c;
       const placed = found && lines.length,
         label = placed ? lineLabel(lines, c.side) : c.lines,
         at = placed ? this.base?.to : c.at; // Another comparison counts its lines in another commit, or in none.
-      return label === c.lines && at === c.at && marks.every((m, i) => m === c.marks[i])
-        ? c
-        : { ...c, marks, lines: label, at };
+      const isSame = label === c.lines && at === c.at && textId === c.textId && from === c.from;
+      if (isSame && marks.every((m, i) => m === c.marks[i])) return c;
+      const { textId: _text, from: _from, ...rest } = c;
+      return {
+        ...rest,
+        ...(at && { path }),
+        ...(from !== undefined && { from }),
+        ...(textId && { textId }),
+        ...{ marks, lines: label, at },
+      };
     };
     const next = list.map(follow);
     if (next.some((c, i) => c !== list[i])) this.setPending(next);
@@ -3803,12 +4047,59 @@ export default class Changes extends View {
       if (
         r.from === "card" &&
         this.commentFile(r.c) === path &&
-        !r.c.marks.some((m, i) => readsAs(after.at(m)?.text, r.c.quote[i]))
+        !this.hereOf(r.c)?.marks.some((m, i) => readsAs(after.at(m)?.text, r.c.quote[i]))
       ) {
         r.from = "list";
         this.commentsOpen = true;
       }
     }
+  }
+
+  // The comment as it's numbered in the diff on screen, or null for one that isn't there.
+  hereOf(c) {
+    const place = this.places.get(c.id);
+    if (this.commentFile(c) !== this.open) return this.countsHere(c) ? c : null;
+    if (place) return { ...c, ...place };
+    return this.countsHere(c) && !this.isOfOther(c) ? c : null;
+  }
+  // Whether another copy counted it in the file as it was before or after a save, while the one here isn't read again yet.
+  isOfOther(c) {
+    const seen = textOf(c.textId);
+    return seen !== undefined && this.viewedText !== null && seen !== this.viewedText;
+  }
+  // Another copy can add a comment, or go on with a draft, on lines of another commit than the one here. Nothing here loads for that, so
+  // they're looked for once.
+  seekLines(cx) {
+    const { open: path, diffLines, diffBase } = this;
+    if (!path || !this.rows.length || this.isSeeking || this.loading) return;
+    const mine = this.pending().filter((c) => this.commentFile(c) === path && c.pull === this.pullAt);
+    // One another copy just added is known here from now on, so a save moves it by its line and not by its words.
+    for (const c of mine) {
+      if (this.places.has(c.id) || this.sought.has(c.id) || !this.countsHere(c)) continue;
+      const exact = this.exactly(c, lineView(this.diffLines, this.viewLines)); // As this one marks it, new or not.
+      if (exact?.found) this.places.set(c.id, { marks: exact.marks, lines: lineLabel(exact.lines, c.side) });
+      else if (this.isOfOther(c)) this.sought.add(c.id);
+      else this.places.set(c.id, { marks: c.marks, lines: c.lines });
+    }
+    const away = mine.filter((c) => !this.places.has(c.id) && !this.sought.has(c.id)),
+      on = this.comesBack && this.commentFile(this.wordsOn) === path ? JSON.stringify(this.wordsOn) : null;
+    if (!away.length && (!on || this.sought.has(on))) return;
+    for (const one of [...away.map(({ id }) => id), on]) this.sought.add(one);
+    this.isSeeking = true;
+    cx.spawn(async (cx) => {
+      const moves = await this.movesTo(path, diffBase, this.viewedText).finally(() => {
+        this.isSeeking = false;
+      });
+      if (this.open !== path || this.diffLines !== diffLines || this.diffBase !== diffBase) return;
+      this.moves = moves;
+      const after = lineView(this.diffLines, this.viewLines);
+      for (const c of away) {
+        const { marks, lines, found } = this.carried(c, after);
+        if (found) this.places.set(c.id, { marks, lines: lineLabel(lines, c.side) });
+      }
+      this.placeDraft();
+      cx.notify();
+    });
   }
 
   // Every 10-second poll and every folder event reloads the open file. When git's answer, the
@@ -4228,7 +4519,11 @@ export default class Changes extends View {
     let box = null,
       boxSide = null;
     const mine = this.open
-      ? this.withRemoved(comments, "card").filter(({ c }) => this.commentFile(c) === this.open)
+      ? this.withRemoved(comments, "card").flatMap(({ c, ...more }) => {
+          // One that isn't on this diff would stand under another line. The one in the box stays, or that would go.
+          const here = this.commentFile(c) === this.open ? (this.hereOf(c) ?? (c.id === this.editing && c)) : null;
+          return here ? [{ ...more, c: here }] : [];
+        })
       : [];
     if (mine.length && this.indexByMark?.rows !== this.rows) {
       this.indexByMark = {
@@ -4245,6 +4540,10 @@ export default class Changes extends View {
             index !== undefined &&
             (c.id === this.editing || readsAs(this.rows[index].raw ?? this.rows[index].text, c.quote[i])),
         );
+      if (!found.length && c.id === this.editing) {
+        const [near] = this.markBy(c.marks[0]);
+        if (near) found.push(this.indexByMark.map.get(near));
+      }
       if (!found.length) continue;
       const last = Math.max(...found);
       // A comment made in one column has no side: a removed line's goes under the before half.
@@ -5448,6 +5747,7 @@ export default class Changes extends View {
       this.diffXPath = this.open;
     } else this.diffX = Math.min(this.diffX, this.maxDiffX());
     this.loadPlan(cx);
+    this.seekLines(cx);
     const reviewTab = this.reviewTab();
     const reading = this.view() === "reader",
       t = dress(this.motion.on(theme(), cx)),

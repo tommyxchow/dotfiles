@@ -255,6 +255,7 @@ import { hasRoom, lend, steady } from "./shared/lists.js";
 import { isMissing, partsOf, openFile, isPassed, openLink, openPassed, openOutside } from "./shared/open-file.js";
 import { isWeb, openOut } from "./shared/outward.js";
 import { isInFront, isPullShown, openPull } from "./shared/open-pull.js";
+import { isInBox } from "./shared/keep-typing.js";
 import { pullOf } from "./shared/pull-address.js";
 import { saysIn } from "./shared/link-says.js";
 import { linkTips } from "./shared/link-spots.js";
@@ -1302,7 +1303,8 @@ export default class Docs extends View {
     if (isPassed(command)) return openPassed(command);
     const [, pull, asker] = /^pull=(\S+)(?: from (\S+))?$/.exec(command) ?? [];
     if (pull) {
-      if (!isPullShown(pull) && (!asker || isInFront(asker))) openPull(pull, { target: asker ?? null });
+      // It would take the box you're typing in away. The session's row still has it.
+      if (!isPullShown(pull) && (!asker || (isInFront(asker) && !isInBox()))) openPull(pull, { target: asker ?? null });
       return;
     }
     if (command === "bring-back") return openTabsBack();
