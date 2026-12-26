@@ -7,8 +7,8 @@
 // - Closing a pane, a tab or a space asks first while an agent in it is working or waits on you, and so does removing a worktree (shared/close-tab.js).
 // - A space's menu is told by the sidebar whether it's a worktree, so its rows don't come in after it opens.
 //
-// props: { tab: "pane" | "tab" | "space" | "new" | "copy" | "page" | "strap" | "agent" | "failure" | "change" | "read" | "decided" | "doc", target }, as Herdr gives a terminal's. "copy" is ours, for what a
-// tooltip can only show (offersCopy in shared/open-menu.js), and "page" for where one of our pages goes (shared/page-buttons.js), and "strap" for a session alone in its tab (tc-tabs), and "agent", "failure", "change", "read" and "decided" for an agent's row in the sidebar, a failed push's, one's under Unpushed, a doc's under Reads an answered question's, and an open doc's tab.
+// props: { tab: "pane" | "strip" | "tab" | "space" | "new" | "copy" | "page" | "strap" | "agent" | "failure" | "change" | "read" | "decided" | "doc", target }, as Herdr gives a terminal's. "copy" is ours, for what a
+// tooltip can only show (offersCopy in shared/open-menu.js), "strip" for a pane's, from the strip over it (tc-pane), and "page" for where one of our pages goes (shared/page-buttons.js), and "strap" for a session alone in its tab (tc-tabs), and "agent", "failure", "change", "read" and "decided" for an agent's row in the sidebar, a failed push's, one's under Unpushed, a doc's under Reads an answered question's, and an open doc's tab.
 
 import { View, div, svg } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";

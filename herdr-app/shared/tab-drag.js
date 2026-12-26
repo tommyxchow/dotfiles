@@ -48,6 +48,10 @@ export function aside(ids, widths, id, place) {
 // row the pointer has to be to call one off.
 const DRAG_FROM = 4,
   CALL_OFF = 60;
+// How far under the row a tab comes off it, for a row that hands it on, and how near it has to be again to go back in. The two differ, so a
+// hand that wavers there doesn't have it flicker.
+const COMES_OFF = 24,
+  BACK_IN = 8;
 // How long it's held at an end between one hidden tab and the next, so each can be seen as it comes.
 const PULL_MS = 260;
 // How long a drop is shown before whoever keeps the order has it, and then taken back.
@@ -60,8 +64,14 @@ const SLIDE = { duration: 160, easing: "ease-out" },
 // `strip` is the row's TabStrip and `tall` how tall the row is. `moves(id, place, order)` keeps a drop, `shuffled(ids)` hears that tabs are
 // about to be drawn in other places, `lifts(cx)` that one was picked up, and `span(id)` gives the first and the last place one may go.
 // Far under the row a drag is called off, and with `over` far over it too, which a row at the top of the window has no need of.
+// `off` is for a row whose tabs can go somewhere else: `takes(press, e, cx)` is given one that's pulled down off it, or says no, with
+// `press.far` once it's as far down as where a drag is called off, and it's told
+// with `back()` or `drop(cx)` once that one is over the row again or let go.
 export class TabDrag {
-  constructor(strip, { tall, moves, shuffled = (_ids) => {}, lifts = (_cx) => {}, span = null, over = false }) {
+  constructor(
+    strip,
+    { tall, moves, shuffled = (_ids) => {}, lifts = (_cx) => {}, span = null, over = false, off = null },
+  ) {
     this.strip = strip;
     this.tall = tall;
     this.moves = moves;
@@ -69,6 +79,7 @@ export class TabDrag {
     this.lifts = lifts;
     this.span = span;
     this.over = over;
+    this.off = off;
     strip.busy = () => Boolean(this.press);
     this.press = null; // The tab held down: { id, x, scroll }, and once it's dragged { by, left, place, off, pull } too.
     this.rest = null; // One just let go, on its way into its slot: { id, left }, and `home` once it's told to go there.
@@ -98,7 +109,14 @@ export class TabDrag {
   }
 
   pressed(e, id) {
-    this.press = { id, x: e.position.x / (settings().zoom ?? 1), scroll: this.strip.px };
+    const zoom = settings().zoom ?? 1,
+      { x = 0, y = 0 } = e.bounds ?? {};
+    this.press = {
+      id,
+      x: e.position.x / zoom,
+      scroll: this.strip.px,
+      grab: { x: (e.position.x - x) / zoom, y: (e.position.y - y) / zoom },
+    };
   }
 
   // Every move in the window, since a drag goes on past the row's edge.
@@ -108,19 +126,39 @@ export class TabDrag {
     if (!press) return;
     if (e.pressed_button !== "left") {
       this.press = null;
+      if (press.gone) this.off.drop(cx);
       cx.notify();
       return;
     } // Let go where nothing said so.
     const zoom = settings().zoom ?? 1,
       by = e.position.x / zoom - press.x,
       y = e.local_position.y / zoom;
-    if (this.ids.length < 2 || (!this.isOn && Math.abs(by) < DRAG_FROM)) return;
+    if (this.ids.length < 2) return;
+    if (press.gone) {
+      if (y > this.tall + BACK_IN) return; // The row holds still meanwhile.
+      press.gone = false;
+      this.off.back();
+    } else if (y > this.tall + COMES_OFF && this.off?.takes({ ...press, far: y > this.tall + CALL_OFF }, e, cx)) {
+      press.gone = true;
+      this.follow(by, false, cx); // It's still in the row until whoever has it now shows it (`emptied`).
+      return;
+    }
+    if (!this.isOn && Math.abs(by) < DRAG_FROM) return;
     if (!this.isOn) {
       const [first, last] = this.span?.(press.id) ?? [];
       if (this.span && first === last) return; // The only one of its group stays put, since it would come off the row and go nowhere.
       this.lifts(cx);
     }
     this.follow(by, y > this.tall + CALL_OFF || (this.over && y < -CALL_OFF), cx);
+  }
+
+  // The one that came off the row shows somewhere else now, and its place here is where it was. With `over` it's been put back, and isn't
+  // held any more.
+  emptied(cx, over = false) {
+    if (!this.press?.gone) return;
+    if (over) this.press = null;
+    else this.follow(this.press.by, true, cx);
+    cx.notify();
   }
 
   // The stretch of the tabs that shows, of `all` px.
@@ -197,6 +235,11 @@ export class TabDrag {
     }
     this.press = null;
     if (!press) return;
+    if (press.gone) {
+      this.off.drop(cx);
+      cx.notify();
+      return;
+    }
     this.landed = press.id;
     cx.timer.after(1, () => {
       this.landed = null;

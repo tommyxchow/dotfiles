@@ -6,6 +6,7 @@ import { nameSeen } from "../../test/name-seen.mjs";
 const { SHADE } = await loadMod("../shared/open-menu.js");
 const { TAB_MOST } = await loadMod("../shared/tab-strip.js");
 const { dress, lookOf } = await loadMod("../shared/look.js");
+const { offRow } = await loadMod("../shared/beside.js");
 const { addNotice, dropNotice, notices } = await loadMod("../shared/notices.js");
 
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" };
@@ -165,11 +166,16 @@ test("a dragged tab shows where it lands before the drop, and lands there", asyn
   assert.deepEqual(r.ran("tab.move"), [{ id: "one", index: 2 }]);
 });
 
-test("let go well below the row, or where it was, it moves nothing", async () => {
+test("let go well below the row, or where it was, it moves nothing", async (t) => {
+  const was = globalThis.window;
+  t.after(() => (globalThis.window = was));
+  globalThis.window = { ...was, viewport_size: () => ({ width: 1920, height: 1000 }) };
   const r = await open();
   r.press("one", 50);
   r.move(250);
   r.move(250, 300);
+  offRow().shows = true; // As the popup that has it from there on says in its first draw.
+  r.row.drag.emptied(r.cx);
   assert.deepEqual(r.aside(), { one: 0, two: 0, three: 0 });
   r.drop();
   r.press("two", 150);

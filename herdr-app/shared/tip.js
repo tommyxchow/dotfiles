@@ -7,7 +7,7 @@
 import { div } from "gpui-kit";
 import { Popup } from "gpui-base";
 import { rested } from "./counted.js";
-import { HandOver } from "./hand-over.js";
+import { HandOver, dragsTab } from "./hand-over.js";
 import { AGAIN, isLearned, taught, used } from "./lessons.js";
 import { textEm } from "./lines.js";
 import { GONE_MS, Motion, NEXT, drawRow, pop } from "./motion.js";
@@ -183,7 +183,7 @@ export class Tips {
     let next = null,
       least = Infinity;
     for (const [id, box] of this.over)
-      if (!this.quiet.has(id) && box.width * box.height < least) {
+      if (!dragsTab() && !this.quiet.has(id) && box.width * box.height < least) {
         next = id;
         least = box.width * box.height;
       }

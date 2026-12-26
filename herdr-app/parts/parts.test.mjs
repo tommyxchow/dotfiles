@@ -64,6 +64,7 @@ const NOT_ALONE = {
   sidePanel: "behind the whole sidebar, and the sample of the light has a box like it",
   PageEdge: "the edge on the board, as a page's own view",
   PageRow: "the row over a page, drawn as the page's own",
+  OffRow: "over the whole window, only while a tab is dragged off its row",
   enlarges: "over a picture, only while a pointer is on it",
   shadeBeside: "the last of the gap beside a pane, where the window's light ends",
   sectionLine: "between two of the sidebar's sections, which goes by the window's layout",

@@ -7,7 +7,7 @@ import { settings } from "herdr";
 import { Aim } from "./aim.js";
 import { rested } from "./counted.js";
 import { onCard } from "./edges.js";
-import { HandOver, LATE } from "./hand-over.js";
+import { HandOver, LATE, dragsTab } from "./hand-over.js";
 import { textPx } from "./lines.js";
 import { FLOAT_PAD, TEXT, lookOf, raised } from "./look.js";
 import { pop, GONE_MS, Motion, NEXT, drawRow } from "./motion.js";
@@ -619,6 +619,10 @@ export class HoverCards {
   }
 
   enter(id, part, cx, takes = false) {
+    if (dragsTab()) {
+      if (part === "row") this.lost.add(id); // Its next move says it's there, once the tab is let go.
+      return;
+    }
     // Over a part of a row that has a card of its own, the row waits. Any other row means it left that part.
     if (part === "row" && this.part && this.part.id !== id) {
       if (this.part.outer === id) return;

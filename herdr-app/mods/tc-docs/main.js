@@ -3610,6 +3610,7 @@ export default class Docs extends View {
   // Which pane it's in, by the strip over it (shared/pages.js): it asks in its first draw and hears it in the next. Alone in its tab
   // it's in that one, once the same tab was shown at both: it can be drawn a moment before its own is, and then it asks again.
   lookUp(cx) {
+    if (this.me) this.at = tabOf(this.me) ?? this.at; // It can have been moved (shared/beside.js).
     if (this.me || this.onlyPicture || checking()) return;
     const asked = whoAsked(),
       tab = focused()?.tab,

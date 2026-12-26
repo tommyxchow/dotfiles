@@ -6,6 +6,7 @@
 import { svg } from "gpui-kit";
 import { exec, focused, openOverlay, panes, readTextFile, run, spaces } from "herdr";
 import { setShared, terminals } from "./shared/one-read.js";
+import { apartRow, besideRows } from "./shared/beside.js";
 import { closePane, closeSpace, closeTab, removeWorktree } from "./shared/close-tab.js";
 import { PLACES, besideWhat, isThere, openAt, openDoc, openPageTab, whyNot } from "./shared/docs-open.js";
 import { goToSession } from "./shared/doc-session.js";
@@ -58,6 +59,7 @@ export function paneRows({ pane, terminal }) {
       command(here.zoomed ? "Show all panes" : "Zoom", here.zoomed ? "minimize-2" : "maximize-2", "pane.zoom", {
         pane,
       }),
+    split && apartRow(pane),
     // Only to turn it off, once it's on. With no other row it's here too, since the menu would open empty.
     term &&
       (toProgram || (!inTab && !parent)) &&
@@ -171,6 +173,7 @@ export const readRows = ({ path }) => [
 
 export const tabRows = ({ id }) => [
   command("Rename", "square-pen", "tab.rename", { id }, { go: () => rename("tab", id) }),
+  ...besideRows(id),
   command("Close tab", "x", "tab.close", { id }, { line: true, go: () => closeTab(id) }),
 ];
 

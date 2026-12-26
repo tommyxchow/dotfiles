@@ -113,16 +113,19 @@ const report = (state, k) => {
   return typeof says === "string" && says ? `: ${says.length > 140 ? `${says.slice(0, 139)}…` : says}` : "";
 };
 
+// The pane a tab is named after, of those in it.
+export const leadOf = (own) => own.find((pane) => pane.program?.agent) ?? own.find((pane) => pane.program) ?? own[0];
+
 // Everything a tab draws. `quiet` is its session's other name (who.js), for where the first leaves it room. The pane it's named after is its first agent's, else its first
 // terminal's, else its first. `panes` and `live`
 // (liveTerminals) are looked up once a draw for all the tabs. What an agent says is read only by the card or tooltip that says it, since a view
 // that read it is drawn at each word of any agent's (lists.js). `says` is its tooltip, and `about` what a card on it is about:
 // the pane its mark is for, else the one it's named after, as { agent }, or null for one with no more to say. The tab that holds
 // Docs goes by the doc it's about (doc-tab.js), and needs you while that one does, as a session's does. `asks` is how many
-// docs need you in all, as the Inbox counts them. A session's with Docs beside it is about the session.
+// docs need you in all, as the Inbox counts them, and `given` whether someone named it. A session's with Docs beside it is about the session.
 export function tabFace(tab, panes, live) {
   const own = panes.filter((pane) => pane.tab === tab.id),
-    lead = own.find((pane) => pane.program?.agent) ?? own.find((pane) => pane.program) ?? own[0],
+    lead = leadOf(own),
     program = lead?.program;
   const nameOf = (pane) => paneName(pane, live.get(pane?.terminal));
   const doc = pageOn(lead)?.id === "docs" ? docIn(lead.pane, tab, own.length === 1) : null,
@@ -148,6 +151,7 @@ export function tabFace(tab, panes, live) {
     // What its session is on, whichever of the two leads, and whether that's the name it has.
     task: names.isTurned ? names.quiet : names.lead,
     isTask: Boolean(program?.agent && !title && !given),
+    given: Boolean(given),
     state,
     asks,
     others,

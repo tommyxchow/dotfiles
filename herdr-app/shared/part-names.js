@@ -493,6 +493,8 @@ export const PARTS = {
     "menu-terminal": "New terminal",
     "menu-page-*": "Open a page in a tab",
     "menu-place-*": "Move a page to another side",
+    "menu-beside*": "Show a tab beside the open one",
+    "menu-own-tab": "Move a pane to its own tab",
     "menu-copy": "Copy",
     "menu-color": "A space's color",
     "swatch-*": "Pick a color",

@@ -104,7 +104,7 @@ function evened(groups, along) {
 }
 
 // The strips' boxes as whole panes. A pane ends where the one under it begins, and the lowest at `bottom`.
-function panesOf(strips, gap, bottom) {
+export function panesOf(strips, gap, bottom) {
   const tops = strips.map(({ id, box }) => ({
     id,
     left: box.x - LINE,
@@ -160,6 +160,14 @@ export const onCard = () => {
 export function stripSays(id, { click_count, bounds }) {
   if (click_count === 2 && heard.at && bounds) heard.strips.push({ id, box: bounds });
 }
+// And at each press outside it, for a tab that's dragged off the row (beside.js). It's one box a pane, whichever was said last.
+export const stripAt = (id, { bounds }) => {
+  if (bounds) (heard.boxes ??= new Map()).set(id, bounds);
+};
+export const stripsOf = (panes) => {
+  for (const id of heard.boxes?.keys() ?? []) if (!panes.includes(id)) heard.boxes.delete(id);
+  return [...(heard.boxes ?? [])].map(([id, box]) => ({ id, box }));
+};
 // The release itself, heard by the row of tabs, whose left end is the sidebar's edge. The strips hear it in the same moment.
 /** @param {import("gpui-kit").MouseButtonEvent} event */
 export function edgeReleased({ click_count, position, bounds }, cx) {
