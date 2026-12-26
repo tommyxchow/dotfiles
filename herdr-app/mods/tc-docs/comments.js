@@ -448,6 +448,7 @@ export class Comments {
     if (this.cameWith?.id === id) this.cameWith.isDropped = true;
   }
   cancel(doc) {
+    this.mustBeHere();
     const { box } = this,
       { list, drafts } = commentsOn(doc);
     this.blur();
@@ -462,9 +463,15 @@ export class Comments {
     // Nothing brings back what's dropped of an edit, so what another page put in since stays: it wasn't on screen here.
     if (own && !(isEdit && own.text !== box.saw)) keepComments(doc, { drafts: without(drafts, box.id) });
   }
+  // Until the next draw a press can still be on what the copy before a reload drew. It could take a comment away, and the Undo would go with that
+  // copy. Its text boxes are gone already, so there this fails before anything is done.
+  mustBeHere() {
+    this.input.value();
+  }
   // It stays here until Undo or the doc is left, so a restart or another page never brings it back. What you sent on its thread goes with
   // it and comes back with it. Anything there that hasn't gone stays, as a comment of its own.
   remove(doc, id) {
+    this.mustBeHere();
     const all = this.all(doc),
       comment = all.find((c) => c.id === id),
       { list, drafts } = commentsOn(doc);
