@@ -117,6 +117,36 @@ within 30 started_at_least 2 || { echo "FAIL  the wait didn't go on after the ex
 alive "$wrapper" || { echo "FAIL  the exit news of a child HQ ended woke the wait: $(cat "$stub/ended.out")"; failed=1; }
 kill "$wrapper" 2>/dev/null; wait "$wrapper" 2>/dev/null
 
+# The checker works out who HQ ended while the loop reads such an exit (2026-12-26). Each date the checker asks for takes
+# a while, and the loop's jq holds on until the checker is in the middle of one.
+reset
+children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
+end_on_purpose t7n
+real_jq=$(command -v jq) real_date=$(command -v date)
+printf '#!/bin/bash\n[ ! -e "$STUB/loop-reads" ] || { : >"$STUB/checker-asks"; "$REAL_SLEEP" 1; }\nexec "%s" "$@"\n' "$real_date" >"$stub/bin/date"
+cat >"$stub/bin/jq" <<EOF
+#!/bin/bash
+case "\$*" in *'"ended"'*'"news"'*)
+  : >"\$STUB/loop-reads"
+  for _ in \$(seq 100); do [ ! -e "\$STUB/checker-asks" ] || break; "\$REAL_SLEEP" 0.1; done
+  [ ! -e "\$STUB/checker-asks" ] || : >"\$STUB/met"
+  "$real_jq" "\$@"; code=\$?
+  rm -f "\$STUB/loop-reads"
+  exit \$code ;;
+esac
+exec "$real_jq" "\$@"
+EOF
+chmod +x "$stub/bin/date" "$stub/bin/jq"
+touch "$stub/news-once"
+echo '{"children":[{"ended":true,"exit_code":1,"reason":"exit","signal":null,"terminal":"t7n","turn":1}],"ended":true,"reason":"children"}' >"$stub/news"
+bash "$hq/hq-wait.sh" >"$stub/ended.out" &
+wrapper=$!
+within 30 started_at_least 2 || { echo "FAIL  the checker at work beside it hid from the loop who HQ ended: $(cat "$stub/ended.out")"; failed=1; }
+[ -e "$stub/met" ] || { echo "FAIL  the checker never worked out who HQ ended while the loop read an exit"; failed=1; }
+kill "$wrapper" 2>/dev/null; wait "$wrapper" 2>/dev/null
+rm -f "$stub/bin/date" "$stub/bin/jq" "$stub/loop-reads" "$stub/checker-asks" "$stub/met"
+hash -r
+
 reset
 children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
 end_on_purpose t7g

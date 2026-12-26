@@ -83,8 +83,7 @@ touch -t 200001010000 "$looked"
 errors_looked=$(mktemp) || no_temp # and its, when the panels' errors were
 touch -t 200001010000 "$errors_looked"
 silent=$(mktemp) || no_temp # children gone quiet, as "<its silence><tab><what to say>"
-gone=$(mktemp) || no_temp # addresses HQ ended on purpose lately, one a line
-cleanup() { rm -f "$silent" "$silent.one" "$errors_looked" "$gone" "$answers" "$answers.new" "$answers.to" "$answers.said" "$answers.at" "$looked" "$out" "$out.end" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle" "$empty"; }
+cleanup() { rm -f "$silent" "$silent.one" "$errors_looked" "$answers" "$answers.new" "$answers.to" "$answers.said" "$answers.at" "$looked" "$out" "$out.end" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle" "$empty"; }
 # The children as the last run left them, kept while HQ's state folder exists.
 handoff="$HOME/.local/state/hq/wait-children"
 # What slow-steps found and HQ hasn't heard. It's a file, so one found as a wait ends is told by the next.
@@ -204,7 +203,9 @@ gone_quiet() {
 # <seconds>" each, written just before hc kill. Their exit is no news, so
 # neither a moved line nor a wait entry for one wakes HQ, while a child that
 # exits with no entry, like a crash, still does. Entries count for a day,
-# well past any wait, and hc doesn't reuse an address that soon.
+# well past any wait, and hc doesn't reuse an address that soon. Each reader
+# asks for itself: in one file for all, the checker emptied the list just as the
+# loop read it, and HQ was woken for a worker it had ended (2026-12-26).
 ended="$HOME/.local/state/hq/ended"
 ended_recently() {
   [ -f "$ended" ] || return 0
@@ -411,13 +412,13 @@ quiet_twice() {
 # are gone, between two lists; a child new since the first counts from turn 0.
 # One HQ ended on purpose is left out once it has ended or gone.
 changed() {
-  ended_recently >"$gone"
   awk 'FILENAME == ARGV[1] { turn[$1] = $3; status[$1] = $4; name[$1] = $2; next }
     { seen[$1] = 1; was = ($1 in turn) ? turn[$1] : 0 }
     $3 != was { print $1 " " $2 ": turn " was " to " $3 ", " $4; next }
     ($4 == "blocked" || $4 == "error" || $4 == "ended") && status[$1] != $4 { print $1 " " $2 ": " $4 }
     END { for (a in turn) if (!(a in seen)) print a " " name[a] ": exited" }' "$1" "$2" |
-    awk 'FILENAME == ARGV[1] { gone[$1] = 1; next } !(($1 in gone) && / (ended|exited)$/)' "$gone" -
+    GONE="$(ended_recently)" awk 'BEGIN { n = split(ENVIRON["GONE"], all); for (i = 1; i <= n; i++) gone[all[i]] = 1 }
+      !(($1 in gone) && / (ended|exited)$/)'
 }
 # Ends the loop from the checker. The loop reads $halt after it records each
 # step, so a step it starts while this runs is stopped either here or there.
@@ -432,8 +433,7 @@ end_loop() {
 # nothing unknown loops.
 kind() {
   [ -n "$(tr -d ' \r\n' <"$out")" ] || { echo none; return; }
-  ended_recently >"$gone"
-  { tr -d '\r' <"$out" | jq -r --rawfile gone "$gone" '
+  { tr -d '\r' <"$out" | jq -r --arg gone "$(ended_recently)" '
     ($gone | split("\n") | map(select(. != ""))) as $gone
     | if .reason == "timeout" then "timeout"
     elif .reason == "children" and .children == [] then "idle"
@@ -457,11 +457,10 @@ if children >"$moved.now"; then
   if read -r last_at last_owner last_time 2>/dev/null <"$handoff" &&
     [ "$last_at" = "$HC_TERMINAL_ID" ] && [ "$last_owner" = "${owner:--}" ] &&
     [ $(($(date +%s) - last_time)) -lt "$total" ] 2>/dev/null; then
-    ended_recently >"$gone"
-    awk 'FILENAME == ARGV[1] { gone[$1] = 1; next }
-      FILENAME == ARGV[2] { if (FNR > 1) last[$1] = $0; next }
+    GONE="$(ended_recently)" awk 'BEGIN { n = split(ENVIRON["GONE"], all); for (i = 1; i <= n; i++) gone[all[i]] = 1 }
+      FILENAME == ARGV[1] { if (FNR > 1) last[$1] = $0; next }
       { print (($1 in last) ? last[$1] : $0); delete last[$1] }
-      END { for (a in last) if (!(a in gone) && last[a] !~ / (-|ended)$/) print last[a] }' "$gone" "$handoff" "$moved.now" >"$before"
+      END { for (a in last) if (!(a in gone) && last[a] !~ / (-|ended)$/) print last[a] }' "$handoff" "$moved.now" >"$before"
     changed "$before" "$moved.now" >"$moved"
     # News hc still holds for a child that moved comes back from a short
     # wait, which ends on its own and so leaves no ghost, and that child
