@@ -11,6 +11,19 @@ import { tipOn } from "./tip.js";
 // How far the ring reaches past the box, so whatever holds one leaves that much around it.
 const RING = 3;
 
+// The soft ring around a box you type in while it has the keyboard. It's a layer of its own, since a box takes only the shadows
+// the kit names. `line` is the box's own line where the ring is drawn inside it, which it has to reach past too.
+export const focusRing = (/** @type {Theme} */ t, corner, line = 0) =>
+  div()
+    .absolute()
+    .top(-RING - line)
+    .bottom(-RING - line)
+    .left(-RING - line)
+    .right(-RING - line)
+    .rounded(corner + RING)
+    .border(RING)
+    .border_color(`${t.focus}38`);
+
 // Its shape: the icon starts 8px in with the box's line, and what ends it stops 8px in, which is where a row's do.
 const box = (t, id) =>
   h_flex()
@@ -37,56 +50,41 @@ export function field(
   { note = "", clear = null, search = true, folds = false } = {},
 ) {
   const { corner, fieldOver, fieldLine, fieldLineOver, faint } = lookOf(t);
-  return (
-    div()
-      .relative()
-      .flex_none()
-      // Its own layer behind the box, since a box takes only the shadows the kit names.
-      .when(focused, (e) =>
-        e.child(
+  return div()
+    .relative()
+    .flex_none()
+    .when(focused, (e) => e.child(focusRing(t, corner)))
+    .child(
+      box(t, id)
+        .when(Boolean(clear), (e) => e.pr(3))
+        .when(!search, (e) => e.pl(9))
+        .border_color(focused ? t.focus : fieldLine)
+        .cursor_text()
+        .when(!focused, (e) => e.hover((s) => s.border_color(fieldLineOver).bg(fieldOver)))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .when(search, (e) => e.child(glass(focused ? t.foreground : faint)))
+        .child(
           div()
-            .absolute()
-            .top(-RING)
-            .bottom(-RING)
-            .left(-RING)
-            .right(-RING)
-            .rounded(corner + RING)
-            .border(RING)
-            .border_color(`${t.focus}38`),
-        ),
-      )
-      .child(
-        box(t, id)
-          .when(Boolean(clear), (e) => e.pr(3))
-          .when(!search, (e) => e.pl(9))
-          .border_color(focused ? t.focus : fieldLine)
-          .cursor_text()
-          .when(!focused, (e) => e.hover((s) => s.border_color(fieldLineOver).bg(fieldOver)))
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .when(search, (e) => e.child(glass(focused ? t.foreground : faint)))
-          .child(
-            div()
-              .flex_1()
-              .min_w(0)
-              .h_full()
-              .child(Input.new(input).h_full().w_full().text_size(TEXT).text_color(t.foreground)),
-          )
-          .when(Boolean(note), (e) =>
-            e.child(div().id(`${id}-note`).flex_none().text_size(TEXT).text_color(faint).child(figures(note, TEXT))),
-          )
-          .when(Boolean(clear), (e) =>
-            e.child(
-              shortButton(t, `${id}-clear`, 20, { color: faint })
-                .map(tipOn(t, `${id}-clear`, "Clear"))
-                .on_click((_e, cx) => {
-                  cx.stop_propagation();
-                  clear(cx);
-                  if (!folds) input.focus();
-                  cx.notify();
-                })
-                .child(svg("mods/tc-docs/x.svg").size(12)),
-            ),
+            .flex_1()
+            .min_w(0)
+            .h_full()
+            .child(Input.new(input).h_full().w_full().text_size(TEXT).text_color(t.foreground)),
+        )
+        .when(Boolean(note), (e) =>
+          e.child(div().id(`${id}-note`).flex_none().text_size(TEXT).text_color(faint).child(figures(note, TEXT))),
+        )
+        .when(Boolean(clear), (e) =>
+          e.child(
+            shortButton(t, `${id}-clear`, 20, { color: faint })
+              .map(tipOn(t, `${id}-clear`, "Clear"))
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                clear(cx);
+                if (!folds) input.focus();
+                cx.notify();
+              })
+              .child(svg("mods/tc-docs/x.svg").size(12)),
           ),
-      )
-  );
+        ),
+    );
 }
