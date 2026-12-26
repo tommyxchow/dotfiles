@@ -17,6 +17,7 @@ import { foldArrow, lit, lights, shy } from "./shared/motion.js";
 import { only } from "./shared/projects.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { bar, fainter } from "./shared/skeleton.js";
+import { job } from "./shared/stalls.js";
 import { boxes } from "./shared/shapes.js";
 import { fitting, lengthsOf } from "./shared/short-title.js";
 import { tipOn } from "./shared/tip.js";
@@ -145,6 +146,9 @@ export class Calendar {
   // Works out what the view shows, at the press or in a timer of its own and never in a draw: Herdr cuts a draw off at 50ms, and one that
   // had this to do on a busy PC would never be whole.
   work() {
+    job("Activity's days", () => this.working()); // So the log names it, even one that Herdr stopped.
+  }
+  working() {
     if (this.view === "month") this.month.days();
     if (this.view !== "week") return;
     const { days } = this.week();

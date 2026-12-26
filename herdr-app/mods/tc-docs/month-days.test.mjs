@@ -130,3 +130,17 @@ test("HQ's own words on a day come first, and nothing is said twice", () => {
   assert.equal(says, "The menus were redone");
   assert.deepEqual(things, ["Hold the menu still", "Keep an invoice's first date"]);
 });
+
+test("a busy day's words are read only until it has what it shows", () => {
+  let reads = 0;
+  const stories = Array.from({ length: 200 }, (_, i) => {
+    const one = story(`Thing ${i}`, { asks: [{}], areas: i < 50 ? ["home"] : [] });
+    return Object.defineProperty(one, "came", {
+      get: () => (reads++, `The menu number ${i} now holds still as you read`),
+    });
+  });
+  const { says, things } = digestOf([], stories);
+  assert.equal(says, "The menu number 0 now holds still as you read");
+  assert.equal(things.length, 3);
+  assert.ok(reads < 10, `${reads} of 200`);
+});

@@ -62,20 +62,37 @@ const askOf = ({ kind, asks: [ask] }) =>
   kind !== "wrong" && ask && isNews(ask.title) && !ask.title.includes("?") ? ask.title : "";
 const bare = (words) => words.replace(/(?<!\.)\.$/, ""); // Some end in a full stop and some don't.
 const titleOf = (story) => oneSentence(story.kind === "wrong" ? shippedAs(shipsIn(story)[0]) : story.title);
+// Only until it has what a day shows. Every story's line was written out before, twice for some, and with a week of a busy log that took so long
+// that Herdr stopped it halfway, at half a second, and each draw of Activity began it again (2026-12-25).
 export function digestOf(entries, stories = [], said = "") {
   const told = stories
       .filter((story) => story.kind === "shipped" || story.kind === "done" || shipsIn(story).length > 0)
-      .sort((a, b) => sizeOf(b) - sizeOf(a)),
-    all = [said, ...told.map(newsOf), ...told.filter((story) => !newsOf(story)).map(askOf)]
-      .map(oneSentence)
-      .filter(Boolean)
-      .map(bare),
-    [says = "", ...things] = new Set(all.length ? all : told.slice(0, 1).map(titleOf).map(bare));
+      .map((story) => ({ story, size: sizeOf(story) }))
+      .sort((a, b) => b.size - a.size)
+      .map(({ story }) => story),
+    lines = new Set();
+  // True once there's enough.
+  const add = (words) => {
+    const line = bare(oneSentence(words));
+    if (line) lines.add(line);
+    return lines.size > THINGS;
+  };
+  if (!add(said)) {
+    const quiet = [];
+    const isEnough = told.some((story) => {
+      const news = newsOf(story);
+      if (!news) quiet.push(story);
+      return add(news);
+    });
+    if (!isEnough) quiet.some((story) => add(askOf(story)));
+  }
+  if (!lines.size && told.length) lines.add(bare(titleOf(told[0])));
+  const [says = "", ...things] = lines;
   return {
     shipped: shippedIn(entries).length,
     wrong: entries.filter(({ kind }) => kind === "wrong").length,
     says,
-    things: things.slice(0, THINGS),
+    things,
   };
 }
 export const byDay = (entries) => Map.groupBy(entries, ({ at }) => dayOf(at));
