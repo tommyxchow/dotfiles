@@ -1,6 +1,6 @@
 51 plugins/tc/skills/hq/hq-wait.test.sh
 48 plugins/tc/skills/hq/hq-wait-notices.test.sh
-130 plugins/tc/skills/hq/hooks.test.sh
+30 plugins/tc/skills/hq/hooks.test.sh
 128 bin/docs-backup-state.test.mjs
 125 bin/activity.test.mjs
 118 bin/docs-backup-later.test.mjs

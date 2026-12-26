@@ -9,6 +9,20 @@ here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
+# Hook launches dominate on Windows. Run independent groups beside each
+# other, each with its own home. Keep the cases that share a record in order.
+parts="waits sessions closes kept startup reminders"
+if [ $# = 0 ]; then
+  for part in $parts; do
+    bash "$0" "$part" >"$tmp/$part" 2>&1 || echo "$part" >>"$tmp/failed" &
+  done
+  wait
+  for part in $parts; do cat "$tmp/$part"; done
+  [ ! -e "$tmp/failed" ] || exit 1
+  echo "All hq hook tests pass."
+  exit 0
+fi
+case " $parts " in *" $1 "*) ;; *) echo "Unknown hook test group: $1" >&2; exit 64 ;; esac
 # In a time zone where it's about noon now, as herdr-app/test/midday.mjs does, since a retro is asked for once a day that starts at 5am.
 ahead=$((12 - 10#$(date -u +%H)))
 [ "$ahead" -lt 0 ] && export TZ="Etc/GMT+${ahead#-}" || export TZ="Etc/GMT-$ahead"
@@ -17,18 +31,24 @@ hq="$tmp/hq"
 stub="$tmp/stub"
 mkdir -p "$hq" "$stub/bin" "$tmp/home/.local/state/hq"
 cp "$here/wait-guard.sh" "$here/session-start.sh" "$here/hq-waits.sh" "$here/reminders.sh" "$here/board.sh" "$here/busy.jq" "$hq/"
-echo 'cat "$STUB/procs"' >"$hq/process-table.sh"
-echo 'cat "$STUB/finished"' >"$hq/finished-workers.sh"
+echo 'printf "%s\n" "$(<"$STUB/procs")"' >"$hq/process-table.sh"
+echo 'printf "%s\n" "$(<"$STUB/finished")"' >"$hq/finished-workers.sh"
 cat >"$stub/bin/hc" <<'EOF'
 #!/bin/bash
 case "$1" in
-  get) cat "$STUB/me.json" ;;
-  ls) if [ "$2" = --label ]; then cat "$STUB/label-${3#tc.agent=}.json" 2>/dev/null || echo '{"terminals":[]}'; else cat "$STUB/ls.json"; fi ;;
+  get) printf '%s\n' "$(<"$STUB/me.json")" ;;
+  ls)
+    file="$STUB/ls.json"
+    if [ "$2" = --label ]; then
+      file="$STUB/label-${3#tc.agent=}.json"
+      [ -f "$file" ] || { echo '{"terminals":[]}'; exit 0; }
+    fi
+    printf '%s\n' "$(<"$file")" ;;
 esac
 EOF
 cat >"$stub/bin/claude" <<'EOF'
 #!/bin/bash
-[ "$1" = agents ] && cat "$STUB/agents.json"
+[ "$1" = agents ] && printf '%s\n' "$(<"$STUB/agents.json")"
 EOF
 chmod +x "$stub/bin/hc" "$stub/bin/claude"
 export STUB="$stub" PATH="$stub/bin:$PATH" HOME="$tmp/home" HC_TERMINAL_ID=t1
@@ -78,7 +98,7 @@ wait_in_hq_wait='403 402 C:\Users\me\AppData\Local\Programs\herdr-core\hc.exe wa
 # guard <stop_hook_active> <what the case shows> <expected output: "quiet" or a pattern>
 guard() {
   local out code
-  out=$(printf '{"stop_hook_active": %s}\n' "$1" | bash "$hq/wait-guard.sh" 2>&1)
+  out=$(bash "$hq/wait-guard.sh" <<<"{\"stop_hook_active\": $1}" 2>&1)
   code=$?
   [ "$code" = 0 ] || { echo "FAIL  wait guard, $2: exited $code"; failed=1; }
   if [ "$3" = quiet ]; then
@@ -91,6 +111,7 @@ guard() {
 
 me hq
 children working done server
+if [ "$1" = waits ]; then
 procs "$claude_exe" "$wrapper" "$inner" "$wait_here"
 guard false "a worker working and a wait running keep it quiet" quiet
 procs "$claude_exe" "$wrapper" "$inner" "$wait_unix"
@@ -123,6 +144,10 @@ guard false "a restart on its way asks for no wait" quiet
 touch -t 202601010000 "$HOME/.local/state/hq/restarting"
 guard false "one that was cut off long ago doesn't count" 'No background hc wait'
 rm -f "$HOME/.local/state/hq/restarting"
+fi
+
+if [ "$1" = sessions ]; then
+procs "$claude_exe" "$wrapper" "$inner" "$single_wait" "$wait_elsewhere"
 # With no child at work, a session I started myself asks for a wait too, and one in the cloud.
 cp "$stub/ls.json" "$stub/ls.was"
 children idle
@@ -198,7 +223,9 @@ due '2026-12-22 recap'
 retro "$(jq -nr 'now | todate | sub("Z$"; ".000Z")')" 'The recap of 2026-12-22 lacks .* second pass' "a recap that work came after"
 due '2026-12-22 quiet'
 retro "$(jq -nr 'now | todate | sub("Z$"; ".000Z")')" '2026-12-22 was a quiet day .* yourself' "a quiet day is HQ's own to write"
+fi
 
+if [ "$1" = waits ]; then
 printf '%s' '{"stop_hook_active": fal' | bash "$hq/wait-guard.sh" 2>/dev/null | grep -q 'No background hc wait' ||
   { echo "FAIL  wait guard, HQ still hears of a missing wait when what Claude Code sent can't be read"; failed=1; }
 procs "$claude_exe" "$wrapper" "$inner"
@@ -223,7 +250,10 @@ children server
 guard false "only server children" quiet
 children
 guard false "no children" quiet
+fi
 
+if [ "$1" = closes ]; then
+procs "$claude_exe"
 # A close file left directly in closes/ is one HQ hasn't read, like a worker
 # the user typed into while no wait ran.
 children done
@@ -268,7 +298,9 @@ rm -f "$closes/helper.md" "$board"
 echo "close" >"$closes/w3.md"
 guard true "stop_hook_active set, with an unread close" quiet
 rm -f "$closes/w3.md"
+fi
 
+if [ "$1" = kept ]; then
 # A worker whose close was read a while ago and that still sits open.
 kept="$HOME/.local/state/hq/kept"
 told="$HOME/.local/state/hq/kept-told"
@@ -325,12 +357,14 @@ guard false "a terminal that isn't HQ" quiet
 me hq
 (unset HC_TERMINAL_ID; jq -n '{stop_hook_active: false}' | bash "$hq/wait-guard.sh" >"$tmp/out" 2>&1)
 [ -s "$tmp/out" ] && { echo "FAIL  wait guard outside the desktop app is quiet"; failed=1; }
+fi
 
+if [ "$1" = startup ] || [ "$1" = reminders ]; then
 # start <source> <session id> [notice]: runs the startup hook, checks its exit
 # code. settings.json runs it once with notice, for the Read line, and once
 # without, for everything else.
 start() {
-  out=$(printf '{"source": "%s", "session_id": "%s"}\n' "$1" "$2" | bash "$hq/session-start.sh" $3 2>&1)
+  out=$(bash "$hq/session-start.sh" $3 <<<"{\"source\": \"$1\", \"session_id\": \"$2\"}" 2>&1)
   local code=$?
   [ "$code" = 0 ] || { echo "FAIL  session start ($1 $3): exited $code"; failed=1; }
 }
@@ -338,11 +372,16 @@ has() { grep -qE "$1" <<<"$out" || { echo "FAIL  session start, $2: wanted /$1/,
 lacks() { grep -qE "$1" <<<"$out" && { echo "FAIL  session start, $2: didn't want /$1/, got: $out"; failed=1; }; }
 
 echo '[{"pid": 100, "sessionId": "s1", "name": "hq"}, {"pid": 9, "sessionId": "s2", "name": "hq-old"}]' >"$stub/agents.json"
-echo "No done or idle workers." >"$stub/finished"
+finished_worker() {
+  printf 'end   nav-flicker (t4): done\n      ended nav-flicker (t4); its close is in closes-archive/\n' >"$stub/finished"
+}
 children working
 procs "$claude_exe" "$wrapper" "$inner" "$wait_here"
 : >"$board"
+fi
 
+if [ "$1" = startup ]; then
+echo "No done or idle workers." >"$stub/finished"
 start compact s1 notice
 has "^This is HQ after a compact\. Use the Read tool on .*/hq/SKILL\.md now" "after a compaction it says to Read the core"
 lacks "rename|finished-workers|board is|background hc wait|recorded" "the notice run prints only the Read line"
@@ -366,7 +405,7 @@ has "session name is hq-old, not hq.*/rename hq" "a wrong session name asks for 
 start compact s3
 lacks "rename" "a session claude agents doesn't list gets no rename line"
 
-printf 'end   nav-flicker (t4): done\n      ended nav-flicker (t4); its close is in closes-archive/\n' >"$stub/finished"
+finished_worker
 session_file="$HOME/.local/state/hq/session-id"
 start resume s9
 has "this session \(s9\) isn't the one HQ recorded \(s1\)" "a resume of another conversation is warned about"
@@ -390,7 +429,13 @@ has "this session \(s6\) isn't the one HQ recorded \(s5\)" "then another convers
 start startup s1
 HC_SESSION=try-1-2 start startup s4
 [ -z "$out" ] && [ "$(cat "$session_file")" = s1 ] || { echo "FAIL  session start, one labeled hq in a private test window leaves HQ's record alone, got: $out, $(cat "$session_file")"; failed=1; }
+fi
 
+if [ "$1" = reminders ]; then
+# Resume a healthy HQ with a worker that --apply just ended.
+echo s1 >"$HOME/.local/state/hq/session-id"
+echo t1 >"$HOME/.local/state/hq/session-terminal"
+finished_worker
 start compact s1
 has "^finished-workers.sh --apply ran" "it reports what --apply did"
 has "ended nav-flicker \(t4\)" "with the ended worker"
@@ -433,6 +478,7 @@ lacks "board is" "a 100-line board is fine"
 me hq-retired
 start compact s1
 [ -z "$out" ] || { echo "FAIL  session start outside HQ is quiet, got: $out"; failed=1; }
+fi
 
-[ "$failed" = 0 ] && echo "All hq hook tests pass."
+[ "$failed" = 0 ] && echo "HQ hooks $1: all passed"
 exit "$failed"
