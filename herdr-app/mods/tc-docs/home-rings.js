@@ -120,8 +120,8 @@ export class HomeRings {
     }
     return found;
   }
-  // A part with its rings over it.
-  over(t, part, el) {
+  // A part with its rings over it. One with a loader that goes `lift` up, over the space before it, takes that along.
+  over(t, part, el, lift = 0) {
     return div()
       .id(`over-${LOADED}-${part}`)
       .relative()
@@ -130,12 +130,13 @@ export class HomeRings {
       .on_mouse_down("left", (_e, cx) => this.press(cx))
       .on_mouse_up("left", (_e, cx) => this.letGo(cx))
       .on_size_change((size, cx) => {
-        const high = highOf(size);
+        const high = highOf(size) - lift;
         if (this.tall.get(part) === high) return;
         this.tall.set(part, high);
         this.soon(cx);
       })
-      .child(el)
+      .when(lift > 0, (e) => e.mt(-lift))
+      .child(lift > 0 ? el.mt(0) : el)
       .children(
         this.on
           .filter((ring) => ring.part === part)

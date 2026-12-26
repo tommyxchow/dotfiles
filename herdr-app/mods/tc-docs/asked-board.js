@@ -93,7 +93,7 @@ export function requestsAs(view, name, cx) {
     });
   }
   const landed = new Map();
-  for (const { ship, id, title, at } of asks.length ? landedOf(view) : []) {
+  for (const { ship, id, title, at } of landedOf(view)) {
     landed.set(id, ship);
     under.get("today").push({
       id,
