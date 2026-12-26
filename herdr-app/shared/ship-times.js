@@ -7,7 +7,7 @@
 // or HQ answered a session that had stopped with its work ready. Beside them are `reviewed`, when its first final review began,
 // and `held`, how long of the time since it had stopped for one, in ms.
 
-import { clock, daysAgo, duration, longDay } from "./format.js";
+import { clock, daysAgo, longDay } from "./format.js";
 
 const KNOWN = {
   ask: "You asked",
@@ -66,13 +66,6 @@ export const slowOf = (took) =>
   partsOf(took)
     .filter(({ wait, ms }) => wait && ms >= WAIT && ms >= lengthOf(took) * SHARE)
     .sort((a, b) => b.ms - a.ms)[0];
-// "Live in 2h 10m with 1h 20m of it waiting to go live". Building is most of nearly everything, so naming it would say
-// nothing: only the longer wait has a name, once it's long enough.
-export function tookSays(took) {
-  const all = lengthOf(took),
-    slow = slowOf(took);
-  return `Live in ${duration(all)}${slow ? ` with ${duration(slow.ms)} of it ${slow.says}` : ""}`;
-}
 // What some of these come to: how long the one in the middle took, between which two the middle half of them lies, and where
 // the time went, each part by its share, the slowest first. A part that fewer than half of them know says too little to be
 // in it. Null for none.

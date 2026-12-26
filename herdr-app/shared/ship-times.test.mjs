@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { entriesIn } from "./activity.js";
-import { landingOf, partsOf, tookFrom, tookSays, usualOf } from "./ship-times.js";
+import { landingOf, lengthOf, partsOf, slowOf, tookFrom, usualOf } from "./ship-times.js";
 
 const at = (hour, minute = 0, day = 19) => new Date(2026, 11, day, hour, minute).getTime();
 const rowsOf = (took) => tookFrom(took).rows.map(({ label, value }) => `${label} ${value}`);
@@ -57,7 +57,8 @@ const WHOLE = [
 
 test("the time from an ask to its push, in its parts, whenever the ask was marked live", () => {
   assert.deepEqual(parts(...WHOLE), { start: 30, build: 30, land: 80 });
-  assert.equal(tookSays(took(...WHOLE)), "Live in 2h 20m with 1h 20m of it waiting to go live");
+  assert.equal(lengthOf(took(...WHOLE)), 140 * 60_000);
+  assert.equal(slowOf(took(...WHOLE)).id, "land");
   assert.equal(
     rowsOf(took(...WHOLE)).join(", "),
     "You asked 9:00am, First message 9:30am, Said it was ready 10:00am, Pushed 11:20am",
@@ -72,7 +73,8 @@ test("waiting for a go isn't waiting to go live, and what another message asked 
     closed("a", [11, 25], { resumed: iso(11, 10) }),
   ];
   assert.deepEqual(parts(...its), { build: 60, held: 70, land: 10 });
-  assert.equal(tookSays(took(...its)), "Live in 2h 20m with 1h 10m of it waiting for a go");
+  assert.equal(lengthOf(took(...its)), 140 * 60_000);
+  assert.equal(slowOf(took(...its)).id, "held");
   assert.equal(
     rowsOf(took(...its)).join(", "),
     "First message 9:00am, Said it was ready 10:00am, Got its go 11:10am, Pushed 11:20am",
@@ -137,7 +139,7 @@ test("where the time went keeps the wait for a go, though only one of them had o
 });
 
 test("a session on its own, with no ask, has what its first message and its push say", () => {
-  assert.equal(tookSays(took(closed("a", [10, 10], { began: iso(9, 0) }), push("a", [10, 5]))), "Live in 1h 5m");
+  assert.equal(lengthOf(took(closed("a", [10, 10], { began: iso(9, 0) }), push("a", [10, 5]))), 65 * 60_000);
   assert.deepEqual(parts(waits("a", [9, 40], { began: iso(9, 0) }), push("a", [10, 5])), { build: 40, land: 25 });
 });
 
@@ -166,10 +168,10 @@ test("work was live with the push that first had it, though CI only passed on th
 
 test("work its session pushed itself and fixed forward was live with the first push, though that one failed CI", () => {
   assert.equal(
-    tookSays(
+    lengthOf(
       took(push("a", [9, 0], { push: "failed" }), push("b", [12, 0]), closed("b", [12, 5], { began: iso(8, 0) })),
     ),
-    "Live in 1h",
+    60 * 60_000,
   );
 });
 
@@ -183,10 +185,13 @@ test("a failed push that someone else's fixed is over, so what its session ships
       waits("c", [16, 0], { began: iso(8, 0) }),
     ),
   ]);
+  const timed = all.filter((entry) => entry.took);
   assert.deepEqual(
-    all.filter((entry) => entry.took).map((entry) => tookSays(entry.took)),
-    ["Live in 1h with 20m of it waiting to go live"],
+    timed.map((entry) => lengthOf(entry.took)),
+    [60 * 60_000],
   );
+  assert.equal(slowOf(timed[0].took).id, "land");
+  assert.equal(slowOf(timed[0].took).ms, 20 * 60_000);
 });
 
 test("a failed deploy the sidebar saw pass, or a merge in between, doesn't count as the fix", () => {
@@ -213,7 +218,7 @@ test("a failed deploy the sidebar saw pass, or a merge in between, doesn't count
     [failed, waits("p", [9, 20], { session: "s5", branch: "z", began: iso(9, 10) }), merged],
   ]) {
     const entry = entriesIn([text(...between, ...fixed)]).find((one) => one.took?.live.at === at(9, 0));
-    assert.equal(entry && tookSays(entry.took), "Live in 1h");
+    assert.equal(entry && lengthOf(entry.took), 60 * 60_000);
   }
 });
 
@@ -227,8 +232,8 @@ test("work in another repo starts after what the session shipped before it, wher
         push("b", [11, 0], site),
       ),
     ]);
-  assert.deepEqual(all.map((entry) => [entry.repo, entry.took && tookSays(entry.took)]).sort(), [
-    ["app", "Live in 1h"],
+  assert.deepEqual(all.map((entry) => [entry.repo, entry.took && lengthOf(entry.took)]).sort(), [
+    ["app", 60 * 60_000],
     ["site", undefined],
   ]);
 });
