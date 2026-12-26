@@ -3075,6 +3075,43 @@ async function moving(t, more = {}, width = 362) {
   return { ...page, row, later, says, checked, press: (...ids) => ids.forEach((id) => click(row(id), cx)) };
 }
 
+test("Decided comes nearer as what's over it starts to go: the last question once it leaves, and all of them as the Inbox folds", async (t) => {
+  const only = async () => {
+    const page = await moving(t, {
+      files: { [BOARD]: board.replace(/- 9.*\n/, "").replace(/ In ~.*/, "") },
+      shared: { "tc.docs.needs": [] },
+    });
+    page.side.inbox.lately = [{ row: "#3", id: "3", at: Date.now() }];
+    return { ...page, over: () => style(page.row("section-decided"), "mt") };
+  };
+  const { over, press, later, side } = await only(),
+    rests = over();
+  assert.ok(rests > 0);
+  press("question-row-10", "choice-10-b", "send-10");
+  const seen = [];
+  for (let i = 0; i < 60; i++) {
+    const px = over(),
+      last = side.inbox.laid.find(({ id }) => id === "question 10");
+    if (!last) break;
+    seen.push([last.goes, px]);
+    later(200);
+  }
+  assert.deepEqual([...new Set(seen.map(String))], [`false,${rests}`, "true,0"]);
+  t.mock.timers.reset();
+
+  for (const isMissed of [false, true]) {
+    const { over, press, row, side } = await only(),
+      { inbox } = side;
+    if (isMissed) inbox.missed = (t) => [inbox.lay("missed-0", inbox.quietRow(t, "missed-0", "Not sent", null))];
+    over();
+    press("section-answer");
+    assert.ok(row("question-10"), "still on its way shut");
+    assert.equal(over(), isMissed ? rests : 0);
+    press("section-answer"); // The next one starts open.
+    t.mock.timers.reset();
+  }
+});
+
 test("an answer that waits has Send both now on its own row while the pointer keeps that row there", async (t) => {
   const { row, later, press, cx } = await moving(t, { hc: () => new Promise(() => {}) });
   host.state.window = { visible: true, active: true };

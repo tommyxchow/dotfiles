@@ -3352,6 +3352,62 @@ test("a pick's ring turns only while a session works on it, here or in the cloud
   assert.equal(await looks(asked("live"), { workers: [NAV()] }), 0, "done, though its session works on something else");
 });
 
+// Tommy, 12/25: "how come the decided section has a bigger gap?" It had a heading's room, under two lines that fold just as it does.
+test("Decided stands under what's over it as one more line that folds, open or not, and the Inbox's height follows", async () => {
+  // One from before the Inbox kept your picks, so it's in Decided and has no line of its own.
+  const before = {
+      ...decided({ id: "9", key: "board-9", title: "Which font?" }),
+      at: new Date(Date.now() - 2 * 3600_000).toISOString(),
+    },
+    picks = ["41", "42"].flatMap((id, i) => [
+      decided({ id, key: `board-${id}`, title: `Pick ${id}?` }),
+      { id: `ask-${i + 1}`, ask: "working", title: "Do it", by: "nav", questions: [id] },
+    ]),
+    board = "## Needs you\n- **1.** nav: this look? a (pick) one / b two.\n";
+  // How much room is over it in the sidebar and in the folded sidebar's card, and what it takes of the Inbox's height closed.
+  const stands = async (asks, more = {}) => {
+    const it = await sidebarOf(asks, { workers: [NAV()], ...more }),
+      over = (el) => style(find(el, "section-decided"), "mt"),
+      look = () => {
+        it.look();
+        const inSidebar = over(it.side.render(it.cx)),
+          tall = it.inbox.pastLeast();
+        return { over: [inSidebar, over({ children: it.inbox.rows(theme(), 362, true) })], tall };
+      };
+    return { ...it, look };
+  };
+  const alone = (await stands([before])).look();
+  assert.deepEqual(alone.over, [0, 0], "right under the Inbox's heading");
+
+  const under = await stands([before, ...picks]),
+    closed = under.look();
+  assert.ok(under.at("picks-on"));
+  assert.deepEqual(closed, alone, "under another line that folds");
+  under.click("section-decided");
+  assert.match(text(under.side.render(under.cx)), /Which font/);
+  assert.deepEqual(under.look().over[0], 0, "pressed, it stays where it was");
+
+  const asked = (await stands([before], { board })).look(),
+    first = style((await stands(picks, { board })).at("picks-on"), "mt");
+  assert.ok(first > 0);
+  assert.deepEqual(asked.over, [first, first], "under a question, where the first of those lines would stand");
+  assert.equal(asked.tall - alone.tall, first, "and the Inbox is as much taller");
+});
+
+test("what you set aside is one more of the lines that fold under your picks", async () => {
+  const board = "## Needs you\n- **3.** tabs: tabs look? a (pick) one / b two.\n",
+    { side, inbox, cx, at, tick } = await requested([], { board, workers: [worker("tabs")] }),
+    over = () => style(at("set-aside"), "mt");
+  setAside(homeData(NEEDS).items[0].id, "tabs", Date.now());
+  tick();
+  assert.equal(over(), 0, "right under the Inbox's heading");
+  const pick = { title: "Which color?", words: "Red", state: "working", turns: true, says: "" };
+  inbox.picks.shown = ["#41", "#42"].map((row) => ({ ...pick, row }));
+  side.render(cx);
+  assert.equal(over(), 0, "under a line of picks");
+  assert.equal(style(at("set-aside"), "h"), style(at("picks-on"), "h"), "and as tall, or the lines stand unevenly");
+});
+
 // Tommy, 12/25: "the top left spinner doesn't spin, four picks being worked on". Their sessions were out of a turn, with their tests running.
 test("picks say they're being worked on exactly while their ring turns, also while a session only waits on what it runs", async (t) => {
   const two = [decided({ id: "41" }), decided({ id: "42", key: "board-42", title: "Which color?" })].flatMap(
