@@ -7,7 +7,8 @@
 // It also says each minute which panels and rows drew and which jobs ran, how often and how long, so what draws with nobody there has a
 // name (`herdr-draws.jsonl`, beside that log), and with it what was written to Herdr's shared state, since each write has every panel draw,
 // and what the sidebar's lists drew for. What Herdr itself lays out, like each step of a fade, isn't in it. `stood` in that line has each
-// time the window stood still for about 50ms or more, too short for the other log: when, how long, and what of ours ran in it.
+// time the window stood still for about 50ms or more, too short for the other log: when, how long, what of ours ran in it, what was written
+// right before, and what had panels draw.
 
 import { readTextFile, window, writeTextFile } from "herdr";
 import { errorFile, kindOf, noted } from "./error-log.js";
@@ -60,7 +61,10 @@ function tallied(panel, row, ms, cut = false) {
   all.tally.set(name, [n + 1, sum + ms]);
 }
 // Something that has panels draw, for the same minute's line. It takes no time of its own.
-export const counts = (name) => tallied(name, "", 0);
+export const counts = (name) => {
+  (all.why ??= new Set()).add(name);
+  tallied(name, "", 0);
+};
 // Has a view draw for something no press and no news of a session's did, which that line then names.
 export const asksFor = (why, cx) => {
   counts(`asked for by ${why}`);
@@ -118,14 +122,15 @@ export function beat(now = Date.now()) {
   const late = now - all.at - BEAT_MS,
     first = !all.at,
     drawn = all.drew,
-    before = all.wrote ?? [];
+    before = all.wrote ?? [],
+    asked = all.why ?? [];
   all.wrote = written();
   for (const key of all.wrote) counts(`wrote ${key}`);
-  const wrote = new Set([...before, ...all.wrote]);
-  all.at = now;
-  all.drew = new Map();
+  const wrote = new Set([...before, ...all.wrote]),
+    why = new Set([...(all.whyBefore ?? []), ...asked]); // What asks for a draw can be a beat ahead of it.
+  Object.assign(all, { at: now, drew: new Map(), whyBefore: asked, why: new Set() });
   if (!first && late >= SHORT_MS && late <= ASLEEP_MS && all.shorts.length < SHORTS)
-    all.shorts.push([new Date(now).toISOString().slice(11, 23), late, Object.fromEntries(drawn), ...wrote]);
+    all.shorts.push([new Date(now).toISOString().slice(11, 23), late, Object.fromEntries(drawn), ...wrote, ...why]);
   if (first || late < STOOD_MS || late > ASLEEP_MS || now - all.startedAt < STARTS_MS || !window()?.visible) return;
   all.stalls = all.stalls.filter(({ at }) => now - at < WITHIN_MS);
   all.stalls.push({ at: now, ms: late, drawn, wrote });

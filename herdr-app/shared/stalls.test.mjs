@@ -237,25 +237,35 @@ test("each minute says which panels and rows drew, how often and how long, by ki
   assert.equal(lines().length, 120);
 });
 
-test("each minute also names what ran in every short stop, which is no news to HQ", async (t) => {
+test("each minute also names what ran in every short stop and what set it off, which is no news to HQ", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: START });
   let file = "";
   await watched({ readTextFile: async () => file, writeTextFile: async (_path, text) => (file = text) });
-  const { beat, drew, saveDraws } = await loadMod("../shared/stalls.js");
-  Object.assign(globalThis.tcStood, { at: 0, tally: new Map(), shorts: [], talliedAt: START });
+  const { asksFor, beat, counts, drew, saveDraws } = await loadMod("../shared/stalls.js");
+  Object.assign(globalThis.tcStood, { at: 0, tally: new Map(), shorts: [], talliedAt: START, why: new Set() });
   const after = (ms) => {
     t.mock.timers.tick(ms);
     beat();
   };
   after(1000);
   after(25);
-  after(50); // Half a beat late.
+  counts("something earlier");
+  after(25);
+  asksFor("a tooltip", { notify() {} });
+  after(50); // Half a beat late, and before what it asked for is drawn.
+  counts("the lists, for the focus");
   drew("tc-side agents", 14);
   drew("tc-docs", 9);
   after(25 + 48);
   after(30_000); // The computer slept.
   await saveDraws(START + 60_000);
   assert.deepEqual(JSON.parse(file).stood, [
-    [new Date(START + 1148).toISOString().slice(11, 23), 48, { "tc-side agents": 14, "tc-docs": 9 }],
+    [
+      new Date(START + 1173).toISOString().slice(11, 23),
+      48,
+      { "tc-side agents": 14, "tc-docs": 9 },
+      "asked for by a tooltip",
+      "the lists, for the focus",
+    ],
   ]);
 });
