@@ -50,6 +50,7 @@ import { RequestWords } from "./shared/request-words.js";
 import { keeps } from "./keeps.js";
 import { hasRoom } from "./shared/lists.js";
 import { textPx } from "./shared/lines.js";
+import { isPutAway } from "./shared/request-do.js";
 import { TEXT } from "./shared/look.js";
 import { NEXT } from "./shared/motion.js";
 import { HoverCards } from "./shared/hover-card.js";
@@ -1012,10 +1013,14 @@ export class HomePage {
       log = logHere(this.log),
       needs = this.fresh(NEEDS, now);
     lap("who works and what needs you");
-    const told = {
-      ...withoutCards(log.asks, needs),
-      ...(shown === TIMELINE && { requests: log.asks }), // Everything you asked, also what a card asks.
-    };
+    const uncard = withoutCards(log.asks, needs),
+      told = {
+        ...uncard,
+        further: uncard.requests.filter(
+          (ask) => asksYou(ask) && !isPutAway(ask) && !this.list.settled.it.has(ask.number),
+        ),
+        ...(shown === TIMELINE && { requests: log.asks }), // Everything you asked, also what a card asks.
+      };
     this.requests = told.requests; // As they are now, whatever is held under the pointer.
     lap("your requests");
     const view = {

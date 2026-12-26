@@ -371,6 +371,7 @@ export function oneOf(
     const labels = linkLabels(
         links,
         links.map((link) => known(link).name),
+        { isStep: true },
       ),
       own = its && !isHq(its) ? its : null,
       // With nothing else to press, only HQ knows what it's about.

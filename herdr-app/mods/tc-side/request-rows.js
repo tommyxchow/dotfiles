@@ -49,6 +49,7 @@ export function pressesOf(inbox, t, ask, owner) {
     labels = linkLabels(
       links,
       links.map((link) => inbox.titleOf(fileOf(link)) ?? linkName(link)),
+      { isStep: true },
     ),
     own = /^hq$/i.test(ask.by || "hq") ? null : owner.address,
     // HQ keeps the list and has nothing more to say about one, unless there's nothing else to press: then only HQ knows what it's about.

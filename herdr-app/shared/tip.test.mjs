@@ -298,6 +298,11 @@ test("beside a list it has far more words, and with room on neither side of it i
   assert.ok(!of({ aside: true })[1].includes("…"));
   assert.ok(of({})[1].includes("…"));
   assert.match(of({ aside: true }, { width: 500, height: 900 })[0], /^(bottom|top)_/);
+  assert.match(
+    of({ aside: true, below: true }, { width: 500, height: 900 })[0],
+    /^top_/,
+    "under a pick, clear of its question",
+  );
 });
 
 test("one that's drawn only with the pointer on its row stays until it has faded, and while the row's card is up", () => {

@@ -296,6 +296,8 @@ test("the pages have an agent that just stopped in the group the sidebar still h
   host.state.agents[0].status = "done";
   list.arrange();
   assert.equal(group(), "working");
+  const heading = () => text(list.rows(theme()).find((row) => row.elementId === "agent-section-status-working"));
+  assert.equal(heading(), "Working1", "though its heading counts only the one at work");
   t.mock.timers.tick(61_000);
   assert.equal(group(), "done");
 });
@@ -330,11 +332,15 @@ test("by priority, one that only waits stands among those at work, and folded th
     rows.map((r) => r.elementId),
     ["agent-section-status-working", "agent-t1", "agent-t2", "agent-section-status-idle", "agent-t3"],
   );
-  assert.equal(text(rows[0]), "Working2");
+  assert.equal(
+    text(rows[0]),
+    "Working1·1waiting",
+    "its number is of those at work, as many as there are rings under it",
+  );
   localStorage.setItem("working.open", "false");
   assert.equal(
     text(new AgentList(context().cx, false).rows(theme())[0]),
-    "Working2·1waiting1",
+    "Working1·1waiting1",
     "and by name where it has no figure",
   );
   host.state.agents.shift();

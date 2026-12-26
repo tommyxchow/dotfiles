@@ -155,7 +155,8 @@ export function answerRows(
           reason = [why, gives].filter(Boolean).join(" "),
           beside = Boolean(reason) && !slim && textPx(reason, TEXT) <= most - px - 10,
           both = px > most ? wordLines(says, TEXT, most / MEDIUM, MOST) : [says],
-          // As many of its lines as the Inbox has. Only a longer one has a tooltip, beside the list, so it covers nothing you weigh it against.
+          // As many of its lines as the Inbox has. Only a longer one has a tooltip, beside the list, so it covers nothing you weigh it against, or
+          // with no room there under it, clear of the question.
           under = beside ? linesOf("", "", TEXT, most) : linesOf(why ?? "", gives || "", TEXT, most, REASON_LINES),
           tagged = slim && recommended,
           lines = both.length + under.first.length + under.second.length + (tagged ? 1 : 0),
@@ -185,7 +186,9 @@ export function answerRows(
               .opacity(on ? 1 : 0)
               .transition("opacity", PICK),
           )
-          .map(tipOn(t, `${id}-picked`, whole ? null : { title: says, under: [why, gives] }, { aside: true }))
+          .map(
+            tipOn(t, `${id}-picked`, whole ? null : { title: says, under: [why, gives] }, { aside: true, below: true }),
+          )
           .on_click((e, cx) => {
             cx.stop_propagation();
             pressedOn(e, `${name}-send`); // Its Send comes up right here.

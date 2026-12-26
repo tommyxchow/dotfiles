@@ -3910,7 +3910,7 @@ export class Inbox {
             .opacity(picked ? 1 : 0)
             .transition("opacity", PICK),
         )
-        .when(Boolean(cut), (el) => el.map(tipOn(t, `${id}-picked`, cut, { aside: true })))
+        .when(Boolean(cut), (el) => el.map(tipOn(t, `${id}-picked`, cut, { aside: true, below: true })))
         .when(!locked, (el) =>
           el.cursor_pointer().on_click((e, cx) => {
             if (isTwice(e)) return; // The first click can have opened the question, with this under the pointer.

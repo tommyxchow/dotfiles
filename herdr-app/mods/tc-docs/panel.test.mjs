@@ -4497,6 +4497,14 @@ test("Home's row has the search in its middle, a door to the one over the window
     at(width).handlers.on_click({}, cx);
     assert.deepEqual(host.ran, [[SEARCH.name, SEARCH.args]]);
   }
+  // Search opens over the box you pressed, and from the keyboard it has no box to stand over.
+  const { told } = await loadMod("../shared/tell.js"),
+    { PRESSED_AT } = await loadMod("../shared/search.js"),
+    bounds = { x: 900, y: 60, width: 356, height: 28 };
+  assert.equal(told(PRESSED_AT), undefined);
+  at(1200).handlers["on_mouse_down left"]({ bounds }, cx);
+  at(1200).handlers.on_click({}, cx);
+  assert.deepEqual(told(PRESSED_AT).box, bounds);
   for (const page of ["agents", "docs", "activity"]) assert.equal(at(1200, page), null, page);
 });
 

@@ -130,6 +130,8 @@ export function requestsAs(view, name, cx) {
   const cards = [...under].flatMap(([state, all]) => {
     const [some, rest] = [all.filter((card) => card.isNews), all.filter((card) => !card.isNews)];
     if (state === "finished") return [...some.sort(late), ...rest.sort(late)];
+    // The one that has stood there longest is first, as on the list, and what isn't begun stays in the order it was asked in.
+    if (state !== "next") rest.sort((a, b) => a.when - b.when);
     return [...some.sort(late), ...rest].sort((a, b) => a.after - b.after);
   });
   const known = knownIn(view.docs),

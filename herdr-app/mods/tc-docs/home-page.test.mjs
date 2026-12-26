@@ -1316,6 +1316,44 @@ test("Your requests says how many are open in all, once more than one group has 
   assert.equal(await heading(...some.slice(1)), "Your requests", "the group's own count is right under it");
 });
 
+test("an opened request's title has the room its row's end held, and its card is as far from the row over it as from the one under it", async () => {
+  const title =
+      "Can the menu stop jumping when I sign in? It's the first thing people see, and it happens on every page of the shop",
+    asked = [want(1, "working", 2 * HOUR), want(2, "working", HOUR, { title, by: "nav-menu" })],
+    page = await mod({ ...shared(CLEAR, work()), asked, height: 1080 }),
+    longest = () =>
+      Math.max(
+        ...findAll(page.at("asked-2"), (el) => el.children?.length === 1 && title.includes(text(el))).map(
+          (el) => text(el).length,
+        ),
+      ),
+    shut = longest();
+  page.click("asked-2");
+  assert.ok(longest() > shut, `${longest()} letters in its longest line, and ${shut} while it's shut`);
+  assert.equal(style(page.at("asked-2"), "mt"), style(page.at("asked-2"), "mb"));
+});
+
+test("what's being worked on goes by the time its row shows, the longest first, and not by its number", async () => {
+  const asked = [want(1, "working", HOUR), want(2, "working", 3 * HOUR), want(3, "working", 2 * HOUR)],
+    page = await mod({ ...shared(CLEAR, work()), asked });
+  assert.deepEqual(titles(page), [2, 3, 1]);
+});
+
+test("under fewer cards than the headline counts, a line says how many are in your requests and goes to the first of them", async () => {
+  const asked = [want(1, "needs-you", HOUR), want(2, "needs-you", HOUR), want(3, "working", HOUR)],
+    look = (items, more) => mod({ ...shared(asks(items, { carded: [1], ...more }), work()), asked }),
+    page = await look([question("1")], { requests: [{ project: null }] });
+  assert.match(text(page.draw()), /2things need you/);
+  assert.equal(cardsOf(page), "1");
+  assert.equal(text(page.at("needs-requests")), "1 more in your requests");
+  page.click("needs-requests");
+  assert.deepEqual(said().at(-1), ["tc-docs.request=2"]);
+  const all = await look([question("1")], { carded: [1, 2] });
+  assert.equal(all.at("needs-requests"), null, "with a card for each there's none to find");
+  const none = await look([], { requests: [{ project: null }, { project: null }], carded: [] });
+  assert.equal(none.at("needs-requests"), null, "and with no card they come right under the headline");
+});
+
 test("Your requests leaves out what a card asks already, and lists the ones no card is about", async () => {
   const asked = [want(1, "needs-you", HOUR), want(2, "needs-you", HOUR), want(3, "working", HOUR)],
     look = async (needs, more) => titles(await mod({ ...shared({ ...CLEAR, ...needs }, work(), more), asked }));
@@ -1978,7 +2016,7 @@ test("the Agents page has every agent under a heading by how it stands, in the s
   for (const view of ["cards", "steps"]) {
     const it = await mod({ page: "agents", ...shared(CLEAR, work(all)) });
     localStorage.setItem("agents.view", view);
-    assert.deepEqual(heads(it), ["Needs you1", "Went wrong1", "Working2", "Finished1", "Nothing new1"], view);
+    assert.deepEqual(heads(it), ["Needs you1", "Went wrong1", "Working1·1waiting", "Finished1", "Nothing new1"], view);
     host.state.shared["tc.home.work"] = { at: Date.now(), ...work([agent("works", "working")]) };
     assert.deepEqual(heads(it), ["Working1"], view);
   }
@@ -3219,7 +3257,7 @@ test("each one being worked on has the mark of how it stands, and a heading whos
     ["1 waiting its turn", 2, 1, moves, waits, moves],
     "the one that moves is first",
   );
-  assert.deepEqual(await marks(["hq"]), ["2 waiting their turn", 1, 2, waits, waits, waits]);
+  assert.deepEqual(await marks(["hq"]), ["2 waiting their turn", 2, 1, waits, waits, waits]);
   // One whose session waits for you doesn't move, as its card on the board says.
   const stuck = await mod({
     ...shared({ ...CLEAR, atWork: ["nav"] }, work([agent("nav", "blocked")])),
@@ -3292,7 +3330,7 @@ test("what you open or close by hand stays so through a reload, until something 
   finish();
   asked.push(want(7, "needs-you", 9 * HOUR, { more: "Put away till now" }));
   page.it.held.drop();
-  assert.deepEqual(titles(page), [1, 7, 2, 3, 4], "also for an old one you hadn't seen as you closed it");
+  assert.deepEqual(titles(page), [7, 1, 2, 3, 4], "also for an old one you hadn't seen as you closed it");
   asked.pop();
   page.it.held.drop();
   asked.push(want(6, "next", 0, { asked: Date.now() + 1000, went: Date.now() + 1000 }));
