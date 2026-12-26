@@ -1,5 +1,6 @@
 // What leaves the app for a browser or another program, and the arrow that says so: ↗ at the end of a row, a button or a menu's item.
 // A link in the middle of a sentence has none, since a page of them would be all arrows, and neither does anything that opens in Herdr.
+// A row of the sidebar's Cloud has it only with the pointer or the keyboard on it (sections.js): its heading says where all of them are.
 // So a pull request whose repo has a folder here has none either: it opens in Changes (open-pull.js).
 // Every address is opened from here, and a test fails on one that isn't (outward.test.mjs), so a new way out can't be without its arrow.
 
@@ -7,7 +8,7 @@ import { svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { openPull, staysHere } from "./open-pull.js";
 
-const ARROW = "mods/tc-docs/arrow-up-right.svg";
+export const OUT_ARROW = "mods/tc-docs/arrow-up-right.svg";
 export const OUT_PX = 12;
 export const OUT_GAP = 5; // From the words it ends.
 export const isWeb = (link) => /^https?:/i.test(link ?? "");
@@ -37,4 +38,4 @@ export const outAtEnd = (stays, leaves, gap, under = 0) =>
     : [...stays, ...leaves];
 
 // Small and quiet: it's there to be seen when you look for it, and the words come first.
-export const outArrow = (t, color = t.dim) => svg(ARROW).size(OUT_PX).flex_none().text_color(color);
+export const outArrow = (t, color = t.dim) => svg(OUT_ARROW).size(OUT_PX).flex_none().text_color(color);
