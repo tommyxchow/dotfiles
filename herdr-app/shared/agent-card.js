@@ -97,10 +97,14 @@ export const cardFacts = (
   said,
   ...drawn(t, { work, context, did }),
 });
-// A program's own line starts with a small letter that ours has as a capital, and may go without the full stop.
-const sameWords = (...both) => {
-  const [one, other] = both.map((words) => words?.replace(/[.…\s]+$/, "").toLowerCase());
-  return one === other;
+// What it said without the question at its end, which the card has over it already. A program's own line for that starts with a small letter where
+// this has a capital, and may go without the full stop.
+const without = (said, asked) => {
+  const end = asked?.replace(/[.…\s]+$/, "").toLowerCase(),
+    all = said.replace(/[.…\s]+$/, "");
+  if (!end || !all.toLowerCase().endsWith(end)) return said;
+  const rest = all.slice(0, -end.length).trimEnd();
+  return !rest || /[.!?:]$/.test(rest) ? rest : said; // Only a whole sentence.
 };
 // An icon beside words that can take a few lines stands by the first of them.
 const onLine = (el) => h_flex().h(LINE).flex_none().items_center().child(el);
@@ -364,7 +368,8 @@ export function agentCard(t, facts) {
   } = facts;
   const column = facts.icon ? COLUMN : 0,
     wide = room - column;
-  const spent = spentLine(t, id, wide),
+  const saying = said && without(said, doing),
+    spent = spentLine(t, id, wide),
     full = (context || model) && cardMeter(t, facts),
     foot = [spent, full, footnote && label(t, pretty(footnote))].filter(Boolean);
   // Who it is stays at the top, and what it used and how full it is at the foot, while the rest scrolls.
@@ -413,10 +418,9 @@ export function agentCard(t, facts) {
                 .children(one.url ? [onLine(outArrow(t))] : []),
             ),
           ),
-      said &&
-        !sameWords(said, doing) &&
+      saying &&
         past(
-          cardWords(t, `card-said-${id}`, "Last said", wholeSentences(said), {
+          cardWords(t, `card-said-${id}`, "Last said", wholeSentences(saying), {
             copies: forChat(said, `${toldAs(name, id)} (${id}), the last thing it said`),
           }),
           column,

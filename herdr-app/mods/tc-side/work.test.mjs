@@ -651,6 +651,9 @@ test("an agent's card says what it asks once, however its program spells it", as
   assert.match(same, /Approve Bash: git push/);
   assert.doesNotMatch(same, /Last said/);
   assert.match(await card("The nav is ready."), /Last saidThe nav is ready\./);
+  const both = await card("The nav is ready. Approve Bash: git push.");
+  assert.match(both, /Last saidThe nav is ready\./, "and what it said before that is still there");
+  assert.equal(both.split("git push").length, 2, both);
 });
 
 test("resting on an agent shows its task, steps, last words, what it did today and how full it is", async () => {
