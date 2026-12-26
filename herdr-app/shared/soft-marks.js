@@ -400,3 +400,43 @@ export const codeMarks = (t, id, spots, char) =>
           ),
       );
   });
+
+// ---- lines of code
+
+export const CODE_LINE = { side: 4, round: 6 };
+const CODE_ROUND = 4;
+// A line's fill, which stands in from the sides. A run of filled lines is one shape: `above` and `below` say whether the next one there is
+// filled too, and only its ends are round.
+export const lineShape = (el, { above, below }) =>
+  el.when(!above, (e) => e.rounded_t(CODE_LINE.round)).when(!below, (e) => e.rounded_b(CODE_LINE.round));
+// The mark behind some letters of a line of code, whose element holds it before its words, so they stay where the line has them. It's a little
+// lower than the line, so two under each other stay apart. One over several colors is several pieces, and only its own two ends are round.
+export const codeMark = ({ fill, edge = null }, { first = true, last = true } = {}) =>
+  div()
+    .absolute()
+    .top(2)
+    .bottom(2)
+    .left(0)
+    .right(0)
+    .bg(fill)
+    .when(first, (e) => e.rounded_l(CODE_ROUND))
+    .when(last, (e) => e.rounded_r(CODE_ROUND))
+    .when(Boolean(edge), (e) =>
+      e
+        .border_color(edge)
+        .border_t(1)
+        .border_b(1)
+        .when(first, (e) => e.border_l(1))
+        .when(last, (e) => e.border_r(1)),
+    );
+// The four corners of a row of picked letters, from `left` to `right`, among those of the rows `over` and `under` it: a corner is round where
+// it stands free.
+export function freeCorners(el, { left, right }, over, under, round = CODE_ROUND) {
+  const free = (row, at, isLeft) =>
+    !row || row.right <= left || row.left >= right || (isLeft ? row.left > at : row.right < at);
+  return el
+    .when(free(over, left, true), (e) => e.rounded_tl(round))
+    .when(free(over, right, false), (e) => e.rounded_tr(round))
+    .when(free(under, left, true), (e) => e.rounded_bl(round))
+    .when(free(under, right, false), (e) => e.rounded_br(round));
+}

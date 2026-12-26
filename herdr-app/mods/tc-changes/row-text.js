@@ -6,7 +6,8 @@ import { h_flex, v_flex } from "gpui-base";
 import { changeOf, segments, breakPieces, spotsOf, withSquares, wrapIndent, tokensOf } from "./diff.js";
 import { SQUARE, SQUARE_IN, colorSquare } from "./shared/color-square.js";
 import { SPOT } from "./shared/color-spots.js";
-import { codeColors } from "./shared/look.js";
+import { codeColors, lookOf } from "./shared/look.js";
+import { codeMark } from "./shared/soft-marks.js";
 
 // A wrapped row draws each of its lines (`breaks`, for `columns` of room) as a line of its own, cut
 // and colored as one line would be, the later ones after the line's own indent (wrapIndent's `hang` and `least`), drawn as spaces
@@ -40,21 +41,22 @@ export function rowText(
   }
   const tinted = picked || row.kind !== " ",
     colors = codeColors(t, tinted); // Once a line, since working it out is slow.
-  const strong = row.kind === "+" ? t.added + "66" : t.removed + "4d";
-  // Find matches in the editor's yellow, over any word mark; the current one stronger, with its
-  // text in ansi0, the theme's darkest, since the background color reads poorly on it in light.
-  const found = { match: t.match + "55", current: t.match + "e0" };
-  // A mark runs over several colors as several pieces, so only its two ends are round.
+  // A find match lies over any word mark.
+  const { lines, found, now } = lookOf(t).marks,
+    strong = { fill: lines[row.kind === "+" ? "+" : "-"].word },
+    lookFor = ({ match }) => (match === "current" ? now : match ? found : strong);
   const same = (a, b) => Boolean(b) && a.match === b.match && (Boolean(a.match) || a.changed === b.changed);
-  const ends = (e, piece, before, after) =>
-    e.when(!same(piece, before), (e) => e.rounded_l(2)).when(!same(piece, after), (e) => e.rounded_r(2));
+  const ends = (piece, before, after) => ({ first: !same(piece, before), last: !same(piece, after) });
   // On a word's own mark or a match no syntax color reads, 2 to 3:1 in both themes, so it takes the plain text color.
   const words = (piece, i, all) => {
     const { match, changed, text } = piece,
-      color = match === "current" ? t.ansi0 : changed || match ? t.foreground : colors[piece.kind],
+      color = changed || match ? t.foreground : colors[piece.kind],
       e = div().flex_none().text_color(color);
     if (!changed && !match) return e.child(text);
-    return ends(e.bg(match ? found[match] : strong), piece, all[i - 1], all[i + 1]).child(text);
+    return e
+      .relative()
+      .child(codeMark(lookFor(piece), ends(piece, all[i - 1], all[i + 1])))
+      .child(text);
   };
   // A word's own mark goes on behind the square, where that's in the middle of it.
   const draw = (piece, i, all) => {
@@ -64,7 +66,7 @@ export function rowText(
       div()
         .relative()
         .flex_none()
-        .when(Boolean(inside), (e) => e.bg(piece.match ? found[piece.match] : strong))
+        .when(Boolean(inside), (e) => e.child(codeMark(lookFor(piece), { first: false, last: false })))
         .child(" ".repeat(SPOT))
         .child(
           colorSquare(t, piece.square)
@@ -99,4 +101,4 @@ export function rowText(
 
 // The green or red behind a changed line.
 /** @type {(kind: string, t: Theme) => Color | null} */
-export const rowTint = (kind, t) => (kind === "+" ? `${t.added}2e` : kind === "-" ? `${t.removed}24` : null);
+export const rowTint = (kind, t) => lookOf(t).marks.lines[kind]?.fill ?? null;
