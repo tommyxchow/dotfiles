@@ -24,7 +24,8 @@ const STOOD_MS = 100 - BEAT_MS, // A shorter one is hardly felt.
   CUT_MS = 50, // What a draw had when Herdr cut it off, after which nothing of it runs.
   JOB_CUT_MS = 500, // And a job.
   TALLY_MS = 60_000,
-  TALLIES = 120; // Two hours of them.
+  TALLIES = 120, // Two hours of them,
+  TALLIES_LONG = 800_000; // as far as they fit in here, since Herdr reads no file over 1 MiB.
 
 const all = (globalThis.tcStood ??= { at: 0, draws: null, job: null, drew: new Map(), stalls: [], startedAt: 0 });
 // By panel, and the kind of row where it's a row: how often, and for how many ms. One that was cut off, or threw, says so.
@@ -80,8 +81,11 @@ export async function saveDraws(now = Date.now()) {
     const path = drawsFile(),
       was = await readTextFile(path), // Null when there's none.
       lines = (was ?? "").split("\n").filter(Boolean),
-      line = JSON.stringify({ at: new Date(now).toISOString(), draws: Object.fromEntries(tally), stood: shorts });
-    await writeTextFile(path, `${[...lines, line].slice(-TALLIES).join("\n")}\n`, was);
+      line = JSON.stringify({ at: new Date(now).toISOString(), draws: Object.fromEntries(tally), stood: shorts }),
+      kept = [...lines, line].slice(-TALLIES);
+    let long = kept.reduce((sum, one) => sum + one.length + 1, 0);
+    while (long > TALLIES_LONG && kept.length > 1) long -= kept.shift().length + 1;
+    await writeTextFile(path, `${kept.join("\n")}\n`, was);
   } catch (e) {
     console.log(`What drew couldn't be saved: ${e?.message ?? e}`); // The next minute has its own.
   }

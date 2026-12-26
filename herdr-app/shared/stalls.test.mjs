@@ -240,6 +240,26 @@ test("each minute says which panels and rows drew, how often and how long, by ki
   assert.equal(lines().length, 120);
 });
 
+// Past that Herdr reads the file no more, and from then on not a minute more was kept (2026-12-25).
+test("busy minutes never make the file larger than Herdr reads, and the newest stay", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: START });
+  let file = null;
+  const fits = (text) => assert.ok(Buffer.byteLength(text ?? "") < 1024 * 1024);
+  await watched({
+    readTextFile: async () => (fits(file), file),
+    writeTextFile: async (_path, text) => (fits(text), (file = text)),
+  });
+  const { drew, saveDraws } = await loadMod("../shared/stalls.js");
+  Object.assign(globalThis.tcStood, { tally: new Map(), talliedAt: START });
+  for (let n = 1; n < 80; n++) {
+    for (let i = 0; i < 600; i++) drew(`a panel with a long name, the ${i}th of all of them`, 1);
+    await saveDraws(START + n * 60_000);
+  }
+  const lines = file.split("\n").filter(Boolean);
+  assert.equal(JSON.parse(lines.at(-1)).at, new Date(START + 79 * 60_000).toISOString());
+  assert.ok(lines.length > 15, `${lines.length} minutes`);
+});
+
 test("each minute also names what ran in every short stop and what set it off, which is no news to HQ", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: START });
   let file = "";
