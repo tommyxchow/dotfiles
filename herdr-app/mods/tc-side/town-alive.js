@@ -4,6 +4,9 @@
 // sidebar again. That's only so in the sidebar's own view, so these stand there (main.js), and Herdr puts what turns over all else that view has,
 // so each is only where nothing lies over it.
 //
+// A turn has Herdr draw the sidebar's picture 30 times a second, which at rest was 2 to 3% of a core more on a PC (12/25). An agent's own ring
+// does that anyway, so they turn only while one works, for nothing, and stand still while none does.
+//
 // So they go on when the processor is full too, and the cars and the fog's edge don't (town-moves.js). Each has a pace of its own, or they'd blink as one.
 // What the pointer adds comes with that clock (`livelierAt`), and goes with it.
 
@@ -284,6 +287,7 @@ export function slot({
   turned = 0,
   far = WHEELS[wheel].far,
   isUnder = false,
+  turns = true,
 }) {
   const { size } = WHEELS[wheel],
     around = turned * 2 * Math.PI;
@@ -307,7 +311,7 @@ export function slot({
         .top((tall - size) / 2 + far * Math.cos(around))
         .size(size)
         .text_color(color)
-        .spin(ms),
+        .when(turns, (el) => el.spin(ms)),
     );
 }
 
@@ -343,7 +347,7 @@ export const clearOf = (slots, boxes) =>
       ),
     }))
     .filter(({ wheel, isUnder }) => !isUnder || DRIFTS.has(wheel));
-export const starSlots = (stars) =>
+export const starSlots = (stars, turns = true) =>
   stars.map(({ i, left, up, part }) =>
     slot({
       wheel: "star",
@@ -353,5 +357,6 @@ export const starSlots = (stars) =>
       tall: CELL,
       color: `#f4f6ff${twoHex(Math.min(1, 1.7 * part))}`,
       ms: paced("star", i + 40),
+      turns,
     }),
   );

@@ -1,7 +1,7 @@
 // The Bay's hills at the sidebar's bottom (town-scene.js), in a place of their own that's always as high, and on them the sessions that run now
 // (town-crew.js), HQ first, as they are on Home: one at work does what its step is, one that needs you waves, one long at rest is asleep. Each thing
 // that shipped today is an oak. The list over it gives way (`gives` in sections.js), and where that's too short only the ground with whoever is on it
-// is there. Something small always goes on in it: Herdr itself moves the stars, the light on the water, the clouds and the like (town-alive.js), the cars
+// is there. Something small always goes on in it: while an agent works Herdr itself moves the stars, the water, the clouds and the like (town-alive.js), the cars
 // and the fog's edge creep, and now and then at night a star falls. All of it is livelier while the pointer rests there, and for a few seconds on
 // news (town-moves.js).
 //
@@ -588,10 +588,12 @@ export class TownStrip {
       .map((one) => ({ ...one, part: 0.5 * (1 - one.up / tall) * (this.shown?.its.own ?? 1) }));
   }
   // What Herdr moves by itself (town-alive.js), which belongs in the sidebar's own view: the stars up in the "sky", and all the hills have. There's
-  // none with less motion asked for, where only the ground shows, or under what lies over it.
+  // none with less motion asked for, where only the ground shows, or under what lies over it, and it's still while no agent works.
   lives(where, wide, tall = 0) {
     if (this.form !== "town" || isStill()) return [];
-    const over = where === "sky" ? [] : this.liesOver(wide);
+    const over = where === "sky" ? [] : this.liesOver(wide),
+      turns = this.pets.some(({ state }) => state === "working"),
+      one = (its) => slot({ ...its, turns });
     return [this.under?.its, this.shown?.its].filter(Boolean).map((its) =>
       div()
         .id(`town-lives-${where}-${its.key}`)
@@ -602,9 +604,12 @@ export class TownStrip {
         .children(
           where === "sky"
             ? its.light === "night"
-              ? starSlots(this.starsIn(wide, tall).filter(({ isLive }) => isLive))
+              ? starSlots(
+                  this.starsIn(wide, tall).filter(({ isLive }) => isLive),
+                  turns,
+                )
               : []
-            : clearOf(placed(its, wide), over).map(slot),
+            : clearOf(placed(its, wide), over).map(one),
         ),
     );
   }
