@@ -4081,6 +4081,9 @@ test("a project goes to another lane with one word, in a file of this computer's
     assert.match(lane("shop", "setup").stderr, /stays as it is/);
     assert.deepEqual(readFileSync(file), Buffer.from(odd), "nor what a reading of it would drop");
   }
+  writeFileSync(file, '\ufeff{ "Work": ["billing"] }');
+  assert.equal(lane("shop", "work").status, 0, "Windows PowerShell saves a file with a mark at its start");
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { Work: ["billing", "shop"] });
   writeFileSync(file, '{\n  "Client": ["a \\"b\\" c", 3],\n  "Work": [ "café" ]\n}\n');
   assert.equal(lane("shop", "work").status, 0);
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { Client: ['a "b" c', 3], Work: ["café", "shop"] });
