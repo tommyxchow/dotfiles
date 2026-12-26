@@ -28,6 +28,15 @@ split() {
   [ "$(grep . <<<"$all" | sort)" = "$(tr ' ' '\n' <<<"${3:-$every}")" ] || { out=$all; fail "$2: every suite runs in exactly one part"; }
 }
 
+# What a case leaves running makes the file `alive` over and over, for as long as six.test.sh is there. ends: whether it began, and that stops.
+# Never by when it would have been through: a busy Mac stops a suite seconds late (2026-12-26), and that's no leak.
+beats='while [ -e six.test.sh ]; do : >alive; sleep 0.2; done'
+ends() {
+  local left=5
+  [ -e alive ] || return 1
+  until rm -f alive; sleep 2; [ ! -e alive ]; do left=$((left - 1)); [ "$left" -gt 0 ] || return 1; done
+}
+
 split shell "with nothing known of the push"
 out=$(bash "$run" shell); [ "$(ran | sort)" = "$every" ] || fail "with no part named, every suite runs"
 # One slow suite, and one half as slow, have a part each, and the rest share the third.
@@ -62,17 +71,17 @@ printf 'echo "FAIL  it broke"\necho after\nexit 1\n' >six.test.sh
 out=$(bash "$run" shell) && fail "a red suite fails the run"
 grep -qx '::error::six.test.sh failed: FAIL  it broke' <<<"$out" || fail "and says its first failure"
 [ "$(ran | sort)" = "$every" ] || fail "and the rest still run"
-printf 'trap "echo kept back; exit 1" TERM\necho so far\n(sleep 3; touch outlived) &\nwhile :; do sleep 0.2; done\n' >six.test.sh
+printf 'trap "echo kept back; exit 1" TERM\necho so far\n(%s) &\nwhile :; do sleep 0.2; done\n' "$beats" >six.test.sh
 out=$(SUITE_LIMIT=1 bash "$run" shell) && fail "a suite that hangs fails the run"
 grep -qx '::error::six.test.sh hung: stopped after 1s' <<<"$out" || fail "and is named"
 grep -qx 'so far' <<<"$out" && grep -qx 'kept back' <<<"$out" || fail "with what it printed until then"
 [ "$(ran | sort)" = "$every" ] || fail "and the rest still run beside one that hangs"
-sleep 3; [ ! -e outlived ] || fail "what it started ends with it"
-printf 'touch began; sleep 6; touch outlived\n' >six.test.sh; rm -f began
+ends || fail "what it started ends with it"
+echo "$beats" >six.test.sh; rm -f alive
 # As a closed terminal does, to all it ran.
 set -m; SUITE_LIMIT=60 bash "$run" shell >/dev/null 2>&1 & closed=$!; set +m
-until [ -e began ]; do sleep 0.2; done; kill -HUP -- "-$closed"; wait "$closed" 2>/dev/null
-sleep 7; [ ! -e outlived ] || fail "a closed terminal ends the suites too"
+until [ -e alive ]; do sleep 0.2; done; kill -HUP -- "-$closed"; wait "$closed" 2>/dev/null
+ends || fail "a closed terminal ends the suites too"
 printf 'echo "FAIL  it broke"\necho after\nexit 1\n' >six.test.sh
 printf 'import test from "node:test";\ntest("adds up", () => {});\ntest("holds", () => { throw new Error("no"); });\n' >a/sum.test.mjs; git add a
 out=$(bash "$run" node 1/1) && fail "a red Node test fails the run"
@@ -82,14 +91,14 @@ out=$(for part in 1/3 2/3 3/3; do bash "$run" node "$part"; done)
 [ "$(grep -oE '(in (two|three|four)|adds up) \(' <<<"$out" | sort | tr '\n' ' ')" = "adds up ( in four ( in three ( in two ( " ] || fail "every Node test runs in exactly one part"
 # One that spins, which only a stop from outside ends, and one that holds something open once its tests are through.
 printf 'import test from "node:test";\ntest("goes on", () => { for (;;); });\n' >a/spins.test.mjs
-printf 'import test from "node:test";\nimport { writeFileSync } from "node:fs";\ntest("ends", () => {});\nsetTimeout(() => writeFileSync("outlived", ""), 9000);\n' >a/open.test.mjs; git add a
+printf 'import test from "node:test";\nimport { existsSync, writeFileSync } from "node:fs";\ntest("ends", () => {});\nsetInterval(() => (existsSync("six.test.sh") ? writeFileSync("alive", "") : process.exit()), 200);\n' >a/open.test.mjs; git add a
 for what in node changed; do
-  rm -f outlived
+  rm -f alive
   out=$(NODE_LIMIT=5 bash "$run" $what) && fail "$what: Node tests that hang fail the run"
   grep -qx '::error::the Node tests hung: stopped after 5s, and what was still running is above' <<<"$out" || fail "$what: and it says so"
   grep -q 'spins.test.mjs' <<<"$out" && grep -q 'open.test.mjs' <<<"$out" || fail "$what: and names each file"
+  ends || fail "$what: what they started ends with them"
 done
-sleep 6; [ ! -e outlived ] || fail "what they started ends with them"
 git rm -qf a/spins.test.mjs a/open.test.mjs
 git rm -qf a/two.test.mjs a/three.test.mjs a/four.test.mjs
 git commit -qam red && git update-ref refs/remotes/origin/main HEAD
