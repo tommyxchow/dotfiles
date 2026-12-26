@@ -418,6 +418,24 @@ test("the ring the list turns over a row goes as the arrow comes, and the keyboa
   assert.equal(turns().length, 0);
 });
 
+test("the keyboard gets to one that needs you too, and its red mark stays there under it", async () => {
+  const { row } = await sidebar({ kept: [session("asks", 5, { state: "needs" })] }),
+    stop = find(row("work-cloud-session_asks"), "work-cloud-session_asks-out-stop");
+  assert.equal(style(stop, "tab_index"), 0);
+  assert.equal(style(stop, "accessibility_label"), "asks, needs you, opens in the browser");
+  assert.equal(style(stop, "bg"), undefined);
+});
+
+test("one that comes back after its whole group went has its steps, and not the arrow it left with", async () => {
+  const its = await sidebar({ kept: [session("runs", 5)] }),
+    { sections } = its.side,
+    { rows } = sections.cloud;
+  sections.outAt = rows[0].id;
+  sections.cloud.found = [];
+  its.whole();
+  assert.equal(sections.outAt, null);
+});
+
 test("an idle one says for how long before anything else, and its card since when", async () => {
   const { row, card } = await sidebar({
     kept: [

@@ -374,7 +374,9 @@ export class Sections {
   // Work with no agent of its own here, like a pull request whose session has closed: a section for each kind, since
   // under the agents it read as more of them. Drawn once they are, since that's what says whose work is whose.
   inWork(t, width) {
-    return this.groups(true).flatMap(({ id, rows }) =>
+    const all = this.groups(true);
+    if (isFolded(CLOUD.id) || !all.some(({ id }) => id === CLOUD.id)) this.outAt = null; // As under the rows, below.
+    return all.flatMap(({ id, rows }) =>
       this.section(t, id, true, rows.length, () => {
         const fits = roomFor(rows, width),
           { shown, more } = this.cut(id, rows),
@@ -759,7 +761,13 @@ export class Sections {
           .when(Boolean(clicked), (e) => e.child(line(clicked).flex_none().text_color(faint)))
           .child(
             waitsOnYou(row)
-              ? end
+              ? h_flex()
+                  .relative()
+                  .h(OUT_LINE)
+                  .flex_none()
+                  .items_center()
+                  .child(end)
+                  .child(keyStop(t, { ...this.outOf(row), bare: true }))
               : trade(t, null, h_flex().h(OUT_LINE).items_center().child(end), {
                   ...this.outOf(row),
                   stops: inList || !isTurning(row),
