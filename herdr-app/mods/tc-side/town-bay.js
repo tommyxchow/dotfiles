@@ -5,39 +5,76 @@
 import { SKY } from "./town-sky.js";
 import { chance } from "./town.js";
 
-// The sky from its top to where it ends, what the sun or the moon lights and what it doesn't, what far things fade into, the fog and the sea.
+// The light of each hour. The sky from its top to where it ends, what the sun or the moon lights and what it doesn't, how much of its own color a
+// thing loses, what far things fade into, the fog and the sea. Then which side is in the `shades`, of a hill's left and right flank, the thin edge of light along
+// a top, `rims` on its left flank, where it's flat and on its right one, how far a shadow `casts` to the right, as so many times as long as what casts it
+// is high, how much the `lamps` show, how much the sun stands `over` the city, and the `mist` a light sidebar has the dark ground go through at its foot.
+//
+// The morning's light comes from the left, over the land, and the evening's and the moon's from the right, over the sea. At noon it's from above.
 export const HOURS = {
   night: {
     sky: SKY.night,
-    sun: "#7184b8",
-    shade: "#3f4f86",
-    haze: "#3a4c7a",
-    fog: "#8494be",
-    sea: ["#3a4b7c", "#26345e"],
+    sun: "#36475e",
+    shade: "#172136",
+    grays: 0.42,
+    haze: "#223052",
+    fog: "#4a5a78",
+    sea: ["#2c3c66", "#131b36"],
+    shades: [0.6, 0],
+    rim: "#a9bfee",
+    rims: [0, 0.3, 0.3],
+    casts: 0,
+    lamps: 1,
+    over: 0,
+    mist: "#6f7f9a",
   },
   dawn: {
     sky: SKY.dawn,
-    sun: "#d8a58f",
-    shade: "#74688c",
-    haze: "#b98d97",
-    fog: "#f3d3c8",
-    sea: ["#e3b0a0", "#7d7898"],
+    sun: "#cfc8b2",
+    shade: "#5f7096",
+    grays: 0.12,
+    haze: "#a9adc4",
+    fog: "#f6e3d2",
+    sea: ["#e9cdbb", "#7c93b4"],
+    shades: [0, 1],
+    rim: "#ffe9b0",
+    rims: [0.62, 0.4, 0],
+    casts: 2.6,
+    lamps: 0.45,
+    over: 0,
+    mist: "#c4bfa8",
   },
   day: {
     sky: SKY.day,
-    sun: "#cfcbbd",
+    sun: "#d9d5c6",
     shade: "#9a9d9c",
+    grays: 0.12,
     haze: "#9dbccd",
     fog: "#e6eeee",
     sea: ["#8dc0d2", "#3f7fa6"],
+    shades: [0.6, 0],
+    rim: "#fff4d8",
+    rims: [0, 0.45, 0.45],
+    casts: -0.35,
+    lamps: 0,
+    over: 0,
+    mist: "#c4bfa8",
   },
   dusk: {
     sky: SKY.dusk,
-    sun: "#d9a07c",
-    shade: "#80627c",
-    haze: "#c08a80",
-    fog: "#eebf9f",
-    sea: ["#e2a378", "#6d6890"],
+    sun: "#7c5f6c",
+    shade: "#40365a",
+    grays: 0.5, // Or a dry summer would be as orange as whoever stands on it.
+    haze: "#a86f78",
+    fog: "#e79a80",
+    sea: ["#f09a5c", "#5d4f7e"],
+    shades: [1, 0],
+    rim: "#ffb469",
+    rims: [0, 0.5, 0.75],
+    casts: -2.6,
+    lamps: 0.8,
+    over: 1,
+    mist: "#b89a94",
   },
 };
 export const SEASONS = {
@@ -46,8 +83,14 @@ export const SEASONS = {
   summer: { grass: "#d9b566", dry: "#ecd08a", oak: "#4c6236", steep: "#7f8f4a" },
   fall: { grass: "#b99b5e", dry: "#cfb67c", oak: "#5b5a35", steep: "#7a7c45", blooms: "#b9532c" },
 };
-// The sun or the moon: from the middle, from the bottom, how large, and its color. At noon it's over the picture.
-export const ORBS = { night: [52, 71, 5, "#f1ead2"], dawn: [16, 63, 6, "#ffe2b8"], dusk: [86, 57, 7, "#ffd79a"] };
+// The sun or the moon: from the middle, from the bottom, how large, its color, and whether it goes along with the land in a narrow place. In the
+// morning it comes up where the ridge dips. At noon it's over the picture.
+/** @type {Record<string, [number, number, number, string, boolean]>} */
+export const ORBS = {
+  night: [52, 71, 5, "#e0e2dc", false],
+  dawn: [-14, 57, 6, "#fff0c4", true],
+  dusk: [86, 55, 8, "#ffcf7e", true],
+};
 
 export const waves = (x, ...all) => {
   let sum = 0;
@@ -81,8 +124,8 @@ export const SEA = 43,
 // The highway: it comes out from behind the near hill, sweeps along the foot of the steep one and goes over its shoulder toward the water. It's
 // two lanes with grass between them, `at` the near edge of the near one, and with the distance both get thinner until they're one line.
 export const ROAD = {
-  pale: "#cfd0cc",
-  moonlit: "#a8aa80",
+  pale: "#cbc7b8",
+  dark: "#6d7076", // What's left of it once the cars have their lights on.
   from: -44,
   to: 92,
   low: 52, // Up to here the oaks before it stand further down, or a day with many of them would hide it.

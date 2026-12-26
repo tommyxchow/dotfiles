@@ -66,6 +66,83 @@ test("one more that shipped comes in over what was there, and a new width shows 
   assert.equal(one.strip.shown.its, its, "an edge that's dragged a little shows more of the same");
 });
 
+test("with nobody at work the light still goes on: one draw of the sidebar for each step, none in between, and nothing fades", (t) => {
+  let now = new Date(2026, 11, 22, 12).getTime();
+  t.mock.method(Date, "now", () => now);
+  const one = standing([]);
+  let [asked, fades] = [0, 0];
+  one.cx.notify = () => {
+    asked++;
+    one.draw();
+    if (one.strip.under || !one.strip.isIn) fades++;
+  };
+  const asks = (hours, scrolls = false) => {
+    asked = 0;
+    for (const end = now + hours * 60 * MINUTE; now < end; now += 5000) {
+      one.strip.tick(one.cx, { log: [], scrolled: scrolls ? now : 0 }, now);
+      one.fire();
+    }
+    return asked;
+  };
+  assert.equal(asks(3), 0, "all of it is the day's");
+  assert.equal(asks(4, true), 0, "none while you scroll");
+  now -= 4 * 60 * MINUTE;
+  one.strip.lookedAt = 0;
+  const turns = asks(4);
+  assert.ok(turns >= 60 && turns <= 66, `${turns} for the evening and the night`);
+  assert.equal(fades, 0);
+  assert.equal(one.strip.shown.its.light, "night");
+  assert.equal(asks(3), 0);
+  one.strip.leave();
+  assert.equal(asks(12), 0, "none with the hills folded away");
+});
+
+test("the card keeps the hills it has until those for the next step of the light are made", async (t) => {
+  const { shippedHills } = await loadMod("tc-side/shipped-card.js");
+  let now = new Date(2026, 5, 22, 13).getTime();
+  t.mock.method(Date, "now", () => now);
+  const timers = [],
+    cx = { notify() {}, spawn() {}, timer: { after: (_ms, fn) => timers.push(fn) } },
+    th = new Motion().on(theme(), cx),
+    hills = () => shippedHills(th, [{}, {}], () => {}),
+    made = () => {
+      while (timers.length) timers.shift()(cx);
+    };
+  assert.equal(hills(), null, "there were none yet");
+  made();
+  const noon = hills();
+  assert.ok(noon);
+  now += 8 * 60 * MINUTE;
+  assert.equal(hills(), noon);
+  made();
+  assert.notEqual(hills(), noon);
+});
+
+test("while one hour goes over into the next both skies show, and never less than a whole one", (t) => {
+  let now = 0;
+  t.mock.method(Date, "now", () => now);
+  const day = new Date(2026, 11, 22).getTime(),
+    skies = (hour) => {
+      now = day + hour * 60 * MINUTE;
+      const one = standing([]);
+      return findAll(one.strip.sky(300, 200), (n) => n.elementId?.startsWith("town-sky-")).map((n) => [
+        n.elementId.slice(9),
+        style(n, "opacity"),
+      ]);
+    };
+  assert.deepEqual(skies(12), [["sky-day.png", 1]]);
+  let mixed = 0;
+  for (let hour = 15; hour < 19; hour += 0.05) {
+    const all = skies(hour);
+    assert.ok(all.length <= 2);
+    if (all.length < 2) continue;
+    mixed++;
+    const [under, over] = all.map(([, part]) => part);
+    assert.ok(1 - (1 - under) * (1 - over) > 0.94, `${under} ${over}`);
+  }
+  assert.ok(mixed > 20, `${mixed}`);
+});
+
 test("a layer that says it looks the same draws the same, whatever happens meanwhile, and at rest each says so", () => {
   const pets = [pet("a"), pet("b", "idle")],
     one = standing(pets),

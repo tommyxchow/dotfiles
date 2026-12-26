@@ -32,9 +32,9 @@ import { STEP, TownMoves, paceAt } from "./town-moves.js";
 import { HQ_WEARS } from "./shared/worn.js";
 import { SEA, groundAt } from "./town-bay.js";
 import { clearOf, placed, slot, starSlots } from "./town-alive.js";
-import { CELL, HIGH, carsOf, carsOut, cellsIn, fogOf, layer, scene } from "./town-scene.js";
+import { CELL, HIGH, carsOf, carsOut, cellsIn, fogOf, layer, mix, scene } from "./town-scene.js";
 import { skyFile } from "./town-sky.js";
-import { chance } from "./town.js";
+import { chance, isNear } from "./town.js";
 
 const MOST = 7, // HQ and six more.
   ROOM = 56, // For each with what it works on.
@@ -49,6 +49,7 @@ const SAYS_TEXT = 12,
   SAYS_HIGH = 24,
   POINTS = 14, // How far in from its end it can point down, clear of its round corner.
   HEAD = 24, // How far over the ground it says so where there's little room, clear of every head there but not of a hat.
+  SHADOW = 9, // How long one's shadow is with the sun as high as it is, in px.
   FEET = 5 * CELL, // How far under the ground's edge they stand,
   LOWEST = (Math.round(groundAt(0)) - 3) * CELL - FEET, // so about here at the least.
   ALONE = LOWEST + 8 + HEAD + SAYS_HIGH + 2; // All of them, and one that says something, over where they stand.
@@ -127,12 +128,30 @@ export function placesOf(was, all, places) {
   return has;
 }
 
+// A light sidebar's colors on ground that's dark, for whoever stands there.
+const onDark = (t) => ({
+  ...t,
+  foreground: t.background,
+  background: t.foreground,
+  needs_words: mix(t.needs_words, "#ffffff", 0.25),
+  wrong: mix(t.wrong, "#ffffff", 0.25),
+});
+// The sky's pictures for a scene, each with how much of it shows. While one hour goes over into the next, that one's comes in over the first, which
+// stays whole until it's nearly there, or the sidebar would show through both.
+const skiesOf = ({ sky: { was, next, part }, dark }) =>
+  /** @type {[string, number][]} */ ([
+    [skyFile(was, dark), Math.min(1, 5 * (1 - part))],
+    ...(part ? [[skyFile(next, dark), part]] : []),
+  ]);
+
 const redraw = (cx) => cx.notify(); // One for all, so whoever waits for the hills is told once.
 const AWAY_MS = 5 * 60_000, // Gone for less than this, you missed nothing, and this long after you're back it's no longer said.
   RESTS_MS = 27 * 60_000, // Between two that can wait,
   SOON_MS = 60_000, // and before one that can't, or several who need you would talk your ear off.
   SHOWS_MS = 7000,
   GAP_MS = 5000, // With no tick for this long, Herdr was minimized or the computer asleep.
+  LOOKS_MS = 20_000,
+  LATE_MS = 10 * 60_000,
   SETTLES_MS = 2500; // After the window is back, or after the last one.
 // What there is to say, the most urgent first, each as a list of { key, who, name, says }. `who` is an address, or null for the town's, and
 // `name` goes before what it says. One that's `isSoon` waits less for its turn. A key is said once a day. `day` is what `happens` in town.js
@@ -237,11 +256,14 @@ export class TownStrip {
     this.star = null; // The one that falls, as { nth, isDown }, and when the next one does.
     this.fallsAt = null;
     this.fallen = 0;
+    this.how = null; // What the hills are made for, all but the time.
+    this.litAt = null; // The time their light is of, and when that was last looked at.
+    this.lookedAt = 0;
     this.skyView = undefined; // Where they fall.
   }
   // The sidebar is folded, or too short for it.
   leave() {
-    this.form = this.shown = this.under = this.bubble = this.star = this.fallsAt = null;
+    this.form = this.shown = this.under = this.bubble = this.star = this.fallsAt = this.how = this.litAt = null;
     this.over = false;
     this.rest = null; // Nothing says that the pointer left what's no longer there.
     this.moves.rest();
@@ -254,6 +276,7 @@ export class TownStrip {
     this.scrolled = scrolled;
     this.checks(cx);
     this.moves.idles(cx, () => this.mayIdle());
+    this.lights(cx, now);
     this.stars(cx, now);
     // It may not have been able to start as the pointer came, right after a scroll, say, or was stopped since.
     if (this.rest?.isLong) this.wakes(cx, "pointer");
@@ -324,10 +347,27 @@ export class TownStrip {
     localStorage.setItem(SAID, JSON.stringify({ day: dayOf(now), keys: [...keys] }));
   }
 
+  // With nobody at work nothing draws the sidebar for hours, so while an hour turns the hills for the next step of its light are made here, and the
+  // sidebar is drawn once they are: every minute or so, never in between, and not while you type or scroll.
+  lights(cx, now) {
+    if (!this.how || now - this.lookedAt < LOOKS_MS || now - this.scrolled < SETTLES_MS) return;
+    if (isTyping() && now - this.litAt < LATE_MS) return; // Words can lie in a box all day.
+    this.lookedAt = now;
+    const goesOn = (cx) => {
+      if (!this.how) return;
+      this.litAt = now;
+      if (this.shown?.its !== scene({ ...this.how, now }, cx, redraw)) cx.notify();
+    };
+    if (scene({ ...this.how, now }, cx, goesOn)) goesOn(cx);
+  }
   // Has one fall when it's time. One that was due while nobody could see it isn't made up for.
   stars(cx, now) {
     const isNight =
-      this.form === "town" && this.shown?.its.light === "night" && !isStill() && window()?.visible !== false;
+      this.form === "town" &&
+      this.shown?.its.light === "night" &&
+      this.shown.its.own === 1 &&
+      !isStill() &&
+      window()?.visible !== false;
     if (!isNight || !this.fallsAt || now - this.fallsAt > FALLS.late) {
       this.fallsAt = isNight ? now + FALLS.least + chance(Math.floor(now / 1000), 95) * FALLS.more : null;
       return;
@@ -460,13 +500,22 @@ export class TownStrip {
     const states = new Map(pets.filter(({ hq }) => !hq).map(({ address, state }) => [address, state])),
       isEnd = [...states].some(([one, state]) => ENDED.includes(state) && RAN.includes(this.states.get(one)));
     this.states = states;
+    // A draw has the light they last had, since only `lights` moves that on.
+    this.how = { wide: cellsIn(wide), dark: isDark(t), shipped, still: isStill() };
+    this.litAt ??= Date.now();
     const was = this.shown,
-      its = scene({ wide: cellsIn(wide), now: Date.now(), dark: isDark(t), shipped, still: isStill() }, cx, redraw);
+      its = scene({ ...this.how, now: this.litAt }, cx, redraw);
     if (isEnd || (was && was.shipped !== null && shipped > was.shipped))
       cx.timer.after(NEXT, (cx) => this.wakes(cx, "news"));
     if (was) was.shipped = shipped;
     if (!its || was?.its === its) return;
-    // Another hour's light and one more oak come in over what was there.
+    // One step of the light is too little to see, so it's there at once, with one draw. One more oak comes in over what was there, and so does
+    // the light after a while away.
+    if (was && this.isIn && was.its.lies === its.lies && isNear(was.its.sky, its.sky)) {
+      this.shown = { its, shipped };
+      this.nth++;
+      return;
+    }
     this.under = was;
     this.shown = { its, shipped };
     this.nth++;
@@ -504,11 +553,11 @@ export class TownStrip {
   // Behind the list and all of the hills, in a box that says how far up it goes. Another hour's comes in over the one before.
   sky(wide, tall) {
     const isNight = this.shown?.its.light === "night",
-      files = [this.under?.its, this.shown?.its].filter(Boolean).map(({ light, dark }) => skyFile(light, dark));
+      [was, is] = [this.under?.its, this.shown?.its].map((its) => new Map(its && skiesOf(its)));
     return div()
       .size_full()
       .children(
-        [...new Set(files)].map((file, i, { length }) =>
+        [...new Set([...was.keys(), ...is.keys()])].map((file) =>
           image(`mods/tc-side/${file}`)
             .id(`town-sky-${file}`)
             .absolute()
@@ -516,7 +565,7 @@ export class TownStrip {
             .h_full()
             .left((wide - SKY_ROOM) / 2)
             .w(SKY_ROOM)
-            .opacity(length > 1 ? Number((i === 1) === this.isIn) : Number(this.isIn || files.length > 1))
+            .opacity((this.isIn ? is : was).get(file) ?? 0)
             .transition("opacity", COMES),
         ),
       )
@@ -536,7 +585,7 @@ export class TownStrip {
       isLive: !isStill() && i % 4 === 1 && HIGH * CELL - HORIZON - 24 + i * STAR_UP < tall - 100,
     }))
       .filter(({ up }) => up < tall * 0.8)
-      .map((one) => ({ ...one, part: 0.5 * (1 - one.up / tall) }));
+      .map((one) => ({ ...one, part: 0.5 * (1 - one.up / tall) * (this.shown?.its.own ?? 1) }));
   }
   // What Herdr moves by itself (town-alive.js), which belongs in the sidebar's own view: the stars up in the "sky", and all the hills have. There's
   // none with less motion asked for, where only the ground shows, or under what lies over it.
@@ -647,16 +696,22 @@ export class TownStrip {
     return div()
       .size_full()
       .overflow_hidden()
-      .children(this.standing().flatMap((pet) => this.stands(t, pet, this.spot(pet, wide), this.moves.on ? at : null)));
+      .children(
+        this.standing().flatMap((pet) =>
+          this.stands(t, this.shown.its, pet, this.spot(pet, wide), this.moves.on ? at : null),
+        ),
+      );
   }
-  stands(t, pet, { left, up, across, pose, late }, at, id = "town-crew") {
+  stands(t, { casts, isDarkOut }, pet, { left, up, across, pose, late }, at, id = "town-crew") {
+    const long = Math.round(casts * SHADOW), // Longer to one side with the sun low.
+      inks = isDarkOut && !isDark(t) ? onDark(t) : t;
     return [
       // What keeps it on the ground.
       div()
         .absolute()
-        .left(left + 2)
+        .left(left + 2 + Math.min(0, long))
         .bottom(up - 1)
-        .w(across - 4)
+        .w(across - 4 + Math.abs(long))
         .h(3)
         .bg("#1a2a50")
         .opacity(isDark(t) ? 0.34 : 0.2),
@@ -666,7 +721,7 @@ export class TownStrip {
         .absolute()
         .left(left)
         .bottom(up - airOf(pet))
-        .child(figure(t, pet, pose, pose.does === "works" ? beatOf(pose.tool, at, late) : null)),
+        .child(figure(inks, pet, pose, pose.does === "works" ? beatOf(pose.tool, at, late) : null)),
     ];
   }
   // The same on the card's hills for whoever of `pets` is at work now, with the cars, while the card is `there()`.
@@ -678,7 +733,7 @@ export class TownStrip {
       this.traffic(t, its, wide, "card", there),
       ...now
         .filter(({ address }) => this.onCard.has(address))
-        .flatMap((pet) => this.stands(t, pet, this.spot(pet, wide, this.onCard), null, "card-crew")),
+        .flatMap((pet) => this.stands(t, its, pet, this.spot(pet, wide, this.onCard), null, "card-crew")),
     ];
   }
   // Folds the hills away. It's there only while the pointer is on them, or the keyboard is on its stop, up in the sky and so over nobody.

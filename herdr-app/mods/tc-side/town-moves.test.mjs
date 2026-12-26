@@ -316,6 +316,7 @@ test("it moves for a few seconds as something ships, and as a session finishes, 
   const hour = town(t);
   hour.pass(7 * 3_600_000);
   for (let i = 0; i < 3; i++) {
+    hour.tick();
     hour.draw();
     hour.pass(1000);
   }

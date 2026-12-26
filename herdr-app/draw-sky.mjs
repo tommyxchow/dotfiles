@@ -10,11 +10,14 @@ import { fileURLToPath } from "node:url";
 import { deflateSync, crc32 } from "node:zlib";
 import {
   CALMER,
+  DEEP,
+  GLOWS,
   INK,
   SKY,
   WHEELS,
   WIDER,
   isCalmer,
+  isDeep,
   left,
   skyFile,
   turned,
@@ -46,7 +49,8 @@ const SWAYS = { dawn: 0.26, dusk: 0.3, day: 0.1, night: 0.1 };
 
 // As { width, height, data } in RGBA, from its top down to the horizon.
 export function picture(hour, dark) {
-  const [over, end] = SKY[hour].map((color) =>
+  const isBlue = isDeep(hour, dark),
+    [over, end, away] = (isBlue ? DEEP : SKY[hour]).map((color) =>
       isCalmer(hour, dark) ? between(channels(color), channels(INK), CALMER) : channels(color),
     ),
     data = Buffer.alloc(WIDE * TALL * 4);
@@ -55,8 +59,11 @@ export function picture(hour, dark) {
       const up = 1 - (y + 0.5) / TALL,
         // Nothing sways at either end, or it would be cut off there.
         sways = SWAYS[hour] * uneven(x, y) * Math.sin(Math.PI * Math.min(1, up * 1.05)),
-        part = left(up + sways) * Math.min(1, (1 - up) / 0.12);
-      for (const [i, n] of between(end, over, turned(up + sways)).entries()) data[at + i] = Math.round(n);
+        part = left(up + sways, isBlue) * Math.min(1, (1 - up) / 0.12),
+        [sun, wide] = GLOWS[hour] ?? [0, Infinity],
+        glows = Math.exp(-(((x - WIDE / 2) / TALL - sun) ** 2) / wide ** 2);
+      for (const [i, n] of between(between(away, end, glows), over, turned(up + sways)).entries())
+        data[at + i] = Math.round(n);
       if (y === TALL - 1) continue; // Behind the hills. Herdr lets a hair of the last row show over the first.
       data[at + 3] = Math.max(0, Math.min(255, Math.floor(part * 255 + chance(x, y, 9) * 2 - 0.5)));
     }
@@ -93,7 +100,7 @@ function png({ width, height, data }) {
 }
 export const pictures = () =>
   Object.keys(SKY).flatMap((hour) =>
-    [...new Set([false, isCalmer(hour, true)])].map((dark) => ({
+    [...new Map([false, true].map((dark) => [skyFile(hour, dark), dark])).values()].map((dark) => ({
       name: skyFile(hour, dark),
       its: picture(hour, dark),
     })),

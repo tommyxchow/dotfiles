@@ -45,9 +45,12 @@ const rowId = (id) => `shipped-card-${id}`;
 const GOES_UP = { duration: 1300, easing: "ease-out" },
   FLIES = { right: 144, top: 14 }; // Where it stands in the sky, in px.
 
-// The card's hills, or null while they're made, so they're asked for as soon as there's a card to open.
-export const shippedHills = (t, rows, redraw) =>
-  scene(
+// The card's hills, so they're asked for as soon as there's a card to open. While the ones for another light or count are made it has those it had, and
+// null before there were any.
+/** @type {{ dark: boolean, its: any } | null} */
+let had = null;
+export const shippedHills = (t, rows, redraw) => {
+  const its = scene(
     {
       wide: (WIDTH - 2) / CELL,
       now: Date.now(),
@@ -58,6 +61,9 @@ export const shippedHills = (t, rows, redraw) =>
     t.motion.cx,
     redraw,
   );
+  if (its) had = { dark: isDark(t), its };
+  return its ?? (had?.dark === isDark(t) ? had.its : null);
+};
 // They're the top of the card (hover-card.js, `head`). `day` is what the words say of it (`dayIn` in town.js), `isUp` whether the rocket has
 // gone up, and `again(cx)` sends it up once more. `on(its, wide)` is what moves and stands on the hills (`onCardAs` in town-strip.js).
 export function shippedTown(/** @type {Drawn} */ t, rows, { day, isUp, again, on }, its) {
