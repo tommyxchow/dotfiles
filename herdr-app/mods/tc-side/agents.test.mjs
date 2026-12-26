@@ -1777,7 +1777,7 @@ test("grouped by space the places go on, so by priority again nothing has to set
   assert.equal(list.arrange(cx).rest[0].state, "idle");
 });
 
-test("on the hills HQ has its cap, and one that's only called hq is like anyone else", async () => {
+test("on the hills HQ is the dragon, and one that's only called hq is like anyone else", async () => {
   const { AgentList } = await loadMod("tc-side/agents.js"),
     { cx } = context(),
     capsOf = (labels) => {
@@ -1797,7 +1797,7 @@ test("on the hills HQ has its cap, and one that's only called hq is like anyone 
       list.rows(theme());
       return list
         .pets()
-        .filter(({ wears }) => wears === "cap")
+        .filter(({ wears }) => wears === "dragon")
         .map(({ address, hq }) => [address, hq]);
     };
   assert.deepEqual(capsOf({ "tc.agent": "hq" }), [["t1", true]]);

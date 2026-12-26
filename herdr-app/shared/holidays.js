@@ -4,8 +4,7 @@
 // To change it: a day is one line in HOLIDAYS. `on` is its dates, as month-day, or whether a date is one, on this computer's own
 // clock. `wears` is what goes on the character or `behind` it: a drawing in tc-docs, how many px wide and tall it is, and where
 // its corner sits on Claude's standing one, whose head is `HEAD` px down a 24px square. `cheering` moves it aside for raised arms, and `asleep` for
-// one lying down. Another harness's says in figure.js where one fits it differently. `capped` is where it goes on HQ, whichever harness that runs in:
-// on top of its cap, or beside the cap's badge. An animal has it in the middle of its head (animals.js), but for what
+// one lying down. Another harness's says in figure.js where one fits it differently. An animal, and HQ's dragon, has it in the middle of its head (animals.js), but for what
 // `isHeld`, and nothing that `isFace`. `is` is a drawing in place of the character, with one for
 // each animal, and for each harness and pose.
 
@@ -39,24 +38,22 @@ export const HOLIDAYS = [
   {
     name: "New Year's",
     on: on("12-31", "1-1"),
-    wears: [{ art: "party-hat", w: 30, h: 18, left: -3, top: -12, capped: { top: -17 } }],
+    wears: [{ art: "party-hat", w: 30, h: 18, left: -3, top: -12 }],
   },
   {
     name: "Lunar New Year",
     on: (d) => isLunar(d) || isLunar(dayAfter(d)),
-    wears: [
-      { art: "lantern", w: 18, h: 24, left: 0, top: -12, capped: { left: -2 }, cheering: { left: -2.5 }, isHeld: true },
-    ],
+    wears: [{ art: "lantern", w: 18, h: 24, left: 0, top: -12, cheering: { left: -2.5 }, isHeld: true }],
   },
   {
     name: "St. Patrick's Day",
     on: on("3-17"),
-    wears: [{ art: "green-hat", w: 18, h: 12, left: 3, top: -6, capped: { top: -12 } }],
+    wears: [{ art: "green-hat", w: 18, h: 12, left: 3, top: -6 }],
   },
   {
     name: "The Fourth of July",
     on: on("7-4"),
-    wears: [{ art: "star-hat", w: 18, h: 13, left: 3, top: -7, capped: { top: -13 } }],
+    wears: [{ art: "star-hat", w: 18, h: 13, left: 3, top: -7 }],
   },
   { name: "Halloween", on: on("10-31"), is: "ghost" },
   // The fourth Thursday of November. A turkey's tail behind it, and its beak.
@@ -71,7 +68,7 @@ export const HOLIDAYS = [
   {
     name: "Christmas",
     on: on("12-24", "12-25", "12-26"),
-    wears: [{ art: "santa-hat", w: 16, h: 13, left: 10, top: -5, capped: { top: -11 }, cheering: { left: 5 } }],
+    wears: [{ art: "santa-hat", w: 16, h: 13, left: 10, top: -5, cheering: { left: 5 } }],
   },
 ];
 

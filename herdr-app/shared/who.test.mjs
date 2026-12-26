@@ -67,16 +67,16 @@ test("one the sidebar wrote down before the animals has its animal at once", () 
   assert.equal(dressedAs(agent, "t1").wears, "wolf");
 });
 
-test("HQ has its cap and no character's name, also when it was somebody before it said it's HQ", () => {
+test("HQ is a dragon and has no character's name, also when it was somebody before it said it's HQ", () => {
   here({ address: "t1", name: "hq", labels: { "tc.agent": "hq" } });
   host.state.shared = { [WORN]: { t1: "lion" } };
   assert.equal(whoIs("t1"), null);
-  assert.equal(wearsAt("t1"), "cap");
-  assert.deepEqual(dressedAs(agent, "t1"), { ...agent, wears: "cap" });
+  assert.equal(wearsAt("t1"), "dragon");
+  assert.deepEqual(dressedAs(agent, "t1"), { ...agent, wears: "dragon" });
   assert.deepEqual(namesOf("hq", "t1"), { lead: "HQ", quiet: null, isTurned: false });
 });
 
-test("only HQ has the cap: not a session that's called that, nor one that was HQ, nor one nobody is", () => {
+test("only HQ is the dragon: not a session that's called that, nor one that was HQ, nor one nobody is", () => {
   here({ address: "t1", name: "hq" }, { address: "t2", name: "hq", labels: { "tc.agent": "hq-retired" } });
   host.state.shared = {};
   for (const address of ["t1", "t2", "gone", null]) {
@@ -85,9 +85,9 @@ test("only HQ has the cap: not a session that's called that, nor one that was HQ
   }
 });
 
-test("what's past has the plain icon, as anyone's task there is over, and HQ's has its cap", () => {
+test("what's past has the plain icon, as anyone's task there is over, and HQ's is its dragon", () => {
   assert.equal(wornIn(agent, "calm-antivirus"), agent);
-  assert.deepEqual(wornIn(agent, "hq"), { ...agent, wears: "cap" });
+  assert.deepEqual(wornIn(agent, "hq"), { ...agent, wears: "dragon" });
   assert.equal(wornIn(null, "hq"), null, "none for one whose program isn't known");
   assert.equal(wornIn(agent, null), agent);
 });

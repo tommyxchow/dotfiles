@@ -9,32 +9,44 @@
 
 import { hash } from "./markdown.js";
 
-// The first eight are the ones that keep coming back. The rest only come when all of those are here at once.
+// The common ones first, by how well loved they are: the wild ones as "The twenty most charismatic species" ranks them (PLOS One, 2018), with the
+// everyday ones added. Leopard and cheetah are on that list too and left out, since this small they're the tiger and the cat again.
+export const COMMON = 15;
 export const CREW = [
-  { name: "Giraffe", was: ["turtle", "glasses"] },
-  { name: "Cat", was: ["lizard", "shades"] },
-  { name: "Dog", was: ["warbler", "headphones"] },
-  { name: "Wolf", was: ["heron", "scarf"] },
   { name: "Tiger", was: ["bramble", "bandana"] },
-  { name: "Rhino", was: ["urchin", "spikes"] },
-  { name: "Seal", was: ["osprey", "goggles"] },
   { name: "Lion", was: ["clover", "flower"] },
+  { name: "Elephant", was: ["egret", "ruff"] },
+  { name: "Giraffe", was: ["turtle", "glasses"] },
+  { name: "Panda", was: [] },
+  { name: "Bear", was: [] },
+  { name: "Wolf", was: ["heron", "scarf"] },
+  { name: "Gorilla", was: [] },
+  { name: "Dog", was: ["warbler", "headphones"] },
+  { name: "Cat", was: ["lizard", "shades"] },
+  { name: "Dolphin", was: [] },
+  { name: "Whale", was: [] },
+  { name: "Zebra", was: ["nutmeg", "sweater"] },
+  { name: "Horse", was: [] },
+  { name: "Rhino", was: ["urchin", "spikes"] },
+  // The rare guests.
+  { name: "Fox", was: ["fennel", "cape"] },
+  { name: "Koala", was: [] },
+  { name: "Penguin", was: ["parsnip", "bowtie"] },
+  { name: "Seal", was: ["osprey", "goggles"] },
   { name: "Raccoon", was: ["magpie", "mask"] },
   { name: "Capybara", was: ["dandelion", "puff"] },
-  { name: "Elephant", was: ["egret", "ruff"] },
-  { name: "Zebra", was: ["nutmeg", "sweater"] },
-  { name: "Penguin", was: ["parsnip", "bowtie"] },
   { name: "Octopus", was: ["kumquat", "patch"] },
-  { name: "Fox", was: ["fennel", "cape"] },
   { name: "Narwhal", was: ["quail", "plume"] },
 ];
-export const REGULARS = 8;
+const RARELY = 8, // One new agent in so many is a rare guest,
+  AGAIN = 4; // and none is one of the last so many that left, while there's another.
 // Each by its animal in small letters, as an agent's `wears` and its label have it.
 export const THINGS = CREW.map(({ name }) => name.toLowerCase());
 export const isAnimal = (thing) => THINGS.includes(thing);
-// HQ is none of them, so what it wears is no character's and stays out of that list: a captain's cap, since it's the one in charge. Its big
-// drawing is on a square of 36, the only size HQ stands at.
-export const HQ_WEARS = "cap";
+// HQ is none of them, so what it is stays out of that list: the dragon of the Chinese zodiac, long and
+// without wings.
+export const HQ_WEARS = "dragon";
+export const isDrawn = (thing) => isAnimal(thing) || thing === HQ_WEARS;
 
 // Its character is on its terminal too, as this label with the name in small letters, so `hc ls --label tc.character=wolf` finds it, and it
 // has the same one after Herdr starts again.
@@ -48,9 +60,9 @@ export const thingOf = (label) =>
 export const WORN = "tc.side.worn";
 const KEPT = 60;
 
-// Who is who now, from `was`. No two here are ever the same one: past the last character an agent has none, till one is free. A new one is the regular
-// its name gives it, or where that's taken or was here lately, the next that wasn't, and then the one that's been gone the longest. `agents`
-// are { address, name, born }, and `label` its character where its terminal says one, which counts for more than `was`.
+// Who is who now, from `was`. No two here are ever the same one: past the last character an agent has none, till one is free. Which one is new is by
+// chance and not by its name, but the same chance for whoever asks before it's written down: by its address and when it started. `agents` are
+// { address, born }, and `label` its character where its terminal says one, which counts for more than `was`.
 export function wornBy(agents, was = {}) {
   const older = [...agents].sort((a, b) => (a.born ?? 0) - (b.born ?? 0) || (a.address < b.address ? -1 : 1)),
     here = new Set(agents.map(({ address }) => address)),
@@ -64,14 +76,18 @@ export function wornBy(agents, was = {}) {
   for (const { address, label } of older) has(address, thingOf(label));
   for (const { address } of older) has(address, thingOf(was[address]));
   const gone = Object.keys(was).filter((address) => !here.has(address)),
-    lately = gone.map((address) => thingOf(was[address]));
-  for (const { address, name } of older) {
+    lately = gone.slice(-AGAIN).map((address) => thingOf(was[address]));
+  for (const { address, born } of older) {
     if (now.has(address)) continue;
-    const from = parseInt(hash(name ?? address), 36),
-      free = [THINGS.slice(0, REGULARS), THINGS.slice(REGULARS)]
-        .map((some) => some.map((_one, i) => some[(from + i) % some.length]).filter((thing) => !taken.has(thing)))
-        .find((some) => some.length);
-    if (free) has(address, free.toSorted((a, b) => lately.lastIndexOf(a) - lately.lastIndexOf(b))[0]);
+    const roll = parseInt(hash(`${address} ${born ?? 0}`), 36),
+      [common, rare] = [THINGS.slice(0, COMMON), THINGS.slice(COMMON)].map((some) =>
+        some.filter((thing) => !taken.has(thing)),
+      ),
+      [some, others] = roll % RARELY ? [common, rare] : [rare, common],
+      free = some.length ? some : others,
+      fresh = free.filter((thing) => !lately.includes(thing)),
+      from = fresh.length ? fresh : free;
+    if (from.length) has(address, from[Math.floor(roll / RARELY) % from.length]);
   }
   if (
     now.size === Object.keys(was).length - gone.length &&

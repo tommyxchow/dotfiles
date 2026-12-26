@@ -19,7 +19,7 @@ import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shared/steps-view.js";
 import { LIVE, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { WALK, character } from "./characters.js";
-import { asleep, bodyOf, reaches, toolOf } from "./shared/figure.js";
+import { reaches } from "./shared/figure.js";
 import { isLoud, nameRed, taskWords, whoWords } from "./shared/names.js";
 import { namesOf } from "./shared/who.js";
 import { hqCard } from "./home-hq.js";
@@ -50,8 +50,7 @@ const ARRIVED = { duration: 150, easing: "ease-out", delay: CHECKED_MS + 450 };
 
 // What it says beside itself with nothing known of its work, where five empty marks would read as none of them done.
 const NOTHING = { name: "" };
-const BESIDE = 6, // Between it and the words.
-  TOOL_ROOM = 0.45; // How far what it holds reaches past it, of its size.
+const BESIDE = 9; // Between it and the words, which an animal is a little wider than its square toward.
 const CLEAR = 3; // Between its feet and the mark, which can stand a px over the line's box, or an × reads as part of them.
 
 // It walks with its ring, so only when its step has just changed (`walks` in motion.js). The five names are on the card that opens.
@@ -66,11 +65,9 @@ function walk(t, agent, room, view) {
   const { name } = (steps && whereIn(steps, state)) || NOTHING; // At it again after it shipped: its state is at the card's top.
   // It stands over the middle of its step's mark, and within the card at both ends. Its words go ahead of it on the last step, and wherever they don't fit after it.
   const x = Math.round(Math.max(0, Math.min(room - size, middle - size / 2))),
-    ahead = x + size + BESIDE + size * TOOL_ROOM + textPx(name, SMALL) > room,
+    ahead = x + size + BESIDE + textPx(name, SMALL) > room,
     moves = !isStill(),
-    id = `${room}-${address}`,
-    tool = bodyOf(agent) && !asleep(agent) ? toolOf(agent) : null,
-    beside = BESIDE + (tool ? Math.round(size * TOOL_ROOM) : 0);
+    id = `${room}-${address}`;
   const pace = steps ? (t.motion?.walks?.(`walker-${id}`, at, WALK) ?? HELD) : HELD;
   const says = (id, on) =>
     h_flex()
@@ -110,7 +107,7 @@ function walk(t, agent, room, view) {
         .absolute()
         .bottom(stand)
         .left(x)
-        .gap(beside)
+        .gap(BESIDE)
         .items_center()
         .when(moves, (e) => e.transition("left", pace))
         .children(
@@ -122,7 +119,7 @@ function walk(t, agent, room, view) {
                   card: `agent-${address}`,
                   turn: view.crew.busy.indexOf(agent),
                   entries: view.log.entries,
-                  tool,
+                  step: steps?.[at]?.id ?? null,
                   arrived: at === (steps?.length ?? 1) - 1,
                 }),
                 says("step", !ahead),
@@ -212,7 +209,7 @@ const LINES_GAP = 6,
   WALK_GAP = 6,
   UNDER_WORDS = 3,
   PICTURE_TOP = LINE + PICTURE_GAP - UNDER_WORDS;
-// How far it comes up over the row it walks in, with what it wears and holds, or less than none.
+// How far it comes up over the row it walks in, as it works and with what it wears, or less than none.
 function overRow(agent) {
   const { steps } = agent,
     { size, under } = walkerOf(agent),

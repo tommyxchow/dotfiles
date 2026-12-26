@@ -10,9 +10,10 @@ const { HIGH, carsAt, carsOut, fogTimes, mix, oaksFor, outline, scene, sceneOf, 
   await loadMod("tc-side/town-scene.js");
 const { livelierAt } = await loadMod("tc-side/town-alive.js");
 const { paceAt } = await loadMod("tc-side/town-moves.js");
-const { ROCKET, WORKS, beatOf, figure, poseOf, shapesOf } = await loadMod("tc-side/town-crew.js");
-const { THINGS } = await import("../../shared/worn.js");
-const { TOOLS } = await import("../../shared/figure.js");
+const { ROCKET, beatOf, figure, nextOf, shapesOf } = await loadMod("tc-side/town-crew.js");
+const { HQ_WEARS, THINGS } = await import("../../shared/worn.js");
+const { lookOf, stillOf } = await import("../../shared/animal-moves.js");
+const { poseOf } = await import("../../shared/figure.js");
 const { STEPS } = await import("../../shared/steps.js");
 const { sunTimes } = await import("../../shared/sun.js");
 const at = (month, hour, day = 22) => new Date(2026, month, day, hour).getTime();
@@ -627,39 +628,55 @@ const pet = (state, now, more) => ({
   since: at(11, 11, 24),
   ...more,
 });
-const drawn = (its, beat = null) =>
-  findAll({ children: [figure(theme(), its, poseOf(its, at(11, 12, 24)), beat)] }, (n) => n.arg).map(
-    ({ arg }) => /([\w-]+)\.svg$/.exec(arg)?.[1],
-  );
+const drawn = (its) =>
+  findAll({ children: [figure(theme(), its, poseOf(its, at(11, 12, 24)))] }, (n) => n.arg)
+    .map(({ arg }) => /(animal-[\w-]+)\.svg$/.exec(arg)?.[1] ?? "worn")
+    .filter((name) => name !== "worn"); // Whatever day it is.
 
-test("one at work uses the tool of its step on something, one whose step isn't known sits at a desk, and no two states look the same", () => {
-  for (const { id } of STEPS.slice(0, -1)) {
-    const its = pet("working", id),
-      files = drawn(its, beatOf(TOOLS[id], null));
-    assert.ok(files.includes(`bench-${TOOLS[id]}`) && files.includes(`uses-${TOOLS[id]}`), `${id}: ${files}`);
-    assert.ok(!files.includes(`tool-${TOOLS[id]}`), "it has one, not two");
-    assert.ok(drawn({ ...its, state: "waiting" }).includes(`tool-${TOOLS[id]}`), "and has it in hand while it waits");
+test("one at work does what only its animal does, whatever its step, and no two states look the same", () => {
+  for (const wears of THINGS) {
+    const files = STEPS.map(({ id }) => drawn(pet("working", id, { wears })));
+    assert.deepEqual(files[0], [`animal-${wears}-${stillOf(wears)}`]);
+    for (const its of files) assert.deepEqual(its, files[0], "the words beside it say which step");
+    const looks = ["working", "waiting", "blocked", "done", "idle"].map((state) =>
+      JSON.stringify(drawn(pet(state, "build", { wears }))),
+    );
+    assert.equal(new Set(looks).size, looks.length, wears);
   }
-  assert.ok(drawn(pet("working", "shipped"), null).includes("tool-box"), "one on its way out carries it");
-  assert.ok(drawn(pet("working"), [0, 0]).includes("bench-laptop"));
-  const looks = ["working", "blocked", "wrong", "done", "idle"].map((state) =>
-    JSON.stringify([poseOf(pet(state, "build"), at(11, 12, 24)), drawn(pet(state, "build"), [0, 0])]),
-  );
-  assert.equal(new Set(looks).size, looks.length);
-  assert.deepEqual(drawn(pet("working", null, { hq: true })).slice(-1), ["tool-clipboard"]);
-  assert.equal(poseOf(pet("idle", null, { hq: true }), at(11, 23, 25)).does, "stands", "HQ never sleeps, as on Home");
+  assert.equal(new Set(THINGS.map((wears) => drawn(pet("working", "build", { wears }))[0])).size, THINGS.length);
+  const hq = pet("idle", null, { hq: true, wears: HQ_WEARS });
+  assert.deepEqual(drawn(hq), ["animal-dragon-stands"], "HQ never sleeps, as on Home");
 });
 
-test("at rest a tool touches what it works on, wherever the clock stopped, and it moves by whole pixels", () => {
-  for (const [tool, { goes }] of Object.entries(WORKS)) {
-    assert.deepEqual(beatOf(tool, null, 3), goes[0], tool);
-    if (tool !== "box") assert.deepEqual(goes[0], [0, 0], tool);
-    assert.ok(
-      goes.flat().every((px) => px === null || Number.isInteger(px)),
-      tool,
-    );
+test("at rest each is as in a still picture, wherever the clock stopped, and it moves by whole cells and never far", () => {
+  for (const wears of THINGS) {
+    const its = pet("working", "build", { wears }),
+      seen = new Set();
+    assert.deepEqual(beatOf(its, "works", null, 3), { as: stillOf(wears), on: 0, up: 0 });
+    for (let now = 0; now < 8000; now += 140) {
+      const { as, on, up } = beatOf(its, "works", now, 3);
+      assert.ok([on, up].every(Number.isInteger) && on >= 0 && on <= 5 && up === 0, `${wears} ${on} ${up}`);
+      assert.ok(nextOf(its, "works").includes(as), "and was read before");
+      seen.add(as);
+    }
+    assert.ok(seen.size > 1, wears);
+    assert.equal(beatOf({ ...its, state: "done" }, "peek", 900), null, "one at rest lies still");
   }
-  const seen = new Set();
-  for (let now = 0; now < 6000; now += 80) seen.add(beatOf("hammer", now, 3));
-  assert.ok(seen.size > 1 && seen.has(null), "a hammer goes up in its hand and down on the roof");
+  const looks = pet("waiting", "build", { wears: "wolf" });
+  assert.deepEqual(new Set([0, 980, 1960].map((now) => beatOf(looks, "looks", now).as)), new Set(["looks", "stands"]));
+});
+
+test("HQ looks where it's told to and now and then round at the others", () => {
+  const hq = pet("working", null, { hq: true, wears: HQ_WEARS });
+  assert.equal(beatOf(hq, "up", null).as, "up");
+  const beats = Array.from({ length: 64 }, (_, i) => beatOf(hq, "up", 140 * i)),
+    seen = beats.map(({ as }) => lookOf(as));
+  assert.deepEqual(new Set(seen), new Set(["up", "stands", "left"]));
+  assert.ok(
+    beats.every(({ on, up }) => on === 0 && (up === 0 || up === 1)),
+    "it drifts a little and goes nowhere",
+  );
+  assert.equal(new Set(beats.map(({ as }) => as)).size, 8, "with a wave along its body all the while");
+  assert.ok(seen.filter((as) => as === "up").length > seen.length / 2, "but mostly there");
+  assert.deepEqual(new Set(nextOf(hq, "up")), new Set(beats.map(({ as }) => as)));
 });

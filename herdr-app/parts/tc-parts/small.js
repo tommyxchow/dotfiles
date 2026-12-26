@@ -2,7 +2,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { CLAUDE, OPENCODE, STEPS } from "./made-up.js";
+import { CLAUDE, STEPS } from "./made-up.js";
 import { meter } from "./side/meters.js";
 import { animal } from "./shared/animals.js";
 import { harnessIcon } from "./shared/app-icon.js";
@@ -80,14 +80,14 @@ export const SMALL_THINGS = {
     one("Copy", 28, 28, (t) => h_flex().children(copyMark(t, "z-copy", ""))),
   ],
   // Every one of them, so two that look alike at this size show.
-  Characters: [
-    ...THINGS.map((thing) => [characterOf(thing), CLAUDE, thing]),
-    ["HQ", CLAUDE, HQ_WEARS],
-    ["HQ in OpenCode", OPENCODE, HQ_WEARS],
-  ].map(([says, app, wears]) => one(says, 20, 20, (t) => programMark({ ...app, wears }, ICON, t.foreground))),
+  Characters: [...THINGS.map((thing) => [characterOf(thing), CLAUDE, thing]), ["HQ", CLAUDE, HQ_WEARS]].map(
+    ([says, app, wears]) => one(says, 20, 20, (t) => programMark({ ...app, wears }, ICON, t.foreground)),
+  ),
   // And as large as on Home and the hills, each on the square it stands in, and one of them in all it does.
   Animals: [
     ...THINGS.map((thing) => [characterOf(thing), thing, "stands"]),
+    ...THINGS.map((thing) => [`${characterOf(thing)} at work`, thing, "works"]),
+    ["Looks round", "lion", "looks"],
     ["Asleep", "lion", "nap"],
     ["One eye open", "lion", "peek"],
     ["Calls you", "lion", "waves"],
@@ -99,6 +99,14 @@ export const SMALL_THINGS = {
         .size(30)
         .mt(10)
         .child(animal(thing, pose, 30, today)),
+    ),
+  ),
+  HQ: ["stands", "right", "left", "up"].map((pose) =>
+    one(`HQ ${pose}`, 40, 60, () =>
+      div()
+        .size(36)
+        .mt(20)
+        .child(animal(HQ_WEARS, pose, 36)),
     ),
   ),
   Icons: [

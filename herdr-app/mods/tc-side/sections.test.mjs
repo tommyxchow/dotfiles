@@ -10777,7 +10777,7 @@ test("one you answer among those set aside is still counted while its check show
   assert.doesNotMatch(says, /Bring back/);
 });
 
-test("HQ's own question still has its icon with the cap on once HQ has closed, and another's has nothing on", async () => {
+test("HQ's own question still has its dragon once HQ has closed, and another's has nothing on", async () => {
   await open({ terminals: [] });
   const { inbox } = latest;
   inbox.sessions = [];
@@ -10788,7 +10788,7 @@ test("HQ's own question still has its icon with the cap on once HQ has closed, a
     ]),
   };
   const app = (who) => inbox.ownerNow(PICKS, who, null).app;
-  assert.deepEqual(app("hq"), { ...claude, wears: "cap" });
+  assert.deepEqual(app("hq"), { ...claude, wears: "dragon" });
   assert.deepEqual(app("nav"), claude);
 });
 

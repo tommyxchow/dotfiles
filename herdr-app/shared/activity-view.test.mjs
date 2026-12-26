@@ -805,7 +805,7 @@ test("a log that can't be read says so until it can, and one that was never writ
   assert.ok(drawn > 0);
 });
 
-test("what HQ did has its icon with the cap on, and nobody else's has anything on, nor one's that's only called hq", async () => {
+test("what HQ did has its dragon, and nobody else's does, nor one's that's only called hq", async () => {
   const { appOf } = await loadMod("../shared/activity-view.js"),
     app = { name: "Claude Code", icon: "icons/claude.svg", agent: true },
     log = {
@@ -818,8 +818,8 @@ test("what HQ did has its icon with the cap on, and nobody else's has anything o
     hq = { address: "t1", state: "live", program: app, labels: { "tc.agent": "hq" } },
     wears = (id, by, live = []) => appOf(log, { id, by }, new Map(live)).wears ?? null;
   for (const id of ["a", "b"]) {
-    assert.equal(wears(id, "hq"), "cap", "once it has closed");
-    assert.equal(wears(id, "hq", [["hq", hq]]), "cap");
+    assert.equal(wears(id, "hq"), "dragon", "once it has closed");
+    assert.equal(wears(id, "hq", [["hq", hq]]), "dragon");
     assert.equal(wears(id, "hq", [["hq", { ...hq, labels: {} }]]), null);
     assert.equal(wears(id, "nav", [["nav", { ...hq, labels: {} }]]), null);
   }

@@ -1,0 +1,106 @@
+// What each animal does while its agent works: the dog digs, the wolf howls, the whale spouts. One thing each, that no other does, so who it is and
+// that it's at work both show with nothing in its hands. The first of its drawings is the one a still picture has, on Home and on the hills at rest.
+// Under the pointer the hills go through all of them (tc-side/town-crew.js), and Home does so once as an agent comes to a step (tc-docs/characters.js).
+//
+// An entry is a drawing of `animal-<name>-<drawing>.svg` in tc-docs, or [drawing, how far on, how far up] in cells of 2px, and each is there for `ms`,
+// in whole steps of the hills' clock. It's back where it stood at the end. No Herdr imports, so Node can test it.
+//
+// To change what one does, change its line. A new drawing is on the grid animals.js has, in the water for one that lives there.
+
+export const MOVES = {
+  // Prowls low, there and back.
+  tiger: {
+    ms: 280,
+    goes: [
+      "low",
+      ["creeps", 1],
+      ["low", 2],
+      ["creeps", 3],
+      ["low", 4],
+      ["wags", 4],
+      ["low", 4],
+      ["wags", 4],
+      ["low-left", 4],
+      ["creeps-left", 3],
+      ["low-left", 2],
+      ["creeps-left", 1],
+    ],
+  },
+  // Shakes its mane and roars.
+  lion: {
+    ms: 140,
+    goes: ["roars", "shakes", "roars", "shakes", "roars", "shakes", "opens", ...Array(5).fill("stands")],
+  },
+  // Sprays water over its back.
+  elephant: { ms: 280, goes: ["sprays", "showers", "sprays", "showers", "sprays", "showers", "stands", "stands"] },
+  // Eats from a tree.
+  giraffe: { ms: 280, goes: ["eats", "eats", "chews", "eats", "chews", "chews"] },
+  // Eats bamboo.
+  panda: { ms: 280, goes: ["eats", "eats", "chews", "eats", "chews", "eats"] },
+  // Scratches its back on a trunk.
+  bear: { ms: 280, goes: ["scratches", "rubs", "scratches", "rubs", "scratches", "scratches"] },
+  // Howls.
+  wolf: { ms: 280, goes: ["howls", "howls", "howls", "lifts", "howls", "howls", "lifts", "lifts"] },
+  // Beats its chest.
+  gorilla: {
+    ms: 140,
+    goes: [...Array(4).fill(["beats", "beats-left"]).flat(), ...Array(6).fill("beats")],
+  },
+  // Digs.
+  dog: { ms: 140, goes: [...Array(5).fill(["digs", "scoops"]).flat(), "digs", "digs", "digs", "digs"] },
+  // Stalks a mouse.
+  cat: { ms: 280, goes: ["stalks", "stalks", "stalks", "wiggles", "stalks", "wiggles"] },
+  // Leaps, and dives back in.
+  dolphin: { ms: 280, goes: ["leaps", "dives", "steps", "stands", "stands", "stands", "steps", "rises"] },
+  // Spouts.
+  whale: { ms: 280, goes: ["spouts", "sprays", "spouts", "sprays", "stands", "stands", "stands", "stands"] },
+  // Both gallop, there and back.
+  zebra: { ms: 140, goes: gallop("gallops", "gathers") },
+  horse: { ms: 140, goes: gallop("gallops", "gathers") },
+  // Charges, and backs off for the next one.
+  rhino: { ms: 140, goes: [...gallop("runs", "low"), "low", "low", "low", "low"] },
+  // Pounces nose first.
+  fox: { ms: 280, goes: ["pounces", "lands", "lands", "crouches", "crouches", "crouches"] },
+  // Climbs a trunk.
+  koala: { ms: 280, goes: ["climbs", "climbs", "clings", "clings"] },
+  // Flaps.
+  penguin: { ms: 280, goes: ["flaps", "stands", "flaps", "stands", "flaps", "stands", "stands", "stands"] },
+  // Tosses a fish up and catches it.
+  seal: { ms: 280, goes: ["catches", "tosses", "catches", "tosses", "catches", "catches"] },
+  // Washes what it found.
+  raccoon: { ms: 280, goes: ["washes", "rinses"] },
+  // Grazes.
+  capybara: { ms: 280, goes: ["grazes", "grazes", "munches", "munches", "munches"] },
+  // Changes color.
+  octopus: { ms: 280, goes: ["turns", "blends", "blends", "blends", "turns", "stands", "stands", "stands"] },
+  // Lifts its tusk out of the water.
+  narwhal: { ms: 280, goes: ["rears", "rears", "dips", "dips"] },
+  // HQ's: a wave goes along its body, and it rises and sinks a little like a cloud.
+  dragon: { ms: 280, goes: Array.from({ length: 8 }, (_, i) => rippling("right", i)) },
+};
+// The dragon at the `i`th step of that wave, as it looks that way. `lookOf` is the way it looks in such a drawing.
+export function rippling(look, i) {
+  return [`${look}${["", "-b", "-c", "-d"][i % 4]}`, 0, [0, 0, 1, 1, 1, 1, 0, 0][i % 8]];
+}
+export const lookOf = (as) => as.replace(/-[bcd]$/, "");
+function gallop(out, under) {
+  return [
+    out,
+    [under, 2],
+    [out, 4],
+    [under, 5],
+    [`${out}-left`, 4],
+    [`${under}-left`, 2],
+    `${out}-left`,
+    ...Array(3).fill("stands"),
+  ];
+}
+// An entry as { as, on, up }.
+export const frameOf = (one) => {
+  const [as, on = 0, up = 0] = [one].flat();
+  return { as, on, up };
+};
+// The one a still picture has.
+export const stillOf = (name) => frameOf(MOVES[name].goes[0]).as;
+// Every drawing of such a list, once each.
+export const drawingsOf = ({ goes }) => [...new Set(goes.map((one) => frameOf(one).as))];

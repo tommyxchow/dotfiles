@@ -13,7 +13,7 @@ const NAME_FIRST = "tc.names.first";
 export const isNameFirst = () => Boolean(read(NAME_FIRST));
 export const putFirst = (first) => write(NAME_FIRST, first);
 
-// What a session is, "wolf", or HQ its cap, and "Wolf" for who that is, or null for one that isn't any of them: HQ, one past the last animal, and
+// What a session is, "wolf", or HQ its dragon, and "Wolf" for who that is, or null for one that isn't any of them: HQ, one past the last animal, and
 // one that has closed. HQ runs like any other session for a moment before it says it's HQ, so what's written down can still have it as one of them.
 export const wearsAt = (address) =>
   !address ? null : isHq(terminals().find((k) => k.address === address)) ? HQ_WEARS : thingOf(read(WORN)?.[address]);
@@ -25,7 +25,7 @@ export function dressedAs(program, address) {
   const wears = program ? wearsAt(address) : null;
   return wears ? { ...program, wears } : program;
 }
-// The same for what's past, where all there is of a session is its name. HQ is always HQ, so that one still has its cap on,
+// The same for what's past, where all there is of a session is its name. HQ is always HQ, so that one is still its dragon,
 // but not where `its`, the session of that name that runs now, is another one.
 export const wornIn = (program, name, its = null) =>
   program && name?.toLowerCase() === "hq" && (!its || isHq(its)) ? { ...program, wears: HQ_WEARS } : program;

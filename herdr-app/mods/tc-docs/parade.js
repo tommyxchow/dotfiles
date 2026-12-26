@@ -7,7 +7,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { CHARACTERS, dressed, drawing } from "./shared/figure.js";
+import { animal } from "./shared/animals.js";
+import { CHARACTERS, drawing } from "./shared/figure.js";
 import { SMALL } from "./home-style.js";
 import { dayOf } from "./shared/activity.js";
 import { openActivity } from "./shared/docs-open.js";
@@ -20,6 +21,7 @@ import { keptForDay, shippedIn } from "./shared/shipped.js";
 import { wornIn } from "./shared/who.js";
 import { toldKept } from "./shared/tell.js";
 import { MARKS } from "./shared/work-states.js";
+import { HQ_WEARS } from "./shared/worn.js";
 
 const LEAST = 20,
   BEATS = 1.5,
@@ -128,6 +130,13 @@ function walker(t, app, i, walks, holds = false) {
       .size(SIZE)
       .when(walks, (e) => e.loop("top", { from: i % 2 ? 0 : -2, to: i % 2 ? -2 : 0, period: 320 }))
       .children(el);
+  // HQ flies along.
+  if (app?.wears === HQ_WEARS)
+    return div()
+      .relative()
+      .size(SIZE)
+      .flex_none()
+      .child(box([animal(HQ_WEARS, "right", SIZE)]));
   if (who)
     return div()
       .relative()
@@ -136,10 +145,7 @@ function walker(t, app, i, walks, holds = false) {
       .children([
         step("legs-1", false),
         step("legs-2", true),
-        // Only HQ has something on, its cap (`wornIn`), and nobody the day's hat.
-        box([
-          dressed(t, who, "stands", () => drawing(t, who, holds ? "carries" : "body", SIZE), SIZE, null, app?.wears),
-        ]),
+        box([drawing(t, who, holds ? "carries" : "body", SIZE)]), // Nobody has the day's hat on.
       ]);
   return div()
     .relative()

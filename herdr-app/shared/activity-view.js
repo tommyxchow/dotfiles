@@ -496,7 +496,7 @@ export const running = () =>
       .map((k) => [k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address), k]),
   );
 // The harness an entry's session ran in: as the entry's own session says, else a session of that name that runs now,
-// else the last one of it in the log, with HQ's cap on where it was HQ. Null for an entry of no known session.
+// else the last one of it in the log, and HQ's dragon where it was HQ. Null for an entry of no known session.
 export const appOf = ({ entries, names }, { id, by }, live) => {
   if (!by) return null;
   const its = live.get(by);
