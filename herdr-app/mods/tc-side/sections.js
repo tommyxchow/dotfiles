@@ -1,6 +1,6 @@
 // What comes under the agents: sessions that run in the cloud (cloud.js), teammates' pull requests that wait for your review (reviews.js), work on its way out that
 // is no agent's here (pipeline.js, work.js), like your own open pull requests, and Activity, with today's of what
-// shipped, got decided, went wrong or is ready to read. None needs HQ: any session's closing message is in the activity
+// shipped, went wrong or is ready to read. None needs HQ: any session's closing message is in the activity
 // log (shared/activity.js), and the Docs page has all of it. A section isn't drawn with nothing in it.
 
 import { div, svg } from "gpui-kit";
@@ -37,9 +37,9 @@ import { allSays, dayRows, moreSays, tellDay, titleIn } from "./day-rows.js";
 import { pretty } from "./shared/pretty.js";
 import { kindsOn, manyIn } from "./shared/today.js";
 import { asksFor } from "./shared/stalls.js";
-import { pickedOf, shippedAs } from "./shared/stories.js";
+import { shippedAs } from "./shared/stories.js";
 import { CUSTOM } from "./shared/custom.js";
-import { capital, toldIn } from "./shared/decision.js";
+import { toldIn } from "./shared/decision.js";
 import { day } from "./shared/format.js";
 import { sectionLine } from "./shared/gaps.js";
 import {
@@ -76,7 +76,7 @@ import { OUT_PX, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
 import { HARNESSES } from "./shared/harness.js";
-import { drawnPx, textPx, wordLines } from "./shared/lines.js";
+import { drawnPx, textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { ROWS } from "./shared/skeleton.js";
 import { Waits, rowBars } from "./shared/waits.js";
@@ -384,9 +384,13 @@ export class Sections {
         count: wrong || needs || (COUNTED.has(id) ? rows.length : 0),
       };
     });
-    return this.log.entries.length && !hides("activity")
+    return this.hasActivity()
       ? [...cells, { id: "activity", name: ACTIVITY, icon: SECTION_ICONS.activity, tone: null, count: 0 }]
       : cells;
+  }
+  // What you decided alone gives it no row, so then it isn't there.
+  hasActivity() {
+    return this.log.entries.some(isNews) && !hides("activity");
   }
   // Unfolds the sidebar at one of them, open.
   opensAt(id) {
@@ -771,10 +775,9 @@ export class Sections {
           .children(this.activityBars(t, rows)),
       ]);
     }
-    const { entries } = this.log,
-      { shown, tall, lines, bars } = this.dayLines(t, width);
+    const { shown, tall, lines, bars } = this.dayLines(t, width);
     if (tall !== this.activityTall) localStorage.setItem(ROWS_KEPT, String((this.activityTall = tall)));
-    return this.section(t, "activity", entries.length > 0 && !hides("activity"), this.today(), () =>
+    return this.section(t, "activity", this.hasActivity(), this.today(), () =>
       !this.activityWaits.wait
         ? lines()
         : [
@@ -797,12 +800,12 @@ export class Sections {
     const line = rows.length && divided(rows, since()?.line, undefined, isNews).fresh.length,
       { shown, more: rest } = this.cut("activity", rows, ({ many }) => many, line ? 1 : 0),
       under = Math.min(line, shown.length) - 1;
-    this.gists.want(shown.flatMap(({ entry }) => entry ?? []));
+    this.gists.want(shown.map(({ entry }) => entry));
     const tall = shown.length + (under >= 0) + (rest !== null);
     const usual = usualIn(
       this,
       "activity",
-      rows.flatMap(({ entry }) => (entry ? projectIn(entry) : [])),
+      rows.map(({ entry }) => projectIn(entry)),
     );
     const lines = () => [
       ...shown.flatMap((row, i) => {
@@ -812,13 +815,13 @@ export class Sections {
           has = {
             says: this.entrySays(row, { room, time, usual }),
             time,
-            address: live.get(entry?.by)?.address,
-            app: entry && appOf(this.log.apps, entry, live),
+            address: live.get(entry.by)?.address,
+            app: appOf(this.log.apps, entry, live),
             last: i === shown.length - 1 || i === under,
           };
         return [
           this.own(t, id, (t) => this.entry(t, row, { now, ...has }), {
-            look: this.lookOfRow(id, [row.kind, entry && keyOf(entry), has]),
+            look: this.lookOfRow(id, [row.kind, keyOf(entry), has]),
           }),
           ...(i === under ? [sinceLine(t, since().line, { now }).h(ROW).px(8)] : []),
         ];
@@ -842,12 +845,12 @@ export class Sections {
   }
   // What they're from is the same until the log has more, and a draw asks for them more than once.
   dayRows(now = Date.now()) {
-    const { made, decisions } = this.log,
+    const { made } = this.log,
       day = dayOf(now),
       was = this.rowsOf;
-    if (was?.made === made && was.decisions === decisions && was.day === day) return was.rows;
-    const rows = dayRows(made ?? [], decisions, { now, before: BEFORE });
-    this.rowsOf = { made, decisions, day, rows };
+    if (was?.made === made && was.day === day) return was.rows;
+    const rows = dayRows(made ?? [], { now, before: BEFORE });
+    this.rowsOf = { made, day, rows };
     return rows;
   }
   // How many things today has, as the Activity page counts them.
@@ -945,10 +948,11 @@ export class Sections {
   }
   // What `id`'s rows come to while they're folded away (shared/folded-says.js).
   worth(id, { rows = [] }) {
-    // Only today's, as it counts, and none of what you decided yourself.
+    // Only today's, and its rows are the last ones from before it while it has none.
+    const day = dayOf(Date.now());
     if (id === "activity")
-      return (this.today() ? this.dayRows() : [])
-        .filter(({ kind }) => kind !== "decided")
+      return this.dayRows()
+        .filter(({ at }) => dayOf(at) === day)
         .map(({ kind, title, entry, at }) => {
           const wrong = kind === "wrong" && !entry.fixed;
           return { says: title || this.gists.title(entry), at, wrong, icon: wrong ? "failed" : null };
@@ -1289,31 +1293,12 @@ export class Sections {
 
   // The words of one of Activity's rows with this much room, which its look goes by too.
   entrySays({ entry, title, more }, { room, time, usual }) {
-    if (!entry) return { place: "", count: "", title };
     const place = inRepo(entry, true, usual);
     // What its title has beside the rest of the line.
     const count = allSays([entry, ...more]),
       left = [place, count].filter(Boolean).reduce((left, says) => left - COUNT_GAP - textPx(says, TEXT), room),
       wide = time ? left - GAP * (count ? 2 : 1) - textPx(time, TEXT) : left;
     return { place, count, title: title ? titleIn(entry, title, wide) : shortTitleOf(entry, wide) };
-  }
-  // One line: what kind, what came of a piece of work in as many words as fit whole (short-title.js), how much it all comes to, and when. It starts at the heading's edge and
-  // has its time at the end, as every other list here does. The icons sit on a line that joins the day, so it
-  // reads down as one. Whose it was is in the card. A click opens it on the Docs page.
-  entry(t, row, has) {
-    const { entry, decided } = row,
-      id = `activity-${row.key}`;
-    if (!entry)
-      return div()
-        .id(`activity-row-${row.key}`)
-        .flex_none()
-        .child(
-          this.cards.card(id, t, this.entryLine(t, id, row, has), () => this.decidedCard(t, decided, has.now), {
-            beside: true,
-            width: CARD,
-          }),
-        );
-    return this.entryRow(t, id, row, has);
   }
   entryLine(t, id, { entry, kind }, { says: { place, count, title: short }, time, last }) {
     return (
@@ -1328,15 +1313,13 @@ export class Sections {
         .map(lights(t, id))
         .on_click((_e, cx) => {
           this.cards.goes(cx);
-          run(`tc-docs.activity=${entry ? entry.id : "decided"}`);
+          run(`tc-docs.activity=${entry.id}`);
         })
-        .when(Boolean(entry), (el) =>
-          el.map(
-            entryMenu(entry, (cx) => {
-              this.cards.goes(cx);
-              putOut(t, cx);
-            }),
-          ),
+        .map(
+          entryMenu(entry, (cx) => {
+            this.cards.goes(cx);
+            putOut(t, cx);
+          }),
         )
         .child(
           h_flex()
@@ -1372,8 +1355,12 @@ export class Sections {
         )
     );
   }
-  entryRow(t, id, row, has) {
+  // One line: what kind, what came of a piece of work in as many words as fit whole (short-title.js), how much it all comes to, and when. It starts at the heading's edge and
+  // has its time at the end, as every other list here does. The icons sit on a line that joins the day, so it
+  // reads down as one. Whose it was is in the card. A click opens it on the Docs page.
+  entry(t, row, has) {
     const { entry, more } = row,
+      id = `activity-${row.key}`,
       { now, address, app } = has;
     // What's read while its card is up waits for the next one, since a card that grew would move what's under the pointer.
     const gist = this.cards.asOpened(id, "gist", this.gists.of(entry)),
@@ -1401,54 +1388,6 @@ export class Sections {
           { beside: true, width: saved ? PICTURED : CARD },
         ),
       );
-  }
-
-  // The last few things you decided, each as the question and what you picked.
-  decidedCard(t, decided, now) {
-    const open = (what) => (_e, cx) => {
-      this.cards.goes(cx);
-      run(`tc-docs.activity=${what}`);
-    };
-    return new CardParts({
-      top: cardTop(t, cardIcon(kindIcon(t, "decided")), `You decided ${decided.length} things`),
-      body: [
-        v_flex()
-          .gap(8)
-          .children(
-            decided.slice(0, EARLIER).map((one, i) => {
-              const { won } = pickedOf(one);
-              return h_flex()
-                .id(`decided-${i}`)
-                .pl(COLUMN)
-                .gap(GAP)
-                .items_start()
-                .cursor_pointer()
-                .hover((s) => s.text_color(t.foreground))
-                .on_click(open(`decided/${one.entries.at(-1).id}`))
-                .child(
-                  v_flex()
-                    .flex_1()
-                    .min_w(0)
-                    .children(
-                      wordLines(capital(one.title), TEXT, CARD - 2 * CARD_SIDE - COLUMN - GAP - 60, 2).map((words) =>
-                        line(words).text_color(won ? t.dim : t.foreground),
-                      ),
-                    )
-                    .children(won ? [line(won).text_color(t.foreground)] : []),
-                )
-                .child(line(day(one.at, { now })).flex_none().text_color(t.dim));
-            }),
-          )
-          .when(decided.length > EARLIER, (list) =>
-            list.child(
-              div()
-                .pl(COLUMN)
-                .text_color(t.dim)
-                .child(`${decided.length - EARLIER} more in Activity`),
-            ),
-          ),
-      ],
-    });
   }
 
   // The line that says whose it was goes to that session while it's live.

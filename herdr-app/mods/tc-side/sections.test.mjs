@@ -8987,6 +8987,12 @@ test("one line stands between what came since you looked and what you've seen, a
     { localStorage: lookedAt(30) },
   );
   assert.equal(mine.ids().includes("since-line"), false);
+  assert.equal(
+    mine.row("section-activity"),
+    null,
+    "with only those there's nothing under the heading, so it isn't there",
+  );
+  assert.deepEqual(mine.side.sections.cells(), []);
   globalThis.tcSince.state = null;
 });
 
@@ -8999,14 +9005,14 @@ test("a title too long for its row is a short one that ends whole, and its card 
   assert.match(text(rest("activity-a")), /rest of that day/);
 });
 
-test("Activity's rows are pieces of work, each titled with what came of it, and all you decided is one row", async () => {
+test("Activity's rows are pieces of work, each titled with what came of it, and what you decided isn't among them", async () => {
   const pick = (n, minutes, more) => ({
       ...{ id: `d${n}`, kind: "decided", title: `${n}a: Yes. Question ${n}?`, by: "hq", minutes },
       answers: [{ id: String(n), key: `k${n}`, title: `Question ${n}?`, pick: "a", says: "yes" }],
       ...more,
     }),
     asked = new Date(NOW - 50 * 60_000).toISOString(),
-    { row, rest, ids, cx } = await activity([
+    { row, rest, ids } = await activity([
       { id: "ask-1", kind: undefined, title: "Edges go back", by: "nav", ask: "live", asked, more: "Edges go back" },
       { id: "s1", title: "The button is the same as the rest", by: "nav", minutes: 2 },
       { id: "s2", title: "The menu closes", by: "nav", minutes: 3 },
@@ -9021,20 +9027,12 @@ test("Activity's rows are pieces of work, each titled with what came of it, and 
     ids()
       .filter((id) => /^activity-row/.test(id))
       .map((id) => text(row(id))),
-    [
-      "Edges go back2 changes11:58am",
-      "The PC sleeps at night11:56am",
-      "The fan is quiet11:55am",
-      "You decided 3 things11:54am",
-    ],
+    ["Edges go back2 changes11:58am", "The PC sleeps at night11:56am", "The fan is quiet11:55am"],
   );
   assert.match(text(row("section-activity")), /7 today/);
   const card = text(rest("activity-s1"));
   for (const words of ["Edges go back", "The button is the same as the rest", "The menu closes"])
     assert.ok(card.includes(words), `${words} in ${card}`);
-  assert.match(text(rest("activity-decided")), /Question 1\?Yes.*Question 2\?Yes.*Question 3\?Yes/);
-  click(row("activity-decided"), cx);
-  assert.equal(host.ran.at(-1)[0], "tc-docs.activity=decided");
 });
 
 test("a row under Unpushed says in words what it is, as many as fit whole, and its card has the lines and why", async () => {
