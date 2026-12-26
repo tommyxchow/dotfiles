@@ -320,8 +320,12 @@ PATH alone.
 
 ## Hex dictation
 
-Skip this when Hex isn't installed: its command is `hex` on a Mac, or
-`/Applications/Hex.app/Contents/MacOS/hex` when Homebrew didn't install it, and
+Hex is my choice on each computer, so skip this and `hex-annotate` below, and don't
+bring it up, when Hex isn't installed or its own first setup was never finished. A
+finished one leaves a file `onboarding-complete` in `~/Library/Application Support/hex` on
+a Mac or `$APPDATA/hex` on Windows, whether Hex is open or not. `hex status --json` can't
+tell while Hex is closed: it only says it isn't running, and exits 3. The command is `hex`
+on a Mac, or `/Applications/Hex.app/Contents/MacOS/hex` when Homebrew didn't install it, and
 `"$APPDATA/hex/bin/hex.com"` on Windows. Run `hex vocabulary list`. When most of the words
 in `hex/setup.json` are missing from it, this computer's Hex hasn't been set up yet, so run
 `node hex/setup.mjs` with Hex open and put what it prints in the report. When they are
@@ -335,7 +339,7 @@ so a later resync leaves the switch as Tommy has it.
 ## Third-party skills
 
 Up to twelve skills in `~/.claude/skills` come from somewhere other than the
-installer: five through `gh skill` on every machine, one more where Hex is installed, four from Mobbin on some, and `hc` and `herdr-app` from the Herdr
+installer: five through `gh skill` on every machine, one more where Hex is set up, four from Mobbin on some, and `hc` and `herdr-app` from the Herdr
 desktop app's own binaries. All are user scope, Claude Code
 agent only; OpenCode 2 reads that same folder, so do not install them again
 for it.
@@ -354,7 +358,7 @@ gh skill install ChromeDevTools/chrome-devtools-mcp skills/debug-optimize-lcp --
 ```
 
 `hex-annotate` from `anomalyco/hex` lets an agent read a screen recording made with Hex Annotate.
-It belongs only on a machine that has Hex, and needs a switch in Hex that `hex/setup.json` holds.
+It belongs only on a machine whose Hex is set up, as Hex dictation above tells, and needs a switch in Hex that `hex/setup.json` holds.
 Install it when it's missing there. A computer whose Hex was set up before 12/22 needs the switch by
 hand, with the `hex` command from Hex dictation above:
 

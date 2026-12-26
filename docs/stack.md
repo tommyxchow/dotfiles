@@ -21,8 +21,9 @@ Under "Set up by", **installer** means `./install.sh` does it, **resync** means 
 
 | Tool | What it's for | Set up by |
 | --- | --- | --- |
-| **Claude Code's own** | Hold **Space** in its prompt. It has no word list. It needs a claude.ai sign-in, so with an API key or a cloud provider it doesn't work, and Hex does the job there too. | installer |
-| **[Hex](https://github.com/anomalyco/hex)** | Everywhere else: hold **Right Alt**, or **Right Option** on a Mac. It runs on the computer itself and has [my settings and words](../hex/setup.json). On speakers it turns other audio down while I talk. Hex Annotate records the screen while I talk and draw, for an agent to read. | me, then resync |
+| **Claude Code's own** | Hold **Space** in its prompt. It has no word list. It needs a claude.ai sign-in, so with an API key or a cloud provider it doesn't work. | installer |
+| **The computer's own** | Everywhere else, on a computer without Hex: **Windows+H**, or on a Mac the **microphone key**, once Dictation is on in its Keyboard settings. | nothing to set up |
+| **[Hex](https://github.com/anomalyco/hex)** | Only where I chose to have it, and there it does both jobs above: hold **Right Alt**, or **Right Option** on a Mac. It runs on the computer itself and has [my settings and words](../hex/setup.json). On speakers it turns other audio down while I talk. Hex Annotate records the screen while I talk and draw, for an agent to read. | me, then resync |
 
 ## Writing code
 
@@ -58,11 +59,12 @@ In this order. From step 3 on, a session can help with the rest.
 1. **The basics.** On a Mac, [Homebrew](https://brew.sh). On Windows, [Git](https://git-scm.com/downloads/win) and Developer Mode (Settings > System > For developers).
 2. **[Claude Code](https://code.claude.com/docs/en/setup)**, signed in with my claude.ai account.
 3. **This repo:** [clone it](../README.md#install), open it in Claude Code and say **resync**. Run the install lines it prints, then `gh auth login`. Once `pnpm` is in, run `pnpm setup` and open a new terminal before the `pnpm add -g` lines.
-4. **[Herdr](https://github.com/herdrdev/herdr-app#install) and [Hex](https://github.com/anomalyco/hex).** On a Mac that's `brew install --cask herdr-app anomalyco/tap/hex`. Open both, then say **resync** again for my panels, settings and words.
-5. **Mac permissions.** Hex asks for Microphone and Accessibility, and for Screen Recording the first time I use Annotate. For Claude Code's dictation, type `/voice hold` once in Herdr and allow the microphone. [If nothing asks](https://code.claude.com/docs/en/voice-dictation#terminal-not-listed-in-macos-microphone-settings), its docs have the fix.
+4. **[Herdr](https://github.com/herdrdev/herdr-app#install).** On a Mac that's `brew install --cask herdr-app`. Open it, then say **resync** again for my panels.
+5. **Claude Code's dictation.** Type `/voice hold` once in Herdr and allow the microphone. [If nothing asks](https://code.claude.com/docs/en/voice-dictation#terminal-not-listed-in-macos-microphone-settings), its docs have the fix.
 6. **Chrome:** add the [Claude in Chrome extension](https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn), sign in, and turn it on by default in `/chrome`. For `chrome-devtools`, turn on the switch at `chrome://inspect/#remote-debugging`, and press Allow when Chrome asks.
 7. **Search:** `claude mcp add --transport http --scope user parallel https://mcp.parallel.ai/mcp`
 8. **Sign-ins that are left:** `opencode auth login` for each model provider, and the Claude app on my phone.
 9. **Windows Terminal,** only if I use OpenCode in it: [five shortcuts](../README.md#what-gets-linked) to paste into its settings.
 10. **claude.ai and grok.com:** paste in [the short rules](../.claude/CLAUDE.web.md).
 11. **When I need them:** [VS Code](https://code.visualstudio.com/download), [Flutter](https://docs.flutter.dev/install), [Ghostty](https://ghostty.org/download), [Blender](https://www.blender.org/download/), [Mobbin](https://mobbin.com/mcp), and `docs-backup on <owner/repo>` for a daily copy of my docs, memory notes, activity log and HQ's notes, never on a work computer.
+    - **[Hex](https://github.com/anomalyco/hex), to dictate everywhere with my words.** On a Mac that's `brew install --cask anomalyco/tap/hex`. Finish its own setup, then say **resync** for my settings and words. On a Mac it asks for Microphone, and for Screen Recording the first time I use Annotate. From macOS 27.3 it also asks for [System & App Protection Override](https://support.apple.com/en-us/149699), which was Accessibility before, and Hex 3.9.1 only finishes its setup with the full one, **Bypass System Protections**, [not with chosen apps](https://github.com/anomalyco/hex/issues/4233). That gives it full control of the Mac.
