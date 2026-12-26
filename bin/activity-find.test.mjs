@@ -247,6 +247,9 @@ test("a number finds what has it, and not what only holds its digits", () => {
   assert.equal(found(home, "20")[0].number, "20b");
   assert.equal(found(home, "20b")[0].number, "20b");
   assert.equal(found(home, "request 7")[0].number, 7);
+  assert.equal(found(home, "ask 7")[0].number, 7);
+  assert.equal(found(home, "ask #7")[0].number, 7);
+  assert.deepEqual(found(home, "Asks 7 basket"), found(home, "request 7 basket"));
   assert.equal(found(home, "7", "--kind", "request").length, 1);
   assert.equal(find(home, "2").status, 1);
 });
