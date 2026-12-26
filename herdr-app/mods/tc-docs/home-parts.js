@@ -33,7 +33,15 @@ export function heading(t, id, name, many = null, more = null, says = null) {
     div().flex_none().font_semibold().text_color(t.foreground).child(name),
     many !== null &&
       div()
-        .flex_none()
+        .map((e) =>
+          typeof many === "number"
+            ? e.flex_none()
+            : e
+                .min_w(0)
+                .truncate()
+                .id(`${id}-many`)
+                .map(tipOn(t, `${id}-many`, many, { cut: LEAD })),
+        )
         .text_color(t.dim)
         .child(typeof many === "number" ? figures(many, LEAD) : many),
   ].filter(Boolean);
@@ -60,7 +68,13 @@ export function heading(t, id, name, many = null, more = null, says = null) {
     .line_height(LEAD_TALL)
     .when(Boolean(more), (e) => e.mx(-REACH).px(REACH).on_hover(t.motion.hovering(by)))
     .map(tipOn(t, by, says))
-    .child(lead.gap(8).flex_none().items_center().children(words))
+    .child(
+      lead
+        .gap(8)
+        .map((e) => (typeof many === "string" ? e.min_w(0) : e.flex_none()))
+        .items_center()
+        .children(words),
+    )
     .children(
       [changedDot(t, `home-${id}`)].filter(Boolean).map((dot) =>
         div()

@@ -515,3 +515,14 @@ test("a week whose steps all took under a minute says so, and the page stays up"
   await it.tick();
   assert.match(it.says(), /No step took as much as a minute\..*Under a minute each/);
 });
+
+test("in a narrow pane the switch goes under the page's name, which never breaks in two", async () => {
+  const places = [];
+  for (const width of [268, 420]) {
+    const it = open({ width });
+    await it.tick();
+    const named = findAll(it.draw(), (n) => text(n) === "AnalyticsWeekMonth").at(-1);
+    places.push(style(named, "items_start") === true);
+  }
+  assert.deepEqual(places, [true, false]);
+});

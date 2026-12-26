@@ -288,15 +288,15 @@ export class AnalyticsPage {
       : span?.reading
         ? readSays(span.reading)
         : null;
-    return h_flex()
+    const big = tight ? 24 : 30,
+      under = textPx("Analytics", big) * 1.06 + 12 + px > room; // As Activity's does.
+    return (under ? v_flex().gap(10).items_start() : h_flex().gap(12).items_center())
       .w(room)
-      .gap(12)
-      .items_center()
       .child(
         div()
-          .flex_1()
+          .when(!under, (e) => e.flex_1())
           .min_w(0)
-          .text_size(tight ? 24 : 30)
+          .text_size(big)
           .line_height(1.15)
           .font_semibold()
           .text_color(t.foreground)

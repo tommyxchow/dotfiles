@@ -50,7 +50,8 @@ const ROOMY = 1000,
 // The search in Home's row: as wide as its words and its keys need, without the keys under KEYED, and its icon under TIGHT.
 const FINDS = "Search requests, docs and agents",
   FINDS_WIDE = 356,
-  KEYED = 800;
+  KEYED = 800,
+  HOMES = 268; // Its buttons and its name, besides the project's. With less than both the name gives way to its icon, or the last button runs over the edge.
 const GAP = 4; // Between two open docs.
 // Before the first button and after the last, as much as is over and under them. It also puts the × of a half right under the window's.
 const END = 3;
@@ -238,7 +239,15 @@ export class PageBar {
         tool("back", glyph("arrow-left"), toList ? "Back to all docs" : "Back", "back", { off: !back }),
         // There with nowhere to go too, dimmed as Back is, so the row never shifts under the pointer.
         tool("forward", glyph("arrow-right"), "Forward", "forward", { off: !forward }),
-        this.name(t, page, Boolean(doc), (Boolean(doc) || tabs) && width < ROOMY, bar),
+        this.name(
+          t,
+          page,
+          Boolean(doc),
+          page.id === "home"
+            ? width < HOMES + Math.min(PROJECT, textPx(only() ?? ALL, TEXT))
+            : (Boolean(doc) || tabs) && width < ROOMY,
+          bar,
+        ),
         ...[changedDot(t, PAGE_PARTS[page.id] ?? page.id)].filter(Boolean).map((dot) =>
           div()
             .flex_none()
