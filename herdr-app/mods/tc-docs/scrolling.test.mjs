@@ -292,6 +292,18 @@ test("on a slow computer no draw measures a long doc for so long that Herdr cuts
   assert.ok(Math.max(...page.took) < 45, `the longest took ${Math.max(...page.took)} ms, with 50 the limit`);
 });
 
+test("on a slow computer a jump across a long doc isn't cut off for drawing both ends of it, and gets there", async () => {
+  const page = await open(300, {}, { pieceMs: 2.4 });
+  page.docs.show(KEY, page.cx);
+  await page.measured();
+  page.took.length = 0;
+  page.docs.jump(page.docs.doc(), page.piece("Line 200 ") - 1, page.cx);
+  await page.run(60);
+  assert.ok(page.shows("Line 200 "), "it's there");
+  assert.equal(page.blank(), false, "with nothing missing on screen");
+  assert.ok(Math.max(...page.took) < 45, `the longest took ${Math.max(...page.took)} ms, with 50 the limit`);
+});
+
 test("a page at rest draws nothing, with a picture open too", async () => {
   const page = await settled(100);
   let drawn = page.draws;

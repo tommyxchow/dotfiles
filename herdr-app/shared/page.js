@@ -1421,13 +1421,15 @@ export class Pieces {
     // GUESS is low, so a page nobody has drawn yet would draw about twice what fits. Those stop once there's no time left, and the next
     // draw knows how tall they are and goes on. One that had a height before a save or a new width was on screen already, so it stays.
     let guessed = 0;
-    const fill = (top, bottom) => {
+    // `later` is for where the page is going: what's known there keeps its room, so past LATE it waits for the next draw.
+    const fill = (top, bottom, later = false) => {
       let i = start(top),
         at = tops[i];
       for (; i < all && at < bottom; i++)
         if (!before(i)) {
           if (!known(i) && tops[i + 1] === tops[i] && !made.has(i) && guessed++ >= FEW && motion.spent >= this.enough)
             break;
+          if (later && known(i) && !made.has(i) && motion.spent >= LATE) break;
           take(i);
           at += high(i);
         }
@@ -1436,7 +1438,7 @@ export class Pieces {
     this.moves(y);
     let from = start(y),
       [to, end] = fill(y, y + tall);
-    for (const view of views.slice(1)) fill(view, view + tall);
+    for (const view of views.slice(1)) fill(view, view + tall, true);
     keep.forEach(take);
     // Then outward from the screen, the nearest first. One above it with no height yet would push the rest down.
     for (const room = tall * this.ahead; this.ahead === Infinity || motion.spent < this.enough;) {
