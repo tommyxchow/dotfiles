@@ -1024,7 +1024,7 @@ function drawn(whole, view, cx, rows = null) {
             : [];
     return section(
       "asked",
-      askedHeading(t, view, {}, [arrows]),
+      askedHeading(t, view, {}, { px: () => 2 * ROW + 2, draw: () => arrows, under: true }),
       v_flex()
         .relative()
         .mb(-PAD)

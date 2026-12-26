@@ -6,7 +6,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
-import { iconButton, switcher } from "./shared/buttons.js";
+import { iconButton, switchPx, switcher } from "./shared/buttons.js";
 import { textPx } from "./shared/lines.js";
 import { ROW, TEXT, lookOf } from "./shared/look.js";
 import { bar, block, fainter } from "./shared/skeleton.js";
@@ -30,8 +30,8 @@ const AS = [
 export const NAME = "Your requests",
   SAYS = "What you asked for in chat, where it stands, and what came of it";
 const LABEL_MOST = 18,
-  WORDS_LEAST = Math.ceil(textPx(NAME, LEAD) * 1.06 + 8 + textPx("88 open", LEAD)), // So the switch is in one place whichever list is up.
-  HEAD_LEAST = 420; // A narrower page has no room for the arrows beside the switch, and a swipe goes on all the same.
+  WORDS_LEAST = Math.ceil(textPx(NAME, LEAD) * 1.06 + 8 + textPx("888 open", LEAD)), // So the switch is in one place whichever list is up.
+  APART = 16;
 
 // Which of them shows, kept on this computer. One that isn't there any more is the board, since that's the nearest to it.
 export const askedAs = (other) => {
@@ -47,29 +47,45 @@ export const boardAt = (at, width) => ({
   board: { room: at.main, ...(at.two ? { left: 0, beyond: 0 } : { left: at.left, beyond: width - at.left - at.main }) },
 });
 
-// The heading, the same over the list and the board. The switch comes right after the words and not at the page's edge, which is somewhere else in each,
-// so it stays under the pointer that pressed it.
-export function askedHeading(t, view, { name = NAME, many = null, says = SAYS, line = null }, arrows = []) {
-  const { shown, choices, pick } = view.askedAs;
+// The heading, the same over each of them, with the switch at the right edge of what's under it. After the words is what the one that's up has to go
+// by, `tools` as { px(room), draw(room), under }, `px` how wide that is in so much room. With no room beside the switch it's left out, or with `under` it has
+// a line of its own. On a page too narrow for the words and the switch that one goes under them, in every view alike.
+export function askedHeading(t, view, { name = NAME, many = null, says = SAYS, line = null }, tools = null) {
+  const { shown, choices, pick } = view.askedAs,
+    room = view.at.main,
+    switched = switchPx(choices.map(({ label }) => label)),
+    isBeside = WORDS_LEAST + APART + switched <= room,
+    left = room - WORDS_LEAST - switched - 2 * APART,
+    fits = Boolean(tools) && isBeside && tools.px(left) <= left,
+    isUnder = Boolean(tools?.under) && !fits;
   const words = div()
-    .id("asked-heading")
-    .flex_none()
-    .min_w(WORDS_LEAST)
-    .map(tipOn(t, "asked-heading", says))
-    .child(heading(t, "asked", name, many));
-  return h_flex()
-    .flex_wrap()
-    .gap_x(16)
-    .gap_y(4)
-    .items_center()
-    .child(words)
-    .child(
-      switcher("asked-as", choices, shown, t, (id, cx) =>
-        view.onPage ? view.onPage((cx) => pick(id, cx)) : pick(id, cx),
-      ),
-    )
-    .children(arrows)
-    .children(line ? [div().min_w(0).truncate().text_color(t.dim).child(line)] : []);
+      .id("asked-heading")
+      .flex_none()
+      .map(tipOn(t, "asked-heading", says))
+      .child(heading(t, "asked", name, many)),
+    change = switcher("asked-as", choices, shown, t, (id, cx) =>
+      view.onPage ? view.onPage((cx) => pick(id, cx)) : pick(id, cx),
+    ),
+    first = h_flex()
+      .gap(APART)
+      .items_center()
+      .child(words)
+      .children(fits ? [tools.draw(left)] : [])
+      .child(
+        div()
+          .flex_1()
+          .min_w(0)
+          .truncate()
+          .text_color(t.dim)
+          .children(line ? [line] : []),
+      )
+      .children(isBeside ? [change.flex_none()] : []);
+  if (isBeside && !isUnder) return first;
+  return v_flex()
+    .gap(4)
+    .child(first)
+    .children(isBeside ? [] : [h_flex().justify_end().child(change)])
+    .children(isUnder ? [h_flex().child(tools.draw(room))] : []);
 }
 export const choicesWith = (other) =>
   other
@@ -129,9 +145,12 @@ export function board(t, view, cx) {
             isOther
               ? { name: source.name, many: open ? `${open} open` : null, says: null, line: source.line }
               : { many: open ? `${open} open` : null },
-            strip.fits || at.board.room < HEAD_LEAST
-              ? []
-              : [rows ? rows.part(t, "board-arrows", arrows, div()) : arrows(t)],
+            strip.fits
+              ? null
+              : {
+                  px: () => 2 * ROW + 2,
+                  draw: () => (rows ? rows.part(t, "board-arrows", arrows, div()) : arrows(t)),
+                },
           ),
         ),
       draw(),

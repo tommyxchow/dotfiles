@@ -629,16 +629,40 @@ test("Needs you opens between Working and Finished, and the card you have open s
     page.draw();
     page.click(`asked-${open}`);
     page.draw();
-    const from = () => (strip.ids.indexOf(box) - strip.at) * strip.pitch,
+    const from = () => Math.round(strip.starts[strip.ids.indexOf(box)] - strip.px),
       was = [strip.pitch, from()];
     page.held.list = [...all, want(3, "needs-you")];
     page.draw();
     assert.deepEqual(strip.ids, ["next", "working", "needs-you", "finished"]);
     assert.deepEqual([strip.pitch, from()], was, box);
+    page.draw();
+    assert.deepEqual(from(), was[1], `${box} in the next draw too`);
     page.click(`asked-${open}`);
     page.draw();
     assert.equal(page.it.board.kept.many, 4, "laid out anew once it's shut");
   }
+});
+
+test("at its end the last column stops at the edge of its room, and the card you have open there doesn't move for another", () => {
+  const strip = new BoardStrip(),
+    cx = { timer: { after: () => ({}) }, notify() {} },
+    room = 3 * 250 - GAP + 40,
+    right = () => strip.starts.at(-1) - GAP - strip.px;
+  strip.stands("requests", ["a", "b", "c", "d"], { whole: 3, pitch: 250, room });
+  assert.equal(strip.px, 0);
+  strip.step(1, cx);
+  strip.moving = null;
+  assert.equal(right(), room);
+  assert.ok(strip.atEnd);
+  const from = () => strip.starts[strip.ids.indexOf("d")] - strip.px,
+    was = from(),
+    five = ["a", "b", "new", "c", "d"];
+  for (const _ of "twice") {
+    strip.stands("requests", five, { whole: 3, pitch: 250, room, anchor: "d" });
+    assert.ok(Math.abs(from() - was) < 0.01, `${was} and then ${from()}`);
+  }
+  strip.stands("requests", five, { whole: 3, pitch: 250, room });
+  assert.equal(right(), room, "and once it's shut");
 });
 
 test("every column that shows has its cards, one that peeks and one that opens beside an open card too", async () => {

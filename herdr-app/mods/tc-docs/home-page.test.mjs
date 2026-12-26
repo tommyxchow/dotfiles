@@ -3074,6 +3074,40 @@ test("the timeline says nothing of days it hasn't read, and reads them as you go
   assert.equal(on.at("asked-timeline-more"), null);
 });
 
+test("the switch is at the right edge of what's under it in every view, and nothing before it moves it", async () => {
+  for (const width of [1500, 1000, 700, 420, 330]) {
+    const page = await mod({
+        ...shared(CLEAR, work()),
+        localStorage: LOOKED,
+        asked: Array.from({ length: 12 }, (_, i) => want(i + 1, ["next", "working", "needs-you", "live"][i % 4])),
+        height: 1080,
+        width,
+      }),
+      // Whether it's last in the row of the heading's words, or in one of its own.
+      where = () => {
+        const has = (el) => ["list", "timeline"].every((id) => find(el, `asked-as-${id}`)),
+          row = findAll(page.at("section-asked"), (el) => kids(el).some(has) && !has(kids(el)[0])).at(-1);
+        // What's left of the row is all before it.
+        if (row && kids(row)[0].elementId === "asked-heading")
+          return (
+            has(kids(row).at(-1)) &&
+            kids(row)
+              .at(-2)
+              .calls.some(([name]) => name === "flex_1") &&
+            "beside"
+          );
+        const its = row && kids(row)[1]; // What the timeline goes by is under that.
+        return its && has(its) && its.calls.some(([name]) => name === "justify_end") && "under";
+      },
+      was = where();
+    assert.ok(was, `at ${width}`);
+    for (const id of ["board", "timeline"]) {
+      page.click(`asked-as-${id}`);
+      assert.equal(where(), was, `${id} at ${width}`);
+    }
+  }
+});
+
 test("one from long ago opens on the timeline with its days read, which are given back after a while away", async () => {
   const page = await partly([from(1, 0), from(2, 40, "next")], [from(3, 10)]);
   page.it.openAsk(2, page.quick);

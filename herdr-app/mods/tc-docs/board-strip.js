@@ -52,10 +52,13 @@ export class BoardStrip extends TabStrip {
     /** @type {Map<string, { entity: any }> | null} */
     this.views = null; // The board's own, by which only what moves is drawn again.
   }
-  // Said in each draw of the board: the columns of the board called `of`, `whole` of them showing. When some come or go, the one with what you have open,
+  // Said in each draw of the board: the columns of the board called `of`, `whole` of them showing in `room`. At its end the last one stops at the
+  // room's right edge, and what's over shows of the one left of them. When some come or go, the one with what you have open,
   // `anchor`, stays where it is. `shows` is one that has to be in sight now. Neither is kept as where you left the board.
-  stands(of, ids, { whole, pitch, anchor = null, shows = null }) {
-    const { ids: was, at: from } = this;
+  stands(of, ids, { whole, pitch, room = whole * pitch - GAP, anchor = null, shows = null }) {
+    const { ids: was } = this,
+      isIn = was.includes(anchor) && was.indexOf(anchor) > this.at - 1 && was.indexOf(anchor) < this.at + this.whole,
+      stood = isIn ? this.starts[was.indexOf(anchor)] - this.px : 0; // How far from the left edge what you have open is.
     if (of !== this.of) {
       this.of = of;
       this.at = 0;
@@ -64,15 +67,21 @@ export class BoardStrip extends TabStrip {
     if (pitch !== this.pitch) this.policy = AT_ONCE;
     this.ids = ids;
     this.pitch = pitch;
+    const over = Math.max(0, room + GAP - whole * pitch),
+      last = ids.length - whole;
+    if (anchor === null) this.stays = 0;
     this.lay(
-      ids.map(() => pitch),
-      whole * pitch,
+      ids.map((_, i) => pitch + (last <= 0 ? 0 : i === last - 1 ? -over : i === last ? over : 0)),
+      room + GAP,
     );
     if (!this.isStill) return;
     const at = ids.indexOf(this.first),
-      slot = was.indexOf(anchor) - from,
-      stays = was.length !== ids.length && was.includes(anchor) && ids.includes(anchor) && slot >= 0 && slot < whole;
-    let to = stays ? this.within(ids.indexOf(anchor) - slot) : at < 0 ? this.at : this.within(at);
+      stays = was.length !== ids.length && isIn && ids.includes(anchor),
+      // It can stand between two stops then, and does till you shut the card.
+      isHeld = anchor !== null && !stays && ids[Math.round(this.at)] === this.first;
+    // Past the end too, where that's what keeps it still.
+    if (stays) this.stays = this.placeAt(Math.max(0, this.starts[ids.indexOf(anchor)] - stood));
+    let to = stays ? this.within(this.stays) : at < 0 || isHeld ? this.at : this.within(at);
     const i = ids.indexOf(shows);
     if (i >= 0) to = this.within(Math.max(Math.min(to, i), i - whole + 1));
     if (stays || i >= 0) this.first = ids[Math.round(to)] ?? null;
@@ -149,7 +158,7 @@ export class BoardStrip extends TabStrip {
     const by = (e.position.x - drag.x) / zoom;
     if (!drag.moved && Math.abs(by) < MOVES) return;
     drag.moved = true;
-    const to = this.within(drag.at - by / this.pitch);
+    const to = this.within(this.placeAt(this.pxAt(drag.at) - by));
     if (to === this.at) return;
     this.way = Math.sign(to - this.at);
     this.policy = AT_ONCE;

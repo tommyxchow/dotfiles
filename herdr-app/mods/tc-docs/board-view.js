@@ -531,7 +531,7 @@ export function drawBoard(t, view, source, at) {
   strip.stands(
     source.id,
     shown.map(({ id }) => id),
-    { whole, pitch, ...standsBy(board, view, shown, open.at(-1)) },
+    { whole, pitch, room: at.room, ...standsBy(board, view, shown, open.at(-1)) },
   );
   strip.views = rows?.views ?? null;
   const rest = REST[at.short ? 0 : at.tall ? 2 : 1],
