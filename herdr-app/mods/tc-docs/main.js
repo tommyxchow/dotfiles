@@ -443,6 +443,7 @@ import {
   shapeFrom,
   shorten,
   sideFrame,
+  switchUnder,
   todayFrame,
 } from "./docs-skeleton.js";
 import { HEAD as HEAD_TALL, MELTS, PageEdge } from "./shared/page-edge.js";
@@ -6877,6 +6878,12 @@ export default class Docs extends View {
           .child(div().text_color(t.foreground).child(name[0]))
           .children(name[1] ? [div().text_color(t.dim).child(String(name[1]))] : [])
           .children(tool ? [div().ml_auto().child(tool)] : []);
+    const over = holds.size || folding.size ? "Everything else" : "All docs",
+      named = [over, sections.length > 1 ? rest.length : null],
+      pick = switcher("view", views, this.view, t, (id, cx) => {
+        this.group(id);
+        cx.notify();
+      });
     const everything = rest.length
       ? [
           {
@@ -6887,16 +6894,10 @@ export default class Docs extends View {
                 .pb(6)
                 .gap(8)
                 .child(
-                  titled(
-                    [
-                      holds.size || folding.size ? "Everything else" : "All docs",
-                      sections.length > 1 ? rest.length : null,
-                    ],
-                    switcher("view", views, this.view, t, (id, cx) => {
-                      this.group(id);
-                      cx.notify();
-                    }),
-                  ),
+                  // In a pane too narrow for both, the switch goes under the name.
+                  switchUnder(drawnPx(over, 14), switchPx(views.map(({ label }) => label)), column)
+                    ? v_flex().gap(8).child(titled(named)).child(h_flex().child(pick))
+                    : titled(named, pick),
                 )
                 .when(sections.length > 2, (e) =>
                   e.child(
@@ -7087,7 +7088,7 @@ export default class Docs extends View {
         waiting,
         working,
         reading,
-        over: holds.size || folding.size ? "Everything else" : "All docs",
+        over,
         views,
         sections,
       };

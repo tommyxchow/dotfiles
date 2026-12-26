@@ -190,4 +190,7 @@ test("the open docs start at the same place on the Docs page and over a doc, and
     /^Docs.*All$/,
     "beside the page's name while no doc is open",
   );
+  const home = (width) => drawn(width, { page: "home", tools: null, docs: [] }).all;
+  assert.match(home(300), /^Home/);
+  assert.doesNotMatch(home(268), /Home/, "its icon alone in a narrow pane, or the last button runs over the edge");
 });

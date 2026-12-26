@@ -2552,6 +2552,14 @@ test("the last part switches between days and kinds, and keeps the pick", async 
   const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }),
     list = (tree) => text(find(tree, "docs-list"));
   assert.match(list(draw()), /All docsBy dayBy kindToday3/, "with nothing above it, it's all of them");
+  const under = (width) => {
+    docs.width = width;
+    return !findAll(find(draw(), "docs-list"), (n) => /^All docsBy dayBy kind$/.test(text(n))).some((n) =>
+      style(n, "h"),
+    );
+  };
+  const were = docs.width;
+  assert.deepEqual([under(268), under(were)], [true, false], "in a narrow pane the switch goes under the name");
   click(find(draw(), "view-kind"), cx);
   const kinds = list(draw());
   assert.match(
