@@ -1,1 +1,1 @@
-{"at":1798293464049,"step":"plan","since":1798293464049,"done":[],"waits":false,"says":"reading how the request list keeps links"}
+{"at":1798293591137,"step":"build","since":1798293591137,"done":["plan"],"waits":false,"says":"fixing the three faults, a failing test first"}
