@@ -38,7 +38,7 @@ import { HeldList } from "./shared/held-list.js";
 import { PEEK, peek, pictureOf } from "./asked-pictures.js";
 import { BoardStrip, GAP, columnsIn } from "./board-strip.js";
 import { NEW, unreadDot } from "./home-parts.js";
-import { LEAD } from "./home-style.js";
+import { LEAD, WHEN } from "./home-style.js";
 
 // What a column can be marked as, each with the mark that state has everywhere (work-states.js), and how its cards stand out: what needs you is
 // the brightest thing on the board, and what's over is the quietest.
@@ -193,8 +193,11 @@ const firstLine = (note) => (note ?? "").split("\n", 1)[0].trim();
 const wordsIn = (each) => each - 2 * SPOTS.x;
 // What stands in the corner takes: what it links to, the dot of a new one and when it changed.
 const edgeOf = ({ when, from }) => from ?? (when ? day(when) : null);
+// With a dot or a link before it, when has as much room on every card, so those are in one column down the board's. Alone it's as wide as its words.
+const whenPx = ({ link, picture = null, isNew = false, when, from }) =>
+  when ? Math.max(link || picture || isNew ? WHEN : 0, textPx(edgeOf({ when, from }), TEXT)) : 0;
 const cornerPx = ({ link, picture = null, isNew = false, when, from }) =>
-  (link || picture ? SPOTS.foot + 6 : 0) + (isNew ? NEW + 6 : 0) + (when ? textPx(edgeOf({ when, from }), TEXT) : 0);
+  (link || picture ? SPOTS.foot + 6 : 0) + (isNew ? NEW + 6 : 0) + whenPx({ link, picture, isNew, when, from });
 const isUrgent = ({ priority }) => LOUD.has(priority?.toLowerCase());
 // What you do about one is under it, with the corner beside it where nobody is on it.
 const BUTTON = 8 + ROW + 4;
@@ -291,7 +294,9 @@ function drawCard(t, card, its, { mark, each, board, view }) {
     ...(isNew ? [unreadDot(t, id)] : []),
     ...(card.when && !(toldWhen && shows)
       ? [
-          div()
+          h_flex()
+            .min_w(whenPx({ link: gone ? null : link, isNew, when: card.when, from: card.from }))
+            .justify_end()
             .flex_none()
             .whitespace_nowrap()
             .text_color(t.dim)
@@ -393,7 +398,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
 }
 // Its character's name after its task's, where both have room beside the rest of the foot.
 const fitsBeside = (person, quiet, words) =>
-  ICON + 4 + textPx(person, TEXT) + 6 + textPx(quiet, TEXT) + 2 * 6 + SPOTS.foot + textPx("12:00pm", TEXT) <= words;
+  ICON + 4 + textPx(person, TEXT) + 6 + textPx(quiet, TEXT) + 2 * 6 + SPOTS.foot + WHEN <= words;
 
 // ---- the columns
 

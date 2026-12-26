@@ -3088,6 +3088,54 @@ test("an unfolded request has your own words and when you said them, before what
   assert.match(row(6), /- thing 7- thing 8…Show all/, "a line that's cut is never joined to the next");
 });
 
+test("the dots of new requests stand in one column, however wide the time after each is, and stay there as a day goes by", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 26, 12, 30) });
+  const now = Date.now(),
+    on = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime(),
+    came = (number, at, more = {}) =>
+      want(number, "answered", 0, { asked: on(20, 9), at, went: at, more: "Yes.", ...more }),
+    asks = [
+      came(1, on(26, 0, 13)),
+      came(2, on(25, 17), { stands: "live" }),
+      came(3, on(24, 9)),
+      came(4, on(18, 9), { stands: "done", asked: on(17, 9) }),
+      want(5, "working", 0, { by: "nav-flicker", asked: on(20, 9), at: on(26, 9), went: on(26, 9) }),
+      want(6, "next", 0, { asked: on(20, 9), at: on(20, 9), went: on(20, 9), more: "Starts Jan 4." }),
+    ],
+    // How much room each has after its dot, which is what sets where the dot stands.
+    after = async (width, asks) => {
+      const page = await mod({
+        now,
+        ...shared(CLEAR, work()),
+        asked: asks,
+        width,
+        height: 2100,
+        localStorage: {
+          "home.looked": JSON.stringify({ since: on(10, 9), at: now }),
+          ...opened("next", "finished"),
+        },
+      });
+      const all = () =>
+        asks
+          .filter(({ stands }) => stands !== "next")
+          .map(({ number: n }) => {
+            assert.ok(page.at(`new-asked-${n}`), `${n} is new`);
+            return style(page.at(`asked-${n}-when`), "w");
+          });
+      const says = asks.slice(0, 4).map(({ number }) => text(page.at(`asked-${number}-when`))),
+        before = all();
+      assert.deepEqual(says, ["12:13am", "Yesterday", "Thu", "Dec 18"].slice(0, asks.length));
+      // The page has its own clock here (home-pages.mjs), and draws a row again only when what it says changes.
+      Date.now = () => on(27, 0, 1);
+      page.draw();
+      assert.equal(text(page.at("asked-1-when")), "Yesterday");
+      assert.deepEqual(all(), before, "and none moves at midnight");
+      return new Set(before);
+    };
+  for (const width of [1490, 420]) assert.equal((await after(width, asks)).size, 1, `at ${width}`);
+  await after(1490, asks.slice(0, 1));
+});
+
 test("opened, what came back is the bright part and your words the quiet one, further apart than anything inside either", async () => {
   const page = await mod({
       ...shared(CLEAR, work()),
