@@ -181,8 +181,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   `commits.mjs` reads your commits by day and repo, and `home-grid.js` turns them into the weeks of squares.
   An agent's card, on the Agents page, says
   what it's for, what it's doing, what it finished last and its step, and is as tall as that takes or as the one beside it. Its animal
-  does its move twice as it comes to a step, and then holds still (`characters.js`). Home has each agent once: `home-hq.js` draws the five steps as one line,
-  with every session at the step its work is at and what it's doing under its name, HQ at its head, what's ready but not pushed under "To ship", and those with no known steps under "Other".
+  does its move twice as it comes to a step, and then holds still (`characters.js`). Home has each agent once: `home-hq.js` stands them on a small piece of the sidebar's hills, the five steps as places along it,
+  with every session at the step its work is at and what it's doing under its name, HQ at the left end, what's ready but not pushed under "To ship", and those with no known steps under "Other".
+  Each step has a mark of its own on the land, a plan on a board, a house's frame, a lookout, a gate, crates and a boat, so one with nobody is still a place and not an empty line. They stand the way
+  that's least tall (`laidIn`): beside each other, in rows, or wrapped like words on a second piece of land. The land is pictures (`home-land.js`), drawn by `steps-land.mjs` through
+  `node herdr-app/draw-sky.mjs`: always by day on a light window, and as dim as the hills on a dark one, by day and at night (`isNight` in `shared/sun.js`).
   One whose question is on a card at the top only says it waits. At the right end of the headline's row `home-numbers.js` has a few of today's numbers that no other part of Home says, each a word that opens its page; they go one by one before a word of the headline is cut. `home-opened.js` is the card that opens from either. The card that opens on it, and every hover card about an agent,
   holds only whole things: whole sentences of what it said last, the whole of the picture it saved, and no code. `home-looks.js` keeps the CI
   run an agent waits on for that card, and `look.mjs` asks GitHub for it only while the card is open. A press on the picture opens the one it

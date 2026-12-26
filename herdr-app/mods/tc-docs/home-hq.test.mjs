@@ -1,6 +1,7 @@
 // The agents on Home, which are HQ's card, through the whole page.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { find, findAll, host, loadMod, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 
@@ -13,7 +14,9 @@ const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
   { plainly } = await import("../../shared/titles.js"),
   { putFirst } = await loadMod("../shared/who.js"),
   { WORN } = await loadMod("../shared/worn.js"),
-  { laidIn, lineOf, standsAt } = await loadMod("tc-docs/home-hq.js");
+  { laidIn, lineOf, standsAt } = await loadMod("tc-docs/home-hq.js"),
+  { LAND, MARKS } = await loadMod("tc-docs/home-land.js"),
+  { landFiles, sizeOf } = await import("../../steps-land.mjs");
 const agent = (name, state = "working", more = {}) => ({
   address: name,
   name,
@@ -174,20 +177,17 @@ const crowd = (n, name = (i) => `${NAMES[i % NAMES.length]}${i < NAMES.length ? 
 
 test("nobody is left out and no name is cut or on another, with one or forty of them, on a wide pane or a narrow one", () => {
   const row = lineOf(),
-    px = (name) => Math.ceil(textPx(name, 12));
+    px = (name) => Math.max(...name.split(" ").map((word) => Math.ceil(textPx(word, 12))));
   for (const n of [1, 2, 5, 10, 14, 20, 40])
     for (const room of [240, 300, 420, 560, 700, 850]) {
       const all = crowd(n),
-        { tall, places, floors, titles } = laidIn(standsAt(all), room, row),
+        { tall, places, rows, titles } = laidIn(standsAt(all), room, row),
         says = `${n} in ${room}px`;
       assert.equal(places.length, n, says);
       for (const { agent, x, y, w } of places) {
         assert.ok(w - 14 >= Math.min(px(plainly(agent.name)), room - 14), `${agent.name} of ${says} is whole`);
         assert.ok(x >= 0 && x + w <= room && y + row.tall <= tall, `${agent.name} of ${says} is inside`);
-        assert.ok(
-          floors.some((floor) => floor.y === y + row.top + 25 && x >= floor.x && x + w <= floor.x + floor.w),
-          `${agent.name} of ${says} stands on a line, with the 5 its drawing has under the feet past it`,
-        );
+        assert.ok(rows.includes(y), `${agent.name} of ${says} stands on a piece of the land`);
         for (const other of places)
           if (other.agent !== agent && other.y === y) assert.ok(other.x >= x + w || other.x + other.w <= x, says);
       }
@@ -198,16 +198,67 @@ test("nobody is left out and no name is cut or on another, with one or forty of 
     }
 });
 
+test("eleven on half of my screen have every name on one line, since what's spare goes to the longest first", () => {
+  const all = [
+    ["Gift cards", "plan"],
+    ...["Nav flicker", "Refund email", "Search street", "Type check"].map((name) => [name, "build"]),
+    ...["Late parcels", "Search order", "Country taxes"].map((name) => [name, "review"]),
+    ["Banner words", "uat"],
+    ["Stock counts", "shipped"],
+  ].map(([name, now]) => agent(name, "working", at(now)));
+  const { places, rows } = laidIn(standsAt(all), 666, lineOf(), 60);
+  assert.equal(rows.length, 2);
+  for (const { agent, w } of places)
+    assert.ok(w - 2 * 7 >= Math.ceil(textPx(agent.name, 12) * 1.04), `${agent.name} has ${w}`);
+});
+
+test("two of them have room for a sentence beside steps with nobody, and Shipped isn't against Other", async () => {
+  const two = [agent("Tax rules", "working", at("plan")), agent("Nav flicker", "blocked", at("build"))];
+  for (const { agent, w } of laidIn(standsAt(two), 666, lineOf(), 60).places)
+    assert.ok(w - 14 >= textPx("Push it to main?", 12) * 1.04, `${agent.name} has ${w}`);
+  const page = await home([...two, agent("Totals", "blocked", { steps: null })], { width: 1119 }),
+    [shipped, other] = ["shipped", "none"].map((id) => find(page.draw(), `crew-step-${id}`));
+  if (style(shipped, "top") === style(other, "top"))
+    assert.ok(style(other, "left") - style(shipped, "left") - textPx("Shipped", 12) >= 12);
+});
+
+test("the name of a step with nobody is over what it's known by, the boat too, and as easy to read as the others", async () => {
+  const page = await home([agent("nav")], { width: 1119 }),
+    [shipped, build] = ["shipped", "build"].map((id) => find(page.draw(), `crew-step-${id}`)),
+    boat = findAll(page.draw(), (n) => n.kind === "image" && /steps-shipped/.test(n.arg))[0];
+  assert.equal(style(shipped, "text_color"), style(build, "text_color"));
+  assert.ok(Math.abs(style(shipped, "left") + 16 - style(boat, "left")) <= 24, `${style(shipped, "left")}`);
+});
+
+test("on a dark window the land goes by the hour, as the hills in the sidebar do", async () => {
+  const { land } = await loadMod("tc-docs/home-land.js"),
+    dark = { ...theme(), background: "#100f0f", foreground: "#e6e4d9" },
+    grass = (hour) => {
+      const [piece] = land(dark, [80], [], 600, new Date(2026, 11, 26, hour).getTime());
+      return findAll(piece, (n) => n.arg === "mods/tc-docs/steps-grass.svg").map((n) => style(n, "text_color"))[0];
+    };
+  assert.notEqual(grass(12), grass(23));
+  assert.equal(grass(23), grass(2));
+});
+
+test("a name too long for a very narrow pane is inside it, beside HQ and not on it", () => {
+  for (const name of ["Antidisestablishment rules", "customer-email-verification-run 21"])
+    for (const now of ["plan", "review", "shipped"])
+      for (const room of [168, 200, 240, 290])
+        for (const { x, y, w } of laidIn(standsAt([agent(name, "working", at(now))]), room, lineOf(), 60).places)
+          assert.ok(x >= (y === 16 ? 60 : 0) && x + w <= room, `${name} at ${now} in ${room}: ${x} and ${w}`);
+});
+
 test("a full step stands in rows and takes the most room, and where the five don't fit beside each other they wrap", () => {
   const laid = (all, room) => laidIn(standsAt(all), room, lineOf()),
     rows = ({ places }) => new Set(places.map(({ y }) => y)).size;
   const six = Array.from({ length: 6 }, (_, i) => agent(`open-changes-${i}`));
-  assert.equal(rows(laid(six.slice(0, 2), 730)), 1);
-  const full = laid(six, 730);
+  assert.equal(rows(laid(six.slice(0, 2), 560)), 1);
+  const full = laid(six, 560);
   assert.equal(rows(full), 2);
-  const wide = Object.fromEntries(full.floors.map(({ id, w }) => [id, w]));
-  assert.ok(wide["build-0"] > 2 * wide["plan-0"]);
-  assert.equal(full.floors.at(-1).x + full.floors.at(-1).w, 730, "the last line ends at the card's edge");
+  const wide = Object.fromEntries(full.titles.map(({ id, w }) => [id, w]));
+  assert.ok(wide.build > 2 * wide.plan);
+  assert.equal(full.titles.at(-1).x + full.titles.at(-1).w, 560, "the last place ends where the card's words do");
   const mixed = [agent("nav", "working", at("plan")), agent("docs", "working", at("review")), ...six],
     narrow = laid(mixed, 280);
   assert.deepEqual(
@@ -259,44 +310,34 @@ test("the path is one line where its steps fit closer together, and steps with n
     ],
     linesOf = (room) => [...Map.groupBy(laidIn(standsAt(all), room, lineOf()).titles, ({ y }) => y)];
   for (const room of [594, 616, 660]) assert.equal(linesOf(room)[0][1].length, 6, `at ${room}`);
-  const lines = linesOf(330),
+  const lines = linesOf(280),
     talls = lines.slice(0, -1).map(([y, line], i) => [line.some((step) => step.all.length), lines[i + 1][0] - y]);
   const [full, bare] = [true, false].map((has) => talls.find(([some]) => some === has)[1]);
-  assert.equal(full - bare, 5 * 16, "the name and the four lines under it");
+  assert.equal(full - bare, 5 * 16, "the lines for a name and what it does");
 });
 
-test("beside a side column HQ goes over the line where that saves a row, and Other stays on the steps' own line", async () => {
-  const names = [
-      "Tax rules",
-      "Nav flicker",
-      "Search street",
-      "Refund speed",
-      "Late parcels",
-      "Invoice export",
-      "Help pages",
-    ],
-    steps = ["plan", "build", "build", "build", "review", "review", "shipped"],
-    all = [
-      ...names.map((name, i) => agent(name, "working", at(steps[i]))),
-      { ...agent("Round the totals"), steps: null },
-    ];
-  const { places, titles } = laidIn(standsAt(all), 665, lineOf());
-  assert.deepEqual([new Set(places.map(({ y }) => y)).size, new Set(titles.map(({ y }) => y)).size], [3, 1]);
-  const page = await home(all, { width: 1119 }),
-    w = (id) => style(find(page.draw(), id), "w");
-  assert.equal(w("hq-line"), w("agent-hq-card") - 32);
-});
-
-test("in a narrow pane HQ is over the line, which has all the room", async () => {
-  for (const [width, beside] of [
-    [1490, true],
-    [420, false],
-  ]) {
+test("HQ has the left end of the first piece of land, at any width, and nobody stands there", async () => {
+  for (const width of [1490, 1119, 420]) {
     const page = await home(crowd(4), { width });
     assert.equal(line(page).length, 4, `at ${width}`);
-    const room = style(find(page.draw(), "agent-hq-card"), "w") - 32;
-    assert.equal(style(find(page.draw(), "hq-line"), "w"), beside ? room - 72 : room, `at ${width}`);
+    const hq = find(page.draw(), "hq-stands"),
+      places = findAll(page.draw(), (n) => /^crew-.*-place$/.test(n.elementId ?? "")),
+      first = Math.min(...places.map((n) => style(n, "top")));
+    for (const place of places.filter((n) => style(n, "top") === first))
+      assert.ok(style(place, "left") >= style(hq, "w"), `at ${width}`);
   }
+});
+
+test("they stand the way that's least tall, so eleven on half of my screen take two rows and not four", () => {
+  const now = ["build", "build", "review", "build", "build", "review", "review", "plan", "uat", "shipped", "plan"],
+    all = now.map((step, i) => agent(`Search street ${i}`, "working", at(step))),
+    { rows, titles } = laidIn(standsAt(all), 838, lineOf(), 60);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(
+    titles.map(({ id }) => id),
+    ["plan", "build", "review", "uat", "to-ship", "shipped"],
+    "in their order all the same",
+  );
 });
 
 test("one walks to its next step when its work moves on, and not while your pointer is on the page", () => {
@@ -320,7 +361,7 @@ test("on any day the highlight in HQ's line clears the tallest hat, a tool and a
     for (const icon of Object.keys(CHARACTERS))
       assert.ok(top - reaches({ app: { icon } }, 30, on) >= 6, `${icon} on ${on?.name}`);
     assert.ok(top - overhead(30, on) >= 6 && overhead(30, on) >= 5, "and the tallest of them at work");
-    assert.equal(tall - top - 25 - 5 - 5 * 16, 4, "a last line's own box has 2 more under its descenders");
+    assert.equal(tall - top - 25 - 14 - 4 - 5 * 16, 4, "a last line's own box has 2 more under its descenders");
   }
   const page = (await home([agent("one"), agent("asks", "blocked")])).draw(),
     { top, tall } = lineOf();
@@ -350,7 +391,7 @@ test("those that need you stand first, as the cards that ask you have them", asy
   assert.equal(names(held.line), names(crew.line));
 });
 
-test("resting on any in HQ's line has its picture", async () => {
+test("resting on any on the steps has its picture", async () => {
   const agents = Array.from({ length: 7 }, (_, i) => agent(`busy-${i}`)),
     page = await home(agents),
     shown = line(page),
@@ -422,13 +463,14 @@ test('what waits to be pushed stands under "To ship", and isn\'t counted as ship
   );
 });
 
-test("the steps are as wide as each other where the names allow it, and one alone is in the middle of its line", () => {
-  const { floors, places } = laidIn(standsAt([agent("nav")]), 730, lineOf()),
-    widths = floors.map(({ w }) => w);
+test("the steps are as wide as each other where the names allow it, and one alone is in the middle of its place", () => {
+  const { titles, places } = laidIn(standsAt([agent("nav")]), 730, lineOf()),
+    widths = titles.map(({ w }) => w);
   assert.ok(Math.max(...widths) - Math.min(...widths) <= 1, widths.join(" "));
   const [{ x, w }] = places,
-    floor = floors.find(({ id }) => id === "build-0");
-  assert.ok(Math.abs(x + w / 2 - (floor.x + floor.w / 2)) <= 1);
+    place = titles.find(({ id }) => id === "build"),
+    { wide } = MARKS.build;
+  assert.ok(Math.abs(x + w / 2 - (place.x + wide + (place.w - wide) / 2)) <= 1, "of what the house leaves");
 });
 
 test("HQ's dragon is there, with room over it for the hat of any day, beside the line and over it", async (t) => {
@@ -452,4 +494,28 @@ test("HQ's dragon is there, with room over it for the hat of any day, beside the
       assert.equal(own.length, 1, now.toDateString());
       assert.ok(over >= needs + 4, `at ${width} on ${now.toDateString()}: ${over} for ${needs}`);
     }
+});
+
+test("the land's pictures are what steps-land.mjs draws, as large as Home puts them there", () => {
+  for (const { name, its } of landFiles()) {
+    assert.equal(
+      readFileSync(new URL(name, import.meta.url), "utf8"),
+      its,
+      `node herdr-app/draw-sky.mjs makes ${name}`,
+    );
+    assert.ok(its.length < 5000, `${name} is small`);
+  }
+  for (const [id, { wide, high }] of Object.entries(MARKS)) assert.deepEqual([wide, high], sizeOf(id), id);
+  assert.match(landFiles()[0].its, new RegExp(`width="${LAND.wide}" height="${LAND.high}"`));
+});
+
+test("every step has its mark on the land also with nobody there, by day on a light window and at night on a dark one", async () => {
+  const page = await home([agent("one")]),
+    marks = () =>
+      findAll(page.draw(), (n) => n.kind === "image" && /\/steps-/.test(n.arg ?? "")).map((n) =>
+        n.arg.replace(/.*steps-|\.svg/g, ""),
+      );
+  const light = marks().map((name) => name.split("-"));
+  assert.deepEqual(light.map(([id]) => id).toSorted(), ["build", "plan", "review", "shipped", "uat"]);
+  assert.equal(new Set(light.map(([, by]) => by)).size, 1);
 });

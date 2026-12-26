@@ -15,6 +15,16 @@ export function sunTimes(at) {
     noon = 12 + (usual - d.getTimezoneOffset()) / 60;
   return { rise: noon - half, noon, set: noon + half };
 }
+// When the sidebar's hills go from night into dawn and from dusk into night, in hours of that day.
+export function nightTurns(at) {
+  const { rise, set } = sunTimes(at);
+  return { ends: rise - 0.6, starts: set + 0.7 };
+}
+export function isNight(at) {
+  const { ends, starts } = nightTurns(at),
+    hour = hourOf(at);
+  return hour < ends || hour >= starts;
+}
 export const hourOf = (at) => {
   const d = new Date(at);
   return d.getHours() + d.getMinutes() / 60;

@@ -10,9 +10,9 @@ const cwd = fileURLToPath(new URL(".", import.meta.url));
 const read = (file) => readFileSync(path.join(cwd, file), "utf8");
 const nameOf = (file) => path.basename(file, ".svg");
 // What isn't an icon: the logos and characters with what they wear, hold and work on, the lights, confetti, marks that turn or glow, and what
-// turns behind the hills and who stands on them (draw-sky.mjs).
+// turns behind the hills and who stands on them, and the agents' land on Home (draw-sky.mjs).
 const OTHER =
-  /^tc-docs\/(animal|claude|opencode|tool|bench|uses|light)-|^tc-docs\/(beak|feathers|lantern|\w+-hat)\.svg|^tc-side\/(confetti-|bead|ember|ring|turns-|town-)/;
+  /^tc-docs\/(animal|claude|opencode|tool|bench|uses|light|steps)-|^tc-docs\/(beak|feathers|lantern|\w+-hat)\.svg|^tc-side\/(confetti-|bead|ember|ring|turns-|town-)/;
 const HOW = "Give it a line in ICONS in icons.mjs, then run `node herdr-app/icons.mjs <mod>/<name>.svg`";
 
 test("every icon file is in the list, and is the drawing the list has for its name", async () => {
