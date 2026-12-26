@@ -3,13 +3,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { findAll, host, style } from "../test/fake-host.mjs";
-import { CORNER, pictures } from "../draw-light.mjs";
-import { COVERS, LIGHTS, strengthAt } from "./light-colors.js";
+import { ENDS, pictures } from "../draw-light.mjs";
+import { openPng } from "../mods/tc-docs/png.mjs";
+import { COVERS, LIGHTS, TALL, WIDE, strengthAt } from "./light-colors.js";
 
 const { theme } = await import("herdr"),
   { LOOKS, contrast, dress, mix } = await import("./look.js"),
-  { LIGHT, brightLine, lineColor, onLight, sayLight, shadeBeside, shadeOver, windowLight } =
-    await import("./window-light.js"),
+  { LIGHT, brightLine, lineColor, litCorner, onLight, sayLight, windowLight } = await import("./window-light.js"),
   { ROUND, sidePanel } = await import("./frame.js"),
   { div } = await import("gpui-kit"),
   { hear } = await import("./tell.js");
@@ -56,11 +56,47 @@ test("whoever draws some of the light hears of it at once as it changes, and onl
 });
 
 test("the pictures the window shows are the ones the numbers make", () => {
-  const all = pictures();
+  const all = pictures(),
+    file = (name) => readFileSync(new URL(`../mods/tc-docs/${name}`, import.meta.url)),
+    how = "run node herdr-app/draw-light.mjs";
   assert.equal(all.length, STANDS.length * THEMES.length);
-  for (const { name, svg } of [...all, CORNER]) {
-    const now = readFileSync(new URL(`../mods/tc-docs/${name}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
-    assert.equal(now, svg, `${name}: run node herdr-app/draw-light.mjs`);
+  // By what's in them, since each version of zlib packs them its own way.
+  for (const { name, color, pixels } of all) {
+    const { width, height, palette, clear, raw } = openPng(file(name));
+    assert.deepEqual([width, height, palette.toString("hex", 0, 3)], [WIDE, TALL, color.slice(1)], `${name}: ${how}`);
+    assert.ok([...clear].every((strong, i) => strong === i));
+    const drawn = Buffer.concat(
+      Array.from({ length: height }, (_, y) => raw.subarray(y * (width + 1) + 1, (y + 1) * (width + 1))),
+    );
+    assert.ok(drawn.equals(pixels), `${name}: ${how}`);
+  }
+  assert.equal(String(file(ENDS.name)).replaceAll("\r\n", "\n"), ENDS.svg, `${ENDS.name}: ${how}`);
+});
+
+// Tommy, 12/25: "I'm noticing some color banding". A shade 40 to 80px wide beside the next one is a stripe on an OLED.
+test("the light falls in no steps, and is as strong as it should be", () => {
+  for (const { name, pixels } of pictures()) {
+    const [, id, theme] = name.match(/light-(\w+)-(\w+)/),
+      [, strong] = LIGHTS[id][theme];
+    for (const y of [2, 50, 120]) {
+      let widest = 0,
+        run = 0;
+      for (let x = 1; x < WIDE; x++) {
+        const at = y * WIDE + x;
+        if (255 * strengthAt(x, y, strong) < 1.5) break; // Where it's all but gone there's one shade left.
+        run = pixels[at] === pixels[at - 1] ? run + 1 : 0;
+        widest = Math.max(widest, run + 1);
+      }
+      assert.ok(widest <= 16, `${name} at ${y}: ${widest}px of one shade`);
+    }
+    for (const [x, y] of [
+      [240, 20],
+      [700, 40],
+    ]) {
+      let sum = 0;
+      for (let dy = 0; dy < 16; dy++) for (let dx = 0; dx < 16; dx++) sum += pixels[(y + dy) * WIDE + x + dx];
+      assert.ok(Math.abs(sum / 256 - 255 * strengthAt(x + 8, y + 8, strong)) < 0.6, `${name} at ${x}, ${y}`);
+    }
   }
 });
 
@@ -97,13 +133,15 @@ test("with gaps the folded sidebar's icons and counts read well with the light b
   }
 });
 
-test("the bright line is about as easy to see in red, green and calm", () => {
+test("the bright line is about as easy to see in red and in green, and at rest there is none", () => {
+  const LIT = STANDS.filter((stands) => stands !== "calm");
+  assert.equal(brightLine(ours("dark"), { from: 0, to: 480, y: 8, ground: ours("dark").canvas }, "calm"), null);
   for (const [name, least] of [
     ["dark", 4],
     ["light", 3],
   ]) {
     const t = ours(name);
-    for (const stands of STANDS) {
+    for (const stands of LIT) {
       for (const [gaps, back, spot] of [
         ["gaps", behind(t, name, stands, 240, 8), { y: 8, ground: t.canvas }],
         ["no gaps", inPanelAtTop(t, name, stands), { y: 0, ground: t.chrome, covers: COVERS[0][1] }],
@@ -161,7 +199,7 @@ test("with gaps the sidebar's panel begins level with the panes, and the light b
   sayLight("needs");
   const tops = findAll(
     sidePanel(t, { y: 0, width: 480 }, div()),
-    (n) => style(n, "overflow_hidden") !== undefined && style(n, "top") > 0 && style(n, "right") !== 0, // Not the shade beside the panes.
+    (n) => style(n, "overflow_hidden") !== undefined && style(n, "top") > 0,
   ).map((n) => [style(n, "top"), style(n, "left")]);
   assert.deepEqual(tops[0], [54, 8]);
   assert.ok(tops.some(([top]) => Math.abs(top - 138) <= 10) && tops.some(([top]) => Math.abs(top - 338) <= 10));
@@ -251,23 +289,16 @@ test("a small box's line starts past its bend and is as bright as can be over it
   host.reset();
 });
 
-test("the shade around the first pane bends as its corner does, and is whole where Herdr fills what that leaves", () => {
-  const t = ours("dark");
-  // Both blocks draw their part of one picture, 8 further left in the one over the pane.
-  const places = [shadeOver(t, 900), shadeBeside(t, 0)].map((drawn) => {
-    const pic = findAll(drawn, (n) => n.kind === "svg")[0];
-    return [style(pic, "left"), style(pic, "top"), style(pic, "size")];
-  });
-  assert.deepEqual(places, [
-    [-8, 0, 21],
-    [0, 0, 21],
-  ]);
-  // The straight parts are whole from as far out as the picture's middle part is, or the two would meet in a step.
-  for (const drawn of [shadeOver(t, 900), shadeBeside(t, 0)]) {
-    const [, whole] = findAll(drawn, (n) => n.kind === "paint_path")[0].arg.stops;
-    assert.ok(
-      Math.abs(21 - whole.position * 8 - 21 * Number(CORNER.svg.match(/offset="(\.\d+)"/)[1])) < 0.01,
-      `${whole.position}`,
-    );
+// Tommy, 12/25: "I just see a black border now surrounding it". Herdr fills what a pane's round corner leaves with the frame's plain color.
+test("the light runs up to the first pane, and what its corner leaves is as light as the gap beside it", () => {
+  for (const name of THEMES) {
+    const t = ours(name);
+    for (const stands of STANDS)
+      for (const x of [44, 446]) {
+        const drawn = litCorner(t, { x, y: 54 }, stands),
+          [{ arg }] = findAll(drawn, (n) => n.kind === "paint_path");
+        assert.equal(arg.stops[0].color, behind(t, name, stands, x, 54), `${stands} in ${name} at ${x}`);
+      }
   }
+  assert.equal(findAll(litCorner(ours("dark"), { x: 446, y: 54 }, null), (n) => n.kind === "paint_path").length, 0);
 });

@@ -13,7 +13,7 @@ import { floats, insideOf, panesAt } from "./sidebar.js";
 import { sidebarGrip } from "./sidebar-grip.js";
 import { apart } from "./gaps.js";
 import { at as part, box, down, solid } from "./shapes.js";
-import { brightLine, meets, shadeBeside, windowLight } from "./window-light.js";
+import { brightLine, meets, windowLight } from "./window-light.js";
 import { windowTall } from "./motion.js";
 
 export { FRAME, ROUND, floats, insideOf };
@@ -27,7 +27,6 @@ export function sidePanel(t, { y, width, narrow }, el) {
       .size_full()
       .overflow_hidden()
       .child(windowLight(t, { y }))
-      .child(shadeBeside(t, y))
       .child(el)
       .children([sidebarGrip(width, 0, false)].filter(Boolean));
   const free = floats(narrow),
@@ -64,7 +63,6 @@ export function sidePanel(t, { y, width, narrow }, el) {
       .size_full()
       .overflow_hidden()
       .child(windowLight(t, { y }))
-      .when(free, (e) => e.child(shadeBeside(t, y)))
       .children(
         steps.slice(1).map(([to, more], i) => {
           const [from, some] = steps[i];

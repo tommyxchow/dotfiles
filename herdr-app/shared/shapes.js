@@ -63,6 +63,16 @@ export const solid = (it, fill, edge = 0) =>
     fill,
   );
 
+// What a round corner leaves of the square it's in, at the top left.
+export const tip = (r, fill) =>
+  paint(
+    kept(`tip ${r}`, () => {
+      const k = r * (1 - ROUND);
+      return PathBuilder.fill().move_to(0, 0).line_to(r, 0).cubic_bezier_to(0, r, k, 0, 0, k).close().build();
+    }),
+    fill,
+  );
+
 // A box as wide as what it's in and `tall`, for one whose width only Herdr knows. A place in a path is px or a share, never both, so its
 // right end is a piece of its own, a px over the rest, where two of one color leave no seam. So only for a color that isn't see-through.
 export function stretched(tall, round, fill) {

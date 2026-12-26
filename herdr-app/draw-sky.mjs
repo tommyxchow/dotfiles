@@ -50,6 +50,19 @@ export function picture(hour, dark) {
     }
   return { width: WIDE, height: TALL, data };
 }
+// A PNG file of its named parts, for draw-light.mjs too.
+export const pngOf = (parts) =>
+  Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    ...[...parts, ["IEND", Buffer.alloc(0)]].map(([type, body]) => {
+      const named = Buffer.concat([Buffer.from(type, "ascii"), body]),
+        out = Buffer.alloc(named.length + 8);
+      out.writeUInt32BE(body.length, 0);
+      named.copy(out, 4);
+      out.writeUInt32BE(crc32(named), named.length + 4);
+      return out;
+    }),
+  ]);
 function png({ width, height, data }) {
   const stride = width * 4,
     raw = Buffer.alloc((stride + 1) * height);
@@ -61,19 +74,9 @@ function png({ width, height, data }) {
   head.writeUInt32BE(width, 0);
   head.writeUInt32BE(height, 4);
   head.set([8, 6, 0, 0, 0], 8);
-  const chunk = (type, body) => {
-    const named = Buffer.concat([Buffer.from(type, "ascii"), body]),
-      out = Buffer.alloc(named.length + 8);
-    out.writeUInt32BE(body.length, 0);
-    named.copy(out, 4);
-    out.writeUInt32BE(crc32(named), named.length + 4);
-    return out;
-  };
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", head),
-    chunk("IDAT", deflateSync(raw, { level: 9 })),
-    chunk("IEND", Buffer.alloc(0)),
+  return pngOf([
+    ["IHDR", head],
+    ["IDAT", deflateSync(raw, { level: 9 })],
   ]);
 }
 export const pictures = () =>

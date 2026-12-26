@@ -1946,7 +1946,7 @@ const QUESTIONS = {
     }),
     // Drawings of ours stand in for a saved picture, since a panel draws only what's in Herdr's folder.
     part("The thumbnail on an entry's card", (t) => {
-      const drawing = { image: "mods/tc-docs/light-needs-dark.svg", width: 398, height: 224, ground: null },
+      const drawing = { image: "mods/tc-docs/light-needs-dark.png", width: 398, height: 224, ground: null },
         saved = (more) => ({
           dark: { big: drawing, small: { ...drawing, width: 135, height: 76 }, ...more },
           light: null,

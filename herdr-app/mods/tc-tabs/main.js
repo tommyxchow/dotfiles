@@ -40,6 +40,7 @@
 import { View, div, svg } from "gpui-kit";
 import { Button, h_flex } from "gpui-base";
 import { spaces, panes, checking, nextCommand, run, props, theme, window, shared, layout, settings } from "herdr";
+import { Corner } from "./corner.js";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { LOOKS_MS, NOTICE_PX, StripNotice } from "./strip-notice.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
@@ -244,6 +245,7 @@ export default class Tabs extends View {
         }
       });
     if (checking()) return;
+    this.corner = cx.new(Corner);
     hear(this, cx, [OFF_ROW], (cx) => {
       this.drag.emptied(cx, !offRow());
       cx.notify();
@@ -934,6 +936,11 @@ export default class Tabs extends View {
     // Where the row starts in the window, and how wide the tabs' capsule is, which ends as far past the last of them as it starts before the first.
     const from = sidebar?.hidden ? 0 : (sidebar?.size?.px ?? 0),
       capWide = Math.round(restore + lead + whole * pitch - SIDE + CAP_IN + (fits || !listed ? 0 : button));
+    // A view in this one draws again only as it's told to.
+    if (this.corner && this.cornerAt !== from) {
+      this.cornerAt = from;
+      cx.timer.after(0, (cx) => cx.notify(this.corner));
+    }
     const sides = panelIcons ? mySides : [],
       openSide = sides.findIndex(([id]) => panel && !panel.hidden && body?.active === id);
     const panelButton = (side) => {
@@ -984,8 +991,18 @@ export default class Tabs extends View {
         .when(apart(), (el) =>
           el
             .when(Number.isFinite(rowWidth), (e) =>
-              e.child(div().absolute().left(0).bottom(0).w(rowWidth).h(FRAME).child(shadeOver(t, rowWidth))),
+              e.child(
+                div()
+                  .absolute()
+                  .left(0)
+                  .bottom(0)
+                  .w(rowWidth)
+                  .h(FRAME)
+                  .child(shadeOver(t, { wide: rowWidth, from })),
+              ),
             )
+            // Not with the sidebar gone: the margin at the window's side is as plain as that corner is by itself.
+            .children(this.corner && !sidebar?.hidden ? [this.corner] : [])
             .pb(FRAME + (CAP - TAB_HEIGHT) / 2)
             .when(Boolean(shown.length), (e) => e.child(capsule(t, left, capWide).top(FRAME))),
         )

@@ -6,12 +6,12 @@
 // its own part of it, at its place in the window: the sidebar's and the row of tabs. What stands before it is in frame.js.
 
 import { div, image, svg } from "gpui-kit";
+import { Popup } from "gpui-base";
 import { settings } from "herdr";
 import { FRAME, ROUND } from "./folded.js";
 import { isDark, mix, contrast } from "./look.js";
-import { across, at as part, box, down, solid } from "./shapes.js";
+import { across, at as part, box, down, solid, tip } from "./shapes.js";
 import { LIGHTS, LINES, MIDDLE, TALL, WIDE, strengthAt } from "./light-colors.js";
-import { panesAt } from "./sidebar.js";
 import { tell, told, wake } from "./tell.js";
 
 export const LIGHT = "tc.light";
@@ -43,7 +43,7 @@ export const windowLight = (t, { x = 0, y = 0 } = {}, stands = lightNow()) =>
         // All three are there from the start, so none has to be made at the moment it shows.
         .children(
           Object.keys(LIGHTS).map((id) =>
-            image(`mods/tc-docs/light-${id}-${themeOf(t)}.svg`)
+            image(`mods/tc-docs/light-${id}-${themeOf(t)}.png`)
               .absolute()
               .top(0)
               .left(0)
@@ -59,50 +59,36 @@ export const onLight = (t) => mix(t.muted, t.foreground, 0.7);
 
 // ---- where the panes begin
 
-// A pane stands before the light and shades the last of the gap beside it, down to the frame's plain color. So the light never ends in a hard edge
-// at one: Herdr fills what a pane's round corner leaves, and the frame on its far side, with that one color. That piece's own tip is a little out from
-// the round edge, so the shade is whole nearly that far out on every side (`DARK`), and what's seen of it bends around the corner as the pane does. A shade
-// that began at the pane's edge had to have a square corner there (Tommy, 12/25: "a sharp box because of the shadow").
-// `over` is the whole strip over the panes, and `beside` the one at the sidebar's right, from the corner where the two meet down to where the light ends.
-const DARK = 4; // A pixel short of the tip, which is 5.4 out: whole all the way there it was a black band around the pane.
-const BEND = FRAME + ROUND, // How far the corner's picture goes: the gap, and as far along the pane as its own corner.
-  WHOLE = 1 - DARK / FRAME;
-const shadeCorner = (t) => svg("mods/tc-docs/light-corner.svg").absolute().top(0).size(BEND).text_color(t.canvas);
-export const shadeOver = (t, wide) =>
+// The light runs up to the first pane, at its left and over it. Herdr fills what a pane's round corner leaves, and the gaps past the first pane, with the
+// frame's plain color. So that first corner has a piece of the light laid over it, and further right the light goes out over the last of the gap, as far
+// along as another gap can begin. A shade beside the pane, dark enough to hide that corner, was a black rim around it (Tommy, 12/25: "a black
+// border now surrounding it").
+export const shadeOver = (t, { wide, from }) =>
   div()
     .relative()
     .w(wide)
     .h(FRAME)
     .overflow_hidden()
-    .child(shadeCorner(t).left(-FRAME))
-    .child(
-      div()
-        .absolute()
-        .top(0)
-        .left(ROUND)
-        .w(wide - ROUND)
-        .h(FRAME)
-        .child(solid(box(0, 0, wide - ROUND, FRAME, 0), down(part(t.canvas, 0), t.canvas, 0, WHOLE))),
-    );
-export function shadeBeside(t, y) {
-  const at = panesAt(),
-    tall = TALL - at - ROUND;
-  return div()
+    .child(svg("mods/tc-docs/light-ends.svg").absolute().top(0).left(-from).w(WIDE).h(FRAME).text_color(t.canvas));
+// That piece, for a pane whose top left corner is at `x`, `y` in the window,
+// laid over the panes from a block that ends right over it.
+export function litCorner(t, { x, y }, stands = lightNow()) {
+  const [color, strong] = stands ? LIGHTS[stands][themeOf(t)] : [t.canvas, 0],
+    lit = (down) => mix(t.canvas, color, strengthAt(x, y + down, strong));
+  return Popup.new("lit-corner", div().size_full())
     .absolute()
-    .top(at - FRAME - y)
-    .right(0)
-    .w(FRAME)
-    .h(tall + BEND)
-    .overflow_hidden()
-    .child(shadeCorner(t).left(0))
-    .child(
-      div()
-        .absolute()
-        .top(BEND)
-        .left(0)
-        .w(FRAME)
-        .h(tall)
-        .child(solid(box(0, 0, FRAME, tall, 0), across(part(t.canvas, 0), t.canvas, 0, WHOLE))),
+    .left(0)
+    .bottom(0)
+    .w(ROUND)
+    .h(0)
+    .anchor("top_left")
+    .when(Boolean(stands), (el) =>
+      el.content(
+        div()
+          .relative()
+          .size(ROUND)
+          .child(tip(ROUND, down(lit(0), lit(ROUND)))),
+      ),
     );
 }
 
@@ -117,7 +103,7 @@ export function meets(px) {
 
 // ---- the bright line
 
-// How clear it is against what's behind it. It's worked out from that, so it's as easy to see in each of the three and in every theme.
+// How clear it is against what's behind it. It's worked out from that, so it's as easy to see in red as in green and in every theme.
 const CLEAR = { dark: 4, light: 3 };
 const lines = new Map();
 export function lineColor(t, stands, behind) {
@@ -173,7 +159,8 @@ function shortLine(line, { from, to, x, y, level }) {
 // Along the top edge of a box that goes from `from` to `to` in the window, drawn in a block that starts at `x`, `y`. `ground` is the color behind the
 // light, or before it where the light is seen through `covers` of that.
 export function brightLine(t, { from, to, y = 0, x = 0, ground, round = 0, covers = 0 }, stands = lightNow()) {
-  if (!stands || to - from < MEET) return null;
+  // At rest an edge is only an edge: a line this bright with nothing behind it to cause it looked fake (Tommy, 12/25).
+  if (!stands || stands === "calm" || to - from < MEET) return null;
   const [color, strong] = LIGHTS[stands][themeOf(t)],
     line = lineColor(t, stands, mix(ground, color, strengthAt(MIDDLE.x, y, strong) * (1 - covers))),
     end = Math.min(to, FALL[1]),

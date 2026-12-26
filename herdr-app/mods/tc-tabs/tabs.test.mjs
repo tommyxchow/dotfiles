@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, kids, loadMod, find, findAll, focus_handle, style, text, theme } from "../../test/fake-host.mjs";
+import { host, kids, loadMod, find, findAll, focus_handle, nested, style, text, theme } from "../../test/fake-host.mjs";
 import { dear, turning } from "../../test/turning.mjs";
+import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { nameSeen } from "../../test/name-seen.mjs";
 const { SHADE } = await loadMod("../shared/open-menu.js");
 const { TAB_MOST } = await loadMod("../shared/tab-strip.js");
@@ -32,6 +33,7 @@ async function open({ names = NAMES, active = "one", ...state } = {}) {
     row = new Tabs(),
     waits = [];
   const cx = {
+    new: (ViewClass, props) => nested(ViewClass, props, cx),
     notify() {},
     stop_propagation() {},
     spawn() {},
@@ -833,8 +835,41 @@ test("a tab's ring turns where a step of it is cheap", async () => {
       agents: at.map((address, i) => ({ address, status: "working", tab: NAMES[i] })),
       terminals: at.map((address) => ({ address, state: "live", status: "working", program: claude })),
     });
-  assert.equal(turning(draw()).turns.length, 3);
-  assert.deepEqual(dear(draw()), []);
+  for (const pane_gaps of [false, true]) {
+    host.state.layoutOptions = { pane_gaps };
+    assert.equal(turning(draw()).turns.length, 3);
+    assert.deepEqual(dear(draw()), [], `gaps ${pane_gaps}`);
+  }
+});
+
+test("the light in the first pane's corner follows the sidebar's width, and isn't there with no sidebar", async () => {
+  const { litCorner, sayLight } = await loadMod("../shared/window-light.js"),
+    colorIn = (n) => findAll(n, (one) => one.kind === "paint_path")[0]?.arg.stops[0].color,
+    at = async (sidebar) => {
+      const { row } = await open({
+        layoutOptions: { pane_gaps: true },
+        layout: { id: "root", children: [{ id: "sidebar", ...sidebar }] },
+      });
+      sayLight("needs");
+      host.state.theme = { ...theme(), background: "#0b0a0a", foreground: "#cecdc3", canvas: "#050505" };
+      return colorIn(row.corner[RAW].children[0]);
+    };
+  for (const x of [44, 900]) assert.equal(await at({ size: { px: x } }), colorIn(litCorner(theme(), { x, y: 54 })));
+  assert.notEqual(await at({ size: { px: 44 } }), await at({ size: { px: 900 } }));
+
+  const { row, cx, waits, draw } = await open({ layoutOptions: { pane_gaps: true } }),
+    told = [],
+    isIn = () => findAll(draw(), (n) => n === row.corner).length === 1,
+    sidebarIs = (sidebar) => {
+      host.state.layout = { id: "root", children: [{ id: "sidebar", ...sidebar }] };
+      waits.length = 0;
+      const drawn = isIn();
+      for (const { ms, fn } of [...waits]) if (ms === 0) fn({ ...cx, notify: (view) => told.push(view) });
+      return drawn;
+    };
+  assert.equal(sidebarIs({ size: { px: 446 } }), true);
+  assert.ok(told.includes(row.corner), "told of the new width, or it keeps the light of the old one");
+  assert.equal(sidebarIs({ hidden: true, size: { px: 446 } }), false);
 });
 
 test("the row is drawn as the sidebar says what a tab's agent does, and only with a card up to say it", async () => {
@@ -845,7 +880,12 @@ test("the row is drawn as the sidebar says what a tab's agent does, and only wit
     settle = () => new Promise((resolve) => setImmediate(resolve)),
     heard = new Tabs();
   let drawn = 0;
-  const cx = { notify: () => drawn++, timer: { every() {}, after() {} }, spawn: (task) => void task(cx) };
+  const cx = {
+    new: () => null,
+    notify: () => drawn++,
+    timer: { every() {}, after() {} },
+    spawn: (task) => void task(cx),
+  };
   heard.init(null, cx);
   await settle();
   drawn = 0;
