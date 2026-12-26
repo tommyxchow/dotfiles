@@ -32,7 +32,8 @@ export const SAME_WORK_MS = 30 * 60_000;
 // `at` is an ISO time, `more` a few sentences, `by` the session's name, `links` web addresses,
 // docs and commits, and `report` the saved report's file name. A later line with an id already there
 // changes only the fields it names, so nothing is ever rewritten and no writer can undo another. One with `over` has text
-// written over a session's own, which takes its report's place.
+// written over a session's own, which takes its report's place. `when` is on one that was written down late, or on the wrong day, and says when
+// it was. An ask's `went` does the same for where it stands.
 //
 // Two kinds of line have no `kind`, since only both together say what happened. A closing message
 // has `closed`, the `session` it came from, the `sha` and `branch` it ended on, `ahead`, how many of
@@ -67,6 +68,9 @@ export const SAME_WORK_MS = 30 * 60_000;
 //
 // A line with `summary` is the day in a few words, { now, next, you }: what's different, what's coming and what needs the person. HQ writes
 // it with `activity today` or `activity summary`, `day` is the one it's about, and the last one written of a day stands (summariesOf).
+// The retro adds the day's recap once it's over, { theme, happened, highlights }: a sentence for what it was about, two or three for what
+// happened, and the few things worth most, each { says, link }. A link is the id of an entry or a request, a doc's path or a web address. The
+// newest recap of a day stands by itself, so a line with only the few words takes nothing of it away.
 export const ACTIVITY_DIR = ".local/state/activity";
 export const REPORTS = "reports";
 
@@ -148,7 +152,8 @@ function answer(said) {
     : null;
 }
 
-const SUMMARY_SAYS = ["now", "next", "you"];
+const SUMMARY_SAYS = ["now", "next", "you"],
+  RECAP_SAYS = ["theme", "happened"];
 const FIELDS = {
   kind: (v) => (kinds.has(v) ? v : ""),
   // Until 12/21 an answer whose choice had no words was titled "10a: . Menu look".
@@ -177,6 +182,8 @@ const FIELDS = {
   ahead: (v) => (Number.isInteger(v) && v > 0 ? v : 0),
   push: (v) => (["passed", "failed"].includes(v) ? v : ""),
   since: (v) => (typeof v === "string" && Date.parse(v)) || 0,
+  when: (v) => (typeof v === "string" && Date.parse(v)) || 0,
+  went: (v) => (typeof v === "string" && Date.parse(v)) || 0,
   began: (v) => (typeof v === "string" && Date.parse(v)) || 0,
   resumed: (v) => (typeof v === "string" && Date.parse(v)) || 0,
   reviewed: (v) => (typeof v === "string" && Date.parse(v)) || 0,
@@ -198,10 +205,16 @@ const FIELDS = {
   over: (v) => v === true,
   day: (v) => (typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v) ? v : ""),
   summary: (v) => {
-    const said = Object.fromEntries(
-      SUMMARY_SAYS.map((name) => [name, oneLine(v?.[name])]).filter(([, words]) => words),
-    );
-    return said.now ? said : null;
+    const said = (names) =>
+        Object.fromEntries(names.map((name) => [name, oneLine(v?.[name])]).filter(([, words]) => words)),
+      few = said(SUMMARY_SAYS),
+      recap = said(RECAP_SAYS),
+      highlights = (Array.isArray(v?.highlights) ? v.highlights : [])
+        .map((one) => ({ says: oneLine(one?.says), link: oneLine(one?.link) }))
+        .filter(({ says }) => says);
+    // Neither says anything without its first part.
+    const all = { ...(few.now && few), ...(recap.theme && { ...recap, ...(highlights.length && { highlights }) }) };
+    return Object.keys(all).length ? all : null;
   },
   doc: (v) => (typeof v === "boolean" ? { is: v } : null),
   answers: (v) => (Array.isArray(v) ? v.map(answer).filter(Boolean) : null),
@@ -249,17 +262,34 @@ export const answersOf = (lines) =>
 export const answersIn = (files) => answersOf(linesIn(files));
 
 // The days' summaries by their day, each { now, next, you, at }, for every page that says what happened. What needs the person is
-// left out once they've answered anything since, or once its day is over, since either can make it untrue.
+// left out once they've answered anything since, or once its day is over, since either can make it untrue. A day with a recap has it as
+// `recap`, { theme, happened, highlights, at }, and one that has nothing else has no `now` and no `at`.
 export function summariesOf(lines, now = Date.now()) {
-  const days = new Map(),
+  const few = new Map(),
+    recaps = new Map(),
+    keep = (map, day, at, said) => !(map.get(day)?.at > at) && map.set(day, { ...said, at }),
     answered = Math.max(0, ...lines.filter((line) => line.answers?.length).map(({ at }) => at));
-  for (const { summary, day, at } of lines)
-    if (summary && !(days.get(day ?? dayOf(at))?.at > at)) days.set(day ?? dayOf(at), { ...summary, at });
-  for (const [day, { now: is, next, you, at }] of days) {
-    const today = day === dayOf(now);
-    days.set(day, { now: is, ...(today && next && { next }), ...(today && you && at > answered && { you }), at });
+  for (const { summary, day: its, at } of lines) {
+    if (!summary) continue;
+    const day = its ?? dayOf(at),
+      { now: is, next, you, ...recap } = summary;
+    if (is) keep(few, day, at, { now: is, next, you });
+    if (recap.theme) keep(recaps, day, at, recap);
   }
-  return days;
+  return new Map(
+    [...new Set([...few.keys(), ...recaps.keys()])].map((day) => {
+      const { now: is, next, you, at } = few.get(day) ?? {},
+        today = day === dayOf(now),
+        recap = recaps.get(day);
+      return [
+        day,
+        {
+          ...(is && { now: is, ...(today && next && { next }), ...(today && you && at > answered && { you }), at }),
+          ...(recap && { recap }),
+        },
+      ];
+    }),
+  );
 }
 
 // What was asked for, in the order it was asked, from the lines in the order they were written. Each change says only what's
@@ -268,8 +298,10 @@ export function summariesOf(lines, now = Date.now()) {
 // `did` is when the person said they had done their part, which its session checks next. Its words to paste and its steps stay for that, and
 // `missed` says it came back from there with something still to do.
 export const askNumber = (id) => Number(/^ask-(\d+)$/.exec(id)?.[1] ?? 0);
-// What a line that only words an ask better has. It isn't a change of the ask, so `at`, when it last changed, stays.
-const WORDING = new Set(["id", "at", "asked", "title", "said"]);
+// What a line that only words an ask better has. It isn't a change of the ask, so `at`, when it last changed, stays. Nor is a link that one
+// already live or done lacked.
+const WORDING = new Set(["id", "at", "asked", "title", "said"]),
+  ENDED = new Set(["live", "done"]);
 // `all` keeps those that were dropped. `before` is one as it stood until the person changed it themselves.
 export const asksOf = (lines, all = false) => toEnd(asksInSteps(lines, all));
 // In steps, since a week of them takes 15 to 20ms.
@@ -290,9 +322,13 @@ export function* asksInSteps(lines, all = false) {
       on = line.on ?? was?.on,
       said = line.said ?? was?.said,
       at =
-        was && Object.keys(line).every((name) => WORDING.has(name) || (name === "by" && line.by === was.by))
+        was &&
+        Object.keys(line).every(
+          (name) =>
+            WORDING.has(name) || (name === "by" && line.by === was.by) || (name === "links" && ENDED.has(was.stands)),
+        )
           ? was.at
-          : line.at,
+          : (line.went ?? line.at),
       did = line.did === true ? line.at : line.did || (stays && was.did),
       isBack = Boolean(was?.did) && stands === "needs-you",
       keeps = stays || line.did || isBack,
@@ -315,7 +351,7 @@ export function* asksInSteps(lines, all = false) {
       links: line.links ?? was?.links ?? [],
       asked: line.asked,
       at,
-      went: stays && line.ask !== "needs-you" ? was.went : line.at, // Put back to them, it asks anew.
+      went: line.went ?? (stays && line.ask !== "needs-you" ? was.went : line.at), // Put back to them, it asks anew.
       ...(said && { said }),
       ...(on && { on }),
       ...(copy && { copy }),
@@ -624,6 +660,7 @@ export function* entriesInSteps(given) {
         ...was,
         ...(said.merged && { more: "", last: "", live: { took: merges.get(said) } }),
         ...said,
+        when: said.when, // Said again without it, this is new now.
         ...(said.over && { report: "" }),
       });
       continue;
@@ -655,7 +692,7 @@ export function* entriesInSteps(given) {
   const all = [...entries.values(), ...failures(lines)]
     .map((entry) => ({
       ...entry,
-      at: Math.max(entry.at, entry.live?.at ?? 0),
+      at: entry.when ?? Math.max(entry.at, entry.live?.at ?? 0),
       kind: entry.kind ?? (entry.live ? "shipped" : entry.doc?.is ? "read" : ""),
     }))
     .filter((entry) => entry.kind && entry.title)
@@ -672,6 +709,7 @@ export function* entriesInSteps(given) {
 const asEntry = ({
   id,
   at,
+  when,
   kind,
   title,
   merged,
@@ -701,7 +739,7 @@ const asEntry = ({
   ...(live && { live: live.at ? "passed" : "merged" }),
   ...(live?.change && { change: mainOf(live.commits)?.title ?? live.change }),
   ...(live && { areas: areasOf(live) }),
-  ...(live?.took && { took: live.took }),
+  ...(live?.took && !when && { took: live.took }), // Its own times would say the other one.
   ...(fixed && { fixed }),
   ...(branch && { branch }),
   ...(newest && { newest }),
@@ -998,7 +1036,7 @@ function askedOf(lines) {
     if (line.asked !== one.asked) continue;
     one.by = line.by ?? one.by;
     if (line.ask === "working") one.marks.push({ by: one.by, at: line.at });
-    if (["live", "done"].includes(line.ask) && !one.live) one.live = line.at;
+    if (["live", "done"].includes(line.ask) && !one.live) one.live = line.went ?? line.at;
   }
   const all = [...asks.values()].sort((a, b) => a.asked - b.asked),
     listed = new Set();

@@ -36,6 +36,7 @@ import {
   pushesIn,
   summariesOf,
 } from "../herdr-app/shared/activity.js";
+import { clock } from "../herdr-app/shared/format.js";
 import { nodeAs } from "../herdr-app/test/node-as.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
@@ -364,6 +365,15 @@ test("what the command can't use is refused, with nothing written", () => {
     [["summary", "Two", "words"], /one pair of quotes, not also "words"/],
     [["summary", "A", "--next", "x".repeat(201)], /--next has 201 characters and 200 is the most/],
     [["summary", "A", "--day", "monday"], /"monday" isn't a day/],
+    [["summary", "--theme", "x".repeat(91)], /--theme has 91 characters and 90 is the most/],
+    [["summary", "--theme", "One thing. And another."], /--theme is one sentence/],
+    [
+      ["summary", "--theme", "A", "--happened", "One. Two. Three. Four."],
+      /--happened has 4 sentences and 3 is the most/,
+    ],
+    [["summary", "A", "--happened", "B"], /--happened is part of a day's recap, which opens with its --theme/],
+    [["summary", "--theme", "A", "--next", "B"], /what's different now is missing/],
+    [["summary", "--theme", "A", "--day", "2999-01-01"], /2999-01-01 is still to come/],
   ]) {
     const r = cli(args, { env });
     assert.equal(r.status, 64, args.join(" "));
@@ -371,6 +381,144 @@ test("what the command can't use is refused, with nothing written", () => {
     assert.equal(existsSync(r.log), false);
   }
   assert.equal(program(["add"]).status, 64);
+});
+
+test("what the retro corrects the morning after stays on the day it was", () => {
+  const { home, log } = cli(["add", "shipped", "Totals add up", "--by", "nav"]),
+    id = cli(["--json"], { home }).stdout.match(/"id":"([^"]+)"/)[1],
+    ask = cli(["ask", "Sort the list", "working", "--by", "nav"], { home }).stdout.trim(),
+    noon = ahead;
+  ahead = at(20, 8) - realNow();
+  const on = (day) => entriesOn(day, log).map((entry) => [entry.title, clock(entry.at), entry.links.length]);
+  cli(["add", "shipped", "Totals add up", "--id", id, "--link", "https://a.test/1", "--at", "same"], { home });
+  assert.deepEqual(on("2026-12-19"), [["Totals add up", "12:00pm", 1]]);
+  cli(["add", "shipped", "The menu closes", "--by", "nav", "--at", "2026-12-19 11:40pm"], { home });
+  assert.deepEqual(on("2026-12-19")[0], ["The menu closes", "11:40pm", 0]);
+  assert.match(readFileSync(join(log, "2026-12-19.jsonl"), "utf8"), /The menu closes/);
+  cli(["ask", ask, "live", "It sorts by date", "--at", "2026-12-19 23:10"], { home });
+  const lines = readdirSync(log)
+      .filter(dayIn)
+      .flatMap((name) => linesIn([readFileSync(join(log, name), "utf8")])),
+    [sorted] = asksOf(lines);
+  assert.deepEqual([sorted.stands, sorted.went], ["live", at(19, 23, 10)]);
+  assert.equal(sorted.at, at(19, 23, 10), "which isn't news this morning");
+  cli(["ask", ask, "--link", "https://a.test/2"], { home });
+  const [linked] = asksOf(
+    linesIn(
+      readdirSync(log)
+        .filter(dayIn)
+        .map((name) => readFileSync(join(log, name), "utf8")),
+    ),
+  );
+  assert.deepEqual([linked.links, linked.at], [["https://a.test/2"], at(19, 23, 10)], "nor is a link it lacked");
+  const [menu] = entriesOn("2026-12-19", log);
+  cli(["add", "shipped", "The menu closes on every page", "--id", menu.id], { home });
+  assert.deepEqual(
+    [entriesOn("2026-12-19", log).length, entriesOn("2026-12-20", log).map(({ title }) => title)],
+    [1, ["The menu closes on every page"]],
+    "and what's new of it later moves to its own day",
+  );
+  for (const [args, says] of [
+    [["--at", "yesterday"], /--at takes a time like "2026-12-19 11:40pm", not "yesterday"/],
+    [["--at", "2026-12-19 13:40pm"], /not "2026-12-19 13:40pm"/],
+    [["--at", "2026-12-20 9:00am"], /is still to come/],
+    [["--at", "2026-12-01 9:00am"], /is from before the log/],
+    [["--at", "same"], /--at same is for a change/],
+  ]) {
+    const r = cli(["add", "shipped", "Late", ...args], { home });
+    assert.equal(r.status, 64, args.join(" "));
+    assert.match(r.stderr, says);
+  }
+  assert.match(cli(["ask", ask, "--at", "2026-12-19 11:00pm"], { home }).stderr, /--at says when it came to stand/);
+  ahead = noon;
+});
+
+test("a day's recap goes to the retro's day, with highlights that each lead somewhere", () => {
+  const { home, log } = cli([
+      "add",
+      "shipped",
+      "Totals add up",
+      "--by",
+      "nav",
+      "--link",
+      "https://github.com/me/app/commit/a1b2c3d4e5f6",
+    ]),
+    ask = cli(["ask", "Let me sort the list", "live", "The list sorts by date", "--by", "nav"], { home }).stdout.trim(),
+    doc = join(home, "plan.md"),
+    recap = (...highlights) =>
+      cli(
+        [
+          ...["summary", "--theme", "Invoices got their totals right.", "--happened", "Rounding was off. It's fixed."],
+          ...highlights.flatMap((one) => ["--highlight", one]),
+        ],
+        { home },
+      ),
+    three = [`Sort by date => ${ask}`, "Every total is right => a1b2c3d", `The plan => ${doc}`],
+    read = (day) =>
+      summariesOf(
+        linesIn(
+          readdirSync(log)
+            .filter(dayIn)
+            .map((name) => readFileSync(join(log, name), "utf8")),
+        ),
+      ).get(day);
+  writeFileSync(doc, "# Plan\n");
+  for (const [highlights, says] of [
+    [three.slice(1), /3 to 5 highlights, or none on a quiet day, and this has 2/],
+    [["No link", ...three], /a highlight is "<a few words> => <what it's about>", not "No link"/],
+    [[`${"x".repeat(61)} => ${ask}`, ...three], /a highlight has 61 characters and 60 is the most/],
+    [["Gone => ask-99", ...three], /nothing in Activity around 2026-12-19 is ask-99/],
+    [["Gone => ffffff1", ...three], /nothing in Activity around 2026-12-19 is ffffff1/],
+    [["Gone => ~/no.md", ...three], /a highlight's ~\/no\.md is neither a web address nor a file/],
+    [
+      ["Gone => https://github.com/me/app/commit/deadbeef99", ...three],
+      /the log has nothing with https:\/\/github\.com/,
+    ],
+    [["Unknown => https://elsewhere.test/a", ...three], /the log has nothing with https:\/\/elsewhere\.test\/a/],
+    [["The list sorts by date => 1", ...three], /is that story's own title/],
+  ]) {
+    const r = recap(...highlights);
+    assert.equal(r.status, 64, highlights[0]);
+    assert.match(r.stderr, says);
+  }
+  const noon = ahead;
+  ahead = at(20, 3) - realNow(); // Still that night.
+  assert.equal(recap(...three).stdout, "On top of 2026-12-19 in Activity.\n");
+  const [entry] = JSON.parse(`[${cli(["--json", "2026-12-19"], { home }).stdout.trim().split("\n").join(",")}]`),
+    { at: _at, ...said } = read("2026-12-19").recap;
+  assert.deepEqual(said, {
+    theme: "Invoices got their totals right.",
+    happened: "Rounding was off. It's fixed.",
+    highlights: [
+      { says: "Sort by date", link: "ask-1" },
+      { says: "Every total is right", link: entry.id },
+      { says: "The plan", link: doc.replaceAll("\\", "/") },
+    ],
+  });
+  assert.deepEqual(readdirSync(log).filter(dayIn), ["2026-12-19.jsonl"], "in that day's own file");
+  cli(["summary", "Sorting is next"], { home });
+  assert.equal(read("2026-12-19").recap.theme, said.theme);
+  ahead = noon;
+});
+
+test("a recap of a day the page reads no more is told of in today's file too", () => {
+  const { home, log } = cli(["add", "shipped", "Totals add up"]),
+    noon = ahead,
+    recap = (day) => cli(["summary", "--day", day, "--theme", "Totals were off"], { home }),
+    told = () => linesIn([readFileSync(join(log, "2026-12-29.jsonl"), "utf8")]).filter(({ summary }) => summary);
+  ahead = at(27, 8) - realNow();
+  cli(["add", "shipped", "The menu closes"], { home });
+  ahead = at(29, 8) - realNow();
+  cli(["add", "shipped", "The bar is calm"], { home });
+  recap("2026-12-27");
+  assert.equal(told().length, 0);
+  recap("2026-12-19");
+  assert.deepEqual(
+    told().map(({ day }) => day),
+    ["2026-12-19"],
+  );
+  assert.match(readFileSync(join(log, "2026-12-19.jsonl"), "utf8"), /Totals were off/);
+  ahead = noon;
 });
 
 test("the command writes the day in a few words, which the last one of a day has", () => {

@@ -355,7 +355,8 @@ test("what was next and what needed you leave a day's few words with the day, th
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() }); // Or the day could be over by the time it's asked for.
   const { ActivityLog, folder } = await logs(["a"]),
     day = dayOf(Date.now()),
-    summary = { now: "New", next: "Next", you: "You" },
+    recap = { theme: "What it was about", highlights: [{ says: "One", link: "ask-1" }] },
+    summary = { now: "New", next: "Next", you: "You", ...recap },
     log = new ActivityLog(7);
   appendFileSync(
     join(folder, dayFile(day)),
@@ -363,8 +364,8 @@ test("what was next and what needed you leave a day's few words with the day, th
   );
   await log.load({ notify() {}, spawn() {}, sleep: async () => {} });
   const { at, ...today } = log.summaryOf(day);
-  assert.deepEqual(today, summary);
-  assert.deepEqual(log.summaryOf(day, "2999-01-01"), { now: "New", at });
+  assert.deepEqual(today, { now: "New", next: "Next", you: "You", recap: { ...recap, at } });
+  assert.deepEqual(log.summaryOf(day, "2999-01-01"), { now: "New", at, recap: { ...recap, at } });
   assert.equal(log.summaryOf("2000-01-01"), undefined);
 });
 
