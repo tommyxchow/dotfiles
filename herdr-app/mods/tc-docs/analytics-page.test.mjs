@@ -249,10 +249,36 @@ test("by project it says where the usage went and what shipped there, and with o
   assert.ok(alone.says().includes("Sessions that used the most this week"));
 });
 
+// With some in no project too, so there are two lanes.
+const inLanes = (now, many) => {
+  const all = numbers(now, many);
+  const effort = {
+    projects: [
+      { name: "a-project-with-a-very-long-name", dollars: 900, before: 400, shipped: 1204 },
+      { name: "billing", dollars: 300, before: 700, shipped: 0 },
+      { name: "", dollars: 9, before: 1, shipped: 0 },
+    ],
+    hq: { dollars: 200, before: 200 },
+  };
+  return { ...all, usage: { ...all.usage, effort } };
+};
+test("by project it's one bar of the lanes with last week's under it, once there's more than one", async () => {
+  const it = open({ make: inLanes });
+  await it.tick();
+  it.press("analytics-split-project");
+  const says = it.says();
+  assert.match(says, /\$1,409 at API prices, 85% of it on Projects, about as last week\./);
+  assert.match(says, /Projects85%.*HQ14%This weekLast week/);
+  assert.match(says, /UsedShippedProjects\$1,2001,204a-project.*billing\$300Everyday\$9HQ\$200/);
+  assert.equal(find(it.draw(), "usage-days"), null);
+  it.press("analytics-split-who");
+  assert.ok(find(it.draw(), "usage-days"));
+});
+
 test("nothing is wider than the page, however narrow, and the switch goes under a question it has no room beside", async () => {
   for (const width of [320, 390, 517, 720, 1300, 2600])
-    for (const make of [numbers, heavy, first]) {
-      const it = open({ width, make });
+    for (const make of [numbers, heavy, first, inLanes]) {
+      const it = open({ width, make, kept: make === inLanes ? { "analytics.split": "project" } : {} });
       await it.tick();
       const room = Math.min(width, 2160);
       for (const el of findAll(it.draw(), (el) => style(el, "w") > room))

@@ -380,6 +380,41 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
       usage.state.whole <= from &&
       sum(usage.unread.filter(({ at }) => at >= from).map(({ left }) => left)) < LAG,
     usedDays = usage ? Object.keys(usage.state.days).sort() : [];
+  // What each project used, all of them, with what it did in as many days before, up to the same time of the last of them: { projects: [{ name,
+  // dollars, before, shipped }], hq: { dollars, before } }, for the page to sum by lane. HQ runs all of them from one folder, so what it used is no
+  // project's. `before` is null while Claude Code's files aren't read back that far.
+  function effort(isHq) {
+    const { state } = usage,
+      to = daysBefore(now, days),
+      since = dayStart(to, 1 - days),
+      isBack = usedDays[0] <= dayOf(since) && isRead(since), // Or a first day by itself would pass for a week.
+      all = new Map();
+    const add = (day, key, part) => {
+      for (const [id, [main, helpers]] of Object.entries(day?.by ?? {})) {
+        const name = isHq(id) ? null : state.sessions[id]?.project || "";
+        if (!all.has(name)) all.set(name, { dollars: 0, before: 0 });
+        all.get(name)[key] += ((main + helpers) * part) / UNITS_PER_DOLLAR;
+      }
+    };
+    for (const start of starts) {
+      add(state.days[dayOf(start)], "dollars", 1);
+      if (!isBack) continue;
+      const day = dayStart(daysBefore(start, days)),
+        its = state.days[dayOf(day)],
+        whole = sum(its?.hours ?? []) / UNITS_PER_DOLLAR;
+      add(its, "before", day === dayStart(to) && whole ? units(day, to) / whole : 1);
+    }
+    const cents = (n) => Math.round(n * 100) / 100,
+      said = ({ dollars, before }) => ({ dollars: cents(dollars), before: isBack ? cents(before) : null }),
+      hq = all.get(null);
+    return {
+      projects: [...all]
+        .filter(([name]) => name !== null)
+        .sort((a, b) => b[1].dollars - a[1].dollars)
+        .map(([name, one]) => ({ name, ...said(one), shipped: name ? shippedOf(name) : 0 })),
+      hq: hq ? said(hq) : null,
+    };
+  }
   function used() {
     const { state, workers } = usage,
       kindOf = (id) => {
@@ -422,6 +457,7 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
           ? [{ name: "", values: starts.map((_, i) => cents(sum(rest.map((values) => values[i])))) }]
           : []),
       ],
+      effort: effort((id) => kindOf(id) === "hq"),
       ...mostUsed([...bySession], state.sessions),
       unpriced: starts.some((start) => state.days[dayOf(start)]?.unpriced),
     };
