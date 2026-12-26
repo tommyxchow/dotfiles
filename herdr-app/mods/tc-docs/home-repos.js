@@ -1,242 +1,403 @@
-// Where the last week's work went: each repo with its commits, and how its newest push ended. With more than one project on
-// the go (shared/projects.js) it's how each stands: what needs you there, what's working and the last push.
+// Where things stand, in Home's side column: a line for each project with something to say (shared/projects.js), and the quiet ones by their names in a last one.
+// A line has how many things there need you, in red, the animals of the agents at work there, its last seven days of commits as squares, as the
+// Commits under it has them, and how its newest push ended. With only one project on the go it's the repos you pushed to or committed in, the same way.
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { run } from "herdr";
 import { dayOf } from "./shared/activity.js";
-import { figures } from "./shared/figures.js";
-import { day, daysAgo, thousands } from "./shared/format.js";
-import { textPx } from "./shared/lines.js";
+import { figures, figuresPx } from "./shared/figures.js";
+import { count, day, daysAgo } from "./shared/format.js";
+import { drawnPx, textPx } from "./shared/lines.js";
 import { ICON, TEXT } from "./shared/look.js";
-import { isMany, laneOf, lanes, projectOf, spaceOf } from "./shared/projects.js";
-import { stateMark } from "./shared/work-states.js";
+import { lightsWords } from "./shared/motion.js";
 import { OUT_PX, isOut, isWeb, openOut, outArrow } from "./shared/outward.js";
-import { LINE, LINE_PAD, heading, line, rows, section } from "./home-parts.js";
+import { programMark } from "./shared/program-mark.js";
+import { at as faded } from "./shared/shapes.js";
+import { isMany, laneOf, lanes, isHere, lanesWith, only, projectIn, showOnly, spaceOf } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
-import { SMALL } from "./home-style.js";
+import { STARTS } from "./shared/today-front.js";
+import { dressedAs } from "./shared/who.js";
+import { stateMark } from "./shared/work-states.js";
+import { cloudAgents, homeOf, opensIt } from "./home-cloud.js";
+import { shadesOf, weeksOf } from "./home-grid.js";
+import { LINE, LINE_PAD, goTo, heading, line, rows, section } from "./home-parts.js";
+import { SMALL, dayFill } from "./home-style.js";
 
 const DAYS = 7,
-  GAP = 16,
+  GAP = 14,
+  BESIDE = 8, // Between a name and what's after it.
   MARK_GAP = 6,
-  PUSH = "Last push";
+  NIGHT = STARTS * 3_600_000; // A day of mine ends some hours after midnight, so what was done in it still counts as today's till then.
+const daysTo = (now) =>
+  Array.from({ length: DAYS }, (_, i) => {
+    const at = new Date(now);
+    at.setDate(at.getDate() - DAYS + 1 + i);
+    return dayOf(at);
+  });
 // How many commits each repo had in the last week, today with it.
 export function weekIn(days, now) {
-  const from = new Date(now),
-    sums = new Map();
-  from.setDate(from.getDate() - DAYS + 1);
-  for (const [day, repos] of Object.entries(days))
-    if (day >= dayOf(from)) for (const [repo, n] of Object.entries(repos)) sums.set(repo, (sums.get(repo) ?? 0) + n);
+  const sums = new Map();
+  for (const day of daysTo(now))
+    for (const [repo, n] of Object.entries(days[day] ?? {})) sums.set(repo, (sums.get(repo) ?? 0) + n);
   return sums;
 }
-// Each repo with commits or a push in the last week, the busiest first: { repo, commits, push }. `days` is what
-// commits.mjs found, and `pushes` the newest of each (shared/activity.js).
+const sum = (list) => list.reduce((all, n) => all + n, 0);
+// Its commits on each of the last seven days, today last.
+const weekOf = (days, repo, now) => daysTo(now).map((day) => days[day]?.[repo] ?? 0);
+// Each repo with commits or a push in the last week, the busiest first: { repo, week, push }. `days` is what commits.mjs found, and `pushes` the newest of
+// each (shared/activity.js).
 export function reposIn(days, pushes, now) {
-  /** @type {Map<string, number>} */
-  const sums = new Map([
-    ...[...pushes.values()]
-      .filter((push) => daysAgo(push.at, now) < DAYS)
-      .map(/** @returns {[string, number]} */ ({ repo }) => [repo, 0]),
-    ...weekIn(days, now),
-  ]);
-  return [...sums]
-    .map(([repo, commits]) => ({ repo, commits, push: pushes.get(repo) ?? null }))
-    .sort((a, b) => b.commits - a.commits || (b.push?.at ?? 0) - (a.push?.at ?? 0));
+  const all = new Set(weekIn(days, now).keys());
+  for (const { repo, at } of pushes.values()) if (daysAgo(at, now) < DAYS) all.add(repo);
+  return [...all]
+    .map((repo) => ({ repo, week: weekOf(days, repo, now), push: pushes.get(repo) ?? null }))
+    .sort((a, b) => sum(b.week) - sum(a.week) || (b.push?.at ?? 0) - (a.push?.at ?? 0));
 }
 
-// Every lane with something in it, as the switch has them, each with its projects under it, those with the most commits first. A lane that's
-// one project is that one's row by the lane's name.
-export function lanesNow(days, pushes, needs, agents, now) {
-  const week = weekIn(days, now),
-    working = agents.filter(({ state }) => state === "working");
+// Every project as it stands, as { shown, quiet }, in the order the switch has their lanes and in one the most commits first. One has something to say
+// when it needs you, someone is at work there, its last push failed this week, or it had a commit or a push today, also when nobody is there any more. A lane that's one project is that
+// one by the lane's name. Of the others a lane has a line of its own only for what's in none of its projects.
+export function standing(days, pushes, needs, agents, now) {
+  const working = agents.filter(({ state }) => state !== "idle").map((agent) => ({ agent, project: homeOf(agent) })),
+    since = dayOf(now - NIGHT),
+    dates = daysTo(now),
+    pushed = new Map(),
+    weeks = new Map(); // By the name in small letters, since the log can have it in others than its folder.
+  for (const push of pushes.values()) {
+    const name = push.repo.toLowerCase();
+    if (!(pushed.get(name)?.at > push.at)) pushed.set(name, push);
+  }
+  dates.forEach((date, i) => {
+    for (const [repo, n] of Object.entries(days[date] ?? {})) {
+      const name = repo.toLowerCase();
+      if (!weeks.has(name)) weeks.set(name, { repo, had: dates.map(() => 0) });
+      weeks.get(name).had[i] += n;
+    }
+  });
+  const isNews = ({ push = null, had = null }) =>
+    Boolean(push && ((!push.passed && daysAgo(push.at, now) < DAYS) || dayOf(push.at) >= since)) ||
+    dates.some((date, i) => date >= since && had?.[i]);
+  // The switch has only what's on the go today, and these are to be heard of too.
+  const its = lanesWith([
+    ...[...pushed.values()].filter((push) => isNews({ push })).map(({ repo }) => projectIn({ repo })),
+    ...[...weeks.values()].filter(isNews).map(({ repo }) => projectIn({ repo })),
+    ...needs.map(({ project }) => project ?? null),
+    ...working.filter(({ project }) => project).map(({ project }) => project),
+  ]);
   const row = (name, isIts, repo = null) => ({
     name,
     repo,
-    commits: week.get(repo) ?? 0,
-    needs: needs.filter((item) => isIts(item.project)).length,
-    working: working.filter((agent) => isIts(projectOf(agent))).length,
-    push: pushes.get(repo) ?? null,
+    week: repo ? (weeks.get(repo.toLowerCase())?.had ?? dates.map(() => 0)) : null,
+    needs: needs.filter((item) => isIts(item.project ?? null)).length,
+    working: working.filter(({ project }) => isIts(project)).map(({ agent }) => agent),
+    push: pushed.get(repo?.toLowerCase()) ?? null,
   });
-  return lanes().flatMap(({ name, projects, inside }) => [
-    row(name, (project) => laneOf(project) === name, projects.length === 1 && !inside.length ? projects[0] : null),
-    ...inside
-      .map((repo) => ({ ...row(repo, (project) => project === repo, repo), isInside: true }))
-      .sort((a, b) => b.commits - a.commits),
-  ]);
+  const isLoud = ({ week, needs, working, push }) => needs > 0 || working.length > 0 || isNews({ push, had: week });
+  const all = its.flatMap(({ name, projects, inside }) => {
+      if (!inside.length)
+        return [row(name, (project) => laneOf(project) === name, projects.length === 1 ? projects[0] : null)];
+      const is = (project, repo) => project?.toLowerCase() === repo.toLowerCase(),
+        own = row(name, (project) => laneOf(project) === name && !inside.some((repo) => is(project, repo)));
+      return [
+        ...(isLoud(own) ? [own] : []),
+        ...inside
+          .map((repo) => row(repo, (project) => is(project, repo), repo))
+          .sort((a, b) => sum(b.week) - sum(a.week)),
+      ];
+    }),
+    loud = new Set(all.filter(isLoud));
+  return { shown: all.filter((one) => loud.has(one)), quiet: all.filter((one) => !loud.has(one)) };
 }
-// How wide the last push is for these, and its name and one of them drawn. Its mark stands first, in one place on every row, so the times start in one
-// line too, whatever they say.
-function pushes(all) {
-  const px =
-      2 +
-      Math.max(
-        textPx(PUSH, SMALL),
-        ...all.map(({ push }) => (push ? ICON + MARK_GAP + textPx(day(push.at), TEXT) : 0)),
-      ),
-    cell = () => h_flex().w(px).flex_none().gap(MARK_GAP).items_center();
+// The same with each where `was` had it, while the pointer is on the page: only what a line says changes, since a turn that ends would else take the line
+// from under a press. One that's gone keeps its place with nobody and nothing on it, and a new one goes last in the quiet line, where it moves none.
+export function inPlaceOf(was, its) {
+  const now = new Map([...its.shown, ...its.quiet].map((one) => [one.name, one])),
+    had = [...was.shown, ...was.quiet],
+    place = (list) => list.map((one) => now.get(one.name) ?? { ...one, needs: 0, working: [] });
   return {
-    named: () => cell().child(PUSH),
-    cell: (t, { repo, name = repo, push }) =>
-      cell()
-        .id(`ci-${name}`)
-        .map(tipOn(t, `ci-${name}`, ciTip(t, push)))
-        .children(
-          push
-            ? [
-                stateMark(t, push.passed ? "done" : "wrong"),
-                div()
-                  .text_color(push.passed ? t.muted : t.foreground)
-                  .child(day(push.at)),
-              ]
-            : [],
-        ),
+    shown: place(was.shown),
+    quiet: [...place(was.quiet), ...now.values().filter(({ name }) => !had.some((one) => one.name === name))],
   };
 }
-function projects(view) {
-  const { items = [], requests = [] } = view.needs ?? {}, // As the page's headline counts them.
-    all = lanesNow(view.commits?.days ?? {}, view.log.pushes, [...items, ...requests], view.team ?? [], Date.now());
-  const columns = [
-      { name: "Needs you", of: ({ needs }) => needs, color: "foreground" },
-      { name: "Working", of: ({ working }) => working, color: "muted" },
-    ].map((one) => ({ ...one, px: 2 + textPx(one.name, SMALL) })),
-    ci = all.some(({ push }) => push) && pushes(all);
-  const leaves = ({ repo, push }) => !spaceOf(repo) && isOut(push?.link),
-    out = all.some(leaves);
-  const cell = (px) => h_flex().w(px).flex_none().justify_end().items_center();
-  return (t) => {
-    const named = h_flex()
-      .h(18)
-      .gap(GAP)
-      .items_center()
-      .text_size(SMALL)
-      .text_color(t.dim)
-      .child(div().flex_1())
-      .children(columns.map(({ name, px }) => cell(px).child(name)))
-      .children(ci ? [ci.named()] : [])
-      .children(outCell(t, out, false));
-    return section(
-      "repos",
-      heading(t, "repos", "Where things stand"),
-      rows(
-        LINE_PAD,
-        named,
-        ...all.map((one) => {
-          const { name, repo, push, isInside = false } = one,
-            id = `project-${name}`,
-            space = spaceOf(repo),
-            go = space
-              ? () => run("space.select", { id: space })
-              : isWeb(push?.link)
-                ? (cx) => openOut(push.link, cx)
-                : null;
-          return (go ? line(t, id, go).gap(GAP) : h_flex().id(id).h(LINE).flex_none().gap(GAP).items_center())
-            .children(isInside ? [div()] : []) // In from its lane by the row's own gap.
-            .child(
-              div()
-                .id(`name-${id}`)
-                .flex_1()
-                .min_w(0)
-                .truncate()
-                .text_ellipsis_middle()
-                .map(tipOn(t, `name-${id}`, name, { cut: TEXT }))
-                .text_color(isInside ? t.muted : t.foreground)
-                .child(name),
-            )
-            .children(
-              // The first is only as wide as its number, so a name has the room under that column's heading.
-              columns.map(({ of, color, px }, i) =>
-                (i ? cell(px) : h_flex().flex_none())
-                  .text_color(t[color])
-                  .children(of(one) ? [figures(String(of(one)), TEXT)] : []),
-              ),
-            )
-            .children(ci ? [ci.cell(t, one)] : [])
-            .children(outCell(t, out, leaves(one)));
-        }),
+
+// ---- one line of them
+
+// The squares of a project's last `days`, at the end of its line: smaller where the column is narrow, so its name keeps some room.
+const WIDE = 330;
+function weekSquares(room, days) {
+  const [size, step] = room >= WIDE ? [10, 13] : [8, 10];
+  return { size, step, wide: days * step - (step - size) };
+}
+
+// Its last week, a square a day, today last, in the same greens as Commits, by the same scale, so a square means as much on each. None for a week with nothing, since seven blanks say nothing.
+const week = (t, { name, week: had }, { size, step, wide }, strength) =>
+  h_flex()
+    .id(`week-${name}`)
+    .w(wide)
+    .h(LINE)
+    .flex_none()
+    .gap(step - size)
+    .items_center()
+    .map(
+      tipOn(
+        t,
+        `week-${name}`,
+        had &&
+          sum(had) > 0 && {
+            title: `${count(sum(had), "commit")} in 7 days`,
+            under: `${count(had.at(-1), "commit")} today`,
+          },
       ),
-    );
-  };
-}
-
-const ciTip = (t, push) =>
-  push && {
-    title: `CI ${push.passed ? "passed" : "failed"} on the last push`,
-    icon: `mods/tc-side/${push.passed ? "check-bold" : "circle-x"}.svg`,
-    color: push.passed ? t.finished : t.wrong,
-  };
-
-// A column for the arrow where any of the rows leaves the app, so the dates stay in line.
-const outCell = (t, some, out) =>
-  some
-    ? [
-        h_flex()
-          .w(OUT_PX)
-          .ml(6 - GAP)
+    )
+    .children(
+      (sum(had ?? []) ? had : []).map((n) =>
+        div()
+          .size(size)
           .flex_none()
-          .children(out ? [outArrow(t)] : []),
-      ]
-    : [];
-
-export function repos(view) {
-  if (isMany()) return projects(view);
-  const all = reposIn(view.commits?.days ?? {}, view.log.pushes, Date.now());
-  if (!all.length) return null;
-  const shown = all.slice(0, view.at.rows.repos),
-    pushed = shown.some(({ push }) => push),
-    widest = (name, words) =>
-      2 + Math.max(textPx(name, SMALL), ...shown.map((one) => (words(one) ? textPx(words(one), TEXT) : 0)));
-  const leaves = ({ push }) => isOut(push?.link),
-    out = shown.some(leaves);
-  // Both columns are only as wide as what's in them, since a narrow page has little left for the names.
-  const counts = widest("Commits", ({ commits }) => thousands(commits)),
-    ci = pushed && pushes(shown);
-  return (t) => {
-    const named = h_flex()
-      .h(18)
-      .gap(GAP)
-      .items_center()
-      .text_size(SMALL)
-      .text_color(t.dim)
-      .child(div().flex_1())
-      .child(h_flex().w(counts).flex_none().justify_end().child("Commits"))
-      .children(ci ? [ci.named()] : [])
-      .children(outCell(t, out, false));
-    return section(
-      "repos",
-      heading(t, "repos", "Repos", "last 7 days"),
-      rows(
-        LINE_PAD,
-        named,
-        ...shown.map((one) => {
-          const { repo, commits, push } = one,
-            id = `repo-${repo}`,
-            parts = [
-              div()
-                .id(`name-${id}`)
-                .flex_1()
-                .min_w(0)
-                .truncate()
-                .map(tipOn(t, `name-${id}`, repo, { cut: TEXT }))
-                .text_color(t.foreground)
-                .child(repo),
-              h_flex()
-                .w(counts)
-                .flex_none()
-                .justify_end()
-                .text_color(t.muted)
-                .child(figures(thousands(commits), TEXT)),
-              ci && ci.cell(t, one),
-            ].filter(Boolean);
-          // Its last run on GitHub is the way on. One with no run known has nothing to open.
-          return (
-            isWeb(push?.link)
-              ? line(t, id, (cx) => openOut(push.link, cx)).gap(GAP)
-              : h_flex().id(id).h(LINE).flex_none().gap(GAP).items_center()
-          )
-            .children(parts)
-            .children(outCell(t, out, leaves(one)));
-        }),
+          .rounded(3)
+          .bg(dayFill(t, strength(n))),
       ),
     );
-  };
+
+const inside = (press) => (_e, cx) => {
+  cx.stop_propagation();
+  press(cx);
+  cx.notify();
+};
+// The agents at work there, each a press from its session. As many as leave the name its room, and the rest as a number.
+const EACH = ICON + BESIDE, // An animal, or the number of the others, with the room before it.
+  NAME_LEAST = 90;
+export function fittingIn(left, { name, needs, working }) {
+  const free = left - Math.min(NAME_LEAST, textPx(name, TEXT)) - (needs ? badgePx(needs) + BESIDE : 0),
+    fits = Math.max(0, Math.floor(free / EACH));
+  return working.length <= fits ? working.length : Math.max(0, fits - 1);
+}
+function crew(t, one, left, view) {
+  const { name, working } = one,
+    some = working.slice(0, fittingIn(left, one)),
+    rest = working.slice(some.length);
+  return [
+    ...some.map((agent) => {
+      const id = `works-${name}-${agent.address}`;
+      return h_flex()
+        .id(id)
+        .flex_none()
+        .h(20)
+        .items_center()
+        .map(lightsWords(t, id, { x: 3, inside: true }))
+        .map(tipOn(t, id, { title: agent.name, ...(agent.task && { under: agent.task }) }))
+        .on_click(inside((cx) => (agent.row ? opensIt(view, agent, cx) : goTo(agent.address))))
+        .child(
+          programMark(dressedAs(agent.app ?? {}, agent.address), ICON, t.muted)
+            .relative()
+            .top(-1),
+        ); // An animal has more room under it than over it.
+    }),
+    ...(rest.length
+      ? [
+          div()
+            .id(`works-${name}-rest`)
+            .flex_none()
+            .text_color(t.dim)
+            .map(tipOn(t, `works-${name}-rest`, rest.map((agent) => agent.name).join(", ")))
+            .child(`+${rest.length}`),
+        ]
+      : []),
+  ];
+}
+const BADGE = 18,
+  BADGE_X = 5,
+  badgePx = (needs) => Math.max(BADGE, figuresPx(needs, SMALL) + 2 * BADGE_X);
+const badge = (t, { name, needs }) =>
+  h_flex()
+    .id(`needs-${name}`)
+    .flex_none()
+    .h(BADGE)
+    .w(badgePx(needs))
+    .rounded_full()
+    .items_center()
+    .justify_center()
+    .bg(faded(t.needs, 0.18))
+    .text_size(SMALL)
+    .font_semibold()
+    .text_color(t.needs_count)
+    .map(tipOn(t, `needs-${name}`, `${needs} ${needs === 1 ? "needs" : "need"} you`))
+    .child(figures(needs, SMALL));
+
+// How its last push ended and when, which a press opens. A narrow column has when in its tooltip, to leave the name some room.
+function pushOf(t, { name, push }, px, isNarrow) {
+  const cell = h_flex().w(px).flex_none();
+  if (!push) return cell;
+  const id = `ci-${name}`,
+    { passed, at, link } = push;
+  return cell.child(
+    h_flex()
+      .id(id)
+      .when(isOut(link), (e) => e.flex_1()) // Its arrow ends the line.
+      .gap(MARK_GAP)
+      .items_center()
+      .map(
+        tipOn(t, id, {
+          title: `CI ${passed ? "passed" : "failed"} on the last push`,
+          icon: `mods/tc-side/${passed ? "check-bold" : "circle-x"}.svg`,
+          color: passed ? t.finished : t.wrong,
+          under: day(at, { time: true }),
+        }),
+      )
+      .when(isWeb(link), (e) =>
+        e.map(lightsWords(t, id, { y: 2, inside: true })).on_click(inside((cx) => openOut(link, cx))),
+      )
+      .child(
+        h_flex()
+          .w(ICON)
+          .flex_none()
+          .justify_center()
+          .child(stateMark(t, passed ? "done" : "wrong")),
+      )
+      .children(
+        isNarrow
+          ? []
+          : [
+              div()
+                .text_color(passed ? t.muted : t.foreground)
+                .child(day(at)),
+            ],
+      )
+      .children(isOut(link) ? [outArrow(t).ml_auto()] : []),
+  );
+}
+
+// To its space, or with none to only what's of it on every page, and back to all of them from there. A repo that's in no switch opens its last run.
+const goesTo = ({ name, repo, push }) => {
+  const space = spaceOf(repo);
+  if (space) return () => run("space.select", { id: space });
+  if (isMany() && lanes().some((lane) => lane.name === name || lane.projects.includes(name)))
+    return () => showOnly(only() === name ? null : name);
+  return isWeb(push?.link) ? (cx) => openOut(push.link, cx) : null;
+};
+function lineOf(t, one, { at, strength, ci, left, isNarrow, view }) {
+  const { name, needs } = one,
+    id = `project-${name}`,
+    go = goesTo(one);
+  return (go ? line(t, id, go) : h_flex().id(id).h(LINE).flex_none().items_center())
+    .gap(GAP)
+    .child(
+      h_flex()
+        .flex_1()
+        .min_w(0)
+        .gap(BESIDE)
+        .items_center()
+        .child(
+          div()
+            .id(`name-${id}`)
+            .min_w(0)
+            .truncate()
+            .text_ellipsis_middle()
+            .map(tipOn(t, `name-${id}`, name, { cut: TEXT }))
+            .font_medium()
+            .text_color(t.foreground)
+            .child(name),
+        )
+        .children(needs ? [badge(t, one)] : [])
+        .children(crew(t, one, left, view)),
+    )
+    .child(week(t, one, at, strength))
+    .children(ci ? [pushOf(t, one, ci, isNarrow)] : []);
+}
+const quietLine = (t, quiet) =>
+  h_flex()
+    .flex_wrap()
+    .gap_x(5)
+    .py(LINE_PAD)
+    .text_color(t.muted)
+    .child(
+      div()
+        .mr(GAP - 5)
+        .text_color(t.dim)
+        .child("Quiet"),
+    )
+    .children(
+      quiet.map((one, i) => {
+        const id = `project-${one.name}`,
+          go = goesTo(one);
+        return h_flex()
+          .max_w("100%")
+          .child(
+            div()
+              .id(id)
+              .min_w(0)
+              .truncate()
+              .when(Boolean(go), (e) =>
+                e.map(lightsWords(t, id)).on_click((_e, cx) => {
+                  go(cx);
+                  cx.notify();
+                }),
+              )
+              .child(one.name),
+          )
+          .children(i < quiet.length - 1 ? [div().flex_none().child(",")] : []);
+      }),
+    );
+
+// The lines of these, in `side` px, their weeks in the greens `strength` has for a day's commits. `view` is Home's, for a press on one in the cloud.
+export function standingRows({ shown, quiet }, side, strength, view = null) {
+  const isNarrow = side < WIDE,
+    // Only as wide as what's in it, since a narrow page has little left for the names.
+    whens = shown.flatMap(({ push }) => (push ? [drawnPx(day(push.at), TEXT)] : [])),
+    out = shown.some(({ push }) => isOut(push?.link)) ? MARK_GAP + OUT_PX : 0,
+    ci = whens.length ? ICON + (isNarrow ? 0 : MARK_GAP + 2 + Math.max(...whens)) + out : 0,
+    at = weekSquares(side, DAYS),
+    left = side - GAP - at.wide - (ci ? GAP + ci : 0);
+  return (t) =>
+    rows(
+      LINE_PAD,
+      ...shown.map((one) => lineOf(t, one, { at, strength, ci, left, isNarrow, view })),
+      ...(quiet.length ? [quietLine(t, quiet)] : []),
+    );
+}
+
+// As drawn last while the page is held, and else as it is now. `isLate` says that they differ, so letting go draws it again.
+const placesOf = ({ shown, quiet }) => JSON.stringify([shown, quiet].map((list) => list.map(({ name }) => name)));
+function steady({ stands = { drawn: null, isLate: false }, isHeld }, its) {
+  const was = isHeld ? stands.drawn : null;
+  stands.drawn = was ? inPlaceOf(was, its) : its;
+  stands.isLate = Boolean(was) && placesOf(stands.drawn) !== placesOf(its);
+  return stands.drawn;
+}
+// Of the lane or project that's shown, or of all.
+export const daysOf = ({ commits: { days } }) => {
+  const name = only();
+  return name
+    ? Object.fromEntries(
+        Object.entries(days).map(([day, repos]) => [
+          day,
+          Object.fromEntries(Object.entries(repos).filter(([repo]) => isHere(repo, name))),
+        ]),
+      )
+    : days;
+};
+export function repos(view) {
+  const now = Date.now(),
+    days = view.commits?.days ?? {},
+    { pushes } = view.log,
+    { items = [], requests = [], cloud = [] } = view.needs ?? {}, // As the page's headline counts them.
+    many = isMany();
+  const all = [...(view.team ?? []), ...cloudAgents(view.work?.cloud)];
+  const its = many
+    ? steady(view, standing(days, pushes, [...items, ...requests, ...cloud], all, now))
+    : {
+        shown: reposIn(days, pushes, now)
+          .slice(0, view.at.rows.repos)
+          .map((one) => ({ ...one, name: one.repo, needs: 0, working: [] })),
+        quiet: [],
+      };
+  if (!its.shown.length && !its.quiet.length) return null;
+  const draw = standingRows(its, view.at.side, shadesOf(weeksOf(view.commits ? daysOf(view) : {}, now)), view);
+  return (t) =>
+    section(
+      "repos",
+      many ? heading(t, "repos", "Where things stand") : heading(t, "repos", "Repos", "last 7 days"),
+      draw(t),
+    );
 }

@@ -53,3 +53,11 @@ test("a day adds up its repos, the most first, and a week adds up its days", () 
     "and the day before the first week isn't in it",
   );
 });
+
+test("the weeks are worked out once for each reading and day", () => {
+  const days = { "2026-12-23": { shop: 2 } },
+    weeks = weeksOf(days, NOW);
+  assert.equal(weeksOf(days, NOW + 60_000), weeks);
+  assert.notEqual(weeksOf(days, NOW + 86_400_000), weeks);
+  assert.notEqual(weeksOf({ ...days }, NOW), weeks);
+});

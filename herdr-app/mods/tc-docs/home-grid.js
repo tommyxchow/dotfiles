@@ -18,9 +18,18 @@ export const firstMonday = (now) => later(mondayOf(now), -7 * (WEEKS - 1));
 // The weeks, oldest first, as { month, days: [{ day, at, is, count, repos }] } with the days from Monday. The `days` it
 // takes are what commits.mjs found, by day and then by repo. `month` is set where one starts, and on the first week, and
 // `repos` has the most first.
+// Once for each reading and day, since three parts of the page ask at each draw.
+const kept = new WeakMap();
 export function weeksOf(days, now) {
-  const from = firstMonday(now),
-    today = dayOf(now);
+  const today = dayOf(now),
+    was = kept.get(days);
+  if (was?.today === today) return was.weeks;
+  const weeks = weeksFrom(days, now, today);
+  kept.set(days, { today, weeks });
+  return weeks;
+}
+function weeksFrom(days, now, today) {
+  const from = firstMonday(now);
   return Array.from({ length: WEEKS }, (_, w) => {
     const week = Array.from({ length: 7 }, (_, d) => {
       const at = later(from, w * 7 + d),
@@ -46,6 +55,15 @@ export function strengths(weeks) {
     most = counts.at(-1);
   const cuts = [0.25, 0.5, 0.75].map((part) => counts[Math.floor(part * (counts.length - 1))]);
   return (count) => (!count ? 0 : count === most ? 4 : 1 + cuts.filter((cut) => count > cut).length);
+}
+
+// The same for commits, by how many there are: each of the four steps stands for the same number of times more than the one before it, up to the busiest
+// day of `weeks`. With 600 that's from 5, 25 and 125 on, and with 9 from 2, 4 and 6. Home's grid and its projects' weeks share one, so a green says as
+// much on both, and a day with 100 and one with 600 differ, which they don't by quarters once a week is all busy.
+export function shadesOf(weeks) {
+  const most = Math.max(1, ...weeks.flatMap(({ days }) => days.map(({ count }) => count))),
+    times = most ** (1 / 4);
+  return (count) => (count ? 4 - [1, 2, 3].filter((n) => count * times ** n < most).length : 0);
 }
 
 // What a day's card says: { title, says, rows }. One repo is named in the line, and more get a row each, with the smallest

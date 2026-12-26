@@ -8,9 +8,8 @@ import { CardParts } from "./shared/hover-card.js";
 import { TEXT } from "./shared/look.js";
 import { NO_FILL } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
-import { isHere, only } from "./shared/projects.js";
-import { WEEKS, cardOf, countOf, strengths, weeksOf } from "./home-grid.js";
-import { weekIn } from "./home-repos.js";
+import { WEEKS, cardOf, countOf, shadesOf, weeksOf } from "./home-grid.js";
+import { daysOf, weekIn } from "./home-repos.js";
 import { heading, section } from "./home-parts.js";
 import { MONTH, SMALL, ahead, dayFill, gridOf } from "./home-style.js";
 import { dayIndex } from "./shared/usage.js";
@@ -64,24 +63,12 @@ const dayCard = (t, { title, says, rows }) =>
     ],
   });
 
-// Of the lane or project that's shown, or of all.
-export const daysOf = ({ commits: { days } }) => {
-  const name = only();
-  return name
-    ? Object.fromEntries(
-        Object.entries(days).map(([day, repos]) => [
-          day,
-          Object.fromEntries(Object.entries(repos).filter(([repo]) => isHere(repo, name))),
-        ]),
-      )
-    : days;
-};
 export const hasCommits = (view) => Boolean(view.commits) && weeksOf(daysOf(view), Date.now()).some(countOf);
 export function commits(t, view) {
   const weeks = view.commits ? weeksOf(daysOf(view), Date.now()) : [],
     sum = view.commits ? [...weekIn(daysOf(view), Date.now()).values()].reduce((all, n) => all + n, 0) : 0; // The same seven days as Repos has.
   if (!weeks.some(countOf)) return null;
-  const strength = strengths(weeks),
+  const strength = shadesOf(weeks),
     at = gridOf(view.at.side, WEEKS),
     fill = (count) => dayFill(t, strength(count));
   // A month's name shows only where the next one, or "Now", leaves it room.

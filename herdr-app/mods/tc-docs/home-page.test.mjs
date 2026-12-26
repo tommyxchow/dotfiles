@@ -1724,19 +1724,19 @@ test("each repo has its week's commits and how its last push ended, which opens 
   ]);
   assert.deepEqual(
     reposIn({ [day(0)]: { site: 2 }, [day(6)]: { site: 1, app: 1 }, [day(8)]: { site: 50, old: 9 } }, pushes, now).map(
-      ({ repo, commits }) => [repo, commits],
+      ({ repo, week }) => [repo, week],
     ),
     [
-      ["site", 3],
-      ["app", 1],
+      ["site", [1, 0, 0, 0, 0, 0, 2]],
+      ["app", [1, 0, 0, 0, 0, 0, 0]],
     ],
   );
   const page = await withCommits({ [day(0)]: { site: 2 } });
   page.it.log.pushes = pushes;
-  assert.match(text(page.at("section-repos")), /^Reposlast 7 daysCommitsLast pushsite2app0\d/);
-  page.click("repo-app");
+  assert.match(text(page.at("section-repos")), /^Reposlast 7 dayssiteapp\d/);
+  page.click("project-app");
   assert.deepEqual(page.opened, ["https://github.com/x/app/actions/runs/1"]);
-  assert.equal(page.at("repo-site").handlers.on_click, undefined, "one with no run known opens nothing");
+  assert.equal(page.at("project-site").handlers.on_click, undefined, "one with no run known opens nothing");
 });
 
 test("in a narrow pane a closed card has only its question, and the rest is on hover", async () => {
@@ -4892,26 +4892,44 @@ test("with one project shown, Commits has only its own", async () => {
   assert.match(text(its.at("section-commits")), /7 in 7 days/, "a project that goes to the lane counts at once");
 });
 
-test("Repos is the lanes and their projects while there are two, with what needs you and what's working in each, and a press goes to its space", async () => {
+// The projects with a line of their own in Where things stand, and the quiet ones in its last.
+const standingOn = (page) => {
+  const its = page.at("section-repos"),
+    all = findAll(its, (el) => /^project-[^-]+$/.test(el.elementId ?? "")),
+    isLoud = (el) => find(el, `name-${el.elementId}`);
+  const names = (list) => list.map((el) => el.elementId.slice(8));
+  return { shown: names(all.filter(isLoud)), quiet: names(all.filter((el) => !isLoud(el))) };
+};
+test("Where things stand has a line for each project with something to say, with how many need you and who's at work", async () => {
   const page = await mod({ ...inTwo("shop") });
-  assert.match(
-    text(page.at("section-repos")),
-    /^Where things standNeeds youWorkingProjects21/,
-    "with no push there's no column for one",
+  assert.deepEqual(
+    standingOn(page),
+    { shown: ["shop", "billing", "Everyday"], quiet: [] },
+    "one hidden by the switch counts too",
   );
-  assert.equal(text(page.at("project-billing")), "billing11", "one hidden by the switch counts here too");
-  assert.equal(text(page.at("project-shop")), "shop1");
+  assert.equal(text(page.at("project-billing")), "billing1");
+  assert.ok(page.at("works-billing-export"), "who's at work there");
+  assert.equal(page.at("works-billing-tax"), null, "and not one that's idle");
+  page.click("works-billing-export");
   page.click("project-billing");
   assert.deepEqual(said().at(-1), ["space.select", { id: "s2" }]);
-  assert.equal(page.at("project-shop").handlers.on_click, undefined, "one with no space and no push opens nothing");
-  const lanes = await mod({ shared: { ...inTwo().shared, ...inLanes(null, { spaces: { dotfiles: "s9" } }) } }),
-    names = findAll(lanes.at("section-repos"), (el) => /^project-[^-]+$/.test(el.elementId ?? "")).map(
-      (el) => el.elementId,
-    );
-  assert.deepEqual(names, ["project-Setup", "project-Projects", "project-shop", "project-billing", "project-Everyday"]);
+  page.click("project-shop");
+  assert.equal(
+    host.state.shared["tc.projects.only"],
+    null,
+    "one with no space is shown alone, and a second press brings all back",
+  );
+  page.click("project-shop");
+  assert.equal(host.state.shared["tc.projects.only"], "shop");
+});
+
+test("a lane that's one project is that one, and the others have a line only for what's in none of their projects", async () => {
+  const lanes = await mod({ shared: { ...inTwo().shared, ...inLanes(null, { spaces: { dotfiles: "s9" } }) } });
+  assert.deepEqual(standingOn(lanes), { shown: ["shop", "billing", "Everyday"], quiet: ["Setup"] });
+  assert.match(text(lanes.at("section-repos")), /QuietSetup$/);
   assert.equal(text(lanes.at("project-Everyday")), "Everyday1");
   lanes.click("project-Setup");
-  assert.deepEqual(said().at(-1), ["space.select", { id: "s9" }], "a lane that's one project is that one");
+  assert.deepEqual(said().at(-1), ["space.select", { id: "s9" }]);
   const wants = await mod({
     shared: {
       ...shared(asks([], { requests: [{ project: null }, { project: null }] }), work()).shared,
@@ -4919,6 +4937,161 @@ test("Repos is the lanes and their projects while there are two, with what needs
     },
   });
   assert.equal(text(wants.at("project-Everyday")), "Everyday2", "a request with no card counts, as in the headline");
+  assert.deepEqual(standingOn(wants), { shown: ["Everyday"], quiet: ["Setup", "shop", "billing"] });
+});
+
+test("a line leaves the name its room, and says how many of who works there don't fit", async () => {
+  const { fittingIn } = await loadMod("tc-docs/home-repos.js"),
+    fits = (left, many, more = {}) =>
+      fittingIn(left, { name: "shop", needs: 0, working: Array(many).fill({}), ...more });
+  assert.deepEqual([fits(150, 4), fits(150, 5), fits(150, 20)], [4, 5, 4]);
+  assert.equal(fits(150, 5, { needs: 2 }), 3, "a red count takes some of it");
+  assert.equal(fits(100, 5, { name: "customer-email-verification-runs" }), 0);
+  assert.equal(fits(20, 1), 0, "never less than none");
+});
+
+test("a commit or a push today is something to say, a failed push for a week, and until 5am yesterday's still are", async () => {
+  const { standing } = await loadMod("tc-docs/home-repos.js"),
+    at = (day, hour) => new Date(2026, 11, day, hour).getTime(),
+    push = (repo, when, passed = true) => [repo, { repo, at: when, passed, link: null }];
+  host.state.shared = { ...host.state.shared, ...inLanes(null) };
+  const loud = (now, days = {}, pushes = []) =>
+    standing(days, new Map(pushes), [], [], now).shown.map(({ name }) => name);
+  assert.deepEqual(loud(at(26, 12)), [], "all quiet");
+  assert.deepEqual(loud(at(26, 12), { "2026-12-25": { shop: 4 }, "2026-12-26": { billing: 1 } }), ["billing"]);
+  assert.deepEqual(loud(at(26, 2), { "2026-12-25": { shop: 4 } }), ["shop"], "a night isn't over at midnight");
+  assert.deepEqual(loud(at(26, 12), {}, [push("shop", at(25, 9)), push("billing", at(26, 9))]), ["billing"]);
+  assert.deepEqual(loud(at(26, 12), {}, [push("shop", at(21, 9), false), push("billing", at(12, 9), false)]), ["shop"]);
+});
+
+test("a project nobody is at work in any more is there for its failed push, and for last night's commits", async () => {
+  const { projectsIn } = await loadMod("tc-side/projects.js"),
+    { standing } = await loadMod("tc-docs/home-repos.js"),
+    now = new Date(2026, 11, 26, 1).getTime(),
+    entries = ["shop", "notes"].map((repo) => ({ kind: "shipped", repo, by: "a", at: now - 60_000 })),
+    told = projectsIn({ agents: [], folders: {}, entries, spaces: [], panes: [] }, now);
+  host.state.shared = { ...host.state.shared, "tc.projects": told, "tc.projects.only": null };
+  assert.deepEqual(told.active, ["notes", "shop"]);
+  const names = (days, pushes = [], needs = []) => {
+    const { shown, quiet } = standing(days, new Map(pushes.map((one) => [one.repo, one])), needs, [], now);
+    return [shown, quiet].map((list) => list.map(({ name }) => name).sort());
+  };
+  const failed = { repo: "billing", at: now - 2 * 86_400_000, passed: false, link: null };
+  assert.deepEqual(names({}, [failed]), [["billing"], ["notes", "shop"]]);
+  assert.deepEqual(names({ "2026-12-25": { billing: 6 } }), [["billing"], ["notes", "shop"]]);
+  assert.deepEqual(names({ "2026-12-25": { Shop: 6 } }), [["shop"], ["notes"]], "however the log writes its name");
+  assert.deepEqual(
+    names({ "2026-12-25": { billing: 6 } }, [{ ...failed, repo: "Billing" }], [{ project: "BILLING" }]),
+    [["Billing"], ["notes", "shop"]],
+    "one project has one line",
+  );
+  assert.deepEqual(names({}, [{ ...failed, passed: true }]), [[], ["notes", "shop"]], "and not for one that passed");
+  assert.deepEqual(names({}, [], [{ project: "billing" }]), [["billing"], ["notes", "shop"]]);
+  assert.deepEqual(names({}, [], [{ project: null }]), [["Everyday"], ["notes", "shop"]]);
+});
+
+test("under a pointer no line of Where things stand comes or goes, and each says what's so now", async () => {
+  const its = (state) =>
+      shared(
+        asks([{ ...question("2"), from: "nav", project: "shop" }]),
+        work([agent("export", state), agent("nav", "blocked")]),
+        projects(["billing", "shop"]),
+      ),
+    page = await mod(its("working"));
+  const was = standingOn(page);
+  assert.deepEqual(was, { shown: ["billing", "shop"], quiet: [] });
+  page.it.awake = 0;
+  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  Object.assign(host.state.shared, its("idle").shared);
+  assert.deepEqual(standingOn(page), was);
+  assert.equal(page.at("works-billing-export"), null, "it isn't at work any more");
+  const before = page.drew();
+  page.at("page-rows").handlers.on_hover(false, page.cx);
+  assert.deepEqual(standingOn(page), { shown: ["shop"], quiet: ["billing"] });
+  assert.ok(page.drew() > before);
+});
+
+test("under a pointer, one you just answered has no red count left, and letting go draws what a push changed", async () => {
+  const needing = (...its) => ({
+      ...shared(asks(its.map((project, i) => ({ ...question(String(i)), project }))), work()).shared,
+      ...projects(["shop", "notes"]),
+    }),
+    page = await mod({ shared: needing(null, "tax") });
+  assert.deepEqual(standingOn(page).shown.sort(), ["Everyday", "tax"]);
+  page.it.awake = 0;
+  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  Object.assign(host.state.shared, needing());
+  assert.deepEqual(standingOn(page).shown.sort(), ["Everyday", "tax"], "their places stay");
+  assert.deepEqual([page.at("needs-tax"), page.at("needs-Everyday")], [null, null]);
+  page.at("page-rows").handlers.on_hover(false, page.cx);
+  page.draw();
+  assert.deepEqual(standingOn(page).shown, []);
+
+  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  page.it.log.pushes = new Map([["shop", { repo: "shop", at: Date.now(), passed: false, link: null }]]);
+  page.draw();
+  assert.equal(page.it.stands.isLate, true);
+  const before = page.drew();
+  page.at("page-rows").handlers.on_hover(false, page.cx);
+  assert.ok(page.drew() > before);
+  assert.deepEqual(standingOn(page).shown, ["shop"]);
+});
+
+test("a session in the cloud counts where it's at work, and opens as its row does", async () => {
+  const cloud = (stands) => ({
+      id: "c1",
+      name: "Fix totals",
+      stands,
+      steps: null,
+      repo: { repo: "billing" },
+      url: "https://claude.ai/code/c1",
+    }),
+    at = async (stands) =>
+      mod({
+        ...shared(CLEAR, { ...work([]), cloud: [cloud(stands)] }, projects(["shop", "notes"])),
+      });
+  const waits = await at("blocked");
+  assert.match(text(waits.at("section-needs")), /1 ?agent needs you/);
+  assert.deepEqual(standingOn(waits), { shown: ["billing"], quiet: ["shop", "notes"] });
+  assert.match(text(waits.at("project-billing")), /^billing1/);
+  const works = await at("working");
+  assert.deepEqual(standingOn(works).shown, ["billing"]);
+  let pressed;
+  works.it.clicks.press = (row) => (pressed = row.id);
+  works.click("works-billing-c1");
+  assert.equal(pressed, "c1");
+});
+
+test("a week's green in Where things stand is the one Commits has for as many, and a week with none has no squares", async () => {
+  const now = Date.now(),
+    days = {
+      [dayOf(now)]: { shop: 100, billing: 3 },
+      [dayOf(now - 86_400_000)]: { shop: 600 },
+    },
+    page = await withCommits(days, {
+      shared: {
+        ...shared(asks([{ ...question("1"), project: "notes" }]), work()).shared,
+        ...projects(["shop", "billing", "notes"]),
+      },
+    }),
+    fills = (id) => findAll(page.at(id), (el) => style(el, "size") === 10).map((el) => style(el, "bg"));
+  const { shadesOf } = await loadMod("tc-docs/home-grid.js"),
+    by = (most, ...counts) => counts.map(shadesOf([{ days: [{ count: most }, { count: 0 }] }]));
+  assert.deepEqual(by(600, 600, 130, 110, 26, 23, 6, 4, 1, 0), [4, 4, 3, 3, 2, 2, 1, 1, 0]);
+  assert.deepEqual(by(9, 9, 6, 5, 4, 3, 2, 1), [4, 4, 3, 3, 2, 2, 1]);
+  assert.deepEqual(by(1, 1), [4], "the busiest is always the strongest");
+  assert.equal(shadesOf([])(0), 0);
+  const [shop, billing] = ["week-shop", "week-billing"].map(fills);
+  assert.equal(shop.length, 7);
+  assert.notEqual(shop[5], shop[6], "a day with 600 and one with 100 differ");
+  assert.notEqual(billing[6], shop[6], "and a few aren't as green as the most of another project");
+  assert.equal(fills("week-notes").length, 0);
+  host.state.shared["tc.projects.only"] = "billing";
+  const today = findAll(
+    page.at("section-commits"),
+    (el) => style(el, "bg") && style(el, "bg") === fills("week-billing")[6],
+  );
+  assert.ok(today.length, "with one project shown they still agree");
 });
 
 test("a request says the project its session is in", async () => {

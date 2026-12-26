@@ -41,6 +41,22 @@ export function laneOf(project) {
 export const lanes = () => work().lanes;
 // The same of any projects, as Analytics has those of a month.
 export const lanesAmong = (projects, bare = []) => lanesOf(projects, bare, known().own);
+// The same with `more` projects in them, which had nothing of today. A null one is what has no project.
+export const lanesWith = (more) =>
+  lanesOf(
+    // In whichever letter case each came first, those on the go before the others.
+    [...active(), ...more.filter((name) => name && !isLane(name))].filter(
+      (name, i, all) => all.findIndex((one) => one.toLowerCase() === name.toLowerCase()) === i,
+    ),
+    [
+      ...new Set([
+        ...(known().bare ?? []),
+        ...more.filter((name) => isLane(name)),
+        ...(more.includes(null) ? [EVERYDAY] : []),
+      ]),
+    ],
+    known().own,
+  );
 export const isMany = () => active().length > 1 || (known().bare?.length > 0 && lanes().length > 1);
 // The lane or project shown. One with nothing in it any more isn't held to, or its switch would be gone with the rest still hidden. A project
 // that's the whole of its lane goes by the lane, as in the switch.

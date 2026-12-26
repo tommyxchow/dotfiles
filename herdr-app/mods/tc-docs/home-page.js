@@ -20,7 +20,7 @@ import { AskedDays } from "./asked-dates.js";
 import { REQUESTS } from "./asked-board.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf, isAnyOn } from "./home-cards.js";
-import { inCloud } from "./home-cloud.js";
+import { homeOf, inCloud } from "./home-cloud.js";
 import { stepOf } from "./home-hq.js";
 import { landedOf } from "./asked-landed.js";
 import { today } from "./home-numbers.js";
@@ -31,12 +31,12 @@ import { QuestionPictures } from "./question-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
 import { LEAVING, SETTLES, agentsLine, needs, headlineOf } from "./home-needs.js";
 import { HIDDEN, awayButton, onHeadline } from "./home-parts.js";
-import { repos } from "./home-repos.js";
+import { daysOf, repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
 import { HomeSkeleton, isLate } from "./home-skeleton.js";
 import { loose, steps } from "./home-steps.js";
 import { table } from "./home-table.js";
-import { commits, daysOf, hasCommits } from "./home-side.js";
+import { commits, hasCommits } from "./home-side.js";
 import { wrong } from "./home-wrong.js";
 import { HomeRings } from "./home-rings.js";
 import { LEAD, SECTION, SECTION_SHORT, alone, layoutOf } from "./home-style.js";
@@ -192,8 +192,6 @@ const workIn = ({ url, address, by }) => {
   const repo = /github[^/]*\/[^/]+\/([^/]+)\/pull\//.exec(url ?? "")?.[1];
   return projectIn({ repo }) ?? projectOf({ address, name: by?.[0] });
 };
-// An agent's, or that of one in the cloud, whose repo is known.
-const homeOf = (agent) => (agent.row ? projectIn({ repo: agent.row.repo?.repo }) : projectOf(agent));
 // What needs you, with the sessions in the cloud that do, which the Inbox has no card for.
 function withCloud(needs, work) {
   const cloud = (work?.cloud ?? []).filter(({ stands }) => stands === "blocked");
@@ -313,6 +311,7 @@ export class HomePage {
     this.looked = new LastLook();
     this.held = new HeldList();
     this.heldRows = new HeldList();
+    this.stands = { drawn: null, isLate: false }; // Which projects had a line in Where things stand as last drawn (home-repos.js).
     this.rest = new Resting();
     this.rest.cards.add(this.cards);
     this.cardsOf = null; // The lane or project the cards at the top were last drawn for.
@@ -472,6 +471,7 @@ export class HomePage {
           : agents.map((agent) => [agent.address, busy(agent), stepOf(agent), agent.name, agent.group]),
       turns = (needs = []) => needs.map(({ address }) => address);
     if (
+      this.stands.isLate ||
       JSON.stringify([
         held.reviews,
         places(held.agents),
@@ -480,14 +480,14 @@ export class HomePage {
         held.listed,
         turns(held.needs),
       ]) !==
-      JSON.stringify([
-        work?.reviews ?? [],
-        places(work?.agents),
-        places(inCloud(work?.cloud)),
-        work?.loose,
-        work?.listed,
-        turns(this.fresh(NEEDS)?.items),
-      ])
+        JSON.stringify([
+          work?.reviews ?? [],
+          places(work?.agents),
+          places(inCloud(work?.cloud)),
+          work?.loose,
+          work?.listed,
+          turns(this.fresh(NEEDS)?.items),
+        ])
     )
       asksFor("Home's rows, held under the pointer", cx);
   }
@@ -1092,6 +1092,8 @@ export class HomePage {
       },
       inCloud: ours((work?.cloud ?? []).map((row) => ({ row }))).map(({ row }) => row),
       team: crew.all,
+      stands: this.stands,
+      isHeld: Boolean(kept),
       usual: usualIn(this, id, ours(crew.all).map(projectOf)),
       scope: only() ?? "", // What's held under the pointer is held only for the same projects.
       drawsAgents: SECTIONS.main.includes(agents) && isAnyOn({ busy: ours(crew.busy), line: ours(crew.line) }),

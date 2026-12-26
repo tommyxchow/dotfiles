@@ -23,6 +23,7 @@ The two pages about today: what each section is and which file draws it. A page 
   holds only whole things: whole sentences of what it said last, the whole of the picture it saved, and no code. `home-looks.js` keeps the CI
   run an agent waits on for that card, and `look.mjs` asks GitHub for it only while the card is open. A press on the picture opens the one it
   was saved with, big (`opens` in `shared/saved-picture.js`).
+  Under Today `home-repos.js` has Where things stand: a line for each project with something to say (`standing`), which is when it needs you, someone is at work there, its last push failed this week, or it had a commit or a push today, where a day ends at 5am. The quiet ones are names in one last line. The squares of a line's week have the greens of Commits, by the same scale (`shadesOf` in `home-grid.js`).
   `home-pictures.js` finds the picture an agent saved for its card, in `card/` in a folder of its own, which `picture.mjs`
   writes from a `card` line in its list. The card at rest shows the whole of it too, smaller, and never with words over it. It's only ever the agent's own finished work (`after` and `by` in `card.json`), in one frame that's the same on every card, filled with the photo's own edge color (`framed`). They work out no agent or Inbox facts themselves: `tc-side` shares what its lists show under the two keys in
   `shared/home-data.js`, so Home and the sidebar can't disagree. Rows the open sidebar has in sight aren't said again there:

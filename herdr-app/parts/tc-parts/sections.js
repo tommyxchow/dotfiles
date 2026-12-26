@@ -56,6 +56,8 @@ import { Usage } from "./side/usage-foot.js";
 import { agents } from "./docs/home-cards.js";
 import { needs } from "./docs/home-needs.js";
 import { today } from "./docs/home-numbers.js";
+import { shadesOf } from "./docs/home-grid.js";
+import { standingRows } from "./docs/home-repos.js";
 import { ASK as ASK_PX, HEADLINE, LEAD, SMALL } from "./docs/home-style.js";
 import { DOT_PX, GROUP_H, dayHeading, headRoom, heading, railCell } from "./side/parts.js";
 import { meter } from "./side/meters.js";
@@ -2447,6 +2449,24 @@ const home = (t, v, cx, sections, given) => {
     Object.assign(ON_HOME, was);
   }
 };
+// A project's line, with who is at work there by the animal each is.
+const stood = (name, more = {}) => ({ name, repo: name, week: null, needs: 0, working: [], push: null, ...more });
+const atWork = (...animals) =>
+  animals.map((wears) => ({
+    address: `w-${wears}`,
+    name: `${wears}-task`,
+    app: { ...CLAUDE, wears },
+    state: "working",
+  }));
+const pushed = (minutes, passed = true) => ({
+  at: ago(minutes),
+  passed,
+  link: "https://github.com/shop/shop/actions/runs/1",
+});
+const standingIn = (t, its, side = 360) =>
+  div()
+    .w(side)
+    .child(standingRows({ shown: [], quiet: [], ...its }, side, shadesOf([{ days: [{ count: 240 }] }]))(t));
 // What a day came to: twelve decisions, three docs and a thing that went live.
 function aDay() {
   const at = new Date().setHours(0, 0, 0, 0),
@@ -2586,6 +2606,42 @@ const HOMES = {
       ],
       { make: () => make(), real: [3, "12 agents"] },
     ),
+    part("Where things stand", (t) => {
+      const weeks = [
+        [31, 72, 40, 44, 90, 62, 25],
+        [0, 0, 0, 3, 9, 39, 4],
+        [0, 0, 0, 1, 4, 3, 0],
+      ];
+      const busy = ["shop", "billing", "notes", "mail", "search", "phone", "docs", "site"].map((name, i) =>
+        stood(name, {
+          week: weeks[i % 3],
+          needs: [2, 0, 0, 1, 0, 12, 0, 0][i],
+          working: atWork(...["tiger", "dog", "wolf", "panda", "fox"].slice(0, [5, 1, 0, 2, 0, 1, 4, 0][i])),
+          push: i === 6 ? null : pushed([4, 200, 1500, 9, 2900, 61, 0, 5000][i], i !== 2),
+        }),
+      );
+      return [
+        [
+          "Some with something to say, and the quiet ones",
+          standingIn(t, { shown: busy.slice(0, 3), quiet: [stood("sleight"), stood("Everyday")] }),
+        ],
+        ["Eight with work", standingIn(t, { shown: busy })],
+        ["All quiet", standingIn(t, { quiet: ["shop", "billing", "notes", "Everyday"].map((name) => stood(name)) })],
+        [
+          "One that only needs you, and one that's no repo",
+          standingIn(t, {
+            shown: [
+              stood("billing", { needs: 1, week: [0, 0, 0, 0, 0, 0, 0] }),
+              stood("Everyday", { working: atWork("koala") }),
+            ],
+          }),
+        ],
+        [
+          "The longest name, in the narrowest column",
+          standingIn(t, { shown: [stood(LONG, { ...busy[0], name: LONG }), busy[1]], quiet: [stood(LONG)] }, 280),
+        ],
+      ];
+    }),
     part(
       "All clear",
       (t, v, cx) => [
