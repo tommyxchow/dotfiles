@@ -86,7 +86,7 @@
 //   changes (`git diff -w` while off), off unless saved on, since formatters own whitespace.
 // - Review: previous/next change buttons in the file header, wrapping within
 //   the file, drawn as double chevrons so they don't read as the find bar's
-//   arrows one row below; a Viewed checkbox per file, remembered per repo and compare option
+//   arrows one row below; a Viewed checkbox per file, remembered per repo and compare option (or commit, or pull request)
 //   until the file's diff changes (its counts, or an untracked file's blob hash),
 //   with viewed files dimmed and "n of N viewed" in the header. Ticking Viewed opens the
 //   next file not viewed yet, wrapping to the top; unticking stays put.
@@ -267,6 +267,7 @@ import {
   stepChange,
   nextUnviewed,
   applyViewed,
+  viewedSig,
   parseNameStatus,
   parseNumstat,
   splitRaw,
@@ -789,6 +790,13 @@ const canShow = ({ compare = null, commit = null, pull = null }) =>
   (compare === "commit" && /^[0-9a-f]{7,64}$/.test(commit ?? "")) ||
   (compare === "pull" && pullOf(pull) !== null);
 const COMPARE_TIPS = { unpushed: "Commits that aren't on GitHub yet" };
+const readTicks = (key) => {
+  try {
+    return JSON.parse((key && localStorage.getItem(key)) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+};
 const withDraft = (list, id, draft) => [...list.filter((d) => d.id !== id), ...(draft ? [draft] : [])];
 const staysOn = ({ cwd, on, target = undefined }) => ({ folder: cwd, on, target });
 // The file and line a press asked for, as the next load opens it, or null.
@@ -942,6 +950,7 @@ export default class Changes extends View {
     this.sel = null;
     this.draft = "";
     this.base = null;
+    this.head = ""; // The last commit here, as of the last look.
     this.oldAt = ""; // The commit it starts from, by a name that stays that one's.
     // The id of the pending comment open in the box for editing, and the selection and draft the box
     // held before, which come back once the edit is saved or cancelled.
@@ -2763,16 +2772,28 @@ export default class Changes extends View {
     if (row) this.revealSpan(match.row, drawnOffset(row, match.from), drawnOffset(row, match.to));
   }
 
-  viewedKey(root = this.root, on = this.on, { compare, pull } = this.options) {
-    return `viewed:${on ?? ""}:${root}:${compare === "pull" ? pull : compare}`;
+  // A commit has a list of its own, as a pull request does, and the last one is another commit after the next.
+  viewedKey(root = this.root, on = this.on, { compare, pull, commit, head = this.head } = this.options) {
+    const one = { pull, commit: `commit:${commit}`, last: `last:${head}` }[compare] ?? compare;
+    return `viewed:${on ?? ""}:${root}:${one}`;
+  }
+  // The list all commits shared before that. The last one opened left only files of its own in it, so it's that one's, and only a
+  // commit that has every tick in it, as it was ticked, takes it.
+  sharedKey(root, on, { compare }) {
+    return compare === "commit" || compare === "last" ? `viewed:${on ?? ""}:${root}:${compare}` : null;
+  }
+  takeShared(files, hashes, root, on, options) {
+    const key = this.sharedKey(root, on, options),
+      shared = readTicks(key),
+      isIts = ([path, sig]) =>
+        files.some((f) => f.path === path && sig === (f.fresh ? `blob:${hashes[path]}` : viewedSig(f)));
+    if (!Object.keys(shared).length || !Object.entries(shared).every(isIts)) return;
+    this.setViewedStore({ ...shared, ...this.viewedStore(root, on, options) }, root, on, options);
+    localStorage.removeItem(key);
   }
 
   viewedStore(root = this.root, on = this.on, options = this.options) {
-    try {
-      return JSON.parse(localStorage.getItem(this.viewedKey(root, on, options)) ?? "{}") ?? {};
-    } catch {
-      return {};
-    }
+    return readTicks(this.viewedKey(root, on, options));
   }
 
   setViewedStore(store, root = this.root, on = this.on, options = this.options) {
@@ -2786,7 +2807,7 @@ export default class Changes extends View {
     const root = this.root,
       on = this.on,
       context = this.context,
-      { options } = this;
+      options = { ...this.options, head: this.head };
     if (!file || !root) return;
     if (file.viewed) {
       const store = this.viewedStore(root, on);
@@ -3496,7 +3517,8 @@ export default class Changes extends View {
           { hasHead, commit, branch, base } = await asked;
         // Git says what it said last time, and so do the marks and options: the files and their changes still stand.
         // Asked in full at least once a minute, in case the watch missed something.
-        const viewedKey = this.viewedKey(root, on, options),
+        const marks = { ...options, head: commit },
+          viewedKey = this.viewedKey(root, on, marks),
           says = () => JSON.stringify([status.stdout, commit, branch, base, localStorage.getItem(viewedKey)]);
         same =
           quiet &&
@@ -3540,7 +3562,7 @@ export default class Changes extends View {
         const files = all.slice(0, LIMITS.maxFiles).map((f) => ({ ...f, ...(stats[f.path] ?? { add: 0, del: 0 }) }));
         this.applyUntracked(files, context);
         // Untracked files are hashed only when they carry a viewed mark to check.
-        const stored = this.viewedStore(root, on),
+        const stored = this.viewedStore(root, on, marks),
           hashes = {};
         const hashMarked = async (stored) => {
           const marked = files
@@ -3558,7 +3580,7 @@ export default class Changes extends View {
                 });
           }
         };
-        await hashMarked(stored);
+        await hashMarked({ ...readTicks(this.sharedKey(root, on, marks)), ...stored });
         // -w leaves out files whose only changes are whitespace, so their marks are pruned against
         // the list git gives without it, and kept for when whitespace shows again. With no marks, that list is only
         // needed to tell whether whitespace is all that changed.
@@ -3570,10 +3592,11 @@ export default class Changes extends View {
         const wanted = () => this.current(context) && this.options === options;
         if (!visiting && !force) await this.still.settles(cx, wanted);
         if (!wanted()) return;
-        await hashMarked(this.viewedStore(root, on)); // One ticked during that wait.
+        await hashMarked(this.viewedStore(root, on, marks)); // One ticked during that wait.
         if (!wanted()) return;
         // Read again: a Viewed click during the hashing above wrote a newer copy.
-        const latest = this.viewedStore(root, on),
+        this.takeShared(files, hashes, root, on, marks);
+        const latest = this.viewedStore(root, on, marks),
           kept = applyViewed(files, latest, hashes);
         if (unhidden?.code === 0)
           for (const path of unhidden.stdout.split("\0").filter(Boolean))
@@ -3581,7 +3604,7 @@ export default class Changes extends View {
         // Marks for unlisted files are dropped only from a full list: one past the cap isn't gone,
         // and with whitespace hidden, only once the list without -w has answered.
         if (all.length <= LIMITS.maxFiles && (!options.hideWhitespace || unhidden?.code === 0))
-          this.setViewedStore(kept, root, on);
+          this.setViewedStore(kept, root, on, marks);
         // Whether whitespace is all that changed, which an empty list has to say.
         this.onlySpace = !files.length && unhidden?.code === 0 && Boolean(unhidden.stdout);
         reads(this);
@@ -3590,6 +3613,7 @@ export default class Changes extends View {
         this.pullAt = this.pullOf();
         this.branch = branch;
         this.hasHead = hasHead;
+        this.head = commit;
         this.base = base;
         this.oldAt = (base?.sha ?? "").replace(/^HEAD/, commit); // HEAD is another commit after the next one.
         this.files = files;
@@ -3665,9 +3689,23 @@ export default class Changes extends View {
       const was = this.view() === "reader" && goesOn.findLast(fits);
       if (!was) return;
       was.goneOn = true; // Two tabs may have had the same folder up, each at its own place.
-      const { root, on, pullAt, branch, hasHead, base, open, loose, limited, onlySpace } = was,
+      const { root, on, pullAt, branch, hasHead, head, base, open, loose, limited, onlySpace } = was,
         files = was.files.map((file) => ({ ...file }));
-      lendTo(this, { root, on, pullAt, branch, hasHead, base, open, loose, limited, onlySpace, files, stale: true });
+      lendTo(this, {
+        root,
+        on,
+        pullAt,
+        branch,
+        hasHead,
+        head,
+        base,
+        open,
+        loose,
+        limited,
+        onlySpace,
+        files,
+        stale: true,
+      });
       this.reader.goOnFrom(was.reader, files);
     });
   }
