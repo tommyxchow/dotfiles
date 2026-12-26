@@ -4379,7 +4379,11 @@ test("a request that came with a before and an after has them over each other, a
   for (const n of [1, 2]) page.click(`asked-${n}`);
   for (const until = performance.now() + 9000; performance.now() < until; await page.settle()) {
     page.draw();
-    if (findAll(page.at("asked-2-picture"), (n) => n.kind === "image").length) break;
+    // Their files are read in no set order.
+    if (
+      ["pair-asked-1-pair|0", "asked-2-picture"].every((id) => findAll(page.at(id), (n) => n.kind === "image").length)
+    )
+      break;
   }
   const line = page.at("pair-asked-1-pair|0");
   assert.equal(findAll(line, (n) => n.kind === "image").length, 2);
