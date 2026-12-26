@@ -192,6 +192,14 @@ test("words match in any order, in another form, and with a slip", () => {
     "what did we decide about the courier",
   ])
     assert.equal(found(home, words)[0]?.id, "d1", words);
+  // The forms are those the window's own search goes by.
+  const forms = tempFolder("activity-find-");
+  log(forms, [
+    { id: "s", at: at(3), kind: "shipped", title: "Two stories a day" },
+    { id: "w", at: at(4), kind: "shipped", title: "The news of the week" },
+  ]);
+  assert.equal(found(forms, "story")[0]?.id, "s");
+  assert.notEqual(found(forms, "new story")[0]?.id, "w", "which is no form of new");
   // Most of the words are enough, and then it says that it's only near.
   const near = find(home, "green courier drone parcels");
   assert.match(near.rows[0], /^decided d1/);

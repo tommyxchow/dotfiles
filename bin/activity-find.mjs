@@ -8,6 +8,7 @@ import { DOC_FOLDERS } from "../herdr-app/shared/docs-page.js";
 import { outsideCode, plain, slugsOf, splitBlocks, splitFront, withoutComments } from "../herdr-app/shared/markdown.js";
 import { questionsIn } from "../herdr-app/shared/questions.js";
 import { decisionsOf } from "../herdr-app/shared/stories.js";
+import { formsOf, isSlip } from "../herdr-app/shared/word-forms.js";
 
 // What --kind takes. A pick is a decision too, so `decided` has the answers as well.
 export const FIND_KINDS = ["request", "answer", "doc", ...KINDS.map(({ id }) => id)];
@@ -198,8 +199,16 @@ const IN_TITLE = 3,
   IN_NEAR = 2,
   IN_MORE = 1;
 const isLetter = (c) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
-// "parcels" and "sorting" find "parcel" and "sorted".
+// What longer words of the same family start with: "sorting" finds "sorter" too.
 const stemOf = (word) => word.replace(/(?<=\p{L}{3})(?:ing|ed|es|s|e)$/u, "");
+
+// What all of them start with.
+const startOf = (words) =>
+  words.reduce((start, word) => {
+    let same = 0;
+    while (same < start.length && start[same] === word[same]) same++;
+    return start.slice(0, same);
+  });
 
 // How well one word fits a text, from 0 to 1.
 function fitOf(word) {
@@ -212,8 +221,9 @@ function fitOf(word) {
     return (text) => (whole.test(text) ? WHOLE : 0);
   }
   if (UNSPACED.test(word)) return (text) => (text.toLowerCase().includes(word) ? STARTS : 0);
-  const stem = stemOf(word),
-    at = new RegExp(stem, "gi");
+  const forms = formsOf(word), // "parcels" and "stories" find "parcel" and "story".
+    stem = stemOf(word),
+    at = new RegExp(startOf([...forms, stem]), "gi");
   return (text) => {
     let best = 0;
     at.lastIndex = 0;
@@ -228,30 +238,14 @@ function fitOf(word) {
         let end = at.lastIndex;
         while (isLetter(text[end])) end++;
         const its = text.slice(one.index, end).toLowerCase();
-        if (its === word || stemOf(its) === stem) best = WHOLE;
-        else if (its.startsWith(word) || stem.length > 3) best = Math.max(best, STARTS);
+        if (forms.includes(its)) best = WHOLE;
+        else if (its.startsWith(word) || (stem.length > 3 && its.startsWith(stem))) best = Math.max(best, STARTS);
       }
     }
     return best;
   };
 }
 
-// Whether `b` is `a` with at most `most` letters more, less, other or swapped with the next.
-export function isSlip(a, b, most) {
-  if (Math.abs(a.length - b.length) > most) return false;
-  let two = [],
-    one = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const row = [i];
-    for (let k = 1; k <= b.length; k++) {
-      row[k] = Math.min(one[k] + 1, row[k - 1] + 1, one[k - 1] + (a[i - 1] === b[k - 1] ? 0 : 1));
-      if (i > 1 && k > 1 && a[i - 1] === b[k - 2] && a[i - 2] === b[k - 1]) row[k] = Math.min(row[k], two[k - 2] + 1);
-    }
-    if (Math.min(...row) > most) return false;
-    [two, one] = [one, row];
-  }
-  return one[b.length] <= most;
-}
 // A word that's nowhere is taken for those a slip away from it, or that begin the same, as "animation" and "animate" do.
 function nearly(word, known) {
   if (word.length < 4 || /\d/.test(word)) return null;
