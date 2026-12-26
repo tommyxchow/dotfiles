@@ -5,9 +5,10 @@
 //
 // `name` is what someone called the tab, or for `apart` what its new one is called. It prints the tab it's in now. Exit 1 says why nothing moved.
 //
-// Herdr has no command for it (herdrdev/herdr-app#434, #913 and #1452, and their pull request #1756): this file and shared/beside.js can go
-// once `pane.move` or the like takes another tab. Its `terminal.park` and `terminal.keep` leave a program with no tab in between, give the
-// new pane the keyboard and split the tab's last one. So the pane moves in the document where Herdr keeps its tabs, in one write on the
+// Herdr has no command for it (herdrdev/herdr-app#434, #913 and #1452). This file can go once one puts a pane on any side of a pane in
+// another tab, as their pull requests #1268 and #444 do (`pane.move`), and one gives a pane a tab of its own, as #2164 does. #1756
+// alone isn't enough: its `tab.merge` puts a whole tab to the right or below, never a pane where you point. Herdr's `terminal.park` and
+// `terminal.keep` leave a program with no tab in between, give the new pane the keyboard and split the tab's last one. So the pane moves in the document where Herdr keeps its tabs, in one write on the
 // version that was read, as in plugins/tc/skills/hq/side.mjs. It's in one tab or the other at every moment, with the id it had, and Herdr
 // goes on showing the same terminal. A write that comes to nothing leaves it where it was.
 

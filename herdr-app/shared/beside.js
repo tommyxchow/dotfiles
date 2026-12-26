@@ -2,8 +2,9 @@
 // tab of its own. The programs run on: move-pane.mjs beside the tabs' panel moves the pane where Herdr keeps its tabs, in Node, since a
 // mod can't reach that.
 //
-// Herdr has no way to do it yet: herdrdev/herdr-app#434 and #913 ask for it, #1452 for a pane dragged back to the row, and their pull
-// request #1756 builds it. Once that's out, this file and move-pane.mjs go, with what calls them.
+// Herdr has no way to do it yet: herdrdev/herdr-app#434 and #913 ask for it, and #1452 for a pane dragged back to the row. The top of
+// move-pane.mjs says which of their pull requests would let that file go. None of them drags a tab onto a pane, so the drag here stays.
+// #2164 also lets a pane be dragged up to a row marked with `.pane_drop()`.
 //
 // While a tab is off the row it's drawn by a see-through popup over the whole window, so a move of the pointer draws that alone, never the
 // row or a page. The popup has the keyboard until then, so Esc is its own and never reaches a session, and it's what hears the drop:

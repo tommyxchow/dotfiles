@@ -1,6 +1,8 @@
 // The rings that turn on Home. Each part of the page is a view of its own, where one that turns has Herdr lay out the whole page at each step
 // (docs/mods.md, "What a drawing costs"). So a part leaves the place of its ring empty, says here where that is, and the page draws it over the
 // part. In what scrolls it goes along by itself. Herdr says only how tall a thing comes out, so a place is counted up from the part's end.
+// This can go with the release after Herdr 0.1.21, once a ring in a view within another is seen to cost no draw there: their main branch turns a
+// drawing without drawing any view again (8d9b03b).
 
 import { div } from "gpui-kit";
 import { settings } from "herdr";

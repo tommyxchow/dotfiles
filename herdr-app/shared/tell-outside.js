@@ -1,5 +1,7 @@
 // Something needs you while another app is in front: a notification of the system's own, with Herdr's name and picture. It makes no
 // sound, since Herdr's own is played either way. Herdr has no way for a mod to send one, so the system's own tools do it.
+// The release after 0.1.21 has one, `systemNotify`, silent on both by its code. It can take their place once the Mac's permission for it
+// has been tried: Herdr asks for that only from Send a test notification in its settings.
 
 import { exec, window } from "herdr";
 import { tell, told } from "./tell.js";
