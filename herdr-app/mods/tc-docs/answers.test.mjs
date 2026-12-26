@@ -3400,6 +3400,24 @@ for (const [arrived, went] of [
     assert.ok(one.kept().said[one.page.q[0]].sent);
   });
 
+test("a send cut off is finished too where the page had looked before it knew its pane, or before that was written down", async (t) => {
+  for (const early of ["pane", "answers"]) {
+    const one = await cutOff(t, { arrived: "no", ahead: PAST }),
+      page = await one.again(),
+      { shared } = host.state,
+      kept = shared["tc.docs.answers"];
+    if (early === "pane") page.next.me = "p8";
+    else shared["tc.docs.answers"] = { [KEY]: { said: {} } };
+    await one.looksOn(page);
+    assert.deepEqual(one.went, [], early);
+    page.next.me = "p9";
+    shared["tc.docs.answers"] = kept;
+    await one.looksOn(page);
+    assert.deepEqual([one.went, one.told], [["20b"], []], early);
+    t.mock.timers.reset();
+  }
+});
+
 test("a send that never arrived waits for a press of just then, and goes", async (t) => {
   const one = await cutOff(t, { arrived: "no", ahead: PAST }),
     page = await one.again(),

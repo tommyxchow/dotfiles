@@ -1092,20 +1092,31 @@ export class Answers {
 
   // Finishes what this page was sending as it reloaded. Of a page that's gone the row does it, once it has been quiet (`bringBack`).
   resume(docs, cx) {
-    const own = this.pane();
-    if (!own) return;
-    for (const [key, kept] of Object.entries(read(ANSWERS) ?? {})) {
-      const isMine = (id) => {
-        const [, began, by] = /^page-(\d+)-[^@]*@(.+)$/.exec(id ?? "") ?? [];
-        return by === own && Number(began) < this.made;
-      };
+    for (const [key, left, behind] of this.cutOff()) {
+      const doc = docs.find((one) => one.key === key);
+      if (doc) cx.spawn((cx) => this.takeUp(doc, left, behind, cx));
+    }
+  }
+  // What a page before this one in its pane left on its way. It's asked at each tick, five times a second, and looking through a hundred docs'
+  // answers for it took half of a page's work at rest. So it's looked for once in each copy of them, and `read` gives another after any write.
+  cutOff() {
+    const own = this.pane(),
+      all = read(ANSWERS);
+    if (!own || !all) return [];
+    if (this.lookedIn?.all === all && this.lookedIn.own === own) return this.lookedIn.found;
+    const isMine = (id) => {
+      const [, began, by] = /^page-(\d+)-[^@]*@(.+)$/.exec(id ?? "") ?? [];
+      return by === own && Number(began) < this.made;
+    };
+    const found = Object.entries(all).flatMap(([key, kept]) => {
       const left = kept.sending && kept.goes && kept.goesTo && isMine(kept.sendId) ? kept : null,
         behind = waitsOf(kept)
           .map(([id]) => id)
           .filter(isMine);
-      const doc = docs.find((one) => one.key === key);
-      if (doc && (left || behind.length)) cx.spawn((cx) => this.takeUp(doc, left, behind, cx));
-    }
+      return left || behind.length ? [[key, left, behind]] : [];
+    });
+    this.lookedIn = { all, own, found };
+    return found;
   }
   nameOf(began) {
     return `page-${began}-${Math.random()}@${this.pane() ?? ""}`;
