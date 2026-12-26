@@ -13,6 +13,8 @@ import { BLANK } from "./shared/cheer.js";
 import { openDoc, openList } from "./shared/docs-open.js";
 import { CHANGE, asGrouped, manyRow, opensLine, pickItems, pickRow } from "./shared/pick-rows.js";
 import { NAME_GAP, iconPx, named as naming } from "./shared/session-line.js";
+import { inPlace } from "./shared/cloud-row.js";
+import { outArrow } from "./shared/outward.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { LEAD_TALL, ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leavePx, leaveWords } from "./shared/leave.js";
@@ -27,6 +29,7 @@ import { HOME_ANSWERS, heardOf } from "./shared/home-data.js";
 import { tell, told, toldKept } from "./shared/tell.js";
 import { CHECK, HIDDEN, awayButton, goTo, onHeadline } from "./home-parts.js";
 import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, REACH, SMALL } from "./home-style.js";
+import { opensIt } from "./home-cloud.js";
 import { numbers } from "./home-numbers.js";
 import { questionsIn } from "./questions.js";
 import { DOC_LIST, NEEDS_DOCS, isDealtWith } from "./shared/docs-page.js";
@@ -51,11 +54,12 @@ export function headlineOf(needs) {
   // Of the project that's shown, as the cards under it are, whose last line counts the rest.
   const items = kept(needs.items, (item) => item.project),
     requests = kept(needs.requests ?? [], ({ project }) => project).length, // In Your requests, further down.
-    open = needs.open - (needs.items.length - items.length) + requests,
-    kinds = new Set([...items.map((item) => item.kind), ...(requests ? ["request"] : [])]),
+    cloud = kept(needs.cloud ?? [], ({ project }) => project).length, // Among the agents.
+    open = needs.open - (needs.items.length - items.length) + requests + cloud,
+    kinds = new Set([...items.map((item) => item.kind), ...(requests ? ["request"] : []), ...(cloud ? ["agent"] : [])]),
     [one, many] = KINDS[kinds.size === 1 ? [...kinds][0] : "mixed"];
   if (open > 0) return { lead: String(open), says: open === 1 ? one : many, needs: true };
-  if (needs.open > 0 || needs.requests?.length) return { says: noneHere(), needs: false };
+  if (needs.open > 0 || needs.requests?.length || needs.cloud?.length) return { says: noneHere(), needs: false };
   if (needs.older > 0)
     return { says: count(needs.older, "older doc is waiting", "older docs are waiting"), needs: false, older: true };
   return { says: needs.quiet?.says ?? "", clear: needs.quiet?.kind === "clear", needs: false };
@@ -80,8 +84,10 @@ const STANDS = [
 export function agentsLine(work, all = false, headed = "blocked") {
   if (!work || work.stale) return "";
   const { agents } = work,
+    // One you've seen keeps its place under Finished a while, and there the line counts it as its heading does.
+    isIn = (agent) => (all && agent.state === "idle" && agent.group === "done" ? "done" : agent.state),
     said = STANDS.filter(([state]) => all || state !== headed)
-      .map(([state, say]) => [agents.filter((agent) => agent.state === state).length, say])
+      .map(([state, say]) => [agents.filter((agent) => isIn(agent) === state).length, say])
       .filter(([n]) => n)
       .map(([n, say]) => say(n));
   if (!agents.length) return all ? "" : `No agents running${inOnly()}`;
@@ -718,7 +724,9 @@ export function needs(t, view, cx) {
           view.toReview,
           needs?.quiet?.kind === "wrong" ? "wrong" : "blocked",
         );
-  const asking = [...(needs?.items ?? []), ...(needs?.requests ?? [])].map(({ project }) => project),
+  const asking = [...(needs?.items ?? []), ...(needs?.requests ?? []), ...(needs?.cloud ?? [])].map(
+      ({ project }) => project,
+    ),
     away = elsewhere([...asking, ...view.reviewsIn], (project) => project),
     mine = kept(needs?.items ?? [], (item) => item.project),
     keys = (view.asks.keys = keyed(mine, view.asks.keys)),
@@ -739,7 +747,7 @@ export function needs(t, view, cx) {
     held: ({ key }) => (here.has(key) ? 0 : rest.held()),
     all: true,
   });
-  // The headline counts what needs you in Your requests too, so under fewer cards than its number the last line says where the rest are.
+  // The headline counts what needs you in Your requests and in the cloud too, so under fewer cards than its number the last line says where the rest are.
   const further =
       cards.length > 0 &&
       view.further.length > 0 &&
@@ -751,6 +759,18 @@ export function needs(t, view, cx) {
         null,
         true,
       ),
+    inCloud = kept(needs?.cloud ?? [], ({ project }) => project),
+    clouded =
+      cards.length > 0 &&
+      inCloud.length > 0 &&
+      textButton(
+        "needs-cloud",
+        `${inCloud.length} more ${inCloud.length === 1 ? "needs" : "need"} you in ${inPlace(inCloud[0].row)}`,
+        t,
+        (cx) => opensIt(view, inCloud[0], cx),
+        null,
+        true,
+      ).child(outArrow(t)),
     first = (isFirst, link) => (isFirst ? hung(link) : link);
   // One on HQ's board has a card of its own.
   const carded = new Set(
@@ -852,7 +872,7 @@ export function needs(t, view, cx) {
         beside: beside && stands ? Math.round(can ? leavePx(can, LEAD) : textPx(stands, LEAD)) : 0,
         under: under === "cheer" || (!beside && stands) ? Math.round(textPx(stands || words, LEAD)) : 0,
         cards: staying.length,
-        more: more !== null || Boolean(away) || Boolean(further),
+        more: more !== null || Boolean(away) || Boolean(further) || Boolean(clouded),
       },
     ]);
   return v_flex()
@@ -942,7 +962,7 @@ export function needs(t, view, cx) {
         ),
       ),
     )
-    .when(more !== null || Boolean(away) || Boolean(further), (e) =>
+    .when(more !== null || Boolean(away) || Boolean(further) || Boolean(clouded), (e) =>
       e.child(
         h_flex()
           .pt(8)
@@ -966,8 +986,9 @@ export function needs(t, view, cx) {
             ),
           )
           .when(Boolean(further), (row) => row.child(first(more === null, further)))
+          .when(Boolean(clouded), (row) => row.child(first(more === null && !further, clouded)))
           .when(Boolean(away), (row) =>
-            row.child(first(more === null && !further, awayButton(t, "needs-elsewhere", away))),
+            row.child(first(more === null && !further && !clouded, awayButton(t, "needs-elsewhere", away))),
           ),
       ),
     )

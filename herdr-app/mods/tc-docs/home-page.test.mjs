@@ -1339,6 +1339,33 @@ test("what's being worked on goes by the time its row shows, the longest first, 
   assert.deepEqual(titles(page), [2, 3, 1]);
 });
 
+test("a session in the cloud that needs you is in the headline's number, and a line under the cards says where it is", async () => {
+  const cloud = (name, stands) => ({
+      id: `cloud-${name}`,
+      cloud: true,
+      name,
+      url: `https://example.com/${name}`,
+      stands,
+    }),
+    look = (items, ...rows) => mod(shared(asks(items), { ...work(), cloud: rows })),
+    page = await look([doc(1), doc(2)], cloud("refund", "blocked"), cloud("banner", "working"));
+  assert.match(text(page.at("section-needs")), /^3things need you/);
+  assert.equal(text(page.at("needs-cloud")), "1 more needs you in the cloud");
+  const opened = [];
+  page.cx.open_url = (url) => opened.push(url);
+  page.click("needs-cloud");
+  assert.deepEqual(opened, ["https://example.com/refund"]);
+  const alone = await look([], cloud("refund", "blocked"));
+  assert.match(text(alone.at("section-needs")), /^1agent needs you/);
+  assert.equal(alone.at("needs-cloud"), null, "its place among the agents says it");
+});
+
+test("the line over the Agents page counts each under the heading it stands under", async () => {
+  const { agentsLine } = await loadMod("tc-docs/home-needs.js"),
+    all = [agent("new", "idle", { group: "idle" }), agent("seen", "idle", { group: "done" })];
+  assert.equal(agentsLine(work(all), true), "1 finished, 1 with nothing new");
+});
+
 test("under fewer cards than the headline counts, a line says how many are in your requests and goes to the first of them", async () => {
   const asked = [want(1, "needs-you", HOUR), want(2, "needs-you", HOUR), want(3, "working", HOUR)],
     look = (items, more) => mod({ ...shared(asks(items, { carded: [1], ...more }), work()), asked }),

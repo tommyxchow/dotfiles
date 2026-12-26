@@ -190,6 +190,13 @@ const workIn = ({ url, address, by }) => {
 };
 // An agent's, or that of one in the cloud, whose repo is known.
 const homeOf = (agent) => (agent.row ? projectIn({ repo: agent.row.repo?.repo }) : projectOf(agent));
+// What needs you, with the sessions in the cloud that do, which the Inbox has no card for.
+function withCloud(needs, work) {
+  const cloud = (work?.cloud ?? []).filter(({ stands }) => stands === "blocked");
+  return needs && !needs.stale && cloud.length
+    ? { ...needs, cloud: cloud.map((row) => ({ row, project: homeOf({ row }) })) }
+    : needs;
+}
 function logHere(log) {
   const name = only();
   if (!name) return log;
@@ -1020,7 +1027,7 @@ export class HomePage {
       log = logHere(this.log),
       needs = this.fresh(NEEDS, now);
     lap("who works and what needs you");
-    const uncard = withoutCards(log.asks, needs),
+    const uncard = withoutCards(log.asks, withCloud(needs, work)),
       told = {
         ...uncard,
         further: uncard.requests.filter(
