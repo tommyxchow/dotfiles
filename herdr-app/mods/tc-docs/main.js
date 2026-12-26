@@ -4874,7 +4874,7 @@ export default class Docs extends View {
     if (!this.tinted[at] || (at >= doc.tldr?.at && at < doc.tldr.to) || this.shutIn(doc, at)) return el;
     const id = `${doc.key}|${at + 1}`,
       { isOver } = this.shownAs(doc, at),
-      moved = this.noteRoom ? null : movedLine(t, id, this.was, at, block, across.column);
+      moved = this.marginBy(doc, at, across).room ? null : movedLine(t, id, this.was, at, block, across.column);
     if (!over && !under && !isOver && !moved) return el;
     const part = (gone, name, around, label) =>
       gonePart(
@@ -8080,9 +8080,8 @@ export default class Docs extends View {
   }
   // What the margin says of a piece, `inset` further out than its text. Called with where its marks are it gives the notes, its `over` is for
   // softMarks, on a `page` of that color, and its `weave` for the words of a choice.
-  noteOn(t, doc, i, id, inset = 0, page = t.background) {
-    const room = this.noteRoom,
-      wet = this.isWet(i);
+  noteOn(t, doc, i, id, inset = 0, page = t.background, room = this.noteRoom) {
+    const wet = this.isWet(i);
     const note = (boxes, tall) => {
       if (!room || !this.tinted[i]) return [];
       const block = doc.blocks[i],
@@ -8102,6 +8101,17 @@ export default class Docs extends View {
       );
     };
     return Object.assign(note, { over: overMarks(page), weave: wovenWords });
+  }
+  // Where the margin beside a piece starts and how much of it is free: a wide picture or table reaches into it, and nothing stands on one. With no
+  // room left the blue behind it says it's new, and one that moved has that on a line over it, as in a narrow pane.
+  marginBy(doc, index, across) {
+    const block = doc.blocks[index],
+      { out } = !WIDENS.has(block.kind)
+        ? { out: 0 }
+        : block.kind === "image"
+          ? this.pictureBox(doc, index, across)
+          : blockBox(this.drawnBlock(doc, index), across);
+    return { inset: out, room: out ? noteRoom(this.marginLeft - out) : this.noteRoom };
   }
   // What codeBox takes for a block with the lines that went in it.
   wovenCode(t, doc, index, code, woven, hits) {
@@ -8205,19 +8215,21 @@ export default class Docs extends View {
         },
       );
     // What drawPiece has no line of text to put a note beside gets it at its top.
-    const noted = (el) =>
-      block.kind === "image" || block.kind === "table"
-        ? div()
-            .relative()
-            .child(el)
-            .child(
-              div()
-                .absolute()
-                .top(12)
-                .left(0)
-                .children(this.noteOn(t, doc, index, id)(null, block.kind === "table" ? 32 : 24)),
-            )
-        : el;
+    const noted = (el) => {
+      if (!WIDENS.has(block.kind)) return el;
+      const { inset, room } = this.marginBy(doc, index, across),
+        note = this.noteOn(t, doc, index, id, inset, t.background, room);
+      return div()
+        .relative()
+        .child(el)
+        .child(
+          div()
+            .absolute()
+            .top(12)
+            .left(0)
+            .children(note(null, block.kind === "table" ? 32 : 24)),
+        );
+    };
     return within
       ? div()
           .w_full()
@@ -8859,6 +8871,7 @@ export default class Docs extends View {
     this.tinted = this.tintedIn(doc);
     this.newIn = newSections(doc.blocks, (i) => this.isNew(i)); // Once a draw, not for every piece.
     this.was = this.tinted === NOTHING ? undefined : marks(doc).was;
+    this.marginLeft = left;
     this.noteRoom = noteRoom(left);
     this.seen.watch(this.tinted, () => this.changesInView(doc), cx);
     this.asks = this.answers.shown(doc);
