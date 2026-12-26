@@ -1,1 +1,1 @@
-{"at":1798287973423,"step":"review","since":1798287973423,"done":["plan","build"],"waits":true,"says":"A fresh review and the tests that cover it"}
+{"at":1798288520202,"step":"shipped","since":1798288520202,"done":["plan","build","review"],"waits":false,"says":"The report page says when its session needs you"}
