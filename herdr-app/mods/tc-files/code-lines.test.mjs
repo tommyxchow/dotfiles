@@ -2,7 +2,7 @@
 // node --test herdr-app/mods/tc-files/code-lines.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import "../../test/fake-host.mjs";
+import { host } from "../../test/fake-host.mjs";
 
 const { CodeLines, Layout, wrapsOf } = await import("./code-lines.js"),
   { CodePlace, follow } = await import("./code-place.js"),
@@ -258,4 +258,12 @@ test("a letter's place is told by its own line's fonts, and a long line with ano
   }
   assert.ok(gone < 2 * code.line(0).length, `${gone} letters gone through`);
   assert.ok(Math.abs(code.placeOf(0, 1000).across - 1000.6) < 0.001);
+});
+
+test("a row is a whole number of the screen's pixels at any zoom, so what's behind the words stays with them", () => {
+  for (const zoom of [undefined, 0.9, 1, 1.1, 1.2, 1.25, 1.5]) {
+    host.reset({ settings: { font_size: 14, zoom } });
+    const tall = codePitch() * (zoom ?? 1);
+    assert.ok(Math.abs(tall - Math.round(tall)) < 1e-9, `${zoom}: ${tall}`);
+  }
 });
