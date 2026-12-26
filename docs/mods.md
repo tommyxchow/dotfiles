@@ -154,7 +154,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   what it's for, what it's doing, what it finished last and its step, and is as tall as that takes or as the one beside it. Its character
   holds what the step takes (`TOOLS` in `shared/figure.js`, drawn in `tool-*.svg`; `characters.js` only moves it). Home has each agent once: `home-hq.js` draws the five steps as one line,
   with every session at the step its work is at and what it's doing under its name, HQ at its head, what's ready but not pushed under "To ship", and those with no known steps under "Other".
-  One whose question is on a card at the top only says it waits. `home-opened.js` is the card that opens from either. The card that opens on it, and every hover card about an agent,
+  One whose question is on a card at the top only says it waits. At the right end of the headline's row `home-numbers.js` has a few of today's numbers that no other part of Home says, each a word that opens its page; they go one by one before a word of the headline is cut. `home-opened.js` is the card that opens from either. The card that opens on it, and every hover card about an agent,
   holds only whole things: whole sentences of what it said last, the whole of the picture it saved, and no code. `home-looks.js` keeps the CI
   run an agent waits on for that card, and `look.mjs` asks GitHub for it only while the card is open. A press on the picture opens the one it
   was saved with, big (`opens` in `shared/saved-picture.js`).
