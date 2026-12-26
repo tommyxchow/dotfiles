@@ -1,1 +1,1 @@
-{"at":1798295185358,"step":"build","since":1798294402912,"done":["plan"],"waits":false,"says":"the comment that went twice is found and fixed, now running random rounds"}
+{"at":1798295591461,"step":"review","since":1798295591461,"done":["plan","build"],"waits":true,"says":"a fresh deep review and the tests that cover it"}
