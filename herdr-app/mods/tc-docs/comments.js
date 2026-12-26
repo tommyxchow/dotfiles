@@ -93,6 +93,7 @@ export class Comments {
       thread: this.listened("Reply"),
     };
     this.box = null;
+    this.stray = null; // The one that closed with no press here, as another page sent or added it, till the keyboard leaves its text box.
     this.focused = false;
     this.writing = false;
     this.over = null;
@@ -125,6 +126,9 @@ export class Comments {
       });
     input.on("change", (_e, cx) => {
       caretInSight(input, cx);
+      // A key that was on its way to it is yours all the same, so it's open again with that.
+      if (!this.box && this.stray?.input === input) this.box = this.stray.box;
+      this.stray = null;
       const text = input.value(),
         box = this.box;
       if (!box || input !== this.input || text === box.text) return;
@@ -149,6 +153,7 @@ export class Comments {
     // Going from one to the other, the one that's left can hear of it last.
     input.on("blur", (_e, cx) => {
       keeps.off(input);
+      if (this.stray?.input === input) this.stray = null;
       if (this.box && input !== this.input) return;
       this.focused = this.writing = false;
       this.keep();
@@ -234,6 +239,9 @@ export class Comments {
     }
     const next = own ?? (opens ? drafts.findLast((d) => !isOnAll(d.on) && !d.shut && !isBare(d)) : null); // One on the whole doc would take the bar's place, so it waits at the end.
     if (!next && !box) return false;
+    // Not one that was cancelled or removed there, which would come back with that key.
+    const isKept = Boolean(box) && commentsOn(doc).list.some((c) => c.id === box.id && c.text.includes(saysOf(box)));
+    this.stray = !next && isKept && this.focused ? { input: this.input, box } : null;
     this.box = next ? { ...next, key: doc.key, kept: true, had: next.text, saw: next.text, typed: 0 } : null;
     if (next) setWords(this.input, next.text);
     return true;
@@ -264,6 +272,7 @@ export class Comments {
   // The doc is going off the screen.
   leave() {
     this.shut();
+    this.stray = null;
     this.over = null;
     this.removed = [];
     this.seen = null;
@@ -276,6 +285,7 @@ export class Comments {
     this.writing = false;
     const kept = commentsOn(doc).drafts.some((d) => d.id === box.id);
     this.box = { key: doc.key, typed: 0, fresh: true, ...box, had: box.text, kept };
+    this.stray = null;
     // What it said as it was closed can be on its way, so that's what an older version of it gives way to.
     const { list, drafts } = commentsOn(doc),
       closed = drafts.find((d) => d.id === box.id && d.shut);
