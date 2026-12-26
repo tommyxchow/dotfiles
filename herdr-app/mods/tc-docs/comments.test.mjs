@@ -2423,6 +2423,7 @@ async function pair(body = PAIR) {
   const spot = (share, more = {}) => ({
     bounds: { x: 100, y: 200, width: wide(), height: 500 },
     local_position: { x: share * wide(), y: 50 },
+    position: { x: share * wide(), y: 50 },
     pressed_button: "left",
     click_count: 1,
     ...more,

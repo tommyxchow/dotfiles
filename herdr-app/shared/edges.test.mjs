@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod } from "../test/fake-host.mjs";
-const { DEFAULT_PANEL_WIDTH, edgePressed, edgeReleased, evenOut, onCard, sidebarStart, stripSays } =
+const { DEFAULT_PANEL_WIDTH, PAST, SHAKES, edgePressed, edgeReleased, evenOut, onCard, sidebarStart, stripSays } =
   await loadMod("../shared/edges.js");
 const { DEFAULT_SIDEBAR_WIDTH } = await loadMod("../shared/sidebar.js");
 const { GAP_PX } = await loadMod("../shared/gaps.js");
@@ -36,13 +36,6 @@ test("two panes go to a half each, side by side and one over the other", () => {
   const column = strips({ column: ["a", "b"], weights: [1, 3] }),
     line = column[1].box.y - 1 - GAP / 2;
   assert.deepEqual(rounded(evenOut({ x: 600, y: line }, column, room)), [["down", "a", 235]]);
-});
-
-test("only where Herdr takes a drag of the edge, so a double click on a word beside it picks the word", () => {
-  const row = strips({ row: ["a", "b"], weights: [3, 1] }),
-    edge = row[1].box.x - 1 - GAP / 2,
-    hit = (off) => evenOut({ x: edge + off, y: 500 }, row, room).length > 0;
-  assert.deepEqual([-4, -3, 0, 2, 3].map(hit), [false, true, true, true, false]);
 });
 
 test("a border's height in the sidebar or the side panel is no edge", () => {
@@ -102,8 +95,13 @@ test("four in a grid even out, and a bigger grid that can be split two ways is l
 
 // The window with Pane gaps on: the sidebar 480 wide, the side panel 830. `overlays` is what Herdr says is open over it.
 const row = { x: 480, y: 0, width: 1120, height: 46 };
-function open({ gaps = true, sidebar = {}, panel = {}, overlays = [] } = {}) {
+function open({ gaps = true, sidebar = {}, panel = {}, overlays = [], pages = [] } = {}) {
   host.reset({
+    panes: ["a", "b", "c"].map((pane) => ({
+      pane,
+      focused: pane === "a",
+      ...(pages.includes(pane) ? { mod: "tc-files" } : { terminal: `t-${pane}` }),
+    })),
     settings: { zoom: 1 },
     layoutOptions: { pane_gaps: gaps },
     exec: async (command, args) => {
@@ -133,10 +131,14 @@ const waits = [],
     return wait?.ms;
   };
 // A press and its release, with `tab`'s strips hearing it around the row of tabs.
-function press(at, { count = 2, to = at, tab = [], card = false, closes = false, width = row.width } = {}) {
-  if (count === 2) edgePressed({ button: "left", click_count: 1, position: at });
+function press(
+  at,
+  { count = 2, first = at, seen = count, to = at, tab = [], card = false, closes = false, width = row.width } = {},
+) {
+  if (count < 3) globalThis.tcEdges.presses.last = null; // Long after the one before.
+  if (count === 2) edgePressed({ button: "left", click_count: 1, position: first });
   if (closes) onCard();
-  edgePressed({ button: "left", click_count: count, position: at });
+  edgePressed({ button: "left", click_count: seen, position: at });
   if (card) onCard();
   const say = ({ id, box }) => stripSays(id, { click_count: count, bounds: box });
   tab.slice(0, 1).forEach(say);
@@ -155,9 +157,96 @@ test("the sidebar's edge and the side panel's go back to the width they start wi
   open();
   assert.deepEqual((await pressed({ x: 480, y: 500 }))[0], SIDEBAR);
   open();
-  assert.deepEqual(await pressed({ x: 755, y: 500 }), [PANEL], "758 with 8 between them, less the 3 it reaches");
+  assert.deepEqual(await pressed({ x: 754, y: 500 }), [PANEL], "the first px of the gap");
   open({ gaps: false });
   assert.deepEqual(await pressed({ x: 769, y: 500 }), [PANEL], "with no gaps it's flush with the window");
+});
+
+const GAPS = Array.from({ length: GAP }, (_, i) => i),
+  BEFORE = Array.from({ length: PAST }, (_, i) => i - PAST),
+  AFTER = Array.from({ length: PAST }, (_, i) => GAP + i);
+// Which px a double click counts at, from the first of an edge's gap on.
+async function hitsOf(spot, { tab = [], ...how }) {
+  const hits = [];
+  for (let off = -PAST - 6; off < GAP + PAST + 6; off++) {
+    open(how);
+    if ((await pressed(spot(off), { tab })).length) hits.push(off);
+  }
+  return hits;
+}
+
+test("a double click takes all of the gap at every edge, and a few px past it into the sidebar or a terminal", async () => {
+  const tab = strips(
+      { row: ["a", { column: ["b", "c"], weights: [1, 3] }], weights: [3, 1] },
+      { x: 480, y: 46, w: 1112, h: 946 },
+    ),
+    [, b, c] = tab,
+    sidebar = (off) => ({ x: row.x - GAP + off, y: 500 }),
+    panel = (off) => ({ x: row.x + row.width - 8 - 830 - GAP + off, y: 500 }),
+    beside = (off) => ({ x: b.box.x - 1 - GAP + off, y: 700 }),
+    over = (off) => ({ x: b.box.x + 100, y: c.box.y - 1 - GAP + off }),
+    alone = { tab, panel: { hidden: true } };
+  assert.equal(PAST, 6, "what a terminal keeps free around its words, and a strip over its buttons");
+  const all = [...BEFORE, ...GAPS, ...AFTER];
+  assert.deepEqual(await hitsOf(sidebar, {}), all);
+  assert.deepEqual(await hitsOf(beside, alone), all);
+  assert.deepEqual(await hitsOf(over, alone), all);
+  assert.deepEqual(await hitsOf(panel, {}), [...BEFORE, ...GAPS], "Files and Changes have their own double click");
+  // A file or a doc goes on up to its pane's end, where a double click picks a word.
+  assert.deepEqual(await hitsOf(sidebar, { pages: ["a"] }), [...BEFORE, ...GAPS]);
+  assert.deepEqual(await hitsOf(over, { ...alone, pages: ["b"] }), [...GAPS, ...AFTER]);
+  assert.deepEqual(await hitsOf(over, { ...alone, pages: ["c"] }), [...BEFORE, ...GAPS]);
+});
+
+test("with no gap it's as far past the edge's own line, which leaves a terminal's words alone", async () => {
+  const at = (off) => ({ x: row.x + off, y: 500 }),
+    line = Array.from({ length: 2 * PAST + 1 }, (_, i) => i - PAST - 1); // The line is the px before the pane.
+  assert.deepEqual(await hitsOf(at, { gaps: false }), line);
+  assert.deepEqual(await hitsOf(at, { sidebar: { size: { px: 48 } } }), line, "nor has a folded sidebar one");
+});
+
+test("a third press does nothing more, though Herdr calls it a second, and a right click is no first press", async () => {
+  const at = { x: 476, y: 500 },
+    moved = { x: 476, y: 505 };
+  open();
+  assert.equal((await pressed(moved, { first: at, seen: 1 })).length, 1);
+  edgePressed({ button: "left", click_count: 2, position: moved });
+  edgeReleased({ click_count: 2, position: moved, bounds: row }, cx);
+  while (waits.length) await step();
+  assert.equal(host.ran.length, 1);
+  open();
+  globalThis.tcEdges.presses.last = null;
+  edgePressed({ button: "right", click_count: 1, position: at });
+  edgePressed({ button: "left", click_count: 1, position: at });
+  edgeReleased({ click_count: 1, position: at, bounds: row }, cx);
+  while (waits.length) await step();
+  assert.equal(host.ran.length, 0);
+});
+
+test("where two edges meet, the one whose gap you're in goes before one you're only near", async () => {
+  const tab = strips({ column: ["a", "b"], weights: [1, 3] }, { x: 480, y: 46, w: 1112, h: 946 });
+  open({ panel: { hidden: true } });
+  const ran = await pressed({ x: 483, y: tab[1].box.y - 1 - GAP / 2 }, { tab });
+  assert.deepEqual(
+    ran.map(([name]) => name),
+    ["pane.resize"],
+  );
+});
+
+test("a hand that moves a little in a double click still makes one, and further is two clicks or a drag", async () => {
+  const at = { x: 476, y: 500 },
+    by = (n) => ({ x: at.x, y: at.y + n });
+  // Herdr counts the second as a first where the pointer moved that far.
+  const resets = async (how, from = at) => {
+    open();
+    return (await pressed(from, how)).length > 0;
+  };
+  assert.equal(await resets({ first: by(SHAKES), seen: 1 }), true);
+  assert.equal(await resets({ first: by(SHAKES + 1), seen: 1 }), false);
+  assert.equal(await resets({ to: by(SHAKES) }), true);
+  assert.equal(await resets({ to: by(SHAKES + 1) }), false);
+  const beside = { x: row.x + PAST + 3, y: 500 };
+  assert.equal(await resets({ first: { x: row.x + PAST - 1, y: 500 }, seen: 1 }, beside), true, "the first was on it");
 });
 
 test("a narrow window's sidebar leaves the terminal 80 columns, but keeps the pages' names while it can", () => {
@@ -185,7 +274,7 @@ test("in a window too narrow for both, their one edge puts the sidebar back and 
 
 test("the title bar's own stretch, and an edge that isn't there, do nothing and ask nothing", async () => {
   open();
-  assert.deepEqual(await pressed({ x: 480, y: 30 }), []);
+  assert.deepEqual(await pressed({ x: 476, y: 30 }), []);
   assert.deepEqual(await pressed({ x: 1000, y: 500 }), []);
   open({ panel: { hidden: true } });
   assert.deepEqual(await pressed({ x: 760, y: 500 }), []);
@@ -215,7 +304,7 @@ test("what's open over an edge keeps its double click: Herdr's dialogs and our c
   assert.deepEqual(await pressed({ x: 760, y: 500 }), [PANEL], "a notice's card elsewhere doesn't");
   open();
   assert.deepEqual(await pressed({ x: 760, y: 500 }, { closes: true }), [], "nor behind one the first click closed");
-  assert.deepEqual(await pressed({ x: 755, y: 500 }), [PANEL], "758 with 8 between them, less the 3 it reaches");
+  assert.deepEqual(await pressed({ x: 754, y: 500 }), [PANEL], "the first px of the gap");
   open();
   host.state.exec = async () => {
     throw new Error("no such program");

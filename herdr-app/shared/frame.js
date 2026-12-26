@@ -10,6 +10,7 @@ import { isDark, lookOf } from "./look.js";
 import { FRAME, ROUND } from "./folded.js";
 import { COVERS } from "./light-colors.js";
 import { floats, insideOf, panesAt } from "./sidebar.js";
+import { sidebarGrip } from "./sidebar-grip.js";
 import { apart } from "./gaps.js";
 import { at as part, box, down, solid } from "./shapes.js";
 import { brightLine, meets, shadeBeside, windowLight } from "./window-light.js";
@@ -27,7 +28,8 @@ export function sidePanel(t, { y, width, narrow }, el) {
       .overflow_hidden()
       .child(windowLight(t, { y }))
       .child(shadeBeside(t, y))
-      .child(el);
+      .child(el)
+      .children([sidebarGrip(width, 0, false)].filter(Boolean));
   const free = floats(narrow),
     edge = free ? FRAME : 0,
     over = free ? panesAt() : 0, // Level with the panes beside it. Over it are the page buttons, in the frame as the tabs are (tc-side/top.js).
@@ -82,5 +84,6 @@ export function sidePanel(t, { y, width, narrow }, el) {
       )
       // Over what's in it, where a list's fade would cut it.
       .when(free, (e) => e.child(slice(0, high, lookOf(t).panelLine, 1)))
+      .children([sidebarGrip(width, Math.max(0, over - y), free)].filter(Boolean))
   );
 }

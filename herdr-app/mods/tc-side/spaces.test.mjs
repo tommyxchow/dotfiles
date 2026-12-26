@@ -344,7 +344,7 @@ test("open, Spaces has a line under it where the dragged one lies, and folded aw
 });
 
 test("a double click on the line under Spaces gives it its rows' height again, and one held on to is still a drag", async () => {
-  const { draw, lay, most, cx } = await spacesPart({ spaces: 6, fit: { cap: 70 } }),
+  const { side, draw, lay, most, cx } = await spacesPart({ spaces: 6, fit: { cap: 70 } }),
     press = (click_count) =>
       find(draw(), "spaces-grip").handlers.on_mouse_down({ position: { x: 0, y: 500 }, click_count }, cx),
     letGo = () => find(draw(), "sheet-spaces-part").handlers.on_window_mouse_up({}, cx);
@@ -360,15 +360,16 @@ test("a double click on the line under Spaces gives it its rows' height again, a
   );
   letGo();
   assert.deepEqual(saved(), { cap: 100 });
+  side.gripped.last = null; // Long after.
   press(1);
   letGo();
   press(2);
   find(draw(), "sheet-spaces-part").handlers.on_window_mouse_move(
-    { position: { x: 0, y: 501 }, pressed_button: "left" },
+    { position: { x: 0, y: 506 }, pressed_button: "left" },
     cx,
   );
   letGo();
-  assert.deepEqual(saved(), { cap: null }, "though the hand moved a pixel");
+  assert.deepEqual(saved(), { cap: null }, "though the hand moved 6px");
   assert.ok(most() > 100, "up to its room again");
 });
 

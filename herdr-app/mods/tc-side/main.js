@@ -60,7 +60,7 @@ import {
 } from "./agents.js";
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare, docsShown } from "./home.js";
-import { REACH } from "./shared/edges.js";
+import { Presses, SHAKES } from "./shared/edges.js";
 import { CHANGED, changedDot, changesNow } from "./shared/changed.js";
 import { projectsIn } from "./projects.js";
 import { SHOWN as DOC_SHOWN } from "./shared/doc-tab.js";
@@ -157,7 +157,8 @@ const NAME_PAD = 8,
   NAME_GAP = 8;
 // From there to the meters, over what's between two of them, or its arrow looks like a part of the first.
 const METERS_APART = 12;
-// How far over the line under Spaces a press takes hold of it, which is the space its last row has under it.
+// How far over and under the line under Spaces a press takes hold of it, which is the space its last row has under it, and less than the next
+// heading has over it.
 const GRIP = 6;
 // How often it's checked whether a panel failed to draw, so the log of it is written soon and in one go.
 const ERRORS_MS = 2000;
@@ -213,6 +214,7 @@ export default class SheetSide extends View {
       };
     }
     this.split ??= options?.split ?? new Split(true);
+    this.gripped = new Presses(); // On the line under Spaces.
     this.told = options?.told ?? ((_cx) => {});
     this.drew = 0;
     // What the last draw had, for the next one to say what changed: none of it until there's been one.
@@ -773,8 +775,8 @@ export default class SheetSide extends View {
       .absolute()
       .left(0)
       .right(0)
-      .bottom(0)
-      .h(GRIP)
+      .bottom(-GRIP)
+      .h(2 * GRIP)
       .cursor_row_resize()
       .on_hover(this.motion.hovering(id))
       .on_mouse_down("left", (e, cx) => {
@@ -782,7 +784,7 @@ export default class SheetSide extends View {
         this.grabbed = {
           y: e.position.y,
           px: Math.min(this.split.spaces, this.split.spacesMost()),
-          twice: e.click_count === 2,
+          twice: this.gripped.count(e) === 2,
         };
       })
       .child(
@@ -791,7 +793,7 @@ export default class SheetSide extends View {
           .absolute()
           .left(lineInset())
           .right(lineInset())
-          .bottom(0)
+          .bottom(GRIP)
           .h(1)
           .bg(t.picked)
           .opacity(held || this.motion.has(id) ? 1 : 0),
@@ -801,7 +803,7 @@ export default class SheetSide extends View {
     if (!this.grabbed) return;
     if (e.pressed_button !== "left") return this.dropSpaces(cx);
     // A hand moves a little in a double click, and that's no drag yet.
-    if (this.grabbed.twice && Math.abs(e.position.y - this.grabbed.y) < REACH) return;
+    if (this.grabbed.twice && Math.abs(e.position.y - this.grabbed.y) <= SHAKES) return;
     this.grabbed.twice = false;
     this.split.drag(this.grabbed.px + (e.position.y - this.grabbed.y) / (settings().zoom ?? 1));
     this.told(cx);

@@ -73,6 +73,7 @@ const NOT_ALONE = {
   "Glide, Finishes, Shine, HandOver, Placing, RowViews, Slides, KeepTyping, OwnWords, lights, shaded, tipRoom, scrollAnchor, outAtEnd, Wait, Waits":
     "nothing to see",
   "TabStrip, TabDrag, Counted, Gists, ActivityLog, LogReader, ChatCopy, Thumbs": "keeps what the parts draw",
+  sidebarGrip: "an edge you drag, with nothing of its own to see",
   sidePanel: "behind the whole sidebar, and the sample of the light has a box like it",
   PageEdge: "the edge on the board, as a page's own view",
   PageRow: "the row over a page, drawn as the page's own",

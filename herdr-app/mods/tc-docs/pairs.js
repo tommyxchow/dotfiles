@@ -7,6 +7,7 @@
 
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
+import { Presses } from "./shared/edges.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, raised } from "./shared/look.js";
 import { literal } from "./shared/markdown.js";
@@ -65,6 +66,7 @@ export class Pairs {
     this.views = new RowViews();
     this.at = new Map(); // How much of the before shows, from 0 to 1, by its doc and file, so a save leaves it.
     this.bounds = new Map(); // Where each is on screen, for one that flies out of there.
+    this.presses = new Presses();
     this.drag = null;
     this.held = null; // The one whose line the last press took hold of.
   }
@@ -86,7 +88,7 @@ export class Pairs {
       x = on.left + (e.local_position.x * on.wide) / e.bounds.width,
       off = x - this.share(group) * wide,
       near = Math.min(Math.abs(off), Math.abs(x - handleAt(this.share(group) * wide, wide))) <= GRAB,
-      again = e.click_count === 2 && this.held === key;
+      again = this.presses.count(e) === 2 && this.held === key;
     this.held = near ? key : null;
     if (near && again) this.at.set(key, 0.5); // As a double click does on every edge that drags.
     else {

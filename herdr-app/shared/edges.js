@@ -6,18 +6,33 @@
 // Each strip over a pane says where it is at the second release (tc-pane), since Herdr tells no mod how a tab is split. What the
 // split is follows from those. `pane.resize` then moves each border by what it's off, as a drag would.
 
-import { layout, run, settings } from "herdr";
+import { layout, panes, run, settings } from "herdr";
 import { FRAME } from "./folded.js";
 import { GAP_PX, apart } from "./gaps.js";
 import { NEXT, windowTall } from "./motion.js";
-import { DEFAULT_SIDEBAR_WIDTH, OPENS_AT, SIDEBAR, findNode, namesRoom, resizeSidebar, rowStart } from "./sidebar.js";
+import {
+  DEFAULT_SIDEBAR_WIDTH,
+  OPENS_AT,
+  SIDEBAR,
+  expanded,
+  findNode,
+  namesRoom,
+  resizeSidebar,
+  rowStart,
+} from "./sidebar.js";
 import { onPc } from "./where.js";
 
 // As in Herdr's main layout.
 export const DEFAULT_PANEL_WIDTH = 368;
-// How far from an edge's middle Herdr takes a press for a drag of it (measured 2026-12-24). A wider one here would take the double
-// click that picks a word beside it.
-export const REACH = 3;
+// How far from an edge's middle Herdr takes a press for a drag of it (measured 2026-12-24).
+export const HERDRS_REACH = 3;
+// A double click takes all of the gap, and this much past it into the sidebar or a terminal. That's what a terminal keeps free around its
+// words and a strip over its buttons. A file or a doc goes on up to its pane's end, so there it's only the gap.
+export const PAST = 6;
+// How far a hand moves in a double click, from one press to the next and while it's down. Further is a drag.
+export const SHAKES = 6;
+// As long as Windows gives the second press.
+const TWICE_MS = 500;
 // Two sides that lie this close are one line.
 const SAME = 1.5;
 // Herdr works out a resize from the panes as last drawn, so the next border waits until this one's move has been.
@@ -26,7 +41,24 @@ const STATUS_MS = 2000;
 // Each pane has a line of this much around it, which its strip is inside of.
 const LINE = 1;
 
-const near = (at, edge) => at - edge >= -REACH && at - edge < REACH;
+const near = (at, edge, reach) => at - edge >= -reach && at - edge < reach;
+const moved = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// Which press of a double click one is. Herdr counts a second one only where the first was to within 2 to 4px, and a hand on a thin edge
+// is off by more.
+export class Presses {
+  // 1 for a first, 2 for a second, and more for the ones after.
+  count({ button = "left", position, click_count = 1 }) {
+    const { last } = this,
+      now = Date.now(),
+      again = last?.button === button && now - last.at < TWICE_MS && moved(position, last.position) <= SHAKES,
+      // Herdr can call the third press a second one, where it took the second for a first.
+      count = again ? Math.max(click_count, last.count + 1) : click_count;
+    this.first = count > 1 && last ? last.position : position;
+    this.last = { button, position, at: now, count };
+    return count;
+  }
+}
 
 // ---- which split an edge is of
 
@@ -52,7 +84,7 @@ const X = ["left", "right"],
 // The split whose edge is at `spot`, as its groups in order, or null. `along` is X for an edge between two panes side by side.
 // Where lines cross all the way through, the same picture can be a row of columns or a column of rows. Two by two both come to the
 // same, and with more it's left alone, since moving the wrong one's borders would mix up the tab.
-function splitAt(panes, spot, along) {
+function splitAt(panes, spot, along, reach) {
   if (panes.length < 2) return null;
   const across = along === X ? Y : X,
     groups = apartBy(panes, along),
@@ -66,13 +98,13 @@ function splitAt(panes, spot, along) {
     });
   if (others.length > 1) {
     if (groups.length > 2) return null;
-    return splitAt(inside(others, across, beside) ?? [], spot, along);
+    return splitAt(inside(others, across, beside) ?? [], spot, along, reach);
   }
   if (groups.length < 2) return null;
   const edge = groups.findIndex(
-    (group, i) => i > 0 && near(at, (side(groups[i - 1], ...along).to + side(group, ...along).from) / 2),
+    (group, i) => i > 0 && near(at, (side(groups[i - 1], ...along).to + side(group, ...along).from) / 2, reach),
   );
-  if (edge < 0) return splitAt(inside(groups, along, at) ?? [], spot, along);
+  if (edge < 0) return splitAt(inside(groups, along, at) ?? [], spot, along, reach);
   const unclear = groups.some((group, i) => i > 0 && apartBy([...groups[i - 1], ...group], across).length > 1);
   return groups.length > 2 && unclear ? null : groups;
 }
@@ -119,8 +151,8 @@ export function panesOf(strips, gap, bottom) {
   });
 }
 
-// The commands that even out the split whose edge is at `spot`.
-export function evenOut(spot, strips, { gap, bottom }) {
+// The commands that even out the split whose edge is within `reach` of `spot`.
+export function evenOut(spot, strips, { gap, bottom, reach = HERDRS_REACH }) {
   const panes = panesOf(strips, gap, bottom);
   // A border's height or width goes on past the panes, through the sidebar and the side panel.
   const over = [
@@ -132,7 +164,7 @@ export function evenOut(spot, strips, { gap, bottom }) {
   });
   if (!over) return [];
   for (const along of [X, Y]) {
-    const groups = splitAt(panes, spot, along);
+    const groups = splitAt(panes, spot, along, reach);
     if (groups) return evened(groups, along);
   }
   return [];
@@ -142,12 +174,16 @@ export function evenOut(spot, strips, { gap, bottom }) {
 
 // Shared by the panels, which each have a copy of this file but run in one engine.
 const heard = (globalThis.tcEdges ??= { at: null, strips: [], card: false });
+heard.presses ??= new Presses();
 
 // A press anywhere outside the row of tabs. A third in a row leaves the second's work alone.
-export function edgePressed({ button, click_count, position }) {
-  if (click_count > 2) return;
-  if (click_count === 1) heard.card = false;
-  heard.at = button === "left" && click_count === 2 && !heard.card ? position : null;
+export function edgePressed(e) {
+  const count = heard.presses.count(e);
+  heard.twice = count === 2;
+  if (count > 2) return;
+  if (count === 1) heard.card = false;
+  heard.at = e.button === "left" && count === 2 && !heard.card ? e.position : null;
+  heard.first = heard.presses.first;
   heard.strips = [];
 }
 // The same press, once what's under the pointer has it: a card of ours that lies over an edge. The first of two
@@ -157,8 +193,8 @@ export const onCard = () => {
   heard.at = null;
 };
 // A strip over a pane, at the release.
-export function stripSays(id, { click_count, bounds }) {
-  if (click_count === 2 && heard.at && bounds) heard.strips.push({ id, box: bounds });
+export function stripSays(id, { bounds }) {
+  if (heard.twice && heard.at && bounds) heard.strips.push({ id, box: bounds });
 }
 // And at each press outside it, for a tab that's dragged off the row (beside.js). It's one box a pane, whichever was said last.
 export const stripAt = (id, { bounds }) => {
@@ -173,14 +209,14 @@ export const stripsOf = (panes) => {
 };
 // The release itself, heard by the row of tabs, whose left end is the sidebar's edge. The strips hear it in the same moment.
 /** @param {import("gpui-kit").MouseButtonEvent} event */
-export function edgeReleased({ click_count, position, bounds }, cx) {
-  const { at, strips } = heard;
-  if (click_count !== 2 || !at || !bounds) return;
+export function edgeReleased({ position, bounds }, cx) {
+  const { at, first, strips, twice } = heard;
+  if (!twice || !at || !bounds) return;
   // The second press of the two can be a drag, which stays where it was let go.
-  if (Math.hypot(position.x - at.x, position.y - at.y) >= REACH) return;
+  if (moved(position, at) > SHAKES) return;
   const goesOn = () => heard.strips === strips; // Until the next press, which can be a drag.
   cx.timer.after(1, (cx) => {
-    const reset = resetAt(at, bounds, strips, goesOn);
+    const reset = resetAt([at, first], bounds, strips, goesOn);
     if (!reset) return;
     cx.spawn(async (cx) => {
       if (!(await isCovered()) && goesOn()) reset(cx);
@@ -215,28 +251,53 @@ export function sidebarStart(wide, panel) {
   return Math.floor(Math.max(OPENS_AT, Math.min(DEFAULT_SIDEBAR_WIDTH, Math.max(beside, Math.min(names, wide / 2)))));
 }
 
-// What puts the edge at `spot` back, or null where there's none.
-function resetAt(spot, row, strips, goesOn) {
-  if (spot.y < row.y + row.height) return null; // The row of tabs and the sidebar's top, where a double click is the title bar's.
+// A tab that isn't split can have no strip to say where its pane is, and then it's the one you're in.
+function inTerminal({ x, y }, boxes) {
+  const box = boxes.find(({ left, right, top, bottom }) => x >= left && x <= right && y >= top && y <= bottom);
+  return Boolean(panes().find((pane) => (boxes.length ? pane.pane === box?.id : pane.focused))?.terminal);
+}
+
+// What puts the edge at one of the two `spots` back, or null where there's none. One whose gap you're in comes before one you're only near.
+function resetAt(spots, row, strips, goesOn) {
+  // The row of tabs and the sidebar's top, where a double click is the title bar's.
+  const below = spots.filter(({ y }) => y >= row.y + row.height);
+  for (const past of [0, PAST])
+    for (const spot of below.length === spots.length ? below : []) {
+      const reset = backAt(spot, past, row, strips, goesOn);
+      if (reset) return reset;
+    }
+  return null;
+}
+function backAt(spot, past, row, strips, goesOn) {
   const root = layout(),
     zoom = settings().zoom ?? 1,
     gaps = apart(),
     gap = (gaps ? GAP_PX : 1) * zoom,
     margin = (id) => (gaps ? (findNode(root, id)?.size?.px ?? 0) * zoom : 0),
     sidebar = findNode(root, SIDEBAR.id),
-    panel = findNode(root, "panel");
+    panel = findNode(root, "panel"),
+    bottom = windowTall() * zoom - margin("work-bottom"),
+    reach = (gap) => Math.max(gap / 2 + past * zoom, HERDRS_REACH),
+    // The open sidebar ends in the gap. Folded it has none, since its strip is the frame itself (frame.js).
+    sidebarGap = expanded(sidebar?.size?.px) ? gap : zoom;
   const panelEdge =
       row.x + row.width - margin("sheet-right-margin") - (panel?.size?.px ?? DEFAULT_PANEL_WIDTH) * zoom - gap / 2,
     // In a window too narrow for both, the side panel takes all that's right of the sidebar, and they have one edge.
-    squeezed = panelEdge < row.x + REACH,
+    squeezed = panelEdge < row.x + gap / 2,
     panelBack = () => run("layout.resize", { id: "panel", px: DEFAULT_PANEL_WIDTH }),
     panelShows = panel && !panel.hidden;
-  if (sidebar && !sidebar.hidden && near(spot.x, row.x)) {
+  if (
+    past &&
+    spot.x >= row.x &&
+    ((panelShows && spot.x > panelEdge) || !inTerminal(spot, panesOf(strips, gap, bottom)))
+  )
+    return null;
+  if (sidebar && !sidebar.hidden && near(spot.x, row.x - sidebarGap / 2, reach(sidebarGap))) {
     const width = sidebarStart((row.x + row.width) / zoom, panelShows ? (panel.size?.px ?? DEFAULT_PANEL_WIDTH) : 0);
     return squeezed && panelShows && sidebar.size?.px === width ? panelBack : () => resizeSidebar(width);
   }
-  if (panelShows && !squeezed && near(spot.x, panelEdge)) return panelBack;
-  const moves = evenOut(spot, strips, { gap, bottom: windowTall() * zoom - margin("work-bottom") });
+  if (panelShows && !squeezed && near(spot.x, panelEdge, reach(gap))) return panelBack;
+  const moves = evenOut(spot, strips, { gap, bottom, reach: reach(gap) });
   const next = (cx) => {
     if (!moves.length || !goesOn()) return;
     const { px, ...move } = moves.shift();
