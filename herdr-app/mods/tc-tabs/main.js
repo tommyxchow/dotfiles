@@ -998,7 +998,7 @@ export default class Tabs extends View {
                   .bottom(0)
                   .w(rowWidth)
                   .h(FRAME)
-                  .child(shadeOver(t, { wide: rowWidth, from })),
+                  .child(shadeOver(t, { wide: rowWidth, from, margin: Boolean(sidebar?.hidden) })),
               ),
             )
             // Not with the sidebar gone: the margin at the window's side is as plain as that corner is by itself.

@@ -10,7 +10,7 @@ import { Popup } from "gpui-base";
 import { settings } from "herdr";
 import { FRAME, ROUND } from "./folded.js";
 import { isDark, mix } from "./look.js";
-import { down, tip } from "./shapes.js";
+import { at as part, box, down, solid, tip } from "./shapes.js";
 import { LIGHTS, TALL, WIDE, strengthAt } from "./light-colors.js";
 import { tell, told, wake } from "./tell.js";
 
@@ -63,13 +63,18 @@ export const onLight = (t) => mix(t.muted, t.foreground, 0.7);
 // frame's plain color. So that first corner has a piece of the light laid over it, and further right the light goes out over the last of the gap, as far
 // along as another gap can begin. A shade beside the pane, dark enough to hide that corner, was a black rim around it (Tommy, 12/25: "a black
 // border now surrounding it").
-export const shadeOver = (t, { wide, from }) =>
+// With the sidebar gone the window's own margin is beside that pane, as plain as those gaps, so the light goes out over the gap all along the row.
+export const shadeOver = (t, { wide, from, margin = false }) =>
   div()
     .relative()
     .w(wide)
     .h(FRAME)
     .overflow_hidden()
-    .child(svg("mods/tc-docs/light-ends.svg").absolute().top(0).left(-from).w(WIDE).h(FRAME).text_color(t.canvas));
+    .child(
+      margin
+        ? solid(box(0, 0, wide, FRAME, 0), down(part(t.canvas, 0), t.canvas))
+        : svg("mods/tc-docs/light-ends.svg").absolute().top(0).left(-from).w(WIDE).h(FRAME).text_color(t.canvas),
+    );
 // That piece, for a pane whose top left corner is at `x`, `y` in the window,
 // laid over the panes from a block that ends right over it.
 export function litCorner(t, { x, y }, stands = lightNow()) {
