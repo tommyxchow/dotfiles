@@ -30,8 +30,11 @@ const app = new URL("../", import.meta.url).href,
   copyOf = (url) => /[?&]copy=(\d+)/.exec(url ?? "")?.[1];
 registerHooks({
   resolve(specifier, context, next) {
-    const found = next(specifier, context),
-      copy = copyOf(context.parentURL);
+    const copy = copyOf(context.parentURL);
+    // The activity log's folder is listed at once, or this window's first seconds can be over before a slow disk has answered.
+    if (copy && specifier === "fs/promises" && context.parentURL.includes("/shared/where.js"))
+      return { url: new URL("./fake-modules/fs-at-once.mjs", import.meta.url).href, shortCircuit: true };
+    const found = next(specifier, context);
     if (!copy || copyOf(found.url) || !found.url.startsWith(app) || found.url.includes("/test/")) return found;
     return { ...found, url: `${found.url}${found.url.includes("?") ? "&" : "?"}copy=${copy}` };
   },
