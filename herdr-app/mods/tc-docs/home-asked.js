@@ -24,6 +24,7 @@ import { placeOf } from "./shared/projects.js";
 import { rowsIn } from "./shared/row-views.js";
 import { asksFor } from "./shared/stalls.js";
 import { staysShut } from "./shared/stays-shut.js";
+import { tipOn } from "./shared/tip.js";
 import {
   BUTTONS_GAP,
   GROUPS,
@@ -43,6 +44,7 @@ import {
   sinceOf,
   standsNow,
   stuckOf,
+  timesOf,
 } from "./asked-one.js";
 import { NEW, pressable, reaching, section, unreadDot } from "./home-parts.js";
 import { landedOf } from "./asked-landed.js";
@@ -241,6 +243,7 @@ export function openIn(groups) {
 }
 
 // What's open goes with what it was in: a group that has none to fold away any more, and a request that isn't in sight.
+const numberIn = (key) => Number.parseInt(key, 10); // Of "41 said" too, for your own words shown whole.
 function tidy(list, groups) {
   for (const { id, isOver } of groups) if (isOver) list.hand.drop(id);
   const seen = new Map(groups.flatMap(({ shown }) => shown.map((ask) => [ask.number, ask])));
@@ -261,6 +264,7 @@ const MARK = 14,
   PAD = 4, // Over and under a row, which makes it as tall as every other list's.
   HEAD = LINE + 2 * PAD,
   MARKED = { mark: true, inset: STAND, gap: WORDS - STAND - MARK }, // For its bars while it loads (home-skeleton.js).
+  APART_OPEN = 10, // Under an opened one, less the 2px the next opened one goes up, so two of them are two cards.
   APART = 16, // Between two groups, and
   DAYS = 6, // between two days of one, which are nearer to each other.
   // As wide as the longest time, so the names beside them end in one line too.
@@ -311,8 +315,9 @@ function drawn(whole, view, cx, rows = null) {
       : null;
   for (const id of [...list.hand.shuts.keys()]) if (!t.motion.folds.has(`asked-group-${id}`)) list.hand.closed(id);
   for (const number of [...list.whole])
-    if (!list.open.has(number) && !moves(`asked-${number}`)) list.whole.delete(number);
+    if (!list.open.has(numberIn(number)) && !moves(`asked-${numberIn(number)}`)) list.whole.delete(number);
   const hang = { left: REACH, width: at.main, right: REACH }, // So one keeps its background's sides as it folds away.
+    speaks = { left: WORDS - STAND, right: 0, width: at.main - WORDS }, // For who speaks, whose icon is in the column of the marks.
     words = at.main - WORDS,
     sessions = running(),
     groups = askedIn([...asks, ...unasked], by, at.rows.asked, list.hand).map((group) =>
@@ -330,17 +335,14 @@ function drawn(whole, view, cx, rows = null) {
   const factsOf = (ask) => {
     const now = standsNow(ask, view, sessions),
       { isYours, isAway, isNews, project, who, has } = now,
-      // What its heading doesn't say.
-      tail = [
-        isYours && !project && placeOf(null),
+      stood =
         (ask.stands === "not-doing" || ask.stands === "answered" || (OVER.has(ask.stands) && isNews)) &&
-          STANDS.get(ask.stands).says,
-        isAway && "Put away",
-      ].filter(Boolean),
+        STANDS.get(ask.stands).says,
+      // What its heading doesn't say.
+      tail = [isYours && !project && placeOf(null), stood, isAway && "Put away"].filter(Boolean),
       // At the edge too, right before since when.
       fits = has && words >= WHOM_AT,
       hasPx = fits ? Math.min(WHOM_MOST, namedPx(has, who)) : 0,
-      isWhole = fits && namedPx(has, who) <= WHOM_MOST,
       place = placeIn(ask, by.atWork, Date.now()),
       when = edgeOf(ask, place, isNews), // At the edge, as when a thing shipped is, till the arrow takes its place.
       last = Math.max(WHEN, textPx(when, TEXT)),
@@ -348,10 +350,11 @@ function drawn(whole, view, cx, rows = null) {
       own = isNews ? (words - ends - NEW - 8) / MEDIUM : words - ends;
     return {
       ...now,
+      isTurn: place === "waits",
       stands: place === "waits" ? "waiting" : place === "working" ? (stuckOf(view, ask.by) ?? "working") : null,
       tail,
+      stood,
       hasPx,
-      isWhole,
       when,
       last,
       own,
@@ -359,18 +362,22 @@ function drawn(whole, view, cx, rows = null) {
   };
   const row = (ask, t = whole) => {
     const facts = factsOf(ask),
-      { isYours, isNew, isNews, stands, tail, who, has, hasPx, when, last, own } = facts,
-      { id, gone, open, press, settles, inMenu, does, main, behind, under, todos, todoLines, inside } = oneOf(ask, {
-        cx,
-        t,
-        whole,
-        view,
-        words,
-        facts,
-        sessions,
-        known,
-        folds,
-      });
+      { isYours, isNew, isNews, stands, tail, stood, who, has, hasPx, when, last, own } = facts,
+      { id, gone, open, press, settles, inMenu, does, main, behind, over, under, todos, todoLines, inside } = oneOf(
+        ask,
+        {
+          cx,
+          t,
+          whole,
+          view,
+          words,
+          facts,
+          sessions,
+          known,
+          folds,
+          out: WORDS - STAND,
+        },
+      );
     // One you open still has a new one's room, so its lines stay as they are.
     const titled = wordLines(ask.title, LEAD, own, WHOLE),
       lines = [
@@ -394,7 +401,7 @@ function drawn(whole, view, cx, rows = null) {
         .whitespace_nowrap()
         .text_size(LEAD)
         .when(isNew, (e) => e.font_medium())
-        .text_color(gone ? t.dim : open && ask.more && !isYours ? t.muted : t.foreground)
+        .text_color(gone ? t.dim : t.foreground)
         .child(line),
     );
     const box = h_flex().py(PAD).items_start();
@@ -406,7 +413,7 @@ function drawn(whole, view, cx, rows = null) {
           // A little into the row over it, so your words have air and still stay where they were, and apart from the row under it.
           .mt(-PAD / 2)
           .pt(PAD * 1.5)
-          .mb(PAD),
+          .mb(APART_OPEN),
       )
       .child(
         v_flex()
@@ -451,9 +458,10 @@ function drawn(whole, view, cx, rows = null) {
                   .gap(8)
                   .items_center()
                   .text_color(t.dim)
-                  .children(tail)
+                  // Open, the line over what came of it says who and how it stands, so here that's left out.
+                  .children(open ? tail.filter((one) => one !== stood) : tail)
                   .children(
-                    hasPx
+                    hasPx && !open
                       ? [
                           h_flex()
                             .max_w(hasPx)
@@ -465,6 +473,8 @@ function drawn(whole, view, cx, rows = null) {
                   .children(isNew ? [unreadDot(t, id)] : isNews ? [div().id(`${id}-read`).w(NEW).flex_none()] : [])
                   .child(
                     h_flex()
+                      .id(`${id}-when`)
+                      .map(tipOn(t, `${id}-when`, timesOf(ask, view, facts), { within: id }))
                       .relative()
                       .w(last)
                       .h_full()
@@ -474,10 +484,11 @@ function drawn(whole, view, cx, rows = null) {
                   ),
               ),
           )
+          .children(isYours ? t.motion.folded(`${id}-who`, open, over, 0, speaks) : [])
           .children(todoLines())
-          .children(t.motion.folded(id, open, inside))
+          .children(t.motion.folded(id, open, inside, 0, speaks))
           .children(gone ? [behind()] : isYours && does.length ? [main()] : [])
-          .children(isYours ? t.motion.folded(`${id}-low`, open && !gone, under) : []),
+          .children(isYours ? t.motion.folded(`${id}-low`, open && !gone, under, 0, speaks) : []),
       );
     return gone ? t.motion.folded(`${id}-gone`, !ask.leaves, () => [el], 0, ask.leaves ? hang : null) : [el];
   };

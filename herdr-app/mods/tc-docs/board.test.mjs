@@ -8,6 +8,7 @@ import { homePage, later } from "../../test/home-pages.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
+const { day } = await loadMod("../shared/format.js");
 const { columnsIn, BoardStrip, GAP, LEAST, MOST } = await loadMod("tc-docs/board-strip.js");
 const { cardsIn, linkOf, namedIn, pictureIn } = await loadMod("tc-docs/board-source.js");
 
@@ -23,6 +24,7 @@ const want = (number, stands, ago = 2 * HOUR, more = {}) => ({
   links: [],
   asked: Date.now() - 9 * HOUR,
   at: Date.now() - ago,
+  went: Date.now() - ago,
   ...more,
 });
 const LOOKED = { "home.looked": JSON.stringify({ since: Date.now() - HOUR, at: Date.now() }) },
@@ -167,12 +169,12 @@ test("a card says what helps you pick the next one, and the rest once it's open"
     finish = waited(page);
   assert.match(shut, /^Ask 1/);
   assert.match(shut, /\d+:\d\d[ap]m$/, "the same time as the list has");
-  assert.doesNotMatch(shut, /Asked/);
+  assert.doesNotMatch(shut, /You\sasked/);
   page.click("asked-1");
-  assert.match(text(page.at("asked-1")), /Asked/);
+  assert.match(text(page.at("asked-1")), /You\sasked/);
   page.click("asked-1");
   finish();
-  assert.doesNotMatch(text(page.at("asked-1")), /Asked/);
+  assert.doesNotMatch(text(page.at("asked-1")), /You\sasked/);
 });
 
 test("what you do about one that needs you is in sight on its card, open or shut", async () => {
@@ -189,16 +191,29 @@ test("what you do about one that needs you is in sight on its card, open or shut
   assert.match(text(page.at("asked-1")), /Copy and open.*Not now/);
 });
 
+test("an open card says when over its two parts, and not in its corner as well", async () => {
+  const page = await mod([want(1, "live", 50 * HOUR), want(2, "needs-you", 50 * HOUR)]),
+    when = day(Date.now() - 50 * HOUR),
+    says = (id) => text(page.at(id)).replaceAll("\u00a0", " ");
+  for (const id of ["asked-1", "asked-2"]) {
+    assert.ok(says(id).endsWith(when), says(id));
+    page.click(id);
+    page.draw();
+    assert.ok(!says(id).endsWith(when), says(id));
+    assert.match(says(id), /You asked/);
+  }
+});
+
 test("an open card has your own words, as in the list", async () => {
   const said = "can the menu stop jumping?",
     page = await mod([
       want(1, "needs-you", HOUR, { said, links: ["https://example.com/plan"] }),
       want(2, "next", HOUR, { said }),
     ]);
-  assert.doesNotMatch(text(page.at("asked-1")) + text(page.at("asked-2")), /You said/);
+  assert.doesNotMatch(text(page.at("asked-1")) + text(page.at("asked-2")), /You\sasked/);
   for (const id of ["asked-1", "asked-2"]) page.click(id);
-  assert.match(text(page.at("asked-1")), /Open.*Not now.*You said .*can the menu stop jumping\?/, "no button moves");
-  assert.match(text(page.at("asked-2")), /You said .*can the menu stop jumping\?/);
+  assert.match(text(page.at("asked-1")), /Open.*Not now.*You\sasked .*can the menu stop jumping\?/, "no button moves");
+  assert.match(text(page.at("asked-2")), /You\sasked .*can the menu stop jumping\?/);
 });
 
 test("a card's link opens nothing the list wouldn't", async () => {

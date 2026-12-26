@@ -293,7 +293,7 @@ function requested(home, when) {
   const docs = `${home.replaceAll("\\", "/")}/docs`,
     ask = (n, stands, title, more = "", rest = {}) => ({
       id: `ask-${n}`,
-      at: (stands === "live" ? today : new Date(when.getTime() + n * 60_000)).toISOString(),
+      at: (stands === "live" || stands === "answered" ? today : new Date(when.getTime() + n * 60_000)).toISOString(),
       ask: stands,
       asked: new Date(when.getTime() - 3 * 3_600_000 + n * 60_000).toISOString(),
       title,
@@ -327,6 +327,7 @@ function requested(home, when) {
       "Let the shop send mail from its own address",
       "Paste the record in your domain's DNS settings. Then save it.",
       {
+        said: "can our mails come from the shop's own address? some customers think they're spam",
         by: "invoice-export",
         copy: "v=spf1 include:mail.example.com ~all",
         links: ["https://domains.example.com/dns"],
@@ -343,9 +344,26 @@ function requested(home, when) {
   ]);
   logged(home, [
     ask(7, "live", "Say when a parcel left on the order page", "The day and the time, under the parcel's number.", {
+      said: "people keep writing in to ask if their parcel left yet. can the order page just say it?",
       by: "parcel-dates",
-      links: [`${docs}/nav-flicker/before-after.png`],
+      links: [`${docs}/nav-flicker/before-after.png`, `${docs}/releases/guide.md`],
     }),
+    // A short question with a short answer, and one whose answer is longer than what shows at once.
+    ask(10, "answered", "Do we charge tax on gift cards?", "No. The tax comes when someone pays with the card.", {
+      said: "do we charge tax when someone buys a gift card? a customer says the shop down the road does",
+      by: "tax-rules",
+    }),
+    ask(
+      11,
+      "answered",
+      "How do other shops say when a parcel comes?",
+      "Pick one day people can plan on, not a range. Of the three shops I looked at, the bookshop does it best: it says the last day the parcel can come, and the hour once it has left. The bike shop shows a range of days, and most of its mail is people asking which day to be home. The garden shop says nothing in the cart, so people find out at the carrier. We already know the hour an order comes in and how long each carrier takes. So the cart can show one day, from the same place as the order page.",
+      {
+        said: "before we put a delivery date in the cart, how do other shops do it? do they say a day, or like a range?",
+        by: "delivery-date",
+        links: [`${docs}/delivery-date/plan.md`],
+      },
+    ),
     ask(8, "live", "Make the help pages open in the shop", "They open beside the cart, which stays as it was."),
     ask(9, "live", "The footer still says last year", "It takes the year from the clock."),
   ]);

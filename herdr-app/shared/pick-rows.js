@@ -11,6 +11,7 @@ import { ICON, TEXT, lookOf } from "./look.js";
 import { foldArrow, lights, swap } from "./motion.js";
 import { WORKING, changeSays, isFinal, workSays } from "./picked.js";
 import { tipOn } from "./tip.js";
+import { PICKED, SAID, yours, yoursPx } from "./two-parts.js";
 import { stateMark } from "./work-states.js";
 
 const CHECK = "mods/tc-docs/check.svg",
@@ -35,11 +36,8 @@ export function shownPick({ one, state, says, turns = false, began, isSent }, wh
     row: one.row,
     id: one.id,
     title: one.title,
-    words: one.says
-      ? capital(one.says)
-      : one.pick
-        ? `Picked ${shownLetter(one.pick)}`
-        : `\u201c${one.note.trim()}\u201d`,
+    did: one.says || one.pick ? PICKED : SAID,
+    words: one.says ? capital(one.says) : one.pick ? shownLetter(one.pick) : `\u201c${one.note.trim()}\u201d`,
     state,
     turns,
     says: workSays({ state, says, turns, began, isSent }, who),
@@ -118,7 +116,8 @@ export function pickRow(
   const name = `pick-${pick.row}`,
     saysPx = pick.says ? textPx(`\u00a0· ${pick.says}`, size) : 0,
     // Your pick has at least half, and what the work says gets the rest.
-    most = Math.max(room - textPx(pick.words, size), room / 2);
+    left = room - (pick.did ? yoursPx(pick.did, size) : 0), // An Inbox from before an update says no more than your words.
+    most = Math.max(left - textPx(pick.words, size), left / 2);
   const line = (words) => div().min_w(0).truncate().line_height(`${high}px`).text_size(size).child(words);
   return h_flex()
     .id(name)
@@ -179,6 +178,7 @@ export function pickRow(
           h_flex()
             .h(high)
             .mt(2)
+            .children(pick.did ? [yours(t, pick.did).text_size(size).line_height(`${high}px`)] : [])
             .child(
               line(pick.words)
                 .id(`${name}-words`)

@@ -162,6 +162,7 @@ export function requestsAs(view, name, cx) {
         { lead, quiet } = isOne ? namesOf(ask.by, address) : { lead: null, quiet: null };
       return {
         open,
+        toldWhen: true, // Open, the lines over its two parts say when.
         isNew,
         gone: ask.settled ? ask.says : null,
         draft: notes.wordsOf(ask), // Shut, it says that there's one.
@@ -196,7 +197,7 @@ export function requestsAs(view, name, cx) {
           whole: t,
           view,
           words,
-          facts: { ...factsOf(ask), isWhole: false }, // Who has it and in which project is said whole once it's open.
+          facts: { ...factsOf(ask), isTurn: card.waits },
           sessions,
           known,
           folds: () => () => {},
@@ -208,7 +209,7 @@ export function requestsAs(view, name, cx) {
         id: one.id,
         menu: one.inMenu,
         press: one.press,
-        inside: () => [...one.todoLines(), ...one.inside()],
+        inside: () => [...one.over(), ...one.todoLines(), ...one.inside()],
         main: () => (one.does.length ? one.main() : null),
         behind: one.behind,
         rest: card.state === "needs-you" ? one.under : null,

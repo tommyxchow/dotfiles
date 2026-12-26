@@ -10,6 +10,7 @@ import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { layout, settings, shared, window } from "herdr";
 import { Settled } from "./shared/asked-settled.js";
 import { ByHand, LastLook, areSame, asked } from "./home-asked.js";
+import { groupOf, placeIn } from "./asked-one.js";
 import { LIST, OTHER, askedAs, board, boardAt, choicesWith, keepAskedAs } from "./home-board.js";
 import { OtherBoard } from "./board-source.js";
 import { Board } from "./board-view.js";
@@ -476,6 +477,17 @@ export class HomePage {
     this.held.drop();
     this.board.leave();
     this.rest.here.clear();
+    cx.notify();
+  }
+
+  // Opens one of your requests where it stands, as a press on it does, and the group it's in with it.
+  openAsk(number, cx) {
+    const ask = this.log.asks.find((one) => one.number === number);
+    if (!ask) return;
+    const group = groupOf(placeIn(ask, null, Date.now()));
+    for (const id of group === "finished" ? [NEWS, group] : [group]) this.list.hand.open(id, { all: true });
+    this.looked.open(ask);
+    this.list.turn(number, true);
     cx.notify();
   }
 

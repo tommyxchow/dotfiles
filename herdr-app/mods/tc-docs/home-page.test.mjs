@@ -2827,6 +2827,9 @@ test("a group you opened to its end stays so, and a request that left the list i
   assert.deepEqual([titles(page), page.it.list.open.size], [[1], 0], "the group is still open, as you left it");
 });
 
+// What it says, with the space after a name as any other.
+const plain = (el) => text(el).replaceAll("\u00a0", " ");
+
 test("an unfolded request says a day again only when it's another one", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 24, 15, 0) });
   const yesterday = Date.now() - 24 * HOUR,
@@ -2842,10 +2845,9 @@ test("an unfolded request says a day again only when it's another one", async (t
       localStorage: opened("finished"),
     });
   for (const n of [1, 2, 3]) page.click(`asked-${n}`);
-  assert.match(text(page.at("asked-1")), /Asked yesterday at 3:00pm, live since 4:00pm$/);
-  // What the row has at its edge isn't said again.
-  assert.match(text(page.at("asked-2")), /^Ask 22:00pmAsked yesterday at 3:00pm$/);
-  assert.match(text(page.at("asked-3")), /^Ask 32:00pmAsked yesterday at 3:00pm$/);
+  assert.match(plain(page.at("asked-1")), /^Ask 14:00pmYou asked yesterday at 3:00pmLive since yesterday at 4:00pm/);
+  assert.match(plain(page.at("asked-2")), /^Ask 22:00pmYou asked yesterday at 3:00pmLive since 2:00pm/);
+  assert.match(plain(page.at("asked-3")), /^Ask 32:00pmYou asked yesterday at 3:00pmDone at 2:00pm/);
 });
 
 test("every request has its fact at the right edge, the one that helps where it stands", async (t) => {
@@ -2870,7 +2872,7 @@ test("every request has its fact at the right edge, the one that helps where it 
       return page;
     },
     page = await at(1490),
-    row = (n, on = page) => text(on.at(`asked-${n}`));
+    row = (n, on = page) => plain(on.at(`asked-${n}`));
   assert.match(row(1), /2:00pm$/, "since when it waits for you");
   assert.match(row(2), /^Ask 2Nav flicker1:00pm$/, "who has it, and since when");
   assert.match(row(3), /^Ask 310:00am$/, "when you asked, not when it was put in line");
@@ -2878,13 +2880,17 @@ test("every request has its fact at the right edge, the one that helps where it 
   assert.match(row(5), /^Ask 5After question 416:00am$/, "what it waits on first");
   assert.match(row(6), /^Ask 612:00pm$/);
   for (const n of [1, 2, 3, 4, 5, 6]) page.click(`asked-${n}`);
-  assert.match(row(2), /1:00pmAsked today at 6:00am$/, "open, it keeps its fact and says only what isn't there");
-  assert.match(row(3), /^Ask 310:00am(?!.*Asked)/);
-  assert.match(row(4), /^Ask 4Yesterday.*Asked yesterday at 3:00pm/, "the exact time of an older one");
+  assert.match(
+    row(2),
+    /^Ask 21:00pmYou asked at 6:00amNav flicker has been on it since 1:00pmNothing has come back yet\.$/,
+    "open, who has it is said over what came of it, and only there",
+  );
+  assert.match(row(3), /^Ask 310:00amYou asked at 10:00amNot startedNobody is on it yet\./);
+  assert.match(row(4), /^Ask 4Yesterday.*You asked yesterday at 3:00pm/, "the exact time of an older one");
   const narrow = await at(420);
   assert.match(row(2, narrow), /^Ask 21:00pm$/, "with little room its name waits for a press");
   narrow.click("asked-2");
-  assert.match(row(2, narrow), /with Nav flicker$/);
+  assert.match(row(2, narrow), /Nav flicker\s*has been on it since 1:00pm/);
 });
 
 test("a request's fact gives way where it has no room, and is said whole once it's unfolded", async () => {
@@ -2896,15 +2902,15 @@ test("a request's fact gives way where it has no room, and is said whole once it
   for (const width of [300, 360]) {
     const page = await mod({ ...shared(CLEAR, work()), asked: asks, width, height: 2100 });
     if (!page.at("asked-1")) page.click("asked-group-next");
-    assert.match(text(page.at("asked-1")), /^Let the ?sidebar ?remember\d/, "its title keeps its words whole");
+    assert.match(plain(page.at("asked-1")), /^Let the ?sidebar ?remember\d/, "its title keeps its words whole");
     page.click("asked-1");
-    assert.match(text(page.at("asked-1")), /after questions 41 and 42/i);
+    assert.match(plain(page.at("asked-1")), /after ?questions ?41 ?and 42/i);
   }
   const page = await mod({ ...shared(CLEAR, work()), asked: asks, height: 2100 });
   page.click("asked-2");
   assert.match(
-    text(page.at("asked-2")),
-    /with Sidebar keeps every folded section where it was/,
+    plain(page.at("asked-2")),
+    /Sidebar keeps every folded section where it was has been on it since/,
     "its name is cut at the edge",
   );
 });
@@ -2926,30 +2932,30 @@ test("a long answer shows its first sentences and the rest on a press", async ()
     finish = waited(page),
     closed = () =>
       assert.match(
-        text(page.at("asked-3")),
+        plain(page.at("asked-3")),
         /Sentence 2 says what changed on the page and why\.$/,
         "two lines while it's closed",
       );
   closed();
   page.click("asked-3");
-  assert.equal(text(page.at("asked-3")).match(/Sentence 3 /g).length, 1, "open, each line is there once");
+  assert.equal(plain(page.at("asked-3")).match(/Sentence 3 /g).length, 1, "open, each line is there once");
   page.click("asked-3-all");
   finish();
   page.click("asked-3");
-  assert.match(text(page.at("asked-3-fold")), /^Sentence 3 .*Sentence 12 /, "the rest of it fades with the row");
+  assert.match(plain(page.at("asked-3-fold")), /^Sentence 3 .*Sentence 12 /, "the rest of it fades with the row");
   finish();
   closed();
   page.click("asked-1");
-  assert.match(text(page.at("asked-1")), /Sentence 4 says what changed on the page and why\.Show all/);
+  assert.match(plain(page.at("asked-1")), /Sentence 4 says what changed on the page and why\.Show all/);
   page.click("asked-1-all");
-  assert.match(text(page.at("asked-1")), /Sentence 12 says what changed on the page and why\.Asked/);
+  assert.match(plain(page.at("asked-1")), /Sentence 12 says what changed on the page and why\.$/);
   page.click("asked-1");
-  assert.match(text(page.at("asked-1")), /Sentence 12 /, "it fades as it was");
+  assert.match(plain(page.at("asked-1")), /Sentence 12 /, "it fades as it was");
   finish();
   page.click("asked-1");
-  assert.match(text(page.at("asked-1")), /Show all/, "folded, it starts over");
+  assert.match(plain(page.at("asked-1")), /Show all/, "folded, it starts over");
   page.click("asked-2");
-  assert.match(text(page.at("asked-2")), /word…Show all/, "one sentence with no end is cut too");
+  assert.match(plain(page.at("asked-2")), /word…Show all/, "one sentence with no end is cut too");
 });
 
 test("a request unfolds where it is, with all that came of it, when, and a button for each place it can take you", async (t) => {
@@ -2987,7 +2993,7 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
         }),
       ],
     }),
-    row = (n) => text(page.at(`asked-${n}`));
+    row = (n) => plain(page.at(`asked-${n}`));
   page.docs.docs = [
     { ...written("a", "# Menu colours\n\nWords.\n", 0), path: "/docs/a.md" },
     written("long", "# How the sidebar keeps its folded sections\n\nWords.\n", 0),
@@ -2998,20 +3004,27 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
   for (const n of [1, 2, 3, 4, 5]) page.click(`asked-${n}`);
   assert.equal(host.ran.length, before, "a press takes you nowhere");
   assert.equal(page.at("new-asked-3"), null, "it's been read");
-  assert.match(row(1), /^Ask 1Nav1:00pmIt opens.*The end\.Asked today at 6:00amGo to session$/);
-  assert.equal(row(2), "Ask 26:00amNot needed");
+  assert.match(
+    row(1),
+    /^Ask 11:00pmYou asked at 6:00amNav has been on it since 1:00pmIt opens.*The end\.Go to session$/,
+  );
+  assert.equal(row(2), "Ask 26:00amYou asked at 6:00amNot startedNobody is on it yet.Not needed");
   assert.equal(
     row(3),
-    "Ask 3Live2:00pmAsked today at 6:00amMenu coloursdocs/bWhat changed",
+    "Ask 32:00pmYou asked at 6:00amLive since 2:00pmNothing was written down about it.Menu coloursdocs/bWhat changed",
     "each doc by its title, and the picture in sight",
   );
-  assert.equal(row(4), "Ask 4HQ6:00ama-film-of-it.mp4", "and none to HQ, which has no more to say");
+  assert.equal(
+    row(4),
+    "Ask 46:00amYou asked at 6:00amHQ is on it, last news at 2:00pmNothing has come back yet.a-film-of-it.mp4",
+    "and none to HQ, which has no more to say",
+  );
   assert.equal(page.at("asked-4-link-0").tip, "/clips/a-film-of-it.mp4\nOpens in its usual app");
   page.docs.width = 300;
-  assert.match(row(1), /Show allAsked/);
+  assert.match(row(1), /Show allGo to session/);
   assert.match(
     row(5),
-    /^Ask 52:00pmAsked today at 6:00amWith A session whose name is longHow the sidebar keeps its folded sections 1How the sidebar keeps its folded sections 2$/,
+    /^Ask 52:00pmYou asked at 6:00amA session whose name is long\s*has been on it since 2:00pmNothing has come back yet\.How the sidebar keeps its folded sections 1How the sidebar keeps its folded sections 2$/,
     "two lines where one has no room",
   );
   page.docs.width = 1490;
@@ -3045,27 +3058,63 @@ test("an unfolded request has your own words and when you said them, before what
       height: 2400,
       localStorage: opened("finished"),
     }),
-    row = (n) => text(page.at(`asked-${n}`));
+    row = (n) => plain(page.at(`asked-${n}`));
   const shut = row(1);
-  assert.doesNotMatch(shut, /You said|jumping/, "at rest it's the one line");
+  assert.doesNotMatch(shut, /You asked|jumping/, "at rest it's the one line");
   for (const n of [1, 2, 3, 4, 5, 6]) page.click(`asked-${n}`);
   assert.equal(
     row(1),
-    "Ask 12:00pmYou said yesterday at 3:00pmcan the menu stop jumping?it moves right as i press itIt stays where it is.",
-    "each time is there once",
+    "Ask 12:00pmYou asked yesterday at 3:00pmcan the menu stop jumping?it moves right as i press itLive since 2:00pmIt stays where it is.",
+    "each half says who and when over it",
   );
-  assert.match(row(2), /You said yesterday at 3:00pmjust thisLive since 4:00pm$/);
+  assert.match(
+    row(2),
+    /You asked yesterday at 3:00pmjust thisLive since yesterday at 4:00pmNothing was written down about it\.$/,
+  );
   assert.match(
     row(3),
-    /Pick a date\..*Open a\.test.*I've done it.*You said yesterday at 3:00pmcan the menu/,
+    /Pick a date\..*Open a\.test.*I've done it.*You asked yesterday at 3:00pmcan the menu/,
     "no button moves",
   );
-  assert.match(row(4), /…Done\.Show all$/, "one press shows all of both");
+  assert.match(row(4), /…Show allLive since 2:00pmDone\.$/, "each half goes on by itself");
   assert.doesNotMatch(row(4), /end/);
-  page.click("asked-4-all");
-  assert.match(row(4), /endDone\.$/);
-  assert.match(row(5), /It stays where it is\.Asked yesterday at 3:00pm$/, "and one without them is as it was");
+  page.click("asked-4-said-all");
+  assert.match(row(4), /endLive since 2:00pmDone\.$/);
+  assert.match(
+    row(5),
+    /You asked yesterday at 3:00pmLive since 2:00pmIt stays where it is\.$/,
+    "and one without them still says when",
+  );
   assert.match(row(6), /- thing 7- thing 8…Show all/, "a line that's cut is never joined to the next");
+});
+
+test("opened, what came back is the bright part and your words the quiet one, further apart than anything inside either", async () => {
+  const page = await mod({
+      ...shared(CLEAR, work()),
+      asked: [
+        want(1, "answered", HOUR, { said: "do we charge tax?", more: "No, we don't." }),
+        want(2, "answered", HOUR, { title: "Do we charge tax?", said: "do we charge tax", more: "No, we don't." }),
+        want(3, "working", HOUR, { said: "do we charge tax?" }),
+      ],
+      height: 2100,
+      localStorage: opened("finished"),
+    }),
+    colorOf = (n, words) =>
+      style(
+        findAll(
+          page.at(`asked-${n}`),
+          (one) => one.kind !== "text" && text(one) === words && style(one, "text_color"),
+        ).at(-1),
+        "text_color",
+      );
+  for (const n of [1, 2, 3]) page.click(`asked-${n}`);
+  assert.notEqual(colorOf(1, "No, we don't."), colorOf(3, "Nothing has come back yet."));
+  assert.match(plain(page.at("asked-1")), /You asked at .*do we charge tax\?Answered at .*No, we don't\.$/);
+  assert.match(
+    plain(page.at("asked-2")),
+    /You asked at \d+:\d\d[ap]mAnswered at/,
+    "words the title has aren't said twice",
+  );
 });
 
 // What the log's command was asked for, each answered with `code`.
@@ -3102,15 +3151,18 @@ test("a request that needs you always has something to press: its words to copy,
     finish = waited(page);
   page.cx.write_to_clipboard = (words) => copied.push(words);
   for (const n of [1, 2, 3]) page.click(`asked-${n}`);
-  assert.match(text(page.at("asked-1")), /Go to HQI've done itNot nowNot neededAdd a note$/);
+  assert.match(text(page.at("asked-1")), /Go to HQI've done itNot nowNot neededAdd a noteYou\sasked at .*$/);
   page.click("asked-1-session");
   assert.equal(windowOf(said().at(-1)), "t9");
-  assert.match(text(page.at("asked-2")), /Plain words\.No filler\..*CopyI've done itNot nowNot neededAdd a note$/);
+  assert.match(
+    text(page.at("asked-2")),
+    /Plain words\.No filler\..*CopyI've done itNot nowNot neededAdd a noteYou\sasked at .*$/,
+  );
   page.click("asked-2-start");
   assert.deepEqual(copied, ["Plain words.\nNo filler."]);
-  assert.match(text(page.at("asked-2")), /CopiedI've done itNot nowNot neededAdd a note$/);
+  assert.match(text(page.at("asked-2")), /CopiedI've done itNot nowNot neededAdd a noteYou\sasked at .*$/);
   finish();
-  assert.match(text(page.at("asked-2")), /CopyI've done itNot nowNot neededAdd a note$/);
+  assert.match(text(page.at("asked-2")), /CopyI've done itNot nowNot neededAdd a noteYou\sasked at .*$/);
   assert.equal(page.at("asked-3-session"), null);
   assert.ok(page.at("asked-3-start"));
 });
@@ -3139,7 +3191,7 @@ test("one press on Home copies the words and opens the page, with its steps in s
   assert.deepEqual([copied, opened], [["a.test"], ["https://claude.ai/settings"]]);
   assert.match(row(), /1\.Open Environments2\.Paste them3\.Press Savea\.test.*Copied/);
   t.mock.timers.enable({ apis: ["Date"], now: now + 5000 });
-  assert.match(row(), /I've done itCopied.*Not nowNot neededAdd a note$/);
+  assert.match(row(), /I've done itCopied.*Not nowNot neededAdd a noteYou\sasked at .*$/);
   page.click("asked-1-did");
   assert.match(
     row(),
@@ -3419,10 +3471,14 @@ test("what you wrote stays beside the request, line for line, and says while it 
   globalThis.tcWrote.copies.clear();
   page.click("asked-1");
   page.click("asked-2");
-  assert.equal(text(page.at("asked-1-wrote-0")), "You wroteOne\u00a0Three");
-  assert.equal(text(page.at("asked-1-wrote-1")), "You wrote this and didn't send itToo late");
-  assert.equal(text(page.at("asked-2-wrote-0")), "You wrote, and it hasn't gone yetNot before Monday");
-  assert.equal(text(page.at("asked-2-wrote-1")), "You wroteOne\u00a0Three", "beside what the log has");
+  assert.match(plain(page.at("asked-1-wrote-0")), /^You wrote (?:yesterday )?at \d+:\d\d[ap]mOne Three$/);
+  assert.equal(plain(page.at("asked-1-wrote-1")), "You wrote this and didn't send itToo late");
+  assert.equal(plain(page.at("asked-2-wrote-0")), "You wrote, and it hasn't gone yetNot before Monday");
+  assert.match(
+    plain(page.at("asked-2-wrote-1")),
+    /^You wrote (?:yesterday )?at \d+:\d\d[ap]mOne Three$/,
+    "beside what the log has",
+  );
 });
 
 test("a request you don't need says so at once with an Undo, and is saved only once that's over", async () => {
@@ -3492,7 +3548,7 @@ test("one you let go that a session brings back shows again, and an Undo leaves 
   await undoOver(page, finish);
   assert.equal(page.at("asked-1"), null);
   await undoOver(page, finish, 60_000); // Home was out of sight, and the log is as it was again.
-  assert.match(text(page.at("asked-1")), /^Ask 1\d+:\d\d[ap]mPick one/);
+  assert.match(text(page.at("asked-1")), /^Ask 1\d+:\d\d[ap]m(?:Needs you\ssince \d+:\d\d[ap]m)?Pick one/);
   assert.equal(page.it.list.settled.it.size, 0);
 
   page.click("asked-1");
@@ -3565,7 +3621,7 @@ test("one that couldn't be saved comes back and says so", async () => {
   await undoOver(page, finish);
   await looked(page, () => notes.length); // It looks in the log first.
   finish();
-  assert.match(text(page.at("asked-1")), /^Ask 1\d+:\d\d[ap]mPick one/);
+  assert.match(text(page.at("asked-1")), /^Ask 1\d+:\d\d[ap]m(?:Needs you\ssince \d+:\d\d[ap]m)?Pick one/);
   assert.deepEqual(
     notes.map(({ title, body }) => [title, body]),
     [["Couldn't take that off your requests", "Ask 1 is still there. Try again."]],
