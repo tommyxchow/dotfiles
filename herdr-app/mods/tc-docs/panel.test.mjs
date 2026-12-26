@@ -1033,6 +1033,27 @@ test("what a mark says never lies on a picture or a table, however far one reach
   assert.deepEqual([...said].sort(), ["Moved down", "New caption", "New picture"]);
 });
 
+test("a doc with a wide table opens as the first one a page shows, and goes by its own changes after another", async () => {
+  const wide = `| ${"A long name of a column | ".repeat(9)}\n| ${"--- | ".repeat(9)}\n| ${"Some words in it | ".repeat(9)}`,
+    doc = (title) =>
+      `# ${title}\n\nVerdict: good.\n\n${["One", "Two", "Three"].map((name) => `## ${name}\n\n${wide}`).join("\n\n")}\n`,
+    { docs, draw, cx } = await open({ "first.md": doc("First"), "next.md": doc("Next") });
+  docs.height = 900;
+  for (const name of ["first.md", "next.md"]) {
+    docs.show(key(name), cx);
+    let known = 0;
+    for (const width of [1400, 1600, 1920, 1200]) {
+      docs.width = width;
+      draw();
+      const its = docs.wides.get(docs.doc());
+      if (!its) continue;
+      known++;
+      assert.equal(its.tinted, docs.tinted, `${name} at ${width}`);
+    }
+    assert.ok(known, "whether a table reaches the list of sections was asked");
+  }
+});
+
 test("a doc opened from the list after a restart shows what stood there right away, and one with only bold in it nothing", async () => {
   const was = ["# Long", "Top.", "It costs $40 a month.", "It stays."].join("\n\n"),
     first = await reread("olds.md", was, was.replace("$40", "$65")),

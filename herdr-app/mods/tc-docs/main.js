@@ -8995,6 +8995,10 @@ export default class Docs extends View {
     const across = this.across(doc),
       { left, column, outlined } = across,
       zoom = settings().zoom ?? 1;
+    // Before anything that asks how wide a part is, as a table with its old column in it is wider (`outlineAway`).
+    this.tinted = this.tintedIn(doc);
+    this.was = this.tinted === NOTHING ? undefined : marks(doc).was;
+    this.asks = this.answers.shown(doc);
     this.drawnSection = this.section(doc);
     this.listAway = this.outlineAway(doc) ? doc.key : null;
     this.drawn = true;
@@ -9011,16 +9015,13 @@ export default class Docs extends View {
       this.listAt = across.list;
     } // It keeps its rows and its place on its way out.
     if (!put) this.unrolled = null; // Back, it's as it should be from the start.
-    this.tinted = this.tintedIn(doc);
     this.newIn = newSections(doc.blocks, (i) => this.isNew(i)); // Once a draw, not for every piece.
-    this.was = this.tinted === NOTHING ? undefined : marks(doc).was;
     this.marginLeft = left;
     // As the list comes or goes the text has another place, and what floats at its foot goes along. The list fades from there first.
     this.shift = this.motion.reshaped("text", left, outlined, `${doc.key}|${across.sections}`, outlined ? 0 : LEAVES);
     const { shift } = this;
     this.noteRoom = noteRoom(left);
     this.seen.watch(this.tinted, () => this.changesInView(doc), cx);
-    this.asks = this.answers.shown(doc);
     this.foldAnswers(doc, cx);
     this.comments.look(doc, this.tight()); // Asked once a draw, not for every piece.
     this.holdForReply(doc);
