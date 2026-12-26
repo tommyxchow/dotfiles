@@ -113,10 +113,11 @@ export function pressesOf(inbox, t, ask, owner) {
   ];
 }
 
-// The words are all there, each sentence on a line of its own, since this is what you opened it for.
-function body(inbox, t, ask, presses) {
+// The words are all there, each sentence on a line of its own, since this is what you opened it for. While it closes its buttons keep
+// their places and do nothing, or a double click would answer twice.
+function body(inbox, t, ask, presses, open) {
   const name = `request-${ask.number}`,
-    press = (does) => (cx) => inbox.pressed(t, cx, does);
+    press = (does) => (cx) => open && inbox.pressed(t, cx, does);
   // Where there's more to press, the session is in the quiet line under it, or it would wrap there by itself.
   const isApart = ({ id }, i) => i > 0 && id === "session",
     session = presses.find(isApart);
@@ -190,6 +191,9 @@ function body(inbox, t, ask, presses) {
       .child(inbox.noteBox(t, name, ask).mt(6))
   );
 }
+
+// What a request's steps open and close as (motion.js).
+export const foldOf = (number) => `request-${number}-open`;
 
 // `settled` is what you did with it, while its row still says so, `gone` one that was taken off and only
 // keeps its place, and `leaves` one on its way out. `check` is who checks one you did your part of, and `away` one you put away.
@@ -358,5 +362,9 @@ export function requestRow(
     .id(name)
     .flex_none()
     .child(inbox.apart(t, name, head, looks))
-    .children(inbox.unfolds(t, `${name}-open`, open, () => [body(inbox, t, ask, presses)]));
+    .children(
+      inbox.unfolds(t, foldOf(ask.number), open, () => [
+        body(inbox, t, ask, open ? presses : pressesOf(inbox, t, ask, owner), open),
+      ]),
+    );
 }

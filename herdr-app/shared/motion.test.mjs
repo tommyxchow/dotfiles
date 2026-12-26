@@ -54,6 +54,46 @@ test("what opens by itself starts slowly, where one you press starts at once, an
   assert.equal(fill.delay, room.duration);
 });
 
+test("what's new in such a list opens up, but not what it has from the start or what came while nobody saw it", () => {
+  const m = moving(),
+    draw = (...keys) => {
+      m.on();
+      m.motion.leaving(
+        "l",
+        keys.map((key) => ({ key })),
+        m.cx,
+        { comes: true },
+      );
+      return [...m.motion.folds.keys()];
+    };
+  Object.assign(m.motion, { seenAt: Date.now(), back: 0 });
+  assert.deepEqual(draw("a"), []);
+  assert.deepEqual(draw("b", "a"), ["l-b"]);
+  m.motion.back = Date.now();
+  assert.deepEqual(draw("c", "b", "a"), ["l-b"]);
+});
+
+test("one that goes on under another key takes its place at once, and only those a list says yes to open up", () => {
+  const m = moving(),
+    draw = (...keys) => {
+      m.on();
+      return m.motion
+        .leaving(
+          "l",
+          keys.map((key) => ({ key })),
+          m.cx,
+          { done: () => false, comes: ({ key }) => key !== "quiet", goesOn: (was, now) => now.key === `${was.key}2` },
+        )
+        .map(({ item, going }) => `${item.key}${going ? " goes" : ""}`);
+    };
+  Object.assign(m.motion, { seenAt: Date.now(), back: 0 });
+  draw("a", "b");
+  assert.deepEqual(draw("a2", "b", "quiet"), ["a2", "b", "quiet"]);
+  assert.equal(m.motion.folds.size, 0);
+  assert.deepEqual(draw("a2", "c", "quiet"), ["a2", "b goes", "c", "quiet"]);
+  assert.deepEqual([...m.motion.folds.keys()].sort(), ["l-b", "l-c"]);
+});
+
 test("a page comes in from its side with the one draw its press makes, in a box that stood there empty", () => {
   const motion = new Motion(),
     boxes = () =>

@@ -278,6 +278,7 @@ export default class SheetSide extends View {
       }
       if (persist)
         cx.timer.every(250, (cx) => {
+          if (window()?.visible) this.motion.seen(); // An Inbox at rest draws nothing, and would pass for one you were away from.
           if (hushed()) return;
           if (window()?.visible) {
             job("the Inbox's tick", () => {

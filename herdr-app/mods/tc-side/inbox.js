@@ -69,7 +69,7 @@ import {
 import { wordsBox } from "./shared/own-words.js";
 import { PEEK_MS } from "./rail.js";
 import { READS_FOLD, ReadsRow } from "./reads-row.js";
-import { requestKey, requestRow } from "./request-rows.js";
+import { foldOf, requestKey, requestRow } from "./request-rows.js";
 import { Picks } from "./picks.js";
 import { Checks } from "./did.js";
 import { openOut } from "./shared/outward.js";
@@ -98,6 +98,7 @@ import {
   only,
   projectIn,
   projectOf,
+  only as projectShown,
   showOnly,
   usualIn,
 } from "./shared/projects.js";
@@ -984,6 +985,7 @@ export class Inbox {
   openAsk({ group, ask }, cx) {
     this.sessions = this.agents(); // A row can be pressed before this has drawn.
     if (!isHere(this.projectOf({ ask }))) showOnly(null); // The switch kept it out of the list.
+    if (!this.folded()) this.turnsTo(group, ask, cx);
     this.answering.opened = idOf(group, ask);
     this.reveal = rowOf(group, ask);
     localStorage.setItem(FOLDED, "false");
@@ -998,13 +1000,30 @@ export class Inbox {
   }
   // Back to how it was before you pressed Change. Nothing had gone.
   keepAsItIs(group, ask, cx) {
+    const was = this.answering.opened;
     closeBoxes(namesOfAsked(ask));
     this.fromHome(cx); // What a box on Home just handed over is dropped as well, or it'd be back with the next look.
     if (!this.answering.since(group, ask)) this.takesNow(ask);
     this.answering.keepAsItIs(group, ask);
     this.answering.closeAgain();
+    if (was && this.answering.opened !== was) this.shuts(cx);
     this.asOf = null;
     this.changed(cx);
+  }
+
+  // Before `answering.opened` changes by a press: this one's choices open, and those of the one that was open shut as they do.
+  turnsTo(group, ask, cx) {
+    if (this.answering.opened === idOf(group, ask)) return;
+    this.opens(`choices-question-${nameOfAsk(group, ask)}`, this.drawnFolds, this.drawnRow, cx);
+  }
+  // `row` is that of the one that shuts, as the list knows it.
+  opens(name, shut, row, cx) {
+    this.opening = { name, shut, row, moves: this.moves };
+    if (shut) this.moves?.fold(shut, false, cx);
+    this.moves?.fold(name, true, cx);
+  }
+  shuts(cx) {
+    if (this.drawnFolds) this.moves?.fold(this.drawnFolds, false, cx);
   }
 
   // And what of it is only written down till another answer has gone, so all there is of it is in one place.
@@ -1562,17 +1581,31 @@ export class Inbox {
   }
 
   // Scrolls to the question just opened: to its end and then back to its start, so one taller than
-  // the list starts at its top.
+  // the list starts at its top. One whose choices wouldn't fit under it as they open has them at once, since the list has to scroll by all of them.
+  // The one that shuts over it does so at once too then, and where it would pull this one out over the list's top.
   scrollTo(cx, scroll = this.scroll) {
-    const find = (id) => this.laid.findIndex((row) => row.id === id),
+    const { laid, opening } = this,
+      find = (id) => laid.findIndex((row) => row.id === id),
       last = find(this.reveal?.last),
-      at = find(this.reveal?.last ? this.reveal.first : this.reveal);
-    this.reveal = null;
+      at = find(this.reveal?.last ? this.reveal.first : this.reveal),
+      starts = this.tall(laid.slice(0, at)),
+      ends = this.tall(laid.slice(0, at + 1)),
+      shutsOver = laid.slice(0, Math.max(0, at)).some(({ id }) => id === opening?.row);
+    this.reveal = this.opening = null;
     if (at < 0) return;
     if (last >= 0) scroll.scroll_to_item(last); // As much of a group as there's room for.
     else scroll.scroll_to_item(at);
     // A request runs after layout, and only the last one made before it.
     cx.timer.after(50, (cx) => {
+      if (opening?.moves) {
+        const { folds, sizes } = opening.moves,
+          room = scroll === this.scroll ? this.most().own - HEAD_PX : scroll.viewport_size().height,
+          goes = shutsOver ? (sizes.get(opening.shut) ?? 0) : 0,
+          top = scroll.offset().y,
+          fits = ends + (sizes.get(opening.name) ?? room) - goes - top <= room;
+        if (!fits) folds.delete(opening.name);
+        if (shutsOver && (!fits || starts - goes < top)) folds.delete(opening.shut);
+      }
       scroll.scroll_to_item(at);
       cx.notify();
     });
@@ -2186,6 +2219,7 @@ export class Inbox {
     this.sessions = this.agents();
     const list = all ? CARD_LIST : LIST,
       motion = motionOf(t);
+    this.moves = motion; // For a press, which moves what was drawn last.
     const answers = this.answers(),
       missed = [...this.missed(t), ...this.leftOvers(t)];
     this.top = missed; // The list has them over its fold, so they show while that's closed.
@@ -2245,9 +2279,20 @@ export class Inbox {
         if (rests) still.waits = true;
         return rests || still.of("inbox") ? Infinity : 0;
       },
+      isSame = this.shownOf === projectShown(),
       drawn = motion
-        ? motion.leaving(list, items, cx, { done: (item) => this.isSettled(item), held, seen: SEEN_IN_A_ROW })
+        ? motion.leaving(list, items, cx, {
+            done: (item) => this.isSettled(item),
+            held,
+            seen: SEEN_IN_A_ROW,
+            // What you press for is just there, like what's under a line you open and another project's.
+            comes: !loading() && isSame && (({ rests }) => !rests),
+            // HQ or its doc wrote it another way, and it stays where it is.
+            goesOn: (was, now) =>
+              Boolean(was.ask && now.ask) && this.answering.heir(was.ask, [{ asks: [now.ask] }]) === now.ask,
+          })
         : items.map((item) => ({ item, open: true, done: false }));
+    this.shownOf = projectShown();
     // With what still shows its check, so one that didn't go takes its own row back while the list holds still.
     still.drew(
       "inbox",
@@ -3211,8 +3256,9 @@ export class Inbox {
       answer = isKept ? { ...shown, pick: ask.again.pick, sent: 1, kept: true } : shown,
       can = this.own.opens(id, ask),
       open = can && answering.opened === id;
-    if (open) this.drawnOpen = id;
-    else if (this.drawnOpen === id) this.drawnOpen = null;
+    if (open)
+      Object.assign(this, { drawnOpen: id, drawnFolds: `choices-question-${name}`, drawnRow: rowOf(group, ask) });
+    else if (this.drawnOpen === id) this.drawnOpen = this.drawnFolds = this.drawnRow = null;
     const { first, rest } = titleLines(ask.title, room, (can ? ICON + GAP : 0) + (ask.path ? ICON + GAP : 0)),
       chosen = answer.pick ?? ask.options.find((o) => o.recommended)?.letter,
       option = ask.options.find((o) => o.letter === chosen);
@@ -3225,7 +3271,7 @@ export class Inbox {
     // Looked at again where it's on its way out, since it may have arrived meanwhile.
     const late = isHeld(group.to.address, answer.going && answering.shown(group, ask).going && answer.sent);
     if (open && sending && (pressed || !answer.going)) moves?.ready(folds);
-    else if (open) moves?.folds.delete(folds); // Opened again on its way, or it didn't go.
+    else if (open && !moves?.folds.get(folds)?.open) moves?.folds.delete(folds); // Opened again on its way, or it didn't go.
     else moves?.stays(folds); // Closed before it went.
     const owner = this.owner(ask.path, ask.who, ask.boardKey ? null : group.to.address);
     const task = owner.goal || this.titleOf(ask.path) || "";
@@ -3273,6 +3319,8 @@ export class Inbox {
       if (can) {
         answering.carded = this.asking = null;
         if (open && answering.stands(group, ask)) return this.keepAsItIs(group, ask, cx);
+        if (open) this.shuts(cx);
+        else this.turnsTo(group, ask, cx);
         answering.opened = open ? null : id;
         if (!open) this.changes(group, ask, cx);
         this.cards.reset();
@@ -3525,6 +3573,7 @@ export class Inbox {
   }
   writeIn(group, ask, cx) {
     const id = idOf(group, ask);
+    this.turnsTo(group, ask, cx);
     this.answering.opened = id;
     this.reveal = rowOf(group, ask);
     this.cardDone(cx);
@@ -3614,6 +3663,7 @@ export class Inbox {
         shutPicture();
         return;
       }
+      this.turnsTo(group, ask, cx);
       this.answering.opened = id;
       if (this.answering.carded) this.cardDone(cx);
       else this.cards.hide(cx);
@@ -4356,13 +4406,18 @@ export class Inbox {
 
   // ---- your requests that need you (request-rows.js)
   openRequest({ number }, cx) {
-    this.todo = this.todo === number ? null : number;
+    const was = this.todo,
+      shut = was && foldOf(was);
+    this.todo = was === number ? null : number;
+    if (this.todo) this.opens(foldOf(number), shut, was && `request ask-${was}`, cx);
+    else this.moves?.fold(shut, false, cx);
     this.cards.reset();
     this.notes.own.keep();
     if (this.todo) this.reveal = `request ask-${number}`;
     cx.notify();
   }
   settleRequest(ask, as, cx) {
+    if (this.todo) this.moves?.fold(foldOf(this.todo), false, cx);
     this.todo = null;
     this.settled.settle(ask, as, cx, (cx) => cx.notify(), this.notes);
     this.changed(cx);

@@ -3486,6 +3486,176 @@ test("what Docs was sending when it closed says so under its question here, unti
   assert.equal(answering.failure(group, ask), null);
 });
 
+test("a question's choices open from nothing, and those of the one that was open close as they do", async (t) => {
+  const { row, press, side } = await moving(t);
+  const tall = (nr) => style(row(`choices-question-${nr}-fold`), "h");
+  press("question-row-10");
+  row("inbox-list");
+  assert.equal(tall(10), 0);
+  side.inbox.motion?.folds.clear();
+  side.motion.folds.clear();
+  assert.ok(row("choice-10-a"));
+  press("question-row-9");
+  assert.ok(row("choice-10-a"), "it's still there to close");
+  assert.equal(tall(9), 0);
+  assert.equal(side.motion.folds.get("choices-question-10").open, false);
+});
+
+test("choices with no room under their question are there at once, so the list can scroll to them, and others open", async (t) => {
+  for (const [y, fits] of [
+    [-2000, false],
+    [2000, true],
+  ]) {
+    const { row, press, side, cx } = await moving(t),
+      { folds, sizes } = side.motion,
+      name = "choices-question-10";
+    row("inbox-list");
+    Object.assign(side.inbox.scroll, { offset: () => ({ x: 0, y }) });
+    press("question-row-10");
+    row("inbox-list");
+    sizes.set(name, 120);
+    assert.ok(folds.has(name));
+    const at = side.inbox.laid.findIndex(({ id }) => id === "question 10");
+    side.inbox.scroll.scrolledTo.length = 0;
+    for (const fn of cx.after.splice(0)) if (fn.ms <= 50) fn(cx);
+    assert.equal(folds.has(name), fits);
+    assert.ok(side.inbox.scroll.scrolledTo.includes(at));
+    t.mock.timers.reset();
+  }
+});
+
+test("one opened under another that shuts keeps its place in the list, where the shutting would push it out over the top", async (t) => {
+  for (const [y, shutsAtOnce] of [
+    [150, true],
+    [0, false],
+  ]) {
+    const { row, press, side, cx } = await moving(t),
+      { folds, sizes } = side.motion,
+      [over, name] = ["9", "10"].map((nr) => `choices-question-${nr}`);
+    press("question-row-9");
+    row("inbox-list");
+    folds.clear();
+    row("inbox-list");
+    cx.after.length = 0;
+    const { inbox } = side,
+      starts = () =>
+        inbox.tall(
+          inbox.laid.slice(
+            0,
+            inbox.laid.findIndex(({ id }) => id === "question 10"),
+          ),
+        );
+    sizes.set(over, 250).set(name, 20);
+    inbox.heights.set("question 9", 300);
+    inbox.most = () => ({ own: 2000 });
+    Object.assign(inbox.scroll, { offset: () => ({ x: 0, y: y && starts() - 100 }) });
+    press("question-row-10");
+    row("inbox-list");
+    assert.equal(folds.get(over)?.open, false);
+    for (const fn of cx.after.splice(0)) if (fn.ms <= 50) fn(cx);
+    assert.equal(folds.has(over), !shutsAtOnce);
+    assert.ok(folds.has(name), "and it opens either way");
+    t.mock.timers.reset();
+  }
+});
+
+test("Keep, the words under a question and a press on another page open and close it like a press on it", async (t) => {
+  const { row, press, side, cx } = await moving(t),
+    { inbox, motion } = side,
+    find = (nr) =>
+      inbox
+        .answers()
+        .groups.flatMap((group) => group.asks.map((ask) => [group, ask]))
+        .find(([, ask]) => ask.id === nr);
+  press("question-row-9");
+  row("inbox-list");
+  motion.folds.clear();
+  row("inbox-list");
+  inbox.writeIn(...find("10"), cx);
+  assert.deepEqual(
+    ["9", "10"].map((nr) => motion.folds.get(`choices-question-${nr}`)?.open),
+    [false, true],
+  );
+  motion.folds.clear();
+  row("inbox-list");
+  inbox.openAsk({ group: find("9")[0], ask: find("9")[1] }, cx);
+  assert.deepEqual(
+    ["9", "10"].map((nr) => motion.folds.get(`choices-question-${nr}`)?.open),
+    [true, false],
+  );
+  motion.folds.clear();
+  row("inbox-list");
+  inbox.answering.closeAgain = () => (inbox.answering.opened = null);
+  inbox.keepAsItIs(...find("9"), cx);
+  assert.equal(motion.folds.get("choices-question-9")?.open, false);
+});
+
+test("a request in the Inbox opens and closes like a question does, and shuts the one that was open", async (t) => {
+  const { foldOf } = await import("./request-rows.js");
+  const { row, side, cx } = await moving(t),
+    { inbox, motion } = side,
+    now = () => ["1", "2"].map((nr) => motion.folds.get(foldOf(nr))?.open);
+  row("inbox-list");
+  inbox.openRequest({ number: 1 }, cx);
+  assert.deepEqual(now(), [true, undefined]);
+  inbox.openRequest({ number: 2 }, cx);
+  assert.deepEqual(now(), [false, true]);
+  inbox.openRequest({ number: 2 }, cx);
+  assert.deepEqual(now(), [false, false]);
+  inbox.openRequest({ number: 1 }, cx);
+  inbox.settled.settle = () => {}; // Only how it closes, not what it saves.
+  inbox.settleRequest({ number: 1 }, { state: "done" }, cx);
+  assert.deepEqual(now(), [false, false], "and one you answer closes as it goes");
+});
+
+test("what a press brings into the Inbox doesn't wait to open up, and a question under a new key keeps its place", async (t) => {
+  const { row, side } = await moving(t),
+    { inbox, motion } = side,
+    leaving = motion.leaving.bind(motion);
+  let given = null;
+  motion.leaving = (name, items, cx, how) => {
+    if (name === "inbox") given ??= how;
+    return leaving(name, items, cx, how);
+  };
+  row("inbox-list");
+  given = null;
+  row("inbox-list");
+  assert.equal(given.comes({ rests: "aside" }), false);
+  assert.equal(given.comes({ rests: "pick" }), false);
+  assert.equal(given.comes({ key: "question 10" }), true);
+  given = null;
+  inbox.shownOf = "another project";
+  row("inbox-list");
+  assert.equal(given.comes, false);
+  const [ask] = inbox.answers().groups.flatMap(({ asks }) => asks);
+  assert.ok(given.goesOn({ ask }, { ask: { ...ask } }));
+  assert.ok(!given.goesOn({ ask }, { request: {} }));
+});
+
+test("a question that comes while you look opens up, and one that came while you were away is just there", async (t) => {
+  const { row, side, tick } = await moving(t),
+    { inbox, motion } = side,
+    whole = inbox.questions,
+    comes = () => {
+      inbox.questions = whole.filter(({ number }) => number !== "10");
+      motion.lists.clear();
+      row("inbox-list");
+      motion.folds.clear();
+      inbox.questions = whole;
+      assert.ok(row("question-row-10"));
+      return [...motion.folds.keys()].filter((id) => id.startsWith("inbox-question 10"));
+    };
+  assert.equal(comes().length, 0);
+  // Nothing of it is drawn all the while, as in an Inbox at rest: 2026-12-26, that passed for having been away.
+  for (let i = 0; i < 32; i++) {
+    t.mock.timers.tick(250);
+    tick();
+  }
+  assert.equal(comes().length, 1);
+  t.mock.timers.tick(10_000);
+  assert.equal(comes().length, 0);
+});
+
 test("the choices stay in the draw of the press on their Send, so there's something to close from", async (t) => {
   const {
     row,

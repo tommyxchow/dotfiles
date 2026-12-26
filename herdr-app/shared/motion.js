@@ -819,7 +819,7 @@ export class Motion {
   // `forget` where the list isn't drawn, or it would fold what left meanwhile.
   // One that `done` says was dealt with is kept for a moment to show its check. Any other goes at once, so it never looks
   // answered when it wasn't. `held` is how many ms longer nothing may move, like while a pointer is on its way to a row,
-  // or Infinity for until a later draw asks again; it's given the item. `all` holds one that wasn't dealt with too, as it was. One that
+  // or Infinity for until a later draw asks again; it's given the item. With `comes` one that's new opens up, or only those it says yes to. `all` holds one that wasn't dealt with too, as it was. One that
   // has been held past its moment is `waited`.
   leaving(
     name,
@@ -830,11 +830,30 @@ export class Motion {
       held = /** @returns {number} */ (_item) => 0,
       seen = SEEN,
       all = false,
+      comes = /** @type {boolean | ((item: any) => boolean)} */ (false),
+      goesOn = /** @returns {boolean} */ (_was, _item) => false,
     } = {},
   ) {
-    const { was, going } = this.lists.get(name) ?? { was: [], going: new Map() },
+    const had = this.lists.get(name),
+      { going } = had ?? { going: new Map() },
       here = new Set(items.map((item) => item.key)),
       now = Date.now();
+    let was = had?.was ?? [];
+    const known = new Set(was.map((item) => item.key)),
+      news = had ? items.filter(({ key }) => !known.has(key)) : [];
+    // One that `goesOn` as another, under a new key, takes its place at once.
+    const wentOn = new Map();
+    for (const old of news.length ? was : [])
+      if (!here.has(old.key) && !going.has(old.key) && !done(old)) {
+        const now = news.find((item) => goesOn(old, item));
+        if (now) wentOn.set(old, now);
+      }
+    was = was.filter((item) => !wentOn.has(item));
+    // One that's new opens up, so what's under it makes room. What came while nobody saw the list is just there.
+    if (comes && cx && !this.catchingUp(now))
+      for (const item of news)
+        if (![...wentOn.values()].includes(item) && (comes === true || comes(item)))
+          this.opensItself(`${name}-${item.key}`, cx);
     const look = (one, ms) => {
       one.until = now + ms;
       cx?.timer.after(ms, (cx) => this.asks("rows that go", cx));

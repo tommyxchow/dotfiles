@@ -611,7 +611,7 @@ async function requested(
 }
 
 test("a request's row does what Home's does: copies its words, opens its page, goes to its session, or to HQ", async () => {
-  const { at, says, click, copied, opened } = await requested(
+  const { at, says, click, copied, opened, later } = await requested(
     [
       { by: "hq", more: "Paste it in Settings. Then save.", copy: "Plain words." },
       { by: "hq", more: "Read it", links: ["https://a.test/b"] },
@@ -638,6 +638,8 @@ test("a request's row does what Home's does: copies its words, opens its page, g
   assert.ok(at("request-4-did"));
   assert.deepEqual(looseIn(at("request-4-inside")), []);
   click("request-5-row");
+  at("request-4-did");
+  later();
   assert.equal(at("request-4-did"), null, "one is open at a time");
   assert.match(text(at("request-5-start")), /Copy and open a\.test/);
   assert.match(says(1), /^Ask 1/);
@@ -817,16 +819,31 @@ test("a question that comes after the request about it doesn't ring again, and a
 });
 
 test("one settled on Home while its row is open here says so, and one that couldn't be saved is back", async () => {
-  const { side, at, says, click } = await requested([{ more: "Do it" }]);
+  const { side, at, fresh, click, later } = await requested([{ more: "Do it" }]);
   click("request-1-row");
   assert.ok(at("request-1-did"));
+  later();
   const { id } = press(side.inbox.asks[0], "dropped");
-  assert.match(says(1), /Not needed.*Undo/);
+  assert.match(fresh(1), /Not needed.*Undo/);
   assert.equal(at("request-1-did"), null);
   assert.equal(side.inbox.forHome().requests.length, 0);
   comesBack(id);
-  assert.doesNotMatch(says(1), /Not needed.*Undo/);
+  assert.doesNotMatch(fresh(1), /Not needed.*Undo/);
   assert.equal(side.inbox.forHome().requests.length, 1);
+});
+
+test("a double click on a request's button answers once, since what closes takes no press", async () => {
+  const { side, at, click } = await requested([{ more: "Do it" }]);
+  click("request-1-row");
+  const { settled } = side.inbox,
+    settle = settled.settle.bind(settled),
+    went = [];
+  settled.settle = (ask, as, ...rest) => (went.push(as), settle(ask, as, ...rest));
+  click("request-1-did");
+  assert.ok(at("request-1-did"), "it's still there as it fades");
+  click("request-1-did");
+  click("request-1-dropped");
+  assert.deepEqual(went, ["did"]);
 });
 
 // The press that started one was long enough ago for its button to have turned.
