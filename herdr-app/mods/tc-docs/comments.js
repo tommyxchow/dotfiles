@@ -13,7 +13,6 @@ import {
   BETWEEN,
   BUBBLE,
   CLOSE,
-  FILLED,
   LINE,
   PAD,
   PENCIL,
@@ -820,7 +819,7 @@ export class Comments {
             ),
           ),
       );
-    return commentRow(h_flex(), sent ? BUBBLE : FILLED, sent ? t.muted : t.foreground)
+    return commentRow(h_flex(), BUBBLE, sent ? t.muted : t.foreground)
       .id(`comment-card-${c.id}`)
       .rounded(box)
       .bg(over)
@@ -959,7 +958,7 @@ export class Comments {
         !filled && !floats,
         floats ? t.popover : t.background,
       ),
-      FILLED,
+      BUBBLE,
       t.foreground,
       1,
     )

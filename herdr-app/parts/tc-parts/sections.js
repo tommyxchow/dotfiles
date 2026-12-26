@@ -79,7 +79,7 @@ import {
 } from "./shared/buttons.js";
 import { CHANGED, changedDot, switchMark } from "./shared/changed.js";
 import { LETTER, SMALL_LETTER, letterBox } from "./shared/choice-letter.js";
-import { BUBBLE, FILLED, WORDS, commentBox, commentRow, removedWords } from "./shared/comments.js";
+import { BUBBLE, WORDS, commentBox, commentRow, removedWords } from "./shared/comments.js";
 import { answersStory, choiceRow } from "./shared/decided-view.js";
 import { bothButton, heldTip } from "./shared/deliver.js";
 import { dialog, ringed } from "./shared/dialog.js";
@@ -651,7 +651,7 @@ const FLOATS = {
     part("Comment", (t) => [
       [
         "One you wrote",
-        commentRow(h_flex(), FILLED, t.focus)
+        commentRow(h_flex(), BUBBLE, t.foreground)
           .w(340)
           .child(div().flex_1().min_w(0).text_color(t.foreground).child(pretty(SENTENCE))),
       ],
