@@ -14,7 +14,7 @@
 # macOS.
 
 input=$(cat)
-case "$input" in *rm*[\$\*]* | *'$${'* | *'$$('*) ;; *) exit 0 ;; esac
+case "$input" in *rm*[\$\*]* | *rm*..* | *rm*sh* | *sh*rm* | *'$${'* | *'$$('*) ;; *) exit 0 ;; esac
 command -v jq >/dev/null 2>&1 || exit 0
 here="${BASH_SOURCE[0]%/*}"
 found=$(jq -r -L "$here" -f "$here/rm-guard.jq" <<<"$input" 2>/dev/null | tr -d '\r') || exit 0
@@ -27,5 +27,19 @@ if [ "$found" = between ]; then
   echo 'Blocked, and nothing ran: Claude Code can'"'"'t read the `-c` script after this delete and would stop to ask, whatever the path. Run the delete in a command of its own, with the folder'"'"'s full path.' >&2
   exit 2
 fi
-echo "Blocked, and nothing ran: Claude Code would stop this delete at a permission prompt, since \`${found%%$'\n'*}\` could mean far more than you intend if a variable is empty. Write the folder's full path, or guard every variable in it, like \`\"\${DIR:?}/\${name:?}\"\` or \`\"\${DIR:?}\"/*\`." >&2
+case $'\n'"$found"$'\n' in *$'\n'body$'\n'*)
+  echo 'Blocked, and nothing ran: Claude Code can'"'"'t read a function or a `case` that runs a shell, deletes, and has a flag like the `-c` in `grep -c` or `git -c`, and would stop to ask. Run the delete outside it, or in a command of its own.' >&2
+  exit 2 ;;
+esac
+target=${found%%$'\n'*}
+case "$target" in
+  *\$*) ;;
+  *..*)
+    echo "Blocked, and nothing ran: Claude Code would stop this delete at a permission prompt, since it can't tell where the \`..\` in \`$target\` leads. Write the full path without it." >&2
+    exit 2 ;;
+  *)
+    echo "Blocked, and nothing ran: Claude Code would stop this delete at a permission prompt, since it can't tell which folder \`$target\` is in. Write the folder's full path in the delete, like \`rm -f C:/work/out/*\`." >&2
+    exit 2 ;;
+esac
+echo "Blocked, and nothing ran: Claude Code would stop this delete at a permission prompt, since \`$target\` could mean far more than you intend if a variable is empty. Write the folder's full path, or guard every variable in it, like \`\"\${DIR:?}/\${name:?}\"\` or \`\"\${DIR:?}\"/*\`." >&2
 exit 2
