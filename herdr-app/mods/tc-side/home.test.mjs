@@ -603,6 +603,9 @@ async function requested(
       later();
       inbox.settled.save(cx); // As the Inbox does every few seconds.
       await new Promise((done) => setTimeout(done, 5));
+      // "Not now" reads the log first, which a slow computer takes longer for.
+      const reads = () => host.state.shared["tc.asks.words"]?.pressed.some((one) => one.as === "later" && one.saving);
+      for (let i = 0; i < 200 && reads(); i++) await new Promise((done) => setTimeout(done, 5));
     },
   };
 }
@@ -1253,17 +1256,19 @@ test("words kept for a question go with no button in the Inbox that doesn't show
   );
 });
 
-test("a key right after Enter, or after a press, leaves no second copy of what went", async () => {
+test("a key right after Enter, or after a press, goes nowhere, and least of all brings back what went", async () => {
   for (const by of ["enter", "did"]) {
     const its = await saved();
     its.open();
     its.type(WORDS);
+    const box = its.box();
     if (by === "enter") its.enter();
     else its.click("request-1-did");
-    its.type(`${its.box().value()}x`);
+    box.set_value(`${box.value()}x`);
+    box.listeners.change({}, its.cx);
     its.draw();
     await its.goesOn(60_000);
-    assert.deepEqual([its.said(), its.drafts()], [1, { 1: "x" }], by);
+    assert.deepEqual([its.said(), its.drafts()], [1, {}], by);
   }
 });
 
@@ -1350,10 +1355,17 @@ async function saved(ends = () => null) {
     hc: async (args) => (sent.push(args[2]), { code: 0, stdout: "", stderr: "" }),
     notify: ({ title, body }) => (notes.push(title), bodies.push(body)),
     saves: async (args) => {
-      const { written = true, code = 0, hangs = false, isReal = false } = ends ? (ends(n++) ?? {}) : { isReal: true },
+      const {
+          written = true,
+          code = 0,
+          hangs = false,
+          isReal = false,
+          rejects = false,
+        } = ends ? (ends(n++) ?? {}) : { isReal: true },
         ended = written && isReal ? activity(its.home, args.slice(1)).code : 0;
       if (written && !isReal) its.writes(args);
       if (hangs) await new Promise(() => {});
+      if (rejects) throw new Error("it took too long");
       return ended || code;
     },
   });
@@ -1445,7 +1457,12 @@ test("in any order of presses, Undos and changes, words go only with a press tha
       { side, cx } = its,
       { inbox } = side,
       { notes } = inbox,
-      home = new notes.constructor({ send() {}, left() {}, redraw() {}, keeps: { on() {}, off() {} } }),
+      home = new notes.constructor({
+        send() {},
+        left() {},
+        redraw() {},
+        keeps: { on() {}, off() {}, ends() {}, forget() {} },
+      }),
       steps = [],
       typed = [],
       shown = new Map(); // The press each word went with last, or null once that was taken back.
@@ -1648,6 +1665,104 @@ test("an Undo that comes as it's being saved says it's too late, and changes not
   keepDraft(1, "and more");
   its.side.inbox.settleRequest(its.side.inbox.asks[0], "dropped", its.cx);
   assert.deepEqual([its.drafts(), its.out().map(({ as }) => as)], [{ 1: "and more" }, ["did"]]);
+});
+
+test("an Undo pressed as its row was already saved and gone says it's too late, and says so to whoever drew it", async () => {
+  const its = await saved();
+  its.click("request-1-row");
+  its.click("request-1-dropped");
+  const { settled } = its.side.inbox,
+    ask = its.side.inbox.every[0];
+  assert.equal(settled.undo(ask, its.cx), true, "one that could be");
+  its.click("request-1-row");
+  its.click("request-1-dropped");
+  await its.over();
+  settled.it.clear(); // Its row is gone from the list, and still on screen.
+  assert.equal(settled.undo(ask, its.cx), false);
+  assert.deepEqual(its.notes, ["Too late to undo"]);
+});
+
+test("a save that never answers is tried until it's certain, however often, holds up no other, and says so once", async () => {
+  const its = await saved((n) => (its.isOn ? null : { written: false, rejects: true }));
+  its.open();
+  its.type(WORDS);
+  its.click("request-1-did");
+  await its.goesOn(150_000);
+  assert.deepEqual([its.notes, its.drafts()], [["Still saving that you did it"], {}], "one of those can get there yet");
+  assert.equal(its.out().length, 1);
+  assert.ok(its.calls.length >= 3);
+  its.writes(["", "ask", "1", "working", "--did", `--press=${its.out()[0].id}`, `--note=${WORDS}`]); // As one does, late.
+  its.isOn = true;
+  await its.goesOn(400_000);
+  assert.deepEqual([its.said(), its.drafts(), its.out(), its.notes.length], [1, {}, [], 1]);
+});
+
+test("a request put off right before Herdr closed is back the morning after you pressed, not the one after it opened", async () => {
+  const its = await saved(),
+    at = new Date(Date.now());
+  at.setHours(28, 59, 57, 0); // The day begins at 5.
+  goOn(at.getTime() - Date.now());
+  its.click("request-1-row");
+  its.click("request-1-later");
+  its.startsAgain(true);
+  goOn(3600_000);
+  await its.goesOn(30_000);
+  assert.deepEqual([its.out(), isPutAway(its.side.inbox.every[0])], [[], false]);
+});
+
+test("a save the log took, whose answer was a no, isn't given back while another program has the log open", async () => {
+  const its = await saved(() => ({ code: 1 }));
+  its.open();
+  its.type(WORDS);
+  its.click("request-1-did");
+  const { readTextFile } = host.state;
+  host.state.readTextFile = async () => {
+    throw new Error("another program has it open");
+  };
+  await its.over();
+  await its.settle();
+  assert.deepEqual([its.notes, its.drafts(), its.out().length], [[], {}, 1]);
+  host.state.readTextFile = readTextFile;
+  await its.goesOn(150_000);
+  assert.deepEqual([its.said(), its.notes, its.drafts(), its.out()], [1, [], {}, []]);
+});
+
+test("one pressed again after its Undo stays for its own seven seconds, whatever the first press had set going", async () => {
+  const its = await saved(),
+    { settled } = its.side.inbox,
+    [ask] = its.side.inbox.every,
+    timers = [],
+    folded = [],
+    cx = { ...its.cx, timer: { after: (ms, go) => timers.push([Date.now() + ms, go]) } },
+    goesTo = (ms) => {
+      goOn(ms);
+      for (const one of timers.splice(0)) one[0] <= Date.now() ? one[1](cx) : timers.push(one);
+    },
+    presses = (as) => settled.settle(ask, as, cx, () => folded.push(as));
+  presses("did");
+  goesTo(4000);
+  settled.undo(ask, cx);
+  presses("dropped");
+  goesTo(4000);
+  assert.deepEqual(folded, []);
+  goesTo(3000);
+  assert.deepEqual(folded, ["dropped"]);
+});
+
+test("a clock that was set back leaves no Undo there for hours, and no save under way for good", async () => {
+  const its = await saved((n) => (n ? null : { hangs: true, written: false })),
+    row = () => (its.draw(), its.fresh(1));
+  its.click("request-1-row");
+  its.click("request-1-did");
+  assert.match(row(), /Undo/);
+  goOn(-3600_000);
+  assert.doesNotMatch(row() ?? "", /Undo/);
+  await its.over();
+  assert.ok(its.out()[0].saving, "its save hangs");
+  goOn(-3600_000);
+  its.side.inbox.settled.save(its.cx);
+  await its.settle();
+  assert.deepEqual([its.calls.length, its.out()], [2, []], "so it's done again");
 });
 
 test("nobody is asked to check a request while you can still take back that it's done", async () => {
@@ -3122,17 +3237,16 @@ test("nobody is told that you did your part before the sidebar has read the log 
   assert.deepEqual(sent, []);
 });
 
-test("an Undo pressed right before an update is heeded by the next copy, though the log can't have it yet", async (t) => {
+test("a session hears that you did your part only once nothing you pressed since can change that, also through an update", async (t) => {
   const asks = [
     { ask: "working", by: "nav", more: "You did your part", did: true, copy: "x", title: "Allow the sites" },
   ];
-  for (const isUndone of [true, false]) {
-    const sent = [],
+  for (const isPressed of [true, false]) {
+    const sent = [];
+    if (isPressed) press({ number: 1, title: "Allow the sites", by: "nav", at: 1, stands: "working" }, "done");
+    const words = isPressed ? { "tc.asks.words": host.state.shared["tc.asks.words"] } : {},
       { side, cx } = await startedOver(t, "update", asks, {
-        pressed: (ask) => {
-          const did = { ask, as: "did", until: Date.now() + 5000, undoes: null, sent: {} };
-          return [did, ...(isUndone ? [{ ...did, as: null, undoes: did }] : [])];
-        },
+        shared: words,
         hc: async (args) => (sent.push(...args.filter((one) => one === "send")), { code: 0, stdout: "", stderr: "" }),
         readTextFile: async (path) => readFileSync(path, "utf8"),
       }),
@@ -3140,7 +3254,7 @@ test("an Undo pressed right before an update is heeded by the next copy, though 
     await until(() => inbox.knows);
     inbox.lookAtPicks(cx);
     await new Promise((done) => setTimeout(done, 20));
-    assert.deepEqual(sent, isUndone ? [] : ["send"]);
+    assert.deepEqual(sent, isPressed ? [] : ["send"]);
   }
 });
 

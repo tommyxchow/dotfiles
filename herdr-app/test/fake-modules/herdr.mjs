@@ -65,6 +65,7 @@ export const host = {
     globalThis.tcLists.lender = keeper;
     globalThis.tcKept?.facts.clear(); // What tell.js hasn't put in shared state yet.
     globalThis.tcTold?.by.delete("tc.docs.open"); // Nor what a page was asked last (pages.js).
+    globalThis[Symbol.for("tc.boxes")]?.clear(); // Nor a box the test before was typing in (one-box.js).
     globalThis.localStorage = storage(state.localStorage);
   },
 };

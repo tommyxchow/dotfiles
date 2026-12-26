@@ -5,6 +5,10 @@
 // What's sent has to be what's on screen. So the box has either what is kept, or words typed since, and those count as
 // the answer from the first key (`draft` in answering.js), and are kept before anything else is done with it.
 //
+// A box and its words are one thing. Whatever sends or drops them takes them out and closes the box in that same step (`close`, by one-box.js),
+// before anything waits or draws. Herdr gives a key to whatever had the keyboard as the window was last drawn, so one can still come for the old
+// box after that: it's another box by then, and what comes for the old one is heard by nobody.
+//
 // `answering` keeps the answers: the sidebar's own (tc-side/answering.js), or Docs' go-between, which hands them to that
 // (tc-docs/home-words.js). What's typed along with a request's buttons is kept by shared/request-words.js.
 
@@ -13,6 +17,7 @@ import { Textarea, TextareaState, h_flex } from "gpui-base";
 import { caretInSight, setWords } from "./caret-in-sight.js";
 import { typedOver } from "./doc-answers.js";
 import { ICON, TEXT, lookOf } from "./look.js";
+import { joinBoxes } from "./one-box.js";
 
 const ROWS = 8;
 // Every mod draws again when shared state changes, so words are kept once the typing rests, as in a doc.
@@ -23,11 +28,11 @@ export const opens = (ask) => ask.options.length > 0 || !ask.path;
 export class OwnWords {
   // `groups` gives what's asked now, `send` sends the question with this id, `where` is what a reload has to know to bring
   // the box back, and `left` is told once the box gives up the keyboard for something else. `keeps` is the mod's own (keep-typing.js),
-  // `idOf(group, ask)` names a question, `briefly(ask)` is it as a reload finds it by, `canOpen` whether one has a box at all, and
+  // `idOf(group, ask)` names a question, `namesOf(ask)` is what every panel knows it by (one-box.js), `briefly(ask)` is it as a reload finds it by, `canOpen` whether one has a box at all, and
   // `redraw(cx)` draws what the box is in.
   constructor(
     answering,
-    { groups, send, where, left, keeps, idOf, briefly, canOpen = opens, redraw = (cx) => cx.notify() },
+    { groups, send, where, left, keeps, idOf, namesOf, briefly, canOpen = opens, redraw = (cx) => cx.notify() },
   ) {
     this.answering = answering;
     this.groups = groups;
@@ -36,6 +41,7 @@ export class OwnWords {
     this.gaveUp = left;
     this.keeps = keeps;
     this.idOf = idOf;
+    this.namesOf = namesOf;
     this.briefly = briefly;
     this.canOpen = canOpen;
     this.redraw = redraw;
@@ -46,15 +52,57 @@ export class OwnWords {
     this.focused = false;
     this.words = this.before = ""; // What it had after the last change, and before it.
     this.had = ""; // What was last kept of it, or taken from there.
-    this.input = TextareaState.new({ value: "" });
-    this.input.set_auto_grow(1, ROWS);
-    this.input.on("change", (_e, cx) => this.changed(cx));
-    this.input.on("submit", (e, cx) => {
-      if (!e?.shift) this.enter(cx);
-    });
-    this.input.on("focus", (_e, cx) => this.came(cx));
-    this.input.on("blur", (_e, cx) => this.went(cx));
+    this.back = null; // What's still coming back into it after a reload (keep-typing.js).
+    this.input = this.made();
     answering.typing = this;
+    joinBoxes(this);
+  }
+  // Only what the box of now says is heard.
+  made() {
+    const input = TextareaState.new({ value: "" }),
+      hears = (does) => (e, cx) => {
+        if (this.input === input) does(e, cx);
+      };
+    input.set_auto_grow(1, ROWS);
+    input.on(
+      "change",
+      hears((_e, cx) => this.changed(cx)),
+    );
+    input.on(
+      "submit",
+      hears((e, cx) => {
+        if (!e?.shift) this.enter(cx);
+      }),
+    );
+    input.on(
+      "focus",
+      hears((_e, cx) => this.came(cx)),
+    );
+    input.on(
+      "blur",
+      hears((_e, cx) => this.went(cx)),
+    );
+    return input;
+  }
+  // The one step by which words leave the box: whoever keeps the answers has them from here on, and here there's none of them left. The box
+  // that's here next is a new one, for no question and with nothing in it to undo back to.
+  close() {
+    if (!this.at) return;
+    this.keeps.ends(this.back);
+    this.back = null;
+    this.keep();
+    const { input } = this;
+    this.at = this.read = null;
+    this.typed = 0;
+    this.words = this.before = this.had = "";
+    this.leave();
+    this.keeps.forget(input);
+    this.input = this.made();
+  }
+  closeFor(names) {
+    const isIts = Boolean(this.at) && this.namesOf(this.at.ask).some((name) => names.includes(name));
+    if (isIts) this.close();
+    return isIts;
   }
 
   came(cx) {
@@ -176,22 +224,22 @@ export class OwnWords {
     );
   }
 
+  // The question that has a box now: the open one, but not from the press that sent it on.
+  open(groups) {
+    const { opened } = this.answering;
+    return opened && !this.answering.isShut(opened) ? this.found(groups, opened) : null;
+  }
+
   // Keeps it on the question that's open, with that one's words, and says whether that changed anything. Not while
   // drawing, when Herdr takes no words for a box.
   follow(groups) {
     const was = this.at?.id,
       words = this.input.value();
     this.renew(groups);
-    const { opened } = this.answering,
-      now = opened ? this.found(groups, opened) : null;
+    const now = this.open(groups);
     // With nobody asking it any more its words are kept all the same: `wrote` in answering.js has them.
-    if (this.at && this.at.id !== now?.id) {
-      this.keep();
-      this.at = null;
-      this.put("");
-      this.leave();
-    }
-    if (this.resumes !== opened) this.resumes = null;
+    if (this.at && this.at.id !== now?.id) this.close();
+    if (this.resumes !== this.answering.opened) this.resumes = null;
     if (now) {
       this.at = now;
       if (!this.typed) this.put(this.kept());
@@ -208,8 +256,7 @@ export class OwnWords {
   // Whether it needs a `follow`.
   strays(groups) {
     this.renew(groups);
-    const { opened } = this.answering,
-      now = opened ? this.found(groups, opened) : null;
+    const now = this.open(groups);
     return (this.at?.id ?? null) !== (now?.id ?? null) || this.behind;
   }
   get rested() {
@@ -227,15 +274,19 @@ export class OwnWords {
     const isBehind = back.input.value() === had && kept !== had; // It went, or was changed in its doc, meanwhile.
     if (isBehind) setWords(back.input, kept);
     this.had = isBehind ? kept : had;
+    this.back = back;
     this.keeps.give(
       back,
       this.input,
       (words) => {
+        if (this.back !== back) return;
         this.words = words;
         if (this.at && words !== this.kept()) this.typed = Date.now(); // Its question can have gone since.
         this.read = back.was.read; // What it says was typed before the reload.
       },
-      () => this.keep(),
+      () => {
+        if (this.back === back) this.keep();
+      },
     );
   }
 }
@@ -253,7 +304,7 @@ class PageBox extends OwnWords {
 // The page's side of its box: what the box asks of whoever keeps the answers, and what the page does with it. Which question is open, what's
 // kept of it and where that goes are the ones' that extend it.
 export class PageWords {
-  constructor({ redraw, send, where, left, keeps, idOf, briefly }) {
+  constructor({ redraw, send, where, left, keeps, idOf, namesOf, briefly }) {
     this.asks = [];
     this.opened = this.moved = null; // The id of the one that's open.
     this.redraw = redraw;
@@ -264,6 +315,7 @@ export class PageWords {
       left,
       keeps,
       idOf,
+      namesOf,
       briefly,
       redraw,
       groups: () => this.groups(),
@@ -277,6 +329,10 @@ export class PageWords {
     return [];
   }
   unfail() {}
+  // Whether what's in the box of this one is on its way since a press, so it has none until that's over.
+  isShut(_id) {
+    return false;
+  }
   heir() {
     return null;
   }
@@ -332,7 +388,7 @@ const WRAP_PX = 10; // What it keeps free at the end of its lines, so its words 
 // where it's only its words, as on its way out. `answer` is { pick, note }, `hasChoices` whether there are any to pick, `line` how tall a
 // line is, `mark` how wide the pencil's column is, and `end` what goes at its end, like its Send, or null. `hint` is what the empty one says
 // where it isn't a question's, and `opens(cx)` has one that's only its words become one you can type in,
-// and `escapes(cx)` is what Escape does once its words are kept.
+// and `escapes(cx)` is what Escape does where it's more than to keep the words and leave the box.
 export function wordsBox(
   t,
   name,
@@ -386,9 +442,10 @@ export function wordsBox(
         .on_key_down((e, cx) => {
           if (e.key !== "escape") return;
           cx.stop_propagation();
+          if (escapes) return escapes(cx);
           own.leave();
           own.keep();
-          (escapes ?? redraw)(cx);
+          redraw(cx);
         }),
     )
     .child(

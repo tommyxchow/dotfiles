@@ -2307,7 +2307,12 @@ test("a note its doc turns out to have is shown before it's sent, and never take
   type("my own words", other.cx);
   click(other.row("send-10"), other.cx);
   await settle();
-  assert.match(other.sent[0][2], /my own words/);
+  assert.equal(other.sent.length, 0, "you haven't seen the two together yet");
+  redraw(latest.inbox, other.cx);
+  assert.equal(ownBox().value(), "from the doc\nmy own words");
+  click(other.row("send-10"), other.cx);
+  await settle();
+  assert.match(other.sent[0][2], /from the doc\n.*my own words/);
 });
 
 // As if the sidebar that was sending has said nothing for so long, in shared state or in the memory it had.
@@ -5498,12 +5503,18 @@ test("a click on a section's heading folds it to its count, and the choice is ke
   assert.equal((await panel(cx, false)).rows(theme(), 362).length, 1);
 });
 
+// The Inbox looks once it has read the log of the day, which on a busy computer can come after all that a test does.
+const looks = (inbox, cx) => {
+  inbox.today ??= [];
+  inbox.lookAtPicks(cx);
+};
+
 test("a folded Inbox opens again only for something that wasn't in it when you folded it", async () => {
   const { ids, row, cx, sections } = await open(),
     { inbox } = sections,
     needs = () => host.state.shared["tc.docs.needs"],
     isShut = () => ids().length === 1,
-    look = () => inbox.lookAtPicks(cx);
+    look = () => looks(inbox, cx);
   look();
   click(row("section-answer"), cx);
   look();
@@ -5545,7 +5556,7 @@ test("a folded Inbox opens again for each new question of a doc, whatever its nu
   ])
     for (const state of [{}, { terminals: [] }]) {
       const { ids, row, cx, sections } = await open({ ...state, shared: { "tc.docs.needs": [] } }),
-        look = () => sections.inbox.lookAtPicks(cx);
+        look = () => looks(sections.inbox, cx);
       round(...before);
       look();
       click(row("section-answer"), cx);
@@ -5562,7 +5573,7 @@ test("a folded Inbox stays shut when HQ takes up a question a doc already asked,
     round = asking({ questions: [{ ...asking().questions[0], id: "10", title: "Menu look" }] }),
     page = await open({ files, shared: { "tc.docs.needs": [], "tc.docs.questions": [round] } }),
     { ids, row, cx, sections } = page,
-    look = () => sections.inbox.lookAtPicks(cx),
+    look = () => looks(sections.inbox, cx),
     ofHq = () => sections.inbox.answers().waiting.map(({ boardKey }) => Boolean(boardKey));
   look();
   assert.deepEqual(ofHq(), [false]);

@@ -6,8 +6,9 @@
 
 import { typedOver } from "./doc-answers.js";
 import { NEXT } from "./motion.js";
+import { closeBoxes, nameOfRequest } from "./one-box.js";
 import { PageWords, wordsBox } from "./own-words.js";
-import { draftOf, keepDraft } from "./request-notes.js";
+import { draftOf, keepDraft, openOn } from "./request-notes.js";
 
 const REST = "Add a note",
   HINT = "Add a note, Enter sends it as done";
@@ -22,6 +23,7 @@ export class RequestWords extends PageWords {
       keeps,
       where: () => ({ ...where(), box: "request", request: this.own.at?.id }),
       idOf: (_group, ask) => ask.number,
+      namesOf: (ask) => [nameOfRequest(ask)],
       briefly: () => null,
     });
     this.last = null; // The number of the one you opened or pressed last.
@@ -35,6 +37,9 @@ export class RequestWords extends PageWords {
   }
   sending() {
     return false;
+  }
+  isShut(number) {
+    return Boolean(openOn(number));
   }
   note({ number }, words) {
     keepDraft(number, words);
@@ -57,21 +62,15 @@ export class RequestWords extends PageWords {
   wordsOf({ number }) {
     return (this.own.draft(number) ?? draftOf(number)).trim();
   }
-  keep(ask) {
-    if (this.own.at?.id === ask.number) this.own.keep();
-  }
   // What goes along with a press on a button beside the box: the words in it, where it's open and they're all that's kept. Everything you send
-  // with a request goes by this, and with any doubt it's none, which leaves them a draft.
+  // with a request goes by this, and with any doubt it's none, which leaves them a draft. The request's boxes are closed from here on.
   goWith(ask) {
-    this.keep(ask);
-    if (!this.shown.has(ask.number)) return "";
-    const kept = draftOf(ask.number).trim(),
-      shows = this.boxFor(ask.number)?.input.value() ?? this.shown.get(ask.number);
-    return shows.trim() === kept ? kept : "";
-  }
-  // Once they went, before the next key, which would have the box keep them all again.
-  went({ number }) {
-    if (this.own.at?.id === number) this.own.put("");
+    const { number } = ask,
+      shows = this.boxFor(number)?.input.value() ?? this.shown.get(number);
+    this.shown.delete(number);
+    closeBoxes([nameOfRequest(ask)]);
+    const kept = draftOf(number).trim();
+    return shows?.trim() === kept ? kept : "";
   }
   // What was typed as the mod was reloaded goes on, once its request is on the page. `overdue` is once it won't be, and then it's a draft.
   // Says whether that's done.

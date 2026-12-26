@@ -495,7 +495,6 @@ function drawn(whole, view, cx, rows = null) {
     // Nobody is on these two yet, so you can take one off the list yourself.
     // With `box`, what its note box shows goes along: for a button beside that, and not for one in the menu of a right-click.
     const settling = (as, box) => (cx) => {
-      view.notes.keep(ask);
       // It's drawn in the list from here on, which hasn't seen how tall it is.
       if (open && isYours) {
         whole.motion.sizes.set(`${id}-low`, t.motion.sizes.get(`${id}-low`));
@@ -505,8 +504,7 @@ function drawn(whole, view, cx, rows = null) {
       cx.notify();
     };
     const undo = (cx) => {
-      list.settled.undo(ask, cx);
-      if (open && isYours) t.motion.fold(`${id}-low`, true, cx);
+      if (list.settled.undo(ask, cx) && open && isYours) t.motion.fold(`${id}-low`, true, cx);
     };
     // On the page, since the row's own view and its timers go once it's settled or the group folds.
     const onList = (press) => (t === whole ? press : () => view.onPage(press));

@@ -15,7 +15,8 @@ const WORDS = "tc.asks.words"; // { drafts, pressed }, below. Shared state, whic
 // `drafts` is one for each request, for the Inbox and Home alike, by its number: { words, at }.
 // `pressed` is what isn't over yet, the oldest first: { id, number, title, by, ask, as, words, at, until }, `ask` being it as it stood, `as` "did",
 // "dropped", "done" or "later", and `until` when its Undo is over. Then it has
-// - `saving`, since when it's being saved, and `tries`, how often that was begun. From there on nothing takes it back;
+// - `saving`, since when it's being saved, and `tries`, how often that was begun. From there on nothing takes it back. `again` is when it's
+//   tried the next time, where nobody can tell yet whether the last one got there;
 // - `out`, once that's done and what you typed with "Not now" or "Not needed" still has to go, and `began`, once it's on its way.
 const all = () => ({ drafts: {}, pressed: [], ...read(WORDS) });
 const keep = (change) => write(WORDS, { ...all(), ...change });
@@ -83,15 +84,16 @@ export function hurry(now = Date.now()) {
 }
 // As a save of it begins, and what it is from then on.
 export function saves(id, now = Date.now()) {
-  change(id, { saving: now, tries: (pressed().find((one) => one.id === id)?.tries ?? 0) + 1 });
+  change(id, { saving: now, again: undefined, tries: (pressed().find((one) => one.id === id)?.tries ?? 0) + 1 });
   return pressed().find((one) => one.id === id);
 }
+export const savesAgain = (id, again) => change(id, { again });
 // Once it's where it belongs. The log has the words of "I've done it" too, which go with its check, and the others still have to go.
 export function isSaved(id) {
   const its = pressed().find((one) => one.id === id);
   if (!its) return;
   if (!its.words || its.as === "did") return isOver(id);
-  const { ask: _, saving: _saving, ...rest } = its;
+  const { ask: _, saving: _saving, again: _again, ...rest } = its;
   keep({ pressed: pressed().map((one) => (one.id === id ? { ...rest, out: true } : one)) });
 }
 

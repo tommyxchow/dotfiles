@@ -12,17 +12,18 @@ import { exec, home, notify } from "herdr";
 import { bringBack, putAway } from "./request-do.js";
 import { LogReader } from "./activity-view.js";
 import { asksOf } from "./activity.js";
+import { closeBoxes, nameOfRequest } from "./one-box.js";
 import * as notes from "./request-notes.js";
 import { wake } from "./tell.js";
-import { AFTER_MS, RESTS_MS } from "./undo-time.js";
+import { AFTER_MS, CLOCK_MS, undoEnds } from "./undo-time.js";
 
 const GONE_MS = 400, // Its Undo is off the screen by then, so what's pressed there still counts.
   LATE_MS = 2000,
   READ_MS = 30_000, // By then the log has been read again since something was saved, on a full PC too.
   SAVE_MS = 20_000,
   DEAD_MS = SAVE_MS + 5000, // One that began this long ago has ended, with nobody left to hear how.
-  TRIES = 3, // Of one that never got an answer. One the log refuses isn't tried again.
-  CLOCK_MS = 1000,
+  TRIES = 3, // After so many that never got an answer it's said, and tried less often.
+  AGAIN_MS = 300_000,
   DAY_MS = 86400_000;
 // What its row says while it can still be taken back, `words` being what you typed with it. It goes by itself, so it never sounds like something left to do. "Not now" alone goes nowhere.
 const SETTLES = {
@@ -45,18 +46,15 @@ export const SETTLED = "tc.asks.settled"; // Heard by both places, as one is pre
 const rests = (globalThis.tcUndoRests ??= new Map()),
   saved = (globalThis.tcPressesSaved ??= new Map());
 
-// When its Undo goes: later while the pointer is on it. A clock that was set back would leave it there for hours.
-function endsAt({ id, at, until }) {
-  const its = rests.get(id);
-  if (Date.now() < at - CLOCK_MS) return 0;
-  return !its ? until : its.isOn ? at + RESTS_MS : Math.min(at + RESTS_MS, Math.max(until, its.left + AFTER_MS));
-}
+const endsAt = (press) => undoEnds(press, rests.get(press.id));
 const isWaiting = (press) => !press.saving && !press.out;
 const isDue = (press) => isWaiting(press) && Date.now() >= endsAt(press) + GONE_MS;
-const isCutOff = ({ saving }) => {
+const isCutOff = ({ saving, again }) => {
   const since = Date.now() - saving;
-  return Boolean(saving) && (since >= DEAD_MS || since < -CLOCK_MS);
+  return Boolean(saving) && (since < -CLOCK_MS || (again ? Date.now() >= again : since >= DEAD_MS));
 };
+// One that waits for its next try holds up no other.
+const isGoing = (press) => Boolean(press.saving) && !press.again && !isCutOff(press);
 
 // What the log says of a press: whether it has it, and whether its request has changed since you saw it. Null when it can't be read now.
 async function inLog({ id, number, at, ask }, cx) {
@@ -84,21 +82,24 @@ export class Settled {
     const was = this.it.get(ask.number),
       isSame = was?.press.ask.at === ask.at && was.press.ask.stands === ask.stands;
     if (isSame && (was.saved || was.press.as === as)) return;
-    const words = box?.goWith(ask) ?? "";
-    if (!notes.press(ask, as, words)) return;
-    if (words) box.went(ask);
+    if (!box) closeBoxes([nameOfRequest(ask)]);
+    if (!notes.press(ask, as, box?.goWith(ask))) return;
     this.take();
     wake(SETTLED);
     this.look(cx, () => folds);
   }
+  // Gives whether it could be. The row that's still on screen can be of one that was saved, and is off the list already.
   undo(ask, cx) {
     this.take();
-    const { press } = this.it.get(ask.number) ?? {};
-    if (!press) return;
-    if (notes.takeBack(press.id)) this.take();
+    const press =
+      this.it.get(ask.number)?.press ?? [...saved.values()].find((one) => one.press.number === ask.number)?.press;
+    if (!press) return false;
+    const isBack = notes.takeBack(press.id);
+    if (isBack) this.take();
     else notify({ title: "Too late to undo", body: `${ask.title}: that was just saved.`, level: "warning" });
     wake(SETTLED);
     cx.notify();
+    return isBack;
   }
   // One you put away, for good. Words that haven't gone yet are a draft again.
   bringBack(ask) {
@@ -168,7 +169,7 @@ export class Settled {
   // Saves the next one whose Undo is over, if none is on its way: one that was cut off comes after those nobody tried yet.
   save(cx) {
     const all = notes.pressed();
-    if (all.some((one) => one.saving && !isCutOff(one))) return;
+    if (all.some(isGoing)) return;
     const press = all.find(isDue) ?? all.find(isCutOff);
     if (!press) return;
     rests.delete(press.id);
@@ -191,9 +192,9 @@ export class Settled {
     const { id, number, as, words, tries, ask } = press;
     if (as === "later") {
       const log = await inLog(press, cx);
-      if (!log) return; // It's tried again, like one that was cut off.
+      if (!log) return this.isUnsure(press);
       if (log.isChanged) return this.isLost(press, log);
-      putAway(ask);
+      putAway(ask, press.at);
       return this.isIn(press);
     }
     const args = [
@@ -206,13 +207,25 @@ export class Settled {
       `--press=${id}`,
       `--seen=${ask.at}`,
     ];
-    // It rejects where it never started or took too long, and then it can have been saved all the same.
+    // It rejects where it never started or took too long, and then it can have been saved all the same, or be yet. So your words aren't given
+    // back for that, or they'd be there to send again beside those that went. The log takes a press once, however often it's saved.
     const said = await exec("node", args, { timeout: SAVE_MS }).catch((err) => (console.log(String(err)), null));
     if (said?.code === 0) return this.isIn(press);
     if (said) console.log(`activity ask ${number} ${as}: ${said.stderr.trim().split("\n")[0]}`);
     const log = await inLog(press, cx);
     if (log?.has) return this.isIn(press);
-    if (log && (said || tries >= TRIES)) this.isLost(press, log);
+    if (log && said) return this.isLost(press, log);
+    this.isUnsure(press);
+  }
+  // One that nobody can tell of yet.
+  isUnsure({ id, ask, as, words, tries, saving }) {
+    notes.savesAgain(id, tries < TRIES ? saving + DEAD_MS : Date.now() + AGAIN_MS);
+    if (tries !== TRIES) return;
+    notify({
+      title: as === "did" ? "Still saving that you did it" : "Still saving what you pressed",
+      body: `${ask.title}${words ? ", with your note" : ""}. It's tried again by itself.`,
+      level: "warning",
+    });
   }
   // One the log surely doesn't have. Its words are a draft again.
   isLost({ id, ask, as, words }, { isChanged }) {

@@ -168,6 +168,25 @@ test("one that went but was slow to say so isn't sent again", async () => {
   });
   assert.deepEqual([did.filter((one) => one === "send").length, pressed], [1, []]);
 });
+test("a turn that began about something else isn't taken for its arrival where the session can be read", async () => {
+  const sends = async (said) => {
+    const { did } = await sending(["empty"], {
+      stuck: true,
+      during: () => {
+        // Nothing frees it the first time.
+        host.state.terminals[0].status = "blocked";
+        host.state.arrived = () => said;
+      },
+      at: (_, did) => {
+        if (did.includes("send")) host.state.terminals[0].turn = 4;
+        if (did.filter((one) => one === "send").length > 1) host.state.terminals[0].turn = 5;
+        if (did.filter((one) => one === "send").length > 1) host.state.arrived = () => "yes";
+      },
+    });
+    return did.filter((one) => one === "send").length;
+  };
+  assert.deepEqual([await sends("yes"), await sends("no")], [1, 2]);
+});
 test("Send both now lets the one that waits go, though the draft is still there", async () => {
   let asked = false;
   const { did } = await sending(["draft"], {

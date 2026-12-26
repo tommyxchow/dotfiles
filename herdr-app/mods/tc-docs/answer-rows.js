@@ -55,6 +55,11 @@ export class Pressed {
   did(id) {
     this.last = id;
   }
+  // Whether its Send was pressed here a moment ago, till it's known whether that took.
+  isSending(id) {
+    const one = this.now.get(id);
+    return Boolean(one?.send) && Date.now() - one.at <= PRESS_SHOWS;
+  }
   // Whether what's on its way out went from here.
   sent(id) {
     return this.last === id;

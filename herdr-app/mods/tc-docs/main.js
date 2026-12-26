@@ -173,6 +173,7 @@ import { DOC_LIST, PLANS, asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { ASKING, HOME_ANSWERS, NEEDS, TO_SEND, heardOf, homeData } from "./shared/home-data.js";
 import { SETTLED } from "./shared/asked-settled.js";
+import { CLOSED } from "./shared/one-box.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
 import { LEAVE } from "./shared/leave.js";
 import {
@@ -1039,7 +1040,7 @@ export default class Docs extends View {
       this.tidyOpen(cx);
       this.takeHandoff(cx);
     } // The row's list is here already, so no other doc flashes by.
-    hear(this, cx, [WHY, TESTING, HANDOFF], (cx) => cx.notify());
+    hear(this, cx, [WHY, TESTING, HANDOFF, CLOSED], (cx) => cx.notify());
     // Your answer in the Inbox can change where Next goes.
     hear(this, cx, [TO_SEND], (cx) => {
       const { doc, to } = this.upNext ?? {};

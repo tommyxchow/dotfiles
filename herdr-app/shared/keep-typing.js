@@ -78,6 +78,20 @@ export class KeepTyping {
     const { box } = this.now;
     if (box?.input === input) this.now.box = windowIsActive() ? null : { ...box, away: input.value() };
   }
+  // The box was closed with its words taken out, so a reload finds nothing of it. `off` remembers a box the window is only away from.
+  forget(input) {
+    if (this.now.box?.input === input) this.now.box = null;
+  }
+  // The box that `back` was coming back into is about to be closed: what the stand-in has by now goes into it at once, and nothing after that.
+  ends(back) {
+    if (!back?.to) return;
+    const { input } = back.to;
+    if (!back.over) {
+      this.take(back);
+      input?.blur();
+    }
+    this.late(back);
+  }
   // Whether the box still has words to go on with, for a copy that starts now: one with the keyboard, or a stand-in, whose
   // words are nowhere else yet.
   typedIn(box) {
@@ -246,6 +260,7 @@ export class KeepTyping {
       input: stand,
       to: { input, says },
     } = back;
+    back.to.input = null; // Once, however it goes.
     if (!input || !alive(stand)) return;
     const { words, caret } = read(stand),
       now = read(input),

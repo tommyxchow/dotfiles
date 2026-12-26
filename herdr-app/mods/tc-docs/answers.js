@@ -107,6 +107,7 @@ import {
   floatSteps,
 } from "./shared/float-bar.js";
 import { slash } from "./shared/doc-paths.js";
+import { joinBoxes, nameOfAsked } from "./shared/one-box.js";
 import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
 import { curly, neat } from "./shared/quotes.js";
 import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
@@ -898,6 +899,7 @@ export class Answers {
     this.pane = () => null; // The page's own, as those a page sets are, which are none until it does.
     this.stands = this.grew = this.took = this.wentBy = this.cameBack = this.tellLost = undefined;
     this.notes = new Map();
+    joinBoxes(this);
     this.failures = new Map(); // Why what was sent from a doc is back, by its key. You can be on another by then, and have sent that.
     this.told = null;
     this.shine = new Shine(); // Behind the check that says so, once more than one answer has really gone and nothing is left to ask.
@@ -1230,6 +1232,25 @@ export class Answers {
     return now;
   }
 
+  // As the Inbox or Home sends or drops the answer to one of these: the words in its note's box are kept, and what's there from here on is
+  // another box, or the next key would bring them all back.
+  closeFor(names) {
+    let any = false;
+    for (const [at, note] of [...this.notes]) {
+      const { doc, q, input } = note;
+      if (!names.includes(nameOfAsked({ path: slash(doc.path), key: q.key }))) continue;
+      keeps.ends(note.back);
+      this.keepNote(doc, q, note);
+      keeps.forget(input);
+      this.notes.delete(at);
+      if (this.writing?.key === note.key) this.writing = null;
+      if (note.focused) input.blur();
+      this.ready(doc);
+      any = true;
+    }
+    return any;
+  }
+
   // Herdr makes a text box only outside a render, so each is made as its doc opens. One nobody is
   // typing in follows what another page showing this doc wrote.
   ready(doc) {
@@ -1263,7 +1284,9 @@ export class Answers {
             held: this.stands?.(),
           };
         });
+      const isGone = () => this.notes.get(note.key) !== note; // It was closed, and a key can still come for it (`closeFor`).
       input.on("change", (_e, cx) => {
+        if (isGone()) return;
         caretInSight(input, cx);
         const value = input.value(),
           filled = Boolean(value.trim());
@@ -1283,6 +1306,7 @@ export class Answers {
         cx.notify();
       });
       input.on("focus", (_e, cx) => {
+        if (isGone()) return;
         caretInSight(input, cx);
         note.focused = true;
         typing();
@@ -1290,6 +1314,7 @@ export class Answers {
         cx.notify();
       });
       input.on("blur", (_e, cx) => {
+        if (isGone()) return;
         note.focused = false;
         keeps.off(input);
         this.writing = null;
@@ -1312,6 +1337,7 @@ export class Answers {
     if (note) {
       this.writing = { key: note.key, question: key };
       note.focused = keeps.has(typed);
+      note.back = typed;
     } // A box out of view is drawn only with the keyboard in it.
     keeps.give(
       typed,

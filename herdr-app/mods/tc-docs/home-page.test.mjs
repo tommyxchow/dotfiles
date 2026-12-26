@@ -331,9 +331,12 @@ const writing = async (items, needing = {}) => {
   return {
     ...page,
     typing,
-    box,
+    get box() {
+      return typing.own.input;
+    },
     follow,
     type(words) {
+      const box = typing.own.input;
       box.listeners.focus({}, page.cx);
       box.set_value(words);
       box.set_selected_range({ start: words.length, end: words.length });
@@ -341,6 +344,7 @@ const writing = async (items, needing = {}) => {
     },
     enter(shift = false, waited = true) {
       if (waited) page.it.asks.openedAt = 0;
+      const box = typing.own.input;
       this.type(`${box.value()}\n`);
       box.listeners.submit({ shift }, page.cx);
     },
@@ -538,7 +542,7 @@ test("what was handed over is what a card goes by until it's drawn with it, also
 
   // Docs starts over, with nothing taken yet.
   const again = new page.typing.constructor({
-    pressed: page.it.asks.pressed,
+    pressed: new page.it.asks.pressed.constructor(),
     send: () => {},
     left: () => {},
     redraw: () => {},
@@ -2037,6 +2041,13 @@ const waited = (page) => {
     page.draw();
   };
 };
+// Until something shows, for what reads a real file first: a slow computer takes longer for that than any number of turns.
+const looked = async (page, isOver) => {
+  for (const began = performance.now(); !isOver() && performance.now() - began < 5000;) {
+    await new Promise((done) => setTimeout(done, 2));
+    await page.settle();
+  }
+};
 // The time of an Undo goes by, and what was pressed is saved.
 const clock = Date.now;
 afterEach(() => {
@@ -2845,7 +2856,7 @@ test("Not now on Home puts one under what waits for a date, and it can be brough
   assert.match(text(page.at("section-asked")), /2 open/, "it's still open");
   assert.doesNotMatch(text(page.at("section-asked")), /Waits for a date/, "it's put away once its Undo is over");
   await undoOver(page, finish);
-  for (let i = 0; pressed().length && i < 200; i++) await page.settle(); // It looks in the log first.
+  await looked(page, () => !pressed().length); // It looks in the log first.
   assert.match(text(page.at("section-asked")), /Waits for a date/);
   assert.doesNotMatch(text(page.at("section-asked")), /Needs you/);
   page.click("asked-group-later");
@@ -3015,7 +3026,7 @@ test("with two requests open the box is in the one you pressed last, and the oth
   assert.equal(text(page.at("own-says-asked-2")), "For the second");
   page.click("asked-2-later");
   await undoOver(page, page.finish);
-  for (let i = 0; !notesOut().length && i < 200; i++) await page.settle(); // It looks in the log first.
+  await looked(page, () => notesOut().length); // It looks in the log first.
   assert.deepEqual(
     [page.calls, notesOut().map(({ as, words }) => [as, words])],
     [[], [["later", "For the second"]]],
@@ -3178,7 +3189,7 @@ test("one that couldn't be saved comes back and says so", async () => {
   page.click("asked-1");
   page.click("asked-1-drop");
   await undoOver(page, finish);
-  for (let i = 0; !notes.length && i < 200; i++) await page.settle(); // It looks in the log first.
+  await looked(page, () => notes.length); // It looks in the log first.
   finish();
   assert.match(text(page.at("asked-1")), /^Ask 1\d+:\d\d[ap]mPick one/);
   assert.deepEqual(

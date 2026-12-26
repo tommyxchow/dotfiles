@@ -163,6 +163,7 @@ import { keptPage, pagesIn } from "./shared/pages.js";
 import { appsIn } from "./shared/harness.js";
 import { called, toldAs } from "./shared/hq.js";
 import { FACT, readFact } from "./shared/leave.js";
+import { closeBoxes, nameOfAsked, namesOfAsked } from "./shared/one-box.js";
 import { PICKS_WAIT } from "./shared/lessons.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
@@ -822,7 +823,7 @@ export class Inbox {
     const sent = new Set(groups.flatMap((group) => group.asks.filter((ask) => this.answering.shown(group, ask).sent)));
     // Neither what you set aside nor what's live already needs you (shared/at-rest.js).
     const left = groups.flatMap((group) => group.asks.filter((ask) => !sent.has(ask))),
-      aside = new Set(left.filter((ask) => isAside(idsKept(ask), this.news))),
+      aside = new Set(left.filter((ask) => isAside(namesOfAsked(ask), this.news))),
       live = new Set(left.filter((ask) => ask.live && !aside.has(ask))),
       // Nor what you answered and may change, since until that goes your answer stands.
       changing = new Set(groups.flatMap((group) => group.asks.filter((ask) => this.answering.stands(group, ask)))),
@@ -951,6 +952,8 @@ export class Inbox {
   }
   // Back to how it was before you pressed Change. Nothing had gone.
   keepAsItIs(group, ask, cx) {
+    closeBoxes(namesOfAsked(ask));
+    this.fromHome(cx); // What a box on Home just handed over is dropped as well, or it'd be back with the next look.
     this.answering.keepAsItIs(group, ask);
     this.answering.closeAgain();
     this.asOf = null;
@@ -1069,7 +1072,7 @@ export class Inbox {
         ...groups
           .flatMap((group) => group.asks)
           .filter((ask) => !waiting.includes(ask) && !live.has(ask) && !aside.has(ask))
-          .map(homeId),
+          .map(nameOfAsked),
       ];
     const threads = this.threadsOf(waiting);
     // One that's open here to be changed has that row alone.
@@ -1087,8 +1090,8 @@ export class Inbox {
         ...this.ran({ app, address }),
       })),
       ...waiting.map((ask) => ({
-        id: homeId(ask),
-        thread: threads.get(homeId(ask)).thread,
+        id: nameOfAsked(ask),
+        thread: threads.get(nameOfAsked(ask)).thread,
         kind: "question",
         number: ask.id ?? null,
         title: ask.title,
@@ -1152,7 +1155,7 @@ export class Inbox {
           const { address, name } = group.to,
             answer = answering.answer(ask);
           return {
-            id: homeId(ask),
+            id: nameOfAsked(ask),
             // For the walk through them all (shared/tour.js): why it doesn't need you, and what puts it first.
             live: live.has(ask),
             aside: aside.has(ask),
@@ -1186,7 +1189,7 @@ export class Inbox {
   // another, and its `thread` stays only where an answer would go along with it. Its number says too little, since HQ uses those again.
   threadsOf(asks) {
     const was = this.threads ?? new Map(),
-      now = new Map(asks.map((ask) => [homeId(ask), { thread: was.get(homeId(ask))?.thread, ask }])),
+      now = new Map(asks.map((ask) => [nameOfAsked(ask), { thread: was.get(nameOfAsked(ask))?.thread, ask }])),
       gone = [...was].filter(([id]) => !now.has(id)).map(([, one]) => one),
       taken = new Set([...now.values()].map(({ thread }) => thread));
     for (const [id, one] of now) {
@@ -1243,7 +1246,7 @@ export class Inbox {
     const { groups } = this.answers(),
       { answering } = this;
     const has = (ask) => groups.find(({ asks }) => asks.includes(ask)),
-      asked = (id) => groups.flatMap(({ asks }) => asks).find((one) => homeId(one) === id),
+      asked = (id) => groups.flatMap(({ asks }) => asks).find((one) => nameOfAsked(one) === id),
       its = ({ id, ask }) => asked(id) ?? answering.heir(ask, groups);
     // Words for a question whose own answer is on its way are about what's asked after that, so they wait, and what was pressed on it after
     // them does too. A Send here is on its way only once it's let go, so what came after that one waits for the next look.
@@ -1269,14 +1272,14 @@ export class Inbox {
       if (aside !== undefined) {
         const one = asked(id);
         // With HQ closed none of its are here, and one can still be up in Docs.
-        if (aside) setAside(one ? idsKept(one) : id, one?.who);
-        else takeBack(one ? idsKept(one) : id);
+        if (aside) setAside(one ? namesOfAsked(one) : id, one?.who);
+        else takeBack(one ? namesOfAsked(one) : id);
         this.asOf = null;
         this.sayRests();
         continue;
       }
-      const group = groups.find(({ asks }) => asks.some((ask) => homeId(ask) === id)),
-        ask = group?.asks.find((one) => homeId(one) === id),
+      const group = groups.find(({ asks }) => asks.some((ask) => nameOfAsked(ask) === id)),
+        ask = group?.asks.find((one) => nameOfAsked(one) === id),
         option = ask?.options.find((one) => one.letter === letter);
       if (!ask || (!late && Date.now() - at > PRESS_LASTS) || (letter && (!option || capital(named(option)) !== name)))
         continue;
@@ -2421,7 +2424,7 @@ export class Inbox {
       now = [...live, ...aside];
     sayAtRest(now.map(({ path, doc, key, id }) => ({ path, key: doc ? key : null, id })));
     // One that's back, or that HQ just marked, moves in the list, which nothing else draws again.
-    const said = JSON.stringify([live.size, [...aside].map(homeId)]);
+    const said = JSON.stringify([live.size, [...aside].map(nameOfAsked)]);
     if (this.restsSaid !== undefined && said !== this.restsSaid) this.onList(() => {});
     this.restsSaid = said;
   }
@@ -2433,7 +2436,7 @@ export class Inbox {
         group.asks
           .filter((ask) => waiting.includes(ask))
           .map((ask) => ({
-            key: homeId(ask),
+            key: nameOfAsked(ask),
             title: ask.title,
             who: ask.who,
             address: group.to.address,
@@ -3879,16 +3882,14 @@ export class Inbox {
   // `docs` are those whose comments go on their own. The others go with the answers to their doc.
   letGo(parts, cx, docs = []) {
     // It looks sent first, since all that a send keeps draws every mod in the window again.
-    const held = this.answering.hold(parts, this.typedIn(), docs);
+    const held = this.answering.hold(parts, docs);
     cx.notify();
-    cx.timer.after(NEXT, (cx) => cx.spawn((cx) => this.release(held, cx, docs)));
+    cx.timer.after(NEXT, (cx) =>
+      cx.spawn((cx) =>
+        Promise.all([this.answering.release(held, cx), ...docs.map((doc) => this.answering.sendComments(doc, cx))]),
+      ),
+    );
     cx.timer.after(LATE_MS + NEXT, (cx) => cx.notify());
-  }
-  async release(held, cx, docs = []) {
-    const { own, answering } = this,
-      going = Promise.all([answering.release(held, cx), ...docs.map((doc) => answering.sendComments(doc, cx))]);
-    if (own.at && answering.holds(own.at.group, own.at.ask)) own.leave();
-    await going;
   }
   // Whether two or more wait to be sent, with one that was only just sent, so nothing changes under the pointer as that goes.
   isOneOfMany() {
@@ -4145,7 +4146,6 @@ export class Inbox {
     cx.notify();
   }
   settleRequest(ask, as, cx) {
-    this.notes.keep(ask);
     this.todo = null;
     this.settled.settle(ask, as, cx, (cx) => cx.notify(), this.notes);
     this.changed(cx);
@@ -4470,7 +4470,7 @@ export class Inbox {
   // Ends a row there.
   backButton(t, name, ask) {
     return textButton(`aside-back-${name}`, "Bring back", t, (cx) => {
-      takeBack(idsKept(ask));
+      takeBack(namesOfAsked(ask));
       this.asOf = null;
       this.sayRests();
       this.turned();
@@ -4634,9 +4634,6 @@ export function numbersOf(ids) {
 // What its rows move with, which a test's bare theme has none of.
 const motionOf = (t) => (t.motion instanceof Motion ? t.motion : null);
 // Its row in the list, named as the row's element is, which its words aren't in.
-const homeId = (ask) => `question ${ask.boardKey ?? `${ask.path}#${ask.key}`}`;
-// All it's set aside by.
-const idsKept = (ask) => [homeId(ask), ...(ask.boardKey && ask.doc ? [`question ${ask.path}#${ask.key}`] : [])];
 const rowOf = (group, ask) => `question ${nameOfAsk(group, ask)}`;
 // A question's number, or how many wait. On a question it takes an icon's place, where two digits
 // fit, so every question's words start on one column; a third widens it. The widest two run a

@@ -847,8 +847,7 @@ test("a second Enter sends nothing on the question that just came up, and the pa
     page = await walk({ asks: () => [loose(), next] }),
     { tell, told } = await loadMod("../shared/tell.js"),
     { NEEDS } = await loadMod("../shared/home-data.js"),
-    { writing } = page.docs,
-    { input } = writing.own;
+    { writing } = page.docs;
   const six = { ...structuredClone(LOOSE_ITEM), id: next.id, number: "6" };
   six.answer.picked = "a";
   tell(NEEDS, { ...told(NEEDS), items: [page.item, six] });
@@ -856,6 +855,7 @@ test("a second Enter sends nothing on the question that just came up, and the pa
   writing.follow(page.cx);
   assert.equal(page.docs.asking, "question 5||");
   let blurred = 0;
+  const { input } = writing.own; // The one that had the keyboard as both came.
   input.blur = () => blurred++;
   input.listeners.focus({}, page.cx);
   input.set_value("Not yet");
@@ -863,16 +863,19 @@ test("a second Enter sends nothing on the question that just came up, and the pa
   const sends = () => page.pressed().filter(({ send }) => send);
   input.listeners.submit({ shift: false }, page.cx);
   assert.deepEqual([page.docs.asking, blurred, sends().length], ["question 6||", 1, 1]);
+  input.listeners.submit({ shift: false }, page.cx);
+  assert.equal(sends().length, 1, "nor one that's still on its way to the box that went");
   page.draw();
   writing.follow(page.cx);
-  input.listeners.submit({ shift: false }, page.cx);
+  const enters = () => writing.own.input.listeners.submit({ shift: false }, page.cx);
+  enters();
   assert.equal(sends().length, 1, "it may have come just before the page did");
   page.docs.answers.turnedAt = 0;
-  input.listeners.submit({ shift: false }, page.cx);
+  enters();
   assert.equal(sends().length, 1, "or be held down");
   page.docs.keyUp({ key: "enter" }, page.cx);
   page.docs.answers.turnedAt = 0;
-  input.listeners.submit({ shift: false }, page.cx);
+  enters();
   assert.equal(sends().length, 2);
 });
 
@@ -919,7 +922,7 @@ test("a question reworded on its own page keeps what you're typing in its box, a
   assert.equal(page.docs.asking, "question 5|now|");
   assert.deepEqual([input.value(), writing.own.focused], ["Half a th", true]);
   becomes("question 5|backups|", "Delete the backups?", "backups");
-  assert.equal(input.value(), "");
+  assert.equal(writing.own.input.value(), "");
   assert.equal(page.pressed().at(-1).words, "Half a th");
 });
 

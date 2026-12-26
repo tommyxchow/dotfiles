@@ -71,7 +71,7 @@ function start(state = {}) {
     notify() {},
     sleep: (ms) => new Promise((resolve) => (ms > 1000 ? null : setImmediate(resolve))),
     spawn: (fn) => fn(cx),
-    timer: { after: (ms, fn, { owner }) => timers.push([ms, fn, owner]) },
+    timer: { after: (ms, fn, { owner }) => timers.push([ms, () => fn(cx), owner]) }, // Herdr hands it one too.
   };
   return { cx, sent, timers };
 }
@@ -305,7 +305,8 @@ test("why one failed is asked again when a panel took the question along", async
   assert.equal(isAsked(it), true);
 });
 
-test("one you dismiss has an Undo for a moment, then goes for that run only", () => {
+test("one you dismiss has an Undo for a moment, then goes for that run only", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
   const { cx, timers } = start(),
     it = failure();
   dismiss(it, cx);
@@ -316,6 +317,7 @@ test("one you dismiss has an Undo for a moment, then goes for that run only", ()
   assert.equal(isDismissed(it.url), false, "the first press's timer leaves one you took back");
   dismiss(it, cx);
   assert.deepEqual([timers[0][0], timers[0][2]], [UNDO_MS, null], "also when its page has closed by then");
+  t.mock.timers.tick(UNDO_MS);
   timers[0][1]();
   assert.equal(isDismissed(it.url), true);
   assert.deepEqual(
@@ -328,16 +330,37 @@ test("one you dismiss has an Undo for a moment, then goes for that run only", ()
   assert.equal(isDismissed(failure().url), false, "the next run on that branch shows");
 });
 
-test("its Undo stays while the pointer is on it, and goes once that's off", () => {
+test("its Undo stays while the pointer is on it and two seconds after, a minute at most, and not at all by a clock that was set back", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
   const { cx, timers } = start(),
-    it = failure();
+    it = failure(),
+    began = Date.now(),
+    at = (seconds) => {
+      t.mock.timers.setTime(began + seconds * 1000);
+      timers.splice(0).forEach(([, fn]) => fn());
+      return isDismissed(it.url);
+    };
+  dismiss(it, cx);
+  assert.deepEqual([at(5), at(7)], [false, true]);
+  t.mock.timers.setTime(began);
+  dismiss(it, cx);
+  at(6);
+  restsOnUndo(it, true);
+  assert.deepEqual([at(7), at(30)], [false, false]);
+  restsOnUndo(it, false);
+  assert.deepEqual([at(31), at(32)], [false, true], "two seconds after the pointer left");
+  assert.equal(timers.length, 0);
+  t.mock.timers.setTime(began);
   dismiss(it, cx);
   restsOnUndo(it, true);
-  timers.shift()[1]();
-  assert.deepEqual([isDismissed(it.url), whoHas(it).undo, timers.length], [false, true, 1]);
-  restsOnUndo(it, false);
-  timers.shift()[1]();
-  assert.deepEqual([isDismissed(it.url), timers.length], [true, 0]);
+  assert.deepEqual([at(59), at(60)], [false, true], "and Herdr can miss that it left");
+  t.mock.timers.setTime(began);
+  dismiss(it, cx);
+  assert.equal(isDismissed(it.url), false, "where it was that time says nothing of this one");
+  assert.equal(at(8), true);
+  t.mock.timers.setTime(began);
+  dismiss(it, cx);
+  assert.equal(isDismissed(it.url, began - 3600_000), true);
 });
 
 test("an entry of the log is one only while nothing passed since", () => {
@@ -375,12 +398,14 @@ test("one push with a run that failed and one that passed is known by either", (
   assert.match(fixWords(it, { run: RUN, lines: [] }), new RegExp(`The run: ${RUN}\n`));
 });
 
-test("what you do about one in the sidebar and in the log is the same, whichever was first", async () => {
+test("what you do about one in the sidebar and in the log is the same, whichever was first", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
   const { cx, timers } = start({ knownAgents: [] }),
     inLog = failure({ runs: [`${RUN}1`, `${RUN}2`], url: `${RUN}2` }),
     inSidebar = { ...inLog, runs: [`${RUN}2`] },
     says = () => [whoHas(inLog).says, whoHas(inSidebar).says];
   dismiss(inLog, cx);
+  t.mock.timers.tick(UNDO_MS);
   timers.shift()[1]();
   undismiss(inSidebar);
   assert.deepEqual(says(), ["Nobody's on it", "Nobody's on it"]);

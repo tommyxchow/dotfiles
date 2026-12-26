@@ -7,6 +7,7 @@
 // Until the sidebar has said it took them, a moment later, the words here are the ones handed over (`handed`).
 
 import { HOME_ANSWERS, NEEDS, heardOf, homeData } from "./shared/home-data.js";
+import { closeBoxes, namesOfAsked } from "./shared/one-box.js";
 import { PageWords } from "./shared/own-words.js";
 import { tell, told } from "./shared/tell.js";
 import { keeps } from "./keeps.js";
@@ -16,6 +17,8 @@ let last = 0; // No two are handed over at one moment, or the second would count
 // before that, and Home and the page of one question side by side show the same.
 const handed = (globalThis[Symbol.for("tc.handed")] ??= new Map());
 const HANDED_MS = 60_000; // How long one that's kept stays there, for a page that hasn't looked since.
+
+const namesOf = (id, ask) => [id, ...(ask ? namesOfAsked(ask) : [])]; // `ask` is what the sidebar says of it, which one from before it did has none of.
 
 export class HomeWords extends PageWords {
   // `send(id, cx)` sends the question's answer, `left` is told once the box gives up the keyboard, `redraw(cx)` draws what it's in, and `page`
@@ -30,6 +33,7 @@ export class HomeWords extends PageWords {
       keeps,
       where: () => ({ page: page(), box: "own", name: this.own.at?.ask.name }),
       idOf: (_group, ask) => ask.id,
+      namesOf: ({ name, ask }) => namesOf(name, ask),
       briefly: (ask) => ask.ask,
     });
     this.pressed = pressed;
@@ -60,6 +64,9 @@ export class HomeWords extends PageWords {
   }
   sending(_group, [ask]) {
     return ask.busy;
+  }
+  isShut(id) {
+    return this.asks.some((ask) => ask.id === id && this.pressed.isSending(ask.name));
   }
   note(ask, words, had, read) {
     const at = (last = Math.max(Date.now(), last + 1));
@@ -98,9 +105,12 @@ export class HomeWords extends PageWords {
     return { ...answer, note: words.trim(), words };
   }
   // What's pressed on one, after the words typed in it, so both are what was on screen. `late` is as for `pressed`.
+  // A Send closes every box it has first, so no key after it is part of what goes.
   press(item, letter, send, cx, late = false) {
-    this.own.keep();
-    this.pressed.press(item.id, item.answer, letter, send, cx, late, this.answer(item, item.answer).note);
+    const { note } = this.answer(item, item.answer);
+    if (send) closeBoxes(namesOf(item.id, item.answer.ask));
+    else this.own.keep();
+    this.pressed.press(item.id, item.answer, letter, send, cx, late, note);
   }
   // What was typed as Docs was reloaded goes on, once its question is on the page: under its name, or by its number where HQ reworded it
   // meanwhile. `overdue` is once it won't be, and then the words go to the sidebar as they are, which finds it or keeps them over its list.

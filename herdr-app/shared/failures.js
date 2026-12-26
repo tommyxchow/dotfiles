@@ -15,7 +15,7 @@ import { projectIn, projectOf, spaceOf } from "./projects.js";
 import { sessionName } from "./sessions.js";
 import { startAgent } from "./start-agent.js";
 import { tellKept, toldKept } from "./tell.js";
-import { RESTS_MS, UNDO_MS } from "./undo-time.js";
+import { AFTER_MS, UNDO_MS, undoEnds } from "./undo-time.js";
 import { waitingOnly } from "./waiting.js";
 import { helper } from "./where.js";
 
@@ -59,27 +59,26 @@ function note({ runs }, what) {
 // Whether you dismissed the one with this run, for good: for as long as Undo is there it still shows.
 export function isDismissed(url, now = Date.now()) {
   const done = (read(DONE) ?? {})[url];
-  return Boolean(done?.dismissed) && !(done.fresh && now - done.at < 2 * UNDO_MS);
+  return Boolean(done?.dismissed) && !(done.fresh && now < undoEnds(done, rests.get(url), now));
 }
-let pointed = null; // The run whose Undo the pointer is on, which stays that long.
-export const restsOnUndo = ({ runs }, isOver) => {
-  if (isOver) pointed = runs[0];
-  else if (pointed === runs[0]) pointed = null;
-};
-export function dismiss(failure, cx, since = Date.now()) {
+// Which Undo the pointer is on or was, by its run ({ isOn, left }), for all our panels: each can show the same one.
+const rests = (globalThis.tcFailureRests ??= new Map());
+export const restsOnUndo = ({ runs }, isOver) =>
+  runs.forEach((run) => rests.set(run, { isOn: isOver, left: Date.now() }));
+export function dismiss(failure, cx) {
   const at = Date.now();
+  failure.runs.forEach((run) => rests.delete(run));
   note(failure, { at, dismissed: true, fresh: true });
   // Written again, since that's what has every panel draw without it, also once the page it was pressed on has closed.
-  cx.timer.after(
-    UNDO_MS,
-    () => {
+  const goes = (cx) => {
       const done = doneTo(failure, shared(DONE) ?? {});
       if (!done?.fresh || done.at !== at) return;
-      if (failure.runs.includes(pointed) && Date.now() - since < RESTS_MS) dismiss(failure, cx, since);
+      const left = Math.max(...failure.runs.map((run) => undoEnds(done, rests.get(run)))) - Date.now();
+      if (left > 0) looks(cx, Math.min(left, AFTER_MS)); // The pointer can leave it any time.
       else note(failure, { at, dismissed: true });
     },
-    { owner: null },
-  );
+    looks = (cx, ms) => cx.timer.after(ms, goes, { owner: null });
+  looks(cx, UNDO_MS);
 }
 export const undismiss = (failure) => note(failure, null);
 

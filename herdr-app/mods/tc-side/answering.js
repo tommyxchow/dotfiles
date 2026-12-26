@@ -40,6 +40,7 @@ import { asksStill, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/doc-paths.js";
 import { logDecision } from "./shared/decided.js";
 import { called } from "./shared/hq.js";
+import { closeBoxes, namesOfAsked } from "./shared/one-box.js";
 import { capital, shownLetter } from "./shared/decision.js";
 import {
   askedAgain,
@@ -364,8 +365,9 @@ export class Answering {
     );
   }
   // Closes one that stands with nothing changed: another pick is dropped, and what you typed can be put back the next time you change it.
+  // Its boxes are closed first, so what's kept is all there is to drop.
   keepAsItIs(group, ask) {
-    this.typing?.keep();
+    closeBoxes(namesOfAsked(ask));
     this.catchUp();
     const { was, note } = this.kept(ask);
     if (isChanged(this.kept(ask)) && !this.holds(group, ask)) {
@@ -399,13 +401,18 @@ export class Answering {
       trimmed = (words) => (words ?? "").trim();
     return trimmed(note) === trimmed((was ?? this.kept(ask)).note) ? this.shelvedOf(ask) : null;
   }
-  // By a press alone, or a Send for all of them would take words you had dropped.
+  // By a press alone, or a Send for all of them would take words you had dropped. Its boxes are closed first, so what you've typed since this was
+  // drawn is kept, and comes after them.
   unshelve(ask) {
+    closeBoxes(namesOfAsked(ask));
+    this.catchUp();
     const { shelved = {} } = own(),
       words = this.shelvedOf(ask);
     if (!words) return;
     keepOwn({ shelved: without(shelved, ...shelvesOf(this, ask)) });
-    this.note(ask, words);
+    const { was, note } = this.kept(ask),
+      typed = (note ?? "").trim() === ((was ?? this.kept(ask)).note ?? "").trim() ? null : note;
+    this.note(ask, typed?.trim() && !hasWords(words, typed) ? `${words}\n${typed}` : words);
   }
   // Those you closed with nothing changed, or whose change went, are only in the log again. Another window can have one open, which says so
   // here, or in shared state only that it was opened lately.
@@ -1180,7 +1187,7 @@ export class Answering {
   holds(group, ask) {
     return this.pressing.has(idOf(group, ask)) || this.goes(group, ask);
   }
-  // The same without one whose Send was only just pressed, which its box still has the words of.
+  // The same without one whose Send was only just pressed.
   goes(group, ask) {
     const going = this.outgoing.get(group.id),
       { asks = [], next = [] } = own().out[group.id] ?? {};
@@ -1608,21 +1615,21 @@ export class Answering {
     cx.notify();
   }
 
-  // Shows that a Send was pressed: `parts` are [group, asks], held from here on, and `typed` whether the box has a question's words,
-  // where a last letter still counts. Nothing is kept or sent yet, and it looks sent all the same. What it gives goes to `release` two frames later. A sidebar that reloads before then has them all as answers not sent.
-  // `docs` are those whose comments go on their own.
-  hold(parts, typed = (_id) => false, docs = []) {
+  // Shows that a Send was pressed: `parts` are [group, asks], held from here on. Their boxes are closed first, with the words in them kept, so
+  // no key after the press is part of it. Nothing is sent yet, and it looks sent all the same. What it gives goes to `release` two frames
+  // later. A sidebar that reloads before then has them all as answers not sent. `docs` are those whose comments go on their own.
+  hold(parts, docs = []) {
     for (const { key } of docs) this.talking.set(key, Date.now());
-    for (const { key } of parts.flatMap(([, asks]) => this.commentsWith(asks))) this.along.add(key);
     this.catchUp(); // A pick isn't kept once it's held.
-    const held = parts.map(([group, asks]) => [
-      group,
-      asks.map((ask) => {
-        const aside = typed(idOf(group, ask));
-        return { ...this.asPressed(group, ask, aside), aside };
-      }),
-    ]);
-    for (const [group, asks] of parts)
+    const shown = new Map(parts.flatMap(([, asks]) => asks.map((ask) => [ask, this.meant(ask)])));
+    closeBoxes([...shown.keys()].flatMap(namesOfAsked));
+    // Words another box or its doc had for it as well are with yours now. You haven't seen them as one, so that's shown first, and the next press sends it.
+    const goes = parts
+      .map(([group, asks]) => [group, asks.filter((ask) => shown.get(ask) === this.meant(ask))])
+      .filter(([, asks]) => asks.length);
+    for (const { key } of goes.flatMap(([, asks]) => this.commentsWith(asks))) this.along.add(key);
+    const held = goes.map(([group, asks]) => [group, asks.map((ask) => this.asPressed(group, ask))]);
+    for (const [group, asks] of goes)
       for (const ask of asks) {
         const id = idOf(group, ask),
           now = Date.now();
@@ -1650,12 +1657,16 @@ export class Answering {
     if (!this.pressing.has(id)) this.pressedAt.delete(id);
     return at;
   }
+  // Whether its Send was only just pressed, which took its words out of the box: it has no box till `release` closes it.
+  isShut(id) {
+    return this.pressing.has(id);
+  }
   // An answer as it was when its Send was pressed.
-  asPressed(group, ask, aside = false) {
+  asPressed(group, ask) {
     const { pick, note } = this.answer(ask);
     return {
       ask: { ...ask, picked: pick, note, at: Date.now(), pressed: this.pressed(group, ask) },
-      meant: this.meant(ask, aside),
+      meant: this.meant(ask),
       to: group.to.address,
     };
   }
@@ -1937,11 +1948,11 @@ export class Answering {
     const groups = this.now(),
       later = groups.find((one) => one.id === group.id),
       still = [];
-    for (const { ask: was, meant, to, aside } of next) {
+    for (const { ask: was, meant, to } of next) {
       const now = groups.find((one) => one.asks.some((ask) => isOne(was, ask))),
         ask = now?.asks.find((ask) => isOne(was, ask)),
         answer = ask && this.answer(ask),
-        isSame = ask && meant === this.meant(ask, aside);
+        isSame = ask && meant === this.meant(ask);
       // Behind another one from here it only waits its turn (`send`).
       if (
         isSame &&

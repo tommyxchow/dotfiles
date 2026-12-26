@@ -61,6 +61,7 @@ export class InputState {
     this.text = options.value ?? "";
     this.options = options;
     this.listeners = {};
+    InputState.made?.(this); // Whoever plays the window (any-order.mjs) knows them all.
   }
   set_value(v) {
     this.text = v;

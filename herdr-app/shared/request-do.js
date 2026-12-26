@@ -48,7 +48,8 @@ export const TURNS = TURNS_MS + 50;
 // Put away till tomorrow, or till it's asked anew.
 const asideId = ({ id, went }) => `${id} ${went}`;
 export const isPutAway = (ask) => ask.stands === "needs-you" && isAside(asideId(ask));
-export const putAway = (ask) => setAside(asideId(ask), null);
+// `at` is when you pressed: one that's saved only as Herdr opens again, past midnight, is for that same tomorrow.
+export const putAway = (ask, at = Date.now()) => setAside(asideId(ask), null, at);
 export const bringBack = (ask) => {
   takeBack(asideId(ask));
   wake(STARTED);

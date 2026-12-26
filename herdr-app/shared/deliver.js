@@ -248,6 +248,16 @@ async function draftEnds(address, began, cx) {
   }
 }
 const HELD_TOO_LONG = "words of yours were waiting there for ten minutes. Send or clear those, then send again";
+// Whether a turn that began since is about these words. It can be about another message, which got there while this one never did. So the
+// session is looked in for a few seconds, since it's written down there a moment after, and only where it can't be read does a turn say yes.
+const WRITTEN_MS = 5000;
+async function isInTurn(address, words, since, cx) {
+  try {
+    return await hasArrived(address, { text: words, since, last: 0, until: Date.now() + WRITTEN_MS }, cx);
+  } catch {
+    return true;
+  }
+}
 // Whether it went. Where the box can be read it's stopped before herdr-core would paste it behind a draft begun since.
 async function send(address, words, isReadable, seen, cx) {
   const args = ["send", address, keyless(words)],
@@ -263,7 +273,8 @@ async function send(address, words, isReadable, seen, cx) {
   } catch {
     if (Date.now() - began >= timeout) {
       if (!isReadable) throw new Error(HELD_TOO_LONG);
-      return !seen.draft && sessionAt(address)?.turn !== turn; // A draft held it, so the turn was about something else.
+      if (seen.draft || sessionAt(address)?.turn === turn) return false; // A draft held it, so a turn was about something else.
+      return isInTurn(address, words, began, cx);
     }
     // It rejects this soon only when it couldn't start, like where the shell's path lacks hc, so nothing went.
     mustRun(address);

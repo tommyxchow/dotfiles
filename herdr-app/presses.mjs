@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { changedFiles, changedPanels } from "./changed-panels.mjs";
 import { NotThere, REPAIR, closeThere, isReady, runThere } from "./in-linux.mjs";
 import { pointerFor } from "./pointer.mjs";
+import { random } from "./random.mjs";
 import { NoAnswer, build, measure } from "./stress.mjs";
 import { folder, lending, take } from "./windows.mjs";
 
@@ -48,17 +49,6 @@ function canReserve() {
   } catch {
     return Infinity;
   }
-}
-
-// Small and the same everywhere, so a seed is the same presses on any computer (mulberry32).
-export function random(seed) {
-  let at = seed >>> 0;
-  return () => {
-    at = (at + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(at ^ (at >>> 15), at | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
-  };
 }
 
 // The pages a run goes over, so each of them gets presses however few there are. In the private window alone.
