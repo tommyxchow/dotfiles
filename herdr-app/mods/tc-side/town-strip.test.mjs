@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { find, findAll, host, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
-const { TownStrip, placeOf, placesOf, sayingOf } = await loadMod("tc-side/town-strip.js");
+const { TownStrip, brief, placeOf, placesOf, sayingOf } = await loadMod("tc-side/town-strip.js");
 const { tell } = await import("../../shared/tell.js"),
   { FULL } = await loadMod("tc-side/usage-foot.js");
-const { reaches, signAt } = await import("../../shared/figure.js");
+const { figure, headOf } = await loadMod("tc-side/town-crew.js"),
+  { AT_SEA } = await loadMod("tc-side/town-roam.js");
 const { HOLIDAYS } = await import("../../shared/holidays.js");
 const EDGE = 8;
-const { HQ_WEARS } = await import("../../shared/worn.js");
-const { Motion } = await import("../../shared/motion.js");
+const { HQ_WEARS, THINGS } = await import("../../shared/worn.js");
+const { Motion, setStill } = await import("../../shared/motion.js");
 const { div } = await import("gpui-kit");
 const NOON = new Date(2026, 11, 22, 12).getTime(),
   MINUTE = 60_000;
@@ -28,7 +29,6 @@ const whole = (el) =>
   el && typeof el === "object"
     ? [el.kind, el.elementId, el.calls.filter(([name]) => !name.startsWith("on_")), kids(el).map(whole)]
     : el;
-const inFull = ({ name = "", says }) => (name + says).replace("\u00a0", " ");
 
 test("its place is as high whatever shipped, and only the ground with who's on it takes about three rows", () => {
   assert.equal(placeOf("town"), 168);
@@ -179,7 +179,8 @@ test("a layer that says it looks the same draws the same, whatever happens meanw
 });
 
 test("each stays where it is as its work starts, stops and moves on, and two side by side work after one another", () => {
-  const pets = [pet("a", "working", { steps: [{ id: "build", at: "now" }] }), pet("b")],
+  const wears = "wolf",
+    pets = [pet("a", "working", { wears, steps: [{ id: "build", at: "now" }] }), pet("b")],
     one = standing(pets),
     spot = (i = 0) => one.strip.spot(pets[i], 320),
     was = spot();
@@ -190,7 +191,7 @@ test("each stays where it is as its work starts, stops and moves on, and two sid
     ["done", "review"],
     ["idle", "build"],
   ]) {
-    pets[0] = pet("a", state, { steps: [{ id, at: "now" }] });
+    pets[0] = pet("a", state, { wears, steps: [{ id, at: "now" }] });
     one.draw();
     assert.deepEqual([spot().left, spot().up, spot().x], [was.left, was.up, was.x], state);
   }
@@ -219,7 +220,7 @@ test("HQ looks toward whoever reported last, and up at one that's out on the lan
   const hq = pet("hq", "working", { hq: true, wears: HQ_WEARS }),
     looks = (...pets) => {
       const one = standing([hq, ...pets]);
-      return [one, one.strip.spot(hq, 300).pose];
+      return [one, one.strip.spot(hq, 300).as];
     };
   assert.equal(looks(pet("a", "working", { since: 5 }))[1], "stands", "nobody has reported");
   const [one, pose] = looks(
@@ -229,55 +230,89 @@ test("HQ looks toward whoever reported last, and up at one that's out on the lan
   );
   one.strip.roam.at.clear();
   assert.ok(["up", "right"].includes(pose));
-  assert.equal(one.strip.spot(hq, 300).pose, "right");
+  assert.equal(one.strip.spot(hq, 300).as, "right");
   one.strip.roam.at.set("b", one.strip.roam.spots[0].id);
-  assert.equal(one.strip.spot(hq, 300).pose, "right", "at the last one, wherever the others are");
+  assert.equal(one.strip.spot(hq, 300).as, "right", "at the last one, wherever the others are");
   one.strip.roam.at.set("a", one.strip.roam.spots[0].id);
-  assert.equal(one.strip.spot(hq, 300).pose, "up");
+  assert.equal(one.strip.spot(hq, 300).as, "up");
 });
 
-test("the dot of one that needs you is clear of HQ's dragon, the edge of the sidebar and who's before it", () => {
-  for (const hq of [[], [pet("hq", "working", { hq: true, wears: HQ_WEARS })]])
-    for (const wide of [240, 300, 368, 440, 576]) {
-      const one = standing([...hq, ...[..."abcdefghijk"].map((id) => pet(id, "blocked", { wears: "cat" }))]);
+test("there's enough to hit of everyone, however small, and no two of those are over each other, at any width with any number", () => {
+  const lap = (a, b) =>
+    a.left < b.left + b.wide &&
+    b.left < a.left + a.wide &&
+    a.bottom < b.bottom + b.tall &&
+    b.bottom < a.bottom + a.tall;
+  for (const wide of [240, 300, 368, 410, 440, 576, 760])
+    for (const count of [3, 8, 16]) {
+      const pets = [
+          pet("hq", "working", { hq: true, wears: HQ_WEARS }),
+          ...THINGS.slice(0, count).map((wears, i) => pet(`a${i}`, i % 5 === 1 ? "blocked" : "working", { wears })),
+        ],
+        one = standing(pets);
       one.draw("town", wide);
-      const spots = one.strip
-        .inView()
-        .map((its) => ({ ...one.strip.spot(its, wide), its }))
-        .sort((a, b) => a.left - b.left);
-      spots.forEach(({ left, its }, i) => {
-        if (its.hq) return;
-        const starts = left + signAt({ animal: its.wears }),
-          before = spots[i - 1];
-        assert.ok(
-          starts >= (before ? before.left + (before.its.hq ? 42 : before.across) : 0),
-          `${its.address} at ${wide}: ${starts}`,
-        );
-      });
-      assert.ok(spots.at(-1).left + 30 <= wide - EDGE, `the last at ${wide}`);
+      const hits = one.strip.inView().map((its) => ({ ...one.strip.hitOf(its, wide), wears: its.wears }));
+      if (wide >= 410) assert.equal(hits.length, count + 1, `all of them are there at ${wide}`);
+      for (const hit of hits) {
+        assert.ok(hit.wide >= 24 && hit.tall >= 24, `${hit.wears}: ${hit.wide} by ${hit.tall}`);
+        assert.ok(hit.left >= 0 && hit.left + hit.wide <= wide, `${hit.wears} at ${wide}`);
+        for (const other of hits)
+          assert.ok(other === hit || !lap(hit, other), `${hit.wears} and ${other.wears} at ${wide} of ${count}`);
+      }
     }
 });
 
-test("past the places at the front the rest are out on the land, so twelve are there at Tommy's width, and one of them comes to the front to ask", () => {
+test("up the hills they're smaller than at the front, and HQ is never the smaller one", () => {
+  const pets = [
+      pet("hq", "working", { hq: true, wears: HQ_WEARS }),
+      ...THINGS.slice(0, 16).map((wears, i) => pet(`a${i}`, "working", { wears })),
+    ],
+    one = standing(pets);
+  one.draw("town", 410);
+  const sizes = new Set();
+  for (const its of one.strip.inView()) {
+    const { size, up } = one.strip.spot(its, 410);
+    assert.equal(size, up < 32 ? "near" : "far", its.wears);
+    sizes.add(size);
+  }
+  assert.equal(sizes.size, 2);
+  assert.equal(one.strip.spot(pets[0], 410).size, "near");
+});
+
+test("with more of the sea than the bay has room for, the others are at the front in water of their own and nobody is left out", () => {
+  const pets = [
+      pet("hq", "working", { hq: true, wears: HQ_WEARS }),
+      ...["wolf", "lion", "cat", "bear", "zebra", ...AT_SEA].map((wears, i) => pet(`a${i}`, "working", { wears })),
+    ],
+    one = standing(pets);
+  one.draw("town", 410);
+  assert.equal(one.strip.inView().length, pets.length);
+  for (const its of pets.filter(({ wears }) => AT_SEA.has(wears))) {
+    const { up, isAfloat } = one.strip.spot(its, 410);
+    assert.ok(isAfloat || up < 32, `${its.wears} is on no hill`);
+  }
+});
+
+test("past the places at the front the rest are out on the land, so all are there at the width it usually has, and one of them comes to the front to ask", () => {
   const wears = ["dog", "cat", "wolf", "giraffe", "elephant", "gorilla", "whale", "bear", "lion", "panda", "zebra"],
     pets = [
       pet("hq", "working", { hq: true, wears: HQ_WEARS }),
       ...wears.map((one, i) => pet(`a${i}`, i > 7 ? "idle" : "working", { wears: one })),
     ],
     one = standing(pets);
-  one.draw("town", 480);
-  const spots = () => one.strip.inView().map((its) => ({ ...one.strip.spot(its, 480), address: its.address }));
+  one.draw("town", 410);
+  const spots = () => one.strip.inView().map((its) => ({ ...one.strip.spot(its, 410), address: its.address }));
   assert.equal(spots().length, 12);
-  for (const { left, address } of spots()) assert.ok(left >= 0 && left + 30 <= 480, `${address} at ${left}`);
+  for (const { left, address } of spots()) assert.ok(left >= 0 && left + 20 <= 410, `${address} at ${left}`);
   assert.equal(new Set(spots().map(({ left, up }) => `${left} ${up}`)).size, 12, "nobody on somebody else");
-  const [last] = [...one.strip.places].find(([, place]) => place >= 9),
+  const [last] = [...one.strip.places].find(([, place]) => place >= 8),
     i = pets.findIndex(({ address }) => address === last);
   pets[i] = { ...pets[i], state: "blocked" };
-  one.draw("town", 480);
-  assert.ok(one.strip.places.get(last) < 9, "it has a place at the front now");
+  one.draw("town", 410);
+  assert.ok(one.strip.places.get(last) < 8, "it has a place at the front now");
   assert.ok(spots().find(({ address }) => address === last).up < 40);
-  one.draw("pets", 480);
-  assert.equal(one.strip.places.size, 9, "with only the ground there's no land to be out on");
+  one.draw("pets", 410);
+  assert.equal(one.strip.places.size, 8, "with only the ground there's no land to be out on");
 });
 
 test("one out on the land whose work goes wrong comes to the front to say so", () => {
@@ -289,7 +324,7 @@ test("one out on the land whose work goes wrong comes to the front to say so", (
     ],
     one = standing(pets);
   one.draw("town", 300);
-  const front = 5,
+  const front = 6,
     [last] = [...one.strip.places].find(([, place]) => place >= front),
     i = pets.findIndex(({ address }) => address === last);
   pets[i] = { ...pets[i], state: "wrong" };
@@ -330,7 +365,7 @@ test("one who speaks and loses the place leaves the others as they are", () => {
       pet("e", "idle"),
     ],
     one = standing(pets);
-  one.strip.bubble = { who: "e", says: "done", name: "e" };
+  one.strip.bubble = { who: "e", says: "done" };
   one.draw();
   pets.push(...[..."fghi"].map((id) => pet(id, "blocked")));
   const drawn = one.draw();
@@ -363,11 +398,11 @@ test("what's most urgent is said first, each thing once a day, and what can wait
     },
     said = new Set(),
     all = [];
-  for (let next; (next = sayingOf(told, said, 30 * MINUTE)); said.add(next.key)) all.push([next.who, inFull(next)]);
+  for (let next; (next = sayingOf(told, said, 30 * MINUTE)); said.add(next.key)) all.push([next.who, next.says]);
   assert.deepEqual(all.slice(0, 4), [
     ["b", "I need you: 205"],
-    ["c", "C here, I need you"],
-    ["a", "A here, something went wrong"],
+    ["c", "I need you"],
+    ["a", "Something went wrong"],
     [null, "3 shipped while you were away"],
   ]);
   assert.deepEqual(all.slice(4), [[null, "4 more shipped than yesterday"]]);
@@ -381,6 +416,50 @@ test("what's most urgent is said first, each thing once a day, and what can wait
   assert.equal(sayingOf({ ...told, pets: [], missed: 0 }, new Set(), 2 * MINUTE), null);
   const again = { ...told, pets: [pet("b", "blocked", { yours: { id: 206 } })] };
   assert.equal(sayingOf(again, said, 30 * MINUTE).says, "I need you: 206", "another question is something new");
+});
+
+test("what one at work says is its own line in the list, by turns, and what ends is said while it's news", () => {
+  const pets = [
+      pet("a", "working", { line: "Tests pass" }),
+      pet("b", "working", { line: "Pushing" }),
+      pet("c"),
+      pet("d", "idle", { line: "Asked about the banner" }),
+    ],
+    told = { now: NOON, missed: 0, day: null, pets },
+    first = (more = {}, said = new Set(), rested = 5 * MINUTE) => sayingOf({ ...told, ...more }, said, rested),
+    seen = new Map();
+  for (let i = 0; i < 40; i++) {
+    const { who, says } = first({ now: NOON + i * 4 * MINUTE });
+    seen.set(who, says);
+  }
+  assert.deepEqual(
+    [...seen].sort(),
+    [
+      ["a", "Tests pass"],
+      ["b", "Pushing"],
+    ],
+    "only who works and has a line",
+  );
+  assert.equal(first({}, new Set(), 3 * MINUTE), null, "no more than once every few minutes");
+  assert.equal(first({ pets: [pets[0]] }, new Set([first({ pets: [pets[0]] }).key])), null, "and nothing twice");
+  const ended = (more) =>
+    first({ pets: [pet("a", "done", { line: "Pushed the fix", ...more })] }, new Set(), 2 * MINUTE);
+  assert.equal(ended().says, "Pushed the fix");
+  assert.equal(ended({ line: null }).says, "Finished");
+  assert.equal(ended({ since: NOON - 5 * MINUTE }), null);
+  assert.equal(ended({ hq: true }), null, "HQ ends a turn at every message");
+});
+
+test("a long line is cut to its first sentence, or after a whole word", () => {
+  for (const [line, says] of [
+    ["Tests pass", "Tests pass"],
+    ["Tests pass.", "Tests pass"],
+    ["Tests pass. Now the picture for the page", "Tests pass"],
+    ["Reworking question 4 · Reading the board and more", "Reworking question 4"],
+    ["Reading all of the messages the board has had", "Reading all of the messages…"],
+    [null, ""],
+  ])
+    assert.equal(brief(line), says);
 });
 
 // The strip with a town's picture and these standing there, and time that goes by in ticks.
@@ -441,7 +520,7 @@ function standing(pets, { log = [], shipped = 1, day = null } = {}) {
         fire();
       }
       const says = find(draw(), "town-says");
-      return says && text(says).replace("\u00a0", " ");
+      return says && text(says);
     },
     // The first thing it says in the next `ms`, or null.
     says(ms) {
@@ -470,22 +549,23 @@ test("one of them says it for a few seconds and never again that day, not while 
   one.strip.over = false;
   assert.equal(one.after(1000, { scrolled: NOON + MINUTE }), null);
   assert.equal(one.says(5000), "I need you: 205");
-  assert.equal(one.after(6000), "I need you: 205");
+  assert.equal(one.after(5000), "I need you: 205");
   find(one.draw(), "town-says-in").handlers.on_click(null, one.cx);
   assert.equal(one.went[0].yours.id, 205, "a press goes to the question");
-  one.strip.over = true;
+  const reads = (is) => find(one.draw(), "town-says-in").handlers.on_hover(is, one.cx);
+  reads(true);
   assert.equal(one.after(10_000), "I need you: 205", "one you point at stays");
-  one.strip.over = false;
+  reads(false);
   assert.equal(one.after(2000), null);
   assert.equal(one.says(60 * MINUTE), null);
   pets.push(pet("b", "blocked"), pet("c", "blocked"));
   one.draw();
-  assert.equal(one.says(3000), "B here, I need you");
+  assert.equal(one.says(3000), "I need you");
   one.front(false);
   assert.equal(one.after(1000), null, "Herdr is behind another window");
   one.front(true);
   assert.equal(one.says(50_000), null, "two of them don't talk at once");
-  assert.equal(one.says(15_000), "C here, I need you");
+  assert.equal(one.says(15_000), "I need you");
   find(one.draw(), "town-pet-b").handlers.on_hover(true, one.cx);
   assert.equal(one.strip.bubble.up, true, "it's another's");
   find(one.draw(), "town-pet-c").handlers.on_hover(true, one.cx);
@@ -508,40 +588,187 @@ test("what one says is gone once it isn't so, even with the pointer on it", () =
 test("what one says is over nobody's place to press, and says who it is on a rest", () => {
   const pets = [pet("a", "blocked"), pet("b"), pet("c", "idle"), pet("d", "done")],
     one = standing(pets),
-    box = (drawn, id) => ["bottom", "h"].map((name) => style(find(drawn, id), name));
-  assert.ok(box(one.draw(), "town-pet-b")[1] >= 30, "the whole of it, and nothing over it");
-  assert.equal(one.says(3000), "A here, I need you");
+    box = (drawn, id) => ["bottom", "h", "left", "w"].map((name) => style(find(drawn, id), name));
+  assert.ok(box(one.draw(), "town-pet-b")[1] >= 24, "the whole of it, and nothing over it");
+  assert.equal(one.says(3000), "I need you");
   for (const form of ["town", "pets"])
     for (const wide of [200, 300, 485]) {
       const drawn = one.draw(form, wide),
-        [from] = box(drawn, "town-says");
+        [from, , start, across] = box(drawn, "town-says");
       for (const address of one.strip.places.keys()) {
-        const [bottom, high] = box(drawn, `town-pet-${address}`);
-        assert.ok(bottom + high <= from, `${address}: ${high} from ${bottom} up, and what's said starts at ${from}`);
-        assert.ok(high >= 20, `${address} is still easy to press`);
+        const [bottom, high, left, wide] = box(drawn, `town-pet-${address}`),
+          isBeside = left + wide <= start || left >= start + across;
+        assert.ok(
+          isBeside || bottom + high <= from,
+          `${address}: ${high} from ${bottom} up, and what's said starts at ${from}`,
+        );
+        assert.ok(high >= 22, `${address} is still easy to press`);
       }
       assert.match(find(drawn, "town-says").tip ?? "none", /^A\nNeeds you/);
     }
 });
 
-test("a long name is cut, and what it says is whole", () => {
-  const name = "Fix the sidebar so long names never get cut",
-    one = standing([pet("a", "blocked", { name })]);
-  assert.equal(one.says(3000), `${name} here, I need you`);
-  const [says, its] = ["\u00a0here, I need you", name].map(
-    (words) => findAll(find(one.draw(), "town-says"), (n) => text(n) === words)[0],
-  );
-  assert.equal(style(its, "min_w"), 0);
-  assert.equal(style(says, "min_w"), undefined);
-  const narrow = findAll(find(one.draw("town", 160), "town-says"), (n) => text(n) === "\u00a0here, I need you")[0];
-  assert.equal(style(narrow, "min_w"), undefined);
-  // In the narrowest sidebar the town's own words don't fit by themselves.
+test("in the narrowest sidebar what's said is cut at its end, and nowhere wider", () => {
+  const one = standing([pet("a", "blocked", { name: "Fix the sidebar so long names never get cut" })]);
+  assert.equal(one.says(3000), "I need you", "whose it is shows by where it points");
   one.strip.bubble = { key: "missed", who: null, says: "27 shipped while you were away", at: NOON, up: true };
-  const words = (wide) => findAll(find(one.draw("town", wide), "town-says"), (n) => text(n).startsWith("27")).at(-1);
-  assert.deepEqual(
-    [300, 160].map((wide) => style(words(wide), "min_w")),
-    [undefined, 0],
-  );
+  const wide = (all) => style(find(one.draw("town", all), "town-says"), "w");
+  assert.equal(wide(400), wide(300));
+  assert.ok(wide(160) <= 160 - 2 * EDGE);
+});
+
+test("nobody says anything while your pointer or keys are busy in the sidebar, or with less motion asked for", (t) => {
+  const quiet = () => standing([pet("a", "blocked")]);
+  const pointer = quiet();
+  let x = 50;
+  globalThis.window.mouse_position = () => ({ x: ++x, y: 100 });
+  assert.equal(pointer.says(MINUTE), null, "the pointer goes over the list");
+  globalThis.window.mouse_position = () => ({ x: 50, y: 100 });
+  assert.equal(pointer.says(5000), "I need you", "and once it rests");
+  const elsewhere = quiet();
+  globalThis.window.mouse_position = () => ({ x: ++x + 900, y: 100 });
+  assert.equal(elsewhere.says(5000), "I need you", "over a page it's none of the sidebar's business");
+  const typing = quiet(),
+    boxes = globalThis[Symbol.for("tc.typing")];
+  boxes.test = { box: { input: { value: () => "half a sentence" }, pane: null } };
+  t.after(() => delete boxes.test);
+  assert.equal(typing.says(MINUTE), null);
+  delete boxes.test;
+  const calm = quiet();
+  setStill(true);
+  t.after(() => setStill(false));
+  assert.equal(calm.says(MINUTE), null);
+});
+
+test("one you point at looks at you, a longer rest pats it once, and a press still goes to its session", () => {
+  const pets = [pet("a", "working", { wears: "wolf" }), pet("b", "idle", { wears: "cat", since: NOON - 60 * MINUTE })],
+    one = standing(pets),
+    as = (i) => one.strip.spot(pets[i], 300).as,
+    heart = () => one.strip.pat?.i ?? 0,
+    points = (id, over) => find(one.draw(), `town-pet-${id}`).handlers.on_hover(over, one.cx);
+  assert.deepEqual([as(0), as(1)], ["works", "naps"]);
+  points("a", true);
+  assert.equal(as(0), "faces");
+  assert.equal(heart(), 0, "not right away");
+  let [most, times] = [0, 0];
+  for (let i = 0, was = 0; i < 40; i++) {
+    one.fire();
+    if (heart() && !was) times++;
+    most = Math.max(most, (was = heart()));
+  }
+  assert.ok(most > 3 && times === 1, `${times} times, up to ${most}`);
+  assert.equal(heart(), 0, "and it's gone by itself");
+  points("b", true);
+  assert.deepEqual([as(0), as(1)], ["works", "lies"], "one that sleeps opens its eyes");
+  points("b", false);
+  one.fire();
+  assert.equal(heart(), 0, "the pointer left before that");
+  find(one.draw(), "town-pet-b").handlers.on_click(null, one.cx);
+  assert.deepEqual(one.went, ["b"]);
+});
+
+test("one that's done is glad once, and one that slept stretches as it starts again", () => {
+  const pets = [pet("a", "working", { wears: "wolf" }), pet("b", "idle", { wears: "cat", since: NOON - 60 * MINUTE })],
+    one = standing(pets),
+    due = () => one.strip.roam.due.splice(0).map(({ address, what }) => [address, what]);
+  due();
+  pets[0] = { ...pets[0], state: "done" };
+  one.draw();
+  one.draw();
+  assert.deepEqual(due(), [["a", "joy"]]);
+  pets[1] = { ...pets[1], state: "working", since: NOON };
+  one.draw();
+  one.draw();
+  assert.deepEqual(due(), [["b", "wakes"]]);
+  pets[0] = { ...pets[0], state: "working" };
+  one.draw();
+  assert.deepEqual(due(), [], "one that only just lay down is simply back at it");
+});
+
+test("one you read goes also when the pointer leaves past the window's edge, which Herdr doesn't say", () => {
+  const one = standing([pet("a", "blocked")]),
+    was = globalThis.window;
+  assert.equal(one.says(3000), "I need you");
+  one.strip.box = { x: 0, y: 900, width: 485, height: 100 };
+  globalThis.window = { ...was, mouse_position: () => ({ x: 100, y: 950 }) };
+  try {
+    find(one.draw(), "town-says-in").handlers.on_hover(true, one.cx);
+    assert.equal(one.after(10_000), "I need you");
+    globalThis.window.mouse_position = () => ({ x: -5, y: 950 });
+    assert.equal(one.after(2000), null);
+  } finally {
+    globalThis.window = was;
+  }
+});
+
+test("a line isn't cut to a word before its first colon or a number of a list", () => {
+  assert.equal(brief("CI: three tests fail on Windows since the merge"), "CI: three tests fail on…");
+  assert.equal(brief("1. Read the plan, 2. build it, 3. push it"), "1. Read the plan, 2. build…");
+  assert.equal(brief("Reading the ledger. Then the taxes of March"), "Reading the ledger");
+});
+
+test("what one says goes by itself with the pointer anywhere else on the hills", () => {
+  const one = standing([pet("a", "blocked"), pet("b")]);
+  assert.equal(one.says(3000), "I need you");
+  one.strip.over = true;
+  assert.equal(one.after(8000), null);
+});
+
+test("while one speaks only who's under its bubble has less to press, and everyone still has enough", () => {
+  const pets = [
+      pet("hq", "working", { hq: true, wears: HQ_WEARS }),
+      ...THINGS.slice(0, 16).map((wears, i) => pet(`a${i}`, i === 1 ? "blocked" : "working", { wears })),
+    ],
+    one = standing(pets);
+  for (const wide of [300, 410, 576]) {
+    one.draw("town", wide);
+    one.strip.bubble = { key: "k", who: "a1", says: "Which words go on the banner?", at: NOON, up: true };
+    const drawn = one.draw("town", wide),
+      box = (el) => ["left", "bottom", "w", "h"].map((name) => style(el, name)),
+      says = box(find(drawn, "town-says")),
+      top = says[1] + 22;
+    let clear = 0;
+    for (const its of one.strip.inView()) {
+      const hit = find(drawn, `town-pet-${its.address}`),
+        own = one.strip.hitOf(its, wide),
+        isBeside = own.left >= says[0] + says[2] || own.left + own.wide <= says[0];
+      if (isBeside || own.bottom >= top) {
+        clear++;
+        assert.equal(box(hit)[3], own.tall, `${its.wears} at ${wide} is all there`);
+      } else if (hit) assert.ok(box(hit)[1] + box(hit)[3] <= says[1], `${its.wears} at ${wide} isn't over the words`);
+    }
+    assert.ok(clear > 3);
+  }
+});
+
+test("a heart goes up over the red mark, not across it", () => {
+  const its = pet("a", "blocked", { wears: "wolf" }),
+    [mark, heart] = [
+      figure(theme(), its, "faces", "near", { pat: 1 }),
+      figure(theme(), its, "faces", "near", { pat: 1, says: true }),
+    ].map((el) => findAll(el, (n) => n !== el && style(n, "bottom") !== undefined).map((n) => style(n, "bottom")));
+  assert.ok(Math.max(...mark) >= Math.max(...heart) + 8, `${mark} and ${heart}`);
+});
+
+test("the red mark has a dark edge, as red on dark grass is the same shade", () => {
+  const its = pet("a", "blocked", { wears: "wolf" }),
+    [mark] = findAll(figure(theme(), its, "faces", "near"), (n) => n.calls?.some(([name]) => name === "rounded_full"));
+  assert.equal(style(mark, "border_color"), "#241c1a");
+});
+
+test("the red mark and a bubble never both say that one needs you", () => {
+  const one = standing([pet("a", "blocked", { wears: "wolf" })]),
+    marks = () =>
+      findAll(find(one.layer("crew", 300), "town-crew-a"), (n) => n.calls?.some(([name]) => name === "rounded_full"))
+        .length;
+  assert.equal(marks(), 1);
+  assert.equal(one.says(5000), "I need you");
+  one.fire();
+  assert.equal(marks(), 0);
+  one.after(9000);
+  assert.equal(marks(), 1, "and it's back once that's gone");
+  one.strip.bubble = { key: "line a", who: "a", says: "Reading the ledger", at: Date.now(), up: true, isBrief: true };
+  assert.equal(marks(), 1, "what it said before it needed you doesn't say so");
 });
 
 const shipped = (at, i) => ({ kind: "shipped", repo: "shop", change: `fix: thing ${i}`, at });
@@ -596,22 +823,11 @@ test("only what shipped while you were away counts, not what did while there was
   assert.equal(one.says(8000), "1 shipped while you were away");
 });
 
-test("a while away with nothing new doesn't bring on the next of what can wait", () => {
-  const day = { count: 12, beats: true, most: false, more: 4 },
-    one = standing([], { day });
-  assert.equal(one.says(3000), "4 more shipped than yesterday");
-  one.after(20_000);
-  day.most = true;
-  one.gone(6 * MINUTE);
-  assert.equal(one.says(MINUTE), null);
-  assert.equal(one.says(27 * MINUTE), "The most shipped in a week");
-});
-
 test("what one beside HQ says goes past HQ's hat and still points at who says it", () => {
   for (const wide of [260, 340, 480]) {
     const one = standing([pet("hq", "working", { hq: true, wears: HQ_WEARS }), pet("nav", "blocked")]);
     one.draw("town", wide);
-    assert.equal(one.says(3000), "Nav here, I need you");
+    assert.equal(one.says(3000), "I need you");
     const drawn = one.draw("town", wide),
       from = style(find(drawn, "town-says"), "left"),
       hq = style(find(drawn, "town-pet-hq"), "left"),
@@ -619,7 +835,7 @@ test("what one beside HQ says goes past HQ's hat and still points at who says it
         one.strip.pets.find(({ address }) => address === "nav"),
         wide,
       );
-    assert.ok(from >= hq + 36, `${from} is past ${hq + 36} at ${wide}`);
+    assert.ok(from >= hq + 32, `${from} is past ${hq + 32} at ${wide}`);
     assert.ok(from + 12 <= says.x, `its point is at ${says.x}, in from ${from}`);
   }
 });
@@ -634,7 +850,7 @@ test("HQ and the hat of any day fit where there's only the ground", (t) => {
         one = standing([hq, pet("a")]);
       one.draw("pets", wide);
       const { up } = one.strip.spot(hq, wide),
-        top = up + 30 + reaches(hq, 36);
+        top = up + headOf(hq, "near");
       assert.ok(top <= placeOf("pets"), `${name} at ${wide}: ${top} of ${placeOf("pets")}`);
     }
   }
@@ -676,7 +892,7 @@ test("a walk draws whoever stands there and nothing else, holds still in a scrol
   assert.ok(drawn.includes("people"), "with the pointer there what it can point at goes along");
   one.strip.over = false;
   const face = find(one.draw(), `town-pet-${address}`);
-  assert.equal(style(face, "left"), at().left);
+  assert.equal(style(face, "left"), at().x - 12);
   // Held up by a scroll, and on from there.
   one.strip.scrolled = now;
   was = at();
@@ -697,10 +913,10 @@ test("an animal out on the land with nothing to do lies down there, one at work 
   const pets = ["wolf", "lion", "seal", "cat"].map((wears, i) => pet(`a${i}`, i % 2 ? "done" : "working", { wears })),
     one = standing(pets),
     out = pets.filter(({ address }) => one.strip.roam.at.has(address)),
-    poses = out.map((pet) => one.strip.spot(pet, 300).pose);
+    poses = out.map((pet) => one.strip.spot(pet, 300).as);
   assert.ok(out.length >= 2);
   assert.ok(
-    poses.every((does, i) => does === (out[i].state === "done" ? "peek" : "works")),
+    poses.every((as, i) => as === (out[i].state === "done" ? "lies" : "works")),
     poses.join(),
   );
   const ups = one.strip.inView().map((pet) => one.strip.spot(pet, 300).up);

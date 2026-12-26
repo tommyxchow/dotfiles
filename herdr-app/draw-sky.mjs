@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Draws the pictures of the sky over the hills at the sidebar's bottom (mods/tc-side/town-sky.js, which has its colors), one for each hour
-// and a calmer one of the bright hours for a dark sidebar, beside it, and the wheels that turn behind what's alive there (`wheels`). Run it after
-// changing a color or a shape: `node herdr-app/draw-sky.mjs`. A test fails while they differ.
+// and a calmer one of the bright hours for a dark sidebar, beside it, the wheels that turn behind what's alive there (`wheels`), and the animals on them
+// (pets.mjs). Run it after changing a color or a shape: `node herdr-app/draw-sky.mjs`. A test fails while they differ.
 //
 // It thins out unevenly, like real air, so no line runs straight across, and each dot is a hair stronger or weaker than the one beside it: a
 // long dark fade has fewer shades than dots, and even steps between those are stripes.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { deflateSync, crc32 } from "node:zlib";
+import { petFiles } from "./pets.mjs";
 import {
   CALMER,
   DEEP,
@@ -214,5 +215,5 @@ export const wheels = () =>
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const put = (name, its) => writeFileSync(new URL(`./mods/tc-side/${name}`, import.meta.url), its);
   for (const { name, its } of pictures()) put(name, png(its));
-  for (const { name, its } of wheels()) put(name, its);
+  for (const { name, its } of [...wheels(), ...petFiles()]) put(name, its);
 }

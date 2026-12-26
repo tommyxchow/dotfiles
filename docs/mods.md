@@ -104,11 +104,20 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   step made and then drawn once, with no fade, and not while you type or scroll. For a darker or a brighter night change `sun`, `shade`, `haze` and `fog`
   under `night`. The sky's own colors, with where the sun glows, are in `town-sky.js`, and `node herdr-app/draw-sky.mjs` draws its pictures again. A test
   holds the night dark, and whoever stands there clear of the ground's color all day.
-- **Who stands there** is HQ and every other session, each the same figure as on Home. `shared/figure.js` alone says who one is, what it wears, the
-  day's hat, what it does and when it's asleep, and both take it from there, which `figure.test.mjs` holds them to for every state and
-  holiday. Nobody holds a tool: the step is in words beside each. At work each does what only its animal does, as `MOVES` in
-  `shared/animal-moves.js` has it: the dog digs, the wolf howls. The first drawing of a move is its still picture, so that one has to say it alone. One that waits looks round, one at
-  rest lies down, and one that needs you calls. Resting on one opens the card of its row, and a right click that row's menu. What they say is the `SAYINGS` list, once a day each. To stop that, empty the list.
+- **Who stands there** is HQ and every other session, each the same animal as on Home, as a miniature. `shared/figure.js` alone says who one is, what it does, the
+  day's hat and when it's asleep, and both take it from there, which `figure.test.mjs` holds them to for every state and
+  holiday. Nobody holds a tool: the step is in words beside each. How each stands says how it is: at work it does what only its animal does, one that waits looks round,
+  one that's done lies down, one asleep has its Zs, one whose work went wrong sits, and one that needs you looks out at you under a red dot. That's `drawnAs` in `town-crew.js`.
+  Resting on one opens the card of its row, and a right click that row's menu.
+- **The miniatures are drawn in the land's own cells of 2px**, in `herdr-app/pets.mjs`: rows of letters, `near` for the front, 8 to 10 cells tall, and `far` for up the hills, 5 to 7,
+  so they get smaller with the land and none is taller than the house. The large drawings made smaller would be a smudge. `node herdr-app/draw-sky.mjs` makes a sheet of each,
+  `tc-side/town-<animal>.svg`, and `town-sizes.js` with where each drawing is on it, and a test fails while they differ from the rows. A new animal needs its rows there too, and so does the hat of a new holiday (`HATS`).
+  What can be pressed is never under 24px a side (`hitOf` in `town-strip.js`), and no two of those lie over each other. To change where the smaller ones start, change `sizeAt` in `town-pets.js`.
+- **They're pets in three small ways**, and none has a clock of its own while nobody is there: one you point at looks at you and one asleep opens its eyes, a rest of a little over a
+  second pats it, with a small heart, and one that slept stretches as its session starts again (`ONCE` in `town-tricks.js`, with the moment of joy as one finishes). With less motion asked for they only look.
+- **Now and then one says what it's doing**, in a small bubble whose point is at who says it: the line its row already has, cut to its first sentence. With none it says nothing, or only that it finished or that something went wrong. There's one
+  at a time, for six seconds, four minutes apart, and sooner only as one needs you, finishes or goes wrong. None comes while the pointer moves over the sidebar or you type,
+  with a full-screen program in front, or with less motion asked for. All of it is the `SAYINGS` list in `town-strip.js`, and `RESTS_MS` there is how far apart. To stop it, empty the list.
 - **Who each one is** comes from `CREW` in `shared/worn.js`: an animal everyone knows, which is its picture everywhere too, whatever program or model it
   runs, so the lion in the list is the lion on the hills. The program and model are words in its card. One is
   drawn by chance from the first fifteen that are free, the best known, and one new agent in eight is a rarer guest (`COMMON` and `RARELY`), as are all once
@@ -123,11 +132,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   comes up, and with one up already only where the pointer rests as long as for a first card. There's a timer only while it plays, one draw of that row for each drawing that
   differs. A new kind of row says which move it has with `rowIcon` and `cards.moving(id)`, and a card with `cardFigure`. One asleep only opens an eye, and with less motion asked for none moves.
 - **How an animal is drawn** is in `shared/animals.js`, from its drawings in `tc-docs`: `animal-lion-14.svg` beside a name, and `stands`, `naps`,
-  `peeks`, `looks`, `calls` and `ghost` for Home and the hills, which also have `steps`, those that look to the `-left` and the frames of its moves. Each is told by its outline and one part drawn larger than life, like a mane or a horn, since that's
-  all that's left of it at 14. One of the sea has its patch of water or its floe in every drawing, so it never stands on grass. `program-mark.test.mjs` holds them to whole pixels, an edge that shows on a dark and a light window, no two alike, and no color near a state's, and `town.test.mjs` to standing out from the grass of every hour and season, which the thin dark edge around each is for.
+  `peeks`, `looks`, `calls`, `ghost` and the frames of its move for Home. Each is told by its outline and one part drawn larger than life, like a mane or a horn, since that's
+  all that's left of it at 14. One of the sea has its patch of water or its floe in every drawing, so it never stands on grass. `program-mark.test.mjs` holds them to whole pixels, an edge that shows on a dark and a light window, no two alike, and no color near a state's. `town.test.mjs` holds the miniatures to standing out from the grass of every hour and season, which the thin dark edge around each is for.
 - **The animals live on all of the hills**, by `tc-side/town-roam.js`: each has its own place in the row at the front, and `SPOTS` is where else one can be, by the
   house, the tree and the road, up the hill or at the water. Every 75 to 105 seconds one of them walks to another spot or does its trick (`OWN` in
-  `town-tricks.js`, or else its move at work), and one whose work ships does that at once. A walk is a straight line at 4 steps a second between two drawings, with no path to find, and nobody stops on
+  `town-tricks.js`, or else its move at work). A walk is a straight line in steps of 6px, three or four a second, between two drawings, with no path to find, and nobody stops on
   somebody else. Those of the sea have spots of their own in the bay, and go under and come up there instead of walking. One that needs you hurries back to the row. HQ never goes. A step draws the view with whoever stands there and nothing else, and there's
   none in a scroll, with the processor full, while words of yours lie in a box, or out of sight. To have less of it, raise `OFTEN.walks`.
 - **A session's name is in plain words wherever a person reads it**, `calm-antivirus` as "Calm antivirus", through `called` in `shared/hq.js`. The name

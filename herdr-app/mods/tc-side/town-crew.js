@@ -1,105 +1,122 @@
-// Whoever stands on the hills' ground (town-strip.js). They're the figures of Home (shared/figure.js), at the same size, in the same clothes and doing the
-// same, and here one at work goes on with it while the town moves: the dog digs, the horse gallops off and back (shared/animal-moves.js).
+// Whoever stands on the hills' ground (town-strip.js): the agents of Home (shared/figure.js), each as a miniature of its animal in the land's own blocks
+// (town-pets.js), so it's a small creature on a hill and no giant beside a house. How it stands is told by the animal alone: one at work does what only it does,
+// one that waits looks round, one that needs you looks out at you under a red mark, one whose work went wrong sits, and the rest lie down and sleep.
 //
-// To change what an animal does, change its line there. HQ's turns of its head are in GAZE, and the wave along its body goes on through them.
+// To change what an animal does, change its line in town-tricks.js. HQ's turns of its head are in GAZE, and the wave along its body goes on through them.
 
 import { div } from "gpui-kit";
 import { appIcon } from "./shared/app-icon.js";
-import { MOVES, drawingsOf, frameOf, rippling } from "./shared/animal-moves.js";
-import { animal } from "./shared/animals.js";
-import { bodyOf, dressed, signAt, zs } from "./shared/figure.js";
+import { frameOf, rippling } from "./shared/animal-moves.js";
 import { holiday } from "./shared/holidays.js";
-import { stateMark } from "./shared/work-states.js";
-import { isAnimal } from "./shared/worn.js";
-import { CELL, Cells, painted, pathsOf } from "./town-scene.js";
+import { CELL, HEART, headIn, isPet, measured, petOf } from "./town-pets.js";
+import { Cells, painted, pathsOf } from "./town-scene.js";
+import { MOVES } from "./town-tricks.js";
 
-// Its square, and HQ's, which is as much bigger as on Home. A sixth of that is the air under its feet.
-const SIZE = 30,
-  BIG = 36,
-  ICON = 18; // One whose harness has no character is its icon, as there.
-const PLAIN = { icon: "icons/agent.svg" }; // And one with no icon.
-export const sizeOf = ({ hq = false }) => (hq ? BIG : SIZE);
-export const airOf = (pet) => sizeOf(pet) / 6;
+const ICON = 16, // One past the last animal is its program's icon.
+  HAT = 4 * CELL, // The most a day's hat goes over a head.
+  EDGE = "#241c1a", // As dark as the outline of an animal.
+  DOT = 8, // The red mark of the rows, as large as a head is here.
+  PLAIN = { icon: "icons/agent.svg" }; // And one with no icon.
+export const bodyIn = ({ wears }, size) => (isPet(wears) ? measured(wears, size) : { wide: ICON, tall: ICON });
+// How far one comes up over its feet, with a hat on.
+export const headOf = (pet, size) => bodyIn(pet, size).tall + (holiday() && isPet(pet.wears) ? HAT : 0);
+
+const DRAWN = { works: "works", looks: "stands", peek: "lies", nap: "naps" };
+// Its drawing for a pose of shared/figure.js.
+export const drawnAs = ({ hq = false, state }, pose) =>
+  hq ? pose : pose === "waves" ? (state === "wrong" ? "sits" : "faces") : (DRAWN[pose] ?? pose);
 
 // HQ looks toward whoever reported last, and now and then round at the others.
-const GAZE = [...Array(9).fill(null), "stands", "stands", "left", "left", "stands", "stands", null],
-  gazeAt = (there) => ({ ms: MOVES.dragon.ms, goes: GAZE.map((look, i) => rippling(look ?? there, i)) });
+const WAVE = 280,
+  GAZE = [...Array(9).fill(null), "stands", "stands", "left", "left", "stands", "stands", null],
+  gazeAt = (there) => ({ ms: WAVE, goes: GAZE.map((look, i) => rippling(look ?? there, i)) });
 // One that waits looks round and back.
-const ROUND = { ms: 980, goes: ["looks", "stands"] };
-const listOf = ({ hq = false, wears }, does) =>
-  hq ? gazeAt(does) : !isAnimal(wears) ? null : does === "works" ? MOVES[wears] : does === "looks" ? ROUND : null;
-// What one that `does` so has on, `at` ms on the town's clock or at rest without one, as { as, on, up } in cells: one of its drawings and how far that is from
+const ROUND = { ms: 980, goes: ["stands", "stands-left"] };
+const listOf = ({ hq = false, wears, state }, as) =>
+  hq
+    ? gazeAt(as)
+    : !isPet(wears)
+      ? null
+      : as === "works"
+        ? MOVES[wears]
+        : as === "stands" && state === "waiting"
+          ? ROUND
+          : null;
+// What one drawn `as` so has on, `at` ms on the town's clock or at rest without one, as { as, on, up } in cells: one of its drawings and how far that is from
 // where it stands, or null for one that holds still. It starts `late`, so two beside each other aren't in step.
-export function beatOf(pet, does, at, late = 0) {
-  const list = listOf(pet, does);
+export function beatOf(pet, as, at, late = 0) {
+  const list = listOf(pet, as);
   if (!list) return null;
   const { ms, goes } = list;
   return frameOf(goes[at === null ? 0 : Math.floor(Math.max(0, at / ms - late)) % goes.length]);
 }
-// Every drawing that goes through, so none is read only as it's needed.
-export const nextOf = (pet, does) => {
-  const list = listOf(pet, does);
-  return list ? drawingsOf(list) : [];
-};
 
-// One of them in its square, in a figure's pose or as one of an animal's drawings. Its state is at its shoulder where that asks something of you, as on Home. `next`
-// are the drawings it will be in, and one that `isAfloat` is out in the bay.
-export function figure(t, pet, does, next = [], isAfloat = false) {
-  const app = pet.app?.icon ? pet.app : PLAIN,
-    body = bodyOf({ ...pet, app }),
-    who = isAfloat && body?.animal ? { ...body, isAfloat } : body,
-    size = sizeOf(pet),
-    today = who ? holiday() : null,
-    lies = does === "nap" || does === "peek",
-    box = div().relative().size(size).flex_none(),
-    loud = ["blocked", "wrong"].includes(pet.state)
-      ? [
+// The zs of one asleep, in blocks a px wide, a small one and a larger.
+const Z = ["###", ".#.", "###"],
+  Z_LARGE = ["####", "..#.", ".#..", "####"];
+const dots = (rows, color, px) =>
+  div()
+    .absolute()
+    .w(rows[0].length * px)
+    .h(rows.length * px)
+    .children(
+      rows.flatMap((row, y) =>
+        [...row.matchAll(/#+/g)].map(({ 0: run, index }) =>
           div()
             .absolute()
-            .left(signAt(who, does === "waves"))
-            .top(1)
-            .child(stateMark(t, pet.state, true)),
-        ]
-      : [],
-    sleeps = does === "nap" ? zs(size, today, "#ffffffd9") : [];
-  if (!who)
-    return box
-      .child(
-        div()
-          .absolute()
-          .left(6)
-          .bottom(airOf(pet))
-          .child(appIcon(app, ICON, t)),
-      )
-      .children([...sleeps, ...loud]);
-  // What's behind it would show through a face that's cut out, so that has the window's own color, as it does on Home.
-  const px = size / 30,
-    [x, y, w, h] = who.face?.[lies ? "lies" : "stands"] ?? [],
-    face =
-      who.face && !today?.is
-        ? [
-            div()
-              .absolute()
-              .left(x * px)
-              .top(y * px)
-              .w(w * px)
-              .h(h * px)
-              .bg(t.background),
-          ]
-        : [];
-  return (
-    box
-      .children(face)
-      .child(
-        div()
-          .absolute()
-          .inset_0()
-          .child(dressed(t, who, does, () => appIcon(app, size, t), size, today)),
-      )
-      .children([...sleeps, ...loud])
-      // Read by now and not seen.
-      .children(who.animal ? next.map((as) => animal(who.animal, as, size).absolute().opacity(0)) : [])
-  );
+            .left(index * px)
+            .top(y * px)
+            .w(run.length * px)
+            .h(px)
+            .bg(color),
+        ),
+      ),
+    );
+// One of them as a drawing, in a box as large as it stands. The red mark of one that needs you is over its head unless it `says` so just now, and `pat` is how
+// far up the heart is that a pat on it gives, in cells.
+export function figure(t, pet, as, size, { says = false, pat = null } = {}) {
+  const app = pet.app?.icon ? pet.app : PLAIN,
+    { wide, tall } = bodyIn(pet, size),
+    today = holiday(),
+    isOne = isPet(pet.wears),
+    head = (isOne && headIn(pet.wears, size, as)) || { x: wide / 2, up: tall },
+    over = head.up + (isOne && today && !today.is ? HAT - CELL : 0),
+    on = [];
+  const isMarked = pet.state === "blocked" && !says;
+  if (isMarked)
+    on.push(
+      div()
+        .absolute()
+        .left(Math.round(head.x) - DOT / 2 - 1)
+        .bottom(over + CELL + 1)
+        .size(DOT + 2)
+        .rounded_full()
+        .border_1()
+        .border_color(EDGE) // Red on grass at night is the same shade, and dark on both it isn't.
+        .bg(t.needs_words),
+    );
+  if (as === "naps")
+    on.push(
+      dots(Z, "#ffffffd9", 1)
+        .left(Math.round(head.x + CELL))
+        .bottom(over + 1),
+      dots(Z_LARGE, "#ffffffd9", 1)
+        .left(Math.round(head.x + 3 * CELL))
+        .bottom(over + 3 * CELL),
+    );
+  if (pat !== null)
+    on.push(
+      dots(HEART, "#e8646e", CELL)
+        .left(CELL * Math.round((head.x - 5) / CELL))
+        .bottom(over + CELL * pat + (isMarked ? CELL + DOT + 2 : 0)),
+    );
+  return div()
+    .relative()
+    .w(wide)
+    .h(tall)
+    .flex_none()
+    .child(isOne ? petOf(pet.wears, size, as, today) : appIcon(app, ICON, t))
+    .children(on);
 }
 
 // The colors of the rocket: each letter is a cell of 2px, and rows go from the top down.

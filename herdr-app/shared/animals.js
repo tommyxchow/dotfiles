@@ -1,9 +1,9 @@
 // The animal every agent is (worn.js has which): its drawings, which are its picture wherever it's named or stands, whatever program it runs.
 //
 // They're in tc-docs: `animal-lion-14.svg` for beside a name, on a grid of 14 with its edge around that, and the big one on a grid of 18 by 17 cells of 2px, facing right
-// with its feet on the last row, for Home and the hills. That one also lies down as it `peeks`, `naps`, `looks` round while it waits, `calls` with a paw up, and
-// it's a `ghost` on Halloween. On the hills it walks too, between `stands` and `steps`, each with one that looks to the `-left`. What only it does,
-// and so what it does at work, is in animal-moves.js. One of the sea has its bit of water under it, or its floe, in every drawing, and it `steps` by a dive.
+// with its feet on the last row, for Home. That one also lies down as it `peeks`, `naps`, `looks` round while it waits, `calls` with a paw up, and
+// it's a `ghost` on Halloween. What only it does, and so what it does at work, is in animal-moves.js. One of the sea has its bit of water under it, or its
+// floe, in every drawing. On the hills they're miniatures with rows of their own (herdr-app/pets.mjs).
 //
 // To change one, or add one: each drawing is a few boxes on whole pixels, a color each, that show on a dark and a light window. An animal is known by one
 // thing at that size, a mane or a horn, and by its outline, so make that thing larger than life. A new one needs all of those and its line here.
@@ -46,13 +46,10 @@ const DRAGON = { tall: 18, low: 0, head: [17.5, 3], back: 0 };
 // Where a hat sits in those of its drawings where its head isn't where it has it standing, from the drawing's own top. One that looks left has it mirrored,
 // and one with its head under water has none on.
 const HEADS = {
-  "dragon-up": [16, 3],
-  "dragon-left": [16.5, 4],
   "tiger-looks": [14.5, 5],
   "tiger-low": [13.5, 9],
   "tiger-creeps": [13.5, 9],
   "tiger-wags": [13.5, 9],
-  "tiger-leaps": [14.5, 7],
   "lion-looks": [13.5, 4],
   "elephant-looks": [7, 4],
   "giraffe-chews": [12.5, 5],
@@ -70,20 +67,15 @@ const HEADS = {
   "dog-looks": [13, 4],
   "dog-digs": [13.5, 10],
   "dog-scoops": [13.5, 10],
-  "dog-one": [13, 9],
-  "dog-two": [12.5, 10],
   "cat-looks": [15.5, 5],
   "cat-stalks": [10.5, 10],
   "cat-wiggles": [10.5, 10],
-  "cat-bows": [13, 11],
-  "cat-arches": [12.5, 5],
   "dolphin-steps": null,
   "dolphin-looks": [4, 9],
   "dolphin-leaps": [13.5, 6],
   "dolphin-dives": null,
   "dolphin-rises": [13.5, 4],
   "dolphin-calls": [14, 3],
-  "whale-steps": null,
   "whale-looks": [10.5, 8],
   "whale-calls": [14, 3],
   "zebra-looks": [6, 3],
@@ -100,8 +92,6 @@ const HEADS = {
   "fox-crouches": [12.5, 10],
   "koala-climbs": [7.5, 5],
   "koala-clings": [7.5, 4],
-  "penguin-steps": null,
-  "seal-steps": null,
   "seal-looks": [14, 4],
   "seal-catches": [12.5, 7],
   "raccoon-looks": [14.5, 5],
@@ -110,8 +100,6 @@ const HEADS = {
   "capybara-looks": [13, 6],
   "capybara-grazes": [12.5, 9],
   "capybara-munches": [12.5, 9],
-  "octopus-steps": null,
-  "narwhal-steps": null,
   "narwhal-looks": [9.5, 9],
   "narwhal-rears": [12, 8],
   "narwhal-dips": [10.5, 10],
@@ -192,9 +180,8 @@ export function over(name, size, today) {
   );
 }
 
-// One in a square of `size`, in a figure's `pose` or as any of its drawings, with what it wears `today`. Out in the bay one that `isAfloat` goes without the
-// water in its drawing, which would lie on the real one like a raft.
-export function animal(name, pose, size, today = null, isAfloat = false) {
+// One in a square of `size`, in a figure's `pose` or as any of its drawings, with what it wears `today`.
+export function animal(name, pose, size, today = null) {
   const { size: own, left, feet, wide, rows } = squareOf(name),
     px = size / own,
     high = CELL * rows + MARGIN,
@@ -208,17 +195,6 @@ export function animal(name, pose, size, today = null, isAfloat = false) {
         .w(w * px)
         .h(h * px),
     whole = drawn(file(name, today?.is ?? as), left - MARGIN, feet - high, across, high),
-    itself =
-      isAfloat && !today?.is && (shapeOf(name).swims || as.startsWith("steps"))
-        ? div()
-            .absolute()
-            .left((left - MARGIN) * px)
-            .top((feet - high) * px)
-            .w(across * px)
-            .h((high - EDGE - WATER * CELL) * px)
-            .overflow_hidden()
-            .child(whole.left(0).top(0))
-        : whole,
     put = (isBehind) =>
       wornOn(today)
         .filter(({ behind = false }) => behind === isBehind)
@@ -229,5 +205,5 @@ export function animal(name, pose, size, today = null, isAfloat = false) {
   return div()
     .relative()
     .size_full()
-    .children([...put(true), itself, ...put(false)]);
+    .children([...put(true), whole, ...put(false)]);
 }

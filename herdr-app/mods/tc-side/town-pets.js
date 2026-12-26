@@ -1,0 +1,84 @@
+// The hills' miniatures: every agent's animal and HQ's dragon as they stand on the land (town-crew.js), in its own blocks of 2px. One in the row at the
+// front is `near`, and one up the hills is `far` and smaller. Each has one sheet with all its drawings, town-<animal>.svg, and shows a box of it,
+// so once that's read none is ever blank. herdr-app/pets.mjs has the rows they're made of, and town-sizes.js what's where.
+
+import { div, image } from "gpui-kit";
+import { SIZES } from "./town-sizes.js";
+
+export const CELL = 2;
+const FAR_UP = 32; // Up from here one is far: past the row at the front, and before the first place on the land.
+export const sizeAt = (up) => (up < FAR_UP ? "near" : "far");
+export const isPet = (wears) => Object.hasOwn(SIZES, wears ?? "") && wears !== "hats";
+// How `wide` and `tall` one stands, in px.
+export function measured(name, size) {
+  const { wide, tall } = SIZES[name][size] ?? SIZES[name].near;
+  return { wide: wide * CELL, tall: tall * CELL };
+}
+const poseIn = (as) => as.replace(/-left$/, "");
+// Where the middle of its head is in a drawing, in px from its left and from its feet up, or null where that's under water.
+export function headIn(name, size, as) {
+  const { wide, heads } = SIZES[name][size] ?? SIZES[name].near,
+    at = heads[poseIn(as)];
+  return at && { x: CELL * (as.endsWith("-left") ? wide - at[0] : at[0]), up: CELL * at[1] };
+}
+// A box of a sheet, with its corner at `left` and `top`, all in cells.
+const cut = (file, { across, down }, [x, y, wide, tall], left, top) =>
+  div()
+    .absolute()
+    .left(left * CELL)
+    .top(top * CELL)
+    .w(wide * CELL)
+    .h(tall * CELL)
+    .overflow_hidden()
+    .child(
+      image(`mods/tc-side/town-${file}.svg`)
+        .absolute()
+        .left(-x * CELL)
+        .top(-y * CELL)
+        .w(across * CELL)
+        .h(down * CELL),
+    );
+
+// How far up a day's hat goes over a head, in cells. What's held is beside it, by its shoulder, and what's `behind` all of it is in its middle.
+const SITS = 1;
+function worn(name, size, as, { art, behind = false, isHeld = false, isFace = false }) {
+  if (isFace) return null;
+  const { wide, tall, heads } = SIZES[name][size],
+    at = heads[poseIn(as)],
+    its = SIZES.hats[art]?.[size];
+  if (!at || !its) return null;
+  const [, , w, h] = its,
+    isLeft = as.endsWith("-left"),
+    x = isLeft ? wide - at[0] : at[0],
+    [left, top] = behind
+      ? [Math.round((wide - w) / 2), -Math.round(h / 2)]
+      : isHeld
+        ? [isLeft ? -w : wide, tall - h - 1]
+        : [Math.round(x - w / 2), tall - at[1] - h + SITS];
+  // With the edge around it, which is a part of the cell beside it.
+  const [sheetX, sheetY] = its;
+  return cut("hats", SIZES.hats, [sheetX - 1, sheetY - 1, w + 2, h + 2], left - 1, top - 1);
+}
+// One as one of its drawings, `as` it stands or looks to the `-left`, with what it wears `today` (shared/holidays.js), in a box as large as it stands.
+export function petOf(name, size, as, today = null) {
+  const sheet = SIZES[name],
+    own = sheet[size] ? size : "near",
+    { wide, tall, past, high, top, heads } = sheet[own],
+    pose = today?.is === "ghost" ? "ghost" : poseIn(as),
+    box = wide + 2 * past,
+    nth = Math.max(0, Object.keys(heads).indexOf(pose)),
+    itself = cut(name, sheet, [nth * box, top + (as.endsWith("-left") ? high : 0), box, high], -past, tall + 1 - high),
+    hats = (isBehind) =>
+      (today?.wears ?? [])
+        .filter(({ behind = false }) => behind === isBehind)
+        .map((one) => worn(name, own, as, one))
+        .filter(Boolean);
+  return div()
+    .relative()
+    .w(wide * CELL)
+    .h(tall * CELL)
+    .children([...hats(true), itself, ...hats(false)]);
+}
+
+// A bubble's edge or a small heart, as rows of `#` from the top down, in the hills' own cells.
+export const HEART = [".#.#.", "#####", "#####", ".###.", "..#.."];
