@@ -966,6 +966,43 @@ test("Files and Changes open and close from the keyboard as a press does, and ar
   assert.ok(style(find(draw(), "panel-changes"), "w") > style(find(draw(), "panel-files"), "w"));
 });
 
+test("Files and Changes fold into their icons as the row gets narrow, and the tabs get that room once the names have faded", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const { row, draw, waits, cx } = await open(),
+    wide = () => style(find(draw(), "panel-files"), "w"),
+    name = () => find(draw(), "panel-files-name"),
+    tabs = () => [...row.strip.last.takes.values()].reduce((sum, px) => sum + px, 0);
+  row.rowWidth = 1400;
+  const named = wide();
+  assert.ok(name());
+  waits.length = 0;
+  while (row.rowWidth > 300 && wide() === named) row.rowWidth -= 5;
+  assert.ok(wide() < named, "it's an icon by now");
+  const slides = find(draw(), "panel-files").calls.findLast(([what, [of]]) => what === "transition" && of === "width");
+  assert.equal(slides[1][1].duration, 200);
+  assert.equal(style(name(), "opacity"), 0, "its name fades and isn't cut away");
+  const clips = find(draw(), "panel-changes").calls.some(([what]) => what === "overflow_hidden");
+  assert.ok(clips, "nor does it lie over the window's buttons as its own gets narrow");
+  const before = tabs();
+  t.mock.timers.tick(500);
+  for (const { fn } of waits.splice(0)) fn(cx);
+  assert.equal(name(), null);
+  assert.ok(tabs() >= before);
+  row.rowWidth = 1400;
+  draw();
+  for (const { fn } of waits.splice(0)) fn(cx);
+  assert.equal(style(name(), "opacity"), 1, "and it comes back the same way");
+  t.mock.timers.tick(500);
+  draw();
+  row.rowWidth = 480;
+  const now = find(draw(), "panel-files").calls.some(([what, [of]]) => what === "transition" && of === "width");
+  assert.deepEqual(
+    [now, name()],
+    [false, null],
+    "a step that takes all the room at once doesn't push the window's buttons out",
+  );
+});
+
 test("a press on Files or Changes with any button doesn't get to the stop under it, which would take the keyboard from the terminal", async () => {
   const { draw } = await open();
   for (const id of ["panel-files", "panel-changes"])

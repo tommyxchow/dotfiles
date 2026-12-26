@@ -67,7 +67,7 @@ import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { landingSlot } from "./shared/landing.js";
 import { TEXT, ROW, ICON, WORDS_TALL, dress, isDark, liftedTab, lookOf, mix, nested, raised } from "./shared/look.js";
-import { Motion, NO_FILL, PICK, lights, lit } from "./shared/motion.js";
+import { Motion, NO_FILL, PICK, isStill, lights, lit } from "./shared/motion.js";
 import {
   BESIDE,
   BREAK,
@@ -77,6 +77,7 @@ import {
   TALL,
   buttonTall,
   capsule,
+  foldNames,
   navButton,
   navCorner,
   navFace,
@@ -740,7 +741,10 @@ export default class Tabs extends View {
       tabRoom = allRoom - grab;
     const panelLabels = tabRoom >= both + panelWidths;
     const panelIcons = panelLabels || tabRoom >= least + iconWidths;
-    const forTabs = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0),
+    // The tabs get the names' room once those have faded, or they'd be over each other on the way. Not where the list's button would go for it.
+    const goes = this.motion.aside("panel-room", panelLabels, "row") && !panelLabels && !isStill();
+    const panelsKeep = panelLabels || (goes && tabRoom >= least + listRoom + panelWidths),
+      forTabs = tabRoom - (panelsKeep ? panelWidths : panelIcons ? iconWidths : 0),
       isOnlySpace = spaces().length < 2,
       place =
         isOnlySpace && panelLabels ? Math.max(0, Math.min(PLACE, forTabs - outside - button - 3 * (NARROW + gap))) : 0,
@@ -955,6 +959,10 @@ export default class Tabs extends View {
     }
     const sides = panelIcons ? mySides : [],
       openSide = sides.findIndex(([id]) => panel && !panel.hidden && body?.active === id);
+    // On their way to icons they take the names' room for a moment. Where a big step took that from the row, the window's buttons would be pushed out of it.
+    const spare = rest + grab - Math.min(grab, grabLeast) + (panelsKeep ? panelWidths - iconWidths : 0),
+      tight = !labelled && spare < panelWidths - iconWidths;
+    const { fades, moves } = foldNames(this.motion, "panel-names", labelled, undefined, tight);
     const panelButton = (side) => {
       const [name, label, icon] = side,
         id = `panel-${name}`,
@@ -966,7 +974,8 @@ export default class Tabs extends View {
         .flex_none()
         .child(navStop(t, id, div().absolute().inset_0(), { label, press }))
         .child(
-          navButton(t, id, { width, on, down: (_button, _e, cx) => this.down(cx) })
+          navButton(t, id, { width, on, moves, down: (_button, _e, cx) => this.down(cx) })
+            .when(!labelled && Boolean(fades), (el) => el.overflow_hidden())
             .accessibility_label(label)
             .on_click((_e, cx) => press(cx))
             .child(
@@ -974,10 +983,12 @@ export default class Tabs extends View {
                 icon,
                 name: label,
                 left: labelled ? SIDE_PAD - 1 : (width - ICON) / 2,
-                fades: labelled ? undefined : null,
+                named: labelled,
+                fades,
+                moves,
               }),
             )
-            .map(tipOn(t, id, labelled ? null : label)),
+            .map(tipOn(t, id, labelled || fades ? null : label)), // Not while its name still fades.
         );
     };
     // Its button stays however many tabs there are, on room lent by the stretch beside it, and only its words give way to a notice.

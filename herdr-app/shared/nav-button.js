@@ -6,7 +6,7 @@ import { h_flex } from "gpui-base";
 import { figures } from "./figures.js";
 import { apart } from "./gaps.js";
 import { ICON, ROW, TEXT, WORDS_TALL, isDark, lookOf, raised } from "./look.js";
-import { LIT, NO_FILL, lit, more } from "./motion.js";
+import { LIT, NO_FILL, isStill, lit, more } from "./motion.js";
 
 // How tall one is, a step over every other button in the row, since these are pressed all day, and the row has the room. With gaps each set
 // lies in a box that floats, where one is as tall as a tab is in the tabs', so all that's filled along the window's top is one line of one height.
@@ -45,6 +45,26 @@ export const BESIDE = 5;
 
 // A name comes in this way, and so does the number after it where the row makes room for it.
 export const NAME_IN = { duration: 100, delay: 120, easing: "ease-out" };
+// It has faded before its icon slides far, and comes once the icon is there, so none is read over the next button.
+const NAME_OUT = { duration: 80, easing: "ease-out" };
+// How such buttons get from icons with their names to icons alone, wherever a row does that as its room changes: `fades` and `moves` for each of them,
+// and `slides`, how they move right now. `id` is the row's, and a change of `now` slides them too. `tight` is where the row has no room for them on
+// the way, so they're there at once.
+export function foldNames(motion, id, named, now, tight = false) {
+  const put =
+      motion?.aside?.(id, named, "top", (el, up) =>
+        el.opacity(up ? 1 : 0).transition("opacity", named ? NAME_IN : NAME_OUT),
+      ) ?? (named ? (el) => el : null),
+    slides = motion?.asideMoves?.(id, now),
+    atOnce = isStill() || tight;
+  return {
+    // The icons are in the middle at once then, so a name on its way out would lie over the next button.
+    fades: atOnce ? (named ? (el) => el : null) : put,
+    slides: atOnce ? null : slides,
+    // Herdr moves only what had a policy the draw before.
+    moves: atOnce ? undefined : (el, side) => el.transition(side, slides ?? { duration: 1 }),
+  };
+}
 const comes = (t, el, room) => {
   const here = t.motion?.here?.("page-count") ?? true;
   return el.opacity(here || !room ? 1 : 0).transition("opacity", NAME_IN);

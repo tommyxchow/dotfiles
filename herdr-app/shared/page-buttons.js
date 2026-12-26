@@ -13,7 +13,7 @@ import { PLACES, pressPage } from "./docs-open.js";
 import { BETWEEN, FRAME, GLYPH, pageCell } from "./folded.js";
 import { count } from "./format.js";
 import { apart } from "./gaps.js";
-import { BESIDE, BREAK, CAP_IN, GAP, NAME_IN, TALL, buttonTall, navButton, navFace, navStop } from "./nav-button.js";
+import { BESIDE, BREAK, CAP_IN, GAP, TALL, buttonTall, foldNames, navButton, navFace, navStop } from "./nav-button.js";
 import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./look.js";
 import { isStill, lit } from "./motion.js";
 import { menuTall, openMenu } from "./open-menu.js";
@@ -216,9 +216,6 @@ function pageButton(
     );
 }
 
-// A name has faded before its icon slides far, and comes once the icon is there, so none is read over the next button.
-const NAME_OUT = { duration: 80, easing: "ease-out" };
-
 // The column under the folded top row, search first as it's over everything there is, and the line under a very narrow one.
 const searchCell = (t, cell) =>
   lit(t, "rail-search", h_flex())
@@ -311,12 +308,6 @@ function pagesAt(t, all, { slides = null, named = false, fades = null, ...look }
 // in the middle with it.
 export function pageRow(t, width) {
   const { named, all } = spots(width - ENDS * buttonPx(width) - besides());
-  const put =
-      t.motion?.aside?.("page-names", named, "top", (el, up) =>
-        el.opacity(up ? 1 : 0).transition("opacity", named ? NAME_IN : NAME_OUT),
-      ) ?? (named ? (el) => el : null),
-    slides = t.motion?.asideMoves?.("page-names", PAGES.map((page) => digits(manyOn(page))).join());
-  // With less motion the icons are in the middle at once, so a name on its way out would lie over the next button.
-  const fades = isStill() && !named ? null : put;
+  const { fades, slides } = foldNames(t.motion, "page-names", named, PAGES.map((page) => digits(manyOn(page))).join());
   return pagesAt(t, all, { slides, named, fades });
 }
