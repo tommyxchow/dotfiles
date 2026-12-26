@@ -2,49 +2,6 @@
 # DOTFILES, HERDR_APP_DIR and link() first. Its test is install-mods.test.sh.
 # The repo the mods are copied from: this one, or the snapshot install.sh takes of it.
 MODS_FROM="$DOTFILES"
-# Loading a panel's code again stops Herdr's window for about a second, so while someone is at the computer an install waits for 20
-# seconds without a key or the pointer, five minutes at most. What other sessions pull meanwhile goes in at the same one. Each look asks
-# again whether panel code differs from what the last install put in: the first one to go can take the others' along, and what's pulled
-# after that has five minutes of its own. While someone is there an update first waits for others to go in with (panels-wait.mjs).
-PANELS_COMMIT="" # The one the panels are copied from.
-PANELS_HELD=""   # The version of a Herdr too old for some of them, which only a newer one gives something to put in.
-PANEL_FILES=(herdr-app/mods herdr-app/shared herdr-app/bundle-mods.mjs .bun-version ':(exclude,glob)**/*.test.*')
-# Sets PANELS_DUE to when the panels go in, where they wait for others to go in with, or else to nothing.
-PANELS_DUE=""
-ask_when_panels_go_in() {
-  PANELS_DUE=""
-  [ -f "$HERDR_APP_DIR/panel-engine.json" ] && [ -f "$DOTFILES/herdr-app/panels-wait.mjs" ] && command -v node >/dev/null 2>&1 || return 0
-  PANELS_DUE="$(node "$DOTFILES/herdr-app/panels-wait.mjs" ask "$HERDR_APP_DIR" "${PANEL_FILES[@]}" | tr -d '\r')" || PANELS_DUE=""
-}
-say_panels_wait() {
-  printf "  WAIT  Herdr's panels aren't live yet. Someone is at the computer, so they go in at about %s with all that's pulled by then, or once nobody has touched it for 3 minutes.\n" "$1"
-  printf "        This ends once they're in, and says so: node herdr-app/panels-wait.mjs live. For something broken, or that was just asked for: ./install.sh --now\n"
-}
-wait_for_pause() {
-  local was held still noted=none until=0 said=""
-  # That file is there once our panels have run.
-  [ -f "$HERDR_APP_DIR/panel-engine.json" ] && command -v node >/dev/null 2>&1 || return 0
-  while :; do
-    was="" held=""
-    { read -r was held < "$HERDR_APP_DIR/panels.commit"; } 2>/dev/null || true
-    [ -z "$held" ] || [ "$held" = "$(herdr_app_version)" ] || was=""
-    if [ -n "$was" ] && git -C "$DOTFILES" diff --quiet "$was" HEAD -- "${PANEL_FILES[@]}" 2>/dev/null; then return 0; fi
-    if [ "$was" != "$noted" ]; then noted="$was" until=$((SECONDS + 300)); fi
-    still="$(node "$DOTFILES/herdr-app/fresh-engine.mjs" --untouched 2>/dev/null | tr -d '\r')" || still=""
-    case "$still" in '' | *[!0-9]*) return 0 ;; esac
-    if [ "$still" -ge 20000 ] || [ "$SECONDS" -ge "$until" ]; then return 0; fi
-    [ -n "$said" ] || printf "  WAIT  someone is at the computer, so Herdr's panels change at the next 20 seconds without a key or the pointer, within about 5 minutes; ./install.sh --now doesn't wait\n"
-    said=1
-    sleep $(((20000 - still) / 1000 + 1)) || return 0
-  done
-}
-note_panels_done() {
-  [ -n "$PANELS_COMMIT" ] && [ -d "$HERDR_APP_DIR" ] || return 0
-  printf '%s\n' "$PANELS_COMMIT${PANELS_HELD:+ $PANELS_HELD}" > "$HERDR_APP_DIR/panels.commit" || true
-  if [ -f "$DOTFILES/herdr-app/panels-wait.mjs" ] && command -v node >/dev/null 2>&1; then
-    node "$DOTFILES/herdr-app/panels-wait.mjs" done "$HERDR_APP_DIR" "${PANEL_FILES[@]}" || printf "  WARN  what waits to go in to Herdr's panels couldn't be looked at (panels-wait.mjs)\n"
-  fi
-}
 # Points MODS_FROM at a copy of the last commit's herdr-app and fonts, in the empty folder $1. Another
 # session's pull can land while the mods are copied, and would leave a main.js importing a file that
 # was never listed. A commit can't change, so there is nothing to lock or wait for. With autocrlf on,
@@ -59,7 +16,6 @@ snapshot_herdr_app() {
     return 0
   fi
   MODS_FROM="$1"
-  PANELS_COMMIT="$commit"
   if [ -n "$(git -C "$DOTFILES" --no-optional-locks status --porcelain -- herdr-app fonts 2>/dev/null)" ]; then
     printf "  WARN  herdr-app or fonts has edits that aren't committed, so the panels were installed without them; commit them and run this again\n"
   fi
@@ -70,11 +26,6 @@ link_herdr_badge() {
   if [ "$1" = tc-side ]; then
     link "herdr-app/badge.mjs" "$HERDR_APP_DIR/mods/$1/badge.mjs"
   fi
-}
-# For an install that leaves the panels as they are. It still repoints the badge link in tc-side's folder if an earlier run made it, so
-# an old link into a deleted path gets fixed and install.sh's sweep keeps it.
-keep_herdr_badge() {
-  [ ! -d "$HERDR_APP_DIR/mods/tc-side" ] || link_herdr_badge tc-side
 }
 # Puts what the repo's own herdr-app/custom.js says in folder $1, to go where shared/custom.js would, and sets CUSTOM_FROM to
 # that. This repo has none: it's what a copy of the repo changed about the panels (docs/mods.md, "Customizing").
@@ -285,7 +236,14 @@ copy_herdr_app_mods() {
   local inside=0 folder folders json version='"version": *"([^"]*)"'
   if ! command -v herdr-app >/dev/null 2>&1; then
     printf "  SKIP  herdr-app mods (herdr-app not on PATH)\n"
-    keep_herdr_badge
+    # Still repoint the badge link in tc-side's folder if an earlier run made it, so
+    # an old link into a deleted path gets fixed and install.sh's sweep keeps it.
+    for dir in "$MODS_FROM"/herdr-app/mods/*/; do
+      [ -f "${dir}mod.json" ] || continue
+      name="${dir%/}" name="${name##*/}"
+      [ -d "$HERDR_APP_DIR/mods/$name" ] || continue
+      link_herdr_badge "$name"
+    done
     return
   fi
   app_version="$(herdr_app_version)"
@@ -361,9 +319,10 @@ copy_herdr_app_mods() {
     done
     ready="$ready $name"
   done
-  # An answer on its way from Docs or the Inbox gets there first, since loading their code again would cut it off.
+  # Their code loads again now, which stops Herdr's window for a moment. An answer on its way from Docs or the Inbox gets there first, and so
+  # does the word you're typing: half a minute at most, and then it goes in anyway.
   if [ -n "$(find "$aside" -mindepth 2 -type f -name '*.js' ! -path "$aside/.one/*" 2>/dev/null | head -n 1)" ] && command -v node >/dev/null 2>&1; then
-    node "$DOTFILES/herdr-app/fresh-engine.mjs" --sent "$HERDR_APP_DIR" || true
+    node "$DOTFILES/herdr-app/fresh-engine.mjs" --sent ${PANELS_NOW:+--now} "$HERDR_APP_DIR" || true
   fi
   # Only now, and all of them together, or Herdr's window stops once for each panel in turn.
   for name in $ready; do
@@ -404,8 +363,6 @@ copy_herdr_app_mods() {
     if [ -s "$aside/$name.check" ]; then cat "$aside/$name.check"; fi
   done
   [ "$inside" = 0 ] || printf "  PRUNE %s files of the panels, whose code is in each one's main.js now\n" "$inside"
-  # An older Herdr kept some of its panels, so the rest of the commit goes in once Herdr is newer.
-  [ -z "$held" ] || PANELS_HELD="$app_version"
   # Themes are copied like the mods; a linked theme reloading is untested.
   mkdir -p "$HERDR_APP_DIR/themes" "$HERDR_APP_DIR/fonts"
   folders="allo-tt $(sed -n 's/^ .*folder: "\([^"]*\)".*/\1/p' "$MODS_FROM/herdr-app/shared/serifs.js")"

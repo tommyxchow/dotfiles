@@ -40,7 +40,7 @@ test("it says how much has piled up once, and fills the engine and reloads the s
   const loads = all.loads;
   await tendEngine(cx, 1_001_000);
   await tendEngine(cx, 1_003_000);
-  assert.deepEqual(JSON.parse(disk["panel-engine.json"]), { id: all.id, loads, waits: true });
+  assert.deepEqual(JSON.parse(disk["panel-engine.json"]), { id: all.id, loads });
   assert.equal(writes.length, 1);
 
   disk["panel-engine-ask.json"] = JSON.stringify({ id: "another", at: 1_005_000 });

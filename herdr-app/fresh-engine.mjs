@@ -3,12 +3,12 @@
 // start a fresh one, which mods/tc-side does (shared/fresh-engine.js says why, and what to take out once Herdr fixes it).
 // Panels blink, toasts close and an open search closes. Typed answers and comments stay, and terminals don't notice.
 // It says one line and always ends well, since an install worked with or without it. --now doesn't wait for five.
-// With --sent it only waits until nothing is being sent from Docs, the Inbox or Changes, half a minute at most, since loading their code
-// again would cut that off (install-mods.sh).
-// With --untouched it only says how many milliseconds ago someone last was, for the installer's own wait (install-mods.sh).
+// With --sent it only waits until nothing is being sent from Docs, the Inbox or Changes, since loading their code again would cut that off,
+// and until nobody has pressed a key or moved the pointer for three seconds, so the window doesn't stop in the middle of a word. Half a
+// minute at most for both, and --now leaves out the second (install-mods.sh).
 
 import { execFile } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
@@ -50,7 +50,8 @@ export async function untouched() {
 // Whether Docs, the Inbox or Changes has something on its way, by what they keep in the window's shared state. `SEND_LIMIT` in
 // shared/doc-answers.js is how long one that says no more still counts.
 const SEND_LIMIT = 60_000,
-  SENT_MS = 30_000;
+  SENT_MS = 30_000,
+  HANDS_OFF = 3000;
 function isSending(app, now) {
   try {
     const all = JSON.parse(readFileSync(`${app}/shared.json`, "utf8"));
@@ -64,8 +65,19 @@ function isSending(app, now) {
     return false;
   }
 }
-export async function sent(app, { rest = sleep, clock = Date.now } = {}) {
-  for (const until = clock() + SENT_MS; isSending(app, clock()) && clock() < until;) await rest(500);
+export async function sent(app, { now = true, rest = sleep, clock = Date.now, idle = untouched } = {}) {
+  const until = clock() + SENT_MS,
+    alone = now || !existsSync(`${app}/panel-engine.json`); // That file is there once our panels have run.
+  while (clock() < until) {
+    if (isSending(app, clock())) {
+      await rest(500);
+      continue;
+    }
+    const still = alone ? null : await idle();
+    // Send is often the last key you press, so it's looked at once more after the pause.
+    if (still !== null && still < HANDS_OFF) await rest(HANDS_OFF - still);
+    else if (!isSending(app, clock())) return;
+  }
 }
 
 // What the window says is open and what failed, or null when it isn't open.
@@ -82,8 +94,6 @@ async function status(app) {
     return null;
   }
 }
-
-export const isOpen = async (app) => Boolean(await status(app));
 
 const REOPEN = "close Herdr's window and open it again, which leaves every terminal running";
 
@@ -157,17 +167,13 @@ export async function freshEngine(app, { now = false, platform = process.platfor
 }
 
 if (process.argv[1] && basename(process.argv[1]) === "fresh-engine.mjs") {
-  if (process.argv.includes("--untouched")) {
-    console.log((await untouched()) ?? "");
-    process.exit(0);
-  }
   const [app] = process.argv.slice(2).filter((arg) => !["--now", "--sent"].includes(arg));
   if (!app) {
-    console.error("usage: node herdr-app/fresh-engine.mjs <app folder> [--now]");
+    console.error("usage: node herdr-app/fresh-engine.mjs <app folder> [--now] [--sent]");
     process.exit(2);
   }
   if (process.argv.includes("--sent")) {
-    await sent(app);
+    await sent(app, { now: process.argv.includes("--now") });
     process.exit(0);
   }
   const says = await freshEngine(app, { now: process.argv.includes("--now") });

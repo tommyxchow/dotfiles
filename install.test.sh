@@ -14,7 +14,7 @@ home="$tmp/home"
 mkdir -p "$repo/chrome-devtools" "$repo/herdr-app/shared" "$repo/herdr-app/themes" "$repo/git" "$repo/bin" "$repo/opencode" "$home/AppData/Roaming" "$home/AppData/Local"
 cp "$here"/install*.sh "$here/install-turn.pl" "$here/machine-tools.sh" "$repo/"
 cp "$here/chrome-devtools/config.json" "$repo/chrome-devtools/"
-cp "$here/herdr-app/install-mods.sh" "$here/herdr-app/fresh-engine.mjs" "$here/herdr-app/panels-wait.mjs" "$repo/herdr-app/"
+cp "$here/herdr-app/install-mods.sh" "$here/herdr-app/fresh-engine.mjs" "$repo/herdr-app/"
 cp "$here/herdr-app/shared/serifs.js" "$repo/herdr-app/shared/"
 printf '{}\n' > "$repo/herdr-app/themes/demo.json"
 cp -R "$here/git/hooks" "$repo/git/"
@@ -213,108 +213,29 @@ out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "an install wi
 printf '%s\n' "$out" | grep -q "WARN .*tar: disk full" || fail "a failed snapshot is warned about, with why" "$out"
 rm "$bin/tar"
 
-# While someone is at the computer the panels wait for a pause, and what's pulled meanwhile goes in at the same one. The stand-ins
-# give back how long ago someone was there, a line each time, and land what $tmp/meanwhile says instead of sleeping.
 repo_git "$repo" checkout -q -- . > /dev/null
-echo '{}' > "$home/herdr-app/panel-engine.json"
-cat > "$bin/node" <<STUB
-#!/bin/bash
-case "\$*" in *--untouched*)
-  echo asked >> "$tmp/asked"
-  head -n 1 "$tmp/still"
-  sed -i.bak 1d "$tmp/still"
-  exit ;;
-esac
-exec "$(command -v node)" "\$@"
-STUB
-printf '#!/bin/bash\n[ ! -f "%s" ] || . "%s"\n' "$tmp/meanwhile" "$tmp/meanwhile" > "$bin/sleep"
-chmod +x "$bin/node" "$bin/sleep"
 pull="GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL='$tmp/plain.gitconfig' git -C '$repo' pull -q --ff-only '$tmp/next' HEAD"
 next_says() { printf 'export const said = %s;\n' "$1" > "$tmp/next/herdr-app/mods/demo/said.js" && repo_git "$tmp/next" commit -qam "$1" > /dev/null; }
-# waits <a name> <how long ago someone was there, at each look> <looks> <what the panel says after> [--now]
-waits() {
-  : > "$tmp/asked"
-  printf '%s\n' $2 > "$tmp/still"
-  out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" "${@:5}")" || fail "$1: the install succeeds" "$out"
-  [ "$(grep -c asked "$tmp/asked")" = "$3" ] && [ "$(cat "$panel/said.js")" = "export const said = $4;" ] || fail "$1" "looks: $(grep -c asked "$tmp/asked"), $(cat "$panel/said.js")
-$out"
-}
-rm -f "$home/herdr-app/panels.commit"
-waits "with nobody there it goes right in" 90000 1 1
-waits "with no new panel code it doesn't even look" 0 0 1
-next_says 3 && eval "$pull"
-next_says 4
-echo "$pull" > "$tmp/meanwhile"
-waits "what's pulled during the wait goes in with it" "0 5000 90000" 3 4
-next_says 5 && eval "$pull"
-echo "git -C '$repo' rev-parse HEAD > '$home/herdr-app/panels.commit'" > "$tmp/meanwhile"
-waits "it stops waiting once another install took its change along" "0 0 0" 1 5
-next_says 6 && eval "$pull"
-waits "--now doesn't wait" 0 0 6 --now
-was="$(cat "$home/herdr-app/panels.commit")"
-next_says 7 && eval "$pull"
-cat > "$bin/mv" <<STUB
-#!/bin/bash
-case "\$*" in *demo/said.js*) exit 1 ;; esac
-exec $(command -v mv) "\$@"
-STUB
-chmod +x "$bin/mv"
-out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" && fail "an install that can't put a file in fails" "$out"
-[ "$(cat "$home/herdr-app/panels.commit")" = "$was" ] || fail "an install that failed doesn't count as in" "$out"
-rm "$bin/mv"
-printf '{ "name": "demo", "version": "9.0.0" }\n' > "$tmp/next/herdr-app/mods/demo/mod.json"
-next_says 8 && eval "$pull"
-waits "a panel an older Herdr keeps stays as it is" 90000 1 6
-waits "and with nothing new since, the next install doesn't wait for it" 0 0 6
-cp "$bin/herdr-app" "$tmp/herdr-app.old"
-printf '#!/bin/bash\ncase "$1" in --version) echo "herdr-app 9.0.0" ;; esac\n' > "$bin/herdr-app"
-rm -f "$tmp/meanwhile"
-waits "a newer Herdr has it to put in, so that one waits" "0 90000" 2 8
-waits "once" 0 0 8
-mv "$tmp/herdr-app.old" "$bin/herdr-app"
 
-# One that waits for others to go in with leaves the panels as they are, with the badge's link, and says so last. The install that's started
-# once it's time puts it in, and then nothing waits. panels-wait.test.mjs has when that is.
+# What's being sent from Docs, and the word you're typing, get there before the panels' code changes (fresh-engine.test.mjs), and an install
+# with nothing new has nothing to wait for. With --now it's told so.
 cat > "$bin/node" <<STUB
 #!/bin/bash
-case "\$*" in
-  *--untouched*) echo 90000; exit ;;
-  *"panels-wait.mjs ask"*) [ -f "$tmp/together" ] && echo 5:32pm; exit ;;
-esac
+case "\$*" in *--sent*) { cat "$panel/said.js"; echo "\$*"; } > "$tmp/sent"; exit ;; esac
 exec "$(command -v node)" "\$@"
 STUB
-badge="$home/herdr-app/mods/tc-side/badge.mjs"
-mkdir -p "${badge%/*}" && echo '// The badge.' > "$repo/herdr-app/badge.mjs"
-repo_git "$repo" checkout -q -- . > /dev/null
-was="$(cat "$panel/said.js")" had="$(cat "$home/herdr-app/panels.commit")"
-printf '{ "name": "demo", "version": "0.1.21" }\n' > "$tmp/next/herdr-app/mods/demo/mod.json"
-next_says 81 && eval "$pull"
-touch "$tmp/together"
-out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "an install whose panels wait succeeds" "$out"
-[ "$(cat "$panel/said.js")" = "$was" ] && [ "$(cat "$home/herdr-app/panels.commit")" = "$had" ] || fail "panels that wait stay as they are" "$out"
-case "$(printf '%s\n' "$out" | tail -n 2)" in *"  WAIT  "*"5:32pm"*"panels-wait.mjs live"*) ;; *) fail "it ends with when they go in" "$out" ;; esac
-[ -L "$badge" ] || fail "the badge's link stays meanwhile" "$out"
-echo '{"since":1}' > "$home/herdr-app/panels-wait.json"
-out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --waited)" || fail "the install they waited for succeeds" "$out"
-[ "$(cat "$panel/said.js")" = 'export const said = 81;' ] && [ ! -f "$home/herdr-app/panels-wait.json" ] || fail "and puts them in, with nothing waiting after it" "$(cat "$panel/said.js") $out"
-case "$out" in *"5:32pm"*) fail "and doesn't wait again" "$out" ;; esac
-
-# What's being sent from Docs gets there before their code changes, and an install with nothing new has nothing to wait for.
-cat > "$bin/node" <<STUB
-#!/bin/bash
-case "\$*" in *--sent*) cat "$panel/said.js" > "$tmp/sent"; exit ;; esac
-exec "$(command -v node)" "\$@"
-STUB
-rm -f "$home/herdr-app/panel-engine.json"
-printf '{ "name": "demo", "version": "0.1.21" }\n' > "$tmp/next/herdr-app/mods/demo/mod.json"
+chmod +x "$bin/node"
 was="$(cat "$panel/said.js")"
 next_says 9 && eval "$pull"
 out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "an install during a send succeeds" "$out"
-[ "$(cat "$tmp/sent" 2>/dev/null)" = "$was" ] && [ "$(cat "$panel/said.js")" = 'export const said = 9;' ] || fail "a send gets there before the panels change" "$(cat "$tmp/sent" "$panel/said.js" 2>&1)
+[ "$(head -n 1 "$tmp/sent" 2>/dev/null)" = "$was" ] && ! grep -q -- --now "$tmp/sent" && [ "$(cat "$panel/said.js")" = 'export const said = 9;' ] || fail "a send gets there before the panels change" "$(cat "$tmp/sent" "$panel/said.js" 2>&1)
 $out"
 rm -f "$tmp/sent"
 out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "a second install succeeds" "$out"
 [ ! -f "$tmp/sent" ] || fail "with no new panel code it doesn't look" "$out"
+next_says 10 && eval "$pull"
+out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" || fail "an install with --now succeeds" "$out"
+grep -q -- --now "$tmp/sent" && [ "$(cat "$panel/said.js")" = 'export const said = 10;' ] || fail "--now doesn't wait for your hands" "$(cat "$tmp/sent" "$panel/said.js" 2>&1)"
 
 [ "$failed" = 0 ] && echo "all install tests passed"
 exit "$failed"

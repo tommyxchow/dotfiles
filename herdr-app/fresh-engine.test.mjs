@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DANGER, MANY, freshEngine, sent } from "./fresh-engine.mjs";
+import { DANGER, MANY, freshEngine, sent, idleIn } from "./fresh-engine.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
 
 // A window whose clock moves only while something waits, and whose panels do what they're asked.
@@ -125,4 +125,47 @@ test("an install lets what's being sent from Docs, the Inbox or Changes get ther
     keep(sending(at.now));
     assert.equal(await took(4000), 4000, "it goes on once that has gone");
   }
+});
+
+test("the panels change once your hands are off the keys for three seconds, or after half a minute at most", async () => {
+  const app = tempFolder("hands-off-"),
+    // How long it waited with somebody whose last key was `still` ms ago at each look.
+    took = async (still, its = {}) => {
+      let at = 1_000_000;
+      const began = at;
+      await sent(app, {
+        now: false,
+        clock: () => at,
+        rest: async (ms) => (at += ms),
+        idle: async () => still(at - began),
+        ...its,
+      });
+      return at - began;
+    };
+  const typing = () => 0;
+  assert.equal(await took(typing), 0, "with no panels in yet there's nobody to disturb");
+  writeFileSync(join(app, "panel-engine.json"), "{}");
+  assert.equal(await took(() => 3000), 0);
+  assert.equal(await took((gone) => gone), 3000, "your last key was just now");
+  assert.equal(await took(typing), 30_000, "it goes in anyway");
+  assert.equal(await took(() => null), 0, "whether you're there can't be read");
+  assert.equal(await took(typing, { now: true }), 0, "--now");
+  // An answer that takes long uses up the same half minute.
+  writeFileSync(join(app, "shared.json"), JSON.stringify({ "tc.docs.answers": { a: { sending: 1_000_000 } } }));
+  assert.equal(await took(typing), 30_000);
+  // Send is often the last key you press, so one that began during the pause gets there too: typed until 2s, sent then, and there at 12s.
+  writeFileSync(join(app, "shared.json"), "{}");
+  let at = 1_000_000;
+  const rest = async (ms) => {
+    at += ms;
+    const on = at >= 1_002_000 && at < 1_012_000;
+    writeFileSync(join(app, "shared.json"), JSON.stringify(on ? { "tc.changes.sending": { a: 1_002_000 } } : {}));
+  };
+  await sent(app, { now: false, clock: () => at, rest, idle: async () => Math.max(0, at - 1_002_000) });
+  assert.equal(at, 1_012_000, "it isn't cut off, and the update goes in right after");
+});
+
+test("a Mac says how long nobody was there", () => {
+  assert.equal(idleIn('    | |   "HIDIdleTime" = 4200000000\n    | |   "HIDPointerAcceleration" = 45056\n'), 4200);
+  assert.equal(idleIn(""), null);
 });

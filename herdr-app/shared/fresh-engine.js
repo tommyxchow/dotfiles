@@ -91,7 +91,7 @@ export async function tendEngine(cx, now = Date.now()) {
     const app = appHome();
     if (all.told !== all.loads) {
       const { id, loads } = all;
-      await save(`${app}/panel-engine.json`, { id, loads, waits: true }); // `waits` tells the installer that the sidebar starts an update that waits (waiting-update.js).
+      await save(`${app}/panel-engine.json`, { id, loads });
       all.told = loads;
     }
     const asked = JSON.parse((await readTextFile(`${app}/panel-engine-ask.json`)) ?? "{}");
