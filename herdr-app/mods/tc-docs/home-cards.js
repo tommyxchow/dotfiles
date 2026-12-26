@@ -18,11 +18,11 @@ import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shar
 import { LIVE, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { WALK, character } from "./characters.js";
 import { CHARACTERS, asleep, reaches, toolOf } from "./shared/figure.js";
-import { nameRed, taskWords, whoWords } from "./shared/names.js";
+import { isLoud, nameRed, taskWords, whoWords } from "./shared/names.js";
 import { namesOf } from "./shared/who.js";
 import { hqCard, hqLine } from "./home-hq.js";
 import { menuOf, openedCard } from "./home-opened.js";
-import { goTo, groupHeading, heading, icon, inGroups, isLoud, section } from "./home-parts.js";
+import { goTo, groupHeading, heading, icon, inGroups, section } from "./home-parts.js";
 import {
   AGENT_GAP,
   AGENT_LEAST,

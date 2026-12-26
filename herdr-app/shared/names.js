@@ -9,6 +9,8 @@ export const nameWeight = (el) => el.font_medium();
 export const NAME_WIDER = 1.06; // Than the weight words are measured in.
 // The red of a name that waits on you or went wrong. It's the stronger of the theme's two for words, since the other is faint on the open row in light.
 export const nameRed = (t) => t.needs_count;
+// Whether an agent's is: by what the sidebar told of it, or else by how it stands.
+export const isLoud = ({ needs, state }) => needs ?? ["blocked", "wrong"].includes(state);
 // `under` is where a title over them both comes first, and `needs` where it waits on you or went wrong.
 export const taskWords = (t, el, { under = false, needs = false } = {}) =>
   nameWeight(el).text_color(needs ? nameRed(t) : under ? t.muted : t.foreground);

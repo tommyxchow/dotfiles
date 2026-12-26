@@ -90,8 +90,6 @@ export function heading(t, id, name, many = null, more = null, says = null) {
       ),
     );
 }
-// Whether it waits on you or went wrong, which its name says in red.
-export const isLoud = ({ needs, state }) => needs ?? ["blocked", "wrong"].includes(state);
 // The agents of the Agents page by how each stands, under the headings the sidebar has and in its order, as [{ id, agents }]. While the pointer is
 // on the page each stays in the group it was in (`was`), so none moves under it. A sidebar from before an update says no `group`.
 export function inGroups({ all, was }) {

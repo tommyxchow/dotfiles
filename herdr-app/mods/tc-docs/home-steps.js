@@ -16,14 +16,14 @@ import { columnNames, sinceOf, statusBlock, statusPx, stepColumns } from "./shar
 import { tipOn } from "./shared/tip.js";
 import { stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { called } from "./shared/hq.js";
-import { taskWords, whoWords } from "./shared/names.js";
+import { isLoud, taskWords, whoWords } from "./shared/names.js";
 import { inLine, namesOf } from "./shared/who.js";
 import { trade } from "./shared/row-end.js";
 import { TO_SESSION, byline, changeMenu, grouped, isShown, shareline, showsCode } from "./shared/work-rows.js";
 import { named as naming, namedPx, tipNaming, whoAre } from "./shared/session-line.js";
 import { whoHas } from "./shared/failures.js";
 import { failureCard, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
-import { goTo, groupHeading, heading, icon, inGroups, isLoud, pressable, rows, section } from "./home-parts.js";
+import { goTo, groupHeading, heading, icon, inGroups, pressable, rows, section } from "./home-parts.js";
 import { OUT_GAP, outArrow } from "./shared/outward.js";
 import { LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
 

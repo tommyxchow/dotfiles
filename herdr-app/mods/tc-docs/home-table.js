@@ -13,7 +13,7 @@ import { lightsWords, lit } from "./shared/motion.js";
 import { projectOf } from "./shared/projects.js";
 import { sinceOf, whereIn } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
-import { taskWords, whoWords } from "./shared/names.js";
+import { isLoud, taskWords, whoWords } from "./shared/names.js";
 import { besides, inLine, namesOf } from "./shared/who.js";
 import { stateMark, stateName, stateWords } from "./shared/work-states.js";
 import { goTo, pressable, section } from "./home-parts.js";
@@ -169,7 +169,7 @@ const CELLS = {
                   .truncate()
                   .when(Boolean(row.app), (el) => el.text_ellipsis_middle())
                   .text_size(LEAD)
-                  .map((el) => taskWords(t, el))
+                  .map((el) => taskWords(t, el, { needs: isLoud(row) }))
                   .map(
                     tipOn(
                       t,
