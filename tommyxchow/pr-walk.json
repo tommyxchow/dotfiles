@@ -1,1 +1,1 @@
-{"at":1798282677239,"step":"review","since":1798282677239,"done":["plan","build"],"waits":true,"says":"The tests run once more on the finished report"}
+{"at":1798283879807,"step":"shipped","since":1798283879807,"done":["plan","build","review"],"waits":false,"says":"The one-screen report on a pull request is pushed and ready to try"}
