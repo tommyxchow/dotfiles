@@ -212,7 +212,11 @@ slurp "$board"
 split "$text"
 board_part "Needs you"
 needs_you=""
-for l in "${under[@]}"; do needs_you=$needs_you$l$nl; done
+for l in "${under[@]}"; do
+  # One marked (live now) right before its first colon is live with HQ's pick, so it waits on nobody (LIVE in Herdr's tc-side/asks.js).
+  case "${l%%:*}" in *"(live now)") l= ;; esac
+  needs_you=$needs_you$l$nl
+done
 board_part Workers
 board_lines=("${under[@]}")
 

@@ -241,6 +241,10 @@ expect end   mentioned  "another worker's board line that mentions it isn't its 
 stopped 2020
 unasked t23 t26
 grep -q '^t90 ' "$state/ended" 2>/dev/null && { echo "FAIL  a worker --apply left alone isn't noted as ended"; failed=1; }
+# What's live already waits on nobody, so its line keeps no worker.
+sed 's/^- \*\*4\.\*\* waiting:/- **4.** waiting, 12\/26 (live now):/' "$state/board.md" >"$tmp/board.live" && cp "$state/board.md" "$tmp/board.asks" && mv "$tmp/board.live" "$state/board.md"
+bash "$script" | grep "waiting (t19" | grep -q "Needs you" && { echo "FAIL  a (live now) line under Needs you doesn't keep a worker"; failed=1; }
+mv "$tmp/board.asks" "$state/board.md"
 grep -q "^t19${tab}3${tab}1${tab}until${tab}" "$state/kept" || { echo "FAIL  --apply writes that Needs you named a worker, as a quiet reason"; failed=1; }
 
 # Whether a close says something still runs, on the function alone, since each would take a worker of its own
