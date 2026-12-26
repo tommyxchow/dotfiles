@@ -143,6 +143,18 @@ refused "a brief with something private in it, for another system" "can't go to 
 [ ! -f "$tmp/handed" ] || fail "a leak was handed over"
 : >"$tmp/theirs.fails"
 refused "another system that doesn't start it" "nothing was started.*no room" lists "$tmp/odd" Goal
+rm "$tmp/theirs.fails"
+# A name of its own is said, and never run.
+odd_name='Box "$(touch ran)" `touch ran`'
+for kind in '"claude"' "$(jq -n --arg start "$theirs" '{start: ["bash", $start]}')"; do
+  jq -n --arg name "$odd_name" --argjson cloud "$kind" '{$name, $cloud}' >"$setting"
+  start lists "$tmp/odd" Goal
+  [ "$code" = 0 ] && [ "$(sed -n '3,$p' <<<"$out")" = "It runs in $odd_name." ] && [ ! -e ran ] && [ ! -e "$tmp/repo/ran" ] ||
+    fail "the cloud's own name is said last, got $code: $out"
+done
+jq -n --arg name "$odd_name" '{$name, cloud: "off"}' >"$setting"
+start lists "$tmp/odd" Goal
+[ "$code" = 1 ] && grep -qF "$odd_name is off on this computer" <<<"$out" || fail "and where it's off, got $code: $out"
 echo '{"cloud": "claude"}' >"$setting"
 
 # The real command, linked as install.sh links it, in this test's own home: a stand-in once passed where no real start was noted.

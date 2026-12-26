@@ -370,6 +370,51 @@ test("a file that turns it on says which, also as Windows PowerShell saves one",
   assert.deepEqual(cloudOf(homeWith({ cloud: { start: ["a", "b"] } })), { start: ["a", "b"], list: null });
 });
 
+test("the cloud's own name is what everyone reads, short and in one line whatever it was", async () => {
+  const named = (name, cloud = "claude") => cloudOf(homeWith({ cloud, name })).name;
+  assert.equal(named("Boxes"), "Boxes");
+  assert.equal(named(' The "$(touch x)"\n `box`\u001b '), 'The "$(touch x)" `box`');
+  assert.equal(named("Bo🙂".repeat(30)), `${"Bo🙂".repeat(13)}…`);
+  assert.equal(named("👨‍👩‍👧 Bo\u202exes"), "👨‍👩‍👧 Bo xes", "a joined emoji stays whole");
+  assert.equal(named("👨‍👩‍👧".repeat(50)), `${"👨‍👩‍👧".repeat(39)}…`);
+  for (const none of [undefined, "", "  ", "\u200d", 7, {}, null])
+    assert.ok(!("name" in cloudOf(homeWith({ cloud: "claude", name: none }))));
+
+  assert.deepEqual(ran(homeWith({ cloud: "claude", name: "Boxes" }), ["which"]).out, "claude\nBoxes\n");
+  assert.match(
+    ran(homeWith({ cloud: "off", name: "Boxes" }), ["which"]).err,
+    /^Boxes is off on this computer, .* turns Boxes on\.\n$/,
+  );
+  assert.equal((await listNow(withOne({ cloud: "claude", name: "Boxes" }))).sessions[0].place, "Boxes");
+
+  const home = homeWith(),
+    one = { id: "1", name: "nav", url: "https://box.example/1", state: "needs" },
+    list = program(home, "list", `console.log(${JSON.stringify(JSON.stringify({ sessions: [one] }))})`);
+  mkdirSync(path.join(home, ".config"));
+  writeFileSync(
+    path.join(home, ".config/cloud-sessions.json"),
+    JSON.stringify({ name: "Boxes", cloud: { start: ["a"], list } }),
+  );
+  assert.match(ran(home, ["wait"]).out, /^nav: waits in Boxes on the person, who can only answer it at /);
+
+  const over = withOne({ cloud: "claude", name: "Boxes" }),
+    kept = path.join(over, ".local/state/cloud-sessions"),
+    now = Date.now();
+  writeFileSync(
+    path.join(kept, "noted/session_lists.json"),
+    JSON.stringify({ ...noted("lists", 0), started: now - 300 * MIN }),
+  );
+  writeFileSync(
+    path.join(kept, "look.json"),
+    JSON.stringify({
+      files: {},
+      look: look(now - MIN, ["lists", "idle", now - 70 * MIN]),
+      reads: { from: now - 200 * MIN, by: {} },
+    }),
+  );
+  assert.match(ran(over, ["unread"]).out, /last words of lists, which ended in Boxes over an hour ago: /);
+});
+
 test("`which` names the cloud, or says in one line why there's none and what to do", () => {
   assert.deepEqual(ran(homeWith({ cloud: "claude" }), ["which"]), { code: 0, out: "claude\n", err: "" });
   assert.deepEqual(ran(homeWith({ cloud: { start: ["a"] } }), ["which"]), { code: 0, out: "another\n", err: "" });
@@ -467,7 +512,7 @@ test("a list that fails says so, and nothing is taken for none", async () => {
   const setting = path.join(home, ".config/cloud-sessions.json");
   const lists = (list) => writeFileSync(setting, JSON.stringify({ cloud: { start: ["a"], list } }));
   for (const [code, why] of [
-    ["console.error('no way\\nin'); process.exit(1)", /list failed: .*in$/m],
+    ["console.error('no way\\nin'); process.exit(1)", /list command failed: .*in$/m],
     ["console.log('hello')", /didn't print its sessions/],
     ["console.log('{}')", /didn't print its sessions/],
   ]) {

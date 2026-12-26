@@ -141,6 +141,8 @@ mkdir -p "$HOME/.config"
 echo '{"cloud": {"start": ["a"], "list": ["b"]}}' >"$HOME/.config/cloud-sessions.json"
 guard false "another system lists its own, so none is noted" 'a session in the cloud \(lists\) needs the user'
 grep -qx "list --soon" "$stub/cloud.asked" || { echo "FAIL  the hook has ten seconds, so it asks for a list that's there soon"; failed=1; }
+echo '{"sessions": [{"name": "lists", "place": "Boxes"}, {"name": "nav", "place": "Boxes"}]}' >"$stub/cloud.json"
+guard false "a cloud with a name of its own is called that" 'a session in Boxes \(lists, nav\) needs the user'
 rm "$stub/cloud.asked"
 procs "$claude_exe" "$hq_wait" "$hq_wait_fork"
 guard false "with a wait running there's nothing to say, so nobody is asked" quiet

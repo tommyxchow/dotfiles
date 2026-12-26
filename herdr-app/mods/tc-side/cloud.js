@@ -14,7 +14,16 @@ import { programMark } from "./shared/program-mark.js";
 import { bare } from "./shared/titles.js";
 import { helper } from "./shared/where.js";
 
-export const CLOUD = { id: "cloud", name: "Cloud", says: "Sessions that run in the cloud" };
+export const CLOUD = { id: "cloud" };
+// The cloud can have a name of its own on a computer (docs/cloud.md), which each of its sessions then has as `place`. Every word on
+// screen for it is from here or `inPlace`, so none can still say "Cloud".
+export const cloudGroup = (rows) => ({
+  ...CLOUD,
+  name: rows[0]?.place ?? "Cloud",
+  says: `Sessions that run in ${inPlace(rows[0])}`,
+  rows,
+});
+const inPlace = (row) => row?.place ?? "the cloud";
 export const CLOUD_ICON = "mods/tc-side/cloud.svg";
 // The script reads only what was added to a few files, and asks GitHub at most every three minutes by itself.
 const EVERY_MS = 60_000,
@@ -42,8 +51,10 @@ export const pushedSays = ({ at }, now = Date.now()) =>
 export const underSays = (row, now = Date.now()) =>
   row.push ? `${pushSays(row, now)}: ${bare(row.push.title)}` : goalOf({ task: row.goal, name: row.name });
 // Why its card has no steps, last words or context, as an agent's here does.
-const SHARES = "This is all Claude shares from the cloud.",
-  LISTS = "This is all the cloud's list says of it.";
+const sharesOf = (row) =>
+  row.other
+    ? `This is all ${row.place ? `the list from ${row.place}` : "the cloud's list"} says of it.`
+    : `This is all Claude shares from ${inPlace(row)}.`;
 
 // Its session's own icon, as an agent of this computer has, or for another system's, whose program nobody knows, the group's.
 export const cloudMark = (t, row) =>
@@ -92,7 +103,7 @@ export function cloudCard(t, row, now = Date.now()) {
         url: pr.url,
       },
     ].filter(Boolean),
-    footnote: row.other ? LISTS : SHARES,
+    footnote: sharesOf(row),
   });
 }
 

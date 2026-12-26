@@ -1,12 +1,15 @@
 # The cloud on this computer
 
-**`~/.config/cloud-sessions.json` says what the cloud is on each computer, and with no file it's off.** HQ and every other session start cloud work only through `plugins/tc/skills/hq/start-cloud.sh`, which reads that file first. It holds one of these three:
+**`~/.config/cloud-sessions.json` says what the cloud is on each computer, and with no file it's off.** HQ and every other session start cloud work only through `plugins/tc/skills/hq/start-cloud.sh`, which reads that file first. It holds one of the first three, with a name beside it if you like:
 
 | The file | What a start does |
 | --- | --- |
 | `{ "cloud": "claude" }` | Starts a Claude Code session in the cloud. |
 | `{ "cloud": "off" }`, no file, or one that can't be read | Starts nothing, and says in one line why and to start the task on this computer. |
 | `{ "cloud": { "start": [...], "list": [...] } }` | Runs your own command, below. |
+| `"name": "Boxes"` beside any of them | The same, and everything you read says that name: the sidebar's heading, tooltip and cards, what HQ hears, and what a start prints. With none it's "Cloud". |
+
+A name goes where "the cloud" would in a sentence, like "Sessions that run in Boxes", so pick one that reads well there. It's cut at 40 letters with "…", and sooner where the sidebar is narrow. It's only ever shown, never run. The setting for hiding the group is still called `cloud`.
 
 The file is the owner's. `install.sh` never writes it, and a session writes it only when I say so for that computer. To turn Claude's on:
 

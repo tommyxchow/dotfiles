@@ -27,7 +27,18 @@ import { foldedSays } from "./shared/folded-says.js";
 import { COLUMN, answeredCard, cardIcon, cardTop } from "./shared/inbox-cards.js";
 import { Pipeline, countsOf, isPending, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Reviews } from "./reviews.js";
-import { CLOUD, Cloud, cloudCard, cloudMark, cloudSays, isCloud, pushedSays, underSays, waitsOnYou } from "./cloud.js";
+import {
+  CLOUD,
+  Cloud,
+  cloudCard,
+  cloudGroup,
+  cloudMark,
+  cloudSays,
+  isCloud,
+  pushedSays,
+  underSays,
+  waitsOnYou,
+} from "./cloud.js";
 import { SECTION_ICONS } from "./section-icons.js";
 import { AGENT_ROW } from "./agents.js";
 import { isOnlyHere, onHome, saysOf, whyOf } from "./only-here.js";
@@ -302,7 +313,7 @@ export class Sections {
     const { rows } = this.reviews,
       cloud = this.cloud.rows;
     return [
-      ...(cloud.length ? [{ ...CLOUD, rows: cloud }] : []),
+      ...(cloud.length ? [cloudGroup(cloud)] : []),
       ...(rows.length ? [{ ...REVIEWS, tip: this.reviews.tip(), rows }] : []),
       ...grouped(this.work.loose),
     ].filter(({ id }) => !hides(id));

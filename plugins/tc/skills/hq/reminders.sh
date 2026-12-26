@@ -29,9 +29,9 @@ if [ -n "$busy" ] && [ -n "$root" ]; then
 elif [ -n "$root" ] && { [ -n "$(ls "$HOME/.local/state/cloud-sessions/noted" 2>/dev/null)" ] || grep -q '"list"' "$HOME/.config/cloud-sessions.json" 2>/dev/null; }; then
   [ -n "$waits" ] || waits=$(bash "$here/hq-waits.sh" "$root" 2>/dev/null)
   cloud=""
-  [ "$waits" != 0 ] || cloud=$(cloud-sessions list --soon 2>/dev/null </dev/null | jq -r '.sessions[].name' 2>/dev/null | tr -d '\r')
+  [ "$waits" != 0 ] || cloud=$(cloud-sessions list --soon 2>/dev/null </dev/null | jq -r '(.sessions[0] // empty | .place // "the cloud"), .sessions[].name' 2>/dev/null | tr -d '\r')
   if [ -n "$cloud" ]; then
-    echo "No background wait is running for HQ, so nothing says when a session in the cloud ($(printf '%s\n' "$cloud" | join)) needs the user. Start one now with the Bash tool's run_in_background: bash $here/hq-wait.sh"
+    echo "No background wait is running for HQ, so nothing says when a session in ${cloud%%$'\n'*} ($(printf '%s\n' "${cloud#*$'\n'}" | join)) needs the user. Start one now with the Bash tool's run_in_background: bash $here/hq-wait.sh"
   fi
 fi
 
