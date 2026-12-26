@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { host, find, findAll, loadMod, text } from "../../test/fake-host.mjs";
+import { host, find, findAll, loadMod, style, text } from "../../test/fake-host.mjs";
 import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
@@ -121,13 +121,14 @@ test("the name of one that waits on you is red on its card, over what it's for o
     {},
     { get: (_all, key) => (key === "look" ? undefined : key === "needs_count" ? "#ff0011" : "#808080") },
   );
+  const agents = () => [
+    agent("menu", "blocked", { task: "Stop the flicker" }),
+    agent("asks", "blocked"),
+    agent("open", "working", { needs: true }),
+    agent("calm", "working", { task: "Tidy up" }),
+  ];
   const reds = async (more) => {
-    const all = [
-        agent("menu", "blocked", { task: "Stop the flicker" }),
-        agent("asks", "blocked"),
-        agent("open", "working", { needs: true }),
-        agent("calm", "working", { task: "Tidy up" }),
-      ],
+    const all = agents(),
       page = await home(all, { theme, height: 2000, ...more }),
       isRed = (n) => n.calls?.some(([how, [color]]) => how === "text_color" && color === "#ff0011");
     return all.map(({ name }) =>
@@ -141,6 +142,25 @@ test("the name of one that waits on you is red on its card, over what it's for o
   const turned = { "tc.names.first": true, "tc.side.worn": { menu: "scarf", asks: "scarf" } },
     names = await reds({ shared: turned });
   assert.deepEqual(names, ["menu", "asks", "open", ""]);
+  // The same names on the Agents page, however you have it drawn.
+  for (const shown of ["steps", "table"]) {
+    const page = await home(agents(), { theme, height: 2000, page: "agents" });
+    page.click(`agents-view-${shown}`);
+    const said = agents().map(({ name, address }) => [
+      name,
+      style(page.at(`name-${address}`), "text_color") === "#ff0011",
+    ]);
+    assert.deepEqual(
+      said,
+      [
+        ["menu", true],
+        ["asks", true],
+        ["open", true],
+        ["calm", false],
+      ],
+      shown,
+    );
+  }
 });
 
 test("the card that opens has the whole sentences of what the agent said last, and nothing asks GitHub for one with no run", async () => {

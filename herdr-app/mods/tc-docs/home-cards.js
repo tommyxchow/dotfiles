@@ -18,7 +18,7 @@ import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shar
 import { LIVE, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { WALK, character } from "./characters.js";
 import { CHARACTERS, asleep, reaches, toolOf } from "./shared/figure.js";
-import { nameRed, taskWords, whoWords } from "./shared/names.js";
+import { isLoud, nameRed, taskWords, whoWords } from "./shared/names.js";
 import { namesOf } from "./shared/who.js";
 import { hqCard, hqLine } from "./home-hq.js";
 import { menuOf, openedCard } from "./home-opened.js";
@@ -143,9 +143,6 @@ function same(one, other) {
     a === b || (a.endsWith("…") && b.startsWith(a.slice(0, -1))) || (b.endsWith("…") && a.startsWith(b.slice(0, -1)))
   );
 }
-
-// Whether it waits on you or went wrong, which its name says in red.
-const isLoud = ({ needs, state }) => needs ?? ["blocked", "wrong"].includes(state);
 
 // What a card has to say: { over, own, who, inFolder, title, lines }. `over` is the words above the title, `own` and `who` apart: whose work it is, or the folder of
 // one with no goal known, whose own name is the title then. `usual` is the project most cards share, which none of those says. A line is there only when something said it: what the agent
