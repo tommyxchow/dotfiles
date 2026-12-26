@@ -546,6 +546,7 @@ export default class SheetSide extends View {
     const closed = this.folded();
     if (!closed) this.top?.goes(0, cx);
     localStorage.setItem(`${this.part}.folded`, String(!closed));
+    if (this.part === "agents" && this.listHeight) this.motion.rooms.set("agents", this.listHeight);
     this.motion.fold(this.part, closed, cx, this.part === "spaces" ? this.rowsTall() : null);
     cx.notify();
   }

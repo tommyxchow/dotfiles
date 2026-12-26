@@ -332,6 +332,7 @@ export class Motion {
     this.folds = new Map();
     this.shows = null; // Says what the view has open, for the record of a draw that was cut off (error-log.js).
     this.sizes = new Map();
+    this.rooms = new Map(); // How much of a fold can be in sight, where that's less than the window.
     this.coming = new Set();
     this.together = undefined; // Those of them that come in with one draw (`came`), from the first on.
     this.lightsSoon = false; // Whether a light waits for the page to stop.
@@ -803,12 +804,16 @@ export class Motion {
     if (this.folds.get(id)?.ready) this.folds.delete(id);
   }
 
+  // How tall a fold gets on its way. Past what's in sight there's nothing to see, and what's under it would be gone in the first picture or two.
+  tallest(id) {
+    return Math.min(this.rooms.get(id) ?? Infinity, windowTall());
+  }
   // Call it as a section opens or closes, then draw its rows with `folded`. `known` is how tall they are, for rows that
   // `spread` draws, which nothing has measured.
   fold(id, open, cx, known = null, swaps = false, itself = false) {
     const turn = ++this.turn,
       held = this.folds.get(id),
-      tall = Math.min(known ?? this.sizes.get(id) ?? 0, windowTall());
+      tall = Math.min(known ?? this.sizes.get(id) ?? 0, this.tallest(id));
     const later = (ms, then) =>
       cx.timer.after(ms, (cx) => {
         if (this.folds.get(id)?.turn === turn) {
@@ -845,7 +850,7 @@ export class Motion {
           this.folds.set(id, {
             ...now,
             up: true,
-            tall: swaps ? Math.min(this.sizes.get(id) ?? 0, windowTall()) : now.tall,
+            tall: swaps ? Math.min(this.sizes.get(id) ?? 0, this.tallest(id)) : now.tall,
           });
         });
       later(ms, () => this.folds.delete(id));
@@ -1172,7 +1177,7 @@ export class Motion {
             )
             .on_size_change((size, cx) => {
               const whole = size.height / zoom,
-                tall = Math.min(whole, windowTall()),
+                tall = Math.min(whole, this.tallest(id)),
                 now = this.folds.get(id);
               this.sizes.set(id, whole);
               // One that swaps starts with the other one, from the same draw.
