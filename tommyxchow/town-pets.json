@@ -1,1 +1,1 @@
-{"at":1798282599061,"step":"build","since":1798280258570,"done":["plan"],"waits":false,"says":"The hills are done. Building the agents' steps on Home."}
+{"at":1798283648656,"step":"review","since":1798283648656,"done":["plan","build"],"waits":true,"says":"Both parts are built. A fresh review and the tests are running."}
