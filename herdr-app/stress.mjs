@@ -81,7 +81,8 @@ export const REAL = {
   answered: 100,
   sessions: 2,
 };
-const filter = (from) => !from.endsWith(".test.mjs");
+// Without Herdr's typings: no window reads them, and there's most of a megabyte of them for each panel.
+export const filter = (from) => !/\.(?:test\.mjs|d\.ts)$/.test(from);
 const slash = (path) => path.replaceAll("\\", "/");
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 

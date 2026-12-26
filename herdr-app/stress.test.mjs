@@ -38,7 +38,13 @@ import {
   treeOf,
   typedIn,
   waitsOf,
+  filter,
 } from "./stress.mjs";
+
+test("a window's copy leaves out tests and Herdr's typings", () => {
+  const files = ["a/main.js", "a/gpui-kit.d.ts", "herdr.d.ts", "a/x.test.mjs", "a/wait.mjs", "a"];
+  assert.deepEqual(files.filter(filter), ["a/main.js", "a/wait.mjs", "a"]);
+});
 
 test("the made-up docs are the size of real ones, heavy ones too", () => {
   const kb = (parts, more) => doc("A doc", parts, more).length / 1024;
