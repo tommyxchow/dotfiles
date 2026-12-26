@@ -2,6 +2,8 @@
 
 Read this once I've asked for or picked a real-feel (skeuomorphic) piece, or before drawing one as a direction. `ui.md` says when to offer one. This comes from two batches built in December 2026, and one metal piece built from these notes as a test. The second batch was only seen in test renders, so treat it as a strong starting point and trust what you see over what it says.
 
+Skeuomorphic design has two uses: a material that shows what a control does, and one that's only for looks. The first earns its place more easily.
+
 ## What makes it look real
 
 - **Give glass and metal something to reflect**: one small room, shared by every piece, plus the color each piece sits on. This helped most, and a plain gradient in its place reads as plastic.
@@ -27,13 +29,15 @@ Read this once I've asked for or picked a real-feel (skeuomorphic) piece, or bef
 - One or two pieces a screen, as `ui.md` says. Up to three, with one as the hero, was suggested but never tried.
 - Text I read, numbers, and layout stay plain, apart from the headline and the card above. The material goes on what I touch, or on one key figure, with one accent color.
 - Tabs, a field, a checkbox, a slider, progress, a menu, and a toast can take it and still be used every day. A showier one, like cloth or a bubble loader, appears once in an app.
-- **Frosted glass** is for something that floats with content behind it. CSS does the blur, and the shader adds only the edge, haze, and shadow. It turns into a solid color under `prefers-reduced-transparency`. Blur over content that moves is untested, so try it in a real browser first.
+- A round knob is for something that turns or has a dial's meaning. A plain amount gets a slider.
+- **Anything I can press has an edge I can see at rest.** Soft shapes in the page's own color (neumorphism) left people unsure what they could press. Where only the edge marks the control, like a field's thin metal rim, it keeps the 3:1 in `ui.md` against what's next to it, and so does every focus ring.
+- **Frosted glass** is for something that floats with content behind it. CSS does the blur, and the shader adds only the edge, haze, and shadow. With text on it, use the thicker, more blurred kind. Clear glass is only for sitting over a photo or video, with a dark layer of about 35% under it when that is bright. Glass turns into a solid color under `prefers-reduced-transparency`, and under `prefers-contrast: more` it gets a contrasting border as well. Blur over content that moves is untested, so try it in a real browser first.
 
 ## Building it
 
 - One hidden WebGL canvas draws every piece and copies each to its own small 2D canvas. The loop stops when nothing moves, and pieces off screen are skipped.
 - A real button or input sits under each piece for the keyboard and screen readers. Without WebGL, a plain CSS version takes its place, and reduced motion jumps to the end state.
-- Use premultiplied color, or glows differ between browsers. Keep the brightest light clear of small text at rest, and measure 4.5:1 there from the drawn pixels, since the tokens don't know what's behind it.
+- Use premultiplied color, or glows differ between browsers. Keep the brightest light clear of small text at rest, and measure 4.5:1 there from the drawn pixels, since the tokens don't know what's behind it. Text that has to sit over a busy texture gets a haze behind it or a 1px outline, so it still reads at its worst pixel.
 - Keep the numbers for feel, like press depth and speed, in one table, so they can be tuned together. For something that leans toward the pointer or a finger, start from 8 degrees up and down and 10 sideways, on a spring of stiffness 130 and damping 13: it swings about a degree past flat and rests in about a second.
 - The graphics code is compiled on a first visit and kept after that, so try a piece once in a clean browser profile. Call each heavy function from one place, keep loops from being unrolled, and compile in the background with the text already showing.
 - Keep every shading value from going below zero, and check a 3x picture for the pure black specks one leaves, often only at phone size.
