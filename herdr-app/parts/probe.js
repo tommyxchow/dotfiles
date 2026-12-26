@@ -5,12 +5,14 @@
 // give the same name to different things, so "tc-side/<id>" is only that mod's. `act` calls
 // what a pointer would have called.
 // `call` runs a method on each view that has it, for what has no id.
+// With `film` in place of all those it only presses, for film.mjs, and nothing is drawn again but what the press draws: [["<id>", "<handler>",
+// <its event>, <ms from now>]], where the handler "run" is a window command. When each was pressed goes to probe-said-<n>.json.
 // An id that ends in @over or @down is drawn as if it were, for the page of parts (tc-parts).
 // `ids` writes down everything that has an id, for picking what to photograph.
 
 import { div } from "gpui-kit";
 import { Popover } from "gpui-base";
-import { appHome, checking, readTextFile } from "herdr";
+import { appHome, checking, readTextFile, run, writeTextFile } from "herdr";
 
 // Every mod draws with the same elements, so they're changed once, by whichever loads first.
 const state = (globalThis.partsProbe ??= { asked: { n: 0 }, drawn: new Map() });
@@ -35,7 +37,9 @@ if (!state.on) {
     const el = name.call(this, id),
       color = colorFor(id);
     el.probed = id;
-    state.drawn.set(id, { mod: state.mod, view: state.view });
+    const its = { mod: state.mod, view: state.view };
+    state.drawn.set(id, its);
+    (state.byMod ??= new Map()).set(`${state.mod}/${id}`, its);
     for (const [wear, ends] of el.worn ?? []) if (ends.test(id)) wear(el);
     // The first child, so what's inside it, which can be marked too, shows over it.
     return color ? el.relative().child(div().absolute().inset_0().bg(color)) : el;
@@ -69,8 +73,9 @@ if (!state.on) {
   }
 }
 
-// What was drawn with that name, or for one with a * the first that starts and ends as it does.
+// What was drawn with that name, or as "tc-side/<name>" by that mod, or for one with a * the first that starts and ends as it does.
 function drawnAs(name) {
+  if (state.byMod?.has(name)) return state.byMod.get(name);
   if (state.drawn.has(name) || !name.includes("*")) return state.drawn.get(name);
   const [start, end] = name.split("*");
   return [...state.drawn].find(([id]) => id.startsWith(start) && id.endsWith(end))?.[1];
@@ -122,12 +127,38 @@ function rowsBy(mod) {
       const { view } = state;
       return (t) => drawnBy(mod, () => drawnIn(view, () => draw(t)));
     };
-  RowViews.prototype.row = function (t, id, draw, { look = null, ...more } = {}) {
-    return row.call(this, t, id, own(draw), { look: look === null ? null : `${state.asked.n} ${look}`, ...more });
+  const asked = (as) => as && `${state.asked.n} ${as}`;
+  RowViews.prototype.row = function (t, id, draw, { look = null, news = null, ...more } = {}) {
+    return row.call(this, t, id, own(draw), { ...more, look: asked(look), news: asked(news) });
   };
-  RowViews.prototype.part = function (t, id, draw, box) {
-    return part.call(this, t, id, own(draw), box);
+  RowViews.prototype.part = function (t, id, draw, box, { look = null, ...more } = {}) {
+    return part.call(this, t, id, own(draw), box, { ...more, look: asked(look) });
   };
+}
+
+const belongs = (id, view, mod) => {
+  const its = drawnAs(id);
+  return its?.view ? its.view === view : (its?.mod ?? mod) === mod;
+};
+// Each press at its own moment. What a press drew is looked up only then, since the one before it can have drawn it anew.
+function films({ n, film }, view, mod, cx) {
+  if (state.film?.n !== n) state.film = { n, taken: new Set(), said: [] };
+  const { taken, said } = state.film;
+  film.forEach(([id, handler, event, after = 0], i) => {
+    if (taken.has(i) || !(handler === "run" || belongs(id, view, mod))) return;
+    taken.add(i);
+    cx.timer.after(after, (cx) => {
+      const press = handler === "run" ? (event) => run(id, event ?? {}) : drawnAs(id)?.[handler];
+      said[i] = press ? Date.now() : null;
+      try {
+        press?.(event, cx);
+      } catch (error) {
+        said[i] = String(error?.message ?? error);
+      }
+      if (Object.keys(said).length === film.length)
+        cx.spawn(() => writeTextFile(`${appHome()}/probe-said-${n}.json`, JSON.stringify({ n, said })));
+    });
+  });
 }
 
 // Called by each view as it's made, with the name of its mod.
@@ -147,6 +178,7 @@ export function probe(view, cx, mod) {
       } // Half written.
       if (!next || next.n === n) return;
       n = next.n;
+      if (next.film) return films(next, view, mod, cx);
       // Every view draws again, and the one that drew a thing presses it, since what opens on a timer draws only that view.
       if (state.asked.n !== n) {
         state.asked = next;
@@ -155,13 +187,15 @@ export function probe(view, cx, mod) {
           if (!drawnAs(id)?.[handler]) console.log(`PROBE nothing to ${handler} on ${id}`);
         if (next.ids) {
           state.drawn.clear();
-          cx.timer.after(600, () => console.log(`PROBE ids ${JSON.stringify([...state.drawn.keys()])}`));
+          cx.timer.after(600, (cx) => {
+            // With what each hears, which is how it can be pressed.
+            const all = [...state.drawn].map(([id, { mod, view: _, ...hears }]) => [id, mod, ...Object.keys(hears)]);
+            console.log(`PROBE ids ${JSON.stringify(all.map(([id]) => id))}`);
+            cx.spawn(() => writeTextFile(`${appHome()}/probe-ids-${next.n}.json`, JSON.stringify(all)));
+          });
         }
       }
-      const mine = ([id]) => {
-          const its = drawnAs(id);
-          return its?.view ? its.view === view : (its?.mod ?? mod) === mod;
-        },
+      const mine = ([id]) => belongs(id, view, mod),
         now = state.left.filter(mine);
       state.left = state.left.filter((one) => !mine(one));
       for (const [id, handler, event] of now) drawnAs(id)?.[handler]?.(event, cx);

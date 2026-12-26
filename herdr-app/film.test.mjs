@@ -1,0 +1,75 @@
+// What film.mjs films, and what jumps.mjs says of a film whose presses are known.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { agreed, touched } from "./film.mjs";
+import { faultSays, pathsOf, wobbles } from "./jumps.mjs";
+import { MOVES, SCENES, STILL, callsIn } from "./parts/moves.js";
+
+const calls = callsIn(new URL(".", import.meta.url).pathname.replace(/^\/(\w:)/, "$1"));
+
+test("everything that moves has a line in parts/moves.js, or one in STILL that says why it isn't filmed", () => {
+  const has = new Set([...MOVES.flatMap(({ moves }) => moves), ...Object.keys(STILL)]);
+  assert.deepEqual(
+    [...calls.keys()].filter((call) => !has.has(call)),
+    [],
+    "add a line to MOVES that presses it",
+  );
+  assert.deepEqual(
+    [...has].filter((call) => !calls.has(call)),
+    [],
+    "these are gone from the code, so take them out",
+  );
+  for (const [call, why] of Object.entries(STILL))
+    assert.ok(why.length > 8 && !MOVES.some(({ moves }) => moves.includes(call)), call);
+});
+
+test("each line has a name of its own and a scene there is", () => {
+  assert.equal(new Set(MOVES.map(({ name }) => name)).size, MOVES.length);
+  for (const { name, scene, open } of MOVES) assert.ok(SCENES[scene] && open.length, name);
+});
+
+test("only what a change touches is filmed, and all of it once the motion they share does", () => {
+  assert.deepEqual(touched(["mods/tc-docs/comments.js"]), ["comment"]);
+  assert.deepEqual(touched(["guide/motion.md", "mods/tc-docs/comments.test.mjs"]), []);
+  assert.equal(touched(["shared/motion.js"]).length, MOVES.length);
+});
+
+test("a fault counts once most of the films of a thing have it", () => {
+  const jump = { kind: "jump", does: "opens" },
+    late = { kind: "late", does: "closes" };
+  assert.deepEqual(agreed([[]]), []);
+  assert.deepEqual(agreed([[jump, late], [jump], []]), [jump]);
+  assert.deepEqual(agreed([[jump], [{ ...jump, does: "closes" }], []]), []);
+});
+
+// Steps of `by` px each, a picture apart, of one thing that goes down.
+const path = (...by) => {
+  let y = 100;
+  const steps = by.map((dy, i) => {
+    const step = { at: 500 + i * 17, dx: 0, dy, spots: 40, box: [0, y, 160, 60] };
+    y += dy;
+    return step;
+  });
+  return pathsOf(steps.filter(({ dy }) => dy))[0];
+};
+const kinds = (path, changed = []) => wobbles(path, changed).map(({ kind }) => kind);
+
+test("a spring that goes past its place by a pixel or two and settles is no fault, and one that does more is", () => {
+  assert.deepEqual(kinds(path(20, 12, 6, 2, -1, -1)), []);
+  assert.deepEqual(kinds(path(20, 12, 6, 6, -3, -2)), ["past"]);
+  assert.deepEqual(kinds(path(20, 12, 6, 2, -2, 2, -2, 2, -1)), ["swings"]);
+  assert.deepEqual(kinds(path(20, 12, 6, ...Array(16).fill(0), 1)), ["settles"]);
+});
+
+test("what stands still on its way is a fault only while the rest goes on, since a busy computer stops all of it", () => {
+  const stands = path(10, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 10);
+  assert.deepEqual(kinds(stands, []), []);
+  assert.deepEqual(kinds(stands, [540, 560, 580]), ["stands"]);
+});
+
+test("a fault says what, how far, when and where", () => {
+  assert.equal(
+    faultSays({ kind: "back", does: "opens", dx: 0, dy: -17, box: [10, 20, 30, 40], after: 60 }),
+    "goes 17 px up and comes back, as it opens (at 10,20,30,40, 60 ms after)",
+  );
+});

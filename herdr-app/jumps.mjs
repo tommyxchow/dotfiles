@@ -33,14 +33,19 @@ const OUTDOES = 3,
   FAR = 12;
 
 // Starts a film of a window and gives back when it began and how to end it.
-export async function record({ handle, part = null, file }) {
+// With `gray` it's only for a computer to look at, which takes a third of the work. With `clock` its times are the clock's, so a press can be found in it.
+export async function record({ handle, part = null, file, gray = false, clock = gray }) {
   const crop = part ? `,crop=${part[2]}:${part[3]}:${part[0]}:${part[1]}` : "",
+    from = Date.now(),
+    timed = clock ? `,setpts='(RTCTIME/1000000-${from / 1000})/TB'` : "",
     film = spawn(
       "ffmpeg",
       [
         ..."-hide_banner -loglevel error -y -f lavfi -i".split(" "),
-        `gfxcapture=hwnd=${handle}:max_framerate=60:capture_cursor=0,hwdownload,format=bgra${crop}`,
-        ..."-fps_mode cfr -r 60 -c:v libx264rgb -preset ultrafast -qp 0 -progress pipe:1 -stats_period 0.05".split(" "),
+        `gfxcapture=hwnd=${handle}:max_framerate=60:capture_cursor=0${timed},hwdownload,format=bgra${crop}${gray ? ",format=gray" : ""}${clock ? ",fps=60:start_time=0" : ""}`,
+        ...`-fps_mode cfr -r 60 -c:v ${gray ? "libx264" : "libx264rgb"} -preset ultrafast -qp 0 -progress pipe:1 -stats_period 0.05`.split(
+          " ",
+        ),
         file,
       ],
       { stdio: ["pipe", "pipe", "pipe"], windowsHide: true },
@@ -59,7 +64,7 @@ export async function record({ handle, part = null, file }) {
     });
   });
   return {
-    began,
+    began: clock ? from : began,
     async stop() {
       film.stdin.end("q");
       await ended;
@@ -68,7 +73,7 @@ export async function record({ handle, part = null, file }) {
 }
 
 // The pictures of a film in gray, each given to `look` with its time in ms.
-async function pictures(file, look) {
+export async function pictures(file, look) {
   const film = spawn(
     "ffmpeg",
     [
@@ -113,7 +118,7 @@ async function pictures(file, look) {
 }
 
 // Which spots of `a` are elsewhere in `b`, by how far: only what's there once in both, or one line of a list would pass for the next.
-export function movesOf(a, b) {
+export function movesOf(a, b, least = LEAST) {
   const { width, height } = a,
     P = 16777619,
     found = [];
@@ -208,7 +213,7 @@ export function movesOf(a, b) {
     seek(was, now, ([, y]) => y, across, "x");
   }
   return [...Map.groupBy(found, ({ dx, dy }) => `${dx},${dy}`).values()]
-    .filter((group) => group.length >= TOGETHER && Math.abs(group[0].dx + group[0].dy) >= LEAST)
+    .filter((group) => group.length >= TOGETHER && Math.abs(group[0].dx + group[0].dy) >= least)
     .map((group) => ({ dx: group[0].dx, dy: group[0].dy, spots: group.length, box: around(group) }));
 }
 // Only where it gets a lot lighter or darker from one pixel to the next, so a ground that slowly changes color is no change.
@@ -353,6 +358,232 @@ export function saysOf(jumps, { part = null, marks = [] } = {}) {
             : `jumps ${far}`;
     return `${(at / 1000).toFixed(2)}s: ${what} ${where} (${spots} spots)${step ? `, ${Math.round(at - step.at)}ms after "${step.step}"` : ""}`;
   });
+}
+
+// ---- a film of one thing that opens and closes (film.mjs), where the moment of each press is known
+
+// Until what a press moves is at rest, and how late it may start: a window in the back shows a new picture only every 33ms.
+const REST_MS = 550,
+  LATE_MS = 50 + 17,
+  // A spring goes past its place by a pixel or two, once, and settles. More than that is a wobble.
+  PAST = 2,
+  SWINGS = 2,
+  SETTLES_MS = 250,
+  STANDS_MS = 130, // A fold waits 80 for what's in it to fade first.
+  LIT_WIDE = 90,
+  LIT_TALL = 30,
+  DIFFERS = 6,
+  FEW = 12,
+  MANY = 8,
+  OFF = 12,
+  // A window that shows fewer than one picture in this long, or stops for longer than SLOW_MS, is on a computer too busy to judge it by.
+  PACE_MS = 45,
+  SLOW_MS = 110;
+export const cellsOf = (a, b) => {
+  const { width, height } = a,
+    cells = new Set();
+  for (let y = 0, n = 0; y + TALL <= height; y += TALL)
+    for (let x = 0; x + WIDE <= width; x += WIDE, n++)
+      for (let r = y; r < y + TALL; r++) {
+        const at = r * width + x;
+        if (a.data.compare(b.data, at, at + WIDE, at, at + WIDE)) {
+          cells.add(n);
+          break;
+        }
+      }
+  return cells;
+};
+const boxOf = (cells, width) => {
+  const wide = Math.floor(width / WIDE);
+  return around([...cells].map((n) => ({ x: (n % wide) * WIDE, y: Math.floor(n / wide) * TALL })));
+};
+
+// Where each thing that moves is over time, put together from its steps: { box, dx or dy, points: [{ at, to }] } from where it started.
+export function pathsOf(steps) {
+  const paths = [];
+  for (const step of [...steps].sort((a, b) => a.at - b.at)) {
+    const axis = step.dx ? "x" : "y",
+      by = step.dx + step.dy,
+      [x, y, w, h] = step.box,
+      box = axis === "x" ? [x + by, y, w, h] : [x, y + by, w, h],
+      path = paths
+        .filter((one) => one.axis === axis && one.points.at(-1).at < step.at && meets(one.box, step.box, BESIDE))
+        .sort((a, b) => b.spots - a.spots)[0];
+    if (path) {
+      path.points.push({ at: step.at, to: path.points.at(-1).to + by });
+      Object.assign(path, { box, spots: step.spots });
+    } else if (Math.abs(by) >= LEAST)
+      paths.push({
+        axis,
+        box,
+        spots: step.spots,
+        points: [
+          { at: step.at - 17, to: 0 },
+          { at: step.at, to: by },
+        ],
+      });
+  }
+  return paths;
+}
+// What of such a path isn't smooth, beside what `judge` sees. `changed` is when anything in the picture did.
+export function wobbles({ box, axis, points }, changed) {
+  const end = points.at(-1),
+    way = Math.sign(end.to),
+    far = Math.abs(end.to),
+    out = [],
+    at = (one) => ({ at: one.at, box, dx: axis === "x" ? end.to : 0, dy: axis === "y" ? end.to : 0 });
+  if (far < 4) return out;
+  const there = points.find(({ to }) => way * to >= far - 1),
+    after = points.slice(points.indexOf(there)),
+    over = Math.max(...points.map(({ to }) => way * to)) - far,
+    turns = after.filter(
+      (one, i) => i > 1 && Math.sign(one.to - after[i - 1].to) !== Math.sign(after[i - 1].to - after[i - 2].to),
+    );
+  if (over > PAST) out.push({ ...at(there), kind: "past", by: over });
+  else if (turns.length > SWINGS) out.push({ ...at(there), kind: "swings", by: turns.length });
+  if (end.at - there.at > SETTLES_MS) out.push({ ...at(there), kind: "settles", by: end.at - there.at });
+  points.forEach((one, i) => {
+    const was = points[i - 1];
+    if (i < 2 || one.at - was.at < STANDS_MS || Math.abs(end.to - was.to) < 2) return;
+    if (changed.filter((when) => when > was.at && when < one.at).length > 1)
+      out.push({ ...at(was), kind: "stands", by: one.at - was.at });
+  });
+  return out;
+}
+
+// `presses` are { at, does } in the film's own ms, where `does` is "opens", "closes" or "turns", for one pressed again halfway. `line` is the
+// thing's own in parts/moves.js, and `panel` what of the window it's in, as [from, to] across.
+export async function faultsIn(file, { presses, line = {}, panel = null }) {
+  const steps = [],
+    flashes = [],
+    changes = [],
+    rests = [], // The picture before each press, and the last.
+    kept = [];
+  let next = 0,
+    width = 0;
+  await pictures(file, (now) => {
+    ({ width } = now);
+    const was = kept.at(-1);
+    while (next < presses.length && now.at >= presses[next].at) rests[next++] = was;
+    if (was && was.data.equals(now.data)) return;
+    if (was) {
+      changes.push({ at: now.at, cells: cellsOf(was, now) });
+      steps.push(...movesOf(was, now, 1).map((move) => ({ ...move, at: now.at })));
+      if (kept.length === 2 && now.at - was.at <= FLASH_MS) {
+        const flash = flashIn(kept[0], was, now);
+        if (flash) flashes.push({ ...flash, at: was.at, kind: "flash", lasts: now.at - was.at });
+      }
+    }
+    kept.push({ ...now, data: Buffer.from(now.data) });
+    if (kept.length > 2) kept.shift();
+  });
+  rests[presses.length] = kept.at(-1);
+  // What also changes while nothing is on its way, like a mark that turns.
+  const busy = new Set(),
+    windowOf = (i) => [presses[i].at, presses[i + 1]?.at ?? Infinity];
+  for (const { at, cells } of changes)
+    if (at < presses[0].at || presses.some((_, i) => at > windowOf(i)[0] + REST_MS && at < windowOf(i)[1]))
+      for (const cell of cells) busy.add(cell);
+  const real = changes.flatMap(({ at, cells }) => {
+    const left = [...cells].filter((cell) => !busy.has(cell));
+    return left.length ? [{ at, cells: left }] : [];
+  });
+  const out = [];
+  // How evenly the window drew while something was on its way.
+  const gaps = presses.flatMap((_, i) => {
+      const [from, to] = windowOf(i),
+        when = real.map(({ at }) => at).filter((at) => at > from && at < Math.min(to, from + 400));
+      return when.slice(1).map((at, i) => at - when[i]);
+    }),
+    pace = gaps.sort((a, b) => a - b)[Math.floor(gaps.length * 0.7)] ?? 0,
+    slow = pace > PACE_MS || (gaps.at(-1) ?? 0) > SLOW_MS;
+  const most = Math.max(0, ...steps.map(({ spots }) => spots));
+  presses.forEach(({ at: pressed, does }, i) => {
+    const [from, to] = windowOf(i),
+      within = ({ at }) => at > from && at < Math.min(to, from + 1000),
+      first = real.find(within),
+      say = (fault) => out.push({ ...fault, does, press: i, after: Math.round(fault.at - pressed) });
+    if (!first) {
+      say({ kind: "nothing", at: pressed, box: [0, 0, 0, 0] });
+      return;
+    }
+    if (first.at - pressed > LATE_MS + Math.max(pace, 17) && !line.waits)
+      say({ kind: "late", at: first.at, by: first.at - pressed, box: boxOf(first.cells, width) });
+    let own = steps.filter(within);
+    // A few spots of a large move that seem to go elsewhere are a word taken for the same one in another row.
+    own = own.filter(({ spots }) => spots >= MANY && spots * FEW >= most);
+    // What was on its way when it was pressed again goes on until the next draw.
+    if (does === "turns") own = own.filter(({ at }) => at > pressed + LATE_MS);
+    const large = own.filter(({ dx, dy }) => Math.abs(dx + dy) >= LEAST);
+    // Two things that go apart in one picture, like the rows over and under what opens, aren't one that comes back.
+    const parts = (one) =>
+      large.some(
+        (other) =>
+          other.at === one.at &&
+          Math.sign(other.dx + other.dy) !== Math.sign(one.dx + one.dy) &&
+          meets(other.box, one.box),
+      );
+    for (const one of judge(large))
+      if (one.kind === "jump" ? !line.atOnce && Math.abs(one.dx + one.dy) >= 4 : one.kind !== "back" || !parts(one))
+        say(one);
+    for (const one of still(flashes.filter(within), large)) say(one);
+    const when = real.filter(within).map(({ at }) => at);
+    for (const path of pathsOf(own)) for (const one of wobbles(path, when)) say(one);
+    if (panel)
+      for (const one of large) {
+        const middle = one.box[0] + one.box[2] / 2;
+        if (middle < panel[0] || middle > panel[1]) say({ ...one, kind: "neighbor" });
+      }
+  });
+  // Shut again it's as it was before, but for what lights up where the pointer has been.
+  const across = Math.floor(width / WIDE),
+    isPointedAt = (cell) =>
+      (line.points ?? []).some(
+        ([x, y]) =>
+          Math.abs((cell % across) * WIDE - x) < LIT_WIDE && Math.abs(Math.floor(cell / across) * TALL - y) < LIT_TALL,
+      );
+  presses.forEach(({ does }, i) => {
+    if (i % 2 === 0 || line.stays) return;
+    const [a, b] = [rests[0], rests[i + 1]];
+    if (!a || !b) return;
+    // Home's pets never stand quite still.
+    const off = movesOf(a, b, line.pets ? PAST + 1 : 1).find(({ spots }) => spots >= OFF),
+      cells = [...cellsOf(a, b)].filter((cell) => !busy.has(cell) && !isPointedAt(cell)),
+      more = { does, press: i, at: presses[i].at, after: null };
+    if (off) out.push({ ...off, ...more, kind: "off" });
+    else if (cells.length > DIFFERS && !line.pets)
+      out.push({ ...more, kind: "left", box: boxOf(cells, width), by: cells.length });
+  });
+  // One line for each kind at each press, the largest.
+  const size = (one) => Math.abs((one.dx ?? 0) + (one.dy ?? 0)) || one.by || one.lasts || 0;
+  const faults = [...Map.groupBy(out, ({ press, kind }) => `${press} ${kind}`).values()].map((all) =>
+    all.reduce((a, b) => (size(b) > size(a) ? b : a)),
+  );
+  return { faults, slow, pace };
+}
+const DOES = { opens: "as it opens", closes: "as it closes", turns: "pressed again halfway" };
+export function faultSays({ kind, does, dx = 0, dy = 0, by = 0, lasts, box: [x, y, w, h], after }) {
+  const far = [
+      dy && `${Math.abs(dy)} px ${dy > 0 ? "down" : "up"}`,
+      dx && `${Math.abs(dx)} px ${dx > 0 ? "right" : "left"}`,
+    ]
+      .filter(Boolean)
+      .join(" and "),
+    what = {
+      nothing: "nothing moves, so its line in parts/moves.js is out of date",
+      late: `starts ${Math.round(by)} ms after the press`,
+      back: `goes ${far} and comes back`,
+      jump: `jumps ${far}`,
+      flash: `flashes for ${Math.round(lasts)} ms`,
+      past: `goes ${by} px past its place`,
+      swings: `swings ${by} times`,
+      settles: `takes ${Math.round(by)} ms to settle once it's there`,
+      stands: `stands still for ${Math.round(by)} ms on its way`,
+      neighbor: `moves ${far} in another panel`,
+      off: `ends ${far} from where it was`,
+      left: "isn't as it was before",
+    }[kind];
+  return `${what}, ${DOES[does]}${kind === "nothing" ? "" : ` (at ${x},${y},${w},${h}${after === null ? "" : `, ${after} ms after`})`}`;
 }
 
 if (process.argv[1] && basename(process.argv[1]) === "jumps.mjs") {
