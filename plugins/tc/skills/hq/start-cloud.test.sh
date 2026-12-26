@@ -27,16 +27,16 @@ fake gh <<'EOF'
 #!/bin/bash
 [ -f "$FAKE/gh.out" ] || echo me
 EOF
-# In node as the real one is, since on Windows only its own kind of program is given rewritten paths.
+# On Bun as the real one is, since on Windows only its own kind of program is given rewritten paths.
 # It only notes: what the cloud is here, and another system's start, are the real one's.
 fake cloud-sessions <<'EOF'
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 const words = process.argv.slice(2);
 if (words[0] === "add") require("fs").writeFileSync(require("path").join(__dirname, "../added"), words.join("\n") + "\n");
 else process.exitCode = require("child_process").spawnSync(process.execPath, [process.env.REAL, ...words], { stdio: "inherit" }).status;
 EOF
 export REAL="$here/../../../../bin/cloud-sessions.mjs"
-# By its Windows path, since node asks for that one.
+# By its Windows path, since Bun asks for that one.
 export USERPROFILE="$HOME"
 if command -v cygpath >/dev/null; then USERPROFILE=$(cygpath -m "$HOME") REAL=$(cygpath -m "$REAL"); fi
 setting="$HOME/.config/cloud-sessions.json"

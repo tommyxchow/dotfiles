@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // cloud-sessions: the sessions that run in the cloud, for Herdr's sidebar and for HQ's wait, and what the cloud is on this computer:
 // Claude's, off, or a system of its owner's. ~/.config/cloud-sessions.json says which, as docs/cloud.md shows, and with no file it's off.
 //

@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // docs-backup: a second copy of ~/docs, of Claude Code's memory notes, and of the activity log and HQ's notes, in one
 // private GitHub repo.
 //

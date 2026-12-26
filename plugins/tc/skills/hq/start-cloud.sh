@@ -78,12 +78,12 @@ if [ -f "$repo/bin/leak-check.mjs" ]; then
   found=$(printf '%s\n' "$message" | "$run_js" "$repo/bin/leak-check.mjs" 2>&1) || stop "the brief can't go to this repo: $found"
 fi
 
-# By its path as Windows has it, since with nothing rewritten node couldn't find it.
+# By its path as Windows has it, since with nothing rewritten Bun couldn't find it.
 sessions=$(command -v cloud-sessions)
 ! command -v cygpath >/dev/null || sessions=$(cygpath -m "$sessions")
 if [ "$cloud" = another ]; then
   printf '%s' "$message" |
-    MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' node "$sessions" hand-over "$name" "$goal" "$repo" "$branch" "$model" "$effort" || exit
+    MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$run_js" "$sessions" hand-over "$name" "$goal" "$repo" "$branch" "$model" "$effort" || exit
   says_where
   exit 0
 fi
@@ -111,7 +111,7 @@ done
 [ -n "$id" ] || stop "its id never showed, so look at $address: $(printf '%s\n' "$screen" | grep -v '^ *$' | tail -n 5)" 4
 title=$(printf '%s\n' "$screen" | sed -n 's/^ *Created cloud session: *//p' | head -n 1)
 
-MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' node "$sessions" add "$id" "$name" "$title" "$goal" "$repo" "$branch" ||
+MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$run_js" "$sessions" add "$id" "$name" "$title" "$goal" "$repo" "$branch" ||
   echo "start-cloud: it runs, but the sidebar won't show it" >&2
 # Its terminal only started it, and nothing more comes there.
 hc kill "$address" >/dev/null 2>&1 </dev/null

@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // docs-history: keeps older versions of the docs in ~/docs, in a git history on this computer. docs-backup
 // sends a copy of the docs to GitHub once a day, only where that was switched on by hand.
 //

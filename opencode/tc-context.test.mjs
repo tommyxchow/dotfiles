@@ -1,5 +1,5 @@
 // Drives the tc-context add-on with a stand-in for OpenCode's API, to check that a finished turn
-// saves the docs in ~/docs. Run: node --test opencode/tc-context.test.mjs
+// saves the docs in ~/docs. Run: bun test ./opencode/tc-context.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";

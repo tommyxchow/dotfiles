@@ -40,12 +40,30 @@ out=$(PATH=/usr/bin:/bin bash "$run" "$tmp/ours/says.mjs" 2>&1); [ "$?$out" = "1
 given=$(sed -n 's/^exec bun \(.*\) --config=.*/\1/p' "$run")
 out=$(sed -n "s/^\$bun = //p" "$repo/bin/node-command.ps1" | tr -d "',")
 [ -n "$given" ] && [ "$out" = "bun $given --config=NUL --tsconfig-override=NUL" ] || fail "PowerShell gives Bun what run-js does"
+# So does OpenCode's plugin.
+out=$(sed -n 's/^const ALONE = \[\(.*\)\];/\1/p' "$repo/opencode/tc-context/tui.js" | tr -d '",`')
+[ "$out" = "$given"' --config=${NONE} --tsconfig-override=${NONE}' ] || fail "OpenCode's plugin gives Bun what run-js does"
 # With no / in what's looked for, since Git Bash takes that for a path and rewrites it.
 starts() { (cd "$repo" && git grep -lE "^#!.usr.bin.env $1\$" -- '*.mjs' '*.js' '*.ts'); }
-# Whatever starts with node still needs it.
-out=$(starts '(node|bun)' | sort | tr '\n' ' ')
-[ "$out" = "bin/activity.mjs bin/cloud-sessions.mjs bin/docs-backup.mjs bin/docs-history.mjs " ] || fail "every other script's first line is run-js"
-out=$(starts run-js); grep -qx bin/leak-check.mjs <<<"$out" || fail "and they were looked for"
+out=$(starts '(node|bun)'); [ -z "$out" ] || fail "every script's first line is run-js"
+out=$(starts run-js); grep -qx bin/activity.mjs <<<"$out" || fail "and they were looked for"
+
+# The hook at a turn's end, which finds run-js in the repo its command is linked from, so it works before the installer has linked that too.
+mkdir -p "$tmp/home/.local/bin"
+MSYS=winsymlinks:nativestrict ln -s "$repo/bin/docs-history.mjs" "$tmp/home/.local/bin/docs-history"
+hooks=$(jq -r '.hooks[][].hooks[]?.command | select(test("docs-history"))' "$repo/.claude/settings.json" | tr -d '\r' | sort | uniq -c)
+hook=$(sed 's/^ *3 //' <<<"$hooks")
+out=$(HOME="$tmp/home" USERPROFILE="$tmp/home" bash -c "${hook/ hook 2>\/dev\/null || true/ status-of-nothing}" 2>&1 </dev/null)
+case "$out" in *"usage: "*docs-history*) ;; *) out="$hooks
+$out"; fail "the hook that saves the docs starts docs-history on Bun" ;; esac
+
+# As a plain file there it says nothing of where run-js is, and the one in the folder a session is in is never it.
+rm "$tmp/home/.local/bin/docs-history" && cp "$repo/bin/docs-history.mjs" "$tmp/home/.local/bin/docs-history"
+printf '#!/bin/sh\necho "their code ran"\n' >"$tmp/theirs/run-js" && chmod +x "$tmp/theirs/run-js"
+out=$(HOME="$tmp/home" USERPROFILE="$tmp/home" bash -c "$hook" 2>&1 </dev/null); [ -z "$out" ] || fail "the hook never starts a run-js of the folder it's in"
+# Nor by a link with no full address, which would be looked for in that folder.
+mv "$tmp/home/.local/bin/docs-history" "$tmp/home/.local/bin/one.mjs" && (cd "$tmp/home/.local/bin" && MSYS=winsymlinks:nativestrict ln -s one.mjs docs-history)
+out=$(HOME="$tmp/home" USERPROFILE="$tmp/home" bash -c "$hook" 2>&1 </dev/null); [ -z "$out" ] || fail "nor by a link that depends on that folder"
 
 # What starts a command by its name has to find run-js for its first line, before the installer has linked that as well.
 out=$(cd "$repo" && git grep -lE '(^|[^a-z./"$-])(activity|cloud-sessions|slow-steps|token-spend|leak-check) (add|ended|list|unread|wait|which|look|--json)' -- 'plugins/*.sh' ':!*.test.sh' |

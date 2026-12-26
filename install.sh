@@ -389,10 +389,8 @@ set_claude_global_config leftArrowOpensAgents false
 
 # The history that keeps older versions of the docs in ~/docs. Each turn's end
 # saves into it, through the hook in settings.json or OpenCode's tc-context.
-# It prints its own line, a WARN when it can't, and a missing node has its own.
-if command -v node > /dev/null 2>&1; then
-  node "$DOTFILES/bin/docs-history.mjs" init || true
-fi
+# It prints its own line, a WARN when it can't.
+"$DOTFILES/bin/run-js" "$DOTFILES/bin/docs-history.mjs" init || true
 
 # The Agent Skills spec caps description at 1024 characters and Claude Code
 # allows more, so an over-cap description passes here and only misbehaves in

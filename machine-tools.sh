@@ -10,7 +10,7 @@
 # `winget show --id` and formulae.brew.sh on 2026-12-07, and Bun's with bun.com on 2026-12-23.
 MACHINE_TOOLS='
 jq|needed|winget install --id jqlang.jq -e|brew install jq|the guard hooks let commands through, merge-guard asks on every merge, and the statusline and hq scripts break
-node|needed|winget install --id OpenJS.NodeJS.LTS -e|brew install node|what the Herdr panels start cannot run, nor can the activity log, the docs history and backup, and the list of cloud sessions
+node|needed|winget install --id OpenJS.NodeJS.LTS -e|brew install node|what the Herdr panels start and typescript-language-server cannot run
 gh|needed|winget install --id GitHub.cli -e|brew install gh|PR and CI steps and merge-guard cannot reach GitHub
 bun|needed|winget install --id Oven-sh.Bun -e|brew install oven-sh/bun/bun|the scripts and most hooks cannot run, pushes to the dotfiles repo stop, and nothing installs, formats or checks JS
 curl|needed|winget install --id cURL.cURL -e|brew install curl|wait-for cannot tell when a server is up

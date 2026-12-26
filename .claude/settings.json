@@ -129,7 +129,7 @@
           },
           {
             "type": "command",
-            "command": "s=\"$HOME/.local/bin/docs-history\"; if [ -f \"$s\" ]; then node \"$s\" hook 2>/dev/null || true; fi",
+            "command": "s=\"$HOME/.local/bin/docs-history\"; case \"$(readlink \"$s\")\" in /*) \"$(dirname \"$(readlink \"$s\")\")/run-js\" \"$s\" hook 2>/dev/null || true ;; esac",
             "timeout": 60,
             "async": true
           },
@@ -151,7 +151,7 @@
           },
           {
             "type": "command",
-            "command": "s=\"$HOME/.local/bin/docs-history\"; if [ -f \"$s\" ]; then node \"$s\" hook 2>/dev/null || true; fi",
+            "command": "s=\"$HOME/.local/bin/docs-history\"; case \"$(readlink \"$s\")\" in /*) \"$(dirname \"$(readlink \"$s\")\")/run-js\" \"$s\" hook 2>/dev/null || true ;; esac",
             "timeout": 60,
             "async": true
           },
@@ -173,7 +173,7 @@
           },
           {
             "type": "command",
-            "command": "s=\"$HOME/.local/bin/docs-history\"; if [ -f \"$s\" ]; then node \"$s\" hook 2>/dev/null || true; fi",
+            "command": "s=\"$HOME/.local/bin/docs-history\"; case \"$(readlink \"$s\")\" in /*) \"$(dirname \"$(readlink \"$s\")\")/run-js\" \"$s\" hook 2>/dev/null || true ;; esac",
             "timeout": 60
           }
         ]

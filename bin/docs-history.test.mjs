@@ -597,7 +597,9 @@ test("git keeps the command executable, and it runs by its own name", () => {
     /^100755 /,
   );
   if (process.platform === "win32") return; // Windows has no such bit to run it by.
-  assert.equal(spawnSync(script, [], { encoding: "utf8" }).status, 64);
+  // By run-js, which the installer puts on the PATH.
+  const env = { ...process.env, PATH: `${folder}${path.delimiter}${process.env.PATH}` };
+  assert.equal(spawnSync(script, [], { encoding: "utf8", env }).status, 64);
 });
 
 test("with no git, the hook stays quiet and init says so", (t) => {

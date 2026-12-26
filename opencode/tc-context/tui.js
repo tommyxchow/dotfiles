@@ -19,6 +19,10 @@ import { join } from "node:path";
 const CTX_HIGH_PCT = 50;
 const CTX_HIGH_MIN_WINDOW = 1_000_000;
 
+// What bin/run-js gives Bun, and why is there. That one is Bash's, which Windows can't start from here.
+const NONE = process.platform === "win32" ? "NUL" : "/dev/null";
+const ALONE = ["--no-env-file", "--no-install", `--config=${NONE}`, `--tsconfig-override=${NONE}`];
+
 function run(command, args) {
   return new Promise((resolve) =>
     execFile(command, args, { windowsHide: true, timeout: 20_000, maxBuffer: 64 * 1024 * 1024 }, (error, stdout) =>
@@ -139,12 +143,12 @@ async function logClose(sessionID, text) {
   if (!/Checks[^\n]*:/.test(text)) return;
   const session = await server("session.get", "--param", `sessionID=${sessionID}`);
   const child = execFile(
-    "node",
-    [join(homedir(), ".local", "bin", "activity"), "close"],
+    "bun",
+    [...ALONE, join(homedir(), ".local", "bin", "activity"), "close"],
     { windowsHide: true, timeout: 20_000 },
     () => {},
   );
-  child.stdin?.on("error", () => {}); // No node, or no log on this machine.
+  child.stdin?.on("error", () => {}); // No Bun, or no log on this machine.
   child.stdin?.end(
     JSON.stringify({
       hook_event_name: "Stop",
@@ -186,12 +190,12 @@ async function typedSince(sessionID) {
 const taken = ({ text, time }, sessionID) =>
   new Promise((resolve) => {
     const child = execFile(
-      "node",
-      [join(homedir(), ".local", "bin", "activity"), "said"],
+      "bun",
+      [...ALONE, join(homedir(), ".local", "bin", "activity"), "said"],
       { windowsHide: true, timeout: 20_000 },
       (error) => resolve(!error),
     );
-    child.stdin?.on("error", () => {}); // No node, or no log on this machine.
+    child.stdin?.on("error", () => {}); // No Bun, or no log on this machine.
     child.stdin?.end(
       JSON.stringify({
         hook_event_name: "UserPromptSubmit",
@@ -277,17 +281,17 @@ async function keepRead(name) {
   await utimes(kept, atime, mtime);
 }
 
-// docs-history prints nothing and never fails the turn; with no node, or before
+// docs-history prints nothing and never fails the turn; with no Bun, or before
 // the installer ran, there is simply no save.
 async function saveDocs(sessionID) {
   const session = await server("session.get", "--param", `sessionID=${sessionID}`);
   const child = execFile(
-    "node",
-    [join(homedir(), ".local", "bin", "docs-history"), "hook"],
+    "bun",
+    [...ALONE, join(homedir(), ".local", "bin", "docs-history"), "hook"],
     { windowsHide: true },
     () => {},
   );
-  child.stdin.on("error", () => {}); // node is missing, so nothing reads this.
+  child.stdin.on("error", () => {}); // Bun is missing, so nothing reads this.
   child.stdin.end(
     JSON.stringify({ harness: "OpenCode", session_id: sessionID, cwd: folderOf(session), name: session?.title }),
   );

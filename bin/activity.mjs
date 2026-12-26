@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env run-js
 // activity: the log of what agents shipped, decided, got wrong, and left to read.
 //
 //   activity                      today's entries, newest first
