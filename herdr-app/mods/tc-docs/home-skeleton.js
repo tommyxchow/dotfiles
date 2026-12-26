@@ -4,7 +4,6 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
-import { dayOf } from "./shared/activity.js";
 import { ROW, TEXT, lookOf } from "./shared/look.js";
 import { ROWS, Wait, bar, block, fainter } from "./shared/skeleton.js";
 import { boardBars } from "./home-board.js";
@@ -21,14 +20,10 @@ const MARK = 14,
   TURNS_MOST = 2000, // How long bars wait for every part to have its turn once what they stand for was read.
   GIVES_UP = 8000; // What needs you then says it can't tell. The log is read again, so its bars stay, and only stop pulsing.
 
-// A row as it was: { inset, mark, tag, lines, end, up, low, size, under }, `inset` for how far in it starts, `mark` for an icon before its
-// words or `tag` for how wide what's there instead is, how wide each of its `lines` is, the first `titles` of them `size` large, and `end` what ends the first. `under` is a line
+// A row as it was: { inset, mark, lines, end, up, low, size, under }, `inset` for how far in it starts, `mark` for an icon before its
+// words, how wide each of its `lines` is, the first `titles` of them `size` large, and `end` what ends the first. `under` is a line
 // below the row, { wide, button }, with the size of the button at its end or null.
-const rowOf = (
-  t,
-  { inset = 0, mark, tag = 0, lines, titles = 1, end = 0, up, low = up, size = TEXT, under = null },
-  i,
-) =>
+const rowOf = (t, { inset = 0, mark, lines, titles = 1, end = 0, up, low = up, size = TEXT, under = null }, i) =>
   fainter(h_flex(), i)
     .pt(up)
     .pb(low)
@@ -44,7 +39,6 @@ const rowOf = (
           .child(block(t, MARK, MARK, 7)),
       ),
     )
-    .when(tag > 0, (e) => e.child(bar(t, tag, TEXT, WORDS).flex_none()))
     .child(
       v_flex()
         .flex_1()
@@ -125,8 +119,7 @@ const headed = (t, { px, rows: [top] }) => {
     );
 };
 
-// By the name of the part's function: what it's headed, what stands for its rows, and whether it's only ever about today, so tomorrow it has no
-// room to hold. All but what needs you come out of the log.
+// By the name of the part's function: what it's headed and what stands for its rows. All but what needs you come out of the log.
 const LATE = {
   needs: [null, headed], // Its headline is what it waits for.
   asked: ["Your requests", listOf(8)],
@@ -141,7 +134,7 @@ const goesTo = (was, came = []) =>
     if (!row || !now) return row;
     return {
       ...row,
-      ...Object.fromEntries(["tag", "end", "wide", "beside"].map((name) => [name, of(row[name], now[name])])),
+      ...Object.fromEntries(["end", "wide", "beside"].map((name) => [name, of(row[name], now[name])])),
       ...(row.lines && { lines: row.lines.map((wide, n) => of(wide, now.lines?.[n])) }),
       under: row.under?.wide ? { ...row.under, wide: of(row.under.wide, now.under?.wide) } : of(row.under, now.under),
     };
@@ -170,8 +163,7 @@ export class HomeSkeleton {
     this.held = new Map(); // The room each part had as the bars came up, and what they stood for.
     this.kept = {};
   }
-  // Each draw says first how the page lies, from `layoutOf`. `kept` is what it was in a pane like that, or else in the one nearest to it: { side, [name]: ... }, `side` for
-  // how tall the side column is with every line cut to one.
+  // Each draw says first how the page lies, from `layoutOf`. `kept` is what it was in a pane like that, or else in the one nearest to it: { [name]: ... }.
   lies({ main, side, short, tall, headline, board = null }) {
     this.headline = headline;
     const pane = [main, side, short, tall, ...(board ? ["board"] : [])].join();
@@ -185,15 +177,7 @@ export class HomeSkeleton {
         const [wide, beside] = at.split(",");
         return Math.abs(wide - main) + Math.abs(beside - side);
       };
-    this.kept = all.find(([at]) => at === pane)?.[1] ?? {
-      ...all.toSorted((a, b) => far(a) - far(b))[0]?.[1],
-      side: undefined,
-    };
-  }
-  isSide(px) {
-    if (this.kept.side === px) return;
-    this.kept = { ...this.kept, side: px };
-    this.changed = true;
+    this.kept = (all.find(([at]) => at === pane) ?? all.toSorted((a, b) => far(a) - far(b))[0])?.[1] ?? {};
   }
   // `ready` says whether the log has been read. `unsure` says that something is kept of what needs you, which
   // the sidebar only has to look at again: its room waits empty for that moment, with no bars to come and go.
@@ -234,11 +218,11 @@ export class HomeSkeleton {
   knows(name, log) {
     return name === "needs" ? this.hasNeeds : log;
   }
-  // How tall a part was, once it's all there. What only today has is nothing to wait for tomorrow.
+  // How tall a part was, once it's all there.
   note(name, tall) {
     const px = Math.round(tall / (settings().zoom ?? 1));
-    if (this.kept[name]?.px === px && this.kept[name].day === dayOf(Date.now())) return;
-    this.kept = { ...this.kept, [name]: { ...this.kept[name], px, day: dayOf(Date.now()) } };
+    if (this.kept[name]?.px === px) return;
+    this.kept = { ...this.kept, [name]: { ...this.kept[name], px } };
     this.changed = true;
   }
   // What a part's rows measure (`rowOf`), asked after the draw, and only while someone can see it.
@@ -248,10 +232,10 @@ export class HomeSkeleton {
   // Once a second.
   tick() {
     for (const [name, sizes] of this.sizes) {
-      const { px, day, ...was } = this.kept[name] ?? {},
+      const { px, ...was } = this.kept[name] ?? {},
         now = sizes();
       if (px === undefined || JSON.stringify(was) === JSON.stringify(now)) continue;
-      this.kept = { ...this.kept, [name]: { px, day, ...now } };
+      this.kept = { ...this.kept, [name]: { px, ...now } };
       this.changed = true;
     }
     this.sizes.clear();
@@ -261,10 +245,10 @@ export class HomeSkeleton {
     }
     this.changed = false;
   }
-  tall(name, now = Date.now()) {
-    const { px, day } = this.kept[name] ?? {};
+  tall(name) {
+    const { px } = this.kept[name] ?? {};
     if (name === "needs" && !(px > 0)) return Math.round((this.headline ?? 0) * 1.2);
-    return !(px > 0) || (LATE[name]?.[2] && day !== dayOf(now)) ? 0 : px;
+    return px > 0 ? px : 0;
   }
   // `el` is the part, or null while there's none, and `whole` says no for one opened to show more than it does at first. It's asked as a size
   // comes, since a press can draw only the part itself. One that `holds` hasn't had its turn to be drawn since it was read, and still waits.
