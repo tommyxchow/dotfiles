@@ -878,7 +878,11 @@ export class AnalyticsPage {
               parts: [{ value, color: color[STEPS[id].kind] }],
             })),
           })
-        : emptyChart(t, { room, tall: 60, words: "It takes three with every time known" }),
+        : emptyChart(t, {
+            room,
+            tall: 60,
+            words: span.steps ? "Under a minute each" : "It takes three with every time known",
+          }),
     );
   }
 
