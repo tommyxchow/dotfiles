@@ -438,6 +438,27 @@ test("nothing moves with less motion asked for, behind another window, where onl
   }
 });
 
+test("what's alive in the hills only turns while an agent works, whose own ring has Herdr draw as often", (t) => {
+  const pet = (state) => ({
+      address: "a",
+      name: "a",
+      app: { icon: "icons/claude.svg", tint: false },
+      state,
+      yours: null,
+      since: 0,
+    }),
+    spun = (state) => {
+      const { strip } = town(t, { pets: [pet(state)], hour: 23 }),
+        all = [...strip.lives("land", 480), ...strip.lives("sky", 480, 700)],
+        withSpin = all.flatMap((el) => findAll(el, (n) => n.calls?.some(([name]) => name === "spin")));
+      return { slots: turns(all).length, spins: withSpin.length };
+    };
+  const works = spun("working"),
+    rests = spun("done");
+  assert.ok(works.spins > 15 && works.spins === works.slots, JSON.stringify(works));
+  assert.deepEqual(rests, { slots: works.slots, spins: 0 }, "all still there, and still");
+});
+
 // Every slot Herdr turns, with where it is.
 const turns = (all) =>
   all
