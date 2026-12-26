@@ -2,7 +2,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { changedDot } from "./shared/changed.js";
+import { NEW, changedDot, unreadDot as dot } from "./shared/changed.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
@@ -112,8 +112,8 @@ export const spreadOut = (lines) =>
     .children(lines.map((words) => div().h(WORDS).line_height(`${WORDS}px`).truncate().child(words)));
 // The dot of one you haven't opened, before when it was. In the margin the dot lay half on the row's highlight, and beside
 // a status mark it read as a second one: how it stands is at the left, and that it's new, and since when, at the right.
-export const NEW = 8;
-export const unreadDot = (t, id) => div().id(`new-${id}`).size(NEW).flex_none().rounded_full().bg(t.unread);
+export { NEW };
+export const unreadDot = (t, id) => dot(t).id(`new-${id}`);
 // The project a row is from, before its time, but for the `usual` one of its list.
 export const placeIn = (t, entry, usual) => {
     const place = inRepo(entry, false, usual);
