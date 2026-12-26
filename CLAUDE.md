@@ -20,11 +20,19 @@ every few hours. Still reviewed before the push: what could cost words or data,
 a sign-in, a permission, privacy, a deletion, or a migration, what posts or
 sends, and any change made without HQ. The `Checked:` line says which it was.
 
+## Bun runs the scripts
+
+Start a script here with `run-js <script>`, never with plain `bun`, which takes
+in the `.env` files, `bunfig.toml` and `tsconfig.json` of the folder it's started in. Run a
+test file with `bun test ./<file>`. What Herdr's panels start still runs on
+Node, and `docs/decisions.md` says what else does and why, so what those use has
+to work on both.
+
 ## CI
 
 `.github/workflows/check.yml` runs every test on Windows on each push to
 `main`, in parts side by side, the suites that cover the
-push in the first. Neither workflow runs the installer. CI runs only on `main`, so a push to any other
+push in the first, and the JS tests once more on Node. Neither workflow runs the installer. CI runs only on `main`, so a push to any other
 branch here ends in `NO RESULT`.
 
 `mac.yml` runs the same tests on a Mac once a night, and on a push that
@@ -39,7 +47,7 @@ has no Mac free, the run calls itself off and counts as nothing: never rerun it
 or wait for it.
 
 Before a push, commit and then run `.github/linux-tests.sh changed`. It runs the
-Node tests and shell suites that cover the changed files on GitHub's free
+JS tests and shell suites that cover the changed files on GitHub's free
 computers in about a minute, which leaves this PC free. It also fails when a JS
 file isn't formatted, which `.github/bun.sh fmt` fixes, or when the linter, or
 the type check of Herdr's pages, finds a bug. The commit goes to a branch there that's deleted right after, once the
@@ -47,12 +55,12 @@ leak check has read it. When it can't use GitHub, as with uncommitted
 edits or in a fork, it stops and says why. To run locally on purpose, use
 `.github/linux-tests.sh here changed`. For a change to what a script does only on
 Windows, run `.github/run-tests.sh changed` instead, which stays on Windows. A
-session landing several branches runs every Node test once, with
+session landing several branches runs every JS test once, with
 `.github/linux-tests.sh node`. Hold the push while `main`'s last finished run is
 red, unless the push fixes it.
 
 A suite that fails on one runner only is a platform bug, not a flake, so fix
-it. A Node test that can't be fixed yet is marked `todo` with its reason. The
+it. A JS test that can't be fixed yet is marked `todo` with its reason. The
 shell suites have no such marker, so a shell case is fixed rather than wrapped
 in a platform check, and a suite never skips on one runner to hide a failure.
 

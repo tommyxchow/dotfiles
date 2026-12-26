@@ -20,7 +20,7 @@ Same command everywhere. On Windows run it from Git Bash with **Developer
 Mode** on (Settings > System > For developers); the installer stops with that
 hint when it cannot create symlinks.
 
-It installs no programs. For each command-line tool the repo calls that isn't
+It installs no programs, and stops at once without Bun, which runs the scripts here. For each command-line tool the repo calls that isn't
 on PATH, it prints what breaks and the winget or Homebrew line to run: a
 `WARN` for a needed tool like `jq`, a `NOTE` for an optional one like
 `ffmpeg`. The list, one line per tool, is
@@ -78,6 +78,7 @@ first, then stops without changing anything (`install-turn.pl`; test:
 | `opencode/tc-context` | `~/.config/opencode/tc-context` (sets the desktop app's context labels for OpenCode 2) |
 | `bin/wait-for` | `~/.local/bin/wait-for` (agents wait on a URL with a deadline; the installer warns when that folder is not on PATH) |
 | `bin/push-watch` | `~/.local/bin/push-watch` (`push-watch` for the current branch or `push-watch main`: pushes `HEAD`, waits for that commit's GitHub Actions runs and any check another app posts on it, like a deploy, prints each result, and ends on one verdict line, `GREEN`, `RED`, `NO CI`, `NOT PUSHED`, or `NO RESULT`; run again to pick the watch back up; tests: `bin/push-watch*.test.sh`) |
+| `bin/run-js` | `~/.local/bin/run-js` (`run-js <script>` runs a script of this repo on Bun, without the `.env` files, `bunfig.toml` and `tsconfig.json` of the folder you're in, which `bun` alone would take in; test: `bash bin/run-js.test.sh`) |
 | `bin/token-spend.mjs` | `~/.local/bin/token-spend` (`token-spend` for today or `token-spend 7` for a week: tokens by type and list-price dollars from Claude Code transcripts, by day, model, and session, or only the total with `--json`; `token-spend analytics` works out what the Analytics page in Herdr shows; test: `bun test ./bin/token-spend.test.mjs`) |
 | `bin/leak-check.mjs` | `~/.local/bin/leak-check` (`leak-check <file>`, stdin, `leak-check commits <range>`, or `leak-check copy <note>`, which puts a note on the clipboard only when it is clean: flags text that could identify an employer, like a private Git host, an unlisted URL host, a ticket id, an email, a chat channel, a secret, or a name from the denylist at `~/.config/leak-check/denylist.txt`, which stays outside every repo; `docs/upstream.md` runs it on both sides of the loop; test: `bun test ./bin/leak-check.test.mjs`) |
 | `bin/docs-history.mjs` | `~/.local/bin/docs-history` (keeps older versions of the docs in `~/docs`, in a git history on this computer, at `~/.local/state/docs-history`: the installer runs `docs-history init`, which sets it up once and saves, and each turn's end saves what changed; videos, `node_modules`, a phone's copies in `phone/`, and files over 10 MB are left out, and once a day a picture that was replaced or deleted over a month ago is dropped, which `docs-history trim --dry-run` lists first; once a day, while nobody is at the computer, it packs the PNGs in `~/docs` tighter with `bin/docs-pictures.mjs`, with every pixel and name as it was; read one with `git -C ~/docs log` and `show`; tests: `bun test ./bin/docs-history.test.mjs bin/docs-pictures.test.mjs`) |

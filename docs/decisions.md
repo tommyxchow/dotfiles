@@ -274,6 +274,33 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   package its wait holds back and says nothing, so `release-check` asks for those
   by name.
 
+- **Bun runs this repo's scripts, hooks and tests too (2026-12-26, "can I just
+  use bun for everything").** `bin/run-js` is the one place that says so: first
+  lines, hooks, shell scripts and PowerShell go through it. A plain `bun` isn't
+  the same thing. It reads the folder it's started in, so in a repo that a
+  session only looks at it would take in `.env.production` and run code that the
+  repo's `bunfig.toml` or `tsconfig.json` names. Node does neither, so `run-js`
+  turns all of it off, and fetching missing packages too. A script that starts
+  another one hands that on with `process.execArgv`. A Bun that's too old passes
+  over those options without a word, so the installer tries it out first.
+  Still on Node, so a computer needs both for now:
+  - What Herdr's panels start, like the sidebar's Pipeline, since they call `node`
+    by name on every computer HQ reaches. That includes `activity` and
+    `token-spend` when a panel asks them, so those run on both.
+  - `typescript-language-server`, whose own first line names `node`.
+  - One CI job, the same test files on Node, for as long as the panels need it. It
+    also holds the 768 MB a test file may take, which Bun has no setting for.
+  - The Linux on GitHub's computers, where tests start both.
+  Watching a folder on a Mac isn't safe on Bun 1.5.0: `fs.watch` comes back before
+  it watches, so a save right then is lost. The panels' `watch-folder.mjs` only
+  runs in a Linux, and its test for that is marked `todo` for Bun on a Mac. Look
+  at it again before the panels move to Bun.
+  What writes your words went last. It only writes in ways that are done before
+  the next line runs, and `bin/killed.test.mjs` kills it at one moment after
+  another, on Windows too.
+  Each test file gets a Bun of its own, since what one leaves behind in a shared
+  one can make another pass or fail.
+
 - **The Claude Code sandbox stays off.** It doesn't run on native Windows, where
   I use this setup. On macOS or Linux it would be real OS-level containment
   that auto mode's classifier doesn't replace, so turn it back on if one of
