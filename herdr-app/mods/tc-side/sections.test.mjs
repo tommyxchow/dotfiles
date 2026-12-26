@@ -174,6 +174,13 @@ test("Inbox lists HQ's questions with who asked and the pick, then the docs no q
   assert.equal(text(row("question-10")), "10Menu lookNav menu · Picks");
 });
 
+test("a question's one digit is in the middle of the place the other rows have an icon in", async () => {
+  const { row } = await open(),
+    of = (n) => findAll(row(`question-row-${n}`), (el) => text(el) === n).at(-1);
+  assert.deepEqual([style(of("9"), "w"), style(of("9"), "text_center")], [14, true]);
+  assert.equal(style(of("10"), "w"), undefined, "two take all of it");
+});
+
 test("a question with no choices to read opens its doc, or when it names none the Docs page has, a box to answer it in", async () => {
   const held = "## Needs you\n- 10. fonts: the serif font, on hold. In ~/.claude/plans/picks.md.\n",
     opens = [[`tc-docs.read=${PICKS}#10`, undefined]];
