@@ -1,16 +1,18 @@
 // The sessions that run in the cloud, under the agents of this computer (sections.js draws them). bin/cloud-sessions.mjs has
 // where it's known from: how one stands is only what an open session last saw, so a row never says it stands so now, and its card
-// says when that was. With none there's nothing to see, and one that finished leaves by itself. One with `other` is of a system that isn't
+// says when that was. With none there's nothing to see. An idle one stays, dimmed and under the rest, until a session here has read its last
+// words, since idle isn't over: it can wait for its tests or a review. One with `other` is of a system that isn't
 // Claude's (docs/cloud.md), whose list says how it stands.
 
 import { svg } from "gpui-kit";
 import { window } from "herdr";
 import { warn } from "./tc.js";
 import { agentCard, goalOf } from "./shared/agent-card.js";
-import { clock, dayAt, duration } from "./shared/format.js";
+import { clock, day, dayAt, duration } from "./shared/format.js";
 import { HARNESSES } from "./shared/harness.js";
 import { ICON } from "./shared/look.js";
 import { programMark } from "./shared/program-mark.js";
+import { rowEnd, rowRing } from "./shared/steps-view.js";
 import { bare } from "./shared/titles.js";
 import { helper } from "./shared/where.js";
 
@@ -33,23 +35,30 @@ const EVERY_MS = 60_000,
   // A change waits while the pointer is on the rows, as in reviews.js.
   HOLD_MS = 30_000,
   KEPT = "cloud",
-  FRESH_MS = 30 * 60_000; // HQ looks now and then, and one that runs goes on for about that long.
+  MARK_PX = 12, // As wide as every mark at a row's end.
+  FRESH_MS = 30 * 60_000, // HQ looks now and then, and one that runs goes on for about that long.
+  HEARD_MS = 25 * 60_000; // HQ looks every 20 minutes. Past this nobody knows, so nothing turns on a guess.
 
 export const isCloud = (row) => Boolean(row.cloud);
 export const waitsOnYou = (row) => row.state === "needs";
 
+// How it stands, as the state an agent here has: "blocked", "working", "idle", or null where nobody knows, which has no mark at all.
+export const standsNow = ({ state, seen }, now = Date.now()) =>
+  state === "needs" ? "blocked" : state === "idle" ? "idle" : state && now - seen < HEARD_MS ? "working" : null;
+const isIdle = (row) => row.state === "idle";
+
 const ago = (at, now) => (now - at < 60_000 ? "just now" : `${duration(now - at, { words: true })} ago`);
-// At a row's end: that it needs you, else how long it has run, short so it reads as that. Nothing for one that wasn't started from here.
-export const cloudSays = (row, now = Date.now()) =>
-  waitsOnYou(row) ? "Needs you" : row.started ? duration(now - row.started) : "";
 export const pushSays = ({ push }, now = Date.now()) => (push ? `Pushed ${ago(push.at, now)}` : null);
 // The same in a few words, for the heading while it's folded.
 export const pushedSays = ({ at }, now = Date.now()) =>
   now - at < 60_000 ? "Pushed just now" : `Pushed ${duration(now - at)} ago`;
-// Its second line, where an agent of this computer says what it's doing, which nobody can say of this one: what it pushed last, else what
-// it's for. Null with neither.
-export const underSays = (row, now = Date.now()) =>
-  row.push ? `${pushSays(row, now)}: ${bare(row.push.title)}` : goalOf({ task: row.goal, name: row.name });
+// Its second line, as { lead, says }, each null with nothing to say. `lead` is for how long it's been idle, which nothing cuts. The rest is what it
+// pushed last or else what it's for, where an agent of this computer says what it's doing.
+export const underSays = (row, now = Date.now()) => ({
+  lead: isIdle(row) ? `Idle for ${duration(Math.max(60_000, now - row.since))}` : null,
+  says: row.push ? `${pushSays(row, now)}: ${bare(row.push.title)}` : goalOf({ task: row.goal, name: row.name }),
+});
+export const isUnder = (row) => Object.values(underSays(row)).some(Boolean);
 // Why its card has no steps, last words or context, as an agent's here does.
 const sharesOf = (row) =>
   row.other
@@ -60,10 +69,24 @@ const sharesOf = (row) =>
 export const cloudMark = (t, row) =>
   row.other ? svg(CLOUD_ICON).size(ICON).flex_none().text_color(t.muted) : programMark(HARNESSES.claude, ICON);
 
+// The right end of its name's line, as an agent's row has it (rowEnd). One that's idle has the plain ring an agent's step has at rest.
+export const cloudEnd = (t, row, room, ring) =>
+  isIdle(row)
+    ? svg("mods/tc-side/circle.svg").size(MARK_PX).flex_none().text_color(t.muted)
+    : rowEnd(t, row.id, { state: standsNow(row) }, { room, ring });
+// The ring that turns in it, where the list draws that over the row, or null.
+export const cloudRing = (t, row, room) => rowRing(t, row.id, { state: standsNow(row) }, { room });
+
 // How it stood when an open session last looked, as the line under the card's title.
-const sawOf = ({ state, seen, opened }) => {
+const CLOCK_MS = 12 * 3_600_000,
+  since = (at, now) => `since ${now - at < CLOCK_MS ? clock(at) : day(at, { now, within: true })}`;
+const sawOf = (row, now) => {
+  const { state, seen, opened } = row,
+    last = `last seen at ${clock(seen)}`;
   if (opened) return "You opened it since it asked for you";
-  if (state) return `${state === "needs" ? "Needed you" : "Was running"} when last seen at ${clock(seen)}`;
+  if (state === "idle") return `Idle ${since(row.since, now)}, ${last}`;
+  if (state === "needs") return `Needs you ${since(row.since, now)}, ${last}`;
+  if (state) return `${standsNow(row, now) ? "Working" : "Was working"} when ${last}`;
   return seen ? "It pushed since a session last looked" : "Nobody has looked at how it stands yet";
 };
 
@@ -79,8 +102,8 @@ export function cloudCard(t, row, now = Date.now()) {
     id,
     name,
     icon: cloudMark(t, row),
-    state: waitsOnYou(row) ? "blocked" : "idle",
-    when: sawOf(row),
+    state: standsNow(row, now) ?? "idle",
+    when: sawOf(row, now),
     task: goal || null,
     note: repo ? `in ${repo.repo}` : started || row.other ? null : "Not started from here, so it opens the full list",
     work: [
@@ -116,13 +139,13 @@ const keptRows = () => {
   }
 };
 // The names of those that ran a while ago, in lowercase, for the Inbox. That's only known as of when a session last looked, when it was started or
-// when it pushed, whichever is newest, so one with none of those for a while counts as not running. A push since the look takes its state away,
+// when it pushed, whichever is newest, so one with none of those for a while counts as not running, and so does an idle one. A push since the look takes its state away,
 // and is the best sign there is that it runs.
 export const namesInCloud = (now = Date.now()) =>
   keptRows()
     .filter(
       ({ state, seen, push, started }) =>
-        !waitsOnYou({ state }) &&
+        !["needs", "idle"].includes(state) &&
         now - Math.max((state === "running" && seen) || 0, push?.at || 0, started || 0) < FRESH_MS,
     )
     .map(({ name }) => name?.toLowerCase())

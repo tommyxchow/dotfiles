@@ -27,10 +27,11 @@ if [ -n "$busy" ] && [ -n "$root" ]; then
   fi
 elif [ -n "$root" ]; then
   cloud=""
+  # An idle one is over for now, and hq-wait.sh doesn't wait for it either.
   # Asked only where there can be one: Claude's were noted, or another system lists its own (docs/cloud.md).
   if [ -n "$(ls "$HOME/.local/state/cloud-sessions/noted" 2>/dev/null)" ] || grep -q '"list"' "$HOME/.config/cloud-sessions.json" 2>/dev/null; then
     [ -n "$waits" ] || waits=$(bash "$here/hq-waits.sh" "$root" 2>/dev/null)
-    [ "$waits" != 0 ] || cloud=$(cloud-sessions list --soon 2>/dev/null </dev/null | jq -r '(.sessions[0] // empty | .place // "the cloud"), .sessions[].name' 2>/dev/null | tr -d '\r')
+    [ "$waits" != 0 ] || cloud=$(cloud-sessions list --soon 2>/dev/null </dev/null | jq -r '[.sessions[] | select(.state != "idle")] | (.[0] // empty | .place // "the cloud"), .[].name' 2>/dev/null | tr -d '\r')
   fi
   if [ -n "$cloud" ]; then
     echo "No background wait is running for HQ, so nothing says when a session in ${cloud%%$'\n'*} ($(printf '%s\n' "${cloud#*$'\n'}" | join)) needs the user. Start one now with the Bash tool's run_in_background: bash $here/hq-wait.sh"

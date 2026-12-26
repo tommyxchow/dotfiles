@@ -2,11 +2,12 @@
 // cloud-sessions: the sessions that run in the cloud, for Herdr's sidebar and for HQ's wait, and what the cloud is on this computer:
 // Claude's, off, or a system of its owner's. ~/.config/cloud-sessions.json says which, as docs/cloud.md shows, and with no file it's off.
 //
-//   cloud-sessions list [--ask | --soon]   those that aren't finished, as JSON. With --ask GitHub is asked for each one's last push
+//   cloud-sessions list [--ask | --soon]   those that aren't over, as JSON. With --ask GitHub is asked for each one's last push
 //                                    and pull request, in one question for all, at most every three minutes. With --soon
 //                                    another system's list gets four seconds, for a hook
 //   cloud-sessions wait [--looks]    for hq-wait.sh: prints one that waits on the person, once, and with --looks asks for a new
 //                                    look when the last is old. Exit 0 with something to say, 3 while one may still run, 1 with none
+//                                    or only idle ones
 //   cloud-sessions unread            for inbox-check.sh: each that ended over an hour ago and whose last words no session here has read
 //                                    since, as "<what says which end it was><tab><what to say>"
 //   cloud-sessions add <id> <name> <title> <goal> <folder> [branch]   start-cloud.sh notes one it started
@@ -154,7 +155,7 @@ function theirs(one, now) {
         : null,
     branch: words(one.branch),
     url,
-    state: one.state === "needs" ? "needs" : "running",
+    state: ["needs", "idle"].includes(one.state) ? one.state : "running",
     since: time(one.since) ?? started,
     seen: time(one.seen) ?? now, // It's asked now, where Claude's are as an open session last saw them.
     push: time(push?.at) && words(push.title) ? { at: push.at, title: words(push.title), url: pageOf(push.url) } : null,
@@ -302,21 +303,27 @@ function rowsOf(noted, look) {
     });
 }
 
-// Those that ended over an hour ago with nobody here having asked for their words since, each { key, name, url }. An end is as old as
-// the look that first saw it, and one from before the reading was kept says nothing.
-export function unreadOf({ noted = [], look = null, reads = null }, now = Date.now()) {
+// Since when one is idle: as old as the look that first saw it so, or its last push where it went on and stopped again between two looks.
+const idleSince = (one, row, github) => Math.max(row.since, github[one.id]?.push?.at ?? 0);
+// Whether a session here has asked for its words since then. HQ can read one it knows is over right before that look. What stopped before
+// the reading was kept says nothing, so it counts as read.
+const wasRead = (one, since, reads) => !reads || since < reads.from || reads.by[one.id] >= since - 2 * MIN;
+
+// Those that ended over an hour ago with nobody here having asked for their words since, each { key, name, url }.
+export function unreadOf({ noted = [], look = null, reads = null, github = {} }, now = Date.now()) {
   return rowsOf(noted, look).flatMap(({ one, row }) => {
-    if (!row || isLive(row) || !reads || row.since < reads.from || now - row.since < HOUR) return [];
-    // HQ can read one it knows is over right before that look.
-    if (reads.by[one.id] >= row.since - 2 * MIN) return [];
-    return [{ key: `${one.id} ${row.since}`, name: one.name, url: urlOf(one.id) }];
+    if (!row || isLive(row)) return [];
+    const since = idleSince(one, row, github);
+    if (wasRead(one, since, reads) || now - since < HOUR) return [];
+    return [{ key: `${one.id} ${since}`, name: one.name, url: urlOf(one.id) }];
   });
 }
 
-// Those that aren't finished, the ones that wait on the person first and then the oldest first, so none moves as others come. Each is
-// { id, name, title, goal, started, url, state, since, seen, push, pr }: `state` is "needs", "running" as of `seen`, or null where
-// nobody has looked since it started or last pushed. One nobody noted has no id, and its url is the list of them all.
-export function sessionsNow({ noted = [], look = null, github = {} }, now = Date.now()) {
+// Those that aren't over: the ones that wait on the person first, the idle ones last, and in each the oldest first, so none moves as others
+// come. Each is { id, name, title, goal, started, url, state, since, seen, push, pr }: `state` is "needs", "running" or "idle" as of `seen`,
+// or null where nobody has looked since it started or last pushed. Idle isn't over: it can wait for its tests or a review, so it stays until a
+// session here has read its last words. One nobody noted has no id, and its url is the list of them all.
+export function sessionsNow({ noted = [], look = null, reads = null, github = {} }, now = Date.now()) {
   const rows = rowsOf(noted, look),
     taken = new Set(rows.map(({ row }) => row));
   const own = rows.flatMap(({ one, looked, row }) => {
@@ -325,11 +332,13 @@ export function sessionsNow({ noted = [], look = null, github = {} }, now = Date
     if (over > one.started && !(isLive(row) && look.at > over)) return [];
     const settled = looked && look.at > one.started + NEW_MS,
       moved = push?.at > (look?.at ?? 0), // It did something since that look.
-      seen = isLive(row) || (settled && (row || look.whole)) ? look.at : null;
-    if (seen && !moved && !isLive(row)) return [];
+      seen = isLive(row) || (settled && (row || look.whole)) ? look.at : null,
+      stopped = Boolean(seen) && !moved && !isLive(row),
+      idle = stopped && row ? idleSince(one, row, github) : null;
+    if (stopped && (!row || wasRead(one, idle, reads))) return [];
     if (now - Math.max(one.started, seen ?? 0, push?.at ?? 0) > QUIET_MS) return [];
-    const state = !seen || moved ? null : row.status === NEEDS ? "needs" : "running";
-    return [{ ...one, url: urlOf(one.id), state, since: state ? row.since : null, seen, push, pr }];
+    const state = !seen || moved ? null : stopped ? "idle" : row.status === NEEDS ? "needs" : "running";
+    return [{ ...one, url: urlOf(one.id), state, since: state ? (idle ?? row.since) : null, seen, push, pr }];
   });
   const others = (look && now - look.at < QUIET_MS ? look.rows : [])
     .filter((row) => !taken.has(row) && [NEEDS, RUNS].includes(row.status))
@@ -349,9 +358,8 @@ export function sessionsNow({ noted = [], look = null, github = {} }, now = Date
     }));
   return inOrder([...own, ...others]);
 }
-// Those that wait on the person first, and then the oldest first.
 function inOrder(sessions) {
-  const first = ({ state }) => (state === "needs" ? 0 : 1);
+  const first = ({ state }) => ["needs", "running", "idle"].indexOf(state ?? "running");
   return sessions.sort((a, b) => first(a) - first(b) || (a.started ?? a.since) - (b.started ?? b.since));
 }
 
@@ -470,7 +478,7 @@ async function sessionsIn(home, { claude, list }, { asks = false, soon = false }
   const noted = notedIn(dir),
     kept = path.join(dir, "github.json");
   let github = read(kept) ?? { at: 0, by: {} };
-  const known = () => sessionsNow({ noted, look, github: github.by }, now);
+  const known = () => sessionsNow({ noted, look, reads, github: github.by }, now);
   const pushes = known().filter((one) => one.repo && one.branch);
   if (asks && pushes.length && !(now - github.at >= 0 && now - github.at < ASK_MS)) {
     write(kept, { ...github, at: now }); // Before it's asked, so a second window doesn't.
@@ -479,7 +487,7 @@ async function sessionsIn(home, { claude, list }, { asks = false, soon = false }
     github = { at: now, by: { ...github.by, ...Object.fromEntries(said.flat()) } };
     write(kept, github);
   }
-  return { at: look?.at ?? null, sessions: known(), unread: unreadOf({ noted, look, reads }, now) };
+  return { at: look?.at ?? null, sessions: known(), unread: unreadOf({ noted, look, reads, github: github.by }, now) };
 }
 
 // What HQ's wait has to say. A look HQ made itself says who waits already, but one made in another session doesn't reach it.
@@ -488,8 +496,8 @@ export function newsOf({ at, sessions }, told = {}, looks = false, now = Date.no
     keyOf = ({ id, ref, since }) => `${id ?? ref} ${since}`,
     fresh = waits.filter((one) => !told.waits?.includes(keyOf(one)));
   // From when one could last have been seen: the last look, or the start of the first where nobody has looked yet.
-  // Those that only wait on the person stay as they are until they answer, and a push after that says so.
-  const unsure = sessions.filter(({ state }) => state !== "needs"),
+  // Those that wait on the person and the idle ones stay as they are until somebody writes to them, and a push after that says so.
+  const unsure = sessions.filter(({ state }) => !["needs", "idle"].includes(state)),
     starts = unsure.flatMap(({ started }) => started ?? []),
     from = Math.max(at ?? 0, told.asked ?? 0, starts.length ? Math.min(...starts) : 0),
     old = looks && unsure.length > 0 && now - from >= LOOK_MS;
@@ -569,7 +577,7 @@ async function main([command, ...words]) {
       { lines, told } = newsOf(now, was, words.includes("--looks") && Boolean(cloudOf(home).claude));
     if (JSON.stringify(told) !== JSON.stringify(was)) write(file, told);
     if (lines.length) console.log(lines.join("\n"));
-    return lines.length ? 0 : now.sessions.length ? 3 : 1;
+    return lines.length ? 0 : now.sessions.some(({ state }) => state !== "idle") ? 3 : 1;
   }
   console.error(
     "usage: cloud-sessions list [--ask | --soon] | wait [--looks] | unread | add <id> <name> <title> <goal> <folder> [branch] | which | hand-over <name> <goal> <folder> <branch> <model> <effort>",

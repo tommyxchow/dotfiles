@@ -32,15 +32,18 @@ import {
   Cloud,
   cloudCard,
   cloudGroup,
+  cloudEnd,
   cloudMark,
-  cloudSays,
+  cloudRing,
   isCloud,
+  isUnder,
   pushedSays,
+  standsNow,
   underSays,
   waitsOnYou,
 } from "./cloud.js";
 import { SECTION_ICONS } from "./section-icons.js";
-import { AGENT_ROW } from "./agents.js";
+import { AGENT_ROW, stepsPx } from "./agents.js";
 import { isOnlyHere, onHome, saysOf, whyOf } from "./only-here.js";
 import { Work, hueName, hueOf, linesOf, ofToday } from "./work.js";
 import { dayOf } from "./shared/activity.js";
@@ -78,9 +81,11 @@ import { agentCard } from "./shared/agent-card.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { finder } from "./shared/saved-picture.js";
 import { THUMB, THUMB_GAP, Thumbs, asItIs, thumbnail } from "./shared/thumbs.js";
-import { stateColor, stateMark, stepState } from "./shared/work-states.js";
+import { stateColor, stepState } from "./shared/work-states.js";
+import { NAME_WIDER, nameWeight } from "./shared/names.js";
+import { STEPS_H } from "./shared/steps-view.js";
 import { tookLine } from "./shared/took-view.js";
-import { figures, figuresPx } from "./shared/figures.js";
+import { figures } from "./shared/figures.js";
 import { LINKS, linkKey } from "./shared/links.js";
 import { OUT_PX, isOut, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
@@ -154,10 +159,12 @@ const FEW = 3;
 const allOf = (id) => (id === "activity" ? String(dayOf(Date.now())) : "true");
 // A push or run that failed has a second line, and room under it.
 const FAILED_TALL = ROW + 20 + 6;
+// How much of its picture an idle one in the cloud keeps.
+const IDLE = 0.55;
 // A cloud session's is an agent's row, with its second line where there's one.
 const cloudTall = (t, row) => {
   const { top, line, apart, status, under } = AGENT_ROW;
-  return top + line + (underSays(row) ? apart + status : 0) + under + lookOf(t).apart;
+  return top + line + (isUnder(row) ? apart + status : 0) + under + lookOf(t).apart;
 };
 const tallOf = (t, row) => (row.failure ? FAILED_TALL : isCloud(row) ? cloudTall(t, row) : ROW);
 // How much of the list its headings take at most, the one over it and the ones under it together, since the rows matter more.
@@ -188,17 +195,7 @@ const nowOf = ({ state }) => stepState(isPending(state) ? "waiting" : null, stat
 // A pull request's number is in its card. One that waits for you says for how long.
 const isReview = (row) => Boolean(row.asked);
 const standsOf = (row) =>
-  isCloud(row) ? cloudSays(row) : isReview(row) ? waitSays(row) : row.number ? stateOf(row.state).says : wordsOf(row);
-// What of a cloud session fits at its name's right: how long it has run, and the project it's in. Each row has its own room, since a
-// short name leaves some in a narrow sidebar. How long one has run takes `times`, the room of the longest.
-function cloudFits(row, place, width, times) {
-  const name = textPx(called(row.name), TEXT),
-    words = !waitsOnYou(row) && cloudSays(row) ? times : 0,
-    room = width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - (waitsOnYou(row) ? DOT_PX + 2 : 0),
-    // They never cut a name.
-    says = words > 0 && room - words >= name;
-  return { says, place: Boolean(place) && room - (says ? words : 0) - textPx(place, TEXT) - GAP >= name };
-}
+  isCloud(row) ? "" : isReview(row) ? waitSays(row) : row.number ? stateOf(row.state).says : wordsOf(row);
 const roomFor = (rows, width) =>
   width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - Math.max(...rows.map((row) => textPx(standsOf(row), TEXT))) >=
   NAME_LEAST;
@@ -342,7 +339,7 @@ export class Sections {
           { shown, more } = this.cut(id, rows);
         return [
           ...shown.map((row) =>
-            this.own(t, `work-${row.id}`, (t) => this.loosely(t, row, fits, width), {
+            this.own(t, `work-${row.id}`, (its) => this.loosely(its, row, fits, width, its === t), {
               tall: tallOf(t, row),
               // One that failed says who's on it, which changes with no word of it in the row.
               look: row.failure
@@ -353,8 +350,9 @@ export class Sections {
                     this.clicks.says(row.id),
                     fits,
                     isShown(row),
-                    isCloud(row) && [underSays(row), this.cloudIn(row), this.cloudTimes(), width],
+                    isCloud(row) && [standsNow(row), underSays(row), this.cloudIn(row), width],
                   ]),
+              over: isCloud(row) ? this.cloudOver(t, row, width) : null,
             }),
           ),
           ...(more ? [this.moreRow(t, id, more)] : []),
@@ -450,8 +448,8 @@ export class Sections {
   }
 
   // A row as a view of its own, where the view has set that up (shared/row-views.js).
-  own(t, id, draw, { tall = ROW, look = null } = {}) {
-    return this.views ? this.views.row(t, id, draw, { tall, look }) : draw(t);
+  own(t, id, draw, { tall = ROW, look = null, over = null } = {}) {
+    return this.views ? this.views.row(t, id, draw, { tall, look, over }) : draw(t);
   }
   // What the row called `id` is drawn from, as one string, or null while its card is up, which is drawn with it. The list draws two or
   // three times a second while sessions work, and without this each row did too: 3 seconds of every minute (2026-12-24).
@@ -462,9 +460,9 @@ export class Sections {
   // One line, as Activity's rows are and an agent's isn't: its mark, what it is, and how it stands. A click goes out to the browser
   // for a run or a pull request, which its arrow says, and shows the code beside you while it's only here, with the way to the
   // session at the row's end. The rest is in its card.
-  loosely(t, row, fits, width) {
+  loosely(t, row, fits, width, inList = true) {
     if (row.failure) return this.failed(t, row);
-    if (isCloud(row)) return this.cloudRow(t, row, width);
+    if (isCloud(row)) return this.cloudRow(t, row, width, inList);
     const { icon, loud } = isReview(row) ? { icon: REVIEW_ICON } : stateOf(row.state),
       clicked = this.clicks.says(row.id),
       plain = plainly(row, width),
@@ -553,31 +551,46 @@ export class Sections {
     return row.repo ? inRepo({ repo: row.repo.repo }, true, usual) : "";
   }
 
-  // How wide the longest of how long they've run is, so every name beside one ends on one line.
-  cloudTimes() {
-    const times = this.cloud.rows.filter((row) => !waitsOnYou(row)).map((row) => figuresPx(cloudSays(row), TEXT));
-    return Math.max(0, ...times);
+  // The ring that turns in its row, which the list draws over it where the row is a view of its own (docs/mods.md, "What a drawing costs").
+  cloudOver(t, row, width) {
+    const { x, top, line } = AGENT_ROW,
+      ring = cloudRing(t, row, stepsPx(width));
+    return (
+      ring &&
+      div()
+        .absolute()
+        .top(top + (line - STEPS_H) / 2)
+        .right(x)
+        .size(STEPS_H)
+        .child(ring)
+    );
   }
 
-  // A session in the cloud, on an agent's two lines: its name and how long it has run, and under that what's known of its work. A press
-  // opens it in the browser. One that waits on you has the dot an agent's row has for it, alone as there.
-  cloudRow(t, row, width) {
+  // A session in the cloud, on an agent's two lines with an agent's marks at the same places, and under its name what's known of its work. A press
+  // opens it in the browser, which the arrow after its name says. An idle one is dimmed, so what's at work reads first.
+  // `inList` is off in a view of its own, where the list draws what turns.
+  cloudRow(t, row, width, inList) {
     const id = `work-${row.id}`,
-      needs = waitsOnYou(row),
+      { faint, apart: between, corner } = lookOf(t),
+      { x, top, under, apart, line: high, status } = AGENT_ROW,
       clicked = this.clicks.says(row.id),
-      says = underSays(row),
+      { lead, says } = underSays(row),
+      isIdle = standsNow(row) === "idle",
+      name = called(row.name),
       place = this.cloudIn(row),
-      times = this.cloudTimes(),
-      fits = cloudFits(row, place, width, times),
-      { x, top, under, apart, line: high, status } = AGENT_ROW;
+      // It never cuts the name.
+      placed =
+        place &&
+        width - SIDES_PX - INDENT_PX - GAP - STEPS_H - OUT_PX - 8 >=
+          textPx(name, TEXT) * NAME_WIDER + textPx(place, TEXT);
     const el = v_flex()
       .id(id)
       .px(x)
       .pt(top)
       .pb(under)
-      .mb(lookOf(t).apart)
+      .mb(between)
       .gap(apart)
-      .rounded(lookOf(t).corner)
+      .rounded(corner)
       .cursor_pointer()
       .map(lights(t, id))
       .on_click((_e, cx) => {
@@ -591,37 +604,45 @@ export class Sections {
           .h(high)
           .gap(GAP)
           .items_center()
-          .child(cloudMark(t, row))
+          .child(
+            div()
+              .flex_none()
+              .when(isIdle, (e) => e.opacity(IDLE))
+              .child(cloudMark(t, row)),
+          )
           .child(
             h_flex()
               .flex_1()
               .min_w(0)
               .gap(4)
-              .child(nameWords(t, called(row.name), needs, row.id))
-              .when(fits.place && !clicked, (e) => e.child(line(place).flex_none().text_color(lookOf(t).faint))),
+              .items_center()
+              .child(
+                isIdle
+                  ? nameWeight(div().h(high).line_height(`${high}px`).min_w(0).truncate())
+                      .text_color(t.muted)
+                      .child(name)
+                  : nameWords(t, name, waitsOnYou(row), row.id),
+              )
+              .when(Boolean(placed) && !clicked, (e) => e.child(line(place).flex_none().text_color(faint)))
+              .child(outArrow(t)),
           )
-          .when((needs || fits.says) && !clicked, (e) =>
-            e.child(
-              needs
-                ? stateMark(t, "blocked")
-                : line(figures(cloudSays(row), TEXT))
-                    .id(`cloud-says-${row.id}`)
-                    .flex_none()
-                    .min_w(times)
-                    .flex()
-                    .justify_end()
-                    .text_color(lookOf(t).faint),
-            ),
-          )
-          .when(Boolean(clicked), (e) => e.child(line(clicked).flex_none().text_color(lookOf(t).faint)))
-          .child(h_flex().w(ICON).flex_none().justify_center().child(outArrow(t))),
+          .when(Boolean(clicked), (e) => e.child(line(clicked).flex_none().text_color(faint)))
+          .child(cloudEnd(t, row, stepsPx(width), inList)),
       )
-      .when(Boolean(says), (e) =>
+      .when(Boolean(lead || says), (e) =>
         e.child(
-          line(says)
+          h_flex()
             .h(status)
             .pl(ICON + GAP)
-            .text_color(t.muted),
+            .gap(5)
+            .text_color(isIdle ? faint : t.muted)
+            .children(
+              [
+                lead && line(lead).flex_none().text_color(t.muted),
+                lead && says && line("·").flex_none(),
+                says && line(says).min_w(0),
+              ].filter(Boolean),
+            ),
         ),
       );
     return div()
