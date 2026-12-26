@@ -1,1 +1,1 @@
-{"at":1798285811624,"step":"uat","since":1798285811624,"done":["plan","build","review"],"waits":false,"says":"Looked at the hills and Home in the real window, dark and light"}
+{"at":1798285824342,"step":"shipped","since":1798285824342,"done":["plan","build","review","uat"],"waits":true,"says":"Pushed and ready for the PC to try and land"}
