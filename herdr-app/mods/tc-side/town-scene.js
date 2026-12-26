@@ -888,8 +888,6 @@ function* slices(how, key, lies) {
     }
   return { ...made, ...paths, key, lies, light: lightAt(how.now).is, dark: how.dark };
 }
-// The sky at the top of a card, for its words to stand on until the hills are made.
-export const skyOver = (now) => mix(lightIn(now).sky[0], INK, 0.3);
 // How wide they're made for a place `wide` px wide, in cells: in steps, so an edge that's dragged mostly shows more or less of the same.
 const STEPS = 20;
 export const cellsIn = (wide) => STEPS * Math.ceil(wide / CELL / STEPS);
