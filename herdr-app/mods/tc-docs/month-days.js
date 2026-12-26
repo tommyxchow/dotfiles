@@ -37,7 +37,7 @@ export function weeksIn(start, now) {
 }
 
 // What a day came to, for the month and the week alike: { shipped, wrong, says, things }. `says` is what the day was about, in one sentence, from
-// its biggest story, or `said`, HQ's own few words on the day, and `things` are the next ones. What you asked for weighs the most, since that's what
+// its biggest story, or `words`, HQ's own few or the retro's recap of the day (wordsOn), and `things` are the next ones, or the recap's highlights. What you asked for weighs the most, since that's what
 // you remember a day by, though what came of it is said before what was only asked for. A commit's number or how CI goes means nothing days later, and what came of an ask has to stand alone, with
 // nothing it points back at.
 const CHATTER =
@@ -62,20 +62,20 @@ const askOf = ({ kind, asks: [ask] }) =>
   kind !== "wrong" && ask && isNews(ask.title) && !ask.title.includes("?") ? ask.title : "";
 const bare = (words) => words.replace(/(?<!\.)\.$/, ""); // Some end in a full stop and some don't.
 const titleOf = (story) => oneSentence(story.kind === "wrong" ? shippedAs(shipsIn(story)[0]) : story.title);
-export function digestOf(entries, stories = [], said = "") {
+export function digestOf(entries, stories = [], words = null) {
   const told = stories
       .filter((story) => story.kind === "shipped" || story.kind === "done" || shipsIn(story).length > 0)
       .sort((a, b) => sizeOf(b) - sizeOf(a)),
-    all = [said, ...told.map(newsOf), ...told.filter((story) => !newsOf(story)).map(askOf)]
+    all = [words?.now ?? "", ...told.map(newsOf), ...told.filter((story) => !newsOf(story)).map(askOf)]
       .map(oneSentence)
       .filter(Boolean)
       .map(bare),
     [says = "", ...things] = new Set(all.length ? all : told.slice(0, 1).map(titleOf).map(bare));
-  return {
-    shipped: shippedIn(entries).length,
-    wrong: entries.filter(({ kind }) => kind === "wrong").length,
-    says,
-    things: things.slice(0, THINGS),
-  };
+  const counts = { shipped: shippedIn(entries).length, wrong: entries.filter(({ kind }) => kind === "wrong").length };
+  if (words?.recap) {
+    const { theme, highlights = [] } = words.recap;
+    return { ...counts, says: bare(theme), things: highlights.map(({ says }) => says).slice(0, THINGS) };
+  }
+  return { ...counts, says, things: things.slice(0, THINGS) };
 }
 export const byDay = (entries) => Map.groupBy(entries, ({ at }) => dayOf(at));

@@ -21,7 +21,7 @@ import { TEXT, lookOf, mix } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
 import { only, projectIn } from "./shared/projects.js";
-import { stillSays, storiesSoon } from "./shared/stories.js";
+import { storiesSoon, wordsOn } from "./shared/stories.js";
 import { readdir } from "./shared/where.js";
 import { stateWords } from "./shared/work-states.js";
 import { strengths } from "./home-grid.js";
@@ -80,9 +80,24 @@ export class Month {
     }
     const stories = Map.groupBy(page.ours(page.told().stories), ({ day }) => day);
     for (const [day, entries] of byDay(page.ours(log.entries)))
-      days.set(day, digestOf(entries, stories.get(day), project ? "" : page.saysOf(day)?.now));
+      days.set(day, digestOf(entries, stories.get(day), project ? null : page.saysOf(day)));
+    // A quiet day can have a recap and nothing the log counts.
+    if (!project)
+      for (const [day, { recap }] of log.summaries)
+        if (recap && !days.has(day) && (!log.since || day >= dayOf(log.since)))
+          days.set(day, digestOf([], [], { recap }));
     this.came = { from, days };
     return days;
+  }
+  // When the newest recap of a day was written, of those the log has read. One of an older day is in today's too (activity.mjs).
+  recapAt = (day) => this.calendar.page.log.summaries.get(day)?.recap?.at ?? 0;
+  // How far the days before the log's own are to be worked out, which is again once one has a newer recap.
+  upTo() {
+    const { since, summaries } = this.calendar.page.log;
+    if (!since) return null;
+    const first = dayOf(since),
+      told = [...summaries.keys()].filter((day) => day < first).map(this.recapAt);
+    return `${first} ${Math.max(0, ...told)}`;
   }
   // What was kept of the older days, by its day.
   recall() {
@@ -96,16 +111,17 @@ export class Month {
   // It does so again once the log has moved on, since a page left open for days would miss the day that fell out of it.
   fill(cx) {
     const { log } = this.calendar.page,
-      first = log.since ? dayOf(log.since) : null;
+      first = log.since ? dayOf(log.since) : null,
+      upTo = this.upTo();
     this.recall();
-    if (this.filled === first || Date.now() < this.tryAt || (this.filling && Date.now() - this.filling.at < ENDED_MS))
+    if (this.filled === upTo || Date.now() < this.tryAt || (this.filling && Date.now() - this.filling.at < ENDED_MS))
       return;
     const began = (this.filling = { at: Date.now() });
     cx.spawn(async (cx) => {
       try {
-        if (await this.fillTo(first, began, cx)) this.filled = first;
+        if (await this.fillTo(first, began, cx)) this.filled = upTo;
       } finally {
-        if (this.filled !== first) this.tryAt = Date.now() + AGAIN_MS;
+        if (this.filled !== upTo) this.tryAt = Date.now() + AGAIN_MS;
         if (this.filling === began) this.filling = null;
       }
     });
@@ -133,7 +149,9 @@ export class Month {
     for (const [at, file] of files.entries()) {
       const day = dayOfFile(file);
       if (day >= first) break;
-      if (this.older.days[day]) continue;
+      const kept = this.older.days[day];
+      if (kept && !(this.recapAt(day) > (kept.read ?? 0))) continue;
+      const read = Date.now();
       // A push in the night can be about the day before's work.
       const before = await linesOf(at - 1),
         own = await linesOf(at),
@@ -159,14 +177,14 @@ export class Month {
         entries = step.value.filter((entry) => dayOf(entry.at) === day),
         stories = told.filter((story) => story.day === day),
         summary = summariesOf([...own, ...after]).get(day),
-        all = digestOf(entries, stories, summary && stillSays(summary, stories) ? summary.now : ""),
+        all = digestOf(entries, stories, wordsOn(summary, stories, false)),
         inProject = Map.groupBy(stories, ({ project }) => project),
         by = Object.fromEntries(
           [...Map.groupBy(entries, projectIn)].flatMap(([name, some]) =>
             name ? [[name, digestOf(some, inProject.get(name))]] : [],
           ),
         );
-      this.older = { as: KEPT_AS, days: { ...this.older.days, [day]: { all, by } } };
+      this.older = { as: KEPT_AS, days: { ...this.older.days, [day]: { all, by, read } } };
       localStorage.setItem(KEPT, JSON.stringify(this.older)); // Each as it's done, so a window closed midway keeps the rest.
       alive.at = Date.now();
       if (alive.at - shown > 1000) {
@@ -200,8 +218,7 @@ export class Month {
   }
   // Whether each day before today has been counted, so one with no green had little in it.
   isCounted() {
-    const { since } = this.calendar.page.log;
-    return this.commits().size > 0 || this.filled === (since ? dayOf(since) : null);
+    return this.commits().size > 0 || this.filled === this.upTo();
   }
   // What one day came to, by itself, for a page that shows only that one.
   digest(day) {
@@ -211,7 +228,7 @@ export class Month {
     return digestOf(
       page.ours(page.log.entries).filter(on),
       page.ours(page.told().stories).filter((story) => story.day === day),
-      only() ? "" : page.saysOf(day)?.now,
+      only() ? null : page.saysOf(day),
     );
   }
 

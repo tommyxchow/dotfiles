@@ -379,6 +379,34 @@ export const worked = (many = 8, days = 12) => [
     };
   }),
 ];
+// Those with a recap of yesterday, at its longest, as the retro writes one: highlights that lead to a story, a doc and the web.
+export const recapped = () => {
+  const lines = worked(),
+    day = dayOf(now() - 24 * 60 * MIN),
+    its = lines.filter(({ at, kind }) => kind && dayOf(at) === day);
+  return [
+    ...lines,
+    {
+      id: "recap",
+      at: new Date(now() - 30 * MIN).toISOString(),
+      day,
+      summary: {
+        theme: "Checkout became one page, and paying broke for eleven minutes on the way",
+        happened:
+          "Checkout went from three pages to one, with the cart in sight the whole time. The new card form asked for a field the bank doesn't send, so nobody could pay for eleven minutes. It's fixed, and a test now sends exactly what the bank sends.",
+        highlights: [
+          { says: "The menu holds still on every page", link: its[0].id },
+          {
+            says: "Why paying broke, and what tests it now",
+            link: (its.find(({ kind }) => kind === "wrong") ?? its[1]).id,
+          },
+          { says: "Which invoices still fail to export", link: `${HOME}/docs/invoice-export/report.md` },
+          { says: "Release 2.4 is out", link: "https://example.com/shop/releases/2.4" },
+        ],
+      },
+    },
+  ];
+};
 const logged = (lines) =>
   Object.entries(Object.groupBy(lines, ({ at }) => dayOf(at))).map(([day, some]) => [
     `${HOME}/.local/state/activity/${day}.jsonl`,

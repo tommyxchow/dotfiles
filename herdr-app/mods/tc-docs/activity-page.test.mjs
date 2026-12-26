@@ -1188,6 +1188,107 @@ test("a day's few words are a headline with the rest under it, and are gone once
   assert.equal(await top(said(20), big("one", 30, 1), big("two", 31, 4)), undefined);
 });
 
+// A line with a day's recap. It's written that night, or `minutes` from noon.
+const RECAP = {
+  theme: "Invoices got their totals right",
+  happened: "Rounding was off by a cent. The first fix broke the list, and the second one held.",
+  highlights: [
+    { says: "Every total adds up", link: "a" },
+    { says: "The list sorts by date", link: "ask-4" },
+    { says: "How rounding works now", link: "/home/me/docs/round/plan.md" },
+    { says: "Out in 2.1", link: "https://example.test/2.1" },
+    { says: "Something long gone", link: "gone" },
+  ],
+};
+const recapped = (days, summary = RECAP, minutes = 700) => ({
+  ...{ id: `summary-${days}`, kind: undefined, title: undefined, day: dayName(days), days, minutes },
+  summary,
+});
+const SORTED = ["working", "live"].map((ask, minutes) => ({
+  ...{ id: "ask-4", kind: undefined, title: "Sort the list", asked: noon(1).toISOString(), by: "side", days: 1 },
+  ...{ ask, minutes: minutes * 9, more: ask === "live" ? "It sorts by date" : undefined },
+}));
+
+test("a past day opens with its recap, whose highlights lead to its stories, a doc and the web", async () => {
+  const page = await open([
+      { id: "a", by: "nav", title: "Totals add up", minutes: 5 },
+      { id: "b", by: "docs", title: "The menu closes", minutes: 20 },
+      ...SORTED,
+      recapped(1),
+      { id: "old", days: 2, by: "nav" },
+    ]),
+    { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  const [top, ...rows] = lines(page);
+  assert.match(top, /^Invoices got their totals rightWritten 11:40pmRounding was off by a cent\./);
+  for (const { says } of RECAP.highlights) assert.ok(top.includes(says), says);
+  assert.equal(rows.length, 3, "over the list that was there");
+  const press = (n) => page.click(`recap-${dayName(1)}-${n}`);
+  await press(1);
+  assert.ok(activity.told().stories.some((one) => activity.isOpen(one) && one.by === "side"));
+  assert.match(text(page.at("activity-list")), /Invoices got their totals right/, "on the same day");
+  await press(3);
+  assert.deepEqual(page.went.at(-1), ["open", "https://example.test/2.1"]);
+  assert.equal(page.at(`recap-${dayName(1)}-4`).handlers.on_click, undefined, "nowhere to go is only words");
+  await page.click("activity-kind-shipped");
+  assert.doesNotMatch(text(page.at("activity-list")), /Invoices got/, "one kind is a plain list");
+});
+
+test("a highlight isn't said again by the row right under the recap", async () => {
+  const page = await open([{ id: "a", by: "nav", title: "Totals add up", minutes: 5 }, ...SORTED, recapped(1)]);
+  page.docs.showPage("activity", page.cx);
+  const [top, first] = lines(page);
+  assert.match(first, /^Sort the list/);
+  assert.doesNotMatch(top, /The list sorts by date/);
+  assert.match(top, /Every total adds up/);
+});
+
+test("a highlight about what broke has that mark, though its story ended well", async () => {
+  const page = await open([
+    { id: "broke", kind: "wrong", by: "nav", title: "Totals were off", minutes: 5 },
+    { id: "fix", by: "nav", title: "Totals add up", minutes: 9 },
+    { id: "b", by: "docs", title: "The menu closes", minutes: 20 },
+    recapped(1, { ...RECAP, highlights: ["broke", "fix"].map((link) => ({ says: link, link })) }),
+  ]);
+  page.docs.showPage("activity", page.cx);
+  const { activity } = page.docs,
+    { recap } = activity.saysOf(dayName(1));
+  assert.deepEqual(
+    activity.recapOf(recap, []).highlights.map(({ kind }) => kind),
+    ["wrong", "shipped"],
+  );
+});
+
+test("a day with a recap and nothing in its list doesn't say that nothing happened", async () => {
+  const page = await open([{ id: "a", days: 2 }, recapped(1, { theme: "A day of rest" })]);
+  page.docs.activity.goDay(noon(1).getTime(), page.cx);
+  page.docs.showPage("activity", page.cx);
+  assert.deepEqual(lines(page), ["A day of restWritten 11:40pm"]);
+});
+
+test("the week and the month say a day by its recap, and a press on the week's words goes to that day", async () => {
+  const page = await open([
+    { id: "a", by: "nav", title: "Totals add up", minutes: 5 },
+    { id: "b", by: "docs", title: "The menu closes", minutes: 20 },
+    { ...recapped(1), days: 0, minutes: 0 }, // Written the day after.
+    { id: "c", days: 2, by: "nav", title: "The bar is calm" },
+  ]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  page.draw();
+  const { calendar } = page.docs.activity,
+    said = calendar.said.get(dayName(1));
+  assert.deepEqual(
+    [said.lead, said.things, said.counts],
+    [[RECAP.theme], RECAP.highlights.slice(0, 2).map(({ says }) => says), "2 shipped"],
+  );
+  assert.equal(calendar.month.days().get(dayName(1)).says, RECAP.theme);
+  assert.deepEqual(calendar.said.get(dayName(2)).lead, ["The bar is calm"], "one with none is as it was");
+  await page.click(`activity-to-${dayName(1)}`);
+  assert.equal(text(page.at("activity-date-button")), "Yesterday");
+  assert.match(lines(page)[0], /^Invoices got their totals right/);
+});
+
 test("a short row still titled with your question says what came of it", async () => {
   const live = (n, title, more, by, minutes) =>
       [
@@ -1983,13 +2084,17 @@ test("a day of the week has its hours at its right, or over it where there's no 
   press("down");
   assert.equal(calendar.keyed, dayName(0));
   press("down");
-  press("enter");
+  press("space");
   page.draw();
   assert.deepEqual([calendar.keyed, calendar.opened], [dayName(1), dayName(1)]);
-  press("enter");
+  press("space");
   assert.equal(calendar.opened, null);
   await page.click(`activity-day-${dayName(1)}`);
   assert.deepEqual([calendar.keyed, calendar.opened], [null, dayName(1)], "a press by hand takes the mark off");
+  press("down");
+  press("down");
+  press("enter");
+  assert.equal(text(page.at("activity-date-button")), "Yesterday", "Enter goes to the day");
 });
 
 test("the week's keys are only the week's, and only while the page has the keyboard", async () => {
@@ -2010,8 +2115,8 @@ test("the week's keys are only the week's, and only while the page has the keybo
   hasKeys = true;
   press("down");
   press("down");
-  press("enter");
-  for (let i = 0; i < 3; i++) press("enter", { is_held: true });
+  press("space");
+  for (let i = 0; i < 3; i++) press("space", { is_held: true });
   assert.equal(calendar.opened, dayName(1), "a held key opens it once");
   await page.click("activity-view-month");
   await page.click("activity-view-week");
@@ -2404,6 +2509,29 @@ test("a day in the month keeps what HQ said of it after midnight, and one that c
   page.draw();
   await settle();
   assert.equal(month.older.days[dayName(12)].all.says, "Thing 12");
+});
+
+test("an older day of the month that was kept is worked out again once it has a newer recap", async () => {
+  const page = await open(
+      Array.from({ length: 12 }, (_, i) => ({ id: `d${i}`, days: i + 1, title: `Thing ${i + 1}` })),
+    ),
+    { calendar } = page.docs.activity,
+    { month } = calendar,
+    old = dayName(10),
+    dir = join(page.home, ".local/state/activity"),
+    later = new Date(Date.now() + 1000).toISOString(),
+    recap = `${JSON.stringify({ id: "r", day: old, at: later, summary: { theme: "Old, and told" } })}\n`,
+    says = () => month.older.days[old].all.says;
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-month");
+  page.draw();
+  await settle();
+  assert.equal(says(), "Thing 10");
+  for (const day of [old, dayName(1)]) writeFileSync(join(dir, `${day}.jsonl`), recap, { flag: "a" });
+  await page.docs.activity.log.load(page.cx);
+  page.draw();
+  await settle();
+  assert.equal(says(), "Old, and told");
 });
 
 test("the switch is there on an empty week, so there's a way back to the days", async () => {

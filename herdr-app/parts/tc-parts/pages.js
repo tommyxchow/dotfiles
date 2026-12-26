@@ -20,6 +20,7 @@ import {
   checkedOut,
   gitOf,
   manyDocs,
+  recapped,
   week,
   worked,
 } from "./made-up-week.js";
@@ -309,6 +310,10 @@ const ACTIVITY = {
         world: { log: worked() },
         later: daysBack(30),
       }),
+    ]),
+    part("A day with its recap", [
+      docs("Yesterday", [1060, 900], { page: "activity", rests: 250, world: { log: recapped() }, later: daysBack(1) }),
+      docs("Narrow", [390, 900], { page: "activity", rests: 250, world: { log: recapped() }, later: daysBack(1) }),
     ]),
     part("A week", [
       docs("Week", [1060, 900], { page: "activity", then: shows("week"), world: { log: worked() } }),
