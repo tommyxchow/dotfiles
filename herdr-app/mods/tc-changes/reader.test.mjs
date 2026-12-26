@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { loadMod } from "../../test/fake-host.mjs";
 import { under } from "../../test/under.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { toEnd } from "../../shared/activity.js";
 
 const {
   CAPS,
@@ -23,7 +24,6 @@ const {
   lastSaid,
   opening,
   summaryOf,
-  readSection,
   readSteps,
 } = await loadMod("tc-changes/reader.js");
 const { diffRows, splitLines } = await loadMod("tc-changes/diff.js");
@@ -352,8 +352,8 @@ test("a huge change shows the files that fit and leaves deleted and generated on
 });
 
 test("a file that can't be read isn't said to be unchanged", () => {
-  assert.equal(readSection({ path: "a.csv", status: "A", fresh: true }, null, null).note, "Couldn't be read");
-  assert.equal(readSection({ path: "a.zip", status: "A", fresh: true }, null, "PK\0").note, "Binary file");
+  assert.equal(toEnd(readSteps({ path: "a.csv", status: "A", fresh: true }, null, null)).note, "Couldn't be read");
+  assert.equal(toEnd(readSteps({ path: "a.zip", status: "A", fresh: true }, null, "PK\0")).note, "Binary file");
 });
 
 // Herdr's script engine ignores these options, so a date made with them would differ there.

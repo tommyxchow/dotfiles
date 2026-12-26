@@ -1064,7 +1064,6 @@ export function summaryOf({
 const LINE_MOST = 400;
 const PAGE_MOST = 200000; // A longer Markdown file is a data dump, shown as its changed lines.
 // What there is to say about a file: a `page` compared with its old self, or a code file's `items`.
-export const readSection = (file, hunks, text) => toEnd(readSteps(file, hunks, text));
 // `version` is what splitDiff gave for it, which says whether it's a link.
 export function* readSteps(file, hunks, read, version) {
   const text = isLink(version) ? null : read;
