@@ -20,6 +20,15 @@ const date = (at) => longDay(at).split(", ")[1];
 const dayName = (at, { days, at: now }) =>
   daysAgo(at, now) === 0 ? "today" : days.length > WEEK ? date(at) : DAYS[new Date(at).getDay()];
 const onDay = (at, span) => (daysAgo(at, span.at) === 0 ? "today" : `on ${dayName(at, span)}`);
+// When something began, as its day and its time: "Friday" and "9:10am". One from before the last seven days has its date, or two Fridays would
+// read as one, and so has every one in a month.
+export const beganOn = (at, { days, at: now }) => {
+  const ago = daysAgo(at, now);
+  return {
+    day: ago <= 0 ? "Today" : days.length > WEEK || ago >= WEEK ? date(at) : DAYS[new Date(at).getDay()],
+    time: clock(at),
+  };
+};
 // Under a chart, and in the line over it while the pointer is on that day.
 export const namesUnder = ({ days, at }) =>
   days.map((day) => {

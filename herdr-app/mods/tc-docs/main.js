@@ -2254,6 +2254,7 @@ export default class Docs extends View {
         this.rowViews.away(cx);
       }
       if (this.active === ACTIVITY) this.activity.left(cx);
+      if (this.active === ANALYTICS) this.analytics.leave(cx);
     }
     if (this.doc()) this.answers.keepNotes(this.doc());
     this.comments.leave();

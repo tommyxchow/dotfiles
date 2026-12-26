@@ -162,6 +162,17 @@ test("bars start on one line, and what's left over has none", async () => {
   );
 });
 
+test("a name leaves its project only the room that needs, so it isn't cut beside an empty spot", async () => {
+  const { barRows } = await charts(),
+    most = (where) => {
+      const rows = [{ name: "A", where, says: "", parts: [] }],
+        name = kids(kids(find(barRows(t, "bars", { room: 400, label: 164, most: 1, rows }), "bars-0"))[0])[0];
+      return style(name, "max_w");
+    };
+  assert.equal(most("a-project-with-a-very-long-name"), 112);
+  assert.ok(most("ui") > 130, `${most("ui")}`);
+});
+
 test("a bar of nothing has no pixel, and what's usual stays on its scale", async () => {
   const { barRows } = await charts(),
     draw = (most, rows) =>

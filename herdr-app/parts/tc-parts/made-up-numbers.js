@@ -43,6 +43,15 @@ const STOOD = [
   [6, 9, 5, 11, 7, 12, 0],
   [90, 64, 24, 31, 58, 102, 0],
 ];
+// One's chats, one a day back from today and each with a little less than the one after it, `dollars` in all. The first of them can be from before.
+const chatsOf = (now, many, dollars, hour = 9) => {
+  const shares = Array.from({ length: many }, (_, i) => 1 + ((i * 5) % 7) / 4),
+    all = sum(shares);
+  return shares.map((share, i) => ({
+    at: midnight(now, i) + (hour * HOUR - 17 + ((i * 41) % 90)) * 60_000,
+    dollars: (dollars * share) / all,
+  }));
+};
 const usual = (low, mid, high) => ({ low, mid, high });
 
 // What shipped, by name, and the share of its time each part had.
@@ -143,12 +152,15 @@ export function numbers(now, many = 7) {
         ...(name && { shipped: Math.round(all * [0.31, 0.38, 0.14, 0.08][k]) }),
       })),
       sessions: [
-        ["hq", 455],
-        ["invoice-export", 268],
+        ["hq", 455, 5 * weeks],
+        ["invoice-export", 268, 3],
         ["search-speed", 221],
         ["tax-rules", 164],
         ["parcel-dates", 118],
-      ].map(([name, n]) => ({ name, dollars: n * Math.sqrt(weeks) })),
+      ].map(([name, n, chats]) => {
+        const dollars = n * Math.sqrt(weeks);
+        return { name, dollars, ...(chats && { chats: chatsOf(now, chats, dollars) }) };
+      }),
       others: { many: 38 * weeks, dollars: dollars - 1226 * Math.sqrt(weeks) },
       unpriced: false,
     },
@@ -244,7 +256,14 @@ export function heavy(now) {
         name: one.name && (i ? one.name : "a-project-with-a-very-long-name"),
         values: ten(one.values),
       })),
-      sessions: all.usage.sessions.map((one, i) => ({ name: i ? one.name : LONG, dollars: one.dollars * 40 })),
+      // The longest name, one that never ends its first word, and one name in two projects with several chats in each.
+      sessions: all.usage.sessions.map((one, i) => ({
+        ...one,
+        name: [LONG, "invoice-export-for-every-country", "tax-rules", "tax-rules"][i] ?? one.name,
+        dollars: one.dollars * 40,
+        ...(i < 4 && { chats: chatsOf(now, i ? 3 : 64, one.dollars * 40) }),
+        ...([2, 3].includes(i) && { where: ["shop", "a-project-with-a-very-long-name"][i - 2] }),
+      })),
       others: { many: 1204, dollars: all.usage.others.dollars * 40 },
       unpriced: true,
     },

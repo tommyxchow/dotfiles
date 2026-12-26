@@ -11,6 +11,7 @@ import { checking, exec, home, readTextFile, window } from "herdr";
 import {
   NORMAL,
   STEPS,
+  beganOn,
   fasterOn,
   fasterSays,
   fullName,
@@ -53,12 +54,13 @@ import {
   waitingColumns,
 } from "./shared/charts.js";
 import { figures } from "./shared/figures.js";
-import { clock, thousands } from "./shared/format.js";
+import { clock, count, thousands } from "./shared/format.js";
+import { CardParts, HoverCards } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
 import { pressPage } from "./shared/docs-open.js";
 import { called } from "./shared/hq.js";
 import { TEXT } from "./shared/look.js";
-import { lightsWords } from "./shared/motion.js";
+import { lights, lightsWords } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
 import { RowViews } from "./shared/row-views.js";
 import { SLOW } from "./shared/skeleton.js";
@@ -71,7 +73,10 @@ const LEAD = 14, // A question, a step over the words under it.
   NAMES = 84, // Beside a chart, for what its marks are.
   COLUMN = 1040, // As wide as one column of questions gets.
   ABREAST = 1960, // From here on there are two of them.
-  STACKED = 720; // Under this a list goes under its chart.
+  STACKED = 812, // Under this a list goes under its chart: beside it, who used the most would have no room for a name, its chats and a bar.
+  WHO = 164, // A name with how many chats it's of.
+  DOLLARS = 52,
+  CHATS = 260; // The card with one's chats.
 const EVERY_MS = 60_000,
   NEXT_MS = 1000, // Between two pieces, so the disk has room for others.
   PIECE_MS = 4000,
@@ -116,6 +121,7 @@ export class AnalyticsPage {
     this.failed = null; // Why it couldn't, in the program's own words.
     this.isSlow = false; // Whether it's been long enough to show that it waits.
     this.views = new RowViews();
+    this.cards = new HoverCards(); // One's chats.
     this.pointed = new Pointed((cx) => {
       for (const id of ["usage", "faster", "waits"]) {
         const view = this.views.views.get(id);
@@ -168,6 +174,9 @@ export class AnalyticsPage {
     }
     this.isRead = true;
     if (!isNew) return;
+    // Herdr never says the pointer left a row that went.
+    if (this.cards.on && !this.span?.usage?.sessions?.some((one) => one.chats && cardOf(one) === this.cards.on))
+      this.cards.reset();
     // Past midnight each day is another column. Otherwise what you point at or have open stays through each minute's numbers.
     if (was?.days[0] !== this.span?.days[0]) this.pointed.at = this.pointed.over = null;
     const { picked } = this;
@@ -206,6 +215,11 @@ export class AnalyticsPage {
     this.pressed = null;
     this.picked = null;
     this.redraw("faster", cx);
+  }
+  // Herdr never says the pointer left a page that went, so what it had lit or open goes with it.
+  leave(cx) {
+    this.cards.reset();
+    this.views.leave(cx);
   }
   redraw(id, cx) {
     const view = this.views.views.get(id);
@@ -257,6 +271,7 @@ export class AnalyticsPage {
         .pt(top)
         .pb(60)
         .gap(tight ? 20 : 28)
+        .on_scroll_wheel((_e, cx) => this.cards.hide(cx))
         .child(this.title(t, all, tight, span));
       if (span) return column.child(this.questions(t, span, { room, abreast }));
       return this.failed ? column.child(this.cannot(t)) : column.children(this.isSlow ? [this.waiting(t, room)] : []);
@@ -306,6 +321,7 @@ export class AnalyticsPage {
           this.period,
           t,
           (id, cx) => {
+            this.cards.reset();
             this.period = id;
             localStorage.setItem("analytics.period", id);
             this.pointed.at = this.pointed.over = this.picked = null;
@@ -542,7 +558,7 @@ export class AnalyticsPage {
       usage.sessions.length + (usage.others.many ? 1 : 0),
       usage.projects.length > 1 ? usage.projects.length : 0,
     );
-    const by = (says, rows) =>
+    const by = (says, rows, label = stacked ? 140 : 112) =>
       v_flex()
         .w(listRoom)
         .min_h(22 + tallest * 26)
@@ -551,8 +567,8 @@ export class AnalyticsPage {
         .child(
           barRows(t, "usage-by", {
             room: listRoom,
-            label: stacked ? 140 : 112,
-            value: 52,
+            label,
+            value: DOLLARS,
             most: Math.max(...rows.filter(({ isQuiet }) => !isQuiet).map(({ parts }) => parts[0].value)),
             tall: 26,
             rows,
@@ -573,23 +589,30 @@ export class AnalyticsPage {
           ]);
         }
       : () =>
-          by(`Sessions that used the most this ${periodOf(span)}`, [
-            ...usage.sessions.map((one) => ({
-              name: called(one.name),
-              says: usd(one.dollars),
-              parts: [{ value: one.dollars, color: hue(t, "usage", 1) }],
-            })),
-            ...(usage.others.many
-              ? [
-                  {
-                    name: usage.others.many === 1 ? "1 other" : `${thousands(usage.others.many)} others`,
-                    says: usd(usage.others.dollars),
-                    isQuiet: true,
-                    parts: [],
-                  },
-                ]
-              : []),
-          ]);
+          by(
+            `Sessions that used the most this ${periodOf(span)}`,
+            [
+              ...usage.sessions.map((one) => ({
+                name: called(one.name),
+                where: one.where,
+                note: one.chats && count(one.chats.length, "chat"),
+                says: usd(one.dollars),
+                parts: [{ value: one.dollars, color: hue(t, "usage", 1) }],
+                opens: one.chats && ((row) => this.withChats(t, span, one, row)),
+              })),
+              ...(usage.others.many
+                ? [
+                    {
+                      name: usage.others.many === 1 ? "1 other" : `${thousands(usage.others.many)} others`,
+                      says: usd(usage.others.dollars),
+                      isQuiet: true,
+                      parts: [],
+                    },
+                  ]
+                : []),
+            ],
+            WHO,
+          );
     const end = hasSplit
       ? {
           px: switchPx(["Who", "Project"]),
@@ -602,6 +625,7 @@ export class AnalyticsPage {
             split,
             t,
             (id, cx) => {
+              this.cards.reset();
               this.split = id;
               localStorage.setItem("analytics.split", id);
               cx.notify();
@@ -614,6 +638,22 @@ export class AnalyticsPage {
       span,
       { room, question, answer, end, read: (i) => usageOn(span, split, i) },
       this.beside(size, this.days(t, span, slots, chart, names), usage.sessions.length ? list() : null),
+    );
+  }
+
+  // A row that stands for several chats, with the card that has each of them.
+  withChats(t, span, one, row) {
+    const id = cardOf(one);
+    return this.cards.card(
+      id,
+      t,
+      row
+        .mx(-8)
+        .px(8)
+        .rounded(6)
+        .map(lights(t, id, { radius: 6 })),
+      () => chatsCard(t, span, one),
+      { width: CHATS },
     );
   }
 
@@ -886,4 +926,50 @@ export class AnalyticsPage {
       ),
     );
   }
+}
+
+// By who it is and not by its place in the list, since two can change places while one's card is up.
+const cardOf = ({ name, where = "" }) => `who-${name}-${where}`;
+function chatsCard(t, span, { name, where, dollars, chats }) {
+  return new CardParts({
+    top: v_flex()
+      .gap(2)
+      .pb(4) // So what it is stands apart from its list.
+      .child(
+        h_flex()
+          .items_start()
+          .gap(12)
+          .child(
+            div()
+              .flex_1()
+              .min_w(0)
+              .font_semibold()
+              .child(pretty(called(name))),
+          )
+          .child(
+            div()
+              .flex_none()
+              .child(figures(usd(dollars), TEXT)),
+          ),
+      )
+      .child(
+        div()
+          .text_color(t.muted)
+          .child(pretty(`${count(chats.length, "chat")}${where ? ` in ${where}` : ""}, by when each began`)),
+      ),
+    body: chats.map(({ at, dollars }) => {
+      const { day, time } = beganOn(at, span);
+      return h_flex()
+        .gap(6)
+        .child(div().text_color(t.foreground).child(day))
+        .child(div().flex_1().text_color(t.dim).child(time))
+        .child(
+          div()
+            .flex_none()
+            .text_color(t.muted)
+            .child(figures(usd(dollars), TEXT)),
+        );
+    }),
+    gap: 3,
+  });
 }

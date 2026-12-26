@@ -300,6 +300,46 @@ function standing(notes, days, now) {
   );
 }
 
+// Who a session is one chat of, as a key. HQ is one job that goes on in a new chat every day or so, and a session started afresh in its project under
+// its own name goes on with the same work. One with no name is only ever itself, and so is one nobody knows the place of.
+function whoIs({ name, title, project, cwd } = {}, id) {
+  const its = name || title,
+    where = project || cwd;
+  if (its?.toLowerCase() === "hq") return "hq";
+  return its && where ? JSON.stringify([its, where]) : id;
+}
+// The most used, each one who did it: { name, dollars }, with its `chats` where it had more than one, and `where` it worked where two that are
+// listed have one name. `used` is the dollars of each session by its id. What's listed and `others` add up to all of it, to the cent.
+const cents = (n) => Math.round(n * 100) / 100;
+function mostUsed(used, sessions) {
+  const by = [...Map.groupBy(used, ([id]) => whoIs(sessions[id], id)).values()]
+      .map((its) => ({ its, dollars: sum(its.map(([, n]) => n)) }))
+      .sort((a, b) => b.dollars - a.dollars),
+    all = cents(sum(by.map(({ dollars }) => dollars))),
+    listed = by.slice(0, LISTED).map(({ its, dollars }) => {
+      const [id] = its[0],
+        { project, cwd } = sessions[id] ?? {},
+        where = project || path.win32.basename(cwd ?? ""), // Which takes both kinds of slash.
+        chats = its
+          .map(([id, dollars]) => ({ at: sessions[id]?.start, dollars: cents(dollars) }))
+          .sort((a, b) => b.at - a.at);
+      return {
+        name: sessionLabel(sessions[id] ?? {}, id),
+        dollars: cents(dollars),
+        ...(where && { where }),
+        ...(chats.length > 1 && { chats }),
+      };
+    }),
+    isTwice = ({ name }) => listed.filter((one) => one.name === name).length > 1;
+  return {
+    sessions: listed.map(({ where, ...one }) => ({ ...one, ...(where && isTwice(one) && { where }) })),
+    others: {
+      many: Math.max(0, by.length - LISTED),
+      dollars: by.length > LISTED ? cents(all - sum(listed.map(({ dollars }) => dollars))) : 0,
+    },
+  };
+}
+
 // Everything the page shows of the last `days` days: 7, or 28 for a month.
 export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
   const weeks = days / WEEK,
@@ -367,8 +407,6 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
         projects.get(project)[i] += (main + helpers) / UNITS_PER_DOLLAR;
         bySession.set(id, (bySession.get(id) ?? 0) + (main + helpers) / UNITS_PER_DOLLAR);
       }
-    const cents = (n) => Math.round(n * 100) / 100,
-      most = [...bySession].sort((a, b) => b[1] - a[1]);
     // The most used first, and what's in none of those that have a name last.
     const ranked = [...projects].filter(([name]) => name).sort((a, b) => sum(b[1]) - sum(a[1])),
       rest = [...ranked.slice(PROJECTS).map(([, values]) => values), ...(projects.has("") ? [projects.get("")] : [])];
@@ -384,10 +422,7 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
           ? [{ name: "", values: starts.map((_, i) => cents(sum(rest.map((values) => values[i])))) }]
           : []),
       ],
-      sessions: most
-        .slice(0, LISTED)
-        .map(([id, dollars]) => ({ name: sessionLabel(state.sessions[id] ?? {}, id), dollars: cents(dollars) })),
-      others: { many: Math.max(0, most.length - LISTED), dollars: cents(sum(most.slice(LISTED).map(([, n]) => n))) },
+      ...mostUsed([...bySession], state.sessions),
       unpriced: starts.some((start) => state.days[dayOf(start)]?.unpriced),
     };
   }
