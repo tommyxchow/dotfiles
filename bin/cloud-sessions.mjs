@@ -10,7 +10,7 @@
 //   cloud-sessions unread            for inbox-check.sh: each that ended over an hour ago and whose last words no session here has read
 //                                    since, as "<what says which end it was><tab><what to say>"
 //   cloud-sessions add <id> <name> <title> <goal> <folder> [branch]   start-cloud.sh notes one it started
-//   cloud-sessions which             for start-cloud.sh: "claude" or "another", or exit 1 with why the cloud is off
+//   cloud-sessions which             for start-cloud.sh: "claude" or "another", then the name it has here if any, or exit 1 with why it's off
 //   cloud-sessions hand-over <name> <goal> <folder> <branch> <model> <effort>   for start-cloud.sh too: gives another system the brief on
 //                                    stdin and prints the new session's id and page. Exit 1 means nothing was started, and 4 that one may run
 //
@@ -67,24 +67,49 @@ const settingIn = (home) => path.join(home, ".config/cloud-sessions.json");
 // A program and its words, as a list. Nothing goes through a shell, so no word of a brief or a path is ever run.
 const isCommand = (it) => Array.isArray(it) && it.every((word) => typeof word === "string") && Boolean(it[0]);
 
+// What a person reads for the cloud in a sentence: its own name on this computer, as short as a heading, or "the cloud".
+// The marks that join an emoji or a word's letters stay, which `clean` takes out.
+const LONGEST = 40;
+const nameIn = (it) => {
+  if (typeof it !== "string") return null;
+  const name = it
+      .replace(/(?![\u200c\u200d])[\p{Cc}\p{Cf}]|\s/gu, " ")
+      .replace(/ +/g, " ")
+      .trim(),
+    letters = Array.from(new Intl.Segmenter().segment(name), ({ segment }) => segment);
+  if (!/[^\s\u200c\u200d]/u.test(name)) return null;
+  return letters.length > LONGEST
+    ? `${letters
+        .slice(0, LONGEST - 1)
+        .join("")
+        .trim()}…`
+    : name;
+};
+const called = (name) => name ?? "the cloud";
+
 // { claude: true }, { start, list } for another system, where `list` can be null, or { off: why }. Whatever isn't clear is off.
+// `name` is there beside any of them where the owner gave the cloud one.
 export function cloudOf(home) {
+  const { name, ...cloud } = settingOf(home);
+  return { ...cloud, ...(nameIn(name) && { name: nameIn(name) }) };
+}
+function settingOf(home) {
   const file = settingIn(home);
-  let text, cloud;
+  let text, cloud, name;
   try {
     text = readFileSync(file, "utf8");
   } catch (error) {
     return { off: error.code === "ENOENT" ? `since ${file} isn't there` : `since ${file} can't be read` };
   }
   try {
-    ({ cloud } = JSON.parse(text.replace(/^\uFEFF/, "")));
+    ({ cloud, name } = JSON.parse(text.replace(/^\uFEFF/, "")));
   } catch {}
-  if (cloud === "claude") return { claude: true };
-  if (cloud === "off") return { off: `since ${file} says so` };
+  if (cloud === "claude") return { claude: true, name };
+  if (cloud === "off") return { off: `since ${file} says so`, name };
   const { start, list = null } = cloud ?? {};
   return isCommand(start) && (list === null || isCommand(list))
-    ? { start, list }
-    : { off: `since ${file} can't be read` };
+    ? { start, list, name }
+    : { off: `since ${file} can't be read`, name };
 }
 
 // A hook of HQ's has ten seconds for all it does.
@@ -142,12 +167,12 @@ function theirs(one, now) {
 }
 function theirList(command, home, now, soon) {
   const said = runTheirs(command, home, soon ? SOON_MS / MIN : 1);
-  if (said.status !== 0) throw new Error(`the cloud's list failed: ${whyOf(said)}`);
+  if (said.status !== 0) throw new Error(`the list command failed: ${whyOf(said)}`);
   let sessions;
   try {
     ({ sessions } = JSON.parse(said.stdout));
   } catch {}
-  if (!Array.isArray(sessions)) throw new Error("the cloud's list didn't print its sessions as docs/cloud.md shows");
+  if (!Array.isArray(sessions)) throw new Error("the list command didn't print its sessions as docs/cloud.md shows");
   return { at: now, sessions: inOrder(sessions.flatMap((one) => theirs(one, now) ?? [])), unread: [] };
 }
 
@@ -159,13 +184,13 @@ export function handOver(home, start, session, minutes = 5) {
   if (said.pid && (said.status === null || ["ETIMEDOUT", "ENOBUFS"].includes(said.error?.code)))
     throw fail(
       4,
-      `the cloud's start was stopped (${said.error?.code ?? said.signal}), so a session may be running there`,
+      `the start command was stopped (${said.error?.code ?? said.signal}), so a session may be running there`,
     );
-  if (said.status !== 0) throw fail(1, `nothing was started, since the cloud's start failed: ${whyOf(said)}`);
+  if (said.status !== 0) throw fail(1, `nothing was started, since the start command failed: ${whyOf(said)}`);
   const [id = "", page] = said.stdout.split(/\r?\n|\r/).filter(Boolean),
     url = pageOf(page);
   if (!/^\w[\w.:/-]*$/.test(id) || !url)
-    throw fail(4, "the cloud's start printed no id and page, so look whether a session may be running there");
+    throw fail(4, "the start command printed no id and page, so look whether a session may be running there");
   return { id, url };
 }
 
@@ -428,8 +453,13 @@ const notedIn = (dir) => {
   }
 };
 
-export async function listNow(home, { asks = false, soon = false } = {}, now = Date.now()) {
-  const { claude, list } = cloudOf(home);
+// `place` is on each session where the cloud has a name of its own, so whoever shows one has it.
+export async function listNow(home, options = {}, now = Date.now()) {
+  const cloud = cloudOf(home),
+    found = await sessionsIn(home, cloud, options, now);
+  return cloud.name ? { ...found, sessions: found.sessions.map((one) => ({ ...one, place: cloud.name })) } : found;
+}
+async function sessionsIn(home, { claude, list }, { asks = false, soon = false }, now) {
   if (!claude) return list ? theirList(list, home, now, soon) : { at: null, sessions: [], unread: [] };
   const dir = folderOf(home),
     was = read(path.join(dir, "look.json")) ?? {},
@@ -465,7 +495,10 @@ export function newsOf({ at, sessions }, told = {}, looks = false, now = Date.no
     old = looks && unsure.length > 0 && now - from >= LOOK_MS;
   return {
     lines: [
-      ...fresh.map(({ name, url }) => `${name}: waits on the person, who can only answer it at ${url}`),
+      ...fresh.map(
+        ({ name, url, place }) =>
+          `${name}: waits${place ? ` in ${place}` : ""} on the person, who can only answer it at ${url}`,
+      ),
       ...(old
         ? [
             `look: nobody has looked at ${unsure.map(({ name }) => name).join(", ")} for ${LOOK_MS / MIN} minutes, so call ListAgents`,
@@ -491,15 +524,15 @@ async function main([command, ...words]) {
     return 0;
   }
   if (command === "which" || command === "hand-over") {
-    const { off, claude, start } = cloudOf(home);
+    const { off, claude, start, name: place } = cloudOf(home);
     if (off) {
       console.error(
-        `The cloud is off on this computer, ${off}. Nothing was started, so start the task on this computer instead. Only its owner turns the cloud on.`,
+        `${place ?? "The cloud"} is off on this computer, ${off}. Nothing was started, so start the task on this computer instead. Only its owner turns ${called(place)} on.`,
       );
       return 1;
     }
     if (command === "which") {
-      console.log(claude ? "claude" : "another");
+      console.log([claude ? "claude" : "another", place].filter(Boolean).join("\n"));
       return 0;
     }
     if (claude) throw Object.assign(new Error("the cloud here is Claude's, which start-cloud.sh starts"), { code: 1 });
@@ -524,7 +557,7 @@ async function main([command, ...words]) {
   if (command === "unread") {
     for (const { key, name, url } of (await listNow(home)).unread)
       console.log(
-        `${key}\tNobody has read the last words of ${name}, which ended in the cloud over an hour ago: ${url}`,
+        `${key}\tNobody has read the last words of ${name}, which ended in ${called(cloudOf(home).name)} over an hour ago: ${url}`,
       );
     return 0;
   }

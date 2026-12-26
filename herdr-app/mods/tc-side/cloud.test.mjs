@@ -128,6 +128,38 @@ test("another system's has the cloud's icon and never Claude's name", async () =
   assert.doesNotMatch(card("cloud-session_box"), /Claude|Not started from here/);
 });
 
+test("with a name of its own nothing on screen says Cloud, however wide the sidebar is", async () => {
+  // Every word a person reads or hears, with the tooltips, whose words only the groups have until one shows.
+  const words = (side, cx) =>
+    findAll(side.render(cx), () => true).flatMap((n) => [
+      ...kids(n).filter((kid) => typeof kid === "string"),
+      style(n, "accessibility_label"),
+    ]);
+  for (const other of [true, false])
+    for (const width of [362, 48]) {
+      const long = `Boxes of "$(x)"`,
+        kept = [
+          session("lists", 42, { other, place: long, state: "needs" }),
+          session("types", 7, { other, place: long }),
+          session("web", 3, { other, place: long, started: null, repo: null }),
+        ],
+        { side, cx, card, storage } = await sidebar({ kept, width });
+      void storage;
+      const [group] = side.sections.groups();
+      assert.deepEqual([group.name, group.says], [long, `Sessions that run in ${long}`]);
+      const said = [group.name, group.says, ...words(side, cx)];
+      if (width > 48) for (const { id } of side.sections.cloud.rows) said.push(card(id));
+      localStorage.setItem("cloud.folded", "true");
+      said.push(...words(side, cx));
+      localStorage.removeItem("cloud.folded");
+      assert.ok(said.filter((one) => one?.includes(long)).length > 1, "the name is there");
+      assert.deepEqual(
+        said.filter((one) => /cloud/i.test(one ?? "")),
+        [],
+      );
+    }
+});
+
 test("the card says no title that's what the session is for already, and no branch that's its name", async () => {
   const goal = "Keep the place",
     pr = { number: 7, title: "Keep the place", url: "https://x/p", draft: false },

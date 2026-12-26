@@ -13,8 +13,9 @@
 #   --model <alias>    else opus
 #   --effort <level>   else high
 #
-# Prints its id and its page. Exit 1 means nothing was started, and 4 that its
-# id never showed, so it may run: its terminal is left to look at.
+# Prints its id and its page, and where it runs if the cloud has a name here.
+# Exit 1 means nothing was started, and 4 that its id never showed, so it may
+# run: its terminal is left to look at.
 usage() { sed -n '/^#   start-cloud/,/^#   --effort/p' "$0" | sed 's/^# \{0,3\}//' >&2; exit 2; }
 stop() { echo "start-cloud: $1" >&2; exit "${2:-1}"; }
 
@@ -36,6 +37,10 @@ done
 command -v cloud-sessions >/dev/null || stop "cloud-sessions isn't on PATH, so run ./install.sh in the dotfiles repo"
 # It says itself why there's none, and what to do instead.
 cloud=$(cloud-sessions which </dev/null | tr -d '\r')
+# Its name on this computer, where it has one, is on a second line. It's only ever printed.
+place=""
+case "$cloud" in *$'\n'*) place=${cloud#*$'\n'} cloud=${cloud%%$'\n'*} ;; esac
+says_where() { [ -z "$place" ] || printf 'It runs in %s.\n' "$place"; }
 case "$cloud" in claude | another) ;; *) exit 1 ;; esac
 name=$1 brief=$2 goal=$3
 printf '%s' "$name" | grep -qE '^[a-z0-9][a-z0-9-]{0,15}$' || stop "\"$name\" has to be a lowercase slug of at most 16 characters"
@@ -68,8 +73,9 @@ sessions=$(command -v cloud-sessions)
 ! command -v cygpath >/dev/null || sessions=$(cygpath -m "$sessions")
 if [ "$cloud" = another ]; then
   printf '%s' "$message" |
-    MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' node "$sessions" hand-over "$name" "$goal" "$repo" "$branch" "$model" "$effort"
-  exit
+    MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' node "$sessions" hand-over "$name" "$goal" "$repo" "$branch" "$model" "$effort" || exit
+  says_where
+  exit 0
 fi
 
 # A first word like "- fix" would be read as a flag.
@@ -102,3 +108,4 @@ hc kill "$address" >/dev/null 2>&1 </dev/null
 hc rm "$address" >/dev/null 2>&1 </dev/null
 echo "$id"
 echo "https://claude.ai/code/$id"
+says_where

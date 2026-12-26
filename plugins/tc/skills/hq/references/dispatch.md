@@ -17,7 +17,7 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
    bash <this skill's folder>/start-cloud.sh --repo <checkout> --branch <branch> <name> <brief file> "<goal>"
    ```
 
-   It checks the brief for leaks, adds the branch and the tools never to call, and prints the id for the board line and its page. Your wait hears it. When it says the cloud is off, start the task here without asking. What the cloud is on a computer is mine to say, in a file you never write (`docs/cloud.md` in dotfiles).
+   It checks the brief for leaks, adds the branch and the tools never to call, and prints the id for the board line, its page, and the cloud's name here if it has one, which you say to me instead of "the cloud". Your wait hears it. When it says it's off, start the task here without asking. What it is on a computer is mine to say, in a file you never write (`docs/cloud.md` in dotfiles).
 
    **A cloud session holds only the repo it started in**, and asking for another one stops and asks me, with no setting that turns it off. So the brief brings what it needs from other repos, and a task that needs two private repos runs here. The brief also names the shape of its pull request, since the `pr` skill may not load there.
 
