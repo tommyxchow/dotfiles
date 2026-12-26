@@ -49,6 +49,14 @@ export function projectsIn(
     if (repo && by && by.toLowerCase() !== "hq") names[by.toLowerCase()] ??= asLive(repo);
   // One in the cloud has pushed nothing yet for a while, and is in the repo it was started in from the start.
   for (const { name, repo } of clouds) if (name && repo) names[name.toLowerCase()] ??= asLive(repo.repo);
+  // One that has pushed nothing, or whose doc is all there is of it, is in the project of what you asked it for. A doc goes by its folder. A name
+  // or a folder used again goes by the newest of them.
+  for (const { project, by, links = [] } of asks.toReversed()) {
+    if (!project || isLane(project)) continue;
+    const folders = (links ?? []).map((link) => /\/docs\/([^/]+)\/[^/]+\.md$/i.exec(slashed(link))?.[1]);
+    for (const name of [by?.toLowerCase() === "hq" ? null : by, ...folders].filter(Boolean))
+      names[name.toLowerCase()] ??= asLive(project);
+  }
   if ([...closed].some((by) => !names[by])) bare.add(EVERYDAY);
   // Every project this computer knows of. A link says nothing of one that isn't, since it can go to anyone's repo.
   const heard = [

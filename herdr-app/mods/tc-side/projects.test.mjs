@@ -105,6 +105,17 @@ test("a project whose session closed today is still on the go, and yesterday's i
   assert.deepEqual([found.names.rss, found.names["nav-menu"]], ["blog", "site"]);
 });
 
+test("a name or a doc's folder that's used again is in the project of the newest that was asked for", () => {
+  const asks = ["shop", "blog"].map((project, i) => ({
+      number: i + 1,
+      project,
+      by: "nav",
+      links: ["/home/docs/menu/plan.md"],
+    })),
+    { names } = projectsIn({ ...base, agents: [], entries: [], asks }, NOW);
+  assert.deepEqual([names.nav, names.menu], ["blog", "blog"]);
+});
+
 const sharing = (active, only = null, more = {}) =>
   host.reset({
     shared: {
@@ -351,4 +362,15 @@ test("a request is in the project it says, else in its session's, else where its
   assert.equal(askIn({ by: "hq", links: to("shop") }), "shop");
   assert.equal(askIn({ by: "rss", project: "Everyday", links: to("shop") }), null, "one put in Everyday is in none");
   assert.equal(askIn({ by: "", links: [] }), null);
+});
+
+test("one that has pushed nothing is in the project of what it was asked for, and so is the doc written for that", () => {
+  const link = (folder) => `C:/Users/me/docs/${folder}/plan.md`,
+    asks = [
+      { project: "shop", by: "Cart", links: [link("cart-look")], stands: "working" },
+      { project: "billing", by: "hq", links: [link("nav")], stands: "working" },
+      { project: "Projects", by: "idea", links: [link("idea")], stands: "working" },
+    ];
+  const { names } = projectsIn({ ...base, asks, agents: [agent("nav", tree("shop", "nav"))] }, NOW);
+  assert.deepEqual(names, { nav: "shop", cart: "shop", "cart-look": "shop" });
 });
