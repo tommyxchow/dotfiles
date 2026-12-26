@@ -3,6 +3,7 @@
 // away. activity.js holds what the log says. Like it, this calls nothing of Herdr's.
 
 import { dayOf } from "./activity.js";
+import { same } from "./by-day.js";
 import { sameQuestion } from "./answer-text.js";
 import { askersOf, capital, flat, isHq, isShared, isTheirs, pickedByTitle, toldIn } from "./decision.js";
 import { count } from "./format.js";
@@ -116,12 +117,31 @@ export const decisionsOf = (entries, names) => done(decisionsBy(entries, names))
 // The whole log's, a step at a time, with the names of its sessions.
 export const decisionsIn = (entries, asks = []) => decisionsBy(entries, namesIn(entries, asks));
 const namesIn = (entries, asks) => new Set([...entries, ...asks].map(({ by }) => by).filter((by) => !isHq(by)));
-function* decisionsBy(entries, names = new Set()) {
+const answersIn = (entry) => toldIn(entry) ?? entry.answers ?? [];
+// The same with what this gave last time: they're the same as long as what was decided is, and which of the names an answer has are sessions'.
+export function* decisionsAgain(entries, asks, was = null) {
+  const told = new Map();
+  for (const entry of entries.filter(({ kind }) => kind === "decided")) {
+    told.set(entry, was?.told.get(entry) ?? answersIn(entry));
+    yield;
+  }
+  const decided = [...told.keys()],
+    all = namesIn(entries, asks),
+    names = [...told.values()].flatMap((answers) => answers.flatMap(askersOf)).filter((name) => all.has(name));
+  if (was && same(decided, was.decided) && same(names, was.names)) return was;
+  return {
+    told,
+    decided,
+    names,
+    decisions: yield* decisionsBy(decided, new Set(names), (entry) => told.get(entry)),
+  };
+}
+function* decisionsBy(entries, names = new Set(), answersOf = answersIn) {
   const found = new Map(); // By its number, or its key where it has none: the questions that had it.
   const all = (id) => found.get(id) ?? found.set(id, []).get(id);
   for (const entry of entries.filter(({ kind }) => kind === "decided").toReversed()) {
     yield;
-    const told = toldIn(entry) ?? entry.answers ?? [];
+    const told = answersOf(entry);
     if (!told.length) {
       const why = flat(entry.more),
         titled = pickedByTitle(entry).map((one) => ({

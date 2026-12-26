@@ -20,13 +20,14 @@ export const harnessOf = (session) =>
 // What the activity log's lines say, given oldest first: each entry's harness by its id, and each session's by its
 // name in lowercase, the newest of a name winning.
 export function appsIn(lines) {
-  const entries = new Map(),
-    names = new Map();
-  for (const { id, session, by } of lines) {
-    const app = harnessOf(session);
-    if (!app) continue;
-    entries.set(id, app);
-    if (by) names.set(by.toLowerCase(), app);
-  }
-  return { entries, names };
+  const apps = noApps();
+  for (const line of lines) appSaid(apps, line);
+  return apps;
+}
+export const noApps = () => ({ entries: new Map(), names: new Map() });
+export function appSaid({ entries, names }, { id, session, by }) {
+  const app = harnessOf(session);
+  if (!app) return;
+  entries.set(id, app);
+  if (by) names.set(by.toLowerCase(), app);
 }

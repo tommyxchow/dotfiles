@@ -8,6 +8,7 @@
 import { clock, daysAgo, longDay } from "./format.js";
 import { tookOf } from "./ship-times.js";
 import { bare, plainly } from "./titles.js";
+import { byDay, same } from "./by-day.js";
 import { isStatus, newsIn } from "./gist.js";
 
 // `color` is a role in look.js. Red is only for what needs you, so what went wrong has its own.
@@ -319,71 +320,108 @@ const WORDING = new Set(["id", "at", "asked", "title", "said", "again", "project
 export const asksOf = (lines, all = false) => toEnd(asksInSteps(lines, all));
 // In steps, since a week of them takes 15 to 20ms.
 export function* asksInSteps(lines, all = false) {
-  const asks = new Map();
-  for (const [i, line] of lines.entries()) {
-    if (i && i % (5 * LINES_A_STEP) === 0) yield;
-    const number = askNumber(line.id),
-      was = asks.get(number);
-    // The whole of one, written into a new day (askLine), is for a reader that has nothing older.
-    if (!number || !line.asked || (was ? was.asked !== line.asked || line.kept : !line.ask || !line.title)) continue;
-    if (line.back) {
-      if (was?.before) asks.set(number, was.before);
-      continue;
-    }
-    const { words, as, at: typed = line.at } = line.note ?? {},
-      note = line.note ? (words ? { as, words, at: typed } : null) : was?.note;
-    const stands = line.ask ?? was.stands,
-      stays = stands === was?.stands,
-      on = line.on ?? was?.on,
-      project = line.project ?? was?.project,
-      said = line.said ?? was?.said,
-      again = line.again ?? was?.again,
-      at =
-        was &&
-        Object.keys(line).every(
-          (name) =>
-            WORDING.has(name) || (name === "by" && line.by === was.by) || (name === "links" && ENDED.has(was.stands)),
-        )
-          ? was.at
-          : (line.went ?? line.at),
-      did = line.did === true ? line.at : line.did || (stays && was.did),
-      isBack = Boolean(was?.did) && stands === "needs-you",
-      keeps = stays || line.did || isBack,
-      copy = line.copy ?? (keeps ? was?.copy : ""),
-      steps = line.steps ?? (keeps ? was?.steps : null),
-      missed = line.missed || isBack || (stays && was.missed),
-      questions = line.questions ?? (stays ? was.questions : null),
-      // Those it once waited on, which its work still comes from.
-      came = [...new Set([...(line.came ?? was?.came ?? []), ...(was?.questions ?? [])])].filter(
-        (id) => !questions?.includes(id),
-      ),
-      own = line.own ? was : stays && was.before;
-    asks.set(number, {
-      id: line.id,
-      number,
-      stands,
-      title: line.title ?? was.title,
-      more: line.more ?? (stays ? was.more : ""),
-      by: line.by ?? was?.by ?? "",
-      links: line.links ?? was?.links ?? [],
-      asked: line.asked,
-      at,
-      went: line.went ?? (stays && line.ask !== "needs-you" ? was.went : line.at), // Put back to them, it asks anew.
-      ...(said && { said }),
-      ...(on && { on }),
-      ...(project && { project }),
-      ...(again && again !== "none" && { again }),
-      ...(copy && { copy }),
-      ...(steps && { steps }),
-      ...(did && { did }),
-      ...(missed && { missed }),
-      ...(questions && { questions }),
-      ...(came.length && { came }),
-      ...(note && { note }),
-      ...(own && { before: own }),
-    });
+  const { now } = yield* asksByDay([partsOf(lines)]);
+  return asksNow(now, all);
+}
+// Each day's lines by what looks at them, since most of a day are about asks and nothing else goes by those.
+// Of a day that only grew, a kind with nothing new keeps its list.
+export function partsOf(lines, was = null) {
+  const parts = {
+    asks: [],
+    pushed: [],
+    closes: [],
+    merged: [],
+    linked: [],
+    others: [],
+    answers: [],
+    sessions: [],
+    sums: [],
+  };
+  for (const line of lines) {
+    const isAsk = askNumber(line.id) > 0;
+    if (isAsk) parts.asks.push(line);
+    if (line.push) parts.pushed.push(line);
+    if (line.closed) parts.closes.push(line);
+    if (line.merged && line.session && line.sha) parts.merged.push(line);
+    if (line.push || line.merged) parts.linked.push(line);
+    if (!line.push && !line.summary && !isAsk) parts.others.push(line);
+    if (line.answers?.length || line.kind === "decided") parts.answers.push(line);
+    if (line.session) parts.sessions.push(line);
+    if (line.summary || line.answers?.length) parts.sums.push(line);
   }
-  return [...asks.values()].filter((one) => all || one.stands !== "dropped").sort((a, b) => a.number - b.number);
+  for (const name of was ? Object.keys(parts) : []) if (same(parts[name], was[name])) parts[name] = was[name];
+  return parts;
+}
+// From the parts of each day, and what this gave last time (by-day.js).
+export const asksByDay = (parts, was = null) =>
+  byDay(
+    parts.map(({ asks }) => asks),
+    was,
+    { none: () => new Map(), copy: (asks) => new Map(asks), step: askSaid },
+  );
+export const asksNow = (asks, all = false) =>
+  [...asks.values()].filter((one) => all || one.stands !== "dropped").sort((a, b) => a.number - b.number);
+function askSaid(asks, line) {
+  const number = askNumber(line.id),
+    was = asks.get(number);
+  // The whole of one, written into a new day (askLine), is for a reader that has nothing older.
+  if (!line.asked || (was ? was.asked !== line.asked || line.kept : !line.ask || !line.title)) return;
+  if (line.back) {
+    if (was?.before) asks.set(number, was.before);
+    return;
+  }
+  const { words, as, at: typed = line.at } = line.note ?? {},
+    note = line.note ? (words ? { as, words, at: typed } : null) : was?.note;
+  const stands = line.ask ?? was.stands,
+    stays = stands === was?.stands,
+    on = line.on ?? was?.on,
+    project = line.project ?? was?.project,
+    said = line.said ?? was?.said,
+    again = line.again ?? was?.again,
+    at =
+      was &&
+      Object.keys(line).every(
+        (name) =>
+          WORDING.has(name) || (name === "by" && line.by === was.by) || (name === "links" && ENDED.has(was.stands)),
+      )
+        ? was.at
+        : (line.went ?? line.at),
+    did = line.did === true ? line.at : line.did || (stays && was.did),
+    isBack = Boolean(was?.did) && stands === "needs-you",
+    keeps = stays || line.did || isBack,
+    copy = line.copy ?? (keeps ? was?.copy : ""),
+    steps = line.steps ?? (keeps ? was?.steps : null),
+    missed = line.missed || isBack || (stays && was.missed),
+    questions = line.questions ?? (stays ? was.questions : null),
+    // Those it once waited on, which its work still comes from.
+    came = [...new Set([...(line.came ?? was?.came ?? []), ...(was?.questions ?? [])])].filter(
+      (id) => !questions?.includes(id),
+    ),
+    own = line.own ? was : stays && was.before;
+  asks.set(number, {
+    id: line.id,
+    number,
+    stands,
+    title: line.title ?? was.title,
+    more: line.more ?? (stays ? was.more : ""),
+    by: line.by ?? was?.by ?? "",
+    links: line.links ?? was?.links ?? [],
+    asked: line.asked,
+    at,
+    went: line.went ?? (stays && line.ask !== "needs-you" ? was.went : line.at), // Put back to them, it asks anew.
+    ...(said && { said }),
+    ...(on && { on }),
+    ...(project && { project }),
+    ...(again && again !== "none" && { again }),
+    ...(copy && { copy }),
+    ...(steps && { steps }),
+    ...(did && { did }),
+    ...(missed && { missed }),
+    ...(questions && { questions }),
+    ...(came.length && { came }),
+    ...(note && { note }),
+    ...(own && { before: own }),
+  });
 }
 const slashed = (path) => path.replaceAll("\\", "/").replace(/#.*$/, ""),
   docsOf = ({ links }) => links.filter((link) => /\.md(?:#|$)/i.test(link)).map(slashed),
@@ -656,79 +694,140 @@ export function toEnd(steps) {
 const LINES_A_STEP = 100,
   PUSHES_A_STEP = 10;
 export function* entriesInSteps(given) {
-  const lines = weighed(given),
-    entries = new Map(),
-    apart = new Map();
+  return (yield* entriesByDay([partsOf(given)])).entries;
+}
+// From the parts of each day, and what this gave last time, which `entries` and `pushes` are the very same as where nothing of theirs
+// changed. How long work took and whether it's live can turn on lines days apart, a push and what its session said, so that's found for the
+// whole log whenever a line of such a kind came, and a day is gone through again when it, or what a line in it came to, isn't what it was.
+export function* entriesByDay(parts, was = null) {
+  const all = (name) => parts.flatMap((one) => one[name]),
+    pushed = all("pushed"),
+    closes = all("closes"),
+    merged = all("merged");
   yield;
-  const { live, merges } = yield* shipped(lines);
+  const isKnown = Boolean(was) && same(pushed, was.pushed),
+    push = isKnown ? was.push : yield* pushesNow(pushed),
+    isOut = isKnown && same(closes, was.closes),
+    out = isOut ? was.out : yield* shipped(closes, push.lines);
   yield;
-  for (const [i, said] of lines.entries()) {
-    if (i && i % LINES_A_STEP === 0) yield;
-    if (said.push || said.summary || askNumber(said.id)) continue;
-    const went = live.get(said);
-    // What a session pushed after its pull request merged is work of its own, though its message went on from that one. The
-    // merge itself has no commits here, since they came with a fetch.
-    const one = entries.get(said.id),
-      own = ({ sha }) => `${said.id}-${sha.slice(0, 12)}`;
-    if (said.closed && one?.merged && went?.commits?.length && said.sha !== one.sha && !apart.has(said.id))
-      apart.set(said.id, own(said));
-    // The merge can be told of after that, and then it's the entry already there that moves.
-    if (said.merged && one?.live?.commits?.length && said.sha !== one.sha) {
-      apart.set(said.id, own(one));
-      entries.set(own(one), { ...one, id: own(one) });
-      entries.delete(said.id);
-    }
-    const id = (said.closed && !(one?.merged && said.sha === one.sha) && apart.get(said.id)) || said.id,
-      was = entries.get(id);
-    // A card shows the report whenever there is one, so words written over it would never be seen.
-    if (!said.closed) {
-      entries.set(id, {
-        ...was,
-        ...(said.merged && { more: "", last: "", live: { took: merges.get(said) } }),
-        ...said,
-        when: said.when, // Said again without it, this is new now.
-        ...(said.over && { report: "" }),
-      });
-      continue;
-    }
-    // Once something is live, only more said of that same commit changes it, or what went live after it.
-    if (was?.live && !went && (was.sha !== said.sha || was.repo !== said.repo)) continue;
-    // A doc is still there to read after a message that neither has one nor is live.
-    if (was?.doc?.is && !was.live && !went && !said.doc?.is) continue;
-    // A message says all of it again, so nothing of the last one is left but what was named for it. Once the work is live, it's
-    // only the last step of it.
-    const now = went ? { ...went, commits: together(went, was?.live) } : was?.live,
-      whole = was?.merged && was.last ? was : now && sumOf(now);
-    // One that only says how it went, like "CI passed, so nothing is left to do", moves when this was and leaves what it was.
-    const told = was?.closed &&
-      !was.merged &&
-      !whole &&
-      saysLess(said, was.title, now?.change) && { title: was.title, more: was.more, report: was.report };
-    entries.set(id, {
-      ...(was?.kind && { kind: was.kind }),
-      ...(was?.merged && { merged: was.merged }),
-      ...said,
-      id,
-      live: now,
-      ...told,
-      ...(whole && { title: whole.title, more: whole.more, last: said.title }),
-    });
-  }
+  // Only one that's live says anything of when something else was asked for.
+  const asked = askedOf(all("asks")).filter((ask) => ask.live),
+    askedAs = JSON.stringify(asked);
   yield;
-  const all = [...entries.values(), ...failures(lines)]
-    .map((entry) => ({
-      ...entry,
-      at: entry.when ?? Math.max(entry.at, entry.live?.at ?? 0),
-      kind: entry.kind ?? (entry.live ? "shipped" : entry.doc?.is ? "read" : ""),
-    }))
-    .filter((entry) => entry.kind && entry.title)
-    .sort((a, b) => b.at - a.at);
-  const told = [];
-  for (const [i, entry] of all.entries()) {
+  const isTimed = isOut && same(merged, was.merged) && askedAs === was.askedAs,
+    timed = isTimed ? was.timed : yield* alikeAs(yield* times(merged, out, closes, asked), was?.timed);
+  yield;
+  const { live, merges } = timed;
+  // A day with no new line of these is the very same list again, so it isn't compared one by one.
+  const others = parts.map((one) => one.others),
+    rows = others.map((lines, i) =>
+      isTimed && was.others[i] === lines ? was.rows[i] : lines.map((said) => [said, live.get(said), merges.get(said)]),
+    );
+  const fold = yield* byDay(rows, was?.fold, {
+    none: () => ({ entries: new Map(), apart: new Map() }),
+    copy: ({ entries, apart }) => ({ entries: new Map(entries), apart: new Map(apart) }),
+    step: entrySaid,
+    isSame: same,
+  });
+  const kept = { pushed, closes, merged, push, out, askedAs, timed, others, rows, fold, pushes: push.newest };
+  if (was && fold.now === was.fold.now && isKnown) return { ...kept, told: was.told, entries: was.entries };
+  const told = new Map(),
+    before = new Map(was?.entries.map((one) => [one.id, one])),
+    entries = [];
+  for (const [i, entry] of [...fold.now.entries.values(), ...push.failures].entries()) {
     if (i % LINES_A_STEP === 0) yield;
-    told.push(asEntry(entry));
+    const one = was?.told.get(entry) ?? orBefore(toldOf(entry), before.get(entry.id));
+    told.set(entry, one);
+    if (one) entries.push(one);
   }
-  return told;
+  yield;
+  return { ...kept, told, entries: entries.sort((a, b) => b.at - a.at) };
+}
+// All that's known from the pushes alone.
+function* pushesNow(pushed) {
+  const lines = weighed(pushed),
+    began = beganIn(lines);
+  yield;
+  return { lines, began, newest: pushesIn(lines, lines, began), failures: failures(lines, began) };
+}
+// What says all that it did `before` is the very same, so nothing is made of it again. Most of its parts are the very same already, and only
+// the others are read.
+const isAlike = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+function orBefore(now, before) {
+  if (!now || !before) return now;
+  const names = Object.keys(now);
+  return names.length === Object.keys(before).length &&
+    names.every((name) => name in before && isAlike(now[name], before[name]))
+    ? before
+    : now;
+}
+function* alikeAs({ live, merges }, before) {
+  let i = 0;
+  for (const [now, was] of [
+    [live, before?.live],
+    [merges, before?.merges],
+  ])
+    for (const [line, how] of now) {
+      if (++i % PUSHES_A_STEP === 0) yield;
+      now.set(line, orBefore(how, was?.get(line)));
+    }
+  return { live, merges };
+}
+// An entry as it's given, from how it stands in the log, or null for one with nothing to show, like a message no title was given for.
+function toldOf(entry) {
+  const kind = entry.kind ?? (entry.live ? "shipped" : entry.doc?.is ? "read" : "");
+  if (!kind || !entry.title) return null;
+  return asEntry({ ...entry, at: entry.when ?? Math.max(entry.at, entry.live?.at ?? 0), kind });
+}
+// One line put into the entries so far. `went` is how it went live, and `merge` how long that took where it was merged.
+function entrySaid({ entries, apart }, [said, went, merge]) {
+  // What a session pushed after its pull request merged is work of its own, though its message went on from that one. The
+  // merge itself has no commits here, since they came with a fetch.
+  const one = entries.get(said.id),
+    own = ({ sha }) => `${said.id}-${sha.slice(0, 12)}`;
+  if (said.closed && one?.merged && went?.commits?.length && said.sha !== one.sha && !apart.has(said.id))
+    apart.set(said.id, own(said));
+  // The merge can be told of after that, and then it's the entry already there that moves.
+  if (said.merged && one?.live?.commits?.length && said.sha !== one.sha) {
+    apart.set(said.id, own(one));
+    entries.set(own(one), { ...one, id: own(one) });
+    entries.delete(said.id);
+  }
+  const id = (said.closed && !(one?.merged && said.sha === one.sha) && apart.get(said.id)) || said.id,
+    was = entries.get(id);
+  // A card shows the report whenever there is one, so words written over it would never be seen.
+  if (!said.closed) {
+    entries.set(id, {
+      ...was,
+      ...(said.merged && { more: "", last: "", live: { took: merge } }),
+      ...said,
+      when: said.when, // Said again without it, this is new now.
+      ...(said.over && { report: "" }),
+    });
+    return;
+  }
+  // Once something is live, only more said of that same commit changes it, or what went live after it.
+  if (was?.live && !went && (was.sha !== said.sha || was.repo !== said.repo)) return;
+  // A doc is still there to read after a message that neither has one nor is live.
+  if (was?.doc?.is && !was.live && !went && !said.doc?.is) return;
+  // A message says all of it again, so nothing of the last one is left but what was named for it. Once the work is live, it's
+  // only the last step of it.
+  const now = went ? { ...went, commits: together(went, was?.live) } : was?.live,
+    whole = was?.merged && was.last ? was : now && sumOf(now);
+  // One that only says how it went, like "CI passed, so nothing is left to do", moves when this was and leaves what it was.
+  const told = was?.closed &&
+    !was.merged &&
+    !whole &&
+    saysLess(said, was.title, now?.change) && { title: was.title, more: was.more, report: was.report };
+  entries.set(id, {
+    ...(was?.kind && { kind: was.kind }),
+    ...(was?.merged && { merged: was.merged }),
+    ...said,
+    id,
+    live: now,
+    ...told,
+    ...(whole && { title: whole.title, more: whole.more, last: said.title }),
+  });
 }
 // `live` is how it got there, where that's known: a push that "passed" CI, or a pull request "merged", which says nothing of CI.
 // `change` is the subject of the commit its title is from, or of the one that push ended on, and `fixed` when CI passed again after one that went wrong.
@@ -858,13 +957,12 @@ export function weighed(lines) {
 // pushed, like a session that asked whether to push, and so does a push no session is known for, which
 // is what the sidebar writes of a plain `git push`. Work it `carries` for another session is live too, by the last
 // message of that session before it. Anything else the session says is other work.
-function* shipped(lines) {
+function* shipped(closes, pushed) {
   const live = new Map(),
-    closes = lines.filter((line) => line.closed),
     pushes = new Map();
   // Watching a commit again is still the same push, which began when it first did. A failure says more than a pass that
   // settles nothing, whichever was written first.
-  for (const line of lines.filter((one) => one.push)) {
+  for (const line of pushed) {
     const was = pushes.get(pushOf(line));
     pushes.set(pushOf(line), {
       ...line,
@@ -940,16 +1038,17 @@ function* shipped(lines) {
       if (!live.has(close)) live.set(close, { at: push.at, commit: commitAt(push), push, commits: ownOf(push, close) });
   }
   yield;
-  return { live, merges: yield* times(lines, live, all, closes) };
+  return { live, pushes: all };
 }
 
 // Puts the times of each closing message that went live on it, as `took` (ship-times.js), and gives those of each merged
 // pull request by its line. Work went live with the first push that had it, even one CI failed, since that's when it got
 // there, and it was ready once its session said so of the commit that went. So a time marked by hand, like HQ's on an
 // ask, only says which work the ask was, never when it was live.
-function* times(lines, live, pushed, closes) {
-  const merges = lines
-    .filter((line) => line.merged && line.session && line.sha)
+// As { live, merges }, with a new `live`, since what went live is found less often than this.
+function* times(merged, { live: out, pushes: pushed }, closes, asked) {
+  const live = new Map([...out].map(([close, how]) => [close, { ...how }]));
+  const merges = merged
     .map((line) => ({
       line,
       close: closes.findLast(
@@ -959,7 +1058,7 @@ function* times(lines, live, pushed, closes) {
     }))
     .filter(({ close }) => close);
   const carrier = new Map(),
-    asks = Map.groupBy(askedOf(lines), (ask) => ask.by),
+    asks = Map.groupBy(asked, (ask) => ask.by),
     said = Map.groupBy(closes, (close) => `${close.session}\n${close.repo}`),
     pushes = [...pushed, ...merges.map(({ how }) => how.push)];
   // `over` is when the next push that passed began, whoever's it was, since it took what a failed one brought live as well.
@@ -1047,7 +1146,7 @@ function* times(lines, live, pushed, closes) {
       if (some[i + 1]?.how.push !== push) before = push.since;
     }
   }
-  return new Map(merges.map(({ line, how }) => [line, how.took]));
+  return { live, merges: new Map(merges.map(({ line, how }) => [line, how.took])) };
 }
 // When each ask was asked, first marked as being worked on by the session that had it at the end, and marked live. Many
 // written down at once had been asked before that, so when is unknown and they're left out: HQ began the list on 12/21 with
@@ -1057,7 +1156,7 @@ const LISTED = 8,
 function askedOf(lines) {
   const asks = new Map();
   for (const line of lines) {
-    if (!askNumber(line.id) || !line.asked || line.kept) continue;
+    if (!line.asked || line.kept) continue;
     const one = asks.get(line.id) ?? asks.set(line.id, { asked: line.asked, by: "", marks: [], live: 0 }).get(line.id);
     if (line.asked !== one.asked) continue;
     one.by = line.by ?? one.by;
@@ -1071,7 +1170,7 @@ function askedOf(lines) {
       for (const near of all.slice(i, i + LISTED)) listed.add(near);
   return all
     .filter((one) => !listed.has(one))
-    .map((one) => ({ ...one, working: one.marks.find((mark) => mark.by === one.by)?.at ?? 0 }));
+    .map(({ marks, ...one }) => ({ ...one, working: marks.find((mark) => mark.by === one.by)?.at ?? 0 }));
 }
 
 // The commits of a push that a closing message is about: its own session's. Undefined when they're all someone else's, since the
@@ -1094,10 +1193,8 @@ export function beganIn(lines) {
   return began;
 }
 // How the newest push of each repo that ended went, as { repo, at, passed, link }, by the repo's name.
-export function pushesIn(given) {
-  const newest = new Map(),
-    lines = weighed(given),
-    began = beganIn(lines);
+export function pushesIn(given, lines = weighed(given), began = beganIn(lines)) {
+  const newest = new Map();
   for (const line of lines)
     if (["passed", "failed"].includes(line.push) && line.repo) {
       const was = newest.get(line.repo),
@@ -1117,11 +1214,10 @@ export function pushesIn(given) {
 // Pushes to a main branch that CI failed, one entry for each stretch until it passed again. CI can end
 // in another order than the pushes were made in, and only one made after the last that failed fixes it. A run no pass
 // of its push had seen still counts after one, since push-watch doesn't wait for a Mac that hasn't started.
-function failures(lines) {
+function failures(lines, began) {
   const open = new Map(),
     passes = new Map(),
     seen = new Map(),
-    began = beganIn(lines),
     all = [];
   for (const push of lines.filter((line) => line.push)) {
     if (push.push === "unknown") continue;

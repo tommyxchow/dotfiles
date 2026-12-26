@@ -4,20 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home, readTextFile, run } from "herdr";
-import {
-  ACTIVITY_DIR,
-  Heard,
-  REPORTS,
-  answersOf,
-  asksInSteps,
-  dayIn,
-  dayOf,
-  entriesInSteps,
-  kindOf,
-  linesIn,
-  pushesIn,
-  summariesOf,
-} from "./activity.js";
+import { ACTIVITY_DIR, Heard, REPORTS, dayIn, dayOf, kindOf, linesIn } from "./activity.js";
 import { forChat } from "./for-chat.js";
 import { clock, day, dayAt, daysAgo } from "./format.js";
 import { harnessIcon } from "./app-icon.js";
@@ -27,7 +14,6 @@ import { answersStory } from "./decided-view.js";
 import { goToSession, sessionFinder } from "./doc-session.js";
 import { called, toldAs } from "./hq.js";
 import { linkTip } from "./link-says.js";
-import { linksInSteps } from "./links.js";
 import { codeWords } from "./code-font.js";
 import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
@@ -41,8 +27,7 @@ import { pretty } from "./pretty.js";
 import { NAME_GAP } from "./session-line.js";
 import { inRepo, projectIn, withProject } from "./projects.js";
 import { tipOn } from "./tip.js";
-import { decisionsIn } from "./stories.js";
-import { answered } from "./decision.js";
+import { workedOut } from "./worked-out.js";
 import { nowOf } from "./asked-now.js";
 import { wornIn } from "./who.js";
 import { lendTo, reads, together, trying } from "./carry-on.js";
@@ -84,7 +69,7 @@ const logHeld = () => {
     weak?.deref() ??
     together("log", globalThis.TC_LOG_CODE, () => ({
       read: new Map(), // By a day file's path: { text, lines }.
-      worked: new Map(), // By how many days: { days, said }, the few asked for last.
+      worked: new Map(), // By how many days: { days, said, kept }, the few asked for last. `kept` is for the next look (worked-out.js).
       under: new Map(), // By how many days: { days, at }, what's being worked out, and when it last got on.
       readers: new Set(), // Whoever reads it, each by a WeakRef: a day none of them asks for is let go.
       tries: 0, // How many looks in a row were started again because they never ended, and when the last one was.
@@ -221,63 +206,27 @@ export class LogReader {
     }
     const mine = { days, at: Date.now(), hurry },
       began = Date.now(),
-      steps = this.workedOut(days, before);
+      steps = workedOut(days, { since: this.from(before), more: Boolean(before) }, worked.get(asked)?.kept);
     under.set(asked, mine);
-    let said;
+    let kept;
     for (let isDone = false; !isDone;) {
       const { busy, rest } = mine.hurry || Date.now() - began > CALM_MOST ? FAST : CALM;
       job("what the log says", () => {
         const from = Date.now();
-        do ({ done: isDone, value: said } = steps.next());
+        do ({ done: isDone, value: kept } = steps.next());
         while (!isDone && Date.now() - from < busy);
       });
       if (!isDone) await cx.sleep(rest);
       mine.at = Date.now();
     }
+    const { said } = kept;
     if (under.get(asked) !== mine) return said; // A newer look is what's kept.
     under.delete(asked);
     worked.delete(asked);
-    worked.set(asked, { days, said });
+    worked.set(asked, { days, said, kept });
     if (worked.size > WORKED_MOST) worked.delete(worked.keys().next().value);
     return said;
   }
-  *workedOut(days, before) {
-    const lines = days.flat(),
-      closes = lines.filter(({ closed }) => closed),
-      from = this.from(before),
-      entries = (yield* entriesInSteps(lines)).filter((entry) => !from || entry.at >= from);
-    yield;
-    const apps = appsIn(lines); // A session's closing line can say its harness and add no entry.
-    yield;
-    const pushes = pushesIn(lines);
-    yield;
-    const asks = yield* asksInSteps(lines);
-    yield;
-    const decisions = yield* decisionsIn(entries, asks);
-    const summaries = summariesOf(lines),
-      answers = answersOf(lines);
-    yield;
-    const links = yield* linksInSteps(lines);
-    yield;
-    const latest = answered(from ? lines.filter(({ at }) => at >= from) : lines); // Each question's last answer, for the Inbox.
-    yield;
-    return {
-      entries,
-      pushes,
-      asks,
-      decisions,
-      answers,
-      latest,
-      summaries,
-      closes,
-      apps,
-      links,
-      since: from,
-      more: Boolean(before),
-      told: JSON.stringify([...apps.names, ...pushes, ...asks, ...summaries, closes.length, closes.at(-1)?.at]),
-    };
-  }
-
   // Whether what it gave has a day missing that it'll soon try again.
   get goesAgain() {
     return Boolean(this.isShort) && this.agains < AGAINS;

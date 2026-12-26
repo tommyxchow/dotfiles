@@ -20,7 +20,7 @@ const STARTS = ["main.js", "link.js"];
 // What one copy of a panel may hand on to the next as it is (shared/carry-on.js): its code is the same as long as all these are, with all
 // they import but what's `apart`.
 const SAME = {
-  TC_LOG_CODE: () => ({ files: ["shared/activity.js", "shared/gist.js", "shared/stories.js"] }),
+  TC_LOG_CODE: () => ({ files: ["shared/activity.js", "shared/gist.js", "shared/stories.js", "shared/worked-out.js"] }),
   TC_DOCS_CODE: readersOf,
   TC_STORE_CODE: readersOf,
 };

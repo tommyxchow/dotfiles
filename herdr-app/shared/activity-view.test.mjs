@@ -97,6 +97,7 @@ test("two pages have what the log says from one working out, until it says more"
   await other.load(cx);
   assert.equal(one.entries, was);
   assert.deepEqual(other.entries.map(({ id }) => id).sort(), ["a", "b"]);
+  assert.ok(other.entries.includes(was[0]), "what the new line says nothing of isn't worked out again");
 });
 
 test("the copy of a panel after an update has the log from its first draw, and newer code starts on its own", async (t) => {

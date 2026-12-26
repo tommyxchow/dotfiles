@@ -158,41 +158,44 @@ export const askersOf = ({ who, key, doc }) => [
 // question's own, `over` is what lost, as { letter, says }, and `entry` the log's entry. One sent back since isn't in it, for nothing is decided until it's asked again.
 export function answered(lines) {
   const found = new Map();
-  for (const { answers = [], more = "", at, id: entry, by = "", kind, title } of lines) {
-    for (const { id, pick, says } of kind === "decided" && !answers.length ? pickedByTitle({ title }) : []) {
-      const was = [...found.values()].findLast((one) => one.id === id && isTheirs(id, { by, at }, one.askers, one.at));
-      if (!was || was.pick === pick) continue;
-      found.delete(was.row); // So it's the newest again.
-      found.set(was.row, {
-        ...was,
-        ...{ pick, says, over: [], at, entry, back: false },
-        note: was.pick || was.back ? "" : was.note, // What you said in your own words, which this puts a letter to.
-        by: isHq(was.by) ? by : was.by,
-      });
-    }
-    answers.forEach((one, i) => {
-      const row = `${one.doc}#${one.id || one.key}`,
-        told = wordsOf(one, more.split("\n")[i] ?? "");
-      found.set(row, {
-        row,
-        key: one.key,
-        id: one.id || null,
-        title: one.title,
-        pick: one.pick || null,
-        says: one.says || told.says,
-        over: told.over,
-        note: one.note,
-        at,
-        entry,
-        by,
-        ...(one.who && { who: one.who }), // Whose question it was, where that isn't who the answers went to.
-        doc: one.doc || null,
-        back: one.back,
-        askers: [by, ...askersOf(one)],
-      });
+  for (const line of lines) answerSaid(found, line);
+  return answeredNow(found);
+}
+export const answeredNow = (found) => [...found.values()].filter((one) => !one.back).sort((a, b) => b.at - a.at);
+// One line's put into those `found` so far, by their row.
+export function answerSaid(found, { answers = [], more = "", at, id: entry, by = "", kind, title }) {
+  for (const { id, pick, says } of kind === "decided" && !answers.length ? pickedByTitle({ title }) : []) {
+    const was = [...found.values()].findLast((one) => one.id === id && isTheirs(id, { by, at }, one.askers, one.at));
+    if (!was || was.pick === pick) continue;
+    found.delete(was.row); // So it's the newest again.
+    found.set(was.row, {
+      ...was,
+      ...{ pick, says, over: [], at, entry, back: false },
+      note: was.pick || was.back ? "" : was.note, // What you said in your own words, which this puts a letter to.
+      by: isHq(was.by) ? by : was.by,
     });
   }
-  return [...found.values()].filter((one) => !one.back).sort((a, b) => b.at - a.at);
+  answers.forEach((one, i) => {
+    const row = `${one.doc}#${one.id || one.key}`,
+      told = wordsOf(one, more.split("\n")[i] ?? "");
+    found.set(row, {
+      row,
+      key: one.key,
+      id: one.id || null,
+      title: one.title,
+      pick: one.pick || null,
+      says: one.says || told.says,
+      over: told.over,
+      note: one.note,
+      at,
+      entry,
+      by,
+      ...(one.who && { who: one.who }), // Whose question it was, where that isn't who the answers went to.
+      doc: one.doc || null,
+      back: one.back,
+      askers: [by, ...askersOf(one)],
+    });
+  });
 }
 // What `decision` wrote of one answer: "10. Menu look. Picked a, one list. Over b, two; c, none. Your note: ..."
 function wordsOf({ id, title, pick }, line) {
