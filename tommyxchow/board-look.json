@@ -1,1 +1,1 @@
-{"at":1798281290508,"step":"build","since":1798280595653,"done":["plan"],"waits":false,"says":"Rebased, counting draws and taking the last pictures of the board"}
+{"at":1798281444911,"step":"review","since":1798281444911,"done":["plan","build"],"waits":true,"says":"A second reader checks the board and the tests run"}
