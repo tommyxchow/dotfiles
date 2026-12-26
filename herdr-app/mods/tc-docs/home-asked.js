@@ -863,16 +863,21 @@ function drawn(whole, view, cx, rows = null) {
           .child(
             pressable(t, by, head, press)
               .child(
-                div()
-                  .w(STAND)
+                // In one box as wide as a row's words are in, or at 125% each part is rounded by itself and the name starts a pixel off them.
+                h_flex()
+                  .w(WORDS)
                   .flex_none()
-                  .text_color(t.dim)
-                  .child(foldArrow(t, by, isOpen)),
+                  .child(
+                    div()
+                      .w(STAND)
+                      .flex_none()
+                      .text_color(t.dim)
+                      .child(foldArrow(t, by, isOpen)),
+                  )
+                  .child(standIn(t, mark, Boolean(view.rings?.has(by))).when(Boolean(seen), (e) => e.opacity(0.4))),
               )
-              .child(standIn(t, mark, Boolean(view.rings?.has(by))).when(Boolean(seen), (e) => e.opacity(0.4)))
               .child(
                 h_flex()
-                  .ml(MARKED.gap)
                   .flex_1()
                   .min_w(0)
                   .gap(8)
