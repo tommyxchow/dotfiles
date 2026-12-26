@@ -94,6 +94,57 @@ test("the headline counts what waits by its kind, and says so when nothing can b
   );
 });
 
+const tookIn = (minutes, at) => ({
+  id: `went-${minutes}`,
+  at,
+  kind: "shipped",
+  title: `Took ${minutes}`,
+  more: "",
+  by: "",
+  links: [],
+  took: { asked: { at: at - minutes * 60_000, by: "ask" }, live: { at, by: "push" } },
+});
+test("the headline's row ends with a few of today's numbers, each of which opens its page, and none is on Home already", async () => {
+  const { decidedLog } = await import("../../test/decided-log.mjs"),
+    noon = new Date(2026, 11, 24, 12).getTime(),
+    { entries, count } = decidedLog(noon),
+    read = { id: "r", at: noon - 9, kind: "read", title: "A doc", more: "", by: "", links: ["/docs/a.md"] },
+    { request } = await import("../../shared/pages.js"),
+    log = [tookIn(10, noon - 1), tookIn(42, noon - 2), tookIn(90, noon - 3), read, ...entries],
+    at = (more) => mod({ ...shared(asks([doc(1)]), work()), now: noon, entries: log, width: 1500, ...more }),
+    page = await at();
+  assert.equal(text(page.at("today-numbers")), `Decided${count}Docs1Live in42m`);
+  const opened = (id) => {
+    page.click(id);
+    return JSON.stringify(request());
+  };
+  assert.match(opened("today-decided"), /decided/);
+  assert.match(opened("today-read"), /read/);
+  assert.match(opened("today-live"), /analytics/);
+  assert.equal((await at({ entries: [] })).at("today-numbers"), null, "a day with none has none, not a row of zeros");
+});
+
+test("today's numbers go one by one before a word of the headline or its line is cut", async () => {
+  const { fitting, numbersIn } = await loadMod("tc-docs/home-numbers.js"),
+    noon = new Date(2026, 11, 24, 12).getTime(),
+    { decidedLog } = await import("../../test/decided-log.mjs"),
+    { entries } = decidedLog(noon),
+    log = { entries: [tookIn(42, noon - 1), ...entries], decisions: decisionsOf(entries) },
+    all = numbersIn(log, noon);
+  assert.deepEqual(
+    all.map(({ id }) => id),
+    ["decided", "live"],
+  );
+  const many = [0, 60, 120, 200, 400].map((room) => fitting(all, room).length);
+  assert.deepEqual([many[0], many.at(-1)], [0, 2]);
+  assert.deepEqual(
+    many,
+    [...many].sort((a, b) => a - b),
+  );
+  assert.equal(numbersIn(log, noon), all, "counted once for each reading of the log");
+  assert.deepEqual(numbersIn(log, noon + 24 * HOUR), [], "and again on another day");
+});
+
 test("the line under an all clear ends with no word alone", async () => {
   const page = await mod(shared(CLEAR, work()));
   page.docs.cheer = () => "None of today's numbers are invited, and tomorrow starts in less than an hour.";

@@ -26,6 +26,7 @@ import { HOME_ANSWERS, heardOf } from "./shared/home-data.js";
 import { tell, told, toldKept } from "./shared/tell.js";
 import { CHECK, HIDDEN, goTo } from "./home-parts.js";
 import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, REACH, SMALL } from "./home-style.js";
+import { numbers } from "./home-numbers.js";
 import { questionsIn } from "./questions.js";
 import { DOC_LIST, NEEDS_DOCS, isDealtWith } from "./shared/docs-page.js";
 import { capital, flat, named, shownLetter } from "./shared/decision.js";
@@ -801,6 +802,9 @@ export function needs(t, view, cx) {
   const beside = rest.keep("beside", (can ? leavePx(can, LEAD) : textPx(stands, LEAD)) <= left, room),
     lined = rest.keep("stands", Boolean(stands), room);
   const under = rest.keep("under", cards.length ? null : said.clear ? "cheer" : said.older ? "older" : null);
+  const cheer = under === "cheer" && said.clear ? view.cheer() : null;
+  // What of the row the headline and its line leave, for today's numbers.
+  const free = left - (beside && stands ? (can ? leavePx(can, LEAD) : Math.ceil(textPx(stands, LEAD))) : -HEAD_GAP);
   const line =
     (beside ? stands : lined) &&
     (can
@@ -866,11 +870,12 @@ export function needs(t, view, cx) {
                 .when(Boolean(said.lead), (e) => e.child(div().flex_none().child(said.lead)))
                 .child(div().min_w(0).child(said.says)),
             )
-            .when(beside && Boolean(line), (e) => e.child(line)),
+            .when(beside && Boolean(line), (e) => e.child(line))
+            .children([needs && numbers(t, view.log, free, cheer)].filter(Boolean)),
         )
         .when(!beside && Boolean(line), (e) => e.child(line))
         .children(
-          [under === "cheer" && (said.clear ? view.cheer() : BLANK)].filter(Boolean).map((line) =>
+          [under === "cheer" && (cheer ?? BLANK)].filter(Boolean).map((line) =>
             div()
               .id("cheer")
               .opacity(line === BLANK ? 0 : 1)
