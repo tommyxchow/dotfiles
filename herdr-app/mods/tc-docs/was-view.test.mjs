@@ -4,11 +4,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { find, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
+import { find, loadMod, text, theme } from "../../test/fake-host.mjs";
 
-const { Seen, beforeRows, gistOf, gonePart, goneRows, headsIn, kindOf, marksIn, noteRoom, notes, notesOf } =
+const { Seen, gistOf, gistOfGone, gonePart, headsIn, isLong, kindOf, labelOf, marksIn, noteRoom, shownAs, wovenWords } =
     await loadMod("tc-docs/was-view.js"),
   { whatChanged, LOST } = await loadMod("tc-docs/was.js"),
+  { without, withoutRows } = await loadMod("tc-docs/woven.js"),
   { dress } = await loadMod("../shared/look.js");
 // Real colors, since a mark's are mixed from them.
 const real = JSON.parse(readFileSync(new URL("../../themes/tidy-dark.json", import.meta.url), "utf8")),
@@ -22,76 +23,102 @@ test("the margin has notes only where a few words fit on a line of it", () => {
   assert.equal(noteRoom(900), noteRoom(2000), "and never a column of its own");
 });
 
-const box = (y, was, first = true) => ({ y, height: 26, first, look: { was } });
-const drawn = (boxes, room = 150) => notes(t, "n", notesOf(boxes), room);
-test("each old word stands level with its line, and two on one line are under each other", () => {
+const bare = (words) => words.replace(/[\u200a\u2060]/g, "");
+// How the only piece of a doc shows what it said.
+const as = (was, now, isChoice = false) => shownAs(whatChanged([was], [now]), 0, now, isChoice);
+test("old words stand crossed out right before the new ones, and a selection leaves them out again", () => {
+  const now = p("The ferry **doesn't** run on Sundays."),
+    { woven, isOver } = as(p("The ferry **does** run on Sundays."), now);
+  assert.equal(bare(woven.block.text), "The ferry ~~**does**~~ **doesn't** run on Sundays.");
   assert.deepEqual(
-    drawn([box(26, "5pm"), box(0, "a day"), box(26, "more", false), box(0, "")]).map((n) => [style(n, "top"), text(n)]),
     [
-      [4, "a day"],
-      [30, "5pm"],
+      woven.olds.map(([a, b]) => woven.block.text.slice(a, b)),
+      woven.parts.map(({ from, to }) => woven.block.text.slice(from, to)),
     ],
+    [["**does**"], ["doesn't"]],
   );
-  const [both] = drawn([box(0, "one"), box(0, "two")]);
-  assert.deepEqual(kids(both).map(text), ["one ·", "two"], "with a sign that it's two");
-});
-
-test("a sign by itself isn't crossed out, since a line through it hides which one it was", () => {
-  const isCrossed = (was) => kids(drawn([box(0, was)])[0])[0].calls.some(([name]) => name === "line_through");
-  assert.deepEqual([isCrossed("5pm"), isCrossed("✅"), isCrossed(">")], [true, false, false]);
-});
-
-test("a note never runs into the next line's, and what's cut off is in its tooltip", () => {
-  const long = "a good many words that take up more than one line of a narrow margin",
-    [first, last] = drawn([box(0, long), box(26, long)]);
-  assert.equal(kids(first).length, 1, "one line, since the next has a note of its own");
-  assert.equal(kids(last).length, 2);
-  for (const note of [first, last]) assert.ok(note.tip);
-});
-
-test("a heading that was taken out speaks for what stood under it", () => {
-  assert.deepEqual(
-    goneRows([p("Costs", "h2"), p("One."), p("Two."), p("**Late** mails", "h3")]).map(({ text, more }) => [text, more]),
-    [
-      ["Costs", 2],
-      ["Late mails", 0],
-    ],
+  assert.equal(isOver, false);
+  assert.equal(without(woven.block.text), now.text);
+  assert.equal(without(woven.block.text.slice(0, woven.olds[0][1])), "The ferry ", "from the middle of what went");
+  assert.equal(without("\u200a~~does~~\u200a"), "does", "and by itself it's what was meant");
+  const quote = as(
+    p("> Water early, before the sun is on the beds.\n>\n> Never at noon."),
+    p("> Water early, before the sun is on the beds.\n>\n> Only after dark."),
+  ).woven.block.text;
+  assert.equal(
+    bare(quote),
+    "> Water early, before the sun is on the beds.\n>\n> ~~Never at noon.~~\n>\n> Only after dark.",
   );
-  const part = gonePart(
-    t,
-    "g",
-    [1, 2, 3, 4, 5].map((n) => p(`Line ${n}.`)),
-    700,
-    true,
-  );
-  assert.match(text(part), /Taken out.*Line 1\..*Line 2\..*and 3 more/s);
-  assert.equal(find(part, "g-gone-2"), null);
 });
 
-test("a paragraph written anew has its old words under it only where the margin has no room", () => {
-  const was = { marks: [[]], whole: ["What it **was**."] },
-    rows = (room, kind = "text") => beforeRows(was, 0, p("All of it is new.", kind), room).map(({ text }) => text);
-  assert.deepEqual([rows(0), rows(140), rows(0, "image")], [["What it was."], [], []]);
-});
-
-test("with no margin what stood in code, or in words that can't be laid out, is under them", () => {
-  const rows = (piece, was, room = 0) =>
-    beforeRows({ marks: [[{ from: 0, to: 3, was, small: false }]], whole: [null] }, 0, piece, room).map(
-      ({ text }) => text,
-    );
-  assert.deepEqual(rows(p("sh\nrun b", "code"), "run a"), ["run a"]);
-  assert.deepEqual(rows(p("> Said twice."), "once"), ["once"]);
-  assert.deepEqual(rows(p("Said twice."), "once"), [], "it's in the tooltip there");
-  assert.deepEqual(rows(p("> Said twice."), "once", 140), [], "and in the margin");
-});
-
-test("a table says every value it had, a moved date too", () => {
-  const [table, before] = ["12/31", "12/24"].map((day) =>
-    p(`| What | When |\n| --- | --- |\n| Launch | ${day} |`, "table"),
-  );
-  assert.deepEqual(beforeRows(whatChanged([before], [table]), 0, table, 140), [
-    { kind: "cell", text: "12/24", of: "Launch, When" },
+test("a changed line of code has the old one over it, which a selection leaves out", () => {
+  const now = p("```sh\ntrip add --nights 4\ntrip share\n```", "code"),
+    { woven } = as(p("```sh\ntrip add --nights 3\ntrip share\n```", "code"), now);
+  assert.deepEqual(bare(woven.block.text).split("\n").slice(1, 4), [
+    "trip add --nights 3",
+    "trip add --nights 4",
+    "trip share",
   ]);
+  assert.deepEqual(
+    woven.lines.map(([a, b]) => woven.block.text.slice(a, b)),
+    ["trip add --nights 3"],
+  );
+  assert.equal(withoutRows(woven.block.text), now.text);
+});
+
+test("what takes no other words among its own has what it said over it, whole", () => {
+  for (const [was, now] of [
+    [p("Costs this year", "h2"), p("Costs next year", "h2")],
+    [p("![The beds in June](a.png)", "image"), p("![The beds in July](a.png)", "image")],
+    [p("Nothing like it, at all."), p("Seeds are sown indoors from February on.")],
+  ])
+    assert.equal(as(was, now).isOver || whatChanged([was], [now]).gone.size > 0, true, now.text);
+  assert.equal(as(p("Costs", "h2"), p("Costs next year", "h2")).isOver, false, "nothing went");
+  assert.equal(as(p("- **a. Yes.** It's quick.\n  - And cheap"), p("- **a. Yes.** It's quick."), true).isOver, true);
+});
+
+test("a choice has its old words in each of its parts", () => {
+  const says = (text, words, was) => {
+    const from = text.indexOf(words);
+    return bare(wovenWords(text, [[from, from + words.length, "", { was, old: null }]]).text);
+  };
+  assert.equal(says("It costs $340 a month.", "$340", "$300"), "It costs ~~$300~~ $340 a month.");
+  assert.equal(says("It costs a month.", "", "less"), "~~less~~ It costs a month.");
+  const plain = [[0, 2, "", {}]];
+  assert.deepEqual(wovenWords("As it was.", plain), { text: "As it was.", marks: plain });
+});
+
+test("a few pieces that went are there as they were, and more fold to a line that says how much", () => {
+  const items = (n) => Array.from({ length: n }, (_, i) => p(`- **Item ${i + 1}** is here`)),
+    drawn = (gone, open = false, margin = 130) =>
+      gonePart(t, "g", gone, { column: 700 }, { margin, fold: { open, press() {} } });
+  assert.match(text(drawn(items(2))), /^Taken out.*Item 1.*Item 2/s);
+  assert.equal(find(drawn(items(2)), "g-gone-row"), null);
+  assert.deepEqual(
+    [isLong(items(4), 700), isLong(items(5), 700), isLong([p("Many words here. ".repeat(80))], 700)],
+    [false, true, true],
+  );
+  assert.ok(find(drawn(items(20)), "g-gone-row"));
+  assert.doesNotMatch(text(drawn(items(20))), /Item 2\b/);
+  assert.match(text(drawn(items(20), true)), /Item 20/);
+  assert.doesNotMatch(text(drawn(items(2), false, 0)), /Taken out/);
+  assert.deepEqual(gistOfGone(items(20)), { text: "Item 1 is here", more: "and 19 more" });
+  assert.equal(gistOfGone([p("Costs", "h2"), p("One."), p("Two.")]).more, "and 2 more under it");
+  assert.equal(
+    gistOfGone([p("Costs", "h2"), p("One."), p("Who", "h2"), p("Two.")]).more,
+    "and 3 more, with 1 more heading",
+  );
+});
+
+test("the margin says where a piece went, once for all that went together", () => {
+  const [a, b, c, d] = ["One of them stands here.", "Another one goes on.", "The third is last.", "It ends."].map(
+      (text) => p(text),
+    ),
+    now = [a, d, b, c],
+    was = whatChanged([a, b, c, d], now),
+    said = now.map((piece, i) => labelOf(was, i, piece)).filter(Boolean);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /^Moved (up|down)$/);
 });
 
 const kind = (old, now) => {
@@ -109,6 +136,14 @@ test("a stop says what kind of change it is", () => {
   assert.equal(kind([p("Stays."), p("Goes.")], [p("Stays.")]), "Taken out");
   assert.equal(kind([p("Stays.")], [p("Stays."), p("Comes.")]), "New");
   assert.equal(kind([p("Costs $4 now."), p("Goes.")], [p("Costs $6 now."), p("Brand new here.")]), "Changed");
+  assert.equal(kind([p("- [ ] Book it")], [p("- [x] Book it")]), "Ticked");
+  assert.equal(
+    kind(
+      [p("Here it is now."), p("There it goes."), p("Last.")],
+      [p("There it goes."), p("Last."), p("Here it is now.")],
+    ),
+    "Moved",
+  );
   assert.equal(kindOf({ at: 0, end: 0 }, [[[0, 3]]], undefined), "Changed", "with no old words to go by");
   assert.equal(kindOf({ at: 0, end: 0 }, [[]], undefined), "Changed", "nor is it known to be new then");
 });

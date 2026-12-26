@@ -262,8 +262,8 @@ export function softMarks(t, id, source, marks, style, over = (_look, _i) => nul
     ...box,
     i: ref.i,
     look: soft[ref.i][3],
-    before: box.first ? open(soft[ref.i][0] - 1) : MARK.side,
-    after: box.last ? open(soft[ref.i][1]) : MARK.side,
+    before: box.first && !soft[ref.i][3].isGone ? open(soft[ref.i][0] - 1) : MARK.side,
+    after: box.last && !soft[ref.i][3].isGone ? open(soft[ref.i][1]) : MARK.side,
   }));
   return {
     behind: all.map((box) => softMark(t, `${id}-mark`, box, style.size)),
@@ -321,6 +321,7 @@ const spotOf = ({ x, y, width, height, before = MARK.side, after = MARK.side }, 
 // One mark behind words. `wet` lies over the quiet one until its words have been read, and goes by Herdr's own fade.
 export function softMark(t, id, box, size) {
   const { look, x, y, width, height } = box;
+  if (look.at) return look.at(box, size); // One that says itself what goes there, like a tint behind a box to tick.
   if (!width) {
     // Words were taken out here, which leaves nothing to tint.
     const tall = Math.round(size * 1.1);
@@ -357,6 +358,28 @@ export const wetOver = (id, { strong = null, wet = false }, round = MARK.round) 
 
 // What a page draws once for all of them.
 export const marksLayer = (t, cx) => (t.motion instanceof Motion ? (t.motion.marks?.layer(t, cx) ?? []) : []);
+// Lines of code that aren't there any more, over their letters: a line through each, and with `veil` some of the block's own fill over it, so
+// it's quieter than those that are. They stand as `codeMarks` has them.
+const VEIL = 0.42;
+export const codeStrikes = (t, id, spots, char, { fill, veil }) =>
+  spots
+    .filter(({ from, to }) => to > from)
+    .map(({ row, from, to }, i) =>
+      div()
+        .id(`${id}-code-gone-${i}`)
+        .absolute()
+        .top(0)
+        .left(from * char - 1)
+        .w((to - from) * char + 2)
+        .children(row ? [div().opacity(0).child(Array(row).fill("0").join("\n"))] : [])
+        .child(
+          div()
+            .relative()
+            .child(div().opacity(0).child("0"))
+            .when(veil, (e) => e.child(div().absolute().inset_0().bg(fill).opacity(VEIL)))
+            .child(div().absolute().inset_0().flex().items_center().child(div().w_full().h(1).bg(t.muted))),
+        ),
+    );
 // The looks of a mark, from the shared look.
 export const looks = (t) => lookOf(t).marks;
 

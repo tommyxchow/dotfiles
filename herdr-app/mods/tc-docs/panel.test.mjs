@@ -888,16 +888,31 @@ test("advice that moved is crossed out on the choice it left, and marked on the 
 
 test("what stood there before is beside what changed, and what was taken out leaves a line where it stood", async () => {
   const was = ["# Long", "Top.", "It costs $40 a month.", "We drop this one.", "The last."].join("\n\n"),
-    { docs, draw, press } = await reread(
+    { docs, draw, press, cx } = await reread(
       "olds.md",
       was,
       was.replace("$40", "$65").replace("We drop this one.\n\n", ""),
     ),
     out = () => find(draw(), `${key("olds.md")}|3-over-gone`);
-  assert.deepEqual(marked(draw()), [[9, 12]]);
+  const line = findAll(draw(), (n) => n.kind === "text_view" && /It costs/.test(n.arg.text))[0],
+    { text: drawn } = line.arg;
+  assert.equal(drawn.replace(/\u200a/g, "").replace(/\u00a0/g, " "), "It costs ~~\\$40~~ \\$65 a month.");
+  assert.deepEqual(
+    marked(draw()).map(([from, to]) => drawn.slice(from, to)),
+    ["\\$65"],
+  );
   assert.equal(docs.changesIn(docs.doc()), 1, "side by side, so one stop");
   assert.match(text(out()), /Taken out/);
   assert.match(text(out()), /We drop this one\./);
+  // Selected across both, a copy has only what the doc says now.
+  const sweep = (el, words) =>
+    el.handlers.on_selection_change(
+      { text: words, range: { start: 0, end: words.length }, position: { x: 200, y: 300 } },
+      cx,
+    );
+  sweep(line, drawn.replace(/\\|~~/g, "")); // As Herdr says it.
+  sweep(findAll(out(), (n) => n.kind === "text_view")[0], "We drop this one.");
+  assert.equal(docs.copied(), "It costs $65 a month.");
   press("highlights");
   assert.equal(out(), null, "hidden with the rest");
 });
