@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { find, findAll, focus_handle, host, loadMod, text, windowOf } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -62,6 +62,27 @@ const STATE = {
   ],
 };
 
+const HOUR = 3_600_000;
+// The activity log in a folder of its own: each request as { number, ago, title, said, more, stands }, by the day it was asked.
+function logWith(t, requests, junk = []) {
+  const root = tempFolder("tc-search-log-"),
+    folder = join(root, ".local/state/activity"),
+    days = new Map();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(folder, { recursive: true });
+  for (const { number, ago, title, said = "", more = "", stands = "live" } of requests) {
+    const at = new Date(Date.now() - ago),
+      day = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`,
+      time = at.toISOString();
+    days.set(day, [
+      ...(days.get(day) ?? []),
+      JSON.stringify({ id: `ask-${number}`, at: time, asked: time, ask: stands, title, said, more }),
+    ]);
+  }
+  for (const [day, lines] of days) writeFileSync(join(folder, `${day}.jsonl`), [...lines, ...junk, ""].join("\n"));
+  return { home: root, readTextFile: async (path) => readFileSync(path, "utf8") };
+}
+
 async function open(state = {}) {
   host.reset({ ...STATE, ...state });
   const { default: Search } = await loadMod("tc-search/main.js"),
@@ -72,13 +93,14 @@ async function open(state = {}) {
     notify() {},
     stop_propagation() {},
     spawn: (fn) => work.push(fn(cx)),
+    sleep: async () => {},
     timer: { after() {} },
   };
   search.init(null, cx);
   await Promise.all(work);
   const draw = () => search.render(cx);
   const isRow = (n) =>
-    /^search-(?:page|agent|doc|space|tab|pane|more|[\w-]+\.\w+):/.test(n.elementId ?? "") &&
+    /^search-(?:page|agent|ask|doc|space|tab|pane|more|[\w-]+\.\w+):/.test(n.elementId ?? "") &&
     !/-(lit|lift|tip)$/.test(n.elementId);
   // Read in a window so tall that every row is near enough to be drawn.
   const rows = () => {
@@ -425,4 +447,130 @@ test("a session is found by who it is, too", async () => {
   type("wolf");
   assert.equal(rows().length, 1);
   assert.match(rows()[0], /^Nav flicker/);
+});
+
+test("what you asked for is found by its title, by your own words and by what came back, the newest you asked first", async (t) => {
+  const log = logWith(
+      t,
+      [
+        {
+          number: 1,
+          ago: 60_000,
+          title: "Stop the menu jumping",
+          said: "the menu hops when I scroll",
+          stands: "working",
+        },
+        {
+          number: 2,
+          ago: 30 * HOUR,
+          title: "Shorter welcome mail",
+          more: "It's three lines now, with the parcel first.",
+        },
+        { number: 3, ago: 40 * 24 * HOUR, title: "Parcel labels", stands: "not-doing" },
+        { number: 4, ago: 2 * HOUR, title: "Parcel weight", stands: "dropped" },
+        { number: 5, ago: 50 * HOUR, title: "Parcel order" },
+      ],
+      ["not a line", JSON.stringify({ id: "x", at: new Date().toISOString(), title: "Parcel news", kind: "live" })],
+    ),
+    search = await open(log);
+  search.type("hops");
+  assert.match(search.rows()[0], /^Stop the menu jumping.*menu hops when I scroll/, "with the words that were found");
+  assert.match(search.rows()[0], /\d+:\d\d[ap]m$/, "and when you asked");
+  search.type("parcel");
+  assert.deepEqual(
+    search.rows().map((row) => /^(?:Parcel order|Parcel labels|Shorter welcome mail)/.exec(row)?.[0]),
+    ["Parcel order", "Parcel labels", "Shorter welcome mail"],
+    "in a title before further on, from long ago too, and never one you let go",
+  );
+  assert.ok(!search.rows()[0].includes("…"), "its title says it already");
+  search.enter();
+  const { request } = await loadMod("../shared/pages.js");
+  assert.deepEqual([request().page, request().request.number], ["home", 5]);
+});
+
+test("with nothing typed the five newest requests are there, and with 500 a word finds them all", async (t) => {
+  const search = await open(
+    logWith(
+      t,
+      Array.from({ length: 500 }, (_, i) => ({
+        number: i + 1,
+        ago: (i + 1) * HOUR,
+        title: `Refund ${i + 1}`,
+        said: "please",
+      })),
+    ),
+  );
+  search.type(""); // What another test left there comes back.
+  assert.deepEqual(
+    search
+      .rows()
+      .filter((row) => row.startsWith("Refund"))
+      .map((row) => Number(/^Refund (\d)/.exec(row)[1])),
+    [1, 2, 3, 4, 5],
+  );
+  assert.ok(search.rows().includes("Show 495 more"));
+  search.type("refund");
+  assert.match(search.rows()[0], /^Refund 1/);
+  assert.equal(search.rows().at(-1), "Show 492 more");
+  const { found } = search.search.asked;
+  search.draw();
+  assert.equal(search.search.asked.found, found, "and it isn't looked for again as the pointer moves");
+});
+
+test("words you added to a request later find it at the next search", async (t) => {
+  const log = logWith(t, [{ number: 1, ago: HOUR, title: "Stop the flicker" }]),
+    folder = join(log.home, ".local/state/activity"),
+    [file] = readdirSync(folder),
+    first = await open(log);
+  first.type("flicker");
+  assert.match(first.rows().join(), /Stop the flicker/);
+  const line = JSON.parse(readFileSync(join(folder, file), "utf8"));
+  appendFileSync(
+    join(folder, file),
+    `${JSON.stringify({ id: line.id, at: new Date().toISOString(), asked: line.asked, said: "the zebra menu blinks" })}\n`,
+  );
+  const next = await open(log);
+  next.type("zebra");
+  assert.match(next.rows().join(), /Stop the flicker/);
+});
+
+test("an old day that couldn't be read is read again at the next search", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "TC_LOG_CODE", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  Object.assign(globalThis, { TC_CARRIES_ON: true, TC_LOG_CODE: "a" });
+  const log = logWith(
+      t,
+      Array.from({ length: 12 }, (_, i) => ({
+        number: i + 1,
+        ago: (i * 24 + 1) * HOUR,
+        title: `Thing ${i + 1} wanted`,
+      })),
+    ),
+    shut = readdirSync(join(log.home, ".local/state/activity")).sort()[2];
+  let isShut = true;
+  const its = {
+      ...log,
+      readTextFile: async (path) => {
+        if (isShut && path.endsWith(shut)) throw new Error("busy");
+        return log.readTextFile(path);
+      },
+    },
+    first = await open(its);
+  first.type("wanted");
+  first.rows();
+  assert.equal(first.search.asked.found.length, 11);
+  isShut = false;
+  const next = await open(its);
+  next.type("wanted");
+  next.rows();
+  assert.equal(next.search.asked.found.length, 12);
+});
+
+test("the next letters of a word find no more than the ones before them", async () => {
+  const { among, around } = await loadMod("tc-search/find.js"),
+    one = { title: "Say (hello) first", more: "It says goodbye/farewell at 3:40pm now, and it waves at everyone" };
+  for (const words of ["hello", "say fir", "farewell", "3:40pm", "goodbye say"])
+    assert.equal(among([one], words).length, 1, words);
+  for (const words of ["well", "h say zebra", "4"]) assert.equal(among([one], words).length, 0, words);
+  assert.equal(around(one, "waves"), "…3:40pm now, and it waves at everyone");
+  assert.equal(around(one, "hello"), "");
 });

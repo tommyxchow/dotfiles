@@ -483,6 +483,9 @@ export const openTabsBack = () => {
 // The activity log, with one entry open when `id` names it, and its whole report too.
 export const openActivity = (id = null, report = false) => show({ activity: { id, report } });
 
+// One of your requests, by its number, unfolded on Home where it stands. `asked` is when, for one from before the days Home has read.
+export const openRequest = (number, asked) => show({ page: "home", request: { number, asked } });
+
 // One of the five pages. Docs is always its list: the doc is one press on its tab or on Back away.
 export const openPage = (page) => (page === "docs" ? openList() : show({ page }));
 

@@ -29,10 +29,11 @@ export class HomeRings {
     this.on = []; // What the page draws now, as { part, key, up, left }, `up` from the part's end.
     this.held = 0; // Since when the pointer is down on a part.
     this.at = null; // Where the page is, as { top, gap, height, from() }.
+    this.aimAt = null; // How far down the page the request it goes to is, at the last look, or null while that can't be told.
   }
   // Starts a part's draw. What it gives puts one thing under the last, with those of its marks that turn, each { key, mid, left, under }: `mid` is
   // how far its middle is under the thing's top, `left` is how far in its column starts, for one before the words, and `under` the ids of what
-  // the thing has over it, each drawn with `sized`. `low` is what's under the last.
+  // the thing has over it, each drawn with `sized`. One with `isAim` has no ring: it's the top of what the page goes to. `low` is what's under the last.
   lay(part, motion, low = 0) {
     const its = this.parts.get(part) ?? { heights: new Map() },
       laid = [];
@@ -106,6 +107,7 @@ export class HomeRings {
     const { top, gap, height, from } = this.at,
       found = [];
     let under = top - from();
+    this.aimAt = null;
     for (const part of this.at.parts) {
       const tall = this.tall.get(part),
         its = this.parts.get(part),
@@ -115,9 +117,13 @@ export class HomeRings {
         let up = low;
         for (const { id, rings } of [...laid].reverse()) {
           up += heights.get(id);
-          for (const { key, mid, left = null, under: over = [] } of rings) {
+          for (const { key, mid, left = null, under: over = [], isAim = false } of rings) {
             const down = over.reduce((sum, id) => sum + heights.get(id), mid), // NaN with one that isn't measured yet, which nothing fits.
               y = under + tall - up + down;
+            if (isAim) {
+              if (y >= -Infinity) this.aimAt = Math.round(y + from());
+              continue;
+            }
             if (y - RING / 2 >= top / 2 && y + RING / 2 <= height) found.push({ part, key, up: up - down, left });
           }
         }

@@ -151,3 +151,22 @@ test("a press holds the rings in their lines until what it opened is there", () 
   later.forEach((then) => then(cx));
   assert.equal(keys().length, 3);
 });
+
+test("how far down the page a request it goes to is, by what's over it, or nothing while that isn't measured", () => {
+  const { rings, settle, it } = page(),
+    cx = { timer: { after: () => {} } },
+    put = rings.lay("asked", { cx, folds: { size: 0 } }, -8),
+    aim = { key: "aim", isAim: true, mid: 28, under: ["over"] };
+  sized(put("group", div(), [aim]), 160, cx);
+  sized(put("rest", div()), 48, cx);
+  settle();
+  rings.places();
+  assert.equal(rings.aimAt, null);
+  sized(put.sized("over", div()), 68, cx);
+  assert.ok(!rings.places().some(({ key }) => key === "aim"), "it's no ring");
+  // From the page's top, the part before it, the space between them, the heading and what's over it.
+  assert.equal(rings.aimAt, 90 + 300 + 32 + 28 + 68);
+  it.from = 700;
+  rings.places();
+  assert.equal(rings.aimAt, 90 + 300 + 32 + 28 + 68, "wherever the page is");
+});
