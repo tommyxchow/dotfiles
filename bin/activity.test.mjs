@@ -231,7 +231,7 @@ test("a folder with a day's name is no day, and a log that can't be read says so
 });
 
 // Stands in for Herdr's hc, which on Windows has to be a real program: Node by that name, asked to run a
-// file called "get" in the folder it's run from.
+// file called "get" or "ls" in the folder it's run from.
 function inHerdr(terminal) {
   const home = temp(),
     bin = join(home, "bin"),
@@ -239,7 +239,7 @@ function inHerdr(terminal) {
   mkdirSync(bin);
   if (process.platform === "win32") nodeAs(join(bin, "hc"));
   else writeFileSync(join(bin, "hc"), `#!/bin/sh\ncat <<'EOF'\n${answer}\nEOF\n`, { mode: 0o755 });
-  writeFileSync(join(home, "get"), `console.log(${JSON.stringify(answer)})`);
+  for (const part of ["get", "ls"]) writeFileSync(join(home, part), `console.log(${JSON.stringify(answer)})`);
   return { home, env: { HC_TERMINAL_ID: "t1", PATH: `${bin}${delimiter}${process.env.PATH}` } };
 }
 
@@ -4227,6 +4227,59 @@ test("a new request HQ notes down that says no project tells how to give it one"
   ])
     assert.equal(ask(`Sort it ${more.join(" ")}`, ...more).stderr, "", more.join(" "));
   assert.equal(ask("1", "working", "--by", "hq").stderr, "", "only as it's new");
+});
+
+test("a new request for a worker that runs but closed nothing yet isn't said to be in Everyday, as the sidebar has it", async () => {
+  const { loadMod } = await import("../herdr-app/test/fake-host.mjs"),
+    { projectsIn } = await loadMod("tc-side/projects.js"),
+    shop = checkout("shop"),
+    worker = (more) => ({
+      address: "t2",
+      state: "live",
+      name: "Hills",
+      cwd: shop,
+      program: { agent: "claude" },
+      ...more,
+    }),
+    // What the command says, with `runs` in Herdr and `told` in what the sidebar shares.
+    says = (runs, told, by = "hills") => {
+      const { home, env } = inHerdr({ terminals: runs });
+      if (told) {
+        mkdirSync(join(home, ".config/herdr-app"), { recursive: true });
+        writeFileSync(join(home, ".config/herdr-app/shared.json"), JSON.stringify({ "tc.projects": told }));
+      }
+      return cli(["ask", "Move the hills", "--by", by], { home, env, cwd: home }).stderr;
+    },
+    sidebar = (more) =>
+      projectsIn({
+        agents: [{ address: "t2", name: "Hills", folder: shop, isHq: false }],
+        folders: { [shop]: { main: shop, checkout: shop } },
+        entries: [],
+        spaces: [],
+        panes: [],
+        ...more,
+      });
+  assert.equal(sidebar().names.hills, "shop");
+  assert.equal(says([worker()]), "", "also before the sidebar has looked");
+  const cloud = sidebar({ agents: [], clouds: [{ name: "Hills", repo: { repo: "shop" } }] });
+  assert.equal(says([], cloud), "", "one in the cloud runs in no terminal here");
+  const its = inHerdr({ terminals: [worker()] }),
+    ask = (...args) => cli(["ask", ...args], { ...its, cwd: its.home });
+  cli(["add", "read", "A doc"], its);
+  append({ id: "b", kind: "shipped", title: "A feed", by: "rss", repo: "blog" }, Date.now(), logIn(its.home));
+  ask("Move the hills", "--by", "hills", "--link", "https://github.com/me/blog/pull/1");
+  ask("1", "--link", "https://a.test");
+  assert.equal(asksIn(its.home)[0].project, undefined, "nor does the link that went say it over the worker");
+  ask("1", "live", "They move", "--link", "https://github.com/me/blog/pull/1");
+  ask("1", "--link", "https://a.test");
+  assert.equal(asksIn(its.home)[0].project, "shop", "once it's done the worker goes, so it has that itself");
+
+  const isIn = /is in Everyday/;
+  assert.match(says([]), isIn);
+  assert.match(says([worker()], sidebar(), "constructor"), isIn);
+  assert.match(says([worker({ state: "exited" })]), isIn);
+  assert.match(says([worker({ cwd: temp() })]), isIn, "its folder is in no repo");
+  assert.match(says([worker({ name: "hq" })], null, "hq"), isIn, "HQ is over all of them");
 });
 
 test("one word puts a request in another lane, and that's no news of it", () => {
