@@ -1,1 +1,1 @@
-{"at":1798278625893,"step":"review","since":1798278625893,"done":["plan","build"],"waits":true,"says":"a fresh review and random rounds of typing, before the last push"}
+{"at":1798279616269,"step":"build","since":1798279616269,"done":["plan"],"waits":false,"says":"fixing what a review found, while a Mac tries the slow tests"}
