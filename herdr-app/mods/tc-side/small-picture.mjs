@@ -47,7 +47,7 @@ foreach ($one in ($env:SMALL_PICTURES | ConvertFrom-Json)) {
   } catch { }
   $at++
 }`;
-async function bySystem(pictures, platform = process.platform) {
+export async function bySystem(pictures, { platform = process.platform, limit = SYSTEM_MS } = {}) {
   const jobs = pictures
     .filter(({ from }) => PHOTO.test(from))
     .map((one) => ({ ...one, part: `${one.to}.${process.pid}.png` }));
@@ -58,7 +58,7 @@ async function bySystem(pictures, platform = process.platform) {
     const { stdout } = await run(
       "powershell.exe",
       ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(DRAW, "utf16le").toString("base64")],
-      { timeout: SYSTEM_MS, windowsHide: true, env: { ...process.env, SMALL_PICTURES: JSON.stringify(jobs) } },
+      { timeout: limit, windowsHide: true, env: { ...process.env, SMALL_PICTURES: JSON.stringify(jobs) } },
     ).catch((e) => e);
     for (const [, at] of (stdout ?? "").matchAll(/done (\d+)/g)) done.add(jobs[at]);
   } else if (platform === "darwin")
@@ -68,7 +68,7 @@ async function bySystem(pictures, platform = process.platform) {
           "/usr/bin/sips",
           ["-s", "format", "png", "-z", `${job.height}`, `${job.width}`, job.from, "--out", job.part],
           {
-            timeout: SYSTEM_MS,
+            timeout: limit,
           },
         ).then(
           () => done.add(job),

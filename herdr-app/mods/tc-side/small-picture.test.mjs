@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { launchChrome } from "../../../plugins/tc/skills/uat/walk.mjs";
 import { ownTemp, tempFolder } from "../../test/temp-folder.mjs";
 import { cutPng, openPng } from "../tc-docs/png.mjs";
-import { busiest, smaller } from "./small-picture.mjs";
+import { busiest, bySystem, smaller } from "./small-picture.mjs";
 
 // One gray pixel.
 const dot = Buffer.from(
@@ -159,11 +159,13 @@ test("a photo is made small by the system itself, and one that isn't a photo is 
       left++;
       throw new Error("no browser here");
     },
+    undefined,
+    (pictures) => bySystem(pictures, { limit: 60_000 }), // A crowded CI machine can take over six seconds to start it.
   ).catch(() => {});
   // Linux, where Herdr isn't used and only these tests run, has no such program, so there the browser gets all of them.
-  const bySystem = ["win32", "darwin"].includes(process.platform);
-  assert.equal(existsSync(at("one-small.png")), bySystem);
-  if (bySystem) {
+  const hasOne = ["win32", "darwin"].includes(process.platform);
+  assert.equal(existsSync(at("one-small.png")), hasOne);
+  if (hasOne) {
     const bytes = await readFile(at("one-small.png"));
     assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [12, 12]);
   }
@@ -172,7 +174,7 @@ test("a photo is made small by the system itself, and one that isn't a photo is 
     "broken.jpg",
     "held-small.png",
     "held.bmp",
-    ...(bySystem ? ["one-small.png"] : []),
+    ...(hasOne ? ["one-small.png"] : []),
     "one.bmp",
   ]); // Nothing half made is left.
 });
