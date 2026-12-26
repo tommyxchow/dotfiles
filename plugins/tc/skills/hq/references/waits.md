@@ -1,5 +1,7 @@
 # When a wait returns
 
+Don't stop a wait without need, since a stopped one takes the next worker's news for up to five minutes, and don't poll with `hc read`.
+
 Lines about my Inbox come from `inbox-check.sh`, run as the wait started. Settle each that still holds.
 
 Message me only for a finished result, a question I have to answer, or a failure that needs me. These returns aren't news, so start the next wait while a child or a cloud session still works and say nothing:
@@ -14,7 +16,7 @@ Message me only for a finished result, a question I have to answer, or a failure
 
 `reason: away` means I've left the computer, and the wait has turned autopilot on: do what `autopilot.md` says for the way in, then start the next wait.
 
-`reason: slow` names each step that got slower than usual today, with the minutes it lost. In a repo of mine, start a worker that day, unasked, to fix the cause with no check dropped, and tell me once it's live. Elsewhere, bring me the numbers and a proposed fix.
+`reason: slow` names each step that got slower than usual today, with the minutes it lost. In a repo of mine, start a worker that day, unasked, to fix the cause with no check dropped, and tell me once it's live. A slow step a close notes is the same, never a follow-up. Elsewhere, bring me the numbers and a proposed fix.
 
 `reason: error` names each way one of our Herdr panels failed to draw. `~/.local/state/herdr-errors.jsonl` has the counts and traces. Give it to the worker on that panel, or start one, unasked, and tell me once it's fixed.
 
