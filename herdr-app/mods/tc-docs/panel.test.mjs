@@ -917,6 +917,44 @@ test("what stood there before is beside what changed, and what was taken out lea
   assert.equal(out(), null, "hidden with the rest");
 });
 
+test("what a mark says never lies on a picture or a table, however far one reaches into the margin", async () => {
+  const wide = `| ${"A long name of a column | ".repeat(9)}\n| ${"--- | ".repeat(9)}\n| ${"Some words in it | ".repeat(9)}`,
+    before = [
+      "# Long",
+      wide,
+      ...Array.from({ length: 30 }, (_, i) => `Part ${i} says who waters which bed.`),
+      "![In June](b.png)",
+    ],
+    now = [before[0], ...before.slice(2, 12), "![All new](a.png)", ...before.slice(12, -1), wide, "![In July](b.png)"],
+    { docs, draw } = await reread("wide.md", before.join("\n\n"), now.join("\n\n")),
+    doc = docs.doc(),
+    said = new Set();
+  for (const [src, width, height] of [
+    ["a.png", 1920, 1956],
+    ["b.png", 1400, 650],
+  ])
+    docs.images.set(`${doc.key}|${src}`, { hash: doc.hash, path: src, size: { width, height } });
+  docs.height = 2160;
+  for (const width of [700, 1000, 1200, 1470, 1920, 2600]) {
+    docs.width = width;
+    const page = draw(),
+      across = docs.across(doc);
+    for (const [i, block] of doc.blocks.entries()) {
+      if (!["image", "table"].includes(block.kind)) continue;
+      const note = find(page, `${doc.key}|${i + 1}-note-0`),
+        { inset, room } = docs.marginBy(doc, i, across);
+      if (block.kind === "image") assert.equal(inset, docs.pictureBox(doc, i, across).out);
+      assert.equal(Boolean(note), room > 0 && Boolean(docs.tinted[i]), `${block.kind} at ${width}`);
+      if (!note) continue;
+      said.add(text(note));
+      const ends = style(note, "left") + style(note, "w");
+      assert.ok(ends <= -inset - 14, `${text(note)} ends at ${ends}, over what starts at ${-inset}, ${width} wide`);
+      assert.ok(style(note, "left") >= -docs.marginLeft, `${text(note)} starts off the page at ${width}`);
+    }
+  }
+  assert.deepEqual([...said].sort(), ["Moved down", "New caption", "New picture"]);
+});
+
 test("a doc opened from the list after a restart shows what stood there right away, and one with only bold in it nothing", async () => {
   const was = ["# Long", "Top.", "It costs $40 a month.", "It stays."].join("\n\n"),
     first = await reread("olds.md", was, was.replace("$40", "$65")),

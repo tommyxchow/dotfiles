@@ -179,8 +179,7 @@ const WAYS = { up: "Moved up", down: "Moved down", order: "New order" };
 export function labelOf(was, i, block) {
   const moved = was?.moved?.get(i);
   if (moved) return moved.quiet ? null : WAYS[moved.way];
-  if (block.kind === "image")
-    return was?.marks[i]?.length ? "New caption" : was?.pieces[i]?.length === 0 ? "New picture" : null;
+  if (block.kind === "image" && was?.marks[i]?.length) return "New caption";
   return was?.whole[i]?.length ? "Now" : null;
 }
 // The same on a line of its own over a piece, where there's no margin: only for one that moved, since the marks say the rest.
