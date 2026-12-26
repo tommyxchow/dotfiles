@@ -12,6 +12,7 @@ export const READERS = [
   "shared/quotes.js",
   "shared/questions.js",
   "shared/answer-text.js",
+  "shared/by-text.js",
   "shared/custom.js",
   "shared/decision.js",
   "shared/doc-paths.js",

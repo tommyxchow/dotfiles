@@ -186,3 +186,10 @@ test("a doc's card says what's recommended without the mark it ends in", () => {
   );
   assert.deepEqual(says, ["Who?", "Recommended A: HQ does it"]);
 });
+test("a reason is taken apart once for each text, since the sidebar asks for each one every second", () => {
+  const { reasonOf } = cards,
+    says = "It's quick; drops the preview.";
+  assert.deepEqual(reasonOf(says), { why: "It's quick.", drops: "the preview" });
+  assert.equal(reasonOf(says), reasonOf(says), "the same one, not worked out again");
+  assert.deepEqual(reasonOf("More room."), { why: "More room.", drops: "" });
+});

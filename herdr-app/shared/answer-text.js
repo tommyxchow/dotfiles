@@ -1,6 +1,8 @@
 // The words an answer goes out in, from the Docs page and from the sidebar. No host calls, so
 // Node tests it directly.
 
+import { byText } from "./by-text.js";
+
 // `said` is { [question's key]: { pick, note } }, and `words` for a choice that went to HQ and that the
 // doc words another way.
 export const isAnswered = (answer) => Boolean(answer?.pick || answer?.words || answer?.note?.trim());
@@ -30,13 +32,14 @@ export const wordless = (ids) =>
 
 // Whether two lists word a choice the same, but for case, marks and a full stop. Words in common aren't
 // enough, since "Do not publish" and "Publish now" share one.
-export const alike = (words) =>
+export const alike = byText((words) =>
   words
     .toLowerCase()
     .replace(/[*`]/g, "")
     .replace(/\s+/g, " ")
     .trim()
-    .replace(/[.,;:!?]+$/, "");
+    .replace(/[.,;:!?]+$/, ""),
+);
 export const says = (options, letter) => {
   const option = options.find((o) => o.letter === letter);
   return option?.label || option?.why || "";

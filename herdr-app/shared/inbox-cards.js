@@ -7,6 +7,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { COLUMN, LINE, cardWords } from "./agent-card.js";
 import { harnessIcon } from "./app-icon.js";
+import { byText } from "./by-text.js";
 import { choiceRows, idBesideIcons } from "./decided-view.js";
 import { REASON_LINES, asName, capital, shownLetter } from "./decision.js";
 import { called } from "./hq.js";
@@ -30,7 +31,7 @@ const ROOM = 312,
 
 // A reason ends with what its choice gives up, as "It's quick; drops the preview." or "Drops: the preview.", which is
 // worth a line of its own. One that drops nothing has none, and "drops to 40ms" gives nothing up.
-export function reasonOf(text) {
+export const reasonOf = byText((text) => {
   const found =
     /(?:^|[;,]\s+|(?<=[.!?])\s+)[Dd]rops:?\s+(?!(?:to|by|from|in|off|out)\b)(.+?)(?:[.!?](?=\s+[^a-z\s]|\s*$)|$)/s.exec(
       text,
@@ -42,7 +43,7 @@ export function reasonOf(text) {
     why: [before && !/[.!?]$/.test(before) ? `${before}.` : before, after].filter(Boolean).join(" "),
     drops: /^nothing$/i.test(found[1]) ? "" : found[1],
   };
-}
+});
 
 // It says that to you, since "Drops the preview" with a dash before it read as a stray mark and a word for the ones who write these.
 export const givesUp = (drops) => `You give up ${drops}.`;
