@@ -431,7 +431,7 @@ export default class SheetSide extends View {
             this.sections.tellLinks();
             this.agents.countDay(cx);
             this.agents.strip.tick(cx, { log: this.agents.work?.log.entries ?? [], scrolled: this.top?.turned ?? 0 });
-            tellKept(TESTING, testedAgain(this.sections.pipeline.found));
+            tellKept(TESTING, testedAgain(this.sections.pipeline.found), true);
             wantWhy(this.sections.failures(), cx);
           }
           this.sortMenu?.closeIfLeft(cx);

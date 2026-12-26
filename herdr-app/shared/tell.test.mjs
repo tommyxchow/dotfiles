@@ -219,7 +219,26 @@ test("a note that many panels read draws the ones whose last draw read it, and H
   assert.deepEqual(drawn.splice(0), ["list's row"]);
   t.mock.timers.tick(61_000);
   saveKept();
-  assert.deepEqual(host.state.shared.marks, {});
+  assert.deepEqual(
+    host.state.shared.marks,
+    writes,
+    "a save draws every panel, and the next start works them out again",
+  );
+  tellKept("place", 7);
+  t.mock.timers.tick(59_000);
+  saveKept();
+  assert.deepEqual(host.state.shared.marks, writes);
+  t.mock.timers.tick(1000);
+  saveKept();
+  assert.deepEqual(
+    [host.state.shared.marks, host.state.shared.place],
+    [{}, 7],
+    "they go with one that something else needs",
+  );
+  tellReaders("marks", { a: "idle" });
+  host.state.window.active = false;
+  saveKept();
+  assert.deepEqual(host.state.shared.marks, { a: "idle" }, "and as you leave");
 });
 
 test("while Herdr starts what's kept is saved within seconds, since scripts wait for it", (t) => {
@@ -238,4 +257,17 @@ test("while Herdr starts what's kept is saved within seconds, since scripts wait
   assert.equal(waits(), true);
   t.mock.timers.tick(60_000);
   assert.equal(waits(), false);
+});
+
+test("what an older version of this kept still goes within its own minute, whatever is kept after the update", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1.95e12 });
+  host.reset({ window: { active: true, visible: true }, shared: {} });
+  saveKept(true);
+  tellKept("place", 1);
+  delete globalThis.tcKept.matters;
+  t.mock.timers.tick(59_000);
+  tellKept("another", 2);
+  t.mock.timers.tick(1000);
+  saveKept();
+  assert.deepEqual([host.state.shared.place, host.state.shared.another], [1, 2]);
 });

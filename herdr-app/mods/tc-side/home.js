@@ -89,7 +89,7 @@ export class HomeShare {
     this.said = said;
     this.told = now;
     if (!shown || !this.keeps || now - this.kept < AGAIN_MS) return;
-    keepLater(this.key, all);
+    keepLater(this.key, all, true);
     this.kept = now;
   }
 }
@@ -123,7 +123,7 @@ export class MarkShare {
       wake(this.key);
       return;
     }
-    if (marks && this.keeps) return tellKept(this.key, marks);
+    if (marks && this.keeps) return tellKept(this.key, marks, true);
     // Whatever order they come in, since a write draws every panel. As it's kept, which leaves out what has no value.
     if (!marks) return;
     const fresh = JSON.parse(JSON.stringify(marks));

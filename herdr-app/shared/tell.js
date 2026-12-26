@@ -30,7 +30,9 @@ export const quiets = () => all.quiets ?? 0;
 const LATER = 60_000,
   AWAY = 20_000,
   STARTING = 2000;
-// `facts` is what shared state doesn't have yet, the first of them since `since`, and `hears` who listens for a key.
+// `facts` is what shared state doesn't have yet, the first of them since `since` and the first that matters since `matters`, and `hears` who
+// listens for a key. What's worked out again at each start anyway doesn't matter: while you're at the window it waits for a save that
+// something else needs. Marks and what you can leave to HQ change all the time, and had a save, so every panel draw, about every two minutes.
 // Those are held weakly: Herdr never says that a panel is gone, and one held here stayed in memory with every doc it had read.
 const kept = (globalThis.tcKept ??= { facts: new Map(), since: 0 });
 // The version before `hears` held panels in `ears` for good, so those go here. It's there, and empty, for that version if this one is
@@ -42,21 +44,25 @@ export function toldKept(key, reads = read) {
   usesNote(key);
   return kept.facts.has(key) ? kept.facts.get(key) : reads(key);
 }
-export function tellKept(key, value) {
+// `derived` is for what each start works out again.
+export function tellKept(key, value, derived = false) {
   if (JSON.stringify(value) === JSON.stringify(toldKept(key))) return;
-  keepLater(key, value);
+  keepLater(key, value, derived);
   wake(key);
 }
 // The same for a note many panels read: each whose last draw read it with `toldKept` is drawn, and no other, so nobody has to `hear` it. One
-// that reads it only in a timer isn't. The first there ever is goes in shared state at once.
+// that reads it only in a timer isn't. It's for what each start works out again. The first there ever is goes in shared state at once.
 export function tellReaders(key, value) {
   if ((toldKept(key) ?? null) === null) return write(key, value);
-  keepLater(key, value);
+  keepLater(key, value, true);
   wakeReaders(key);
 }
 // Only keeps it for the next start, with what else waits for that. Nobody hears of it.
-export function keepLater(key, value) {
-  if (!kept.facts.size) kept.since = Date.now();
+export function keepLater(key, value, derived = false) {
+  if (!kept.facts.size) Object.assign(kept, { since: Date.now(), matters: null });
+  // What code from before this kept has none, right after the update that brought it, and may matter.
+  else if (kept.matters === undefined) kept.matters = kept.since;
+  if (!derived) kept.matters ??= Date.now();
   kept.facts.set(key, value);
 }
 // For a list that keeps changing in ways no panel has to draw for, like when each doc was saved. `shows` gives what of it they do show:
@@ -115,8 +121,10 @@ export function saveKept(now = false) {
     left = away && !kept.away;
   kept.away = away;
   const old = Date.now() - startedAt(),
-    waits = old >= 0 && old < LATER ? STARTING : away ? AWAY : LATER;
-  if (!kept.facts.size || !(now || left || Date.now() - kept.since >= waits)) return;
+    starts = old >= 0 && old < LATER,
+    waits = starts ? STARTING : away ? AWAY : LATER,
+    since = starts || away || kept.matters === undefined ? kept.since : kept.matters;
+  if (!kept.facts.size || !(now || left || (since && Date.now() - since >= waits))) return;
   const facts = [...kept.facts];
   kept.facts.clear();
   for (const [key, value] of facts) write(key, value);
