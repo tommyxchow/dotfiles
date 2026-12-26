@@ -5,7 +5,9 @@
 //
 //   node day.mjs              today so far
 //   node day.mjs 2026-12-06   that day
-//   node day.mjs due          the last busy day with no finished retro, or nothing
+//   node day.mjs due          the last day that still needs something, or nothing: "2026-12-06" is a busy one with no finished retro,
+//                             "2026-12-06 recap" one whose recap lacks what shipped after it, and "2026-12-06 quiet" a quieter one with none
+//   node day.mjs due tonight  the same, with the day that's still going in it
 //
 // A day runs from 5am to 5am, so work after midnight belongs to the day it began and is never in two.
 //
@@ -16,7 +18,7 @@
 // interrupts and corrections, with both counts for the trend line; pushes and posts; rule breaks the commands show; the
 // day's closes and their Checks: lines; what the day's stories in Activity show
 // that its lines don't: what went another round, waited longest, or is still open
-// or broken; the day's fixes of a change from the
+// or broken; what looks wrong in the log itself; the day's fixes of a change from the
 // 48 hours before; and the day's commits. Each item
 // carries a session:line pointer for a narrow grep when it needs a closer look.
 import { spawnSync } from "node:child_process";
@@ -34,6 +36,7 @@ import {
   entriesOf,
   heardIn,
   linesIn,
+  summariesOf,
 } from "../../../../herdr-app/shared/activity.js";
 import { needingDocs } from "../../../../bin/activity.mjs";
 import { decisionsOf, storiesOf, troubleIn } from "../../../../herdr-app/shared/stories.js";
@@ -112,19 +115,27 @@ export function localDay(arg = dayName(Date.now()), now = Date.now()) {
 
 // How many things shipping makes a day busy, and how many days back a missed retro is still worth writing.
 const BUSY = 8,
-  DAYS_BACK = 3;
+  DAYS_BACK = 3,
+  NIGHT_LEFT = 7 * 3600_000; // Till noon.
 // The last thing a retro doc gets, so one without it was cut off and is written again.
 const LAST_PART = /^### This retro\s*\n+\s*\S/m;
 const retroDoc = (day) => path.join(os.homedir(), "docs", "retro", `Retro ${day}.md`);
 
-// The latest of the days that have ended with a busy day's work and no finished retro, or null. `shipped` is when each thing did.
-export function dueDay(shipped, isDone, now = Date.now()) {
-  for (let back = 1; back <= DAYS_BACK; back++) {
+// The latest day that still needs something, as { day, needs }, or null. It needs a "retro" when it was busy and has no finished one, a
+// "recap" when what shipped isn't all in the one it has, and "quiet" is a recap for a day too quiet for a retro. `shipped` is when each thing
+// did, and `recapped(day)` when its recap was written, if it was. The day still going counts only with `tonight`,
+// and in its first hours the one that ended tonight is still the day before, since the last work can go on past 5am.
+export function dueDay({ shipped, recapped, isDone, tonight = false, now = Date.now() }) {
+  const isOver = tonight && now - localDay(dayName(now), now).since > NIGHT_LEFT;
+  for (let back = isOver ? 0 : 1; back <= DAYS_BACK; back++) {
     const then = new Date(localDay(dayName(now), now).since);
     then.setDate(then.getDate() - back);
     const day = dayName(then.getTime()),
       { since, until } = localDay(day, now);
-    if (shipped.filter((at) => at >= since && at < until).length >= BUSY && !isDone(day)) return day;
+    const its = shipped.filter((at) => at >= since && at < until),
+      isBusy = its.length >= BUSY;
+    if (isBusy && !isDone(day)) return { day, needs: "retro" };
+    if (its.some((at) => at > (recapped(day) ?? -Infinity))) return { day, needs: isBusy ? "recap" : "quiet" };
   }
   return null;
 }
@@ -930,6 +941,26 @@ export function readStories(lines, { since, until }, needing) {
       .filter(({ wrong }) => wrong && (wrong.newest || !fixedSince(wrong))),
   };
 }
+// What the log likely has wrong of a day, each as a sentence, for the retro to look into before it changes any. `shas` are the day's commits.
+export function doubtsOf(lines, { since, until }, shas = []) {
+  const inDay = (at) => at >= since && at < until,
+    entries = entriesOf(lines),
+    ours = entries.filter(({ kind, at }) => kind === "shipped" && inDay(at)),
+    isOf = ({ links }) => links.some((link) => shas.includes(/\/commit\/([0-9a-f]{7,40})/.exec(link)?.[1].slice(0, 7)));
+  return [
+    ...asksOf(lines).flatMap(({ number, title, stands, by, went, links }) => {
+      const is = `Request ${number}, ${short(title, 60)},`;
+      if (["working", "next"].includes(stands)) {
+        const since = by && ours.find((one) => one.by === by && one.at > went);
+        return since ? [`${is} is still at ${stands}, and ${by} shipped "${short(since.title, 60)}" after that`] : [];
+      }
+      return stands === "live" && inDay(went) && !links.length ? [`${is} is live with no link`] : [];
+    }),
+    ...entries
+      .filter((one) => one.at >= until && one.at < until + 48 * HOUR && isOf(one))
+      .map((one) => `${one.id}, ${short(one.title, 60)}, is on ${dayName(one.at)}, and its commit is from this day`),
+  ];
+}
 // Under this a request was part of the day's flow, so its wait says nothing.
 const WAITED = 6 * HOUR;
 const lasted = (ms) => (ms >= 48 * HOUR ? `${Math.round(ms / 24 / HOUR)} days` : `${Math.round(ms / HOUR)}h`);
@@ -1000,6 +1031,7 @@ export function render(data) {
       (one) => `${clock(one.wrong.at)} ${short(one.wrong.title)}${by(one)}`,
     );
   }
+  if (data.doubts) section("Likely wrong in Activity", data.doubts, (one) => one);
   section("Rule breaks", data.flags, (f) => `${clock(f.ts)} ${f.label} · ${f.text}`);
   section(
     "Subagents by model and type",
@@ -1095,8 +1127,9 @@ export function tracesOf(data) {
 }
 
 async function main(argv) {
-  if (argv.length === 1 && argv[0] === "due") {
-    const { allEntries } = await import("../../../../bin/activity.mjs");
+  if (argv[0] === "due" && (argv.length === 1 || (argv.length === 2 && argv[1] === "tonight"))) {
+    const lines = logLines(),
+      days = summariesOf(lines);
     const done = (day) => {
       try {
         return isFinished(fs.readFileSync(retroDoc(day), "utf8"));
@@ -1104,17 +1137,19 @@ async function main(argv) {
         return false;
       }
     };
-    const day = dueDay(
-      allEntries()
+    const due = dueDay({
+      shipped: entriesOf(lines)
         .filter((entry) => entry.kind === "shipped")
         .map((entry) => entry.at),
-      done,
-    );
-    if (day) console.log(day);
+      recapped: (day) => days.get(day)?.recap?.at,
+      isDone: done,
+      tonight: argv.length === 2,
+    });
+    if (due) console.log(due.needs === "retro" ? due.day : `${due.day} ${due.needs}`);
     return 0;
   }
   if (argv.length > 1 || (argv[0] && !/^\d{4}-\d{2}-\d{2}$/.test(argv[0]))) {
-    console.error("usage: day.mjs [YYYY-MM-DD | due]");
+    console.error("usage: day.mjs [YYYY-MM-DD | due [tonight]]");
     return 2;
   }
   const window = localDay(argv[0]);
@@ -1129,7 +1164,15 @@ async function main(argv) {
   });
   const day = dayName(window.since);
   add({ day, found: countRules(tracesOf(data), readKept(), day) });
-  console.log(render({ ...data, stories: readStories(logLines(), window, needingDocs()) }).join("\n"));
+  const log = logLines(),
+    shas = data.commits.flatMap(({ lines }) => lines.map((line) => line.slice(0, 7)));
+  console.log(
+    render({
+      ...data,
+      stories: readStories(log, window, needingDocs()),
+      doubts: doubtsOf(log, window, shas),
+    }).join("\n"),
+  );
   return 0;
 }
 
