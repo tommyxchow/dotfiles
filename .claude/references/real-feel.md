@@ -1,6 +1,6 @@
 # Building a real-feel piece
 
-Read this once I've asked for or picked a real-feel piece, or before drawing one as a direction. `ui.md` says when to offer one. This comes from two batches built in December 2026, and one metal piece built from these notes as a test. The second batch was only seen in test renders, so treat it as a strong starting point and trust what you see over what it says.
+Read this once I've asked for or picked a real-feel (skeuomorphic) piece, or before drawing one as a direction. `ui.md` says when to offer one. This comes from two batches built in December 2026, and one metal piece built from these notes as a test. The second batch was only seen in test renders, so treat it as a strong starting point and trust what you see over what it says.
 
 ## What makes it look real
 
