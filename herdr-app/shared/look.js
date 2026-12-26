@@ -142,6 +142,14 @@ const marksOf = (t) => {
   };
 };
 
+// A column of a board, which is a shape of its own a step off the page, and the cards on it, each a step nearer to you than that: in dark
+// that's lighter all the way up, and in light the shape is the darker one and the cards are paper. `loud` is a card that needs you. They're
+// solid, since cards pass under a column's name. `step` is the page with that much of the look's own shade in it.
+const laneOf = (t, step) =>
+  isDark(t)
+    ? { fill: step(0.06), card: step(0.12), over: step(0.15), press: step(0.18), loud: step(0.18) }
+    : { fill: step(0.08), card: step(0.015), over: step(0.035), press: step(0.055), loud: "#ffffff" };
+
 // Picked as 185a, with flat buttons since 43b. Fills and lines lean toward the theme's own yellow, or what it names as `tint`, and the page
 // stays neutral. What you press is a quiet fill, and what you type in is sunk into the page.
 const approved = (t) => {
@@ -178,6 +186,7 @@ const approved = (t) => {
     card: step(0.07),
     cardOver: step(0.11),
     cardPress: step(0.15),
+    lane: laneOf(t, step),
     fresh: freshOf(t),
     marks: marksOf(t),
     // The second button at rest, and what the pointer and a press lay over it. See-through, so it's as clear on a card as on the page.
@@ -242,6 +251,9 @@ const today = (t) => ({
   card: t.hover,
   cardOver: t.selected,
   cardPress: t.selected,
+  get lane() {
+    return laneOf(t, (part) => mix(t.background, t.foreground, part));
+  },
   key: NONE,
   keyOver: t.hover,
   keyPress: t.selected,
@@ -459,3 +471,16 @@ export const dress = (t, look = LOOK(named(t))) =>
   Object.assign(named(t), { hover: look.over, selected: look.on, pressed: look.press, look });
 export const lookOf = (t) => t.look ?? today(t);
 export const LOOKS = { approved, original, today };
+// The theme for what's drawn on a board's column and its cards, where the theme's own dim is too faint for a time or a count, and in light so
+// are the words in a state's color.
+export const onLane = (t) =>
+  Object.assign(
+    Object.create(t),
+    { dim: lookOf(t).faint },
+    isDark(t)
+      ? {}
+      : {
+          needs_words: mix(t.needs_words, t.foreground, 0.1),
+          working_words: mix(t.working_words, t.foreground, 0.1),
+        },
+  );

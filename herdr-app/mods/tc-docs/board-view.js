@@ -14,7 +14,7 @@
 //   does(card, { t, words })    what it does, over what `plainDoes` gives
 //
 // To change it: SPOTS is where everything on a card goes, the same on every one, REST how much of a long column shows, board-strip.js how wide
-// the columns are.
+// the columns are, and `lane` in shared/look.js the colors of a column and its cards.
 
 import { div, svg } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex, v_virtual_list } from "gpui-base";
@@ -25,7 +25,7 @@ import { figures } from "./shared/figures.js";
 import { PICTURE } from "./shared/request-links.js";
 import { linkTip } from "./shared/link-says.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
-import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
+import { ICON, ROW, TEXT, lookOf, nested, onLane } from "./shared/look.js";
 import { afterScroll, isStill, lit, more } from "./shared/motion.js";
 import { isWeb, openOut, outArrow } from "./shared/outward.js";
 import { pieceAt, topsOf } from "./shared/page.js";
@@ -36,7 +36,8 @@ import { named } from "./shared/session-line.js";
 import { headColor, stateMark } from "./shared/work-states.js";
 import { HeldList } from "./shared/held-list.js";
 import { PEEK, peek, pictureOf } from "./asked-pictures.js";
-import { BoardStrip, GAP, columnsIn } from "./board-strip.js";
+import { at, box, down as fadeDown, solid } from "./shared/shapes.js";
+import { BoardStrip, GAP, PAD, columnsIn } from "./board-strip.js";
 import { NUMBER, hasPriority, isWay, numberLine, priorityMark, prioritySaid } from "./ticket-marks.js";
 import { NEW, unreadDot } from "./home-parts.js";
 import { LEAD, WHEN } from "./home-style.js";
@@ -54,10 +55,13 @@ export const MARKS = {
 // A card, from its top: its number where it has one, the title in up to `titles` lines, one line of what's said of it, and a foot with how much it matters and who's on it at the left and, at the
 // right, the one thing it links to and when it last changed. What isn't known leaves no hole.
 const SPOTS = { x: 12, top: 10, low: 8, titles: 3, line: 20, note: 20, foot: 20, gap: 4 },
-  UNDER = 8, // Between two cards.
-  NAMES = 36, // A column's name with the space under it.
+  UNDER = PAD, // Between two cards, as around them.
+  NAMES = 36, // A column's name with the space over and under it.
+  OVER = 8, // From the board's heading to the board (`section` in home-parts.js).
   MEDIUM = 1.06, // How much wider a new one's title is than the weight the lines are measured in.
   WHOLE_MOST = 8, // How many columns can show all they have at once.
+  WORDS = 28, // The button under a column's cards, or what's said where there are none.
+  FADE = 10, // Under a name that cards go by under.
   AHEAD = 400; // How far past what's in sight a long column is drawn.
 // How much of a column shows until you ask for all of it, on a short page, a usual one and one as tall as my screen. At least LEAST_SHOWN, and one
 // more rather than a button for a single card.
@@ -192,7 +196,9 @@ const lineOf = (words, size) =>
 
 // The first line of a note: its first sentence says what matters, and what's cut is there once the card is open.
 const firstLine = (note) => (note ?? "").split("\n", 1)[0].trim();
-const wordsIn = (each) => each - 2 * SPOTS.x;
+const wordsIn = (each) => each - 2 * (PAD + SPOTS.x);
+// A column's corners, and those of a card in it, which run level with them.
+const cornersOf = (t) => ({ column: lookOf(t).box, card: nested(lookOf(t).box, PAD) });
 // What stands in the corner takes: what it links to, the dot of a new one and when it changed.
 const edgeOf = ({ when, from }) => from ?? (when ? day(when) : null);
 // With a dot or a link before it, when has as much room on every card, so those are in one column down the board's. Alone it's as wide as its words.
@@ -232,7 +238,8 @@ const iconFor = (link) =>
 
 function drawCard(t, card, its, { mark, each, board, view }) {
   const { x, top, low, titles, foot, gap } = SPOTS,
-    { box, card: fill, cardOver, cardPress } = lookOf(t),
+    { card: fill, over, press: pressed, loud: loudFill } = lookOf(t).lane,
+    box = cornersOf(t).card,
     { id, open, isNew, gone, person, app, quiet, menu, press, inside, main, behind, wears, state, toldWhen } = its,
     { loud = false, quiet: isOver = false } = MARKS[mark] ?? {},
     does = gone ? behind?.() : main?.(),
@@ -301,16 +308,16 @@ function drawCard(t, card, its, { mark, each, board, view }) {
       : []),
   ];
   const el = v_flex()
-    .w(each)
+    .w(each - 2 * PAD)
     .flex_none()
     .px(x)
     .pt(top)
     .pb(low)
-    .bg(loud && !gone ? cardPress : fill); // Past what the pointer gives any other, or one under it looks like it needs you.
+    .bg(loud && !gone ? loudFill : fill); // Past what the pointer gives any other, or one under it looks like it needs you.
   return (
     gone
       ? el.id(id).rounded(box)
-      : lit(t, id, el, { radius: box, ...(loud ? more(t) : { color: cardOver, press: cardPress }) })
+      : lit(t, id, el, { radius: box, ...(loud ? more(t) : { color: over, press: pressed }) })
           .cursor_pointer()
           .on_click((_e, cx) => {
             press(cx);
@@ -549,9 +556,9 @@ function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOw
     inSight = (i) => !strip.isStill || (i > strip.at - 1 - left / pitch && i < strip.at + strip.whole + beyond / pitch);
   const column = (one, i) => {
     const key = `board-column-${one.id}`,
-      box = v_flex().id(`${key}-box`).w(each).flex_none(),
+      box = v_flex().id(`${key}-box`).w(each).flex_none().rounded(cornersOf(t).column).bg(lookOf(t).lane.fill),
       draw = (t) => drawColumn(t, view, one);
-    if (!inSight(i) && !one.held.size) return box.h(NAMES + one.tall);
+    if (!inSight(i) && !one.held.size) return box.h(NAMES + one.tall + footOf(one));
     return rows ? rows.part(t, key, draw, box, { look: lookIn(rows, key, view, one) }) : box.child(draw(t));
   };
   const el = () =>
@@ -577,7 +584,7 @@ function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOw
                 .id("board-columns")
                 .w(all.length * pitch)
                 .gap(GAP)
-                .items_start()
+                .items_stretch() // All as tall as the longest, so they're one board, and an empty one is as much of a place as a full one.
                 .on_size_change((size) => {
                   board.tall = size.height / zoom;
                 })
@@ -591,17 +598,32 @@ function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOw
 
 // The columns' names, which go down with the page for as long as their columns do. One row in a list of its own: Herdr asks for it on each frame,
 // so they're never a step behind and nothing of ours is drawn for it (shared/scroll-bar.js has its bar the same way).
-function names(t, all, { board, pitch, each, scroll }) {
-  const name = ({ id, name, mark, aside, cards }) => {
+function names(theme, all, { board, pitch, each, scroll }) {
+  const t = onLane(theme),
+    { fill } = lookOf(t).lane;
+  const name = ({ id, name, mark, aside, cards }, i, isDown) => {
     const many = figures(cards.filter(({ isOver }) => !isOver).length, TEXT),
-      taken = ICON + textPx(name, TEXT) * MEDIUM + textPx(String(cards.length), TEXT) + 4 * 8 + SPOTS.x;
+      taken = ICON + textPx(name, TEXT) * MEDIUM + textPx(String(cards.length), TEXT) + 4 * 8;
     return h_flex()
       .id(`board-name-${id}`)
-      .w(each)
-      .h(NAMES - 6)
-      .flex_none()
+      .absolute()
+      .left(i * pitch + PAD / 2) // A little past its cards at either side, which go by under it.
+      .w(each - PAD)
+      .h(NAMES)
+      .px(SPOTS.x + PAD / 2)
       .gap(8)
       .items_center()
+      .when(isDown, (e) =>
+        e.bg(fill).child(
+          div()
+            .absolute()
+            .top(NAMES)
+            .left(0)
+            .w(each - PAD)
+            .h(FADE)
+            .child(solid(box(0, 0, each - PAD, FADE, 0), fadeDown(fill, at(fill, 0)))),
+        ),
+      )
       .children(
         [stateMark(t, MARKS[mark]?.mark, true)]
           .filter(Boolean)
@@ -618,8 +640,8 @@ function names(t, all, { board, pitch, each, scroll }) {
       .child(div().text_color(t.dim).child(many))
       .children(
         // Whole or not at all, as half of it says nothing.
-        aside && taken + textPx(aside, TEXT) <= each
-          ? [h_flex().flex_1().pr(SPOTS.x).justify_end().whitespace_nowrap().text_color(t.dim).child(aside)]
+        aside && taken + textPx(aside, TEXT) <= wordsIn(each)
+          ? [h_flex().flex_1().justify_end().whitespace_nowrap().text_color(t.dim).child(aside)]
           : [],
       );
   };
@@ -633,22 +655,19 @@ function names(t, all, { board, pitch, each, scroll }) {
         1,
         () => "names",
         () => {
-          const down = Math.max(0, Math.min(scroll() - board.head - UNDER, board.tall - 2 * NAMES));
+          const down = Math.max(0, Math.min(scroll() - board.head - OVER, board.tall - 2 * NAMES));
           return [
             div()
               .relative()
               .h(1)
               .child(
-                h_flex()
+                div()
                   .absolute()
                   .top(down)
                   .left(0)
                   .w(all.length * pitch)
                   .h(NAMES)
-                  .items_start()
-                  .gap(GAP)
-                  .when(down > 0, (e) => e.bg(t.background).pt(4))
-                  .children(all.map(name)),
+                  .children(all.map((one, i) => name(one, i, down > 0))),
               ),
           ];
         },
@@ -668,16 +687,22 @@ function lookIn(rows, key, view, one) {
   return all.includes(null) ? null : JSON.stringify([all, one.each, one.left, one.mark, one.cards.length]);
 }
 
-function drawColumn(t, view, one) {
+// Whether it ends in its button or in "Nothing here", which has the column's own room under it. A card brings its own.
+const endsInWords = ({ some, left, isAll }) => isAll || left > 0 || !some.length;
+const footOf = (one) => (endsInWords(one) ? WORDS + PAD : 0);
+
+function drawColumn(theme, view, one) {
   const { board } = view,
     { id, some, left, mark, each } = one,
+    t = onLane(theme),
     isAll = one.isAll && board.whole.has(id), // It draws by itself too, as after a press on its own button.
     its = board.column(id),
     list = `board-in-${id}`,
     card = (card) => drawCard(t, card, { ...one.says(card), ...one.does(card, t) }, { mark, each, board, view });
   const button = (label, all) =>
     h_flex()
-      .h(28)
+      .h(WORDS)
+      .ml(SPOTS.x - 10) // Its words are 10 in from its own edge, and stand under the cards' words.
       .child(
         textButton(
           `board-${id}-${all ? "all" : "less"}`,
@@ -711,11 +736,16 @@ function drawColumn(t, view, one) {
       ...drawn.flatMap(({ item, open }) =>
         t.motion.spread(`${list}-${item.key}`, open, () => [div().pb(UNDER).child(card(item))]),
       ),
-      ...(some.length ? [] : [div().h(28).text_color(t.dim).child("Nothing here")]),
+      ...(some.length ? [] : [h_flex().h(WORDS).px(SPOTS.x).text_color(t.dim).child("Nothing here")]),
       ...(left > 0 ? [button(`Show all ${one.cards.length}`, true)] : []),
     );
   }
-  return v_flex().w(each).pt(NAMES).children(inside);
+  return v_flex()
+    .w(each)
+    .px(PAD)
+    .pt(NAMES)
+    .pb(endsInWords(one) ? PAD : 0)
+    .children(inside);
 }
 
 // All of a column's cards in the room its first ones had, so nothing under it moves: it scrolls by itself, with only what's near the middle of
@@ -748,7 +778,7 @@ function longColumn(t, view, one, card) {
   };
   return div()
     .relative()
-    .w(each)
+    .w(each - 2 * PAD)
     .h(tall)
     .flex_none()
     .on_mouse_down("left", () => {
@@ -782,10 +812,10 @@ function longColumn(t, view, one, card) {
         )
         .child(room(drawn.length ? drawn.at(-1) + 1 : 0, cards.length)),
     )
-    .children(scrollBar(t, `board-scroll-${id}`, scroll, { right: -12, stays: true, fades: t.background }));
+    .children(scrollBar(t, `board-scroll-${id}`, scroll, { right: -PAD - 1, stays: true, fades: lookOf(t).lane.fill }));
 }
 
 // What its bars stand for, before the log is read: how wide a column is and how tall each of its cards (home-skeleton.js).
 export const barsOf = (all) =>
   all.map(({ each, some, guess }) => ({ each, cards: some.slice(0, 6).map((card) => guess(card) - UNDER) }));
-export { NAMES, UNDER };
+export { NAMES, UNDER, cornersOf };

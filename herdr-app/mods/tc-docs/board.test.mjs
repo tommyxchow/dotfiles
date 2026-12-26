@@ -9,7 +9,8 @@ import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { day } = await loadMod("../shared/format.js");
-const { columnsIn, BoardStrip, GAP, LEAST, MOST } = await loadMod("tc-docs/board-strip.js");
+const { columnsIn, BoardStrip, GAP, LEAST, MOST, PAD } = await loadMod("tc-docs/board-strip.js");
+const { NAMES } = await loadMod("tc-docs/board-view.js");
 const { cardsIn, linkOf, namedIn, pictureIn } = await loadMod("tc-docs/board-source.js");
 
 const HOUR = 3_600_000,
@@ -61,7 +62,7 @@ const waited = (page) => {
 };
 
 test("a column is never too narrow to read nor wider than its words need, and the next one shows a little", () => {
-  assert.deepEqual(columnsIn(1004, 40, 3), { fits: true, whole: 3, each: MOST }, "three have no reason to be wider");
+  assert.deepEqual(columnsIn(1100, 40, 3), { fits: true, whole: 3, each: MOST }, "three have no reason to be wider");
   for (const [room, beyond] of [
     [1004, 40],
     [560, 0],
@@ -76,7 +77,7 @@ test("a column is never too narrow to read nor wider than its words need, and th
   }
   assert.equal(columnsIn(1004, 40, 7).whole, 4, "four on half of a 4K screen");
   assert.deepEqual(columnsIn(200, 0, 3), { fits: false, whole: 1, each: 200 - 36 - GAP });
-  assert.deepEqual(columnsIn(2360, 76, 7), { fits: true, whole: 7, each: 323 > MOST ? MOST : 323 });
+  assert.deepEqual(columnsIn(2360, 76, 7), { fits: true, whole: 7, each: 330 });
 });
 
 test("Home opens on the list, and keeps the board once it's picked", async () => {
@@ -114,9 +115,48 @@ test("a column's name has the color its group has in the list", async () => {
         const words = findAll(page.at("section-asked"), (n) => text(n) === name && style(n, "text_color"));
         return style(words[0], "text_color");
       }),
-    board = colors(await mod(LIST));
-  assert.deepEqual(board, colors(await mod(LIST, { localStorage: LOOKED })));
+    // In light a board has them a shade deeper, since its columns are darker than the page (`onLane` in shared/look.js).
+    theme = new Proxy(
+      { background: "#101010", foreground: "#f0f0f0", working_words: "#d0a215", finished_words: "#879a39" },
+      { get: (all, key) => (key === "look" ? undefined : (all[key] ?? "#808080")) },
+    ),
+    board = colors(await mod(LIST, { theme }));
+  assert.deepEqual(board, colors(await mod(LIST, { theme, localStorage: LOOKED })));
   assert.notEqual(board[1], board[3]);
+});
+
+test("a column is one shape, with corners its cards' run level with, and an empty one is as tall as the rest", async () => {
+  const page = await mod([want(1, "next"), want(2, "working"), want(3, "needs-you")]);
+  assert.equal(columns(page).length, 3);
+  page.held.list = [want(1, "next"), want(3, "needs-you")];
+  assert.ok(columns(page).includes("Working0"));
+  const boxes = ["needs-you", "working", "next"].map((id) => page.at(`board-column-requests-${id}-box`)),
+    [corner, wide] = ["rounded", "w"].map((name) => style(boxes[1], name));
+  assert.ok(corner && wide && style(boxes[1], "bg"), "one with nothing in it has the shape too");
+  assert.equal(new Set(boxes.map((box) => `${style(box, "rounded")} ${style(box, "w")}`)).size, 1);
+  for (const id of ["asked-1", "asked-3"])
+    assert.deepEqual(
+      ["rounded", "w"].map((name) => style(page.at(id), name)),
+      [corner - PAD, wide - 2 * PAD],
+    );
+  assert.ok(page.at("board-columns").calls.some(([name]) => name === "items_stretch"));
+  // Each card keeps its own room under it, so a column that ends in one has no more than that.
+  const under = (id) =>
+    style(findAll(page.at(`board-column-requests-${id}-box`), (n) => style(n, "pt") === NAMES)[0], "pb");
+  assert.equal(under("next"), 0);
+  assert.equal(under("working"), PAD, "and one that ends in words has it itself");
+});
+
+test("a column's name covers the cards that go by under it, and each has its own place", async () => {
+  const page = await mod([want(1, "next"), want(2, "working"), want(3, "needs-you")]),
+    names = findAll(page.at("board"), (n) => /^board-name-/.test(n.elementId ?? "")),
+    wide = style(page.at("board-column-requests-next-box"), "w");
+  // One after the other they fell behind their columns by a part of a pixel each, and the last let its cards show beside it.
+  assert.deepEqual(
+    names.map((name) => Math.round(style(name, "left") - names.indexOf(name) * (wide + GAP))),
+    names.map(() => PAD / 2),
+  );
+  assert.ok(names.every((name) => style(name, "w") > wide - 2 * PAD));
 });
 
 test("one whose session isn't at work waits for its turn, as in the list, once the sidebar has said who is", async () => {
@@ -744,6 +784,30 @@ test("every priority a list gives has its mark on the shut card, the high ones b
     const { page, id } = await withTicket({ priority: none });
     assert.equal(page.at(`${id}-priority`), null);
   }
+});
+
+test("a column out of sight is as tall as it is once drawn, so the board stays as tall while it goes sideways", async () => {
+  const ids = ["a", "b", "c", "d", "e", "f"],
+    card = (id, state) => ({ id, title: "One", state }),
+    page = await other(
+      NAMED,
+      [
+        {
+          columns: ids.map((id) => ({ id, name: id, mark: "ready" })),
+          cards: [
+            ...ids.map((id) => card(`${id}1`, id)),
+            ...Array.from({ length: 30 }, (_, i) => card(`f${i + 2}`, "f")),
+          ],
+        },
+      ],
+      { width: 700, localStorage: { ...BOARD, "home.asked": "other" } },
+    ),
+    [one, long] = ["e", "f"].map((id) => {
+      const [box] = findAll(page.at("board"), (n) => new RegExp(`^board-column-.*-${id}-box$`).test(n.elementId ?? ""));
+      return style(box, "h") - NAMES;
+    });
+  assert.ok(one > 0 && long > one);
+  assert.equal((long - 28 - PAD) % one, 0, "with its button under the cards");
 });
 
 test("the last answer is kept with its age, and a run that fails is one quiet line", async () => {

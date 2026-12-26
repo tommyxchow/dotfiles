@@ -12,8 +12,8 @@ import { ROW, TEXT, lookOf } from "./shared/look.js";
 import { bar, block, fainter } from "./shared/skeleton.js";
 import { tipOn } from "./shared/tip.js";
 import { requestsAs } from "./asked-board.js";
-import { GAP, MOST } from "./board-strip.js";
-import { MARKS, NAMES, UNDER, barsOf, drawBoard } from "./board-view.js";
+import { GAP, MOST, PAD } from "./board-strip.js";
+import { MARKS, NAMES, UNDER, barsOf, cornersOf, drawBoard } from "./board-view.js";
 import { WORDS, heading, section } from "./home-parts.js";
 import { LEAD } from "./home-style.js";
 
@@ -157,7 +157,7 @@ export function board(t, view, cx) {
 // What stands for the columns before the log is read (home-skeleton.js).
 export const boardBars = (t, { rows = [] }) =>
   h_flex()
-    .items_start()
+    .items_stretch()
     .gap(GAP)
     .overflow_hidden()
     .children(
@@ -165,18 +165,21 @@ export const boardBars = (t, { rows = [] }) =>
         fainter(v_flex(), i)
           .w(each)
           .flex_none()
+          .px(PAD)
+          .rounded(cornersOf(t).column)
+          .bg(lookOf(t).lane.fill)
           .child(
             h_flex()
               .h(NAMES)
-              .pb(6)
+              .px(12)
               .items_center()
               .child(bar(t, 110, TEXT, WORDS)),
           )
           .children(
             cards.map((tall) =>
-              block(t, each, tall, lookOf(t).box)
+              block(t, each - 2 * PAD, tall, cornersOf(t).card)
                 .mb(UNDER)
-                .bg(lookOf(t).card)
+                .bg(lookOf(t).lane.card)
                 .child(
                   div()
                     .px(12)
