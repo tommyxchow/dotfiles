@@ -12,7 +12,7 @@
 
 **End a worker in the same turn you hear the lander has joined its branch**. A later question goes to its report in Activity, its doc or a fresh session. `--apply` ends it once it's sure the work is the lander's. The worktree and branch stay until the batch is on `main`.
 
-**Whoever lands a batch marks its asks live in the same turn**, with `activity ask <number> live "<what came of it>"` for each. When one changed something I look at in Herdr, add `--on <part>`, which puts a dot there. When a worker lands it, its brief names the numbers.
+**Whoever lands a batch marks its asks live in the same turn**, with `activity ask <number> live "<what came of it>"` for each. When one changed something I look at in Herdr, add `--on <part>`, which puts a dot there. When a worker lands it, its brief names the numbers. After each install, `herdr-app status` shows no errors before you say it's live.
 
 The other hints:
 
