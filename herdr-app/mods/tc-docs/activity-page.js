@@ -329,6 +329,7 @@ export class ActivityPage {
     if (!this.wanted || !this.log.ready) return;
     const { id, report, kind = this.kind } = this.wanted,
       entry = this.log.entries.find((one) => one.id === id);
+    if (!entry && (this.reaching || (this.log.more && !(this.log.shownDays >= KEEP_DAYS)))) return this.reachBack(cx);
     this.wanted = null;
     if (!entry) return;
     this.latest();
@@ -343,10 +344,23 @@ export class ActivityPage {
       if (place) this.wide.add(wideOf({ day: story.day, place }));
     }
     this.pick(among);
+    const { at } = story || entry,
+      last = this.week().shown.at(-1);
+    if (last && at < last.at) this.before = this.past(at);
     this.open(id);
     if (report) this.read(entry, cx);
     this.scrollTo = id;
     cx.notify();
+  }
+  // For one that's older than the days read. `find` runs again as the log comes in, with `wanted` as it is by then.
+  reachBack(cx) {
+    if (this.reaching) return;
+    this.reaching = true;
+    cx.spawn(async (cx) => {
+      this.log.days = KEEP_DAYS;
+      await this.log.load(cx).finally(() => (this.reaching = false));
+      this.find(cx);
+    });
   }
   isListed({ id, kind, at }) {
     const on = kindsOn(
