@@ -391,7 +391,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   through at its top and none from 330px down. Nothing in the sidebar may paint the plain background over that, or it has a dark band (Tommy, 12/24): a list says with `lit` how far down the light
   is behind it, and its end fades only past that (`shared/scroll-bar.js`). Small gray words up there take `onLight`.
 - **The light runs up to the first pane.** Herdr fills what a pane's round corner leaves with the frame's plain color, so that one corner has a piece of the light laid over it (`litCorner`), a `Popup` as a tooltip
-  is. It's a view of its own (`tc-tabs/corner.js`), since a `Popup` beside the tabs' rings has each step of one lay out the whole row. It lies over a box that dims the window too, where it's a shade too bright. The gaps past the first pane are plain, so the light goes out over the panes from 480 to 900px along (`shadeOver`). A dark
+  is. It's a view of its own (`tc-tabs/corner.js`), since a `Popup` beside the tabs' rings has each step of one lay out the whole row. It lies over a box that dims the window too, where it's a shade too bright. The gaps past the first pane are plain, so the light goes out over the panes from 480 to 900px along (`shadeOver`), and all along the row with the sidebar hidden, when the window's plain margin is beside that pane. A dark
   shade beside the pane instead was a black rim around it.
 - **Everything filled along the window's top is as tall and as high**: the page you're on, the open tab, Files and Changes (`buttonTall`).
 - **Herdr says how tall a block is with no gaps**, whatever Pane gaps makes of it, so where something starts in the window comes from `panesAt` and

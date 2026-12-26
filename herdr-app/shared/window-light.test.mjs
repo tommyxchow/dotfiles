@@ -9,7 +9,7 @@ import { COVERS, LIGHTS, TALL, WIDE, strengthAt } from "./light-colors.js";
 
 const { theme } = await import("herdr"),
   { LOOKS, contrast, dress, lookOf, mix, seenOver } = await import("./look.js"),
-  { LIGHT, litCorner, onLight, sayLight, windowLight } = await import("./window-light.js"),
+  { LIGHT, litCorner, onLight, sayLight, shadeOver, windowLight } = await import("./window-light.js"),
   { ROUND, sidePanel } = await import("./frame.js"),
   { capsule } = await import("./nav-button.js"),
   { div } = await import("gpui-kit"),
@@ -263,4 +263,14 @@ test("the light runs up to the first pane, and what its corner leaves is as ligh
       }
   }
   assert.equal(findAll(litCorner(ours("dark"), { x: 446, y: 54 }, null), (n) => n.kind === "paint_path").length, 0);
+});
+
+test("with the sidebar hidden the light goes out above the first pane too, since the margin beside that is plain", () => {
+  const t = ours("dark"),
+    fade = (margin) => findAll(shadeOver(t, { wide: 900, from: 0, margin }), (n) => n.kind === "paint_path");
+  assert.deepEqual(
+    fade(true)[0].arg.stops.map(({ color }) => color),
+    [`${t.canvas}00`, t.canvas],
+  );
+  assert.equal(fade(false).length, 0, "beside the sidebar it runs up to that pane");
 });
