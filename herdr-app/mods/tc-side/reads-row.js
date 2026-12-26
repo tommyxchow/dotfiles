@@ -13,7 +13,7 @@ import { READS } from "./shared/docs-page.js";
 import { textButton } from "./shared/buttons.js";
 import { docCard } from "./shared/inbox-cards.js";
 import { ICON, ROW, lookOf } from "./shared/look.js";
-import { lights, putOut } from "./shared/motion.js";
+import { lights } from "./shared/motion.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { here } from "./shared/projects.js";
 import { WAVED, WAVE_OFF, trade } from "./shared/row-end.js";

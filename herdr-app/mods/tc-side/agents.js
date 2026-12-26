@@ -118,7 +118,6 @@ import {
 } from "./shared/steps-view.js";
 import { asksFor } from "./shared/stalls.js";
 import { tipOn } from "./shared/tip.js";
-import { goToSession } from "./shared/doc-session.js";
 import { tell, toldKept } from "./shared/tell.js";
 import {
   YOURS,
@@ -480,7 +479,6 @@ export class AgentList {
       places = JSON.parse(localStorage.getItem(PLACES) ?? "[]");
     } catch {}
     this.order = new CalmOrder(Array.isArray(places) ? places : []);
-    this.isFolded = false; // Whether the view shows only their heading.
     this.wakesAt = null; // When the list is drawn next for a row that moves then.
     this.lined = new Set(); // Rows that have had a line under their name.
     this.cards = new HoverCards();
@@ -1027,13 +1025,10 @@ export class AgentList {
     });
   }
 
-  // Goes to where the question a session waits on is answered: its doc, or the Inbox over this list. Folded, the Inbox isn't there, and HQ
-  // has it.
+  // Goes to where the question a session waits on is answered: its doc, or the Inbox over this list.
   answer(cx, { path, question }) {
-    const hq = [...this.byAddr.values()].find(isHq);
     this.go(cx, () => {
       if (path) run(`tc-docs.read=${path}${question ? `#${question}` : ""}`);
-      else if (this.within) hq && goToSession(hq.address);
       else tell(SHOW, { question, at: Date.now() });
     });
   }

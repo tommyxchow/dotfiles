@@ -8,8 +8,9 @@ import { restSays, storiesSoon, troubleIn } from "./shared/stories.js";
 import { fitting, lengthsOf } from "./shared/short-title.js";
 
 // The stories of the newest day that has any and of the one before it, worked out as the log is read. The rest is the page's.
-export async function tellDay({ entries, asks, decisions }, projectOf, cx, first) {
-  // By what was done, since a day of only answers can come long after it.
+export async function tellDay({ entries, asks }, projectOf, cx, first) {
+  // By what was done, since a day of only answers can come long after it. Those are left out of the stories too, or a session's row would have the
+  // icon and the time of what you decided in it.
   const newest = entries.find(isNews);
   if (!newest) return [];
   const since = new Date(newest.at);
@@ -19,7 +20,7 @@ export async function tellDay({ entries, asks, decisions }, projectOf, cx, first
       {
         entries: entries.filter(({ at }) => isLate(at)),
         asks: asks.filter(({ went }) => isLate(went)),
-        decisions: decisions.filter(({ at }) => isLate(at)),
+        decisions: [],
         since: since.getTime(),
         projectOf,
       },

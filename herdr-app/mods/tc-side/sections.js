@@ -382,13 +382,20 @@ export class Sections {
         count: wrong || needs || (COUNTED.has(id) ? rows.length : 0),
       };
     });
-    return this.hasActivity()
+    return this.hasActivity() || this.keptRows()
       ? [...cells, { id: "activity", name: ACTIVITY, icon: SECTION_ICONS.activity, tone: null, count: 0 }]
       : cells;
   }
   // What you decided alone gives it no row, so then it isn't there.
   hasActivity() {
     return this.log.entries.some(isNews) && !hides("activity");
+  }
+  // Whether the log is still being read for the first time. Until then it has as many rows as the last start ended with, or nothing says there are any.
+  isReading() {
+    return !this.log.ready && !this.log.failed && !this.log.entries.length;
+  }
+  keptRows() {
+    return this.isReading() && !hides("activity") ? Number(localStorage.getItem(ROWS_KEPT) ?? 0) : 0;
   }
   // Unfolds the sidebar at one of them, open.
   opensAt(id) {
@@ -754,10 +761,9 @@ export class Sections {
   // Today, a row for each piece of work, as the Activity page has it, so one that did ten things is one row that says so. The newest few show,
   // and the rest are a press away. Before today has anything, the last few from before it.
   inActivity(t, width) {
-    if (this.activityWaits.look(!this.log.ready && !this.log.failed && !this.log.entries.length, t.motion.cx).waiting) {
-      // As many as the last start ended with, or nothing says there are any.
-      const rows = Number(localStorage.getItem(ROWS_KEPT) ?? 0);
-      if (!rows || hides("activity")) return [];
+    if (this.activityWaits.look(this.isReading(), t.motion.cx).waiting) {
+      const rows = this.keptRows();
+      if (!rows) return [];
       return this.section(t, "activity", true, null, () => [
         this.activityWaits
           .box(

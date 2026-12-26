@@ -694,7 +694,7 @@ export class Inbox {
     for (const [k, it] of asked) if (!isUnderHq(k, byAddress)) add(k.address, it);
     return out;
   }
-  // Opens the question a session's row was pressed for.
+  // Opens the question that one of the town's figures was pressed for.
   shows() {
     const asked = told(SHOW);
     if (!asked || asked.at === this.showed) return;

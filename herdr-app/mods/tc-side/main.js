@@ -1171,7 +1171,6 @@ export default class SheetSide extends View {
     const folded = this.folded(),
       at = this.agents.arrange(cx),
       rows = this.agents.rows(t, at);
-    this.agents.isFolded = folded;
     const sectionRows = this.sections.rows(t, width);
     this.sections.scrollTo(this.scroll, 2, cx);
     const below = this.sections.bottom(t, this.scroll, this.agentsHeight, this.listHeight);

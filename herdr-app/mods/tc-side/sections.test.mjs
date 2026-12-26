@@ -6822,6 +6822,16 @@ test("as tall from the start of the next one as it ended, with the row that show
   assert.equal(globalThis.localStorage.getItem("activity.rows"), String(rows.length), `${ids()}`);
 });
 
+test("while the log is still being read, the folded strip has Activity's icon where the last start had rows", async () => {
+  const cells = async (rows) => {
+    const { side } = await activity([], { localStorage: { "activity.rows": rows } });
+    side.sections.log = { ready: false, failed: false, entries: [] };
+    return side.sections.cells().map(({ id }) => id);
+  };
+  assert.deepEqual(await cells("3"), ["activity"]);
+  assert.deepEqual(await cells("0"), []);
+});
+
 test("a click opens the entry on the Docs page, its card's name goes to its session while it's live, and See all opens the page", async () => {
   const sessions = [
     { address: "t2", state: "live", program: claude, name: "nav", created_ms: 1 },
