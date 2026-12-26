@@ -68,6 +68,7 @@ async function sidebar({
   merged = [],
   folders = {},
   log = [],
+  wanted = [],
   width = 362,
   reads = {},
   localStorageMore = {},
@@ -152,7 +153,8 @@ async function sidebar({
     side = new SheetSide();
   side.init(null, cx);
   Object.defineProperty(side.sections.log, "entries", { get: () => log, set() {} });
-  side.sections.log.made = storiesOf({ entries: log });
+  side.sections.log.made = storiesOf({ entries: log, asks: wanted });
+  side.sections.log.asks = wanted;
   side.sections.log.ready = true;
   const row = (id) => find(side.render(cx), id),
     settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -1127,7 +1129,93 @@ const shippedAt = (id, at, change, more = {}) => ({
   ...more,
 });
 
-test("resting on the count in HQ's row lists what shipped today, once each and newest first, and each opens in Activity", async () => {
+// What you asked for that `by` did, live or done at `went`.
+const wantedAt = (number, went, title, more = {}) => ({
+  id: `ask-${number}`,
+  number,
+  stands: "live",
+  title,
+  more: "",
+  by: `s${number}`,
+  links: [],
+  asked: went - 3_600_000,
+  at: went,
+  went,
+  ...more,
+});
+const lines = (card) =>
+  findAll(card, (n) => /^shipped-card-(?!.*-lit$)/.test(n.elementId ?? "")).map((n) => [
+    n.elementId.slice(13),
+    text(n),
+  ]);
+const ran = () => host.ran.map(([command]) => command);
+
+test("the card on what shipped opens with what came of your requests, newest first, and the rest of the day is one line by place", async (t) => {
+  atOne(t);
+  const noon = new Date().setHours(12, 0, 0, 0),
+    other = (i, scope) =>
+      shippedAt(`o${i}`, noon - 60_000 * (20 + i), `feat(${scope}): other ${i}`, { areas: [scope] }),
+    log = [
+      shippedAt("s1", noon, "feat(nav): keep the menu"),
+      shippedAt("s2", noon - 60_000, "fix(inbox): send at once"),
+      ...Array.from({ length: 9 }, (_, i) => other(i, i < 5 ? "sidebar" : i < 8 ? "docs" : "look")),
+    ],
+    wanted = [
+      wantedAt(2, noon - 30_000, "Your answers go at once"),
+      wantedAt(1, noon + 30_000, "The menu stays open"),
+      wantedAt(3, noon, "Look into the slow start", { stands: "done" }),
+      wantedAt(4, noon, "What does CI cost?", { stands: "answered" }),
+      wantedAt(5, noon - 86_400_000, "Yesterday's"),
+    ];
+  const { row, restOn, cx } = await sidebar({ log, wanted });
+  assert.equal(text(row("hq-shipped")), "11 shipped");
+  const card = restOn("hq-shipped");
+  assert.match(text(card), /^2 things you asked for went live today/);
+  assert.deepEqual(lines(card), [
+    ["ask-1", "The menu stays open12:00pm"],
+    ["ask-2", "Your answers go at once11:59am"],
+    ["more", "9 more changes: 5 Sidebar, 3 Docs, 1 Look and feel"],
+  ]);
+  row("shipped-card-ask-1").handlers.on_click({}, cx);
+  restOn("hq-shipped");
+  row("shipped-card-more").handlers.on_click({}, cx);
+  row("hq-shipped").handlers.on_click({}, cx);
+  assert.deepEqual(
+    ran(),
+    ["tc-docs.activity=shipped/s1", "tc-docs.activity=shipped", "tc-docs.activity=shipped"],
+    "and never HQ's own pane",
+  );
+});
+
+test("a line of the card goes to the doc it came with, and one whose change the log doesn't have to Home", async (t) => {
+  atOne(t);
+  const noon = new Date().setHours(12, 0, 0, 0),
+    { row, restOn, cx } = await sidebar({
+      home: "/home/me",
+      log: [
+        shippedAt("s1", noon, "feat: a menu"),
+        shippedAt("x", noon - 1, "docs: how it works", { links: ["~/docs/how/plan.md"] }),
+      ],
+      wanted: [
+        wantedAt(1, noon, "The menu stays", {
+          links: ["https://github.com/me/app/commit/1", "~/docs/nav/plan.md#look"],
+        }),
+        wantedAt(2, noon, "A setting of the PC's", { by: "" }),
+      ],
+    });
+  for (const id of ["ask-1", "ask-2", "x"]) {
+    restOn("hq-shipped");
+    row(`shipped-card-${id}`).handlers.on_click({}, cx);
+  }
+  assert.deepEqual(ran(), [
+    "tc-docs.read=/home/me/docs/nav/plan.md#look",
+    "tc-docs.page=home",
+    "tc-docs.read=/home/me/docs/how/plan.md",
+  ]);
+});
+
+test("a day with nothing of yours says so, and has its newest changes, once each", async (t) => {
+  atOne(t);
   const noon = new Date().setHours(12, 0, 0, 0),
     log = [
       shippedAt("a", noon + 2, "feat(nav): add a menu"),
@@ -1136,31 +1224,140 @@ test("resting on the count in HQ's row lists what shipped today, once each and n
       shippedAt("c", noon, "fix: keep the row"),
       shippedAt("old", noon - 86_400_000, "feat: yesterday's"),
     ];
-  const { row, restOn, cx } = await sidebar({ log });
-  assert.equal(text(row("hq-shipped")), "2 shipped today");
-  assert.equal(text(restOn("hq-shipped")), "2shipped todayAdd a menu12:00pmKeep the row12:00pm");
-  row("shipped-card-c").handlers.on_click({}, cx);
-  row("hq-shipped").handlers.on_click({}, cx);
+  const { restOn } = await sidebar({ log });
+  assert.equal(
+    text(restOn("hq-shipped")),
+    "2 changes went live today, none you asked forAdd a menu12:00pmKeep the row12:00pm",
+  );
+  const one = await sidebar({ log: [log[3]] });
+  assert.match(text(one.restOn("hq-shipped")), /^1 change went live today, not one you asked for/);
+});
+
+test("the card has the whole of a small day, stops at four of a busy one, and never leaves out just one", async (t) => {
+  atOne(t);
+  const noon = new Date().setHours(12, 0, 0, 0),
+    many = (n) =>
+      Array.from({ length: n }, (_, i) => shippedAt(`s${i}`, noon - i, `feat(docs): change ${i}`, { areas: ["docs"] })),
+    asks = (n) => Array.from({ length: n }, (_, i) => wantedAt(i, noon - i, `Ask ${i}`)),
+    shown = async (changes, asked) => {
+      const card = (await sidebar({ log: many(changes), wanted: asks(asked) })).restOn("hq-shipped");
+      return [
+        lines(card)
+          .map(([id]) => id)
+          .join(),
+        text(card).includes("Also went live"),
+      ];
+    };
+  assert.deepEqual(await shown(5, 0), ["s0,s1,s2,s3,s4", false]);
+  assert.deepEqual(await shown(6, 0), ["s0,s1,s2,s3,more", false]);
   assert.deepEqual(
-    host.ran.map(([command]) => command),
-    ["tc-docs.activity=shipped/c", "tc-docs.activity=shipped"],
-    "and never HQ's own pane",
+    await shown(3, 1),
+    ["ask-0,s1,s2", true],
+    "one of yours, and the two others under a line that says so",
+  );
+  assert.deepEqual(await shown(5, 5), ["ask-0,ask-1,ask-2,ask-3,ask-4", false]);
+  assert.deepEqual(await shown(6, 5), ["ask-0,ask-1,ask-2,ask-3,ask-4,s5", true]);
+  assert.deepEqual(await shown(9, 6), ["ask-0,ask-1,ask-2,ask-3,yours,more", false]);
+  const busy = (await sidebar({ log: many(22), wanted: asks(6) })).restOn("hq-shipped");
+  assert.match(text(busy), /^6 things you asked for went live today/);
+  assert.deepEqual(
+    lines(busy)
+      .slice(-2)
+      .map(([, says]) => says),
+    ["2 more you asked for", "18 more changes, all in Docs"],
+    "the four and the 2 are the 6 it opens with, and the four's changes and the 18 the 22 of the row",
   );
 });
 
-test("a busy day's card stops at five and counts the rest, and never leaves out just one", async () => {
+test("requests and changes each add up on the card, whether one change answers many requests or a request has none", async (t) => {
+  atOne(t);
   const noon = new Date().setHours(12, 0, 0, 0),
-    many = (n) => Array.from({ length: n }, (_, i) => shippedAt(`s${i}`, noon - i, `feat: change ${i}`));
-  const rows = (card) => findAll(card, (n) => /^shipped-card-s\d+$/.test(n.elementId ?? "")).length;
-  const six = (await sidebar({ log: many(6) })).restOn("hq-shipped");
-  assert.equal(rows(six), 6);
-  assert.equal(find(six, "shipped-card-more"), null);
-  const { restOn, row, cx } = await sidebar({ log: many(22) }),
-    card = restOn("hq-shipped");
-  assert.equal(rows(card), 5);
-  assert.equal(text(find(card, "shipped-card-more")), "17 more in Activity");
-  row("shipped-card-more").handlers.on_click({}, cx);
-  assert.deepEqual(host.ran, [["tc-docs.activity=shipped", undefined]]);
+    log = Array.from({ length: 11 }, (_, i) =>
+      shippedAt(`s${i}`, noon - i, `feat(docs): change ${i}`, { areas: ["docs"] }),
+    ),
+    ends = async (wanted) => {
+      const { row, restOn, cx } = await sidebar({ log, wanted }),
+        card = restOn("hq-shipped"),
+        says = [text(card).match(/^\d+ things/)[0], ...lines(card).map(([id, says]) => (/^ask/.test(id) ? id : says))];
+      row("shipped-card-yours")?.handlers.on_click({}, cx);
+      return says;
+    },
+    none = (n) => Array.from({ length: n }, (_, i) => wantedAt(i, noon - i, `Setting ${i}`, { by: "" }));
+  assert.deepEqual(await ends([0, 1, 2].map((i) => wantedAt(i, noon - i, `Ask ${i}`, { by: "s0" }))), [
+    "3 things",
+    "ask-0",
+    "ask-1",
+    "ask-2",
+    "10 more changes, all in Docs",
+  ]);
+  assert.deepEqual(await ends(none(3)), ["3 things", "ask-0", "ask-1", "ask-2", "11 changes, all in Docs"]);
+  assert.deepEqual(await ends(none(7)), [
+    "7 things",
+    "ask-0",
+    "ask-1",
+    "ask-2",
+    "ask-3",
+    "3 more you asked for",
+    "11 changes, all in Docs",
+  ]);
+  assert.deepEqual(ran(), ["tc-docs.page=home"], "where all of them are");
+});
+
+test("the request that came with a picture goes first, over it, and a press opens that big", async (t) => {
+  atOne(t);
+  const noon = new Date().setHours(12, 0, 0, 0),
+    { side, row, restOn, cx } = await sidebar({
+      home: "/home/me",
+      log: [shippedAt("s1", noon, "feat: one"), shippedAt("s2", noon - 1, "feat: two")],
+      wanted: [wantedAt(1, noon, "One"), wantedAt(2, noon - 1, "Two", { links: ["~/docs/two/before-after.png"] })],
+    }),
+    order = () => lines(restOn("hq-shipped")).map(([id]) => id);
+  assert.deepEqual(order(), ["ask-1", "ask-2"]);
+  assert.equal(row("shipped-picture"), null, "with none to draw yet there's no room for one");
+  const file = "/home/me/docs/two/before-after.png";
+  side.agents.cards.hide(cx);
+  side.agents.shipped.pictures.known.set(file, { path: "shipped-images/a.svg", size: null, gone: true });
+  assert.deepEqual(order(), ["ask-1", "ask-2"], "and one Herdr can't size is as if there were none");
+  side.agents.shipped.pictures.known.set(file, {
+    path: "shipped-images/a.png",
+    light: "shipped-images/a-light.png",
+    size: { width: 2000, height: 1000 },
+  });
+  assert.equal(row("shipped-picture"), null, "and one that comes while you look is in the next card");
+  side.agents.cards.hide(cx);
+  assert.deepEqual(order(), ["ask-2", "ask-1"]);
+  const was = theme(),
+    drawnIn = (background, foreground) => {
+      host.state.theme = new Proxy(was, { get: (_t, name) => ({ background, foreground })[name] ?? was[name] });
+      return findAll(row("shipped-picture"), (n) => n.kind === "image").map((n) => n.arg);
+    };
+  assert.deepEqual(drawnIn("#100f0f", "#e6e4d9"), ["shipped-images/a.png"]);
+  assert.deepEqual(drawnIn("#faf9f7", "#100f0f"), ["shipped-images/a-light.png"], "it follows the theme while it's up");
+  host.state.theme = was;
+  row("shipped-picture").handlers.on_click({ stop_propagation() {} }, cx);
+  const [, opened] = host.ran.findLast(([name]) => name === "openOverlay");
+  assert.equal(opened.props.file, file);
+  assert.equal(row("shipped-picture"), null, "and the card is gone");
+});
+
+test("what went live since you last opened the card has a dot, and the first card ever has none", async (t) => {
+  atOne(t);
+  const noon = new Date().setHours(12, 0, 0, 0),
+    log = [shippedAt("s1", noon, "feat: one"), shippedAt("s2", noon - 1000, "feat: two")],
+    wanted = [wantedAt(1, noon, "One"), wantedAt(2, noon - 1000, "Two")],
+    dots = (card) => findAll(card, (n) => /^new-/.test(n.elementId ?? "")).map((n) => n.elementId.slice(17));
+  const first = await sidebar({ log, wanted });
+  assert.deepEqual(dots(first.restOn("hq-shipped")), []);
+  first.beat();
+  assert.equal(Number(localStorage.getItem("shipped.looked")), Date.now());
+  const { restOn, row, beat } = await sidebar({
+    log,
+    wanted,
+    localStorageMore: { "shipped.looked": String(noon - 500) },
+  });
+  assert.deepEqual(dots(restOn("hq-shipped")), ["ask-1"]);
+  beat();
+  assert.deepEqual(dots(row("hq-shipped-inside")), ["ask-1"], "it stays for as long as the card does");
 });
 
 // Early in the afternoon, so neither the sky nor the date turns while a test steps ahead.
@@ -1176,19 +1373,6 @@ const town = () => {
     ],
   };
 };
-
-test("the card on what shipped has the hills with the count over them, and each thing opens its own", async (t) => {
-  atOne(t);
-  const { row, restOn, cx } = await sidebar(town()),
-    card = restOn("hq-shipped");
-  assert.match(text(card), /^3shipped todayAdd a menu12:00pm/);
-  assert.equal(find(card, "town-rocket"), null, "yesterday isn't known");
-  row("shipped-card-b").handlers.on_click({}, cx);
-  assert.deepEqual(
-    host.ran.map(([command]) => command),
-    ["tc-docs.activity=shipped/b"],
-  );
-});
 
 test("an entry's card has its picture as a thumbnail beside its title, in one size whatever its shape, and a press opens it big", async (t) => {
   atOne(t);
@@ -1236,30 +1420,34 @@ test("a picture the sidebar finds for an entry has its thumbnail cut before its 
   await gists.look({ entry, key: "p" }, { ...cx, sleep: async () => {} });
   assert.deepEqual(cut, [saved.dark]);
 });
-test("past yesterday's count a rocket goes up as the card opens, and again on a press, and with less motion asked for it's just there", async (t) => {
+test("on a day with more than yesterday the card says so beside a rocket, which goes up as it opens and again on a press", async (t) => {
   atOne(t);
   const { log } = town(),
     noon = new Date().setHours(12, 0, 0, 0),
     before = [24, 25, 48].map((hours) => shippedAt(`y${hours}`, noon - hours * 3_600_000, `fix: a ${hours}`)),
-    { side, row, restOn, cx, pass, beat } = await sidebar({ log: [...log, ...before] }),
-    top = () => style(row("town-rocket"), "top");
-  t.mock.timers.tick(3000); // Past what an earlier test began to make of the same hills and left.
-  row("hq-shipped");
-  assert.equal(side.agents.day, null, "a week is never counted in a draw");
+    { side, row, restOn, cx, pass, beat } = await sidebar({
+      log: [...log, ...before],
+      wanted: [wantedAt(1, noon, "A setting of the PC's", { by: "" })],
+    }),
+    top = () => style(row("shipped-rocket"), "top");
+  restOn("hq-shipped");
+  assert.equal(row("shipped-again"), null, "a week is never counted in a draw");
+  assert.equal(side.agents.day, null);
+  side.agents.cards.hide(cx);
   beat();
-  assert.match(text(restOn("hq-shipped")), /1 more than yesterday/);
-  assert.ok(top() >= 168, "it comes from behind the hills");
+  assert.match(text(restOn("hq-shipped")), /3 changes in all, 1 more than yesterday/);
+  const high = style(row("shipped-again"), "h");
+  assert.equal(top(), high, "it comes from out of sight");
   pass(500);
-  const stands = top();
-  assert.ok(stands < 60);
-  const takes = () => row("town-rocket").calls.findLast(([name]) => name === "transition")[1][1].duration;
+  assert.equal(top(), 0);
+  const takes = () => row("shipped-rocket").calls.findLast(([name]) => name === "transition")[1][1].duration;
   assert.ok(takes() > 1000);
-  row("town-again").handlers.on_click({}, cx);
-  assert.ok(top() >= 168);
-  assert.ok(takes() < 20, "it's back behind the hills at once, and doesn't sink there");
+  row("shipped-again").handlers.on_click({}, cx);
+  assert.equal(top(), high);
+  assert.ok(takes() < 20, "it's out of sight at once, and doesn't sink there");
   setStill(true);
   try {
-    assert.equal(top(), stands);
+    assert.equal(top(), 0);
   } finally {
     setStill(false);
   }
@@ -1617,7 +1805,7 @@ test("with several projects on the go each thing says its own, and a press on th
   });
   assert.equal(
     text(restOn("hq-shipped")),
-    "2shipped todayAdd a menuin app12:00pmKeep the rowin billing12:00pm",
+    "2 changes went live today, none you asked forAdd a menuin app12:00pmKeep the rowin billing12:00pm",
     "the switch over the pages leaves the sidebar whole",
   );
   row("shipped-card-a").handlers.on_click({}, cx);

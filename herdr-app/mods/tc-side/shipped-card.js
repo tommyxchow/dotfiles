@@ -1,145 +1,286 @@
-// What resting on "22 shipped today" in HQ's row opens: the Bay's hills (town-scene.js), the same as at the sidebar's bottom, with an oak for each of
-// them and the count in the sky, over the newest of them as Home's list has them (shared/shipped.js), and a way on to the rest in Activity. On a
-// day with more than yesterday a rocket goes up from behind the hills and stands in the sky.
+// What resting on "54 shipped today" in HQ's row opens: what's new for you. One sentence says how many of the things you asked for went live, then
+// those, the newest first, in the words Home has for them, and one that came with a picture leads, with that under it. How many more were yours is a
+// line that goes to Home, and all the rest of the day's changes one that goes to Activity. A day with nothing of yours says so and has the newest changes instead, and a small one has all of them.
+//
+// Which change came of which request is shared/landed.js, and where in the app a change was is what Activity says (`place`, shared/stories.js), so
+// this counts nothing its own way. It's all worked out by the sidebar's timer (`tick`), and the picture is copied then too, so a card opens whole.
 
-import { div, svg } from "gpui-kit";
+import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { GAP } from "./parts.js";
+import { fileOf, follow } from "./shared/activity-view.js";
+import { AskCopies } from "./shared/ask-copies.js";
+import { showFile } from "./shared/ask-picture.js";
+import { NEW, unreadDot } from "./shared/changed.js";
+import { imageCopier } from "./shared/doc-images.js";
+import { inDocs } from "./shared/docs-open.js";
 import { clock } from "./shared/format.js";
-import { CARD_SIDE } from "./shared/hover-card.js";
+import { CARD_SIDE, CardParts, ROWS_OVER, ROWS_UNDER } from "./shared/hover-card.js";
+import { landedOn } from "./shared/landed.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { ICON, TEXT, isDark, lookOf } from "./shared/look.js";
-import { lights } from "./shared/motion.js";
+import { ICON, TEXT, isDark, lookOf, mix } from "./shared/look.js";
+import { isStill, lights } from "./shared/motion.js";
 import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
+import { PICTURE } from "./shared/request-links.js";
+import { enlarges } from "./shared/saved-picture.js";
+import { shippedOn } from "./shared/shipped.js";
+import { ASKED, ELSE } from "./shared/stories.js";
 import { tipOn } from "./shared/tip.js";
 import { ROCKET, drawnRows } from "./town-crew.js";
-import { CELL, HIGH, fogOf, layer, scene, skyOver } from "./town-scene.js";
+import { CELL } from "./town-scene.js";
 import { saysOf } from "./town.js";
 
 // Wide enough that a title of about 45 letters takes one line, and most of the rest two.
 export const SHIPPED_WIDTH = 390;
-const WIDTH = SHIPPED_WIDTH;
+const ROOM = SHIPPED_WIDTH - 2 * CARD_SIDE;
 // Short enough to read at a glance. It never leaves out just one, since the line for the rest takes its room.
-const MOST = 5;
+const MOST = 4;
 // How far a row's highlight reaches past its words, and the room over and under them.
 const REACH = 6,
   PAD = 5,
   LINE = 19;
+const PICTURE_HIGH = 150; // About four rows, so a tall one still leaves the words in sight.
 
-const CARD = {};
-const usualOf = (rows) =>
-  usualIn(
-    CARD,
-    "shipped",
-    rows.map(({ entry }) => projectIn(entry)),
-  );
-const placePx = (place) => (place ? textPx(place, TEXT) + GAP : 0);
-const shownOf = (rows) => (rows.length > MOST + 1 ? rows.slice(0, MOST) : rows);
+// ---- what it says, with nothing drawn
 
-// The count stands in the sky, which is dark enough up there at every hour.
-const COUNT = 34,
-  LIGHT = "#ffffff",
-  SAYS = { left: 14, top: 11 };
-const rowId = (id) => `shipped-card-${id}`;
-/** @type {Transition} */
-const GOES_UP = { duration: 1300, easing: "ease-out" },
-  FLIES = { right: 144, top: 14 }; // Where it stands in the sky, in px.
-
-// The card's hills, so they're asked for as soon as there's a card to open. While the ones for another light or count are made it has those it had, and
-// null before there were any.
-/** @type {{ dark: boolean, its: any } | null} */
-let had = null;
-export const shippedHills = (t, rows, redraw) => {
-  const its = scene(
-    {
-      wide: (WIDTH - 2) / CELL,
-      now: Date.now(),
-      dark: isDark(t),
-      shipped: rows.length,
-      round: (lookOf(t).box - 1) / CELL,
-    },
-    t.motion.cx,
-    redraw,
-  );
-  if (its) had = { dark: isDark(t), its };
-  return its ?? (had?.dark === isDark(t) ? had.its : null);
-};
-// They're the top of the card (hover-card.js, `head`). `day` is what the words say of it (`dayIn` in town.js), `isUp` whether the rocket has
-// gone up, and `again(cx)` sends it up once more. `on(its, wide)` is what moves and stands on the hills (`onCardAs` in town-strip.js).
-export function shippedTown(/** @type {Drawn} */ t, rows, { day, isUp, again, on }, its) {
-  const wide = WIDTH - 2,
-    high = HIGH * CELL,
-    part = (paths) => (its ? [layer(its, paths(its), wide)] : []),
-    says = day && saysOf(day);
+// The day's changes as the card needs them: `mine`, your requests that went live, and `rows`, every change, both the newest first.
+export function dayOfYours({ entries, asks }, now = Date.now()) {
+  const mine = landedOn(entries, asks, now)
+    .asked.filter(({ ask }) => ask.stands === "live")
+    .sort((a, b) => b.ask.went - a.ask.went)
+    .map(({ ask, ship, its }) => ({
+      id: `ask-${ask.number}`,
+      words: ask.title,
+      at: ask.went,
+      from: ship ?? { by: ask.by },
+      entry: ship,
+      links: ask.links ?? [],
+      its,
+    }));
+  return { mine, rows: shippedOn(entries, now) };
+}
+const lineOf = ({ entry, words }) => ({
+  id: String(entry.id),
+  words,
+  at: entry.at,
+  from: entry,
+  entry,
+  links: entry.links ?? [],
+});
+export function daySays(mine, all) {
+  if (mine) return `${mine === 1 ? "1 thing" : `${mine} things`} you asked for went live today`;
+  return all === 1
+    ? "1 change went live today, not one you asked for"
+    : `${all} changes went live today, none you asked for`;
+}
+// `lead` is the one with the picture, which goes first, over it. `unshown` is how many of yours there was no room for.
+export function cardOf({ mine, rows }, lead = null) {
+  const first = lead ? [lead, ...mine.filter((one) => one !== lead)] : mine,
+    yours = first.length > MOST + 1 ? first.slice(0, MOST) : first,
+    shown = new Set(yours.flatMap(({ its }) => its)),
+    left = rows.filter((row) => !shown.has(row)),
+    whole = left.length === 1 || yours.length + left.length <= MOST + 1,
+    also = whole ? left : yours.length ? [] : left.slice(0, MOST);
   return {
-    high,
-    // Only the card that's up asks for it.
-    get el() {
-      return div()
-        .relative()
-        .w(wide)
-        .h(high)
-        .flex_none()
-        .overflow_hidden()
-        .when(!its, (el) => el.rounded_t(lookOf(t).box - 1).bg(skyOver(Date.now())))
-        .children(part(({ back }) => back))
-        .when(Boolean(its && day?.beats), (el) =>
-          el.child(
-            div()
-              .id("town-rocket")
-              .absolute()
-              .right(FLIES.right)
-              .top(isUp ? FLIES.top : high)
-              .transition("top", isUp ? GOES_UP : { duration: 1 }) // Behind the hills again at once, or it would sink there first.
-              .child(drawnRows(ROCKET, its.tint)),
-          ),
-        )
-        .children(part(() => fogOf(its, 0)))
-        .children(part(({ front }) => front))
-        .children(its ? on(its, wide) : [])
-        .when(Boolean(day?.beats), (el) =>
-          el.child(
-            div()
-              .id("town-again")
-              .absolute()
-              .top(0)
-              .right(0)
-              .w(wide / 2)
-              .h(high / 2)
-              .cursor_pointer()
-              .map(tipOn(t, "town-again", "Launch it again"))
-              .on_click((_e, cx) => again(cx)),
-          ),
-        )
-        .child(
-          h_flex()
-            .absolute()
-            .left(SAYS.left)
-            .top(SAYS.top)
-            .gap(8)
-            .items_center()
-            .text_color(LIGHT)
-            .child(div().text_size(COUNT).line_height(`${COUNT}px`).font_semibold().child(String(rows.length)))
-            .child(
-              v_flex()
-                .line_height("17px")
-                .child(div().font_semibold().child("shipped today"))
-                .when(Boolean(says), (el) => el.child(div().child(says))),
-            ),
-        );
-    },
+    says: daySays(mine.length, rows.length),
+    count: rows.length,
+    yours,
+    unshown: mine.length - yours.length,
+    also: also.map(lineOf),
+    rest: left.slice(also.length),
   };
 }
+// "50 more changes: 18 Sidebar, 12 Docs, 20 other": as many places as `fits`, the busiest first, and always all of them added up. Where most of
+// them are other ones that says nothing, so then it only says how many. `isAll` is when no line over it has a change, so they aren't "more".
+const PLACES_MOST = 3;
+export function moreSays(rest, isAll, placeOf, fits) {
+  const many = new Map(),
+    more = `${rest.length} ${isAll ? "" : "more "}changes`;
+  for (const { entry } of rest) {
+    const place = placeOf(entry);
+    if (place && place !== ELSE && place !== ASKED) many.set(place, (many.get(place) ?? 0) + 1);
+  }
+  const places = [...many].sort((a, b) => b[1] - a[1]);
+  const all = `${more}, all in ${places[0]?.[0]}`;
+  if (places[0]?.[1] === rest.length && fits(all)) return all;
+  for (let n = Math.min(PLACES_MOST, places.length); n > 0; n--) {
+    const some = places.slice(0, n),
+      left = rest.length - some.reduce((sum, [, count]) => sum + count, 0),
+      words = [...some.map(([place, count]) => `${count} ${place}`), ...(left ? [`${left} other`] : [])].join(", ");
+    if (left * 2 <= rest.length && fits(`${more}: ${words}`)) return `${more}: ${words}`;
+  }
+  return `${more} in Activity`;
+}
 
-// `rows` are those of `shippedOn`, and `open` goes to Activity: to all that shipped, or to one entry among those.
-export function shippedCard(t, rows, open) {
-  const shown = shownOf(rows),
-    usual = usualOf(rows),
-    more = rows.length - shown.length,
+// ---- what it keeps
+
+const COPIES = "shipped-images",
+  copy = imageCopier(COPIES);
+const LOOKED = "shipped.looked", // localStorage: when the card was last opened.
+  LAUNCHES_MS = 350, // The card has come in by then.
+  AGAIN_MS = 60_000; // How often a picture that wasn't there is looked for again.
+export class WhatShipped {
+  constructor() {
+    this.pictures = new AskCopies(COPIES, copy, { high: 2 * PICTURE_HIGH, wide: 2 * ROOM });
+    this.look = { nth: null, since: null, at: Number(localStorage.getItem(LOOKED)) || null };
+    this.rocket = { nth: null, isUp: false };
+    this.of = null; // What `day` was worked out from.
+    this.pictured = "";
+  }
+  // Again only once the log says something else, or it's another day.
+  day({ entries, asks, made }) {
+    const today = new Date().toDateString(),
+      was = this.of;
+    if (was?.entries !== entries || was.asks !== asks || was.made !== made || was.today !== today) {
+      const places = new Map((made ?? []).flatMap(({ place, entries }) => entries.map((entry) => [entry.id, place])));
+      this.of = { entries, asks, made, today, is: { ...dayOfYours({ entries, asks }), places } };
+    }
+    return this.of.is;
+  }
+  // A picture's copy for the theme on now, or null while there's none, and for a file Herdr can't draw.
+  copyOf(picture, t) {
+    const copy = picture && this.pictures.of(picture, t);
+    return copy?.path && copy.size && !copy.gone ? copy : null;
+  }
+  // By the timer, and never in a draw. `nth` is which opening of the card is up, or null.
+  tick(log, nth, cx) {
+    const { mine } = this.day(log),
+      wants = mine.filter(pictureIn).slice(0, MOST).map(pictureOf),
+      key = [Math.floor(Date.now() / AGAIN_MS), ...wants.map(({ file, at }) => `${file} ${at}`)].join();
+    if (key !== this.pictured) {
+      this.pictured = key;
+      this.pictures.ready(
+        wants.map((picture) => ({ picture })),
+        cx,
+      );
+    }
+    if (nth === null || this.look.nth === nth) return;
+    this.look = { nth, since: this.look.at, at: Date.now() };
+    localStorage.setItem(LOOKED, String(this.look.at));
+  }
+  // What the card has as it opens, which it keeps for as long as it's up.
+  opened(t, log, nth) {
+    const day = this.day(log),
+      lead = day.mine.find((one) => pictureIn(one) && this.copyOf(pictureOf(one), t)) ?? null;
+    return {
+      ...cardOf(day, lead),
+      places: day.places,
+      picture: lead && pictureOf(lead),
+      since: this.look.nth === nth ? this.look.since : this.look.at,
+    };
+  }
+
+  // Whether the rocket is up on the card that's open for the `nth` time. It goes up as that comes.
+  launched(nth, cx, redraw) {
+    if (this.rocket.nth !== nth) this.launch(nth, cx, redraw);
+    return this.rocket.isUp || isStill();
+  }
+  launch(nth, cx, redraw) {
+    const mine = (this.rocket = { nth, isUp: false });
+    cx.timer.after(LAUNCHES_MS, (cx) => {
+      mine.isUp = true;
+      if (this.rocket === mine) redraw(cx);
+    });
+  }
+}
+const pictureIn = ({ links }) => links.find((link) => PICTURE.test(link)),
+  pictureOf = (one) => ({ file: fileOf(pictureIn(one)), at: one.at });
+
+// `all` is for one that has every project's things, as the card has, whichever project the pages are on.
+const ON_HOME = { command: "tc-docs.page=home", all: true };
+// Where a press on a line goes: the doc it came with, where Herdr can open it, and else its own line in Activity. A request whose change the log
+// doesn't have is on Home.
+export function goesTo({ links, entry }) {
+  const doc = links.find((link) => /\.md(?:#.*)?$/i.test(link) && inDocs(fileOf(link)));
+  return doc
+    ? { open: (cx) => follow(doc, cx) }
+    : entry
+      ? { command: `tc-docs.activity=shipped/${entry.id}` }
+      : ON_HOME;
+}
+
+// ---- how it looks
+
+const CARD = {};
+const placePx = (place) => (place ? textPx(place, TEXT) + GAP : 0);
+const words = (line) => div().h(LINE).line_height(`${LINE}px`).truncate().child(line);
+/** @type {Transition} */
+const GOES_UP = { duration: 1300, easing: "ease-out" };
+const TALL = ROCKET.length * CELL,
+  ACROSS = ROCKET[0].length * CELL;
+
+// The rocket for a day with more than the one before, a little darker on a light card, or its white would go into it. `isUp` is whether that has gone up, and `again(cx)`
+// sends it up once more.
+function reward(t, { isUp, again }) {
+  return div()
+    .id("shipped-again")
+    .relative()
+    .w(ACROSS)
+    .h(TALL)
+    .flex_none()
+    .overflow_hidden()
+    .cursor_pointer()
+    .map(tipOn(t, "shipped-again", "Launch it again"))
+    .on_click((_e, cx) => again(cx))
+    .child(
+      div()
+        .id("shipped-rocket")
+        .absolute()
+        .left(0)
+        .top(isUp ? 0 : TALL)
+        .transition("top", isUp ? GOES_UP : { duration: 1 }) // Out of sight again at once, or it would sink there first.
+        .child(drawnRows(ROCKET, (color) => (isDark(t) ? color : mix(color, t.foreground, 0.25)))),
+    );
+}
+function pictured(t, { file }, { path, light, size }, close) {
+  const { corner, line } = lookOf(t),
+    scale = Math.min(1, (ROOM - 2) / size.width, PICTURE_HIGH / size.height),
+    wide = Math.round(size.width * scale),
+    high = Math.round(size.height * scale);
+  return h_flex().child(
+    enlarges(
+      t,
+      "shipped-picture",
+      div()
+        .w(wide + 2)
+        .h(high + 2)
+        .rounded(corner)
+        .border_1()
+        .border_color(line)
+        .overflow_hidden()
+        .child(
+          image(path)
+            .w(wide)
+            .h(high)
+            .rounded(corner - 1),
+        ),
+      (cx) => {
+        close(cx);
+        showFile({ file, drawn: { path, light, size }, alt: "" });
+      },
+    ),
+  );
+}
+
+// The first is what `opened` gave. `drawn` is its picture's copy for the theme on now, `rocket` what `reward` takes, and `go(cx, how)` closes the
+// card and goes there: { command } or { open }.
+export function shippedCard(
+  t,
+  { says, count, yours, unshown, also, rest, places, picture, since },
+  { day = null, rocket = null, drawn = null, go },
+) {
+  const all = [...yours, ...also],
+    usual = usualIn(
+      CARD,
+      "shipped",
+      all.map(({ from }) => projectIn(from)),
+    ),
     { corner } = lookOf(t),
-    // Every time gets the widest one's room, so the names before them line up.
-    timePx = Math.max(...shown.map(({ entry }) => textPx(clock(entry.at), TEXT)));
-  const pressed = (id, what) =>
+    isNew = ({ at }) => since !== null && at > since,
+    // Every time gets the widest one's room, and every line the dot's once one has it, so the names before them line up.
+    timePx = Math.max(...all.map(({ at }) => textPx(clock(at), TEXT))),
+    dotPx = all.some(isNew) ? NEW + GAP : 0;
+  const pressed = (id, does) =>
     h_flex()
       .id(id)
       .mx(-REACH)
@@ -149,52 +290,106 @@ export function shippedCard(t, rows, open) {
       .rounded(corner)
       .cursor_pointer()
       .map(lights(t, id))
-      .on_click((_e, cx) => open(what, cx));
-  return v_flex()
-    .mb(-PAD) // The last row's own room is enough under it.
-    .children(
-      shown.map(({ entry, words }) => {
-        const id = rowId(entry.id),
-          at = clock(entry.at),
-          place = inRepo(entry, true, usual),
-          hidden = leftOut(projectIn(entry), true, usual),
-          room = WIDTH - 2 * CARD_SIDE - GAP - timePx - placePx(place),
-          lines = wordLines(words, TEXT, room, 2),
-          isCut = lines.at(-1).endsWith("…") && !words.endsWith("…");
-        return pressed(id, `shipped/${entry.id}`)
-          .items_start()
-          .map(tipOn(t, id, isCut && hidden ? { title: words, under: hidden } : isCut ? words : hidden))
-          .child(
-            v_flex()
-              .flex_1()
-              .min_w(0)
-              .children(lines.map((words) => div().h(LINE).line_height(`${LINE}px`).truncate().child(words))),
-          )
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        go(cx, does());
+      });
+  const row = (quiet) => (one) => {
+    const id = `shipped-card-${one.id}`,
+      place = inRepo(one.from, true, usual),
+      hidden = leftOut(projectIn(one.from), true, usual),
+      lines = wordLines(one.words, TEXT, ROOM - GAP - timePx - dotPx - placePx(place), 2),
+      isCut = lines.at(-1).endsWith("…") && !one.words.endsWith("…");
+    return pressed(id, () => goesTo(one))
+      .items_start()
+      .map(tipOn(t, id, isCut && hidden ? { title: one.words, under: hidden } : isCut ? one.words : hidden))
+      .child(
+        v_flex()
+          .flex_1()
+          .min_w(0)
+          .when(quiet, (el) => el.text_color(t.muted))
+          .children(lines.map(words)),
+      )
+      .when(Boolean(place), (el) => el.child(div().flex_none().line_height(`${LINE}px`).text_color(t.dim).child(place)))
+      .when(isNew(one), (el) =>
+        el.child(
+          h_flex()
+            .h(LINE)
+            .flex_none()
+            .items_center()
+            .child(unreadDot(t).id(`new-${id}`)),
+        ),
+      )
+      .child(
+        h_flex().w(timePx).flex_none().justify_end().line_height(`${LINE}px`).text_color(t.dim).child(clock(one.at)),
+      );
+  };
+  const more = (id, does, text) =>
+    pressed(id, () => does)
+      .items_center()
+      .text_color(t.muted)
+      .hover((s) => s.text_color(t.foreground))
+      .child(div().min_w(0).truncate().line_height(`${LINE}px`).child(text))
+      .child(
+        svg("mods/tc-docs/arrow-right.svg")
+          .size(ICON - 2)
+          .flex_none(),
+      );
+  // The count goes with it, since what's over it can be only yours.
+  const beats = day?.beats ? [yours.length && `${count} changes in all`, saysOf(day)].filter(Boolean).join(", ") : "";
+  return new CardParts({
+    top: h_flex()
+      .items_center()
+      .gap(GAP)
+      .child(
+        v_flex()
+          .flex_1()
+          .min_w(0)
           .children(
-            [place, at]
-              .filter(Boolean)
-              .map((said) =>
-                (said === at ? h_flex().w(timePx).justify_end() : div())
-                  .flex_none()
-                  .line_height(`${LINE}px`)
-                  .text_color(t.dim)
-                  .child(said),
-              ),
-          );
-      }),
-    )
-    .when(more > 0, (el) =>
-      el.child(
-        pressed("shipped-card-more", "shipped")
-          .items_center()
-          .text_color(t.muted)
-          .hover((s) => s.text_color(t.foreground))
-          .child(div().line_height(`${LINE}px`).child(`${more} more in Activity`))
-          .child(
-            svg("mods/tc-docs/arrow-right.svg")
-              .size(ICON - 2)
-              .flex_none(),
+            wordLines(says, TEXT, ROOM - (beats ? ACROSS + GAP : 0), 2).map((line) => words(line).font_semibold()),
+          )
+          .when(Boolean(beats), (el) => el.child(words(beats).text_color(t.dim))),
+      )
+      .when(Boolean(beats && rocket), (el) => el.child(reward(t, rocket))),
+    body: [
+      v_flex()
+        .mt(1 - ROWS_OVER)
+        .mb(-ROWS_UNDER)
+        .children(
+          yours
+            .flatMap((one, i) => [
+              row(false)(one),
+              i === 0 &&
+                drawn &&
+                pictured(t, picture, drawn, (cx) => go(cx, null))
+                  .pt(2)
+                  .pb(PAD + 2),
+            ])
+            .filter(Boolean),
+        )
+        .when(unshown > 0, (el) => el.child(more("shipped-card-yours", ON_HOME, `${unshown} more you asked for`)))
+        .when(yours.length > 0 && also.length > 0, (el) =>
+          el.child(
+            div()
+              .pt(3 * PAD)
+              .line_height(`${LINE}px`)
+              .text_color(t.dim)
+              .child("Also went live"),
           ),
-      ),
-    );
+        )
+        .children(also.map(row(yours.length > 0))),
+    ],
+    foot:
+      rest.length > 0 &&
+      more(
+        "shipped-card-more",
+        { command: "tc-docs.activity=shipped", all: true },
+        moreSays(
+          rest,
+          rest.length === count,
+          ({ id }) => places.get(id),
+          (text) => textPx(text, TEXT) + GAP + ICON <= ROOM,
+        ),
+      ).mb(-PAD),
+  });
 }
