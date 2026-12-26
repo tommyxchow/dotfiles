@@ -61,6 +61,33 @@ const to = invoice.customer.email.trim();
 - **41b. The day it was sent again.** Simpler, and two invoices then say two dates.
 `;
 const guide = `# How a release goes out, from the last commit to the note customers read\n\nVerdict: good, nothing for you\n\nEach step waits for the one before it.\n`;
+// One that's worth a read with nothing to do (reads.js), so the Inbox has Reads.
+const worth = `# How three shops say when a parcel comes
+
+Verdict: good, nothing for you
+
+**Why you have this:** you asked what other shops do before we put a delivery date in the cart.
+
+**Worth knowing:** A day people can plan on beats a sooner one that moves. All three say the last day it can be, and none says the first.
+
+## What each of them says
+
+| Shop | In the cart | After it left |
+|---|---|---|
+| The bookshop | By Friday | The day, and then the hour |
+| The bike shop | In 3 to 5 days | The day |
+| The garden shop | Nothing | A link to the carrier |
+
+The bookshop counts from the hour you order. After 3pm it adds a day, and it says so right beside the date, so nobody wonders why it changed while they shopped.
+
+The bike shop keeps a range all the way to the door. People write to ask about it more than about anything else, and most of them only want to know which day to be home.
+
+The garden shop leaves it to the carrier. That's the least work, and it's also the only one of the three where the cart says nothing at all.
+
+## What fits ours
+
+We know the hour an order comes in and how long each carrier takes, so we can do what the bookshop does. The date would come from the same place as the one on the order page, and the two could never say different days.
+`;
 // The one doc of a session at work, as its worker started it and as it goes on.
 const going = (title, stands, more = "") =>
   `# ${title}\n\nVerdict: good, nothing for you: with HQ\n\n**Why you have this:** you said "six invoices never went out".\n\n## Where it stands\n\n${stands}\n${more}\n## Details\n`;
@@ -73,6 +100,7 @@ const DOCS = {
   "tax-rules/plan.md": going("How each country rounds its tax", "Just started, reading what you asked for."),
   "invoice-export/report-failed-invoices.md": report,
   "releases/guide.md": guide,
+  "delivery-date/plan.md": worth,
 };
 
 const lines = (n, of) => Array.from({ length: n }, (_, i) => of(i + 1)).join("\n") + "\n";
@@ -228,7 +256,7 @@ function build(home) {
     put(join(home, "docs", name), text);
     utimesSync(join(home, "docs", name), when, when);
   }
-  // A question on HQ's board, and a new day: things happened yesterday and nothing has yet today.
+  // A question on HQ's board, and a new day: things happened and got decided yesterday, and nothing has yet today.
   put(join(home, ".local/state/hq/board.md"), BOARD);
   logged(home, [
     {
@@ -240,6 +268,24 @@ function build(home) {
       by: "parcel-dates",
       repo: "shop",
       links: ["https://example.com/shop/commit/50ab30c7f417ed"],
+    },
+    {
+      id: "y2",
+      at: when.toISOString(),
+      kind: "decided",
+      title: "38a: The day and the hour. What does the order page say once a parcel left?",
+      more: "38. What does the order page say once a parcel left? Picked a, the day and the hour. Over b, the day alone.",
+      by: "parcel-dates",
+      repo: "shop",
+      answers: [
+        {
+          id: "38",
+          key: "38",
+          title: "What does the order page say once a parcel left?",
+          pick: "a",
+          says: "the day and the hour",
+        },
+      ],
     },
   ]);
   requested(home, when);
@@ -414,7 +460,7 @@ function addHeavy(home) {
     );
 }
 
-// What `photos.sh few` has: one session with no HQ and then none, an empty board, one doc with a line in it, and a repo with
+// What `photos.sh few` has: one session with no HQ and then none, an empty board, one doc with a line in it and one worth a read, and a repo with
 // nothing changed.
 function addFew(home) {
   for (const name of ["docs/invoice-export", "docs/releases"]) rmSync(join(home, name), { recursive: true });
