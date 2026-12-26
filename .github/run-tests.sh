@@ -70,8 +70,10 @@ export GIT_TEMPLATE_DIR=
 # limited <seconds> <a file it makes for one that hung> <command...>: says 124 for that. In a group of its own (set -m), so everything it
 # started ends with it.
 limited() {
-  local suite timer code limit=$1 hung=$2 end=$((SECONDS + $1))
+  local suite= timer= code limit=$1 hung=$2 end=$((SECONDS + $1))
   shift 2
+  # Neither Ctrl+C nor a closed terminal reaches a group of its own. Before it starts, so a stop right after isn't lost.
+  trap 'kill -TERM -- "-$suite" "-$timer" 2>/dev/null; sleep 1; kill -KILL -- "-$suite" 2>/dev/null; exit 130' INT TERM HUP
   set -m
   "$@" </dev/null &
   suite=$!
@@ -88,11 +90,10 @@ limited() {
   ) 2>/dev/null &
   timer=$!
   set +m # Or bash 3.2 says in the log that each is done, as the suite's last words.
-  # Neither Ctrl+C nor a closed terminal reaches a group of its own.
-  trap 'kill -TERM -- "-$suite" "-$timer" 2>/dev/null; exit 130' INT TERM HUP
   wait "$suite"
   code=$?
-  [ ! -e "$hung" ] || { kill -KILL -- "-$suite" 2>/dev/null; code=124; }
+  kill -KILL -- "-$suite" 2>/dev/null # What it left running, also when it passed.
+  [ ! -e "$hung" ] || code=124
   kill -KILL -- "-$timer" 2>/dev/null
   wait "$timer" 2>/dev/null
   trap - INT TERM HUP
